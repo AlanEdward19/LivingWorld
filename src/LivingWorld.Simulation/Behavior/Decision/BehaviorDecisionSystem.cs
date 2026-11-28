@@ -154,10 +154,14 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
 
             long startedBefore = npc.ActionStartedAtTick;
+            var actionBefore = npc.CurrentAction;
             bool justCompleted = TryCompleteAction(
                 world, npc, rules, catalog, now, nowMs, marketIndex, ctx, occupancy,
                 cityPopulationCache, cityBoundsCache);
             SettleCarried(world, npc, now); // AD-147: devolve em casa; longe, bebe do que leva se a sede é crítica
+            // #246 (6º teste): o sono que a cama delegou (uso do catálogo ou livre-arbítrio) acabou: a ordem volta a "à toa". Sem isto o corpo ficava com a ordem Sono para sempre,
+            // a ação Sono sem descanso e o livre-arbítrio (que só age sem ordem) nunca mais se cuidava: bexiga 0, higiene 0 e saúde caindo
+            if (justCompleted && actionBefore == ActionType.Sleep && npc.ControllerId is not null && npc.ControlledAction == ActionType.Sleep) npc.SetControlledAction(ActionType.Idle);
 
             ActionType chosen;
             ActionType? travelPurpose = null;
@@ -211,6 +215,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         recountWinner: brainOn);
                     candidate = decision.Action;
                     pendingPower = decision.PendingPower;
+                    // #246 (6º teste): com sono urgente à noite o Work da utilidade (base + personalidade) vencia o sono: o parceiro "trabalhava" de madrugada até o sono chegar a 8
+                    if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)
+                        && RoutineWithCommuteLead(world, npc, catalog, stage) != ActionType.Work)
+                        candidate = ActionType.Sleep;
                     buySource = 1;
                     // AD-185: a sede sem água em casa nem no que leva vai à fonte quando ela fica mais perto que o mercado (ou sem com que
                     // pagar), qualquer que fosse a escolha (sem água nem moeda a utilidade não via saída e a pessoa morria de sede em casa);

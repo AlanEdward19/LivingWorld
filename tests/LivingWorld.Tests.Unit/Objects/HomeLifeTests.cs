@@ -307,6 +307,19 @@ public class HomeLifeTests
     }
 
     [Fact]
+    public void The_fun_hint_points_to_the_object_that_entertains_most_not_the_first_that_helps()
+    {
+        // #246 (6º teste): "Você está entediado → Fogão" (Cozinhar dá +6 de diversão): a dica é o uso que mais atende, a TV
+        var (world, _, _) = Sandbox();
+        var marina = Marina(world);
+        long now = world.CurrentDate.TotalMilliseconds;
+        HomeLife.Add(world, marina, "fun", -100, now);
+        var hint = HomeLife.Hint(world, marina, now)!;
+        Assert.Equal("fun", hint.Need);
+        Assert.Equal("Televisão", hint.Object);
+    }
+
+    [Fact]
     public void Same_commands_same_world_and_a_snapshot_mid_use_continues_the_same()
     {
         string Play(bool cut)
