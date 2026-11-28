@@ -127,6 +127,10 @@ public static class CriticalNeeds
             world.CareersChanged();
         }
 
+        // playtest 7: quem dorme por ordem de Sono (a cama, o livre-arbítrio) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto: a bexiga a 0 por 9 h dormindo não é sono, é descuido
+        if (rules.WakeForCritical && FreeWill(world, npc) && npc.CurrentAction == ActionType.Sleep && npc.ControlledAction == ActionType.Sleep
+            && critical.Any(c => c.Id != "sleep") && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) > rules.Below.GetValueOrDefault("sleep", 0))
+            npc.SetControlledAction(ActionType.Idle);
         if (!FreeWill(world, npc) || npc.ControlledAction is { } order && order != ActionType.Idle || PlayerTasks.Of(world, npc) is not null || npc.UseQueue is { Count: > 0 }) return false;
         // #270: várias necessidades críticas em fila num só despertar (até QueueMax), o sono por último: quem cuida do banho e do vaso antes de deitar
         int started = 0;

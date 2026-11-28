@@ -181,9 +181,56 @@ public class Playtest7Tests
     }
 
     [Fact]
+    public void With_the_free_will_on_the_body_leaves_for_the_shift_by_itself_and_does_not_lose_the_job()
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 6);
+        var partnerJob = world.Careers!.JobOf(rafael.Id.Value)!;
+        var hired = CareerWork.Hire(world, marina, partnerJob.Career, 0, world.FindWorkplace(new WorkplaceId(partnerJob.Employer))!, Now(world));
+        Assert.True(hired.IsSuccess, hired.Error);
+        var job = hired.Value!;
+        Assert.True(CareerWork.CatalogOf(world)!.Rules.FreeWillGoes, "o dado liga a saída sozinha");
+        long limit = 20 * WorldMillis.PerHour;
+        bool away = false;
+        while (Now(world) < limit)
+        {
+            clock.Tick(world, Fine);
+            away |= CareerWork.IsAway(world, marina);
+        }
+
+        Assert.True(away, "saiu para o turno sem o jogador mandar");
+        Assert.Equal(0, job.Absences);
+        Assert.Contains(world.Careers.Notices, n => n.Npc == marina.Id.Value && n.Kind == "departed");
+    }
+
+    [Fact]
+    public void The_free_will_body_that_sleeps_wakes_for_a_critical_bladder_takes_care_of_it_and_goes_back_to_bed()
+    {
+        var (world, clock, _, marina, _) = Playing(startHour: 22);
+        marina.SetSleep(50, world.CurrentDate.TotalHours);
+        for (int i = 0; i < 40000 && marina.CurrentAction != ActionType.Sleep; i++) clock.Tick(world, Fine);
+        Assert.Equal(ActionType.Sleep, marina.CurrentAction);
+        for (int i = 0; i < 4 * 600; i++) clock.Tick(world, Fine); // dorme um bom tempo
+        HomeLife.Add(world, marina, "bladder", -100, Now(world)); // a bexiga a 0 no meio da noite
+
+        bool usedToilet = false, backToBed = false;
+        long start = Now(world);
+        while (Now(world) - start < 4 * WorldMillis.PerHour)
+        {
+            clock.Tick(world, Fine);
+            if (marina.BodyTask is { Use: "toilet" }) usedToilet = true;
+            if (usedToilet && marina.CurrentAction == ActionType.Sleep && marina.BodyTask is null) backToBed = true;
+        }
+
+        Assert.True(usedToilet, "acordou e foi ao vaso");
+        Assert.True(HomeLife.Value(world, marina, "bladder", Now(world))! > 30, "a bexiga não ficou a zero a noite toda");
+        Assert.True(backToBed, "e voltou a dormir (hora de deitar)");
+    }
+
+    [Fact]
     public void The_body_that_misses_the_shift_gets_a_notice_that_says_it_and_that_stops_the_time_the_consequence_that_already_exists()
     {
         var (world, clock, _, marina, rafael) = Playing(startHour: 7);
+        CriticalNeeds.SetFreeWill(world, marina, false); // sem o livre-arbítrio o corpo não sai sozinho para o turno
         var partnerJob = world.Careers!.JobOf(rafael.Id.Value)!;
         var hired = CareerWork.Hire(world, marina, partnerJob.Career, 0, world.FindWorkplace(new WorkplaceId(partnerJob.Employer))!, Now(world));
         Assert.True(hired.IsSuccess, hired.Error);

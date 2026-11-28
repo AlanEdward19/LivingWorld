@@ -214,7 +214,8 @@ public static class HomeLifeLoader
                 }
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek);
+            bool wake = co["wakeForCritical"] is JsonValue wv && wv.TryGetValue(out bool wk) && wk;
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake);
         }
 
         return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical) : null);

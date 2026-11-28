@@ -118,7 +118,8 @@ public static class CareerLoader
             }
         }
 
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold));
+        bool freeWillGoes = o["freeWillGoes"] is JsonValue fg && fg.TryGetValue(out bool fgo) && fgo; // playtest 7
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes));
     }
 
     private static Result<CareerDef> ParseCareer(JsonNode? node, string at, Func<string, bool> knownNeed)
