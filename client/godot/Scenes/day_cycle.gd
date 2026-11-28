@@ -14,6 +14,7 @@ var lamp_material: StandardMaterial3D
 const Look := preload("res://Scenes/render/weather_look.gd")
 const DEFAULT_SUNRISE := 5.0
 const DEFAULT_SUNSET := 19.0
+const DAWN_HOURS := 2.0 ## quanto dura o rótulo "Amanhecer" depois do nascer do motor (simétrico ao "Entardecer")
 
 var hour := 9.0 ## hora do dia, 0–24
 var sunrise := DEFAULT_SUNRISE ## hora do nascer do sol (do motor)
@@ -122,9 +123,9 @@ func _night() -> bool:
 
 
 func phase_name() -> String:
-	if hour >= sunrise and hour < sunrise + 3.0:
+	if hour >= sunrise and hour < sunrise + DAWN_HOURS: # #246 (6º teste): era 3 h ("Amanhecer" às 08:13, sol já alto); o nascer é do motor, a duração do rótulo é o dos 2 h de antes do pôr
 		return "Amanhecer"
-	if hour >= sunrise + 3.0 and hour < sunset - 2.0:
+	if hour >= sunrise + DAWN_HOURS and hour < sunset - 2.0:
 		return "Dia"
 	if hour >= sunset - 2.0 and hour < sunset:
 		return "Entardecer"
