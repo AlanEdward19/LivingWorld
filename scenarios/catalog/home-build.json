@@ -342,6 +342,203 @@
      "fabric": "f6e6b4"
     }
    }
+  },
+  {
+   "id": "pouf",
+   "name": "Pufe",
+   "category": "furniture",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      0.4,
+      0.4
+     ],
+     "offset": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "b5523f"
+    }
+   ],
+   "usePoints": [
+    {
+     "name": "sentar",
+     "offset": [
+      0,
+      0,
+      0.0
+     ],
+     "facing": 0,
+     "action": 3,
+     "pose": "socialize"
+    }
+   ],
+   "uses": [
+    {
+     "id": "relax",
+     "name": "Sentar no pufe",
+     "durationMin": 15,
+     "effects": [
+      {
+       "need": "fun",
+       "perHour": 28
+      },
+      {
+       "need": "sleep",
+       "perHour": 4
+      }
+     ],
+     "pose": "rest",
+     "poseFallback": "socialize",
+     "slot": [
+      0,
+      0.0
+     ],
+     "facing": 0
+    }
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "model": {
+    "kind": "armchair",
+    "sizeM": [
+     0.6,
+     0.6,
+     0.5
+    ],
+    "align": "center",
+    "style": {
+     "fabric": "b5523f",
+     "accent": "c9703a",
+     "wood": "3a2c22"
+    }
+   }
+  },
+  {
+   "id": "cactus",
+   "name": "Cacto",
+   "category": "decor",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.25,
+      0.35,
+      0.25
+     ],
+     "offset": [
+      0,
+      0.175,
+      0
+     ],
+     "color": "5a8a4a"
+    }
+   ],
+   "usePoints": [],
+   "footprint": [
+    1,
+    1
+   ],
+   "model": {
+    "kind": "plant",
+    "sizeM": [
+     0.35,
+     0.35,
+     0.5
+    ],
+    "align": "center",
+    "style": {
+     "leaf": "5a8a4a",
+     "pot": "c2a27a"
+    }
+   }
+  },
+  {
+   "id": "palm",
+   "name": "Palmeira",
+   "category": "decor",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.5,
+      1.1,
+      0.5
+     ],
+     "offset": [
+      0,
+      0.55,
+      0
+     ],
+     "color": "2f6a35"
+    }
+   ],
+   "usePoints": [],
+   "footprint": [
+    1,
+    1
+   ],
+   "model": {
+    "kind": "plant",
+    "sizeM": [
+     0.8,
+     0.8,
+     1.7
+    ],
+    "align": "center",
+    "style": {
+     "leaf": "2f6a35",
+     "pot": "6e5a48"
+    }
+   }
+  },
+  {
+   "id": "bigpainting",
+   "name": "Quadro grande",
+   "category": "decor",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.9,
+      1.0,
+      0.053
+     ],
+     "offset": [
+      0,
+      0.5,
+      0
+     ],
+     "color": "c9703a"
+    }
+   ],
+   "usePoints": [],
+   "footprint": [
+    1,
+    1
+   ],
+   "model": {
+    "kind": "painting",
+    "sizeM": [
+     1.1,
+     0.08,
+     1.1
+    ],
+    "align": "back",
+    "style": {
+     "wood": "3a2c22",
+     "accent": "c9703a"
+    }
+   }
   }
  ],
  "Home": {
@@ -577,6 +774,41 @@
     "price": 9,
     "beauty": 2,
     "resource": 37
+   },
+   {
+    "object": "pouf",
+    "category": "seat",
+    "price": 9,
+    "beauty": 1,
+    "resource": 38,
+    "craft": {
+     "hours": 3,
+     "materials": {
+      "40": 1
+     }
+    }
+   },
+   {
+    "object": "cactus",
+    "category": "decor",
+    "price": 4,
+    "beauty": 1,
+    "resource": 39
+   },
+   {
+    "object": "palm",
+    "category": "decor",
+    "price": 14,
+    "beauty": 3,
+    "resource": 41
+   },
+   {
+    "object": "bigpainting",
+    "category": "decor",
+    "price": 20,
+    "beauty": 4,
+    "resource": 42,
+    "wall": true
    }
   ],
   "paints": [
@@ -764,6 +996,22 @@
     "floorlamp": {
      "kg": 5,
      "liters": 40
+    },
+    "pouf": {
+     "kg": 4,
+     "liters": 120
+    },
+    "cactus": {
+     "kg": 1,
+     "liters": 8
+    },
+    "palm": {
+     "kg": 8,
+     "liters": 90
+    },
+    "bigpainting": {
+     "kg": 4,
+     "liters": 30
     }
    }
   }

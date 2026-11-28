@@ -158,6 +158,7 @@ public static class CareerWork
         job.WorkEndMs = end;
         job.ReturnMs = end + commute;
         job.ShiftDay = day;
+        job.AwayAppliedMs = 0;
 
         if (npc.BodyTask is not null || npc.UseQueue is { Count: > 0 })
         {
@@ -178,6 +179,26 @@ public static class CareerWork
         return Result<Unit>.Ok(Unit.Value);
     }
 
+    /// <summary>#270: o turno tem vida enquanto dura: os <c>AwayEffects</c> do cargo correm hora a hora e as pausas do dado (almoço, banheiro) caem na hora delas, de <c>AwayAppliedMs</c> até
+    /// <paramref name="upToMs"/> (nunca além do fim do trabalho). Sem isso, fome e bexiga afundavam oito horas e só subiam de uma vez na volta.</summary>
+    public static void ApplyAway(WorldState world, Npc npc, CareerJob job, CareerLevel level, long upToMs, long nowMs)
+    {
+        if (job.ArriveMs <= 0) return;
+        long from = Math.Max(job.AwayAppliedMs, job.ArriveMs), to = Math.Min(upToMs, job.WorkEndMs);
+        if (to <= from) return;
+        double hours = (to - from) / (double)WorldMillis.PerHour;
+        foreach (var effect in level.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
+        if (level.Breaks is { } breaks)
+            foreach (var pause in breaks)
+            {
+                long at = job.ArriveMs + (long)(pause.AfterHours * WorldMillis.PerHour);
+                if (at <= from && job.AwayAppliedMs > 0 || at > to) continue;
+                foreach (var gain in pause.Gains) HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);
+            }
+
+        job.AwayAppliedMs = to;
+    }
+
     /// <summary>O fim do turno: o corpo volta à soleira de casa, o turno dá o que o nível diz (refeição, café), o desempenho conta (promoção, rebaixamento, demissão),
     /// a habilidade pratica e o empregador paga as horas trabalhadas.</summary>
     public static void Return(WorldState world, TickContext ctx, Npc npc, long nowMs)
@@ -187,9 +208,9 @@ public static class CareerWork
         double hours = Math.Max(0, job.WorkEndMs - job.ArriveMs) / (double)WorldMillis.PerHour;
         long gross = (long)Math.Floor(level.WagePerHour * hours);
         int score = job.PendingScore;
-        foreach (var effect in level.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
+        ApplyAway(world, npc, job, level, job.WorkEndMs, nowMs); // #270: o que faltou do turno (os efeitos já vieram hora a hora)
         if (def.SkillId is { } skill && def.Performance.Practice > 0) npc.GainSkill(new SkillType(skill), def.Performance.Practice * hours, 100);
-        job.DepartMs = job.ArriveMs = job.WorkEndMs = job.ReturnMs = 0;
+        job.DepartMs = job.ArriveMs = job.WorkEndMs = job.ReturnMs = job.AwayAppliedMs = 0;
         job.PendingScore = 0;
         job.Score = score;
         job.Shifts++;
@@ -322,7 +343,7 @@ public static class CareerWork
         }
         else
         {
-            Notify(world, ledger, catalog, nowMs, npc, "absent", $"Faltou ao trabalho ({job.Absences} de {catalog.Rules.AbsencesToFire}). Sem pagamento.", 0, null);
+            Notify(world, ledger, catalog, nowMs, npc, "absent", $"Faltou ao trabalho: {npc.GivenName} perdeu o turno de hoje ({job.Absences} de {catalog.Rules.AbsencesToFire}). Sem pagamento; com {catalog.Rules.AbsencesToFire} faltas seguidas, a demissão.", 0, null);
             Evaluate(world, ctx, ledger, catalog, npc, job, r.Def, r.Level, 0, nowMs);
         }
 

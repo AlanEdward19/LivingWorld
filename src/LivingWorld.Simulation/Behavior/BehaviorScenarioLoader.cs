@@ -74,11 +74,15 @@ public static class BehaviorScenarioLoader
         if (root.ContainsKey("MealTimeDeficit") && (!TryGetInt(root, "MealTimeDeficit", out mealDeficit) || mealDeficit is < 1 or > 100))
             return Result<NeedsRules>.Fail("MealTimeDeficit: fora de [1,100]");
 
+        double recover = 0; // #270: opcional (0 = o sono sobe de uma vez ao fim da ação)
+        if (root.ContainsKey("SleepRecoverPerHour") && (!TryGetDouble(root, "SleepRecoverPerHour", out recover) || recover is < 0 or > 100))
+            return Result<NeedsRules>.Fail("SleepRecoverPerHour: fora de [0,100]");
+
         var created = NeedsRules.Create(
             hungerDecay, thirstDecay, sleepDecay, socialDecay,
             urgencyThreshold, maxActionSelectionSteps, hysteresisEnabled, continuityBonus, homelessSleepEfficiency,
             starvationHours);
-        return created.IsSuccess && mealDeficit > 0 ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit }) : created;
+        return created.IsSuccess && (mealDeficit > 0 || recover > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover }) : created;
     }
 
     private static Result<RestPlaceCatalog> ParseRestPlaceCatalog(JsonObject root, double groundEfficiency)

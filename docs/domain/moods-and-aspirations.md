@@ -66,3 +66,5 @@ catálogo que o uso durou: comer à mesa sem fome dura um minuto e não rende mo
 ## #268: necessidade crítica
 `NeedCritical` (`home-life.json`): limiar por necessidade (de sempre ou do catálogo). Abaixo dele o corpo conduzido recebe o aviso `need-critical` (em `Careers.rules.stopKinds`: o cliente desce o tempo a 1×) e, com o
 livre-arbítrio ligado (padrão do dado; `career.freeWill`, comando `interact will freewill:on|off`) e sem ordem do jogador, se cuida sozinho (`ObjectUsage.TryCritical`: usa o móvel da casa que mais sobe a necessidade).
+## #270: aspiração que fecha em 3 dias (AD-240)
+Marcos de aspiração em 20/50/100 pontos (antes 30/80/150; `wishPoints` 10): o casal que só vive (sem o jogador mandar) já cumpre desejos e cruza o primeiro marco em 72 h (`Playtest7Tests`).

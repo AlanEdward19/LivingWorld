@@ -6,7 +6,7 @@ namespace LivingWorld.Domain.Population;
 /// <summary>Necessidade com decaimento linear lazy — valor materializado só
 /// em <see cref="ValueAt"/>, nunca escrito por tick. ADR-0050: a âncora é um instante em milissegundos
 /// (<see cref="MsOfLastEvent"/>) e a taxa é por hora de mundo (<see cref="DecayRatePerHour"/>), então o valor vale em
-/// qualquer instante, com qualquer duração de tick. No save e no hash os nomes e a forma em horas são os de antes.
+/// qualquer instante, com qualquer duração de tick. Taxa negativa (#270) = a necessidade sobe (o sono enquanto dorme). No save e no hash os nomes e a forma em horas são os de antes.
 /// Os métodos com <c>tick</c> recebem a hora do calendário (sistemas de fronteira); os com <c>Ms</c>, o instante em milissegundos.
 /// A âncora fica guardada como hora + ms dentro da hora: a leitura por hora (a mais quente do motor, toda decisão de NPC) é a
 /// conta de antes, sem divisão.</summary>
@@ -43,7 +43,7 @@ public readonly struct LazyNeed : IEquatable<LazyNeed>
     public double ValueAt(long tick)
     {
         if (_anchorMsOfHour != 0) return ValueAtMs(tick * WorldMillis.PerHour);
-        if (DecayRatePerHour <= 0)
+        if (DecayRatePerHour == 0)
             return Math.Clamp(ValueAtLastEvent, 0, Max);
         return Math.Clamp(ValueAtLastEvent - DecayRatePerHour * (tick - _anchorHour), 0, Max);
     }
@@ -52,7 +52,7 @@ public readonly struct LazyNeed : IEquatable<LazyNeed>
     /// instante caem na hora cheia (a conta de antes, byte a byte).</summary>
     public double ValueAtMs(long ms)
     {
-        if (DecayRatePerHour <= 0)
+        if (DecayRatePerHour == 0)
             return Math.Clamp(ValueAtLastEvent, 0, Max);
         double value = ValueAtLastEvent - DecayRatePerHour * ElapsedHours(ms - MsOfLastEvent);
         return Math.Clamp(value, 0, Max);

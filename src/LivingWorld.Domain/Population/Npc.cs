@@ -599,8 +599,10 @@ public sealed class Npc
         long travelLegEndMs = 0, CellCoord? travelLegTo = null, long? arrivedAtTick = null,
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
-        LivingWorld.Domain.Objects.MoodState? moods = null)
+        LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0)
     {
+        SleepRecoverPerHour = sleepRecoverPerHour;
+        SleepRestRate = sleepRestRate;
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name não pode ser vazio", nameof(name));
         if (health is < 0 or > 100)
@@ -871,8 +873,33 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#270: quanto o sono sobe por hora enquanto a pessoa dorme (0 = o jeito antigo: o sono sobe de uma vez ao fim da ação). Vem do cenário (<c>SleepRecoverPerHour</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepRecoverPerHour { get; private set; }
+
+    /// <summary>#270: a taxa de queda do sono guardada enquanto ele sobe (dormindo); volta quando a pessoa acorda. 0 fora do sono.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepRestRate { get; private set; }
+
+    /// <summary>#270: a ação mudou de/para Sleep: a taxa do sono vira negativa (sobe aos poucos) enquanto dorme e volta à queda de sempre ao acordar. O valor de agora é preservado.</summary>
+    private void SwitchSleepRate(bool sleeping, long ms)
+    {
+        if (sleeping && SleepNeed.DecayRatePerHour > 0)
+        {
+            SleepRestRate = SleepNeed.DecayRatePerHour;
+            SleepNeed = SleepNeed.WithDecayRateAtMs(-SleepRecoverPerHour, ms);
+        }
+        else if (!sleeping && SleepNeed.DecayRatePerHour < 0)
+        {
+            SleepNeed = SleepNeed.WithDecayRateAtMs(SleepRestRate, ms);
+            SleepRestRate = 0;
+        }
+    }
+
     public void ConfigureNeedDecay(NeedsRules rules, long tick)
     {
+        SleepRecoverPerHour = rules.SleepRecoverPerHour;
+        SleepRestRate = 0;
         HungerNeed = HungerNeed.WithDecayRate(rules.HungerDecayPerHour, tick);
         ThirstNeed = ThirstNeed.WithDecayRate(rules.ThirstDecayPerHour, tick);
         SleepNeed = SleepNeed.WithDecayRate(rules.SleepDecayPerHour, tick);
@@ -1057,9 +1084,12 @@ public sealed class Npc
         TouchCanonical();
     }
 
-    public void SetCurrentAction(ActionType action, long tick)
+    public void SetCurrentAction(ActionType action, long tick) => SetCurrentActionCore(action, tick, LivingWorld.Domain.Shared.WorldMillis.FromHours(tick));
+
+    private void SetCurrentActionCore(ActionType action, long tick, long atMs)
     {
         bool wasTravelling = CurrentAction == ActionType.Travel;
+        if (SleepRecoverPerHour > 0 && (action == ActionType.Sleep) != (CurrentAction == ActionType.Sleep)) SwitchSleepRate(action == ActionType.Sleep, atMs);
         CurrentAction = action;
         if (TravelObserver is not null && wasTravelling != (action == ActionType.Travel)) TravelObserver(this);
         ActionStartedAtTick = tick;
@@ -1077,7 +1107,7 @@ public sealed class Npc
     public void SetCurrentActionAtMs(ActionType action, long atMs)
     {
         long hour = LivingWorld.Domain.Shared.WorldMillis.ToHourFloor(atMs);
-        SetCurrentAction(action, hour);
+        SetCurrentActionCore(action, hour, atMs);
         ActionPhaseMs = (int)(atMs - hour * LivingWorld.Domain.Shared.WorldMillis.PerHour);
     }
 

@@ -66,3 +66,7 @@ Ler o jornal lista as vagas (cargo, empregador, salário) e o cliente as abre na
 ## #269: rótulos honestos (AD-238)
 A ida do jornal e do turno vem da rota real da soleira de casa à do empregador, no passo do corpo (`CareerWork.CommuteMsOf`); `commuteMin` do cargo só vale sem rota. O aviso `interview` sai do livro quando a entrevista tem desfecho (`hired` ou `rejected`).
 "Pagar" as contas já é verbo da roda (`pay:<conta>`, oferta `bills`). A medida de ambiente do humor (`Cômodo feio`) só existe em moradia (`RoomBeauty.Ambient`).
+## #270: turno vivo e avisos (AD-240)
+Os `awayEffects` do cargo correm **hora a hora** durante o turno (`CareerWork.ApplyAway`, no `CareerSystem` horário e no retorno; `CareerJob.AwayAppliedMs`), não de uma vez na volta, e o nível ganha `breaks[{name, afterHours, gains[{need, amount}]}]` (almoço, café, banheiro) que caem na hora delas:
+fome, sede e bexiga de quem trabalha não afundam oito horas (antes: bexiga 13, fome 39). Faltar ao turno avisa "Faltou ao trabalho: X perdeu o turno de hoje (n de 3). Sem pagamento; …" (`absent` também em `stopKinds`). `rules.holdKinds` (`career.holdKinds`): os avisos que o cliente segura mais tempo na tela
+(`hired`, `rejected`, `absent`, `fired`, `promoted`, `demoted`). Pagar a conta pela roda de casa (`interact bills pay:<conta>`) tem teste de ponta a ponta.

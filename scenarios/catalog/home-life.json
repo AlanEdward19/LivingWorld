@@ -1274,6 +1274,9 @@
   },
   "repeatHours": 3,
   "freeWillDefault": true,
+  "queueMax": 3,
+  "quietWithFreeWill": true,
+  "bedtime": {"fromHour": 22, "toHour": 6, "sleepBelow": 60},
   "texts": {
    "hunger": "Você está com muita fome",
    "thirst": "Você está com muita sede",

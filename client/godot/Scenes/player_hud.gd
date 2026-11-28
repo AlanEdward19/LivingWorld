@@ -17,6 +17,8 @@ signal warning(text: String)
 signal predicted(delta: Vector2i)
 signal confirmed(x: int, y: int)
 signal rejected()
+signal held_warning(text: String) ## #270: aviso que o jogador precisa ler (desfecho da entrevista, falta ao turno): fica mais tempo na tela (o dado `holdKinds` do motor)
+signal warning_gone(prefix: String) ## #270: o aviso que começa assim perdeu o sentido ("Indo: …" ao chegar)
 signal conversation_opened(npc_id: int, name: String, session_id: int)
 signal struck(target: int) ## AD-197j: o golpe saiu (o app anima o braço)
 ## AD-197k: passo solto: o corpo anda já na tela pelo rumo e pela velocidade do motor e corrige pela posição fina que ele responde.
@@ -41,6 +43,7 @@ signal busy_changed(action: String, seconds: float) ## #241: o motor diz que o c
 signal jumped(air_s: float) ## #222: o motor deixou o corpo pular por `air_s` segundos reais (o app anima o salto)
 
 const CHOICES := [["Eat", 0], ["Sleep", 1], ["Work", 2], ["Socialize", 3], ["Idle", 5], ["Buy", 6]] ## PlayerCommands.Choosable
+const VACANCIES_PAUSED_NOTE := "Tempo pausado enquanto você escolhe a vaga (Esc fecha e o tempo volta)."
 const PAUSED_NOTE := "Mundo pausado: suas ações só andam quando o tempo voltar."
 
 var api
@@ -879,6 +882,7 @@ func _note_career(view: Variant) -> void:
 	if frame != null:
 		frame.set_free_will(free_will)
 	stop_kinds = view.get("stopKinds", []) if view.get("stopKinds") is Array else []
+	var hold_kinds: Array = view.get("holdKinds", []) if view.get("holdKinds") is Array else []
 	for notice in view.get("notices", []):
 		var id := int(notice.get("id", 0))
 		if id > _career_seen:
@@ -893,6 +897,8 @@ func _note_career(view: Variant) -> void:
 					text += "  ·  E em casa: Contas"
 				if String(notice.get("kind", "")) in stop_kinds:
 					_slow_for_shift() # #246/#267: a 300× a hora do turno passava em 12 s e o corpo faltava; o tempo desce à primeira velocidade do motor (também a conta que vence e quem chega)
+				if String(notice.get("kind", "")) in hold_kinds:
+					held_warning.emit(text) # #270: "Não foi dessa vez", "Faltou ao trabalho": ficam na tela até dar para ler
 				warning.emit(text)
 	_career_primed = true
 	if read_the_paper and was_primed and view.get("listings") is Array:
@@ -954,6 +960,7 @@ func _show_vacancies(listings: Array) -> void:
 	_root_entries = entries
 	frame.show_menu(entries)
 	menu_toggled.emit(true)
+	warning.emit(VACANCIES_PAUSED_NOTE) # #270: a roda das vagas para o mundo: diz isso, para o relógio parado não surpreender
 
 
 ## #267: todos da casa com emprego estão fora (este corpo e os outros): a cena de casa vazia diz quem volta primeiro e quando, e oferece pular até lá. O motor diz quem e quando (`mates`).
@@ -1362,6 +1369,7 @@ func _note_busy(pose: Dictionary) -> void:
 
 
 func _busy_ended() -> void:
+	warning_gone.emit("Indo") # #270: o "Indo: …" não fica na tela depois de chegar
 	if not _go_then.is_empty() and not _stopping:
 		_after_go.call_deferred() # #267: chegou do "ir até": abre a roda daquele alvo
 	else:

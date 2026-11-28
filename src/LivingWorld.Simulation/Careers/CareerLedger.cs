@@ -27,6 +27,9 @@ public sealed class CareerJob
     public long WorkEndMs { get; set; }
     public long ReturnMs { get; set; }
     public int PendingScore { get; set; }
+
+    /// <summary>#270: até onde o turno em curso já deu seus efeitos (hora a hora e as pausas). 0 = nada ainda.</summary>
+    public long AwayAppliedMs { get; set; }
 }
 
 /// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),

@@ -105,6 +105,11 @@ public sealed partial class BehaviorDecisionSystem
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
         if (rest.Location != npc.CurrentLocation) return;
+        if (npc.SleepRecoverPerHour > 0) // #270: o sono já subiu aos poucos enquanto dormia; ao fim da ação só o teto do lugar de descanso vale (nada de salto)
+        {
+            if (npc.SleepAt(tick) > 100 * rest.RecoveryEfficiency) npc.SetSleep((int)(100 * rest.RecoveryEfficiency), tick);
+            return;
+        }
 
         // Diária de hospedagem (lodging-and-rent): paga ao fim da noite; sem pagar, dorme no chão onde está.
         if (rest.Kind == RestPlaceKind.Lodging

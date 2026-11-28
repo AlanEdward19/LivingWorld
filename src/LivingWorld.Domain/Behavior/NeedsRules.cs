@@ -23,6 +23,10 @@ public sealed record NeedsRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int MealDeficit { get; init; }
 
+    /// <summary>#270: pontos de sono que sobem por hora enquanto a pessoa dorme (a barra sobe aos poucos, não de uma vez ao acordar). 0 = o jeito antigo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepRecoverPerHour { get; init; }
+
     public const int DefaultMealTimeDeficit = 65;
 
     [System.Text.Json.Serialization.JsonIgnore]
