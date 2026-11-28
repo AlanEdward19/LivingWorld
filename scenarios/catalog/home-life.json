@@ -1276,6 +1276,7 @@
   "freeWillDefault": true,
   "queueMax": 3,
   "quietWithFreeWill": true,
+  "seek": { "hunger": 45, "thirst": 40, "bladder": 40, "hygiene": 50 },
   "bedtime": {"fromHour": 22, "toHour": 6, "sleepBelow": 60},
   "texts": {
    "hunger": "Você está com muita fome",

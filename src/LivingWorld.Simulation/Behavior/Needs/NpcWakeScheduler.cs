@@ -85,6 +85,8 @@ public static class NpcWakeScheduler
             long actionEnd = npc.ActionStartedAtTick + LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, action, catalog);
             Consider(ref next, ref cause, actionEnd, WakeCause.ActionEnd);
         }
+        if (npc.SleepRecoverPerHour > 0 && LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, WorldMillis.FromHours(now)) is var restedMs && restedMs != long.MaxValue)
+            Consider(ref next, ref cause, WorldMillis.ToHourCeiling(restedMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
 
         // AD-187: a virada da rotina também não muda a ida de água (vem antes de tudo que não é urgente)
         if (!waterBound) Consider(ref next, ref cause, NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage), WakeCause.RoutineBoundary);
@@ -200,6 +202,7 @@ public static class NpcWakeScheduler
         if (npc.CurrentAction is { } action && !arrivalPending)
             Consider(ref next, ref cause, npc.ActionStartedAtMs + LivingWorld.Simulation.Objects.ObjectUse.DurationMs(world, npc, action, catalog),
                 WakeCause.ActionEnd); // AD-197h: a duração em ms (a mesma conta da conclusão)
+        if (npc.SleepRecoverPerHour > 0) Consider(ref next, ref cause, LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, nowMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
         if (!waterBound)
             Consider(ref next, ref cause, NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
         if (travelArrivalMs is { } arrival)

@@ -112,6 +112,26 @@ public class Playtest7Tests
         };
     }
 
+    [Theory]
+    [InlineData("hunger", 38)]
+    [InlineData("bladder", 34)]
+    [InlineData("hygiene", 44)]
+    public void The_free_will_body_looks_for_what_a_need_asks_before_it_is_critical_from_the_seek_band_in_the_data(string need, double level)
+    {
+        var (world, clock, _, marina, _) = Playing(startHour: 14);
+        var rules = CriticalNeeds.RulesOf(world)!;
+        Assert.True(rules.Seek![need] > rules.Below[need], "a faixa de procura fica acima do crítico, em dado");
+        HomeLife.Add(world, marina, need, level - HomeLife.Value(world, marina, need, Now(world))!.Value, Now(world));
+        Assert.DoesNotContain(CriticalNeeds.Now(world, marina, Now(world)), c => c.Id == need); // não é crítica ainda
+
+        double before = HomeLife.Value(world, marina, need, Now(world))!.Value;
+        double best = before;
+        long start = Now(world);
+        while (Now(world) - start < 40 * 60_000L) { clock.Tick(world, Fine); best = Math.Max(best, HomeLife.Value(world, marina, need, Now(world))!.Value); }
+
+        Assert.True(best > before + 15, $"{need}: o corpo livre foi atender antes do crítico ({before:F0} → {best:F0})");
+    }
+
     [Fact]
     public void The_critical_notice_does_not_stop_the_time_while_the_free_will_is_on_and_does_while_it_is_off()
     {
@@ -209,6 +229,32 @@ public class Playtest7Tests
         }
 
         Assert.True(samples.Max() >= 90, "acordou descansada");
+    }
+
+    [Fact]
+    public void Both_of_them_sleep_the_whole_night_six_hours_or_more_and_wake_for_the_shift()
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 20);
+        marina.SetSleep(45, world.CurrentDate.TotalHours); // o fim de um dia comum: cansados, mas longe do crítico
+        rafael.SetSleep(45, world.CurrentDate.TotalHours);
+        long marinaMs = 0, rafaelMs = 0, wakeRafael = -1;
+        long start = Now(world);
+        while (Now(world) - start < 14 * WorldMillis.PerHour)
+        {
+            clock.Tick(world, Fine);
+            int hour = (int)(Now(world) / WorldMillis.PerHour % 24);
+            if (hour >= 22 || hour < 9)
+            {
+                if (marina.CurrentAction == ActionType.Sleep) marinaMs += Fine;
+                if (rafael.CurrentAction == ActionType.Sleep) rafaelMs += Fine;
+            }
+
+            if (rafael.CurrentAction == ActionType.Sleep) wakeRafael = Now(world);
+        }
+
+        Assert.True(marinaMs >= 6 * WorldMillis.PerHour, $"Marina dormiu {marinaMs / (double)WorldMillis.PerHour:F1} h (>= 6)");
+        Assert.True(rafaelMs >= 6 * WorldMillis.PerHour, $"Rafael dormiu {rafaelMs / (double)WorldMillis.PerHour:F1} h (>= 6)");
+        Assert.True(wakeRafael / WorldMillis.PerHour % 24 < 8, "Rafael acordou a tempo do turno das 7 h"); // ainda dormia no máximo até as 7:59
     }
 
     [Fact]

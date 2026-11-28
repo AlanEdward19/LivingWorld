@@ -356,7 +356,7 @@
   "MealTimeDeficit": 35,
   "ThirstDecayPerHour": 3,
   "SleepDecayPerHour": 4,
-  "SleepRecoverPerHour": 35,
+  "SleepRecoverPerHour": 9,
   "SocialDecayPerHour": 1,
   "UrgencyThreshold": 70,
   "MaxActionSelectionSteps": 10,
@@ -365,7 +365,7 @@
   "HomelessSleepEfficiency": 0.5,
   "MaxDurationHours": {
     "Eat": 1,
-    "Sleep": 8,
+    "Sleep": 10,
     "Work": 8,
     "Socialize": 3,
     "Travel": 4,

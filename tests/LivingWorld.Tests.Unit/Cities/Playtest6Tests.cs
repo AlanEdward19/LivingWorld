@@ -68,7 +68,7 @@ public class Playtest6Tests
             if (i % 40 != 0) continue;
             long ms = Now(world);
             int hour = (int)(ms / WorldMillis.PerHour % 24);
-            if (rafael.CurrentAction == ActionType.Sleep && (hour >= 22 || hour < 5)) { slept = true; bedNights++; }
+            if (rafael.CurrentAction == ActionType.Sleep && (hour >= 22 || hour < 8)) { slept = true; bedNights++; }
             if (rafael.CurrentAction == ActionType.Eat) ate = true;
             if (rafael.CurrentAction == ActionType.Work) worked = true;
             if (rafael.BodyTask is { Action: ObjectUsage.Action, Use: "toilet" }) usedToilet = true;
@@ -77,7 +77,7 @@ public class Playtest6Tests
 
         Assert.True(worked, "foi ao trabalho sozinho");
         Assert.True(ate, "comeu sozinho");
-        Assert.True(slept && bedNights > 100, "dormiu à noite (horas seguidas, não só uma soneca)");
+        Assert.True(slept && bedNights * 10 / 3600.0 >= 6, "dormiu à noite ≥ 6 h (uma noite de verdade, não 2 h)");
         Assert.True(usedToilet || HomeLife.Value(world, rafael, "bladder", Now(world)) > 5, "usou o vaso ou não deixou a bexiga a zero");
         Assert.True(rafael.SleepAt(world.CurrentDate.TotalHours) > 60, "acordou descansado, não a zero"); // dormir de verdade recupera o sono
         Assert.NotNull(marina);

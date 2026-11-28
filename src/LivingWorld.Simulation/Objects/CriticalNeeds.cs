@@ -75,8 +75,9 @@ public static class CriticalNeeds
     {
         if (RulesOf(world) is not { } rules || npc.ControllerId is null) return long.MaxValue;
         long next = long.MaxValue;
-        foreach (var (id, line) in rules.Below)
+        foreach (var (id, crit) in rules.Below)
         {
+            double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
             if (LazyOf(npc, id) is not { DecayRatePerHour: > 0 } need) continue;
             double v = need.ValueAtMs(nowMs);
             long at = v < line ? nowMs + WorldMillis.PerHour : nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));
@@ -137,6 +138,17 @@ public static class CriticalNeeds
             world.CareersChanged();
             started++;
         }
+
+        // playtest 7: sem crítica, o corpo livre já procura o que está abaixo da faixa "seek" (dado), antes do crítico: come, vai ao vaso, toma banho a tempo, não só no limite
+        if (started == 0 && rules.Seek is { } seek && npc.CurrentAction != ActionType.Sleep)
+            foreach (var (id, line) in seek.OrderByDescending(kv => kv.Value - (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100)).ThenBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= line || ObjectUsage.TryCritical(world, ctx, npc, id) is not { } seekUse) continue;
+                ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si: {seekUse}.", 0, null, catalog.Rules.NoticeKeep);
+                world.CareersChanged();
+                started++;
+                break;
+            }
 
         // #270: a hora de deitar (dado): o corpo livre vai à cama pela rotina da noite, sem esperar o sono ficar crítico
         if (started == 0 && rules.Bedtime is { } bed && InBedtime(world, bed, nowMs) && npc.CurrentAction != ActionType.Sleep

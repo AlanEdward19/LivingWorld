@@ -77,6 +77,7 @@ public static class ObjectUse
     {
         int baseHours = catalog.DurationOf(action);
         if (world.ObjectCatalog is null) return baseHours;
+        if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseHours; // playtest 7: o sono recupera dormindo (a cama boa sobe mais, não encurta a noite); termina descansado (Rested) ou na hora da rotina
         double bonus = Bonus(world, npc, action, mustBeHome: true);
         return bonus == 0.0 ? baseHours : Math.Max(1, (int)Math.Ceiling(baseHours / (1.0 + bonus)));
     }
@@ -87,8 +88,29 @@ public static class ObjectUse
     {
         long baseMs = (long)catalog.DurationOf(action) * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         if (world.ObjectCatalog is null) return baseMs;
+        if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseMs;
         double bonus = Bonus(world, npc, action, mustBeHome: true);
         return bonus == 0.0 ? baseMs : Math.Max(LivingWorld.Domain.Shared.WorldMillis.PerSecond, (long)Math.Ceiling(baseMs / (1.0 + bonus)));
+    }
+
+    /// <summary>Playtest 7: o nível em que o sono está "descansado" (o teto do lugar de descanso: cama 100, chão menos); só vale para quem recupera dormindo.</summary>
+    public static double RestedLevel(WorldState world, Npc npc) =>
+        Math.Min(100.0, 100.0 * LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.Resolve(world, npc).RecoveryEfficiency) - 0.5;
+
+    /// <summary>Playtest 7: quem dorme (sono subindo) e se deitou cansado já descansou: a noite acaba aqui, sem esperar a duração máxima. Quem se deitou já descansado (o jogador que
+    /// "só deita") não é acordado na hora: a âncora do sono, escrita ao deitar, guarda o nível de partida.</summary>
+    public static bool Rested(WorldState world, Npc npc, long nowMs) =>
+        npc.SleepRecoverPerHour > 0 && npc.CurrentAction == ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0
+        && npc.SleepNeed.ValueAtLastEvent < Math.Min(RestedLevel(world, npc), LivingWorld.Simulation.Players.SkipWatch.Rested) && npc.SleepNeed.ValueAtMs(nowMs) >= RestedLevel(world, npc);
+
+    /// <summary>Playtest 7: o instante (ms) em que o sono de quem dorme chega ao descansado; <c>long.MaxValue</c> se não está dormindo recuperando ou se deitou descansado.</summary>
+    public static long RestedAtMs(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.SleepRecoverPerHour <= 0 || npc.CurrentAction != ActionType.Sleep || npc.SleepNeed.DecayRatePerHour >= 0) return long.MaxValue;
+        double level = RestedLevel(world, npc);
+        if (npc.SleepNeed.ValueAtLastEvent >= Math.Min(level, LivingWorld.Simulation.Players.SkipWatch.Rested)) return long.MaxValue;
+        double missing = level - npc.SleepNeed.ValueAtMs(nowMs);
+        return missing <= 0 ? nowMs : nowMs + Math.Max(1L, (long)Math.Ceiling(missing / -npc.SleepNeed.DecayRatePerHour * LivingWorld.Domain.Shared.WorldMillis.PerHour));
     }
 
     /// <summary>Nível a que consumir 1 unidade do recurso restaura a necessidade (0–100): o do descritor do recurso no catálogo,

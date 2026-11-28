@@ -39,6 +39,7 @@ public static class HomeTending
     {
         if (npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
         if (HomeLife.HomeOf(world, npc) is not { } home || npc.CurrentLocation != household.Location) return false;
+        if (candidate == ActionType.Sleep && npc.CurrentAction == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return false; // playtest 7: quem já dorme não levanta para apagar a luz (a noite inteira)
         bool lights = world.Lights is not null || (IsDark(world) && candidate != ActionType.Sleep && !leaving);
         bool cooks = candidate == ActionType.Eat;
         if (!lights && !cooks) return false;
