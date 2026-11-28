@@ -127,15 +127,23 @@ public static class HomeLife
     {
         if (MostUrgent(world, npc, ms) is not { } def || world.ObjectCatalog is not { } catalog) return null;
         string? objectName = null, useName = null;
+        double best = 0;
         if (HomeOf(world, npc) is { } building)
         {
+            // #246 (6º teste): o objeto que MAIS atende (a TV para a diversão, não o fogão que dá +6 ao cozinhar); empate fica com o primeiro da casa
             foreach (var id in catalog.FurnishingFor(building.BuildingTypeId))
-                if (catalog.Find(id) is { Uses: { } uses } descriptor && uses.FirstOrDefault(u => !u.Hidden && u.Effects.Any(e => e.Need == def.Id && e.PerHour > 0)) is { } use)
+            {
+                if (catalog.Find(id) is not { Uses: { } uses } descriptor) continue;
+                foreach (var use in uses)
                 {
+                    if (use.Hidden) continue;
+                    double gain = use.Effects.Where(e => e.Need == def.Id).Select(e => e.PerHour).DefaultIfEmpty(0).Max();
+                    if (gain <= best) continue;
+                    best = gain;
                     objectName = descriptor.Name ?? descriptor.Id;
                     useName = use.Name;
-                    break;
                 }
+            }
         }
 
         return new NeedHint(def.Id, def.Alert ?? def.Name, objectName, useName);

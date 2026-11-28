@@ -394,7 +394,9 @@ public static class ObjectUsage
     /// mesma escolha de <see cref="TryCare"/>, com o sorteio semeado do mundo). Devolve o nome do uso que começou, ou nulo se não achou como atendê-la agora.</summary>
     public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId)
     {
-        if (world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household || npc.CurrentLocation != household.Location) return null;
+        if (world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household) return null;
+        // #246 (6º teste): o corpo conduzido anda pela casa (a célula dele deixa a âncora da casa): "em casa" é dentro do prédio, não só na célula do domicílio (o livre-arbítrio nunca agia)
+        if (npc.CurrentLocation != household.Location && PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return null;
         SettleDue(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null) return null;
         long now = world.CurrentDate.TotalMilliseconds;

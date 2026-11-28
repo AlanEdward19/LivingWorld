@@ -135,7 +135,7 @@ public sealed partial class PlayerService
         long nowMs = world.CurrentDate.TotalMilliseconds;
         if (skip.Task) return PlayerTasks.Of(world, npc) is null ? "feito" : null; // acabou, ou o jogador a interrompeu por outro caminho
         if (skip.UntilMs is { } until && nowMs >= until) return "hora";
-        if (skip.Sleeping && skip.UntilMs is null && npc.CurrentAction == ActionType.Sleep
+        if (skip.Sleeping && skip.UntilMs is null && (npc.CurrentAction == ActionType.Sleep || npc.ControlledAction == ActionType.Idle) // #246: o sono que acaba devolve a ordem "à toa" (BehaviorDecisionSystem)
             && npc.SleepAt(world.CurrentDate.TotalHours) >= SkipWatch.Rested) return "descansado";
         return null;
     }

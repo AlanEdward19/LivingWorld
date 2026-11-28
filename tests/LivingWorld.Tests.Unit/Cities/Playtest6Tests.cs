@@ -83,6 +83,30 @@ public class Playtest6Tests
         Assert.NotNull(marina);
     }
 
+    [Theory]
+    [InlineData(250)]
+    [InlineData(10000)]
+    public void When_the_sleep_turns_urgent_at_night_the_partner_goes_to_bed_he_does_not_work_until_the_body_gives_out(int delta)
+    {
+        // #246 (6º teste): a noite em que o sono ficava urgente (~22:30) o Work da utilidade (base 50 + personalidade, 79) vencia o sono (73): o parceiro "trabalhava"
+        // de madrugada e só deitava com o sono a 8. Fora do horário de trabalho, quem tem as necessidades do catálogo dorme.
+        var (world, clock, service, _, rafael) = Playing(startHour: 21, fine: false);
+        Assert.True(service.SetTickDelta(world, "alan", delta).IsSuccess);
+        rafael.SetSleep(31, world.CurrentDate.TotalHours); // cansado na hora em que cruza a linha de urgência (30)
+        long end = (21 + 8) * WorldMillis.PerHour; // até as 05:00
+        int worked = 0, slept = 0;
+        while (Now(world) < end)
+        {
+            clock.Tick(world, delta);
+            if (Now(world) < 21 * WorldMillis.PerHour + WorldMillis.PerHour / 2) continue;
+            if (rafael.CurrentAction == ActionType.Work) worked++;
+            if (rafael.CurrentAction == ActionType.Sleep) slept++;
+        }
+
+        Assert.Equal(0, worked);
+        Assert.True(slept * (long)delta > 4 * WorldMillis.PerHour, "dormiu horas seguidas");
+    }
+
     [Fact]
     public void The_partner_who_leaves_for_the_shift_does_not_get_the_player_order_flag_and_decides_by_himself_when_he_comes_back()
     {
@@ -133,6 +157,75 @@ public class Playtest6Tests
         Assert.True(started, $"o corpo foi cuidar de {need} sozinho");
         Assert.Contains(world.Careers!.Notices, n => n.Kind == "need-critical" && n.Npc == marina.Id.Value);
         Assert.Contains(world.Careers.Notices, n => n.Kind == "need-auto" && n.Npc == marina.Id.Value);
+    }
+
+    [Fact]
+    public void The_free_will_body_that_walked_to_another_cell_of_its_own_house_still_takes_care_of_a_critical_need()
+    {
+        // #246 (6º teste): o corpo do jogador andava pela casa (a célula dele deixava a âncora do domicílio) e o livre-arbítrio nunca agia (bexiga a 1 depois de 3 h)
+        var (world, clock, _, marina, _) = Playing(startHour: 14);
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        var anchor = world.FindHousehold(marina.Household!.Value)!.Location;
+        var other = Enumerable.Range(anchor.X - 3, 7).SelectMany(x => Enumerable.Range(anchor.Y - 3, 7).Select(y => new LivingWorld.Domain.Geography.CellCoord(x, y)))
+            .FirstOrDefault(c => c != anchor && LivingWorld.Simulation.Players.PlayerGround.At(world, c)?.Building.Id == house.Id);
+        Assert.NotEqual(default, other);
+        marina.MoveTo(other, world.CurrentDate.TotalHours);
+        Assert.NotEqual(anchor, marina.CurrentLocation);
+        HomeLife.Add(world, marina, "bladder", -100, Now(world));
+
+        bool started = false;
+        for (int i = 0; i < 6000 && !started; i++)
+        {
+            clock.Tick(world, Fine);
+            started = marina.BodyTask is { Action: ObjectUsage.Action, Use: "toilet" };
+        }
+
+        Assert.True(started, "o corpo foi ao vaso sozinho de outra célula da própria casa");
+    }
+
+    [Fact]
+    public void After_the_player_used_the_table_and_left_the_body_idle_the_free_will_still_goes_to_the_toilet()
+    {
+        // #246 (6º teste, ao vivo): depois de usar o móvel o corpo ficava com bexiga 7, higiene 21 e fome 12 por 3 h sem se cuidar (só dormiu a 0)
+        var (world, clock, service, marina, _) = Playing(startHour: 18);
+        var table = PlayerService.Reach(world, "alan")!.First(o => o.Kind == "object" && o.Label == "Televisão");
+        HomeLife.Add(world, marina, "bladder", -40, Now(world));
+        var begun = service.Interact(world, "alan", "object", table.Id, "use:watch");
+        Assert.True(begun.IsSuccess, begun.Error);
+        for (int i = 0; i < 6000 && marina.BodyTask is not null; i++) clock.Tick(world, Fine);
+        Assert.Null(marina.BodyTask);
+        HomeLife.Add(world, marina, "bladder", -100, Now(world));
+
+        bool started = false;
+        for (int i = 0; i < 40000 && !started; i++)
+        {
+            clock.Tick(world, Fine);
+            started = marina.BodyTask is { Action: ObjectUsage.Action, Use: "toilet" };
+        }
+
+        Assert.True(started, $"foi ao vaso sozinha; ação={marina.CurrentAction} local={marina.CurrentLocation} ordem={marina.ControlledAction}");
+    }
+
+    [Fact]
+    public void After_the_free_will_body_slept_on_its_own_it_still_takes_care_of_the_next_critical_need()
+    {
+        // #246 (6º teste, ao vivo): depois do "Dormir" automático (sono 0) o corpo ficava com a ação Sono e nunca mais se cuidava: bexiga 0, higiene 0 por horas
+        var (world, clock, _, marina, _) = Playing(startHour: 20);
+        marina.SetSleep(3, world.CurrentDate.TotalHours);
+        for (int i = 0; i < 200000 && marina.SleepAt(world.CurrentDate.TotalHours) < 80; i++) clock.Tick(world, Fine);
+        Assert.True(marina.SleepAt(world.CurrentDate.TotalHours) >= 80, $"dormiu sozinha e descansou; sono={marina.SleepAt(world.CurrentDate.TotalHours):F0} ação={marina.CurrentAction} ordem={marina.ControlledAction} hora={Now(world) / WorldMillis.PerHour}");
+        for (int i = 0; i < 4000 && (marina.CurrentAction == ActionType.Sleep || marina.BodyTask is not null); i++) clock.Tick(world, Fine);
+        HomeLife.Add(world, marina, "hygiene", -100, Now(world));
+        HomeLife.Add(world, marina, "bladder", -100, Now(world));
+
+        bool cared = false;
+        for (int i = 0; i < 80000 && !cared; i++)
+        {
+            clock.Tick(world, Fine);
+            cared = marina.BodyTask is { Action: ObjectUsage.Action };
+        }
+
+        Assert.True(cared, $"cuidou-se depois de acordar; ação={marina.CurrentAction} ordem={marina.ControlledAction} tarefa={marina.BodyTask?.Action}");
     }
 
     // --- comprar até o fim: o motor diz onde o móvel cabe ---
