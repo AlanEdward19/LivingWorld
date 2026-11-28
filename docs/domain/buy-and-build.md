@@ -72,3 +72,5 @@ A entrega diz a hora do jogo calculada pelo motor ("Seu Tomás entrega Sofá por
 ## #269: onde o móvel cabe (AD-238)
 `fit:seq[:cômodo | :andar:x:y:giro]` (só leitura, em `home/check` como `fit {floor,x,y,facing}`) e `autoplace:seq[...]` (põe) respondem o lugar válido mais perto da âncora (célula pedida, cômodo pedido ou o centro do térreo), com a regra de `Placement`
 (`HomeFit`). Sem lugar, recusa dizendo o que fazer. O depósito ganha a ação "Pôr onde cabe" (`autoplace`) e o clique em lugar vermelho põe onde o motor disse. Passo de captura: `buyfind:#N[,cômodo]`.
+## #270: mais para comprar (AD-240)
+Quatro peças novas só em dado (`home-build.json`, estoque e receita do marceneiro no período): `pouf` (relax), `cactus`, `palm`, `bigpainting`, com os modelos procedurais que já existem (`armchair`, `plant`, `painting`, estilos e tamanhos próprios); comprar, entregar e pôr onde cabe têm teste.

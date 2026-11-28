@@ -106,7 +106,19 @@ public static class CareerLoader
             }
         }
 
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close));
+        List<string>? hold = null; // #270: os avisos que ficam mais tempo na tela
+        if (o["holdKinds"] is not null)
+        {
+            if (o["holdKinds"] is not JsonArray holdArray) return Result<CareerRules>.Fail("Careers.rules.holdKinds: lista de textos");
+            hold = [];
+            foreach (var item in holdArray)
+            {
+                if (!Text(item, out var kind) || kind.Length is 0 or > 24) return Result<CareerRules>.Fail("Careers.rules.holdKinds: textos de 1 a 24 caracteres");
+                hold.Add(kind);
+            }
+        }
+
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold));
     }
 
     private static Result<CareerDef> ParseCareer(JsonNode? node, string at, Func<string, bool> knownNeed)

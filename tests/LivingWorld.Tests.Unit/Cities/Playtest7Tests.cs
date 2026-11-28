@@ -107,7 +107,8 @@ public class Playtest7Tests
         root["NeedCritical"] = new JsonObject
         {
             ["below"] = new JsonObject { ["bladder"] = 14, ["hygiene"] = 14, ["fun"] = 10, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12, ["social"] = 8 },
-            ["repeatHours"] = 3, ["freeWillDefault"] = true,
+            ["repeatHours"] = 3,
+            ["freeWillDefault"] = true,
         };
     }
 
@@ -221,5 +222,77 @@ public class Playtest7Tests
 
         Assert.True(marina.SleepNeed.DecayRatePerHour > 0, "voltou a cair ao acordar");
         Assert.Equal(4, marina.SleepNeed.DecayRatePerHour);
+    }
+
+    // --- 5. mais casa ---
+
+    [Fact]
+    public void A_bill_is_paid_from_the_wheel_of_the_house_with_the_wallet_of_the_household()
+    {
+        var (world, clock, service, marina, rafael) = Playing(fine: false);
+        for (int i = 0; i < 36 && world.Careers!.Bills.All(b => b.Open == 0); i++) clock.Tick(world, WorldMillis.PerHour);
+        var open = world.Careers!.Bills.First(b => b.Household == marina.Household!.Value.Value && b.Open > 0);
+        marina.CreditWallet(new Money(500));
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        Assert.Contains(PlayerInteractions.Offers(world, marina), o => o.Kind == PlayerInteractions.BillsKind && o.Verbs.Contains($"pay:{open.Bill}"));
+        long before = marina.Wallet.Amount + rafael.Wallet.Amount;
+        long due = open.Open + open.Fee;
+
+        var paid = service.Interact(world, "alan", PlayerInteractions.BillsKind, home.Id.Value, $"pay:{open.Bill}");
+
+        Assert.True(paid.IsSuccess, paid.Error);
+        Assert.Equal(0, open.Open);
+        Assert.Equal(before - due, marina.Wallet.Amount + rafael.Wallet.Amount);
+        Assert.DoesNotContain(PlayerInteractions.Offers(world, marina), o => o.Kind == PlayerInteractions.BillsKind && o.Verbs.Contains($"pay:{open.Bill}"));
+        Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-paid" && n.Npc == marina.Id.Value);
+    }
+
+    [Fact]
+    public void The_shop_sells_more_than_the_sofa_every_new_piece_is_bought_delivered_and_placed_in_the_house()
+    {
+        var (world, clock, service, marina, _) = Playing(startHour: 8, fine: false);
+        marina.CreditWallet(new Money(500));
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        var catalog = world.ObjectCatalog!;
+        string[] pieces = ["pouf", "cactus", "palm", "bigpainting"];
+        Assert.True(catalog.Home!.Items.Count >= 20, "o catálogo da loja tem mais que os móveis de sempre");
+        int before = HomeFurniture.Of(house, catalog).Count;
+        foreach (var piece in pieces)
+        {
+            var bought = service.Interact(world, "alan", "home", house.Id.Value, $"buy:{piece}");
+            Assert.True(bought.IsSuccess, $"{piece}: {bought.Error}");
+        }
+
+        foreach (var parcel in house.Edit!.Parcels.ToList())
+        {
+            var asked = service.Interact(world, "alan", "home", house.Id.Value, $"deliver:{parcel.Seq}");
+            Assert.True(asked.IsSuccess, $"{parcel.Id}: {asked.Error}");
+            for (int h = 0; h < 30 && house.Edit.Parcels.Any(p => p.Seq == parcel.Seq && p.Where != "depot"); h++) clock.Tick(world, WorldMillis.PerHour / 4);
+        }
+
+        for (int h = 0; h < 72 && house.Edit.Parcels.Any(p => p.Where != "depot"); h++) clock.Tick(world, WorldMillis.PerHour);
+        Assert.All(house.Edit.Parcels, p => Assert.Equal("depot", p.Where));
+        foreach (var parcel in house.Edit.Parcels.ToList())
+        {
+            var put = service.Interact(world, "alan", "home", house.Id.Value, $"autoplace:{parcel.Seq}");
+            Assert.True(put.IsSuccess, $"{parcel.Id}: {put.Error}");
+        }
+
+        Assert.Equal(before + pieces.Length, HomeFurniture.Of(house, catalog).Count);
+        Assert.Contains(HomeFurniture.Of(house, catalog), p => p.Id == "palm");
+    }
+
+    [Fact]
+    public void In_three_days_even_a_passive_couple_closes_wishes_and_reaches_the_first_milestone_of_the_aspiration()
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 7);
+        for (int i = 0; i < 72 * 3600 * 4; i++) clock.Tick(world, Fine);
+
+        foreach (var npc in new[] { marina, rafael })
+        {
+            var view = MoodMechanic.ViewOf(world, npc, Now(world))!;
+            Assert.True(view.Done >= 2, $"{npc.Name} cumpriu desejos ({view.Done})");
+            Assert.Contains(view.Recent, r => r.Milestone); // o primeiro marco da aspiração, dado em moods.json
+        }
     }
 }

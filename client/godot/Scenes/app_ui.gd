@@ -223,6 +223,8 @@ static func _side(app, ui: Control) -> void:
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
+	app.player_hud.held_warning.connect(func(text: String): app.toasts.push(text, false, 10.0)) # #270
+	app.player_hud.warning_gone.connect(func(prefix: String): app.toasts.dismiss(prefix))
 	app.player_hud.released.connect(func(): app.player_released())
 	app.player_hud.switched.connect(app._on_player_switched)
 	app.player_hud.body_away.connect(app._on_player_away) # #263: o corpo no turno de trabalho some do mapa

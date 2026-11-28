@@ -69,15 +69,15 @@
   ],
   "aspirations": [
    { "id": "family", "name": "Família", "text": "Uma casa unida e cheia de carinho", "affinity": { "loyalty": 0.5, "altruism": 0.4 },
-     "milestones": [ { "points": 30, "name": "Laços firmes", "moment": "milestone" }, { "points": 80, "name": "Lar em harmonia", "moment": "milestone" }, { "points": 150, "name": "Família realizada", "moment": "milestone" } ] },
+     "milestones": [ { "points": 20, "name": "Laços firmes", "moment": "milestone" }, { "points": 50, "name": "Lar em harmonia", "moment": "milestone" }, { "points": 100, "name": "Família realizada", "moment": "milestone" } ] },
    { "id": "romance", "name": "Romance", "text": "Viver um grande amor", "affinity": { "extroversion": 0.5, "agreeableness": 0.5, "impulsivity": 0.3 },
-     "milestones": [ { "points": 30, "name": "Faísca acesa", "moment": "milestone" }, { "points": 80, "name": "Paixão viva", "moment": "milestone" }, { "points": 150, "name": "Amor realizado", "moment": "milestone" } ] },
+     "milestones": [ { "points": 20, "name": "Faísca acesa", "moment": "milestone" }, { "points": 50, "name": "Paixão viva", "moment": "milestone" }, { "points": 100, "name": "Amor realizado", "moment": "milestone" } ] },
    { "id": "knowledge", "name": "Conhecimento", "text": "Aprender e compreender o mundo", "affinity": { "openness": 1, "conscientiousness": 0.5 },
-     "milestones": [ { "points": 30, "name": "Mente curiosa", "moment": "milestone" }, { "points": 80, "name": "Cabeça cheia de ideias", "moment": "milestone" }, { "points": 150, "name": "Sábio da casa", "moment": "milestone" } ] },
+     "milestones": [ { "points": 20, "name": "Mente curiosa", "moment": "milestone" }, { "points": 50, "name": "Cabeça cheia de ideias", "moment": "milestone" }, { "points": 100, "name": "Sábio da casa", "moment": "milestone" } ] },
    { "id": "comfort", "name": "Conforto", "text": "Uma vida tranquila e confortável", "affinity": { "riskaversion": 0.8, "conscientiousness": 0.4, "impulsivity": -0.4 },
-     "milestones": [ { "points": 30, "name": "Casa arrumada", "moment": "milestone" }, { "points": 80, "name": "Vida estável", "moment": "milestone" }, { "points": 150, "name": "Conforto total", "moment": "milestone" } ] },
+     "milestones": [ { "points": 20, "name": "Casa arrumada", "moment": "milestone" }, { "points": 50, "name": "Vida estável", "moment": "milestone" }, { "points": 100, "name": "Conforto total", "moment": "milestone" } ] },
    { "id": "creativity", "name": "Criatividade", "text": "Criar coisas que ficam", "affinity": { "openness": 0.7, "impulsivity": 0.4, "ambition": 0.3 },
-     "milestones": [ { "points": 30, "name": "Primeira obra", "moment": "milestone" }, { "points": 80, "name": "Mão criativa", "moment": "milestone" }, { "points": 150, "name": "Artista da casa", "moment": "milestone" } ] }
+     "milestones": [ { "points": 20, "name": "Primeira obra", "moment": "milestone" }, { "points": 50, "name": "Mão criativa", "moment": "milestone" }, { "points": 100, "name": "Artista da casa", "moment": "milestone" } ] }
   ],
   "wishes": [
    { "id": "hug", "text": "Abraçar {other}", "target": "spouse", "weight": 1, "aspirations": ["family", "romance"], "when": { "spouse": true }, "fulfill": { "kind": "social", "interaction": "hug" } },

@@ -254,7 +254,7 @@ func _init() -> void:
 	pause_band = PanelContainer.new() # #268: o mundo parou porque a roda (ou uma janela) está aberta: uma faixa discreta no topo diz isso e por quê
 	pause_band.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.62), 8))
 	pause_band.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	pause_band.offset_top = 68
+	pause_band.offset_top = 104 # #270: abaixo do aviso de turno (66) e da dica do topo, sem sobrepor
 	pause_band.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pause_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pause_band.visible = false

@@ -134,3 +134,7 @@ Pressão do dia e parceiro vivo (ritmo das necessidades em dado), dia e noite do
 Passos de captura novos: `sky` (hora, nascer e pôr do sol do cliente e do motor, fase, luz) e `places` (nomes que `clickgo:place=` procura e a casa do corpo); `buyfind:#N[,cômodo]` agora pergunta o `fit` ao motor.
 Medidas contra `cd8251e6` (2 rodadas alternadas, mesma API, monitor 120 Hz): `stress:500` 116,4 / 116,9 (antes) → 115,9 / 116,3 (depois), ruído; motor `profile.sh --pop 300 --ticks 720`: 5,426 / 5,580 → 5,390 / 5,676 µs/NPC-tick (ruído), 78 B/NPC-tick iguais.
 Os rótulos só ajustam o `pixel_size` a cada 0,25 s (o corte de sobreposição que já existia); o `fit` do motor roda só ao perguntar (sem custo por NPC-tick).
+
+## 7º passo de jogo (#270)
+Fila de necessidades críticas, hora de deitar e `need-critical` que não derruba o tempo com o livre-arbítrio ligado (tudo do motor: `career.stopKinds`); turno com pausas em dado; barra de sono que sobe dormindo (o valor é o do motor);
+aviso "Tempo pausado enquanto você escolhe a vaga", "Indo: …" que some ao chegar (`warning_gone`) e avisos de `holdKinds` ("Não foi dessa vez", "Faltou ao trabalho") que ficam mais na tela (`Toasts.push(…, hold)`, `dismiss`); pufe, cacto, palmeira e quadro grande na loja.
