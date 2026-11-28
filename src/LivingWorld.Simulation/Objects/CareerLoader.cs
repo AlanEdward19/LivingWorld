@@ -169,7 +169,27 @@ public static class CareerLoader
                     away.Add(new UseEffect(need, per));
                 }
 
-            levels.Add(new CareerLevel(lid, title, (long)wage, (int)start, (int)hours, days, minSkill, promoteAt, promoteAfter, demoteBelow, demoteAfter, away));
+            List<ShiftBreak>? breaks = null; // #270: almoço e pausas do turno
+            if (l["breaks"] is JsonArray breakArray)
+            {
+                breaks = [];
+                foreach (var item in breakArray)
+                {
+                    if (item is not JsonObject b || !Text(b["name"], out var bname) || bname.Length is 0 or > 32 || !Number(b["afterHours"], out var after) || after < 0 || after > hours || b["gains"] is not JsonArray gainArray)
+                        return Result<CareerDef>.Fail($"{path}.breaks: {{name, afterHours (0 até as horas do turno), gains:[{{need, amount}}]}}");
+                    var gains = new List<ShiftGain>();
+                    foreach (var g in gainArray)
+                    {
+                        if (g is not JsonObject go || !Text(go["need"], out var gneed) || !knownNeed(gneed) || !Number(go["amount"], out var amount))
+                            return Result<CareerDef>.Fail($"{path}.breaks.gains: {{need (de sempre ou do catálogo), amount}}");
+                        gains.Add(new ShiftGain(gneed, amount));
+                    }
+
+                    breaks.Add(new ShiftBreak(bname, after, gains));
+                }
+            }
+
+            levels.Add(new CareerLevel(lid, title, (long)wage, (int)start, (int)hours, days, minSkill, promoteAt, promoteAfter, demoteBelow, demoteAfter, away, breaks));
         }
 
         var needs = new Dictionary<string, double>();

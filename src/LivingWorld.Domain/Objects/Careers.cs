@@ -31,7 +31,15 @@ public sealed record CareerDef(
 /// por hora (refeição do trabalho, café).</summary>
 public sealed record CareerLevel(
     string Id, string Title, long WagePerHour, int StartHour, int Hours, IReadOnlyList<int> Days, double MinSkill, double PromoteAt, int PromoteAfter,
-    double DemoteBelow, int DemoteAfter, IReadOnlyList<UseEffect> AwayEffects);
+    double DemoteBelow, int DemoteAfter, IReadOnlyList<UseEffect> AwayEffects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ShiftBreak>? Breaks = null);
+
+/// <summary>#270: uma pausa do turno em dado (almoço, banheiro): <c>AfterHours</c> horas depois de chegar ao posto, o corpo ausente ganha <c>Gains</c> (pontos, não por hora). Os <c>AwayEffects</c> correm
+/// hora a hora durante o turno (não de uma vez na volta), então a fome e a bexiga de quem trabalha nunca afundam oito horas sem alívio.</summary>
+public sealed record ShiftBreak(string Name, double AfterHours, IReadOnlyList<ShiftGain> Gains);
+
+/// <summary>O que uma pausa dá: <c>Amount</c> pontos à necessidade <c>Need</c>.</summary>
+public sealed record ShiftGain(string Need, double Amount);
 
 /// <summary>O que pesa no desempenho do turno (0–100): o nível de cada necessidade ao sair (pesos por id, de sempre ou do catálogo), a habilidade
 /// (<c>Skill</c>, fração do peso) e o <c>Practice</c> de habilidade que cada hora de trabalho rende.</summary>

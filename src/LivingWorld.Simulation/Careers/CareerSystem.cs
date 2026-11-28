@@ -31,8 +31,9 @@ public sealed class CareerSystem : ISimulationSystem
         foreach (var job in ledger.Jobs.ToList())
         {
             if (world.FindNpc(new NpcId(job.Npc)) is not { IsAlive: true } npc) { ledger.RemoveJob(job.Npc); world.CareersChanged(); continue; }
-            if (job.ReturnMs > 0 || catalog.Find(job.Career) is not { } def) continue;
+            if (catalog.Find(job.Career) is not { } def) continue;
             var level = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)];
+            if (job.ReturnMs > 0) { CareerWork.ApplyAway(world, npc, job, level, nowMs, nowMs); continue; } // #270: o turno em curso dá fome, bexiga e pausas hora a hora
             if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day) continue;
             int leave = CareerWork.LeaveHour(world, npc, def, level, job.Employer);
             if (npc.ControllerId is not null)

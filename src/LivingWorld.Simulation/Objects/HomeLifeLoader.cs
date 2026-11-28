@@ -191,7 +191,18 @@ public static class HomeLifeLoader
                 }
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts);
+            double queueMax = 3;
+            if (co["queueMax"] is not null && (!Number(co["queueMax"], out queueMax) || queueMax is < 1 or > LivingWorld.Domain.Population.Npc.MaxUseQueue + 1)) return Result<NeedCatalog?>.Fail($"NeedCritical.queueMax: de 1 a {LivingWorld.Domain.Population.Npc.MaxUseQueue + 1}");
+            bool quiet = co["quietWithFreeWill"] is not JsonValue qv || !qv.TryGetValue(out bool q) || q;
+            NeedBedtime? bedtime = null;
+            if (co["bedtime"] is JsonObject bt)
+            {
+                if (!Number(bt["fromHour"], out var from) || !Number(bt["toHour"], out var to) || !Number(bt["sleepBelow"], out var sleepBelow) || from is < 0 or > 23 || to is < 0 or > 23 || sleepBelow is < 0 or > 100)
+                    return Result<NeedCatalog?>.Fail("NeedCritical.bedtime: {fromHour 0-23, toHour 0-23, sleepBelow 0-100}");
+                bedtime = new NeedBedtime((int)from, (int)to, sleepBelow);
+            }
+
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime);
         }
 
         return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical) : null);

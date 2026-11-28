@@ -340,6 +340,7 @@
   "MealTimeDeficit": 35,
   "ThirstDecayPerHour": 3,
   "SleepDecayPerHour": 4,
+  "SleepRecoverPerHour": 35,
   "SocialDecayPerHour": 1,
   "UrgencyThreshold": 70,
   "MaxActionSelectionSteps": 10,

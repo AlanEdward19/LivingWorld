@@ -78,7 +78,7 @@ public static class CareerViews
                 if (other.Npc != npc.Id.Value && world.FindNpc(new NpcId(other.Npc)) is { IsAlive: true } mate && mate.Household == house)
                     (mates ??= []).Add(new MateView(mate.Id.Value, mate.GivenName, other.ReturnMs > 0, other.ReturnMs, other.ReturnMs > 0 ? CareerWork.Clock(world, other.ReturnMs) : null));
         return job is null && bills.Count == 0 && notices.Count == 0 && listings.Count == 0 && !ledger.HasAccount(npc.Household?.Value ?? -1) ? null
-            : new CareerView(job, bills, notices, listings, catalog.Rules.DayNames, catalog.Rules.StopKinds, mates,
+            : new CareerView(job, bills, notices, listings, catalog.Rules.DayNames, LivingWorld.Simulation.Objects.CriticalNeeds.StopKindsFor(world, npc, catalog.Rules.StopKinds), mates,
                 LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is null ? null : LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc)); // #268: o livre-arbítrio do corpo (ligar e desligar no HUD)
     }
 }

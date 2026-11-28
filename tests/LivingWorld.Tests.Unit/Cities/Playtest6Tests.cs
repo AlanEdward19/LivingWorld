@@ -104,7 +104,8 @@ public class Playtest6Tests
         }
 
         Assert.Equal(0, worked);
-        Assert.True(slept * (long)delta > 4 * WorldMillis.PerHour, "dormiu horas seguidas");
+        Assert.True(slept * (long)delta > 90 * 60_000L, "dormiu na cama (a cama encurta o sono; #270: o sono sobe aos poucos e acaba descansado)");
+        Assert.True(rafael.SleepAt(world.CurrentDate.TotalHours) > 60, "acordou descansado");
     }
 
     [Fact]

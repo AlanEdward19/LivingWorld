@@ -391,14 +391,14 @@ public static class ObjectUsage
     }
 
     /// <summary>#268: o livre-arbítrio do corpo conduzido: com a necessidade <paramref name="needId"/> crítica, em casa e com o corpo livre, usa o móvel da casa que mais a sobe (o mesmo catálogo e a
-    /// mesma escolha de <see cref="TryCare"/>, com o sorteio semeado do mundo). Devolve o nome do uso que começou, ou nulo se não achou como atendê-la agora.</summary>
-    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId)
+    /// mesma escolha de <see cref="TryCare"/>, com o sorteio semeado do mundo). <paramref name="queue"/> (#270): põe o uso no fim da fila do corpo em vez de começar já. Devolve o nome do uso que começou, ou nulo se não achou como atendê-la agora.</summary>
+    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId, bool queue = false)
     {
         if (world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household) return null;
         // #246 (6º teste): o corpo conduzido anda pela casa (a célula dele deixa a âncora da casa): "em casa" é dentro do prédio, não só na célula do domicílio (o livre-arbítrio nunca agia)
         if (npc.CurrentLocation != household.Location && PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return null;
         SettleDue(world, ctx, npc);
-        if (PlayerTasks.Of(world, npc) is not null) return null;
+        if (PlayerTasks.Of(world, npc) is not null && !queue) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         var pieces = HomeFurniture.Of(home, catalog);
         double missing = 100 - (HomeLife.Value(world, npc, needId, now) ?? 0);
@@ -417,7 +417,7 @@ public static class ObjectUsage
         }
 
         foreach (var option in options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece))
-            if (Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id).IsSuccess) return option.Use.Name;
+            if ((queue ? Enqueue(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id) : Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id)).IsSuccess) return option.Use.Name;
         return null;
     }
 

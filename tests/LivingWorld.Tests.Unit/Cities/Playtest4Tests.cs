@@ -139,7 +139,7 @@ public class Playtest4Tests
     public void A_critical_need_raises_a_notice_that_stops_the_time_and_the_body_without_orders_takes_care_of_it_itself()
     {
         var (world, clock, service, marina, _) = Playing(startHour: 22);
-        Assert.Contains("need-critical", CareerViews.Of(world, marina)!.StopKinds!);
+        Assert.DoesNotContain("need-critical", CareerViews.Of(world, marina)!.StopKinds!); // #270: com o livre-arbítrio ligado o corpo se cuida e o tempo não cai
         Assert.True(CareerViews.Of(world, marina)!.FreeWill); // ligado por padrão
         HomeLife.Add(world, marina, "bladder", -100, Now(world));
         Assert.Contains(CriticalNeeds.Now(world, marina, Now(world)), c => c.Id == "bladder");
