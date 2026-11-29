@@ -51,6 +51,24 @@ public static class HomeFit
         return null;
     }
 
+    /// <summary>#273: por que o móvel não cabe e o que fazer. Se o móvel só vai a certos cômodos (ou o jogador pediu um), diz qual peça ocupa o espaço desse cômodo (vender ou mover) e que também dá para ampliar a casa; sem cômodo restrito, o aviso geral.</summary>
+    public static string WhyNot(Building building, ObjectCatalog catalog, HomeCatalog home, string objectId, string? roomKind = null)
+    {
+        string name = catalog.Find(objectId)?.Name ?? objectId;
+        var kinds = home.Item(objectId)?.Rooms is { Count: > 0 } allowed ? allowed : roomKind is null ? [] : new[] { roomKind };
+        var rooms = BuildingRooms.Of(building, catalog);
+        var pieces = HomeFurniture.Of(building, catalog);
+        foreach (var kind in kinds)
+        {
+            var inside = pieces.Where(p => p.Spot is { } spot && rooms.RoomAt(spot.Floor, spot.Cell)?.Kind == kind)
+                .Select(p => catalog.Find(p.Id)?.Name ?? p.Id).Distinct().ToList();
+            if (inside.Count > 0)
+                return $"{name} não cabe: o espaço do(a) {kind} está ocupado por {string.Join(", ", inside)}. Venda ou mova {inside[0]} para dar lugar, ou amplie a casa";
+        }
+
+        return $"não há onde pôr {name}: tire um móvel do caminho (venda ou mova) ou amplie a casa";
+    }
+
     private static CellCoord Center(FloorLayout floor)
     {
         long x = 0, y = 0;

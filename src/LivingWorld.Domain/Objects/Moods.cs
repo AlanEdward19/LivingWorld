@@ -38,7 +38,8 @@ public sealed record MoodCatalog(
 public sealed record MoodRules(
     double ScorePerWeight = 4, double PsycheWeight = 4, int WishSlots = 3, int WishHours = 6, int WishPoints = 10, string? RewardMoment = null,
     int GoalUrgency = 25, string? Calm = null, int MaxMoments = 16, double EmotionMin = 1, double AspirationBoost = 3,
-    double ScoreSwing = 0, double EmotionCap = 0, int WishDailyPool = 0, int WishCooldownHours = 0);
+    double ScoreSwing = 0, double EmotionCap = 0, int WishDailyPool = 0, int WishCooldownHours = 0,
+    string? NeedReason = null, double NeedReasonBelow = 60);
 
 /// <summary>Emoção do humor: <c>Face</c> é a emoção da psique que o rosto do boneco já sabe desenhar (joy, grief, fear, anger, shame, loneliness); <c>Psyche</c> liga a emoção
 /// da psique a esta (a mais forte entra no humor); <c>Icon</c> é o nome do ícone do cliente.</summary>

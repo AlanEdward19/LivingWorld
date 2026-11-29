@@ -15,7 +15,9 @@
    "scoreSwing": 16,
    "emotionCap": 5,
    "wishDailyPool": 7,
-   "wishCooldownHours": 10
+   "wishCooldownHours": 10,
+   "needReason": "{need} baixa ({value}%)",
+   "needReasonBelow": 60
   },
   "emotions": [
    { "id": "happy", "name": "Feliz", "icon": "joy", "face": "joy", "psyche": "joy", "color": "f2c94c", "scoreMin": 55 },

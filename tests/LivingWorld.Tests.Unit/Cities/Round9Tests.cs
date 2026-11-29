@@ -165,4 +165,47 @@ public class Round9Tests
         Assert.Null(marina.ControllerId);
         Assert.Equal(ActionType.Sleep, marina.CurrentAction); // antes: Idle, e ficava horas sem decidir (sono 14 a 17)
     }
+
+    // --- 3. humor, habilidades e móvel que não cabe ---
+
+    [Fact]
+    public void The_mood_says_its_main_cause_from_the_engine_a_moment_or_the_lowest_need()
+    {
+        var (world, _, _, marina, _) = Playing();
+        SetNeed(world, marina, "bladder", 3);
+
+        var mood = MoodMechanic.ViewOf(world, marina, Now(world))!;
+
+        Assert.False(string.IsNullOrEmpty(mood.Reason), "o humor tem causa");
+        Assert.True(mood.Reason == "Bexiga baixa (3%)" || mood.Moments.Any(m => m.Name == mood.Reason), $"causa vinda do motor: {mood.Reason}");
+        SetNeed(world, marina, "bladder", 90); // tudo bem: sem momento nem necessidade baixa, o motor não inventa causa
+        foreach (var id in new[] { "hunger", "thirst", "sleep", "social", "hygiene", "fun" }) SetNeed(world, marina, id, 90);
+        var calm = MoodMechanic.ViewOf(world, marina, Now(world))!;
+        Assert.True(calm.Reason is null || calm.Moments.Any(m => m.Name == calm.Reason), $"sem necessidade baixa só um momento explica: {calm.Reason}");
+    }
+
+    [Fact]
+    public void Skill_names_come_from_the_scenario_data_not_a_generic_craft_word()
+    {
+        var (world, _, _, _, _) = Playing();
+        var careers = world.ObjectCatalog!.Careers!;
+
+        Assert.Equal("Administração", careers.SkillNameOf(1));
+        Assert.Equal("Didática", careers.SkillNameOf(2));
+        Assert.Null(careers.SkillNameOf(99));
+    }
+
+    [Fact]
+    public void A_piece_that_does_not_fit_says_which_piece_takes_the_room_and_what_to_do()
+    {
+        var (world, _, _, marina, _) = Playing();
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        var catalog = world.ObjectCatalog!;
+
+        string why = LivingWorld.Simulation.Objects.HomeFit.WhyNot(house, catalog, catalog.Home!, "bathtub");
+
+        Assert.Contains("banheiro", why);
+        Assert.Contains("Venda ou mova", why); // diz o que fazer, e qual peça ocupa o cômodo
+        Assert.Contains("amplie a casa", why);
+    }
 }

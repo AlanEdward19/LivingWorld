@@ -9,6 +9,9 @@ public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> C
 {
     public CareerDef? Find(string id) => Careers.FirstOrDefault(c => c.Id == id);
 
+    /// <summary>#273: o nome da habilidade <paramref name="skillId"/> como o cenário a declara (<c>skillName</c> da carreira que a usa); nulo se nenhuma carreira a nomeia.</summary>
+    public string? SkillNameOf(int skillId) => Careers.FirstOrDefault(c => c.SkillId == skillId && !string.IsNullOrEmpty(c.SkillName))?.SkillName;
+
     public BillDef? FindBill(string id) => Bills.FirstOrDefault(b => b.Id == id);
 }
 

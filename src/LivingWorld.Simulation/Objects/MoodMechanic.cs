@@ -19,7 +19,8 @@ public sealed record WishView(string Id, string Text, long Other, /* id real, �
 /// os momentos com causa e tempo, a aspiração com o próximo marco e os desejos. Só leitura.</summary>
 public sealed record MoodView(
     int Score, string? Label, string Emotion, string EmotionName, string Icon, string? Face, string? Color, IReadOnlyList<MomentView> Moments,
-    string? Aspiration, string? AspirationName, int Points, int Done, string? NextMilestone, int? NextMilestonePoints, IReadOnlyList<WishView> Wishes, IReadOnlyList<WishDone> Recent);
+    string? Aspiration, string? AspirationName, int Points, int Done, string? NextMilestone, int? NextMilestonePoints, IReadOnlyList<WishView> Wishes, IReadOnlyList<WishDone> Recent,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Reason = null);
 
 /// <summary>#262: o mecanismo genérico de humor. Momentos nascem de gatilhos do catálogo (uso de objeto, ação, interação social, fato da vida) ou valem enquanto uma condição de
 /// estado vale (sem guardar nada); somam à nota de humor (que a aceitação social já lê), dão a emoção dominante (rosto e postura), mudam o rendimento dos usos e a vontade de
@@ -535,7 +536,26 @@ public static class MoodMechanic
         var aspiration = AspirationOf(world, npc);
         int points = npc.Moods?.Points ?? 0;
         var next = aspiration?.Milestones.Where(m => m.Points > points).OrderBy(m => m.Points).FirstOrDefault();
-        return new MoodView(score, label, emotion?.Id ?? "", emotion?.Name ?? "", emotion?.Icon ?? "", emotion?.Face, emotion?.Color, Moments(world, npc, ms),
-            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.Name, next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? []);
+        var moments = Moments(world, npc, ms);
+        return new MoodView(score, label, emotion?.Id ?? "", emotion?.Name ?? "", emotion?.Icon ?? "", emotion?.Face, emotion?.Color, moments,
+            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.Name, next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [], ReasonOf(world, catalog, npc, emotion, score, moments, ms));
+    }
+
+    /// <summary>#273: a causa principal do humor, lida do motor (o cliente não a inventa): o momento mais pesado da emoção dominante; senão o mais pesado do lado da nota (ruim: negativo); senão a necessidade mais baixa
+    /// abaixo de <c>NeedReasonBelow</c>, no texto de <c>NeedReason</c> do dado ("{need} baixa ({value}%)"). Nulo se nada explica.</summary>
+    private static string? ReasonOf(WorldState world, MoodCatalog catalog, Npc npc, MoodEmotion? emotion, int score, IReadOnlyList<MomentView> moments, long ms)
+    {
+        bool bad = score < 50;
+        MomentView? best = null;
+        foreach (var m in moments) // já em ordem do mais pesado
+            if (emotion is not null && m.Emotion == emotion.Id && m.Weight != 0) { best = m; break; }
+        best ??= moments.FirstOrDefault(m => m.Weight != 0 && (m.Weight < 0) == bad);
+        if (best is not null) return best.Name;
+        if (catalog.Rules.NeedReason is not { } text || HomeLife.Catalog(world) is not { } needs) return null;
+        NeedDef? low = null;
+        double lowest = catalog.Rules.NeedReasonBelow;
+        foreach (var def in needs.Needs)
+            if ((HomeLife.Value(world, npc, def.Id, ms) ?? 100) is var v && v < lowest) { lowest = v; low = def; }
+        return low is null ? null : text.Replace("{need}", low.Name, StringComparison.Ordinal).Replace("{value}", ((int)Math.Round(lowest)).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 }

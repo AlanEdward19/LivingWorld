@@ -52,7 +52,7 @@ public sealed partial class PlayerCommandGateway
                 skills = PlayerSkills.Of(world, npc, rules).Select(k => new
                 {
                     skillId = k.SkillId,
-                    name = names?.Profession(rules.SkillByProfession.Where(kv => kv.Value.Id == k.SkillId).Select(kv => kv.Key).DefaultIfEmpty(-1).Min()) ?? "",
+                    name = world.ObjectCatalog?.Careers?.SkillNameOf(k.SkillId) ?? names?.Profession(rules.SkillByProfession.Where(kv => kv.Value.Id == k.SkillId).Select(kv => kv.Key).DefaultIfEmpty(-1).Min()) ?? "",
                     points = k.Points,
                     cap = k.Cap,
                     level = k.Level,

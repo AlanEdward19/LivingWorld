@@ -408,7 +408,7 @@ public static class HomeFreight
                 facing = int.Parse(parts[5], CultureInfo.InvariantCulture);
             }
 
-            if (HomeFit.Nearest(building, catalog, home, p.Id, floor, anchor, facing, room) is not { } spot) return HomeCommands.Refuse($"não há onde pôr {Name(catalog, p.Id)}: tire um móvel do caminho ou amplie a casa");
+            if (HomeFit.Nearest(building, catalog, home, p.Id, floor, anchor, facing, room) is not { } spot) return HomeCommands.Refuse(HomeFit.WhyNot(building, catalog, home, p.Id, room));
             if (!commit || parts[0] == "fit") return HomeCommands.Ok(0, 0, $"Pôr {Name(catalog, p.Id)} onde cabe", spot);
             var edit = building.Edit!;
             edit.Parcels.Remove(p);
