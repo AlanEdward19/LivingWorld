@@ -199,4 +199,43 @@ public class Playtest11Tests
         Assert.Equal(77, marina.Wallet.Amount);
         Assert.Equal(77, world.Npcs.Single(n => n.Name == "Seu Joaquim").Wallet.Amount);
     }
+
+    // --- 4. a dica de exaustão e o humor com causa, do dado ---
+
+    [Theory]
+    [InlineData(43, "Você está cansado")]
+    [InlineData(10, "Você está exausto")]
+    public void The_sleep_hint_says_exhausted_only_below_the_critical_line_of_the_data(int sleep, string expected)
+    {
+        var (world, _, _, marina, _) = Playing();
+        marina.SetSleep(sleep, world.CurrentDate.TotalHours);
+        var goal = PlayerGoals.Of(world, marina).Single(g => g.Kind == "need.sleep");
+        Assert.Equal(expected, goal.Reason);
+        Assert.Equal(12, CriticalNeeds.RulesOf(world)!.Below["sleep"]); // a linha crítica é a do dado, a mesma da crítica do motor
+    }
+
+    [Fact]
+    public void The_exhausted_word_moves_with_the_critical_line_in_the_data()
+    {
+        var (world, _, _, marina, _) = Playing(edit: root => root["NeedCritical"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["below"] = new System.Text.Json.Nodes.JsonObject { ["sleep"] = 50, ["bladder"] = 14, ["hunger"] = 18, ["thirst"] = 18 },
+            ["goalTexts"] = new System.Text.Json.Nodes.JsonObject { ["sleep"] = new System.Text.Json.Nodes.JsonObject { ["mild"] = "pouco sono", ["critical"] = "sem sono" } },
+        });
+        marina.SetSleep(43, world.CurrentDate.TotalHours);
+        Assert.Equal("sem sono", PlayerGoals.Of(world, marina).Single(g => g.Kind == "need.sleep").Reason);
+    }
+
+    [Fact]
+    public void The_mood_always_has_a_cause_from_the_engine_even_with_no_moment_and_every_need_above_the_line()
+    {
+        var (world, _, _, marina, _) = Playing();
+        long ms = Now(world);
+        var view = MoodMechanic.ViewOf(world, marina, ms)!;
+        Assert.Empty(view.Moments);
+        Assert.False(string.IsNullOrEmpty(view.Reason)); // antes: nulo, a ficha dizia "Tenso" sem dizer por quê
+        Assert.Contains("mais baixa", view.Reason);
+        HomeLife.Add(world, marina, "hygiene", 56 - Need(world, marina, "hygiene"), ms);
+        Assert.Contains("Higiene", MoodMechanic.ViewOf(world, marina, ms)!.Reason); // e é a mais baixa de verdade
+    }
 }

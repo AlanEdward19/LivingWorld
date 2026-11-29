@@ -556,6 +556,24 @@ public static class MoodMechanic
         double lowest = catalog.Rules.NeedReasonBelow;
         foreach (var def in needs.Needs)
             if ((HomeLife.Value(world, npc, def.Id, ms) ?? 100) is var v && v < lowest) { lowest = v; low = def; }
-        return low is null ? null : text.Replace("{need}", low.Name, StringComparison.Ordinal).Replace("{value}", ((int)Math.Round(lowest)).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        if (low is not null) return text.Replace("{need}", low.Name, StringComparison.Ordinal).Replace("{value}", ((int)Math.Round(lowest)).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        return LowestNeedReason(world, catalog, needs, npc, ms);
+    }
+
+    /// <summary>#274: nada pesa no momento e nenhuma necessidade passou da linha: a causa é a necessidade mais baixa de todas (as de sempre e as do catálogo), do texto de <c>NeedReasonLowest</c>. Nulo só sem texto no dado ou sem nenhuma necessidade.</summary>
+    private static string? LowestNeedReason(WorldState world, MoodCatalog catalog, NeedCatalog needs, Npc npc, long ms)
+    {
+        if (catalog.Rules.NeedReasonLowest is not { } text) return null;
+        string? name = null;
+        double lowest = double.MaxValue;
+        foreach (var id in NeedIds.Builtin.Concat(needs.Needs.Select(n => n.Id)))
+        {
+            if (HomeLife.Value(world, npc, id, ms) is not { } v || v >= lowest) continue;
+            string? label = needs.Find(id)?.Name ?? (catalog.Rules.NeedNames is { } names && names.TryGetValue(id, out var given) ? given : null);
+            if (label is null) continue;
+            (lowest, name) = (v, label);
+        }
+
+        return name is null ? null : text.Replace("{need}", name, StringComparison.Ordinal).Replace("{value}", ((int)Math.Round(lowest)).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 }

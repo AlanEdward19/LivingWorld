@@ -279,7 +279,19 @@ public static class HomeLifeLoader
                     io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels);
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt);
+            Dictionary<string, NeedGoalWords>? goalTexts = null; // #274: o texto da meta, brando ou crítico
+            if (co["goalTexts"] is JsonObject gt)
+            {
+                goalTexts = [];
+                foreach (var (key, value) in gt)
+                {
+                    if (!below.ContainsKey(key) || value is not JsonObject words || !Text(words["mild"], out var mild) || !Text(words["critical"], out var crit) || mild.Length is 0 or > 60 || crit.Length is 0 or > 60)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.goalTexts.{key}: {{mild, critical}} com textos de até 60 caracteres, de uma necessidade de below");
+                    goalTexts[key] = new NeedGoalWords(mild, crit);
+                }
+            }
+
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts);
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

@@ -47,7 +47,12 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedBedtime? Bedtime = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Seek = null,
     bool WakeForCritical = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedInterrupt? Interrupt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedInterrupt? Interrupt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, NeedGoalWords>? GoalTexts = null);
+
+/// <summary>#274: o texto da meta de uma necessidade (<c>GoalTexts</c> em <see cref="NeedCritical"/>): <c>Mild</c> enquanto a necessidade está só baixa, <c>Critical</c> quando passa do limiar crítico do mesmo bloco (a dica "exausto" só nasce
+/// onde a crítica nasce, não com o sono em 43%).</summary>
+public sealed record NeedGoalWords(string Mild, string Critical);
 
 /// <summary>#273 (rodada 9): a necessidade que cai a nível crítico interrompe a ação longa em curso. <c>Below</c>: o nível de cada necessidade abaixo do qual interrompe; <c>Actions</c>: as ações do motor que cedem
 /// (nome de <c>ActionType</c>: Eat, Travel, Socialize); <c>Tasks</c>: as tarefas do corpo que cedem (<c>use</c>, <c>social</c>, <c>go</c>); <c>Serves</c>: o que cada ação já atende (Eat atende fome e sede: não é interrompida por elas);

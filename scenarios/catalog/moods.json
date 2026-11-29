@@ -17,7 +17,9 @@
    "wishDailyPool": 7,
    "wishCooldownHours": 10,
    "needReason": "{need} baixa ({value}%)",
-   "needReasonBelow": 60
+   "needReasonBelow": 60,
+   "needReasonLowest": "{need} é a mais baixa ({value}%)",
+   "needNames": { "hunger": "Fome", "thirst": "Sede", "sleep": "Sono", "social": "Convívio" }
   },
   "emotions": [
    { "id": "happy", "name": "Feliz", "icon": "joy", "face": "joy", "psyche": "joy", "color": "f2c94c", "scoreMin": 55 },
