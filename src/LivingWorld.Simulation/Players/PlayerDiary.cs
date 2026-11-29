@@ -7,9 +7,9 @@ using LivingWorld.Simulation.Narrative;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>Uma linha do diário: o instante (ms do mundo), de onde veio (<c>fact</c>: o que o mundo registrou sobre a pessoa;
-/// <c>own</c>: o que o jogador fez com o corpo), o tipo, o peso, se é marco de vida e se aconteceu sob o controle do jogador.</summary>
+/// <c>own</c>: o que o jogador fez com o corpo), o tipo, o peso, se é marco de vida e se aconteceu sob o controle do jogador. #271: <c>Count</c> é quantos fatos iguais do mesmo dia esta linha reúne (a despensa estragando 24 vezes é uma linha "×24", não 24).</summary>
 public sealed record DiaryEntry(long AtMs, string Source, string Kind, double Significance, bool Milestone, bool WhileControlled,
-    string? Verb = null, long? TargetId = null);
+    string? Verb = null, long? TargetId = null, int Count = 1);
 
 /// <summary>Diário do corpo (#235): reaproveita a linha do tempo da biografia (<see cref="NpcBiographyQuery"/>, os fatos do mundo em
 /// que a pessoa participa) e acrescenta o que o jogador fez, tirado do registro de sessão. Nada novo é gravado no mundo; só lê.</summary>
@@ -50,8 +50,28 @@ public static class PlayerDiary
             if (r.PlayerId == playerId && r.NpcId == npc.Id.Value && !r.Refused && r.AtMs >= since && Deeds.Contains(r.Kind))
                 entries.Add(new DiaryEntry(r.AtMs, "own", r.Kind.ToString(), 0, false, true,
                     Verb: r.Action?.ToString() ?? r.Verb ?? r.Interaction, TargetId: r.TargetId));
+        entries = Grouped(world, entries);
         return entries.OrderByDescending(e => e.AtMs).ThenBy(e => e.Source, StringComparer.Ordinal).ThenBy(e => e.Kind, StringComparer.Ordinal)
             .Take(Max).ToList();
+    }
+
+    /// <summary>#271: os fatos do mundo do mesmo tipo no mesmo dia viram uma linha só (com a contagem e o instante do mais novo); marcos de vida e o que o jogador fez nunca se juntam.
+    /// É um mecanismo, não um conceito: vale para todo tipo de fato (um evento que se repete dezenas de vezes por dia, como a despensa estragando, não enche o diário).</summary>
+    public static List<DiaryEntry> Grouped(WorldState world, List<DiaryEntry> entries)
+    {
+        long dayMs = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
+        var result = new List<DiaryEntry>(entries.Count);
+        var seen = new Dictionary<(string Kind, long Day), int>();
+        foreach (var e in entries)
+        {
+            if (e.Source != "fact" || e.Milestone) { result.Add(e); continue; }
+            var key = (e.Kind, e.AtMs / dayMs);
+            if (!seen.TryGetValue(key, out int at)) { seen[key] = result.Count; result.Add(e); continue; }
+            var first = result[at];
+            result[at] = first with { AtMs = Math.Max(first.AtMs, e.AtMs), Significance = Math.Max(first.Significance, e.Significance), Count = first.Count + 1, WhileControlled = first.WhileControlled || e.WhileControlled };
+        }
+
+        return result;
     }
 
     /// <summary>Quando o jogador assumiu <paramref name="npc"/> pela última vez, pelo registro de sessão.</summary>

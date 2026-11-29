@@ -208,7 +208,13 @@
       0,
       0.5
      ],
-     "facing": 180
+     "facing": 180,
+     "practice": [
+      {
+       "skill": 2,
+       "perHour": 2.5
+      }
+     ]
     }
    ],
    "footprint": [
@@ -539,6 +545,90 @@
      "accent": "c9703a"
     }
    }
+  },
+  {
+   "id": "computer",
+   "name": "Computador",
+   "category": "appliance",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.733,
+      0.5,
+      0.4
+     ],
+     "offset": [
+      0,
+      0.25,
+      0
+     ],
+     "color": "3a3d44"
+    }
+   ],
+   "usePoints": [],
+   "uses": [
+    {
+     "id": "browse",
+     "name": "Navegar na internet",
+     "durationMin": 30,
+     "effects": [
+      {
+       "need": "fun",
+       "perHour": 45
+      }
+     ],
+     "pose": "work",
+     "slot": [
+      0,
+      0.6
+     ],
+     "facing": 180
+    },
+    {
+     "id": "study",
+     "name": "Estudar no computador",
+     "durationMin": 60,
+     "effects": [
+      {
+       "need": "fun",
+       "perHour": 8
+      }
+     ],
+     "practice": [
+      {
+       "skill": 1,
+       "perHour": 4
+      }
+     ],
+     "pose": "work",
+     "slot": [
+      0,
+      0.6
+     ],
+     "facing": 180
+    }
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "model": {
+    "kind": "computer",
+    "sizeM": [
+     1.1,
+     0.6,
+     1.25
+    ],
+    "align": "back",
+    "style": {
+     "desk": "b9a58a",
+     "case": "3a3d44",
+     "screen": "1a1c20",
+     "accent": "5fa3d9"
+    }
+   }
   }
  ],
  "Home": {
@@ -809,6 +899,23 @@
     "beauty": 4,
     "resource": 42,
     "wall": true
+   },
+   {
+    "object": "computer",
+    "category": "fun",
+    "price": 55,
+    "beauty": 1,
+    "resource": 43
+   },
+   {
+    "object": "bathtub",
+    "category": "bath",
+    "price": 45,
+    "beauty": 2,
+    "resource": 44,
+    "rooms": [
+     "banheiro"
+    ]
    }
   ],
   "paints": [
@@ -1012,6 +1119,14 @@
     "bigpainting": {
      "kg": 4,
      "liters": 30
+    },
+    "computer": {
+     "kg": 9,
+     "liters": 70
+    },
+    "bathtub": {
+     "kg": 38,
+     "liters": 420
     }
    }
   }

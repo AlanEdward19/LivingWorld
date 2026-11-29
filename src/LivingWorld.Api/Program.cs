@@ -165,6 +165,20 @@ playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Obs
 using (var seedScope = app.Services.CreateScope())
     DefaultPeriodSeeder.SeedIfEmpty(seedScope.ServiceProvider.GetRequiredService<IPeriodTemplateRepository>());
 
+// #271: todo pedido de jogador (a rota traz o id local ou o token a sessão) conta como sinal de vida; o prazo e a soltura são do laço (TickLoopService)
+app.Use(async (http, next) =>
+{
+    var path = http.Request.Path;
+    if (path.StartsWithSegments("/players", out var rest) && rest.HasValue)
+    {
+        string? who = playerTokens.PlayerOf(LivingWorld.Api.Players.PlayerEndpoints.BearerOf(http));
+        if (who is null && rest.Value!.Split('/', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } parts && !long.TryParse(parts[0], out _) && parts[0] is not ("ws" or "origins"))
+            who = parts[0];
+        if (who is not null) playerGateway.Presence.Touch(who);
+    }
+    await next();
+});
+
 app.MapOpenApi();
 
 app.MapGet("/", () => "Hello World!");

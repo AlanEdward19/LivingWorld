@@ -48,9 +48,10 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Seek = null,
     bool WakeForCritical = false);
 
-/// <summary>#270: a hora de deitar do corpo livre (livre-arbítrio ligado): entre <c>FromHour</c> e <c>ToHour</c> (pode virar a meia-noite), sem ordem do jogador e com o sono abaixo de <c>SleepBelow</c>, ele vai à cama
+/// <summary>#271 (<c>Before</c>, o <c>bedtime.before</c> do dado): antes de deitar, quem ainda está abaixo do nível de cada necessidade listada (bexiga, higiene) passa por ela primeiro (o vaso, o banho), para ninguém acordar de madrugada com a bexiga em 9; vale para o corpo livre e para o parceiro. #270: a hora de deitar do corpo livre (livre-arbítrio ligado): entre <c>FromHour</c> e <c>ToHour</c> (pode virar a meia-noite), sem ordem do jogador e com o sono abaixo de <c>SleepBelow</c>, ele vai à cama
 /// sem esperar o sono ficar crítico. <c>QueueMax</c> (em <see cref="NeedCritical"/>): quantas necessidades críticas ele atende em fila num só despertar; <c>QuietWithFreeWill</c>: com o livre-arbítrio ligado o aviso crítico não derruba o tempo. <c>Seek</c> (playtest 7): os níveis abaixo dos quais o corpo livre já procura atender a necessidade, antes do crítico (como o parceiro, que procura abaixo de <c>SeekBelow</c>): fome, sede, bexiga, higiene. <c>WakeForCritical</c>: quem dorme (ordem de Sono que o livre-arbítrio ou a cama deu) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto (sono acima do crítico).</summary>
-public sealed record NeedBedtime(int FromHour, int ToHour, double SleepBelow);
+public sealed record NeedBedtime(int FromHour, int ToHour, double SleepBelow,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Before = null);
 
 /// <summary>As necessidades do cenário. Nulo no catálogo = cenário sem elas (omitido do snapshot e do hash).</summary>
 public sealed record NeedCatalog(
@@ -92,7 +93,12 @@ public sealed record ObjectUseDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PoseFallback = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Hidden = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Produces = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Toggle = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Toggle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null);
+
+/// <summary>#271: o uso exercita uma habilidade (<c>Skill</c>, id do cenário) <c>PerHour</c> pontos por hora de uso (ler um livro, estudar no computador): o consumidor é o que a habilidade já faz no mundo (desempenho e promoção da carreira,
+/// chance na vaga). O motor só soma; qual habilidade e quanto é do dado.</summary>
+public sealed record UsePractice(int Skill, double PerHour);
 
 /// <summary>#255: uma entrada da fila de ações do corpo conduzido: o uso de um objeto de um prédio (índice da peça na mobília).</summary>
 public sealed record QueuedUse(long Building, int Piece, string Use);

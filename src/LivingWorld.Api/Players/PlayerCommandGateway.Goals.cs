@@ -92,22 +92,24 @@ public sealed partial class PlayerCommandGateway
                 {
                     long hours = e.AtMs / WorldMillis.PerHour;
                     var other = e.TargetId is { } id && world.FindNpc(new NpcId(id)) is { } o ? o.Name : "";
-                    return new
+                    var line = new Dictionary<string, object?>
                     {
-                        atMs = e.AtMs,
-                        year = hours / calendar.HoursPerYear + 1,
-                        month = hours % calendar.HoursPerYear / calendar.HoursPerMonth + 1,
-                        day = hours % calendar.HoursPerMonth / calendar.HoursPerDay + 1,
-                        hour = (int)(hours % calendar.HoursPerDay),
-                        source = e.Source,
-                        kind = e.Kind,
-                        text = DiaryText(e, other),
-                        significance = e.Significance,
-                        milestone = e.Milestone,
-                        whileControlled = e.WhileControlled,
-                        otherId = other.Length > 0 ? e.TargetId ?? -1L : -1L,
-                        otherName = other,
+                        ["atMs"] = e.AtMs,
+                        ["year"] = hours / calendar.HoursPerYear + 1,
+                        ["month"] = hours % calendar.HoursPerYear / calendar.HoursPerMonth + 1,
+                        ["day"] = hours % calendar.HoursPerMonth / calendar.HoursPerDay + 1,
+                        ["hour"] = (int)(hours % calendar.HoursPerDay),
+                        ["source"] = e.Source,
+                        ["kind"] = e.Kind,
+                        ["text"] = DiaryText(e, other),
+                        ["significance"] = e.Significance,
+                        ["milestone"] = e.Milestone,
+                        ["whileControlled"] = e.WhileControlled,
+                        ["otherId"] = other.Length > 0 ? e.TargetId ?? -1L : -1L,
+                        ["otherName"] = other,
                     };
+                    if (e.Count > 1) line["count"] = e.Count; // #271: só quando juntou fatos iguais do dia (o contrato de sempre não muda)
+                    return line;
                 }).ToList(),
             }, null);
         }
@@ -152,6 +154,7 @@ public sealed partial class PlayerCommandGateway
             ? LivingEventPresentationCatalog.Describe(kind)
             : e.Verb is { } verb && Deeds.TryGetValue(verb, out var did) ? did
             : e.Kind switch { "Persuade" => "Tentou convencer quem o possui", "Strike" => "Golpeou", "Sleep" => "Dormiu", _ => "Agiu" };
+        if (e.Count > 1) text += $" (×{e.Count})"; // #271: fatos iguais do mesmo dia numa linha só
         return other.Length > 0 ? $"{text} (com {other})" : text;
     }
 }

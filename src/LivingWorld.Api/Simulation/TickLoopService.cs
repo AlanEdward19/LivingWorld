@@ -91,6 +91,9 @@ public sealed class TickLoopService(
             return;
         }
 
+        // #271: sessão morta (sem canal nem sinal pelo prazo do cenário) solta o corpo; o comando entra no registro como os demais
+        playerGateway.ReleaseDeadSessions();
+
         // #240: popup aberto de quem joga sozinho: o mundo espera (sem tick, sem projeção); a pausa do admin acima tem precedência
         if (playerGateway.PopupHolding) return;
 

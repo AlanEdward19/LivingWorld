@@ -15,7 +15,12 @@ public sealed record InteriorOccupant(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Domain.Population.Appearance? Appearance = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? UsingObject = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? UsingUse = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialView? Social = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialView? Social = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Thought = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] OccupantMood? Mood = null);
+
+/// <summary>#271: o humor de quem está no interior, como o motor o diz (a emoção dominante do catálogo de humor: nome, ícone e cor); o cliente o desenha sobre a cabeça, sem regra própria.</summary>
+public sealed record OccupantMood(string Name, string Icon, string? Color);
 
 /// <summary><see
 /// cref="Occupants"/> lista todo NPC vivo com <see cref="Npc.Interior"/> apontando para
@@ -53,7 +58,7 @@ public static class InteriorProjector
         var plan = BuildingLayoutGenerator.Generate(building);
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(n), SocialOf(world, n)))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n)))
             .ToArray();
     }
 
@@ -70,7 +75,7 @@ public static class InteriorProjector
         var layout = BuildingLayoutGenerator.Generate(building);
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(n), SocialOf(world, n)))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n)))
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
@@ -97,6 +102,17 @@ public static class InteriorProjector
     /// <summary>#255: o id do uso do catálogo em curso (o cliente acha a pose e o lugar no descritor); nulo fora de um uso.</summary>
     private static string? UsingUseOf(Npc npc) =>
         npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Use: { } use } ? use : null;
+
+    /// <summary>#271: o que o motor diz que a pessoa está fazendo ou indo fazer (o uso do catálogo, a conversa, o "ir até"), com "Indo: " enquanto o corpo anda até lá; nulo sem tarefa (o cliente cai no rótulo da ação).</summary>
+    private static string? ThoughtOf(WorldState world, Npc npc)
+    {
+        if (LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not { Label: { Length: > 0 } label } busy) return null;
+        return busy.Phase == "walk" ? "Indo: " + label : label;
+    }
+
+    /// <summary>#271: a emoção dominante do catálogo de humor (nome, ícone, cor); nulo sem catálogo.</summary>
+    private static OccupantMood? MoodOf(WorldState world, Npc npc) =>
+        LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } e ? new OccupantMood(e.Name, e.Icon, e.Color) : null;
 
     /// <summary>#259: a interação social em curso do ocupante (com quem, o gesto, a fase): o cliente o vira para o outro e toca o gesto; nulo fora de uma.</summary>
     private static LivingWorld.Simulation.Objects.SocialView? SocialOf(WorldState world, Npc npc) =>

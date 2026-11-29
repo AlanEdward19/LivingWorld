@@ -137,6 +137,26 @@ public static class CareerWork
         return null;
     }
 
+    /// <summary>#271: o despertador (<c>Careers.rules.alarmLeadHours</c>, dado): quem tem turno hoje e ainda dorme (ação de Sono, cama ou ordem) acorda agora, <c>AlarmLeadHours</c> antes da hora de sair (que já conta a
+    /// ida real), para comer, lavar-se e sair a tempo em vez de sair da cama direto para a porta. Quem acorda recebe o aviso <c>alarm</c>. Não acorda quem já está fora, de folga ou sem sono de ação.</summary>
+    public static void Alarm(WorldState world, TickContext ctx, Npc npc, CareerLevel level, long nowMs)
+    {
+        if (npc.CurrentAction != ActionType.Sleep && npc.ControlledAction != ActionType.Sleep || IsAway(world, npc)) return;
+        if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
+        npc.SetBodyTask(null);
+        npc.SetUseQueue(null);
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        if (npc.ControlledAction == ActionType.Sleep) npc.SetControlledAction(ActionType.Idle);
+        PlayerCommands.WakeNow(world, npc);
+        if (npc.ControllerId is not null && CatalogOf(world) is { } catalog)
+        {
+            var ledger = world.CareersLedger();
+            Notify(world, ledger, catalog, nowMs, npc, "alarm", $"O despertador tocou: {level.Title}, às {level.StartHour:00}:00.", 0, null);
+        }
+
+        world.CareersChanged();
+    }
+
     /// <summary>O corpo sai para o turno: para o que fazia, deixa a casa e some do mapa (fora do mapa, ida e volta pelo tempo da carreira). O motor simula o turno e o
     /// agenda a volta; o desempenho já sai medido (necessidades e habilidade de agora, menos o atraso).</summary>
     public static Result<Unit> Depart(WorldState world, TickContext ctx, Npc npc, long nowMs)
@@ -592,7 +612,7 @@ public static class CareerWork
         state.Warned = false;
         bool restored = state.Cut;
         state.Cut = false;
-        Notify(world, ledger, catalog, nowMs, payer, "bill-paid", $"{bill.Name} paga: -{total}.", total, null);
+        Notify(world, ledger, catalog, nowMs, payer, "bill-paid", $"{bill.Name} paga: {total} saíram da carteira.", total, null);
         if (restored) Notify(world, ledger, catalog, nowMs, payer, "bill-restored", $"{bill.Name}: serviço religado.", 0, null);
         world.CareersChanged();
         return Result<string>.Ok($"{bill.Name} paga: {total}");
@@ -644,11 +664,22 @@ public static class CareerWork
             if (!state.Cut && (nowMs - state.DueMs) / DayMs(world) >= bill.CutAfterDays && bill.Blocks.Count > 0)
             {
                 state.Cut = true;
-                Notify(world, ledger, catalog, nowMs, voice, "bill-cut", $"{bill.Name} cortada por falta de pagamento.", state.Open + state.Fee, "pay");
+                int dark = bill.Blocks.Contains(ObjectToggles.LightOn) ? CutLights(world, state.Household) : 0; // #271: a luz cortada apaga a casa (visível no interior), não só recusa ligar de novo
+                Notify(world, ledger, catalog, nowMs, voice, "bill-cut", $"{bill.Name} cortada por falta de pagamento." + (dark > 0 ? $" {dark} luz(es) se apagaram." : ""), state.Open + state.Fee, "pay");
             }
         }
 
         world.CareersChanged();
+    }
+
+    /// <summary>#271: o corte da luz (conta com <c>light:on</c> em <c>blocks</c>) apaga as lâmpadas ligadas da casa; devolve quantas apagou.</summary>
+    internal static int CutLights(WorldState world, long household)
+    {
+        if (world.Lights is not { On.Count: > 0 } lights || world.FindHousehold(new HouseholdId(household)) is not { Dwelling: { } dwelling }) return 0;
+        int dark = 0;
+        foreach (var light in lights.On.Where(l => l.Building == dwelling.Value).ToList())
+            if (world.SetLight(light.Building, light.Piece, false)) dark++;
+        return dark;
     }
 
     /// <summary>A luz acesa na casa mede as contas que citam <c>light:on</c>: uma hora de cada lâmpada ligada (amostra horária).</summary>

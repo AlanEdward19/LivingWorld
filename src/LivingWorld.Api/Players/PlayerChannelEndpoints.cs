@@ -36,8 +36,9 @@ public static class PlayerChannelEndpoints
 
             using var socket = await http.WebSockets.AcceptWebSocketAsync();
             gateway.Hold.Connected(playerId);
+            gateway.Presence.Connected(playerId);
             try { await Serve(socket, http, gateway, tokens, playerId); }
-            finally { gateway.Hold.Disconnected(playerId); } // desconectar solta o hold: o mundo nunca fica parado sem ninguém
+            finally { gateway.Hold.Disconnected(playerId); gateway.Presence.Disconnected(playerId); } // desconectar solta o hold: o mundo nunca fica parado sem ninguém
         });
     }
 
