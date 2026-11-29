@@ -67,7 +67,7 @@ public static class CareerViews
                 if (state.Household == home.Value && state.Open > 0 && catalog.FindBill(state.Bill) is { } bill)
                     bills.Add(new BillView(bill.Id, bill.Name, state.Open, state.Fee, state.DueMs, state.Cut, nowMs >= state.DueMs, Math.Round(state.Usage, 2), CareerWork.Clock(world, state.DueMs)));
 
-        var notices = ledger.Notices.Where(n => n.Npc == npc.Id.Value || n.Npc == 0 && npc.Household is { } h && n.Household == h.Value).TakeLast(12)
+        var notices = ledger.Notices.Where(n => n.Npc == npc.Id.Value).TakeLast(12) // #272: o aviso é de UMA pessoa; "Npc == 0 e da casa" lia o aviso do NPC de id 0 (a Marina) como recado da casa inteira: o Rafael via a contratação e a recusa dela
             .Select(n => new NoticeView(n.Id, n.Ms, n.Kind, n.Text, n.Amount, n.Verb)).ToList();
         var listings = new List<ListingView>();
         if (job is null && CareerWork.SearchIsValid(world, catalog, npc, nowMs))

@@ -159,6 +159,86 @@ public class Round8Tests
     }
 
     [Fact]
+    public void The_free_will_body_away_from_home_with_a_critical_need_walks_home_and_takes_care_of_it()
+    {
+        // #272 (8º teste ao vivo): depois da vaga, a Marina ficou na rua das 12h às 17h com a bexiga indo a 15: o vaso é da casa e o livre-arbítrio só agia lá dentro
+        var (world, clock, service, marina, rafael) = Playing(startHour: 10);
+        var workplace = world.FindBuilding(world.FindWorkplace(new WorkplaceId(world.Careers!.JobOf(rafael.Id.Value)!.Employer))!.Building!.Value)!;
+        Assert.True(service.Go(world, "alan", null, null, null, workplace.Id.Value, "Longe").IsSuccess);
+        for (int i = 0; i < 40 * 60 * 4 && PlayerTasks.Of(world, marina) is not null; i++) clock.Tick(world, Fine);
+        var home = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        Assert.NotEqual(home.Id.Value, PlayerGround.InsideBuilding(world, marina) ?? -1);
+        HomeLife.Add(world, marina, "bladder", 44 - HomeLife.Value(world, marina, "bladder", Now(world))!.Value, Now(world));
+
+        double back = 0;
+        for (int i = 0; i < 4 * 3600 * 4 && back < 60; i++)
+        {
+            clock.Tick(world, Fine);
+            back = HomeLife.Value(world, marina, "bladder", Now(world))!.Value;
+        }
+
+        Assert.True(back >= 60, $"foi para casa e usou o vaso ({back:F0})");
+        Assert.Contains(world.Careers!.Notices, n => n.Npc == marina.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains("voltou para casa"));
+    }
+
+    [Fact]
+    public void A_social_target_whose_starter_dropped_the_interaction_is_freed_and_wakes_to_take_care_of_itself()
+    {
+        // #272 (8º teste ao vivo): a Marina ficou 5 h "Comendo" com a bexiga a 0: quem a abraçou largou a tarefa sem soltá-la e ninguém mais a acordava
+        var (world, clock, service, marina, rafael) = Playing(startHour: 15, fine: false);
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        var begun = SocialInteractions.Start(world, ctx, rafael, marina, "hug"); // quem o jogador conduz aceita
+        Assert.True(begun.IsSuccess && begun.Value!.Accepted, begun.Error ?? begun.Value?.Note);
+        Assert.True(marina.BodyTask is { Use: "hug" }, "a Marina está no abraço");
+        rafael.SetBodyTask(null); // outro sistema (o vaso, o trabalho) tomou o corpo dele sem soltar a Marina
+        service.Logout(world, "alan");
+
+        for (int i = 0; i < 450; i++) clock.Tick(world, 8000); // 1 h
+
+        Assert.True(marina.BodyTask is not { Use: "hug" }, "o prazo soltou o alvo");
+        Assert.NotEqual(ActionType.Eat, marina.CurrentAction); // antes: 5 h parada em "Eat", sem decidir nada; agora decide de novo (e a bexiga, a fome e o resto voltam a valer)
+    }
+
+    [Fact]
+    public void The_free_will_body_busy_at_the_leaving_hour_still_goes_to_the_shift_in_the_window_instead_of_missing_it()
+    {
+        // #272 (8º teste ao vivo): às 07:00 (hora de sair) a Marina comia; o laço só olhava a hora cheia e ela perdeu o turno das 08:00
+        var (world, clock, _, marina, rafael) = Playing(startHour: 7, fine: false);
+        var job = world.Careers!.JobOf(rafael.Id.Value)!;
+        Assert.True(CareerWork.Hire(world, marina, job.Career, 0, world.FindWorkplace(new WorkplaceId(job.Employer))!, Now(world)).IsSuccess);
+        var def = CareerWork.CatalogOf(world)!.Find(job.Career)!;
+        int leave = CareerWork.LeaveHour(world, marina, def, def.Levels[0], job.Employer);
+        while (Now(world) < (long)(leave * WorldMillis.PerHour) - 10 * 60_000) clock.Tick(world, 2000);
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
+        int shower = Enumerable.Range(0, pieces.Count).First(i => pieces[i].Id == "shower");
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        Assert.True(ObjectUsage.Begin(world, ctx, marina, house.Id.Value, shower, "shower").IsSuccess);
+        while (Now(world) < (long)((leave + 1) * WorldMillis.PerHour) + 60_000) clock.Tick(world, 2000);
+
+        Assert.True(CareerWork.IsAway(world, marina) || world.Careers!.JobOf(marina.Id.Value)!.ShiftDay >= 0 && world.Careers.Notices.Any(n => n.Npc == marina.Id.Value && n.Kind == "departed"), "saiu para o turno na janela, não faltou");
+        Assert.DoesNotContain(world.Careers!.Notices, n => n.Npc == marina.Id.Value && n.Kind == "absent");
+    }
+
+    [Fact]
+    public void A_notice_belongs_to_one_person_the_partner_does_not_read_the_career_book_of_the_npc_with_id_zero()
+    {
+        // #272 (8º teste ao vivo): o aviso de "household" era lido com `Npc == 0`, que é a Marina (NPC 0): o Rafael via "Contratado" e "Não foi dessa vez" dela, e o diário dele repetia o salário dela
+        var (world, _, service, marina, rafael) = Playing(startHour: 8, fine: false);
+        Assert.Equal(0, marina.Id.Value);
+        world.Careers!.Notify(Now(world), marina.Id.Value, marina.Household!.Value.Value, "hired", "Contratado: Monitor escolar.", 0, null, 40);
+        world.Careers.Notify(Now(world), rafael.Id.Value, rafael.Household!.Value.Value, "paid", "+72 salário", 72, null, 40);
+
+        var his = CareerViews.Of(world, rafael)!.Notices;
+        var hisDiary = PlayerDiary.Of(world, rafael, "alan", service.Log, null);
+
+        Assert.DoesNotContain(his, n => n.Kind == "hired");
+        Assert.Contains(his, n => n.Kind == "paid");
+        Assert.DoesNotContain(hisDiary, e => e.Kind == "hired");
+        Assert.Single(hisDiary, e => e.Kind == "paid");
+    }
+
+    [Fact]
     public void The_alarm_wakes_a_sleeping_worker_an_hour_before_leaving_so_there_is_time_to_get_ready_and_leave_on_time()
     {
         var (world, clock, service, marina, rafael) = Playing(startHour: 5);
@@ -244,6 +324,33 @@ public class Round8Tests
         Assert.Equal(2, grouped.Count(e => e.Source == "own"));
     }
 
+    [Fact]
+    public void The_diary_reads_the_career_book_and_keeps_the_stretch_of_play_through_a_reconnect_but_not_through_leaving()
+    {
+        // #272: o diário lia só a biografia (nada de "Contratado" nem "+72 salário") e a queda do cliente zerava o que o jogador fez
+        var (world, _, service, marina, _) = Playing(startHour: 8, fine: false);
+        world.Careers!.Notify(Now(world), marina.Id.Value, 0, "hired", "Contratado: Auxiliar administrativo (Escritório), 9 por hora.", 0, null, 40);
+        world.Careers.Notify(Now(world), marina.Id.Value, 0, "search", "2 vaga(s)", 0, null, 40);
+        world.Careers.Notify(Now(world), marina.Id.Value, 0, "paid", "+72 salário", 72, null, 40);
+
+        var entries = PlayerDiary.Of(world, marina, "alan", service.Log, PlayerDiary.ControlledSince(service.Log, "alan", marina.Id.Value));
+
+        var hired = Assert.Single(entries, e => e.Source == "career" && e.Kind == "hired");
+        Assert.True(hired.Milestone);
+        Assert.Equal("Contratado: Auxiliar administrativo (Escritório), 9 por hora.", hired.Text);
+        Assert.Contains(entries, e => e.Kind == "paid");
+        Assert.DoesNotContain(entries, e => e.Kind == "search");
+
+        long first = PlayerDiary.ControlledSince(service.Log, "alan", marina.Id.Value)!.Value;
+        service.Interrupt(world, "alan");
+        Assert.True(service.Incarnate(world, marina.Id, "alan", PossessionMode.Full).IsSuccess); // reconectar sem sair
+        Assert.Equal(first, PlayerDiary.ControlledSince(service.Log, "alan", marina.Id.Value));
+        service.Logout(world, "alan");
+        Assert.Null(PlayerDiary.ControlledSince(service.Log, "alan", marina.Id.Value));
+        Assert.True(service.Incarnate(world, marina.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.NotNull(PlayerDiary.ControlledSince(service.Log, "alan", marina.Id.Value));
+    }
+
     // --- 4. mais casa ---
 
     private static (Npc Marina, LivingWorld.Domain.Cities.Buildings.Building House, int Piece) WithPiece(WorldState world, WorldClock clock, PlayerService service, Npc marina, string id)
@@ -288,6 +395,24 @@ public class Round8Tests
         Assert.False(ObjectUsage.Active(marina), "o estudo terminou");
         Assert.True(marina.Skills.Get(new LivingWorld.Domain.Population.Skills.SkillType(1)) > skill + 2, "a Administração subiu");
         Assert.True(HomeLife.Value(world, marina, "fun", Now(world))! > fun - 1 + 0, "e a diversão não caiu");
+    }
+
+    [Fact]
+    public void The_pieces_the_player_bought_are_offered_in_the_wheel_and_can_be_used_from_it_not_only_the_factory_ones()
+    {
+        // #272 (8º teste ao vivo): a roda só olhava a mobília de fábrica do tipo de prédio; o computador comprado e posto nunca aparecia para usar
+        var (world, clock, service, marina, _) = Playing(startHour: 8, fine: false);
+        var (_, house, piece) = WithPiece(world, clock, service, marina, "computer");
+        service.Interrupt(world, "alan");
+
+        var offer = PlayerInteractions.Offers(world, marina).SingleOrDefault(o => o.Kind == "object" && o.Id == house.Id.Value * 1000 + piece);
+
+        Assert.NotNull(offer);
+        Assert.Contains("use:study", offer!.Verbs);
+        Assert.Contains("use:browse", offer.Verbs);
+        var used = service.Interact(world, "alan", "object", offer.Id, "use:study");
+        Assert.True(used.IsSuccess, used.Error);
+        Assert.True(ObjectUsage.Active(marina), "o corpo começou o uso do computador");
     }
 
     [Fact]
