@@ -178,10 +178,10 @@ public class Round9Tests
 
         Assert.False(string.IsNullOrEmpty(mood.Reason), "o humor tem causa");
         Assert.True(mood.Reason == "Bexiga baixa (3%)" || mood.Moments.Any(m => m.Name == mood.Reason), $"causa vinda do motor: {mood.Reason}");
-        SetNeed(world, marina, "bladder", 90); // tudo bem: sem momento nem necessidade baixa, o motor não inventa causa
+        SetNeed(world, marina, "bladder", 90); // tudo bem: sem momento nem necessidade abaixo da linha, a causa é a mais baixa de todas (#274: o humor nunca fica sem causa)
         foreach (var id in new[] { "hunger", "thirst", "sleep", "social", "hygiene", "fun" }) SetNeed(world, marina, id, 90);
         var calm = MoodMechanic.ViewOf(world, marina, Now(world))!;
-        Assert.True(calm.Reason is null || calm.Moments.Any(m => m.Name == calm.Reason), $"sem necessidade baixa só um momento explica: {calm.Reason}");
+        Assert.True(calm.Moments.Any(m => m.Name == calm.Reason) || calm.Reason!.Contains("mais baixa"), $"um momento ou a necessidade mais baixa explica: {calm.Reason}");
     }
 
     [Fact]

@@ -53,7 +53,7 @@ public class PlayerTaskSkipTests
             modes.Add(h.Simulation.LastPlan.Mode);
         }
         Assert.Contains(RhythmMode.Accelerated, modes);
-        Assert.InRange(cycles, 2, 24); // ~uma jornada em poucos ticks de uma hora, não em dezenas de milhares de ticks de 50 ms
+        Assert.InRange(cycles, 2, 24 * 12); // ~uma jornada em poucas centenas de ticks de 5 min (#274: o passo acelerado com corpo é do dado), não em dezenas de milhares de ticks de 50 ms
         Assert.Equal("feito", h.Players.LastWakeReason);
         Assert.True(w.CurrentDate.TotalMilliseconds >= busy.UntilMs);
         Assert.Null(PlayerTasks.Of(w, h.Npc));
@@ -141,21 +141,22 @@ public class PlayerTaskSkipTests
     public void The_skip_is_the_same_tick_sequence_only_faster_so_the_world_matches_plain_hour_ticks()
     {
         var skipped = Cutting(5);
+        int step = skipped.Arm.World.Players.Time.CapStep(WorldMillis.HourTick).StepMs; // #274: o passo do salto com corpo é o do dado (5 min), a mesma hora em mais ticks
         int ticks = 0;
         while (skipped.Players.Skip is not null && ticks < 200)
         {
             long before = skipped.Arm.World.CurrentDate.TotalMilliseconds;
             skipped.Simulation.Cycle(skipped.Players);
-            if (skipped.Arm.World.CurrentDate.TotalMilliseconds - before == WorldMillis.HourTick) ticks++; // os ticks do salto, de uma hora
+            if (skipped.Arm.World.CurrentDate.TotalMilliseconds - before == step) ticks++; // os ticks do salto
         }
         var plain = Cutting(5);
-        Assert.True(plain.Players.SetTickDelta(plain.Arm.World, "host", WorldMillis.HourTick).IsSuccess);
-        for (int i = 0; i < ticks; i++) plain.Arm.Clock.Tick(plain.Arm.World, WorldMillis.HourTick);
+        Assert.True(plain.Players.SetTickDelta(plain.Arm.World, "host", step).IsSuccess);
+        for (int i = 0; i < ticks; i++) plain.Arm.Clock.Tick(plain.Arm.World, step);
         int fine = plain.Arm.World.Players.Time.FineDeltaMs(); // o ciclo que acaba o salto já anda no tempo real
         plain.Players.EndSkip(plain.Arm.World, "feito");
         Assert.True(plain.Players.SetTickDelta(plain.Arm.World, "host", fine).IsSuccess);
         plain.Arm.Clock.Tick(plain.Arm.World, fine);
-        // o salto tem de ter sido tick a tick: o mesmo número de ticks de uma hora dá o mesmo mundo (nada de estado pulado)
+        // o salto tem de ter sido tick a tick: o mesmo número de ticks do mesmo passo dá o mesmo mundo (nada de estado pulado)
         Assert.Equal(WorldSnapshot.CanonicalHash(plain.Arm.World), WorldSnapshot.CanonicalHash(skipped.Arm.World));
         Assert.True(ticks >= 2);
     }

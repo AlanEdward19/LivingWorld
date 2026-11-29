@@ -41,7 +41,7 @@ public static class RoomLighting
             foreach (var light in ledger.On.ToList())
             {
                 if (ledger.IsHeld(light.Building, light.Piece, now)) continue;
-                if (dark && awake.TryGetValue(light.Building, out var rooms) && RoomOfPiece(world, catalog, light.Building, light.Piece) is { } room && rooms.Contains(room)) continue;
+                if (dark && awake.TryGetValue(light.Building, out var occ) && (occ.Anywhere || RoomOfPiece(world, catalog, light.Building, light.Piece) is { } room && occ.Rooms.Contains(room))) continue;
                 world.SetLight(light.Building, light.Piece, false);
             }
 
@@ -50,7 +50,16 @@ public static class RoomLighting
         {
             if (world.FindBuilding(new BuildingId(building)) is not { } home || OwnerOf(world, home) is not { } household) continue;
             var pieces = HomeFurniture.Of(home, catalog);
-            foreach (var room in awake[building].Order(StringComparer.Ordinal))
+            var occupied = awake[building];
+            if (occupied.Anywhere && !occupied.Rooms.Any() && !HasLight(world, building, pieces, catalog)) // quem está em casa sem posição no prédio (passo de uma hora): acende a primeira luz da casa
+                for (int i = 0; i < pieces.Count; i++)
+                    if (pieces[i].Spot is not null && catalog.Find(pieces[i].Id) is { } lamp && HomeTending.LightUse(lamp, true) is { } first && !(world.Lights?.IsHeld(building, i, now) ?? false))
+                    {
+                        if (CareerWork.BlockedUse(world, household, first) is null) world.SetLight(building, i, true);
+                        break;
+                    }
+
+            foreach (var room in occupied.Rooms.Order(StringComparer.Ordinal))
             {
                 int lit = -1, first = -1;
                 for (int i = 0; i < pieces.Count; i++)
@@ -67,16 +76,33 @@ public static class RoomLighting
         }
     }
 
-    /// <summary>Os cômodos com alguém acordado, por prédio: corpo do jogador, visitante ou morador (quem está dormindo não conta).</summary>
-    private static Dictionary<long, HashSet<string>> Occupants(WorldState world, ObjectCatalog catalog)
+    /// <summary>Quem está acordado num prédio: os cômodos onde há alguém e se há quem esteja dentro sem posição no prédio (o morador em casa no passo de uma hora, que não usa móvel agora).</summary>
+    private sealed class Occupancy
     {
-        var map = new Dictionary<long, HashSet<string>>();
+        public readonly HashSet<string> Rooms = [];
+        public bool Anywhere;
+    }
+
+    private static bool HasLight(WorldState world, long building, IReadOnlyList<HomePiece> pieces, ObjectCatalog catalog)
+    {
+        for (int i = 0; i < pieces.Count; i++)
+            if (pieces[i].Spot is not null && world.LightIsOn(building, i)) return true;
+        return false;
+    }
+
+    /// <summary>Os prédios com alguém acordado: corpo do jogador, visitante ou morador (quem está dormindo ou a caminho não conta).</summary>
+    private static Dictionary<long, Occupancy> Occupants(WorldState world, ObjectCatalog catalog)
+    {
+        var map = new Dictionary<long, Occupancy>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Interior is not { } inside || npc.CurrentAction == ActionType.Sleep || PlayerGround.InsideBuilding(world, npc) is not { } id || id != inside.Building.Value) continue;
-            if (world.FindBuilding(inside.Building) is not { } building || BuildingRooms.Of(building, catalog).RoomAt(inside.Floor.Value, inside.LocalCell)?.Kind is not { } room) continue;
-            if (!map.TryGetValue(id, out var rooms)) map[id] = rooms = [];
-            rooms.Add(room);
+            if (npc.CurrentAction is ActionType.Sleep or ActionType.Travel || PlayerGround.InsideBuilding(world, npc) is not { } id) continue;
+            if (!map.TryGetValue(id, out var occ)) map[id] = occ = new Occupancy();
+            if (npc.Interior is { } inside && inside.Building.Value == id)
+            {
+                if (world.FindBuilding(inside.Building) is { } building && BuildingRooms.Of(building, catalog).RoomAt(inside.Floor.Value, inside.LocalCell)?.Kind is { } room) occ.Rooms.Add(room);
+            }
+            else occ.Anywhere = true;
         }
 
         return map;

@@ -8,8 +8,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
 
-/// <summary>#258: a casa que a pessoa mantém sozinha, só por usos do catálogo (nada escrito por objeto): a luz que se liga ao escurecer e se desliga ao ir
-/// dormir ou sair, e a refeição que se prepara antes de comer. O NPC que ninguém conduz usa os mesmos objetos que o jogador (<see cref="ObjectUsage"/>);
+/// <summary>#258: a casa que a pessoa mantém sozinha, só por usos do catálogo (nada escrito por objeto): a luz que se liga ao escurecer (#274: apagar é do <see cref="RoomLighting"/>) e a refeição que se prepara antes de comer. O NPC que ninguém conduz usa os mesmos objetos que o jogador (<see cref="ObjectUsage"/>);
 /// o que cada objeto faz (<see cref="ObjectUseDef.Toggle"/>, <see cref="ObjectUseDef.Produces"/>) é dado do cenário.</summary>
 public static class HomeTending
 {
@@ -40,15 +39,14 @@ public static class HomeTending
         if (npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
         if (HomeLife.HomeOf(world, npc) is not { } home || npc.CurrentLocation != household.Location) return false;
         if (candidate == ActionType.Sleep && npc.CurrentAction == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return false; // playtest 7: quem já dorme não levanta para apagar a luz (a noite inteira)
-        bool lights = world.Lights is not null || (IsDark(world) && candidate != ActionType.Sleep && !leaving);
+        bool lights = IsDark(world) && candidate != ActionType.Sleep && !leaving; // #274: apagar é do motor (RoomLighting: de dia, sem ninguém acordado no cômodo); aqui só se acende, vendo-se o gesto
         bool cooks = candidate == ActionType.Eat;
         if (!lights && !cooks) return false;
         ObjectUsage.SettleDue(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null) return false;
         var pieces = HomeFurniture.Of(home, catalog);
         bool dark = IsDark(world);
-        bool off = candidate == ActionType.Sleep || leaving || !dark; // de dia, ou indo dormir ou sair, apaga
-        bool wantOn = dark && !off;
+        bool wantOn = dark;
         string? here = null;
         if (wantOn && npc.Interior is { } inside && inside.Building == home.Id && BuildingRooms.Of(home, catalog).RoomAt(inside.Floor.Value, inside.LocalCell) is { } room) here = room.Kind;
         int bestCook = cooks ? BestCook(catalog, pieces) : -1; // #273: com dois fogões, cozinha no que rende mais refeição
@@ -56,7 +54,6 @@ public static class HomeTending
         {
             if (pieces[i].Spot is not { } spot || catalog.Find(pieces[i].Id) is not { Uses: { } } descriptor) continue;
             bool lit = world.LightIsOn(home.Id.Value, i);
-            if (lights && off && lit && LightUse(descriptor, false) is { } turnOff && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOff.Id).IsSuccess) return true;
             if (lights && wantOn && !lit && LightUse(descriptor, true) is { } turnOn && (here is null || HomeFurniture.RoomOf(home, catalog, spot) == here)
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOn.Id).IsSuccess) return true;
             if (cooks && i == bestCook && descriptor.Uses!.FirstOrDefault(u => u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource)
