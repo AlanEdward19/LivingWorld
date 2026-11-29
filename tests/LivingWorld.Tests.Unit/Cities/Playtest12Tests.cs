@@ -1,12 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography.Spatial;
-using LivingWorld.Domain.Objects;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
-using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Objects;
-using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Cities.Round9Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
