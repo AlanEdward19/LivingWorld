@@ -15,6 +15,7 @@ var vsync := true
 var language := "pt_BR" ## só português por enquanto
 var tips_done := false ## as dicas dos primeiros passos já foram vistas (ou puladas)
 var has_played := false ## já entrou em algum mundo: o Continuar faz sentido
+var last_body := {} ## #273: o corpo da última sessão por mundo ({nome do mundo: id do NPC}); o Continuar o devolve sem escolher de novo
 var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira posse já foi visto (ou dispensado)
 
 
@@ -34,6 +35,8 @@ static func load_from(p_path: String = DEFAULT_PATH):
 	settings.tips_done = bool(file.get_value("progress", "tips_done", false))
 	settings.has_played = bool(file.get_value("progress", "has_played", false))
 	settings.guide_seen = PackedStringArray(file.get_value("progress", "guide_seen", PackedStringArray()))
+	var bodies = file.get_value("progress", "last_body", {})
+	settings.last_body = bodies if bodies is Dictionary else {}
 	return settings
 
 
@@ -49,7 +52,20 @@ func save() -> void:
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
 	file.set_value("progress", "guide_seen", guide_seen)
+	file.set_value("progress", "last_body", last_body)
 	file.save(path)
+
+
+## #273: o corpo em que o jogador estava neste mundo (-1: nenhum).
+func body_of(world_key: String) -> int:
+	return int(last_body.get(world_key, -1)) if world_key != "" else -1
+
+
+func remember_body(world_key: String, npc_id: int) -> void:
+	if world_key == "" or npc_id < 0 or int(last_body.get(world_key, -1)) == npc_id:
+		return
+	last_body[world_key] = npc_id
+	save()
 
 
 ## #238: o guia da primeira posse deste mundo já foi visto? (a chave é do mundo; reabrir fica pela ajuda F1)

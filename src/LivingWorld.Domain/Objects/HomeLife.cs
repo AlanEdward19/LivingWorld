@@ -46,7 +46,14 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     int QueueMax = 3, bool QuietWithFreeWill = true,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedBedtime? Bedtime = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Seek = null,
-    bool WakeForCritical = false);
+    bool WakeForCritical = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedInterrupt? Interrupt = null);
+
+/// <summary>#273 (rodada 9): a necessidade que cai a nível crítico interrompe a ação longa em curso. <c>Below</c>: o nível de cada necessidade abaixo do qual interrompe; <c>Actions</c>: as ações do motor que cedem
+/// (nome de <c>ActionType</c>: Eat, Travel, Socialize); <c>Tasks</c>: as tarefas do corpo que cedem (<c>use</c>, <c>social</c>, <c>go</c>); <c>Serves</c>: o que cada ação já atende (Eat atende fome e sede: não é interrompida por elas);
+/// <c>Resume</c>: o uso interrompido volta à fila depois do cuidado; <c>BackToSleep</c>: de madrugada, depois do cuidado, volta a dormir; <c>Labels</c>: como o aviso chama cada ação. Em <c>Serves</c> a chave <c>use:id</c> vale para um uso do catálogo. Vale para o corpo que o motor conduz e para o corpo livre (livre-arbítrio).</summary>
+public sealed record NeedInterrupt(IReadOnlyDictionary<string, double> Below, IReadOnlyList<string>? Actions = null, IReadOnlyList<string>? Tasks = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Serves = null, bool Resume = true, bool BackToSleep = true, IReadOnlyDictionary<string, string>? Labels = null);
 
 /// <summary>#271 (<c>Before</c>, o <c>bedtime.before</c> do dado): antes de deitar, quem ainda está abaixo do nível de cada necessidade listada (bexiga, higiene) passa por ela primeiro (o vaso, o banho), para ninguém acordar de madrugada com a bexiga em 9; vale para o corpo livre e para o parceiro. #270: a hora de deitar do corpo livre (livre-arbítrio ligado): entre <c>FromHour</c> e <c>ToHour</c> (pode virar a meia-noite), sem ordem do jogador e com o sono abaixo de <c>SleepBelow</c>, ele vai à cama
 /// sem esperar o sono ficar crítico. <c>QueueMax</c> (em <see cref="NeedCritical"/>): quantas necessidades críticas ele atende em fila num só despertar; <c>QuietWithFreeWill</c>: com o livre-arbítrio ligado o aviso crítico não derruba o tempo. <c>Seek</c> (playtest 7): os níveis abaixo dos quais o corpo livre já procura atender a necessidade, antes do crítico (como o parceiro, que procura abaixo de <c>SeekBelow</c>): fome, sede, bexiga, higiene. <c>WakeForCritical</c>: quem dorme (ordem de Sono que o livre-arbítrio ou a cama deu) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto (sono acima do crítico).</summary>

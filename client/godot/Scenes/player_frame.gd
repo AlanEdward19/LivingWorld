@@ -656,9 +656,12 @@ func set_mood(mood: Variant) -> void:
 	moments_box.visible = not lines.is_empty()
 
 
-## "Feliz · Parado": a emoção e o que o corpo faz (sem ação, só a emoção).
+## "Tenso, por Bexiga baixa (14%) · Parado": a emoção, a causa principal que o motor diz (#273: `reason`) e o que o corpo faz (sem ação, só a emoção).
 static func mood_line(mood: Dictionary, action: String) -> String:
 	var name := String(mood.get("emotionName", ""))
+	var reason := String(mood.get("reason", "")) if mood.get("reason") != null else ""
+	if reason != "":
+		name = "%s, por %s" % [name, reason]
 	return name if action == "" else "%s · %s" % [name, action]
 
 

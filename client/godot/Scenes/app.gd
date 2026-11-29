@@ -128,6 +128,7 @@ var _environment: Environment
 var quick_start := false
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
+var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
 
 
 func _ready() -> void:
@@ -136,6 +137,8 @@ func _ready() -> void:
 	await start(real)
 	if quick_start:
 		await enter_first_of_family()
+	elif resume_body:
+		await enter_last_body()
 	var steps := DevSteps.parse(OS.get_cmdline_user_args())
 	if not steps.is_empty() and not MenuSteps.is_menu(steps): # roteiro do menu roda o resto ele mesmo
 		await DevSteps.run(self, steps)
@@ -736,6 +739,22 @@ func incarnate(id: int) -> void:
 	if await player_hud.incarnate(id, registry.person_name(id)):
 		await clock_panel.refresh() # #256: com jogador o ritmo muda; o relógio da tela relê já, não extrapola o ritmo velho até o próximo ciclo
 		await _drive(id)
+
+
+## #273: Continuar devolve o corpo: a identidade local (sessão do servidor, #271) já volta ao mesmo jogador; aqui se reencarna o NPC da última sessão neste mundo. Se ele não existe mais ou não aceita, segue sem corpo (o jogador escolhe).
+func enter_last_body() -> bool:
+	resume_body = false
+	var id: int = settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
+	if id < 0:
+		return false
+	var page: Dictionary = await api.npc_page("", 0, 200, "")
+	if page.ok and page.body is Dictionary:
+		for item in page.body.get("items", []):
+			if int(item.id.value) == id:
+				store.names[id] = String(item.name)
+	await select_npc(id)
+	await incarnate(id)
+	return player_hud.is_active
 
 
 ## #256: início rápido: entra no corpo da primeira pessoa da família autorada (a de menor id: o motor numera pela ordem em que as

@@ -497,6 +497,8 @@ func _became(id: int, name: String) -> void:
 	npc_name = name
 	_career_seen = 0 # #263: o corpo novo tem os avisos dele
 	_career_primed = false
+	if settings != null and settings.has_method("remember_body"):
+		settings.remember_body(world_key, id) # #273: o Continuar devolve este corpo
 	_career_can_go = false
 	_career_away = false
 	_reset_combat()
@@ -934,7 +936,7 @@ func _note_career(view: Variant) -> void:
 				elif String(notice.get("verb", "")) == "pay":
 					text += "  ·  E em casa: Contas"
 				if String(notice.get("kind", "")) in stop_kinds:
-					_slow_for_shift() # #246/#267: a 300× a hora do turno passava em 12 s e o corpo faltava; o tempo desce à primeira velocidade do motor (também a conta que vence e quem chega)
+					_slow_once("n:%d:%d" % [npc_id, id]) # #246/#267: a 300× a hora do turno passava em 12 s e o corpo faltava; o tempo desce à primeira velocidade do motor (também a conta que vence e quem chega)
 				if String(notice.get("kind", "")) in hold_kinds:
 					held_warning.emit(text) # #270: "Não foi dessa vez", "Faltou ao trabalho": ficam na tela até dar para ler (#271: só o aviso segurado, não também o comum)
 				else:
@@ -953,9 +955,11 @@ func _note_career(view: Variant) -> void:
 	_note_both_away(away, job, view.get("mates", []))
 	var can_go: bool = job is Dictionary and bool(job.get("canGo", false)) and not away
 	if can_go and not _career_can_go:
+		var shift_key := "go:%d:%d" % [npc_id, int(job.get("nextShiftMs", 0))]
 		if not was_primed: # corpo assumido já na janela do turno: o aviso da hora exata passou antes; avisa aqui e desce o tempo do mesmo jeito
-			warning.emit("Hora do trabalho: %s  ·  E: Ir ao trabalho" % String(job.get("title", "")))
-		_slow_for_shift()
+			if not _slowed.has(shift_key): # #273: só se este turno ainda não foi avisado (reencarnar não repete)
+				warning.emit("Hora do trabalho: %s  ·  E: Ir ao trabalho" % String(job.get("title", "")))
+		_slow_once(shift_key)
 	_career_can_go = can_go
 	if someone_returned and away and was_primed:
 		follow_home_requests += 1
@@ -1045,6 +1049,16 @@ func skip_to_return() -> void:
 
 ## O turno chamou (aviso `shift-soon` do corpo conduzido) com o tempo acelerado: volta à primeira velocidade que o motor oferece (a lista é do cenário), como o Sims
 ## ao soar um evento importante; o jogador pode acelerar de novo pelos botões.
+var _slowed := {} ## #273: os avisos que já derrubaram o tempo (por pessoa e número); continuar, trocar de corpo ou reler o aviso não o derruba de novo
+
+
+func _slow_once(key: String) -> void:
+	if _slowed.has(key):
+		return
+	_slowed[key] = true
+	_slow_for_shift()
+
+
 func _slow_for_shift() -> void:
 	var target := shift_speed_target()
 	if target >= 0:

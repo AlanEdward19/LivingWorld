@@ -881,13 +881,19 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double SleepRestRate { get; private set; }
 
+    /// <summary>#273: o quanto a cama da casa acelera o sono desta noite (1 = a cama de sempre). Quem começa o sono diz o fator logo antes de trocar a ação; vale uma vez só (a taxa fica guardada no próprio <see cref="SleepNeed"/>).</summary>
+    private double _sleepFactor = 1;
+
+    public void PrepareSleep(double factor) => _sleepFactor = factor > 0 ? factor : 1;
+
     /// <summary>#270: a ação mudou de/para Sleep: a taxa do sono vira negativa (sobe aos poucos) enquanto dorme e volta à queda de sempre ao acordar. O valor de agora é preservado.</summary>
     private void SwitchSleepRate(bool sleeping, long ms)
     {
         if (sleeping && SleepNeed.DecayRatePerHour > 0)
         {
             SleepRestRate = SleepNeed.DecayRatePerHour;
-            SleepNeed = SleepNeed.WithDecayRateAtMs(-SleepRecoverPerHour, ms);
+            SleepNeed = SleepNeed.WithDecayRateAtMs(-SleepRecoverPerHour * _sleepFactor, ms);
+            _sleepFactor = 1;
         }
         else if (!sleeping && SleepNeed.DecayRatePerHour < 0)
         {

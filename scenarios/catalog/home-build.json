@@ -916,6 +916,32 @@
     "rooms": [
      "banheiro"
     ]
+   },
+   {
+    "object": "bed-deluxe",
+    "category": "bed",
+    "price": 140,
+    "beauty": 4,
+    "resource": 45,
+    "craft": {
+     "hours": 16,
+     "materials": {
+      "40": 8
+     }
+    }
+   },
+   {
+    "object": "stove-pro",
+    "category": "cook",
+    "price": 110,
+    "beauty": 2,
+    "resource": 46,
+    "craft": {
+     "hours": 12,
+     "materials": {
+      "40": 6
+     }
+    }
    }
   ],
   "paints": [
@@ -1127,6 +1153,14 @@
     "bathtub": {
      "kg": 38,
      "liters": 420
+    },
+    "bed-deluxe": {
+     "kg": 75,
+     "liters": 1400
+    },
+    "stove-pro": {
+     "kg": 70,
+     "liters": 800
     }
    }
   }

@@ -353,7 +353,7 @@ public class Round8Tests
 
     // --- 4. mais casa ---
 
-    private static (Npc Marina, LivingWorld.Domain.Cities.Buildings.Building House, int Piece) WithPiece(WorldState world, WorldClock clock, PlayerService service, Npc marina, string id)
+    internal static (Npc Marina, LivingWorld.Domain.Cities.Buildings.Building House, int Piece) WithPiece(WorldState world, WorldClock clock, PlayerService service, Npc marina, string id)
     {
         marina.CreditWallet(new Money(500));
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;

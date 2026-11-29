@@ -76,8 +76,7 @@ public static class PlayerCommands
 
         PossessionWill.Release(world, current, ctx.CurrentTick);
         PossessionContest.End(world, current, ctx.CurrentTick);
-        current.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds); // o corpo solto recomeça a escolha do motor do zero
-        current.ReleaseController();
+        ReleaseBody(world, current); // o corpo solto recomeça a escolha do motor (quem dormia segue dormindo)
         return Incarnate(world, ctx, targetId, playerId, mode);
     }
 
@@ -266,9 +265,16 @@ public static class PlayerCommands
         if (npc is null) return Result<Npc>.Fail($"{NotFound} jogador não controla nenhum NPC");
         PossessionWill.Release(world, npc, ctx.CurrentTick);
         PossessionContest.End(world, npc, ctx.CurrentTick);
-        npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
-        npc.ReleaseController();
+        ReleaseBody(world, npc);
         return Result<Npc>.Ok(npc);
+    }
+
+    /// <summary>#273: o corpo solto volta ao motor. Quem dormia segue dormindo (soltá-lo no meio da noite o acordava e ele ficava com sono 14); o resto recomeça a escolha do zero. O motor o acorda já.</summary>
+    internal static void ReleaseBody(WorldState world, Npc npc)
+    {
+        if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        npc.ReleaseController();
+        WakeNow(world, npc);
     }
 
     /// <summary>Logout: o NPC some pelo mesmo caminho do NPC do motor que some (<see cref="Disappearance"/>). Quem estava preso na
@@ -281,8 +287,7 @@ public static class PlayerCommands
         PossessionContest.End(world, npc, ctx.CurrentTick); // AD-197f: o cansaço fica e recupera
         if (world.Players.KeepsLifeOnLogout) // #246 (AD-237): o cenário diz que sair não desfaz a vida: solta o corpo como na troca (casa e emprego ficam)
         {
-            npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
-            npc.ReleaseController();
+            ReleaseBody(world, npc);
             return Result<Npc>.Ok(npc);
         }
         Disappearance.Apply(world, ctx, npc, playerId);

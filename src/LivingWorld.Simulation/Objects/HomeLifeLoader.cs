@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Shared;
 
@@ -227,7 +228,57 @@ public static class HomeLifeLoader
             }
 
             bool wake = co["wakeForCritical"] is JsonValue wv && wv.TryGetValue(out bool wk) && wk;
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake);
+            NeedInterrupt? interrupt = null;
+            if (co["interrupt"] is JsonObject io)
+            {
+                var ibelow = new Dictionary<string, double>();
+                if (io["below"] is not JsonObject ib) return Result<NeedCatalog?>.Fail("NeedCritical.interrupt.below: objeto {necessidade: nível}");
+                foreach (var (key, value) in ib)
+                {
+                    if (!(NeedIds.IsBuiltin(key) || needs.Any(n => n.Id == key)) || !Number(value, out var line) || line is < 0 or > 100)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.below.{key}: necessidade conhecida com nível de 0 a 100");
+                    ibelow[key] = line;
+                }
+
+                List<string>? actions = null, tasks = null;
+                if (io["actions"] is JsonArray ia)
+                {
+                    actions = [];
+                    foreach (var a in ia)
+                    {
+                        if (a?.GetValue<string>() is not { } name || !Enum.TryParse<ActionType>(name, out _)) return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.actions: nome de ação do motor (Eat, Travel, Socialize...), não '{a}'");
+                        actions.Add(name);
+                    }
+                }
+
+                if (io["tasks"] is JsonArray it)
+                {
+                    tasks = [];
+                    foreach (var t in it)
+                    {
+                        if (t?.GetValue<string>() is not ("use" or "social" or "go") and var bad) return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.tasks: use, social ou go, não '{bad}'");
+                        tasks.Add(t!.GetValue<string>());
+                    }
+                }
+
+                Dictionary<string, IReadOnlyList<string>>? serves = null;
+                if (io["serves"] is JsonObject sv)
+                {
+                    serves = [];
+                    foreach (var (key, list) in sv)
+                    {
+                        if (list is not JsonArray arr) return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.serves.{key}: lista de necessidades");
+                        serves[key] = arr.Select(x => x?.GetValue<string>() ?? "").ToList();
+                    }
+                }
+
+                Dictionary<string, string>? labels = null;
+                if (io["labels"] is JsonObject lb) labels = lb.ToDictionary(kv => kv.Key, kv => kv.Value?.GetValue<string>() ?? kv.Key);
+                interrupt = new NeedInterrupt(ibelow, actions, tasks, serves,
+                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels);
+            }
+
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt);
         }
 
         return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical) : null);
