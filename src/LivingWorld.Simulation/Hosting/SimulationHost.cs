@@ -110,10 +110,20 @@ public sealed class SimulationHost(WorldHost host)
     public RhythmPlan Plan(WorldState world, PlayerService players)
     {
         if (!AutoRhythm) return new RhythmPlan(RhythmMode.Manual, players.Log.TickDeltaMs, TicksPerSecond);
-        if (ManualDeltaMs is { } manual) return new RhythmPlan(RhythmMode.Manual, manual, TicksPerSecond);
         var time = world.Players.Time;
+        bool body = PlayerService.PlayersPresent(world) > 0; // #274: com corpo conduzido, o passo acelerado não passa do dado (o de uma hora fazia o corpo livre e o parceiro morrerem de descuido)
+        if (ManualDeltaMs is { } manual)
+        {
+            var (manualStep, manualTicks) = body ? time.CapStep(manual) : (manual, 1);
+            return new RhythmPlan(RhythmMode.Manual, manualStep, TicksPerSecond * manualTicks);
+        }
+
         if (Accelerated || players.Skip is not null)
-            return new RhythmPlan(RhythmMode.Accelerated, WorldMillis.HourTick, Math.Max(TicksPerSecond, time.AcceleratedHoursPerSecond));
+        {
+            var (step, ticks) = body ? time.CapStep(WorldMillis.HourTick) : (WorldMillis.HourTick, 1);
+            return new RhythmPlan(RhythmMode.Accelerated, step, Math.Max(TicksPerSecond, time.AcceleratedHoursPerSecond) * ticks);
+        }
+
         var (stepMs, tps) = time.SpeedPlan(Math.Max(1, EffectiveSpeed(world)));
         var real = new RhythmPlan(RhythmMode.RealTime, stepMs, tps);
         if (PlayerService.PlayersPresent(world) > 0) return real;

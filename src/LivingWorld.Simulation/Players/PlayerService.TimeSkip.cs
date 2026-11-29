@@ -96,7 +96,9 @@ public sealed partial class PlayerService
         if (!WorldMillis.IsValidTickDelta(deltaMs)) return Result<Unit>.Fail($"Δ inválido: {deltaMs} ms não divide a hora");
         Record(world, actor, PlayerCommandKind.Advance, null,
             new PlayerCommandRecord(0, 0, actor, PlayerCommandKind.Advance, DeltaMs: deltaMs, Ticks: ticks));
-        clock.Run(world, ticks, deltaMs);
+        // #274: com corpo conduzido o passo não passa de Players.Time.AcceleratedStepMs: a mesma hora, em mais ticks, e o corpo livre se cuida como em tempo real
+        var (step, per) = PlayersPresent(world) > 0 ? world.Players.Time.CapStep(deltaMs) : (deltaMs, 1);
+        clock.Run(world, ticks * per, step);
         return Result<Unit>.Ok(Unit.Value);
     }
 
