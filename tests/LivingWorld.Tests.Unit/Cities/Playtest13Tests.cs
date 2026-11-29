@@ -163,4 +163,52 @@ public class Playtest13Tests
         Assert.True(nights >= 28);
         Assert.True(worstMorning >= 30, $"Rafael amanheceu com sono {worstMorning:F0}");
     }
+
+    // --- 4. P2: a cama premium não encurta a noite, paga em humor ---
+
+    private static (double Hours, bool GoodBedMoment) Night(string? buy)
+    {
+        var (world, clock, service, marina, _) = Playing(startHour: 20, seed: 2734);
+        if (buy is not null) Round8Tests.WithPiece(world, clock, service, marina, buy);
+        service.Interrupt(world, "alan");
+        long stop = Now(world) + 30 * WorldMillis.PerHour;
+        while (Now(world) < stop && marina.CurrentAction != ActionType.Sleep)
+        {
+            foreach (var id in new[] { "sleep", "bladder", "hygiene", "hunger", "thirst" }) HomeLife.Add(world, marina, id, (id == "sleep" ? 35 : 90) - HomeLife.Value(world, marina, id, Now(world))!.Value, Now(world));
+            clock.Tick(world, 60_000);
+        }
+
+        long slept = Now(world);
+        while (Now(world) < stop && marina.CurrentAction == ActionType.Sleep) clock.Tick(world, 60_000);
+        return ((Now(world) - slept) / (double)WorldMillis.PerHour, MoodMechanic.Moments(world, marina, Now(world)).Any(m => m.Id == "good-bed"));
+    }
+
+    [Fact]
+    public void The_premium_bed_keeps_the_night_as_long_and_pays_the_gain_in_mood()
+    {
+        var plain = Night(null);
+        var deluxe = Night("bed-deluxe");
+        Assert.True(plain.Hours > 5, $"a noite da cama de sempre durou {plain.Hours:F1} h");
+        Assert.True(Math.Abs(plain.Hours - deluxe.Hours) < 0.3, $"a noite premium durou {deluxe.Hours:F1} h contra {plain.Hours:F1} h");
+        Assert.False(plain.GoodBedMoment);
+        Assert.True(deluxe.GoodBedMoment, "a cama de primeira dá o momento de humor");
+    }
+
+    // --- 5. P2: o humor "Tenso" com as barras altas tem a causa na psique ---
+
+    [Fact]
+    public void A_bad_mood_with_every_bar_high_blames_the_psyche_not_the_lowest_bar()
+    {
+        var (world, _, _, marina, _) = Playing();
+        long ms = Now(world);
+        foreach (var id in new[] { "hygiene", "bladder", "fun", "hunger", "thirst", "sleep", "social" }) HomeLife.Add(world, marina, id, 55 - HomeLife.Value(world, marina, id, ms)!.Value, ms);
+        marina.SetPsyche(new LivingWorld.Domain.Cognition.PsycheState(Array.Empty<LivingWorld.Domain.Cognition.EpisodicMemory>(), ms / WorldMillis.PerHour, long.MaxValue, Fear: 100, Shame: 100));
+        var view = MoodMechanic.ViewOf(world, marina, ms)!;
+        Assert.True(view.Score < 50, $"a nota é {view.Score}");
+        Assert.NotNull(view.Reason);
+        Assert.StartsWith("A cabeça pesa", view.Reason); // antes: "Diversão baixa (36%)", a barra mais baixa que quase não pesava
+        HomeLife.Add(world, marina, "fun", 5 - HomeLife.Value(world, marina, "fun", ms)!.Value, ms);
+        marina.SetPsyche(null);
+        Assert.DoesNotContain("A cabeça pesa", MoodMechanic.ViewOf(world, marina, ms)!.Reason); // sem a psique, a causa é a necessidade (ou o momento dela)
+    }
 }

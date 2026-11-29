@@ -101,7 +101,17 @@ public static class ObjectUse
     /// "só deita") não é acordado na hora: a âncora do sono, escrita ao deitar, guarda o nível de partida.</summary>
     public static bool Rested(WorldState world, Npc npc, long nowMs) =>
         npc.SleepRecoverPerHour > 0 && npc.CurrentAction == ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0
-        && npc.SleepNeed.ValueAtLastEvent < Math.Min(RestedLevel(world, npc), LivingWorld.Simulation.Players.SkipWatch.Rested) && npc.SleepNeed.ValueAtMs(nowMs) >= RestedLevel(world, npc);
+        && npc.SleepNeed.ValueAtLastEvent < Math.Min(RestedLevel(world, npc), LivingWorld.Simulation.Players.SkipWatch.Rested) && npc.SleepNeed.ValueAtMs(nowMs) >= RestedLevel(world, npc)
+        && nowMs >= NightFloorMs(world, npc);
+
+    /// <summary>#275: o fim mais cedo da noite: o tempo que a cama de sempre levaria (a taxa-base <c>SleepRecoverPerHour</c>, sem o fator da cama) para ir do que o sono era ao se deitar ao descansado. A cama premium recupera mais
+    /// depressa (7,2 h caíam para 5,1 h), mas a noite não encurta: o ganho é o humor (<c>MinBed</c> nos momentos) e a taxa maior que cobre o que o dia gastou.</summary>
+    public static long NightFloorMs(WorldState world, Npc npc)
+    {
+        if (npc.SleepRecoverPerHour <= 0) return 0;
+        double missing = RestedLevel(world, npc) - npc.SleepNeed.ValueAtLastEvent;
+        return npc.SleepNeed.MsOfLastEvent + (long)Math.Ceiling(Math.Max(0, missing) / npc.SleepRecoverPerHour * LivingWorld.Domain.Shared.WorldMillis.PerHour);
+    }
 
     /// <summary>Playtest 7: o instante (ms) em que o sono de quem dorme chega ao descansado; <c>long.MaxValue</c> se não está dormindo recuperando ou se deitou descansado.</summary>
     public static long RestedAtMs(WorldState world, Npc npc, long nowMs)
@@ -110,7 +120,8 @@ public static class ObjectUse
         double level = RestedLevel(world, npc);
         if (npc.SleepNeed.ValueAtLastEvent >= Math.Min(level, LivingWorld.Simulation.Players.SkipWatch.Rested)) return long.MaxValue;
         double missing = level - npc.SleepNeed.ValueAtMs(nowMs);
-        return missing <= 0 ? nowMs : nowMs + Math.Max(1L, (long)Math.Ceiling(missing / -npc.SleepNeed.DecayRatePerHour * LivingWorld.Domain.Shared.WorldMillis.PerHour));
+        long reach = missing <= 0 ? nowMs : nowMs + Math.Max(1L, (long)Math.Ceiling(missing / -npc.SleepNeed.DecayRatePerHour * LivingWorld.Domain.Shared.WorldMillis.PerHour));
+        return Math.Max(reach, NightFloorMs(world, npc));
     }
 
     /// <summary>Nível a que consumir 1 unidade do recurso restaura a necessidade (0–100): o do descritor do recurso no catálogo,
