@@ -290,6 +290,7 @@ public class Careers263Tests
         var service = new PlayerService(new AllEvents());
         var rafael = Rafael(world);
         Assert.True(service.Incarnate(world, rafael.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, rafael, false); // playtest 7: com o livre-arbítrio o corpo vai ao turno sozinho; "quem não vai" é quem o desligou
 
         Hours(world, clock, 6); // 12:00: a tolerância (09:00 + 1 h) passou
 

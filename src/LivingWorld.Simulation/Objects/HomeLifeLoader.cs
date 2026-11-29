@@ -202,7 +202,20 @@ public static class HomeLifeLoader
                 bedtime = new NeedBedtime((int)from, (int)to, sleepBelow);
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime);
+            Dictionary<string, double>? seek = null;
+            if (co["seek"] is JsonObject so)
+            {
+                seek = [];
+                foreach (var (key, value) in so)
+                {
+                    if (!below.TryGetValue(key, out var crit) || key == "sleep" || !Number(value, out var line) || line < crit || line > 100)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.seek.{key}: necessidade de below (menos o sono) com nível entre o crítico e 100");
+                    seek[key] = line;
+                }
+            }
+
+            bool wake = co["wakeForCritical"] is JsonValue wv && wv.TryGetValue(out bool wk) && wk;
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake);
         }
 
         return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical) : null);

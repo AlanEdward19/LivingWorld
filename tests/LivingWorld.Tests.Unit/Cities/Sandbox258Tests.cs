@@ -361,6 +361,7 @@ public class Sandbox258Tests
     public void Lying_down_when_rested_is_allowed_and_does_not_start_an_accelerated_skip()
     {
         var (world, clock, service, body) = Playing();
+        body.SetSleep(100, world.CurrentDate.TotalHours); // playtest 7: deita descansado de verdade (quem se deita já perto do teto acorda em minutos, descansado)
         Assert.True(body.SleepAt(world.CurrentDate.TotalHours) >= SkipWatch.Rested);
 
         var slept = service.Sleep(world, "alan", null);

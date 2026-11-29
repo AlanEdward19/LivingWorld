@@ -263,6 +263,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     candidate = NonUrgentCandidate(
                         world, npc, RoutineWithCommuteLead(world, npc, catalog, stage), stage, marketIndex);
                     buySource = 2;
+                    // playtest 7: quem já descansou não volta a se deitar pela rotina (a noite acaba quando o sono enche ou na hora de acordar; sem isto recomeçava o sono a cada hora)
+                    if (candidate == ActionType.Sleep && npc.SleepRecoverPerHour > 0 && npc.ControlledAction is null
+                        && npc.SleepNeed.ValueAtMs(nowMs) >= LivingWorld.Simulation.Objects.ObjectUse.RestedLevel(world, npc))
+                        candidate = ActionType.Idle;
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
                     candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
@@ -428,9 +432,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             return true;
         }
 
-        if (world.FineTime
+        if (!(action == ActionType.Sleep && LivingWorld.Simulation.Objects.ObjectUse.Rested(world, npc, nowMs)) // playtest 7: descansou, acorda
+            && (world.FineTime
                 ? nowMs - npc.ActionStartedAtMs < LivingWorld.Simulation.Objects.ObjectUse.DurationMs(world, npc, action, catalog) // AD-197h
-                : Underway(nowMs, npc.ActionStartedAtMs, LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, action, catalog)))
+                : Underway(nowMs, npc.ActionStartedAtMs, LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, action, catalog))))
             return false;
 
         // #222: o corpo do jogador não passeia nem anda sozinho no trabalho: quem o move é o jogador (walk)
