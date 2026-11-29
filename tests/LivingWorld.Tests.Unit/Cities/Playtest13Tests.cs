@@ -211,4 +211,21 @@ public class Playtest13Tests
         marina.SetPsyche(null);
         Assert.DoesNotContain("A cabeça pesa", MoodMechanic.ViewOf(world, marina, ms)!.Reason); // sem a psique, a causa é a necessidade (ou o momento dela)
     }
+
+    // --- 6. P2: as contas cabem no salário de uma pessoa ---
+
+    [Fact]
+    public void The_weekly_bills_of_the_couple_fit_in_one_salary()
+    {
+        var run = Couple(body: false, startHour: 7, seed: 7);
+        var outcome = Live(run, 28);
+        var cat = CareerWork.CatalogOf(run.World)!;
+        var paid = run.World.Careers!.Bills.Where(b => b.Household == run.Marina.Household!.Value.Value).Sum(b => b.Paid);
+        double perWeek = paid / 4.0;
+        var rafaelLevel = cat.Find("escritorio")!.Levels[0];
+        var marinaLevel = cat.Find("ensino")!.Levels[0];
+        double weekly = Math.Min(rafaelLevel.WagePerHour * rafaelLevel.Hours * rafaelLevel.Days.Count, marinaLevel.WagePerHour * marinaLevel.Hours * marinaLevel.Days.Count);
+        Assert.True(perWeek > 0 && perWeek < weekly * 0.8, $"as contas foram {perWeek:F0} por semana contra {weekly:F0} de um salário");
+        Assert.Equal(0, outcome.Fired);
+    }
 }

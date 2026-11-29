@@ -54,3 +54,8 @@ Uma tarde de The Sims não perde o emprego por um salto de tempo nem deixa o cas
 Cliente `stress:500` (3 por rodada, 2 rodadas alternadas contra `bbadde60`): antes 116,4 / 116,0 / 115,8 e 115,5 / 116,1 / 115,2; depois 116,2 / 116,9 / 116,0 e 116,1 / 116,0 / 116,0 FPS. Casa aberta `fps:5`: 116,5 e 119,0 → 118,9 e 118,2.
 Motor `profile.sh --pop 300 --ticks 720` (2 pares alternados): 5,43 e 5,57 → 5,44 e 5,42 µs/NPC-tick, 7502 KB iguais (a correção só roda quando o corpo de jogador chega à cama).
 Gates: `verify.sh` 0 (unit 5261 ok), `client-test.sh` 856 passou, 0 falhou, `dotnet test tests/LivingWorld.Tests.Integration` 608 ok.
+
+## Rodada 12 (#275, AD-247): o que foi feito
+**[feito, teste + ao vivo]** P1.3 faltas (o uso encadeado atravessava a janela de saída), P1.4/5 casal sozinho (passo subdividido + parceiro pelo caminho do corpo livre + noite sem acordar por diversão): 30 dias de salto de admin com e sem corpo, os dois vivos (saúde 100 ao vivo), empregados, 0 faltas (`Playtest13Tests`; API na porta 5931, `scratchpad/play/rodada-12/live-*.txt`).
+**[feito, teste]** humor com causa na psique (`psycheReason`), cama premium com a noite igual e o ganho em humor (`good-bed`), contas em dado (IPTU 60, água 10/h).
+**[não feito]** câmera rente à cabeça e atrás da parede na soleira; visitante e dono sobrepostos; prompt "E Sofá" na banheira e "Fila" repetida; "Mandar embora" depois que a visita assenta (precisa de `Visits.Dismiss` no motor).

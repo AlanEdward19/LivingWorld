@@ -52,7 +52,7 @@
       }
     ],
     "bills": [
-      {"id": "iptu", "name": "IPTU", "fixed": 90, "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.1, "firstIssueDay": 1},
+      {"id": "iptu", "name": "IPTU", "fixed": 60, "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.1, "firstIssueDay": 1},
       {"id": "agua", "name": "Água", "fixed": 6, "perHour": 10, "meterUses": ["shower", "wash", "toilet", "bath"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["shower", "wash", "toilet", "bath"], "firstIssueDay": 1},
       {"id": "luz", "name": "Luz", "fixed": 6, "perHour": 0.8, "meterUses": ["light:on"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["light:on"], "firstIssueDay": 1}
     ]
