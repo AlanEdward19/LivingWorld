@@ -238,4 +238,28 @@ public class Playtest11Tests
         HomeLife.Add(world, marina, "hygiene", 56 - Need(world, marina, "hygiene"), ms);
         Assert.Contains("Higiene", MoodMechanic.ViewOf(world, marina, ms)!.Reason); // e é a mais baixa de verdade
     }
+
+    // --- 5. as direções para ampliar, pelo motor ---
+
+    [Fact]
+    public void The_build_mode_view_says_which_sides_of_the_house_can_grow_and_why_the_others_cannot()
+    {
+        var (world, _, service, marina, _) = Playing();
+        var view = HomeView.Of(world, marina)!;
+        var sides = view.Build.Extend!;
+        Assert.Equal(new[] { "n", "s", "l", "o" }, sides.Select(x => x.Side).ToArray());
+        Assert.Contains(sides, x => x.Cells.Count > 0 && x.Why is null); // há para onde ampliar
+        Assert.All(sides.Where(x => x.Cells.Count == 0), x => Assert.False(string.IsNullOrEmpty(x.Why))); // e o que não dá diz por quê ("a rua está aí")
+
+        var house = HouseOf(world, marina);
+        foreach (var side in sides.Where(x => x.Cells.Count > 0))
+        {
+            var cell = side.Cells[0];
+            var check = HomeCommands.Check(world, marina, house.Id.Value, $"extend:{cell.X}:{cell.Y}");
+            Assert.True(check.IsSuccess, $"{side.Label} {cell}: {check.Error}"); // o que o motor oferece, o motor aceita
+        }
+
+        Assert.Contains(sides, x => x.Why?.Contains("rua") == true); // o sul da casa do sandbox é rua
+        _ = service;
+    }
 }
