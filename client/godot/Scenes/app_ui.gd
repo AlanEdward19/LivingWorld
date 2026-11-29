@@ -295,6 +295,7 @@ static func _side(app, ui: Control) -> void:
 	app.home_freight.active = func() -> bool: return app.player_hud != null and app.player_hud.is_active
 	app.home_freight.actor_of = func() -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active else null
 	app.home_freight.catalog_of = func() -> Array: return app.store.interior.get("objects", {}).get("catalog", []) if app.store.interior.get("objects") is Dictionary else []
+	app.home_freight.buildings_of = func() -> Dictionary: return app.store.buildings
 	app.home_freight.set_driver_of(func() -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active else null)
 	app.home_freight.notice.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.home_freight.note_sheet(body))

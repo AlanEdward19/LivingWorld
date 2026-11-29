@@ -7,6 +7,7 @@ extends RefCounted
 
 const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
@@ -127,6 +128,25 @@ static func run(app: Node, steps: Array) -> void:
 				await app._on_player_placed(int(arg), 0)
 			"floor":
 				app.stage.set_floor(int(arg))
+			"carview": # #276: `carview[:tamanho[,giro]]` aponta a câmera para o carro da casa (só captura); imprime onde ele está e o tamanho que desenha
+				var car_node = app.home_freight.car if app.home_freight != null else null
+				if car_node != null and is_instance_valid(car_node):
+					if arg != "": # sem argumento só imprime; com tamanho (e giro) a câmera isométrica vai ao carro
+						app.rig.set_mode(app.rig.ISO)
+						app.rig.focus(Vector3(car_node.position.x, 0.0, car_node.position.z))
+						app.rig.set_zoom(float(arg.get_slice(",", 0)))
+						if arg.contains(","):
+							app.rig.orbit(deg_to_rad(float(arg.get_slice(",", 1))))
+					var car_box := AABB()
+					for part in car_node.find_children("*", "MeshInstance3D", true, false):
+						var piece := part as MeshInstance3D
+						car_box = car_box.merge(piece.global_transform * piece.mesh.get_aabb()) if car_box.size != Vector3.ZERO else piece.global_transform * piece.mesh.get_aabb()
+					var car_blocked: Callable = app.home_freight._blocked()
+					var overlap := VehicleModelsRef.blocked_cells(car_node.get_meta("data", {}), Vector2(car_node.position.x, car_node.position.z), car_node.rotation.y, car_blocked)
+					print("carview: células de prédio cobertas=", overlap)
+					print("carview: em ", car_node.position, " rot=", snappedf(rad_to_deg(car_node.rotation.y), 0.1), " tamanho(m)=", car_box.size * Grid.cell_meters)
+				else:
+					print("carview: sem carro")
 			"zoom":
 				app.rig.zoom_by(float(arg))
 			"yaw":

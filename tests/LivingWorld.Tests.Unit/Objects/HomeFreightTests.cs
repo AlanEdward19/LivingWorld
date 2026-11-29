@@ -115,6 +115,15 @@ public class HomeFreightTests
         Assert.Equal("vehicle", view.Haul.Items["sofa"].Carry);
     }
 
+    [Fact]
+    public void The_car_in_the_view_carries_its_real_size_and_style_from_the_scenario_data()
+    {
+        var (world, _, _, body, _, _) = Playing();
+        var car = HomeView.Of(world, body)!.Haul!.Car!;
+        Assert.Equal(new[] { 4.2, 1.8, 1.5 }, car.SizeM!.ToArray()); // #276: comprimento, largura, altura em metros; o cliente só desenha
+        Assert.Equal("17181a", car.Style!["tire"]);
+    }
+
     private static string FirstPlaceOrNone(int seq) => $"place:{seq}:0:1:1:0";
 
     [Fact]

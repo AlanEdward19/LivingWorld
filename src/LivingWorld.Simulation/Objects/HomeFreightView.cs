@@ -20,7 +20,8 @@ public sealed record HomeParcelView(
 public sealed record HomeCourierView(int Seq, string Id, string Item, string Name, long Npc, long StartsInMs, long ArrivesInMs, long TotalMs, IReadOnlyList<double[]> Path);
 
 /// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga.</summary>
-public sealed record HomeCarView(string Id, string Name, string Color, double X, double Y, bool Driving, long Driver, double TrunkKg, double TrunkLiters, double LoadKg, double LoadLiters);
+public sealed record HomeCarView(string Id, string Name, string Color, double X, double Y, bool Driving, long Driver, double TrunkKg, double TrunkLiters, double LoadKg, double LoadLiters,
+    IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null);
 
 public sealed record HomeSpotView(int X, int Y);
 
@@ -94,7 +95,7 @@ public static class HomeFreightViews
             }
 
             var (kg, liters) = HomeFreight.CarLoadOf(haul, building);
-            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters);
+            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style);
         }
 
         var items = new Dictionary<string, HomeHeftView>();
