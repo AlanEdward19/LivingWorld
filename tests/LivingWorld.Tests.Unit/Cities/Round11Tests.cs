@@ -1,6 +1,5 @@
 using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Players;
