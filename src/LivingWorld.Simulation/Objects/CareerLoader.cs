@@ -121,7 +121,24 @@ public static class CareerLoader
         bool freeWillGoes = o["freeWillGoes"] is JsonValue fg && fg.TryGetValue(out bool fgo) && fgo; // playtest 7
         double alarm = 0; // #271: o despertador (horas antes da hora de sair)
         if (o["alarmLeadHours"] is not null && (!Number(o["alarmLeadHours"], out alarm) || alarm is < 0 or > 12)) return Result<CareerRules>.Fail("Careers.rules.alarmLeadHours: horas de 0 a 12");
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm));
+        var awayMood = ParseAwayMood(o["awayMood"], "Careers.rules.awayMood", out var moodError);
+        if (moodError is not null) return Result<CareerRules>.Fail(moodError);
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood));
+    }
+
+    private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)
+    {
+        error = null;
+        if (node is null) return null;
+        if (node is not JsonObject mo) { error = $"{at}: objeto {{necessidade: peso}}"; return null; }
+        var map = new Dictionary<string, double>();
+        foreach (var (key, value) in mo)
+        {
+            if (!Number(value, out var weight) || weight is < -2 or > 2) { error = $"{at}.{key}: peso de -2 a 2"; return null; }
+            map[key] = weight;
+        }
+
+        return map;
     }
 
     private static Result<CareerDef> ParseCareer(JsonNode? node, string at, Func<string, bool> knownNeed)
@@ -230,7 +247,9 @@ public static class CareerLoader
             if (search["perSkill"] is not null && !Number(search["perSkill"], out perSkill)) return Result<CareerDef>.Fail($"{at}.search.perSkill: número");
         }
 
-        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice), new CareerSearch(baseChance, perSkill), skill, skillName));
+        var careerMood = ParseAwayMood(o["awayMood"], $"{at}.awayMood", out var careerMoodError);
+        if (careerMoodError is not null) return Result<CareerDef>.Fail(careerMoodError);
+        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood));
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)

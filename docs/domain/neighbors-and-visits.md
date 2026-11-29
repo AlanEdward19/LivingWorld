@@ -23,6 +23,12 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 5. **Voltar** (`leave`): anda de volta, a decisão da hora o deixa em paz até chegar (`Visits.Holds`); o livro esquece a visita.
 - Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
 
+## Intenção persistente (#277, AD-249)
+Quem toca e não é atendido (ou é recusado por um motivo) **não some**: `VisitIntent` no livro (`CareerLedger.VisitIntents`, nulo até a primeira) guarda quem queria ir, a quem, quantas vezes tentou e o porquê
+(`retryNoAnswer`, ou o motivo da recusa). `Social.rules.visits.retry` `{afterMin 90, maxTries 3, untilHour 20, memoryHours 24}`: passados `afterMin` da última, `TryDecide` volta a tentar esse
+vizinho sem esperar a vontade de companhia (só o humor), ignorando o `cooldownHours`; recebido, a intenção sai. Vencida (3 tentativas, depois das 20 h ou um dia) vira **desistência com o motivo**
+(`GaveUpMs`, texto `retryGaveUp` ao jogador se ele é o morador) e a decisão geral não escolhe esse vizinho por `memoryHours`. O `dismissed` do dado passou a ser lido (antes caía em `turnedAway`).
+
 ## Ir visitar (o jogador)
 - A porta de **outra casa** oferece `ring` ("Tocar a campainha", texto do dado) no lugar de `enter`; só quem foi recebido entra. `Visits.Ring`: o NPC acordado em casa decide pela chance `welcome`
   (humor, sono, o quanto gosta, personalidade, briga); recebido, o corpo anda até a soleira e entra (o "ir até" da porta própria) e valem `welcomed` + primeira impressão; recusado, fica fora com

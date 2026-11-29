@@ -80,3 +80,7 @@ O diário (`PlayerDiary.Grouped`) junta os fatos iguais do mesmo dia numa linha 
 
 ## Rodada 12 (AD-247, #275)
 Saída para o turno: com o livre-arbítrio, na última hora da janela (`hod == startHour`) quem ainda está num uso longo larga o uso (e a conversa, e o "ir até") e sai: só a ordem de andar ou agir do jogador vence; antes disso espera o fim do uso. Contas do sandbox em dado (`careers.json`): IPTU 60 e água 10 por hora de uso (eram 90 e 30: ~365 por semana contra 240 de um salário; agora ~160).
+
+## Rodada 13 (AD-249, #277): o turno e o humor
+`awayMood` (`Careers.rules` e `careers[]`, necessidade → peso): o que o turno dá por hora (`awayEffects`) vale 1 + peso × (humor − 50)/50 (0,2 a 2); a carreira vence a regra geral. A diversão do turno passa a depender do ofício
+(escritório 0,9, escola 0,4; a escola ganha diversão no recreio), das pausas (`breaks`) e do humor, tudo em dado. A saída para o turno agora é antecipada: [day-plan.md](day-plan.md).

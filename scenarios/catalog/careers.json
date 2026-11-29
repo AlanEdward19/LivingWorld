@@ -9,10 +9,10 @@
     }
   ],
   "Careers": {
-    "rules": {"weekDays": 7, "noticeLeadHours": 1, "graceHours": 1, "absencesToFire": 3, "billHour": 8, "noticeKeep": 40, "searchValidHours": 24, "idleSearchPerDay": 0.15, "dayNames": ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"], "freeWillGoes": true, "alarmLeadHours": 1, "applyAtEmployer": true, "applyReachM": 6, "applyOpenHour": 8, "applyCloseHour": 17, "stopKinds": ["shift-soon", "bill-due", "bill-late", "bill-cut", "returned", "need-critical", "absent", "doorbell"], "holdKinds": ["hired", "rejected", "absent", "fired", "promoted", "demoted"]},
+    "rules": {"weekDays": 7, "noticeLeadHours": 1, "graceHours": 1, "absencesToFire": 3, "billHour": 8, "noticeKeep": 40, "searchValidHours": 24, "idleSearchPerDay": 0.15, "dayNames": ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"], "freeWillGoes": true, "alarmLeadHours": 1, "awayMood": {"fun": 0.6}, "applyAtEmployer": true, "applyReachM": 6, "applyOpenHour": 8, "applyCloseHour": 17, "stopKinds": ["shift-soon", "bill-due", "bill-late", "bill-cut", "returned", "need-critical", "absent", "doorbell"], "holdKinds": ["hired", "rejected", "absent", "fired", "promoted", "demoted"]},
     "careers": [
       {
-        "id": "escritorio", "name": "Escritório", "employerType": 2, "commuteMin": 40, "skillId": 1, "skillName": "Administração",
+        "id": "escritorio", "name": "Escritório", "employerType": 2, "commuteMin": 40, "skillId": 1, "skillName": "Administração", "awayMood": {"fun": 0.9, "social": 0.3},
         "search": {"baseChance": 0.55, "perSkill": 0.01},
         "performance": {"needs": {"sleep": 1.5, "hunger": 1.0, "hygiene": 0.6, "fun": 0.5, "bladder": 0.3, "thirst": 0.3}, "skill": 0.8, "practice": 0.8},
         "levels": [
@@ -34,18 +34,18 @@
         ]
       },
       {
-        "id": "ensino", "name": "Escola", "employerType": 3, "commuteMin": 15, "skillId": 2, "skillName": "Didática",
+        "id": "ensino", "name": "Escola", "employerType": 3, "commuteMin": 15, "skillId": 2, "skillName": "Didática", "awayMood": {"fun": 0.4, "social": 0.6},
         "search": {"baseChance": 0.6, "perSkill": 0.01},
         "performance": {"needs": {"sleep": 1.5, "hunger": 0.8, "hygiene": 0.6, "social": 0.8, "fun": 0.4}, "skill": 0.8, "practice": 0.9},
         "levels": [
           {"id": "monitor", "title": "Monitor escolar", "wagePerHour": 8, "startHour": 8, "hours": 6, "days": [0, 1, 2, 3, 4], "promoteAt": 65, "promoteAfter": 3, "demoteBelow": 35, "demoteAfter": 3,
            "awayEffects": [{"need": "bladder", "perHour": 1.5}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 4}, {"need": "fun", "perHour": 1}],
-           "breaks": [{"name": "Recreio", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}]},
+           "breaks": [{"name": "Recreio", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 6}]},
                       {"name": "Almoço", "afterHours": 3, "gains": [{"need": "hunger", "amount": 25}]},
                       {"name": "Pausa", "afterHours": 4.5, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 8}]}]},
           {"id": "professor", "title": "Professor", "wagePerHour": 15, "startHour": 8, "hours": 6, "days": [0, 1, 2, 3, 4], "minSkill": 20, "promoteAt": 101, "demoteBelow": 40, "demoteAfter": 3,
            "awayEffects": [{"need": "bladder", "perHour": 1.5}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 4}, {"need": "fun", "perHour": 1}],
-           "breaks": [{"name": "Recreio", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}]},
+           "breaks": [{"name": "Recreio", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 6}]},
                       {"name": "Almoço", "afterHours": 3, "gains": [{"need": "hunger", "amount": 25}]},
                       {"name": "Pausa", "afterHours": 4.5, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 8}]}]}
         ]

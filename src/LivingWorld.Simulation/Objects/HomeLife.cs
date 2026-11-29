@@ -188,7 +188,7 @@ public static class HomeLife
             if (!npc.ExtraNeeds.TryGetValue(def.Id, out var need) || need.DecayRatePerHour <= 0) continue;
             double v = need.ValueAtMs(nowMs);
             double line = def.SeekBelow ?? def.UrgentBelow; // #261: quem está à toa já procura um uso abaixo de SeekBelow
-            long at = v <= line ? nowMs + WorldMillis.PerHour : nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));
+            long at = v <= line ? nowMs + (npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && (line - v) / need.DecayRatePerHour < 1.0 && Catalog(world)?.Critical is { } crit ? CriticalNeeds.RetryMs(crit) : WorldMillis.PerHour) : nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));
             if (at < next) next = at;
         }
 
