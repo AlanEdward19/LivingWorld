@@ -31,7 +31,11 @@ const HOME := {"building": 4, "wallet": 50, "shop": "Loja de móveis 1", "shopNo
 	"rooms": [{"floor": 0, "index": 0, "kind": "sala", "cells": 8, "beauty": 7.0, "items": 7.0, "paint": 0.0}, {"floor": 0, "index": 1, "kind": "banheiro", "cells": 4, "beauty": -1.5, "items": 1.5, "paint": -3.0}],
 	"paints": [{"id": "wood", "name": "Tábua corrida", "kind": "floor", "color": "b58253", "price": 1, "beauty": 2.0},
 		{"id": "cream", "name": "Creme", "kind": "wall", "color": "eadfc2", "price": 1, "beauty": 1.0}],
-	"build": {"wall": 4, "door": 3, "demolish": 1, "cell": 6, "extraCells": 0, "maxExtraCells": 12}, "orders": [],
+	"build": {"wall": 4, "door": 3, "demolish": 1, "cell": 6, "extraCells": 0, "maxExtraCells": 12,
+		"extend": [{"side": "n", "label": "norte", "cells": [], "why": "o lote não vai até aí (rua, outro prédio ou fora do mapa)"},
+			{"side": "s", "label": "sul", "cells": [], "why": "a rua está aí"},
+			{"side": "l", "label": "leste", "cells": [{"x": 4, "y": 1}, {"x": 4, "y": 2}], "why": null},
+			{"side": "o", "label": "oeste", "cells": [{"x": -1, "y": 1}, {"x": -1, "y": 2}], "why": null}]}, "orders": [],
 	"haul": {"reachM": 4.5, "handsKg": 12.0, "handsLiters": 120.0, "deliveryFee": 3, "deliveryOpen": 8, "deliveryClose": 18, "car": null, "shopFront": {"x": 8, "y": 4}, "homeFront": {"x": 5, "y": 5},
 		"couriers": [], "items": {"sofa": {"kg": 45.0, "liters": 900.0, "carry": "vehicle"}, "plant": {"kg": 3.0, "liters": 20.0, "carry": "hands"}},
 		"parcels": [
@@ -453,5 +457,25 @@ func test_the_annex_size_goes_into_the_extend_verb_and_the_mark_covers_it() -> v
 	mode._update_marks()
 	check(mode._mark.visible, "a marca cobre o anexo")
 	check(absf(mode._mark.mesh.size.x - 2.0) < 0.01 and absf(mode._mark.mesh.size.z - 3.0) < 0.01, "2×3 células: %s" % str(mode._mark.mesh.size))
+	mode.close()
+	_free(made)
+
+
+func test_the_extend_tool_shows_the_sides_the_engine_says_can_grow_and_why_the_others_cannot() -> void:
+	var made := await _mode()
+	var mode = made[0]
+	check(await mode.open(), "abriu")
+	mode.set_tab("build")
+	mode.use_tool("extend")
+	var legend = _find(made[2], "extend_sides")
+	check(legend != null, "a legenda dos lados aparece com a ferramenta Ampliar")
+	eq(String(_find(legend, "extend_side_o").text), "Oeste: dá para ampliar (2 células)", "o lado que dá, com as células do motor")
+	eq(String(_find(legend, "extend_side_s").text), "Sul: a rua está aí", "o lado que não dá diz o motivo do motor")
+	var hints = _find(made[2], "ExtendHints")
+	check(hints != null, "as células aceitas ficam marcadas no chão")
+	eq(hints.get_child_count(), 4, "uma marca por célula que o motor aceita (2 a leste, 2 a oeste)")
+	mode.use_tool("wall")
+	check(_find(made[2], "ExtendHints") == null or _find(made[2], "ExtendHints").is_queued_for_deletion(), "com outra ferramenta as marcas somem")
+	check(_find(made[2], "extend_sides") == null or _find(made[2], "extend_sides").is_queued_for_deletion(), "e a legenda também")
 	mode.close()
 	_free(made)

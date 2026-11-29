@@ -178,10 +178,10 @@ public class Round9Tests
 
         Assert.False(string.IsNullOrEmpty(mood.Reason), "o humor tem causa");
         Assert.True(mood.Reason == "Bexiga baixa (3%)" || mood.Moments.Any(m => m.Name == mood.Reason), $"causa vinda do motor: {mood.Reason}");
-        SetNeed(world, marina, "bladder", 90); // tudo bem: sem momento nem necessidade baixa, o motor não inventa causa
+        SetNeed(world, marina, "bladder", 90); // tudo bem: sem momento nem necessidade abaixo da linha, a causa é a mais baixa de todas (#274: o humor nunca fica sem causa)
         foreach (var id in new[] { "hunger", "thirst", "sleep", "social", "hygiene", "fun" }) SetNeed(world, marina, id, 90);
         var calm = MoodMechanic.ViewOf(world, marina, Now(world))!;
-        Assert.True(calm.Reason is null || calm.Moments.Any(m => m.Name == calm.Reason), $"sem necessidade baixa só um momento explica: {calm.Reason}");
+        Assert.True(calm.Moments.Any(m => m.Name == calm.Reason) || calm.Reason!.Contains("mais baixa"), $"um momento ou a necessidade mais baixa explica: {calm.Reason}");
     }
 
     [Fact]
@@ -281,6 +281,7 @@ public class Round9Tests
     public void A_bill_nobody_pays_gets_a_fee_and_then_the_service_is_cut_in_the_sandbox_scenario()
     {
         var (world, clock, _, marina, _) = Playing(startHour: 7);
+        CriticalNeeds.SetFreeWill(world, marina, false); // #274: com o livre-arbítrio o corpo paga a conta vencida (payBills); aqui ninguém paga
         long stop = Now(world) + 10 * 24 * WorldMillis.PerHour;
         while (Now(world) < stop && !world.Careers!.Notices.Any(n => n.Kind == "bill-cut")) clock.Tick(world, 5 * 60_000);
 

@@ -34,12 +34,14 @@ public sealed record MoodCatalog(
 /// da psique no máximo; <c>ScoreSwing</c> (#267): amplitude máxima, em pontos, que os momentos movem a nota (curva suave, 0 = linear de antes: a nota não satura em 20 minutos);
 /// <c>EmotionCap</c>: teto, em pontos de peso, da soma dos momentos de uma mesma emoção (0 = sem teto); <c>WishDailyPool</c>: quantos desejos do catálogo valem por dia para cada
 /// pessoa (rotação diária pelo RNG do mundo; 0 = todos); <c>WishCooldownHours</c>: horas até um desejo cumprido poder voltar; <c>WishSlots</c>/<c>WishHours</c>: quantos desejos de cada vez e por quanto tempo valem; <c>WishPoints</c>: pontos de satisfação padrão;
-/// <c>RewardMoment</c>: momento que o desejo cumprido dá; <c>GoalUrgency</c>: urgência do desejo na lista de metas; <c>Calm</c>: emoção quando nada pesa.</summary>
+/// <c>NeedReasonLowest</c> e <c>NeedNames</c> (#274): sem momento nem necessidade abaixo de <c>NeedReasonBelow</c>, a causa é a necessidade mais baixa de todas (também fome, sede, sono e convívio, pelos nomes de <c>NeedNames</c>), no texto de <c>NeedReasonLowest</c>:
+/// o humor nunca fica sem causa. <c>RewardMoment</c>: momento que o desejo cumprido dá; <c>GoalUrgency</c>: urgência do desejo na lista de metas; <c>Calm</c>: emoção quando nada pesa.</summary>
 public sealed record MoodRules(
     double ScorePerWeight = 4, double PsycheWeight = 4, int WishSlots = 3, int WishHours = 6, int WishPoints = 10, string? RewardMoment = null,
     int GoalUrgency = 25, string? Calm = null, int MaxMoments = 16, double EmotionMin = 1, double AspirationBoost = 3,
     double ScoreSwing = 0, double EmotionCap = 0, int WishDailyPool = 0, int WishCooldownHours = 0,
-    string? NeedReason = null, double NeedReasonBelow = 60);
+    string? NeedReason = null, double NeedReasonBelow = 60,
+    string? NeedReasonLowest = null, IReadOnlyDictionary<string, string>? NeedNames = null);
 
 /// <summary>Emoção do humor: <c>Face</c> é a emoção da psique que o rosto do boneco já sabe desenhar (joy, grief, fear, anger, shame, loneliness); <c>Psyche</c> liga a emoção
 /// da psique a esta (a mais forte entra no humor); <c>Icon</c> é o nome do ícone do cliente.</summary>

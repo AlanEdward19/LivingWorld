@@ -14,6 +14,7 @@ const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure:
 const GoalsPanel := preload("res://Scenes/goals_panel.gd")
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, desempenho, contas e vagas (tecla O)
 const NeedIcon := preload("res://Scenes/need_icon.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd") ## #274: o HUD publica o que cobre (`hud_rects`)
 const DEFAULT_SPEEDS := [1, 2, 3] ## #260: sem lista do motor (cenário antigo): 1×, 2×, 3× como no The Sims; #261: a lista é do cenário (`speeds`), com 0 = pausa
 const BAR_WIDTH := 112.0 ## #260: a barra encolhe para caber o ícone, o número e a seta de tendência na mesma linha
 const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
@@ -515,6 +516,7 @@ static func stack_offset(card_height: float, busy_height: float) -> float:
 
 
 func _process(delta: float) -> void:
+	_publish_hud_rects()
 	if relation != null and relation.visible:
 		relation.offset_bottom = stack_offset(card.size.y, busy_panel.size.y if busy_panel.visible else 0.0)
 	if _pulse_id == "" or not _rows.has(_pulse_id):
@@ -523,6 +525,15 @@ func _process(delta: float) -> void:
 	var wave := 0.5 + 0.5 * sin(_pulse_clock * TAU * PULSE_HZ)
 	var bar: ProgressBar = _rows[_pulse_id].bar
 	bar.modulate = Color(1.0, 0.55 + 0.4 * wave, 0.55 + 0.4 * wave)
+
+
+## #274: o que este HUD cobre na tela, para o balão de quem está atrás subir em vez de ficar escondido (o cartão do corpo, a relação e a barra de ação).
+func _publish_hud_rects() -> void:
+	var rects: Array = []
+	for panel in [card, relation, busy_panel]:
+		if panel != null and is_instance_valid(panel) and panel.is_visible_in_tree():
+			rects.append(panel.get_global_rect())
+	NpcActor.hud_rects = rects
 
 
 ## #255: a fila de ações (`queue` da pose: use, label, object); vazia esconde.

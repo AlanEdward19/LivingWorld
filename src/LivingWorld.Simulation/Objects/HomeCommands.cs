@@ -301,14 +301,7 @@ public static class HomeCommands
             var cell = pending[next < 0 ? 0 : next];
             string where = w * h > 1 ? $" (célula {cell.X},{cell.Y})" : "";
             if (next < 0) return Refuse($"a ampliação começa encostada na casa{where}");
-            if (extra + added.Count >= home.Build.MaxExtraCells) return Refuse($"o lote não comporta mais ampliação{where}");
-            if (hasDoor && cell == doorOutside) return Refuse($"a frente da porta fica livre{where}");
-            var xs = cells.Select(c => c.X).Concat([cell.X]);
-            var ys = cells.Select(c => c.Y).Concat([cell.Y]);
-            if (xs.Max() - xs.Min() + 1 > BuildingShape.MaxSide || ys.Max() - ys.Min() + 1 > BuildingShape.MaxSide) return Refuse($"a casa não pode passar do tamanho máximo{where}");
-            var worldCell = new CellCoord(origin.X + cell.X, origin.Y + cell.Y);
-            if (!PlayerGround.Walkable(world, worldCell) || PlayerGround.At(world, worldCell) is not null) return Refuse($"o lote não vai até aí (rua, outro prédio ou fora do mapa){where}");
-            if (world.Ground is { } ground && ground.IndexOf(worldCell) is var at and >= 0 && ground.PavingAt(at) != GroundSurface.None) return Refuse($"a rua está aí{where}");
+            if (ExtendCellRefusal(world, building, home, cells, origin, extra + added.Count, hasDoor, doorOutside, cell) is { } why) return Refuse(why + where);
             pending.Remove(cell);
             cells.Add(cell);
             added.Add(cell);
@@ -324,6 +317,51 @@ public static class HomeCommands
         Touched(world, building);
         Building.TouchLayoutVersion();
         return Ok(price, 0, added.Count > 1 ? $"Casa ampliada em {added.Count} células" : "Casa ampliada");
+    }
+
+    /// <summary>#274: por que a célula <paramref name="cell"/> (já encostada na casa) não pode virar casa agora, ou nulo se pode: o lote cheio, a frente da porta, o tamanho máximo, o lote que não vai até aí ou a rua. A mesma regra de <see cref="Extend"/>,
+    /// também para o motor dizer ao modo construção para que lado dá para ampliar (<see cref="ExtendOptions"/>), sem o cliente tentar no escuro.</summary>
+    internal static string? ExtendCellRefusal(WorldState world, Building building, HomeCatalog home, HashSet<CellCoord> cells, CellCoord origin, int extra, bool hasDoor, CellCoord doorOutside, CellCoord cell)
+    {
+        if (extra >= home.Build.MaxExtraCells) return "o lote não comporta mais ampliação";
+        if (hasDoor && cell == doorOutside) return "a frente da porta fica livre";
+        var xs = cells.Select(c => c.X).Concat([cell.X]);
+        var ys = cells.Select(c => c.Y).Concat([cell.Y]);
+        if (xs.Max() - xs.Min() + 1 > BuildingShape.MaxSide || ys.Max() - ys.Min() + 1 > BuildingShape.MaxSide) return "a casa não pode passar do tamanho máximo";
+        var worldCell = new CellCoord(origin.X + cell.X, origin.Y + cell.Y);
+        if (!PlayerGround.Walkable(world, worldCell) || PlayerGround.At(world, worldCell) is not null) return "o lote não vai até aí (rua, outro prédio ou fora do mapa)";
+        if (world.Ground is { } ground && ground.IndexOf(worldCell) is var at and >= 0 && ground.PavingAt(at) != GroundSurface.None) return "a rua está aí";
+        return null;
+    }
+
+    /// <summary>#274: para que lado dá para ampliar a casa, lido do motor (nada de tentativa e erro no cliente). Cada lado (<c>n</c>, <c>s</c>, <c>l</c>, <c>o</c>: o eixo do mundo, y para baixo) traz as células de piso de fora encostadas na casa
+    /// que o motor aceitaria numa ampliação de uma célula e, sem nenhuma, o motivo da primeira recusa.</summary>
+    public static IReadOnlyList<HomeExtendSide> ExtendOptions(WorldState world, Building building, HomeCatalog home)
+    {
+        var layout = BuildingLayoutCache.Of(building).Layout;
+        var cells = layout.FloorLayouts[0].Cells.Select(c => c.Cell).ToHashSet();
+        var doorOutside = (layout.FloorLayouts[0].Doors ?? []).SelectMany(d => new[] { d.A, d.B }).FirstOrDefault(c => !cells.Contains(c));
+        bool hasDoor = layout.FloorLayouts[0].Doors is { Count: > 0 };
+        var origin = building.Position!.Value;
+        int extra = building.Edit?.Cells.Count ?? 0;
+        var sides = new (string Id, string Label, int Dx, int Dy)[] { ("n", "norte", 0, -1), ("s", "sul", 0, 1), ("l", "leste", 1, 0), ("o", "oeste", -1, 0) };
+        var result = new List<HomeExtendSide>();
+        foreach (var (id, label, dx, dy) in sides)
+        {
+            var ok = new List<HomeCellView>();
+            string? why = null;
+            foreach (var c in cells.OrderBy(c => c.Y).ThenBy(c => c.X))
+            {
+                var next = new CellCoord(c.X + dx, c.Y + dy);
+                if (cells.Contains(next) || ok.Any(o => o.X == next.X && o.Y == next.Y)) continue;
+                string? refusal = ExtendCellRefusal(world, building, home, cells, origin, extra, hasDoor, doorOutside, next);
+                if (refusal is null) ok.Add(new HomeCellView(next.X, next.Y)); else why ??= refusal;
+            }
+
+            result.Add(new HomeExtendSide(id, label, ok, ok.Count > 0 ? null : why ?? "não há onde ampliar"));
+        }
+
+        return result;
     }
 
     /// <summary>O anexo de uma vez não passa de tantas células (o resto vai em mais de uma obra).</summary>

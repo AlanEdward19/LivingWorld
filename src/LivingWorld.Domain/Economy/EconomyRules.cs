@@ -36,6 +36,11 @@ public sealed record EconomyRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? InitialPantryPerMember { get; init; }
 
+    /// <summary>#274: a moeda no bolso de cada pessoa no começo do mundo (a ponte até o primeiro salário). Nulo = 50, como sempre foi; o sandbox do casal declara o que a primeira compra de verdade custa (banheira e ampliação no dia 1 a 2).
+    /// É a dotação inicial do cenário, conferida uma vez ao semear o mundo: depois a moeda só muda de mão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? InitialWalletPerNpc { get; init; }
+
     /// <summary>AD-148 (backlog 04, E1): a produção conta só quem está trabalhando no local, não quem está lá por outro motivo
     /// (na fila do mercado que fica na fazenda). **Desligado por padrão**: com o trabalho consertado a fila caiu a 1,5% dos
     /// lavradores às 10 h, mas ligar isto levou a fome de 3,5% a 9,2% (6 seeds × 100 anos): pede recalibrar a lavoura.</summary>

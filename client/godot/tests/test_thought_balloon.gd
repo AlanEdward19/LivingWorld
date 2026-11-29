@@ -123,3 +123,21 @@ func test_the_balloon_hides_from_far_away_and_in_first_person() -> void:
 	actor.set_first_person(true)
 	check(not actor._thought.visible and not actor._mood_tag.visible, "na 1ª pessoa a cabeça não existe")
 	view.queue_free()
+
+
+func test_a_balloon_behind_the_hud_card_lifts_above_it_and_one_clear_of_it_stays() -> void:
+	const NpcActor := preload("res://Scenes/npc_actor.gd")
+	var card := Rect2(16, 450, 354, 405) # o cartão do corpo no canto de baixo
+	eq(NpcActor.lift_for(Vector2(900, 300), [card], 26.0), 0.0, "longe do cartão não mexe")
+	var lift := NpcActor.lift_for(Vector2(200, 600), [card], 26.0)
+	check(lift > 0.0, "atrás do cartão sobe: %s" % str(lift))
+	check(600.0 - lift < card.position.y, "o balão sobe até o topo do cartão (y %s < %s)" % [str(600.0 - lift), str(card.position.y)])
+	check(NpcActor.lift_for(Vector2(200, 480), [card], 26.0) > 0.0, "na borda de cima também sobe")
+	eq(NpcActor.lift_for(Vector2(200, 600), [], 26.0), 0.0, "sem HUD publicado, nada")
+	var view := _view([_occupant(7, IDLE, {"thought": "Bater papo", "mood": {"name": "Feliz", "icon": "joy", "color": "f2c94c"}})])
+	var actor = view.occupant_nodes[7]
+	actor._hud_lift = 80.0
+	actor._place_thought()
+	eq(actor._thought.offset, Vector2(0, 80), "a linha da ação sobe")
+	eq(actor._mood_tag.offset, Vector2(0, 80.0 - 26.0), "e a do humor segue logo abaixo")
+	view.queue_free()

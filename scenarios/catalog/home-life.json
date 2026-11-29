@@ -1551,7 +1551,10 @@
   "sleep": 10,
   "social": 12
  },
+ "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120},
  "NeedCritical": {
+  "payBills": true,
+  "goalTexts": {"hunger": {"mild": "Você está com fome", "critical": "Você está faminto"}, "thirst": {"mild": "Você está com sede", "critical": "Você está desidratado"}, "sleep": {"mild": "Você está cansado", "critical": "Você está exausto"}, "social": {"mild": "Você está sozinho", "critical": "Você está sozinho há muito tempo"}},
   "interrupt": {
    "below": {"bladder": 12, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},
    "actions": ["Eat", "Travel", "Socialize"],

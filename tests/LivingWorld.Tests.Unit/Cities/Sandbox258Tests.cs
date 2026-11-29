@@ -418,7 +418,7 @@ public class Sandbox258Tests
         Assert.True(service.Interact(world, "alan", "object", Offer(world, "Abajur").Id, "use:off").IsSuccess);
         Run(world, clock, 20_000);
         Assert.False(world.LightIsOn(lamp.Id / 1000, piece));
-        Assert.Null(world.Lights); // nada ligado volta ao mundo de antes (fora do snapshot e do hash)
+        Assert.True(world.Lights is null or { On.Count: 0 }); // nada ligado: só a escolha do jogador (#274, Held) pode ficar; sem ela o livro some
     }
 
     [Fact]

@@ -201,6 +201,8 @@ public static class ObjectUsage
         {
             // #258: ligar ou desligar a luz do objeto: o estado é do motor, a ação é instantânea (o corpo já está ao lado da peça)
             world.SetLight(target.Building.Id.Value, target.Piece, toggle == ObjectToggles.LightOn);
+            if (npc.ControllerId is not null && HomeLife.Catalog(world)?.AutoLight is { HoldMin: > 0 } auto) // #274: a escolha do jogador pelo interruptor vale um tempo (dado)
+                world.HoldLight(target.Building.Id.Value, target.Piece, now + auto.HoldMin * MinuteMs);
             Finish(world, ctx, npc, now, startNext: true);
             return Result<Unit>.Ok(Unit.Value);
         }
@@ -310,6 +312,15 @@ public static class ObjectUsage
         npc.Step(now, 0, now);
         if (npc.ControllerId is null) PlayerCommands.WakeNow(world, npc);
         if (startNext) StartNext(world, ctx, npc);
+    }
+
+    /// <summary>#274: a fila que sobrou sem nada em curso (o uso interrompido voltou para o fim dela, mas a tarefa que corria acabou por outro caminho, como uma conversa) começa agora; o que não dá para começar sai da fila.
+    /// Verdadeiro se o corpo ficou ocupado com um uso.</summary>
+    internal static bool DrainQueue(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.UseQueue is not { Count: > 0 } || PlayerTasks.Of(world, npc) is not null) return false;
+        StartNext(world, ctx, npc);
+        return PlayerTasks.Of(world, npc) is not null;
     }
 
     private static void StartNext(WorldState world, TickContext ctx, Npc npc)

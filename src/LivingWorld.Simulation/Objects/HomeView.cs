@@ -21,7 +21,12 @@ public sealed record HomeOrderView(string Id, string Name, int Floor, int X, int
 
 public sealed record HomeRoomView(int Floor, int Index, string? Kind, int Cells, double Beauty, double Items, double Paint, double Expected = 0);
 
-public sealed record HomeBuildView(long Wall, long Door, long Demolish, long Cell, int ExtraCells, int MaxExtraCells);
+public sealed record HomeCellView(int X, int Y);
+
+/// <summary>#274: um lado da casa para ampliar (<c>Side</c> n, s, l, o; <c>Label</c> para o jogador): as células que o motor aceitaria e, sem nenhuma, o motivo.</summary>
+public sealed record HomeExtendSide(string Side, string Label, IReadOnlyList<HomeCellView> Cells, string? Why);
+
+public sealed record HomeBuildView(long Wall, long Door, long Demolish, long Cell, int ExtraCells, int MaxExtraCells, IReadOnlyList<HomeExtendSide>? Extend = null);
 
 /// <summary>#264: o modo comprar lido do motor: o catálogo à venda com o estoque da loja, o que a casa tem e onde, a beleza de cada cômodo, as tintas, o preço da obra e as encomendas.
 /// Só leitura, sob pedido (nunca por tick).</summary>
@@ -68,7 +73,7 @@ public sealed record HomeView(
         var floors = BuildingLayoutCache(building);
         return new HomeView(building.Id.Value, npc.Wallet.Amount, shop is null ? null : $"Loja de móveis {shop.Id.Value}", shop is null ? "Sem loja de móveis no bairro" : null,
             home.Categories, items, pieces, rooms, paints,
-            new HomeBuildView(home.Build.Wall, home.Build.Door, home.Build.Demolish, home.Build.Cell, building.Edit?.Cells.Count ?? 0, home.Build.MaxExtraCells), orders, floors, home.Rules.ResalePercent, HomeFreightViews.Of(world, npc, building, catalog, home));
+            new HomeBuildView(home.Build.Wall, home.Build.Door, home.Build.Demolish, home.Build.Cell, building.Edit?.Cells.Count ?? 0, home.Build.MaxExtraCells, HomeCommands.ExtendOptions(world, building, home)), orders, floors, home.Rules.ResalePercent, HomeFreightViews.Of(world, npc, building, catalog, home));
     }
 
     private static int BuildingLayoutCache(Building building) => Cities.BuildingLayoutCache.Of(building).Layout.Floors;

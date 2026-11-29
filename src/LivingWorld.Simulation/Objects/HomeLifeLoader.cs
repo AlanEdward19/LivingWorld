@@ -57,6 +57,7 @@ public static class HomeLifeLoader
         CareerLoader.Merge(root, catalog); // #263
         if (catalog["NeedStartJitter"] is { } jitter && root["NeedStartJitter"] is null) root["NeedStartJitter"] = jitter.DeepClone(); // #261
         if (catalog["NeedCritical"] is { } critical && root["NeedCritical"] is null) root["NeedCritical"] = critical.DeepClone(); // #268
+        if (catalog["AutoLight"] is { } autoLight && root["AutoLight"] is null) root["AutoLight"] = autoLight.DeepClone(); // #274
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -89,7 +90,7 @@ public static class HomeLifeLoader
     public static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
 
     /// <summary>O bloco <c>Needs</c>: <c>[{id, name, start, decayPerHour, urgentBelow, color?, effects?:[{below, target, perHour}]}]</c>. Ausente = nulo.</summary>
-    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null)
+    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null)
     {
         if (node is null) return Result<NeedCatalog?>.Ok(null);
         if (node is not JsonArray array) return Result<NeedCatalog?>.Fail("Needs: precisa ser uma lista");
@@ -278,10 +279,32 @@ public static class HomeLifeLoader
                     io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels);
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt);
+            Dictionary<string, NeedGoalWords>? goalTexts = null; // #274: o texto da meta, brando ou crítico
+            if (co["goalTexts"] is JsonObject gt)
+            {
+                goalTexts = [];
+                foreach (var (key, value) in gt)
+                {
+                    if (!below.ContainsKey(key) || value is not JsonObject words || !Text(words["mild"], out var mild) || !Text(words["critical"], out var crit) || mild.Length is 0 or > 60 || crit.Length is 0 or > 60)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.goalTexts.{key}: {{mild, critical}} com textos de até 60 caracteres, de uma necessidade de below");
+                    goalTexts[key] = new NeedGoalWords(mild, crit);
+                }
+            }
+
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay);
         }
 
-        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical) : null);
+        AutoLightRules? autoLight = null; // #274: a luz que acende sozinha
+        if (lightNode is JsonObject lo)
+        {
+            if (!Number(lo["darkMarginMin"] ?? 30, out var margin) || margin is < 0 or > 180) return Result<NeedCatalog?>.Fail("AutoLight.darkMarginMin: minutos de 0 a 180");
+            if (!Number(lo["checkEveryMin"] ?? 5, out var every) || every is < 1 or > 60) return Result<NeedCatalog?>.Fail("AutoLight.checkEveryMin: minutos de 1 a 60");
+            if (!Number(lo["holdMin"] ?? 120, out var hold) || hold is < 0 or > 1440) return Result<NeedCatalog?>.Fail("AutoLight.holdMin: minutos de 0 a 1440");
+            autoLight = new AutoLightRules((int)margin, (int)every, (int)hold);
+        }
+        else if (lightNode is not null) return Result<NeedCatalog?>.Fail("AutoLight: precisa ser um objeto {darkMarginMin, checkEveryMin, holdMin}");
+
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight) : null);
     }
 
     /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>

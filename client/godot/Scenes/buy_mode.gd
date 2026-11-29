@@ -19,6 +19,7 @@ const PANEL_W := 372
 const GOOD := Color(0.25, 0.85, 0.40, 0.55)
 const BAD := Color(0.90, 0.25, 0.22, 0.55)
 const NEUTRAL := Color(0.9, 0.9, 0.9, 0.35)
+const EXTEND_OK := Color(0.25, 0.85, 0.40, 0.30) ## #274: as células onde o motor aceita ampliar
 const NO_CELL := Vector2i(-9999, -9999)
 const TABS := [["buy", "Loja"], ["mine", "Na casa"], ["build", "Construir"]] ## #265: Loja = comprar e escolher como trazer; Na casa = o que já está em casa ou no depósito
 const TOOLS := [["wall", "Levantar parede"], ["open", "Derrubar parede"], ["door", "Abrir porta"], ["shut", "Fechar porta"], ["extend", "Ampliar a casa"],
@@ -80,6 +81,7 @@ var _rooms_box: VBoxContainer
 var _tab_buttons: Dictionary = {}
 var _grid_mesh: MeshInstance3D
 var _mark: MeshInstance3D
+var _extend_hints: Node3D ## #274: as células que o motor diz que dá para ampliar, só com a ferramenta Ampliar
 var _pending := false
 var _ghost_id := ""
 var _view_size := 12.0
@@ -313,6 +315,7 @@ func set_tab(value: String) -> void:
 		"mine": "Posicione o que está no depósito, ou clique numa peça da casa (ou em Mover) para mexer nela.",
 		"build": "Escolha a obra, depois clique na casa. O motor recusa o que prenderia alguém."}.get(tab, "")
 	_rebuild()
+	_update_extend_hints()
 
 
 func set_category(value: String) -> void:
@@ -399,6 +402,7 @@ func use_tool(tool_name: String) -> void:
 	_update_ghost()
 	_hint.text = String(TOOL_HINT.get(tool_name, ""))
 	_rebuild()
+	_update_extend_hints()
 
 
 func rotate_by(steps: int) -> void:
@@ -728,6 +732,55 @@ func _build_tools() -> void:
 			_list.add_child(_paint_swatches("floor" if tool_name == "paint_floor" else "wall"))
 		if tool_name == tool and tool_name == "extend":
 			_list.add_child(_annex_size())
+			_list.add_child(_extend_legend())
+
+
+## #274: os lados da casa para ampliar, como o motor diz (`build.extend`): "Oeste: dá para ampliar (4 células)" ou "Sul: a rua está aí". O cliente não adivinha: o que não vem, não aparece.
+func extend_sides() -> Array:
+	var sides: Variant = home.get("build", {}).get("extend", [])
+	return sides if sides is Array else []
+
+
+func _extend_legend() -> Control:
+	var box := VBoxContainer.new()
+	box.name = "extend_sides"
+	for side in extend_sides():
+		var cells: Array = side.get("cells", [])
+		var label := Label.new()
+		label.name = "extend_side_%s" % String(side.get("side", ""))
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var title := String(side.get("label", "")).capitalize()
+		if cells.size() > 0:
+			label.text = "%s: dá para ampliar (%d células)" % [title, cells.size()]
+			label.add_theme_color_override("font_color", Color("8fdc9a"))
+		else:
+			label.text = "%s: %s" % [title, String(side.get("why", "")) if side.get("why") != null else ""]
+			label.add_theme_color_override("font_color", Color("ff9a8a"))
+		box.add_child(label)
+	return box
+
+
+## #274: marca no chão, em verde, cada célula que o motor aceitaria numa ampliação (só no andar térreo, só com a ferramenta Ampliar).
+func _update_extend_hints() -> void:
+	if _extend_hints != null and is_instance_valid(_extend_hints):
+		_extend_hints.queue_free()
+	_extend_hints = null
+	if not is_open or overlay == null or not is_instance_valid(overlay) or stage == null or tab != "build" or tool != "extend" or floor_level != 0:
+		return
+	_extend_hints = Node3D.new()
+	_extend_hints.name = "ExtendHints"
+	overlay.add_child(_extend_hints)
+	var origin: Vector2i = stage.interior_view.origin
+	for side in extend_sides():
+		for cell in side.get("cells", []):
+			var mark := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(0.9, 0.03, 0.9)
+			mark.mesh = box
+			mark.material_override = _tint(EXTEND_OK)
+			mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mark.position = Grid.to_world(origin + Vector2i(int(cell.x), int(cell.y)), 0.05)
+			_extend_hints.add_child(mark)
 
 
 ## #272: o tamanho do anexo (largura × altura em células, 1 a ANNEX_MAX), com o motor dizendo o preço e o motivo da recusa ao passar o mouse.
@@ -1136,6 +1189,7 @@ func _rebuild_overlay() -> void:
 	_mark.mesh = BoxMesh.new()
 	_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	overlay.add_child(_mark)
+	_update_extend_hints()
 
 
 ## O quadrado ou a barra que mostra o alvo da ferramenta de obra (cor do veredito do motor).

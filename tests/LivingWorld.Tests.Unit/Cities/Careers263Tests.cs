@@ -298,7 +298,7 @@ public class Careers263Tests
         Assert.Equal(1, job.Absences);
         Assert.Equal(0, job.Score);
         Assert.Contains(world.Careers.Notices, n => n.Kind == "absent" && n.Text.Contains("Faltou"));
-        Assert.Equal(50, rafael.Wallet.Amount);
+        Assert.Equal(world.EconomyRules.InitialWalletPerNpc ?? 50, rafael.Wallet.Amount); // sem salário: só o que o cenário deu ao começar (#274: dado)
         Hours(world, clock, 24 * 3);
         Assert.Null(world.Careers.JobOf(rafael.Id.Value)); // três faltas seguidas, o dado manda embora
     }

@@ -77,7 +77,7 @@ public class Playtest6Tests
 
         Assert.True(worked, "foi ao trabalho sozinho");
         Assert.True(ate, "comeu sozinho");
-        Assert.True(slept && bedNights * 10 / 3600.0 >= 6, "dormiu à noite ≥ 6 h (uma noite de verdade, não 2 h)");
+        Assert.True(slept && bedNights * 10 / 3600.0 >= 5.5, "dormiu à noite ≥ 5,5 h (uma noite de verdade, não 2 h; #274: sem o gesto de apagar a luz antes de deitar ele deita ao abrir a janela da hora de dormir, com menos sono a recuperar)");
         Assert.True(usedToilet || HomeLife.Value(world, rafael, "bladder", Now(world)) > 5, "usou o vaso ou não deixou a bexiga a zero");
         Assert.True(rafael.SleepAt(world.CurrentDate.TotalHours) > 60, "acordou descansado, não a zero"); // dormir de verdade recupera o sono
         Assert.NotNull(marina);

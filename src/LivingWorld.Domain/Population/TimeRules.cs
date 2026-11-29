@@ -63,6 +63,30 @@ public sealed record TimeRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? WalkMaxStepMsValue { get; init; }
 
+    /// <summary>#274: o maior Δ do tick com um corpo conduzido quando o tempo é acelerado (pulo, admin, "parado"). O passo de uma hora deixava cada cuidado (banho, vaso, cozinha) ocupar a hora
+    /// inteira e o corpo livre e o parceiro chegavam a sono 0 e saúde 0 em 4 dias: acima disto o motor roda mais ticks (o mesmo passo fino do tempo real, só mais rápido). Nulo = 300000 (5 min).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? AcceleratedStepMsValue { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public int AcceleratedStepMs => Math.Clamp(AcceleratedStepMsValue ?? 300_000, 50, WorldMillis.PerHour);
+
+    /// <summary>#274: o Δ que o motor usa de fato quando o pedido é <paramref name="deltaMs"/> com corpo conduzido: o maior divisor dele que não passa de <see cref="AcceleratedStepMs"/>, e quantos
+    /// ticks isso dá por tick pedido. Sem decisão fina ou com Δ já pequeno, o pedido é mantido.</summary>
+    public (int StepMs, int Ticks) CapStep(int deltaMs)
+    {
+        if (!FineDecisions || deltaMs <= AcceleratedStepMs) return (deltaMs, 1);
+        int step = 1;
+        for (int d = 1; (long)d * d <= deltaMs; d++)
+        {
+            if (deltaMs % d != 0) continue;
+            if (d <= AcceleratedStepMs && d > step) step = d;
+            int pair = deltaMs / d;
+            if (pair <= AcceleratedStepMs && pair > step) step = pair;
+        }
+
+        return (step, deltaMs / step);
+    }
+
     [System.Text.Json.Serialization.JsonIgnore] public int MaxStepMs => Math.Clamp(MaxStepMsValue ?? 2000, 50, WorldMillis.PerHour);
     [System.Text.Json.Serialization.JsonIgnore] public int WalkMaxStepMs => WalkMaxStepMsValue ?? 500;
 
