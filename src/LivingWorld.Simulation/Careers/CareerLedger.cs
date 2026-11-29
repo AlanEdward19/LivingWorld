@@ -94,6 +94,19 @@ public sealed class VisitState
     public long? Asker { get; set; }
 }
 
+/// <summary>#277: a intenção de visita que não se cumpriu (ninguém atendeu, ou o motivo era passageiro): quem queria ir, a quem, quantas vezes tentou, a última tentativa e por que não deu. <c>GaveUpMs</c> &gt; 0: desistiu
+/// (e lembra o porquê até o prazo da memória do dado). Esparso: nulo até a primeira (fora do snapshot e do hash).</summary>
+public sealed class VisitIntent
+{
+    public long Visitor { get; set; }
+    public long Host { get; set; }
+    public long FirstMs { get; set; }
+    public long LastMs { get; set; }
+    public int Tries { get; set; }
+    public string Why { get; set; } = "";
+    public long GaveUpMs { get; set; }
+}
+
 /// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
 /// snapshot e do hash. Quem muda é o motor (turno, pagamento, conta); o cliente só mostra o que ele diz.</summary>
 public sealed class CareerLedger
@@ -113,6 +126,14 @@ public sealed class CareerLedger
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long NextVisit { get; set; }
+
+    /// <summary>#277: os pedidos que o plano do dia de um morador fez (<c>prédio:número</c>, nulo até o primeiro): só esses o morador entrega e põe no lugar sozinho; o que o jogador comprou fica para o jogador.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? PlanParcels { get; set; }
+
+    /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<VisitIntent>? VisitIntents { get; set; }
 
     public CareerJob? JobOf(long npc)
     {

@@ -303,7 +303,15 @@ public static class HomeLifeLoader
                 }
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure);
+            NeedPlan? plan = null; // #277: o plano do dia (hábitos, antecipação, metas de gasto)
+            if (co["plan"] is { } planNode)
+            {
+                var parsed = HomePlanLoader.Parse(planNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id));
+                if (!parsed.IsSuccess) return Result<NeedCatalog?>.Fail(parsed.Error!);
+                plan = parsed.Value;
+            }
+
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, plan);
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

@@ -201,6 +201,20 @@ public static class CareerWork
         return Result<Unit>.Ok(Unit.Value);
     }
 
+    private sealed class MoodMemory { public long Hour = -1; public double Score = 50; }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Npc, MoodMemory> Moods = new();
+
+    /// <summary>A nota do humor para o turno, lida uma vez por hora cheia por pessoa (a conta do humor não é barata e o turno a pede a cada passo): o humor muda devagar e o fator vale por hora de turno.</summary>
+    private static double MoodScoreOf(WorldState world, Npc npc, long nowMs)
+    {
+        var memory = Moods.GetOrCreateValue(npc);
+        long hour = nowMs / WorldMillis.PerHour;
+        if (memory.Hour == hour) return memory.Score;
+        memory.Hour = hour;
+        return memory.Score = SocialInteractions.CatalogOf(world) is { } social ? SocialInteractions.Mood(world, social, npc, nowMs).Score : 50;
+    }
+
     /// <summary>#270: o turno tem vida enquanto dura: os <c>AwayEffects</c> do cargo correm hora a hora e as pausas do dado (almoço, banheiro) caem na hora delas, de <c>AwayAppliedMs</c> até
     /// <paramref name="upToMs"/> (nunca além do fim do trabalho). Sem isso, fome e bexiga afundavam oito horas e só subiam de uma vez na volta.</summary>
     public static void ApplyAway(WorldState world, Npc npc, CareerJob job, CareerLevel level, long upToMs, long nowMs)
@@ -209,7 +223,15 @@ public static class CareerWork
         long from = Math.Max(job.AwayAppliedMs, job.ArriveMs), to = Math.Min(upToMs, job.WorkEndMs);
         if (to <= from) return;
         double hours = (to - from) / (double)WorldMillis.PerHour;
-        foreach (var effect in level.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
+        var catalog = CatalogOf(world);
+        var moodWeights = catalog?.Find(job.Career)?.AwayMood is { Count: > 0 } careerMood ? careerMood : catalog?.Rules.AwayMood; // #277: o humor muda o que o turno dá (a carreira vence a regra geral)
+        double moodScore = moodWeights is { Count: > 0 } ? MoodScoreOf(world, npc, nowMs) : 50;
+        foreach (var effect in level.AwayEffects)
+        {
+            double factor = moodWeights is not null && moodWeights.TryGetValue(effect.Need, out var weight) ? Math.Clamp(1 + weight * (moodScore - 50) / 50.0, 0.2, 2.0) : 1;
+            HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours * factor, nowMs);
+        }
+
         if (level.Breaks is { } breaks)
             foreach (var pause in breaks)
             {

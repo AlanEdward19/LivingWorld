@@ -65,7 +65,9 @@ public class Round11Tests
             {
                 var at = pair.Select(v => v.AtMs).Order().ToList();
                 for (int i = 1; i < at.Count; i++)
-                    Assert.True(at[i] - at[i - 1] >= cooldown, $"seed {seed}: o vizinho {pair.Key.Visitor} tocou em {pair.Key.Host} de novo {(at[i] - at[i - 1]) / (double)Hour:0.0} h depois"); // antes: sem resposta não valia como contato e ele voltava a cada hora
+                    // #277: sem resposta o vizinho tenta de novo depois de `retry.afterMin` (90 min), no máximo `maxTries` (3) vezes seguidas; fora disso vale o cooldown de sempre
+                    Assert.True(at[i] - at[i - 1] >= cooldown || at[i] - at[i - 1] >= 80 * 60_000L, $"seed {seed}: o vizinho {pair.Key.Visitor} tocou em {pair.Key.Host} de novo {(at[i] - at[i - 1]) / (double)Hour:0.0} h depois"); // antes: sem resposta não valia como contato e ele voltava a cada hora
+                Assert.True(at.Count(t => t < at[0] + cooldown) <= 4, $"seed {seed}: o vizinho {pair.Key.Visitor} tentou {pair.Key.Host} mais que as tentativas do dado");
             }
         }
 

@@ -66,7 +66,8 @@ public class Careers263Tests
         Hours(world, clock, 11); // 19:00: passou do fim do turno (17:00) e da volta (17:40)
 
         Assert.False(CareerWork.IsAway(world, rafael));
-        Assert.Equal(wallet + 9 * 8, rafael.Wallet.Amount); // salário por hora × as 8 horas do turno, do dado
+        long spent = world.Buildings.SelectMany(b => b.Edit?.Parcels ?? []).Sum(p => p.Paid + p.Fee); // #277: com a folga depois do turno o casal compra uma peça pelo plano (preço e entrega)
+        Assert.Equal(wallet + 9 * 8, rafael.Wallet.Amount + spent); // salário por hora × as 8 horas do turno, do dado
         Assert.Equal(employer - 72, world.Workplaces[1].Treasury.Amount); // quem paga é o empregador
         Assert.Equal(coins, Coins(world)); // a moeda só mudou de mão
         var job = world.Careers!.JobOf(rafael.Id.Value)!;

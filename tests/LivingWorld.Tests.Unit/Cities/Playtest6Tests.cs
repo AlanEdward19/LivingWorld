@@ -69,7 +69,7 @@ public class Playtest6Tests
             long ms = Now(world);
             int hour = (int)(ms / WorldMillis.PerHour % 24);
             if (rafael.CurrentAction == ActionType.Sleep && (hour >= 22 || hour < 8)) { slept = true; bedNights++; }
-            if (rafael.CurrentAction == ActionType.Eat) ate = true;
+            if (rafael.CurrentAction == ActionType.Eat || rafael.BodyTask is { Action: ObjectUsage.Action, Use: "meal" or "snack" }) ate = true; // #277: no plano do dia ele come pelos usos da casa (a mesa, o lanche)
             if (rafael.CurrentAction == ActionType.Work) worked = true;
             if (rafael.BodyTask is { Action: ObjectUsage.Action, Use: "toilet" }) usedToilet = true;
             Assert.Null(rafael.ControlledAction); // quem ninguém conduz não herda "ordem do jogador" (ficava à toa para sempre)
