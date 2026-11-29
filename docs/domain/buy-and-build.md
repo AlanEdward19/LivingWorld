@@ -74,3 +74,6 @@ A entrega diz a hora do jogo calculada pelo motor ("Seu Tomás entrega Sofá por
 (`HomeFit`). Sem lugar, recusa dizendo o que fazer. O depósito ganha a ação "Pôr onde cabe" (`autoplace`) e o clique em lugar vermelho põe onde o motor disse. Passo de captura: `buyfind:#N[,cômodo]`.
 ## #270: mais para comprar (AD-240)
 Quatro peças novas só em dado (`home-build.json`, estoque e receita do marceneiro no período): `pouf` (relax), `cactus`, `palm`, `bigpainting`, com os modelos procedurais que já existem (`armchair`, `plant`, `painting`, estilos e tamanhos próprios); comprar, entregar e pôr onde cabe têm teste.
+
+## #271: mais peças (AD-242)
+`computer` (Computador: navegar na internet = diversão; estudar = diversão leve + Administração) e `bathtub` (Banheira 1×1, só no banheiro: higiene e diversão, gasta água; o banheiro do sandbox só cabe uma peça nova se o morador tirar outra, a reforma é dele) são objetos (`computer` em `home-build.json`; `bathtub` em `home-life.json`, porque a conta de água mede o uso `bath` e o catálogo de carreiras só aceita uso que existe), à venda na loja (recursos 43 e 44, receita do marceneiro). Modelos procedurais `computer` e `bathtub` em `furniture_models.gd`.

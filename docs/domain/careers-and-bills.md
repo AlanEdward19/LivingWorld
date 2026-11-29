@@ -71,3 +71,8 @@ Os `awayEffects` do cargo correm **hora a hora** durante o turno (`CareerWork.Ap
 fome, sede e bexiga de quem trabalha não afundam oito horas (antes: bexiga 13, fome 39). Faltar ao turno avisa "Faltou ao trabalho: X perdeu o turno de hoje (n de 3). Sem pagamento; …" (`absent` também em `stopKinds`). `rules.holdKinds` (`career.holdKinds`): os avisos que o cliente segura mais tempo na tela
 (`hired`, `rejected`, `absent`, `fired`, `promoted`, `demoted`). Pagar a conta pela roda de casa (`interact bills pay:<conta>`) tem teste de ponta a ponta.
 Playtest 7 (AD-241): `rules.freeWillGoes` (dado): o corpo conduzido com o livre-arbítrio ligado e sem ordem de andar ou usar sai sozinho para o turno na hora de sair (`CareerSystem`), como o parceiro; desligado, quem não vai perde o turno ("Faltou ao trabalho").
+
+## #271: despertador, turno com vida inteira, conta que apaga a casa (AD-242)
+`rules.alarmLeadHours` (dado, 1): `CareerWork.Alarm` acorda quem dorme e tem turno hoje essa quantidade de horas antes da hora de sair (que já conta a ida real); aviso `alarm`. Sem o dado, dorme até sair.
+`awayEffects` ganham diversão e social que cobrem a queda do dia (fun +1,2/h no escritório, +1 no ensino): o corpo volta do turno com a diversão perto da de antes, não em 0. A conta cortada cuja `blocks` tem `light:on` apaga as lâmpadas ligadas da casa (`CutLights`) e o aviso diz quantas; a de água também mede e corta a banheira (`bath`).
+O diário (`PlayerDiary.Grouped`) junta os fatos iguais do mesmo dia numa linha com `count` ("Recursos foram perdidos (×24)"); marcos e o que o jogador fez nunca se juntam.
