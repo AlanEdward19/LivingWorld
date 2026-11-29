@@ -107,6 +107,10 @@ public static class HomeLoader
             var v = haul.Vehicles[i];
             if (string.IsNullOrWhiteSpace(v.Id) || haul.Vehicles.Count(x => x.Id == v.Id) > 1 || v.Name.Length is 0 or > 24 || v.TrunkKg <= 0 || v.TrunkLiters <= 0 || !double.IsFinite(v.Mps) || v.Mps <= 0 || v.Color.Length != 6 || !v.Color.All(Uri.IsHexDigit))
                 return $"Home.haul.vehicles[{i}]: {{id único, name, trunkKg e trunkLiters > 0, mps > 0, color com 6 dígitos hexadecimais}}";
+            if (v.SizeM is { } size && (size.Count != 3 || size.Any(m => !double.IsFinite(m) || m <= 0 || m > 20)))
+                return $"Home.haul.vehicles[{i}].sizeM: [comprimento, largura, altura] em metros, de 0 a 20";
+            if (v.Style is { } style && style.Any(kv => kv.Value.Length != 6 || !kv.Value.All(Uri.IsHexDigit)))
+                return $"Home.haul.vehicles[{i}].style: cor de 6 dígitos hexadecimais por papel";
         }
 
         for (int i = 0; i < haul.Fleet.Count; i++)

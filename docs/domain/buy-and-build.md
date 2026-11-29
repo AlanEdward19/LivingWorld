@@ -57,6 +57,8 @@ Pagar não põe o móvel em casa: ele fica **reservado na loja em nome da casa**
 `trunkLiters`, `mps`; `fleet` = o que a casa própria tem estacionado em frente à porta), `delivery` (`fee`, `perKg`, `openHour`/`closeHour`, `prepMin`, `mps`) e `reachM` (a que distância da porta se pega e se deixa).
 - **Nas mãos** (`HomeFreight`): `fetch:seq` na loja (ao alcance) leva só o que cabe nas mãos; a carga atrasa o passo na proporção do peso (`LoadFactor` em `SpeedMps`; dividida entre dois com `fetchhelp:seq`,
   que pede outra pessoa da casa adulta também na loja); `drop:seq` em casa leva ao depósito. Grande demais recusa com os caminhos (carro, ajuda, entrega).
+- **O carro em escala real (#276)**: `vehicles[].sizeM` [comprimento, largura, altura] em metros (4,2 × 1,8 × 1,5) e `style` (cor por papel: vidro, pneu, aro, friso, farol, lanterna, placa) vão em `haul.car`; o motor não os lê, só o cliente os desenha
+  (`render/vehicle_models.gd`: capô, cabine com vidros, rodas com aro, faróis, lanternas, retrovisores, para-choques; malhas do cache de `furniture_models.gd`). Parado, o carro escolhe o eixo que não cobre célula de prédio e fica de lado para a soleira.
 - **De carro**: `load:seq` (carro na loja, corpo ao lado, cabe em kg e litros), `drive:shop|home` (o corpo entra no carro e anda a rota do chão à velocidade do veículo; `Edit.Car` guarda onde parou, nulo = de
   partida), `unload:seq` (carro em casa) leva ao depósito. Sem carro no `fleet`, só mãos e entrega.
 - **Entrega**: `deliver:seq` cobra a taxa (carteira → caixa da loja); quem entrega é o primeiro empregado vivo da loja que ninguém conduz; sai no próximo horário (`NextDeparture`), anda a rota real

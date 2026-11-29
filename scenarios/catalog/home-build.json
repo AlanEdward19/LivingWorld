@@ -1051,7 +1051,21 @@
      "trunkKg": 250,
      "trunkLiters": 1400,
      "mps": 8,
-     "color": "5b7fa6"
+     "color": "5b7fa6",
+     "sizeM": [
+      4.2,
+      1.8,
+      1.5
+     ],
+     "style": {
+      "glass": "34495c",
+      "tire": "17181a",
+      "rim": "b9bfc7",
+      "trim": "2a2d31",
+      "headlight": "fff3c4",
+      "taillight": "c0262d",
+      "plate": "e9e4d0"
+     }
     }
    ],
    "fleet": [

@@ -7,6 +7,7 @@ signal notice(text: String) ## uma entrega chegou ao depósito da casa
 
 const Grid := preload("res://Scenes/grid.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
+const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 
 const POLL_S := 1.5
 const IDLE_POLL_S := 20.0 ## mundo sem modo comprar (404): relê raramente
@@ -32,6 +33,10 @@ var _clock := 0.0
 var _factory
 var _descriptors: Dictionary = {}
 var _busy := false
+var buildings_of: Callable ## () -> Dictionary: os prédios do cliente (célula e pegada), para o carro não parar de viés sobre eles
+var _occupied: Dictionary = {}
+var _occupied_for := -1
+var _fronts: Array = [] ## Vector2: soleiras da casa e da loja
 var _driver_actor: Callable ## () -> Node3D: o corpo que dirige (o carro segue a figura dele)
 
 
@@ -67,6 +72,7 @@ func apply(home: Dictionary) -> void:
 		_clear()
 		return
 	_ensure_factory()
+	_apply_fronts(haul)
 	_apply_car(haul.get("car"))
 	_apply_couriers(haul.get("couriers", []))
 
@@ -100,27 +106,28 @@ func _apply_car(data: Variant) -> void:
 			car.queue_free()
 		car = null
 		return
+	var look := JSON.stringify([data.get("color"), data.get("sizeM"), data.get("style")]) # o desenho só muda se o dado do veículo mudar
+	if car != null and is_instance_valid(car) and car.get_meta("look", "") != look:
+		car.queue_free()
+		car = null
 	if car == null or not is_instance_valid(car):
-		car = _build_car(Color(String(data.get("color", "5b7fa6"))))
+		car = VehicleModels.build(data)
+		car.set_meta("look", look)
+		car.set_meta("data", data)
 		add_child(car)
-		car.set_meta("target", Vector2(float(data.x), float(data.y)))
 		car.position = Vector3(float(data.x) * Grid.CELL, 0.0, float(data.y) * Grid.CELL)
 	car.set_meta("target", Vector2(float(data.x), float(data.y)))
 	car.set_meta("driving", bool(data.get("driving", false)))
 	car.set_meta("driver", int(data.get("driver", 0)))
 
 
-## Um carro de caixas (corpo, cabine, quatro rodas): cabe nos 1,5 m da célula e tem cor do dado.
-static func _build_car(color: Color) -> Node3D:
-	var root := Node3D.new()
-	root.name = "HomeCar"
-	var body := _box(Vector3(0.95, 0.34, 0.46), color, Vector3(0, 0.32, 0))
-	root.add_child(body)
-	root.add_child(_box(Vector3(0.5, 0.26, 0.4), color.lightened(0.18), Vector3(-0.04, 0.6, 0)))
-	for x in [-0.3, 0.3]:
-		for z in [-0.24, 0.24]:
-			root.add_child(_box(Vector3(0.17, 0.17, 0.08), Color(0.08, 0.08, 0.09), Vector3(x, 0.1, z)))
-	return root
+## As soleiras que o motor deu (casa e loja), em unidades da grade (centro da célula): o carro parado se alinha à mais próxima.
+func _apply_fronts(haul: Dictionary) -> void:
+	_fronts = []
+	for key in ["homeFront", "shopFront"]:
+		var spot: Variant = haul.get(key)
+		if spot is Dictionary:
+			_fronts.append(Vector2((float(spot.x) + 0.5) * Grid.CELL, (float(spot.y) + 0.5) * Grid.CELL))
 
 
 static func _box(size: Vector3, color: Color, at: Vector3) -> MeshInstance3D:
@@ -146,8 +153,31 @@ func _step_car() -> void:
 		at = Vector3(driver_node.global_position.x, 0.0, driver_node.global_position.z) # dirigindo, o carro anda com a figura do corpo
 	var move := at - car.position
 	car.position = at if move.length() > 6.0 else car.position.lerp(at, clampf(get_process_delta_time() * 8.0, 0.0, 1.0))
+	var blend := clampf(get_process_delta_time() * 6.0, 0.0, 1.0)
 	if Vector2(move.x, move.z).length() > 0.02:
-		car.rotation.y = lerp_angle(car.rotation.y, atan2(-move.z, move.x), clampf(get_process_delta_time() * 6.0, 0.0, 1.0))
+		car.rotation.y = lerp_angle(car.rotation.y, atan2(-move.z, move.x), blend)
+	elif not bool(car.get_meta("driving", false)):
+		var key := Vector3(snappedf(car.position.x, 0.01), snappedf(car.position.z, 0.01), float(_fronts.size())) # só recalcula quando parou noutro lugar
+		if car.get_meta("settled", Vector3.INF) != key:
+			var parked := VehicleModels.parked_heading(car.get_meta("data", {}), Vector2(car.position.x, car.position.z), _fronts, car.rotation.y, _blocked()) # parado: de lado para a soleira, paralelo à rua
+			car.set_meta("parked", parked)
+			if absf(wrapf(parked - car.rotation.y, -PI, PI)) <= 0.002:
+				car.set_meta("settled", key)
+			else:
+				car.rotation.y = lerp_angle(car.rotation.y, parked, blend)
+
+
+## As células de prédio (o que o motor desenhou), refeitas só quando muda a quantidade de prédios.
+func _blocked() -> Callable:
+	var all: Dictionary = buildings_of.call() if buildings_of.is_valid() else {}
+	if all.size() != _occupied_for:
+		_occupied_for = all.size()
+		_occupied = {}
+		for id in all:
+			var info: Dictionary = all[id]
+			for entry in info.get("footprint", []):
+				_occupied[Vector2i(info.cell) + Vector2i(entry.cell)] = true
+	return func(cell: Vector2i) -> bool: return _occupied.has(cell)
 
 
 func set_driver_of(callable: Callable) -> void:
