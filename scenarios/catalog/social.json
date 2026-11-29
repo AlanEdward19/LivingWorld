@@ -27,7 +27,7 @@
    },
    "approachM": 8,
    "visits": {
-    "fromHour": 10, "toHour": 20, "need": "social", "needBelow": 80, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
+    "fromHour": 10, "toHour": 21, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
     "ringWaitMin": 3, "answerSec": 10, "stayMin": 40, "stayInteraction": "chat",
     "want": {
      "base": 12,

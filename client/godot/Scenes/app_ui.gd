@@ -2,6 +2,8 @@ extends RefCounted
 ## Monta a interface do App (barra do topo, inspetor, lista, janelas, minimapa, avisos, ajuda, dica e carregamento)
 ## e liga os sinais de cada painel às ações do App. Só construção: comportamento mora no App e nos módulos.
 const WorldTime := preload("res://Contract/world_time.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const GUEST_BALLOON_M := 10.0 ## playtest 9: até onde a pessoa perto do corpo recebe balão (o visitante)
 
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
@@ -228,6 +230,23 @@ static func _side(app, ui: Control) -> void:
 		if node != null and is_instance_valid(node):
 			return node
 		return app.stage.interior_view.occupant_nodes.get(id) if app.stage != null and app.stage.active else null
+	app.player_hud.guests_of = func() -> Array: # playtest 9: o balão também vai a quem está perto do corpo (o visitante, desenhado na rua ou dentro da casa em foco)
+		var me: Node3D = app.player_actor()
+		var near: Array = []
+		if me == null:
+			return near
+		for id in app.world_view.npc_nodes:
+			var node = app.world_view.npc_nodes[id]
+			if node != null and is_instance_valid(node) and node != me and node.visible:
+				var gap: float = node.global_position.distance_to(me.global_position)
+				if gap <= Grid.units(GUEST_BALLOON_M):
+					near.append([gap, int(id)])
+		for id in app.stage.interior_view.occupant_nodes if app.stage != null and app.stage.active else []:
+			var node2 = app.stage.interior_view.occupant_nodes[id]
+			if node2 != null and is_instance_valid(node2) and node2 != me and not near.any(func(p): return p[1] == int(id)):
+				near.append([0.0, int(id)])
+		near.sort_custom(func(a, b): return a[0] < b[0])
+		return near.map(func(p): return p[1])
 	app.player_hud.held_warning.connect(func(text: String): app.toasts.push(text, false, 10.0)) # #270
 	app.player_hud.warning_gone.connect(func(prefix: String): app.toasts.dismiss(prefix))
 	app.player_hud.released.connect(func(): app.player_released())
