@@ -53,7 +53,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var detail = (await client.GetFromJsonAsync<PeriodDetailResponse>("/periods/sandbox-casal", Web))!;
         Assert.True(detail.Card.QuickStart);
         Assert.Equal("Sandbox: casal", detail.Card.Name);
-        Assert.Equal(4, detail.Card.InitialPopulation); // o casal, o comerciante do mercado (#258) e o marceneiro da loja de móveis (#264)
+        Assert.Equal(7, detail.Card.InitialPopulation); // o casal, o comerciante do mercado (#258), o marceneiro da loja de móveis (#264) e os três vizinhos (#272)
         var definition = JsonNode.Parse(detail.PeriodDefinition.GetRawText())!.AsObject();
         definition["Seed"] = 90210; // a semente nova a cada criação, como o botão do menu faz
 
@@ -61,9 +61,9 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
 
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         var world = _factory.Services.GetRequiredService<WorldHost>().Current;
-        Assert.Equal(4, world.Npcs.Count); // o casal, o comerciante e o marceneiro (#264)
+        Assert.Equal(7, world.Npcs.Count); // o casal, o comerciante, o marceneiro (#264) e os vizinhos Helena, Marcos e Dona Lúcia (#272)
         Assert.Equal(world.Npcs[0].Spouse, world.Npcs[1].Id);
-        Assert.Equal(7, world.Buildings.Count); // o mercado, as três casas, o escritório e a escola (#263) e a loja de móveis (#264)
+        Assert.Equal(9, world.Buildings.Count); // o mercado, as cinco casas (#272: duas dos vizinhos), o escritório e a escola (#263) e a loja de móveis (#264)
         Assert.All(world.Buildings.Where(b => b.BuildingTypeId == -1), house => Assert.Equal(new LivingWorld.Domain.Cities.Buildings.BuildingShape(7, 6, 1), house.Shape));
         Assert.Equal(4, world.Workplaces.Count); // o mercado, o escritório e a escola (#263) e a loja de móveis (#264)
         Assert.Equal("sandbox-casal", world.PeriodId);

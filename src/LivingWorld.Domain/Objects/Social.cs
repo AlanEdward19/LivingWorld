@@ -34,7 +34,18 @@ public sealed record SocialCatalog(
 public sealed record SocialRules(
     int AdultYears, double ReachM, int CooldownMin, string InitiateNeed, double InitiateBelow, int CheckEveryMin, int HistoryHours,
     IReadOnlyDictionary<string, string> Texts, double SpouseAffection = 0, double SpouseTrust = 0, double ApproachM = 8,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialAccept? Call = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialAccept? Call = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRules? Visits = null);
+
+/// <summary>#272: as visitas de vizinhos como dado (<c>Social.rules.visits</c>). Quem ninguém conduz, em casa, acordado e com <c>Need</c> abaixo de <c>NeedBelow</c>, entre <c>FromHour</c> e <c>ToHour</c>, pode ir à casa de
+/// quem mora a até <c>MaxDistanceM</c> (porta a porta), onde há alguém em casa e a última conversa do par tem mais de <c>CooldownHours</c>: a chance por sondagem é <c>Want</c> (termos como os da aceitação, mais <c>mine.affection|trust</c>, o
+/// que o visitante sente). Chegando, toca a campainha: o morador (o jogador, por <c>RingWaitMin</c> minutos, se está em casa ou a até <c>AnswerReachM</c> da porta, ou o NPC, depois de <c>AnswerSec</c> segundos) recebe pela chance <c>Welcome</c> ou manda embora. Recebido, fica
+/// <c>StayMin</c> minutos e começa <c>StayInteraction</c>. Efeitos: <c>Welcomed</c>, <c>FirstImpression</c> (soma na primeira vez do par), <c>TurnedAway</c>, <c>Ignored</c>. <c>MinMood</c>: humor mínimo para sair.
+/// <c>Texts</c>: as frases (<c>doorbell</c>, <c>receive</c>, <c>send</c>, <c>ring</c>, <c>entered</c>, <c>left</c>, <c>gaveUp</c>, <c>welcomedAt</c>, <c>turnedAt</c>, <c>noOne</c>), com <c>{actor}</c> (quem visita) e <c>{target}</c>.</summary>
+public sealed record VisitRules(
+    int FromHour, int ToHour, string Need, double NeedBelow, double MinMood, int CooldownHours, double MaxDistanceM, double AnswerReachM, int RingWaitMin, int AnswerSec, int StayMin, string StayInteraction,
+    SocialAccept Want, SocialAccept Welcome, SocialEffects Welcomed, SocialEffects FirstImpression, SocialEffects TurnedAway, SocialEffects Ignored,
+    IReadOnlyDictionary<string, string> Texts);
 
 /// <summary>Uma categoria do menu (amigável, romântica, má...): <c>Name</c> é o que o jogador lê.</summary>
 public sealed record SocialCategory(string Id, string Name);

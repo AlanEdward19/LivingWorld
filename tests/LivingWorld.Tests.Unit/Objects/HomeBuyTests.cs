@@ -26,6 +26,7 @@ public class HomeBuyTests
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.DropOrphanStarts(root);
         if (!shop) { var all = root["Workplaces"]!.AsArray(); all.RemoveAt(all.Count - 1); }
         root["Seed"] = seed;
         edit?.Invoke(root);
@@ -406,6 +407,7 @@ public class HomeBuyTests
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.DropOrphanStarts(root);
         root["Seed"] = 2640;
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         world.UsePlayers(null);
@@ -522,7 +524,8 @@ public class HomeBuyTests
     {
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
         var households = root["AuthoredHouseholds"]!.AsArray();
-        while (households.Count > 2) households.RemoveAt(households.Count - 1); // o casal, o comerciante do mercado... e o marceneiro fica
+        while (households.Count > 2) households.RemoveAt(households.Count - 1); // o casal e o comerciante (#272: o resto, marceneiro e vizinhos, fica de fora como antes)
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.DropOrphanStarts(root);
         root["Seed"] = 2641;
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);

@@ -71,7 +71,12 @@ public static partial class PlayerInteractions
         foreach (var building in world.Buildings.OrderBy(b => b.Id.Value))
             if (floor == 0 && PlayerGround.DoorOf(building) is { } door && building.CompletedAtTick <= world.CurrentDate.TotalHours)
             {
-                if (at == door.Doorstep || at != door.Door && Chebyshev(at, door.Doorstep) <= DoorReachCells(world)) offers.Add(Offer("door", building.Id.Value, "", ["enter"], door.Door)); // #269: "Entrar" também a poucos passos da soleira
+                if (at == door.Doorstep || at != door.Door && Chebyshev(at, door.Doorstep) <= DoorReachCells(world)) // #269: "Entrar" também a poucos passos da soleira
+                {
+                    if (Visits.OthersHome(world, npc, building)) // #272: a casa de outra pessoa: toca a campainha (quem atende decide se abre)
+                        offers.Add(Offer("door", building.Id.Value, "", [RingVerb], door.Door) with { Uses = [new OfferUse(RingVerb, Visits.RingText(world), 0, null, false)] });
+                    else offers.Add(Offer("door", building.Id.Value, "", ["enter"], door.Door));
+                }
                 else if (at == door.Door) offers.Add(Offer("door", building.Id.Value, "", ["exit"], door.Doorstep));
             }
 
@@ -132,6 +137,7 @@ public static partial class PlayerInteractions
         }
         WorldOffers(world, npc, at, floor, inside, household, offers);
         CareerOffers(world, npc, at, inside, household, offers); // #263
+        VisitOffers(world, npc, offers); // #272
         FreightOffers(world, npc, at, offers); // #265
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
@@ -173,6 +179,8 @@ public static partial class PlayerInteractions
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         return (kind, verb) switch
         {
+            ("visit", _) => VisitAnswer(world, ctx, npc, offer, verb),
+            ("door", RingVerb) => RingDoor(world, ctx, npc, offer),
             ("door", _) => Walk(world, ctx, npc, offer),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),
             (_, "steal") => Steal(world, ctx, npc, offer, resourceId),

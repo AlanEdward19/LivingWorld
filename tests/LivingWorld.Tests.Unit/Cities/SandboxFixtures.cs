@@ -22,9 +22,31 @@ public static class SandboxFixtures
         var workplaces = root["Workplaces"]!.AsArray();
         workplaces.RemoveAt(workplaces.Count - 1); // a loja de móveis é o último local (tipo 4); o mercado, o escritório e a escola (#263) ficam
         var households = root["AuthoredHouseholds"]!.AsArray();
-        households.RemoveAt(households.Count - 1); // e o marceneiro, a última família
+        while (households.Count > 2) households.RemoveAt(households.Count - 1); // e o marceneiro e os vizinhos (#272): só o casal e o comerciante ficam
+        var starts = root["CareerStart"]!.AsArray();
+        foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena").ToList()) starts.Remove(start);
         var extends = root["CatalogExtends"]!.AsArray();
         foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
+        return root;
+    }
+
+    /// <summary>#272: o período traz também os três vizinhos (Helena, Marcos e Dona Lúcia, as famílias 4 e 5). Os testes de emprego, contas e dinheiro do casal, do comerciante e do marceneiro (#263, #264) querem o mundo de antes da
+    /// rodada 10: esta edição tira os vizinhos e o emprego deles, sem mudar mais nada.</summary>
+    public static JsonObject WithoutNeighbors(JsonObject root)
+    {
+        var households = root["AuthoredHouseholds"]!.AsArray();
+        while (households.Count > 3) households.RemoveAt(households.Count - 1);
+        var starts = root["CareerStart"]!.AsArray();
+        foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena").ToList()) starts.Remove(start);
+        return root;
+    }
+
+    /// <summary>#272: tira do <c>CareerStart</c> quem não mora mais nas famílias autoradas (os testes que cortam famílias por posição não precisam saber quem tinha emprego).</summary>
+    public static JsonObject DropOrphanStarts(JsonObject root)
+    {
+        if (root["CareerStart"] is not JsonArray starts) return root;
+        var names = root["AuthoredHouseholds"]!.AsArray().SelectMany(h => h!["Members"]!.AsArray()).Select(m => m!["Name"]!.ToString()).ToHashSet();
+        foreach (var start in starts.Where(n => !names.Contains(n!["Member"]!.ToString())).ToList()) starts.Remove(start);
         return root;
     }
 

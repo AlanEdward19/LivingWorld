@@ -17,7 +17,7 @@ public class Careers263Tests
 {
     private static (WorldState World, WorldClock Clock) Load(Action<JsonObject>? edit = null, ulong seed = 263)
     {
-        var root = SandboxFixtures.Parse();
+        var root = SandboxFixtures.WithoutNeighbors(SandboxFixtures.Parse()); // #272: o mundo do casal, do comerciante e do marceneiro; os vizinhos têm os próprios testes
         root["Seed"] = seed;
         edit?.Invoke(root);
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());

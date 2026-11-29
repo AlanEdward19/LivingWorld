@@ -78,6 +78,22 @@ public sealed class JobSearched
     public long InterviewAtMs { get; set; }
 }
 
+/// <summary>#272: uma visita em curso (esparsa; o NPC que visita, ninguém conduz): <see cref="Stage"/> é <c>walk</c> (anda até a porta), <c>ring</c> (toca a campainha e espera ser atendido), <c>inside</c> (é recebido) ou <c>leave</c>
+/// (volta para casa). <see cref="Seq"/> muda a cada fase: o evento agendado de uma fase velha é ignorado. <see cref="Asker"/> é o corpo que o jogador conduz e que foi avisado da campainha (nulo: atende um NPC).</summary>
+public sealed class VisitState
+{
+    public long Visitor { get; set; }
+    public long Host { get; set; }
+    public long Building { get; set; }
+    public long Home { get; set; }
+    public string Stage { get; set; } = "walk";
+    public long Seq { get; set; }
+    public long StartedMs { get; set; }
+    public long UntilMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Asker { get; set; }
+}
+
 /// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
 /// snapshot e do hash. Quem muda é o motor (turno, pagamento, conta); o cliente só mostra o que ele diz.</summary>
 public sealed class CareerLedger
@@ -90,6 +106,13 @@ public sealed class CareerLedger
 
     /// <summary>#268: quem desligou o livre-arbítrio do corpo (esparso, em ordem): o corpo conduzido sem ordem não se cuida sozinho. O padrão (ligado ou não) é do dado das necessidades.</summary>
     public List<long> FreeWillSet { get; set; } = [];
+
+    /// <summary>#272: as visitas de vizinhos em curso (nulo até a primeira: fora do snapshot e do hash) e o contador que numera cada fase.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<VisitState>? Visits { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long NextVisit { get; set; }
 
     public CareerJob? JobOf(long npc)
     {

@@ -25,7 +25,8 @@ public class HomeFreightTests
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
         var households = root["AuthoredHouseholds"]!.AsArray();
         households.RemoveAt(1); // sem o dono do mercado; ficam o casal e o marceneiro (quem entrega)
-        if (!maker) households.RemoveAt(households.Count - 1);
+        while (households.Count > (maker ? 2 : 1)) households.RemoveAt(households.Count - 1); // #272: sem os vizinhos (as famílias 4 e 5)
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.DropOrphanStarts(root);
         root["Seed"] = seed;
         edit?.Invoke(root);
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());

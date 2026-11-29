@@ -24,6 +24,7 @@ public class HomeFootprintTests
         var root = SandboxFixtures.Parse();
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.DropOrphanStarts(root);
         root["Seed"] = seed;
         edit?.Invoke(root);
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());

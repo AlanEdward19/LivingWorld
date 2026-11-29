@@ -328,6 +328,77 @@
           }
         }
       ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Helena",
+          "Appearance": { "SkinTone": 52, "HairTone": 70, "HairCurl": 48, "Build": 46, "EyeTone": 44, "FaceShape": 40, "Outfit": 3, "BodyFrame": 44 },
+          "Sex": "Female",
+          "AgeYears": 41,
+          "ProfessionId": 1,
+          "Spouse": 1,
+          "Skills": { "2": 26 },
+          "Personality": {
+            "Extroversion": 74,
+            "Agreeableness": 68,
+            "Conscientiousness": 60,
+            "EmotionalStability": 58,
+            "Openness": 62,
+            "Ambition": 44,
+            "Loyalty": 72,
+            "Altruism": 64,
+            "Impulsivity": 38,
+            "RiskAversion": 46
+          }
+        },
+        {
+          "Name": "Marcos",
+          "Appearance": { "SkinTone": 40, "HairTone": 28, "HairCurl": 22, "Build": 62, "EyeTone": 30, "FaceShape": 58, "Outfit": 4, "BodyFrame": 60 },
+          "Sex": "Male",
+          "AgeYears": 44,
+          "ProfessionId": 1,
+          "Spouse": 0,
+          "Skills": { "1": 16 },
+          "Personality": {
+            "Extroversion": 52,
+            "Agreeableness": 60,
+            "Conscientiousness": 70,
+            "EmotionalStability": 64,
+            "Openness": 48,
+            "Ambition": 58,
+            "Loyalty": 66,
+            "Altruism": 48,
+            "Impulsivity": 32,
+            "RiskAversion": 56
+          }
+        }
+      ]
+    },
+    {
+      "Settlement": "vila",
+      "Members": [
+        {
+          "Name": "Dona Lúcia",
+          "Appearance": { "SkinTone": 60, "HairTone": 92, "HairCurl": 54, "Build": 40, "EyeTone": 56, "FaceShape": 50, "Outfit": 0, "BodyFrame": 38 },
+          "Sex": "Female",
+          "AgeYears": 67,
+          "ProfessionId": 1,
+          "Personality": {
+            "Extroversion": 82,
+            "Agreeableness": 72,
+            "Conscientiousness": 54,
+            "EmotionalStability": 60,
+            "Openness": 58,
+            "Ambition": 30,
+            "Loyalty": 78,
+            "Altruism": 70,
+            "Impulsivity": 36,
+            "RiskAversion": 50
+          }
+        }
+      ]
     }
   ],
   "MaxLongevityYears": 90,
@@ -529,7 +600,9 @@
     }
   ],
   "CareerStart": [
-    { "Member": "Rafael", "Career": "escritorio", "Level": 0, "Employer": 1 }
+    { "Member": "Rafael", "Career": "escritorio", "Level": 0, "Employer": 1 },
+    { "Member": "Marcos", "Career": "escritorio", "Level": 0, "Employer": 1 },
+    { "Member": "Helena", "Career": "ensino", "Level": 0, "Employer": 2 }
   ],
   "Cities": [
     {
