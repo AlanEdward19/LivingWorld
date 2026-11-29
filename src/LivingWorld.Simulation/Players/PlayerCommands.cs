@@ -37,6 +37,7 @@ public static class PlayerCommands
         if (string.IsNullOrWhiteSpace(playerId)) return Result<Unit>.Fail("playerId: obrigatório");
         var npc = world.FindNpc(npcId);
         if (npc is null || !npc.IsAlive) return Result<Unit>.Fail($"{NotFound} NPC ausente ou morto");
+        if (npc.ControllerId == playerId) return Result<Unit>.Ok(Unit.Value); // #271: reconectar com a mesma identidade recupera o corpo (a sessão caiu sem sair)
         if (npc.ControllerId is not null) return Result<Unit>.Fail($"{Conflict} NPC já tem controlador");
         if (ControlledBy(world, playerId) is not null) return Result<Unit>.Fail($"{Conflict} jogador já controla outro NPC");
 
@@ -255,6 +256,19 @@ public static class PlayerCommands
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (PossessedByPower(world, npc) is { } taken) return taken;
         return PlayerCombat.Guard(world, npc, guard);
+    }
+
+    /// <summary>#271: a sessão do jogador morreu (o hospedeiro ficou sem sinal dele pelo prazo do cenário): o corpo volta à vontade do motor, na casa e no
+    /// trabalho dele, como na troca de corpo e no sair que mantém a vida; nunca some. Quem reconecta com a mesma identidade o encarna de novo.</summary>
+    public static Result<Npc> ReleaseDead(WorldState world, TickContext ctx, string playerId)
+    {
+        var npc = ControlledBy(world, playerId);
+        if (npc is null) return Result<Npc>.Fail($"{NotFound} jogador não controla nenhum NPC");
+        PossessionWill.Release(world, npc, ctx.CurrentTick);
+        PossessionContest.End(world, npc, ctx.CurrentTick);
+        npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        npc.ReleaseController();
+        return Result<Npc>.Ok(npc);
     }
 
     /// <summary>Logout: o NPC some pelo mesmo caminho do NPC do motor que some (<see cref="Disappearance"/>). Quem estava preso na

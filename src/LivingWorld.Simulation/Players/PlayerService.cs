@@ -21,7 +21,7 @@ namespace LivingWorld.Simulation.Players;
 /// <see cref="PlayerCommandRecord.SampleNumber"/>, <see cref="PlayerCommandRecord.Filter"/>, <see cref="PlayerCommandRecord.Count"/>);
 /// <see cref="Create"/> é entrar como um dos candidatos dela (<see cref="PlayerCommandRecord.NpcId"/>).
 /// AD-197t: <see cref="Character"/> é montar a pessoa no criador (<see cref="PlayerCommandRecord.Spec"/>: tudo o que o jogador escolheu).
-public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go }
+public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release }
 
 
 /// <summary>Um comando de jogador, no instante do mundo em que foi aplicado (antes do tick seguinte rodar), em milissegundos
@@ -264,6 +264,14 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     public static IReadOnlyList<InteractionOffer>? Reach(WorldState world, string playerId) =>
         PlayerCommands.ControlledBy(world, playerId) is { } npc ? PlayerInteractions.Offers(world, npc) : null;
 
+    /// <summary>#271: o hospedeiro deu a sessão por morta: solta o corpo (ver <see cref="PlayerCommands.ReleaseDead"/>); entra no registro como <c>Release</c>.</summary>
+    public Result<Npc> ReleaseDead(WorldState world, string playerId)
+    {
+        var result = PlayerCommands.ReleaseDead(world, Context(world), playerId);
+        if (result.IsSuccess) Record(world, playerId, PlayerCommandKind.Release, result.Value!.Id.Value);
+        return result;
+    }
+
     /// <summary>AD-197f: convencer a pessoa possuída a ceder (posse comum).</summary>
     public Result<Unit> Persuade(WorldState world, string playerId)
     {
@@ -387,6 +395,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Jump => service.Jump(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
+                PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ
                 PlayerCommandKind.Dodge => service.Guard(world, record.PlayerId, CombatGuard.Dodge).IsSuccess,
                 PlayerCommandKind.Block => service.Guard(world, record.PlayerId, CombatGuard.Block).IsSuccess,

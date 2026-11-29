@@ -232,8 +232,14 @@ public static class ObjectUsage
     }
 
     /// <summary>#261: os minutos de mundo que o uso levaria para esta pessoa agora (o rótulo da roda bate com o relógio: com <c>untilFull</c> é o que falta para encher, não o teto do catálogo).</summary>
-    public static int PlannedMinutes(WorldState world, Npc npc, ObjectUseDef use) =>
-        (int)Math.Max(1, (DurationMs(world, npc, use, world.CurrentDate.TotalMilliseconds) + MinuteMs - 1) / MinuteMs);
+    public static int PlannedMinutes(WorldState world, Npc npc, ObjectUseDef use)
+    {
+        // #271: dormir recupera aos poucos e acaba descansado (não nos 480 min do catálogo): o rótulo diz o que falta para descansar, no teto do catálogo de ações
+        if (use.Action == (int)ActionType.Sleep && npc.SleepRecoverPerHour > 0 && HomeLife.Value(world, npc, "sleep", world.CurrentDate.TotalMilliseconds) is { } sleep
+            && ObjectUse.RestedLevel(world, npc) - sleep is > 0 and var missing)
+            return (int)Math.Clamp(Math.Ceiling(missing / npc.SleepRecoverPerHour * 60.0), 1, Math.Max(use.DurationMin, 10 * 60));
+        return (int)Math.Max(1, (DurationMs(world, npc, use, world.CurrentDate.TotalMilliseconds) + MinuteMs - 1) / MinuteMs);
+    }
 
     /// <summary>Quanto o uso dura: o do catálogo, ou — com <c>untilFull</c> — o que a necessidade leva para encher (no máximo o do catálogo, no mínimo um minuto).</summary>
     private static long DurationMs(WorldState world, Npc npc, ObjectUseDef use, long now)
@@ -292,6 +298,8 @@ public static class ObjectUsage
         double rate = MoodMechanic.UseRate(world, npc, toMs); // #262: o humor muda o rendimento (só do que sobe)
         foreach (var effect in use.Effects)
             HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours * (effect.PerHour > 0 ? rate : 1), toMs);
+        if (use.Practice is { } practice)
+            foreach (var p in practice) npc.GainSkill(new LivingWorld.Domain.Population.Skills.SkillType(p.Skill), p.PerHour * hours, 100); // #271: ler e estudar exercitam a habilidade (o dado diz qual e quanto)
         if (world.Careers is not null) LivingWorld.Simulation.Careers.CareerWork.Meter(world, npc, use, hours); // #263: o uso mede a conta de água
     }
 
@@ -356,7 +364,7 @@ public static class ObjectUsage
     /// <summary>A pessoa que ninguém conduz cuida de si: com a necessidade do catálogo abaixo do limite (mais <paramref name="margin"/>: quem vai dormir passa no vaso
     /// antes), em casa e à toa, escolhe a necessidade mais urgente e, para ela, o uso que mais a sobe entre os objetos livres da casa, e vai usá-lo. Mesmo catálogo e
     /// mesma regra do jogador. Verdadeiro se começou um uso.</summary>
-    public static bool TryCare(WorldState world, TickContext ctx, Npc npc, double margin = 0)
+    public static bool TryCare(WorldState world, TickContext ctx, Npc npc, double margin = 0, IReadOnlyDictionary<string, double>? before = null)
     {
         if (npc.ControllerId is not null || npc.ExtraNeeds is null || HomeLife.Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
         if (HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household || npc.CurrentLocation != household.Location) return false;
@@ -367,13 +375,13 @@ public static class ObjectUsage
         // #261: à toa, a pessoa procura o que a atende já abaixo de SeekBelow (não só quando urgente) e, para variar a rotina, escolhe entre as duas necessidades mais
         // baixas e entre os usos que mais a sobem com o sorteio semeado do mundo (peso = o quanto falta), em vez de sempre o mesmo
         var rng = world.Rng.OneShot($"care-{npc.Id.Value}-{now}");
-        var order = needs.Needs.Select(d => (Def: d, Gap: (margin > 0 ? d.UrgentBelow + margin : d.SeekBelow ?? d.UrgentBelow) - (HomeLife.Value(world, npc, d.Id, now) ?? d.Start))).Where(x => x.Gap > 0)
+        var order = needs.Needs.Select(d => (Def: d, Gap: (before is not null && before.TryGetValue(d.Id, out var bedLevel) ? bedLevel : margin > 0 ? d.UrgentBelow + margin : d.SeekBelow ?? d.UrgentBelow) - (HomeLife.Value(world, npc, d.Id, now) ?? d.Start))).Where(x => x.Gap > 0)
             .OrderByDescending(x => x.Gap * (0.75 + 0.5 * rng.NextDouble())).ThenBy(x => x.Def.Id, StringComparer.Ordinal).ToList();
         foreach (var (def, _) in order)
         {
             // o uso que mais sobe a necessidade de uma vez (taxa × duração, limitado ao que falta para encher), não o de taxa maior mas que dura dois minutos
             double missing = 100 - (HomeLife.Value(world, npc, def.Id, now) ?? def.Start);
-            bool pressing = (HomeLife.Value(world, npc, def.Id, now) ?? def.Start) < def.UrgentBelow + margin; // só procurando (acima do urgente): nada que gaste da despensa (ninguém come refeição por tédio)
+            bool pressing = (HomeLife.Value(world, npc, def.Id, now) ?? def.Start) < def.UrgentBelow + margin || before?.ContainsKey(def.Id) == true; // #271: o que o dado manda fazer antes de deitar vale como pedido, não como tédio (só procurando, acima do urgente, nada gasta da despensa)
             var options = new List<(double Rate, int Piece, string Use)>();
             for (int i = 0; i < pieces.Count; i++)
             {

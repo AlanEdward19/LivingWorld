@@ -119,7 +119,9 @@ public static class CareerLoader
         }
 
         bool freeWillGoes = o["freeWillGoes"] is JsonValue fg && fg.TryGetValue(out bool fgo) && fgo; // playtest 7
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes));
+        double alarm = 0; // #271: o despertador (horas antes da hora de sair)
+        if (o["alarmLeadHours"] is not null && (!Number(o["alarmLeadHours"], out alarm) || alarm is < 0 or > 12)) return Result<CareerRules>.Fail("Careers.rules.alarmLeadHours: horas de 0 a 12");
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm));
     }
 
     private static Result<CareerDef> ParseCareer(JsonNode? node, string at, Func<string, bool> knownNeed)

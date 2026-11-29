@@ -23,12 +23,12 @@ func record(text: String) -> void:
 
 ## `event` marca aviso de acontecimento do mundo (o modo jogador limpa esses; os avisos do motor ao jogador ficam).
 func push(text: String, event: bool = false, hold: float = 0.0) -> void:
-	history.append(text)
-	for item in _items: # #222: o mesmo aviso ainda na tela não se repete; só renova
+	for item in _items: # #222: o mesmo aviso ainda na tela não se repete; só renova. #271: nem entra de novo no histórico ("Contratado" aparecia duas vezes: o aviso e o aviso segurado)
 		if is_instance_valid(item.label) and item.label.text == "• " + text:
 			item.born = _clock
 			item.life = maxf(float(item.get("life", LIFETIME)), LIFETIME + hold)
 			return
+	history.append(text)
 	var label := Label.new()
 	label.text = "• " + text
 	label.add_theme_color_override("font_color", Color("ffe9a6") if not compact else Color(1, 1, 1, 0.9))

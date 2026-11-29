@@ -12,6 +12,7 @@ const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const AnimationCatalog := preload("res://Scenes/animation_catalog.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
+const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
 const SOCIAL_SIDE := 0.6 ## células: quanto o corpo que ninguém conduz fica ao lado do outro quando os dois caem na mesma célula (0,9 m)
 
 ## #222: a parede tem a altura do andar (o motor diz os metros); antes 0,9 unidade = 1,35 m, mais baixa que uma pessoa
@@ -914,6 +915,8 @@ func set_occupants(occupants: Array) -> void:
 		var id: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
 		wanted[id] = occupant
 		if id == guided_id:
+			if _adopted != null and is_instance_valid(_adopted):
+				_apply_thought(_adopted, occupant) # #271: o balão do corpo do jogador também vem do motor
 			continue # #249: é o corpo do jogador, adotado: já é a figura do mundo, a casa não faz outra
 		var cell: Vector2i = origin + Vector2i(int(occupant.localCell.x), int(occupant.localCell.y))
 		var level: int = int(occupant.floor.value) if occupant.floor is Dictionary else int(occupant.floor)
@@ -928,6 +931,7 @@ func set_occupants(occupants: Array) -> void:
 		if actor.action != action or actor.use_pose != String(use.pose):
 			actor.set_action(action, _labels, String(use.pose))
 		actor.enable_bed(not use.active) # a cama do catálogo substitui a do NPC
+		_apply_thought(actor, occupant)
 		if actor.driven: # #226: o corpo do jogador anda pela posição fina (colisão nos painéis); a célula do motor só corrige o andar
 			actor.position.y = level * Grid.floor_height()
 		else:
@@ -940,6 +944,21 @@ func set_occupants(occupants: Array) -> void:
 			occupant_nodes[id].free()
 			occupant_nodes.erase(id)
 	_apply_occupant_visibility()
+
+
+## #271: o balão sobre a cabeça: o que o motor diz que a pessoa faz (`thought`: uso, conversa, "ir até"; sem tarefa, o rótulo que o motor serve para a ação, fora o "à toa") e o humor
+## (`mood`: emoção dominante do catálogo). Nada é decidido aqui: sem o que dizer o balão some.
+func _apply_thought(actor: Node3D, occupant: Dictionary) -> void:
+	if not actor.has_method("set_thought"):
+		return
+	var text := String(occupant.get("thought", "")) if occupant.get("thought") != null else ""
+	if text == "" and occupant.get("action") != null and _labels != null and int(occupant.action) != IDLE_ACTION:
+		text = _labels.label_for(int(occupant.action))
+	var mood: Variant = occupant.get("mood")
+	if mood is Dictionary:
+		actor.set_thought(text, String(mood.get("name", "")), String(mood.get("color", "")) if mood.get("color") != null else "")
+	else:
+		actor.set_thought(text)
 
 
 ## #259: o ocupante numa interação social (o motor diz com quem, o gesto, a fase e quem começou): vira-se para o outro, fica ao lado dele (quem começou, se

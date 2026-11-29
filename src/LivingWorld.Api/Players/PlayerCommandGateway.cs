@@ -59,6 +59,43 @@ public sealed partial class PlayerCommandGateway(
 
     public PlayerLogStore Log => log;
 
+    /// <summary>#271: quem está vivo do outro lado (canal aberto ou pedido recente). Trocável nos testes para um relógio falso.</summary>
+    public PlayerPresence Presence { get; set; } = new(TimeProvider.System);
+
+    /// <summary>O relógio real do hospedeiro (nunca do motor); os testes põem um falso.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    private DateTimeOffset _lastDeadCheck;
+
+    /// <summary>#271: solta o corpo de quem passou do prazo do cenário sem sinal (<c>Players.SessionDeadAfterSeconds</c>); chamado a cada ciclo do laço,
+    /// no máximo uma vez por segundo real. Quem solta é o comando <c>Release</c> do motor (registrado e reproduzível). Devolve quantos soltou.
+    /// A chamada que aplica a trava do mundo é do chamador (o laço já a tem).</summary>
+    public int ReleaseDeadSessions()
+    {
+        var world = host.Current;
+        if (world.Players.SessionDeadAfterSeconds is not { } seconds) return 0;
+        var clock = Clock.GetUtcNow();
+        if ((clock - _lastDeadCheck).Duration() < TimeSpan.FromSeconds(1)) return 0; // no máximo uma conferência por segundo real
+        _lastDeadCheck = clock;
+        var controllers = new List<string>();
+        foreach (var npc in world.Npcs)
+            if (npc.IsAlive && npc.ControllerId is { } id) controllers.Add(id);
+        if (controllers.Count == 0) return 0;
+        int released = 0;
+        var dead = Presence.Dead(controllers, TimeSpan.FromSeconds(seconds));
+        if (dead.Count == 0) return 0;
+        log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+        int recorded = players.Log.Count;
+        foreach (string id in dead)
+            if (players.ReleaseDead(world, id).IsSuccess)
+            {
+                released++;
+                Presence.Forget(id);
+            }
+        foreach (var record in players.Log.Since(recorded)) log.Append(record);
+        return released;
+    }
+
     /// <summary>#240: a pausa de popup (pedido do jogador que joga sozinho). O laço não roda tick enquanto ela vale; os comandos do popup
     /// continuam aceitos (só a pausa do admin recusa). Trocável nos testes para um relógio falso.</summary>
     public PopupHold Hold { get; set; } = new(TimeProvider.System);
@@ -94,6 +131,7 @@ public sealed partial class PlayerCommandGateway(
 
     public PlayerReply Execute(string playerId, PlayerCommandRequest command)
     {
+        Presence.Touch(playerId); // #271: todo comando é sinal de vida (o do incarnate traz o id no corpo, não na rota)
         lock (library.Gate)
         {
             if (EnforcePause && simulation.IsPaused) return new PlayerReply(StatusCodes.Status409Conflict, null, PausedError);

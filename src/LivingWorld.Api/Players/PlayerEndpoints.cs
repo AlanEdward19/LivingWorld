@@ -38,6 +38,9 @@ public sealed record PlayerCreateRequest(Guid CityId, long NpcId, long Sample);
 /// <summary>Sessão nova (ADR-0048): <c>Authorization: Bearer {SessionToken}</c> nas rotas e no canal do jogador.</summary>
 public sealed record SessionResponse(string SessionToken, string PlayerId);
 
+/// <summary>#271: pedido opcional de <c>POST /sessions</c> no modo local: a identidade que o cliente guardou.</summary>
+public sealed record SessionRequest(string? PlayerId);
+
 /// <summary>Fase 25: <c>POST /sessions</c> (200) emite a sessão do jogador (ADR-0048, AD-197a). <c>POST /players/{npcId}/incarnate</c>
 /// (200, 401, 403, 404, 409), <c>POST /players/{playerId}/action</c> (200, 400, 401, 403, 404, 409) e
 /// <c>POST /players/{playerId}/logout</c> (200, 401, 403, 404, 409). Com token, o jogador vem da sessão: token inválido 401,
@@ -48,9 +51,21 @@ public static class PlayerEndpoints
 {
     public static void MapPlayerEndpoints(this WebApplication app, PlayerCommandGateway gateway, PlayerSessionTokens tokens, PlayerAuthPolicy policy)
     {
-        app.MapPost("/sessions", () =>
+        app.MapPost("/sessions", async (HttpContext http) =>
         {
-            var session = tokens.Create();
+            // #271: no modo local (token não exigido: só a própria máquina chega) o cliente pode pedir a identidade que guardou entre execuções, para reconectar ao mesmo corpo
+            string? wanted = null;
+            if (!policy.Required && http.Request.ContentLength is > 0)
+            {
+                try
+                {
+                    var asked = await http.Request.ReadFromJsonAsync<SessionRequest>();
+                    if (asked?.PlayerId is { Length: > 0 and <= 64 } id && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) wanted = id;
+                }
+                catch (JsonException) { }
+            }
+
+            var session = tokens.Create(wanted);
             return Results.Ok(new SessionResponse(session.Token, session.PlayerId));
         });
 

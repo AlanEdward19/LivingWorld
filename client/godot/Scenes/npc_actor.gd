@@ -597,6 +597,7 @@ func set_far(value: bool) -> void:
 	if far_lod == value:
 		return
 	far_lod = value
+	_refresh_thought()
 	_sync_rig()
 	for limb in _arms + _legs:
 		limb.visible = not value
@@ -611,6 +612,7 @@ func set_bubble(value: bool) -> void:
 	if bubble == value:
 		return
 	bubble = value
+	_refresh_thought()
 	_sync_rig()
 	_body.visible = not value
 	for leg in _legs:
@@ -716,6 +718,57 @@ var is_self := false
 ## AD-197r: na 1ª pessoa a câmera fica na altura dos olhos, dentro da cabeça: a própria cabeça (e o chapéu) não se desenha.
 func set_first_person(on: bool) -> void:
 	_head.visible = not on
+	_first_person = on
+	_refresh_thought()
+
+
+## #271: o balão sobre a cabeça. O motor diz o que a pessoa faz ou vai fazer (`thought`: o uso do catálogo, a conversa, o "ir até") e o humor (emoção dominante do catálogo:
+## nome e cor); o cliente só desenha, sem regra própria. Um Label3D de tamanho fixo na tela por linha, criado só para quem tem o que dizer e refeito só quando o texto muda.
+const THOUGHT_FONT := 20
+const THOUGHT_HEIGHT := 1.8
+const THOUGHT_LINE_PX := 26.0 ## pixels de texto entre a linha da ação e a do humor
+var thought_text := ""
+var mood_text := ""
+var mood_color := ""
+var _first_person := false
+var _thought: Label3D
+var _mood_tag: Label3D
+
+
+func set_thought(text: String, mood_name: String = "", color_hex: String = "") -> void:
+	if text == thought_text and mood_name == mood_text and color_hex == mood_color:
+		return
+	thought_text = text
+	mood_text = mood_name
+	mood_color = color_hex
+	if text != "":
+		if _thought == null:
+			_thought = _thought_label(THOUGHT_HEIGHT, Color("ffffff"))
+		_thought.text = text
+	if mood_name != "":
+		if _mood_tag == null:
+			_mood_tag = _thought_label(THOUGHT_HEIGHT, Color.WHITE)
+		_mood_tag.text = "● " + mood_name
+		_mood_tag.modulate = Color(color_hex) if color_hex != "" else Color("d8d8d8")
+		_mood_tag.offset = Vector2(0, -THOUGHT_LINE_PX if text != "" else 0.0)
+	_refresh_thought()
+
+
+func _thought_label(height: float, color: Color) -> Label3D:
+	var label := _text(Vector3(0, height, 0), THOUGHT_FONT, color)
+	label.fixed_size = true
+	label.pixel_size = NAME_PIXEL_SIZE
+	label.outline_size = 8
+	label.no_depth_test = false
+	return label
+
+
+func _refresh_thought() -> void:
+	var shown := not bubble and not far_lod and not _first_person and not labels_muted
+	if _thought != null:
+		_thought.visible = shown and thought_text != ""
+	if _mood_tag != null:
+		_mood_tag.visible = shown and mood_text != ""
 
 
 func set_self(value: bool) -> void:

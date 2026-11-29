@@ -639,7 +639,7 @@ func enter_as_new(city_id: String, id: int, sample: int, name: String) -> String
 func _ensure_session() -> void:
 	if not session_enabled or has_session:
 		return
-	var session: Dictionary = await api.create_session()
+	var session: Dictionary = await api.create_session(player_id)
 	if not session.ok:
 		return
 	has_session = true
@@ -839,6 +839,42 @@ func refresh_body_now() -> void:
 	await _refresh_body(0.0)
 
 
+var actor_of: Callable = func(_id: int) -> Node3D: return null ## #271: o app liga: o desenho da pessoa pelo id (na rua ou dentro da casa)
+const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
+const BALLOON_MATES := 3 ## quantas pessoas da casa recebem balão (a ficha de cada uma é lida junto com a do corpo)
+var _mates_pending := false
+
+
+## #271: o balão sobre a cabeça: o texto do motor (`thought`: uso, conversa, "ir até"; sem tarefa, o rótulo que o motor serve para a ação, fora o "à toa") e o humor (`mood`:
+## nome e cor da emoção dominante do catálogo). O cliente só desenha.
+func _balloon_for(id: int, body: Dictionary) -> void:
+	var actor: Node3D = actor_of.call(id)
+	if actor == null or not is_instance_valid(actor) or not actor.has_method("set_thought"):
+		return
+	var text := String(body.get("thought", "")) if body.get("thought") != null else ""
+	if text == "" and labels != null and body.get("currentAction") != null and int(body.currentAction) != IDLE_ACTION:
+		text = labels.label_for(int(body.currentAction))
+	var mood: Variant = body.get("mood")
+	if mood is Dictionary and String(mood.get("emotionName", "")) != "":
+		actor.set_thought(text, String(mood.emotionName), String(mood.get("color", "")) if mood.get("color") != null else "")
+	else:
+		actor.set_thought(text)
+
+
+func _balloon_mates() -> void:
+	if _mates_pending or housemates.is_empty():
+		return
+	_mates_pending = true
+	var mine := npc_id
+	for mate in housemates.slice(0, BALLOON_MATES):
+		var response: Dictionary = await api.npc_detail(int(mate.id))
+		if not is_active or mine != npc_id:
+			break
+		if response.ok and response.body is Dictionary:
+			_balloon_for(int(mate.id), response.body)
+	_mates_pending = false
+
+
 ## #222: as barras do corpo (saúde, fome, sede, sono) pela ficha do motor, a cada BODY_EVERY s, só no modo jogador.
 func _refresh_body(delta: float) -> void:
 	_body_clock += delta
@@ -857,6 +893,8 @@ func _refresh_body(delta: float) -> void:
 			action = labels.label_for(int(body.currentAction))
 		frame.set_body(npc_name, action, body)
 		sheet_read.emit(body)
+		_balloon_for(npc_id, body) # #271: o balão do corpo (o que o motor diz que faz e o humor)
+		_balloon_mates()
 		if not _ended_use.is_empty() and not busy.active(): # #260: o uso acabou sozinho: avisa com o que ficou
 			warning.emit(finish_text(String(_ended_use.label), String(_ended_use.need), body))
 			_ended_use = {}
@@ -898,8 +936,9 @@ func _note_career(view: Variant) -> void:
 				if String(notice.get("kind", "")) in stop_kinds:
 					_slow_for_shift() # #246/#267: a 300× a hora do turno passava em 12 s e o corpo faltava; o tempo desce à primeira velocidade do motor (também a conta que vence e quem chega)
 				if String(notice.get("kind", "")) in hold_kinds:
-					held_warning.emit(text) # #270: "Não foi dessa vez", "Faltou ao trabalho": ficam na tela até dar para ler
-				warning.emit(text)
+					held_warning.emit(text) # #270: "Não foi dessa vez", "Faltou ao trabalho": ficam na tela até dar para ler (#271: só o aviso segurado, não também o comum)
+				else:
+					warning.emit(text)
 	_career_primed = true
 	if read_the_paper and was_primed and view.get("listings") is Array:
 		if _show_vacancies_hook.is_valid():

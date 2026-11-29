@@ -68,3 +68,6 @@ catálogo que o uso durou: comer à mesa sem fome dura um minuto e não rende mo
 livre-arbítrio ligado (padrão do dado; `career.freeWill`, comando `interact will freewill:on|off`) e sem ordem do jogador, se cuida sozinho (`ObjectUsage.TryCritical`: usa o móvel da casa que mais sobe a necessidade).
 ## #270: aspiração que fecha em 3 dias (AD-240)
 Marcos de aspiração em 20/50/100 pontos (antes 30/80/150; `wishPoints` 10): o casal que só vive (sem o jogador mandar) já cumpre desejos e cruza o primeiro marco em 72 h (`Playtest7Tests`).
+
+## #271: balão sobre a cabeça (AD-242)
+A ficha do NPC (`/npcs/{id}`) traz `thought` (`PlayerTasks.ThoughtOf`) e o HUD (`player_hud._balloon_for`, a cada 2 s) o aplica ao corpo e às pessoas da casa, na rua ou dentro (`actor_of`); o ocupante do interior (`InteriorOccupant`) também traz `thought` (o que o motor diz que faz: `PlayerTasks.Of`, uso, conversa ou "Indo: ...") e `mood` {name, icon, color} (a emoção dominante do catálogo). `npc_actor.set_thought` desenha duas linhas de tamanho fixo (texto e "● Humor" na cor do catálogo), só para quem tem o que dizer e só quando o texto muda; some de longe, na 1ª pessoa e sem o que dizer. Sem tarefa, o texto é o rótulo que o motor serve para a ação (à toa não leva balão).

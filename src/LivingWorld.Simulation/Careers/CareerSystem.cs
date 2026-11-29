@@ -37,6 +37,7 @@ public sealed class CareerSystem : ISimulationSystem
             if (job.ReturnMs > 0) { CareerWork.ApplyAway(world, npc, job, level, nowMs, nowMs); continue; } // #270: o turno em curso dá fome, bexiga e pausas hora a hora
             if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day) continue;
             int leave = CareerWork.LeaveHour(world, npc, def, level, job.Employer);
+            if (catalog.Rules.AlarmLeadHours > 0 && hod == leave - catalog.Rules.AlarmLeadHours) CareerWork.Alarm(world, ctx, npc, level, nowMs); // #271: o despertador (dado) acorda quem dorme a tempo de se arrumar e sair
             if (npc.ControllerId is not null)
             {
                 if (hod == leave - catalog.Rules.NoticeLeadHours && catalog.Rules.NoticeLeadHours > 0)

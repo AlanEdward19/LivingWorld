@@ -199,7 +199,19 @@ public static class HomeLifeLoader
             {
                 if (!Number(bt["fromHour"], out var from) || !Number(bt["toHour"], out var to) || !Number(bt["sleepBelow"], out var sleepBelow) || from is < 0 or > 23 || to is < 0 or > 23 || sleepBelow is < 0 or > 100)
                     return Result<NeedCatalog?>.Fail("NeedCritical.bedtime: {fromHour 0-23, toHour 0-23, sleepBelow 0-100}");
-                bedtime = new NeedBedtime((int)from, (int)to, sleepBelow);
+                Dictionary<string, double>? before = null;
+                if (bt["before"] is JsonObject bf)
+                {
+                    before = [];
+                    foreach (var (key, value) in bf.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                    {
+                        if (key == "sleep" || !(NeedIds.IsBuiltin(key) || needs.Any(n => n.Id == key)) || !Number(value, out var level) || level is < 0 or > 100)
+                            return Result<NeedCatalog?>.Fail($"NeedCritical.bedtime.before.{key}: necessidade conhecida (menos o sono) com nível de 0 a 100");
+                        before[key] = level;
+                    }
+                }
+
+                bedtime = new NeedBedtime((int)from, (int)to, sleepBelow, before);
             }
 
             Dictionary<string, double>? seek = null;
@@ -300,11 +312,24 @@ public static class HomeLifeLoader
                 }
             }
 
+            List<UsePractice>? practice = null; // #271: o uso exercita uma habilidade
+            if (o["practice"] is not null)
+            {
+                if (o["practice"] is not JsonArray pr) return Fail($"{path}.practice: precisa ser uma lista");
+                practice = [];
+                for (int c = 0; c < pr.Count; c++)
+                {
+                    if (pr[c] is not JsonObject po || !Number(po["skill"], out var skill) || skill < 0 || !Number(po["perHour"], out var pph) || pph is <= 0 or > 100)
+                        return Fail($"{path}.practice[{c}]: {{skill, perHour}} com a habilidade do cenário e pontos por hora de 0 a 100");
+                    practice.Add(new UsePractice((int)skill, pph));
+                }
+            }
+
             string? toggle = null;
             if (o["toggle"] is not null && (!Text(o["toggle"], out toggle) || !ToggleKinds.Contains(toggle))) return Fail($"{path}.toggle: use {string.Join("|", ToggleKinds)}");
-            if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
+            if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
             bool hidden = o["hidden"] is JsonValue hv && hv.TryGetValue(out bool h) && h;
-            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle));
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice));
         }
 
         return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);

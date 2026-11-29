@@ -963,6 +963,81 @@
    }
   },
   {
+   "id": "bathtub",
+   "name": "Banheira",
+   "category": "appliance",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.733,
+      0.5,
+      0.4
+     ],
+     "offset": [
+      0,
+      0.25,
+      0
+     ],
+     "color": "f1f1ee"
+    }
+   ],
+   "usePoints": [],
+   "rooms": [
+    "banheiro"
+   ],
+   "uses": [
+    {
+     "id": "bath",
+     "name": "Tomar banho de banheira",
+     "durationMin": 40,
+     "effects": [
+      {
+       "need": "hygiene",
+       "perHour": 160
+      },
+      {
+       "need": "fun",
+       "perHour": 30
+      }
+     ],
+     "consumes": [
+      {
+       "resource": 2,
+       "quantity": 6
+      }
+     ],
+     "pose": "shower",
+     "poseFallback": "work",
+     "slot": [
+      0,
+      0.3
+     ],
+     "facing": 180,
+     "untilFull": "hygiene"
+    }
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "model": {
+    "kind": "bathtub",
+    "sizeM": [
+     1.1,
+     0.7,
+     0.55
+    ],
+    "align": "back",
+    "style": {
+     "ceramic": "f1f1ee",
+     "metal": "c9ccd1",
+     "water": "8fc3df"
+    }
+   }
+  },
+  {
    "id": "tv",
    "name": "Televisão",
    "category": "appliance",
@@ -1278,7 +1353,7 @@
   "quietWithFreeWill": true,
   "wakeForCritical": true,
   "seek": { "hunger": 45, "thirst": 40, "bladder": 40, "hygiene": 50 },
-  "bedtime": {"fromHour": 22, "toHour": 6, "sleepBelow": 60},
+  "bedtime": {"fromHour": 22, "toHour": 6, "sleepBelow": 60, "before": {"bladder": 65, "hygiene": 60}},
   "texts": {
    "hunger": "Você está com muita fome",
    "thirst": "Você está com muita sede",

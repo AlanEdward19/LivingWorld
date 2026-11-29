@@ -155,12 +155,27 @@ public static class CriticalNeeds
             }
 
         // #270: a hora de deitar (dado): o corpo livre vai à cama pela rotina da noite, sem esperar o sono ficar crítico
+        // #271: antes de deitar passa pelo que o dado manda (bedtime.before: vaso, banho) se está abaixo do nível, na fila, e o sono por último
         if (started == 0 && rules.Bedtime is { } bed && InBedtime(world, bed, nowMs) && npc.CurrentAction != ActionType.Sleep
-            && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < bed.SleepBelow && ObjectUsage.TryCritical(world, ctx, npc, "sleep") is { } bedUse)
+            && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < bed.SleepBelow)
         {
-            ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} foi dormir: {bedUse}.", 0, null, catalog.Rules.NoticeKeep);
-            world.CareersChanged();
-            started++;
+            int before = 0;
+            if (bed.Before is { } beforeBed)
+                foreach (var (id, level) in beforeBed.OrderBy(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) - kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= level || before >= rules.QueueMax - 1 || ObjectUsage.TryCritical(world, ctx, npc, id, queue: before > 0) is not { } beforeUse) continue;
+                    ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si antes de deitar: {beforeUse}.", 0, null, catalog.Rules.NoticeKeep);
+                    before++;
+                }
+
+            if (ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
+            {
+                ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} foi dormir: {bedUse}.", 0, null, catalog.Rules.NoticeKeep);
+                before++;
+            }
+
+            if (before > 0) world.CareersChanged();
+            started += before;
         }
 
         return started > 0;

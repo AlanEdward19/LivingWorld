@@ -88,6 +88,12 @@ public sealed record PlayerRules
 
     [System.Text.Json.Serialization.JsonIgnore] public bool KeepsLifeOnLogout => LogoutKeepsLife ?? false;
 
+    /// <summary>#271: por quantos segundos REAIS o hospedeiro espera um jogador sem canal aberto nem pedido antes de dar a sessão por morta e soltar o corpo
+    /// (<see cref="PlayerCommandKind.Release"/>): fechar o cliente sem sair, queda ou kill não prende a pessoa. Dado do cenário; ausente = nunca solta. O relógio é do
+    /// hospedeiro (a camada de API), nunca do motor: o motor só recebe o comando de soltar, registrado no replay.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? SessionDeadAfterSeconds { get; init; }
+
     /// <summary>Sono (energia) que uma hora de caminhada gasta além do desgaste de sempre: andar cansa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? StepSleepPerHour { get; init; }

@@ -136,8 +136,9 @@ const CHANNEL_TIMEOUT_S := 5.0
 
 
 ## Pede uma sessão: devolve `{ok, status, body:{sessionToken, playerId}}` e guarda o token.
-func create_session() -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/sessions")
+func create_session(player_id: String = "") -> Dictionary:
+	# #271: o id guardado no disco vai junto: no modo local o servidor o aceita e o corpo preso por uma queda volta para quem reconecta (em servidor público ele é ignorado)
+	var response: Dictionary = await transport.request("POST", "/sessions", {"playerId": player_id} if player_id != "" else null)
 	var result := _checked("/sessions", {"status": response.status, "body": response.body}, "")
 	if result.ok and result.body is Dictionary and String(result.body.get("sessionToken", "")) != "":
 		player_token = String(result.body.sessionToken)
