@@ -15,6 +15,8 @@ public static partial class PlayerInteractions
     /// <summary>O visitante à porta é a primeira oferta do corpo avisado (o E principal atende a porta), em qualquer ponto de dentro de casa ou do quintal.</summary>
     private static void VisitOffers(WorldState world, Npc npc, List<InteractionOffer> offers)
     {
+        foreach (var guest in Visits.GuestsFor(world, npc)) // o visitante que já entrou: mandar embora, sem tirar o E principal de quem toca a campainha
+            offers.Add(Offer(VisitKind, guest.Visitor.Id.Value, guest.Visitor.Name, ["dismiss"], guest.At) with { Uses = [new OfferUse("dismiss", guest.Send, 0, null, false)] });
         if (Visits.RingingFor(world, npc) is not { } ringing) return;
         offers.Insert(0, Offer(VisitKind, ringing.Visitor.Id.Value, ringing.Visitor.Name, ["receive", "send"], ringing.Doorstep)
             with
@@ -23,7 +25,7 @@ public static partial class PlayerInteractions
 
     private static Result<InteractionResult> VisitAnswer(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer, string verb)
     {
-        var answered = Visits.Answer(world, ctx, npc, offer.Id, verb == "receive");
+        var answered = verb == "dismiss" ? Visits.Dismiss(world, ctx, npc, offer.Id) : Visits.Answer(world, ctx, npc, offer.Id, verb == "receive");
         if (!answered.IsSuccess) return Fail(answered.Error!);
         return Result<InteractionResult>.Ok(new InteractionResult(VisitKind, offer.Id, verb, 0, 0, answered.Value.Admitted ? "done" : "refused", answered.Value.Note));
     }

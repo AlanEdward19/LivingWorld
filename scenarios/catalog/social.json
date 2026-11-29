@@ -68,6 +68,10 @@
     "ignored": {
      "actor": {"affection": -1, "needs": {"social": -3}}
     },
+    "dismissed": {
+     "actor": {"affection": -2, "trust": -1, "needs": {"social": -3}, "mood": {"shame": 0.08}, "salience": 8},
+     "target": {"affection": -1}
+    },
     "texts": {
      "doorbell": "Campainha: {actor} está à porta",
      "receive": "Receber {actor}",
@@ -75,6 +79,7 @@
      "ring": "Tocar a campainha",
      "received": "{actor} entrou",
      "sentAway": "{actor} foi embora sem entrar",
+     "dismissed": "{actor} foi mandado embora",
      "entered": "{actor} entrou",
      "enteredFirst": "{actor} entrou: vocês se conheceram agora",
      "left": "{actor} foi embora",

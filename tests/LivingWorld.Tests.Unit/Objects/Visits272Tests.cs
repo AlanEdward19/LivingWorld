@@ -239,6 +239,40 @@ public class Visits272Tests
     }
 
     [Fact]
+    public void The_player_can_send_away_a_visitor_who_is_already_inside_after_the_stay_settled()
+    {
+        var (world, clock, service) = Load();
+        RunToHour(world, clock, 11);
+        var marina = Who(world, "Marina");
+        var lucia = Who(world, "Dona Lúcia");
+        Home(world, marina);
+        Play(world, service, marina);
+        Wants(world, clock, lucia);
+        RunUntil(world, clock, () => Visit(world, lucia) is { Stage: "ring" }, 180_000);
+        Assert.True(service.Interact(world, "alan", "visit", lucia.Id.Value, "receive").IsSuccess);
+        Assert.Equal(Visit(world, lucia)!.Building, PlayerGround.InsideBuilding(world, marina)); // a dona está em casa
+        Run(world, clock, 10 * 60_000L, 1000); // a visita assenta: já não há campainha para atender
+        Assert.Equal("inside", Visit(world, lucia)!.Stage);
+        var offer = PlayerService.Reach(world, "alan")!.Single(o => o.Kind == "visit");
+        Assert.Equal(["dismiss"], offer.Verbs);
+        Assert.Equal("Mandar Dona Lúcia embora", offer.Uses!.Single().Name); // a frase é do dado
+        double before = Affection(world, lucia, marina);
+
+        var sent = service.Interact(world, "alan", "visit", lucia.Id.Value, "dismiss");
+        Assert.True(sent.IsSuccess, sent.Error);
+        Assert.Equal("refused", sent.Value!.Outcome);
+        Assert.Contains("mandado embora", sent.Value.Note);
+        Assert.Equal("leave", Visit(world, lucia)!.Stage);
+        Assert.Null(lucia.Interior);
+        Assert.False(SocialInteractions.Active(lucia));
+        Assert.True(Affection(world, lucia, marina) < before); // o efeito é o dado `dismissed`
+        Assert.DoesNotContain(PlayerService.Reach(world, "alan")!, o => o.Kind == "visit");
+        RunUntil(world, clock, () => Visit(world, lucia) is null, 180_000);
+        Assert.Equal(world.FindHousehold(lucia.Household!.Value)!.Location, lucia.CurrentLocation);
+        Assert.False(service.Interact(world, "alan", "visit", lucia.Id.Value, "dismiss").IsSuccess); // já foi
+    }
+
+    [Fact]
     public void A_doorbell_nobody_answers_times_out_and_the_visitor_gives_up()
     {
         var (world, clock, service) = Load();
