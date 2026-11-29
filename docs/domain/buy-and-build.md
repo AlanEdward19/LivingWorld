@@ -84,3 +84,5 @@ Móvel que não cabe: `HomeFit.WhyNot` diz qual peça ocupa o cômodo permitido 
 
 ## #272: ampliar com anexo (AD-245)
 `extend:x:y:w:h` amplia até 12 células de uma vez (tudo ou nada, preço `build.cell` por célula, a primeira que falha diz qual e por quê); a célula nova se junta ao cômodo vizinho, então ampliar o banheiro faz a banheira caber sem vender a pia. Ver [neighbors-and-visits.md](neighbors-and-visits.md).
+
+**Comprar sem lugar (playtest 9).** Se a casa não tem onde pôr a peça, a compra vale (a casa pode crescer) mas a resposta traz o aviso do motor (`HomeFit.WhyNot`: "amplie a casa"); antes o dinheiro ia calado e não sobrava para ampliar.

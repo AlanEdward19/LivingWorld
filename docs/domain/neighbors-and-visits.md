@@ -19,6 +19,7 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
    `stopKinds`) e a oferta `visit` (receber, mandar embora) é a **primeira da roda**; ele tem `ringWaitMin` minutos. Senão atende o NPC adulto acordado de menor id, depois de `answerSec`, pela chance `welcome`.
 4. **Receber** (`inside`): efeitos `welcomed`, e **`firstImpression` se os dois não se conheciam** (conhecer-se), a campainha vira laço; o visitante entra, fica `stayMin` minutos e
    começa `stayInteraction` (bater papo) com quem o recebeu; o resto o jogador faz pelo menu social. **Mandar embora** (ou recusar): `turnedAway`; **sem resposta**: `ignored` ("esperou e foi embora").
+   O visitante que **ficou sem resposta** também grava o último contato do par (`NotePair`, playtest 9): sem isto o mesmo vizinho voltava a tocar antes do `cooldownHours`.
 5. **Voltar** (`leave`): anda de volta, a decisão da hora o deixa em paz até chegar (`Visits.Holds`); o livro esquece a visita.
 - Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
 
@@ -27,6 +28,10 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
   (humor, sono, o quanto gosta, personalidade, briga); recebido, o corpo anda até a soleira e entra (o "ir até" da porta própria) e valem `welcomed` + primeira impressão; recusado, fica fora com
   o motivo do termo que mais pesou; sem ninguém, "Ninguém atendeu". O jogador **só controla o casal** (trocar de corpo continua só no domicílio, G).
 
+## Frequência (playtest 9)
+O casal começa com a necessidade de companhia perto de 100 e ela cai 1 por hora: com `needBelow` 80 ninguém tocava a campainha no 1º dia. Agora `needBelow` 90 e janela 10h–21h (os vizinhos só estão
+em casa à tarde): nos 3 primeiros dias de 3 sementes foram 14, 10 e 9 visitas no mundo (antes 7, 4 e 4), ao menos uma no dia 1 (`Round11Tests`). Textos sem gênero ("foi embora sem entrar", "abriu a porta e recebeu {actor}").
+
 ## Dados (`Social.rules.visits`)
 `fromHour`, `toHour`, `need`, `needBelow`, `minMood`, `cooldownHours`, `maxDistanceM`, `answerReachM`, `ringWaitMin`, `answerSec`, `stayMin`, `stayInteraction`, `want`, `welcome` (aceitação por
 termos), `welcomed`, `firstImpression`, `turnedAway`, `ignored` (efeitos) e `texts`. Referência quebrada (`stayInteraction` inexistente, termo desconhecido) recusa o cenário com o caminho do
@@ -34,7 +39,8 @@ campo (`Social.rules.visits.want...`). Sem o bloco, o mundo não tem visitas e n
 
 ## Cliente (só o que o motor diz)
 O visitante é uma pessoa do mundo que anda até a porta; a linha "Receber … / Mandar … embora" é a oferta `visit` com os textos do dado (`menu_entries` lê `uses`); o aviso `doorbell`
-(`E: Atender a porta`) toca `bell` (duas notas suaves geradas por código, `feedback_synth.gd`); a porta alheia mostra o texto de `ring`. Passo de captura: `waitbell:S`.
+(`E: Atender a porta`) toca `bell` (duas notas suaves geradas por código, `feedback_synth.gd`); a porta alheia mostra o texto de `ring`. Passo de captura: `waitbell:S`. Recebido, o motor põe o corpo no prédio antes de ele cruzar a porta: o cliente relê a pose (até 40 s) e a casa em foco aceita a soleira (célula colada
+na planta), então a câmera de dentro acompanha. Quem está perto do corpo (o visitante) também ganha o balão de ação e humor (`guests_of`).
 
 ## Ampliar a casa (#264, #272)
 `extend:x:y[:w:h]`: um **anexo** de até 12 células de uma vez, tudo ou nada, a primeira célula que falha recusa dizendo qual e por quê (encostada na casa, rua, outro prédio, frente da porta, tamanho
