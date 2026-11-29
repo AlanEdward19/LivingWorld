@@ -100,6 +100,19 @@ func test_the_hud_gives_the_balloon_to_the_body_from_the_engine_sheet_and_the_ac
 	figure.free()
 
 
+func test_the_visitor_inside_the_house_also_gets_a_balloon_but_never_twice_nor_the_body() -> void:
+	var hud := PlayerHud.new()
+	hud.npc_id = 1
+	hud.housemates = [{"id": 2, "name": "Rafael"}]
+	hud.guests_of = func() -> Array: return [1, 2, 9, 10, 11] # o corpo, o parceiro e três visitantes
+	var ids: Array = hud._balloon_ids()
+	eq(ids.has(9) and ids.has(10), true, "o visitante dentro da casa recebe balão (playtest 9: era um boneco mudo)")
+	eq(ids.has(1), false, "o corpo não entra pelo lado dos visitantes")
+	eq(ids.count(2), 1, "o parceiro não aparece duas vezes")
+	eq(ids.size() <= PlayerHud.BALLOON_MATES + PlayerHud.BALLOON_GUESTS, true, "o custo de leitura tem teto")
+	hud.free()
+
+
 func test_the_balloon_hides_from_far_away_and_in_first_person() -> void:
 	var view := _view([_occupant(7, IDLE, {"thought": "Tomar banho", "mood": {"name": "Feliz", "icon": "joy"}})])
 	var actor = view.occupant_nodes[7]

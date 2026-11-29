@@ -845,6 +845,7 @@ func refresh_body_now() -> void:
 var actor_of: Callable = func(_id: int) -> Node3D: return null ## #271: o app liga: o desenho da pessoa pelo id (na rua ou dentro da casa)
 const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
 const BALLOON_MATES := 3 ## quantas pessoas da casa recebem balão (a ficha de cada uma é lida junto com a do corpo)
+const BALLOON_GUESTS := 2 ## e quantos visitantes dentro da casa em foco (playtest 9)
 var _mates_pending := false
 
 
@@ -864,17 +865,33 @@ func _balloon_for(id: int, body: Dictionary) -> void:
 		actor.set_thought(text)
 
 
+var guests_of: Callable = func() -> Array: return [] ## playtest 9: o app liga: os ids desenhados dentro da casa em foco (quem a visita trouxe também fala)
+
+
+## Quem recebe balão: a casa do corpo (até BALLOON_MATES) e, a cada leitura, quem está dentro da casa em foco sem morar nela (o visitante: sem balão ele era um boneco mudo).
+func _balloon_ids() -> Array:
+	var ids: Array = []
+	for mate in housemates.slice(0, BALLOON_MATES):
+		ids.append(int(mate.id))
+	for guest in guests_of.call():
+		var gid := int(guest)
+		if gid != npc_id and not ids.has(gid) and ids.size() < BALLOON_MATES + BALLOON_GUESTS:
+			ids.append(gid)
+	return ids
+
+
 func _balloon_mates() -> void:
-	if _mates_pending or housemates.is_empty():
+	var ids := _balloon_ids()
+	if _mates_pending or ids.is_empty():
 		return
 	_mates_pending = true
 	var mine := npc_id
-	for mate in housemates.slice(0, BALLOON_MATES):
-		var response: Dictionary = await api.npc_detail(int(mate.id))
+	for id in ids:
+		var response: Dictionary = await api.npc_detail(int(id))
 		if not is_active or mine != npc_id:
 			break
 		if response.ok and response.body is Dictionary:
-			_balloon_for(int(mate.id), response.body)
+			_balloon_for(int(id), response.body)
 	_mates_pending = false
 
 
@@ -2116,6 +2133,8 @@ func interact(entry: Dictionary) -> void:
 	if response.ok and response.body is Dictionary:
 		acted.emit(String(entry.verb))
 		_body_clock = BODY_EVERY # #222: o dinheiro e a carga mudam na hora no cartão
+		if String(entry.verb) == RING_VERB:
+			_watch_entry.call_deferred() # playtest 9: recebido, quem põe o corpo dentro é o motor, sem comando do cliente: a pose é relida até ele estar dentro
 		var pose = response.body.get("pose")
 		if pose is Dictionary:
 			_pace(pose)
@@ -2147,6 +2166,26 @@ func interact(entry: Dictionary) -> void:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		refused.emit()
 		warning.emit(BodyBusy.human_error(error) if error != "" else "O motor recusou (erro %d)." % response.status)
+
+
+const RING_VERB := "ring" ## o verbo do dado da porta alheia ("Tocar a campainha")
+const ENTRY_WATCH_S := 40.0 ## quanto tempo (real) se relê a pose depois de tocar a campainha
+var _watching_entry := false
+
+
+## Playtest 9: depois de tocar a campainha o corpo é recebido e entra por conta do motor (anda até a soleira e passa a porta); o cliente só sabia do prédio pelas respostas aos próprios comandos
+## e ficava com a câmera de rua dentro da passagem estreita. Relê a pose (1,2 s) até o corpo estar dentro ou o tempo acabar.
+func _watch_entry() -> void:
+	if _watching_entry:
+		return
+	_watching_entry = true
+	var waited := 0.0
+	var before := building_id
+	while is_active and waited < ENTRY_WATCH_S and building_id == before:
+		await get_tree().create_timer(1.2).timeout
+		waited += 1.2
+		sync_pose()
+	_watching_entry = false
 
 
 ## #258: o texto de um campo que pode vir nulo do motor ("" se nulo).

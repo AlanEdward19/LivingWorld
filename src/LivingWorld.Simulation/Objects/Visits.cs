@@ -278,6 +278,7 @@ public static class Visits
         if (host is not null && state.Stage == "ring")
         {
             SocialInteractions.ApplyEffects(world, rules.Ignored, visitor, host, 1.0, now, "visit");
+            SocialInteractions.NotePair(world, rules.StayInteraction.Length > 0 ? rules.StayInteraction : "visit", visitor, host, now, accepted: false); // playtest 9: ficou sem resposta também conta como o último contato (o cooldown): sem isto o mesmo vizinho tocava de novo a cada poucas horas
             if (host.Household is { } hid && world.FindHousehold(hid) is { } home && PlayerHost(world, home, rules) is { } listener)
                 Notify(world, listener, NoticeKind, Text(rules, "gaveUp", visitor, listener, "{actor} esperou e foi embora"), null);
         }

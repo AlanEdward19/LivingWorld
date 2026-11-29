@@ -95,6 +95,9 @@ static func _social_line(app: Node, person: String, interaction: String) -> Dict
 	return {}
 
 
+static var keep_speed := 0 ## playtest 9: `keepspeed:300` faz o `until` reapertar a velocidade quando o motor a desce a 1× (alarme, campainha...), como o jogador reaperta
+
+
 static func run(app: Node, steps: Array) -> void:
 	for step in steps:
 		var name: String = step.get_slice(":", 0)
@@ -1251,6 +1254,8 @@ static func run(app: Node, steps: Array) -> void:
 					if stalled > 600.0:
 						reason = "relógio parado há 600 s reais"
 						break
+					if keep_speed > 0 and app.player_hud.is_active and not app.player_frame.clock_label.text.contains("×") and int(app.player_hud.time_view.get("speed", 1)) != keep_speed:
+						await app.player_hud.set_speed(keep_speed)
 					await app.get_tree().create_timer(0.5).timeout
 					waited += 0.5
 					stalled += 0.5
@@ -1291,6 +1296,16 @@ static func run(app: Node, steps: Array) -> void:
 			"turnui": # #267: imprime os botões do turno e a cena dos dois fora
 				print("turnui: ir agora=", app.player_frame.go_now_button.visible, " pular=", app.player_frame.skip_button.visible, " cena=", app.player_frame.away_panel.visible, " texto=", app.player_frame.away_label.text,
 					" | relógio=", app.player_frame.clock_label.text)
+			"gobuilding": # playtest 9: `gobuilding:8[,s]` o clique no prédio 8: o motor leva o corpo até a porta (rota do chão) e a roda abre sozinha; espera até s s reais (padrão 120)
+				var gb_limit := float(arg.get_slice(",", 1)) if "," in arg else 120.0
+				await app.player_hud.click_target({"kind": "building", "id": int(arg.get_slice(",", 0))}, "prédio %s" % arg.get_slice(",", 0))
+				var gb_waited := 0.0
+				while not app.player_hud._go_then.is_empty() and gb_waited < gb_limit:
+					await app.get_tree().create_timer(0.5).timeout
+					gb_waited += 0.5
+				print("gobuilding: ", arg, " em ", gb_waited, " s; relógio ", app.player_frame.clock_label.text)
+			"keepspeed": # playtest 9: `keepspeed:300` o `until` reaperta essa velocidade quando o motor a desce a 1× (0 desliga)
+				keep_speed = int(arg)
 			"speed": # #246: `speed:N` (0 a 3) aperta o botão de velocidade do HUD (o motor valida)
 				await app.player_hud.set_speed(int(arg))
 			"key": # #246: `key:G` ou `key:E=1.5` aperta a tecla (segura por s segundos, padrão 0,1), como o jogador

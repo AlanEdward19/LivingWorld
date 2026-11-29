@@ -126,7 +126,9 @@ public static class HomeCommands
         HomeFreight.Reserve(world, building, objectId, variation, price, readyAt);
         Touched(world, building);
         string where = home.Haul is null ? "no depósito da casa" : "na loja, em seu nome";
-        return Ok(price, 0, inStock ? $"Comprou {name}: {where}" : $"{name} encomendado: fica pronto {LivingWorld.Simulation.Careers.CareerWork.When(world, readyAt)}, {where}");
+        // playtest 9: o dinheiro foi, e a casa não tem onde pôr a peça: o motor avisa na hora da compra (antes só na hora de pôr, com o dinheiro já gasto e sem sobra para ampliar)
+        string warn = HomeFit.Nearest(building, catalog, home, objectId, 0, null, 0) is null ? ". " + char.ToUpperInvariant(HomeFit.WhyNot(building, catalog, home, objectId)[0]) + HomeFit.WhyNot(building, catalog, home, objectId)[1..] : "";
+        return Ok(price, 0, (inStock ? $"Comprou {name}: {where}" : $"{name} encomendado: fica pronto {LivingWorld.Simulation.Careers.CareerWork.When(world, readyAt)}, {where}") + warn);
     }
 
     // ---------------- mover, vender, descartar ----------------

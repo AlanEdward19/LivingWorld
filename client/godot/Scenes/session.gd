@@ -255,6 +255,16 @@ func on_scope_gone(kind: String, ref_id: String) -> void:
 	await app.stream.subscribe(back[0], back[1])
 
 
+## A célula (fração) está na planta da casa em foco ou colada nela (a soleira)?
+func _on_or_next_to_plan(pos: Vector2) -> bool:
+	var cell := Vector2i(floori(pos.x), floori(pos.y))
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if app.stage.interior_view.covers(cell + Vector2i(dx, dy), 0):
+				return true
+	return false
+
+
 func _enter_interior_view() -> void:
 	var marker = app.store.buildings.get(interior_building, null)
 	var origin: Vector2i = marker.cell if marker != null else Vector2i.ZERO
@@ -278,10 +288,10 @@ func _enter_interior_view() -> void:
 			app.registry.objects[String(descriptor.id)] = descriptor
 	var title: String = app.registry.title_of(Registry.ref(Registry.BUILDING, interior_building))
 	app.breadcrumb.text = "%s › %s" % [crumb_before, title]
-	if driven and app.player_hud.fine != Vector2.INF and app.player_hud.floor_level == 0 \
-			and not app.stage.interior_view.covers(Vector2i(floori(app.player_hud.fine.x), floori(app.player_hud.fine.y)), 0):
+	if driven and app.player_hud.fine != Vector2.INF and app.player_hud.floor_level == 0 and not _on_or_next_to_plan(app.player_hud.fine):
 		# #237: a pose diz "dentro" mas a célula do corpo não é da planta (posto de trabalho no campo): o corpo está na rua, não há casa
-		# para desenhar em volta dele. O motor já não diz isso; é só a rede de segurança (a casa não vira palco sem fim com a casa longe)
+		# para desenhar em volta dele. O motor já não diz isso; é só a rede de segurança (a casa não vira palco sem fim com a casa longe).
+		# Playtest 9: a soleira (a célula colada na planta) não conta como "longe": recebido na casa do vizinho o motor põe o corpo no prédio antes dele cruzar a porta
 		app.player_hud.warning.emit("O corpo está fora da casa: o foco da casa foi desfeito.")
 		var shown := interior_building
 		leave_focus()
