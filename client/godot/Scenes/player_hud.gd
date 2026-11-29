@@ -940,6 +940,8 @@ func _note_career(view: Variant) -> void:
 				else:
 					warning.emit(text)
 	_career_primed = true
+	if read_the_paper and was_primed:
+		_search_over() # #272: o jornal só avisa ao acabar a leitura: a barra "Procurar emprego 74%" não fica parada sob a roda que pausa o mundo
 	if read_the_paper and was_primed and view.get("listings") is Array:
 		if _show_vacancies_hook.is_valid():
 			_show_vacancies_hook.call(view.listings)
@@ -1357,6 +1359,18 @@ var _busy_note_clock := 0.0
 var _use_poll := 0.0
 const USE_POLL_S := 0.12 ## s entre leituras da pose enquanto o motor leva o corpo até o móvel
 const SOCIAL_POLL_S := 0.4 ## #261: s entre leituras da pose durante o gesto social (vê o fim e a soltura dos dois corpos)
+
+
+## #272: o aviso do jornal é a palavra do motor de que o uso acabou. A barra local (contagem em tempo real) pode ainda dizer 74%; a roda das vagas pausa o mundo e a deixaria parada.
+## Solta a barra e pergunta a pose: se o motor ainda a dá como ocupada, ela volta sozinha.
+func _search_over() -> void:
+	if busy.active() and busy.action == "use" and busy.phase == "do":
+		busy.clear()
+		busy_changed.emit("", 0.0)
+		if frame != null:
+			frame.set_busy("", 0.0)
+		_busy_ended()
+		sync_pose()
 
 
 func _time_scale() -> float:

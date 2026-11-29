@@ -196,6 +196,17 @@ static func run(app: Node, steps: Array) -> void:
 						app.player_hud._show_relation_of([entry])
 						print("socialmenu: ", shown.map(func(e): return String(e.text) + (" [esmaecida: " + String(e.reason) + "]" if bool(e.get("disabled", false)) else "")))
 						break
+			"diary": # #272 (8º teste): imprime as habilidades e o diário como o painel J os mostra (`diary:N` limita as linhas; o diário agrupa os fatos iguais "×N")
+				var d_goals: Dictionary = await app.player_hud.api.player_goals(app.player_hud.player_id, false)
+				var d_diary: Dictionary = await app.player_hud.api.player_diary(app.player_hud.player_id)
+				var GoalsPanelScript = preload("res://Scenes/goals_panel.gd")
+				if d_goals.ok and d_goals.body is Dictionary:
+					print("diary-skills: ", (d_goals.body.get("skills", []) as Array).map(func(sk): return GoalsPanelScript.skill_text(sk)))
+				if d_diary.ok and d_diary.body is Dictionary:
+					var d_lines: Array = []
+					for entry in (d_diary.body.get("entries", []) as Array).slice(0, int(arg) if arg != "" else 14):
+						d_lines.append("%s  %s" % [GoalsPanelScript.when_text(entry), GoalsPanelScript.entry_text(entry)])
+					print("diary: ", " | ".join(d_lines))
 			"warnlog": # #259: imprime os avisos do HUD (os que o jogador lê: recusas, "Marina gostou do elogio (+5)"...)
 				if not app.player_hud.warning.is_connected(_print_warning):
 					app.player_hud.warning.connect(_print_warning)

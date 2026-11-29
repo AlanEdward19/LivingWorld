@@ -7,15 +7,18 @@ using LivingWorld.Simulation.Narrative;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>Uma linha do diário: o instante (ms do mundo), de onde veio (<c>fact</c>: o que o mundo registrou sobre a pessoa;
-/// <c>own</c>: o que o jogador fez com o corpo), o tipo, o peso, se é marco de vida e se aconteceu sob o controle do jogador. #271: <c>Count</c> é quantos fatos iguais do mesmo dia esta linha reúne (a despensa estragando 24 vezes é uma linha "×24", não 24).</summary>
+/// <c>own</c>: o que o jogador fez com o corpo; <c>career</c> (#272): o livro de emprego e contas, com o texto do motor em <c>Text</c>), o tipo, o peso, se é marco de vida e se aconteceu sob o controle do jogador. #271: <c>Count</c> é quantos fatos iguais do mesmo dia esta linha reúne (a despensa estragando 24 vezes é uma linha "×24", não 24).</summary>
 public sealed record DiaryEntry(long AtMs, string Source, string Kind, double Significance, bool Milestone, bool WhileControlled,
-    string? Verb = null, long? TargetId = null, int Count = 1);
+    string? Verb = null, long? TargetId = null, int Count = 1, string? Text = null, string? Interaction = null);
 
 /// <summary>Diário do corpo (#235): reaproveita a linha do tempo da biografia (<see cref="NpcBiographyQuery"/>, os fatos do mundo em
 /// que a pessoa participa) e acrescenta o que o jogador fez, tirado do registro de sessão. Nada novo é gravado no mundo; só lê.</summary>
 public static class PlayerDiary
 {
     public const int Max = 60;
+
+    /// <summary>Os avisos do livro de carreira que entram no diário (o resto é recado do momento: vaga lida, entrevista marcada, turno chegando).</summary>
+    private static readonly IReadOnlySet<string> DiaryCareerKinds = new HashSet<string> { "hired", "fired", "rejected", "paid", "returned", "absent", "promoted", "demoted", "bill-cut", "bill-restored", "bill-paid", "wage-short" };
 
     /// <summary>Marcos de vida: o que muda a vida da pessoa (nascer, casar, mudar de teto, de ofício ou de cidade, perder o laço).</summary>
     public static readonly IReadOnlySet<WorldEventKind> Milestones = new HashSet<WorldEventKind>
@@ -49,7 +52,11 @@ public static class PlayerDiary
         foreach (var r in log?.Records ?? [])
             if (r.PlayerId == playerId && r.NpcId == npc.Id.Value && !r.Refused && r.AtMs >= since && Deeds.Contains(r.Kind))
                 entries.Add(new DiaryEntry(r.AtMs, "own", r.Kind.ToString(), 0, false, true,
-                    Verb: r.Action?.ToString() ?? r.Verb ?? r.Interaction, TargetId: r.TargetId));
+                    Verb: r.Action?.ToString() ?? r.Verb ?? r.Interaction, TargetId: r.TargetId, Interaction: r.Interaction));
+        // #272: o emprego e as contas são a vida da casa e não eram WorldEvents da pessoa: o diário lia só a biografia e ficava com "Agiu"; o livro de carreira diz contratada, paga, voltou, faltou
+        foreach (var n in world.Careers?.Notices ?? [])
+            if (n.Npc == npc.Id.Value && DiaryCareerKinds.Contains(n.Kind))
+                entries.Add(new DiaryEntry(n.Ms, "career", n.Kind, 0, n.Kind is "hired" or "fired", n.Ms >= since, Text: n.Text));
         entries = Grouped(world, entries);
         return entries.OrderByDescending(e => e.AtMs).ThenBy(e => e.Source, StringComparer.Ordinal).ThenBy(e => e.Kind, StringComparer.Ordinal)
             .Take(Max).ToList();
@@ -74,8 +81,25 @@ public static class PlayerDiary
         return result;
     }
 
-    /// <summary>Quando o jogador assumiu <paramref name="npc"/> pela última vez, pelo registro de sessão.</summary>
-    public static long? ControlledSince(PlayerSessionLog? log, string playerId, long npcId) =>
-        log?.Records.LastOrDefault(r => r.PlayerId == playerId && r.NpcId == npcId && !r.Refused
-            && r.Kind is PlayerCommandKind.Incarnate or PlayerCommandKind.Create or PlayerCommandKind.Character)?.AtMs;
+    /// <summary>Quando o jogador assumiu <paramref name="npc"/>, pelo registro de sessão: o começo da posse SEGUIDA. #272: reconectar sem ter saído (a queda do cliente, o "Continuar") não zera o diário de quem já estava no corpo;
+    /// só sair, ser solto, trocar de corpo ou assumir outro corpo começa um novo trecho.</summary>
+    public static long? ControlledSince(PlayerSessionLog? log, string playerId, long npcId)
+    {
+        long? since = null;
+        foreach (var r in log?.Records ?? [])
+        {
+            if (r.PlayerId != playerId || r.Refused) continue;
+            switch (r.Kind)
+            {
+                case PlayerCommandKind.Incarnate or PlayerCommandKind.Create or PlayerCommandKind.Character or PlayerCommandKind.Switch:
+                    since = r.NpcId == npcId ? since ?? r.AtMs : null;
+                    break;
+                case PlayerCommandKind.Logout or PlayerCommandKind.Release:
+                    since = null;
+                    break;
+            }
+        }
+
+        return since;
+    }
 }

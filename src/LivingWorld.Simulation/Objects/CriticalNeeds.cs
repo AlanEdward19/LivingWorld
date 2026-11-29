@@ -178,6 +178,26 @@ public static class CriticalNeeds
             started += before;
         }
 
+        // #272: o corpo livre fora de casa (a vaga, a loja) com a necessidade crítica não tinha como atendê-la (o vaso é da casa): ficava horas na rua com a bexiga a 15. Volta para casa pelo "ir até"; ao chegar, a próxima olhada cuida.
+        if (started == 0 && (critical.Count > 0 || BelowSeek(world, npc, rules, nowMs)) && GoHome(world, ctx, npc))
+        {
+            ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} voltou para casa: precisa cuidar de si.", 0, null, catalog.Rules.NoticeKeep);
+            world.CareersChanged();
+            return true;
+        }
+
         return started > 0;
+    }
+
+    private static bool BelowSeek(WorldState world, Npc npc, NeedCritical rules, long nowMs) =>
+        rules.Seek is { } seek && seek.Any(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) < kv.Value);
+
+    /// <summary>Põe o corpo a caminho da própria casa se ele está fora dela e a rota existe; a própria soleira vira entrada ao chegar (<c>OwnDoorBuilding</c>).</summary>
+    private static bool GoHome(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household) return false;
+        if (npc.CurrentLocation == household.Location || PlayerGround.InsideBuilding(world, npc) == home.Id.Value) return false; // já em casa: TryCritical cuida
+        if (PlayerGround.DoorOf(home) is not { } door) return false;
+        return PlayerGo.Begin(world, ctx, npc, new PlayerGo.Target(door.Doorstep, null), "Casa").IsSuccess;
     }
 }

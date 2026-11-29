@@ -384,6 +384,7 @@ public static partial class SocialInteractions
             if (target.Fine is { } f) target.SetFine(f with { HeadingX = 0, HeadingY = 0, AtMs = now });
             target.SetBodyTask(theirs);
             target.Step(now + GiveUpMs, 0, now);
+            ctx.ScheduleEventAtMs(now + GiveUpMs + 1, BodyTaskSystem.SystemName, Payload(target, now)); // #272: idem na caminhada
         }
         if (actor.ControllerId is not null) PlayerCommands.TakeTheWheel(world, actor);
         actor.SetBodyTask(mine);
@@ -466,6 +467,7 @@ public static partial class SocialInteractions
         target.SetBodyTask(new BodyTask(Action, now, until) { Use = def.Id, Partner = actor.Id.Value, Doing = true, LastMs = now });
         target.Step(until, 0, now);
         ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, Payload(actor, now));
+        ctx.ScheduleEventAtMs(until + 1, BodyTaskSystem.SystemName, Payload(target, now)); // #272: o prazo do alvo (se quem começou perdeu a tarefa, o alvo não fica preso)
     }
 
     // ---------------- o evento ----------------
@@ -473,6 +475,13 @@ public static partial class SocialInteractions
     /// <summary>O evento da interação, no corpo de quem começou: a caminhada a cada tick fino ou o fim. Evento de uma tarefa que já acabou é velho e sai.</summary>
     public static void Step(WorldState world, TickContext ctx, Npc actor, long startedAtMs)
     {
+        // #272: o evento do ALVO, depois do prazo: se ele ainda segura a tarefa, quem começou a largou sem soltá-lo (ficou horas "Conversando" com a bexiga a 0, sem ninguém o acordar). Solta e acorda.
+        if (actor.BodyTask is { Action: Action, Initiator: false } held && held.StartedAtMs == startedAtMs)
+        {
+            if (world.CurrentDate.TotalMilliseconds >= held.UntilMs) Free(world, actor, world.CurrentDate.TotalMilliseconds);
+            return;
+        }
+
         if (actor.BodyTask is not { Action: Action, Use: { } id } task || task.StartedAtMs != startedAtMs || !task.Initiator) return;
         long now = world.CurrentDate.TotalMilliseconds;
         if (CatalogOf(world)?.Find(id) is not { } def || world.FindNpc(new NpcId(task.Partner)) is not { IsAlive: true } partner

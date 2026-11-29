@@ -102,13 +102,16 @@ public static partial class PlayerInteractions
         if (world.ObjectCatalog is not { } catalog || inside is not { } here || world.FindBuilding(here) is not { } building) return;
         bool mine = household?.Dwelling == here || (npc.Employer is { } e && world.FindWorkplace(e)?.Building == here);
         if (!mine) return;
-        var furnishing = catalog.FurnishingFor(building.BuildingTypeId);
+        var baseFurnishing = catalog.FurnishingFor(building.BuildingTypeId);
         // #252: cada móvel oferecido no lugar onde o motor o pôs (a mira e a roda escolhem pelo que está à frente e mais perto), do mais perto
         // do corpo ao mais longe; sem lugar (a peça não coube), na célula do corpo como antes
         var pieces = building.Position is not null ? Objects.HomeFurniture.Of(building, catalog) : [];
+        // #272: as peças compradas (a estante, o computador, a banheira) entram DEPOIS da mobília do catálogo: a roda olha a planta inteira, não só a lista do tipo de prédio (antes só se ofereciam as de fábrica)
+        IReadOnlyList<string> furnishing = pieces.Count > 0 ? pieces.Select(p => p.Id).ToList() : baseFurnishing;
         var found = new List<(InteractionOffer Offer, long Distance, int Index)>();
         for (int i = 0; i < furnishing.Count; i++)
         {
+            if (i >= baseFurnishing.Count && (i >= pieces.Count || pieces[i].Spot is null)) continue; // peça comprada que já foi vendida ou que não coube: sem oferta
             if (catalog.Find(furnishing[i]) is not { } descriptor) continue;
             if (descriptor.Uses is { Count: > 0 } allUses)
             {
