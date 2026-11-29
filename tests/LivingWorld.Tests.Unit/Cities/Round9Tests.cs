@@ -67,7 +67,6 @@ public class Round9Tests
 
         Assert.True(toilet, "foi ao vaso no meio da refeição longa");
         Assert.True(min > 6, $"a bexiga não chegou perto de 0 ({min:F0}; antes caía a 2)");
-        Assert.Contains(world.Careers!.Notices, n => n.Npc == rafael.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains("interrompeu"));
     }
 
     [Fact]
@@ -108,6 +107,7 @@ public class Round9Tests
         }
 
         Assert.True(toilet, "interrompeu a TV e foi ao vaso");
+        Assert.Contains(world.Careers!.Notices, n => n.Npc == marina.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains("interrompeu")); // o aviso é do corpo do jogador
         Assert.True(watchedAgain, "retomou a TV depois (resume)");
         Assert.True(Need(world, marina, "bladder") > 60);
     }

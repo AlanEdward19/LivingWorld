@@ -209,6 +209,7 @@ public static class CriticalNeeds
 
     private static void Say(WorldState world, Npc npc, CareerCatalog catalog, long nowMs, string text)
     {
+        if (npc.ControllerId is null) return; // só o corpo do jogador conta no livro de avisos (o parceiro cuida de si sem encher o livro de 40 avisos)
         world.CareersLedger().Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, text, 0, null, catalog.Rules.NoticeKeep);
         world.CareersChanged();
     }

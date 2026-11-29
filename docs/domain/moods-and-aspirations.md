@@ -71,3 +71,6 @@ Marcos de aspiração em 20/50/100 pontos (antes 30/80/150; `wishPoints` 10): o 
 
 ## #271: balão sobre a cabeça (AD-242)
 A ficha do NPC (`/npcs/{id}`) traz `thought` (`PlayerTasks.ThoughtOf`) e o HUD (`player_hud._balloon_for`, a cada 2 s) o aplica ao corpo e às pessoas da casa, na rua ou dentro (`actor_of`); o ocupante do interior (`InteriorOccupant`) também traz `thought` (o que o motor diz que faz: `PlayerTasks.Of`, uso, conversa ou "Indo: ...") e `mood` {name, icon, color} (a emoção dominante do catálogo). `npc_actor.set_thought` desenha duas linhas de tamanho fixo (texto e "● Humor" na cor do catálogo), só para quem tem o que dizer e só quando o texto muda; some de longe, na 1ª pessoa e sem o que dizer. Sem tarefa, o texto é o rótulo que o motor serve para a ação (à toa não leva balão).
+
+## #273: o humor diz a causa (AD-244)
+`mood.reason` (ficha): o momento mais pesado da emoção dominante; senão o mais pesado do lado da nota; senão a necessidade mais baixa abaixo de `Moods.rules.needReasonBelow`, no texto de `needReason` ("{need} baixa ({value}%)"). O cliente só escreve "Tenso, por Bexiga baixa (14%)". Nome de habilidade: `skillName` das carreiras (`CareerCatalog.SkillNameOf`), não mais "Ofício".

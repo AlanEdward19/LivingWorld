@@ -77,3 +77,7 @@ Quatro peças novas só em dado (`home-build.json`, estoque e receita do marcene
 
 ## #271: mais peças (AD-242)
 `computer` (Computador: navegar na internet = diversão; estudar = diversão leve + Administração) e `bathtub` (Banheira 1×1, só no banheiro: higiene e diversão, gasta água; o banheiro do sandbox só cabe uma peça nova se o morador tirar outra, a reforma é dele) são objetos (`computer` em `home-build.json`; `bathtub` em `home-life.json`, porque a conta de água mede o uso `bath` e o catálogo de carreiras só aceita uso que existe), à venda na loja (recursos 43 e 44, receita do marceneiro). Modelos procedurais `computer` e `bathtub` em `furniture_models.gd`.
+
+## #273: dinheiro com destino (AD-244)
+Versões melhores em dado (`home-build.json`, objetos em `home-life.json`, recursos 45/46 e estoque no período): `bed-deluxe` 140 (efeito `sleep:0.4`: a taxa de sono sobe 1,4× na noite, `BedQuality.Factor` lido da melhor cama da casa) e `stove-pro` 110 (cozinhar rende 3 refeições de 2 comidas em 7 min; `HomeTending` cozinha no fogão que mais rende).
+Móvel que não cabe: `HomeFit.WhyNot` diz qual peça ocupa o cômodo permitido e o que fazer (vender ou mover, ou ampliar a casa).
