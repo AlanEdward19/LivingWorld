@@ -3,6 +3,12 @@ extends RefCounted
 
 ## Esc pula as dicas ou fecha a ajuda; depois fecha a janela da frente, a conversa e sai do prédio; sem nada aberto,
 ## abre (ou fecha) o menu de pausa. Sair da cidade: botão "◀ Mapa do mundo" ou afastar a câmera.
+## Playtest 11 (o dono): com o jogador no corpo, Esc dentro de casa NÃO sai do foco da casa (desmontava o interior e o corpo parecia saltar para outro
+## lugar): abre a pausa e nada se move. Só o observador sai do prédio com Esc.
+static func escape_pauses(app) -> bool:
+	return app.player_mode or (app.player_hud != null and app.player_hud.is_active)
+
+
 static func escape(app) -> void:
 	if app.player_mode and app.player_hud.orders_open(): # #222: no modo jogador, Esc fecha as ações antes do menu
 		app.player_hud.toggle_orders()
@@ -23,7 +29,7 @@ static func escape(app) -> void:
 		return
 	if app.conversation.is_open:
 		app.conversation.end_conversation()
-	elif app.stage.active:
+	elif app.stage.active and not escape_pauses(app):
 		app.exit_building()
 	elif app.pause_menu != null:
 		app.pause_menu.open()
