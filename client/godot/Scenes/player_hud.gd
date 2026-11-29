@@ -235,12 +235,16 @@ func apply_time(view: Dictionary) -> void:
 	wake_button.visible = skipping and is_active
 	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else "Parar de acelerar"
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
+	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
+		_wake_status_until_ms = 0
+		if status_text in WAKE_TEXT.values() or status_text in TASK_WAKE_TEXT.values():
+			_set_status("")
 	if reason != _last_wake:
 		_last_wake = reason
 		if busy.active() and TASK_WAKE_TEXT.has(reason): # #241: o salto era de uma ação longa, não de sono
-			_set_status(TASK_WAKE_TEXT[reason])
+			_set_status_for_a_while(TASK_WAKE_TEXT[reason])
 		elif WAKE_TEXT.has(reason):
-			_set_status(WAKE_TEXT[reason])
+			_set_status_for_a_while(WAKE_TEXT[reason])
 
 
 func _scale_text(scale: float) -> String:
@@ -2424,6 +2428,16 @@ func _sync_buttons() -> void:
 	for id in power_buttons:
 		power_buttons[id].set_pressed_no_signal("UsePower:" + id == current_action)
 	_pause.visible = paused and is_active
+
+
+## Playtest 10: o motivo do despertar fica no motor para sempre; o aviso na tela não (ficava "Chegou a hora marcada." 8 h de mundo depois). Sai na leitura do tempo seguinte ao prazo.
+var wake_status_seconds := 8.0
+var _wake_status_until_ms := 0
+
+
+func _set_status_for_a_while(text: String) -> void:
+	_set_status(text)
+	_wake_status_until_ms = Time.get_ticks_msec() + int(wake_status_seconds * 1000.0)
 
 
 func _set_status(text: String) -> void:
