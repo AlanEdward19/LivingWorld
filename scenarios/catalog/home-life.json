@@ -1551,6 +1551,7 @@
   "sleep": 10,
   "social": 12
  },
+ "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120},
  "NeedCritical": {
   "interrupt": {
    "below": {"bladder": 12, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},

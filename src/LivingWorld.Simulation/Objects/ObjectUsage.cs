@@ -201,6 +201,8 @@ public static class ObjectUsage
         {
             // #258: ligar ou desligar a luz do objeto: o estado é do motor, a ação é instantânea (o corpo já está ao lado da peça)
             world.SetLight(target.Building.Id.Value, target.Piece, toggle == ObjectToggles.LightOn);
+            if (npc.ControllerId is not null && HomeLife.Catalog(world)?.AutoLight is { HoldMin: > 0 } auto) // #274: a escolha do jogador pelo interruptor vale um tempo (dado)
+                world.HoldLight(target.Building.Id.Value, target.Piece, now + auto.HoldMin * MinuteMs);
             Finish(world, ctx, npc, now, startNext: true);
             return Result<Unit>.Ok(Unit.Value);
         }

@@ -571,12 +571,15 @@ public static class CareerWork
     }
 
     /// <summary>O uso está cortado por conta atrasada? Devolve o motivo (a conta e o que falta) ou nulo.</summary>
-    public static string? BlockedUse(WorldState world, Npc npc, ObjectUseDef use)
+    public static string? BlockedUse(WorldState world, Npc npc, ObjectUseDef use) => npc.Household is { } household ? BlockedUse(world, household.Value, use) : null;
+
+    /// <summary>#274: o mesmo para a casa (a conta é da casa, não de quem usa): a luz automática do cômodo de um visitante depende da conta do dono.</summary>
+    public static string? BlockedUse(WorldState world, long household, ObjectUseDef use)
     {
-        if (world.Careers is not { Bills.Count: > 0 } ledger || CatalogOf(world) is not { } catalog || npc.Household is not { } household) return null;
+        if (world.Careers is not { Bills.Count: > 0 } ledger || CatalogOf(world) is not { } catalog) return null;
         foreach (var state in ledger.Bills)
         {
-            if (state.Household != household.Value || !state.Cut || catalog.FindBill(state.Bill) is not { } bill) continue;
+            if (state.Household != household || !state.Cut || catalog.FindBill(state.Bill) is not { } bill) continue;
             if (bill.Blocks.Contains(use.Id) || use.Toggle is { } t && bill.Blocks.Contains(t)) return $"{bill.Name} cortada: conta em atraso (pague nas Contas)";
         }
 

@@ -60,11 +60,17 @@ public sealed record NeedInterrupt(IReadOnlyDictionary<string, double> Below, IR
 public sealed record NeedBedtime(int FromHour, int ToHour, double SleepBelow,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Before = null);
 
+/// <summary>#274: a luz que acende sozinha, tudo em dado (<c>AutoLight</c>). Quem está acordado num cômodo escuro (pela luz do dia do motor, com <c>DarkMarginMin</c> minutos de folga antes do pôr e depois do nascer
+/// do sol) tem a luz do cômodo acesa pelo motor, com a conta de luz em dia; ela se apaga quando o cômodo fica sem ninguém acordado ou chega o dia. O motor olha a cada <c>CheckEveryMin</c> minutos de mundo.
+/// O que o jogador liga ou desliga pelo interruptor vale por <c>HoldMin</c> minutos (o motor não desfaz a escolha dele).</summary>
+public sealed record AutoLightRules(int DarkMarginMin = 30, int CheckEveryMin = 5, int HoldMin = 120);
+
 /// <summary>As necessidades do cenário. Nulo no catálogo = cenário sem elas (omitido do snapshot e do hash).</summary>
 public sealed record NeedCatalog(
     IReadOnlyList<NeedDef> Needs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? StartJitter = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedCritical? Critical = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedCritical? Critical = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoLightRules? AutoLight = null)
 {
     public NeedDef? Find(string id)
     {

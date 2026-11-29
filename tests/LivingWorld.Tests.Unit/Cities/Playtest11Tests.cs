@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -55,5 +56,126 @@ public class Playtest11Tests
         long start = world.CurrentDate.TotalMilliseconds;
         Assert.True(service.Advance(world, clock, "alan", 3, WorldMillis.HourTick).IsSuccess);
         Assert.Equal(3 * WorldMillis.PerHour, world.CurrentDate.TotalMilliseconds - start);
+    }
+
+    // --- 2. a luz que acende sozinha ---
+
+    private static LivingWorld.Domain.Cities.Buildings.Building HouseOf(WorldState world, Npc npc) => world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
+
+    private static void Stand(WorldState world, Npc npc, string room)
+    {
+        var house = HouseOf(world, npc);
+        var cell = BuildingRooms.Of(house, world.ObjectCatalog).Floors[0].Rooms.First(r => r.Kind == room).Cells.First();
+        if (npc.Interior is not null) npc.MoveWithinBuilding(cell); else npc.EnterBuilding(house.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), cell);
+    }
+
+    private static int[] LitIn(WorldState world, Npc npc, string room)
+    {
+        var house = HouseOf(world, npc);
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
+        return LivingWorld.Api.Visual.Projection.InteriorProjector.LitPieces(world, house.Id)
+            .Where(i => pieces[i].Spot is { } spot && HomeFurniture.RoomOf(house, world.ObjectCatalog, spot) == room).ToArray();
+    }
+
+    private static void RunMin(WorldState world, WorldClock clock, int minutes)
+    {
+        long until = world.CurrentDate.TotalMilliseconds + minutes * 60_000L;
+        while (world.CurrentDate.TotalMilliseconds < until) clock.Tick(world, 15_000);
+    }
+
+    [Fact]
+    public void An_awake_body_in_a_dark_room_gets_the_light_on_by_the_engine_and_it_goes_off_when_the_room_is_empty()
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21);
+        Stand(world, rafael, "quarto");
+        Stand(world, marina, "sala");
+        Assert.Empty(LitIn(world, marina, "sala"));
+        RunMin(world, clock, 6);
+        Assert.NotEmpty(LitIn(world, marina, "sala")); // sem tocar no interruptor: o motor acendeu
+
+        Stand(world, marina, "cozinha");
+        RunMin(world, clock, 6);
+        Assert.Empty(LitIn(world, marina, "sala")); // a sala ficou sem ninguém
+    }
+
+    [Fact]
+    public void The_light_stays_off_by_day_and_goes_off_when_everybody_in_the_room_sleeps()
+    {
+        var (day, dayClock, _, dayMarina, _) = Playing(startHour: 12);
+        Stand(day, dayMarina, "sala");
+        RunMin(day, dayClock, 10);
+        Assert.Empty(LitIn(day, dayMarina, "sala"));
+
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21);
+        Stand(world, rafael, "quarto");
+        Stand(world, marina, "sala");
+        RunMin(world, clock, 6);
+        Assert.NotEmpty(LitIn(world, marina, "sala"));
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        marina.SetCurrentActionAtMs(ActionType.Sleep, Now(world));
+        RunMin(world, clock, 6);
+        Assert.Empty(LitIn(world, marina, "sala"));
+        _ = ctx;
+    }
+
+    [Fact]
+    public void The_players_choice_at_the_switch_is_respected_for_the_hold_time_from_the_data_and_then_the_engine_takes_over_again()
+    {
+        var (world, clock, service, marina, rafael) = Playing(startHour: 21);
+        Stand(world, rafael, "quarto");
+        Stand(world, marina, "sala");
+        RunMin(world, clock, 6);
+        var lit = LitIn(world, marina, "sala");
+        Assert.NotEmpty(lit);
+        var house = HouseOf(world, marina);
+        foreach (int piece in lit)
+        {
+            var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+            var off = HomeFurniture.Of(house, world.ObjectCatalog!)[piece].Id;
+            Assert.True(ObjectUsage.Begin(world, ctx, marina, house.Id.Value, piece, "off").IsSuccess, off);
+        }
+
+        RunMin(world, clock, 1);
+        Assert.Empty(LitIn(world, marina, "sala"));
+        RunMin(world, clock, 30);
+        Assert.Empty(LitIn(world, marina, "sala")); // dentro das 2 h do dado: o motor não acende de volta
+        RunMin(world, clock, 100);
+        Stand(world, marina, "sala"); // o corpo livre pode ter ido cuidar de si nas duas horas
+        RunMin(world, clock, 6);
+        Assert.NotEmpty(LitIn(world, marina, "sala")); // vencida a escolha, o cômodo escuro e ocupado volta a ter luz
+        _ = service;
+    }
+
+    [Fact]
+    public void A_cut_light_bill_keeps_the_room_dark_and_the_visitor_in_the_room_lights_it_too_when_the_bill_is_paid()
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21);
+        Stand(world, rafael, "quarto");
+        Stand(world, marina, "sala");
+        var state = world.Careers!.Bills.Single(b => b.Bill == "luz" && b.Household == marina.Household!.Value.Value);
+        state.Open = 6;
+        state.DueMs = Now(world) - 1;
+        state.Cut = true;
+        RunMin(world, clock, 10);
+        Assert.Empty(LitIn(world, marina, "sala")); // conta cortada: nem o motor liga
+
+        state.Cut = false;
+        state.Open = 0;
+        Stand(world, marina, "quarto"); // quem está no quarto com a luz do quarto: o outro cômodo continua apagado
+        RunMin(world, clock, 6);
+        Assert.NotEmpty(LitIn(world, marina, "quarto"));
+        Assert.Empty(LitIn(world, marina, "sala"));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(180, true)]
+    public void The_dusk_margin_comes_from_the_data_not_from_the_code(int marginMin, bool lit)
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 16, edit: root => root["AutoLight"] = new System.Text.Json.Nodes.JsonObject { ["darkMarginMin"] = marginMin, ["checkEveryMin"] = 5, ["holdMin"] = 120 });
+        Stand(world, rafael, "quarto");
+        Stand(world, marina, "sala");
+        RunMin(world, clock, 10);
+        Assert.Equal(lit, LitIn(world, marina, "sala").Length > 0);
     }
 }
