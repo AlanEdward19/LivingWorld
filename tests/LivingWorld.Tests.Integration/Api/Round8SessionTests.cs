@@ -8,6 +8,7 @@ using LivingWorld.Api.World;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Shared;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LivingWorld.Tests.Integration.Api;
@@ -114,5 +115,24 @@ public class Round8SessionTests : IClassFixture<LivingWorldApiFactory>
         clock.Now += TimeSpan.FromSeconds(60);
         gateway.ReleaseDeadSessions();
         Assert.Contains(players.Log.Records, r => r.Kind == LivingWorld.Simulation.Players.PlayerCommandKind.Release && r.PlayerId == "alan");
+    }
+
+    [Fact]
+    public async Task In_local_mode_the_session_keeps_the_identity_the_client_saved_so_the_next_launch_reconnects_to_the_same_body_and_a_bad_id_or_public_mode_ignores_it()
+    {
+        var client = _factory.CreateClient();
+        var first = await (await client.PostAsJsonAsync("/sessions", new { playerId = "p-guardado-1" })).Content.ReadFromJsonAsync<SessionResponse>();
+        Assert.Equal("p-guardado-1", first!.PlayerId);
+        Assert.NotEqual(first.SessionToken, (await (await client.PostAsJsonAsync("/sessions", new { playerId = "p-guardado-1" })).Content.ReadFromJsonAsync<SessionResponse>())!.SessionToken);
+        var bad = await (await client.PostAsJsonAsync("/sessions", new { playerId = "tem espaço/e barra" })).Content.ReadFromJsonAsync<SessionResponse>();
+        Assert.StartsWith("p-", bad!.PlayerId);
+        Assert.NotEqual("tem espaço/e barra", bad.PlayerId);
+        var none = await (await client.PostAsync("/sessions", null)).Content.ReadFromJsonAsync<SessionResponse>();
+        Assert.StartsWith("p-", none!.PlayerId);
+
+        using var required = _factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["PLAYER_AUTH"] = "required" })));
+        var publicMode = await (await required.CreateClient().PostAsJsonAsync("/sessions", new { playerId = "p-guardado-1" })).Content.ReadFromJsonAsync<SessionResponse>();
+        Assert.NotEqual("p-guardado-1", publicMode!.PlayerId); // em servidor público a identidade é sempre a do servidor
     }
 }

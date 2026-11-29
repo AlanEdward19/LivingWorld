@@ -64,6 +64,42 @@ func test_the_balloon_follows_the_engine_changes_and_goes_away_when_there_is_not
 	view.queue_free()
 
 
+## O corpo e a pessoa da casa recebem o balão pela ficha do motor (o `/npcs/{id}`): `thought` do motor, o rótulo da ação sem tarefa, o humor com a cor do catálogo.
+const PlayerHud := preload("res://Scenes/player_hud.gd")
+
+
+class FakeFigure extends Node3D:
+	var thought := ""
+	var mood := ""
+	var color := ""
+
+	func set_thought(text: String, mood_name: String = "", color_hex: String = "") -> void:
+		thought = text
+		mood = mood_name
+		color = color_hex
+
+
+func test_the_hud_gives_the_balloon_to_the_body_from_the_engine_sheet_and_the_action_label_when_there_is_no_task() -> void:
+	var hud := PlayerHud.new()
+	var labels := ActionLabels.new()
+	labels.load_from([{"actionType": EAT, "label": "Comendo"}, {"actionType": IDLE, "label": "À toa"}])
+	hud.labels = labels
+	var figure := FakeFigure.new()
+	hud.actor_of = func(id: int) -> Node3D: return figure if id == 7 else null
+	hud._balloon_for(7, {"thought": "Indo: Tomar banho", "currentAction": IDLE, "mood": {"emotionName": "Feliz", "color": "f2c94c"}})
+	eq(figure.thought, "Indo: Tomar banho", "o texto do motor")
+	eq(figure.mood, "Feliz", "o humor do motor")
+	eq(figure.color, "f2c94c", "a cor do catálogo")
+	hud._balloon_for(7, {"currentAction": EAT, "mood": {"emotionName": "", "color": null}})
+	eq(figure.thought, "Comendo", "sem tarefa, o rótulo que o motor serve para a ação")
+	eq(figure.mood, "", "sem emoção, sem humor")
+	hud._balloon_for(7, {"currentAction": IDLE})
+	eq(figure.thought, "", "à toa não leva balão de ação")
+	hud._balloon_for(99, {"thought": "x"}) # quem não está desenhado: nada acontece
+	hud.free()
+	figure.free()
+
+
 func test_the_balloon_hides_from_far_away_and_in_first_person() -> void:
 	var view := _view([_occupant(7, IDLE, {"thought": "Tomar banho", "mood": {"name": "Feliz", "icon": "joy"}})])
 	var actor = view.occupant_nodes[7]

@@ -61,6 +61,10 @@ public static class PlayerTasks
             : view;
     }
 
+    /// <summary>#271: o que o motor diz que a pessoa faz ou vai fazer (o uso do catálogo, a conversa, o "ir até"), com "Indo: " enquanto o corpo anda até lá; nulo sem tarefa (o cliente cai no rótulo da ação). Alimenta o balão sobre a cabeça.</summary>
+    public static string? ThoughtOf(WorldState world, Npc npc) =>
+        Of(world, npc) is { Label: { Length: > 0 } label } busy ? (busy.Phase == "walk" ? "Indo: " + label : label) : null;
+
     /// <summary>O que uma sessão de corte rende e dura: o tempo de cortar por unidade é o dos NPCs da obra (<c>WorkHaul.CutHours</c> da carga
     /// que o corpo aguenta, sem a viagem: o jogador anda de verdade, em ms inteiros) e a sessão é o período todo até a árvore acabar:
     /// as unidades são as da madeira que resta (<paramref name="left"/>), no limite do que cabe nas mãos e do que o jogador pediu.

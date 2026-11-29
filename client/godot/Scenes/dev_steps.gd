@@ -153,6 +153,13 @@ static func run(app: Node, steps: Array) -> void:
 			"player":
 				await app.select_npc(int(arg))
 				await app.incarnate(int(arg))
+			"balloons": # #271: o balão de cada pessoa desenhada: o que o motor disse que faz e o humor
+				var said := []
+				for bid in app.world_view.npc_nodes:
+					var node = app.world_view.npc_nodes[bid]
+					if is_instance_valid(node) and node.has_method("set_thought") and (node.thought_text != "" or node.mood_text != ""):
+						said.append("%s: %s | %s" % [app.store.names.get(bid, bid), node.thought_text, node.mood_text])
+				print("balloons: ", " ; ".join(said))
 			"unplayer": # AD-197r: sai do personagem (o servidor o libera; encarnar o mesmo corpo na rodada seguinte não dá 409)
 				await app.player_hud.logout()
 				print("unplayer: ativo=", app.player_hud.is_active)

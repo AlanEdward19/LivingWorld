@@ -103,12 +103,7 @@ public static class InteriorProjector
     private static string? UsingUseOf(Npc npc) =>
         npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Use: { } use } ? use : null;
 
-    /// <summary>#271: o que o motor diz que a pessoa está fazendo ou indo fazer (o uso do catálogo, a conversa, o "ir até"), com "Indo: " enquanto o corpo anda até lá; nulo sem tarefa (o cliente cai no rótulo da ação).</summary>
-    private static string? ThoughtOf(WorldState world, Npc npc)
-    {
-        if (LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not { Label: { Length: > 0 } label } busy) return null;
-        return busy.Phase == "walk" ? "Indo: " + label : label;
-    }
+    private static string? ThoughtOf(WorldState world, Npc npc) => LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc);
 
     /// <summary>#271: a emoção dominante do catálogo de humor (nome, ícone, cor); nulo sem catálogo.</summary>
     private static OccupantMood? MoodOf(WorldState world, Npc npc) =>

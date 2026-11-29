@@ -369,4 +369,22 @@ public class Round8Tests
         marina.SetSleep(100, world.CurrentDate.TotalHours);
         Assert.Equal(bed.DurationMin, ObjectUsage.PlannedMinutes(world, marina, bed)); // quem já está descansado vê o do catálogo
     }
+
+    [Fact]
+    public void The_inspection_sheet_says_what_the_task_is_with_going_to_while_the_body_walks_to_the_piece_and_nothing_without_a_task()
+    {
+        var (world, clock, service, marina, _) = Playing(startHour: 8, fine: true);
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
+        int shower = Enumerable.Range(0, pieces.Count).First(i => pieces[i].Id == "shower");
+        service.Interrupt(world, "alan");
+        Assert.Null(LivingWorld.Simulation.Cities.Queries.NpcInspectionQuery.Inspect(world, marina.Id).Value!.Thought);
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+
+        Assert.True(ObjectUsage.Begin(world, ctx, marina, house.Id.Value, shower, "shower").IsSuccess);
+
+        string? thought = LivingWorld.Simulation.Cities.Queries.NpcInspectionQuery.Inspect(world, marina.Id).Value!.Thought;
+        Assert.NotNull(thought);
+        Assert.Contains("banho", thought, StringComparison.OrdinalIgnoreCase);
+    }
 }

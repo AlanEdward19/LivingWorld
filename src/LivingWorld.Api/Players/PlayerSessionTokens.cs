@@ -21,10 +21,12 @@ public sealed class PlayerSessionTokens(TimeProvider clock)
 
     private readonly ConcurrentDictionary<string, Entry> _byToken = new(StringComparer.Ordinal);
 
-    public PlayerSession Create()
+    /// <summary>#271: <paramref name="playerId"/> é a identidade que o cliente local guarda entre execuções (só no modo local, nunca com token exigido): o mesmo id de antes
+    /// reconecta ao mesmo corpo depois de uma queda. Sem ele, um id novo.</summary>
+    public PlayerSession Create(string? playerId = null)
     {
         string token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        string playerId = "p-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+        playerId ??= "p-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         _byToken[token] = new Entry(playerId, clock.GetUtcNow());
         return new PlayerSession(token, playerId);
     }
