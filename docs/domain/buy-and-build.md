@@ -81,3 +81,6 @@ Quatro peças novas só em dado (`home-build.json`, estoque e receita do marcene
 ## #273: dinheiro com destino (AD-244)
 Versões melhores em dado (`home-build.json`, objetos em `home-life.json`, recursos 45/46 e estoque no período): `bed-deluxe` 140 (efeito `sleep:0.4`: a taxa de sono sobe 1,4× na noite, `BedQuality.Factor` lido da melhor cama da casa) e `stove-pro` 110 (cozinhar rende 3 refeições de 2 comidas em 7 min; `HomeTending` cozinha no fogão que mais rende).
 Móvel que não cabe: `HomeFit.WhyNot` diz qual peça ocupa o cômodo permitido e o que fazer (vender ou mover, ou ampliar a casa).
+
+## #272: ampliar com anexo (AD-245)
+`extend:x:y:w:h` amplia até 12 células de uma vez (tudo ou nada, preço `build.cell` por célula, a primeira que falha diz qual e por quê); a célula nova se junta ao cômodo vizinho, então ampliar o banheiro faz a banheira caber sem vender a pia. Ver [neighbors-and-visits.md](neighbors-and-visits.md).
