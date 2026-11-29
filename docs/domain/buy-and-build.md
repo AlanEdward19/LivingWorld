@@ -86,3 +86,6 @@ Móvel que não cabe: `HomeFit.WhyNot` diz qual peça ocupa o cômodo permitido 
 `extend:x:y:w:h` amplia até 12 células de uma vez (tudo ou nada, preço `build.cell` por célula, a primeira que falha diz qual e por quê); a célula nova se junta ao cômodo vizinho, então ampliar o banheiro faz a banheira caber sem vender a pia. Ver [neighbors-and-visits.md](neighbors-and-visits.md).
 
 **Comprar sem lugar (playtest 9).** Se a casa não tem onde pôr a peça, a compra vale (a casa pode crescer) mas a resposta traz o aviso do motor (`HomeFit.WhyNot`: "amplie a casa"); antes o dinheiro ia calado e não sobrava para ampliar.
+
+## Para que lado ampliar (#274, AD-246)
+`HomeView.Build.Extend`: um item por lado (`n`, `s`, `l`, `o`; eixo do mundo, y para baixo) com as células de fora encostadas na casa que `Extend` aceitaria (mesma regra, `HomeCommands.ExtendCellRefusal`: lote, frente da porta, tamanho, rua, outro prédio) e, sem nenhuma, o motivo ("a rua está aí"). O modo construção marca as células em verde com a ferramenta Ampliar e lista "Oeste: dá para ampliar (4 células)" / "Sul: a rua está aí"; nada é adivinhado no cliente.
