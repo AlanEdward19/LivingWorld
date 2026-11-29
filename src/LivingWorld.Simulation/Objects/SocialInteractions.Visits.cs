@@ -1,7 +1,9 @@
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Simulation.Objects;
 
@@ -37,6 +39,30 @@ public static partial class SocialInteractions
         if (!accepted) return;
         a.MarkContact(hours);
         b.MarkContact(hours);
+    }
+
+    /// <summary>Playtest 11: a célula local livre mais perto de <paramref name="partner"/> (que usa um móvel) para quem chega conversar: dentro da planta, piso de andar, sem a pegada de nenhuma peça, sem ninguém e
+    /// (a vizinha) com passo válido pelas paredes; vizinhas em ordem fixa, primeiro o anel 1, depois o 2. Nulo se não há lugar.</summary>
+    private static CellCoord? SideCell(WorldState world, Npc npc, Npc partner, InteriorOccupancy inside)
+    {
+        if (world.FindBuilding(inside.Building) is not { Position: { } origin } building || world.ObjectCatalog is not { } catalog) return null;
+        int floor = inside.Floor.Value;
+        var taken = HomeFurniture.CellsOf(HomeFurniture.Of(building, catalog), catalog, floor);
+        var from = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
+        for (int ring = 1; ring <= 2; ring++)
+            for (int dy = -ring; dy <= ring; dy++)
+                for (int dx = -ring; dx <= ring; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != ring) continue;
+                    var local = new CellCoord(inside.LocalCell.X + dx, inside.LocalCell.Y + dy);
+                    var cell = new CellCoord(from.X + dx, from.Y + dy);
+                    if (taken.Contains(local) || PlayerGround.At(world, cell, floor) is not { } spot || spot.Building.Id != building.Id || !LivingWorld.Domain.Cities.Buildings.InteriorWalkability.IsWalkable(spot.Material)) continue;
+                    if (ring == 1 && PlayerGround.Step(world, partner, from, cell) is { IsSuccess: false }) continue;
+                    if (PlayerGround.CrowdAt(world, npc, cell, floor, building.Id, out _) > 0) continue;
+                    return local;
+                }
+
+        return null;
     }
 
     /// <summary>Põe <paramref name="npc"/> ao lado de <paramref name="partner"/> (quem entrou em casa vai até quem o recebeu).</summary>

@@ -273,6 +273,25 @@ public class Visits272Tests
     }
 
     [Fact]
+    public void A_visitor_beside_a_host_in_the_shower_stands_on_a_free_floor_cell_never_in_the_fixture_or_on_top_of_the_host()
+    {
+        var (world, _, _) = Load();
+        var marina = Who(world, "Marina");
+        var lucia = Who(world, "Dona Lúcia");
+        var building = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        var pieces = HomeFurniture.Of(building, world.ObjectCatalog!);
+        var shower = pieces.First(p => p.Id == "shower" && p.Spot is not null).Spot!.Value;
+        marina.EnterBuilding(building.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(shower.Floor), shower.Cell); // a dona toma banho
+        lucia.EnterBuilding(building.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(shower.Floor), shower.Cell); // a visita chegou no mesmo lugar: o pior caso
+        SocialInteractions.StandBeside(world, lucia, marina);
+        var spot = lucia.Interior!.LocalCell;
+        Assert.NotEqual(shower.Cell, spot); // não em cima de quem toma banho
+        Assert.DoesNotContain(spot, HomeFurniture.CellsOf(pieces, world.ObjectCatalog!, shower.Floor)); // nem dentro de um móvel (o chuveiro, a banheira, a cama)
+        Assert.True(Math.Max(Math.Abs(spot.X - shower.Cell.X), Math.Abs(spot.Y - shower.Cell.Y)) <= 2);
+        Assert.Equal(building.Id, lucia.Interior.Building);
+    }
+
+    [Fact]
     public void A_doorbell_nobody_answers_times_out_and_the_visitor_gives_up()
     {
         var (world, clock, service) = Load();

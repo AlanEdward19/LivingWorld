@@ -452,8 +452,9 @@ public static partial class SocialInteractions
 
         if (partner.Interior is { } inside)
         {
-            if (npc.Interior is { } own && own.Building == inside.Building) npc.MoveWithinBuilding(inside.LocalCell);
-            else npc.EnterBuilding(inside.Building, inside.Floor, inside.LocalCell);
+            var spot = SideCell(world, npc, partner, inside) ?? inside.LocalCell; // playtest 11: ao lado, numa célula livre (nunca dentro do chuveiro ou em cima do outro); sem lugar, a mesma
+            if (npc.Interior is { } own && own.Building == inside.Building) npc.MoveWithinBuilding(spot);
+            else npc.EnterBuilding(inside.Building, inside.Floor, spot);
         }
         else
         {
