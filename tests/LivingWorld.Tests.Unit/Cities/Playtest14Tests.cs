@@ -35,4 +35,24 @@ public class Playtest14Tests
         Assert.False(service.Interact(world, "alan", "object", shower.Id, "queue:shower").IsSuccess);
         Assert.Contains(PlayerService.Reach(world, "alan")!, o => o.Kind == "object" && o.Id != shower.Id); // as outras peças seguem à mão, para a fila
     }
+
+    [Theory]
+    [InlineData(1UL, 6)]
+    [InlineData(2UL, 12)]
+    public void The_conducted_free_will_body_does_not_let_fun_and_company_sink_to_the_floor_over_two_weeks_of_admin_jump(ulong seed, int hour)
+    {
+        var run = Playtest13Tests.Couple(body: true, hour, seed);
+        double minFun = 100, minSocial = 100;
+        long skip = run.World.CurrentDate.TotalMilliseconds + 72L * 3_600_000;
+        var outcome = Playtest13Tests.Live(run, 14, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            if (now < skip || now / 3_600_000 % 24 != 21 || now % 3_600_000 >= 5 * 60_000) return; // a noite de cada dia, depois da tarde em casa (no trabalho a diversão cai por conta do turno)
+            minFun = Math.Min(minFun, HomeLife.Value(w, run.Marina, "fun", now) ?? 100);
+            minSocial = Math.Min(minSocial, HomeLife.Value(w, run.Marina, "social", now) ?? 100);
+        });
+        Assert.True(outcome.BothAlive);
+        Assert.True(minFun >= 20, $"a diversão chegou a {minFun:F0}"); // acima do fundo do poço (10): procura a TV ou o telefone antes
+        Assert.True(minSocial >= 20, $"a companhia chegou a {minSocial:F0}");
+    }
 }

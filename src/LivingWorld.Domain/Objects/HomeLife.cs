@@ -49,10 +49,13 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     bool WakeForCritical = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedInterrupt? Interrupt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, NeedGoalWords>? GoalTexts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PayBills = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PayBills = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Leisure = null);
 
 /// <summary>#274 (<c>PayBills</c>, em <see cref="NeedCritical"/>): o corpo livre (livre-arbítrio ligado, sem ordem) paga a conta da casa vencida quando tem com que pagar, como cuida do vaso: sem isso a conta cortada por atraso (água, luz) fechava o vaso e o banho e o corpo chegava a saúde 0 em dias.</summary>
 
+/// <summary>Playtest 11 (<c>Leisure</c>, em <see cref="NeedCritical"/>): o corpo conduzido com livre-arbítrio, à toa e fora da hora de deitar, procura diversão e companhia abaixo destes níveis (como uma pessoa que liga a TV
+/// ou telefona antes de chegar ao fundo); a noite não acorda por isso (não entra em <c>Seek</c>).</summary>
 /// <summary>#274: o texto da meta de uma necessidade (<c>GoalTexts</c> em <see cref="NeedCritical"/>): <c>Mild</c> enquanto a necessidade está só baixa, <c>Critical</c> quando passa do limiar crítico do mesmo bloco (a dica "exausto" só nasce
 /// onde a crítica nasce, não com o sono em 43%).</summary>
 public sealed record NeedGoalWords(string Mild, string Critical);

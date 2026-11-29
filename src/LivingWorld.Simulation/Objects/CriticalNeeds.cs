@@ -81,7 +81,7 @@ public static class CriticalNeeds
         long next = long.MaxValue;
         foreach (var (id, crit) in rules.Below)
         {
-            double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
+            double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : npc.ControllerId is not null && rules.Leisure is { } lz && lz.TryGetValue(id, out var leisureLine) ? Math.Max(crit, leisureLine) : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
             if (LazyOf(npc, id) is not { DecayRatePerHour: > 0 } need) continue;
             double v = need.ValueAtMs(nowMs);
             long at = v < line ? nowMs + WorldMillis.PerHour : nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));
@@ -285,6 +285,17 @@ public static class CriticalNeeds
             {
                 if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= line || ObjectUsage.TryCritical(world, ctx, npc, id) is not { } seekUse) continue;
                 if (tell) ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si: {seekUse}.", 0, null, catalog.Rules.NoticeKeep);
+                world.CareersChanged();
+                started++;
+                break;
+            }
+
+        // playtest 11: à toa, fora da hora de deitar, o corpo conduzido procura diversão e companhia abaixo da faixa `leisure` (dado): sem isto só o fundo do poço (10%) o movia e o salto do admin o deixava a 2% de companhia
+        if (started == 0 && tell && !inBed && rules.Leisure is { } leisure && npc.CurrentAction != ActionType.Sleep)
+            foreach (var (id, line) in leisure.OrderByDescending(kv => kv.Value - (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100)).ThenBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= line || ObjectUsage.TryCritical(world, ctx, npc, id) is not { } leisureUse) continue;
+                ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} procurou o que fazer: {leisureUse}.", 0, null, catalog.Rules.NoticeKeep);
                 world.CareersChanged();
                 started++;
                 break;
