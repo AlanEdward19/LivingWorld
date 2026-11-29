@@ -10,7 +10,7 @@ const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd THICKNESS 0.22): a face de dentro da parede
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
-const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting"]
+const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub"]
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -55,6 +55,8 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 		"bookshelf": _bookshelf(body, size, style, variation)
 		"rug": _rug(body, size, style, variation)
 		"painting": _painting(body, size, style, variation)
+		"computer": _computer(body, size, style, variation)
+		"bathtub": _bathtub(body, size, style, variation)
 	return root
 
 
@@ -447,6 +449,52 @@ static func _tv(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(0.98, 0.56, 0.035), Vector3(0, 0.78, 0.0), frame, 0.012)
 	_box(b, Vector3(0.93, 0.51, 0.008), Vector3(0, 0.78, 0.0185), screen, 0.003)
 	_box(b, Vector3(0.50, 0.36, 0.05), Vector3(0, 0.78, -0.04), frame, 0.01, Vector3.ZERO, true)
+
+
+static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+	## #271: mesa de trabalho com monitor, teclado e a torre ao lado; o brilho da tela vem do estilo do catálogo (accent), nada fixo no código.
+	var wood := _mat("wood", _color(st, "desk", "b9a58a", v))
+	var case_m := _mat("plastic", _color(st, "case", "3a3d44"))
+	var screen := _mat("screen", _color(st, "screen", "1a1c20"), 0.15)
+	var glow := _mat("screen", _color(st, "accent", "5fa3d9"), 0.5)
+	var w := s.x
+	var d := s.z
+	var top := 0.72
+	_box(b, Vector3(w, 0.04, d), Vector3(0, top - 0.02, 0), wood, 0.01)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_box(b, Vector3(0.05, top - 0.04, 0.05), Vector3(sx * (w / 2.0 - 0.05), (top - 0.04) / 2.0, sz * (d / 2.0 - 0.05)), wood, 0.006)
+	_box(b, Vector3(w - 0.12, 0.03, d - 0.1), Vector3(0, top - 0.17, 0), wood, 0.006, Vector3.ZERO, true)
+	_box(b, Vector3(0.22, 0.4, 0.42), Vector3(w / 2.0 - 0.2, 0.2, 0.0), case_m, 0.012)
+	_box(b, Vector3(0.04, 0.012, 0.01), Vector3(w / 2.0 - 0.2, 0.34, 0.215), glow, 0.002, Vector3.ZERO, true)
+	_box(b, Vector3(0.62, 0.36, 0.03), Vector3(-0.08, top + 0.32, -d / 2.0 + 0.12), case_m, 0.01)
+	_box(b, Vector3(0.58, 0.32, 0.006), Vector3(-0.08, top + 0.32, -d / 2.0 + 0.138), screen, 0.002)
+	_box(b, Vector3(0.40, 0.02, 0.006), Vector3(-0.08, top + 0.22, -d / 2.0 + 0.142), glow, 0.002, Vector3.ZERO, true)
+	_box(b, Vector3(0.05, 0.12, 0.05), Vector3(-0.08, top + 0.06, -d / 2.0 + 0.12), case_m, 0.006)
+	_box(b, Vector3(0.20, 0.012, 0.12), Vector3(-0.08, top + 0.006, -d / 2.0 + 0.12), case_m, 0.004)
+	_box(b, Vector3(0.42, 0.018, 0.14), Vector3(-0.08, top + 0.009, 0.08), case_m, 0.006, Vector3.ZERO, true)
+	_box(b, Vector3(0.06, 0.012, 0.09), Vector3(0.28, top + 0.006, 0.08), case_m, 0.004, Vector3.ZERO, true)
+
+
+static func _bathtub(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+	## #271: banheira de louça com a água e a torneira; a pegada é de duas células e a peça fica encostada no fundo.
+	var ceramic := _mat("ceramic", _color(st, "ceramic", "f1f1ee"))
+	var metal := _mat("metal", _color(st, "metal", "c9ccd1"))
+	var water := _mat("glass", _color(st, "water", "8fc3df"))
+	var w := s.x
+	var d := s.z
+	var h := s.y
+	var wall := 0.07
+	_box(b, Vector3(w, 0.1, d), Vector3(0, 0.05, 0), ceramic, 0.03)
+	_box(b, Vector3(w, h - 0.1, wall), Vector3(0, 0.1 + (h - 0.1) / 2.0, -d / 2.0 + wall / 2.0), ceramic, 0.02)
+	_box(b, Vector3(w, h - 0.1, wall), Vector3(0, 0.1 + (h - 0.1) / 2.0, d / 2.0 - wall / 2.0), ceramic, 0.02)
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(wall, h - 0.1, d - 2.0 * wall + 0.02), Vector3(sx * (w / 2.0 - wall / 2.0), 0.1 + (h - 0.1) / 2.0, 0), ceramic, 0.02)
+	_box(b, Vector3(w - 2.0 * wall, 0.01, d - 2.0 * wall), Vector3(0, h * 0.7, 0), water, 0.004, Vector3.ZERO, true)
+	_cyl(b, 0.014, 0.014, 0.16, Vector3(-w / 2.0 + 0.12, h + 0.06, -d / 2.0 + 0.06), metal, Vector3.ZERO, Vector3.ONE, true)
+	_box(b, Vector3(0.02, 0.02, 0.1), Vector3(-w / 2.0 + 0.12, h + 0.13, -d / 2.0 + 0.1), metal, 0.005, Vector3.ZERO, true)
+	for sx in [-1.0, 1.0]:
+		_cyl(b, 0.02, 0.02, 0.03, Vector3(-w / 2.0 + 0.12 + sx * 0.07, h + 0.015, -d / 2.0 + 0.06), metal, Vector3.ZERO, Vector3.ONE, true)
 
 
 static func _lamp(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

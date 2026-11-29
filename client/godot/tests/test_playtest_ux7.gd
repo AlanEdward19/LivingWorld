@@ -19,7 +19,7 @@ func test_the_interview_rejection_stays_longer_on_the_screen_because_the_engine_
 		{"id": 3, "kind": "paid", "text": "+10 salário"}]})
 	eq(held.size(), 1, "só o desfecho da entrevista é segurado")
 	check(String(held[0]).begins_with("Não foi dessa vez"), "o texto do motor, sem inventar")
-	eq(said.size(), 2, "os dois avisos seguem pelo canal de sempre")
+	eq(said.size(), 1, "o segurado vai só pelo canal dele (#271: antes ia também pelo comum e aparecia duas vezes no histórico); o outro aviso segue pelo de sempre")
 	hud.free()
 
 

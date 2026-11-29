@@ -898,8 +898,9 @@ func _note_career(view: Variant) -> void:
 				if String(notice.get("kind", "")) in stop_kinds:
 					_slow_for_shift() # #246/#267: a 300× a hora do turno passava em 12 s e o corpo faltava; o tempo desce à primeira velocidade do motor (também a conta que vence e quem chega)
 				if String(notice.get("kind", "")) in hold_kinds:
-					held_warning.emit(text) # #270: "Não foi dessa vez", "Faltou ao trabalho": ficam na tela até dar para ler
-				warning.emit(text)
+					held_warning.emit(text) # #270: "Não foi dessa vez", "Faltou ao trabalho": ficam na tela até dar para ler (#271: só o aviso segurado, não também o comum)
+				else:
+					warning.emit(text)
 	_career_primed = true
 	if read_the_paper and was_primed and view.get("listings") is Array:
 		if _show_vacancies_hook.is_valid():

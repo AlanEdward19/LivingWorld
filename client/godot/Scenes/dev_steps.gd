@@ -1192,19 +1192,39 @@ static func run(app: Node, steps: Array) -> void:
 						cg_spent += 0.1
 					await app.get_tree().create_timer(0.6).timeout
 					print("clickgo: de ", cg_from, " a ", app.player_hud.fine, " em ", snappedf(cg_spent, 0.1), " s · roda aberta=", app.player_frame.menu_open(), " linhas=", app.player_frame.entries.map(func(e): return String(e.text)), " prédio=", app.player_hud.building_id)
-			"until": # #267: `until:2 07:00` espera (até 900 s reais) o relógio da tela chegar ao dia 2, 07:00 (ou depois): o passo vira robusto a velocidade e a pausas
+			"until": # #267/#271: `until:2 07:00` (ou `until:2 07:00 60`) espera o relógio da tela chegar ao dia 2, 07:00. O limite é em HORAS DE MUNDO (padrão 72, o 3º termo muda): o tempo real não conta, então 1×, pausa ou 300× dão o mesmo resultado; só um relógio parado por 600 s reais desiste
 				var until_parts := arg.split(" ")
 				var want_day := int(until_parts[0])
 				var want_min := int(until_parts[1].get_slice(":", 0)) * 60 + int(until_parts[1].get_slice(":", 1))
+				var cap_hours := float(until_parts[2]) if until_parts.size() > 2 else 72.0
 				var until_re := RegEx.create_from_string("Dia (\\d+) · (\\d+):(\\d+)")
 				var waited := 0.0
-				while waited < 900.0:
+				var stalled := 0.0
+				var first_min := -1
+				var last_min := -1
+				var reason := "chegou"
+				while true:
 					var m := until_re.search(app.player_frame.clock_label.text)
-					if m != null and (int(m.get_string(1)) > want_day or (int(m.get_string(1)) == want_day and int(m.get_string(2)) * 60 + int(m.get_string(3)) >= want_min)):
+					if m != null:
+						var now_min := (int(m.get_string(1)) * 24 * 60) + int(m.get_string(2)) * 60 + int(m.get_string(3))
+						if first_min < 0:
+							first_min = now_min
+						if now_min >= want_day * 24 * 60 + want_min:
+							break
+						if float(now_min - first_min) / 60.0 > cap_hours:
+							reason = "limite de %d h de mundo" % int(cap_hours)
+							break
+						if now_min != last_min:
+							last_min = now_min
+							stalled = 0.0
+					if stalled > 600.0:
+						reason = "relógio parado há 600 s reais"
 						break
 					await app.get_tree().create_timer(0.5).timeout
 					waited += 0.5
-				print("until: ", arg, " -> ", app.player_frame.clock_label.text, " (", snappedf(waited, 0.1), " s)")
+					stalled += 0.5
+				var spent_h := snappedf(float(last_min - first_min) / 60.0, 0.1) if first_min >= 0 else 0.0
+				print("until: ", arg, " -> ", app.player_frame.clock_label.text, " (", spent_h, " h de mundo, ", snappedf(waited, 0.1), " s reais; ", reason, ")")
 			"relinfo": # #267: `relinfo:Rafael` imprime a relação do motor (afeição e confiança dele por quem joga, estado, humor, último fato) pela oferta da pessoa
 				var ri_reach: Dictionary = await app.player_hud.api.player_reach(app.player_hud.player_id)
 				for offer in ri_reach.body.get("offers", []):
