@@ -655,6 +655,18 @@ func test_sleep_posts_the_hour_and_the_engine_reason_for_waking_becomes_a_notice
 	hud.free()
 
 
+func test_the_wake_notice_goes_away_by_itself_while_the_engine_keeps_the_reason() -> void:
+	var hud := _hud(_transport(), true)
+	await hud.incarnate(7, "Ana")
+	hud.wake_status_seconds = 0.0
+	hud.apply_time({"rhythm": "RealTime", "timeScale": 1, "canSkip": true, "skipping": false, "sleeping": false, "lastWakeReason": "hora"})
+	var shown: String = hud.status_text
+	hud.apply_time({"rhythm": "RealTime", "timeScale": 1, "canSkip": true, "skipping": false, "sleeping": false, "lastWakeReason": "hora"})
+
+	eq([shown, hud.status_text], ["Chegou a hora marcada.", ""])
+	hud.free()
+
+
 func test_a_refused_skip_with_another_player_warns() -> void:
 	var transport := _transport()
 	transport.on("POST /players/p-1/accelerate", {"status": 409, "body": {"error": "conflict: só quem joga sozinho pula o tempo"}})

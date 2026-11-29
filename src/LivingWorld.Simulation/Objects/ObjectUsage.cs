@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -212,7 +213,14 @@ public static class ObjectUsage
             // dormir, comer à mesa: o corpo está no lugar; a ação do motor assume (a mesma de sempre, com a duração e o efeito dela)
             npc.SetBodyTask(null);
             npc.Step(now, 0, now);
-            if (npc.ControllerId is { } player) PlayerCommands.Act(world, npc.Id, player, (ActionType)action);
+            if (npc.ControllerId is { } player)
+            {
+                PlayerCommands.Act(world, npc.Id, player, (ActionType)action);
+                // playtest 10: quem dorme por ordem do dado deita na peça: o sono põe a pose na âncora da casa (a porta) e a cama só viria na próxima passada horária da ocupação
+                if (action == (int)ActionType.Sleep && target.Building.Position is { } origin)
+                    InteriorEntry.TryEnter(world, npc, target.Building.Id, new FloorLevel(target.Floor), new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y));
+            }
+
             return Result<Unit>.Ok(Unit.Value);
         }
 
