@@ -379,11 +379,17 @@ func _look_turned() -> bool:
 	return look.length() > 0.001 and (_hint_look.length() < 0.001 or look.normalized().dot(_hint_look.normalized()) < HINT_TURN)
 
 
+## Playtest 11: com o corpo ocupado (na banheira, no trabalho) o E num móvel põe a ação na fila: o aviso diz isso ("Na fila · Sofá ▸"), em vez de "Sofá" como se fosse agora.
+static func hint_line(entry: Dictionary, busy_now: bool) -> String:
+	var text := String(entry.text)
+	return "Na fila · " + text if busy_now and String(entry.get("kind", "")) == "object" else text
+
+
 func set_reach_hint(from: Array) -> void:
 	_hint_from = from
 	_hint_look = aim_look.call()
 	var entries := without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)
-	reach_hint.text = String(entries[0].text) if not entries.is_empty() else ""
+	reach_hint.text = hint_line(entries[0], busy.active() or (frame != null and frame.queue_size() > 0)) if not entries.is_empty() else ""
 	_hint_offer = {}
 	if not entries.is_empty():
 		for offer in from:
