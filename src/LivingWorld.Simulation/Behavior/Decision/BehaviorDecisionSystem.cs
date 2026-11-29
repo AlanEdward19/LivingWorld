@@ -127,6 +127,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             // #255: quem usa um objeto da casa (banho, vaso, TV...) fica nisso até acabar; o fim do uso o acorda, a decisão da hora não o tira dali
             LivingWorld.Simulation.Objects.ObjectUsage.SettleDue(world, ctx, npc);
             if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.SocialInteractions.Action }) LivingWorld.Simulation.Objects.SocialInteractions.SettleDue(world, ctx, npc); // #259
+            // #273: a necessidade crítica interrompe a ação longa (cozinhar, andar, conversar, usar, refeição, viagem): cuida primeiro, retoma depois
+            if (npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.CriticalNeeds.InterruptLong(world, ctx, npc, nowMs))
+            {
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null)
             {
                 if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);

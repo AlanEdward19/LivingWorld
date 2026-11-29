@@ -182,6 +182,7 @@ public static class HomeLife
         if (npc.BodyTask is null) next = Math.Min(next, SocialInteractions.NextCheckMs(world, npc, nowMs)); // #259: de tempos em tempos quem está só vê se quer companhia
         if (npc.ControllerId is not null) next = Math.Min(next, CriticalNeeds.NextCheckMs(world, npc, nowMs)); // #268: o corpo conduzido olha a necessidade crítica
         if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return next;
+        next = Math.Min(next, CriticalNeeds.InterruptWakeMs(world, npc, nowMs)); // #273: a ação longa cede quando a necessidade cruza o nível de interromper
         foreach (var def in catalog.Needs)
         {
             if (!npc.ExtraNeeds.TryGetValue(def.Id, out var need) || need.DecayRatePerHour <= 0) continue;

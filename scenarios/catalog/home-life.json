@@ -1338,6 +1338,15 @@
   "social": 12
  },
  "NeedCritical": {
+  "interrupt": {
+   "below": {"bladder": 12, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},
+   "actions": ["Eat", "Travel", "Socialize"],
+   "tasks": ["use", "social", "go"],
+   "serves": {"Eat": ["hunger", "thirst"], "Socialize": ["social"], "use:cook": ["hunger", "thirst"]},
+   "labels": {"Eat": "a refeição", "Travel": "a caminhada", "Socialize": "a conversa"},
+   "resume": true,
+   "backToSleep": true
+  },
   "below": {
    "bladder": 14,
    "hygiene": 14,
