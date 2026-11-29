@@ -20,7 +20,7 @@ public class Playtest11Tests
     // --- 1. o corpo livre sob 1 h por tick ---
 
     [Fact]
-    public void The_free_will_body_and_the_partner_take_care_of_themselves_through_five_days_of_admin_hour_ticks()
+    public void The_free_will_body_and_the_partner_take_care_of_themselves_through_two_weeks_of_admin_hour_ticks()
     {
         var (world, clock, service, marina, rafael) = Playing(startHour: 15);
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
@@ -31,7 +31,7 @@ public class Playtest11Tests
 
         double worstSleep = 100, worstHygiene = 100;
         int worstHealth = 100;
-        for (int step = 0; step < 5 * 24; step++) // até a conta de água e luz em atraso ser cortada (dia 6): cortada, o vaso e o banho deixam de funcionar, e isso é a regra das contas, não o passo
+        for (int step = 0; step < 14 * 24; step++)
         {
             Assert.True(service.Advance(world, clock, "alan", 1, WorldMillis.HourTick).IsSuccess);
             foreach (var npc in new[] { marina, rafael })
@@ -150,7 +150,7 @@ public class Playtest11Tests
     [Fact]
     public void A_cut_light_bill_keeps_the_room_dark_and_the_visitor_in_the_room_lights_it_too_when_the_bill_is_paid()
     {
-        var (world, clock, _, marina, rafael) = Playing(startHour: 21);
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21, edit: root => root["NeedCritical"] = new System.Text.Json.Nodes.JsonObject { ["below"] = new System.Text.Json.Nodes.JsonObject { ["bladder"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 } }); // sem payBills: o corpo não paga sozinho
         Stand(world, rafael, "quarto");
         Stand(world, marina, "sala");
         var state = world.Careers!.Bills.Single(b => b.Bill == "luz" && b.Household == marina.Household!.Value.Value);
@@ -283,5 +283,20 @@ public class Playtest11Tests
         Assert.True(toilet, "o corpo livre voltou a se cuidar: a fila presa não o tranca");
         Assert.True(marina.UseQueue is null or { Count: 0 } || marina.BodyTask is not null);
         _ = service;
+    }
+
+    [Fact]
+    public void The_free_will_body_pays_the_overdue_bill_with_what_it_has_so_the_cut_water_never_closes_the_toilet_and_the_shower()
+    {
+        var (world, clock, _, marina, _) = Playing(startHour: 10);
+        var state = world.Careers!.Bills.Single(b => b.Bill == "agua" && b.Household == marina.Household!.Value.Value);
+        state.Open = 12;
+        state.DueMs = Now(world) - 1;
+        long wallet = marina.Wallet.Amount;
+        RunMin(world, clock, 120);
+        Assert.Equal(0, state.Open); // paga ao despertar do corpo, com a carteira dele
+        Assert.False(state.Cut);
+        Assert.True(marina.Wallet.Amount < wallet);
+        Assert.Contains(world.Careers.Notices, n => n.Npc == marina.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains("pagou a conta"));
     }
 }
