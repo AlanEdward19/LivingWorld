@@ -51,4 +51,6 @@ Uma tarde de The Sims não perde o emprego por um salto de tempo nem deixa o cas
 1. Faltas sob salto (P1.3). 2. Casal sem corpo no salto (P1.4/5). 3. Humor com causa da psique. 4. Cama premium: noite igual. 5. Câmera de passagem e visitante no chuveiro.
 
 ## Medidas (sem regressão)
-(preenchido abaixo, no README do cliente)
+Cliente `stress:500` (3 por rodada, 2 rodadas alternadas contra `bbadde60`): antes 116,4 / 116,0 / 115,8 e 115,5 / 116,1 / 115,2; depois 116,2 / 116,9 / 116,0 e 116,1 / 116,0 / 116,0 FPS. Casa aberta `fps:5`: 116,5 e 119,0 → 118,9 e 118,2.
+Motor `profile.sh --pop 300 --ticks 720` (2 pares alternados): 5,43 e 5,57 → 5,44 e 5,42 µs/NPC-tick, 7502 KB iguais (a correção só roda quando o corpo de jogador chega à cama).
+Gates: `verify.sh` 0 (unit 5261 ok), `client-test.sh` 856 passou, 0 falhou, `dotnet test tests/LivingWorld.Tests.Integration` 608 ok.
