@@ -48,6 +48,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         if (world.CurrentDate.MillisecondOfHour != 0)
         {
             TickInsideHour(world);
+            LivingWorld.Simulation.Objects.RoomLighting.Tick(world); // #274: a luz que acende sozinha (só com o bloco AutoLight no catálogo)
             return;
         }
 
@@ -75,6 +76,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         }
 
         DispatchDueEvents(world, ctx);
+        LivingWorld.Simulation.Objects.RoomLighting.Tick(world); // #274
     }
 
     /// <summary>Tick dentro da hora: despacha os eventos vencidos e, com o passo fino (AD-197c), acorda quem tem despertar vencido

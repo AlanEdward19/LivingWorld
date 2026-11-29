@@ -597,8 +597,12 @@ public sealed class Npc
         string? controlledPowerId = null, long? presumedDeadAtTick = null,
         PossessionMode? controlMode = null, CaptiveMind? captive = null, WillContest? will = null, int actionPhaseMs = 0,
         long travelLegEndMs = 0, CellCoord? travelLegTo = null, long? arrivedAtTick = null,
-        long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0)
+        long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
+        SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
+        LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0)
     {
+        SleepRecoverPerHour = sleepRecoverPerHour;
+        SleepRestRate = sleepRestRate;
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name não pode ser vazio", nameof(name));
         if (health is < 0 or > 100)
@@ -631,6 +635,11 @@ public sealed class Npc
         StepReadyAtMs = stepReadyAtMs;
         Fine = fine;
         JumpUntilMs = jumpUntilMs;
+        Combat = combat;
+        BodyTask = bodyTask;
+        ExtraNeeds = extraNeeds;
+        UseQueue = useQueue;
+        Moods = moods;
         TravelPurpose = travelPurpose;
         CurrentIntent = currentIntent;
         IntentStartedTick = intentStartedTick;
@@ -754,6 +763,18 @@ public sealed class Npc
         return Result<Unit>.Ok(Unit.Value);
     }
 
+    /// <summary>#243: junta <paramref name="quantity"/> ao que já leva nas mãos, se for o mesmo recurso e couber em <paramref name="capacity"/>
+    /// (mãos vazias: pega como <see cref="PickUp(ResourceType, long, long)"/>). O corte entrega a madeira unidade a unidade.</summary>
+    public Result<Unit> AddCarried(ResourceType resource, long quantity, long capacity)
+    {
+        if (!IsCarrying) return PickUp(resource, quantity, capacity);
+        if (CarriedResourceId != resource.Id) return Result<Unit>.Fail("carry: NPC já transporta outro recurso");
+        if (quantity <= 0 || CarriedQuantity + quantity > capacity) return Result<Unit>.Fail("carry: excede capacidade");
+        CarriedQuantity += quantity;
+        TouchCanonical();
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
     /// <summary>AD-195: larga o que leva nas mãos (no lote da obra, no chão) e diz o que era; mãos vazias = (0, 0).</summary>
     public (int ResourceId, long Quantity) TakeCarried()
     {
@@ -852,8 +873,39 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#270: quanto o sono sobe por hora enquanto a pessoa dorme (0 = o jeito antigo: o sono sobe de uma vez ao fim da ação). Vem do cenário (<c>SleepRecoverPerHour</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepRecoverPerHour { get; private set; }
+
+    /// <summary>#270: a taxa de queda do sono guardada enquanto ele sobe (dormindo); volta quando a pessoa acorda. 0 fora do sono.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepRestRate { get; private set; }
+
+    /// <summary>#273: o quanto a cama da casa acelera o sono desta noite (1 = a cama de sempre). Quem começa o sono diz o fator logo antes de trocar a ação; vale uma vez só (a taxa fica guardada no próprio <see cref="SleepNeed"/>).</summary>
+    private double _sleepFactor = 1;
+
+    public void PrepareSleep(double factor) => _sleepFactor = factor > 0 ? factor : 1;
+
+    /// <summary>#270: a ação mudou de/para Sleep: a taxa do sono vira negativa (sobe aos poucos) enquanto dorme e volta à queda de sempre ao acordar. O valor de agora é preservado.</summary>
+    private void SwitchSleepRate(bool sleeping, long ms)
+    {
+        if (sleeping && SleepNeed.DecayRatePerHour > 0)
+        {
+            SleepRestRate = SleepNeed.DecayRatePerHour;
+            SleepNeed = SleepNeed.WithDecayRateAtMs(-SleepRecoverPerHour * _sleepFactor, ms);
+            _sleepFactor = 1;
+        }
+        else if (!sleeping && SleepNeed.DecayRatePerHour < 0)
+        {
+            SleepNeed = SleepNeed.WithDecayRateAtMs(SleepRestRate, ms);
+            SleepRestRate = 0;
+        }
+    }
+
     public void ConfigureNeedDecay(NeedsRules rules, long tick)
     {
+        SleepRecoverPerHour = rules.SleepRecoverPerHour;
+        SleepRestRate = 0;
         HungerNeed = HungerNeed.WithDecayRate(rules.HungerDecayPerHour, tick);
         ThirstNeed = ThirstNeed.WithDecayRate(rules.ThirstDecayPerHour, tick);
         SleepNeed = SleepNeed.WithDecayRate(rules.SleepDecayPerHour, tick);
@@ -929,6 +981,85 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#241: a tarefa em curso que ocupa o corpo do jogador (cortar lenha...). Nula enquanto nunca houve; vencida (agora ≥
+    /// <c>UntilMs</c>) vale como livre.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BodyTask? BodyTask { get; private set; }
+
+    public void SetBodyTask(BodyTask? task)
+    {
+        BodyTask = task;
+        TouchCanonical();
+    }
+
+    /// <summary>#255: as necessidades do catálogo do cenário (higiene, diversão, bexiga...), por id, no mesmo molde preguiçoso das de sempre
+    /// (<see cref="LazyNeed"/>: nada escrito por tick). Nulo enquanto o cenário não declara nenhuma (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<string, LazyNeed>? ExtraNeeds { get; private set; }
+
+    public void SetExtraNeed(string id, LazyNeed need)
+    {
+        (ExtraNeeds ??= new SortedDictionary<string, LazyNeed>(StringComparer.Ordinal))[id] = need;
+        TouchCanonical();
+    }
+
+    /// <summary>#262: momentos vivos, desejos ativos e pontos de satisfação (catálogo de humor do cenário). Nulo enquanto nada aconteceu (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Objects.MoodState? Moods { get; private set; }
+
+    public void SetMoods(LivingWorld.Domain.Objects.MoodState? state)
+    {
+        Moods = state;
+        TouchCanonical();
+    }
+
+    /// <summary>#255: a fila de ações do corpo conduzido (até <see cref="MaxUseQueue"/>): a próxima começa quando a atual termina.</summary>
+    public const int MaxUseQueue = 4;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? UseQueue { get; private set; }
+
+    public void SetUseQueue(IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? queue)
+    {
+        UseQueue = queue is { Count: > 0 } ? queue : null;
+        TouchCanonical();
+    }
+
+    /// <summary>#255: ajusta uma das quatro necessidades de sempre pelo id (<c>hunger</c>, <c>thirst</c>, <c>sleep</c>, <c>social</c>) no instante <paramref name="ms"/>.</summary>
+    public bool SetBuiltinNeedAtMs(string id, double value, long ms)
+    {
+        switch (id)
+        {
+            case "hunger": HungerNeed = HungerNeed.WithValueAtMs(value, ms); break;
+            case "thirst": ThirstNeed = ThirstNeed.WithValueAtMs(value, ms); break;
+            case "sleep": SleepNeed = SleepNeed.WithValueAtMs(value, ms); break;
+            case "social": SocialNeed = SocialNeed.WithValueAtMs(value, ms); break;
+            default: return false;
+        }
+        TouchCanonical();
+        return true;
+    }
+
+    /// <summary>#255: o valor de uma das de sempre pelo id, no instante <paramref name="ms"/>; nulo se o id não é uma delas.</summary>
+    public double? BuiltinNeedAtMs(string id, long ms) => id switch
+    {
+        "hunger" => HungerNeed.ValueAtMs(ms),
+        "thirst" => ThirstNeed.ValueAtMs(ms),
+        "sleep" => SleepNeed.ValueAtMs(ms),
+        "social" => SocialNeed.ValueAtMs(ms),
+        _ => null,
+    };
+
+    /// <summary>#234: o estado de combate (recarga do golpe, guarda, reação e revide pendente). Nulo enquanto a pessoa nunca lutou.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CombatState? Combat { get; private set; }
+
+    public void SetCombat(CombatState? state)
+    {
+        Combat = state;
+        TouchCanonical();
+    }
+
     /// <summary>AD-197k: a posição fina do corpo conduzido pelo jogador dentro da grade (milésimos de célula, absolutos), o rumo em que
     /// anda (milésimos, −1000..1000) e o instante dela. A célula, a parede, a porta e a ocupação seguem vindo da grade
     /// (<see cref="CurrentLocation"/>). Omitida enquanto nula (quem nunca andou solto).</summary>
@@ -959,9 +1090,12 @@ public sealed class Npc
         TouchCanonical();
     }
 
-    public void SetCurrentAction(ActionType action, long tick)
+    public void SetCurrentAction(ActionType action, long tick) => SetCurrentActionCore(action, tick, LivingWorld.Domain.Shared.WorldMillis.FromHours(tick));
+
+    private void SetCurrentActionCore(ActionType action, long tick, long atMs)
     {
         bool wasTravelling = CurrentAction == ActionType.Travel;
+        if (SleepRecoverPerHour > 0 && (action == ActionType.Sleep) != (CurrentAction == ActionType.Sleep)) SwitchSleepRate(action == ActionType.Sleep, atMs);
         CurrentAction = action;
         if (TravelObserver is not null && wasTravelling != (action == ActionType.Travel)) TravelObserver(this);
         ActionStartedAtTick = tick;
@@ -979,7 +1113,7 @@ public sealed class Npc
     public void SetCurrentActionAtMs(ActionType action, long atMs)
     {
         long hour = LivingWorld.Domain.Shared.WorldMillis.ToHourFloor(atMs);
-        SetCurrentAction(action, hour);
+        SetCurrentActionCore(action, hour, atMs);
         ActionPhaseMs = (int)(atMs - hour * LivingWorld.Domain.Shared.WorldMillis.PerHour);
     }
 

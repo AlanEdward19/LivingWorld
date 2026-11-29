@@ -1,0 +1,478 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Shared;
+
+namespace LivingWorld.Simulation.Objects;
+
+/// <summary>#255: lê do cenário o que a vida da casa precisa, tudo em dado: o bloco <c>Needs</c> (necessidades do catálogo) e o <c>uses</c> de cada
+/// objeto (o que se faz com ele, quanto leva, o que entrega). Também resolve <c>CatalogExtends</c>: catálogos padrão embutidos
+/// (<c>scenarios/catalog/*.json</c>) que o cenário estende, sobrescrevendo por id (objetos, mobília por tipo, cômodos).</summary>
+public static class HomeLifeLoader
+{
+    /// <summary>Lê o catálogo embutido (<c>scenarios/catalog/{name}.json</c>); nulo se não existe.</summary>
+    public static JsonObject? Embedded(string name)
+    {
+        var assembly = typeof(HomeLifeLoader).Assembly;
+        using var stream = assembly.GetManifestResourceStream($"catalog.{name}.json");
+        return stream is null ? null : JsonNode.Parse(stream) as JsonObject;
+    }
+
+    /// <summary>Acrescenta ao <paramref name="root"/> os catálogos de <c>CatalogExtends</c> (lista de nomes): o que o cenário já declara vence por id.</summary>
+    public static Result<Unit> Extend(JsonObject root)
+    {
+        if (root["CatalogExtends"] is null) return Result<Unit>.Ok(Unit.Value);
+        if (root["CatalogExtends"] is not JsonArray names) return Result<Unit>.Fail("CatalogExtends: precisa ser uma lista de nomes");
+        foreach (var node in names)
+        {
+            if (node is not JsonValue v || !v.TryGetValue(out string? name) || Embedded(name) is not { } catalog)
+                return Result<Unit>.Fail($"CatalogExtends: catálogo '{node}' não existe");
+            Merge(root, catalog);
+        }
+
+        root.Remove("CatalogExtends");
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>Junta o catálogo-base ao cenário: o que o cenário tem vence (objeto de mesmo id, mobília e plano de mesma chave, cômodo de mesmo id,
+    /// necessidade de mesmo id); o que só o catálogo tem entra no fim.</summary>
+    public static void Merge(JsonObject root, JsonObject catalog)
+    {
+        if (catalog["objectsFormat"] is { } format && root["objectsFormat"] is null) root["objectsFormat"] = format.DeepClone();
+        MergeById(root, catalog, "Objects");
+        MergeKeys(root, catalog, "Furnishings");
+        if (catalog["Rooms"] is JsonObject baseRooms)
+        {
+            if (root["Rooms"] is not JsonObject rooms) root["Rooms"] = baseRooms.DeepClone();
+            else
+            {
+                MergeById(rooms, baseRooms, "kinds");
+                MergeKeys(rooms, baseRooms, "plans");
+                MergeKeys(rooms, baseRooms, "shapes");
+            }
+        }
+
+        SocialLoader.Merge(root, catalog); // #259
+        CareerLoader.Merge(root, catalog); // #263
+        if (catalog["NeedStartJitter"] is { } jitter && root["NeedStartJitter"] is null) root["NeedStartJitter"] = jitter.DeepClone(); // #261
+        if (catalog["NeedCritical"] is { } critical && root["NeedCritical"] is null) root["NeedCritical"] = critical.DeepClone(); // #268
+        if (catalog["AutoLight"] is { } autoLight && root["AutoLight"] is null) root["AutoLight"] = autoLight.DeepClone(); // #274
+        MoodLoader.Merge(root, catalog); // #262
+        HomeLoader.Merge(root, catalog); // #264
+        if (catalog["Needs"] is JsonArray baseNeeds)
+        {
+            if (root["Needs"] is not JsonArray own) root["Needs"] = baseNeeds.DeepClone();
+            else
+                foreach (var need in baseNeeds)
+                    if (need is JsonObject n && own.All(o => o?["id"]?.ToString() != n["id"]?.ToString())) own.Add(n.DeepClone());
+        }
+    }
+
+    private static void MergeById(JsonObject root, JsonObject catalog, string key)
+    {
+        if (catalog[key] is not JsonArray baseList) return;
+        if (root[key] is not JsonArray list) { root[key] = baseList.DeepClone(); return; }
+        var have = list.Select(o => o?["id"]?.ToString()).ToHashSet();
+        foreach (var item in baseList)
+            if (item is JsonObject o && have.Add(o["id"]?.ToString())) list.Add(o.DeepClone());
+    }
+
+    private static void MergeKeys(JsonObject root, JsonObject catalog, string key)
+    {
+        if (catalog[key] is not JsonObject baseTable) return;
+        if (root[key] is not JsonObject table) { root[key] = baseTable.DeepClone(); return; }
+        foreach (var (k, v) in baseTable)
+            if (!table.ContainsKey(k)) table[k] = v?.DeepClone();
+    }
+
+    /// <summary>Os traços de personalidade que a variação por pessoa aceita (os mesmos nomes do catálogo social).</summary>
+    public static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
+
+    /// <summary>O bloco <c>Needs</c>: <c>[{id, name, start, decayPerHour, urgentBelow, color?, effects?:[{below, target, perHour}]}]</c>. Ausente = nulo.</summary>
+    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null)
+    {
+        if (node is null) return Result<NeedCatalog?>.Ok(null);
+        if (node is not JsonArray array) return Result<NeedCatalog?>.Fail("Needs: precisa ser uma lista");
+        var needs = new List<NeedDef>();
+        for (int i = 0; i < array.Count; i++)
+        {
+            var at = $"Needs[{i}]";
+            if (array[i] is not JsonObject o || !Text(o["id"], out var id) || id.Length == 0) return Result<NeedCatalog?>.Fail($"{at}.id: texto obrigatório");
+            if (NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)) return Result<NeedCatalog?>.Fail($"{at}.id: '{id}' já existe (as de sempre não se redeclaram)");
+            if (!Text(o["name"], out var name) || name.Length == 0 || name.Length > 24) return Result<NeedCatalog?>.Fail($"{at}.name: texto de 1 a 24 caracteres");
+            if (!Number(o["start"], out var start) || start is < 0 or > 100) return Result<NeedCatalog?>.Fail($"{at}.start: número de 0 a 100");
+            if (!Number(o["decayPerHour"], out var decay) || decay < 0) return Result<NeedCatalog?>.Fail($"{at}.decayPerHour: número maior ou igual a 0");
+            if (!Number(o["urgentBelow"], out var urgent) || urgent is < 0 or > 100) return Result<NeedCatalog?>.Fail($"{at}.urgentBelow: número de 0 a 100");
+            string? color = null;
+            if (o["color"] is not null && (!Text(o["color"], out var c) || !System.Text.RegularExpressions.Regex.IsMatch(c, "^[0-9a-fA-F]{6}$")))
+                return Result<NeedCatalog?>.Fail($"{at}.color: 6 dígitos hexadecimais");
+            else if (o["color"] is not null) color = o["color"]!.ToString().ToLowerInvariant();
+            var effects = new List<NeedEffect>();
+            if (o["effects"] is not null)
+            {
+                if (o["effects"] is not JsonArray list) return Result<NeedCatalog?>.Fail($"{at}.effects: precisa ser uma lista");
+                for (int e = 0; e < list.Count; e++)
+                {
+                    var path = $"{at}.effects[{e}]";
+                    if (list[e] is not JsonObject eo || !Number(eo["below"], out var below) || below is < 0 or > 100) return Result<NeedCatalog?>.Fail($"{path}.below: número de 0 a 100");
+                    if (!Text(eo["target"], out var target) || !NeedEffectTargets.Known.Contains(target)) return Result<NeedCatalog?>.Fail($"{path}.target: use {string.Join("|", NeedEffectTargets.Known)}");
+                    if (!Number(eo["perHour"], out var per)) return Result<NeedCatalog?>.Fail($"{path}.perHour: número");
+                    effects.Add(new NeedEffect(below, target, per));
+                }
+            }
+
+            string? alert = null;
+            if (o["alert"] is not null && (!Text(o["alert"], out alert) || alert.Length > 60)) return Result<NeedCatalog?>.Fail($"{at}.alert: texto de até 60 caracteres");
+            string? icon = null;
+            if (o["icon"] is not null && (!Text(o["icon"], out icon) || icon.Length > 24)) return Result<NeedCatalog?>.Fail($"{at}.icon: nome de até 24 caracteres");
+            NeedVariation? variation = null;
+            if (o["variation"] is JsonObject vo)
+            {
+                if (!Number(vo["jitter"] ?? 0, out var jitter) || jitter is < 0 or > 50) return Result<NeedCatalog?>.Fail($"{at}.variation.jitter: número de 0 a 50");
+                Dictionary<string, double>? traits = null;
+                if (vo["traits"] is JsonObject to)
+                {
+                    traits = [];
+                    foreach (var (name2, value) in to)
+                    {
+                        if (!Number(value, out var weight) || weight is < -2 or > 2) return Result<NeedCatalog?>.Fail($"{at}.variation.traits.{name2}: número de -2 a 2");
+                        if (!Traits.Contains(name2)) return Result<NeedCatalog?>.Fail($"{at}.variation.traits.{name2}: traço desconhecido ({string.Join("|", Traits)})");
+                        traits[name2] = weight;
+                    }
+                }
+
+                variation = new NeedVariation(jitter, traits);
+            }
+
+            double? seek = null;
+            if (o["seekBelow"] is not null)
+            {
+                if (!Number(o["seekBelow"], out var sb) || sb < urgent || sb > 100) return Result<NeedCatalog?>.Fail($"{at}.seekBelow: número de urgentBelow a 100");
+                seek = sb;
+            }
+
+            needs.Add(new NeedDef(id, name, start, decay, urgent, color, effects.Count > 0 ? effects : null, alert, icon, variation, seek));
+        }
+
+        Dictionary<string, double>? startJitter = null;
+        if (jitterNode is JsonObject jo)
+        {
+            startJitter = [];
+            foreach (var (key, value) in jo)
+            {
+                if (!NeedIds.IsBuiltin(key) || !Number(value, out var points) || points is < 0 or > 50)
+                    return Result<NeedCatalog?>.Fail($"NeedStartJitter.{key}: hunger|thirst|sleep|social com 0 a 50 pontos");
+                startJitter[key] = points;
+            }
+        }
+
+        NeedCritical? critical = null; // #268: o limiar crítico de cada necessidade
+        if (criticalNode is JsonObject co)
+        {
+            var below = new Dictionary<string, double>();
+            if (co["below"] is not JsonObject bo) return Result<NeedCatalog?>.Fail("NeedCritical.below: objeto {necessidade: limiar}");
+            foreach (var (key, value) in bo)
+            {
+                if (!(NeedIds.IsBuiltin(key) || needs.Any(n => n.Id == key)) || !Number(value, out var line) || line is < 0 or > 100)
+                    return Result<NeedCatalog?>.Fail($"NeedCritical.below.{key}: necessidade conhecida com limiar de 0 a 100");
+                below[key] = line;
+            }
+
+            double repeat = 3;
+            if (co["repeatHours"] is not null && (!Number(co["repeatHours"], out repeat) || repeat is < 1 or > 48)) return Result<NeedCatalog?>.Fail("NeedCritical.repeatHours: horas de 1 a 48");
+            bool freeWill = co["freeWillDefault"] is not JsonValue fw || !fw.TryGetValue(out bool on) || on;
+            Dictionary<string, string>? texts = null;
+            if (co["texts"] is JsonObject to2)
+            {
+                texts = [];
+                foreach (var (key, value) in to2)
+                {
+                    if (!below.ContainsKey(key) || !Text(value, out var line) || line.Length is 0 or > 60) return Result<NeedCatalog?>.Fail($"NeedCritical.texts.{key}: texto de até 60 caracteres de uma necessidade de below");
+                    texts[key] = line;
+                }
+            }
+
+            double queueMax = 3;
+            if (co["queueMax"] is not null && (!Number(co["queueMax"], out queueMax) || queueMax is < 1 or > LivingWorld.Domain.Population.Npc.MaxUseQueue + 1)) return Result<NeedCatalog?>.Fail($"NeedCritical.queueMax: de 1 a {LivingWorld.Domain.Population.Npc.MaxUseQueue + 1}");
+            bool quiet = co["quietWithFreeWill"] is not JsonValue qv || !qv.TryGetValue(out bool q) || q;
+            NeedBedtime? bedtime = null;
+            if (co["bedtime"] is JsonObject bt)
+            {
+                if (!Number(bt["fromHour"], out var from) || !Number(bt["toHour"], out var to) || !Number(bt["sleepBelow"], out var sleepBelow) || from is < 0 or > 23 || to is < 0 or > 23 || sleepBelow is < 0 or > 100)
+                    return Result<NeedCatalog?>.Fail("NeedCritical.bedtime: {fromHour 0-23, toHour 0-23, sleepBelow 0-100}");
+                Dictionary<string, double>? before = null;
+                if (bt["before"] is JsonObject bf)
+                {
+                    before = [];
+                    foreach (var (key, value) in bf.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                    {
+                        if (key == "sleep" || !(NeedIds.IsBuiltin(key) || needs.Any(n => n.Id == key)) || !Number(value, out var level) || level is < 0 or > 100)
+                            return Result<NeedCatalog?>.Fail($"NeedCritical.bedtime.before.{key}: necessidade conhecida (menos o sono) com nível de 0 a 100");
+                        before[key] = level;
+                    }
+                }
+
+                bedtime = new NeedBedtime((int)from, (int)to, sleepBelow, before);
+            }
+
+            Dictionary<string, double>? seek = null;
+            if (co["seek"] is JsonObject so)
+            {
+                seek = [];
+                foreach (var (key, value) in so)
+                {
+                    if (!below.TryGetValue(key, out var crit) || key == "sleep" || !Number(value, out var line) || line < crit || line > 100)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.seek.{key}: necessidade de below (menos o sono) com nível entre o crítico e 100");
+                    seek[key] = line;
+                }
+            }
+
+            Dictionary<string, double>? leisure = null; // playtest 11: diversão e companhia que o corpo conduzido procura antes do fundo do poço
+            if (co["leisure"] is JsonObject leo)
+            {
+                leisure = [];
+                foreach (var (key, value) in leo)
+                {
+                    if (!below.TryGetValue(key, out var crit) || key == "sleep" || !Number(value, out var line) || line < crit || line > 100)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.leisure.{key}: necessidade de below (menos o sono) com nível entre o crítico e 100");
+                    leisure[key] = line;
+                }
+            }
+
+            bool wake = co["wakeForCritical"] is JsonValue wv && wv.TryGetValue(out bool wk) && wk;
+            NeedInterrupt? interrupt = null;
+            if (co["interrupt"] is JsonObject io)
+            {
+                var ibelow = new Dictionary<string, double>();
+                if (io["below"] is not JsonObject ib) return Result<NeedCatalog?>.Fail("NeedCritical.interrupt.below: objeto {necessidade: nível}");
+                foreach (var (key, value) in ib)
+                {
+                    if (!(NeedIds.IsBuiltin(key) || needs.Any(n => n.Id == key)) || !Number(value, out var line) || line is < 0 or > 100)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.below.{key}: necessidade conhecida com nível de 0 a 100");
+                    ibelow[key] = line;
+                }
+
+                List<string>? actions = null, tasks = null;
+                if (io["actions"] is JsonArray ia)
+                {
+                    actions = [];
+                    foreach (var a in ia)
+                    {
+                        if (a?.GetValue<string>() is not { } name || !Enum.TryParse<ActionType>(name, out _)) return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.actions: nome de ação do motor (Eat, Travel, Socialize...), não '{a}'");
+                        actions.Add(name);
+                    }
+                }
+
+                if (io["tasks"] is JsonArray it)
+                {
+                    tasks = [];
+                    foreach (var t in it)
+                    {
+                        if (t?.GetValue<string>() is not ("use" or "social" or "go") and var bad) return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.tasks: use, social ou go, não '{bad}'");
+                        tasks.Add(t!.GetValue<string>());
+                    }
+                }
+
+                Dictionary<string, IReadOnlyList<string>>? serves = null;
+                if (io["serves"] is JsonObject sv)
+                {
+                    serves = [];
+                    foreach (var (key, list) in sv)
+                    {
+                        if (list is not JsonArray arr) return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.serves.{key}: lista de necessidades");
+                        serves[key] = arr.Select(x => x?.GetValue<string>() ?? "").ToList();
+                    }
+                }
+
+                Dictionary<string, string>? labels = null;
+                if (io["labels"] is JsonObject lb) labels = lb.ToDictionary(kv => kv.Key, kv => kv.Value?.GetValue<string>() ?? kv.Key);
+                interrupt = new NeedInterrupt(ibelow, actions, tasks, serves,
+                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels);
+            }
+
+            Dictionary<string, NeedGoalWords>? goalTexts = null; // #274: o texto da meta, brando ou crítico
+            if (co["goalTexts"] is JsonObject gt)
+            {
+                goalTexts = [];
+                foreach (var (key, value) in gt)
+                {
+                    if (!below.ContainsKey(key) || value is not JsonObject words || !Text(words["mild"], out var mild) || !Text(words["critical"], out var crit) || mild.Length is 0 or > 60 || crit.Length is 0 or > 60)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.goalTexts.{key}: {{mild, critical}} com textos de até 60 caracteres, de uma necessidade de below");
+                    goalTexts[key] = new NeedGoalWords(mild, crit);
+                }
+            }
+
+            NeedPlan? plan = null; // #277: o plano do dia (hábitos, antecipação, metas de gasto)
+            if (co["plan"] is { } planNode)
+            {
+                var parsed = HomePlanLoader.Parse(planNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id));
+                if (!parsed.IsSuccess) return Result<NeedCatalog?>.Fail(parsed.Error!);
+                plan = parsed.Value;
+            }
+
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, plan);
+        }
+
+        AutoLightRules? autoLight = null; // #274: a luz que acende sozinha
+        if (lightNode is JsonObject lo)
+        {
+            if (!Number(lo["darkMarginMin"] ?? 30, out var margin) || margin is < 0 or > 180) return Result<NeedCatalog?>.Fail("AutoLight.darkMarginMin: minutos de 0 a 180");
+            if (!Number(lo["checkEveryMin"] ?? 5, out var every) || every is < 1 or > 60) return Result<NeedCatalog?>.Fail("AutoLight.checkEveryMin: minutos de 1 a 60");
+            if (!Number(lo["holdMin"] ?? 120, out var hold) || hold is < 0 or > 1440) return Result<NeedCatalog?>.Fail("AutoLight.holdMin: minutos de 0 a 1440");
+            autoLight = new AutoLightRules((int)margin, (int)every, (int)hold);
+        }
+        else if (lightNode is not null) return Result<NeedCatalog?>.Fail("AutoLight: precisa ser um objeto {darkMarginMin, checkEveryMin, holdMin}");
+
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight) : null);
+    }
+
+    /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>
+    public static readonly IReadOnlyList<string> ToggleKinds = [ObjectToggles.LightOn, ObjectToggles.LightOff, ObjectToggles.JobSearch];
+
+    /// <summary>O <c>uses</c> de um objeto: <c>[{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], pose?, poseFallback?,
+    /// slot?:[x,z], facing?, action?, untilFull?, occupies?, hidden?}]</c>. <paramref name="needs"/> valida os ids das necessidades citadas.</summary>
+    public static Result<IReadOnlyList<ObjectUseDef>?> ParseUses(JsonNode? node, string at, NeedCatalog? needs)
+    {
+        if (node is null) return Result<IReadOnlyList<ObjectUseDef>?>.Ok(null);
+        if (node is not JsonArray array) return Result<IReadOnlyList<ObjectUseDef>?>.Fail($"{at}.uses: precisa ser uma lista");
+        var uses = new List<ObjectUseDef>();
+        for (int i = 0; i < array.Count; i++)
+        {
+            var path = $"{at}.uses[{i}]";
+            if (array[i] is not JsonObject o || !Text(o["id"], out var id) || id.Length == 0) return Fail($"{path}.id: texto obrigatório");
+            if (uses.Any(u => u.Id == id)) return Fail($"{path}.id: '{id}' duplicado");
+            if (!Text(o["name"], out var name) || name.Length == 0 || name.Length > 40) return Fail($"{path}.name: texto de 1 a 40 caracteres");
+            if (!Number(o["durationMin"], out var minutes) || minutes is < 1 or > 1440) return Fail($"{path}.durationMin: minutos de mundo, de 1 a 1440");
+            var effects = new List<UseEffect>();
+            if (o["effects"] is not null)
+            {
+                if (o["effects"] is not JsonArray list) return Fail($"{path}.effects: precisa ser uma lista");
+                for (int e = 0; e < list.Count; e++)
+                {
+                    if (list[e] is not JsonObject eo || !Text(eo["need"], out var need) || !(NeedIds.IsBuiltin(need) || needs?.Find(need) is not null))
+                        return Fail($"{path}.effects[{e}].need: necessidade desconhecida (as de sempre ou as de Needs)");
+                    if (!Number(eo["perHour"], out var per)) return Fail($"{path}.effects[{e}].perHour: número");
+                    effects.Add(new UseEffect(need, per));
+                }
+            }
+
+            List<UseConsume>? consumes = null;
+            if (o["consumes"] is not null)
+            {
+                if (o["consumes"] is not JsonArray list) return Fail($"{path}.consumes: precisa ser uma lista");
+                consumes = [];
+                for (int c = 0; c < list.Count; c++)
+                {
+                    if (list[c] is not JsonObject co || !Number(co["resource"], out var resource) || resource < 1 || !Number(co["quantity"], out var quantity) || quantity < 1)
+                        return Fail($"{path}.consumes[{c}]: {{resource, quantity}} inteiros maiores que 0");
+                    consumes.Add(new UseConsume((int)resource, (long)quantity));
+                }
+            }
+
+            string? pose = null, fallback = null, untilFull = null;
+            if (o["pose"] is not null && !Text(o["pose"], out pose)) return Fail($"{path}.pose: texto");
+            if (o["poseFallback"] is not null && (!Text(o["poseFallback"], out fallback) || !ObjectPoses.Known.Contains(fallback))) return Fail($"{path}.poseFallback: use {string.Join("|", ObjectPoses.Known)}");
+            if (pose is not null && !ObjectPoses.Known.Contains(pose) && fallback is null) return Fail($"{path}.pose: '{pose}' não é uma pose conhecida; declare poseFallback");
+            if (o["untilFull"] is not null && (!Text(o["untilFull"], out untilFull) || !(NeedIds.IsBuiltin(untilFull) || needs?.Find(untilFull) is not null))) return Fail($"{path}.untilFull: necessidade desconhecida");
+            List<double>? slot = null;
+            if (o["slot"] is not null)
+            {
+                if (o["slot"] is not JsonArray s || s.Count != 2 || !Number(s[0], out var sx) || !Number(s[1], out var sz)) return Fail($"{path}.slot: [x, z] em metros");
+                slot = [sx, sz];
+            }
+
+            double facing = 0;
+            if (o["facing"] is not null && !Number(o["facing"], out facing)) return Fail($"{path}.facing: graus");
+            int? action = null;
+            if (o["action"] is not null)
+            {
+                if (!Number(o["action"], out var a) || !Enum.IsDefined((LivingWorld.Domain.Behavior.ActionType)(int)a)) return Fail($"{path}.action: id de ActionType inválido");
+                action = (int)a;
+            }
+
+            bool occupies = true;
+            if (o["occupies"] is not null && !(o["occupies"] is JsonValue ov && ov.TryGetValue(out occupies))) return Fail($"{path}.occupies: verdadeiro ou falso");
+            List<UseConsume>? produces = null;
+            if (o["produces"] is not null)
+            {
+                if (o["produces"] is not JsonArray plist) return Fail($"{path}.produces: precisa ser uma lista");
+                produces = [];
+                for (int c = 0; c < plist.Count; c++)
+                {
+                    if (plist[c] is not JsonObject po || !Number(po["resource"], out var presource) || presource < 1 || !Number(po["quantity"], out var pquantity) || pquantity < 1)
+                        return Fail($"{path}.produces[{c}]: {{resource, quantity}} inteiros maiores que 0");
+                    produces.Add(new UseConsume((int)presource, (long)pquantity));
+                }
+            }
+
+            List<UsePractice>? practice = null; // #271: o uso exercita uma habilidade
+            if (o["practice"] is not null)
+            {
+                if (o["practice"] is not JsonArray pr) return Fail($"{path}.practice: precisa ser uma lista");
+                practice = [];
+                for (int c = 0; c < pr.Count; c++)
+                {
+                    if (pr[c] is not JsonObject po || !Number(po["skill"], out var skill) || skill < 0 || !Number(po["perHour"], out var pph) || pph is <= 0 or > 100)
+                        return Fail($"{path}.practice[{c}]: {{skill, perHour}} com a habilidade do cenário e pontos por hora de 0 a 100");
+                    practice.Add(new UsePractice((int)skill, pph));
+                }
+            }
+
+            string? toggle = null;
+            if (o["toggle"] is not null && (!Text(o["toggle"], out toggle) || !ToggleKinds.Contains(toggle))) return Fail($"{path}.toggle: use {string.Join("|", ToggleKinds)}");
+            if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
+            bool hidden = o["hidden"] is JsonValue hv && hv.TryGetValue(out bool h) && h;
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice));
+        }
+
+        return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);
+    }
+
+    /// <summary>O <c>rooms</c> de um objeto: os tipos de cômodo onde a peça fica (o chuveiro no banheiro). Ausente = pelos usos de sempre (<c>usePoints</c>).</summary>
+    public static Result<IReadOnlyList<string>?> ParseRooms(JsonNode? node, string at)
+    {
+        if (node is null) return Result<IReadOnlyList<string>?>.Ok(null);
+        if (node is not JsonArray array) return Result<IReadOnlyList<string>?>.Fail($"{at}.rooms: precisa ser uma lista de tipos de cômodo");
+        var list = new List<string>();
+        foreach (var item in array)
+        {
+            if (!Text(item, out var kind) || kind.Length == 0) return Result<IReadOnlyList<string>?>.Fail($"{at}.rooms: tipo de cômodo inválido");
+            list.Add(kind);
+        }
+
+        return Result<IReadOnlyList<string>?>.Ok(list.Count > 0 ? list : null);
+    }
+
+    /// <summary>#260: o <c>light</c> de um objeto: <c>{color, rangeM, energy, heightM}</c>; ausente = o objeto não ilumina.</summary>
+    public static Result<ObjectLight?> ParseLight(JsonNode? node, string at)
+    {
+        if (node is null) return Result<ObjectLight?>.Ok(null);
+        if (node is not JsonObject o) return Result<ObjectLight?>.Fail($"{at}.light: precisa ser um objeto");
+        if (!Text(o["color"], out var color) || color.Length != 6 || !color.All(Uri.IsHexDigit)) return Result<ObjectLight?>.Fail($"{at}.light.color: seis dígitos hexadecimais");
+        if (!Number(o["rangeM"], out var range) || range is <= 0 or > 20) return Result<ObjectLight?>.Fail($"{at}.light.rangeM: metros de 0 a 20");
+        if (!Number(o["energy"], out var energy) || energy is <= 0 or > 10) return Result<ObjectLight?>.Fail($"{at}.light.energy: de 0 a 10");
+        if (!Number(o["heightM"], out var height) || height is < 0 or > 4) return Result<ObjectLight?>.Fail($"{at}.light.heightM: metros de 0 a 4");
+        return Result<ObjectLight?>.Ok(new ObjectLight(color, range, energy, height));
+    }
+
+    private static Result<IReadOnlyList<ObjectUseDef>?> Fail(string error) => Result<IReadOnlyList<ObjectUseDef>?>.Fail(error);
+
+    private static bool Text(JsonNode? node, out string value)
+    {
+        value = "";
+        if (node is JsonValue v && v.TryGetValue(out string? s) && s is not null) { value = s; return true; }
+        return false;
+    }
+
+    private static bool Number(JsonNode? node, out double value)
+    {
+        value = 0;
+        if (node is not JsonValue v) return false;
+        if (v.TryGetValue(out double d)) value = d;
+        else if (v.TryGetValue(out int n)) value = n;
+        else if (v.TryGetValue(out string? s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)) value = parsed;
+        else return false;
+        return double.IsFinite(value);
+    }
+}

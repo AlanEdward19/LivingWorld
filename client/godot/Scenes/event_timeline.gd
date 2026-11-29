@@ -59,19 +59,40 @@ func set_watching(on: bool) -> void:
 	watch_button.set_pressed_no_signal(on)
 
 
+const SCAN := 80 ## #273: quantos acontecimentos recentes se olham para agrupar os iguais
+
+var counts: Array = [] ## #273: quantas vezes cada linha aconteceu (junto com `rows`)
+
+
+## #273: os acontecimentos iguais viram uma linha só com "×N", como o diário do jogador (300 "Recursos foram perdidos" em 3,6 h enchiam a lista). Do mais novo ao mais velho; a linha leva o id do mais
+## recente do grupo (é o que a câmera segue). `title_of` diz o título de cada id; no máximo `limit` linhas, olhando os `scan` últimos.
+static func group_events(order: Array, title_of: Callable, limit: int, scan: int) -> Array:
+	var groups: Array = []
+	var index := {}
+	for i in range(order.size() - 1, maxi(order.size() - 1 - scan, -1), -1):
+		var id := int(order[i])
+		var title: String = title_of.call(id)
+		if index.has(title):
+			groups[index[title]].count += 1
+		elif groups.size() < limit:
+			index[title] = groups.size()
+			groups.append({"id": id, "count": 1, "title": title})
+	return groups
+
+
 ## Refaz as linhas a partir do registro (só quando chega evento; nada por quadro).
 func refresh() -> void:
-	var order: Array = registry.event_order
-	var wanted: Array = []
-	for i in range(order.size() - 1, maxi(order.size() - 1 - SHOWN, -1), -1):
-		wanted.append(int(order[i]))
-	if wanted == rows and _list.get_child_count() == wanted.size():
+	var groups := group_events(registry.event_order, func(id: int) -> String: return registry.event_title(registry.events.get(id, {})), SHOWN, SCAN)
+	var wanted: Array = groups.map(func(g): return int(g.id))
+	var wanted_counts: Array = groups.map(func(g): return int(g.count))
+	if wanted == rows and wanted_counts == counts and _list.get_child_count() == wanted.size():
 		visible = not wanted.is_empty() or watch_button.button_pressed
 		return
 	if not _list.visible:
 		unseen += wanted.filter(func(id): return not rows.has(id)).size()
 		_title()
 	rows = wanted
+	counts = wanted_counts
 	# AD-189: com o mundo rodando chega evento a quase todo delta; as linhas são reaproveitadas (só o texto muda) em vez de
 	# 10 botões novos por delta
 	while _list.get_child_count() > wanted.size():
@@ -90,7 +111,8 @@ func refresh() -> void:
 		var event: Dictionary = registry.events.get(wanted[i], {})
 		# #222: o que aconteceu primeiro (a data comprida cortava o título); a data inteira fica na dica do mouse
 		var when: String = date_of.call(int(event.get("tick", 0)))
-		var text := "%s%s · %s" % [registry.event_title(event), "" if bool(event.get("has_cell", false)) else " (sem lugar)",
+		var times := (" ×%d" % wanted_counts[i]) if wanted_counts[i] > 1 else ""
+		var text := "%s%s%s · %s" % [registry.event_title(event), times, "" if bool(event.get("has_cell", false)) else " (sem lugar)",
 			when.get_slice(" · ", when.get_slice_count(" · ") - 1)]
 		var button := _list.get_child(i) as Button
 		if button.text != text:

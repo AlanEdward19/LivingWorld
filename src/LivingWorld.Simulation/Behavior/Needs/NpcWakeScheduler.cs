@@ -74,6 +74,9 @@ public static class NpcWakeScheduler
         Consider(ref next, ref cause, waterBound ? NextNeedWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: true)
             : NextSocialWake(npc.SocialNeed, now, needsRules.UrgencyThreshold), WakeCause.NeedCrossing);
 
+        if (npc.ExtraNeeds is not null || npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action } || world.ObjectCatalog?.Social is not null) // #255: o fim do uso e o cruzamento das necessidades do catálogo
+            Consider(ref next, ref cause, WorldMillis.ToHourCeiling(LivingWorld.Simulation.Objects.HomeLife.NextWakeMs(world, npc, WorldMillis.FromHours(now))), WakeCause.NeedCrossing);
+
         // Viagem com chegada conhecida termina na chegada, não na duração máxima de Travel: depois dessa duração o
         // "fim de ação" já vencido acordava o viajante de hora em hora até chegar, sem nada para concluir (#152).
         bool arrivalPending = travelArrivalTick is { } pendingArrival && pendingArrival > now;
@@ -82,6 +85,8 @@ public static class NpcWakeScheduler
             long actionEnd = npc.ActionStartedAtTick + LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, action, catalog);
             Consider(ref next, ref cause, actionEnd, WakeCause.ActionEnd);
         }
+        if (npc.SleepRecoverPerHour > 0 && LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, WorldMillis.FromHours(now)) is var restedMs && restedMs != long.MaxValue)
+            Consider(ref next, ref cause, WorldMillis.ToHourCeiling(restedMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
 
         // AD-187: a virada da rotina também não muda a ida de água (vem antes de tudo que não é urgente)
         if (!waterBound) Consider(ref next, ref cause, NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage), WakeCause.RoutineBoundary);
@@ -190,10 +195,14 @@ public static class NpcWakeScheduler
             : npc.SocialNeed.ValueAtMs(nowMs) <= BehaviorDecisionSystem.SocialCriticalNeed ? nowMs + SocialRewakeHours * H : long.MaxValue,
             WakeCause.NeedCrossing);
 
+        if (npc.ExtraNeeds is not null || npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action } || world.ObjectCatalog?.Social is not null) // #255: o fim do uso e o cruzamento das necessidades do catálogo
+            Consider(ref next, ref cause, LivingWorld.Simulation.Objects.HomeLife.NextWakeMs(world, npc, nowMs), WakeCause.NeedCrossing);
+
         bool arrivalPending = travelArrivalMs is { } pendingArrival && pendingArrival > nowMs;
         if (npc.CurrentAction is { } action && !arrivalPending)
             Consider(ref next, ref cause, npc.ActionStartedAtMs + LivingWorld.Simulation.Objects.ObjectUse.DurationMs(world, npc, action, catalog),
                 WakeCause.ActionEnd); // AD-197h: a duração em ms (a mesma conta da conclusão)
+        if (npc.SleepRecoverPerHour > 0) Consider(ref next, ref cause, LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, nowMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
         if (!waterBound)
             Consider(ref next, ref cause, NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
         if (travelArrivalMs is { } arrival)
@@ -204,6 +213,8 @@ public static class NpcWakeScheduler
         {
             next = nowMs + H;
             cause = cause == WakeCause.NeedCrossing ? WakeCause.NeedAlreadyUrgent : WakeCause.Overdue;
+            // #277: quem tem plano do dia (o sandbox) e já está abaixo de uma linha não espera uma hora para tentar de novo: tenta no passo do dado (quem acorda com fome não fica horas parado)
+            if (npc.ExtraNeeds is not null && npc.CurrentAction != ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { Plan.RetryMin: > 0 } retry && LivingWorld.Simulation.Objects.CriticalNeeds.RetryOpen(world, npc, retry, nowMs)) next = nowMs + LivingWorld.Simulation.Objects.CriticalNeeds.RetryMs(retry);
         }
         world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
 

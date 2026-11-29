@@ -20,6 +20,10 @@ public sealed partial class WorldState
     /// de Δ é entrada (registro do jogador), como os comandos; fora do snapshot e do hash.</summary>
     internal int TickDeltaMs { get; set; } = WorldMillis.PerHour;
 
+    /// <summary>#272: um sistema pede que o hospedeiro volte o tempo do jogador a 1× (a campainha tocou: a 300× o visitante desistiria antes de o jogador ver o aviso). Não é estado do mundo: o hospedeiro consome e zera
+    /// (<see cref="LivingWorld.Simulation.Hosting.SimulationHost.Cycle"/>); a nova velocidade entra no registro de Δ como qualquer troca. Fora do snapshot e do hash.</summary>
+    internal bool SlowRequested { get; set; }
+
     /// <summary>AD-197c: o tick é fino (Δ menor que a hora) e o cenário quer decisão, ação e rota finas. Com Δ = 1 h é sempre falso:
     /// o mundo que anda de hora em hora segue a conta de antes, byte a byte.</summary>
     internal bool FineTime => TickDeltaMs < WorldMillis.PerHour && Players.Time.FineDecisions;
