@@ -733,6 +733,8 @@ var mood_color := ""
 var _first_person := false
 var _thought: Label3D
 var _mood_tag: Label3D
+static var hud_rects: Array = [] ## #274: os retângulos (tela) que o HUD cobre (cartão do corpo, relação, barra de ação); o balão de quem está atrás deles sobe para o topo do cartão, em vez de sumir atrás
+var _hud_lift := 0.0 ## px que o balão sobe para sair de trás do HUD
 
 
 func set_thought(text: String, mood_name: String = "", color_hex: String = "") -> void:
@@ -750,8 +752,35 @@ func set_thought(text: String, mood_name: String = "", color_hex: String = "") -
 			_mood_tag = _thought_label(THOUGHT_HEIGHT, Color.WHITE)
 		_mood_tag.text = "● " + mood_name
 		_mood_tag.modulate = Color(color_hex) if color_hex != "" else Color("d8d8d8")
-		_mood_tag.offset = Vector2(0, -THOUGHT_LINE_PX if text != "" else 0.0)
+	_place_thought()
 	_refresh_thought()
+
+
+## As duas linhas do balão (ação e humor) no lugar de agora: a do humor logo abaixo da ação, as duas levantadas por `_hud_lift`.
+func _place_thought() -> void:
+	if _thought != null:
+		_thought.offset = Vector2(0, _hud_lift)
+	if _mood_tag != null:
+		_mood_tag.offset = Vector2(0, _hud_lift - (THOUGHT_LINE_PX if thought_text != "" else 0.0))
+
+
+## #274: quanto subir o balão (px) para não ficar atrás do cartão do HUD: a cabeça (`at`, tela) dentro de algum retângulo, ou a poucas linhas dele, sobe até o topo do retângulo mais duas linhas. 0 fora.
+static func lift_for(at: Vector2, rects: Array, line_px: float) -> float:
+	for entry in rects:
+		var rect: Rect2 = (entry as Rect2).grow(6.0)
+		if rect.has_point(at) or rect.has_point(at - Vector2(0, line_px * 2.0)):
+			return at.y - rect.position.y + line_px * 2.0
+	return 0.0
+
+
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.is_position_behind(global_position + Vector3(0, THOUGHT_HEIGHT, 0)):
+		return
+	var lift := lift_for(camera.unproject_position(global_position + Vector3(0, THOUGHT_HEIGHT, 0)), hud_rects, THOUGHT_LINE_PX)
+	if not is_equal_approx(lift, _hud_lift):
+		_hud_lift = lift
+		_place_thought()
 
 
 func _thought_label(height: float, color: Color) -> Label3D:
@@ -765,6 +794,7 @@ func _thought_label(height: float, color: Color) -> Label3D:
 
 func _refresh_thought() -> void:
 	var shown := not bubble and not far_lod and not _first_person and not labels_muted
+	set_process(shown and (thought_text != "" or mood_text != "")) # #274: só quem tem balão à vista confere se o HUD o cobre
 	if _thought != null:
 		_thought.visible = shown and thought_text != ""
 	if _mood_tag != null:
