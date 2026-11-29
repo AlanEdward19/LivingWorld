@@ -76,7 +76,7 @@ public class Round9Tests
         {
             root["NeedCritical"] = new JsonObject
             {
-                ["below"] = new JsonObject { ["bladder"] = 14, ["hygiene"] = 14, ["fun"] = 10, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12, ["social"] = 8 },
+                ["below"] = new JsonObject { ["hygiene"] = 14, ["fun"] = 10, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12, ["social"] = 8 }, // #275: o parceiro se cuida pelo mesmo caminho do corpo livre: sem a bexiga no dado crítico (nem o interrupt) a refeição segue
                 ["freeWillDefault"] = true,
             };
         });
@@ -86,7 +86,7 @@ public class Round9Tests
         long stop = Now(world) + 6 * WorldMillis.PerHour;
         while (Now(world) < stop) { clock.Tick(world, Fine); min = Math.Min(min, Need(world, rafael, "bladder")); }
 
-        Assert.True(min < 6, $"sem o dado a refeição segue ({min:F0})"); // prova que o teste acima depende do dado
+        Assert.True(min < 12, $"sem o dado a refeição segue ({min:F0})"); // #275: abaixo da metade do limite de urgência (12,5) o parceiro já se cuida pelo caminho antigo (TryCare); o teste de cima fixa o nível em 12 // prova que o teste acima depende do dado
     }
 
     [Fact]
@@ -280,8 +280,12 @@ public class Round9Tests
     [Fact]
     public void A_bill_nobody_pays_gets_a_fee_and_then_the_service_is_cut_in_the_sandbox_scenario()
     {
-        var (world, clock, _, marina, _) = Playing(startHour: 7);
-        CriticalNeeds.SetFreeWill(world, marina, false); // #274: com o livre-arbítrio o corpo paga a conta vencida (payBills); aqui ninguém paga
+        var (world, clock, _, marina, _) = Playing(startHour: 7, edit: root => root["NeedCritical"] = new JsonObject
+        {
+            ["below"] = new JsonObject { ["bladder"] = 14, ["hygiene"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 },
+            ["freeWillDefault"] = true, // sem `payBills` (#274, #275): com ele o corpo livre e o parceiro pagam a conta vencida; aqui ninguém paga
+        });
+        CriticalNeeds.SetFreeWill(world, marina, false);
         long stop = Now(world) + 10 * 24 * WorldMillis.PerHour;
         while (Now(world) < stop && !world.Careers!.Notices.Any(n => n.Kind == "bill-cut")) clock.Tick(world, 5 * 60_000);
 

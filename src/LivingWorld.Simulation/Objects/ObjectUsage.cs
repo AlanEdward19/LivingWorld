@@ -337,7 +337,7 @@ public static class ObjectUsage
         {
             var next = queue[0];
             npc.SetUseQueue(queue.Skip(1).ToList());
-            if (npc.ControllerId is not null && Begin(world, ctx, npc, next.Building, next.Piece, next.Use).IsSuccess) return;
+            if (Begin(world, ctx, npc, next.Building, next.Piece, next.Use).IsSuccess) return; // #275: o parceiro também segue a fila (o mesmo caminho do corpo livre)
         }
     }
 

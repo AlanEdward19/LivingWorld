@@ -49,8 +49,9 @@ public sealed class CareerSystem : ISimulationSystem
 
                 // playtest 7: com o livre-arbítrio ligado (dado) e sem ordem de andar ou usar, o corpo sai para o turno sozinho, como o parceiro: o jogador que não conduz não perde o emprego em 3 dias
                 // #272: a hora de sair é uma janela até o começo do turno, não um instante: o corpo que comia ou tomava banho justo na hora cheia (8º teste: comia às 07:00) saía depois, em vez de faltar
+                // #275: na última hora da janela quem ainda está num uso longo (o telefone de 8º teste: 06:05 a 08:25) larga o uso e sai: a hora de sair não espera o fim da conversa. Só a ordem de andar ou agir do jogador vence
                 if (catalog.Rules.FreeWillGoes && hod >= leave && hod <= level.StartHour && LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc)
-                    && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is null)
+                    && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && (hod >= level.StartHour || LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is null))
                 {
                     CareerWork.Depart(world, ctx, npc, nowMs);
                     continue;

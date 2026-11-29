@@ -233,6 +233,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)
                         && RoutineWithCommuteLead(world, npc, catalog, stage) != ActionType.Work)
                         candidate = ActionType.Sleep;
+                    // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
+                    if (candidate == ActionType.Socialize && npc.ExtraNeeds is not null && npc.ControllerId is null && LivingWorld.Simulation.Objects.CriticalNeeds.ShouldBeInBed(world, npc, nowMs))
+                        candidate = ActionType.Sleep;
                     buySource = 1;
                     // AD-185: a sede sem água em casa nem no que leva vai à fonte quando ela fica mais perto que o mercado (ou sem com que
                     // pagar), qualquer que fosse a escolha (sem água nem moeda a utilidade não via saída e a pessoa morria de sede em casa);
@@ -329,7 +332,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     && LivingWorld.Simulation.Objects.ObjectUsage.TryCare(world, ctx, npc, candidate == ActionType.Sleep ? 25 : 0,
                         candidate == ActionType.Sleep ? LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world)?.Bedtime?.Before : null); // #271: antes de deitar, o que o dado manda (vaso, banho)
                 // #268: o corpo que o jogador conduz, sem ordem, com a necessidade crítica: o aviso e o livre-arbítrio (se cuida sozinho, como no Sims)
-                if (!cared && npc.ControllerId is not null && LivingWorld.Simulation.Objects.CriticalNeeds.OnWake(world, ctx, npc, nowMs)) cared = true;
+                // #275: quem ninguém conduz, em casa e à toa, decide e se cuida pelo MESMO caminho (aviso à parte): a hora de deitar, o que procura abaixo do seek, o crítico, a conta; não há regra só de jogador
+                if (!cared && npc.ExtraNeeds is not null && (npc.ControllerId is not null || candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep or ActionType.Eat && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
+                    && LivingWorld.Simulation.Objects.CriticalNeeds.OnWake(world, ctx, npc, nowMs)) cared = true;
                 // #259: sem nada a cuidar, quem está só e à toa procura companhia (interação social do catálogo, o mesmo caminho do jogador)
                 if (!cared && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
                     cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) || LivingWorld.Simulation.Objects.Visits.TryDecide(world, ctx, npc); // #272: sem a quem chamar em casa, o vizinho

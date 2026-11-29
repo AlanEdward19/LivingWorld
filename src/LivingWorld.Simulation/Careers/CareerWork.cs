@@ -182,6 +182,8 @@ public static class CareerWork
 
         if (npc.BodyTask is not null || npc.UseQueue is { Count: > 0 })
         {
+            if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc); // #275: a conversa em curso não deixa o parceiro pendurado
+            if (npc.BodyTask is { Action: PlayerGo.Action }) PlayerGo.Stop(world, npc);
             if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
             npc.SetBodyTask(null);
             npc.SetUseQueue(null);

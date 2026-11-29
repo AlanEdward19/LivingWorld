@@ -21,7 +21,7 @@ public static class CriticalNeeds
 
     /// <summary>O livre-arbítrio do corpo está ligado? O padrão é do dado; o livro guarda só quem inverteu o padrão.</summary>
     public static bool FreeWill(WorldState world, Npc npc) =>
-        RulesOf(world) is { } rules && rules.FreeWillDefault != (world.Careers?.FreeWillSet.Contains(npc.Id.Value) == true);
+        RulesOf(world) is { } rules && (npc.ControllerId is null || rules.FreeWillDefault != (world.Careers?.FreeWillSet.Contains(npc.Id.Value) == true)); // #275: quem ninguém conduz decide e se cuida pelo mesmo caminho do corpo livre, sempre (o botão é do jogador)
 
     public static void SetFreeWill(WorldState world, Npc npc, bool on)
     {
@@ -63,6 +63,10 @@ public static class CriticalNeeds
     }
 
     /// <summary>#270: a hora de deitar do dado (<c>Bedtime</c>) é agora? A janela pode virar a meia-noite.</summary>
+    /// <summary>#275: é hora de deitar (dado) e o sono já está abaixo do nível do dado: quem ninguém conduz não troca a cama por conversa ou passeio.</summary>
+    public static bool ShouldBeInBed(WorldState world, Npc npc, long ms) =>
+        RulesOf(world)?.Bedtime is { } bed && InBedtime(world, bed, ms) && (HomeLife.Value(world, npc, "sleep", ms) ?? 100) < bed.SleepBelow;
+
     private static bool InBedtime(WorldState world, NeedBedtime bed, long ms)
     {
         int hod = (int)(ms / WorldMillis.PerHour % world.Calendar.HoursPerDay);
@@ -73,7 +77,7 @@ public static class CriticalNeeds
     /// acorda. <c>long.MaxValue</c>: nada.</summary>
     public static long NextCheckMs(WorldState world, Npc npc, long nowMs)
     {
-        if (RulesOf(world) is not { } rules || npc.ControllerId is null) return long.MaxValue;
+        if (RulesOf(world) is not { } rules || npc.ExtraNeeds is null) return long.MaxValue;
         long next = long.MaxValue;
         foreach (var (id, crit) in rules.Below)
         {
@@ -99,6 +103,8 @@ public static class CriticalNeeds
 
         return next;
     }
+
+    public static bool AtHomeNow(WorldState world, Npc npc) => AtHome(world, npc);
 
     private static bool AtHome(WorldState world, Npc npc) =>
         HomeLife.HomeOf(world, npc) is { } home && world.FindHousehold(npc.Household!.Value) is { } household
@@ -227,11 +233,13 @@ public static class CriticalNeeds
     /// <summary>Na hora de decidir do corpo conduzido: avisa a necessidade crítica (uma vez por <c>RepeatHours</c>) e, com o livre-arbítrio e sem ordem do jogador, o corpo vai atendê-la. Verdadeiro se começou um uso.</summary>
     public static bool OnWake(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
-        if (npc.ControllerId is null || RulesOf(world) is not { } rules || CareerWork.CatalogOf(world) is not { } catalog || CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
+        if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules || CareerWork.CatalogOf(world) is not { } catalog || CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
         var critical = Now(world, npc, nowMs);
         var ledger = world.CareersLedger();
+        bool tell = npc.ControllerId is not null; // #275: o livro de avisos e a cama por uso são do corpo do jogador; o parceiro cuida de si pelo mesmo caminho (crítico, o que procura, a conta), sem enchê-lo, e deita pela rotina do motor
         foreach (var (id, value, _) in critical)
         {
+            if (!tell) break;
             string head = TextOf(world, rules, id);
             bool recent = false;
             foreach (var n in ledger.Notices)
@@ -243,9 +251,9 @@ public static class CriticalNeeds
 
         bool woke = false;
         // playtest 7: quem dorme por ordem de Sono (a cama, o livre-arbítrio) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto: a bexiga a 0 por 9 h dormindo não é sono, é descuido
-        if (rules.WakeForCritical && FreeWill(world, npc) && npc.CurrentAction == ActionType.Sleep && npc.ControlledAction == ActionType.Sleep
-            && critical.Any(c => c.Id != "sleep") && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) > rules.Below.GetValueOrDefault("sleep", 0))
-        { npc.SetControlledAction(ActionType.Idle); woke = true; }
+        if (rules.WakeForCritical && FreeWill(world, npc) && npc.CurrentAction == ActionType.Sleep && npc.ControlledAction is null or ActionType.Sleep
+            && critical.Any(c => c.Id != "sleep" && (rules.Seek is null || rules.Seek.ContainsKey(c.Id))) && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) > rules.Below.GetValueOrDefault("sleep", 0)) // #275: só acorda pelo que o corpo procura (o dado de seek: bexiga, fome, sede, higiene); diversão e companhia a noite espera (acordava às 01:30 para o telefone)
+        { if (npc.ControllerId is null) { ObjectUsage.Stop(world, ctx, npc); npc.SetCurrentActionAtMs(ActionType.Idle, nowMs); } else npc.SetControlledAction(ActionType.Idle); woke = true; }
         if (!FreeWill(world, npc) || npc.ControlledAction is { } order && order != ActionType.Idle || PlayerTasks.Of(world, npc) is not null) return false;
         // #274: a conta da casa vencida, se há com que pagar (dado `payBills`): sem isso a água e a luz cortadas fechavam o vaso e o banho do corpo livre
         if (rules.PayBills && world.Careers is { Bills.Count: > 0 } books && npc.Household is { } billHome)
@@ -256,17 +264,19 @@ public static class CriticalNeeds
         if (npc.UseQueue is { Count: > 0 }) return ObjectUsage.DrainQueue(world, ctx, npc);
         // #270: várias necessidades críticas em fila num só despertar (até QueueMax), o sono por último: quem cuida do banho e do vaso antes de deitar
         int started = 0;
-        foreach (var (id, _, _) in critical.Where(c => c.Id != "sleep").Concat(critical.Where(c => c.Id == "sleep")))
+        bool inBed = rules.Seek is not null && ShouldBeInBed(world, npc, nowMs); // #275: na hora de deitar, cansado, a diversão e a companhia esperam (a noite virava uma fila de telefone, TV e banho até as 06:00)
+        foreach (var (id, _, _) in critical.Where(c => c.Id != "sleep").Concat(critical.Where(c => c.Id == "sleep" && tell)))
         {
+            if (inBed && id != "sleep" && !rules.Seek!.ContainsKey(id)) continue;
             if (started >= rules.QueueMax) break;
             if (ObjectUsage.TryCritical(world, ctx, npc, id, queue: started > 0) is not { } use) continue;
-            ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si: {use}.", 0, null, catalog.Rules.NoticeKeep);
+            if (tell) ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si: {use}.", 0, null, catalog.Rules.NoticeKeep);
             world.CareersChanged();
             started++;
         }
 
         // #273: acordado de madrugada pela necessidade, depois do cuidado volta a dormir (na fila, o sono por último)
-        if (started > 0 && woke && rules.Interrupt is { BackToSleep: true } && rules.Bedtime is { } wakeBed && InBedtime(world, wakeBed, nowMs)
+        if (tell && started > 0 && woke && rules.Interrupt is { BackToSleep: true } && rules.Bedtime is { } wakeBed && InBedtime(world, wakeBed, nowMs)
             && critical.All(c => c.Id != "sleep") && ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: true) is not null) { }
 
         // playtest 7: sem crítica, o corpo livre já procura o que está abaixo da faixa "seek" (dado), antes do crítico: come, vai ao vaso, toma banho a tempo, não só no limite
@@ -274,7 +284,7 @@ public static class CriticalNeeds
             foreach (var (id, line) in seek.OrderByDescending(kv => kv.Value - (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100)).ThenBy(kv => kv.Key, StringComparer.Ordinal))
             {
                 if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= line || ObjectUsage.TryCritical(world, ctx, npc, id) is not { } seekUse) continue;
-                ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si: {seekUse}.", 0, null, catalog.Rules.NoticeKeep);
+                if (tell) ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si: {seekUse}.", 0, null, catalog.Rules.NoticeKeep);
                 world.CareersChanged();
                 started++;
                 break;
@@ -282,7 +292,7 @@ public static class CriticalNeeds
 
         // #270: a hora de deitar (dado): o corpo livre vai à cama pela rotina da noite, sem esperar o sono ficar crítico
         // #271: antes de deitar passa pelo que o dado manda (bedtime.before: vaso, banho) se está abaixo do nível, na fila, e o sono por último
-        if (started == 0 && rules.Bedtime is { } bed && InBedtime(world, bed, nowMs) && npc.CurrentAction != ActionType.Sleep
+        if (tell && started == 0 && rules.Bedtime is { } bed && InBedtime(world, bed, nowMs) && npc.CurrentAction != ActionType.Sleep
             && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < bed.SleepBelow)
         {
             int before = 0;
@@ -290,13 +300,13 @@ public static class CriticalNeeds
                 foreach (var (id, level) in beforeBed.OrderBy(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) - kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal))
                 {
                     if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= level || before >= rules.QueueMax - 1 || ObjectUsage.TryCritical(world, ctx, npc, id, queue: before > 0) is not { } beforeUse) continue;
-                    ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si antes de deitar: {beforeUse}.", 0, null, catalog.Rules.NoticeKeep);
+                    if (tell) ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} cuidou de si antes de deitar: {beforeUse}.", 0, null, catalog.Rules.NoticeKeep);
                     before++;
                 }
 
             if (ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
             {
-                ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} foi dormir: {bedUse}.", 0, null, catalog.Rules.NoticeKeep);
+                if (tell) ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} foi dormir: {bedUse}.", 0, null, catalog.Rules.NoticeKeep);
                 before++;
             }
 
@@ -305,9 +315,9 @@ public static class CriticalNeeds
         }
 
         // #272: o corpo livre fora de casa (a vaga, a loja) com a necessidade crítica não tinha como atendê-la (o vaso é da casa): ficava horas na rua com a bexiga a 15. Volta para casa pelo "ir até"; ao chegar, a próxima olhada cuida.
-        if (started == 0 && (critical.Count > 0 || BelowSeek(world, npc, rules, nowMs)) && GoHome(world, ctx, npc))
+        if (started == 0 && npc.ControllerId is not null && (critical.Count > 0 || BelowSeek(world, npc, rules, nowMs)) && GoHome(world, ctx, npc))
         {
-            ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} voltou para casa: precisa cuidar de si.", 0, null, catalog.Rules.NoticeKeep);
+            if (tell) ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, $"{npc.GivenName} voltou para casa: precisa cuidar de si.", 0, null, catalog.Rules.NoticeKeep);
             world.CareersChanged();
             return true;
         }
