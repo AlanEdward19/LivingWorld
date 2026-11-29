@@ -274,7 +274,15 @@ func _show_loading(heading: String, stage: int) -> void:
 	_switch(loading)
 
 
+var _continued := false ## #273: a entrada veio do botão Continuar (o jogo devolve o corpo da última sessão)
+
+
+func is_continue() -> bool:
+	return _continued
+
+
 func _on_continue() -> void:
+	_continued = true
 	_enter_world()
 
 
