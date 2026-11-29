@@ -1579,6 +1579,7 @@
   "quietWithFreeWill": true,
   "wakeForCritical": true,
   "seek": { "hunger": 45, "thirst": 40, "bladder": 40, "hygiene": 50 },
+  "leisure": { "fun": 30, "social": 30 },
   "bedtime": {"fromHour": 22, "toHour": 6, "sleepBelow": 60, "before": {"bladder": 65, "hygiene": 60}},
   "texts": {
    "hunger": "Você está com muita fome",

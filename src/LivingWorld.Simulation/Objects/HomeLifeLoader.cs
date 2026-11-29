@@ -228,6 +228,18 @@ public static class HomeLifeLoader
                 }
             }
 
+            Dictionary<string, double>? leisure = null; // playtest 11: diversão e companhia que o corpo conduzido procura antes do fundo do poço
+            if (co["leisure"] is JsonObject leo)
+            {
+                leisure = [];
+                foreach (var (key, value) in leo)
+                {
+                    if (!below.TryGetValue(key, out var crit) || key == "sleep" || !Number(value, out var line) || line < crit || line > 100)
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.leisure.{key}: necessidade de below (menos o sono) com nível entre o crítico e 100");
+                    leisure[key] = line;
+                }
+            }
+
             bool wake = co["wakeForCritical"] is JsonValue wv && wv.TryGetValue(out bool wk) && wk;
             NeedInterrupt? interrupt = null;
             if (co["interrupt"] is JsonObject io)
@@ -291,7 +303,7 @@ public static class HomeLifeLoader
                 }
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay);
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure);
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

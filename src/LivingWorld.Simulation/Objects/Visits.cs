@@ -331,6 +331,32 @@ public static class Visits
         return Result<(bool, string)>.Ok((receive, Text(rules, receive ? "received" : "sentAway", visitor, body, receive ? "{actor} entrou" : "{actor} foi embora")));
     }
 
+    /// <summary>O morador manda embora quem já entrou (a visita assentou: não há mais campainha). Só vale para o corpo de quem mora na casa visitada, dentro dela, com o visitante em estada. Efeito do dado
+    /// (<c>Dismissed</c>, ou <c>TurnedAway</c> sem ele); o visitante sai pela mesma volta de quem foi recusado.</summary>
+    public static Result<(bool Admitted, string Note)> Dismiss(WorldState world, TickContext ctx, Npc body, long visitorId)
+    {
+        if (RulesOf(world) is not { } rules || Of(world, visitorId) is not { Stage: "inside" } state || world.FindNpc(new NpcId(visitorId)) is not { IsAlive: true } visitor
+            || !Resident(world, body, state.Building))
+            return Result<(bool, string)>.Fail($"{PlayerCommands.Conflict} visita: não há visitante para mandar embora");
+        long now = world.CurrentDate.TotalMilliseconds;
+        SocialInteractions.ApplyEffects(world, rules.Dismissed ?? rules.TurnedAway, visitor, body, 1.0, now, "visit");
+        SocialInteractions.NotePair(world, rules.StayInteraction.Length > 0 ? rules.StayInteraction : "visit", visitor, body, now, accepted: false);
+        Leave(world, ctx, visitor, state, rules);
+        return Result<(bool, string)>.Ok((false, Text(rules, "dismissed", visitor, body, "{actor} foi embora")));
+    }
+
+    private static bool Resident(WorldState world, Npc body, long building) =>
+        body.Household is { } hid && world.FindHousehold(hid) is { Dwelling: { } d } && d.Value == building && PlayerGround.InsideBuilding(world, body) == building;
+
+    /// <summary>Os visitantes em estada na casa onde <paramref name="body"/> mora e está: o visitante, a frase de mandar embora (do dado) e onde está (para a oferta do jogador).</summary>
+    public static IEnumerable<(Npc Visitor, string Send, CellCoord At)> GuestsFor(WorldState world, Npc body)
+    {
+        if (world.Careers?.Visits is not { Count: > 0 } list || RulesOf(world) is not { } rules) yield break;
+        foreach (var v in list)
+            if (v.Stage == "inside" && world.FindNpc(new NpcId(v.Visitor)) is { IsAlive: true } visitor && Resident(world, body, v.Building))
+                yield return (visitor, Text(rules, "send", visitor, body, "Mandar {actor} embora"), PlayerGround.PoseOf(world, visitor));
+    }
+
     /// <summary>A porta de uma casa que não é a do jogador: o corpo toca a campainha. Quem atende (o NPC acordado em casa) decide pela chance <c>welcome</c>; sem ninguém, "ninguém atendeu". O corpo só entra se foi recebido.</summary>
     public static Result<(bool Admitted, string Note)> Ring(WorldState world, TickContext ctx, Npc body, Building building)
     {

@@ -170,6 +170,12 @@ func test_the_body_chops_in_a_loop_while_busy_and_stops_with_the_engine() -> voi
 	actor.free()
 
 
+func test_the_prompt_says_queued_when_the_body_is_busy_and_the_target_is_a_piece() -> void:
+	eq(PlayerHud.hint_line({"text": "Sofá ▸", "kind": "object"}, true), "Na fila · Sofá ▸", "dentro da banheira o E no sofá põe na fila")
+	eq(PlayerHud.hint_line({"text": "Sofá ▸", "kind": "object"}, false), "Sofá ▸", "livre, é o nome de sempre")
+	eq(PlayerHud.hint_line({"text": "Conversar: Helena", "kind": "person"}, true), "Conversar: Helena", "pessoa e porta não entram na fila")
+
+
 func test_the_gather_offer_reads_cut_wood_at_the_tree_and_aims_the_ring_at_the_trunk() -> void:
 	var offers := [{"kind": "nature", "id": 4294967299, "label": "Árvore", "verbs": ["gather"], "x": 40, "y": 0,
 		"resources": [{"resourceId": 3, "quantity": 2, "price": 0}], "fx": 40.328, "fy": 0.68}]
