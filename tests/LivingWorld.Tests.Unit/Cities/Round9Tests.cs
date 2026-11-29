@@ -281,6 +281,7 @@ public class Round9Tests
     public void A_bill_nobody_pays_gets_a_fee_and_then_the_service_is_cut_in_the_sandbox_scenario()
     {
         var (world, clock, _, marina, _) = Playing(startHour: 7);
+        CriticalNeeds.SetFreeWill(world, marina, false); // #274: com o livre-arbítrio o corpo paga a conta vencida (payBills); aqui ninguém paga
         long stop = Now(world) + 10 * 24 * WorldMillis.PerHour;
         while (Now(world) < stop && !world.Careers!.Notices.Any(n => n.Kind == "bill-cut")) clock.Tick(world, 5 * 60_000);
 
