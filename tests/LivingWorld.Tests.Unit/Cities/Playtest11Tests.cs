@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
@@ -19,7 +20,7 @@ public class Playtest11Tests
     // --- 1. o corpo livre sob 1 h por tick ---
 
     [Fact]
-    public void The_free_will_body_and_the_partner_take_care_of_themselves_through_four_days_of_admin_hour_ticks()
+    public void The_free_will_body_and_the_partner_take_care_of_themselves_through_five_days_of_admin_hour_ticks()
     {
         var (world, clock, service, marina, rafael) = Playing(startHour: 15);
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
@@ -30,7 +31,7 @@ public class Playtest11Tests
 
         double worstSleep = 100, worstHygiene = 100;
         int worstHealth = 100;
-        for (int step = 0; step < 4 * 24; step++)
+        for (int step = 0; step < 5 * 24; step++) // até a conta de água e luz em atraso ser cortada (dia 6): cortada, o vaso e o banho deixam de funcionar, e isso é a regra das contas, não o passo
         {
             Assert.True(service.Advance(world, clock, "alan", 1, WorldMillis.HourTick).IsSuccess);
             foreach (var npc in new[] { marina, rafael })
@@ -260,6 +261,27 @@ public class Playtest11Tests
         }
 
         Assert.Contains(sides, x => x.Why?.Contains("rua") == true); // o sul da casa do sandbox é rua
+        _ = service;
+    }
+
+    [Fact]
+    public void A_use_left_in_the_queue_with_nothing_running_does_not_lock_the_free_will_body_out_of_caring_for_itself()
+    {
+        var (world, clock, service, marina, _) = Playing(startHour: 10);
+        var house = HouseOf(world, marina);
+        int shower = HomeFurniture.Of(house, world.ObjectCatalog!).ToList().FindIndex(p => p.Id == "shower");
+        marina.SetUseQueue([new QueuedUse(house.Id.Value, shower, "shower")]); // sobrou da interrupção: nada corre e a fila não anda
+        Assert.Null(PlayerTasks.Of(world, marina));
+        HomeLife.Add(world, marina, "bladder", -100, Now(world));
+        bool toilet = false;
+        for (int i = 0; i < 4 * 3600 * 4 && !toilet; i++)
+        {
+            clock.Tick(world, 250);
+            toilet |= marina.BodyTask is { Use: "toilet" or "shower" };
+        }
+
+        Assert.True(toilet, "o corpo livre voltou a se cuidar: a fila presa não o tranca");
+        Assert.True(marina.UseQueue is null or { Count: 0 } || marina.BodyTask is not null);
         _ = service;
     }
 }

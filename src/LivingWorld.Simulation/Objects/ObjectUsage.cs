@@ -314,6 +314,15 @@ public static class ObjectUsage
         if (startNext) StartNext(world, ctx, npc);
     }
 
+    /// <summary>#274: a fila que sobrou sem nada em curso (o uso interrompido voltou para o fim dela, mas a tarefa que corria acabou por outro caminho, como uma conversa) começa agora; o que não dá para começar sai da fila.
+    /// Verdadeiro se o corpo ficou ocupado com um uso.</summary>
+    internal static bool DrainQueue(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.UseQueue is not { Count: > 0 } || PlayerTasks.Of(world, npc) is not null) return false;
+        StartNext(world, ctx, npc);
+        return PlayerTasks.Of(world, npc) is not null;
+    }
+
     private static void StartNext(WorldState world, TickContext ctx, Npc npc)
     {
         while (npc.UseQueue is { Count: > 0 } queue)
