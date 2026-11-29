@@ -61,3 +61,33 @@ func test_the_mood_line_shows_the_cause_the_engine_gave() -> void:
 	eq(PlayerFrame.mood_line({"emotionName": "Tenso", "reason": "Bexiga baixa (14%)"}, "Parado"), "Tenso, por Bexiga baixa (14%) · Parado", "causa do motor na linha do humor")
 	eq(PlayerFrame.mood_line({"emotionName": "Feliz"}, "Parado"), "Feliz · Parado", "sem causa, como antes")
 	eq(PlayerFrame.mood_line({"emotionName": "Feliz", "reason": null}, ""), "Feliz", "causa nula não aparece")
+
+
+func test_floating_numbers_born_together_stack_in_lanes_and_never_overlap() -> void:
+	const Feedback := preload("res://Scenes/feedback.gd")
+	var fb := Feedback.new()
+	tree.root.add_child(fb)
+	for text in ["−1 comida", "−1 água", "−1 sono"]:
+		fb._float(text, Color.WHITE)
+	fb._process(0.01)
+	var ys: Array = []
+	for i in 3:
+		ys.append(fb._labels[i].position.y)
+	check(absf(float(ys[0]) - float(ys[1])) >= 25.0 and absf(float(ys[1]) - float(ys[2])) >= 25.0, "cada número na sua faixa: %s" % str(ys))
+	fb._float("−1 sono", Color.WHITE)
+	var visible_count := 0
+	for label in fb._labels:
+		visible_count += 1 if label.visible else 0
+	eq(visible_count, 3, "o mesmo número de agora há pouco não repete")
+	fb.queue_free()
+
+
+func test_the_event_list_groups_equal_events_with_a_count() -> void:
+	const Timeline := preload("res://Scenes/event_timeline.gd")
+	var titles := {1: "Recursos foram perdidos", 2: "Recursos foram perdidos", 3: "Nasceu Ana", 4: "Recursos foram perdidos"}
+	var groups := Timeline.group_events([1, 2, 3, 4], func(id: int) -> String: return titles[id], 10, 80)
+	eq(groups.size(), 2, "três iguais viram uma linha")
+	eq(int(groups[0].id), 4, "a linha leva o mais recente do grupo")
+	eq(int(groups[0].count), 3, "×3")
+	eq(int(groups[1].count), 1, "o outro fica sozinho")
+	eq(Timeline.group_events([1, 2, 3, 4], func(id: int) -> String: return titles[id], 1, 80).size(), 1, "o limite de linhas vale")

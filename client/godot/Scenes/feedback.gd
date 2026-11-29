@@ -54,7 +54,9 @@ var _puffs: Array[CPUParticles3D] = []
 var _next_puff := 0
 var _labels: Array[Label] = []
 var _ages: Array[float] = []
+var _lanes: Array[int] = [] ## #273: a faixa de cada número (os que nascem juntos sobem um em cima do outro, nunca no mesmo lugar)
 var _next_label := 0
+const LANE_PX := 30.0
 const STEP_DB := -14.0 ## passos bem abaixo dos golpes e portas (dono: passos alto demais)
 var _step_index := -1
 var _lands: Array[float] = [] ## tempo que falta para cada pouso confirmado
@@ -129,6 +131,7 @@ func _ready() -> void:
 		layer.add_child(label)
 		_labels.append(label)
 		_ages.append(FLOAT_S)
+		_lanes.append(0)
 
 
 func _process(delta: float) -> void:
@@ -160,10 +163,16 @@ func _process(delta: float) -> void:
 			continue
 		_ages[i] += delta
 		var k := _ages[i] / FLOAT_S
-		_labels[i].position = Vector2(size.x * 0.5 + (i - 2.5) * 70.0 - _labels[i].size.x * 0.5, size.y * 0.62 - 90.0 * k)
+		_labels[i].position = Vector2(size.x * 0.5 - _labels[i].size.x * 0.5, lane_y(size.y, _lanes[i], k))
 		_labels[i].modulate.a = 1.0 - smoothstep(0.6, 1.0, k)
 		if _ages[i] >= FLOAT_S:
 			_labels[i].visible = false
+
+
+## #273: onde o número está na tela: a mesma coluna central, a faixa dele acima da anterior (30 px) e subindo com o tempo `k` (0 a 1). Antes cada número tinha uma coluna a 70 px da vizinha e
+## "−1 comida", "−1 água" e "−1 sono" (110 px de largura) se sobrepunham.
+static func lane_y(height: float, lane: int, k: float) -> float:
+	return height * 0.62 - 90.0 * k - lane * LANE_PX
 
 
 ## Superfície da rua do motor (0 trilha, 1 terra batida, 2 cascalho, 3 pedra); sem rua, grama.
@@ -395,8 +404,15 @@ func _float(text: String, color: Color) -> void:
 	floaters_shown += 1
 	if _labels.is_empty() or suppressed:
 		return
+	var lane := 0
+	for j in _labels.size():
+		if _ages[j] < FLOAT_S and _labels[j].visible:
+			if _labels[j].text == text and _ages[j] < 0.6:
+				return # o mesmo número de agora há pouco: não repete
+			lane += 1
 	var i := _next_label
 	_next_label = (_next_label + 1) % _labels.size()
+	_lanes[i] = lane % FLOATERS
 	_labels[i].text = text
 	_labels[i].add_theme_color_override("font_color", color)
 	_labels[i].visible = true
