@@ -178,7 +178,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 chosen = delegated;
                 if (justCompleted || chosen != npc.CurrentAction)
                 {
-                    StartAction(npc, chosen, now, nowMs, fine);
+                    StartAction(world, npc, chosen, now, nowMs, fine);
                     ctx.LogEvent(
                         WorldEventKind.ExtraordinaryEffectApplied,
                         $"{npc.Id.Value}|possessed-action|{chosen}", sourceSystem: SystemName);
@@ -359,7 +359,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         if (buySource == 1) world.PurchaseTally.BuyByUtility++;
                         else world.PurchaseTally.BuyByRestock++;
                     }
-                    StartAction(npc, chosen, now, nowMs, fine);
+                    StartAction(world, npc, chosen, now, nowMs, fine);
                     if (chosen == ActionType.UsePower && pendingPower is not null)
                         npc.PendingPowerInvocation = pendingPower;
                     if (chosen is ActionType.Buy or ActionType.Eat)
@@ -479,8 +479,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         hours >= long.MaxValue / WorldMillis.PerHour || nowMs - startedMs < hours * WorldMillis.PerHour;
 
     /// <summary>AD-197c: no passo fino a ação começa no instante do tick (dentro da hora); de hora em hora, na hora cheia, como antes.</summary>
-    private static void StartAction(Npc npc, ActionType action, long now, long nowMs, bool fine)
+    private static void StartAction(WorldState world, Npc npc, ActionType action, long now, long nowMs, bool fine)
     {
+        if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0 && npc.CurrentAction != ActionType.Sleep) npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc)); // #273: a cama melhor recupera mais
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
     }

@@ -419,7 +419,7 @@ public static class ObjectUsage
             {
                 if (use.Hidden) continue;
                 double rate = use.Effects.Where(e => e.Need == needId && e.PerHour > 0).Sum(e => e.PerHour);
-                if (needId == "sleep" && use.Action == (int)ActionType.Sleep) rate = 1; // dormir (a cama): o uso que delega à ação do motor
+                if (needId == "sleep" && use.Action == (int)ActionType.Sleep) rate = 1 + 4 * BedQuality.Of(catalog.Find(pieces[i].Id)); // dormir (a cama): o uso que delega à ação do motor; #273: a cama melhor pesa mais na escolha
                 if (rate > 0 && (use.Action is null || use.Action == (int)ActionType.Sleep)) options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)), i, use));
             }
         }

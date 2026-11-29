@@ -208,4 +208,70 @@ public class Round9Tests
         Assert.Contains("Venda ou mova", why); // diz o que fazer, e qual peça ocupa o cômodo
         Assert.Contains("amplie a casa", why);
     }
+
+    // --- 4. dinheiro com destino: versões melhores com efeito real ---
+
+    private static double SleepRateOfTheNight(string? buy)
+    {
+        var (world, clock, service, marina, _) = Playing(startHour: 20, seed: 2734);
+        if (buy is not null) Round8Tests.WithPiece(world, clock, service, marina, buy);
+        service.Interrupt(world, "alan");
+        long stop = Now(world) + 30 * WorldMillis.PerHour;
+        while (Now(world) < stop && marina.CurrentAction != ActionType.Sleep)
+        {
+            foreach (var id in new[] { "sleep", "bladder", "hygiene", "hunger", "thirst" }) SetNeed(world, marina, id, id == "sleep" ? 35 : 90);
+            clock.Tick(world, 60_000);
+        }
+
+        Assert.Equal(ActionType.Sleep, marina.CurrentAction);
+        return -marina.SleepNeed.DecayRatePerHour;
+    }
+
+    [Fact]
+    public void A_better_bed_from_the_store_makes_the_night_recover_more_sleep_per_hour()
+    {
+        double plain = SleepRateOfTheNight(null);
+        double deluxe = SleepRateOfTheNight("bed-deluxe");
+
+        Assert.True(plain > 0);
+        Assert.Equal(plain * 1.4, deluxe, 3); // o efeito sleep:0.4 do descritor, em dado
+    }
+
+    [Fact]
+    public void A_better_stove_from_the_store_cooks_more_meal_from_the_same_food_and_the_cook_prefers_it()
+    {
+        var (world, clock, service, marina, _) = Playing(startHour: 8);
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        var household = world.FindHousehold(marina.Household!.Value)!;
+        var meal = new LivingWorld.Domain.Geography.ResourceType(3);
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        service.Interrupt(world, "alan");
+        int Cook(int piece, string use)
+        {
+            household.Deposit(new LivingWorld.Domain.Geography.ResourceType(1), 10);
+            long before = household.Stock.GetValueOrDefault(meal);
+            Assert.True(ObjectUsage.Begin(world, ctx, marina, house.Id.Value, piece, use).IsSuccess);
+            for (int i = 0; i < 3600 && ObjectUsage.Active(marina); i++) clock.Tick(world, 1000);
+            return (int)(household.Stock.GetValueOrDefault(meal) - before);
+        }
+
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
+        int plainStove = Enumerable.Range(0, pieces.Count).First(i => pieces[i].Id == "stove");
+        int plain = Cook(plainStove, "cook");
+        var (_, _, pro) = Round8Tests.WithPiece(world, clock, service, marina, "stove-pro");
+        int better = Cook(pro, "cook");
+
+        Assert.Equal(2, plain);
+        Assert.Equal(3, better);
+    }
+
+    [Fact]
+    public void The_better_pieces_cost_more_than_the_basics_and_are_in_the_scenario_data()
+    {
+        var (world, _, _, _, _) = Playing();
+        var home = world.ObjectCatalog!.Home!;
+
+        Assert.True(home.Item("bed-deluxe")!.Price > home.Item("bed")!.Price);
+        Assert.True(home.Item("stove-pro")!.Price > home.Item("stove")!.Price);
+    }
 }

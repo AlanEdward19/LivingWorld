@@ -209,6 +209,134 @@
    }
   },
   {
+   "id": "bed-deluxe",
+   "name": "Cama de casal premium",
+   "category": "bed",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.82,
+      0.74,
+      1.4
+     ],
+     "offset": [
+      0,
+      0.35,
+      0
+     ],
+     "color": "5a3d2b"
+    }
+   ],
+   "usePoints": [
+    {
+     "name": "deitar",
+     "offset": [
+      0,
+      0.05,
+      0
+     ],
+     "facing": 0,
+     "action": 1,
+     "pose": "sleep"
+    }
+   ],
+   "rooms": [
+    "quarto"
+   ],
+   "uses": [
+    {
+     "id": "sleep",
+     "name": "Dormir",
+     "durationMin": 480,
+     "effects": [],
+     "action": 1,
+     "slot": [
+      0,
+      0.05
+     ],
+     "facing": 0,
+     "pose": "sleep"
+    },
+    {
+     "id": "cuddle-left",
+     "name": "Deitar juntos",
+     "durationMin": 45,
+     "effects": [
+      {
+       "need": "sleep",
+       "perHour": 18
+      },
+      {
+       "need": "social",
+       "perHour": 30
+      },
+      {
+       "need": "fun",
+       "perHour": 6
+      }
+     ],
+     "pose": "sleep",
+     "slot": [
+      -0.4,
+      0.05
+     ],
+     "facing": 0,
+     "occupies": false,
+     "hidden": true
+    },
+    {
+     "id": "cuddle-right",
+     "name": "Deitar juntos",
+     "durationMin": 45,
+     "effects": [
+      {
+       "need": "sleep",
+       "perHour": 18
+      },
+      {
+       "need": "social",
+       "perHour": 30
+      },
+      {
+       "need": "fun",
+       "perHour": 6
+      }
+     ],
+     "pose": "sleep",
+     "slot": [
+      0.4,
+      0.05
+     ],
+     "facing": 0,
+     "occupies": false,
+     "hidden": true
+    }
+   ],
+   "footprint": [
+    1,
+    2
+   ],
+   "model": {
+    "kind": "bed",
+    "sizeM": [
+     1.24,
+     2.06,
+     1.1
+    ],
+    "align": "back",
+    "style": {
+     "wood": "4a3122",
+     "fabric": "e6edf7",
+     "accent": "b58a3c"
+    }
+   },
+   "effects": [
+    "sleep:0.4"
+   ]
+  },
+  {
    "id": "table",
    "name": "Mesa",
    "category": "furniture",
@@ -657,6 +785,92 @@
     "style": {
      "metal": "c9ccd1",
      "accent": "2b2e33"
+    }
+   }
+  },
+  {
+   "id": "stove-pro",
+   "name": "Fogão profissional",
+   "category": "appliance",
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "box",
+     "size": [
+      0.413,
+      0.613,
+      0.433
+     ],
+     "offset": [
+      0,
+      0.307,
+      0
+     ],
+     "color": "3b3f46"
+    }
+   ],
+   "usePoints": [
+    {
+     "name": "cozinhar",
+     "offset": [
+      0,
+      0,
+      0.5
+     ],
+     "facing": 180,
+     "action": 0,
+     "pose": "eat"
+    }
+   ],
+   "rooms": [
+    "cozinha"
+   ],
+   "uses": [
+    {
+     "id": "cook",
+     "name": "Cozinhar",
+     "durationMin": 7,
+     "effects": [
+      {
+       "need": "fun",
+       "perHour": 10
+      }
+     ],
+     "consumes": [
+      {
+       "resource": 1,
+       "quantity": 2
+      }
+     ],
+     "produces": [
+      {
+       "resource": 3,
+       "quantity": 3
+      }
+     ],
+     "pose": "work",
+     "slot": [
+      0,
+      0.5
+     ],
+     "facing": 180
+    }
+   ],
+   "footprint": [
+    1,
+    1
+   ],
+   "model": {
+    "kind": "stove",
+    "sizeM": [
+     0.62,
+     0.65,
+     0.92
+    ],
+    "align": "back",
+    "style": {
+     "metal": "3b3f46",
+     "accent": "d9a441"
     }
    }
   },

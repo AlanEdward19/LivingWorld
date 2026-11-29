@@ -51,6 +51,7 @@ public static class HomeTending
         bool wantOn = dark && !off;
         string? here = null;
         if (wantOn && npc.Interior is { } inside && inside.Building == home.Id && BuildingRooms.Of(home, catalog).RoomAt(inside.Floor.Value, inside.LocalCell) is { } room) here = room.Kind;
+        int bestCook = cooks ? BestCook(catalog, pieces) : -1; // #273: com dois fogões, cozinha no que rende mais refeição
         for (int i = 0; i < pieces.Count; i++)
         {
             if (pieces[i].Spot is not { } spot || catalog.Find(pieces[i].Id) is not { Uses: { } } descriptor) continue;
@@ -58,12 +59,27 @@ public static class HomeTending
             if (lights && off && lit && LightUse(descriptor, false) is { } turnOff && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOff.Id).IsSuccess) return true;
             if (lights && wantOn && !lit && LightUse(descriptor, true) is { } turnOn && (here is null || HomeFurniture.RoomOf(home, catalog, spot) == here)
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOn.Id).IsSuccess) return true;
-            if (cooks && descriptor.Uses!.FirstOrDefault(u => u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource)
+            if (cooks && i == bestCook && descriptor.Uses!.FirstOrDefault(u => u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource)
                     && household.Stock.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(u.Produces[0].Resource)) < 1) is { } cook
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, cook.Id).IsSuccess) return true;
         }
 
         return false;
+    }
+
+    /// <summary>#273: a peça da casa cujo uso de cozinhar rende mais refeição (a soma do que produz; empate: a primeira). -1 sem fogão.</summary>
+    private static int BestCook(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces)
+    {
+        int best = -1;
+        long most = 0;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
+            foreach (var u in uses)
+                if (u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource) && u.Produces.Sum(x => x.Quantity) is var made && made > most) { most = made; best = i; }
+        }
+
+        return best;
     }
 
     /// <summary>O recurso do catálogo que sacia a fome (descritor de recurso com efeito <c>hunger</c>): a refeição pronta, por oposição à comida crua.</summary>
