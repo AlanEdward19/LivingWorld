@@ -19,6 +19,7 @@
    "needReason": "{need} baixa ({value}%)",
    "needReasonBelow": 60,
    "needReasonLowest": "{need} é a mais baixa ({value}%)",
+   "psycheReason": "A cabeça pesa: {emotion}",
    "needNames": { "hunger": "Fome", "thirst": "Sede", "sleep": "Sono", "social": "Convívio" }
   },
   "emotions": [
@@ -41,6 +42,7 @@
    { "id": "relieved", "name": "Aliviado", "emotion": "happy", "weight": 1, "durationMin": 90, "trigger": { "kind": "use", "use": "toilet" } },
    { "id": "desperate", "name": "Apertado", "emotion": "tense", "weight": -2, "trigger": { "kind": "state", "need": "bladder", "below": 20 } },
    { "id": "rested", "name": "Bem descansado", "emotion": "happy", "weight": 2, "durationMin": 240, "trigger": { "kind": "action", "action": "Sleep" }, "effects": { "useRate": 1.15 } },
+   { "id": "good-bed", "name": "Cama de primeira", "emotion": "happy", "weight": 2, "durationMin": 360, "trigger": { "kind": "action", "action": "Sleep", "minBed": 0.25 } },
    { "id": "exhausted", "name": "Exausto", "emotion": "tired", "weight": -2, "trigger": { "kind": "state", "need": "sleep", "below": 20 }, "effects": { "useRate": 0.85 } },
    { "id": "starving", "name": "Faminto", "emotion": "angry", "weight": -2, "trigger": { "kind": "state", "need": "hunger", "below": 25 }, "effects": { "socialBias": { "mean": 1.8 } } },
    { "id": "well-fed", "name": "Bem alimentado", "emotion": "happy", "weight": 1, "durationMin": 180, "trigger": { "kind": "action", "action": "Eat" } },

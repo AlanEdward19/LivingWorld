@@ -35,24 +35,24 @@ public sealed record MoodCatalog(
 /// <c>EmotionCap</c>: teto, em pontos de peso, da soma dos momentos de uma mesma emoção (0 = sem teto); <c>WishDailyPool</c>: quantos desejos do catálogo valem por dia para cada
 /// pessoa (rotação diária pelo RNG do mundo; 0 = todos); <c>WishCooldownHours</c>: horas até um desejo cumprido poder voltar; <c>WishSlots</c>/<c>WishHours</c>: quantos desejos de cada vez e por quanto tempo valem; <c>WishPoints</c>: pontos de satisfação padrão;
 /// <c>NeedReasonLowest</c> e <c>NeedNames</c> (#274): sem momento nem necessidade abaixo de <c>NeedReasonBelow</c>, a causa é a necessidade mais baixa de todas (também fome, sede, sono e convívio, pelos nomes de <c>NeedNames</c>), no texto de <c>NeedReasonLowest</c>:
-/// o humor nunca fica sem causa. <c>RewardMoment</c>: momento que o desejo cumprido dá; <c>GoalUrgency</c>: urgência do desejo na lista de metas; <c>Calm</c>: emoção quando nada pesa.</summary>
+/// o humor nunca fica sem causa. <c>PsycheReason</c> (#275): com a nota abaixo de 50 e nenhum momento que a explique, se o que mais a puxa para baixo é a psique (e não uma necessidade), a causa é a emoção dela neste texto ("{emotion}"), em vez da barra mais baixa que quase não pesa. <c>RewardMoment</c>: momento que o desejo cumprido dá; <c>GoalUrgency</c>: urgência do desejo na lista de metas; <c>Calm</c>: emoção quando nada pesa.</summary>
 public sealed record MoodRules(
     double ScorePerWeight = 4, double PsycheWeight = 4, int WishSlots = 3, int WishHours = 6, int WishPoints = 10, string? RewardMoment = null,
     int GoalUrgency = 25, string? Calm = null, int MaxMoments = 16, double EmotionMin = 1, double AspirationBoost = 3,
     double ScoreSwing = 0, double EmotionCap = 0, int WishDailyPool = 0, int WishCooldownHours = 0,
     string? NeedReason = null, double NeedReasonBelow = 60,
-    string? NeedReasonLowest = null, IReadOnlyDictionary<string, string>? NeedNames = null);
+    string? NeedReasonLowest = null, IReadOnlyDictionary<string, string>? NeedNames = null, string? PsycheReason = null);
 
 /// <summary>Emoção do humor: <c>Face</c> é a emoção da psique que o rosto do boneco já sabe desenhar (joy, grief, fear, anger, shame, loneliness); <c>Psyche</c> liga a emoção
 /// da psique a esta (a mais forte entra no humor); <c>Icon</c> é o nome do ícone do cliente.</summary>
 public sealed record MoodEmotion(string Id, string Name, string Icon, string? Face = null, string? Psyche = null, string? Color = null, int? ScoreMin = null, int? ScoreMax = null);
 
-/// <summary>Quando o momento surge (#268: <c>Needs</c> = o id de um momento que quem o recebe precisa estar vivendo: "fez as pazes" só de quem brigou). <c>Kind</c>: <c>use</c> (fim natural do uso do catálogo), <c>action</c> (ação do motor concluída), <c>social</c> (interação aceita ou
+/// <summary>Quando o momento surge (#268: <c>MinBed</c> (#275, só em <c>action</c> Sleep): o extra mínimo da melhor cama da casa (o <c>sleep</c> do descritor) para o momento nascer: a cama melhor não encurta a noite, paga em humor; <c>Needs</c> = o id de um momento que quem o recebe precisa estar vivendo: "fez as pazes" só de quem brigou). <c>Kind</c>: <c>use</c> (fim natural do uso do catálogo), <c>action</c> (ação do motor concluída), <c>social</c> (interação aceita ou
 /// recusada), <c>life</c> (fato da vida, <c>LifeEventKind</c>), <c>reward</c> (só o motor o dá: desejo cumprido, marco) ou <c>state</c> (enquanto a condição vale, sem estado guardado: necessidade abaixo ou acima de um nível, ou, #264, <c>Ambient</c>: uma medida do cômodo onde a pessoa está, hoje <c>beauty</c>).</summary>
 public sealed record MomentTrigger(
     string Kind, string? Use = null, string? Action = null, string? Interaction = null, string? Category = null, string? Result = null, string? Side = null,
     string? Life = null, string? Need = null, double? Below = null, double? Above = null,
-    string? Ambient = null, double? MinShare = null, string? Needs = null);
+    string? Ambient = null, double? MinShare = null, string? Needs = null, double? MinBed = null);
 
 /// <summary>Efeitos reais do momento: <c>UseRate</c> multiplica o que os usos de objeto entregam (rendimento); <c>SocialBias</c> multiplica a vontade de iniciar interações de cada
 /// categoria (o que o NPC escolhe fazer).</summary>

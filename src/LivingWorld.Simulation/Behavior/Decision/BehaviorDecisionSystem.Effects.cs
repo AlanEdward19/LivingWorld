@@ -30,7 +30,7 @@ public sealed partial class BehaviorDecisionSystem
                 break;
             case ActionType.Sleep:
                 ApplySleep(world, npc, tick);
-                LivingWorld.Simulation.Objects.MoodMechanic.OnAction(world, npc, action, world.CurrentDate.TotalMilliseconds); // #262
+                LivingWorld.Simulation.Objects.MoodMechanic.OnAction(world, npc, action, world.CurrentDate.TotalMilliseconds, npc.ExtraNeeds is null ? 0 : LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc) - 1); // #262; #275: a cama melhor paga em humor
                 break;
             case ActionType.Socialize:
                 ApplySocialize(world, npc, tick, ctx);

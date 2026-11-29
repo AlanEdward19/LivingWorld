@@ -77,3 +77,6 @@ Playtest 7 (AD-241): `rules.freeWillGoes` (dado): o corpo conduzido com o livre-
 `awayEffects` ganham diversão e social que cobrem a queda do dia (fun +1,2/h no escritório, +1 no ensino): o corpo volta do turno com a diversão perto da de antes, não em 0. A conta cortada cuja `blocks` tem `light:on` apaga as lâmpadas ligadas da casa (`CutLights`) e o aviso diz quantas; a de água também mede e corta a banheira (`bath`).
 O diário (`PlayerDiary.Grouped`) junta os fatos iguais do mesmo dia numa linha com `count` ("Recursos foram perdidos (×24)"); marcos e o que o jogador fez nunca se juntam.
 #272: a saída livre para o turno vale na janela `[hora de sair, começo do turno]` (quem comia ou tomava banho na hora cheia saía na seguinte, em vez de faltar). O diário do corpo lê também o livro de carreira (`hired`, `paid`, `returned`, `absent`, `bill-*`: "Contratado", "+72 salário"), com o texto do motor.
+
+## Rodada 12 (AD-247, #275)
+Saída para o turno: com o livre-arbítrio, na última hora da janela (`hod == startHour`) quem ainda está num uso longo larga o uso (e a conversa, e o "ir até") e sai: só a ordem de andar ou agir do jogador vence; antes disso espera o fim do uso. Contas do sandbox em dado (`careers.json`): IPTU 60 e água 10 por hora de uso (eram 90 e 30: ~365 por semana contra 240 de um salário; agora ~160).

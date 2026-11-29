@@ -50,12 +50,12 @@ public static class MoodMechanic
     }
 
     /// <summary>Uma ação do motor concluída (dormir, comer): momentos e desejos pelo nome da ação.</summary>
-    public static void OnAction(WorldState world, Npc npc, ActionType action, long ms)
+    public static void OnAction(WorldState world, Npc npc, ActionType action, long ms, double bed = 0)
     {
         if (CatalogOf(world) is not { } catalog) return;
         string name = action.ToString();
         foreach (var def in IndexOf(catalog).Events)
-            if (def.Trigger is { Kind: "action" } t && t.Action == name) Add(world, catalog, npc, def, ms, 0);
+            if (def.Trigger is { Kind: "action" } t && t.Action == name && bed >= (t.MinBed ?? 0)) Add(world, catalog, npc, def, ms, 0);
         Fulfill(world, catalog, npc, ms, w => w.Kind == "action" && w.Action == name, other: 0);
     }
 
@@ -551,6 +551,7 @@ public static class MoodMechanic
             if (emotion is not null && m.Emotion == emotion.Id && m.Weight != 0) { best = m; break; }
         best ??= moments.FirstOrDefault(m => m.Weight != 0 && (m.Weight < 0) == bad);
         if (best is not null) return best.Name;
+        if (bad && PullingDown(world, catalog, npc, emotion, ms) is { } pulled) return pulled;
         if (catalog.Rules.NeedReason is not { } text || HomeLife.Catalog(world) is not { } needs) return null;
         NeedDef? low = null;
         double lowest = catalog.Rules.NeedReasonBelow;
@@ -558,6 +559,23 @@ public static class MoodMechanic
             if ((HomeLife.Value(world, npc, def.Id, ms) ?? 100) is var v && v < lowest) { lowest = v; low = def; }
         if (low is not null) return text.Replace("{need}", low.Name, StringComparison.Ordinal).Replace("{value}", ((int)Math.Round(lowest)).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         return LowestNeedReason(world, catalog, needs, npc, ms);
+    }
+
+    /// <summary>#275: o que mais puxa a nota para baixo, pelas mesmas parcelas da nota (<see cref="SocialInteractions.Mood"/>): a psique (peso da valência) ou uma necessidade (peso × (nível − 50) / 50). Se é a psique, o texto <c>PsycheReason</c>
+    /// do dado com o nome da emoção; se é uma necessidade, o texto de <c>NeedReason</c> com o nome e o nível dela. Nulo sem dado, sem catálogo social ou sem parcela negativa.</summary>
+    private static string? PullingDown(WorldState world, MoodCatalog catalog, Npc npc, MoodEmotion? emotion, long ms)
+    {
+        if (world.ObjectCatalog?.Social?.Mood is not { } mood || HomeLife.Catalog(world) is not { } needs) return null;
+        double psyche = mood.ValenceWeight * PsycheMechanic.AffectOf(world, npc, ms / WorldMillis.PerHour).Valence;
+        double worst = 0;
+        string? needId = null;
+        foreach (var term in mood.Needs)
+            if (term.Weight * ((HomeLife.Value(world, npc, term.Need, ms) ?? 50) - 50) / 50.0 is var c && c < worst) { worst = c; needId = term.Need; }
+        if (psyche < 0 && psyche <= worst && catalog.Rules.PsycheReason is { } psycheText)
+            return psycheText.Replace("{emotion}", emotion?.Name ?? "", StringComparison.Ordinal).Trim();
+        if (needId is not null && catalog.Rules.NeedReason is { } text && needs.Find(needId) is { } def && HomeLife.Value(world, npc, needId, ms) is { } level)
+            return text.Replace("{need}", def.Name, StringComparison.Ordinal).Replace("{value}", ((int)Math.Round(level)).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        return null;
     }
 
     /// <summary>#274: nada pesa no momento e nenhuma necessidade passou da linha: a causa é a necessidade mais baixa de todas (as de sempre e as do catálogo), do texto de <c>NeedReasonLowest</c>. Nulo só sem texto no dado ou sem nenhuma necessidade.</summary>

@@ -111,7 +111,7 @@ public sealed class SimulationHost(WorldHost host)
     {
         if (!AutoRhythm) return new RhythmPlan(RhythmMode.Manual, players.Log.TickDeltaMs, TicksPerSecond);
         var time = world.Players.Time;
-        bool body = PlayerService.PlayersPresent(world) > 0; // #274: com corpo conduzido, o passo acelerado não passa do dado (o de uma hora fazia o corpo livre e o parceiro morrerem de descuido)
+        bool body = PlayerService.PlayersPresent(world) > 0 || LivingWorld.Simulation.Objects.HomeLife.Catalog(world) is not null; // #274/#275: com corpo conduzido, ou numa casa com vida (necessidades do catálogo), o passo acelerado não passa do dado: o de uma hora fazia o casal morrer de descuido
         if (ManualDeltaMs is { } manual)
         {
             var (manualStep, manualTicks) = body ? time.CapStep(manual) : (manual, 1);
