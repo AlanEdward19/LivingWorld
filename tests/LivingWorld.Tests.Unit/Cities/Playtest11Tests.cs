@@ -1,7 +1,7 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
