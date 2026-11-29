@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
