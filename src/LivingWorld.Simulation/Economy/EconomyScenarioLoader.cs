@@ -139,6 +139,12 @@ public static class EconomyScenarioLoader
                 return Result<EconomyRules>.Fail("InitialPantryPerMember: deve ser um inteiro de 0 a 100000");
             rules = rules with { InitialPantryPerMember = pantry };
         }
+        if (root["InitialWalletPerNpc"] is { } walletNode)
+        {
+            if (!(walletNode is JsonValue walletValue && walletValue.TryGetValue<long>(out long wallet) && wallet is >= 0 and <= 1_000_000))
+                return Result<EconomyRules>.Fail("InitialWalletPerNpc: deve ser um inteiro de 0 a 1000000");
+            rules = rules with { InitialWalletPerNpc = wallet };
+        }
         if (root["Venture"] is { } ventureNode)
         {
             if (ventureNode is not JsonObject venture) return Result<EconomyRules>.Fail("Venture: objeto inválido");

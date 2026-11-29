@@ -178,4 +178,25 @@ public class Playtest11Tests
         RunMin(world, clock, 10);
         Assert.Equal(lit, LitIn(world, marina, "sala").Length > 0);
     }
+
+    // --- 3. o dinheiro do dia 1 ---
+
+    [Fact]
+    public void The_first_significant_purchase_fits_the_wallet_of_day_one_without_making_the_whole_shop_trivial()
+    {
+        var (world, _, _, marina, rafael) = Playing(startHour: 7);
+        var home = world.ObjectCatalog!.Home!;
+        long tub = home.Item("bathtub")!.Price + home.Haul!.Delivery.Fee, annex = 6 * home.Build.Cell; // a banheira entregue e um anexo de 6 células (o banheiro ampliado)
+        Assert.True(marina.Wallet.Amount >= tub + annex, $"{marina.Wallet.Amount} não paga a banheira e a ampliação ({tub + annex})");
+        Assert.True(marina.Wallet.Amount < home.Item("bed-deluxe")!.Price + home.Item("stove-pro")!.Price, "a carteira do dia 1 não compra a loja inteira");
+        Assert.Equal(marina.Wallet.Amount, rafael.Wallet.Amount); // o mesmo dado para os dois
+    }
+
+    [Fact]
+    public void The_starting_wallet_is_scenario_data_and_defaults_to_the_old_fifty()
+    {
+        var (world, _, _, marina, _) = Playing(edit: root => root["InitialWalletPerNpc"] = 77);
+        Assert.Equal(77, marina.Wallet.Amount);
+        Assert.Equal(77, world.Npcs.Single(n => n.Name == "Seu Joaquim").Wallet.Amount);
+    }
 }

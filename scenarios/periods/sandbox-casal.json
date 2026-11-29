@@ -521,6 +521,7 @@
   "DefaultAction": "Idle",
   "EconomyEnabled": true,
   "InitialPantryPerMember": 400,
+  "InitialWalletPerNpc": 120,
   "FoodResourceId": 1,
   "WaterResourceId": 2,
   "PriceSensitivity": 0.2,
