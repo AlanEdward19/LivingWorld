@@ -274,4 +274,18 @@ public class Round9Tests
         Assert.True(home.Item("bed-deluxe")!.Price > home.Item("bed")!.Price);
         Assert.True(home.Item("stove-pro")!.Price > home.Item("stove")!.Price);
     }
+
+    // --- 5. conta atrasada corta o serviço (o 8º teste jogou 6 dias sem ver o corte: o jogador pagava) ---
+
+    [Fact]
+    public void A_bill_nobody_pays_gets_a_fee_and_then_the_service_is_cut_in_the_sandbox_scenario()
+    {
+        var (world, clock, _, marina, _) = Playing(startHour: 7);
+        long stop = Now(world) + 10 * 24 * WorldMillis.PerHour;
+        while (Now(world) < stop && !world.Careers!.Notices.Any(n => n.Kind == "bill-cut")) clock.Tick(world, 5 * 60_000);
+
+        Assert.Contains(world.Careers!.Notices, n => n.Kind == "bill-cut"); // o aviso da multa já saiu do livro (40 avisos); o corte é o que fica
+        Assert.Contains(world.Careers.Bills, b => b.Cut && b.Fee > 0); // multa cobrada e serviço cortado
+        Assert.NotNull(marina);
+    }
 }
