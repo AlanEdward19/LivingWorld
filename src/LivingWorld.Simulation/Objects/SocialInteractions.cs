@@ -264,6 +264,9 @@ public static partial class SocialInteractions
             case "relation":
                 var rel = Rel(world, target, actor);
                 return parts[1] switch { "affection" => rel?.Affection ?? 0, "trust" => rel?.Trust ?? 0, _ => rel?.Respect ?? 0 };
+            case "mine": // #272: o que quem começa (o visitante) sente pelo alvo
+                var mineRel = Rel(world, actor, target);
+                return parts[1] == "affection" ? mineRel?.Affection ?? 0 : mineRel?.Trust ?? 0;
             case "actor" or "target":
                 var who = parts[0] == "actor" ? actor : target;
                 if (parts[1] == "mood") return Mood(world, catalog, who, nowMs).Score;
@@ -431,6 +434,13 @@ public static partial class SocialInteractions
     {
         var cell = PlayerGround.PoseOf(world, partner);
         long hours = world.CurrentDate.TotalHours;
+        if (npc.ControllerId is null) // #272: quem ninguém conduz e já está ao lado (a visita que entrou) fica onde está, em vez de se pôr em cima do outro
+        {
+            var here = PlayerGround.PoseOf(world, npc);
+            if (here != cell && Math.Max(Math.Abs(here.X - cell.X), Math.Abs(here.Y - cell.Y)) == 1 && PlayerGround.SameLevel(npc, partner)
+                && PlayerGround.InsideBuilding(world, npc) == PlayerGround.InsideBuilding(world, partner)) return;
+        }
+
         if (npc.ControllerId is not null)
         {
             var (sx, sy) = StandPoint(world, npc, partner);

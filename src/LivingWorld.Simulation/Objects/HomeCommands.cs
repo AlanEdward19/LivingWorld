@@ -63,7 +63,8 @@ public static class HomeCommands
                 "sell" when parts.Length == 2 => Retire(world, npc, building, catalog, home, Int(parts[1]), sell: true, commit),
                 "discard" when parts.Length == 2 => Retire(world, npc, building, catalog, home, Int(parts[1]), sell: false, commit),
                 "wall" or "open" or "door" or "shut" when parts.Length == 6 => Edge(world, npc, building, catalog, home, parts[0], Int(parts[1]), Int(parts[2]), Int(parts[3]), Int(parts[4]), Int(parts[5]), commit),
-                "extend" when parts.Length == 3 => Extend(world, npc, building, catalog, home, Int(parts[1]), Int(parts[2]), commit),
+                "extend" when parts.Length == 3 => Extend(world, npc, building, catalog, home, Int(parts[1]), Int(parts[2]), 1, 1, commit),
+                "extend" when parts.Length == 5 => Extend(world, npc, building, catalog, home, Int(parts[1]), Int(parts[2]), Int(parts[3]), Int(parts[4]), commit), // #272: um anexo de w×h células
                 "paint" when parts.Length == 6 => Paint(world, npc, building, catalog, home, parts[1], Int(parts[2]), Int(parts[3]), Int(parts[4]), parts[5], commit),
                 _ => HomeFreight.Run(world, ctx, npc, building, catalog, home, parts, commit) ?? Refuse($"comando de casa desconhecido: {verb}"),
             };
@@ -273,30 +274,58 @@ public static class HomeCommands
         return Ok(price, 0, op switch { "wall" => "Parede levantada", "open" => "Parede derrubada", "door" => "Porta aberta", _ => "Porta fechada" });
     }
 
-    private static Result<HomeOutcome> Extend(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home, int x, int y, bool commit)
+    /// <summary>Amplia a casa com o retângulo de <paramref name="w"/>×<paramref name="h"/> células a partir de (<paramref name="x"/>, <paramref name="y"/>) (#272: um anexo de uma vez; 1×1 é a ampliação de sempre). Tudo ou nada: cada célula
+    /// vale como a ampliação de uma (encostada na casa ou na célula nova anterior, dentro do lote, sem rua nem outro prédio, fora da frente da porta, no tamanho máximo, até <c>maxExtraCells</c>); a primeira que falha recusa e diz qual e por quê.
+    /// O preço é <c>Home.build.cell</c> por célula, pago à loja (sem dinheiro, recusa com o valor). A célula nova se junta ao cômodo vizinho (ampliar o banheiro é ampliar junto dele).</summary>
+    private static Result<HomeOutcome> Extend(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home, int x, int y, int w, int h, bool commit)
     {
+        if (w < 1 || h < 1 || w * h > MaxAnnexCells) return Refuse($"a ampliação vai de 1 a {MaxAnnexCells} células de uma vez");
         var layout = BuildingLayoutCache.Of(building).Layout;
         var cells = layout.FloorLayouts[0].Cells.Select(c => c.Cell).ToHashSet();
-        var cell = new CellCoord(x, y);
-        if (cells.Contains(cell)) return Refuse("aí já é casa");
-        if ((building.Edit?.Cells.Count ?? 0) >= home.Build.MaxExtraCells) return Refuse("o lote não comporta mais ampliação");
-        if (!HomeEditor.Around.Any(d => cells.Contains(new CellCoord(x + d.X, y + d.Y)))) return Refuse("a ampliação começa encostada na casa");
         var doorOutside = (layout.FloorLayouts[0].Doors ?? []).SelectMany(d => new[] { d.A, d.B }).FirstOrDefault(c => !cells.Contains(c));
-        if (layout.FloorLayouts[0].Doors is { Count: > 0 } && cell == doorOutside) return Refuse("a frente da porta fica livre");
+        bool hasDoor = layout.FloorLayouts[0].Doors is { Count: > 0 };
         var origin = building.Position!.Value;
-        var shape = new[] { cells.Select(c => c.X).Concat([x]), cells.Select(c => c.Y).Concat([y]) };
-        if (shape[0].Max() - shape[0].Min() + 1 > BuildingShape.MaxSide || shape[1].Max() - shape[1].Min() + 1 > BuildingShape.MaxSide) return Refuse("a casa não pode passar do tamanho máximo");
-        var worldCell = new CellCoord(origin.X + x, origin.Y + y);
-        if (!PlayerGround.Walkable(world, worldCell) || PlayerGround.At(world, worldCell) is not null) return Refuse("o lote não vai até aí (rua, outro prédio ou fora do mapa)");
-        if (world.Ground is { } ground && ground.IndexOf(worldCell) is var at and >= 0 && ground.PavingAt(at) != GroundSurface.None) return Refuse("a rua está aí");
-        if (Pay(world, npc, home, home.Build.Cell, commit, "a ampliação") is { } refusal) return Refuse(refusal);
-        if (!commit) return Ok(home.Build.Cell, 0, "Ampliar a casa");
+        int extra = building.Edit?.Cells.Count ?? 0;
+        var added = new List<CellCoord>();
+        var pending = new List<CellCoord>();
+        for (int dy = 0; dy < h; dy++)
+            for (int dx = 0; dx < w; dx++)
+                if (!cells.Contains(new CellCoord(x + dx, y + dy))) pending.Add(new CellCoord(x + dx, y + dy));
+        // (o anexo pode encostar em células que já são casa: só as novas contam)
+        if (pending.Count == 0 && w * h == 1) return Refuse("aí já é casa");
+        while (pending.Count > 0)
+        {
+            int next = pending.FindIndex(c => HomeEditor.Around.Any(d => cells.Contains(new CellCoord(c.X + d.X, c.Y + d.Y)))); // a próxima célula que encosta na casa (ou no anexo já aceito)
+            var cell = pending[next < 0 ? 0 : next];
+            string where = w * h > 1 ? $" (célula {cell.X},{cell.Y})" : "";
+            if (next < 0) return Refuse($"a ampliação começa encostada na casa{where}");
+            if (extra + added.Count >= home.Build.MaxExtraCells) return Refuse($"o lote não comporta mais ampliação{where}");
+            if (hasDoor && cell == doorOutside) return Refuse($"a frente da porta fica livre{where}");
+            var xs = cells.Select(c => c.X).Concat([cell.X]);
+            var ys = cells.Select(c => c.Y).Concat([cell.Y]);
+            if (xs.Max() - xs.Min() + 1 > BuildingShape.MaxSide || ys.Max() - ys.Min() + 1 > BuildingShape.MaxSide) return Refuse($"a casa não pode passar do tamanho máximo{where}");
+            var worldCell = new CellCoord(origin.X + cell.X, origin.Y + cell.Y);
+            if (!PlayerGround.Walkable(world, worldCell) || PlayerGround.At(world, worldCell) is not null) return Refuse($"o lote não vai até aí (rua, outro prédio ou fora do mapa){where}");
+            if (world.Ground is { } ground && ground.IndexOf(worldCell) is var at and >= 0 && ground.PavingAt(at) != GroundSurface.None) return Refuse($"a rua está aí{where}");
+            pending.Remove(cell);
+            cells.Add(cell);
+            added.Add(cell);
+        }
 
-        Editable(world, building).Cells.Add(cell);
+        if (added.Count == 0) return Refuse("aí já é casa");
+        long price = home.Build.Cell * added.Count;
+        if (Pay(world, npc, home, price, commit, added.Count > 1 ? $"a ampliação de {added.Count} células" : "a ampliação") is { } refusal) return Refuse(refusal);
+        if (!commit) return Ok(price, 0, added.Count > 1 ? $"Ampliar a casa em {added.Count} células" : "Ampliar a casa");
+
+        var edit = Editable(world, building);
+        foreach (var cell in added) edit.Cells.Add(cell);
         Touched(world, building);
         Building.TouchLayoutVersion();
-        return Ok(home.Build.Cell, 0, "Casa ampliada");
+        return Ok(price, 0, added.Count > 1 ? $"Casa ampliada em {added.Count} células" : "Casa ampliada");
     }
+
+    /// <summary>O anexo de uma vez não passa de tantas células (o resto vai em mais de uma obra).</summary>
+    private const int MaxAnnexCells = 12;
 
     private static Result<HomeOutcome> Paint(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home, string kind, int floor, int x, int y,
         string paintId, bool commit)

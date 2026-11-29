@@ -26,6 +26,68 @@
     "callRefused": "{target} não quer levantar agora: {reason}"
    },
    "approachM": 8,
+   "visits": {
+    "fromHour": 10, "toHour": 20, "need": "social", "needBelow": 80, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
+    "ringWaitMin": 3, "answerSec": 10, "stayMin": 40, "stayInteraction": "chat",
+    "want": {
+     "base": 12,
+     "terms": [
+      {"of": "actor.need.social", "weight": -0.15, "from": 80},
+      {"of": "actor.trait.extroversion", "weight": 0.1, "from": 50},
+      {"of": "mine.affection", "weight": 0.06, "from": 0},
+      {"of": "actor.mood", "weight": 0.06, "from": 50}
+     ]
+    },
+    "welcome": {
+     "base": 78,
+     "terms": [
+      {"of": "target.mood", "weight": 0.5, "from": 50, "reason": "{target} não está de humor para visitas"},
+      {"of": "target.need.sleep", "weight": 0.35, "from": 45, "reason": "{target} está cansado demais para visitas"},
+      {"of": "target.need.social", "weight": -0.2, "from": 50},
+      {"of": "actor.need.hygiene", "weight": 0.3, "from": 40, "reason": "{actor} chegou precisando de um banho"},
+      {"of": "relation.affection", "weight": 0.2, "from": 0},
+      {"of": "relation.trust", "weight": 0.1, "from": 0},
+      {"of": "target.trait.agreeableness", "weight": 0.15, "from": 50},
+      {"of": "actor.trait.agreeableness", "weight": 0.1, "from": 50},
+      {"of": "target.moment.quarrel", "weight": -60, "from": 0, "reason": "{target} ainda está magoado com a briga"}
+     ],
+     "refuseReason": "{target} não está recebendo visitas agora"
+    },
+    "welcomed": {
+     "actor": {"affection": 4, "trust": 2, "needs": {"social": 22}},
+     "target": {"affection": 4, "trust": 2, "needs": {"social": 16}, "mood": {"joy": 0.1}, "salience": 10}
+    },
+    "firstImpression": {
+     "actor": {"affection": 10, "trust": 5, "salience": 14},
+     "target": {"affection": 10, "trust": 5, "salience": 14}
+    },
+    "turnedAway": {
+     "actor": {"affection": -3, "trust": -1, "needs": {"social": -4}, "mood": {"shame": 0.12}, "salience": 10},
+     "target": {"affection": -1}
+    },
+    "ignored": {
+     "actor": {"affection": -1, "needs": {"social": -3}}
+    },
+    "texts": {
+     "doorbell": "Campainha: {actor} está à porta",
+     "receive": "Receber {actor}",
+     "send": "Mandar {actor} embora",
+     "ring": "Tocar a campainha",
+     "received": "{actor} entrou",
+     "sentAway": "{actor} foi mandado embora",
+     "entered": "{actor} entrou",
+     "enteredFirst": "{actor} entrou: vocês se conheceram agora",
+     "left": "{actor} foi embora",
+     "gaveUp": "{actor} esperou na porta e foi embora",
+     "welcomedAt": "{target} abriu a porta: {actor} é bem-vindo",
+     "welcomedFirst": "{target} abriu a porta: vocês se conheceram agora",
+     "turnedAt": "{target} não recebe agora: {reason}",
+     "noOne": "Ninguém atendeu: não parece haver alguém em casa",
+     "walking": "Visitar {target}",
+     "ringing": "Esperando à porta",
+     "returning": "Voltando para casa"
+    }
+   },
    "call": {
     "base": 50,
     "terms": [

@@ -25,7 +25,7 @@ const TOOLS := [["wall", "Levantar parede"], ["open", "Derrubar parede"], ["door
 	["paint_floor", "Pintar o piso"], ["paint_wall", "Pintar as paredes"]]
 const TOOL_HINT := {"wall": "Clique na aresta entre duas células para levantar uma parede.", "open": "Clique numa parede de dentro para derrubá-la.",
 	"door": "Clique numa parede de dentro para abrir uma porta.", "shut": "Clique numa porta de dentro para fechá-la.",
-	"extend": "Clique numa célula encostada na casa para ampliar o piso.", "paint_floor": "Escolha a tinta e clique no cômodo.",
+	"extend": "Clique numa célula encostada na casa: o anexo cobre a largura e a altura escolhidas a partir dela (o preço é por célula).", "paint_floor": "Escolha a tinta e clique no cômodo.",
 	"paint_wall": "Escolha a tinta e clique no cômodo: as paredes dele ganham a cor."}
 const NEEDS := {"hunger": "Fome", "thirst": "Sede", "sleep": "Sono", "social": "Social"}
 
@@ -50,6 +50,9 @@ var facing := 0
 var floor_level := 0
 var hover := NO_CELL ## célula local sob o mouse
 var hover_edge: Array = [] ## [ax, ay, bx, by] da aresta mais perto do mouse
+var annex_w := 1 ## #272: a ampliação cobre annex_w × annex_h células a partir da célula clicada (o motor valida todas e cobra por célula)
+var annex_h := 1
+const ANNEX_MAX := 4
 var verdict: Dictionary = {}
 var verdict_for := ""
 var fit: Dictionary = {} ## #269: onde o motor diz que o móvel do depósito cabe mais perto do mouse (andar, x, y, giro); vazio = não há ou não perguntou
@@ -718,11 +721,46 @@ func _build_tools() -> void:
 		button.name = "tool_" + tool_name
 		button.toggle_mode = true
 		button.button_pressed = tool_name == tool
-		button.text = "%s%s" % [String(entry[1]), " · %d" % int(prices[tool_name]) if prices.has(tool_name) else ""]
+		button.text = "%s%s" % [String(entry[1]), (" · %d%s" % [int(prices[tool_name]), " por célula" if tool_name == "extend" else ""]) if prices.has(tool_name) else ""]
 		button.pressed.connect(func(): use_tool(tool_name))
 		_list.add_child(button)
 		if tool_name == tool and (tool_name == "paint_floor" or tool_name == "paint_wall"):
 			_list.add_child(_paint_swatches("floor" if tool_name == "paint_floor" else "wall"))
+		if tool_name == tool and tool_name == "extend":
+			_list.add_child(_annex_size())
+
+
+## #272: o tamanho do anexo (largura × altura em células, 1 a ANNEX_MAX), com o motor dizendo o preço e o motivo da recusa ao passar o mouse.
+func _annex_size() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "annex_size"
+	for axis in ["w", "h"]:
+		var label := Label.new()
+		label.text = "Largura" if axis == "w" else "Altura"
+		row.add_child(label)
+		var minus := Button.new()
+		minus.text = "−"
+		minus.name = "annex_%s_minus" % axis
+		minus.pressed.connect(func(): set_annex(annex_w + (-1 if axis == "w" else 0), annex_h + (-1 if axis == "h" else 0)))
+		row.add_child(minus)
+		var value := Label.new()
+		value.text = str(annex_w if axis == "w" else annex_h)
+		value.name = "annex_%s" % axis
+		row.add_child(value)
+		var plus := Button.new()
+		plus.text = "+"
+		plus.name = "annex_%s_plus" % axis
+		plus.pressed.connect(func(): set_annex(annex_w + (1 if axis == "w" else 0), annex_h + (1 if axis == "h" else 0)))
+		row.add_child(plus)
+	return row
+
+
+func set_annex(width: int, height: int) -> void:
+	annex_w = clampi(width, 1, ANNEX_MAX)
+	annex_h = clampi(height, 1, ANNEX_MAX)
+	verdict = {}
+	verdict_for = ""
+	_rebuild()
 
 
 func _paint_swatches(kind: String) -> Control:
@@ -841,7 +879,7 @@ func current_verb() -> String:
 			"wall", "open", "door", "shut":
 				return "" if hover_edge.is_empty() else "%s:%d:%d:%d:%d:%d" % [tool, floor_level, hover_edge[0], hover_edge[1], hover_edge[2], hover_edge[3]]
 			"extend":
-				return "extend:%d:%d" % [hover.x, hover.y]
+				return "extend:%d:%d" % [hover.x, hover.y] if annex_w == 1 and annex_h == 1 else "extend:%d:%d:%d:%d" % [hover.x, hover.y, annex_w, annex_h]
 			"paint_floor", "paint_wall":
 				return "" if paint_id == "" else "paint:%s:%d:%d:%d:%s" % ["floor" if tool == "paint_floor" else "wall", floor_level, hover.x, hover.y, paint_id]
 		return ""
@@ -1119,8 +1157,9 @@ func _update_marks() -> void:
 			_mark.position = Vector3(middle.x * Grid.CELL, base + 0.3, middle.y * Grid.CELL)
 			_mark.visible = true
 		elif tool == "extend" or tool.begins_with("paint"):
-			box.size = Vector3(1.0, 0.05, 1.0)
-			_mark.position = Grid.to_world(origin + hover, base + 0.04)
+			var span := Vector2i(annex_w, annex_h) if tool == "extend" else Vector2i(1, 1) # #272: o anexo inteiro, a partir da célula
+			box.size = Vector3(float(span.x), 0.05, float(span.y))
+			_mark.position = Grid.to_world(origin + hover, base + 0.04) + Vector3(float(span.x - 1), 0.0, float(span.y - 1)) * Grid.CELL * 0.5
 			_mark.visible = true
 	elif tab != "build" and (placing >= 0 or moving >= 0) and hover != NO_CELL:
 		_mark.material_override = _tint(Color(_verdict_color(), 0.28))

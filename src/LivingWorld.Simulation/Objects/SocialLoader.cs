@@ -79,7 +79,47 @@ public static class SocialLoader
                 interactions.Add(parsed.Value!);
             }
 
-        return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(rules.Value!, categories, interactions, states, mood.Value!));
+        var finalRules = rules.Value!;
+        if (block["rules"] is JsonObject rv && rv["visits"] is { } visitNode) // #272: as visitas de vizinhos
+        {
+            var visits = ParseVisits(visitNode, categories, KnownNeed, interactions);
+            if (!visits.IsSuccess) return Fail(visits.Error!);
+            finalRules = finalRules with { Visits = visits.Value };
+        }
+
+        return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(finalRules, categories, interactions, states, mood.Value!));
+    }
+
+    private static Result<VisitRules> ParseVisits(JsonNode? node, List<SocialCategory> categories, Func<string, bool> knownNeed, List<SocialInteractionDef> interactions)
+    {
+        const string at = "Social.rules.visits";
+        if (node is not JsonObject o) return Result<VisitRules>.Fail($"{at}: precisa ser um objeto");
+        string need = o["need"]?.ToString() ?? "social";
+        if (!knownNeed(need)) return Result<VisitRules>.Fail($"{at}.need: necessidade desconhecida");
+        string stay = o["stayInteraction"]?.ToString() ?? "";
+        if (stay.Length > 0 && interactions.All(i => i.Id != stay)) return Result<VisitRules>.Fail($"{at}.stayInteraction: '{stay}' não está em Social.interactions");
+        var want = ParseAccept(o["want"], $"{at}.want", categories, knownNeed);
+        if (!want.IsSuccess) return Result<VisitRules>.Fail(want.Error!);
+        var welcome = ParseAccept(o["welcome"], $"{at}.welcome", categories, knownNeed);
+        if (!welcome.IsSuccess) return Result<VisitRules>.Fail(welcome.Error!);
+        var effects = new SocialEffects[4];
+        string[] names = ["welcomed", "firstImpression", "turnedAway", "ignored"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            var parsed = ParseEffects(o[names[i]], $"{at}.{names[i]}", knownNeed);
+            if (!parsed.IsSuccess) return Result<VisitRules>.Fail(parsed.Error!);
+            effects[i] = parsed.Value!;
+        }
+
+        var texts = new Dictionary<string, string>();
+        if (o["texts"] is JsonObject t)
+            foreach (var (key, value) in t)
+                if (value is JsonValue v && v.TryGetValue(out string? text) && text is not null) texts[key] = text;
+        int from = (int)Opt(o["fromHour"], 10), to = (int)Opt(o["toHour"], 20);
+        if (from is < 0 or > 23 || to is < 0 or > 24) return Result<VisitRules>.Fail($"{at}: fromHour e toHour entre 0 e 24");
+        return Result<VisitRules>.Ok(new VisitRules(from, to, need, Opt(o["needBelow"], 75), Opt(o["minMood"], 0), Math.Max(0, (int)Opt(o["cooldownHours"], 20)),
+            Math.Clamp(Opt(o["maxDistanceM"], 45), 1, 500), Math.Clamp(Opt(o["answerReachM"], 12), 1, 100), Math.Clamp((int)Opt(o["ringWaitMin"], 4), 1, 60), Math.Clamp((int)Opt(o["answerSec"], 12), 1, 600),
+            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts));
     }
 
     private static Result<SocialRules> ParseRules(JsonNode? node, Func<string, bool> knownNeed)
@@ -210,7 +250,8 @@ public static class SocialLoader
         if (parts.Length == 2 && parts[0] == "relation") return parts[1] is "affection" or "trust" or "respect";
         if (parts.Length == 2 && parts[1] == "mood") return parts[0] is "actor" or "target";
         if (parts.Length == 3 && parts[0] is "actor" or "target" && parts[1] == "need") return knownNeed(parts[2]);
-        if (parts.Length == 3 && parts[0] == "target" && parts[1] == "trait") return Traits.Contains(parts[2]);
+        if (parts.Length == 3 && parts[0] is "actor" or "target" && parts[1] == "trait") return Traits.Contains(parts[2]); // #272: a personalidade de quem visita também pesa
+        if (parts.Length == 2 && parts[0] == "mine") return parts[1] is "affection" or "trust"; // #272: o que quem começa sente pelo alvo
         if (parts.Length == 2 && parts[0] == "recent") return categories.Any(c => c.Id == parts[1]);
         if (parts.Length == 3 && parts[0] == "recent") return categories.Any(c => c.Id == parts[1]) && int.TryParse(parts[2], out int w) && w > 0; // #268: recent.{categoria}.{minutos}
         if (parts.Length == 2 && parts[0] == "again") return int.TryParse(parts[1], out int m) && m > 0; // #268: de novo a mesma interação, dentro de {minutos}

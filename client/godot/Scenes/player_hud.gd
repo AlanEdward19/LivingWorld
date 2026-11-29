@@ -31,6 +31,7 @@ signal buy_requested() ## #264: B pede o modo comprar e construir (o app sobe a 
 signal walls_cycled() ## #260: V pede outro modo das paredes (cortadas, inteiras, baixas)
 signal acted(verb: String) ## #224: o motor aceitou o verbo (o app toca o gesto no corpo)
 signal target_changed(kind: String, id: int, cell: Vector2) ## #233: o alvo do E sob a mira (cell = INF: nenhum); o app realça
+signal doorbell_rang() ## #272: o motor avisou que alguém toca a campainha (o app toca o som discreto)
 signal refused() ## #232: o motor recusou uma ação (o app toca só o som discreto de recusa)
 signal struck_hit(target: int) ## #232: o motor aceitou o golpe
 signal struck_result(target: int, body: Dictionary) ## #234: o que o motor devolveu ao golpe (outcome, damage, lethal, reaction)
@@ -931,6 +932,9 @@ func _note_career(view: Variant) -> void:
 				someone_returned = someone_returned or String(notice.get("kind", "")) == "returned"
 				read_the_paper = read_the_paper or String(notice.get("kind", "")) == "search"
 				var text := String(notice.get("text", ""))
+				if String(notice.get("kind", "")) == "doorbell":
+					text += "  ·  E: Atender a porta" # #272: o visitante à porta é a primeira linha da roda (receber ou mandar embora)
+					doorbell_rang.emit()
 				if String(notice.get("kind", "")) == "shift-soon":
 					text += "  ·  E: Ir ao trabalho"
 				elif String(notice.get("verb", "")) == "pay":
@@ -1739,7 +1743,7 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore"}
+	"stairs": "Escada", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
@@ -1997,7 +2001,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if kind in ["job", "bills", "freight"] and offer.get("uses") != null: # #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue

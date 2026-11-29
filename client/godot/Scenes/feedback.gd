@@ -283,6 +283,11 @@ func show_damage(at: Vector3, amount: int, color: Color, own: bool = false) -> v
 
 
 ## O motor recusou: só um som baixo e neutro. Nenhum som, poeira ou número da ação.
+## #272: a campainha (o motor avisou à pessoa que o jogador conduz): som discreto, perto do corpo.
+func on_doorbell() -> void:
+	play("bell", _body_pos(), -8.0)
+
+
 func on_refused() -> void:
 	play("deny", _body_pos(), -6.0)
 

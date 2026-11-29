@@ -265,7 +265,7 @@ func test_the_build_tab_has_the_tools_with_prices_and_the_edge_and_paint_verbs()
 	await mode.open()
 	mode.set_tab("build")
 	eq(String(_find(made[2], "tool_wall").text), "Levantar parede · 4", "o preço da parede é do motor")
-	eq(String(_find(made[2], "tool_extend").text), "Ampliar a casa · 6", "e o da célula")
+	eq(String(_find(made[2], "tool_extend").text), "Ampliar a casa · 6 por célula", "e o preço é por célula (anexo de várias de uma vez)")
 	mode.use_tool("wall")
 	mode.hover = Vector2i(2, 1)
 	mode.hover_edge = [2, 1, 3, 1]
@@ -435,3 +435,23 @@ func test_a_red_spot_with_no_fit_only_warns_and_the_depot_row_offers_autoplace()
 	mode.close()
 	_free(made)
 
+
+## #272: o tamanho do anexo da ampliação vai no verbo do motor e a marca cobre o anexo inteiro.
+func test_the_annex_size_goes_into_the_extend_verb_and_the_mark_covers_it() -> void:
+	var made := await _mode()
+	var mode = made[0]
+	await mode.open()
+	mode.use_tool("extend")
+	mode.hover = Vector2i(-1, 4)
+	eq(mode.current_verb(), "extend:-1:4", "1×1 é a ampliação de sempre")
+	mode.set_annex(1, 2)
+	eq(mode.current_verb(), "extend:-1:4:1:2", "o anexo vai no verbo: largura e altura")
+	mode.set_annex(9, 0)
+	eq([mode.annex_w, mode.annex_h], [BuyMode.ANNEX_MAX, 1], "os limites do cliente (o motor valida de novo)")
+	mode.set_annex(2, 3)
+	check(_find(mode, "annex_size") != null, "os botões de tamanho aparecem com a ferramenta")
+	mode._update_marks()
+	check(mode._mark.visible, "a marca cobre o anexo")
+	check(absf(mode._mark.mesh.size.x - 2.0) < 0.01 and absf(mode._mark.mesh.size.z - 3.0) < 0.01, "2×3 células: %s" % str(mode._mark.mesh.size))
+	mode.close()
+	_free(made)

@@ -138,6 +138,12 @@ public sealed class SimulationHost(WorldHost host)
             players.SetTickDelta(world, "host", plan.DeltaMs);
         }
         host.Clock.Tick(world, plan.DeltaMs);
+        if (world.SlowRequested) // #272: a campainha tocou para o jogador: o tempo volta a 1× (o jogador ouve e atende antes de o visitante desistir)
+        {
+            world.SlowRequested = false;
+            if (PlayerSpeed > 1) PlayerSpeed = 1;
+        }
+
         LastPlan = plan;
         return plan;
     }

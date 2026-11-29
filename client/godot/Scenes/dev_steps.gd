@@ -1,7 +1,7 @@
 extends RefCounted
 ## Roteiro de desenvolvimento para capturas e demonstrações automáticas:
 ##   godot --path client/godot -- --steps "wait:2;shot:/tmp/a.png;city;wait:2;shot:/tmp/b.png;enter:0;quit"
-## Passos (#264, modo comprar: buy · buytab:buy|mine|build · buycat · buyitem:id · buyfind:id[,cômodo] · buyat:X,Y[,giro] · buyface:graus · buyask · buyclick · buycmd:verbo · buyhome · buycut:cômodo · buyedgefind:op · buyextendfind · buytool:nome · buypaint:id · buyroomcell:tipo · buymovefind:N · buyonpiece:N · mousepos:X,Y · mousebuy · golocal:X,Y · partner) · (#269: sky · places · #258: goto:X,Y · skip:S · delta:MS · speed:N · #260: speedinfo · lamps · walls): wait:s · shot:caminho · city (entra na 1ª cidade) · world · enter:ID · exit · floor:N · zoom:fator ·
+## Passos (#264, modo comprar: buy · buytab:buy|mine|build · buycat · buyitem:id · buyfind:id[,cômodo] · buyat:X,Y[,giro] · buyface:graus · buyask · buyclick · buycmd:verbo · buyhome · buycut:cômodo · buyedgefind:op · buyextendfind · buytool:nome · buypaint:id · buyroomcell:tipo · buymovefind:N · buyonpiece:N · mousepos:X,Y · mousebuy · golocal:X,Y · partner) · (#272: waitbell:S · visit:Nome · annex:W,H · #269: sky · places · #258: goto:X,Y · skip:S · delta:MS · speed:N · #260: speedinfo · lamps · walls): wait:s · shot:caminho · city (entra na 1ª cidade) · world · enter:ID · exit · floor:N · zoom:fator ·
 ##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · pick:N (fala pronta N) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · help · quit. Não é usado em produção (sem --steps nada roda).
 
 
@@ -207,6 +207,16 @@ static func run(app: Node, steps: Array) -> void:
 					for entry in (d_diary.body.get("entries", []) as Array).slice(0, int(arg) if arg != "" else 14):
 						d_lines.append("%s  %s" % [GoalsPanelScript.when_text(entry), GoalsPanelScript.entry_text(entry)])
 					print("diary: ", " | ".join(d_lines))
+			"waitbell": # #272: `waitbell:S` espera até S segundos reais (120 se omitido) o aviso de campainha do motor e imprime o que o jogador lê; o tempo desce a 1× sozinho (o dado `stopKinds`)
+				var rang: Array = [false]
+				var on_bell := func() -> void: rang[0] = true
+				app.player_hud.doorbell_rang.connect(on_bell)
+				var bell_waited := 0.0
+				while not bool(rang[0]) and bell_waited < (float(arg) if arg != "" else 120.0):
+					await app.get_tree().create_timer(0.5).timeout
+					bell_waited += 0.5
+				app.player_hud.doorbell_rang.disconnect(on_bell)
+				print("waitbell: ", "tocou" if bool(rang[0]) else "ninguém tocou", " após ", bell_waited, " s; relógio ", app.player_frame.clock_label.text)
 			"warnlog": # #259: imprime os avisos do HUD (os que o jogador lê: recusas, "Marina gostou do elogio (+5)"...)
 				if not app.player_hud.warning.is_connected(_print_warning):
 					app.player_hud.warning.connect(_print_warning)
@@ -530,6 +540,9 @@ static func run(app: Node, steps: Array) -> void:
 				var full_verb: String = step.substr(name.length() + 1)
 				var sent: bool = await app.buy_mode.command(full_verb)
 				print("buycmd: ", full_verb, " aceito=", sent, " dinheiro=", app.buy_mode.home.get("wallet"))
+			"annex": # #272: `annex:W,H` escolhe o tamanho do anexo da ferramenta Ampliar a casa (o verbo vira extend:x:y:W:H)
+				app.buy_mode.set_annex(int(arg.get_slice(",", 0)), int(arg.get_slice(",", 1)))
+				print("annex: ", app.buy_mode.annex_w, "x", app.buy_mode.annex_h, " verbo=", app.buy_mode.current_verb())
 			"buyhome": # #264: o que o motor diz da casa: dinheiro, peças, cômodos com a beleza e as encomendas
 				await app.buy_mode.reload()
 				var home: Dictionary = app.buy_mode.home
@@ -1255,6 +1268,22 @@ static func run(app: Node, steps: Array) -> void:
 				print("hmdebug: api=", hm_api, " entity=", hm_api.has_method("entity"), " ativo=", app.player_hud.is_active, " npc=", app.player_hud.npc_id)
 				var hm_me: Dictionary = await hm_api.entity("npc", app.player_hud.npc_id)
 				print("hmdebug: ok=", hm_me.ok, " household=", str(hm_me.body.get("state", {}).get("npc", {}).get("household")) if hm_me.ok and hm_me.body is Dictionary else str(hm_me))
+			"visit": # #272: `visit:Dona Lúcia` leva o corpo à soleira da casa dela (o "ir até" do clique no prédio), espera chegar (até 120 s) e imprime a roda da porta (a campainha)
+				var visit_id := -1
+				for pid in app.store.names:
+					if String(app.store.names[pid]) == arg:
+						visit_id = int(pid)
+				var visit_entity: Dictionary = await app.player_hud.api.entity("npc", visit_id)
+				var visit_building := -1
+				for link in visit_entity.body.get("links", []) if visit_entity.ok and visit_entity.body is Dictionary else []:
+					if String(link.get("relation", "")) == "dwelling":
+						visit_building = int(link.id)
+				await app.player_hud._go({"buildingId": visit_building}, arg, {})
+				var visit_waited := 0.0
+				while app.player_hud.busy.active() and visit_waited < 120.0:
+					await app.get_tree().create_timer(0.5).timeout
+					visit_waited += 0.5
+				print("visit: ", arg, " casa=", visit_building, " chegou em ", visit_waited, " s, fine=", app.player_hud.fine, " ofertas: ", (await app.player_hud._reach_entries()).map(func(e): return String(e.text)))
 			"gonow": # #267: o botão "Ir agora" do turno
 				await app.player_hud.go_now()
 			"skipreturn": # #267: o botão "Pular para a volta do turno"

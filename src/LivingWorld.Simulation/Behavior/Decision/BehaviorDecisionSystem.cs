@@ -140,6 +140,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #272: quem está numa visita de vizinho (a caminho, à porta, dentro da casa de outro, voltando) fica fora da rotina até ela acabar (o evento da visita o solta)
+            if (LivingWorld.Simulation.Objects.Visits.Holds(world, npc))
+            {
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             // AD-154: quem está preso num sequestro fica fora da rotina, no cativeiro (come do que o sequestrador tem)
             if (world.Crime?.Captives is not null && LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now))
             {
@@ -325,7 +332,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (!cared && npc.ControllerId is not null && LivingWorld.Simulation.Objects.CriticalNeeds.OnWake(world, ctx, npc, nowMs)) cared = true;
                 // #259: sem nada a cuidar, quem está só e à toa procura companhia (interação social do catálogo, o mesmo caminho do jogador)
                 if (!cared && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
-                    cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc);
+                    cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) || LivingWorld.Simulation.Objects.Visits.TryDecide(world, ctx, npc); // #272: sem a quem chamar em casa, o vizinho
                 chosen = cared ? ActionType.Idle
                     : npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle
                     ? ActionType.Idle // #222: o corpo do jogador "à toa" fica onde está (não vai à toa em casa); o jogador o conduz

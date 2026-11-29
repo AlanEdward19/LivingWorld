@@ -1,0 +1,47 @@
+# Vizinhos, visitas e a casa que cresce (#272, rodada 10 do épico #246)
+
+O sandbox deixou de ser só o casal: três vizinhos vivem por conta própria e **o motor decide as visitas** (quem toca a campainha, quem recebe, quem vai embora). Nada disto está no
+código: as famílias são do período (`sandbox-casal.json`), a decisão, os efeitos e as frases são `Social.rules.visits` em `scenarios/catalog/social.json`. Decisão: AD-245. Ver
+[sandbox.md](sandbox.md), [social-interactions.md](social-interactions.md), [buy-and-build.md](buy-and-build.md).
+
+## Vizinhos (dado do período)
+- `AuthoredHouseholds`: **Helena e Marcos** (casados; Marcos no escritório, Helena na escola, `CareerStart`) e **Dona Lúcia** (67, sozinha, aposentada e sociável), cada família na própria casa
+  em lote vizinho (a casa, a mobília do catálogo e a planta saem do motor como as do casal). Moram a 10 a 25 m do casal; sem jogador, vivem como o parceiro: comem, dormem, trabalham, pagam contas.
+- Os testes de vida em casa usam `SandboxFixtures` (só o casal e o comerciante): ele corta as famílias a partir da terceira e o `CareerStart` delas.
+
+## A visita (`Visits`, `VisitState` no livro de carreiras)
+1. **Decidir** (`TryDecide`, quem ninguém conduz, à toa em casa, no passo fino): dentro de `fromHour..toHour`, com a necessidade `need` abaixo de `needBelow`, humor ≥ `minMood`, sem ter falado com o
+   vizinho há `cooldownHours` (a última interação do par), a até `maxDistanceM` porta a porta e com alguém acordado em casa (o jogador ou um NPC). Escolhe o de maior chance `want`
+   (termos como os da aceitação, mais `mine.affection|trust`, o que o visitante sente, e `actor.trait.*`) e sorteia pelo RNG do mundo. O sorteio roda nas sondagens do `checkEveryMin` do social.
+2. **Andar** (`walk`): sai pela porta e vai **célula a célula** pela mesma rota do chão do jogador (`PlayerWalk.Route`, nada atravessa parede), um passo a cada `CellM / WalkMps` (evento agendado
+   `id|seq|v` do `BodyTaskSystem`, nada por tick). Rótulo do dado: "Visitar Dona Lúcia".
+3. **Tocar** (`ring`): chega à soleira, avisa. Se o jogador conduz alguém em casa (ou a até `answerReachM` da porta) o aviso `doorbell` chega a ele (som no cliente, o tempo desce a 1× pelo
+   `stopKinds`) e a oferta `visit` (receber, mandar embora) é a **primeira da roda**; ele tem `ringWaitMin` minutos. Senão atende o NPC adulto acordado de menor id, depois de `answerSec`, pela chance `welcome`.
+4. **Receber** (`inside`): efeitos `welcomed`, e **`firstImpression` se os dois não se conheciam** (conhecer-se), a campainha vira laço; o visitante entra, fica `stayMin` minutos e
+   começa `stayInteraction` (bater papo) com quem o recebeu; o resto o jogador faz pelo menu social. **Mandar embora** (ou recusar): `turnedAway`; **sem resposta**: `ignored` ("esperou e foi embora").
+5. **Voltar** (`leave`): anda de volta, a decisão da hora o deixa em paz até chegar (`Visits.Holds`); o livro esquece a visita.
+- Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
+
+## Ir visitar (o jogador)
+- A porta de **outra casa** oferece `ring` ("Tocar a campainha", texto do dado) no lugar de `enter`; só quem foi recebido entra. `Visits.Ring`: o NPC acordado em casa decide pela chance `welcome`
+  (humor, sono, o quanto gosta, personalidade, briga); recebido, o corpo anda até a soleira e entra (o "ir até" da porta própria) e valem `welcomed` + primeira impressão; recusado, fica fora com
+  o motivo do termo que mais pesou; sem ninguém, "Ninguém atendeu". O jogador **só controla o casal** (trocar de corpo continua só no domicílio, G).
+
+## Dados (`Social.rules.visits`)
+`fromHour`, `toHour`, `need`, `needBelow`, `minMood`, `cooldownHours`, `maxDistanceM`, `answerReachM`, `ringWaitMin`, `answerSec`, `stayMin`, `stayInteraction`, `want`, `welcome` (aceitação por
+termos), `welcomed`, `firstImpression`, `turnedAway`, `ignored` (efeitos) e `texts`. Referência quebrada (`stayInteraction` inexistente, termo desconhecido) recusa o cenário com o caminho do
+campo (`Social.rules.visits.want...`). Sem o bloco, o mundo não tem visitas e nada muda.
+
+## Cliente (só o que o motor diz)
+O visitante é uma pessoa do mundo que anda até a porta; a linha "Receber … / Mandar … embora" é a oferta `visit` com os textos do dado (`menu_entries` lê `uses`); o aviso `doorbell`
+(`E: Atender a porta`) toca `bell` (duas notas suaves geradas por código, `feedback_synth.gd`); a porta alheia mostra o texto de `ring`. Passo de captura: `waitbell:S`.
+
+## Ampliar a casa (#264, #272)
+`extend:x:y[:w:h]`: um **anexo** de até 12 células de uma vez, tudo ou nada, a primeira célula que falha recusa dizendo qual e por quê (encostada na casa, rua, outro prédio, frente da porta, tamanho
+máximo, `maxExtraCells`); preço `Home.build.cell` por célula, pago à loja (sem dinheiro: "falta dinheiro: a ampliação de 2 células custa 12"). A célula nova **se junta ao cômodo vizinho**:
+ampliar o banheiro faz a banheira caber sem tirar a pia; com parede e porta (`wall`, `door`) o anexo vira cômodo novo (a porta primeiro: o motor nunca prende o anexo). No cliente, a ferramenta
+"Ampliar a casa" ganha largura e altura (1 a 4) e a marca cobre o anexo.
+
+## Custo
+Sem custo por NPC-tick novo no mundo grande: o catálogo social só existe no sandbox e `TryDecide` sai no primeiro `if`; os 3 vizinhos custam o que o casal já custa. Medidas em
+[client/godot/README.md](../../client/godot/README.md).

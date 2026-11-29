@@ -4,7 +4,7 @@ extends RefCounted
 
 const MIX_RATE := 22050
 const KINDS: Array[String] = ["step_dirt", "step_gravel", "step_stone", "step_grass", "step_wood", "land", "hit", "door",
-	"coin", "eat", "drink", "deny", "swish", "guard"]
+	"coin", "eat", "drink", "deny", "swish", "guard", "bell"]
 const SURFACE_STEP := {"dirt": "step_dirt", "gravel": "step_gravel", "stone": "step_stone", "grass": "step_grass", "wood": "step_wood"}
 
 
@@ -29,6 +29,7 @@ static func samples(kind: String) -> PackedFloat32Array:
 		"deny": return _deny()
 		"swish": return _step(0.16, 0.8, 0.0, 0.0, 8) # #234: o golpe que passou direto (esquiva, erro)
 		"guard": return _step(0.09, 0.7, 0.0, 0.0, 9, 1700.0) # #234: o golpe que bateu na guarda
+		"bell": return _bell() # #272: a campainha, duas notas suaves
 	return PackedFloat32Array()
 
 
@@ -148,6 +149,22 @@ static func _gulps() -> PackedFloat32Array:
 
 
 ## Recusa: batida grave e seca, discreta (não imita ação nenhuma).
+## #272: campainha discreta: duas notas (mi, dó) com harmônico e queda suave, baixas o bastante para não assustar.
+static func _bell() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(_count(1.0))
+	for i in out.size():
+		var t := float(i) / MIX_RATE
+		var sample := 0.0
+		for note in [[0.0, 659.0], [0.4, 523.0]]:
+			var since: float = t - float(note[0])
+			if since >= 0.0:
+				var pitch: float = note[1]
+				sample += (sin(TAU * pitch * since) + 0.35 * sin(TAU * pitch * 2.0 * since)) * exp(-since / 0.17) * minf(1.0, since * 900.0)
+		out[i] = sample * 0.2
+	return out
+
+
 static func _deny() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(_count(0.14))

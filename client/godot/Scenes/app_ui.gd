@@ -561,6 +561,7 @@ static func _wire_feedback(app) -> void:
 	app.player_hud.defended.connect(fb.on_defended)
 	app.player_hud.incoming.connect(fb.on_incoming)
 	app.player_hud.refused.connect(fb.on_refused)
+	app.player_hud.doorbell_rang.connect(fb.on_doorbell)
 	app.player_hud.jumped.connect(fb.on_jumped)
 	app.player_hud.sheet_read.connect(fb.note_sheet)
 	app.player_hud.released.connect(fb.reset)

@@ -8,7 +8,7 @@ motor**: é o período `scenarios/periods/sandbox-casal.json`. Decisão: AD-218.
 - `Presentation.QuickStart: true`: o cartão (`GET /periods` → `card.quickStart`) vira o botão **Sandbox: casal** no título, que cria e
   abre o mundo direto (semente nova a cada criação); o assistente de "Novo mundo" não o lista. O arquivo é embutido na API
   (`DefaultPeriodSeeder.DataPeriodIds`) e uma versão nova entra no repositório de períodos quando o arquivo muda.
-- `AuthoredHouseholds`: Marina (32) e Rafael (35), casados, uma casa. `InitialPopulation` 0: ninguém mais. A cidade (`Cities`) é a
+- `AuthoredHouseholds`: Marina (32) e Rafael (35), casados, uma casa; o comerciante, o marceneiro e (#272) três vizinhos. `InitialPopulation` 0: ninguém mais. A cidade (`Cities`) é a
   "Jardim das Acácias", autorada, porque sem população sorteada nenhuma cidade seria criada.
 - `Cells`: o mapa 24×24 é **autorado e plano** (terreno 1, altitude 0, sem água); o gerador espalhava 10% de água e a casa não achava lote.
 - `Rooms.shapes`: `{"-1": {"width": 7, "depth": 6, "floors": 1}}`, o tamanho da casa em células de 1,5 m (10,5 × 9 m). Vale por tipo de
@@ -89,9 +89,8 @@ Tudo é dado do período e do catálogo (`home-life.json`); o código só tem os
 ## Comprar, posicionar e construir (#264, AD-230)
 Tecla **B**: a câmera sobe sobre a casa e o motor vende móveis do estoque da loja do bairro (ou faz sob encomenda), valida o lugar, deixa mover, vender e descartar, e faz obra simples (parede, porta, ampliar, pintar); a beleza do cômodo vira o momento "Cômodo bonito". Ver [buy-and-build.md](buy-and-build.md). No período: `CatalogExtends` ganha `home-build`, a loja de móveis (tipo 2) e o marceneiro (profissão 3). Desde o #265 o móvel pago não aparece em casa: fica na loja em nome da casa e vem nas mãos, de carro (o casal tem um, em frente à porta) ou por entrega do marceneiro, e vai ao depósito da casa antes de ser posicionado.
 
-## O que ainda não funciona
-- O emprego e as contas são do catálogo `careers` (#263, [careers-and-bills.md](careers-and-bills.md)): Rafael começa no escritório, Marina procura no jornal da sala; fome e sede de sempre ficam fora do bloco de necessidades em dados (mover muda o hash do mundo grande).
-- Sem instalação pública (banheiro de rua); o mercado só vende comida e água; sem entrega por telefone.
+## Vizinhos e visitas (#272, AD-245) · o que ainda não funciona
+Helena, Marcos e Dona Lúcia moram em lotes vizinhos e o motor decide as visitas (campainha, receber, mandar embora, ir visitar); a casa cresce por anexo: [neighbors-and-visits.md](neighbors-and-visits.md). Ainda sem: instalação pública (banheiro de rua), mercado além de comida e água, entrega por telefone; emprego e contas em [careers-and-bills.md](careers-and-bills.md).
 
 ## 3º teste de jogo (#267, AD-234)
 **Clique = ir até/interagir**: pessoa, móvel ou prédio sob a mira (ou o cursor livre): ao alcance abre a roda dele; senão `POST /players/{id}/go` (`{npcId}`, `{buildingId}` ou `{x,y}`) leva o corpo pela rota do motor e a roda abre ao chegar;
