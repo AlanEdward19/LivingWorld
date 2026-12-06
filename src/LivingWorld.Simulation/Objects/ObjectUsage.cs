@@ -97,6 +97,7 @@ public static class ObjectUsage
         if (!resolved.IsSuccess) return Result<Unit>.Fail(resolved.Error!);
         var target = resolved.Value!;
         SettleDue(world, ctx, npc);
+        YieldAuto(world, ctx, npc);
         long now = world.CurrentDate.TotalMilliseconds;
         if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) != target.Floor && npc.ControllerId is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: está em outro andar");
@@ -343,6 +344,12 @@ public static class ObjectUsage
             npc.SetUseQueue(queue.Skip(1).ToList());
             if (Begin(world, ctx, npc, next.Building, next.Piece, next.Use).IsSuccess) return; // #275: o parceiro também segue a fila (o mesmo caminho do corpo livre)
         }
+    }
+
+    /// <summary>#279: o corpo está num uso que a própria pessoa começou por vontade (passatempo)? O comando do jogador o interrompe: ela larga o que fazia, como quem é chamado.</summary>
+    internal static void YieldAuto(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.BodyTask is { Action: Action, Auto: true }) Stop(world, ctx, npc);
     }
 
     /// <summary>Para o uso agora (o jogador mexeu, apertou Espaço): o que já subiu fica, o resto não existiu, e a fila é descartada (o jogador tomou o corpo).

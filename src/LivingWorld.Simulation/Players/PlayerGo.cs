@@ -47,6 +47,7 @@ public static class PlayerGo
     {
         long now = world.CurrentDate.TotalMilliseconds;
         if (!world.FineTime) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: só no passo fino");
+        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) > 0) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: use a escada primeiro");
         var from = PlayerGround.PoseOf(world, npc);

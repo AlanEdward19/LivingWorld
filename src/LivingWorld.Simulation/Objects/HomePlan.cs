@@ -390,7 +390,11 @@ public static class HomePlan
 
             var chosen = options[pick];
             if (ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, chosen.Item.Use).IsSuccess)
+            {
+                if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
                 return catalog.Find(pieces[chosen.Piece].Id)?.Uses?.FirstOrDefault(u => u.Id == chosen.Item.Use)?.Name ?? chosen.Item.Id;
+            }
+
             options.RemoveAt(pick);
         }
 

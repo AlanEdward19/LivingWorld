@@ -135,7 +135,7 @@ public static class SocialLoader
 
         return Result<VisitRules>.Ok(new VisitRules(from, to, need, Opt(o["needBelow"], 75), Opt(o["minMood"], 0), Math.Max(0, (int)Opt(o["cooldownHours"], 20)),
             Math.Clamp(Opt(o["maxDistanceM"], 45), 1, 500), Math.Clamp(Opt(o["answerReachM"], 12), 1, 100), Math.Clamp((int)Opt(o["ringWaitMin"], 4), 1, 60), Math.Clamp((int)Opt(o["answerSec"], 12), 1, 600),
-            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry));
+            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry, o["partnerAnswers"] is JsonValue pa && pa.TryGetValue(out bool partner) && partner));
     }
 
     private static Result<SocialRules> ParseRules(JsonNode? node, Func<string, bool> knownNeed)

@@ -59,6 +59,10 @@ public static class Visits
         return best;
     }
 
+    /// <summary>#279: quem atende a porta da casa do visitante em <paramref name="state"/> sem ser o jogador, se há (o primeiro adulto acordado em casa que ninguém conduz).</summary>
+    private static Npc? Partner(WorldState world, VisitState state) =>
+        world.Households.FirstOrDefault(h => h.Dwelling?.Value == state.Building) is { } home ? Answerer(world, home) : null;
+
     /// <summary>O corpo que o jogador conduz nesta casa e que ouve a campainha: em casa ou a até <see cref="VisitRules.AnswerReachM"/> da porta, acordado.</summary>
     internal static Npc? PlayerHost(WorldState world, Household home, VisitRules rules)
     {
@@ -246,7 +250,14 @@ public static class Visits
                 Arrived(world, ctx, npc, state, rules, door);
                 return;
             case "ring":
-                if (state.Asker is not null || host is null) GiveUp(world, ctx, npc, state, rules, host);
+                if (state.Asker is not null && rules.PartnerAnswers && Partner(world, state) is { } partner) // #279 (P2.5): o jogador não atendeu no prazo: quem está acordado em casa atende
+                {
+                    if (world.FindNpc(new NpcId(state.Asker.Value)) is { } player) Notify(world, player, NoticeKind, Text(rules, "partnerAnswered", npc, partner, "{target} atendeu a porta"), null);
+                    state.Asker = null;
+                    state.Host = partner.Id.Value;
+                    Decide(world, ctx, npc, partner, state, rules);
+                }
+                else if (state.Asker is not null || host is null) GiveUp(world, ctx, npc, state, rules, host);
                 else Decide(world, ctx, npc, host, state, rules);
                 return;
             case "inside":
