@@ -34,6 +34,8 @@ Uma camada de **plano do dia** por cima do que já existe, em **bloco próprio d
 - **P2**: constantes de tempo, idade mínima, limites do humor (`awayMoodMin/Max`) e idade da intenção (`retry.maxAgeHours`) em dado; textos em dado (`DayPlan.texts`, `retryWhy.*`);
   o porquê da visita é um código; o pedido do plano é marcado pelo comprador (`Parcel.Buyer`), não por texto, e o presente vale na entrega.
 
+- **Rodada 15 (#279)**: `pastimes` (a tarde livre), `helpShare`/`save`/`saveDays` (o dinheiro circula), cláusulas `unemployed`/`employed`/`moment`, e a utilidade do plano com o mesmo fator no motor e no sandbox. Mesma regra: dado, RNG semeado, estado no livro canônico (`GoalSavings`).
+
 ## Alternativas consideradas
 - Agenda fixa por profissão em código — contraria "regra em dado" e não varia por pessoa.
 - Planejador de metas (GOAP) por NPC — caro por tick e opaco; o sandbox precisa só de janelas e cláusulas legíveis.

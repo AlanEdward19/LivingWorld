@@ -33,6 +33,11 @@ mais a folga `reserve` do dado) mais o preço, e o sorteio do dia (**um por casa
 O pedido leva `Parcel.Buyer` (quem comprou): só os pedidos marcados são entregues e postos no lugar pelo morador, e o `gift` vale **na entrega**, para o cônjuge de quem comprou. Peça que substitui outra
 confere que a nova cabe com a velha fora **antes** de vendê-la; em uso, espera `placeRetryMin` (sem acordar a cada minuto). O motivo sai dito no livro de avisos (`DayPlan.texts`).
 
+## A tarde livre e o dinheiro que circula (#279, AD-252)
+**Passatempos** (`DayPlan.pastimes`): na janela `from..to`, a cada `checkMin`, quem está **dentro de casa**, à toa, adulto, com o corpo livre e sem turno nas próximas `leaveSlackMin` pesa os itens `{id, use, weight, need?, perDeficit, when[]}` (TV, sofá, jornal de vagas se desempregado, a louça se o momento `tidy-home` falta) e faz um, sorteado pelo RNG do mundo. Marca `BodyTask.Auto`: qualquer ordem do jogador, visita ou conversa o larga na hora (`ObjectUsage.YieldAuto`). Fim do uso acorda o corpo livre (`WakeNow`); quem procurou vaga se candidata à primeira (`applyAfterSearch`). Só o corpo conduzido anota no livro (o do vizinho empurraria os avisos de conta para fora das 40 linhas).
+**Dinheiro** (`DayPlan.goals`): `helpShare` é a parte da carteira do cônjuge **em casa** que ele põe para completar a compra (a moeda só muda de mãos; o aviso "ajudou"). `save: true` faz a casa **guardar** para a meta que não cabe agora (`GoalSavings` no livro, canônico, vence em `saveDays`): as outras compras respeitam a reserva mais o preço, e a que guarda não sorteia de novo. Metas com `max` renovam (planta, poltrona); desejos nascem da experiência com a cláusula `moment` (dormiu mal troca a cama; tédio compra TV ou estante). As cláusulas `unemployed`, `employed` e `moment` valem também nos passatempos.
+**O resto do dia**: o sono tem metabolismo (`SleepHungerFactor`/`SleepThirstFactor` em `NeedsRules`: a fome cai a 35% e a sede a 45% dormindo) e a barra de partida segue a hora (`NeedStartCurve` em `home-life.json`: às 07h nem tudo está cheio). A esposa em casa atende a porta quando a espera do jogador acaba (`Social.visits.partnerAnswers`). Quem termina de comer acorda o outro (`together`, `WakeNow`). A vaga do carro cabe na rua: o motor procura a primeira cuja pegada (`sizeM` paralelo à calçada) cai em chão livre (`HomeHaul.parkSearchCells`, `parkMinOverlap`); o cliente só desenha o que o motor diz.
+
 ## O vizinho tem intenção (`VisitIntent`)
 Quem toca e não é atendido, ou é recusado por motivo passageiro, guarda a intenção **por domicílio** (`HomeId`, `FromHome`): tentar um morador ou outro da mesma casa é a mesma intenção. O porquê é um
 **código** que guarda o motivo real (`noAnswer`, o `of` do termo que mais pesou na aceitação, ou `refused`); o texto sai de `Social.retry` + `texts.retryWhy.*`. Tenta de novo a cada `afterMin`, `maxTries` vezes, até `untilHour`, `maxAgeHours` no máximo; desiste lembrando
@@ -46,6 +51,10 @@ por `memoryHours`. `Visits.Prune` (uma vez por dia) tira a intenção de quem mo
 - **Sandbox** (`SandboxTickCostHarness`: casal e vizinhos, 7 NPCs, 20 dias a 5 min, 2 x 5 repetições, `LW_SANDBOX_PERF=1`): CPU por NPC-ciclo, mínimo / mediana: base 30,9 / 43,6 µs; rodada 14 30,1 / 45,1; agora
   30,3 / 39,1. KB por NPC-ciclo: base 66,5; rodada 14 66,4; agora 70,5. Os +4 KB vêm de o crítico tentar de novo a cada `retryMin` (6 min) mesmo sem `DayPlan` (antes o dado morava no plano):
   com o plano vazio, agora 55,8 KB contra 42,2 na rodada 14. Ruído da máquina compartilhada: ±15% na CPU; os bytes variam menos de 0,2%.
+
+## Custo da rodada 15 (#279, alternado `35bfb555` / agora, 2 rodadas)
+- **Mundo grande** (`profile.sh --pop 300 --ticks 720`): 5,73 e 5,41 µs/NPC-tick na base, 5,53 e 5,41 agora; 78 B nos dois. Hash do cenário padrão igual.
+- **Sandbox** (`SandboxTickCostHarness`, 7 NPCs): CPU mínimo 31,8 e 30,5 na base, 30,8 e 30,8 agora; mediana 35,7 e 37,5 contra 40,5 e 42,3; KB por NPC-ciclo 70,5 contra 72,7 (+3%). A alta é atividade real (passatempos a cada 10 min, `WakeNow` ao fim do uso).
 
 ## Ver também
 [needs-and-objects.md](needs-and-objects.md) · [meal-routine.md](meal-routine.md) · [buy-and-build.md](buy-and-build.md) · [neighbors-and-visits.md](neighbors-and-visits.md) · [careers-and-bills.md](careers-and-bills.md)
