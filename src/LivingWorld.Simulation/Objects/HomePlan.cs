@@ -101,6 +101,9 @@ public static class HomePlan
 
     // ---------------------------------------------------------------- "já almocei hoje" (canônico)
 
+    /// <summary>Prefixo da chave, no livro de hábitos, dos passatempos <c>oncePerDay</c>.</summary>
+    private const string PastimeKey = "pastime:";
+
     private static bool DoneOn(WorldState world, long npc, string habit, long day) => world.Careers?.HabitDoneOf(npc, habit) is { } d && d.Day == day;
 
     /// <summary>A pessoa atendeu <paramref name="need"/> no instante <paramref name="nowMs"/>: cada hábito dessa necessidade cuja janela (hoje) está aberta nesse instante fica cumprido hoje, a primeira vez do dia (o instante é o do começo da
@@ -130,7 +133,7 @@ public static class HomePlan
         bool changed = false;
         if (ledger.HabitsDone is { } done)
         {
-            int removed = done.RemoveAll(d => world.FindNpc(new NpcId(d.Npc)) is not { IsAlive: true } || plan is null || !plan.Habits.Any(h => h.Id == d.Habit));
+            int removed = done.RemoveAll(d => world.FindNpc(new NpcId(d.Npc)) is not { IsAlive: true } || plan is null || !(plan.Habits.Any(h => h.Id == d.Habit) || d.Habit.StartsWith(PastimeKey, StringComparison.Ordinal) && plan.Pastimes?.Items.Any(p => p.OncePerDay && PastimeKey + p.Id == d.Habit) == true));
             if (removed > 0) { if (done.Count == 0) ledger.HabitsDone = null; changed = true; }
         }
 
@@ -428,6 +431,7 @@ public static class HomePlan
         for (int hi = 0; hi < pt.Items.Count; hi++)
         {
             var item = pt.Items[hi];
+            if (item.OncePerDay && DoneOn(world, npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world))) continue; // já fez hoje (por pessoa, pelo dia do mundo)
             if (!AllHold(world, npc, home, catalog, item.When, nowMs)) continue;
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (weight <= 0) continue;
@@ -473,6 +477,7 @@ public static class HomePlan
             else if (ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, item.Use).IsSuccess)
             {
                 if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
+                if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
                 return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, item.Use) ?? item.Id;
             }
 

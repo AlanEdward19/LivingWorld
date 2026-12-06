@@ -1340,7 +1340,7 @@ static func run(app: Node, steps: Array) -> void:
 						for lab in k.find_children("*", "Label", true, false):
 							if (lab as Label).text != "" and texts.size() < 4:
 								texts.append((lab as Label).text)
-					hi_keys.append(str(k.get_class()) + ":" + str(k.get_script().resource_path if k is Node and k.get_script() != null else "-") + " visivel=" + str(k.visible if k is CanvasItem else "-") + " textos=" + str(texts))
+					hi_keys.append((str(k.get_class()) if k is Object else str(k)) + ":" + str(k.get_script().resource_path if k is Node and k.get_script() != null else "-") + " visivel=" + str(k.visible if k is CanvasItem else "-") + " textos=" + str(texts))
 				print("holdinfo: ativo=", app.modal.active, " abertos=", hi_keys, " relogio=", app.player_frame.clock_label.text)
 			"autoclose": # playtest 14: `autoclose:3` o `until` fecha a roda aberta que segura o relógio (0 desliga)
 				auto_close_s = float(arg)

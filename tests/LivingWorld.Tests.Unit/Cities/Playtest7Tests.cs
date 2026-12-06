@@ -324,6 +324,7 @@ public class Playtest7Tests
     {
         var (world, clock, service, marina, rafael) = Playing(fine: false);
         var dwelling = world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value.Value;
+        // Marina pode estar fora a esta hora: desde o playtest 14 EnterHome põe o trabalhador sem controle para dentro da porta em toda volta de turno (não só na viagem de candidatura), o que mudou as trajetórias; por isso espera-se que ela esteja em casa.
         for (int i = 0; i < 72 && (world.Careers!.Bills.All(b => b.Open == 0) || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, marina) != dwelling); i++) clock.Tick(world, WorldMillis.PerHour); // a conta fica aberta: espera ela estar em casa (a roda das Contas é da casa)
         var open = world.Careers!.Bills.First(b => b.Household == marina.Household!.Value.Value && b.Open > 0);
         marina.CreditWallet(new Money(500));
