@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
@@ -57,18 +58,29 @@ public class Round17RhythmTests
     public void The_night_watchman_sleeps_by_day_and_has_breakfast_in_the_evening_while_the_teacher_sleeps_at_night()
     {
         // controle (mesma personalidade, mesmo mundo): Marcos com o emprego de escritório do dia, em vez do plantão da noite, dorme à noite; só o turno (compromisso) e o cansaço o fazem dormir de dia
-        (int DaySleep, int NightSleep, int Work, int MarinaDay, int MarinaNight, double? BreakfastHour, double? MarinaBreakfastHour) Live(bool watchman)
+        (int DaySleep, int NightSleep, int Work, int MarinaDay, int MarinaNight, double? BreakfastHour, double? MarinaBreakfastHour, List<(long At, bool Tired, bool Back)> Breaks) Live(bool watchman, bool backToBed = true)
         {
-            var run = Couple(body: false, startHour: 6, seed: 277, edit: watchman ? null : root =>
+            var run = Couple(body: false, startHour: 6, seed: 277, edit: root =>
             {
-                foreach (var start in root["CareerStart"]!.AsArray()) if (start!["Member"]!.GetValue<string>() == "Marcos") start["Career"] = "escritorio";
+                if (!watchman) foreach (var start in root["CareerStart"]!.AsArray()) if (start!["Member"]!.GetValue<string>() == "Marcos") start["Career"] = "escritorio";
+                if (!backToBed) // controle: sem o caminho de volta à cama
+                {
+                    var all = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
+                    var plan = JsonNode.Parse(all["DayPlan"]!.ToJsonString())!.AsObject();
+                    plan["wake"]!["backToBedMin"] = 0;
+                    root["DayPlan"] = plan;
+                }
             });
             var world = run.World;
             var marcos = Named(world, "Marcos");
             int daySleep = 0, nightSleep = 0, marinaDay = 0, marinaNight = 0, work = 0;
+            long lastBreak = 0;
+            var breaks = new List<(long At, bool Tired, bool Back)>(); // cada vez que o barulho o acordou e se ele voltou a dormir
             Playtest16Tests.Measure(run, 6, w =>
             {
                 long now = w.CurrentDate.TotalMilliseconds;
+                if (w.Careers!.RhythmOf(marcos.Id.Value) is { InterruptedMs: > 0 } pr && pr.InterruptedMs != lastBreak) { lastBreak = pr.InterruptedMs; breaks.Add((pr.InterruptedMs, (HomeLife.Value(w, marcos, "sleep", now) ?? 100) < HomePlan.Of(w)!.Wake!.ReBedBelow && HourOf(w, pr.InterruptedMs) < 17, false)); }
+                if (breaks.Count > 0 && breaks[^1] is (var at, var tired, false) && marcos.CurrentAction == ActionType.Sleep && now > at && now - at <= (HomePlan.Of(w)!.Wake!.BackToBedMin + 30) * 60_000L) breaks[^1] = (at, tired, true);
                 if (now < 2 * DayMs(w)) return; // o primeiro turno ainda não ensinou o dia dele
                 double hour = HourOf(w, now);
                 if (hour is >= 9 and < 15) { if (marcos.CurrentAction == ActionType.Sleep) daySleep++; if (run.Marina.CurrentAction == ActionType.Sleep) marinaDay++; }
@@ -77,17 +89,22 @@ public class Round17RhythmTests
             });
             var b = world.Careers!.HabitDoneOf(marcos.Id.Value, "breakfast");
             var mb = world.Careers.HabitDoneOf(run.Marina.Id.Value, "breakfast");
-            return (daySleep, nightSleep, work, marinaDay, marinaNight, b is null ? null : HourOf(world, b.AtMs), mb is null ? null : HourOf(world, mb.AtMs));
+            return (daySleep, nightSleep, work, marinaDay, marinaNight, b is null ? null : HourOf(world, b.AtMs), mb is null ? null : HourOf(world, mb.AtMs), breaks);
         }
 
         var night = Live(true);
         var day = Live(false);
+        var noReturn = Live(true, backToBed: false);
         Assert.True(night.DaySleep > 0 && day.DaySleep == 0, $"o vigia dorme de dia (amostras {night.DaySleep}); com o emprego do dia, não ({day.DaySleep})");
         Assert.True(day.NightSleep > 0, "com o emprego do dia ele dorme de madrugada");
         Assert.True(night.Work > 0 && day.Work == 0, "só o vigia está no turno da noite");
+        // o barulho o acorda de dia várias vezes; quem fica cansado (sono abaixo de `wake.reBedBelow`, antes das 17 h) volta à cama em até `backToBedMin` mais meia hora. O total de sono do dia não serve de medida: o sono sobe 9/h e ele deita com ~55, então 4 a 6,5 h por dia é o que a fisiologia dá, com ou sem o caminho
+        var tired = night.Breaks.Where(x => x.Tired).ToList();
+        Assert.True(tired.Count > 0 && tired.All(x => x.Back), $"cada vez que o barulho o acorda cansado de dia ele volta à cama ({tired.Count(x => x.Back)} de {tired.Count})");
+        Assert.True(noReturn.Breaks.Any(x => x.Tired && !x.Back), "controle: sem `wake.backToBedMin` quem o barulho acorda cansado fica de pé"); // toggle do item 3
         Assert.Equal(0, night.MarinaDay); // a professora não dorme de dia
         Assert.True(night.MarinaNight > 0, "a professora dorme de madrugada");
-        Assert.True(night.BreakfastHour - night.MarinaBreakfastHour >= 4, $"o café do vigia vem horas depois do da professora ({night.BreakfastHour:F1} h contra {night.MarinaBreakfastHour:F1} h): o dia dele começa quando ele acorda de dia (o barulho da casa o acorda depois de ~4 h, a fisiologia do sandbox o deixa descansado), não de manhã"); // 17c: não é mais "depois do meio-dia" (relógio) e sim relativo ao dia da casa
+        Assert.True(night.BreakfastHour - night.MarinaBreakfastHour >= 4, $"o café do vigia vem horas depois do da professora ({night.BreakfastHour:F1} h contra {night.MarinaBreakfastHour:F1} h): o dia dele começa quando ele acorda de dia, não de manhã"); // 17c: não é mais "depois do meio-dia" (relógio) e sim relativo ao dia da casa
         Assert.True(day.BreakfastHour is < 10, $"com o emprego de escritório o café dele é de manhã ({day.BreakfastHour:F1} h)");
         Assert.True(night.MarinaBreakfastHour is < 10, $"o café da professora é de manhã ({night.MarinaBreakfastHour:F1} h)");
     }
@@ -163,7 +180,8 @@ public class Round17RhythmTests
         var nz = Rhythm.Rules(world)!.Noise;
         var home = HomeLife.HomeOf(world, run.Rafael)!;
         var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
-        var bed = pieces.First(p => p.Spot is not null && world.ObjectCatalog!.Find(p.Id)!.Uses!.Any(u => u.Action == (int)ActionType.Sleep)).Spot!.Value;
+        int bedPiece = Enumerable.Range(0, pieces.Count).First(k => pieces[k].Spot is not null && world.ObjectCatalog!.Find(pieces[k].Id)!.Uses!.Any(u => u.Action == (int)ActionType.Sleep));
+        var bed = pieces[bedPiece].Spot!.Value;
         var shower = pieces.First(p => p.Id == "shower").Spot!.Value;
         var rooms = LivingWorld.Simulation.Cities.BuildingRooms.Of(home, world.ObjectCatalog!);
         Assert.False(ReferenceEquals(rooms.RoomAt(bed.Floor, bed.Cell), rooms.RoomAt(shower.Floor, shower.Cell)), "o banheiro é outro cômodo");
@@ -174,6 +192,7 @@ public class Round17RhythmTests
             long start = world.CurrentDate.TotalMilliseconds + (k + 1) * 11 * (long)WorldMillis.PerHour, now = start + (long)(hoursIn * WorldMillis.PerHour);
             run.Rafael.SetCurrentActionAtMs(ActionType.Sleep, start);
             run.Rafael.SetSleep(sleepLevel, start / WorldMillis.PerHour);
+            LivingWorld.Simulation.Cities.InteriorEntry.TryEnter(world, run.Rafael, home.Id, new FloorLevel(bed.Floor), bed.Cell); // o corpo está na cama (a passada de ocupação faz isto de hora em hora)
             LivingWorld.Simulation.Objects.Noise.Emit(world, Ctx(world), home, source.Floor, source.Cell.X, source.Cell.Y, loud, run.Marina.Id.Value, now, nz);
             if (run.Rafael.CurrentAction != ActionType.Sleep) woke++;
         }
@@ -223,6 +242,8 @@ public class Round17RhythmTests
                 long start = world.CurrentDate.TotalMilliseconds + (k + 1) * 11 * (long)WorldMillis.PerHour;
                 run.Rafael.SetCurrentActionAtMs(ActionType.Sleep, start);
                 run.Rafael.SetSleep(90, start / WorldMillis.PerHour);
+                var bedSpot = pieces.First(q => q.Spot is not null && world.ObjectCatalog!.Find(q.Id)!.Uses!.Any(u => u.Action == (int)ActionType.Sleep)).Spot!.Value;
+                LivingWorld.Simulation.Cities.InteriorEntry.TryEnter(world, run.Rafael, home.Id, new FloorLevel(bedSpot.Floor), bedSpot.Cell);
                 long now = start + 5 * (long)WorldMillis.PerHour;
                 var target = ObjectUsage.Resolve(world, home.Id.Value, shower, "shower").Value!;
                 var nz = Rhythm.Rules(world)!.Noise;
