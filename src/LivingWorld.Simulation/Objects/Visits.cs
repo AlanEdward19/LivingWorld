@@ -124,10 +124,16 @@ public static class Visits
         rules.Retry is { } r && IntentOf(world, npc.Id.Value, host.Id.Value) is { GaveUpMs: > 0 } i && now - i.GaveUpMs < r.MemoryHours * (long)WorldMillis.PerHour;
 
     /// <summary>A intenção ativa de <paramref name="npc"/> que já pode tentar de novo (passou <c>AfterMin</c> da última). Vencida (tentativas, hora, ou um dia) vira desistência com o motivo; o que desistiu há mais que a memória sai do livro.</summary>
-    private static VisitIntent? RetryDue(WorldState world, Npc npc, VisitRetry rule, long now, int hour)
+    internal static VisitIntent? RetryDue(WorldState world, Npc npc, VisitRetry rule, long now, int hour)
     {
         if (world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
-        list.RemoveAll(i => i.Visitor == npc.Id.Value && i.GaveUpMs > 0 && now - i.GaveUpMs >= rule.MemoryHours * (long)WorldMillis.PerHour);
+        if (list.RemoveAll(i => i.Visitor == npc.Id.Value && i.GaveUpMs > 0 && now - i.GaveUpMs >= rule.MemoryHours * (long)WorldMillis.PerHour) > 0)
+        {
+            if (list.Count == 0) world.Careers!.VisitIntents = null;
+            world.CareersChanged(); // #278: o hash em cache relê o livro
+            if (world.Careers!.VisitIntents is null) return null;
+        }
+
         foreach (var i in list)
         {
             if (i.Visitor != npc.Id.Value || i.GaveUpMs > 0) continue;

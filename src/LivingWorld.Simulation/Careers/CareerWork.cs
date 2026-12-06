@@ -201,19 +201,9 @@ public static class CareerWork
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    private sealed class MoodMemory { public long Hour = -1; public double Score = 50; }
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Npc, MoodMemory> Moods = new();
-
-    /// <summary>A nota do humor para o turno, lida uma vez por hora cheia por pessoa (a conta do humor não é barata e o turno a pede a cada passo): o humor muda devagar e o fator vale por hora de turno.</summary>
-    private static double MoodScoreOf(WorldState world, Npc npc, long nowMs)
-    {
-        var memory = Moods.GetOrCreateValue(npc);
-        long hour = nowMs / WorldMillis.PerHour;
-        if (memory.Hour == hour) return memory.Score;
-        memory.Hour = hour;
-        return memory.Score = SocialInteractions.CatalogOf(world) is { } social ? SocialInteractions.Mood(world, social, npc, nowMs).Score : 50;
-    }
+    /// <summary>#278: a nota do humor para o turno, lida no instante (sem memória escondida: o que alimenta decisão ou é estado do mundo ou conta do momento).</summary>
+    private static double MoodScoreOf(WorldState world, Npc npc, long nowMs) =>
+        SocialInteractions.CatalogOf(world) is { } social ? SocialInteractions.Mood(world, social, npc, nowMs).Score : 50;
 
     /// <summary>#270: o turno tem vida enquanto dura: os <c>AwayEffects</c> do cargo correm hora a hora e as pausas do dado (almoço, banheiro) caem na hora delas, de <c>AwayAppliedMs</c> até
     /// <paramref name="upToMs"/> (nunca além do fim do trabalho). Sem isso, fome e bexiga afundavam oito horas e só subiam de uma vez na volta.</summary>

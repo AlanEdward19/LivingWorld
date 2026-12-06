@@ -21,29 +21,29 @@ public static class HomePlan
 
     // ---------------------------------------------------------------- hábitos
 
-    /// <summary>Memória do que é puro (a janela de cada hábito por pessoa e dia): derivada do dado, da personalidade e do emprego, nunca estado do mundo. O plano é lido a cada despertar de cada pessoa, então os sorteios
-    /// semeados e as contas de traço saem uma vez por pessoa e por dia (sem isto o tick do sandbox custava 6 vezes mais).</summary>
+    /// <summary>Memória só de conta pura (#278, ADR-0054 c): a janela de cada hábito por pessoa e dia depende só do plano, da personalidade, do emprego e do dia; a chave é a tupla desses valores (não uma referência nem um
+    /// hash), então quem muda a personalidade (<c>ConcludeRearing</c>, <c>ImprintPersonality</c>), de carreira, de nível ou de empregador pede conta nova. Nada aqui entra no snapshot nem no hash: apagar tudo não muda o mundo.</summary>
+    private readonly record struct WindowKey(NeedPlan Plan, Personality Personality, string Career, int Level, long Employer);
+
     private sealed class WindowMemory
     {
-        public NeedPlan? Plan;
-        public int JobKey = -2;
+        public WindowKey Key;
+        public bool Filled;
         public double[] Base = [];
         public readonly Dictionary<long, (long From, long To)[]> Days = [];
-        public long CommitKey;
-        public bool CommitHas;
-        public (long Start, long Leave)? Commit;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Npc, WindowMemory> Memory = new();
 
     private static (long From, long To)[] Windows(WorldState world, Npc npc, NeedPlan plan, long day)
     {
-        int jobKey = world.Careers?.JobOf(npc.Id.Value) is { } job ? HashCode.Combine(job.Career, job.Level) : -1;
+        var job = world.Careers?.JobOf(npc.Id.Value);
+        var key = new WindowKey(plan, npc.Personality, job?.Career ?? "", job?.Level ?? -1, job?.Employer ?? 0);
         var memory = Memory.GetOrCreateValue(npc);
-        if (!ReferenceEquals(memory.Plan, plan) || memory.JobKey != jobKey)
+        if (!memory.Filled || !memory.Key.Equals(key))
         {
-            memory.Plan = plan;
-            memory.JobKey = jobKey;
+            memory.Key = key;
+            memory.Filled = true;
             memory.Days.Clear();
             memory.Base = new double[plan.Habits.Count];
             for (int i = 0; i < plan.Habits.Count; i++)
@@ -137,16 +137,8 @@ public static class HomePlan
     // ---------------------------------------------------------------- antecipação
 
     /// <summary>Os instantes do próximo compromisso (turno): o começo e a saída de casa. Nulo sem emprego ou sem turno nos próximos dias.</summary>
-    private static (long Start, long Leave)? NextCommitment(WorldState world, Npc npc, long nowMs)
-    {
-        if (world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: 0 } job || CareerWork.CatalogOf(world) is not { } catalog) return null;
-        var memory = Memory.GetOrCreateValue(npc); // o próximo turno só muda com o emprego, o último turno cumprido ou a hora: lembra por hora cheia
-        long key = HashCode.Combine(job.ShiftDay, job.Career, job.Level, nowMs / WorldMillis.PerHour);
-        if (memory.CommitKey == key && memory.CommitHas) return memory.Commit;
-        memory.CommitKey = key;
-        memory.CommitHas = true;
-        return memory.Commit = CareerWork.NextShift(world, catalog, job, nowMs);
-    }
+    internal static (long Start, long Leave)? NextCommitment(WorldState world, Npc npc, long nowMs) =>
+        world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: 0 } job || CareerWork.CatalogOf(world) is not { } catalog ? null : CareerWork.NextShift(world, catalog, job, nowMs);
 
     /// <summary>Faltam no máximo <c>LeadMin</c> minutos para sair para o turno: o que não aguenta até a volta (<c>Needs</c> abaixo do nível) é cuidado já, na fila, a mais baixa primeiro. Devolve quantos usos começaram.</summary>
     public static int Anticipate(WorldState world, TickContext ctx, Npc npc, long nowMs, int max)
