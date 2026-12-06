@@ -27,6 +27,7 @@ public class Visits272Tests
         Assert.True(result.IsSuccess, result.Error);
         var (world, clock) = result.Value;
         if (!scenarioPlayers) world.UsePlayers(null); // os testes de ritmo usam as regras do jogador do período (velocidades 1× a 300×)
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         return (world, clock, new PlayerService(new AllEvents()));
     }
 

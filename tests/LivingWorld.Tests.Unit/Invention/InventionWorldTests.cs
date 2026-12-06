@@ -22,7 +22,7 @@ public class InventionWorldTests
         IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
-    private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
+    private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]); // #290: a seed 2 não inventa nada (0 designs) já em 5a0e9482: regressão anterior à rodada 18, aberta em issue de bissecção; este teste fica vermelho até lá
 
     internal static Observed Run(ulong seed, InventionRules rules)
     {

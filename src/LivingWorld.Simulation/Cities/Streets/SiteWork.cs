@@ -212,7 +212,7 @@ public static class SiteWork
             var employer = world.FindWorkplace(employerId);
             if (employer?.Owner == npc.Id) return new(0, offerDay, wageDay, need, share, "dono");
             long cooldown = 30L * world.Calendar.HoursPerDay;
-            if (npc.LastJobChangeTick > 0 && world.CurrentDate.TotalHours - npc.LastJobChangeTick < cooldown)
+            if (npc.LastJobChangeTick is { } lastChange && world.CurrentDate.TotalHours - lastChange < cooldown)
                 return new(0, offerDay, wageDay, need, share, "carencia");
             double gain = offerDay <= 0 ? 0 : Math.Clamp((offerDay - wageDay * MarginFor(world, npc)) / offerDay, 0, 1);
             if (gain <= 0) return new(0, offerDay, wageDay, need, share, "salario");

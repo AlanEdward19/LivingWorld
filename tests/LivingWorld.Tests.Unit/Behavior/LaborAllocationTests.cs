@@ -143,7 +143,7 @@ public class LaborAllocationTests
 
         Assert.Equal(b.Id, npc.Employer);
         Assert.Equal(new ProfessionType(2), npc.Profession);
-        Assert.Equal(world.CurrentDate.TotalHours, npc.LastJobChangeTick);
+        Assert.Equal((long?)world.CurrentDate.TotalHours, npc.LastJobChangeTick);
         Assert.DoesNotContain(npc.Id, a.Employees);
         Assert.Contains(npc.Id, b.Employees);
     }
@@ -191,6 +191,21 @@ public class LaborAllocationTests
         npc.MarkJobChange(world.CurrentDate.TotalHours - 30 * 24); // exatamente 30 dias
         Evaluate(world);
         Assert.Equal(b.Id, npc.Employer);
+    }
+
+    [Fact]
+    public void A_job_change_at_tick_zero_is_a_real_change_and_holds_the_cooldown()
+    {
+        // #290: a passada de abertura contrata no tick 0; "0 = nunca trocou" deixava essa troca escapar da carência. Controle: voltar ao sentinela 0 (ou `> 0`) e ele sai do emprego no mesmo dia.
+        var (world, a, b) = Build(priceA: 5, priceB: 50);
+        var npc = AddAdult(world, a, profession: 1);
+        Assert.Null(npc.LastJobChangeTick);
+        npc.MarkJobChange(0);
+        world.CurrentDate = world.CurrentDate.AddDays(5);
+        AlignToReviewHour(world, npc);
+        Evaluate(world);
+        Assert.Equal(a.Id, npc.Employer);
+        Assert.Equal((long?)0, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).Npcs.Single().LastJobChangeTick);
     }
 
     [Fact]
@@ -303,6 +318,6 @@ public class LaborAllocationTests
 
         var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
 
-        Assert.Equal(777, restored.Npcs.Single().LastJobChangeTick);
+        Assert.Equal((long?)777, restored.Npcs.Single().LastJobChangeTick);
     }
 }

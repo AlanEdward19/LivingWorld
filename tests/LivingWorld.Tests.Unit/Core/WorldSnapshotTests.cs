@@ -178,6 +178,7 @@ public class WorldSnapshotTests
 
         var clock = new WorldClock(ScenarioRunner.DefaultSystems());
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
+        world.OweOpeningPass(); // #290: o mundo que ainda não andou deve a passada da hora em que começa; depois do primeiro tick some do snapshot
         // força ao menos um evento pendente e um stream de RNG usado, para o snapshot não ficar vazio
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         ctx.Rng("probe-stream").NextDouble();

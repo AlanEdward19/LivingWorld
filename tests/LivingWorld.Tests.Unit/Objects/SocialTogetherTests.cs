@@ -24,6 +24,7 @@ public class SocialTogetherTests
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
+        world.ClearOpeningPass(); // #290: estes testes montam o estado depois de criar o mundo e medem o que vem depois; a passada de abertura (testada em Round18Tests) decidiria por cima do que montam
         world.UsePlayers(null);
         var service = new PlayerService(new AllEvents());
         Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);

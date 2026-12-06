@@ -34,6 +34,7 @@ public class HomeBuyTests
         Assert.True(result.IsSuccess, result.Error);
         var (world, clock) = result.Value;
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var service = new PlayerService(new AllEvents());
         Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
         var body = world.Npcs.Single(n => n.Name == "Marina");
@@ -412,6 +413,7 @@ public class HomeBuyTests
         root["Seed"] = 2640;
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var marina = world.Npcs.Single(n => n.Name == "Marina");
         var rafael = world.Npcs.Single(n => n.Name == "Rafael");
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
@@ -532,6 +534,7 @@ public class HomeBuyTests
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var shop = Shop(world);
         long armchairBefore = Stock(world, "armchair"), woodBefore = shop.Stock.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(40));
         long total = world.Workplaces.Sum(w => w.Stock.Values.Sum());

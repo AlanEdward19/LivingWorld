@@ -141,8 +141,9 @@ public sealed class Npc
 
     public long? HungerZeroSinceTick { get; private set; }
 
-    /// <summary>Tick da última troca de emprego (0 = nunca trocou): base da carência entre trocas.</summary>
-    public long LastJobChangeTick { get; private set; }
+    /// <summary>Tick da última troca de emprego (nulo = nunca trocou; o tick 0 é um tick de verdade, a passada de abertura já contrata nele): base da carência entre trocas. Nulo some do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LastJobChangeTick { get; private set; }
 
     public void MarkJobChange(long tick)
     {
@@ -589,7 +590,7 @@ public sealed class Npc
         double height = 1.70, double weight = 68.0, double muscleMass = 28.0,
         ActionType? currentIntent = null, long intentStartedTick = 0,
         string? intentTarget = null, IntentStatus? intentStatus = null, ActionType? travelPurpose = null,
-        long lastJobChangeTick = 0,
+        long? lastJobChangeTick = null,
         string? controllerId = null, ActionType? controlledAction = null, long? disappearedAtTick = null,
         DevelopmentState? development = null, CultureId? nativeLanguage = null, Appearance? appearance = null,
         ReproductiveState? reproduction = null, int? gestationAtBirthDays = null, long lifespanOffsetHours = 0,
