@@ -35,6 +35,7 @@ Uma camada de **plano do dia** por cima do que já existe, em **bloco próprio d
   o porquê da visita é um código; o pedido do plano é marcado pelo comprador (`Parcel.Buyer`), não por texto, e o presente vale na entrega.
 
 - **Rodada 15 (#279)**: `pastimes` (a tarde livre), `helpShare`/`save`/`saveDays` (o dinheiro circula), cláusulas `unemployed`/`employed`/`moment`, e a utilidade do plano com o mesmo fator no motor e no sandbox. Mesma regra: dado, RNG semeado, estado no livro canônico (`GoalSavings`).
+- **Revisão da rodada 15 (#279)**: a candidatura vem só do passatempo por vontade (`BodyTask.Auto`) e pelo caminho do jogador (a vaga por salário, chance e ida; `pickCommuteWeight`); a taxa de vigília é guardada (`AwakeDecayRate`) e o fator do sono só se aplica sobre ela; `minAgeYears` e os tipos `use`/`talk`/`visit` dos passatempos são dado; a intenção social velha cai em qualquer ação que não seja a ida (também no mundo grande: goldens refeitos); `joinEarlyMin` junta as refeições do casal; o motor diz o rumo e a pegada do carro parado; a poupança nascida de um momento dura até `saveDays`; a ajuda do cônjuge e o fim da poupança valem para a compra do jogador; o passatempo só cede a comando válido; a louça depende do momento causal (`pots-dirty`, `plates-dirty`).
 
 ## Alternativas consideradas
 - Agenda fixa por profissão em código — contraria "regra em dado" e não varia por pessoa.
