@@ -185,4 +185,22 @@ public class Playtest17Tests
         Assert.True(talked >= 1, $"em {eligible} sorteios ninguém puxou conversa");
         Assert.Equal(0, TalkPicks(false).Talked);
     }
+
+    // --- P2: o rumo do carro parado é do motor ---
+
+    [Fact]
+    public void The_engine_tells_the_parked_car_heading_along_the_facade_and_the_cells_it_covers()
+    {
+        var run = Couple(body: false, 7, 275);
+        var world = run.World;
+        var house = world.FindBuilding(world.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value)!;
+        var view = HomeFreightViews.Of(world, run.Marina, house, world.ObjectCatalog!, world.ObjectCatalog!.Home!);
+        var car = view!.Car!;
+        Assert.NotNull(car.Heading);
+        var door = PlayerGround.DoorOf(house)!.Value;
+        int ox = door.Doorstep.X - door.Door.X, oy = door.Doorstep.Y - door.Door.Y;
+        Assert.Equal(0, car.Heading!.X * ox + car.Heading.Y * oy); // paralelo à fachada: perpendicular à saída da porta
+        Assert.True(car.Footprint is { Count: >= 3 });
+        Assert.Contains(car.Footprint!, c => c.X == (int)Math.Floor(car.X) && c.Y == (int)Math.Floor(car.Y));
+    }
 }

@@ -80,11 +80,14 @@ public static class HomeFreight
         (int X, int Y) axis = outward.X != 0 ? (0, 1) : (1, 0); // paralelo à fachada
         for (int d = 0; d <= 2 * haul.ParkSearchCells; d++)
             for (int ox = -d; ox <= d; ox++)
-                foreach (int oy in d - Math.Abs(ox) == 0 ? new[] { 0 } : new[] { -(d - Math.Abs(ox)), d - Math.Abs(ox) })
+            {
+                int rest = d - Math.Abs(ox);
+                for (int k = 0; k < (rest == 0 ? 1 : 2); k++) // sem alocar a lista de deslocamentos a cada chamada (FrontOf roda também na view)
                 {
-                    var c = new CellCoord(first.X + ox, first.Y + oy);
+                    var c = new CellCoord(first.X + ox, first.Y + (k == 0 ? -rest : rest));
                     if (c != front && Cheb(c, first) <= haul.ParkSearchCells && Fits(world, c, front, axis, outward, along, across)) return c;
                 }
+            }
 
         return Free(world, first) ? first : front;
     }
@@ -103,6 +106,26 @@ public static class HomeFreight
                 cells.Add(new CellCoord(front.Park.X + axis.X * i + outward.X * j, front.Park.Y + axis.Y * i + outward.Y * j));
         return cells;
     }
+
+    /// <summary>#279: o prédio (a casa ou a loja) cuja vaga é a mais perto do carro parado em <paramref name="spot"/> (a mesma regra de <see cref="ParkFor"/>); nulo sem porta.</summary>
+    internal static Building? ParkedAt(WorldState world, CellCoord spot, Building home, Building? shop)
+    {
+        Building? best = null;
+        int bestD = int.MaxValue;
+        for (int i = 0; i < 2; i++)
+        {
+            var b = i == 0 ? home : shop;
+            if (b is null || FrontOf(world, b) is not { } front) continue;
+            int d = Cheb(spot, front.Park);
+            if (d < bestD) (best, bestD) = (b, d);
+        }
+
+        return best;
+    }
+
+    /// <summary>#279: o rumo do carro parado na fachada de <paramref name="building"/>: o eixo do comprimento, paralelo à fachada. O cliente só o desenha.</summary>
+    internal static (int X, int Y) HeadingAt(Building building) =>
+        PlayerGround.DoorOf(building) is { } door && door.Doorstep.X != door.Door.X ? (0, 1) : (1, 0);
 
     /// <summary>Quantas células, além da central, o carro cobre de cada lado: a parte inteira do que sobra do meio da célula e mais uma se o resto passa da fração mínima.</summary>
     private static int Spill(double sizeCells, double minOverlap)
@@ -123,7 +146,7 @@ public static class HomeFreight
         return true;
     }
 
-    private static Building? ShopBuilding(WorldState world, Workplace shop) => shop.Building is { } id ? world.FindBuilding(id) : null;
+    internal static Building? ShopBuilding(WorldState world, Workplace shop) => shop.Building is { } id ? world.FindBuilding(id) : null;
 
     public static (CellCoord Front, CellCoord Park) ShopFront(WorldState world, Workplace shop) =>
         ShopBuilding(world, shop) is { } b && FrontOf(world, b) is { } front ? front : (shop.Location, shop.Location);

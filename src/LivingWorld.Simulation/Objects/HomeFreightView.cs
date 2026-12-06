@@ -19,9 +19,9 @@ public sealed record HomeParcelView(
 /// <summary>O entregador a caminho: a rota da loja à porta (células do mundo, centro de cada uma) e os tempos (ms de mundo): quanto falta para sair e para chegar. O cliente só interpola.</summary>
 public sealed record HomeCourierView(int Seq, string Id, string Item, string Name, long Npc, long StartsInMs, long ArrivesInMs, long TotalMs, IReadOnlyList<double[]> Path);
 
-/// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga.</summary>
+/// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga. <c>Heading</c> (#279): o rumo do carro estacionado, o eixo do comprimento (X, Y em -1..1), paralelo à fachada onde ele para; <c>Footprint</c>: as células de rua que ele cobre na vaga. O cliente só desenha o que o motor diz.</summary>
 public sealed record HomeCarView(string Id, string Name, string Color, double X, double Y, bool Driving, long Driver, double TrunkKg, double TrunkLiters, double LoadKg, double LoadLiters,
-    IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null);
+    IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null, HomeSpotView? Heading = null, IReadOnlyList<HomeSpotView>? Footprint = null);
 
 public sealed record HomeSpotView(int X, int Y);
 
@@ -95,7 +95,10 @@ public static class HomeFreightViews
             }
 
             var (kg, liters) = HomeFreight.CarLoadOf(haul, building);
-            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style);
+            var parkedAt = driver is null ? HomeFreight.ParkedAt(world, spot, building, shop is null ? null : HomeFreight.ShopBuilding(world, shop)) : null;
+            var heading = parkedAt is null ? ((int X, int Y)?)null : HomeFreight.HeadingAt(parkedAt);
+            var footprint = parkedAt is not null && HomeFreight.FrontOf(world, parkedAt) is { } pf && pf.Park == spot ? HomeFreight.ParkCells(world, parkedAt)?.Select(c => new HomeSpotView(c.X, c.Y)).ToList() : null;
+            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint);
         }
 
         var items = new Dictionary<string, HomeHeftView>();
