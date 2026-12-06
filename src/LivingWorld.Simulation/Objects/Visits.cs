@@ -138,7 +138,7 @@ public static class Visits
         foreach (var i in list)
         {
             if (i.Visitor != npc.Id.Value || i.GaveUpMs > 0) continue;
-            if (i.Tries >= rule.MaxTries || hour >= rule.UntilHour || now - i.FirstMs > 24L * WorldMillis.PerHour) { GaveUpFor(world, npc, i, now); return null; }
+            if (i.Tries >= rule.MaxTries || hour >= rule.UntilHour || now - i.FirstMs > rule.MaxAgeHours * (long)WorldMillis.PerHour) { GaveUpFor(world, npc, i, now); return null; }
             return now - i.LastMs >= rule.AfterMin * 60_000L ? i : null;
         }
 
@@ -158,7 +158,10 @@ public static class Visits
     }
 
     /// <summary>A tentativa falhou (ninguém atendeu, ou o morador recusou por um motivo): guarda ou renova a intenção, com quantas vezes e o porquê.</summary>
-    private static void NoteIntent(WorldState world, VisitRules rules, Npc visitor, Npc host, string why, long now)
+    /// <summary>#278: o porquê da intenção é um código (o texto sai do dado, <c>retryWhy.&lt;código&gt;</c>).</summary>
+    internal const string WhyNoAnswer = "noAnswer", WhyRefused = "refused";
+
+    internal static void NoteIntent(WorldState world, VisitRules rules, Npc visitor, Npc host, string why, long now)
     {
         if (rules.Retry is null) return;
         var list = world.CareersLedger().VisitIntents ??= [];
@@ -176,7 +179,7 @@ public static class Visits
     {
         intent.GaveUpMs = now;
         if (world.FindNpc(new NpcId(intent.Host)) is { Household: { } hid } host && world.FindHousehold(hid) is { } home && RulesOf(world) is { } rules && PlayerHost(world, home, rules) is { } listener)
-            Notify(world, listener, NoticeKind, SocialInteractions.Format(rules.Texts.GetValueOrDefault("retryGaveUp", "{actor} tentou {n} vezes e desistiu: {reason}").Replace("{n}", intent.Tries.ToString()), visitor.Name, host.Name, 0, intent.Why), null);
+            Notify(world, listener, NoticeKind, SocialInteractions.Format(rules.Texts.GetValueOrDefault("retryGaveUp", "").Replace("{n}", intent.Tries.ToString()), visitor.Name, host.Name, 0, rules.Texts.GetValueOrDefault("retryWhy." + intent.Why, "")), null);
         world.CareersChanged();
     }
 
@@ -270,7 +273,7 @@ public static class Visits
         if (answerer is null)
         {
             var absent = world.FindNpc(new NpcId(state.Host));
-            if (absent is not null) NoteIntent(world, rules, npc, absent, Text(rules, "retryNoAnswer", npc, absent, "ninguém atendeu"), now); // #277: não havia ninguém acordado em casa: tenta mais tarde
+            if (absent is not null) NoteIntent(world, rules, npc, absent, WhyNoAnswer, now); // #277: não havia ninguém acordado em casa: tenta mais tarde
             GiveUp(world, ctx, npc, state, rules, absent);
             return;
         }
@@ -297,7 +300,7 @@ public static class Visits
         else
         {
             TurnAway(world, ctx, visitor, host, state, rules, string.IsNullOrWhiteSpace(reason) ? null : reason);
-            NoteIntent(world, rules, visitor, host, string.IsNullOrWhiteSpace(reason) ? "não estava recebendo" : reason, now); // #277: o porquê fica; tenta mais tarde ou desiste lembrando
+            NoteIntent(world, rules, visitor, host, WhyRefused, now); // #277: o porquê fica; tenta mais tarde ou desiste lembrando
         }
     }
 
@@ -369,7 +372,7 @@ public static class Visits
         if (host is not null && state.Stage == "ring")
         {
             SocialInteractions.ApplyEffects(world, rules.Ignored, visitor, host, 1.0, now, "visit");
-            NoteIntent(world, rules, visitor, host, Text(rules, "retryNoAnswer", visitor, host, "ninguém atendeu"), now); // #277: ninguém atendeu: a intenção fica, com o porquê
+            NoteIntent(world, rules, visitor, host, WhyNoAnswer, now); // #277: ninguém atendeu: a intenção fica, com o porquê
             SocialInteractions.NotePair(world, rules.StayInteraction.Length > 0 ? rules.StayInteraction : "visit", visitor, host, now, accepted: false); // playtest 9: ficou sem resposta também conta como o último contato (o cooldown): sem isto o mesmo vizinho tocava de novo a cada poucas horas
             if (host.Household is { } hid && world.FindHousehold(hid) is { } home && PlayerHost(world, home, rules) is { } listener)
                 Notify(world, listener, NoticeKind, Text(rules, "gaveUp", visitor, listener, "{actor} esperou e foi embora"), null);

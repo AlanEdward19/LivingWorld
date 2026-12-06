@@ -218,7 +218,7 @@ public static class CareerWork
         double moodScore = moodWeights is { Count: > 0 } ? MoodScoreOf(world, npc, nowMs) : 50;
         foreach (var effect in level.AwayEffects)
         {
-            double factor = moodWeights is not null && moodWeights.TryGetValue(effect.Need, out var weight) ? Math.Clamp(1 + weight * (moodScore - 50) / 50.0, 0.2, 2.0) : 1;
+            double factor = moodWeights is not null && moodWeights.TryGetValue(effect.Need, out var weight) ? Math.Clamp(1 + weight * (moodScore - 50) / 50.0, catalog!.Rules.AwayMoodMin, catalog.Rules.AwayMoodMax) : 1;
             HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours * factor, nowMs);
         }
 

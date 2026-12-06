@@ -128,9 +128,9 @@ public static class SocialLoader
         VisitRetry? retry = null;
         if (o["retry"] is JsonObject ro)
         {
-            int after = (int)Opt(ro["afterMin"], 90), tries = (int)Opt(ro["maxTries"], 3), until = (int)Opt(ro["untilHour"], 20), memory = (int)Opt(ro["memoryHours"], 24);
-            if (after is < 5 or > 720 || tries is < 1 or > 10 || until is < 0 or > 24 || memory is < 1 or > 240) return Result<VisitRules>.Fail($"{at}.retry: afterMin 5-720, maxTries 1-10, untilHour 0-24, memoryHours 1-240");
-            retry = new VisitRetry(after, tries, until, memory);
+            int after = (int)Opt(ro["afterMin"], 90), tries = (int)Opt(ro["maxTries"], 3), until = (int)Opt(ro["untilHour"], 20), memory = (int)Opt(ro["memoryHours"], 24), maxAge = (int)Opt(ro["maxAgeHours"], 24);
+            if (after is < 5 or > 720 || tries is < 1 or > 10 || until is < 0 or > 24 || memory is < 1 or > 240 || maxAge is < 1 or > 240) return Result<VisitRules>.Fail($"{at}.retry: afterMin 5-720, maxTries 1-10, untilHour 0-24, memoryHours 1-240, maxAgeHours 1-240");
+            retry = new VisitRetry(after, tries, until, memory, maxAge);
         }
 
         return Result<VisitRules>.Ok(new VisitRules(from, to, need, Opt(o["needBelow"], 75), Opt(o["minMood"], 0), Math.Max(0, (int)Opt(o["cooldownHours"], 20)),

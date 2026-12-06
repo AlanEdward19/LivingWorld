@@ -123,7 +123,10 @@ public static class CareerLoader
         if (o["alarmLeadHours"] is not null && (!Number(o["alarmLeadHours"], out alarm) || alarm is < 0 or > 12)) return Result<CareerRules>.Fail("Careers.rules.alarmLeadHours: horas de 0 a 12");
         var awayMood = ParseAwayMood(o["awayMood"], "Careers.rules.awayMood", out var moodError);
         if (moodError is not null) return Result<CareerRules>.Fail(moodError);
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood));
+        double moodMin = 0.2, moodMax = 2.0; // #278: os limites do fator do humor no turno, em dado
+        if (o["awayMoodMin"] is not null && (!Number(o["awayMoodMin"], out moodMin) || moodMin is < 0 or > 1)) return Result<CareerRules>.Fail("Careers.rules.awayMoodMin: de 0 a 1");
+        if (o["awayMoodMax"] is not null && (!Number(o["awayMoodMax"], out moodMax) || moodMax is < 1 or > 10)) return Result<CareerRules>.Fail("Careers.rules.awayMoodMax: de 1 a 10");
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax));
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)
