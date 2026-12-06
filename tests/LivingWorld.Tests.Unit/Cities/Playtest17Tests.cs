@@ -389,4 +389,24 @@ public class Playtest17Tests
         Assert.False(CareerWork.Apply(world, elder, all[0].Career.Id, all[0].Employer.Id.Value, now).IsSuccess);
         Assert.Null(world.Careers.JobOf(elder.Id.Value));
     }
+    // --- 15c P2-3: a intenção de visita velha não acorda quem dorme ---
+
+    [Fact]
+    public void A_visit_intent_does_not_wake_the_sleeper_nor_the_worker_and_a_stale_one_wakes_nobody()
+    {
+        var run = Couple(body: false, 23, 275);
+        var world = run.World;
+        var who = run.Rafael;
+        long now = world.CurrentDate.TotalMilliseconds;
+        who.SetCurrentActionAtMs(ActionType.Sleep, now);
+        long without = HomePlan.NextWakeMs(world, who, now);
+        var other = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        world.CareersLedger().VisitIntents = [new VisitIntent { Visitor = who.Id.Value, Host = other.Id.Value, HomeId = other.Household!.Value.Value, FromHome = who.Household!.Value.Value, FirstMs = now - 60_000L, LastMs = now - 60_000L, Tries = 1, Why = Visits.WhyNoAnswer }];
+        Assert.Equal(without, HomePlan.NextWakeMs(world, who, now)); // dormindo, o retry não acorda a cada 10 min
+        who.SetCurrentActionAtMs(ActionType.Idle, now);
+        world.CareersLedger().VisitIntents![0].FirstMs = now - 40L * WorldMillis.PerHour; // vencida pela idade
+        long idle = HomePlan.NextWakeMs(world, who, now);
+        world.CareersLedger().VisitIntents = null;
+        Assert.Equal(HomePlan.NextWakeMs(world, who, now), idle); // vencida: não agenda nada por ela
+    }
 }

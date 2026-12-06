@@ -117,11 +117,18 @@ public static class Visits
     // ---------------- intenção persistente (#277) ----------------
 
     /// <summary>#279 (P1-f): quando a intenção ativa de visita da pessoa pode tentar de novo (nulo sem intenção): o acordar do plano, por evento.</summary>
-    internal static long? RetryAtMs(WorldState world, Npc npc)
+    internal static long? RetryAtMs(WorldState world, Npc npc, long nowMs)
     {
         if (RulesOf(world) is not { Retry: { } rr } || world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
+        long day = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
         foreach (var i in list)
-            if (i.Visitor == npc.Id.Value && i.GaveUpMs == 0) return i.LastMs + rr.AfterMin * 60_000L;
+        {
+            if (i.Visitor != npc.Id.Value || i.GaveUpMs != 0) continue;
+            if (i.Tries >= rr.MaxTries || nowMs - i.FirstMs > rr.MaxAgeHours * (long)WorldMillis.PerHour) return null; // vencida: não acorda ninguém por ela (quem a larga é o RetryDue, quando alguém olhar)
+            long at = Math.Max(i.LastMs + rr.AfterMin * 60_000L, nowMs);
+            return at % day / WorldMillis.PerHour >= rr.UntilHour ? null : at; // passou da hora de tentar hoje: o dia seguinte abre a janela do passatempo, que já acorda
+        }
+
         return null;
     }
 

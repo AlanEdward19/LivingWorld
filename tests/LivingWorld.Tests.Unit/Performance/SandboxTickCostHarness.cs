@@ -31,6 +31,14 @@ public class SandboxTickCostHarness
             world.UsePlayers(null);
             var marina = world.Npcs.Single(n => n.Name == "Marina");
             Assert.True(CareerWork.Hire(world, marina, "ensino", 0, world.FindWorkplace(new WorkplaceId(2))!, world.CurrentDate.TotalMilliseconds).IsSuccess);
+            if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_VISIT") == "1") // #279 (15c): uma intenção de visita aberta (o vizinho que ninguém atendeu): o custo do retry por evento
+            {
+                var rafael = world.Npcs.Single(n => n.Name == "Rafael");
+                var neighbour = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+                long t0 = world.CurrentDate.TotalMilliseconds;
+                world.CareersLedger().VisitIntents = [new LivingWorld.Simulation.Careers.VisitIntent { Visitor = rafael.Id.Value, Host = neighbour.Id.Value, HomeId = neighbour.Household!.Value.Value, FromHome = rafael.Household!.Value.Value, FirstMs = t0, LastMs = t0, Tries = 1, Why = "noAnswer" }];
+            }
+
             int npcs = world.Npcs.Count(n => n.IsAlive);
             long stop = world.CurrentDate.TotalMilliseconds + days * 24L * WorldMillis.PerHour;
             long ticks = 0;

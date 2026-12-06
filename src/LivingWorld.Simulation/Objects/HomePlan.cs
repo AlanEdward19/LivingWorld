@@ -351,7 +351,8 @@ public static class HomePlan
         if (plan.Pastimes is { } pastimes)
         {
             next = Math.Min(next, awayUntil > nowMs ? awayUntil : PastimeWakeMs(world, npc, pastimes, nowMs)); // #279: a tarde livre também acorda a pessoa (a abertura da janela e, em casa e à toa, a cada CheckMin)
-            if (npc.ControllerId is null && Visits.RetryAtMs(world, npc) is { } retryAt) next = Math.Min(next, Math.Max(retryAt, nowMs + Min(pastimes.CheckMin))); // a intenção de voltar à casa do vizinho acorda quando pode tentar
+            if (npc.ControllerId is null && awayUntil <= nowMs && npc.CurrentAction != ActionType.Sleep && Visits.RetryAtMs(world, npc, nowMs) is { } retryAt && HourOfDay(world, retryAt) is var retryHour && retryHour >= pastimes.From && retryHour < pastimes.To)
+                next = Math.Min(next, Math.Max(retryAt, nowMs + Min(pastimes.CheckMin))); // a intenção de voltar à casa do vizinho acorda quando pode tentar, dentro da tarde livre e só de quem está em casa e acordado
         }
 
         return next;
