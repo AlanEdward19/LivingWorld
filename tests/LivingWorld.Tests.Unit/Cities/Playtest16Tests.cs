@@ -5,6 +5,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -250,5 +251,28 @@ public class Playtest16Tests
                 }
         });
         Assert.True(waited >= 1, "nunca houve um casal em casa com uma janela abrindo logo depois da outra");
+    }
+
+    // --- P2.7: a vaga do carro cabe na rua ---
+
+    [Fact]
+    public void The_car_is_parked_where_its_whole_footprint_fits_on_free_street_cells_at_the_house_and_at_the_shop()
+    {
+        var run = Couple(body: false, 7, 275);
+        var world = run.World;
+        var house = world.FindBuilding(world.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value)!;
+        var shop = HomeCommands.Shop(world, world.ObjectCatalog!.Home!)!;
+        foreach (var building in new[] { house, world.FindBuilding(shop.Building!.Value)! })
+        {
+            var cells = HomeFreight.ParkCells(world, building);
+            Assert.NotNull(cells);
+            Assert.True(cells!.Count >= 3, "a pegada do carro (comprimento 4,2 m em células de 1,5 m) cobre ao menos 3 células");
+            var front = HomeFreight.FrontOf(world, building)!.Value.Front;
+            foreach (var c in cells)
+            {
+                Assert.True(PlayerGround.Walkable(world, c) && PlayerGround.At(world, c) is null, $"o carro cobre a célula {c.X},{c.Y}, que não é rua livre");
+                Assert.NotEqual(front, c);
+            }
+        }
     }
 }

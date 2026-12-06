@@ -57,10 +57,10 @@ public sealed record HomePaint(string Id, string Name, string Kind, string Color
 public sealed record HomeBuild(int Contractor, long Wall = 0, long Door = 0, long Demolish = 0, long Cell = 0, int MaxExtraCells = 12);
 
 /// <summary>#265: como o móvel comprado chega em casa, tudo em dado (<c>Home.haul</c>). <c>Heft</c> diz o peso e o volume de cada móvel (por objeto); <c>Hands</c> o que o corpo leva andando e
-/// quanto isso o atrasa; <c>Vehicles</c> e <c>Fleet</c> os veículos (capacidade do porta-malas, velocidade) e quais a casa própria tem estacionados; <c>Delivery</c> o preço e o prazo de quem entrega;
+/// quanto isso o atrasa; <c>ParkSearchCells</c> e <c>ParkMinOverlap</c> (#279): o carro só para onde a pegada dele (<c>sizeM</c>, paralelo à calçada) cabe em células livres da rua, procurando até tantas células da porta; uma célula só conta se o carro cobre ao menos essa fração dela; <c>Vehicles</c> e <c>Fleet</c> os veículos (capacidade do porta-malas, velocidade) e quais a casa própria tem estacionados; <c>Delivery</c> o preço e o prazo de quem entrega;
 /// <c>ReachM</c> a distância (m) da porta da loja ou da casa em que se pega e se deixa a carga. Sem o bloco, comprar põe o móvel na casa de uma vez (o mundo de antes).</summary>
 public sealed record HomeHaul(
-    HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5)
+    HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5, int ParkSearchCells = 4, double ParkMinOverlap = 0.25)
 {
     public HomeHeft? HeftOf(string objectId) => Heft.GetValueOrDefault(objectId);
     public HomeVehicle? Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id);
