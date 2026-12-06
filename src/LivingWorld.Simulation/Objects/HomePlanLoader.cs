@@ -36,11 +36,20 @@ public static class HomePlanLoader
                 habits.Add(new PlanHabit(id, name, need, from, to, below, (int)shift, (int)off, traits, together, (int)wait));
             }
 
-        double jitter = 0, retry = 0, habitRetry = 20, dayShare = 0.3333;
+        double jitter = 0, habitRetry = 20, dayShare = 0.3333;
         if (o["jitterMin"] is not null && (!Number(o["jitterMin"], out jitter) || jitter is < 0 or > 120)) return Fail($"{Root}.jitterMin: minutos de 0 a 120");
-        if (o["retryMin"] is not null && (!Number(o["retryMin"], out retry) || retry is < 0 or > 60)) return Fail($"{Root}.retryMin: minutos de 0 a 60");
         if (o["habitRetryMin"] is not null && (!Number(o["habitRetryMin"], out habitRetry) || habitRetry is < 1 or > 180)) return Fail($"{Root}.habitRetryMin: minutos de 1 a 180");
         if (o["dayJitterShare"] is not null && (!Number(o["dayJitterShare"], out dayShare) || dayShare is < 0 or > 1)) return Fail($"{Root}.dayJitterShare: fração de 0 a 1");
+
+        // #278 (virada do dia): a janela do hábito tem de caber no dia depois de todos os deslocamentos possíveis (traços, sorteio da pessoa e do dia, folga); assim "hoje" é sempre o dia certo e ninguém precisa olhar ontem ou amanhã
+        double daily = jitter * (1 + dayShare);
+        for (int i = 0; i < habits.Count; i++)
+        {
+            var hb = habits[i];
+            double spread = (hb.Traits?.Values.Sum(Math.Abs) ?? 0) * hb.ShiftMin + daily; // minutos, para os dois lados
+            if (hb.From - spread / 60.0 < 0 || hb.To + (spread + hb.DayOffMin) / 60.0 > 24)
+                return Fail($"{Root}.habits[{i}]: a janela {hb.From}..{hb.To} sai do dia com os deslocamentos (até {spread:F0} min para os dois lados e {hb.DayOffMin} min na folga): encolha shiftMin, traits, jitterMin ou dayOffMin");
+        }
 
         IReadOnlyList<string>? careDuring = null;
         if (o["careDuring"] is { } cd)
@@ -127,7 +136,7 @@ public static class HomePlanLoader
                 else texts[key] = phrase;
         }
 
-        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, (int)retry, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts));
+        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>

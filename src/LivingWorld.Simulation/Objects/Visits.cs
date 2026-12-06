@@ -175,11 +175,19 @@ public static class Visits
         world.CareersChanged();
     }
 
+    /// <summary>O texto do porquê de um código: o motivo dito do termo da aceitação (<c>welcome.terms[].reason</c>) quando o código é o <c>of</c> dele; senão <c>texts.retryWhy.&lt;código&gt;</c>, e por último <c>retryWhy.refused</c>.</summary>
+    internal static string WhyText(VisitRules rules, string why)
+    {
+        foreach (var term in rules.Welcome.Terms)
+            if (term.Of == why && term.Reason is not null) return term.Reason;
+        return rules.Texts.TryGetValue("retryWhy." + why, out var text) ? text : rules.Texts.GetValueOrDefault("retryWhy." + WhyRefused, "");
+    }
+
     private static void GaveUpFor(WorldState world, Npc visitor, VisitIntent intent, long now)
     {
         intent.GaveUpMs = now;
         if (world.FindNpc(new NpcId(intent.Host)) is { Household: { } hid } host && world.FindHousehold(hid) is { } home && RulesOf(world) is { } rules && PlayerHost(world, home, rules) is { } listener)
-            Notify(world, listener, NoticeKind, SocialInteractions.Format(rules.Texts.GetValueOrDefault("retryGaveUp", "").Replace("{n}", intent.Tries.ToString()), visitor.Name, host.Name, 0, rules.Texts.GetValueOrDefault("retryWhy." + intent.Why, "")), null);
+            Notify(world, listener, NoticeKind, SocialInteractions.Format(rules.Texts.GetValueOrDefault("retryGaveUp", "").Replace("{n}", intent.Tries.ToString()), visitor.Name, host.Name, 0, SocialInteractions.Format(WhyText(rules, intent.Why), visitor.Name, host.Name, 0, null)), null);
         world.CareersChanged();
     }
 
@@ -294,13 +302,13 @@ public static class Visits
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var catalog = SocialInteractions.CatalogOf(world)!;
-        var (chance, reason) = SocialInteractions.EvaluateAccept(world, catalog, rules.Welcome, visitor, host, now);
+        var (chance, reason, cause) = SocialInteractions.EvaluateAcceptWithCause(world, catalog, rules.Welcome, visitor, host, now);
         bool accepted = chance >= 100 || chance > 0 && ctx.OneShot($"visit-open-{visitor.Id.Value}-{host.Id.Value}-{now}").NextDouble() * 100.0 < chance;
         if (accepted) Admit(world, ctx, visitor, host, state, rules);
         else
         {
             TurnAway(world, ctx, visitor, host, state, rules, string.IsNullOrWhiteSpace(reason) ? null : reason);
-            NoteIntent(world, rules, visitor, host, WhyRefused, now); // #277: o porquê fica; tenta mais tarde ou desiste lembrando
+            NoteIntent(world, rules, visitor, host, cause.Length > 0 ? cause : WhyRefused, now); // #277/#278: o porquê fica como código (o termo que mais pesou, ou o geral); tenta mais tarde ou desiste lembrando
         }
     }
 

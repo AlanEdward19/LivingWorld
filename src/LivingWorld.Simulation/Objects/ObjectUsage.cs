@@ -307,7 +307,11 @@ public static class ObjectUsage
         double hours = (toMs - fromMs) / (double)WorldMillis.PerHour;
         double rate = MoodMechanic.UseRate(world, npc, toMs); // #262: o humor muda o rendimento (só do que sobe)
         foreach (var effect in use.Effects)
+        {
             HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours * (effect.PerHour > 0 ? rate : 1), toMs);
+            if (effect.PerHour > 0 && npc.ExtraNeeds is not null) HomePlan.NoteServed(world, npc, effect.Need, toMs); // #278: o ponto onde a necessidade é de fato servida (a ordem do jogador, o cuidado do motor e o do parceiro passam por aqui)
+        }
+
         if (use.Practice is { } practice)
             foreach (var p in practice) npc.GainSkill(new LivingWorld.Domain.Population.Skills.SkillType(p.Skill), p.PerHour * hours, 100); // #271: ler e estudar exercitam a habilidade (o dado diz qual e quanto)
         if (world.Careers is not null) LivingWorld.Simulation.Careers.CareerWork.Meter(world, npc, use, hours); // #263: o uso mede a conta de água

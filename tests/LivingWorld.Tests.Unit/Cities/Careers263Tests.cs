@@ -328,7 +328,7 @@ public class Careers263Tests
             foreach (var node in furnishing.Where(n => n!.ToString() == "newspaper").ToList()) furnishing.Remove(node);
         });
         Hours(plain, plainClock, 48);
-        Assert.Null(plain.Careers);
+        Assert.True(plain.Careers is null or { Jobs.Count: 0, Bills.Count: 0, Notices.Count: 0, Searches.Count: 0 }); // #278: sem carreiras o livro só guarda, no máximo, o que o plano do dia lembra (já almocei hoje)
         Assert.Null(plain.ObjectCatalog!.Careers);
     }
 

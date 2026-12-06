@@ -1553,7 +1553,7 @@
  },
  "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120},
  "DayPlan": {
-  "jitterMin": 25, "retryMin": 6, "habitRetryMin": 20, "dayJitterShare": 0.3333,
+  "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333,
   "careDuring": ["Work"],
   "habits": [
    {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "from": 6.5, "to": 9.5, "below": 72, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20},
@@ -1587,6 +1587,8 @@
  },
  "NeedCritical": {
   "payBills": true,
+  "retryMin": 6,
+  "said": {"care": "{who} cuidou de si: {use}.", "careBeforeBed": "{who} cuidou de si antes de deitar: {use}."},
   "goalTexts": {"hunger": {"mild": "Você está com fome", "critical": "Você está faminto"}, "thirst": {"mild": "Você está com sede", "critical": "Você está desidratado"}, "sleep": {"mild": "Você está cansado", "critical": "Você está exausto"}, "social": {"mild": "Você está sozinho", "critical": "Você está sozinho há muito tempo"}},
   "interrupt": {
    "below": {"bladder": 12, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},

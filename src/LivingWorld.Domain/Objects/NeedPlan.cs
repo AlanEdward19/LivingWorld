@@ -4,12 +4,12 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#277 (AD-249, ADR-0054): o plano do dia de quem ninguém conduz, tudo em dado (o bloco <c>DayPlan</c> do catálogo de vida, #278: fora de <c>NeedCritical</c>). Gente de verdade não espera a barra cruzar a linha: tem hora de
 /// refeição (<see cref="PlanHabit"/>), pensa no que vem a seguir (<see cref="PlanAnticipate"/>) e gasta com um motivo (<see cref="PlanGoals"/>). Nada aqui é regra de código: o motor só lê a hora, o estado e a personalidade.
-/// Hábito e antecipação são <b>fatores de urgência</b> (<c>HomePlan.Urgency</c>): o nível abaixo do qual a necessidade já pesa agora, que a utilidade do mundo e o cuidado do sandbox (<c>CriticalNeeds.OnWake</c>) consomem do mesmo jeito.
-/// <c>RetryMin</c>: de quanto em quanto tempo quem já está abaixo de uma linha e não achou como se atender tenta de novo (0 = de hora em hora): quem acorda com fome não espera o relógio. <c>CareDuring</c>: as ações de rotina
+/// Hábito e antecipação são <b>fatores de urgência</b> (<c>HomePlan.Pressures</c>): o nível abaixo do qual a necessidade já pesa agora, que a utilidade do mundo e o cuidado do sandbox (<c>CriticalNeeds.OnWake</c>) consomem do mesmo jeito.
+/// <c>CareDuring</c>: as ações de rotina
 /// (nome de <c>ActionType</c>, ex. <c>Work</c>) durante as quais quem está em casa ainda se cuida (a "rotina de trabalho" antes de sair não prende em casa). <c>HabitRetryMin</c>: quando o hábito pede e não deu (ocupado), olha de novo
 /// em tantos minutos; <c>DayJitterShare</c>: a fração do sorteio de <c>JitterMin</c> que muda de dia para dia. <c>Texts</c>: as frases do diário (<c>{who}</c>, <c>{item}</c>, <c>{spouse}</c>, <c>{what}</c>, <c>{old}</c>).</summary>
 public sealed record NeedPlan(
-    IReadOnlyList<PlanHabit> Habits, int JitterMin = 0, int RetryMin = 0,
+    IReadOnlyList<PlanHabit> Habits, int JitterMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanAnticipate? Anticipate = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanGoals? Goals = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CareDuring = null,

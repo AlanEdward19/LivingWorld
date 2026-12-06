@@ -304,7 +304,18 @@ public static class HomeLifeLoader
                 }
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure);
+            double retryMin = 0; // #278: de quanto em quanto tempo quem cruzou uma linha e não achou como se atender tenta de novo
+            if (co["retryMin"] is not null && (!Number(co["retryMin"], out retryMin) || retryMin is < 0 or > 60)) return Result<NeedCatalog?>.Fail("NeedCritical.retryMin: minutos de 0 a 60");
+            Dictionary<string, string>? said = null; // #278: as frases do diário do cuidado
+            if (co["said"] is JsonObject sd)
+            {
+                said = [];
+                foreach (var (key, value) in sd)
+                    if (key is not ("care" or "careBeforeBed") || !Text(value, out var phrase) || phrase.Length is 0 or > 200) return Result<NeedCatalog?>.Fail($"NeedCritical.said.{key}: chave care ou careBeforeBed com frase de até 200 caracteres");
+                    else said[key] = phrase;
+            }
+
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said);
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

@@ -69,8 +69,9 @@ public static class DecisionContextBuilder
     {
         if (npc.ExtraNeeds is null) return (0, 0);
         double hunger = 0, thirst = 0;
-        foreach (var p in LivingWorld.Simulation.Objects.HomePlan.Pressures(world, npc, world.CurrentDate.TotalMilliseconds))
-            if (p.Need == "hunger") hunger = p.Line; else if (p.Need == "thirst") thirst = p.Line;
+        var pressures = LivingWorld.Simulation.Objects.HomePlan.Pressures(world, npc, world.CurrentDate.TotalMilliseconds);
+        for (int i = 0; i < pressures.Count; i++) // índice: o foreach sobre a interface aloca um enumerador por decisão
+            if (pressures[i].Need == "hunger") hunger = pressures[i].Line; else if (pressures[i].Need == "thirst") thirst = pressures[i].Line;
         return (hunger, thirst);
     }
 

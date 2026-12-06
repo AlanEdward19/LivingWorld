@@ -40,7 +40,8 @@ public static class NeedIds
 }
 
 /// <summary>#268: quando uma necessidade passa a ser crítica (abaixo do limiar de cada uma, de sempre ou do catálogo): o motor avisa (<c>need-critical</c>, que desce o tempo) e o corpo
-/// conduzido sem ordem se cuida sozinho (livre-arbítrio, ligado por padrão se <c>FreeWillDefault</c>). <c>RepeatHours</c>: o aviso da mesma necessidade não se repete antes disso.</summary>
+/// conduzido sem ordem se cuida sozinho (livre-arbítrio, ligado por padrão se <c>FreeWillDefault</c>). <c>RepeatHours</c>: o aviso da mesma necessidade não se repete antes disso.
+/// <c>RetryMin</c> (#278: do crítico, não do plano): de quanto em quanto tempo quem já cruzou uma linha e não achou como se atender tenta de novo (0 = de hora em hora). <c>Said</c>: as frases do diário do cuidado (<c>care</c>, <c>careBeforeBed</c>; <c>{who}</c>, <c>{use}</c>).</summary>
 public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int RepeatHours = 3, bool FreeWillDefault = true,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
     int QueueMax = 3, bool QuietWithFreeWill = true,
@@ -50,7 +51,13 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedInterrupt? Interrupt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, NeedGoalWords>? GoalTexts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PayBills = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Leisure = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Leisure = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RetryMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Said = null)
+{
+    /// <summary>As linhas de procura em lista ordenada pelo id (percorrer o dicionário aloca um enumerador por chamada no caminho quente do despertar).</summary>
+    [JsonIgnore] public KeyValuePair<string, double>[] SeekOrdered { get; } = Seek is null ? [] : [.. Seek.OrderBy(m => m.Key, StringComparer.Ordinal)];
+}
 
 /// <summary>#274 (<c>PayBills</c>, em <see cref="NeedCritical"/>): o corpo livre (livre-arbítrio ligado, sem ordem) paga a conta da casa vencida quando tem com que pagar, como cuida do vaso: sem isso a conta cortada por atraso (água, luz) fechava o vaso e o banho e o corpo chegava a saúde 0 em dias.</summary>
 
