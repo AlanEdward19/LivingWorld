@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -5,6 +6,7 @@ using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -39,5 +41,146 @@ public class Playtest17Tests
         Assert.True(gaps.Count >= 12, $"só {gaps.Count} refeições em que os dois comeram");
         var worst = gaps.OrderByDescending(g => g.Min).First();
         Assert.True(worst.Min <= 30, $"{worst.Habit} do dia {worst.Day}: os dois começaram com {worst.Min} min de diferença (o caso da issue era 18:02 e 19:15)");
+    }
+
+    // --- P1-a: a candidatura vem só do passatempo, pelo caminho do jogador (ida e horário) e pela vaga que convém ---
+
+    [Fact]
+    public void A_job_search_the_player_ordered_does_not_make_the_body_apply_by_itself()
+    {
+        var run = Couple(body: true, 12, 275);
+        run.World.Careers!.RemoveJob(run.Marina.Id.Value);
+        var building = run.World.FindBuilding(run.World.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value)!;
+        int piece = HomeFurniture.Of(building, run.World.ObjectCatalog!).ToList().FindIndex(p => p.Id == "newspaper");
+        var ctx = new TickContext(run.World, run.World.Rng, run.World.Scheduler);
+        Assert.True(ObjectUsage.Begin(run.World, ctx, run.Marina, building.Id.Value, piece, "search-job").IsSuccess);
+        Playtest16Tests.Measure(run, 1, w => Assert.Null(w.Careers!.JobOf(run.Marina.Id.Value)));
+        Assert.NotNull(run.World.Careers!.SearchOf(run.Marina.Id.Value));
+    }
+
+    [Fact]
+    public void A_neighbour_who_applies_by_himself_goes_the_same_way_as_the_player_so_he_is_hired_only_inside_the_office_hours_and_after_the_trip()
+    {
+        var run = Couple(body: false, 7, 275);
+        run.World.Careers!.RemoveJob(run.Marina.Id.Value);
+        var rules = CareerWork.CatalogOf(run.World)!.Rules;
+        long searchedAt = 0, hiredAt = 0;
+        Playtest16Tests.Measure(run, 4, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            if (searchedAt == 0 && w.Careers!.SearchOf(run.Marina.Id.Value) is { } s) searchedAt = s.AtMs;
+            if (hiredAt == 0 && w.Careers!.JobOf(run.Marina.Id.Value) is not null) hiredAt = now;
+        });
+        Assert.True(searchedAt > 0 && hiredAt > 0, "procurou e foi contratada");
+        long hourOfDay = hiredAt % (24L * WorldMillis.PerHour) / WorldMillis.PerHour;
+        Assert.InRange(hourOfDay, rules.ApplyOpenHour, rules.ApplyCloseHour - 1);
+        Assert.True(hiredAt - searchedAt >= 5 * 60_000L, "a ida ao empregador leva tempo: não é contratada na hora de ler o jornal");
+    }
+
+    [Fact]
+    public void The_vacancy_is_picked_by_what_matters_to_the_person_pay_chance_and_distance()
+    {
+        var run = Couple(body: false, 12, 275);
+        run.World.Careers!.RemoveJob(run.Marina.Id.Value);
+        CareerWork.Search(run.World, run.Marina, run.World.CurrentDate.TotalMilliseconds);
+        var all = CareerWork.Vacancies(run.World, run.Marina);
+        Assert.True(all.Count >= 1);
+        var best = CareerWork.BestVacancy(run.World, run.Marina, all)!;
+        double Score(CareerWork.Vacancy v) => v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + CareerWork.CatalogOf(run.World)!.Rules.PickCommuteWeight * CareerWork.CommuteMsOf(run.World, run.Marina, v.Career, v.Employer.Id.Value) / (double)WorldMillis.PerHour);
+        Assert.Equal(all.Max(Score), Score(best), 9);
+    }
+
+    // --- P1-b: o fator do sono não estraga a taxa de vigília ---
+
+    [Fact]
+    public void Setting_the_hunger_rate_while_asleep_keeps_the_awake_rate_after_waking()
+    {
+        var run = Couple(body: false, 22, 31);
+        var who = run.Marina;
+        double awake = who.HungerNeed.DecayRatePerHour, newRate = awake * 1.5;
+        bool set = false, checkedWake = false;
+        Playtest16Tests.Measure(run, 1, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            if (!set && who.CurrentAction == ActionType.Sleep && who.SleepRestRate > 0) { who.SetHungerDecayRate(newRate, now / WorldMillis.PerHour); set = true; return; }
+            if (set && !checkedWake && who.CurrentAction != ActionType.Sleep && who.SleepRestRate == 0)
+            {
+                checkedWake = true;
+                Assert.Equal(newRate, who.HungerNeed.DecayRatePerHour, 6);
+            }
+        });
+        Assert.True(set && checkedWake, "dormiu e acordou na janela do teste");
+    }
+
+    // --- P1-c: o idoso também tem tarde livre (a idade é do dado) ---
+
+    [Fact]
+    public void The_elder_neighbour_also_spends_the_free_afternoon_on_pastimes_by_the_age_in_the_data()
+    {
+        var run = Couple(body: false, 8, 275);
+        var elder = run.World.Npcs.Single(n => n.Name == "Dona Lúcia");
+        Assert.NotEqual(LivingWorld.Domain.Population.Body.LifeStage.Adult, run.World.LifeStageRules.LifeStageOf(elder.AgeYears(run.World.CurrentDate)));
+        int auto = 0;
+        Playtest16Tests.Measure(run, 3, w => { if (elder.BodyTask is { Auto: true }) auto++; });
+        Assert.True(auto > 0, "Dona Lúcia fez passatempo");
+    }
+
+    // --- P1-d: a intenção social velha cai quando a ação não é a ida (fora da urgência também) ---
+
+    [Fact]
+    public void A_stale_company_intent_is_dropped_once_the_action_is_not_the_outing_even_without_urgent_need()
+    {
+        var run = Couple(body: false, 14, 275);
+        var who = run.Rafael;
+        long now = run.World.CurrentDate.TotalMilliseconds;
+        who.SetIntent(ActionType.Socialize, now, "3,3");
+        Assert.Equal(IntentStatus.Active, who.IntentStatus);
+        int stale = 0, samples = 0;
+        Playtest16Tests.Measure(run, 2, w =>
+        {
+            samples++;
+            if (who.IntentStatus == IntentStatus.Active && who.CurrentIntent == ActionType.Socialize && who.CurrentAction is not (ActionType.Travel or ActionType.Socialize)) stale++;
+        });
+        Assert.True(samples > 100);
+        Assert.True(stale < 40, $"{stale} amostras com a intenção velha de pé (sem a correção passam de 150)"); // a ida atrás de companhia só vale enquanto a ação é a ida
+    }
+
+    // --- P1-e: conversar entra no mesmo ranking da tarde livre ---
+
+    private static (int Eligible, int Talked) TalkPicks(bool withTalk)
+    {
+        int eligible = 0, talked = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var run = Couple(body: false, 12, seed, root =>
+            {
+                if (withTalk) return;
+                var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+                var items = (JsonArray)plan["pastimes"]!["items"]!;
+                for (int i = items.Count - 1; i >= 0; i--) if (items[i]!["kind"]?.GetValue<string>() == "talk") items.RemoveAt(i);
+                root["DayPlan"] = plan;
+            });
+            var world = run.World;
+            foreach (var n in new[] { run.Marina, run.Rafael }) world.Careers!.RemoveJob(n.Id.Value);
+            long now = world.CurrentDate.TotalMilliseconds;
+            var who = run.Rafael;
+            HomeLife.Add(world, who, "social", 15 - HomeLife.Value(world, who, "social", now)!.Value, now);
+            who.SetCurrentActionAtMs(ActionType.Idle, now);
+            if (who.BodyTask is not null || PlayerGround.InsideBuilding(world, who) != HomeLife.HomeOf(world, who)!.Id.Value || CareerWork.IsAway(world, who)) continue;
+            eligible++;
+            var ctx = new TickContext(world, world.Rng, world.Scheduler);
+            if (HomePlan.Pastime(world, ctx, who, now) == "conversar") talked++;
+        }
+
+        return (eligible, talked);
+    }
+
+    [Fact]
+    public void Talking_with_the_spouse_is_one_of_the_options_of_the_free_afternoon_draw_next_to_the_tv()
+    {
+        var (eligible, talked) = TalkPicks(true);
+        Assert.True(eligible >= 10, $"só {eligible} sementes com a pessoa livre em casa");
+        Assert.True(talked >= 1, $"em {eligible} sorteios ninguém puxou conversa");
+        Assert.Equal(0, TalkPicks(false).Talked);
     }
 }
