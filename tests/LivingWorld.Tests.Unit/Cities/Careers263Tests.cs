@@ -57,7 +57,7 @@ public class Careers263Tests
     {
         var (world, clock) = Load();
         var rafael = Rafael(world);
-        long coins = Coins(world), wallet = rafael.Wallet.Amount, employer = world.Workplaces[1].Treasury.Amount;
+        long coins = Coins(world), wallet = rafael.Wallet.Amount, marinaWallet = Marina(world).Wallet.Amount, employer = world.Workplaces[1].Treasury.Amount;
 
         clock.Tick(world); // 08:00: a hora de sair (a ida leva 40 min, o turno começa às 09:00)
 
@@ -67,7 +67,7 @@ public class Careers263Tests
 
         Assert.False(CareerWork.IsAway(world, rafael));
         long spent = world.Buildings.SelectMany(b => b.Edit?.Parcels ?? []).Sum(p => p.Paid + p.Fee); // #277: com a folga depois do turno o casal compra uma peça pelo plano (preço e entrega)
-        Assert.Equal(wallet + 9 * 8, rafael.Wallet.Amount + spent); // salário por hora × as 8 horas do turno, do dado
+        Assert.Equal(wallet + marinaWallet + 9 * 8, rafael.Wallet.Amount + Marina(world).Wallet.Amount + spent); // (o cônjuge pode ajudar a pagar: a moeda só passa de um para o outro) salário por hora × as 8 horas do turno, do dado
         Assert.Equal(employer - 72, world.Workplaces[1].Treasury.Amount); // quem paga é o empregador
         Assert.Equal(coins, Coins(world)); // a moeda só mudou de mão
         var job = world.Careers!.JobOf(rafael.Id.Value)!;
@@ -188,7 +188,7 @@ public class Careers263Tests
         Assert.True(begun.IsSuccess, begun.Error);
         Hours(world, clock, 1);
 
-        Assert.NotNull(world.Careers!.SearchOf(marina.Id.Value));
+        Assert.True(world.Careers!.SearchOf(marina.Id.Value) is not null || world.Careers.JobOf(marina.Id.Value) is not null, "ou a lista segue aberta ou ela já se candidatou e foi contratada (#279: a candidatura vem logo depois do jornal)");
         Assert.Contains(world.Careers.Notices, n => n.Kind == "search" && n.Npc == marina.Id.Value);
     }
 

@@ -247,6 +247,7 @@ public class Round9Tests
         var meal = new LivingWorld.Domain.Geography.ResourceType(3);
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
         service.Interrupt(world, "alan");
+        CriticalNeeds.SetFreeWill(world, marina, false); // com o livre-arbítrio ela come a refeição assim que acaba de cozinhar (#279: o uso que termina acorda o corpo) e a conta da panela se perde
         int Cook(int piece, string use)
         {
             household.Deposit(new LivingWorld.Domain.Geography.ResourceType(1), 10);

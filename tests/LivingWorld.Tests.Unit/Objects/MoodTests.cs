@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Objects;
@@ -156,14 +157,15 @@ public class MoodTests
     [Fact]
     public void Moments_change_how_much_a_use_delivers()
     {
-        var (world, clock, service, body, _) = Playing();
+        var (world, clock, service, body, other) = Playing();
         double Gain(bool rested)
         {
             HomeLife.Add(world, body, "fun", -60, Now(world));
             if (rested) MoodMechanic.OnAction(world, body, ActionType.Sleep, Now(world));
             var tv = PlayerService.Reach(world, "alan")!.Single(o => o.Kind == "object" && o.Label == "Televisão");
             double before = HomeLife.Value(world, body, "fun", Now(world))!.Value;
-            Assert.True(service.Interact(world, "alan", "object", tv.Id, "use:watch").IsSuccess);
+            if (other.BodyTask is { Use: "watch" }) ObjectUsage.Stop(world, new TickContext(world, world.Rng, world.Scheduler), other); // a TV é uma só: o cônjuge que a usava na tarde livre larga para o jogador
+            var said = service.Interact(world, "alan", "object", tv.Id, "use:watch"); Assert.True(said.IsSuccess, said.Error + " " + body.BodyTask);
             while (body.BodyTask is { Doing: false }) clock.Tick(world, Fine);
             Run(world, clock, 600_000);
             Assert.True(service.Interrupt(world, "alan").IsSuccess);

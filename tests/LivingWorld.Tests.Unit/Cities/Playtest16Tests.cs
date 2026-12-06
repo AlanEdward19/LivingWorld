@@ -1,11 +1,8 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Careers;
-using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Behavior;
 using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
@@ -405,7 +402,14 @@ public class Playtest16Tests
     [Fact]
     public void The_anticipation_line_is_the_data_margin_minus_what_the_shift_changes_and_the_person_wakes_at_most_twice_in_the_window()
     {
-        var run = Couple(body: false, startHour: 3, seed: 275);
+        var catalog = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
+        var run = Couple(body: false, startHour: 3, seed: 275, root => // só a antecipação: sem hábito nem passatempo, que têm as próprias horas de acordar
+        {
+            var only = catalog["DayPlan"]!.DeepClone();
+            only["habits"] = new System.Text.Json.Nodes.JsonArray();
+            ((System.Text.Json.Nodes.JsonObject)only).Remove("pastimes");
+            root["DayPlan"] = only;
+        });
         var plan = HomePlan.Of(run.World)!;
         var look = plan.Anticipate!;
         var (start, leave) = FirstShift(run);
@@ -531,5 +535,21 @@ public class Playtest16Tests
         while (continuous.World.CurrentDate.TotalMilliseconds < until) continuous.Clock.Tick(continuous.World, 60_000);
         while (reopened.CurrentDate.TotalMilliseconds < until) clock.Tick(reopened, 60_000);
         Assert.Equal(LivingWorld.Simulation.Core.WorldSnapshot.CanonicalHash(continuous.World), LivingWorld.Simulation.Core.WorldSnapshot.CanonicalHash(reopened));
+    }
+
+    [Fact]
+    public void Without_a_player_the_free_afternoon_also_fills_the_day_of_the_ones_nobody_conducts_inside_their_homes()
+    {
+        var run = Couple(body: false, 8, 275);
+        var seen = new HashSet<string>();
+        long stop = run.World.CurrentDate.TotalMilliseconds + 2 * 24L * WorldMillis.PerHour;
+        while (run.World.CurrentDate.TotalMilliseconds < stop)
+        {
+            run.Host.Cycle(run.Service);
+            foreach (var npc in run.World.Npcs)
+                if (npc.BodyTask is { Auto: true, Use: { } use }) seen.Add($"{npc.Name}:{use}");
+        }
+
+        Assert.True(seen.Select(x => x.Split(':')[0]).Distinct().Count() >= 3, "vários moradores usaram o tempo livre: " + string.Join(", ", seen));
     }
 }

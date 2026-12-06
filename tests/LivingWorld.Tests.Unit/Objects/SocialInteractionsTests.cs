@@ -143,7 +143,7 @@ public class SocialInteractionsTests
         Run(world, clock, 8_000);
 
         Assert.Null(body.BodyTask);
-        Assert.Null(other.BodyTask);
+        Assert.True(PlayerTasks.Of(world, other) is not { Action: "social" }); // a conversa acabou; quem não é conduzido segue a vida na hora (já pode ter ido cozinhar)
         Assert.InRange(Feeling(world, other, body).Affection, affection + 4.5, affection + 5.5);
         Assert.True(Need(world, other, "social") > lonely + 3);
         Assert.Equal("compliment", Feeling(world, other, body).LastSocial);

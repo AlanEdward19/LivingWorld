@@ -365,6 +365,7 @@ public static class HomePlan
         if (Of(world) is not { Pastimes: { } pt } plan || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return null;
         double hour = HourOfDay(world, nowMs);
         if (hour < pt.From || hour >= pt.To || npc.CurrentAction != ActionType.Idle || ObjectUsage.Active(npc) || npc.UseQueue is { Count: > 0 }) return null;
+        if (LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return null; // a tarde livre é dentro de casa: quem está na rua (a vaga, a loja) volta pelo caminho de sempre, não vai à TV por cima de uma necessidade
         if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) return null;
         if (NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs < Min(pt.LeaveSlackMin)) return null;
         var pieces = HomeFurniture.Of(home, catalog);

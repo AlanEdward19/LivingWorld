@@ -407,8 +407,7 @@ public static class CriticalNeeds
         if (started == 0 && !inBed && npc.CurrentAction == ActionType.Idle && HomePlan.Pastime(world, ctx, npc, nowMs) is { } pastime)
         {
             string said = HomePlan.SaidPastime(world, npc, pastime) ?? $"{npc.GivenName} foi fazer algo: {pastime}.";
-            if (tell) AutoNote(world, ledger, npc, catalog, nowMs, said); else HomePlan.Note(world, npc, nowMs, said);
-            world.CareersChanged();
+            if (tell) { AutoNote(world, ledger, npc, catalog, nowMs, said); world.CareersChanged(); } // só o corpo conduzido conta no livro: o passatempo de cada vizinho, todo dia, empurraria os avisos que importam (conta, turno) para fora do livro
             started++;
         }
 

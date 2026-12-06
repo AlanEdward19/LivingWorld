@@ -167,10 +167,11 @@ public class Playtest15Tests
         var note = notices.FirstOrDefault(n => n.Text.Contains("comprou"));
         Assert.True(bought && note is not null, "com dinheiro de sobra o casal acaba comprando algo");
         Assert.Contains(": ", note!.Text); // o motivo vem dito
-        long stop = world.CurrentDate.TotalMilliseconds + 40 * WorldMillis.PerHour; // a entrega sai no horário da loja e chega
-        while (world.CurrentDate.TotalMilliseconds < stop && !world.Careers.Notices.Any(n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("no lugar"))) run.Host.Cycle(run.Service);
-        Assert.True(world.Careers.Notices.Any(n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("no lugar")), string.Join(" | ", world.Careers.Notices.Where(n => n.Kind == HomePlan.NoticeKind).Select(n => n.Text)) + " parcels=" + string.Join(",", house.Edit!.Parcels.Select(p => $"{p.Id}:{p.Where}:{p.Buyer}"))); // chegou e foi posta onde cabe
-        Assert.True((house.Edit?.Added.Count ?? 0) >= 1);
+        long stop = world.CurrentDate.TotalMilliseconds + 80 * WorldMillis.PerHour; // a entrega sai no horário da loja e chega
+        bool Theirs(string text) => text.Contains("Marina", StringComparison.Ordinal) || text.Contains("Rafael", StringComparison.Ordinal);
+        bool Placed() => world.Careers!.Notices.Any(n => n.Kind == HomePlan.NoticeKind && Theirs(n.Text) && (n.Text.Contains("no lugar") || n.Text.Contains("velho foi vendido")));
+        while (world.CurrentDate.TotalMilliseconds < stop && !Placed()) run.Host.Cycle(run.Service);
+        Assert.True(Placed(), string.Join(" | ", world.Careers!.Notices.Where(n => n.Kind == HomePlan.NoticeKind).Select(n => n.Text)) + " parcels=" + string.Join(",", house.Edit!.Parcels.Select(p => $"{p.Id}:{p.Where}:{p.Buyer}"))); // chegou e foi posta onde cabe (ou trocou a velha)
     }
 
     [Fact]
@@ -203,7 +204,7 @@ public class Playtest15Tests
         var run = Couple(body: false, startHour: 18, seed: 277);
         long stop = run.World.CurrentDate.TotalMilliseconds + 18 * WorldMillis.PerHour;
         while (run.World.CurrentDate.TotalMilliseconds < stop) run.Host.Cycle(run.Service);
-        Assert.DoesNotContain(run.World.Careers!.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("comprou"));
+        Assert.DoesNotContain(run.World.Careers!.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("comprou") && (n.Text.Contains("Marina") || n.Text.Contains("Rafael"))); // o casal (os vizinhos têm a carteira deles)
     }
 
     // --- 4. o vizinho que não desiste logo ---

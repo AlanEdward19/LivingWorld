@@ -239,7 +239,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     buySource = 1;
                     // #279: o corpo manda mais que a conversa que se queria: com necessidade urgente e a decisão normal escolhendo atendê-la (dormir, comer, comprar), a intenção social velha (o destino
                     // guardado "Active" por dias) não segue de pé; ninguém fica preso a uma intenção que o corpo contradiz. Se a conversa ainda vale, a utilidade a escolhe de novo e fixa outra
-                    if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize && candidate is ActionType.Sleep or ActionType.Eat or ActionType.Buy)
+                    if (npc.ExtraNeeds is not null && npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize && candidate is ActionType.Sleep or ActionType.Eat or ActionType.Buy) // só o sandbox (o mundo grande não muda)
                         npc.InvalidateIntent();
                     // AD-185: a sede sem água em casa nem no que leva vai à fonte quando ela fica mais perto que o mercado (ou sem com que
                     // pagar), qualquer que fosse a escolha (sem água nem moeda a utilidade não via saída e a pessoa morria de sede em casa);

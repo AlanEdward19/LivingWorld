@@ -178,7 +178,7 @@ public class Round8Tests
         }
 
         Assert.True(back >= 60, $"foi para casa e usou o vaso ({back:F0})");
-        Assert.Contains(world.Careers!.Notices, n => n.Npc == marina.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains("voltou para casa"));
+        Assert.True(world.Careers!.Notices.Any(n => n.Npc == marina.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains("voltou para casa")), string.Join(" | ", world.Careers.Notices.Select(n => n.Text)));
     }
 
     [Fact]
