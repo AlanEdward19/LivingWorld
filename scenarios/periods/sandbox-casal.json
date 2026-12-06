@@ -362,15 +362,15 @@
           "Spouse": 0,
           "Skills": { "1": 16 },
           "Personality": {
-            "Extroversion": 56,
+            "Extroversion": 52,
             "Agreeableness": 60,
-            "Conscientiousness": 38,
+            "Conscientiousness": 70,
             "EmotionalStability": 64,
             "Openness": 48,
             "Ambition": 58,
             "Loyalty": 66,
             "Altruism": 48,
-            "Impulsivity": 64,
+            "Impulsivity": 32,
             "RiskAversion": 56
           }
         }

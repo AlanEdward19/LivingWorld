@@ -56,30 +56,39 @@ public class Round17RhythmTests
     [Fact]
     public void The_night_watchman_sleeps_by_day_and_has_breakfast_in_the_evening_while_the_teacher_sleeps_at_night()
     {
-        // controle: sem o ritmo (`ChronoMin`/`AnchorMs` fixos no relógio) Marcos dormiria à noite como todos; aqui ele só dorme de dia porque o turno (compromisso) e o cansaço o mandam
-        var run = Couple(body: false, startHour: 6, seed: 277);
-        var world = run.World;
-        var marcos = Named(world, "Marcos");
-        int marcosDaySleep = 0, marinaDaySleep = 0, marinaNightSleep = 0, marcosAtWork = 0, samples = 0;
-        Playtest16Tests.Measure(run, 6, w =>
+        // controle (mesma personalidade, mesmo mundo): Marcos com o emprego de escritório do dia, em vez do plantão da noite, dorme à noite; só o turno (compromisso) e o cansaço o fazem dormir de dia
+        (int DaySleep, int NightSleep, int Work, int MarinaDay, int MarinaNight, double? BreakfastHour, double? MarinaBreakfastHour) Live(bool watchman)
         {
-            long now = w.CurrentDate.TotalMilliseconds;
-            if (now < 2 * DayMs(w)) return; // o primeiro turno ainda não ensinou o dia dele
-            double hour = HourOf(w, now);
-            samples++;
-            if (hour is >= 9 and < 15) { if (marcos.CurrentAction == ActionType.Sleep) marcosDaySleep++; if (run.Marina.CurrentAction == ActionType.Sleep) marinaDaySleep++; }
-            if (hour is >= 1 and < 4 && run.Marina.CurrentAction == ActionType.Sleep) marinaNightSleep++;
-            if (hour is >= 22 or < 4 && CareerWork.IsAway(w, marcos)) marcosAtWork++;
-        });
-        Assert.True(samples > 0 && marcosDaySleep > 0, $"o vigia dorme de dia (amostras {marcosDaySleep})");
-        Assert.Equal(0, marinaDaySleep); // a professora não dorme de dia
-        Assert.True(marinaNightSleep > 0, "a professora dorme de madrugada");
-        Assert.True(marcosAtWork > 0, "o vigia está no turno da noite");
-        var breakfast = world.Careers!.HabitDoneOf(marcos.Id.Value, "breakfast");
-        var marinaBreakfast = world.Careers.HabitDoneOf(run.Marina.Id.Value, "breakfast");
-        Assert.True(breakfast is not null && marinaBreakfast is not null, "os dois tomaram o café da manhã dentro do tempo medido");
-        Assert.True(HourOf(world, breakfast!.AtMs) >= 12, $"o café do vigia é à tarde/noite ({HourOf(world, breakfast.AtMs):F1} h)");
-        Assert.True(HourOf(world, marinaBreakfast!.AtMs) < 10, $"o café da professora é de manhã ({HourOf(world, marinaBreakfast.AtMs):F1} h)");
+            var run = Couple(body: false, startHour: 6, seed: 277, edit: watchman ? null : root =>
+            {
+                foreach (var start in root["CareerStart"]!.AsArray()) if (start!["Member"]!.GetValue<string>() == "Marcos") start["Career"] = "escritorio";
+            });
+            var world = run.World;
+            var marcos = Named(world, "Marcos");
+            int daySleep = 0, nightSleep = 0, marinaDay = 0, marinaNight = 0, work = 0;
+            Playtest16Tests.Measure(run, 6, w =>
+            {
+                long now = w.CurrentDate.TotalMilliseconds;
+                if (now < 2 * DayMs(w)) return; // o primeiro turno ainda não ensinou o dia dele
+                double hour = HourOf(w, now);
+                if (hour is >= 9 and < 15) { if (marcos.CurrentAction == ActionType.Sleep) daySleep++; if (run.Marina.CurrentAction == ActionType.Sleep) marinaDay++; }
+                if (hour is >= 1 and < 4) { if (marcos.CurrentAction == ActionType.Sleep) nightSleep++; if (run.Marina.CurrentAction == ActionType.Sleep) marinaNight++; }
+                if (hour is >= 22 or < 4 && CareerWork.IsAway(w, marcos)) work++;
+            });
+            var b = world.Careers!.HabitDoneOf(marcos.Id.Value, "breakfast");
+            var mb = world.Careers.HabitDoneOf(run.Marina.Id.Value, "breakfast");
+            return (daySleep, nightSleep, work, marinaDay, marinaNight, b is null ? null : HourOf(world, b.AtMs), mb is null ? null : HourOf(world, mb.AtMs));
+        }
+
+        var night = Live(true);
+        var day = Live(false);
+        Assert.True(night.DaySleep > 0 && day.DaySleep == 0, $"o vigia dorme de dia (amostras {night.DaySleep}); com o emprego do dia, não ({day.DaySleep})");
+        Assert.True(day.NightSleep > 0, "com o emprego do dia ele dorme de madrugada");
+        Assert.True(night.Work > 0 && day.Work == 0, "só o vigia está no turno da noite");
+        Assert.Equal(0, night.MarinaDay); // a professora não dorme de dia
+        Assert.True(night.MarinaNight > 0, "a professora dorme de madrugada");
+        Assert.True(night.BreakfastHour is >= 12, $"o café do vigia é à tarde/noite ({night.BreakfastHour:F1} h)");
+        Assert.True(night.MarinaBreakfastHour is < 10, $"o café da professora é de manhã ({night.MarinaBreakfastHour:F1} h)");
     }
 
     // ---------------------------------------------------------------- cama: cônjuge, tempo de pé
