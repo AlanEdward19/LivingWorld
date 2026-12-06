@@ -54,8 +54,10 @@ public class Playtest17Tests
         int piece = HomeFurniture.Of(building, run.World.ObjectCatalog!).ToList().FindIndex(p => p.Id == "newspaper");
         var ctx = new TickContext(run.World, run.World.Rng, run.World.Scheduler);
         Assert.True(ObjectUsage.Begin(run.World, ctx, run.Marina, building.Id.Value, piece, "search-job").IsSuccess);
-        Playtest16Tests.Measure(run, 1, w => Assert.Null(w.Careers!.JobOf(run.Marina.Id.Value)));
-        Assert.NotNull(run.World.Careers!.SearchOf(run.Marina.Id.Value));
+        Playtest16Tests.Measure(run, 1, w => { Assert.Null(w.Careers!.JobOf(run.Marina.Id.Value)); Assert.False(run.Marina.BodyTask is { Action: PlayerGo.Action }, "o corpo saiu para se candidatar sem ordem"); });
+        var search = run.World.Careers!.SearchOf(run.Marina.Id.Value);
+        Assert.NotNull(search);
+        Assert.Null(search!.PendingCareer); // nem saiu para se candidatar
     }
 
     [Fact]
