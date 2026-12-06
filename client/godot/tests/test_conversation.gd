@@ -270,6 +270,10 @@ func test_returning_to_the_menu_ends_the_open_conversation_once() -> void:
 	var transport := FakeTransport.new()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 0 * 3600000, "tickDeltaMs": 3600000, "year": 0}})
+	# Sem o snapshot do mundo o `start` tenta assinar de novo para sempre (pendurava o teste).
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
+		"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")})
 	transport.on("POST /conversations/start", {"status": 200, "body": {"decision": "Accepted", "sessionId": 4}})
 	transport.on("POST /conversations/end", {"status": 200, "body": {"result": "Ok"}})
 	var app := App.new()

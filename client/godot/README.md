@@ -5,11 +5,11 @@ determinismo; este projeto só desenha o que a API projeta. Godot 4.7 (qualquer 
 
 ## Rodar
 
-**Jogar**: dois cliques em `Jogar.command` (raiz do projeto, macOS) ou `bash scripts/play.sh`. Ele confere .NET 10 e Godot 4
+**Jogar**: dois cliques em `Jogar.command` (raiz do projeto, macOS), `Jogar.cmd` (Windows, usa o Git Bash) ou `bash scripts/play.sh`. Ele confere .NET 10 e Godot 4
 (diz o que instalar se faltar), compila a API só quando o código mudou, liga a API numa porta livre (5214 ou a próxima),
 espera ficar pronta e abre o jogo no menu; ao fechar o jogo, desliga só a API que ele ligou (ou herdou de um lançador que
 já fechou; outro jogo aberto continua usando). Já ligada, reaproveita. Mundos e banco em
-`~/Library/Application Support/LivingWorld/` (`mundo.db`, `worlds/`, `api.log`, `api.state` com porta e token, modo 600):
+`~/Library/Application Support/LivingWorld/` (Windows: `%APPDATA%\LivingWorld\`) (`mundo.db`, `worlds/`, `api.log`, `api.state` com porta e token, modo 600):
 "Continuar" volta ao último mundo depois de reiniciar. `--api-only` só liga a API. O token de admin é da sessão: pausa,
 velocidade e passo funcionam sem o jogador saber dele.
 
@@ -109,6 +109,8 @@ AD-198 a AD-206 (épico AAA #228: controle local, corpo articulado, câmera, ret
 #238 (guia da primeira posse, "O que dá para fazer" na ajuda e chão no cartão; só texto e um rótulo, sem custo por quadro), contra `0978b90f` (medianas de 3): `stress` 115,9 → 115,8.
 #254 (arte procedural dos NPCs: malhas geradas e compartilhadas, rosto, cabelo, roupa por período, mistura de poses), contra `97cee901` (medianas de 3): `stress` 114,1 → 113,7, `stress_look` 115,7 → 114,4 FPS. Capturas: `tools/portraits.tscn`.
 #262 (humor, momentos e desejos no cartão; só rótulos, sem custo por quadro), contra `origin/feat/gameplay-aaa` (3 pares alternados): `stress` 116,6 → 115,8 (ruído: 115,4 a 116,7).
+#292 (ambiente sonoro por laço de vento e pios pré-sintetizados no lugar do `AudioStreamGenerator`, que derrubava o Godot no Windows e empurrava
+~22 mil amostras/s em GDScript), Windows 11 com vsync, contra `main` (medianas de 3): `stress` 57,2 → 58,5.
 AD-189: chuva e neve inclinam pela direção do vento do motor (`windFromDeg`), a copa enche, vira e cai pela `foliage`, a janela
 acende pelo `lit` do prédio, o tracejado vai até o `intentTarget` e a temperatura da hora sai de `hourlyC` (o clima não volta a cada tick). Aparência pelo estado, rua, rota e tempo do
 dia: [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md).

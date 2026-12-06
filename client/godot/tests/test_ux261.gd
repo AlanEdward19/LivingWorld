@@ -9,6 +9,7 @@ const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const App := preload("res://Scenes/app.gd")
+const Fx := preload("res://tests/fixtures.gd")
 
 const SPEEDS := [1, 3, 10, 60, 300]
 
@@ -140,6 +141,10 @@ func test_switching_bodies_frames_the_interior_from_above_until_the_new_body_set
 	var transport := FakeTransport.new()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": [{"actionType": 1, "label": "Dormindo"}]})
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 0, "tickDeltaMs": 3600000, "year": 0}})
+	# Sem o snapshot do mundo o `start` tenta assinar de novo para sempre (pendurava no Windows, #292).
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
+		"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")})
 	var app := App.new()
 	tree.root.add_child(app)
 	await app.start(transport, false)

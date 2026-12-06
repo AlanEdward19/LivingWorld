@@ -185,6 +185,46 @@ func test_escape_in_player_mode_opens_the_pause_and_never_leaves_the_house_focus
 	check(not Shortcuts.escape_pauses(app), "o observador segue saindo do prédio com Esc")
 
 
+func test_data_dir_follows_the_launcher_on_each_system() -> void:
+	OS.set_environment("LW_DATA_DIR", "C:/lw-test")
+	eq(LocalServer.data_dir(), "C:/lw-test", "LW_DATA_DIR manda")
+	OS.unset_environment("LW_DATA_DIR")
+	if OS.get_name() == "Windows":
+		eq(LocalServer.data_dir(), OS.get_environment("APPDATA").replace("\\", "/").path_join("LivingWorld"), "Windows: %APPDATA%, como o play.sh")
+
+
+func test_save_now_posts_world_save_before_the_windows_kill_and_fails_fast_without_a_server() -> void:
+	eq(LocalServer.save_now(0), false, "sem porta, nada")
+	var listener := TCPServer.new()
+	var port := 0
+	for candidate in range(5290, 5320):
+		if listener.listen(candidate, "127.0.0.1") == OK:
+			port = candidate
+			break
+	check(port > 0, "porta livre para o servidor de teste")
+	var seen := [""]
+	var thread := Thread.new()
+	thread.start(func():
+		var deadline := Time.get_ticks_msec() + 4000
+		while not listener.is_connection_available() and Time.get_ticks_msec() < deadline:
+			OS.delay_msec(5)
+		var peer := listener.take_connection()
+		if peer == null:
+			return
+		while peer.get_available_bytes() == 0 and Time.get_ticks_msec() < deadline:
+			peer.poll()
+			OS.delay_msec(5)
+		seen[0] = peer.get_utf8_string(peer.get_available_bytes())
+		peer.put_data("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_utf8_buffer())
+		OS.delay_msec(50)
+		peer.disconnect_from_host())
+	eq(LocalServer.save_now(port), true, "200 do servidor = salvo")
+	thread.wait_to_finish()
+	listener.stop()
+	check(seen[0].begins_with("POST /world/save "), "pede POST /world/save: " + seen[0].get_slice("\r\n", 0))
+	eq(LocalServer.save_now(port), false, "servidor desligado: falha logo, o jogo segue fechando")
+
+
 func test_pause_menu_pauses_time_for_the_player_and_resumes_on_continue() -> void:
 	var fake = T.transport()
 	fake.on("POST /simulation/pause", {"status": 200, "body": null})

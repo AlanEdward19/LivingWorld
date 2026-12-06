@@ -2,13 +2,20 @@ extends Node
 ## Ambiente sonoro procedural (sem arquivos de áudio): vento sempre, pássaros de dia, grilos à noite.
 ## O volume de cada camada segue a luz do dia; ao mudar de período (noite/amanhecer/dia/entardecer) as
 ## camadas de pássaros e grilos entram com fade. Sons de ação vêm do catálogo (arquivo ou procedural).
-## M silencia. Só apresentação.
+## M silencia. Só apresentação. O vento é um laço pré-sintetizado e os pios são sons curtos disparados: tocar um
+## AudioStreamGenerator derruba o Godot no Windows (0xC0000005, corrida com a thread de mixagem) e empurrar amostras em
+## GDScript a cada frame custava FPS.
 
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 
 const MIX_RATE := 22050.0
 const FADE_SECONDS := 2.0
 const SFX_RATE := 22050
+const WIND_SECONDS := 4.0
+const CHIRP_SECONDS := 0.12
+const CHIRP_BASE_PITCH := 3000.0
+const BASE_DB := -22.0 # #246: 8 dB abaixo
+const MUTED_DB := -80.0
 
 var muted := false
 var daylight := 1.0
@@ -18,14 +25,12 @@ var period_fade := 1.0 ## 0 logo após trocar de período, 1 estável
 var _previous_light := 1.0
 var _sfx_cache: Dictionary = {}
 var _sfx: AudioStreamPlayer
-var _player: AudioStreamPlayer
-var _playback: AudioStreamGeneratorPlayback
-var _noise := 0.0
-var _phase := 0.0
+var _player: AudioStreamPlayer ## vento em laço
+var _chirp: AudioStreamPlayer ## pássaros/grilos
 var _chirp_timer := 0.0
-var _chirp_left := 0.0
-var _chirp_pitch := 3000.0
 var _rng := RandomNumberGenerator.new()
+static var _wind_stream: AudioStreamWAV
+static var _chirp_stream: AudioStreamWAV
 
 
 ## Níveis 0–1 de cada camada para uma luz do dia (0 noite, 1 meio-dia).
@@ -42,15 +47,59 @@ func _ready() -> void:
 	_sfx = AudioStreamPlayer.new()
 	_sfx.volume_db = -18.0
 	add_child(_sfx)
-	var stream := AudioStreamGenerator.new()
-	stream.mix_rate = MIX_RATE
-	stream.buffer_length = 0.25
 	_player = AudioStreamPlayer.new()
-	_player.stream = stream
-	_player.volume_db = -22.0
+	_player.stream = wind_stream()
+	_player.volume_db = _wind_db()
 	add_child(_player)
 	_player.play()
-	_playback = _player.get_stream_playback()
+	_chirp = AudioStreamPlayer.new()
+	_chirp.stream = chirp_stream()
+	add_child(_chirp)
+
+
+## Vento: ruído passa-baixa em laço (sintetizado uma vez, compartilhado por todo App).
+static func wind_stream() -> AudioStreamWAV:
+	if _wind_stream == null:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7 # mesmo vento a cada execução
+		var frames := int(WIND_SECONDS * MIX_RATE)
+		var bytes := PackedByteArray()
+		bytes.resize(frames * 2)
+		var noise := 0.0
+		for i in frames:
+			noise = noise * 0.985 + (rng.randf() - 0.5) * 0.06
+			bytes.encode_s16(i * 2, int(clampf(noise * 3.0, -1.0, 1.0) * 32767.0))
+		_wind_stream = _wav(bytes, int(MIX_RATE))
+		_wind_stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_wind_stream.loop_end = frames
+	return _wind_stream
+
+
+## Pio: varredura curta subindo 25% com envelope; a altura de cada pio vem do pitch_scale.
+static func chirp_stream() -> AudioStreamWAV:
+	if _chirp_stream == null:
+		var frames := int(CHIRP_SECONDS * MIX_RATE)
+		var bytes := PackedByteArray()
+		bytes.resize(frames * 2)
+		var phase := 0.0
+		for i in frames:
+			var left := CHIRP_SECONDS - float(i) / MIX_RATE
+			phase += TAU * CHIRP_BASE_PITCH * (1.0 + (1.0 - left / CHIRP_SECONDS) * 0.25) / MIX_RATE
+			bytes.encode_s16(i * 2, int(sin(phase) * clampf(left / CHIRP_SECONDS, 0.0, 1.0) * 0.12 * 32767.0))
+		_chirp_stream = _wav(bytes, int(MIX_RATE))
+	return _chirp_stream
+
+
+static func _wav(bytes: PackedByteArray, rate: int) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = bytes
+	return wav
+
+
+func _wind_db() -> float:
+	return MUTED_DB if muted else BASE_DB + linear_to_db(maxf(levels(daylight).wind, 0.001))
 
 
 ## Luz do dia vinda do ciclo; troca de período reinicia o fade das camadas.
@@ -100,31 +149,21 @@ static func _synthesize(spec: Dictionary) -> AudioStreamWAV:
 func set_muted(value: bool) -> void:
 	muted = value
 	if _player != null:
-		_player.volume_db = -80.0 if muted else -22.0
+		_player.volume_db = _wind_db()
 
 
 func _process(delta: float) -> void:
-	if _playback == null or muted:
-		return
 	period_fade = minf(period_fade + delta / FADE_SECONDS, 1.0)
+	if _player == null or muted:
+		return
+	_player.volume_db = _wind_db()
 	var mix := levels(daylight)
-	mix.birds *= period_fade
-	mix.crickets *= period_fade
-	var frames := _playback.get_frames_available()
-	for i in frames:
-		_noise = _noise * 0.985 + (_rng.randf() - 0.5) * 0.06 # ruído passa-baixa = vento
-		var sample: float = _noise * mix.wind * 3.0
-		if _chirp_left > 0.0:
-			_chirp_left -= 1.0 / MIX_RATE
-			var sweep := 1.0 + (1.0 - _chirp_left / 0.12) * 0.25
-			_phase += TAU * _chirp_pitch * sweep / MIX_RATE
-			var envelope := clampf(_chirp_left / 0.12, 0.0, 1.0)
-			sample += sin(_phase) * 0.12 * envelope * maxf(mix.birds, mix.crickets)
-		_playback.push_frame(Vector2(sample, sample))
+	var active: float = maxf(mix.birds, mix.crickets) * period_fade
 	_chirp_timer -= delta
 	if _chirp_timer <= 0.0:
-		var active: float = maxf(mix.birds, mix.crickets)
 		_chirp_timer = _rng.randf_range(0.15, 1.4) / maxf(active, 0.05)
 		if active > 0.05:
-			_chirp_left = 0.12
-			_chirp_pitch = (_rng.randf_range(2400.0, 4200.0) if mix.birds >= mix.crickets else 4300.0)
+			var pitch := _rng.randf_range(2400.0, 4200.0) if mix.birds >= mix.crickets else 4300.0
+			_chirp.pitch_scale = pitch / CHIRP_BASE_PITCH
+			_chirp.volume_db = BASE_DB + linear_to_db(active)
+			_chirp.play()
