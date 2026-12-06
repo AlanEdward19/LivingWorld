@@ -5,11 +5,11 @@ determinismo; este projeto só desenha o que a API projeta. Godot 4.7 (qualquer 
 
 ## Rodar
 
-**Jogar**: dois cliques em `Jogar.command` (raiz do projeto, macOS) ou `bash scripts/play.sh`. Ele confere .NET 10 e Godot 4
+**Jogar**: dois cliques em `Jogar.command` (raiz do projeto, macOS), `Jogar.cmd` (Windows, usa o Git Bash) ou `bash scripts/play.sh`. Ele confere .NET 10 e Godot 4
 (diz o que instalar se faltar), compila a API só quando o código mudou, liga a API numa porta livre (5214 ou a próxima),
 espera ficar pronta e abre o jogo no menu; ao fechar o jogo, desliga só a API que ele ligou (ou herdou de um lançador que
 já fechou; outro jogo aberto continua usando). Já ligada, reaproveita. Mundos e banco em
-`~/Library/Application Support/LivingWorld/` (`mundo.db`, `worlds/`, `api.log`, `api.state` com porta e token, modo 600):
+`~/Library/Application Support/LivingWorld/` (Windows: `%APPDATA%\LivingWorld\`) (`mundo.db`, `worlds/`, `api.log`, `api.state` com porta e token, modo 600):
 "Continuar" volta ao último mundo depois de reiniciar. `--api-only` só liga a API. O token de admin é da sessão: pausa,
 velocidade e passo funcionam sem o jogador saber dele.
 
@@ -101,6 +101,8 @@ AD-197s3 (câmera do jogador em metros do motor, histerese cômodo/telhado, ombr
 `bench` 167,9 → 168,1, `benchbig` 135,0 → 135,4, `benchrun` 58,2 → 58,5; 3ª pessoa pareada 110,9 → 110,3 (ruído da máquina: 89 a 116).
 AD-197s4 (resto da escala em metros, ombro que mira o corpo), contra `077982d8` (medianas de 3): `stress` 115,8 → 115,8, `bench` 167,5 → 167,3,
 `benchbig` 134,5 → 134,6, `benchrun` 58,3 → 58,3; 3ª pessoa pareada (5 rodadas, depois de hoistar a conversão do desvio) 114,9 → 114,0 (ruído 94 a 116).
+#292 (ambiente sonoro por laço de vento e pios pré-sintetizados no lugar do `AudioStreamGenerator`, que derrubava o Godot no Windows e empurrava
+~22 mil amostras/s em GDScript), Windows 11 com vsync, contra `main` (medianas de 3): `stress` 57,2 → 58,5.
 AD-189: chuva e neve inclinam pela direção do vento do motor (`windFromDeg`), a copa enche, vira e cai pela `foliage`, a janela
 acende pelo `lit` do prédio, o tracejado vai até o `intentTarget` e a temperatura da hora sai de `hourlyC` (o clima não volta a cada tick). Aparência pelo estado, rua, rota e tempo do
 dia: [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md).

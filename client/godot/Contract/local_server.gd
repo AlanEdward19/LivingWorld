@@ -4,7 +4,9 @@ extends RefCounted
 ## desliga ao sair. Nunca compila, nunca baixa nada e só encerra o processo que ele mesmo criou.
 
 const API_DLL := "../../src/LivingWorld.Api/bin/Release/net10.0/LivingWorld.Api.dll" ## relativo a res://
-const DOTNET_PATHS: Array[String] = ["/usr/local/share/dotnet/dotnet", "/opt/homebrew/bin/dotnet", "/usr/local/bin/dotnet", "/usr/bin/dotnet"]
+const DOTNET_PATHS: Array[String] = ["/usr/local/share/dotnet/dotnet", "/opt/homebrew/bin/dotnet", "/usr/local/bin/dotnet", "/usr/bin/dotnet",
+	"C:/Program Files/dotnet/dotnet.exe"]
+const SAVE_TIMEOUT_MS := 5000
 const FIRST_PORT := 5214
 const LAST_PORT := 5240
 
@@ -12,10 +14,13 @@ var pid := -1 ## processo que ESTE cliente ligou (-1: nenhum)
 var port := 0
 
 
-## Pasta dos mundos, a mesma do lançador: ~/Library/Application Support/LivingWorld no macOS (LW_DATA_DIR troca).
+## Pasta dos mundos, a mesma do lançador: ~/Library/Application Support/LivingWorld no macOS, %APPDATA%/LivingWorld no
+## Windows (aberto pelo Explorer não há HOME) e ~/.local/share/LivingWorld no Linux (LW_DATA_DIR troca).
 static func data_dir() -> String:
 	if OS.get_environment("LW_DATA_DIR") != "":
 		return OS.get_environment("LW_DATA_DIR")
+	if OS.get_name() == "Windows" and OS.get_environment("APPDATA") != "":
+		return OS.get_environment("APPDATA").replace("\\", "/").path_join("LivingWorld")
 	if OS.get_name() == "macOS":
 		return OS.get_environment("HOME").path_join("Library/Application Support/LivingWorld")
 	var xdg := OS.get_environment("XDG_DATA_HOME")
@@ -27,7 +32,8 @@ static func dll_path() -> String:
 
 
 static func dotnet_path() -> String:
-	var home_dotnet := OS.get_environment("HOME").path_join(".dotnet/dotnet")
+	var home := OS.get_environment("HOME") if OS.get_environment("HOME") != "" else OS.get_environment("USERPROFILE")
+	var home_dotnet := home.replace("\\", "/").path_join(".dotnet/dotnet" + (".exe" if OS.get_name() == "Windows" else ""))
 	for candidate in DOTNET_PATHS + [home_dotnet]:
 		if FileAccess.file_exists(candidate):
 			return candidate
@@ -96,11 +102,37 @@ func running() -> bool:
 	return pid > 0 and OS.is_process_running(pid)
 
 
-## Ao sair do jogo: encerra só o processo que este cliente criou (SIGTERM: a API fecha o banco direito).
+## Ao sair do jogo: encerra só o processo que este cliente criou (SIGTERM: a API fecha o banco direito). No Windows não há
+## SIGTERM para um processo de console (OS.kill encerra na hora), então grava o mundo antes.
 func stop() -> void:
 	if running():
 		if OS.get_name() != "Windows" and FileAccess.file_exists("/bin/kill"):
 			OS.execute("/bin/kill", ["-TERM", str(pid)])
 		else:
+			save_now(port)
 			OS.kill(pid)
 	pid = -1
+
+
+## `POST /world/save` síncrono (o jogo está fechando: não há frame para esperar uma HTTPRequest). Falha = segue fechando.
+static func save_now(p_port: int) -> bool:
+	if p_port <= 0:
+		return false
+	var http := HTTPClient.new()
+	if http.connect_to_host("127.0.0.1", p_port) != OK:
+		return false
+	var deadline := Time.get_ticks_msec() + SAVE_TIMEOUT_MS
+	var requested := false
+	while Time.get_ticks_msec() < deadline:
+		http.poll()
+		var status := http.get_status()
+		if status == HTTPClient.STATUS_CONNECTED and not requested:
+			if http.request(HTTPClient.METHOD_POST, "/world/save", ["Content-Length: 0"]) != OK:
+				return false
+			requested = true
+		elif status == HTTPClient.STATUS_BODY or (requested and status == HTTPClient.STATUS_CONNECTED):
+			return http.get_response_code() == 200
+		elif status not in [HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING, HTTPClient.STATUS_REQUESTING, HTTPClient.STATUS_CONNECTED]:
+			return false
+		OS.delay_msec(10)
+	return false

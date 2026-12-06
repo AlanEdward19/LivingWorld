@@ -460,9 +460,30 @@ func test_muted_ambience_produces_no_audio() -> void:
 	var ambience := Ambience.new()
 	tree.root.add_child(ambience)
 	ambience.set_muted(true)
-	var before: float = ambience._noise
+	ambience._chirp_timer = 0.0 # um pio estaria na hora
 	ambience._process(0.5)
-	eq(ambience._noise, before, "mudo não gera nenhuma amostra")
+	check(ambience._player.volume_db <= -70.0, "mudo: o vento fica sem volume")
+	eq(ambience._chirp.playing, false, "mudo não dispara pio")
+	ambience.queue_free()
+
+
+func test_ambience_wind_loops_and_chirps_follow_the_daylight() -> void:
+	var Ambience := preload("res://Scenes/ambience.gd")
+	eq(Ambience.wind_stream().loop_mode, AudioStreamWAV.LOOP_FORWARD, "vento em laço, sem gerador de amostras por frame")
+	check(Ambience.wind_stream() == Ambience.wind_stream(), "sintetizado uma vez e compartilhado")
+	var ambience := Ambience.new()
+	tree.root.add_child(ambience)
+	ambience.set_daylight(0.0)
+	ambience._process(0.01)
+	var night_db: float = ambience._player.volume_db
+	ambience.set_daylight(1.0)
+	ambience._process(0.01)
+	check(night_db > ambience._player.volume_db, "o vento é mais alto à noite (%s > %s dB)" % [night_db, ambience._player.volume_db])
+	ambience.period_fade = 1.0
+	ambience._chirp_timer = 0.0
+	ambience._process(0.01)
+	eq(ambience._chirp.playing, true, "de dia, pio de pássaro")
+	check(ambience._chirp.pitch_scale >= 0.8 and ambience._chirp.pitch_scale <= 1.4, "pássaro na faixa 2,4–4,2 kHz: %s" % ambience._chirp.pitch_scale)
 	ambience.queue_free()
 
 
@@ -507,6 +528,10 @@ func test_click_near_an_npc_selects_it_over_the_building_behind() -> void:
 	var app := App.new()
 	tree.root.add_child(app)
 	var fake := FakeTransport.new()
+	# Sem o snapshot do mundo o `start` tenta assinar de novo para sempre (pendurava rodando esta suíte sozinha).
+	fake.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
+		"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")})
 	await app.start(fake, false)
 	var actor := NpcActor.new()
 	app.world_view.add_child(actor)
