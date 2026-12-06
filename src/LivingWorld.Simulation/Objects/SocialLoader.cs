@@ -133,9 +133,20 @@ public static class SocialLoader
             retry = new VisitRetry(after, tries, until, memory, maxAge);
         }
 
+        List<string>? cannot = null;
+        if (o["cannotAnswer"] is JsonArray ca)
+        {
+            cannot = [];
+            foreach (var item in ca)
+            {
+                if (item is not JsonValue cv || !cv.TryGetValue(out string? useId) || string.IsNullOrWhiteSpace(useId) || useId.Length > 40) return Result<VisitRules>.Fail($"{at}.cannotAnswer: lista de ids de uso (texto de até 40 caracteres)");
+                cannot.Add(useId);
+            }
+        }
+
         return Result<VisitRules>.Ok(new VisitRules(from, to, need, Opt(o["needBelow"], 75), Opt(o["minMood"], 0), Math.Max(0, (int)Opt(o["cooldownHours"], 20)),
             Math.Clamp(Opt(o["maxDistanceM"], 45), 1, 500), Math.Clamp(Opt(o["answerReachM"], 12), 1, 100), Math.Clamp((int)Opt(o["ringWaitMin"], 4), 1, 60), Math.Clamp((int)Opt(o["answerSec"], 12), 1, 600),
-            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry, o["partnerAnswers"] is JsonValue pa && pa.TryGetValue(out bool partner) && partner));
+            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry, o["partnerAnswers"] is JsonValue pa && pa.TryGetValue(out bool partner) && partner, cannot));
     }
 
     private static Result<SocialRules> ParseRules(JsonNode? node, Func<string, bool> knownNeed)

@@ -61,3 +61,6 @@ Capturas e logs: `.../scratchpad/play/playtest-14/` (`shots/`, `poll-live.jsonl`
 
 ## Próxima rodada proposta
 (1) Faixa `Sleep` da rotina respeita sono descansado (levantar ou ficar deitado, sem ioiô; mexe no mundo grande); (2) `partnerAnswers` com o cônjuge ocupado em conversa; (3) passo de captura para passagem estreita e a câmera ali; (4) casal conduzido por livre-arbítrio espera o outro na refeição; (5) teste do hash dos prédios no abandono por outro caminho.
+
+## Feito na rodada 16 (#280, AD-254)
+(1) `DayPlan.wake`: dormita no escuro perto da hora de levantar, ou se levanta quieta; histerese `reBedBelow` (ioiô de 346-442 voltas à cama em 8 dias a 2-3, lanches das 00-04h 9-20 a 0). (2) `cannotAnswer` + `Visits.Excuse`: o cônjuge ocupado atende, jogador ou NPC. (3) `CriticalNeeds.FreeBody`: o corpo livre sente a janela da refeição. (4) `until:D HH:MM` guarda os minutos (`DevSteps.split_step`); "E Sofá" ao lado da cama: a peça sob os pés vence a mira longe (`AIM_UNDER_WINS`); passo `passage:x,y,arq.png` (captura da passagem estreita; **não rodado ao vivo**, sem janela Godot nesta rodada). O teste do `Buyer` ganhou a versão da planta, mas **ainda não discrimina** o `Touch` (a versão sobe por outro caminho): continua fraco.

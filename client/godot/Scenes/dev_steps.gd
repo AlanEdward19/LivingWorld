@@ -100,10 +100,17 @@ static var auto_close_s := 0.0 ## playtest 14: `autoclose:S` o `until` fecha a r
 static var keep_speed := 0 ## playtest 9: `keepspeed:300` faz o `until` reapertar a velocidade quando o motor a desce a 1× (alarme, campainha...), como o jogador reaperta
 
 
+## #280: `nome:argumento`; o argumento é TUDO depois do primeiro ":" (`until:2 07:30` perdia os minutos com get_slice e virava 07:00).
+static func split_step(step: String) -> Array:
+	var cut := step.find(":")
+	return [step, ""] if cut < 0 else [step.substr(0, cut), step.substr(cut + 1)]
+
+
 static func run(app: Node, steps: Array) -> void:
 	for step in steps:
-		var name: String = step.get_slice(":", 0)
-		var arg: String = step.get_slice(":", 1) if ":" in step else ""
+		var parsed := split_step(step)
+		var name: String = parsed[0]
+		var arg: String = parsed[1]
 		match name:
 			"wait":
 				await app.get_tree().create_timer(float(arg)).timeout
@@ -1175,6 +1182,15 @@ static func run(app: Node, steps: Array) -> void:
 				w_release.pressed = false
 				Input.parse_input_event(w_release)
 				print("walkto: fine=", app.player_hud.fine, " em ", snappedf(spent, 0.1), " s")
+			"passage": # #280: só captura: `passage:x,y,arquivo.png` anda até a passagem (porta, corredor estreito), espera a câmera assentar e imprime o braço dela contra o livre (a mola encurta o braço onde há parede) e grava o PNG
+				var pspec := arg.split(",")
+				await run(app, ["walkto:%s,%s" % [pspec[0], pspec[1]], "wait:2"])
+				var free_arm: float = app.rig.third_distance() * app.rig.third_scale
+				print("passage: braço=", snappedf(app.rig.arm, 0.001), " livre=", snappedf(free_arm, 0.001), " (", snappedf(100.0 * app.rig.arm / maxf(free_arm, 0.001), 1.0), "%) mínimo=", snappedf(app.rig.min_arm(), 0.001), " fine=", app.player_hud.fine)
+				if pspec.size() > 2:
+					await RenderingServer.frame_post_draw
+					app.get_viewport().get_texture().get_image().save_png(pspec[2])
+					print("shot ", pspec[2])
 			"offers": # #246: imprime as ofertas completas do motor (verbo, usos) para o texto `arg`
 				for entry in await app.player_hud._reach_entries():
 					if arg == "" or arg.to_lower() in String(entry.text).to_lower():

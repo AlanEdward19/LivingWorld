@@ -77,6 +77,21 @@ public static class HomePlanLoader
             anticipate = new PlanAnticipate((int)lead, map);
         }
 
+        PlanWake? wake = null;
+        if (o["wake"] is { } wkNode)
+        {
+            if (wkNode is not JsonObject wk || !Number(wk["reBedBelow"], out var reBed) || reBed is < 0 or > 100 || !Number(wk["dozeWithinMin"], out var doze) || doze is < 0 or > 480)
+                return Fail($"{Root}.wake: {{reBedBelow 0-100 (o sono abaixo do qual volta à cama), dozeWithinMin 0-480 (quanto antes da hora de levantar ainda dormita deitado), dozeInDark?, shiftMin?, traits?}}");
+            bool inDark = wk["dozeInDark"] is not JsonValue dv || !dv.TryGetValue(out bool dark) || dark;
+            double wshift = 0;
+            if (wk["shiftMin"] is not null && (!Number(wk["shiftMin"], out wshift) || wshift is < 0 or > 240)) return Fail($"{Root}.wake.shiftMin: minutos de 0 a 240");
+            double prep = 0;
+            if (wk["prepMin"] is not null && (!Number(wk["prepMin"], out prep) || prep is < 0 or > 240)) return Fail($"{Root}.wake.prepMin: minutos de 0 a 240");
+            var wtraits = Traits(wk["traits"], $"{Root}.wake.traits", out var wakeError);
+            if (wakeError is not null) return Fail(wakeError);
+            wake = new PlanWake(reBed, (int)doze, inDark, (int)wshift, wtraits, (int)prep);
+        }
+
         var marks = new List<PlanMark>();
         if (o["marks"] is { } mkNode)
         {
@@ -184,7 +199,7 @@ public static class HomePlanLoader
                 else texts[key] = phrase;
         }
 
-        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts, pastimes, marks.Count == 0 ? null : marks, (int)togetherWindow));
+        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts, pastimes, marks.Count == 0 ? null : marks, (int)togetherWindow, wake));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>

@@ -1578,6 +1578,7 @@
  "DayPlan": {
   "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333, "togetherWindowMin": 15,
   "careDuring": ["Work"],
+  "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
    "checkMin": 10, "from": 8.5, "to": 19.5, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,

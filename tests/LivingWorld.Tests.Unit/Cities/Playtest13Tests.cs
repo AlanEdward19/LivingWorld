@@ -179,7 +179,9 @@ public class Playtest13Tests
 
         long slept = Now(world);
         while (Now(world) < stop && marina.CurrentAction == ActionType.Sleep) clock.Tick(world, 60_000);
-        return ((Now(world) - slept) / (double)WorldMillis.PerHour, MoodMechanic.Moments(world, marina, Now(world)).Any(m => m.Id == "good-bed"));
+        // #280: a pessoa acorda no SEU horário (dormita no escuro até ele, `DayPlan.wake`), não depois de N horas: a noite mede-se da mesma referência (22:00), senão a hora em que cada uma se deitou (22:04 contra 22:38 nesta semente) vira diferença de "noite"
+        double wakeHour = Now(world) / (double)WorldMillis.PerHour % 24;
+        return (((wakeHour - 22) % 24 + 24) % 24, MoodMechanic.Moments(world, marina, Now(world)).Any(m => m.Id == "good-bed"));
     }
 
     [Fact]

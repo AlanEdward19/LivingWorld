@@ -41,13 +41,15 @@ public sealed record SocialRules(
 /// quem mora a até <c>MaxDistanceM</c> (porta a porta), onde há alguém em casa e a última conversa do par tem mais de <c>CooldownHours</c>: a chance por sondagem é <c>Want</c> (termos como os da aceitação, mais <c>mine.affection|trust</c>, o
 /// que o visitante sente). Chegando, toca a campainha: o morador (o jogador, por <c>RingWaitMin</c> minutos, se está em casa ou a até <c>AnswerReachM</c> da porta, ou o NPC, depois de <c>AnswerSec</c> segundos) recebe pela chance <c>Welcome</c> ou manda embora. Recebido, fica
 /// <c>StayMin</c> minutos e começa <c>StayInteraction</c>. Efeitos: <c>Welcomed</c>, <c>FirstImpression</c> (soma na primeira vez do par), <c>TurnedAway</c>, <c>Ignored</c>, <c>Dismissed</c> (o morador manda embora quem já entrou; sem ele vale <c>TurnedAway</c>). <c>MinMood</c>: humor mínimo para sair.
+/// <c>CannotAnswer</c> (#280): os usos do catálogo (id de uso: <c>shower</c>, <c>toilet</c>...) em que ninguém atende a campainha; qualquer outra coisa (conversa, TV, sofá, louça) é interrompível: quem está ocupada com ela levanta e atende, o jogador (oferta) e o NPC pela mesma regra; o NPC ocupado interrompe o que fazia ao aceitar a visita.
 /// <c>PartnerAnswers</c> (#279): acabada a espera do jogador sem ele atender, quem mais está acordado em casa (o cônjuge) atende a porta em vez de o visitante ir embora sem resposta. <c>Texts</c>: as frases (<c>doorbell</c>, <c>receive</c>, <c>send</c>, <c>ring</c>, <c>entered</c>, <c>left</c>, <c>gaveUp</c>, <c>welcomedAt</c>, <c>turnedAt</c>, <c>noOne</c>), com <c>{actor}</c> (quem visita) e <c>{target}</c>.</summary>
 public sealed record VisitRules(
     int FromHour, int ToHour, string Need, double NeedBelow, double MinMood, int CooldownHours, double MaxDistanceM, double AnswerReachM, int RingWaitMin, int AnswerSec, int StayMin, string StayInteraction,
     SocialAccept Want, SocialAccept Welcome, SocialEffects Welcomed, SocialEffects FirstImpression, SocialEffects TurnedAway, SocialEffects Ignored,
     IReadOnlyDictionary<string, string> Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialEffects? Dismissed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRetry? Retry = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PartnerAnswers = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PartnerAnswers = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CannotAnswer = null);
 
 /// <summary>#277: o vizinho com intenção persistente. Quem tocou e não foi atendido (ou foi recusado por um motivo passageiro) não "some": guarda a intenção e o porquê, tenta de novo <c>AfterMin</c> minutos depois (a cada
 /// vez que ninguém atende), no máximo <c>MaxTries</c> vezes no dia e sem passar de <c>UntilHour</c>; vencido o prazo desiste, lembrando o motivo por <c>MemoryHours</c> (o par não se visita de novo antes disso).</summary>

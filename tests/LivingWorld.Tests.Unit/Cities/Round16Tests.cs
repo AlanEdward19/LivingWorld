@@ -1,0 +1,133 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+using static LivingWorld.Tests.Unit.Cities.Playtest16Tests;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#280 (rodada 16 do épico #246): o sono de madrugada, a porta atendida por quem está ocupado, o corpo livre que come com o cônjuge e os P2 do 14º teste de jogo.</summary>
+public class Round16Tests
+{
+    // --- P1.3: o corpo sob livre-arbítrio espera/junta-se ao cônjuge na refeição ---
+
+    [Fact]
+    public void A_body_under_free_will_joins_the_spouse_who_just_sat_down_to_dinner_before_its_own_window_but_a_commanded_body_does_not()
+    {
+        var run = Couple(body: true, 7, 275);
+        var (world, plan) = (run.World, HomePlan.Of(run.World)!);
+        var dinner = plan.Habits.Single(h => h.Id == "dinner");
+        int joined = 0;
+        Measure(run, 5, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            long day = now / (24L * WorldMillis.PerHour);
+            var (from, to) = HomePlan.Window(w, run.Marina, plan, dinner, day);
+            if (now % (5 * 60_000L) != 0 || now >= from || now < from - dinner.JoinEarlyMin * 60_000L + 60_000L || !BothHome(w, run.Marina, run.Rafael)) return;
+            if (w.Careers!.HabitDoneOf(run.Marina.Id.Value, "dinner") is { } mine && mine.Day == day) return;
+            if (w.Careers.HabitDoneOf(run.Rafael.Id.Value, "dinner") is { } his && his.Day == day) return;
+            if (run.Marina.ControlledAction is not null and not ActionType.Idle) return; // só o corpo livre (sem ordem do jogador)
+            w.CareersLedger().MarkHabitDone(run.Rafael.Id.Value, "dinner", day, now - 5 * 60_000L); // ele acabou de se sentar
+            var free = HomePlan.PressureOn(w, run.Marina, "hunger", now);
+            var before = run.Marina.ControlledAction;
+            run.Marina.SetControlledAction(ActionType.Work); // uma ordem do jogador vence o plano
+            var commanded = HomePlan.PressureOn(w, run.Marina, "hunger", now);
+            run.Marina.SetControlledAction(before);
+            w.Careers!.HabitsDone!.RemoveAll(d => d.Npc == run.Rafael.Id.Value && d.Habit == "dinner");
+            Assert.Null(commanded);
+            Assert.True(free is { Habit.Id: "dinner" }, "o corpo livre deveria sentir a hora da refeição junto do cônjuge");
+            joined++;
+        });
+        Assert.True(joined >= 1, "nunca houve o casal em casa com a janela da Marina ainda fechada");
+    }
+
+    // --- P1.1: o sono de madrugada ---
+
+    /// <summary>Por pessoa e por noite (00:00 a 07:00): as vezes em que voltou a Dormir depois de já ter acordado na mesma noite (ioiô) e as refeições/lanches feitos entre 00:00 e 04:00; mais a pior saúde e o sono às 06:00.</summary>
+    internal sealed record NightStats(int ReBeds, int NightSnacks, int Nights, int MinHealth, double MeanSleepAt6, int AsleepAt3);
+
+    internal static NightStats Nights(Run run, int days)
+    {
+        var world = run.World;
+        long stop = world.CurrentDate.TotalMilliseconds + days * 24L * WorldMillis.PerHour;
+        var last = new Dictionary<long, ActionType>();
+        var wokeThisNight = new HashSet<long>();
+        int reBeds = 0, snacks = 0, minHealth = 100, sleeping3 = 0, samples3 = 0;
+        double sleepSum = 0; int sleepCount = 0; long lastDay = -1;
+        while (world.CurrentDate.TotalMilliseconds < stop)
+        {
+            run.Host.Cycle(run.Service);
+            long now = world.CurrentDate.TotalMilliseconds;
+            long hour = now / WorldMillis.PerHour % 24, day = now / (24L * WorldMillis.PerHour);
+            if (day != lastDay) { wokeThisNight.Clear(); lastDay = day; }
+            foreach (var npc in world.Npcs)
+            {
+                if (!npc.IsAlive) continue;
+                minHealth = Math.Min(minHealth, npc.Health);
+                var action = npc.CurrentAction ?? ActionType.Idle;
+                if (last.TryGetValue(npc.Id.Value, out var before) && before != action && day >= 1 && hour is >= 0 and < 7)
+                {
+                    if (before == ActionType.Sleep) wokeThisNight.Add(npc.Id.Value);
+                    else if (action == ActionType.Sleep && wokeThisNight.Contains(npc.Id.Value)) reBeds++;
+                    if (action == ActionType.Eat && hour < 4) snacks++;
+                }
+
+                last[npc.Id.Value] = action;
+                if (day >= 1 && hour == 3 && now % WorldMillis.PerHour < 5 * 60_000L) { samples3++; if (action == ActionType.Sleep) sleeping3++; }
+                if (day >= 1 && hour == 6 && now % WorldMillis.PerHour < 5 * 60_000L) { sleepSum += npc.SleepAt(world.CurrentDate.TotalHours); sleepCount++; }
+            }
+        }
+
+        return new NightStats(reBeds, snacks, (int)Math.Max(1, days - 1), minHealth, sleepCount == 0 ? 0 : sleepSum / sleepCount, samples3 == 0 ? 0 : 100 * sleeping3 / samples3);
+    }
+
+    /// <summary>O plano do catálogo com o ajuste de <paramref name="edit"/>, posto no cenário.</summary>
+    private static Action<JsonObject> Plan(Action<JsonObject> edit) => root =>
+    {
+        var all = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
+        var plan = JsonNode.Parse(all["DayPlan"]!.ToJsonString())!.AsObject();
+        edit(plan);
+        root["DayPlan"] = plan;
+    };
+
+    private static readonly Action<JsonObject> WithoutWake = Plan(plan => plan.Remove("wake"));
+
+    private static readonly Action<JsonObject> GetsUp = Plan(plan => plan["wake"]!["dozeWithinMin"] = 0);
+
+    [Theory]
+    [InlineData(277UL)]
+    [InlineData(279UL)]
+    public void A_person_who_wakes_rested_before_dawn_stays_in_bed_or_gets_up_but_never_flips_between_sleep_and_idle_every_ten_minutes(ulong seed)
+    {
+        var yoYo = Nights(Couple(body: false, startHour: 5, seed: seed, edit: WithoutWake), 8); // o controle: sem o bloco `wake` o ioiô do 14º teste
+        var dozes = Nights(Couple(body: false, startHour: 5, seed: seed), 8); // o dado de hoje: deitada até a hora de levantar, no escuro
+        var gets = Nights(Couple(body: false, startHour: 5, seed: seed, edit: GetsUp), 8); // outra decisão do mesmo dado: sem tempo de cochilo ela se levanta quieta
+        Assert.True(yoYo.ReBeds >= 100, $"o controle deveria mostrar o ioiô ({yoYo.ReBeds} voltas à cama)");
+        Assert.True(dozes.ReBeds <= 7 && gets.ReBeds <= 25, // quem se levanta pode se cansar de verdade (sono abaixo do dado) horas depois e voltar à cama uma vez: não é o ioiô de 10 em 10 minutos
+             $"voltas à cama: dormitando {dozes.ReBeds}, levantando {gets.ReBeds} (controle {yoYo.ReBeds})");
+        Assert.Equal(0, dozes.NightSnacks); // ninguém sai da cama para o lanche das 03:00
+        Assert.True(dozes.AsleepAt3 == 100, $"de madrugada todos seguem deitados: {dozes.AsleepAt3}%");
+        Assert.True(gets.AsleepAt3 < dozes.AsleepAt3, "o outro ramo do dado levanta quem acordou descansado antes das 03:00");
+        Assert.True(dozes.MeanSleepAt6 >= 95 && dozes.MeanSleepAt6 >= yoYo.MeanSleepAt6 - 3, $"às 06:00 ninguém acorda cansado (o controle sobe a cama de 10 em 10 min, a pessoa dormitando fica ~1 ponto abaixo): {dozes.MeanSleepAt6:F1} contra {yoYo.MeanSleepAt6:F1}");
+        Assert.True(dozes.MinHealth >= yoYo.MinHealth, $"a saúde não piora: {dozes.MinHealth} contra {yoYo.MinHealth}");
+    }
+
+    /// <summary>Medida emparelhada para o AD-254 (<c>LW_ROUND16_MEASURE=1</c>): o mesmo mundo com e sem o bloco `wake`, 5 sementes, 8 dias.</summary>
+    [Fact]
+    public void Measure_the_nights_with_and_without_the_wake_block()
+    {
+        if (Environment.GetEnvironmentVariable("LW_ROUND16_MEASURE") != "1") return;
+        foreach (ulong seed in new ulong[] { 277, 278, 279, 280, 281 })
+            foreach (var (name, edit) in new (string, Action<JsonObject>?)[] { ("antes", WithoutWake), ("depois", null) })
+            {
+                var stats = Nights(Couple(body: false, startHour: 5, seed: seed, edit: edit), 8);
+                Console.WriteLine($"MEASURE {name} seed={seed} voltasACama={stats.ReBeds} lanchesDeMadrugada={stats.NightSnacks} noites={stats.Nights} saudeMinima={stats.MinHealth} sonoAs06={stats.MeanSleepAt6:F1} deitadosAs03={stats.AsleepAt3}%");
+            }
+    }
+
+    private static bool BothHome(WorldState world, Npc a, Npc b) =>
+        CriticalNeeds.AtHomeNow(world, a) && CriticalNeeds.AtHomeNow(world, b) && a.CurrentAction != ActionType.Sleep && b.CurrentAction != ActionType.Sleep;
+}

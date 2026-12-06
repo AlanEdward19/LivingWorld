@@ -175,10 +175,10 @@ public static class HomePlan
     /// (<see cref="WaitUntilMs"/>, 0 = não espera). Um só cálculo para <see cref="Pressures"/> e <see cref="NextWakeMs"/>: o que acorda é o que pesa.</summary>
     private readonly record struct HabitView(bool Open, double Line, long WaitUntilMs);
 
-    /// <summary>#279: quando a janela do hábito abre para esta pessoa agora (só para quem o motor conduz; o corpo do jogador decide sozinho): a dela, ou até <c>JoinEarlyMin</c> antes dela se o cônjuge em casa acabou de começar a mesma refeição (os dois começam juntos, não um depois do outro).</summary>
+    /// <summary>#279: quando a janela do hábito abre para esta pessoa agora (para quem o motor conduz e o corpo sob livre-arbítrio, #280; o corpo com ordem do jogador decide sozinho): a dela, ou até <c>JoinEarlyMin</c> antes dela se o cônjuge em casa acabou de começar a mesma refeição (os dois começam juntos, não um depois do outro).</summary>
     private static long OpenFrom(WorldState world, Npc npc, NeedPlan plan, PlanHabit habit, long from, long day, long nowMs)
     {
-        if (habit.JoinEarlyMin <= 0 || nowMs >= from || npc.ControllerId is not null || MateAtHome(world, npc) is not { } mate) return from;
+        if (habit.JoinEarlyMin <= 0 || nowMs >= from || npc.ControllerId is not null && !CriticalNeeds.FreeBody(world, npc) || MateAtHome(world, npc) is not { } mate) return from; // #280: o corpo sob livre-arbítrio (sem ordem) junta-se ao cônjuge como quem o motor conduz; o de ordem do jogador decide sozinho
         return world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, plan.TogetherWindowMin)) ? from - Min(habit.JoinEarlyMin) : from;
     }
 
