@@ -114,6 +114,7 @@ public static class HomePlan
             var habit = plan.Habits[hi];
             if (habit.Need != need || DoneOn(world, npc.Id.Value, habit.Id, day)) continue;
             var (from, to) = Windows(world, npc, plan, day)[hi];
+            from = OpenFrom(world, npc, habit, from, day, nowMs);
             if (nowMs < from || nowMs >= to) continue;
             world.CareersLedger().MarkHabitDone(npc.Id.Value, habit.Id, day, nowMs);
             world.CareersChanged();
@@ -159,9 +160,16 @@ public static class HomePlan
     /// (<see cref="WaitUntilMs"/>, 0 = não espera). Um só cálculo para <see cref="Pressures"/> e <see cref="NextWakeMs"/>: o que acorda é o que pesa.</summary>
     private readonly record struct HabitView(bool Open, double Line, long WaitUntilMs);
 
+    /// <summary>#279: quando a janela do hábito abre para esta pessoa agora: a dela, ou até <c>JoinEarlyMin</c> antes dela se o cônjuge em casa acabou de começar a mesma refeição (os dois começam juntos, não um depois do outro).</summary>
+    private static long OpenFrom(WorldState world, Npc npc, PlanHabit habit, long from, long day, long nowMs)
+    {
+        if (habit.JoinEarlyMin <= 0 || nowMs >= from || MateAtHome(world, npc) is not { } mate) return from;
+        return world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, 15)) ? from - Min(habit.JoinEarlyMin) : from;
+    }
+
     private static HabitView ViewOf(WorldState world, Npc npc, NeedPlan plan, PlanHabit habit, (long From, long To) window, long day, long nowMs)
     {
-        if (nowMs < window.From || nowMs >= window.To || DoneOn(world, npc.Id.Value, habit.Id, day)) return default;
+        if (nowMs < OpenFrom(world, npc, habit, window.From, day, nowMs) || nowMs >= window.To || DoneOn(world, npc.Id.Value, habit.Id, day)) return default;
         double line = habit.Below;
         if (habit.Together > 0 || habit.WaitMin > 0)
         {

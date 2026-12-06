@@ -32,11 +32,11 @@ public sealed record PlanPastime(
 /// <summary>Um hábito do dia: na janela <c>From</c>..<c>To</c> (horas, fracionárias) a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> e <b>ainda não cumpriu o hábito hoje</b> (o livro lembra "já almocei hoje";
 /// o nível já diz se acabou de comer, mas não se a fome volta antes do fim da janela). A janela se desloca por pessoa (<c>Traits</c>: peso de cada traço × (traço−50)/50 × <c>ShiftMin</c> minutos; mais um sorteio semeado de até
 /// <c>JitterMin</c> do plano) e no dia de folga (<c>DayOffMin</c> a mais). <c>Together</c>: com o cônjuge em casa que acabou de cumprir o mesmo hábito, a pessoa o acompanha até esse nível a mais (comer junto); <c>WaitMin</c>:
-/// espera até tantos minutos o cônjuge em casa cuja janela do mesmo hábito abre logo (esperar o outro). <c>Name</c> é o que o diário diz.</summary>
+/// espera até tantos minutos o cônjuge em casa cuja janela do mesmo hábito abre logo (esperar o outro). <c>JoinEarlyMin</c> (#279): quem vê o cônjuge começar a refeição se junta mesmo com a janela própria ainda fechada, até tantos minutos antes dela (os dois começam juntos). <c>Name</c> é o que o diário diz.</summary>
 public sealed record PlanHabit(
     string Id, string Name, string Need, double From, double To, double Below, int ShiftMin = 0, int DayOffMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
-    double Together = 0, int WaitMin = 0);
+    double Together = 0, int WaitMin = 0, int JoinEarlyMin = 0);
 
 /// <summary>Antecipação por projeção: até <c>LeadMin</c> minutos antes de sair para o turno a pessoa pergunta, para cada necessidade de <c>Margin</c>, "vou ficar N horas fora: chego à volta com pelo menos esse nível?". O que cai
 /// no turno (a queda da necessidade, o que o cargo dá por hora e as pausas do cargo) vem do dado; a margem é o nível mínimo que a pessoa aceita na volta. Quem projeta abaixo da margem atende a necessidade já, na fila, a mais abaixo primeiro.

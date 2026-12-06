@@ -26,14 +26,15 @@ public static class HomePlanLoader
                     || !Number(h["below"], out var below) || below is < 0 or > 100)
                     return Fail($"{at}: {{id (até 32), name (até 40), need (conhecida), from < to (horas 0 a 24), below 0-100}}");
                 if (habits.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
-                double shift = 0, off = 0, together = 0, wait = 0;
+                double shift = 0, off = 0, together = 0, wait = 0, joinEarly = 0;
                 if (h["shiftMin"] is not null && (!Number(h["shiftMin"], out shift) || shift is < 0 or > 180)) return Fail($"{at}.shiftMin: minutos de 0 a 180");
                 if (h["dayOffMin"] is not null && (!Number(h["dayOffMin"], out off) || off is < 0 or > 360)) return Fail($"{at}.dayOffMin: minutos de 0 a 360");
                 if (h["together"] is not null && (!Number(h["together"], out together) || together is < 0 or > 50)) return Fail($"{at}.together: pontos de 0 a 50");
+                if (h["joinEarlyMin"] is not null && (!Number(h["joinEarlyMin"], out joinEarly) || joinEarly is < 0 or > 240)) return Fail($"{at}.joinEarlyMin: minutos de 0 a 240");
                 if (h["waitMin"] is not null && (!Number(h["waitMin"], out wait) || wait is < 0 or > 180)) return Fail($"{at}.waitMin: minutos de 0 a 180");
                 var traits = Traits(h["traits"], $"{at}.traits", out var error);
                 if (error is not null) return Fail(error);
-                habits.Add(new PlanHabit(id, name, need, from, to, below, (int)shift, (int)off, traits, together, (int)wait));
+                habits.Add(new PlanHabit(id, name, need, from, to, below, (int)shift, (int)off, traits, together, (int)wait, (int)joinEarly));
             }
 
         double jitter = 0, habitRetry = 20, dayShare = 0.3333;
