@@ -148,6 +148,13 @@ public sealed class GoalBought
     public long Day { get; set; }
 }
 
+/// <summary>#279 (15c): até que instante o turno comum de <see cref="Npc"/> já foi pago (a hora cheia e o fim do turno não pagam duas vezes o mesmo pedaço, qualquer que seja a ordem dos sistemas).</summary>
+public sealed class PlainPaid
+{
+    public long Npc { get; set; }
+    public long UntilMs { get; set; }
+}
+
 /// <summary>#279 (15c): uma marca ligada na casa <see cref="Building"/> (a louça na pia, do bloco <c>DayPlan.marks</c>): estado da casa, não da pessoa; não vence sozinho.</summary>
 public sealed class HomeMark
 {
@@ -203,6 +210,27 @@ public sealed class CareerLedger
     /// <summary>#279 (15c): as marcas ligadas nas casas (em ordem de casa e id). Nulo até a primeira; volta a nulo quando a última se apaga.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<HomeMark>? HomeMarks { get; set; }
+
+    /// <summary>#279 (15c): o turno comum pago até aqui, por pessoa (em ordem de pessoa). Nulo até o primeiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PlainPaid>? PlainPaids { get; set; }
+
+    public long PlainPaidUntil(long npc)
+    {
+        if (PlainPaids is not { } list) return 0;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Npc == npc) return list[i].UntilMs;
+        return 0;
+    }
+
+    public void SetPlainPaid(long npc, long untilMs)
+    {
+        var list = PlainPaids ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Npc < npc) at++;
+        if (at < list.Count && list[at].Npc == npc) list[at].UntilMs = untilMs;
+        else list.Insert(at, new PlainPaid { Npc = npc, UntilMs = untilMs });
+    }
 
     public bool HomeMarked(long building, string id)
     {

@@ -256,13 +256,16 @@ public static class CareerWork
     }
 
     /// <summary>#279: o turno de quem trabalha sem carreira (o <c>Work</c> da rotina do motor, com empregador mas sem <see cref="CareerJob"/>) tem a vida do dado <c>Careers.plainShift</c>: hora a hora (o sistema roda na hora cheia) os
-    /// <c>AwayEffects</c> da última hora de trabalho e as pausas cujo instante (a chegada ao posto + <c>AfterHours</c>) caiu nela. Sem estado: o turno é a ação <c>Work</c> em curso (<see cref="Npc.ActionStartedAtMs"/>); quem não a fez
+    /// <c>AwayEffects</c> da última hora de trabalho e as pausas cujo instante (a chegada ao posto + <c>AfterHours</c>) caiu nela. O turno é a ação <c>Work</c> em curso (<see cref="Npc.ActionStartedAtMs"/>); quem não a fez
     /// uma hora inteira recebe só o que fez. Só quem tem catálogo de necessidades (o sandbox) paga.</summary>
     public static void ApplyPlain(WorldState world, Npc npc, PlainShift plain, long nowMs)
     {
         if (npc.CurrentAction != ActionType.Work || npc.Employer is null || npc.ExtraNeeds is null || world.Careers?.JobOf(npc.Id.Value) is not null) return;
-        long start = npc.ActionStartedAtMs, boundary = Math.Max(nowMs - 1, 0) / WorldMillis.PerHour * WorldMillis.PerHour, from = Math.Max(boundary, start); // a última hora cheia já paga: no instante da hora cheia, a hora inteira que acaba; fora dele, o pedaço desde a hora cheia
+        var ledger = world.CareersLedger();
+        long start = npc.ActionStartedAtMs, boundary = Math.Max(Math.Max(nowMs - 1, 0) / WorldMillis.PerHour * WorldMillis.PerHour, ledger.PlainPaidUntil(npc.Id.Value)), from = Math.Max(boundary, start); // a última hora cheia já paga: no instante da hora cheia, a hora inteira que acaba; fora dele, o pedaço desde a hora cheia; o que já foi pago (o fim do turno e a hora cheia no mesmo instante) não se paga de novo
         if (nowMs <= from) return;
+        ledger.SetPlainPaid(npc.Id.Value, nowMs);
+        world.CareersChanged();
         double hours = (nowMs - from) / (double)WorldMillis.PerHour;
         foreach (var effect in plain.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
         foreach (var pause in plain.Breaks)

@@ -209,6 +209,7 @@ public static class CriticalNeeds
             if (!atHome || Serves(action.ToString()) || action == ActionType.Travel && npc.TravelPurpose is { } purpose && Serves("Travel:" + purpose)) return false;
             label = it.Labels?.GetValueOrDefault(action.ToString()) ?? action.ToString();
             interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs);
+            if (action == ActionType.Work) CareerWork.ClosePlain(world, npc, nowMs); // #279 (15c): quem larga o turno comum para se cuidar recebe o pedaço que trabalhou (o que já foi pago não se repete: se a ação voltar, o estado "pago até" cobre)
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
         else return false;

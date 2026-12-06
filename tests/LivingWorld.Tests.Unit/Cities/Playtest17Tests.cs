@@ -271,6 +271,57 @@ public class Playtest17Tests
         Assert.Equal(Math.Abs(plain.AwayEffects.Single(e => e.Need == "social").PerHour * piece), Math.Abs(HomeLife.Value(world, who, "social", now)!.Value - social), 6); // pagou os 20 min desde a hora cheia (sem o conserto: nada)
         Assert.True(HomeLife.Value(world, who, "bladder", now)!.Value > bladder - 5 * piece); // sem pausa repetida: a que caiu antes da hora cheia já foi paga na hora cheia
     }
+    // --- 15c P3: o turno comum pago até aqui é estado: a hora cheia e o fim do turno no mesmo instante não pagam duas vezes ---
+
+    [Fact]
+    public void The_plain_shift_is_paid_once_whichever_system_runs_first_at_the_same_instant()
+    {
+        var run = Couple(body: false, 9, 275);
+        var world = run.World;
+        var who = run.Rafael;
+        var plain = CareerWork.CatalogOf(world)!.Plain!;
+        world.Careers!.RemoveJob(who.Id.Value);
+        who.Hire(world.Workplaces.First().Id);
+        long h = WorldMillis.PerHour;
+        long now = world.CurrentDate.TotalMilliseconds / h * h + h; // no instante da hora cheia
+        who.SetCurrentActionAtMs(ActionType.Work, now - 5 * h);
+        HomeLife.Add(world, who, "social", 50 - HomeLife.Value(world, who, "social", now)!.Value, now);
+        double before = HomeLife.Value(world, who, "social", now)!.Value;
+        CareerWork.ClosePlain(world, who, now); // o fim do turno vê a hora que acaba
+        double once = HomeLife.Value(world, who, "social", now)!.Value;
+        Assert.NotEqual(before, once);
+        CareerWork.ApplyPlain(world, who, plain, now); // e a hora cheia, no mesmo instante, não paga de novo
+        Assert.Equal(once, HomeLife.Value(world, who, "social", now)!.Value, 6);
+    }
+    [Fact]
+    public void Leaving_the_plain_shift_to_take_care_of_oneself_pays_the_piece_already_worked()
+    {
+        var run = Couple(body: false, 9, 275, root =>
+        {
+            var block = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"]!.DeepClone(); // o dado diz que o turno também cede a uma necessidade crítica
+            ((JsonArray)block["interrupt"]!["actions"]!).Add("Work");
+            root["NeedCritical"] = block;
+        });
+        var world = run.World;
+        var who = run.Rafael;
+        var plain = CareerWork.CatalogOf(world)!.Plain!;
+        world.Careers!.RemoveJob(who.Id.Value);
+        who.Hire(world.Workplaces.First().Id);
+        long h = WorldMillis.PerHour;
+        long now = world.CurrentDate.TotalMilliseconds / h * h + 20 * 60_000L;
+        who.SetCurrentActionAtMs(ActionType.Work, now - 40 * 60_000L);
+        HomeLife.Add(world, who, "social", 50 - HomeLife.Value(world, who, "social", now)!.Value, now);
+        HomeLife.Add(world, who, "hunger", 3 - HomeLife.Value(world, who, "hunger", now)!.Value, now);
+        var home = world.FindHousehold(who.Household!.Value)!;
+        home.Deposit(new ResourceType(1), 20);
+        home.Deposit(new ResourceType(3), 20);
+        double before = HomeLife.Value(world, who, "social", now)!.Value;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        Assert.True(CriticalNeeds.InterruptLong(world, ctx, who, now), "a fome crítica no meio do turno interrompe");
+        Assert.NotEqual(ActionType.Work, who.CurrentAction);
+        double paid = Math.Abs(HomeLife.Value(world, who, "social", now)!.Value - before);
+        Assert.Equal(Math.Abs(plain.AwayEffects.Single(e => e.Need == "social").PerHour * (20 / 60.0)), paid, 6); // os 20 min desde a hora cheia, pagos ao largar o turno
+    }
     // --- P2: o passatempo só cede a um comando que vale ---
 
     [Fact]
