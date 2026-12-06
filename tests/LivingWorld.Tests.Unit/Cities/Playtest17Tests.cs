@@ -72,6 +72,35 @@ public class Playtest17Tests
     }
 
     [Fact]
+    public void A_controlled_free_will_body_that_walks_to_the_newspaper_by_own_choice_keeps_its_will_on_arrival_and_applies_after_reading()
+    {
+        var run = Couple(body: true, 12, 275);
+        var world = run.World;
+        world.Careers!.RemoveJob(run.Marina.Id.Value);
+        var building = world.FindBuilding(world.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value)!;
+        int piece = HomeFurniture.Of(building, world.ObjectCatalog!).ToList().FindIndex(p => p.Id == "newspaper");
+        run.Host.SetAccelerated(false); // tempo fino (1:1): o corpo do jogador anda de verdade até a peça, a chegada não é instantânea
+        run.Host.Cycle(run.Service); // o laço assume o ritmo fino
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        Assert.True(ObjectUsage.Begin(world, ctx, run.Marina, building.Id.Value, piece, "search-job").IsSuccess);
+        Assert.True(run.Marina.BodyTask is { Doing: false }, "saiu andando, não chegou na hora");
+        run.Marina.SetBodyTask(run.Marina.BodyTask! with { Auto = true }); // o que o passatempo faz ao escolher o jornal por vontade
+        bool reading = false, readingKeptWill = false;
+        for (int i = 0; i < 20000 && !reading; i++)
+        {
+            run.Host.Cycle(run.Service);
+            if (run.Marina.BodyTask is { Action: ObjectUsage.Action, Use: "search-job", Doing: true } read) { reading = true; readingKeptWill = read.Auto; }
+        }
+
+        Assert.True(reading, "chegou ao jornal");
+        Assert.True(readingKeptWill, "ao chegar na peça o corpo segue por vontade (Auto), não vira leitura mandada");
+        run.Host.SetAccelerated(true);
+        Playtest16Tests.Measure(run, 1, _ => { });
+        var search = world.Careers!.SearchOf(run.Marina.Id.Value);
+        Assert.True(search is { PendingCareer: not null } || world.Careers.JobOf(run.Marina.Id.Value) is not null, "lida por vontade, a vaga leva à candidatura");
+    }
+
+    [Fact]
     public void A_neighbour_who_applies_by_himself_goes_the_same_way_as_the_player_so_he_is_hired_only_inside_the_office_hours_and_after_the_trip()
     {
         var run = Couple(body: false, 7, 275);

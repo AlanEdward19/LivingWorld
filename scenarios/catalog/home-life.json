@@ -1576,7 +1576,7 @@
  },
  "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120},
  "DayPlan": {
-  "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333,
+  "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333, "togetherWindowMin": 15,
   "careDuring": ["Work"],
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {

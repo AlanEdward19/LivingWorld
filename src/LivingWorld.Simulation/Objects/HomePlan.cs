@@ -114,7 +114,7 @@ public static class HomePlan
             var habit = plan.Habits[hi];
             if (habit.Need != need || DoneOn(world, npc.Id.Value, habit.Id, day)) continue;
             var (from, to) = Windows(world, npc, plan, day)[hi];
-            from = OpenFrom(world, npc, habit, from, day, nowMs);
+            from = OpenFrom(world, npc, plan, habit, from, day, nowMs);
             if (nowMs < from || nowMs >= to) continue;
             world.CareersLedger().MarkHabitDone(npc.Id.Value, habit.Id, day, nowMs);
             world.CareersChanged();
@@ -161,22 +161,22 @@ public static class HomePlan
     private readonly record struct HabitView(bool Open, double Line, long WaitUntilMs);
 
     /// <summary>#279: quando a janela do hábito abre para esta pessoa agora (só para quem o motor conduz; o corpo do jogador decide sozinho): a dela, ou até <c>JoinEarlyMin</c> antes dela se o cônjuge em casa acabou de começar a mesma refeição (os dois começam juntos, não um depois do outro).</summary>
-    private static long OpenFrom(WorldState world, Npc npc, PlanHabit habit, long from, long day, long nowMs)
+    private static long OpenFrom(WorldState world, Npc npc, NeedPlan plan, PlanHabit habit, long from, long day, long nowMs)
     {
         if (habit.JoinEarlyMin <= 0 || nowMs >= from || npc.ControllerId is not null || MateAtHome(world, npc) is not { } mate) return from;
-        return world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, 15)) ? from - Min(habit.JoinEarlyMin) : from;
+        return world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, plan.TogetherWindowMin)) ? from - Min(habit.JoinEarlyMin) : from;
     }
 
     private static HabitView ViewOf(WorldState world, Npc npc, NeedPlan plan, PlanHabit habit, (long From, long To) window, long day, long nowMs)
     {
-        if (nowMs < OpenFrom(world, npc, habit, window.From, day, nowMs) || nowMs >= window.To || DoneOn(world, npc.Id.Value, habit.Id, day)) return default;
+        if (nowMs < OpenFrom(world, npc, plan, habit, window.From, day, nowMs) || nowMs >= window.To || DoneOn(world, npc.Id.Value, habit.Id, day)) return default;
         double line = habit.Below;
         if (habit.Together > 0 || habit.WaitMin > 0)
         {
             var mate = MateAtHome(world, npc);
             if (mate is not null)
             {
-                if (habit.Together > 0 && world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, 15))) line += habit.Together; // comer junto
+                if (habit.Together > 0 && world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, plan.TogetherWindowMin))) line += habit.Together; // comer junto
                 else if (habit.WaitMin > 0 && !DoneOn(world, mate.Id.Value, habit.Id, day) && WaitingUntil(world, mate, plan, habit, day, nowMs, npc) is > 0 and var until) return new HabitView(true, line, until); // esperar o outro
             }
         }
@@ -408,7 +408,7 @@ public static class HomePlan
     public static string? Pastime(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (Of(world) is not { Pastimes: { } pt } || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || !CouldPastime(world, npc, pt, nowMs)) return null;
-        if (npc.ControllerId is null && Visits.RetryIsDue(world, npc, nowMs) && Visits.TryDecide(world, ctx, npc)) return pt.Items.FirstOrDefault(i => i.Kind == "visit")?.Name ?? "visitar"; // a intenção já decidida de voltar à casa do vizinho vem antes do sorteio
+        if (npc.ControllerId is null && pt.Items.FirstOrDefault(i => i.Kind == "visit") is { } visit && Visits.RetryIsDue(world, npc, nowMs) && Visits.TryDecide(world, ctx, npc)) return visit.Name ?? visit.Id; // sem passatempo "visit" no dado não há intenção de visita a retomar; // a intenção já decidida de voltar à casa do vizinho vem antes do sorteio
         var pieces = HomeFurniture.Of(home, catalog);
         var options = pastimeBuffer ??= [];
         options.Clear();
