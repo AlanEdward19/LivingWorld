@@ -50,7 +50,7 @@ public sealed record VisitRules(
 
 /// <summary>#277: o vizinho com intenção persistente. Quem tocou e não foi atendido (ou foi recusado por um motivo passageiro) não "some": guarda a intenção e o porquê, tenta de novo <c>AfterMin</c> minutos depois (a cada
 /// vez que ninguém atende), no máximo <c>MaxTries</c> vezes no dia e sem passar de <c>UntilHour</c>; vencido o prazo desiste, lembrando o motivo por <c>MemoryHours</c> (o par não se visita de novo antes disso).</summary>
-public sealed record VisitRetry(int AfterMin, int MaxTries, int UntilHour, int MemoryHours);
+public sealed record VisitRetry(int AfterMin, int MaxTries, int UntilHour, int MemoryHours, int MaxAgeHours = 24);
 
 /// <summary>Uma categoria do menu (amigável, romântica, má...): <c>Name</c> é o que o jogador lê.</summary>
 public sealed record SocialCategory(string Id, string Name);

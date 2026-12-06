@@ -4,69 +4,112 @@ using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Objects;
 
-/// <summary>#277: lê o <c>NeedCritical.plan</c> (hábitos, antecipação, metas de gasto) com o caminho do campo no erro. Referência a necessidade desconhecida recusa o cenário; móvel que a loja não tem fica inerte.</summary>
+/// <summary>#277/#278: lê o bloco <c>DayPlan</c> (hábitos, antecipação, metas de gasto, textos) com o caminho do campo em cada erro: campo de tipo errado, número fora da faixa, necessidade desconhecida e referência a móvel que a loja não tem
+/// recusam o cenário com a mensagem (nada some em silêncio nem estoura). O móvel citado é conferido por <see cref="CheckItems"/> quando o catálogo de compra já está lido.</summary>
 public static class HomePlanLoader
 {
     private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait"];
+    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit"];
+    private const string Root = "DayPlan";
 
     public static Result<NeedPlan?> Parse(JsonNode node, Func<string, bool> knownNeed)
     {
-        if (node is not JsonObject o) return Fail("NeedCritical.plan: precisa ser um objeto");
+        if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto");
         var habits = new List<PlanHabit>();
+        if (o["habits"] is { } habitsNode && habitsNode is not JsonArray) return Fail($"{Root}.habits: precisa ser uma lista");
         if (o["habits"] is JsonArray ha)
             for (int i = 0; i < ha.Count; i++)
             {
-                string at = $"NeedCritical.plan.habits[{i}]";
+                string at = $"{Root}.habits[{i}]";
                 if (ha[i] is not JsonObject h || !Text(h["id"], out var id) || id.Length is 0 or > 32 || !Text(h["name"], out var name) || name.Length is 0 or > 40
                     || !Text(h["need"], out var need) || !knownNeed(need) || !Number(h["from"], out var from) || !Number(h["to"], out var to) || from is < 0 or > 24 || to is < 0 or > 24 || to <= from
                     || !Number(h["below"], out var below) || below is < 0 or > 100)
-                    return Fail($"{at}: {{id, name (até 40), need (conhecida), from < to (horas 0 a 24), below 0-100}}");
-                double shift = 0, off = 0;
+                    return Fail($"{at}: {{id (até 32), name (até 40), need (conhecida), from < to (horas 0 a 24), below 0-100}}");
+                if (habits.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
+                double shift = 0, off = 0, together = 0, wait = 0;
                 if (h["shiftMin"] is not null && (!Number(h["shiftMin"], out shift) || shift is < 0 or > 180)) return Fail($"{at}.shiftMin: minutos de 0 a 180");
                 if (h["dayOffMin"] is not null && (!Number(h["dayOffMin"], out off) || off is < 0 or > 360)) return Fail($"{at}.dayOffMin: minutos de 0 a 360");
+                if (h["together"] is not null && (!Number(h["together"], out together) || together is < 0 or > 50)) return Fail($"{at}.together: pontos de 0 a 50");
+                if (h["waitMin"] is not null && (!Number(h["waitMin"], out wait) || wait is < 0 or > 180)) return Fail($"{at}.waitMin: minutos de 0 a 180");
                 var traits = Traits(h["traits"], $"{at}.traits", out var error);
                 if (error is not null) return Fail(error);
-                habits.Add(new PlanHabit(id, name, need, from, to, below, (int)shift, (int)off, traits));
+                habits.Add(new PlanHabit(id, name, need, from, to, below, (int)shift, (int)off, traits, together, (int)wait));
             }
 
-        double jitter = 0;
-        if (o["jitterMin"] is not null && (!Number(o["jitterMin"], out jitter) || jitter is < 0 or > 120)) return Fail("NeedCritical.plan.jitterMin: minutos de 0 a 120");
+        double jitter = 0, habitRetry = 20, dayShare = 0.3333;
+        if (o["jitterMin"] is not null && (!Number(o["jitterMin"], out jitter) || jitter is < 0 or > 120)) return Fail($"{Root}.jitterMin: minutos de 0 a 120");
+        if (o["habitRetryMin"] is not null && (!Number(o["habitRetryMin"], out habitRetry) || habitRetry is < 1 or > 180)) return Fail($"{Root}.habitRetryMin: minutos de 1 a 180");
+        if (o["dayJitterShare"] is not null && (!Number(o["dayJitterShare"], out dayShare) || dayShare is < 0 or > 1)) return Fail($"{Root}.dayJitterShare: fração de 0 a 1");
 
-        double retry = 0;
-        if (o["retryMin"] is not null && (!Number(o["retryMin"], out retry) || retry is < 0 or > 60)) return Fail("NeedCritical.plan.retryMin: minutos de 0 a 60");
+        // #278 (virada do dia): a janela do hábito tem de caber no dia depois de todos os deslocamentos possíveis (traços, sorteio da pessoa e do dia, folga); assim "hoje" é sempre o dia certo e ninguém precisa olhar ontem ou amanhã
+        double daily = jitter * (1 + dayShare);
+        for (int i = 0; i < habits.Count; i++)
+        {
+            var hb = habits[i];
+            double spread = (hb.Traits?.Values.Sum(Math.Abs) ?? 0) * hb.ShiftMin + daily; // minutos, para os dois lados
+            if (hb.From - spread / 60.0 < 0 || hb.To + (spread + hb.DayOffMin) / 60.0 > 24)
+                return Fail($"{Root}.habits[{i}]: a janela {hb.From}..{hb.To} sai do dia com os deslocamentos (até {spread:F0} min para os dois lados e {hb.DayOffMin} min na folga): encolha shiftMin, traits, jitterMin ou dayOffMin");
+        }
+
+        IReadOnlyList<string>? careDuring = null;
+        if (o["careDuring"] is { } cd)
+        {
+            if (cd is not JsonArray ca) return Fail($"{Root}.careDuring: lista de nomes de ação do motor (Work, Idle...)");
+            var list = new List<string>();
+            foreach (var a in ca)
+                if (!Text(a, out var name) || !Enum.TryParse<LivingWorld.Domain.Behavior.ActionType>(name, out _)) return Fail($"{Root}.careDuring: '{a}' não é ação do motor");
+                else list.Add(name);
+            careDuring = list;
+        }
 
         PlanAnticipate? anticipate = null;
-        if (o["anticipate"] is JsonObject an)
+        if (o["anticipate"] is { } anNode)
         {
-            if (!Number(an["leadMin"], out var lead) || lead is < 5 or > 360 || an["needs"] is not JsonObject needs) return Fail("NeedCritical.plan.anticipate: {leadMin 5-360, needs:{necessidade: nível}}");
+            if (anNode is not JsonObject an || !Number(an["leadMin"], out var lead) || lead is < 5 or > 360 || an["margin"] is not JsonObject margins)
+                return Fail($"{Root}.anticipate: {{leadMin 5-360, margin:{{necessidade: nível mínimo na volta}}}}");
             var map = new Dictionary<string, double>();
-            foreach (var (key, value) in needs)
-                if (!knownNeed(key) || !Number(value, out var level) || level is < 0 or > 100) return Fail($"NeedCritical.plan.anticipate.needs.{key}: necessidade conhecida com nível de 0 a 100");
+            foreach (var (key, value) in margins)
+                if (!knownNeed(key) || !Number(value, out var level) || level is < 0 or > 100) return Fail($"{Root}.anticipate.margin.{key}: necessidade conhecida com nível de 0 a 100");
                 else map[key] = level;
             anticipate = new PlanAnticipate((int)lead, map);
         }
 
         PlanGoals? goals = null;
-        if (o["goals"] is JsonObject go)
+        if (o["goals"] is { } goNode)
         {
-            if (!Number(go["checkHour"], out var hour) || hour is < 0 or > 23 || !Number(go["reserve"], out var reserve) || reserve < 0 || go["items"] is not JsonArray ia) return Fail("NeedCritical.plan.goals: {checkHour 0-23, reserve >= 0, maxPending, items[]}");
-            double pending = 1;
-            if (go["maxPending"] is not null && (!Number(go["maxPending"], out pending) || pending is < 1 or > 10)) return Fail("NeedCritical.plan.goals.maxPending: de 1 a 10");
+            if (goNode is not JsonObject go || !Number(go["checkHour"], out var hour) || hour is < 0 or > 23 || !Number(go["reserve"], out var reserve) || reserve < 0 || go["items"] is not JsonArray ia)
+                return Fail($"{Root}.goals: {{checkHour 0-23, reserve >= 0 (a folga além das contas), items[]}}");
+            double pending = 1, window = 2, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
+            if (!Opt(go, "maxPending", 1, 10, ref pending, $"{Root}.goals.maxPending: de 1 a 10", out var e1)) return Fail(e1!);
+            if (!Opt(go, "windowHours", 1, 12, ref window, $"{Root}.goals.windowHours: de 1 a 12", out var e2)) return Fail(e2!);
+            if (!Opt(go, "recheckMin", 1, 240, ref recheck, $"{Root}.goals.recheckMin: minutos de 1 a 240", out var e3)) return Fail(e3!);
+            if (!Opt(go, "shopRecheckMin", 1, 720, ref shopRecheck, $"{Root}.goals.shopRecheckMin: minutos de 1 a 720", out var e4)) return Fail(e4!);
+            if (!Opt(go, "placeMin", 1, 240, ref place, $"{Root}.goals.placeMin: minutos de 1 a 240", out var e5)) return Fail(e5!);
+            if (!Opt(go, "placeRetryMin", 1, 720, ref placeRetry, $"{Root}.goals.placeRetryMin: minutos de 1 a 720", out var e6)) return Fail(e6!);
+            if (!Opt(go, "minAgeYears", 0, 120, ref minAge, $"{Root}.goals.minAgeYears: anos de 0 a 120", out var e7)) return Fail(e7!);
+            if (!Opt(go, "traitScale", 0, 1000, ref scale, $"{Root}.goals.traitScale: pontos de 0 a 1000", out var e8)) return Fail(e8!);
+            if (!Opt(go, "billsAheadDays", 0, 60, ref ahead, $"{Root}.goals.billsAheadDays: dias de 0 a 60", out var e9)) return Fail(e9!);
             var items = new List<PlanGoal>();
             for (int i = 0; i < ia.Count; i++)
             {
-                string at = $"NeedCritical.plan.goals.items[{i}]";
+                string at = $"{Root}.goals.items[{i}]";
                 if (ia[i] is not JsonObject g || !Text(g["id"], out var id) || id.Length is 0 or > 32 || !Text(g["buy"], out var buy) || buy.Length == 0 || !Text(g["reason"], out var reason) || reason.Length is 0 or > 160
                     || !Number(g["chance"], out var chance) || chance is < 0 or > 100 || g["when"] is not JsonArray wa)
-                    return Fail($"{at}: {{id, buy (móvel da loja), reason (até 160), chance 0-100, when[]}}");
+                    return Fail($"{at}: {{id (até 32), buy (móvel da loja), reason (até 160), chance 0-100, when[]}}");
+                if (items.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
                 var clauses = new List<PlanClause>();
                 for (int c = 0; c < wa.Count; c++)
                 {
                     string cat = $"{at}.when[{c}]";
                     if (wa[c] is not JsonObject co || !Text(co["kind"], out var kind) || !ClauseKinds.Contains(kind)) return Fail($"{cat}.kind: {string.Join("|", ClauseKinds)}");
-                    string cid = co["id"] is null ? "" : Text(co["id"], out var t) ? t : "?";
-                    double? cbelow = co["below"] is not null && Number(co["below"], out var b) ? b : null, cabove = co["above"] is not null && Number(co["above"], out var a) ? a : null;
-                    int? cmax = co["max"] is not null && Number(co["max"], out var mx) ? (int)mx : null, cmin = co["min"] is not null && Number(co["min"], out var mn) ? (int)mn : null;
+                    string cid = "";
+                    if (co["id"] is not null && !Text(co["id"], out cid)) return Fail($"{cat}.id: texto");
+                    double? cbelow = null, cabove = null;
+                    int? cmax = null, cmin = null;
+                    if (!Bound(co, "below", cat, out cbelow, out var eb) || !Bound(co, "above", cat, out cabove, out eb)) return Fail(eb!);
+                    if (!Bound(co, "max", cat, out var mx, out eb) || !Bound(co, "min", cat, out var mn, out eb)) return Fail(eb!);
+                    cmax = mx is null ? null : (int)mx;
+                    cmin = mn is null ? null : (int)mn;
                     if (kind == "need" && (!knownNeed(cid) || cbelow is null && cabove is null)) return Fail($"{cat}: need pede id de necessidade conhecida e below ou above");
                     if (kind == "owns" && (cid.Length == 0 || cmax is null && cmin is null)) return Fail($"{cat}: owns pede id de móvel e max ou min");
                     if (kind == "mood" && cbelow is null && cabove is null) return Fail($"{cat}: mood pede below ou above");
@@ -76,13 +119,70 @@ public static class HomePlanLoader
 
                 var traits = Traits(g["traits"], $"{at}.traits", out var error);
                 if (error is not null) return Fail(error);
-                items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, g["replaces"]?.GetValue<string>(), g["gift"]?.GetValue<string>(), g["room"]?.GetValue<string>()));
+                if (!OptText(g, "replaces", at, out var replaces, out var et) || !OptText(g, "gift", at, out var gift, out et) || !OptText(g, "room", at, out var room, out et)) return Fail(et!);
+                items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room));
             }
 
-            goals = new PlanGoals((int)hour, reserve, (int)pending, items);
+            goals = new PlanGoals((int)hour, reserve, (int)pending, items, (int)window, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead);
         }
 
-        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, (int)retry, anticipate, goals));
+        Dictionary<string, string>? texts = null;
+        if (o["texts"] is { } tx)
+        {
+            if (tx is not JsonObject to) return Fail($"{Root}.texts: objeto {{chave: frase}}");
+            texts = [];
+            foreach (var (key, value) in to)
+                if (!TextKeys.Contains(key) || !Text(value, out var phrase) || phrase.Length is 0 or > 200) return Fail($"{Root}.texts.{key}: chave de {string.Join("|", TextKeys)} com frase de até 200 caracteres");
+                else texts[key] = phrase;
+        }
+
+        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts));
+    }
+
+    /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>
+    public static Result<Unit> CheckItems(NeedPlan plan, Func<string, bool> buyable, Func<string, bool> known, Func<string, bool> knownGift, Func<string, bool> knownRoom)
+    {
+        if (plan.Goals is not { } goals) return Result<Unit>.Ok(Unit.Value);
+        for (int i = 0; i < goals.Items.Count; i++)
+        {
+            var g = goals.Items[i];
+            string at = $"{Root}.goals.items[{i}]";
+            if (!buyable(g.Buy)) return Result<Unit>.Fail($"{at}.buy: '{g.Buy}' não está no catálogo de compra (Home.items)");
+            if (g.Replaces is not null && !known(g.Replaces)) return Result<Unit>.Fail($"{at}.replaces: '{g.Replaces}' não é um objeto do catálogo");
+            if (g.Gift is not null && !knownGift(g.Gift)) return Result<Unit>.Fail($"{at}.gift: '{g.Gift}' não é uma interação social do catálogo");
+            if (g.Room is not null && !knownRoom(g.Room)) return Result<Unit>.Fail($"{at}.room: '{g.Room}' não é um cômodo do catálogo");
+        }
+
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    private static bool Opt(JsonObject o, string key, double min, double max, ref double value, string error, out string? fail)
+    {
+        fail = null;
+        if (o[key] is null) return true;
+        if (!Number(o[key], out var v) || v < min || v > max) { fail = error; return false; }
+        value = v;
+        return true;
+    }
+
+    private static bool Bound(JsonObject o, string key, string at, out double? value, out string? error)
+    {
+        value = null;
+        error = null;
+        if (o[key] is null) return true;
+        if (!Number(o[key], out var v)) { error = $"{at}.{key}: número"; return false; }
+        value = v;
+        return true;
+    }
+
+    private static bool OptText(JsonObject o, string key, string at, out string? value, out string? error)
+    {
+        value = null;
+        error = null;
+        if (o[key] is null) return true;
+        if (!Text(o[key], out var t) || t.Length == 0) { error = $"{at}.{key}: texto"; return false; }
+        value = t;
+        return true;
     }
 
     private static Dictionary<string, double>? Traits(JsonNode? node, string at, out string? error)

@@ -32,30 +32,40 @@ public static class CareerWork
 
     private static int HourOfDay(WorldState world, long ms) => (int)(ms % DayMs(world) / WorldMillis.PerHour);
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, Dictionary<(long Home, long Employer, long Day), long>> CommuteCache = new();
-
     /// <summary>#269: a ida de casa ao empregador, do CAMINHO REAL (a rota do chão da soleira de casa à soleira do empregador, no passo do corpo): o jornal dizia "Ida 40 min" (o número do cargo, do
-    /// dado) para uma caminhada de uns 5 min. O <c>CommuteMin</c> do cargo só vale quando não há rota (sem casa, sem porta ou sem caminho). Guardada por dia (a rua pouco muda).</summary>
+    /// dado) para uma caminhada de uns 5 min. O <c>CommuteMin</c> do cargo só vale quando não há rota (sem casa, sem porta ou sem caminho). #278: o valor do emprego fica no <see cref="CareerJob"/> (canônico, salvo e no hash;
+    /// renovado por <see cref="RefreshCommute"/> uma vez por dia e na contratação) e a leitura só o confere pela casa e pelo empregador: gerar a planta e a rota a cada leitura era o custo do plano do dia. Quem não tem o valor
+    /// guardado para esta casa e este empregador (a lista de vagas de outro empregador, a hora antes da renovação) recebe a conta pura, sem guardar nada.</summary>
     public static long CommuteMsOf(WorldState world, Npc npc, CareerDef def, long employerId)
     {
-        long fallback = def.CommuteMin * 60_000L;
-        if (npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } home
-            || world.FindWorkplace(new WorkplaceId(employerId)) is not { Building: { } workBuilding } || world.FindBuilding(workBuilding) is not { } work
-            || PlayerGround.DoorOf(home) is not { } from || PlayerGround.DoorOf(work) is not { } to) return fallback;
-        var cache = CommuteCache.GetOrCreateValue(world);
-        long today = world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay);
-        var key = (dwelling.Value, employerId, today);
-        if (cache.TryGetValue(key, out long known)) return known;
-        long ms = fallback;
-        if (HomeFreight.Path(world, npc, from.Doorstep, to.Doorstep) is { } path)
-        {
-            double seconds = Math.Max(1, path.Count) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
-            ms = Math.Max(60_000L, (long)Math.Ceiling(seconds / 60.0) * 60_000L);
-        }
+        if (npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling) return def.CommuteMin * 60_000L;
+        if (world.Careers?.JobOf(npc.Id.Value) is { CommuteDay: > 0 } job && job.CommuteHome == dwelling.Value && job.CommuteEmployer == employerId) return job.CommuteMs;
+        return ComputeCommuteMs(world, npc, def, employerId, dwelling);
+    }
 
-        if (cache.Count > 64) cache.Clear();
-        cache[key] = ms;
-        return ms;
+    /// <summary>A conta pura do tempo de ida (a planta e a rota): só do mundo de agora.</summary>
+    private static long ComputeCommuteMs(WorldState world, Npc npc, CareerDef def, long employerId, BuildingId dwelling)
+    {
+        long fallback = def.CommuteMin * 60_000L;
+        if (world.FindBuilding(dwelling) is not { } home || world.FindWorkplace(new WorkplaceId(employerId)) is not { Building: { } workBuilding } || world.FindBuilding(workBuilding) is not { } work
+            || PlayerGround.DoorOf(home) is not { } from || PlayerGround.DoorOf(work) is not { } to) return fallback;
+        if (HomeFreight.Path(world, npc, from.Doorstep, to.Doorstep) is not { } path) return fallback;
+        double seconds = Math.Max(1, path.Count) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
+        return Math.Max(60_000L, (long)Math.Ceiling(seconds / 60.0) * 60_000L);
+    }
+
+    /// <summary>#278: guarda no emprego o tempo de ida de hoje se a casa, o empregador ou o dia mudaram desde a última conta. Verdadeiro se renovou (o livro mudou).</summary>
+    public static bool RefreshCommute(WorldState world, Npc npc, CareerJob job, CareerDef def)
+    {
+        if (npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling) return false;
+        long stamp = world.CurrentDate.TotalHours / Math.Max(1, world.Calendar.HoursPerDay) + 1;
+        if (job.CommuteDay == stamp && job.CommuteHome == dwelling.Value && job.CommuteEmployer == job.Employer) return false;
+        job.CommuteMs = ComputeCommuteMs(world, npc, def, job.Employer, dwelling);
+        job.CommuteHome = dwelling.Value;
+        job.CommuteEmployer = job.Employer;
+        job.CommuteDay = stamp;
+        world.CareersChanged();
+        return true;
     }
 
     /// <summary>Os minutos da ida (<see cref="CommuteMsOf"/>), para o jornal e a roda.</summary>
@@ -104,6 +114,7 @@ public static class CareerWork
         if (ledger.JobOf(npc.Id.Value) is not null) return Result<CareerJob>.Fail("já tem emprego");
         var job = new CareerJob { Npc = npc.Id.Value, Career = careerId, Level = level, Employer = employer.Id.Value };
         ledger.AddJob(job);
+        RefreshCommute(world, npc, job, def);
         OpenAccounts(world, ledger, catalog, npc, nowMs);
         if (announce) Notify(world, ledger, catalog, nowMs, npc, "hired", $"Contratado: {def.Levels[level].Title} ({def.Name}), {def.Levels[level].WagePerHour} por hora.", 0, null);
         world.CareersChanged();
@@ -201,19 +212,9 @@ public static class CareerWork
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    private sealed class MoodMemory { public long Hour = -1; public double Score = 50; }
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Npc, MoodMemory> Moods = new();
-
-    /// <summary>A nota do humor para o turno, lida uma vez por hora cheia por pessoa (a conta do humor não é barata e o turno a pede a cada passo): o humor muda devagar e o fator vale por hora de turno.</summary>
-    private static double MoodScoreOf(WorldState world, Npc npc, long nowMs)
-    {
-        var memory = Moods.GetOrCreateValue(npc);
-        long hour = nowMs / WorldMillis.PerHour;
-        if (memory.Hour == hour) return memory.Score;
-        memory.Hour = hour;
-        return memory.Score = SocialInteractions.CatalogOf(world) is { } social ? SocialInteractions.Mood(world, social, npc, nowMs).Score : 50;
-    }
+    /// <summary>#278: a nota do humor para o turno, lida no instante (sem memória escondida: o que alimenta decisão ou é estado do mundo ou conta do momento).</summary>
+    private static double MoodScoreOf(WorldState world, Npc npc, long nowMs) =>
+        SocialInteractions.CatalogOf(world) is { } social ? SocialInteractions.Mood(world, social, npc, nowMs).Score : 50;
 
     /// <summary>#270: o turno tem vida enquanto dura: os <c>AwayEffects</c> do cargo correm hora a hora e as pausas do dado (almoço, banheiro) caem na hora delas, de <c>AwayAppliedMs</c> até
     /// <paramref name="upToMs"/> (nunca além do fim do trabalho). Sem isso, fome e bexiga afundavam oito horas e só subiam de uma vez na volta.</summary>
@@ -228,7 +229,7 @@ public static class CareerWork
         double moodScore = moodWeights is { Count: > 0 } ? MoodScoreOf(world, npc, nowMs) : 50;
         foreach (var effect in level.AwayEffects)
         {
-            double factor = moodWeights is not null && moodWeights.TryGetValue(effect.Need, out var weight) ? Math.Clamp(1 + weight * (moodScore - 50) / 50.0, 0.2, 2.0) : 1;
+            double factor = moodWeights is not null && moodWeights.TryGetValue(effect.Need, out var weight) ? Math.Clamp(1 + weight * (moodScore - 50) / 50.0, catalog!.Rules.AwayMoodMin, catalog.Rules.AwayMoodMax) : 1;
             HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours * factor, nowMs);
         }
 
@@ -237,7 +238,11 @@ public static class CareerWork
             {
                 long at = job.ArriveMs + (long)(pause.AfterHours * WorldMillis.PerHour);
                 if (at <= from && job.AwayAppliedMs > 0 || at > to) continue;
-                foreach (var gain in pause.Gains) HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);
+                foreach (var gain in pause.Gains)
+                {
+                    HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);
+                    if (gain.Amount > 0 && npc.ExtraNeeds is not null) HomePlan.NoteServed(world, npc, gain.Need, Math.Min(at, nowMs)); // #278: a pausa do turno (o almoço do cargo) também serve a necessidade: "já almocei hoje" vale no instante da pausa
+                }
             }
 
         job.AwayAppliedMs = to;

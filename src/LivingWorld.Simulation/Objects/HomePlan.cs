@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
@@ -8,42 +9,51 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
 
-/// <summary>#277 (AD-249): o plano do dia de quem decide sozinho. Em vez de agir quando uma barra cruza uma linha, a pessoa tem hora de refeição (<see cref="NeedPlan.Habits"/>), olha o que vem a seguir
-/// (<see cref="Anticipate"/>) e compra com um motivo (<see cref="Goals"/>). Tudo vem do dado <c>NeedCritical.plan</c>; o motor só lê a hora do mundo, o estado e a personalidade, e sorteia só pelo RNG semeado
-/// (sem estado novo: o nível da necessidade diz se o hábito já foi cumprido; o sorteio do dia é a chave). Só roda para quem tem catálogo de necessidades (o sandbox): o mundo grande não paga nada.</summary>
+/// <summary>#277/#278 (AD-249, AD-250, AD-251, ADR-0054): o plano do dia de quem decide sozinho. Em vez de agir quando uma barra cruza uma linha, a pessoa tem hora de refeição (<see cref="NeedPlan.Habits"/>), olha o que vem a seguir
+/// (<see cref="NeedPlan.Anticipate"/>) e compra com um motivo (<see cref="NeedPlan.Goals"/>). Tudo vem do dado (<c>DayPlan</c>, bloco próprio do catálogo de vida); o motor só lê a hora do mundo, o estado e a personalidade, e sorteia
+/// só pelo RNG semeado. <b>Hábito e antecipação são fatores de urgência</b> (<see cref="Pressures"/>): o nível abaixo do qual a necessidade pesa agora. A utilidade do mundo (<c>DecisionContext</c>) e o cuidado do sandbox
+/// (<c>CriticalNeeds.OnWake</c>) leem a mesma urgência; nenhum dos dois chama o plano por fora. Estado que alimenta decisão é canônico (o livro lembra "já almocei hoje" e "já comprei hoje"); a única memória fora do livro é a conta pura
+/// das janelas (chave completa em tupla de valores). Só roda para quem tem catálogo de necessidades (o sandbox): o mundo grande não paga nada.</summary>
 public static class HomePlan
 {
     public const string NoticeKind = "plan";
 
-    public static NeedPlan? Of(WorldState world) => CriticalNeeds.RulesOf(world)?.Plan;
+    public static NeedPlan? Of(WorldState world) => HomeLife.Catalog(world)?.DayPlan;
 
     private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
 
-    // ---------------------------------------------------------------- hábitos
+    private static long Min(long minutes) => minutes * 60_000L;
 
-    /// <summary>Memória do que é puro (a janela de cada hábito por pessoa e dia): derivada do dado, da personalidade e do emprego, nunca estado do mundo. O plano é lido a cada despertar de cada pessoa, então os sorteios
-    /// semeados e as contas de traço saem uma vez por pessoa e por dia (sem isto o tick do sandbox custava 6 vezes mais).</summary>
+    /// <summary>A rotina <paramref name="action"/> deixa a pessoa em casa se cuidar (dado <c>careDuring</c>: a "rotina de trabalho" antes de sair para o turno não a prende parada)?</summary>
+    public static bool CaresDuring(WorldState world, ActionType action) =>
+        Of(world)?.CareDuring is { } list && list.Contains(action.ToString());
+
+    // ---------------------------------------------------------------- janelas dos hábitos (conta pura)
+
+    /// <summary>Memória só de conta pura (#278, ADR-0054 c): a janela de cada hábito por pessoa e dia depende só do plano, da personalidade, do emprego e do dia; a chave é a tupla desses valores (não uma referência nem um
+    /// hash), então quem muda a personalidade (<c>ConcludeRearing</c>, <c>ImprintPersonality</c>), de carreira, de nível ou de empregador pede conta nova. Nada aqui entra no snapshot nem no hash: apagar tudo não muda o mundo.</summary>
+    private readonly record struct WindowKey(NeedPlan Plan, Personality Personality, string Career, int Level, long Employer);
+
     private sealed class WindowMemory
     {
-        public NeedPlan? Plan;
-        public int JobKey = -2;
+        public WindowKey Key;
+        public bool Filled;
         public double[] Base = [];
         public readonly Dictionary<long, (long From, long To)[]> Days = [];
-        public long CommitKey;
-        public bool CommitHas;
-        public (long Start, long Leave)? Commit;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Npc, WindowMemory> Memory = new();
 
+    /// <summary>As janelas dos hábitos da pessoa no dia <paramref name="day"/> (na ordem do plano), em ms do mundo. O carregador garante que cada uma cabe no dia depois de todos os deslocamentos, então "hoje" é sempre o dia certo.</summary>
     private static (long From, long To)[] Windows(WorldState world, Npc npc, NeedPlan plan, long day)
     {
-        int jobKey = world.Careers?.JobOf(npc.Id.Value) is { } job ? HashCode.Combine(job.Career, job.Level) : -1;
+        var job = world.Careers?.JobOf(npc.Id.Value);
+        var key = new WindowKey(plan, npc.Personality, job?.Career ?? "", job?.Level ?? -1, job?.Employer ?? 0);
         var memory = Memory.GetOrCreateValue(npc);
-        if (!ReferenceEquals(memory.Plan, plan) || memory.JobKey != jobKey)
+        if (!memory.Filled || !memory.Key.Equals(key))
         {
-            memory.Plan = plan;
-            memory.JobKey = jobKey;
+            memory.Key = key;
+            memory.Filled = true;
             memory.Days.Clear();
             memory.Base = new double[plan.Habits.Count];
             for (int i = 0; i < plan.Habits.Count; i++)
@@ -65,7 +75,7 @@ public static class HomePlan
         {
             var habit = plan.Habits[i];
             double shiftMin = memory.Base[i];
-            if (plan.JitterMin > 0) shiftMin += (world.Rng.OneShot($"habit-{npc.Id.Value}-{habit.Id}-{day}").NextDouble() * 2 - 1) * plan.JitterMin / 3.0;
+            if (plan.JitterMin > 0) shiftMin += (world.Rng.OneShot($"habit-{npc.Id.Value}-{habit.Id}-{day}").NextDouble() * 2 - 1) * plan.JitterMin * plan.DayJitterShare;
             if (habit.DayOffMin > 0 && off) shiftMin += habit.DayOffMin;
             long shift = (long)(shiftMin * 60_000);
             windows[i] = (day * DayMs(world) + (long)(habit.From * WorldMillis.PerHour) + shift, day * DayMs(world) + (long)(habit.To * WorldMillis.PerHour) + shift);
@@ -75,12 +85,13 @@ public static class HomePlan
     }
 
     /// <summary>A janela do hábito no dia <paramref name="day"/> para esta pessoa, em ms do mundo: o dado, deslocado pelo que a personalidade pesa, por um sorteio fixo da pessoa e do dia, e na folga.</summary>
-    public static (long From, long To) Window(WorldState world, Npc npc, NeedPlan plan, PlanHabit habit, long day)
+    public static (long From, long To) Window(WorldState world, Npc npc, NeedPlan plan, PlanHabit habit, long day) => Windows(world, npc, plan, day)[HabitIndex(plan, habit)];
+
+    private static int HabitIndex(NeedPlan plan, PlanHabit habit)
     {
-        var windows = Windows(world, npc, plan, day);
-        for (int i = 0; i < windows.Length; i++)
-            if (ReferenceEquals(plan.Habits[i], habit) || plan.Habits[i].Id == habit.Id) return windows[i];
-        return default;
+        for (int i = 0; i < plan.Habits.Count; i++)
+            if (ReferenceEquals(plan.Habits[i], habit) || plan.Habits[i].Id == habit.Id) return i;
+        return 0;
     }
 
     /// <summary>Folga: quem tem emprego e hoje não é dia de turno dele.</summary>
@@ -88,121 +99,277 @@ public static class HomePlan
         world.Careers?.JobOf(npc.Id.Value) is { } job && CareerWork.CatalogOf(world) is { } catalog && catalog.Find(job.Career) is { } def
         && !CareerWork.IsWorkday(world, catalog, def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)], day);
 
-    /// <summary>O hábito que a hora pede agora: dentro da janela e com a necessidade abaixo do nível; o de maior falta primeiro. Nulo se nenhum.</summary>
-    public static PlanHabit? Due(WorldState world, Npc npc, long nowMs)
-    {
-        if (Of(world) is not { Habits.Count: > 0 } plan) return null;
-        long day = nowMs / DayMs(world);
-        PlanHabit? best = null;
-        double gap = 0;
-        foreach (var habit in plan.Habits)
-        {
-            var (from, to) = Window(world, npc, plan, habit, day);
-            if (nowMs < from || nowMs >= to || HomeLife.Value(world, npc, habit.Need, nowMs) is not { } v) continue;
-            double g = habit.Below - v;
-            if (g > gap) (best, gap) = (habit, g);
-        }
+    // ---------------------------------------------------------------- "já almocei hoje" (canônico)
 
-        return best;
+    private static bool DoneOn(WorldState world, long npc, string habit, long day) => world.Careers?.HabitDoneOf(npc, habit) is { } d && d.Day == day;
+
+    /// <summary>A pessoa atendeu <paramref name="need"/> no instante <paramref name="nowMs"/>: cada hábito dessa necessidade cuja janela (hoje) está aberta nesse instante fica cumprido hoje, a primeira vez do dia (o instante é o do começo da
+    /// refeição: o cônjuge o vê para comer junto). É chamado no ponto onde a necessidade é de fato servida (o uso que sobe o nível, a refeição do mundo, a pausa do turno), não onde o cuidado é enfileirado. Estado do livro (alimenta a decisão), não memória.</summary>
+    public static void NoteServed(WorldState world, Npc npc, string need, long nowMs)
+    {
+        if (npc.ExtraNeeds is null || Of(world) is not { } plan) return;
+        long day = nowMs / DayMs(world);
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
+        {
+            var habit = plan.Habits[hi];
+            if (habit.Need != need || DoneOn(world, npc.Id.Value, habit.Id, day)) continue;
+            var (from, to) = Windows(world, npc, plan, day)[hi];
+            if (nowMs < from || nowMs >= to) continue;
+            world.CareersLedger().MarkHabitDone(npc.Id.Value, habit.Id, day, nowMs);
+            world.CareersChanged();
+        }
     }
 
-    /// <summary>Quando olhar de novo por causa dos hábitos: o começo da próxima janela; dentro dela, o instante em que a necessidade ainda cheia cruza o nível (ou o começo da próxima). Cumprido ou não, nunca antes de
-    /// <paramref name="nowMs"/> + 1 min. <c>long.MaxValue</c>: sem plano.</summary>
+    /// <summary>Uma vez por dia: tira do livro o hábito de quem morreu ou saiu do mundo e o de hábito que o plano não tem mais, e a compra de domicílio sem morador vivo.</summary>
+    public static void Prune(WorldState world)
+    {
+        if (world.Careers is not { } ledger) return;
+        var plan = Of(world);
+        bool changed = false;
+        if (ledger.HabitsDone is { } done)
+        {
+            int removed = done.RemoveAll(d => world.FindNpc(new NpcId(d.Npc)) is not { IsAlive: true } || plan is null || !plan.Habits.Any(h => h.Id == d.Habit));
+            if (removed > 0) { if (done.Count == 0) ledger.HabitsDone = null; changed = true; }
+        }
+
+        if (ledger.GoalsBought is { } bought)
+        {
+            int removed = bought.RemoveAll(g => world.FindHousehold(new HouseholdId(g.Household)) is not { } home || !home.Members.Any(m => world.FindNpc(m) is { IsAlive: true }));
+            if (removed > 0) { if (bought.Count == 0) ledger.GoalsBought = null; changed = true; }
+        }
+
+        if (changed) world.CareersChanged();
+    }
+
+    // ---------------------------------------------------------------- fatores de urgência
+
+    /// <summary>A pressão do plano sobre uma necessidade: o nível abaixo do qual ela pesa agora (<see cref="Line"/>) e o hábito que a pede, se for ele.</summary>
+    public readonly record struct Pressure(string Need, double Line, PlanHabit? Habit);
+
+    private static readonly IReadOnlyList<Pressure> NoPressure = [];
+
+    /// <summary>O estado de um hábito agora: janela aberta e não cumprida (<see cref="Open"/>), a linha a que pesa (a do dado mais o bônus de comer junto) e, se a pessoa espera o cônjuge, o instante em que a janela dele abre
+    /// (<see cref="WaitUntilMs"/>, 0 = não espera). Um só cálculo para <see cref="Pressures"/> e <see cref="NextWakeMs"/>: o que acorda é o que pesa.</summary>
+    private readonly record struct HabitView(bool Open, double Line, long WaitUntilMs);
+
+    private static HabitView ViewOf(WorldState world, Npc npc, NeedPlan plan, PlanHabit habit, (long From, long To) window, long day, long nowMs)
+    {
+        if (nowMs < window.From || nowMs >= window.To || DoneOn(world, npc.Id.Value, habit.Id, day)) return default;
+        double line = habit.Below;
+        if (habit.Together > 0 || habit.WaitMin > 0)
+        {
+            var mate = MateAtHome(world, npc);
+            if (mate is not null)
+            {
+                if (habit.Together > 0 && world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, 15))) line += habit.Together; // comer junto
+                else if (habit.WaitMin > 0 && !DoneOn(world, mate.Id.Value, habit.Id, day) && WaitingUntil(world, mate, plan, habit, day, nowMs, npc) is > 0 and var until) return new HabitView(true, line, until); // esperar o outro
+            }
+        }
+
+        return new HabitView(true, line, 0);
+    }
+
+    /// <summary>As necessidades que o plano pressiona agora (o hábito cuja janela está aberta e ainda não foi cumprida hoje; a antecipação do turno que vem), com o nível abaixo do qual elas pesam. É o único caminho do plano para a
+    /// decisão: a utilidade do mundo e o <c>OnWake</c> do sandbox consomem a mesma lista (quem chama a guarda e usa índice: a lista não deve ser percorrida com foreach). Vazia sem plano ou sem catálogo de necessidades.</summary>
+    public static IReadOnlyList<Pressure> Pressures(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.ExtraNeeds is null || Of(world) is not { } plan) return NoPressure;
+        List<Pressure>? list = null;
+        long day = nowMs / DayMs(world);
+        if (plan.Habits.Count > 0)
+        {
+            var windows = Windows(world, npc, plan, day);
+            for (int hi = 0; hi < plan.Habits.Count; hi++)
+            {
+                var habit = plan.Habits[hi];
+                var view = ViewOf(world, npc, plan, habit, windows[hi], day, nowMs);
+                if (view.Open && view.WaitUntilMs == 0) (list ??= []).Add(new Pressure(habit.Need, view.Line, habit));
+            }
+        }
+
+        if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && nowMs < next.Leave)
+            foreach (var (need, margin) in look.Ordered)
+                if (ProjectedLine(world, npc, need, margin, next, nowMs) is { } line)
+                    (list ??= []).Add(new Pressure(need, line, null));
+
+        if (list is null) return NoPressure;
+        if (list.Count == 1) return list;
+        // a mais pressionada de cada necessidade vale; ordem estável: pela necessidade, depois pelo hábito (sem LINQ: caminho quente)
+        list.Sort(static (a, b) =>
+        {
+            int c = string.CompareOrdinal(a.Need, b.Need);
+            return c != 0 ? c : b.Line.CompareTo(a.Line) is var l and not 0 ? l : string.CompareOrdinal(a.Habit?.Id ?? "", b.Habit?.Id ?? "");
+        });
+        int w = 0;
+        for (int i = 0; i < list.Count; i++)
+            if (i == 0 || list[i].Need != list[w - 1].Need) list[w++] = list[i];
+        list.RemoveRange(w, list.Count - w);
+        return list;
+    }
+
+    /// <summary>O cônjuge da casa, vivo e em casa (a refeição em dupla só vale com ele por perto).</summary>
+    private static Npc? MateAtHome(WorldState world, Npc npc) =>
+        npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep && CriticalNeeds.AtHomeNow(world, mate) ? mate : null;
+
+    /// <summary>A pessoa espera o cônjuge: a janela dele do mesmo hábito abre daqui a no máximo <c>WaitMin</c> minutos e ela ainda não tem fome de verdade (acima da linha de procura). Devolve o instante em que a janela dele abre, ou 0 se não espera.</summary>
+    private static long WaitingUntil(WorldState world, Npc mate, NeedPlan plan, PlanHabit habit, long day, long nowMs, Npc me)
+    {
+        long mateFrom = Windows(world, mate, plan, day)[HabitIndex(plan, habit)].From;
+        if (mateFrom <= nowMs || mateFrom - nowMs > Min(habit.WaitMin)) return 0;
+        return (HomeLife.Value(world, me, habit.Need, nowMs) ?? 100) >= SeekLineOf(world, habit.Need) ? mateFrom : 0;
+    }
+
+    private static double SeekLineOf(WorldState world, string need) => CriticalNeeds.RulesOf(world)?.Seek is { } s && s.TryGetValue(need, out var line) ? line : 0;
+
+    /// <summary>Quanto o nível cai (negativo) ou sobe até a volta do turno <paramref name="next"/>: a queda da necessidade no tempo fora, o que o cargo dá por hora e as pausas do cargo.</summary>
+    private static double ShiftNet(WorldState world, Npc npc, string need, (long Start, long Leave) next)
+    {
+        if (world.Careers?.JobOf(npc.Id.Value) is not { } job || CareerWork.CatalogOf(world) is not { } catalog || catalog.Find(job.Career) is not { } def) return 0;
+        var level = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)];
+        double awayH = (next.Start - next.Leave) / (double)WorldMillis.PerHour + level.Hours + def.CommuteMin / 60.0;
+        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -lazy.DecayRatePerHour * awayH : 0;
+        foreach (var e in level.AwayEffects)
+            if (e.Need == need) net += e.PerHour * level.Hours;
+        if (level.Breaks is { } breaks)
+            foreach (var b in breaks)
+                if (b.AfterHours <= level.Hours)
+                    foreach (var g in b.Gains)
+                        if (g.Need == need) net += g.Amount;
+        return net;
+    }
+
+    /// <summary>"Vou ficar N horas fora: chego à volta com pelo menos a margem?": o nível de hoje abaixo do qual a resposta é não (<c>margem − o que o turno muda</c>), de 0 a 100; nulo se a necessidade não existe para a pessoa.</summary>
+    private static double? ProjectedLine(WorldState world, Npc npc, string need, double margin, (long Start, long Leave) next, long nowMs) =>
+        HomeLife.Value(world, npc, need, nowMs) is null ? null : Math.Clamp(margin - ShiftNet(world, npc, need, next), 0, 100);
+
+    /// <summary>Os instantes do próximo compromisso (turno): o começo e a saída de casa. Nulo sem emprego ou sem turno nos próximos dias. É conta do momento (sem memória): quem a muda (emprego, empregador, hora) muda o resultado.
+    /// O tempo de ida vem do emprego (canônico), então a conta é barata.</summary>
+    internal static (long Start, long Leave)? NextCommitment(WorldState world, Npc npc, long nowMs) =>
+        world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: 0 } job || CareerWork.CatalogOf(world) is not { } catalog ? null : CareerWork.NextShift(world, catalog, job, nowMs);
+
+    /// <summary>A pressão do plano sobre <paramref name="need"/> agora, ou nula.</summary>
+    public static Pressure? PressureOn(WorldState world, Npc npc, string need, long nowMs)
+    {
+        var list = Pressures(world, npc, nowMs);
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Need == need) return list[i];
+        return null;
+    }
+
+    /// <summary>A hora do hábito ou a janela de antes do turno chegou e alguma necessidade pressionada está abaixo da linha: quem está fora de casa (passeio, largo) volta para ela, como quem olha o relógio e vai jantar.</summary>
+    public static bool CallsHome(WorldState world, Npc npc, long nowMs)
+    {
+        var list = Pressures(world, npc, nowMs);
+        for (int i = 0; i < list.Count; i++)
+            if ((HomeLife.Value(world, npc, list[i].Need, nowMs) ?? 100) < list[i].Line) return true;
+        return false;
+    }
+
+    /// <summary>Quando olhar de novo por causa do plano: o começo da próxima janela de hábito e, dentro dela, o instante em que a necessidade ainda cheia cruza a linha que <see cref="Pressures"/> usaria (a mesma conta: com o bônus de
+    /// comer junto; esperando o cônjuge, a abertura da janela dele); já abaixo, de novo em <c>HabitRetryMin</c> e, no trabalho, na volta. Com turno a caminho, a abertura da janela de antes dele e o instante em que a necessidade cruza
+    /// a linha projetada. Nunca antes de <paramref name="nowMs"/> + 1 min. <c>long.MaxValue</c>: sem plano. As janelas cabem no dia (o carregador confere), então só hoje e amanhã importam.</summary>
     public static long NextWakeMs(WorldState world, Npc npc, long nowMs)
     {
         if (Of(world) is not { } plan || npc.ExtraNeeds is null) return long.MaxValue;
         long next = long.MaxValue, today = nowMs / DayMs(world);
-        foreach (var habit in plan.Habits)
-            for (long day = today - 1; day <= today + 1; day++)
+        long awayUntil = world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs : 0;
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
+        {
+            var habit = plan.Habits[hi];
+            for (long day = today; day <= today + 1; day++)
             {
-                var (from, to) = Window(world, npc, plan, habit, day);
-                if (to <= nowMs) continue;
-                long at = from;
-                if (nowMs >= from)
+                var window = Windows(world, npc, plan, day)[hi];
+                if (window.To <= nowMs || DoneOn(world, npc.Id.Value, habit.Id, day)) continue;
+                long at = window.From;
+                if (nowMs >= window.From)
                 {
+                    var view = ViewOf(world, npc, plan, habit, window, day, nowMs);
                     double v = HomeLife.Value(world, npc, habit.Need, nowMs) ?? 100;
-                    if (v < habit.Below) at = nowMs + 20 * 60_000L; // o hábito pede e ainda não deu (ocupado): tenta de novo
-                    else if (CriticalNeeds.LazyOf(npc, habit.Need) is { DecayRatePerHour: > 0 } need) at = nowMs + (long)Math.Ceiling((v - habit.Below) / need.DecayRatePerHour * WorldMillis.PerHour) + 1;
+                    if (awayUntil > nowMs) at = awayUntil; // no trabalho: nada a fazer em casa até a volta (não acorda a cada 20 min)
+                    else if (view.WaitUntilMs > 0) at = Math.Min(view.WaitUntilMs, CrossingMs(npc, habit.Need, v, SeekLineOf(world, habit.Need), nowMs) ?? long.MaxValue); // espera o cônjuge, até a fome apertar
+                    else if (v < view.Line) at = nowMs + Min(plan.HabitRetryMin); // o hábito pede e ainda não deu (ocupado): tenta de novo
+                    else if (CrossingMs(npc, habit.Need, v, view.Line, nowMs) is { } cross) at = cross;
                     else continue;
-                    if (at >= to) continue;
+                    if (at >= window.To) continue;
                 }
 
                 next = Math.Min(next, Math.Max(at, nowMs + 60_000L));
                 break;
             }
+        }
+
+        if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } commit)
+        {
+            long open = commit.Leave - Min(look.LeadMin);
+            if (nowMs < open) next = Math.Min(next, open);
+            else if (nowMs < commit.Leave)
+                foreach (var (need, margin) in look.Ordered)
+                {
+                    if (ProjectedLine(world, npc, need, margin, commit, nowMs) is not { } line || HomeLife.Value(world, npc, need, nowMs) is not { } v) continue;
+                    long at = v < line ? nowMs + Min(plan.HabitRetryMin) : CrossingMs(npc, need, v, line, nowMs) ?? long.MaxValue; // "chego à fome X?": acorda quando a projeção passa a dizer que não, não de 10 em 10 minutos
+                    if (at < commit.Leave) next = Math.Min(next, Math.Max(at, nowMs + 60_000L));
+                }
+        }
 
         return next;
     }
 
-    // ---------------------------------------------------------------- antecipação
-
-    /// <summary>Os instantes do próximo compromisso (turno): o começo e a saída de casa. Nulo sem emprego ou sem turno nos próximos dias.</summary>
-    private static (long Start, long Leave)? NextCommitment(WorldState world, Npc npc, long nowMs)
-    {
-        if (world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: 0 } job || CareerWork.CatalogOf(world) is not { } catalog) return null;
-        var memory = Memory.GetOrCreateValue(npc); // o próximo turno só muda com o emprego, o último turno cumprido ou a hora: lembra por hora cheia
-        long key = HashCode.Combine(job.ShiftDay, job.Career, job.Level, nowMs / WorldMillis.PerHour);
-        if (memory.CommitKey == key && memory.CommitHas) return memory.Commit;
-        memory.CommitKey = key;
-        memory.CommitHas = true;
-        return memory.Commit = CareerWork.NextShift(world, catalog, job, nowMs);
-    }
-
-    /// <summary>Faltam no máximo <c>LeadMin</c> minutos para sair para o turno: o que não aguenta até a volta (<c>Needs</c> abaixo do nível) é cuidado já, na fila, a mais baixa primeiro. Devolve quantos usos começaram.</summary>
-    public static int Anticipate(WorldState world, TickContext ctx, Npc npc, long nowMs, int max)
-    {
-        if (Of(world)?.Anticipate is not { } look || NextCommitment(world, npc, nowMs) is not { } next) return 0;
-        if (nowMs < next.Leave - look.LeadMin * 60_000L || nowMs >= next.Leave) return 0;
-        int started = 0;
-        foreach (var (id, level) in look.Needs.OrderBy(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) - kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal))
-        {
-            if (started >= max) break;
-            if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= level || ObjectUsage.TryCritical(world, ctx, npc, id, queue: started > 0) is not { } use) continue;
-            started++;
-            if (npc.ControllerId is not null) Note(world, npc, nowMs, $"{npc.GivenName} se adiantou antes do turno: {use}.");
-        }
-
-        return started;
-    }
-
-    /// <summary>A hora do hábito ou a janela de antes do turno chegou e há com que se ocupar: quem está fora de casa (passeio, largo) volta para ela, como quem olha o relógio e vai jantar.</summary>
-    public static bool CallsHome(WorldState world, Npc npc, long nowMs)
-    {
-        if (npc.ExtraNeeds is null || Of(world) is not { } plan) return false;
-        if (Due(world, npc, nowMs) is not null) return true;
-        return plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - look.LeadMin * 60_000L && nowMs < next.Leave
-            && look.Needs.Any(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) < kv.Value);
-    }
-
-    /// <summary>Quando acordar para olhar o próximo turno: <c>LeadMin</c> antes da saída (ou agora, dentro da janela, de 10 em 10 minutos até a saída).</summary>
-    public static long NextAnticipationMs(WorldState world, Npc npc, long nowMs)
-    {
-        if (Of(world)?.Anticipate is not { } look || npc.ExtraNeeds is null || NextCommitment(world, npc, nowMs) is not { } next) return long.MaxValue;
-        long open = next.Leave - look.LeadMin * 60_000L;
-        if (nowMs < open) return open;
-        return nowMs < next.Leave ? Math.Min(next.Leave, nowMs + 10 * 60_000L) : long.MaxValue;
-    }
+    /// <summary>O instante em que a necessidade, hoje em <paramref name="value"/>, cai até <paramref name="line"/> (nulo se ela não cai).</summary>
+    private static long? CrossingMs(Npc npc, string need, double value, double line, long nowMs) =>
+        CriticalNeeds.LazyOf(npc, need) is { DecayRatePerHour: > 0 } lazy ? nowMs + (long)Math.Ceiling(Math.Max(0, value - line) / lazy.DecayRatePerHour * WorldMillis.PerHour) + 1 : null;
 
     // ---------------------------------------------------------------- metas de gasto
 
-    private static void Note(WorldState world, Npc npc, long nowMs, string text)
+    /// <summary>A frase de <c>texts.&lt;key&gt;</c> do dado com os campos preenchidos (só os que vieram; sem alocar chaves a cada troca); nulo sem a frase.</summary>
+    private static string? Phrase(NeedPlan plan, string key, string? who = null, string? item = null, string? what = null, string? use = null, string? reason = null, string? old = null)
     {
-        if (CareerWork.CatalogOf(world) is not { } catalog) return;
+        if (plan.Texts is null || !plan.Texts.TryGetValue(key, out var text)) return null;
+        if (who is not null) text = text.Replace("{who}", who);
+        if (item is not null) text = text.Replace("{item}", item);
+        if (what is not null) text = text.Replace("{what}", what);
+        if (use is not null) text = text.Replace("{use}", use);
+        if (reason is not null) text = text.Replace("{reason}", reason);
+        if (old is not null) text = text.Replace("{old}", old);
+        return text;
+    }
+
+    internal static void Note(WorldState world, Npc npc, long nowMs, string? text)
+    {
+        if (text is null || CareerWork.CatalogOf(world) is not { } catalog) return;
         world.CareersLedger().Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, NoticeKind, text, 0, null, catalog.Rules.NoticeKeep);
         world.CareersChanged();
     }
 
-    /// <summary>O pedido <paramref name="seq"/> da casa é do plano do dia (e não uma compra do jogador)?</summary>
-    private static bool Mine(WorldState world, Building home, int seq) => world.Careers?.PlanParcels?.Contains($"{home.Id.Value}:{seq}") == true;
+    /// <summary>O texto de aviso do que a pessoa fez por antecipação (dado <c>texts.anticipated</c>); nulo sem o texto.</summary>
+    public static string? SaidAnticipated(WorldState world, Npc npc, string what) =>
+        Of(world) is { } plan ? Phrase(plan, "anticipated", who: npc.GivenName, what: what) : null;
+
+    /// <summary>O texto do hábito cumprido (dado <c>texts.habit</c>); nulo sem o texto.</summary>
+    public static string? SaidHabit(WorldState world, Npc npc, PlanHabit habit, string use) =>
+        Of(world) is { } plan ? Phrase(plan, "habit", who: npc.GivenName, what: habit.Name, use: use) : null;
+
+    /// <summary>O pedido <paramref name="parcel"/> da casa é do plano do dia (comprado por um morador pelo plano, e não uma compra do jogador)?</summary>
+    private static bool Mine(Parcel parcel) => parcel.Buyer is not null;
 
     /// <summary>Os pedidos da casa ainda a caminho (na loja, na mão, no carro, com o entregador) ou esperando no depósito.</summary>
-    private static int InFlight(WorldState world, Building home) => home.Edit?.Parcels.Count(p => Mine(world, home, p.Seq)) ?? 0;
+    private static int InFlight(Building home)
+    {
+        int n = 0;
+        if (home.Edit?.Parcels is { } list)
+            for (int i = 0; i < list.Count; i++)
+                if (Mine(list[i])) n++;
+        return n;
+    }
 
     private static int Owned(Building home, ObjectCatalog catalog, string objectId)
     {
-        int n = home.Edit?.Parcels.Count(p => p.Id == objectId) ?? 0;
-        foreach (var piece in HomeFurniture.Of(home, catalog))
-            if (piece.Spot is not null && piece.Id == objectId) n++;
+        int n = 0;
+        if (home.Edit?.Parcels is { } parcels)
+            for (int i = 0; i < parcels.Count; i++)
+                if (parcels[i].Id == objectId) n++;
+        var pieces = HomeFurniture.Of(home, catalog);
+        for (int i = 0; i < pieces.Count; i++)
+            if (pieces[i].Spot is not null && pieces[i].Id == objectId) n++;
         return n;
     }
 
@@ -220,102 +387,229 @@ public static class HomePlan
         };
     }
 
-    /// <summary>A hora das compras (<c>CheckHour</c>): em casa, a pessoa pesa os desejos do dado. Cada desejo vale se o <c>When</c> vale, o dinheiro passa da reserva mais o preço e o sorteio semeado do dia (chance
-    /// do dado mais o que a personalidade pesa) deixa; compra pelo caminho do jogador (<c>buy</c>, <c>deliver</c>) e diz o motivo. Um pedido por vez na casa. Também põe no lugar o que chegou ao depósito.
+    private static bool AllHold(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<PlanClause> when, long nowMs)
+    {
+        for (int i = 0; i < when.Count; i++)
+            if (!Holds(world, npc, home, catalog, when[i], nowMs)) return false;
+        return true;
+    }
+
+    private static PlanGoal? GoalFor(PlanGoals goals, string buy)
+    {
+        for (int i = 0; i < goals.Items.Count; i++)
+            if (goals.Items[i].Buy == buy) return goals.Items[i];
+        return null;
+    }
+
+    /// <summary>A reserva da casa: as contas abertas (com a multa) e as que o livro emite nos próximos <c>BillsAheadDays</c> dias (o valor fixo mais o uso medido até agora), mais a folga do dado. Só o que passa disto vira desejo.</summary>
+    public static long ReserveOf(WorldState world, Npc npc, PlanGoals goals, long nowMs)
+    {
+        double reserve = goals.Reserve;
+        if (npc.Household is { } hid && world.Careers is { Bills.Count: > 0 } books && CareerWork.CatalogOf(world) is { } catalog)
+        {
+            long day = nowMs / DayMs(world);
+            foreach (var state in books.Bills)
+            {
+                if (state.Household != hid.Value) continue;
+                if (state.Open > 0) reserve += state.Open + state.Fee;
+                else if (state.NextIssueDay - day <= goals.BillsAheadDays && catalog.FindBill(state.Bill) is { } def) reserve += def.Fixed + state.Usage * def.PerHour;
+            }
+        }
+
+        return (long)Math.Ceiling(reserve);
+    }
+
+    /// <summary>A hora das compras (<c>CheckHour</c>, por <c>WindowHours</c> horas): quem é adulto (idade do dado), está em casa e ninguém conduz pesa os desejos do dado. Cada desejo vale se o <c>When</c> vale, o dinheiro passa da
+    /// reserva (<see cref="ReserveOf"/>) mais o preço e o sorteio semeado do dia (um por casa, meta e dia; a chance do dado mais o que a personalidade pesa) deixa; compra pelo caminho do jogador (<c>buy</c>, <c>deliver</c>), marca o
+    /// pedido com o comprador e diz o motivo. <b>Uma compra por domicílio por dia</b> (registro canônico no livro: o cônjuge não compra outra na segunda olhada) e um pedido por vez na casa. Também põe no lugar o que chegou ao depósito.
     /// Devolve verdadeiro se fez algo.</summary>
     public static bool Goals(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
-        if (Of(world) is not { Goals: { } goals } || npc.ControllerId is not null || world.ObjectCatalog is not { Home: { } homeCatalog } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
-        bool did = PlaceArrived(world, ctx, npc, home, catalog, homeCatalog, nowMs);
+        if (Of(world) is not { Goals: { } goals } plan || npc.ControllerId is not null || world.ObjectCatalog is not { Home: { } homeCatalog } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
+        if (CareerWork.IsAway(world, npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false; // quem não está em casa não faz o pedido nem põe a peça no lugar
+        bool did = PlaceArrived(world, ctx, npc, home, catalog, homeCatalog, plan, nowMs);
         long day = nowMs / DayMs(world);
         int hour = (int)(nowMs % DayMs(world) / WorldMillis.PerHour);
-        if (hour < goals.CheckHour || hour >= goals.CheckHour + 2 || InFlight(world, home) >= goals.MaxPending || npc.Household is not { } hid) return did;
-        foreach (var goal in goals.Items)
+        if (hour < goals.CheckHour || hour >= goals.CheckHour + goals.WindowHours || InFlight(home) >= goals.MaxPending || npc.Household is not { } hid) return did;
+        if (npc.AgeYears(world.CurrentDate) < goals.MinAgeYears || world.Careers?.GoalBoughtOn(hid.Value, day) == true) return did;
+        long reserve = ReserveOf(world, npc, goals, nowMs);
+        for (int gi = 0; gi < goals.Items.Count; gi++)
         {
-            if (homeCatalog.Item(goal.Buy) is not { } item || goal.When.Any(c => !Holds(world, npc, home, catalog, c, nowMs))) continue;
-            if (npc.Wallet.Amount < item.Price + goals.Reserve) continue;
+            var goal = goals.Items[gi];
+            if (homeCatalog.Item(goal.Buy) is not { } item || !AllHold(world, npc, home, catalog, goal.When, nowMs)) continue;
+            if (npc.Wallet.Amount < item.Price + reserve) continue;
             double chance = goal.Chance;
             if (goal.Traits is not null)
-                foreach (var (trait, weight) in goal.Traits) chance += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * 100;
-            if (world.Rng.OneShot($"goal-{npc.Id.Value}-{goal.Id}-{day}").NextDouble() * 100 >= chance) continue;
+                foreach (var (trait, weight) in goal.Traits) chance += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * goals.TraitScale;
+            if (world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 >= chance) continue;
             if (goal.Replaces is null && HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is null) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
             if (!bought.IsSuccess) continue;
-            var parcel = home.Edit?.Parcels.OrderByDescending(p => p.Seq).FirstOrDefault(p => p.Id == goal.Buy);
-            if (parcel is not null) (world.CareersLedger().PlanParcels ??= []).Add($"{home.Id.Value}:{parcel.Seq}"); // o pedido é do plano: só ele o entrega e o põe no lugar
-            if (parcel is not null && HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{parcel.Seq}") is { IsSuccess: false }) { } // sem entrega agora: fica na loja e a próxima olhada tenta de novo
+            var parcels = home.Edit!.Parcels;
+            int at = parcels.FindLastIndex(p => p.Id == goal.Buy && !Mine(p));
+            if (at < 0) continue;
+            Retag(world, home, at, npc.Id.Value); // o pedido é do plano: só ele o entrega e o põe no lugar
+            world.CareersLedger().MarkGoalBought(hid.Value, day);
+            world.CareersChanged();
+            if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{parcels[at].Seq}") is { IsSuccess: false }) { } // sem entrega agora: fica na loja e a próxima olhada tenta de novo
             string name = catalog.Find(goal.Buy)?.Name ?? goal.Buy;
             string spouse = npc.Spouse is { } sp && world.FindNpc(sp) is { } mate ? mate.GivenName : "";
-            Note(world, npc, nowMs, $"{npc.GivenName} comprou {name}: " + goal.Reason.Replace("{who}", npc.GivenName).Replace("{item}", name).Replace("{spouse}", spouse));
-            if (goal.Gift is { } gift && npc.Spouse is { } to && world.FindNpc(to) is { IsAlive: true } receiver && SocialInteractions.CatalogOf(world) is { } social && social.Find(gift) is { } def)
-            {
-                SocialInteractions.ApplyEffects(world, def.Effects, npc, receiver, 1.0, nowMs, "gift");
-                SocialInteractions.NotePair(world, gift, npc, receiver, nowMs, accepted: true);
-            }
-
+            string why = goal.Reason.Replace("{who}", npc.GivenName).Replace("{item}", name).Replace("{spouse}", spouse);
+            Note(world, npc, nowMs, Phrase(plan, "bought", who: npc.GivenName, item: name, reason: why));
             return true;
         }
 
         return did;
     }
 
-    /// <summary>O que o entregador deixou no depósito vai para onde cabe (e o móvel que ele substitui sai, vendido à loja). Chamado também fora da hora das compras.</summary>
-    private static bool PlaceArrived(WorldState world, TickContext ctx, Npc npc, Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, long nowMs)
+    /// <summary>Muda a marca do comprador do pedido na posição <paramref name="index"/> (a marca é do prédio: o hash dos prédios e o cache da planta se renovam, como em qualquer mudança de pedido).</summary>
+    private static void Retag(WorldState world, Building home, int index, long? buyer)
     {
+        var parcels = home.Edit!.Parcels;
+        parcels[index] = parcels[index] with { Buyer = buyer };
+        home.Edit.Touch();
+        world.TouchBuildings();
+    }
+
+    /// <summary>O móvel velho que a peça nova substitui, a posição dele na casa (ou -1) e se está em uso.</summary>
+    private static int OldPiece(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, string old)
+    {
+        var pieces = HomeFurniture.Of(home, catalog);
+        for (int i = 0; i < pieces.Count; i++)
+            if (pieces[i].Spot is not null && pieces[i].Id == old && homeCatalog.Item(old) is not null) return i;
+        return -1;
+    }
+
+    /// <summary>O que o entregador deixou no depósito vai para onde cabe. A peça que substitui outra só vende a velha depois de saber que a nova cabe no lugar dela (ou em outro); se a velha está em uso, espera. O presente
+    /// (<c>gift</c>) vale na entrega, para o cônjuge de quem comprou. Chamado também fora da hora das compras.</summary>
+    private static bool PlaceArrived(WorldState world, TickContext ctx, Npc npc, Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, NeedPlan plan, long nowMs)
+    {
+        if (InFlight(home) == 0) return false; // sem pedido do plano nesta casa não há o que entregar nem pôr no lugar (caminho quente)
         bool did = false;
-        foreach (var stuck in (home.Edit?.Parcels ?? []).Where(p => p.Where == "shop" && p.ReadyAtMs <= nowMs && Mine(world, home, p.Seq)).OrderBy(p => p.Seq).ToList())
-            if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{stuck.Seq}") is { IsSuccess: true }) did = true; // a entrega que não coube no dia segue no dia seguinte
-        foreach (var parcel in (home.Edit?.Parcels ?? []).Where(p => p.Where == "depot" && Mine(world, home, p.Seq)).OrderBy(p => p.Seq).ToList())
+        var parcels = home.Edit!.Parcels;
+        List<int>? stuck = null;
+        List<Parcel>? depot = null;
+        for (int i = 0; i < parcels.Count; i++)
         {
-            var goal = Of(world)?.Goals?.Items.FirstOrDefault(g => g.Buy == parcel.Id);
+            var p = parcels[i];
+            if (!Mine(p)) continue;
+            if (p.Where == "shop" && p.ReadyAtMs <= nowMs) (stuck ??= []).Add(p.Seq);
+            else if (p.Where == "depot") (depot ??= []).Add(p);
+        }
+
+        if (stuck is not null)
+        {
+            stuck.Sort();
+            foreach (int seq in stuck)
+                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{seq}") is { IsSuccess: true }) did = true; // a entrega que não coube no dia segue no dia seguinte
+        }
+
+        if (depot is null) return did;
+        depot.Sort(static (a, b) => a.Seq.CompareTo(b.Seq));
+        foreach (var parcel in depot)
+        {
+            var goal = plan.Goals is { } goals ? GoalFor(goals, parcel.Id) : null;
             string name = catalog.Find(parcel.Id)?.Name ?? parcel.Id;
-            string text = "";
-            if (goal?.Replaces is { } old)
+            string oldNote = "";
+            if (goal?.Replaces is { } old && OldPiece(home, catalog, homeCatalog, old) is var at && at >= 0)
             {
-                // a peça nova toma o lugar da velha: a velha sai primeiro (vendida à loja); se alguém a usa agora, espera a próxima olhada (sem tentar pôr, que é a conta cara)
-                var pieces = HomeFurniture.Of(home, catalog);
-                int at = -1;
-                for (int i = 0; i < pieces.Count && at < 0; i++)
-                    if (pieces[i].Spot is not null && pieces[i].Id == old && homeCatalog.Item(old) is not null) at = i;
-                if (at >= 0)
+                // a peça nova toma o lugar da velha: antes de vender a velha, confere que a nova cabe com ela fora; em uso, espera a próxima olhada
+                if (HomeFit.Nearest(home, catalog, homeCatalog, parcel.Id, 0, null, 0, goal.Room, ignore: at) is null)
                 {
-                    if (HomeCommands.Busy(world, home, at) || HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"sell:{at}") is not { IsSuccess: true }) continue;
-                    text = $" {catalog.Find(old)?.Name ?? old} velho foi vendido à loja.";
+                    Giveup(world, npc, home, parcel, name, plan, nowMs);
                     did = true;
+                    continue;
                 }
+
+                if (HomeCommands.Busy(world, home, at)) continue;
+                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"sell:{at}") is not { IsSuccess: true }) continue;
+                oldNote = Phrase(plan, "oldSold", old: catalog.Find(old)?.Name ?? old) ?? "";
+                did = true;
             }
 
             string verb = goal?.Room is { Length: > 0 } room ? $"autoplace:{parcel.Seq}:{room}" : $"autoplace:{parcel.Seq}";
             if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, verb) is not { IsSuccess: true })
             {
-                world.Careers?.PlanParcels?.Remove($"{home.Id.Value}:{parcel.Seq}"); // não coube: fica no depósito para quem o puser (o jogador), e o plano não o tenta mais a cada despertar
-                Note(world, npc, nowMs, $"{npc.GivenName} não achou onde pôr {name}: ficou no depósito.");
+                Giveup(world, npc, home, parcel, name, plan, nowMs);
                 did = true;
                 continue;
             }
 
             did = true;
-            world.Careers?.PlanParcels?.Remove($"{home.Id.Value}:{parcel.Seq}");
-            Note(world, npc, nowMs, $"{npc.GivenName} pôs {name} no lugar.{text}");
+            ReleaseParcel(world, home, parcel);
+            Note(world, npc, nowMs, Phrase(plan, "placed", who: npc.GivenName, item: name, old: oldNote));
+            Gift(world, goal, parcel, nowMs);
         }
 
         return did;
     }
 
-    /// <summary>Quando olhar as compras: a hora do dado de hoje (ou de amanhã) e, com pedido a caminho, a chegada dele.</summary>
+    /// <summary>Não coube: fica no depósito para quem o puser (o jogador), e o plano não o tenta mais a cada despertar (a marca do comprador sai).</summary>
+    private static void Giveup(WorldState world, Npc npc, Building home, Parcel parcel, string name, NeedPlan plan, long nowMs)
+    {
+        ReleaseParcel(world, home, parcel);
+        Note(world, npc, nowMs, Phrase(plan, "nowhere", who: npc.GivenName, item: name));
+    }
+
+    private static void ReleaseParcel(WorldState world, Building home, Parcel parcel)
+    {
+        var parcels = home.Edit?.Parcels;
+        int i = parcels?.FindIndex(p => p.Seq == parcel.Seq) ?? -1;
+        if (i >= 0) Retag(world, home, i, null);
+    }
+
+    /// <summary>O presente vale na entrega: os efeitos da interação social do dado vão ao cônjuge de quem comprou.</summary>
+    private static void Gift(WorldState world, PlanGoal? goal, Parcel parcel, long nowMs)
+    {
+        if (goal?.Gift is not { } gift || parcel.Buyer is not { } buyerId || world.FindNpc(new NpcId(buyerId)) is not { IsAlive: true } buyer || buyer.Spouse is not { } to
+            || world.FindNpc(to) is not { IsAlive: true } receiver || SocialInteractions.CatalogOf(world) is not { } social || social.Find(gift) is not { } def) return;
+        SocialInteractions.ApplyEffects(world, def.Effects, buyer, receiver, 1.0, nowMs, "gift");
+        SocialInteractions.NotePair(world, gift, buyer, receiver, nowMs, accepted: true);
+    }
+
+    /// <summary>Quando a pessoa pode voltar a pôr algo no lugar: já em casa, agora; no trabalho, na volta do turno; fora, daqui a uma hora (a mesma regra de <see cref="Goals"/>, que não faz nada fora de casa).</summary>
+    private static long HomeAgainMs(WorldState world, Npc npc, long nowMs)
+    {
+        if (world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job && job.ReturnMs > nowMs) return job.ReturnMs;
+        return CriticalNeeds.AtHomeNow(world, npc) ? nowMs : nowMs + WorldMillis.PerHour;
+    }
+
+    /// <summary>Quando olhar as compras: a hora do dado de hoje (ou de amanhã) e, com pedido a caminho, a chegada dele. Fora de casa nada se faz (<see cref="Goals"/> sai cedo): acorda na volta do turno ou na próxima hora, não a cada minuto.</summary>
     public static long NextGoalsMs(WorldState world, Npc npc, long nowMs)
     {
-        if (Of(world)?.Goals is not { } goals || npc.ExtraNeeds is null || npc.ControllerId is not null || HomeLife.HomeOf(world, npc) is not { } home) return long.MaxValue;
+        if (Of(world) is not { Goals: { } goals } || npc.ExtraNeeds is null || npc.ControllerId is not null || HomeLife.HomeOf(world, npc) is not { } home) return long.MaxValue;
         long next = long.MaxValue, day = nowMs / DayMs(world);
         for (long d = day; d <= day + 1 && next == long.MaxValue; d++)
-            for (int k = 0; k < 2; k++) // a hora das compras e meia hora depois (se não estava em casa na primeira)
+            for (int k = 0; k < 2; k++) // a hora das compras e a olhada de novo (se não estava em casa na primeira)
             {
-                long at = d * DayMs(world) + goals.CheckHour * (long)WorldMillis.PerHour + k * 30 * 60_000L;
+                long at = d * DayMs(world) + goals.CheckHour * (long)WorldMillis.PerHour + k * Min(goals.RecheckMin);
                 if (at > nowMs) { next = at; break; }
             }
 
-        foreach (var p in (home.Edit?.Parcels ?? []).Where(p => Mine(world, home, p.Seq)))
-            next = Math.Min(next, p.Where == "courier" ? Math.Max(p.DueMs + 60_000L, nowMs + 60_000L) : p.Where == "depot" ? nowMs + 60_000L : p.Where == "shop" ? Math.Max(p.ReadyAtMs, nowMs) + WorldMillis.PerHour : long.MaxValue);
+        if (home.Edit?.Parcels is not { Count: > 0 } parcels) return next;
+        long homeAt = HomeAgainMs(world, npc, nowMs);
+        for (int i = 0; i < parcels.Count; i++)
+        {
+            var p = parcels[i];
+            if (!Mine(p)) continue;
+            long at = p.Where switch
+            {
+                "courier" => Math.Max(p.DueMs + 60_000L, nowMs + 60_000L),
+                "depot" => Math.Max(homeAt, nowMs) + (homeAt <= nowMs ? Min(DepotWait(world, home, goals, p)) : 0),
+                "shop" => Math.Max(Math.Max(p.ReadyAtMs, nowMs) + Min(goals.ShopRecheckMin), homeAt),
+                _ => long.MaxValue,
+            };
+            next = Math.Min(next, at);
+        }
+
         return next;
+    }
+
+    /// <summary>Minutos até olhar de novo um pedido no depósito: <c>PlaceMin</c>; se o móvel que ele substitui está em uso, <c>PlaceRetryMin</c> (sem despertar a cada minuto por horas).</summary>
+    private static int DepotWait(WorldState world, Building home, PlanGoals goals, Parcel parcel)
+    {
+        if (GoalFor(goals, parcel.Id)?.Replaces is { } old && world.ObjectCatalog is { Home: { } hc } catalog && OldPiece(home, catalog, hc, old) is var at && at >= 0 && HomeCommands.Busy(world, home, at))
+            return goals.PlaceRetryMin;
+        return goals.PlaceMin;
     }
 }

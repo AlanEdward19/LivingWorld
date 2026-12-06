@@ -98,7 +98,7 @@ public static class Visits
             if (home.Id == hid || home.City != mine.City || home.Dwelling is not { } d || world.FindBuilding(d) is not { Position: not null } hb || hb.CompletedAtTick > hours || PlayerGround.DoorOf(hb) is not { } door) continue;
             if (Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y)) * perCellM > rules.MaxDistanceM) continue;
             var host = PlayerHost(world, home, rules) ?? Answerer(world, home);
-            if (retry is not null ? host is null || host.Id.Value != retry.Host : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
+            if (retry is not null ? host is null || home.Id.Value != retry.HomeId : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
             double chance = SocialInteractions.EvaluateAccept(world, catalog, rules.Want, npc, host, now).Chance;
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
         }
@@ -111,58 +111,90 @@ public static class Visits
 
     // ---------------- intenção persistente (#277) ----------------
 
-    public static VisitIntent? IntentOf(WorldState world, long visitor, long host)
+    public static VisitIntent? IntentOf(WorldState world, long visitor, long homeId)
     {
         if (world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
         foreach (var i in list)
-            if (i.Visitor == visitor && i.Host == host) return i;
+            if (i.Visitor == visitor && i.HomeId == homeId) return i;
         return null;
     }
 
     /// <summary>Quem ainda lembra por que desistiu desse vizinho (dentro da memória do dado): a decisão geral não o escolhe de novo.</summary>
     private static bool Remembers(WorldState world, Npc npc, Npc host, VisitRules rules, long now) =>
-        rules.Retry is { } r && IntentOf(world, npc.Id.Value, host.Id.Value) is { GaveUpMs: > 0 } i && now - i.GaveUpMs < r.MemoryHours * (long)WorldMillis.PerHour;
+        rules.Retry is { } r && host.Household is { } hh && IntentOf(world, npc.Id.Value, hh.Value) is { GaveUpMs: > 0 } i && now - i.GaveUpMs < r.MemoryHours * (long)WorldMillis.PerHour;
 
     /// <summary>A intenção ativa de <paramref name="npc"/> que já pode tentar de novo (passou <c>AfterMin</c> da última). Vencida (tentativas, hora, ou um dia) vira desistência com o motivo; o que desistiu há mais que a memória sai do livro.</summary>
-    private static VisitIntent? RetryDue(WorldState world, Npc npc, VisitRetry rule, long now, int hour)
+    internal static VisitIntent? RetryDue(WorldState world, Npc npc, VisitRetry rule, long now, int hour)
     {
+        Prune(world);
         if (world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
-        list.RemoveAll(i => i.Visitor == npc.Id.Value && i.GaveUpMs > 0 && now - i.GaveUpMs >= rule.MemoryHours * (long)WorldMillis.PerHour);
+        if (list.RemoveAll(i => i.Visitor == npc.Id.Value && i.GaveUpMs > 0 && now - i.GaveUpMs >= rule.MemoryHours * (long)WorldMillis.PerHour) > 0)
+        {
+            if (list.Count == 0) world.Careers!.VisitIntents = null;
+            world.CareersChanged(); // #278: o hash em cache relê o livro
+            if (world.Careers!.VisitIntents is null) return null;
+        }
+
         foreach (var i in list)
         {
             if (i.Visitor != npc.Id.Value || i.GaveUpMs > 0) continue;
-            if (i.Tries >= rule.MaxTries || hour >= rule.UntilHour || now - i.FirstMs > 24L * WorldMillis.PerHour) { GaveUpFor(world, npc, i, now); return null; }
+            if (i.Tries >= rule.MaxTries || hour >= rule.UntilHour || now - i.FirstMs > rule.MaxAgeHours * (long)WorldMillis.PerHour) { GaveUpFor(world, npc, i, now); return null; }
             return now - i.LastMs >= rule.AfterMin * 60_000L ? i : null;
         }
 
         return null;
     }
 
+    /// <summary>#278: tira do livro a intenção de quem morreu, de quem se mudou (o domicílio de hoje não é o da intenção) e de casa que não existe mais ou ficou sem moradores vivos. Uma vez por dia (<see cref="CareerSystem"/>).</summary>
+    public static void Prune(WorldState world)
+    {
+        if (world.Careers?.VisitIntents is not { Count: > 0 } list) return;
+        int removed = list.RemoveAll(i =>
+            world.FindNpc(new NpcId(i.Visitor)) is not { IsAlive: true } who || (who.Household?.Value ?? 0) != i.FromHome
+            || world.FindHousehold(new HouseholdId(i.HomeId)) is not { } home || !home.Members.Any(m => world.FindNpc(m) is { IsAlive: true }));
+        if (removed == 0) return;
+        if (list.Count == 0) world.Careers.VisitIntents = null;
+        world.CareersChanged();
+    }
+
     /// <summary>A tentativa falhou (ninguém atendeu, ou o morador recusou por um motivo): guarda ou renova a intenção, com quantas vezes e o porquê.</summary>
-    private static void NoteIntent(WorldState world, VisitRules rules, Npc visitor, Npc host, string why, long now)
+    /// <summary>#278: o porquê da intenção é um código (o texto sai do dado, <c>retryWhy.&lt;código&gt;</c>).</summary>
+    internal const string WhyNoAnswer = "noAnswer", WhyRefused = "refused";
+
+    internal static void NoteIntent(WorldState world, VisitRules rules, Npc visitor, Npc host, string why, long now)
     {
         if (rules.Retry is null) return;
         var list = world.CareersLedger().VisitIntents ??= [];
-        var intent = list.FirstOrDefault(i => i.Visitor == visitor.Id.Value && i.Host == host.Id.Value && i.GaveUpMs == 0);
-        if (intent is null) list.Add(intent = new VisitIntent { Visitor = visitor.Id.Value, Host = host.Id.Value, FirstMs = now });
+        long homeId = host.Household?.Value ?? 0;
+        var intent = list.FirstOrDefault(i => i.Visitor == visitor.Id.Value && i.HomeId == homeId && i.GaveUpMs == 0);
+        if (intent is null) list.Add(intent = new VisitIntent { Visitor = visitor.Id.Value, Host = host.Id.Value, HomeId = homeId, FromHome = visitor.Household?.Value ?? 0, FirstMs = now });
+        intent.Host = host.Id.Value;
         intent.Tries++;
         intent.LastMs = now;
         intent.Why = why;
         world.CareersChanged();
     }
 
+    /// <summary>O texto do porquê de um código: o motivo dito do termo da aceitação (<c>welcome.terms[].reason</c>) quando o código é o <c>of</c> dele; senão <c>texts.retryWhy.&lt;código&gt;</c>, e por último <c>retryWhy.refused</c>.</summary>
+    internal static string WhyText(VisitRules rules, string why)
+    {
+        foreach (var term in rules.Welcome.Terms)
+            if (term.Of == why && term.Reason is not null) return term.Reason;
+        return rules.Texts.TryGetValue("retryWhy." + why, out var text) ? text : rules.Texts.GetValueOrDefault("retryWhy." + WhyRefused, "");
+    }
+
     private static void GaveUpFor(WorldState world, Npc visitor, VisitIntent intent, long now)
     {
         intent.GaveUpMs = now;
         if (world.FindNpc(new NpcId(intent.Host)) is { Household: { } hid } host && world.FindHousehold(hid) is { } home && RulesOf(world) is { } rules && PlayerHost(world, home, rules) is { } listener)
-            Notify(world, listener, NoticeKind, SocialInteractions.Format(rules.Texts.GetValueOrDefault("retryGaveUp", "{actor} tentou {n} vezes e desistiu: {reason}").Replace("{n}", intent.Tries.ToString()), visitor.Name, host.Name, 0, intent.Why), null);
+            Notify(world, listener, NoticeKind, SocialInteractions.Format(rules.Texts.GetValueOrDefault("retryGaveUp", "").Replace("{n}", intent.Tries.ToString()), visitor.Name, host.Name, 0, SocialInteractions.Format(WhyText(rules, intent.Why), visitor.Name, host.Name, 0, null)), null);
         world.CareersChanged();
     }
 
     private static void Fulfilled(WorldState world, Npc visitor, Npc host)
     {
         if (world.Careers?.VisitIntents is not { } list) return;
-        if (list.RemoveAll(i => i.Visitor == visitor.Id.Value && i.Host == host.Id.Value) == 0) return;
+        if (list.RemoveAll(i => i.Visitor == visitor.Id.Value && i.HomeId == (host.Household?.Value ?? 0)) == 0) return;
         if (list.Count == 0) world.Careers.VisitIntents = null;
         world.CareersChanged();
     }
@@ -249,7 +281,7 @@ public static class Visits
         if (answerer is null)
         {
             var absent = world.FindNpc(new NpcId(state.Host));
-            if (absent is not null) NoteIntent(world, rules, npc, absent, Text(rules, "retryNoAnswer", npc, absent, "ninguém atendeu"), now); // #277: não havia ninguém acordado em casa: tenta mais tarde
+            if (absent is not null) NoteIntent(world, rules, npc, absent, WhyNoAnswer, now); // #277: não havia ninguém acordado em casa: tenta mais tarde
             GiveUp(world, ctx, npc, state, rules, absent);
             return;
         }
@@ -270,13 +302,13 @@ public static class Visits
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var catalog = SocialInteractions.CatalogOf(world)!;
-        var (chance, reason) = SocialInteractions.EvaluateAccept(world, catalog, rules.Welcome, visitor, host, now);
+        var (chance, reason, cause) = SocialInteractions.EvaluateAcceptWithCause(world, catalog, rules.Welcome, visitor, host, now);
         bool accepted = chance >= 100 || chance > 0 && ctx.OneShot($"visit-open-{visitor.Id.Value}-{host.Id.Value}-{now}").NextDouble() * 100.0 < chance;
         if (accepted) Admit(world, ctx, visitor, host, state, rules);
         else
         {
             TurnAway(world, ctx, visitor, host, state, rules, string.IsNullOrWhiteSpace(reason) ? null : reason);
-            NoteIntent(world, rules, visitor, host, string.IsNullOrWhiteSpace(reason) ? "não estava recebendo" : reason, now); // #277: o porquê fica; tenta mais tarde ou desiste lembrando
+            NoteIntent(world, rules, visitor, host, cause.Length > 0 ? cause : WhyRefused, now); // #277/#278: o porquê fica como código (o termo que mais pesou, ou o geral); tenta mais tarde ou desiste lembrando
         }
     }
 
@@ -348,7 +380,7 @@ public static class Visits
         if (host is not null && state.Stage == "ring")
         {
             SocialInteractions.ApplyEffects(world, rules.Ignored, visitor, host, 1.0, now, "visit");
-            NoteIntent(world, rules, visitor, host, Text(rules, "retryNoAnswer", visitor, host, "ninguém atendeu"), now); // #277: ninguém atendeu: a intenção fica, com o porquê
+            NoteIntent(world, rules, visitor, host, WhyNoAnswer, now); // #277: ninguém atendeu: a intenção fica, com o porquê
             SocialInteractions.NotePair(world, rules.StayInteraction.Length > 0 ? rules.StayInteraction : "visit", visitor, host, now, accepted: false); // playtest 9: ficou sem resposta também conta como o último contato (o cooldown): sem isto o mesmo vizinho tocava de novo a cada poucas horas
             if (host.Household is { } hid && world.FindHousehold(hid) is { } home && PlayerHost(world, home, rules) is { } listener)
                 Notify(world, listener, NoticeKind, Text(rules, "gaveUp", visitor, listener, "{actor} esperou e foi embora"), null);

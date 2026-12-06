@@ -21,8 +21,9 @@ public sealed record PaintMark(string Kind, int Floor, int X, int Y, int BX, int
 
 /// <summary>#265: um móvel pago e ainda não posicionado, com o lugar físico em que está (<c>Where</c>): <c>shop</c> (reservado no estoque da loja em nome da casa; com <c>ReadyAtMs</c> no
 /// futuro a loja ainda o fabrica), <c>hands</c> (nas mãos de <c>Carrier</c>, com <c>Helper</c> se dois levam), <c>car</c> (no porta-malas do veículo da casa), <c>courier</c> (a caminho nas mãos do
-/// entregador <c>Courier</c>, de <c>DepartMs</c> a <c>DueMs</c>) ou <c>depot</c> (o depósito da casa, pronto para posicionar). <c>Seq</c> numera por casa (só cresce).</summary>
-public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string Where, long ReadyAtMs = 0, long Carrier = 0, long Helper = 0, long Courier = 0, long DepartMs = 0, long DueMs = 0, long Fee = 0);
+/// entregador <c>Courier</c>, de <c>DepartMs</c> a <c>DueMs</c>) ou <c>depot</c> (o depósito da casa, pronto para posicionar). <c>Seq</c> numera por casa (só cresce). <c>Buyer</c> (#278): o morador que fez o pedido pelo plano do dia (nulo = compra do jogador); só os pedidos marcados são entregues e postos no lugar pelo morador, e o presente vale na entrega.</summary>
+public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string Where, long ReadyAtMs = 0, long Carrier = 0, long Helper = 0, long Courier = 0, long DepartMs = 0, long DueMs = 0, long Fee = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Buyer = null);
 
 /// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado. Nulo = no lugar de partida, em frente à porta.</summary>
 public sealed record CarSpot(int X, int Y);

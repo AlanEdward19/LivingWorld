@@ -14,6 +14,10 @@ public static partial class SocialInteractions
     internal static (double Chance, string? Reason) EvaluateAccept(WorldState world, SocialCatalog catalog, SocialAccept accept, Npc actor, Npc target, long nowMs) =>
         Evaluate(world, catalog, accept, null, actor, target, nowMs);
 
+    /// <summary>#278: a aceitação da visita e o código do motivo da recusa (o <c>of</c> do termo que mais pesa contra; vazio = o motivo geral).</summary>
+    internal static (double Chance, string? Reason, string Cause) EvaluateAcceptWithCause(WorldState world, SocialCatalog catalog, SocialAccept accept, Npc actor, Npc target, long nowMs) =>
+        EvaluateWithCause(world, catalog, accept, null, actor, target, nowMs);
+
     /// <summary>Os dois já se conhecem (há laço registrado em algum sentido)? Casados contam: o laço deles nasce com o mundo.</summary>
     internal static bool Acquainted(WorldState world, Npc a, Npc b) =>
         world.Relationships.ContainsKey(new RelationshipKey(a.Id, b.Id)) || world.Relationships.ContainsKey(new RelationshipKey(b.Id, a.Id));

@@ -306,16 +306,24 @@ public static partial class SocialInteractions
 
     private static (double Chance, string? Reason) Evaluate(WorldState world, SocialCatalog catalog, SocialAccept accept, SocialInteractionDef? def, Npc actor, Npc target, long nowMs)
     {
+        var (chance, reason, _) = EvaluateWithCause(world, catalog, accept, def, actor, target, nowMs);
+        return (chance, reason);
+    }
+
+    /// <summary>A mesma conta de <see cref="Evaluate(WorldState, SocialCatalog, SocialAccept, SocialInteractionDef?, Npc, Npc, long)"/> e o <b>código</b> do motivo: o <c>of</c> do termo que mais pesa contra e traz motivo dito (vazio: nenhum, vale o motivo geral).</summary>
+    private static (double Chance, string? Reason, string Cause) EvaluateWithCause(WorldState world, SocialCatalog catalog, SocialAccept accept, SocialInteractionDef? def, Npc actor, Npc target, long nowMs)
+    {
         double chance = accept.Base, worst = 0;
         string? reason = null;
+        string cause = "";
         foreach (var term in accept.Terms)
         {
             double contribution = term.Weight * (ValueOf(world, catalog, def, actor, target, term.Of, nowMs) - term.From);
             chance += contribution;
-            if (contribution < worst) { worst = contribution; reason = term.Reason ?? reason; }
+            if (contribution < worst) { worst = contribution; reason = term.Reason ?? reason; if (term.Reason is not null) cause = term.Of; }
         }
 
-        return (chance, Format(reason ?? accept.RefuseReason ?? "", actor.Name, target.Name, 0, null));
+        return (chance, Format(reason ?? accept.RefuseReason ?? "", actor.Name, target.Name, 0, null), cause);
     }
 
     // ---------------- chamar (#268) ----------------

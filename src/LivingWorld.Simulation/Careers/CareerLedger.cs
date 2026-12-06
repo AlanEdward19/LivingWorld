@@ -30,6 +30,17 @@ public sealed class CareerJob
 
     /// <summary>#270: até onde o turno em curso já deu seus efeitos (hora a hora e as pausas). 0 = nada ainda.</summary>
     public long AwayAppliedMs { get; set; }
+
+    /// <summary>#278 (P1-c): o tempo de ida de casa ao empregador, do caminho real, guardado de forma canônica (salvo e no hash) em vez de recalculado a cada leitura (gerar a planta e o caminho custava mais que o plano todo).
+    /// Vale enquanto a casa (<see cref="CommuteHome"/>), o empregador (<see cref="CommuteEmployer"/>) e o dia (<see cref="CommuteDay"/>, dia + 1; 0 = nunca calculado) são os de agora; quem renova é o <c>CareerSystem</c> (uma vez por dia) e a contratação.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteHome { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteEmployer { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteDay { get; set; }
 }
 
 /// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),
@@ -94,17 +105,37 @@ public sealed class VisitState
     public long? Asker { get; set; }
 }
 
-/// <summary>#277: a intenção de visita que não se cumpriu (ninguém atendeu, ou o motivo era passageiro): quem queria ir, a quem, quantas vezes tentou, a última tentativa e por que não deu. <c>GaveUpMs</c> &gt; 0: desistiu
+/// <summary>#277: a intenção de visita que não se cumpriu (ninguém atendeu, ou o motivo era passageiro): quem queria ir, a qual casa (<see cref="HomeId"/>: #278, a intenção é para o domicílio, quem atende varia), quantas vezes tentou, a última tentativa e por que não deu. <c>GaveUpMs</c> &gt; 0: desistiu
 /// (e lembra o porquê até o prazo da memória do dado). Esparso: nulo até a primeira (fora do snapshot e do hash).</summary>
 public sealed class VisitIntent
 {
     public long Visitor { get; set; }
     public long Host { get; set; }
+
+    /// <summary>#278: o domicílio visitado (a chave da intenção) e o de quem visita quando a intenção nasceu (quem se mudou ou morreu perde a intenção).</summary>
+    public long HomeId { get; set; }
+    public long FromHome { get; set; }
     public long FirstMs { get; set; }
     public long LastMs { get; set; }
     public int Tries { get; set; }
     public string Why { get; set; } = "";
     public long GaveUpMs { get; set; }
+}
+
+/// <summary>#278: o hábito do plano do dia que a pessoa cumpriu (<see cref="Day"/> do calendário do mundo, <see cref="AtMs"/> o instante): o hábito não pede de novo no mesmo dia, e o cônjuge o vê para comer junto.</summary>
+public sealed class HabitDone
+{
+    public long Npc { get; set; }
+    public string Habit { get; set; } = "";
+    public long Day { get; set; }
+    public long AtMs { get; set; }
+}
+
+/// <summary>#278: o domicílio que já fez a compra do plano do dia no dia <see cref="Day"/> (uma por domicílio por dia: o cônjuge não compra outra na segunda olhada). Um por domicílio, o último dia.</summary>
+public sealed class GoalBought
+{
+    public long Household { get; set; }
+    public long Day { get; set; }
 }
 
 /// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
@@ -127,13 +158,69 @@ public sealed class CareerLedger
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long NextVisit { get; set; }
 
-    /// <summary>#277: os pedidos que o plano do dia de um morador fez (<c>prédio:número</c>, nulo até o primeiro): só esses o morador entrega e põe no lugar sozinho; o que o jogador comprou fica para o jogador.</summary>
+    /// <summary>#278: os hábitos do plano do dia já cumpridos (um por pessoa e hábito, o último dia): "já almocei hoje". Estado que alimenta a decisão, por isso canônico (nulo até o primeiro: fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public List<string>? PlanParcels { get; set; }
+    public List<HabitDone>? HabitsDone { get; set; }
+
+    /// <summary>#278: as compras do plano do dia já feitas (um por domicílio, em ordem de domicílio). Nulo até a primeira.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<GoalBought>? GoalsBought { get; set; }
 
     /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<VisitIntent>? VisitIntents { get; set; }
+
+    // ---- #278: "já almocei hoje" e "já comprei hoje": listas ordenadas (pessoa e hábito; domicílio), busca binária, ordem canônica independente da ordem dos eventos ----
+
+    private static int Compare(HabitDone d, long npc, string habit) => d.Npc != npc ? d.Npc.CompareTo(npc) : string.CompareOrdinal(d.Habit, habit);
+
+    /// <summary>O registro do hábito <paramref name="habit"/> da pessoa (nulo se nunca cumpriu); busca binária.</summary>
+    public HabitDone? HabitDoneOf(long npc, string habit)
+    {
+        var list = HabitsDone;
+        if (list is null) return null;
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1, c = Compare(list[mid], npc, habit);
+            if (c == 0) return list[mid];
+            if (c < 0) lo = mid + 1; else hi = mid - 1;
+        }
+
+        return null;
+    }
+
+    /// <summary>Marca o hábito como cumprido no dia <paramref name="day"/>, no instante <paramref name="atMs"/> (cria na posição ordenada ou atualiza o registro da pessoa e do hábito).</summary>
+    public void MarkHabitDone(long npc, string habit, long day, long atMs)
+    {
+        var list = HabitsDone ??= [];
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1, c = Compare(list[mid], npc, habit);
+            if (c == 0) { list[mid].Day = day; list[mid].AtMs = atMs; return; }
+            if (c < 0) lo = mid + 1; else hi = mid - 1;
+        }
+
+        list.Insert(lo, new HabitDone { Npc = npc, Habit = habit, Day = day, AtMs = atMs });
+    }
+
+    public bool GoalBoughtOn(long household, long day)
+    {
+        if (GoalsBought is not { } list) return false;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i].Day == day;
+        return false;
+    }
+
+    public void MarkGoalBought(long household, long day)
+    {
+        var list = GoalsBought ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Household < household) at++;
+        if (at < list.Count && list[at].Household == household) list[at].Day = day;
+        else list.Insert(at, new GoalBought { Household = household, Day = day });
+    }
 
     public CareerJob? JobOf(long npc)
     {

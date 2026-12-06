@@ -29,7 +29,7 @@ public static class ObjectCatalogScenarioLoader
             return Fail($"objectsFormat: versão {format} desconhecida (suportada: {ObjectCatalog.CurrentFormat})");
         if (root["Objects"] is not JsonArray array) return Fail("Objects: precisa ser uma lista");
 
-        var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"]);
+        var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"], root["DayPlan"]);
         if (!needs.IsSuccess) return Fail(needs.Error!);
         var objects = new List<ObjectDescriptor>();
         for (int i = 0; i < array.Count; i++)
@@ -82,6 +82,13 @@ public static class ObjectCatalogScenarioLoader
         if (!careers.IsSuccess) return Fail(careers.Error!);
         var home = HomeLoader.Parse(root["Home"], objects);
         if (!home.IsSuccess) return Fail(home.Error!);
+        if (needs.Value?.DayPlan is { } dayPlan && home.Value is not null) // sem o catálogo de compra (Home) as metas ficam inertes: nada a conferir
+        {
+            var seen = HomePlanLoader.CheckItems(dayPlan, id => home.Value.Item(id) is not null, id => objects.Any(o => o.Id == id),
+                id => social.Value is null || social.Value.Find(id) is not null, id => rooms.Value is null || rooms.Value.Kinds.Any(k => k.Id == id));
+            if (!seen.IsSuccess) return Fail(seen.Error!);
+        }
+
         return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needs.Value, social.Value, moods.Value, careers.Value, home.Value));
     }
 

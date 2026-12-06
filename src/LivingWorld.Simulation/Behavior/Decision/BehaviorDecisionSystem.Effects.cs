@@ -183,6 +183,13 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary><paramref name="justBought"/>: quem acabou de comprar come do que comprou, mesmo longe de casa (AD-147).</summary>
     private static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
     {
+        bool fed = TryApplyEatCore(world, npc, tick, justBought);
+        if (fed && npc.ExtraNeeds is not null) LivingWorld.Simulation.Objects.HomePlan.NoteServed(world, npc, "hunger", world.CurrentDate.TotalMilliseconds); // #278: comeu pelo caminho do mundo: "já almocei hoje" vale (o sandbox: o parceiro)
+        return fed;
+    }
+
+    private static bool TryApplyEatCore(WorldState world, Npc npc, long tick, bool justBought)
+    {
         var econ = world.EconomyRules;
         if (!econ.Enabled)
         {

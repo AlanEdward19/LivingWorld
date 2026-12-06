@@ -2,27 +2,45 @@ using System.Text.Json.Serialization;
 
 namespace LivingWorld.Domain.Objects;
 
-/// <summary>#277 (AD-249): o plano do dia de quem ninguém conduz, tudo em dado (<c>NeedCritical.plan</c>). Gente de verdade não espera a barra cruzar a linha: tem hora de refeição (<see cref="PlanHabit"/>),
-/// pensa no que vem a seguir (<see cref="PlanAnticipate"/>) e gasta com um motivo (<see cref="PlanGoals"/>). Nada aqui é regra de código: o motor só lê a hora, o estado e a personalidade. <c>RetryMin</c>: de quanto em quanto tempo quem já está abaixo de uma linha e não achou como se atender tenta de novo (0 = de hora em hora, como antes): quem acorda com fome não espera o relógio.</summary>
+/// <summary>#277 (AD-249, ADR-0054): o plano do dia de quem ninguém conduz, tudo em dado (o bloco <c>DayPlan</c> do catálogo de vida, #278: fora de <c>NeedCritical</c>). Gente de verdade não espera a barra cruzar a linha: tem hora de
+/// refeição (<see cref="PlanHabit"/>), pensa no que vem a seguir (<see cref="PlanAnticipate"/>) e gasta com um motivo (<see cref="PlanGoals"/>). Nada aqui é regra de código: o motor só lê a hora, o estado e a personalidade.
+/// Hábito e antecipação são <b>fatores de urgência</b> (<c>HomePlan.Pressures</c>): o nível abaixo do qual a necessidade já pesa agora, que a utilidade do mundo e o cuidado do sandbox (<c>CriticalNeeds.OnWake</c>) consomem do mesmo jeito.
+/// <c>CareDuring</c>: as ações de rotina
+/// (nome de <c>ActionType</c>, ex. <c>Work</c>) durante as quais quem está em casa ainda se cuida (a "rotina de trabalho" antes de sair não prende em casa). <c>HabitRetryMin</c>: quando o hábito pede e não deu (ocupado), olha de novo
+/// em tantos minutos; <c>DayJitterShare</c>: a fração do sorteio de <c>JitterMin</c> que muda de dia para dia. <c>Texts</c>: as frases do diário (<c>{who}</c>, <c>{item}</c>, <c>{spouse}</c>, <c>{what}</c>, <c>{old}</c>).</summary>
 public sealed record NeedPlan(
-    IReadOnlyList<PlanHabit> Habits, int JitterMin = 0, int RetryMin = 0,
+    IReadOnlyList<PlanHabit> Habits, int JitterMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanAnticipate? Anticipate = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanGoals? Goals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanGoals? Goals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CareDuring = null,
+    int HabitRetryMin = 20, double DayJitterShare = 0.3333,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null);
 
-/// <summary>Um hábito do dia: na janela <c>From</c>..<c>To</c> (horas, fracionárias) a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> (o nível já diz se acabou de comer: sem estado novo).
-/// A janela se desloca por pessoa (<c>Traits</c>: peso de cada traço × (traço−50)/50 × <c>ShiftMin</c> minutos; mais um sorteio semeado de até <c>JitterMin</c> do plano) e no dia de folga (<c>DayOffMin</c> a mais:
-/// dorme-se mais, janta-se mais tarde). <c>Name</c> é o que o diário diz.</summary>
+/// <summary>Um hábito do dia: na janela <c>From</c>..<c>To</c> (horas, fracionárias) a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> e <b>ainda não cumpriu o hábito hoje</b> (o livro lembra "já almocei hoje";
+/// o nível já diz se acabou de comer, mas não se a fome volta antes do fim da janela). A janela se desloca por pessoa (<c>Traits</c>: peso de cada traço × (traço−50)/50 × <c>ShiftMin</c> minutos; mais um sorteio semeado de até
+/// <c>JitterMin</c> do plano) e no dia de folga (<c>DayOffMin</c> a mais). <c>Together</c>: com o cônjuge em casa que acabou de cumprir o mesmo hábito, a pessoa o acompanha até esse nível a mais (comer junto); <c>WaitMin</c>:
+/// espera até tantos minutos o cônjuge em casa cuja janela do mesmo hábito abre logo (esperar o outro). <c>Name</c> é o que o diário diz.</summary>
 public sealed record PlanHabit(
     string Id, string Name, string Need, double From, double To, double Below, int ShiftMin = 0, int DayOffMin = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
+    double Together = 0, int WaitMin = 0);
 
-/// <summary>Antecipação: até <c>LeadMin</c> minutos antes de sair para o turno, a pessoa olha o que vem a seguir e atende já o que não vai aguentar (comer antes de sair, banheiro antes de sair, banho antes de uma
-/// manhã longe): cada necessidade de <c>Needs</c> abaixo do nível dado é cuidada, na fila, a mais baixa primeiro. Sem turno nas próximas horas, nada.</summary>
-public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, double> Needs);
+/// <summary>Antecipação por projeção: até <c>LeadMin</c> minutos antes de sair para o turno a pessoa pergunta, para cada necessidade de <c>Margin</c>, "vou ficar N horas fora: chego à volta com pelo menos esse nível?". O que cai
+/// no turno (a queda da necessidade, o que o cargo dá por hora e as pausas do cargo) vem do dado; a margem é o nível mínimo que a pessoa aceita na volta. Quem projeta abaixo da margem atende a necessidade já, na fila, a mais abaixo primeiro.
+/// Sem turno nas próximas horas, nada.</summary>
+public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, double> Margin)
+{
+    /// <summary>As margens em lista ordenada pela necessidade (percorrer o dicionário aloca um enumerador por chamada no caminho quente).</summary>
+    [JsonIgnore] public KeyValuePair<string, double>[] Ordered { get; } = [.. Margin.OrderBy(m => m.Key, StringComparer.Ordinal)];
+}
 
-/// <summary>Metas de gasto: a cada <c>CheckHour</c> (hora do dia, em casa) a pessoa pesa os desejos de <c>Items</c>. Compra pelo mesmo caminho do jogador (a loja, a entrega, o lugar na casa): a moeda sai da
-/// carteira para o caixa da loja. Só gasta o que passa de <c>Reserve</c> (as contas e a folga) mais o preço; no máximo <c>MaxPending</c> pedidos a caminho por casa.</summary>
-public sealed record PlanGoals(int CheckHour, double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items);
+/// <summary>Metas de gasto: a cada <c>CheckHour</c> (hora do dia, por <c>WindowHours</c> horas, em casa, de quem tem <c>MinAgeYears</c>) a pessoa pesa os desejos de <c>Items</c>. Compra pelo mesmo caminho do jogador (a loja, a
+/// entrega, o lugar na casa): a moeda sai da carteira para o caixa da loja. Só gasta o que passa da <b>reserva</b> mais o preço: a reserva são as contas abertas da casa (com multa) e as que o livro emite nos próximos
+/// <c>BillsAheadDays</c> dias, mais a folga <c>Reserve</c>. No máximo <c>MaxPending</c> pedidos a caminho por casa (e um sorteio por casa, meta e dia). Os minutos de olhar de novo: <c>RecheckMin</c> (não estava em casa na primeira
+/// vez), <c>ShopRecheckMin</c> (pedido na loja), <c>PlaceMin</c> (pedido no depósito) e <c>PlaceRetryMin</c> (o móvel velho está em uso). <c>TraitScale</c>: pontos de chance por peso de traço.</summary>
+public sealed record PlanGoals(
+    int CheckHour, double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items,
+    int WindowHours = 2, int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7);
 
 /// <summary>Um desejo de compra: o móvel <c>Buy</c> (id do catálogo de compra) que a pessoa quer quando <c>When</c> vale e que o sorteio semeado de hoje deixa (<c>Chance</c> % mais o que os <c>Traits</c> pesam).
 /// <c>Replaces</c>: o móvel velho que sai (vendido à loja) quando o novo é posto. <c>Gift</c>: id de uma interação social cujos efeitos o parceiro sente quando ganha a peça (presente). <c>Reason</c> é o motivo dito

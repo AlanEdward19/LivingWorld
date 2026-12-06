@@ -96,4 +96,4 @@ Cama premium: `ObjectUse.NightFloorMs` fixa a noite na taxa-base (7,2 h); o extr
 Playtest 11 (#275): `NeedCritical.leisure` (dado: `fun` e `social` a 30): o corpo conduzido com livre-arbítrio, à toa e fora da hora de deitar, procura diversão e companhia antes do fundo do poço (no salto de admin o conduzido ficava a 2% de companhia); não acorda a noite (fora de `seek`). O uso que o corpo está fazendo numa peça não volta como oferta (a "Fila" repetia o banho em curso).
 
 ## Rodada 13 (AD-249, #277)
-O plano do dia (hábitos de refeição por pessoa, antecipação do turno, compra com motivo): [day-plan.md](day-plan.md). Bloco `NeedCritical.plan`; a ceia é `bedtime.before.hunger`.
+O plano do dia (hábitos de refeição por pessoa, antecipação do turno, compra com motivo): [day-plan.md](day-plan.md). Bloco `DayPlan` (fora de `NeedCritical`); a ceia é `bedtime.before.hunger`.

@@ -97,7 +97,9 @@ public static class DecisionContextCache
         if (dirty == DecisionContextCategory.None)
         {
             var foresightOnly = ForesightMechanic.PreviewsFor(world, npc.Id, tick);
-            return entry.Context with { Tick = tick, ForesightPreviews = foresightOnly };
+            if (npc.ExtraNeeds is null) return entry.Context with { Tick = tick, ForesightPreviews = foresightOnly };
+            var (hungerNow, thirstNow) = DecisionContextBuilder.PlanLines(world, npc); // #278: as linhas do plano dependem da hora, não de uma categoria suja: reaproveitá-las velhas fazia o contexto de teste divergir do de produção
+            return entry.Context with { Tick = tick, ForesightPreviews = foresightOnly, PlanHungerLine = hungerNow, PlanThirstLine = thirstNow };
         }
 
         var prev = entry.Context;
@@ -126,10 +128,12 @@ public static class DecisionContextCache
         // Foresight é volátil por tick — sempre relê; não entra no dirty-flag.
         var foresight = ForesightMechanic.PreviewsFor(world, npc.Id, tick);
 
+        var (planHunger, planThirst) = DecisionContextBuilder.PlanLines(world, npc);
         var merged = new DecisionContext(
             npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers,
             npc.Personality, npc.CurrentAction, foresight,
-            Comfort: LivingWorld.Simulation.Objects.ObjectUse.ComfortOf(world, npc));
+            Comfort: LivingWorld.Simulation.Objects.ObjectUse.ComfortOf(world, npc),
+            PlanHungerLine: planHunger, PlanThirstLine: planThirst);
 
         entry.Context = merged;
         entry.Dirty = DecisionContextCategory.None;

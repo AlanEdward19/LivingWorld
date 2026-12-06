@@ -1552,8 +1552,43 @@
   "social": 12
  },
  "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120},
+ "DayPlan": {
+  "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333,
+  "careDuring": ["Work"],
+  "habits": [
+   {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "from": 6.5, "to": 9.5, "below": 72, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20},
+   {"id": "lunch", "name": "Almoço", "need": "hunger", "from": 12, "to": 15, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20},
+   {"id": "dinner", "name": "Jantar", "need": "hunger", "from": 18.5, "to": 21.5, "below": 76, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 12, "waitMin": 30}
+  ],
+  "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 40, "hygiene": 30, "thirst": 50}},
+  "texts": {
+   "anticipated": "{who} se adiantou antes do turno: {what}.",
+   "bought": "{who} comprou {item}: {reason}",
+   "placed": "{who} pôs {item} no lugar.{old}",
+   "oldSold": " {old} velho foi vendido à loja.",
+   "nowhere": "{who} não achou onde pôr {item}: ficou no depósito.",
+   "habit": "{who} cuidou de si ({what}): {use}."
+  },
+  "goals": {
+   "checkHour": 19, "reserve": 60, "maxPending": 1, "windowHours": 2, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7,
+   "items": [
+    {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
+     "reason": "um presente para {spouse}, para a sala ficar mais alegre", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "plant", "max": 0}]},
+    {"id": "gift-painting", "buy": "painting", "room": "sala", "gift": "compliment", "chance": 25, "traits": {"openness": 0.3},
+     "reason": "{spouse} gosta de quadros e a parede da sala estava vazia", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "painting", "max": 0}]},
+    {"id": "bookshelf", "buy": "bookshelf", "chance": 30, "traits": {"openness": 0.3},
+     "reason": "a diversão anda baixa e sobra dinheiro depois das contas", "when": [{"kind": "need", "id": "fun", "below": 80}, {"kind": "owns", "id": "bookshelf", "max": 0}]},
+    {"id": "computer", "buy": "computer", "chance": 25, "traits": {"ambition": 0.4},
+     "reason": "quer render mais no trabalho e sobrou dinheiro", "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "owns", "id": "computer", "max": 0}]},
+    {"id": "better-bed", "buy": "bed-deluxe", "replaces": "bed", "chance": 25, "traits": {"conscientiousness": 0.3},
+     "reason": "a cama é o que mais usa e o dinheiro sobrou", "when": [{"kind": "need", "id": "sleep", "below": 70}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]}
+   ]
+  }
+ },
  "NeedCritical": {
   "payBills": true,
+  "retryMin": 6,
+  "said": {"care": "{who} cuidou de si: {use}.", "careBeforeBed": "{who} cuidou de si antes de deitar: {use}."},
   "goalTexts": {"hunger": {"mild": "Você está com fome", "critical": "Você está faminto"}, "thirst": {"mild": "Você está com sede", "critical": "Você está desidratado"}, "sleep": {"mild": "Você está cansado", "critical": "Você está exausto"}, "social": {"mild": "Você está sozinho", "critical": "Você está sozinho há muito tempo"}},
   "interrupt": {
    "below": {"bladder": 12, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},
@@ -1581,30 +1616,6 @@
   "seek": { "hunger": 45, "thirst": 40, "bladder": 40, "hygiene": 50 },
   "leisure": { "fun": 30, "social": 30 },
   "bedtime": {"fromHour": 22, "toHour": 6, "sleepBelow": 60, "before": {"bladder": 65, "hygiene": 60, "hunger": 80}},
-  "plan": {
-   "jitterMin": 25, "retryMin": 6,
-   "habits": [
-    {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "from": 6.5, "to": 9.5, "below": 72, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}},
-    {"id": "lunch", "name": "Almoço", "need": "hunger", "from": 12, "to": 15, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}},
-    {"id": "dinner", "name": "Jantar", "need": "hunger", "from": 18.5, "to": 21.5, "below": 76, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}}
-   ],
-   "anticipate": {"leadMin": 110, "needs": {"hunger": 78, "bladder": 75, "hygiene": 60, "thirst": 70}},
-   "goals": {
-    "checkHour": 19, "reserve": 150, "maxPending": 1,
-    "items": [
-     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
-      "reason": "um presente para {spouse}, para a sala ficar mais alegre", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "plant", "max": 0}]},
-     {"id": "gift-painting", "buy": "painting", "room": "sala", "gift": "compliment", "chance": 25, "traits": {"openness": 0.3},
-      "reason": "{spouse} gosta de quadros e a parede da sala estava vazia", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "painting", "max": 0}]},
-     {"id": "bookshelf", "buy": "bookshelf", "chance": 30, "traits": {"openness": 0.3},
-      "reason": "a diversão anda baixa e sobra dinheiro depois das contas", "when": [{"kind": "need", "id": "fun", "below": 80}, {"kind": "owns", "id": "bookshelf", "max": 0}]},
-     {"id": "computer", "buy": "computer", "chance": 25, "traits": {"ambition": 0.4},
-      "reason": "quer render mais no trabalho e sobrou dinheiro", "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "owns", "id": "computer", "max": 0}]},
-     {"id": "better-bed", "buy": "bed-deluxe", "replaces": "bed", "chance": 25, "traits": {"conscientiousness": 0.3},
-      "reason": "a cama é o que mais usa e o dinheiro sobrou", "when": [{"kind": "need", "id": "sleep", "below": 70}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]}
-    ]
-   }
-  },
   "texts": {
    "hunger": "Você está com muita fome",
    "thirst": "Você está com muita sede",

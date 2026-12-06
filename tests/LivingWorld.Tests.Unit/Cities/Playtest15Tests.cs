@@ -169,7 +169,7 @@ public class Playtest15Tests
         Assert.Contains(": ", note!.Text); // o motivo vem dito
         long stop = world.CurrentDate.TotalMilliseconds + 40 * WorldMillis.PerHour; // a entrega sai no horário da loja e chega
         while (world.CurrentDate.TotalMilliseconds < stop && !world.Careers.Notices.Any(n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("no lugar"))) run.Host.Cycle(run.Service);
-        Assert.Contains(world.Careers.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("no lugar")); // chegou e foi posta onde cabe
+        Assert.True(world.Careers.Notices.Any(n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("no lugar")), string.Join(" | ", world.Careers.Notices.Where(n => n.Kind == HomePlan.NoticeKind).Select(n => n.Text)) + " parcels=" + string.Join(",", house.Edit!.Parcels.Select(p => $"{p.Id}:{p.Where}:{p.Buyer}"))); // chegou e foi posta onde cabe
         Assert.True((house.Edit?.Added.Count ?? 0) >= 1);
     }
 
@@ -187,14 +187,14 @@ public class Playtest15Tests
         Assert.True(HomeCommands.Apply(world, ctx, marina, house.Id.Value, "buy:bed-deluxe").IsSuccess);
         var order = house.Edit!.Parcels.Single();
         Assert.True(HomeCommands.Apply(world, ctx, marina, house.Id.Value, $"deliver:{order.Seq}").IsSuccess);
-        (world.CareersLedger().PlanParcels ??= []).Add($"{house.Id.Value}:{order.Seq}"); // é pedido do plano: ele o entrega e o põe
+        house.Edit!.Parcels[house.Edit.Parcels.FindIndex(p => p.Seq == order.Seq)] = house.Edit.Parcels.Single(p => p.Seq == order.Seq) with { Buyer = marina.Id.Value }; // é pedido do plano (marca do comprador): ele o entrega e o põe
 
         long stop = world.CurrentDate.TotalMilliseconds + 60 * WorldMillis.PerHour;
         while (world.CurrentDate.TotalMilliseconds < stop && Beds("bed-deluxe") == 0) run.Host.Cycle(run.Service);
         Assert.Equal(1, Beds("bed-deluxe"));
         Assert.Equal(0, Beds("bed")); // a velha foi vendida à loja antes de a nova entrar (a casa não tem lugar para as duas)
         Assert.Contains(world.Careers!.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("velho foi vendido"));
-        Assert.DoesNotContain(world.Careers.PlanParcels ?? [], p => p == $"{house.Id.Value}:{order.Seq}"); // cumprido: sai do rol do plano
+        Assert.DoesNotContain(house.Edit!.Parcels, p => p.Buyer is not null); // cumprido: a peça saiu do depósito e não há pedido do plano em aberto
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class Playtest15Tests
                 clock.Tick(world, 1000);
                 foreach (var i in world.Careers?.VisitIntents ?? [])
                 {
-                    max[(i.Visitor, i.Host)] = Math.Max(max.GetValueOrDefault((i.Visitor, i.Host)), i.Tries);
+                    max[(i.Visitor, i.HomeId)] = Math.Max(max.GetValueOrDefault((i.Visitor, i.HomeId)), i.Tries);
                     if (i.GaveUpMs > 0) { gaveUp++; Assert.False(string.IsNullOrEmpty(i.Why)); Assert.InRange(i.Tries, 1, 3); }
                 }
 

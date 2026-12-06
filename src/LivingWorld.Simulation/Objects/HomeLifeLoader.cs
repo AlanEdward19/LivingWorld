@@ -58,6 +58,7 @@ public static class HomeLifeLoader
         if (catalog["NeedStartJitter"] is { } jitter && root["NeedStartJitter"] is null) root["NeedStartJitter"] = jitter.DeepClone(); // #261
         if (catalog["NeedCritical"] is { } critical && root["NeedCritical"] is null) root["NeedCritical"] = critical.DeepClone(); // #268
         if (catalog["AutoLight"] is { } autoLight && root["AutoLight"] is null) root["AutoLight"] = autoLight.DeepClone(); // #274
+        if (catalog["DayPlan"] is { } dayPlan && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -90,7 +91,7 @@ public static class HomeLifeLoader
     public static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
 
     /// <summary>O bloco <c>Needs</c>: <c>[{id, name, start, decayPerHour, urgentBelow, color?, effects?:[{below, target, perHour}]}]</c>. Ausente = nulo.</summary>
-    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null)
+    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null)
     {
         if (node is null) return Result<NeedCatalog?>.Ok(null);
         if (node is not JsonArray array) return Result<NeedCatalog?>.Fail("Needs: precisa ser uma lista");
@@ -303,15 +304,18 @@ public static class HomeLifeLoader
                 }
             }
 
-            NeedPlan? plan = null; // #277: o plano do dia (hábitos, antecipação, metas de gasto)
-            if (co["plan"] is { } planNode)
+            double retryMin = 0; // #278: de quanto em quanto tempo quem cruzou uma linha e não achou como se atender tenta de novo
+            if (co["retryMin"] is not null && (!Number(co["retryMin"], out retryMin) || retryMin is < 0 or > 60)) return Result<NeedCatalog?>.Fail("NeedCritical.retryMin: minutos de 0 a 60");
+            Dictionary<string, string>? said = null; // #278: as frases do diário do cuidado
+            if (co["said"] is JsonObject sd)
             {
-                var parsed = HomePlanLoader.Parse(planNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id));
-                if (!parsed.IsSuccess) return Result<NeedCatalog?>.Fail(parsed.Error!);
-                plan = parsed.Value;
+                said = [];
+                foreach (var (key, value) in sd)
+                    if (key is not ("care" or "careBeforeBed") || !Text(value, out var phrase) || phrase.Length is 0 or > 200) return Result<NeedCatalog?>.Fail($"NeedCritical.said.{key}: chave care ou careBeforeBed com frase de até 200 caracteres");
+                    else said[key] = phrase;
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, plan);
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said);
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha
@@ -324,7 +328,15 @@ public static class HomeLifeLoader
         }
         else if (lightNode is not null) return Result<NeedCatalog?>.Fail("AutoLight: precisa ser um objeto {darkMarginMin, checkEveryMin, holdMin}");
 
-        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight) : null);
+        NeedPlan? dayPlan = null; // #277/#278: o plano do dia (hábitos, antecipação, metas de gasto), bloco próprio do catálogo
+        if (planNode is not null)
+        {
+            var parsed = HomePlanLoader.Parse(planNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id));
+            if (!parsed.IsSuccess) return Result<NeedCatalog?>.Fail(parsed.Error!);
+            dayPlan = parsed.Value;
+        }
+
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan) : null);
     }
 
     /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>

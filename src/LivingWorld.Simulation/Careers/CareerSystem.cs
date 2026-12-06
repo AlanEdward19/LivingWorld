@@ -34,6 +34,7 @@ public sealed class CareerSystem : ISimulationSystem
             if (world.FindNpc(new NpcId(job.Npc)) is not { IsAlive: true } npc) { ledger.RemoveJob(job.Npc); world.CareersChanged(); continue; }
             if (catalog.Find(job.Career) is not { } def) continue;
             var level = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)];
+            CareerWork.RefreshCommute(world, npc, job, def); // #278: o tempo de ida do emprego é do livro (renovado uma vez por dia), não conta a cada leitura
             if (job.ReturnMs > 0) { CareerWork.ApplyAway(world, npc, job, level, nowMs, nowMs); continue; } // #270: o turno em curso dá fome, bexiga e pausas hora a hora
             if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day) continue;
             int leave = CareerWork.LeaveHour(world, npc, def, level, job.Employer);
@@ -67,6 +68,7 @@ public sealed class CareerSystem : ISimulationSystem
         }
 
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
+        if (hod == catalog.Rules.BillHour) { LivingWorld.Simulation.Objects.Visits.Prune(world); LivingWorld.Simulation.Objects.HomePlan.Prune(world); } // #278: a intenção de quem morreu ou se mudou, o hábito de quem morreu e a compra de casa sem moradores saem do livro
         CareerWork.MeterLights(world);
         if (hod == 10) IdleSearch(world, ledger, catalog, nowMs);
     }
