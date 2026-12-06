@@ -320,10 +320,12 @@ public class Playtest17Tests
     }
     // --- P1-e: o corpo livre também age pelo que quer (um desejo aberto de gesto com o cônjuge) ---
 
-    [Fact]
-    public void A_free_body_with_an_open_wish_to_hug_the_spouse_picks_the_hug_even_when_not_lonely()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Whoever_has_an_open_wish_to_hug_the_spouse_picks_the_hug_even_when_not_lonely(bool controlled)
     {
-        var run = Couple(body: true, 12, 275);
+        var run = Couple(body: controlled, 12, 275); // o corpo conduzido e quem o motor conduz: a mesma regra (ranking e iniciativa leem o desejo igual)
         var world = run.World;
         long now = world.CurrentDate.TotalMilliseconds;
         HomeLife.Add(world, run.Marina, "social", 100 - HomeLife.Value(world, run.Marina, "social", now)!.Value, now); // nada de solidão
@@ -331,13 +333,12 @@ public class Playtest17Tests
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         var state = run.Marina.Moods ?? MoodState.Empty;
         run.Marina.SetMoods(state with { Wishes = [] });
-        Assert.Null(SocialInteractions.Pick(world, ctx, run.Marina, social, now, wishes: true));
+        Assert.Null(SocialInteractions.Pick(world, ctx, run.Marina, social, now));
         run.Marina.SetMoods(state with { Wishes = [new WishInstance("hug", run.Rafael.Id.Value + 1, now)] });
-        var pick = SocialInteractions.Pick(world, ctx, run.Marina, social, now, wishes: true);
+        var pick = SocialInteractions.Pick(world, ctx, run.Marina, social, now);
         Assert.NotNull(pick);
         Assert.Equal("hug", pick!.Value.Def.Id);
         Assert.Equal(run.Rafael.Id, pick.Value.With.Id);
-        Assert.Null(SocialInteractions.Pick(world, ctx, run.Marina, social, now)); // quem o motor conduz segue só a solidão
     }
     // --- 15c P2-5: a louça é da pia da casa (marca em dado): cozinhar e comer a sujam de verdade, lavar a limpa para todos, não vence sozinha ---
 
