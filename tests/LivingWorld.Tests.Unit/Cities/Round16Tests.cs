@@ -113,8 +113,7 @@ public class Round16Tests
     public void A_person_who_wakes_rested_before_dawn_stays_in_bed_or_gets_up_but_never_flips_between_sleep_and_idle_every_ten_minutes(ulong seed)
     {
         var yoYo = Nights(Couple(body: false, startHour: 5, seed: seed, edit: YoYoControl), 8); // o controle: sem o bloco `wake` e sem histerese na cama, o ioiô do 14º teste
-        var dozes = Nights(Couple(body: false, startHour: 5, seed: seed), 8);
-        string awakeDoze = Dbg; // o dado de hoje: deitada até a hora de levantar, no escuro
+        var dozes = Nights(Couple(body: false, startHour: 5, seed: seed), 8); // o dado de hoje: deitada até a hora de levantar, no escuro
         var gets = Nights(Couple(body: false, startHour: 5, seed: seed, edit: GetsUp), 8); // outra decisão do mesmo dado: sem tempo de cochilo ela se levanta quieta
         Assert.True(yoYo.ReBeds >= 100, $"o controle deveria mostrar o ioiô ({yoYo.ReBeds} voltas à cama)");
         Assert.True(dozes.ReBeds <= 7 && gets.ReBeds <= 25, // quem se levanta pode se cansar de verdade (sono abaixo do dado) horas depois e voltar à cama uma vez: não é o ioiô de 10 em 10 minutos

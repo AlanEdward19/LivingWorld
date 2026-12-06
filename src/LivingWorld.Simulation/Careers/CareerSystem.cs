@@ -76,11 +76,12 @@ public sealed class CareerSystem : ISimulationSystem
         if (hod == 10) IdleSearch(world, ctx, ledger, catalog, nowMs);
     }
 
-    /// <summary>#246 (AD-237): as entrevistas marcadas cuja hora chegou correm agora.</summary>
+    /// <summary>#246 (AD-237): as entrevistas marcadas cuja hora chegou correm agora. #281: a de uma viagem do motor (<c>LeaveMs</c> posto) tem o evento <c>i</c> dela, que corre depois da ida <c>a</c>, com o corpo no empregador: com o passo grosso a hora cheia
+    /// rodava antes dos eventos de 1 min antes e a entrevista caía com o corpo ainda em casa ("você não estava").</summary>
     internal static void RunDue(WorldState world, long nowMs)
     {
         if (world.Careers is not { } ledger) return;
-        foreach (var search in ledger.Searches.Where(x => x.InterviewAtMs > 0 && x.InterviewAtMs <= nowMs).ToList()) CareerWork.RunInterview(world, search, nowMs);
+        foreach (var search in ledger.Searches.Where(x => x.InterviewAtMs > 0 && x.InterviewAtMs <= nowMs && x.LeaveMs == 0).ToList()) CareerWork.RunInterview(world, search, nowMs);
     }
 
     /// <summary>Quem ninguém conduz, adulto, sem emprego e de casa de carreira, olha as vagas de vez em quando (a chance do dado por dia) e se candidata: o mesmo caminho do jogador.</summary>
