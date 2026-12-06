@@ -543,8 +543,8 @@ public static class HomePlan
         Of(world) is { } plan ? Phrase(plan, "pastime", who: npc.GivenName, use: use) : null;
 
     /// <summary>#281 (17d): o aviso de quem o barulho acordou (dado <c>texts.noiseWoke</c>); nulo sem o texto.</summary>
-    public static string? SaidNoise(WorldState world, Npc npc, string use) =>
-        Of(world) is { } plan ? Phrase(plan, "noiseWoke", who: npc.GivenName, use: use) : null;
+    public static string? SaidNoise(WorldState world, Npc npc, string use, string? by = null) =>
+        Of(world) is { } plan ? Phrase(plan, by is null ? "noiseWokeAnon" : "noiseWoke", who: npc.GivenName, use: use, by: by) : null; // playtest 15: o aviso diz DE QUEM foi o barulho (a Marina "acordou com o barulho: Lavar a louça" sem saber que era o Rafael)
 
     /// <summary>#279 (P1.3, P1-a): terminou de procurar vaga por passatempo (<paramref name="auto"/>: o corpo estava no jornal por vontade própria, não por ordem do jogador): quem decide sozinho se candidata, pelo mesmo caminho do jogador
     /// (<see cref="CareerWork.Pursue"/>: a vaga que mais lhe convém, a ida ao empregador e o horário dele). Leitura mandada pelo jogador só lista as vagas.</summary>
@@ -561,7 +561,7 @@ public static class HomePlan
     // ---------------------------------------------------------------- metas de gasto
 
     /// <summary>A frase de <c>texts.&lt;key&gt;</c> do dado com os campos preenchidos (só os que vieram; sem alocar chaves a cada troca); nulo sem a frase.</summary>
-    private static string? Phrase(NeedPlan plan, string key, string? who = null, string? item = null, string? what = null, string? use = null, string? reason = null, string? old = null)
+    private static string? Phrase(NeedPlan plan, string key, string? who = null, string? item = null, string? what = null, string? use = null, string? reason = null, string? old = null, string? by = null)
     {
         if (plan.Texts is null || !plan.Texts.TryGetValue(key, out var text)) return null;
         if (who is not null) text = text.Replace("{who}", who);
@@ -570,6 +570,7 @@ public static class HomePlan
         if (use is not null) text = text.Replace("{use}", use);
         if (reason is not null) text = text.Replace("{reason}", reason);
         if (old is not null) text = text.Replace("{old}", old);
+        if (by is not null) text = text.Replace("{by}", by);
         return text;
     }
 

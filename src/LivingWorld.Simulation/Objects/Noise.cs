@@ -47,7 +47,7 @@ internal static class Noise
             double threshold = nz.ThresholdDb + nz.DeepDb * deep + nz.TiredDb * tired + sens;
             double chance = Math.Clamp((received - threshold) / nz.RangeDb, 0, 1);
             if (chance <= 0 || world.Rng.OneShot($"noise-{nowMs}-{sourceId}-{n.Id.Value}").NextDouble() >= chance) continue;
-            Wake(world, ctx, n, nowMs, what);
+            Wake(world, ctx, n, nowMs, what, sourceId);
         }
     }
 
@@ -68,7 +68,7 @@ internal static class Noise
         return n;
     }
 
-    private static void Wake(WorldState world, TickContext ctx, Npc npc, long nowMs, string? what)
+    private static void Wake(WorldState world, TickContext ctx, Npc npc, long nowMs, string? what, long sourceId)
     {
         ObjectUsage.Stop(world, ctx, npc);
         npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
@@ -76,6 +76,6 @@ internal static class Noise
         world.CareersLedger().RhythmFor(npc.Id.Value).InterruptedMs = nowMs; // o sono interrompido: quem ainda está cansado volta à cama (`RestedWake.StaysInBed`)
         world.CareersChanged();
         LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, npc);
-        if (npc.ControllerId is not null && what is not null) HomePlan.Note(world, npc, nowMs, HomePlan.SaidNoise(world, npc, what)); // o jogador sabe o que acordou o corpo dele
+        if (npc.ControllerId is not null && what is not null) HomePlan.Note(world, npc, nowMs, HomePlan.SaidNoise(world, npc, what, world.FindNpc(new NpcId(sourceId))?.GivenName)); // o jogador sabe o que acordou o corpo dele
     }
 }
