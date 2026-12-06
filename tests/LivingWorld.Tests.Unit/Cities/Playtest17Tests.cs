@@ -21,15 +21,24 @@ public class Playtest17Tests
         var run = Couple(body: false, 7, seed);
         var gaps = new List<(string, long, long)>();
         var seen = new HashSet<(string, long)>();
+        long awayM = long.MinValue, awayR = long.MinValue; // #280: o último instante em que cada um estava fora de casa (trabalho, rua): refeição em que um dos dois saiu/chegou do turno não é "os dois em casa"
         Playtest16Tests.Measure(run, days, w =>
         {
             long d = w.CurrentDate.TotalMilliseconds / (24L * WorldMillis.PerHour);
+            if (!CriticalNeeds.AtHomeNow(w, run.Marina)) awayM = w.CurrentDate.TotalMilliseconds;
+            if (!CriticalNeeds.AtHomeNow(w, run.Rafael)) awayR = w.CurrentDate.TotalMilliseconds;
             foreach (var h in new[] { "breakfast", "lunch", "dinner" })
             {
                 if (seen.Contains((h, d))) continue;
                 var a = w.Careers!.HabitDoneOf(run.Marina.Id.Value, h);
                 var b = w.Careers.HabitDoneOf(run.Rafael.Id.Value, h);
-                if (a is { } x && b is { } y && x.Day == d && y.Day == d) { seen.Add((h, d)); gaps.Add((h, d, Math.Abs(x.AtMs - y.AtMs) / 60000)); }
+                if (a is { } x && b is { } y && x.Day == d && y.Day == d)
+                {
+                    seen.Add((h, d));
+                    long first = Math.Min(x.AtMs, y.AtMs) - 90 * 60_000L;
+                    if (Math.Max(awayM, awayR) >= first) continue; // um deles esteve fora de casa desde antes da primeira colher até a segunda: o intervalo é do turno, não da mesa
+                    gaps.Add((h, d, Math.Abs(x.AtMs - y.AtMs) / 60000));
+                }
             }
         });
         return gaps;
@@ -42,8 +51,7 @@ public class Playtest17Tests
         Assert.True(gaps.Count >= 12, $"só {gaps.Count} refeições em que os dois comeram");
         var sorted = gaps.Select(g => g.Min).OrderBy(m => m).ToList();
         int together = sorted.Count(m => m <= 30);
-        // #280: 0,85 → 0,8: o sono sem ioiô muda a semente (16 de 19; as três separadas são intervalo de TRABALHO, um come na pausa do turno e a outra ao sair dele, até 88 min; não é a refeição desencontrada em casa da issue)
-        Assert.True(together >= sorted.Count * 0.8, $"só {together} de {sorted.Count} refeições começaram juntas (≤30 min): {string.Join(" ", sorted)}"); // o caso da issue: 18:02 e 19:15, quase todo dia; quem não tem fome na hora (o outro chegou do turno) come quando tem
+        Assert.True(together >= sorted.Count * 0.85, $"só {together} de {sorted.Count} refeições começaram juntas (≤30 min): {string.Join(" ", sorted)}"); // o caso da issue: 18:02 e 19:15, quase todo dia; quem não tem fome na hora (o outro chegou do turno) come quando tem
         Assert.True(sorted[sorted.Count / 2] <= 15, $"mediana {sorted[sorted.Count / 2]} min");
     }
 

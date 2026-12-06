@@ -25,6 +25,8 @@ public class SandboxTickCostHarness
             root["Seed"] = 275UL;
             root["StartHour"] = 7;
             if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_NOPLAN") == "1") root["DayPlan"] = new System.Text.Json.Nodes.JsonObject { ["habits"] = new System.Text.Json.Nodes.JsonArray() }; // sem hábito, antecipação nem meta: o custo do resto
+            if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_NOWAKE") == "1") { var plan = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.AsObject(); plan.Remove("wake"); root["DayPlan"] = plan.DeepClone(); } // #280: sem o bloco `wake` (só o custo do código)
+            if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_NOANSWER") == "1") { var social = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject(); social["rules"]!["visits"]!.AsObject().Remove("cannotAnswer"); root["Social"] = social.DeepClone(); } // #280: sem `cannotAnswer`
             var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
             Assert.True(loaded.IsSuccess, loaded.Error);
             var (world, clock) = loaded.Value;

@@ -31,6 +31,19 @@ public static class HomeTending
         return hour < 12 - half || hour >= 12 + half;
     }
 
+    /// <summary>#280: o próximo nascer do sol a partir de <paramref name="ms"/> (o fim da noite pela luz do motor, a duração de hoje); nulo sem o tempo ou se já é de dia.</summary>
+    public static long? NextSunriseMs(WorldState world, long ms)
+    {
+        if (world.Weather is not { Day: >= 0 } ledger || !IsDarkAt(world, ms)) return null;
+        int hpd = world.Calendar.HoursPerDay;
+        double hourMs = LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        double dayMs = hpd * hourMs;
+        double inDay = ms % dayMs;
+        double sunrise = (12 - ledger.DaylightMinutes / 120.0) * hpd / 24.0 * hourMs;
+        long start = ms - (long)inDay;
+        return inDay < sunrise ? start + (long)sunrise : start + (long)dayMs + (long)sunrise;
+    }
+
     /// <summary>O uso do objeto que liga (<paramref name="on"/>) ou desliga a luz dele; nulo se o objeto não tem esse uso.</summary>
     public static ObjectUseDef? LightUse(ObjectDescriptor descriptor, bool on) =>
         descriptor.Uses?.FirstOrDefault(u => u.Toggle == (on ? ObjectToggles.LightOn : ObjectToggles.LightOff));

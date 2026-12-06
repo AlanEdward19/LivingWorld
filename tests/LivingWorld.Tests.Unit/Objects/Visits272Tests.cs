@@ -507,6 +507,9 @@ public class Visits272Tests
         var badTerm = ScenarioLoaderV2.LoadWorld(Edited(root => Social(root, s => s["rules"]!["visits"]!["want"]!["terms"]!.AsArray().Add(JsonNode.Parse("""{"of":"mine.nada","weight":1}""")))));
         Assert.False(badTerm.IsSuccess);
         Assert.Contains("Social.rules.visits.want", badTerm.Error);
+        var badUse = ScenarioLoaderV2.LoadWorld(Edited(root => Social(root, s => s["rules"]!["visits"]!["cannotAnswer"]!.AsArray().Add("banho-que-nao-existe")))); // #280: o id do uso é conferido contra os objetos do catálogo
+        Assert.False(badUse.IsSuccess);
+        Assert.Contains("cannotAnswer", badUse.Error);
     }
 
     [Fact]

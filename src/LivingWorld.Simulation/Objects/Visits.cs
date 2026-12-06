@@ -53,7 +53,7 @@ public static class Visits
     private static bool CannotAnswer(Npc npc, VisitRules rules) =>
         rules.CannotAnswer is { Count: > 0 } list && npc.BodyTask is { Action: ObjectUsage.Action, Use: { } use } && list.Contains(use);
 
-    /// <summary>Quem atende a porta de <paramref name="home"/> sem ser o jogador: o primeiro adulto acordado em casa que ninguém conduz (menor id).</summary>
+    /// <summary>Quem atende a porta de <paramref name="home"/> sem ser o jogador: o primeiro adulto acordado em casa que ninguém conduz, menor id).</summary>
     internal static Npc? Answerer(WorldState world, Household home)
     {
         if (home.Dwelling is not { } dwelling || SocialInteractions.CatalogOf(world) is not { } catalog || RulesOf(world) is not { } rules) return null;

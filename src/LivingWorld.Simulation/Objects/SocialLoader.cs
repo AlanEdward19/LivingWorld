@@ -82,7 +82,7 @@ public static class SocialLoader
         var finalRules = rules.Value!;
         if (block["rules"] is JsonObject rv && rv["visits"] is { } visitNode) // #272: as visitas de vizinhos
         {
-            var visits = ParseVisits(visitNode, categories, KnownNeed, interactions);
+            var visits = ParseVisits(visitNode, categories, KnownNeed, interactions, id => objects.Any(o => o.Uses?.Any(u => u.Id == id) == true));
             if (!visits.IsSuccess) return Fail(visits.Error!);
             finalRules = finalRules with { Visits = visits.Value };
         }
@@ -90,7 +90,7 @@ public static class SocialLoader
         return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(finalRules, categories, interactions, states, mood.Value!));
     }
 
-    private static Result<VisitRules> ParseVisits(JsonNode? node, List<SocialCategory> categories, Func<string, bool> knownNeed, List<SocialInteractionDef> interactions)
+    private static Result<VisitRules> ParseVisits(JsonNode? node, List<SocialCategory> categories, Func<string, bool> knownNeed, List<SocialInteractionDef> interactions, Func<string, bool> knownUse)
     {
         const string at = "Social.rules.visits";
         if (node is not JsonObject o) return Result<VisitRules>.Fail($"{at}: precisa ser um objeto");
@@ -140,6 +140,7 @@ public static class SocialLoader
             foreach (var item in ca)
             {
                 if (item is not JsonValue cv || !cv.TryGetValue(out string? useId) || string.IsNullOrWhiteSpace(useId) || useId.Length > 40) return Result<VisitRules>.Fail($"{at}.cannotAnswer: lista de ids de uso (texto de até 40 caracteres)");
+                if (!knownUse(useId)) return Result<VisitRules>.Fail($"{at}.cannotAnswer: o uso '{useId}' não existe em nenhum objeto do catálogo");
                 cannot.Add(useId);
             }
         }

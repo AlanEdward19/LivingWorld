@@ -42,7 +42,7 @@ internal static class RestedWake
         long? slot = UsualWakeMs(world, npc, atMs);
         if (slot is null || wake.PrepMin <= 0 || HomePlan.NextCommitment(world, npc, atMs) is not { } shift) return slot;
         long own = shift.Leave - wake.PrepMin * 60_000L;
-        return own > atMs && own < slot ? own : slot;
+        return own < slot ? own : slot; // se a hora dela já passou (descansou depois), `own <= atMs`: levanta já, não volta para a faixa da rotina
     }
 
     /// <summary>A pessoa dormita (fica deitada) em vez de se levantar se estivesse em <paramref name="atMs"/>: a rotina é de sono, a hora de levantar está a menos que o tempo de cochilo dela (<c>dozeWithinMin</c> mais o desvio dos
@@ -50,13 +50,14 @@ internal static class RestedWake
     public static long DozeUntilMs(WorldState world, Npc npc, long atMs)
     {
         if (Rules(world) is not { } wake || OwnWakeMs(world, npc, atMs, wake) is not { } usual) return 0;
+        if (usual <= atMs) return 0; // a hora de levantar já passou: levanta já (e não é mandada de volta à cama)
         double shift = 0;
         if (wake.Traits is not null)
             foreach (var (trait, weight) in wake.Traits) shift += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * wake.ShiftMin;
         double windowMin = Math.Max(0, wake.DozeWithinMin + shift);
         if (usual - atMs > (long)(windowMin * 60_000)) return 0; // longe da hora: levanta e começa o dia em silêncio
         if (wake.DozeInDark && !HomeTending.IsDarkAt(world, atMs)) return 0; // já tem luz: levanta
-        return usual;
+        return wake.DozeInDark && HomeTending.NextSunriseMs(world, atMs) is { } sunrise && sunrise < usual ? sunrise : usual; // o nascer do sol (a luz do motor) também acorda: sem polling, o fim da cama é o mais cedo dos dois
     }
 
     /// <summary>Quem está acordada, no escuro e perto da hora de levantar fica na cama em vez de começar o dia: a rotina de sono vale mesmo com o sono cheio.</summary>

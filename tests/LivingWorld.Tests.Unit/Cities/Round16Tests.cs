@@ -93,7 +93,7 @@ public class Round16Tests
         root["DayPlan"] = plan;
     };
 
-    private static readonly Action<JsonObject> WithoutWake = Plan(plan => plan.Remove("wake"));
+    internal static readonly Action<JsonObject> WithoutWake = Plan(plan => plan.Remove("wake"));
 
     private static readonly Action<JsonObject> GetsUp = Plan(plan => plan["wake"]!["dozeWithinMin"] = 0);
 
@@ -126,6 +126,40 @@ public class Round16Tests
                 var stats = Nights(Couple(body: false, startHour: 5, seed: seed, edit: edit), 8);
                 Console.WriteLine($"MEASURE {name} seed={seed} voltasACama={stats.ReBeds} lanchesDeMadrugada={stats.NightSnacks} noites={stats.Nights} saudeMinima={stats.MinHealth} sonoAs06={stats.MeanSleepAt6:F1} deitadosAs03={stats.AsleepAt3}%");
             }
+    }
+
+    private static readonly Action<JsonObject> LongPrep = Plan(plan => plan["wake"]!["prepMin"] = 150);
+
+    /// <summary>A hora de levantar da pessoa é a do compromisso dela: antes dela dormita; depois (descansou tarde) levanta já, sem voltar à faixa da rotina.</summary>
+    [Fact]
+    public void A_person_rested_after_the_own_wake_time_gets_up_now_and_before_it_dozes_until_the_sunrise_at_the_latest()
+    {
+        var run = Couple(body: false, startHour: 3, seed: 279, edit: LongPrep); // saída do turno 150 min depois da hora de levantar da rotina: a dela vem antes da faixa
+        var (world, marina) = (run.World, run.Marina);
+        long now = world.CurrentDate.TotalMilliseconds;
+        var shift = HomePlan.NextCommitment(world, marina, now)!.Value;
+        long own = shift.Leave - 150 * 60_000L, slot = RestedWake.UsualWakeMs(world, marina, now)!.Value;
+        Assert.True(own < slot, "o ajuste põe o compromisso antes do fim da faixa");
+        long before = own - 10 * 60_000L, after = own + 10 * 60_000L;
+        Assert.True(HomeTending.IsDarkAt(world, after), "ainda é escuro depois da hora dela: só a hora dela a levanta");
+        Assert.Equal(own, RestedWake.DozeUntilMs(world, marina, before)); // antes da hora: dormita até ela (o nascer do sol vem depois)
+        Assert.Equal(0, RestedWake.DozeUntilMs(world, marina, after)); // depois: levanta já (antes: voltava à faixa e ficava deitada até a saída)
+        Assert.False(RestedWake.StaysInBed(world, marina, after));
+    }
+
+    /// <summary>O nascer do sol também levanta quem dormita (a luz do motor), sem esperar a hora da faixa: o fim da cama é o mais cedo dos dois.</summary>
+    [Fact]
+    public void The_sunrise_ends_the_doze_before_the_routine_wake_time()
+    {
+        var run = Couple(body: false, startHour: 3, seed: 279);
+        var (world, marina) = (run.World, run.Marina);
+        long now = world.CurrentDate.TotalMilliseconds;
+        long sunrise = HomeTending.NextSunriseMs(world, now)!.Value, slot = RestedWake.UsualWakeMs(world, marina, now)!.Value;
+        Assert.True(sunrise < slot, "nesta época o sol nasce antes do fim da faixa de sono da rotina");
+        Assert.False(HomeTending.IsDarkAt(world, sunrise));
+        Assert.True(HomeTending.IsDarkAt(world, sunrise - 1));
+        Assert.Equal(sunrise, RestedWake.DozeUntilMs(world, marina, sunrise - 20 * 60_000L)); // dormita até o sol, não até a faixa
+        Assert.Equal(0, RestedWake.DozeUntilMs(world, marina, sunrise)); // já de dia: levanta
     }
 
     private static bool BothHome(WorldState world, Npc a, Npc b) =>

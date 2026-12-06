@@ -89,28 +89,23 @@ public class DayPlanReviewTests
         Assert.Contains(world.Careers!.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("peca-sem-lugar"));
     }
 
-    /// <summary>#280: o teste acima também passava só pelo aviso de desistência (do diário de carreiras). Aqui o aviso é tirado do diário depois da desistência: o que sobra de diferente é a marca do comprador, que saiu do depósito.</summary>
+    /// <summary>#280: a marca do comprador é parte do hash dos prédios: uma cópia do mundo com a marca tirada À MÃO tem de dar outro hash (sem aviso nem desistência no meio). Assim a desistência, que só limpa a marca, não pode deixar o hash velho.</summary>
     [Fact]
-    public void Giving_up_an_order_changes_the_buildings_hash_through_the_buyer_mark_even_with_the_notice_taken_away()
+    public void The_buyer_mark_is_part_of_the_buildings_hash_so_clearing_it_by_hand_changes_the_hash()
     {
         var run = Couple(body: false, startHour: 3, seed: 2782);
         var (world, marina) = (run.World, run.Marina);
-        var house = HouseOf(run);
         PlanOrder(run, marina);
-        int at = house.Edit!.Parcels.FindIndex(p => p.Buyer is not null);
-        house.Edit.Parcels[at] = house.Edit.Parcels[at] with { Id = "peca-sem-lugar" };
-        house.Edit.Touch();
-        world.TouchBuildings();
-        int notices = world.Careers?.Notices.Count ?? 0;
-        string warm = WorldSnapshot.CanonicalHash(world);
-        int version = house.Edit.Version;
-        Assert.True(HomePlan.Goals(world, Ctx(world), marina, world.CurrentDate.TotalMilliseconds));
-        Assert.DoesNotContain(house.Edit!.Parcels, p => p.Buyer is not null);
-        Assert.True(house.Edit.Version > version, "tirar a marca do comprador renova a versão do pedido (e com ela o cache da planta)"); // o único jeito de ver o Touch: o hash dos prédios é propriedade quente, sempre recalculada
-        world.Careers!.Notices.RemoveRange(notices, world.Careers.Notices.Count - notices); // sem o aviso o diário volta ao de antes
-        world.CareersChanged();
-        Assert.NotEqual(warm, WorldSnapshot.CanonicalHash(world)); // só a marca mudou: o hash dos prédios tem de ter renovado
-        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world))));
+        string marked = WorldSnapshot.CanonicalHash(world);
+        var copy = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(marked, WorldSnapshot.CanonicalHash(copy)); // a cópia é fiel (com a marca)
+        var home = copy.FindBuilding(copy.FindHousehold(copy.FindNpc(marina.Id)!.Household!.Value)!.Dwelling!.Value)!;
+        int at = home.Edit!.Parcels.FindIndex(p => p.Buyer is not null);
+        Assert.True(at >= 0);
+        home.Edit.Parcels[at] = home.Edit.Parcels[at] with { Buyer = null }; // a marca tirada à mão, sem passar pelo plano
+        home.Edit.Touch();
+        copy.TouchBuildings();
+        Assert.NotEqual(marked, WorldSnapshot.CanonicalHash(copy));
     }
 
     [Fact]

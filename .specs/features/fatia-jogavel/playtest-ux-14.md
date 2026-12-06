@@ -64,3 +64,7 @@ Capturas e logs: `.../scratchpad/play/playtest-14/` (`shots/`, `poll-live.jsonl`
 
 ## Feito na rodada 16 (#280, AD-254)
 (1) `DayPlan.wake`: dormita no escuro perto da hora de levantar, ou se levanta quieta; histerese `reBedBelow` (ioiô de 346-442 voltas à cama em 8 dias a 2-3, lanches das 00-04h 9-20 a 0). (2) `cannotAnswer` + `Visits.Excuse`: o cônjuge ocupado atende, jogador ou NPC. (3) `CriticalNeeds.FreeBody`: o corpo livre sente a janela da refeição. (4) `until:D HH:MM` guarda os minutos (`DevSteps.split_step`); "E Sofá" ao lado da cama: a peça sob os pés vence a mira longe (`AIM_UNDER_WINS`); passo `passage:x,y,arq.png` (captura da passagem estreita; **não rodado ao vivo**, sem janela Godot nesta rodada). O teste do `Buyer` ganhou a versão da planta, mas **ainda não discrimina** o `Touch` (a versão sobe por outro caminho): continua fraco.
+
+## Rodada 16b (#280): revisão do Opus
+(1) A hora de levantar que já passou (`own <= atMs`) levanta já; (2) quem dorme dormita só até o nascer do sol ou a hora dela (o mais cedo, `HomeTending.NextSunriseMs`, sem polling); **ainda não**: o cônjuge que se levanta NÃO acorda quem já dorme (só vale para quem está acordada, `StaysInBed`) e o corpo livre do jogador não atende pelo `Answerer` (a oferta ao jogador vem antes; com livre-arbítrio padrão ligado ele atenderia sempre sozinho). **Conhecido**: `Visits.Excuse` larga o uso em curso (cozinhar) sem pausar/retomar; pausar e retomar fica para depois. `cannotAnswer` é conferido contra os usos do catálogo no carregamento.
+

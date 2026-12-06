@@ -1184,6 +1184,9 @@ static func run(app: Node, steps: Array) -> void:
 				print("walkto: fine=", app.player_hud.fine, " em ", snappedf(spent, 0.1), " s")
 			"passage": # #280: só captura: `passage:x,y,arquivo.png` anda até a passagem (porta, corredor estreito), espera a câmera assentar e imprime o braço dela contra o livre (a mola encurta o braço onde há parede) e grava o PNG
 				var pspec := arg.split(",")
+				if pspec.size() < 2:
+					print("passage: use passage:x,y[,arquivo.png]")
+					continue
 				await run(app, ["walkto:%s,%s" % [pspec[0], pspec[1]], "wait:2"])
 				var free_arm: float = app.rig.third_distance() * app.rig.third_scale
 				print("passage: braço=", snappedf(app.rig.arm, 0.001), " livre=", snappedf(free_arm, 0.001), " (", snappedf(100.0 * app.rig.arm / maxf(free_arm, 0.001), 1.0), "%) mínimo=", snappedf(app.rig.min_arm(), 0.001), " fine=", app.player_hud.fine)
