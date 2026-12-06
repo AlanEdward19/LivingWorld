@@ -100,7 +100,7 @@ public sealed record PlanClause(
 /// mais velho que isto não é mais o dia de hoje; <c>Bed</c>: o cansaço, o escuro, o cônjuge e o compromisso que mandam deitar; <c>Spouse</c>: o cônjuge que levanta acorda quem dorme de sono leve; <c>Goals</c>: quando olhar as compras (depois de quanto tempo quieto em casa).</summary>
 public sealed record PlanRhythm(
     IReadOnlyDictionary<string, double> ChronoTraits, double ChronoSpreadMin, double ChronoDrawMin, double AfterSunriseMin, double FallbackSunriseHour,
-    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanSpouse Spouse, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90);
+    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanSpouse Spouse, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90, double StartWakeHour = 7);
 
 /// <summary>Quando deitar (#281): a pessoa vai à cama quando o sono cai abaixo da <c>Line</c> de agora: a base mais <c>DarkPts</c> no escuro (luz do motor), o cronotipo (<c>ChronoPts</c> por <c>ChronoSpreadMin</c> de adianto), <c>SpousePts</c> se o cônjuge em casa já dorme,
 /// <c>HabitPts</c> perto da hora que ela costuma deitar (aprendida; rampa de <c>HabitRampMin</c>), <c>CustomPts</c> do costume (<see cref="PlanCustom"/>: pressão suave, nunca portão), e a linha vira 100 se, deitando agora, não descansaria antes de sair para o compromisso

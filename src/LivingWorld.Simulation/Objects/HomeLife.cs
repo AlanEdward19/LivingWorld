@@ -36,12 +36,24 @@ public static class HomeLife
         // #279 (P2.9): o nível de partida segue a hora do dia (quem acorda às 7 passou a noite sem comer), antes da variação por pessoa
         if (first && catalog.StartCurve is { } curves)
             foreach (var (id, curve) in curves.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-                if (npc.BuiltinNeedAtMs(id, ms) is not null) npc.SetBuiltinNeedAtMs(id, StartLevel(curve, ms % (world.Calendar.HoursPerDay * (long)WorldMillis.PerHour) / (double)WorldMillis.PerHour), ms);
+                if (npc.BuiltinNeedAtMs(id, ms) is not null) npc.SetBuiltinNeedAtMs(id, StartLevel(curve, CurveHour(world, npc, ms)), ms);
         // #261: o nível de partida das necessidades de sempre varia por pessoa (cada um acorda com a fome e a sede dele), só ao dar as necessidades pela primeira vez
         if (first && catalog.StartJitter is { } jitter)
             foreach (var (id, points) in jitter.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 if (npc.BuiltinNeedAtMs(id, ms) is { } level)
                     npc.SetBuiltinNeedAtMs(id, Math.Clamp(level + (world.Rng.OneShot($"need-start-{npc.Id.Value}-{id}").NextDouble() - 0.5) * 2 * points, 0, 100), ms);
+    }
+
+    /// <summary>A hora da curva de partida para esta pessoa (#281): a curva foi desenhada para quem acorda às <c>rhythm.startWakeHour</c>; cada um a lê pelo tempo desde o próprio acordar esperado (cronotipo e o que aprendeu), não pelo relógio do mundo.
+    /// Sem o bloco <c>rhythm</c>, a hora do relógio como antes.</summary>
+    internal static double CurveHour(WorldState world, Npc npc, long ms)
+    {
+        long day = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
+        double hour = ms % day / (double)WorldMillis.PerHour;
+        if (Rhythm.Rules(world) is not { } r) return hour;
+        double wake = Rhythm.ExpectedWakeMs(world, npc, r, ms / day) % day / (double)WorldMillis.PerHour, hoursPerDay = world.Calendar.HoursPerDay;
+        double eff = hour - wake + r.StartWakeHour;
+        return eff - Math.Floor(eff / hoursPerDay) * hoursPerDay;
     }
 
     /// <summary>O nível da curva <paramref name="curve"/> na hora <paramref name="hour"/> do dia: linear entre pontos, fechando o dia.</summary>

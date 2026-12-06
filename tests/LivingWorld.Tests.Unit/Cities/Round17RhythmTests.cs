@@ -245,4 +245,19 @@ public class Round17RhythmTests
         Assert.Contains(key, result.Error);
         _ = run;
     }
+    // ---------------------------------------------------------------- a curva de partida segue o acordar de cada um
+
+    [Fact]
+    public void The_start_curve_is_read_from_each_persons_own_wake_not_from_the_world_clock()
+    {
+        // controle: sem `rhythm` (ou com o acordar aprendido igual) a mesma hora do relógio dá a mesma hora na curva; quem acorda duas horas mais tarde está duas horas atrás dela
+        var run = Couple(body: false, startHour: 13, seed: 275);
+        var (world, marina) = (run.World, run.Marina);
+        long at = 13L * WorldMillis.PerHour;
+        double early = HomeLife.CurveHour(world, marina, at);
+        world.CareersLedger().RhythmFor(marina.Id.Value).WakeShiftMin = 120;
+        double late = HomeLife.CurveHour(world, marina, at);
+        Assert.Equal(2.0, early - late, 2); // acordou duas horas depois: a mesma hora do relógio é duas horas mais cedo no dia dela
+        Assert.InRange(early, 12, 15);
+    }
 }

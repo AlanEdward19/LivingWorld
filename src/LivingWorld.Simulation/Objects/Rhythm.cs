@@ -69,6 +69,7 @@ internal static class Rhythm
         if (Rules(world) is not { } r) return nowMs;
         var rec = world.Careers?.RhythmOf(npc.Id.Value);
         if (rec is { Asleep: false, WokeMs: > 0 } pr && nowMs - pr.WokeMs is >= 0 and var age && age <= (long)(r.MaxCycleHours * WorldMillis.PerHour)) return pr.WokeMs;
+        if (rec is { Asleep: true, PendingWokeMs: > 0 } pend && nowMs - pend.PendingWokeMs is >= 0 and var pendAge && pendAge <= (long)(r.MaxCycleHours * WorldMillis.PerHour)) return pend.PendingWokeMs; // de pé depois de um sono longo, esperando só o tempo de confirmar: o dia dela já começou nesse acordar
         if (rec is { Asleep: true, SleptMs: > 0 } && nowMs - rec.SleptMs <= (long)(r.MaxCycleHours * WorldMillis.PerHour)) return WakeTargetMs(world, npc, rec.SleptMs); // dormindo, ou de pé numa ida ao banheiro que ainda não é o acordar do dia: o dia começa na hora esperada depois da cama (estável, não anda com o relógio)
         return Math.Min(ExpectedWakeMs(world, npc, r, nowMs / DayMs(world)), nowMs);
     }
@@ -164,10 +165,11 @@ internal static class Rhythm
         var pr = world.Careers?.RhythmOf(npc.Id.Value);
         if (sleeping)
         {
-            if (pr is { Asleep: true }) { if (pr.PendingWokeMs != 0) { pr.PendingWokeMs = 0; world.CareersChanged(); } return; } // voltou à cama: foi só uma ida ao banheiro
             long slept = Math.Min(npc.SleepNeed.MsOfLastEvent, nowMs);
+            if (pr is { Asleep: true } && slept - pr.SleptMs < DayMs(world) * 3 / 4) { if (pr.PendingWokeMs != 0) { pr.PendingWokeMs = 0; world.CareersChanged(); } return; } // voltou à cama na mesma noite (a ida ao banheiro, o cochilo até a hora de levantar): é o mesmo sono; um sono três quartos de dia depois já é a noite seguinte
             pr = world.CareersLedger().RhythmFor(npc.Id.Value);
             pr.Asleep = true;
+            pr.PendingWokeMs = 0;
             pr.SleptMs = slept;
             double minute = slept % DayMs(world) / 60_000.0, perDay = world.Calendar.HoursPerDay * 60.0;
             if (!pr.BedKnown) { pr.BedMin = minute; pr.BedKnown = true; }
@@ -184,6 +186,7 @@ internal static class Rhythm
             if (up - pr.SleptMs < Min(r.MinSleepHours * 60)) return; // um sono curto interrompido (o banheiro de madrugada, o susto) não é o acordar do dia: nada muda e a pessoa segue "dormindo" para o livro
             pr.PendingWokeMs = up;
             world.CareersChanged();
+            WakeMate(world, ctx, npc, nowMs, r); // quem levantou depois de um sono longo acorda já o cônjuge descansado e perto do próprio acordar (a regra é conservadora: a ida ao banheiro de madrugada não chega aqui, o cônjuge ainda longe do acordar não acorda)
         }
 
         if (nowMs - pr.PendingWokeMs < Min(r.TripReturnMin)) return; // só vale se ela fica de pé; volta à cama antes, era uma ida ao banheiro (cancelada acima, ao deitar de novo)
@@ -198,7 +201,6 @@ internal static class Rhythm
         if (pr.Meals is { } meals)
             foreach (var m in meals) m.Min = m.Pending; // o hábito aprendido ontem vale desde este acordar
         world.CareersChanged();
-        WakeMate(world, ctx, npc, nowMs, r);
     }
 
     private static double Wrap(double minutes, double perDay) => minutes - Math.Floor(minutes / perDay + 0.5) * perDay;

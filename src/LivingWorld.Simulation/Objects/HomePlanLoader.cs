@@ -234,8 +234,8 @@ public static class HomePlanLoader
         double spread = Get(chrono, "spreadMin", 0, 600, 0, out var f1), draw = Get(chrono, "drawMin", 0, 600, 0, out var f2);
         double afterSunrise = Get(r, "afterSunriseMin", 0, 600, 60, out var f3), fallback = Get(r, "fallbackSunriseHour", 0, 12, 6, out var f4);
         double share = Get(r, "learnShare", 0, 1, 0.2, out var f5), maxLearn = Get(r, "maxLearnMin", 0, 720, 180, out var f6), cycle = Get(r, "maxCycleHours", 6, 48, 30, out var f7);
-        double review = Get(r, "reviewAfterAwakeMin", 0, 1440, 600, out var f8), minSleep = Get(r, "minSleepHours", 0, 24, 4, out var f9), tripReturn = Get(r, "tripReturnMin", 0, 720, 90, out var f10);
-        foreach (var f in new[] { f1, f2, f3, f4, f5, f6, f7, f8, f9, f10 }) if (f is not null) return RhythmFail(f);
+        double review = Get(r, "reviewAfterAwakeMin", 0, 1440, 600, out var f8), minSleep = Get(r, "minSleepHours", 0, 24, 4, out var f9), tripReturn = Get(r, "tripReturnMin", 0, 720, 90, out var f10), startWake = Get(r, "startWakeHour", 0, 24, 7, out var f11);
+        foreach (var f in new[] { f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11 }) if (f is not null) return RhythmFail(f);
         if (r["bed"] is not JsonObject b) return RhythmFail($"{at}.bed: {{line, darkPts, chronoPts, spousePts, habitPts, habitRampMin, customPts, custom{{hour, spanMin}}, needMarginMin, prepMin, neverAbove}}");
         double line = Get(b, "line", 0, 100, 40, out var g1), dark = Get(b, "darkPts", 0, 100, 0, out var g2), chronoPts = Get(b, "chronoPts", -100, 100, 0, out var g3), spouse = Get(b, "spousePts", 0, 100, 0, out var g4);
         double habit = Get(b, "habitPts", 0, 100, 0, out var g5), ramp = Get(b, "habitRampMin", 1, 720, 90, out var g6), customPts = Get(b, "customPts", 0, 100, 0, out var g7), margin = Get(b, "needMarginMin", 0, 600, 30, out var g8);
@@ -248,7 +248,7 @@ public static class HomePlanLoader
         double light = 88, within = 90;
         if (r["spouse"] is JsonObject sp) { light = Get(sp, "lightAbove", 0, 100, 88, out var s1); within = Get(sp, "withinMin", 0, 1440, 90, out var s2); if (s1 is not null || s2 is not null) return RhythmFail(s1 ?? s2!); }
         return Result<PlanRhythm>.Ok(new PlanRhythm(traits, spread, draw, afterSunrise, fallback, share, maxLearn, cycle,
-            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanSpouse(light, within), (int)review, minSleep, tripReturn));
+            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanSpouse(light, within), (int)review, minSleep, tripReturn, startWake));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>
