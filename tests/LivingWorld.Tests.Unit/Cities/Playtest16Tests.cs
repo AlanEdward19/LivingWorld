@@ -347,6 +347,24 @@ public class Playtest16Tests
     }
 
     [Fact]
+    public void Savings_born_from_a_passing_feeling_last_until_save_days_even_after_the_feeling_is_gone()
+    {
+        var run = WithGoals("""[{"id": "bed", "buy": "bed-deluxe", "replaces": "bed", "save": true, "chance": 100, "reason": "uma cama melhor", "when": [{"kind": "owns", "id": "bed-deluxe", "max": 0}, {"kind": "need", "id": "social", "below": 60}]}]""");
+        SetWallet(run.Marina, 20);
+        SetWallet(run.Rafael, 20);
+        foreach (var who in new[] { run.Marina, run.Rafael }) HomeLife.Add(run.World, who, "social", 30 - HomeLife.Value(run.World, who, "social", run.World.CurrentDate.TotalMilliseconds)!.Value, run.World.CurrentDate.TotalMilliseconds);
+        RunHours(run, 3);
+        var hid = run.Marina.Household!.Value.Value;
+        Assert.NotNull(run.World.Careers!.SavingOf(hid));
+        RunHours(run, 20); // até a véspera da próxima hora das compras
+        foreach (var who in new[] { run.Marina, run.Rafael }) SetWallet(who, 20);
+        long now = run.World.CurrentDate.TotalMilliseconds;
+        foreach (var who in new[] { run.Marina, run.Rafael }) HomeLife.Add(run.World, who, "social", 100 - HomeLife.Value(run.World, who, "social", now)!.Value, now); // o desejo passou: a pessoa está bem acompanhada
+        RunHours(run, 2);
+        Assert.NotNull(run.World.Careers!.SavingOf(hid)); // a poupança do desejo fica até saveDays; só um fato novo (já tem a cama) a encerra
+    }
+
+    [Fact]
     public void A_wish_that_does_not_fit_the_wallet_becomes_savings_held_in_the_ledger_and_is_bought_when_the_money_arrives_without_a_new_roll()
     {
         var run = WithGoals("""[{"id": "bed", "buy": "bed-deluxe", "replaces": "bed", "save": true, "chance": 100, "reason": "uma cama melhor", "when": [{"kind": "owns", "id": "bed-deluxe", "max": 0}]}]""");

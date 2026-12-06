@@ -559,10 +559,13 @@ public static class HomePlan
         };
     }
 
-    private static bool AllHold(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<PlanClause> when, long nowMs)
+    private static bool AllHold(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<PlanClause> when, long nowMs, bool structuralOnly = false)
     {
         for (int i = 0; i < when.Count; i++)
+        {
+            if (structuralOnly && when[i].Kind is "need" or "mood" or "moment") continue; // #279: a experiência que deu o desejo passa; o desejo guardado fica
             if (!Holds(world, npc, home, catalog, when[i], nowMs)) return false;
+        }
         return true;
     }
 
@@ -614,7 +617,7 @@ public static class HomePlan
         {
             var goal = goals.Items[gi];
             bool mine = saving?.Goal == goal.Id; // a meta que a casa guarda dinheiro para comprar
-            if (homeCatalog.Item(goal.Buy) is not { } item || !AllHold(world, npc, home, catalog, goal.When, nowMs))
+            if (homeCatalog.Item(goal.Buy) is not { } item || !AllHold(world, npc, home, catalog, goal.When, nowMs, structuralOnly: mine)) // o desejo nascido de um momento (necessidade, humor, momento) dura até saveDays; só o que mudou de verdade (já tem, sem cônjuge, outro emprego) o apaga
             {
                 if (mine) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // o motivo passou: para de guardar
                 continue;
