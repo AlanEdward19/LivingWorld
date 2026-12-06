@@ -28,7 +28,7 @@ public sealed record NeedPlan(
 public sealed record PlanWake(
     double ReBedBelow, int DozeWithinMin, bool DozeInDark = true, int ShiftMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
-    int PrepMin = 0, int MateUpWithinMin = 180);
+    int PrepMin = 0, int MateUpWithinMin = 180, int BackToBedMin = 120);
 
 /// <summary>#279 (15c): um estado da casa (não da pessoa) que o uso de um móvel liga e outro desliga, e que não vence sozinho: a louça na pia é da cozinha, de quem a sujou ou não. <c>SetOnUse</c>: os usos do catálogo que, ao terminar,
 /// ligam a marca naquela casa; <c>ClearOnUse</c>: os que a desligam. O <c>when</c> dos passatempos a lê pela cláusula <c>mark</c> (<c>min</c> 1 ligada, <c>max</c> 0 desligada).</summary>

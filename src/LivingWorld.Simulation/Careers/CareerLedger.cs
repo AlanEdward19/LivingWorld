@@ -155,6 +155,8 @@ public sealed class PersonRhythm
     public bool BedKnown { get; set; }
     /// <summary>Acordou de um sono longo e ainda não valeu como o acordar do dia: vale se a pessoa fica de pé por <c>tripReturnMin</c>; volta à cama antes, era só uma ida ao banheiro (0: nada pendente).</summary>
     public long PendingWokeMs { get; set; }
+    /// <summary>#281 (17d): quando o barulho acordou a pessoa por último (0: nunca); quem ainda está cansado nesse tempo (`wake.backToBedMin`) volta à cama.</summary>
+    public long InterruptedMs { get; set; }
     public List<MealShift>? Meals { get; set; }
 }
 

@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 public static class HomePlanLoader
 {
     private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark"];
-    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped"];
+    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke"];
     private const string Root = "DayPlan";
 
     public static Result<NeedPlan?> Parse(JsonNode node, Func<string, bool> knownNeed)
@@ -90,7 +90,9 @@ public static class HomePlanLoader
             if (wakeError is not null) return Fail(wakeError);
             double mateUp = 180;
             if (wk["mateUpWithinMin"] is not null && (!Number(wk["mateUpWithinMin"], out mateUp) || mateUp is < 0 or > 1440)) return Fail($"{Root}.wake.mateUpWithinMin: minutos de 0 a 1440 (o cônjuge de pé só levanta quem descansou se ele se levantou há menos que isto)");
-            wake = new PlanWake(reBed, (int)doze, inDark, (int)wshift, wtraits, (int)prep, (int)mateUp);
+            double backToBed = 120;
+            if (wk["backToBedMin"] is not null && (!Number(wk["backToBedMin"], out backToBed) || backToBed is < 0 or > 1440)) return Fail($"{Root}.wake.backToBedMin: minutos de 0 a 1440 (quem o barulho acordou ainda cansado volta à cama dentro deste tempo)");
+            wake = new PlanWake(reBed, (int)doze, inDark, (int)wshift, wtraits, (int)prep, (int)mateUp, (int)backToBed);
         }
 
         var marks = new List<PlanMark>();

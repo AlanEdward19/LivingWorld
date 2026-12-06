@@ -47,8 +47,13 @@ internal static class RestedWake
 
     /// <summary>Quem está acordada, no escuro e perto da hora de levantar fica na cama em vez de começar o dia: a rotina de sono vale mesmo com o sono cheio.</summary>
     public static bool StaysInBed(WorldState world, Npc npc, long nowMs) =>
-        Rules(world) is { } rules && (!rules.DozeInDark || HomeTending.IsDarkAt(world, nowMs)) && CriticalNeeds.AtHomeNow(world, npc) && // a conta barata primeiro: de dia, ou fora de casa, ninguém dormita
+        Rules(world) is { } any && LiesBackDown(world, npc, nowMs, any) || Rules(world) is { } rules && (!rules.DozeInDark || HomeTending.IsDarkAt(world, nowMs)) && CriticalNeeds.AtHomeNow(world, npc) && // a conta barata primeiro: de dia, ou fora de casa, ninguém dormita
         DozeUntilMs(world, npc, nowMs) > 0 && !(npc.Spouse is { } mate && world.FindNpc(mate) is { IsAlive: true } other && other.CurrentAction != ActionType.Sleep && other.Household == npc.Household && CriticalNeeds.AtHomeNow(world, other) && MateJustGotUp(world, other, nowMs)); // o cônjuge que acabou de se levantar em casa: ela também se levanta (quem está de pé há horas, o vigia na folga, não é um acordar)
+
+    /// <summary>#281 (17d): o sono foi interrompido pelo barulho há pouco (<c>backToBedMin</c>), a pessoa ainda está cansada (abaixo de <c>reBedBelow</c>) e está em casa: deita de novo, de dia ou de noite. Quem acordou descansado se levanta.</summary>
+    private static bool LiesBackDown(WorldState world, Npc npc, long nowMs, PlanWake wake) =>
+        npc.CurrentAction != ActionType.Sleep && world.Careers?.RhythmOf(npc.Id.Value) is { InterruptedMs: > 0 } pr && nowMs - pr.InterruptedMs <= wake.BackToBedMin * 60_000L
+        && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < wake.ReBedBelow && CriticalNeeds.AtHomeNow(world, npc);
 
     /// <summary>O cônjuge começou o dia dele há menos que <c>mateUpWithinMin</c> (o acordar real dele, <see cref="Rhythm.AnchorMs"/>): quem se levantou agora puxa o outro; quem já está de pé há muito tempo (a noite dele é o dia) não.</summary>
     private static bool MateJustGotUp(WorldState world, Npc mate, long nowMs) =>

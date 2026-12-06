@@ -39,7 +39,7 @@ public static class HomePlan
         public WindowKey Key;
         public bool Filled;
         public double[] Base = [];
-        public readonly Dictionary<long, (long From, long To)[]> Days = []; // pelo começo do dia da pessoa (o acordar)
+        public readonly Dictionary<(long Day, long Shifts), (long From, long To)[]> Days = []; // pelo começo do dia da pessoa (o acordar) e pelos desvios aprendidos que valem nele
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Npc, WindowMemory> Memory = new();
@@ -69,13 +69,24 @@ public static class HomePlan
         }
 
         long anchor = Rhythm.AnchorMs(world, npc, nowMs);
-        long dayKey = anchor == nowMs ? long.MinValue + nowMs / DayMs(world) : anchor; // sem acordar visto o dia parte de agora: a chave é o dia (senão cada olhada, em outro "agora", errava o cache e refazia as janelas)
-        if (memory.Days.TryGetValue(dayKey, out var cached)) return cached;
+        long dayKey = anchor;
+        if (anchor == nowMs && Rhythm.Rules(world) is { } rules) // sem acordar visto o dia parte do acordar ESPERADO de hoje (estado canônico), nunca de "agora": a conta é a mesma a cada olhada e depois de carregar o mundo
+        {
+            long today = nowMs / DayMs(world);
+            anchor = Rhythm.ExpectedWakeMs(world, npc, rules, today);
+            dayKey = long.MinValue + today;
+        }
+
+        var meals = world.Careers?.RhythmOf(npc.Id.Value)?.Meals;
+        long shifts = (long)((world.Careers?.RhythmOf(npc.Id.Value)?.WakeShiftMin ?? 0) * 1000); // tudo o que a conta lê do livro entra na chave: o acordar lançado não muda a âncora, mas passa o desvio das refeições a valer
+        if (meals is not null)
+            foreach (var m in meals) shifts = unchecked(shifts * 1_000_003 + (long)(m.Min * 1000));
+        var memoKey = (dayKey, shifts);
+        if (memory.Days.TryGetValue(memoKey, out var cached)) return cached;
         if (memory.Days.Count > 6) memory.Days.Clear();
         var windows = new (long From, long To)[plan.Habits.Count];
         long day = anchor / DayMs(world);
         bool off = DayOff(world, npc, day);
-        var meals = world.Careers?.RhythmOf(npc.Id.Value)?.Meals;
         for (int i = 0; i < windows.Length; i++)
         {
             var habit = plan.Habits[i];
@@ -97,7 +108,7 @@ public static class HomePlan
             windows[i] = (from, from + (long)(habit.SpanMin * 60_000));
         }
 
-        return memory.Days[dayKey] = windows;
+        return memory.Days[memoKey] = windows;
     }
 
     /// <summary>A janela do hábito para esta pessoa no dia dela que vale em <paramref name="nowMs"/>, em ms do mundo.</summary>
@@ -434,7 +445,7 @@ public static class HomePlan
 
     private static bool CouldPastime(WorldState world, Npc npc, PlanPastimes pt, long nowMs)
     {
-        if (npc.CurrentAction != ActionType.Idle || Rhythm.WantsBed(world, npc, nowMs) || ObjectUsage.Active(npc) || npc.UseQueue is { Count: > 0 } || npc.AgeYears(world.CurrentDate) < pt.MinAgeYears) return false;
+        if (npc.CurrentAction != ActionType.Idle || Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || ObjectUsage.Active(npc) || npc.UseQueue is { Count: > 0 } || npc.AgeYears(world.CurrentDate) < pt.MinAgeYears) return false;
         if (HomeLife.HomeOf(world, npc) is not { } home || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return false; // a tarde livre é dentro de casa: quem está na rua volta pelo caminho de sempre
         return NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs >= Min(pt.LeaveSlackMin);
     }
@@ -530,6 +541,10 @@ public static class HomePlan
     /// <summary>A frase do passatempo (dado <c>texts.pastime</c>); nulo sem ela.</summary>
     public static string? SaidPastime(WorldState world, Npc npc, string use) =>
         Of(world) is { } plan ? Phrase(plan, "pastime", who: npc.GivenName, use: use) : null;
+
+    /// <summary>#281 (17d): o aviso de quem o barulho acordou (dado <c>texts.noiseWoke</c>); nulo sem o texto.</summary>
+    public static string? SaidNoise(WorldState world, Npc npc, string use) =>
+        Of(world) is { } plan ? Phrase(plan, "noiseWoke", who: npc.GivenName, use: use) : null;
 
     /// <summary>#279 (P1.3, P1-a): terminou de procurar vaga por passatempo (<paramref name="auto"/>: o corpo estava no jornal por vontade própria, não por ordem do jogador): quem decide sozinho se candidata, pelo mesmo caminho do jogador
     /// (<see cref="CareerWork.Pursue"/>: a vaga que mais lhe convém, a ida ao empregador e o horário dele). Leitura mandada pelo jogador só lista as vagas.</summary>
@@ -694,18 +709,14 @@ public static class HomePlan
         if (CareerWork.IsAway(world, npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false; // quem não está em casa não faz o pedido nem põe a peça no lugar
         bool did = PlaceArrived(world, ctx, npc, home, catalog, homeCatalog, plan, nowMs);
         long anchor = Rhythm.AnchorMs(world, npc, nowMs), day = anchor / DayMs(world); // #281: o "dia" das compras é o da pessoa (o do acordar), não o do relógio
-        if (!ReviewTime(world, npc, goals, anchor, nowMs) || InFlight(home) >= goals.MaxPending || npc.Household is not { } hid) return did;
-        if (npc.AgeYears(world.CurrentDate) < goals.MinAgeYears || world.Careers?.GoalBoughtOn(hid.Value, day) == true) return did;
+        if (InFlight(home) >= goals.MaxPending || npc.Household is not { } hid || npc.AgeYears(world.CurrentDate) < goals.MinAgeYears || world.Careers?.GoalBoughtOn(hid.Value, day) == true) return did; // as saídas baratas (estado canônico) primeiro
+        if (!ReviewTime(world, npc, goals, anchor, nowMs)) return did;
         long reserve = ReserveOf(world, npc, goals, nowMs);
         var ledger = world.CareersLedger();
         var saving = ledger.SavingOf(hid.Value);
         if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
         var partner = goals.HelpShare > 0 ? HelpingSpouse(world, npc) : null; // #279: o cônjuge em casa ajuda (o mesmo caminho do jogador: HelpWith)
         long helpAvailable = partner is null ? 0 : (long)Math.Floor(partner.Wallet.Amount * goals.HelpShare);
-        var seen = ReviewCache.GetOrCreateValue(home);
-        var print = (day, npc.Id.Value, npc.Wallet.Amount, helpAvailable, home.Edit?.Version ?? -1, home.Edit?.Parcels?.Count ?? 0, saving?.Goal, saving?.Price ?? 0);
-        if (seen.Print == print) return did; // já olhei os desejos neste dia dela com este dinheiro e esta casa e não saiu compra (o sorteio é semeado por casa, meta e dia): só olha de novo se o dinheiro ou a casa mudou
-        seen.Print = null;
         for (int gi = 0; gi < goals.Items.Count; gi++)
         {
             var goal = goals.Items[gi];
@@ -761,7 +772,6 @@ public static class HomePlan
             return true;
         }
 
-        seen.Print = print;
         return did;
     }
 
@@ -772,14 +782,6 @@ public static class HomePlan
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, RoomMemory> RoomCache = new();
-
-    private sealed class ReviewMemory
-    {
-        public (long Day, long Npc, long Wallet, long Help, int Version, int Parcels, string? Saving, long Price)? Print;
-    }
-
-    /// <summary>A última olhada dos desejos da casa que não comprou nada (só desempenho: refazer a conta com o mesmo dinheiro, a mesma casa e o mesmo dia dela dá o mesmo resultado, o sorteio é semeado).</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, ReviewMemory> ReviewCache = new();
 
     /// <summary>A casa tem onde pôr a peça do desejo (<c>HomeFit.Nearest</c> não nulo)? Conta pura da planta e das peças: a resposta só muda quando a casa muda (<c>HomeEdit.Version</c>), então vale por casa, peça e cômodo até lá (#281: o olhar das compras agora vale por horas e a busca varre a casa inteira). Não entra no snapshot nem no hash.</summary>
     private static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
