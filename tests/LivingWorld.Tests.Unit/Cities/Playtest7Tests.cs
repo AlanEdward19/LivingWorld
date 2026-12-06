@@ -323,7 +323,8 @@ public class Playtest7Tests
     public void A_bill_is_paid_from_the_wheel_of_the_house_with_the_wallet_of_the_household()
     {
         var (world, clock, service, marina, rafael) = Playing(fine: false);
-        for (int i = 0; i < 36 && world.Careers!.Bills.All(b => b.Open == 0); i++) clock.Tick(world, WorldMillis.PerHour);
+        var dwelling = world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value.Value;
+        for (int i = 0; i < 72 && (world.Careers!.Bills.All(b => b.Open == 0) || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, marina) != dwelling); i++) clock.Tick(world, WorldMillis.PerHour); // a conta fica aberta: espera ela estar em casa (a roda das Contas é da casa)
         var open = world.Careers!.Bills.First(b => b.Household == marina.Household!.Value.Value && b.Open > 0);
         marina.CreditWallet(new Money(500));
         var home = world.FindHousehold(marina.Household!.Value)!;

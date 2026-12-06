@@ -174,7 +174,8 @@ public class DayPlanReviewTests
         Assert.False(Felt());
         long now = Evening(world);
         Assert.True(HomePlan.Goals(world, Ctx(world), marina, now)); // comprou (e pediu a entrega)
-        Assert.False(Felt() && HouseOf(run).Edit!.Parcels.All(p => p.Where != "depot") == false && HouseOf(run).Edit!.Added.Count == 0, "comprar não é entregar");
+        Assert.True(HouseOf(run).Edit!.Parcels.Any(p => p.Buyer is not null), "o pedido existe e é do plano");
+        Assert.False(Felt(), "comprar não é entregar: o presente só vale quando a peça entra no lugar");
         long stop = world.CurrentDate.TotalMilliseconds + 60 * Hour;
         while (world.CurrentDate.TotalMilliseconds < stop && HouseOf(run).Edit!.Added.Count == 0) run.Host.Cycle(run.Service);
         Assert.True(HouseOf(run).Edit!.Added.Count > 0);
