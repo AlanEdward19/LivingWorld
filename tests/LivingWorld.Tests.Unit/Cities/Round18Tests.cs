@@ -1,10 +1,14 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -67,5 +71,28 @@ public class Round18Tests
         Assert.Equal(0, job.Absences);
         Assert.DoesNotContain(world.Careers.Notices, n => n.Kind == "absent" && n.Text.Contains("Marina"));
         Assert.True(job.Shifts >= 1, "e no dia seguinte ela trabalhou de verdade");
+    }
+
+    // ---------------------------------------------------------------- o aviso de quem o barulho acordou
+
+    [Fact]
+    public void The_player_is_told_whose_noise_woke_the_body_and_what_it_was()
+    {
+        // playtest 15: "Marina acordou com o barulho: Lavar a louça." sem dizer de quem. Controle: tirar o `by` do aviso (volta o texto sem nome).
+        var run = Playtest13Tests.Couple(body: true, startHour: 23, seed: 281);
+        var (world, marina) = (run.World, run.Marina);
+        var home = HomeLife.HomeOf(world, marina)!;
+        var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+        int bed = Enumerable.Range(0, pieces.Count).First(k => pieces[k].Spot is not null && world.ObjectCatalog!.Find(pieces[k].Id)!.Uses!.Any(u => u.Action == (int)ActionType.Sleep));
+        var spot = pieces[bed].Spot!.Value;
+        long now = world.CurrentDate.TotalMilliseconds;
+        marina.SetCurrentActionAtMs(ActionType.Sleep, now - WorldMillis.PerHour);
+        LivingWorld.Simulation.Cities.InteriorEntry.TryEnter(world, marina, home.Id, new FloorLevel(spot.Floor), spot.Cell);
+        var tctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
+        Noise.Emit(world, tctx, home, spot.Floor, spot.Cell.X, spot.Cell.Y, 140, run.Rafael.Id.Value, now, Rhythm.Rules(world)!.Noise, "Lavar a louça");
+        Assert.NotEqual(ActionType.Sleep, marina.CurrentAction);
+        var told = world.Careers!.Notices.Last(n => n.Npc == marina.Id.Value);
+        Assert.Contains("Rafael", told.Text);
+        Assert.Contains("Lavar a louça", told.Text);
     }
 }
