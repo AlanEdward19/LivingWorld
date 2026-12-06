@@ -54,6 +54,7 @@ public static class HomeFreightViews
         if (home.Haul is not { } haul) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         var shop = HomeCommands.Shop(world, home);
+        var shopPlace = shop is null ? null : LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world)?.PlaceOf(shop.LocationType.Id); // #281: o horário é o da loja, do dado dos lugares
         var homeFront = HomeFreight.FrontOf(world, building); // a frente de cada prédio, calculada uma vez só por view
         var shopBuilding = shop is null ? null : HomeFreight.ShopBuilding(world, shop);
         var shopSpot = shopBuilding is null ? null : HomeFreight.FrontOf(world, shopBuilding);
@@ -106,7 +107,7 @@ public static class HomeFreightViews
         var items = new Dictionary<string, HomeHeftView>();
         foreach (var item in home.Items)
             if (haul.HeftOf(item.Object) is { } h) items[item.Object] = new HomeHeftView(h.Kg, h.Liters, CarryOf(haul, h));
-        return new HomeHaulView(haul.ReachM, haul.Hands.MaxKg, haul.Hands.MaxLiters, haul.Delivery.Fee, haul.Delivery.OpenHour, haul.Delivery.CloseHour, car,
+        return new HomeHaulView(haul.ReachM, haul.Hands.MaxKg, haul.Hands.MaxLiters, haul.Delivery.Fee, shopPlace?.OpenHour ?? 0, shopPlace?.CloseHour ?? 24, car,
             shopFront is { } s ? new HomeSpotView(s.Front.X, s.Front.Y) : null, homeFront is { } f ? new HomeSpotView(f.Front.X, f.Front.Y) : null, parcels, couriers, items);
     }
 

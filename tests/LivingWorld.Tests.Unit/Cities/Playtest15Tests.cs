@@ -81,16 +81,18 @@ public class Playtest15Tests
         }
     }
 
+    private static long NoonOf(WorldState world, long day) => day * 24L * WorldMillis.PerHour + 12L * WorldMillis.PerHour; // o meio-dia do dia: a janela vem do acordar da pessoa nesse dia (#281)
+
     [Fact]
     public void A_habit_window_shifts_with_personality_with_the_day_off_and_never_leaves_its_hour_range()
     {
         var run = Couple(body: false, startHour: 5, seed: 277);
         var plan = HomePlan.Of(run.World)!;
         var dinner = plan.Habits.Single(h => h.Id == "dinner");
-        var m = HomePlan.Window(run.World, run.Marina, plan, dinner, 1);
-        var r = HomePlan.Window(run.World, run.Rafael, plan, dinner, 1);
+        var m = HomePlan.Window(run.World, run.Marina, plan, dinner, NoonOf(run.World, 1));
+        var r = HomePlan.Window(run.World, run.Rafael, plan, dinner, NoonOf(run.World, 1));
         Assert.NotEqual(m.From, r.From); // cada pessoa tem o seu horário (traços e sorteio semeado da pessoa)
-        Assert.Equal(m, HomePlan.Window(run.World, run.Marina, plan, dinner, 1)); // o mesmo dia dá a mesma janela (replay)
+        Assert.Equal(m, HomePlan.Window(run.World, run.Marina, plan, dinner, NoonOf(run.World, 1))); // o mesmo dia dá a mesma janela (replay)
         foreach (var (from, to) in new[] { m, r })
         {
             Assert.InRange(HourOf(from), 17.5, 20.5);
@@ -98,8 +100,8 @@ public class Playtest15Tests
         }
 
         // folga de quem trabalha de segunda a sexta (dia 5 da semana de 7 dias): a janela do jantar corre mais tarde que a de um dia de turno
-        var work = HomePlan.Window(run.World, run.Rafael, plan, dinner, 2);
-        var off = HomePlan.Window(run.World, run.Rafael, plan, dinner, 5);
+        var work = HomePlan.Window(run.World, run.Rafael, plan, dinner, NoonOf(run.World, 2));
+        var off = HomePlan.Window(run.World, run.Rafael, plan, dinner, NoonOf(run.World, 5));
         Assert.True(HourOf(off.From) > HourOf(work.From) + 0.4, $"folga {HourOf(off.From):F2} h contra dia de turno {HourOf(work.From):F2} h");
     }
 

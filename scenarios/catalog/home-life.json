@@ -602,7 +602,7 @@
       },
       {
        "need": "sleep",
-       "perHour": 6
+       "perHour": 3
       }
      ],
      "pose": "rest",
@@ -1578,10 +1578,16 @@
  "DayPlan": {
   "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333, "togetherWindowMin": 15,
   "careDuring": ["Work"],
-  "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
+  "rhythm": {
+   "chrono": {"traits": {"conscientiousness": -1, "impulsivity": 0.6, "extroversion": 0.4}, "spreadMin": 150, "drawMin": 40},
+   "afterSunriseMin": 60, "fallbackSunriseHour": 6, "learnShare": 0.2, "maxLearnMin": 180, "maxCycleHours": 30, "reviewAfterAwakeMin": 600, "startWakeHour": 5.9, "minSleepHours": 4, "tripReturnMin": 90,
+   "bed": {"line": 16, "darkPts": 4, "chronoPts": 10, "spousePts": 8, "habitPts": 14, "habitRampMin": 90, "customPts": 14, "custom": {"hour": 23, "spanMin": 150}, "needMarginMin": 30, "prepMin": 60, "neverAbove": 72, "awakePts": 25, "awakeFromMin": 900, "awakeRampMin": 240},
+   "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50}}
+  },
+  "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
-   "checkMin": 10, "from": 8.5, "to": 19.5, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,
+   "checkMin": 10, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
     {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "when": []},
@@ -1592,9 +1598,9 @@
    ]
   },
   "habits": [
-   {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "from": 6.5, "to": 9.5, "below": 88, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
-   {"id": "lunch", "name": "Almoço", "need": "hunger", "from": 12, "to": 15, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
-   {"id": "dinner", "name": "Jantar", "need": "hunger", "from": 18.5, "to": 21.5, "below": 76, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 10, "waitMin": 30, "joinEarlyMin": 120}
+   {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "afterWakeMin": 20, "spanMin": 180, "below": 88, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
+   {"id": "lunch", "name": "Almoço", "need": "hunger", "afterWakeMin": 300, "spanMin": 180, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
+   {"id": "dinner", "name": "Jantar", "need": "hunger", "afterWakeMin": 735, "spanMin": 180, "below": 76, "custom": {"hour": 19.5, "pull": 0.3}, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 10, "waitMin": 30, "joinEarlyMin": 120}
   ],
   "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 40, "hygiene": 30, "thirst": 50}},
   "texts": {
@@ -1603,13 +1609,14 @@
    "saving": "{who} passou a guardar dinheiro para {item}.",
    "helped": "{who} ajudou {what} a pagar {item}.",
    "bought": "{who} comprou {item}: {reason}",
+   "noiseWoke": "{who} acordou com o barulho: {use}.",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",
    "nowhere": "{who} não achou onde pôr {item}: ficou no depósito.",
    "habit": "{who} cuidou de si ({what}): {use}."
   },
   "goals": {
-   "checkHour": 19, "reserve": 60, "maxPending": 1, "windowHours": 2, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14,
+   "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14,
    "items": [
     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
      "reason": "um presente para {spouse}, para a sala ficar mais alegre", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "plant", "max": 0}]},
@@ -1661,7 +1668,7 @@
   "wakeForCritical": true,
   "seek": { "hunger": 45, "thirst": 40, "bladder": 40, "hygiene": 50 },
   "leisure": { "fun": 30, "social": 30 },
-  "bedtime": {"fromHour": 22, "toHour": 6, "sleepBelow": 60, "before": {"bladder": 65, "hygiene": 60, "hunger": 80}},
+  "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}},
   "texts": {
    "hunger": "Você está com muita fome",
    "thirst": "Você está com muita sede",

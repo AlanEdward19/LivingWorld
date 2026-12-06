@@ -123,10 +123,10 @@ public class Playtest16Tests
     }
 
     [Theory]
-    [InlineData("""{"checkMin": 0, "from": 12, "to": 18, "items": []}""", "DayPlan.pastimes")]
-    [InlineData("""{"checkMin": 30, "from": 18, "to": 12, "items": []}""", "DayPlan.pastimes")]
-    [InlineData("""{"checkMin": 30, "from": 12, "to": 18, "items": [{"id": "a", "use": "watch", "weight": 5, "when": [{"kind": "naoexiste"}]}]}""", "DayPlan.pastimes.items[0].when[0].kind")]
-    [InlineData("""{"checkMin": 30, "from": 12, "to": 18, "items": [{"id": "a", "use": "watch", "weight": 5, "need": "xyz", "when": []}]}""", "DayPlan.pastimes.items[0].need")]
+    [InlineData("""{"checkMin": 0, "items": []}""", "DayPlan.pastimes")]
+    [InlineData("""{"checkMin": 30, "from": 18, "to": 12, "items": []}""", "DayPlan.pastimes: from/to saíram")]
+    [InlineData("""{"checkMin": 30, "items": [{"id": "a", "use": "watch", "weight": 5, "when": [{"kind": "naoexiste"}]}]}""", "DayPlan.pastimes.items[0].when[0].kind")]
+    [InlineData("""{"checkMin": 30, "items": [{"id": "a", "use": "watch", "weight": 5, "need": "xyz", "when": []}]}""", "DayPlan.pastimes.items[0].need")]
     public void The_pastimes_block_refuses_a_bad_field_with_its_path(string pastimes, string path)
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse("{\"pastimes\": " + pastimes + "}")!;
@@ -138,7 +138,7 @@ public class Playtest16Tests
     [Fact]
     public void The_pastimes_block_reads_a_valid_item_with_its_clauses()
     {
-        var node = System.Text.Json.Nodes.JsonNode.Parse("""{"pastimes": {"checkMin": 30, "from": 12, "to": 18, "items": [{"id": "a", "use": "watch", "weight": 5, "need": "fun", "perDeficit": 0.5, "when": [{"kind": "unemployed"}]}]}}""")!;
+        var node = System.Text.Json.Nodes.JsonNode.Parse("""{"pastimes": {"checkMin": 30, "items": [{"id": "a", "use": "watch", "weight": 5, "need": "fun", "perDeficit": 0.5, "when": [{"kind": "unemployed"}]}]}}""")!;
         var r = HomePlanLoader.Parse(node, id => id is "hunger" or "fun");
         Assert.True(r.IsSuccess, r.Error);
         var item = Assert.Single(r.Value!.Pastimes!.Items);
@@ -209,8 +209,8 @@ public class Playtest16Tests
         Measure(run, 6, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
-            long day = now / (24L * WorldMillis.PerHour);
-            var (from, to) = HomePlan.Window(w, run.Marina, plan, dinner, day);
+            var (from, to) = HomePlan.Window(w, run.Marina, plan, dinner, now);
+            long day = HomePlan.WindowDay(w, (from, to));
             if (now < from || now >= to || now % (10 * 60_000L) != 0 || !BothHome(w, run.Marina, run.Rafael)) return;
             if (w.Careers!.HabitDoneOf(run.Marina.Id.Value, "dinner") is { } mine && mine.Day == day) return;
             if (w.Careers.HabitDoneOf(run.Rafael.Id.Value, "dinner") is { } his && his.Day == day) return;
@@ -236,13 +236,12 @@ public class Playtest16Tests
         {
             long now = w.CurrentDate.TotalMilliseconds;
             if (now % (5 * 60_000L) != 0 || !BothHome(w, run.Marina, run.Rafael)) return;
-            long day = now / (24L * WorldMillis.PerHour);
             foreach (var habit in plan.Habits.Where(h => h.WaitMin > 0))
                 foreach (var (me, mate) in new[] { (run.Marina, run.Rafael), (run.Rafael, run.Marina) })
                 {
-                    var mine = HomePlan.Window(w, me, plan, habit, day);
-                    var his = HomePlan.Window(w, mate, plan, habit, day);
-                    bool done = w.Careers!.HabitDoneOf(me.Id.Value, habit.Id) is { } d && d.Day == day || w.Careers.HabitDoneOf(mate.Id.Value, habit.Id) is { } e && e.Day == day;
+                    var mine = HomePlan.Window(w, me, plan, habit, now);
+                    var his = HomePlan.Window(w, mate, plan, habit, now);
+                    bool done = w.Careers!.HabitDoneOf(me.Id.Value, habit.Id) is { } d && d.Day == HomePlan.WindowDay(w, mine) || w.Careers.HabitDoneOf(mate.Id.Value, habit.Id) is { } e && e.Day == HomePlan.WindowDay(w, his);
                     if (done || now < mine.From || now >= mine.To || his.From <= now || his.From - now > habit.WaitMin * 60_000L) continue;
                     if ((HomeLife.Value(w, me, habit.Need, now) ?? 0) < (CriticalNeeds.RulesOf(w)!.Seek![habit.Need])) continue; // com fome de verdade ela come
                     Assert.DoesNotContain(HomePlan.Pressures(w, me, now), p => p.Habit?.Id == habit.Id); // espera por ele

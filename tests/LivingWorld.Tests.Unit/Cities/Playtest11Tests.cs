@@ -63,6 +63,14 @@ public class Playtest11Tests
 
     private static LivingWorld.Domain.Cities.Buildings.Building HouseOf(WorldState world, Npc npc) => world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
 
+    /// <summary>#281: o cômodo onde está o sofá (sem relógio de rotina ela fica à toa e vai relaxar nele; a luz que se vê é a do cômodo onde ela de fato está).</summary>
+    private static string Lounge(WorldState world, Npc npc)
+    {
+        var house = HouseOf(world, npc);
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
+        return HomeFurniture.RoomOf(house, world.ObjectCatalog!, pieces.First(p => p.Id == "sofa").Spot!.Value)!;
+    }
+
     private static void Stand(WorldState world, Npc npc, string room)
     {
         var house = HouseOf(world, npc);
@@ -88,15 +96,17 @@ public class Playtest11Tests
     public void An_awake_body_in_a_dark_room_gets_the_light_on_by_the_engine_and_it_goes_off_when_the_room_is_empty()
     {
         var (world, clock, _, marina, rafael) = Playing(startHour: 21);
-        Stand(world, rafael, "quarto");
-        Stand(world, marina, "sala");
-        Assert.Empty(LitIn(world, marina, "sala"));
+        string lounge = Lounge(world, marina), away = lounge == "cozinha" ? "sala" : "cozinha";
+        Stand(world, rafael, lounge == "quarto" ? "cozinha" : "quarto");
+        Stand(world, marina, lounge);
+        marina.SetControlledAction(ActionType.Socialize); // #281: sem relógio de rotina ela iria relaxar no sofá (uso sem posição no prédio); aqui a ordem a deixa de pé na sala, como antes
+        Assert.Empty(LitIn(world, marina, lounge));
         RunMin(world, clock, 6);
-        Assert.NotEmpty(LitIn(world, marina, "sala")); // sem tocar no interruptor: o motor acendeu
+        Assert.NotEmpty(LitIn(world, marina, lounge)); // sem tocar no interruptor: o motor acendeu
 
-        Stand(world, marina, "cozinha");
+        Stand(world, marina, away);
         RunMin(world, clock, 6);
-        Assert.Empty(LitIn(world, marina, "sala")); // a sala ficou sem ninguém
+        Assert.Empty(LitIn(world, marina, lounge)); // o cômodo ficou sem ninguém
     }
 
     [Fact]
@@ -108,14 +118,17 @@ public class Playtest11Tests
         Assert.Empty(LitIn(day, dayMarina, "sala"));
 
         var (world, clock, _, marina, rafael) = Playing(startHour: 21);
-        Stand(world, rafael, "quarto");
-        Stand(world, marina, "sala");
+        string lounge = Lounge(world, marina);
+        Stand(world, rafael, lounge == "quarto" ? "cozinha" : "quarto");
+        Stand(world, marina, lounge);
+        marina.SetControlledAction(ActionType.Socialize); // #281: ver o teste da luz acesa
         RunMin(world, clock, 6);
-        Assert.NotEmpty(LitIn(world, marina, "sala"));
+        Assert.NotEmpty(LitIn(world, marina, lounge));
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        marina.SetControlledAction(ActionType.Sleep);
         marina.SetCurrentActionAtMs(ActionType.Sleep, Now(world));
         RunMin(world, clock, 6);
-        Assert.Empty(LitIn(world, marina, "sala"));
+        Assert.Empty(LitIn(world, marina, lounge));
         _ = ctx;
     }
 

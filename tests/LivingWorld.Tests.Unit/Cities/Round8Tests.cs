@@ -47,7 +47,7 @@ public class Round8Tests
             ["repeatHours"] = 3,
             ["freeWillDefault"] = true,
             ["wakeForCritical"] = true,
-            ["bedtime"] = new JsonObject { ["fromHour"] = 22, ["toHour"] = 6, ["sleepBelow"] = 60 },
+            ["bedtime"] = new JsonObject(), // #281: a hora de deitar não é mais dado do bedtime (vem do ritmo da pessoa); sem `before` não há nada a atender antes da cama
         };
     }
 

@@ -281,7 +281,9 @@ public class HomeFreightTests
 
         long day = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
         long hour = parcel.DepartMs % day / WorldMillis.PerHour;
-        Assert.InRange(hour, haul.Delivery.OpenHour, haul.Delivery.CloseHour - 1);
+        var shopHours = LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world)!.PlaceOf(Shop(world).LocationType.Id)!; // #281: o horário é o da loja
+        Assert.InRange(hour, shopHours.OpenHour, shopHours.CloseHour - 1);
+        Assert.True(LivingWorld.Simulation.Careers.CareerWork.PlaceIsOpen(world, LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world)!, shopHours.LocationType, parcel.DepartMs), "sai com a loja aberta (hora e dia da semana)");
         Assert.True(parcel.DepartMs >= world.CurrentDate.TotalMilliseconds + haul.Delivery.PrepMin * 60_000L);
         var trip = HomeView.Of(world, body)!.Haul!.Couriers.Single();
         Assert.True(trip.Path.Count > 2 && trip.ArrivesInMs == parcel.DueMs - world.CurrentDate.TotalMilliseconds);
@@ -305,10 +307,20 @@ public class HomeFreightTests
         var haul = Haul(world);
         long day = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
         long night = (world.CurrentDate.TotalMilliseconds / day + 1) * day - WorldMillis.PerHour; // 23h
-        Assert.Equal(world.CurrentDate.TotalMilliseconds / day * day + haul.Delivery.OpenHour * (long)WorldMillis.PerHour, HomeFreight.NextDeparture(world, haul, world.CurrentDate.TotalMilliseconds / day * day + 1000));
-        Assert.Equal((night / day + 1) * day + haul.Delivery.OpenHour * (long)WorldMillis.PerHour, HomeFreight.NextDeparture(world, haul, night));
-        long noon = night / day * day + (haul.Delivery.OpenHour + 1) * (long)WorldMillis.PerHour;
-        Assert.Equal(noon, HomeFreight.NextDeparture(world, haul, noon));
+        var catalog = LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world)!;
+        var shop = Shop(world);
+        var place = catalog.PlaceOf(shop.LocationType.Id)!;
+        long small = world.CurrentDate.TotalMilliseconds / day * day + 1000; // logo depois da meia-noite: fechada
+        long next = HomeFreight.NextDeparture(world, shop, small);
+        Assert.True(next > small && LivingWorld.Simulation.Careers.CareerWork.PlaceIsOpen(world, catalog, place.LocationType, next));
+        Assert.False(LivingWorld.Simulation.Careers.CareerWork.PlaceIsOpen(world, catalog, place.LocationType, next - 60_000L), "o primeiro instante aberto, não um depois");
+        long late = HomeFreight.NextDeparture(world, shop, night);
+        Assert.True(late > night && LivingWorld.Simulation.Careers.CareerWork.PlaceIsOpen(world, catalog, place.LocationType, late));
+        long open = next; // aberto: sai na hora
+        Assert.Equal(open, HomeFreight.NextDeparture(world, shop, open));
+        // e a loja de móveis fecha aos domingos (dado): a abertura seguinte a um sábado à noite pula o dia
+        long sunday = Enumerable.Range(0, 14).Select(d => (world.CurrentDate.TotalMilliseconds / day + d) * day + 12 * (long)WorldMillis.PerHour).First(t => !LivingWorld.Simulation.Careers.CareerWork.PlaceIsOpen(world, catalog, place.LocationType, t));
+        Assert.True(HomeFreight.NextDeparture(world, shop, sunday) - sunday > day / 2, "fechada o dia todo: a próxima saída é de outro dia");
 
         int a = Buy(service, world, house, "sofa");
         int b = Buy(service, world, house, "bookshelf");
@@ -446,7 +458,7 @@ public class HomeFreightTests
         var haul = loadedTuned.Value.World.ObjectCatalog!.Home!.Haul!;
         Assert.Equal(50, haul.Hands.MaxKg); // o cenário manda
         Assert.Single(haul.Vehicles); // e o que ele não diz vem do catálogo-base
-        Assert.Equal(18, haul.Delivery.CloseHour);
+        Assert.Equal(20, LivingWorld.Simulation.Careers.CareerWork.CatalogOf(loadedTuned.Value.World)!.PlaceOf(4)!.CloseHour); // #281: o horário vem do dado dos lugares
     }
 
     [Fact]

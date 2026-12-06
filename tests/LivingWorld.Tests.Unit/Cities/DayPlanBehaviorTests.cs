@@ -121,8 +121,8 @@ public class DayPlanBehaviorTests
         var (world, rafael) = (run.World, run.Rafael);
         var plan = HomePlan.Of(world)!;
         var lunch = plan.Habits.Single(h => h.Id == "lunch");
-        long day = world.CurrentDate.TotalMilliseconds / DayMs;
-        var (from, to) = HomePlan.Window(world, rafael, plan, lunch, day);
+        var (from, to) = HomePlan.Window(world, rafael, plan, lunch, world.CurrentDate.TotalMilliseconds);
+        long day = HomePlan.WindowDay(world, (from, to));
         long now = (from + to) / 2;
         HomeLife.Add(world, rafael, "hunger", 40 - HomeLife.Value(world, rafael, "hunger", now)!.Value, now);
         Assert.Contains(HomePlan.Pressures(world, rafael, now), p => p.Habit?.Id == "lunch");
@@ -140,9 +140,10 @@ public class DayPlanBehaviorTests
         var (world, rafael, marina) = (run.World, run.Rafael, run.Marina);
         var plan = HomePlan.Of(world)!;
         var dinner = plan.Habits.Single(h => h.Id == "dinner");
-        long day = world.CurrentDate.TotalMilliseconds / DayMs;
-        var (rFrom, rTo) = HomePlan.Window(world, rafael, plan, dinner, day);
-        var (mFrom, _) = HomePlan.Window(world, marina, plan, dinner, day);
+        long start = world.CurrentDate.TotalMilliseconds;
+        var (rFrom, rTo) = HomePlan.Window(world, rafael, plan, dinner, start);
+        var (mFrom, _) = HomePlan.Window(world, marina, plan, dinner, start);
+        long day = HomePlan.WindowDay(world, (rFrom, rTo));
         long now = Math.Max(rFrom, mFrom) + 5 * 60_000L;
         if (now >= rTo) return; // janelas que não se cruzam neste mundo: nada a medir
         foreach (var n in new[] { rafael, marina })

@@ -110,6 +110,7 @@ public class Playtest7Tests
             ["repeatHours"] = 3,
             ["freeWillDefault"] = true,
         };
+        root["DayPlan"] = new JsonObject(); // #281: a hora de deitar vem do `DayPlan.rhythm.bed`; sem o ritmo no dado ninguém vai à cama antes de o sono ficar crítico
     }
 
     [Theory]
@@ -211,6 +212,7 @@ public class Playtest7Tests
         Assert.Equal(ActionType.Sleep, marina.CurrentAction);
         for (int i = 0; i < 4 * 600; i++) clock.Tick(world, Fine); // dorme um bom tempo
         HomeLife.Add(world, marina, "bladder", -100, Now(world)); // a bexiga a 0 no meio da noite
+        LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, marina); // #281: a próxima olhada da dormente é calculada pelo estado (a bexiga cruza a linha só de manhã); a bexiga posta à mão pede que ela olhe já, como o relógio da hora cheia fazia por acaso
 
         bool usedToilet = false, backToBed = false;
         long start = Now(world);

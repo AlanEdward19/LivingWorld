@@ -221,8 +221,8 @@ public static class HomeLifeLoader
             NeedBedtime? bedtime = null;
             if (co["bedtime"] is JsonObject bt)
             {
-                if (!Number(bt["fromHour"], out var from) || !Number(bt["toHour"], out var to) || !Number(bt["sleepBelow"], out var sleepBelow) || from is < 0 or > 23 || to is < 0 or > 23 || sleepBelow is < 0 or > 100)
-                    return Result<NeedCatalog?>.Fail("NeedCritical.bedtime: {fromHour 0-23, toHour 0-23, sleepBelow 0-100}");
+                if (bt["fromHour"] is not null || bt["toHour"] is not null || bt["sleepBelow"] is not null)
+                    return Result<NeedCatalog?>.Fail("NeedCritical.bedtime: fromHour/toHour/sleepBelow saíram (#281): a hora de deitar vem do estado da pessoa (DayPlan.rhythm.bed); só `before` fica");
                 Dictionary<string, double>? before = null;
                 if (bt["before"] is JsonObject bf)
                 {
@@ -235,7 +235,7 @@ public static class HomeLifeLoader
                     }
                 }
 
-                bedtime = new NeedBedtime((int)from, (int)to, sleepBelow, before);
+                bedtime = new NeedBedtime(before);
             }
 
             Dictionary<string, double>? seek = null;

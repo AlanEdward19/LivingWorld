@@ -34,11 +34,10 @@ public static class PlayerGround
             if (building.Position is not { } origin || building.CompletedAtTick > now) continue;
             var local = new CellCoord(cell.X - origin.X, cell.Y - origin.Y);
             if (!BuildingLayoutCache.Of(building).CoversGround(local)) continue; // #264: a planta de agora, com as células que o morador acrescentou
-            var footprint = BuildingFootprintGenerator.Generate(building);
-            var layouts = BuildingLayoutCache.Of(building).Layout.FloorLayouts;
-            if (floor < 0 || floor >= layouts.Count) return null;
-            var material = layouts[floor].Cells.First(c => c.Cell == local).Material;
-            var (door, facing) = LotGeometry.DoorOf(footprint);
+            var cachedLayout = BuildingLayoutCache.Of(building);
+            if (floor < 0 || floor >= cachedLayout.Layout.FloorLayouts.Count) return null;
+            var material = cachedLayout.MaterialAt(floor, local);
+            var (door, facing) = BuildingLayoutCache.DoorOf(building);
             var doorCell = new CellCoord(origin.X + door.X, origin.Y + door.Y);
             return new Spot(building, material, doorCell, new CellCoord(doorCell.X + facing.X, doorCell.Y + facing.Y), origin,
                 BuildingRooms.Of(building, world.ObjectCatalog).Blocked[floor]);
@@ -55,7 +54,7 @@ public static class PlayerGround
     public static (CellCoord Door, CellCoord Doorstep)? DoorOf(Building building)
     {
         if (building.Position is not { } origin) return null;
-        var (door, facing) = LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(building));
+        var (door, facing) = BuildingLayoutCache.DoorOf(building);
         var doorCell = new CellCoord(origin.X + door.X, origin.Y + door.Y);
         return (doorCell, new CellCoord(doorCell.X + facing.X, doorCell.Y + facing.Y));
     }

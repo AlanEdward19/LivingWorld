@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Core;
 
@@ -22,6 +23,12 @@ public sealed class AliveNpcIndex
     // fica desligado e nada é mantido)
     private readonly SortedDictionary<long, Npc> _travellers = new();
     private bool _tracking;
+
+    // #281 (17d): quem está dentro de cada prédio (a posição de quem dorme, trabalha ou entra), em ordem de id; mantido pelo aviso do NPC e refeito do estado ao carregar
+    private readonly Dictionary<long, SortedDictionary<long, Npc>> _inside = new();
+
+    /// <summary>Quem está dentro do prédio (<see cref="Npc.Interior"/>), em ordem de id; nulo se ninguém.</summary>
+    public IReadOnlyCollection<Npc>? InsideOf(long building) => _inside.TryGetValue(building, out var set) && set.Count > 0 ? set.Values : null;
 
     private AliveNpcIndex(List<Npc> alive)
     {
@@ -186,6 +193,8 @@ public sealed class AliveNpcIndex
             if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
         }
         npc.HealthObserver = OnHealthChanged;
+        npc.InteriorObserver = OnInteriorChanged;
+        if (npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
         if (npc.Health <= EndangeredHealth) EndangeredCount++;
     }
 
@@ -197,7 +206,26 @@ public sealed class AliveNpcIndex
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);
         npc.HealthObserver = null;
+        npc.InteriorObserver = null;
+        if (npc.Interior is { } inside) RemoveInside(inside.Building.Value, npc);
         if (npc.Health <= EndangeredHealth) EndangeredCount--;
+    }
+
+    private void OnInteriorChanged(Npc npc, BuildingId? before)
+    {
+        if (before is { } b) RemoveInside(b.Value, npc);
+        if (npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
+    }
+
+    private void AddInside(long building, Npc npc)
+    {
+        if (!_inside.TryGetValue(building, out var set)) _inside[building] = set = new SortedDictionary<long, Npc>();
+        set[npc.Id.Value] = npc;
+    }
+
+    private void RemoveInside(long building, Npc npc)
+    {
+        if (_inside.TryGetValue(building, out var set)) set.Remove(npc.Id.Value);
     }
 
     private void OnHealthChanged(Npc npc, int previous)

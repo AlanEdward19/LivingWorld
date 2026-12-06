@@ -553,6 +553,33 @@ public static class CareerWork
         return best;
     }
 
+    /// <summary>#281: o lugar do tipo <paramref name="locationType"/> atende em <paramref name="atMs"/>? Cada tipo tem o seu horário e os seus dias (<c>Careers.places</c>); sem horário no dado, está sempre aberto. O horário que atravessa a meia-noite
+    /// (fecha antes de abrir) pertence ao dia em que abriu.</summary>
+    public static bool PlaceIsOpen(WorldState world, CareerCatalog catalog, int locationType, long atMs)
+    {
+        if (catalog.PlaceOf(locationType) is not { } place) return true;
+        int hour = HourOfDay(world, atMs);
+        bool wraps = place.CloseHour < place.OpenHour;
+        bool inside = wraps ? hour >= place.OpenHour || hour < place.CloseHour : hour >= place.OpenHour && hour < place.CloseHour;
+        if (!inside) return false;
+        long day = DayOf(world, atMs) - (wraps && hour < place.CloseHour ? 1 : 0);
+        return place.Days is null || place.Days.Contains((int)(((day % catalog.Rules.WeekDays) + catalog.Rules.WeekDays) % catalog.Rules.WeekDays));
+    }
+
+    /// <summary>#281: o primeiro instante a partir de <paramref name="atMs"/> em que o lugar do tipo atende (o próprio, se já atende). Procura até duas semanas de dias; sem dias que sirvam, devolve o instante dado.</summary>
+    public static long NextOpenMs(WorldState world, CareerCatalog catalog, int locationType, long atMs)
+    {
+        if (PlaceIsOpen(world, catalog, locationType, atMs) || catalog.PlaceOf(locationType) is not { } place) return atMs;
+        long first = DayOf(world, atMs);
+        for (long d = first; d <= first + 2L * catalog.Rules.WeekDays; d++)
+        {
+            long opens = d * DayMs(world) + place.OpenHour * (long)WorldMillis.PerHour;
+            if (opens >= atMs && PlaceIsOpen(world, catalog, locationType, opens)) return opens;
+        }
+
+        return atMs;
+    }
+
     /// <summary>#279 (P1-a): quem decide sozinho (passatempo, procura ociosa) se candidata pelo MESMO caminho do jogador. Se o cenário pede estar no empregador (<c>applyAtEmployer</c>) o corpo conduzido anda até lá
     /// (<see cref="BeginApply"/>) e o que ninguém conduz leva o mesmo tempo de ida (<see cref="CommuteMsOf"/>) e só é atendido no horário do empregador: a entrevista fica marcada para o primeiro instante depois da ida em que ele atende
     /// (<see cref="RunInterview"/>). Sem a regra, a candidatura corre na hora.</summary>
@@ -565,12 +592,7 @@ public static class CareerWork
         if (world.Careers?.SearchOf(npc.Id.Value) is not { } search || search.InterviewAtMs > 0 || npc.CurrentAction == ActionType.Sleep) return;
         long commute = CommuteMsOf(world, npc, vacancy.Career, vacancy.Employer.Id.Value);
         long at = nowMs + commute;
-        int hour = HourOfDay(world, at);
-        if (hour < rules.ApplyOpenHour || hour >= rules.ApplyCloseHour)
-        {
-            at = DayOf(world, at) * DayMs(world) + rules.ApplyOpenHour * (long)WorldMillis.PerHour;
-            if (hour >= rules.ApplyOpenHour) at += DayMs(world);
-        }
+        at = NextOpenMs(world, catalog, vacancy.Career.EmployerType, at); // #281: o horário é do lugar (o empregador desta vaga), não um só para todos
 
         search.PendingCareer = vacancy.Career.Id;
         search.PendingEmployer = vacancy.Employer.Id.Value;
@@ -703,11 +725,9 @@ public static class CareerWork
     private static Result<(string Outcome, string Note)> Decide(WorldState world, Npc npc, CareerCatalog catalog, Vacancy vacancy, string careerId, long workplaceId, long nowMs)
     {
         var rules = catalog.Rules;
-        int hour = HourOfDay(world, nowMs);
-        if (rules.ApplyAtEmployer && (hour < rules.ApplyOpenHour || hour >= rules.ApplyCloseHour))
+        if (rules.ApplyAtEmployer && !PlaceIsOpen(world, catalog, vacancy.Career.EmployerType, nowMs))
         {
-            long opens = DayOf(world, nowMs) * DayMs(world) + rules.ApplyOpenHour * (long)WorldMillis.PerHour;
-            if (hour >= rules.ApplyOpenHour) opens += DayMs(world);
+            long opens = NextOpenMs(world, catalog, vacancy.Career.EmployerType, nowMs);
             string text = $"{vacancy.Career.Name} está fechado: entrevista marcada {When(world, opens)} para {vacancy.Entry.Title}.";
             var ledger = world.CareersLedger();
             if (ledger.SearchOf(npc.Id.Value) is { } search) { search.PendingCareer = careerId; search.PendingEmployer = workplaceId; search.InterviewAtMs = opens; } // #246: a entrevista acontece na abertura (RunInterview)

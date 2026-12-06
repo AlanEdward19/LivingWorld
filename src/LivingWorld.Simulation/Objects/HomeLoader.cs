@@ -100,7 +100,7 @@ public static class HomeLoader
         var hands = haul.Hands;
         if (!double.IsFinite(hands.MaxKg) || hands.MaxKg <= 0 || !double.IsFinite(hands.MaxLiters) || hands.MaxLiters <= 0 || hands.SlowPercent is < 0 or > 90 || hands.HelperFactor < 1) return "Home.haul.hands: {maxKg, maxLiters > 0, slowPercent 0 a 90, helperFactor >= 1}";
         var d = haul.Delivery;
-        if (d.Fee < 0 || d.PerKg < 0 || d.OpenHour is < 0 or > 23 || d.CloseHour is < 1 or > 24 || d.CloseHour <= d.OpenHour || d.PrepMin < 0 || !double.IsFinite(d.Mps) || d.Mps <= 0) return "Home.haul.delivery: {fee, perKg >= 0, openHour < closeHour (0 a 24), prepMin >= 0, mps > 0}";
+        if (d.Fee < 0 || d.PerKg < 0 || d.PrepMin < 0 || !double.IsFinite(d.Mps) || d.Mps <= 0) return "Home.haul.delivery: {fee, perKg >= 0, prepMin >= 0, mps > 0}";
         if (!double.IsFinite(haul.ReachM) || haul.ReachM <= 0 || haul.ReachM > 30) return "Home.haul.reachM: de 0 a 30 m";
         if (haul.ParkSearchCells is < 0 or > 12 || !double.IsFinite(haul.ParkMinOverlap) || haul.ParkMinOverlap is <= 0 or > 1) return "Home.haul.parkSearchCells (0 a 12) e parkMinOverlap (de 0 exclusivo a 1)";
         for (int i = 0; i < haul.Vehicles.Count; i++)

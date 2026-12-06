@@ -10,6 +10,7 @@ internal sealed class CachedBuildingLayout
 {
     private readonly HashSet<CellCoord>[] _walkableSets;
     private readonly HashSet<CellCoord> _ground;
+    private readonly Dictionary<CellCoord, BuildingMaterial>[] _materials;
 
     public CachedBuildingLayout(BuildingLayout layout)
     {
@@ -17,6 +18,7 @@ internal sealed class CachedBuildingLayout
         _ground = [.. layout.FloorLayouts[0].Cells.Select(c => c.Cell)];
         WalkableByFloor = new FootprintCell[layout.FloorLayouts.Count][];
         _walkableSets = new HashSet<CellCoord>[layout.FloorLayouts.Count];
+        _materials = new Dictionary<CellCoord, BuildingMaterial>[layout.FloorLayouts.Count];
         for (int level = 0; level < WalkableByFloor.Length; level++)
         {
             var walkable = new List<FootprintCell>();
@@ -24,6 +26,9 @@ internal sealed class CachedBuildingLayout
                 if (InteriorWalkability.IsWalkable(cell.Material)) walkable.Add(cell);
             WalkableByFloor[level] = walkable.ToArray();
             _walkableSets[level] = [.. walkable.Select(c => c.Cell)];
+            var materials = new Dictionary<CellCoord, BuildingMaterial>(layout.FloorLayouts[level].Cells.Count);
+            foreach (var cell in layout.FloorLayouts[level].Cells) materials.TryAdd(cell.Cell, cell.Material); // a primeira da planta vale (como a busca linear que isto troca)
+            _materials[level] = materials;
         }
     }
 
@@ -31,6 +36,9 @@ internal sealed class CachedBuildingLayout
 
     /// <summary>Células caminháveis de cada andar, na ordem da planta (a escolha por hash depende dessa ordem).</summary>
     public FootprintCell[][] WalkableByFloor { get; }
+
+    /// <summary>O material da célula (local) no andar; a mesma resposta da busca linear pela planta, sem alocar (o chão do passo chama isto a cada célula olhada).</summary>
+    public BuildingMaterial MaterialAt(int floor, CellCoord localCell) => _materials[floor][localCell];
 
     public bool IsWalkable(int floor, CellCoord localCell) => _walkableSets[floor].Contains(localCell);
 
@@ -68,6 +76,12 @@ internal static class BuildingLayoutCache
             return holder.Layout;
         }
     }
+
+    private static readonly ConditionalWeakTable<Building, object> Doors = new();
+
+    /// <summary>A porta e a direção dela (locais) da pegada do prédio, uma vez por prédio (a pegada é função pura do que é fixo na construção); o chão do passo pedia isto a cada célula, gerando a pegada inteira de novo.</summary>
+    public static (CellCoord Door, CellCoord Facing) DoorOf(Building building) =>
+        building.Position is null ? default : ((CellCoord, CellCoord))Doors.GetValue(building, static b => LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(b)));
 
     /// <summary>A planta de origem do prédio, sem a obra do morador.</summary>
     public static CachedBuildingLayout BaseOf(Building building) =>

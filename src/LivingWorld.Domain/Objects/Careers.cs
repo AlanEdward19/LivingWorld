@@ -5,8 +5,11 @@ namespace LivingWorld.Domain.Objects;
 /// <summary>#263: carreiras e contas da casa como dado do cenário (catálogo <c>careers</c>). O motor só conhece os mecanismos (turno, desempenho, promoção,
 /// pagamento, conta que vence); nome do cargo, nível, salário, horário, dias, o que pesa no desempenho e o valor de cada conta são do dado.
 /// Nulo no <see cref="ObjectCatalog"/> = cenário sem carreira (fora do snapshot e do hash).</summary>
-public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> Careers, IReadOnlyList<BillDef> Bills, PlainShift? Plain = null)
+public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> Careers, IReadOnlyList<BillDef> Bills, PlainShift? Plain = null, IReadOnlyList<PlaceHours>? Places = null)
 {
+    /// <summary>#281: o horário de atendimento do tipo de lugar (empregador ou loja); nulo = sempre aberto. Cada lugar tem o seu: o escritório, a escola, a padaria, a loja que só abre à noite.</summary>
+    public PlaceHours? PlaceOf(int locationType) => Places?.FirstOrDefault(p => p.LocationType == locationType);
+
     public CareerDef? Find(string id) => Careers.FirstOrDefault(c => c.Id == id);
 
     /// <summary>#273: o nome da habilidade <paramref name="skillId"/> como o cenário a declara (<c>skillName</c> da carreira que a usa); nulo se nenhuma carreira a nomeia.</summary>
@@ -15,16 +18,20 @@ public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> C
     public BillDef? FindBill(string id) => Bills.FirstOrDefault(b => b.Id == id);
 }
 
+/// <summary>#281: o horário de atendimento de um tipo de lugar (<c>Careers.places</c>): abre em <c>OpenHour</c> e fecha em <c>CloseHour</c> (a hora do dia do mundo; <c>CloseHour</c> menor que <c>OpenHour</c> vira a meia-noite: o lugar que só abre à noite) nos <c>Days</c> da semana do cenário
+/// (nulo = todos). Substitui o horário único de todo empregador e de toda loja: candidatar-se e o despacho do pedido da loja (<c>HomeFreight.NextDeparture</c>) respeitam o do lugar; fazer o pedido em si não espera a loja abrir, o que espera é a saída dele.</summary>
+public sealed record PlaceHours(int LocationType, string Name, int OpenHour, int CloseHour, IReadOnlyList<int>? Days = null);
+
 /// <summary>#279: o turno de quem trabalha sem carreira (o comerciante do mercado, o marceneiro: <c>Work</c> da rotina do motor, sem <see cref="CareerJob"/>) também tem vida enquanto dura: os <c>AwayEffects</c> correm hora a hora e as
 /// <c>Breaks</c> (banheiro, almoço) caem na hora delas, contadas da chegada ao posto, como no cargo de carreira; a antecipação antes de sair usa os mesmos números. Dado em <c>Careers.plainShift</c>: vale para TODO emprego, não só carreira.</summary>
 public sealed record PlainShift(IReadOnlyList<UseEffect> AwayEffects, IReadOnlyList<ShiftBreak> Breaks);
 
 /// <summary>Regras gerais (#271: <c>AlarmLeadHours</c>, o despertador: quem tem turno e dorme acorda essas horas antes da hora de sair, que já conta a ida real, para comer, lavar-se e sair a tempo; 0 = sem despertador. Playtest 7: <c>FreeWillGoes</c>, o corpo conduzido com o livre-arbítrio ligado e sem ordem sai sozinho para o turno, como o parceiro; o carro do Sims): dias da semana, aviso antes do turno, tolerância para sair atrasado, faltas seguidas até a demissão, a hora do dia em que as contas
-/// são emitidas e vencem, quantos avisos o livro guarda e o intervalo de validade de uma busca de emprego (horas) e os nomes dos dias da semana do cenário (<c>DayNames</c>, só para ler). #268: <c>ApplyAtEmployer</c>: candidatar-se pede estar no empregador (a menos de <c>ApplyReachM</c> metros da porta; o corpo vai até lá sozinho) e só dentro do horário de atendimento (<c>ApplyOpenHour</c> a <c>ApplyCloseHour</c>; fora dele a candidatura vira uma entrevista marcada para a próxima abertura). <c>StopKinds</c> (#267): os tipos de aviso que pedem tempo normal (hora do trabalho, conta vencendo, alguém chegando); o cliente desce a velocidade ao vê-los. #270: <c>HoldKinds</c>: os tipos de aviso que ficam mais tempo na tela (o desfecho de uma entrevista, a falta ao turno).</summary>
+/// são emitidas e vencem, quantos avisos o livro guarda e o intervalo de validade de uma busca de emprego (horas) e os nomes dos dias da semana do cenário (<c>DayNames</c>, só para ler). #268: <c>ApplyAtEmployer</c>: candidatar-se pede estar no empregador (a menos de <c>ApplyReachM</c> metros da porta; o corpo vai até lá sozinho) e só dentro do horário de atendimento do lugar (#281: <see cref="PlaceHours"/>, um por tipo de empregador, não mais um só para todos; fora dele a candidatura vira uma entrevista marcada para a próxima abertura). <c>StopKinds</c> (#267): os tipos de aviso que pedem tempo normal (hora do trabalho, conta vencendo, alguém chegando); o cliente desce a velocidade ao vê-los. #270: <c>HoldKinds</c>: os tipos de aviso que ficam mais tempo na tela (o desfecho de uma entrevista, a falta ao turno).</summary>
 public sealed record CareerRules(
     int WeekDays = 7, int NoticeLeadHours = 1, int GraceHours = 1, int AbsencesToFire = 3, int BillHour = 8, int NoticeKeep = 40, int SearchValidHours = 24,
     double IdleSearchPerDay = 0.15, IReadOnlyList<string>? DayNames = null, IReadOnlyList<string>? StopKinds = null,
-    bool ApplyAtEmployer = false, double ApplyReachM = 6, int ApplyOpenHour = 0, int ApplyCloseHour = 24, IReadOnlyList<string>? HoldKinds = null, bool FreeWillGoes = false, int AlarmLeadHours = 0,
+    bool ApplyAtEmployer = false, double ApplyReachM = 6, IReadOnlyList<string>? HoldKinds = null, bool FreeWillGoes = false, int AlarmLeadHours = 0,
     IReadOnlyDictionary<string, double>? AwayMood = null, double AwayMoodMin = 0.2, double AwayMoodMax = 2.0, double PickCommuteWeight = 1.0, int MinWorkAgeYears = 0, int MaxWorkAgeYears = 200);
 
 /// <summary>#277 (<c>AwayMood</c>, em <see cref="CareerRules"/> e <see cref="CareerDef"/>): o que o turno dá por hora a uma necessidade (<c>AwayEffects</c>) vale mais para quem está de bom humor e menos para quem está de mau: o fator é

@@ -109,7 +109,7 @@ public class Visits272Tests
             Assert.Null(npc.ControllerId);
         }
 
-        Assert.Equal("escritorio", world.Careers!.JobOf(Who(world, "Marcos").Id.Value)!.Career);
+        Assert.Equal("vigia", world.Careers!.JobOf(Who(world, "Marcos").Id.Value)!.Career);
         Assert.Equal("ensino", world.Careers.JobOf(Who(world, "Helena").Id.Value)!.Career);
         Assert.Null(world.Careers.JobOf(Who(world, "Dona Lúcia").Id.Value)); // aposentada: vive em casa
         Assert.Equal(Who(world, "Helena").Spouse, Who(world, "Marcos").Id);
@@ -253,7 +253,7 @@ public class Visits272Tests
         Assert.Equal(Visit(world, lucia)!.Building, PlayerGround.InsideBuilding(world, marina)); // a dona está em casa
         Run(world, clock, 10 * 60_000L, 1000); // a visita assenta: já não há campainha para atender
         Assert.Equal("inside", Visit(world, lucia)!.Stage);
-        var offer = PlayerService.Reach(world, "alan")!.Single(o => o.Kind == "visit");
+        var offer = PlayerService.Reach(world, "alan")!.Single(o => o.Kind == "visit" && o.Id == lucia.Id.Value); // #281: sem janela de horas, outro vizinho acordado também pode estar de visita; a oferta é a da Dona Lúcia
         Assert.Equal(["dismiss"], offer.Verbs);
         Assert.Equal("Mandar Dona Lúcia embora", offer.Uses!.Single().Name); // a frase é do dado
         double before = Affection(world, lucia, marina);
@@ -266,7 +266,7 @@ public class Visits272Tests
         Assert.Null(lucia.Interior);
         Assert.False(SocialInteractions.Active(lucia));
         Assert.True(Affection(world, lucia, marina) < before); // o efeito é o dado `dismissed`
-        Assert.DoesNotContain(PlayerService.Reach(world, "alan")!, o => o.Kind == "visit");
+        Assert.DoesNotContain(PlayerService.Reach(world, "alan")!, o => o.Kind == "visit" && o.Id == lucia.Id.Value);
         RunUntil(world, clock, () => Visit(world, lucia) is null, 180_000);
         Assert.Equal(world.FindHousehold(lucia.Household!.Value)!.Location, lucia.CurrentLocation);
         Assert.False(service.Interact(world, "alan", "visit", lucia.Id.Value, "dismiss").IsSuccess); // já foi
@@ -426,16 +426,43 @@ public class Visits272Tests
     }
 
     [Fact]
-    public void Visitors_only_go_where_someone_is_home_and_never_at_night_or_without_the_need()
+    public void Visitors_only_go_where_someone_is_home_the_dark_is_a_soft_custom_and_nobody_goes_without_the_need()
     {
-        var (world, clock, _) = Load();
+        // #281: "não se visita de noite" deixou de ser janela de horas e virou costume do dado (custom.darkFactor: a chance cai no escuro, não zera).
+        var (world, clock, _) = Load(root => Social(root, s => s["rules"]!["visits"]!["custom"]!["darkFactor"] = 0)); // costume absoluto: o mesmo "nunca de madrugada" de antes, agora por dado
         var lucia = Who(world, "Dona Lúcia");
-        RunToHour(world, clock, 3); // madrugada: fora da janela do dado
+        RunToHour(world, clock, 3);
         lucia.SetSocial(0, world.CurrentDate.TotalHours);
         for (int i = 0; i < 400; i++) { Assert.False(Visits.TryDecide(world, Ctx(world), lucia)); clock.Tick(world, Step); }
         RunToHour(world, clock, 12);
         lucia.SetSocial(100, world.CurrentDate.TotalHours); // sem vontade de companhia
         for (int i = 0; i < 400; i++) { Assert.False(Visits.TryDecide(world, Ctx(world), lucia)); clock.Tick(world, Step); }
+    }
+
+    [Fact]
+    public void With_the_shipped_custom_the_dark_only_lowers_the_chance_to_visit_it_does_not_forbid()
+    {
+        // quantas visitas do mundo começam no escuro, em três dias, com as pessoas à vontade de companhia (a conta é do motor: cada sondagem sorteia pelo RNG do mundo)
+        int NightStarts(Action<JsonObject>? edit)
+        {
+            var (world, clock, _) = Load(edit is null ? null : root => Social(root, s => edit(s["rules"]!["visits"]!.AsObject())));
+            var seen = new HashSet<(long, long)>();
+            for (long end = world.CurrentDate.TotalMilliseconds + 3L * 24 * 3_600_000; world.CurrentDate.TotalMilliseconds < end;)
+            {
+                clock.Tick(world, 1000);
+                long now = world.CurrentDate.TotalMilliseconds;
+                foreach (var n in world.Npcs)
+                    if (n.IsAlive && Visits.Of(world, n.Id.Value) is { } v && HomeTending.IsDarkAt(world, v.StartedMs)) seen.Add((v.Visitor, v.StartedMs));
+                foreach (var n in world.Npcs) if (n.IsAlive && HomeTending.IsDarkAt(world, now)) n.SetSocial(0, world.CurrentDate.TotalHours);
+            }
+
+            return seen.Count;
+        }
+
+        int shipped = NightStarts(null), none = NightStarts(v => v["custom"]!["darkFactor"] = 1), absolute = NightStarts(v => v["custom"]!["darkFactor"] = 0);
+        Assert.Equal(0, absolute); // o costume absoluto fecha a noite
+        Assert.True(shipped > 0 && shipped < none, $"o costume tira visitas da noite sem proibir (com {shipped}, sem {none}): ao menos uma e menos que sem o costume");
+        Assert.Equal(shipped, NightStarts(null)); // determinismo
     }
 
     [Fact]
@@ -482,7 +509,8 @@ public class Visits272Tests
         Assert.Contains("não recebe agora", refused.Value.Note);
         Assert.NotEqual(house.Id.Value, PlayerGround.InsideBuilding(world, marina)); // segue na rua
 
-        var helena = world.FindBuilding(world.FindHousehold(Who(world, "Helena").Household!.Value)!.Dwelling!.Value)!; // às 11h os dois estão no trabalho
+        var helena = world.FindBuilding(world.FindHousehold(Who(world, "Helena").Household!.Value)!.Dwelling!.Value)!; // às 11h Helena está no trabalho; Marcos é do plantão da noite (#281) e dormiria em casa: aqui ele está fora (na casa do casal)
+        Who(world, "Marcos").MoveTo(world.FindHousehold(marina.Household!.Value)!.Location, 0);
         PlayerGroundTeleport(marina, PlayerGround.DoorOf(helena)!.Value.Doorstep);
         var empty = service.Interact(world, "alan", "door", helena.Id.Value, "ring");
         Assert.True(empty.IsSuccess, empty.Error);

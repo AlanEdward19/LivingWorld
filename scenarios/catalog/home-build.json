@@ -1039,8 +1039,6 @@
    "delivery": {
     "fee": 3,
     "perKg": 0,
-    "openHour": 8,
-    "closeHour": 18,
     "prepMin": 20,
     "mps": 1.3
    },
