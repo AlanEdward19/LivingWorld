@@ -1600,7 +1600,7 @@
   "habits": [
    {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "afterWakeMin": 20, "spanMin": 180, "below": 88, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
    {"id": "lunch", "name": "Almoço", "need": "hunger", "afterWakeMin": 300, "spanMin": 180, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
-   {"id": "dinner", "name": "Jantar", "need": "hunger", "afterWakeMin": 690, "spanMin": 180, "below": 76, "custom": {"hour": 19.5, "pull": 0.3}, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 10, "waitMin": 30, "joinEarlyMin": 120}
+   {"id": "dinner", "name": "Jantar", "need": "hunger", "afterWakeMin": 735, "spanMin": 180, "below": 76, "custom": {"hour": 19.5, "pull": 0.3}, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 10, "waitMin": 30, "joinEarlyMin": 120}
   ],
   "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 40, "hygiene": 30, "thirst": 50}},
   "texts": {
