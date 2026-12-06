@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 public static class HomePlanLoader
 {
     private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment"];
-    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime"];
+    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped"];
     private const string Root = "DayPlan";
 
     public static Result<NeedPlan?> Parse(JsonNode node, Func<string, bool> knownNeed)
@@ -79,7 +79,7 @@ public static class HomePlanLoader
         {
             if (goNode is not JsonObject go || !Number(go["checkHour"], out var hour) || hour is < 0 or > 23 || !Number(go["reserve"], out var reserve) || reserve < 0 || go["items"] is not JsonArray ia)
                 return Fail($"{Root}.goals: {{checkHour 0-23, reserve >= 0 (a folga além das contas), items[]}}");
-            double pending = 1, window = 2, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
+            double help = 0, saveDays = 14, pending = 1, window = 2, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
             if (!Opt(go, "maxPending", 1, 10, ref pending, $"{Root}.goals.maxPending: de 1 a 10", out var e1)) return Fail(e1!);
             if (!Opt(go, "windowHours", 1, 12, ref window, $"{Root}.goals.windowHours: de 1 a 12", out var e2)) return Fail(e2!);
             if (!Opt(go, "recheckMin", 1, 240, ref recheck, $"{Root}.goals.recheckMin: minutos de 1 a 240", out var e3)) return Fail(e3!);
@@ -89,6 +89,8 @@ public static class HomePlanLoader
             if (!Opt(go, "minAgeYears", 0, 120, ref minAge, $"{Root}.goals.minAgeYears: anos de 0 a 120", out var e7)) return Fail(e7!);
             if (!Opt(go, "traitScale", 0, 1000, ref scale, $"{Root}.goals.traitScale: pontos de 0 a 1000", out var e8)) return Fail(e8!);
             if (!Opt(go, "billsAheadDays", 0, 60, ref ahead, $"{Root}.goals.billsAheadDays: dias de 0 a 60", out var e9)) return Fail(e9!);
+            if (!Opt(go, "helpShare", 0, 1, ref help, $"{Root}.goals.helpShare: fração de 0 a 1", out var e10)) return Fail(e10!);
+            if (!Opt(go, "saveDays", 1, 120, ref saveDays, $"{Root}.goals.saveDays: dias de 1 a 120", out var e11)) return Fail(e11!);
             var items = new List<PlanGoal>();
             for (int i = 0; i < ia.Count; i++)
             {
@@ -102,10 +104,16 @@ public static class HomePlanLoader
                 var traits = Traits(g["traits"], $"{at}.traits", out var error);
                 if (error is not null) return Fail(error);
                 if (!OptText(g, "replaces", at, out var replaces, out var et) || !OptText(g, "gift", at, out var gift, out et) || !OptText(g, "room", at, out var room, out et)) return Fail(et!);
-                items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room));
+                bool save = false;
+                if (g["save"] is not null)
+                {
+                    if (g["save"] is not JsonValue sv || !sv.TryGetValue(out save)) return Fail($"{at}.save: verdadeiro ou falso");
+                }
+
+                items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room, save));
             }
 
-            goals = new PlanGoals((int)hour, reserve, (int)pending, items, (int)window, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead);
+            goals = new PlanGoals((int)hour, reserve, (int)pending, items, (int)window, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays);
         }
 
         PlanPastimes? pastimes = null;

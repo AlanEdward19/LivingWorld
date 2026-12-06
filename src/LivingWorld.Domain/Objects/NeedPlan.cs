@@ -50,19 +50,21 @@ public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, dou
 /// vez), <c>ShopRecheckMin</c> (pedido na loja), <c>PlaceMin</c> (pedido no depósito) e <c>PlaceRetryMin</c> (o móvel velho está em uso). <c>TraitScale</c>: pontos de chance por peso de traço.</summary>
 public sealed record PlanGoals(
     int CheckHour, double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items,
-    int WindowHours = 2, int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7);
+    int WindowHours = 2, int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14);
 
 /// <summary>Um desejo de compra: o móvel <c>Buy</c> (id do catálogo de compra) que a pessoa quer quando <c>When</c> vale e que o sorteio semeado de hoje deixa (<c>Chance</c> % mais o que os <c>Traits</c> pesam).
-/// <c>Replaces</c>: o móvel velho que sai (vendido à loja) quando o novo é posto. <c>Gift</c>: id de uma interação social cujos efeitos o parceiro sente quando ganha a peça (presente). <c>Reason</c> é o motivo dito
+/// <c>Replaces</c>: o móvel velho que sai (vendido à loja) quando o novo é posto. <c>Gift</c>: id de uma interação social cujos efeitos o parceiro sente quando ganha a peça (presente). <c>Save</c> (#279): se o desejo vale mas o dinheiro não chega, a casa passa a guardar para ele (as outras compras respeitam a meta até <c>SaveDays</c>). <c>Reason</c> é o motivo dito
 /// no diário (<c>{who}</c>, <c>{item}</c>, <c>{spouse}</c>).</summary>
 public sealed record PlanGoal(
     string Id, string Buy, string Reason, double Chance, IReadOnlyList<PlanClause> When,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Replaces = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Gift = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Room = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Room = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Save = false);
 
 /// <summary>Uma condição do motivo: <c>Kind</c> <c>need</c> (nível de <c>Id</c> abaixo de <c>Below</c> ou acima de <c>Above</c>), <c>owns</c> (quantas peças de <c>Id</c> a casa tem: no máximo <c>Max</c>, no mínimo <c>Min</c>),
-/// <c>spouse</c> (tem cônjuge em casa), <c>mood</c> (nota do humor abaixo ou acima) e <c>trait</c> (traço <c>Id</c> abaixo ou acima).</summary>
+/// <c>spouse</c> (tem cônjuge em casa), <c>mood</c> (nota do humor abaixo ou acima), <c>trait</c> (traço <c>Id</c> abaixo ou acima), <c>moment</c> (#279: o momento do humor <c>Id</c> está vivo: <c>Min</c> 1; ou não: <c>Max</c> 0; a experiência
+/// que vira desejo: ficou exausto, entediado, o cômodo feio) e <c>unemployed</c>/<c>employed</c>.</summary>
 public sealed record PlanClause(
     string Kind, string Id = "", double? Below = null, double? Above = null, int? Max = null, int? Min = null);

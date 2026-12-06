@@ -138,6 +138,15 @@ public sealed class GoalBought
     public long Day { get; set; }
 }
 
+/// <summary>#279: o desejo para o qual a casa guarda dinheiro (um por domicílio): a meta <see cref="Goal"/> do plano do dia, o preço que falta alcançar e o dia em que começou a guardar. Estado que alimenta decisão: canônico.</summary>
+public sealed class GoalSaving
+{
+    public long Household { get; set; }
+    public string Goal { get; set; } = "";
+    public long Price { get; set; }
+    public long SinceDay { get; set; }
+}
+
 /// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
 /// snapshot e do hash. Quem muda é o motor (turno, pagamento, conta); o cliente só mostra o que ele diz.</summary>
 public sealed class CareerLedger
@@ -165,6 +174,10 @@ public sealed class CareerLedger
     /// <summary>#278: as compras do plano do dia já feitas (um por domicílio, em ordem de domicílio). Nulo até a primeira.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<GoalBought>? GoalsBought { get; set; }
+
+    /// <summary>#279: o que cada casa está guardando dinheiro para comprar (um por domicílio, em ordem de domicílio). Nulo até o primeiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<GoalSaving>? GoalSavings { get; set; }
 
     /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -203,6 +216,30 @@ public sealed class CareerLedger
         }
 
         list.Insert(lo, new HabitDone { Npc = npc, Habit = habit, Day = day, AtMs = atMs });
+    }
+
+    public GoalSaving? SavingOf(long household)
+    {
+        if (GoalSavings is not { } list) return null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i];
+        return null;
+    }
+
+    public void SetSaving(long household, string goal, long price, long day)
+    {
+        var list = GoalSavings ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Household < household) at++;
+        if (at < list.Count && list[at].Household == household) { list[at].Goal = goal; list[at].Price = price; list[at].SinceDay = day; }
+        else list.Insert(at, new GoalSaving { Household = household, Goal = goal, Price = price, SinceDay = day });
+    }
+
+    public void ClearSaving(long household)
+    {
+        if (GoalSavings is not { } list) return;
+        list.RemoveAll(g => g.Household == household);
+        if (list.Count == 0) GoalSavings = null;
     }
 
     public bool GoalBoughtOn(long household, long day)

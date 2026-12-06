@@ -139,6 +139,12 @@ public static class HomePlan
             if (removed > 0) { if (bought.Count == 0) ledger.GoalsBought = null; changed = true; }
         }
 
+        if (ledger.GoalSavings is { } savings)
+        {
+            int removed = savings.RemoveAll(g => world.FindHousehold(new HouseholdId(g.Household)) is not { } home || !home.Members.Any(m => world.FindNpc(m) is { IsAlive: true }) || plan?.Goals is null);
+            if (removed > 0) { if (savings.Count == 0) ledger.GoalSavings = null; changed = true; }
+        }
+
         if (changed) world.CareersChanged();
     }
 
@@ -535,18 +541,53 @@ public static class HomePlan
         if (hour < goals.CheckHour || hour >= goals.CheckHour + goals.WindowHours || InFlight(home) >= goals.MaxPending || npc.Household is not { } hid) return did;
         if (npc.AgeYears(world.CurrentDate) < goals.MinAgeYears || world.Careers?.GoalBoughtOn(hid.Value, day) == true) return did;
         long reserve = ReserveOf(world, npc, goals, nowMs);
+        var ledger = world.CareersLedger();
+        var saving = ledger.SavingOf(hid.Value);
+        if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
+        var partner = goals.HelpShare > 0 && npc.Spouse is { } helper && world.FindNpc(helper) is { IsAlive: true } help && help.Household == npc.Household && CriticalNeeds.AtHomeNow(world, help) ? help : null; // #279: o cônjuge em casa ajuda
+        long helpAvailable = partner is null ? 0 : (long)Math.Floor(partner.Wallet.Amount * goals.HelpShare);
         for (int gi = 0; gi < goals.Items.Count; gi++)
         {
             var goal = goals.Items[gi];
-            if (homeCatalog.Item(goal.Buy) is not { } item || !AllHold(world, npc, home, catalog, goal.When, nowMs)) continue;
-            if (npc.Wallet.Amount < item.Price + reserve) continue;
+            bool mine = saving?.Goal == goal.Id; // a meta que a casa guarda dinheiro para comprar
+            if (homeCatalog.Item(goal.Buy) is not { } item || !AllHold(world, npc, home, catalog, goal.When, nowMs))
+            {
+                if (mine) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // o motivo passou: para de guardar
+                continue;
+            }
+
+            long floor = reserve + (saving is not null && !mine ? saving.Price : 0); // as outras compras respeitam o que se guarda para a meta
             double chance = goal.Chance;
             if (goal.Traits is not null)
                 foreach (var (trait, weight) in goal.Traits) chance += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * goals.TraitScale;
-            if (world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 >= chance) continue;
+            bool wants = mine || world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 < chance; // quem guardava já decidiu: não sorteia de novo
+            if (npc.Wallet.Amount + helpAvailable < item.Price + floor)
+            {
+                if (wants && goal.Save && saving is null && HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is not null || wants && goal.Save && saving is null && goal.Replaces is not null)
+                {
+                    ledger.SetSaving(hid.Value, goal.Id, item.Price, day); // a casa passa a guardar para isto
+                    saving = ledger.SavingOf(hid.Value);
+                    world.CareersChanged();
+                    Note(world, npc, nowMs, Phrase(plan, "saving", who: npc.GivenName, item: catalog.Find(goal.Buy)?.Name ?? goal.Buy));
+                }
+
+                continue;
+            }
+
+            if (!wants) continue;
             if (goal.Replaces is null && HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is null) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
+            long shortfall = item.Price + floor - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos)
+            long helped = 0;
+            if (shortfall > 0 && partner is not null && partner.TryDebitWallet(new Money(shortfall)).IsSuccess) { npc.CreditWallet(new Money(shortfall)); helped = shortfall; }
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
-            if (!bought.IsSuccess) continue;
+            if (!bought.IsSuccess)
+            {
+                if (helped > 0 && npc.TryDebitWallet(new Money(helped)).IsSuccess) partner!.CreditWallet(new Money(helped)); // não comprou: devolve
+                continue;
+            }
+
+            if (mine) { ledger.ClearSaving(hid.Value); world.CareersChanged(); }
+            if (helped > 0) Note(world, partner!, nowMs, Phrase(plan, "helped", who: partner!.GivenName, item: catalog.Find(goal.Buy)?.Name ?? goal.Buy, what: npc.GivenName));
             var parcels = home.Edit!.Parcels;
             int at = parcels.FindLastIndex(p => p.Id == goal.Buy && !Mine(p));
             if (at < 0) continue;

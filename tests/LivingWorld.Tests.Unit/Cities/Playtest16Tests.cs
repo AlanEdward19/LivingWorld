@@ -275,4 +275,124 @@ public class Playtest16Tests
             }
         }
     }
+
+    // --- P1.4: o dinheiro circula (ajuda do cônjuge, meta que renova, desejo que nasce da experiência, guardar para algo) ---
+
+    private static Run WithGoals(string itemsJson, int startHour = 19, ulong seed = 275)
+    {
+        var catalog = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
+        return Couple(body: false, startHour, seed, root =>
+        {
+            var plan = catalog["DayPlan"]!.DeepClone();
+            plan["goals"]!["items"] = System.Text.Json.Nodes.JsonNode.Parse(itemsJson);
+            root["DayPlan"] = plan;
+        });
+    }
+
+    private static void SetWallet(Npc npc, long coins)
+    {
+        if (npc.Wallet.Amount > 0) npc.TryDebitWallet(npc.Wallet);
+        npc.CreditWallet(new Money(coins));
+    }
+
+    private static int Owned(Run run, string id)
+    {
+        var home = HomeLife.HomeOf(run.World, run.Marina)!;
+        return HomeFurniture.Of(home, run.World.ObjectCatalog!).Count(p => p.Id == id);
+    }
+
+    private static int InFlightOrOwned(Run run) =>
+        Owned(run, "armchair") + (HomeLife.HomeOf(run.World, run.Marina)!.Edit?.Parcels.Count(p => p.Id == "armchair") ?? 0);
+
+    private static void RunHours(Run run, int hours)
+    {
+        long stop = run.World.CurrentDate.TotalMilliseconds + hours * WorldMillis.PerHour;
+        while (run.World.CurrentDate.TotalMilliseconds < stop) run.Host.Cycle(run.Service);
+    }
+
+    private static long Needed(Run run, string buy, Npc npc)
+    {
+        var plan = HomePlan.Of(run.World)!;
+        return run.World.ObjectCatalog!.Home!.Item(buy)!.Price + HomePlan.ReserveOf(run.World, npc, plan.Goals!, run.World.CurrentDate.TotalMilliseconds);
+    }
+
+    private static bool Noted(Run run, string fragment) =>
+        run.World.Careers!.Notices.Any(n => n.Text.Contains(fragment, StringComparison.Ordinal) && (n.Text.Contains("Marina", StringComparison.Ordinal) || n.Text.Contains("Rafael", StringComparison.Ordinal)));
+
+    private const string Armchair = """[{"id": "armchair", "buy": "armchair", "chance": 100, "reason": "uma poltrona", "when": [{"kind": "owns", "id": "armchair", "max": 3}]}]""";
+
+    [Fact]
+    public void When_the_buyer_wallet_falls_short_the_spouse_at_home_covers_the_rest_by_the_data_share_and_the_coin_only_changes_hands()
+    {
+        var run = WithGoals(Armchair);
+        long each = (long)(Needed(run, "armchair", run.Marina) * 0.8); // nenhum dos dois paga sozinho; com metade do outro, sim
+        SetWallet(run.Marina, each);
+        SetWallet(run.Rafael, each);
+        int before = InFlightOrOwned(run);
+        RunHours(run, 3);
+        Assert.True(Noted(run, "ajudou"), "o cônjuge ajudou a pagar");
+        Assert.True(InFlightOrOwned(run) > before, "a compra foi feita");
+    }
+
+    [Fact]
+    public void Without_money_enough_even_with_the_help_share_nobody_buys()
+    {
+        var run = WithGoals(Armchair);
+        long each = (long)(Needed(run, "armchair", run.Marina) * 0.05);
+        SetWallet(run.Marina, each);
+        SetWallet(run.Rafael, each);
+        int before = InFlightOrOwned(run);
+        RunHours(run, 3);
+        Assert.False(Noted(run, "ajudou"));
+        Assert.Equal(before, InFlightOrOwned(run)); // sem dinheiro de nenhum dos dois não compra
+    }
+
+    [Fact]
+    public void A_wish_that_does_not_fit_the_wallet_becomes_savings_held_in_the_ledger_and_is_bought_when_the_money_arrives_without_a_new_roll()
+    {
+        var run = WithGoals("""[{"id": "bed", "buy": "bed-deluxe", "replaces": "bed", "save": true, "chance": 100, "reason": "uma cama melhor", "when": [{"kind": "owns", "id": "bed-deluxe", "max": 0}]}]""");
+        SetWallet(run.Marina, 20);
+        SetWallet(run.Rafael, 20);
+        RunHours(run, 3);
+        var saving = run.World.Careers!.SavingOf(run.Marina.Household!.Value.Value);
+        Assert.NotNull(saving);
+        Assert.Equal("bed", saving!.Goal);
+        Assert.Equal(140, saving.Price);
+        Assert.True(Noted(run, "guardar"), "o diário diz que passou a guardar");
+        SetWallet(run.Marina, 2000);
+        Measure(run, 2);
+        Assert.Null(run.World.Careers!.SavingOf(run.Marina.Household!.Value.Value));
+        Assert.True(run.World.Careers.GoalsBought is { Count: > 0 }, "comprou quando o dinheiro chegou");
+    }
+
+    [Fact]
+    public void A_goal_with_a_max_count_keeps_renewing_until_the_house_has_enough_and_then_stops()
+    {
+        var run = WithGoals(Armchair);
+        SetWallet(run.Marina, 3000);
+        SetWallet(run.Rafael, 3000);
+        int start = Owned(run, "armchair");
+        Measure(run, 10);
+        int end = Owned(run, "armchair");
+        Assert.True(end >= start + 2, $"a casa foi de {start} para {end} poltronas: a meta renova");
+        Assert.True(end <= 4, $"parou em {end} poltronas (o dado manda no máximo 3 antes da última compra)");
+    }
+
+    [Fact]
+    public void A_desire_born_from_experience_buys_only_after_the_mood_moment_lived_by_the_person_not_before()
+    {
+        const string items = """[{"id": "tv2", "buy": "tv", "chance": 100, "reason": "andava entediado", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 3}]}]""";
+        var calm = WithGoals(items);
+        SetWallet(calm.Marina, 3000);
+        SetWallet(calm.Rafael, 3000);
+        Measure(calm, 1);
+        Assert.True(calm.World.Careers!.GoalsBought is null or { Count: 0 }, "sem a experiência de tédio não há desejo");
+
+        var bored = WithGoals(items);
+        SetWallet(bored.Marina, 3000);
+        SetWallet(bored.Rafael, 3000);
+        foreach (var npc in new[] { bored.Marina, bored.Rafael }) HomeLife.Add(bored.World, npc, "fun", -100, bored.World.CurrentDate.TotalMilliseconds);
+        Measure(bored, 1);
+        Assert.True(bored.World.Careers!.GoalsBought is { Count: > 0 }, "entediado, comprou");
+    }
 }
