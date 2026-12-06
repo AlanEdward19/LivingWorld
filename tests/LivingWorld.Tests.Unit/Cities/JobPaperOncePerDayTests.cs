@@ -19,7 +19,8 @@ public class JobPaperOncePerDayTests
             for (int i = 0; i < readers.Length; i++)
             {
                 bool now = readers[i].BodyTask is { Action: ObjectUsage.Action, Use: "search-job", Doing: true };
-                if (now && !reading[i]) reads[i * days + (int)(w.CurrentDate.TotalMilliseconds / (24L * WorldMillis.PerHour) - first)]++;
+                int day = (int)(w.CurrentDate.TotalMilliseconds / (24L * WorldMillis.PerHour) - first);
+                if (now && !reading[i] && day < days) reads[i * days + day]++; // #281: a leitura das 06h do dia seguinte (já de dia, sem janela de relógio) é de um dia que este teste não mede
                 reading[i] = now;
                 if (w.Careers?.JobOf(readers[i].Id.Value) is not null) w.Careers.RemoveJob(readers[i].Id.Value); // sem emprego nos dias: o que se mede é a leitura, não a contratação
             }
