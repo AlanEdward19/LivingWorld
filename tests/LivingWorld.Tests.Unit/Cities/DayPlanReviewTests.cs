@@ -81,7 +81,7 @@ public class DayPlanReviewTests
         house.Edit.Touch();
         world.TouchBuildings();
         string warm = WorldSnapshot.CanonicalHash(world); // o hash esquentou com a marca posta
-        Assert.True(HomePlan.Goals(world, Ctx(world), marina, world.CurrentDate.TotalMilliseconds));
+        Assert.True(GoalsAt(world, Ctx(world), marina, world.CurrentDate.TotalMilliseconds));
         Assert.DoesNotContain(house.Edit!.Parcels, p => p.Buyer is not null); // desistiu: a marca saiu
         Assert.NotEqual(warm, WorldSnapshot.CanonicalHash(world)); // a marca saiu do depósito: o hash tem de mudar
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)))); // antes: o hash velho (a marca no cache)
@@ -122,7 +122,7 @@ public class DayPlanReviewTests
         rafael.SetBodyTask(new BodyTask(ObjectUsage.Action, at0, at0 + 8 * Hour) { Use = "sleep", Building = house.Id.Value, Piece = bed, LastMs = at0 }); // dorme nela
         Assert.True(HomeCommands.Busy(world, house, bed));
         long now = world.CurrentDate.TotalMilliseconds;
-        Assert.False(HomePlan.Goals(world, Ctx(world), marina, now));
+        Assert.False(GoalsAt(world, Ctx(world), marina, now));
         Assert.Equal(1, HomeFurniture.Of(house, catalog).Count(p => p.Spot is not null && p.Id == "bed")); // em uso: não vendeu
         Assert.Contains(house.Edit!.Parcels, p => p.Buyer == marina.Id.Value); // a peça espera no depósito
         Assert.Equal(now + HomePlan.Of(world)!.Goals!.PlaceRetryMin * 60_000L, HomePlan.NextGoalsMs(world, marina, now));
@@ -148,6 +148,13 @@ public class DayPlanReviewTests
         goals["items"] = items;
     });
 
+    /// <summary>#281: o olhar das compras é de quem está de pé e sem sono pedindo cama; estes testes saltam o relógio (a noite, o dia seguinte) sem viver as horas, então a pessoa chega descansada ao instante olhado.</summary>
+    private static bool GoalsAt(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        npc.SetSleep(90, nowMs / Hour);
+        return HomePlan.Goals(world, ctx, npc, nowMs);
+    }
+
     private static long Evening(WorldState world, long dayOffset = 0) => world.CurrentDate.TotalMilliseconds / DayMs * DayMs + dayOffset * DayMs + 19 * Hour + 5 * 60_000L;
 
     [Fact]
@@ -158,12 +165,12 @@ public class DayPlanReviewTests
         marina.CreditWallet(new Money(5000));
         rafael.CreditWallet(new Money(5000));
         var ctx = Ctx(world);
-        Assert.True(HomePlan.Goals(world, ctx, marina, Evening(world)));
+        Assert.True(GoalsAt(world, ctx, marina, Evening(world)));
         int ordered = HouseOf(run).Edit!.Parcels.Count;
-        Assert.False(HomePlan.Goals(world, ctx, rafael, Evening(world))); // o cônjuge não compra outra na segunda olhada
+        Assert.False(GoalsAt(world, ctx, rafael, Evening(world))); // o cônjuge não compra outra na segunda olhada
         Assert.Equal(ordered, HouseOf(run).Edit!.Parcels.Count);
         Assert.Contains(world.Careers!.GoalsBought!, g => g.Household == marina.Household!.Value.Value && g.Day == Evening(world) / DayMs);
-        Assert.True(HomePlan.Goals(world, ctx, rafael, Evening(world, 1))); // no dia seguinte, sim
+        Assert.True(GoalsAt(world, ctx, rafael, Evening(world, 1))); // no dia seguinte, sim
     }
 
     [Fact]
@@ -174,13 +181,13 @@ public class DayPlanReviewTests
         marina.CreditWallet(new Money(5000));
         rafael.CreditWallet(new Money(5000));
         world.Careers!.JobOf(marina.Id.Value)!.ReturnMs = world.CurrentDate.TotalMilliseconds + 5 * Hour;
-        Assert.False(HomePlan.Goals(world, Ctx(world), marina, Evening(world))); // no trabalho
+        Assert.False(GoalsAt(world, Ctx(world), marina, Evening(world))); // no trabalho
         Assert.Empty(HouseOf(run).Edit?.Parcels ?? []);
         Assert.DoesNotContain(world.Careers.GoalsBought ?? [], g => g.Household == marina.Household!.Value.Value);
 
         var young = Couple(body: false, startHour: 3, seed: 2786, edit: root => { EagerGifts(root); root["DayPlan"]!["goals"]!["minAgeYears"] = 100; });
         young.Marina.CreditWallet(new Money(5000));
-        Assert.False(HomePlan.Goals(young.World, Ctx(young.World), young.Marina, Evening(young.World)));
+        Assert.False(GoalsAt(young.World, Ctx(young.World), young.Marina, Evening(young.World)));
     }
 
     [Fact]
@@ -192,7 +199,7 @@ public class DayPlanReviewTests
         bool Felt() => world.Relationships.TryGetValue(new RelationshipKey(marina.Id, rafael.Id), out var rel) && rel.LastSocial == "compliment";
         Assert.False(Felt());
         long now = Evening(world);
-        Assert.True(HomePlan.Goals(world, Ctx(world), marina, now)); // comprou (e pediu a entrega)
+        Assert.True(GoalsAt(world, Ctx(world), marina, now)); // comprou (e pediu a entrega)
         Assert.True(HouseOf(run).Edit!.Parcels.Any(p => p.Buyer is not null), "o pedido existe e é do plano");
         Assert.False(Felt(), "comprar não é entregar: o presente só vale quando a peça entra no lugar");
         long stop = world.CurrentDate.TotalMilliseconds + 60 * Hour;
