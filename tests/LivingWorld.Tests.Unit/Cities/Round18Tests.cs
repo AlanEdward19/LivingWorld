@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
@@ -8,7 +7,6 @@ using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
-using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Cities;
