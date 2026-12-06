@@ -361,8 +361,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
                 // #279 (P1-d): a intenção de ir atrás de companhia só vale enquanto a ação É a ida. Quem vai dormir, comer, trabalhar ou se cuidar largou a ida: o destino guardado ("Active" por dias) decidia saídas à toa
                 // (CompanyTargetOf) e acordava o corpo pelo roteador de atenção. Vale para todo o mundo, na urgência ou fora dela; se a conversa ainda importa a utilidade a escolhe e fixa outra
-                if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize && !(chosen == ActionType.Travel && IsOutingPurpose(world, travelPurpose)))
+                if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize && chosen != ActionType.Socialize && !(chosen == ActionType.Travel && IsOutingPurpose(world, travelPurpose))) // chegar e conversar é o fim da ida: ApplySocialize a completa (invalidar antes registrava a saída bem-sucedida como falha)
+                {
                     npc.InvalidateIntent();
+                    world.InventionTally.IntentsDropped++;
+                }
+
                 if (justCompleted || chosen != npc.CurrentAction)
                 {
                     if (npc.CurrentAction == ActionType.Work && npc.ExtraNeeds is not null) LivingWorld.Simulation.Careers.CareerWork.ClosePlain(world, npc, nowMs); // #279: o fim do turno fora da hora cheia paga o pedaço final

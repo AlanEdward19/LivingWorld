@@ -476,7 +476,11 @@ public sealed partial class BehaviorDecisionSystem
         bool? company = SocializeWithSomeoneNearby(world, npc, tick, ctx);
         if (company == true) world.InventionTally.SocializedWithCompany++;
         else if (company == false) CountAlone(world, npc, tick);
-        if (npc.CurrentIntent == ActionType.Socialize) npc.CompleteIntent(); // AD-186: a ida atrás de companhia acabou
+        if (npc.CurrentIntent == ActionType.Socialize)
+        {
+            if (npc.IntentStatus == IntentStatus.Active) world.InventionTally.IntentsCompleted++;
+            npc.CompleteIntent(); // AD-186: a ida atrás de companhia acabou
+        }
         if (company != false || !psyche.SocializeNeedsCompany)
             npc.SetSocial(100, tick);
         if (!psyche.Enabled || company is null) return;

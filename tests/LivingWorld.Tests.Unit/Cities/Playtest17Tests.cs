@@ -409,4 +409,14 @@ public class Playtest17Tests
         world.CareersLedger().VisitIntents = null;
         Assert.Equal(HomePlan.NextWakeMs(world, who, now), idle); // vencida: não agenda nada por ela
     }
+
+    [Fact]
+    public void A_company_outing_that_ends_in_conversation_completes_its_intent_instead_of_dropping_it()
+    {
+        var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(42);
+        clock.Run(world, 24 * 90);
+        var t = world.InventionTally;
+        Assert.True(t.CompanyTrips > 0);
+        Assert.True(t.IntentsCompleted > 0, "chegar e conversar completa a intencao (antes toda saida bem-sucedida era registrada como largada)");
+    }
 }
