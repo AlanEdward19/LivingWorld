@@ -28,6 +28,7 @@ public class MoodTests
         var (world, clock) = result.Value;
         world.UsePlayers(null);
         var service = new PlayerService(new AllEvents());
+        world.ClearOpeningPass(); // #290: a passada de abertura do mundo de cenário decidiria pelo parceiro antes do estado que o teste monta
         Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
         var body = world.Npcs.Single(n => n.Name == "Marina");
         var other = world.Npcs.Single(n => n.Name == "Rafael");

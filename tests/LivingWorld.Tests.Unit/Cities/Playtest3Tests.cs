@@ -147,6 +147,7 @@ public class Playtest3Tests
     {
         var (world, clock) = Load(root => root["StartHour"] = 6);
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var service = new PlayerService(new AllEvents());
         var marina = Marina(world);
         var rafael = Rafael(world);
@@ -169,6 +170,7 @@ public class Playtest3Tests
     {
         var (world, clock) = Load();
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var service = new PlayerService(new AllEvents());
         var rafael = Rafael(world);
         Assert.True(service.Incarnate(world, Marina(world).Id, "alan", PossessionMode.Full).IsSuccess);
@@ -207,6 +209,7 @@ public class Playtest3Tests
     {
         var (world, clock) = Load();
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var service = new PlayerService(new AllEvents());
         Assert.True(service.Incarnate(world, Marina(world).Id, "alan", PossessionMode.Full).IsSuccess);
         Assert.Null(CareerWork.NextReturnMs(world, Marina(world))); // ninguém fora
@@ -242,6 +245,7 @@ public class Playtest3Tests
     {
         var (world, clock) = Load(couple: true);
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var service = new PlayerService(new AllEvents());
         Assert.True(service.SetTickDelta(world, "alan", 250).IsSuccess);
         var marina = Marina(world);

@@ -28,6 +28,7 @@ public class Round8Tests
         Assert.True(result.IsSuccess, result.Error);
         var (world, clock) = result.Value;
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         var service = new PlayerService(new AllEvents());
         if (fine) Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
         var marina = world.Npcs.Single(n => n.Name == "Marina");
@@ -80,6 +81,7 @@ public class Round8Tests
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         var (world, clock) = loaded.Value;
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         string snapshot = WorldSnapshot.Serialize(world);
         var service = new PlayerService(new AllEvents());
         var marina = world.Npcs.Single(n => n.Name == "Marina");

@@ -45,6 +45,7 @@ public class SocialInteractionsTests
     private static (WorldState World, WorldClock Clock, PlayerService Service, Npc Body, Npc Other) Playing(ulong seed = 259, Action<JsonObject>? edit = null)
     {
         var (world, clock, service) = Sandbox(edit, seed);
+        world.ClearOpeningPass(); // #290: a passada de abertura do mundo de cenário decidiria pelo parceiro antes do estado que o teste monta
         Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
         var body = Marina(world);
         var other = Rafael(world);

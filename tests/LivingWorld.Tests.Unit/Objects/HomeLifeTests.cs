@@ -33,6 +33,7 @@ public class HomeLifeTests
         Assert.True(result.IsSuccess, result.Error);
         var (world, clock) = result.Value;
         world.UsePlayers(null);
+        world.ClearOpeningPass(); // #290: o teste monta o estado depois de criar; a passada de abertura decidiria antes dele
         return (world, clock, new PlayerService(new AllEvents()));
     }
 
