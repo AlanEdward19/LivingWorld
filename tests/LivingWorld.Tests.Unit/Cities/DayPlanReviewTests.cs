@@ -155,6 +155,24 @@ public class DayPlanReviewTests
         return HomePlan.Goals(world, ctx, npc, nowMs);
     }
 
+    /// <summary>#281: rever os desejos só vale depois de <c>rhythm.reviewAfterAwakeMin</c> acordada (estado, não hora). Controle: <c>reviewAfterAwakeMin = 840</c> adia a olhada.</summary>
+    [Fact]
+    public void Goals_are_reviewed_only_after_enough_time_awake_and_only_when_the_data_says_so()
+    {
+        bool Reviews(int? reviewAfterMin, double awakeHours)
+        {
+            var run = Couple(body: false, startHour: 3, seed: 2786, edit: root => { EagerGifts(root); if (reviewAfterMin is { } m) root["DayPlan"]!["rhythm"]!["reviewAfterAwakeMin"] = m; });
+            var (world, marina) = (run.World, run.Marina);
+            marina.CreditWallet(new Money(5000));
+            long wake = Rhythm.AnchorMs(world, marina, world.CurrentDate.TotalMilliseconds + 20 * Hour);
+            return GoalsAt(world, Ctx(world), marina, wake + (long)(awakeHours * Hour));
+        }
+
+        Assert.True(Reviews(null, 11));
+        Assert.False(Reviews(840, 11)); // o botão do dado: exigir 14 h de pé adia a olhada
+        Assert.True(Reviews(840, 15));
+    }
+
     private static long Evening(WorldState world, long dayOffset = 0) => world.CurrentDate.TotalMilliseconds / DayMs * DayMs + dayOffset * DayMs + 19 * Hour + 5 * 60_000L;
 
     [Fact]

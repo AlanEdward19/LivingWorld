@@ -677,10 +677,6 @@ public static class HomePlan
         world.CareersChanged();
     }
 
-    /// <summary>A hora das compras (<c>CheckHour</c>, por <c>WindowHours</c> horas): quem é adulto (idade do dado), está em casa e ninguém conduz pesa os desejos do dado. Cada desejo vale se o <c>When</c> vale, o dinheiro passa da
-    /// reserva (<see cref="ReserveOf"/>) mais o preço e o sorteio semeado do dia (um por casa, meta e dia; a chance do dado mais o que a personalidade pesa) deixa; compra pelo caminho do jogador (<c>buy</c>, <c>deliver</c>), marca o
-    /// pedido com o comprador e diz o motivo. <b>Uma compra por domicílio por dia</b> (registro canônico no livro: o cônjuge não compra outra na segunda olhada) e um pedido por vez na casa. Também põe no lugar o que chegou ao depósito.
-    /// Devolve verdadeiro se fez algo.</summary>
     /// <summary>#281: a hora de rever os desejos é quando a pessoa já está desperta há <c>ReviewAfterAwakeMin</c>, sem sono pedindo cama nem compromisso em cima (a mesma folga da tarde livre). Estado, não relógio.</summary>
     private static bool ReviewTime(WorldState world, Npc npc, PlanGoals goals, long anchor, long nowMs)
     {
@@ -688,6 +684,10 @@ public static class HomePlan
         return NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs >= Min(goals.RecheckMin);
     }
 
+    /// <summary>As compras (#281: sem hora do relógio, ver <c>ReviewTime</c>): quem é adulto (idade do dado), está em casa e ninguém conduz pesa os desejos do dado. Cada desejo vale se o <c>When</c> vale, o dinheiro passa da
+    /// reserva (<see cref="ReserveOf"/>) mais o preço e o sorteio semeado do dia (um por casa, meta e dia; a chance do dado mais o que a personalidade pesa) deixa; compra pelo caminho do jogador (<c>buy</c>, <c>deliver</c>), marca o
+    /// pedido com o comprador e diz o motivo. <b>Uma compra por domicílio por dia</b> (registro canônico no livro: o cônjuge não compra outra na segunda olhada) e um pedido por vez na casa. Também põe no lugar o que chegou ao depósito.
+    /// Devolve verdadeiro se fez algo.</summary>
     public static bool Goals(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (Of(world) is not { Goals: { } goals } plan || npc.ControllerId is not null || world.ObjectCatalog is not { Home: { } homeCatalog } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
