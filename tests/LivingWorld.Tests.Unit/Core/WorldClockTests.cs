@@ -36,7 +36,7 @@ public class WorldClockTests
         var clock = new WorldClock([new ExampleCounterSystem(TickFrequency.Hourly)]);
         clock.Run(world, ticks: 500);
 
-        Assert.Equal(500, world.ExampleTickCounts[TickFrequency.Hourly]);
+        Assert.Equal(501, world.ExampleTickCounts[TickFrequency.Hourly]); // #290: 500 ticks + a passada da hora em que o mundo de um cenário começa (a das 00:00, antes do 1º tick andar)
     }
 
     [Fact]

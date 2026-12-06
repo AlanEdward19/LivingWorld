@@ -104,9 +104,9 @@ public class SocialTogetherTests
 
         Assert.True(result.IsSuccess, result.Error);
         Assert.Equal("done", result.Value!.Outcome);
-        var rest = Metres(world, other);
         for (int i = 0; i < 800 && body.BodyTask is { Doing: false }; i++) clock.Tick(world, Fine);
         Assert.True(body.BodyTask is { Doing: true }, "o corpo chegou e o gesto começou");
+        var rest = Metres(world, other); // #290: o parceiro livre também decide na passada da hora em que o mundo começa, e pode andar até o gesto começar; o que vale é que o gesto o segura onde estava quando começou
         Assert.True(Gap(world, body, other) <= 1.6, $"os dois ficam juntos: {Gap(world, body, other):0.0} m");
         long end = body.BodyTask!.UntilMs;
         while (world.CurrentDate.TotalMilliseconds < end - Fine)

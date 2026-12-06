@@ -134,7 +134,7 @@ public class RuntimeHistoryTests
     {
         public string Name => "starvation-test";
         public TickFrequency Frequency => TickFrequency.Hourly;
-        public void Tick(WorldState world, TickContext ctx) => NpcDeath.Apply(world, ctx, victim, WorldEventKind.Starvation);
+        public void Tick(WorldState world, TickContext ctx) { if (victim.IsAlive) NpcDeath.Apply(world, ctx, victim, WorldEventKind.Starvation); } // #290: o mundo agora tem a passada da hora em que começa antes do 1º tick; a fome mata uma vez só
     }
 
     private sealed class InspectingSink(Action<WorldEvent> inspect) : IWorldEventSink

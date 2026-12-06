@@ -523,7 +523,6 @@ public sealed partial class WorldState
     {
         Calendar = calendar;
         CurrentDate = WorldDate.Epoch(calendar);
-        OweOpeningPass(); // #290
         Seed = seed;
         Map = map;
         PopulationCatalog = populationCatalog;

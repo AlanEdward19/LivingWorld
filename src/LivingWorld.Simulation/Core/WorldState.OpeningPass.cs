@@ -11,7 +11,7 @@ public sealed partial class WorldState
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? OpeningPassMs { get; private set; }
 
-    /// <summary>O mundo recém-criado (ou cuja hora de começo o cenário acaba de pôr) deve a passada do instante em que está.</summary>
+    /// <summary>O mundo que um cenário acaba de criar (<c>ScenarioLoaderV2</c>, <c>ScenarioRunner.Create</c>) deve a passada do instante em que está. O construtor cru não deve: é o que os testes de um sistema só usam, e cada um conta os seus ticks.</summary>
     internal void OweOpeningPass()
     {
         OpeningPassMs = CurrentDate.TotalMilliseconds;

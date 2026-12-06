@@ -84,4 +84,20 @@ public class BinaryDiffRoundTripTests
             baseline = Clone(world);
         }
     }
+
+    [Fact]
+    public void A_delta_drops_an_optional_property_the_base_had_and_the_world_now_omits()
+    {
+        // #290: `OpeningPassMs` existe no mundo recém-criado e some (nulo, omitido) no primeiro tick. Sem o nulo no diff a base a mantinha ao aplicar e o mundo lido tinha uma passada a dever.
+        var (world, clock) = ScenarioRunner.Create(seed: 290, initialPopulation: 10);
+        var baseline = Clone(world);
+        Assert.NotNull(baseline.OpeningPassMs);
+        clock.Run(world, 3);
+        Assert.Null(world.OpeningPassMs);
+
+        var restored = RoundTripDelta(world, baseline, world.Npcs.Select(n => n.Id.Value).ToHashSet());
+
+        Assert.Null(restored.OpeningPassMs);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(restored));
+    }
 }
