@@ -719,7 +719,7 @@ public static class HomePlan
             bool wants = mine || world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 < chance; // quem guardava já decidiu: não sorteia de novo
             if (npc.Wallet.Amount + helpAvailable < item.Price + floor)
             {
-                if (wants && goal.Save && saving is null && HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is not null || wants && goal.Save && saving is null && goal.Replaces is not null)
+                if (wants && goal.Save && saving is null && HasRoom(home, catalog, homeCatalog, goal) || wants && goal.Save && saving is null && goal.Replaces is not null)
                 {
                     ledger.SetSaving(hid.Value, goal.Id, item.Price, day); // a casa passa a guardar para isto
                     saving = ledger.SavingOf(hid.Value);
@@ -731,7 +731,7 @@ public static class HomePlan
             }
 
             if (!wants) continue;
-            if (goal.Replaces is null && HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is null) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
+            if (goal.Replaces is null && !HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
             long shortfall = item.Price + floor - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos)
             long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
@@ -758,6 +758,25 @@ public static class HomePlan
         }
 
         return did;
+    }
+
+    private sealed class RoomMemory
+    {
+        public int Version = int.MinValue;
+        public readonly Dictionary<string, bool> Fits = [];
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, RoomMemory> RoomCache = new();
+
+    /// <summary>A casa tem onde pôr a peça do desejo (<c>HomeFit.Nearest</c> não nulo)? Conta pura da planta e das peças: a resposta só muda quando a casa muda (<c>HomeEdit.Version</c>), então vale por casa, peça e cômodo até lá (#281: o olhar das compras agora vale por horas e a busca varre a casa inteira). Não entra no snapshot nem no hash.</summary>
+    private static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
+    {
+        var memory = RoomCache.GetOrCreateValue(home);
+        int version = home.Edit?.Version ?? -1;
+        if (memory.Version != version) { memory.Fits.Clear(); memory.Version = version; }
+        string key = goal.Buy + "|" + goal.Room;
+        if (memory.Fits.TryGetValue(key, out bool fits)) return fits;
+        return memory.Fits[key] = HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is not null;
     }
 
     /// <summary>Muda a marca do comprador do pedido na posição <paramref name="index"/> (a marca é do prédio: o hash dos prédios e o cache da planta se renovam, como em qualquer mudança de pedido).</summary>

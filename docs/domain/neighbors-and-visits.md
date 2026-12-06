@@ -25,7 +25,7 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 
 ## Intenção persistente (#277, AD-249)
 Quem toca e não é atendido (ou é recusado por um motivo) **não some**: `VisitIntent` no livro (`CareerLedger.VisitIntents`, nulo até a primeira) guarda quem queria ir, a quem, quantas vezes tentou e o porquê
-(`retryNoAnswer`, ou o motivo da recusa). `Social.rules.visits.retry` `{afterMin 90, maxTries 3, untilHour 20, memoryHours 24}`: passados `afterMin` da última, `TryDecide` volta a tentar esse
+(`retryNoAnswer`, ou o motivo da recusa). `Social.rules.visits.retry` `{afterMin 90, maxTries 3, memoryHours 24} (#281: sem `untilHour`; o escuro só baixa a chance, `custom.darkFactor`)`: passados `afterMin` da última, `TryDecide` volta a tentar esse
 vizinho sem esperar a vontade de companhia (só o humor), ignorando o `cooldownHours`; recebido, a intenção sai. Vencida (3 tentativas, depois das 20 h ou um dia) vira **desistência com o motivo**
 (`GaveUpMs`, texto `retryGaveUp` ao jogador se ele é o morador) e a decisão geral não escolhe esse vizinho por `memoryHours`. O `dismissed` do dado passou a ser lido (antes caía em `turnedAway`).
 
