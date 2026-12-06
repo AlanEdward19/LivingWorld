@@ -426,7 +426,7 @@ public static class HomePlan
     public static bool Goals(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (Of(world) is not { Goals: { } goals } plan || npc.ControllerId is not null || world.ObjectCatalog is not { Home: { } homeCatalog } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
-        if (!CriticalNeeds.AtHomeNow(world, npc)) return false; // quem não está em casa não faz o pedido nem põe a peça no lugar
+        if (CareerWork.IsAway(world, npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false; // quem não está em casa não faz o pedido nem põe a peça no lugar
         bool did = PlaceArrived(world, ctx, npc, home, catalog, homeCatalog, plan, nowMs);
         long day = nowMs / DayMs(world);
         int hour = (int)(nowMs % DayMs(world) / WorldMillis.PerHour);
@@ -570,9 +570,8 @@ public static class HomePlan
     /// <summary>Quando a pessoa pode voltar a pôr algo no lugar: já em casa, agora; no trabalho, na volta do turno; fora, daqui a uma hora (a mesma regra de <see cref="Goals"/>, que não faz nada fora de casa).</summary>
     private static long HomeAgainMs(WorldState world, Npc npc, long nowMs)
     {
-        if (CriticalNeeds.AtHomeNow(world, npc)) return nowMs;
         if (world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job && job.ReturnMs > nowMs) return job.ReturnMs;
-        return nowMs + WorldMillis.PerHour;
+        return CriticalNeeds.AtHomeNow(world, npc) ? nowMs : nowMs + WorldMillis.PerHour;
     }
 
     /// <summary>Quando olhar as compras: a hora do dado de hoje (ou de amanhã) e, com pedido a caminho, a chegada dele. Fora de casa nada se faz (<see cref="Goals"/> sai cedo): acorda na volta do turno ou na próxima hora, não a cada minuto.</summary>
