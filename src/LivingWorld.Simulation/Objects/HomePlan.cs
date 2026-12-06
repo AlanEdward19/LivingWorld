@@ -146,6 +146,18 @@ public static class HomePlan
             if (removed > 0) { if (savings.Count == 0) ledger.GoalSavings = null; changed = true; }
         }
 
+        if (ledger.PlainPaids is { } paid)
+        {
+            int removed = paid.RemoveAll(x => world.FindNpc(new NpcId(x.Npc)) is not { IsAlive: true });
+            if (removed > 0) { if (paid.Count == 0) ledger.PlainPaids = null; changed = true; }
+        }
+
+        if (ledger.HomeMarks is { } marks)
+        {
+            int removed = marks.RemoveAll(m => world.FindBuilding(new BuildingId(m.Building)) is null || plan?.Marks is null || !plan.Marks.Any(x => x.Id == m.Id));
+            if (removed > 0) { if (marks.Count == 0) ledger.HomeMarks = null; changed = true; }
+        }
+
         if (changed) world.CareersChanged();
     }
 

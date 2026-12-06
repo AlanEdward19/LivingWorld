@@ -261,10 +261,9 @@ public static class CareerWork
     public static void ApplyPlain(WorldState world, Npc npc, PlainShift plain, long nowMs)
     {
         if (npc.CurrentAction != ActionType.Work || npc.Employer is null || npc.ExtraNeeds is null || world.Careers?.JobOf(npc.Id.Value) is not null) return;
-        var ledger = world.CareersLedger();
-        long start = npc.ActionStartedAtMs, boundary = Math.Max(Math.Max(nowMs - 1, 0) / WorldMillis.PerHour * WorldMillis.PerHour, ledger.PlainPaidUntil(npc.Id.Value)), from = Math.Max(boundary, start); // a última hora cheia já paga: no instante da hora cheia, a hora inteira que acaba; fora dele, o pedaço desde a hora cheia; o que já foi pago (o fim do turno e a hora cheia no mesmo instante) não se paga de novo
+        long start = npc.ActionStartedAtMs, boundary = Math.Max(Math.Max(nowMs - 1, 0) / WorldMillis.PerHour * WorldMillis.PerHour, world.Careers?.PlainPaidUntil(npc.Id.Value) ?? 0), from = Math.Max(boundary, start); // a última hora cheia já paga: no instante da hora cheia, a hora inteira que acaba; fora dele, o pedaço desde a hora cheia; o que já foi pago (o fim do turno e a hora cheia no mesmo instante) não se paga de novo
         if (nowMs <= from) return;
-        ledger.SetPlainPaid(npc.Id.Value, nowMs);
+        world.CareersLedger().SetPlainPaid(npc.Id.Value, nowMs); // só quando há o que pagar (a linha acima já saiu se o pedaço é vazio)
         world.CareersChanged();
         double hours = (nowMs - from) / (double)WorldMillis.PerHour;
         foreach (var effect in plain.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
@@ -528,8 +527,7 @@ public static class CareerWork
         var ledger = world.CareersLedger();
         var before = ledger.SearchOf(npc.Id.Value); // #279: reler o jornal não apaga a candidatura que já está a caminho
         ledger.Searches.RemoveAll(s => s.Npc == npc.Id.Value);
-        ledger.Searches.Add(new JobSearched { Npc = npc.Id.Value, AtMs = nowMs, PendingCareer = before?.PendingCareer, PendingEmployer = before?.PendingEmployer ?? 0, InterviewAtMs = before?.InterviewAtMs ?? 0 });
-        ledger.Searches.Sort((a, b) => a.Npc.CompareTo(b.Npc));
+        ledger.AddSearch(new JobSearched { Npc = npc.Id.Value, AtMs = nowMs, PendingCareer = before?.PendingCareer, PendingEmployer = before?.PendingEmployer ?? 0, InterviewAtMs = before?.InterviewAtMs ?? 0, LeaveMs = before?.LeaveMs ?? 0, BackMs = before?.BackMs ?? 0, Out = before?.Out ?? false }); // reler o jornal no meio da viagem não a apaga
         var found = Vacancies(world, npc);
         string text = ledger.JobOf(npc.Id.Value) is not null ? "Você já tem emprego; as vagas ficam para consulta."
             : found.Count == 0 ? "Nenhuma vaga aberta agora."
@@ -622,18 +620,16 @@ public static class CareerWork
         long nowMs = world.CurrentDate.TotalMilliseconds;
         if (kind == "i" && search.InterviewAtMs == atMs)
         {
-            bool wasOut = search.Out;
-            long back = search.BackMs;
-            RunInterview(world, search, nowMs);
-            if (wasOut && world.Careers.SearchOf(npc.Id.Value) is null) world.Careers.Searches.Add(new JobSearched { Npc = npc.Id.Value, Out = true, BackMs = back }); // a candidatura apagou a busca (contratado ou recusado): o corpo ainda está fora até a volta marcada
+            RunInterview(world, search, nowMs); // a viagem sobrevive à candidatura (RunInterview a guarda)
         }
         else if (kind == "b" && search.BackMs == atMs)
         {
             bool wasOut = search.Out;
             search.LeaveMs = search.BackMs = 0;
             search.Out = false;
+            if (search.PendingCareer is null && search.InterviewAtMs == 0 && search.AtMs == 0) world.Careers.Searches.Remove(search); // o resto da viagem (sem busca nem candidatura) não fica no livro
             world.CareersChanged();
-            if (!wasOut) return;
+            if (!wasOut || world.Careers.JobOf(npc.Id.Value) is { ReturnMs: > 0 }) return; // contratado, o turno já o levou: a volta não o põe em casa no meio dele
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
             PlayerCommands.WakeNow(world, npc);
             EnterHome(world, ctx, npc);
@@ -729,6 +725,16 @@ public static class CareerWork
 
     /// <summary>#246 (5º teste, AD-237): chegou a hora da entrevista marcada. Quem está no empregador faz a candidatura agora (contratado ou recusado com a chance); quem não está perde a vez e o aviso diz.</summary>
     public static void RunInterview(WorldState world, JobSearched search, long nowMs)
+    {
+        long leave = search.LeaveMs, back = search.BackMs;
+        bool wasOut = search.Out;
+        long npcId = search.Npc;
+        RunInterviewCore(world, search, nowMs);
+        if (back > 0 && world.Careers?.SearchOf(npcId) is null) // a candidatura apagou a busca (contratado ou recusado): a viagem segue até a volta marcada, venha a entrevista antes ou na hora cheia
+            world.CareersLedger().AddSearch(new JobSearched { Npc = npcId, LeaveMs = leave, BackMs = back, Out = wasOut });
+    }
+
+    private static void RunInterviewCore(WorldState world, JobSearched search, long nowMs)
     {
         string? careerId = search.PendingCareer;
         long workplaceId = search.PendingEmployer;

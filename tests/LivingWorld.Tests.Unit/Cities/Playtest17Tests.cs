@@ -108,14 +108,18 @@ public class Playtest17Tests
         var rules = CareerWork.CatalogOf(run.World)!.Rules;
         long searchedAt = 0, hiredAt = 0;
         bool wasOut = false, atEmployer = false;
+        long employerId = 0;
+        int stranded = 0;
         Playtest16Tests.Measure(run, 4, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
+            if (employerId != 0 && Stranded(w, run.Marina, employerId)) stranded++;
             if (searchedAt == 0 && w.Careers!.SearchOf(run.Marina.Id.Value) is { } s) searchedAt = s.AtMs;
             if (hiredAt == 0 && w.Careers!.JobOf(run.Marina.Id.Value) is not null) hiredAt = now;
             if (w.Careers!.SearchOf(run.Marina.Id.Value) is { Out: true } trip)
             {
                 wasOut = true;
+                if (trip.PendingEmployer != 0) employerId = trip.PendingEmployer;
                 Assert.True(CareerWork.IsAway(w, run.Marina), "na viagem o corpo está fora do mapa");
                 Assert.NotEqual(HomeLife.HomeOf(w, run.Marina)!.Id.Value, PlayerGround.InsideBuilding(w, run.Marina)); // saiu de casa de verdade
                 var employer = w.FindWorkplace(new WorkplaceId(trip.PendingEmployer));
@@ -127,6 +131,8 @@ public class Playtest17Tests
             }
         });
         Assert.True(wasOut && atEmployer, "o corpo saiu de casa e chegou ao empregador antes da entrevista");
+        Assert.Equal(0, stranded); // e voltou: nunca ficou parado na porta do empregador depois da volta
+        Assert.False(run.World.Careers!.SearchOf(run.Marina.Id.Value) is { Out: true });
         Assert.True(searchedAt > 0 && hiredAt > 0, "procurou e foi contratada");
         long hourOfDay = hiredAt % (24L * WorldMillis.PerHour) / WorldMillis.PerHour;
         Assert.InRange(hourOfDay, rules.ApplyOpenHour, rules.ApplyCloseHour - 1);
@@ -471,6 +477,7 @@ public class Playtest17Tests
         Assert.True(dirtied >= 3, $"a comida de verdade suja a pia ({dirtied})");
         Assert.True(cleaned >= 1, $"alguém lava e a pia fica limpa ({cleaned})");
         Assert.True(cleaned <= dirtied);
+        Assert.True(longest > 240 * 60_000L, $"a louça não vence sozinha: a pia ficou suja até {longest / 60_000} min (o humor pessoal vencia em 240)");
     }
 
     // --- 15c P1-1: a idade de trabalhar é do dado: o idoso lê o jornal e não se candidata ---
@@ -496,6 +503,86 @@ public class Playtest17Tests
     }
     // --- 15c P2-3: a intenção de visita velha não acorda quem dorme ---
 
+    /// <summary>O corpo parado (à toa, fora do mapa não) na porta do empregador, sem viagem em curso: encalhado.</summary>
+    private static bool Stranded(LivingWorld.Simulation.Core.WorldState w, Npc npc, long employerId)
+    {
+        if (w.Careers?.SearchOf(npc.Id.Value) is { Out: true } || CareerWork.IsAway(w, npc) || w.Careers?.JobOf(npc.Id.Value) is not null) return false;
+        if (w.FindWorkplace(new WorkplaceId(employerId))?.Building is not { } b || PlayerGround.DoorOf(w.FindBuilding(b)!) is not { } door) return false;
+        var here = PlayerGround.PoseOf(w, npc);
+        return PlayerGround.InsideBuilding(w, npc) != HomeLife.HomeOf(w, npc)?.Id.Value && Math.Max(Math.Abs(here.X - door.Doorstep.X), Math.Abs(here.Y - door.Doorstep.Y)) <= 2;
+    }
+
+    // --- 15d P1-A/P2-A/P2-B/P2-C: a viagem de candidatura sobrevive à entrevista na hora cheia ---
+
+    private static Run TripRun(int hour, out long employer)
+    {
+        var run = Couple(body: false, hour, 275);
+        var world = run.World;
+        world.Careers!.RemoveJob(run.Marina.Id.Value);
+        long now = world.CurrentDate.TotalMilliseconds;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        CareerWork.Search(world, run.Marina, now);
+        CareerWork.Pursue(world, ctx, run.Marina, now);
+        var search = world.Careers.SearchOf(run.Marina.Id.Value)!;
+        Assert.True(search.InterviewAtMs > 0 && search.BackMs > search.InterviewAtMs);
+        employer = search.PendingEmployer;
+        return run;
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void An_interview_that_lands_on_the_full_hour_does_not_strand_the_body_at_the_employer(int hour)
+    {
+        var run = TripRun(hour, out long employer); // antes da abertura: a entrevista cai exatamente na hora de abrir, e a hora cheia roda antes dos eventos
+        var world = run.World;
+        var search = world.Careers!.SearchOf(run.Marina.Id.Value)!;
+        long back = search.BackMs;
+        int stranded = 0;
+        bool out1 = false;
+        Playtest16Tests.Measure(run, 2, w =>
+        {
+            if (w.Careers!.SearchOf(run.Marina.Id.Value) is { Out: true }) out1 = true;
+            if (w.CurrentDate.TotalMilliseconds > back + WorldMillis.PerHour && Stranded(w, run.Marina, employer)) stranded++;
+        });
+        Assert.Equal(0, stranded);
+        Assert.True(world.Careers.SearchOf(run.Marina.Id.Value) is not { Out: true }, "a viagem acabou");
+        Assert.True(world.Careers.SearchOf(run.Marina.Id.Value) is null or { AtMs: > 0 } or { PendingCareer: not null }, "o resto da viagem não fica no livro");
+        Assert.True(out1 || world.Careers.JobOf(run.Marina.Id.Value) is not null);
+    }
+
+    [Fact]
+    public void Rereading_the_paper_mid_trip_keeps_the_trip()
+    {
+        var run = TripRun(7, out _);
+        var world = run.World;
+        var before = world.Careers!.SearchOf(run.Marina.Id.Value)!;
+        long leave = before.LeaveMs, back = before.BackMs;
+        before.Out = true;
+        CareerWork.Search(world, run.Marina, world.CurrentDate.TotalMilliseconds);
+        var after = world.Careers.SearchOf(run.Marina.Id.Value)!;
+        Assert.Equal((leave, back, true), (after.LeaveMs, after.BackMs, after.Out));
+    }
+
+    [Fact]
+    public void The_trip_home_does_not_pull_the_body_out_of_a_shift_the_interview_already_started()
+    {
+        var run = TripRun(7, out _);
+        var world = run.World;
+        var search = world.Careers!.SearchOf(run.Marina.Id.Value)!;
+        search.Out = true;
+        world.Careers.AddSearch(new JobSearched { Npc = run.Rafael.Id.Value, LeaveMs = 1, BackMs = world.CurrentDate.TotalMilliseconds + 1000, Out = true });
+        world.Careers.RemoveJob(run.Rafael.Id.Value);
+        var job = new CareerJob { Npc = run.Rafael.Id.Value, ReturnMs = world.CurrentDate.TotalMilliseconds + 3 * WorldMillis.PerHour };
+        world.Careers.AddJob(job);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        long at = world.Careers.SearchOf(run.Rafael.Id.Value)!.BackMs;
+        run.Rafael.SetCurrentActionAtMs(ActionType.Work, world.CurrentDate.TotalMilliseconds);
+        CareerWork.TripEvent(world, ctx, run.Rafael, "b", at);
+        Assert.Equal(ActionType.Work, run.Rafael.CurrentAction); // a volta não o põe em casa nem ocioso no meio do turno
+        Assert.Null(world.Careers.SearchOf(run.Rafael.Id.Value)); // e a sobra da viagem sai do livro
+    }
+
     [Fact]
     public void A_visit_intent_does_not_wake_the_sleeper_nor_the_worker_and_a_stale_one_wakes_nobody()
     {
@@ -513,6 +600,20 @@ public class Playtest17Tests
         long idle = HomePlan.NextWakeMs(world, who, now);
         world.CareersLedger().VisitIntents = null;
         Assert.Equal(HomePlan.NextWakeMs(world, who, now), idle); // vencida: não agenda nada por ela
+
+        var run2 = Couple(body: false, 11, 275); // em pleno horário dos passatempos: quem está no turno também não é acordado pelo retry
+        var w2 = run2.World;
+        var worker = run2.Rafael;
+        long now2 = w2.CurrentDate.TotalMilliseconds;
+        w2.Careers!.RemoveJob(worker.Id.Value);
+        worker.Hire(w2.Workplaces.First().Id);
+        worker.SetCurrentActionAtMs(ActionType.Work, now2);
+        long workNoIntent = HomePlan.NextWakeMs(w2, worker, now2);
+        var host2 = w2.Npcs.Single(n => n.Name == "Dona Lúcia");
+        w2.CareersLedger().VisitIntents = [new VisitIntent { Visitor = worker.Id.Value, Host = host2.Id.Value, HomeId = host2.Household!.Value.Value, FromHome = worker.Household!.Value.Value, FirstMs = now2 - 100 * 60_000L, LastMs = now2 - 89 * 60_000L, Tries = 1, Why = Visits.WhyNoAnswer }];
+        Assert.Equal(workNoIntent, HomePlan.NextWakeMs(w2, worker, now2));
+        worker.SetCurrentActionAtMs(ActionType.Idle, now2);
+        Assert.True(HomePlan.NextWakeMs(w2, worker, now2) <= now2 + 15 * 60_000L, "controle: à toa em casa de dia, a intenção viva agenda o retry");
     }
 
     [Fact]

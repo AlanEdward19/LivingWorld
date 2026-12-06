@@ -90,6 +90,7 @@ public sealed class CareerSystem : ISimulationSystem
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.ControllerId is not null || npc.Household is not { } home || !ledger.HasAccount(home.Value) || ledger.JobOf(npc.Id.Value) is not null) continue;
+            if (CareerWork.IsAway(world, npc) || ledger.SearchOf(npc.Id.Value) is { PendingCareer: not null } or { BackMs: > 0 }) continue; // a caminho de uma candidatura (ou já com uma marcada): não recomeça no meio
             if (!CareerWork.WorkingAge(world, catalog, npc)) continue; // a idade de trabalhar é do dado (a mesma do jornal e da candidatura)
             if (world.Rng.OneShot($"job-idle-{npc.Id.Value}-{nowMs}").NextDouble() >= catalog.Rules.IdleSearchPerDay) continue;
             CareerWork.Search(world, npc, nowMs);

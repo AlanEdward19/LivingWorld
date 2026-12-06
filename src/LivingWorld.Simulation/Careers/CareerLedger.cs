@@ -369,6 +369,14 @@ public sealed class CareerLedger
         if (at < 0) Bills.Add(bill); else Bills.Insert(at, bill);
     }
 
+    /// <summary>Põe a busca no livro, uma por pessoa e em ordem de pessoa (a que havia sai).</summary>
+    public void AddSearch(JobSearched search)
+    {
+        Searches.RemoveAll(s => s.Npc == search.Npc);
+        int at = Searches.FindIndex(s => s.Npc > search.Npc);
+        if (at < 0) Searches.Add(search); else Searches.Insert(at, search);
+    }
+
     public JobSearched? SearchOf(long npc)
     {
         foreach (var s in Searches)
