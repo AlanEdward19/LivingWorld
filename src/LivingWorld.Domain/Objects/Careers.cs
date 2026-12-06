@@ -5,7 +5,7 @@ namespace LivingWorld.Domain.Objects;
 /// <summary>#263: carreiras e contas da casa como dado do cenário (catálogo <c>careers</c>). O motor só conhece os mecanismos (turno, desempenho, promoção,
 /// pagamento, conta que vence); nome do cargo, nível, salário, horário, dias, o que pesa no desempenho e o valor de cada conta são do dado.
 /// Nulo no <see cref="ObjectCatalog"/> = cenário sem carreira (fora do snapshot e do hash).</summary>
-public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> Careers, IReadOnlyList<BillDef> Bills)
+public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> Careers, IReadOnlyList<BillDef> Bills, PlainShift? Plain = null)
 {
     public CareerDef? Find(string id) => Careers.FirstOrDefault(c => c.Id == id);
 
@@ -14,6 +14,10 @@ public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> C
 
     public BillDef? FindBill(string id) => Bills.FirstOrDefault(b => b.Id == id);
 }
+
+/// <summary>#279: o turno de quem trabalha sem carreira (o comerciante do mercado, o marceneiro: <c>Work</c> da rotina do motor, sem <see cref="CareerJob"/>) também tem vida enquanto dura: os <c>AwayEffects</c> correm hora a hora e as
+/// <c>Breaks</c> (banheiro, almoço) caem na hora delas, contadas da chegada ao posto, como no cargo de carreira; a antecipação antes de sair usa os mesmos números. Dado em <c>Careers.plainShift</c>: vale para TODO emprego, não só carreira.</summary>
+public sealed record PlainShift(IReadOnlyList<UseEffect> AwayEffects, IReadOnlyList<ShiftBreak> Breaks);
 
 /// <summary>Regras gerais (#271: <c>AlarmLeadHours</c>, o despertador: quem tem turno e dorme acorda essas horas antes da hora de sair, que já conta a ida real, para comer, lavar-se e sair a tempo; 0 = sem despertador. Playtest 7: <c>FreeWillGoes</c>, o corpo conduzido com o livre-arbítrio ligado e sem ordem sai sozinho para o turno, como o parceiro; o carro do Sims): dias da semana, aviso antes do turno, tolerância para sair atrasado, faltas seguidas até a demissão, a hora do dia em que as contas
 /// são emitidas e vencem, quantos avisos o livro guarda e o intervalo de validade de uma busca de emprego (horas) e os nomes dos dias da semana do cenário (<c>DayNames</c>, só para ler). #268: <c>ApplyAtEmployer</c>: candidatar-se pede estar no empregador (a menos de <c>ApplyReachM</c> metros da porta; o corpo vai até lá sozinho) e só dentro do horário de atendimento (<c>ApplyOpenHour</c> a <c>ApplyCloseHour</c>; fora dele a candidatura vira uma entrevista marcada para a próxima abertura). <c>StopKinds</c> (#267): os tipos de aviso que pedem tempo normal (hora do trabalho, conta vencendo, alguém chegando); o cliente desce a velocidade ao vê-los. #270: <c>HoldKinds</c>: os tipos de aviso que ficam mais tempo na tela (o desfecho de uma entrevista, a falta ao turno).</summary>

@@ -224,7 +224,8 @@ public static class HomePlan
     /// <summary>Quanto o nível cai (negativo) ou sobe até a volta do turno <paramref name="next"/>: a queda da necessidade no tempo fora, o que o cargo dá por hora e as pausas do cargo.</summary>
     private static double ShiftNet(WorldState world, Npc npc, string need, (long Start, long Leave) next)
     {
-        if (world.Careers?.JobOf(npc.Id.Value) is not { } job || CareerWork.CatalogOf(world) is not { } catalog || catalog.Find(job.Career) is not { } def) return 0;
+        if (world.Careers?.JobOf(npc.Id.Value) is not { } job || CareerWork.CatalogOf(world) is not { } catalog || catalog.Find(job.Career) is not { } def)
+            return CareerWork.CatalogOf(world)?.Plain is { } plain ? PlainNet(world, npc, need, next, plain) : 0; // #279: o turno comum (sem carreira) também é projetado, com os números do dado plainShift
         var level = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)];
         double awayH = (next.Start - next.Leave) / (double)WorldMillis.PerHour + level.Hours + def.CommuteMin / 60.0;
         double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -lazy.DecayRatePerHour * awayH : 0;
@@ -238,6 +239,20 @@ public static class HomePlan
         return net;
     }
 
+    /// <summary>#279: quanto o nível muda até a volta de um turno comum: a queda no tempo fora (a ida, as horas do trecho da rotina e a volta), os efeitos por hora e as pausas do dado <c>plainShift</c>.</summary>
+    private static double PlainNet(WorldState world, Npc npc, string need, (long Start, long Leave) next, PlainShift plain)
+    {
+        double hours = CareerWork.PlainShiftHours(world, npc, next.Start), lead = (next.Start - next.Leave) / (double)WorldMillis.PerHour;
+        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -lazy.DecayRatePerHour * (lead + hours + lead) : 0;
+        foreach (var e in plain.AwayEffects)
+            if (e.Need == need) net += e.PerHour * hours;
+        foreach (var b in plain.Breaks)
+            if (b.AfterHours <= hours)
+                foreach (var g in b.Gains)
+                    if (g.Need == need) net += g.Amount;
+        return net;
+    }
+
     /// <summary>"Vou ficar N horas fora: chego à volta com pelo menos a margem?": o nível de hoje abaixo do qual a resposta é não (<c>margem − o que o turno muda</c>), de 0 a 100; nulo se a necessidade não existe para a pessoa.</summary>
     private static double? ProjectedLine(WorldState world, Npc npc, string need, double margin, (long Start, long Leave) next, long nowMs) =>
         HomeLife.Value(world, npc, need, nowMs) is null ? null : Math.Clamp(margin - ShiftNet(world, npc, need, next), 0, 100);
@@ -245,7 +260,8 @@ public static class HomePlan
     /// <summary>Os instantes do próximo compromisso (turno): o começo e a saída de casa. Nulo sem emprego ou sem turno nos próximos dias. É conta do momento (sem memória): quem a muda (emprego, empregador, hora) muda o resultado.
     /// O tempo de ida vem do emprego (canônico), então a conta é barata.</summary>
     internal static (long Start, long Leave)? NextCommitment(WorldState world, Npc npc, long nowMs) =>
-        world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: 0 } job || CareerWork.CatalogOf(world) is not { } catalog ? null : CareerWork.NextShift(world, catalog, job, nowMs);
+        world.Careers?.JobOf(npc.Id.Value) is not { } job ? CareerWork.NextPlainShift(world, npc, nowMs) // #279: quem trabalha sem carreira também tem turno a antecipar
+        : job.ReturnMs != 0 || CareerWork.CatalogOf(world) is not { } catalog ? null : CareerWork.NextShift(world, catalog, job, nowMs);
 
     /// <summary>A pressão do plano sobre <paramref name="need"/> agora, ou nula.</summary>
     public static Pressure? PressureOn(WorldState world, Npc npc, string need, long nowMs)
@@ -272,7 +288,8 @@ public static class HomePlan
     {
         if (Of(world) is not { } plan || npc.ExtraNeeds is null) return long.MaxValue;
         long next = long.MaxValue, today = nowMs / DayMs(world);
-        long awayUntil = world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs : 0;
+        long awayUntil = world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs
+            : npc.CurrentAction == ActionType.Work && npc.Employer is not null && world.Careers?.JobOf(npc.Id.Value) is null ? npc.ActionStartedAtMs + ObjectUse.DurationMs(world, npc, ActionType.Work, world.ActionCatalog) : 0; // #279: o turno comum também é "no trabalho"
         for (int hi = 0; hi < plan.Habits.Count; hi++)
         {
             var habit = plan.Habits[hi];

@@ -248,6 +248,62 @@ public static class CareerWork
         job.AwayAppliedMs = to;
     }
 
+    /// <summary>#279: o turno de quem trabalha sem carreira (o <c>Work</c> da rotina do motor, com empregador mas sem <see cref="CareerJob"/>) tem a vida do dado <c>Careers.plainShift</c>: hora a hora (o sistema roda na hora cheia) os
+    /// <c>AwayEffects</c> da última hora de trabalho e as pausas cujo instante (a chegada ao posto + <c>AfterHours</c>) caiu nela. Sem estado: o turno é a ação <c>Work</c> em curso (<see cref="Npc.ActionStartedAtMs"/>); quem não a fez
+    /// uma hora inteira recebe só o que fez. Só quem tem catálogo de necessidades (o sandbox) paga.</summary>
+    public static void ApplyPlain(WorldState world, Npc npc, PlainShift plain, long nowMs)
+    {
+        if (npc.CurrentAction != ActionType.Work || npc.Employer is null || npc.ExtraNeeds is null || world.Careers?.JobOf(npc.Id.Value) is not null) return;
+        long start = npc.ActionStartedAtMs, from = Math.Max(nowMs - WorldMillis.PerHour, start);
+        if (nowMs <= from) return;
+        double hours = (nowMs - from) / (double)WorldMillis.PerHour;
+        foreach (var effect in plain.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
+        foreach (var pause in plain.Breaks)
+        {
+            long at = start + (long)(pause.AfterHours * WorldMillis.PerHour);
+            if (at <= nowMs - WorldMillis.PerHour || at > nowMs) continue;
+            foreach (var gain in pause.Gains)
+            {
+                HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);
+                if (gain.Amount > 0) HomePlan.NoteServed(world, npc, gain.Need, Math.Min(at, nowMs)); // o almoço do turno também vale como "já almocei hoje"
+            }
+        }
+    }
+
+    /// <summary>#279: o próximo turno de quem trabalha sem carreira, a partir de agora, em casa: o começo do próximo trecho de <c>Work</c> da rotina (profissão e fase da vida) e a hora de sair (o começo menos a ida em horas, a mesma do motor).
+    /// Nulo sem <c>plainShift</c> no dado, sem emprego, com carreira, fora de casa ou já no turno. Conta pura do momento, sem memória.</summary>
+    internal static (long Start, long Leave)? NextPlainShift(WorldState world, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world)?.Plain is null || npc.Employer is null || npc.ExtraNeeds is null || world.Careers?.JobOf(npc.Id.Value) is not null) return null;
+        if (npc.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work || !CriticalNeeds.AtHomeNow(world, npc)) return null;
+        var catalog = world.ActionCatalog;
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+        int perDay = world.Calendar.HoursPerDay;
+        long hour = nowMs / WorldMillis.PerHour;
+        for (int k = 0; k <= perDay; k++)
+        {
+            long t = hour + k;
+            if (t * WorldMillis.PerHour < nowMs) continue;
+            if (Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)(t % perDay), perDay) != ActionType.Work
+                || Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)((t + perDay - 1) % perDay), perDay) == ActionType.Work) continue;
+            long lead = Behavior.Decision.BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work);
+            return (t * WorldMillis.PerHour, (t - lead) * WorldMillis.PerHour);
+        }
+
+        return null;
+    }
+
+    /// <summary>#279: quantas horas dura o turno comum que começa em <paramref name="startMs"/> (o trecho da rotina, limitado pela duração máxima de <c>Work</c> do cenário).</summary>
+    internal static double PlainShiftHours(WorldState world, Npc npc, long startMs)
+    {
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+        int perDay = world.Calendar.HoursPerDay;
+        int span = Behavior.Needs.RoutineBoundaries.HoursUntilChange(world.ActionCatalog, profession, stage, (int)(startMs / WorldMillis.PerHour % perDay), perDay);
+        return Math.Min(span, ObjectUse.DurationHours(world, npc, ActionType.Work, world.ActionCatalog));
+    }
+
     /// <summary>O fim do turno: o corpo volta à soleira de casa, o turno dá o que o nível diz (refeição, café), o desempenho conta (promoção, rebaixamento, demissão),
     /// a habilidade pratica e o empregador paga as horas trabalhadas.</summary>
     public static void Return(WorldState world, TickContext ctx, Npc npc, long nowMs)

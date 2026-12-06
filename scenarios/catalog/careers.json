@@ -51,6 +51,14 @@
         ]
       }
     ],
+    "plainShift": {
+      "awayEffects": [{"need": "bladder", "perHour": 1.5}, {"need": "hunger", "perHour": 2}, {"need": "thirst", "perHour": 1.5}, {"need": "social", "perHour": 1}],
+      "breaks": [
+        {"name": "Café e banheiro", "afterHours": 2, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 12}, {"need": "fun", "amount": 3}]},
+        {"name": "Almoço", "afterHours": 4, "gains": [{"need": "hunger", "amount": 30}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 8}]},
+        {"name": "Pausa da tarde", "afterHours": 6, "gains": [{"need": "bladder", "amount": 14}, {"need": "thirst", "amount": 8}]}
+      ]
+    },
     "bills": [
       {"id": "iptu", "name": "IPTU", "fixed": 60, "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.1, "firstIssueDay": 1},
       {"id": "agua", "name": "Água", "fixed": 6, "perHour": 10, "meterUses": ["shower", "wash", "toilet", "bath"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["shower", "wash", "toilet", "bath"], "firstIssueDay": 1},

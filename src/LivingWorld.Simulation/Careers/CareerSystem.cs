@@ -69,6 +69,9 @@ public sealed class CareerSystem : ISimulationSystem
 
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
         if (hod == catalog.Rules.BillHour) { LivingWorld.Simulation.Objects.Visits.Prune(world); LivingWorld.Simulation.Objects.HomePlan.Prune(world); } // #278: a intenção de quem morreu ou se mudou, o hábito de quem morreu e a compra de casa sem moradores saem do livro
+        if (catalog.Plain is { } plain && world.ObjectCatalog?.Needs is not null) // #279: o turno comum (sem carreira) tem pausas e efeitos hora a hora; só quem tem catálogo de necessidades (o sandbox)
+            foreach (var npc in world.AliveNpcIndex.Alive)
+                if (npc.ExtraNeeds is not null) CareerWork.ApplyPlain(world, npc, plain, nowMs);
         CareerWork.MeterLights(world);
         if (hod == 10) IdleSearch(world, ledger, catalog, nowMs);
     }
