@@ -45,6 +45,7 @@ func _menu(transport: RefCounted) -> Control:
 	menu.api.validate_shapes = false
 	menu.settings = GameSettings.load_from(SETTINGS_PATH)
 	tree.root.add_child(menu)
+	menu.wizard.poll_seconds = 0.0 # playtest 12: sem espera de tempo real entre as consultas do andamento (o wizard nasce no _ready; a criação do teste não depende do relógio da máquina)
 	return menu
 
 
@@ -80,8 +81,11 @@ func test_the_button_creates_the_world_with_a_fresh_seed_and_enters_it_directly(
 	menu.world_ready.connect(func(): fired[0] = true)
 
 	menu.title.quick_buttons[0].pressed.emit()
-	while not fired[0]:
+	for _frame in 600: # limite em quadros: se o mundo nunca entrar, o teste falha logo e diz por quê (e não "sem terminar em 60 s")
+		if fired[0]:
+			break
 		await tree.process_frame
+	check(fired[0], "o mundo não entrou em 600 quadros: " + menu.wizard.message_label.text)
 
 	check("POST /worlds/create/async" in transport.calls, "criou pelo servidor")
 	var body: Dictionary = transport.bodies["POST /worlds/create/async"][0]
