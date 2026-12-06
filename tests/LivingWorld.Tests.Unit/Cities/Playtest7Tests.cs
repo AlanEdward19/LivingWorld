@@ -376,16 +376,10 @@ public class Playtest7Tests
     }
 
     [Fact]
-    public void In_five_days_even_a_passive_couple_closes_wishes_and_reaches_the_first_milestone_of_the_aspiration()
+    public void In_three_days_even_a_passive_couple_closes_wishes_and_reaches_the_first_milestone_of_the_aspiration()
     {
-        var (world, clock, _, marina, rafael) = Playing(startHour: 7, edit: root =>
-        {
-            // #279: a tarde livre ocupa a casa (TV, louça, jornal): os desejos de conversa saem mais devagar, 5 dias em vez de 3. Quem procura vaga na tarde livre acaba empregada (e fora de casa de dia): este teste é da casa parada, então a candidatura depois do jornal fica de fora
-            var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
-            plan["pastimes"]!["applyAfterSearch"] = false;
-            root["DayPlan"] = plan;
-        });
-        for (int i = 0; i < 120 * 3600 * 4; i++) clock.Tick(world, Fine);
+        var (world, clock, _, marina, rafael) = Playing(startHour: 7);
+        for (int i = 0; i < 72 * 3600 * 4; i++) clock.Tick(world, Fine);
 
         foreach (var npc in new[] { marina, rafael })
         {

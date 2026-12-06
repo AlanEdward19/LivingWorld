@@ -121,8 +121,9 @@ public static class HomePlanLoader
         {
             if (paNode is not JsonObject pa || !Number(pa["checkMin"], out var pcheck) || pcheck is < 1 or > 720 || !Number(pa["from"], out var pfrom) || !Number(pa["to"], out var pto) || pfrom is < 0 or > 24 || pto is < 0 or > 24 || pto <= pfrom || pa["items"] is not JsonArray pia)
                 return Fail($"{Root}.pastimes: {{checkMin 1-720, from < to (horas 0 a 24), items[]}}");
-            double slack = 120, applyAfter = 1;
+            double slack = 120, applyAfter = 1, pastimeAge = 16;
             if (!Opt(pa, "leaveSlackMin", 0, 720, ref slack, $"{Root}.pastimes.leaveSlackMin: minutos de 0 a 720", out var pe1)) return Fail(pe1!);
+            if (!Opt(pa, "minAgeYears", 0, 120, ref pastimeAge, $"{Root}.pastimes.minAgeYears: anos de 0 a 120", out var pe2)) return Fail(pe2!);
             if (pa["applyAfterSearch"] is not null)
             {
                 if (pa["applyAfterSearch"] is not JsonValue av || !av.TryGetValue(out bool flag)) return Fail($"{Root}.pastimes.applyAfterSearch: verdadeiro ou falso");
@@ -132,8 +133,14 @@ public static class HomePlanLoader
             for (int i = 0; i < pia.Count; i++)
             {
                 string at = $"{Root}.pastimes.items[{i}]";
-                if (pia[i] is not JsonObject g || !Text(g["id"], out var id) || id.Length is 0 or > 32 || !Text(g["use"], out var use) || use.Length == 0 || !Number(g["weight"], out var weight) || weight is < 0 or > 1000 || g["when"] is not JsonArray wa)
+                if (pia[i] is not JsonObject g || !Text(g["id"], out var id) || id.Length is 0 or > 32 || !Number(g["weight"], out var weight) || weight is < 0 or > 1000 || g["when"] is not JsonArray wa)
                     return Fail($"{at}: {{id (até 32), use (uso do catálogo), weight 0-1000, when[]}}");
+                string kind = "use";
+                if (g["kind"] is not null && (!Text(g["kind"], out kind!) || kind is not ("use" or "talk" or "visit"))) return Fail($"{at}.kind: use, talk ou visit");
+                string use = "";
+                if (kind == "use" && (!Text(g["use"], out use!) || use.Length == 0)) return Fail($"{at}.use: uso do catálogo de objetos");
+                string? pname = null;
+                if (g["name"] is not null && (!Text(g["name"], out pname) || pname!.Length is 0 or > 40)) return Fail($"{at}.name: texto de até 40 caracteres");
                 if (pitems.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
                 var clauses = Clauses(wa, at, knownNeed, out var ce);
                 if (clauses is null) return Fail(ce!);
@@ -142,10 +149,10 @@ public static class HomePlanLoader
                 if (g["need"] is not null && (!Text(g["need"], out var pn) || !knownNeed(pn))) return Fail($"{at}.need: necessidade conhecida");
                 else if (g["need"] is not null) need = ((JsonValue)g["need"]!).GetValue<string>();
                 if (g["perDeficit"] is not null && (!Number(g["perDeficit"], out perDeficit) || perDeficit is < 0 or > 100)) return Fail($"{at}.perDeficit: de 0 a 100");
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit));
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname));
             }
 
-            pastimes = new PlanPastimes((int)pcheck, pfrom, pto, pitems, (int)slack, applyAfter > 0);
+            pastimes = new PlanPastimes((int)pcheck, pfrom, pto, pitems, (int)slack, applyAfter > 0, (int)pastimeAge);
         }
 
         Dictionary<string, string>? texts = null;
@@ -166,7 +173,7 @@ public static class HomePlanLoader
     {
         if (plan.Pastimes is { } pastimes && knownUse is not null)
             for (int i = 0; i < pastimes.Items.Count; i++)
-                if (!knownUse(pastimes.Items[i].Use)) return Result<Unit>.Fail($"{Root}.pastimes.items[{i}].use: '{pastimes.Items[i].Use}' não é um uso do catálogo de objetos");
+                if (pastimes.Items[i].Kind == "use" && !knownUse(pastimes.Items[i].Use)) return Result<Unit>.Fail($"{Root}.pastimes.items[{i}].use: '{pastimes.Items[i].Use}' não é um uso do catálogo de objetos");
         if (plan.Goals is not { } goals) return Result<Unit>.Ok(Unit.Value);
         for (int i = 0; i < goals.Items.Count; i++)
         {

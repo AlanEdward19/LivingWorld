@@ -188,7 +188,7 @@ public class Careers263Tests
         Assert.True(begun.IsSuccess, begun.Error);
         Hours(world, clock, 1);
 
-        Assert.True(world.Careers!.SearchOf(marina.Id.Value) is not null || world.Careers.JobOf(marina.Id.Value) is not null, "ou a lista segue aberta ou ela já se candidatou e foi contratada (#279: a candidatura vem logo depois do jornal)");
+        Assert.NotNull(world.Careers!.SearchOf(marina.Id.Value)); // #279: o jornal mandado pelo jogador só lista as vagas; o corpo dele não se candidata sozinho
         Assert.Contains(world.Careers.Notices, n => n.Kind == "search" && n.Npc == marina.Id.Value);
     }
 

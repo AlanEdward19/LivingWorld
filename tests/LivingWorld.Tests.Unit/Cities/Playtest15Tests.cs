@@ -167,7 +167,7 @@ public class Playtest15Tests
         var note = notices.FirstOrDefault(n => n.Text.Contains("comprou"));
         Assert.True(bought && note is not null, "com dinheiro de sobra o casal acaba comprando algo");
         Assert.Contains(": ", note!.Text); // o motivo vem dito
-        long stop = world.CurrentDate.TotalMilliseconds + 80 * WorldMillis.PerHour; // a entrega sai no horário da loja e chega
+        long stop = world.CurrentDate.TotalMilliseconds + 40 * WorldMillis.PerHour; // a entrega sai no horário da loja e chega
         bool Theirs(string text) => text.Contains("Marina", StringComparison.Ordinal) || text.Contains("Rafael", StringComparison.Ordinal);
         bool Placed() => world.Careers!.Notices.Any(n => n.Kind == HomePlan.NoticeKind && Theirs(n.Text) && (n.Text.Contains("no lugar") || n.Text.Contains("velho foi vendido")));
         while (world.CurrentDate.TotalMilliseconds < stop && !Placed()) run.Host.Cycle(run.Service);

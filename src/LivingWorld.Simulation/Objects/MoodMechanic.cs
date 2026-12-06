@@ -152,6 +152,18 @@ public static class MoodMechanic
         npc.SetMoods(state with { Moments = list });
     }
 
+    /// <summary>#279: o momento <paramref name="id"/> está vivo agora (de evento ainda dentro do prazo, ou de estado cuja condição vale)? Sem montar a lista de momentos (o plano pergunta a cada despertar).</summary>
+    public static bool HasMoment(WorldState world, Npc npc, string id, long ms)
+    {
+        if (CatalogOf(world) is not { } catalog) return false;
+        if (npc.Moods is { } state)
+            foreach (var m in state.Moments)
+                if (m.Id == id && m.UntilMs > ms && catalog.Moment(m.Id) is not null) return true;
+        foreach (var def in IndexOf(catalog).States)
+            if (def.Id == id && StateHolds(world, npc, def.Trigger, ms)) return true;
+        return false;
+    }
+
     /// <summary>Os momentos de agora: os de evento ainda vivos e os de estado cuja condição vale. Vazio sem catálogo.</summary>
     public static IReadOnlyList<MomentView> Moments(WorldState world, Npc npc, long ms)
     {

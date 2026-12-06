@@ -30,16 +30,22 @@ public static partial class SocialInteractions
     /// pessoas ao alcance e as interações com <see cref="SocialInteractionDef.Initiative"/> a de maior utilidade (peso × afeto que sente × falta de companhia + um
     /// desempate do RNG do mundo) e a pede pelo mesmo <see cref="Start"/> do jogador. Pausa entre uma e outra no par (<see cref="SocialRules.CooldownMin"/>).
     /// Verdadeiro se começou uma (aceita ou recusada).</summary>
-    public static bool TryInitiate(WorldState world, TickContext ctx, Npc npc)
+    public static bool TryInitiate(WorldState world, TickContext ctx, Npc npc, bool freeWillBody = false)
     {
-        if (CatalogOf(world) is not { } catalog || npc.ControllerId is not null || !npc.IsAlive) return false;
+        if (CatalogOf(world) is not { } catalog || npc.ControllerId is not null && !freeWillBody || !npc.IsAlive) return false; // #279: o corpo do jogador com livre-arbítrio ligado também puxa conversa (o plano do dia o chama)
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, npc);
         if (Busy(world, npc, now) || npc.CurrentAction == ActionType.Sleep || !Adult(world, catalog, npc)) return false;
+        return Pick(world, ctx, npc, catalog, now) is { } pick && Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess;
+    }
+
+    /// <summary>#279 (P1-e): com quem e o quê a pessoa puxaria conversa agora (a de maior utilidade ao alcance), sem começar. O mesmo cálculo de <see cref="TryInitiate"/>: o ranking do passatempo e a iniciativa social não divergem.</summary>
+    internal static (SocialInteractionDef Def, Npc With)? Pick(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long now)
+    {
         var rules = catalog.Rules;
-        if ((HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) >= rules.InitiateBelow) return false;
+        if ((HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) >= rules.InitiateBelow) return null;
         var candidates = Around(world, npc);
-        if (candidates.Count == 0) return false;
+        if (candidates.Count == 0) return null;
 
         var rng = ctx.OneShot($"social-pick-{npc.Id.Value}-{now}");
         Dictionary<string, double>? biases = null; // #262: o peso do humor por categoria, uma conta por categoria e não por par
@@ -61,7 +67,7 @@ public static partial class SocialInteractions
             }
         }
 
-        return best is not null && bestWith is not null && Start(world, ctx, npc, bestWith, best.Id).IsSuccess;
+        return best is not null && bestWith is not null ? (best, bestWith) : null;
     }
 
     private static double Bias(WorldState world, Npc npc, string category, long now, ref Dictionary<string, double>? cache)

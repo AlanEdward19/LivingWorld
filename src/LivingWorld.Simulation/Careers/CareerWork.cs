@@ -507,8 +507,9 @@ public static class CareerWork
     {
         if (CatalogOf(world) is not { } catalog) return;
         var ledger = world.CareersLedger();
+        var before = ledger.SearchOf(npc.Id.Value); // #279: reler o jornal não apaga a candidatura que já está a caminho
         ledger.Searches.RemoveAll(s => s.Npc == npc.Id.Value);
-        ledger.Searches.Add(new JobSearched { Npc = npc.Id.Value, AtMs = nowMs });
+        ledger.Searches.Add(new JobSearched { Npc = npc.Id.Value, AtMs = nowMs, PendingCareer = before?.PendingCareer, PendingEmployer = before?.PendingEmployer ?? 0, InterviewAtMs = before?.InterviewAtMs ?? 0 });
         ledger.Searches.Sort((a, b) => a.Npc.CompareTo(b.Npc));
         var found = Vacancies(world, npc);
         string text = ledger.JobOf(npc.Id.Value) is not null ? "Você já tem emprego; as vagas ficam para consulta."
@@ -520,6 +521,47 @@ public static class CareerWork
 
     public static bool SearchIsValid(WorldState world, CareerCatalog catalog, Npc npc, long nowMs) =>
         world.Careers?.SearchOf(npc.Id.Value) is { } s && nowMs - s.AtMs <= catalog.Rules.SearchValidHours * (long)WorldMillis.PerHour;
+
+    /// <summary>#279 (P1-a): a vaga que a pessoa escolhe entre as abertas, pelo que importa a ela: o ganho esperado por dia (salário × horas do turno × a chance que a habilidade dá) dividido por 1 + <c>pickCommuteWeight</c> × horas de ida
+    /// (a distância até o empregador). Empate: o empregador de menor id. Nulo sem vaga.</summary>
+    public static Vacancy? BestVacancy(WorldState world, Npc npc, IReadOnlyList<Vacancy> list)
+    {
+        if (CatalogOf(world) is not { } catalog) return null;
+        Vacancy? best = null;
+        double bestScore = double.MinValue;
+        foreach (var v in list)
+        {
+            double hours = CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value) / (double)WorldMillis.PerHour;
+            double score = v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * hours);
+            if (score > bestScore) (best, bestScore) = (v, score);
+        }
+
+        return best;
+    }
+
+    /// <summary>#279 (P1-a): quem decide sozinho (passatempo, procura ociosa) se candidata pelo MESMO caminho do jogador. Se o cenário pede estar no empregador (<c>applyAtEmployer</c>) o corpo conduzido anda até lá
+    /// (<see cref="BeginApply"/>) e o que ninguém conduz leva o mesmo tempo de ida (<see cref="CommuteMsOf"/>) e só é atendido no horário do empregador: a entrevista fica marcada para o primeiro instante depois da ida em que ele atende
+    /// (<see cref="RunInterview"/>). Sem a regra, a candidatura corre na hora.</summary>
+    public static void Pursue(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not null || BestVacancy(world, npc, Vacancies(world, npc)) is not { } vacancy) return;
+        var rules = catalog.Rules;
+        if (!rules.ApplyAtEmployer) { Apply(world, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs); return; }
+        if (npc.ControllerId is not null) { BeginApply(world, ctx, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs); return; }
+        if (world.Careers?.SearchOf(npc.Id.Value) is not { } search || search.InterviewAtMs > 0) return;
+        long at = nowMs + CommuteMsOf(world, npc, vacancy.Career, vacancy.Employer.Id.Value);
+        int hour = HourOfDay(world, at);
+        if (hour < rules.ApplyOpenHour || hour >= rules.ApplyCloseHour)
+        {
+            at = DayOf(world, at) * DayMs(world) + rules.ApplyOpenHour * (long)WorldMillis.PerHour;
+            if (hour >= rules.ApplyOpenHour) at += DayMs(world);
+        }
+
+        search.PendingCareer = vacancy.Career.Id;
+        search.PendingEmployer = vacancy.Employer.Id.Value;
+        search.InterviewAtMs = at;
+        world.CareersChanged();
+    }
 
     /// <summary>Candidata-se à vaga: a chance (base + habilidade) é sorteada pelo RNG semeado do mundo; contratado entra no nível de entrada. Devolve se foi contratado e o texto (o motivo, se não).</summary>
     public static Result<(bool Hired, string Note)> Apply(WorldState world, Npc npc, string careerId, long workplaceId, long nowMs)
@@ -611,7 +653,7 @@ public static class CareerWork
         var ledger = world.CareersLedger();
         var vacancy = Vacancies(world, npc).FirstOrDefault(v => v.Career.Id == careerId && v.Employer.Id.Value == workplaceId);
         if (vacancy is null) { Notify(world, ledger, catalog, nowMs, npc, "rejected", "A vaga da entrevista não existe mais.", 0, null); return; }
-        if (catalog.Rules.ApplyAtEmployer && world.FineTime && !IsAtEmployer(world, catalog, npc, vacancy.Employer))
+        if (catalog.Rules.ApplyAtEmployer && world.FineTime && npc.ControllerId is not null && !IsAtEmployer(world, catalog, npc, vacancy.Employer)) // quem ninguém conduz já "foi": o tempo de ida correu até esta hora (Pursue)
         {
             Notify(world, ledger, catalog, nowMs, npc, "rejected", $"Você não estava no {vacancy.Career.Name} na hora da entrevista. Procure as vagas e candidate-se de novo.", 0, null);
             return;

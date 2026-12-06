@@ -293,6 +293,7 @@ public sealed class Npc
     /// <summary>Troca a taxa de decaimento da sede (custo basal de poder manifesto, AD-156) a partir de <paramref name="tick"/>.</summary>
     public void SetThirstDecayRate(double ratePerHour, long tick)
     {
+        if (SleepRestRate > 0 && SleepThirstFactor is > 0 and < 1) ratePerHour *= SleepThirstFactor; // #279 (P1-b): a taxa pedida é a de vigília; dormindo, vale com o fator do sono (ao acordar divide por ele e volta a ela)
         if (ThirstNeed.DecayRatePerHour == ratePerHour) return;
         ThirstNeed = ThirstNeed.WithDecayRate(ratePerHour, tick);
         TouchCanonical();
@@ -523,6 +524,7 @@ public sealed class Npc
     /// <summary>Troca a taxa de decaimento da fome (lactação gasta mais comida) a partir de <paramref name="tick"/>.</summary>
     public void SetHungerDecayRate(double ratePerHour, long tick)
     {
+        if (SleepRestRate > 0 && SleepHungerFactor is > 0 and < 1) ratePerHour *= SleepHungerFactor; // #279 (P1-b): idem a sede
         if (HungerNeed.DecayRatePerHour == ratePerHour) return;
         HungerNeed = HungerNeed.WithDecayRate(ratePerHour, tick);
         TouchCanonical();
@@ -885,6 +887,15 @@ public sealed class Npc
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double SleepThirstFactor { get; private set; }
+
+    /// <summary>#279 (P1-b): a taxa de queda de <paramref name="need"/> (<c>hunger</c>/<c>thirst</c>) de vigília: a de agora, sem o fator do sono se a pessoa dorme. Quem projeta o que cai fora de casa (turno, antecipação) usa esta, não a de agora.</summary>
+    public double AwakeDecayRate(string need, double currentRate) => SleepRestRate > 0 ? need switch
+    {
+        "hunger" when SleepHungerFactor is > 0 and < 1 => currentRate / SleepHungerFactor,
+        "thirst" when SleepThirstFactor is > 0 and < 1 => currentRate / SleepThirstFactor,
+        "sleep" => SleepRestRate,
+        _ => currentRate,
+    } : currentRate;
 
     /// <summary>#270: a taxa de queda do sono guardada enquanto ele sobe (dormindo); volta quando a pessoa acorda. 0 fora do sono.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

@@ -240,7 +240,7 @@ public static class HomePlan
             return CareerWork.CatalogOf(world)?.Plain is { } plain ? PlainNet(world, npc, need, next, plain) : 0; // #279: o turno comum (sem carreira) também é projetado, com os números do dado plainShift
         var level = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)];
         double awayH = (next.Start - next.Leave) / (double)WorldMillis.PerHour + level.Hours + def.CommuteMin / 60.0;
-        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -lazy.DecayRatePerHour * awayH : 0;
+        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -npc.AwakeDecayRate(need, lazy.DecayRatePerHour) * awayH : 0; // #279: com a taxa de vigília (a de quem dorme agora vale menos)
         foreach (var e in level.AwayEffects)
             if (e.Need == need) net += e.PerHour * level.Hours;
         if (level.Breaks is { } breaks)
@@ -255,7 +255,7 @@ public static class HomePlan
     private static double PlainNet(WorldState world, Npc npc, string need, (long Start, long Leave) next, PlainShift plain)
     {
         double hours = CareerWork.PlainShiftHours(world, npc, next.Start), lead = (next.Start - next.Leave) / (double)WorldMillis.PerHour;
-        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -lazy.DecayRatePerHour * (lead + hours + lead) : 0;
+        double net = CriticalNeeds.LazyOf(npc, need) is { } lazy ? -npc.AwakeDecayRate(need, lazy.DecayRatePerHour) * (lead + hours + lead) : 0;
         foreach (var e in plain.AwayEffects)
             if (e.Need == need) net += e.PerHour * hours;
         foreach (var b in plain.Breaks)
@@ -339,7 +339,12 @@ public static class HomePlan
                 }
         }
 
-        if (plan.Pastimes is { } pastimes) next = Math.Min(next, awayUntil > nowMs ? awayUntil : PastimeWakeMs(world, npc, pastimes, nowMs)); // #279: a tarde livre também acorda a pessoa (a janela, a cada CheckMin)
+        if (plan.Pastimes is { } pastimes)
+        {
+            next = Math.Min(next, awayUntil > nowMs ? awayUntil : PastimeWakeMs(world, npc, pastimes, nowMs)); // #279: a tarde livre também acorda a pessoa (a abertura da janela e, em casa e à toa, a cada CheckMin)
+            if (npc.ControllerId is null && Visits.RetryAtMs(world, npc) is { } retryAt) next = Math.Min(next, Math.Max(retryAt, nowMs + Min(pastimes.CheckMin))); // a intenção de voltar à casa do vizinho acorda quando pode tentar
+        }
+
         return next;
     }
 
@@ -347,39 +352,65 @@ public static class HomePlan
 
     private static double HourOfDay(WorldState world, long nowMs) => nowMs % DayMs(world) / (double)WorldMillis.PerHour;
 
-    /// <summary>#279 (P1.3): quando olhar de novo a tarde livre: dentro da janela, a cada <c>CheckMin</c>; fora dela, na abertura (hoje ou amanhã).</summary>
+    /// <summary>#279 (P1.3, P1-f): quando olhar de novo a tarde livre. Por evento, não por relógio: fora da janela, na abertura (uma vez por dia); dentro dela, só se há o que olhar (<see cref="CouldPastime"/>: em casa, à toa, com idade e sem
+    /// turno perto) e então a cada <c>CheckMin</c>; com um uso em curso, quando ele acaba. Quem está fora de casa, ocupado, dormindo ou a caminho do turno não é acordado por isto: o fim do uso (<c>WakeNow</c>), a chegada em casa e o fim da conversa o acordam.</summary>
     private static long PastimeWakeMs(WorldState world, Npc npc, PlanPastimes pt, long nowMs)
     {
         double hour = HourOfDay(world, nowMs);
         long dayStart = nowMs - nowMs % DayMs(world);
-        if (hour >= pt.From && hour < pt.To) return npc is { BodyTask: { } task } && ObjectUsage.Active(npc) && task.UntilMs > nowMs ? task.UntilMs + 1_000L : Math.Max(nowMs + Min(pt.CheckMin), nowMs + 60_000L); // com um uso em curso, olha quando ele acaba
+        if (hour >= pt.From && hour < pt.To)
+        {
+            if (npc is { BodyTask: { } task } && ObjectUsage.Active(npc)) return task.UntilMs > nowMs ? task.UntilMs + 1_000L : long.MaxValue;
+            return CouldPastime(world, npc, pt, nowMs) ? Math.Max(nowMs + Min(pt.CheckMin), nowMs + 60_000L) : long.MaxValue;
+        }
+
         long open = dayStart + (long)(pt.From * WorldMillis.PerHour);
         return hour < pt.From ? open : open + DayMs(world);
     }
 
-    /// <summary>#279 (P1.3): a tarde de quem não tem turno nem fome pedindo. Na janela do dado, em casa, à toa, adulto e sem turno nas próximas <c>LeaveSlackMin</c>, a pessoa pesa os passatempos
-    /// (<see cref="PlanPastimes"/>: o uso de um móvel da casa, o que a condição deixa, o peso mais o quanto falta à necessidade que ele atende) e faz um, sorteado com o RNG semeado do mundo.
-    /// Devolve o nome do uso que começou, ou nulo. O jornal de vagas leva à candidatura (<see cref="AfterSearch"/>).</summary>
+    /// <summary>As pré-condições baratas da tarde livre (sem sortear nem montar listas): a janela do dado, em casa, à toa, com a idade do dado, sem uso em curso nem fila e sem turno nas próximas <c>LeaveSlackMin</c>.</summary>
+    private static bool CouldPastime(WorldState world, Npc npc, PlanPastimes pt, long nowMs)
+    {
+        double hour = HourOfDay(world, nowMs);
+        if (hour < pt.From || hour >= pt.To || npc.CurrentAction != ActionType.Idle || ObjectUsage.Active(npc) || npc.UseQueue is { Count: > 0 } || npc.AgeYears(world.CurrentDate) < pt.MinAgeYears) return false;
+        if (HomeLife.HomeOf(world, npc) is not { } home || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return false; // a tarde livre é dentro de casa: quem está na rua volta pelo caminho de sempre
+        return NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs >= Min(pt.LeaveSlackMin);
+    }
+
+    private readonly record struct PastimeOption(int Item, int Piece, double Weight);
+    [ThreadStatic] private static List<PastimeOption>? pastimeBuffer;
+
+    /// <summary>#279 (P1.3, P1-e): a tarde de quem não tem turno nem fome pedindo. Na janela do dado, em casa, à toa, com a idade do dado e sem turno nas próximas <c>LeaveSlackMin</c>, a pessoa pesa num <b>só ranking</b> o uso de um móvel da casa
+    /// (TV, sofá, jornal de vagas, a louça) e puxar conversa com quem está ao alcance (<c>talk</c>: o cônjuge): cada item vale pelo peso mais o quanto falta à necessidade dele, se o
+    /// <c>When</c> vale, e o sorteio é do RNG semeado do mundo. Devolve o nome do que começou, ou nulo. O jornal de vagas leva à candidatura (<see cref="AfterSearch"/>).</summary>
     public static string? Pastime(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
-        if (Of(world) is not { Pastimes: { } pt } plan || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return null;
-        double hour = HourOfDay(world, nowMs);
-        if (hour < pt.From || hour >= pt.To || npc.CurrentAction != ActionType.Idle || ObjectUsage.Active(npc) || npc.UseQueue is { Count: > 0 }) return null;
-        if (LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return null; // a tarde livre é dentro de casa: quem está na rua (a vaga, a loja) volta pelo caminho de sempre, não vai à TV por cima de uma necessidade
-        if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) return null;
-        if (NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs < Min(pt.LeaveSlackMin)) return null;
+        if (Of(world) is not { Pastimes: { } pt } || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || !CouldPastime(world, npc, pt, nowMs)) return null;
+        if (npc.ControllerId is null && Visits.RetryIsDue(world, npc, nowMs) && Visits.TryDecide(world, ctx, npc)) return pt.Items.FirstOrDefault(i => i.Kind == "visit")?.Name ?? "visitar"; // a intenção já decidida de voltar à casa do vizinho vem antes do sorteio
         var pieces = HomeFurniture.Of(home, catalog);
-        var options = new List<(PlanPastime Item, int Piece, double Weight)>();
+        var options = pastimeBuffer ??= [];
+        options.Clear();
+        var social = SocialInteractions.CatalogOf(world);
         for (int hi = 0; hi < pt.Items.Count; hi++)
         {
             var item = pt.Items[hi];
             if (!AllHold(world, npc, home, catalog, item.When, nowMs)) continue;
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (weight <= 0) continue;
+            if (item.Kind == "visit") { if (npc.ControllerId is null) options.Add(new PastimeOption(hi, -1, weight)); continue; }
+            if (item.Kind == "talk")
+            {
+                if (social is not null && (HomeLife.Value(world, npc, social.Rules.InitiateNeed, nowMs) ?? 100) < social.Rules.InitiateBelow && SocialInteractions.Pick(world, ctx, npc, social, nowMs) is not null) options.Add(new PastimeOption(hi, -1, weight));
+                continue;
+            }
+
             for (int i = 0; i < pieces.Count; i++)
-                if (pieces[i].Spot is not null && catalog.Find(pieces[i].Id) is { Uses: { } uses } && uses.Any(u => u.Id == item.Use)
-                    && ObjectUsage.Resolve(world, home.Id.Value, i, item.Use).Value is { } target && (!target.Use.Occupies || ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is null) && ObjectUsage.Shortage(world, npc, target.Use) is null)
-                { options.Add((item, i, weight)); break; }
+            {
+                if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, item.Use)) continue;
+                if (ObjectUsage.Resolve(world, home.Id.Value, i, item.Use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
+                options.Add(new PastimeOption(hi, i, weight));
+                break;
+            }
         }
 
         var rng = world.Rng.OneShot($"pastime-{npc.Id.Value}-{nowMs / Min(pt.CheckMin)}");
@@ -396,10 +427,19 @@ public static class HomePlan
             }
 
             var chosen = options[pick];
-            if (ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, chosen.Item.Use).IsSuccess)
+            var item = pt.Items[chosen.Item];
+            if (item.Kind == "visit")
+            {
+                if (Visits.TryDecide(world, ctx, npc)) return item.Name ?? item.Id;
+            }
+            else if (item.Kind == "talk")
+            {
+                if (SocialInteractions.TryInitiate(world, ctx, npc, freeWillBody: true)) return item.Name ?? item.Id;
+            }
+            else if (ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, item.Use).IsSuccess)
             {
                 if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
-                return catalog.Find(pieces[chosen.Piece].Id)?.Uses?.FirstOrDefault(u => u.Id == chosen.Item.Use)?.Name ?? chosen.Item.Id;
+                return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, item.Use) ?? item.Id;
             }
 
             options.RemoveAt(pick);
@@ -408,16 +448,31 @@ public static class HomePlan
         return null;
     }
 
+    private static bool HasUse(IReadOnlyList<ObjectUseDef> uses, string id)
+    {
+        for (int i = 0; i < uses.Count; i++)
+            if (uses[i].Id == id) return true;
+        return false;
+    }
+
+    private static string? NameOfUse(IReadOnlyList<ObjectUseDef>? uses, string id)
+    {
+        if (uses is null) return null;
+        for (int i = 0; i < uses.Count; i++)
+            if (uses[i].Id == id) return uses[i].Name;
+        return null;
+    }
+
     /// <summary>A frase do passatempo (dado <c>texts.pastime</c>); nulo sem ela.</summary>
     public static string? SaidPastime(WorldState world, Npc npc, string use) =>
         Of(world) is { } plan ? Phrase(plan, "pastime", who: npc.GivenName, use: use) : null;
 
-    /// <summary>#279 (P1.3): terminou de procurar vaga: quem decide sozinho (ninguém conduz ou o livre-arbítrio manda) se candidata à primeira vaga, pelo mesmo caminho do jogador (o corpo conduzido anda até o empregador).</summary>
-    internal static void AfterSearch(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    /// <summary>#279 (P1.3, P1-a): terminou de procurar vaga por passatempo (<paramref name="auto"/>: o corpo estava no jornal por vontade própria, não por ordem do jogador): quem decide sozinho se candidata, pelo mesmo caminho do jogador
+    /// (<see cref="CareerWork.Pursue"/>: a vaga que mais lhe convém, a ida ao empregador e o horário dele). Leitura mandada pelo jogador só lista as vagas.</summary>
+    internal static void AfterSearch(WorldState world, TickContext ctx, Npc npc, long nowMs, bool auto)
     {
-        if (Of(world) is not { Pastimes: { ApplyAfterSearch: true } } || !CriticalNeeds.FreeWill(world, npc) || npc.ExtraNeeds is null || CareerWork.Vacancies(world, npc).FirstOrDefault() is not { } vacancy) return;
-        if (npc.ControllerId is null) CareerWork.Apply(world, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs);
-        else CareerWork.BeginApply(world, ctx, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs);
+        if (!auto || Of(world) is not { Pastimes: { ApplyAfterSearch: true } } || !CriticalNeeds.FreeWill(world, npc) || npc.ExtraNeeds is null) return;
+        CareerWork.Pursue(world, ctx, npc, nowMs);
     }
 
     /// <summary>O instante em que a necessidade, hoje em <paramref name="value"/>, cai até <paramref name="line"/> (nulo se ela não cai).</summary>
@@ -489,7 +544,7 @@ public static class HomePlan
             "spouse" => npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household,
             "mood" => SocialInteractions.CatalogOf(world) is { } social && Band(SocialInteractions.Mood(world, social, npc, nowMs).Score),
             "trait" => Band(SocialInteractions.Trait(npc.Personality, c.Id)),
-            "moment" => MoodMechanic.Moments(world, npc, nowMs).Any(m => m.Id == c.Id) is var has && (c.Max is null || (has ? 1 : 0) <= c.Max) && (c.Min is null || (has ? 1 : 0) >= c.Min), // #279: o momento do humor vivo (1) ou não (0): quem acabou de lavar a louça não a lava de novo
+            "moment" => MoodMechanic.HasMoment(world, npc, c.Id, nowMs) is var has && (c.Max is null || (has ? 1 : 0) <= c.Max) && (c.Min is null || (has ? 1 : 0) >= c.Min), // #279: o momento do humor vivo (1) ou não (0): quem acabou de lavar a louça não a lava de novo
             "unemployed" => world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null, // #279: sem emprego (livro de carreiras e vínculo do mundo)
             "employed" => world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is not null,
             _ => false,

@@ -93,7 +93,7 @@ public sealed class CareerSystem : ISimulationSystem
             if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) continue;
             if (world.Rng.OneShot($"job-idle-{npc.Id.Value}-{nowMs}").NextDouble() >= catalog.Rules.IdleSearchPerDay) continue;
             CareerWork.Search(world, npc, nowMs);
-            if (CareerWork.Vacancies(world, npc).FirstOrDefault() is { } vacancy) CareerWork.Apply(world, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs);
+            CareerWork.Pursue(world, new TickContext(world, world.Rng, world.Scheduler), npc, nowMs); // #279: o mesmo caminho do jogador (a ida e o horário do empregador)
         }
     }
 

@@ -25,7 +25,7 @@ public sealed record CareerRules(
     int WeekDays = 7, int NoticeLeadHours = 1, int GraceHours = 1, int AbsencesToFire = 3, int BillHour = 8, int NoticeKeep = 40, int SearchValidHours = 24,
     double IdleSearchPerDay = 0.15, IReadOnlyList<string>? DayNames = null, IReadOnlyList<string>? StopKinds = null,
     bool ApplyAtEmployer = false, double ApplyReachM = 6, int ApplyOpenHour = 0, int ApplyCloseHour = 24, IReadOnlyList<string>? HoldKinds = null, bool FreeWillGoes = false, int AlarmLeadHours = 0,
-    IReadOnlyDictionary<string, double>? AwayMood = null, double AwayMoodMin = 0.2, double AwayMoodMax = 2.0);
+    IReadOnlyDictionary<string, double>? AwayMood = null, double AwayMoodMin = 0.2, double AwayMoodMax = 2.0, double PickCommuteWeight = 1.0);
 
 /// <summary>#277 (<c>AwayMood</c>, em <see cref="CareerRules"/> e <see cref="CareerDef"/>): o que o turno dá por hora a uma necessidade (<c>AwayEffects</c>) vale mais para quem está de bom humor e menos para quem está de mau: o fator é
 /// 1 + peso × (nota do humor − 50) / 50 (0,2 a 2). A carreira vence a regra geral por necessidade. Assim a diversão do turno depende do ofício (os efeitos e as pausas do cargo), do humor e das pausas, tudo em dado.</summary>

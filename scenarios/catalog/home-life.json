@@ -1579,12 +1579,14 @@
   "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333,
   "careDuring": ["Work"],
   "pastimes": {
-   "checkMin": 10, "from": 8.5, "to": 19.5, "leaveSlackMin": 120, "applyAfterSearch": true,
+   "checkMin": 10, "from": 8.5, "to": 19.5, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}]},
     {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "when": []},
     {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "when": []},
-    {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "moment", "id": "tidy-home", "max": 0}]}
+    {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "moment", "id": "tidy-home", "max": 0}]},
+    {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
+    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
    ]
   },
   "habits": [

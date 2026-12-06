@@ -9,7 +9,7 @@
     }
   ],
   "Careers": {
-    "rules": {"weekDays": 7, "noticeLeadHours": 1, "graceHours": 1, "absencesToFire": 3, "billHour": 8, "noticeKeep": 40, "searchValidHours": 24, "idleSearchPerDay": 0.15, "dayNames": ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"], "freeWillGoes": true, "alarmLeadHours": 1, "awayMood": {"fun": 0.6}, "awayMoodMin": 0.2, "awayMoodMax": 2.0, "applyAtEmployer": true, "applyReachM": 6, "applyOpenHour": 8, "applyCloseHour": 17, "stopKinds": ["shift-soon", "bill-due", "bill-late", "bill-cut", "returned", "need-critical", "absent", "doorbell"], "holdKinds": ["hired", "rejected", "absent", "fired", "promoted", "demoted"]},
+    "rules": {"weekDays": 7, "noticeLeadHours": 1, "graceHours": 1, "absencesToFire": 3, "billHour": 8, "noticeKeep": 40, "searchValidHours": 24, "idleSearchPerDay": 0.15, "dayNames": ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"], "freeWillGoes": true, "alarmLeadHours": 1, "awayMood": {"fun": 0.6}, "awayMoodMin": 0.2, "awayMoodMax": 2.0, "pickCommuteWeight": 1.0, "applyAtEmployer": true, "applyReachM": 6, "applyOpenHour": 8, "applyCloseHour": 17, "stopKinds": ["shift-soon", "bill-due", "bill-late", "bill-cut", "returned", "need-critical", "absent", "doorbell"], "holdKinds": ["hired", "rejected", "absent", "fired", "promoted", "demoted"]},
     "careers": [
       {
         "id": "escritorio", "name": "Escritório", "employerType": 2, "commuteMin": 40, "skillId": 1, "skillName": "Administração", "awayMood": {"fun": 0.9, "social": 0.3},
