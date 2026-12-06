@@ -69,7 +69,8 @@ public static class HomePlan
         }
 
         long anchor = Rhythm.AnchorMs(world, npc, nowMs);
-        if (memory.Days.TryGetValue(anchor, out var cached)) return cached;
+        long dayKey = anchor == nowMs ? long.MinValue + nowMs / DayMs(world) : anchor; // sem acordar visto o dia parte de agora: a chave é o dia (senão cada olhada, em outro "agora", errava o cache e refazia as janelas)
+        if (memory.Days.TryGetValue(dayKey, out var cached)) return cached;
         if (memory.Days.Count > 6) memory.Days.Clear();
         var windows = new (long From, long To)[plan.Habits.Count];
         long day = anchor / DayMs(world);
@@ -96,7 +97,7 @@ public static class HomePlan
             windows[i] = (from, from + (long)(habit.SpanMin * 60_000));
         }
 
-        return memory.Days[anchor] = windows;
+        return memory.Days[dayKey] = windows;
     }
 
     /// <summary>A janela do hábito para esta pessoa no dia dela que vale em <paramref name="nowMs"/>, em ms do mundo.</summary>
@@ -701,6 +702,10 @@ public static class HomePlan
         if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
         var partner = goals.HelpShare > 0 ? HelpingSpouse(world, npc) : null; // #279: o cônjuge em casa ajuda (o mesmo caminho do jogador: HelpWith)
         long helpAvailable = partner is null ? 0 : (long)Math.Floor(partner.Wallet.Amount * goals.HelpShare);
+        var seen = ReviewCache.GetOrCreateValue(home);
+        var print = (day, npc.Id.Value, npc.Wallet.Amount, helpAvailable, home.Edit?.Version ?? -1, home.Edit?.Parcels?.Count ?? 0, saving?.Goal, saving?.Price ?? 0);
+        if (seen.Print == print) return did; // já olhei os desejos neste dia dela com este dinheiro e esta casa e não saiu compra (o sorteio é semeado por casa, meta e dia): só olha de novo se o dinheiro ou a casa mudou
+        seen.Print = null;
         for (int gi = 0; gi < goals.Items.Count; gi++)
         {
             var goal = goals.Items[gi];
@@ -756,6 +761,7 @@ public static class HomePlan
             return true;
         }
 
+        seen.Print = print;
         return did;
     }
 
@@ -766,6 +772,14 @@ public static class HomePlan
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, RoomMemory> RoomCache = new();
+
+    private sealed class ReviewMemory
+    {
+        public (long Day, long Npc, long Wallet, long Help, int Version, int Parcels, string? Saving, long Price)? Print;
+    }
+
+    /// <summary>A última olhada dos desejos da casa que não comprou nada (só desempenho: refazer a conta com o mesmo dinheiro, a mesma casa e o mesmo dia dela dá o mesmo resultado, o sorteio é semeado).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, ReviewMemory> ReviewCache = new();
 
     /// <summary>A casa tem onde pôr a peça do desejo (<c>HomeFit.Nearest</c> não nulo)? Conta pura da planta e das peças: a resposta só muda quando a casa muda (<c>HomeEdit.Version</c>), então vale por casa, peça e cômodo até lá (#281: o olhar das compras agora vale por horas e a busca varre a casa inteira). Não entra no snapshot nem no hash.</summary>
     private static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
