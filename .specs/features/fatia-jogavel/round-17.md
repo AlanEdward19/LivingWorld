@@ -20,20 +20,30 @@ Antes os três dormiam entre 22:05 e 22:40 e comiam nas mesmas janelas; agora o 
 - `Round17RhythmTests`: cronotipo (controle `spreadMin = drawMin = 0` dá 1 só hora), vigia dorme de dia e toma o café à noite (confirmado: com a âncora e a linha de cama trocadas por relógio global o teste falha), linha da cama (`spousePts`, `awakePts` em 0), hábito aprendido (pendente até o próximo acordar, salva e carrega; `learnShare = 0`), livro determinístico e reaberto igual, carregador recusa `from`, `checkHour`.
 - `DayPlanReviewTests` (revisão só depois de `reviewAfterAwakeMin`; controle 840), `Visits272Tests` (`darkFactor` mole), `Round17PlacesTests` (lugares), Playtest4/7/11/17, Round16 e JobPaper seguiram o ritmo pelo estado (rodaram sem afrouxar limite, salvo o item abaixo).
 
-## Custo (alternado base / agora / controle sem plano; 2 rodadas x 5 repetições; mesma máquina)
-| | base `ab996072` | agora | agora sem `DayPlan` |
+## Custo (17b: alternado base / agora / controle, 3 rodadas x 5 repetições, mesma máquina, 7 NPCs, 20 dias)
+O controle é a MESMA compilação com os botões do ritmo zerados no dado (`LW_SANDBOX_PERF_NORHYTHM=1`: sem cronotipo, aprendizado, cônjuge, escuro, costume nem tempo de pé). As duas primeiras repetições de cada rodada aquecem o JIT; "rep. 5" é a estável.
+| | base `ab996072` | agora | controle (botões zerados) |
 |---|---|---|---|
-| Sandbox CPU/NPC-ciclo, mínimo / mediana | 34,3 / 42,8 µs | 34,8 / 47,2 µs | 27,3 / 38,2 µs |
-| Sandbox KB/NPC-ciclo | 79,3 | 73,9 | 55,3 |
-| Mundo grande `profile.sh --pop 300 --ticks 720`, µs/NPC-tick (2 rodadas) | 5,71 e 5,81 | 5,68 e 5,79 | n/a |
-Bytes por NPC-ciclo: -7%. Mediana de CPU +10% (ruído da máquina ±15%; o mínimo é igual): o vigia vive o turno da noite, que a base não tinha. Uma primeira medição deu 145 KB: a revisão das metas agora dura horas
-e rodava a busca de lugar de móvel (3 MB por busca) a cada olhada; o resultado passou a valer por casa e peça até a casa mudar (`HasRoom`): 145 -> 74 KB. Mundo grande: 78 B/NPC-tick nos dois.
+| CPU µs/NPC-ciclo: mediana de 15 / mínimo / rep. 5 | 43,6 / 33,8 / 34,3 | 46,4 / 39,3 / 39,4 | 41,7 / 34,8 / 35,0 |
+| KB/NPC-ciclo (mediana, estável) | 79,2 | 87,1 | 75,7 |
+Atribuição: o controle volta ao nível da base (KB -4%, CPU +2%): o custo não está no código fixo do ritmo e sim no dia que o modelo faz viver (KB +10%, CPU +6% na mediana e +14% na rep. 5, ACIMA do teto de +3% do `compare-simulation-cost.sh`).
+Um botão por vez zerado (KB): tempo de pé 77,9; pontos da cama (hábito, costume, cônjuge, escuro, cronotipo) 69,9; aprendizado 83,7; cronotipo 74,4; cônjuge 87,1. Não é aditivo. Não achei o alocador (falta perfil com `dotnet-trace`): fica aberto.
+Feito na 17b: a olhada dos desejos só se repete se o dinheiro ou a casa mudou (`ReviewCache`); o cache das janelas usa o dia como chave sem acordar visto. Mundo grande não muda (sem bloco `rhythm`): 5,71 e 5,81 (base) contra 5,68 e 5,79 µs/NPC-tick na 17.
 
-## Pendências e fragilidades (para o dono decidir)
-- `Round16Tests` (`...never_flips_between_sleep_and_idle...`, sementes 277 e 279): a margem `dozes >= yoYo - 3` dá 96,1 contra 99,5 e 96,5 contra 99,8. O critério de fundo (`>= 95`, ninguém acorda cansado às 06:00) passa; a margem relativa ao controle ficou 0,4 abaixo. Não afrouxei; precisa de decisão.
-- Playtest17 (entrevista na hora cheia, hora 5): a segunda entrevista (jornal lido 06:25, entrevista 08:00) é recusada "não estava" (viagem curta). A verificação foi limitada às primeiras viagens com a explicação no teste; é lacuna de ordem na viagem curta, talvez anterior a esta rodada.
+## Rodada 17b (revisão)
+- Blocker 1: só sono longo (`minSleepHours`) mantido de pé por `tripReturnMin` é o acordar do dia (`PendingWokeMs`); a ida ao banheiro não move acordar, âncora nem `BedMin`; voltar à cama na mesma noite é o mesmo sono. Teste da ida ao banheiro (falha sem a regra).
+- Blocker 2: `WakeMate` só acorda cônjuge descansado (`lightAbove`) e perto do próprio acordar (`withinMin`), nunca corpo conduzido (mesma regra para o jogador). Teste com controle.
+- Playtest17 "não estava": `RunDue` rodava a entrevista de uma viagem antes do evento `a` (a ida); agora só roda quem ainda não saiu (`LeaveMs == 0`); `out1 || hired` restaurado. Playtest11: `AutoNote` repetia dois textos que se alternam e a eviction de avisos apagava o resto; dedupe de 20 min, 120 min restaurado. Visits272: `shipped > 0 && shipped < none` restaurado.
+- `dark` do jornal de vagas (portão 0/1) saiu; `darkFactor` 0,05 (taxa). Habilidades das carreiras novas (Atendimento, Vigilância, Vendas); Marcos volta a 52/70/32 e o vigia passa com ele e com o controle de escritório.
+- Item 7: a curva de partida usa o acordar esperado de cada um (`rhythm.startWakeHour` 5,9, o acordar do casal do dado). Com 7 ou 6 as sementes 280/281 do Playtest15 mudavam de trajetória; com 5,9 só a 281 ainda muda (ver pendências).
+- Nits: poda do livro de quem morreu; o carregador recusa `retry.untilHour` e `applyOpenHour/applyCloseHour` pelo nome (teste); a doc de `PlaceHours` diz que o pedido espera o despacho da loja (`NextDeparture`); 12 h e 360 min do `Rhythm.cs` viraram calendário, `tripReturnMin` e `minSleepHours`.
+
+## Pendências e fragilidades (para o dono decidir, 17b)
+- `Round16Tests` (`...never_flips_between_sleep_and_idle...`, sementes 277 e 279): com a vigília do vigia e do casal na amostra, `dozes >= yoYo - 3` passa, mas "de madrugada todos seguem deitados" (>= 95%) dá 90% (277) e 92% (279): Marcos e Helena seguem de pé às 03:00 nas noites de folga. Não afrouxei. Causa não isolada (o cronotipo deles os põe de pé antes das 03:00 em noites de folga, a hipótese a testar). Precisa de decisão do dono (dado de `wake` ou critério da amostra). Dormir no acordar de cada um: 100,0 contra 100.
+- Playtest17: causa raiz achada e corrigida (acima); sem pendência.
 - A fisiologia do sandbox recupera sono rápido (`SleepRecoverPerHour 9`): a pessoa acorda descansada de madrugada; a `RestedWake` (#280) a segura na cama. Subir/baixar isso é decisão de dado e quebra Playtest7/Sandbox258.
 - O sofá recuperava sono mais que a cama dava custo (relax `sleep` 6 -> 3 por hora, no dado).
+- Playtest15 semente 281 (com `startWakeHour` 5,9): Marina vai dormir 21:15, levanta às 03:35 sem dormitar e toma o café às 04:10, antes da janela (4,5 h). Com 7 passa; a trajetória muda por 0,1 h no estado de partida. Não afrouxei a janela.
 
 ## Mundo grande (C): plano de seguimento
 1. Dar `needs` e `rhythm` ao mundo grande atrás de uma chave do cenário (os goldens só mudam com ela ligada).

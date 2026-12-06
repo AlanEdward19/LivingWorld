@@ -28,6 +28,11 @@ dormia, comia e visitava nas mesmas horas; o vizinho de plantão noturno não ex
    acordar), então as janelas de um ciclo são constantes e refeitas depois de salvar e carregar dão o mesmo.
 5. **Sem retrocompatibilidade**: `bedtime.fromHour/toHour/sleepBelow`, `pastimes.from/to`, `visits.fromHour/toHour`, `retry.untilHour`, `goals.checkHour/windowHours`, `habits.from/to`,
    `applyOpenHour/applyCloseHour` e `delivery.openHour/closeHour` são recusados pelo carregador com o caminho do campo (mundos antigos são descartáveis).
+6. **Emenda da revisão (17b)**: (a) só um sono LONGO (`minSleepHours`) que a pessoa mantém de pé por `tripReturnMin` é o acordar do dia; a ida ao banheiro de madrugada não move acordar, âncora nem hora de deitar, e voltar à cama na mesma noite é o mesmo sono;
+   (b) `WakeMate` acorda só quem está descansado (`spouse.lightAbove`) e perto do próprio acordar (`spouse.withinMin`), e nunca um corpo conduzido (a mesma regra vale para o jogador: quem conduz decide quando levantar);
+   (c) a cláusula `dark` do jornal de vagas era portão 0/1 e saiu; a visita no escuro é taxa (`darkFactor` 0,05) e a corrida do horário é do lugar; (d) o acordar aprendido usa o caminho curto de 12 h e ignora desvios acima de `maxLearnMin` (turno, susto);
+   (e) a curva de partida das necessidades é lida pelo acordar esperado de cada um (`rhythm.startWakeHour`, o acordar para o qual a curva foi desenhada), não pelo relógio; (f) o livro de ritmo de quem morreu é podado à meia-noite;
+   (g) o pedido da compra não espera a loja abrir; o que espera é o despacho dele (`HomeFreight.NextDeparture`); a olhada dos desejos só se repete se o dinheiro ou a casa mudou.
 
 ## Consequências
 - Dois vizinhos de cronotipo e emprego diferentes têm dias visivelmente diferentes; o plantão noturno dorme de dia e come no ritmo dele; o casal ainda deita, acorda e come junto quando cabe.
