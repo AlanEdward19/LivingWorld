@@ -293,6 +293,7 @@ public sealed class Npc
     /// <summary>Troca a taxa de decaimento da sede (custo basal de poder manifesto, AD-156) a partir de <paramref name="tick"/>.</summary>
     public void SetThirstDecayRate(double ratePerHour, long tick)
     {
+        if (SleepRestRate > 0 && SleepThirstFactor is > 0 and < 1) ratePerHour *= SleepThirstFactor; // #279 (P1-b): a taxa pedida é a de vigília; dormindo, vale com o fator do sono (ao acordar divide por ele e volta a ela)
         if (ThirstNeed.DecayRatePerHour == ratePerHour) return;
         ThirstNeed = ThirstNeed.WithDecayRate(ratePerHour, tick);
         TouchCanonical();
@@ -523,6 +524,7 @@ public sealed class Npc
     /// <summary>Troca a taxa de decaimento da fome (lactação gasta mais comida) a partir de <paramref name="tick"/>.</summary>
     public void SetHungerDecayRate(double ratePerHour, long tick)
     {
+        if (SleepRestRate > 0 && SleepHungerFactor is > 0 and < 1) ratePerHour *= SleepHungerFactor; // #279 (P1-b): idem a sede
         if (HungerNeed.DecayRatePerHour == ratePerHour) return;
         HungerNeed = HungerNeed.WithDecayRate(ratePerHour, tick);
         TouchCanonical();
@@ -599,10 +601,12 @@ public sealed class Npc
         long travelLegEndMs = 0, CellCoord? travelLegTo = null, long? arrivedAtTick = null,
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
-        LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0)
+        LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0)
     {
         SleepRecoverPerHour = sleepRecoverPerHour;
         SleepRestRate = sleepRestRate;
+        SleepHungerFactor = sleepHungerFactor;
+        SleepThirstFactor = sleepThirstFactor;
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name não pode ser vazio", nameof(name));
         if (health is < 0 or > 100)
@@ -877,6 +881,22 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double SleepRecoverPerHour { get; private set; }
 
+    /// <summary>#279 (P2.6): o metabolismo do sono: enquanto dorme, a fome e a sede caem neste fator da taxa de sempre (0 = sem mudança; o cenário diz, <c>SleepHungerFactor</c>/<c>SleepThirstFactor</c>). Ao acordar a taxa volta (divide pelo mesmo fator).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepHungerFactor { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepThirstFactor { get; private set; }
+
+    /// <summary>#279 (P1-b): a taxa de queda de <paramref name="need"/> (<c>hunger</c>/<c>thirst</c>) de vigília: a de agora, sem o fator do sono se a pessoa dorme. Quem projeta o que cai fora de casa (turno, antecipação) usa esta, não a de agora.</summary>
+    public double AwakeDecayRate(string need, double currentRate) => SleepRestRate > 0 ? need switch
+    {
+        "hunger" when SleepHungerFactor is > 0 and < 1 => currentRate / SleepHungerFactor,
+        "thirst" when SleepThirstFactor is > 0 and < 1 => currentRate / SleepThirstFactor,
+        "sleep" => SleepRestRate,
+        _ => currentRate,
+    } : currentRate;
+
     /// <summary>#270: a taxa de queda do sono guardada enquanto ele sobe (dormindo); volta quando a pessoa acorda. 0 fora do sono.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double SleepRestRate { get; private set; }
@@ -894,11 +914,15 @@ public sealed class Npc
             SleepRestRate = SleepNeed.DecayRatePerHour;
             SleepNeed = SleepNeed.WithDecayRateAtMs(-SleepRecoverPerHour * _sleepFactor, ms);
             _sleepFactor = 1;
+            if (SleepHungerFactor is > 0 and < 1) HungerNeed = HungerNeed.WithDecayRateAtMs(HungerNeed.DecayRatePerHour * SleepHungerFactor, ms);
+            if (SleepThirstFactor is > 0 and < 1) ThirstNeed = ThirstNeed.WithDecayRateAtMs(ThirstNeed.DecayRatePerHour * SleepThirstFactor, ms);
         }
         else if (!sleeping && SleepNeed.DecayRatePerHour < 0)
         {
             SleepNeed = SleepNeed.WithDecayRateAtMs(SleepRestRate, ms);
             SleepRestRate = 0;
+            if (SleepHungerFactor is > 0 and < 1) HungerNeed = HungerNeed.WithDecayRateAtMs(HungerNeed.DecayRatePerHour / SleepHungerFactor, ms);
+            if (SleepThirstFactor is > 0 and < 1) ThirstNeed = ThirstNeed.WithDecayRateAtMs(ThirstNeed.DecayRatePerHour / SleepThirstFactor, ms);
         }
     }
 
@@ -906,6 +930,8 @@ public sealed class Npc
     {
         SleepRecoverPerHour = rules.SleepRecoverPerHour;
         SleepRestRate = 0;
+        SleepHungerFactor = rules.SleepHungerFactor;
+        SleepThirstFactor = rules.SleepThirstFactor;
         HungerNeed = HungerNeed.WithDecayRate(rules.HungerDecayPerHour, tick);
         ThirstNeed = ThirstNeed.WithDecayRate(rules.ThirstDecayPerHour, tick);
         SleepNeed = SleepNeed.WithDecayRate(rules.SleepDecayPerHour, tick);

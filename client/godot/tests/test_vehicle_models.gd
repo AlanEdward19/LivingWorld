@@ -74,32 +74,13 @@ func test_two_cars_share_every_mesh_and_material() -> void:
 	second.free()
 
 
-## Um lote de casa: a casa ocupa as células (0..6, 0..5); a porta dá para o sul e a soleira é (3,6); o carro para na vaga a duas células da porta, (3,7).
-func _lot_blocked(cell: Vector2i) -> bool:
-	return cell.x >= 0 and cell.x <= 6 and cell.y >= 0 and cell.y <= 5
-
-
-func test_a_parked_car_never_covers_a_house_cell_and_lies_along_the_facade() -> void:
+func test_a_parked_car_takes_its_heading_from_the_engine_and_never_invents_one() -> void:
 	var data := _car()
-	var park := Vector2(3.5, 7.5)
-	var heading := VehicleModels.parked_heading(data, park, [Vector2(3.5, 6.5)], 0.4, _lot_blocked)
-	eq(VehicleModels.blocked_cells(data, park, heading, _lot_blocked), 0, "o carro parado não cobre célula de casa")
-	check(absf(sin(heading)) < 0.01, "de lado para a porta: a frente do carro vai pelo eixo da fachada (giro %.2f)" % heading)
-	var half := VehicleModels.half_extent_units(data, heading)
-	check(park.y - half.y > 6.0, "a ponta do carro fica fora da casa e da soleira: %.2f > 6" % (park.y - half.y))
-	check(half.x * 2.0 * Grid.cell_meters >= 4.19 and half.y * 2.0 * Grid.cell_meters >= 1.79, "e tem o tamanho real: %s" % str(half * 2.0 * Grid.cell_meters))
-
-
-func test_in_a_narrow_alley_the_car_turns_to_run_along_it_instead_of_across_the_houses() -> void:
-	var data := _car()
-	# duas casas com um beco de 2 células entre elas (x = 3 e 4), a porta da casa de baixo dá para o beco
-	var alley := func(cell: Vector2i) -> bool: return (cell.x <= 2 or cell.x >= 5) and cell.y >= 0 and cell.y <= 12
-	var park := Vector2(4.0, 6.5)
-	var heading := VehicleModels.parked_heading(data, park, [Vector2(4.0, 5.5)], 0.0, alley)
-	eq(VehicleModels.blocked_cells(data, park, heading, alley), 0, "o carro no beco não cobre célula de casa")
-	check(absf(cos(heading)) < 0.01, "o carro corre ao longo do beco (eixo z): giro %.2f" % heading)
-	var across := VehicleModels.blocked_cells(data, park, 0.0, alley)
-	check(across > 0, "de través ele atravessaria as casas (%d células)" % across)
+	eq(VehicleModels.heading_from_engine(data, 0.7), 0.7, "sem rumo do motor o cliente não inventa: fica como está")
+	var along_x := data.merged({"heading": {"x": 1, "y": 0}})
+	check(absf(VehicleModels.heading_from_engine(along_x, 0.7)) < 0.001, "o motor diz eixo x: giro 0")
+	var along_z := data.merged({"heading": {"x": 0, "y": 1}})
+	check(absf(absf(VehicleModels.heading_from_engine(along_z, 0.0)) - PI / 2.0) < 0.001, "o motor diz eixo y: giro de 90 graus")
 
 
 func test_the_layer_builds_the_scenario_car_once_and_settles_its_heading_when_parked() -> void:
@@ -108,15 +89,14 @@ func test_the_layer_builds_the_scenario_car_once_and_settles_its_heading_when_pa
 	var holder := Node3D.new()
 	tree.root.add_child(holder)
 	holder.add_child(layer)
-	layer.buildings_of = func() -> Dictionary: return {1: {"cell": Vector2i(0, 0), "footprint": [{"cell": Vector2i(0, 0)}, {"cell": Vector2i(1, 0)}]}}
-	var haul := {"couriers": [], "car": data.merged({"driving": false, "driver": 0}), "parcels": [], "homeFront": {"x": 8, "y": 11}}
+	var haul := {"couriers": [], "car": data.merged({"driving": false, "driver": 0, "heading": {"x": 0, "y": 1}}), "parcels": [], "homeFront": {"x": 8, "y": 11}}
 	layer.apply({"haul": haul})
 	check(layer.car != null and layer.car.get_child_count() == 1, "um corpo com as peças do modelo")
 	var first = layer.car
 	layer.apply({"haul": haul})
 	check(layer.car == first, "o mesmo dado não refaz o carro")
 	layer._step_car()
-	check(layer.car.has_meta("parked"), "parado, o giro é calculado uma vez")
+	check(layer.car.has_meta("parked") and absf(absf(float(layer.car.get_meta("parked"))) - PI / 2.0) < 0.001, "parado, o giro é o que o motor deu")
 	layer.apply({"haul": {"couriers": [], "car": data.merged({"driving": false, "driver": 0, "color": "334455"}, true), "parcels": []}})
 	check(layer.car != first, "outra cor do motor refaz o carro")
 	holder.queue_free()

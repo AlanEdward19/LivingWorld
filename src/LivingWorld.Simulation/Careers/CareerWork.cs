@@ -24,7 +24,8 @@ public static class CareerWork
 
     public static CareerCatalog? CatalogOf(WorldState world) => world.ObjectCatalog?.Careers;
 
-    public static bool IsAway(WorldState world, Npc npc) => world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 };
+    public static bool IsAway(WorldState world, Npc npc) =>
+        world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }); // no turno ou na viagem da candidatura
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
@@ -248,6 +249,70 @@ public static class CareerWork
         job.AwayAppliedMs = to;
     }
 
+    /// <summary>#279: o turno comum que acaba (ou recomeça) fora da hora cheia paga o pedaço que a hora cheia não viu: quem sai do <c>Work</c> às 17:30 recebe a última meia hora e as pausas que caíram nela (a hora cheia só paga quem ainda trabalha).</summary>
+    public static void ClosePlain(WorldState world, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world)?.Plain is { } plain && world.ObjectCatalog?.Needs is not null) ApplyPlain(world, npc, plain, nowMs);
+    }
+
+    /// <summary>#279: o turno de quem trabalha sem carreira (o <c>Work</c> da rotina do motor, com empregador mas sem <see cref="CareerJob"/>) tem a vida do dado <c>Careers.plainShift</c>: hora a hora (o sistema roda na hora cheia) os
+    /// <c>AwayEffects</c> da última hora de trabalho e as pausas cujo instante (a chegada ao posto + <c>AfterHours</c>) caiu nela. O turno é a ação <c>Work</c> em curso (<see cref="Npc.ActionStartedAtMs"/>); quem não a fez
+    /// uma hora inteira recebe só o que fez. Só quem tem catálogo de necessidades (o sandbox) paga.</summary>
+    public static void ApplyPlain(WorldState world, Npc npc, PlainShift plain, long nowMs)
+    {
+        if (npc.CurrentAction != ActionType.Work || npc.Employer is null || npc.ExtraNeeds is null || world.Careers?.JobOf(npc.Id.Value) is not null) return;
+        long start = npc.ActionStartedAtMs, boundary = Math.Max(Math.Max(nowMs - 1, 0) / WorldMillis.PerHour * WorldMillis.PerHour, world.Careers?.PlainPaidUntil(npc.Id.Value) ?? 0), from = Math.Max(boundary, start); // a última hora cheia já paga: no instante da hora cheia, a hora inteira que acaba; fora dele, o pedaço desde a hora cheia; o que já foi pago (o fim do turno e a hora cheia no mesmo instante) não se paga de novo
+        if (nowMs <= from) return;
+        world.CareersLedger().SetPlainPaid(npc.Id.Value, nowMs); // só quando há o que pagar (a linha acima já saiu se o pedaço é vazio)
+        world.CareersChanged();
+        double hours = (nowMs - from) / (double)WorldMillis.PerHour;
+        foreach (var effect in plain.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
+        foreach (var pause in plain.Breaks)
+        {
+            long at = start + (long)(pause.AfterHours * WorldMillis.PerHour);
+            if (at <= boundary || at > nowMs) continue;
+            foreach (var gain in pause.Gains)
+            {
+                HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);
+                if (gain.Amount > 0) HomePlan.NoteServed(world, npc, gain.Need, Math.Min(at, nowMs)); // o almoço do turno também vale como "já almocei hoje"
+            }
+        }
+    }
+
+    /// <summary>#279: o próximo turno de quem trabalha sem carreira, a partir de agora, em casa: o começo do próximo trecho de <c>Work</c> da rotina (profissão e fase da vida) e a hora de sair (o começo menos a ida em horas, a mesma do motor).
+    /// Nulo sem <c>plainShift</c> no dado, sem emprego, com carreira, fora de casa ou já no turno. Conta pura do momento, sem memória.</summary>
+    internal static (long Start, long Leave)? NextPlainShift(WorldState world, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world)?.Plain is null || npc.Employer is null || npc.ExtraNeeds is null || world.Careers?.JobOf(npc.Id.Value) is not null) return null;
+        if (npc.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work || !CriticalNeeds.AtHomeNow(world, npc)) return null;
+        var catalog = world.ActionCatalog;
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+        int perDay = world.Calendar.HoursPerDay;
+        long hour = nowMs / WorldMillis.PerHour;
+        for (int k = 0; k <= perDay; k++)
+        {
+            long t = hour + k;
+            if (t * WorldMillis.PerHour < nowMs) continue;
+            if (Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)(t % perDay), perDay) != ActionType.Work
+                || Behavior.Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)((t + perDay - 1) % perDay), perDay) == ActionType.Work) continue;
+            long lead = Behavior.Decision.BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work);
+            return (t * WorldMillis.PerHour, (t - lead) * WorldMillis.PerHour);
+        }
+
+        return null;
+    }
+
+    /// <summary>#279: quantas horas dura o turno comum que começa em <paramref name="startMs"/> (o trecho da rotina, limitado pela duração máxima de <c>Work</c> do cenário).</summary>
+    internal static double PlainShiftHours(WorldState world, Npc npc, long startMs)
+    {
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+        int perDay = world.Calendar.HoursPerDay;
+        int span = Behavior.Needs.RoutineBoundaries.HoursUntilChange(world.ActionCatalog, profession, stage, (int)(startMs / WorldMillis.PerHour % perDay), perDay);
+        return Math.Min(span, ObjectUse.DurationHours(world, npc, ActionType.Work, world.ActionCatalog));
+    }
+
     /// <summary>O fim do turno: o corpo volta à soleira de casa, o turno dá o que o nível diz (refeição, café), o desempenho conta (promoção, rebaixamento, demissão),
     /// a habilidade pratica e o empregador paga as horas trabalhadas.</summary>
     public static void Return(WorldState world, TickContext ctx, Npc npc, long nowMs)
@@ -421,13 +486,22 @@ public static class CareerWork
 
     // ---- procurar emprego ---------------------------------------------------------------------------------------------------------------------------------------------
 
+    /// <summary>A pessoa está na idade de trabalhar (<c>Careers.rules.minWorkAgeYears</c>..<c>maxWorkAgeYears</c>)? Uma regra só: a procura ociosa, o passatempo do jornal, as vagas e a candidatura leem a mesma.</summary>
+    public static bool WorkingAge(WorldState world, CareerCatalog catalog, Npc npc)
+    {
+        int age = npc.AgeYears(world.CurrentDate);
+        return age >= catalog.Rules.MinWorkAgeYears && age <= catalog.Rules.MaxWorkAgeYears;
+    }
+
+    public static bool WorkingAge(WorldState world, Npc npc) => CatalogOf(world) is { } catalog && WorkingAge(world, catalog, npc);
+
     public sealed record Vacancy(CareerDef Career, Workplace Employer, int Free, CareerLevel Entry, double Chance);
 
     /// <summary>As vagas reais do mundo para a pessoa: empregadores vivos (com caixa para pagar o turno) do tipo que a carreira pede e com lugar livre no livro.</summary>
     public static IReadOnlyList<Vacancy> Vacancies(WorldState world, Npc npc)
     {
         var list = new List<Vacancy>();
-        if (CatalogOf(world) is not { } catalog || npc.Household is null) return list;
+        if (CatalogOf(world) is not { } catalog || npc.Household is null || !WorkingAge(world, catalog, npc)) return list; // quem não está na idade de trabalhar (dado) não tem vaga: nem procura, nem se candidata, nem é chamado
         var ledger = world.Careers;
         foreach (var def in catalog.Careers)
         {
@@ -451,9 +525,9 @@ public static class CareerWork
     {
         if (CatalogOf(world) is not { } catalog) return;
         var ledger = world.CareersLedger();
+        var before = ledger.SearchOf(npc.Id.Value); // #279: reler o jornal não apaga a candidatura que já está a caminho
         ledger.Searches.RemoveAll(s => s.Npc == npc.Id.Value);
-        ledger.Searches.Add(new JobSearched { Npc = npc.Id.Value, AtMs = nowMs });
-        ledger.Searches.Sort((a, b) => a.Npc.CompareTo(b.Npc));
+        ledger.AddSearch(new JobSearched { Npc = npc.Id.Value, AtMs = nowMs, PendingCareer = before?.PendingCareer, PendingEmployer = before?.PendingEmployer ?? 0, InterviewAtMs = before?.InterviewAtMs ?? 0, LeaveMs = before?.LeaveMs ?? 0, BackMs = before?.BackMs ?? 0, Out = before?.Out ?? false }); // reler o jornal no meio da viagem não a apaga
         var found = Vacancies(world, npc);
         string text = ledger.JobOf(npc.Id.Value) is not null ? "Você já tem emprego; as vagas ficam para consulta."
             : found.Count == 0 ? "Nenhuma vaga aberta agora."
@@ -464,6 +538,113 @@ public static class CareerWork
 
     public static bool SearchIsValid(WorldState world, CareerCatalog catalog, Npc npc, long nowMs) =>
         world.Careers?.SearchOf(npc.Id.Value) is { } s && nowMs - s.AtMs <= catalog.Rules.SearchValidHours * (long)WorldMillis.PerHour;
+
+    /// <summary>#279 (P1-a): a vaga que a pessoa escolhe entre as abertas, pelo que importa a ela: o ganho esperado por dia (salário × horas do turno × a chance que a habilidade dá) dividido por 1 + <c>pickCommuteWeight</c> × horas de ida
+    /// (a distância até o empregador). Empate: o empregador de menor id. Nulo sem vaga.</summary>
+    public static Vacancy? BestVacancy(WorldState world, Npc npc, IReadOnlyList<Vacancy> list)
+    {
+        if (CatalogOf(world) is not { } catalog) return null;
+        Vacancy? best = null;
+        double bestScore = double.MinValue;
+        foreach (var v in list)
+        {
+            double hours = CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value) / (double)WorldMillis.PerHour;
+            double score = v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * hours);
+            if (score > bestScore) (best, bestScore) = (v, score);
+        }
+
+        return best;
+    }
+
+    /// <summary>#279 (P1-a): quem decide sozinho (passatempo, procura ociosa) se candidata pelo MESMO caminho do jogador. Se o cenário pede estar no empregador (<c>applyAtEmployer</c>) o corpo conduzido anda até lá
+    /// (<see cref="BeginApply"/>) e o que ninguém conduz leva o mesmo tempo de ida (<see cref="CommuteMsOf"/>) e só é atendido no horário do empregador: a entrevista fica marcada para o primeiro instante depois da ida em que ele atende
+    /// (<see cref="RunInterview"/>). Sem a regra, a candidatura corre na hora.</summary>
+    public static void Pursue(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not null || BestVacancy(world, npc, Vacancies(world, npc)) is not { } vacancy) return;
+        var rules = catalog.Rules;
+        if (!rules.ApplyAtEmployer) { Apply(world, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs); return; }
+        if (npc.ControllerId is not null) { BeginApply(world, ctx, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs); return; }
+        if (world.Careers?.SearchOf(npc.Id.Value) is not { } search || search.InterviewAtMs > 0 || npc.CurrentAction == ActionType.Sleep) return;
+        long commute = CommuteMsOf(world, npc, vacancy.Career, vacancy.Employer.Id.Value);
+        long at = nowMs + commute;
+        int hour = HourOfDay(world, at);
+        if (hour < rules.ApplyOpenHour || hour >= rules.ApplyCloseHour)
+        {
+            at = DayOf(world, at) * DayMs(world) + rules.ApplyOpenHour * (long)WorldMillis.PerHour;
+            if (hour >= rules.ApplyOpenHour) at += DayMs(world);
+        }
+
+        search.PendingCareer = vacancy.Career.Id;
+        search.PendingEmployer = vacancy.Employer.Id.Value;
+        search.InterviewAtMs = at;
+        search.LeaveMs = Math.Max(nowMs, at - commute); // o corpo sai a tempo de chegar na hora (a mesma ida do turno) e volta pelo mesmo caminho
+        search.BackMs = at + commute;
+        ctx.ScheduleEventAtMs(search.LeaveMs, CareerSystem.SystemName, $"a|{npc.Id.Value}|{search.LeaveMs}");
+        ctx.ScheduleEventAtMs(at, CareerSystem.SystemName, $"i|{npc.Id.Value}|{at}");
+        ctx.ScheduleEventAtMs(search.BackMs, CareerSystem.SystemName, $"b|{npc.Id.Value}|{search.BackMs}");
+        world.CareersChanged();
+    }
+
+    /// <summary>#279 (15c): chegou a hora de ir à candidatura: o corpo que ninguém conduz para o que fazia, sai de casa e fica no empregador (fora do mapa) até a volta. Quem dorme, foi para o turno ou já tem emprego perde a vez.</summary>
+    internal static void LeaveToApply(WorldState world, TickContext ctx, Npc npc, long leaveMs)
+    {
+        if (world.Careers?.SearchOf(npc.Id.Value) is not { PendingCareer: not null } search || search.LeaveMs != leaveMs || search.Out) return;
+        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
+        {
+            CancelTrip(world, search);
+            return;
+        }
+
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (npc.BodyTask is not null || npc.UseQueue is { Count: > 0 })
+        {
+            if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc);
+            if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
+            npc.SetBodyTask(null);
+            npc.SetUseQueue(null);
+        }
+
+        npc.ExitBuilding();
+        npc.SetFine(null);
+        npc.MoveTo(ApplyCell(world, employer), ctx.CurrentTick);
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        search.Out = true;
+        world.CareersChanged();
+    }
+
+    /// <summary>A hora marcada: com o corpo no empregador a entrevista corre (<see cref="RunInterview"/>); a volta marcada traz o corpo para casa.</summary>
+    internal static void TripEvent(WorldState world, TickContext ctx, Npc npc, string kind, long atMs)
+    {
+        if (world.Careers?.SearchOf(npc.Id.Value) is not { } search) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (kind == "i" && search.InterviewAtMs == atMs)
+        {
+            RunInterview(world, search, nowMs); // a viagem sobrevive à candidatura (RunInterview a guarda)
+        }
+        else if (kind == "b" && search.BackMs == atMs)
+        {
+            bool wasOut = search.Out;
+            search.LeaveMs = search.BackMs = 0;
+            search.Out = false;
+            if (search.PendingCareer is null && search.InterviewAtMs == 0 && search.AtMs == 0) world.Careers.Searches.Remove(search); // o resto da viagem (sem busca nem candidatura) não fica no livro
+            world.CareersChanged();
+            if (!wasOut || world.Careers.JobOf(npc.Id.Value) is { ReturnMs: > 0 }) return; // contratado, o turno já o levou: a volta não o põe em casa no meio dele
+            npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+            PlayerCommands.WakeNow(world, npc);
+            EnterHome(world, ctx, npc);
+        }
+    }
+
+    private static void CancelTrip(WorldState world, JobSearched search)
+    {
+        search.PendingCareer = null;
+        search.PendingEmployer = 0;
+        search.InterviewAtMs = 0;
+        search.LeaveMs = search.BackMs = 0;
+        search.Out = false;
+        world.CareersChanged();
+    }
 
     /// <summary>Candidata-se à vaga: a chance (base + habilidade) é sorteada pelo RNG semeado do mundo; contratado entra no nível de entrada. Devolve se foi contratado e o texto (o motivo, se não).</summary>
     public static Result<(bool Hired, string Note)> Apply(WorldState world, Npc npc, string careerId, long workplaceId, long nowMs)
@@ -545,6 +726,16 @@ public static class CareerWork
     /// <summary>#246 (5º teste, AD-237): chegou a hora da entrevista marcada. Quem está no empregador faz a candidatura agora (contratado ou recusado com a chance); quem não está perde a vez e o aviso diz.</summary>
     public static void RunInterview(WorldState world, JobSearched search, long nowMs)
     {
+        long leave = search.LeaveMs, back = search.BackMs;
+        bool wasOut = search.Out;
+        long npcId = search.Npc;
+        RunInterviewCore(world, search, nowMs);
+        if (back > 0 && world.Careers?.SearchOf(npcId) is null) // a candidatura apagou a busca (contratado ou recusado): a viagem segue até a volta marcada, venha a entrevista antes ou na hora cheia
+            world.CareersLedger().AddSearch(new JobSearched { Npc = npcId, LeaveMs = leave, BackMs = back, Out = wasOut });
+    }
+
+    private static void RunInterviewCore(WorldState world, JobSearched search, long nowMs)
+    {
         string? careerId = search.PendingCareer;
         long workplaceId = search.PendingEmployer;
         search.InterviewAtMs = 0;
@@ -555,7 +746,7 @@ public static class CareerWork
         var ledger = world.CareersLedger();
         var vacancy = Vacancies(world, npc).FirstOrDefault(v => v.Career.Id == careerId && v.Employer.Id.Value == workplaceId);
         if (vacancy is null) { Notify(world, ledger, catalog, nowMs, npc, "rejected", "A vaga da entrevista não existe mais.", 0, null); return; }
-        if (catalog.Rules.ApplyAtEmployer && world.FineTime && !IsAtEmployer(world, catalog, npc, vacancy.Employer))
+        if (catalog.Rules.ApplyAtEmployer && world.FineTime && !IsAtEmployer(world, catalog, npc, vacancy.Employer)) // a mesma regra para o jogador e para quem o motor conduz: só a entrevista com o corpo no empregador
         {
             Notify(world, ledger, catalog, nowMs, npc, "rejected", $"Você não estava no {vacancy.Career.Name} na hora da entrevista. Procure as vagas e candidate-se de novo.", 0, null);
             return;

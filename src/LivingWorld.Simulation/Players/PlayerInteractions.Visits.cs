@@ -34,9 +34,12 @@ public static partial class PlayerInteractions
     private static Result<InteractionResult> RingDoor(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
     {
         if (world.FindBuilding(new BuildingId(offer.Id)) is not { } building) return Fail($"{PlayerCommands.NotFound} visita: prédio ausente");
-        if (PlayerTasks.Of(world, npc) is not null) return Fail($"{PlayerCommands.Conflict} visita: o corpo está ocupado");
+        bool yielding = npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }; // #279: o passatempo por vontade cede, mas só a um comando que vale
+        if (!yielding && PlayerTasks.Of(world, npc) is not null) return Fail($"{PlayerCommands.Conflict} visita: o corpo está ocupado");
         var rang = Visits.Ring(world, ctx, npc, building);
         if (!rang.IsSuccess) return Fail(rang.Error!);
+        if (yielding) LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        if (PlayerTasks.Of(world, npc) is not null) return Fail($"{PlayerCommands.Conflict} visita: o corpo está ocupado");
         if (!rang.Value.Admitted) return Result<InteractionResult>.Ok(new InteractionResult("door", offer.Id, RingVerb, 0, 0, "refused", rang.Value.Note));
         var entering = Walk(world, ctx, npc, offer with { Verbs = ["enter"] });
         return entering.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult("door", offer.Id, RingVerb, 0, 0, entering.Value!.Outcome ?? "done", rang.Value.Note)) : entering;

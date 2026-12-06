@@ -152,6 +152,18 @@ public static class MoodMechanic
         npc.SetMoods(state with { Moments = list });
     }
 
+    /// <summary>#279: o momento <paramref name="id"/> está vivo agora (de evento ainda dentro do prazo, ou de estado cuja condição vale)? Sem montar a lista de momentos (o plano pergunta a cada despertar).</summary>
+    public static bool HasMoment(WorldState world, Npc npc, string id, long ms)
+    {
+        if (CatalogOf(world) is not { } catalog) return false;
+        if (npc.Moods is { } state)
+            foreach (var m in state.Moments)
+                if (m.Id == id && m.UntilMs > ms && catalog.Moment(m.Id) is not null) return true;
+        foreach (var def in IndexOf(catalog).States)
+            if (def.Id == id && StateHolds(world, npc, def.Trigger, ms)) return true;
+        return false;
+    }
+
     /// <summary>Os momentos de agora: os de evento ainda vivos e os de estado cuja condição vale. Vazio sem catálogo.</summary>
     public static IReadOnlyList<MomentView> Moments(WorldState world, Npc npc, long ms)
     {
@@ -474,6 +486,24 @@ public static class MoodMechanic
         foreach (var id in home.Members.OrderBy(m => m.Value)) // quem, entre os da casa, gira com a hora (determinístico)
             if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } && seen++ == want) { best = id.Value + 1; break; }
         return best;
+    }
+
+    /// <summary>#279: há um desejo vivo que se cumpre por uma interação social (abraçar, elogiar, conversar)?</summary>
+    internal static bool HasSocialWish(WorldState world, Npc npc, long ms)
+    {
+        if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
+        foreach (var w in state.Wishes)
+            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && catalog.Wish(w.Id) is { Fulfill.Kind: "social" }) return true;
+        return false;
+    }
+
+    /// <summary>#279: um desejo vivo se cumpre com esta interação, com esta pessoa (ou com qualquer uma, se o desejo não tem alvo)?</summary>
+    internal static bool WishesInteraction(WorldState world, Npc npc, string interaction, long otherNpc, long ms)
+    {
+        if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
+        foreach (var w in state.Wishes)
+            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || w.Other == otherNpc + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } && f.Interaction == interaction) return true;
+        return false;
     }
 
     /// <summary>Cumpre os desejos ativos cujo critério <paramref name="matches"/> atende; <paramref name="other"/> é a pessoa do fato (0 = sem pessoa): um desejo com alvo só vale com ela.</summary>

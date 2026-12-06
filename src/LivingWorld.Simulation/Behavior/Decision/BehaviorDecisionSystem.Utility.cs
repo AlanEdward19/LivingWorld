@@ -366,7 +366,7 @@ public sealed partial class BehaviorDecisionSystem
     private static double PlannedDeficit(int need, double planLine) =>
         planLine > need ? Math.Max(SurvivalDeficit(need), NonNeedBaselineUtility + (planLine - need)) : SurvivalDeficit(need);
 
-    private static double EatUtilityOf(DecisionContext ctx, EconomyRules economy)
+    internal static double EatUtilityOf(DecisionContext ctx, EconomyRules economy)
     {
         double hungerDeficit = PlannedDeficit(ctx.Needs.Hunger, ctx.PlanHungerLine), thirstDeficit = PlannedDeficit(ctx.Needs.Thirst, ctx.PlanThirstLine);
         double deficit = Math.Max(hungerDeficit, thirstDeficit);

@@ -10,10 +10,14 @@ namespace LivingWorld.Simulation.Objects;
 public static partial class SocialInteractions
 {
     /// <summary>Quem está ao alcance de uma conversa de <paramref name="npc"/>: na mesma cidade, no mesmo andar e, dentro de um prédio, no mesmo prédio; a até 3 células.</summary>
+    [ThreadStatic] private static List<Npc>? aroundBuffer;
+
+    /// <remarks>#279 (15c): a lista é o buffer da thread, reaproveitado a cada chamada (o ranking do plano a pede a cada despertar de quem está à toa): quem chama a lê e não a guarda.</remarks>
     private static List<Npc> Around(WorldState world, Npc npc)
     {
         var at = PlayerGround.PoseOf(world, npc);
-        var near = new List<Npc>();
+        var near = aroundBuffer ??= [];
+        near.Clear();
         foreach (var o in world.AliveNpcIndex.Alive)
         {
             if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) continue;
@@ -30,16 +34,23 @@ public static partial class SocialInteractions
     /// pessoas ao alcance e as interações com <see cref="SocialInteractionDef.Initiative"/> a de maior utilidade (peso × afeto que sente × falta de companhia + um
     /// desempate do RNG do mundo) e a pede pelo mesmo <see cref="Start"/> do jogador. Pausa entre uma e outra no par (<see cref="SocialRules.CooldownMin"/>).
     /// Verdadeiro se começou uma (aceita ou recusada).</summary>
-    public static bool TryInitiate(WorldState world, TickContext ctx, Npc npc)
+    public static bool TryInitiate(WorldState world, TickContext ctx, Npc npc, bool freeWillBody = false)
     {
-        if (CatalogOf(world) is not { } catalog || npc.ControllerId is not null || !npc.IsAlive) return false;
+        if (CatalogOf(world) is not { } catalog || npc.ControllerId is not null && !freeWillBody || !npc.IsAlive) return false; // #279: o corpo do jogador com livre-arbítrio ligado também puxa conversa (o plano do dia o chama)
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, npc);
         if (Busy(world, npc, now) || npc.CurrentAction == ActionType.Sleep || !Adult(world, catalog, npc)) return false;
+        return Pick(world, ctx, npc, catalog, now) is { } pick && Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess;
+    }
+
+    /// <summary>#279 (P1-e): com quem e o quê a pessoa puxaria conversa agora (a de maior utilidade ao alcance), sem começar. O mesmo cálculo de <see cref="TryInitiate"/>: o ranking do passatempo e a iniciativa social não divergem.</summary>
+    internal static (SocialInteractionDef Def, Npc With)? Pick(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long now)
+    {
         var rules = catalog.Rules;
-        if ((HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) >= rules.InitiateBelow) return false;
+        bool lonely = (HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) < rules.InitiateBelow;
+        if (!lonely && !MoodMechanic.HasSocialWish(world, npc, now)) return null; // #279 (15c): todos agem pelo que querem (um desejo aberto de abraçar, elogiar, conversar), não só por solidão: o ranking do plano e a iniciativa leem o mesmo
         var candidates = Around(world, npc);
-        if (candidates.Count == 0) return false;
+        if (candidates.Count == 0) return null;
 
         var rng = ctx.OneShot($"social-pick-{npc.Id.Value}-{now}");
         Dictionary<string, double>? biases = null; // #262: o peso do humor por categoria, uma conta por categoria e não por par
@@ -55,13 +66,14 @@ public static partial class SocialInteractions
             {
                 if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
                 double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
-                if (level >= below || Unavailable(world, catalog, def, npc, other, now) is not null) continue;
-                double score = init.Weight * (1 + affection / 100.0) * (1 + (below - level) / Math.Max(1, below)) * Bias(world, npc, def.Category, now, ref biases) + rng.NextDouble() * 0.25; // #262: o humor muda o que ele puxa
+                bool wished = MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
+                if (level >= below && !wished || Unavailable(world, catalog, def, npc, other, now) is not null) continue;
+                double score = init.Weight * (1 + affection / 100.0) * (1 + Math.Max(0, below - level) / Math.Max(1, below)) * Bias(world, npc, def.Category, now, ref biases) * (wished ? 3 : 1) + rng.NextDouble() * 0.25; // #262: o humor muda o que ele puxa
                 if (score > bestScore) (bestScore, best, bestWith) = (score, def, other);
             }
         }
 
-        return best is not null && bestWith is not null && Start(world, ctx, npc, bestWith, best.Id).IsSuccess;
+        return best is not null && bestWith is not null ? (best, bestWith) : null;
     }
 
     private static double Bias(WorldState world, Npc npc, string category, long now, ref Dictionary<string, double>? cache)

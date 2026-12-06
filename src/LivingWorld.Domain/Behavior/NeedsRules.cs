@@ -27,6 +27,13 @@ public sealed record NeedsRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public double SleepRecoverPerHour { get; init; }
 
+    /// <summary>#279 (P2.6): o metabolismo do sono. Enquanto dorme, a fome (e a sede) caem neste fator da taxa de vigília (0 = sem mudança: o jeito antigo). Quem dorme 8 h não perde fome como quem corre 8 h.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepHungerFactor { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double SleepThirstFactor { get; init; }
+
     public const int DefaultMealTimeDeficit = 65;
 
     [System.Text.Json.Serialization.JsonIgnore]

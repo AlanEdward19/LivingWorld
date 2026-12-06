@@ -59,6 +59,10 @@ public static class Visits
         return best;
     }
 
+    /// <summary>#279: quem atende a porta da casa do visitante em <paramref name="state"/> sem ser o jogador, se há (o primeiro adulto acordado em casa que ninguém conduz).</summary>
+    private static Npc? Partner(WorldState world, VisitState state) =>
+        world.Households.FirstOrDefault(h => h.Dwelling?.Value == state.Building) is { } home ? Answerer(world, home) : null;
+
     /// <summary>O corpo que o jogador conduz nesta casa e que ouve a campainha: em casa ou a até <see cref="VisitRules.AnswerReachM"/> da porta, acordado.</summary>
     internal static Npc? PlayerHost(WorldState world, Household home, VisitRules rules)
     {
@@ -79,7 +83,7 @@ public static class Visits
     /// de ir à casa do vizinho mais convidativo (o de maior chance) que tem alguém em casa. Só no passo fino (a caminhada é em ms). Verdadeiro se saiu.</summary>
     public static bool TryDecide(WorldState world, TickContext ctx, Npc npc)
     {
-        if (RulesOf(world) is not { } rules || !world.FineTime || npc.ControllerId is not null || npc.BodyTask is not null || !npc.IsAlive || SocialInteractions.CatalogOf(world) is not { } catalog) return false;
+        if (RulesOf(world) is not { } rules || !world.FineTime || npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !npc.IsAlive || SocialInteractions.CatalogOf(world) is not { } catalog) return false;
         long now = world.CurrentDate.TotalMilliseconds;
         int hour = (int)(now / WorldMillis.PerHour % world.Calendar.HoursPerDay);
         if (hour < rules.FromHour || hour >= rules.ToHour || !Awake(world, npc, catalog) || npc.CurrentAction == ActionType.Travel) return false;
@@ -105,11 +109,32 @@ public static class Visits
 
         if (bestHome is null || bestHost is null || bestChance <= 0) return false;
         if (bestChance < 100 && ctx.OneShot($"visit-go-{npc.Id.Value}-{now}").NextDouble() * 100.0 >= bestChance) return false;
+        if (npc.BodyTask is { Auto: true }) ObjectUsage.YieldAuto(world, ctx, npc); // #279: quem decide ir ver o vizinho larga o passatempo (a TV, o sofá) que fazia por vontade própria
         Depart(world, ctx, npc, mineBuilding, mineDoor, bestHome, bestHost, now);
         return true;
     }
 
     // ---------------- intenção persistente (#277) ----------------
+
+    /// <summary>#279 (P1-f): quando a intenção ativa de visita da pessoa pode tentar de novo (nulo sem intenção): o acordar do plano, por evento.</summary>
+    internal static long? RetryAtMs(WorldState world, Npc npc, long nowMs)
+    {
+        if (RulesOf(world) is not { Retry: { } rr } || world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
+        long day = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
+        foreach (var i in list)
+        {
+            if (i.Visitor != npc.Id.Value || i.GaveUpMs != 0) continue;
+            if (i.Tries >= rr.MaxTries || nowMs - i.FirstMs > rr.MaxAgeHours * (long)WorldMillis.PerHour) return null; // vencida: não acorda ninguém por ela (quem a larga é o RetryDue, quando alguém olhar)
+            long at = Math.Max(i.LastMs + rr.AfterMin * 60_000L, nowMs);
+            return at % day / WorldMillis.PerHour >= rr.UntilHour ? null : at; // passou da hora de tentar hoje: o dia seguinte abre a janela do passatempo, que já acorda
+        }
+
+        return null;
+    }
+
+    /// <summary>#279 (P1-e): a pessoa tem uma intenção de visita que já pode tentar de novo (passou <c>AfterMin</c>)? Uma intenção já decidida vale mais que um passatempo: o plano a atende antes de sortear.</summary>
+    internal static bool RetryIsDue(WorldState world, Npc npc, long now) =>
+        RulesOf(world) is { Retry: { } rr } && RetryDue(world, npc, rr, now, (int)(now / WorldMillis.PerHour % world.Calendar.HoursPerDay)) is not null;
 
     public static VisitIntent? IntentOf(WorldState world, long visitor, long homeId)
     {
@@ -246,7 +271,14 @@ public static class Visits
                 Arrived(world, ctx, npc, state, rules, door);
                 return;
             case "ring":
-                if (state.Asker is not null || host is null) GiveUp(world, ctx, npc, state, rules, host);
+                if (state.Asker is not null && rules.PartnerAnswers && Partner(world, state) is { } partner) // #279 (P2.5): o jogador não atendeu no prazo: quem está acordado em casa atende
+                {
+                    if (world.FindNpc(new NpcId(state.Asker.Value)) is { } player) Notify(world, player, NoticeKind, Text(rules, "partnerAnswered", npc, partner, "{target} atendeu a porta"), null);
+                    state.Asker = null;
+                    state.Host = partner.Id.Value;
+                    Decide(world, ctx, npc, partner, state, rules);
+                }
+                else if (state.Asker is not null || host is null) GiveUp(world, ctx, npc, state, rules, host);
                 else Decide(world, ctx, npc, host, state, rules);
                 return;
             case "inside":

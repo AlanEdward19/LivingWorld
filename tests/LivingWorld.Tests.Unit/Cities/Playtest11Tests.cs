@@ -123,6 +123,7 @@ public class Playtest11Tests
     public void The_players_choice_at_the_switch_is_respected_for_the_hold_time_from_the_data_and_then_the_engine_takes_over_again()
     {
         var (world, clock, service, marina, rafael) = Playing(startHour: 21);
+        CriticalNeeds.SetFreeWill(world, marina, false); // parada na sala (#279: o livre-arbítrio a levaria a outro cômodo na tarde livre)
         Stand(world, rafael, "quarto");
         Stand(world, marina, "sala");
         RunMin(world, clock, 6);
@@ -174,6 +175,7 @@ public class Playtest11Tests
     public void The_dusk_margin_comes_from_the_data_not_from_the_code(int marginMin, bool lit)
     {
         var (world, clock, _, marina, rafael) = Playing(startHour: 16, edit: root => root["AutoLight"] = new System.Text.Json.Nodes.JsonObject { ["darkMarginMin"] = marginMin, ["checkEveryMin"] = 5, ["holdMin"] = 120 });
+        CriticalNeeds.SetFreeWill(world, marina, false); // parada na sala: com o livre-arbítrio a tarde livre a levaria à louça ou à TV de outro cômodo (#279)
         Stand(world, rafael, "quarto");
         Stand(world, marina, "sala");
         RunMin(world, clock, 10);

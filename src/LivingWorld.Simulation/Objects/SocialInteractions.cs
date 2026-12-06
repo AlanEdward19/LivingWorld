@@ -360,6 +360,8 @@ public static partial class SocialInteractions
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, actor);
         SettleDue(world, ctx, target);
+        ObjectUsage.YieldAuto(world, ctx, actor); // #279: quem estava num passatempo por vontade larga para conversar
+        ObjectUsage.YieldAuto(world, ctx, target);
         if (Unavailable(world, catalog, def, actor, target, now) is { } why) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {why}");
         bool actorSits = Sitting(world, actor, now), targetSits = Sitting(world, target, now);
         if (actorSits && !def.CompatibleWithUse && def.Joint is null) ObjectUsage.Stop(world, ctx, actor); // #261: levanta antes (como no Sims); a conversa leve não cancela o uso

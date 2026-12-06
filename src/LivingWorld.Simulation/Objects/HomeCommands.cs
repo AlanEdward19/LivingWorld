@@ -110,10 +110,12 @@ public static class HomeCommands
             readyAt = world.CurrentDate.TotalMilliseconds + craft.Hours * HourMs;
         }
 
-        if (npc.Wallet.Amount < price) return Refuse($"falta dinheiro: custa {price}, você tem {npc.Wallet.Amount}");
+        long missing = price - npc.Wallet.Amount; // #279: o orçamento da casa vale para o jogador também: o cônjuge em casa completa o que falta
+        if (missing > 0 && HomePlan.HelpWith(world, npc, missing, commit: false).Helped == 0) return Refuse($"falta dinheiro: custa {price}, você tem {npc.Wallet.Amount}");
         string name = descriptor.Name ?? descriptor.Id;
         if (!commit) return Ok(price, 0, inStock ? name : $"{name} sob encomenda");
 
+        if (missing > 0 && HomePlan.HelpWith(world, npc, missing, commit: true).Helped == 0) return Refuse($"falta dinheiro: custa {price}, você tem {npc.Wallet.Amount}");
         npc.TryDebitWallet(new Money(price));
         shop.CreditTreasury(new Money(price));
         if (inStock) shop.Withdraw(resource, 1);
@@ -124,6 +126,7 @@ public static class HomeCommands
         edit = Editable(world, building);
         int variation = ObjectVariation.Index(descriptor.VariationSeed, HomeFurniture.BaseCount(building, catalog) + edit.Added.Count + edit.NextParcel);
         HomeFreight.Reserve(world, building, objectId, variation, price, readyAt);
+        HomePlan.NoteBoughtBy(world, npc, objectId); // a casa que guardava dinheiro para isto deixa de guardar
         Touched(world, building);
         string where = home.Haul is null ? "no depósito da casa" : "na loja, em seu nome";
         // playtest 9: o dinheiro foi, e a casa não tem onde pôr a peça: o motor avisa na hora da compra (antes só na hora de pôr, com o dinheiro já gasto e sem sobra para ampliar)

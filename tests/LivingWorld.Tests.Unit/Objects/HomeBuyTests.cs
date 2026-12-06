@@ -149,6 +149,7 @@ public class HomeBuyTests
         var (world, _, service, body, _, house) = Playing();
         string verb = "buy:plant";
         body.TryDebitWallet(new Money(body.Wallet.Amount - 2)); // sobram 2 moedas
+        if (body.Spouse is { } mateId && world.FindNpc(mateId) is { } mate && mate.Wallet.Amount > 0) mate.TryDebitWallet(mate.Wallet); // #279: o cônjuge em casa também completa o que falta: a casa inteira está sem dinheiro
         string hash = WorldSnapshot.CanonicalHash(world);
         var poor = Do(service, world, house, verb);
         Assert.False(poor.IsSuccess);

@@ -26,49 +26,16 @@ static func size_m(data: Dictionary) -> Vector3:
 	return Vector3(FALLBACK_SIZE_M[0], FALLBACK_SIZE_M[2], FALLBACK_SIZE_M[1])
 
 
-## Metade das dimensões que o carro ocupa no chão (em unidades da grade) com a frente apontando `heading` (rad, em torno de y; 0 = +x): o retângulo girado, caixa alinhada aos eixos.
-static func half_extent_units(data: Dictionary, heading: float) -> Vector2:
-	var size := size_m(data)
-	var cell_m := Grid.cell_meters
-	var half_len := size.x / 2.0 / cell_m
-	var half_wid := size.z / 2.0 / cell_m
-	var c := absf(cos(heading))
-	var s := absf(sin(heading))
-	return Vector2(half_len * c + half_wid * s, half_len * s + half_wid * c)
-
-
-## Quantas células ocupadas (`blocked`: Callable(Vector2i) -> bool, as do prédio) o carro cobre no centro `at` (unidades) com o giro `heading`.
-static func blocked_cells(data: Dictionary, at: Vector2, heading: float, blocked: Callable) -> int:
-	var half := half_extent_units(data, heading)
-	var count := 0
-	for x in range(floori(at.x - half.x), ceili(at.x + half.x - 0.0001)):
-		for y in range(floori(at.y - half.y), ceili(at.y + half.y - 0.0001)):
-			if blocked.call(Vector2i(x, y)):
-				count += 1
-	return count
-
-
-## O giro de um carro PARADO: um dos quatro eixos, o que cobre menos chão ocupado (prédio, `blocked`); empatando, o de frente paralela à fachada (de lado para a soleira que o motor deu,
-## `fronts` em unidades, centro da célula, vale a mais perto) e depois o mais perto do giro de agora. Sem prédio por perto o carro só se alinha ao eixo mais próximo.
-static func parked_heading(data: Dictionary, at: Vector2, fronts: Array, current: float, blocked: Callable = Callable()) -> float:
-	var out := Vector2.ZERO
-	var best_d := INF
-	for front in fronts:
-		var d: float = at.distance_to(front)
-		if d < best_d and d > 0.01:
-			best_d = d
-			out = at - front
-	var prefer_along_x := out == Vector2.ZERO or best_d > 6.0 or absf(out.y) >= absf(out.x) # a porta dá para z: a lateral do carro fica junto à fachada, frente em x
-	var best := 0.0
-	var best_score := INF
-	for heading in [0.0, PI, PI / 2.0, -PI / 2.0]:
-		var overlap := blocked_cells(data, at, heading, blocked) if blocked.is_valid() else 0
-		var along_x := absf(sin(heading)) < 0.5
-		var score := float(overlap) * 100.0 + (0.0 if along_x == prefer_along_x else 10.0) + absf(wrapf(heading - current, -PI, PI))
-		if score < best_score:
-			best_score = score
-			best = heading
-	return best
+## O giro de um carro PARADO: o rumo vem do motor (`heading` {x, y}, o eixo do comprimento do carro, paralelo à fachada onde ele estaciona); o cliente só o desenha. Frente para +x é giro 0.
+static func heading_from_engine(data: Dictionary, current: float) -> float:
+	var h: Variant = data.get("heading")
+	if not h is Dictionary:
+		return current
+	var hx := float(h.get("x", 0))
+	var hy := float(h.get("y", 0))
+	if hx == 0.0 and hy == 0.0:
+		return current
+	return atan2(-hy, hx)
 
 
 ## O nó do carro: origem no chão, no centro; frente para +x; em unidades da grade (uma célula = 1).

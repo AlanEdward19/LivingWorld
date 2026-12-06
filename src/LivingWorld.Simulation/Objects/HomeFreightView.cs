@@ -19,9 +19,9 @@ public sealed record HomeParcelView(
 /// <summary>O entregador a caminho: a rota da loja à porta (células do mundo, centro de cada uma) e os tempos (ms de mundo): quanto falta para sair e para chegar. O cliente só interpola.</summary>
 public sealed record HomeCourierView(int Seq, string Id, string Item, string Name, long Npc, long StartsInMs, long ArrivesInMs, long TotalMs, IReadOnlyList<double[]> Path);
 
-/// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga.</summary>
+/// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga. <c>Heading</c> (#279): o rumo do carro estacionado, o eixo do comprimento (X, Y em -1..1), paralelo à fachada onde ele para; <c>Footprint</c>: as células de rua que ele cobre na vaga. O cliente só desenha o que o motor diz.</summary>
 public sealed record HomeCarView(string Id, string Name, string Color, double X, double Y, bool Driving, long Driver, double TrunkKg, double TrunkLiters, double LoadKg, double LoadLiters,
-    IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null);
+    IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null, HomeSpotView? Heading = null, IReadOnlyList<HomeSpotView>? Footprint = null);
 
 public sealed record HomeSpotView(int X, int Y);
 
@@ -54,8 +54,10 @@ public static class HomeFreightViews
         if (home.Haul is not { } haul) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         var shop = HomeCommands.Shop(world, home);
-        var shopFront = shop is null ? ((CellCoord Front, CellCoord Park)?)null : HomeFreight.ShopFront(world, shop);
-        var homeFront = HomeFreight.FrontOf(world, building);
+        var homeFront = HomeFreight.FrontOf(world, building); // a frente de cada prédio, calculada uma vez só por view
+        var shopBuilding = shop is null ? null : HomeFreight.ShopBuilding(world, shop);
+        var shopSpot = shopBuilding is null ? null : HomeFreight.FrontOf(world, shopBuilding);
+        var shopFront = shop is null ? ((CellCoord Front, CellCoord Park)?)null : shopSpot ?? (shop.Location, shop.Location);
         string NameOf(long id) => world.FindNpc(new NpcId(id))?.Name ?? "";
 
         var parcels = new List<HomeParcelView>();
@@ -95,7 +97,10 @@ public static class HomeFreightViews
             }
 
             var (kg, liters) = HomeFreight.CarLoadOf(haul, building);
-            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style);
+            var parked = driver is null ? HomeFreight.ParkedAt(spot, building, homeFront, shopBuilding, shopSpot) : null;
+            var heading = parked is { } pk ? HomeFreight.HeadingAt(pk.Building) : ((int X, int Y)?)null;
+            var footprint = parked is { } pf && pf.Front.Park == spot ? HomeFreight.ParkCells(world, pf.Building, pf.Front)?.Select(c => new HomeSpotView(c.X, c.Y)).ToList() : null;
+            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint);
         }
 
         var items = new Dictionary<string, HomeHeftView>();

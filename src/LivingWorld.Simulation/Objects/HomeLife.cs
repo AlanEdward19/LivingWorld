@@ -33,11 +33,30 @@ public static class HomeLife
                 npc.SetExtraNeed(def.Id, new LazyNeed(start, ms, rate));
             }
 
+        // #279 (P2.9): o nível de partida segue a hora do dia (quem acorda às 7 passou a noite sem comer), antes da variação por pessoa
+        if (first && catalog.StartCurve is { } curves)
+            foreach (var (id, curve) in curves.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                if (npc.BuiltinNeedAtMs(id, ms) is not null) npc.SetBuiltinNeedAtMs(id, StartLevel(curve, ms % (world.Calendar.HoursPerDay * (long)WorldMillis.PerHour) / (double)WorldMillis.PerHour), ms);
         // #261: o nível de partida das necessidades de sempre varia por pessoa (cada um acorda com a fome e a sede dele), só ao dar as necessidades pela primeira vez
         if (first && catalog.StartJitter is { } jitter)
             foreach (var (id, points) in jitter.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 if (npc.BuiltinNeedAtMs(id, ms) is { } level)
                     npc.SetBuiltinNeedAtMs(id, Math.Clamp(level + (world.Rng.OneShot($"need-start-{npc.Id.Value}-{id}").NextDouble() - 0.5) * 2 * points, 0, 100), ms);
+    }
+
+    /// <summary>O nível da curva <paramref name="curve"/> na hora <paramref name="hour"/> do dia: linear entre pontos, fechando o dia.</summary>
+    internal static double StartLevel(IReadOnlyList<StartPoint> curve, double hour)
+    {
+        if (curve.Count == 1) return curve[0].Level;
+        for (int i = 0; i < curve.Count; i++)
+        {
+            var from = curve[i];
+            var to = i + 1 < curve.Count ? curve[i + 1] : new StartPoint(curve[0].Hour + 24, curve[0].Level);
+            double h = hour < curve[0].Hour && i == curve.Count - 1 ? hour + 24 : hour;
+            if (h >= from.Hour && h <= to.Hour) return from.Level + (to.Level - from.Level) * (h - from.Hour) / Math.Max(1e-9, to.Hour - from.Hour);
+        }
+
+        return curve[0].Level;
     }
 
     /// <summary>#261: o nível de partida e a taxa de queda desta pessoa: o dado do cenário (<see cref="NeedVariation"/>) com o sorteio semeado do mundo e a personalidade.</summary>

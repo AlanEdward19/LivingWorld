@@ -98,11 +98,17 @@ public static class ObjectUsage
         var target = resolved.Value!;
         SettleDue(world, ctx, npc);
         long now = world.CurrentDate.TotalMilliseconds;
-        if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
+        bool yielding = npc.BodyTask is { Action: Action, Auto: true }; // #279: o passatempo por vontade cede ao comando, mas só depois de o comando valer (um comando recusado não tira ninguém da TV)
+        if (!yielding && (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) != target.Floor && npc.ControllerId is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: está em outro andar");
         if (target.Use.Occupies && OccupiedBy(world, buildingId, piece, npc) is { } who) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {who.Name} está usando");
         if (Shortage(world, npc, target.Use) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}");
         if (LivingWorld.Simulation.Careers.CareerWork.BlockedUse(world, npc, target.Use) is { } cut) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {cut}"); // #263: serviço cortado
+        if (yielding)
+        {
+            YieldAuto(world, ctx, npc);
+            if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
+        }
 
         var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now };
         if (npc.ControllerId is null || !world.FineTime)
@@ -227,7 +233,8 @@ public static class ObjectUsage
         long duration = DurationMs(world, npc, use, now);
         long until = now + duration;
         npc.Step(until, 0, now);
-        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = now });
+        bool wasAuto = npc.BodyTask is { Auto: true }; // o passatempo por vontade continua por vontade ao chegar na peça (o corpo do jogador anda até ela): o comando do jogador ainda o interrompe
+        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = now, Auto = wasAuto });
         ScheduleSlice(ctx, npc, now, until, duration);
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -275,8 +282,9 @@ public static class ObjectUsage
         if (now >= task.UntilMs)
         {
             Produce(world, npc, target.Use); // #258: o preparo terminou de verdade: o que o fogão fez chega à despensa
+            HomePlan.OnUseDone(world, npc, target.Use.Id); // #279 (15c): a louça é da pia da casa (marca em dado), não um humor de cada um
             MoodMechanic.OnUse(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #262: o uso acabou por inteiro: momentos e desejos (#267: pela fração que durou)
-            if (target.Use.Toggle == ObjectToggles.JobSearch) LivingWorld.Simulation.Careers.CareerWork.Search(world, npc, now); // #263: o jornal lista as vagas ao terminar
+            if (target.Use.Toggle == ObjectToggles.JobSearch) { LivingWorld.Simulation.Careers.CareerWork.Search(world, npc, now); HomePlan.AfterSearch(world, ctx, npc, now, task.Auto); } // #263: o jornal lista as vagas ao terminar; #279: quem decide sozinho se candidata
             Finish(world, ctx, npc, now, startNext: true);
             return;
         }
@@ -322,7 +330,7 @@ public static class ObjectUsage
     {
         npc.SetBodyTask(null);
         npc.Step(now, 0, now);
-        if (npc.ControllerId is null) PlayerCommands.WakeNow(world, npc);
+        if (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) PlayerCommands.WakeNow(world, npc); // #279: o corpo conduzido com livre-arbítrio também decide ao terminar o uso (a tarde não tem buracos de meia hora)
         if (startNext) StartNext(world, ctx, npc);
     }
 
@@ -343,6 +351,12 @@ public static class ObjectUsage
             npc.SetUseQueue(queue.Skip(1).ToList());
             if (Begin(world, ctx, npc, next.Building, next.Piece, next.Use).IsSuccess) return; // #275: o parceiro também segue a fila (o mesmo caminho do corpo livre)
         }
+    }
+
+    /// <summary>#279: o corpo está num uso que a própria pessoa começou por vontade (passatempo)? O comando do jogador o interrompe: ela larga o que fazia, como quem é chamado.</summary>
+    internal static void YieldAuto(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.BodyTask is { Action: Action, Auto: true }) Stop(world, ctx, npc);
     }
 
     /// <summary>Para o uso agora (o jogador mexeu, apertou Espaço): o que já subiu fica, o resto não existiu, e a fila é descartada (o jogador tomou o corpo).

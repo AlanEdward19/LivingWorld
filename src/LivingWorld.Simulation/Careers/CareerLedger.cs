@@ -87,6 +87,16 @@ public sealed class JobSearched
     /// <see cref="PendingCareer"/>/<see cref="PendingEmployer"/>. Zero = nenhuma (omitido do snapshot, o mundo de antes não muda).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long InterviewAtMs { get; set; }
+
+    /// <summary>#279 (15c): a ida de quem ninguém conduz ao empregador é uma viagem de verdade, como a do turno: o corpo sai de casa em <see cref="LeaveMs"/>, fica no empregador (fora do mapa, <c>IsAway</c>) e só volta em
+    /// <see cref="BackMs"/>. Zero = nenhuma viagem.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long LeaveMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long BackMs { get; set; }
+    /// <summary>O corpo já saiu de casa para a candidatura (e ainda não voltou).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Out { get; set; }
 }
 
 /// <summary>#272: uma visita em curso (esparsa; o NPC que visita, ninguém conduz): <see cref="Stage"/> é <c>walk</c> (anda até a porta), <c>ring</c> (toca a campainha e espera ser atendido), <c>inside</c> (é recebido) ou <c>leave</c>
@@ -138,6 +148,29 @@ public sealed class GoalBought
     public long Day { get; set; }
 }
 
+/// <summary>#279 (15c): até que instante o turno comum de <see cref="Npc"/> já foi pago (a hora cheia e o fim do turno não pagam duas vezes o mesmo pedaço, qualquer que seja a ordem dos sistemas).</summary>
+public sealed class PlainPaid
+{
+    public long Npc { get; set; }
+    public long UntilMs { get; set; }
+}
+
+/// <summary>#279 (15c): uma marca ligada na casa <see cref="Building"/> (a louça na pia, do bloco <c>DayPlan.marks</c>): estado da casa, não da pessoa; não vence sozinho.</summary>
+public sealed class HomeMark
+{
+    public long Building { get; set; }
+    public string Id { get; set; } = "";
+}
+
+/// <summary>#279: o desejo para o qual a casa guarda dinheiro (um por domicílio): a meta <see cref="Goal"/> do plano do dia, o preço que falta alcançar e o dia em que começou a guardar. Estado que alimenta decisão: canônico.</summary>
+public sealed class GoalSaving
+{
+    public long Household { get; set; }
+    public string Goal { get; set; } = "";
+    public long Price { get; set; }
+    public long SinceDay { get; set; }
+}
+
 /// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
 /// snapshot e do hash. Quem muda é o motor (turno, pagamento, conta); o cliente só mostra o que ele diz.</summary>
 public sealed class CareerLedger
@@ -166,9 +199,64 @@ public sealed class CareerLedger
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<GoalBought>? GoalsBought { get; set; }
 
+    /// <summary>#279: o que cada casa está guardando dinheiro para comprar (um por domicílio, em ordem de domicílio). Nulo até o primeiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<GoalSaving>? GoalSavings { get; set; }
+
     /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<VisitIntent>? VisitIntents { get; set; }
+
+    /// <summary>#279 (15c): as marcas ligadas nas casas (em ordem de casa e id). Nulo até a primeira; volta a nulo quando a última se apaga.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<HomeMark>? HomeMarks { get; set; }
+
+    /// <summary>#279 (15c): o turno comum pago até aqui, por pessoa (em ordem de pessoa). Nulo até o primeiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PlainPaid>? PlainPaids { get; set; }
+
+    public long PlainPaidUntil(long npc)
+    {
+        if (PlainPaids is not { } list) return 0;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Npc == npc) return list[i].UntilMs;
+        return 0;
+    }
+
+    public void SetPlainPaid(long npc, long untilMs)
+    {
+        var list = PlainPaids ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Npc < npc) at++;
+        if (at < list.Count && list[at].Npc == npc) list[at].UntilMs = untilMs;
+        else list.Insert(at, new PlainPaid { Npc = npc, UntilMs = untilMs });
+    }
+
+    public bool HomeMarked(long building, string id)
+    {
+        if (HomeMarks is not { } list) return false;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Building == building && list[i].Id == id) return true;
+        return false;
+    }
+
+    /// <summary>Liga (<paramref name="on"/>) ou desliga a marca na casa; devolve se algo mudou.</summary>
+    public bool SetHomeMark(long building, string id, bool on)
+    {
+        if (HomeMarked(building, id) == on) return false;
+        if (!on)
+        {
+            HomeMarks!.RemoveAll(m => m.Building == building && m.Id == id);
+            if (HomeMarks.Count == 0) HomeMarks = null;
+            return true;
+        }
+
+        var list = HomeMarks ??= [];
+        int at = 0;
+        while (at < list.Count && (list[at].Building < building || list[at].Building == building && string.CompareOrdinal(list[at].Id, id) < 0)) at++;
+        list.Insert(at, new HomeMark { Building = building, Id = id });
+        return true;
+    }
 
     // ---- #278: "já almocei hoje" e "já comprei hoje": listas ordenadas (pessoa e hábito; domicílio), busca binária, ordem canônica independente da ordem dos eventos ----
 
@@ -203,6 +291,30 @@ public sealed class CareerLedger
         }
 
         list.Insert(lo, new HabitDone { Npc = npc, Habit = habit, Day = day, AtMs = atMs });
+    }
+
+    public GoalSaving? SavingOf(long household)
+    {
+        if (GoalSavings is not { } list) return null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i];
+        return null;
+    }
+
+    public void SetSaving(long household, string goal, long price, long day)
+    {
+        var list = GoalSavings ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Household < household) at++;
+        if (at < list.Count && list[at].Household == household) { list[at].Goal = goal; list[at].Price = price; list[at].SinceDay = day; }
+        else list.Insert(at, new GoalSaving { Household = household, Goal = goal, Price = price, SinceDay = day });
+    }
+
+    public void ClearSaving(long household)
+    {
+        if (GoalSavings is not { } list) return;
+        list.RemoveAll(g => g.Household == household);
+        if (list.Count == 0) GoalSavings = null;
     }
 
     public bool GoalBoughtOn(long household, long day)
@@ -255,6 +367,14 @@ public sealed class CareerLedger
     {
         int at = Bills.FindIndex(b => b.Household > bill.Household || b.Household == bill.Household && string.CompareOrdinal(b.Bill, bill.Bill) > 0);
         if (at < 0) Bills.Add(bill); else Bills.Insert(at, bill);
+    }
+
+    /// <summary>Põe a busca no livro, uma por pessoa e em ordem de pessoa (a que havia sai).</summary>
+    public void AddSearch(JobSearched search)
+    {
+        Searches.RemoveAll(s => s.Npc == search.Npc);
+        int at = Searches.FindIndex(s => s.Npc > search.Npc);
+        if (at < 0) Searches.Add(search); else Searches.Insert(at, search);
     }
 
     public JobSearched? SearchOf(long npc)

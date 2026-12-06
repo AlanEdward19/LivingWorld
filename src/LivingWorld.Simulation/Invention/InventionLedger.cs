@@ -848,6 +848,8 @@ public sealed class InventionTally
     public long PackTripsWithCarrier, PackTripsWorn;
     // AD-186 (só medida): conversas terminadas sem ninguém por perto e com alguém; saídas atrás de companhia
     public long SocializedAlone, SocializedWithCompany, CompanyTrips;
+    // #279 (15c, só medida): a intenção de companhia largada por outra ação e a que a conversa completou
+    public long IntentsDropped, IntentsCompleted;
     // AD-186 (só medida): por que a conversa sozinha não virou saída — fora de casa, sem falta de gente, ainda sem solidão, sem aonde ir
     public long AloneAway, AloneContent, AloneNotLonely, AloneNowhere;
     // AD-185: buscar água andando (idas, chegadas em casa com água, unidades trazidas, goles na fonte, idas pela sede urgente,

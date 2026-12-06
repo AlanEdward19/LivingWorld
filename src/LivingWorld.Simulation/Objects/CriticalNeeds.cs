@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -169,6 +170,7 @@ public static class CriticalNeeds
 
         string label;
         BodyTask? stopped = null;
+        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs)? interrupted = null;
         List<QueuedUse>? queue = npc.UseQueue?.ToList();
         bool atHome = AtHome(world, npc);
         if (npc.BodyTask is { } task && PlayerTasks.Of(world, npc) is not null)
@@ -202,8 +204,12 @@ public static class CriticalNeeds
         }
         else if (npc.BodyTask is null && npc.CurrentAction is { } action && it.Actions?.Contains(action.ToString()) == true)
         {
-            if (!atHome || Serves(action.ToString())) return false;
+            // #279: a viagem serve à necessidade que a levou (ir à cama serve o sono, ir comer serve a fome): o dado diz em "Travel:<motivo>". Sem isto o sono em 0 interrompia a ida à cama para "cuidar de si" e nada
+            // a atendia (o vizinho passou 10 dias sem dormir a uma célula da cama)
+            if (!atHome || Serves(action.ToString()) || action == ActionType.Travel && npc.TravelPurpose is { } purpose && Serves("Travel:" + purpose)) return false;
             label = it.Labels?.GetValueOrDefault(action.ToString()) ?? action.ToString();
+            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs);
+            if (action == ActionType.Work) CareerWork.ClosePlain(world, npc, nowMs); // #279 (15c): quem larga o turno comum para se cuidar recebe o pedaço que trabalhou (o que já foi pago não se repete: se a ação voltar, o estado "pago até" cobre)
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
         else return false;
@@ -212,6 +218,7 @@ public static class CriticalNeeds
         if (care is null)
         {
             if (stopped is { Use: { } back }) ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back); // sem como cuidar: segue o que fazia
+            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
             if (queue is not null && stopped is not null) npc.SetUseQueue(queue);
             return false;
         }
@@ -397,6 +404,14 @@ public static class CriticalNeeds
                 started++;
                 break;
             }
+
+        // #279 (P1.3): a tarde livre. Sem nada que o corpo peça, em casa e à toa, a pessoa faz o que o dado do plano lista (TV, sofá, jornal de vagas, a louça), sorteado pelo RNG do mundo
+        if (started == 0 && !inBed && npc.CurrentAction == ActionType.Idle && HomePlan.Pastime(world, ctx, npc, nowMs) is { } pastime)
+        {
+            string said = HomePlan.SaidPastime(world, npc, pastime) ?? $"{npc.GivenName} foi fazer algo: {pastime}.";
+            if (tell) { AutoNote(world, ledger, npc, catalog, nowMs, said); world.CareersChanged(); } // só o corpo conduzido conta no livro: o passatempo de cada vizinho, todo dia, empurraria os avisos que importam (conta, turno) para fora do livro
+            started++;
+        }
 
         // #270: a hora de deitar (dado): o corpo livre vai à cama pela rotina da noite, sem esperar o sono ficar crítico
         // #271: antes de deitar passa pelo que o dado manda (bedtime.before: vaso, banho) se está abaixo do nível, na fila, e o sono por último

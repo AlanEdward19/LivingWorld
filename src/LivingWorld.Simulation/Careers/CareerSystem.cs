@@ -69,8 +69,11 @@ public sealed class CareerSystem : ISimulationSystem
 
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
         if (hod == catalog.Rules.BillHour) { LivingWorld.Simulation.Objects.Visits.Prune(world); LivingWorld.Simulation.Objects.HomePlan.Prune(world); } // #278: a intenção de quem morreu ou se mudou, o hábito de quem morreu e a compra de casa sem moradores saem do livro
+        if (catalog.Plain is { } plain && world.ObjectCatalog?.Needs is not null) // #279: o turno comum (sem carreira) tem pausas e efeitos hora a hora; só quem tem catálogo de necessidades (o sandbox)
+            foreach (var npc in world.AliveNpcIndex.Alive)
+                if (npc.ExtraNeeds is not null) CareerWork.ApplyPlain(world, npc, plain, nowMs);
         CareerWork.MeterLights(world);
-        if (hod == 10) IdleSearch(world, ledger, catalog, nowMs);
+        if (hod == 10) IdleSearch(world, ctx, ledger, catalog, nowMs);
     }
 
     /// <summary>#246 (AD-237): as entrevistas marcadas cuja hora chegou correm agora.</summary>
@@ -81,22 +84,30 @@ public sealed class CareerSystem : ISimulationSystem
     }
 
     /// <summary>Quem ninguém conduz, adulto, sem emprego e de casa de carreira, olha as vagas de vez em quando (a chance do dado por dia) e se candidata: o mesmo caminho do jogador.</summary>
-    private static void IdleSearch(WorldState world, CareerLedger ledger, CareerCatalog catalog, long nowMs)
+    private static void IdleSearch(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, long nowMs)
     {
         if (catalog.Rules.IdleSearchPerDay <= 0) return;
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.ControllerId is not null || npc.Household is not { } home || !ledger.HasAccount(home.Value) || ledger.JobOf(npc.Id.Value) is not null) continue;
-            if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) continue;
+            if (CareerWork.IsAway(world, npc) || ledger.SearchOf(npc.Id.Value) is { PendingCareer: not null } or { BackMs: > 0 }) continue; // a caminho de uma candidatura (ou já com uma marcada): não recomeça no meio
+            if (!CareerWork.WorkingAge(world, catalog, npc)) continue; // a idade de trabalhar é do dado (a mesma do jornal e da candidatura)
             if (world.Rng.OneShot($"job-idle-{npc.Id.Value}-{nowMs}").NextDouble() >= catalog.Rules.IdleSearchPerDay) continue;
             CareerWork.Search(world, npc, nowMs);
-            if (CareerWork.Vacancies(world, npc).FirstOrDefault() is { } vacancy) CareerWork.Apply(world, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs);
+            CareerWork.Pursue(world, ctx, npc, nowMs); // #279: o mesmo caminho do jogador (a ida e o horário do empregador)
         }
     }
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
         var parts = evt.Payload?.Split('|');
+        if (parts is { Length: 3 } && parts[0] is "a" or "i" or "b" && long.TryParse(parts[1], out long tripNpc) && long.TryParse(parts[2], out long tripAt) && world.FindNpc(new NpcId(tripNpc)) is { IsAlive: true } traveller)
+        {
+            if (parts[0] == "a") CareerWork.LeaveToApply(world, ctx, traveller, tripAt);
+            else CareerWork.TripEvent(world, ctx, traveller, parts[0], tripAt);
+            return;
+        }
+
         if (parts is not { Length: 3 } || parts[0] != "r" || !long.TryParse(parts[1], out long npcId) || !long.TryParse(parts[2], out long returnMs)) return;
         if (world.Careers?.JobOf(npcId) is not { } job || job.ReturnMs != returnMs || world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc) return;
         CareerWork.Return(world, ctx, npc, world.CurrentDate.TotalMilliseconds);

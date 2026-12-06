@@ -15,6 +15,7 @@ public static class CareerLoader
         if (catalog["Careers"] is not JsonObject baseBlock) return;
         if (root["Careers"] is not JsonObject own) { root["Careers"] = baseBlock.DeepClone(); return; }
         if (own["rules"] is null && baseBlock["rules"] is { } rules) own["rules"] = rules.DeepClone();
+        if (own["plainShift"] is null && baseBlock["plainShift"] is { } plain) own["plainShift"] = plain.DeepClone(); // #279
         foreach (var key in new[] { "careers", "bills" })
         {
             if (baseBlock[key] is not JsonArray baseList) continue;
@@ -56,7 +57,43 @@ public static class CareerLoader
                 bills.Add(parsed.Value!);
             }
 
-        return careers.Count == 0 && bills.Count == 0 ? Result<CareerCatalog?>.Ok(null) : Result<CareerCatalog?>.Ok(new CareerCatalog(rules.Value!, careers, bills));
+        var plain = ParsePlainShift(block["plainShift"], KnownNeed);
+        if (!plain.IsSuccess) return Fail(plain.Error!);
+        return careers.Count == 0 && bills.Count == 0 ? Result<CareerCatalog?>.Ok(null) : Result<CareerCatalog?>.Ok(new CareerCatalog(rules.Value!, careers, bills, plain.Value));
+    }
+
+    /// <summary>#279: <c>Careers.plainShift</c> = {awayEffects:[{need, perHour}], breaks:[{name, afterHours, gains:[{need, amount}]}]}: o turno de quem trabalha sem carreira. Ausente: nulo (o turno comum não dá nada, como antes).</summary>
+    private static Result<PlainShift?> ParsePlainShift(JsonNode? node, Func<string, bool> knownNeed)
+    {
+        if (node is null) return Result<PlainShift?>.Ok(null);
+        if (node is not JsonObject o) return Result<PlainShift?>.Fail("Careers.plainShift: precisa ser um objeto");
+        var away = new List<UseEffect>();
+        if (o["awayEffects"] is JsonArray awayArray)
+            foreach (var item in awayArray)
+            {
+                if (item is not JsonObject a || !Text(a["need"], out var need) || !knownNeed(need) || !Number(a["perHour"], out var per))
+                    return Result<PlainShift?>.Fail("Careers.plainShift.awayEffects: {need (de sempre ou do catálogo), perHour}");
+                away.Add(new UseEffect(need, per));
+            }
+
+        var breaks = new List<ShiftBreak>();
+        if (o["breaks"] is JsonArray breakArray)
+            foreach (var item in breakArray)
+            {
+                if (item is not JsonObject b || !Text(b["name"], out var bname) || bname.Length is 0 or > 32 || !Number(b["afterHours"], out var after) || after < 0 || after > 16 || b["gains"] is not JsonArray gainArray)
+                    return Result<PlainShift?>.Fail("Careers.plainShift.breaks: {name, afterHours (0 a 16), gains:[{need, amount}]}");
+                var gains = new List<ShiftGain>();
+                foreach (var g in gainArray)
+                {
+                    if (g is not JsonObject go || !Text(go["need"], out var gneed) || !knownNeed(gneed) || !Number(go["amount"], out var amount))
+                        return Result<PlainShift?>.Fail("Careers.plainShift.breaks.gains: {need (de sempre ou do catálogo), amount}");
+                    gains.Add(new ShiftGain(gneed, amount));
+                }
+
+                breaks.Add(new ShiftBreak(bname, after, gains));
+            }
+
+        return Result<PlainShift?>.Ok(new PlainShift(away, breaks));
     }
 
     private static Result<CareerRules> ParseRules(JsonNode? node)
@@ -126,7 +163,12 @@ public static class CareerLoader
         double moodMin = 0.2, moodMax = 2.0; // #278: os limites do fator do humor no turno, em dado
         if (o["awayMoodMin"] is not null && (!Number(o["awayMoodMin"], out moodMin) || moodMin is < 0 or > 1)) return Result<CareerRules>.Fail("Careers.rules.awayMoodMin: de 0 a 1");
         if (o["awayMoodMax"] is not null && (!Number(o["awayMoodMax"], out moodMax) || moodMax is < 1 or > 10)) return Result<CareerRules>.Fail("Careers.rules.awayMoodMax: de 1 a 10");
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax));
+        double pickWeight = d.PickCommuteWeight; // #279 (P1-a): quanto a ida pesa na escolha da vaga (o ganho esperado por dia cai com 1 + peso × horas de ida)
+        if (o["pickCommuteWeight"] is not null && (!Number(o["pickCommuteWeight"], out pickWeight) || pickWeight is < 0 or > 10)) return Result<CareerRules>.Fail("Careers.rules.pickCommuteWeight: de 0 a 10");
+        double minWork = d.MinWorkAgeYears, maxWork = d.MaxWorkAgeYears; // #279: a idade de trabalhar é do dado (quem procura vaga, se candidata e é contratado pelo livro)
+        if (o["minWorkAgeYears"] is not null && (!Number(o["minWorkAgeYears"], out minWork) || minWork is < 0 or > 100)) return Result<CareerRules>.Fail("Careers.rules.minWorkAgeYears: de 0 a 100");
+        if (o["maxWorkAgeYears"] is not null && (!Number(o["maxWorkAgeYears"], out maxWork) || maxWork < minWork || maxWork > 200)) return Result<CareerRules>.Fail("Careers.rules.maxWorkAgeYears: de minWorkAgeYears a 200");
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork));
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)

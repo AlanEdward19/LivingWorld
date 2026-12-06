@@ -193,8 +193,8 @@ public class Playtest6Tests
         HomeLife.Add(world, marina, "bladder", -40, Now(world));
         var begun = service.Interact(world, "alan", "object", table.Id, "use:watch");
         Assert.True(begun.IsSuccess, begun.Error);
-        for (int i = 0; i < 6000 && marina.BodyTask is not null; i++) clock.Tick(world, Fine);
-        Assert.Null(marina.BodyTask);
+        for (int i = 0; i < 6000 && marina.BodyTask is { Use: "watch" }; i++) clock.Tick(world, Fine); // #279: ao fim do uso o corpo livre já decide (pode começar outra coisa na hora)
+        Assert.True(marina.BodyTask is not { Use: "watch" });
         HomeLife.Add(world, marina, "bladder", -100, Now(world));
 
         bool started = false;

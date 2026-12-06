@@ -60,15 +60,100 @@ public static class HomeFreight
 
     private static bool Free(WorldState world, CellCoord cell) => PlayerGround.Walkable(world, cell) && PlayerGround.At(world, cell) is null;
 
-    /// <summary>A soleira do prédio (fora, à frente da porta) e o ponto de parada do carro: uma célula adiante se está livre.</summary>
+    /// <summary>A soleira do prédio (fora, à frente da porta) e o ponto de parada do carro: o mais perto da frente onde a pegada do carro cabe na rua (<see cref="ParkFor"/>).</summary>
     public static (CellCoord Front, CellCoord Park)? FrontOf(WorldState world, Building building)
     {
         if (PlayerGround.DoorOf(building) is not { } door) return null;
-        var out1 = new CellCoord(door.Doorstep.X + (door.Doorstep.X - door.Door.X), door.Doorstep.Y + (door.Doorstep.Y - door.Door.Y));
-        return (door.Doorstep, Free(world, out1) ? out1 : door.Doorstep);
+        int dx = door.Doorstep.X - door.Door.X, dy = door.Doorstep.Y - door.Door.Y;
+        var out1 = new CellCoord(door.Doorstep.X + dx, door.Doorstep.Y + dy);
+        return (door.Doorstep, ParkFor(world, door.Doorstep, (dx, dy), out1));
     }
 
-    private static Building? ShopBuilding(WorldState world, Workplace shop) => shop.Building is { } id ? world.FindBuilding(id) : null;
+    /// <summary>#279 (P2.7): onde o carro para. A rua tem células de <c>CellM</c> metros e o carro tem <c>sizeM</c> (comprimento × largura): ele fica paralelo à calçada (o comprimento perpendicular à saída da porta) e cobre
+    /// as células que ao menos <c>ParkMinOverlap</c> dele toca. O motor procura, da célula em frente à porta para fora (em ordem estável, até <c>ParkSearchCells</c>), a primeira em que toda a pegada é chão livre (nunca a soleira);
+    /// o cliente só desenha o carro ali. Sem carro no dado ou sem vaga que caiba, vale a regra de antes (uma célula adiante, se livre).</summary>
+    private static CellCoord ParkFor(WorldState world, CellCoord front, (int X, int Y) outward, CellCoord first)
+    {
+        if (HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } size } || haul.ParkSearchCells <= 0) return Free(world, first) ? first : front;
+        double cell = Math.Max(0.1, world.Players.CellM);
+        int along = Spill(size[0] / cell, haul.ParkMinOverlap), across = Spill(size[1] / cell, haul.ParkMinOverlap);
+        var axis = FacadeAxis(outward); // paralelo à fachada
+        for (int d = 0; d <= 2 * haul.ParkSearchCells; d++)
+            for (int ox = -d; ox <= d; ox++)
+            {
+                int rest = d - Math.Abs(ox);
+                for (int k = 0; k < (rest == 0 ? 1 : 2); k++) // sem alocar a lista de deslocamentos a cada chamada (FrontOf roda também na view)
+                {
+                    var c = new CellCoord(first.X + ox, first.Y + (k == 0 ? -rest : rest));
+                    if (c != front && Cheb(c, first) <= haul.ParkSearchCells && Fits(world, c, front, axis, outward, along, across)) return c;
+                }
+            }
+
+        return Free(world, first) ? first : front;
+    }
+
+    /// <summary>#279: as células que o carro estacionado na frente de <paramref name="building"/> cobre (a pegada de <see cref="ParkFor"/>), ou nulo sem porta ou sem carro com tamanho no dado.</summary>
+    internal static IReadOnlyList<CellCoord>? ParkCells(WorldState world, Building building) =>
+        FrontOf(world, building) is { } front ? ParkCells(world, building, front) : null;
+
+    /// <summary>A mesma pegada, com a frente do prédio já calculada (a view a calcula uma vez só).</summary>
+    internal static IReadOnlyList<CellCoord>? ParkCells(WorldState world, Building building, (CellCoord Front, CellCoord Park) front)
+    {
+        if (PlayerGround.DoorOf(building) is not { } door || HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } size }) return null;
+        (int X, int Y) outward = (door.Doorstep.X - door.Door.X, door.Doorstep.Y - door.Door.Y);
+        var axis = FacadeAxis(outward);
+        double cell = Math.Max(0.1, world.Players.CellM);
+        int along = Spill(size[0] / cell, haul.ParkMinOverlap), across = Spill(size[1] / cell, haul.ParkMinOverlap);
+        var cells = new List<CellCoord>();
+        for (int i = -along; i <= along; i++)
+            for (int j = -across; j <= across; j++)
+                cells.Add(new CellCoord(front.Park.X + axis.X * i + outward.X * j, front.Park.Y + axis.Y * i + outward.Y * j));
+        return cells;
+    }
+
+    /// <summary>#279: o prédio (a casa ou a loja) cuja vaga é a mais perto do carro parado em <paramref name="spot"/> (a mesma regra de <see cref="ParkFor"/>); nulo sem porta.</summary>
+    internal static (Building Building, (CellCoord Front, CellCoord Park) Front)? ParkedAt(CellCoord spot, Building home, (CellCoord Front, CellCoord Park)? homeFront, Building? shop, (CellCoord Front, CellCoord Park)? shopFront)
+    {
+        (Building, (CellCoord, CellCoord))? best = null;
+        int bestD = int.MaxValue;
+        for (int i = 0; i < 2; i++)
+        {
+            var (b, front) = i == 0 ? (home, homeFront) : (shop, shopFront);
+            if (b is null || front is not { } f) continue;
+            int d = Cheb(spot, f.Park);
+            if (d < bestD) (best, bestD) = ((b, f), d);
+        }
+
+        return best;
+    }
+
+    /// <summary>#279: o rumo do carro parado na fachada de <paramref name="building"/>: o eixo do comprimento, paralelo à fachada. O cliente só o desenha.</summary>
+    internal static (int X, int Y) HeadingAt(Building building) =>
+        PlayerGround.DoorOf(building) is { } door ? FacadeAxis((door.Doorstep.X - door.Door.X, door.Doorstep.Y - door.Door.Y)) : (1, 0);
+
+    /// <summary>#279 (15c): o eixo paralelo à fachada, dado o rumo de saída da porta: a única regra de onde o carro fica (<see cref="ParkFor"/>, <see cref="ParkCells"/>) e para onde aponta (<see cref="HeadingAt"/>).</summary>
+    private static (int X, int Y) FacadeAxis((int X, int Y) outward) => outward.X != 0 ? (0, 1) : (1, 0);
+
+    /// <summary>Quantas células, além da central, o carro cobre de cada lado: a parte inteira do que sobra do meio da célula e mais uma se o resto passa da fração mínima.</summary>
+    private static int Spill(double sizeCells, double minOverlap)
+    {
+        double spill = Math.Max(0, sizeCells / 2 - 0.5);
+        return (int)Math.Floor(spill) + (spill - Math.Floor(spill) >= minOverlap ? 1 : 0);
+    }
+
+    private static bool Fits(WorldState world, CellCoord center, CellCoord front, (int X, int Y) axis, (int X, int Y) outward, int along, int across)
+    {
+        for (int i = -along; i <= along; i++)
+            for (int j = -across; j <= across; j++)
+            {
+                var c = new CellCoord(center.X + axis.X * i + outward.X * j, center.Y + axis.Y * i + outward.Y * j);
+                if (c == front || !Free(world, c)) return false;
+            }
+
+        return true;
+    }
+
+    internal static Building? ShopBuilding(WorldState world, Workplace shop) => shop.Building is { } id ? world.FindBuilding(id) : null;
 
     public static (CellCoord Front, CellCoord Park) ShopFront(WorldState world, Workplace shop) =>
         ShopBuilding(world, shop) is { } b && FrontOf(world, b) is { } front ? front : (shop.Location, shop.Location);

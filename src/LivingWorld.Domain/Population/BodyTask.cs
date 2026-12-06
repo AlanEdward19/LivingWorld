@@ -7,6 +7,9 @@ namespace LivingWorld.Domain.Population;
 /// para que interromper deixe só a parte proporcional. Omitida do JSON (e do hash) enquanto nula.</summary>
 public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
 {
+    /// <summary>#279: o uso que a própria pessoa começou por vontade (o passatempo da tarde livre): o comando do jogador o interrompe em vez de recusar com "corpo ocupado".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Auto { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int ResourceId { get; init; }
 
     /// <summary>Na coleta: quantas unidades a sessão planejou tirar (a carga cheia de antes) e, #243, quantas já saíram (<see cref="Done"/>),

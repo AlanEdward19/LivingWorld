@@ -999,6 +999,24 @@
      "facing": 180
     },
     {
+     "id": "dishes",
+     "name": "Lavar a louça",
+     "durationMin": 25,
+     "effects": [
+      {
+       "need": "fun",
+       "perHour": -6
+      }
+     ],
+     "pose": "wash",
+     "poseFallback": "work",
+     "slot": [
+      0,
+      0.5
+     ],
+     "facing": 180
+    },
+    {
      "id": "drink",
      "name": "Beber água",
      "durationMin": 1,
@@ -1551,18 +1569,38 @@
   "sleep": 10,
   "social": 12
  },
+ "NeedStartCurve": {
+  "hunger": [[0, 78], [7, 56], [8.5, 45], [9, 92], [12, 70], [13, 52], [13.5, 92], [18, 66], [19, 48], [19.5, 92], [23, 78]],
+  "thirst": [[0, 70], [7, 52], [10, 80], [14, 64], [18, 60], [21, 78], [23, 72]],
+  "sleep": [[0, 45], [3, 72], [6, 96], [7, 100], [12, 78], [18, 50], [22, 30], [23, 28]]
+ },
  "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120},
  "DayPlan": {
-  "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333,
+  "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333, "togetherWindowMin": 15,
   "careDuring": ["Work"],
+  "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
+  "pastimes": {
+   "checkMin": 10, "from": 8.5, "to": 19.5, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,
+   "items": [
+    {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}]},
+    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "when": []},
+    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "when": []},
+    {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
+    {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
+    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
+   ]
+  },
   "habits": [
-   {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "from": 6.5, "to": 9.5, "below": 72, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20},
-   {"id": "lunch", "name": "Almoço", "need": "hunger", "from": 12, "to": 15, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20},
-   {"id": "dinner", "name": "Jantar", "need": "hunger", "from": 18.5, "to": 21.5, "below": 76, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 12, "waitMin": 30}
+   {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "from": 6.5, "to": 9.5, "below": 88, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
+   {"id": "lunch", "name": "Almoço", "need": "hunger", "from": 12, "to": 15, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
+   {"id": "dinner", "name": "Jantar", "need": "hunger", "from": 18.5, "to": 21.5, "below": 76, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 10, "waitMin": 30, "joinEarlyMin": 120}
   ],
   "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 40, "hygiene": 30, "thirst": 50}},
   "texts": {
    "anticipated": "{who} se adiantou antes do turno: {what}.",
+   "pastime": "{who} aproveitou o tempo livre: {use}.",
+   "saving": "{who} passou a guardar dinheiro para {item}.",
+   "helped": "{who} ajudou {what} a pagar {item}.",
    "bought": "{who} comprou {item}: {reason}",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",
@@ -1570,18 +1608,25 @@
    "habit": "{who} cuidou de si ({what}): {use}."
   },
   "goals": {
-   "checkHour": 19, "reserve": 60, "maxPending": 1, "windowHours": 2, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7,
+   "checkHour": 19, "reserve": 60, "maxPending": 1, "windowHours": 2, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14,
    "items": [
     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
      "reason": "um presente para {spouse}, para a sala ficar mais alegre", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "plant", "max": 0}]},
     {"id": "gift-painting", "buy": "painting", "room": "sala", "gift": "compliment", "chance": 25, "traits": {"openness": 0.3},
      "reason": "{spouse} gosta de quadros e a parede da sala estava vazia", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "painting", "max": 0}]},
-    {"id": "bookshelf", "buy": "bookshelf", "chance": 30, "traits": {"openness": 0.3},
+    {"id": "bookshelf", "save": true, "buy": "bookshelf", "chance": 30, "traits": {"openness": 0.3},
      "reason": "a diversão anda baixa e sobra dinheiro depois das contas", "when": [{"kind": "need", "id": "fun", "below": 80}, {"kind": "owns", "id": "bookshelf", "max": 0}]},
-    {"id": "computer", "buy": "computer", "chance": 25, "traits": {"ambition": 0.4},
+    {"id": "computer", "save": true, "buy": "computer", "chance": 25, "traits": {"ambition": 0.4},
      "reason": "quer render mais no trabalho e sobrou dinheiro", "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "owns", "id": "computer", "max": 0}]},
-    {"id": "better-bed", "buy": "bed-deluxe", "replaces": "bed", "chance": 25, "traits": {"conscientiousness": 0.3},
-     "reason": "a cama é o que mais usa e o dinheiro sobrou", "when": [{"kind": "need", "id": "sleep", "below": 70}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]}
+    {"id": "better-bed", "save": true, "buy": "bed-deluxe", "replaces": "bed", "chance": 25, "traits": {"conscientiousness": 0.3},
+     "reason": "a cama é o que mais usa e o dinheiro sobrou", "when": [{"kind": "need", "id": "sleep", "below": 70}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]},
+   {"id": "better-bed-tired", "buy": "bed-deluxe", "replaces": "bed", "save": true, "chance": 40, "traits": {"conscientiousness": 0.3}, "reason": "acordou exausto de novo: a cama que tem não descansa", "when": [{"kind": "moment", "id": "exhausted", "min": 1}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]},
+   {"id": "more-plants", "buy": "plant", "room": "sala", "chance": 18, "traits": {"openness": 0.2}, "reason": "a sala ainda pede mais verde", "when": [{"kind": "owns", "id": "plant", "min": 1, "max": 2}]},
+   {"id": "cozy-armchair", "buy": "armchair", "chance": 18, "reason": "uma poltrona a mais para sentar com {spouse}", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "armchair", "max": 1}]},
+   {"id": "rug-for-ugly-room", "buy": "rug", "chance": 35, "reason": "o cômodo estava feio e um tapete resolve", "when": [{"kind": "moment", "id": "ugly-room", "min": 1}, {"kind": "owns", "id": "rug", "max": 1}]},
+   {"id": "big-painting", "buy": "bigpainting", "save": true, "chance": 20, "traits": {"openness": 0.3}, "reason": "um quadro grande para a parede maior", "when": [{"kind": "owns", "id": "painting", "min": 1}, {"kind": "owns", "id": "bigpainting", "max": 0}]},
+   {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}]},
+   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]}
    ]
   }
  },
@@ -1594,7 +1639,7 @@
    "below": {"bladder": 12, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},
    "actions": ["Eat", "Travel", "Socialize"],
    "tasks": ["use", "social", "go"],
-   "serves": {"Eat": ["hunger", "thirst"], "Socialize": ["social"], "use:cook": ["hunger", "thirst"]},
+   "serves": {"Eat": ["hunger", "thirst"], "Socialize": ["social"], "use:cook": ["hunger", "thirst"], "Travel:Sleep": ["sleep"], "Travel:Eat": ["hunger", "thirst"]},
    "labels": {"Eat": "a refeição", "Travel": "a caminhada", "Socialize": "a conversa"},
    "resume": true,
    "backToSleep": true

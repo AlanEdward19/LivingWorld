@@ -141,9 +141,6 @@ static func run(app: Node, steps: Array) -> void:
 					for part in car_node.find_children("*", "MeshInstance3D", true, false):
 						var piece := part as MeshInstance3D
 						car_box = car_box.merge(piece.global_transform * piece.mesh.get_aabb()) if car_box.size != Vector3.ZERO else piece.global_transform * piece.mesh.get_aabb()
-					var car_blocked: Callable = app.home_freight._blocked()
-					var overlap := VehicleModelsRef.blocked_cells(car_node.get_meta("data", {}), Vector2(car_node.position.x, car_node.position.z), car_node.rotation.y, car_blocked)
-					print("carview: células de prédio cobertas=", overlap)
 					print("carview: em ", car_node.position, " rot=", snappedf(rad_to_deg(car_node.rotation.y), 0.1), " tamanho(m)=", car_box.size * Grid.cell_meters)
 				else:
 					print("carview: sem carro")

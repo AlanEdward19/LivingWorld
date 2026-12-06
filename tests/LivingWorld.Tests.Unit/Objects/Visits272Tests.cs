@@ -292,6 +292,27 @@ public class Visits272Tests
     }
 
     [Fact]
+    public void When_the_player_does_not_answer_in_time_the_spouse_awake_at_home_answers_the_door_instead_of_the_visitor_giving_up()
+    {
+        var (world, clock, service) = Load();
+        RunToHour(world, clock, 11);
+        var marina = Who(world, "Marina");
+        var rafael = Who(world, "Rafael");
+        var lucia = Who(world, "Dona Lúcia");
+        world.Careers!.RemoveJob(rafael.Id.Value); // o marido está em casa, acordado
+        Home(world, rafael);
+        Play(world, service, marina);
+        Wants(world, clock, lucia);
+        RunUntil(world, clock, () => Visit(world, lucia) is { Stage: "ring" }, 180_000);
+        Assert.Equal(marina.Id.Value, Visit(world, lucia)!.Asker); // a campainha toca para o jogador
+
+        Run(world, clock, 4 * 60_000L); // o dado dá 3 minutos para o jogador atender
+        Assert.Contains(world.Careers!.Notices, n => n.Kind == Visits.NoticeKind && n.Text.Contains("atendeu"));
+        Assert.DoesNotContain(world.Careers!.Notices, n => n.Kind == Visits.NoticeKind && n.Text.Contains("esperou"));
+        Assert.True(Visit(world, lucia) is null || Visit(world, lucia)!.Host == rafael.Id.Value, "o marido atendeu");
+    }
+
+    [Fact]
     public void A_doorbell_nobody_answers_times_out_and_the_visitor_gives_up()
     {
         var (world, clock, service) = Load();
