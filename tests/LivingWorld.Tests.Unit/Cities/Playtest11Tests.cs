@@ -308,7 +308,7 @@ public class Playtest11Tests
         state.Open = 12;
         state.DueMs = Now(world) - 1;
         long wallet = marina.Wallet.Amount;
-        RunMin(world, clock, 30); // #281: o almoço dela agora abre 10:39 (cinco horas depois do acordar pelo nascer do sol do motor) e as tentativas de comer sem comida em casa jogariam fora o aviso do pagamento
+        RunMin(world, clock, 120);
         Assert.Equal(0, state.Open); // paga ao despertar do corpo, com a carteira dele
         Assert.False(state.Cut);
         Assert.True(marina.Wallet.Amount < wallet);

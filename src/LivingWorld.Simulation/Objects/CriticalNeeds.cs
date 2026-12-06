@@ -272,12 +272,11 @@ public static class CriticalNeeds
     private static void AutoNote(WorldState world, CareerLedger ledger, Npc npc, CareerCatalog catalog, long nowMs, string? text)
     {
         if (text is null) return;
-        for (int i = ledger.Notices.Count - 1; i >= 0; i--)
+        for (int i = ledger.Notices.Count - 1; i >= 0; i--) // #281: o mesmo texto dos últimos 20 min não se repete, mesmo que outro texto tenha vindo no meio (dois avisos que se alternam a cada minuto enchiam o livro e jogavam fora o aviso do pagamento)
         {
             var last = ledger.Notices[i];
-            if (last.Npc != npc.Id.Value || last.Kind != AutoKind) continue;
-            if (last.Text == text && nowMs - last.Ms < 20 * 60_000L) return;
-            break;
+            if (nowMs - last.Ms >= 20 * 60_000L) break;
+            if (last.Npc == npc.Id.Value && last.Kind == AutoKind && last.Text == text) return;
         }
 
         ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, text, 0, null, catalog.Rules.NoticeKeep);
