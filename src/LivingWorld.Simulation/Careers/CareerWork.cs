@@ -117,6 +117,8 @@ public static class CareerWork
         ledger.AddJob(job);
         RefreshCommute(world, npc, job, def);
         OpenAccounts(world, ledger, catalog, npc, nowMs);
+        // playtest 15: quem é contratado depois da hora de sair do turno de hoje começa no próximo; o turno que já corria sem ele não é falta (a Marina contratada às 09:25 "perdia" o das 09:00)
+        if (announce && IsWorkday(world, catalog, def.Levels[level], DayOf(world, nowMs)) && nowMs > DayOf(world, nowMs) * DayMs(world) + LeaveHour(world, npc, def, def.Levels[level], employer.Id.Value) * (long)WorldMillis.PerHour) job.ShiftDay = DayOf(world, nowMs);
         if (announce) Notify(world, ledger, catalog, nowMs, npc, "hired", $"Contratado: {def.Levels[level].Title} ({def.Name}), {def.Levels[level].WagePerHour} por hora.", 0, null);
         world.CareersChanged();
         return Result<CareerJob>.Ok(job);

@@ -59,7 +59,7 @@ public sealed class CareerSystem : ISimulationSystem
                     continue;
                 }
             }
-            else if (hod == leave)
+            else if (hod >= leave && hod <= level.StartHour) // playtest 15: uma janela até o começo do turno, não a hora exata: o mundo que começa NA hora de sair (07:00, a primeira passada horária é a das 08:00) fazia a professora faltar ao primeiro dia
             {
                 CareerWork.Depart(world, ctx, npc, nowMs);
                 continue;
