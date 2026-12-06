@@ -27,7 +27,7 @@
    },
    "approachM": 8,
    "visits": {
-    "custom": {"darkFactor": 0.2}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
+    "custom": {"darkFactor": 0.05}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
     "ringWaitMin": 3, "answerSec": 10, "partnerAnswers": true, "cannotAnswer": ["shower", "bath", "toilet"], "stayMin": 40, "stayInteraction": "chat",
     "retry": {"afterMin": 90, "maxTries": 3, "memoryHours": 24, "maxAgeHours": 24},
     "want": {

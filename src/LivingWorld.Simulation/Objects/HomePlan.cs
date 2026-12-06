@@ -609,7 +609,6 @@ public static class HomePlan
             "trait" => Band(SocialInteractions.Trait(npc.Personality, c.Id)),
             "mark" => (world.Careers?.HomeMarked(home.Id.Value, c.Id) ?? false) is var on && (c.Max is null || (on ? 1 : 0) <= c.Max) && (c.Min is null || (on ? 1 : 0) >= c.Min), // #279 (15c): a marca da casa (a louça na pia): da cozinha, não de quem a sujou
             "moment" => MoodMechanic.HasMoment(world, npc, c.Id, nowMs) is var has && (c.Max is null || (has ? 1 : 0) <= c.Max) && (c.Min is null || (has ? 1 : 0) >= c.Min), // #279: o momento do humor vivo (1) ou não (0): quem acabou de lavar a louça não a lava de novo
-            "dark" => HomeTending.IsDarkAt(world, nowMs) is var dk && (c.Max is null || (dk ? 1 : 0) <= c.Max) && (c.Min is null || (dk ? 1 : 0) >= c.Min), // #281: a luz do motor (1 = escuro): o jornal de vagas se lê de dia, sem hora de relógio
             "workingAge" => CareerWork.WorkingAge(world, npc), // #279: o jornal de vagas é para quem está na idade de trabalhar (dado de Careers.rules)
             "unemployed" => world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null, // #279: sem emprego (livro de carreiras e vínculo do mundo)
             "employed" => world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is not null,

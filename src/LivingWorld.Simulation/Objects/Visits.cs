@@ -110,7 +110,7 @@ public static class Visits
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
         }
 
-        if (rules.Custom is { } custom && HomeTending.IsDarkAt(world, now)) bestChance *= custom.DarkFactor; // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: de noite a chance cai, não zera
+        if (rules.Custom is { } custom && HomeTending.IsDarkAt(world, now)) bestChance *= custom.DarkFactor; // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: no escuro a TAXA de ir (chance por sondagem, o que se acumula ao longo das horas) cai a darkFactor da de dia; só soma, multiplicação (sem Pow: determinismo)
         if (bestHome is null || bestHost is null || bestChance <= 0) return false;
         if (bestChance < 100 && ctx.OneShot($"visit-go-{npc.Id.Value}-{now}").NextDouble() * 100.0 >= bestChance) return false;
         if (npc.BodyTask is { Auto: true }) ObjectUsage.YieldAuto(world, ctx, npc); // #279: quem decide ir ver o vizinho larga o passatempo (a TV, o sofá) que fazia por vontade própria

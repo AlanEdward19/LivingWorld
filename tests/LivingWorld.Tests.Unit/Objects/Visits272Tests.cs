@@ -461,7 +461,7 @@ public class Visits272Tests
 
         int shipped = NightStarts(null), none = NightStarts(v => v["custom"]!["darkFactor"] = 1), absolute = NightStarts(v => v["custom"]!["darkFactor"] = 0);
         Assert.Equal(0, absolute); // o costume absoluto fecha a noite
-        Assert.True(shipped <= none, $"o costume só pode tirar visitas da noite (com {shipped}, sem {none})");
+        Assert.True(shipped > 0 && shipped < none, $"o costume tira visitas da noite sem proibir (com {shipped}, sem {none}): ao menos uma e menos que sem o costume");
         Assert.Equal(shipped, NightStarts(null)); // determinismo
     }
 
