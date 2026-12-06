@@ -6,7 +6,9 @@ using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -101,6 +103,66 @@ public class Round17RhythmTests
         Assert.True(Line(null, false, 17.8) > Line(rh => rh["bed"]!["awakePts"] = 0, false, 17.8) + 10, "quem está de pé há muito tempo tem mais sono");
         Assert.Equal(Line(rh => rh["bed"]!["awakePts"] = 0, false, 17.8), Line(rh => rh["bed"]!["awakePts"] = 0, false, 17.8)); // (determinístico)
         Assert.Equal(Line(rh => rh["bed"]!["awakePts"] = 0, false, 8), Line(rh => { rh["bed"]!["awakePts"] = 0; rh["bed"]!["awakeFromMin"] = 60; }, false, 8));
+    }
+
+    // ---------------------------------------------------------------- uma ida ao banheiro de madrugada não é o acordar do dia
+
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
+
+    [Fact]
+    public void A_night_trip_to_the_bathroom_does_not_move_the_wake_the_anchor_or_the_learned_bedtime()
+    {
+        // controle: `minSleepHours = 0` e `tripReturnMin = 0` (qualquer levantar vale como o acordar do dia): a madrugada vira o começo do dia dela
+        (long Woke, double Shift, double Bed, long Anchor, bool Asleep) Trip(Action<JsonObject>? edit)
+        {
+            var run = Couple(body: false, startHour: 6, seed: 281, edit: edit is null ? null : RhythmData(edit));
+            var world = run.World;
+            var marina = run.Marina;
+            var ctx = Ctx(world);
+            long day = DayMs(world), t0 = world.CurrentDate.TotalMilliseconds;
+            long bed = t0 + 16 * (long)WorldMillis.PerHour, trip = bed + 5 * (long)WorldMillis.PerHour; // deitou às 22:00 e levanta às 03:00
+            marina.SetCurrentActionAtMs(ActionType.Sleep, bed);
+            Rhythm.Sync(world, ctx, marina, bed);
+            var pr = world.Careers!.RhythmOf(marina.Id.Value)!;
+            long woke0 = pr.WokeMs;
+            double shift0 = pr.WakeShiftMin, bed0 = pr.BedMin;
+            marina.SetCurrentActionAtMs(ActionType.Idle, trip);
+            Rhythm.Sync(world, ctx, marina, trip + 60_000);
+            Rhythm.Sync(world, ctx, marina, trip + 30 * 60_000L);
+            marina.SetCurrentActionAtMs(ActionType.Sleep, trip + 40 * 60_000L); // voltou à cama
+            Rhythm.Sync(world, ctx, marina, trip + 41 * 60_000L);
+            long anchor = Rhythm.AnchorMs(world, marina, trip + 41 * 60_000L);
+            _ = day;
+            return (pr.WokeMs - woke0, pr.WakeShiftMin - shift0, pr.BedMin - bed0, anchor - (trip + 41 * 60_000L), pr.Asleep);
+        }
+
+        var shipped = Trip(null);
+        Assert.True(shipped.Asleep && shipped.Woke == 0 && shipped.Shift == 0 && shipped.Bed == 0, "a ida ao banheiro não ensina nada");
+        var control = Trip(rh => { rh["minSleepHours"] = 0; rh["tripReturnMin"] = 0; });
+        Assert.True(control.Woke != 0 && control.Shift != 0, "sem os botões a madrugada vira o acordar do dia e ensina o desvio");
+        Assert.True(shipped.Anchor > 60 * 60_000L, "o dia dela ainda começa na hora esperada da manhã, não às 03:00");
+    }
+
+    [Fact]
+    public void The_spouse_who_gets_up_wakes_only_a_rested_sleeper_whose_own_wake_is_close()
+    {
+        // controles: `spouse.withinMin = 1440` e `spouse.lightAbove = 0` (acorda qualquer um, como antes)
+        bool Wakes(Action<JsonObject>? edit, double mateSleep, int minutesBeforeMateWake)
+        {
+            var run = Couple(body: false, startHour: 6, seed: 281, edit: edit is null ? null : RhythmData(edit));
+            var world = run.World;
+            var r = Rhythm.Rules(world)!;
+            long target = Rhythm.WakeTargetMs(world, run.Rafael, world.CurrentDate.TotalMilliseconds + 20 * (long)WorldMillis.PerHour), now = target - minutesBeforeMateWake * 60_000L;
+            run.Rafael.SetCurrentActionAtMs(ActionType.Sleep, now - 3_600_000L);
+            run.Rafael.SetSleep((int)mateSleep, now / WorldMillis.PerHour);
+            Rhythm.WakeMate(world, Ctx(world), run.Marina, now, r);
+            return run.Rafael.CurrentAction != ActionType.Sleep;
+        }
+
+        Assert.True(Wakes(null, 95, 60)); // descansado e a hora dele chega em uma hora
+        Assert.False(Wakes(null, 60, 60)); // ainda precisa de sono
+        Assert.False(Wakes(null, 95, 300)); // o acordar dele é só daqui a cinco horas
+        Assert.True(Wakes(rh => { rh["spouse"]!["lightAbove"] = 0; rh["spouse"]!["withinMin"] = 1440; }, 60, 300)); // sem os botões acorda todo mundo
     }
 
     // ---------------------------------------------------------------- hábito aprendido

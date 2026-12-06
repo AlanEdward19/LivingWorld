@@ -67,7 +67,9 @@ internal static class Rhythm
     public static long AnchorMs(WorldState world, Npc npc, long nowMs)
     {
         if (Rules(world) is not { } r) return nowMs;
-        if (world.Careers?.RhythmOf(npc.Id.Value) is { Asleep: false, WokeMs: > 0 } pr && nowMs - pr.WokeMs is >= 0 and var age && age <= (long)(r.MaxCycleHours * WorldMillis.PerHour)) return pr.WokeMs;
+        var rec = world.Careers?.RhythmOf(npc.Id.Value);
+        if (rec is { Asleep: false, WokeMs: > 0 } pr && nowMs - pr.WokeMs is >= 0 and var age && age <= (long)(r.MaxCycleHours * WorldMillis.PerHour)) return pr.WokeMs;
+        if (rec is { Asleep: true, SleptMs: > 0 } && nowMs - rec.SleptMs <= (long)(r.MaxCycleHours * WorldMillis.PerHour)) return WakeTargetMs(world, npc, rec.SleptMs); // dormindo, ou de pé numa ida ao banheiro que ainda não é o acordar do dia: o dia começa na hora esperada depois da cama (estável, não anda com o relógio)
         return Math.Min(ExpectedWakeMs(world, npc, r, nowMs / DayMs(world)), nowMs);
     }
 
@@ -79,7 +81,7 @@ internal static class Rhythm
         for (long d = day - 1; d <= day + 1; d++)
         {
             long t = ExpectedWakeMs(world, npc, r, d);
-            if (t > atMs - 12L * WorldMillis.PerHour) return t;
+            if (t > atMs - DayMs(world) / 2) return t; // a hora esperada mais próxima depois de meio dia antes dela
         }
 
         return 0;
@@ -87,13 +89,13 @@ internal static class Rhythm
 
     // ---------------------------------------------------------------- hora de deitar
 
-    /// <summary>A rampa de um costume em <paramref name="ms"/>: 0 longe, sobe até 1 na hora dele (<paramref name="hour"/>) em <paramref name="spanMin"/> minutos e fica 1 até seis horas depois.</summary>
+    /// <summary>A rampa de um costume em <paramref name="ms"/>: 0 longe, sobe até 1 na hora dele (<paramref name="hour"/>) em <paramref name="spanMin"/> minutos e fica 1 por um quarto do dia depois.</summary>
     internal static double Ramp(WorldState world, long ms, double hour, double spanMin)
     {
         double minuteOfDay = ms % DayMs(world) / 60_000.0, perDay = world.Calendar.HoursPerDay * 60.0;
         double diff = minuteOfDay - hour * 60.0;
         diff -= Math.Floor(diff / perDay + 0.5) * perDay; // [-meio dia, meio dia)
-        if (diff < -spanMin || diff > 360) return 0;
+        if (diff < -spanMin || diff > perDay / 4) return 0; // fica 1 por um quarto do dia depois da hora do costume
         return diff >= 0 ? 1 : (diff + spanMin) / spanMin;
     }
 
@@ -162,7 +164,7 @@ internal static class Rhythm
         var pr = world.Careers?.RhythmOf(npc.Id.Value);
         if (sleeping)
         {
-            if (pr is { Asleep: true }) return;
+            if (pr is { Asleep: true }) { if (pr.PendingWokeMs != 0) { pr.PendingWokeMs = 0; world.CareersChanged(); } return; } // voltou à cama: foi só uma ida ao banheiro
             long slept = Math.Min(npc.SleepNeed.MsOfLastEvent, nowMs);
             pr = world.CareersLedger().RhythmFor(npc.Id.Value);
             pr.Asleep = true;
@@ -171,17 +173,28 @@ internal static class Rhythm
             if (!pr.BedKnown) { pr.BedMin = minute; pr.BedKnown = true; }
             else pr.BedMin = Wrap(pr.BedMin + r.LearnShare * Wrap(minute - pr.BedMin, perDay), perDay);
             world.CareersChanged();
-            if (npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep) LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, mate); // o cônjuge que fica acordado vê quem foi deitar: olha o próprio sono
+            if (npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep && mate.ControllerId is null) LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, mate); // o cônjuge que fica acordado vê quem foi deitar: olha o próprio sono
             return;
         }
 
         if (pr is not { Asleep: true }) return;
-        long woke = Math.Min(npc.SleepNeed.MsOfLastEvent, nowMs);
+        if (pr.PendingWokeMs == 0)
+        {
+            long up = Math.Min(npc.SleepNeed.MsOfLastEvent, nowMs);
+            if (up - pr.SleptMs < Min(r.MinSleepHours * 60)) return; // um sono curto interrompido (o banheiro de madrugada, o susto) não é o acordar do dia: nada muda e a pessoa segue "dormindo" para o livro
+            pr.PendingWokeMs = up;
+            world.CareersChanged();
+        }
+
+        if (nowMs - pr.PendingWokeMs < Min(r.TripReturnMin)) return; // só vale se ela fica de pé; volta à cama antes, era uma ida ao banheiro (cancelada acima, ao deitar de novo)
+        long woke = pr.PendingWokeMs;
+        pr.PendingWokeMs = 0;
         pr.Asleep = false;
         pr.WokeMs = woke;
         long day = woke / DayMs(world);
-        double expected = (ExpectedWakeMs(world, npc, r, day) - Min(pr.WakeShiftMin)) % DayMs(world) / 60_000.0, actual = woke % DayMs(world) / 60_000.0, perDayMin = world.Calendar.HoursPerDay * 60.0;
-        pr.WakeShiftMin = Math.Clamp(pr.WakeShiftMin + r.LearnShare * (Wrap(actual - expected, perDayMin) - pr.WakeShiftMin), -r.MaxLearnMin, r.MaxLearnMin);
+        double perDayMin = world.Calendar.HoursPerDay * 60.0, baseMin = ExpectedWakeMs(world, npc, r, day) % DayMs(world) / 60_000.0 - pr.WakeShiftMin, actual = woke % DayMs(world) / 60_000.0;
+        if (!pr.WakeKnown) { pr.WakeShiftMin = Math.Clamp(Wrap(actual - baseMin, perDayMin), -r.MaxLearnMin, r.MaxLearnMin); pr.WakeKnown = true; } // o primeiro acordar fixa o desvio (quem dorme de dia, como o vigia, fica com o desvio inteiro e do sinal certo, módulo o dia)
+        else pr.WakeShiftMin = Math.Clamp(pr.WakeShiftMin + r.LearnShare * Wrap(actual - (baseMin + pr.WakeShiftMin), perDayMin), -r.MaxLearnMin, r.MaxLearnMin);
         if (pr.Meals is { } meals)
             foreach (var m in meals) m.Min = m.Pending; // o hábito aprendido ontem vale desde este acordar
         world.CareersChanged();
@@ -191,10 +204,11 @@ internal static class Rhythm
     private static double Wrap(double minutes, double perDay) => minutes - Math.Floor(minutes / perDay + 0.5) * perDay;
 
     /// <summary>O cônjuge que levantou acorda quem dorme de sono leve (o sono acima de <c>LightAbove</c>, em casa): o corpo que ainda pede sono continua dormindo. Pelo mesmo caminho do acordar por necessidade.</summary>
-    private static void WakeMate(WorldState world, TickContext ctx, Npc npc, long nowMs, PlanRhythm r)
+    internal static void WakeMate(WorldState world, TickContext ctx, Npc npc, long nowMs, PlanRhythm r)
     {
-        if (npc.Spouse is not { } sp || world.FindNpc(sp) is not { IsAlive: true } mate || mate.Household != npc.Household || mate.CurrentAction != ActionType.Sleep || mate.ControllerId is not null) return;
-        if (!CriticalNeeds.AtHomeNow(world, mate) || (HomeLife.Value(world, mate, "sleep", nowMs) ?? 0) < r.Spouse.LightAbove) return;
+        if (npc.Spouse is not { } sp || world.FindNpc(sp) is not { IsAlive: true } mate || mate.Household != npc.Household || mate.CurrentAction != ActionType.Sleep || mate.ControllerId is not null) return; // o corpo do jogador nunca é tocado pelo ritmo do cônjuge (mesma regra para o NPC e para o jogador: quem conduz decide quando levantar)
+        if (!CriticalNeeds.AtHomeNow(world, mate) || (HomeLife.Value(world, mate, "sleep", nowMs) ?? 0) < r.Spouse.LightAbove) return; // quem ainda precisa de sono continua dormindo
+        if (WakeTargetMs(world, mate, nowMs) - nowMs > Min(r.Spouse.WithinMin)) return; // e quem tem o próprio acordar bem mais tarde (o turno de manhã, o plantão) também
         ObjectUsage.Stop(world, ctx, mate);
         mate.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, mate);
