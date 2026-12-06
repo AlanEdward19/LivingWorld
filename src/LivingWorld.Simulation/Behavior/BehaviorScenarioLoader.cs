@@ -78,11 +78,17 @@ public static class BehaviorScenarioLoader
         if (root.ContainsKey("SleepRecoverPerHour") && (!TryGetDouble(root, "SleepRecoverPerHour", out recover) || recover is < 0 or > 100))
             return Result<NeedsRules>.Fail("SleepRecoverPerHour: fora de [0,100]");
 
+        double sleepHunger = 0, sleepThirst = 0; // #279: opcionais (0 = fome e sede caem como acordado)
+        if (root.ContainsKey("SleepHungerFactor") && (!TryGetDouble(root, "SleepHungerFactor", out sleepHunger) || sleepHunger is < 0 or > 1))
+            return Result<NeedsRules>.Fail("SleepHungerFactor: fora de [0,1]");
+        if (root.ContainsKey("SleepThirstFactor") && (!TryGetDouble(root, "SleepThirstFactor", out sleepThirst) || sleepThirst is < 0 or > 1))
+            return Result<NeedsRules>.Fail("SleepThirstFactor: fora de [0,1]");
+
         var created = NeedsRules.Create(
             hungerDecay, thirstDecay, sleepDecay, socialDecay,
             urgencyThreshold, maxActionSelectionSteps, hysteresisEnabled, continuityBonus, homelessSleepEfficiency,
             starvationHours);
-        return created.IsSuccess && (mealDeficit > 0 || recover > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover }) : created;
+        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst }) : created;
     }
 
     private static Result<RestPlaceCatalog> ParseRestPlaceCatalog(JsonObject root, double groundEfficiency)

@@ -83,13 +83,18 @@ public sealed record NeedBedtime(int FromHour, int ToHour, double SleepBelow,
 /// O que o jogador liga ou desliga pelo interruptor vale por <c>HoldMin</c> minutos (o motor não desfaz a escolha dele).</summary>
 public sealed record AutoLightRules(int DarkMarginMin = 30, int CheckEveryMin = 5, int HoldMin = 120);
 
+/// <summary>#279 (P2.9): um ponto da curva do nível de partida de uma necessidade pela hora do dia (0 a 24): a pessoa que acorda às 7 não tem a fome cheia (passou a noite sem comer) nem o sono baixo;
+/// o nível entre dois pontos é linear e a curva fecha o dia (o último ponto liga ao primeiro, 24 h depois).</summary>
+public sealed record StartPoint(double Hour, double Level);
+
 /// <summary>As necessidades do cenário. Nulo no catálogo = cenário sem elas (omitido do snapshot e do hash).</summary>
 public sealed record NeedCatalog(
     IReadOnlyList<NeedDef> Needs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? StartJitter = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedCritical? Critical = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoLightRules? AutoLight = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedPlan? DayPlan = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedPlan? DayPlan = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyList<StartPoint>>? StartCurve = null)
 {
     public NeedDef? Find(string id)
     {

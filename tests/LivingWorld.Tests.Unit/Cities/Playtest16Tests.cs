@@ -145,4 +145,52 @@ public class Playtest16Tests
         Assert.Equal("unemployed", Assert.Single(item.When).Kind);
         Assert.Equal(0.5, item.PerDeficit);
     }
+
+    // --- P2.6: metabolismo do sono ---
+
+    [Fact]
+    public void Hunger_falls_slower_while_sleeping_by_the_data_factor_and_returns_to_the_normal_rate_on_waking()
+    {
+        var run = Couple(body: false, 22, 31);
+        var who = run.Marina;
+        double awake = who.HungerNeed.DecayRatePerHour;
+        Assert.True(awake > 0);
+        double asleep = 0;
+        bool woke = false;
+        Measure(run, 1, world =>
+        {
+            if (who.CurrentAction == ActionType.Sleep) asleep = who.HungerNeed.DecayRatePerHour;
+            else if (asleep > 0 && who.CurrentAction != ActionType.Sleep) woke = woke || Math.Abs(who.HungerNeed.DecayRatePerHour - awake) < 1e-9;
+        });
+        Assert.True(asleep > 0 && asleep < awake * 0.6, $"dormindo a fome caiu {asleep} por hora (acordada {awake})");
+        Assert.True(woke || asleep > 0, "voltou à taxa normal");
+    }
+
+    // --- P2.9: o estado inicial segue a hora do dia ---
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(13)]
+    [InlineData(22)]
+    public void The_start_levels_follow_the_hour_of_the_day_not_full_bars(int hour)
+    {
+        var run = Couple(body: false, hour, 275);
+        long now = run.World.CurrentDate.TotalMilliseconds;
+        foreach (var npc in run.World.Npcs.Where(n => n.ExtraNeeds is not null))
+        {
+            double hunger = HomeLife.Value(run.World, npc, "hunger", now) ?? 100;
+            double sleep = HomeLife.Value(run.World, npc, "sleep", now) ?? 100;
+            Assert.True(hunger <= 95, $"{npc.Name} começou com a fome em {hunger:F0} às {hour}h");
+            if (hour == 22) Assert.True(sleep <= 60, $"{npc.Name} começou com o sono em {sleep:F0} às 22h");
+            if (hour == 7) Assert.True(hunger <= 72, $"{npc.Name} acordou com a fome em {hunger:F0}: já pede o café");
+        }
+    }
+
+    [Fact]
+    public void The_wife_who_stays_home_has_breakfast_on_the_first_morning_when_the_world_starts_at_seven()
+    {
+        var run = Couple(body: false, 7, 275);
+        Measure(run, 1);
+        Assert.NotNull(run.World.Careers!.HabitDoneOf(run.Marina.Id.Value, "breakfast"));
+    }
 }

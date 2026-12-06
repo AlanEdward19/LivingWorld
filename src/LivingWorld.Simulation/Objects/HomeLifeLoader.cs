@@ -56,6 +56,7 @@ public static class HomeLifeLoader
         SocialLoader.Merge(root, catalog); // #259
         CareerLoader.Merge(root, catalog); // #263
         if (catalog["NeedStartJitter"] is { } jitter && root["NeedStartJitter"] is null) root["NeedStartJitter"] = jitter.DeepClone(); // #261
+        if (catalog["NeedStartCurve"] is { } curve && root["NeedStartCurve"] is null) root["NeedStartCurve"] = curve.DeepClone(); // #279
         if (catalog["NeedCritical"] is { } critical && root["NeedCritical"] is null) root["NeedCritical"] = critical.DeepClone(); // #268
         if (catalog["AutoLight"] is { } autoLight && root["AutoLight"] is null) root["AutoLight"] = autoLight.DeepClone(); // #274
         if (catalog["DayPlan"] is { } dayPlan && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
@@ -91,7 +92,7 @@ public static class HomeLifeLoader
     public static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
 
     /// <summary>O bloco <c>Needs</c>: <c>[{id, name, start, decayPerHour, urgentBelow, color?, effects?:[{below, target, perHour}]}]</c>. Ausente = nulo.</summary>
-    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null)
+    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null, JsonNode? curveNode = null)
     {
         if (node is null) return Result<NeedCatalog?>.Ok(null);
         if (node is not JsonArray array) return Result<NeedCatalog?>.Fail("Needs: precisa ser uma lista");
@@ -165,6 +166,26 @@ public static class HomeLifeLoader
                 if (!NeedIds.IsBuiltin(key) || !Number(value, out var points) || points is < 0 or > 50)
                     return Result<NeedCatalog?>.Fail($"NeedStartJitter.{key}: hunger|thirst|sleep|social com 0 a 50 pontos");
                 startJitter[key] = points;
+            }
+        }
+
+        Dictionary<string, IReadOnlyList<StartPoint>>? startCurve = null; // #279: o nível de partida pela hora do dia
+        if (curveNode is JsonObject curveObject)
+        {
+            startCurve = [];
+            foreach (var (key, value) in curveObject.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                if (!NeedIds.IsBuiltin(key) && !needs.Any(n => n.Id == key) || value is not JsonArray points || points.Count == 0)
+                    return Result<NeedCatalog?>.Fail($"NeedStartCurve.{key}: necessidade conhecida com lista de [hora, nível]");
+                var curve = new List<StartPoint>();
+                for (int i = 0; i < points.Count; i++)
+                {
+                    if (points[i] is not JsonArray pair || pair.Count != 2 || !Number(pair[0], out var hour) || !Number(pair[1], out var level) || hour is < 0 or >= 24 || level is < 0 or > 100 || curve.Count > 0 && hour <= curve[^1].Hour)
+                        return Result<NeedCatalog?>.Fail($"NeedStartCurve.{key}[{i}]: [hora 0-24 crescente, nível 0-100]");
+                    curve.Add(new StartPoint(hour, level));
+                }
+
+                startCurve[key] = curve;
             }
         }
 
@@ -336,7 +357,7 @@ public static class HomeLifeLoader
             dayPlan = parsed.Value;
         }
 
-        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan) : null);
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve) : null);
     }
 
     /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>
