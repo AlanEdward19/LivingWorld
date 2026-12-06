@@ -165,7 +165,10 @@ public static class CareerLoader
         if (o["awayMoodMax"] is not null && (!Number(o["awayMoodMax"], out moodMax) || moodMax is < 1 or > 10)) return Result<CareerRules>.Fail("Careers.rules.awayMoodMax: de 1 a 10");
         double pickWeight = d.PickCommuteWeight; // #279 (P1-a): quanto a ida pesa na escolha da vaga (o ganho esperado por dia cai com 1 + peso × horas de ida)
         if (o["pickCommuteWeight"] is not null && (!Number(o["pickCommuteWeight"], out pickWeight) || pickWeight is < 0 or > 10)) return Result<CareerRules>.Fail("Careers.rules.pickCommuteWeight: de 0 a 10");
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight));
+        double minWork = d.MinWorkAgeYears, maxWork = d.MaxWorkAgeYears; // #279: a idade de trabalhar é do dado (quem procura vaga, se candidata e é contratado pelo livro)
+        if (o["minWorkAgeYears"] is not null && (!Number(o["minWorkAgeYears"], out minWork) || minWork is < 0 or > 100)) return Result<CareerRules>.Fail("Careers.rules.minWorkAgeYears: de 0 a 100");
+        if (o["maxWorkAgeYears"] is not null && (!Number(o["maxWorkAgeYears"], out maxWork) || maxWork < minWork || maxWork > 200)) return Result<CareerRules>.Fail("Careers.rules.maxWorkAgeYears: de minWorkAgeYears a 200");
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork));
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)

@@ -78,12 +78,26 @@ public class Playtest17Tests
         run.World.Careers!.RemoveJob(run.Marina.Id.Value);
         var rules = CareerWork.CatalogOf(run.World)!.Rules;
         long searchedAt = 0, hiredAt = 0;
+        bool wasOut = false, atEmployer = false;
         Playtest16Tests.Measure(run, 4, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
             if (searchedAt == 0 && w.Careers!.SearchOf(run.Marina.Id.Value) is { } s) searchedAt = s.AtMs;
             if (hiredAt == 0 && w.Careers!.JobOf(run.Marina.Id.Value) is not null) hiredAt = now;
+            if (w.Careers!.SearchOf(run.Marina.Id.Value) is { Out: true } trip)
+            {
+                wasOut = true;
+                Assert.True(CareerWork.IsAway(w, run.Marina), "na viagem o corpo está fora do mapa");
+                Assert.NotEqual(HomeLife.HomeOf(w, run.Marina)!.Id.Value, PlayerGround.InsideBuilding(w, run.Marina)); // saiu de casa de verdade
+                var employer = w.FindWorkplace(new WorkplaceId(trip.PendingEmployer));
+                if (employer?.Building is { } b && PlayerGround.DoorOf(w.FindBuilding(b)!) is { } door)
+                {
+                    var here = PlayerGround.PoseOf(w, run.Marina);
+                    if (Math.Max(Math.Abs(here.X - door.Doorstep.X), Math.Abs(here.Y - door.Doorstep.Y)) <= 2) atEmployer = true; // no empregador durante a espera da entrevista
+                }
+            }
         });
+        Assert.True(wasOut && atEmployer, "o corpo saiu de casa e chegou ao empregador antes da entrevista");
         Assert.True(searchedAt > 0 && hiredAt > 0, "procurou e foi contratada");
         long hourOfDay = hiredAt % (24L * WorldMillis.PerHour) / WorldMillis.PerHour;
         Assert.InRange(hourOfDay, rules.ApplyOpenHour, rules.ApplyCloseHour - 1);
@@ -353,5 +367,26 @@ public class Playtest17Tests
     {
         Assert.Equal(0, DishPicks(dirty: false));
         Assert.True(DishPicks(dirty: true) >= 1, "quem cozinhou lava a louça em algum sorteio");
+    }
+    // --- 15c P1-1: a idade de trabalhar é do dado: o idoso lê o jornal e não se candidata ---
+
+    [Fact]
+    public void An_elder_reading_the_paper_by_own_choice_finds_no_vacancy_and_cannot_apply()
+    {
+        var run = Couple(body: false, 12, 275);
+        var world = run.World;
+        var elder = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        long now = world.CurrentDate.TotalMilliseconds;
+        world.Careers!.RemoveJob(run.Marina.Id.Value);
+        if (world.Careers.JobOf(elder.Id.Value) is not null) world.Careers.RemoveJob(elder.Id.Value);
+        Assert.True(CareerWork.Vacancies(world, run.Marina).Count > 0, "quem está na idade vê vagas");
+        Assert.Empty(CareerWork.Vacancies(world, elder));
+        CareerWork.Search(world, elder, now);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        CareerWork.Pursue(world, ctx, elder, now);
+        Assert.Null(world.Careers.SearchOf(elder.Id.Value)?.PendingCareer);
+        var all = CareerWork.Vacancies(world, run.Marina);
+        Assert.False(CareerWork.Apply(world, elder, all[0].Career.Id, all[0].Employer.Id.Value, now).IsSuccess);
+        Assert.Null(world.Careers.JobOf(elder.Id.Value));
     }
 }

@@ -87,6 +87,16 @@ public sealed class JobSearched
     /// <see cref="PendingCareer"/>/<see cref="PendingEmployer"/>. Zero = nenhuma (omitido do snapshot, o mundo de antes não muda).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long InterviewAtMs { get; set; }
+
+    /// <summary>#279 (15c): a ida de quem ninguém conduz ao empregador é uma viagem de verdade, como a do turno: o corpo sai de casa em <see cref="LeaveMs"/>, fica no empregador (fora do mapa, <c>IsAway</c>) e só volta em
+    /// <see cref="BackMs"/>. Zero = nenhuma viagem.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long LeaveMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long BackMs { get; set; }
+    /// <summary>O corpo já saiu de casa para a candidatura (e ainda não voltou).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Out { get; set; }
 }
 
 /// <summary>#272: uma visita em curso (esparsa; o NPC que visita, ninguém conduz): <see cref="Stage"/> é <c>walk</c> (anda até a porta), <c>ring</c> (toca a campainha e espera ser atendido), <c>inside</c> (é recebido) ou <c>leave</c>

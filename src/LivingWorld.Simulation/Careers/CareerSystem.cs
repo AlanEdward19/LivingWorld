@@ -90,7 +90,7 @@ public sealed class CareerSystem : ISimulationSystem
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.ControllerId is not null || npc.Household is not { } home || !ledger.HasAccount(home.Value) || ledger.JobOf(npc.Id.Value) is not null) continue;
-            if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Adult) continue;
+            if (!CareerWork.WorkingAge(world, catalog, npc)) continue; // a idade de trabalhar é do dado (a mesma do jornal e da candidatura)
             if (world.Rng.OneShot($"job-idle-{npc.Id.Value}-{nowMs}").NextDouble() >= catalog.Rules.IdleSearchPerDay) continue;
             CareerWork.Search(world, npc, nowMs);
             CareerWork.Pursue(world, new TickContext(world, world.Rng, world.Scheduler), npc, nowMs); // #279: o mesmo caminho do jogador (a ida e o horário do empregador)
@@ -100,6 +100,13 @@ public sealed class CareerSystem : ISimulationSystem
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
         var parts = evt.Payload?.Split('|');
+        if (parts is { Length: 3 } && parts[0] is "a" or "i" or "b" && long.TryParse(parts[1], out long tripNpc) && long.TryParse(parts[2], out long tripAt) && world.FindNpc(new NpcId(tripNpc)) is { IsAlive: true } traveller)
+        {
+            if (parts[0] == "a") CareerWork.LeaveToApply(world, ctx, traveller, tripAt);
+            else CareerWork.TripEvent(world, ctx, traveller, parts[0], tripAt);
+            return;
+        }
+
         if (parts is not { Length: 3 } || parts[0] != "r" || !long.TryParse(parts[1], out long npcId) || !long.TryParse(parts[2], out long returnMs)) return;
         if (world.Careers?.JobOf(npcId) is not { } job || job.ReturnMs != returnMs || world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc) return;
         CareerWork.Return(world, ctx, npc, world.CurrentDate.TotalMilliseconds);

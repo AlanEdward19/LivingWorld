@@ -24,7 +24,8 @@ public static class CareerWork
 
     public static CareerCatalog? CatalogOf(WorldState world) => world.ObjectCatalog?.Careers;
 
-    public static bool IsAway(WorldState world, Npc npc) => world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 };
+    public static bool IsAway(WorldState world, Npc npc) =>
+        world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }); // no turno ou na viagem da candidatura
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
@@ -483,13 +484,22 @@ public static class CareerWork
 
     // ---- procurar emprego ---------------------------------------------------------------------------------------------------------------------------------------------
 
+    /// <summary>A pessoa está na idade de trabalhar (<c>Careers.rules.minWorkAgeYears</c>..<c>maxWorkAgeYears</c>)? Uma regra só: a procura ociosa, o passatempo do jornal, as vagas e a candidatura leem a mesma.</summary>
+    public static bool WorkingAge(WorldState world, CareerCatalog catalog, Npc npc)
+    {
+        int age = npc.AgeYears(world.CurrentDate);
+        return age >= catalog.Rules.MinWorkAgeYears && age <= catalog.Rules.MaxWorkAgeYears;
+    }
+
+    public static bool WorkingAge(WorldState world, Npc npc) => CatalogOf(world) is { } catalog && WorkingAge(world, catalog, npc);
+
     public sealed record Vacancy(CareerDef Career, Workplace Employer, int Free, CareerLevel Entry, double Chance);
 
     /// <summary>As vagas reais do mundo para a pessoa: empregadores vivos (com caixa para pagar o turno) do tipo que a carreira pede e com lugar livre no livro.</summary>
     public static IReadOnlyList<Vacancy> Vacancies(WorldState world, Npc npc)
     {
         var list = new List<Vacancy>();
-        if (CatalogOf(world) is not { } catalog || npc.Household is null) return list;
+        if (CatalogOf(world) is not { } catalog || npc.Household is null || !WorkingAge(world, catalog, npc)) return list; // quem não está na idade de trabalhar (dado) não tem vaga: nem procura, nem se candidata, nem é chamado
         var ledger = world.Careers;
         foreach (var def in catalog.Careers)
         {
@@ -554,8 +564,9 @@ public static class CareerWork
         var rules = catalog.Rules;
         if (!rules.ApplyAtEmployer) { Apply(world, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs); return; }
         if (npc.ControllerId is not null) { BeginApply(world, ctx, npc, vacancy.Career.Id, vacancy.Employer.Id.Value, nowMs); return; }
-        if (world.Careers?.SearchOf(npc.Id.Value) is not { } search || search.InterviewAtMs > 0) return;
-        long at = nowMs + CommuteMsOf(world, npc, vacancy.Career, vacancy.Employer.Id.Value);
+        if (world.Careers?.SearchOf(npc.Id.Value) is not { } search || search.InterviewAtMs > 0 || npc.CurrentAction == ActionType.Sleep) return;
+        long commute = CommuteMsOf(world, npc, vacancy.Career, vacancy.Employer.Id.Value);
+        long at = nowMs + commute;
         int hour = HourOfDay(world, at);
         if (hour < rules.ApplyOpenHour || hour >= rules.ApplyCloseHour)
         {
@@ -566,6 +577,73 @@ public static class CareerWork
         search.PendingCareer = vacancy.Career.Id;
         search.PendingEmployer = vacancy.Employer.Id.Value;
         search.InterviewAtMs = at;
+        search.LeaveMs = Math.Max(nowMs, at - commute); // o corpo sai a tempo de chegar na hora (a mesma ida do turno) e volta pelo mesmo caminho
+        search.BackMs = at + commute;
+        ctx.ScheduleEventAtMs(search.LeaveMs, CareerSystem.SystemName, $"a|{npc.Id.Value}|{search.LeaveMs}");
+        ctx.ScheduleEventAtMs(at, CareerSystem.SystemName, $"i|{npc.Id.Value}|{at}");
+        ctx.ScheduleEventAtMs(search.BackMs, CareerSystem.SystemName, $"b|{npc.Id.Value}|{search.BackMs}");
+        world.CareersChanged();
+    }
+
+    /// <summary>#279 (15c): chegou a hora de ir à candidatura: o corpo que ninguém conduz para o que fazia, sai de casa e fica no empregador (fora do mapa) até a volta. Quem dorme, foi para o turno ou já tem emprego perde a vez.</summary>
+    internal static void LeaveToApply(WorldState world, TickContext ctx, Npc npc, long leaveMs)
+    {
+        if (world.Careers?.SearchOf(npc.Id.Value) is not { PendingCareer: not null } search || search.LeaveMs != leaveMs || search.Out) return;
+        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
+        {
+            CancelTrip(world, search);
+            return;
+        }
+
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (npc.BodyTask is not null || npc.UseQueue is { Count: > 0 })
+        {
+            if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc);
+            if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
+            npc.SetBodyTask(null);
+            npc.SetUseQueue(null);
+        }
+
+        npc.ExitBuilding();
+        npc.SetFine(null);
+        npc.MoveTo(ApplyCell(world, employer), ctx.CurrentTick);
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        search.Out = true;
+        world.CareersChanged();
+    }
+
+    /// <summary>A hora marcada: com o corpo no empregador a entrevista corre (<see cref="RunInterview"/>); a volta marcada traz o corpo para casa.</summary>
+    internal static void TripEvent(WorldState world, TickContext ctx, Npc npc, string kind, long atMs)
+    {
+        if (world.Careers?.SearchOf(npc.Id.Value) is not { } search) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (kind == "i" && search.InterviewAtMs == atMs)
+        {
+            bool wasOut = search.Out;
+            long back = search.BackMs;
+            RunInterview(world, search, nowMs);
+            if (wasOut && world.Careers.SearchOf(npc.Id.Value) is null) world.Careers.Searches.Add(new JobSearched { Npc = npc.Id.Value, Out = true, BackMs = back }); // a candidatura apagou a busca (contratado ou recusado): o corpo ainda está fora até a volta marcada
+        }
+        else if (kind == "b" && search.BackMs == atMs)
+        {
+            bool wasOut = search.Out;
+            search.LeaveMs = search.BackMs = 0;
+            search.Out = false;
+            world.CareersChanged();
+            if (!wasOut) return;
+            npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+            PlayerCommands.WakeNow(world, npc);
+            EnterHome(world, ctx, npc);
+        }
+    }
+
+    private static void CancelTrip(WorldState world, JobSearched search)
+    {
+        search.PendingCareer = null;
+        search.PendingEmployer = 0;
+        search.InterviewAtMs = 0;
+        search.LeaveMs = search.BackMs = 0;
+        search.Out = false;
         world.CareersChanged();
     }
 
@@ -659,7 +737,7 @@ public static class CareerWork
         var ledger = world.CareersLedger();
         var vacancy = Vacancies(world, npc).FirstOrDefault(v => v.Career.Id == careerId && v.Employer.Id.Value == workplaceId);
         if (vacancy is null) { Notify(world, ledger, catalog, nowMs, npc, "rejected", "A vaga da entrevista não existe mais.", 0, null); return; }
-        if (catalog.Rules.ApplyAtEmployer && world.FineTime && npc.ControllerId is not null && !IsAtEmployer(world, catalog, npc, vacancy.Employer)) // quem ninguém conduz já "foi": o tempo de ida correu até esta hora (Pursue)
+        if (catalog.Rules.ApplyAtEmployer && world.FineTime && !IsAtEmployer(world, catalog, npc, vacancy.Employer)) // a mesma regra para o jogador e para quem o motor conduz: só a entrevista com o corpo no empregador
         {
             Notify(world, ledger, catalog, nowMs, npc, "rejected", $"Você não estava no {vacancy.Career.Name} na hora da entrevista. Procure as vagas e candidate-se de novo.", 0, null);
             return;
