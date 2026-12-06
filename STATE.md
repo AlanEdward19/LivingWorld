@@ -5,6 +5,7 @@ Não duplique conteúdo de `ROADMAP.md`, `AGENTS.md` ou `docs/` aqui — aponte.
 
 ## Handoff
 - **Fatia jogável / sandbox do casal (#246), parada em 2026-11-29 a pedido do dono.** Branch `feat/gameplay-aaa` (PR #236 para `main`, aberto; merge só com OK do dono). Última leva: #272 vizinhos e visitas, playtests 9–11, #274 luz automática e dinheiro do dia 1, #275 casal vive sozinho 30 dias, #276 carro em escala real, #277 pessoa que pensa (hábitos, antecipação, compras com motivo, vizinho que insiste; **ADR-0054 "Proposto", falta o dono ler**). Notas do playtest 11: UX 8,1 · jogabilidade 7,7 · realismo 7,6; veredito "nível The Sims" ainda **não**.
+  - **Playtest 14 (2026-12-06, `playtest-ux-14.md`):** 2 dias ao vivo; roda das vagas 1×/dia por pessoa (`oncePerDay`), volta de candidatura entra em casa (`EnterHome`), `autoclose`/`holdinfo` no cliente. **Aberto (P1):** ioiô Dormir/Parado 03:40–06:00 de quem já descansou (rotina `Sleep 0..5`), campainha sem resposta com o cônjuge ocupado em casa.
   - **Foco do dono:** The Sims é a referência de jogabilidade, mas o produto é simulação realista de como uma pessoa real pensa e age; julgar cada rodada também por "uma pessoa real faria isso?".
   - **Próximo:** playtest 12 sobre a #277 (ao vivo, com Godot). Depois:
     - passeio de ioiô à tarde (`BehaviorDecisionSystem.Outings`, sorteio fixo por bloco de 6 h; mexe no mundo grande e nos goldens, vale issue);

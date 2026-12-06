@@ -199,13 +199,14 @@ public class Careers263Tests
         var city = world.ActiveCities().Single();
         long coins = Coins(world);
 
-        Hours(world, clock, 24 * 5);
+        var seen = new HashSet<string>(); // o livro guarda só os últimos avisos (`noticeKeep`): olha-se a cada hora, senão o "emitida" some quando o mundo faz mais coisas
+        for (int h = 0; h < 24 * 5; h++) { clock.Tick(world); foreach (var n in world.Careers!.Notices) seen.Add(n.Kind); }
 
         Assert.Equal(coins, Coins(world)); // a conta vai da carteira ao tesouro da cidade; nunca nasce moeda
         Assert.True(city.Treasury.Amount > 0, "alguma conta foi paga");
-        Assert.Contains(world.Careers!.Notices, n => n.Kind == "bill-issued");
-        Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-paid");
-        var water = world.Careers.Bills.Single(b => b.Bill == "agua");
+        Assert.Contains("bill-issued", seen);
+        Assert.Contains("bill-paid", seen);
+        var water = world.Careers!.Bills.Single(b => b.Bill == "agua");
         Assert.True(water.Paid >= 6, "a conta de água inclui o fixo do dado");
     }
 

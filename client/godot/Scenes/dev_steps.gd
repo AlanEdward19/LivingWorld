@@ -96,6 +96,7 @@ static func _social_line(app: Node, person: String, interaction: String) -> Dict
 	return {}
 
 
+static var auto_close_s := 0.0 ## playtest 14: `autoclose:S` o `until` fecha a roda (o jornal de vagas segura o tempo, #240) se o relógio ficou parado S s reais com ela aberta, como o jogador que aperta Esc
 static var keep_speed := 0 ## playtest 9: `keepspeed:300` faz o `until` reapertar a velocidade quando o motor a desce a 1× (alarme, campainha...), como o jogador reaperta
 
 
@@ -1251,6 +1252,7 @@ static func run(app: Node, steps: Array) -> void:
 				var until_re := RegEx.create_from_string("Dia (\\d+) · (\\d+):(\\d+)")
 				var waited := 0.0
 				var stalled := 0.0
+				var menu_s := 0.0
 				var first_min := -1
 				var last_min := -1
 				var reason := "chegou"
@@ -1271,7 +1273,16 @@ static func run(app: Node, steps: Array) -> void:
 					if stalled > 600.0:
 						reason = "relógio parado há 600 s reais"
 						break
-					if keep_speed > 0 and app.player_hud.is_active and not app.player_frame.clock_label.text.contains("×") and int(app.player_hud.time_view.get("speed", 1)) != keep_speed:
+					if app.player_frame.menu_open():
+						menu_s += 0.5
+					else:
+						menu_s = 0.0
+					if auto_close_s > 0.0 and menu_s >= auto_close_s:
+						app.player_frame.close_menu()
+						print("until: roda fechada depois de ", snappedf(menu_s, 0.1), " s reais aberta (", app.player_frame.clock_label.text, ")")
+						menu_s = 0.0
+						stalled = 0.0
+					if keep_speed > 0 and app.player_hud.is_active and not app.player_frame.menu_open() and not app.player_frame.clock_label.text.contains("×") and int(app.player_hud.time_view.get("speed", 1)) != keep_speed:
 						await app.player_hud.set_speed(keep_speed)
 					await app.get_tree().create_timer(0.5).timeout
 					waited += 0.5
@@ -1321,6 +1332,18 @@ static func run(app: Node, steps: Array) -> void:
 					await app.get_tree().create_timer(0.5).timeout
 					gb_waited += 0.5
 				print("gobuilding: ", arg, " em ", gb_waited, " s; relógio ", app.player_frame.clock_label.text)
+			"holdinfo": # playtest 14: quais popups seguram o tempo agora (o registro do modal) e o relógio do cliente
+				var hi_keys := []
+				for k in app.modal._open:
+					var texts := []
+					if k is Node:
+						for lab in k.find_children("*", "Label", true, false):
+							if (lab as Label).text != "" and texts.size() < 4:
+								texts.append((lab as Label).text)
+					hi_keys.append((str(k.get_class()) if k is Object else str(k)) + ":" + str(k.get_script().resource_path if k is Node and k.get_script() != null else "-") + " visivel=" + str(k.visible if k is CanvasItem else "-") + " textos=" + str(texts))
+				print("holdinfo: ativo=", app.modal.active, " abertos=", hi_keys, " relogio=", app.player_frame.clock_label.text)
+			"autoclose": # playtest 14: `autoclose:3` o `until` fecha a roda aberta que segura o relógio (0 desliga)
+				auto_close_s = float(arg)
 			"keepspeed": # playtest 9: `keepspeed:300` o `until` reaperta essa velocidade quando o motor a desce a 1× (0 desliga)
 				keep_speed = int(arg)
 			"speed": # #246: `speed:N` (0 a 3) aperta o botão de velocidade do HUD (o motor valida)

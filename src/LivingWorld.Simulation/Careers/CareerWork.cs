@@ -347,12 +347,9 @@ public static class CareerWork
             || PlayerGround.DoorOf(home) is not { } door) return;
         var inner = new CellCoord(door.Door.X + (door.Door.X - door.Doorstep.X), door.Door.Y + (door.Door.Y - door.Doorstep.Y));
         var cell = PlayerGround.At(world, inner) is { } spot && spot.Building.Id == home.Id ? inner : door.Door;
-        if (npc.ControllerId is not null)
-        {
-            npc.SetFine(null);
-            npc.MoveTo(cell, ctx.CurrentTick);
-        }
-        else Cities.InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(0), new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
+        npc.SetFine(null);
+        npc.MoveTo(cell, ctx.CurrentTick); // também quem ninguém conduz: entrar no prédio sem sair da soleira do empregador deixava o corpo "em casa" na célula do emprego, e a próxima passada o punha na rua (playtest 14)
+        if (npc.ControllerId is null) Cities.InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(0), new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
     }
 
     /// <summary>#267: quem assume o corpo depois da hora do aviso também o recebe: com a janela do turno aberta e sem o aviso desta janela no livro, avisa agora.</summary>

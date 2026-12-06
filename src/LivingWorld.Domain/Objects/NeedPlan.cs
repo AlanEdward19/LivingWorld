@@ -29,11 +29,12 @@ public sealed record PlanPastimes(int CheckMin, double From, double To, IReadOnl
 
 /// <summary>Um passatempo: o uso <c>Use</c> (id de uso do catálogo de objetos) vale quando o <c>When</c> vale; o peso é <c>Weight</c> mais <c>PerDeficit</c> por ponto que falta à necessidade <c>Need</c> (a diversão baixa pesa a TV).
 /// <c>Kind</c> (#279, P1-e: um só ranking): <c>use</c> (o padrão: o uso de um móvel da casa), <c>talk</c> (puxar conversa com quem está ao alcance, pela iniciativa social do catálogo) ou <c>visit</c> (ir à casa de um vizinho, pela
-/// decisão de visita do catálogo social). <c>visit</c> só para quem ninguém conduz. Todos sorteados pelos mesmos pesos. <c>Name</c> é o que o diário diz quando não há um uso.</summary>
+/// decisão de visita do catálogo social). <c>visit</c> só para quem ninguém conduz. Todos sorteados pelos mesmos pesos. <c>Name</c> é o que o diário diz quando não há um uso. <c>OncePerDay</c> (playtest 14): a pessoa faz o item uma vez por dia do mundo (o jornal de vagas do dia é o mesmo), lembrado por pessoa no livro de hábitos.</summary>
 public sealed record PlanPastime(
     string Id, string Use, double Weight, IReadOnlyList<PlanClause> When,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Need = null, double PerDeficit = 0,
-    string Kind = "use", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
+    string Kind = "use", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OncePerDay = false);
 
 /// <summary>Um hábito do dia: na janela <c>From</c>..<c>To</c> (horas, fracionárias) a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> e <b>ainda não cumpriu o hábito hoje</b> (o livro lembra "já almocei hoje";
 /// o nível já diz se acabou de comer, mas não se a fome volta antes do fim da janela). A janela se desloca por pessoa (<c>Traits</c>: peso de cada traço × (traço−50)/50 × <c>ShiftMin</c> minutos; mais um sorteio semeado de até

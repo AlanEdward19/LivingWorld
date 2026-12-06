@@ -166,7 +166,9 @@ public static class HomePlanLoader
                 if (g["need"] is not null && (!Text(g["need"], out var pn) || !knownNeed(pn))) return Fail($"{at}.need: necessidade conhecida");
                 else if (g["need"] is not null) need = ((JsonValue)g["need"]!).GetValue<string>();
                 if (g["perDeficit"] is not null && (!Number(g["perDeficit"], out perDeficit) || perDeficit is < 0 or > 100)) return Fail($"{at}.perDeficit: de 0 a 100");
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname));
+                bool once = false;
+                if (g["oncePerDay"] is not null && (g["oncePerDay"] is not JsonValue ov || !ov.TryGetValue(out once))) return Fail($"{at}.oncePerDay: verdadeiro ou falso");
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once));
             }
 
             pastimes = new PlanPastimes((int)pcheck, pfrom, pto, pitems, (int)slack, applyAfter > 0, (int)pastimeAge);

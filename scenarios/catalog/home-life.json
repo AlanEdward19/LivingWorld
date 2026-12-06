@@ -1582,7 +1582,7 @@
   "pastimes": {
    "checkMin": 10, "from": 8.5, "to": 19.5, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,
    "items": [
-    {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}]},
+    {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
     {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "when": []},
     {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "when": []},
     {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
