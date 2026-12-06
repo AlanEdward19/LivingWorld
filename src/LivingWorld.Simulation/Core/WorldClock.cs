@@ -42,6 +42,11 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
             throw new ArgumentOutOfRangeException(nameof(deltaMs), deltaMs, "Δ precisa dividir a hora (1 a 3.600.000 ms)");
         int intoHour = world.CurrentDate.MillisecondOfHour;
         world.TickDeltaMs = deltaMs;
+        if (world.OpeningPassMs is { } opening) // #290: a hora em que o mundo começa também tem a sua passada (antes a primeira era a da hora seguinte)
+        {
+            world.ClearOpeningPass();
+            if (opening == world.CurrentDate.TotalMilliseconds && intoHour == 0) RunOpeningPass(world);
+        }
         world.CurrentDate = world.CurrentDate.AddMilliseconds(Math.Min(deltaMs, WorldMillis.PerHour - intoHour));
         if (world.FineTime || world.AliveNpcIndex.HasPoses || world.AliveNpcIndex.TrackingTravellers) // AD-197h: quem viaja está na célula da rota (de hora em hora, nada)
             LivingWorld.Simulation.Behavior.Decision.TravelPose.Refresh(world);
@@ -77,6 +82,23 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
 
         DispatchDueEvents(world, ctx);
         LivingWorld.Simulation.Objects.RoomLighting.Tick(world); // #274
+    }
+
+    /// <summary>#290: a passada da hora em que o mundo começa, antes do primeiro tick andar. Todo cheque de hora exata do mundo (despertador,
+    /// aviso, falta, conta, busca de vaga) olha a hora que o relógio MOSTRA quando a passada roda; como o tick anda e só então roda, a hora de
+    /// começo nunca era olhada e o mundo das 07:00 começava a olhar às 08:00. Roda o que roda toda hora cheia (<see cref="TickFrequency.Hourly"/>)
+    /// e, se for a hora, o meio do turno: são estados do instante. Diário, mensal e anual são o fechamento de um período que acabou, e um mundo
+    /// que acaba de nascer não tem período atrás de si: esses seguem esperando o primeiro cruzamento de verdade. Nada anda no relógio.</summary>
+    private void RunOpeningPass(WorldState world)
+    {
+        NpcWakeScheduler.PrepareWakeBatch(world, world.CurrentDate.TotalMilliseconds);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+        bool isMidshift = world.CurrentDate.Hour == world.CurrentDate.Calendar.HoursPerDay * 10 / 24;
+        foreach (var system in systems)
+            if (system.Frequency == TickFrequency.Hourly || (isMidshift && system.Frequency == TickFrequency.Midshift))
+                system.Tick(world, ctx);
+        DispatchDueEvents(world, ctx);
+        LivingWorld.Simulation.Objects.RoomLighting.Tick(world);
     }
 
     /// <summary>Tick dentro da hora: despacha os eventos vencidos e, com o passo fino (AD-197c), acorda quem tem despertar vencido

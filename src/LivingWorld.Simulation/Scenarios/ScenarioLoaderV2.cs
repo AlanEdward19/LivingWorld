@@ -116,6 +116,7 @@ public static class ScenarioLoaderV2
             if (!(startNode is System.Text.Json.Nodes.JsonValue sv && sv.TryGetValue(out int startHour) && startHour >= 0 && startHour < world.Calendar.HoursPerDay))
                 return Result<(WorldState, WorldClock)>.Fail($"StartHour: inteiro de 0 a {world.Calendar.HoursPerDay - 1}");
             world.CurrentDate = LivingWorld.Domain.Shared.WorldDate.FromHours(world.Calendar, startHour);
+            world.OweOpeningPass(); // #290: a hora em que o mundo começa também tem a sua passada
         }
 
         progress?.Invoke(ScenarioLoadStages.Settlements);
