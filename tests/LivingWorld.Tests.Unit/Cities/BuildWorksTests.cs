@@ -238,7 +238,7 @@ public class BuildWorksTests
         var owner = world.Households.First(h => !h.IsEmpty && !h.Members.Contains(employed.Id));
         var work = BuildWorks.Open(world, ctx, city, BuildKind.House, -1, city.Location, 0, 0, owner.Id.Value, owner.Head.Value, 400, 0, "teste");
         var site = new WorkSite(null, null, null, work);
-        employed.MarkJobChange(0); // sem carência de troca recente
+        // sem carência de troca recente: nunca trocou (LastJobChangeTick nulo; MarkJobChange(0) agora é uma troca no tick 0, #290)
         var low = SiteWork.Evaluate(world, employed, site);
         Assert.Equal(0, low.Value);
         Assert.Equal("salario", low.Reason);

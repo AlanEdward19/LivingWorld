@@ -35,7 +35,7 @@ public sealed partial class BehaviorDecisionSystem
 
         long now = ctx.CurrentTick;
         long cooldown = (long)JobChangeCooldownDays * world.CurrentDate.Calendar.HoursPerDay;
-        if (npc.LastJobChangeTick > 0 && now - npc.LastJobChangeTick < cooldown) return;
+        if (npc.LastJobChangeTick is { } lastChange && now - lastChange < cooldown) return;
 
         // Quem já tem emprego repensa o ofício a cada 6 h (escalonado por id), não a cada despertar.
         if (npc.Employer is not null && (now + npc.Id.Value) % EmployedReviewEveryHours != 0) return;

@@ -39,7 +39,8 @@ hora; fome precisa. Monthly custa ~1/720 de Hourly — é a principal alavanca d
 O tick anda o relógio e só então roda os sistemas, então a hora de começo (07:00) nunca era olhada: a primeira passada era a das 08:00 e todo cheque de hora exata
 (`CareerSystem`: despertador em `sai − AlarmLeadHours`, aviso em `sai − NoticeLeadHours`, falta em `começo + GraceHours`, conta em `BillHour`, busca de vaga às 10) perdia a hora de começo.
 `WorldState.OpeningPassMs` (posto por `ScenarioLoaderV2` e `ScenarioRunner.Create`, nulo e omitido do snapshot depois do 1º tick) faz o 1º tick rodar antes, sem andar o relógio,
-os sistemas `Hourly` e, se for a hora, `Midshift`. Diário, mensal e anual fecham um período que acabou: um mundo que acaba de nascer não tem nenhum, esses seguem esperando o 1º cruzamento.
+os sistemas `Hourly` e, se for a hora, `Midshift`. Diário, mensal e anual ficam de fora de propósito, mas não porque só fechem período: a maioria fecha (preço, emprego, fisiologia, crime, ajuda mútua) e rodar isso e o anual (idade, educação) com zero tempo decorrido mudaria todo mundo de cenário.
+`WeatherSystem` e `NaturalWaterSystem` *abrem* o dia, e o dia 0 de um mundo continua sem eles até o 1º cruzamento da meia-noite (o tempo "nasce no próximo dia", como antes da #290; não é regressão). Separar os diários que abrem dos que fecham é trabalho à parte.
 A janela de sair para o turno (`hod >= sai && hod <= começo`, d41c66f3) continua valendo para quem entra depois.
 
 ## Agendamento de eventos

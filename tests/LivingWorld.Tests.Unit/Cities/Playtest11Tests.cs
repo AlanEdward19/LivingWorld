@@ -98,7 +98,6 @@ public class Playtest11Tests
         var (world, clock, _, marina, rafael) = Playing(startHour: 21);
         string lounge = Lounge(world, marina), away = lounge == "cozinha" ? "sala" : "cozinha";
         Stand(world, rafael, lounge == "quarto" ? "cozinha" : "quarto");
-        rafael.SetCurrentActionAtMs(ActionType.Sleep, Now(world)); // #290: a passada da hora em que o mundo começa (21:00) tira o Rafael livre da posição que o teste deu a ele (a ocupação põe em casa quem não usa móvel): dormindo ele não conta como ninguém acordado na sala
         Stand(world, marina, lounge);
         marina.SetControlledAction(ActionType.Socialize); // #281: sem relógio de rotina ela iria relaxar no sofá (uso sem posição no prédio); aqui a ordem a deixa de pé na sala, como antes
         Assert.Empty(LitIn(world, marina, lounge));

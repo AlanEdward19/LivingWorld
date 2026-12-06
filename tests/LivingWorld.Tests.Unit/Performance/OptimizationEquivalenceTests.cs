@@ -34,9 +34,9 @@ public class OptimizationEquivalenceTests
 
     [Theory]
     // AD-146: regravados (quem fecha a compra com fome ou sede crítica come e bebe do que a casa tem)
-    // #290 (AD-244): canônico regravado de propósito, a hora em que o mundo começa tem a sua passada horária; o volátil não mudou
-    [InlineData(1UL, "ee275789a785d627a0b4d73ca8d0bea17b2281fdd523133ceb4f1344de9197b6", "6656638e20f12affebd9b224260090c41094728fc07812c22d78ce880bf1d979")]
-    [InlineData(2UL, "6f050b245435a4582a14e4e52b7ac71653e04e87eca85927a9458673868bd5e0", "431cd6d6d26a2a1ec0c36a7892fd9a9429208de721ea4c611950b0e924863f03")]
+    // #290 (AD-244): canônico e volátil regravados de propósito: a hora em que o mundo começa tem a sua passada horária, e `Npc.LastJobChangeTick` nulo (nunca trocou) some do JSON
+    [InlineData(1UL, "4872bdfadb3855060b9d5eccaf674a19eb2ac5d714da9cb1add276bfb8384ef1", "111eaf6f86288eb60c17bd55ff3c4e8baf836a2d2e809f7e841ee803d4048d12")]
+    [InlineData(2UL, "274f5108ccfb08e6a29381a6df06267c7630a87f006b91df0f706be737cfbac6", "34b957b142a2e239e02c6eecf13dae9e1daa868e7e7e7aaf138d645b0975d1ac")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {

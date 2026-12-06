@@ -214,12 +214,14 @@ public sealed class AliveNpcIndex
             npc.TravelObserver = OnTravelChanged;
             if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
         }
+        else npc.TravelObserver = null;
         npc.HealthObserver = OnHealthChanged;
         if (_trackingInside)
         {
             npc.InteriorObserver = OnInteriorChanged;
             if (npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
         }
+        else npc.InteriorObserver = null; // #290: um índice anterior (reconstruído) não segue avisando este NPC
         if (npc.Health <= EndangeredHealth) EndangeredCount++;
     }
 
