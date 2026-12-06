@@ -35,13 +35,13 @@ public class SandboxTickCostHarness
                     if (k.StartsWith("bed.")) rh["bed"]![k[4..]] = 0;
                     else if (k == "learnShare") rh["learnShare"] = 0;
                     else if (k == "chrono") { rh["chrono"]!["spreadMin"] = 0; rh["chrono"]!["drawMin"] = 0; }
-                    else if (k == "spouse") rh["spouse"]!["lightAbove"] = 100;
+                    else if (k == "spouse") rh["noise"]!["thresholdDb"] = 120;
                 }
 
                 root["DayPlan"] = plan.DeepClone();
             }
 
-            if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_NORHYTHM") == "1") { var plan = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.AsObject(); var rh = plan["rhythm"]!.AsObject(); rh["chrono"]!["spreadMin"] = 0; rh["chrono"]!["drawMin"] = 0; rh["learnShare"] = 0; foreach (var k in new[] { "darkPts", "chronoPts", "spousePts", "habitPts", "customPts", "awakePts" }) rh["bed"]![k] = 0; rh["spouse"]!["lightAbove"] = 100; root["DayPlan"] = plan.DeepClone(); } // #281: o controle do ritmo pessoal: mesmo código e mesmo dado, todos os botões do ritmo zerados (sem cronotipo, aprendizado, cônjuge, escuro, costume nem tempo de pé)
+            if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_NORHYTHM") == "1") { var plan = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.AsObject(); var rh = plan["rhythm"]!.AsObject(); rh["chrono"]!["spreadMin"] = 0; rh["chrono"]!["drawMin"] = 0; rh["learnShare"] = 0; foreach (var k in new[] { "darkPts", "chronoPts", "spousePts", "habitPts", "customPts", "awakePts" }) rh["bed"]![k] = 0; rh["noise"]!["thresholdDb"] = 120; root["DayPlan"] = plan.DeepClone(); } // #281: o controle do ritmo pessoal: mesmo código e mesmo dado, todos os botões do ritmo zerados (sem cronotipo, aprendizado, cônjuge, escuro, costume nem tempo de pé)
             if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_NOANSWER") == "1") { var social = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject(); social["rules"]!["visits"]!.AsObject().Remove("cannotAnswer"); root["Social"] = social.DeepClone(); } // #280: sem `cannotAnswer`
             var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
             Assert.True(loaded.IsSuccess, loaded.Error);

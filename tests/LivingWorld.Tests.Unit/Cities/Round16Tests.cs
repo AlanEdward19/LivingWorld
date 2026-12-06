@@ -77,8 +77,9 @@ public class Round16Tests
 
                 if (last.TryGetValue(npc.Id.Value, out var prev) && prev == ActionType.Sleep && action != ActionType.Sleep && day >= 1 && hour is >= 3 and < 10 && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) { sleepSum += npc.SleepAt(world.CurrentDate.TotalHours); sleepCount++; } // o sono de cada pessoa quando de fato levanta (não às 06:00 em ponto: cada um acorda na sua hora)
                 last[npc.Id.Value] = action;
+                // #281: a amostra é o escuro de verdade (a luz do motor: ao nascer do sol todos podem estar de pé) e deixa de fora quem deitou de dia e quem mora com alguém de pé em casa (o barulho dele acorda, ADR-0055 17c) (o vigia na folga, que dormiu de dia, vive a noite como o dia dele); entra quem deitou no escuro ou dorme
                 if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) continue; // #281: quem está no turno da noite não está em casa, nem deitado nem de pé: fora da amostra (a casa dele, a mulher deitada, entra)
-                if (day >= 1 && hour == 3 && now % WorldMillis.PerHour < 5 * 60_000L) { samples3++; if (action == ActionType.Sleep) sleeping3++; }
+                if (day >= 1 && hour == 3 && now % WorldMillis.PerHour < 5 * 60_000L && LivingWorld.Simulation.Objects.HomeTending.IsDarkAt(world, now) && (action == ActionType.Sleep || (world.Careers?.RhythmOf(npc.Id.Value) is not { SleptMs: > 0 } rec || LivingWorld.Simulation.Objects.HomeTending.IsDarkAt(world, rec.SleptMs)) && !world.Npcs.Any(o => o.IsAlive && o.Id != npc.Id && o.Household == npc.Household && o.CurrentAction != ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, o)))) { samples3++; if (action == ActionType.Sleep) sleeping3++; }
             }
         }
 

@@ -198,6 +198,7 @@ public static class ObjectUsage
     {
         var use = target.Use;
         if (Shortage(world, npc, use) is not null) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: falta o que gastar"); }
+        Noise.FromUse(world, ctx, npc, target, now); // #281 (17c): o uso faz barulho, que pode acordar quem dorme na casa
         if (use.Consumes is { } consumes && npc.Household is { } h && world.FindHousehold(h) is { } household)
             foreach (var c in consumes)
             {

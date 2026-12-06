@@ -283,7 +283,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     buySource = 2;
                     // #281: o ritmo da pessoa (sono, luz, cronotipo, hábito, cônjuge, compromisso) decide a cama e o ócio; a rotina só cobre trabalho e as demais ações (não há faixa de sono nem de convívio por hora do relógio)
                     if (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Rhythm.Applies(world, npc))
-                        candidate = npc.CurrentAction == ActionType.Sleep || LivingWorld.Simulation.Objects.Rhythm.WantsBed(world, npc, nowMs) ? ActionType.Sleep : ActionType.Idle;
+                        candidate = npc.CurrentAction == ActionType.Sleep || LivingWorld.Simulation.Objects.Rhythm.WantsBed(world, npc, nowMs) || LivingWorld.Simulation.Objects.RestedWake.StaysInBed(world, npc, nowMs) ? ActionType.Sleep : ActionType.Idle; // #281: quem acordou descansada (o banheiro de madrugada) no escuro e perto da hora dela, em casa, volta a dormitar
                     // playtest 7: quem já descansou não volta a se deitar pela rotina (a noite acaba quando o sono enche ou na hora de acordar; sem isto recomeçava o sono a cada hora)
                     if (candidate == ActionType.Sleep && npc.SleepRecoverPerHour > 0 && npc.ControlledAction is null
                         && npc.SleepNeed.ValueAtMs(nowMs) >= LivingWorld.Simulation.Objects.RestedWake.ReBedLevel(world, npc)

@@ -218,7 +218,7 @@ public static class CriticalNeeds
         else if (queue is { Count: > 0 }) npc.SetUseQueue(queue);
 
         Say(world, npc, catalog, nowMs, $"{npc.GivenName} interrompeu {label} para cuidar de si: {care}.");
-        if (it.BackToSleep && Rhythm.WantsBed(world, npc, nowMs)
+        if (it.BackToSleep && (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs))
             && need != "sleep" && npc.CurrentAction != ActionType.Sleep)
             ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: true);
         return true;
@@ -354,7 +354,7 @@ public static class CriticalNeeds
                 if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) < level && ObjectUsage.TryCritical(world, ctx, npc, id) is not null) { started++; break; }
 
         // #273: acordado de madrugada pela necessidade, depois do cuidado volta a dormir (na fila, o sono por último)
-        if (tell && started > 0 && woke && rules.Interrupt is { BackToSleep: true } && Rhythm.WantsBed(world, npc, nowMs)
+        if (tell && started > 0 && woke && rules.Interrupt is { BackToSleep: true } && (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs))
             && critical.All(c => c.Id != "sleep") && ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: true) is not null) { }
 
         // playtest 7: sem crítica, o corpo livre já procura o que está abaixo da faixa "seek" (dado), antes do crítico: come, vai ao vaso, toma banho a tempo, não só no limite.

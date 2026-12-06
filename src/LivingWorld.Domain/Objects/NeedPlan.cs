@@ -28,7 +28,7 @@ public sealed record NeedPlan(
 public sealed record PlanWake(
     double ReBedBelow, int DozeWithinMin, bool DozeInDark = true, int ShiftMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
-    int PrepMin = 0);
+    int PrepMin = 0, int MateUpWithinMin = 180);
 
 /// <summary>#279 (15c): um estado da casa (não da pessoa) que o uso de um móvel liga e outro desliga, e que não vence sozinho: a louça na pia é da cozinha, de quem a sujou ou não. <c>SetOnUse</c>: os usos do catálogo que, ao terminar,
 /// ligam a marca naquela casa; <c>ClearOnUse</c>: os que a desligam. O <c>when</c> dos passatempos a lê pela cláusula <c>mark</c> (<c>min</c> 1 ligada, <c>max</c> 0 desligada).</summary>
@@ -100,7 +100,7 @@ public sealed record PlanClause(
 /// mais velho que isto não é mais o dia de hoje; <c>Bed</c>: o cansaço, o escuro, o cônjuge e o compromisso que mandam deitar; <c>Spouse</c>: o cônjuge que levanta acorda quem dorme de sono leve; <c>Goals</c>: quando olhar as compras (depois de quanto tempo quieto em casa).</summary>
 public sealed record PlanRhythm(
     IReadOnlyDictionary<string, double> ChronoTraits, double ChronoSpreadMin, double ChronoDrawMin, double AfterSunriseMin, double FallbackSunriseHour,
-    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanSpouse Spouse, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90, double StartWakeHour = 7);
+    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanNoise Noise, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90, double StartWakeHour = 7);
 
 /// <summary>Quando deitar (#281): a pessoa vai à cama quando o sono cai abaixo da <c>Line</c> de agora: a base mais <c>DarkPts</c> no escuro (luz do motor), o cronotipo (<c>ChronoPts</c> por <c>ChronoSpreadMin</c> de adianto), <c>SpousePts</c> se o cônjuge em casa já dorme,
 /// <c>HabitPts</c> perto da hora que ela costuma deitar (aprendida; rampa de <c>HabitRampMin</c>), <c>CustomPts</c> do costume (<see cref="PlanCustom"/>: pressão suave, nunca portão), e a linha vira 100 se, deitando agora, não descansaria antes de sair para o compromisso
@@ -113,4 +113,7 @@ public sealed record PlanCustom(double Hour, int SpanMin);
 
 /// <summary>#281: o cônjuge que levanta acorda quem dorme de sono leve (o sono acima de <c>LightAbove</c>); quem o corpo ainda pede não acorda.</summary>
 /// <summary>O cônjuge que levanta só acorda quem já está descansado (<c>LightAbove</c>, o sono) e cujo próprio acordar esperado cai em até <c>WithinMin</c> minutos: quem ainda precisa de sono ou tem o turno bem mais tarde continua dormindo.</summary>
-public sealed record PlanSpouse(double LightAbove, double WithinMin = 90);
+/// <summary>#281 (17c): o barulho que acorda. <c>Uses</c>: o volume (dB) de cada uso de objeto ao começar; o que chega ao dorminhoco é o volume menos <c>PerMeterDb</c> por metro e <c>WallDb</c> por parede (cômodo diferente);
+/// o limiar dele é <c>ThresholdDb</c> mais o sono fundo (<c>DeepDb</c> no início do sono, caindo até zero em <c>DeepHours</c>), o cansaço (<c>TiredDb</c> com o sono vazio) e a sensibilidade da pessoa (±<c>SensitivityDb</c>, sorteio semeado);
+/// a chance de acordar sobe de 0 a 1 em <c>RangeDb</c> acima do limiar. Um sorteio semeado por ruído (não por tick).</summary>
+public sealed record PlanNoise(IReadOnlyDictionary<string, double> Uses, double PerMeterDb, double WallDb, double ThresholdDb, double DeepDb, double DeepHours, double TiredDb, double SensitivityDb, double RangeDb);

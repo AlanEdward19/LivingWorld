@@ -47,7 +47,12 @@ internal static class RestedWake
 
     /// <summary>Quem está acordada, no escuro e perto da hora de levantar fica na cama em vez de começar o dia: a rotina de sono vale mesmo com o sono cheio.</summary>
     public static bool StaysInBed(WorldState world, Npc npc, long nowMs) =>
-        DozeUntilMs(world, npc, nowMs) > 0 && !(npc.Spouse is { } mate && world.FindNpc(mate) is { IsAlive: true } other && other.CurrentAction != ActionType.Sleep && other.Household == npc.Household && CriticalNeeds.AtHomeNow(world, other)); // o cônjuge já de pé em casa: ela também se levanta
+        Rules(world) is { } rules && (!rules.DozeInDark || HomeTending.IsDarkAt(world, nowMs)) && CriticalNeeds.AtHomeNow(world, npc) && // a conta barata primeiro: de dia, ou fora de casa, ninguém dormita
+        DozeUntilMs(world, npc, nowMs) > 0 && !(npc.Spouse is { } mate && world.FindNpc(mate) is { IsAlive: true } other && other.CurrentAction != ActionType.Sleep && other.Household == npc.Household && CriticalNeeds.AtHomeNow(world, other) && MateJustGotUp(world, other, nowMs)); // o cônjuge que acabou de se levantar em casa: ela também se levanta (quem está de pé há horas, o vigia na folga, não é um acordar)
+
+    /// <summary>O cônjuge começou o dia dele há menos que <c>mateUpWithinMin</c> (o acordar real dele, <see cref="Rhythm.AnchorMs"/>): quem se levantou agora puxa o outro; quem já está de pé há muito tempo (a noite dele é o dia) não.</summary>
+    private static bool MateJustGotUp(WorldState world, Npc mate, long nowMs) =>
+        Rules(world) is not { } wake || world.Careers?.RhythmOf(mate.Id.Value) is { Asleep: false } && nowMs - Rhythm.AnchorMs(world, mate, nowMs) <= wake.MateUpWithinMin * 60_000L; // só o acordar confirmado (de pé por `tripReturnMin`) puxa o outro: o banheiro de madrugada do cônjuge não
 
     /// <summary>O instante antes do qual quem dorme e já descansou fica deitada em vez de se levantar; 0 se se levanta ao descansar. A decisão é tomada no instante em que o sono encheu (conta do estado do sono, a mesma em qualquer chamada).</summary>
     public static long DozeFloorMs(WorldState world, Npc npc)

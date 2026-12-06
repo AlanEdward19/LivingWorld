@@ -88,7 +88,9 @@ public static class HomePlanLoader
             if (wk["prepMin"] is not null && (!Number(wk["prepMin"], out prep) || prep is < 0 or > 240)) return Fail($"{Root}.wake.prepMin: minutos de 0 a 240");
             var wtraits = Traits(wk["traits"], $"{Root}.wake.traits", out var wakeError);
             if (wakeError is not null) return Fail(wakeError);
-            wake = new PlanWake(reBed, (int)doze, inDark, (int)wshift, wtraits, (int)prep);
+            double mateUp = 180;
+            if (wk["mateUpWithinMin"] is not null && (!Number(wk["mateUpWithinMin"], out mateUp) || mateUp is < 0 or > 1440)) return Fail($"{Root}.wake.mateUpWithinMin: minutos de 0 a 1440 (o cônjuge de pé só levanta quem descansou se ele se levantou há menos que isto)");
+            wake = new PlanWake(reBed, (int)doze, inDark, (int)wshift, wtraits, (int)prep, (int)mateUp);
         }
 
         var marks = new List<PlanMark>();
@@ -245,10 +247,20 @@ public static class HomePlanLoader
         var cb = b["custom"] as JsonObject ?? new JsonObject();
         double cHour = Get(cb, "hour", 0, 24, 22, out var h1), cSpan = Get(cb, "spanMin", 1, 720, 120, out var h2);
         if (h1 is not null || h2 is not null) return RhythmFail(h1 ?? h2!);
-        double light = 88, within = 90;
-        if (r["spouse"] is JsonObject sp) { light = Get(sp, "lightAbove", 0, 100, 88, out var s1); within = Get(sp, "withinMin", 0, 1440, 90, out var s2); if (s1 is not null || s2 is not null) return RhythmFail(s1 ?? s2!); }
+        if (r["spouse"] is not null) return RhythmFail($"{at}.spouse saiu (#281 17c): quem acorda o cônjuge é o barulho (rhythm.noise), não uma regra do casal");
+        if (r["noise"] is not JsonObject nz || nz["uses"] is not JsonObject nu) return RhythmFail($"{at}.noise: {{uses{{id do uso: dB}}, perMeterDb, wallDb, thresholdDb, deepDb, deepHours, tiredDb, sensitivityDb, rangeDb}}");
+        double perM = Get(nz, "perMeterDb", 0, 50, 1, out var n1), wall = Get(nz, "wallDb", 0, 100, 15, out var n2), thr = Get(nz, "thresholdDb", 0, 120, 30, out var n3), deepDb = Get(nz, "deepDb", 0, 100, 0, out var n4);
+        double deepH = Get(nz, "deepHours", 0.1, 24, 3, out var n5), tiredDb = Get(nz, "tiredDb", 0, 100, 0, out var n6), sens = Get(nz, "sensitivityDb", 0, 50, 0, out var n7), rangeDb = Get(nz, "rangeDb", 1, 100, 20, out var n8);
+        foreach (var f in new[] { n1, n2, n3, n4, n5, n6, n7, n8 }) if (f is not null) return RhythmFail(f);
+        var uses = new Dictionary<string, double>();
+        foreach (var (id, unode) in nu)
+        {
+            if (!Number(unode, out var db) || db is < 0 or > 140) return RhythmFail($"{at}.noise.uses.{id}: dB de 0 a 140");
+            uses[id] = db;
+        }
+
         return Result<PlanRhythm>.Ok(new PlanRhythm(traits, spread, draw, afterSunrise, fallback, share, maxLearn, cycle,
-            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanSpouse(light, within), (int)review, minSleep, tripReturn, startWake));
+            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanNoise(uses, perM, wall, thr, deepDb, deepH, tiredDb, sens, rangeDb), (int)review, minSleep, tripReturn, startWake));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>

@@ -87,7 +87,8 @@ public class Round17RhythmTests
         Assert.True(night.Work > 0 && day.Work == 0, "só o vigia está no turno da noite");
         Assert.Equal(0, night.MarinaDay); // a professora não dorme de dia
         Assert.True(night.MarinaNight > 0, "a professora dorme de madrugada");
-        Assert.True(night.BreakfastHour is >= 12, $"o café do vigia é à tarde/noite ({night.BreakfastHour:F1} h)");
+        Assert.True(night.BreakfastHour - night.MarinaBreakfastHour >= 4, $"o café do vigia vem horas depois do da professora ({night.BreakfastHour:F1} h contra {night.MarinaBreakfastHour:F1} h): o dia dele começa quando ele acorda de dia (o barulho da casa o acorda depois de ~4 h, a fisiologia do sandbox o deixa descansado), não de manhã"); // 17c: não é mais "depois do meio-dia" (relógio) e sim relativo ao dia da casa
+        Assert.True(day.BreakfastHour is < 10, $"com o emprego de escritório o café dele é de manhã ({day.BreakfastHour:F1} h)");
         Assert.True(night.MarinaBreakfastHour is < 10, $"o café da professora é de manhã ({night.MarinaBreakfastHour:F1} h)");
     }
 
@@ -152,26 +153,89 @@ public class Round17RhythmTests
         Assert.True(shipped.Anchor > 60 * 60_000L, "o dia dela ainda começa na hora esperada da manhã, não às 03:00");
     }
 
-    [Fact]
-    public void The_spouse_who_gets_up_wakes_only_a_rested_sleeper_whose_own_wake_is_close()
+    // ---------------------------------------------------------------- o barulho acorda (17c)
+
+    /// <summary>Quantas vezes (de 40 barulhos independentes) o Rafael, dormindo na cama há <paramref name="hoursIn"/> horas, acorda com um barulho de <paramref name="loud"/> dB vindo da cama (mesmo cômodo) ou do chuveiro (outro cômodo).</summary>
+    private static int NoiseWakes(Action<JsonObject>? edit, double loud, bool sameRoom, double hoursIn, int sleepLevel = 50, bool player = false)
     {
-        // controles: `spouse.withinMin = 1440` e `spouse.lightAbove = 0` (acorda qualquer um, como antes)
-        bool Wakes(Action<JsonObject>? edit, double mateSleep, int minutesBeforeMateWake)
+        var run = Couple(body: player, startHour: 6, seed: 281, edit: edit is null ? null : RhythmData(edit));
+        var world = run.World;
+        var nz = Rhythm.Rules(world)!.Noise;
+        var home = HomeLife.HomeOf(world, run.Rafael)!;
+        var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+        var bed = pieces.First(p => p.Spot is not null && world.ObjectCatalog!.Find(p.Id)!.Uses!.Any(u => u.Action == (int)ActionType.Sleep)).Spot!.Value;
+        var shower = pieces.First(p => p.Id == "shower").Spot!.Value;
+        var rooms = LivingWorld.Simulation.Cities.BuildingRooms.Of(home, world.ObjectCatalog!);
+        Assert.False(ReferenceEquals(rooms.RoomAt(bed.Floor, bed.Cell), rooms.RoomAt(shower.Floor, shower.Cell)), "o banheiro é outro cômodo");
+        var source = sameRoom ? bed : shower;
+        int woke = 0;
+        for (int k = 0; k < 40; k++)
         {
-            var run = Couple(body: false, startHour: 6, seed: 281, edit: edit is null ? null : RhythmData(edit));
-            var world = run.World;
-            var r = Rhythm.Rules(world)!;
-            long target = Rhythm.WakeTargetMs(world, run.Rafael, world.CurrentDate.TotalMilliseconds + 20 * (long)WorldMillis.PerHour), now = target - minutesBeforeMateWake * 60_000L;
-            run.Rafael.SetCurrentActionAtMs(ActionType.Sleep, now - 3_600_000L);
-            run.Rafael.SetSleep((int)mateSleep, now / WorldMillis.PerHour);
-            Rhythm.WakeMate(world, Ctx(world), run.Marina, now, r);
-            return run.Rafael.CurrentAction != ActionType.Sleep;
+            long start = world.CurrentDate.TotalMilliseconds + (k + 1) * 11 * (long)WorldMillis.PerHour, now = start + (long)(hoursIn * WorldMillis.PerHour);
+            run.Rafael.SetCurrentActionAtMs(ActionType.Sleep, start);
+            run.Rafael.SetSleep(sleepLevel, start / WorldMillis.PerHour);
+            LivingWorld.Simulation.Objects.Noise.Emit(world, Ctx(world), home, source.Floor, source.Cell.X, source.Cell.Y, loud, run.Marina.Id.Value, now, nz);
+            if (run.Rafael.CurrentAction != ActionType.Sleep) woke++;
         }
 
-        Assert.True(Wakes(null, 95, 60)); // descansado e a hora dele chega em uma hora
-        Assert.False(Wakes(null, 60, 60)); // ainda precisa de sono
-        Assert.False(Wakes(null, 95, 300)); // o acordar dele é só daqui a cinco horas
-        Assert.True(Wakes(rh => { rh["spouse"]!["lightAbove"] = 0; rh["spouse"]!["withinMin"] = 1440; }, 60, 300)); // sem os botões acorda todo mundo
+        return woke;
+    }
+
+    [Fact]
+    public void A_loud_noise_in_the_same_room_wakes_a_light_sleeper_and_a_deaf_threshold_does_not()
+    {
+        // controle: `noise.thresholdDb = 120` (nada acorda ninguém)
+        Assert.True(NoiseWakes(null, 58, true, 5, 90) >= 38, "o chuveiro ao lado da cama acorda quem dorme leve");
+        Assert.Equal(0, NoiseWakes(rh => rh["noise"]!["thresholdDb"] = 120, 58, true, 5, 90));
+    }
+
+    [Fact]
+    public void The_same_noise_does_not_wake_a_deep_sleeper_early_in_the_bout()
+    {
+        // controle: `noise.deepDb = 0` e `tiredDb = 0` e `sensitivityDb = 0` (o sono não pesa): o mesmo barulho acorda
+        Assert.Equal(0, NoiseWakes(null, 40, true, 0.1, 30));
+        Assert.True(NoiseWakes(rh => { rh["noise"]!["deepDb"] = 0; rh["noise"]!["tiredDb"] = 0; rh["noise"]!["sensitivityDb"] = 0; }, 40, true, 0.1, 30) >= 20, "sem o sono fundo o barulho acorda");
+        Assert.True(NoiseWakes(null, 40, true, 6, 95) >= 1, "o mesmo barulho perto do fim do sono acorda alguém");
+    }
+
+    [Fact]
+    public void A_wall_or_distance_keeps_the_same_noise_from_waking()
+    {
+        // controle: `noise.wallDb = 0` e `perMeterDb = 0` (sem parede nem distância o chuveiro chega inteiro)
+        Assert.Equal(0, NoiseWakes(null, 42, false, 5, 90));
+        Assert.True(NoiseWakes(rh => { rh["noise"]!["wallDb"] = 0; rh["noise"]!["perMeterDb"] = 0; }, 42, false, 5, 90) >= 20, "sem a parede o barulho acorda");
+    }
+
+    [Fact]
+    public void The_players_own_noise_wakes_a_sleeping_npc_through_the_same_rule()
+    {
+        // o corpo do jogador (Marina) começa o uso do chuveiro; controle: sem os usos barulhentos (`noise.uses` vazio) ninguém acorda
+        bool Wakes(Action<JsonObject>? edit)
+        {
+            var run = Couple(body: true, startHour: 6, seed: 281, edit: edit is null ? null : RhythmData(edit));
+            var world = run.World;
+            var home = HomeLife.HomeOf(world, run.Rafael)!;
+            var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+            int shower = Enumerable.Range(0, pieces.Count).First(k => pieces[k].Id == "shower");
+            var woke = false;
+            for (int k = 0; k < 40 && !woke; k++)
+            {
+                long start = world.CurrentDate.TotalMilliseconds + (k + 1) * 11 * (long)WorldMillis.PerHour;
+                run.Rafael.SetCurrentActionAtMs(ActionType.Sleep, start);
+                run.Rafael.SetSleep(90, start / WorldMillis.PerHour);
+                long now = start + 5 * (long)WorldMillis.PerHour;
+                var target = ObjectUsage.Resolve(world, home.Id.Value, shower, "shower").Value!;
+                var nz = Rhythm.Rules(world)!.Noise;
+                if (nz.Uses.ContainsKey("shower")) LivingWorld.Simulation.Objects.Noise.FromUse(world, Ctx(world), run.Marina, target with { Cell = target.Cell with { X = target.Cell.X + (k % 2) } }, now);
+                woke = run.Rafael.CurrentAction != ActionType.Sleep;
+            }
+
+            Assert.NotNull(run.Marina.ControllerId);
+            return woke;
+        }
+
+        Assert.True(Wakes(null));
+        Assert.False(Wakes(rh => rh["noise"]!["uses"] = new JsonObject()));
     }
 
     // ---------------------------------------------------------------- hábito aprendido
