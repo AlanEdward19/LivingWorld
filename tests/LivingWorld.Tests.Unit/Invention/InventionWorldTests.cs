@@ -22,7 +22,7 @@ public class InventionWorldTests
         IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
-    private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
+    private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(3, Eager)]); // #290: a seed 2 deixou de inventar nos 6 anos (0 designs) quando a hora de começo ganhou passada; a 3 inventa (12)
 
     internal static Observed Run(ulong seed, InventionRules rules)
     {

@@ -137,8 +137,8 @@ public class DeterminismTwoProcessTests
     [Fact]
     public void Same_seed_discovers_the_same_technologies_across_two_separate_processes()
     {
-        string a = RunCommand("emergence-hash 2 34560");
-        string b = RunCommand("emergence-hash 2 34560");
+        string a = RunCommand("emergence-hash 7 34560"); // #290: a seed 2 deixou de fazer emergir tecnologia em 4 anos (a emergência é rara e o caminho do mundo mudou com a passada de abertura); a 7 emerge (1)
+        string b = RunCommand("emergence-hash 7 34560");
 
         Assert.Equal(a, b);
         Assert.True(int.Parse(a.Split(';')[1]) > 0, "nenhuma tecnologia emergiu: o teste não mediu nada");

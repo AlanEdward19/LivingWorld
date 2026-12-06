@@ -34,6 +34,14 @@ Cada escala é uma frequência de execução, que roda no tick que chega à fron
 que ainda produz o comportamento desejado. Preço de pão não precisa recalcular de hora em
 hora; fome precisa. Monthly custa ~1/720 de Hourly — é a principal alavanca do motor.
 
+## A hora em que o mundo começa (#290)
+
+O tick anda o relógio e só então roda os sistemas, então a hora de começo (07:00) nunca era olhada: a primeira passada era a das 08:00 e todo cheque de hora exata
+(`CareerSystem`: despertador em `sai − AlarmLeadHours`, aviso em `sai − NoticeLeadHours`, falta em `começo + GraceHours`, conta em `BillHour`, busca de vaga às 10) perdia a hora de começo.
+`WorldState.OpeningPassMs` (posto por `ScenarioLoaderV2` e `ScenarioRunner.Create`, nulo e omitido do snapshot depois do 1º tick) faz o 1º tick rodar antes, sem andar o relógio,
+os sistemas `Hourly` e, se for a hora, `Midshift`. Diário, mensal e anual fecham um período que acabou: um mundo que acaba de nascer não tem nenhum, esses seguem esperando o 1º cruzamento.
+A janela de sair para o turno (`hod >= sai && hod <= começo`, d41c66f3) continua valendo para quem entra depois.
+
 ## Agendamento de eventos
 
 Coisa rara e datável **não vira varredura por tick**. Em vez de perguntar a cada dia "esta
