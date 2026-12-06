@@ -81,7 +81,7 @@ internal static class BuildingLayoutCache
 
     /// <summary>A porta e a direção dela (locais) da pegada do prédio, uma vez por prédio (a pegada é função pura do que é fixo na construção); o chão do passo pedia isto a cada célula, gerando a pegada inteira de novo.</summary>
     public static (CellCoord Door, CellCoord Facing) DoorOf(Building building) =>
-        ((CellCoord, CellCoord))Doors.GetValue(building, static b => LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(b)));
+        building.Position is null ? default : ((CellCoord, CellCoord))Doors.GetValue(building, static b => LivingWorld.Simulation.Cities.Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(b)));
 
     /// <summary>A planta de origem do prédio, sem a obra do morador.</summary>
     public static CachedBuildingLayout BaseOf(Building building) =>
