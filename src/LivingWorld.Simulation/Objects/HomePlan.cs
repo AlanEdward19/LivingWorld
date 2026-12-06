@@ -234,7 +234,7 @@ public static class HomePlan
     private static double SeekLineOf(WorldState world, string need) => CriticalNeeds.RulesOf(world)?.Seek is { } s && s.TryGetValue(need, out var line) ? line : 0;
 
     /// <summary>Quanto o nível cai (negativo) ou sobe até a volta do turno <paramref name="next"/>: a queda da necessidade no tempo fora, o que o cargo dá por hora e as pausas do cargo.</summary>
-    private static double ShiftNet(WorldState world, Npc npc, string need, (long Start, long Leave) next)
+    internal static double ShiftNet(WorldState world, Npc npc, string need, (long Start, long Leave) next)
     {
         if (world.Careers?.JobOf(npc.Id.Value) is not { } job || CareerWork.CatalogOf(world) is not { } catalog || catalog.Find(job.Career) is not { } def)
             return CareerWork.CatalogOf(world)?.Plain is { } plain ? PlainNet(world, npc, need, next, plain) : 0; // #279: o turno comum (sem carreira) também é projetado, com os números do dado plainShift

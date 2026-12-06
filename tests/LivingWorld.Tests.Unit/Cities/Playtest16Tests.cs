@@ -4,6 +4,8 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Behavior;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
@@ -394,5 +396,140 @@ public class Playtest16Tests
         foreach (var npc in new[] { bored.Marina, bored.Rafael }) HomeLife.Add(bored.World, npc, "fun", -100, bored.World.CurrentDate.TotalMilliseconds);
         Measure(bored, 1);
         Assert.True(bored.World.Careers!.GoalsBought is { Count: > 0 }, "entediado, comprou");
+    }
+
+    // --- #278 (sobras): a antecipação e o mesmo fator na decisão ---
+
+    private static (long Start, long Leave) FirstShift(Run run) => HomePlan.NextCommitment(run.World, run.Rafael, run.World.CurrentDate.TotalMilliseconds)!.Value;
+
+    [Fact]
+    public void The_anticipation_line_is_the_data_margin_minus_what_the_shift_changes_and_the_person_wakes_at_most_twice_in_the_window()
+    {
+        var run = Couple(body: false, startHour: 3, seed: 275);
+        var plan = HomePlan.Of(run.World)!;
+        var look = plan.Anticipate!;
+        var (start, leave) = FirstShift(run);
+        long open = leave - look.LeadMin * 60_000L;
+        long pending = 0;
+        int wakes = 0;
+        bool checkedLine = false;
+        while (run.World.CurrentDate.TotalMilliseconds < leave)
+        {
+            run.Host.Cycle(run.Service);
+            long now = run.World.CurrentDate.TotalMilliseconds;
+            if (now < open || now >= leave || run.Rafael.CurrentAction == ActionType.Sleep || !CriticalNeeds.AtHomeNow(run.World, run.Rafael)) continue;
+            if (pending == 0 || now >= pending)
+            {
+                if (pending != 0) wakes++;
+                pending = HomePlan.NextWakeMs(run.World, run.Rafael, now);
+            }
+
+            foreach (var (need, margin) in look.Ordered)
+            {
+                if (HomePlan.PressureOn(run.World, run.Rafael, need, now) is not { Habit: null } pressure) continue;
+                double expected = Math.Clamp(margin - HomePlan.ShiftNet(run.World, run.Rafael, need, (start, leave)), 0, 100);
+                Assert.Equal(expected, pressure.Line, 6);
+                checkedLine = true;
+            }
+        }
+
+        Assert.True(checkedLine, "dentro da janela algum nível ficou abaixo da linha projetada");
+        Assert.True(wakes <= 2, $"acordou {wakes} vezes na janela da antecipação");
+    }
+
+    [Fact]
+    public void The_decision_reads_the_same_factor_the_plan_gives_and_eating_weighs_more_with_it()
+    {
+        var run = Couple(body: false, startHour: 3, seed: 275);
+        long limit = run.World.CurrentDate.TotalMilliseconds + 24 * WorldMillis.PerHour;
+        HomePlan.Pressure? pressure = null;
+        long now = run.World.CurrentDate.TotalMilliseconds;
+        while (run.World.CurrentDate.TotalMilliseconds < limit && pressure is null)
+        {
+            run.Host.Cycle(run.Service);
+            now = run.World.CurrentDate.TotalMilliseconds;
+            pressure = HomePlan.PressureOn(run.World, run.Rafael, "hunger", now);
+        }
+
+        Assert.True(pressure.HasValue);
+        var (hunger, _) = DecisionContextBuilder.PlanLines(run.World, run.Rafael);
+        Assert.Equal(pressure!.Value.Line, hunger, 6);
+        var ctx = DecisionContextBuilder.Build(run.World, run.Rafael, now);
+        Assert.Equal(pressure.Value.Line, ctx.PlanHungerLine, 6);
+        var without = ctx with { Needs = ctx.Needs with { Hunger = 60, Thirst = 100 }, PlanHungerLine = 0, PlanThirstLine = 0 }; // meio cheio: a necessidade sozinha ainda não pesa tudo
+        var economy = run.World.EconomyRules with { Enabled = false }; // a utilidade pura da fome (a despensa não entra na conta)
+        Assert.True(BehaviorDecisionSystem.EatUtilityOf(ctx, economy) >= BehaviorDecisionSystem.EatUtilityOf(without, economy));
+        var weighed = without with { PlanHungerLine = 72 };
+        Assert.True(BehaviorDecisionSystem.EatUtilityOf(weighed, economy) > BehaviorDecisionSystem.EatUtilityOf(without, economy), $"hunger={ctx.Needs.Hunger} line={ctx.PlanHungerLine} w={BehaviorDecisionSystem.EatUtilityOf(weighed, economy)} wo={BehaviorDecisionSystem.EatUtilityOf(without, economy)}");
+    }
+
+    // --- aceite: 30 dias de salto com TODOS vivos, saudáveis, empregados e sem faltas ---
+
+    [Theory]
+    [InlineData(1UL, 6, false)]
+    [InlineData(2UL, 12, false)]
+    [InlineData(3UL, 20, false)]
+    [InlineData(1UL, 6, true)]
+    [InlineData(2UL, 12, true)]
+    [InlineData(3UL, 20, true)]
+    public void Thirty_days_of_admin_jump_leave_the_couple_and_every_neighbour_alive_healthy_and_employed_without_absences(ulong seed, int hour, bool body)
+    {
+        var run = Couple(body, hour, seed);
+        bool Works(Npc n) => run.World.Careers?.JobOf(n.Id.Value) is not null || n.Employer is not null;
+        var employed = run.World.Npcs.Where(Works).Select(n => n.Id.Value).ToList();
+        Assert.True(employed.Count >= 3, "o casal e os vizinhos trabalham");
+        var m = Measure(run, 30);
+        Assert.True(m.AllAlive, "todos vivos");
+        Assert.True(m.MinHealth >= 70, $"{m.Worst} chegou a saúde {m.MinHealth}");
+        var notices = run.World.Careers?.Notices ?? [];
+        Assert.Equal(0, notices.Count(n => n.Kind == "absent"));
+        Assert.Equal(0, notices.Count(n => n.Kind == "fired"));
+        foreach (long id in employed) Assert.True(Works(run.World.Npcs.Single(n => n.Id.Value == id)), "segue empregado");
+    }
+
+    // --- determinismo e salvar/carregar do estado novo (guardar para a meta, passatempo em curso, curva de partida, fator do sono) ---
+
+    private const string SavingBed = """[{"id": "bed", "buy": "bed-deluxe", "replaces": "bed", "save": true, "chance": 100, "reason": "uma cama melhor", "when": [{"kind": "owns", "id": "bed-deluxe", "max": 0}]}]""";
+
+    private static Run Saving(ulong seed)
+    {
+        var run = WithGoals(SavingBed, 17, seed);
+        SetWallet(run.Marina, 20);
+        SetWallet(run.Rafael, 20);
+        return run;
+    }
+
+    [Fact]
+    public void The_same_seed_gives_the_same_world_with_the_savings_the_pastimes_and_the_sleep_factor_and_another_seed_another()
+    {
+        string Hash(ulong seed)
+        {
+            var run = Saving(seed);
+            RunHours(run, 36);
+            return LivingWorld.Simulation.Core.WorldSnapshot.CanonicalHash(run.World);
+        }
+
+        Assert.Equal(Hash(2791), Hash(2791));
+        Assert.NotEqual(Hash(2791), Hash(2792));
+    }
+
+    [Fact]
+    public void Saving_and_loading_with_a_goal_being_saved_for_gives_the_same_world_as_the_continuous_run_and_keeps_the_savings()
+    {
+        var continuous = Saving(2793);
+        RunHours(continuous, 5); // a casa já decidiu guardar e há passatempo em curso
+        long hid = continuous.Marina.Household!.Value.Value;
+        var saving = continuous.World.Careers!.SavingOf(hid);
+        Assert.NotNull(saving);
+        var reopened = LivingWorld.Simulation.Core.WorldSnapshot.Deserialize(LivingWorld.Simulation.Core.WorldSnapshot.Serialize(continuous.World));
+        var kept = reopened.Careers!.SavingOf(hid);
+        Assert.NotNull(kept);
+        Assert.Equal((saving!.Goal, saving.Price, saving.SinceDay), (kept!.Goal, kept.Price, kept.SinceDay));
+        Assert.Equal(LivingWorld.Simulation.Core.WorldSnapshot.CanonicalHash(continuous.World), LivingWorld.Simulation.Core.WorldSnapshot.CanonicalHash(reopened));
+        var clock = new WorldClock(continuous.Clock.Systems, continuous.Clock.MaxIterationsPerTick);
+        long until = continuous.World.CurrentDate.TotalMilliseconds + 20 * (long)WorldMillis.PerHour;
+        while (continuous.World.CurrentDate.TotalMilliseconds < until) continuous.Clock.Tick(continuous.World, 60_000);
+        while (reopened.CurrentDate.TotalMilliseconds < until) clock.Tick(reopened, 60_000);
+        Assert.Equal(LivingWorld.Simulation.Core.WorldSnapshot.CanonicalHash(continuous.World), LivingWorld.Simulation.Core.WorldSnapshot.CanonicalHash(reopened));
     }
 }
