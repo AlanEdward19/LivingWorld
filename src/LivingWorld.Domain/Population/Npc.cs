@@ -31,6 +31,10 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, CellCoord>? LocationObserver { get; set; }
 
+    /// <summary>#281 (17d): avisa o índice dos vivos (derivado) do prédio em que a pessoa estava quando ela entra, troca de prédio ou sai (quem pergunta "quem está dentro deste prédio?" sem varrer o mundo).</summary>
+    [JsonIgnore]
+    public Action<Npc, BuildingId?>? InteriorObserver { get; set; }
+
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
@@ -1348,7 +1352,9 @@ public sealed class Npc
     /// cref="JoinCity"/>, nunca um tick intermediário "sem escopo").</summary>
     public void EnterBuilding(BuildingId building, FloorLevel floor, CellCoord localCell)
     {
+        var before = Interior?.Building;
         Interior = new InteriorOccupancy(building, floor, localCell);
+        if (before != building) InteriorObserver?.Invoke(this, before);
         TouchCanonical();
     }
 
@@ -1378,7 +1384,9 @@ public sealed class Npc
     /// interior pra existir.</summary>
     public void ExitBuilding()
     {
+        var before = Interior?.Building;
         Interior = null;
+        if (before is not null) InteriorObserver?.Invoke(this, before);
         TouchCanonical();
     }
 

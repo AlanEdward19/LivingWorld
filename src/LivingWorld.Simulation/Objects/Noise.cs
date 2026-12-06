@@ -18,52 +18,64 @@ internal static class Noise
     public static void FromUse(WorldState world, TickContext ctx, Npc source, UseTarget target, long nowMs)
     {
         if (Rhythm.Rules(world)?.Noise is not { } nz || !nz.Uses.TryGetValue(target.Use.Id, out double loud) || target.Building.Position is not { } origin) return;
-        Emit(world, ctx, target.Building, target.Floor, target.Cell.X - origin.X, target.Cell.Y - origin.Y, loud, source.Id.Value, nowMs, nz);
+        Emit(world, ctx, target.Building, target.Floor, target.Cell.X - origin.X, target.Cell.Y - origin.Y, loud, source.Id.Value, nowMs, nz, target.Use.Name);
     }
 
-    /// <summary>Um barulho de <paramref name="loud"/> dB na célula local (<paramref name="x"/>, <paramref name="y"/>) do andar <paramref name="floor"/> da casa.</summary>
-    public static void Emit(WorldState world, TickContext ctx, Building home, int floor, int x, int y, double loud, long sourceId, long nowMs, PlanNoise nz)
+    /// <summary>Um barulho de <paramref name="loud"/> dB na célula local (<paramref name="x"/>, <paramref name="y"/>) do andar <paramref name="floor"/> do prédio, ouvido por quem dorme DENTRO dele (onde o corpo está de fato, <see cref="Npc.Interior"/>, e não a casa da pessoa),
+    /// pelo índice de quem está em cada prédio: o custo é de quem está ali, não do mundo. O fundo do sono conta do começo dele (<see cref="Npc.ActionStartedAtMs"/>, canônico). Quem ainda não foi posto na cama (a passada de ocupação é de hora em hora) não ouve: é o começo do sono, o mais fundo.</summary>
+    public static void Emit(WorldState world, TickContext ctx, Building home, int floor, int x, int y, double loud, long sourceId, long nowMs, PlanNoise nz, string? what = null)
     {
-        if (world.ObjectCatalog is not { } catalog) return;
+        if (world.ObjectCatalog is not { } catalog || world.AliveNpcIndex.InsideOf(home.Id.Value) is not { } inside) return;
         List<Npc>? sleepers = null;
-        foreach (var n in world.Npcs)
-            if (n.IsAlive && n.Id.Value != sourceId && n.CurrentAction == ActionType.Sleep && n.SleepNeed.DecayRatePerHour < 0 && n.Household is { } h && HomeLife.HomeOf(world, n) is { } b && b.Id == home.Id && h.Value >= 0)
-                (sleepers ??= []).Add(n);
+        foreach (var n in inside)
+            if (n.Id.Value != sourceId && n.IsAlive && n.CurrentAction == ActionType.Sleep && n.SleepNeed.DecayRatePerHour < 0) (sleepers ??= []).Add(n); // copia: acordar alguém mexe no índice
         if (sleepers is null) return;
         var rooms = BuildingRooms.Of(home, catalog);
-        var here = rooms.RoomAt(floor, new CellCoord(x, y));
-        var pieces = HomeFurniture.Of(home, catalog);
+        var from = new CellCoord(x, y);
         double cellM = Math.Max(0.1, world.Players.CellM);
         foreach (var n in sleepers)
         {
-            // a cama mais perto do barulho (a casa do dado tem uma cama por casal): o dorminhoco está nela
-            double best = double.MaxValue; object? bedRoom = null; bool found = false;
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                if (pieces[i].Spot is not { } spot || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !uses.Any(u => u.Action == (int)ActionType.Sleep)) continue;
-                double dx = spot.Cell.X - x, dy = spot.Cell.Y - y, d = spot.Floor == floor ? Math.Sqrt(dx * dx + dy * dy) : 99 + Math.Abs(spot.Floor - floor) * 10;
-                if (d >= best) continue;
-                best = d; found = true; bedRoom = rooms.RoomAt(spot.Floor, spot.Cell);
-            }
-
-            if (!found) continue;
-            double received = loud - nz.PerMeterDb * best * cellM - (ReferenceEquals(bedRoom, here) ? 0 : nz.WallDb);
-            double hoursIn = Math.Max(0, (nowMs - n.SleepNeed.MsOfLastEvent) / (double)WorldMillis.PerHour);
+            var body = n.Interior!;
+            double dx = body.LocalCell.X - x, dy = body.LocalCell.Y - y;
+            double dist = body.Floor.Value == floor ? Math.Sqrt(dx * dx + dy * dy) : 99 + Math.Abs(body.Floor.Value - floor) * 10;
+            int walls = Walls(rooms, floor, from, body.Floor.Value, body.LocalCell);
+            double received = loud - nz.PerMeterDb * dist * cellM - nz.WallDb * walls;
+            double hoursIn = Math.Max(0, (nowMs - n.ActionStartedAtMs) / (double)WorldMillis.PerHour);
             double deep = Math.Max(0, 1 - hoursIn / nz.DeepHours);
             double tired = Math.Clamp((100 - (HomeLife.Value(world, n, "sleep", nowMs) ?? 100)) / 100, 0, 1);
             double sens = (world.Rng.OneShot($"noise-sens-{n.Id.Value}").NextDouble() * 2 - 1) * nz.SensitivityDb;
             double threshold = nz.ThresholdDb + nz.DeepDb * deep + nz.TiredDb * tired + sens;
             double chance = Math.Clamp((received - threshold) / nz.RangeDb, 0, 1);
             if (chance <= 0 || world.Rng.OneShot($"noise-{nowMs}-{sourceId}-{n.Id.Value}").NextDouble() >= chance) continue;
-            Wake(world, ctx, n, nowMs);
+            Wake(world, ctx, n, nowMs, what);
         }
     }
 
-    private static void Wake(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    /// <summary>Quantas paredes (mudanças de cômodo) a linha reta entre as duas células cruza: 0 no mesmo cômodo. Andares diferentes contam o andar. Células fora de qualquer cômodo (a parede em si) não contam.</summary>
+    private static int Walls(CachedRooms rooms, int floorA, CellCoord a, int floorB, CellCoord b)
+    {
+        if (floorA != floorB) return 1 + Math.Abs(floorA - floorB);
+        var current = rooms.RoomAt(floorA, a);
+        int n = 0, cx = a.X, cy = a.Y, dx = Math.Abs(b.X - a.X), dy = Math.Abs(b.Y - a.Y), sx = a.X < b.X ? 1 : -1, sy = a.Y < b.Y ? 1 : -1, err = dx - dy;
+        while (cx != b.X || cy != b.Y)
+        {
+            int e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; cx += sx; }
+            if (e2 < dx) { err += dx; cy += sy; }
+            if (rooms.RoomAt(floorA, new CellCoord(cx, cy)) is { } room && !ReferenceEquals(room, current)) { n++; current = room; }
+        }
+
+        return n;
+    }
+
+    private static void Wake(WorldState world, TickContext ctx, Npc npc, long nowMs, string? what)
     {
         ObjectUsage.Stop(world, ctx, npc);
         npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Sleep) npc.SetControlledAction(ActionType.Idle); // o corpo acorda; o que fazer depois é de quem conduz
+        world.CareersLedger().RhythmFor(npc.Id.Value).InterruptedMs = nowMs; // o sono interrompido: quem ainda está cansado volta à cama (`RestedWake.StaysInBed`)
+        world.CareersChanged();
         LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, npc);
+        if (npc.ControllerId is not null && what is not null) HomePlan.Note(world, npc, nowMs, HomePlan.SaidNoise(world, npc, what)); // o jogador sabe o que acordou o corpo dele
     }
 }
