@@ -1,6 +1,6 @@
 # ADR-0054: plano do dia como dado (hábitos, antecipação e metas de gasto por cima da decisão por barra)
 
-- **Status**: proposto
+- **Status**: Aceito com mudanças (2026-12-06, decisão do dono sobre a revisão da #277; implementado na #278)
 - **Data**: 2026-11-29
 - **Decisores**: dono do projeto (orientação de 2026-11-29: "uma simulação realista do que uma pessoa real faria e como ela pensa"); rascunho por agente (AD-249)
 
@@ -10,13 +10,28 @@ o vizinho toca uma vez e some, o turno zera a diversão. O motor decide por util
 olhar o próximo compromisso e ter um motivo para gastar. Restrições: tudo em dado (`scenarios/catalog`), RNG semeado, sem LLM, sem dependência nova, sem encarecer o tick do mundo grande.
 
 ## Decisão
-Uma camada de **plano do dia** por cima do que já existe, no mesmo bloco `NeedCritical` (`plan`), lida por `HomePlan` e chamada por `CriticalNeeds.OnWake`:
+Uma camada de **plano do dia** por cima do que já existe, em **bloco próprio do catálogo de vida (`DayPlan` em `home-life.json`, fora de `NeedCritical`)**, lida por `HomePlan`:
 1. **Hábitos** com janela horária por pessoa (traços, sorteio semeado, folga) e nível de saciedade como única memória (sem estado novo).
 2. **Antecipação** antes do próximo turno (`CareerWork.NextShift`): atende o que não aguenta até a volta.
 3. **Metas de gasto** com motivo dito: o desejo (`when` sobre necessidade, posse, cônjuge, humor, traço) e a reserva vêm do dado; a compra usa os comandos do jogador (`buy`, `deliver`, `autoplace`,
    `sell`), então a moeda só muda de mão. O sorteio é `OneShot` por (pessoa, meta, dia).
 4. **Vizinho com intenção persistente** (`VisitIntent` no livro, nulo até a primeira) e **humor no turno** (`awayMood`), os dois também em dado.
 5. O despertar de quem já cruzou uma linha passa a tentar de novo a cada `plan.retryMin` (era uma hora).
+
+## Mudanças aceitas (#278)
+- **(a) Bloco próprio**: `DayPlan` é irmão de `NeedCritical`, não filho; o carregador (`HomePlanLoader`) valida com o caminho do campo e falha com mensagem.
+- **(b) Fatores de urgência**: hábito e antecipação não chamam uso nenhum. `HomePlan.Pressures` devolve, por necessidade, a linha abaixo da qual ela pesa agora; a utilidade do mundo
+  (`DecisionContext.PlanHungerLine`/`PlanThirstLine` em `EatUtilityOf`) e o `CriticalNeeds.OnWake` do sandbox consomem a mesma lista. Sem acoplamento escondido com `beforeShift`.
+- **(c) Sem memória com efeito causal**: o que alimenta decisão é canônico (livro: `HabitsDone`, `VisitIntents` por domicílio, `Parcel.Buyer`) e entra no hash e no save. O que sobra em memória é conta
+  pura com chave completa (`WindowKey`: plano, personalidade, carreira, nível, empregador); o humor do turno é lido na hora, sem memo; o próximo turno não tem memo.
+- **(d) Aceite**: mesma seed dá o mesmo hash, outra dá outro, e salvar às 12h30 dá o mesmo mundo que seguiu rodando, com o plano ligado (`DayPlanDeterminismTests`).
+- **(e) Degradação sob LOD (#257)**: o plano só existe para quem tem catálogo de necessidades (a casa simulada em detalhe). Em nível agregado (passo de 1 h) a janela do hábito vira "uma refeição
+  na janela" (hora cheia que cai dentro dela, sem minuto), a antecipação vira o que o turno agregado já dá, e as metas de gasto viram uma chance por dia sobre o mesmo `When`, com a mesma reserva;
+  os dados são os mesmos, só muda a resolução. Quem sai do detalhe leva o livro (`HabitsDone`, intenções) e o reabre sem perda.
+- **Realismo**: antecipação por **projeção** ("vou ficar N h fora: chego à fome X?", margem em dado, o mesmo cálculo acorda no instante em que a resposta vira não); reserva = contas abertas e
+  as que o livro emite nos próximos dias mais a folga do dado; o hábito lembra "já almocei hoje"; refeição do casal (`together` sobe a linha de quem vê o outro comer, `waitMin` espera).
+- **P2**: constantes de tempo, idade mínima, limites do humor (`awayMoodMin/Max`) e idade da intenção (`retry.maxAgeHours`) em dado; textos em dado (`DayPlan.texts`, `retryWhy.*`);
+  o porquê da visita é um código; o pedido do plano é marcado pelo comprador (`Parcel.Buyer`), não por texto, e o presente vale na entrega.
 
 ## Alternativas consideradas
 - Agenda fixa por profissão em código — contraria "regra em dado" e não varia por pessoa.
@@ -25,5 +40,5 @@ Uma camada de **plano do dia** por cima do que já existe, no mesmo bloco `NeedC
 
 ## Consequências
 - **Positivas**: horário de refeição, antecipação e compra com motivo observáveis e testáveis; novo período ajusta o dia só editando JSON; sem custo no mundo grande.
-- **Negativas / trade-offs**: mais despertares por NPC no sandbox (janelas, hora das compras, retry de 6 min); `Parcel` não guarda quem comprou (o presente é dado na compra, não na entrega).
-- **Follow-ups**: aprovar o ADR; estender os hábitos para fora de casa (almoço no trabalho/mercado) e para o mundo grande só se medido; ligar para o vizinho (telefone) quando ninguém atende.
+- **Negativas / trade-offs**: mais despertares por NPC no sandbox (janelas, hora das compras, retry de 6 min) e mais atividade real (+10 a 19% de CPU, +15% de bytes por NPC-ciclo contra a base da #277; as funções do plano são ~4%).
+- **Follow-ups**: estender os hábitos para fora de casa (almoço no trabalho/mercado) e para o mundo grande só se medido; ligar para o vizinho (telefone) quando ninguém atende.
