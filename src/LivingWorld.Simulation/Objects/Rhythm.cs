@@ -193,8 +193,8 @@ internal static class Rhythm
         pr.WokeMs = woke;
         long day = woke / DayMs(world);
         double perDayMin = world.Calendar.HoursPerDay * 60.0, baseMin = ExpectedWakeMs(world, npc, r, day) % DayMs(world) / 60_000.0 - pr.WakeShiftMin, actual = woke % DayMs(world) / 60_000.0;
-        if (!pr.WakeKnown) { pr.WakeShiftMin = Math.Clamp(Wrap(actual - baseMin, perDayMin), -r.MaxLearnMin, r.MaxLearnMin); pr.WakeKnown = true; } // o primeiro acordar fixa o desvio (quem dorme de dia, como o vigia, fica com o desvio inteiro e do sinal certo, módulo o dia)
-        else pr.WakeShiftMin = Math.Clamp(pr.WakeShiftMin + r.LearnShare * Wrap(actual - (baseMin + pr.WakeShiftMin), perDayMin), -r.MaxLearnMin, r.MaxLearnMin);
+        double diff = Wrap(actual - (baseMin + pr.WakeShiftMin), perDayMin); // o desvio pelo caminho curto, com o sinal certo (módulo o dia)
+        if (Math.Abs(diff) <= r.MaxLearnMin) pr.WakeShiftMin = Math.Clamp(pr.WakeShiftMin + r.LearnShare * diff, -r.MaxLearnMin, r.MaxLearnMin); // um acordar longe do esperado (mais que maxLearnMin) é o turno ou um susto que o explica, não hábito: não ensina; o dia dela já parte do acordar real (AnchorMs), não do desvio
         if (pr.Meals is { } meals)
             foreach (var m in meals) m.Min = m.Pending; // o hábito aprendido ontem vale desde este acordar
         world.CareersChanged();

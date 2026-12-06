@@ -49,10 +49,8 @@ public class Round16Tests
     /// <summary>Por pessoa e por noite (00:00 a 07:00): as vezes em que voltou a Dormir depois de já ter acordado na mesma noite (ioiô) e as refeições/lanches feitos entre 00:00 e 04:00; mais a pior saúde e o sono às 06:00.</summary>
     internal sealed record NightStats(int ReBeds, int NightSnacks, int Nights, int MinHealth, double MeanSleepAt6, int AsleepAt3);
 
-    internal static string Awake3 = "";
     internal static NightStats Nights(Run run, int days)
     {
-        Awake3 = "";
         var world = run.World;
         long stop = world.CurrentDate.TotalMilliseconds + days * 24L * WorldMillis.PerHour;
         var last = new Dictionary<long, ActionType>();
@@ -72,15 +70,15 @@ public class Round16Tests
                 var action = npc.CurrentAction ?? ActionType.Idle;
                 if (last.TryGetValue(npc.Id.Value, out var before) && before != action && day >= 1 && hour is >= 0 and < 7)
                 {
-                    if (before == ActionType.Sleep) wokeThisNight.Add(npc.Id.Value);
+                    if (before == ActionType.Sleep) { wokeThisNight.Add(npc.Id.Value); }
                     else if (action == ActionType.Sleep && wokeThisNight.Contains(npc.Id.Value)) reBeds++;
                     if (action == ActionType.Eat && hour < 4) snacks++;
                 }
 
+                if (last.TryGetValue(npc.Id.Value, out var prev) && prev == ActionType.Sleep && action != ActionType.Sleep && day >= 1 && hour is >= 3 and < 10 && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) { sleepSum += npc.SleepAt(world.CurrentDate.TotalHours); sleepCount++; } // o sono de cada pessoa quando de fato levanta (não às 06:00 em ponto: cada um acorda na sua hora)
                 last[npc.Id.Value] = action;
-                if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc) || npc.Household is { } hh && world.FindHousehold(hh)!.Members.Any(m => world.Careers?.JobOf(m.Value)?.Career == "vigia")) continue; // #281: a casa do vigia da noite (ele no turno, ou em casa na folga, de coruja, com a mulher acordada junto) vive o ritmo dela: fora das medidas das 03:00 e das 06:00
-                if (day >= 1 && hour == 3 && now % WorldMillis.PerHour < 5 * 60_000L) { samples3++; if (action == ActionType.Sleep) sleeping3++; else Awake3 += $" d{day}:{npc.Name}:{action}/{npc.BodyTask?.Use}/z{npc.SleepAt(world.CurrentDate.TotalHours):F0}"; }
-                if (day >= 1 && hour == 6 && now % WorldMillis.PerHour < 5 * 60_000L) { sleepSum += npc.SleepAt(world.CurrentDate.TotalHours); sleepCount++; }
+                if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) continue; // #281: quem está no turno da noite não está em casa, nem deitado nem de pé: fora da amostra (a casa dele, a mulher deitada, entra)
+                if (day >= 1 && hour == 3 && now % WorldMillis.PerHour < 5 * 60_000L) { samples3++; if (action == ActionType.Sleep) sleeping3++; }
             }
         }
 
@@ -98,7 +96,8 @@ public class Round16Tests
 
     internal static readonly Action<JsonObject> WithoutWake = Plan(plan => plan.Remove("wake"));
 
-    /// <summary>#281: o controle do ioiô. Sem a rotina de sono por faixa de relógio (que mandava de volta à cama), o ioiô de antes só volta se a cama não tiver folga nenhuma: sem o bloco `wake` e com a linha de cama em 100 (qualquer ponto abaixo do cheio manda deitar).</summary>
+    /// <summary>#281: o controle do ioiô. O ioiô de antes vinha da faixa de sono da rotina (mandava de volta à cama a cada 10 min); ela saiu, e agora só a cama sem histerese o recria: sem o bloco `wake` e com a linha em 100 e o teto
+    /// (`neverAbove`) em 100, qualquer ponto abaixo do cheio manda deitar. O dado de hoje tem a histerese (`neverAbove` 72, `reBedBelow` 88), que é o que o teste protege.</summary>
     private static readonly Action<JsonObject> YoYoControl = Plan(plan =>
     {
         plan.Remove("wake");
@@ -113,17 +112,17 @@ public class Round16Tests
     [InlineData(279UL)]
     public void A_person_who_wakes_rested_before_dawn_stays_in_bed_or_gets_up_but_never_flips_between_sleep_and_idle_every_ten_minutes(ulong seed)
     {
-        var yoYo = Nights(Couple(body: false, startHour: 5, seed: seed, edit: YoYoControl), 8); // o controle: sem o bloco `wake` e sem folga na cama, o ioiô do 14º teste
-        var dozes = Nights(Couple(body: false, startHour: 5, seed: seed), 8); // o dado de hoje: deitada até a hora de levantar, no escuro
-        string awakeDoze = Awake3;
+        var yoYo = Nights(Couple(body: false, startHour: 5, seed: seed, edit: YoYoControl), 8); // o controle: sem o bloco `wake` e sem histerese na cama, o ioiô do 14º teste
+        var dozes = Nights(Couple(body: false, startHour: 5, seed: seed), 8);
+        string awakeDoze = Dbg; // o dado de hoje: deitada até a hora de levantar, no escuro
         var gets = Nights(Couple(body: false, startHour: 5, seed: seed, edit: GetsUp), 8); // outra decisão do mesmo dado: sem tempo de cochilo ela se levanta quieta
         Assert.True(yoYo.ReBeds >= 100, $"o controle deveria mostrar o ioiô ({yoYo.ReBeds} voltas à cama)");
         Assert.True(dozes.ReBeds <= 7 && gets.ReBeds <= 25, // quem se levanta pode se cansar de verdade (sono abaixo do dado) horas depois e voltar à cama uma vez: não é o ioiô de 10 em 10 minutos
              $"voltas à cama: dormitando {dozes.ReBeds}, levantando {gets.ReBeds} (controle {yoYo.ReBeds})");
         Assert.Equal(0, dozes.NightSnacks); // ninguém sai da cama para o lanche das 03:00
-        Assert.True(dozes.AsleepAt3 == 100, $"de madrugada todos seguem deitados: {dozes.AsleepAt3}% {awakeDoze}");
+        Assert.True(dozes.AsleepAt3 == 100, $"de madrugada todos seguem deitados: {dozes.AsleepAt3}%");
         Assert.True(gets.AsleepAt3 < dozes.AsleepAt3, "o outro ramo do dado levanta quem acordou descansado antes das 03:00");
-        Assert.True(dozes.MeanSleepAt6 >= 95 && dozes.MeanSleepAt6 >= yoYo.MeanSleepAt6 - 3, $"às 06:00 ninguém acorda cansado (o controle sobe a cama de 10 em 10 min, a pessoa dormitando fica ~1 ponto abaixo): {dozes.MeanSleepAt6:F1} contra {yoYo.MeanSleepAt6:F1}");
+        Assert.True(dozes.MeanSleepAt6 >= 95 && dozes.MeanSleepAt6 >= yoYo.MeanSleepAt6 - 3, $"ao levantar ninguém levanta cansado (o controle sobe a cama de 10 em 10 min, a pessoa dormitando fica ~1 ponto abaixo): {dozes.MeanSleepAt6:F1} contra {yoYo.MeanSleepAt6:F1}");
         Assert.True(dozes.MinHealth >= yoYo.MinHealth, $"a saúde não piora: {dozes.MinHealth} contra {yoYo.MinHealth}");
     }
 

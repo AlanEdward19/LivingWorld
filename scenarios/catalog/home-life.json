@@ -1580,7 +1580,7 @@
   "careDuring": ["Work"],
   "rhythm": {
    "chrono": {"traits": {"conscientiousness": -1, "impulsivity": 0.6, "extroversion": 0.4}, "spreadMin": 150, "drawMin": 40},
-   "afterSunriseMin": 60, "fallbackSunriseHour": 6, "learnShare": 0.2, "maxLearnMin": 720, "maxCycleHours": 30, "reviewAfterAwakeMin": 600, "minSleepHours": 4, "tripReturnMin": 90,
+   "afterSunriseMin": 60, "fallbackSunriseHour": 6, "learnShare": 0.2, "maxLearnMin": 180, "maxCycleHours": 30, "reviewAfterAwakeMin": 600, "minSleepHours": 4, "tripReturnMin": 90,
    "bed": {"line": 16, "darkPts": 4, "chronoPts": 10, "spousePts": 8, "habitPts": 14, "habitRampMin": 90, "customPts": 14, "custom": {"hour": 23, "spanMin": 150}, "needMarginMin": 30, "prepMin": 60, "neverAbove": 72, "awakePts": 25, "awakeFromMin": 900, "awakeRampMin": 240},
    "spouse": {"lightAbove": 88, "withinMin": 90}
   },

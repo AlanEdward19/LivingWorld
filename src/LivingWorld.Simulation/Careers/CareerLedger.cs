@@ -153,8 +153,6 @@ public sealed class PersonRhythm
     public double WakeShiftMin { get; set; }
     public double BedMin { get; set; }
     public bool BedKnown { get; set; }
-    /// <summary>O acordar já ensinou o desvio uma vez (o primeiro acordar fixa o desvio inteiro; os seguintes o movem aos poucos).</summary>
-    public bool WakeKnown { get; set; }
     /// <summary>Acordou de um sono longo e ainda não valeu como o acordar do dia: vale se a pessoa fica de pé por <c>tripReturnMin</c>; volta à cama antes, era só uma ida ao banheiro (0: nada pendente).</summary>
     public long PendingWokeMs { get; set; }
     public List<MealShift>? Meals { get; set; }
