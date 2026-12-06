@@ -21,6 +21,7 @@ public static class HomePlanLoader
             for (int i = 0; i < ha.Count; i++)
             {
                 string at = $"{Root}.habits[{i}]";
+                if (ha[i] is JsonObject old && (old["from"] is not null || old["to"] is not null)) return Fail($"{at}: from/to saíram (#281): a janela abre afterWakeMin depois do acordar da pessoa e dura spanMin");
                 if (ha[i] is not JsonObject h || !Text(h["id"], out var id) || id.Length is 0 or > 32 || !Text(h["name"], out var name) || name.Length is 0 or > 40
                     || !Text(h["need"], out var need) || !knownNeed(need) || !Number(h["afterWakeMin"], out var afterWake) || afterWake is < 0 or > 1440 || !Number(h["spanMin"], out var span) || span is < 10 or > 720
                     || !Number(h["below"], out var below) || below is < 0 or > 100)
