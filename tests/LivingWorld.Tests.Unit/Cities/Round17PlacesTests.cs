@@ -9,7 +9,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
-/// <summary>#281 (rodada 17, A): o horário do mundo é DO LUGAR, em dado (<c>Careers.places</c> e o turno de cada ofício), não um relógio único: o escritório, a escola, a padaria, o pronto-socorro e o restaurante abrem em horas e dias diferentes,
+/// <summary>#281 (rodada 17, A): o horário do mundo é DO LUGAR, em dado (<c>Careers.places</c> e o turno de cada ofício), não um relógio único: o mercado, o escritório, a escola e a loja de móveis abrem em horas e dias diferentes (cada carreira nova usa um tipo de local que já existe: um local novo mudaria a planta da cidade),
 /// quem se candidata espera a abertura DAQUELE empregador, e um vizinho trabalha à noite de verdade.</summary>
 public class Round17PlacesTests
 {

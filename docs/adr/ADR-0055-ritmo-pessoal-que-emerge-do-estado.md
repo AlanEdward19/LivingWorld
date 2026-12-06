@@ -17,9 +17,10 @@ dormia, comia e visitava nas mesmas horas; o vizinho de plantão noturno não ex
    personalidade mais um sorteio semeado, em minutos), **hábito aprendido** da própria história da pessoa (média móvel do acordar, da hora de deitar e de cada refeição), o **próximo
    compromisso** (saída do turno), o que o **cônjuge** faz (deitar e acordar juntos, comer junto) e a **luz do motor** (nascer do sol, escuro).
    - Acordar esperado = nascer do sol + `afterSunriseMin` + cronotipo + aprendido. Cada **janela de hábito** abre `afterWakeMin` depois do acordar REAL (`Rhythm.AnchorMs`).
-   - **Vai à cama** quando o sono cai abaixo da linha de agora (`Rhythm.BedLine`: base, escuro, cronotipo, cônjuge dormindo, hábito, costume, e 100 se o compromisso não deixa
+   - **Vai à cama** quando o sono cai abaixo da linha de agora (`Rhythm.BedLine`: base, escuro, cronotipo, cônjuge dormindo, hábito, costume, **tempo de pé** (`awakePts`: quem está acordado há mais de `awakeFromMin` tem mais sono), e 100 se o compromisso não deixa
      tempo de descansar). **Levanta** pelo compromisso ou pelo acordar esperado (`Rhythm.WakeTargetMs`), quem trabalha à noite dorme de dia.
    - O cônjuge que levanta acorda quem tem sono leve (`spouse.lightAbove`): pelo mesmo caminho do acordar por necessidade.
+2b. O passatempo e a visita pesam por estado, não por janela: a cláusula nova `dark` (luz do motor) deixa o jornal de vagas para a luz do dia sem hora; a revisão das metas vem de `reviewAfterAwakeMin` acordada, sem sono pedindo cama. Para a revisão ser barata durante horas, a busca de lugar de móvel vale por casa e peça até a casa mudar (`HasRoom`, conta pura, fora do hash).
 3. **Costume social é pressão SUAVE, nunca portão**: "janta-se à noite" (`habit.custom`, `bed.custom`) puxa a janela e a linha da cama; "não se visita à noite" é `visits.custom.darkFactor`
    (a chance cai no escuro, não zera). Nenhuma hora proíbe.
 4. **Estado canônico novo**: `Careers.Rhythms` (por pessoa: dormindo, último acordar e deitar, desvios aprendidos, deslocamento por refeição, pendente). Lista ordenada, salva e
