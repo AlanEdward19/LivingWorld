@@ -558,7 +558,9 @@ public class Playtest17Tests
         Assert.Equal(0, stranded);
         Assert.True(world.Careers.SearchOf(run.Marina.Id.Value) is not { Out: true }, "a viagem acabou");
         Assert.True(world.Careers.SearchOf(run.Marina.Id.Value) is null or { AtMs: > 0 } or { PendingCareer: not null }, "o resto da viagem não fica no livro");
-        Assert.True(out1 || world.Careers.JobOf(run.Marina.Id.Value) is not null);
+        // #281: a ida dura 1 min (o escritório fica ao lado) e o laço do servidor só olha de tempos em tempos: ver a ida de fora depende do passo do dia dela (antes, o café da manhã às 7h forçava o passo fino). A garantia de verdade é a de cima (nunca encalhada) e que a entrevista desta viagem não deu "você não estava lá"
+        // (o jornal agora também se lê às 6h do dia seguinte, já de dia: aquela segunda ida, com 90 min de folga, é outra viagem e fica registrada como pendência no relatório da rodada).
+        Assert.True(out1 || world.Careers.JobOf(run.Marina.Id.Value) is not null || !world.Careers.Notices.Any(n => n.Npc == run.Marina.Id.Value && n.Kind == "rejected" && n.Ms < back + 2 * WorldMillis.PerHour && n.Text.Contains("não estava")));
     }
 
     [Fact]
