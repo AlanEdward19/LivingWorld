@@ -73,7 +73,7 @@ public sealed class CareerSystem : ISimulationSystem
             foreach (var npc in world.AliveNpcIndex.Alive)
                 if (npc.ExtraNeeds is not null) CareerWork.ApplyPlain(world, npc, plain, nowMs);
         CareerWork.MeterLights(world);
-        if (hod == 10) IdleSearch(world, ledger, catalog, nowMs);
+        if (hod == 10) IdleSearch(world, ctx, ledger, catalog, nowMs);
     }
 
     /// <summary>#246 (AD-237): as entrevistas marcadas cuja hora chegou correm agora.</summary>
@@ -84,7 +84,7 @@ public sealed class CareerSystem : ISimulationSystem
     }
 
     /// <summary>Quem ninguém conduz, adulto, sem emprego e de casa de carreira, olha as vagas de vez em quando (a chance do dado por dia) e se candidata: o mesmo caminho do jogador.</summary>
-    private static void IdleSearch(WorldState world, CareerLedger ledger, CareerCatalog catalog, long nowMs)
+    private static void IdleSearch(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, long nowMs)
     {
         if (catalog.Rules.IdleSearchPerDay <= 0) return;
         foreach (var npc in world.AliveNpcIndex.Alive)
@@ -93,7 +93,7 @@ public sealed class CareerSystem : ISimulationSystem
             if (!CareerWork.WorkingAge(world, catalog, npc)) continue; // a idade de trabalhar é do dado (a mesma do jornal e da candidatura)
             if (world.Rng.OneShot($"job-idle-{npc.Id.Value}-{nowMs}").NextDouble() >= catalog.Rules.IdleSearchPerDay) continue;
             CareerWork.Search(world, npc, nowMs);
-            CareerWork.Pursue(world, new TickContext(world, world.Rng, world.Scheduler), npc, nowMs); // #279: o mesmo caminho do jogador (a ida e o horário do empregador)
+            CareerWork.Pursue(world, ctx, npc, nowMs); // #279: o mesmo caminho do jogador (a ida e o horário do empregador)
         }
     }
 

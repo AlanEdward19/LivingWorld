@@ -26,28 +26,6 @@ static func size_m(data: Dictionary) -> Vector3:
 	return Vector3(FALLBACK_SIZE_M[0], FALLBACK_SIZE_M[2], FALLBACK_SIZE_M[1])
 
 
-## Metade das dimensões que o carro ocupa no chão (em unidades da grade) com a frente apontando `heading` (rad, em torno de y; 0 = +x): o retângulo girado, caixa alinhada aos eixos.
-static func half_extent_units(data: Dictionary, heading: float) -> Vector2:
-	var size := size_m(data)
-	var cell_m := Grid.cell_meters
-	var half_len := size.x / 2.0 / cell_m
-	var half_wid := size.z / 2.0 / cell_m
-	var c := absf(cos(heading))
-	var s := absf(sin(heading))
-	return Vector2(half_len * c + half_wid * s, half_len * s + half_wid * c)
-
-
-## Quantas células ocupadas (`blocked`: Callable(Vector2i) -> bool, as do prédio) o carro cobre no centro `at` (unidades) com o giro `heading`.
-static func blocked_cells(data: Dictionary, at: Vector2, heading: float, blocked: Callable) -> int:
-	var half := half_extent_units(data, heading)
-	var count := 0
-	for x in range(floori(at.x - half.x), ceili(at.x + half.x - 0.0001)):
-		for y in range(floori(at.y - half.y), ceili(at.y + half.y - 0.0001)):
-			if blocked.call(Vector2i(x, y)):
-				count += 1
-	return count
-
-
 ## O giro de um carro PARADO: o rumo vem do motor (`heading` {x, y}, o eixo do comprimento do carro, paralelo à fachada onde ele estaciona); o cliente só o desenha. Frente para +x é giro 0.
 static func heading_from_engine(data: Dictionary, current: float) -> float:
 	var h: Variant = data.get("heading")

@@ -54,8 +54,10 @@ public static class HomeFreightViews
         if (home.Haul is not { } haul) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         var shop = HomeCommands.Shop(world, home);
-        var shopFront = shop is null ? ((CellCoord Front, CellCoord Park)?)null : HomeFreight.ShopFront(world, shop);
-        var homeFront = HomeFreight.FrontOf(world, building);
+        var homeFront = HomeFreight.FrontOf(world, building); // a frente de cada prédio, calculada uma vez só por view
+        var shopBuilding = shop is null ? null : HomeFreight.ShopBuilding(world, shop);
+        var shopSpot = shopBuilding is null ? null : HomeFreight.FrontOf(world, shopBuilding);
+        var shopFront = shop is null ? ((CellCoord Front, CellCoord Park)?)null : shopSpot ?? (shop.Location, shop.Location);
         string NameOf(long id) => world.FindNpc(new NpcId(id))?.Name ?? "";
 
         var parcels = new List<HomeParcelView>();
@@ -95,9 +97,9 @@ public static class HomeFreightViews
             }
 
             var (kg, liters) = HomeFreight.CarLoadOf(haul, building);
-            var parkedAt = driver is null ? HomeFreight.ParkedAt(world, spot, building, shop is null ? null : HomeFreight.ShopBuilding(world, shop)) : null;
-            var heading = parkedAt is null ? ((int X, int Y)?)null : HomeFreight.HeadingAt(parkedAt);
-            var footprint = parkedAt is not null && HomeFreight.FrontOf(world, parkedAt) is { } pf && pf.Park == spot ? HomeFreight.ParkCells(world, parkedAt)?.Select(c => new HomeSpotView(c.X, c.Y)).ToList() : null;
+            var parked = driver is null ? HomeFreight.ParkedAt(spot, building, homeFront, shopBuilding, shopSpot) : null;
+            var heading = parked is { } pk ? HomeFreight.HeadingAt(pk.Building) : ((int X, int Y)?)null;
+            var footprint = parked is { } pf && pf.Front.Park == spot ? HomeFreight.ParkCells(world, pf.Building, pf.Front)?.Select(c => new HomeSpotView(c.X, c.Y)).ToList() : null;
             car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint);
         }
 

@@ -612,9 +612,12 @@ public static class HomePlan
 
     /// <summary>#279: o orçamento da casa vale para quem compra, seja o plano ou o jogador: o cônjuge em casa e da mesma casa completa o que falta (até <c>helpShare</c> da carteira dele; a moeda só muda de mãos). Devolve o que ele passou
     /// (0 se nada) e quem ajudou; <paramref name="commit"/> falso só diz quanto poderia ajudar.</summary>
+    private static Npc? HelpingSpouse(WorldState world, Npc npc) =>
+        npc.Spouse is { } helper && world.FindNpc(helper) is { IsAlive: true } mate && mate.Household == npc.Household && CriticalNeeds.AtHomeNow(world, mate) ? mate : null;
+
     public static (long Helped, Npc? Partner) HelpWith(WorldState world, Npc npc, long shortfall, bool commit)
     {
-        if (shortfall <= 0 || Of(world) is not { Goals: { HelpShare: > 0 } goals } || npc.Spouse is not { } helper || world.FindNpc(helper) is not { IsAlive: true } mate || mate.Household != npc.Household || !CriticalNeeds.AtHomeNow(world, mate)) return (0, null);
+        if (shortfall <= 0 || Of(world) is not { Goals: { HelpShare: > 0 } goals } || HelpingSpouse(world, npc) is not { } mate) return (0, null);
         long can = (long)Math.Floor(mate.Wallet.Amount * goals.HelpShare);
         if (can < shortfall) return (0, null);
         if (!commit) return (shortfall, mate);
@@ -649,7 +652,7 @@ public static class HomePlan
         var ledger = world.CareersLedger();
         var saving = ledger.SavingOf(hid.Value);
         if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
-        var partner = goals.HelpShare > 0 && npc.Spouse is { } helper && world.FindNpc(helper) is { IsAlive: true } help && help.Household == npc.Household && CriticalNeeds.AtHomeNow(world, help) ? help : null; // #279: o cônjuge em casa ajuda
+        var partner = goals.HelpShare > 0 ? HelpingSpouse(world, npc) : null; // #279: o cônjuge em casa ajuda (o mesmo caminho do jogador: HelpWith)
         long helpAvailable = partner is null ? 0 : (long)Math.Floor(partner.Wallet.Amount * goals.HelpShare);
         for (int gi = 0; gi < goals.Items.Count; gi++)
         {
@@ -682,8 +685,7 @@ public static class HomePlan
             if (!wants) continue;
             if (goal.Replaces is null && HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is null) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
             long shortfall = item.Price + floor - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos)
-            long helped = 0;
-            if (shortfall > 0 && partner is not null && partner.TryDebitWallet(new Money(shortfall)).IsSuccess) { npc.CreditWallet(new Money(shortfall)); helped = shortfall; }
+            long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
             if (!bought.IsSuccess)
             {

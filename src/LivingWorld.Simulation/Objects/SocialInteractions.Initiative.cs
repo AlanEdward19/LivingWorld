@@ -10,10 +10,14 @@ namespace LivingWorld.Simulation.Objects;
 public static partial class SocialInteractions
 {
     /// <summary>Quem está ao alcance de uma conversa de <paramref name="npc"/>: na mesma cidade, no mesmo andar e, dentro de um prédio, no mesmo prédio; a até 3 células.</summary>
+    [ThreadStatic] private static List<Npc>? aroundBuffer;
+
+    /// <remarks>#279 (15c): a lista é o buffer da thread, reaproveitado a cada chamada (o ranking do plano a pede a cada despertar de quem está à toa): quem chama a lê e não a guarda.</remarks>
     private static List<Npc> Around(WorldState world, Npc npc)
     {
         var at = PlayerGround.PoseOf(world, npc);
-        var near = new List<Npc>();
+        var near = aroundBuffer ??= [];
+        near.Clear();
         foreach (var o in world.AliveNpcIndex.Alive)
         {
             if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) continue;
