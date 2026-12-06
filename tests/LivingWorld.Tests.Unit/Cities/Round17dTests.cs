@@ -116,6 +116,39 @@ public class Round17dTests
         Assert.DoesNotContain(rafael, world.AliveNpcIndex.InsideOf(home.Id.Value) ?? []);
     }
 
+    [Fact]
+    public void The_inside_index_costs_nothing_until_asked_and_then_is_exact_through_entry_exit_death_and_reload()
+    {
+        var run = Playtest13Tests.Couple(body: false, startHour: 23, seed: 290);
+        var (world, rafael, marina) = (run.World, run.Rafael, run.Marina);
+        var home = HomeLife.HomeOf(world, rafael)!;
+        var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+        var spot = pieces.First(p => p.Spot is not null).Spot!.Value;
+        Assert.False(world.AliveNpcIndex.TrackingInside);
+        Assert.Null(rafael.InteriorObserver);
+
+        // quem entrou ANTES da primeira pergunta aparece nela (varredura do estado)
+        LivingWorld.Simulation.Cities.InteriorEntry.TryEnter(world, rafael, home.Id, new FloorLevel(spot.Floor), spot.Cell);
+        Assert.False(world.AliveNpcIndex.TrackingInside);
+        Assert.Contains(rafael, world.AliveNpcIndex.InsideOf(home.Id.Value)!);
+        Assert.True(world.AliveNpcIndex.TrackingInside);
+
+        // e depois dela o aviso do NPC mantém: entrada, saída e morte
+        LivingWorld.Simulation.Cities.InteriorEntry.TryEnter(world, marina, home.Id, new FloorLevel(spot.Floor), spot.Cell);
+        Assert.Equal(new[] { rafael.Id.Value, marina.Id.Value }.Order(), world.AliveNpcIndex.InsideOf(home.Id.Value)!.Select(n => n.Id.Value));
+        rafael.ExitBuilding();
+        Assert.DoesNotContain(rafael, world.AliveNpcIndex.InsideOf(home.Id.Value)!);
+        world.AliveNpcIndex.OnDied(marina);
+        Assert.Null(world.AliveNpcIndex.InsideOf(home.Id.Value));
+        Assert.Null(marina.InteriorObserver);
+
+        // carregar refaz o índice desligado e a primeira pergunta o liga igual ao estado
+        var reloaded = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.False(reloaded.AliveNpcIndex.TrackingInside);
+        var inside = reloaded.Npcs.Where(n => n.IsAlive && n.Interior is not null).Select(n => n.Id.Value).Order().ToList();
+        Assert.Equal(inside, reloaded.Buildings.SelectMany(b => reloaded.AliveNpcIndex.InsideOf(b.Id.Value) ?? []).Select(n => n.Id.Value).Order());
+    }
+
     private static Action<JsonObject> Plan(Action<JsonObject> edit) => root =>
     {
         var all = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
