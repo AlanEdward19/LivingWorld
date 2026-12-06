@@ -45,6 +45,14 @@ Feito na 17b: a olhada dos desejos só se repete se o dinheiro ou a casa mudou (
 - Cochilo e acordar pendente: sono curto depois de pouco tempo de pé não vira "dormindo" no livro; o acordar pendente velho é lançado ao deitar de novo; `BedMin` é aprendido no lançamento.
 - Custo (item 3): amostra de alocação por tipo + sondas por método: 90% dos bytes eram `PlayerGround.At` (pegada do prédio a cada célula). Cache por prédio (`DoorOf`, `MaterialAt`). Sandbox 3x5 (mediana): KB 79,2 / 7,9 / 7,6 e CPU 43,1 / 39,7 / 36,0 µs (base / agora / controle). Uma conta da cama por despertar em `OnWake`. AD-255.
 
+## Rodada 17d
+- Determinismo: a memória das metas (`ReviewCache`) saiu (lia só o estado canônico incompleto: carência, humor, momento, `Apply` que falha, `ReserveOf` com `nowMs`); a barreira barata do começo de `Goals` basta. As janelas do dia sem acordar visto partem do acordar ESPERADO de hoje (chave estável), não de "agora"; a chave inclui os turnos e as refeições. Teste: salvar no meio do dia, carregar e seguir dá o mesmo hash (5 casos) e as janelas não dependem da hora da primeira olhada (3 casos; sem a âncora estável 2 de 3 falham).
+- Volta à cama: `wake.backToBedMin` (120): quem o barulho acordou e ainda está abaixo de `reBedBelow`, em casa, volta a dormir, de dia ou de noite (`RestedWake.LiesBackDown`, `PersonRhythm.InterruptedMs`); o passatempo (TV, sofá) não toma o lugar da cama. A TV voltou a 55 dB. Teste com controle (`backToBedMin = 0` deixa-o de pé de dia).
+- Vigia: o total de sono do dia NÃO serve de medida (4 a 6,5 h por dia, o sono sobe 9/h e ele deita com ~55; com o caminho desligado deu o mesmo intervalo). A asserção de 6 h não foi mantida; no lugar, cada vez que o barulho o acorda cansado de dia ele volta em `backToBedMin`+30 min (com o caminho: todas as vezes; sem ele: 3 de 10 ficam de pé).
+- Ruído: índice por prédio (`AliveNpcIndex.InsideOf`, observador de `Npc.Interior`); posição e cama vêm de `Interior`; o início do sono é `ActionStartedAtMs` (nada novo no livro); paredes contadas por cômodo na linha entre as células; corpo conduzido recebe a nota "acordou com o barulho". `DoorOf` sem `Position` não quebra. Pendente (issue do ruído): fontes contínuas, portas abertas/fechadas.
+- `CareerSystem.RunDue`: de volta a rede de segurança das viagens (`LeaveMs > 0` e `InterviewAtMs + GraceHours` vencido).
+- Custo (sandbox 3x5, mediana, base `ab996072`): 79,2 KB e 42,2 µs; agora 7,9 KB e 38,4 µs; botões do ritmo zerados 8,3 KB e 37,2 µs. Portões: verify (5432 unit), integração 608, cliente 865, lint, check-docs.
+
 ## Pendências e fragilidades (para o dono decidir, 17b)
 - Round16 "todos deitados às 03:00": resolvido na 17c (ver abaixo): a causa era o barulho do cônjuge e a ida ao banheiro, não o relógio.
 - Playtest17: causa raiz achada e corrigida (acima); sem pendência.

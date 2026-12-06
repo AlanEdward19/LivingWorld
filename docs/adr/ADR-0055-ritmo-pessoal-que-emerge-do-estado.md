@@ -39,6 +39,9 @@ dormia, comia e visitava nas mesmas horas; o vizinho de plantão noturno não ex
    evento decide; quem acorda volta à cama pela linha de sempre se está cansado, ou levanta se descansou. Vale para o cônjuge, o jogador e o corpo conduzido (o corpo acorda e o jogador segue no comando; possessão de admin não é exceção). `WakeMate` e `rhythm.spouse` saíram (recusados pelo nome).
    O cochilo (sono curto depois de pouco tempo de pé) não é "dormindo" no livro; o cônjuge só conta como "já levantou" para a soneca do outro por `wake.mateUpWithinMin`.
 
+6j. **Emenda 17d**: nada de memória que dependa de mais que o estado canônico (a das metas saiu; a das janelas tem chave com âncora estável e turnos/refeições): carregar o mundo dá o mesmo mundo. O ruído lê quem está dentro do prédio (`AliveNpcIndex.InsideOf`, derivado, observador de `Interior`), a cama onde o corpo está e o início do sono em `ActionStartedAtMs`;
+   parede é mudança de cômodo na linha entre as células. `wake.backToBedMin`: quem foi acordado e segue cansado volta à cama (dia ou noite), sem passatempo no meio.
+
 - Dois vizinhos de cronotipo e emprego diferentes têm dias visivelmente diferentes; o plantão noturno dorme de dia e come no ritmo dele; o casal ainda deita, acorda e come junto quando cabe.
 - Custo: o ruído é conta só na emissão (0,01 KB por NPC-ciclo); o resto é o que a rodada faz as pessoas fazerem (mais idas e vindas), e o `PlayerGround.At` deixou de gerar a pegada do prédio a cada célula (AD-255). `NextBedCheckMs` troca o despertar horário da cama por um cálculo fechado; a tarde livre passa a olhar a cada `checkMin` durante toda a vigília (medido no relatório da rodada).
 - **Mundo grande (C)**: o `BehaviorDecisionSystem` só troca a rotina de sono/convívio quando `Rhythm.Applies` (precisa do catálogo de necessidades e do bloco `rhythm`); os `RoutineSlots`
