@@ -339,7 +339,7 @@ public class Playtest17Tests
         Assert.Equal(run.Rafael.Id, pick.Value.With.Id);
         Assert.Null(SocialInteractions.Pick(world, ctx, run.Marina, social, now)); // quem o motor conduz segue só a solidão
     }
-    // --- P2: a louça só se lava depois de sujar (quem cozinhou ou comeu a tem na pia) ---
+    // --- 15c P2-5: a louça é da pia da casa (marca em dado): cozinhar e comer a sujam de verdade, lavar a limpa para todos, não vence sozinha ---
 
     private static int DishPicks(bool dirty)
     {
@@ -353,8 +353,8 @@ public class Playtest17Tests
             var who = run.Rafael;
             who.SetCurrentActionAtMs(ActionType.Idle, now);
             if (who.BodyTask is not null || PlayerGround.InsideBuilding(world, who) != HomeLife.HomeOf(world, who)!.Id.Value || CareerWork.IsAway(world, who)) continue;
-            var state = who.Moods ?? MoodState.Empty;
-            who.SetMoods(state with { Moments = dirty ? [new MomentInstance("pots-dirty", now + WorldMillis.PerHour, 1, 0)] : [] });
+            long home = HomeLife.HomeOf(world, who)!.Id.Value;
+            world.CareersLedger().SetHomeMark(home, "sink-dirty", dirty);
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             if (HomePlan.Pastime(world, ctx, who, now) == "Lavar a louça") washed++;
         }
@@ -363,11 +363,35 @@ public class Playtest17Tests
     }
 
     [Fact]
-    public void The_dishes_are_washed_only_by_someone_who_dirtied_them()
+    public void The_dishes_are_washed_only_when_the_sink_is_dirty_whoever_dirtied_it()
     {
-        Assert.Equal(0, DishPicks(dirty: false));
-        Assert.True(DishPicks(dirty: true) >= 1, "quem cozinhou lava a louça em algum sorteio");
+        Assert.Equal(0, DishPicks(dirty: false)); // pia limpa: ninguém lava, nem quem cozinhou antes
+        Assert.True(DishPicks(dirty: true) >= 1, "pia suja: qualquer um da casa lava em algum sorteio, não só quem sujou");
     }
+
+    [Fact]
+    public void Cooking_and_eating_really_dirty_the_sink_washing_cleans_it_for_the_house_and_it_never_expires_by_itself()
+    {
+        var run = Couple(body: false, 6, 275);
+        var world = run.World;
+        long home = HomeLife.HomeOf(world, run.Marina)!.Id.Value;
+        Assert.False(world.Careers?.HomeMarked(home, "sink-dirty") ?? false);
+        int dirtied = 0, cleaned = 0;
+        bool was = false;
+        long dirtySince = 0, longest = 0;
+        Playtest16Tests.Measure(run, 6, w =>
+        {
+            bool now = w.Careers?.HomeMarked(home, "sink-dirty") ?? false;
+            long ms = w.CurrentDate.TotalMilliseconds;
+            if (now && !was) { dirtied++; dirtySince = ms; }
+            if (!now && was) { cleaned++; longest = Math.Max(longest, ms - dirtySince); }
+            was = now;
+        });
+        Assert.True(dirtied >= 3, $"a comida de verdade suja a pia ({dirtied})");
+        Assert.True(cleaned >= 1, $"alguém lava e a pia fica limpa ({cleaned})");
+        Assert.True(cleaned <= dirtied);
+    }
+
     // --- 15c P1-1: a idade de trabalhar é do dado: o idoso lê o jornal e não se candidata ---
 
     [Fact]

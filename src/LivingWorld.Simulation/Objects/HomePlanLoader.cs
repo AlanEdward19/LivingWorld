@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Objects;
 /// recusam o cenário com a mensagem (nada some em silêncio nem estoura). O móvel citado é conferido por <see cref="CheckItems"/> quando o catálogo de compra já está lido.</summary>
 public static class HomePlanLoader
 {
-    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge"];
+    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark"];
     private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped"];
     private const string Root = "DayPlan";
 
@@ -75,6 +75,20 @@ public static class HomePlanLoader
             anticipate = new PlanAnticipate((int)lead, map);
         }
 
+        var marks = new List<PlanMark>();
+        if (o["marks"] is { } mkNode)
+        {
+            if (mkNode is not JsonArray ma) return Fail($"{Root}.marks: precisa ser uma lista");
+            for (int i = 0; i < ma.Count; i++)
+            {
+                string at = $"{Root}.marks[{i}]";
+                if (ma[i] is not JsonObject m || !Text(m["id"], out var id) || id.Length is 0 or > 32 || !Uses(m["setOnUse"], out var set) || !Uses(m["clearOnUse"], out var clear) || set.Count + clear.Count == 0)
+                    return Fail($"{at}: {{id (até 32), setOnUse[] e clearOnUse[] (ids de uso do catálogo, ao menos um)}}");
+                if (marks.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
+                marks.Add(new PlanMark(id, set, clear));
+            }
+        }
+
         PlanGoals? goals = null;
         if (o["goals"] is { } goNode)
         {
@@ -100,7 +114,7 @@ public static class HomePlanLoader
                     || !Number(g["chance"], out var chance) || chance is < 0 or > 100 || g["when"] is not JsonArray wa)
                     return Fail($"{at}: {{id (até 32), buy (móvel da loja), reason (até 160), chance 0-100, when[]}}");
                 if (items.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
-                var clauses = Clauses(wa, at, knownNeed, out var clauseError);
+                var clauses = Clauses(wa, at, knownNeed, marks, out var clauseError);
                 if (clauses is null) return Fail(clauseError!);
                 var traits = Traits(g["traits"], $"{at}.traits", out var error);
                 if (error is not null) return Fail(error);
@@ -143,7 +157,7 @@ public static class HomePlanLoader
                 string? pname = null;
                 if (g["name"] is not null && (!Text(g["name"], out pname) || pname!.Length is 0 or > 40)) return Fail($"{at}.name: texto de até 40 caracteres");
                 if (pitems.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
-                var clauses = Clauses(wa, at, knownNeed, out var ce);
+                var clauses = Clauses(wa, at, knownNeed, marks, out var ce);
                 if (clauses is null) return Fail(ce!);
                 string? need = null;
                 double perDeficit = 0;
@@ -166,7 +180,7 @@ public static class HomePlanLoader
                 else texts[key] = phrase;
         }
 
-        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts, pastimes));
+        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts, pastimes, marks.Count == 0 ? null : marks));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>
@@ -189,7 +203,7 @@ public static class HomePlanLoader
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    private static List<PlanClause>? Clauses(JsonArray wa, string at, Func<string, bool> knownNeed, out string? error)
+    private static List<PlanClause>? Clauses(JsonArray wa, string at, Func<string, bool> knownNeed, List<PlanMark> marks, out string? error)
     {
         error = null;
         var clauses = new List<PlanClause>();
@@ -205,6 +219,7 @@ public static class HomePlanLoader
             if (kind == "need" && (!knownNeed(cid) || cbelow is null && cabove is null)) error = $"{cat}: need pede id de necessidade conhecida e below ou above";
             else if (kind == "owns" && (cid.Length == 0 || cmax is null && cmin is null)) error = $"{cat}: owns pede id de móvel e max ou min";
             else if (kind == "moment" && (cid.Length == 0 || cmax is null && cmin is null)) error = $"{cat}: moment pede id de momento do humor e max ou min (0 ou 1)";
+            else if (kind == "mark" && (!marks.Any(x => x.Id == cid) || cmax is null && cmin is null)) error = $"{cat}: mark pede id de uma marca de DayPlan.marks e max ou min (0 ou 1)";
             else if (kind == "mood" && cbelow is null && cabove is null) error = $"{cat}: mood pede below ou above";
             else if (kind == "trait" && (!HomeLifeLoader.Traits.Contains(cid) || cbelow is null && cabove is null)) error = $"{cat}: trait pede id de traço ({string.Join("|", HomeLifeLoader.Traits)}) e below ou above";
             if (error is not null) return null;
@@ -212,6 +227,17 @@ public static class HomePlanLoader
         }
 
         return clauses;
+    }
+
+    private static bool Uses(JsonNode? node, out List<string> uses)
+    {
+        uses = [];
+        if (node is null) return true;
+        if (node is not JsonArray a) return false;
+        foreach (var u in a)
+            if (!Text(u, out var id) || id.Length is 0 or > 40) return false;
+            else uses.Add(id);
+        return true;
     }
 
     private static bool Opt(JsonObject o, string key, double min, double max, ref double value, string error, out string? fail)

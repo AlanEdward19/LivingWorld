@@ -15,7 +15,12 @@ public sealed record NeedPlan(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CareDuring = null,
     int HabitRetryMin = 20, double DayJitterShare = 0.3333,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanPastimes? Pastimes = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanPastimes? Pastimes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlanMark>? Marks = null);
+
+/// <summary>#279 (15c): um estado da casa (não da pessoa) que o uso de um móvel liga e outro desliga, e que não vence sozinho: a louça na pia é da cozinha, de quem a sujou ou não. <c>SetOnUse</c>: os usos do catálogo que, ao terminar,
+/// ligam a marca naquela casa; <c>ClearOnUse</c>: os que a desligam. O <c>when</c> dos passatempos a lê pela cláusula <c>mark</c> (<c>min</c> 1 ligada, <c>max</c> 0 desligada).</summary>
+public sealed record PlanMark(string Id, IReadOnlyList<string> SetOnUse, IReadOnlyList<string> ClearOnUse);
 
 /// <summary>#279 (P1.3): o que fazer com a tarde livre. Na janela <c>From</c>..<c>To</c> (horas), a cada <c>CheckMin</c> minutos, a pessoa em casa, à toa, com o corpo livre e sem turno nas próximas <c>LeaveSlackMin</c>
 /// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador).</summary>

@@ -379,6 +379,18 @@ public static class HomePlan
     }
 
     /// <summary>As pré-condições baratas da tarde livre (sem sortear nem montar listas): a janela do dado, em casa, à toa, com a idade do dado, sem uso em curso nem fila e sem turno nas próximas <c>LeaveSlackMin</c>.</summary>
+    /// <summary>#279 (15c): o uso <paramref name="useId"/> terminou por inteiro: liga ou desliga as marcas da casa em que o corpo está (a louça na pia), pelo dado. Uma pia só: quem lava limpa para todos.</summary>
+    public static void OnUseDone(WorldState world, Npc npc, string useId)
+    {
+        if (Of(world) is not { Marks: { } marks } || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) is not { } building) return;
+        foreach (var m in marks)
+        {
+            bool set = m.SetOnUse.Contains(useId), clear = m.ClearOnUse.Contains(useId);
+            if (!set && !clear) continue;
+            if (world.CareersLedger().SetHomeMark(building, m.Id, set)) world.CareersChanged();
+        }
+    }
+
     private static bool CouldPastime(WorldState world, Npc npc, PlanPastimes pt, long nowMs)
     {
         double hour = HourOfDay(world, nowMs);
@@ -554,6 +566,7 @@ public static class HomePlan
             "spouse" => npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household,
             "mood" => SocialInteractions.CatalogOf(world) is { } social && Band(SocialInteractions.Mood(world, social, npc, nowMs).Score),
             "trait" => Band(SocialInteractions.Trait(npc.Personality, c.Id)),
+            "mark" => (world.Careers?.HomeMarked(home.Id.Value, c.Id) ?? false) is var on && (c.Max is null || (on ? 1 : 0) <= c.Max) && (c.Min is null || (on ? 1 : 0) >= c.Min), // #279 (15c): a marca da casa (a louça na pia): da cozinha, não de quem a sujou
             "moment" => MoodMechanic.HasMoment(world, npc, c.Id, nowMs) is var has && (c.Max is null || (has ? 1 : 0) <= c.Max) && (c.Min is null || (has ? 1 : 0) >= c.Min), // #279: o momento do humor vivo (1) ou não (0): quem acabou de lavar a louça não a lava de novo
             "workingAge" => CareerWork.WorkingAge(world, npc), // #279: o jornal de vagas é para quem está na idade de trabalhar (dado de Careers.rules)
             "unemployed" => world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null, // #279: sem emprego (livro de carreiras e vínculo do mundo)

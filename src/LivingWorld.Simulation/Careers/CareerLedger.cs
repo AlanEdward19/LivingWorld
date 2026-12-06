@@ -148,6 +148,13 @@ public sealed class GoalBought
     public long Day { get; set; }
 }
 
+/// <summary>#279 (15c): uma marca ligada na casa <see cref="Building"/> (a louça na pia, do bloco <c>DayPlan.marks</c>): estado da casa, não da pessoa; não vence sozinho.</summary>
+public sealed class HomeMark
+{
+    public long Building { get; set; }
+    public string Id { get; set; } = "";
+}
+
 /// <summary>#279: o desejo para o qual a casa guarda dinheiro (um por domicílio): a meta <see cref="Goal"/> do plano do dia, o preço que falta alcançar e o dia em que começou a guardar. Estado que alimenta decisão: canônico.</summary>
 public sealed class GoalSaving
 {
@@ -192,6 +199,36 @@ public sealed class CareerLedger
     /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<VisitIntent>? VisitIntents { get; set; }
+
+    /// <summary>#279 (15c): as marcas ligadas nas casas (em ordem de casa e id). Nulo até a primeira; volta a nulo quando a última se apaga.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<HomeMark>? HomeMarks { get; set; }
+
+    public bool HomeMarked(long building, string id)
+    {
+        if (HomeMarks is not { } list) return false;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Building == building && list[i].Id == id) return true;
+        return false;
+    }
+
+    /// <summary>Liga (<paramref name="on"/>) ou desliga a marca na casa; devolve se algo mudou.</summary>
+    public bool SetHomeMark(long building, string id, bool on)
+    {
+        if (HomeMarked(building, id) == on) return false;
+        if (!on)
+        {
+            HomeMarks!.RemoveAll(m => m.Building == building && m.Id == id);
+            if (HomeMarks.Count == 0) HomeMarks = null;
+            return true;
+        }
+
+        var list = HomeMarks ??= [];
+        int at = 0;
+        while (at < list.Count && (list[at].Building < building || list[at].Building == building && string.CompareOrdinal(list[at].Id, id) < 0)) at++;
+        list.Insert(at, new HomeMark { Building = building, Id = id });
+        return true;
+    }
 
     // ---- #278: "já almocei hoje" e "já comprei hoje": listas ordenadas (pessoa e hábito; domicílio), busca binária, ordem canônica independente da ordem dos eventos ----
 

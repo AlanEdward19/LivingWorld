@@ -51,8 +51,6 @@
    { "id": "cooked", "name": "Cozinhou com gosto", "emotion": "inspired", "weight": 1, "durationMin": 180, "trigger": { "kind": "use", "use": "cook" }, "effects": { "useRate": 1.1 } },
    { "id": "entertained", "name": "Se divertiu na TV", "emotion": "happy", "weight": 2, "durationMin": 120, "falloff": 0.6, "trigger": { "kind": "use", "use": "watch" } },
    { "id": "tidy-home", "name": "Casa em ordem", "emotion": "calm", "weight": 1, "durationMin": 240, "falloff": 0.6, "trigger": { "kind": "use", "use": "dishes" } },
-   { "id": "pots-dirty", "name": "Panelas na pia", "emotion": "calm", "weight": 0, "durationMin": 240, "trigger": { "kind": "use", "use": "cook" } },
-   { "id": "plates-dirty", "name": "Pratos na pia", "emotion": "calm", "weight": 0, "durationMin": 240, "trigger": { "kind": "use", "use": "meal" } },
    { "id": "relaxed", "name": "Relaxado no sofá", "emotion": "calm", "weight": 1, "durationMin": 90, "falloff": 0.6, "trigger": { "kind": "use", "use": "relax" } },
    { "id": "bored", "name": "Entediado", "emotion": "bored", "weight": -2, "trigger": { "kind": "state", "need": "fun", "below": 25 }, "effects": { "socialBias": { "friendly": 1.4, "funny": 1.4 } } },
    { "id": "alone", "name": "Solitário", "emotion": "lonely", "weight": -2, "trigger": { "kind": "state", "need": "social", "below": 25 } },
