@@ -134,6 +134,7 @@ public static class SocialLoader
         VisitRetry? retry = null;
         if (o["retry"] is JsonObject ro)
         {
+            if (ro["untilHour"] is not null) return Result<VisitRules>.Fail($"{at}.retry.untilHour saiu (#281): a visita insiste por maxTries e maxAgeHours, e quem tem sono pedindo cama não atende; não há hora do relógio");
             int after = (int)Opt(ro["afterMin"], 90), tries = (int)Opt(ro["maxTries"], 3), memory = (int)Opt(ro["memoryHours"], 24), maxAge = (int)Opt(ro["maxAgeHours"], 24);
             if (after is < 5 or > 720 || tries is < 1 or > 10 || memory is < 1 or > 240 || maxAge is < 1 or > 240) return Result<VisitRules>.Fail($"{at}.retry: afterMin 5-720, maxTries 1-10, memoryHours 1-240, maxAgeHours 1-240");
             retry = new VisitRetry(after, tries, memory, maxAge);

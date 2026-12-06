@@ -19,7 +19,7 @@ public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> C
 }
 
 /// <summary>#281: o horário de atendimento de um tipo de lugar (<c>Careers.places</c>): abre em <c>OpenHour</c> e fecha em <c>CloseHour</c> (a hora do dia do mundo; <c>CloseHour</c> menor que <c>OpenHour</c> vira a meia-noite: o lugar que só abre à noite) nos <c>Days</c> da semana do cenário
-/// (nulo = todos). Substitui o horário único de todo empregador e de toda loja: candidatar-se, entregar e comprar respeitam o do lugar.</summary>
+/// (nulo = todos). Substitui o horário único de todo empregador e de toda loja: candidatar-se e o despacho do pedido da loja (<c>HomeFreight.NextDeparture</c>) respeitam o do lugar; fazer o pedido em si não espera a loja abrir, o que espera é a saída dele.</summary>
 public sealed record PlaceHours(int LocationType, string Name, int OpenHour, int CloseHour, IReadOnlyList<int>? Days = null);
 
 /// <summary>#279: o turno de quem trabalha sem carreira (o comerciante do mercado, o marceneiro: <c>Work</c> da rotina do motor, sem <see cref="CareerJob"/>) também tem vida enquanto dura: os <c>AwayEffects</c> correm hora a hora e as

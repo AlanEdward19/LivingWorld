@@ -222,6 +222,8 @@ public static class CareerLoader
     private static Result<CareerDef> ParseCareer(JsonNode? node, string at, Func<string, bool> knownNeed)
     {
         if (node is not JsonObject o || !Text(o["id"], out var id) || id.Length == 0) return Result<CareerDef>.Fail($"{at}.id: texto obrigatório");
+        foreach (string gone in new[] { "applyOpenHour", "applyCloseHour" })
+            if (o[gone] is not null) return Result<CareerDef>.Fail($"{at}.{gone} saiu (#281): o horário do atendimento vem de Careers.places (o horário do tipo de local), não de uma janela da carreira");
         if (!Text(o["name"], out var name) || name.Length is 0 or > 32) return Result<CareerDef>.Fail($"{at}.name: texto de 1 a 32 caracteres");
         if (!Number(o["employerType"], out var type) || type < 0) return Result<CareerDef>.Fail($"{at}.employerType: id do tipo de local (LocationType) do empregador");
         if (!Number(o["commuteMin"], out var commute) || commute is < 0 or > 240) return Result<CareerDef>.Fail($"{at}.commuteMin: minutos de 0 a 240");

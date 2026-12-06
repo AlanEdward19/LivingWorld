@@ -28,6 +28,7 @@ public sealed class CareerSystem : ISimulationSystem
         int hod = (int)(nowMs % dayMs / WorldMillis.PerHour);
 
         RunDue(world, nowMs); // #246: a entrevista marcada
+        if (hod == 0 && ledger.Rhythms is { Count: > 0 } rhythms && rhythms.RemoveAll(x => world.FindNpc(new NpcId(x.Npc)) is not { IsAlive: true }) > 0) world.CareersChanged(); // #281: o livro de ritmo de quem morreu (ou saiu do mundo) não fica para sempre
 
         foreach (var job in ledger.Jobs.ToList())
         {

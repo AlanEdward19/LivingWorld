@@ -260,4 +260,44 @@ public class Round17RhythmTests
         Assert.Equal(2.0, early - late, 2); // acordou duas horas depois: a mesma hora do relógio é duas horas mais cedo no dia dela
         Assert.InRange(early, 12, 15);
     }
+    [Theory]
+    [InlineData("untilHour")]
+    [InlineData("applyOpenHour")]
+    [InlineData("applyCloseHour")]
+    public void The_catalogs_refuse_the_clock_window_fields_that_left_by_name(string key)
+    {
+        // controle: sem o campo antigo o mesmo catálogo carrega (o outro teste do arquivo carrega o mundo inteiro)
+        string dir = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog");
+        var root = SandboxFixtures.Parse();
+        if (key == "untilHour")
+        {
+            var social = JsonNode.Parse(JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "social.json")))!["Social"]!.ToJsonString())!.AsObject();
+            social["rules"]!["visits"]!["retry"]!.AsObject()[key] = 20;
+            root["Social"] = social;
+        }
+        else
+        {
+            var careers = JsonNode.Parse(JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "careers.json")))!["Careers"]!.ToJsonString())!.AsObject();
+            careers["careers"]!.AsArray()[0]!.AsObject()[key] = 8;
+            root["Careers"] = careers;
+        }
+
+        var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(result.IsSuccess);
+        Assert.Contains(key, result.Error);
+    }
+    [Fact]
+    public void The_rhythm_book_of_someone_who_died_is_dropped_at_midnight_and_the_living_keep_theirs()
+    {
+        // controle: sem a poda (o RemoveAll de CareerSystem) o registro do morto ficaria no livro para sempre
+        var run = Couple(body: false, startHour: 5, seed: 281);
+        var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
+        var ledger = world.CareersLedger();
+        ledger.RhythmFor(marina.Id.Value);
+        ledger.RhythmFor(rafael.Id.Value);
+        marina.Die(world.CurrentDate);
+        Live(run, 2);
+        Assert.Null(world.Careers!.RhythmOf(marina.Id.Value));
+        Assert.NotNull(world.Careers!.RhythmOf(rafael.Id.Value));
+    }
 }
