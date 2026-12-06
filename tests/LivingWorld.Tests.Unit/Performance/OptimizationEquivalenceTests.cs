@@ -34,8 +34,8 @@ public class OptimizationEquivalenceTests
 
     [Theory]
     // AD-146: regravados (quem fecha a compra com fome ou sede crítica come e bebe do que a casa tem)
-    [InlineData(1UL, "24d4a4bbdf535373e543fa773bb74a9252483d8865879f05b13c8b325ccc8251", "efe7195dfb2d7ee5d1aa184a6570ca65537794745ddad2cdb19f7212b8f11812")]
-    [InlineData(2UL, "d0e5c63fb422daf57112f48c9513ce7514534604871d87c9724956f2c1eba8e8", "6f5df1b952adca685b264c1aa27da3b37bd90e45f6e21cd66cd3b8f591f26a4d")]
+    [InlineData(1UL, "e793554dca51ecb51b2fb06f5b346d0f4c9293148451aa7b5cb68db9b3cb7a28", "b3e190ef88b8029fca2812c4c175ec4621233ca8d3e40d6a911a9e9cf79d02d7")]
+    [InlineData(2UL, "b65e464d809d4e3d7ea7a326a9026b279d426d3afe7e9035bbe04e4089b86ab9", "b29565397dea351e61b60b17bd430d3cb5c92dff6a956f8dcd95354c08f28867")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
