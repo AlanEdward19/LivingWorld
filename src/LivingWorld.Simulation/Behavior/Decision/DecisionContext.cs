@@ -37,7 +37,9 @@ public sealed record DecisionContext(
     bool ShopperOut = false,
     bool FoodStallKnownEmpty = false,
     float SiteOffer = 0,
-    bool CanEarn = true)
+    bool CanEarn = true,
+    double PlanHungerLine = 0,
+    double PlanThirstLine = 0)
 {
     // AD-197m: as propriedades têm set interno para a decisão reaproveitar o mesmo contexto de NPC em NPC no tick (Reset); por fora,
     // o contexto segue imutável (só leitura e `with`).
@@ -63,6 +65,11 @@ public sealed record DecisionContext(
     public float SiteOffer { get; internal set; } = SiteOffer;
     public bool CanEarn { get; internal set; } = CanEarn;
 
+    /// <summary>#278 (ADR-0054 b): o fator de urgência do plano do dia: o nível (0–100) abaixo do qual a fome ou a sede já pesa agora (hora do hábito, projeção do turno). 0 = o plano não pressiona.
+    /// A utilidade de Comer o lê como o sandbox lê em <c>CriticalNeeds.OnWake</c>.</summary>
+    public double PlanHungerLine { get; internal set; } = PlanHungerLine;
+    public double PlanThirstLine { get; internal set; } = PlanThirstLine;
+
     /// <summary>AD-197m: reaproveita o contexto para outra decisão do mesmo tick (o tick é serial e o contexto sem rastro não sai da
     /// decisão). Mesma ordem dos parâmetros do construtor.</summary>
     internal DecisionContext Reset(
@@ -86,7 +93,9 @@ public sealed record DecisionContext(
         bool shopperOut,
         bool foodStallKnownEmpty,
         float siteOffer,
-        bool canEarn)
+        bool canEarn,
+        double planHungerLine = 0,
+        double planThirstLine = 0)
     {
         NpcId = npcId;
         Tick = tick;
@@ -109,6 +118,8 @@ public sealed record DecisionContext(
         FoodStallKnownEmpty = foodStallKnownEmpty;
         SiteOffer = siteOffer;
         CanEarn = canEarn;
+        PlanHungerLine = planHungerLine;
+        PlanThirstLine = planThirstLine;
         return this;
     }
 

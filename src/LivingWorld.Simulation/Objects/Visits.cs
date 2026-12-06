@@ -98,7 +98,7 @@ public static class Visits
             if (home.Id == hid || home.City != mine.City || home.Dwelling is not { } d || world.FindBuilding(d) is not { Position: not null } hb || hb.CompletedAtTick > hours || PlayerGround.DoorOf(hb) is not { } door) continue;
             if (Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y)) * perCellM > rules.MaxDistanceM) continue;
             var host = PlayerHost(world, home, rules) ?? Answerer(world, home);
-            if (retry is not null ? host is null || host.Id.Value != retry.Host : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
+            if (retry is not null ? host is null || home.Id.Value != retry.HomeId : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
             double chance = SocialInteractions.EvaluateAccept(world, catalog, rules.Want, npc, host, now).Chance;
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
         }
@@ -111,21 +111,22 @@ public static class Visits
 
     // ---------------- intenção persistente (#277) ----------------
 
-    public static VisitIntent? IntentOf(WorldState world, long visitor, long host)
+    public static VisitIntent? IntentOf(WorldState world, long visitor, long homeId)
     {
         if (world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
         foreach (var i in list)
-            if (i.Visitor == visitor && i.Host == host) return i;
+            if (i.Visitor == visitor && i.HomeId == homeId) return i;
         return null;
     }
 
     /// <summary>Quem ainda lembra por que desistiu desse vizinho (dentro da memória do dado): a decisão geral não o escolhe de novo.</summary>
     private static bool Remembers(WorldState world, Npc npc, Npc host, VisitRules rules, long now) =>
-        rules.Retry is { } r && IntentOf(world, npc.Id.Value, host.Id.Value) is { GaveUpMs: > 0 } i && now - i.GaveUpMs < r.MemoryHours * (long)WorldMillis.PerHour;
+        rules.Retry is { } r && host.Household is { } hh && IntentOf(world, npc.Id.Value, hh.Value) is { GaveUpMs: > 0 } i && now - i.GaveUpMs < r.MemoryHours * (long)WorldMillis.PerHour;
 
     /// <summary>A intenção ativa de <paramref name="npc"/> que já pode tentar de novo (passou <c>AfterMin</c> da última). Vencida (tentativas, hora, ou um dia) vira desistência com o motivo; o que desistiu há mais que a memória sai do livro.</summary>
     internal static VisitIntent? RetryDue(WorldState world, Npc npc, VisitRetry rule, long now, int hour)
     {
+        Prune(world);
         if (world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
         if (list.RemoveAll(i => i.Visitor == npc.Id.Value && i.GaveUpMs > 0 && now - i.GaveUpMs >= rule.MemoryHours * (long)WorldMillis.PerHour) > 0)
         {
@@ -144,13 +145,27 @@ public static class Visits
         return null;
     }
 
+    /// <summary>#278: tira do livro a intenção de quem morreu, de quem se mudou (o domicílio de hoje não é o da intenção) e de casa que não existe mais ou ficou sem moradores vivos. Uma vez por dia (<see cref="CareerSystem"/>).</summary>
+    public static void Prune(WorldState world)
+    {
+        if (world.Careers?.VisitIntents is not { Count: > 0 } list) return;
+        int removed = list.RemoveAll(i =>
+            world.FindNpc(new NpcId(i.Visitor)) is not { IsAlive: true } who || (who.Household?.Value ?? 0) != i.FromHome
+            || world.FindHousehold(new HouseholdId(i.HomeId)) is not { } home || !home.Members.Any(m => world.FindNpc(m) is { IsAlive: true }));
+        if (removed == 0) return;
+        if (list.Count == 0) world.Careers.VisitIntents = null;
+        world.CareersChanged();
+    }
+
     /// <summary>A tentativa falhou (ninguém atendeu, ou o morador recusou por um motivo): guarda ou renova a intenção, com quantas vezes e o porquê.</summary>
     private static void NoteIntent(WorldState world, VisitRules rules, Npc visitor, Npc host, string why, long now)
     {
         if (rules.Retry is null) return;
         var list = world.CareersLedger().VisitIntents ??= [];
-        var intent = list.FirstOrDefault(i => i.Visitor == visitor.Id.Value && i.Host == host.Id.Value && i.GaveUpMs == 0);
-        if (intent is null) list.Add(intent = new VisitIntent { Visitor = visitor.Id.Value, Host = host.Id.Value, FirstMs = now });
+        long homeId = host.Household?.Value ?? 0;
+        var intent = list.FirstOrDefault(i => i.Visitor == visitor.Id.Value && i.HomeId == homeId && i.GaveUpMs == 0);
+        if (intent is null) list.Add(intent = new VisitIntent { Visitor = visitor.Id.Value, Host = host.Id.Value, HomeId = homeId, FromHome = visitor.Household?.Value ?? 0, FirstMs = now });
+        intent.Host = host.Id.Value;
         intent.Tries++;
         intent.LastMs = now;
         intent.Why = why;
@@ -168,7 +183,7 @@ public static class Visits
     private static void Fulfilled(WorldState world, Npc visitor, Npc host)
     {
         if (world.Careers?.VisitIntents is not { } list) return;
-        if (list.RemoveAll(i => i.Visitor == visitor.Id.Value && i.Host == host.Id.Value) == 0) return;
+        if (list.RemoveAll(i => i.Visitor == visitor.Id.Value && i.HomeId == (host.Household?.Value ?? 0)) == 0) return;
         if (list.Count == 0) world.Careers.VisitIntents = null;
         world.CareersChanged();
     }

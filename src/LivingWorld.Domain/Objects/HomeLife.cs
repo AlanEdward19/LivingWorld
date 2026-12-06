@@ -50,8 +50,7 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedInterrupt? Interrupt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, NeedGoalWords>? GoalTexts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PayBills = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Leisure = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedPlan? Plan = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Leisure = null);
 
 /// <summary>#274 (<c>PayBills</c>, em <see cref="NeedCritical"/>): o corpo livre (livre-arbítrio ligado, sem ordem) paga a conta da casa vencida quando tem com que pagar, como cuida do vaso: sem isso a conta cortada por atraso (água, luz) fechava o vaso e o banho e o corpo chegava a saúde 0 em dias.</summary>
 
@@ -82,7 +81,8 @@ public sealed record NeedCatalog(
     IReadOnlyList<NeedDef> Needs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? StartJitter = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedCritical? Critical = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoLightRules? AutoLight = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoLightRules? AutoLight = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedPlan? DayPlan = null)
 {
     public NeedDef? Find(string id)
     {

@@ -79,6 +79,7 @@ public class Round9Tests
                 ["below"] = new JsonObject { ["hygiene"] = 14, ["fun"] = 10, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12, ["social"] = 8 }, // #275: o parceiro se cuida pelo mesmo caminho do corpo livre: sem a bexiga no dado crítico (nem o interrupt) a refeição segue
                 ["freeWillDefault"] = true,
             };
+            root["DayPlan"] = new JsonObject { ["habits"] = new JsonArray() }; // #278: o plano do dia (a antecipação do turno cuida da bexiga) também é dado: sem ele o parceiro segue como antes
         });
         SetNeed(world, rafael, "bladder", 30);
         rafael.SetHunger(30, world.CurrentDate.TotalHours);

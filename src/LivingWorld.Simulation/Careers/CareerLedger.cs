@@ -94,17 +94,30 @@ public sealed class VisitState
     public long? Asker { get; set; }
 }
 
-/// <summary>#277: a intenção de visita que não se cumpriu (ninguém atendeu, ou o motivo era passageiro): quem queria ir, a quem, quantas vezes tentou, a última tentativa e por que não deu. <c>GaveUpMs</c> &gt; 0: desistiu
+/// <summary>#277: a intenção de visita que não se cumpriu (ninguém atendeu, ou o motivo era passageiro): quem queria ir, a qual casa (<see cref="HomeId"/>: #278, a intenção é para o domicílio, quem atende varia), quantas vezes tentou, a última tentativa e por que não deu. <c>GaveUpMs</c> &gt; 0: desistiu
 /// (e lembra o porquê até o prazo da memória do dado). Esparso: nulo até a primeira (fora do snapshot e do hash).</summary>
 public sealed class VisitIntent
 {
     public long Visitor { get; set; }
     public long Host { get; set; }
+
+    /// <summary>#278: o domicílio visitado (a chave da intenção) e o de quem visita quando a intenção nasceu (quem se mudou ou morreu perde a intenção).</summary>
+    public long HomeId { get; set; }
+    public long FromHome { get; set; }
     public long FirstMs { get; set; }
     public long LastMs { get; set; }
     public int Tries { get; set; }
     public string Why { get; set; } = "";
     public long GaveUpMs { get; set; }
+}
+
+/// <summary>#278: o hábito do plano do dia que a pessoa cumpriu (<see cref="Day"/> do calendário do mundo, <see cref="AtMs"/> o instante): o hábito não pede de novo no mesmo dia, e o cônjuge o vê para comer junto.</summary>
+public sealed class HabitDone
+{
+    public long Npc { get; set; }
+    public string Habit { get; set; } = "";
+    public long Day { get; set; }
+    public long AtMs { get; set; }
 }
 
 /// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
@@ -127,9 +140,9 @@ public sealed class CareerLedger
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long NextVisit { get; set; }
 
-    /// <summary>#277: os pedidos que o plano do dia de um morador fez (<c>prédio:número</c>, nulo até o primeiro): só esses o morador entrega e põe no lugar sozinho; o que o jogador comprou fica para o jogador.</summary>
+    /// <summary>#278: os hábitos do plano do dia já cumpridos (um por pessoa e hábito, o último dia): "já almocei hoje". Estado que alimenta a decisão, por isso canônico (nulo até o primeiro: fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public List<string>? PlanParcels { get; set; }
+    public List<HabitDone>? HabitsDone { get; set; }
 
     /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

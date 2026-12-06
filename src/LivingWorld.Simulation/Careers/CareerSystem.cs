@@ -67,6 +67,7 @@ public sealed class CareerSystem : ISimulationSystem
         }
 
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
+        if (hod == catalog.Rules.BillHour) LivingWorld.Simulation.Objects.Visits.Prune(world); // #278: a intenção de quem morreu ou se mudou sai do livro
         CareerWork.MeterLights(world);
         if (hod == 10) IdleSearch(world, ledger, catalog, nowMs);
     }

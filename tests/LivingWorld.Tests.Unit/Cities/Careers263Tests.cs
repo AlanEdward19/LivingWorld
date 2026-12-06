@@ -110,9 +110,9 @@ public class Careers263Tests
         Assert.Equal(1, job.Level);
         Assert.Contains(world.Careers.Notices, n => n.Kind == "promoted" && n.Text.Contains("Analista"));
         Assert.True(rafael.Skills.Get(new LivingWorld.Domain.Population.Skills.SkillType(1)) > skill);
-        long before = rafael.Wallet.Amount;
+        long before = job.Earned; // #278: o que ele ganhou, não a carteira (com a reserva do plano em contas, ele também compra algo à noite)
         Hours(world, clock, 24); // o próximo dia útil paga o novo salário
-        Assert.True(rafael.Wallet.Amount - before >= 14 * 8 - 1);
+        Assert.True(job.Earned - before >= 14 * 8 - 1);
     }
 
     [Fact]

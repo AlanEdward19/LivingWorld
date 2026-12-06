@@ -112,7 +112,7 @@ public class DayPlanDeterminismTests
         var (world, marina) = (run.World, run.Marina);
         var rules = Visits.RulesOf(world)!;
         long now = world.CurrentDate.TotalMilliseconds + 100L * WorldMillis.PerHour;
-        world.CareersLedger().VisitIntents = [new VisitIntent { Visitor = marina.Id.Value, Host = run.Rafael.Id.Value, FirstMs = 0, LastMs = 0, Tries = 3, Why = "x", GaveUpMs = 1 }];
+        world.CareersLedger().VisitIntents = [new VisitIntent { Visitor = marina.Id.Value, Host = run.Rafael.Id.Value, HomeId = run.Rafael.Household!.Value.Value, FromHome = marina.Household!.Value.Value, FirstMs = 0, LastMs = 0, Tries = 3, Why = "x", GaveUpMs = 1 }];
         world.CareersChanged();
         string cached = Hash(world);
         Visits.RetryDue(world, marina, rules.Retry!, now, 10);

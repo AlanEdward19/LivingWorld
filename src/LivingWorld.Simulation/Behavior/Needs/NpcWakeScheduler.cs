@@ -214,7 +214,7 @@ public static class NpcWakeScheduler
             next = nowMs + H;
             cause = cause == WakeCause.NeedCrossing ? WakeCause.NeedAlreadyUrgent : WakeCause.Overdue;
             // #277: quem tem plano do dia (o sandbox) e já está abaixo de uma linha não espera uma hora para tentar de novo: tenta no passo do dado (quem acorda com fome não fica horas parado)
-            if (npc.ExtraNeeds is not null && npc.CurrentAction != ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { Plan.RetryMin: > 0 } retry && LivingWorld.Simulation.Objects.CriticalNeeds.RetryOpen(world, npc, retry, nowMs)) next = nowMs + LivingWorld.Simulation.Objects.CriticalNeeds.RetryMs(retry);
+            if (npc.ExtraNeeds is not null && npc.CurrentAction != ActionType.Sleep && LivingWorld.Simulation.Objects.HomePlan.Of(world) is { RetryMin: > 0 } && LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { } retry && LivingWorld.Simulation.Objects.CriticalNeeds.RetryOpen(world, npc, retry, nowMs)) next = nowMs + LivingWorld.Simulation.Objects.CriticalNeeds.RetryMs(world);
         }
         world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
 
