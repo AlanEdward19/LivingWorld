@@ -594,6 +594,28 @@ public static class HomePlan
         return (long)Math.Ceiling(reserve);
     }
 
+    /// <summary>#279: o orçamento da casa vale para quem compra, seja o plano ou o jogador: o cônjuge em casa e da mesma casa completa o que falta (até <c>helpShare</c> da carteira dele; a moeda só muda de mãos). Devolve o que ele passou
+    /// (0 se nada) e quem ajudou; <paramref name="commit"/> falso só diz quanto poderia ajudar.</summary>
+    public static (long Helped, Npc? Partner) HelpWith(WorldState world, Npc npc, long shortfall, bool commit)
+    {
+        if (shortfall <= 0 || Of(world) is not { Goals: { HelpShare: > 0 } goals } || npc.Spouse is not { } helper || world.FindNpc(helper) is not { IsAlive: true } mate || mate.Household != npc.Household || !CriticalNeeds.AtHomeNow(world, mate)) return (0, null);
+        long can = (long)Math.Floor(mate.Wallet.Amount * goals.HelpShare);
+        if (can < shortfall) return (0, null);
+        if (!commit) return (shortfall, mate);
+        if (!mate.TryDebitWallet(new Money(shortfall)).IsSuccess) return (0, null);
+        npc.CreditWallet(new Money(shortfall));
+        return (shortfall, mate);
+    }
+
+    /// <summary>Quem comprou (o jogador também) o que a casa guardava dinheiro para comprar encerra a poupança: o dinheiro já foi gasto naquilo.</summary>
+    public static void NoteBoughtBy(WorldState world, Npc npc, string objectId)
+    {
+        if (Of(world) is not { Goals: { } goals } || npc.Household is not { } hid || world.CareersLedger() is not { } ledger || ledger.SavingOf(hid.Value) is not { } saving) return;
+        if (goals.Items.FirstOrDefault(g => g.Id == saving.Goal)?.Buy != objectId) return;
+        ledger.ClearSaving(hid.Value);
+        world.CareersChanged();
+    }
+
     /// <summary>A hora das compras (<c>CheckHour</c>, por <c>WindowHours</c> horas): quem é adulto (idade do dado), está em casa e ninguém conduz pesa os desejos do dado. Cada desejo vale se o <c>When</c> vale, o dinheiro passa da
     /// reserva (<see cref="ReserveOf"/>) mais o preço e o sorteio semeado do dia (um por casa, meta e dia; a chance do dado mais o que a personalidade pesa) deixa; compra pelo caminho do jogador (<c>buy</c>, <c>deliver</c>), marca o
     /// pedido com o comprador e diz o motivo. <b>Uma compra por domicílio por dia</b> (registro canônico no livro: o cônjuge não compra outra na segunda olhada) e um pedido por vez na casa. Também põe no lugar o que chegou ao depósito.

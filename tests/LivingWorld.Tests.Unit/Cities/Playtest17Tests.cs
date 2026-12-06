@@ -203,4 +203,25 @@ public class Playtest17Tests
         Assert.True(car.Footprint is { Count: >= 3 });
         Assert.Contains(car.Footprint!, c => c.X == (int)Math.Floor(car.X) && c.Y == (int)Math.Floor(car.Y));
     }
+    // --- P2: o orçamento da casa vale para o jogador (o cônjuge completa o que falta; o motor decide) ---
+
+    [Fact]
+    public void The_player_buying_furniture_gets_the_spouse_help_for_what_is_missing_through_the_engine()
+    {
+        var run = Couple(body: true, 20, 275);
+        var world = run.World;
+        Assert.True(CriticalNeeds.AtHomeNow(world, run.Rafael));
+        var house = world.FindBuilding(world.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value)!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        void Wallet(Npc n, long coins) { if (n.Wallet.Amount > 0) n.TryDebitWallet(n.Wallet); n.CreditWallet(new Money(coins)); }
+        Wallet(run.Marina, 10);
+        Wallet(run.Rafael, 0);
+        Assert.False(HomeCommands.Apply(world, ctx, run.Marina, house.Id.Value, "buy:bed-deluxe").IsSuccess, "sem dinheiro de ninguém não compra");
+        Wallet(run.Rafael, 1000);
+        long total = run.Marina.Wallet.Amount + run.Rafael.Wallet.Amount;
+        var bought = HomeCommands.Apply(world, ctx, run.Marina, house.Id.Value, "buy:bed-deluxe");
+        Assert.True(bought.IsSuccess, bought.IsSuccess ? "" : bought.Error);
+        Assert.True(run.Rafael.Wallet.Amount < 1000, "o cônjuge completou o que faltava");
+        Assert.True(run.Marina.Wallet.Amount + run.Rafael.Wallet.Amount < total, "o preço saiu do casal (a moeda foi ao caixa da loja)");
+    }
 }
