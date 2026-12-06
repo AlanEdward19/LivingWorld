@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
@@ -57,10 +58,18 @@ public class Playtest17Tests
         int piece = HomeFurniture.Of(building, run.World.ObjectCatalog!).ToList().FindIndex(p => p.Id == "newspaper");
         var ctx = new TickContext(run.World, run.World.Rng, run.World.Scheduler);
         Assert.True(ObjectUsage.Begin(run.World, ctx, run.Marina, building.Id.Value, piece, "search-job").IsSuccess);
-        Playtest16Tests.Measure(run, 1, w => { Assert.Null(w.Careers!.JobOf(run.Marina.Id.Value)); Assert.False(run.Marina.BodyTask is { Action: PlayerGo.Action }, "o corpo saiu para se candidatar sem ordem"); });
-        var search = run.World.Careers!.SearchOf(run.Marina.Id.Value);
-        Assert.NotNull(search);
-        Assert.Null(search!.PendingCareer); // nem saiu para se candidatar
+        bool ownChoice = false; // depois que ela mesma escolhe um passatempo (inclusive o jornal) o corpo livre pode se candidatar por vontade: o que não vale é a leitura mandada do jogador
+        string? pending = null;
+        Playtest16Tests.Measure(run, 1, w =>
+        {
+            if (run.Marina.BodyTask is { Auto: true }) ownChoice = true;
+            if (ownChoice) return;
+            Assert.Null(w.Careers!.JobOf(run.Marina.Id.Value));
+            Assert.False(run.Marina.BodyTask is { Action: PlayerGo.Action }, "o corpo saiu para se candidatar sem ordem");
+            pending = w.Careers.SearchOf(run.Marina.Id.Value)?.PendingCareer;
+            Assert.Null(pending); // nem saiu para se candidatar
+        });
+        Assert.NotNull(run.World.Careers!.SearchOf(run.Marina.Id.Value));
     }
 
     [Fact]
@@ -295,5 +304,55 @@ public class Playtest17Tests
         Assert.Equal(ActionType.Work, who.TravelPurpose);
         Assert.Equal(leg, who.TravelLegTo);
         Assert.Equal(now + 600_000L, who.TravelLegEndMs);
+    }
+    // --- P1-e: o corpo livre também age pelo que quer (um desejo aberto de gesto com o cônjuge) ---
+
+    [Fact]
+    public void A_free_body_with_an_open_wish_to_hug_the_spouse_picks_the_hug_even_when_not_lonely()
+    {
+        var run = Couple(body: true, 12, 275);
+        var world = run.World;
+        long now = world.CurrentDate.TotalMilliseconds;
+        HomeLife.Add(world, run.Marina, "social", 100 - HomeLife.Value(world, run.Marina, "social", now)!.Value, now); // nada de solidão
+        var social = SocialInteractions.CatalogOf(world)!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var state = run.Marina.Moods ?? MoodState.Empty;
+        run.Marina.SetMoods(state with { Wishes = [] });
+        Assert.Null(SocialInteractions.Pick(world, ctx, run.Marina, social, now, wishes: true));
+        run.Marina.SetMoods(state with { Wishes = [new WishInstance("hug", run.Rafael.Id.Value + 1, now)] });
+        var pick = SocialInteractions.Pick(world, ctx, run.Marina, social, now, wishes: true);
+        Assert.NotNull(pick);
+        Assert.Equal("hug", pick!.Value.Def.Id);
+        Assert.Equal(run.Rafael.Id, pick.Value.With.Id);
+        Assert.Null(SocialInteractions.Pick(world, ctx, run.Marina, social, now)); // quem o motor conduz segue só a solidão
+    }
+    // --- P2: a louça só se lava depois de sujar (quem cozinhou ou comeu a tem na pia) ---
+
+    private static int DishPicks(bool dirty)
+    {
+        int washed = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var run = Couple(body: false, 12, seed);
+            var world = run.World;
+            foreach (var n in new[] { run.Marina, run.Rafael }) world.Careers!.RemoveJob(n.Id.Value);
+            long now = world.CurrentDate.TotalMilliseconds;
+            var who = run.Rafael;
+            who.SetCurrentActionAtMs(ActionType.Idle, now);
+            if (who.BodyTask is not null || PlayerGround.InsideBuilding(world, who) != HomeLife.HomeOf(world, who)!.Id.Value || CareerWork.IsAway(world, who)) continue;
+            var state = who.Moods ?? MoodState.Empty;
+            who.SetMoods(state with { Moments = dirty ? [new MomentInstance("pots-dirty", now + WorldMillis.PerHour, 1, 0)] : [] });
+            var ctx = new TickContext(world, world.Rng, world.Scheduler);
+            if (HomePlan.Pastime(world, ctx, who, now) == "Lavar a louça") washed++;
+        }
+
+        return washed;
+    }
+
+    [Fact]
+    public void The_dishes_are_washed_only_by_someone_who_dirtied_them()
+    {
+        Assert.Equal(0, DishPicks(dirty: false));
+        Assert.True(DishPicks(dirty: true) >= 1, "quem cozinhou lava a louça em algum sorteio");
     }
 }

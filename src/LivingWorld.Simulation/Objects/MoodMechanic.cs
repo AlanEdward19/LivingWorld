@@ -488,6 +488,24 @@ public static class MoodMechanic
         return best;
     }
 
+    /// <summary>#279: há um desejo vivo que se cumpre por uma interação social (abraçar, elogiar, conversar)?</summary>
+    internal static bool HasSocialWish(WorldState world, Npc npc, long ms)
+    {
+        if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
+        foreach (var w in state.Wishes)
+            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && catalog.Wish(w.Id) is { Fulfill.Kind: "social" }) return true;
+        return false;
+    }
+
+    /// <summary>#279: um desejo vivo se cumpre com esta interação, com esta pessoa (ou com qualquer uma, se o desejo não tem alvo)?</summary>
+    internal static bool WishesInteraction(WorldState world, Npc npc, string interaction, long otherNpc, long ms)
+    {
+        if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
+        foreach (var w in state.Wishes)
+            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || w.Other == otherNpc + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } && f.Interaction == interaction) return true;
+        return false;
+    }
+
     /// <summary>Cumpre os desejos ativos cujo critério <paramref name="matches"/> atende; <paramref name="other"/> é a pessoa do fato (0 = sem pessoa): um desejo com alvo só vale com ela.</summary>
     private static void Fulfill(WorldState world, MoodCatalog catalog, Npc npc, long ms, Func<WishFulfill, bool> matches, long other)
     {

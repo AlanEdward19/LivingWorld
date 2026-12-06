@@ -408,7 +408,7 @@ public static class HomePlan
             if (item.Kind == "visit") { if (npc.ControllerId is null) options.Add(new PastimeOption(hi, -1, weight)); continue; }
             if (item.Kind == "talk")
             {
-                if (social is not null && (HomeLife.Value(world, npc, social.Rules.InitiateNeed, nowMs) ?? 100) < social.Rules.InitiateBelow && SocialInteractions.Pick(world, ctx, npc, social, nowMs) is not null) options.Add(new PastimeOption(hi, -1, weight));
+                if (social is not null && SocialInteractions.Pick(world, ctx, npc, social, nowMs, wishes: npc.ControllerId is not null) is not null) options.Add(new PastimeOption(hi, -1, weight));
                 continue;
             }
 

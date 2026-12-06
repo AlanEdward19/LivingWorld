@@ -36,14 +36,15 @@ public static partial class SocialInteractions
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, npc);
         if (Busy(world, npc, now) || npc.CurrentAction == ActionType.Sleep || !Adult(world, catalog, npc)) return false;
-        return Pick(world, ctx, npc, catalog, now) is { } pick && Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess;
+        return Pick(world, ctx, npc, catalog, now, wishes: freeWillBody) is { } pick && Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess;
     }
 
     /// <summary>#279 (P1-e): com quem e o quê a pessoa puxaria conversa agora (a de maior utilidade ao alcance), sem começar. O mesmo cálculo de <see cref="TryInitiate"/>: o ranking do passatempo e a iniciativa social não divergem.</summary>
-    internal static (SocialInteractionDef Def, Npc With)? Pick(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long now)
+    internal static (SocialInteractionDef Def, Npc With)? Pick(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long now, bool wishes = false)
     {
         var rules = catalog.Rules;
-        if ((HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) >= rules.InitiateBelow) return null;
+        bool lonely = (HomeLife.Value(world, npc, rules.InitiateNeed, now) ?? 100) < rules.InitiateBelow;
+        if (!lonely && !(wishes && MoodMechanic.HasSocialWish(world, npc, now))) return null; // #279: o corpo livre também age pelo que quer (um desejo aberto de abraçar, elogiar, conversar), não só por solidão
         var candidates = Around(world, npc);
         if (candidates.Count == 0) return null;
 
@@ -61,8 +62,9 @@ public static partial class SocialInteractions
             {
                 if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
                 double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
-                if (level >= below || Unavailable(world, catalog, def, npc, other, now) is not null) continue;
-                double score = init.Weight * (1 + affection / 100.0) * (1 + (below - level) / Math.Max(1, below)) * Bias(world, npc, def.Category, now, ref biases) + rng.NextDouble() * 0.25; // #262: o humor muda o que ele puxa
+                bool wished = wishes && MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
+                if (level >= below && !wished || Unavailable(world, catalog, def, npc, other, now) is not null) continue;
+                double score = init.Weight * (1 + affection / 100.0) * (1 + Math.Max(0, below - level) / Math.Max(1, below)) * Bias(world, npc, def.Category, now, ref biases) * (wished ? 3 : 1) + rng.NextDouble() * 0.25; // #262: o humor muda o que ele puxa
                 if (score > bestScore) (bestScore, best, bestWith) = (score, def, other);
             }
         }
