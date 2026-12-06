@@ -20,12 +20,28 @@ public static class HomeTending
         && (bool)Applicable.GetValue(catalog, static c => (object)c.Objects.Any(o => o.Uses?.Any(u => u.Toggle is not null || u.Produces is not null) == true));
 
     /// <summary>Depois do pôr e antes do nascer do sol do dia (a luz do tempo do motor); sem o tempo, nunca. É a mesma conta do cliente (<c>IsNight</c>).</summary>
-    public static bool IsDark(WorldState world)
+    public static bool IsDark(WorldState world) => IsDarkAt(world, world.CurrentDate.TotalHours * LivingWorld.Domain.Shared.WorldMillis.PerHour); // hora cheia, como sempre (o mundo grande não muda)
+
+    /// <summary>#280: a mesma conta num instante qualquer (ms) do dia, com a duração do dia de hoje: quem decide pelo que vai ser escuro (ficar deitada ou levantar) não depende do relógio da hora em que olha.</summary>
+    public static bool IsDarkAt(WorldState world, long ms)
     {
         if (world.Weather is not { Day: >= 0 } ledger) return false;
-        double hour = world.CurrentDate.TotalHours % world.Calendar.HoursPerDay * 24.0 / world.Calendar.HoursPerDay;
+        double hour = ms / (double)LivingWorld.Domain.Shared.WorldMillis.PerHour % world.Calendar.HoursPerDay * 24.0 / world.Calendar.HoursPerDay;
         double half = ledger.DaylightMinutes / 120.0;
         return hour < 12 - half || hour >= 12 + half;
+    }
+
+    /// <summary>#280: o próximo nascer do sol a partir de <paramref name="ms"/> (o fim da noite pela luz do motor, a duração de hoje); nulo sem o tempo ou se já é de dia.</summary>
+    public static long? NextSunriseMs(WorldState world, long ms)
+    {
+        if (world.Weather is not { Day: >= 0 } ledger || !IsDarkAt(world, ms)) return null;
+        int hpd = world.Calendar.HoursPerDay;
+        double hourMs = LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        double dayMs = hpd * hourMs;
+        double inDay = ms % dayMs;
+        double sunrise = (12 - ledger.DaylightMinutes / 120.0) * hpd / 24.0 * hourMs;
+        long start = ms - (long)inDay;
+        return inDay < sunrise ? start + (long)sunrise : start + (long)dayMs + (long)sunrise;
     }
 
     /// <summary>O uso do objeto que liga (<paramref name="on"/>) ou desliga a luz dele; nulo se o objeto não tem esse uso.</summary>

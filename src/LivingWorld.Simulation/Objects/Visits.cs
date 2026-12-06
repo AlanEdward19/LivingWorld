@@ -49,13 +49,17 @@ public static class Visits
 
     private static bool InHome(WorldState world, Npc npc, BuildingId dwelling) => PlayerGround.InsideBuilding(world, npc) == dwelling.Value;
 
-    /// <summary>Quem atende a porta de <paramref name="home"/> sem ser o jogador: o primeiro adulto acordado em casa que ninguém conduz (menor id).</summary>
+    /// <summary>#280: a pessoa está num uso em que não atende a porta (<c>cannotAnswer</c> do dado: o banho, o vaso). Conversar, ver TV, lavar a louça: interrompe e atende.</summary>
+    private static bool CannotAnswer(Npc npc, VisitRules rules) =>
+        rules.CannotAnswer is { Count: > 0 } list && npc.BodyTask is { Action: ObjectUsage.Action, Use: { } use } && list.Contains(use);
+
+    /// <summary>Quem atende a porta de <paramref name="home"/> sem ser o jogador: o primeiro adulto acordado em casa que ninguém conduz, menor id).</summary>
     internal static Npc? Answerer(WorldState world, Household home)
     {
-        if (home.Dwelling is not { } dwelling || SocialInteractions.CatalogOf(world) is not { } catalog) return null;
+        if (home.Dwelling is not { } dwelling || SocialInteractions.CatalogOf(world) is not { } catalog || RulesOf(world) is not { } rules) return null;
         Npc? best = null;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { } m && m.ControllerId is null && Awake(world, m, catalog) && InHome(world, m, dwelling) && (best is null || m.Id.Value < best.Id.Value)) best = m;
+            if (world.FindNpc(id) is { } m && m.ControllerId is null && Awake(world, m, catalog) && !CannotAnswer(m, rules) && InHome(world, m, dwelling) && (best is null || m.Id.Value < best.Id.Value)) best = m;
         return best;
     }
 
@@ -69,7 +73,7 @@ public static class Visits
         if (home.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } building || PlayerGround.DoorOf(building) is not { } door || SocialInteractions.CatalogOf(world) is not { } catalog) return null;
         int reach = (int)Math.Ceiling(rules.AnswerReachM / Math.Max(0.1, world.Players.CellM));
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { ControllerId: not null } m && Awake(world, m, catalog)
+            if (world.FindNpc(id) is { ControllerId: not null } m && Awake(world, m, catalog) && !CannotAnswer(m, rules)
                 && (InHome(world, m, dwelling) || Math.Max(Math.Abs(PlayerGround.PoseOf(world, m).X - door.Doorstep.X), Math.Abs(PlayerGround.PoseOf(world, m).Y - door.Doorstep.Y)) <= reach)) return m;
         return null;
     }
@@ -336,12 +340,23 @@ public static class Visits
         var catalog = SocialInteractions.CatalogOf(world)!;
         var (chance, reason, cause) = SocialInteractions.EvaluateAcceptWithCause(world, catalog, rules.Welcome, visitor, host, now);
         bool accepted = chance >= 100 || chance > 0 && ctx.OneShot($"visit-open-{visitor.Id.Value}-{host.Id.Value}-{now}").NextDouble() * 100.0 < chance;
-        if (accepted) Admit(world, ctx, visitor, host, state, rules);
+        if (accepted)
+        {
+            if (host.ControllerId is null) Excuse(world, ctx, host); // #280: quem estava ocupado (conversa, TV, louça) levanta para receber
+            Admit(world, ctx, visitor, host, state, rules);
+        }
         else
         {
             TurnAway(world, ctx, visitor, host, state, rules, string.IsNullOrWhiteSpace(reason) ? null : reason);
             NoteIntent(world, rules, visitor, host, cause.Length > 0 ? cause : WhyRefused, now); // #277/#278: o porquê fica como código (o termo que mais pesou, ou o geral); tenta mais tarde ou desiste lembrando
         }
+    }
+
+    /// <summary>#280: o morador que o motor conduz interrompe o que fazia (a conversa, o uso do móvel) para receber o visitante: sem isso a conversa começada não deixava a de visita começar.</summary>
+    private static void Excuse(WorldState world, TickContext ctx, Npc host)
+    {
+        if (SocialInteractions.Active(host)) SocialInteractions.Stop(world, ctx, host);
+        else if (host.BodyTask is { Action: ObjectUsage.Action }) ObjectUsage.Stop(world, ctx, host);
     }
 
     /// <summary>A porta se abre: efeitos de ser recebido (e da primeira impressão, se os dois não se conheciam), o visitante entra e fica o tempo do dado, conversando com quem o recebeu.</summary>

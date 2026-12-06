@@ -978,6 +978,7 @@ static func game_entries(all: Array, offers: Array, at: Vector2, look: Vector2 =
 
 const AIM_CONE := 0.6 ## cosseno mínimo entre o olhar e a direção do alvo (≈53°) para valer como "sob a mira"
 const AIM_NEAR := 0.35 ## células: mais perto que isto o alvo está sob os pés, sem direção: vale pela ordem de sempre
+const AIM_UNDER_WINS := 1.5 ## #280: a peça sob os pés (a cama) vence a mira que passa por ela até um alvo mais longe que isto (o sofá): o "E Sofá" ao lado da cama
 
 
 ## #243: a ação principal do E é a do alvo para onde a câmera aponta (a árvore realçada), não a da pessoa mais perto: entre as ofertas à
@@ -990,6 +991,7 @@ static func aimed_first(entries: Array, offers: Array, at: Vector2, look: Vector
 	var best_key := ""
 	var best_score := -2.0
 	var best_dist := INF
+	var under_key := "" ## a peça (não pessoa) sob os pés
 	for offer in offers:
 		var spot := Vector2(float(offer.get("x", 0)) + 0.5, float(offer.get("y", 0)) + 0.5)
 		if offer.get("fx") != null and offer.get("fy") != null:
@@ -997,6 +999,9 @@ static func aimed_first(entries: Array, offers: Array, at: Vector2, look: Vector
 		var to := spot - at
 		var dist := to.length()
 		if dist < AIM_NEAR:
+			var near_key := "%s:%d" % [String(offer.get("kind", "")), int(offer.get("id", -1))]
+			if String(offer.get("kind", "")) != "person" and under_key == "" and _has_entry(entries, near_key):
+				under_key = near_key
 			continue
 		var score := dir.dot(to / dist)
 		if score < AIM_CONE:
@@ -1008,6 +1013,8 @@ static func aimed_first(entries: Array, offers: Array, at: Vector2, look: Vector
 			best_key = key
 			best_score = score
 			best_dist = dist
+	if under_key != "" and (best_key == "" or best_dist > AIM_UNDER_WINS):
+		best_key = under_key
 	if best_key == "":
 		return entries
 	var front: Array = []

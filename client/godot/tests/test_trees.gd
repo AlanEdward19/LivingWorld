@@ -143,6 +143,20 @@ func test_e_picks_the_target_under_the_aim_and_the_person_stays_in_the_wheel() -
 		check(list.any(func(e): return e.kind == "person") and list.any(func(e): return e.kind == "nature"), "a pessoa e a árvore ficam na roda")
 
 
+func test_the_piece_under_the_feet_beats_the_far_aim_but_not_a_near_one() -> void:
+	# #280: o corpo na cama (sob os pés); o sofá a 3 células sob a mira. O "E" é da cama; um alvo logo à frente (1 célula) ainda vence.
+	var bed := _offer("piece", 1, 10.0, 10.0, ["sleep"], {"fx": 10.1, "fy": 10.1})
+	var sofa := _offer("piece", 2, 13.0, 10.0, ["sit"], {"fx": 13.0, "fy": 10.0})
+	var offers := [sofa, bed]
+	var entries := PlayerHud.menu_entries(offers, func(id: int) -> String: return "")
+	var body := Vector2(10.0, 10.0)
+	eq(PlayerFrame.game_entries(entries, offers, body, Vector2(1, 0))[0].id, 1, "a cama sob os pés, o sofá longe na mira: E é da cama")
+	var near_sofa := _offer("piece", 2, 11.0, 10.0, ["sit"], {"fx": 11.0, "fy": 10.0})
+	offers = [near_sofa, bed]
+	entries = PlayerHud.menu_entries(offers, func(id: int) -> String: return "")
+	eq(PlayerFrame.game_entries(entries, offers, body, Vector2(1, 0))[0].id, 2, "o sofá ao alcance da mão, na mira: segue valendo a mira")
+
+
 func _hud(transport: FakeTransport) -> Array:
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	var hud := PlayerHud.new()

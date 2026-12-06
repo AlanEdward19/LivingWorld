@@ -312,6 +312,71 @@ public class Visits272Tests
         Assert.True(Visit(world, lucia) is null || Visit(world, lucia)!.Host == rafael.Id.Value, "o marido atendeu");
     }
 
+    // ---------------- #280: quem está ocupado atende a porta (interruptibilidade em dado) ----------------
+
+    private static void Use(WorldState world, Npc npc, string piece, string useId)
+    {
+        var house = world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
+        int index = pieces.ToList().FindIndex(p => p.Id == piece);
+        Assert.True(ObjectUsage.Begin(world, Ctx(world), npc, house.Id.Value, index, useId).IsSuccess);
+    }
+
+    [Fact]
+    public void Who_is_in_the_shower_does_not_answer_the_door_but_who_watches_tv_does_for_the_player_body_and_the_npc_alike()
+    {
+        var (world, clock, service) = Load();
+        RunToHour(world, clock, 11);
+        var marina = Who(world, "Marina");
+        var rafael = Who(world, "Rafael");
+        world.Careers!.RemoveJob(rafael.Id.Value);
+        Home(world, rafael);
+        Play(world, service, marina); // a esposa é o corpo do jogador: quem atende pelo motor é o marido
+        var home = world.FindHousehold(rafael.Household!.Value)!;
+        Use(world, rafael, "shower", "shower");
+        Assert.Null(Visits.Answerer(world, home)); // o NPC no banho não atende
+        ObjectUsage.Stop(world, Ctx(world), rafael);
+        Use(world, rafael, "tv", "watch");
+        Assert.Equal(rafael.Id.Value, Visits.Answerer(world, home)?.Id.Value); // vendo TV levanta e atende
+        ObjectUsage.Stop(world, Ctx(world), rafael);
+        Home(world, marina);
+        var rules = world.ObjectCatalog!.Social!.Rules.Visits!;
+        Use(world, marina, "toilet", "toilet");
+        Assert.Null(Visits.PlayerHost(world, home, rules)); // o corpo do jogador no vaso também não ouve a oferta
+        ObjectUsage.Stop(world, Ctx(world), marina);
+        Use(world, marina, "tv", "watch");
+        Assert.Equal(marina.Id.Value, Visits.PlayerHost(world, home, rules)?.Id.Value);
+    }
+
+    [Fact]
+    public void The_spouse_busy_with_a_piece_stops_it_to_answer_when_the_player_does_not_and_then_talks_with_the_visitor()
+    {
+        var (world, clock, service) = Load();
+        RunToHour(world, clock, 11);
+        var marina = Who(world, "Marina");
+        var rafael = Who(world, "Rafael");
+        var lucia = Who(world, "Dona Lúcia");
+        world.Careers!.RemoveJob(rafael.Id.Value);
+        Home(world, rafael);
+        Play(world, service, marina);
+        Wants(world, clock, lucia);
+        RunUntil(world, clock, () => Visit(world, lucia) is { Stage: "ring" }, 180_000);
+        Use(world, rafael, "tv", "watch"); // 30 minutos de TV: ainda está nela quando a espera do jogador acaba
+        bool busyWhenTheTimeRanOut = false;
+        for (int i = 0; i < 200 && Visit(world, lucia) is { Stage: "ring" }; i++)
+        {
+            busyWhenTheTimeRanOut = ObjectUsage.Active(rafael);
+            Run(world, clock, 2_000L);
+        }
+
+        Assert.True(busyWhenTheTimeRanOut, "o marido estava na TV quando a campainha foi dada como sem resposta do jogador");
+        RunUntil(world, clock, () => Visit(world, lucia) is { Stage: "inside" }, 120_000);
+        Assert.Contains(world.Careers!.Notices, n => n.Kind == Visits.NoticeKind && n.Text.Contains("atendeu"));
+        Assert.Equal(rafael.Id.Value, Visit(world, lucia)!.Host);
+        Assert.False(ObjectUsage.Active(rafael), "largou a TV para receber");
+        Assert.True(SocialInteractions.Active(lucia) && SocialInteractions.Active(rafael), "e conversa com a visita");
+    }
+
     [Fact]
     public void A_doorbell_nobody_answers_times_out_and_the_visitor_gives_up()
     {
@@ -442,6 +507,9 @@ public class Visits272Tests
         var badTerm = ScenarioLoaderV2.LoadWorld(Edited(root => Social(root, s => s["rules"]!["visits"]!["want"]!["terms"]!.AsArray().Add(JsonNode.Parse("""{"of":"mine.nada","weight":1}""")))));
         Assert.False(badTerm.IsSuccess);
         Assert.Contains("Social.rules.visits.want", badTerm.Error);
+        var badUse = ScenarioLoaderV2.LoadWorld(Edited(root => Social(root, s => s["rules"]!["visits"]!["cannotAnswer"]!.AsArray().Add("banho-que-nao-existe")))); // #280: o id do uso é conferido contra os objetos do catálogo
+        Assert.False(badUse.IsSuccess);
+        Assert.Contains("cannotAnswer", badUse.Error);
     }
 
     [Fact]

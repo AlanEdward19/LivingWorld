@@ -102,6 +102,9 @@ public class HomeLifeTests
             });
             r["objectsFormat"] = 1;
             r["Objects"] = objects;
+            var social = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject(); // #280: o chuveiro do cenário não tem usos: `cannotAnswer` (conferido no carregamento) não pode mais citar o banho
+            social["rules"]!["visits"]!["cannotAnswer"] = new JsonArray("bath", "toilet");
+            r["Social"] = social.DeepClone();
         });
         Assert.Equal("Ducha", world.ObjectCatalog!.Find("shower")!.Name);
         Assert.Null(world.ObjectCatalog.Find("shower")!.Uses); // o do cenário vence por inteiro

@@ -17,7 +17,17 @@ public sealed record NeedPlan(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanPastimes? Pastimes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlanMark>? Marks = null,
-    int TogetherWindowMin = 15);
+    int TogetherWindowMin = 15,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanWake? Wake = null);
+
+/// <summary>#280: quem acorda descansado antes da hora de se levantar (o sono cheio às 03:40, a rotina manda dormir até as 06:00). Antes, a rotina o mandava de volta à cama toda vez que o sono caía 1 ponto, e o corpo
+/// virava Dormir/Parado a cada 10 minutos. Aqui a pessoa decide pelo estado: <c>ReBedBelow</c>: acordada, só volta a se deitar se o sono caiu abaixo disto (cansaço de verdade, não 0,5 ponto); <c>DozeWithinMin</c>: ao
+/// descansar, se a hora de se levantar (o fim da faixa de sono da rotina) está a até esse tempo (mais o desvio da personalidade) <b>e</b> ainda é escuro (<c>DozeInDark</c>: a luz do dia do motor), fica deitada, dormitando,
+/// até a hora (que é a do compromisso da própria pessoa, a saída do turno menos <c>PrepMin</c>, se vier antes do fim da faixa da rotina: a faixa só vale como pressão suave sem compromisso); senão se levanta e começa o dia em silêncio. <c>Traits</c>/<c>ShiftMin</c>: o tempo de cochilo muda por pessoa como a janela de um hábito (quem tem mais conscienciosidade levanta mais cedo).</summary>
+public sealed record PlanWake(
+    double ReBedBelow, int DozeWithinMin, bool DozeInDark = true, int ShiftMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
+    int PrepMin = 0);
 
 /// <summary>#279 (15c): um estado da casa (não da pessoa) que o uso de um móvel liga e outro desliga, e que não vence sozinho: a louça na pia é da cozinha, de quem a sujou ou não. <c>SetOnUse</c>: os usos do catálogo que, ao terminar,
 /// ligam a marca naquela casa; <c>ClearOnUse</c>: os que a desligam. O <c>when</c> dos passatempos a lê pela cláusula <c>mark</c> (<c>min</c> 1 ligada, <c>max</c> 0 desligada).</summary>

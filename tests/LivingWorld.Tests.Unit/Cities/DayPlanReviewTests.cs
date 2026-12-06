@@ -89,6 +89,25 @@ public class DayPlanReviewTests
         Assert.Contains(world.Careers!.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("peca-sem-lugar"));
     }
 
+    /// <summary>#280: a marca do comprador é parte do hash dos prédios: uma cópia do mundo com a marca tirada À MÃO tem de dar outro hash (sem aviso nem desistência no meio). Assim a desistência, que só limpa a marca, não pode deixar o hash velho.</summary>
+    [Fact]
+    public void The_buyer_mark_is_part_of_the_buildings_hash_so_clearing_it_by_hand_changes_the_hash()
+    {
+        var run = Couple(body: false, startHour: 3, seed: 2782);
+        var (world, marina) = (run.World, run.Marina);
+        PlanOrder(run, marina);
+        string marked = WorldSnapshot.CanonicalHash(world);
+        var copy = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(marked, WorldSnapshot.CanonicalHash(copy)); // a cópia é fiel (com a marca)
+        var home = copy.FindBuilding(copy.FindHousehold(copy.FindNpc(marina.Id)!.Household!.Value)!.Dwelling!.Value)!;
+        int at = home.Edit!.Parcels.FindIndex(p => p.Buyer is not null);
+        Assert.True(at >= 0);
+        home.Edit.Parcels[at] = home.Edit.Parcels[at] with { Buyer = null }; // a marca tirada à mão, sem passar pelo plano
+        home.Edit.Touch();
+        copy.TouchBuildings();
+        Assert.NotEqual(marked, WorldSnapshot.CanonicalHash(copy));
+    }
+
     [Fact]
     public void An_old_bed_in_use_is_not_sold_and_the_next_look_is_the_retry_minutes_not_the_next_minute()
     {

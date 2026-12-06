@@ -165,9 +165,10 @@ public class Playtest13Tests
 
     // --- 4. P2: a cama premium não encurta a noite, paga em humor ---
 
+    // #280: SEM o bloco `wake` (o controle): com ele as duas camas dormitam até a hora de levantar e a noite sai igual por construção, sem medir a cama; é o piso da noite (#275) que este teste guarda
     private static (double Hours, bool GoodBedMoment) Night(string? buy)
     {
-        var (world, clock, service, marina, _) = Playing(startHour: 20, seed: 2734);
+        var (world, clock, service, marina, _) = Playing(startHour: 20, seed: 2734, edit: Round16Tests.WithoutWake);
         if (buy is not null) Round8Tests.WithPiece(world, clock, service, marina, buy);
         service.Interrupt(world, "alan");
         long stop = Now(world) + 30 * WorldMillis.PerHour;

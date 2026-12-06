@@ -282,7 +282,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     buySource = 2;
                     // playtest 7: quem já descansou não volta a se deitar pela rotina (a noite acaba quando o sono enche ou na hora de acordar; sem isto recomeçava o sono a cada hora)
                     if (candidate == ActionType.Sleep && npc.SleepRecoverPerHour > 0 && npc.ControlledAction is null
-                        && npc.SleepNeed.ValueAtMs(nowMs) >= LivingWorld.Simulation.Objects.ObjectUse.RestedLevel(world, npc))
+                        && npc.SleepNeed.ValueAtMs(nowMs) >= LivingWorld.Simulation.Objects.RestedWake.ReBedLevel(world, npc)
+                        && !LivingWorld.Simulation.Objects.RestedWake.StaysInBed(world, npc, nowMs)) // #280: com o bloco `wake` só volta à cama se o sono caiu de verdade
                         candidate = ActionType.Idle;
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;

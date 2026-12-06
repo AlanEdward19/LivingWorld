@@ -50,6 +50,13 @@ por `memoryHours`. `Visits.Prune` (uma vez por dia) tira a intenção de quem mo
 ## O turno cansa de um jeito por ofício e humor (`awayMood`)
 `Careers.rules.awayMood` e `careers[].awayMood`: o que o turno dá por hora vale 1 + peso × (humor − 50)/50, limitado por `awayMoodMin`/`awayMoodMax` (dado, 0,2 a 2). O humor é lido na hora (sem memória).
 
+## O sono de madrugada, a porta e a refeição do corpo livre (#280, AD-254)
+**`DayPlan.wake`** `{reBedBelow, dozeWithinMin, dozeInDark, shiftMin, prepMin, traits}` (`RestedWake`; sem o bloco, o de antes; **nenhuma hora fixa nova**): quem acorda descansada **antes** da hora de levantar da rotina (a faixa `Sleep`) ou fica deitada dormitando
+até ela (a hora de levantar é a **do compromisso da pessoa**: a saída do turno menos `prepMin`; sem compromisso, o fim da faixa `Sleep` como fallback suave; o cônjuge já de pé em casa levanta quem está acordada (quem já dorme só acorda no nascer do sol ou na hora dela); está a menos de `dozeWithinMin` ± `shiftMin` x o traço, e ainda é escuro: luz do dia do motor) ou se levanta quieta. Acordada, só volta à cama se o sono caiu abaixo de `reBedBelow` (histerese: o
+0,5 ponto abaixo do descansado mandava Dormir/Parado a cada 10 min). Quem se deita já descansada dormita até a hora de levantar (`LiesUntilMs`), não os 10 h da ação. Só o sandbox (`SleepRecoverPerHour`) tem o ramo.
+**Porta**: `Social.rules.visits.cannotAnswer` (dado: `shower`, `bath`, `toilet`) diz quem **não** atende; o cônjuge em casa acordado e ocupado (TV, conversa, outra peça) atende, jogador ou NPC, e **larga** o que fazia
+(`Visits.Excuse`) quando a visita é aceita. **Refeição**: o corpo sob livre-arbítrio (sem ordem do jogador; `CriticalNeeds.FreeBody`, `ControlledAction` nula ou Parado) sente a janela `joinEarly`/`together` como o NPC.
+
 ## Custo (medido, alternado `bc2fdc8f` / rodada 14 (`b5e46c4d`) / agora)
 - **Mundo grande** (`profile.sh --pop 300 --ticks 720`, 2 rodadas): 5,45 e 5,52 µs/NPC-tick na base, 5,54 e 5,53 na rodada 14, 5,46 e 5,48 agora; 78 B/NPC-tick nos três.
 - **Sandbox** (`SandboxTickCostHarness`: casal e vizinhos, 7 NPCs, 20 dias a 5 min, 2 x 5 repetições, `LW_SANDBOX_PERF=1`): CPU por NPC-ciclo, mínimo / mediana: base 30,9 / 43,6 µs; rodada 14 30,1 / 45,1; agora
