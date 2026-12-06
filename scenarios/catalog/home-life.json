@@ -999,6 +999,24 @@
      "facing": 180
     },
     {
+     "id": "dishes",
+     "name": "Lavar a louça",
+     "durationMin": 25,
+     "effects": [
+      {
+       "need": "fun",
+       "perHour": -6
+      }
+     ],
+     "pose": "wash",
+     "poseFallback": "work",
+     "slot": [
+      0,
+      0.5
+     ],
+     "facing": 180
+    },
+    {
      "id": "drink",
      "name": "Beber água",
      "durationMin": 1,
@@ -1555,6 +1573,15 @@
  "DayPlan": {
   "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333,
   "careDuring": ["Work"],
+  "pastimes": {
+   "checkMin": 10, "from": 8.5, "to": 19.5, "leaveSlackMin": 120, "applyAfterSearch": true,
+   "items": [
+    {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}]},
+    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "when": []},
+    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "when": []},
+    {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "moment", "id": "tidy-home", "max": 0}]}
+   ]
+  },
   "habits": [
    {"id": "breakfast", "name": "Café da manhã", "need": "hunger", "from": 6.5, "to": 9.5, "below": 72, "shiftMin": 45, "dayOffMin": 90, "traits": {"conscientiousness": -1}, "together": 10, "waitMin": 20},
    {"id": "lunch", "name": "Almoço", "need": "hunger", "from": 12, "to": 15, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20},
@@ -1563,6 +1590,7 @@
   "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 40, "hygiene": 30, "thirst": 50}},
   "texts": {
    "anticipated": "{who} se adiantou antes do turno: {what}.",
+   "pastime": "{who} aproveitou o tempo livre: {use}.",
    "bought": "{who} comprou {item}: {reason}",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",

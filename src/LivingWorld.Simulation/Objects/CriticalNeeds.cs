@@ -403,6 +403,15 @@ public static class CriticalNeeds
                 break;
             }
 
+        // #279 (P1.3): a tarde livre. Sem nada que o corpo peça, em casa e à toa, a pessoa faz o que o dado do plano lista (TV, sofá, jornal de vagas, a louça), sorteado pelo RNG do mundo
+        if (started == 0 && !inBed && npc.CurrentAction == ActionType.Idle && HomePlan.Pastime(world, ctx, npc, nowMs) is { } pastime)
+        {
+            string said = HomePlan.SaidPastime(world, npc, pastime) ?? $"{npc.GivenName} foi fazer algo: {pastime}.";
+            if (tell) AutoNote(world, ledger, npc, catalog, nowMs, said); else HomePlan.Note(world, npc, nowMs, said);
+            world.CareersChanged();
+            started++;
+        }
+
         // #270: a hora de deitar (dado): o corpo livre vai à cama pela rotina da noite, sem esperar o sono ficar crítico
         // #271: antes de deitar passa pelo que o dado manda (bedtime.before: vaso, banho) se está abaixo do nível, na fila, e o sono por último
         if (tell && started == 0 && rules.Bedtime is { } bed && InBedtime(world, bed, nowMs) && npc.CurrentAction != ActionType.Sleep

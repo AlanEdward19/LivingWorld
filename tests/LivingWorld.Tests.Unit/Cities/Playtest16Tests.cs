@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
@@ -86,5 +87,62 @@ public class Playtest16Tests
         Assert.NotNull(next);
         Assert.True(next!.Value.Start >= now && next.Value.Leave <= next.Value.Start, "o turno comum tem começo e hora de sair");
         Assert.Equal(7, next.Value.Start / WorldMillis.PerHour % 24);
+    }
+
+    // --- P1.3: a tarde livre tem o que fazer ---
+
+    /// <summary>A fração do tempo da janela da tarde livre (08:30 a 19:30) em que a pessoa não está fazendo nada (nem uso de objeto nem ação do motor), e se procurou vaga.</summary>
+    private static (double IdleShare, bool Searched, int Doings) Afternoon(Run run, Npc who, int days)
+    {
+        int idle = 0, samples = 0, doings = 0;
+        bool searched = false;
+        string last = "";
+        Measure(run, days, world =>
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            double hour = now % (24L * WorldMillis.PerHour) / (double)WorldMillis.PerHour;
+            searched |= world.Careers?.SearchOf(who.Id.Value) is not null || world.Careers?.JobOf(who.Id.Value) is not null;
+            if (hour < 8.5 || hour >= 19.5 || now % (10 * 60_000L) != 0) return;
+            samples++;
+            string doing = ObjectUsage.Active(who) ? "use:" + (who.BodyTask!.Use ?? "") : (who.CurrentAction.ToString() ?? "");
+            if (who.CurrentAction == ActionType.Idle && !ObjectUsage.Active(who)) idle++;
+            if (doing != last) { doings++; last = doing; }
+        });
+        return (idle / (double)Math.Max(1, samples), searched, doings);
+    }
+
+    [Fact]
+    public void An_unemployed_body_with_free_will_spends_the_free_afternoon_on_pastimes_and_looks_for_a_job_instead_of_standing_still()
+    {
+        var run = Couple(body: true, 7, 275);
+        run.World.Careers!.RemoveJob(run.Marina.Id.Value);
+        var (idle, searched, doings) = Afternoon(run, run.Marina, 4);
+        Assert.True(idle < 0.35, $"a Marina ficou à toa {idle:P0} da tarde livre");
+        Assert.True(doings >= 8, $"só {doings} trocas de afazer em 4 tardes");
+        Assert.True(searched, "procurou vaga ou arrumou emprego");
+    }
+
+    [Theory]
+    [InlineData("""{"checkMin": 0, "from": 12, "to": 18, "items": []}""", "DayPlan.pastimes")]
+    [InlineData("""{"checkMin": 30, "from": 18, "to": 12, "items": []}""", "DayPlan.pastimes")]
+    [InlineData("""{"checkMin": 30, "from": 12, "to": 18, "items": [{"id": "a", "use": "watch", "weight": 5, "when": [{"kind": "naoexiste"}]}]}""", "DayPlan.pastimes.items[0].when[0].kind")]
+    [InlineData("""{"checkMin": 30, "from": 12, "to": 18, "items": [{"id": "a", "use": "watch", "weight": 5, "need": "xyz", "when": []}]}""", "DayPlan.pastimes.items[0].need")]
+    public void The_pastimes_block_refuses_a_bad_field_with_its_path(string pastimes, string path)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse("{\"pastimes\": " + pastimes + "}")!;
+        var r = HomePlanLoader.Parse(node, id => id is "hunger" or "fun");
+        Assert.False(r.IsSuccess);
+        Assert.Contains(path, r.Error);
+    }
+
+    [Fact]
+    public void The_pastimes_block_reads_a_valid_item_with_its_clauses()
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse("""{"pastimes": {"checkMin": 30, "from": 12, "to": 18, "items": [{"id": "a", "use": "watch", "weight": 5, "need": "fun", "perDeficit": 0.5, "when": [{"kind": "unemployed"}]}]}}""")!;
+        var r = HomePlanLoader.Parse(node, id => id is "hunger" or "fun");
+        Assert.True(r.IsSuccess, r.Error);
+        var item = Assert.Single(r.Value!.Pastimes!.Items);
+        Assert.Equal("unemployed", Assert.Single(item.When).Kind);
+        Assert.Equal(0.5, item.PerDeficit);
     }
 }

@@ -85,7 +85,8 @@ public static class ObjectCatalogScenarioLoader
         if (needs.Value?.DayPlan is { } dayPlan && home.Value is not null) // sem o catálogo de compra (Home) as metas ficam inertes: nada a conferir
         {
             var seen = HomePlanLoader.CheckItems(dayPlan, id => home.Value.Item(id) is not null, id => objects.Any(o => o.Id == id),
-                id => social.Value is null || social.Value.Find(id) is not null, id => rooms.Value is null || rooms.Value.Kinds.Any(k => k.Id == id));
+                id => social.Value is null || social.Value.Find(id) is not null, id => rooms.Value is null || rooms.Value.Kinds.Any(k => k.Id == id),
+                useId => objects.Any(o => o.Uses?.Any(u => u.Id == useId) == true));
             if (!seen.IsSuccess) return Fail(seen.Error!);
         }
 
