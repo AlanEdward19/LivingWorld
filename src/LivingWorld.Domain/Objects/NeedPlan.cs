@@ -28,7 +28,11 @@ public sealed record PlanHabit(
 /// <summary>Antecipação por projeção: até <c>LeadMin</c> minutos antes de sair para o turno a pessoa pergunta, para cada necessidade de <c>Margin</c>, "vou ficar N horas fora: chego à volta com pelo menos esse nível?". O que cai
 /// no turno (a queda da necessidade, o que o cargo dá por hora e as pausas do cargo) vem do dado; a margem é o nível mínimo que a pessoa aceita na volta. Quem projeta abaixo da margem atende a necessidade já, na fila, a mais abaixo primeiro.
 /// Sem turno nas próximas horas, nada.</summary>
-public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, double> Margin);
+public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, double> Margin)
+{
+    /// <summary>As margens em lista ordenada pela necessidade (percorrer o dicionário aloca um enumerador por chamada no caminho quente).</summary>
+    [JsonIgnore] public KeyValuePair<string, double>[] Ordered { get; } = [.. Margin.OrderBy(m => m.Key, StringComparer.Ordinal)];
+}
 
 /// <summary>Metas de gasto: a cada <c>CheckHour</c> (hora do dia, por <c>WindowHours</c> horas, em casa, de quem tem <c>MinAgeYears</c>) a pessoa pesa os desejos de <c>Items</c>. Compra pelo mesmo caminho do jogador (a loja, a
 /// entrega, o lugar na casa): a moeda sai da carteira para o caixa da loja. Só gasta o que passa da <b>reserva</b> mais o preço: a reserva são as contas abertas da casa (com multa) e as que o livro emite nos próximos

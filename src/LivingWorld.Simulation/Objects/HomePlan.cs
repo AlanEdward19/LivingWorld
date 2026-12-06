@@ -114,8 +114,9 @@ public static class HomePlan
     {
         if (Of(world) is not { } plan) return;
         long day = nowMs / DayMs(world);
-        foreach (var habit in plan.Habits)
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
         {
+            var habit = plan.Habits[hi];
             if (habit.Need != need) continue;
             var (from, to) = Window(world, npc, plan, habit, day);
             if (nowMs < from || nowMs >= to) continue;
@@ -140,8 +141,9 @@ public static class HomePlan
         if (npc.ExtraNeeds is null || Of(world) is not { } plan) return NoPressure;
         List<Pressure>? list = null;
         long day = nowMs / DayMs(world);
-        foreach (var habit in plan.Habits)
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
         {
+            var habit = plan.Habits[hi];
             var (from, to) = Window(world, npc, plan, habit, day);
             if (nowMs < from || nowMs >= to || DoneOn(world, npc.Id.Value, habit.Id, day)) continue;
             double line = habit.Below;
@@ -156,16 +158,23 @@ public static class HomePlan
         }
 
         if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && nowMs < next.Leave)
-            foreach (var (need, margin) in look.Margin)
+            foreach (var (need, margin) in look.Ordered)
                 if (ProjectedLine(world, npc, need, margin, next, nowMs) is { } line)
                     (list ??= []).Add(new Pressure(need, line, null));
 
         if (list is null) return NoPressure;
-        // a mais pressionada de cada necessidade vale (mesma ordem de sempre: pela necessidade, depois pelo hábito)
-        var merged = new List<Pressure>();
-        foreach (var group in list.GroupBy(p => p.Need).OrderBy(g => g.Key, StringComparer.Ordinal))
-            merged.Add(group.OrderByDescending(p => p.Line).ThenBy(p => p.Habit?.Id ?? "", StringComparer.Ordinal).First());
-        return merged;
+        if (list.Count == 1) return list;
+        // a mais pressionada de cada necessidade vale; ordem estável: pela necessidade, depois pelo hábito (sem LINQ: caminho quente)
+        list.Sort(static (a, b) =>
+        {
+            int c = string.CompareOrdinal(a.Need, b.Need);
+            return c != 0 ? c : b.Line.CompareTo(a.Line) is var l and not 0 ? l : string.CompareOrdinal(a.Habit?.Id ?? "", b.Habit?.Id ?? "");
+        });
+        int w = 0;
+        for (int i = 0; i < list.Count; i++)
+            if (i == 0 || list[i].Need != list[w - 1].Need) list[w++] = list[i];
+        list.RemoveRange(w, list.Count - w);
+        return list;
     }
 
     /// <summary>O cônjuge da casa, vivo e em casa (a refeição em dupla só vale com ele por perto).</summary>
@@ -228,7 +237,9 @@ public static class HomePlan
     {
         if (Of(world) is not { } plan || npc.ExtraNeeds is null) return long.MaxValue;
         long next = long.MaxValue, today = nowMs / DayMs(world);
-        foreach (var habit in plan.Habits)
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
+        {
+            var habit = plan.Habits[hi];
             for (long day = today - 1; day <= today + 1; day++)
             {
                 var (from, to) = Window(world, npc, plan, habit, day);
@@ -246,13 +257,14 @@ public static class HomePlan
                 next = Math.Min(next, Math.Max(at, nowMs + 60_000L));
                 break;
             }
+        }
 
         if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } commit)
         {
             long open = commit.Leave - Min(look.LeadMin);
             if (nowMs < open) next = Math.Min(next, open);
             else if (nowMs < commit.Leave)
-                foreach (var (need, margin) in look.Margin)
+                foreach (var (need, margin) in look.Ordered)
                 {
                     if (ProjectedLine(world, npc, need, margin, commit, nowMs) is not { } line || HomeLife.Value(world, npc, need, nowMs) is not { } v) continue;
                     long at = v < line ? nowMs + Min(plan.HabitRetryMin) : CrossingMs(npc, need, v, line, nowMs) ?? long.MaxValue; // "chego à fome X?": acorda quando a projeção passa a dizer que não, não de 10 em 10 minutos
@@ -295,7 +307,14 @@ public static class HomePlan
     private static bool Mine(Parcel parcel) => parcel.Buyer is not null;
 
     /// <summary>Os pedidos da casa ainda a caminho (na loja, na mão, no carro, com o entregador) ou esperando no depósito.</summary>
-    private static int InFlight(Building home) => home.Edit?.Parcels.Count(Mine) ?? 0;
+    private static int InFlight(Building home)
+    {
+        int n = 0;
+        if (home.Edit?.Parcels is { } list)
+            for (int i = 0; i < list.Count; i++)
+                if (Mine(list[i])) n++;
+        return n;
+    }
 
     private static int Owned(Building home, ObjectCatalog catalog, string objectId)
     {
@@ -390,6 +409,7 @@ public static class HomePlan
     /// (<c>gift</c>) vale na entrega, para o cônjuge de quem comprou. Chamado também fora da hora das compras.</summary>
     private static bool PlaceArrived(WorldState world, TickContext ctx, Npc npc, Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, NeedPlan plan, long nowMs)
     {
+        if (InFlight(home) == 0) return false; // sem pedido do plano nesta casa não há o que entregar nem pôr no lugar (caminho quente)
         bool did = false;
         foreach (var stuck in (home.Edit?.Parcels ?? []).Where(p => p.Where == "shop" && p.ReadyAtMs <= nowMs && Mine(p)).OrderBy(p => p.Seq).ToList())
             if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{stuck.Seq}") is { IsSuccess: true }) did = true; // a entrega que não coube no dia segue no dia seguinte
