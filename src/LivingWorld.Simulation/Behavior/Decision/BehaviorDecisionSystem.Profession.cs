@@ -32,6 +32,7 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (_skillsRules is not { } rules) return;
         if (stage != LifeStage.Adult) return;
+        if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
         long now = ctx.CurrentTick;
         long cooldown = (long)JobChangeCooldownDays * world.CurrentDate.Calendar.HoursPerDay;

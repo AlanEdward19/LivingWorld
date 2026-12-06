@@ -36,6 +36,7 @@ public sealed class CareerSystem : ISimulationSystem
             if (catalog.Find(job.Career) is not { } def) continue;
             var level = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)];
             CareerWork.RefreshCommute(world, npc, job, def); // #278: o tempo de ida do emprego é do livro (renovado uma vez por dia), não conta a cada leitura
+            if (def.OnSite) { CareerWork.TickOnSite(world, ctx, npc, job, def, level, catalog, nowMs); continue; } // #285: o posto no bairro: o corpo vai a pé e trabalha no mapa
             if (job.ReturnMs > 0) { CareerWork.ApplyAway(world, npc, job, level, nowMs, nowMs); continue; } // #270: o turno em curso dá fome, bexiga e pausas hora a hora
             if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day) continue;
             int leave = CareerWork.LeaveHour(world, npc, def, level, job.Employer);

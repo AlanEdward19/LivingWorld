@@ -3,7 +3,6 @@ using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
@@ -379,19 +378,19 @@ public sealed partial class BehaviorDecisionSystem
     {
         var profession = NoneIfSentinel(npc.Profession);
         var date = world.CurrentDate;
-        int hoursPerDay = date.Calendar.HoursPerDay;
-        var routine = RoutineBoundaries.RoutineAt(catalog, profession, stage, date.Hour, hoursPerDay);
+        long hour = date.TotalHours;
+        var routine = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour); // #285: o horário do cargo no local é a rotina
 
         if (routine != ActionType.Work
             && WorkDestinationOf(world, npc) is { } workplace
             && LeadHoursTo(world, npc, workplace) is > 0 and var workLead
-            && RoutineBoundaries.RoutineAt(catalog, profession, stage, HourAfter(date, workLead), hoursPerDay) == ActionType.Work)
+            && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
             return ActionType.Work;
 
         if (routine != ActionType.Sleep && routine != ActionType.Work
             && SleepDestinationOf(world, npc) is { } bed
             && LeadHoursTo(world, npc, bed) is > 0 and var bedLead
-            && RoutineBoundaries.RoutineAt(catalog, profession, stage, HourAfter(date, bedLead), hoursPerDay) == ActionType.Sleep)
+            && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + bedLead) == ActionType.Sleep)
             return ActionType.Sleep;
 
         return routine;
@@ -412,6 +411,25 @@ public sealed partial class BehaviorDecisionSystem
             : Mobility.TravelTicks(world, npc, npc.CurrentLocation, destination,
                 BodyMechanic.MovementCostMultiplier(world, npc));
 
-    private static int HourAfter(WorldDate date, long hours) =>
-        (int)((date.TotalHours + hours) % date.Calendar.HoursPerDay);
+    /// <summary>#285: o turno no local leva o corpo ao posto agora (a carreira fora do mapa o tira de casa na hora; a do bairro o põe a caminho): a mesma ida que a decisão daria ao trabalho
+    /// (para o local do empregador, com a perna e o despertar da chegada), sem passar pela utilidade. Quem chama decide se é hora (a janela de sair do cargo).</summary>
+    internal static void GoToWorkNow(WorldState world, TickContext ctx, Npc npc)
+    {
+        var date = world.CurrentDate;
+        long now = date.TotalHours, nowMs = date.TotalMilliseconds;
+        bool fine = world.FineTime;
+        var chosen = WorkDestinationOf(world, npc) is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
+        StartAction(world, npc, chosen, now, nowMs, fine);
+        npc.SetTravelPurpose(chosen == ActionType.Travel ? ActionType.Work : null);
+        var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
+        var index = MarketIndex.BuildForTick(world);
+        if (fine)
+        {
+            var leg = TravelLegNow(world, npc, index);
+            if (leg is { } planned) npc.SetTravelLeg(planned.To, planned.EndMs);
+            NpcWakeScheduler.RescheduleAtMs(world, npc, world.NeedsRules, world.ActionCatalog, leg?.EndMs, stage);
+        }
+        else
+            NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, world.NeedsRules, world.ActionCatalog, now, TravelArrivalTick(world, npc, index), stage);
+    }
 }

@@ -289,6 +289,7 @@ public static class HomePlan
     /// <summary>Quando a pessoa que está no trabalho volta (a volta marcada do cargo ou o fim do turno comum, #279); 0 se não está no trabalho.</summary>
     private static long AwayUntilMs(WorldState world, Npc npc) =>
         world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs
+        : world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite ? onSite.WorkEndMs // #285: o turno no local acaba no fim do horário do cargo
         : world.Careers is { Searches.Count: > 0 } trips && trips.SearchOf(npc.Id.Value) is { Out: true } trip ? trip.BackMs
         : npc.CurrentAction == ActionType.Work && npc.Employer is not null && world.Careers?.JobOf(npc.Id.Value) is null ? npc.ActionStartedAtMs + ObjectUse.DurationMs(world, npc, ActionType.Work, world.ActionCatalog) : 0;
 

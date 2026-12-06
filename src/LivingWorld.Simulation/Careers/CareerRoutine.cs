@@ -1,0 +1,35 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Simulation.Careers;
+
+/// <summary>#285: a rotina de quem tem cargo no local (<c>OnSite</c>, dado): o horário do cargo (começo, horas, dias da semana do nível) É a faixa de trabalho dela; fora dele vale a rotina
+/// de quem não tem ofício (a da fase da vida), nunca a faixa de <c>Work</c> da profissão. Quem não tem cargo no local recebe a tabela de sempre (<see cref="RoutineBoundaries"/>), no mesmo custo:
+/// sem livro de carreiras (o mundo grande) a consulta nem olha o livro. As horas são absolutas (horas do mundo), porque o dia da semana conta.</summary>
+internal static class CareerRoutine
+{
+    /// <summary>A ação de rotina da pessoa na hora absoluta <paramref name="absHour"/>.</summary>
+    public static ActionType At(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long absHour)
+    {
+        int hpd = world.Calendar.HoursPerDay;
+        int hod = (int)(absHour % hpd);
+        if (CareerWork.OnSiteOf(world, npc) is not { } on) return RoutineBoundaries.RoutineAt(catalog, profession, stage, hod, hpd);
+        if (CareerWork.InOnSiteShift(world, on.Catalog, on.Level, absHour)) return ActionType.Work;
+        var free = RoutineBoundaries.RoutineAt(catalog, null, stage, hod, hpd);
+        return free == ActionType.Work ? ActionType.Idle : free; // fora do horário do cargo não há outro trabalho
+    }
+
+    /// <summary>Horas até a ação de rotina mudar (1..horas do dia), como <see cref="RoutineBoundaries.HoursUntilChange"/>.</summary>
+    public static int HoursUntilChange(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long absHour)
+    {
+        int hpd = world.Calendar.HoursPerDay;
+        if (CareerWork.OnSiteOf(world, npc) is null) return RoutineBoundaries.HoursUntilChange(catalog, profession, stage, (int)(absHour % hpd), hpd);
+        var now = At(world, npc, catalog, profession, stage, absHour);
+        for (int ahead = 1; ahead < hpd; ahead++)
+            if (At(world, npc, catalog, profession, stage, absHour + ahead) != now) return ahead;
+        return hpd;
+    }
+}

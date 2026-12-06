@@ -88,6 +88,23 @@ public static class CareerWork
     private static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
         catalog.Find(job.Career) is { } def ? (def, def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)]) : null;
 
+    /// <summary>#285: o cargo no local (<c>OnSite</c>) da pessoa, ou nulo (sem livro, sem emprego ou cargo fora do mapa). Sem ninguém no livro, nem procura.</summary>
+    public static (CareerCatalog Catalog, CareerDef Def, CareerLevel Level, CareerJob Job)? OnSiteOf(WorldState world, Npc npc)
+    {
+        if (world.Careers is not { Jobs.Count: > 0 } ledger || CatalogOf(world) is not { } catalog || ledger.JobOf(npc.Id.Value) is not { } job || Resolve(catalog, job) is not { Def.OnSite: true } r) return null;
+        return (catalog, r.Def, r.Level, job);
+    }
+
+    /// <summary>#285: a hora absoluta <paramref name="absHour"/> cai no horário do nível (num dia de trabalho, ou no turno de ontem que passa da meia-noite).</summary>
+    public static bool InOnSiteShift(WorldState world, CareerCatalog catalog, CareerLevel level, long absHour)
+    {
+        int hpd = world.Calendar.HoursPerDay;
+        long day = absHour / hpd;
+        int hod = (int)(absHour % hpd);
+        if (IsWorkday(world, catalog, level, day) && hod >= level.StartHour && hod < level.StartHour + level.Hours) return true;
+        return day > 0 && IsWorkday(world, catalog, level, day - 1) && hod + hpd < level.StartHour + level.Hours;
+    }
+
     /// <summary>O próximo turno da pessoa a partir de agora (ainda não cumprido): começo e hora de sair. Nulo sem dia de trabalho nos próximos 14 dias.</summary>
     public static (long Start, long Leave)? NextShift(WorldState world, CareerCatalog catalog, CareerJob job, long nowMs)
     {
@@ -97,7 +114,7 @@ public static class CareerWork
         {
             if (!IsWorkday(world, catalog, r.Level, day) || day == job.ShiftDay && job.ReturnMs == 0) continue;
             var (start, end) = Shift(world, r.Level, day);
-            if (end <= nowMs || nowMs >= start + catalog.Rules.GraceHours * (long)WorldMillis.PerHour) continue; // o turno que passou da tolerância é falta, não "próximo"
+            if (end <= nowMs || !r.Def.OnSite && nowMs >= start + catalog.Rules.GraceHours * (long)WorldMillis.PerHour) continue; // o turno que passou da tolerância é falta, não "próximo"; #285: o posto no bairro segue sendo o compromisso até o fim do horário (chegar tarde ainda é ir)
             return (start, day * DayMs(world) + (world.FindNpc(new NpcId(job.Npc)) is { } who ? LeaveHour(world, who, r.Def, r.Level, job.Employer) : Math.Max(0, r.Level.StartHour - (int)Math.Ceiling(r.Def.CommuteMin / 60.0))) * (long)WorldMillis.PerHour);
         }
 
@@ -113,6 +130,13 @@ public static class CareerWork
         if (level < 0 || level >= def.Levels.Count) return Result<CareerJob>.Fail($"carreira '{careerId}': nível {level} não existe");
         var ledger = world.CareersLedger();
         if (ledger.JobOf(npc.Id.Value) is not null) return Result<CareerJob>.Fail("já tem emprego");
+        if (def.OnSite && npc.Employer != employer.Id) // #285: o cargo no local é um posto do prédio: a pessoa entra na equipe dele (a produção e a vaga contam com ela)
+        {
+            if (!employer.Hire(npc.Id).IsSuccess) return Result<CareerJob>.Fail("sem vaga no local");
+            if (npc.Employer is { } previous) world.FindWorkplace(previous)?.Fire(npc.Id);
+            npc.Hire(employer.Id);
+        }
+
         var job = new CareerJob { Npc = npc.Id.Value, Career = careerId, Level = level, Employer = employer.Id.Value };
         ledger.AddJob(job);
         RefreshCommute(world, npc, job, def);
@@ -180,6 +204,7 @@ public static class CareerWork
         var ledger = world.Careers!;
         var job = ledger.JobOf(npc.Id.Value)!;
         var (def, level) = Resolve(catalog, job)!.Value;
+        if (def.OnSite) return GoOnSite(world, npc); // #285: o posto é no bairro: o corpo vai a pé, não some
         long day = DayOf(world, nowMs);
         var (start, end) = Shift(world, level, day);
         long commute = CommuteMsOf(world, npc, def, job.Employer);
@@ -213,6 +238,141 @@ public static class CareerWork
         Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.Title}). Volta {Clock(world, job.ReturnMs)}.", 0, null);
         world.CareersChanged();
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    // ---- #285: o turno no local -----------------------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>#285: o corpo conduzido que vai ao turno no local recebe a ordem de trabalhar (o motor o leva a pé ao posto, como a qualquer um); quem ninguém conduz vai pela rotina.</summary>
+    private static Result<Unit> GoOnSite(WorldState world, Npc npc)
+    {
+        if (npc.ControllerId is null) return Result<Unit>.Ok(Unit.Value);
+        if (npc.BodyTask is { Action: PlayerGo.Action }) PlayerGo.Stop(world, npc);
+        npc.SetControlledAction(ActionType.Work);
+        PlayerCommands.WakeNow(world, npc);
+        world.CareersChanged();
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#285: na janela de sair (a hora de sair, que já conta a ida, até o fim do horário) quem ninguém conduz e não está no posto nem a caminho vai a ele, como o turno fora do mapa sai na hora
+    /// (a rotina de trabalho em casa é só o pano de fundo, #277: a pessoa se cuida antes de sair e esperava o café da janela do hábito, chegando 2 a 4 h atrasada). Antes do começo do turno o afazer
+    /// em curso (o café, o banho) termina; do começo em diante o afazer é largado. Quem dorme é do despertador; a necessidade crítica (a bexiga) vem antes.</summary>
+    private static void LeaveForPost(WorldState world, TickContext ctx, Npc npc, CareerLevel level, int hod, long nowMs)
+    {
+        if (npc.CurrentAction is ActionType.Sleep or ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work) return;
+        if (npc.ExtraNeeds is not null && ObjectUsage.HasCriticalNeed(world, npc, nowMs)) return;
+        bool busy = npc.BodyTask is not null || npc.UseQueue is { Count: > 0 };
+        if (busy && hod < level.StartHour) return;
+        if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc);
+        if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
+        npc.SetBodyTask(null);
+        npc.SetUseQueue(null);
+        Behavior.Decision.BehaviorDecisionSystem.GoToWorkNow(world, ctx, npc);
+        world.CareersChanged();
+    }
+
+    /// <summary>#285: o corpo está no posto agora: no local do empregador trabalhando (a mesma conta da produção), ou, conduzido, ao alcance da porta do empregador.</summary>
+    private static bool OnPostNow(WorldState world, CareerCatalog catalog, Npc npc, CareerJob job) =>
+        world.FindWorkplace(new WorkplaceId(job.Employer)) is { } employer
+        && (npc.CurrentAction == ActionType.Work && npc.CurrentLocation == employer.Location || npc.ControllerId is not null && IsAtEmployer(world, catalog, npc, employer));
+
+    /// <summary>#285: a passada horária do cargo no local. O corpo nunca sai do mapa: a rotina (<see cref="CareerRoutine"/>) o leva a pé ao posto no horário do cargo. O turno começa quando o corpo é
+    /// visto no posto dentro do horário (a chegada é a do começo da ação, nunca antes do horário; o atraso tira do desempenho); cada hora que começa no posto conta, dá os efeitos e as pausas do
+    /// nível (os mesmos do turno fora do mapa) e, no fim do horário, paga as horas contadas, treina a habilidade e avalia, como a volta. Quem não aparece até a tolerância falta. O despertador e
+    /// o aviso são os de sempre; o corpo conduzido com livre-arbítrio recebe a ordem de trabalhar na janela de sair.</summary>
+    public static void TickOnSite(WorldState world, TickContext ctx, Npc npc, CareerJob job, CareerDef def, CareerLevel level, CareerCatalog catalog, long nowMs)
+    {
+        if (job.ArriveMs > 0)
+        {
+            AccrueOnSite(world, catalog, npc, job, level, Math.Min(nowMs, job.WorkEndMs), nowMs);
+            if (nowMs >= job.WorkEndMs) SettleOnSite(world, ctx, npc, job, def, level, catalog, nowMs);
+            return;
+        }
+
+        // o posto fecha no fim do horário: quem ninguém conduz e ainda trabalha nele (a ação de trabalho dura o máximo do cenário) larga e volta à vida dele; a hora fora do horário não conta nem paga
+        if (npc.ControllerId is null && npc.CurrentAction == ActionType.Work && !InOnSiteShift(world, catalog, level, nowMs / WorldMillis.PerHour))
+        {
+            npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+            PlayerCommands.WakeNow(world, npc);
+        }
+
+        long day = DayOf(world, nowMs);
+        int hod = HourOfDay(world, nowMs);
+        if (!IsWorkday(world, catalog, level, day) || job.ShiftDay == day) return;
+        var (start, end) = Shift(world, level, day);
+        int leave = LeaveHour(world, npc, def, level, job.Employer);
+        if (catalog.Rules.AlarmLeadHours > 0 && hod == leave - catalog.Rules.AlarmLeadHours) Alarm(world, ctx, npc, level, nowMs);
+        if (npc.ControllerId is not null)
+        {
+            var ledger = world.CareersLedger();
+            if (hod == leave - catalog.Rules.NoticeLeadHours && catalog.Rules.NoticeLeadHours > 0)
+            {
+                Notify(world, ledger, catalog, nowMs, npc, "shift-soon", $"Hora do trabalho em {catalog.Rules.NoticeLeadHours} h: {level.Title}, às {level.StartHour:00}:00.", 0, "go");
+                world.CareersChanged();
+            }
+
+            if (catalog.Rules.FreeWillGoes && hod >= leave && hod <= level.StartHour && CriticalNeeds.FreeWill(world, npc)
+                && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && (hod >= level.StartHour || PlayerTasks.Of(world, npc) is null))
+                GoOnSite(world, npc);
+        }
+        else if (hod >= leave && nowMs < end && !OnPostNow(world, catalog, npc, job)) LeaveForPost(world, ctx, npc, level, hod, nowMs);
+
+        if (nowMs >= start && nowMs < end && OnPostNow(world, catalog, npc, job))
+        {
+            long arrive = Math.Clamp(npc.ActionStartedAtMs, start, nowMs);
+            double lateFraction = Math.Clamp((arrive - start) / (double)(end - start), 0, 1);
+            job.PendingScore = (int)Math.Round(Performance(world, npc, def, nowMs) * (1 - lateFraction));
+            job.ArriveMs = arrive;
+            job.WorkEndMs = end;
+            job.ShiftDay = day;
+            job.AwayAppliedMs = 0;
+            job.WorkedMs = 0;
+            job.OnPost = true;
+            AccrueOnSite(world, catalog, npc, job, level, nowMs, nowMs);
+            world.CareersChanged();
+            return;
+        }
+
+        if (nowMs >= Math.Max(start + catalog.Rules.GraceHours * (long)WorldMillis.PerHour, end - WorldMillis.PerHour) && nowMs < end) Absent(world, ctx, npc, nowMs); // o posto é a duas quadras: chegar tarde é atraso (tira do desempenho); falta é não aparecer no turno
+    }
+
+    /// <summary>#285: conta o trecho desde a última passada até <paramref name="upToMs"/> se o corpo estava no posto no começo dele (os efeitos e as pausas do nível vêm junto); fora do posto o trecho não conta.</summary>
+    private static void AccrueOnSite(WorldState world, CareerCatalog catalog, Npc npc, CareerJob job, CareerLevel level, long upToMs, long nowMs)
+    {
+        long from = Math.Max(job.AwayAppliedMs, job.ArriveMs);
+        if (upToMs > from)
+        {
+            if (job.OnPost)
+            {
+                job.WorkedMs += upToMs - from;
+                ApplyAway(world, npc, job, level, upToMs, nowMs);
+            }
+            else job.AwayAppliedMs = upToMs;
+        }
+
+        job.OnPost = OnPostNow(world, catalog, npc, job);
+        world.CareersChanged();
+    }
+
+    /// <summary>#285: o fim do horário do cargo no local: paga as horas contadas no posto, treina a habilidade por elas e avalia (o desempenho da chegada, na fração do turno cumprida).</summary>
+    private static void SettleOnSite(WorldState world, TickContext ctx, Npc npc, CareerJob job, CareerDef def, CareerLevel level, CareerCatalog catalog, long nowMs)
+    {
+        var ledger = world.CareersLedger();
+        double hours = job.WorkedMs / (double)WorldMillis.PerHour;
+        double span = Math.Max(1, job.WorkEndMs - job.ArriveMs) / (double)WorldMillis.PerHour;
+        int score = (int)Math.Round(job.PendingScore * Math.Clamp(hours / span, 0, 1));
+        long gross = (long)Math.Floor(level.WagePerHour * hours);
+        if (def.SkillId is { } skill && def.Performance.Practice > 0 && hours > 0) npc.GainSkill(new SkillType(skill), def.Performance.Practice * hours, 100);
+        job.ArriveMs = job.WorkEndMs = job.AwayAppliedMs = job.WorkedMs = 0;
+        job.OnPost = false;
+        job.PendingScore = 0;
+        job.Score = score;
+        job.Shifts++;
+        job.Absences = 0;
+        if (npc.ControlledAction == ActionType.Work) npc.SetControlledAction(ActionType.Idle);
+        Pay(world, ctx, npc, job, gross, nowMs);
+        Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.Title}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
+        Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
+        world.CareersChanged();
     }
 
     /// <summary>#278: a nota do humor para o turno, lida no instante (sem memória escondida: o que alimenta decisão ou é estado do mundo ou conta do momento).</summary>
@@ -439,6 +599,13 @@ public static class CareerWork
     private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs)
     {
         ledger.RemoveJob(npc.Id.Value);
+        if (catalog.Find(job.Career) is { OnSite: true } && npc.Employer is { } employer && employer.Value == job.Employer) // #285: demitido do posto no local, sai da equipe do prédio
+        {
+            world.FindWorkplace(employer)?.Fire(npc.Id);
+            npc.Fire();
+            if (npc.ControlledAction == ActionType.Work) npc.SetControlledAction(ActionType.Idle);
+        }
+
         Notify(world, ledger, catalog, nowMs, npc, "fired", text, 0, null);
         ctx.LogEvent(WorldEventKind.Fired, $"{npc.Id.Value}|{job.Employer}", sourceSystem: SourceSystem);
     }
@@ -510,6 +677,7 @@ public static class CareerWork
                 if (workplace.Closed || workplace.LocationType.Id != def.EmployerType) continue;
                 int used = ledger is null ? 0 : ledger.Jobs.Count(j => j.Employer == workplace.Id.Value);
                 if (used >= workplace.MaxVacancies || workplace.Treasury.Amount < entry.WagePerHour * entry.Hours * 3) continue;
+                if (def.OnSite && ledger is not null && ledger.Jobs.Exists(j => j.Employer == workplace.Id.Value && j.Career == def.Id)) continue; // #285: o posto no local é de uma pessoa (o comerciante do mercado): ocupado, não é vaga
                 double skill = def.SkillId is { } sid ? npc.Skills.Get(new SkillType(sid)) : 0;
                 if (skill < entry.MinSkill) continue;
                 list.Add(new Vacancy(def, workplace, workplace.MaxVacancies - used, entry, Math.Clamp(def.Search.BaseChance + def.Search.PerSkill * skill, 0, 1)));

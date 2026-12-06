@@ -63,7 +63,7 @@ public class Playtest16Tests
     {
         var run = Couple(body: true, 7, 275);
         var merchant = run.World.Npcs.Single(n => n.Name == "Seu Joaquim");
-        Assert.Null(run.World.Careers!.JobOf(merchant.Id.Value));
+        Assert.NotNull(LivingWorld.Simulation.Careers.CareerWork.OnSiteOf(run.World, merchant)); // #285: o turno dele agora é cargo no local, com as mesmas pausas do dado
         double lowest = 100;
         int shiftHours = 0;
         Measure(run, 12, world =>

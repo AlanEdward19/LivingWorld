@@ -147,6 +147,7 @@ public class Sandbox258Tests
         var (world, clock) = Load(r =>
         {
             r["AuthoredHouseholds"]!.AsArray().RemoveAt(1);
+            SandboxFixtures.DropOrphanStarts(r); // #285: o cargo do comerciante sai com ele
             r["Workplaces"]![0]!["MaxVacancies"] = 0; // o mercado sem quem o abasteça: nem o comerciante, nem o casal pegam a vaga
         });
         long food = Total(world, Food) + Total(world, Meal), water = Total(world, Water);

@@ -42,7 +42,7 @@ public class Careers263Tests
         var (world, _) = Load();
 
         var catalog = world.ObjectCatalog!.Careers!;
-        Assert.Equal(["escritorio", "ensino", "caixa", "vigia", "vendas"], catalog.Careers.Select(c => c.Id)); // #281: cada ofício com o seu turno (tarde, noite)
+        Assert.Equal(["escritorio", "ensino", "caixa", "vigia", "vendas", "comercio", "marcenaria"], catalog.Careers.Select(c => c.Id)); // #281: cada ofício com o seu turno (tarde, noite); #285: o comerciante e o marceneiro, no local
         Assert.Equal(["iptu", "agua", "luz"], catalog.Bills.Select(b => b.Id));
         var job = world.Careers!.JobOf(Rafael(world).Id.Value)!;
         Assert.Equal("escritorio", job.Career);
@@ -66,7 +66,8 @@ public class Careers263Tests
         Hours(world, clock, 11); // 19:00: passou do fim do turno (17:00) e da volta (17:40)
 
         Assert.False(CareerWork.IsAway(world, rafael));
-        long spent = world.Buildings.SelectMany(b => b.Edit?.Parcels ?? []).Sum(p => p.Paid + p.Fee); // #277: com a folga depois do turno o casal compra uma peça pelo plano (preço e entrega)
+        var home = world.FindHousehold(rafael.Household!.Value)!.Dwelling!.Value;
+        long spent = world.Buildings.Where(b => b.Id == home).SelectMany(b => b.Edit?.Parcels ?? []).Sum(p => p.Paid + p.Fee); // #285: só a casa do casal (o marceneiro, com salário, também compra); #277: com a folga depois do turno o casal compra uma peça pelo plano (preço e entrega)
         Assert.Equal(wallet + marinaWallet + 9 * 8, rafael.Wallet.Amount + Marina(world).Wallet.Amount + spent); // (o cônjuge pode ajudar a pagar: a moeda só passa de um para o outro) salário por hora × as 8 horas do turno, do dado
         Assert.Equal(employer - 72, world.Workplaces[1].Treasury.Amount); // quem paga é o empregador
         Assert.Equal(coins, Coins(world)); // a moeda só mudou de mão
@@ -206,7 +207,7 @@ public class Careers263Tests
         Assert.True(city.Treasury.Amount > 0, "alguma conta foi paga");
         Assert.Contains("bill-issued", seen);
         Assert.Contains("bill-paid", seen);
-        var water = world.Careers!.Bills.Single(b => b.Bill == "agua");
+        var water = world.Careers!.Bills.Single(b => b.Bill == "agua" && b.Household == Rafael(world).Household!.Value.Value);
         Assert.True(water.Paid >= 6, "a conta de água inclui o fixo do dado");
     }
 
@@ -220,7 +221,7 @@ public class Careers263Tests
 
         Hours(world, clock, 24 * 5);
 
-        var bill = world.Careers!.Bills.Single(b => b.Bill == "agua");
+        var bill = world.Careers!.Bills.Single(b => b.Bill == "agua" && b.Household == Rafael(world).Household!.Value.Value);
         Assert.True(bill.Cut);
         Assert.Equal(10_000, bill.Fee);
         Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-late");
@@ -241,7 +242,7 @@ public class Careers263Tests
         """));
         var marina = Marina(world);
         var city = world.ActiveCities().Single();
-        var state = world.Careers!.Bills.Single(b => b.Bill == "agua");
+        var state = world.Careers!.Bills.Single(b => b.Bill == "agua" && b.Household == Rafael(world).Household!.Value.Value);
         state.Open = 80;
         state.DueMs = world.CurrentDate.TotalMilliseconds - 1; // vencida
         state.Cut = true;

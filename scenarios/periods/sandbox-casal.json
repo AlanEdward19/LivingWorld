@@ -289,6 +289,7 @@
           "AgeYears": 52,
           "ProfessionId": 2,
           "Workplace": 0,
+          "Skills": { "3": 60 },
           "Personality": {
             "Extroversion": 58,
             "Agreeableness": 66,
@@ -314,6 +315,7 @@
           "AgeYears": 48,
           "ProfessionId": 3,
           "Workplace": 3,
+          "Skills": { "6": 60 },
           "Personality": {
             "Extroversion": 50,
             "Agreeableness": 62,
@@ -462,15 +464,7 @@
     "Buy": 2,
     "UsePower": 1
   },
-  "RoutineSlots": [
-    {
-      "ProfessionId": 2,
-      "Stage": "Adult",
-      "HourStart": 7,
-      "HourEnd": 15,
-      "Action": "Work"
-    }
-  ],
+  "RoutineSlots": [],
   "DefaultAction": "Idle",
   "EconomyEnabled": true,
   "InitialPantryPerMember": 400,
@@ -517,7 +511,7 @@
       "X": 14,
       "Y": 14,
       "Orientation": 180,
-      "MaxVacancies": 1,
+      "MaxVacancies": 2,
       "Treasury": 600,
       "Stock": { "1": 300, "2": 300 },
       "Prices": { "1": 5, "2": 3 }
@@ -547,7 +541,7 @@
       "X": 14,
       "Y": 10,
       "Orientation": 0,
-      "MaxVacancies": 1,
+      "MaxVacancies": 2,
       "Treasury": 300,
       "Stock": { "20": 1, "21": 0, "22": 3, "23": 1, "24": 2, "25": 1, "26": 1, "27": 1, "28": 1, "29": 1, "30": 1, "31": 1, "32": 1, "33": 3, "34": 2, "35": 2, "36": 2, "37": 1, "38": 2, "39": 3, "41": 1, "42": 1, "43": 1, "44": 1, "45": 1, "46": 1, "40": 60 },
       "Prices": {}
@@ -556,7 +550,9 @@
   "CareerStart": [
     { "Member": "Rafael", "Career": "escritorio", "Level": 0, "Employer": 1 },
     { "Member": "Marcos", "Career": "vigia", "Level": 0, "Employer": 1 },
-    { "Member": "Helena", "Career": "ensino", "Level": 0, "Employer": 2 }
+    { "Member": "Helena", "Career": "ensino", "Level": 0, "Employer": 2 },
+    { "Member": "Seu Joaquim", "Career": "comercio", "Level": 0, "Employer": 0 },
+    { "Member": "Seu Tomás", "Career": "marcenaria", "Level": 0, "Employer": 3 }
   ],
   "Cities": [
     {

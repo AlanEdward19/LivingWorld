@@ -133,11 +133,11 @@ public static class NpcWakeScheduler
         var date = world.CurrentDate;
         var stage = knownStage ?? world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
-        int hoursPerDay = date.Calendar.HoursPerDay;
-        int hour = date.Hour;
+        long hour = date.TotalHours;
 
-        int untilChange = RoutineBoundaries.HoursUntilChange(catalog, profession, stage, hour, hoursPerDay);
-        var upcoming = RoutineBoundaries.RoutineAt(catalog, profession, stage, (hour + untilChange) % hoursPerDay, hoursPerDay);
+        // #285: o horário do cargo no local é a rotina (sem cargo no local, a tabela de sempre)
+        int untilChange = LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, catalog, profession, stage, hour);
+        var upcoming = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + untilChange);
         // Quem já está a caminho da próxima ação da rotina não precisa sair mais cedo de novo: sem isto, um trajeto
         // maior que o tempo até a fronteira acordava o NPC a cada hora só para confirmar a mesma viagem (#152).
         bool alreadyHeadingThere = npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == upcoming;

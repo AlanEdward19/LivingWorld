@@ -24,7 +24,7 @@ public static class SandboxFixtures
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 2) households.RemoveAt(households.Count - 1); // e o marceneiro e os vizinhos (#272): só o casal e o comerciante ficam
         var starts = root["CareerStart"]!.AsArray();
-        foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena").ToList()) starts.Remove(start);
+        foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena" or "Seu Tomás").ToList()) starts.Remove(start); // #285: o marceneiro saiu junto com a loja
         var extends = root["CatalogExtends"]!.AsArray();
         foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
         return root;
