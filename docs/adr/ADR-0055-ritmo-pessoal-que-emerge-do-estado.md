@@ -1,0 +1,40 @@
+# ADR-0055: ritmo pessoal que emerge do estado da pessoa (emenda ao ADR-0054)
+
+- **Status**: Proposto (2026-12-06, rodada 17 da #246, issue #281; emenda ao ADR-0054)
+- **Data**: 2026-12-06
+- **Decisores**: dono do projeto (regra de 2026-12-06: "uma pessoa real tomaria esta decisão?"; hora fixa de relógio vira comportamento de roteiro); implementação por agente
+
+## Contexto
+O ADR-0054 pôs o plano do dia em dado, mas a hora de cada hábito ainda era uma janela do relógio (`habits[].from/to`), e a cama, o ócio e a visita seguiam outras janelas globais
+(`bedtime.fromHour/toHour`, `pastimes.from/to`, `visits.fromHour/toHour/untilHour`, `goals.checkHour`) mais as faixas de sono e convívio da rotina (`RoutineSlots`). Todo mundo
+dormia, comia e visitava nas mesmas horas; o vizinho de plantão noturno não existia. Ao mesmo tempo o horário do MUNDO (loja, empregador, turno) vinha de dois relógios globais
+(`applyOpenHour`/`applyCloseHour`, `delivery.openHour/closeHour`).
+
+## Decisão
+1. **Horário do mundo é do LUGAR** (dado, `Careers.places` por tipo de local, mais o turno e os dias de cada cargo). Candidatar-se, comprar e entregar respeitam o horário DAQUELE lugar
+   (`CareerWork.PlaceIsOpen/NextOpenMs`: vira a meia-noite, lista de dias; a madrugada pertence ao dia em que abriu). Os dois relógios globais saem.
+2. **O ritmo pessoal emerge do estado**, só com o bloco `DayPlan.rhythm` (sem ele, o mundo grande segue como antes). Entram: necessidades (sono, fome), **cronotipo** (traços da
+   personalidade mais um sorteio semeado, em minutos), **hábito aprendido** da própria história da pessoa (média móvel do acordar, da hora de deitar e de cada refeição), o **próximo
+   compromisso** (saída do turno), o que o **cônjuge** faz (deitar e acordar juntos, comer junto) e a **luz do motor** (nascer do sol, escuro).
+   - Acordar esperado = nascer do sol + `afterSunriseMin` + cronotipo + aprendido. Cada **janela de hábito** abre `afterWakeMin` depois do acordar REAL (`Rhythm.AnchorMs`).
+   - **Vai à cama** quando o sono cai abaixo da linha de agora (`Rhythm.BedLine`: base, escuro, cronotipo, cônjuge dormindo, hábito, costume, e 100 se o compromisso não deixa
+     tempo de descansar). **Levanta** pelo compromisso ou pelo acordar esperado (`Rhythm.WakeTargetMs`), quem trabalha à noite dorme de dia.
+   - O cônjuge que levanta acorda quem tem sono leve (`spouse.lightAbove`): pelo mesmo caminho do acordar por necessidade.
+3. **Costume social é pressão SUAVE, nunca portão**: "janta-se à noite" (`habit.custom`, `bed.custom`) puxa a janela e a linha da cama; "não se visita à noite" é `visits.custom.darkFactor`
+   (a chance cai no escuro, não zera). Nenhuma hora proíbe.
+4. **Estado canônico novo**: `Careers.Rhythms` (por pessoa: dormindo, último acordar e deitar, desvios aprendidos, deslocamento por refeição, pendente). Lista ordenada, salva e
+   carregada com o livro, no hash só quando preenchida (o mundo grande e os saves antigos não mudam). O aprendido só vale a partir do próximo acordar (`Pending` vira `Min` ao
+   acordar), então as janelas de um ciclo são constantes e refeitas depois de salvar e carregar dão o mesmo.
+5. **Sem retrocompatibilidade**: `bedtime.fromHour/toHour/sleepBelow`, `pastimes.from/to`, `visits.fromHour/toHour`, `retry.untilHour`, `goals.checkHour/windowHours`, `habits.from/to`,
+   `applyOpenHour/applyCloseHour` e `delivery.openHour/closeHour` são recusados pelo carregador com o caminho do campo (mundos antigos são descartáveis).
+
+## Consequências
+- Dois vizinhos de cronotipo e emprego diferentes têm dias visivelmente diferentes; o plantão noturno dorme de dia e come no ritmo dele; o casal ainda deita, acorda e come junto quando cabe.
+- Custo: `NextBedCheckMs` troca o despertar horário da cama por um cálculo fechado; a tarde livre passa a olhar a cada `checkMin` durante toda a vigília (medido no relatório da rodada).
+- **Mundo grande (C)**: o `BehaviorDecisionSystem` só troca a rotina de sono/convívio quando `Rhythm.Applies` (precisa do catálogo de necessidades e do bloco `rhythm`); os `RoutineSlots`
+  do mundo grande ficam como estão (sem mudar goldens). Levar o ritmo à vila grande é a etapa seguinte (plano em `.specs/features/fatia-jogavel/round-17.md`).
+- Horas que restam em código/dado e por quê (limites externos): ver `docs/domain/day-plan.md` (seção "O que ainda tem hora").
+
+## Alternativas descartadas
+- Manter as janelas e só "embaralhar" por pessoa: continua um relógio, só que mais espalhado.
+- Guardar a hora de cada refeição por dia no livro: crescimento sem teto; a média móvel por hábito basta.

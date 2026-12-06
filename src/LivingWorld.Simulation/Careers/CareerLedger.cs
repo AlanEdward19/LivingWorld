@@ -141,6 +141,33 @@ public sealed class HabitDone
     public long AtMs { get; set; }
 }
 
+/// <summary>#281: o ritmo de uma pessoa, aprendido do próprio histórico e canônico (alimenta a decisão: o acordar de hoje, a hora que ela costuma deitar). <see cref="Asleep"/>: dormia na última vez que o motor olhou; <see cref="WokeMs"/> e <see cref="SleptMs"/>: o último acordar e o último deitar
+/// observados (instantes do mundo); <see cref="WakeShiftMin"/>: quanto o acordar real se afasta do esperado (nascer do sol + cronotipo), média móvel; <see cref="BedMin"/>: a hora (minutos do dia) em que ela costuma deitar, média móvel circular, 0 até a primeira vez (<see cref="BedKnown"/>); <see cref="Meals"/>: por hábito, o desvio
+/// aprendido do começo da janela, em minutos (<c>Min</c> vale hoje; <c>Pending</c> é o que ela aprendeu hoje e vale desde o próximo acordar).</summary>
+public sealed class PersonRhythm
+{
+    public long Npc { get; set; }
+    public bool Asleep { get; set; }
+    public long WokeMs { get; set; }
+    public long SleptMs { get; set; }
+    public double WakeShiftMin { get; set; }
+    public double BedMin { get; set; }
+    public bool BedKnown { get; set; }
+    public List<MealShift>? Meals { get; set; }
+}
+
+/// <summary>#281: o desvio aprendido de um hábito de uma pessoa (minutos a mais ou a menos que o da janela do dado).</summary>
+public sealed class MealShift
+{
+    public string Habit { get; set; } = "";
+
+    /// <summary>O que vale no dia de hoje (não muda até o próximo acordar).</summary>
+    public double Min { get; set; }
+
+    /// <summary>O que a pessoa aprendeu hoje (vale a partir do próximo acordar).</summary>
+    public double Pending { get; set; }
+}
+
 /// <summary>#278: o domicílio que já fez a compra do plano do dia no dia <see cref="Day"/> (uma por domicílio por dia: o cônjuge não compra outra na segunda olhada). Um por domicílio, o último dia.</summary>
 public sealed class GoalBought
 {
@@ -202,6 +229,42 @@ public sealed class CareerLedger
     /// <summary>#279: o que cada casa está guardando dinheiro para comprar (um por domicílio, em ordem de domicílio). Nulo até o primeiro.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<GoalSaving>? GoalSavings { get; set; }
+
+    /// <summary>#281: o ritmo aprendido de cada pessoa (em ordem de pessoa). Nulo até a primeira. Canônico: o acordar de hoje e a hora que ela costuma deitar alimentam a decisão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PersonRhythm>? Rhythms { get; set; }
+
+    public PersonRhythm? RhythmOf(long npc)
+    {
+        var list = Rhythms;
+        if (list is null) return null;
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (list[mid].Npc == npc) return list[mid];
+            if (list[mid].Npc < npc) lo = mid + 1; else hi = mid - 1;
+        }
+
+        return null;
+    }
+
+    /// <summary>O ritmo da pessoa, criado na posição ordenada se ainda não há.</summary>
+    public PersonRhythm RhythmFor(long npc)
+    {
+        var list = Rhythms ??= [];
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (list[mid].Npc == npc) return list[mid];
+            if (list[mid].Npc < npc) lo = mid + 1; else hi = mid - 1;
+        }
+
+        var created = new PersonRhythm { Npc = npc };
+        list.Insert(lo, created);
+        return created;
+    }
 
     /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

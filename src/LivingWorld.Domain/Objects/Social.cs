@@ -44,16 +44,20 @@ public sealed record SocialRules(
 /// <c>CannotAnswer</c> (#280): os usos do catálogo (id de uso: <c>shower</c>, <c>toilet</c>...) em que ninguém atende a campainha; qualquer outra coisa (conversa, TV, sofá, louça) é interrompível: quem está ocupada com ela levanta e atende, o jogador (oferta) e o NPC pela mesma regra; o NPC ocupado interrompe o que fazia ao aceitar a visita.
 /// <c>PartnerAnswers</c> (#279): acabada a espera do jogador sem ele atender, quem mais está acordado em casa (o cônjuge) atende a porta em vez de o visitante ir embora sem resposta. <c>Texts</c>: as frases (<c>doorbell</c>, <c>receive</c>, <c>send</c>, <c>ring</c>, <c>entered</c>, <c>left</c>, <c>gaveUp</c>, <c>welcomedAt</c>, <c>turnedAt</c>, <c>noOne</c>), com <c>{actor}</c> (quem visita) e <c>{target}</c>.</summary>
 public sealed record VisitRules(
-    int FromHour, int ToHour, string Need, double NeedBelow, double MinMood, int CooldownHours, double MaxDistanceM, double AnswerReachM, int RingWaitMin, int AnswerSec, int StayMin, string StayInteraction,
+    string Need, double NeedBelow, double MinMood, int CooldownHours, double MaxDistanceM, double AnswerReachM, int RingWaitMin, int AnswerSec, int StayMin, string StayInteraction,
     SocialAccept Want, SocialAccept Welcome, SocialEffects Welcomed, SocialEffects FirstImpression, SocialEffects TurnedAway, SocialEffects Ignored,
     IReadOnlyDictionary<string, string> Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialEffects? Dismissed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRetry? Retry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PartnerAnswers = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CannotAnswer = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CannotAnswer = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitCustom? Custom = null);
+
+/// <summary>#281: o costume de visita como pressão suave (nunca portão): no escuro a vontade de ir vale <c>DarkFactor</c> (0 a 1) do que valeria de dia, e quem está com sono (o sono abaixo da linha de deitar) não sai. Quem quer, de verdade, ainda vai: o fator só multiplica a chance.</summary>
+public sealed record VisitCustom(double DarkFactor);
 
 /// <summary>#277: o vizinho com intenção persistente. Quem tocou e não foi atendido (ou foi recusado por um motivo passageiro) não "some": guarda a intenção e o porquê, tenta de novo <c>AfterMin</c> minutos depois (a cada
 /// vez que ninguém atende), no máximo <c>MaxTries</c> vezes no dia e sem passar de <c>UntilHour</c>; vencido o prazo desiste, lembrando o motivo por <c>MemoryHours</c> (o par não se visita de novo antes disso).</summary>
-public sealed record VisitRetry(int AfterMin, int MaxTries, int UntilHour, int MemoryHours, int MaxAgeHours = 24);
+public sealed record VisitRetry(int AfterMin, int MaxTries, int MemoryHours, int MaxAgeHours = 24);
 
 /// <summary>Uma categoria do menu (amigável, romântica, má...): <c>Name</c> é o que o jogador lê.</summary>
 public sealed record SocialCategory(string Id, string Name);

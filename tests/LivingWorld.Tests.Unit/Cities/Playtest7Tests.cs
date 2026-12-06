@@ -110,6 +110,7 @@ public class Playtest7Tests
             ["repeatHours"] = 3,
             ["freeWillDefault"] = true,
         };
+        root["DayPlan"] = new JsonObject(); // #281: a hora de deitar vem do `DayPlan.rhythm.bed`; sem o ritmo no dado ninguém vai à cama antes de o sono ficar crítico
     }
 
     [Theory]

@@ -22,9 +22,9 @@ public static class HomePlanLoader
             {
                 string at = $"{Root}.habits[{i}]";
                 if (ha[i] is not JsonObject h || !Text(h["id"], out var id) || id.Length is 0 or > 32 || !Text(h["name"], out var name) || name.Length is 0 or > 40
-                    || !Text(h["need"], out var need) || !knownNeed(need) || !Number(h["from"], out var from) || !Number(h["to"], out var to) || from is < 0 or > 24 || to is < 0 or > 24 || to <= from
+                    || !Text(h["need"], out var need) || !knownNeed(need) || !Number(h["afterWakeMin"], out var afterWake) || afterWake is < 0 or > 1440 || !Number(h["spanMin"], out var span) || span is < 10 or > 720
                     || !Number(h["below"], out var below) || below is < 0 or > 100)
-                    return Fail($"{at}: {{id (até 32), name (até 40), need (conhecida), from < to (horas 0 a 24), below 0-100}}");
+                    return Fail($"{at}: {{id (até 32), name (até 40), need (conhecida), afterWakeMin 0-1440 (depois do acordar), spanMin 10-720 (duração da janela), below 0-100}}");
                 if (habits.Any(x => x.Id == id)) return Fail($"{at}.id: '{id}' repetido");
                 double shift = 0, off = 0, together = 0, wait = 0, joinEarly = 0;
                 if (h["shiftMin"] is not null && (!Number(h["shiftMin"], out shift) || shift is < 0 or > 180)) return Fail($"{at}.shiftMin: minutos de 0 a 180");
@@ -34,7 +34,15 @@ public static class HomePlanLoader
                 if (h["waitMin"] is not null && (!Number(h["waitMin"], out wait) || wait is < 0 or > 180)) return Fail($"{at}.waitMin: minutos de 0 a 180");
                 var traits = Traits(h["traits"], $"{at}.traits", out var error);
                 if (error is not null) return Fail(error);
-                habits.Add(new PlanHabit(id, name, need, from, to, below, (int)shift, (int)off, traits, together, (int)wait, (int)joinEarly));
+                HabitCustom? custom = null;
+                if (h["custom"] is { } cuNode)
+                {
+                    if (cuNode is not JsonObject cu || !Number(cu["hour"], out var cuHour) || cuHour is < 0 or >= 24 || !Number(cu["pull"], out var cuPull) || cuPull is < 0 or > 1)
+                        return Fail($"{at}.custom: {{hour 0-24 (a hora do costume), pull 0-1 (o quanto puxa a janela)}}");
+                    custom = new HabitCustom(cuHour, cuPull);
+                }
+
+                habits.Add(new PlanHabit(id, name, need, afterWake, span, below, (int)shift, (int)off, traits, together, (int)wait, (int)joinEarly, custom));
             }
 
         double jitter = 0, habitRetry = 20, dayShare = 0.3333;
@@ -43,16 +51,6 @@ public static class HomePlanLoader
         double togetherWindow = 15;
         if (o["togetherWindowMin"] is not null && (!Number(o["togetherWindowMin"], out togetherWindow) || togetherWindow is < 1 or > 180)) return Fail($"{Root}.togetherWindowMin: minutos de 1 a 180 (quanto tempo depois de o cônjuge começar a refeição ainda se come junto)");
         if (o["dayJitterShare"] is not null && (!Number(o["dayJitterShare"], out dayShare) || dayShare is < 0 or > 1)) return Fail($"{Root}.dayJitterShare: fração de 0 a 1");
-
-        // #278 (virada do dia): a janela do hábito tem de caber no dia depois de todos os deslocamentos possíveis (traços, sorteio da pessoa e do dia, folga); assim "hoje" é sempre o dia certo e ninguém precisa olhar ontem ou amanhã
-        double daily = jitter * (1 + dayShare);
-        for (int i = 0; i < habits.Count; i++)
-        {
-            var hb = habits[i];
-            double spread = (hb.Traits?.Values.Sum(Math.Abs) ?? 0) * hb.ShiftMin + daily; // minutos, para os dois lados
-            if (hb.From - spread / 60.0 < 0 || hb.To + (spread + hb.DayOffMin) / 60.0 > 24)
-                return Fail($"{Root}.habits[{i}]: a janela {hb.From}..{hb.To} sai do dia com os deslocamentos (até {spread:F0} min para os dois lados e {hb.DayOffMin} min na folga): encolha shiftMin, traits, jitterMin ou dayOffMin");
-        }
 
         IReadOnlyList<string>? careDuring = null;
         if (o["careDuring"] is { } cd)
@@ -106,14 +104,25 @@ public static class HomePlanLoader
             }
         }
 
+        PlanRhythm? rhythm = null;
+        if (o["rhythm"] is { } rhNode)
+        {
+            var parsed = Rhythm(rhNode);
+            if (!parsed.IsSuccess) return Fail(parsed.Error!);
+            rhythm = parsed.Value;
+        }
+
+        if (rhythm is null && (habits.Count > 0 || o["goals"] is not null))
+            return Fail($"{Root}.rhythm: obrigatório com habits ou goals (#281): a janela do hábito e a hora das compras seguem o acordar da pessoa, não o relógio");
+
         PlanGoals? goals = null;
         if (o["goals"] is { } goNode)
         {
-            if (goNode is not JsonObject go || !Number(go["checkHour"], out var hour) || hour is < 0 or > 23 || !Number(go["reserve"], out var reserve) || reserve < 0 || go["items"] is not JsonArray ia)
-                return Fail($"{Root}.goals: {{checkHour 0-23, reserve >= 0 (a folga além das contas), items[]}}");
-            double help = 0, saveDays = 14, pending = 1, window = 2, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
+            if (goNode is not JsonObject go || !Number(go["reserve"], out var reserve) || reserve < 0 || go["items"] is not JsonArray ia)
+                return Fail($"{Root}.goals: {{reserve >= 0 (a folga além das contas), items[]}} (a hora das compras vem de rhythm.reviewAfterAwakeMin)");
+            double help = 0, saveDays = 14, pending = 1, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
             if (!Opt(go, "maxPending", 1, 10, ref pending, $"{Root}.goals.maxPending: de 1 a 10", out var e1)) return Fail(e1!);
-            if (!Opt(go, "windowHours", 1, 12, ref window, $"{Root}.goals.windowHours: de 1 a 12", out var e2)) return Fail(e2!);
+            if (go["checkHour"] is not null || go["windowHours"] is not null) return Fail($"{Root}.goals: checkHour/windowHours saíram (#281): a hora de rever vem de rhythm.reviewAfterAwakeMin");
             if (!Opt(go, "recheckMin", 1, 240, ref recheck, $"{Root}.goals.recheckMin: minutos de 1 a 240", out var e3)) return Fail(e3!);
             if (!Opt(go, "shopRecheckMin", 1, 720, ref shopRecheck, $"{Root}.goals.shopRecheckMin: minutos de 1 a 720", out var e4)) return Fail(e4!);
             if (!Opt(go, "placeMin", 1, 240, ref place, $"{Root}.goals.placeMin: minutos de 1 a 240", out var e5)) return Fail(e5!);
@@ -145,14 +154,15 @@ public static class HomePlanLoader
                 items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room, save));
             }
 
-            goals = new PlanGoals((int)hour, reserve, (int)pending, items, (int)window, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays);
+            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays);
         }
 
         PlanPastimes? pastimes = null;
         if (o["pastimes"] is { } paNode)
         {
-            if (paNode is not JsonObject pa || !Number(pa["checkMin"], out var pcheck) || pcheck is < 1 or > 720 || !Number(pa["from"], out var pfrom) || !Number(pa["to"], out var pto) || pfrom is < 0 or > 24 || pto is < 0 or > 24 || pto <= pfrom || pa["items"] is not JsonArray pia)
-                return Fail($"{Root}.pastimes: {{checkMin 1-720, from < to (horas 0 a 24), items[]}}");
+            if (paNode is not JsonObject pa || !Number(pa["checkMin"], out var pcheck) || pcheck is < 1 or > 720 || pa["items"] is not JsonArray pia)
+                return Fail($"{Root}.pastimes: {{checkMin 1-720, items[]}} (sem janela de horas: #281)");
+            if (pa["from"] is not null || pa["to"] is not null) return Fail($"{Root}.pastimes: from/to saíram (#281): a tarde livre vale a quem está desperto, em casa e sem sono pedindo cama");
             double slack = 120, applyAfter = 1, pastimeAge = 16;
             if (!Opt(pa, "leaveSlackMin", 0, 720, ref slack, $"{Root}.pastimes.leaveSlackMin: minutos de 0 a 720", out var pe1)) return Fail(pe1!);
             if (!Opt(pa, "minAgeYears", 0, 120, ref pastimeAge, $"{Root}.pastimes.minAgeYears: anos de 0 a 120", out var pe2)) return Fail(pe2!);
@@ -186,7 +196,7 @@ public static class HomePlanLoader
                 pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once));
             }
 
-            pastimes = new PlanPastimes((int)pcheck, pfrom, pto, pitems, (int)slack, applyAfter > 0, (int)pastimeAge);
+            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge);
         }
 
         Dictionary<string, string>? texts = null;
@@ -199,7 +209,45 @@ public static class HomePlanLoader
                 else texts[key] = phrase;
         }
 
-        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts, pastimes, marks.Count == 0 ? null : marks, (int)togetherWindow, wake));
+        return Result<NeedPlan?>.Ok(new NeedPlan(habits, (int)jitter, anticipate, goals, careDuring, (int)habitRetry, dayShare, texts, pastimes, marks.Count == 0 ? null : marks, (int)togetherWindow, wake, rhythm));
+    }
+
+    private static Result<PlanRhythm> RhythmFail(string error) => Result<PlanRhythm>.Fail(error);
+
+    /// <summary>#281: o bloco <c>DayPlan.rhythm</c> (cronotipo, acordar, aprendizado, cama, cônjuge): cada número com o caminho e a faixa no erro.</summary>
+    private static Result<PlanRhythm> Rhythm(JsonNode node)
+    {
+        string at = $"{Root}.rhythm";
+        if (node is not JsonObject r) return RhythmFail($"{at}: precisa ser um objeto");
+        double Get(JsonObject o, string key, double min, double max, double fallback, out string? fail)
+        {
+            fail = null;
+            if (o[key] is null) return fallback;
+            if (!Number(o[key], out var v) || v < min || v > max) { fail = $"{at}.{key}: de {min} a {max}"; return fallback; }
+            return v;
+        }
+
+        var chrono = r["chrono"] as JsonObject ?? new JsonObject();
+        var traits = Traits(chrono["traits"], $"{at}.chrono.traits", out var error) ?? [];
+        if (error is not null) return RhythmFail(error);
+        double spread = Get(chrono, "spreadMin", 0, 600, 0, out var f1), draw = Get(chrono, "drawMin", 0, 600, 0, out var f2);
+        double afterSunrise = Get(r, "afterSunriseMin", 0, 600, 60, out var f3), fallback = Get(r, "fallbackSunriseHour", 0, 12, 6, out var f4);
+        double share = Get(r, "learnShare", 0, 1, 0.2, out var f5), maxLearn = Get(r, "maxLearnMin", 0, 600, 180, out var f6), cycle = Get(r, "maxCycleHours", 6, 48, 30, out var f7);
+        double review = Get(r, "reviewAfterAwakeMin", 0, 1440, 600, out var f8);
+        foreach (var f in new[] { f1, f2, f3, f4, f5, f6, f7, f8 }) if (f is not null) return RhythmFail(f);
+        if (r["bed"] is not JsonObject b) return RhythmFail($"{at}.bed: {{line, darkPts, chronoPts, spousePts, habitPts, habitRampMin, customPts, custom{{hour, spanMin}}, needMarginMin, prepMin, neverAbove}}");
+        double line = Get(b, "line", 0, 100, 40, out var g1), dark = Get(b, "darkPts", 0, 100, 0, out var g2), chronoPts = Get(b, "chronoPts", -100, 100, 0, out var g3), spouse = Get(b, "spousePts", 0, 100, 0, out var g4);
+        double habit = Get(b, "habitPts", 0, 100, 0, out var g5), ramp = Get(b, "habitRampMin", 1, 720, 90, out var g6), customPts = Get(b, "customPts", 0, 100, 0, out var g7), margin = Get(b, "needMarginMin", 0, 600, 30, out var g8);
+        double prep = Get(b, "prepMin", 0, 600, 0, out var g9), never = Get(b, "neverAbove", 1, 100, 90, out var g10);
+        double awakePts = Get(b, "awakePts", 0, 100, 0, out var g11), awakeFrom = Get(b, "awakeFromMin", 0, 2880, 900, out var g12), awakeRamp = Get(b, "awakeRampMin", 1, 1440, 240, out var g13);
+        foreach (var f in new[] { g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13 }) if (f is not null) return RhythmFail(f);
+        var cb = b["custom"] as JsonObject ?? new JsonObject();
+        double cHour = Get(cb, "hour", 0, 24, 22, out var h1), cSpan = Get(cb, "spanMin", 1, 720, 120, out var h2);
+        if (h1 is not null || h2 is not null) return RhythmFail(h1 ?? h2!);
+        double light = 60;
+        if (r["spouse"] is JsonObject sp) { light = Get(sp, "lightAbove", 0, 100, 60, out var s1); if (s1 is not null) return RhythmFail(s1); }
+        return Result<PlanRhythm>.Ok(new PlanRhythm(traits, spread, draw, afterSunrise, fallback, share, maxLearn, cycle,
+            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanSpouse(light), (int)review));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>

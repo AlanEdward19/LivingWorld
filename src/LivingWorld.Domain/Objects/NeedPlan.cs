@@ -18,7 +18,8 @@ public sealed record NeedPlan(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanPastimes? Pastimes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PlanMark>? Marks = null,
     int TogetherWindowMin = 15,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanWake? Wake = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanWake? Wake = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanRhythm? Rhythm = null);
 
 /// <summary>#280: quem acorda descansado antes da hora de se levantar (o sono cheio às 03:40, a rotina manda dormir até as 06:00). Antes, a rotina o mandava de volta à cama toda vez que o sono caía 1 ponto, e o corpo
 /// virava Dormir/Parado a cada 10 minutos. Aqui a pessoa decide pelo estado: <c>ReBedBelow</c>: acordada, só volta a se deitar se o sono caiu abaixo disto (cansaço de verdade, não 0,5 ponto); <c>DozeWithinMin</c>: ao
@@ -33,9 +34,9 @@ public sealed record PlanWake(
 /// ligam a marca naquela casa; <c>ClearOnUse</c>: os que a desligam. O <c>when</c> dos passatempos a lê pela cláusula <c>mark</c> (<c>min</c> 1 ligada, <c>max</c> 0 desligada).</summary>
 public sealed record PlanMark(string Id, IReadOnlyList<string> SetOnUse, IReadOnlyList<string> ClearOnUse);
 
-/// <summary>#279 (P1.3): o que fazer com a tarde livre. Na janela <c>From</c>..<c>To</c> (horas), a cada <c>CheckMin</c> minutos, a pessoa em casa, à toa, com o corpo livre e sem turno nas próximas <c>LeaveSlackMin</c>
+/// <summary>#279 (P1.3): o que fazer com a tarde livre. Sem janela de relógio (#281): quem está acordado, descansado o bastante para não ir à cama, a cada <c>CheckMin</c> minutos, a pessoa em casa, à toa, com o corpo livre e sem turno nas próximas <c>LeaveSlackMin</c>
 /// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador).</summary>
-public sealed record PlanPastimes(int CheckMin, double From, double To, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16);
+public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16);
 
 /// <summary>Um passatempo: o uso <c>Use</c> (id de uso do catálogo de objetos) vale quando o <c>When</c> vale; o peso é <c>Weight</c> mais <c>PerDeficit</c> por ponto que falta à necessidade <c>Need</c> (a diversão baixa pesa a TV).
 /// <c>Kind</c> (#279, P1-e: um só ranking): <c>use</c> (o padrão: o uso de um móvel da casa), <c>talk</c> (puxar conversa com quem está ao alcance, pela iniciativa social do catálogo) ou <c>visit</c> (ir à casa de um vizinho, pela
@@ -46,14 +47,19 @@ public sealed record PlanPastime(
     string Kind = "use", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OncePerDay = false);
 
-/// <summary>Um hábito do dia: na janela <c>From</c>..<c>To</c> (horas, fracionárias) a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> e <b>ainda não cumpriu o hábito hoje</b> (o livro lembra "já almocei hoje";
+/// <summary>Um hábito do dia (#281: a hora vem da PESSOA, não do relógio): a janela abre <c>AfterWakeMin</c> minutos depois de a pessoa acordar (o acordar real dela, <see cref="PlanRhythm"/>) e dura <c>SpanMin</c>; o que ela aprendeu do próprio histórico
+/// (quando costuma comer) e o costume social (<c>Custom</c>: uma hora que puxa, de leve) a deslocam. Dentro da janela a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> e <b>ainda não cumpriu o hábito hoje</b> (o livro lembra "já almocei hoje";
 /// o nível já diz se acabou de comer, mas não se a fome volta antes do fim da janela). A janela se desloca por pessoa (<c>Traits</c>: peso de cada traço × (traço−50)/50 × <c>ShiftMin</c> minutos; mais um sorteio semeado de até
 /// <c>JitterMin</c> do plano) e no dia de folga (<c>DayOffMin</c> a mais). <c>Together</c>: com o cônjuge em casa que acabou de cumprir o mesmo hábito, a pessoa o acompanha até esse nível a mais (comer junto); <c>WaitMin</c>:
 /// espera até tantos minutos o cônjuge em casa cuja janela do mesmo hábito abre logo (esperar o outro). <c>JoinEarlyMin</c> (#279): quem vê o cônjuge começar a refeição se junta mesmo com a janela própria ainda fechada, até tantos minutos antes dela (os dois começam juntos). <c>Name</c> é o que o diário diz.</summary>
 public sealed record PlanHabit(
-    string Id, string Name, string Need, double From, double To, double Below, int ShiftMin = 0, int DayOffMin = 0,
+    string Id, string Name, string Need, double AfterWakeMin, double SpanMin, double Below, int ShiftMin = 0, int DayOffMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
-    double Together = 0, int WaitMin = 0, int JoinEarlyMin = 0);
+    double Together = 0, int WaitMin = 0, int JoinEarlyMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HabitCustom? Custom = null);
+
+/// <summary>#281: o costume social de um hábito ("janta-se à noite"): a janela da pessoa é puxada <c>Pull</c> (0 a 1) do caminho até a hora <c>Hour</c> do costume que lhe fica mais perto. Pressão suave: a pessoa que acordou às 15h ainda janta tarde.</summary>
+public sealed record HabitCustom(double Hour, double Pull);
 
 /// <summary>Antecipação por projeção: até <c>LeadMin</c> minutos antes de sair para o turno a pessoa pergunta, para cada necessidade de <c>Margin</c>, "vou ficar N horas fora: chego à volta com pelo menos esse nível?". O que cai
 /// no turno (a queda da necessidade, o que o cargo dá por hora e as pausas do cargo) vem do dado; a margem é o nível mínimo que a pessoa aceita na volta. Quem projeta abaixo da margem atende a necessidade já, na fila, a mais abaixo primeiro.
@@ -64,13 +70,13 @@ public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, dou
     [JsonIgnore] public KeyValuePair<string, double>[] Ordered { get; } = [.. Margin.OrderBy(m => m.Key, StringComparer.Ordinal)];
 }
 
-/// <summary>Metas de gasto: a cada <c>CheckHour</c> (hora do dia, por <c>WindowHours</c> horas, em casa, de quem tem <c>MinAgeYears</c>) a pessoa pesa os desejos de <c>Items</c>. Compra pelo mesmo caminho do jogador (a loja, a
+/// <summary>Metas de gasto: na primeira calma do dia em casa (#281: desperta há <c>ReviewAfterAwakeMin</c> minutos, sem sono nem compromisso perto; não há hora do relógio) a pessoa de <c>MinAgeYears</c> pesa os desejos de <c>Items</c>. Compra pelo mesmo caminho do jogador (a loja, a
 /// entrega, o lugar na casa): a moeda sai da carteira para o caixa da loja. Só gasta o que passa da <b>reserva</b> mais o preço: a reserva são as contas abertas da casa (com multa) e as que o livro emite nos próximos
 /// <c>BillsAheadDays</c> dias, mais a folga <c>Reserve</c>. No máximo <c>MaxPending</c> pedidos a caminho por casa (e um sorteio por casa, meta e dia). Os minutos de olhar de novo: <c>RecheckMin</c> (não estava em casa na primeira
 /// vez), <c>ShopRecheckMin</c> (pedido na loja), <c>PlaceMin</c> (pedido no depósito) e <c>PlaceRetryMin</c> (o móvel velho está em uso). <c>TraitScale</c>: pontos de chance por peso de traço.</summary>
 public sealed record PlanGoals(
-    int CheckHour, double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items,
-    int WindowHours = 2, int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14);
+    double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items,
+    int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14);
 
 /// <summary>Um desejo de compra: o móvel <c>Buy</c> (id do catálogo de compra) que a pessoa quer quando <c>When</c> vale e que o sorteio semeado de hoje deixa (<c>Chance</c> % mais o que os <c>Traits</c> pesam).
 /// <c>Replaces</c>: o móvel velho que sai (vendido à loja) quando o novo é posto. <c>Gift</c>: id de uma interação social cujos efeitos o parceiro sente quando ganha a peça (presente). <c>Save</c> (#279): se o desejo vale mas o dinheiro não chega, a casa passa a guardar para ele (as outras compras respeitam a meta até <c>SaveDays</c>). <c>Reason</c> é o motivo dito
@@ -88,3 +94,22 @@ public sealed record PlanGoal(
 /// que vira desejo: ficou exausto, entediado, o cômodo feio) e <c>unemployed</c>/<c>employed</c>.</summary>
 public sealed record PlanClause(
     string Kind, string Id = "", double? Below = null, double? Above = null, int? Max = null, int? Min = null);
+
+/// <summary>#281 (ADR-0055, emenda do ADR-0054): o ritmo pessoal emerge do estado da pessoa, não de um relógio. <c>Chronotype</c>: o traço madrugador/noturno (peso por traço da personalidade e um sorteio fixo da pessoa, em minutos; mais tarde = positivo);
+/// <c>AfterSunriseMin</c>: o acordar de quem não tem compromisso nem hábito, depois do nascer do sol do motor (<c>FallbackSunriseHour</c> sem o tempo); <c>LearnShare</c>/<c>MaxLearnMin</c>: quanto cada dia pesa no hábito aprendido (média móvel do que a pessoa de fato fez) e o desvio máximo; <c>MaxCycleHours</c>: um acordar
+/// mais velho que isto não é mais o dia de hoje; <c>Bed</c>: o cansaço, o escuro, o cônjuge e o compromisso que mandam deitar; <c>Spouse</c>: o cônjuge que levanta acorda quem dorme de sono leve; <c>Goals</c>: quando olhar as compras (depois de quanto tempo quieto em casa).</summary>
+public sealed record PlanRhythm(
+    IReadOnlyDictionary<string, double> ChronoTraits, double ChronoSpreadMin, double ChronoDrawMin, double AfterSunriseMin, double FallbackSunriseHour,
+    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanSpouse Spouse, int ReviewAfterAwakeMin = 600);
+
+/// <summary>Quando deitar (#281): a pessoa vai à cama quando o sono cai abaixo da <c>Line</c> de agora: a base mais <c>DarkPts</c> no escuro (luz do motor), o cronotipo (<c>ChronoPts</c> por <c>ChronoSpreadMin</c> de adianto), <c>SpousePts</c> se o cônjuge em casa já dorme,
+/// <c>HabitPts</c> perto da hora que ela costuma deitar (aprendida; rampa de <c>HabitRampMin</c>), <c>CustomPts</c> do costume (<see cref="PlanCustom"/>: pressão suave, nunca portão), e a linha vira 100 se, deitando agora, não descansaria antes de sair para o compromisso
+/// (<c>NeedMarginMin</c> de folga, mais <c>PrepMin</c>). Não deita com o sono acima de <c>NeverAbove</c>. <c>AwakePts</c>: o cansaço de ficar de pé, que cresce em rampa de <c>AwakeRampMin</c> depois de <c>AwakeFromMin</c> minutos desde o acordar real (quem passa a noite em pé acaba na cama mesmo sem sono medido).</summary>
+public sealed record PlanBed(
+    double Line, double DarkPts, double ChronoPts, double SpousePts, double HabitPts, int HabitRampMin, double CustomPts, PlanCustom Custom, int NeedMarginMin, int PrepMin, double NeverAbove, double AwakePts = 0, int AwakeFromMin = 900, int AwakeRampMin = 240);
+
+/// <summary>Costume social como pressão suave (#281): <c>Hour</c> é a hora do dia que o costume prefere; o efeito cresce em rampa de <c>SpanMin</c> minutos até ela e fica nela. Nunca é um portão: é um peso que soma ao que o corpo já diz.</summary>
+public sealed record PlanCustom(double Hour, int SpanMin);
+
+/// <summary>#281: o cônjuge que levanta acorda quem dorme de sono leve (o sono acima de <c>LightAbove</c>); quem o corpo ainda pede não acorda.</summary>
+public sealed record PlanSpouse(double LightAbove);

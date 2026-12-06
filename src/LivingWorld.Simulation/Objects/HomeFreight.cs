@@ -396,7 +396,7 @@ public static class HomeFreight
             long fee = d.Fee + d.PerKg * (long)Math.Ceiling(Heft(haul, p).Kg);
             if (npc.Wallet.Amount < fee) return HomeCommands.Refuse($"falta dinheiro: a entrega custa {fee}, você tem {npc.Wallet.Amount}");
             long travel = TravelMs(world, haul, path.Count);
-            long depart = NextDeparture(world, haul, Math.Max(Math.Max(now + d.PrepMin * MinuteMs, p.ReadyAtMs), CourierFree(world, courier)));
+            long depart = NextDeparture(world, shop, Math.Max(Math.Max(now + d.PrepMin * MinuteMs, p.ReadyAtMs), CourierFree(world, courier)));
             long due = depart + travel;
             string when = $"{courier.Name} entrega {Name(catalog, p.Id)} por {fee}: chega {LivingWorld.Simulation.Careers.CareerWork.When(world, due)}";
             if (!commit) return HomeCommands.Ok(fee, 0, when);
@@ -447,16 +447,9 @@ public static class HomeFreight
         return PlayerWalk.Route(world, walker, 0, from, to, At);
     }
 
-    /// <summary>O primeiro instante a partir de <paramref name="at"/> dentro do horário de entrega (hora do dia, em dado).</summary>
-    public static long NextDeparture(WorldState world, HomeHaul haul, long at)
-    {
-        long day = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
-        long today = Math.DivRem(at, day, out long inDay) * day;
-        long hour = inDay / WorldMillis.PerHour;
-        if (hour < haul.Delivery.OpenHour) return today + haul.Delivery.OpenHour * (long)WorldMillis.PerHour;
-        if (hour >= haul.Delivery.CloseHour) return today + day + haul.Delivery.OpenHour * (long)WorldMillis.PerHour;
-        return at;
-    }
+    /// <summary>O primeiro instante a partir de <paramref name="at"/> em que a loja <paramref name="shop"/> despacha (#281: o horário e os dias do tipo de lugar dela, em <c>Careers.places</c>; sem horário no dado, a qualquer hora).</summary>
+    public static long NextDeparture(WorldState world, Workplace shop, long at) =>
+        LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is { } catalog ? LivingWorld.Simulation.Careers.CareerWork.NextOpenMs(world, catalog, shop.LocationType.Id, at) : at;
 
     // ---------------- depósito ----------------
 

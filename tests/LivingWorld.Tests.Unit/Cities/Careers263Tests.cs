@@ -42,7 +42,7 @@ public class Careers263Tests
         var (world, _) = Load();
 
         var catalog = world.ObjectCatalog!.Careers!;
-        Assert.Equal(["escritorio", "ensino"], catalog.Careers.Select(c => c.Id));
+        Assert.Equal(["escritorio", "ensino", "caixa", "vigia", "vendas"], catalog.Careers.Select(c => c.Id)); // #281: cada ofício com o seu turno (tarde, noite)
         Assert.Equal(["iptu", "agua", "luz"], catalog.Bills.Select(b => b.Id));
         var job = world.Careers!.JobOf(Rafael(world).Id.Value)!;
         Assert.Equal("escritorio", job.Career);

@@ -24,8 +24,8 @@ public class Round16Tests
         Measure(run, 5, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
-            long day = now / (24L * WorldMillis.PerHour);
-            var (from, to) = HomePlan.Window(w, run.Marina, plan, dinner, day);
+            var (from, to) = HomePlan.Window(w, run.Marina, plan, dinner, now);
+            long day = HomePlan.WindowDay(w, (from, to));
             if (now % (5 * 60_000L) != 0 || now >= from || now < from - dinner.JoinEarlyMin * 60_000L + 60_000L || !BothHome(w, run.Marina, run.Rafael)) return;
             if (w.Careers!.HabitDoneOf(run.Marina.Id.Value, "dinner") is { } mine && mine.Day == day) return;
             if (w.Careers.HabitDoneOf(run.Rafael.Id.Value, "dinner") is { } his && his.Day == day) return;
@@ -138,7 +138,7 @@ public class Round16Tests
         var (world, marina) = (run.World, run.Marina);
         long now = world.CurrentDate.TotalMilliseconds;
         var shift = HomePlan.NextCommitment(world, marina, now)!.Value;
-        long own = shift.Leave - 150 * 60_000L, slot = RestedWake.UsualWakeMs(world, marina, now)!.Value;
+        long own = shift.Leave - 150 * 60_000L, slot = Rhythm.WakeTargetMs(world, marina, now);
         Assert.True(own < slot, "o ajuste põe o compromisso antes do fim da faixa");
         long before = own - 10 * 60_000L, after = own + 10 * 60_000L;
         Assert.True(HomeTending.IsDarkAt(world, after), "ainda é escuro depois da hora dela: só a hora dela a levanta");
@@ -154,8 +154,8 @@ public class Round16Tests
         var run = Couple(body: false, startHour: 3, seed: 279);
         var (world, marina) = (run.World, run.Marina);
         long now = world.CurrentDate.TotalMilliseconds;
-        long sunrise = HomeTending.NextSunriseMs(world, now)!.Value, slot = RestedWake.UsualWakeMs(world, marina, now)!.Value;
-        Assert.True(sunrise < slot, "nesta época o sol nasce antes do fim da faixa de sono da rotina");
+        long sunrise = HomeTending.NextSunriseMs(world, now)!.Value, slot = Rhythm.WakeTargetMs(world, marina, now);
+        Assert.True(sunrise < slot, "nesta época o sol nasce antes do acordar esperado dela (ritmo)");
         Assert.False(HomeTending.IsDarkAt(world, sunrise));
         Assert.True(HomeTending.IsDarkAt(world, sunrise - 1));
         Assert.Equal(sunrise, RestedWake.DozeUntilMs(world, marina, sunrise - 20 * 60_000L)); // dormita até o sol, não até a faixa

@@ -115,8 +115,14 @@ public static class SocialLoader
         if (o["texts"] is JsonObject t)
             foreach (var (key, value) in t)
                 if (value is JsonValue v && v.TryGetValue(out string? text) && text is not null) texts[key] = text;
-        int from = (int)Opt(o["fromHour"], 10), to = (int)Opt(o["toHour"], 20);
-        if (from is < 0 or > 23 || to is < 0 or > 24) return Result<VisitRules>.Fail($"{at}: fromHour e toHour entre 0 e 24");
+        if (o["fromHour"] is not null || o["toHour"] is not null) return Result<VisitRules>.Fail($"{at}: fromHour/toHour saíram (#281): não há janela de horas; o costume de não visitar à noite é `custom.darkFactor`");
+        VisitCustom? visitCustom = null;
+        if (o["custom"] is JsonObject vc)
+        {
+            double dark = Opt(vc["darkFactor"], -1);
+            if (dark is < 0 or > 1) return Result<VisitRules>.Fail($"{at}.custom.darkFactor: de 0 a 1 (a chance de visita no escuro, multiplicada)");
+            visitCustom = new VisitCustom(dark);
+        }
         SocialEffects? dismissed = null;
         if (o["dismissed"] is not null)
         {
@@ -128,9 +134,9 @@ public static class SocialLoader
         VisitRetry? retry = null;
         if (o["retry"] is JsonObject ro)
         {
-            int after = (int)Opt(ro["afterMin"], 90), tries = (int)Opt(ro["maxTries"], 3), until = (int)Opt(ro["untilHour"], 20), memory = (int)Opt(ro["memoryHours"], 24), maxAge = (int)Opt(ro["maxAgeHours"], 24);
-            if (after is < 5 or > 720 || tries is < 1 or > 10 || until is < 0 or > 24 || memory is < 1 or > 240 || maxAge is < 1 or > 240) return Result<VisitRules>.Fail($"{at}.retry: afterMin 5-720, maxTries 1-10, untilHour 0-24, memoryHours 1-240, maxAgeHours 1-240");
-            retry = new VisitRetry(after, tries, until, memory, maxAge);
+            int after = (int)Opt(ro["afterMin"], 90), tries = (int)Opt(ro["maxTries"], 3), memory = (int)Opt(ro["memoryHours"], 24), maxAge = (int)Opt(ro["maxAgeHours"], 24);
+            if (after is < 5 or > 720 || tries is < 1 or > 10 || memory is < 1 or > 240 || maxAge is < 1 or > 240) return Result<VisitRules>.Fail($"{at}.retry: afterMin 5-720, maxTries 1-10, memoryHours 1-240, maxAgeHours 1-240");
+            retry = new VisitRetry(after, tries, memory, maxAge);
         }
 
         List<string>? cannot = null;
@@ -145,9 +151,9 @@ public static class SocialLoader
             }
         }
 
-        return Result<VisitRules>.Ok(new VisitRules(from, to, need, Opt(o["needBelow"], 75), Opt(o["minMood"], 0), Math.Max(0, (int)Opt(o["cooldownHours"], 20)),
+        return Result<VisitRules>.Ok(new VisitRules(need, Opt(o["needBelow"], 75), Opt(o["minMood"], 0), Math.Max(0, (int)Opt(o["cooldownHours"], 20)),
             Math.Clamp(Opt(o["maxDistanceM"], 45), 1, 500), Math.Clamp(Opt(o["answerReachM"], 12), 1, 100), Math.Clamp((int)Opt(o["ringWaitMin"], 4), 1, 60), Math.Clamp((int)Opt(o["answerSec"], 12), 1, 600),
-            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry, o["partnerAnswers"] is JsonValue pa && pa.TryGetValue(out bool partner) && partner, cannot));
+            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry, o["partnerAnswers"] is JsonValue pa && pa.TryGetValue(out bool partner) && partner, cannot, visitCustom));
     }
 
     private static Result<SocialRules> ParseRules(JsonNode? node, Func<string, bool> knownNeed)

@@ -109,7 +109,7 @@ public class Visits272Tests
             Assert.Null(npc.ControllerId);
         }
 
-        Assert.Equal("escritorio", world.Careers!.JobOf(Who(world, "Marcos").Id.Value)!.Career);
+        Assert.Equal("vigia", world.Careers!.JobOf(Who(world, "Marcos").Id.Value)!.Career);
         Assert.Equal("ensino", world.Careers.JobOf(Who(world, "Helena").Id.Value)!.Career);
         Assert.Null(world.Careers.JobOf(Who(world, "Dona Lúcia").Id.Value)); // aposentada: vive em casa
         Assert.Equal(Who(world, "Helena").Spouse, Who(world, "Marcos").Id);

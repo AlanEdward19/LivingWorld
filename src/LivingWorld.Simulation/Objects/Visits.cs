@@ -83,17 +83,16 @@ public static class Visits
 
     // ---------------- decidir ----------------
 
-    /// <summary>Quem ninguém conduz, à toa em casa, com a necessidade de companhia abaixo do limite do dado, na janela de horas, humor bom e sem ter visto o vizinho há <c>cooldownHours</c>, sorteia pela chance <c>want</c>
+    /// <summary>Quem ninguém conduz, à toa em casa, com a necessidade de companhia abaixo do limite do dado, sem sono pedindo cama, humor bom e sem ter visto o vizinho há <c>cooldownHours</c>, sorteia pela chance <c>want</c>
     /// de ir à casa do vizinho mais convidativo (o de maior chance) que tem alguém em casa. Só no passo fino (a caminhada é em ms). Verdadeiro se saiu.</summary>
     public static bool TryDecide(WorldState world, TickContext ctx, Npc npc)
     {
         if (RulesOf(world) is not { } rules || !world.FineTime || npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !npc.IsAlive || SocialInteractions.CatalogOf(world) is not { } catalog) return false;
         long now = world.CurrentDate.TotalMilliseconds;
-        int hour = (int)(now / WorldMillis.PerHour % world.Calendar.HoursPerDay);
-        if (hour < rules.FromHour || hour >= rules.ToHour || !Awake(world, npc, catalog) || npc.CurrentAction == ActionType.Travel) return false;
+        if (!Awake(world, npc, catalog) || npc.CurrentAction == ActionType.Travel || Rhythm.WantsBed(world, npc, now)) return false; // #281: sem janela de horas: quem tem sono pedindo cama não visita; o escuro só pesa na chance (costume, abaixo)
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } mine || !InHome(world, npc, dwelling)) return false;
         if (world.FindBuilding(dwelling) is not { Position: not null } mineBuilding || PlayerGround.DoorOf(mineBuilding) is not { } mineDoor) return false;
-        var retry = rules.Retry is { } rr ? RetryDue(world, npc, rr, now, hour) : null; // #277: a intenção de ontem à tarde (ninguém atendeu) ainda vale: tenta de novo sem esperar a vontade voltar
+        var retry = rules.Retry is { } rr ? RetryDue(world, npc, rr, now) : null; // #277: a intenção de ontem à tarde (ninguém atendeu) ainda vale: tenta de novo sem esperar a vontade voltar
         if (retry is null && (HomeLife.Value(world, npc, rules.Need, now) ?? 100) >= rules.NeedBelow || SocialInteractions.Mood(world, catalog, npc, now).Score < rules.MinMood) return false;
 
         Household? bestHome = null;
@@ -111,6 +110,7 @@ public static class Visits
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
         }
 
+        if (rules.Custom is { } custom && HomeTending.IsDarkAt(world, now)) bestChance *= custom.DarkFactor; // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: de noite a chance cai, não zera
         if (bestHome is null || bestHost is null || bestChance <= 0) return false;
         if (bestChance < 100 && ctx.OneShot($"visit-go-{npc.Id.Value}-{now}").NextDouble() * 100.0 >= bestChance) return false;
         if (npc.BodyTask is { Auto: true }) ObjectUsage.YieldAuto(world, ctx, npc); // #279: quem decide ir ver o vizinho larga o passatempo (a TV, o sofá) que fazia por vontade própria
@@ -124,13 +124,12 @@ public static class Visits
     internal static long? RetryAtMs(WorldState world, Npc npc, long nowMs)
     {
         if (RulesOf(world) is not { Retry: { } rr } || world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
-        long day = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
         foreach (var i in list)
         {
             if (i.Visitor != npc.Id.Value || i.GaveUpMs != 0) continue;
             if (i.Tries >= rr.MaxTries || nowMs - i.FirstMs > rr.MaxAgeHours * (long)WorldMillis.PerHour) return null; // vencida: não acorda ninguém por ela (quem a larga é o RetryDue, quando alguém olhar)
             long at = Math.Max(i.LastMs + rr.AfterMin * 60_000L, nowMs);
-            return at % day / WorldMillis.PerHour >= rr.UntilHour ? null : at; // passou da hora de tentar hoje: o dia seguinte abre a janela do passatempo, que já acorda
+            return at;
         }
 
         return null;
@@ -138,7 +137,7 @@ public static class Visits
 
     /// <summary>#279 (P1-e): a pessoa tem uma intenção de visita que já pode tentar de novo (passou <c>AfterMin</c>)? Uma intenção já decidida vale mais que um passatempo: o plano a atende antes de sortear.</summary>
     internal static bool RetryIsDue(WorldState world, Npc npc, long now) =>
-        RulesOf(world) is { Retry: { } rr } && RetryDue(world, npc, rr, now, (int)(now / WorldMillis.PerHour % world.Calendar.HoursPerDay)) is not null;
+        RulesOf(world) is { Retry: { } rr } && RetryDue(world, npc, rr, now) is not null;
 
     public static VisitIntent? IntentOf(WorldState world, long visitor, long homeId)
     {
@@ -153,7 +152,7 @@ public static class Visits
         rules.Retry is { } r && host.Household is { } hh && IntentOf(world, npc.Id.Value, hh.Value) is { GaveUpMs: > 0 } i && now - i.GaveUpMs < r.MemoryHours * (long)WorldMillis.PerHour;
 
     /// <summary>A intenção ativa de <paramref name="npc"/> que já pode tentar de novo (passou <c>AfterMin</c> da última). Vencida (tentativas, hora, ou um dia) vira desistência com o motivo; o que desistiu há mais que a memória sai do livro.</summary>
-    internal static VisitIntent? RetryDue(WorldState world, Npc npc, VisitRetry rule, long now, int hour)
+    internal static VisitIntent? RetryDue(WorldState world, Npc npc, VisitRetry rule, long now)
     {
         Prune(world);
         if (world.Careers?.VisitIntents is not { Count: > 0 } list) return null;
@@ -167,7 +166,7 @@ public static class Visits
         foreach (var i in list)
         {
             if (i.Visitor != npc.Id.Value || i.GaveUpMs > 0) continue;
-            if (i.Tries >= rule.MaxTries || hour >= rule.UntilHour || now - i.FirstMs > rule.MaxAgeHours * (long)WorldMillis.PerHour) { GaveUpFor(world, npc, i, now); return null; }
+            if (i.Tries >= rule.MaxTries || now - i.FirstMs > rule.MaxAgeHours * (long)WorldMillis.PerHour) { GaveUpFor(world, npc, i, now); return null; }
             return now - i.LastMs >= rule.AfterMin * 60_000L ? i : null;
         }
 

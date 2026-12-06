@@ -81,12 +81,12 @@ public class DayPlanDeterminismTests
         var (world, rafael) = (run.World, run.Rafael);
         var plan = HomePlan.Of(world)!;
         var dinner = plan.Habits.Single(h => h.Id == "dinner");
-        var before = HomePlan.Window(world, rafael, plan, dinner, 1);
+        var before = HomePlan.Window(world, rafael, plan, dinner, 36L * WorldMillis.PerHour);
         var p = rafael.Personality;
         rafael.ImprintPersonality(p with { Extroversion = p.Extroversion >= 50 ? 0 : 100 }); // a infância acaba e o ambiente muda a pessoa (ConcludeRearing/ImprintPersonality)
-        var after = HomePlan.Window(world, rafael, plan, dinner, 1);
+        var after = HomePlan.Window(world, rafael, plan, dinner, 36L * WorldMillis.PerHour);
         Assert.NotEqual(before, after);
-        Assert.Equal(HomePlan.Window(world, rafael, plan, dinner, 1), after);
+        Assert.Equal(HomePlan.Window(world, rafael, plan, dinner, 36L * WorldMillis.PerHour), after);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public class DayPlanDeterminismTests
         world.CareersLedger().VisitIntents = [new VisitIntent { Visitor = marina.Id.Value, Host = run.Rafael.Id.Value, HomeId = run.Rafael.Household!.Value.Value, FromHome = marina.Household!.Value.Value, FirstMs = 0, LastMs = 0, Tries = 3, Why = "x", GaveUpMs = 1 }];
         world.CareersChanged();
         string cached = Hash(world);
-        Visits.RetryDue(world, marina, rules.Retry!, now, 10);
+        Visits.RetryDue(world, marina, rules.Retry!, now);
         Assert.Null(world.Careers!.VisitIntents);
         Assert.Equal(Hash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world))), Hash(world)); // o hash em cache relê o livro
         Assert.NotEqual(cached, Hash(world));

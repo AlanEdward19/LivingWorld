@@ -68,16 +68,8 @@ public static class CriticalNeeds
         return list;
     }
 
-    /// <summary>#270: a hora de deitar do dado (<c>Bedtime</c>) é agora? A janela pode virar a meia-noite.</summary>
-    /// <summary>#275: é hora de deitar (dado) e o sono já está abaixo do nível do dado: quem ninguém conduz não troca a cama por conversa ou passeio.</summary>
-    public static bool ShouldBeInBed(WorldState world, Npc npc, long ms) =>
-        RulesOf(world)?.Bedtime is { } bed && InBedtime(world, bed, ms) && (HomeLife.Value(world, npc, "sleep", ms) ?? 100) < bed.SleepBelow;
-
-    private static bool InBedtime(WorldState world, NeedBedtime bed, long ms)
-    {
-        int hod = (int)(ms / WorldMillis.PerHour % world.Calendar.HoursPerDay);
-        return bed.FromHour <= bed.ToHour ? hod >= bed.FromHour && hod < bed.ToHour : hod >= bed.FromHour || hod < bed.ToHour;
-    }
+    /// <summary>#281: a pessoa quer a cama agora? O sono abaixo da linha de agora (<see cref="Rhythm.BedLine"/>: escuro, cronotipo, cônjuge dormindo, hábito, costume, compromisso), sem hora do relógio. Quem ninguém conduz não troca a cama por conversa ou passeio.</summary>
+    public static bool ShouldBeInBed(WorldState world, Npc npc, long ms) => Rhythm.WantsBed(world, npc, ms);
 
     /// <summary>Quando olhar de novo: o instante em que a necessidade que ainda cai cruza o limiar; já cruzou, de hora em hora (a autonomia tenta de novo se não achou como); a hora de deitar (#270) também
     /// acorda. <c>long.MaxValue</c>: nada.</summary>
@@ -95,18 +87,7 @@ public static class CriticalNeeds
             if (at < next) next = at;
         }
 
-        if (rules.Bedtime is { } bed)
-        {
-            long at = nowMs + WorldMillis.PerHour; // dentro da janela: de hora em hora; fora, na hora em que ela abre
-            if (!InBedtime(world, bed, nowMs))
-            {
-                long dayMs = (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
-                at = nowMs / dayMs * dayMs + bed.FromHour * (long)WorldMillis.PerHour;
-                if (at <= nowMs) at += dayMs;
-            }
-
-            if (at < next) next = at;
-        }
+        if (Rhythm.NextBedCheckMs(world, npc, nowMs, (int)(RetryMs(rules) / 60_000L)) is var bedAt && bedAt < next) next = bedAt; // #281: a cama acorda quando o sono cruza a linha possível, não numa hora do relógio
 
         return next;
     }
@@ -237,7 +218,7 @@ public static class CriticalNeeds
         else if (queue is { Count: > 0 }) npc.SetUseQueue(queue);
 
         Say(world, npc, catalog, nowMs, $"{npc.GivenName} interrompeu {label} para cuidar de si: {care}.");
-        if (it.BackToSleep && rules.Bedtime is { } bed && InBedtime(world, bed, nowMs) && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < bed.SleepBelow
+        if (it.BackToSleep && Rhythm.WantsBed(world, npc, nowMs)
             && need != "sleep" && npc.CurrentAction != ActionType.Sleep)
             ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: true);
         return true;
@@ -369,13 +350,12 @@ public static class CriticalNeeds
         if (HomePlan.Of(world) is not null && FreeWill(world, npc)) HomePlan.Goals(world, ctx, npc, nowMs);
 
         // #277: a ceia de quem ninguém conduz: na hora de deitar, o que o dado manda atender antes da cama (`bedtime.before`) e é de sempre (fome, sede) se atende aqui; o vaso e o banho já passam pelo TryCare do motor, e o corpo conduzido tem o seu bloco abaixo
-        if (started == 0 && !tell && npc.CurrentAction != ActionType.Sleep && rules.Bedtime is { Before: { } supperLines } supperBed && InBedtime(world, supperBed, nowMs)
-            && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < supperBed.SleepBelow)
+        if (started == 0 && !tell && npc.CurrentAction != ActionType.Sleep && rules.Bedtime is { Before: { } supperLines } && Rhythm.WantsBed(world, npc, nowMs))
             foreach (var (id, level) in supperLines.Where(kv => NeedIds.IsBuiltin(kv.Key)).OrderBy(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) - kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal))
                 if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) < level && ObjectUsage.TryCritical(world, ctx, npc, id) is not null) { started++; break; }
 
         // #273: acordado de madrugada pela necessidade, depois do cuidado volta a dormir (na fila, o sono por último)
-        if (tell && started > 0 && woke && rules.Interrupt is { BackToSleep: true } && rules.Bedtime is { } wakeBed && InBedtime(world, wakeBed, nowMs)
+        if (tell && started > 0 && woke && rules.Interrupt is { BackToSleep: true } && Rhythm.WantsBed(world, npc, nowMs)
             && critical.All(c => c.Id != "sleep") && ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: true) is not null) { }
 
         // playtest 7: sem crítica, o corpo livre já procura o que está abaixo da faixa "seek" (dado), antes do crítico: come, vai ao vaso, toma banho a tempo, não só no limite.
@@ -420,8 +400,7 @@ public static class CriticalNeeds
 
         // #270: a hora de deitar (dado): o corpo livre vai à cama pela rotina da noite, sem esperar o sono ficar crítico
         // #271: antes de deitar passa pelo que o dado manda (bedtime.before: vaso, banho) se está abaixo do nível, na fila, e o sono por último
-        if (tell && started == 0 && rules.Bedtime is { } bed && InBedtime(world, bed, nowMs) && npc.CurrentAction != ActionType.Sleep
-            && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < bed.SleepBelow)
+        if (tell && started == 0 && rules.Bedtime is { } bed && Rhythm.WantsBed(world, npc, nowMs) && npc.CurrentAction != ActionType.Sleep)
         {
             int before = 0;
             if (bed.Before is { } beforeBed)

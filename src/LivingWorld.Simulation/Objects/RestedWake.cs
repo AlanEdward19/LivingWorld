@@ -22,24 +22,10 @@ internal static class RestedWake
         return npc.CurrentAction != ActionType.Sleep && Rules(world) is { } wake ? Math.Min(rested, wake.ReBedBelow) : rested;
     }
 
-    /// <summary>O instante (ms) em que a rotina tira a pessoa da faixa de sono que cobre <paramref name="atMs"/>: a hora de se levantar. Nulo se a rotina não é de sono nessa hora (ou é de sono o dia todo).</summary>
-    public static long? UsualWakeMs(WorldState world, Npc npc, long atMs)
-    {
-        var date = world.CurrentDate;
-        int hpd = date.Calendar.HoursPerDay;
-        var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
-        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
-        int hour = (int)(atMs / WorldMillis.PerHour % hpd);
-        var catalog = world.ActionCatalog;
-        if (RoutineBoundaries.RoutineAt(catalog, profession, stage, hour, hpd) != ActionType.Sleep) return null;
-        int until = RoutineBoundaries.HoursUntilChange(catalog, profession, stage, hour, hpd);
-        return until >= hpd ? null : (atMs / WorldMillis.PerHour + until) * WorldMillis.PerHour;
-    }
-
-    /// <summary>A hora de levantar DESTA pessoa: o compromisso dela (a saída do próximo turno menos <c>prepMin</c>) quando vem antes do fim da faixa de sono da rotina; a faixa é só o fallback suave de quem não tem compromisso.</summary>
+    /// <summary>A hora de levantar DESTA pessoa (#281): o compromisso dela (a saída do próximo turno menos <c>prepMin</c>) quando vem antes do acordar esperado dela (<see cref="Rhythm.WakeTargetMs"/>: luz do dia, cronotipo e o ritmo que ela aprendeu); não há faixa de sono fixa da rotina.</summary>
     private static long? OwnWakeMs(WorldState world, Npc npc, long atMs, PlanWake wake)
     {
-        long? slot = UsualWakeMs(world, npc, atMs);
+        long? slot = Rhythm.Applies(world, npc) ? Rhythm.WakeTargetMs(world, npc, atMs) : null;
         if (slot is null || wake.PrepMin <= 0 || HomePlan.NextCommitment(world, npc, atMs) is not { } shift) return slot;
         long own = shift.Leave - wake.PrepMin * 60_000L;
         return own < slot ? own : slot; // se a hora dela já passou (descansou depois), `own <= atMs`: levanta já, não volta para a faixa da rotina

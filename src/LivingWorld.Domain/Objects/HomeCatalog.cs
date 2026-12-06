@@ -76,5 +76,5 @@ public sealed record HomeHands(double MaxKg, double MaxLiters, int SlowPercent, 
 /// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) são só do desenho; o cliente cabe o modelo nessa pegada e o motor não a lê.</summary>
 public sealed record HomeVehicle(string Id, string Name, double TrunkKg, double TrunkLiters, double Mps, string Color = "9aa5b1", IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null);
 
-/// <summary>A entrega pela loja: <c>Fee</c> fixa mais <c>PerKg</c> por quilo; sai entre <c>OpenHour</c> e <c>CloseHour</c> (hora do dia do mundo), <c>PrepMin</c> depois do pedido; o entregador anda a <c>Mps</c> (m/s) carregando.</summary>
-public sealed record HomeDelivery(long Fee, long PerKg, int OpenHour, int CloseHour, int PrepMin, double Mps);
+/// <summary>A entrega pela loja: <c>Fee</c> fixa mais <c>PerKg</c> por quilo; sai no horário da própria loja (#281: <c>Careers.places</c> do tipo de local dela, não mais um horário único), <c>PrepMin</c> depois do pedido; o entregador anda a <c>Mps</c> (m/s) carregando.</summary>
+public sealed record HomeDelivery(long Fee, long PerKg, int PrepMin, double Mps);

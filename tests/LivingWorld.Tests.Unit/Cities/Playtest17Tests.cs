@@ -144,7 +144,8 @@ public class Playtest17Tests
         Assert.False(run.World.Careers!.SearchOf(run.Marina.Id.Value) is { Out: true });
         Assert.True(searchedAt > 0 && hiredAt > 0, "procurou e foi contratada");
         long hourOfDay = hiredAt % (24L * WorldMillis.PerHour) / WorldMillis.PerHour;
-        Assert.InRange(hourOfDay, rules.ApplyOpenHour, rules.ApplyCloseHour - 1);
+        var employerHours = CareerWork.CatalogOf(run.World)!.PlaceOf(CareerWork.CatalogOf(run.World)!.Find(run.World.Careers!.JobOf(run.Marina.Id.Value)!.Career)!.EmployerType)!; // #281: o horário é o do empregador dela
+        Assert.InRange(hourOfDay, employerHours.OpenHour, employerHours.CloseHour - 1);
         Assert.True(hiredAt - searchedAt >= 5 * 60_000L, "a ida ao empregador leva tempo: não é contratada na hora de ler o jornal");
     }
 

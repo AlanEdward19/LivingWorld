@@ -362,15 +362,15 @@
           "Spouse": 0,
           "Skills": { "1": 16 },
           "Personality": {
-            "Extroversion": 52,
+            "Extroversion": 56,
             "Agreeableness": 60,
-            "Conscientiousness": 70,
+            "Conscientiousness": 38,
             "EmotionalStability": 64,
             "Openness": 48,
             "Ambition": 58,
             "Loyalty": 66,
             "Altruism": 48,
-            "Impulsivity": 32,
+            "Impulsivity": 64,
             "RiskAversion": 56
           }
         }
@@ -469,55 +469,6 @@
       "HourStart": 7,
       "HourEnd": 15,
       "Action": "Work"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Adult",
-      "HourStart": 18,
-      "HourEnd": 20,
-      "Action": "Socialize"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Adult",
-      "HourStart": 22,
-      "HourEnd": 23,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Adult",
-      "HourStart": 0,
-      "HourEnd": 5,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Child",
-      "HourStart": 20,
-      "HourEnd": 23,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Child",
-      "HourStart": 0,
-      "HourEnd": 6,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Elder",
-      "HourStart": 21,
-      "HourEnd": 23,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Elder",
-      "HourStart": 0,
-      "HourEnd": 6,
-      "Action": "Sleep"
     }
   ],
   "DefaultAction": "Idle",
@@ -604,7 +555,7 @@
   ],
   "CareerStart": [
     { "Member": "Rafael", "Career": "escritorio", "Level": 0, "Employer": 1 },
-    { "Member": "Marcos", "Career": "escritorio", "Level": 0, "Employer": 1 },
+    { "Member": "Marcos", "Career": "vigia", "Level": 0, "Employer": 1 },
     { "Member": "Helena", "Career": "ensino", "Level": 0, "Employer": 2 }
   ],
   "Cities": [

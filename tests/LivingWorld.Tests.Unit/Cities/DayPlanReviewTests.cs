@@ -204,7 +204,7 @@ public class DayPlanReviewTests
     // --- a janela do hábito nunca sai do dia ---
 
     [Fact]
-    public void A_habit_window_that_would_leave_the_day_with_the_shifts_is_refused_by_the_loader_and_the_shipped_ones_stay_inside_it()
+    public void A_habit_window_that_does_not_follow_the_wake_is_refused_by_the_loader_and_the_shipped_ones_stay_in_order_inside_one_waking_day()
     {
         var all = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
         string? Error(Action<JsonObject> edit)
@@ -216,18 +216,25 @@ public class DayPlanReviewTests
         }
 
         Assert.Null(Error(_ => { }));
-        Assert.Contains("sai do dia", Error(p => { p["habits"]![0]!["from"] = 0.2; p["habits"]![0]!["to"] = 3.0; })); // desloca para antes da meia-noite
-        Assert.Contains("sai do dia", Error(p => { p["habits"]![0]!["from"] = 21.0; p["habits"]![0]!["to"] = 23.9; })); // e para depois dela
+        Assert.Contains("afterWakeMin", Error(p => p["habits"]![0]!["afterWakeMin"] = 5000.0)); // a janela é depois do acordar, não uma hora do relógio (#281)
+        Assert.Contains("afterWakeMin", Error(p => { p["habits"]![0]!.AsObject().Remove("afterWakeMin"); p["habits"]![0]!["from"] = 6.5; p["habits"]![0]!["to"] = 9.5; })); // o relógio antigo não vale mais
+        Assert.Contains("rhythm", Error(p => p.Remove("rhythm"))); // sem o ritmo da pessoa não há de onde vir o acordar
 
         var run = Couple(body: false, startHour: 5, seed: 277);
         var plan = HomePlan.Of(run.World)!;
         foreach (var npc in new[] { run.Marina, run.Rafael })
             for (long day = 0; day < 14; day++)
-                foreach (var habit in plan.Habits)
+            {
+                long noon = day * DayMs + 12 * Hour;
+                var windows = plan.Habits.Select(h => HomePlan.Window(run.World, npc, plan, h, noon)).ToList();
+                for (int i = 0; i < windows.Count; i++)
                 {
-                    var (from, to) = HomePlan.Window(run.World, npc, plan, habit, day);
-                    Assert.True(from >= day * DayMs && to <= (day + 1) * DayMs && from < to, $"{npc.Name} {habit.Id} dia {day}");
+                    Assert.True(windows[i].To - windows[i].From == (long)(plan.Habits[i].SpanMin * 60_000), $"{npc.Name} {plan.Habits[i].Id} dia {day}: a duração é a do dado");
+                    if (i > 0) Assert.True(windows[i].From > windows[i - 1].From, $"{npc.Name} dia {day}: as refeições vêm em ordem");
                 }
+
+                Assert.True(windows[^1].To - windows[0].From <= 18 * Hour, $"{npc.Name} dia {day}: o dia de vigília cabe em 18 h");
+            }
     }
 
     // --- o livro de hábitos ---
@@ -259,8 +266,8 @@ public class DayPlanReviewTests
         var (world, marina) = (run.World, run.Marina);
         var plan = HomePlan.Of(world)!;
         var lunch = plan.Habits.Single(h => h.Id == "lunch");
-        long day = world.CurrentDate.TotalMilliseconds / DayMs;
-        var (from, to) = HomePlan.Window(world, marina, plan, lunch, day);
+        var (from, to) = HomePlan.Window(world, marina, plan, lunch, world.CurrentDate.TotalMilliseconds);
+        long day = HomePlan.WindowDay(world, (from, to));
         long now = (from + to) / 2;
         Assert.Null(world.Careers?.HabitDoneOf(marina.Id.Value, "lunch"));
         HomePlan.NoteServed(world, marina, "hunger", now); // o ponto único: quem serve a necessidade (comer, pausa do turno, ordem do jogador, caminho do mundo) chama isto

@@ -59,7 +59,41 @@ public static class CareerLoader
 
         var plain = ParsePlainShift(block["plainShift"], KnownNeed);
         if (!plain.IsSuccess) return Fail(plain.Error!);
-        return careers.Count == 0 && bills.Count == 0 ? Result<CareerCatalog?>.Ok(null) : Result<CareerCatalog?>.Ok(new CareerCatalog(rules.Value!, careers, bills, plain.Value));
+        var places = ParsePlaces(block["places"], rules.Value!.WeekDays, careers);
+        if (!places.IsSuccess) return Fail(places.Error!);
+        return careers.Count == 0 && bills.Count == 0 ? Result<CareerCatalog?>.Ok(null) : Result<CareerCatalog?>.Ok(new CareerCatalog(rules.Value!, careers, bills, plain.Value, places.Value));
+    }
+
+    /// <summary>#281: <c>Careers.places</c> = [{locationType, name, openHour 0-23, closeHour 0-24, days?}]: o horário de atendimento de cada tipo de lugar (empregador ou loja). <c>closeHour</c> menor que <c>openHour</c> atravessa a meia-noite (o lugar que só abre à noite). Sem a lista, tudo está sempre aberto.</summary>
+    private static Result<IReadOnlyList<PlaceHours>?> ParsePlaces(JsonNode? node, int weekDays, List<CareerDef> careers)
+    {
+        if (node is null) return Result<IReadOnlyList<PlaceHours>?>.Ok(null);
+        if (node is not JsonArray list) return Result<IReadOnlyList<PlaceHours>?>.Fail("Careers.places: precisa ser uma lista");
+        var places = new List<PlaceHours>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            string at = $"Careers.places[{i}]";
+            if (list[i] is not JsonObject o || !Number(o["locationType"], out var type) || type < 0 || type != Math.Floor(type)) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.locationType: id do tipo de local");
+            if (!Text(o["name"], out var name) || name.Length is 0 or > 32) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.name: texto de 1 a 32 caracteres");
+            if (!Number(o["openHour"], out var open) || open is < 0 or > 23 || open != Math.Floor(open) || !Number(o["closeHour"], out var close) || close is < 0 or > 24 || close != Math.Floor(close) || close == open)
+                return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}: {{openHour 0 a 23, closeHour 0 a 24 diferente de openHour (menor que openHour atravessa a meia-noite)}}");
+            if (places.Any(p => p.LocationType == (int)type)) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.locationType: {type} duplicado");
+            List<int>? days = null;
+            if (o["days"] is not null)
+            {
+                if (o["days"] is not JsonArray da || da.Count == 0) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.days: lista de dias da semana");
+                days = [];
+                foreach (var d in da)
+                {
+                    if (!Number(d, out var dv) || dv < 0 || dv >= weekDays || dv != Math.Floor(dv)) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.days: dias de 0 a {weekDays - 1}");
+                    days.Add((int)dv);
+                }
+            }
+
+            places.Add(new PlaceHours((int)type, name, (int)open, (int)close, days));
+        }
+
+        return Result<IReadOnlyList<PlaceHours>?>.Ok(places);
     }
 
     /// <summary>#279: <c>Careers.plainShift</c> = {awayEffects:[{need, perHour}], breaks:[{name, afterHours, gains:[{need, amount}]}]}: o turno de quem trabalha sem carreira. Ausente: nulo (o turno comum não dá nada, como antes).</summary>
@@ -111,8 +145,8 @@ public static class CareerLoader
 
         int week = Int("weekDays", d.WeekDays, 1, 14, out var e1), lead = Int("noticeLeadHours", d.NoticeLeadHours, 0, 12, out var e2), grace = Int("graceHours", d.GraceHours, 0, 12, out var e3),
             fire = Int("absencesToFire", d.AbsencesToFire, 1, 30, out var e4), billHour = Int("billHour", d.BillHour, 0, 23, out var e5), keep = Int("noticeKeep", d.NoticeKeep, 4, 400, out var e6),
-            valid = Int("searchValidHours", d.SearchValidHours, 1, 720, out var e7), open = Int("applyOpenHour", d.ApplyOpenHour, 0, 23, out var e8), close = Int("applyCloseHour", d.ApplyCloseHour, 1, 24, out var e9);
-        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7, e8, e9 }) if (error is not null) return Result<CareerRules>.Fail(error);
+            valid = Int("searchValidHours", d.SearchValidHours, 1, 720, out var e7);
+        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7 }) if (error is not null) return Result<CareerRules>.Fail(error);
         double idle = d.IdleSearchPerDay;
         if (o["idleSearchPerDay"] is not null && (!Number(o["idleSearchPerDay"], out idle) || idle is < 0 or > 1)) return Result<CareerRules>.Fail("Careers.rules.idleSearchPerDay: número de 0 a 1");
         List<string>? names = null;
@@ -130,7 +164,6 @@ public static class CareerLoader
         bool atEmployer = o["applyAtEmployer"] is JsonValue av && av.TryGetValue(out bool ab) && ab;
         double reach = d.ApplyReachM;
         if (o["applyReachM"] is not null && (!Number(o["applyReachM"], out reach) || reach is < 1 or > 200)) return Result<CareerRules>.Fail("Careers.rules.applyReachM: metros de 1 a 200");
-        if (close <= open) return Result<CareerRules>.Fail("Careers.rules.applyCloseHour: depois de applyOpenHour");
         List<string>? stop = null; // #267: os tipos de aviso que pedem tempo normal
         if (o["stopKinds"] is not null)
         {
@@ -168,7 +201,7 @@ public static class CareerLoader
         double minWork = d.MinWorkAgeYears, maxWork = d.MaxWorkAgeYears; // #279: a idade de trabalhar é do dado (quem procura vaga, se candidata e é contratado pelo livro)
         if (o["minWorkAgeYears"] is not null && (!Number(o["minWorkAgeYears"], out minWork) || minWork is < 0 or > 100)) return Result<CareerRules>.Fail("Careers.rules.minWorkAgeYears: de 0 a 100");
         if (o["maxWorkAgeYears"] is not null && (!Number(o["maxWorkAgeYears"], out maxWork) || maxWork < minWork || maxWork > 200)) return Result<CareerRules>.Fail("Careers.rules.maxWorkAgeYears: de minWorkAgeYears a 200");
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, open, close, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork));
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork));
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)
