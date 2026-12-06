@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
@@ -247,5 +248,29 @@ public class Playtest17Tests
         double piece = 20 / 60.0; // só os 20 min desde a hora cheia, e a pausa de 2 h (em start+2h = now-50min... antes da hora cheia: não repete)
         Assert.Equal(Math.Abs(plain.AwayEffects.Single(e => e.Need == "social").PerHour * piece), Math.Abs(HomeLife.Value(world, who, "social", now)!.Value - social), 6); // pagou os 20 min desde a hora cheia (sem o conserto: nada)
         Assert.True(HomeLife.Value(world, who, "bladder", now)!.Value > bladder - 5 * piece); // sem pausa repetida: a que caiu antes da hora cheia já foi paga na hora cheia
+    }
+    // --- P2: o passatempo só cede a um comando que vale ---
+
+    [Fact]
+    public void A_refused_command_does_not_pull_the_body_out_of_the_pastime_it_chose()
+    {
+        var run = Couple(body: true, 15, 275);
+        var world = run.World;
+        var house = world.FindBuilding(world.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value)!;
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!).ToList();
+        int sofa = pieces.FindIndex(p => p.Id == "sofa"), shower = pieces.FindIndex(p => p.Id == "shower");
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        Assert.True(ObjectUsage.Begin(world, ctx, run.Marina, house.Id.Value, sofa, "relax").IsSuccess);
+        run.Marina.SetBodyTask(run.Marina.BodyTask! with { Auto = true });
+        var home = world.FindHousehold(run.Marina.Household!.Value)!;
+        long water = home.Stock.GetValueOrDefault(new ResourceType(2));
+        if (water > 0) home.Withdraw(new ResourceType(2), water); // sem água o banho é recusado
+        var refused = ObjectUsage.Begin(world, ctx, run.Marina, house.Id.Value, shower, "shower");
+        Assert.False(refused.IsSuccess);
+        Assert.True(run.Marina.BodyTask is { Auto: true, Use: "relax" }, "o comando recusado não tirou o corpo do sofá");
+        home.Deposit(new ResourceType(2), 50);
+        var valid = ObjectUsage.Begin(world, ctx, run.Marina, house.Id.Value, shower, "shower");
+        Assert.True(valid.IsSuccess, valid.Error);
+        Assert.True(run.Marina.BodyTask is { Use: "shower" }, "o comando que vale larga o passatempo");
     }
 }

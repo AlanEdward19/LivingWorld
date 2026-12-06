@@ -47,9 +47,11 @@ public static class PlayerGo
     {
         long now = world.CurrentDate.TotalMilliseconds;
         if (!world.FineTime) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: só no passo fino");
-        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
-        if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
+        bool yielding = npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }; // #279: o passatempo por vontade cede, mas só a um comando que vale
+        if (!yielding && (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) > 0) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: use a escada primeiro");
+        if (yielding) LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        if (PlayerTasks.Of(world, npc) is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
         var from = PlayerGround.PoseOf(world, npc);
         long cells = Math.Max(Math.Abs(from.X - target.Cell.X), Math.Abs(from.Y - target.Cell.Y));
         double mps = Math.Max(0.3, world.Players.WalkMps);

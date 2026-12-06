@@ -97,13 +97,18 @@ public static class ObjectUsage
         if (!resolved.IsSuccess) return Result<Unit>.Fail(resolved.Error!);
         var target = resolved.Value!;
         SettleDue(world, ctx, npc);
-        YieldAuto(world, ctx, npc);
         long now = world.CurrentDate.TotalMilliseconds;
-        if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
+        bool yielding = npc.BodyTask is { Action: Action, Auto: true }; // #279: o passatempo por vontade cede ao comando, mas só depois de o comando valer (um comando recusado não tira ninguém da TV)
+        if (!yielding && (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) != target.Floor && npc.ControllerId is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: está em outro andar");
         if (target.Use.Occupies && OccupiedBy(world, buildingId, piece, npc) is { } who) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {who.Name} está usando");
         if (Shortage(world, npc, target.Use) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}");
         if (LivingWorld.Simulation.Careers.CareerWork.BlockedUse(world, npc, target.Use) is { } cut) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {cut}"); // #263: serviço cortado
+        if (yielding)
+        {
+            YieldAuto(world, ctx, npc);
+            if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
+        }
 
         var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now };
         if (npc.ControllerId is null || !world.FineTime)
