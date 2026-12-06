@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Unit.Cities;
 
