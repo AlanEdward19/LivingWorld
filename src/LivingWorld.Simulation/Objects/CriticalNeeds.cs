@@ -169,6 +169,7 @@ public static class CriticalNeeds
 
         string label;
         BodyTask? stopped = null;
+        (ActionType Action, long StartedMs, ActionType? Purpose)? interrupted = null;
         List<QueuedUse>? queue = npc.UseQueue?.ToList();
         bool atHome = AtHome(world, npc);
         if (npc.BodyTask is { } task && PlayerTasks.Of(world, npc) is not null)
@@ -202,8 +203,11 @@ public static class CriticalNeeds
         }
         else if (npc.BodyTask is null && npc.CurrentAction is { } action && it.Actions?.Contains(action.ToString()) == true)
         {
-            if (!atHome || Serves(action.ToString())) return false;
+            // #279: a viagem serve à necessidade que a levou (ir à cama serve o sono, ir comer serve a fome): o dado diz em "Travel:<motivo>". Sem isto o sono em 0 interrompia a ida à cama para "cuidar de si" e nada
+            // a atendia (o vizinho passou 10 dias sem dormir a uma célula da cama)
+            if (!atHome || Serves(action.ToString()) || action == ActionType.Travel && npc.TravelPurpose is { } purpose && Serves("Travel:" + purpose)) return false;
             label = it.Labels?.GetValueOrDefault(action.ToString()) ?? action.ToString();
+            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose);
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
         else return false;
@@ -212,6 +216,7 @@ public static class CriticalNeeds
         if (care is null)
         {
             if (stopped is { Use: { } back }) ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back); // sem como cuidar: segue o que fazia
+            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); } // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
             if (queue is not null && stopped is not null) npc.SetUseQueue(queue);
             return false;
         }
