@@ -117,6 +117,7 @@ public static class HomePlan
             if (nowMs < from || nowMs >= to) continue;
             world.CareersLedger().MarkHabitDone(npc.Id.Value, habit.Id, day, nowMs);
             world.CareersChanged();
+            if (habit.Together > 0 && npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household) LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, mate); // #279 (P2.8): o cônjuge vê que a mesa está posta: acorda para se juntar, não só na próxima olhada
         }
     }
 
@@ -207,6 +208,11 @@ public static class HomePlan
         return list;
     }
 
+    /// <summary>Quando a pessoa que está no trabalho volta (a volta marcada do cargo ou o fim do turno comum, #279); 0 se não está no trabalho.</summary>
+    private static long AwayUntilMs(WorldState world, Npc npc) =>
+        world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs
+        : npc.CurrentAction == ActionType.Work && npc.Employer is not null && world.Careers?.JobOf(npc.Id.Value) is null ? npc.ActionStartedAtMs + ObjectUse.DurationMs(world, npc, ActionType.Work, world.ActionCatalog) : 0;
+
     /// <summary>O cônjuge da casa, vivo e em casa (a refeição em dupla só vale com ele por perto).</summary>
     private static Npc? MateAtHome(WorldState world, Npc npc) =>
         npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep && CriticalNeeds.AtHomeNow(world, mate) ? mate : null;
@@ -288,8 +294,7 @@ public static class HomePlan
     {
         if (Of(world) is not { } plan || npc.ExtraNeeds is null) return long.MaxValue;
         long next = long.MaxValue, today = nowMs / DayMs(world);
-        long awayUntil = world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs
-            : npc.CurrentAction == ActionType.Work && npc.Employer is not null && world.Careers?.JobOf(npc.Id.Value) is null ? npc.ActionStartedAtMs + ObjectUse.DurationMs(world, npc, ActionType.Work, world.ActionCatalog) : 0; // #279: o turno comum também é "no trabalho"
+        long awayUntil = AwayUntilMs(world, npc);
         for (int hi = 0; hi < plan.Habits.Count; hi++)
         {
             var habit = plan.Habits[hi];

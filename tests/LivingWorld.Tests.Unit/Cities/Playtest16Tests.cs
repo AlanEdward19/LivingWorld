@@ -193,4 +193,62 @@ public class Playtest16Tests
         Measure(run, 1);
         Assert.NotNull(run.World.Careers!.HabitDoneOf(run.Marina.Id.Value, "breakfast"));
     }
+
+    // --- P2.8: a mesa em casal (Together e Waiting do plano do dia) ---
+
+    private static bool BothHome(WorldState world, Npc a, Npc b) =>
+        CriticalNeeds.AtHomeNow(world, a) && CriticalNeeds.AtHomeNow(world, b) && a.CurrentAction != ActionType.Sleep && b.CurrentAction != ActionType.Sleep;
+
+    [Fact]
+    public void With_the_spouse_at_home_who_just_ate_the_dinner_line_is_exactly_the_alone_line_plus_the_together_bonus_and_the_pressure_does_not_vanish_silently()
+    {
+        var run = Couple(body: false, 7, 275);
+        var (world, plan) = (run.World, HomePlan.Of(run.World)!);
+        var dinner = plan.Habits.Single(h => h.Id == "dinner");
+        int checkedCount = 0;
+        Measure(run, 6, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            long day = now / (24L * WorldMillis.PerHour);
+            var (from, to) = HomePlan.Window(w, run.Marina, plan, dinner, day);
+            if (now < from || now >= to || now % (10 * 60_000L) != 0 || !BothHome(w, run.Marina, run.Rafael)) return;
+            if (w.Careers!.HabitDoneOf(run.Marina.Id.Value, "dinner") is { } mine && mine.Day == day) return;
+            if (w.Careers.HabitDoneOf(run.Rafael.Id.Value, "dinner") is { } his && his.Day == day) return;
+            var alone = HomePlan.PressureOn(w, run.Marina, "hunger", now);
+            if (alone is null || alone.Value.Habit?.Id != "dinner") return; // esperando o outro ou sem pressão: outro teste
+            w.CareersLedger().MarkHabitDone(run.Rafael.Id.Value, "dinner", day, now - 5 * 60_000L);
+            var together = HomePlan.PressureOn(w, run.Marina, "hunger", now);
+            w.Careers!.HabitsDone!.RemoveAll(d => d.Npc == run.Rafael.Id.Value && d.Habit == "dinner"); // desfaz: o mundo segue como estava
+            Assert.NotNull(together);
+            Assert.Equal(alone.Value.Line + dinner.Together, together!.Value.Line);
+            checkedCount++;
+        });
+        Assert.True(checkedCount >= 1, "nunca houve a janela do jantar com os dois em casa");
+    }
+
+    [Fact]
+    public void The_one_whose_window_opened_first_waits_for_the_spouse_whose_window_opens_within_the_wait_instead_of_sitting_alone()
+    {
+        var run = Couple(body: false, 7, 275);
+        var (world, plan) = (run.World, HomePlan.Of(run.World)!);
+        int waited = 0;
+        Measure(run, 10, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            if (now % (5 * 60_000L) != 0 || !BothHome(w, run.Marina, run.Rafael)) return;
+            long day = now / (24L * WorldMillis.PerHour);
+            foreach (var habit in plan.Habits.Where(h => h.WaitMin > 0))
+                foreach (var (me, mate) in new[] { (run.Marina, run.Rafael), (run.Rafael, run.Marina) })
+                {
+                    var mine = HomePlan.Window(w, me, plan, habit, day);
+                    var his = HomePlan.Window(w, mate, plan, habit, day);
+                    bool done = w.Careers!.HabitDoneOf(me.Id.Value, habit.Id) is { } d && d.Day == day || w.Careers.HabitDoneOf(mate.Id.Value, habit.Id) is { } e && e.Day == day;
+                    if (done || now < mine.From || now >= mine.To || his.From <= now || his.From - now > habit.WaitMin * 60_000L) continue;
+                    if ((HomeLife.Value(w, me, habit.Need, now) ?? 0) < (CriticalNeeds.RulesOf(w)!.Seek![habit.Need])) continue; // com fome de verdade ela come
+                    Assert.DoesNotContain(HomePlan.Pressures(w, me, now), p => p.Habit?.Id == habit.Id); // espera por ele
+                    waited++;
+                }
+        });
+        Assert.True(waited >= 1, "nunca houve um casal em casa com uma janela abrindo logo depois da outra");
+    }
 }
