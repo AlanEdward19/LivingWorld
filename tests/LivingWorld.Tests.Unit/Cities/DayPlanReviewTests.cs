@@ -80,9 +80,10 @@ public class DayPlanReviewTests
         house.Edit.Parcels[at] = house.Edit.Parcels[at] with { Id = "peca-sem-lugar" }; // uma peça que não tem onde ficar: o plano desiste dela
         house.Edit.Touch();
         world.TouchBuildings();
-        _ = WorldSnapshot.CanonicalHash(world); // o hash esquentou com a marca posta
+        string warm = WorldSnapshot.CanonicalHash(world); // o hash esquentou com a marca posta
         Assert.True(HomePlan.Goals(world, Ctx(world), marina, world.CurrentDate.TotalMilliseconds));
         Assert.DoesNotContain(house.Edit!.Parcels, p => p.Buyer is not null); // desistiu: a marca saiu
+        Assert.NotEqual(warm, WorldSnapshot.CanonicalHash(world)); // a marca saiu do depósito: o hash tem de mudar
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)))); // antes: o hash velho (a marca no cache)
         Assert.Equal(1, HomeFurniture.Of(house, world.ObjectCatalog!).Count(p => p.Spot is not null && p.Id == "bed")); // a cama velha fica
         Assert.Contains(world.Careers!.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("peca-sem-lugar"));
