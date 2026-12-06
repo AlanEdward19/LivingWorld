@@ -602,7 +602,7 @@
       },
       {
        "need": "sleep",
-       "perHour": 6
+       "perHour": 3
       }
      ],
      "pose": "rest",
