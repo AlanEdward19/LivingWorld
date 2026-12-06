@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -169,7 +170,7 @@ public static class CriticalNeeds
 
         string label;
         BodyTask? stopped = null;
-        (ActionType Action, long StartedMs, ActionType? Purpose)? interrupted = null;
+        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs)? interrupted = null;
         List<QueuedUse>? queue = npc.UseQueue?.ToList();
         bool atHome = AtHome(world, npc);
         if (npc.BodyTask is { } task && PlayerTasks.Of(world, npc) is not null)
@@ -207,7 +208,7 @@ public static class CriticalNeeds
             // a atendia (o vizinho passou 10 dias sem dormir a uma célula da cama)
             if (!atHome || Serves(action.ToString()) || action == ActionType.Travel && npc.TravelPurpose is { } purpose && Serves("Travel:" + purpose)) return false;
             label = it.Labels?.GetValueOrDefault(action.ToString()) ?? action.ToString();
-            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose);
+            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs);
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
         else return false;
@@ -216,7 +217,7 @@ public static class CriticalNeeds
         if (care is null)
         {
             if (stopped is { Use: { } back }) ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back); // sem como cuidar: segue o que fazia
-            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); } // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
+            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
             if (queue is not null && stopped is not null) npc.SetUseQueue(queue);
             return false;
         }

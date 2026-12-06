@@ -273,4 +273,27 @@ public class Playtest17Tests
         Assert.True(valid.IsSuccess, valid.Error);
         Assert.True(run.Marina.BodyTask is { Use: "shower" }, "o comando que vale larga o passatempo");
     }
+    // --- P2: a ação que cedeu sem que nada a atendesse volta inteira (a viagem com a perna) ---
+
+    [Fact]
+    public void A_trip_that_gave_way_to_a_need_nothing_could_serve_comes_back_with_its_leg_and_purpose()
+    {
+        var run = Couple(body: false, 17, 275);
+        var world = run.World;
+        var who = run.Rafael;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var home = world.FindHousehold(who.Household!.Value)!;
+        foreach (var r in new[] { 2, 1, 3 }) { long have = home.Stock.GetValueOrDefault(new ResourceType(r)); if (have > 0) home.Withdraw(new ResourceType(r), have); } // sem água nem comida: nada atende a fome
+        HomeLife.Add(world, who, "hunger", 3 - HomeLife.Value(world, who, "hunger", now)!.Value, now);
+        who.SetCurrentActionAtMs(ActionType.Travel, now - 60_000L);
+        who.SetTravelPurpose(ActionType.Work);
+        var leg = new CellCoord(who.CurrentLocation.X + 2, who.CurrentLocation.Y);
+        who.SetTravelLeg(leg, now + 600_000L);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        Assert.False(CriticalNeeds.InterruptLong(world, ctx, who, now), "nada atendia a necessidade");
+        Assert.Equal(ActionType.Travel, who.CurrentAction);
+        Assert.Equal(ActionType.Work, who.TravelPurpose);
+        Assert.Equal(leg, who.TravelLegTo);
+        Assert.Equal(now + 600_000L, who.TravelLegEndMs);
+    }
 }
