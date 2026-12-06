@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
@@ -40,7 +41,7 @@ public class SandboxTickCostHarness
             var cpu = Process.GetCurrentProcess().TotalProcessorTime - cpu0;
             long bytes = GC.GetTotalAllocatedBytes(true) - bytes0;
             double cycles = (double)npcs * ticks;
-            if (rep >= 0) lines.Add($"rep={rep} npcs={npcs} ticks={ticks} cpu_us_per_npc_cycle={cpu.TotalMilliseconds * 1000 / cycles:F2} kb_per_npc_cycle={bytes / 1024.0 / cycles:F2}");
+            if (rep >= 0) lines.Add(string.Create(CultureInfo.InvariantCulture, $"rep={rep} npcs={npcs} ticks={ticks} cpu_us_per_npc_cycle={cpu.TotalMilliseconds * 1000 / cycles:F2} kb_per_npc_cycle={bytes / 1024.0 / cycles:F2}"));
         }
 
         var text = string.Join('\n', lines) + '\n';
