@@ -27,6 +27,7 @@ internal static class Payroll
         {
             var npc = world.FindNpc(employeeId);
             if (npc is not { IsAlive: true }) continue;
+            if (world.Careers is { Jobs.Count: > 0 } careers && careers.JobOf(npc.Id.Value) is not null) continue; // #285: quem tem cargo recebe pelo turno (o livro de carreiras), não a folha do mês do ofício
             if (!rules.WageByProfession.TryGetValue(npc.Profession.Id, out var wageAmount)) continue;
 
             double adjustedAmount = world.FamilyRules.ApplyUpbringingWeight(wageAmount, npc.Upbringing);

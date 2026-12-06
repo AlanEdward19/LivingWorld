@@ -40,6 +40,16 @@ internal static class SnapshotTreeDiff
             }
         }
 
+        // #290: propriedade opcional que a base tinha e o mundo de agora omite (nula: "OpeningPassMs" depois do 1º tick): sem isto a base a mantinha ao aplicar. Vai como nulo, que o leitor lê como ausente.
+        var present = new HashSet<string>(current.Count);
+        foreach (var (name, _) in current) present.Add(name);
+        foreach (var name in baseline.Props.Keys.Concat(baseline.Keys.Keys).Concat(baseline.Entities.Keys).Order(StringComparer.Ordinal))
+            if (!present.Contains(name))
+            {
+                sections.Props.WritePropertyName(name);
+                sections.Props.WriteNullValue();
+            }
+
         sections.WriteTo(output);
     }
 

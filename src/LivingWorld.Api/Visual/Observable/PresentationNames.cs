@@ -9,7 +9,8 @@ public sealed record PresentationNames(
     IReadOnlyDictionary<int, string> Professions,
     IReadOnlyDictionary<int, string> BuildingTypes,
     IReadOnlyDictionary<int, string> LocationTypes,
-    IReadOnlyDictionary<int, string> Resources)
+    IReadOnlyDictionary<int, string> Resources,
+    IReadOnlyDictionary<int, string>? Skills = null)
 {
     public static PresentationNames None { get; } = new(
         new Dictionary<int, string>(), new Dictionary<int, string>(), new Dictionary<int, string>(), new Dictionary<int, string>());
@@ -18,12 +19,15 @@ public sealed record PresentationNames(
         catalog.ProfessionNames,
         catalog.Descriptors.BuildingType.ToDictionary(d => d.Id, d => d.Name),
         catalog.Descriptors.LocationType.ToDictionary(d => d.Id, d => d.Name),
-        catalog.Descriptors.Resource.ToDictionary(d => d.Id, d => d.Name));
+        catalog.Descriptors.Resource.ToDictionary(d => d.Id, d => d.Name),
+        catalog.SkillNames);
 
     public string? Profession(int id) => Professions.GetValueOrDefault(id);
     public string? BuildingType(int id) => BuildingTypes.GetValueOrDefault(id);
     public string? LocationType(int id) => LocationTypes.GetValueOrDefault(id);
     public string? Resource(int id) => Resources.GetValueOrDefault(id);
+    /// <summary>Playtest 9: o nome da habilidade como o período a declara (<c>Dynamics.SkillBiases[].Name</c>); antes caía no nome do ofício ("Morador").</summary>
+    public string? Skill(int id) => Skills?.GetValueOrDefault(id);
 }
 
 /// <summary>Resolve os nomes do período do mundo uma vez por período (lido do repositório de templates) e guarda; mundo sem período

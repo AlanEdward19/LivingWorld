@@ -34,7 +34,7 @@ public static class PossessionWitness
     {
         if (!On(world) || action is not { } chosen) return;
         var stage = world.LifeStageRules.LifeStageOf(body.AgeYears(world.CurrentDate));
-        var routine = world.ActionCatalog.RoutineOf(body.Profession, stage, world.CurrentDate.Hour);
+        var routine = LivingWorld.Simulation.Careers.CareerRoutine.At(world, body, world.ActionCatalog, body.Profession == ProfessionType.None ? null : body.Profession, stage, world.CurrentDate.TotalHours); // #285
         if (chosen == routine) return; // imitou: ninguém repara
         Observe(world, ctx, body, world.Players.Possession.OffRoutineDeviation);
     }

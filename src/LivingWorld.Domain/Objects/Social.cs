@@ -1,0 +1,124 @@
+using System.Text.Json.Serialization;
+
+namespace LivingWorld.Domain.Objects;
+
+/// <summary>#259 (S3 do sandbox): as interações sociais como dado do cenário (<c>scenarios/catalog/social.json</c>). O motor só tem mecanismos genéricos
+/// (requisito, aceitação por termos pesados, efeitos, duração, pose); nome, categoria, números e frases são do catálogo. Nulo = cenário sem vida social
+/// (omitido do snapshot e do hash).</summary>
+public sealed record SocialCatalog(
+    SocialRules Rules,
+    IReadOnlyList<SocialCategory> Categories,
+    IReadOnlyList<SocialInteractionDef> Interactions,
+    IReadOnlyList<RelationStateDef> States,
+    MoodDef Mood)
+{
+    public SocialInteractionDef? Find(string id)
+    {
+        for (int i = 0; i < Interactions.Count; i++)
+            if (Interactions[i].Id == id) return Interactions[i];
+        return null;
+    }
+
+    public SocialCategory? CategoryOf(string id)
+    {
+        for (int i = 0; i < Categories.Count; i++)
+            if (Categories[i].Id == id) return Categories[i];
+        return null;
+    }
+}
+
+/// <summary>Regras gerais: idade adulta, alcance para começar (metros), a pausa entre uma iniciativa e outra de quem ninguém conduz, e a necessidade
+/// que pede companhia (<c>InitiateNeed</c>, abaixo de <c>InitiateBelow</c> a pessoa procura alguém), com a sondagem a cada <c>CheckEveryMin</c> minutos de mundo.
+/// <c>Texts</c> são as frases dos motivos gerais (<c>actorBusy</c>, <c>targetBusy</c>, <c>targetAsleep</c>, <c>adults</c>, <c>state</c>, <c>affection</c>, <c>trust</c>,
+/// <c>noPlace</c>, <c>far</c>, <c>targetUsing</c>, #268: <c>callAccepted</c>, <c>callRefused</c>), com <c>{actor}</c> e <c>{target}</c>. #268: <c>Call</c> é a chance de o alvo ocupado com um móvel levantar quando chamado (os mesmos termos da aceitação). <c>SpouseAffection</c>/<c>SpouseTrust</c>: o que um casal (sem laço registrado ainda) sente um pelo outro desde o começo.</summary>
+public sealed record SocialRules(
+    int AdultYears, double ReachM, int CooldownMin, string InitiateNeed, double InitiateBelow, int CheckEveryMin, int HistoryHours,
+    IReadOnlyDictionary<string, string> Texts, double SpouseAffection = 0, double SpouseTrust = 0, double ApproachM = 8,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialAccept? Call = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRules? Visits = null);
+
+/// <summary>#272: as visitas de vizinhos como dado (<c>Social.rules.visits</c>). Quem ninguém conduz, em casa, acordado e com <c>Need</c> abaixo de <c>NeedBelow</c>, entre <c>FromHour</c> e <c>ToHour</c>, pode ir à casa de
+/// quem mora a até <c>MaxDistanceM</c> (porta a porta), onde há alguém em casa e a última conversa do par tem mais de <c>CooldownHours</c>: a chance por sondagem é <c>Want</c> (termos como os da aceitação, mais <c>mine.affection|trust</c>, o
+/// que o visitante sente). Chegando, toca a campainha: o morador (o jogador, por <c>RingWaitMin</c> minutos, se está em casa ou a até <c>AnswerReachM</c> da porta, ou o NPC, depois de <c>AnswerSec</c> segundos) recebe pela chance <c>Welcome</c> ou manda embora. Recebido, fica
+/// <c>StayMin</c> minutos e começa <c>StayInteraction</c>. Efeitos: <c>Welcomed</c>, <c>FirstImpression</c> (soma na primeira vez do par), <c>TurnedAway</c>, <c>Ignored</c>, <c>Dismissed</c> (o morador manda embora quem já entrou; sem ele vale <c>TurnedAway</c>). <c>MinMood</c>: humor mínimo para sair.
+/// <c>CannotAnswer</c> (#280): os usos do catálogo (id de uso: <c>shower</c>, <c>toilet</c>...) em que ninguém atende a campainha; qualquer outra coisa (conversa, TV, sofá, louça) é interrompível: quem está ocupada com ela levanta e atende, o jogador (oferta) e o NPC pela mesma regra; o NPC ocupado interrompe o que fazia ao aceitar a visita.
+/// <c>PartnerAnswers</c> (#279): acabada a espera do jogador sem ele atender, quem mais está acordado em casa (o cônjuge) atende a porta em vez de o visitante ir embora sem resposta. <c>Texts</c>: as frases (<c>doorbell</c>, <c>receive</c>, <c>send</c>, <c>ring</c>, <c>entered</c>, <c>left</c>, <c>gaveUp</c>, <c>welcomedAt</c>, <c>turnedAt</c>, <c>noOne</c>), com <c>{actor}</c> (quem visita) e <c>{target}</c>.</summary>
+public sealed record VisitRules(
+    string Need, double NeedBelow, double MinMood, int CooldownHours, double MaxDistanceM, double AnswerReachM, int RingWaitMin, int AnswerSec, int StayMin, string StayInteraction,
+    SocialAccept Want, SocialAccept Welcome, SocialEffects Welcomed, SocialEffects FirstImpression, SocialEffects TurnedAway, SocialEffects Ignored,
+    IReadOnlyDictionary<string, string> Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialEffects? Dismissed = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRetry? Retry = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PartnerAnswers = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CannotAnswer = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitCustom? Custom = null);
+
+/// <summary>#281: o costume de visita como pressão suave (nunca portão): no escuro a vontade de ir vale <c>DarkFactor</c> (0 a 1) do que valeria de dia, e quem está com sono (o sono abaixo da linha de deitar) não sai. Quem quer, de verdade, ainda vai: o fator só multiplica a chance.</summary>
+public sealed record VisitCustom(double DarkFactor);
+
+/// <summary>#277: o vizinho com intenção persistente. Quem tocou e não foi atendido (ou foi recusado por um motivo passageiro) não "some": guarda a intenção e o porquê, tenta de novo <c>AfterMin</c> minutos depois (a cada
+/// vez que ninguém atende), no máximo <c>MaxTries</c> vezes no dia e sem passar de <c>UntilHour</c>; vencido o prazo desiste, lembrando o motivo por <c>MemoryHours</c> (o par não se visita de novo antes disso).</summary>
+public sealed record VisitRetry(int AfterMin, int MaxTries, int MemoryHours, int MaxAgeHours = 24);
+
+/// <summary>Uma categoria do menu (amigável, romântica, má...): <c>Name</c> é o que o jogador lê.</summary>
+public sealed record SocialCategory(string Id, string Name);
+
+/// <summary>O estado da relação do par, em ordem (a primeira que casa vence): <c>Spouse</c> exige o casamento; os mínimos olham
+/// o que a outra pessoa sente por quem pergunta (afeto e confiança, 0–100); <c>AffectionMax</c> limita por cima (inimizade).</summary>
+public sealed record RelationStateDef(
+    string Id, string Label, bool Spouse = false, double AffectionMin = 0, double TrustMin = 0, double? AffectionMax = null);
+
+/// <summary>Humor da pessoa: nota 0–100 = 50 + <c>ValenceWeight</c> × emoção líquida (−1..1) + soma dos <c>Needs</c> (peso × (nível − 50) / 50); o
+/// rótulo é o primeiro de <c>Labels</c> cujo <c>Below</c> a nota não passa.</summary>
+public sealed record MoodDef(double ValenceWeight, IReadOnlyList<MoodNeedTerm> Needs, IReadOnlyList<MoodLabel> Labels);
+
+public sealed record MoodNeedTerm(string Need, double Weight);
+
+public sealed record MoodLabel(double Below, string Label);
+
+/// <summary>Quando a interação vale: mínimos de afeto e confiança (do alvo por quem começa), estados da relação que a permitem (qualquer um da lista),
+/// só entre adultos, e o que o alvo precisa não estar fazendo (ocupado, dormindo).</summary>
+public sealed record SocialRequire(
+    double AffectionMin = 0, double TrustMin = 0, IReadOnlyList<string>? States = null, bool AdultsOnly = false, string? Reason = null);
+
+/// <summary>Um termo da decisão de aceitar: contribuição = <c>Weight</c> × (valor − <c>From</c>). <c>Of</c> é o valor lido: <c>relation.affection</c>,
+/// <c>relation.trust</c>, <c>relation.respect</c> (do alvo por quem começa), <c>target.mood</c>, <c>actor.mood</c>, <c>target.need.{id}</c>,
+/// <c>actor.need.{id}</c>, <c>target.trait.{personalidade}</c> ou <c>recent.{categoria}</c> (1 se a última interação do par, dentro do histórico, foi
+/// dessa categoria; senão 0). <c>Reason</c> é o motivo dito quando este termo é o que mais pesa contra.</summary>
+public sealed record SocialTerm(string Of, double Weight, double From = 50, string? Reason = null);
+
+/// <summary>A regra de aceitação: chance (0–100) = <c>Base</c> + soma dos termos; o motor sorteia pelo RNG semeado do mundo. 100 ou mais sempre aceita, 0 ou menos
+/// nunca. <c>RefuseReason</c> vale quando nenhum termo pesa contra.</summary>
+public sealed record SocialAccept(double Base, IReadOnlyList<SocialTerm> Terms, string? RefuseReason = null);
+
+/// <summary>Efeitos de um lado: o que o lado sente pelo outro (<c>Affection</c>, <c>Trust</c>, <c>Respect</c>; pontos 0–100), o que muda nas necessidades
+/// (<c>Needs</c>, pontos de uma vez) e as emoções despertadas (<c>Mood</c>: grief, fear, anger, joy, shame; 0–1) com a marca na memória (<c>Salience</c>).</summary>
+public sealed record SocialSide(
+    double Affection = 0, double Trust = 0, double Respect = 0, IReadOnlyList<SocialNeedShift>? Needs = null, IReadOnlyDictionary<string, double>? Mood = null, int Salience = 0);
+
+public sealed record SocialNeedShift(string Need, double Amount);
+
+/// <summary>Os efeitos da interação: <c>Actor</c> (quem começou) e <c>Target</c> (quem recebeu). Valem por inteiro ao fim; interrompida, na fração vivida.</summary>
+public sealed record SocialEffects(SocialSide Actor, SocialSide Target);
+
+/// <summary>Atividade conjunta: dois corpos usam peças da casa ao mesmo tempo (<c>Use</c> o de quem convida, <c>PartnerUse</c> o do convidado; pode ser a
+/// mesma peça se ela admite os dois, ou duas peças com o uso).</summary>
+public sealed record SocialJoint(string Use, string PartnerUse);
+
+/// <summary>Iniciativa de quem ninguém conduz: <c>Weight</c> (peso na escolha), <c>ToPlayer</c> (pode propor a quem o jogador conduz) e a necessidade que a
+/// move (<c>Need</c>, nível abaixo do qual vale; vazio = a de <see cref="SocialRules.InitiateNeed"/>). Sem o bloco, só o jogador começa a interação.</summary>
+public sealed record SocialInitiative(double Weight, bool ToPlayer = true, string? Need = null, double? Below = null, double AffectionMin = 0);
+
+/// <summary>#261: <c>CompatibleWithUse</c>: vale com quem começa e/ou o alvo sentados ou usando um móvel (bater papo, piada, elogio): o uso não é cancelado; sem isso,
+/// quem começa levanta antes (como no The Sims) e o alvo ocupado com um móvel é motivo de a interação não valer agora. <c>ApproachM</c> (regras): até onde a
+/// pessoa aparece no menu social (metros, com linha de visão) e o corpo anda até ela ao escolher.
+/// Uma interação: nome, categoria, quando vale, quanto dura (<c>DurationSec</c>, segundos de mundo; <c>Joint</c> usa o do uso), o gesto de cada lado,
+/// como o alvo decide, o que muda, o que muda se recusa e as frases (<c>accepted</c>, <c>refused</c> com <c>{actor}</c>, <c>{target}</c>, <c>{delta}</c>).</summary>
+public sealed record SocialInteractionDef(
+    string Id, string Name, string Category, int DurationSec, string? Pose, string? TargetPose,
+    SocialRequire Requires, SocialAccept Accept, SocialEffects Effects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialEffects? OnRefuse = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialJoint? Joint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialInitiative? Initiative = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedText = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RefusedText = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CompatibleWithUse = false);

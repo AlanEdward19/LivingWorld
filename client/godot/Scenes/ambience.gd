@@ -14,7 +14,7 @@ const SFX_RATE := 22050
 const WIND_SECONDS := 4.0
 const CHIRP_SECONDS := 0.12
 const CHIRP_BASE_PITCH := 3000.0
-const BASE_DB := -14.0
+const BASE_DB := -22.0 # #246: 8 dB abaixo
 const MUTED_DB := -80.0
 
 var muted := false
@@ -45,7 +45,7 @@ static func levels(light: float) -> Dictionary:
 func _ready() -> void:
 	_rng.randomize()
 	_sfx = AudioStreamPlayer.new()
-	_sfx.volume_db = -10.0
+	_sfx.volume_db = -18.0
 	add_child(_sfx)
 	_player = AudioStreamPlayer.new()
 	_player.stream = wind_stream()

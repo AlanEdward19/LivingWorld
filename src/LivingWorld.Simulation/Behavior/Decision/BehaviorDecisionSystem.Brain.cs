@@ -158,18 +158,18 @@ public sealed partial class BehaviorDecisionSystem
     private static bool RoutineSlotStarts(WorldState world, Npc npc, ActionCatalog catalog, LifeStage stage)
     {
         var profession = NoneIfSentinel(npc.Profession);
-        int hpd = world.Calendar.HoursPerDay, hour = world.CurrentDate.Hour;
-        return Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, hour, hpd)
-            != Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (hour + hpd - 1) % hpd, hpd);
+        long hour = world.CurrentDate.TotalHours;
+        return LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour)
+            != LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour - 1); // #285: o horário do cargo no local é a rotina
     }
 
     /// <summary>A rotina do NPC manda dormir em até <paramref name="hours"/> horas.</summary>
     private static bool BedtimeWithin(WorldState world, Npc npc, ActionCatalog catalog, LifeStage stage, int hours)
     {
         var profession = NoneIfSentinel(npc.Profession);
-        int hpd = world.Calendar.HoursPerDay, hour = world.CurrentDate.Hour;
+        long hour = world.CurrentDate.TotalHours;
         for (int k = 1; k <= hours; k++)
-            if (Needs.RoutineBoundaries.RoutineAt(catalog, profession, stage, (hour + k) % hpd, hpd) == ActionType.Sleep) return true;
+            if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + k) == ActionType.Sleep) return true;
         return false;
     }
 }

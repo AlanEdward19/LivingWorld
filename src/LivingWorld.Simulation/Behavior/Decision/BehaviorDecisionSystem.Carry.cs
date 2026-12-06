@@ -39,7 +39,7 @@ public sealed partial class BehaviorDecisionSystem
     /// trabalho nem viajar; a sede, da água do poço da propriedade. Antes só comia na urgência, e a fome sozinha só vencia crítica.</summary>
     private static void WorkBreakMeal(WorldState world, Npc npc, long now)
     {
-        int meal = PersonalCarry.MealTimeDeficit;
+        int meal = world.NeedsRules.MealTimeDeficit;
         if (100 - npc.HungerAt(now) < meal && 100 - npc.ThirstAt(now) < meal) return; // o caso comum: sem fome nem sede na hora
         if (npc.Employer is not { } employer || world.FindWorkplace(employer) is not { } work || work.Location != npc.CurrentLocation) return;
         var econ = world.EconomyRules;
@@ -154,11 +154,13 @@ public sealed partial class BehaviorDecisionSystem
         if (!world.InventionOn || !world.InventionRules!.PantryNeedsPresence || npc.Household is not { } h
             || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location)
             return false;
+        if (npc.SleepRecoverPerHour > 0 && npc.CurrentAction == ActionType.Sleep) return false; // playtest 7: quem já dorme não acorda para a ceia (a noite agora dura a noite; só a fome urgente levanta)
         var needs = world.NeedsRules;
         var econ = world.EconomyRules;
         int line = 100 - needs.UrgencyThreshold;
         long night = Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
         bool hungry = npc.HungerAt(now) - needs.HungerDecayPerHour * night < line
+            && (npc.SleepRecoverPerHour <= 0 || 100 - npc.HungerAt(now) >= PersonalCarry.AppetiteDeficit) // playtest 7: a noite longa sem apetite não vira laço de ceias que não comem (o Eat recomeçava até a fome pedir)
             && home.Stock.GetValueOrDefault(new ResourceType(econ.FoodResourceId)) > 0;
         bool thirsty = npc.ThirstAt(now) - needs.ThirstDecayPerHour * night < 100 - PersonalCarry.MealAheadDeficit
             && LivingWorld.Simulation.Economy.Supply.WaterFetch.PotWater(world, home) > 0; // AD-184: o pote de quem divide a casa
@@ -176,7 +178,7 @@ public sealed partial class BehaviorDecisionSystem
         // hora de deitar); o resto (trabalho, compra, cuidar) segue
         int threshold = candidate switch
         {
-            ActionType.Idle or ActionType.Socialize => PersonalCarry.MealTimeDeficit,
+            ActionType.Idle or ActionType.Socialize => world.NeedsRules.MealTimeDeficit,
             ActionType.Sleep => world.NeedsRules.UrgencyThreshold,
             _ => int.MaxValue,
         };

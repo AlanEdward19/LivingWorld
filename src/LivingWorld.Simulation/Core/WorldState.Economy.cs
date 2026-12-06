@@ -11,11 +11,17 @@ namespace LivingWorld.Simulation.Core;
 // Parte de WorldState — operações sobre locais de trabalho, processos, cultivos e dinheiro. O estado (campos e propriedades) fica em WorldState.cs.
 public sealed partial class WorldState
 {
-    public void RecordResourceProduced(ResourceType resource, long amount) =>
+    public void RecordResourceProduced(ResourceType resource, long amount)
+    {
         _resourceProduced[resource] = _resourceProduced.GetValueOrDefault(resource) + amount;
+        CanonicalHashCache.MarkPropertyDirty(nameof(ResourceProduced)); // #290: o contador frio em cache não pode ficar com os bytes de antes
+    }
 
-    public void RecordResourceConsumed(ResourceType resource, long amount) =>
+    public void RecordResourceConsumed(ResourceType resource, long amount)
+    {
         _resourceConsumed[resource] = _resourceConsumed.GetValueOrDefault(resource) + amount;
+        CanonicalHashCache.MarkPropertyDirty(nameof(ResourceConsumed));
+    }
 
     /// <summary>Todo NPC já existiu, vivo ou morto — referência histórica não pode
     /// virar ponteiro solto (critério "nenhum evento após tick de morte referencia o NPC" exige

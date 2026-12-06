@@ -53,6 +53,7 @@ public sealed class EmploymentSystem : ISimulationSystem
             }
         }
 
+        if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox), o emprego é o da carreira (jornal, candidatura, entrevista), o mesmo para jogador e NPC; a vaga não é preenchida por sorteio de ofício
         foreach (var npc in JobSeekers(world))
         {
             if (WorkplaceThatHires(world, vacancyIndex, npc) is not { } workplace) continue;

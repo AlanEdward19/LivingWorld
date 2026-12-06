@@ -1,0 +1,467 @@
+namespace LivingWorld.Simulation.Careers;
+
+/// <summary>#263: o emprego de uma pessoa: a carreira e o nível (do catálogo <c>Careers</c>), o empregador (um <c>Workplace</c> com caixa: quem paga é ele), a
+/// sequência de bons e maus turnos (promoção e rebaixamento), as faltas seguidas e, durante o turno, o instante em que o corpo volta (<see cref="ReturnMs"/> &gt; 0 =
+/// fora, no trabalho). Nada de sistema paralelo: o salário sai do <c>Treasury</c> do empregador para a carteira (<c>Npc.Wallet</c>), a cidade retém a mesma alíquota da folha.</summary>
+public sealed class CareerJob
+{
+    public long Npc { get; set; }
+    public string Career { get; set; } = "";
+    public int Level { get; set; }
+    public long Employer { get; set; }
+    public int Good { get; set; }
+    public int Bad { get; set; }
+    public int Absences { get; set; }
+
+    /// <summary>Desempenho do último turno (0–100); -1 enquanto nunca trabalhou.</summary>
+    public int Score { get; set; } = -1;
+    public int Shifts { get; set; }
+    public long Earned { get; set; }
+
+    /// <summary>Último dia (do calendário do mundo) com turno cumprido ou falta registrada: um turno por dia.</summary>
+    public long ShiftDay { get; set; } = -1;
+
+    /// <summary>Do turno em curso: a saída, a chegada (nunca antes do começo), o fim do trabalho, a volta e o desempenho já medido na saída. 0 = em casa.</summary>
+    public long DepartMs { get; set; }
+    public long ArriveMs { get; set; }
+    public long WorkEndMs { get; set; }
+    public long ReturnMs { get; set; }
+    public int PendingScore { get; set; }
+
+    /// <summary>#270: até onde o turno em curso já deu seus efeitos (hora a hora e as pausas). 0 = nada ainda.</summary>
+    public long AwayAppliedMs { get; set; }
+
+    /// <summary>#278 (P1-c): o tempo de ida de casa ao empregador, do caminho real, guardado de forma canônica (salvo e no hash) em vez de recalculado a cada leitura (gerar a planta e o caminho custava mais que o plano todo).
+    /// Vale enquanto a casa (<see cref="CommuteHome"/>), o empregador (<see cref="CommuteEmployer"/>) e o dia (<see cref="CommuteDay"/>, dia + 1; 0 = nunca calculado) são os de agora; quem renova é o <c>CareerSystem</c> (uma vez por dia) e a contratação.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteHome { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteEmployer { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CommuteDay { get; set; }
+
+    /// <summary>#285: do turno no local (cargo <c>OnSite</c>) em curso: o tempo já contado no posto (paga, treina e mede o desempenho no fim) e se o corpo estava no posto na última passada horária
+    /// (a hora que começa no posto conta inteira; quem sai no meio deixa de contar da próxima). 0/falso fora do turno no local.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long WorkedMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OnPost { get; set; }
+}
+
+/// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),
+/// o próximo dia de emissão e se o serviço está cortado.</summary>
+public sealed class BillState
+{
+    public long Household { get; set; }
+    public string Bill { get; set; } = "";
+    public double Usage { get; set; }
+    public long Open { get; set; }
+    public long Fee { get; set; }
+    public long DueMs { get; set; }
+    public long NextIssueDay { get; set; }
+    public bool Warned { get; set; }
+    public bool Cut { get; set; }
+    public long Paid { get; set; }
+}
+
+/// <summary>#263: um aviso para a tela (a casa toda quando <see cref="Npc"/> é 0): pagamento, conta, promoção, hora do trabalho. <see cref="Id"/> cresce sempre, o cliente
+/// mostra o que ainda não viu; <see cref="Verb"/> é a ação que o aviso oferece (<c>go</c>, <c>pay</c>).</summary>
+public sealed class CareerNotice
+{
+    public long Id { get; set; }
+    public long Ms { get; set; }
+    public long Npc { get; set; }
+    public long Household { get; set; }
+    public string Kind { get; set; } = "";
+    public string Text { get; set; } = "";
+    public long Amount { get; set; }
+    public string? Verb { get; set; }
+}
+
+/// <summary>#263: uma busca de emprego feita (o jornal, o computador): vale por <c>searchValidHours</c> e lista as vagas do mundo naquele momento.</summary>
+public sealed class JobSearched
+{
+    public long Npc { get; set; }
+    public long AtMs { get; set; }
+
+    /// <summary>#268: a candidatura que espera o corpo chegar ao empregador (o "ir até" do jornal): a carreira e o empregador; vazia = nenhuma.</summary>
+    public string? PendingCareer { get; set; }
+    public long PendingEmployer { get; set; }
+
+    /// <summary>#246 (5º teste, AD-237): o instante da entrevista marcada (a abertura do empregador, quando a candidatura veio fora do atendimento); a vaga fica em
+    /// <see cref="PendingCareer"/>/<see cref="PendingEmployer"/>. Zero = nenhuma (omitido do snapshot, o mundo de antes não muda).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long InterviewAtMs { get; set; }
+
+    /// <summary>#279 (15c): a ida de quem ninguém conduz ao empregador é uma viagem de verdade, como a do turno: o corpo sai de casa em <see cref="LeaveMs"/>, fica no empregador (fora do mapa, <c>IsAway</c>) e só volta em
+    /// <see cref="BackMs"/>. Zero = nenhuma viagem.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long LeaveMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long BackMs { get; set; }
+    /// <summary>O corpo já saiu de casa para a candidatura (e ainda não voltou).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Out { get; set; }
+}
+
+/// <summary>#272: uma visita em curso (esparsa; o NPC que visita, ninguém conduz): <see cref="Stage"/> é <c>walk</c> (anda até a porta), <c>ring</c> (toca a campainha e espera ser atendido), <c>inside</c> (é recebido) ou <c>leave</c>
+/// (volta para casa). <see cref="Seq"/> muda a cada fase: o evento agendado de uma fase velha é ignorado. <see cref="Asker"/> é o corpo que o jogador conduz e que foi avisado da campainha (nulo: atende um NPC).</summary>
+public sealed class VisitState
+{
+    public long Visitor { get; set; }
+    public long Host { get; set; }
+    public long Building { get; set; }
+    public long Home { get; set; }
+    public string Stage { get; set; } = "walk";
+    public long Seq { get; set; }
+    public long StartedMs { get; set; }
+    public long UntilMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Asker { get; set; }
+}
+
+/// <summary>#277: a intenção de visita que não se cumpriu (ninguém atendeu, ou o motivo era passageiro): quem queria ir, a qual casa (<see cref="HomeId"/>: #278, a intenção é para o domicílio, quem atende varia), quantas vezes tentou, a última tentativa e por que não deu. <c>GaveUpMs</c> &gt; 0: desistiu
+/// (e lembra o porquê até o prazo da memória do dado). Esparso: nulo até a primeira (fora do snapshot e do hash).</summary>
+public sealed class VisitIntent
+{
+    public long Visitor { get; set; }
+    public long Host { get; set; }
+
+    /// <summary>#278: o domicílio visitado (a chave da intenção) e o de quem visita quando a intenção nasceu (quem se mudou ou morreu perde a intenção).</summary>
+    public long HomeId { get; set; }
+    public long FromHome { get; set; }
+    public long FirstMs { get; set; }
+    public long LastMs { get; set; }
+    public int Tries { get; set; }
+    public string Why { get; set; } = "";
+    public long GaveUpMs { get; set; }
+}
+
+/// <summary>#278: o hábito do plano do dia que a pessoa cumpriu (<see cref="Day"/> do calendário do mundo, <see cref="AtMs"/> o instante): o hábito não pede de novo no mesmo dia, e o cônjuge o vê para comer junto.</summary>
+public sealed class HabitDone
+{
+    public long Npc { get; set; }
+    public string Habit { get; set; } = "";
+    public long Day { get; set; }
+    public long AtMs { get; set; }
+}
+
+/// <summary>#281: o ritmo de uma pessoa, aprendido do próprio histórico e canônico (alimenta a decisão: o acordar de hoje, a hora que ela costuma deitar). <see cref="Asleep"/>: dormia na última vez que o motor olhou; <see cref="WokeMs"/> e <see cref="SleptMs"/>: o último acordar e o último deitar
+/// observados (instantes do mundo); <see cref="WakeShiftMin"/>: quanto o acordar real se afasta do esperado (nascer do sol + cronotipo), média móvel; <see cref="BedMin"/>: a hora (minutos do dia) em que ela costuma deitar, média móvel circular, 0 até a primeira vez (<see cref="BedKnown"/>); <see cref="Meals"/>: por hábito, o desvio
+/// aprendido do começo da janela, em minutos (<c>Min</c> vale hoje; <c>Pending</c> é o que ela aprendeu hoje e vale desde o próximo acordar).</summary>
+public sealed class PersonRhythm
+{
+    public long Npc { get; set; }
+    public bool Asleep { get; set; }
+    public long WokeMs { get; set; }
+    public long SleptMs { get; set; }
+    public double WakeShiftMin { get; set; }
+    public double BedMin { get; set; }
+    public bool BedKnown { get; set; }
+    /// <summary>Acordou de um sono longo e ainda não valeu como o acordar do dia: vale se a pessoa fica de pé por <c>tripReturnMin</c>; volta à cama antes, era só uma ida ao banheiro (0: nada pendente).</summary>
+    public long PendingWokeMs { get; set; }
+    /// <summary>#281 (17d): quando o barulho acordou a pessoa por último (0: nunca); quem ainda está cansado nesse tempo (`wake.backToBedMin`) volta à cama.</summary>
+    public long InterruptedMs { get; set; }
+    public List<MealShift>? Meals { get; set; }
+}
+
+/// <summary>#281: o desvio aprendido de um hábito de uma pessoa (minutos a mais ou a menos que o da janela do dado).</summary>
+public sealed class MealShift
+{
+    public string Habit { get; set; } = "";
+
+    /// <summary>O que vale no dia de hoje (não muda até o próximo acordar).</summary>
+    public double Min { get; set; }
+
+    /// <summary>O que a pessoa aprendeu hoje (vale a partir do próximo acordar).</summary>
+    public double Pending { get; set; }
+}
+
+/// <summary>#278: o domicílio que já fez a compra do plano do dia no dia <see cref="Day"/> (uma por domicílio por dia: o cônjuge não compra outra na segunda olhada). Um por domicílio, o último dia.</summary>
+public sealed class GoalBought
+{
+    public long Household { get; set; }
+    public long Day { get; set; }
+}
+
+/// <summary>#279 (15c): até que instante o turno comum de <see cref="Npc"/> já foi pago (a hora cheia e o fim do turno não pagam duas vezes o mesmo pedaço, qualquer que seja a ordem dos sistemas).</summary>
+public sealed class PlainPaid
+{
+    public long Npc { get; set; }
+    public long UntilMs { get; set; }
+}
+
+/// <summary>#279 (15c): uma marca ligada na casa <see cref="Building"/> (a louça na pia, do bloco <c>DayPlan.marks</c>): estado da casa, não da pessoa; não vence sozinho.</summary>
+public sealed class HomeMark
+{
+    public long Building { get; set; }
+    public string Id { get; set; } = "";
+}
+
+/// <summary>#279: o desejo para o qual a casa guarda dinheiro (um por domicílio): a meta <see cref="Goal"/> do plano do dia, o preço que falta alcançar e o dia em que começou a guardar. Estado que alimenta decisão: canônico.</summary>
+public sealed class GoalSaving
+{
+    public long Household { get; set; }
+    public string Goal { get; set; } = "";
+    public long Price { get; set; }
+    public long SinceDay { get; set; }
+}
+
+/// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
+/// snapshot e do hash. Quem muda é o motor (turno, pagamento, conta); o cliente só mostra o que ele diz.</summary>
+public sealed class CareerLedger
+{
+    public List<CareerJob> Jobs { get; set; } = [];
+    public List<BillState> Bills { get; set; } = [];
+    public List<CareerNotice> Notices { get; set; } = [];
+    public List<JobSearched> Searches { get; set; } = [];
+    public long NextNotice { get; set; } = 1;
+
+    /// <summary>#268: quem desligou o livre-arbítrio do corpo (esparso, em ordem): o corpo conduzido sem ordem não se cuida sozinho. O padrão (ligado ou não) é do dado das necessidades.</summary>
+    public List<long> FreeWillSet { get; set; } = [];
+
+    /// <summary>#272: as visitas de vizinhos em curso (nulo até a primeira: fora do snapshot e do hash) e o contador que numera cada fase.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<VisitState>? Visits { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long NextVisit { get; set; }
+
+    /// <summary>#278: os hábitos do plano do dia já cumpridos (um por pessoa e hábito, o último dia): "já almocei hoje". Estado que alimenta a decisão, por isso canônico (nulo até o primeiro: fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<HabitDone>? HabitsDone { get; set; }
+
+    /// <summary>#278: as compras do plano do dia já feitas (um por domicílio, em ordem de domicílio). Nulo até a primeira.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<GoalBought>? GoalsBought { get; set; }
+
+    /// <summary>#279: o que cada casa está guardando dinheiro para comprar (um por domicílio, em ordem de domicílio). Nulo até o primeiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<GoalSaving>? GoalSavings { get; set; }
+
+    /// <summary>#281: o ritmo aprendido de cada pessoa (em ordem de pessoa). Nulo até a primeira. Canônico: o acordar de hoje e a hora que ela costuma deitar alimentam a decisão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PersonRhythm>? Rhythms { get; set; }
+
+    public PersonRhythm? RhythmOf(long npc)
+    {
+        var list = Rhythms;
+        if (list is null) return null;
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (list[mid].Npc == npc) return list[mid];
+            if (list[mid].Npc < npc) lo = mid + 1; else hi = mid - 1;
+        }
+
+        return null;
+    }
+
+    /// <summary>O ritmo da pessoa, criado na posição ordenada se ainda não há.</summary>
+    public PersonRhythm RhythmFor(long npc)
+    {
+        var list = Rhythms ??= [];
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (list[mid].Npc == npc) return list[mid];
+            if (list[mid].Npc < npc) lo = mid + 1; else hi = mid - 1;
+        }
+
+        var created = new PersonRhythm { Npc = npc };
+        list.Insert(lo, created);
+        return created;
+    }
+
+    /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<VisitIntent>? VisitIntents { get; set; }
+
+    /// <summary>#279 (15c): as marcas ligadas nas casas (em ordem de casa e id). Nulo até a primeira; volta a nulo quando a última se apaga.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<HomeMark>? HomeMarks { get; set; }
+
+    /// <summary>#279 (15c): o turno comum pago até aqui, por pessoa (em ordem de pessoa). Nulo até o primeiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PlainPaid>? PlainPaids { get; set; }
+
+    public long PlainPaidUntil(long npc)
+    {
+        if (PlainPaids is not { } list) return 0;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Npc == npc) return list[i].UntilMs;
+        return 0;
+    }
+
+    public void SetPlainPaid(long npc, long untilMs)
+    {
+        var list = PlainPaids ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Npc < npc) at++;
+        if (at < list.Count && list[at].Npc == npc) list[at].UntilMs = untilMs;
+        else list.Insert(at, new PlainPaid { Npc = npc, UntilMs = untilMs });
+    }
+
+    public bool HomeMarked(long building, string id)
+    {
+        if (HomeMarks is not { } list) return false;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Building == building && list[i].Id == id) return true;
+        return false;
+    }
+
+    /// <summary>Liga (<paramref name="on"/>) ou desliga a marca na casa; devolve se algo mudou.</summary>
+    public bool SetHomeMark(long building, string id, bool on)
+    {
+        if (HomeMarked(building, id) == on) return false;
+        if (!on)
+        {
+            HomeMarks!.RemoveAll(m => m.Building == building && m.Id == id);
+            if (HomeMarks.Count == 0) HomeMarks = null;
+            return true;
+        }
+
+        var list = HomeMarks ??= [];
+        int at = 0;
+        while (at < list.Count && (list[at].Building < building || list[at].Building == building && string.CompareOrdinal(list[at].Id, id) < 0)) at++;
+        list.Insert(at, new HomeMark { Building = building, Id = id });
+        return true;
+    }
+
+    // ---- #278: "já almocei hoje" e "já comprei hoje": listas ordenadas (pessoa e hábito; domicílio), busca binária, ordem canônica independente da ordem dos eventos ----
+
+    private static int Compare(HabitDone d, long npc, string habit) => d.Npc != npc ? d.Npc.CompareTo(npc) : string.CompareOrdinal(d.Habit, habit);
+
+    /// <summary>O registro do hábito <paramref name="habit"/> da pessoa (nulo se nunca cumpriu); busca binária.</summary>
+    public HabitDone? HabitDoneOf(long npc, string habit)
+    {
+        var list = HabitsDone;
+        if (list is null) return null;
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1, c = Compare(list[mid], npc, habit);
+            if (c == 0) return list[mid];
+            if (c < 0) lo = mid + 1; else hi = mid - 1;
+        }
+
+        return null;
+    }
+
+    /// <summary>Marca o hábito como cumprido no dia <paramref name="day"/>, no instante <paramref name="atMs"/> (cria na posição ordenada ou atualiza o registro da pessoa e do hábito).</summary>
+    public void MarkHabitDone(long npc, string habit, long day, long atMs)
+    {
+        var list = HabitsDone ??= [];
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1, c = Compare(list[mid], npc, habit);
+            if (c == 0) { list[mid].Day = day; list[mid].AtMs = atMs; return; }
+            if (c < 0) lo = mid + 1; else hi = mid - 1;
+        }
+
+        list.Insert(lo, new HabitDone { Npc = npc, Habit = habit, Day = day, AtMs = atMs });
+    }
+
+    public GoalSaving? SavingOf(long household)
+    {
+        if (GoalSavings is not { } list) return null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i];
+        return null;
+    }
+
+    public void SetSaving(long household, string goal, long price, long day)
+    {
+        var list = GoalSavings ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Household < household) at++;
+        if (at < list.Count && list[at].Household == household) { list[at].Goal = goal; list[at].Price = price; list[at].SinceDay = day; }
+        else list.Insert(at, new GoalSaving { Household = household, Goal = goal, Price = price, SinceDay = day });
+    }
+
+    public void ClearSaving(long household)
+    {
+        if (GoalSavings is not { } list) return;
+        list.RemoveAll(g => g.Household == household);
+        if (list.Count == 0) GoalSavings = null;
+    }
+
+    public bool GoalBoughtOn(long household, long day)
+    {
+        if (GoalsBought is not { } list) return false;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i].Day == day;
+        return false;
+    }
+
+    public void MarkGoalBought(long household, long day)
+    {
+        var list = GoalsBought ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Household < household) at++;
+        if (at < list.Count && list[at].Household == household) list[at].Day = day;
+        else list.Insert(at, new GoalBought { Household = household, Day = day });
+    }
+
+    public CareerJob? JobOf(long npc)
+    {
+        foreach (var job in Jobs)
+            if (job.Npc == npc) return job;
+        return null;
+    }
+
+    public void AddJob(CareerJob job)
+    {
+        int at = Jobs.FindIndex(j => j.Npc > job.Npc);
+        if (at < 0) Jobs.Add(job); else Jobs.Insert(at, job);
+    }
+
+    public void RemoveJob(long npc) => Jobs.RemoveAll(j => j.Npc == npc);
+
+    public BillState? BillOf(long household, string bill)
+    {
+        foreach (var b in Bills)
+            if (b.Household == household && b.Bill == bill) return b;
+        return null;
+    }
+
+    public bool HasAccount(long household)
+    {
+        foreach (var b in Bills)
+            if (b.Household == household) return true;
+        return false;
+    }
+
+    public void AddBill(BillState bill)
+    {
+        int at = Bills.FindIndex(b => b.Household > bill.Household || b.Household == bill.Household && string.CompareOrdinal(b.Bill, bill.Bill) > 0);
+        if (at < 0) Bills.Add(bill); else Bills.Insert(at, bill);
+    }
+
+    /// <summary>Põe a busca no livro, uma por pessoa e em ordem de pessoa (a que havia sai).</summary>
+    public void AddSearch(JobSearched search)
+    {
+        Searches.RemoveAll(s => s.Npc == search.Npc);
+        int at = Searches.FindIndex(s => s.Npc > search.Npc);
+        if (at < 0) Searches.Add(search); else Searches.Insert(at, search);
+    }
+
+    public JobSearched? SearchOf(long npc)
+    {
+        foreach (var s in Searches)
+            if (s.Npc == npc) return s;
+        return null;
+    }
+
+    public void Notify(long ms, long npc, long household, string kind, string text, long amount, string? verb, int keep)
+    {
+        if (kind is "hired" or "rejected") Notices.RemoveAll(n => n.Npc == npc && n.Kind == "interview"); // #269: a entrevista já teve o desfecho: o aviso de "entrevista marcada" sai do livro
+        Notices.Add(new CareerNotice { Id = NextNotice++, Ms = ms, Npc = npc, Household = household, Kind = kind, Text = text, Amount = amount, Verb = verb });
+        if (Notices.Count > keep) Notices.RemoveRange(0, Notices.Count - keep);
+    }
+}

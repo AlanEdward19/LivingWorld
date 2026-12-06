@@ -361,9 +361,15 @@ public sealed partial class BehaviorDecisionSystem
             ? SurvivalDeficit(ctx.Needs.Hunger) * (1.0 - eligibility.Language)
             : 0.0;
 
-    private static double EatUtilityOf(DecisionContext ctx, EconomyRules economy)
+    /// <summary>#278 (ADR-0054 b): o déficit de uma necessidade com o fator de urgência do plano do dia: abaixo da linha que o plano pôs (hora do hábito, projeção do turno) a necessidade pesa ao menos o piso das que não são
+    /// de sobrevivência, mais o quanto falta até a linha. Sem plano (<paramref name="planLine"/> 0) é o déficit de sempre.</summary>
+    private static double PlannedDeficit(int need, double planLine) =>
+        planLine > need ? Math.Max(SurvivalDeficit(need), NonNeedBaselineUtility + (planLine - need)) : SurvivalDeficit(need);
+
+    internal static double EatUtilityOf(DecisionContext ctx, EconomyRules economy)
     {
-        double deficit = Math.Max(SurvivalDeficit(ctx.Needs.Hunger), SurvivalDeficit(ctx.Needs.Thirst));
+        double hungerDeficit = PlannedDeficit(ctx.Needs.Hunger, ctx.PlanHungerLine), thirstDeficit = PlannedDeficit(ctx.Needs.Thirst, ctx.PlanThirstLine);
+        double deficit = Math.Max(hungerDeficit, thirstDeficit);
         if (!economy.Enabled) return deficit;
         if (ctx.Household is not { } household) return deficit;
 
@@ -373,8 +379,7 @@ public sealed partial class BehaviorDecisionSystem
 
         // Comer só vale pela necessidade que a despensa consegue servir: com comida e sem água, a sede crítica não
         // faz de Comer a melhor ação (era assim que o NPC ficava "comendo" ao lado do mercado até morrer de sede).
-        double servable = Math.Max(
-            hasFood ? SurvivalDeficit(ctx.Needs.Hunger) : 0, hasWater ? SurvivalDeficit(ctx.Needs.Thirst) : 0);
+        double servable = Math.Max(hasFood ? hungerDeficit : 0, hasWater ? thirstDeficit : 0);
         return servable;
     }
 

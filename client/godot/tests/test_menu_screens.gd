@@ -176,6 +176,15 @@ func test_launcher_state_is_read_and_only_started_process_is_stopped() -> void:
 	eq(server.pid, -1, "nenhum processo")
 
 
+func test_escape_in_player_mode_opens_the_pause_and_never_leaves_the_house_focus() -> void:
+	var fake = T.transport()
+	var app = await T.make_app(tree, fake)
+	app.player_mode = true
+	check(Shortcuts.escape_pauses(app), "com o jogador no corpo o Esc dentro de casa abre a pausa e não desmonta o interior (o corpo não salta)")
+	app.player_mode = false
+	check(not Shortcuts.escape_pauses(app), "o observador segue saindo do prédio com Esc")
+
+
 func test_data_dir_follows_the_launcher_on_each_system() -> void:
 	OS.set_environment("LW_DATA_DIR", "C:/lw-test")
 	eq(LocalServer.data_dir(), "C:/lw-test", "LW_DATA_DIR manda")

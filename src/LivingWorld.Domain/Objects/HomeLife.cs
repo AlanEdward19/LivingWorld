@@ -1,0 +1,151 @@
+using System.Text.Json.Serialization;
+
+namespace LivingWorld.Domain.Objects;
+
+/// <summary>#255: reação de uma necessidade do catálogo quando o nível cai abaixo de <c>Below</c> (0–100). <c>Target</c> é um
+/// mecanismo genérico do motor, nunca uma regra de uma necessidade: <c>health</c> (saúde por hora de mundo), <c>social</c> (a solidão cresce
+/// mais rápido, por hora) e <c>bond</c> (cada conversa da pessoa com alguém pesa no laço dos dois). <c>PerHour</c> é a magnitude (negativa: piora).</summary>
+public sealed record NeedEffect(double Below, string Target, double PerHour);
+
+/// <summary>Alvos de <see cref="NeedEffect"/> que o motor conhece.</summary>
+public static class NeedEffectTargets
+{
+    public const string Health = "health";
+    public const string Social = "social";
+    public const string Bond = "bond";
+    public static readonly IReadOnlyList<string> Known = [Health, Social, Bond];
+}
+
+/// <summary>#255: uma necessidade declarada no cenário (higiene, diversão, bexiga...): nome, nível de partida, taxa de queda por hora, abaixo de
+/// quanto é urgente (a pessoa a atende e a barra a destaca) e o que acontece quando está baixa. <c>SeekBelow</c> (#261, acima de <c>UrgentBelow</c>): quem ninguém
+/// conduz e está à toa já procura um uso que a atenda abaixo deste nível, não só quando urgente (variedade de rotina). Ids <c>hunger</c>, <c>thirst</c>, <c>sleep</c> e
+/// <c>social</c> são as necessidades de sempre do motor (<see cref="NeedIds.Builtin"/>); o resto vive em <c>Npc.ExtraNeeds</c>.</summary>
+public sealed record NeedDef(
+    string Id, string Name, double Start, double DecayPerHour, double UrgentBelow, string? Color = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NeedEffect>? Effects = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Alert = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedVariation? Variation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeekBelow = null);
+
+/// <summary>#261: cada pessoa sente a necessidade a seu modo: o nível de partida varia até <c>Jitter</c> pontos (sorteio semeado do mundo, por pessoa) e a
+/// taxa de queda muda pela personalidade: fator = 1 + soma de peso × (traço − 50) / 50 (traços 0–100, nome como no catálogo social, ex. <c>conscientiousness</c>),
+/// limitado a 0,5–1,5. Sem o bloco, todos iguais (como antes).</summary>
+public sealed record NeedVariation(double Jitter, IReadOnlyDictionary<string, double>? Traits = null);
+
+public static class NeedIds
+{
+    public static readonly IReadOnlyList<string> Builtin = ["hunger", "thirst", "sleep", "social"];
+    public static bool IsBuiltin(string id) => id is "hunger" or "thirst" or "sleep" or "social";
+}
+
+/// <summary>#268: quando uma necessidade passa a ser crítica (abaixo do limiar de cada uma, de sempre ou do catálogo): o motor avisa (<c>need-critical</c>, que desce o tempo) e o corpo
+/// conduzido sem ordem se cuida sozinho (livre-arbítrio, ligado por padrão se <c>FreeWillDefault</c>). <c>RepeatHours</c>: o aviso da mesma necessidade não se repete antes disso.
+/// <c>RetryMin</c> (#278: do crítico, não do plano): de quanto em quanto tempo quem já cruzou uma linha e não achou como se atender tenta de novo (0 = de hora em hora). <c>Said</c>: as frases do diário do cuidado (<c>care</c>, <c>careBeforeBed</c>; <c>{who}</c>, <c>{use}</c>).</summary>
+public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int RepeatHours = 3, bool FreeWillDefault = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
+    int QueueMax = 3, bool QuietWithFreeWill = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedBedtime? Bedtime = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Seek = null,
+    bool WakeForCritical = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedInterrupt? Interrupt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, NeedGoalWords>? GoalTexts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PayBills = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Leisure = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RetryMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Said = null)
+{
+    /// <summary>As linhas de procura em lista ordenada pelo id (percorrer o dicionário aloca um enumerador por chamada no caminho quente do despertar).</summary>
+    [JsonIgnore] public KeyValuePair<string, double>[] SeekOrdered { get; } = Seek is null ? [] : [.. Seek.OrderBy(m => m.Key, StringComparer.Ordinal)];
+}
+
+/// <summary>#274 (<c>PayBills</c>, em <see cref="NeedCritical"/>): o corpo livre (livre-arbítrio ligado, sem ordem) paga a conta da casa vencida quando tem com que pagar, como cuida do vaso: sem isso a conta cortada por atraso (água, luz) fechava o vaso e o banho e o corpo chegava a saúde 0 em dias.</summary>
+
+/// <summary>Playtest 11 (<c>Leisure</c>, em <see cref="NeedCritical"/>): o corpo conduzido com livre-arbítrio, à toa e fora da hora de deitar, procura diversão e companhia abaixo destes níveis (como uma pessoa que liga a TV
+/// ou telefona antes de chegar ao fundo); a noite não acorda por isso (não entra em <c>Seek</c>).</summary>
+/// <summary>#274: o texto da meta de uma necessidade (<c>GoalTexts</c> em <see cref="NeedCritical"/>): <c>Mild</c> enquanto a necessidade está só baixa, <c>Critical</c> quando passa do limiar crítico do mesmo bloco (a dica "exausto" só nasce
+/// onde a crítica nasce, não com o sono em 43%).</summary>
+public sealed record NeedGoalWords(string Mild, string Critical);
+
+/// <summary>#273 (rodada 9): a necessidade que cai a nível crítico interrompe a ação longa em curso. <c>Below</c>: o nível de cada necessidade abaixo do qual interrompe; <c>Actions</c>: as ações do motor que cedem
+/// (nome de <c>ActionType</c>: Eat, Travel, Socialize); <c>Tasks</c>: as tarefas do corpo que cedem (<c>use</c>, <c>social</c>, <c>go</c>); <c>Serves</c>: o que cada ação já atende (Eat atende fome e sede: não é interrompida por elas);
+/// <c>Resume</c>: o uso interrompido volta à fila depois do cuidado; <c>BackToSleep</c>: de madrugada, depois do cuidado, volta a dormir; <c>Labels</c>: como o aviso chama cada ação. Em <c>Serves</c> a chave <c>use:id</c> vale para um uso do catálogo. Vale para o corpo que o motor conduz e para o corpo livre (livre-arbítrio).</summary>
+public sealed record NeedInterrupt(IReadOnlyDictionary<string, double> Below, IReadOnlyList<string>? Actions = null, IReadOnlyList<string>? Tasks = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Serves = null, bool Resume = true, bool BackToSleep = true, IReadOnlyDictionary<string, string>? Labels = null);
+
+/// <summary>#271 (<c>Before</c>, o <c>bedtime.before</c> do dado): antes de deitar, quem ainda está abaixo do nível de cada necessidade listada (bexiga, higiene) passa por ela primeiro (o vaso, o banho), para ninguém acordar de madrugada com a bexiga em 9; vale para o corpo livre e para o parceiro. #270: a hora de deitar do corpo livre (livre-arbítrio ligado) NÃO é mais uma janela de relógio (#281): vem do estado da pessoa (<c>DayPlan.rhythm.bed</c>: cansaço, escuro, cronotipo, hábito, o cônjuge, o compromisso), sem ordem do jogador, ele vai à cama
+/// sem esperar o sono ficar crítico. <c>QueueMax</c> (em <see cref="NeedCritical"/>): quantas necessidades críticas ele atende em fila num só despertar; <c>QuietWithFreeWill</c>: com o livre-arbítrio ligado o aviso crítico não derruba o tempo. <c>Seek</c> (playtest 7): os níveis abaixo dos quais o corpo livre já procura atender a necessidade, antes do crítico (como o parceiro, que procura abaixo de <c>SeekBelow</c>): fome, sede, bexiga, higiene. <c>WakeForCritical</c>: quem dorme (ordem de Sono que o livre-arbítrio ou a cama deu) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto (sono acima do crítico).</summary>
+public sealed record NeedBedtime(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Before = null);
+
+/// <summary>#274: a luz que acende sozinha, tudo em dado (<c>AutoLight</c>). Quem está acordado num cômodo escuro (pela luz do dia do motor, com <c>DarkMarginMin</c> minutos de folga antes do pôr e depois do nascer
+/// do sol) tem a luz do cômodo acesa pelo motor, com a conta de luz em dia; ela se apaga quando o cômodo fica sem ninguém acordado ou chega o dia. O motor olha a cada <c>CheckEveryMin</c> minutos de mundo.
+/// O que o jogador liga ou desliga pelo interruptor vale por <c>HoldMin</c> minutos (o motor não desfaz a escolha dele).</summary>
+public sealed record AutoLightRules(int DarkMarginMin = 30, int CheckEveryMin = 5, int HoldMin = 120);
+
+/// <summary>#279 (P2.9): um ponto da curva do nível de partida de uma necessidade pela hora do dia (0 a 24): a pessoa que acorda às 7 não tem a fome cheia (passou a noite sem comer) nem o sono baixo;
+/// o nível entre dois pontos é linear e a curva fecha o dia (o último ponto liga ao primeiro, 24 h depois).</summary>
+public sealed record StartPoint(double Hour, double Level);
+
+/// <summary>As necessidades do cenário. Nulo no catálogo = cenário sem elas (omitido do snapshot e do hash).</summary>
+public sealed record NeedCatalog(
+    IReadOnlyList<NeedDef> Needs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? StartJitter = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedCritical? Critical = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoLightRules? AutoLight = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedPlan? DayPlan = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyList<StartPoint>>? StartCurve = null)
+{
+    public NeedDef? Find(string id)
+    {
+        for (int i = 0; i < Needs.Count; i++)
+            if (Needs[i].Id == id) return Needs[i];
+        return null;
+    }
+}
+
+/// <summary>#255: o que um uso entrega por hora de mundo a uma necessidade (<c>Need</c>: id do catálogo ou uma das de sempre).</summary>
+public sealed record UseEffect(string Need, double PerHour);
+
+/// <summary>#255: o que o uso gasta da despensa da casa, por vez (comida do fogão e da geladeira).</summary>
+public sealed record UseConsume(int Resource, long Quantity);
+
+/// <summary>#255: um uso de objeto, tudo em dado: o que a pessoa faz (<c>Name</c>), quanto leva (<c>DurationMin</c> de mundo; com
+/// <c>UntilFull</c>, até a necessidade citada encher, no máximo isso), o que entrega (<c>Effects</c>), o que gasta (<c>Consumes</c>), a pose do
+/// corpo (nome declarado aqui; sem animação própria o cliente usa <c>PoseFallback</c>, uma de <see cref="ObjectPoses"/>), o lugar onde o corpo fica (<c>Slot</c>: deslocamento x, z em
+/// metros a partir do centro da peça, no referencial dela) e para onde olha. <c>Action</c> (id de <c>ActionType</c>) delega o uso à ação do motor
+/// (dormir, comer à mesa) depois de o corpo chegar ao lugar; sem ela, a duração e os efeitos daqui valem. <c>Occupies</c>: só uma pessoa por vez. <c>Hidden</c> (#259): uso só de convite (atividade conjunta
+/// da <see cref="SocialJoint"/>): fora da roda do objeto e da escolha de quem cuida de si. <c>Produces</c> (#258): o que o uso põe na despensa da casa ao
+/// terminar de verdade (o fogão transforma o que gastou em refeição; interromper antes perde o preparo). <c>Toggle</c> (#258): <c>light:on</c> ou
+/// <c>light:off</c>, o uso liga ou desliga a luz do objeto (estado do mundo, <c>LightLedger</c>); acontece na hora em que o corpo chega.</summary>
+public sealed record ObjectUseDef(
+    string Id, string Name, int DurationMin, IReadOnlyList<UseEffect> Effects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Consumes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Pose = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double>? Slot = null,
+    double Facing = 0.0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Action = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UntilFull = null,
+    bool Occupies = true,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PoseFallback = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Hidden = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Produces = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Toggle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null);
+
+/// <summary>#271: o uso exercita uma habilidade (<c>Skill</c>, id do cenário) <c>PerHour</c> pontos por hora de uso (ler um livro, estudar no computador): o consumidor é o que a habilidade já faz no mundo (desempenho e promoção da carreira,
+/// chance na vaga). O motor só soma; qual habilidade e quanto é do dado.</summary>
+public sealed record UsePractice(int Skill, double PerHour);
+
+/// <summary>#255: uma entrada da fila de ações do corpo conduzido: o uso de um objeto de um prédio (índice da peça na mobília).</summary>
+public sealed record QueuedUse(long Building, int Piece, string Use);
+
+/// <summary>#258: os valores de <see cref="ObjectUseDef.Toggle"/> que o motor conhece.</summary>
+public static class ObjectToggles
+{
+    public const string LightOn = "light:on";
+    public const string LightOff = "light:off";
+
+    /// <summary>#263: o uso (um jornal, um computador) lista as vagas reais do mundo ao terminar; candidatar-se é uma oferta do corpo (<c>CareerLedger</c>).</summary>
+    public const string JobSearch = "job:search";
+}

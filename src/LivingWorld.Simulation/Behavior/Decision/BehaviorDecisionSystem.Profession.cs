@@ -32,10 +32,11 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (_skillsRules is not { } rules) return;
         if (stage != LifeStage.Adult) return;
+        if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
         long now = ctx.CurrentTick;
         long cooldown = (long)JobChangeCooldownDays * world.CurrentDate.Calendar.HoursPerDay;
-        if (npc.LastJobChangeTick > 0 && now - npc.LastJobChangeTick < cooldown) return;
+        if (npc.LastJobChangeTick is { } lastChange && now - lastChange < cooldown) return;
 
         // Quem já tem emprego repensa o ofício a cada 6 h (escalonado por id), não a cada despertar.
         if (npc.Employer is not null && (now + npc.Id.Value) % EmployedReviewEveryHours != 0) return;

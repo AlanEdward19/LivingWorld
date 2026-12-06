@@ -54,12 +54,25 @@ public static class DecisionContextBuilder
         float siteOffer = (float)LivingWorld.Simulation.Cities.Streets.SiteWork.OfferFor(world, npc);
         bool canEarn = npc.Wallet.Amount >= 1 || CanEarn(world, npc); // só pesa sem moeda (IncomeNeed): o caminho comum não procura obra
 
+        var (planHunger, planThirst) = PlanLines(world, npc);
+
         // AD-197m: a decisão sem rastro reaproveita o mesmo contexto de NPC em NPC no tick
         return reuseContext is not null
             ? reuseContext.Reset(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn)
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst)
             : new DecisionContext(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn);
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst);
+    }
+
+    /// <summary>#278: o fator de urgência do plano do dia sobre a fome e a sede (o nível abaixo do qual pesam agora; 0 = nada). Só quem tem catálogo de necessidades e plano paga: o mundo grande sai no primeiro teste.</summary>
+    internal static (double Hunger, double Thirst) PlanLines(WorldState world, Npc npc)
+    {
+        if (npc.ExtraNeeds is null) return (0, 0);
+        double hunger = 0, thirst = 0;
+        var pressures = LivingWorld.Simulation.Objects.HomePlan.Pressures(world, npc, world.CurrentDate.TotalMilliseconds);
+        for (int i = 0; i < pressures.Count; i++) // índice: o foreach sobre a interface aloca um enumerador por decisão
+            if (pressures[i].Need == "hunger") hunger = pressures[i].Line; else if (pressures[i].Need == "thirst") thirst = pressures[i].Line;
+        return (hunger, thirst);
     }
 
     /// <summary>AD-191 (2ª rodada): o trabalho pode render algo a quem decide — emprego, a obra em que é diarista ou a obra que o chama.

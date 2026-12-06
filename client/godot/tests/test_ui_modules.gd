@@ -118,7 +118,7 @@ func test_toasts_keep_three_no_repeats_and_full_history() -> void:
 
 	eq(toasts.visible_texts().size(), 3, "no máximo 3 avisos na tela (#222)")
 	eq(toasts.visible_texts()[0], "evento 4", "os mais antigos saem")
-	eq(toasts.history.size(), 8, "o histórico guarda todos")
+	eq(toasts.history.size(), 7, "o histórico guarda todos, mas o aviso repetido ainda na tela não entra de novo (#271)")
 	eq(toasts.visible_texts().count("evento 6"), 1, "o mesmo aviso não se repete na tela")
 	toasts.free()
 

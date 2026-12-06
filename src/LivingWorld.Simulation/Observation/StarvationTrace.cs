@@ -54,7 +54,7 @@ public sealed class StarvationTrace(WorldState world, ulong seed, List<string> l
                     market2 = Math.Min(market2, world.StreetsOn ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, ph2.Location, w.Location).Cost
                         : LivingWorld.Domain.Behavior.TravelResolution.TicksBetween(world.Map, ph2.Location, w.Location));
             place = string.Create(CultureInfo.InvariantCulture,
-                $"dw={(ph2.Dwelling is null ? "none" : favor ? "favor" : "own")} build={(building ? 1 : 0)} hWater={water} hMarket={(market2 == double.MaxValue ? -1 : market2):F1} quit={(npc.LastJobChangeTick > 0 && npc.Employer is null ? (now - npc.LastJobChangeTick) / 24 : -1)} crew={(LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null ? 0 : 1)} help={(LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc) ? 1 : 0)}");
+                $"dw={(ph2.Dwelling is null ? "none" : favor ? "favor" : "own")} build={(building ? 1 : 0)} hWater={water} hMarket={(market2 == double.MaxValue ? -1 : market2):F1} quit={(npc.LastJobChangeTick is { } lastJob && npc.Employer is null ? (now - lastJob) / 24 : -1)} crew={(LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null ? 0 : 1)} help={(LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc) ? 1 : 0)}");
         }
         lock (lines)
             lines.Add(string.Create(CultureInfo.InvariantCulture,

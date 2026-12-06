@@ -1,0 +1,66 @@
+using System.Text.Json.Nodes;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#258: o período do sandbox agora traz também o mercado do bairro e o comerciante que o abastece (<c>Seu Joaquim</c>). Os testes de vida em casa (necessidades,
+/// objetos, interações do casal) querem só o casal: esta edição tira o comerciante e o mercado do JSON, sem mudar mais nada do cenário.</summary>
+public static class SandboxFixtures
+{
+    public static string RepoRoot()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln"))) dir = Directory.GetParent(dir)?.FullName;
+        return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
+    }
+
+    public static JsonObject Parse() =>
+        JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!.AsObject();
+
+    /// <summary>#264: o período também traz a loja de móveis (2º local) e o marceneiro (3ª família); os testes do mercado do bairro (#258) querem só o casal, o mercado e o comerciante.</summary>
+    public static JsonObject WithoutFurnitureShop(JsonObject root)
+    {
+        var workplaces = root["Workplaces"]!.AsArray();
+        workplaces.RemoveAt(workplaces.Count - 1); // a loja de móveis é o último local (tipo 4); o mercado, o escritório e a escola (#263) ficam
+        var households = root["AuthoredHouseholds"]!.AsArray();
+        while (households.Count > 2) households.RemoveAt(households.Count - 1); // e o marceneiro e os vizinhos (#272): só o casal e o comerciante ficam
+        var starts = root["CareerStart"]!.AsArray();
+        foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena" or "Seu Tomás").ToList()) starts.Remove(start); // #285: o marceneiro saiu junto com a loja
+        var extends = root["CatalogExtends"]!.AsArray();
+        foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
+        return root;
+    }
+
+    /// <summary>#272: o período traz também os três vizinhos (Helena, Marcos e Dona Lúcia, as famílias 4 e 5). Os testes de emprego, contas e dinheiro do casal, do comerciante e do marceneiro (#263, #264) querem o mundo de antes da
+    /// rodada 10: esta edição tira os vizinhos e o emprego deles, sem mudar mais nada.</summary>
+    public static JsonObject WithoutNeighbors(JsonObject root)
+    {
+        var households = root["AuthoredHouseholds"]!.AsArray();
+        while (households.Count > 3) households.RemoveAt(households.Count - 1);
+        var starts = root["CareerStart"]!.AsArray();
+        foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena").ToList()) starts.Remove(start);
+        return root;
+    }
+
+    /// <summary>#272: tira do <c>CareerStart</c> quem não mora mais nas famílias autoradas (os testes que cortam famílias por posição não precisam saber quem tinha emprego).</summary>
+    public static JsonObject DropOrphanStarts(JsonObject root)
+    {
+        if (root["CareerStart"] is not JsonArray starts) return root;
+        var names = root["AuthoredHouseholds"]!.AsArray().SelectMany(h => h!["Members"]!.AsArray()).Select(m => m!["Name"]!.ToString()).ToHashSet();
+        foreach (var start in starts.Where(n => !names.Contains(n!["Member"]!.ToString())).ToList()) starts.Remove(start);
+        return root;
+    }
+
+    /// <summary>Só o casal numa casa: sem o mercado, sem o comerciante e sem a rua pavimentada nem o quintal limpo (o que mexe no sorteio do lote).</summary>
+    public static JsonObject CoupleOnly(JsonObject root)
+    {
+        root["Workplaces"] = new JsonArray();
+        root["MarketLocationTypeIds"] = new JsonArray();
+        root.Remove("CareerStart"); // #263: o emprego do Rafael mora num empregador que o casal sozinho não tem
+        root["CatalogExtends"] = new JsonArray("home-life", "social", "moods"); // sem carreiras nem contas (#263): os testes de vida em casa não as querem; o humor (#262) fica
+        var furnished = root["Furnishings"]!["-1"]!.AsArray();
+        foreach (var node in furnished.Where(n => n!.ToString() == "newspaper").ToList()) furnished.Remove(node);
+        var households = root["AuthoredHouseholds"]!.AsArray();
+        while (households.Count > 1) households.RemoveAt(households.Count - 1);
+        return root;
+    }
+}

@@ -117,7 +117,7 @@ public static class SiteWork
         if (world.StreetRules.MutiraoDays && work.Mutirao.Contains(npc.Id.Value) && MutiraoToday(world, npc)) return true; // AD-195
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
-        return LivingWorld.Simulation.Behavior.Needs.RoutineBoundaries.RoutineAt(world.ActionCatalog, profession, stage, hour, hpd)
+        return LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, world.ActionCatalog, profession, stage, world.CurrentDate.TotalHours)
             is not (LivingWorld.Domain.Behavior.ActionType.Work or LivingWorld.Domain.Behavior.ActionType.Sleep);
     }
 
@@ -212,7 +212,7 @@ public static class SiteWork
             var employer = world.FindWorkplace(employerId);
             if (employer?.Owner == npc.Id) return new(0, offerDay, wageDay, need, share, "dono");
             long cooldown = 30L * world.Calendar.HoursPerDay;
-            if (npc.LastJobChangeTick > 0 && world.CurrentDate.TotalHours - npc.LastJobChangeTick < cooldown)
+            if (npc.LastJobChangeTick is { } lastChange && world.CurrentDate.TotalHours - lastChange < cooldown)
                 return new(0, offerDay, wageDay, need, share, "carencia");
             double gain = offerDay <= 0 ? 0 : Math.Clamp((offerDay - wageDay * MarginFor(world, npc)) / offerDay, 0, 1);
             if (gain <= 0) return new(0, offerDay, wageDay, need, share, "salario");

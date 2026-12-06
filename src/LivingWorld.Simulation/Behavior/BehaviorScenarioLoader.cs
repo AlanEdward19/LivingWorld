@@ -70,10 +70,25 @@ public static class BehaviorScenarioLoader
             ? declared
             : NeedsRules.DefaultStarvationSurvivalHours;
 
-        return NeedsRules.Create(
+        int mealDeficit = 0; // #269: opcional (0 = o padrão do motor)
+        if (root.ContainsKey("MealTimeDeficit") && (!TryGetInt(root, "MealTimeDeficit", out mealDeficit) || mealDeficit is < 1 or > 100))
+            return Result<NeedsRules>.Fail("MealTimeDeficit: fora de [1,100]");
+
+        double recover = 0; // #270: opcional (0 = o sono sobe de uma vez ao fim da ação)
+        if (root.ContainsKey("SleepRecoverPerHour") && (!TryGetDouble(root, "SleepRecoverPerHour", out recover) || recover is < 0 or > 100))
+            return Result<NeedsRules>.Fail("SleepRecoverPerHour: fora de [0,100]");
+
+        double sleepHunger = 0, sleepThirst = 0; // #279: opcionais (0 = fome e sede caem como acordado)
+        if (root.ContainsKey("SleepHungerFactor") && (!TryGetDouble(root, "SleepHungerFactor", out sleepHunger) || sleepHunger is < 0 or > 1))
+            return Result<NeedsRules>.Fail("SleepHungerFactor: fora de [0,1]");
+        if (root.ContainsKey("SleepThirstFactor") && (!TryGetDouble(root, "SleepThirstFactor", out sleepThirst) || sleepThirst is < 0 or > 1))
+            return Result<NeedsRules>.Fail("SleepThirstFactor: fora de [0,1]");
+
+        var created = NeedsRules.Create(
             hungerDecay, thirstDecay, sleepDecay, socialDecay,
             urgencyThreshold, maxActionSelectionSteps, hysteresisEnabled, continuityBonus, homelessSleepEfficiency,
             starvationHours);
+        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst }) : created;
     }
 
     private static Result<RestPlaceCatalog> ParseRestPlaceCatalog(JsonObject root, double groundEfficiency)

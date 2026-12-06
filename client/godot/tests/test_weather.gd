@@ -61,6 +61,16 @@ func test_rain_falls_with_intensity_and_lod_and_hud_shows_the_day() -> void:
 	app.queue_free()
 
 
+func test_the_dawn_label_lasts_two_hours_after_the_engine_sunrise_not_until_mid_morning() -> void:
+	# #246 (6º teste): "Amanhecer" aparecia às 08:13 com o nascer do motor às 05:18 (sol já alto): o rótulo dura 2 h, como o "Entardecer"
+	var cycle := DayCycle.new()
+	cycle.set_weather(Parse.weather(weather({"sunriseHour": 5.3, "sunsetHour": 18.7})))
+	cycle.hour = 6.0
+	eq(cycle.phase_name(), "Amanhecer")
+	cycle.hour = 8.2
+	eq(cycle.phase_name(), "Dia", "às 08:12 já é dia")
+
+
 func test_sunrise_and_sunset_come_from_the_engine() -> void:
 	var cycle := DayCycle.new()
 	cycle.set_weather(Parse.weather(weather({"sunriseHour": 8.0, "sunsetHour": 16.0})))

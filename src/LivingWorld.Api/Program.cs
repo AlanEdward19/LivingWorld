@@ -165,6 +165,20 @@ playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Obs
 using (var seedScope = app.Services.CreateScope())
     DefaultPeriodSeeder.SeedIfEmpty(seedScope.ServiceProvider.GetRequiredService<IPeriodTemplateRepository>());
 
+// #271: todo pedido de jogador (a rota traz o id local ou o token a sessão) conta como sinal de vida; o prazo e a soltura são do laço (TickLoopService)
+app.Use(async (http, next) =>
+{
+    var path = http.Request.Path;
+    if (path.StartsWithSegments("/players", out var rest) && rest.HasValue)
+    {
+        string? who = playerTokens.PlayerOf(LivingWorld.Api.Players.PlayerEndpoints.BearerOf(http));
+        if (who is null && rest.Value!.Split('/', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } parts && !long.TryParse(parts[0], out _) && parts[0] is not ("ws" or "origins"))
+            who = parts[0];
+        if (who is not null) playerGateway.Presence.Touch(who);
+    }
+    await next();
+});
+
 app.MapOpenApi();
 
 app.MapGet("/", () => "Hello World!");
@@ -193,6 +207,9 @@ app.MapGet("/world/info", () =>
     });
 });
 
+// #243: as árvores cortadas (em parte ou até o toco), com a madeira de cada uma: o cliente desenha o estado do motor
+app.MapGet("/world/trees", () => Results.Ok(playerGateway.Trees()));
+
 app.MapGet("/world/calendar", () =>
 {
     var calendar = worldHost.Current.CurrentDate.Calendar;
@@ -220,13 +237,14 @@ app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Obse
     return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
 });
 
-// LLM_PROVIDER escolhe o provider real de diálogo; default "fake" para não mudar nenhum
-// comportamento existente (gate/testes seguem sempre em FakeLlmProvider).
+// LLM_PROVIDER escolhe o provider de diálogo. Sem valor (o jogo local, sem chave de LLM): "rules" (#237), o NPC responde por
+// regra a partir do estado do motor. "fake" é o eco determinístico de testes/gate; "ollama" é a LLM de verdade.
 ILlmProvider llmProvider = builder.Configuration["LLM_PROVIDER"] switch
 {
     "ollama" => new OllamaLlmProvider(new HttpClient(LivingWorld.AI.EgressGuard.Handler())),
     "null" => new NullLlmProvider(),
-    _ => new FakeLlmProvider(),
+    "fake" => new FakeLlmProvider(),
+    _ => new RuleBasedLlmProvider(),
 };
 
 var effects = new ConversationEffectsApplier();
