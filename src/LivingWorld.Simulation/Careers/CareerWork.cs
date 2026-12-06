@@ -248,20 +248,26 @@ public static class CareerWork
         job.AwayAppliedMs = to;
     }
 
+    /// <summary>#279: o turno comum que acaba (ou recomeça) fora da hora cheia paga o pedaço que a hora cheia não viu: quem sai do <c>Work</c> às 17:30 recebe a última meia hora e as pausas que caíram nela (a hora cheia só paga quem ainda trabalha).</summary>
+    public static void ClosePlain(WorldState world, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world)?.Plain is { } plain && world.ObjectCatalog?.Needs is not null) ApplyPlain(world, npc, plain, nowMs);
+    }
+
     /// <summary>#279: o turno de quem trabalha sem carreira (o <c>Work</c> da rotina do motor, com empregador mas sem <see cref="CareerJob"/>) tem a vida do dado <c>Careers.plainShift</c>: hora a hora (o sistema roda na hora cheia) os
     /// <c>AwayEffects</c> da última hora de trabalho e as pausas cujo instante (a chegada ao posto + <c>AfterHours</c>) caiu nela. Sem estado: o turno é a ação <c>Work</c> em curso (<see cref="Npc.ActionStartedAtMs"/>); quem não a fez
     /// uma hora inteira recebe só o que fez. Só quem tem catálogo de necessidades (o sandbox) paga.</summary>
     public static void ApplyPlain(WorldState world, Npc npc, PlainShift plain, long nowMs)
     {
         if (npc.CurrentAction != ActionType.Work || npc.Employer is null || npc.ExtraNeeds is null || world.Careers?.JobOf(npc.Id.Value) is not null) return;
-        long start = npc.ActionStartedAtMs, from = Math.Max(nowMs - WorldMillis.PerHour, start);
+        long start = npc.ActionStartedAtMs, boundary = Math.Max(nowMs - 1, 0) / WorldMillis.PerHour * WorldMillis.PerHour, from = Math.Max(boundary, start); // a última hora cheia já paga: no instante da hora cheia, a hora inteira que acaba; fora dele, o pedaço desde a hora cheia
         if (nowMs <= from) return;
         double hours = (nowMs - from) / (double)WorldMillis.PerHour;
         foreach (var effect in plain.AwayEffects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
         foreach (var pause in plain.Breaks)
         {
             long at = start + (long)(pause.AfterHours * WorldMillis.PerHour);
-            if (at <= nowMs - WorldMillis.PerHour || at > nowMs) continue;
+            if (at <= boundary || at > nowMs) continue;
             foreach (var gain in pause.Gains)
             {
                 HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);

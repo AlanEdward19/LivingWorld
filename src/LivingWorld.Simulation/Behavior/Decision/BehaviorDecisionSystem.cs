@@ -365,6 +365,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     npc.InvalidateIntent();
                 if (justCompleted || chosen != npc.CurrentAction)
                 {
+                    if (npc.CurrentAction == ActionType.Work && npc.ExtraNeeds is not null) LivingWorld.Simulation.Careers.CareerWork.ClosePlain(world, npc, nowMs); // #279: o fim do turno fora da hora cheia paga o pedaço final
                     departing = chosen == ActionType.Travel;
                     if (departing && candidate == ActionType.Eat) FeltHomeForMeal(world, npc); // AD-147: longe da despensa
                     if (departing && candidate == ActionType.Socialize && travelPurpose == ActionType.Socialize) world.InventionTally.CompanyTrips++;

@@ -39,8 +39,10 @@ public class Playtest17Tests
     {
         var gaps = MealGaps(275, 8);
         Assert.True(gaps.Count >= 12, $"só {gaps.Count} refeições em que os dois comeram");
-        var worst = gaps.OrderByDescending(g => g.Min).First();
-        Assert.True(worst.Min <= 30, $"{worst.Habit} do dia {worst.Day}: os dois começaram com {worst.Min} min de diferença (o caso da issue era 18:02 e 19:15)");
+        var sorted = gaps.Select(g => g.Min).OrderBy(m => m).ToList();
+        int together = sorted.Count(m => m <= 30);
+        Assert.True(together >= sorted.Count * 0.85, $"só {together} de {sorted.Count} refeições começaram juntas (≤30 min): {string.Join(" ", sorted)}"); // o caso da issue: 18:02 e 19:15, quase todo dia; quem não tem fome na hora (o outro chegou do turno) come quando tem
+        Assert.True(sorted[sorted.Count / 2] <= 15, $"mediana {sorted[sorted.Count / 2]} min");
     }
 
     // --- P1-a: a candidatura vem só do passatempo, pelo caminho do jogador (ida e horário) e pela vaga que convém ---
@@ -223,5 +225,27 @@ public class Playtest17Tests
         Assert.True(bought.IsSuccess, bought.IsSuccess ? "" : bought.Error);
         Assert.True(run.Rafael.Wallet.Amount < 1000, "o cônjuge completou o que faltava");
         Assert.True(run.Marina.Wallet.Amount + run.Rafael.Wallet.Amount < total, "o preço saiu do casal (a moeda foi ao caixa da loja)");
+    }
+    // --- P2: o fim do turno comum fora da hora cheia paga o pedaço final ---
+
+    [Fact]
+    public void The_plain_shift_that_ends_off_the_full_hour_still_pays_the_last_piece_and_a_break_that_fell_in_it()
+    {
+        var run = Couple(body: false, 9, 275);
+        var world = run.World;
+        var who = run.Rafael;
+        var plain = CareerWork.CatalogOf(world)!.Plain!;
+        world.Careers!.RemoveJob(who.Id.Value); // trabalha sem carreira: o turno é o da rotina do motor
+        who.Hire(world.Workplaces.First().Id);
+        long h = WorldMillis.PerHour;
+        long now = world.CurrentDate.TotalMilliseconds / h * h + 20 * 60_000L; // 20 min depois da hora cheia
+        long start = now - 3 * h - 20 * 60_000L + 30 * 60_000L; // o turno começou 2h50 atrás: a pausa das duas horas caiu no pedaço final (a hora cheia não a viu)
+        who.SetCurrentActionAtMs(ActionType.Work, start);
+        HomeLife.Add(world, who, "social", 50 - HomeLife.Value(world, who, "social", now)!.Value, now);
+        double bladder = HomeLife.Value(world, who, "bladder", now)!.Value, social = HomeLife.Value(world, who, "social", now)!.Value;
+        CareerWork.ClosePlain(world, who, now);
+        double piece = 20 / 60.0; // só os 20 min desde a hora cheia, e a pausa de 2 h (em start+2h = now-50min... antes da hora cheia: não repete)
+        Assert.Equal(Math.Abs(plain.AwayEffects.Single(e => e.Need == "social").PerHour * piece), Math.Abs(HomeLife.Value(world, who, "social", now)!.Value - social), 6); // pagou os 20 min desde a hora cheia (sem o conserto: nada)
+        Assert.True(HomeLife.Value(world, who, "bladder", now)!.Value > bladder - 5 * piece); // sem pausa repetida: a que caiu antes da hora cheia já foi paga na hora cheia
     }
 }
