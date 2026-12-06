@@ -30,6 +30,7 @@ Uma camada de **plano do dia** por cima do que já existe, em **bloco próprio d
   os dados são os mesmos, só muda a resolução. Quem sai do detalhe leva o livro (`HabitsDone`, intenções) e o reabre sem perda.
 - **Realismo**: antecipação por **projeção** ("vou ficar N h fora: chego à fome X?", margem em dado, o mesmo cálculo acorda no instante em que a resposta vira não); reserva = contas abertas e
   as que o livro emite nos próximos dias mais a folga do dado; o hábito lembra "já almocei hoje"; refeição do casal (`together` sobe a linha de quem vê o outro comer, `waitMin` espera).
+- **Mesmo fator nos dois caminhos (#278, rodada 14)**: fome e sede entram na utilidade do mundo e no crítico do sandbox pela mesma `Pressures`; bexiga e higiene ficam **só no sandbox** porque o motor do mundo não tem ação de banheiro ou banho (a utilidade só pesa o que uma `ActionType` atende). Tempo de ida, uma compra por domicílio por dia (`GoalsBought`) e `HabitsDone` ordenado são canônicos; `NextWakeMs` e `Pressures` leem o mesmo `HabitView`. Ceia e `retryMin` voltaram a `NeedCritical`.
 - **P2**: constantes de tempo, idade mínima, limites do humor (`awayMoodMin/Max`) e idade da intenção (`retry.maxAgeHours`) em dado; textos em dado (`DayPlan.texts`, `retryWhy.*`);
   o porquê da visita é um código; o pedido do plano é marcado pelo comprador (`Parcel.Buyer`), não por texto, e o presente vale na entrega.
 

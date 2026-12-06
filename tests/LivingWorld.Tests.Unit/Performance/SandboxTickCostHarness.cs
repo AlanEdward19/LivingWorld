@@ -25,6 +25,7 @@ public class SandboxTickCostHarness
             var root = SandboxFixtures.Parse();
             root["Seed"] = 275UL;
             root["StartHour"] = 7;
+            if (Environment.GetEnvironmentVariable("LW_SANDBOX_PERF_NOPLAN") == "1") root["DayPlan"] = new System.Text.Json.Nodes.JsonObject { ["habits"] = new System.Text.Json.Nodes.JsonArray() }; // sem hábito, antecipação nem meta: o custo do resto
             var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
             Assert.True(loaded.IsSuccess, loaded.Error);
             var (world, clock) = loaded.Value;
