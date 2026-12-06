@@ -19,7 +19,7 @@ dormia, comia e visitava nas mesmas horas; o vizinho de plantão noturno não ex
    - Acordar esperado = nascer do sol + `afterSunriseMin` + cronotipo + aprendido. Cada **janela de hábito** abre `afterWakeMin` depois do acordar REAL (`Rhythm.AnchorMs`).
    - **Vai à cama** quando o sono cai abaixo da linha de agora (`Rhythm.BedLine`: base, escuro, cronotipo, cônjuge dormindo, hábito, costume, **tempo de pé** (`awakePts`: quem está acordado há mais de `awakeFromMin` tem mais sono), e 100 se o compromisso não deixa
      tempo de descansar). **Levanta** pelo compromisso ou pelo acordar esperado (`Rhythm.WakeTargetMs`), quem trabalha à noite dorme de dia.
-   - O cônjuge que levanta acorda quem tem sono leve (`spouse.lightAbove`): pelo mesmo caminho do acordar por necessidade.
+   - O barulho acorda (17c, item 6i): cada uso declara um volume em dado e o que chega ao dorminhoco é o volume menos distância e paredes; ninguém é acordado por "ser o cônjuge".
 2b. O passatempo e a visita pesam por estado, não por janela: o jornal de vagas não tem mais janela nem cláusula de luz (o horário do empregador já vale na entrevista, `NextOpenMs`); a revisão das metas vem de `reviewAfterAwakeMin` acordada, sem sono pedindo cama. Para a revisão ser barata durante horas, a busca de lugar de móvel vale por casa e peça até a casa mudar (`HasRoom`, conta pura, fora do hash).
 3. **Costume social é pressão SUAVE, nunca portão**: "janta-se à noite" (`habit.custom`, `bed.custom`) puxa a janela e a linha da cama; "não se visita à noite" é `visits.custom.darkFactor`
    (a chance cai no escuro, não zera). Nenhuma hora proíbe.
@@ -29,14 +29,18 @@ dormia, comia e visitava nas mesmas horas; o vizinho de plantão noturno não ex
 5. **Sem retrocompatibilidade**: `bedtime.fromHour/toHour/sleepBelow`, `pastimes.from/to`, `visits.fromHour/toHour`, `retry.untilHour`, `goals.checkHour/windowHours`, `habits.from/to`,
    `applyOpenHour/applyCloseHour` e `delivery.openHour/closeHour` são recusados pelo carregador com o caminho do campo (mundos antigos são descartáveis).
 6. **Emenda da revisão (17b)**: (a) só um sono LONGO (`minSleepHours`) que a pessoa mantém de pé por `tripReturnMin` é o acordar do dia; a ida ao banheiro de madrugada não move acordar, âncora nem hora de deitar, e voltar à cama na mesma noite é o mesmo sono;
-   (b) `WakeMate` acorda só quem está descansado (`spouse.lightAbove`) e perto do próprio acordar (`spouse.withinMin`), e nunca um corpo conduzido (a mesma regra vale para o jogador: quem conduz decide quando levantar);
+   (b) o cônjuge que levanta não acorda mais o outro por regra própria: o que acorda é o barulho (6i); o acordar do dia de um sono longo é lançado (`CommitWake`) também quando o corpo deita de novo depois de `tripReturnMin` sem uma olhada entre os dois, e a hora de deitar aprendida vem desse lançamento;
    (c) a cláusula `dark` do jornal de vagas era portão 0/1 e saiu; a visita no escuro é taxa (`darkFactor` 0,05) e a corrida do horário é do lugar; (d) o acordar aprendido usa o caminho curto de 12 h e ignora desvios acima de `maxLearnMin` (turno, susto);
    (e) a curva de partida das necessidades é lida pelo acordar esperado de cada um (`rhythm.startWakeHour`, o acordar para o qual a curva foi desenhada), não pelo relógio; (f) o livro de ritmo de quem morreu é podado à meia-noite;
    (g) o pedido da compra não espera a loja abrir; o que espera é o despacho dele (`HomeFreight.NextDeparture`); a olhada dos desejos só se repete se o dinheiro ou a casa mudou.
 
-## Consequências
+6i. **Emenda 17c: o barulho acorda, mesma regra para todos** (`Noise.Emit`, `DayPlan.rhythm.noise`). Ao COMEÇAR um uso de objeto o motor calcula, só para os dorminhocos da mesma casa, `recebido = volume(uso) − perMeterDb·distância − wallDb (cômodo diferente)`.
+   O limiar vem do estado: `thresholdDb` + `deepDb` (sono fundo, cai até `deepHours` de sono) + `tiredDb` (quanto mais cansado, mais fundo) + sensibilidade da pessoa (sorteio semeado, `sensitivityDb`). A chance é `(recebido − limiar)/rangeDb` e UM sorteio semeado por
+   evento decide; quem acorda volta à cama pela linha de sempre se está cansado, ou levanta se descansou. Vale para o cônjuge, o jogador e o corpo conduzido (o corpo acorda e o jogador segue no comando; possessão de admin não é exceção). `WakeMate` e `rhythm.spouse` saíram (recusados pelo nome).
+   O cochilo (sono curto depois de pouco tempo de pé) não é "dormindo" no livro; o cônjuge só conta como "já levantou" para a soneca do outro por `wake.mateUpWithinMin`.
+
 - Dois vizinhos de cronotipo e emprego diferentes têm dias visivelmente diferentes; o plantão noturno dorme de dia e come no ritmo dele; o casal ainda deita, acorda e come junto quando cabe.
-- Custo: `NextBedCheckMs` troca o despertar horário da cama por um cálculo fechado; a tarde livre passa a olhar a cada `checkMin` durante toda a vigília (medido no relatório da rodada).
+- Custo: o ruído é conta só na emissão (0,01 KB por NPC-ciclo); o resto é o que a rodada faz as pessoas fazerem (mais idas e vindas), e o `PlayerGround.At` deixou de gerar a pegada do prédio a cada célula (AD-255). `NextBedCheckMs` troca o despertar horário da cama por um cálculo fechado; a tarde livre passa a olhar a cada `checkMin` durante toda a vigília (medido no relatório da rodada).
 - **Mundo grande (C)**: o `BehaviorDecisionSystem` só troca a rotina de sono/convívio quando `Rhythm.Applies` (precisa do catálogo de necessidades e do bloco `rhythm`); os `RoutineSlots`
   do mundo grande ficam como estão (sem mudar goldens). Levar o ritmo à vila grande é a etapa seguinte (plano em `.specs/features/fatia-jogavel/round-17.md`).
 - Horas que restam em código/dado e por quê (limites externos): ver `docs/domain/day-plan.md` (seção "O que ainda tem hora").

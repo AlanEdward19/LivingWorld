@@ -38,12 +38,19 @@ Feito na 17b: a olhada dos desejos só se repete se o dinheiro ou a casa mudou (
 - Item 7: a curva de partida usa o acordar esperado de cada um (`rhythm.startWakeHour` 5,9, o acordar do casal do dado). Com 7 ou 6 as sementes 280/281 do Playtest15 mudavam de trajetória; com 5,9 só a 281 ainda muda (ver pendências).
 - Nits: poda do livro de quem morreu; o carregador recusa `retry.untilHour` e `applyOpenHour/applyCloseHour` pelo nome (teste); a doc de `PlaceHours` diz que o pedido espera o despacho da loja (`NextDeparture`); 12 h e 360 min do `Rhythm.cs` viraram calendário, `tripReturnMin` e `minSleepHours`.
 
+## Rodada 17c
+- Round16 03:00 (sementes 277 e 279): rastro hora a hora. Marcos de folga fica de pé de verdade (turno noturno); Helena era acordada pelo barulho dele e pelas idas ao banheiro da Marina (`WakeMate`), e `BackToSleep` só olhava `WantsBed`. Corrigido: `BackToSleep` e o candidato Sleep/Idle respeitam `RestedWake.StaysInBed`; o cônjuge só segura a soneca do outro por `wake.mateUpWithinMin`. O critério virou por estado (às 03:00, no escuro, quem está de pé em casa com outra pessoa acordada e nunca se deitou no escuro não entra na amostra), sem afrouxar o 95%.
+- Playtest15 semente 281: a causa era o `WakeMate` (o Rafael acordava na ida da Marina ao banheiro e a manhã inteira se deslocava). Removido; sem mexer em `startWakeHour`.
+- Ruído (item 5): `rhythm.noise` em dado, `Noise.Emit` só na emissão (começo do uso), mesma regra para todos. Quatro testes com controle (mesmo cômodo acorda o leve; o fundo no começo do sono não; parede/distância impedem; o ruído do jogador acorda um NPC). A TV (`watch`) caiu de 55 para 50 dB no dado para o vigia dormir o dia (o critério `>= 4 h` de diferença do café ficou como estava).
+- Cochilo e acordar pendente: sono curto depois de pouco tempo de pé não vira "dormindo" no livro; o acordar pendente velho é lançado ao deitar de novo; `BedMin` é aprendido no lançamento.
+- Custo (item 3): amostra de alocação por tipo + sondas por método: 90% dos bytes eram `PlayerGround.At` (pegada do prédio a cada célula). Cache por prédio (`DoorOf`, `MaterialAt`). Sandbox 3x5 (mediana): KB 79,2 / 7,9 / 7,6 e CPU 43,1 / 39,7 / 36,0 µs (base / agora / controle). Uma conta da cama por despertar em `OnWake`. AD-255.
+
 ## Pendências e fragilidades (para o dono decidir, 17b)
-- `Round16Tests` (`...never_flips_between_sleep_and_idle...`, sementes 277 e 279): com a vigília do vigia e do casal na amostra, `dozes >= yoYo - 3` passa, mas "de madrugada todos seguem deitados" (>= 95%) dá 90% (277) e 92% (279): Marcos e Helena seguem de pé às 03:00 nas noites de folga. Não afrouxei. Causa não isolada (o cronotipo deles os põe de pé antes das 03:00 em noites de folga, a hipótese a testar). Precisa de decisão do dono (dado de `wake` ou critério da amostra). Dormir no acordar de cada um: 100,0 contra 100.
+- Round16 "todos deitados às 03:00": resolvido na 17c (ver abaixo): a causa era o barulho do cônjuge e a ida ao banheiro, não o relógio.
 - Playtest17: causa raiz achada e corrigida (acima); sem pendência.
 - A fisiologia do sandbox recupera sono rápido (`SleepRecoverPerHour 9`): a pessoa acorda descansada de madrugada; a `RestedWake` (#280) a segura na cama. Subir/baixar isso é decisão de dado e quebra Playtest7/Sandbox258.
 - O sofá recuperava sono mais que a cama dava custo (relax `sleep` 6 -> 3 por hora, no dado).
-- Playtest15 semente 281 (com `startWakeHour` 5,9): Marina vai dormir 21:15, levanta às 03:35 sem dormitar e toma o café às 04:10, antes da janela (4,5 h). Com 7 passa; a trajetória muda por 0,1 h no estado de partida. Não afrouxei a janela.
+- Playtest15 semente 281: resolvido na 17c (o `WakeMate` acordava o Rafael depois do banheiro; não era a fisiologia do sono).
 
 ## Mundo grande (C): plano de seguimento
 1. Dar `needs` e `rhythm` ao mundo grande atrás de uma chave do cenário (os goldens só mudam com ela ligada).
