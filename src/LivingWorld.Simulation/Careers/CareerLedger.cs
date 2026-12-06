@@ -41,6 +41,13 @@ public sealed class CareerJob
     public long CommuteEmployer { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long CommuteDay { get; set; }
+
+    /// <summary>#285: do turno no local (cargo <c>OnSite</c>) em curso: o tempo já contado no posto (paga, treina e mede o desempenho no fim) e se o corpo estava no posto na última passada horária
+    /// (a hora que começa no posto conta inteira; quem sai no meio deixa de contar da próxima). 0/falso fora do turno no local.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long WorkedMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OnPost { get; set; }
 }
 
 /// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),

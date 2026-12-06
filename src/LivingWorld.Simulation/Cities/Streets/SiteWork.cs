@@ -117,7 +117,7 @@ public static class SiteWork
         if (world.StreetRules.MutiraoDays && work.Mutirao.Contains(npc.Id.Value) && MutiraoToday(world, npc)) return true; // AD-195
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
-        return LivingWorld.Simulation.Behavior.Needs.RoutineBoundaries.RoutineAt(world.ActionCatalog, profession, stage, hour, hpd)
+        return LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, world.ActionCatalog, profession, stage, world.CurrentDate.TotalHours)
             is not (LivingWorld.Domain.Behavior.ActionType.Work or LivingWorld.Domain.Behavior.ActionType.Sleep);
     }
 

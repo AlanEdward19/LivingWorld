@@ -329,7 +329,9 @@ public static class CareerLoader
 
         var careerMood = ParseAwayMood(o["awayMood"], $"{at}.awayMood", out var careerMoodError);
         if (careerMoodError is not null) return Result<CareerDef>.Fail(careerMoodError);
-        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood));
+        bool onSite = false;
+        if (o["onSite"] is not null && (o["onSite"] is not JsonValue onSiteValue || !onSiteValue.TryGetValue(out onSite))) return Result<CareerDef>.Fail($"{at}.onSite: true ou false");
+        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite));
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)
