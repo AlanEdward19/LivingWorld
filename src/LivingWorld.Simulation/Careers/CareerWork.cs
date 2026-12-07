@@ -288,18 +288,21 @@ public static class CareerWork
             return;
         }
 
-        // o posto fecha no fim do horário: quem ninguém conduz e ainda trabalha nele (a ação de trabalho dura o máximo do cenário) larga e volta à vida dele; a hora fora do horário não conta nem paga
-        if (npc.ControllerId is null && npc.CurrentAction == ActionType.Work && !InOnSiteShift(world, catalog, level, nowMs / WorldMillis.PerHour))
+        long day = DayOf(world, nowMs);
+        int hod = HourOfDay(world, nowMs);
+        bool due = IsWorkday(world, catalog, level, day) && job.ShiftDay != day;
+        var (start, end) = Shift(world, level, day);
+        int leave = LeaveHour(world, npc, def, level, job.Employer);
+
+        // o posto fecha no fim do horário: quem ninguém conduz e ainda trabalha nele (a ação de trabalho dura o máximo do cenário) larga e volta à vida dele; a hora fora do horário não conta nem paga.
+        // #302: quem chegou antes do turno de hoje (saiu cedo, a ida conta em horas inteiras) espera nele: não é o posto fechando
+        if (npc.ControllerId is null && npc.CurrentAction == ActionType.Work && !InOnSiteShift(world, catalog, level, nowMs / WorldMillis.PerHour) && !(due && nowMs < start))
         {
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
             PlayerCommands.WakeNow(world, npc);
         }
 
-        long day = DayOf(world, nowMs);
-        int hod = HourOfDay(world, nowMs);
-        if (!IsWorkday(world, catalog, level, day) || job.ShiftDay == day) return;
-        var (start, end) = Shift(world, level, day);
-        int leave = LeaveHour(world, npc, def, level, job.Employer);
+        if (!due) return;
         if (catalog.Rules.AlarmLeadHours > 0 && hod == leave - catalog.Rules.AlarmLeadHours) Alarm(world, ctx, npc, level, nowMs);
         if (npc.ControllerId is not null)
         {
