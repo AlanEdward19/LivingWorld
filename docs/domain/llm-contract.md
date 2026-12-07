@@ -84,7 +84,8 @@ no projeto da API). Padrão `claude-haiku-5-5`. O contexto vem do estado do moto
 catálogo, doença sentida (nunca o nome), atividade, casa, hora, laço/afeto/confiança com quem fala, crenças, memórias e
 o fio da conversa. As regras do papel são o prefixo com cache; o estado vem depois. Intenção de lista fechada e uma
 ação, `end_conversation`, que o motor aplica fechando a sessão; o que o estado não permite (convidar sem casa, dar
-ouro) rejeita a resposta inteira.
+ouro) rejeita a resposta inteira. Sintomas do corpo (#320) entram em palavras por intensidade ("náusea forte",
+"acabou de desmaiar"), nunca em número; desmaiado não conversa: o motor recusa ou encerra sem chamar provedor (`unconscious`).
 
 ## Ver também
 - [npc.md](npc.md) — o que da ficha entra no contexto

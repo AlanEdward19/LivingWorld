@@ -28,6 +28,10 @@ public static class ConversationAvailabilityPolicy
     public static Decision Evaluate(
         Npc npc, NeedsRules needsRules, LlmRules llmRules, Relationship? relationshipToInitiator, long now)
     {
+        // #320/#303: desmaiado não conversa (nem pelo jogador nem pela LLM): o motor recusa antes de abrir a sessão.
+        if (LivingWorld.Simulation.Objects.Fainting.Down(npc))
+            return new Decision(ConversationStartDecision.RejectedUnavailable, ConversationCompatibility.Forbidden);
+
         if (relationshipToInitiator is { } relationship
             && relationship.Get(RelationshipAxis.Trust) < llmRules.HostileTrustThreshold)
             return new Decision(ConversationStartDecision.RejectedHostile, ConversationCompatibility.Forbidden);

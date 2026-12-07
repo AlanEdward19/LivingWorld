@@ -178,6 +178,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         {
             b.Append("- Saúde: ").Append(s.Health < 40 ? "fraco" : s.Health < 70 ? "um pouco abatido" : "bem").Append('\n');
             if (s.Illness is { } ill) b.Append("- Doença: ").Append(ill == "bedridden" ? "doente de cama" : "doente, mas de pé").Append('\n');
+            if (s.Symptoms is { Count: > 0 } felt) b.Append("- O corpo sente: ").AppendJoin(", ", felt).Append('\n');
             if (s.UrgentNeed is { } need) b.Append("- O que mais aperta: ").Append(NeedName(need)).Append('\n');
             if (s.Mood is { } mood) b.Append("- Humor: ").Append(mood).Append('\n');
             if (s.Activity is { } act) b.Append("- Fazendo agora: ").Append(act).Append('\n');

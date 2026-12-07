@@ -44,6 +44,8 @@ public sealed record DialogueLine(bool FromSpeaker, string Text);
 /// <param name="Activity">#303: o que o NPC está fazendo agora (o <c>ActionType</c> corrente do motor); null se nada.</param>
 /// <param name="Mood">#303: a emoção dominante do NPC pelo catálogo de humor do cenário (nome de tela); null sem catálogo.</param>
 /// <param name="Illness">#303: como o NPC se sente da doença em curso, só o que ele sente (<c>sick</c> ou <c>bedridden</c>), nunca o nome da doença.</param>
+/// <param name="Symptoms">#320/#303: o que o corpo sente agora, já em palavras por intensidade (ex.: "náusea forte", "acabou de desmaiar"),
+/// nunca o número cru; null se nada.</param>
 /// <param name="HasHome">#303: se o NPC tem casa; <paramref name="AtHome"/> se está nela agora.</param>
 public sealed record NpcDialogueState(
     int Health,
@@ -60,7 +62,8 @@ public sealed record NpcDialogueState(
     string? Mood = null,
     string? Illness = null,
     bool? HasHome = null,
-    bool? AtHome = null);
+    bool? AtHome = null,
+    IReadOnlyList<string>? Symptoms = null);
 
 public sealed record MemoryCandidate(string Event, int Importance);
 
@@ -80,8 +83,9 @@ public sealed record LlmUsage(
     public long TotalTokens => InputTokens + OutputTokens + CacheReadTokens + CacheWriteTokens;
 }
 
-/// <summary>#303: por que a conversa caiu no provedor de reserva (regras). <see cref="None"/> = respondeu quem foi pedido.</summary>
-public enum LlmFallbackReason { None, NoKey, Budget, Timeout, Error, Invalid }
+/// <summary>#303: por que a conversa caiu no provedor de reserva (regras). <see cref="None"/> = respondeu quem foi pedido;
+/// <see cref="Unconscious"/> = o NPC desmaiou: o motor encerra sem chamar provedor nenhum (#320).</summary>
+public enum LlmFallbackReason { None, NoKey, Budget, Timeout, Error, Invalid, Unconscious }
 
 /// <summary>#303: o provedor não pode responder agora (sem chave, orçamento, erro, resposta fora do contrato). A mensagem nunca
 /// carrega segredo nem o corpo da resposta remota: só o motivo.</summary>
