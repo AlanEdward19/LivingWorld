@@ -17,6 +17,16 @@ public static class SandboxFixtures
         JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!.AsObject();
 
     /// <summary>#264: o período também traz a loja de móveis (2º local) e o marceneiro (3ª família); os testes do mercado do bairro (#258) querem só o casal, o mercado e o comerciante.</summary>
+    /// <summary>#295: o plano do dia do catálogo sem as sessões de passatempo (<c>sessionMin</c>, <c>sessionWeight</c>): o controle de quem mede o lazer picado de antes, e o teste que mede outra coisa (o costume da visita no escuro) sem a TV no meio.</summary>
+    public static JsonObject WithoutPastimeSessions(JsonObject root)
+    {
+        var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+        plan["pastimes"]!.AsObject().Remove("sessionWeight");
+        foreach (var item in plan["pastimes"]!["items"]!.AsArray()) item!.AsObject().Remove("sessionMin");
+        root["DayPlan"] = plan;
+        return root;
+    }
+
     public static JsonObject WithoutFurnitureShop(JsonObject root)
     {
         var workplaces = root["Workplaces"]!.AsArray();

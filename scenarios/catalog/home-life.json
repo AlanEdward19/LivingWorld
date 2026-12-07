@@ -1587,11 +1587,11 @@
   "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
-   "checkMin": 10, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,
+   "checkMin": 10, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40,
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
-    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "when": []},
-    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "when": []},
+    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [40, 150], "when": []},
+    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "sessionMin": [20, 60], "when": []},
     {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
