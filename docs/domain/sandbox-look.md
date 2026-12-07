@@ -47,6 +47,12 @@ depois de montar a casa é a base: nada "termina" ao entrar.
 O cliente gira o carro para ele (`VehicleModels.course_from_engine`); sem `course` mantém o giro. Parado vale `heading` (#276).
 O giro não sai mais do movimento desenhado.
 
+## Cel shading em avaliação (#327)
+
+`Scenes/render/toon_style.gd`, desligado por padrão (`look:toon=0|1`, contorno `look:outline=post|hull|off`): os mesmos
+materiais em modo toon (2 faixas e brilho duro), sombra com a cor da paleta pela luz ambiente do `DayCycle`, contorno por
+profundidade e normal na tela, textura chapada e vapor de borda dura. Proposta e custo: [ADR-0059](../adr/ADR-0059-cel-shading-como-estilo-de-arte.md).
+
 ## Custo
 
 Sem vsync, 1600×900, RTX 3050, máquina dividida (números no [README do cliente](../../client/godot/README.md#desempenho)). O par

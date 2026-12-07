@@ -58,6 +58,7 @@ var minimap
 var toasts
 var sky_life
 var ambience
+var toon ## #327: estilo cel shading em avaliação (desligado; `look:toon=1`)
 var catalog = AssetCatalog.load_default()
 var clock_panel
 var list_panel
