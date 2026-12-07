@@ -52,7 +52,8 @@ public sealed record MoodEmotion(string Id, string Name, string Icon, string? Fa
 public sealed record MomentTrigger(
     string Kind, string? Use = null, string? Action = null, string? Interaction = null, string? Category = null, string? Result = null, string? Side = null,
     string? Life = null, string? Need = null, double? Below = null, double? Above = null,
-    string? Ambient = null, double? MinShare = null, string? Needs = null, double? MinBed = null);
+    string? Ambient = null, double? MinShare = null, string? Needs = null, double? MinBed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Symptom = null);
 
 /// <summary>Efeitos reais do momento: <c>UseRate</c> multiplica o que os usos de objeto entregam (rendimento); <c>SocialBias</c> multiplica a vontade de iniciar interações de cada
 /// categoria (o que o NPC escolhe fazer).</summary>
