@@ -27,11 +27,14 @@ public static class InteriorOccupancyDiffer
             .ToArray();
 
         var moved = after
-            .Where(a => beforeByNpc.TryGetValue(a.Npc, out var b) && b.Floor == a.Floor && (b.LocalCell != a.LocalCell || b.Action != a.Action || b.UsingObject != a.UsingObject || b.UsingUse != a.UsingUse || b.Social != a.Social || b.Thought != a.Thought || b.Mood != a.Mood))
+            .Where(a => beforeByNpc.TryGetValue(a.Npc, out var b) && b.Floor == a.Floor && (b.LocalCell != a.LocalCell || b.Action != a.Action || b.UsingObject != a.UsingObject || b.UsingUse != a.UsingUse || b.Social != a.Social || b.Thought != a.Thought || b.Mood != a.Mood || b.Body != a.Body || !SameSymptoms(b.Symptoms, a.Symptoms))) // #320: cair, acudir e o sintoma que muda
             .ToArray();
 
         var exited = before.Where(b => !afterByNpc.ContainsKey(b.Npc)).Select(b => b.Npc).ToArray();
 
         return new InteriorOccupancyDelta(entered, moved, changedFloor, exited);
     }
+
+    private static bool SameSymptoms(IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? a, IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? b) =>
+        a is null ? b is null : b is not null && a.SequenceEqual(b);
 }

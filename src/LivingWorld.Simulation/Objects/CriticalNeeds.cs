@@ -347,6 +347,17 @@ public static class CriticalNeeds
             started++;
         }
 
+        // #320: o sintoma que pede deitar (a febre, a fraqueza forte): depois do que é crítico, a pessoa vai deitar em vez de procurar comida, passatempo ou visita. O parceiro deita pela ação
+        // do motor (a escolha da hora já virou Sleep em BodySymptoms.Constrain): aqui só não procura mais nada; o corpo do jogador deita pelo uso da cama, como no sono crítico
+        if (started == 0 && npc.CurrentAction != ActionType.Sleep && BodySymptoms.WantsRest(world, npc, nowMs))
+        {
+            if (!tell) return false;
+            if (ObjectUsage.TryCritical(world, ctx, npc, "sleep") is not { } restUse) return false;
+            AutoNote(world, ledger, npc, catalog, nowMs, BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("rest")?.Replace("{who}", npc.GivenName).Replace("{use}", restUse));
+            world.CareersChanged();
+            return true;
+        }
+
         // #277/#278: o plano do dia. As compras com motivo não ocupam o corpo; o hábito e a antecipação do turno entram na procura abaixo como linhas de urgência (HomePlan.Pressures), não como chamadas à parte
         var pressures = HomePlan.Pressures(world, npc, nowMs); // uma vez por despertar: a procura abaixo usa esta lista
         if (HomePlan.Of(world) is not null && FreeWill(world, npc)) HomePlan.Goals(world, ctx, npc, nowMs);

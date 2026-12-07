@@ -166,6 +166,7 @@ public static class CareerWork
     {
         if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not { } job || Resolve(catalog, job) is not { } r) return "sem emprego";
         if (job.ReturnMs > 0) return "já está no trabalho";
+        if (Fainting.Down(npc)) return "desacordado"; // #320
         long day = DayOf(world, nowMs);
         if (!IsWorkday(world, catalog, r.Level, day)) return "hoje não é dia de trabalho";
         if (job.ShiftDay == day) return "o turno de hoje já passou";
@@ -261,6 +262,7 @@ public static class CareerWork
     /// em curso (o café, o banho) termina; do começo em diante o afazer é largado. Quem dorme é do despertador; a necessidade crítica (a bexiga) vem antes.</summary>
     private static void LeaveForPost(WorldState world, TickContext ctx, Npc npc, CareerLevel level, int hod, long nowMs)
     {
+        if (Fainting.Holds(npc)) return; // #320: caído, ou acudindo quem caiu
         if (npc.CurrentAction is ActionType.Sleep or ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work) return;
         if (npc.ExtraNeeds is not null && ObjectUsage.HasCriticalNeed(world, npc, nowMs)) return;
         bool busy = npc.BodyTask is not null || npc.UseQueue is { Count: > 0 };
@@ -306,6 +308,7 @@ public static class CareerWork
         }
 
         if (!due) return;
+        if (hod >= leave && nowMs < end && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) && !OnPostNow(world, catalog, npc, job) && CallInSick(world, npc, nowMs)) return; // #320: doente, avisa e não vai
         if (catalog.Rules.AlarmLeadHours > 0 && hod == leave - catalog.Rules.AlarmLeadHours) Alarm(world, ctx, npc, level, nowMs);
         if (npc.ControllerId is not null)
         {
@@ -654,7 +657,20 @@ public static class CareerWork
             weights += def.Performance.Skill;
         }
 
-        return weights > 0 ? Math.Clamp(sum / weights, 0, 100) : 50;
+        return (weights > 0 ? Math.Clamp(sum / weights, 0, 100) : 50) * BodySymptoms.WorkFactor(world, npc, nowMs); // #320: a fraqueza e a dor rendem menos
+    }
+
+    /// <summary>#320: o sintoma que faz faltar (<c>skipShiftAbove</c>, dado): a pessoa liga avisando e não vai hoje. O turno de hoje fica dado como resolvido (nem a saída nem a falta correm), sem pagamento e sem contar
+    /// como falta sem aviso (as faltas seguidas que demitem). Verdadeiro se avisou agora.</summary>
+    public static bool CallInSick(WorldState world, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world) is not { } catalog || world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is not { ReturnMs: 0, ArriveMs: 0 } job) return false;
+        if (!BodySymptoms.SkipsShift(world, npc, nowMs)) return false;
+        job.ShiftDay = DayOf(world, nowMs);
+        string text = BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("sickCall") ?? "{who} avisou o trabalho: está doente e não vai hoje.";
+        Notify(world, ledger, catalog, nowMs, npc, "sick-call", text.Replace("{who}", npc.GivenName), 0, null);
+        world.CareersChanged();
+        return true;
     }
 
     // ---- procurar emprego ---------------------------------------------------------------------------------------------------------------------------------------------

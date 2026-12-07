@@ -191,7 +191,7 @@ public static class PlayerCommands
             LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc), LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, from, out _) && PlayerGround.Sheltered(world, from, to)); // só confere o teto quando o tempo atrasaria o passo
         double sleep = npc.SleepAt(world.CurrentDate.TotalHours);
         double tired = 1 + Math.Max(0, world.Players.Tired - sleep) / Math.Max(1, world.Players.Tired) * 0.5;
-        return (long)Math.Ceiling(ms * tired);
+        return (long)Math.Ceiling(ms * tired / LivingWorld.Simulation.Objects.BodySymptoms.WalkFactor(world, npc, world.CurrentDate.TotalMilliseconds)); // #320: a tontura deixa o passo mais lento
     }
 
     /// <summary>AD-197d/197j: o jogador conduz o corpo com as próprias pernas: a viagem em curso para onde ele está (a pose); no térreo a

@@ -1650,6 +1650,28 @@
    ]
   }
  },
+ "Symptoms": {
+  "defs": [
+   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}},
+   {"id": "fever", "name": "Febre", "restAbove": 40, "skipShiftAbove": 45, "workLoss": 0.4},
+   {"id": "dizziness", "name": "Tontura", "walkLoss": 0.5, "workLoss": 0.2},
+   {"id": "pain", "name": "Dor", "workLoss": 0.3},
+   {"id": "weakness", "name": "Fraqueza", "restAbove": 75, "walkLoss": 0.3, "workLoss": 0.5}
+  ],
+  "causes": [
+   {"id": "dehydration", "need": "thirst", "below": 12, "peak": {"dizziness": 90, "weakness": 60, "nausea": 35, "pain": 30}},
+   {"id": "starvation", "need": "hunger", "below": 8, "peak": {"weakness": 85, "dizziness": 45, "pain": 40}},
+   {"id": "exhaustion", "need": "sleep", "below": 6, "peak": {"dizziness": 30, "weakness": 40, "pain": 25}},
+   {"id": "after-faint", "riseMin": 0, "holdMin": 10, "fallMin": 50, "peak": {"dizziness": 45, "weakness": 25}}
+  ],
+  "faint": {
+   "from": {"dizziness": 1, "weakness": 0.5}, "above": 60, "perHour": 0.8, "downMin": [1, 4], "after": "after-faint", "aidMin": 3, "repeatHours": 24, "repeatCount": 2,
+   "texts": {"fainted": "{who} desmaiou.", "aided": "{by} correu para acudir {who}.", "again": "{who} desmaiou de novo hoje: precisa ver um médico (o bairro ainda não tem médico)."},
+   "labels": {"fainted": "Desmaiado", "aiding": "Acudindo {who}"},
+   "poses": {"fainted": "fallen", "aiding": "kneel"}
+  },
+  "texts": {"sickCall": "{who} avisou o trabalho que está doente e não vai hoje.", "rest": "{who} foi se deitar, não está bem: {use}.", "refuse": "{symptom}: sem vontade agora"}
+ },
  "NeedCritical": {
   "payBills": true,
   "retryMin": 6,
