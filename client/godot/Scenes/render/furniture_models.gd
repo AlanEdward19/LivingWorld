@@ -9,6 +9,7 @@ const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd THICKNESS 0.22): a face de dentro da parede
+const MATTRESS_TOP_M := 0.52 ## #315: altura do lençol da cama (`_bed`), em metros: quem dorme deita sobre ele
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
@@ -57,9 +58,19 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 		"bookshelf": _bookshelf(body, size, style, variation)
 		"rug": _rug(body, size, style, variation)
 		"painting": _painting(body, size, style, variation)
-		"computer": _computer(body, size, style, variation)
+		"computer": _computer(body, size, style, variation, _seat_z(descriptor, body))
 		"bathtub": _bathtub(body, size, style, variation)
 	return root
+
+
+## #315: onde fica o assento de quem usa a peça (z em metros no referencial do `Body`): o lugar do primeiro uso do catálogo (`slot`, metros a
+## partir do centro da pegada), que é onde o motor põe o corpo.
+static func _seat_z(descriptor: Dictionary, body: Node3D) -> float:
+	var uses: Variant = descriptor.get("uses")
+	var slot_z := 0.32
+	if uses is Array and not uses.is_empty() and uses[0] is Dictionary and uses[0].get("slot") is Array and uses[0].slot.size() >= 2:
+		slot_z = float(uses[0].slot[1])
+	return slot_z - body.position.z * Grid.cell_meters
 
 
 ## A caixa (em unidades, no espaço do nó) que as partes ocupam: serve ao enquadramento da miniatura e aos testes.
@@ -455,7 +466,7 @@ static func _tv(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(0.50, 0.36, 0.05), Vector3(0, 0.78, -0.04), frame, 0.01, Vector3.ZERO, true)
 
 
-static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int, seat_z: float = 0.6) -> void:
 	## #271: mesa de trabalho com monitor, teclado e a torre ao lado; o brilho da tela vem do estilo do catálogo (accent), nada fixo no código.
 	var wood := _mat("wood", _color(st, "desk", "b9a58a", v))
 	var case_m := _mat("plastic", _color(st, "case", "3a3d44"))
@@ -476,8 +487,15 @@ static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(0.40, 0.02, 0.006), Vector3(-0.08, top + 0.22, -d / 2.0 + 0.142), glow, 0.002, Vector3.ZERO, true)
 	_box(b, Vector3(0.05, 0.12, 0.05), Vector3(-0.08, top + 0.06, -d / 2.0 + 0.12), case_m, 0.006)
 	_box(b, Vector3(0.20, 0.012, 0.12), Vector3(-0.08, top + 0.006, -d / 2.0 + 0.12), case_m, 0.004)
-	_box(b, Vector3(0.42, 0.018, 0.14), Vector3(-0.08, top + 0.009, 0.08), case_m, 0.006, Vector3.ZERO, true)
-	_box(b, Vector3(0.06, 0.012, 0.09), Vector3(0.28, top + 0.006, 0.08), case_m, 0.004, Vector3.ZERO, true)
+	_box(b, Vector3(0.42, 0.018, 0.14), Vector3(-0.08, top + 0.009, d / 2.0 - 0.12), case_m, 0.006, Vector3.ZERO, true) # #315: o teclado na beira da mesa, ao alcance de quem senta
+	_box(b, Vector3(0.06, 0.012, 0.09), Vector3(0.28, top + 0.006, d / 2.0 - 0.12), case_m, 0.004, Vector3.ZERO, true)
+	## #315: a cadeira da mesa, no lugar do uso (quem navega ou estuda senta nela): pé central, assento a 0,45 m e encosto de trás
+	var chair := _mat("fabric", _color(st, "case", "3a3d44").lightened(0.08))
+	_cyl(b, 0.025, 0.025, 0.36, Vector3(0, 0.22, seat_z), case_m)
+	_box(b, Vector3(0.42, 0.03, 0.06), Vector3(0, 0.03, seat_z), case_m, 0.006)
+	_box(b, Vector3(0.06, 0.03, 0.42), Vector3(0, 0.03, seat_z), case_m, 0.006)
+	_box(b, Vector3(0.44, 0.06, 0.42), Vector3(0, 0.42, seat_z), chair, 0.02)
+	_box(b, Vector3(0.40, 0.36, 0.05), Vector3(0, 0.66, seat_z + 0.22), chair, 0.02, Vector3(8, 0, 0))
 
 
 static func _bathtub(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

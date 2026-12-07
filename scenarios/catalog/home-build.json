@@ -51,7 +51,7 @@
        "perHour": 8
       }
      ],
-     "pose": "rest",
+     "pose": "lounge",
      "poseFallback": "socialize",
      "slot": [
       0,
@@ -204,10 +204,11 @@
        "perHour": 35
       }
      ],
-     "pose": "idle",
+     "pose": "read",
+     "poseFallback": "idle",
      "slot": [
       0,
-      0.5
+      0.25
      ],
      "facing": 180,
      "practice": [
@@ -308,12 +309,14 @@
     {
      "id": "on",
      "name": "Ligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:on",
      "slot": [
       0,
-      0.6
+      0.42
      ],
      "facing": 180,
      "occupies": false
@@ -321,12 +324,14 @@
     {
      "id": "off",
      "name": "Desligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:off",
      "slot": [
       0,
-      0.6
+      0.42
      ],
      "facing": 180,
      "occupies": false
@@ -399,7 +404,7 @@
        "perHour": 4
       }
      ],
-     "pose": "rest",
+     "pose": "sit",
      "poseFallback": "socialize",
      "slot": [
       0,
@@ -580,10 +585,11 @@
        "perHour": 45
       }
      ],
-     "pose": "work",
+     "pose": "type",
+     "poseFallback": "work",
      "slot": [
       0,
-      0.6
+      0.25
      ],
      "facing": 180
     },
@@ -603,10 +609,11 @@
        "perHour": 4
       }
      ],
-     "pose": "work",
+     "pose": "type",
+     "poseFallback": "work",
      "slot": [
       0,
-      0.6
+      0.25
      ],
      "facing": 180
     }

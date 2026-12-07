@@ -15,6 +15,8 @@ const BodyBusy := preload("res://Scenes/body_busy.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
+const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
 const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
 const BASEBOARD := Color("5e4630")
@@ -22,6 +24,10 @@ const BASEBOARD := Color("5e4630")
 ## e corpos de fora da máscara deixam a sombra da luminária barata (medido: com tudo fazendo sombra, duas luzes acesas custavam ~12% do quadro).
 const LAMP_SHADOW_LAYER := 1 << 10
 const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
+const BED_SIDE_M := 0.27 ## #315: dois na mesma cama de casal: cada um deita no seu lado (o de menor id à esquerda), a esta distância do meio
+const LIE_BACK := 0.14 ## #315: do colchão ao meio do corpo deitado da pose de dormir (unidades do boneco): as costas no lençol, a coberta por cima
+const USE_ARRIVE_S := 0.5 ## #315: o corpo chega ao lugar do uso andando neste tempo (antes aparecia nele)
+const USE_EDGE := 0.04 ## células: o lugar do uso fica dentro da pegada da peça com esta folga (a mesma conta do motor, ObjectUsage)
 const SOCIAL_SIDE := 0.6 ## células: quanto o corpo que ninguém conduz fica ao lado do outro quando os dois caem na mesma célula (0,9 m)
 
 ## #222: a parede tem a altura do andar (o motor diz os metros); antes 0,9 unidade = 1,35 m, mais baixa que uma pessoa
@@ -45,6 +51,9 @@ var catalog = AssetCatalog.new() ## mobília por tipo de prédio; o app injeta o
 var furniture: Node3D
 var _use_slots: Dictionary = {} ## #237: id do catálogo -> [{base: Vector3, yaw: float, level: int}] cada peça colocada, com o andar e o giro que o motor deu (alvos de uso)
 var _use_points: Dictionary = {} ## id do catálogo -> pontos de uso do descritor
+var _beds: Dictionary = {} ## #315: ids do catálogo desenhados como cama (`model.kind`): quem deita nelas fica sobre o colchão
+var _footprints: Dictionary = {} ## #315: id do catálogo -> pegada (células) para o lugar do uso caber nela, como o motor faz
+var _use_totals: Dictionary = {} ## #315: id do NPC -> quantos usam a mesma peça no andar (a cama de casal com dois)
 var _uses: Dictionary = {} ## #255: id do catálogo -> usos (`uses`) do descritor: o que se faz, a pose e o lugar do corpo
 var occupant_nodes: Dictionary = {} ## npc_id -> NpcActor
 var object_points: Array = [] ## [{id, level, position}] cada peça de mobília, para clique e dica (ADR-0047)
@@ -157,6 +166,9 @@ func _place_furniture(info: Dictionary, building_type: int, lodging_units: int =
 		for descriptor in objects.catalog:
 			_use_points[String(descriptor.id)] = descriptor.get("usePoints", [])
 			_uses[String(descriptor.id)] = descriptor.get("uses", [])
+			_footprints[String(descriptor.id)] = FurnitureFootprint.size_of(descriptor)
+			if descriptor.get("model") is Dictionary and String(descriptor.model.get("kind", "")) == "bed":
+				_beds[String(descriptor.id)] = true
 	if objects is Dictionary and factory != null and _any_planned(objects):
 		_place_planned(info, objects, factory) # #237: o motor diz onde cada peça fica; o cliente só desenha
 		return
@@ -838,6 +850,8 @@ func _clear() -> void:
 	_use_slots.clear()
 	_use_points.clear()
 	_uses.clear()
+	_footprints.clear()
+	_beds.clear()
 	_walls.clear()
 	_pieces.clear()
 	_lamps.clear()
@@ -1137,20 +1151,28 @@ func set_occupants(occupants: Array) -> void:
 		var action: int = -1 if occupant.get("action") == null else int(occupant.action)
 		var use := _use_of(occupant, id, action, level, rank)
 		var actor = occupant_nodes.get(id)
+		var fresh: bool = actor == null
 		if actor == null:
 			actor = NpcFigure.create(self, id, cell, action, _labels, WorldStore.look_of(occupant.get("appearance")), figure_context)
+			actor.set_detail(true) # #315: dentro da casa o corpo é o de perto (joelhos, cotovelos, rosto): sentar, deitar e as mãos no móvel
 			occupant_nodes[id] = actor
 		elif actor.spec.is_empty(): # o dado do motor chegou depois do boneco
 			NpcFigure.dress(actor, id, figure_context)
 		if actor.action != action or actor.use_pose != String(use.pose):
 			actor.set_action(action, _labels, String(use.pose))
 		actor.enable_bed(not use.active) # a cama do catálogo substitui a do NPC
+		actor.lie_lift = Grid.units(FurnitureModels.MATTRESS_TOP_M) / maxf(actor.scale.y, 0.01) - LIE_BACK if use.active and _beds.has(String(use.object)) else 0.0
 		_apply_thought(actor, occupant)
 		if actor.driven: # #226: o corpo do jogador anda pela posição fina (colisão nos painéis); a célula do motor só corrige o andar
 			actor.position.y = level * Grid.floor_height()
 		else:
-			actor.position = use.position if use.active else Grid.to_world(cell, level * Grid.floor_height())
-			actor.rotation.y = use.facing if use.active else actor.rotation.y
+			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5
+			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
+				actor.glide_to(use.position, USE_ARRIVE_S)
+			else:
+				actor.position = use.position if use.active else Grid.to_world(cell, level * Grid.floor_height())
+				actor.rotation.y = use.facing if use.active else actor.rotation.y
+			actor.rest_yaw = use.facing if use.active else NAN
 			_apply_social(actor, occupant.get("social"))
 		actor.set_meta("floor", level)
 	for id in occupant_nodes.keys():
@@ -1287,6 +1309,7 @@ func _apply_social(actor: Node3D, social: Variant) -> void:
 
 
 ## Posição na fila de cada objeto em uso (por id do NPC), por andar: o 1º usa a 1ª peça do andar, o 2º a 2ª, voltando ao começo se faltar peça.
+## #315: guarda também quantos usam o mesmo objeto no andar (`_use_totals`), para dois na mesma cama de casal deitarem cada um num lado.
 func _use_ranks(occupants: Array) -> Dictionary:
 	var by_object := {}
 	for occupant in occupants:
@@ -1301,6 +1324,7 @@ func _use_ranks(occupants: Array) -> Dictionary:
 		ids.sort()
 		for i in ids.size():
 			ranks[ids[i]] = i
+			_use_totals[ids[i]] = ids.size()
 	return ranks
 
 
@@ -1312,33 +1336,65 @@ func _floor_of(occupant: Dictionary) -> int:
 ## (sem objeto, sem peça colocada neste andar ou sem ponto de uso) = posição e pose de sempre. #237: o ponto de uso gira com a peça
 ## (o motor a vira para a parede) e o corpo deitado fica centrado nele, sobre a cama.
 func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: Dictionary) -> Dictionary:
-	var none := {"active": false, "position": Vector3.ZERO, "facing": 0.0, "pose": ""}
+	var none := {"active": false, "position": Vector3.ZERO, "facing": 0.0, "pose": "", "object": ""}
 	var object_id = occupant.get("usingObject")
 	if object_id == null or not _use_slots.has(String(object_id)):
 		return none
 	var point := _use_point(String(object_id), action)
 	if occupant.get("usingUse") != null: # #255: o uso do catálogo manda (pose declarada, ou a mais próxima que o cliente sabe, e o lugar do corpo)
-		point = _catalog_use_point(String(object_id), String(occupant.usingUse))
+		point = _catalog_use_point(String(object_id), String(occupant.usingUse), action)
+	elif _catalog_use_by_action(String(object_id), action) != "": # #315: dormir na cama (o motor não manda o uso): o lugar e a pose do uso do catálogo
+		point = _catalog_use_point(String(object_id), _catalog_use_by_action(String(object_id), action), action)
 	if point.is_empty():
 		return none
 	var slots: Array = _use_slots[String(object_id)].filter(func(slot): return int(slot.level) == level)
 	if slots.is_empty():
 		return none
-	var slot: Dictionary = slots[int(rank.get(npc_id, 0)) % slots.size()]
+	var order := int(rank.get(npc_id, 0))
+	var slot: Dictionary = slots[order % slots.size()]
 	var offset: Array = point.offset
-	var base: Vector3 = slot.base + Basis(Vector3.UP, float(slot.yaw)) * Vector3(float(offset[0]), float(offset[1]), float(offset[2]))
-	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", "")}
+	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), slots.size())
+	var base: Vector3 = slot.base + Basis(Vector3.UP, float(slot.yaw)) * Vector3(float(offset[0]) + side, float(offset[1]), float(offset[2]))
+	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id)}
+
+
+## #315: o uso do catálogo que atende a ação do motor (`action` do uso: dormir na cama), "" se nenhum.
+func _catalog_use_by_action(object_id: String, action: int) -> String:
+	for use in _uses.get(object_id, []):
+		if use.get("action") != null and int(use.action) == action:
+			return String(use.id)
+	return ""
 
 
 ## #255: o uso do catálogo como ponto de uso: o lugar (x, z em metros no referencial da peça) vira o deslocamento, a pose declarada cai na mais próxima.
-func _catalog_use_point(object_id: String, use_id: String) -> Dictionary:
+## #315: metros viram unidades da grade e o lugar fica dentro da pegada (a mesma conta do motor: o corpo do NPC fica onde o do jogador fica);
+## a pose é a animação do uso (use_motion.gd), dormindo num assento cochila.
+func _catalog_use_point(object_id: String, use_id: String, action: int = -1) -> Dictionary:
 	for use in _uses.get(object_id, []):
 		if String(use.id) == use_id:
 			var slot: Array = use.get("slot", [0.0, 0.0])
-			var declared := String(use.get("pose", ""))
-			var pose_name := declared if declared in AnimationCatalog.POSES else String(use.get("poseFallback", "idle"))
-			return {"offset": [float(slot[0]), 0.0, float(slot[1])], "facing": float(use.get("facing", 0.0)), "pose": pose_name}
+			var pose_name := UseMotion.resolve(String(use.get("pose", "")), String(use.get("poseFallback", "")), action, AnimationCatalog.POSES)
+			var size: Vector2i = _footprints.get(object_id, Vector2i(1, 1))
+			var half := Vector2(size.x / 2.0 - USE_EDGE, size.y / 2.0 - USE_EDGE)
+			var x := clampf(Grid.units(float(slot[0])), -half.x, half.x)
+			var z := clampf(Grid.units(float(slot[1])), -half.y, half.y)
+			return {"offset": [x, 0.0, z], "facing": float(use.get("facing", 0.0)), "pose": pose_name}
 	return {}
+
+
+## #315: deslocamento lateral (unidades, no referencial da peça) de quem divide a mesma cama de casal: o 1º da fila (menor id) à esquerda, o 2º à
+## direita; só quando a peça dorme dois (`sleeps` do catálogo) e os dois caíram na mesma peça.
+func _bed_side(object_id: String, order: int, total: int, pieces: int) -> float:
+	var capacity := 1
+	for use in _uses.get(object_id, []):
+		capacity = maxi(capacity, int(use.get("sleeps", 1)) if use.get("sleeps") != null else 1)
+	var sharing := 0
+	for j in total:
+		if j % pieces == order % pieces:
+			sharing += 1
+	if capacity < 2 or sharing < 2 or order / pieces > 1:
+		return 0.0
+	return Grid.units(BED_SIDE_M) * (-1.0 if order / pieces == 0 else 1.0)
 
 
 func _use_point(object_id: String, action: int) -> Dictionary:

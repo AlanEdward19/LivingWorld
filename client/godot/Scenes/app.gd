@@ -6,6 +6,7 @@ extends Node
 const NpcLook := preload("res://Scenes/npc_look.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
 
 signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
 signal quit_requested() ## "Sair do jogo" na pausa: o Boot fecha com calma
@@ -886,6 +887,8 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	unfollow() # o diretor de seguir ainda tem a pessoa de antes: sem solta-la, ele puxaria a câmera de volta ao quadro seguinte
 	if old_node != null and is_instance_valid(old_node):
 		old_node.driven = false
+		old_node.set_use_motion("") # #315: a animação do uso era do corpo conduzido; quem fica volta à pose do motor
+		old_node.rest_yaw = NAN
 		old_node.set_self(false)
 		old_node.set_first_person(false)
 		if not old_node.visible: # #263: o corpo de antes estava no turno de trabalho (fora do mapa): a figura some de vez; o motor a traz de volta à soleira no fim do turno
@@ -955,6 +958,8 @@ func player_released() -> void:
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	if node != null:
 		node.driven = false
+		node.set_use_motion("")
+		node.rest_yaw = NAN
 		node.set_self(false)
 		node.set_first_person(false)
 		if node.has_meta("orphan"):
@@ -1089,14 +1094,17 @@ func _on_player_busy(action: String, seconds: float) -> void:
 		return
 	var scene := action != "" and (action.begins_with("use:") or action.begins_with("social:")) # inclui o "ir até" (o outro corpo já entra no quadro)
 	rig.set_scene_framing(scene, _actor_by_id(player_hud.busy.partner) if scene and action.begins_with("social:") else null) # #246: enquadra os corpos da cena
-	if action == "":
+	var motion := UseMotion.for_kind(action) # #315: cada uso da casa tem a animação própria do corpo (sentar, mexer a panela, digitar...)
+	node.set_use_motion(motion)
+	node.rest_yaw = deg_to_rad(player_hud.busy.facing) if motion != "" else NAN
+	if action == "" or motion != "":
 		node.stop_gesture()
 	else:
 		node.play_loop(BodyBusy.gesture_for(action), seconds)
-		if action.begins_with("use:") and action != "use:walk": # #255: no lugar de uso o corpo olha para onde o catálogo manda (sem tocar no rig)
-			node.rotation.y = deg_to_rad(player_hud.busy.facing)
-		if action.begins_with("social:") and action != "social:walk": # #259: os dois se viram um para o outro e cada um faz o gesto do papel dele
-			_face_each_other(node, player_hud.busy.partner, player_hud.busy.partner_pose, seconds)
+	if action.begins_with("use:") and action != "use:walk": # #255: no lugar de uso o corpo olha para onde o catálogo manda (sem tocar no rig)
+		node.rotation.y = deg_to_rad(player_hud.busy.facing)
+	if action.begins_with("social:") and action != "social:walk": # #259: os dois se viram um para o outro e cada um faz o gesto do papel dele
+		_face_each_other(node, player_hud.busy.partner, player_hud.busy.partner_pose, seconds)
 
 
 ## #259: a figura do outro corpo da interação (na rua ou dentro da casa em foco).

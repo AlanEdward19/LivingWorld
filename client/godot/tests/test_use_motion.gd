@@ -1,0 +1,202 @@
+extends "res://tests/test_base.gd"
+## #315: cada uso do catálogo da casa tem a animação própria no corpo, na peça (lugar e giro do catálogo), para o NPC e para o corpo do jogador.
+
+const Anim := preload("res://Scenes/animation_catalog.gd")
+const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
+const InteriorView := preload("res://Scenes/interior_view.gd")
+const ActionLabels := preload("res://Store/action_labels.gd")
+const BodyBusy := preload("res://Scenes/body_busy.gd")
+const BodyPose := preload("res://Scenes/body_pose.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
+
+const IDLE := 5
+const SLEEP := 1
+const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]
+
+
+## As peças de verdade da casa (home-life.json e home-build.json), com os usos.
+func _catalog() -> Array:
+	var out: Array = []
+	for name in ["home-life", "home-build"]:
+		var file := FileAccess.open("res://../../scenarios/catalog/%s.json" % name, FileAccess.READ)
+		if file == null:
+			failures.append("%s.json não encontrado" % name)
+			continue
+		for descriptor in JSON.parse_string(file.get_as_text()).Objects:
+			if descriptor.get("uses") is Array and not descriptor.uses.is_empty():
+				out.append(descriptor)
+	return out
+
+
+## Sala 6x6 com contorno, a peça `descriptor` na célula (2, 2) virada para `facing`.
+func _view(descriptor: Dictionary, occupants: Array, facing: int = 0) -> Node3D:
+	var cells: Array = []
+	var walls: Array = []
+	var room: Array = []
+	for y in 6:
+		for x in 6:
+			cells.append({"cell": {"x": x, "y": y}, "material": 3})
+			room.append({"x": x, "y": y})
+			for d in DIRS:
+				var n: Vector2i = Vector2i(x, y) + d
+				if n.x < 0 or n.y < 0 or n.x >= 6 or n.y >= 6:
+					var a := Vector2i(x, y).min(n)
+					var b := Vector2i(x, y).max(n)
+					walls.append({"a": {"x": a.x, "y": a.y}, "b": {"x": b.x, "y": b.y}, "material": 1})
+	var info := {"building": 9, "floors": 1, "layout": [{"level": 0, "cells": cells, "walls": walls, "doors": []}],
+		"rooms": [{"rooms": [{"kind": "sala", "cells": room}], "walls": [], "doors": []}], "occupants": occupants,
+		"objects": {"format": 1, "catalog": [descriptor], "furniture": [{"id": descriptor.id, "variation": 0, "floor": 0, "cell": {"x": 2, "y": 2}, "facing": facing}]}}
+	var view := InteriorView.new()
+	view.catalog = AssetCatalog.load_default()
+	tree.root.add_child(view)
+	view.show_interior(info, Vector2i(10, 10), ActionLabels.new(), 3)
+	return view
+
+
+func _occupant(npc: int, action: int, object_id: Variant = null, use_id: Variant = null) -> Dictionary:
+	var occupant := {"npc": {"value": npc}, "floor": {"value": 0}, "localCell": {"x": 2, "y": 3}, "action": action}
+	if object_id != null:
+		occupant["usingObject"] = object_id
+	if use_id != null:
+		occupant["usingUse"] = use_id
+	return occupant
+
+
+func _settle(actor, seconds: float = 1.5) -> void:
+	NpcActor.frozen = false
+	var t := 0.0
+	while t < seconds:
+		actor.advance(0.05)
+		t += 0.05
+
+
+func test_every_use_of_the_home_catalog_has_its_own_animation() -> void:
+	var seen := 0
+	for descriptor in _catalog():
+		for use in descriptor.uses:
+			seen += 1
+			var pose := String(use.get("pose", ""))
+			check(UseMotion.has(pose), "%s/%s: pose '%s' sem animação própria (cairia no fallback)" % [descriptor.id, use.id, pose])
+			if use.get("poseFallback") != null:
+				check(String(use.poseFallback) in Anim.POSES, "%s/%s: o fallback é uma pose base do cliente antigo" % [descriptor.id, use.id])
+			elif not pose in Anim.POSES:
+				failures.append("%s/%s: pose nova sem poseFallback" % [descriptor.id, use.id])
+	check(seen >= 30, "o catálogo da casa foi lido (%d usos)" % seen)
+
+
+func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
+	for descriptor in _catalog():
+		for use in descriptor.uses:
+			var view := _view(descriptor, [_occupant(7, IDLE, descriptor.id, use.id)])
+			var actor = view.occupant_nodes[7]
+			var pose := String(use.pose)
+			var tag := "%s/%s (%s)" % [descriptor.id, use.id, pose]
+			_settle(actor)
+			eq(actor.pose, pose, tag + ": a pose do catálogo")
+			var slot: Dictionary = view._use_slots[String(descriptor.id)][0]
+			var size: Vector2i = view._footprints[String(descriptor.id)]
+			var expected := Vector3(clampf(Grid.units(float(use.slot[0])), -size.x / 2.0 + 0.04, size.x / 2.0 - 0.04), 0.0,
+				clampf(Grid.units(float(use.slot[1])), -size.y / 2.0 + 0.04, size.y / 2.0 - 0.04))
+			check(actor.position.distance_to(slot.base + expected) < 0.01, tag + ": no lugar do uso em unidades (%s)" % str(actor.position - slot.base))
+			check(is_equal_approx(actor.rotation.y, deg_to_rad(float(use.get("facing", 0.0)))), tag + ": virado como o catálogo manda")
+			var rig = actor._rig
+			check(rig != null and rig.active, tag + ": dentro da casa o corpo é o articulado")
+			match UseMotion.base_of(pose):
+				UseMotion.SIT:
+					var hip: float = Grid.units(UseMotion.SEAT_M) / actor.scale.y + 0.04
+					check(rig.sit_w > 0.9, tag + ": sentado (pés à frente pelo IK)")
+					check(absf(rig._pelvis.position.y - hip) < 0.03, tag + ": quadril na altura do assento (%.3f, esperado %.3f)" % [rig._pelvis.position.y, hip])
+				UseMotion.LIE:
+					check(actor._body.rotation.x < -1.3, tag + ": deitado")
+				UseMotion.TUB:
+					check(absf(actor._body.rotation.y - PI / 2.0) < 0.1, tag + ": ao comprido da banheira")
+					var hip_world: Vector3 = actor.to_global(actor._body.position + actor._body.basis * Vector3(0, BodyPose.HIP_Y, 0))
+					var tub_center: Vector3 = view._piece_nodes[0].to_global(view._piece_nodes[0].get_node("Body").position)
+					check(Vector2(hip_world.x - tub_center.x, hip_world.z - tub_center.z).length() < 0.3, tag + ": dentro da banheira")
+				_:
+					check(rig.sit_w < 0.05 and absf(actor._body.position.y) < 0.05, tag + ": em pé")
+			if UseMotion.drawn_here(pose):
+				for i in 2:
+					if float(rig._ik_w[i]) > 0.5:
+						var hand: Vector3 = actor.to_local(rig._hands[i].global_position)
+						check(hand.distance_to(rig._ik_target[i]) < 0.06, tag + ": a mão %d alcança o alvo no móvel (falta %.3f)" % [i, hand.distance_to(rig._ik_target[i])])
+			view.free()
+
+
+func test_the_hands_work_the_piece_in_a_loop() -> void:
+	for pair in [["stove", "cook"], ["sink", "dishes"], ["computer", "browse"], ["shower", "shower"]]:
+		var descriptor: Dictionary = _catalog().filter(func(d): return d.id == pair[0])[0]
+		var view := _view(descriptor, [_occupant(7, IDLE, pair[0], pair[1])])
+		var actor = view.occupant_nodes[7]
+		_settle(actor)
+		var before: Vector3 = actor._rig._hands[1].global_position
+		_settle(actor, 0.2)
+		check(actor._rig._hands[1].global_position.distance_to(before) > 0.004, "%s/%s: a mão mexe (panela, louça, teclado, cabelo)" % pair)
+		view.free()
+
+
+func test_the_engine_pose_becomes_the_player_body_animation() -> void:
+	var busy := BodyBusy.new()
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(3, Vector2i(2, 2), IDLE, null)
+	for descriptor in _catalog():
+		for use in descriptor.uses:
+			var pose := String(use.pose)
+			busy.note_pose({"busy": {"action": "use", "totalMs": 60000, "remainingMs": 60000, "use": use.id, "label": use.name, "phase": "do",
+				"pose": pose, "slotFx": 2.5, "slotFy": 2.5, "facing": float(use.get("facing", 0.0))}}, 0.0, 1.0)
+			var motion := UseMotion.for_kind(busy.kind())
+			eq(motion, pose if UseMotion.drawn_here(pose) else "", "%s/%s: a tarefa do motor escolhe a animação" % [descriptor.id, use.id])
+			actor.set_use_motion(motion)
+			if motion != "":
+				eq(actor.base_pose(), pose, "%s/%s: o corpo do jogador faz a pose do uso" % [descriptor.id, use.id])
+	busy.note_pose({"busy": {"action": "use", "totalMs": 1, "remainingMs": 1, "use": "cook", "label": "Cozinhar", "phase": "walk", "pose": "cook"}}, 0.0, 1.0)
+	eq(UseMotion.for_kind(busy.kind()), "", "andando até a peça: sem animação de uso")
+	actor.set_use_motion("")
+	eq(actor.base_pose(), actor.pose, "acabou: volta à pose do motor")
+	actor.free()
+
+
+func test_a_nap_on_the_sofa_dozes_seated_with_closed_eyes() -> void:
+	var sofa: Dictionary = _catalog().filter(func(d): return d.id == "sofa")[0]
+	var view := _view(sofa, [_occupant(7, SLEEP, "sofa", "relax")])
+	var actor = view.occupant_nodes[7]
+	_settle(actor)
+	eq(actor.pose, "doze", "#314: quem dorme no assento cochila sentado")
+	check(actor._rig.sit_w > 0.9, "sentado")
+	check(actor._zzz != null and actor._zzz.visible, "o z de quem dorme")
+	view.free()
+
+
+func test_two_in_a_double_bed_lie_side_by_side_lower_id_on_the_left() -> void:
+	var bed: Dictionary = _catalog().filter(func(d): return d.id == "bed")[0]
+	var view := _view(bed, [_occupant(9, SLEEP, "bed"), _occupant(4, SLEEP, "bed")])
+	var left: Vector3 = view.occupant_nodes[4].position
+	var right: Vector3 = view.occupant_nodes[9].position
+	check(absf((right - left).length() - 2.0 * Grid.units(InteriorView.BED_SIDE_M)) < 0.01, "cada um no seu lado (%s)" % str(right - left))
+	check(right.x > left.x, "o de menor id à esquerda (giro 0)")
+	view.free()
+
+
+func test_arriving_at_the_chair_walks_in_turns_and_sits_then_stands_up() -> void:
+	var chair: Dictionary = _catalog().filter(func(d): return d.id == "chair")[0]
+	var view := _view(chair, [_occupant(7, IDLE)], 0)
+	var actor = view.occupant_nodes[7]
+	actor.rotation.y = PI
+	_settle(actor, 0.3)
+	view.set_occupants([_occupant(7, IDLE, "chair", "meal")])
+	check(actor.is_moving(), "chega andando, não aparece na cadeira")
+	_settle(actor, 0.25)
+	check(actor._rig.sit_w < 0.5, "ainda não sentou no meio do caminho")
+	_settle(actor, 1.5)
+	check(not actor.is_moving(), "chegou")
+	check(absf(wrapf(actor.rotation.y, -PI, PI)) < 0.05, "virou para onde a cadeira manda")
+	check(actor._rig.sit_w > 0.9, "sentou")
+	view.set_occupants([_occupant(7, IDLE)])
+	_settle(actor, 0.1)
+	check(actor._rig.sit_w > 0.1, "levanta sem estalo")
+	_settle(actor, 1.0)
+	check(actor._rig.sit_w < 0.05, "em pé de novo")
+	view.free()
