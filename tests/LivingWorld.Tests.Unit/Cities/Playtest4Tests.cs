@@ -121,6 +121,7 @@ public class Playtest4Tests
     public void A_booked_interview_is_missed_with_a_notice_when_the_body_is_not_at_the_employer()
     {
         var (world, clock, service, marina, _) = Playing(startHour: 10); // #281: entre o café da manhã e o almoço dela (o almoço abre 5 h depois do acordar: às 11h o corpo livre já estava à mesa e ocupado)
+        HomeLife.Add(world, marina, "thirst", 100, Now(world)); // #301: com a sede em dia (abaixo de 88 o corpo livre vai à pia beber e está ocupado nesse instante)
         clock.Tick(world, Fine);
         CareerWork.Search(world, marina, Now(world));
         Assert.True(service.Interact(world, "alan", "job", marina.Id.Value, ApplyVerb(world, marina)).IsSuccess); // a caminho: ainda longe

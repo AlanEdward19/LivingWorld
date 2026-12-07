@@ -81,6 +81,7 @@ public static class CriticalNeeds
         foreach (var (id, crit) in rules.Below)
         {
             double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : npc.ControllerId is not null && rules.Leisure is { } lz && lz.TryGetValue(id, out var leisureLine) ? Math.Max(crit, leisureLine) : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
+            if (npc.CurrentAction == ActionType.Sleep) line = crit; // #301: dormindo, só a crítica acorda (WakeForCritical); a faixa de procura (a sede a 88) acordava quem dorme de hora em hora para nada
             if (LazyOf(npc, id) is not { DecayRatePerHour: > 0 } need) continue;
             double v = need.ValueAtMs(nowMs);
             long at = v < line ? nowMs + (npc.CurrentAction != ActionType.Sleep && (line - v) / need.DecayRatePerHour < 1.0 ? RetryMs(rules) : WorldMillis.PerHour) : nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));

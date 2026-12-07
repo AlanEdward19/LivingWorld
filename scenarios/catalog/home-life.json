@@ -59,7 +59,7 @@
    "icon": "drop",
    "name": "Bexiga",
    "start": 70,
-   "decayPerHour": 5.5,
+   "decayPerHour": 13,
    "urgentBelow": 25,
    "color": "d9c34a",
    "alert": "Você está com a bexiga cheia",
@@ -75,6 +75,7 @@
      "perHour": -2
     }
    ],
+   "water": {"from": "thirst", "dryShare": 0.3, "sleepFactor": 0.4},
    "variation": {
     "jitter": 10
    },
@@ -1595,6 +1596,10 @@
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
     {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [40, 150], "when": []},
     {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "sessionMin": [20, 60], "when": []},
+    {"id": "read", "use": "read", "weight": 5, "need": "fun", "perDeficit": 0.3, "sessionMin": [20, 60], "when": [{"kind": "trait", "id": "openness", "above": 35}]},
+    {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [15, 60], "when": []},
+    {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
+    {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
     {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
@@ -1605,7 +1610,7 @@
    {"id": "lunch", "name": "Almoço", "need": "hunger", "afterWakeMin": 300, "spanMin": 180, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
    {"id": "dinner", "name": "Jantar", "need": "hunger", "afterWakeMin": 735, "spanMin": 180, "below": 76, "custom": {"hour": 19.5, "pull": 0.3}, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 10, "waitMin": 30, "joinEarlyMin": 120}
   ],
-  "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 40, "hygiene": 30, "thirst": 50}},
+  "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 60, "hygiene": 30, "thirst": 50}},
   "texts": {
    "anticipated": "{who} se adiantou antes do turno: {what}.",
    "pastime": "{who} aproveitou o tempo livre: {use}.",
@@ -1670,7 +1675,7 @@
   "queueMax": 3,
   "quietWithFreeWill": true,
   "wakeForCritical": true,
-  "seek": { "hunger": 45, "thirst": 40, "bladder": 40, "hygiene": 50 },
+  "seek": { "hunger": 45, "thirst": 88, "bladder": 40, "hygiene": 50 },
   "leisure": { "fun": 30, "social": 30 },
   "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}},
   "texts": {

@@ -154,7 +154,17 @@ public static class HomeLifeLoader
                 seek = sb;
             }
 
-            needs.Add(new NeedDef(id, name, start, decay, urgent, color, effects.Count > 0 ? effects : null, alert, icon, variation, seek));
+            NeedWater? water = null; // #301: a bexiga enche com a água que entra
+            if (o["water"] is not null)
+            {
+                if (o["water"] is not JsonObject wo) return Result<NeedCatalog?>.Fail($"{at}.water: precisa ser um objeto {{from, dryShare, sleepFactor}}");
+                if (!Text(wo["from"], out var from) || !NeedIds.IsBuiltin(from)) return Result<NeedCatalog?>.Fail($"{at}.water.from: {string.Join("|", NeedIds.Builtin)}");
+                if (!Number(wo["dryShare"], out var dry) || dry is < 0 or > 1) return Result<NeedCatalog?>.Fail($"{at}.water.dryShare: número de 0 a 1");
+                if (!Number(wo["sleepFactor"] ?? 1, out var sleepFactor) || sleepFactor is < 0 or > 1) return Result<NeedCatalog?>.Fail($"{at}.water.sleepFactor: número de 0 a 1");
+                water = new NeedWater(from, dry, sleepFactor);
+            }
+
+            needs.Add(new NeedDef(id, name, start, decay, urgent, color, effects.Count > 0 ? effects : null, alert, icon, variation, seek, water));
         }
 
         Dictionary<string, double>? startJitter = null;

@@ -184,7 +184,11 @@ public sealed partial class BehaviorDecisionSystem
     private static bool TryApplyEat(WorldState world, Npc npc, long tick, bool justBought = false)
     {
         bool fed = TryApplyEatCore(world, npc, tick, justBought);
-        if (fed && npc.ExtraNeeds is not null) LivingWorld.Simulation.Objects.HomePlan.NoteServed(world, npc, "hunger", world.CurrentDate.TotalMilliseconds); // #278: comeu pelo caminho do mundo: "já almocei hoje" vale (o sandbox: o parceiro)
+        if (fed && npc.ExtraNeeds is not null)
+        {
+            LivingWorld.Simulation.Objects.HomePlan.NoteServed(world, npc, "hunger", world.CurrentDate.TotalMilliseconds); // #278: comeu pelo caminho do mundo: "já almocei hoje" vale (o sandbox: o parceiro)
+            LivingWorld.Simulation.Objects.HomeLife.Kidney(world, npc, world.CurrentDate.TotalMilliseconds); // #301: bebeu com a refeição do mundo: a água entra na conta da bexiga
+        }
         return fed;
     }
 

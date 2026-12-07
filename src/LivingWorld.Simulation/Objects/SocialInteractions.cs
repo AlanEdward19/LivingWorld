@@ -590,7 +590,7 @@ public static partial class SocialInteractions
         npc.SetBodyTask(null);
         npc.Step(now, 0, now);
         if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
-        if (npc.ControllerId is null) PlayerCommands.WakeNow(world, npc);
+        if (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) PlayerCommands.WakeNow(world, npc); // #301: o corpo conduzido com livre-arbítrio também decide ao fim da conversa (como ao fim do uso, #279): ficava parado uma hora depois de um abraço
     }
 
     /// <summary>Interrompe (o jogador mexeu, apertou Espaço) a interação de <paramref name="npc"/>, de qualquer dos dois lados: vale a fração vivida (menos de um quarto, nada).</summary>

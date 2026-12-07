@@ -51,7 +51,8 @@ public class Playtest6Tests
         Assert.InRange(hoursToMeal, 4, 6);
         Assert.InRange(hoursToTired, 14, 18);
         var bladder = HomeLife.Catalog(world)!.Find("bladder")!;
-        Assert.InRange((100 - bladder.SeekBelow!.Value) / bladder.DecayPerHour, 6, 12); // do vazio até procurar o vaso: horas, não um dia
+        Assert.InRange((100 - bladder.SeekBelow!.Value) / (bladder.DecayPerHour * bladder.Water!.SleepFactor), 6, 12); // do vazio até procurar o vaso: horas, não um dia; #301: é a noite (dormindo a bexiga enche a SleepFactor da taxa), acordado e hidratado são as horas entre as 4 a 7 idas do dia
+        Assert.InRange((100 - bladder.SeekBelow!.Value) / bladder.DecayPerHour, 3, 6);
         Assert.True(HomeLife.Catalog(world)!.Critical!.Below.ContainsKey("sleep") && HomeLife.Catalog(world)!.Critical!.Below.ContainsKey("hygiene")); // crítica por dado também para sono e higiene
     }
 
