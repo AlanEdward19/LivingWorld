@@ -20,11 +20,13 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264) | [buy-and-build.md](domain/buy-and-build.md) |
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
+| Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322) | [food-spoilage.md](domain/food-spoilage.md) |
 | O plano do dia de quem decide sozinho: hábitos de refeição por pessoa, antecipação do turno e compra com motivo (#277) | [day-plan.md](domain/day-plan.md) |
 | Vizinhos de verdade, visitas decididas pelo motor (campainha, receber, mandar embora, ir visitar) e ampliar a casa com anexo (#272) | [neighbors-and-visits.md](domain/neighbors-and-visits.md) |
 | Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263) | [careers-and-bills.md](domain/careers-and-bills.md) |
 | Sandbox do casal: período em dados, tamanho da casa no cenário, troca de corpo sem sumir (#252) | [sandbox.md](domain/sandbox.md) |
 | Acabamento visual do sandbox: luz, materiais procedurais, efeitos de uso pelo motor (`inUse`), rumo do carro (#306) | [sandbox-look.md](domain/sandbox-look.md) |
+| Animação de cada uso da casa (sentar, deitar, banheira, mãos no móvel), casal na cama, corpo caído e quem acode (#315) | [use-animations.md](domain/use-animations.md) |
 | Metas que nascem do mundo, habilidades que sobem com o uso e diário do jogador (#235) | [player-goals.md](domain/player-goals.md) |
 | Extração: a madeira sai aos poucos de uma árvore que é estado finito do mundo; jogador e NPC usam a mesma fonte (#243) | [extraction.md](domain/extraction.md) |
 | Quanto detalhe simular por região, agregação, materialização de NPC | [simulation-lod.md](domain/simulation-lod.md) |

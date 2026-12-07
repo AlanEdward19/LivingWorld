@@ -24,6 +24,7 @@ public class BladderWater301Tests
         var last = new Dictionary<long, double>();
         var rising = new Dictionary<long, double>();
         var commuting = new Dictionary<long, bool>();
+        var workCell = new Dictionary<long, long?>();
         var trips = new Dictionary<long, int>();
         int midCommute = 0;
         double minAwake = 100;
@@ -43,7 +44,11 @@ public class BladderWater301Tests
                 }
                 else if (rising.Remove(id, out var up) && up >= 10) trips[id] = trips.GetValueOrDefault(id) + 1;
                 last[id] = b;
-                commuting[id] = n.CurrentAction == ActionType.Travel && n.TravelPurpose == ActionType.Work;
+                long? inside = LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(w, n);
+                if (n.CurrentAction == ActionType.Work) workCell[id] = inside;
+                // #322: quem já está dentro do posto (o turno comum de 8 h que acaba 5 min antes da virada da rotina vira "a caminho do trabalho" sem sair do prédio, e a hora
+                // cheia paga a pausa do turno) não está no meio do trajeto: a subida ali é a pausa do banheiro do trabalho, não uma volta para casa.
+                commuting[id] = n.CurrentAction == ActionType.Travel && n.TravelPurpose == ActionType.Work && (inside is null || inside != workCell.GetValueOrDefault(id));
             }
         });
         var adults = run.World.Npcs.Where(n => n.IsAlive && n.ExtraNeeds is not null).Select(n => trips.GetValueOrDefault(n.Id.Value) / (double)days).ToList();

@@ -500,7 +500,7 @@ public static class HomePlan
 
             if (item.Kind == "laundry")
             {
-                if (LaundryPiece(world, npc, home, catalog, pieces) is { } wash) options.Add(new PastimeOption(hi, wash.Piece, weight, wash.Use));
+                if (!MealAtHand(world, npc, nowMs) && LaundryPiece(world, npc, home, catalog, pieces) is { } wash) options.Add(new PastimeOption(hi, wash.Piece, weight, wash.Use));
                 continue;
             }
 
@@ -547,6 +547,30 @@ public static class HomePlan
 
     /// <summary>#295: o trecho mais curto que ainda vale continuar a sessão (menos que isto, a sessão acaba e a pessoa escolhe outra coisa).</summary>
     private const long MinSegmentMs = 5 * 60_000L;
+
+    /// <summary>#316: a refeição da casa está para começar: a janela de um hábito de comer junto (dela ou do cônjuge em casa) abre em até <c>waitMin</c> ou está aberta e ainda não cumprida, ou o cônjuge acabou de
+    /// sentar à mesa (<c>joinEarlyMin</c>). Ninguém põe roupa para lavar com a comida indo para a mesa: o afazer fica para depois da refeição, e quem ia comer junto não se atrasa.</summary>
+    internal static bool MealAtHand(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world) is not { Habits.Count: > 0 } plan) return false;
+        return MealOpen(world, npc, plan, nowMs) || MateAtHome(world, npc) is { } mate && MealOpen(world, mate, plan, nowMs);
+    }
+
+    private static bool MealOpen(WorldState world, Npc who, NeedPlan plan, long nowMs)
+    {
+        var windows = Windows(world, who, plan, nowMs);
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
+        {
+            var habit = plan.Habits[hi];
+            if (habit.Together <= 0) continue;
+            var (from, to) = windows[hi];
+            long day = WindowDay(world, windows[hi]);
+            if (nowMs >= to || DoneOn(world, who.Id.Value, habit.Id, day)) continue;
+            if (nowMs >= OpenFrom(world, who, plan, habit, from, day, nowMs) - Min(habit.WaitMin)) return true;
+        }
+
+        return false;
+    }
 
     /// <summary>#316: o passatempo <c>laundry</c>: a peça livre do uso de lavar que leva mais roupa (a máquina antes do tanque), do bloco <c>Clothes.laundry.loads</c>.</summary>
     private static (int Piece, string Use)? LaundryPiece(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces)

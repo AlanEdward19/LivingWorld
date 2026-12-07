@@ -107,6 +107,37 @@ public class Wardrobe316Tests
         Assert.True(hamper >= 60, $"{hamper} peças no cesto"); // a roupa suja só se acumula: é o passatempo de lavar que a leva ao varal
     }
 
+    /// <summary>A lavagem não atrasa a refeição a dois: ninguém põe roupa para lavar com o jantar (ou o almoço, o café) da casa para começar; quem lavava não deixa o cônjuge sentar sozinho à mesa.
+    /// Conta as refeições de comer junto (de qualquer um do casal) que começaram enquanto um dos dois lavava roupa.</summary>
+    [Theory]
+    [InlineData(275UL)]
+    [InlineData(11UL)]
+    public void Nobody_starts_washing_clothes_with_the_household_meal_about_to_start(ulong seed)
+    {
+        var run = Couple(body: false, 7, seed);
+        var plan = HomePlan.Of(run.World)!;
+        var together = plan.Habits.Where(h => h.Together > 0).Select(h => h.Id).ToList();
+        var couple = new[] { run.Marina, run.Rafael };
+        var washing = new Dictionary<long, (long From, long To)>();
+        var washes = new HashSet<(long, long)>();
+        var meals = new HashSet<(long Npc, string Habit, long AtMs)>();
+        Live(run, 8, w =>
+        {
+            foreach (var n in couple)
+            {
+                if (n.BodyTask is { Use: "laundry" or "handwash" } task && washes.Add((n.Id.Value, task.StartedAtMs)))
+                    Assert.False(HomePlan.MealAtHand(w, n, task.StartedAtMs), $"{n.GivenName} foi lavar roupa com a refeição da casa para começar"); // a regra: o afazer fica para depois da refeição
+                if (n.BodyTask is { Use: "laundry" or "handwash", Doing: true } doing) washing[n.Id.Value * 1_000_000_000_000L + doing.StartedAtMs] = (doing.StartedAtMs, doing.UntilMs);
+                foreach (var h in together)
+                    if (w.Careers?.HabitDoneOf(n.Id.Value, h) is { } done) meals.Add((n.Id.Value, h, done.AtMs));
+            }
+        });
+
+        Assert.True(washes.Count >= 2, $"só {washes.Count} lavagens do casal em 8 dias");
+        var clashes = meals.Where(m => washing.Values.Any(span => m.AtMs > span.From && m.AtMs < span.To)).ToList();
+        Assert.True(clashes.Count == 0, $"refeição a dois começou durante a lavagem: {string.Join(" ", clashes.Select(c => $"{c.Habit}@{c.AtMs / 60_000 % 1440}"))}");
+    }
+
     [Fact]
     public void Control_with_clothes_that_never_wear_out_nobody_buys()
     {

@@ -73,7 +73,7 @@ public static class HomeTending
             if (lights && wantOn && !lit && LightUse(descriptor, true) is { } turnOn && (here is null || HomeFurniture.RoomOf(home, catalog, spot) == here)
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOn.Id).IsSuccess) return true;
             if (cooks && i == bestCook && descriptor.Uses!.FirstOrDefault(u => u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource)
-                    && household.Stock.GetValueOrDefault(new LivingWorld.Domain.Geography.ResourceType(u.Produces[0].Resource)) < 1) is { } cook
+                    && FoodSpoilage.UsableStock(world, household, u.Produces[0].Resource, world.CurrentDate.TotalMilliseconds) < 1) is { } cook // #322: a sobra estragada não conta: cozinha de novo
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, cook.Id).IsSuccess) return true;
         }
 

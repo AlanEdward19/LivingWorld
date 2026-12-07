@@ -2,7 +2,7 @@
 
 > Parte de [sandbox.md](sandbox.md). Só apresentação no cliente Godot (arte 100% procedural, sem assets externos), exceto dois campos
 > aditivos que o motor passou a servir: `inUse` no interior e `course` no carro. O cliente não inventa estado: todo efeito liga e
-> desliga pelo que o motor diz.
+> desliga pelo que o motor diz. O corpo em cada uso (sentar, deitar, mãos no móvel) está em [use-animations.md](use-animations.md) (#315).
 
 ## Luz e sombra
 

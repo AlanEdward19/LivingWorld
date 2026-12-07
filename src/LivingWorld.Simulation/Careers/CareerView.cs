@@ -16,7 +16,8 @@ public sealed record CareerView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? StopKinds = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MateView>? Mates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FreeWill = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? HoldKinds = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? HoldKinds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.FoodView? Food = null);
 
 /// <summary>#267: quem mais da casa tem emprego: se está no trabalho e quando volta (para o aviso "Os dois estão fora — Rafael volta às 17:40").</summary>
 public sealed record MateView(long Id, string Name, bool Away, long ReturnMs, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnText);
@@ -81,6 +82,7 @@ public static class CareerViews
         return job is null && bills.Count == 0 && notices.Count == 0 && listings.Count == 0 && !ledger.HasAccount(npc.Household?.Value ?? -1) ? null
             : new CareerView(job, bills, notices, listings, catalog.Rules.DayNames, LivingWorld.Simulation.Objects.CriticalNeeds.StopKindsFor(world, npc, catalog.Rules.StopKinds), mates,
                 LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is null ? null : LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc), // #268: o livre-arbítrio do corpo (ligar e desligar no HUD)
-                catalog.Rules.HoldKinds); // #270: os avisos que ficam mais tempo na tela (desfecho da entrevista, falta ao turno)
+                catalog.Rules.HoldKinds, // #270: os avisos que ficam mais tempo na tela (desfecho da entrevista, falta ao turno)
+                LivingWorld.Simulation.Objects.FoodSpoilage.ViewOf(world, npc)); // #322: a despensa (fresco, passando, estragado) e a conta da comida da casa
     }
 }

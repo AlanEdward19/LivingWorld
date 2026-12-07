@@ -39,11 +39,17 @@ public sealed record FaintRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Labels = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Poses = null);
 
+/// <summary>#322: vomitar, em dado. Com o sintoma <c>From</c> (a náusea) a partir de <c>Above</c>, a chance por hora é <c>PerHour</c> × (intensidade − Above)/(100 − Above), sorteada uma vez
+/// por hora pelo RNG do mundo como o desmaio; sorteado, num instante da hora o corpo em casa larga o que fazia e vai à peça que tem o uso <c>Use</c> (o vaso). <c>Texts.vomited</c> vai ao livro da casa.</summary>
+public sealed record VomitRules(string From, double Above, double PerHour, string Use,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null);
+
 /// <summary>#320: o bloco <c>Symptoms</c> do catálogo (ADR-0056).</summary>
 public sealed record SymptomRules(
     IReadOnlyList<SymptomDef> Defs, IReadOnlyList<SymptomCause> Causes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FaintRules? Faint = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VomitRules? Vomit = null)
 {
     /// <summary>As causas que vêm de uma necessidade (avaliadas a cada leitura, sem estado).</summary>
     [JsonIgnore] public SymptomCause[] NeedCauses { get; } = [.. Causes.Where(c => c.Need is not null)];

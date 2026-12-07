@@ -44,12 +44,12 @@ Os momentos de humor podem ler sintoma (`moods.json`, gatilho `state` com `sympt
 - `InteriorOccupant.symptoms`: `[{id, name, intensity}]` (nulo se nenhum).
 - `BusyView` do corpo: `use` `faint`/`aid`, `label`, `phase` `do`, `pose`, `with`. Interromper o desmaio: 409 "desacordado".
 
-## Ganchos (não implementados aqui)
+## Ganchos
 `BodySymptoms.Start(world, npc, causa, ms)` é a porta da doença (#321), da comida estragada (#322) e da gravidez (#323):
-cada uma declara a sua causa de episódio no dado e a começa.
+cada uma declara a sua causa de episódio no dado e a começa. A #322 usa `food-poisoning` e liga o vômito
+(`vomit`: náusea > 60 sorteia por hora ir ao vaso, uso oculto `vomit`) — ver [food-spoilage.md](food-spoilage.md).
 
 ## Pendências
 - Não há médico no sandbox: o aviso de desmaio repetido fica como texto.
 - Calor e esforço não têm gancho no motor do sandbox: sem causa ligada.
-- Vomitar (ir ao vaso) com náusea forte ainda não existe.
 - A ficha (NpcInspection) ainda não mostra os sintomas; o cliente lê pelo `InteriorProjector`.

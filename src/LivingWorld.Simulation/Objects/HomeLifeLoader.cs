@@ -62,6 +62,7 @@ public static class HomeLifeLoader
         if (catalog["DayPlan"] is { } dayPlan && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
         if (catalog["Symptoms"] is { } symptoms && root["Symptoms"] is null) root["Symptoms"] = symptoms.DeepClone(); // #320: sintomas e desmaio
         if (catalog["Clothes"] is { } clothes && root["Clothes"] is null) root["Clothes"] = clothes.DeepClone(); // #316: a roupa como estado
+        if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -373,7 +374,7 @@ public static class HomeLifeLoader
         if (!symptoms.IsSuccess) return Result<NeedCatalog?>.Fail(symptoms.Error!);
         var clothes = ClothesLoader.Parse(clothesNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)); // #316
         if (!clothes.IsSuccess) return Result<NeedCatalog?>.Fail(clothes.Error!);
-        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve, symptoms.Value, clothes.Value) : null);
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve, symptoms.Value, Clothes: clothes.Value) : null);
     }
 
     /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>
