@@ -519,7 +519,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     private static void StartAction(WorldState world, Npc npc, ActionType action, long now, long nowMs, bool fine)
     {
         bool lyingDown = action == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep;
-        if (lyingDown && npc.SleepRecoverPerHour > 0) npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc)); // #273: a cama melhor recupera mais
+        if (lyingDown && npc.SleepRecoverPerHour > 0) // #273: a cama melhor recupera mais; #288: a taxa da noite vem da curva (quem deita mais cansado recupera mais depressa, a noite não cresce na proporção)
+            npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc) * LivingWorld.Simulation.Objects.ObjectUse.NightFactor(world, npc, npc.SleepNeed.ValueAtMs(nowMs)));
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
         if (lyingDown && npc.ExtraNeeds is not null) LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc); // #314: deita na cama (ou cochila no sofá), não na célula do último uso

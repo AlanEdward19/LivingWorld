@@ -142,7 +142,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -169,7 +169,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -268,7 +268,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -295,7 +295,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",

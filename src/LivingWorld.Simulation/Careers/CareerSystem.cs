@@ -79,11 +79,11 @@ public sealed class CareerSystem : ISimulationSystem
     }
 
     /// <summary>#246 (AD-237): as entrevistas marcadas cuja hora chegou correm agora. #281: a de uma viagem do motor (<c>LeaveMs</c> posto) tem o evento <c>i</c> dela, que corre depois da ida <c>a</c>, com o corpo no empregador: com o passo grosso a hora cheia
-    /// rodava antes dos eventos de 1 min antes e a entrevista caía com o corpo ainda em casa ("você não estava"). Se o evento nunca correu, `GraceHours` depois ela roda mesmo assim.</summary>
+    /// rodava antes dos eventos de 1 min antes e a entrevista caía com o corpo ainda em casa ("você não estava"). Se o evento nunca correu, `InterviewLateHours` (#284) depois ela roda mesmo assim.</summary>
     internal static void RunDue(WorldState world, long nowMs)
     {
         if (world.Careers is not { } ledger) return;
-        long grace = (CareerWork.CatalogOf(world)?.Rules.GraceHours ?? 1) * (long)WorldMillis.PerHour; // a rede de segurança: a viagem cujo evento `i` se perdeu (mundo recarregado no meio, evento descartado) roda depois da tolerância do dado
+        long grace = (CareerWork.CatalogOf(world)?.Rules.InterviewLateHours ?? 1) * (long)WorldMillis.PerHour; // a rede de segurança: a viagem cujo evento `i` se perdeu (mundo recarregado no meio, evento descartado) roda depois do valor próprio do dado (#284: não a tolerância do turno)
         foreach (var search in ledger.Searches.Where(x => x.InterviewAtMs > 0 && x.InterviewAtMs <= nowMs && (x.LeaveMs == 0 || x.InterviewAtMs + grace < nowMs)).ToList()) CareerWork.RunInterview(world, search, nowMs);
     }
 

@@ -266,8 +266,8 @@ public class Playtest7Tests
             clock.Tick(world, Fine);
             if (Now(world) < next) continue;
             next += 15 * 60_000L;
-            samples.Add(HomeLife.Value(world, marina, "sleep", Now(world))!.Value);
             woke = marina.CurrentAction != ActionType.Sleep;
+            if (!woke) samples.Add(HomeLife.Value(world, marina, "sleep", Now(world))!.Value); // só as amostras dormindo: a de depois de acordar já cai na taxa de vigília (#288: a noite da curva termina noutro minuto)
         }
 
         Assert.True(samples.Count > 8, "dormiu horas");

@@ -78,10 +78,11 @@ public sealed record WishWhen(string? Need = null, double? Below = null, double?
 public sealed record WishFulfill(
     string Kind, string? Use = null, string? Interaction = null, string? Category = null, string? Action = null, string? Need = null, double? Above = null, double? MinShare = null);
 
-/// <summary>Desejo curto: <c>Text</c> cita <c>{other}</c>; <c>When</c> é o estado que o faz surgir; <c>Aspirations</c> lista as que o favorecem (peso × <c>AspirationBoost</c>).</summary>
+/// <summary>Desejo curto: <c>Text</c> cita <c>{other}</c>; <c>When</c> é o estado que o faz surgir; <c>Aspirations</c> lista as que o favorecem (peso × <c>AspirationBoost</c>). #318: com <c>OnlyWhile</c> o desejo
+/// só vive enquanto o <c>When</c> vale ("dormir abraçado" com sono: descansado de manhã, o desejo da noite some).</summary>
 public sealed record WishDef(
     string Id, string Text, WishFulfill Fulfill, double Weight = 1, WishWhen? When = null, string? Target = null, int Points = 0,
-    IReadOnlyList<string>? Aspirations = null, string? Reward = null);
+    IReadOnlyList<string>? Aspirations = null, string? Reward = null, bool OnlyWhile = false);
 
 /// <summary>Um momento vivo na pessoa: o id do catálogo, quando acaba (ms de mundo), quantas vezes empilhou e quem causou (id do NPC + 1; 0 = ninguém, porque o primeiro NPC tem id 0).</summary>
 public readonly record struct MomentInstance(string Id, long UntilMs, int Count, long Other);

@@ -24,10 +24,11 @@ public static class SleepPlace
         public bool IsBed => Use.Action == (int)ActionType.Sleep;
     }
 
-    /// <summary>Põe quem começou a dormir em casa na peça de dormir (a pessoa que ninguém conduz, com as necessidades do catálogo). Verdadeiro se o corpo ficou numa peça de dormir.</summary>
+    /// <summary>Põe quem começou a dormir em casa na peça de dormir (a pessoa que ninguém conduz, ou o corpo conduzido no livre-arbítrio, com as necessidades do catálogo). Verdadeiro se o corpo ficou numa peça de dormir.
+    /// #284: o corpo conduzido que a vontade própria pôs para dormir (a ordem "à toa" do jogador) dormia onde estava, fora do prédio até a passada de ocupação (sem ouvir barulho); a ordem do jogador segue dele.</summary>
     public static bool Settle(WorldState world, Npc npc)
     {
-        if (npc.ControllerId is not null || npc.ExtraNeeds is null || world.ObjectCatalog is not { } catalog) return false;
+        if (npc.ControllerId is not null && npc.ControlledAction is not (null or ActionType.Idle) || npc.ExtraNeeds is null || world.ObjectCatalog is not { } catalog) return false;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } household || npc.CurrentLocation != household.Location) return false;
         if (world.FindBuilding(dwelling) is not { Position: not null } home) return false;
         var pieces = HomeFurniture.Of(home, catalog);

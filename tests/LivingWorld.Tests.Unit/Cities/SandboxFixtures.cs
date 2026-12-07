@@ -27,17 +27,6 @@ public static class SandboxFixtures
         return root;
     }
 
-    /// <summary>#302: o humor sem o desejo de "dormir abraçado" (o convite para deitar juntos): o teste que mede a hora das refeições sem o abraço das 21 h que devolve o sono e põe o casal de pé até
-    /// as 23 h (#318, com a própria medida).</summary>
-    public static JsonObject WithoutBedCuddle(JsonObject root)
-    {
-        var moods = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "moods.json")))!["Moods"]!.DeepClone();
-        var wishes = moods["wishes"]!.AsArray();
-        foreach (var wish in wishes.Where(w => w!["id"]!.ToString() == "cuddle").ToList()) wishes.Remove(wish);
-        root["Moods"] = moods;
-        return root;
-    }
-
     public static JsonObject WithoutFurnitureShop(JsonObject root)
     {
         var workplaces = root["Workplaces"]!.AsArray();

@@ -116,7 +116,8 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
         {
             case ActionType.Sleep:
                 if (npc.Household is { } householdId && world.FindHousehold(householdId) is { Dwelling: { } dwelling } household
-                    && npc.CurrentLocation == household.Location)
+                    && (npc.CurrentLocation == household.Location
+                        || npc.Interior is { } inside && inside.Building == dwelling && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value)) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
                     target = dwelling;
                 break;
             case ActionType.Work:

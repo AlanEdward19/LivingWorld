@@ -27,6 +27,26 @@ public sealed record NeedsRules(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public double SleepRecoverPerHour { get; init; }
 
+    /// <summary>#288: a curva da noite. Pares [pontos que faltam para descansar, horas de sono para recuperá-los], crescentes: a noite de quem se deita mais cansado é mais longa, mas não na proporção do que falta
+    /// (o sono fundo do começo da noite recupera mais depressa; o fim da noite, leve, devagar). A taxa da noite é o que falta dividido pelas horas da curva. Nulo = a taxa linear <see cref="SleepRecoverPerHour"/> (o jeito antigo).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double[][]? SleepNightHours { get; init; }
+
+    /// <summary>#288: as horas de sono que a curva dá para recuperar <paramref name="missing"/> pontos (interpolação linear entre os pares; além do último, a inclinação do último trecho). Sem curva, o que falta dividido pela taxa linear.</summary>
+    public double SleepHoursFor(double missing)
+    {
+        if (missing <= 0) return 0;
+        if (SleepNightHours is not { Length: > 1 } curve) return SleepRecoverPerHour > 0 ? missing / SleepRecoverPerHour : 0;
+        for (int i = 1; i < curve.Length; i++)
+            if (missing <= curve[i][0] || i == curve.Length - 1)
+            {
+                double x0 = curve[i - 1][0], y0 = curve[i - 1][1], x1 = curve[i][0], y1 = curve[i][1];
+                return Math.Max(0, y0 + (missing - x0) * (y1 - y0) / (x1 - x0));
+            }
+
+        return 0;
+    }
+
     /// <summary>#279 (P2.6): o metabolismo do sono. Enquanto dorme, a fome (e a sede) caem neste fator da taxa de vigília (0 = sem mudança: o jeito antigo). Quem dorme 8 h não perde fome como quem corre 8 h.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public double SleepHungerFactor { get; init; }

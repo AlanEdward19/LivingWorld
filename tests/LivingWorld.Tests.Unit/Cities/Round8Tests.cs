@@ -490,7 +490,7 @@ public class Round8Tests
 
         int minutes = ObjectUsage.PlannedMinutes(world, marina, bed);
 
-        double expected = (ObjectUse.RestedLevel(world, marina) - 40) / marina.SleepRecoverPerHour * 60;
+        double expected = world.NeedsRules.SleepHoursFor(ObjectUse.RestedLevel(world, marina) - 40) * 60; // #288: as horas da curva da noite do dado (antes, o que falta dividido pela taxa linear)
         Assert.InRange(minutes, expected - 2, expected + 2);
         Assert.NotEqual(bed.DurationMin, minutes);
         marina.SetSleep(100, world.CurrentDate.TotalHours);

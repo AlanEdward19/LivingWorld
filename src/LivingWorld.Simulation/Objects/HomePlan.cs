@@ -150,13 +150,18 @@ public static class HomePlan
             long day = WindowDay(world, windows[hi]);
             if (habit.Need != need || DoneOn(world, npc.Id.Value, habit.Id, day)) continue;
             long opens = OpenFrom(world, npc, plan, habit, from, day, nowMs);
-            if (nowMs < opens || nowMs >= to) continue;
+            if (nowMs >= to || nowMs < opens && !EatsBeforeLeaving(world, npc, plan, from, nowMs)) continue;
             world.CareersLedger().MarkHabitDone(npc.Id.Value, habit.Id, day, nowMs);
             if (Rhythm.Rules(world) is { } rhythm) LearnMeal(world, npc, habit, nowMs - from, rhythm); // o hábito segue o que a pessoa de fato faz (vale desde o próximo acordar)
             world.CareersChanged();
             if (habit.Together > 0 && npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household) LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, mate); // #279 (P2.8): o cônjuge vê que a mesa está posta: acorda para se juntar, não só na próxima olhada
         }
     }
+
+    /// <summary>#288: quem come antes da janela abrir porque sai para o turno antes dela fechar (a antecipação, <c>anticipate.leadMin</c> antes da saída) fez a refeição dessa janela: o lanche das 05:50 de quem acordou às 05:35 e
+    /// sai às 07:00 é o café da manhã dela (antes ficava "sem café", e a janela das 05:55 abria com a fome já cheia).</summary>
+    private static bool EatsBeforeLeaving(WorldState world, Npc npc, NeedPlan plan, long from, long nowMs) =>
+        plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && from < next.Leave;
 
     /// <summary>#281: a hora em que a pessoa de fato comeu, em relação ao começo da janela dela, move o hábito dela um pouco (média móvel, limitada): quem sempre almoça mais tarde passa a ter a janela mais tarde. Fica pendente até o próximo acordar.</summary>
     private static void LearnMeal(WorldState world, Npc npc, PlanHabit habit, long lateMs, PlanRhythm rhythm)
