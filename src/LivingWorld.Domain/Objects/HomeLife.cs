@@ -26,7 +26,13 @@ public sealed record NeedDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Alert = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Icon = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedVariation? Variation = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeekBelow = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeekBelow = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedWater? Water = null);
+
+/// <summary>#301: a necessidade que enche com a água do corpo (a bexiga). A taxa <c>DecayPerHour</c> (com a variação da pessoa) vale com o corpo hidratado (<c>From</c>, a sede, em 100); com ele seco
+/// cai até <c>DryShare</c> dela (os rins poupam água), em linha com a hidratação: quem bebe ao longo do dia enche mais e vai mais ao vaso. Dormindo, vezes <c>SleepFactor</c> (o hormônio da noite segura a urina).
+/// A taxa é refeita quando a água entra (a sede sobe), ao deitar e levantar e de hora em hora, então segue a sede de perto sem estado novo.</summary>
+public sealed record NeedWater(string From, double DryShare, double SleepFactor);
 
 /// <summary>#261: cada pessoa sente a necessidade a seu modo: o nível de partida varia até <c>Jitter</c> pontos (sorteio semeado do mundo, por pessoa) e a
 /// taxa de queda muda pela personalidade: fator = 1 + soma de peso × (traço − 50) / 50 (traços 0–100, nome como no catálogo social, ex. <c>conscientiousness</c>),
@@ -96,6 +102,9 @@ public sealed record NeedCatalog(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedPlan? DayPlan = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyList<StartPoint>>? StartCurve = null)
 {
+    /// <summary>#301: alguma necessidade enche com a água do corpo (<see cref="NeedWater"/>)? Sem nenhuma, refazer a taxa não custa nada.</summary>
+    [JsonIgnore] public bool HasWater { get; } = Needs.Any(n => n.Water is not null);
+
     public NeedDef? Find(string id)
     {
         for (int i = 0; i < Needs.Count; i++)

@@ -119,7 +119,7 @@ public static class ObjectUsage
         }
 
         PlayerCommands.TakeTheWheel(world, npc);
-        npc.SetBodyTask(task with { UntilMs = now + EstimateApproachMs(world, npc, target) });
+        npc.SetBodyTask(task with { UntilMs = now + Math.Max(EstimateApproachMs(world, npc, target), world.TickDeltaMs + 1) }); // #301: ocupado ao menos até o primeiro passo da andada (no passo largo do admin a decisão seguinte trocava o destino antes)
         ctx.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, Payload(npc, now));
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -189,7 +189,7 @@ public static class ObjectUsage
             return;
         }
 
-        npc.SetBodyTask(task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + 4000) });
+        npc.SetBodyTask(task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + Math.Max(4000, world.TickDeltaMs + 1)) }); // #301: a caminho até o próximo passo da andada; no passo largo do admin (5 min) a decisão do tick seguinte trocava o destino antes de o corpo andar (a refeição e o copo se revezavam e ninguém chegava)
         ctx.ScheduleEventAtMs(now + Math.Max(1, world.TickDeltaMs), BodyTaskSystem.SystemName, Payload(npc, task.StartedAtMs));
     }
 
@@ -456,6 +456,7 @@ public static class ObjectUsage
             foreach (var use in uses)
             {
                 if (use.Hidden) continue;
+                if (use.UntilFull is { } full && full != needId && use.Consumes is { Count: > 0 }) continue; // #300: ninguém come uma refeição (gasta a comida, dura até a fome encher) porque está com sede: bebe água
                 double rate = use.Effects.Where(e => e.Need == needId && e.PerHour > 0).Sum(e => e.PerHour);
                 if (needId == "sleep" && use.Action == (int)ActionType.Sleep) rate = 1 + 4 * BedQuality.Of(catalog.Find(pieces[i].Id)); // dormir (a cama): o uso que delega à ação do motor; #273: a cama melhor pesa mais na escolha
                 if (rate > 0 && (use.Action is null || use.Action == (int)ActionType.Sleep)) options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)), i, use));

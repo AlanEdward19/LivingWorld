@@ -79,7 +79,11 @@ public class Round17RhythmTests
             Playtest16Tests.Measure(run, 6, w =>
             {
                 long now = w.CurrentDate.TotalMilliseconds;
-                if (w.Careers!.RhythmOf(marcos.Id.Value) is { InterruptedMs: > 0 } pr && pr.InterruptedMs != lastBreak) { lastBreak = pr.InterruptedMs; breaks.Add((pr.InterruptedMs, (HomeLife.Value(w, marcos, "sleep", now) ?? 100) < HomePlan.Of(w)!.Wake!.ReBedBelow && HourOf(w, pr.InterruptedMs) < 17, false)); }
+                if (w.Careers!.RhythmOf(marcos.Id.Value) is { InterruptedMs: > 0 } pr && pr.InterruptedMs != lastBreak)
+                {
+                    // #301: o barulho só acorda quem dorme (Noise.Wake): outra interrupção a tempo diz que ele já tinha voltado à cama entre duas amostras (acordado, abraçado e de novo deitado em 5 min)
+                    if (breaks.Count > 0 && breaks[^1] is (var prevAt, var prevTired, false) && pr.InterruptedMs - prevAt <= (HomePlan.Of(w)!.Wake!.BackToBedMin + 30) * 60_000L) breaks[^1] = (prevAt, prevTired, true);
+                    lastBreak = pr.InterruptedMs; breaks.Add((pr.InterruptedMs, (HomeLife.Value(w, marcos, "sleep", now) ?? 100) < HomePlan.Of(w)!.Wake!.ReBedBelow && HourOf(w, pr.InterruptedMs) < 17, false)); }
                 if (breaks.Count > 0 && breaks[^1] is (var at, var tired, false) && marcos.CurrentAction == ActionType.Sleep && now > at && now - at <= (HomePlan.Of(w)!.Wake!.BackToBedMin + 30) * 60_000L) breaks[^1] = (at, tired, true);
                 if (now < 2 * DayMs(w)) return; // o primeiro turno ainda não ensinou o dia dele
                 double hour = HourOf(w, now);
