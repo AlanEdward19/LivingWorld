@@ -140,7 +140,11 @@ public static class HomePlan
     /// refeição: o cônjuge o vê para comer junto). É chamado no ponto onde a necessidade é de fato servida (o uso que sobe o nível, a refeição do mundo, a pausa do turno), não onde o cuidado é enfileirado. Estado do livro (alimenta a decisão), não memória.</summary>
     public static void NoteServed(WorldState world, Npc npc, string need, long nowMs)
     {
-        if (npc.ExtraNeeds is null || Of(world) is not { } plan) return;
+        if (npc.ExtraNeeds is null) return;
+        // #319: comer (a refeição ou o lanche da casa, a pausa do turno) cumpre o plano de comer do motor: quem jantou não segue "querendo comer" por dias (o plano aberto barrava o destino do passeio,
+        // a atenção e o despertar). Só o de comer: a ida às compras (Buy) não se cumpre à mesa
+        if (need == ObjectEffectTargets.Hunger && npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Eat) npc.CompleteIntent();
+        if (Of(world) is not { } plan) return;
         if (plan.Habits.Count == 0) return;
         var windows = Windows(world, npc, plan, nowMs);
         for (int hi = 0; hi < plan.Habits.Count; hi++)
