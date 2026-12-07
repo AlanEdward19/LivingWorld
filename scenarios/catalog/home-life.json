@@ -1586,7 +1586,10 @@
    "chrono": {"traits": {"conscientiousness": -1, "impulsivity": 0.6, "extroversion": 0.4}, "spreadMin": 150, "drawMin": 40},
    "afterSunriseMin": 60, "fallbackSunriseHour": 6, "learnShare": 0.2, "maxLearnMin": 180, "maxCycleHours": 30, "reviewAfterAwakeMin": 600, "startWakeHour": 5.9, "minSleepHours": 4, "tripReturnMin": 90,
    "bed": {"line": 16, "darkPts": 4, "chronoPts": 10, "spousePts": 8, "habitPts": 14, "habitRampMin": 90, "customPts": 14, "custom": {"hour": 23, "spanMin": 150}, "needMarginMin": 30, "prepMin": 60, "neverAbove": 72, "awakePts": 25, "awakeFromMin": 900, "awakeRampMin": 240},
-   "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50}}
+   "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50},
+     "social": {"chat": 50, "joke": 56, "complain": 56, "argue": 68, "compliment": 46, "apologize": 46, "tv-together": 55, "eat-together": 48},
+     "events": {"doorbell": {"db": 62, "name": "Campainha"}, "alarm": {"db": 50, "name": "Despertador"}, "door": {"db": 54, "name": "Porta"}, "car": {"db": 66, "name": "Carro"}},
+     "continuous": ["watch", "shower", "bath", "wash", "tv-together"], "bands": 3}
   },
   "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],

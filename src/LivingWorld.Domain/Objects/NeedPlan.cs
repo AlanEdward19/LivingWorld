@@ -122,5 +122,14 @@ public sealed record PlanCustom(double Hour, int SpanMin);
 /// <summary>O cônjuge que levanta só acorda quem já está descansado (<c>LightAbove</c>, o sono) e cujo próprio acordar esperado cai em até <c>WithinMin</c> minutos: quem ainda precisa de sono ou tem o turno bem mais tarde continua dormindo.</summary>
 /// <summary>#281 (17c): o barulho que acorda. <c>Uses</c>: o volume (dB) de cada uso de objeto ao começar; o que chega ao dorminhoco é o volume menos <c>PerMeterDb</c> por metro e <c>WallDb</c> por parede (cômodo diferente);
 /// o limiar dele é <c>ThresholdDb</c> mais o sono fundo (<c>DeepDb</c> no início do sono, caindo até zero em <c>DeepHours</c>), o cansaço (<c>TiredDb</c> com o sono vazio) e a sensibilidade da pessoa (±<c>SensitivityDb</c>, sorteio semeado);
-/// a chance de acordar sobe de 0 a 1 em <c>RangeDb</c> acima do limiar. Um sorteio semeado por ruído (não por tick).</summary>
-public sealed record PlanNoise(IReadOnlyDictionary<string, double> Uses, double PerMeterDb, double WallDb, double ThresholdDb, double DeepDb, double DeepHours, double TiredDb, double SensitivityDb, double RangeDb);
+/// a chance de acordar sobe de 0 a 1 em <c>RangeDb</c> acima do limiar. Um sorteio semeado por ruído (não por tick).
+/// #283: <c>Social</c> é o volume da conversa por id da interação (ao começar); <c>Events</c> os barulhos de evento (<c>doorbell</c>, <c>alarm</c>, <c>door</c>, <c>car</c>: volume e o nome dito ao jogador);
+/// <c>Continuous</c> os usos e conversas que seguem tocando (a TV, o chuveiro), que sorteiam de novo quando o sono de quem dorme muda de faixa (<c>Bands</c> faixas até <c>DeepHours</c>; 0 desliga).</summary>
+public sealed record PlanNoise(IReadOnlyDictionary<string, double> Uses, double PerMeterDb, double WallDb, double ThresholdDb, double DeepDb, double DeepHours, double TiredDb, double SensitivityDb, double RangeDb,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Social = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, PlanNoiseEvent>? Events = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Continuous = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Bands = 0);
+
+/// <summary>#283: um barulho de evento: o volume na fonte e o nome dito a quem ele acorda ("Campainha").</summary>
+public sealed record PlanNoiseEvent(double Db, string Name);

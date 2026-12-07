@@ -53,6 +53,12 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 5 && parts[2] == "n" && long.TryParse(parts[0], out long sourceId) && long.TryParse(parts[1], out long sounding) && long.TryParse(parts[3], out long since))
+        {
+            if (world.FindNpc(new NpcId(sourceId)) is { IsAlive: true } source) LivingWorld.Simulation.Objects.Noise.Sweep(world, ctx, source, sounding, since, parts[4]); // #283: a fonte contínua de barulho na troca de faixa do sono
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] == "s" && long.TryParse(parts[0], out long actorId) && long.TryParse(parts[1], out long met))
         {
             if (world.FindNpc(new NpcId(actorId)) is { IsAlive: true } actor) LivingWorld.Simulation.Objects.SocialInteractions.Step(world, ctx, actor, met); // #259: interação social
