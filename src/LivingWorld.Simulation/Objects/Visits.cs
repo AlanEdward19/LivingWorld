@@ -285,7 +285,8 @@ public static class Visits
                 else Decide(world, ctx, npc, host, state, rules);
                 return;
             case "inside":
-                Leave(world, ctx, npc, state, rules);
+                if (now < state.UntilMs && HostStays(world, host, state, rules)) { Schedule(ctx, npc, state, NextCheck(rules, now, state.UntilMs)); return; }
+                Leave(world, ctx, npc, state, rules); // #286: a estada acabou, ou quem recebeu saiu (o turno, a rua) ou foi dormir: a visita se despede e vai embora
                 return;
             default: // leave
                 if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back || Hop(world, ctx, npc, back.Doorstep, state.UntilMs)) { Finish(world, ctx, npc, state); return; }
@@ -313,6 +314,7 @@ public static class Visits
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var home = world.Households.FirstOrDefault(h => h.Dwelling?.Value == state.Building);
+        if (world.FindBuilding(new BuildingId(state.Building)) is { } house) Noise.AtDoor(world, ctx, house, npc.Id.Value, Noise.EventDoorbell, now); // #283: a campainha toca dentro da casa: pode acordar quem dorme (e quem acorda pode atender)
         var asker = home is null ? null : PlayerHost(world, home, rules);
         var answerer = asker ?? (home is null ? null : Answerer(world, home));
         if (answerer is null)
@@ -381,7 +383,7 @@ public static class Visits
         visitor.SetBodyTask(null);
         NextPhase(world, ctx, visitor, state, "inside", now + rules.StayMin * MinuteMs);
         state.Asker = null;
-        Schedule(ctx, visitor, state, state.UntilMs);
+        Schedule(ctx, visitor, state, NextCheck(rules, now, state.UntilMs));
         if (PlayerHost(world, world.FindHousehold(host.Household!.Value)!, rules) is { } listener)
             Notify(world, listener, NoticeKind, Text(rules, first ? "enteredFirst" : "entered", visitor, listener, "{actor} entrou"), null);
         if (rules.StayInteraction.Length > 0 && PlayerGround.InsideBuilding(world, visitor) == state.Building && PlayerGround.InsideBuilding(world, host) == state.Building) // quem o jogador conduz no térreo não tem Interior: vale o chão do prédio
@@ -391,6 +393,22 @@ public static class Visits
         }
 
         world.CareersChanged();
+    }
+
+    /// <summary>#286: o próximo olhar da estada: a cada <c>hostCheckMin</c> do dado (0: só o fim da estada).</summary>
+    private static long NextCheck(VisitRules rules, long now, long untilMs) => rules.HostCheckMin > 0 ? Math.Min(untilMs, now + rules.HostCheckMin * MinuteMs) : untilMs;
+
+    /// <summary>#286: quem recebeu ainda está com a visita: vivo, acordado, fora do turno e em casa (ou à porta, ao alcance da campainha, a mesma régua do jogador e do NPC). Dona Lúcia ficou 4,5 h na casa do
+    /// casal depois que Rafael, que a recebeu, saiu para o trabalho: a estada acaba pelo estado de quem recebe, não só pelo relógio ou pela conversa.</summary>
+    private static bool HostStays(WorldState world, Npc? host, VisitState state, VisitRules rules)
+    {
+        if (rules.HostCheckMin <= 0) return true;
+        if (host is not { IsAlive: true } || host.CurrentAction == ActionType.Sleep || host.ControlledAction == ActionType.Sleep || CareerWork.IsAway(world, host)) return false;
+        if (PlayerGround.InsideBuilding(world, host) == state.Building) return true;
+        if (world.FindBuilding(new BuildingId(state.Building)) is not { } house || PlayerGround.DoorOf(house) is not { } door) return false;
+        int reach = (int)Math.Ceiling(rules.AnswerReachM / Math.Max(0.1, world.Players.CellM));
+        var at = PlayerGround.PoseOf(world, host);
+        return Math.Max(Math.Abs(at.X - door.Doorstep.X), Math.Abs(at.Y - door.Doorstep.Y)) <= reach;
     }
 
     /// <summary>O visitante se põe ao lado de quem o recebeu, na célula livre mais perto dentro da casa (vizinhas em ordem fixa, passo válido pela regra do chão); sem lugar, onde está.</summary>

@@ -50,7 +50,8 @@ public sealed record VisitRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRetry? Retry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PartnerAnswers = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CannotAnswer = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitCustom? Custom = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitCustom? Custom = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HostCheckMin = 0);
 
 /// <summary>#281: o costume de visita como pressão suave (nunca portão): no escuro a vontade de ir vale <c>DarkFactor</c> (0 a 1) do que valeria de dia, e quem está com sono (o sono abaixo da linha de deitar) não sai. Quem quer, de verdade, ainda vai: o fator só multiplica a chance.</summary>
 public sealed record VisitCustom(double DarkFactor);

@@ -271,8 +271,40 @@ public static class HomePlanLoader
             uses[id] = db;
         }
 
+        // #283: a conversa (por id da interação), os barulhos de evento (com o nome dito ao jogador) e as fontes contínuas, que sorteiam de novo na troca de faixa do sono
+        Dictionary<string, double>? social = null;
+        if (nz["social"] is JsonObject ns)
+            foreach (var (id, snode) in ns)
+            {
+                if (!Number(snode, out var db) || db is < 0 or > 140) return RhythmFail($"{at}.noise.social.{id}: dB de 0 a 140");
+                (social ??= [])[id] = db;
+            }
+        else if (nz["social"] is not null) return RhythmFail($"{at}.noise.social: {{id da interação: dB}}");
+        Dictionary<string, PlanNoiseEvent>? events = null;
+        if (nz["events"] is JsonObject ne)
+            foreach (var (id, enode) in ne)
+            {
+                if (id is not ("doorbell" or "alarm" or "door" or "car")) return RhythmFail($"{at}.noise.events.{id}: evento desconhecido (doorbell, alarm, door, car)");
+                if (enode is not JsonObject eo || !Number(eo["db"], out var db) || db is < 0 or > 140 || !Text(eo["name"], out var name) || name.Length is 0 or > 40)
+                    return RhythmFail($"{at}.noise.events.{id}: {{db de 0 a 140, name (texto de até 40)}}");
+                (events ??= [])[id] = new PlanNoiseEvent(db, name);
+            }
+        else if (nz["events"] is not null) return RhythmFail($"{at}.noise.events: {{doorbell|alarm|door|car: {{db, name}}}}");
+        List<string>? continuous = null;
+        if (nz["continuous"] is JsonArray nc)
+            foreach (var item in nc)
+            {
+                // o id é o de um uso ou de uma conversa; um id sem barulho em `uses`/`social` só não soa (o mesmo do uso sem dB): quem edita o barulho não precisa editar a lista
+                if (!Text(item, out var id) || string.IsNullOrWhiteSpace(id) || id.Length > 40) return RhythmFail($"{at}.noise.continuous: lista de ids (texto até 40) de uses ou de social ('{item}' não é)");
+                (continuous ??= []).Add(id);
+            }
+        else if (nz["continuous"] is not null) return RhythmFail($"{at}.noise.continuous: lista de ids de uses ou de social");
+        double bands = Get(nz, "bands", 0, 12, 0, out var n9);
+        if (n9 is not null) return RhythmFail(n9);
+        if (bands != Math.Floor(bands)) return RhythmFail($"{at}.noise.bands: inteiro de 0 a 12");
+
         return Result<PlanRhythm>.Ok(new PlanRhythm(traits, spread, draw, afterSunrise, fallback, share, maxLearn, cycle,
-            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanNoise(uses, perM, wall, thr, deepDb, deepH, tiredDb, sens, rangeDb), (int)review, minSleep, tripReturn, startWake));
+            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanNoise(uses, perM, wall, thr, deepDb, deepH, tiredDb, sens, rangeDb, social, events, continuous, (int)bands), (int)review, minSleep, tripReturn, startWake));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>

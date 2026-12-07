@@ -258,6 +258,7 @@ public static class ObjectUsage
         bool wasAuto = npc.BodyTask is { Auto: true }; // o passatempo por vontade continua por vontade ao chegar na peça (o corpo do jogador anda até ela): o comando do jogador ainda o interrompe
         npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = now, Auto = wasAuto });
         ScheduleSlice(ctx, npc, now, until, duration);
+        Noise.Keep(world, ctx, npc, use.Id, now, until); // #283: a TV e o chuveiro seguem tocando: o sorteio volta quando o sono de quem dorme muda de faixa
         return Result<Unit>.Ok(Unit.Value);
     }
 

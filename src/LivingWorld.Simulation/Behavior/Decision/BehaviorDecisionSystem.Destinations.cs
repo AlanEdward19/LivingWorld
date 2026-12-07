@@ -253,7 +253,9 @@ public sealed partial class BehaviorDecisionSystem
         long bestId = long.MaxValue;
         var targets = world.RelationshipTargetsOf(npc.Id);
         var owned = world.RelationshipsFrom(npc.Id);
-        for (int i = 0; i < targets.Count; i++)
+        // #286: no mundo com visitas de verdade (Social.rules.visits) a casa do outro é pela campainha (Visits.TryDecide), nunca entrando: a ida atrás de companhia vai ao largo
+        int friends = DoorbellVisits(world) ? 0 : targets.Count;
+        for (int i = 0; i < friends; i++)
         {
             double affection = owned![i].Affection;
             if (affection <= 0 || affection < bestAffection || (affection == bestAffection && targets[i].Value > bestId)) continue;
