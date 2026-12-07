@@ -101,6 +101,7 @@ public static class ConversationEndpoints
         LlmFallbackReason.Budget => "budget",
         LlmFallbackReason.Timeout => "timeout",
         LlmFallbackReason.Invalid => "invalid",
+        LlmFallbackReason.Unconscious => "unconscious",
         _ => "error",
     };
 

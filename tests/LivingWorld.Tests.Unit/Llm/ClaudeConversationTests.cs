@@ -282,4 +282,64 @@ public class ClaudeConversationTests
         Assert.Equal(before, JsonSerializer.Serialize(f.World.Npcs.Select(n => (n.Id.Value, n.Health, n.CurrentLocation.X))));
         await Task.CompletedTask;
     }
+
+    /// <summary>#320: os sintomas do corpo entram no contexto em palavras por intensidade (nunca o número cru), e o "acabou de desmaiar"
+    /// enquanto dura o episódio que o desmaio começa; o pedido ao Claude leva isso no bloco do NPC.</summary>
+    [Fact]
+    public async Task Body_symptoms_reach_the_context_as_words_by_intensity()
+    {
+        var run = LivingWorld.Tests.Unit.Cities.Playtest13Tests.Couple(body: false, 10, 275);
+        var (world, rafael) = (run.World, run.Rafael);
+        long ms = world.CurrentDate.TotalMilliseconds;
+        Assert.Null(LlmContextAssembler.SymptomsOf(world, rafael, ms)); // corpo bem: nada
+        rafael.SetBuiltinNeedAtMs("thirst", 0, ms); // desidratação no fundo: tontura 90, fraqueza 60, náusea 35, dor 30 (dado); o desmaio soma tontura 45 e fraqueza 25
+        Assert.True(LivingWorld.Simulation.Objects.BodySymptoms.Start(world, rafael, "after-faint", ms));
+
+        var felt = LlmContextAssembler.SymptomsOf(world, rafael, ms + 60_000)!;
+
+        Assert.Equal("acabou de desmaiar", felt[0]);
+        Assert.True(felt.Contains("tontura muito forte"), string.Join(" | ", felt));
+        Assert.True(felt.Contains("fraqueza muito forte"), string.Join(" | ", felt));
+        Assert.True(felt.Contains("náusea forte"), string.Join(" | ", felt));
+        Assert.True(felt.Contains("dor leve"), string.Join(" | ", felt));
+        Assert.DoesNotContain(felt, f => f.Any(char.IsDigit));
+        Assert.Null(LlmContextAssembler.SymptomsOf(world, run.Marina, ms)); // só o corpo de quem sente
+
+        var store = new ConversationSessionStore();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var (_, session) = store.StartConversation(rafael, world.NeedsRules, ConversationAvailabilityPolicy.PlayerRules, null, ctx, 100);
+        var api = FakeApi.Replying(Reply("Tô meio tonto, preciso de água."));
+        var turn = await new ConversationOrchestrator(store, new ConversationEffectsApplier(), Claude(api).Provider, Emotions, TimeSpan.FromSeconds(5),
+            new RuleBasedLlmProvider()).SendMessageAsync(world, rafael, session!, "Tudo bem?", ConversationProposals.IntentsFor(world, rafael),
+            ConversationProposals.ActionsFor(world, rafael), ctx);
+
+        Assert.Equal(LlmFallbackReason.None, turn.Fallback);
+        string npcBlock = JsonNode.Parse(api.Bodies.Single())!["system"]![1]!["text"]!.GetValue<string>();
+        Assert.Contains("O corpo sente: acabou de desmaiar, náusea forte, tontura muito forte, dor leve, fraqueza muito forte", npcBlock);
+    }
+
+    /// <summary>#320: desmaiado não conversa. O motor recusa abrir a conversa e, com uma já aberta, encerra antes de chamar qualquer
+    /// provedor (nem Claude nem regra falam por um corpo caído).</summary>
+    [Fact]
+    public async Task A_fainted_npc_cannot_talk_and_no_provider_is_called()
+    {
+        var f = Build();
+        var api = FakeApi.Replying(Reply());
+        var (claude, _) = Claude(api);
+        f.Npc.SetBodyTask(new BodyTask(LivingWorld.Simulation.Objects.Fainting.FaintAction, 0, 120_000));
+
+        var turn = await Say(f, Orchestrator(f, claude), "Ana? Ana, acorda!");
+
+        Assert.Equal(LlmFallbackReason.Unconscious, turn.Fallback);
+        Assert.True(turn.Ended);
+        Assert.Contains("desacordad", turn.Dialogue);
+        Assert.Empty(api.Bodies);
+        Assert.False(f.Store.Find(f.Session.SessionId)!.IsActive);
+        Assert.Empty(f.World.CanonicalMemories.Concat(f.World.VolatileMemories)); // nada vira memória de quem não ouviu
+
+        var needs = f.World.NeedsRules;
+        var (decision, again) = f.Store.StartConversation(f.Npc, needs, ConversationAvailabilityPolicy.PlayerRules, null, f.Ctx, 100);
+        Assert.Equal(ConversationStartDecision.RejectedUnavailable, decision);
+        Assert.Null(again);
+    }
 }

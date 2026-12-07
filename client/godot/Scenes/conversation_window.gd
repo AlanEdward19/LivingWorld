@@ -12,7 +12,7 @@ const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + 
 ## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`).
 const FALLBACKS := {
 	"no-key": "sem chave do Claude", "budget": "orçamento da LLM esgotado", "timeout": "a LLM demorou",
-	"error": "a LLM falhou", "invalid": "a LLM propôs algo que o mundo não aceita",
+	"error": "a LLM falhou", "invalid": "a LLM propôs algo que o mundo não aceita", "unconscious": "desacordado",
 }
 const REFUSALS := {
 	"RejectedBusy": "%s está ocupado e não pode conversar agora.",

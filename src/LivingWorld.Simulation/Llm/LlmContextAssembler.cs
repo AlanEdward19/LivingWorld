@@ -74,7 +74,30 @@ public static class LlmContextAssembler
             Mood: LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds)?.Name,
             Illness: IllnessOf(world, npc),
             HasHome: home is not null,
-            AtHome: home is not null && home.Location == npc.CurrentLocation);
+            AtHome: home is not null && home.Location == npc.CurrentLocation,
+            Symptoms: SymptomsOf(world, npc, world.CurrentDate.TotalMilliseconds));
+    }
+
+    /// <summary>#320: abaixo disto o sintoma quase não se sente e não entra na fala; daqui a <see cref="StrongSymptom"/>, leve; daí a
+    /// <see cref="SevereSymptom"/>, forte; acima, muito forte (escala 0–100 do catálogo de sintomas).</summary>
+    private const int FeltSymptom = 10, StrongSymptom = 35, SevereSymptom = 70;
+
+    /// <summary>#320: os sintomas que o NPC sente, em palavras (nome do catálogo + intensidade sem número), e "acabou de desmaiar"
+    /// enquanto dura o episódio que o desmaio começa (o <c>after</c> do dado). Só leitura; nulo se nada.</summary>
+    internal static IReadOnlyList<string>? SymptomsOf(WorldState world, Npc npc, long ms)
+    {
+        List<string>? felt = null;
+        if (LivingWorld.Simulation.Objects.BodySymptoms.RulesOf(world) is { Faint.After: { } after }
+            && npc.Symptoms is { Episodes: var episodes } && episodes.Any(e => e.Cause == after && e.StartMs <= ms && ms < e.EndMs))
+            (felt ??= []).Add("acabou de desmaiar");
+        foreach (var reading in LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, ms) ?? [])
+        {
+            if (reading.Intensity < FeltSymptom) continue;
+            string level = reading.Intensity < StrongSymptom ? "leve" : reading.Intensity < SevereSymptom ? "forte" : "muito forte";
+            (felt ??= []).Add(reading.Name.ToLowerInvariant() + " " + level);
+        }
+
+        return felt;
     }
 
     /// <summary>#303: o que o NPC sente da doença em curso: de cama, doente, ou nada (antes do sintoma ele não sabe que pegou).

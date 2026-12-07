@@ -44,6 +44,14 @@ public sealed class ConversationOrchestrator
         LlmContext context;
         lock (worldGate ?? new object())
         {
+            // #320: desmaiado não responde: o motor encerra antes de chamar qualquer provedor (nada de LLM falando por um corpo caído).
+            if (LivingWorld.Simulation.Objects.Fainting.Down(npc))
+            {
+                _sessions.EndConversation(session.SessionId);
+                return new ValidatedLlmTurn($"{npc.Name} está desacordado e não responde.", "neutral", "none", [], [],
+                    LlmFallbackReason.Unconscious, Ended: true);
+            }
+
             var transcript = _sessions.TranscriptOf(session.SessionId);
             if (_sessions.SendPlayerMessage(session.SessionId, playerUtterance, ctx) != SendMessageResult.Ok)
                 return FallbackResponder.Respond(npc);
