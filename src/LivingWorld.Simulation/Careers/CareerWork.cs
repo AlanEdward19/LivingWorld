@@ -233,6 +233,7 @@ public static class CareerWork
         npc.ExitBuilding();
         npc.SetFine(null);
         if (door is { } spot) npc.MoveTo(spot.Doorstep, ctx.CurrentTick);
+        if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize) { npc.InvalidateIntent(); world.InventionTally.IntentsDropped++; } // #288 (P1-d da #279): quem sai para o turno largou a ida atrás de companhia (o turno não passa pela decisão que a larga)
         npc.SetCurrentActionAtMs(ActionType.Work, nowMs);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}");
         Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.Title}). Volta {Clock(world, job.ReturnMs)}.", 0, null);

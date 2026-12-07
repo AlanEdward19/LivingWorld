@@ -446,6 +446,7 @@
   "ThirstDecayPerHour": 3,
   "SleepDecayPerHour": 4,
   "SleepRecoverPerHour": 9,
+  "SleepNightHours": [[0, 0], [10, 2.5], [30, 6], [50, 7.5], [65, 8.2], [80, 8.8], [100, 9.5]],
   "SleepHungerFactor": 0.35,
   "SleepThirstFactor": 0.45,
   "SocialDecayPerHour": 1,

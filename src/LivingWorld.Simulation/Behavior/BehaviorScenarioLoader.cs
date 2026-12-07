@@ -84,11 +84,34 @@ public static class BehaviorScenarioLoader
         if (root.ContainsKey("SleepThirstFactor") && (!TryGetDouble(root, "SleepThirstFactor", out sleepThirst) || sleepThirst is < 0 or > 1))
             return Result<NeedsRules>.Fail("SleepThirstFactor: fora de [0,1]");
 
+        double[][]? night = null; // #288: opcional (sem a curva, a taxa linear)
+        if (root.ContainsKey("SleepNightHours"))
+        {
+            if (recover <= 0) return Result<NeedsRules>.Fail("SleepNightHours: exige SleepRecoverPerHour > 0");
+            if (ParseSleepNight(root["SleepNightHours"]) is not { } parsed) return Result<NeedsRules>.Fail("SleepNightHours: pares [pontos 0-100, horas 0-24] com pontos e horas crescentes, a começar em [0, 0]");
+            night = parsed;
+        }
+
         var created = NeedsRules.Create(
             hungerDecay, thirstDecay, sleepDecay, socialDecay,
             urgencyThreshold, maxActionSelectionSteps, hysteresisEnabled, continuityBonus, homelessSleepEfficiency,
             starvationHours);
-        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst }) : created;
+        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
+    }
+
+    /// <summary>#288: a curva da noite: ao menos dois pares, o primeiro [0, 0], pontos crescentes até 100 e horas crescentes até 24.</summary>
+    private static double[][]? ParseSleepNight(JsonNode? node)
+    {
+        if (node is not JsonArray array || array.Count < 2) return null;
+        var points = new double[array.Count][];
+        for (int i = 0; i < array.Count; i++)
+        {
+            if (array[i] is not JsonArray { Count: 2 } pair || pair[0] is not JsonValue a || !a.TryGetValue(out double x) || pair[1] is not JsonValue b || !b.TryGetValue(out double y)) return null;
+            if (x is < 0 or > 100 || y is < 0 or > 24 || i == 0 && (x != 0 || y != 0) || i > 0 && (x <= points[i - 1][0] || y <= points[i - 1][1])) return null;
+            points[i] = [x, y];
+        }
+
+        return points;
     }
 
     private static Result<RestPlaceCatalog> ParseRestPlaceCatalog(JsonObject root, double groundEfficiency)

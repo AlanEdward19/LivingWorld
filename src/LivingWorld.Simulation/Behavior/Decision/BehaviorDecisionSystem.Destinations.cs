@@ -24,6 +24,8 @@ public sealed partial class BehaviorDecisionSystem
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
         if (rest.Location == npc.CurrentLocation) return null;
+        if (npc.Interior is not null && npc.Household is { } h && world.FindHousehold(h) is { Dwelling: { } dwelling } household && rest.Location == household.Location
+            && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value) return null; // #284: o corpo que anda pela casa (outra célula do prédio) já está em casa: "ir para casa dormir" o tirava da cama e o deixava dormindo fora do prédio, sem ouvir barulho
         return RestPlaceResolver.IsReachable(world.Map, npc.CurrentLocation, rest.Location) ? rest.Location : null;
     }
 
