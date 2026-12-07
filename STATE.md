@@ -6,7 +6,7 @@ Não duplique conteúdo de `ROADMAP.md`, `AGENTS.md` ou `docs/` aqui — aponte.
 ## Handoff
 - **Fatia jogável / sandbox do casal (#246), foco do dono: realismo 10 no sandbox antes de voltar ao modo normal.** Épico #236 juntado na `main` (e8502585); #285 juntada (PR #294). Branch atual **`feat/295-long-leisure`** (base `feat/gameplay-aaa`), com push, **sem PR**: #295 (lazer picado → passatempo como sessão, AD-258).
   - **PRÓXIMO AGENTE: rode os testes da #295 antes de abrir o PR** (o commit foi feito a pedido do dono antes dos gates):
-    1. `bash scripts/verify.sh` (a última rodada completa, antes do ajuste do trecho e do teste de visitas, tinha 5 falhas de visita; a rodada filtrada de `LongLeisure295Tests` e `Visits272Tests` deu 29/0).
+    1. ~~`bash scripts/verify.sh`~~ **feito em 537e1df8: verde** (lint OK, unit 5459/0/3). Rode de novo só se mudar código.
     2. `GODOT_BIN=C:/Users/Alan-/bin/godot_console.exe bash scripts/client-test.sh`.
     3. Custo: `bash scripts/compare-simulation-cost.sh <checkout de feat/gameplay-aaa> <saída>` (CPU e alocação por NPC-tick sem regressão; registrar no PR).
     4. Verde → PR para `feat/gameplay-aaa` com `Closes #295` e os números (sessão mediana 15 → 35 min, TV 10 → 40, ~15 → ~7 sessões por pessoa e dia, visitas iguais). Vermelho → corrigir sem afrouxar teste.
