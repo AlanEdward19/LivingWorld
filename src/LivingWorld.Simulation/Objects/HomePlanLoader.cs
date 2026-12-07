@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Objects;
 /// recusam o cenário com a mensagem (nada some em silêncio nem estoura). O móvel citado é conferido por <see cref="CheckItems"/> quando o catálogo de compra já está lido.</summary>
 public static class HomePlanLoader
 {
-    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark"];
+    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry"];
     private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon"];
     private const string Root = "DayPlan";
 
@@ -183,7 +183,7 @@ public static class HomePlanLoader
                 if (pia[i] is not JsonObject g || !Text(g["id"], out var id) || id.Length is 0 or > 32 || !Number(g["weight"], out var weight) || weight is < 0 or > 1000 || g["when"] is not JsonArray wa)
                     return Fail($"{at}: {{id (até 32), use (uso do catálogo), weight 0-1000, when[]}}");
                 string kind = "use";
-                if (g["kind"] is not null && (!Text(g["kind"], out kind!) || kind is not ("use" or "talk" or "visit"))) return Fail($"{at}.kind: use, talk ou visit");
+                if (g["kind"] is not null && (!Text(g["kind"], out kind!) || kind is not ("use" or "talk" or "visit" or "laundry"))) return Fail($"{at}.kind: use, talk, visit ou laundry"); // #316: laundry = o uso de lavar do bloco Clothes que a casa tiver (a máquina, senão o tanque)
                 string use = "";
                 if (kind == "use" && (!Text(g["use"], out use!) || use.Length == 0)) return Fail($"{at}.use: uso do catálogo de objetos");
                 string? pname = null;
@@ -345,6 +345,7 @@ public static class HomePlanLoader
             else if (kind == "moment" && (cid.Length == 0 || cmax is null && cmin is null)) error = $"{cat}: moment pede id de momento do humor e max ou min (0 ou 1)";
             else if (kind == "mark" && (!marks.Any(x => x.Id == cid) || cmax is null && cmin is null)) error = $"{cat}: mark pede id de uma marca de DayPlan.marks e max ou min (0 ou 1)";
             else if (kind == "mood" && cbelow is null && cabove is null) error = $"{cat}: mood pede below ou above";
+            else if (kind == "laundry" && cmax is null && cmin is null) error = $"{cat}: laundry pede max ou min (peças de roupa suja da casa)";
             else if (kind == "trait" && (!HomeLifeLoader.Traits.Contains(cid) || cbelow is null && cabove is null)) error = $"{cat}: trait pede id de traço ({string.Join("|", HomeLifeLoader.Traits)}) e below ou above";
             if (error is not null) return null;
             clauses.Add(new PlanClause(kind, cid, cbelow, cabove, cmax, cmin));

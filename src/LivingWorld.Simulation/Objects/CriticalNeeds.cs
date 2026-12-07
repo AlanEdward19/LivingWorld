@@ -78,6 +78,7 @@ public static class CriticalNeeds
         if (RulesOf(world) is not { } rules || npc.ExtraNeeds is null) return long.MaxValue;
         long next = long.MaxValue;
         if (HomePlan.Of(world) is not null) next = Math.Min(next, Math.Min(HomePlan.NextWakeMs(world, npc, nowMs), HomePlan.NextGoalsMs(world, npc, nowMs))); // #277: a hora do hábito, a janela de antes do turno (projetada) e a hora das compras
+        if (npc.Wardrobe is not null) next = Math.Min(next, Wardrobe.NextWakeMs(world, npc, nowMs)); // #316: a roupa do turno antes de sair e a troca que esperava o guarda-roupa
         foreach (var (id, crit) in rules.Below)
         {
             double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : npc.ControllerId is not null && rules.Leisure is { } lz && lz.TryGetValue(id, out var leisureLine) ? Math.Max(crit, leisureLine) : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
@@ -361,6 +362,7 @@ public static class CriticalNeeds
         // #277/#278: o plano do dia. As compras com motivo não ocupam o corpo; o hábito e a antecipação do turno entram na procura abaixo como linhas de urgência (HomePlan.Pressures), não como chamadas à parte
         var pressures = HomePlan.Pressures(world, npc, nowMs); // uma vez por despertar: a procura abaixo usa esta lista
         if (HomePlan.Of(world) is not null && FreeWill(world, npc)) HomePlan.Goals(world, ctx, npc, nowMs);
+        if (npc.Wardrobe is not null && FreeWill(world, npc)) Wardrobe.Shop(world, npc, nowMs); // #316: a roupa que gastou leva a comprar (não ocupa o corpo)
 
         // #277: a ceia de quem ninguém conduz: na hora de deitar, o que o dado manda atender antes da cama (`bedtime.before`) e é de sempre (fome, sede) se atende aqui; o vaso e o banho já passam pelo TryCare do motor, e o corpo conduzido tem o seu bloco abaixo
         if (started == 0 && !tell && npc.CurrentAction != ActionType.Sleep && rules.Bedtime is { Before: { } supperLines } && WantsBedNow())
@@ -390,6 +392,14 @@ public static class CriticalNeeds
                 started++;
                 if (!planned) break;
             }
+        }
+
+        // #316: trocar de roupa por um motivo (acordou, vai ao turno, voltou dele, vai deitar, saiu do banho, frio): depois do que o corpo pede, antes do lazer e da cama
+        if (started == 0 && npc.CurrentAction != ActionType.Sleep && npc.Wardrobe is not null && Wardrobe.TryDress(world, ctx, npc, nowMs) is { } dressUse)
+        {
+            if (tell) AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, dressUse));
+            world.CareersChanged();
+            started++;
         }
 
         // playtest 11: à toa, fora da hora de deitar, o corpo conduzido procura diversão e companhia abaixo da faixa `leisure` (dado): sem isto só o fundo do poço (10%) o movia e o salto do admin o deixava a 2% de companhia

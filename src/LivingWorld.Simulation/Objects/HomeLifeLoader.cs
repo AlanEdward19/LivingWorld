@@ -61,6 +61,7 @@ public static class HomeLifeLoader
         if (catalog["AutoLight"] is { } autoLight && root["AutoLight"] is null) root["AutoLight"] = autoLight.DeepClone(); // #274
         if (catalog["DayPlan"] is { } dayPlan && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
         if (catalog["Symptoms"] is { } symptoms && root["Symptoms"] is null) root["Symptoms"] = symptoms.DeepClone(); // #320: sintomas e desmaio
+        if (catalog["Clothes"] is { } clothes && root["Clothes"] is null) root["Clothes"] = clothes.DeepClone(); // #316: a roupa como estado
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -93,7 +94,7 @@ public static class HomeLifeLoader
     public static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
 
     /// <summary>O bloco <c>Needs</c>: <c>[{id, name, start, decayPerHour, urgentBelow, color?, effects?:[{below, target, perHour}]}]</c>. Ausente = nulo.</summary>
-    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null, JsonNode? curveNode = null, JsonNode? symptomsNode = null)
+    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null, JsonNode? curveNode = null, JsonNode? symptomsNode = null, JsonNode? clothesNode = null)
     {
         if (node is null) return Result<NeedCatalog?>.Ok(null);
         if (node is not JsonArray array) return Result<NeedCatalog?>.Fail("Needs: precisa ser uma lista");
@@ -370,7 +371,9 @@ public static class HomeLifeLoader
 
         var symptoms = SymptomLoader.Parse(symptomsNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)); // #320
         if (!symptoms.IsSuccess) return Result<NeedCatalog?>.Fail(symptoms.Error!);
-        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve, symptoms.Value) : null);
+        var clothes = ClothesLoader.Parse(clothesNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)); // #316
+        if (!clothes.IsSuccess) return Result<NeedCatalog?>.Fail(clothes.Error!);
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve, symptoms.Value, clothes.Value) : null);
     }
 
     /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>
@@ -467,7 +470,8 @@ public static class HomeLifeLoader
 
             string? toggle = null;
             if (o["toggle"] is not null && (!Text(o["toggle"], out toggle) || !ToggleKinds.Contains(toggle))) return Fail($"{path}.toggle: use {string.Join("|", ToggleKinds)}");
-            if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
+            bool clothes = needs?.Clothes is { } wear && (wear.DressUse == id || wear.Laundry.Loads.ContainsKey(id)); // #316: trocar de roupa e lavar agem no guarda-roupa (o bloco Clothes)
+            if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null && !clothes) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
             bool hidden = o["hidden"] is JsonValue hv && hv.TryGetValue(out bool h) && h;
             double sleeps = 0; // #314: quantos dormem na peça por este uso (a cama de casal, 2; o sofá onde se cochila, 1)
             if (o["sleeps"] is not null && (!Number(o["sleeps"], out sleeps) || sleeps != Math.Floor(sleeps) || sleeps is < 0 or > 8)) return Fail($"{path}.sleeps: inteiro de 0 a 8 (quantas pessoas dormem na peça por este uso)");

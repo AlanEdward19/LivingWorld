@@ -127,6 +127,10 @@
         "Name": "Fogão profissional"
       },
       {
+        "Id": 47,
+        "Name": "Roupa"
+      },
+      {
         "Id": 40,
         "Name": "Madeira"
       }
@@ -514,8 +518,8 @@
       "Orientation": 180,
       "MaxVacancies": 2,
       "Treasury": 600,
-      "Stock": { "1": 300, "2": 300 },
-      "Prices": { "1": 5, "2": 3 }
+      "Stock": { "1": 300, "2": 300, "47": 40 },
+      "Prices": { "1": 5, "2": 3, "47": 35 }
     },
     {
       "LocationTypeId": 2,
@@ -603,7 +607,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes"],
   "Furnishings": {
     "default": [
       "table",
@@ -623,7 +627,9 @@
       "sink",
       "lamp",
       "bedside",
-      "newspaper"
+      "newspaper",
+      "wardrobe",
+      "washer"
     ]
   },
   "Rooms": {

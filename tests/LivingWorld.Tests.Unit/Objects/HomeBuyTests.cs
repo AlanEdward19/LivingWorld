@@ -110,6 +110,7 @@ public class HomeBuyTests
         var items = root["CatalogExtends"]!.AsArray();
         items.Clear();
         foreach (var name in new[] { "home-life", "social", "moods", "careers" }) items.Add(name);
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutClothes(root); // #316: a mobília da roupa vem com o catálogo dela
         var without = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(without.IsSuccess, without.Error);
         Assert.Null(without.Value.World.ObjectCatalog!.Home);

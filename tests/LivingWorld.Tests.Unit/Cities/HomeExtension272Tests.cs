@@ -13,9 +13,9 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// (<c>Home.build.cell</c> por célula) e recusa clara sem dinheiro ou sem espaço; o anexo se junta ao cômodo vizinho (o banheiro ampliado comporta a banheira) ou vira cômodo novo com parede e porta.</summary>
 public class HomeExtension272Tests
 {
-    private static (WorldState World, WorldClock Clock, PlayerService Service, Npc Marina, Building House) Setup(long money = 500)
+    private static (WorldState World, WorldClock Clock, PlayerService Service, Npc Marina, Building House) Setup(long money = 500, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
-        var (world, clock, service, marina, _) = Round9Tests.Playing();
+        var (world, clock, service, marina, _) = Round9Tests.Playing(edit: edit);
         if (money > marina.Wallet.Amount) marina.CreditWallet(new Money(money - marina.Wallet.Amount)); else marina.TryDebitWallet(new Money(marina.Wallet.Amount - money));
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
         return (world, clock, service, marina, house);
@@ -99,7 +99,9 @@ public class HomeExtension272Tests
     [Fact]
     public void The_annex_becomes_a_new_room_with_a_wall_and_a_door_and_the_price_follows_the_data()
     {
-        var (world, _, service, marina, house) = Setup(money: 1000);
+        // #316: medido na casa de antes do guarda-roupa: com a peça nova no quarto, a terceira parede deixaria um canto da casa sem caminho até a porta e o motor a recusa (com razão).
+        // O teste mede a obra do anexo, não a mobília
+        var (world, _, service, marina, house) = Setup(money: 1000, edit: root => SandboxFixtures.WithoutClothes(root));
         var catalog = world.ObjectCatalog!;
         int rooms = BuildingRooms.Of(house, catalog).Floors[0].Rooms.Count;
         long cell = catalog.Home!.Build.Cell;

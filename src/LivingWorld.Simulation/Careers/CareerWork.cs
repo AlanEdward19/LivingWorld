@@ -202,6 +202,7 @@ public static class CareerWork
     public static Result<Unit> Depart(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (CannotGo(world, npc, nowMs) is { } why) return Result<Unit>.Fail($"{PlayerCommands.Conflict} trabalho: {why}");
+        LivingWorld.Simulation.Objects.Wardrobe.Hurry(world, npc, nowMs); // #316: quem não se trocou a tempo se troca às pressas antes de sair
         var catalog = CatalogOf(world)!;
         var ledger = world.Careers!;
         var job = ledger.JobOf(npc.Id.Value)!;
@@ -868,10 +869,11 @@ public static class CareerWork
         if (vacancy is null) return Result<(bool, string)>.Fail($"{PlayerCommands.Conflict} candidatura: a vaga não existe mais");
         var ledger = world.CareersLedger();
         ledger.Searches.RemoveAll(s => s.Npc == npc.Id.Value);
-        bool lucky = world.Rng.OneShot($"job-{npc.Id.Value}-{careerId}-{nowMs}").NextDouble() < vacancy.Chance;
+        double chance = vacancy.Chance * LivingWorld.Simulation.Objects.Wardrobe.InterviewFactor(world, npc, nowMs); // #316: a roupa suja ou surrada pesa na entrevista
+        bool lucky = world.Rng.OneShot($"job-{npc.Id.Value}-{careerId}-{nowMs}").NextDouble() < chance;
         if (!lucky)
         {
-            string no = $"Não foi dessa vez: {vacancy.Entry.Title} escolheu outra pessoa (sua chance era de {(int)Math.Round(vacancy.Chance * 100)}%).";
+            string no = $"Não foi dessa vez: {vacancy.Entry.Title} escolheu outra pessoa (sua chance era de {(int)Math.Round(chance * 100)}%).";
             Notify(world, ledger, catalog, nowMs, npc, "rejected", no, 0, null);
             world.CareersChanged();
             return Result<(bool, string)>.Ok((false, no));

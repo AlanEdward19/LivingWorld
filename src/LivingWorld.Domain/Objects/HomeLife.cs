@@ -101,7 +101,8 @@ public sealed record NeedCatalog(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AutoLightRules? AutoLight = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NeedPlan? DayPlan = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyList<StartPoint>>? StartCurve = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SymptomRules? Symptoms = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SymptomRules? Symptoms = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesRules? Clothes = null)
 {
     /// <summary>#301: alguma necessidade enche com a água do corpo (<see cref="NeedWater"/>)? Sem nenhuma, refazer a taxa não custa nada.</summary>
     [JsonIgnore] public bool HasWater { get; } = Needs.Any(n => n.Water is not null);
