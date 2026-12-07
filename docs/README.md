@@ -20,6 +20,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264) | [buy-and-build.md](domain/buy-and-build.md) |
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322) | [food-spoilage.md](domain/food-spoilage.md) |
+| Doenças do sandbox no corpo: contágio no contato, falta com atestado, remédio da loja, médico (#321) | [illness.md](domain/illness.md) |
 | O plano do dia de quem decide sozinho: hábitos de refeição por pessoa, antecipação do turno e compra com motivo (#277) | [day-plan.md](domain/day-plan.md) |
 | Vizinhos de verdade, visitas decididas pelo motor (campainha, receber, mandar embora, ir visitar) e ampliar a casa com anexo (#272) | [neighbors-and-visits.md](domain/neighbors-and-visits.md) |
 | Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263) | [careers-and-bills.md](domain/careers-and-bills.md) |
