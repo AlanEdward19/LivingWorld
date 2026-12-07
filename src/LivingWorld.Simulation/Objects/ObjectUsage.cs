@@ -91,7 +91,7 @@ public static class ObjectUsage
 
     /// <summary>Começa o uso: valida (alcance, andar, ocupado, despensa) e põe o corpo a caminho do lugar de uso. O NPC que não é conduzido chega na hora (a casa é
     /// pequena e o motor o põe no lugar); o corpo do jogador anda de verdade, a cada tick fino, e a ação só começa ao chegar.</summary>
-    public static Result<Unit> Begin(WorldState world, TickContext ctx, Npc npc, long buildingId, int piece, string useId)
+    public static Result<Unit> Begin(WorldState world, TickContext ctx, Npc npc, long buildingId, int piece, string useId, long plannedMs = 0)
     {
         var resolved = Resolve(world, buildingId, piece, useId);
         if (!resolved.IsSuccess) return Result<Unit>.Fail(resolved.Error!);
@@ -110,7 +110,7 @@ public static class ObjectUsage
             if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         }
 
-        var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now };
+        var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now, PlannedMs = Math.Max(0, plannedMs) };
         if (npc.ControllerId is null || !world.FineTime)
         {
             Place(world, npc, target);
@@ -231,7 +231,7 @@ public static class ObjectUsage
             return Result<Unit>.Ok(Unit.Value);
         }
 
-        long duration = DurationMs(world, npc, use, now);
+        long duration = npc.BodyTask is { PlannedMs: > 0 } planned ? planned.PlannedMs : DurationMs(world, npc, use, now); // #295: o trecho da sessão do passatempo já diz quanto dura
         long until = now + duration;
         npc.Step(until, 0, now);
         bool wasAuto = npc.BodyTask is { Auto: true }; // o passatempo por vontade continua por vontade ao chegar na peça (o corpo do jogador anda até ela): o comando do jogador ainda o interrompe

@@ -446,7 +446,11 @@ public class Visits272Tests
         // quantas visitas do mundo começam no escuro, em três dias, com as pessoas à vontade de companhia (a conta é do motor: cada sondagem sorteia pelo RNG do mundo)
         int NightStarts(Action<JsonObject>? edit)
         {
-            var (world, clock, _) = Load(edit is null ? null : root => Social(root, s => edit(s["rules"]!["visits"]!.AsObject())));
+            var (world, clock, _) = Load(root => // #295: o costume do escuro sem a sessão da TV no meio (quem está no programa à noite não chega à procura de companhia: isso é da TV, não do costume)
+            {
+                SandboxFixtures.WithoutPastimeSessions(root);
+                if (edit is not null) Social(root, s => edit(s["rules"]!["visits"]!.AsObject()));
+            });
             var seen = new HashSet<(long, long)>();
             for (long end = world.CurrentDate.TotalMilliseconds + 3L * 24 * 3_600_000; world.CurrentDate.TotalMilliseconds < end;)
             {

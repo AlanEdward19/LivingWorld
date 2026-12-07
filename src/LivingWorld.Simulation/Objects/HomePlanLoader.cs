@@ -198,10 +198,20 @@ public static class HomePlanLoader
                 if (g["perDeficit"] is not null && (!Number(g["perDeficit"], out perDeficit) || perDeficit is < 0 or > 100)) return Fail($"{at}.perDeficit: de 0 a 100");
                 bool once = false;
                 if (g["oncePerDay"] is not null && (g["oncePerDay"] is not JsonValue ov || !ov.TryGetValue(out once))) return Fail($"{at}.oncePerDay: verdadeiro ou falso");
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once));
+                int sessionMin = 0, sessionMax = 0;
+                if (g["sessionMin"] is not null)
+                {
+                    if (kind != "use" || g["sessionMin"] is not JsonArray sa || sa.Count != 2 || !Number(sa[0], out var smin) || !Number(sa[1], out var smax) || smin < 1 || smax < smin || smax > 480 || smin != Math.Floor(smin) || smax != Math.Floor(smax))
+                        return Fail($"{at}.sessionMin: [mínimo, máximo] em minutos inteiros de 1 a 480 (só no passatempo de uso)");
+                    (sessionMin, sessionMax) = ((int)smin, (int)smax);
+                }
+
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax));
             }
 
-            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge);
+            double sessionWeight = 0;
+            if (!Opt(pa, "sessionWeight", 0, 1000, ref sessionWeight, $"{Root}.pastimes.sessionWeight: peso de 0 a 1000", out var pe3)) return Fail(pe3!);
+            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight);
         }
 
         Dictionary<string, string>? texts = null;

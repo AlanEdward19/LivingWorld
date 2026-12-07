@@ -148,6 +148,14 @@ public sealed class HabitDone
     public long AtMs { get; set; }
 }
 
+/// <summary>#295: a sessão de passatempo em curso de uma pessoa: o item do plano (<see cref="Item"/>) e até quando ela fica nele (<see cref="UntilMs"/>, instante do mundo).</summary>
+public sealed class PastimeSession
+{
+    public long Npc { get; set; }
+    public string Item { get; set; } = "";
+    public long UntilMs { get; set; }
+}
+
 /// <summary>#281: o ritmo de uma pessoa, aprendido do próprio histórico e canônico (alimenta a decisão: o acordar de hoje, a hora que ela costuma deitar). <see cref="Asleep"/>: dormia na última vez que o motor olhou; <see cref="WokeMs"/> e <see cref="SleptMs"/>: o último acordar e o último deitar
 /// observados (instantes do mundo); <see cref="WakeShiftMin"/>: quanto o acordar real se afasta do esperado (nascer do sol + cronotipo), média móvel; <see cref="BedMin"/>: a hora (minutos do dia) em que ela costuma deitar, média móvel circular, 0 até a primeira vez (<see cref="BedKnown"/>); <see cref="Meals"/>: por hábito, o desvio
 /// aprendido do começo da janela, em minutos (<c>Min</c> vale hoje; <c>Pending</c> é o que ela aprendeu hoje e vale desde o próximo acordar).</summary>
@@ -288,6 +296,35 @@ public sealed class CareerLedger
     /// <summary>#279 (15c): o turno comum pago até aqui, por pessoa (em ordem de pessoa). Nulo até o primeiro.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<PlainPaid>? PlainPaids { get; set; }
+
+    /// <summary>#295: as sessões de passatempo em curso, em ordem de pessoa. Nulo sem nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<PastimeSession>? Sessions { get; set; }
+
+    public PastimeSession? SessionOf(long npc)
+    {
+        if (Sessions is not { } list) return null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Npc == npc) return list[i];
+        return null;
+    }
+
+    public void SetSession(long npc, string item, long untilMs)
+    {
+        var list = Sessions ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Npc < npc) at++;
+        if (at < list.Count && list[at].Npc == npc) { list[at].Item = item; list[at].UntilMs = untilMs; }
+        else list.Insert(at, new PastimeSession { Npc = npc, Item = item, UntilMs = untilMs });
+    }
+
+    /// <summary>Tira a sessão da pessoa; devolve se havia uma.</summary>
+    public bool ClearSession(long npc)
+    {
+        if (Sessions is not { } list || list.RemoveAll(s => s.Npc == npc) == 0) return false;
+        if (list.Count == 0) Sessions = null;
+        return true;
+    }
 
     public long PlainPaidUntil(long npc)
     {

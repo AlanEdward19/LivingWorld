@@ -187,6 +187,13 @@ public static class HomePlan
             if (removed > 0) { if (done.Count == 0) ledger.HabitsDone = null; changed = true; }
         }
 
+        if (ledger.Sessions is { } sessions)
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            int removed = sessions.RemoveAll(x => x.UntilMs <= now || world.FindNpc(new NpcId(x.Npc)) is not { IsAlive: true });
+            if (removed > 0) { if (sessions.Count == 0) ledger.Sessions = null; changed = true; }
+        }
+
         if (ledger.GoalsBought is { } bought)
         {
             int removed = bought.RemoveAll(g => world.FindHousehold(new HouseholdId(g.Household)) is not { } home || !home.Members.Any(m => world.FindNpc(m) is { IsAlive: true }));
@@ -462,6 +469,7 @@ public static class HomePlan
         if (Of(world) is not { Pastimes: { } pt } || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || !CouldPastime(world, npc, pt, nowMs)) return null;
         if (npc.ControllerId is null && pt.Items.FirstOrDefault(i => i.Kind == "visit") is { } visit && Visits.RetryIsDue(world, npc, nowMs) && Visits.TryDecide(world, ctx, npc)) return visit.Name ?? visit.Id; // sem passatempo "visit" no dado não há intenção de visita a retomar; // a intenção já decidida de voltar à casa do vizinho vem antes do sorteio
         var pieces = HomeFurniture.Of(home, catalog);
+        var session = OpenSession(world, npc, pt, home, catalog, pieces, nowMs);
         var options = pastimeBuffer ??= [];
         options.Clear();
         var social = SocialInteractions.CatalogOf(world);
@@ -471,6 +479,8 @@ public static class HomePlan
             if (item.OncePerDay && DoneOn(world, npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world))) continue; // já fez hoje (por pessoa, pelo dia do mundo)
             if (!AllHold(world, npc, home, catalog, item.When, nowMs)) continue;
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
+            if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
+            if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar
             if (weight <= 0) continue;
             if (item.Kind == "visit") { if (npc.ControllerId is null) options.Add(new PastimeOption(hi, -1, weight)); continue; }
             if (item.Kind == "talk")
@@ -479,13 +489,7 @@ public static class HomePlan
                 continue;
             }
 
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, item.Use)) continue;
-                if (ObjectUsage.Resolve(world, home.Id.Value, i, item.Use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
-                options.Add(new PastimeOption(hi, i, weight));
-                break;
-            }
+            if (FreePiece(world, npc, home, catalog, pieces, item.Use) is { } free) options.Add(new PastimeOption(hi, free.Piece, weight));
         }
 
         var rng = world.Rng.OneShot($"pastime-{npc.Id.Value}-{nowMs / Min(pt.CheckMin)}");
@@ -511,16 +515,64 @@ public static class HomePlan
             {
                 if (SocialInteractions.TryInitiate(world, ctx, npc, freeWillBody: true)) return item.Name ?? item.Id;
             }
-            else if (ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, item.Use).IsSuccess)
+            else if (SessionStart(world, npc, home, pt, chosen.Piece, item, session, rng, nowMs) is var (planned, sessionUntil)
+                && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, item.Use, planned).IsSuccess)
             {
                 if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
                 if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
+                if (sessionUntil > 0) { world.CareersLedger().SetSession(npc.Id.Value, item.Id, sessionUntil); world.CareersChanged(); }
                 return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, item.Use) ?? item.Id;
             }
 
             options.RemoveAt(pick);
         }
 
+        return null;
+    }
+
+    /// <summary>#295: o trecho mais curto que ainda vale continuar a sessão (menos que isto, a sessão acaba e a pessoa escolhe outra coisa).</summary>
+    private const long MinSegmentMs = 5 * 60_000L;
+
+    /// <summary>A primeira peça da casa com o uso <paramref name="use"/>, no lugar, livre e com o que gastar.</summary>
+    private static (int Piece, UseTarget Target)? FreePiece(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, string use)
+    {
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, use)) continue;
+            if (ObjectUsage.Resolve(world, home.Id.Value, i, use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
+            return (i, target);
+        }
+
+        return null;
+    }
+
+    /// <summary>#295: o trecho da sessão: o tempo do catálogo (não "até encher": quem está no programa continua com a diversão cheia), no máximo um <c>CheckMin</c> (a pessoa reconsidera tão
+    /// seguido quanto à toa: a visita e a conversa não perdem a vez por causa da TV) e sem passar do fim da sessão.</summary>
+    private static long Segment(ObjectUseDef use, PlanPastimes pt, long leftMs) => Math.Min(Math.Min(Math.Max(1, use.DurationMin), Math.Max(1, pt.CheckMin)) * 60_000L, leftMs);
+
+    /// <summary>#295: o primeiro trecho do passatempo e o fim da sessão. O item da sessão aberta continua (o trecho do que falta, sem sortear de novo); outro item de sessão sorteia (RNG semeado do mundo) quanto a pessoa vai ficar nele;
+    /// sem sessão, (0, 0): o uso de sempre.</summary>
+    private static (long Planned, long Until) SessionStart(WorldState world, Npc npc, Building home, PlanPastimes pt, int piece, PlanPastime item, (string Item, long Left)? open, WorldRng rng, long nowMs)
+    {
+        if (!item.HasSession || ObjectUsage.Resolve(world, home.Id.Value, piece, item.Use).Value is not { } target) return (0, 0);
+        if (open is { } o && o.Item == item.Id) return (Segment(target.Use, pt, o.Left), 0);
+        int minutes = item.SessionMinMin + (int)Math.Min(item.SessionMaxMin - item.SessionMinMin, Math.Floor(rng.NextDouble() * (item.SessionMaxMin - item.SessionMinMin + 1)));
+        long until = nowMs + minutes * 60_000L;
+        return (Segment(target.Use, pt, until - nowMs), until);
+    }
+
+    /// <summary>#295: a sessão de passatempo aberta da pessoa (a TV que ela via), se ainda dá para continuar: o item existe no dado, vale agora, falta ao menos um trecho mínimo e a peça está livre. A que não dá sai do livro.
+    /// Refeição, cama, turno e necessidade já foram vistos antes do passatempo (quem os tem não chega aqui): entre um trecho e outro, eles cortam a sessão.</summary>
+    private static (string Item, long Left)? OpenSession(WorldState world, Npc npc, PlanPastimes pt, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, long nowMs)
+    {
+        if (world.Careers?.SessionOf(npc.Id.Value) is not { } session) return null;
+        long left = session.UntilMs - nowMs;
+        PlanPastime? item = null;
+        for (int i = 0; i < pt.Items.Count; i++)
+            if (pt.Items[i].Id == session.Item) item = pt.Items[i];
+        if (item is { Kind: "use", HasSession: true } && left >= MinSegmentMs && AllHold(world, npc, home, catalog, item.When, nowMs) && FreePiece(world, npc, home, catalog, pieces, item.Use) is not null)
+            return (item.Id, left);
+        if (world.Careers.ClearSession(npc.Id.Value)) world.CareersChanged();
         return null;
     }
 
