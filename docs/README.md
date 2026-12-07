@@ -18,6 +18,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Interações sociais como catálogo em dados: aceitação por termos, efeitos, par que lembra, iniciativa dos NPCs, relação visível (#259) | [social-interactions.md](domain/social-interactions.md) |
 | Humor: momentos com causa e duração, emoção dominante, aspirações e desejos como catálogo; efeitos na aceitação, nos usos e na iniciativa (#262) | [moods-and-aspirations.md](domain/moods-and-aspirations.md) |
 | Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264) | [buy-and-build.md](domain/buy-and-build.md) |
+| Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | O plano do dia de quem decide sozinho: hábitos de refeição por pessoa, antecipação do turno e compra com motivo (#277) | [day-plan.md](domain/day-plan.md) |
 | Vizinhos de verdade, visitas decididas pelo motor (campainha, receber, mandar embora, ir visitar) e ampliar a casa com anexo (#272) | [neighbors-and-visits.md](domain/neighbors-and-visits.md) |
 | Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263) | [careers-and-bills.md](domain/careers-and-bills.md) |

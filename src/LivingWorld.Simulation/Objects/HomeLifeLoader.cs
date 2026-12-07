@@ -60,6 +60,7 @@ public static class HomeLifeLoader
         if (catalog["NeedCritical"] is { } critical && root["NeedCritical"] is null) root["NeedCritical"] = critical.DeepClone(); // #268
         if (catalog["AutoLight"] is { } autoLight && root["AutoLight"] is null) root["AutoLight"] = autoLight.DeepClone(); // #274
         if (catalog["DayPlan"] is { } dayPlan && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
+        if (catalog["Symptoms"] is { } symptoms && root["Symptoms"] is null) root["Symptoms"] = symptoms.DeepClone(); // #320: sintomas e desmaio
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -92,7 +93,7 @@ public static class HomeLifeLoader
     public static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
 
     /// <summary>O bloco <c>Needs</c>: <c>[{id, name, start, decayPerHour, urgentBelow, color?, effects?:[{below, target, perHour}]}]</c>. Ausente = nulo.</summary>
-    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null, JsonNode? curveNode = null)
+    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null, JsonNode? curveNode = null, JsonNode? symptomsNode = null)
     {
         if (node is null) return Result<NeedCatalog?>.Ok(null);
         if (node is not JsonArray array) return Result<NeedCatalog?>.Fail("Needs: precisa ser uma lista");
@@ -367,7 +368,9 @@ public static class HomeLifeLoader
             dayPlan = parsed.Value;
         }
 
-        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve) : null);
+        var symptoms = SymptomLoader.Parse(symptomsNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)); // #320
+        if (!symptoms.IsSuccess) return Result<NeedCatalog?>.Fail(symptoms.Error!);
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve, symptoms.Value) : null);
     }
 
     /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>

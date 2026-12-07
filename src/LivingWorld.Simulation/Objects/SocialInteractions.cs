@@ -440,7 +440,7 @@ public static partial class SocialInteractions
     }
 
     /// <summary>Põe <paramref name="npc"/> ao lado de <paramref name="partner"/> na hora (quem ninguém conduz, ou sem passo fino): na mesma célula, dentro do prédio ou na rua.</summary>
-    private static void PlaceBeside(WorldState world, Npc npc, Npc partner)
+    internal static void PlaceBeside(WorldState world, Npc npc, Npc partner)
     {
         var cell = PlayerGround.PoseOf(world, partner);
         long hours = world.CurrentDate.TotalHours;

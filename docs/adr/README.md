@@ -62,3 +62,4 @@ conteúdo de ADR para dentro dele.
 | [0052](ADR-0052-escala-unica-da-celula.md) | Escala única de 1,5 m por célula (tudo em metros reais) | aceito |
 | [0053](ADR-0053-criador-de-personagem-pelo-motor.md) | Criador de personagem pelo motor (amostra do agregado, registrada) | aceito |
 | [0054](ADR-0054-plano-do-dia-como-dado.md) | Plano do dia como dado: hábitos, antecipação, metas de gasto e visita que insiste | proposto |
+| [0056](ADR-0056-sintomas-e-desmaio.md) | Sintomas do corpo como estado em dado (curva, efeitos na decisão) e desmaio de verdade | proposto |
