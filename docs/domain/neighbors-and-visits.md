@@ -18,9 +18,11 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 3. **Tocar** (`ring`): chega à soleira, avisa. Se o jogador conduz alguém em casa (ou a até `answerReachM` da porta) o aviso `doorbell` chega a ele (som no cliente, o tempo desce a 1× pelo
    `stopKinds`) e a oferta `visit` (receber, mandar embora) é a **primeira da roda**; ele tem `ringWaitMin` minutos. Senão atende o NPC adulto acordado de menor id, depois de `answerSec`, pela chance `welcome`.
 4. **Receber** (`inside`): efeitos `welcomed`, e **`firstImpression` se os dois não se conheciam** (conhecer-se), a campainha vira laço; o visitante entra, fica `stayMin` minutos e
-   começa `stayInteraction` (bater papo) com quem o recebeu; o resto o jogador faz pelo menu social. **Mandar embora** (ou recusar): `turnedAway`; depois que a visita assenta, o morador ainda manda embora (`Visits.Dismiss`, oferta `visit` com o verbo `dismiss`, texto `send`, efeito `dismissed` ou, sem ele, `turnedAway`; o visitante sai pela volta de sempre); quem chega ao lado de quem usa um móvel fica numa célula livre fora da pegada (`SideCell`); **sem resposta**: `ignored` ("esperou e foi embora").
+   começa `stayInteraction` (bater papo) com quem o recebeu; a cada `hostCheckMin` a estada olha quem a recebeu: saiu (o turno, a rua), foi dormir ou morreu, a visita se despede e vai embora (#286: Dona Lúcia ficou 4,5 h depois que Rafael saiu para o trabalho); o resto o jogador faz pelo menu social. **Mandar embora** (ou recusar): `turnedAway`; depois que a visita assenta, o morador ainda manda embora (`Visits.Dismiss`, oferta `visit` com o verbo `dismiss`, texto `send`, efeito `dismissed` ou, sem ele, `turnedAway`; o visitante sai pela volta de sempre); quem chega ao lado de quem usa um móvel fica numa célula livre fora da pegada (`SideCell`); **sem resposta**: `ignored` ("esperou e foi embora").
    O visitante que **ficou sem resposta** também grava o último contato do par (`NotePair`, playtest 9): sem isto o mesmo vizinho voltava a tocar antes do `cooldownHours`.
 5. **Voltar** (`leave`): anda de volta, a decisão da hora o deixa em paz até chegar (`Visits.Holds`); o livro esquece a visita.
+- **A casa do outro só pela campainha** (#286): com `Social.rules.visits` no mundo, a folga (casa do conhecido, AD-186/#242) e o passeio não levam ninguém para dentro da casa de outra família
+  (`DoorbellVisits`); antes a pessoa entrava e ficava, usando a pia e a TV de lá (semente 11: 390 min). Quem quer ver o vizinho vai pela visita.
 - Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
 
 ## Intenção persistente (#277, AD-249)
@@ -39,7 +41,7 @@ O casal começa com a necessidade de companhia perto de 100 e ela cai 1 por hora
 em casa à tarde): nos 3 primeiros dias de 3 sementes foram 14, 10 e 9 visitas no mundo (antes 7, 4 e 4), ao menos uma no dia 1 (`Round11Tests`). Textos sem gênero ("foi embora sem entrar", "abriu a porta e recebeu {actor}").
 
 ## Dados (`Social.rules.visits`)
-`fromHour`, `toHour`, `need`, `needBelow`, `minMood`, `cooldownHours`, `maxDistanceM`, `answerReachM`, `ringWaitMin`, `answerSec`, `stayMin`, `stayInteraction`, `want`, `welcome` (aceitação por
+`fromHour`, `toHour`, `need`, `needBelow`, `minMood`, `cooldownHours`, `maxDistanceM`, `answerReachM`, `ringWaitMin`, `answerSec`, `stayMin`, `hostCheckMin`, `stayInteraction`, `want`, `welcome` (aceitação por
 termos), `welcomed`, `firstImpression`, `turnedAway`, `ignored` (efeitos) e `texts`. Referência quebrada (`stayInteraction` inexistente, termo desconhecido) recusa o cenário com o caminho do
 campo (`Social.rules.visits.want...`). Sem o bloco, o mundo não tem visitas e nada muda.
 

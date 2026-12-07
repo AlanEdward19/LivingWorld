@@ -106,12 +106,27 @@ public sealed partial class BehaviorDecisionSystem
         return null;
     }
 
+    /// <summary>#286: o mundo tem visitas de verdade (<c>Social.rules.visits</c>): ir à casa de outra família é andar até a porta e tocar a campainha (<see cref="LivingWorld.Simulation.Objects.Visits"/>), e quem
+    /// mora decide se recebe. Sem isto a folga e a ida atrás de companhia levavam a pessoa à casa do conhecido e a deixavam lá, usando a pia e a TV dos outros por horas (Dona Lúcia, 4,5 h no teste de jogo 15).</summary>
+    internal static bool DoorbellVisits(WorldState world) => world.ObjectCatalog?.Social?.Rules.Visits is not null;
+
+    /// <summary>#286: a célula é o chão da casa de outra família, no mundo com visitas de verdade: o passeio não termina dentro da casa do vizinho (só a visita, pela campainha, entra).</summary>
+    private static bool OthersDwelling(WorldState world, Npc npc, CellCoord cell)
+    {
+        if (!DoorbellVisits(world) || LivingWorld.Simulation.Players.PlayerGround.At(world, cell) is not { } spot) return false;
+        long building = spot.Building.Id.Value;
+        foreach (var h in world.Households)
+            if (h.Dwelling?.Value == building) return h.Id != npc.Household;
+        return false;
+    }
+
     private static bool Near(CellCoord a, CellCoord b, int cells) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= cells;
 
     /// <summary>A casa de quem a pessoa mais gosta (afeto acima de zero; empate pelo menor id) na mesma cidade, perto o bastante de casa.
     /// Não depende de o conhecido estar lá: a escolha vale o bloco todo.</summary>
     private static CellCoord? FriendHome(WorldState world, Npc npc, CellCoord anchor, int maxCells)
     {
+        if (DoorbellVisits(world)) return null; // #286: com visitas de verdade, a casa do conhecido é pela campainha (Visits), não um lugar de folga onde se entra e fica
         var targets = world.RelationshipTargetsOf(npc.Id);
         if (targets.Count == 0) return null;
         var owned = world.RelationshipsFrom(npc.Id);
@@ -146,7 +161,7 @@ public sealed partial class BehaviorDecisionSystem
             int dy = d switch { 1 or 2 or 3 => 1, 5 or 6 or 7 => -1, _ => 0 };
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (!world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
-            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
+            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell) || OthersDwelling(world, npc, cell)) continue;
             return cell;
         }
         return null;
