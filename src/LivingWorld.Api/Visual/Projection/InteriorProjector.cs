@@ -30,7 +30,12 @@ public sealed record InteriorSnapshot(BuildingId Id, CityId City, int BuildingTy
     BuildingLayout Layout,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InteriorObjects? Objects = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FloorRooms>? Rooms = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InteriorPaint? Paint = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InteriorPaint? Paint = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PieceInUse>? InUse = null);
+
+/// <summary>#306: uma peça da mobília (índice, como em <c>lights</c>) com um uso do catálogo acontecendo AGORA (a fase de fazer, não a de ir até ela) e qual uso.
+/// O cliente liga o efeito do uso (vapor do banho, fumaça do fogão, tela da TV) só enquanto o motor o diz.</summary>
+public sealed record PieceInUse(int Piece, string Use);
 
 /// <summary>#264: a pintura que o morador deu ao piso (<c>kind: floor</c>, célula em <c>x,y</c>) e às paredes (<c>wall</c>, aresta de <c>x,y</c> a <c>bx,by</c>); <c>Colors</c> é o hex de cada tinta. Só o que foi pintado.</summary>
 public sealed record InteriorPaint(IReadOnlyList<PaintMark> Marks, IReadOnlyDictionary<string, string> Colors);
@@ -79,7 +84,8 @@ public static class InteriorProjector
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
-            layout, BuildObjects(world, building), LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors, PaintOf(world, building)));
+            layout, BuildObjects(world, building), LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors, PaintOf(world, building),
+            InUsePieces(world, building.Id) is { Count: > 0 } inUse ? inUse : null));
     }
 
     /// <summary>Id do primeiro objeto da mobília do tipo de prédio que atende à ação do NPC e que ele pode usar (mesma regra do motor,
@@ -93,6 +99,19 @@ public static class InteriorProjector
         return world.ObjectCatalog is { } catalog && npc.CurrentAction is { } action
             ? LivingWorld.Simulation.Objects.ObjectUse.Serving(catalog, building.BuildingTypeId, action, npc)?.Id
             : null;
+    }
+
+    /// <summary>#306: as peças (índice na mobília) em uso agora neste prédio — alguém, jogador ou não, na fase de fazer de um uso do catálogo —, em ordem de peça e uso; vazio sem nenhuma.</summary>
+    public static IReadOnlyList<PieceInUse> InUsePieces(WorldState world, BuildingId buildingId)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        List<PieceInUse>? found = null;
+        foreach (var n in world.AliveNpcIndex.Alive)
+            if (n.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Doing: true, Use: { } use } task && task.Building == buildingId.Value && now < task.UntilMs)
+                (found ??= []).Add(new PieceInUse(task.Piece, use));
+        if (found is null) return [];
+        found.Sort((a, b) => a.Piece != b.Piece ? a.Piece.CompareTo(b.Piece) : string.CompareOrdinal(a.Use, b.Use));
+        return found;
     }
 
     /// <summary>#258: as peças (índice na mobília) com a luz ligada neste prédio, em ordem; vazio sem nenhuma.</summary>

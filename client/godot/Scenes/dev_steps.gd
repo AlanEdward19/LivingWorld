@@ -680,6 +680,45 @@ static func run(app: Node, steps: Array) -> void:
 				var view = app.stage.interior_view
 				print("lamps: casa=", app.stage.active, " luzes=", view.lamp_count(), " ligadas pelo motor=", view.lit_count(), " nível=", view._lamp_level, " luz do dia=", app.day_cycle.daylight(), " hora=", app.day_cycle.hour, " | luzes do motor (delta)=", app.store.interior.get("lights"),
 					" | peças das luzes=", view._lamps.map(func(l): return [l.get_meta("piece", -1), l.get_meta("switch", false), l.visible]))
+			"usefx": # #306: os efeitos de uso ligados agora (o motor diz quem usa o quê), as partículas de fim de uso e o que os ocupantes usam
+				var fx_view = app.stage.interior_view
+				print("usefx: ligados=", fx_view.active_fx(), " de ", fx_view._fx.size(), " | fim de uso=", fx_view.sparkles_shown, " | janelas=", fx_view.window_count(),
+					" | em uso (motor)=", app.store.interior.get("inUse"))
+			"look": # #306: `look:glow=0`, `look:shadow=0`, `look:tex=0` (1 volta) desliga uma parte do acabamento na mesma sessão, para medir o custo de cada uma com `fps`
+				var look_view = app.stage.interior_view
+				var look_on := arg.get_slice("=", 1) != "0"
+				match arg.get_slice("=", 0):
+					"all": # tudo do #306 junto (aproxima a base na mesma sessão: o par mais limpo numa máquina dividida)
+						for part in ["glow", "shadow", "tex", "trim", "windows", "fx"]:
+							await run(app, ["look:%s=%s" % [part, arg.get_slice("=", 1)]])
+					"glow":
+						app._environment.glow_enabled = look_on
+					"shadow":
+						for lamp in look_view._lamps:
+							if is_instance_valid(lamp):
+								lamp.shadow_enabled = look_on
+					"lamps": # acende (só no desenho) todas as luzes da casa, para medir a sombra sem depender de o motor ligá-las
+						for lamp in look_view._lamps:
+							if is_instance_valid(lamp):
+								lamp.visible = look_on
+								lamp.light_energy = float(lamp.get_meta("energy", 1.0)) if look_on else 0.0
+					"trim", "windows": # rodapés / janelas de dentro somem
+						for wall in look_view._walls:
+							if arg.begins_with("trim") and wall.get("trim") is Node3D:
+								wall.trim.visible = look_on
+							elif arg.begins_with("windows"):
+								for pane in wall.get("panes", []):
+									pane.visible = look_on
+					"fx": # os nós dos efeitos de uso somem da árvore de desenho (mesmo apagados)
+						for fx in look_view._fx:
+							if is_instance_valid(fx):
+								fx.visible = look_on
+					"tex":
+						for material in look_view._materials.values():
+							if not material.has_meta("tex"):
+								material.set_meta("tex", material.albedo_texture)
+							material.albedo_texture = material.get_meta("tex") if look_on else null
+				print("look: ", arg)
 			"places": # #269: os nomes dos prédios como o cliente os rotula (o que `clickgo:place=` procura) e a casa do corpo conduzido
 				var names: Array = []
 				for bid in app.store.buildings:

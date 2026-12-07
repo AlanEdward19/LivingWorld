@@ -281,6 +281,8 @@ func _update_house_lights() -> void:
 	var view = stage.interior_view
 	var occupied: bool = stage.active and (view.immersive or not view.occupant_nodes.is_empty())
 	view.set_lamp_level(lamp_level(day_cycle.daylight(), occupied))
+	view.set_daylight(day_cycle.daylight()) # #306: o céu na janela de dentro é o da hora do motor
+	view.set_in_use(store.interior.get("inUse")) # #306: o vapor, a fumaça e a tela acesa só enquanto o motor diz que a peça está em uso
 	view.set_lit(store.interior.get("lights") if store.interior.get("lights") is Array else null) # #258: as luzes ligadas, como o motor diz
 
 

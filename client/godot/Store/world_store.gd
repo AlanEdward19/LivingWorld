@@ -287,6 +287,7 @@ func _load_interior(payload: Dictionary) -> void:
 		"layout": layout.floorLayouts, "occupants": payload.occupants,
 		"objects": payload.get("objects"), ## catálogo + mobília do servidor (ADR-0034); null = cai no assets.json
 		"rooms": payload.get("rooms"), ## #226: cômodos, paredes e portas de dentro por andar (o motor diz); null = mundo sem cômodos
+		"inUse": payload.get("inUse", []) if payload.get("inUse") is Array else [], ## #306: as peças em uso agora (índice e uso); vazio = nada em uso
 	}
 
 
@@ -495,4 +496,6 @@ func _apply_interior_delta(delta: Dictionary) -> void:
 	interior["occupants"] = by_npc.values()
 	if delta.get("lights") is Array: # #258: o conjunto de luzes ligadas, quando mudou
 		interior["lights"] = delta.lights
+	if delta.get("inUse") is Array: # #306: as peças em uso, quando o conjunto mudou (vazio = ninguém usa mais nada)
+		interior["inUse"] = delta.inUse
 	interior_changed.emit()

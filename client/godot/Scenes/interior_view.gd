@@ -12,6 +12,15 @@ const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const AnimationCatalog := preload("res://Scenes/animation_catalog.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
+const Scenery := preload("res://Scenes/scenery.gd")
+const UseFx := preload("res://Scenes/render/use_fx.gd")
+const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
+const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
+const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
+const BASEBOARD := Color("5e4630")
+## #306: a camada (11) das paredes e vergas: só elas fazem sombra da luz do abajur (a luz não atravessa a parede para o cômodo ao lado). Móveis
+## e corpos de fora da máscara deixam a sombra da luminária barata (medido: com tudo fazendo sombra, duas luzes acesas custavam ~12% do quadro).
+const LAMP_SHADOW_LAYER := 1 << 10
 const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
 const SOCIAL_SIDE := 0.6 ## células: quanto o corpo que ninguém conduz fica ao lado do outro quando os dois caem na mesma célula (0,9 m)
 
@@ -59,6 +68,18 @@ var _paint_wall: Dictionary = {} ## #264: "andar|ax,ay,bx,by" -> cor da parede
 var _room_rects := {} ## #268: por andar, o retângulo de cada cômodo do motor em células absolutas (para a câmera do jogador enquadrar o cômodo do corpo)
 var _bounds := Rect2() ## planta do térreo em células absolutas (para a caixa da câmera do jogador)
 var _immersive_applied := false
+var _fx: Array = [] ## #306: os efeitos de uso das peças (vapor, fumaça, tela), apagados até o motor dizer que alguém usa a peça
+var _piece_nodes: Dictionary = {} ## #306: índice da peça na mobília do motor -> nó desenhado (onde sai a partícula de fim de uso)
+var _in_use: Dictionary = {} ## #306: índice da peça -> uso em curso, como o motor disse por último (`inUse`)
+var _in_use_key := "" ## a última lista aplicada (só refaz quando muda)
+var _in_use_raw: Variant = null ## a lista do store aplicada por último (o mesmo objeto = nada mudou)
+var _sparkles: Array = [] ## #306: as partículas de fim de uso (poucas, reaproveitadas)
+var _next_sparkle := 0
+var sparkles_shown := 0 ## quantas vezes a partícula de fim de uso saiu (testável)
+var _materials: Dictionary = {} ## #306: material por cor e superfície, compartilhado (antes um material novo por célula)
+var _pane_material: StandardMaterial3D ## #306: a janela por dentro: o céu do dia ou da noite que o relógio do motor dá
+var _daylight := -1.0
+var _wet: Dictionary = {} ## #306: células locais do andar em construção com piso de azulejo
 var immersive := false ## #227: o jogador está na casa: nada de corte de maquete, as paredes ficam na altura inteira
 
 
@@ -85,6 +106,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		node.position.y = level * Grid.floor_height()
 		var plan := {}
 		_tint = _tints_of(info, level)
+		_wet = _wet_cells(info, level)
 		for entry in floor_layout.cells:
 			plan[Vector2i(int(entry.cell.x), int(entry.cell.y))] = int(entry.material)
 			_add_cell(node, entry, level)
@@ -231,9 +253,10 @@ func _place_planned(info: Dictionary, objects: Dictionary, factory) -> void:
 		var yaw := deg_to_rad(float(placed.get("facing", 0)))
 		_lit_piece = piece_index
 		_lit_snapshot = bool(placed.get("lit", false))
-		_add_object(factory, String(placed.id), int(placed.variation), cell, containers[level], yaw)
+		var node := _add_object(factory, String(placed.id), int(placed.variation), cell, containers[level], yaw)
+		_piece_nodes[piece_index] = node
 		_lit_piece = -1
-		_register_slot(String(placed.id), cell, yaw, level, _footprint_center(factory, String(placed.id), yaw))
+		_register_slot(String(placed.id), cell, yaw, level, _footprint_center(factory, String(placed.id), yaw), node.get_meta("fx") if node != null and node.has_meta("fx") else null)
 
 
 ## #266: onde fica o centro da pegada em relação ao centro da célula de origem (células), no giro dado: o modelo é desenhado centrado na pegada que o motor deu.
@@ -241,7 +264,7 @@ func _footprint_center(factory, piece_id: String, yaw: float) -> Vector2:
 	return FurnitureFootprint.center_offset(factory.footprint_of(piece_id), roundi(rad_to_deg(yaw)))
 
 
-func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, parent: Node3D, yaw: float = 0.0) -> void:
+func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, parent: Node3D, yaw: float = 0.0) -> Node3D:
 	var node: Node3D = factory.build(piece_id, variation)
 	var center := _footprint_center(factory, piece_id, yaw)
 	node.position += Grid.to_world(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
@@ -252,6 +275,11 @@ func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, pare
 		_add_lamp(node, light, factory.switchable(piece_id)) # #260: a luz é do objeto do catálogo (abajur): o cliente só a desenha
 	_register_point(piece_id, cell, parent, center)
 	_register_piece(node)
+	var fx := UseFx.attach(node, factory.descriptor_of(piece_id)) # #306: o efeito do uso (apagado até o motor dizer que alguém usa a peça)
+	if fx != null:
+		node.set_meta("fx", fx)
+		_fx.append(fx)
+	return node
 
 
 ## #260: a luz de um objeto do catálogo: um ponto de luz quente na altura que o descritor diz, apagado até `set_lamp_level` acendê-lo.
@@ -267,6 +295,16 @@ func _add_lamp(node: Node3D, light: Dictionary, switchable: bool = false) -> voi
 	lamp.light_energy = 0.0
 	lamp.visible = false
 	lamp.position = Vector3(0, Grid.units(float(light.get("heightM", 1.3))), 0)
+	lamp.shadow_enabled = true # #306: a luz do abajur não atravessa a parede para o cômodo ao lado (sombra barata, de dois hemisférios)
+	lamp.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	lamp.shadow_bias = 0.08
+	lamp.shadow_caster_mask = LAMP_SHADOW_LAYER # só a parede faz sombra desta luz (ver LAMP_SHADOW_LAYER)
+	var shades: Array = []
+	for found in node.find_children("*", "MeshInstance3D", true, false):
+		if found.has_meta("lit_material"):
+			found.set_meta("unlit_material", found.material_override)
+			shades.append(found)
+	lamp.set_meta("shades", shades) # #306: a cúpula brilha só com a luz acesa
 	node.add_child(lamp)
 	_lamps.append(lamp)
 
@@ -281,6 +319,7 @@ func set_lamp_level(level: float) -> void:
 		if is_instance_valid(lamp) and not bool(lamp.get_meta("switch", false)): # só o objeto sem uso de ligar acende pelo escurecer (servidor antigo)
 			lamp.light_energy = float(lamp.get_meta("energy", 1.0)) * level
 			lamp.visible = level > 0.01
+			_glow_shades(lamp)
 
 
 ## #258: as luzes que o motor diz estarem ligadas (índices das peças na mobília): o abajur com uso de ligar e desligar acende só se está nesta lista;
@@ -300,6 +339,14 @@ func set_lit(indices: Variant) -> void:
 		var on: bool = (int(lamp.get_meta("piece", -1)) in wanted) if indices is Array else bool(lamp.get_meta("lit", false))
 		lamp.light_energy = float(lamp.get_meta("energy", 1.0)) if on else 0.0
 		lamp.visible = on
+		_glow_shades(lamp)
+
+
+## #306: a cúpula do abajur aceso brilha (material aceso do modelo); apagado volta ao de sempre.
+func _glow_shades(lamp: OmniLight3D) -> void:
+	for shade in lamp.get_meta("shades", []):
+		if is_instance_valid(shade):
+			(shade as MeshInstance3D).material_override = shade.get_meta("lit_material") if lamp.visible else shade.get_meta("unlit_material")
 
 
 ## Quantas luzes ligáveis estão acesas agora (testável).
@@ -356,11 +403,11 @@ func _register_base(piece_id: String, cell: Vector2i) -> void:
 
 
 ## #237: lugar de uso de uma peça: base no chão do andar `level` e giro `yaw` (rad) em torno de Y.
-func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, center: Vector2 = Vector2.ZERO) -> void:
+func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, center: Vector2 = Vector2.ZERO, fx: Variant = null) -> void:
 	if not _use_slots.has(piece_id):
 		_use_slots[piece_id] = []
 	# #266: o ponto de uso é medido a partir do centro da pegada (o corpo deita no meio da cama de duas células)
-	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level})
+	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx})
 
 
 func _add_piece(piece_id: String, cell: Vector2i, parent: Node3D) -> void:
@@ -386,11 +433,11 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 	match material:
 		WALL_STONE, WALL_WOOD: # #226: a parede é painel fino (ver _add_panels); a célula dela é piso útil, como o resto do cômodo
 			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
-			node.material_override = _material(Color("c9b896") if (cell.x + cell.y + level) % 2 == 0 else Color("bfae8c"))
+			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
 			node.position = Grid.to_world(cell, 0.0)
 		STAIR: # #222: degraus que sobem até o andar de cima (antes um bloco chato)
 			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
-			node.material_override = _material(Color("c9b896"))
+			node.material_override = _material(Color("c9b896"), "planks")
 			node.position = Grid.to_world(cell, 0.0)
 			var steps := 6
 			for k in steps:
@@ -399,16 +446,16 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 				var rise := Grid.floor_height() / float(steps)
 				box.size = Vector3(Grid.CELL * 0.85, rise * (k + 1), Grid.CELL / float(steps))
 				step.mesh = box
-				step.material_override = _material(Color("b08a5a"))
+				step.material_override = _material(Color("b08a5a"), "wood")
 				step.position = Grid.to_world(cell, rise * (k + 1) / 2.0) + Vector3(0, 0, -Grid.CELL / 2.0 + Grid.CELL / float(steps) * (k + 0.5))
 				parent.add_child(step)
 		DOOR: # #226: a célula da porta é piso inteiro (a abertura e a verga ficam na aresta, ver _add_panels)
 			mesh.size = Vector3(Grid.CELL, 0.06, Grid.CELL)
-			node.material_override = _material(Color("8a6a43"))
+			node.material_override = _material(Color("8a6a43"), "planks")
 			node.position = Grid.to_world(cell, 0.0)
 		_:
 			mesh.size = Vector3(Grid.CELL, 0.08, Grid.CELL)
-			node.material_override = _material(_floor_color(Vector2i(int(entry.cell.x), int(entry.cell.y)), (cell.x + cell.y + level) % 2 == 0, level))
+			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
 			node.position = Grid.to_world(cell, 0.0)
 	node.mesh = mesh
 	parent.add_child(node)
@@ -437,7 +484,7 @@ func _tints_of(info: Dictionary, level: int) -> Dictionary:
 	if rooms.size() < 2:
 		return tints
 	for room in rooms:
-		var tone := Color.from_hsv(float(String(room.get("kind", "")).hash() % 360) / 360.0, 0.22, 0.80)
+		var tone := floor_tone(String(room.get("kind", "")), _wet_room(info, room, level))
 		for cell in room.cells:
 			tints[Vector2i(int(cell.x), int(cell.y))] = tone
 	return tints
@@ -459,6 +506,50 @@ func _read_paint(info: Dictionary) -> void:
 			_paint_floor["%d|%d|%d" % [int(mark.floor), int(mark.x), int(mark.y)]] = Color(hex)
 		else:
 			_paint_wall["%d|%d,%d,%d,%d" % [int(mark.floor), int(mark.x), int(mark.y), int(mark.bx), int(mark.by)]] = Color(hex)
+
+
+## #306: o tom do piso do cômodo pelo tipo que o motor deu (o mesmo tipo, o mesmo tom): madeira (ou azulejo claro, no cômodo molhado) com o
+## matiz e o valor deslocados pelo tipo, sem as cores saturadas de antes.
+static func floor_tone(kind: String, wet: bool) -> Color:
+	var h := absi(kind.hash())
+	var base := Color("d8d4cb") if wet else Color("a67c52")
+	var hue := base.h + (float(h % 61) - 30.0) / 1000.0
+	var value := clampf(base.v + (float((h / 61) % 41) - 20.0) / 220.0, 0.0, 1.0)
+	return Color.from_hsv(fposmod(hue, 1.0), base.s * (0.6 if wet else 1.0) + float((h / 2501) % 9) / 200.0, value)
+
+
+## #306: as células locais do andar que ficam em cômodo "molhado" (banheiro, cozinha): o motor pôs ali chuveiro, banheira, vaso, pia, fogão
+## ou geladeira (`model.kind` do catálogo). Sem cômodos nem mobília posta pelo motor, nenhuma.
+func _wet_cells(info: Dictionary, level: int) -> Dictionary:
+	var wet := {}
+	for room in _rooms_of(info, level).get("rooms", []):
+		if _wet_room(info, room, level):
+			for cell in room.get("cells", []):
+				wet[Vector2i(int(cell.x), int(cell.y))] = true
+	return wet
+
+
+func _wet_room(info: Dictionary, room: Dictionary, level: int) -> bool:
+	var objects = info.get("objects")
+	if not objects is Dictionary:
+		return false
+	var kinds := {}
+	for descriptor in objects.get("catalog", []):
+		if descriptor.get("model") is Dictionary:
+			kinds[String(descriptor.id)] = String(descriptor.model.get("kind", ""))
+	var cells := {}
+	for cell in room.get("cells", []):
+		cells[Vector2i(int(cell.x), int(cell.y))] = true
+	for placed in objects.get("furniture", []):
+		if placed is Dictionary and placed.get("cell") != null and int(placed.get("floor", 0)) == level \
+				and String(kinds.get(String(placed.id), "")) in WET_KINDS and cells.has(Vector2i(int(placed.cell.x), int(placed.cell.y))):
+			return true
+	return false
+
+
+## #306: o material do piso da célula: a cor do cômodo (ou a tinta do morador) em tábuas de madeira, ou azulejo no cômodo molhado.
+func _floor_material(local: Vector2i, level: int) -> StandardMaterial3D:
+	return _material(_floor_color(local, true, level), "tiles" if _wet.has(local) else "planks")
 
 
 func _floor_color(local: Vector2i, even: bool, level: int = 0) -> Color:
@@ -508,6 +599,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		lintel.material_override = _material(Color("6b4a2b"))
 		var middle := Vector2(origin) + span.get_center()
 		lintel.position = Vector3(middle.x * Grid.CELL, door_h + top.size.y / 2.0, middle.y * Grid.CELL)
+		lintel.layers = 1 | LAMP_SHADOW_LAYER
 		parent.add_child(lintel)
 		var lintel_cell: Vector2i = origin + Vector2i(opening.cell)
 		_walls.append({"node": lintel, "mesh": top, "cell": lintel_cell, "lintel": true})
@@ -521,13 +613,94 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 		node.mesh = box
 		var base_wall := Color("9a948a") if int(panel.material) == WALL_STONE else Color("a27b52")
 		var painted_wall: Variant = _paint_wall.get("%d|%s" % [level, String(panel.get("edge", ""))])
-		node.material_override = _material(painted_wall if painted_wall is Color else base_wall) # #264: a cor da parede é a tinta que o motor diz
+		node.material_override = _material(painted_wall if painted_wall is Color else base_wall, "plaster") # #264: a cor da parede é a tinta que o motor diz
 		var center := absolute.get_center()
 		node.position = Vector3(center.x * Grid.CELL, wall_height() / 2.0, center.y * Grid.CELL)
+		node.layers = 1 | LAMP_SHADOW_LAYER
 		parent.add_child(node)
 		var cell: Vector2i = origin + Vector2i(panel.cell)
-		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.to_world(cell, wall_height() / 2.0)})
+		var trim := MeshInstance3D.new() # #306: rodapé dos dois lados da parede
+		var trim_box := BoxMesh.new()
+		trim_box.size = Vector3(box.size.x + 0.03, Grid.units(0.1), box.size.z + 0.03)
+		trim.mesh = trim_box
+		trim.material_override = _material(BASEBOARD, "wood")
+		trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		trim.position = Vector3(node.position.x, trim_box.size.y / 2.0, node.position.z)
+		parent.add_child(trim)
+		var panes := _add_window(parent, panel, level, center, box.size)
+		_walls.append({"node": node, "mesh": box, "cell": cell, "edge": node.position - Grid.to_world(cell, wall_height() / 2.0), "trim": trim, "panes": panes})
 	_panels[level] = rects
+
+
+## #306: a janela vista de dentro, na parede de fora, no mesmo lugar da fachada (mesma regra de building_renderer.gd: célula, andar e lado): o vidro
+## mostra o céu da hora do motor (`set_daylight`). Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
+func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2, size: Vector3) -> Array:
+	var outward: Vector2i = panel.get("outward", Vector2i.ZERO)
+	if outward == Vector2i.ZERO or Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) >= 0.5:
+		return []
+	var pane := Grid.units(Grid.window_meters)
+	var thickness: float = size.x if outward.x != 0 else size.z
+	var glass := MeshInstance3D.new()
+	glass.name = "WindowInside"
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(pane if outward.x == 0 else 0.02, pane, pane if outward.y == 0 else 0.02)
+	glass.mesh = mesh
+	glass.material_override = _pane()
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var inward := -Vector3(outward.x, 0, outward.y)
+	glass.position = Vector3(center.x * Grid.CELL, Grid.units(Grid.window_sill_meters) + pane / 2.0, center.y * Grid.CELL) + inward * (thickness / 2.0 + 0.008)
+	parent.add_child(glass)
+	var frame := MeshInstance3D.new() # o caixilho em volta do vidro
+	var frame_box := BoxMesh.new()
+	frame_box.size = Vector3(pane + 0.07 if outward.x == 0 else 0.012, pane + 0.07, pane + 0.07 if outward.y == 0 else 0.012)
+	frame.mesh = frame_box
+	frame.material_override = _material(Color("e8e2d4"), "wood")
+	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	frame.position = glass.position - inward * 0.006
+	parent.add_child(frame)
+	var sill := MeshInstance3D.new()
+	var sill_box := BoxMesh.new()
+	sill_box.size = Vector3(pane + 0.08 if outward.x == 0 else 0.07, 0.035, pane + 0.08 if outward.y == 0 else 0.07)
+	sill.mesh = sill_box
+	sill.material_override = _material(Color("e8e2d4"), "wood")
+	sill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sill.position = Vector3(glass.position.x, Grid.units(Grid.window_sill_meters) - 0.0175, glass.position.z) + inward * 0.025
+	parent.add_child(sill)
+	return [glass, frame, sill]
+
+
+func _pane() -> StandardMaterial3D:
+	if _pane_material == null:
+		_pane_material = StandardMaterial3D.new()
+		_pane_material.albedo_color = Color("1d2733")
+		_pane_material.roughness = 0.1
+		_pane_material.emission_enabled = true
+		_apply_daylight()
+	return _pane_material
+
+
+## #306: a luz do dia (0–1, do sol e do pôr do sol do motor, `day_cycle.daylight`) na janela de dentro: céu claro de dia, azul fundo à noite.
+func set_daylight(light: float) -> void:
+	light = snappedf(clampf(light, 0.0, 1.0), 0.01)
+	if is_equal_approx(light, _daylight):
+		return
+	_daylight = light
+	_apply_daylight()
+
+
+func _apply_daylight() -> void:
+	if _pane_material == null:
+		return
+	var light := maxf(_daylight, 0.0)
+	_pane_material.emission = Color("0f1a33").lerp(Color("bcd9f2"), light)
+	_pane_material.emission_energy_multiplier = 0.25 + 0.6 * light
+
+
+func window_count() -> int:
+	var n := 0
+	for wall in _walls:
+		n += (wall.get("panes", []) as Array).size() / 3
+	return n
 
 
 ## #227: a célula absoluta `cell` é parede na planta do motor? (o corpo que o motor põe numa parede não sai dela: o motor veda)
@@ -635,10 +808,28 @@ func people_near(center: Vector2, reach: float, except_id: int = -1) -> Array:
 	return out
 
 
-func _material(color: Color) -> StandardMaterial3D:
+## #306: material compartilhado por cor e superfície (`planks`, `tiles`, `plaster`, `wood`: textura procedural em projeção triplanar no mundo, que
+## emenda de uma célula para a outra); "" = cor lisa. A translucidez é por instância (`transparency`), então dividir o material não a mistura.
+func _material(color: Color, surface: String = "") -> StandardMaterial3D:
+	var key := "%s|%s" % [color.to_html(), surface]
+	if _materials.has(key):
+		return _materials[key]
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.9
+	match surface:
+		"tiles":
+			material.roughness = 0.35
+			SurfaceTextures.apply(material, "tiles", 1.0, true)
+		"planks":
+			material.roughness = 0.7
+			SurfaceTextures.apply(material, "planks", 1.0, true)
+		"plaster":
+			SurfaceTextures.apply(material, "plaster", 0.8, true)
+		"wood":
+			material.roughness = 0.6
+			SurfaceTextures.apply(material, "wood", 1.2, true)
+	_materials[key] = material
 	return material
 
 
@@ -650,6 +841,11 @@ func _clear() -> void:
 	_walls.clear()
 	_pieces.clear()
 	_lamps.clear()
+	_fx.clear()
+	_piece_nodes.clear()
+	_in_use.clear()
+	_in_use_key = ""
+	_in_use_raw = null
 	_lamp_level = -1.0
 	_lit_key = ""
 	_panels.clear()
@@ -731,6 +927,24 @@ func _set_wall_low(wall: Dictionary, low: bool) -> void:
 	var height := cutaway_height() if low else wall_height()
 	box.size = Vector3(box.size.x, height, box.size.z)
 	node.position = Vector3(node.position.x, height / 2.0, node.position.z)
+	_show_panes(wall, not low)
+
+
+## #306: o vidro e o peitoril da janela seguem a parede: somem com ela baixa e ficam tão translúcidos quanto ela.
+func _show_panes(wall: Dictionary, shown: bool) -> void:
+	for pane in wall.get("panes", []):
+		if is_instance_valid(pane):
+			(pane as Node3D).visible = shown
+
+
+func _wall_fade(wall: Dictionary, fade: float) -> void:
+	(wall.node as GeometryInstance3D).transparency = fade
+	var trim: Variant = wall.get("trim")
+	if trim is GeometryInstance3D and is_instance_valid(trim):
+		(trim as GeometryInstance3D).transparency = fade
+	for pane in wall.get("panes", []):
+		if is_instance_valid(pane):
+			(pane as GeometryInstance3D).transparency = fade
 
 
 ## #227: com a câmera do jogador dentro da casa, paredes e forro perto dela ficam translúcidos (nada opaco tampa a tela); fora, tudo opaco.
@@ -770,7 +984,7 @@ func update_near(camera_pos: Vector3) -> void:
 		var low := wall_is_low(at, chest, _nearest_on(wall, chest)) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
 		_set_wall_low(wall, low)
 		if low:
-			node.transparency = 0.0 # baixa e opaca: lê-se a planta e vê-se por cima
+			_wall_fade(wall, 0.0) # baixa e opaca: lê-se a planta e vê-se por cima
 			continue
 		var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
 		var closest := Vector3(clampf(at.x, node.position.x - half.x, node.position.x + half.x), clampf(at.y, node.position.y - half.y, node.position.y + half.y),
@@ -780,7 +994,7 @@ func update_near(camera_pos: Vector3) -> void:
 			fade = maxf(fade, WALL_BETWEEN) # entre a câmera e o corpo: translúcida (não some: ainda se lê a planta)
 		if chest != Vector3.INF:
 			fade = maxf(fade, WALL_BETWEEN * _camera_side(at, chest, node.position))
-		node.transparency = fade
+		_wall_fade(wall, fade)
 	_fade_pieces(at, chest)
 	if ceiling != null:
 		for lid in ceiling.get_children():
@@ -854,7 +1068,7 @@ static func _segment_hits_box(a: Vector3, b: Vector3, center: Vector3, half: Vec
 
 func _set_fade(walls: Array, opacity: float) -> void:
 	for wall in walls:
-		(wall.node as GeometryInstance3D).transparency = 1.0 - opacity
+		_wall_fade(wall, 1.0 - opacity)
 
 
 ## #227/#249: o corpo do jogador anda pela planta do prédio no mundo; a casa em foco ADOTA o boneco dele (o mesmo da rua, a mesma
@@ -944,6 +1158,88 @@ func set_occupants(occupants: Array) -> void:
 			occupant_nodes[id].free()
 			occupant_nodes.erase(id)
 	_apply_occupant_visibility()
+
+
+## #306: as peças em uso agora, como o motor diz (`inUse`: [{piece, use}], o índice da peça na mobília, como em `lights`; só a fase de fazer). O
+## efeito da peça (vapor, fumaça, tela acesa) liga só enquanto ela está na lista; a peça que sai dela solta a partícula discreta de "terminou" no
+## lugar do uso. A primeira lista depois de montar a casa é a base (nada "termina" ao entrar). `null` = nada dito ainda: tudo apagado.
+func set_in_use(entries: Variant) -> void:
+	if _in_use_key != "" and is_same(entries, _in_use_raw):
+		return # chamado a cada quadro: a mesma lista do store (sem delta novo) não refaz nada
+	_in_use_raw = entries
+	var now := {}
+	if entries is Array:
+		for entry in entries:
+			if entry is Dictionary:
+				now[int(entry.get("piece", -1))] = String(entry.get("use", ""))
+	var keys := now.keys()
+	keys.sort()
+	var key := JSON.stringify(keys.map(func(k): return "%d:%s" % [k, now[k]]))
+	if key == _in_use_key:
+		return
+	var first := _in_use_key == ""
+	_in_use_key = key
+	if not first:
+		for piece in _in_use:
+			if not now.has(piece) and _piece_nodes.has(piece) and is_instance_valid(_piece_nodes[piece]):
+				var node: Node3D = _piece_nodes[piece]
+				sparkle(to_local(node.global_position) + Vector3(0, Grid.units(1.0), 0) if node.is_inside_tree() else node.position)
+	_in_use = now
+	for piece in _piece_nodes:
+		var node: Node3D = _piece_nodes[piece]
+		if is_instance_valid(node) and node.has_meta("fx"):
+			UseFx.set_active(node.get_meta("fx"), now.has(piece))
+
+
+## #306: a partícula de fim de uso (um punhado de pontos claros subindo e sumindo), reaproveitada de um pool pequeno.
+func sparkle(at: Vector3) -> void:
+	sparkles_shown += 1
+	if _sparkles.is_empty():
+		for i in 2:
+			_sparkles.append(_make_sparkle())
+	var p: CPUParticles3D = _sparkles[_next_sparkle]
+	_next_sparkle = (_next_sparkle + 1) % _sparkles.size()
+	p.position = at
+	p.restart()
+	p.emitting = true
+
+
+func _make_sparkle() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "UseDone"
+	p.one_shot = true
+	p.emitting = false
+	p.amount = 12
+	p.lifetime = 0.9
+	p.explosiveness = 0.85
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(0.07, 0.07)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.vertex_color_use_as_albedo = true
+	material.albedo_texture = UseFx._soft_dot()
+	mesh.material = material
+	p.mesh = mesh
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.25
+	p.direction = Vector3.UP
+	p.spread = 35.0
+	p.initial_velocity_min = 0.35
+	p.initial_velocity_max = 0.7
+	p.gravity = Vector3(0, -0.2, 0)
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.95, 0.7, 0.95))
+	fade.set_color(1, Color(1.0, 0.9, 0.6, 0.0))
+	p.color_ramp = fade
+	add_child(p)
+	return p
+
+
+## Quantos efeitos de uso estão ligados agora (testável).
+func active_fx() -> Array:
+	return _fx.filter(func(fx): return UseFx.is_active(fx)).map(func(fx): return String(fx.get_meta("kind", "")))
 
 
 ## #271: o balão sobre a cabeça: o que o motor diz que a pessoa faz (`thought`: uso, conversa, "ir até"; sem tarefa, o rótulo que o motor serve para a ação, fora o "à toa") e o humor
@@ -1118,6 +1414,7 @@ func set_view_direction(direction: Vector3) -> void:
 		var box: BoxMesh = wall.mesh
 		box.size = Vector3(box.size.x, height, box.size.z)
 		wall_node.position = Vector3(wall_node.position.x, height / 2.0, wall_node.position.z)
+		_show_panes(wall, not near)
 
 
 func apply_names(names: Dictionary) -> void:
@@ -1131,3 +1428,8 @@ func _process(delta: float) -> void:
 		actor.advance_motion(delta)
 		if actor.visible:
 			actor.animate(delta)
+	if not _fx.is_empty():
+		var seconds := Time.get_ticks_msec() / 1000.0
+		for fx in _fx:
+			if is_instance_valid(fx) and fx.visible:
+				UseFx.flicker(fx, seconds)

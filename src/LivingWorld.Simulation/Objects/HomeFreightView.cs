@@ -19,9 +19,11 @@ public sealed record HomeParcelView(
 /// <summary>O entregador a caminho: a rota da loja à porta (células do mundo, centro de cada uma) e os tempos (ms de mundo): quanto falta para sair e para chegar. O cliente só interpola.</summary>
 public sealed record HomeCourierView(int Seq, string Id, string Item, string Name, long Npc, long StartsInMs, long ArrivesInMs, long TotalMs, IReadOnlyList<double[]> Path);
 
-/// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga. <c>Heading</c> (#279): o rumo do carro estacionado, o eixo do comprimento (X, Y em -1..1), paralelo à fachada onde ele para; <c>Footprint</c>: as células de rua que ele cobre na vaga. O cliente só desenha o que o motor diz.</summary>
+/// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga. <c>Heading</c> (#279): o rumo do carro estacionado, o eixo do comprimento (X, Y em -1..1), paralelo à fachada onde ele para; <c>Footprint</c>: as células de rua que ele cobre na vaga. O cliente só desenha o que o motor diz.
+/// <c>Course</c> (#306): enquanto alguém dirige e o carro anda, para onde ele anda agora (o rumo do corpo ao volante, milésimos por eixo, −1000..1000, como na pose fina); nulo parado.</summary>
 public sealed record HomeCarView(string Id, string Name, string Color, double X, double Y, bool Driving, long Driver, double TrunkKg, double TrunkLiters, double LoadKg, double LoadLiters,
-    IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null, HomeSpotView? Heading = null, IReadOnlyList<HomeSpotView>? Footprint = null);
+    IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null, HomeSpotView? Heading = null, IReadOnlyList<HomeSpotView>? Footprint = null,
+    HomeSpotView? Course = null);
 
 public sealed record HomeSpotView(int X, int Y);
 
@@ -101,7 +103,8 @@ public static class HomeFreightViews
             var parked = driver is null ? HomeFreight.ParkedAt(spot, building, homeFront, shopBuilding, shopSpot) : null;
             var heading = parked is { } pk ? HomeFreight.HeadingAt(pk.Building) : ((int X, int Y)?)null;
             var footprint = parked is { } pf && pf.Front.Park == spot ? HomeFreight.ParkCells(world, pf.Building, pf.Front)?.Select(c => new HomeSpotView(c.X, c.Y)).ToList() : null;
-            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint);
+            var course = driver?.Fine is { } moving && (moving.HeadingX != 0 || moving.HeadingY != 0) ? new HomeSpotView(moving.HeadingX, moving.HeadingY) : null; // #306: o rumo andando é o do motor
+            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint, course);
         }
 
         var items = new Dictionary<string, HomeHeftView>();
