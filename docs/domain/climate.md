@@ -24,7 +24,8 @@ lama, seca ou luz lê esse estado (`Climate/WeatherNow`); nada é só visual.
   temperatura (−0,4 °C/DP): anos chuvosos e frios em série. **Fator de safra** (1º de julho) = índice da estação jan–jun (primavera
   chuvosa ou muito seca, primavera fria, geada tardia, inverno que congela a semente sem neve), padronizado para média 1000 e DP 200,
   cauda de baixo encolhida pela metade (o pior ano tira 40–50%, não 75%): medido 1001 ± 196, autocorrelação 0,23, 2,1% < 600.
-- **Luz**: horas de sol pela latitude e o dia do ano (declinação; Oxford: 7,6 h em dezembro, 16,4 h em junho).
+- **Luz e estação do planeta (#309)**: horas de sol pela latitude e o dia do ano, da astronomia do planeta (Oxford: 7,6 h em
+  dezembro, 16,4 h em junho); a amplitude da estação da climatologia escala com o eixo. Ver [planet-astronomy.md](planet-astronomy.md).
 - **Vento com direção (AD-189)**: de onde vem (graus do norte; norte = −y do mapa), streams próprios (`weather-wind`): a direção de
   ontem continua (65%, girando até ±30°) ou sai da rosa do lugar (8 setores; Inglaterra: SW 24%, W 19%, S 12%...). **Advecção**: o ar
   traz a temperatura de onde veio — no inverno o sudoeste é ameno e o leste/nordeste gelado (±2,4 °C em janeiro), no verão o sudeste

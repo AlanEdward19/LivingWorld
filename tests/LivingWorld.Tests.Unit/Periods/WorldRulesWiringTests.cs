@@ -108,6 +108,19 @@ public class WorldRulesWiringTests
         Assert.False(Load(root).ClimateRules.WeatherOn());
     }
 
+    /// <summary>#309: o planeta declarado no cenário chega ao mundo e impõe o calendário (dia solar, lunações no ano); sem ele, o
+    /// calendário de sempre.</summary>
+    [Fact]
+    public void Climate_weather_planet_reaches_the_world_and_sets_the_calendar()
+    {
+        var root = Default();
+        Assert.Equal(ScenarioRunner.DefaultCalendar, Load(root).Calendar);
+        root["Climate"] = JsonNode.Parse("""{"Enabled":true,"Weather":{"Planet":{"YearDays":400,"AxialTiltDeg":30,"Moon":{"SynodicPeriodDays":20}}}}""");
+        var world = Load(root);
+        Assert.Equal(30, world.ClimateRules.Weather!.Planet!.AxialTiltDeg);
+        Assert.Equal(new LivingWorld.Domain.Shared.WorldCalendar(24, 20, 20), world.Calendar);
+    }
+
     /// <summary>AD-190: o ano de safra do cenário JSON lê média, desvio, persistência e parte comum (antes só a faixa, lida como
     /// uniforme), e os mundos do menu declaram os da vila de código.</summary>
     [Fact]
@@ -132,6 +145,8 @@ public class WorldRulesWiringTests
     [InlineData("Climate", """{"Enabled":true,"Persistence":1.0}""", "Persistence")]
     [InlineData("Climate", """{"Enabled":true,"Weather":{"MeanTempC":[1,2,3]}}""", "MeanTempC")]
     [InlineData("Climate", """{"Enabled":true,"Weather":{"LatitudeDeg":120}}""", "LatitudeDeg")]
+    [InlineData("Climate", """{"Enabled":true,"Weather":{"Planet":{"AxialTiltDeg":120}}}""", "Planet.AxialTiltDeg")]
+    [InlineData("Climate", """{"Enabled":true,"Weather":{"Planet":{"Moon":{"SynodicPeriodDays":0}}}}""", "Planet.Moon.SynodicPeriodDays")]
     [InlineData("Disease", """{"Diseases":[]}""", "Disease.Enabled")]
     [InlineData("Disease", """{"Enabled":true,"Diseases":[]}""", "ao menos uma doença")]
     [InlineData("Disease", """{"Enabled":false,"OutbreakDailyChance":2}""", "OutbreakDailyChance")]
