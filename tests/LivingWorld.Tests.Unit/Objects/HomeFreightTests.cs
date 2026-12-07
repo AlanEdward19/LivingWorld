@@ -239,8 +239,19 @@ public class HomeFreightTests
         Assert.Equal(car.Mps, PlayerWalk.SpeedMps(world, body, new CellCoord(5, 5), new CellCoord(5, 6)));
         Assert.False(Check(world, body, house, "drive:home").IsSuccess); // dirigindo, o corpo está ocupado
         long t0 = world.CurrentDate.TotalMilliseconds;
-        for (int i = 0; i < 4000 && body.BodyTask is not null; i++) clock.Tick(world, Fine);
+        int moving = 0;
+        for (int i = 0; i < 4000 && body.BodyTask is not null; i++)
+        {
+            clock.Tick(world, Fine);
+            var seen = HomeFreightViews.Of(world, body, house, world.ObjectCatalog!, home)!.Car!; // #306: andando, o rumo do carro é o do motor (o do corpo ao volante)
+            if (!seen.Driving || body.Fine is not { } pose || (pose.HeadingX == 0 && pose.HeadingY == 0)) continue;
+            Assert.Equal((pose.HeadingX, pose.HeadingY), (seen.Course!.X, seen.Course.Y));
+            moving++;
+        }
+        Assert.True(moving > 0, "o carro andou com o rumo dito pelo motor");
         Assert.Null(body.BodyTask);
+        var parked = HomeFreightViews.Of(world, body, house, world.ObjectCatalog!, home)!.Car!;
+        Assert.Null(parked.Course); // parado: só o rumo do estacionamento (paralelo à fachada)
         long drive = world.CurrentDate.TotalMilliseconds - t0;
         var park = HomeFreight.CarCell(world, house);
         Assert.True(Math.Max(Math.Abs(park.X - ShopFront(world).X), Math.Abs(park.Y - ShopFront(world).Y)) <= HomeFreight.ReachCells(world, home.Haul!));

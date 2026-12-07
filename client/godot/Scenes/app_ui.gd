@@ -538,6 +538,11 @@ static func build_scene(app) -> void:
 	app._environment.tonemap_exposure = 0.9
 	app._environment.ssao_enabled = true
 	app._environment.ssao_intensity = 1.6
+	app._environment.glow_enabled = true # #306: só o que emite acima de 1 (cúpula acesa, janela à noite, poste) ganha halo; o resto fica igual
+	app._environment.glow_intensity = 0.6
+	app._environment.glow_bloom = 0.0
+	app._environment.glow_hdr_threshold = 1.0
+	app._environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	world_environment.environment = app._environment
 	app.add_child(world_environment)
 	app.sky_life = SkyLife.new()

@@ -23,6 +23,11 @@ func has(id: String) -> bool:
 	return _descriptors.has(id)
 
 
+## #306: o descritor do catálogo ({} se o id não existe): o efeito do uso sai do modelo dele.
+func descriptor_of(id: String) -> Dictionary:
+	return _descriptors.get(id, {})
+
+
 ## #266: a pegada do objeto em células (largura, profundidade), do catálogo; 1×1 sem ela.
 func footprint_of(id: String) -> Vector2i:
 	return FurnitureFootprint.size_of(_descriptors.get(id, {}))

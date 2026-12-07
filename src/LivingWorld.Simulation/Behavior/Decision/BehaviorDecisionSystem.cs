@@ -375,16 +375,6 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         || (candidate == ActionType.Idle && world.StreetRules.AfterWorkOutings)) // #242: o passeio de quem está à toa
                     ? candidate
                     : null;
-                // #302: o passeio só tem destino guardado no intento, e um plano de comida em curso não o deixa guardar (PinCompanyTarget): a ida ficava parada, contada como viagem, e recomeçava
-                // a cada despertar (horas por dia "andando" no lugar). Sem destino a pessoa fica onde está na ação que escolheu. Só quem come pelo catálogo da casa (o sandbox), onde a refeição não
-                // fecha o plano de comida do motor; o mundo de hora cheia segue byte a byte.
-                if (chosen == ActionType.Travel && npc.ExtraNeeds is not null && IsOutingPurpose(world, travelPurpose)
-                    && npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent is ActionType.Buy or ActionType.Eat && !OffShiftFarFromPantry(world, npc))
-                {
-                    chosen = candidate;
-                    travelPurpose = null;
-                }
-
                 // #279 (P1-d): a intenção de ir atrás de companhia só vale enquanto a ação É a ida. Quem vai dormir, comer, trabalhar ou se cuidar largou a ida: o destino guardado ("Active" por dias) decidia saídas à toa
                 // (CompanyTargetOf) e acordava o corpo pelo roteador de atenção. Vale para todo o mundo, na urgência ou fora dela; se a conversa ainda importa a utilidade a escolhe e fixa outra
                 if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize && chosen != ActionType.Socialize && !(chosen == ActionType.Travel && IsOutingPurpose(world, travelPurpose))) // chegar e conversar é o fim da ida: ApplySocialize a completa (invalidar antes registrava a saída bem-sucedida como falha)

@@ -6,10 +6,12 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
+const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd THICKNESS 0.22): a face de dentro da parede
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
+const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
 const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub"]
 
 static var _meshes: Dictionary = {}
@@ -220,8 +222,10 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 	match kind:
 		"wood":
 			m.roughness = 0.62
+			SurfaceTextures.apply(m, "wood", 1.7) # #306: veio da madeira (a cor do catálogo, com variação sutil)
 		"fabric":
 			m.roughness = 0.96
+			SurfaceTextures.apply(m, "fabric", 4.0) # #306: trama do tecido
 		"metal":
 			m.metallic = 0.3 # sem reflexo de ambiente o metal cheio vira preto: a cor do catálogo aparece, com brilho
 			m.roughness = 0.38
@@ -511,7 +515,7 @@ static func _lamp(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 			_box(b, Vector3(0.035, 0.42, 0.035), Vector3(sx * (w / 2.0 - 0.04), 0.21, sz * (d / 2.0 - 0.04)), wood, 0.006)
 	_cyl(b, 0.075, 0.085, 0.025, Vector3(0, 0.4725, 0), metal)
 	_cyl(b, 0.012, 0.012, 0.22, Vector3(0, 0.595, 0), metal)
-	_cyl(b, 0.09, 0.15, 0.22, Vector3(0, 0.82, 0), shade)
+	_cyl(b, 0.09, 0.15, 0.22, Vector3(0, 0.82, 0), shade).set_meta("lit_material", _mat("fabric", _color(st, "fabric", "f3dca0", v), LIT_SHADE_GLOW))
 	_ball(b, 0.016, Vector3(0, 0.945, 0), metal, Vector3.ONE, Vector3.ZERO, true)
 
 
@@ -520,7 +524,7 @@ static func _floorlamp(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var shade := _mat("fabric", _color(st, "fabric", "f6e6b4", v), 0.22)
 	_cyl(b, 0.17, 0.18, 0.03, Vector3(0, 0.015, 0), metal)
 	_cyl(b, 0.014, 0.014, 1.30, Vector3(0, 0.68, 0), metal)
-	_cyl(b, 0.13, 0.19, 0.30, Vector3(0, s.y - 0.18, 0), shade)
+	_cyl(b, 0.13, 0.19, 0.30, Vector3(0, s.y - 0.18, 0), shade).set_meta("lit_material", _mat("fabric", _color(st, "fabric", "f6e6b4", v), LIT_SHADE_GLOW))
 	_cyl(b, 0.02, 0.02, 0.05, Vector3(0, s.y - 0.025, 0), metal, Vector3.ZERO, Vector3.ONE, true)
 
 
