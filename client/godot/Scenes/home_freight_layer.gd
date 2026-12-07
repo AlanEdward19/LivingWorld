@@ -140,13 +140,16 @@ func _step_car() -> void:
 	var move := at - car.position
 	car.position = at if move.length() > 6.0 else car.position.lerp(at, clampf(get_process_delta_time() * 8.0, 0.0, 1.0))
 	var blend := clampf(get_process_delta_time() * 6.0, 0.0, 1.0)
-	if Vector2(move.x, move.z).length() > 0.02:
-		car.rotation.y = lerp_angle(car.rotation.y, atan2(-move.z, move.x), blend)
-	elif not bool(car.get_meta("driving", false)):
-		var parked := VehicleModels.heading_from_engine(car.get_meta("data", {}), car.rotation.y) # parado: o rumo é o que o motor deu (paralelo à fachada)
-		car.set_meta("parked", parked)
-		if absf(wrapf(parked - car.rotation.y, -PI, PI)) > 0.002:
-			car.rotation.y = lerp_angle(car.rotation.y, parked, blend)
+	var data: Dictionary = car.get_meta("data", {})
+	var want: float
+	if bool(car.get_meta("driving", false)):
+		want = VehicleModels.course_from_engine(data, car.rotation.y) # #306: andando, o rumo é o que o motor diz (o do corpo ao volante), não o do movimento desenhado
+		car.set_meta("course", want)
+	else:
+		want = VehicleModels.heading_from_engine(data, car.rotation.y) # parado: o rumo é o que o motor deu (paralelo à fachada)
+		car.set_meta("parked", want)
+	if absf(wrapf(want - car.rotation.y, -PI, PI)) > 0.002:
+		car.rotation.y = lerp_angle(car.rotation.y, want, blend)
 
 
 func set_driver_of(callable: Callable) -> void:
