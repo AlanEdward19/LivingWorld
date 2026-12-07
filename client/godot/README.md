@@ -116,6 +116,10 @@ RTX 3050, sem vsync, máquina dividida: `stress:500` 5 pares alternados 81,4 →
 alternado, casa de dia): 116,7 → 116,2. Duas luzes acesas: sombra 9% (~0,35 ms; só as paredes fazem sombra).
 #315 (animação de cada uso da casa e corpo caído/ajoelhado; [use-animations](../../docs/domain/use-animations.md)), Windows 11, RTX 3050,
 sem vsync, máquina dividida com outros agentes: `stress:500` 5 pares alternados contra `154028e6`, mediana 38,7 → 49,4 (ruído 31,7–56,0; sem regressão).
+#327 (cel shading em avaliação, desligado por padrão; [ADR-0059](../../docs/adr/ADR-0059-cel-shading-como-estilo-de-arte.md)), Windows 11, RTX 3050, `--disable-vsync`,
+máquina dividida: `stress:500` 5 rodadas alternadas, medianas base 94,9 / toon desligado 86,6 / ligado com contorno `post` 90,2 / com `hull` 77,0
+(ruído 44–103 em todos os braços). Na mesma sessão (casa de dia, `look:toon` e `look:outline` alternados, 4 rodadas, mediana): toon desligado
+173,7, toon sem contorno 149,7, com `post` 165,4, com `hull` 146,8 FPS; no par mais limpo, contorno `post` +0,0 ms e `hull` +0,55 ms e +800 objetos desenhados (1815 → 2616).
 AD-189: chuva e neve inclinam pela direção do vento do motor (`windFromDeg`), a copa enche, vira e cai pela `foliage`, a janela
 acende pelo `lit` do prédio, o tracejado vai até o `intentTarget` e a temperatura da hora sai de `hourlyC` (o clima não volta a cada tick). Aparência pelo estado, rua, rota e tempo do
 dia: [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md).
