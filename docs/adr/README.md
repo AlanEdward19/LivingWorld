@@ -64,3 +64,4 @@ conteúdo de ADR para dentro dele.
 | [0054](ADR-0054-plano-do-dia-como-dado.md) | Plano do dia como dado: hábitos, antecipação, metas de gasto e visita que insiste | proposto |
 | [0056](ADR-0056-sintomas-e-desmaio.md) | Sintomas do corpo como estado em dado (curva, efeitos na decisão) e desmaio de verdade | proposto |
 | [0057](ADR-0057-conversa-com-npc-pelo-claude.md) | Conversa com NPC pelo Claude: SDK oficial, chave só no ambiente ou segredo local, orçamento e reserva no provedor de regras | proposta |
+| [0061](ADR-0061-conexao-por-contexto-e-wal.md) | Uma conexão por contexto no banco do host da API (nunca uma conexão dividida), WAL no arquivo | aceito |
