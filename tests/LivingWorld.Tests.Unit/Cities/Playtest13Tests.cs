@@ -168,7 +168,8 @@ public class Playtest13Tests
     // #280: SEM o bloco `wake` (o controle): com ele as duas camas dormitam até a hora de levantar e a noite sai igual por construção, sem medir a cama; é o piso da noite (#275) que este teste guarda
     private static (double Hours, bool GoodBedMoment) Night(string? buy)
     {
-        var (world, clock, service, marina, _) = Playing(startHour: 20, seed: 2734, edit: Round16Tests.WithoutWake);
+        // #314: o que se mede é a noite da cama; o cônjuge que acordou descansado e lava a louça ao lado do quarto (agora ele dorme na cama, e o caminho dele mudou) acordava Marina por sorteio
+        var (world, clock, service, marina, _) = Playing(startHour: 20, seed: 2734, edit: Round16Tests.WithoutWakeOrNoise);
         if (buy is not null) Round8Tests.WithPiece(world, clock, service, marina, buy);
         service.Interrupt(world, "alan");
         long stop = Now(world) + 30 * WorldMillis.PerHour;

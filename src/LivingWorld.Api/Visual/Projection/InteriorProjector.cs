@@ -58,7 +58,7 @@ public static class InteriorProjector
         var plan = BuildingLayoutGenerator.Generate(building);
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n)))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n)))
             .ToArray();
     }
 
@@ -75,7 +75,7 @@ public static class InteriorProjector
         var layout = BuildingLayoutGenerator.Generate(building);
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n)))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n)))
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
@@ -90,6 +90,7 @@ public static class InteriorProjector
         if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Use: { } use } task && task.Building == building.Id.Value
             && LivingWorld.Simulation.Objects.ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true } resolved)
             return resolved.Value!.Descriptor.Id;
+        if (LivingWorld.Simulation.Objects.SleepPlace.Of(world, building, npc) is { } bed) return bed.Descriptor.Id; // #314: quem dorme aparece na peça em que o motor o deitou (a cama comprada, o sofá), não na primeira cama do tipo de prédio
         return world.ObjectCatalog is { } catalog && npc.CurrentAction is { } action
             ? LivingWorld.Simulation.Objects.ObjectUse.Serving(catalog, building.BuildingTypeId, action, npc)?.Id
             : null;
@@ -99,9 +100,11 @@ public static class InteriorProjector
     public static IReadOnlyList<int> LitPieces(WorldState world, BuildingId buildingId) =>
         world.Lights is not { } ledger ? [] : ledger.On.Where(l => l.Building == buildingId.Value).Select(l => l.Piece).OrderBy(p => p).ToArray();
 
-    /// <summary>#255: o id do uso do catálogo em curso (o cliente acha a pose e o lugar no descritor); nulo fora de um uso.</summary>
-    private static string? UsingUseOf(Npc npc) =>
-        npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Use: { } use } ? use : null;
+    /// <summary>#255: o id do uso do catálogo em curso (o cliente acha a pose e o lugar no descritor); nulo fora de um uso. #314: quem cochila no sofá tem o uso do assento
+    /// (a pose sentada, recostada); na cama, nulo (o ponto de uso de dormir deita o corpo).</summary>
+    private static string? UsingUseOf(WorldState world, Building building, Npc npc) =>
+        npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Use: { } use } ? use
+        : LivingWorld.Simulation.Objects.SleepPlace.Of(world, building, npc) is { IsBed: false } doze ? doze.Use.Id : null;
 
     private static string? ThoughtOf(WorldState world, Npc npc) => LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc);
 

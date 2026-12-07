@@ -39,6 +39,7 @@
     {
      "id": "relax",
      "name": "Sentar e relaxar",
+     "sleeps": 1,
      "durationMin": 20,
      "effects": [
       {

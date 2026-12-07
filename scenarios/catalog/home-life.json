@@ -124,6 +124,7 @@
     {
      "id": "sleep",
      "name": "Dormir",
+     "sleeps": 2,
      "durationMin": 480,
      "effects": [],
      "action": 1,
@@ -249,6 +250,7 @@
     {
      "id": "sleep",
      "name": "Dormir",
+     "sleeps": 2,
      "durationMin": 480,
      "effects": [],
      "action": 1,
@@ -594,6 +596,7 @@
     {
      "id": "relax",
      "name": "Sentar e relaxar",
+     "sleeps": 1,
      "durationMin": 20,
      "effects": [
       {

@@ -52,6 +52,10 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
                 continue;
             }
 
+            // #314: quem dorme em casa com a mobília do catálogo fica na peça de dormir (a cama com lugar, o sofá), não na célula do último uso nem no piso pela ordem do morador
+            if (npc.CurrentAction == ActionType.Sleep && npc.ExtraNeeds is not null && target.Value.Workplace is null
+                && (SleepPlace.Of(world, target.Value.Building, npc) is not null || SleepPlace.Settle(world, npc))) continue;
+
             // Andar e célula são puros em (NpcId, BuildingId): quem já está no prédio certo não muda de lugar.
             if (npc.Interior?.Building == target.Value.Building.Id) continue;
             if (target.Value.Workplace is { } workplace && target.Value.Building.Position is not null)
