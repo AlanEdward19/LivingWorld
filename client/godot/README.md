@@ -114,6 +114,8 @@ AD-198 a AD-206 (épico AAA #228: controle local, corpo articulado, câmera, ret
 #306 (acabamento do sandbox: sombra das luzes, janelas, texturas procedurais, efeitos de uso; [sandbox-look](../../docs/domain/sandbox-look.md)), Windows 11,
 RTX 3050, sem vsync, máquina dividida: `stress:500` 5 pares alternados 81,4 → 99,5 (medianas; ruído 69–107). Na mesma sessão (`look:all=0|1`
 alternado, casa de dia): 116,7 → 116,2. Duas luzes acesas: sombra 9% (~0,35 ms; só as paredes fazem sombra).
+#315 (animação de cada uso da casa e corpo caído/ajoelhado; [use-animations](../../docs/domain/use-animations.md)), Windows 11, RTX 3050,
+sem vsync, máquina dividida com outros agentes: `stress:500` 5 pares alternados contra `154028e6`, mediana 38,7 → 49,4 (ruído 31,7–56,0; sem regressão).
 AD-189: chuva e neve inclinam pela direção do vento do motor (`windFromDeg`), a copa enche, vira e cai pela `foliage`, a janela
 acende pelo `lit` do prédio, o tracejado vai até o `intentTarget` e a temperatura da hora sai de `hourlyC` (o clima não volta a cada tick). Aparência pelo estado, rua, rota e tempo do
 dia: [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md).

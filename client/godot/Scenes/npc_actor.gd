@@ -10,6 +10,7 @@ const RouteWalk := preload("res://Scenes/route_walk.gd")
 const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
 
 const LEG_X := 0.08
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
@@ -90,6 +91,10 @@ var _ring: MeshInstance3D
 var _aura: MeshInstance3D
 var _shirt: StandardMaterial3D
 var use_pose := "" ## pose declarada pelo objeto em uso (vazio = pose da ação)
+var use_motion := "" ## #315: a animação do uso que o corpo do jogador faz agora (`use:<pose>` do motor); vence a pose da ação
+var lie_lift := 0.0 ## #315: quanto o corpo deitado sobe (unidades do boneco) para ficar sobre o colchão da cama do catálogo (o interior diz)
+var rest_yaw := NAN ## #315: para onde o corpo se vira quando para no lugar do uso (NAN = sem lugar)
+var _use_w := 0.0 ## #315: peso das mãos no alvo do uso (sobe ao chegar, sem estalo)
 var use_bed := false ## o interior liga: cama só dentro de casa
 var _selected := false
 var _hovered := false
@@ -586,10 +591,33 @@ func _refresh_face() -> void:
 func set_action(new_action: int, labels, p_use_pose: String = "") -> void:
 	action = new_action
 	use_pose = p_use_pose
-	pose = Anim.pose_for(new_action, p_use_pose)
+	pose = p_use_pose if UseMotion.has(p_use_pose) else Anim.pose_for(new_action, p_use_pose) # #315: a pose de cada uso da casa
 	label_text = labels.label_for(new_action) if labels != null else ""
 	_refresh_label()
 	_sync_props()
+
+
+## #315: a animação do uso em curso do corpo do jogador ("" solta; vale por cima da pose da ação enquanto o motor diz que dura).
+func set_use_motion(name: String) -> void:
+	var next := name if UseMotion.has(name) else ""
+	if next == use_motion:
+		return
+	use_motion = next
+	_sync_props()
+
+
+## A pose que o corpo desenha parado: a do uso do jogador, senão a da ação (ou a do objeto em uso).
+func base_pose() -> String:
+	return use_motion if use_motion != "" else pose
+
+
+## #315: chega ao lugar do uso andando (em `seconds`), em vez de aparecer nele; ao parar vira para `rest_yaw`.
+func glide_to(target: Vector3, seconds: float) -> void:
+	walk = null
+	_from = position
+	_to = target
+	_t = 0.0
+	_duration = maxf(seconds, 0.05)
 
 
 ## Longe da câmera os NPCs são só tronco e cabeça (sem braços, pernas nem sombra): 500 NPCs fluidos.
@@ -689,8 +717,9 @@ func _sync_props() -> void:
 		_get_aura().visible = pose == "power"
 	if pose == "socialize" or _bubble != null:
 		_get_bubble().visible = pose == "socialize"
-	if pose == "sleep" or _zzz != null:
-		_get_zzz().visible = pose == "sleep"
+	var asleep := pose == "sleep" or UseMotion.asleep(base_pose()) # #315: o cochilo sentado também
+	if asleep or _zzz != null:
+		_get_zzz().visible = asleep
 
 
 func enable_bed(enabled: bool) -> void:
@@ -1295,9 +1324,12 @@ func _animate(dt: float) -> void:
 	var rig_on: bool = _rig != null and _rig.active
 	var phase := _clock * 7.0 + float(npc_id)
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
-	var moving := is_moving() and pose != "sleep" and not lying
-	var effective := "walk" if moving else ("sleep" if lying else pose)
-	if not is_moving() and face_point != Vector3.INF and effective != "sleep":
+	var still := base_pose()
+	var moving := is_moving() and still != "sleep" and not lying
+	var effective := "walk" if moving else ("sleep" if lying else still)
+	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
+		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
+	elif not is_moving() and face_point != Vector3.INF and effective != "sleep":
 		var to := face_point - position
 		if to.length() > 0.2:
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.25)
@@ -1309,8 +1341,11 @@ func _animate(dt: float) -> void:
 				_blend_from.append([node.rotation, node.position])
 			_blend = 0.0
 		_last_effective = key
+		_use_w = 0.0
 	_reset_pose()
-	match key: # com rig a caminhada é uma camada (abaixo), não uma pose
+	var own := UseMotion.drawn_here(key) # #315: o uso da casa desenha o corpo inteiro por cima da respiração parada
+	_use_w = BodyPose.approach(_use_w, 1.0 if own else 0.0, UseMotion.BLEND_RATE, maxf(dt, 0.0))
+	match "" if own else key: # com rig a caminhada é uma camada (abaixo), não uma pose
 		"walk":
 			var swing := sin(phase * 1.3)
 			_legs[0].rotation.x = swing * 0.7
@@ -1321,10 +1356,10 @@ func _animate(dt: float) -> void:
 			_body.rotation.x = 0.08
 		"sleep":
 			_body.rotation.x = -PI / 2.0
-			_body.position = Vector3(0, 0.27, LYING_SHIFT - 0.28)
+			_body.position = Vector3(0, 0.27 + lie_lift, LYING_SHIFT - 0.28)
 			_head.rotation.x = 0.2
 			for i in _legs.size(): # deitadas junto ao quadril do corpo, em vez de em pé no chão
-				_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), 0.27, LYING_SHIFT - 0.64)
+				_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), 0.27 + lie_lift, LYING_SHIFT - 0.64)
 				_legs[i].rotation.x = -PI / 2.0
 			var zzz := _get_zzz()
 			zzz.position = Vector3(0.1 + sin(_clock) * 0.05, 0.9 + fmod(_clock * 0.3, 0.6), 0)
@@ -1378,7 +1413,10 @@ func _animate(dt: float) -> void:
 			_head.rotation.y = sin(phase * 0.15) * 0.4
 			_arms[0].rotation.x = sin(phase * 0.4) * 0.05
 			_arms[1].rotation.x = -sin(phase * 0.4) * 0.05
-	_apply_posture(effective)
+	if own:
+		UseMotion.apply(self, key, rig_on, _use_w)
+	if not UseMotion.lying(effective):
+		_apply_posture(effective)
 	var breath := sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
 	if rig_on:
@@ -1425,8 +1463,8 @@ func _animate(dt: float) -> void:
 		for i in nodes.size():
 			nodes[i].rotation = Vector3(_blend_from[i][0]).lerp(nodes[i].rotation, w)
 			nodes[i].position = Vector3(_blend_from[i][1]).lerp(nodes[i].position, w)
-	_blink_eyes(effective == "sleep")
+	_blink_eyes(effective == "sleep" or UseMotion.eyes_closed(effective)) # #320: o desmaiado também (sem o "z")
 	if rig_on:
-		_rig.finalize(self, effective == "sleep")
+		_rig.finalize(self, effective == "sleep" or UseMotion.lying(effective))
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5

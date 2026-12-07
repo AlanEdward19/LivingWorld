@@ -131,7 +131,7 @@
      "action": 1,
      "slot": [
       0,
-      0.05
+      -0.42
      ],
      "facing": 0,
      "pose": "sleep"
@@ -154,10 +154,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      -0.4,
-      0.05
+      -0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -181,10 +182,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      0.4,
-      0.05
+      0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -257,7 +259,7 @@
      "action": 1,
      "slot": [
       0,
-      0.05
+      -0.42
      ],
      "facing": 0,
      "pose": "sleep"
@@ -280,10 +282,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      -0.4,
-      0.05
+      -0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -307,10 +310,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      0.4,
-      0.05
+      0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -493,7 +497,8 @@
        "quantity": 1
       }
      ],
-     "pose": "eat",
+     "pose": "dine",
+     "poseFallback": "eat",
      "slot": [
       0,
       0.0
@@ -525,7 +530,8 @@
        "quantity": 1
       }
      ],
-     "pose": "eat",
+     "pose": "dine",
+     "poseFallback": "eat",
      "slot": [
       0,
       0.0
@@ -609,7 +615,7 @@
        "perHour": 3
       }
      ],
-     "pose": "rest",
+     "pose": "lounge",
      "poseFallback": "socialize",
      "slot": [
       0,
@@ -631,7 +637,8 @@
        "perHour": 15
       }
      ],
-     "pose": "socialize",
+     "pose": "sit-talk",
+     "poseFallback": "socialize",
      "slot": [
       0,
       0.0
@@ -652,7 +659,7 @@
        "perHour": 40
       }
      ],
-     "pose": "rest",
+     "pose": "lounge",
      "poseFallback": "socialize",
      "slot": [
       -0.35,
@@ -676,7 +683,7 @@
        "perHour": 40
       }
      ],
-     "pose": "rest",
+     "pose": "lounge",
      "poseFallback": "socialize",
      "slot": [
       0.35,
@@ -766,10 +773,11 @@
        "quantity": 2
       }
      ],
-     "pose": "work",
+     "pose": "cook",
+     "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.3
      ],
      "facing": 180
     }
@@ -852,10 +860,11 @@
        "quantity": 3
       }
      ],
-     "pose": "work",
+     "pose": "cook",
+     "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.3
      ],
      "facing": 180
     }
@@ -932,10 +941,11 @@
        "quantity": 1
       }
      ],
-     "pose": "eat",
+     "pose": "fridge",
+     "poseFallback": "eat",
      "slot": [
       0,
-      0.55
+      0.45
      ],
      "facing": 180
     }
@@ -998,7 +1008,7 @@
      "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.15
      ],
      "facing": 180
     },
@@ -1012,11 +1022,11 @@
        "perHour": -6
       }
      ],
-     "pose": "wash",
+     "pose": "dishes",
      "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.15
      ],
      "facing": 180
     },
@@ -1040,7 +1050,7 @@
      "poseFallback": "eat",
      "slot": [
       0,
-      0.5
+      0.15
      ],
      "facing": 180
     }
@@ -1244,7 +1254,7 @@
        "quantity": 6
       }
      ],
-     "pose": "shower",
+     "pose": "bathe",
      "poseFallback": "work",
      "slot": [
       0,
@@ -1372,12 +1382,14 @@
     {
      "id": "on",
      "name": "Ligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:on",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
@@ -1385,12 +1397,14 @@
     {
      "id": "off",
      "name": "Desligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:off",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
@@ -1449,12 +1463,14 @@
     {
      "id": "on",
      "name": "Ligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:on",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
@@ -1462,12 +1478,14 @@
     {
      "id": "off",
      "name": "Desligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:off",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
