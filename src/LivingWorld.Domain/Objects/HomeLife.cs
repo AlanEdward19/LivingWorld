@@ -126,7 +126,8 @@ public sealed record UseConsume(int Resource, long Quantity);
 /// (dormir, comer à mesa) depois de o corpo chegar ao lugar; sem ela, a duração e os efeitos daqui valem. <c>Occupies</c>: só uma pessoa por vez. <c>Hidden</c> (#259): uso só de convite (atividade conjunta
 /// da <see cref="SocialJoint"/>): fora da roda do objeto e da escolha de quem cuida de si. <c>Produces</c> (#258): o que o uso põe na despensa da casa ao
 /// terminar de verdade (o fogão transforma o que gastou em refeição; interromper antes perde o preparo). <c>Toggle</c> (#258): <c>light:on</c> ou
-/// <c>light:off</c>, o uso liga ou desliga a luz do objeto (estado do mundo, <c>LightLedger</c>); acontece na hora em que o corpo chega.</summary>
+/// <c>light:off</c>, o uso liga ou desliga a luz do objeto (estado do mundo, <c>LightLedger</c>); acontece na hora em que o corpo chega. <c>Sleeps</c> (#314): quantas pessoas dormem
+/// na peça por este uso (a cama de casal, 2; o sofá, 1 cochilando); 0 = não é lugar de dormir, mas o uso que delega a dormir vale 1 (<c>SleepPlaces</c>).</summary>
 public sealed record ObjectUseDef(
     string Id, string Name, int DurationMin, IReadOnlyList<UseEffect> Effects,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Consumes = null,
@@ -140,7 +141,12 @@ public sealed record ObjectUseDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Hidden = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Produces = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Toggle = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sleeps = 0)
+{
+    /// <summary>#314: quantas pessoas dormem na peça por este uso: o <c>Sleeps</c> do dado; sem ele, 1 se o uso delega a dormir (a cama), senão 0.</summary>
+    [JsonIgnore] public int SleepPlaces => Sleeps > 0 ? Sleeps : Action == (int)LivingWorld.Domain.Behavior.ActionType.Sleep ? 1 : 0;
+}
 
 /// <summary>#271: o uso exercita uma habilidade (<c>Skill</c>, id do cenário) <c>PerHour</c> pontos por hora de uso (ler um livro, estudar no computador): o consumidor é o que a habilidade já faz no mundo (desempenho e promoção da carreira,
 /// chance na vaga). O motor só soma; qual habilidade e quanto é do dado.</summary>

@@ -103,7 +103,8 @@ public static class ObjectUse
         npc.SleepRecoverPerHour > 0 && npc.CurrentAction == ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0
         && (npc.SleepNeed.ValueAtLastEvent < Math.Min(RestedLevel(world, npc), LivingWorld.Simulation.Players.SkipWatch.Rested) && npc.SleepNeed.ValueAtMs(nowMs) >= RestedLevel(world, npc)
             && nowMs >= NightFloorMs(world, npc) && nowMs >= RestedWake.DozeFloorMs(world, npc) // #280: dormita até a hora de levantar, se o dado manda
-            || RestedWake.LiesUntilMs(world, npc) is > 0 and var lies && nowMs >= lies); // #280: quem se deitou já descansada (o "só deitar" do dado) acorda na hora de levantar
+            || RestedWake.LiesUntilMs(world, npc) is > 0 and var lies && nowMs >= lies // #280: quem se deitou já descansada (o "só deitar" do dado) acorda na hora de levantar
+            || RestedWake.BackToBedUntilMs(world, npc) is > 0 and var back && nowMs >= back); // #284: quem voltou à cama depois do barulho levanta na hora dela, descansada ou não
 
     /// <summary>#275: o fim mais cedo da noite: o tempo que a cama de sempre levaria (a taxa-base <c>SleepRecoverPerHour</c>, sem o fator da cama) para ir do que o sono era ao se deitar ao descansado. A cama premium recupera mais
     /// depressa (7,2 h caíam para 5,1 h), mas a noite não encurta: o ganho é o humor (<c>MinBed</c> nos momentos) e a taxa maior que cobre o que o dia gastou.</summary>
@@ -111,8 +112,25 @@ public static class ObjectUse
     {
         if (npc.SleepRecoverPerHour <= 0) return 0;
         double missing = RestedLevel(world, npc) - npc.SleepNeed.ValueAtLastEvent;
-        return npc.SleepNeed.MsOfLastEvent + (long)Math.Ceiling(Math.Max(0, missing) / npc.SleepRecoverPerHour * LivingWorld.Domain.Shared.WorldMillis.PerHour);
+        return npc.SleepNeed.MsOfLastEvent + (long)Math.Ceiling(SleepHours(world, npc, missing) * LivingWorld.Domain.Shared.WorldMillis.PerHour);
     }
+
+    /// <summary>#288: as horas de sono (a cama de sempre) para recuperar <paramref name="missing"/> pontos: a curva da noite do dado (<c>SleepNightHours</c>), ou a taxa linear da pessoa sem ela.</summary>
+    public static double SleepHours(WorldState world, Npc npc, double missing) =>
+        missing <= 0 || npc.SleepRecoverPerHour <= 0 ? 0
+        : world.NeedsRules.SleepNightHours is { Length: > 1 } ? world.NeedsRules.SleepHoursFor(missing) : missing / npc.SleepRecoverPerHour;
+
+    /// <summary>#288: a taxa (pontos por hora, a cama de sempre) da noite de quem se deita com <paramref name="sleep"/>: o que falta para descansar dividido pelas horas da curva. Sem curva, ou já descansada, a taxa linear.</summary>
+    public static double NightRate(WorldState world, Npc npc, double sleep)
+    {
+        if (world.NeedsRules.SleepNightHours is not { Length: > 1 }) return npc.SleepRecoverPerHour;
+        double missing = RestedLevel(world, npc) - sleep;
+        return SleepHours(world, npc, missing) is > 0 and var hours ? missing / hours : npc.SleepRecoverPerHour;
+    }
+
+    /// <summary>#288: o fator da curva sobre a taxa linear da pessoa para a noite de quem se deita com <paramref name="sleep"/> (1 sem a curva: a conta de antes, bit a bit).</summary>
+    public static double NightFactor(WorldState world, Npc npc, double sleep) =>
+        world.NeedsRules.SleepNightHours is { Length: > 1 } && npc.SleepRecoverPerHour > 0 ? NightRate(world, npc, sleep) / npc.SleepRecoverPerHour : 1;
 
     /// <summary>Playtest 7: o instante (ms) em que o sono de quem dorme chega ao descansado; <c>long.MaxValue</c> se não está dormindo recuperando ou se deitou descansado.</summary>
     public static long RestedAtMs(WorldState world, Npc npc, long nowMs)
@@ -122,7 +140,8 @@ public static class ObjectUse
         if (npc.SleepNeed.ValueAtLastEvent >= Math.Min(level, LivingWorld.Simulation.Players.SkipWatch.Rested)) return RestedWake.LiesUntilMs(world, npc) is > 0 and var lies ? lies : long.MaxValue;
         double missing = level - npc.SleepNeed.ValueAtMs(nowMs);
         long reach = missing <= 0 ? nowMs : nowMs + Math.Max(1L, (long)Math.Ceiling(missing / -npc.SleepNeed.DecayRatePerHour * LivingWorld.Domain.Shared.WorldMillis.PerHour));
-        return Math.Max(Math.Max(reach, NightFloorMs(world, npc)), RestedWake.DozeFloorMs(world, npc));
+        long end = Math.Max(Math.Max(reach, NightFloorMs(world, npc)), RestedWake.DozeFloorMs(world, npc));
+        return RestedWake.BackToBedUntilMs(world, npc) is > 0 and var back && back < end ? Math.Max(back, nowMs) : end; // #284: a volta à cama acaba na hora de levantar
     }
 
     /// <summary>Nível a que consumir 1 unidade do recurso restaura a necessidade (0–100): o do descritor do recurso no catálogo,

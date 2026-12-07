@@ -117,7 +117,7 @@ internal static class Rhythm
         if (HomePlan.NextCommitment(world, npc, ms) is { } next)
         {
             double hoursLeft = (next.Leave - Min(b.PrepMin) - ms) / (double)WorldMillis.PerHour;
-            double needH = Math.Max(0, RestedLevel(world, npc) - sleep) / npc.SleepRecoverPerHour + b.NeedMarginMin / 60.0;
+            double needH = ObjectUse.SleepHours(world, npc, RestedLevel(world, npc) - sleep) + b.NeedMarginMin / 60.0; // #288: as horas da curva da noite
             if (hoursLeft > 0 && hoursLeft <= needH) return 100;
         }
 
@@ -145,8 +145,8 @@ internal static class Rhythm
         long next = sleep >= ceiling ? nowMs + Math.Max(1L, (long)Math.Ceiling((sleep - ceiling) / rate * WorldMillis.PerHour)) : nowMs + Min(pollMin);
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } commit)
         {
-            double rec = npc.SleepRecoverPerHour;
-            double left = (commit.Leave - Min(b.PrepMin) - nowMs) / (double)WorldMillis.PerHour - Math.Max(0, RestedLevel(world, npc) - sleep) / rec - b.NeedMarginMin / 60.0;
+            double rec = ObjectUse.NightRate(world, npc, sleep); // #288: a taxa da noite pela curva (aproximada pela de agora: a conta só antecipa a olhada)
+            double left = (commit.Leave - Min(b.PrepMin) - nowMs) / (double)WorldMillis.PerHour - ObjectUse.SleepHours(world, npc, RestedLevel(world, npc) - sleep) - b.NeedMarginMin / 60.0;
             double x = left / (1 + rate / rec); // horas até a cama virar obrigação
             if (x > 0) next = Math.Min(next, nowMs + Math.Max(60_000L, (long)(x * WorldMillis.PerHour)));
         }

@@ -18,9 +18,10 @@ taxa e limites, objeto com usos, ação que dura, fila); o que cada coisa é vem
   id (`hunger`, `thirst`, `sleep`, `social`); a ficha traz o nível de todas pelo mesmo instante em ms (`NpcInspectionDto.CatalogNeeds`, `NeedHint`).
 
 ## Objetos (`uses` no descritor)
-`{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], produces?:[{resource, quantity}], toggle?, pose?, poseFallback?, slot?:[x,z], facing?, action?, untilFull?, occupies?}`
+`{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], produces?:[{resource, quantity}], toggle?, pose?, poseFallback?, slot?:[x,z], facing?, action?, untilFull?, occupies?, sleeps?}`
 e `rooms?:[tipo]` no objeto (o chuveiro no banheiro). Pose nova é só um nome: sem animação própria o cliente usa `poseFallback` (o rig não muda).
 `action` delega à ação do motor (dormir): o corpo chega ao lugar e `PlayerCommands.Act` assume. `untilFull` encerra quando a necessidade enche.
+**Onde se dorme** (#314, AD-260, `SleepPlace`): quem o motor põe para dormir em casa deita na peça de dormir, não na célula do último uso: a cama com lugar (`sleeps`: a de casal leva 2; sem o campo, o uso com `action` dormir leva 1), senão a peça de cochilar (`sleeps` no sofá e na poltrona). Quem o sono abaixo de `NeedCritical.below.sleep` pega sentado nela fica (o cliente recebe `usingObject`/`usingUse` do assento: sentado). A ocupação horária e a mobília que muda (`HomeCommands.Apply`) reacomodam.
 
 ## Usar um objeto (`ObjectUsage`)
 1. **Valida**: peça com lugar na planta, mesmo andar, livre (`occupies`), despensa tem o que gasta. Recusa é 409 e o mundo não muda.
@@ -91,7 +92,7 @@ Com corpo conduzido o passo acelerado (pulo, admin `step`/`advance`, "parado") n
 ## Rodada 12: o casal vive sozinho (AD-247, #275)
 Mesmo caminho para o parceiro e o corpo livre: `CriticalNeeds.FreeWill` vale sempre para quem ninguém conduz e `OnWake` (crítico, o que procura abaixo de `seek`, a conta, a fila) roda para ele em casa quando a decisão é à toa, comer ou dormir; só o livro de avisos e a cama por uso ficam com o corpo do jogador (o parceiro deita pela rotina). `HomeLife.NextWakeMs` acorda os dois no cruzamento. Dormindo, só acorda pelo que o dado de `seek` lista (bexiga, fome, sede, higiene); diversão e companhia esperam. Na hora de deitar (`bedtime`) quem está cansado não puxa conversa (`ShouldBeInBed`) nem serve diversão antes da cama.
 Passo do admin sem jogador: `SimulationHost.Plan` subdivide a hora (`Players.Time.AcceleratedStepMs`) também em mundo com `HomeLife.Catalog` (casa com vida), sem corpo; o mundo sem casa com vida segue de 1 h (custo por NPC-tick igual).
-Cama premium: `ObjectUse.NightFloorMs` fixa a noite na taxa-base (7,2 h); o extra da cama paga o momento `good-bed` (`MomentTrigger.MinBed`).
+Cama premium: `ObjectUse.NightFloorMs` fixa a noite na taxa-base (7,2 h); o extra da cama paga o momento `good-bed` (`MomentTrigger.MinBed`). **Curva da noite** (#288, AD-262): `SleepNightHours` (período, pares `[pontos que faltam, horas]`, crescentes, de `[0,0]`) dá as horas da noite; a taxa ao deitar é o que falta ÷ essas horas (sandbox: 50 pontos = 7,5 h, 100 = 9,5 h; a taxa linear dava 5,6 h e 11 h). `NightFloorMs`, `BedLine`, `NextBedCheckMs` e `PlannedMinutes` leem a mesma curva; sem ela, `SleepRecoverPerHour` linear.
 
 Playtest 11 (#275): `NeedCritical.leisure` (dado: `fun` e `social` a 30): o corpo conduzido com livre-arbítrio, à toa e fora da hora de deitar, procura diversão e companhia antes do fundo do poço (no salto de admin o conduzido ficava a 2% de companhia); não acorda a noite (fora de `seek`). O uso que o corpo está fazendo numa peça não volta como oferta (a "Fila" repetia o banho em curso).
 

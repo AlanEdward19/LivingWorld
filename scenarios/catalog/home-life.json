@@ -125,6 +125,7 @@
     {
      "id": "sleep",
      "name": "Dormir",
+     "sleeps": 2,
      "durationMin": 480,
      "effects": [],
      "action": 1,
@@ -142,7 +143,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -169,7 +170,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -250,6 +251,7 @@
     {
      "id": "sleep",
      "name": "Dormir",
+     "sleeps": 2,
      "durationMin": 480,
      "effects": [],
      "action": 1,
@@ -267,7 +269,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -294,7 +296,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -595,6 +597,7 @@
     {
      "id": "relax",
      "name": "Sentar e relaxar",
+     "sleeps": 1,
      "durationMin": 20,
      "effects": [
       {

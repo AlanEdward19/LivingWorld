@@ -255,7 +255,7 @@ public static class ObjectUsage
         // #271: dormir recupera aos poucos e acaba descansado (não nos 480 min do catálogo): o rótulo diz o que falta para descansar, no teto do catálogo de ações
         if (use.Action == (int)ActionType.Sleep && npc.SleepRecoverPerHour > 0 && HomeLife.Value(world, npc, "sleep", world.CurrentDate.TotalMilliseconds) is { } sleep
             && ObjectUse.RestedLevel(world, npc) - sleep is > 0 and var missing)
-            return (int)Math.Clamp(Math.Ceiling(missing / npc.SleepRecoverPerHour * 60.0), 1, Math.Max(use.DurationMin, 10 * 60));
+            return (int)Math.Clamp(Math.Ceiling(ObjectUse.SleepHours(world, npc, missing) * 60.0), 1, Math.Max(use.DurationMin, 10 * 60)); // #288: as horas da curva da noite
         return (int)Math.Max(1, (DurationMs(world, npc, use, world.CurrentDate.TotalMilliseconds) + MinuteMs - 1) / MinuteMs);
     }
 
