@@ -23,11 +23,6 @@ var sky := {"dim": 0.0, "tint": Color(1, 1, 1)} ## céu encoberto e cor da luz p
 var hours_per_day := 24.0 ## vem de GET /world/calendar
 var days_per_month := 30
 var months_per_year := 12
-var ambient_tint := Color(1, 1, 1) ## #327: o estilo toon tinge a luz ambiente (a sombra com cor da paleta); branco = como sempre
-var ambient_gain := 1.0
-var sun_gain := 1.0 ## #327: no toon a face iluminada recebe a luz inteira (sem o cosseno): o sol desce pela altura dele (o chão de
-## manhã fica escuro como no Lambert, não branco)
-var sun_by_height := false
 var _tick := 0.0
 var _ticks_per_second := 1.0
 var _paused := true
@@ -158,14 +153,12 @@ func _apply() -> void:
 		sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.62, 0.35), warm)
 		sun.light_energy = (0.35 + 0.65 * clampf(elevation, 0.0, 1.0)) * (1.0 - float(sky.dim))
 		sun.light_color *= Color(sky.tint)
-	if sun_by_height:
-		sun.light_energy *= sun_gain * maxf(sin(-sun.rotation.x), 0.2) # o que o chão receberia no Lambert
 	environment.background_color = Color("101c36").lerp(Color("a9c7d8"), light)
 	if light > 0.0 and light < 0.6:
 		environment.background_color = environment.background_color.lerp(Color("e9a56d"), (1.0 - light / 0.6) * 0.45)
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
-	environment.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.78, 0.82, 0.9), light) * ambient_tint
-	environment.ambient_light_energy = (0.55 + 0.1 * light) * ambient_gain
+	environment.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.78, 0.82, 0.9), light)
+	environment.ambient_light_energy = 0.55 + 0.1 * light
 	if window_material != null:
 		window_material.emission_energy_multiplier = (1.0 - light) * 1.3
 	if lamp_material != null:

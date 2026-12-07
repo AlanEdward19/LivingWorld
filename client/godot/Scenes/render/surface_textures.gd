@@ -137,36 +137,3 @@ static func apply(material: StandardMaterial3D, kind: String, scale: float, worl
 	material.uv1_world_triplanar = world
 	material.uv1_scale = Vector3(scale, scale, scale)
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-
-
-static var _toon_cache: Dictionary = {}
-
-
-## #327: a versão chapada da textura para o estilo toon: o ruído e o veio encolhem para `keep` do contraste em volta da média
-## (cor quase lisa com ruído leve) e o que é bem mais escuro que a média (emenda da tábua, rejunte) fica como traço. Null se a
-## textura não é uma destas. Gerada uma vez por tipo e por `keep`.
-static func toon(tex: Texture2D, keep: float) -> Texture2D:
-	var kind := ""
-	for k in _cache:
-		if _cache[k] == tex:
-			kind = k
-	if kind == "":
-		return null
-	var key := "%s/%.2f" % [kind, keep]
-	if _toon_cache.has(key):
-		return _toon_cache[key]
-	var image := image_of(kind)
-	var data := image.get_data()
-	var total := 0
-	for v in data:
-		total += v
-	var mean := float(total) / data.size()
-	var line := mean - 0.12 * 255.0 # mais escuro que isto é emenda ou rejunte
-	for i in data.size():
-		var v := float(data[i])
-		data[i] = int(clampf(v if v < line else mean + (v - mean) * keep, 0.0, 255.0))
-	var flat := Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_L8, data)
-	flat.generate_mipmaps()
-	var out := ImageTexture.create_from_image(flat)
-	_toon_cache[key] = out
-	return out

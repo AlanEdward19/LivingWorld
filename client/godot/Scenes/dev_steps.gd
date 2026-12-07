@@ -718,12 +718,7 @@ static func run(app: Node, steps: Array) -> void:
 							if not material.has_meta("tex"):
 								material.set_meta("tex", material.albedo_texture)
 							material.albedo_texture = material.get_meta("tex") if look_on else null
-					"toon": # #327: `look:toon=1|0` liga/desliga o estilo cel shading inteiro (paleta pelo período do mundo)
-						app.toon.set_enabled(look_on, app.period_id)
-						await app.get_tree().process_frame # o que entrou na árvore no meio converte no quadro seguinte
-					"outline": # #327: `look:outline=post|hull|off` (0 = off) troca o contorno do toon, para medir o custo de cada um com `fps`
-						app.toon.set_outline("off" if arg.get_slice("=", 1) == "0" else arg.get_slice("=", 1))
-				print("look: ", arg, (" | toon=%s contorno=%s materiais=%d" % [app.toon.enabled, app.toon.outline, app.toon.converted_count()]) if arg.begins_with("toon") or arg.begins_with("outline") else "")
+				print("look: ", arg)
 			"places": # #269: os nomes dos prédios como o cliente os rotula (o que `clickgo:place=` procura) e a casa do corpo conduzido
 				var names: Array = []
 				for bid in app.store.buildings:

@@ -33,7 +33,6 @@ const CameraRig := preload("res://Scenes/camera_rig.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
-const ToonStyle := preload("res://Scenes/render/toon_style.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
 const FirstSteps := preload("res://Scenes/first_steps.gd")
@@ -555,11 +554,6 @@ static func build_scene(app) -> void:
 	app.day_cycle = DayCycle.new()
 	app.add_child(app.day_cycle)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
-	app.toon = ToonStyle.new() # #327: cel shading em avaliação, desligado até o dono decidir (`look:toon=1`)
-	app.toon.name = "ToonStyle"
-	app.toon.environment = app._environment
-	app.toon.day_cycle = app.day_cycle
-	app.add_child(app.toon)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 
 
