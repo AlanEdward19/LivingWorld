@@ -16,7 +16,10 @@ public sealed record ConversationStartResponse(string Decision, long? SessionId)
 
 public sealed record ConversationSendRequest(long SessionId, string Message);
 
-public sealed record ConversationSendResponse(string Dialogue, string Emotion, string Intent, IReadOnlyList<string> ProposedActions);
+/// <summary>#303: <c>source</c> diz quem respondeu (<c>claude</c>, <c>rules</c>...), <c>fallback</c> por que caiu na reserva (<c>none</c>,
+/// <c>no-key</c>, <c>budget</c>, <c>timeout</c>, <c>error</c>, <c>invalid</c>) e <c>ended</c> se o motor fechou a conversa pela proposta validada.</summary>
+public sealed record ConversationSendResponse(
+    string Dialogue, string Emotion, string Intent, IReadOnlyList<string> ProposedActions, string Source, string Fallback, bool Ended);
 
 public sealed record ConversationEndRequest(long SessionId);
 
@@ -27,20 +30,17 @@ public sealed record ConversationEndResponse(string Result);
 /// request/response e os 404/409 que a spec pede.</summary>
 public static class ConversationEndpoints
 {
-    // ponytail: expiração e allowed-intents/actions reais (AllowedActionsContext(npc,ctx)) ainda
-    // não estão implementados. Lista vazia de ações é a opção mais restritiva (nenhuma ação de
-    // mundo liberada por padrão) até uma implementação futura definir a fonte real; intents são
-    // só o vocabulário mínimo do fallback.
+    // #303: intenções e ações permitidas vêm do estado do NPC (ConversationProposals), não de lista fixa.
     internal const long ExpireAfterTicks = 100;
-    private static readonly string[] AllowedIntents = ["greet", "ask", "farewell"];
-    private static readonly string[] AllowedActions = [];
 
     internal static readonly NeedsRules NeedsRules = ScenarioRunner.DefaultNeedsRules;
 
     // Sleep é a única ação declarada Forbidden: não dá para acordar alguém para conversar. Mesmas regras da interação do jogador.
     internal static readonly LlmRules ConversationLlmRules = ConversationAvailabilityPolicy.PlayerRules;
 
-    public static void MapConversationEndpoints(this WebApplication app, WorldHost host, ConversationSessionStore sessions, ConversationOrchestrator orchestrator)
+    public static void MapConversationEndpoints(
+        this WebApplication app, WorldHost host, ConversationSessionStore sessions, ConversationOrchestrator orchestrator,
+        object? worldGate = null, string providerName = "rules")
     {
         app.MapPost("/conversations/start", (ConversationStartRequest request) =>
         {
@@ -70,9 +70,20 @@ public static class ConversationEndpoints
             if (!session.IsActive) return Results.Conflict("session-ended");
 
             var ctx = NewRequestScopedTickContext(world);
-            var turn = await orchestrator.SendMessageAsync(world, npc, session, request.Message, AllowedIntents, AllowedActions, ctx);
+            IReadOnlyList<string> intents, actions;
+            lock (worldGate ?? new object())
+            {
+                intents = ConversationProposals.IntentsFor(world, npc);
+                actions = ConversationProposals.ActionsFor(world, npc);
+            }
 
-            return Results.Ok(new ConversationSendResponse(turn.Dialogue, turn.Emotion, turn.Intent, turn.ProposedActions));
+            var turn = await orchestrator.SendMessageAsync(world, npc, session, request.Message, intents, actions, ctx, worldGate);
+            string source = turn.Fallback == LlmFallbackReason.None ? providerName : "rules";
+            if (turn.Fallback != LlmFallbackReason.None)
+                app.Logger.LogInformation("LLM: conversa {Session} caiu nas regras ({Reason})", session.SessionId, turn.Fallback);
+
+            return Results.Ok(new ConversationSendResponse(
+                turn.Dialogue, turn.Emotion, turn.Intent, turn.ProposedActions, source, FallbackCode(turn.Fallback), turn.Ended));
         });
 
         app.MapPost("/conversations/end", (ConversationEndRequest request) =>
@@ -81,6 +92,17 @@ public static class ConversationEndpoints
             return result == EndConversationResult.Ok ? Results.Ok(new ConversationEndResponse("Ok")) : Results.NotFound();
         });
     }
+
+    /// <summary>O motivo da reserva em código curto para o cliente (nunca a mensagem da exceção).</summary>
+    internal static string FallbackCode(LlmFallbackReason reason) => reason switch
+    {
+        LlmFallbackReason.None => "none",
+        LlmFallbackReason.NoKey => "no-key",
+        LlmFallbackReason.Budget => "budget",
+        LlmFallbackReason.Timeout => "timeout",
+        LlmFallbackReason.Invalid => "invalid",
+        _ => "error",
+    };
 
     private static Npc? FindNpc(WorldState world, long id)
     {

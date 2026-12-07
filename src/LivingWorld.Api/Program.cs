@@ -1,4 +1,3 @@
-using LivingWorld.AI;
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Authoring;
 using LivingWorld.Api.Conversation;
@@ -16,7 +15,6 @@ using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.Watchlist;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
@@ -32,6 +30,8 @@ using LivingWorld.Simulation.Scenarios;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+// #303: o segredo local do usuário (dotnet user-secrets, fora do repositório) vale em qualquer ambiente, não só em Development.
+builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
 
 // Documento OpenAPI (/openapi/v1.json) — contrato para clientes externos (Godot).
 // ADR-0050 (AD-197b): contrato v2, campos de tempo em milissegundos (LivingWorld.Api.Realtime.WireMillis); o v1 não é mantido.
@@ -237,25 +237,19 @@ app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Obse
     return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
 });
 
-// LLM_PROVIDER escolhe o provider de diálogo. Sem valor (o jogo local, sem chave de LLM): "rules" (#237), o NPC responde por
-// regra a partir do estado do motor. "fake" é o eco determinístico de testes/gate; "ollama" é a LLM de verdade.
-ILlmProvider llmProvider = builder.Configuration["LLM_PROVIDER"] switch
-{
-    "ollama" => new OllamaLlmProvider(new HttpClient(LivingWorld.AI.EgressGuard.Handler())),
-    "null" => new NullLlmProvider(),
-    "fake" => new FakeLlmProvider(),
-    _ => new RuleBasedLlmProvider(),
-};
-
+// LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
+// motor. "claude" fala pela API da Anthropic (chave só em ANTHROPIC_API_KEY ou user-secrets) com reserva nas regras; "fake" é o eco
+// determinístico de testes/gate; "ollama" a LLM local.
+var llm = LlmProviderFactory.Create(app.Configuration, app.Logger);
 var effects = new ConversationEffectsApplier();
 var orchestrator = new ConversationOrchestrator(
-    sessions, effects, llmProvider,
+    sessions, effects, llm.Provider,
     // União do vocabulário original (FakeLlmProvider) com o enum do schema Ollama — superset
     // nunca deixa passar uma emoção inválida, só evita rejeitar toda resposta real do Ollama
     // por causa de um vocabulário pensado só para o fake.
-    knownEmotions: ["neutral", "concerned", "happy", "annoyed", "curious", "afraid", "friendly", "angry", "sad", "suspicious"],
-    budgetPerInteraction: TimeSpan.FromSeconds(5));
-app.MapConversationEndpoints(worldHost, sessions, orchestrator);
+    knownEmotions: LlmProviderFactory.KnownEmotions,
+    budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name);
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints();

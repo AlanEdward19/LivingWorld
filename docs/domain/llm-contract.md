@@ -68,11 +68,23 @@ A LLM ocupa exatamente um passo, e é o único que pode falhar sem parar o mundo
 
 Obrigatório em todo caminho. Provider fora do ar, timeout, ou saída que não valida →
 resposta determinística do motor. A experiência degrada; a simulação nunca trava.
+Com o Claude (#303), a reserva é o provedor de **regras**, pelo mesmo funil (validação e efeitos);
+a resposta diz `source` e `fallback` (`no-key`, `budget`, `timeout`, `error`, `invalid`).
 
 ## Orçamento
 
 Latência e custo são orçados **por interação** — o jogador espera uma resposta, não um
 lote. Resumo de memória é o oposto: roda **em lote e fora do caminho crítico**.
+No Claude: teto de tokens por resposta, por conversa e por dia, tempo máximo por chamada, sem retentativa.
+
+## Conversa pelo Claude (#303, [ADR-0057](../adr/ADR-0057-conversa-com-npc-pelo-claude.md))
+
+Liga com `LLM_PROVIDER=claude` e a chave em `ANTHROPIC_API_KEY` (ou `dotnet user-secrets set Anthropic:ApiKey ...`
+no projeto da API). Padrão `claude-haiku-5-5`. O contexto vem do estado do motor: necessidade que aperta, humor do
+catálogo, doença sentida (nunca o nome), atividade, casa, hora, laço/afeto/confiança com quem fala, crenças, memórias e
+o fio da conversa. As regras do papel são o prefixo com cache; o estado vem depois. Intenção de lista fechada e uma
+ação, `end_conversation`, que o motor aplica fechando a sessão; o que o estado não permite (convidar sem casa, dar
+ouro) rejeita a resposta inteira.
 
 ## Ver também
 - [npc.md](npc.md) — o que da ficha entra no contexto

@@ -126,6 +126,31 @@ func test_shapes_are_frozen_and_checked() -> void:
 	eq(ApiClient.ShapeValidator.validate({"decision": "RejectedBusy", "sessionId": null}, start_shape), [])
 	check(not ApiClient.ShapeValidator.validate({"sessionId": 1}, start_shape).is_empty(), "sem decision reprova")
 	check(not ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": 3, "proposedActions": []}, send_shape).is_empty(), "intent não-string reprova")
+	eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false}, send_shape), [], "#303: fonte, reserva e fim")
+
+
+## #303: a resposta que veio das regras (sem chave, tempo, orçamento) mostra o porquê; a do Claude não mostra nada.
+func test_fallback_reply_says_why_and_the_engine_can_end_the_conversation() -> void:
+	var transport := _accepting()
+	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Bom dia!", "emotion": "friendly", "intent": "greet", "proposedActions": [], "source": "rules", "fallback": "no-key", "ended": false}})
+	var window := _window(transport)
+	await window.start(7, "Ana")
+	await window.send("Oi")
+	eq(window.lines[1].text, "Bom dia!", "a conversa segue com a regra")
+	check("sem chave" in window.status_text, "aviso discreto do porquê: " + window.status_text)
+
+	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Oi, tudo bem?", "emotion": "friendly", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false}})
+	await window.send("Tudo")
+	eq(window.status_text, "", "resposta da LLM sem aviso")
+
+	var warnings: Array = []
+	window.warning.connect(func(text: String): warnings.append(text))
+	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Preciso ir, até logo.", "emotion": "neutral", "intent": "farewell", "proposedActions": ["end_conversation"], "source": "claude", "fallback": "none", "ended": true}})
+	await window.send("Fica mais?")
+	eq(window.is_open, false, "o motor fechou a sessão: a janela fecha")
+	check(warnings.size() == 1 and "Preciso ir" in warnings[0], "a última fala não some: " + str(warnings))
+	eq(transport.count_calls("POST /conversations/end"), 0, "o motor já encerrou: o cliente não pede de novo")
+	window.free()
 
 
 ## #237: o painel de conversa do modo jogador: histórico inteiro (rola até a última fala) e a dica de teclas fora do caminho.
@@ -234,7 +259,7 @@ func test_emotion_is_shown_with_portuguese_name_and_colour() -> void:
 
 func test_reply_deadline_is_the_server_budget_plus_margin() -> void:
 	var window := _window(_accepting())
-	eq(window._deadline.wait_time, 8.0, "5 s do servidor + margem")
+	eq(window._deadline.wait_time, 10.0, "#303: até 7 s do servidor com o Claude (6 s de chamada + 1 s de reserva) + margem")
 	check(window._deadline.one_shot, "prazo único")
 	window.free()
 
