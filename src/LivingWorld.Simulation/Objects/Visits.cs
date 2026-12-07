@@ -270,7 +270,7 @@ public static class Visits
         {
             case "walk":
                 if (world.FindBuilding(new BuildingId(state.Building)) is not { } target || PlayerGround.DoorOf(target) is not { } door) { Finish(world, ctx, npc, state); return; }
-                if (!Hop(world, ctx, npc, door.Doorstep)) { state.UntilMs = now; Hold(npc, state, now); Schedule(ctx, npc, state, now + HopMs(world)); return; }
+                if (!Hop(world, ctx, npc, door.Doorstep, state.UntilMs)) { state.UntilMs = now; Hold(npc, state, now); Schedule(ctx, npc, state, now + HopMs(world)); return; }
                 Arrived(world, ctx, npc, state, rules, door);
                 return;
             case "ring":
@@ -288,7 +288,7 @@ public static class Visits
                 Leave(world, ctx, npc, state, rules);
                 return;
             default: // leave
-                if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back || Hop(world, ctx, npc, back.Doorstep)) { Finish(world, ctx, npc, state); return; }
+                if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back || Hop(world, ctx, npc, back.Doorstep, state.UntilMs)) { Finish(world, ctx, npc, state); return; }
                 state.UntilMs = now;
                 Hold(npc, state, now);
                 Schedule(ctx, npc, state, now + HopMs(world));
@@ -296,15 +296,17 @@ public static class Visits
         }
     }
 
-    /// <summary>Um passo (uma célula) pela rota do chão até <paramref name="goal"/>; sem rota, chega (nunca fica preso). Verdadeiro ao chegar.</summary>
-    private static bool Hop(WorldState world, TickContext ctx, Npc npc, CellCoord goal)
+    /// <summary>O trecho da rota do chão até <paramref name="goal"/> que cabe no tempo desde o último passo (<paramref name="sinceMs"/>), uma célula a cada <see cref="HopMs"/>, ao menos uma;
+    /// sem rota, chega (nunca fica preso). Verdadeiro ao chegar. #302: o passo acelerado (5 min) dava uma célula por passo: a visita de doze células levava uma hora de caminhada.</summary>
+    private static bool Hop(WorldState world, TickContext ctx, Npc npc, CellCoord goal, long sinceMs)
     {
         var here = npc.CurrentLocation;
         if (here == goal) return true;
         var route = PlayerWalk.Route(world, npc, 0, here, goal, c => PlayerGround.At(world, c));
         if (route is not { Count: > 0 }) { npc.MoveTo(goal, ctx.CurrentTick); return true; }
-        npc.MoveTo(route[0], ctx.CurrentTick);
-        return route.Count == 1;
+        long cells = Math.Clamp((world.CurrentDate.TotalMilliseconds - sinceMs) / HopMs(world), 1, route.Count);
+        npc.MoveTo(route[(int)cells - 1], ctx.CurrentTick);
+        return cells == route.Count;
     }
 
     private static void Arrived(WorldState world, TickContext ctx, Npc npc, VisitState state, VisitRules rules, (CellCoord Door, CellCoord Doorstep) door)

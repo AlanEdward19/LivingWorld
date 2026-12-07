@@ -68,7 +68,7 @@ public class Playtest15Tests
     [InlineData(281UL)]
     public void The_couple_eats_breakfast_and_dinner_at_the_usual_hours_and_not_in_the_middle_of_the_night(ulong seed)
     {
-        var diary = Diary(Couple(body: false, startHour: 5, seed: seed), 72); // #280: a semente 277 acordava descansada às 03:00 e o ioiô Dormir/Parado até as 06:00 levava a um lanche; agora ela dormita deitada (DayPlan.wake)
+        var diary = Diary(Couple(body: false, startHour: 5, seed: seed, root => SandboxFixtures.WithoutBedCuddle(root)), 72); // #302: sem o abraço na cama das 21 h (#318), que devolve o sono e põe o casal de pé para cear às 22:30 (a semente 280 só passava porque o vizinho levava uma hora para passar à porta e mudava o dia do casal); #280: a semente 277 acordava descansada às 03:00 e o ioiô Dormir/Parado até as 06:00 levava a um lanche; agora ela dormita deitada (DayPlan.wake)
         foreach (long day in new[] { 1L, 2L })
         {
             var today = diary.Where(e => e.Ms / (24L * WorldMillis.PerHour) == day).ToList();

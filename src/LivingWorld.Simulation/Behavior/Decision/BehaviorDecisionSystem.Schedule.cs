@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
@@ -381,11 +382,13 @@ public sealed partial class BehaviorDecisionSystem
         long hour = date.TotalHours;
         var routine = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour); // #285: o horário do cargo no local é a rotina
 
-        if (routine != ActionType.Work
-            && WorkDestinationOf(world, npc) is { } workplace
-            && LeadHoursTo(world, npc, workplace) is > 0 and var workLead
-            && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
-            return ActionType.Work;
+        if (routine != ActionType.Work && WorkDestinationOf(world, npc) is { } workplace)
+        {
+            if (LeadHoursTo(world, npc, workplace) is > 0 and var workLead
+                && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
+                return ActionType.Work;
+            if (WaitsAtPost(world, npc, catalog, profession, stage, hour, workplace)) return ActionType.Work;
+        }
 
         if (routine != ActionType.Sleep && routine != ActionType.Work
             && SleepDestinationOf(world, npc) is { } bed
@@ -394,6 +397,20 @@ public sealed partial class BehaviorDecisionSystem
             return ActionType.Sleep;
 
         return routine;
+    }
+
+    /// <summary>#302: quem saiu cedo para o turno (a ida conta em horas inteiras: o trajeto de minutos sai uma hora antes, duas na chuva) e já está no posto espera o turno lá. Sem isto a rotina da hora
+    /// (ócio, sono) o mandava de volta e a hora de sair o punha a caminho de novo, num vaivém de até duas horas por dia. Espera quando o turno começa antes de quanto a volta e a nova ida custariam:
+    /// as horas da ida de casa (a mesma conta que o fez sair). Só olha a ida quando o próximo trecho da rotina é trabalho. Só no passo fino: no de hora cheia a viagem dura as horas da ida (chega na hora do turno)
+    /// e o mundo segue byte a byte.</summary>
+    private static bool WaitsAtPost(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long hour, CellCoord workplace)
+    {
+        if (!world.FineTime || workplace != npc.CurrentLocation || !(npc.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work)) return false;
+        int until = LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, catalog, profession, stage, hour);
+        if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + until) != ActionType.Work) return false;
+        if (until <= 1) return true;
+        var home = RestPlaceResolver.Resolve(world, npc).Location;
+        return home != workplace && until <= Mobility.TravelTicks(world, npc, home, workplace, BodyMechanic.MovementCostMultiplier(world, npc));
     }
 
     /// <summary>Horas de deslocamento até onde <paramref name="action"/> acontece (trabalho ou cama);
