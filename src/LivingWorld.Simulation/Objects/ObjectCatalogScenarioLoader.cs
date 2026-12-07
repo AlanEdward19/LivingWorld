@@ -90,7 +90,16 @@ public static class ObjectCatalogScenarioLoader
             if (!seen.IsSuccess) return Fail(seen.Error!);
         }
 
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needs.Value, social.Value, moods.Value, careers.Value, home.Value));
+        var needCatalog = needs.Value;
+        if (root["Spoilage"] is { } spoilageNode) // #322: a comida que estraga (depois dos objetos: a geladeira e o recurso precisam existir)
+        {
+            var spoilage = SpoilageLoader.Parse(spoilageNode, objects, id => needCatalog?.Symptoms?.Cause(id) is { Need: null });
+            if (!spoilage.IsSuccess) return Fail(spoilage.Error!);
+            if (needCatalog is null) return Fail("Spoilage: precisa do bloco Needs (a fome decide comer o passado)");
+            needCatalog = needCatalog with { Spoilage = spoilage.Value };
+        }
+
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value));
     }
 
     /// <summary>#226: o bloco opcional <c>Rooms</c> ({kinds:[{id,uses:[ActionType],weight,minCells}], plans:{"default"|id[@up]:[ids]}}): os tipos de cômodo e o

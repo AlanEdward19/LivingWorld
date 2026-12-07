@@ -367,7 +367,7 @@ public sealed partial class BehaviorDecisionSystem
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
             long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);
             var provisioning = world.NeedsRules.Provisioning;
-            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= household.Stock.GetValueOrDefault(resource);
+            if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
             if (quantity <= 0) { if (isFood) tally.FoodTargetMet++; continue; }
             if (isFood) tally.FoodWantedUnits += quantity;
             // AD-182 (08c item 148): na carestia o vendedor reparte: cada compra leva no máximo a ração de poucos dias da casa
@@ -421,6 +421,7 @@ public sealed partial class BehaviorDecisionSystem
             household.Deposit(resource, quantity);
             bought = true;
             NoteTrade(world, npc, market, resource, quantity, price.Amount);
+            LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca da compra tem validade; a compra entra na conta da casa
         }
 
         if (!bought) tally.AttemptsNothingBought++;

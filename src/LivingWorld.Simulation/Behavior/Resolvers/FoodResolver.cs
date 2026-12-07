@@ -19,7 +19,7 @@ public static class FoodResolver
             int bestLevel = rawLevel;
             foreach (var descriptor in objects.Objects)
             {
-                if (descriptor.ResourceId is not int id || id == food.Id || household.Stock.GetValueOrDefault(new ResourceType(id)) < 1) continue;
+                if (descriptor.ResourceId is not int id || id == food.Id || Objects.FoodSpoilage.UsableStock(world, household, id, world.CurrentDate.TotalMilliseconds) < 1) continue; // #322: a refeição estragada não conta
                 int level = Objects.ObjectUse.ConsumeLevel(world, new ResourceType(id), LivingWorld.Domain.Objects.ObjectEffectTargets.Hunger);
                 if (descriptor.Effects?.Any(e => e.Target == LivingWorld.Domain.Objects.ObjectEffectTargets.Hunger) != true || level <= bestLevel) continue;
                 best = new ResourceType(id);

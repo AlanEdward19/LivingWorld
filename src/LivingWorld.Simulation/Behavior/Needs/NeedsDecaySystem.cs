@@ -47,6 +47,8 @@ public sealed class NeedsDecaySystem : ISimulationSystem
                 LivingWorld.Simulation.Objects.BodySymptoms.Hourly(world, ctx, npc, world.CurrentDate.TotalMilliseconds); // #320: episódios que acabam e o desmaio de quem passou da linha
             }
         }
+
+        LivingWorld.Simulation.Objects.FoodSpoilage.Hourly(world, world.CurrentDate.TotalMilliseconds); // #322: a geladeira, o estoque que caiu por fora e o lixo do que fede (sem o bloco, nada)
     }
 
     /// <summary>Sede em 0 pelo tempo que ela leva para ir de 100 a 0 mata (mesmo molde da fome, mas

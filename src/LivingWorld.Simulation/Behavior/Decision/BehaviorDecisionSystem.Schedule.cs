@@ -84,7 +84,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
 
-        long foodStock = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId));
+        long foodStock = LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, economy.FoodResourceId, world.CurrentDate.TotalMilliseconds); // #322: a lista de compras sabe o que estragou
         long waterStock = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
         // AD-148: com a banca de comida vazia há pouco, só a água pode levar ao mercado até a hora de voltar
         bool foodBlocked = FoodStallKnownEmpty(world, household, marketIndex);

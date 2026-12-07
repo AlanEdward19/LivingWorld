@@ -104,9 +104,14 @@ public static class ObjectUsage
     {
         if (use.Consumes is not { Count: > 0 } consumes) return null;
         var household = npc.Household is { } h ? world.FindHousehold(h) : null;
+        long now = world.CurrentDate.TotalMilliseconds;
         foreach (var c in consumes)
+        {
             if (household is null || household.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity)
                 return "falta o que gastar na despensa";
+            if (FoodSpoilage.Usable(world, npc, household, c.Resource, now) < c.Quantity) return "a comida da despensa estragou"; // #322: o que ela viu estragado não conta
+        }
+
         return null;
     }
 
@@ -219,8 +224,10 @@ public static class ObjectUsage
     private static Result<Unit> Arrive(WorldState world, TickContext ctx, Npc npc, UseTarget target, long now)
     {
         var use = target.Use;
-        if (Shortage(world, npc, use) is not null) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: falta o que gastar"); }
+        FoodSpoilage.Inspect(world, npc, use, now); // #322: olha e cheira antes: o que viu estragado vai ao lixo (a não ser que coma mesmo assim)
+        if (Shortage(world, npc, use) is { } missing) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); }
         Noise.FromUse(world, ctx, npc, target, now); // #281 (17c): o uso faz barulho, que pode acordar quem dorme na casa
+        FoodSpoilage.Take(world, ctx, npc, use, now); // #322: quais lotes ela come (o mais velho que aceita primeiro) e o risco de passar mal
         if (use.Consumes is { } consumes && npc.Household is { } h && world.FindHousehold(h) is { } household)
             foreach (var c in consumes)
             {
@@ -330,6 +337,7 @@ public static class ObjectUsage
         {
             household.Deposit(new ResourceType(p.Resource), p.Quantity);
             world.RecordResourceProduced(new ResourceType(p.Resource), p.Quantity);
+            FoodSpoilage.Produced(world, npc, p.Resource, p.Quantity, world.CurrentDate.TotalMilliseconds); // #322: a refeição nova tem validade (e herda o ingrediente estragado)
         }
     }
 
@@ -450,7 +458,7 @@ public static class ObjectUsage
                 if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
                 foreach (var use in uses)
                     if (use is { Action: null, Hidden: false } && (pressing || use.Consumes is not { Count: > 0 }) && use.Effects.Where(e => e.Need == def.Id && e.PerHour > 0).Sum(e => e.PerHour) is > 0 and var rate)
-                        options.Add((Math.Min(rate * use.DurationMin / 60.0, missing), i, use.Id));
+                        options.Add((Math.Min(rate * use.DurationMin / 60.0, missing) * FoodSpoilage.Priority(world, npc, use, now), i, use.Id)); // #322: a sobra que está passando vai antes
             }
 
             foreach (var option in options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece))
@@ -483,7 +491,7 @@ public static class ObjectUsage
                 if (use.UntilFull is { } full && full != needId && use.Consumes is { Count: > 0 }) continue; // #300: ninguém come uma refeição (gasta a comida, dura até a fome encher) porque está com sede: bebe água
                 double rate = use.Effects.Where(e => e.Need == needId && e.PerHour > 0).Sum(e => e.PerHour);
                 if (needId == "sleep" && use.Action == (int)ActionType.Sleep) rate = 1 + 4 * BedQuality.Of(catalog.Find(pieces[i].Id)); // dormir (a cama): o uso que delega à ação do motor; #273: a cama melhor pesa mais na escolha
-                if (rate > 0 && (use.Action is null || use.Action == (int)ActionType.Sleep)) options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)), i, use));
+                if (rate > 0 && (use.Action is null || use.Action == (int)ActionType.Sleep)) options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)) * FoodSpoilage.Priority(world, npc, use, now), i, use)); // #322: a sobra que está passando vai antes
             }
         }
 

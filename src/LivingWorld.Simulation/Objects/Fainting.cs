@@ -89,7 +89,7 @@ public static class Fainting
     }
 
     /// <summary>O corpo larga o que fazia onde está (o uso, a conversa, o "ir até", a ação do motor); a fila fica para depois.</summary>
-    private static void Drop(WorldState world, TickContext ctx, Npc npc, long now)
+    internal static void Drop(WorldState world, TickContext ctx, Npc npc, long now)
     {
         if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc);
         if (npc.BodyTask is { Action: PlayerGo.Action }) PlayerGo.Stop(world, npc);

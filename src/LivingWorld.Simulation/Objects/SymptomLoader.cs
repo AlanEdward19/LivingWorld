@@ -83,9 +83,22 @@ public static class SymptomLoader
             faint = parsed.Value;
         }
 
+        VomitRules? vomit = null;
+        if (o["vomit"] is { } vomitNode) // #322: vomitar com a náusea forte
+        {
+            string at = $"{Root}.vomit";
+            if (vomitNode is not JsonObject v || !Text(v["from"], out var from) || defs.All(x => x.Id != from)) return Fail($"{at}.from: sintoma de defs");
+            if (!Number(v["above"], out var above) || above is < 0 or >= 100) return Fail($"{at}.above: intensidade de 0 a 99");
+            if (!Number(v["perHour"], out var perHour) || perHour is < 0 or > 1) return Fail($"{at}.perHour: chance por hora de 0 a 1 (com a intensidade em 100)");
+            if (!Text(v["use"], out var use) || use.Length is 0 or > 40) return Fail($"{at}.use: id do uso (o vaso)");
+            var vomitTexts = Words(v["texts"], $"{at}.texts", ["vomited"], out var vomitError);
+            if (vomitError is not null) return Fail(vomitError);
+            vomit = new VomitRules(from, above, perHour, use, vomitTexts);
+        }
+
         var texts = Words(o["texts"], $"{Root}.texts", TextKeys, out var error);
         if (error is not null) return Fail(error);
-        return Result<SymptomRules?>.Ok(new SymptomRules(defs, causes, faint, texts));
+        return Result<SymptomRules?>.Ok(new SymptomRules(defs, causes, faint, texts, vomit));
     }
 
     private static Result<FaintRules?> ParseFaint(JsonNode node, List<SymptomDef> defs, List<SymptomCause> causes)
