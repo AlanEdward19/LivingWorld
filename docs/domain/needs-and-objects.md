@@ -18,9 +18,10 @@ taxa e limites, objeto com usos, ação que dura, fila); o que cada coisa é vem
   id (`hunger`, `thirst`, `sleep`, `social`); a ficha traz o nível de todas pelo mesmo instante em ms (`NpcInspectionDto.CatalogNeeds`, `NeedHint`).
 
 ## Objetos (`uses` no descritor)
-`{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], produces?:[{resource, quantity}], toggle?, pose?, poseFallback?, slot?:[x,z], facing?, action?, untilFull?, occupies?}`
+`{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], produces?:[{resource, quantity}], toggle?, pose?, poseFallback?, slot?:[x,z], facing?, action?, untilFull?, occupies?, sleeps?}`
 e `rooms?:[tipo]` no objeto (o chuveiro no banheiro). Pose nova é só um nome: sem animação própria o cliente usa `poseFallback` (o rig não muda).
 `action` delega à ação do motor (dormir): o corpo chega ao lugar e `PlayerCommands.Act` assume. `untilFull` encerra quando a necessidade enche.
+**Onde se dorme** (#314, AD-259, `SleepPlace`): quem o motor põe para dormir em casa deita na peça de dormir, não na célula do último uso: a cama com lugar (`sleeps`: a de casal leva 2; sem o campo, o uso com `action` dormir leva 1), senão a peça de cochilar (`sleeps` no sofá e na poltrona). Quem o sono abaixo de `NeedCritical.below.sleep` pega sentado nela fica (o cliente recebe `usingObject`/`usingUse` do assento: sentado). A ocupação horária e a mobília que muda (`HomeCommands.Apply`) reacomodam.
 
 ## Usar um objeto (`ObjectUsage`)
 1. **Valida**: peça com lugar na planta, mesmo andar, livre (`occupies`), despensa tem o que gasta. Recusa é 409 e o mundo não muda.

@@ -58,6 +58,12 @@ public class Playtest15Tests
     private static bool Ate(IEnumerable<Entry> day, string who, double from, double to) =>
         day.Any(e => e.Who == who && Meals.Contains(e.What) && HourOf(e.Ms) >= from && HourOf(e.Ms) < to);
 
+    /// <summary>Comeu entre 22:30 e a meia-noite e não foi deitar na hora seguinte. #314: a ceia de antes de deitar (`NeedCritical.bedtime.before`: fome abaixo de 80, come e deita) não é comer de madrugada;
+    /// dormindo na cama, no quarto (antes deitava no vaso, ao lado de todo barulho), o casal acorda menos de manhã, chega à noite menos cansado e deita (e ceia) depois das 22:30.</summary>
+    private static bool AteLateAwake(List<Entry> diary, IEnumerable<Entry> day, string who) =>
+        day.Any(e => e.Who == who && Meals.Contains(e.What) && HourOf(e.Ms) >= 22.5
+            && !diary.Any(s => s.Who == who && s.What == nameof(ActionType.Sleep) && s.Ms > e.Ms && s.Ms - e.Ms <= WorldMillis.PerHour));
+
     // --- 1. hábitos: refeição em horário de gente, não quando a barra cruza a linha ---
 
     [Theory]
@@ -76,7 +82,7 @@ public class Playtest15Tests
             {
                 Assert.True(Ate(today, who, 4.5, 10), $"{who} sem café da manhã no dia {day}");
                 Assert.True(Ate(today, who, 17.5, 21.75), $"{who} sem jantar no dia {day}");
-                Assert.False(Ate(today, who, 22.5, 24) || Ate(today, who, 0, 3.5), $"{who} comeu de madrugada no dia {day}"); // antes: jantava à 00:30
+                Assert.False(AteLateAwake(diary, today, who) || Ate(today, who, 0, 3.5), $"{who} comeu de madrugada no dia {day}"); // antes: jantava à 00:30
             }
         }
     }

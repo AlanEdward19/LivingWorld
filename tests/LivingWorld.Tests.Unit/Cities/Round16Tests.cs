@@ -97,6 +97,13 @@ public class Round16Tests
 
     internal static readonly Action<JsonObject> WithoutWake = Plan(plan => plan.Remove("wake"));
 
+    /// <summary>#314: sem o bloco `wake` e sem o barulho acordar ninguém (`noise.thresholdDb` 120): a medida da noite da cama, sem o cônjuge acordado lavando a louça ao lado do quarto.</summary>
+    internal static readonly Action<JsonObject> WithoutWakeOrNoise = Plan(plan =>
+    {
+        plan.Remove("wake");
+        plan["rhythm"]!["noise"]!["thresholdDb"] = 120;
+    });
+
     /// <summary>#281: o controle do ioiô. O ioiô de antes vinha da faixa de sono da rotina (mandava de volta à cama a cada 10 min); ela saiu, e agora só a cama sem histerese o recria: sem o bloco `wake` e com a linha em 100 e o teto
     /// (`neverAbove`) em 100, qualquer ponto abaixo do cheio manda deitar. O dado de hoje tem a histerese (`neverAbove` 72, `reBedBelow` 88), que é o que o teste protege.</summary>
     private static readonly Action<JsonObject> YoYoControl = Plan(plan =>

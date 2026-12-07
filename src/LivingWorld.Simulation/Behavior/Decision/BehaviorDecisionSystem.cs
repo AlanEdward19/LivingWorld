@@ -509,9 +509,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     /// <summary>AD-197c: no passo fino a ação começa no instante do tick (dentro da hora); de hora em hora, na hora cheia, como antes.</summary>
     private static void StartAction(WorldState world, Npc npc, ActionType action, long now, long nowMs, bool fine)
     {
-        if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0 && npc.CurrentAction != ActionType.Sleep) npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc)); // #273: a cama melhor recupera mais
+        bool lyingDown = action == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep;
+        if (lyingDown && npc.SleepRecoverPerHour > 0) npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc)); // #273: a cama melhor recupera mais
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
+        if (lyingDown && npc.ExtraNeeds is not null) LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc); // #314: deita na cama (ou cochila no sofá), não na célula do último uso
     }
 
     private static BrainMechanic.Felt FeltNow(WorldState world, Npc npc, long now) =>
