@@ -1189,6 +1189,20 @@
      ],
      "facing": 0,
      "untilFull": "bladder"
+    },
+    {
+     "id": "vomit",
+     "name": "Vomitar",
+     "durationMin": 4,
+     "effects": [
+      {"need": "thirst", "perHour": -150},
+      {"need": "hygiene", "perHour": -90}
+     ],
+     "pose": "toilet",
+     "poseFallback": "eat",
+     "slot": [0, 0.05],
+     "facing": 0,
+     "hidden": true
     }
    ],
    "footprint": [
@@ -1604,7 +1618,7 @@
    "chrono": {"traits": {"conscientiousness": -1, "impulsivity": 0.6, "extroversion": 0.4}, "spreadMin": 150, "drawMin": 40},
    "afterSunriseMin": 60, "fallbackSunriseHour": 6, "learnShare": 0.2, "maxLearnMin": 180, "maxCycleHours": 30, "reviewAfterAwakeMin": 600, "startWakeHour": 5.9, "minSleepHours": 4, "tripReturnMin": 90,
    "bed": {"line": 16, "darkPts": 4, "chronoPts": 10, "spousePts": 8, "habitPts": 14, "habitRampMin": 90, "customPts": 14, "custom": {"hour": 23, "spanMin": 150}, "needMarginMin": 30, "prepMin": 60, "neverAbove": 72, "awakePts": 25, "awakeFromMin": 900, "awakeRampMin": 240},
-   "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50},
+   "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50, "vomit": 50},
      "social": {"chat": 50, "joke": 56, "complain": 56, "argue": 68, "compliment": 46, "apologize": 46, "tv-together": 55, "eat-together": 48},
      "events": {"doorbell": {"db": 62, "name": "Campainha"}, "alarm": {"db": 50, "name": "Despertador"}, "door": {"db": 54, "name": "Porta"}, "car": {"db": 66, "name": "Carro"}},
      "continuous": ["watch", "shower", "bath", "wash", "tv-together"], "bands": 3}
@@ -1680,8 +1694,10 @@
    {"id": "dehydration", "need": "thirst", "below": 12, "peak": {"dizziness": 90, "weakness": 60, "nausea": 35, "pain": 30}},
    {"id": "starvation", "need": "hunger", "below": 8, "peak": {"weakness": 85, "dizziness": 45, "pain": 40}},
    {"id": "exhaustion", "need": "sleep", "below": 6, "peak": {"dizziness": 30, "weakness": 40, "pain": 25}},
-   {"id": "after-faint", "riseMin": 0, "holdMin": 10, "fallMin": 50, "peak": {"dizziness": 45, "weakness": 25}}
+   {"id": "after-faint", "riseMin": 0, "holdMin": 10, "fallMin": 50, "peak": {"dizziness": 45, "weakness": 25}},
+   {"id": "food-poisoning", "riseMin": 90, "holdMin": 360, "fallMin": 900, "peak": {"nausea": 85, "pain": 55, "weakness": 45, "fever": 45}}
   ],
+  "vomit": {"from": "nausea", "above": 60, "perHour": 0.5, "use": "vomit", "texts": {"vomited": "{who} passou mal e correu para o banheiro: vomitou."}},
   "faint": {
    "from": {"dizziness": 1, "weakness": 0.5}, "above": 60, "perHour": 0.8, "downMin": [1, 4], "after": "after-faint", "aidMin": 3, "repeatHours": 24, "repeatCount": 2,
    "texts": {"fainted": "{who} desmaiou.", "aided": "{by} correu para acudir {who}.", "again": "{who} desmaiou de novo hoje: precisa ver um médico (o bairro ainda não tem médico)."},
@@ -1689,6 +1705,24 @@
    "poses": {"fainted": "fallen", "aiding": "kneel"}
   },
   "texts": {"sickCall": "{who} avisou o trabalho que está doente e não vai hoje.", "rest": "{who} foi se deitar, não está bem: {use}.", "refuse": "{symptom}: sem vontade agora"}
+ },
+ "Spoilage": {
+  "items": [
+   {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 9},
+   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}}
+  ],
+  "storage": [{"object": "fridge", "kind": "fridge", "power": "light:on"}],
+  "states": {"passingAt": 0.75, "spoiledAt": 1.0, "obviousAt": 1.6},
+  "notice": {"base": 0.35, "traits": {"conscientiousness": 0.3}},
+  "sick": {"passing": 0.005, "spoiled": 0.6, "cause": "food-poisoning", "onsetMin": [60, 360]},
+  "desperate": {"hungerBelow": 12, "poorHungerBelow": 35},
+  "taintWear": 1.0,
+  "eatFirst": 3,
+  "texts": {
+   "threw": "{who} jogou fora {n} de {item}: estragou.",
+   "sick": "{who} comeu {item} estragada sem perceber e vai passar mal.",
+   "ateAnyway": "{who} comeu {item} estragada: não havia outra coisa em casa."
+  }
  },
  "NeedCritical": {
   "payBills": true,

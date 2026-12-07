@@ -300,6 +300,7 @@ public static partial class PlayerInteractions
         stall.CreditTreasury(price);
         home?.Deposit(resource, quantity);
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, stall, resource, quantity, price.Amount);
+        if (home is not null) LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca tem validade; a compra entra na conta da casa
         return Done(offer, "buy", quantity, price.Amount);
     }
 

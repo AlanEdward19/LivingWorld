@@ -1016,6 +1016,15 @@ public static class CareerWork
         return null;
     }
 
+    /// <summary>#322: o serviço <paramref name="useOrToggle"/> (o <c>light:on</c> da geladeira) está cortado na casa por conta atrasada?</summary>
+    public static bool ServiceCut(WorldState world, long household, string useOrToggle)
+    {
+        if (world.Careers is not { Bills.Count: > 0 } ledger || CatalogOf(world) is not { } catalog) return false;
+        foreach (var state in ledger.Bills)
+            if (state.Household == household && state.Cut && catalog.FindBill(state.Bill) is { } bill && bill.Blocks.Contains(useOrToggle)) return true;
+        return false;
+    }
+
     /// <summary>Paga a conta aberta (com a multa): a carteira de quem paga primeiro, depois a dos outros moradores em ordem de id; o valor vai ao tesouro da cidade. Paga, o serviço volta.</summary>
     public static Result<string> PayBill(WorldState world, TickContext ctx, Npc payer, string billId, long nowMs)
     {
@@ -1047,6 +1056,7 @@ public static class CareerWork
         state.Cut = false;
         Notify(world, ledger, catalog, nowMs, payer, "bill-paid", $"{bill.Name} paga: {total} saíram da carteira.", total, null);
         if (restored) Notify(world, ledger, catalog, nowMs, payer, "bill-restored", $"{bill.Name}: serviço religado.", 0, null);
+        if (restored) LivingWorld.Simulation.Objects.FoodSpoilage.Restorage(world, hid.Value, nowMs); // #322: a geladeira volta a gelar na hora em que a luz volta
         world.CareersChanged();
         return Result<string>.Ok($"{bill.Name} paga: {total}");
     }
@@ -1098,6 +1108,7 @@ public static class CareerWork
             {
                 state.Cut = true;
                 int dark = bill.Blocks.Contains(ObjectToggles.LightOn) ? CutLights(world, state.Household) : 0; // #271: a luz cortada apaga a casa (visível no interior), não só recusa ligar de novo
+                LivingWorld.Simulation.Objects.FoodSpoilage.Restorage(world, state.Household, nowMs); // #322: a geladeira para de gelar na hora do corte
                 Notify(world, ledger, catalog, nowMs, voice, "bill-cut", $"{bill.Name} cortada por falta de pagamento." + (dark > 0 ? $" {dark} luz(es) se apagaram." : ""), state.Open + state.Fee, "pay");
             }
         }

@@ -152,5 +152,6 @@ public static class BodySymptoms
         }
 
         Fainting.Hourly(world, ctx, npc, rules, ms);
+        Vomiting.Hourly(world, ctx, npc, rules, ms); // #322: a náusea forte leva ao vaso
     }
 }
