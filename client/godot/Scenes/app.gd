@@ -1094,9 +1094,13 @@ func _on_player_busy(action: String, seconds: float) -> void:
 		return
 	var scene := action != "" and (action.begins_with("use:") or action.begins_with("social:")) # inclui o "ir até" (o outro corpo já entra no quadro)
 	rig.set_scene_framing(scene, _actor_by_id(player_hud.busy.partner) if scene and action.begins_with("social:") else null) # #246: enquadra os corpos da cena
-	var motion := UseMotion.for_kind(action) # #315: cada uso da casa tem a animação própria do corpo (sentar, mexer a panela, digitar...)
+	var motion := UseMotion.for_kind(action, player_hud.busy.use_pose) # #315: cada uso da casa tem a animação própria do corpo (sentar, mexer a panela, digitar...)
 	node.set_use_motion(motion)
 	node.rest_yaw = deg_to_rad(player_hud.busy.facing) if motion != "" else NAN
+	if action in UseMotion.BODY_TASKS and motion != "": # #320: caído fica virado como estava; quem acode olha para quem caiu
+		var other := _actor_by_id(player_hud.busy.partner) if action == "aid" else null
+		var away: Vector3 = other.position - node.position if other != null else Vector3.ZERO
+		node.rest_yaw = atan2(away.x, away.z) if Vector2(away.x, away.z).length() > 0.01 else node.rotation.y
 	if action == "" or motion != "":
 		node.stop_gesture()
 	else:

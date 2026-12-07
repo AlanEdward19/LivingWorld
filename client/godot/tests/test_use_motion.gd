@@ -200,3 +200,71 @@ func test_arriving_at_the_chair_walks_in_turns_and_sits_then_stands_up() -> void
 	_settle(actor, 1.0)
 	check(actor._rig.sit_w < 0.05, "em pé de novo")
 	view.free()
+
+
+## #320: o corpo do motor (`body`: caído ou acudindo) com a pose dele.
+func _bodied(npc: int, cell: Vector2i, pose: String, with: int = -1) -> Dictionary:
+	var occupant := _occupant(npc, IDLE)
+	occupant["localCell"] = {"x": cell.x, "y": cell.y}
+	occupant["body"] = {"state": "fainted" if pose == "fallen" else "aiding", "label": "Desmaiado", "pose": pose, "with": with if with >= 0 else null}
+	return occupant
+
+
+func test_a_fainted_body_falls_on_the_floor_where_it_was_not_like_sleeping() -> void:
+	var chair: Dictionary = _catalog().filter(func(d): return d.id == "chair")[0]
+	var plain := _occupant(7, IDLE)
+	plain["localCell"] = {"x": 4, "y": 4}
+	var view := _view(chair, [plain])
+	var actor = view.occupant_nodes[7]
+	actor.position += Vector3(0.2, 0, -0.15) # andava dentro da célula
+	actor.rotation.y = 1.1
+	_settle(actor, 0.3)
+	var was: Vector3 = actor.position
+	view.set_occupants([_bodied(7, Vector2i(4, 4), "fallen")])
+	_settle(actor)
+	eq(actor.pose, "fallen", "a pose do motor")
+	check(actor.position.distance_to(was) < 0.01, "cai onde estava, sem saltar para o meio da célula (%s)" % str(actor.position - was))
+	check(absf(wrapf(actor.rotation.y - 1.1, -PI, PI)) < 0.05, "virado como vinha")
+	var spine: Vector3 = actor._body.basis.y.normalized()
+	check(absf(spine.y) < 0.2, "deitado (a coluna na horizontal)")
+	check(absf(actor._body.basis.z.normalized().y) < 0.97, "meio virado de lado, não de barriga para cima como quem dorme")
+	check(actor._body.position.y < 0.2, "no chão, não na altura da cama (%.3f)" % actor._body.position.y)
+	check(actor._zzz == null or not actor._zzz.visible, "desmaiado não ronca: sem o z de quem dorme")
+	check(actor._bed == null or not actor._bed.visible, "sem a cama do NPC")
+	check(actor._blink < 0.2, "olhos fechados")
+	check(not actor._legs[0].rotation.is_equal_approx(actor._legs[1].rotation), "uma perna dobrada, a outra esticada (largado)")
+	view.free()
+
+
+func test_who_aids_kneels_beside_the_fallen_facing_them() -> void:
+	var chair: Dictionary = _catalog().filter(func(d): return d.id == "chair")[0]
+	var fallen := _bodied(7, Vector2i(3, 4), "fallen")
+	var view := _view(chair, [fallen, _occupant(9, IDLE)])
+	var helper = view.occupant_nodes[9]
+	_settle(helper, 0.3)
+	view.set_occupants([fallen, _bodied(9, Vector2i(4, 4), "kneel", 7)])
+	check(helper.is_moving(), "corre para acudir (chega andando)")
+	_settle(helper, 1.5)
+	var down = view.occupant_nodes[7]
+	eq(helper.pose, "kneel", "a pose do motor")
+	var chest: Vector3 = down.transform * UseMotion.FALLEN_CHEST
+	var flat := Vector2(chest.x - helper.position.x, chest.z - helper.position.z)
+	check(absf(flat.length() - UseMotion.KNEEL_REACH * helper.scale.y) < 0.02, "ao lado do peito de quem caiu (%.3f)" % flat.length())
+	check(absf(wrapf(helper.rotation.y - atan2(flat.x, flat.y), -PI, PI)) < 0.05, "virado para quem caiu (`with`)")
+	var rig = helper._rig
+	check(absf(rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.03, "quadril baixo, de joelhos (%.3f)" % rig._pelvis.position.y)
+	for i in 2:
+		var knee: Vector3 = helper.to_local(rig._knees[i].global_position)
+		check(knee.y < 0.07, "o joelho %d no chão (%.3f)" % [i, knee.y])
+		var hand: Vector3 = helper.to_local(rig._hands[i].global_position)
+		check(hand.distance_to(rig._ik_target[i]) < 0.06, "a mão %d alcança o peito dele (falta %.3f)" % [i, hand.distance_to(rig._ik_target[i])])
+	check(helper._body.rotation.x > 0.5, "inclinado sobre ele")
+	view.free()
+
+
+func test_the_player_body_faints_and_aids_by_the_engine_task() -> void:
+	var busy := BodyBusy.new()
+	for pair in [["faint", "fallen"], ["aid", "kneel"]]:
+		busy.note_pose({"busy": {"action": pair[0], "totalMs": 60000, "remainingMs": 60000, "use": pair[0], "label": "x", "phase": "do", "pose": pair[1], "with": 3}}, 0.0, 1.0)
+		eq(UseMotion.for_kind(busy.kind(), busy.use_pose), pair[1], "%s: a pose da tarefa do corpo" % pair[0])
+	eq(UseMotion.for_kind("faint", "voar"), "", "pose que o cliente não desenha: sem animação própria")

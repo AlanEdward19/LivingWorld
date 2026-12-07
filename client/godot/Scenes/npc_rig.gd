@@ -47,6 +47,7 @@ var _duty := 0.6
 var sit_w := 0.0 ## #315: peso do assento (0 em pé .. 1 sentado): os pés vão ao lugar do assento e voltam ao chão sem estalo
 var _sit_on := false
 var _sit_foot := Vector2(Pose.ANKLE_H, 0.0) ## altura e avanço do tornozelo sentado (o último pedido, para o levantar)
+var _sit_toe := 0.0 ## #320: giro do pé no assento (rad): ajoelhado, o peito do pé deita no chão com os dedos para trás
 
 
 ## ---- ciclo de vida ----------------------------------------------------------------------------------------------------
@@ -296,9 +297,10 @@ func locomotion(a, dt: float, moving: bool) -> void:
 
 
 ## #315: sentado neste quadro: o tornozelo vai a `foot_y` (acima do chão) e `foot_z` à frente do quadril; o joelho dobra pelo IK.
-func seat(foot_y: float, foot_z: float) -> void:
+func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
 	_sit_on = true
 	_sit_foot = Vector2(foot_y, foot_z)
+	_sit_toe = toe
 
 
 func air(lift: float, tuck: float) -> void:
@@ -399,6 +401,7 @@ func finalize(a, lying: bool) -> void:
 		_knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço
 		var foot_pitch := -0.35 * (fp.y / _lift) * g if _lift > 0.0 else 0.0
+		foot_pitch += _sit_toe * sit_w
 		_ankles[i].basis = (sol.basis * _knees[i].basis).inverse() * Basis(Vector3.RIGHT, foot_pitch)
 
 

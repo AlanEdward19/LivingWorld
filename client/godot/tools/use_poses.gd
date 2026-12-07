@@ -79,11 +79,16 @@ func _occupant(npc: int, action: int, object_id: String, use_id: Variant) -> Dic
 	return occupant
 
 
-func _shot(view: Node3D, name: String, focus: Vector3) -> void:
+func _body(npc: int, cell: Vector2i, pose: String, with: int) -> Dictionary:
+	return {"npc": {"value": npc}, "floor": {"value": 0}, "localCell": {"x": cell.x, "y": cell.y}, "action": 5,
+		"body": {"state": "fainted" if pose == "fallen" else "aiding", "label": "", "pose": pose, "with": with if with >= 0 else null}}
+
+
+func _shot(view: Node3D, name: String, focus: Vector3, from: Vector3 = Vector3(1.3, 1.25, 1.9)) -> void:
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = 40.0
-	cam.position = focus + Vector3(1.3, 1.25, 1.9)
+	cam.position = focus + from
 	cam.look_at(focus + Vector3(0, 0.3, 0))
 	cam.current = true
 	view.set_view_direction(cam.position - focus)
@@ -104,11 +109,15 @@ func _run() -> void:
 			scenes.append([descriptor, "bed-casal-dormindo", [_occupant(4, 1, "bed", null), _occupant(9, 1, "bed", null)]])
 		if String(descriptor.id) == "sofa":
 			scenes.append([descriptor, "sofa-cochilo", [_occupant(7, 1, "sofa", "relax")]])
+		if String(descriptor.id) == "chair": # #320: desmaiado no chão e quem acode ajoelhado ao lado
+			scenes.append([descriptor, "corpo-desmaio", [_body(4, Vector2i(2, 2), "fallen", -1), _body(9, Vector2i(3, 2), "kneel", 4)]])
 	for scene in scenes:
 		if _only != "" and not String(scene[1]).begins_with(_only):
 			continue
 		var view := _view(scene[0], scene[2])
-		var focus: Vector3 = view._piece_nodes[0].global_position
+		var focus: Vector3 = view.occupant_nodes[4].global_position if String(scene[1]).begins_with("corpo") else view._piece_nodes[0].global_position
 		await _shot(view, scene[1], focus)
+		if String(scene[1]).begins_with("corpo"): # de lado, para ver o corpo caído inteiro
+			await _shot(view, scene[1] + "-lado", focus, Vector3(-0.4, 1.3, -2.1))
 		view.queue_free()
 		await get_tree().process_frame

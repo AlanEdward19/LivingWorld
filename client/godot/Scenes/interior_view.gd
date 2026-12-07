@@ -1139,6 +1139,7 @@ func set_occupants(occupants: Array) -> void:
 	_occupants = occupants
 	var wanted := {}
 	var rank := _use_ranks(occupants)
+	var bodies: Array = [] # #320: caídos e quem acode, postos depois de todos (quem acode se ajoelha ao lado de quem caiu)
 	for occupant in occupants:
 		var id: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
 		wanted[id] = occupant
@@ -1150,6 +1151,9 @@ func set_occupants(occupants: Array) -> void:
 		var level: int = int(occupant.floor.value) if occupant.floor is Dictionary else int(occupant.floor)
 		var action: int = -1 if occupant.get("action") == null else int(occupant.action)
 		var use := _use_of(occupant, id, action, level, rank)
+		var body := _body_of(occupant)
+		if not body.is_empty(): # #320: o corpo caído ou ajoelhado manda na pose (não há peça em uso)
+			use = {"active": false, "position": Vector3.ZERO, "facing": 0.0, "pose": body.pose, "object": ""}
 		var actor = occupant_nodes.get(id)
 		var fresh: bool = actor == null
 		if actor == null:
@@ -1158,6 +1162,7 @@ func set_occupants(occupants: Array) -> void:
 			occupant_nodes[id] = actor
 		elif actor.spec.is_empty(): # o dado do motor chegou depois do boneco
 			NpcFigure.dress(actor, id, figure_context)
+		var entering: bool = actor.use_pose != String(use.pose)
 		if actor.action != action or actor.use_pose != String(use.pose):
 			actor.set_action(action, _labels, String(use.pose))
 		actor.enable_bed(not use.active) # a cama do catálogo substitui a do NPC
@@ -1165,6 +1170,8 @@ func set_occupants(occupants: Array) -> void:
 		_apply_thought(actor, occupant)
 		if actor.driven: # #226: o corpo do jogador anda pela posição fina (colisão nos painéis); a célula do motor só corrige o andar
 			actor.position.y = level * Grid.floor_height()
+		elif not body.is_empty():
+			bodies.append([actor, body, Grid.to_world(cell, level * Grid.floor_height()), fresh, entering])
 		else:
 			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
@@ -1175,6 +1182,9 @@ func set_occupants(occupants: Array) -> void:
 			actor.rest_yaw = use.facing if use.active else NAN
 			_apply_social(actor, occupant.get("social"))
 		actor.set_meta("floor", level)
+	bodies.sort_custom(func(a, b): return String(a[1].pose) == "fallen" and String(b[1].pose) != "fallen") # quem caiu primeiro: quem acode mira nele
+	for entry in bodies:
+		_place_body(entry[0], entry[1], entry[2], entry[3], entry[4])
 	for id in occupant_nodes.keys():
 		if not wanted.has(id):
 			occupant_nodes[id].free()
@@ -1356,6 +1366,48 @@ func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: D
 	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), slots.size())
 	var base: Vector3 = slot.base + Basis(Vector3.UP, float(slot.yaw)) * Vector3(float(offset[0]) + side, float(offset[1]), float(offset[2]))
 	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id)}
+
+
+## #320: o estado do corpo que o motor serve (`body`: {state: fainted|aiding, label, pose: fallen|kneel, with}); {} sem estado ou com pose
+## que o cliente não desenha (cai na pose da ação).
+func _body_of(occupant: Dictionary) -> Dictionary:
+	var body: Variant = occupant.get("body")
+	if not body is Dictionary or not UseMotion.has(String(body.get("pose", ""))):
+		return {}
+	return {"pose": String(body.pose), "with": int(body.with) if body.get("with") != null else -1}
+
+
+## #320: quem caiu fica no chão onde estava (sem saltar para o meio da célula, virado como vinha); quem acode se ajoelha ao lado do peito de
+## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
+func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
+	if body.pose != "kneel":
+		if fresh or Vector2(actor.position.x - spot.x, actor.position.z - spot.z).length() > 0.75:
+			actor.position = spot
+		if entering or fresh:
+			actor.glide_to(actor.position, 0.05) # para onde está (a passada em curso não continua)
+			actor.rest_yaw = actor.rotation.y
+		return
+	var other: Node3D = occupant_nodes.get(int(body.with))
+	if other == null and int(body.with) == guided_id:
+		other = _adopted
+	if other == null or not is_instance_valid(other) or absf(other.position.y - spot.y) > 0.5:
+		if fresh:
+			actor.position = spot
+		actor.rest_yaw = actor.rotation.y if is_nan(actor.rest_yaw) else actor.rest_yaw
+		return
+	var chest: Vector3 = other.transform * UseMotion.FALLEN_CHEST
+	var across: Vector3 = other.transform.basis.x.normalized()
+	var side := 1.0 if (actor.position - chest).dot(across) >= 0.0 else -1.0
+	var at: Vector3 = chest + across * side * UseMotion.KNEEL_REACH * actor.scale.y
+	at.y = spot.y
+	actor.rest_yaw = atan2(chest.x - at.x, chest.z - at.z)
+	if actor.position.distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
+		return
+	if not fresh and actor.position.distance_to(at) < 2.5:
+		actor.glide_to(at, USE_ARRIVE_S) # correu para acudir
+	else:
+		actor.position = at
+		actor.rotation.y = actor.rest_yaw
 
 
 ## #315: o uso do catálogo que atende a ação do motor (`action` do uso: dormir na cama), "" se nenhum.

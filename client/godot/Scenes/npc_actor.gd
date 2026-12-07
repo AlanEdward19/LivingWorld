@@ -1463,7 +1463,7 @@ func _animate(dt: float) -> void:
 		for i in nodes.size():
 			nodes[i].rotation = Vector3(_blend_from[i][0]).lerp(nodes[i].rotation, w)
 			nodes[i].position = Vector3(_blend_from[i][1]).lerp(nodes[i].position, w)
-	_blink_eyes(effective == "sleep" or UseMotion.asleep(effective))
+	_blink_eyes(effective == "sleep" or UseMotion.eyes_closed(effective)) # #320: o desmaiado também (sem o "z")
 	if rig_on:
 		_rig.finalize(self, effective == "sleep" or UseMotion.lying(effective))
 	if _ring != null and (_selected or _hovered):

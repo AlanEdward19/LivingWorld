@@ -12,9 +12,15 @@ const STAND := "stand"
 const SIT := "sit"
 const LIE := "lie"
 const TUB := "tub"
+const KNEEL := "kneel"
 const SLEEP_ACTION := 1 ## ActionType.Sleep: quem dorme sentado (cochilo do sofá, #314) cochila em vez de recostar acordado
 const SEAT_M := 0.45 ## altura do assento da casa (cadeira, sofá, poltrona, pufe, vaso e a cadeira da mesa do computador), em metros
 const BLEND_RATE := 7.0 ## 1/s: as mãos entram no alvo do uso em ~0,4 s (sem estalo ao chegar e ao levantar)
+const BODY_TASKS := ["faint", "aid"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo)
+const FALLEN_Y := 0.12 ## altura do eixo do corpo caído no chão (unidades do boneco): as costas encostam no piso, sem colchão
+const FALLEN_CHEST := Vector3(0.0, 0.2, -0.12) ## o peito de quem caiu no referencial dele (unidades do boneco): onde quem acode põe as mãos
+const KNEEL_HIP := 0.23 ## quadril de quem está ajoelhado: o joelho no chão e a coxa quase em pé
+const KNEEL_REACH := 0.42 ## quem acode fica a esta distância (unidades do boneco) do peito de quem caiu, de frente para ele
 
 ## nome da pose -> corpo. `builtin`: a pose base de sempre (npc_actor desenha); `recline` (rad) recosta (negativo inclina à frente);
 ## `asleep` fecha os olhos e mostra o "z"; `forward_m`/`turn` levam o corpo para dentro da peça (banheira) a partir do lugar do uso.
@@ -39,6 +45,8 @@ const MOTIONS := {
 	"watch": {"base": STAND, "recline": 0.07},
 	"read": {"base": STAND, "recline": -0.05},
 	"switch": {"base": STAND, "recline": -0.22},
+	"fallen": {"base": LIE, "floor": true, "out": true}, # #320: desmaiado no chão onde estava (não é dormir: sem cama, sem "z", largado)
+	"kneel": {"base": KNEEL, "recline": -0.8}, # #320: ajoelhado ao lado de quem caiu, inclinado sobre ele
 }
 
 
@@ -68,6 +76,11 @@ static func asleep(name: String) -> bool:
 	return bool(MOTIONS.get(name, {}).get("asleep", false))
 
 
+## Olhos fechados: quem dorme e quem está desacordado (este sem o "z").
+static func eyes_closed(name: String) -> bool:
+	return asleep(name) or bool(MOTIONS.get(name, {}).get("out", false))
+
+
 ## A pose do uso: a declarada quando o cliente a desenha (`known`: as poses base do ator), senão o fallback do catálogo; dormindo num
 ## assento (o cochilo do sofá), cochila.
 static func resolve(declared: String, fallback: String, action: int, known: Array) -> String:
@@ -78,7 +91,10 @@ static func resolve(declared: String, fallback: String, action: int, known: Arra
 
 
 ## A animação do corpo do jogador pela tarefa do motor (`use:<pose>` de body_busy); "" sem animação própria (andando até a peça, ação sem uso).
-static func for_kind(kind: String) -> String:
+## #320: desmaiado e acudindo (`faint`, `aid`) não são uso de móvel: a pose vem da tarefa (`pose`).
+static func for_kind(kind: String, pose: String = "") -> String:
+	if kind in BODY_TASKS:
+		return pose if drawn_here(pose) else ""
 	if not kind.begins_with("use:") or kind == "use:walk":
 		return ""
 	var name := kind.substr(4)
@@ -102,7 +118,12 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 		SIT:
 			_sit(a, spec, rig_on)
 		LIE:
-			_lie(a)
+			if bool(spec.get("floor", false)):
+				_fallen(a, rig_on)
+			else:
+				_lie(a)
+		KNEEL:
+			_kneel(a, spec, rig_on)
 		TUB:
 			_tub(a, spec)
 		_:
@@ -184,6 +205,16 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 0, Vector3(-0.07, 0.68, 0.25), rig_on, w)
 			_hand(a, 1, Vector3(lerpf(0.07, -0.05, page), 0.68 + 0.03 * page, 0.25), rig_on, w)
 			a._head.rotation.x = 0.42
+		"fallen": # desmaiado: um braço largado acima da cabeça, o outro aberto no chão, a cabeça tombada para o lado, sem tônus
+			a._arms[0].rotation = Vector3(-2.9, 0.0, -0.45)
+			a._arms[1].rotation = Vector3(-0.35, 0.0, 1.05)
+			a._head.rotation = Vector3(0.05, 0.75, 0.0)
+		"kneel": # ajoelhado ao lado de quem caiu: as mãos no peito dele, a direita dá tapinhas no ombro; os olhos no rosto
+			var pat := maxf(0.0, sin(t * 5.0)) * 0.03
+			_hand(a, 0, Vector3(-0.09, 0.27, KNEEL_REACH - 0.03), rig_on, w)
+			_hand(a, 1, Vector3(0.1, 0.29 + pat, KNEEL_REACH + 0.02), rig_on, w)
+			a._head.rotation.x = 0.35
+			a._head.rotation.y = -0.25
 		"switch": # estica a mão até o interruptor da luminária e aperta
 			var press := 0.5 + 0.5 * sin(t * 3.2)
 			_hand(a, 1, _at(a, 0.1, 0.8, 0.36) + Vector3(0, 0, 0.02 * press), rig_on, w)
@@ -228,6 +259,33 @@ static func _lie(a) -> void:
 	for i in a._legs.size():
 		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), 0.27 + a.lie_lift, a.LYING_SHIFT - 0.64)
 		a._legs[i].rotation.x = -PI / 2.0
+
+
+## #320: caído no chão onde estava: de costas e meio virado de lado (rola no eixo da coluna), uma perna esticada e a outra com o joelho
+## dobrado caído para fora. No piso (sem `lie_lift`, sem a cama do NPC): a altura é a das costas encostadas.
+static func _fallen(a, rig_on: bool) -> void:
+	a._body.basis = Basis(Vector3.BACK, 0.32) * Basis(Vector3.RIGHT, -PI / 2.0)
+	a._body.position = Vector3(0, FALLEN_Y, a.LYING_SHIFT - 0.28)
+	for i in a._legs.size():
+		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), FALLEN_Y, a.LYING_SHIFT - 0.64)
+		a._legs[i].rotation = Vector3(-PI / 2.0, 0.0, 0.08 if i == 0 else 0.0)
+	a._legs[1].rotation = Vector3(-PI / 2.0 - 0.55, 0.0, 0.55)
+	if rig_on:
+		a._rig._knees[1].basis = Basis(Vector3.RIGHT, 1.15)
+
+
+## #320: ajoelhado: os joelhos no chão (o quadril em KNEEL_HIP), as canelas para trás no piso e o tronco inclinado à frente sobre quem caiu.
+## De perto o IK do rig leva o tornozelo para trás do quadril (o joelho dobra no chão); longe a perna inteira aponta para lá.
+static func _kneel(a, spec: Dictionary, rig_on: bool) -> void:
+	a._body.position.y = KNEEL_HIP - Pose.HIP_Y
+	a._body.rotation.x = -float(spec.get("recline", 0.0))
+	if rig_on:
+		a._rig.seat(Pose.ANKLE_H + 0.02, -Pose.SHIN + 0.01, 2.5)
+	else:
+		_pivot(a)
+		for i in a._legs.size():
+			a._legs[i].position.y = KNEEL_HIP
+			a._legs[i].rotation.x = acos(clampf((KNEEL_HIP - 0.04) / 0.36, -1.0, 1.0))
 
 
 ## Na banheira: o corpo entra na peça (`forward_m` à frente do lugar do uso), vira ao comprido dela (`turn`), senta no fundo recostado e
