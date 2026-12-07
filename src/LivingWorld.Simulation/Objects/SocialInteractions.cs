@@ -479,6 +479,7 @@ public static partial class SocialInteractions
         long until = now + def.DurationSec * SecondMs;
         actor.SetBodyTask(new BodyTask(Action, now, until) { Use = def.Id, Partner = target.Id.Value, Initiator = true, Doing = true, LastMs = now });
         actor.Step(until, 0, now);
+        Noise.FromTalk(world, ctx, actor, def, now, until); // #283: a conversa faz barulho, que pode acordar quem dorme na casa
         if (def.CompatibleWithUse && Sitting(world, target, now)) // #261: o alvo segue no móvel dele
         {
             ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, Payload(actor, now));

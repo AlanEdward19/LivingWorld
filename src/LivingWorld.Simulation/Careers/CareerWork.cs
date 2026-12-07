@@ -186,6 +186,7 @@ public static class CareerWork
         npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         if (npc.ControlledAction == ActionType.Sleep) npc.SetControlledAction(ActionType.Idle);
         PlayerCommands.WakeNow(world, npc);
+        Noise.FromBody(world, ctx, npc, Noise.EventAlarm, nowMs); // #283: o despertador toca para a casa: pode acordar quem dorme ao lado
         if (npc.ControllerId is not null && CatalogOf(world) is { } catalog)
         {
             var ledger = world.CareersLedger();
@@ -233,6 +234,7 @@ public static class CareerWork
         npc.ExitBuilding();
         npc.SetFine(null);
         if (door is { } spot) npc.MoveTo(spot.Doorstep, ctx.CurrentTick);
+        if (npc.Household is { } hh && world.FindHousehold(hh)?.Dwelling is { } dw && world.FindBuilding(dw) is { } house) Noise.AtDoor(world, ctx, house, npc.Id.Value, Noise.EventDoor, nowMs); // #283: a porta da frente
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize) { npc.InvalidateIntent(); world.InventionTally.IntentsDropped++; } // #288 (P1-d da #279): quem sai para o turno largou a ida atrás de companhia (o turno não passa pela decisão que a larga)
         npc.SetCurrentActionAtMs(ActionType.Work, nowMs);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}");
@@ -516,6 +518,7 @@ public static class CareerWork
         npc.SetFine(null);
         npc.MoveTo(cell, ctx.CurrentTick); // também quem ninguém conduz: entrar no prédio sem sair da soleira do empregador deixava o corpo "em casa" na célula do emprego, e a próxima passada o punha na rua (playtest 14)
         if (npc.ControllerId is null) Cities.InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(0), new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
+        Noise.AtDoor(world, ctx, home, npc.Id.Value, Noise.EventDoor, world.CurrentDate.TotalMilliseconds); // #283: quem chega do turno (o vigia às seis da manhã) abre a porta da casa onde alguém dorme
     }
 
     /// <summary>#267: quem assume o corpo depois da hora do aviso também o recebe: com a janela do turno aberta e sem o aviso desta janela no livro, avisa agora.</summary>

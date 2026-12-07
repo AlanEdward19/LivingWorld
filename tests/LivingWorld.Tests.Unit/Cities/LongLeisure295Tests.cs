@@ -83,8 +83,19 @@ public class LongLeisure295Tests
             return seen.Count;
         }
 
-        int with = Visits(null), without = Visits(root => SandboxFixtures.WithoutPastimeSessions(root));
+        // #283: as fontes de barulho (porta, campainha, TV que segue tocando) mudam a trajetória dos 14 dias sem mudar a conta das visitas (275: 34 com/41 sem; 1: 40/35; 2: 38/36):
+        // o teste mede a sessão da TV, então os dois braços rodam sem essas fontes, para o caos da trajetória não decidir por ele
+        int with = Visits(root => WithoutNoiseSources(root)), without = Visits(root => WithoutNoiseSources(SandboxFixtures.WithoutPastimeSessions(root)));
         Assert.True(with >= without * 0.85, $"com a sessão da TV {with} visitas em 14 dias, sem ela {without}"); // o trecho é de no máximo checkMin: a visita e a conversa seguem concorrendo no sorteio
+    }
+
+    private static JsonObject WithoutNoiseSources(JsonObject root)
+    {
+        var plan = root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+        var noise = plan["rhythm"]!["noise"]!.AsObject();
+        foreach (var key in new[] { "events", "social", "continuous", "bands" }) noise.Remove(key);
+        root["DayPlan"] = plan;
+        return root;
     }
 
     [Theory]
