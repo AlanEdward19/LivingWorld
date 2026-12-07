@@ -29,7 +29,16 @@ public class Sleep288Tests
     /// <summary>As horas do deitar de Rafael (sono 45 às 21 h) até o sono dele chegar ao descansado, e o quanto faltava ao deitar.</summary>
     private static (double Hours, double Missing) HoursToRested(Action<JsonObject>? edit)
     {
-        var run = Couple(body: false, 21, 275, edit);
+        // #301: a medida é a curva da noite, não o barulho da casa: sem o barulho acordar ninguém (`noise.thresholdDb` 120) nas duas corridas. Com a bexiga que enche com a água, Marina acorda às 06:00
+        // para o turno e cozinha às 06:05; o sorteio do barulho (Noise.Wake) acordava Rafael a 1 ponto do descansado e a medida não chegava ao fim (antes ela cozinhava às 06:00 e o sorteio não o acordava)
+        var run = Couple(body: false, 21, 275, root =>
+        {
+            var all = JsonNode.Parse(Catalog("home-life"))!;
+            var plan = JsonNode.Parse(all["DayPlan"]!.ToJsonString())!.AsObject();
+            plan["rhythm"]!["noise"]!["thresholdDb"] = 120;
+            root["DayPlan"] = plan;
+            edit?.Invoke(root);
+        });
         var (world, rafael) = (run.World, run.Rafael);
         foreach (var n in new[] { run.Marina, rafael }) SetSleep(world, n, 45);
         long lay = 0, rested = 0;

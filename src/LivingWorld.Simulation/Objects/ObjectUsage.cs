@@ -78,6 +78,27 @@ public static class ObjectUsage
         return null;
     }
 
+    /// <summary>#301: na hora de deitar, o que o dado manda atender antes da cama (<paramref name="before"/>: o vaso) está abaixo do nível e a peça da casa que o atende está com outra pessoa
+    /// (o cônjuge no vaso): a pessoa espera a vez em vez de deitar com a bexiga cheia e acordar de madrugada. Chamado quando <see cref="TryCare"/> não achou peça livre.</summary>
+    public static bool WaitsTurnBeforeBed(WorldState world, Npc npc, IReadOnlyDictionary<string, double>? before)
+    {
+        if (before is null || npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var pieces = HomeFurniture.Of(home, catalog);
+        foreach (var (needId, level) in before)
+        {
+            if ((HomeLife.Value(world, npc, needId, now) ?? 100) >= level) continue;
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
+                foreach (var use in uses)
+                    if (use is { Action: null, Hidden: false, Occupies: true } && use.Effects.Any(e => e.Need == needId && e.PerHour > 0) && OccupiedBy(world, home.Id.Value, i, npc) is not null) return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A despensa da casa tem o que o uso gasta? Texto da falta, ou nulo.</summary>
     public static string? Shortage(WorldState world, Npc npc, ObjectUseDef use)
     {
@@ -405,7 +426,8 @@ public static class ObjectUsage
     public static bool TryCare(WorldState world, TickContext ctx, Npc npc, double margin = 0, IReadOnlyDictionary<string, double>? before = null)
     {
         if (npc.ControllerId is not null || npc.ExtraNeeds is null || HomeLife.Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
-        if (HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household || npc.CurrentLocation != household.Location) return false;
+        if (HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household
+            || npc.CurrentLocation != household.Location && PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return false; // #301: "em casa" é dentro do prédio, como no TryCritical: quem andou pela rua (a visita) e voltou deitava sem passar no vaso (bedtime.before) e acordava às 3 h com a bexiga no crítico
         SettleDue(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null) return false;
         long now = world.CurrentDate.TotalMilliseconds;

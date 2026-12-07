@@ -25,6 +25,7 @@ Quem está **fora de casa** volta quando o hábito chama (`HomePlan.CallsHome`).
 `{leadMin, margin}`: até `leadMin` minutos antes de **sair para o turno** (`CareerWork.NextShift`, sem memória) cada necessidade tem a linha `margem − variação até a volta`, onde a variação é
 a queda (taxa × horas fora, ida e volta inclusas) mais o que o cargo dá por hora (`awayEffects`) e as pausas (`breaks`). "Vou ficar 9 h fora: chego à fome 55?" Se não, cuida já, a mais baixa primeiro, na fila.
 O tempo de ida é **canônico** (`CareerJob.CommuteMs`, com casa, empregador e dia; renova na contratação e uma vez por dia), não memória. A "rotina de trabalho" (`careDuring`, dado) não prende quem está em casa.
+#301 (AD-261): a margem da bexiga é 60 (a bexiga enche com a água, `awayEffects` do cargo 8/h), e quem sai da cama direto para o turno levanta primeiro (passa no vaso antes de sair): ninguém volta do caminho do trabalho para o banheiro.
 
 ## Metas e compra com motivo (`DayPlan.goals`)
 `{reserve, minAgeYears, traitScale, billsAheadDays, maxPending, items}`; cada item `{id, buy, chance, traits, when[], reason, room?, replaces?, gift?}`. Na hora de rever os desejos (#281: acordada há `rhythm.reviewAfterAwakeMin`, sem sono pedindo cama nem compromisso em cima; `checkHour`/`windowHours` saíram),
