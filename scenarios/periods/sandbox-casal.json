@@ -129,6 +129,10 @@
       {
         "Id": 40,
         "Name": "Madeira"
+      },
+      {
+        "Id": 60,
+        "Name": "Remédio"
       }
     ],
     "LocationType": [
@@ -514,8 +518,8 @@
       "Orientation": 180,
       "MaxVacancies": 2,
       "Treasury": 600,
-      "Stock": { "1": 300, "2": 300 },
-      "Prices": { "1": 5, "2": 3 }
+      "Stock": { "1": 300, "2": 300, "60": 40 },
+      "Prices": { "1": 5, "2": 3, "60": 2 }
     },
     {
       "LocationTypeId": 2,

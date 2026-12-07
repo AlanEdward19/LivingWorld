@@ -62,6 +62,7 @@ public static class HomeLifeLoader
         if (catalog["DayPlan"] is { } dayPlan && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
         if (catalog["Symptoms"] is { } symptoms && root["Symptoms"] is null) root["Symptoms"] = symptoms.DeepClone(); // #320: sintomas e desmaio
         if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
+        if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -469,10 +470,12 @@ public static class HomeLifeLoader
             string? toggle = null;
             if (o["toggle"] is not null && (!Text(o["toggle"], out toggle) || !ToggleKinds.Contains(toggle))) return Fail($"{path}.toggle: use {string.Join("|", ToggleKinds)}");
             if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
+            bool remedy = false; // #321: o uso toma uma dose do remédio (precisa gastar a dose)
+            if (o["remedy"] is not null && (!(o["remedy"] is JsonValue rv && rv.TryGetValue(out remedy)) || remedy && consumes is null)) return Fail($"{path}.remedy: verdadeiro ou falso (e o uso precisa de consumes: a dose)");
             bool hidden = o["hidden"] is JsonValue hv && hv.TryGetValue(out bool h) && h;
             double sleeps = 0; // #314: quantos dormem na peça por este uso (a cama de casal, 2; o sofá onde se cochila, 1)
             if (o["sleeps"] is not null && (!Number(o["sleeps"], out sleeps) || sleeps != Math.Floor(sleeps) || sleeps is < 0 or > 8)) return Fail($"{path}.sleeps: inteiro de 0 a 8 (quantas pessoas dormem na peça por este uso)");
-            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps));
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy));
         }
 
         return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);

@@ -25,7 +25,8 @@ public static class CareerWork
     public static CareerCatalog? CatalogOf(WorldState world) => world.ObjectCatalog?.Careers;
 
     public static bool IsAway(WorldState world, Npc npc) =>
-        world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }); // no turno ou na viagem da candidatura
+        world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }) // no turno ou na viagem da candidatura
+        || world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null; // #321: na loja ou no médico
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
@@ -162,11 +163,22 @@ public static class CareerWork
     // ---- o turno ----------------------------------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>Por que o corpo não pode sair agora para o turno de hoje (nulo = pode): sem turno hoje, já foi, longe da hora, tarde demais.</summary>
+    /// <summary>#321: a hora de sair para o turno de hoje (que ainda não foi resolvido) cai antes de <paramref name="untilMs"/>: quem vai à loja ou ao médico agora não volta a tempo.</summary>
+    public static bool ShiftLeavesBefore(WorldState world, Npc npc, long nowMs, long untilMs)
+    {
+        if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: 0 } job || Resolve(catalog, job) is not { } r || r.Def.OnSite) return false;
+        long day = DayOf(world, nowMs);
+        if (!IsWorkday(world, catalog, r.Level, day) || job.ShiftDay == day) return false;
+        long leaveMs = day * DayMs(world) + LeaveHour(world, npc, r.Def, r.Level, job.Employer) * (long)WorldMillis.PerHour;
+        return untilMs >= leaveMs && nowMs < Shift(world, r.Level, day).End;
+    }
+
     public static string? CannotGo(WorldState world, Npc npc, long nowMs)
     {
         if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not { } job || Resolve(catalog, job) is not { } r) return "sem emprego";
         if (job.ReturnMs > 0) return "já está no trabalho";
         if (Fainting.Down(npc)) return "desacordado"; // #320
+        if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null) return "foi à loja ou ao médico"; // #321
         long day = DayOf(world, nowMs);
         if (!IsWorkday(world, catalog, r.Level, day)) return "hoje não é dia de trabalho";
         if (job.ShiftDay == day) return "o turno de hoje já passou";
@@ -308,7 +320,7 @@ public static class CareerWork
         }
 
         if (!due) return;
-        if (hod >= leave && nowMs < end && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) && !OnPostNow(world, catalog, npc, job) && CallInSick(world, npc, nowMs)) return; // #320: doente, avisa e não vai
+        if (hod >= leave && nowMs < end && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) && !OnPostNow(world, catalog, npc, job) && CallInSick(world, npc, nowMs, ctx)) return; // #320: doente, avisa e não vai
         if (catalog.Rules.AlarmLeadHours > 0 && hod == leave - catalog.Rules.AlarmLeadHours) Alarm(world, ctx, npc, level, nowMs);
         if (npc.ControllerId is not null)
         {
@@ -490,6 +502,7 @@ public static class CareerWork
     {
         if (CatalogOf(world) is not { } catalog || world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is not { ReturnMs: > 0 } job || Resolve(catalog, job) is not { } r) return;
         var (def, level) = r;
+        Illness.OnShift(world, ctx, npc, job.Employer, job.ArriveMs, job.WorkEndMs, nowMs); // #321: o turno junto no mesmo empregador é contato
         double hours = Math.Max(0, job.WorkEndMs - job.ArriveMs) / (double)WorldMillis.PerHour;
         long gross = (long)Math.Floor(level.WagePerHour * hours);
         int score = job.PendingScore;
@@ -512,7 +525,7 @@ public static class CareerWork
 
     /// <summary>#267: a volta do turno é para dentro de casa, pela porta (como o Sims: quem chega do trabalho entra sozinho), não na soleira olhando a fachada: o corpo conduzido fica
     /// na célula logo depois da porta; quem ninguém conduz entra no prédio. Casa sem posição ou sem planta deixa o corpo onde estava.</summary>
-    private static void EnterHome(WorldState world, TickContext ctx, Npc npc)
+    internal static void EnterHome(WorldState world, TickContext ctx, Npc npc)
     {
         if (npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { Position: { } origin } home
             || PlayerGround.DoorOf(home) is not { } door) return;
@@ -662,13 +675,15 @@ public static class CareerWork
 
     /// <summary>#320: o sintoma que faz faltar (<c>skipShiftAbove</c>, dado): a pessoa liga avisando e não vai hoje. O turno de hoje fica dado como resolvido (nem a saída nem a falta correm), sem pagamento e sem contar
     /// como falta sem aviso (as faltas seguidas que demitem). Verdadeiro se avisou agora.</summary>
-    public static bool CallInSick(WorldState world, Npc npc, long nowMs)
+    public static bool CallInSick(WorldState world, Npc npc, long nowMs, TickContext? ctx = null)
     {
         if (CatalogOf(world) is not { } catalog || world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is not { ReturnMs: 0, ArriveMs: 0 } job) return false;
         if (!BodySymptoms.SkipsShift(world, npc, nowMs)) return false;
         job.ShiftDay = DayOf(world, nowMs);
-        string text = BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("sickCall") ?? "{who} avisou o trabalho: está doente e não vai hoje.";
+        double share = Illness.SickPay(world, npc, nowMs, out bool note); // #321: o dia de quem avisou é pago pela fração do dado (com atestado do médico, sem atestado)
+        string text = (note ? Illness.SickNoteText(world) : null) ?? BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("sickCall") ?? "{who} avisou o trabalho: está doente e não vai hoje.";
         Notify(world, ledger, catalog, nowMs, npc, "sick-call", text.Replace("{who}", npc.GivenName), 0, null);
+        if (share > 0 && ctx is not null && Resolve(catalog, job) is { } r) Pay(world, ctx, npc, job, (long)Math.Floor(r.Level.WagePerHour * r.Level.Hours * share), nowMs);
         world.CareersChanged();
         return true;
     }
