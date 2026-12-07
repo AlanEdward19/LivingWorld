@@ -857,6 +857,7 @@ const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa n
 const BALLOON_MATES := 3 ## quantas pessoas da casa recebem balão (a ficha de cada uma é lida junto com a do corpo)
 const BALLOON_GUESTS := 2 ## e quantos visitantes dentro da casa em foco (playtest 9)
 var _mates_pending := false
+var _ballooned := {} ## #287: quem este HUD deu balão; quem sai da leitura (saiu da casa, do alcance ou a ficha falhou) tem o balão apagado, não fica com o último texto
 
 
 ## #271: o balão sobre a cabeça: o texto do motor (`thought`: uso, conversa, "ir até"; sem tarefa, o rótulo que o motor serve para a ação, fora o "à toa") e o humor (`mood`:
@@ -865,6 +866,7 @@ func _balloon_for(id: int, body: Dictionary) -> void:
 	var actor: Node3D = actor_of.call(id)
 	if actor == null or not is_instance_valid(actor) or not actor.has_method("set_thought"):
 		return
+	_ballooned[id] = true
 	var text := String(body.get("thought", "")) if body.get("thought") != null else ""
 	if text == "" and labels != null and body.get("currentAction") != null and int(body.currentAction) != IDLE_ACTION:
 		text = labels.label_for(int(body.currentAction))
@@ -890,8 +892,25 @@ func _balloon_ids() -> Array:
 	return ids
 
 
+## #287: tira o balão de quem este HUD parou de ler: o texto velho nunca fica no ar enquanto o motor diz outra coisa.
+func _drop_stale_balloons(keep: Array) -> void:
+	for id in _ballooned.keys():
+		if not keep.has(id):
+			_clear_balloon(int(id))
+
+
+func _clear_balloon(id: int) -> void:
+	_ballooned.erase(id)
+	var actor: Node3D = actor_of.call(id)
+	if actor != null and is_instance_valid(actor) and actor.has_method("set_thought"):
+		actor.set_thought("")
+
+
 func _balloon_mates() -> void:
 	var ids := _balloon_ids()
+	var keep := ids.duplicate()
+	keep.append(npc_id)
+	_drop_stale_balloons(keep)
 	if _mates_pending or ids.is_empty():
 		return
 	_mates_pending = true
@@ -902,6 +921,8 @@ func _balloon_mates() -> void:
 			break
 		if response.ok and response.body is Dictionary:
 			_balloon_for(int(id), response.body)
+		else:
+			_clear_balloon(int(id)) # sem ficha nova não há o que o motor diga: o balão some
 	_mates_pending = false
 
 
@@ -2416,6 +2437,7 @@ func action_text(action: String) -> String:
 
 func _lost(text: String) -> void:
 	is_active = false
+	_drop_stale_balloons([])
 	_reset_combat()
 	set_rpg(false)
 	apply_time({})
