@@ -1,6 +1,9 @@
 {
   "dialogue": "string",
   "emotion": "string",
+  "ended": "boolean",
+  "fallback": "string",
   "intent": "string",
-  "proposedActions": "[]"
+  "proposedActions": "[]",
+  "source": "string"
 }

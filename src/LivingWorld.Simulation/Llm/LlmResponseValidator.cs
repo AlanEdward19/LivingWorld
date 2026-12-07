@@ -16,12 +16,17 @@ public enum LlmValidationFailure
 
 /// <summary>Turno já validado, pronto para <c>ConversationEffectsApplier</c> — mesmo molde
 /// do <c>ValidatedLlmTurn</c> do design.md.</summary>
+/// <remarks>#303: <paramref name="Fallback"/> diz por que quem respondeu foi a reserva (regras), <paramref name="Ended"/> se o motor
+/// fechou a sessão pela proposta validada de encerrar, e <paramref name="Usage"/> o custo medido da chamada (só log).</remarks>
 public sealed record ValidatedLlmTurn(
     string Dialogue,
     string Emotion,
     string Intent,
     IReadOnlyList<string> ProposedActions,
-    IReadOnlyList<MemoryCandidate> MemoryCandidates);
+    IReadOnlyList<MemoryCandidate> MemoryCandidates,
+    LlmFallbackReason Fallback = LlmFallbackReason.None,
+    bool Ended = false,
+    LlmUsage? Usage = null);
 
 public sealed record LlmValidationResult(bool IsValid, LlmValidationFailure Failure, ValidatedLlmTurn? Turn);
 
@@ -66,5 +71,5 @@ public static class LlmResponseValidator
         new(false, failure, null);
 
     private static ValidatedLlmTurn ToTurn(LlmResponse response) =>
-        new(response.Dialogue, response.Emotion, response.Intent, response.ProposedActions, response.MemoryCandidates);
+        new(response.Dialogue, response.Emotion, response.Intent, response.ProposedActions, response.MemoryCandidates, Usage: response.Usage);
 }

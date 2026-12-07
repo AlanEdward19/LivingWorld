@@ -25,6 +25,7 @@ public sealed class ConversationSessionStore : ISimulationSystem
     private readonly Dictionary<long, ConversationSession> _sessions = new();
     private readonly Dictionary<long, List<(long TurnId, string PlayerText)>> _turnsBySession = new();
     private readonly Dictionary<long, long> _expiresAtTick = new();
+    private readonly Dictionary<long, List<DialogueLine>> _transcriptBySession = new();
     private long _nextSessionId;
     private long _nextTurnId;
 
@@ -88,8 +89,28 @@ public sealed class ConversationSessionStore : ISimulationSystem
             return SendMessageResult.SessionInactive;
 
         _turnsBySession[sessionId].Add((_nextTurnId++, text));
+        Transcript(sessionId).Add(new DialogueLine(FromSpeaker: true, text));
         _sessions[sessionId] = session.WithTurn(ctx.CurrentTick);
         return SendMessageResult.Ok;
+    }
+
+    /// <summary>#303: a resposta do NPC já validada entra no fio da conversa (texto de tela, fora do snapshot e do hash).</summary>
+    public void RecordReply(long sessionId, string text)
+    {
+        if (_sessions.ContainsKey(sessionId)) Transcript(sessionId).Add(new DialogueLine(FromSpeaker: false, text));
+    }
+
+    /// <summary>#303: as últimas <paramref name="max"/> falas da conversa, em ordem (o contexto da LLM não cresce sem fim).</summary>
+    public IReadOnlyList<DialogueLine> TranscriptOf(long sessionId, int max = 12)
+    {
+        if (!_transcriptBySession.TryGetValue(sessionId, out var lines)) return [];
+        return lines.Count <= max ? lines.ToList() : lines.GetRange(lines.Count - max, max);
+    }
+
+    private List<DialogueLine> Transcript(long sessionId)
+    {
+        if (!_transcriptBySession.TryGetValue(sessionId, out var lines)) _transcriptBySession[sessionId] = lines = [];
+        return lines;
     }
 
     /// <summary>AC3: encerra a sessão sem apagar o histórico de turnos já registrado.</summary>

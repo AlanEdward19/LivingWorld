@@ -12,59 +12,90 @@ namespace LivingWorld.Simulation.Llm;
 /// indisponível, erro ou orçamento por interação excedido (<paramref name="budgetPerInteraction"/>
 /// do construtor, via cancelamento do <see cref="CancellationTokenSource"/>) sempre caem no mesmo
 /// fallback — o tick nunca trava esperando a LLM (rules/llm-boundary.md).</summary>
+/// <remarks>#303: com <paramref name="fallbackProvider"/> (o provedor de regras), a falha da LLM não cala o NPC: a reserva responde
+/// pelo mesmo funil (validação e efeitos) e o turno diz o motivo (<see cref="ValidatedLlmTurn.Fallback"/>). Com
+/// <c>worldGate</c>, a leitura do estado e a aplicação dos efeitos correm sob a trava do laço do relógio, e a espera pela LLM fora
+/// dela: o mundo nunca pára esperando a rede.</remarks>
 public sealed class ConversationOrchestrator
 {
     private readonly ConversationSessionStore _sessions;
     private readonly ConversationEffectsApplier _effects;
     private readonly ILlmProvider _provider;
+    private readonly ILlmProvider? _fallbackProvider;
     private readonly IReadOnlyList<string> _knownEmotions;
     private readonly TimeSpan _budgetPerInteraction;
 
     public ConversationOrchestrator(
         ConversationSessionStore sessions, ConversationEffectsApplier effects, ILlmProvider provider,
-        IReadOnlyList<string> knownEmotions, TimeSpan budgetPerInteraction)
+        IReadOnlyList<string> knownEmotions, TimeSpan budgetPerInteraction, ILlmProvider? fallbackProvider = null)
     {
         _sessions = sessions;
         _effects = effects;
         _provider = provider;
         _knownEmotions = knownEmotions;
         _budgetPerInteraction = budgetPerInteraction;
+        _fallbackProvider = fallbackProvider;
     }
 
     public async Task<ValidatedLlmTurn> SendMessageAsync(
         WorldState world, Npc npc, ConversationSession session, string playerUtterance,
-        IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx)
+        IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx, object? worldGate = null)
     {
-        if (_sessions.SendPlayerMessage(session.SessionId, playerUtterance, ctx) != SendMessageResult.Ok)
-            return FallbackResponder.Respond(npc);
+        LlmContext context;
+        lock (worldGate ?? new object())
+        {
+            var transcript = _sessions.TranscriptOf(session.SessionId);
+            if (_sessions.SendPlayerMessage(session.SessionId, playerUtterance, ctx) != SendMessageResult.Ok)
+                return FallbackResponder.Respond(npc);
 
-        var context = LlmContextAssembler.Assemble(world, npc, session, playerUtterance, allowedIntents, allowedActions, tick: ctx.CurrentTick);
+            context = LlmContextAssembler.Assemble(world, npc, session, playerUtterance, allowedIntents, allowedActions,
+                tick: ctx.CurrentTick, transcript: transcript);
+        }
 
+        var (turn, reason) = await AskAsync(_provider, context, _budgetPerInteraction);
+        if (turn is null && _fallbackProvider is not null)
+            (turn, _) = await AskAsync(_fallbackProvider, context, _budgetPerInteraction);
+        if (turn is null)
+            return FallbackResponder.Respond(npc) with { Fallback = reason };
+
+        lock (worldGate ?? new object())
+        {
+            _effects.Apply(world, npc, ctx.CurrentTick, turn);
+            _sessions.RecordReply(session.SessionId, turn.Dialogue);
+            bool ends = turn.ProposedActions.Contains(ConversationVocabulary.EndConversation);
+            if (ends) _sessions.EndConversation(session.SessionId);
+            return turn with { Fallback = reason, Ended = ends };
+        }
+    }
+
+    /// <summary>Uma tentativa num provedor: o turno validado, ou nulo com o motivo da falha (sem chave, orçamento, tempo, erro,
+    /// resposta fora do contrato). Nunca lança.</summary>
+    private async Task<(ValidatedLlmTurn? Turn, LlmFallbackReason Reason)> AskAsync(ILlmProvider provider, LlmContext context, TimeSpan budget)
+    {
         LlmResponse response;
-        using (var budget = new CancellationTokenSource(_budgetPerInteraction))
+        using (var cts = new CancellationTokenSource(budget))
         {
             try
             {
-                response = await _provider.GetResponseAsync(context, budget.Token);
+                response = await provider.GetResponseAsync(context, cts.Token);
             }
             catch (OperationCanceledException)
             {
-                // Orçamento por interação excedido: a chamada externa foi
-                // interrompida, nunca esperada até o fim.
-                return FallbackResponder.Respond(npc);
+                // Orçamento por interação excedido: a chamada externa foi interrompida, nunca esperada até o fim.
+                return (null, LlmFallbackReason.Timeout);
+            }
+            catch (LlmUnavailableException unavailable)
+            {
+                return (null, unavailable.Reason);
             }
             catch (Exception)
             {
                 // Provider indisponível/erro — degrada, nunca trava o tick.
-                return FallbackResponder.Respond(npc);
+                return (null, LlmFallbackReason.Error);
             }
         }
 
         var validation = LlmResponseValidator.Validate(response, context, _knownEmotions);
-        if (!validation.IsValid)
-            return FallbackResponder.Respond(npc);
-
-        _effects.Apply(world, npc, ctx.CurrentTick, validation.Turn!);
-        return validation.Turn!;
+        return validation.IsValid ? (validation.Turn!, LlmFallbackReason.None) : (null, LlmFallbackReason.Invalid);
     }
 }
