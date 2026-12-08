@@ -42,6 +42,9 @@ Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a
 - Qual: o sorteio do dia (`OneShot`) contra `online.chance`; quem sorteou a loja e não tem como ir hoje
   (a loja não abre mais, a hora de deitar) encomenda; o corpo do jogador encomenda.
 
+- **Reposição** (#298): o fornecedor repõe a roupa da loja (`Shopping.supply`, recurso 47 até 40 a cada 7 dias), pago ao tesouro da cidade.
+- A ida ao mercado também é "sair": troca para a roupa de sair como no turno (`Wardrobe.Outing`).
+
 ## Quem lê a roupa
 | Consumidor | Efeito |
 |---|---|

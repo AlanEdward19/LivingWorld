@@ -5,7 +5,8 @@ namespace LivingWorld.Domain.Objects;
 /// <summary>#263: carreiras e contas da casa como dado do cenário (catálogo <c>careers</c>). O motor só conhece os mecanismos (turno, desempenho, promoção,
 /// pagamento, conta que vence); nome do cargo, nível, salário, horário, dias, o que pesa no desempenho e o valor de cada conta são do dado.
 /// Nulo no <see cref="ObjectCatalog"/> = cenário sem carreira (fora do snapshot e do hash).</summary>
-public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> Careers, IReadOnlyList<BillDef> Bills, PlainShift? Plain = null, IReadOnlyList<PlaceHours>? Places = null)
+public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> Careers, IReadOnlyList<BillDef> Bills, PlainShift? Plain = null, IReadOnlyList<PlaceHours>? Places = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PensionDef? Pension = null)
 {
     /// <summary>#281: o horário de atendimento do tipo de lugar (empregador ou loja); nulo = sempre aberto. Cada lugar tem o seu: o escritório, a escola, a padaria, a loja que só abre à noite.</summary>
     public PlaceHours? PlaceOf(int locationType) => Places?.FirstOrDefault(p => p.LocationType == locationType);
@@ -79,4 +80,9 @@ public sealed record CareerSearch(double BaseChance, double PerSkill);
 /// corta o serviço (<c>Blocks</c>: os usos que deixam de funcionar) até pagar. O pagamento vai ao tesouro da cidade (moeda só muda de mão).</summary>
 public sealed record BillDef(
     string Id, string Name, long Fixed, int EveryDays, int DueDays, IReadOnlyList<string> MeterUses, double PerHour, double LateFeeRate, int CutAfterDays,
-    IReadOnlyList<string> Blocks, int FirstIssueDay = 1);
+    IReadOnlyList<string> Blocks, int FirstIssueDay = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AllHouses = false);
+
+/// <summary>#298 (#328): a aposentadoria (<c>Careers.pension</c>): quem tem <c>MinAgeYears</c> ou mais recebe <c>Amount</c> do tesouro da cidade a cada <c>EveryDays</c> dias (no dia
+/// <c>FirstDay</c> e de <c>EveryDays</c> em <c>EveryDays</c>, na hora das contas). A moeda só muda de mão: o tesouro que recebe as contas e o imposto paga; sem tesouro, paga o que tem.</summary>
+public sealed record PensionDef(string Name, int MinAgeYears, long Amount, int EveryDays, int FirstDay = 1);

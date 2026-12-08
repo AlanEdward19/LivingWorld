@@ -1,0 +1,56 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Objects;
+
+/// <summary>#298: a ida a pé a uma loja fora do mapa, comum à loja de roupa (#316) e ao mercado (#298): a conta da caminhada, as guardas da saída (acordado, sem a cama pedindo, sem tarefa
+/// que não seja por vontade, a loja aberta na chegada, sem o turno antes da volta, sem a refeição da casa para começar), a saída pela porta e a volta para dentro de casa. Quem chama guarda o
+/// estado da ida (o que comprar, onde) e recebe os dois eventos marcados (a chegada e a volta).</summary>
+internal static class ShopTrip
+{
+    private const long MinuteMs = 60_000L;
+
+    /// <summary>A caminhada da porta de casa à porta da loja (o fator de rota do "ir até"); sem as portas, os <paramref name="walkMin"/> do dado.</summary>
+    public static long WalkMs(WorldState world, Npc npc, Workplace store, int walkMin)
+    {
+        if (HomeLife.HomeOf(world, npc) is not { } home || PlayerGround.DoorOf(home) is not { } from || store.Building is not { } b || world.FindBuilding(b) is not { } place
+            || PlayerGround.DoorOf(place) is not { } to) return walkMin * MinuteMs;
+        long cells = Math.Max(Math.Abs(from.Doorstep.X - to.Doorstep.X), Math.Abs(from.Doorstep.Y - to.Doorstep.Y));
+        return Math.Max(MinuteMs, (long)(cells * 1.4 * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
+    }
+
+    /// <summary>A ida cabe agora? Devolve a chegada e a volta, ou nulo. <paramref name="ordered"/>: a ordem do jogador (o corpo conduzido vai mesmo com sono, na hora que ele quis; a loja aberta e o
+    /// turno continuam valendo).</summary>
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false)
+    {
+        if (!ordered && (npc.CurrentAction == ActionType.Sleep || Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null;
+        if (CareerWork.CatalogOf(world) is not { } careers || !ordered && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja
+        long go = WalkMs(world, npc, store, walkMin);
+        long at = nowMs + go, back = at + stayMin * MinuteMs + go;
+        if (!CareerWork.PlaceIsOpen(world, careers, store.LocationType.Id, at) || CareerWork.ShiftLeavesBefore(world, npc, nowMs, back + slackMin * MinuteMs)) return null;
+        if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave <= back + slackMin * MinuteMs) return null; // o turno no próprio bairro (o comerciante, o marceneiro) e o sem carreira também
+        return (at, back);
+    }
+
+    /// <summary>Sai pela porta da frente para fora do mapa e marca os dois eventos (<c>id|at|<paramref name="arrive"/></c> e <c>id|back|<paramref name="back"/></c>) no sistema do corpo.</summary>
+    public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs)
+    {
+        CareerWork.LeaveHome(world, ctx, npc, nowMs);
+        ctx.ScheduleEventAtMs(plan.AtMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.AtMs}|{arrive}");
+        ctx.ScheduleEventAtMs(plan.BackMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|{back}");
+    }
+
+    /// <summary>A volta: entra em casa, à toa, acordado para a autonomia.</summary>
+    public static void Return(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!npc.IsAlive) return;
+        npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        PlayerCommands.WakeNow(world, npc);
+        CareerWork.EnterHome(world, ctx, npc);
+    }
+}

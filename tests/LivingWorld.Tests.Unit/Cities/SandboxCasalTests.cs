@@ -100,7 +100,7 @@ public class SandboxCasalTests
         var household = world.Households.Single();
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long before = household.Stock.GetValueOrDefault(food);
-        Assert.True(before >= 2 * 20, $"comida inicial pequena: {before}"); // a rotina de casa gasta dias, não horas
+        Assert.True(before >= 2 * 3 * 3, $"comida inicial pequena: {before}"); // a rotina de casa gasta dias, não horas (#328: a despensa de partida é de alguns dias, não de semanas)
 
         for (int tick = 0; tick < 72; tick++) clock.Tick(world);
 

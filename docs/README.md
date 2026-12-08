@@ -21,6 +21,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322) | [food-spoilage.md](domain/food-spoilage.md) |
+| Compras da casa: despensa curta, lista, ida ao mercado, freezer, entrega, fornecedor e aposentadoria (#298, #328) | [groceries.md](domain/groceries.md) |
 | Doenças do sandbox no corpo: contágio no contato, falta com atestado, remédio da loja, médico (#321) | [illness.md](domain/illness.md) |
 | O plano do dia de quem decide sozinho: hábitos de refeição por pessoa, antecipação do turno e compra com motivo (#277) | [day-plan.md](domain/day-plan.md) |
 | Vizinhos de verdade, visitas decididas pelo motor (campainha, receber, mandar embora, ir visitar) e ampliar a casa com anexo (#272) | [neighbors-and-visits.md](domain/neighbors-and-visits.md) |

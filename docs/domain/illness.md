@@ -49,7 +49,7 @@ Casos: 2/1/0 (resfriado + enxaqueca, enxaqueca, nenhum); compras de remédio 1/1
 saúde mínima 100; sono 7,98/7,97/8,00 h por pessoa-dia (antes 7,98/7,93/8,00). Semente 280: o mundo segue igual ao de antes.
 
 ## Pendências
-- A loja não repõe o remédio (40 doses); sem estoque, ninguém compra (aviso `ill-noMedicine` só quando chega lá).
-- O jogador não tem ordem de "ir ao médico"; compra o remédio na banca e toma na pia.
+- Fechadas pela #298 ([groceries](groceries.md)): o fornecedor repõe o remédio da loja (`Shopping.supply`, recurso 60 até 40 a cada 3 dias)
+  e o jogador tem a ordem "Ir ao posto de saúde" (`kind: errands`, verbo `doctor`), com as mesmas guardas do NPC.
 - Sem letalidade nem complicação (o resfriado não vira pneumonia).
 - Ficha (`NpcInspection`) ainda não mostra a doença.

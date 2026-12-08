@@ -69,9 +69,11 @@ public class Symptoms320Tests
         bool slept = false, wokeDizzy = false;
         long fellCell = -1;
         var aidCells = new HashSet<long>();
+        bool told = false; // o livro guarda só os últimos avisos (`noticeKeep`): olha-se a cada passo, como em Careers263 (#298: o dia agora tem mais avisos, a conta de luz de toda casa)
         Live(run, 1, w =>
         {
             long ms = w.CurrentDate.TotalMilliseconds;
+            told |= w.Careers?.Notices.Any(n => n.Kind == "fainted" && n.Npc == rafael.Id.Value) == true;
             if (fell is null) NoWater(w, rafael, ms);
             if (rafael.BodyTask is not { Action: Fainting.FaintAction } down)
             {
@@ -91,7 +93,7 @@ public class Symptoms320Tests
         Assert.False(slept); // caído não é dormindo
         Assert.All(aidCells, c => Assert.Equal(fellCell, c)); // só acode quem está no mesmo prédio
         Assert.True(wokeDizzy); // acordou tonto (o episódio after-faint do dado)
-        Assert.Contains(world.Careers!.Notices, n => n.Kind == "fainted" && n.Npc == rafael.Id.Value);
+        Assert.True(told, "o aviso do desmaio");
     }
 
     /// <summary>Rafael muito tonto em casa à noite (um episódio que o teste começa: o gancho do calor e da doença) desmaia na sala; Marina, em casa e acordada, larga o que fazia, vai até

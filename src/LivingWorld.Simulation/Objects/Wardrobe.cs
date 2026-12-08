@@ -75,7 +75,7 @@ public static class Wardrobe
 
     /// <summary>No turno agora (fora, no empregador, ou no posto do bairro).</summary>
     private static bool AtWork(WorldState world, Npc npc, long nowMs) =>
-        CareerWork.IsAway(world, npc) && npc.Wardrobe?.Trip is not { Out: true } && world.Illness?.ErrandOf(npc.Id.Value) is null || world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite && onSite.WorkEndMs > nowMs;
+        CareerWork.IsAway(world, npc) && npc.Wardrobe?.Trip is not { Out: true } && world.Illness?.ErrandOf(npc.Id.Value) is null && !Groceries.IsAway(world, npc) || world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite && onSite.WorkEndMs > nowMs;
 
     /// <summary>O motivo de agora (#316): dormindo ou na hora de deitar, o pijama; no turno e nos <c>shiftLeadMin</c> antes de sair, a roupa do cargo; com frio, o agasalho; senão a de casa.</summary>
     public static string Wanted(WorldState world, Npc npc, ClothesRules rules, long nowMs)
@@ -86,7 +86,7 @@ public static class Wardrobe
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= m.ShiftLeadMin * MinuteMs) return WorkKind(world, npc, rules);
         if (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) return m.Sleep;
         if (m.Cold is { } cold && Cold(world, npc, m.ColdBelowC + (npc.Wardrobe?.WornGarment?.Kind == cold ? m.ColdMarginC : 0))) return cold; // quem já pôs o agasalho só o tira quando esquenta de fato
-        if (m.Out is { } outKind && (npc.Wardrobe?.Trip is not null || Visits.Holds(world, npc))) return outKind; // a ida à loja, a visita ao vizinho
+        if (m.Out is { } outKind && (npc.Wardrobe?.Trip is not null || Visits.Holds(world, npc) || Groceries.IsAway(world, npc))) return outKind; // a ida à loja e ao mercado (#298), a visita ao vizinho
         return m.Home;
     }
 
@@ -368,7 +368,7 @@ public static class Wardrobe
             || shop.Online is { } web && world.Rng.OneShot($"clothes-shop-{npc.Id.Value}-{day}").NextDouble() < web.Chance;
         if (!online)
         {
-            if (Store(world, shop, nowMs) is { } open && TripPlan(world, npc, shop.Store!, open, nowMs) is { } plan) return BeginTrip(world, ctx, npc, rules, open, plan, nowMs);
+            if (Store(world, shop, nowMs) is { } open && Affords(world, npc, shop, open, 0, nowMs) && TripPlan(world, npc, shop.Store!, open, nowMs) is { } plan) return BeginTrip(world, ctx, npc, rules, open, plan, nowMs); // #298: quem não paga a peça (acima da reserva) não vai à loja à toa
             bool laterToday = CareerWork.NextOpenMs(world, careers!, shop.LocationType, nowMs) / DayMs(world) == day && !Rhythm.WantsBed(world, npc, nowMs);
             if (shop.Online is null || laterToday) return false; // ainda dá para ir hoje: espera a hora (o turno passar, a loja abrir)
         }
@@ -376,13 +376,20 @@ public static class Wardrobe
         return Store(world, shop, nowMs, open: false) is { } seller && Order(world, npc, rules, shop, seller, missing, nowMs);
     }
 
+    /// <summary>#298: a carteira paga a peça (e o frete) acima da reserva? Só lê.</summary>
+    private static bool Affords(WorldState world, Npc npc, ClothesShop shop, Workplace store, long fee, long nowMs)
+    {
+        long reserve = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : shop.Reserve;
+        long price = store.Prices.TryGetValue(new ResourceType(shop.Resource), out long listed) && listed > 0 ? listed : shop.Price;
+        return npc.Wallet.Amount >= price + fee + reserve;
+    }
+
     /// <summary>Paga a peça (e o frete) da carteira ao caixa da loja, acima da reserva; um item do estoque sai. Falso se não dá.</summary>
     private static bool Pay(WorldState world, Npc npc, ClothesShop shop, Workplace store, long fee, long nowMs)
     {
-        long reserve = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : shop.Reserve;
         var resource = new ResourceType(shop.Resource);
         long price = store.Prices.TryGetValue(resource, out long listed) && listed > 0 ? listed : shop.Price; // o preço da loja; sem ele, o do dado
-        if (npc.Wallet.Amount < price + fee + reserve || !npc.TryDebitWallet(new Money(price + fee)).IsSuccess) return false;
+        if (!Affords(world, npc, shop, store, fee, nowMs) || !npc.TryDebitWallet(new Money(price + fee)).IsSuccess) return false;
         store.CreditTreasury(new Money(price + fee));
         store.Withdraw(resource, 1);
         world.RecordTrade(store.Id, resource, nowMs / DayMs(world), 1, price);
@@ -436,26 +443,9 @@ public static class Wardrobe
         if (arrived) npc.SetWardrobe(npc.Wardrobe! with { Orders = left });
     }
 
-    /// <summary>A ida à loja cabe agora? Acordado, sem sono pedindo cama, sem tarefa que não seja por vontade, a loja aberta na chegada, sem sair para o turno antes da volta e sem a refeição da casa para
-    /// começar. Devolve a chegada e a volta.</summary>
-    private static (long AtMs, long BackMs)? TripPlan(WorldState world, Npc npc, ClothesStore walk, Workplace store, long nowMs)
-    {
-        if (npc.CurrentAction == ActionType.Sleep || Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 }) return null;
-        if (CareerWork.CatalogOf(world) is not { } careers || HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja
-        long go = WalkMs(world, npc, store, walk);
-        long at = nowMs + go, back = at + walk.StayMin * MinuteMs + go;
-        if (!CareerWork.PlaceIsOpen(world, careers, store.LocationType.Id, at) || CareerWork.ShiftLeavesBefore(world, npc, nowMs, back + walk.SlackMin * MinuteMs)) return null;
-        return (at, back);
-    }
-
-    /// <summary>A caminhada da porta de casa à porta da loja (o fator de rota do "ir até"); sem as portas, os <c>walkMin</c> do dado.</summary>
-    private static long WalkMs(WorldState world, Npc npc, Workplace store, ClothesStore walk)
-    {
-        if (HomeLife.HomeOf(world, npc) is not { } home || LivingWorld.Simulation.Players.PlayerGround.DoorOf(home) is not { } from || store.Building is not { } b || world.FindBuilding(b) is not { } place
-            || LivingWorld.Simulation.Players.PlayerGround.DoorOf(place) is not { } to) return walk.WalkMin * MinuteMs;
-        long cells = Math.Max(Math.Abs(from.Doorstep.X - to.Doorstep.X), Math.Abs(from.Doorstep.Y - to.Doorstep.Y));
-        return Math.Max(MinuteMs, (long)(cells * 1.4 * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
-    }
+    /// <summary>A ida à loja cabe agora? As guardas comuns da ida a pé (#298: <see cref="ShopTrip.Plan"/>). Devolve a chegada e a volta.</summary>
+    private static (long AtMs, long BackMs)? TripPlan(WorldState world, Npc npc, ClothesStore walk, Workplace store, long nowMs) =>
+        ShopTrip.Plan(world, npc, store, walk.WalkMin, walk.StayMin, walk.SlackMin, nowMs);
 
     /// <summary>Sai para a loja: veste a roupa de sair e o corpo sai pela porta da frente para fora do mapa (como a ida ao remédio, #321); a compra e a volta são eventos marcados (<see cref="TripEvent"/>).</summary>
     private static bool BeginTrip(WorldState world, TickContext ctx, Npc npc, ClothesRules rules, Workplace store, (long AtMs, long BackMs) plan, long nowMs)
@@ -463,9 +453,7 @@ public static class Wardrobe
         npc.SetWardrobe(npc.Wardrobe! with { Trip = new ClothesTrip(store.Id.Value, plan.AtMs, plan.BackMs, false) });
         Outing(world, npc, nowMs);
         npc.SetWardrobe(npc.Wardrobe! with { Trip = new ClothesTrip(store.Id.Value, plan.AtMs, plan.BackMs, true) });
-        CareerWork.LeaveHome(world, ctx, npc, nowMs);
-        ctx.ScheduleEventAtMs(plan.AtMs, LivingWorld.Simulation.Players.BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.AtMs}|ca");
-        ctx.ScheduleEventAtMs(plan.BackMs, LivingWorld.Simulation.Players.BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|cb");
+        ShopTrip.Leave(world, ctx, npc, plan, "ca", "cb", nowMs);
         Say(world, npc, rules, nowMs, "goShop", npc.GivenName, null);
         return true;
     }
@@ -485,10 +473,7 @@ public static class Wardrobe
 
         if (stage != "cb" || trip.BackMs != atMs) return;
         npc.SetWardrobe(npc.Wardrobe! with { Trip = null });
-        if (!npc.IsAlive) return;
-        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
-        LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, npc);
-        CareerWork.EnterHome(world, ctx, npc);
+        ShopTrip.Return(world, ctx, npc);
     }
 
     // ------------------------------------------------------------------------------------------------ despertar

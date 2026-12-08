@@ -48,6 +48,7 @@ public sealed class NeedsDecaySystem : ISimulationSystem
             }
         }
 
+        LivingWorld.Simulation.Objects.Groceries.Hourly(world, world.CurrentDate.TotalMilliseconds, now); // #298: a caixa d'água e o fornecedor das lojas (sem o bloco Shopping, nada)
         LivingWorld.Simulation.Objects.FoodSpoilage.Hourly(world, world.CurrentDate.TotalMilliseconds); // #322: a geladeira, o estoque que caiu por fora e o lixo do que fede (sem o bloco, nada)
     }
 
