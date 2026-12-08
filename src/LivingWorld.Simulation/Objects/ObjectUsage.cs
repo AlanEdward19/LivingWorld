@@ -65,7 +65,16 @@ public static class ObjectUsage
         fx = Math.Clamp(fx, cells.Min(c => c.X) * FinePose.PerCell + 40, (cells.Max(c => c.X) + 1) * FinePose.PerCell - 40);
         fy = Math.Clamp(fy, cells.Min(c => c.Y) * FinePose.PerCell + 40, (cells.Max(c => c.Y) + 1) * FinePose.PerCell - 40);
         cell = new CellCoord((int)Math.Floor((double)fx / FinePose.PerCell), (int)Math.Floor((double)fy / FinePose.PerCell));
+        if (!OnOwnFloor(building, spot.Floor, new CellCoord(cell.X - origin.X, cell.Y - origin.Y))) // #324: o corpo de quem usa fica no piso da casa dona da peça, nunca do outro lado da divisa
+            return Result<UseTarget>.Fail($"{PlayerCommands.Conflict} o lugar de uso dessa peça fica fora da casa");
         return Result<UseTarget>.Ok(new UseTarget(building, piece, descriptor, use, cell, spot.Floor, fx, fy, spot.Facing + use.Facing));
+    }
+
+    /// <summary>#324: a célula (local do prédio) é piso andável da planta no andar da peça.</summary>
+    private static bool OnOwnFloor(Building building, int floor, CellCoord local)
+    {
+        var layout = BuildingLayoutCache.Of(building);
+        return floor >= 0 && floor < layout.Layout.FloorLayouts.Count && layout.IsWalkable(floor, local);
     }
 
     /// <summary>Quem está com a peça (indo até ela ou usando) e ocupa o uso, fora <paramref name="except"/>.</summary>
