@@ -564,6 +564,9 @@
       "Prices": {}
     }
   ],
+  "Tenancies": [
+    { "Tenant": "Helena", "Landlord": "Seu Joaquim" }
+  ],
   "CareerStart": [
     { "Member": "Rafael", "Career": "escritorio", "Level": 0, "Employer": 1 },
     { "Member": "Marcos", "Career": "vigia", "Level": 0, "Employer": 1 },

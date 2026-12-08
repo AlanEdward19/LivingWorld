@@ -37,6 +37,11 @@ public sealed record CareerRules(
     /// <summary>#284: a rede de segurança da entrevista marcada de uma viagem do motor: se o evento da chegada se perdeu (mundo recarregado no meio), a entrevista roda mesmo assim estas horas depois da hora dela. Valor próprio (antes reaproveitava
     /// <c>GraceHours</c>, a tolerância de atraso no turno). Dado <c>Careers.rules.interviewLateHours</c>.</summary>
     public int InterviewLateHours { get; init; } = 1;
+
+    /// <summary>#263: a folga de quem vai a pé ao trabalho (sem carro): sai de casa no começo do turno menos a caminhada real menos estes minutos, no minuto, e não na hora cheia (a ida de 5 min
+    /// não tira a pessoa de casa uma hora antes). No mundo de hora em hora a saída cai na hora cheia de antes. Dado <c>Careers.rules.commuteMarginMin</c>; 0 = chega no minuto do começo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int CommuteMarginMin { get; init; }
 }
 
 /// <summary>#277 (<c>AwayMood</c>, em <see cref="CareerRules"/> e <see cref="CareerDef"/>): o que o turno dá por hora a uma necessidade (<c>AwayEffects</c>) vale mais para quem está de bom humor e menos para quem está de mau: o fator é
@@ -68,8 +73,9 @@ public sealed record ShiftBreak(string Name, double AfterHours, IReadOnlyList<Sh
 public sealed record ShiftGain(string Need, double Amount);
 
 /// <summary>O que pesa no desempenho do turno (0–100): o nível de cada necessidade ao sair (pesos por id, de sempre ou do catálogo), a habilidade
-/// (<c>Skill</c>, fração do peso) e o <c>Practice</c> de habilidade que cada hora de trabalho rende.</summary>
-public sealed record CareerPerformance(IReadOnlyDictionary<string, double> Needs, double Skill, double Practice);
+/// (<c>Skill</c>, fração do peso), o <c>Practice</c> de habilidade que cada hora de trabalho rende e, #263, o humor (<c>Mood</c>: peso da nota do humor, 0–100, na mesma média; quem sai triste rende menos).</summary>
+public sealed record CareerPerformance(IReadOnlyDictionary<string, double> Needs, double Skill, double Practice,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] double Mood = 0);
 
 /// <summary>Procurar emprego: a chance de ser contratado é <c>BaseChance + PerSkill × habilidade</c> (0–1), sorteada pelo RNG semeado do mundo.</summary>
 public sealed record CareerSearch(double BaseChance, double PerSkill);
@@ -79,4 +85,10 @@ public sealed record CareerSearch(double BaseChance, double PerSkill);
 /// corta o serviço (<c>Blocks</c>: os usos que deixam de funcionar) até pagar. O pagamento vai ao tesouro da cidade (moeda só muda de mão).</summary>
 public sealed record BillDef(
     string Id, string Name, long Fixed, int EveryDays, int DueDays, IReadOnlyList<string> MeterUses, double PerHour, double LateFeeRate, int CutAfterDays,
-    IReadOnlyList<string> Blocks, int FirstIssueDay = 1);
+    IReadOnlyList<string> Blocks, int FirstIssueDay = 1,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool TenantsOnly = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int EvictWarnDays = 0)
+{
+    // #263: TenantsOnly = o aluguel: só a casa que não é dela (o livro de inquilinos) recebe a conta, e o valor vai à carteira do locador (moeda conservada).
+    // EvictWarnDays = dias de atraso depois do vencimento em que chega o aviso de despejo (0 = nunca).
+}

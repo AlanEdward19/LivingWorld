@@ -64,6 +64,17 @@ public sealed class BillState
     public bool Warned { get; set; }
     public bool Cut { get; set; }
     public long Paid { get; set; }
+
+    /// <summary>#263: o aviso de despejo desta conta em atraso já saiu (volta a falso quando ela é paga).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EvictWarned { get; set; }
+}
+
+/// <summary>#263: a casa <see cref="Household"/> mora de aluguel: o imóvel é de <see cref="Landlord"/> (a pessoa que recebe o aluguel).</summary>
+public sealed class Tenancy
+{
+    public long Household { get; set; }
+    public long Landlord { get; set; }
 }
 
 /// <summary>#263: um aviso para a tela (a casa toda quando <see cref="Npc"/> é 0): pagamento, conta, promoção, hora do trabalho. <see cref="Id"/> cresce sempre, o cliente
@@ -300,6 +311,27 @@ public sealed class CareerLedger
     /// <summary>#279 (15c): o turno comum pago até aqui, por pessoa (em ordem de pessoa). Nulo até o primeiro.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<PlainPaid>? PlainPaids { get; set; }
+
+    /// <summary>#263: as casas que moram de aluguel e quem é o locador, em ordem de casa. Nulo sem nenhuma (o hash dos outros mundos não muda).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<Tenancy>? Tenancies { get; set; }
+
+    public Tenancy? TenancyOf(long household)
+    {
+        if (Tenancies is not { } list) return null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i];
+        return null;
+    }
+
+    public void SetTenancy(long household, long landlord)
+    {
+        var list = Tenancies ??= [];
+        list.RemoveAll(t => t.Household == household);
+        int at = list.FindIndex(t => t.Household > household);
+        var tenancy = new Tenancy { Household = household, Landlord = landlord };
+        if (at < 0) list.Add(tenancy); else list.Insert(at, tenancy);
+    }
 
     /// <summary>#295: as sessões de passatempo em curso, em ordem de pessoa. Nulo sem nenhuma.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

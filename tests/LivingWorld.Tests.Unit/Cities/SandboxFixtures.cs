@@ -37,7 +37,7 @@ public static class SandboxFixtures
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena" or "Seu Tomás").ToList()) starts.Remove(start); // #285: o marceneiro saiu junto com a loja
         var extends = root["CatalogExtends"]!.AsArray();
         foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
-        return root;
+        return DropOrphanTenancies(root); // #263: o aluguel da Helena sai com ela
     }
 
     /// <summary>#272: o período traz também os três vizinhos (Helena, Marcos e Dona Lúcia, as famílias 4 e 5). Os testes de emprego, contas e dinheiro do casal, do comerciante e do marceneiro (#263, #264) querem o mundo de antes da
@@ -48,7 +48,7 @@ public static class SandboxFixtures
         while (households.Count > 3) households.RemoveAt(households.Count - 1);
         var starts = root["CareerStart"]!.AsArray();
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena").ToList()) starts.Remove(start);
-        return root;
+        return DropOrphanTenancies(root);
     }
 
     /// <summary>#272: tira do <c>CareerStart</c> quem não mora mais nas famílias autoradas (os testes que cortam famílias por posição não precisam saber quem tinha emprego).</summary>
@@ -57,6 +57,15 @@ public static class SandboxFixtures
         if (root["CareerStart"] is not JsonArray starts) return root;
         var names = root["AuthoredHouseholds"]!.AsArray().SelectMany(h => h!["Members"]!.AsArray()).Select(m => m!["Name"]!.ToString()).ToHashSet();
         foreach (var start in starts.Where(n => !names.Contains(n!["Member"]!.ToString())).ToList()) starts.Remove(start);
+        return DropOrphanTenancies(root);
+    }
+
+    /// <summary>#263: tira do <c>Tenancies</c> o aluguel de quem não mora mais nas famílias autoradas (inquilino ou locador).</summary>
+    public static JsonObject DropOrphanTenancies(JsonObject root)
+    {
+        if (root["Tenancies"] is not JsonArray rents) return root;
+        var names = root["AuthoredHouseholds"]!.AsArray().SelectMany(h => h!["Members"]!.AsArray()).Select(m => m!["Name"]!.ToString()).ToHashSet();
+        foreach (var rent in rents.Where(n => !names.Contains(n!["Tenant"]!.ToString()) || !names.Contains(n!["Landlord"]!.ToString())).ToList()) rents.Remove(rent);
         return root;
     }
 
@@ -82,6 +91,6 @@ public static class SandboxFixtures
         foreach (var node in furnished.Where(n => n!.ToString() == "newspaper").ToList()) furnished.Remove(node);
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
-        return root;
+        return DropOrphanTenancies(root); // #263: sem os vizinhos, sem o aluguel deles
     }
 }

@@ -352,8 +352,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #301: quem sai da cama direto para o turno levanta primeiro (o cuidado de quem dorme não procura nada): passa no banheiro e no que a antecipação pede antes de sair, em vez de levar a bexiga da noite para o trabalho
                 if (beforeShift && candidate == ActionType.Work && npc.CurrentAction == ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                     npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+                bool caredBefore = cared; // pela procura (TryCare/TryTend): o OnWake abaixo não roda
                 if (!cared && npc.ExtraNeeds is not null && (npc.ControllerId is not null || (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep or ActionType.Eat || beforeShift) && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                     && LivingWorld.Simulation.Objects.CriticalNeeds.OnWake(world, ctx, npc, nowMs)) cared = true;
+                // #263: rever os desejos (HomePlan.Goals) não ocupa o corpo: quem em casa já escolheu o que fazer pela procura também os pesa neste despertar (a mesma regra do OnWake). Antes só quem ficava à toa
+                // sem nada a procurar revia: quem chegava do turno e emendava banho e TV nunca pesava a diversão baixa da volta
+                if (caredBefore && npc.ControllerId is null && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.HomePlan.Of(world) is not null && LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc))
+                    LivingWorld.Simulation.Objects.HomePlan.Goals(world, ctx, npc, nowMs);
                 // #259: sem nada a cuidar, quem está só e à toa procura companhia (interação social do catálogo, o mesmo caminho do jogador)
                 if (!cared && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
                     cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) || LivingWorld.Simulation.Objects.Visits.TryDecide(world, ctx, npc); // #272: sem a quem chamar em casa, o vizinho

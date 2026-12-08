@@ -79,6 +79,10 @@ public class FurnitureUses300Tests(ITestOutputHelper output)
             var items = plan["pastimes"]!["items"]!.AsArray();
             foreach (var item in items) item!.AsObject().Remove("invite");
             root["DayPlan"] = plan;
+            // o outro caminho até a TV a dois é a iniciativa social (diversão abaixo do limite): sem os dois, ninguém chama o outro para o sofá
+            var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();
+            foreach (var i in social["interactions"]!.AsArray().Where(i => i!["id"]!.ToString() == "tv-together")) i!.AsObject().Remove("initiative");
+            root["Social"] = social;
         });
         Assert.Contains("sofa.together-left", Missing(used, pieces, catalog));
     }

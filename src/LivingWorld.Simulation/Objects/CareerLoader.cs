@@ -145,8 +145,9 @@ public static class CareerLoader
 
         int week = Int("weekDays", d.WeekDays, 1, 14, out var e1), lead = Int("noticeLeadHours", d.NoticeLeadHours, 0, 12, out var e2), grace = Int("graceHours", d.GraceHours, 0, 12, out var e3),
             fire = Int("absencesToFire", d.AbsencesToFire, 1, 30, out var e4), billHour = Int("billHour", d.BillHour, 0, 23, out var e5), keep = Int("noticeKeep", d.NoticeKeep, 4, 400, out var e6),
-            valid = Int("searchValidHours", d.SearchValidHours, 1, 720, out var e7), interviewLate = Int("interviewLateHours", d.InterviewLateHours, 0, 24, out var e8);
-        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7, e8 }) if (error is not null) return Result<CareerRules>.Fail(error);
+            valid = Int("searchValidHours", d.SearchValidHours, 1, 720, out var e7), interviewLate = Int("interviewLateHours", d.InterviewLateHours, 0, 24, out var e8),
+            margin = Int("commuteMarginMin", d.CommuteMarginMin, 0, 120, out var e9); // #263: a folga de quem vai a pé
+        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7, e8, e9 }) if (error is not null) return Result<CareerRules>.Fail(error);
         double idle = d.IdleSearchPerDay;
         if (o["idleSearchPerDay"] is not null && (!Number(o["idleSearchPerDay"], out idle) || idle is < 0 or > 1)) return Result<CareerRules>.Fail("Careers.rules.idleSearchPerDay: número de 0 a 1");
         List<string>? names = null;
@@ -201,7 +202,7 @@ public static class CareerLoader
         double minWork = d.MinWorkAgeYears, maxWork = d.MaxWorkAgeYears; // #279: a idade de trabalhar é do dado (quem procura vaga, se candidata e é contratado pelo livro)
         if (o["minWorkAgeYears"] is not null && (!Number(o["minWorkAgeYears"], out minWork) || minWork is < 0 or > 100)) return Result<CareerRules>.Fail("Careers.rules.minWorkAgeYears: de 0 a 100");
         if (o["maxWorkAgeYears"] is not null && (!Number(o["maxWorkAgeYears"], out maxWork) || maxWork < minWork || maxWork > 200)) return Result<CareerRules>.Fail("Careers.rules.maxWorkAgeYears: de minWorkAgeYears a 200");
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { InterviewLateHours = interviewLate });
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { InterviewLateHours = interviewLate, CommuteMarginMin = margin });
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)
@@ -305,7 +306,7 @@ public static class CareerLoader
         }
 
         var needs = new Dictionary<string, double>();
-        double skillWeight = 0, practice = 0;
+        double skillWeight = 0, practice = 0, moodWeight = 0;
         if (o["performance"] is JsonObject perf)
         {
             if (perf["needs"] is JsonObject weights)
@@ -317,8 +318,9 @@ public static class CareerLoader
 
             if (perf["skill"] is not null && (!Number(perf["skill"], out skillWeight) || skillWeight < 0)) return Result<CareerDef>.Fail($"{at}.performance.skill: peso maior ou igual a 0");
             if (perf["practice"] is not null && (!Number(perf["practice"], out practice) || practice < 0)) return Result<CareerDef>.Fail($"{at}.performance.practice: número maior ou igual a 0");
+            if (perf["mood"] is not null && (!Number(perf["mood"], out moodWeight) || moodWeight < 0)) return Result<CareerDef>.Fail($"{at}.performance.mood: peso maior ou igual a 0");
         }
-        else return Result<CareerDef>.Fail($"{at}.performance: {{needs, skill?, practice?}} obrigatório");
+        else return Result<CareerDef>.Fail($"{at}.performance: {{needs, skill?, practice?, mood?}} obrigatório");
 
         double baseChance = 0.5, perSkill = 0;
         if (o["search"] is JsonObject search)
@@ -331,7 +333,7 @@ public static class CareerLoader
         if (careerMoodError is not null) return Result<CareerDef>.Fail(careerMoodError);
         bool onSite = false;
         if (o["onSite"] is not null && (o["onSite"] is not JsonValue onSiteValue || !onSiteValue.TryGetValue(out onSite))) return Result<CareerDef>.Fail($"{at}.onSite: true ou false");
-        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite));
+        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite));
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)
@@ -364,7 +366,12 @@ public static class CareerLoader
             }
 
         if (perHour > 0 && meter.Count == 0) return Result<BillDef>.Fail($"{at}.perHour: sem meterUses não há o que medir");
-        return Result<BillDef>.Ok(new BillDef(id, name, (long)fixedAmount, (int)every, (int)due, meter, perHour, fee, (int)cut, blocks, (int)firstDay));
+        bool tenants = false;
+        if (o["tenantsOnly"] is not null && (o["tenantsOnly"] is not JsonValue tv || !tv.TryGetValue(out tenants))) return Result<BillDef>.Fail($"{at}.tenantsOnly: verdadeiro ou falso");
+        double evict = 0;
+        if (o["evictWarnDays"] is not null && (!Number(o["evictWarnDays"], out evict) || evict < 1 || evict > 365 || evict != Math.Floor(evict))) return Result<BillDef>.Fail($"{at}.evictWarnDays: dias de atraso de 1 a 365");
+        if (evict > 0 && !tenants) return Result<BillDef>.Fail($"{at}.evictWarnDays: só no aluguel (tenantsOnly)");
+        return Result<BillDef>.Ok(new BillDef(id, name, (long)fixedAmount, (int)every, (int)due, meter, perHour, fee, (int)cut, blocks, (int)firstDay, tenants, (int)evict));
     }
 
     private static Result<CareerCatalog?> Fail(string error) => Result<CareerCatalog?>.Fail(error);
