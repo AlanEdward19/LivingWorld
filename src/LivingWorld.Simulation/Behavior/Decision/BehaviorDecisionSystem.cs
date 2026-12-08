@@ -403,6 +403,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 {
                     if (npc.CurrentAction == ActionType.Work && npc.ExtraNeeds is not null) LivingWorld.Simulation.Careers.CareerWork.ClosePlain(world, npc, nowMs); // #279: o fim do turno fora da hora cheia paga o pedaço final
                     departing = chosen == ActionType.Travel;
+                    if (departing && npc.Wardrobe is not null) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs); // #361: quem sai de casa a pé no frio põe o agasalho na porta
                     if (departing && candidate == ActionType.Eat) FeltHomeForMeal(world, npc); // AD-147: longe da despensa
                     if (departing && candidate == ActionType.Socialize && travelPurpose == ActionType.Socialize) world.InventionTally.CompanyTrips++;
                     // AD-179: o diarista que larga a jornada no meio (fome, sede, fim da rotina) conta as horas que fez no trecho

@@ -66,7 +66,9 @@ public sealed record ClothesRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyList<string>>? Fallback = null,
     double HamperAt = 0.6, double WornOutBelow = 12, IReadOnlyList<double>? StartCondition = null, int AdultAgeYears = 16, int OutgrowYears = 1, int RetryMin = 5,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
-    double OuterWashAt = 1, double OuterWashAnywayAt = 1.25)
+    double OuterWashAt = 1, double OuterWashAnywayAt = 1.25,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesLayers? Layers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OverUse = null)
 {
     public ClothesKind? Find(string id)
     {
@@ -75,6 +77,12 @@ public sealed record ClothesRules(
         return null;
     }
 }
+
+/// <summary>#361: as camadas. Com o bloco, a peça de cima do frio (o tipo <c>moments.cold</c> com <c>outer</c>) vai POR CIMA da roupa do momento (a de casa, a do turno), não no lugar dela:
+/// posta na porta quando faz frio lá fora (ou fará antes da volta), pendurada na porta ao entrar em casa quando dentro está ameno, molhada primeiro pela chuva. O calor das duas soma.
+/// <c>LookAheadHours</c>: sem volta marcada (o passeio, a visita), quantas horas adiante a pessoa olha o tempo na porta. O uso que põe ou tira o agasalho é <c>overUse</c> do bloco <c>Clothes</c>
+/// (o comando do jogador; sem camadas, não faz nada). Sem o bloco, uma peça por vez (#316/#359).</summary>
+public sealed record ClothesLayers(double LookAheadHours = 0);
 
 /// <summary>#316: onde a peça está: no guarda-roupa, vestida, no cesto de roupa suja ou no varal.</summary>
 public enum GarmentPlace : byte { Closet = 0, Worn = 1, Hamper = 2, Drying = 3 }
@@ -94,14 +102,29 @@ public sealed record ClothesOrder(string Kind, long For, long ArriveMs);
 
 /// <summary>#316: o guarda-roupa da pessoa (canônico: a troca, a lavagem e a compra o leem). <c>WornSinceMs</c>: desde quando veste a peça <c>Worn</c> (-1 = nenhuma). <c>Fresh</c>: depois do banho quer uma peça limpa.
 /// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra ou da ida à loja que voltou sem comprar (uma por dia). <c>Trip</c>: a ida à loja em curso; <c>Orders</c>: as encomendas que não chegaram. <c>Wet</c>: chegou em casa
-/// com a roupa molhada da chuva (troca, e a peça tirada vai secar). A sujeira nunca é escrita por tick: sai de <c>WornMs</c> e do relógio na leitura.</summary>
+/// com a roupa molhada da chuva (troca, e a peça tirada vai secar). <c>Over</c> (#361): a peça de cima vestida por cima (o agasalho), desde <c>OverSinceMs</c> (-1: pendurada fora do mapa, no trabalho, não suja). A sujeira nunca é escrita por tick: sai de <c>WornMs</c> e do relógio na leitura.</summary>
 public sealed record WardrobeState(IReadOnlyList<Garment> Items, int Worn, long WornSinceMs, int NextId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fresh = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LastBuyDay = -1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesTrip? Trip = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ClothesOrder>? Orders = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Wet = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Wet = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Over = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long OverSinceMs = 0)
 {
+    /// <summary>#361: a peça de cima vestida por cima da <c>Worn</c> (o agasalho), ou nula.</summary>
+    [JsonIgnore]
+    public Garment? OverGarment
+    {
+        get
+        {
+            if (Over is not { } id) return null;
+            for (int i = 0; i < Items.Count; i++)
+                if (Items[i].Id == id) return Items[i];
+            return null;
+        }
+    }
+
     [JsonIgnore]
     public Garment? WornGarment
     {

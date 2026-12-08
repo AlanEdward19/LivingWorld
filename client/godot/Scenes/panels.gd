@@ -327,7 +327,12 @@ class NpcDetailPanel extends PanelContainer:
 		var outfit: Variant = npc.get("outfit")
 		if outfit is Dictionary:
 			var state := wear_text(int(outfit.get("dirt", 0)), int(outfit.get("condition", 100)))
-			lines.append("Veste: %s%s" % [String(outfit.get("name", outfit.get("kind", ""))).to_lower(), (" · " + state) if state != "" else ""])
+			var line := "Veste: %s%s" % [String(outfit.get("name", outfit.get("kind", ""))).to_lower(), (" · " + state) if state != "" else ""]
+			var outer: Variant = outfit.get("outer")
+			if outer is Dictionary: # #361: o agasalho por cima da peça de baixo
+				var worn := wear_text(int(outer.get("dirt", 0)), int(outer.get("condition", 100)), true).replace(", ", " e ")
+				line += " · %s%s por cima" % [String(outer.get("name", "agasalho")).to_lower(), (" " + worn) if worn != "" else ""]
+			lines.append(line)
 		return lines
 
 
@@ -337,16 +342,17 @@ class NpcDetailPanel extends PanelContainer:
 
 
 	## A roupa como está: limpa e nova não diz nada; "um pouco suja"/"suja" pela sujeira (100 = suja) e "gasta"/"surrada" pela conservação.
-	static func wear_text(dirt: int, condition: int) -> String:
+	static func wear_text(dirt: int, condition: int, masculine := false) -> String:
 		var parts: Array[String] = []
+		var o := "o" if masculine else "a" # #361: "a roupa suja", "o agasalho sujo"
 		if dirt >= 100:
-			parts.append("suja")
+			parts.append("suj" + o)
 		elif dirt >= 60:
-			parts.append("um pouco suja")
+			parts.append("um pouco suj" + o)
 		if condition < 30:
-			parts.append("surrada")
+			parts.append("surrad" + o)
 		elif condition < 60:
-			parts.append("gasta")
+			parts.append("gast" + o)
 		return ", ".join(parts)
 
 

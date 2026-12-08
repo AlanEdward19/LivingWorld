@@ -86,10 +86,11 @@ public class Wardrobe316LifeTests
 
             foreach (var n in w.Npcs)
             {
-                if (n.Wardrobe is not { WornGarment: { Kind: "cold" } coat } state || state.Items.FirstOrDefault(g => g.Kind == "home") is not { } home) continue;
+                if (n.Wardrobe is not { } state || state.Items.FirstOrDefault(g => g.Kind == "home") is not { } home) continue;
+                if (state.WornGarment?.Kind != "cold" && state.OverGarment?.Kind != "cold") continue; // #361: com camadas o agasalho vai por cima (sem ele, o de baixo fica)
                 long now = w.CurrentDate.TotalMilliseconds;
                 double withCoat = Wardrobe.Measure(w, n, "chill", now) ?? 0;
-                n.SetWardrobe(state with { Worn = home.Id });
+                n.SetWardrobe(state.OverGarment is not null ? state with { Over = null } : state with { Worn = home.Id });
                 double without = Wardrobe.Measure(w, n, "chill", now) ?? 0;
                 n.SetWardrobe(state);
                 Assert.True(without >= withCoat, $"o agasalho esfriou ({withCoat} > {without})");

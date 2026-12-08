@@ -68,6 +68,9 @@ var _gesture_target := Vector3.INF
 var _outfit_color: Variant = null ## cor do traje escolhido; vence a camisa do ofício
 var _cloth_base := Color("7a8b99") ## #316: a camisa sem a roupa do motor (ofício, traje do criador ou a cor da semente)
 var worn: Dictionary = {} ## #316: a peça vestida como o motor diz ({kind, color, dirt, condition}); vazia sem o catálogo de roupa
+var worn_outer: Dictionary = {} ## #361: o agasalho por cima (`outfit.outer`, mesma forma); vazio sem agasalho
+var _coat: StandardMaterial3D ## #361: material do agasalho (nasce no 1º agasalho vestido; depois só troca de cor)
+var _coat_node: MeshInstance3D ## #361: a casca do agasalho sobre o tronco (nasce no 1º agasalho; depois só liga e desliga)
 var label_text := ""
 var display_name := ""
 
@@ -191,20 +194,28 @@ func _set_cloth(color: Color) -> void:
 ## #316: a peça vestida (`outfit` do ocupante: {kind, name, color?, dirt, condition}; nulo sem o catálogo de roupa). Troca na hora (o fim do uso
 ## "dress" muda o `kind`); a mesma peça não refaz nada (chamado a cada delta do interior, nunca por quadro). Vale para as três fontes (o ocupante, o
 ## observável da rua e a ficha): sujeira e conservação em degraus de 10, como o observável manda, para as fontes concordarem e não repintar à toa.
+## #361: o agasalho (`outfit.outer`, mesma forma) é a 2ª camada: entra na mesma comparação (presença, tipo, cor, sujeira e conservação em degraus).
 func apply_outfit(outfit: Variant) -> void:
-	if not outfit is Dictionary:
-		if worn.is_empty():
-			return
-		worn = {}
-	else:
-		var next := {"kind": String(outfit.get("kind", "")), "color": outfit.get("color") if outfit.get("color") is String else "",
-			"dirt": Look.outfit_step(outfit.get("dirt", 0)), "condition": Look.outfit_step(outfit.get("condition", 100))}
-		if next == worn:
-			return
-		worn = next
+	var next := _garment(outfit)
+	var outer := _garment(outfit.get("outer")) if outfit is Dictionary else {}
+	if next == worn and outer == worn_outer:
+		return
+	var coat_changed := outer != worn_outer
+	worn = next
+	worn_outer = outer
 	_paint_shirt()
+	if coat_changed:
+		_sync_coat()
 	if _hat != null:
 		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
+
+
+## Uma peça do motor como a figura a guarda (sujeira e conservação em degraus de 10); vazia se não há peça.
+static func _garment(piece: Variant) -> Dictionary:
+	if not piece is Dictionary:
+		return {}
+	return {"kind": String(piece.get("kind", "")), "color": piece.get("color") if piece.get("color") is String else "",
+		"dirt": Look.outfit_step(piece.get("dirt", 0)), "condition": Look.outfit_step(piece.get("condition", 100))}
 
 
 func _paint_shirt() -> void:
@@ -216,7 +227,47 @@ func _paint_shirt() -> void:
 	_shirt.albedo_color = Look.worn_cloth(color, dirt, condition)
 	_shirt.roughness = Look.worn_roughness(dirt, condition)
 	if _belly != null:
-		_belly.material_override = Props.material(_shirt.albedo_color)
+		_belly.material_override = Props.material(_outer_cloth())
+
+
+## #361: o agasalho por cima. Com ele: a casca sobre o tronco (mais comprida que a camisa) e as mangas compridas na cor do agasalho, suja e
+## gasta como a camisa; longe (só tronco e cabeça) o próprio tronco veste a cor do agasalho em vez de mais uma malha. Sem ele a casca fica
+## escondida e nada muda do de sempre. Malha e material nascem no 1º agasalho; depois só liga, desliga e troca a cor (nada por quadro).
+func _sync_coat() -> void:
+	if _torso == null:
+		return
+	var on := not worn_outer.is_empty()
+	if on:
+		if _coat == null:
+			_coat = _mat(Look.WEAR_COLORS.cold)
+			_coat.cull_mode = BaseMaterial3D.CULL_DISABLED # casca aberta na barra e na gola: o avesso não some
+		var dirt := int(worn_outer.get("dirt", 0))
+		var condition := int(worn_outer.get("condition", 100))
+		_coat.albedo_color = Look.worn_cloth(Look.garment_color(worn_outer, Look.WEAR_COLORS.cold), dirt, condition)
+		_coat.roughness = Look.worn_roughness(dirt, condition)
+	var shell := on and not far_lod
+	if shell and _coat_node == null:
+		_coat_node = _part(_torso, NpcMesh.coat(), _coat, Vector3.ZERO)
+		_coat_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # a sombra do tronco já dá a silhueta: sombra sem custo a mais
+	if _coat_node != null:
+		_coat_node.visible = shell
+	_torso.material_override = _coat if on and far_lod else _shirt
+	var sleeve := sleeve_material()
+	for arm in _arms:
+		arm.get_child(0).material_override = sleeve
+	if _belly != null:
+		_belly.material_override = Props.material(_outer_cloth())
+	if _rig != null:
+		_rig.dress_sleeves(self)
+
+
+## #361: a manga é da camada de fora: o agasalho, se vestido; senão a camisa.
+func sleeve_material() -> StandardMaterial3D:
+	return _coat if not worn_outer.is_empty() and _coat != null else _shirt
+
+
+func _outer_cloth() -> Color:
+	return sleeve_material().albedo_color
 
 
 func _apply_head_scale() -> void:
@@ -284,6 +335,8 @@ func _build() -> void:
 		_legs.append(_limb(self, Vector3(side * 0.08, 0.36, 0), NpcMesh.limb(0.36, 0.066, 0.05), pants, 0.36))
 
 	apply_look(look)
+	if not worn_outer.is_empty(): # #361: o agasalho chegou antes do corpo
+		_sync_coat()
 
 	var body := StaticBody3D.new()
 	body.set_meta("npc_id", npc_id)
@@ -537,8 +590,8 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	_set_tool_kind("hammer" if site_work else String(spec.tool))
 	if float(spec.belly) > 0.0:
 		if _belly == null:
-			_belly = Props.belly(_body, _shirt.albedo_color)
-		_belly.material_override = Props.material(_shirt.albedo_color)
+			_belly = Props.belly(_body, _outer_cloth())
+		_belly.material_override = Props.material(_outer_cloth()) # #361: a barriga da grávida sob o agasalho é do agasalho
 		_belly.scale = Vector3.ONE * (0.55 + 0.75 * float(spec.belly))
 		_belly.visible = true
 	elif _belly != null:
@@ -674,6 +727,8 @@ func set_far(value: bool) -> void:
 		limb.visible = not value
 	for part in _shadow_parts:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not worn_outer.is_empty():
+		_sync_coat() # #361: longe a casca some e o tronco veste a cor do agasalho
 	if value:
 		_reset_pose()
 

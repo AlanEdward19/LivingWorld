@@ -306,6 +306,7 @@ public static class CriticalNeeds
     public static bool OnWake(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules || CareerWork.CatalogOf(world) is not { } catalog || CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
+        if (npc.Wardrobe is not null) Wardrobe.AtHome(world, npc, nowMs); // #361: em casa, o agasalho segue o frio de dentro
         var critical = Now(world, npc, nowMs);
         var ledger = world.CareersLedger();
         bool? wantsBed = null; // uma conta da cama por despertar: as perguntas abaixo (ceia, volta a dormir, ida à cama) são do mesmo instante e do mesmo estado

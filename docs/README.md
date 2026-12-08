@@ -20,6 +20,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264) | [buy-and-build.md](domain/buy-and-build.md) |
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
+| O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado (#359, #361) | [clothes-layers.md](domain/clothes-layers.md) |
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322) | [food-spoilage.md](domain/food-spoilage.md) |
 | Compras da casa: despensa curta, lista, ida ao mercado, freezer, entrega, fornecedor e aposentadoria (#298, #328) | [groceries.md](domain/groceries.md) |
 | Doenças do sandbox no corpo: contágio no contato, falta com atestado, remédio da loja, médico (#321) | [illness.md](domain/illness.md) |

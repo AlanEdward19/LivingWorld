@@ -132,11 +132,22 @@ public static class ObservableProjector
     private static LivingWorld.Simulation.Objects.OutfitView? OutfitOf(WorldState world, Npc npc, LivingWorld.Simulation.Objects.OutfitView? previous)
     {
         if (LivingWorld.Simulation.Objects.Wardrobe.Rules(world) is not { } rules || npc.Wardrobe is not { WornGarment: { } worn } state) return null;
+        var outer = state.OverGarment is { } over ? LayerOf(rules, state, over, world.CurrentDate.TotalMilliseconds, previous?.Outer) : null; // #361: o agasalho por cima, nos mesmos degraus
         int dirt = OutfitStepOf(Math.Min(999, LivingWorld.Simulation.Objects.Wardrobe.Dirt(rules, state, worn, world.CurrentDate.TotalMilliseconds) * 100));
         int condition = OutfitStepOf(worn.Condition);
-        if (previous is not null && previous.Kind == worn.Kind && previous.Dirt == dirt && previous.Condition == condition) return previous;
+        if (previous is not null && previous.Kind == worn.Kind && previous.Dirt == dirt && previous.Condition == condition && ReferenceEquals(previous.Outer, outer)) return previous;
         var kind = rules.Find(worn.Kind);
-        return new LivingWorld.Simulation.Objects.OutfitView(worn.Kind, kind?.Name ?? worn.Kind, kind?.Color, dirt, condition);
+        return new LivingWorld.Simulation.Objects.OutfitView(worn.Kind, kind?.Name ?? worn.Kind, kind?.Color, dirt, condition, outer);
+    }
+
+    /// <summary>#361: a peça de cima em degraus, reaproveitando a anterior quando nada mudou.</summary>
+    private static LivingWorld.Simulation.Objects.OutfitView LayerOf(LivingWorld.Domain.Objects.ClothesRules rules, LivingWorld.Domain.Objects.WardrobeState state, LivingWorld.Domain.Objects.Garment g, long nowMs, LivingWorld.Simulation.Objects.OutfitView? previous)
+    {
+        int dirt = OutfitStepOf(Math.Min(999, LivingWorld.Simulation.Objects.Wardrobe.Dirt(rules, state, g, nowMs) * 100));
+        int condition = OutfitStepOf(g.Condition);
+        if (previous is not null && previous.Kind == g.Kind && previous.Dirt == dirt && previous.Condition == condition) return previous;
+        var kind = rules.Find(g.Kind);
+        return new LivingWorld.Simulation.Objects.OutfitView(g.Kind, kind?.Name ?? g.Kind, kind?.Color, dirt, condition);
     }
 
     private const int OutfitStep = 10;

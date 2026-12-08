@@ -72,6 +72,8 @@ public static class ClothesLoader
             return Fail($"{Root}: hamperAt 0-1, wornOutBelow 0-100, adultAgeYears 0-30, outgrowYears 1-10, retryMin 1-120");
         if (!double.IsFinite(r.OuterWashAt) || r.OuterWashAt is < 0.1 or > 10 || !double.IsFinite(r.OuterWashAnywayAt) || r.OuterWashAnywayAt < r.OuterWashAt || r.OuterWashAnywayAt > 10)
             return Fail($"{Root}.outerWashAt/outerWashAnywayAt: sujeira de 0,1 a 10 (1 = suja), outerWashAnywayAt ≥ outerWashAt");
+        if (r.OverUse is { Length: 0 }) return Fail($"{Root}.overUse: o id do uso que põe ou tira o agasalho");
+        if (r.Layers is { } layers && (!double.IsFinite(layers.LookAheadHours) || layers.LookAheadHours is < 0 or > 24)) return Fail($"{Root}.layers.lookAheadHours: de 0 a 24 horas");
         if (r.StartCondition is { } sc && (sc.Count != 2 || sc[0] is < 1 or > 100 || sc[1] is < 1 or > 100 || sc[0] > sc[1])) return Fail($"{Root}.startCondition: [mínimo, máximo] de 1 a 100");
         if (r.Texts is { } texts)
             foreach (var key in texts.Keys)

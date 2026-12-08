@@ -27,7 +27,7 @@ public static class InteriorOccupancyDiffer
             .ToArray();
 
         var moved = after
-            .Where(a => beforeByNpc.TryGetValue(a.Npc, out var b) && b.Floor == a.Floor && (b.LocalCell != a.LocalCell || b.Action != a.Action || b.UsingObject != a.UsingObject || b.UsingUse != a.UsingUse || b.Social != a.Social || b.Thought != a.Thought || b.Mood != a.Mood || b.Body != a.Body || !SameSymptoms(b.Symptoms, a.Symptoms) || b.Outfit?.Kind != a.Outfit?.Kind || b.Outfit?.Condition != a.Outfit?.Condition || (b.Outfit?.Dirt >= 100) != (a.Outfit?.Dirt >= 100))) // #320: cair, acudir e o sintoma que muda
+            .Where(a => beforeByNpc.TryGetValue(a.Npc, out var b) && b.Floor == a.Floor && (b.LocalCell != a.LocalCell || b.Action != a.Action || b.UsingObject != a.UsingObject || b.UsingUse != a.UsingUse || b.Social != a.Social || b.Thought != a.Thought || b.Mood != a.Mood || b.Body != a.Body || !SameSymptoms(b.Symptoms, a.Symptoms) || b.Outfit?.Kind != a.Outfit?.Kind || b.Outfit?.Condition != a.Outfit?.Condition || (b.Outfit?.Dirt >= 100) != (a.Outfit?.Dirt >= 100) || b.Outfit?.Outer?.Kind != a.Outfit?.Outer?.Kind || b.Outfit?.Outer?.Condition != a.Outfit?.Outer?.Condition || (b.Outfit?.Outer?.Dirt >= 100) != (a.Outfit?.Outer?.Dirt >= 100))) // #320: cair, acudir e o sintoma que muda
             .ToArray();
 
         var exited = before.Where(b => !afterByNpc.ContainsKey(b.Npc)).Select(b => b.Npc).ToArray();

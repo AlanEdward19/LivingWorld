@@ -129,6 +129,16 @@ public static class CareerWork
         return (catalog, r.Def, r.Level, job);
     }
 
+    /// <summary>#361: quem tem o cargo no local e sai para o turno de hoje (de até 3 h antes do começo até o fim): quando o turno acaba; nulo sem o cargo ou fora dessa janela. Só lê.</summary>
+    internal static long? OnSiteShiftEndMs(WorldState world, Npc npc, long nowMs)
+    {
+        if (OnSiteOf(world, npc) is not { } site) return null;
+        long day = DayOf(world, nowMs);
+        if (!IsWorkday(world, site.Catalog, site.Level, day)) return null;
+        var (start, end) = Shift(world, site.Level, day);
+        return nowMs >= start - 3 * (long)WorldMillis.PerHour && nowMs < end ? end : null;
+    }
+
     /// <summary>#285: a hora absoluta <paramref name="absHour"/> cai no horário do nível (num dia de trabalho, ou no turno de ontem que passa da meia-noite).</summary>
     public static bool InOnSiteShift(WorldState world, CareerCatalog catalog, CareerLevel level, long absHour)
     {
@@ -285,6 +295,7 @@ public static class CareerWork
         job.ReturnMs = end + commute;
         job.ShiftDay = day;
         job.AwayAppliedMs = 0;
+        LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs, job.ReturnMs, offMap: true); // #361: no frio (agora ou na volta), o agasalho por cima da roupa do turno
 
         if (npc.BodyTask is not null || npc.UseQueue is { Count: > 0 })
         {
@@ -336,6 +347,7 @@ public static class CareerWork
         if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
         npc.SetBodyTask(null);
         npc.SetUseQueue(null);
+        Wardrobe.Door(world, npc, nowMs, Shift(world, level, DayOf(world, nowMs)).End); // #361: o posto é na rua: no frio do caminho ou do turno, o agasalho por cima
         Behavior.Decision.BehaviorDecisionSystem.GoToWorkNow(world, ctx, npc);
         world.CareersChanged();
     }
@@ -968,6 +980,7 @@ public static class CareerWork
             npc.SetUseQueue(null);
         }
 
+        Wardrobe.Door(world, npc, nowMs, offMap: true); // #361: no frio, o agasalho por cima (na entrevista fica no cabide)
         npc.ExitBuilding();
         npc.SetFine(null);
         npc.MoveTo(ApplyCell(world, employer), ctx.CurrentTick);

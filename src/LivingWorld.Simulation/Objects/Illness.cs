@@ -358,6 +358,7 @@ public static class Illness
     {
         var errand = new IllnessErrand { Npc = who.Id.Value, For = sick.Id.Value, Kind = kind, Place = place, AtMs = ms + travelMs, BackMs = ms + 2 * travelMs + stayMs };
         world.IllnessLedger().Errands.Add(errand);
+        Wardrobe.Door(world, who, ms, errand.BackMs, offMap: true); // #361: no frio, o agasalho por cima
         if (who.BodyTask is not null || who.UseQueue is { Count: > 0 })
         {
             if (who.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, who);
