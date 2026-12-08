@@ -234,11 +234,11 @@ public static class Visits
         var ledger = world.CareersLedger();
         var state = new VisitState { Visitor = npc.Id.Value, Host = host.Id.Value, Building = home.Dwelling!.Value.Value, Home = mine.Id.Value, Stage = "walk", Seq = ++ledger.NextVisit, StartedMs = now, UntilMs = now };
         (ledger.Visits ??= []).Add(state);
-        Wardrobe.Outing(world, npc, now); // #316: quem vai ver o vizinho se veste para sair (no frio, o agasalho)
         if (npc.Interior is not null) npc.ExitBuilding();
         npc.SetFine(null);
         npc.SetCurrentActionAtMs(ActionType.Idle, now);
         npc.MoveTo(door.Doorstep, ctx.CurrentTick);
+        Wardrobe.Outing(world, npc, now); // #316: quem vai ver o vizinho se veste para sair (no frio, o agasalho), pelo tempo que faz na porta (#324: não pelo da célula de antes)
         Hold(npc, state, now);
         Schedule(ctx, npc, state, now + HopMs(world));
         world.CareersChanged();

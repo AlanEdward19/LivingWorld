@@ -23,6 +23,7 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 5. **Voltar** (`leave`): anda de volta, a decisão da hora o deixa em paz até chegar (`Visits.Holds`); o livro esquece a visita.
 - **A casa do outro só pela campainha** (#286): com `Social.rules.visits` no mundo, a folga (casa do conhecido, AD-186/#242) e o passeio não levam ninguém para dentro da casa de outra família
   (`DoorbellVisits`); antes a pessoa entrava e ficava, usando a pia e a TV de lá (semente 11: 390 min). Quem quer ver o vizinho vai pela visita.
+- **A parede geminada não se atravessa** (#324, AD-274): o passo à toa também não entra na casa de outra família; antes a célula guardada de quem via TV andava pela parede e, na hora cheia, o corpo caía na casa do vizinho.
 - Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
 
 ## Intenção persistente (#277, AD-249)

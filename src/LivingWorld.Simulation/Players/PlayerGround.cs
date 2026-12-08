@@ -45,6 +45,19 @@ public static class PlayerGround
         return null;
     }
 
+    /// <summary>#324: o id do prédio concluído cuja planta cobre <paramref name="cell"/> no térreo (o mesmo de <see cref="At"/>, sem montar a parede e a porta), ou nulo na rua.</summary>
+    public static long? BuildingIdAt(WorldState world, CellCoord cell)
+    {
+        long now = world.CurrentDate.TotalHours;
+        foreach (var building in world.Buildings)
+        {
+            if (building.Position is not { } origin || building.CompletedAtTick > now) continue;
+            if (BuildingLayoutCache.Of(building).CoversGround(new CellCoord(cell.X - origin.X, cell.Y - origin.Y))) return building.Id.Value;
+        }
+
+        return null;
+    }
+
     /// <summary>#255: o passo de <paramref name="from"/> a <paramref name="to"/> é debaixo de teto: as duas células são da planta do MESMO prédio (o piso, a
     /// porta). Neve e lama não alongam esse passo ("Chão firme −78%" dentro de casa no inverno).</summary>
     public static bool Sheltered(WorldState world, CellCoord from, CellCoord to) =>
