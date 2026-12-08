@@ -91,7 +91,14 @@ public static class DefaultPeriodSeeder
                 && baseCost.TryGetValue<double>(out double b) && Math.Abs(b - 0.05) < 1e-9;
             if (oldScale)
                 stored["CostWeights"] = BuildPayloadNode(preset)["CostWeights"]!.DeepClone();
-            if (!oldScale && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")) continue;
+            // #282: o mundo gravado com a tabela global de horas (RoutineSlots) ganha o ritmo pessoal (versão nova)
+            bool oldRoutine = stored.ContainsKey("RoutineSlots") && !stored.ContainsKey("Rhythm");
+            if (oldRoutine)
+            {
+                stored.Remove("RoutineSlots");
+                stored["Rhythm"] = RhythmOf();
+            }
+            if (!oldScale && !oldRoutine && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")) continue;
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
             if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
@@ -141,6 +148,17 @@ public static class DefaultPeriodSeeder
             new JsonObject { ["Id"] = 1, ["Name"] = "Comida" },
             new JsonObject { ["Id"] = 2, ["Name"] = "Água" },
             new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" }),
+    };
+
+    /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
+    /// nunca tiveram trabalho para o adulto sem ofício).</summary>
+    private static JsonObject RhythmOf() =>
+        System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm with { DayLabour = null }, RhythmJson)!.AsObject();
+
+    private static readonly System.Text.Json.JsonSerializerOptions RhythmJson = new()
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
     private static JsonObject PresentationOf(Preset preset) => new()
@@ -286,16 +304,7 @@ public static class DefaultPeriodSeeder
                 ["Buy"] = 2,
                 ["UsePower"] = 1,
             },
-            ["RoutineSlots"] = new JsonArray(
-                new JsonObject { ["ProfessionId"] = 1, ["Stage"] = "Adult", ["HourStart"] = 6, ["HourEnd"] = 14, ["Action"] = "Work" },
-                new JsonObject { ["ProfessionId"] = 2, ["Stage"] = "Adult", ["HourStart"] = 7, ["HourEnd"] = 15, ["Action"] = "Work" },
-                new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Adult", ["HourStart"] = 18, ["HourEnd"] = 20, ["Action"] = "Socialize" },
-                new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Adult", ["HourStart"] = 22, ["HourEnd"] = 23, ["Action"] = "Sleep" },
-                new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Adult", ["HourStart"] = 0, ["HourEnd"] = 5, ["Action"] = "Sleep" },
-                new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Child", ["HourStart"] = 20, ["HourEnd"] = 23, ["Action"] = "Sleep" },
-                new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Child", ["HourStart"] = 0, ["HourEnd"] = 6, ["Action"] = "Sleep" },
-                new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Elder", ["HourStart"] = 21, ["HourEnd"] = 23, ["Action"] = "Sleep" },
-                new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Elder", ["HourStart"] = 0, ["HourEnd"] = 6, ["Action"] = "Sleep" }),
+            ["Rhythm"] = RhythmOf(), // #282 (ADR-0065): o ritmo de cada pessoa, sem tabela global de horas
             ["DefaultAction"] = "Idle",
 
             // AD-179: os períodos do menu são mundos completos, com a economia da vila de código (ScenarioRunner): fazenda (trigo e

@@ -9,11 +9,23 @@ namespace LivingWorld.Simulation.Cities;
 /// <summary>#223: onde cada trabalhador fica enquanto trabalha, pelo ofício e pelo lugar (nada de pilha no mesmo ladrilho). Quem
 /// trabalha na lavoura fica nas células de cultivo em volta do prédio da fazenda (o campo, fora da planta); nos outros ofícios, nas
 /// células de piso do térreo e, quando enchem, nas do chão em volta. Cada célula comporta <see cref="LivingWorld.Domain.Population.PlayerRules.CellCrowd"/> pessoas;
-/// a escolha é a célula menos cheia (a mais perto no empate) e só depende da ordem dos NPCs, sem RNG. Só lê o mundo, nunca guarda.</summary>
+/// a escolha é a célula menos cheia (a mais perto no empate) e só depende da ordem dos NPCs, sem RNG. Só lê o mundo, nunca guarda.
+/// #253: na lavoura cada lavrador tem um canteiro (<see cref="LivingWorld.Domain.Population.PlayerRules.FieldPlotCells"/> de lado, um por canteiro),
+/// num reticulado alinhado à planta e até <see cref="MaxFieldRing"/> anéis: a turma fica espalhada pelo campo, a metros uma da outra, não num bloco.
+/// AD-291: a lavoura grande é vários campos (<see cref="LivingWorld.Domain.Population.PlayerRules.FieldCrew"/> lavradores cada), com uma faixa da
+/// mesma largura entre dois campos (pousio, sebe, caminho); um campo enche antes do próximo, e a turma de cada campo trabalha junta.</summary>
 internal static class WorkStands
 {
     /// <summary>Até onde, em células a partir da planta, o campo e o chão em volta alcançam.</summary>
     internal const int MaxRing = 8;
+
+    /// <summary>#253: até onde vai o campo quando cada lavrador tem o seu canteiro (a lavoura de uma turma é grande). AD-291: com os campos
+    /// separados por faixas da mesma largura, só um quarto do chão tem canteiro: o alcance dobra (72 m).</summary>
+    internal const int MaxFieldRing = 48;
+
+    /// <summary>Quantas pessoas cabem num posto do lugar: um por canteiro na lavoura com canteiro; a lotação da célula nos outros.</summary>
+    internal static int LimitOf(WorldState world, Workplace workplace) =>
+        IsField(workplace) && world.Players.FieldPlotCells > 1 ? 1 : Math.Max(1, world.Players.CellCrowd);
 
     /// <summary>A lavoura (o ofício que cultiva): a oficina do tipo fazenda.</summary>
     internal static bool IsField(Workplace workplace) => workplace.LocationType.Id == CropSystem.DefaultFarmLocationTypeId;
@@ -68,7 +80,9 @@ internal static class WorkStands
     internal static CellCoord[] Of(WorldState world, Building building, Workplace workplace, HashSet<CellCoord> blocked, int wanted)
     {
         if (building.Position is not { } origin) return [];
-        int crowd = Math.Max(1, world.Players.CellCrowd);
+        int crowd = LimitOf(world, workplace);
+        int plot = IsField(workplace) ? world.Players.FieldPlotCells : 1;
+        int maxRing = plot > 1 ? MaxFieldRing : MaxRing;
         var footprint = BuildingFootprintGenerator.Generate(building);
         var result = new List<CellCoord>();
         if (!IsField(workplace))
@@ -85,30 +99,86 @@ internal static class WorkStands
 
         var streets = StreetCellsNear(world, building);
         var onStreet = new List<CellCoord>();
-        for (int ring = 1; ring <= MaxRing; ring++)
+        var layout = FieldLayoutOf(world, workplace);
+        // AD-291: os canteiros de cada campo, na ordem em que o campo aparece (o mais perto primeiro), até a turma do campo
+        var fields = layout.Crew > 0 ? new Dictionary<(int, int), List<CellCoord>>() : null;
+        var fieldOrder = layout.Crew > 0 ? new List<(int, int)>() : null;
+        int plots = 0;
+        for (int ring = 1; ring <= maxRing; ring++)
         {
             for (int y = minY - ring; y <= maxY + ring; y++)
                 for (int x = minX - ring; x <= maxX + ring; x++)
                 {
                     if (x > minX - ring && x < maxX + ring && y > minY - ring && y < maxY + ring) continue; // só o anel
+                    if (plot > 1 && (Mod(x - origin.X, plot) != 0 || Mod(y - origin.Y, plot) != 0)) continue; // #253: o reticulado dos canteiros
+                    List<CellCoord>? inField = null;
+                    (int, int) key = default;
+                    if (fields is not null)
+                    {
+                        if (FieldAt(layout, x - origin.X, y - origin.Y) is not { } at) continue; // AD-291: a faixa entre dois campos
+                        key = at;
+                        if (fields.TryGetValue(key, out inField) && inField.Count >= layout.Crew) continue; // o campo já tem a turma inteira
+                    }
                     var cell = new CellCoord(x, y);
                     if (blocked.Contains(cell) || !world.Map.TryGetCell(cell, out var terrain) || terrain.HasWater) continue;
-                    if (streets is not null && streets.Contains(cell)) onStreet.Add(cell);
-                    else result.Add(cell);
+                    if (streets is not null && streets.Contains(cell)) { onStreet.Add(cell); continue; }
+                    plots++;
+                    if (fields is null) { result.Add(cell); continue; }
+                    if (inField is null) { fields[key] = inField = []; fieldOrder!.Add(key); }
+                    inField.Add(cell);
                 }
 
-            if ((long)result.Count * crowd >= wanted) break;
+            if ((long)plots * crowd >= Math.Max(1, wanted)) break; // ao menos um posto: no reticulado o 1º anel pode não ter canteiro
         }
 
+        if (fields is not null)
+            foreach (var key in fieldOrder!) result.AddRange(fields[key]); // um campo enche antes do próximo: a turma do campo trabalha junta
         // rua só como último recurso (ninguém fica no meio da passagem enquanto sobra campo)
-        if ((long)result.Count * crowd < wanted) result.AddRange(onStreet);
+        if ((long)plots * crowd < Math.Max(1, wanted)) result.AddRange(onStreet);
         return [.. result];
     }
 
-    /// <summary>A célula menos cheia (a mais perto no empate) com vaga na lotação; nula se todas estão cheias.</summary>
-    internal static CellCoord? Pick(WorldState world, CellCoord[] stands, Dictionary<CellCoord, int> crowd)
+    /// <summary>AD-291: o desenho dos campos da lavoura: a turma de um campo, o lado do campo em células (canteiros bastantes para a turma,
+    /// num quadrado) e o passo entre dois campos (o campo mais a faixa da mesma largura). Sem turma (0), fora da lavoura ou sem canteiro: um campo só.</summary>
+    internal readonly record struct FieldLayout(int Crew, int Side, int Pitch);
+
+    internal static FieldLayout FieldLayoutOf(WorldState world, Workplace workplace)
     {
-        int limit = Math.Max(1, world.Players.CellCrowd);
+        int plot = IsField(workplace) ? world.Players.FieldPlotCells : 1;
+        int crew = world.Players.FieldCrew;
+        if (plot <= 1 || crew <= 0) return new FieldLayout(0, 0, 0);
+        int perSide = 1;
+        while (perSide * perSide < crew) perSide++;
+        int side = perSide * plot;
+        return new FieldLayout(crew, side, 2 * side);
+    }
+
+    /// <summary>AD-291: o campo (coluna, linha) da célula (relativa à origem do prédio); nulo na faixa entre dois campos.</summary>
+    internal static (int, int)? FieldAt(FieldLayout layout, int dx, int dy)
+    {
+        if (layout.Crew <= 0) return (0, 0);
+        int fx = FloorDiv(dx, layout.Pitch), fy = FloorDiv(dy, layout.Pitch);
+        if (dx - fx * layout.Pitch >= layout.Side || dy - fy * layout.Pitch >= layout.Side) return null;
+        return (fx, fy);
+    }
+
+    /// <summary>AD-291: o campo em que está um posto da lavoura (em coordenadas do mundo); nulo fora da lavoura ou na faixa entre campos.</summary>
+    internal static (int, int)? FieldOf(WorldState world, Building building, Workplace workplace, CellCoord cell) =>
+        !IsField(workplace) || building.Position is not { } origin ? null : FieldAt(FieldLayoutOf(world, workplace), cell.X - origin.X, cell.Y - origin.Y);
+
+    private static int FloorDiv(int value, int m)
+    {
+        int q = value / m;
+        return value % m != 0 && value < 0 ? q - 1 : q;
+    }
+
+    /// <summary>A célula menos cheia (a mais perto no empate) com vaga na lotação; nula se todas estão cheias.</summary>
+    internal static CellCoord? Pick(WorldState world, CellCoord[] stands, Dictionary<CellCoord, int> crowd) =>
+        Pick(stands, crowd, Math.Max(1, world.Players.CellCrowd));
+
+    /// <summary>Como o outro, com a lotação do lugar (<see cref="LimitOf"/>).</summary>
+    internal static CellCoord? Pick(CellCoord[] stands, Dictionary<CellCoord, int> crowd, int limit)
+    {
         CellCoord? best = null;
         int bestCount = int.MaxValue;
         for (int i = 0; i < stands.Length; i++)
@@ -122,6 +192,8 @@ internal static class WorkStands
 
         return best;
     }
+
+    private static int Mod(int value, int m) => ((value % m) + m) % m;
 
     private static HashSet<CellCoord>? StreetCellsNear(WorldState world, Building building)
     {

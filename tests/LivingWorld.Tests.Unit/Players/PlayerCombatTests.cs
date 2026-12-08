@@ -199,6 +199,13 @@ public class PlayerCombatTests
         Temper(target, risk: 60, stability: 50, impulsivity: 20);
         target.SetBody(1.75, 70, 28);
         kin.SetBody(1.75, 70, 28);
+        // o laço de quem hesita é de afeto: um parente de casa com a relação fria (confiança e afeto perto de 0) dá cuidado ~0,4, e aí
+        // fugir e recuar empatam dentro do ruído (±0,05) — o caso dependia de qual vizinho a história do mundo punha aqui (#282)
+        if (w.Relationships.TryGetValue(new RelationshipKey(target.Id, kin.Id), out var bond))
+        {
+            bond.Shift(RelationshipAxis.Trust, 90 - bond.Trust);
+            bond.Shift(RelationshipAxis.Affection, 90 - bond.Affection);
+        }
         target.SetHealth(100);
         Assert.Equal(CombatReaction.Recoil, PlayerCombat.Decide(w, arm.Ctx, target, kin, now));
     }

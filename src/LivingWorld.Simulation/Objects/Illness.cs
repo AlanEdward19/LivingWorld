@@ -319,8 +319,7 @@ public static class Illness
         long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + doctor.ConsultMin * MinuteMs;
         long day = DayMs(world), dayStart = at / day * day;
         if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs) return false;
-        int weekDays = CareerWork.CatalogOf(world)?.Rules.WeekDays ?? 7;
-        if (doctor.Days is { } days && !days.Contains((int)(at / day % weekDays))) return false;
+        if (doctor.Days is { } days && !days.Contains(world.Calendar.WeekdayOf(at / day))) return false; // AD-293: o dia da semana é do calendário
         if (!urgent && !BodySymptoms.SkipsShift(world, npc, ms) && CareerWork.ShiftLeavesBefore(world, npc, ms, done + travel)) return false; // quem ainda iria trabalhar não perde o turno pela consulta (a ligação ao posto, #320, é urgente)
         StartErrand(world, ctx, npc, npc, ErrandDoctor, null, ms, travel, doctor.ConsultMin * MinuteMs);
         return true;
@@ -337,8 +336,7 @@ public static class Illness
         if (npc.Wallet.Amount < doctor.Fee) return $"a consulta custa {doctor.Fee}";
         long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + doctor.ConsultMin * MinuteMs;
         long day = DayMs(world), dayStart = at / day * day;
-        int weekDays = CareerWork.CatalogOf(world)?.Rules.WeekDays ?? 7;
-        if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs || doctor.Days is { } days && !days.Contains((int)(at / day % weekDays)))
+        if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs || doctor.Days is { } days && !days.Contains(world.Calendar.WeekdayOf(at / day)))
             return $"o {doctor.Name} está fechado na chegada";
         if (!BodySymptoms.SkipsShift(world, npc, ms) && CareerWork.ShiftLeavesBefore(world, npc, ms, done + travel)) return "não dá tempo antes do turno";
         StartErrand(world, ctx, npc, npc, ErrandDoctor, null, ms, travel, doctor.ConsultMin * MinuteMs);

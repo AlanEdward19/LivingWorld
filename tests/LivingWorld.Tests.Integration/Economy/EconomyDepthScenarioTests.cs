@@ -81,8 +81,14 @@ public class EconomyDepthScenarioTests
         long tax = world.FindCity(sawmill.City) is null ? 0 : (long)Math.Floor(wage * world.EconomyRules.WageTaxRate); // a cidade retém a alíquota (AD-098)
         Assert.Equal(before + wage - tax, worker.Wallet.Amount);
         var lumberjack = new LivingWorld.Domain.Population.ProfessionType(3);
-        Assert.Equal(ActionType.Work, world.ActionCatalog.RoutineOf(lumberjack, LifeStage.Adult, hour: 9));
-        Assert.NotEqual(ActionType.Work, world.ActionCatalog.RoutineOf(lumberjack, LifeStage.Adult, hour: 20));
+        // #282 (ADR-0065): a janela declarada é o turno da serraria no ritmo (Rhythm.Shifts, tipo 3), lido pela rotina da pessoa (CareerRoutine);
+        // a tabela global de horas saiu do cenário. Num dia de trabalho da serraria (fora da folga do turno, na semana do calendário, AD-293).
+        var shift = world.ActionCatalog.Rhythm!.Shifts.Single(s => s.LocationTypeId == 3);
+        int hpd = world.Calendar.HoursPerDay;
+        long day = world.CurrentDate.TotalHours / hpd + 1;
+        while (shift.RestWeekdays.Contains(world.Calendar.WeekdayOf(day))) day++;
+        Assert.Equal(ActionType.Work, LivingWorld.Simulation.Careers.CareerRoutine.At(world, worker, world.ActionCatalog, lumberjack, LifeStage.Adult, day * hpd + 9));
+        Assert.NotEqual(ActionType.Work, LivingWorld.Simulation.Careers.CareerRoutine.At(world, worker, world.ActionCatalog, lumberjack, LifeStage.Adult, day * hpd + 20));
     }
 
     [Fact]
