@@ -454,7 +454,7 @@ public sealed partial class BehaviorDecisionSystem
         long now = date.TotalHours, nowMs = date.TotalMilliseconds;
         bool fine = world.FineTime;
         var chosen = WorkDestinationOf(world, npc) is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
-        StartAction(world, npc, chosen, now, nowMs, fine);
+        StartAction(world, ctx, npc, chosen, now, nowMs, fine);
         npc.SetTravelPurpose(chosen == ActionType.Travel ? ActionType.Work : null);
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
         var index = MarketIndex.BuildForTick(world);

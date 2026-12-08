@@ -195,7 +195,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 chosen = delegated;
                 if (justCompleted || chosen != npc.CurrentAction)
                 {
-                    StartAction(world, npc, chosen, now, nowMs, fine);
+                    StartAction(world, ctx, npc, chosen, now, nowMs, fine);
                     ctx.LogEvent(
                         WorldEventKind.ExtraordinaryEffectApplied,
                         $"{npc.Id.Value}|possessed-action|{chosen}", sourceSystem: SystemName);
@@ -407,7 +407,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         if (buySource == 1) world.PurchaseTally.BuyByUtility++;
                         else world.PurchaseTally.BuyByRestock++;
                     }
-                    StartAction(world, npc, chosen, now, nowMs, fine);
+                    StartAction(world, ctx, npc, chosen, now, nowMs, fine);
                     if (chosen == ActionType.UsePower && pendingPower is not null)
                         npc.PendingPowerInvocation = pendingPower;
                     if (chosen is ActionType.Buy or ActionType.Eat)
@@ -527,14 +527,15 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         hours >= long.MaxValue / WorldMillis.PerHour || nowMs - startedMs < hours * WorldMillis.PerHour;
 
     /// <summary>AD-197c: no passo fino a ação começa no instante do tick (dentro da hora); de hora em hora, na hora cheia, como antes.</summary>
-    private static void StartAction(WorldState world, Npc npc, ActionType action, long now, long nowMs, bool fine)
+    private static void StartAction(WorldState world, TickContext ctx, Npc npc, ActionType action, long now, long nowMs, bool fine)
     {
         bool lyingDown = action == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep;
         if (lyingDown && npc.SleepRecoverPerHour > 0) // #273: a cama melhor recupera mais; #288: a taxa da noite vem da curva (quem deita mais cansado recupera mais depressa, a noite não cresce na proporção)
             npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc) * LivingWorld.Simulation.Objects.ObjectUse.NightFactor(world, npc, npc.SleepNeed.ValueAtMs(nowMs)));
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
-        if (lyingDown && npc.ExtraNeeds is not null) LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc); // #314: deita na cama (ou cochila no sofá), não na célula do último uso
+        if (lyingDown && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc, ctx)) // #314: deita na cama (ou cochila no sofá), não na célula do último uso
+            LivingWorld.Simulation.Objects.Doors.LieDown(world, npc); // #325: quem deita fecha o quarto se há por quê (e o último tranca a porta da rua)
     }
 
     private static BrainMechanic.Felt FeltNow(WorldState world, Npc npc, long now) =>
