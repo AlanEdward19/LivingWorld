@@ -113,7 +113,7 @@ public static class ShoppingLoader
         const string at = Root + ".shortfall";
         rules = null;
         if (groceries is null) return $"{at}: precisa de groceries (o aperto é o da lista de comida da casa)";
-        if (node is not JsonObject s) return $"{at}: {{basic, tab?, ask?, keepDays?}}";
+        if (node is not JsonObject s) return $"{at}: {{basic, tab?, ask?, keepDays?, untilIncome?}}";
         if (!Number(s["basic"], out var basic) || !resource(basic) || (int)basic == groceries.Resource || spoilage?.Item((int)basic) is not { } item || item.Serves != groceries.Resource)
             return $"{at}.basic: recurso com descritor em Objects e item em Spoilage que serve no prato a comida da lista (serves = groceries.resource)";
         if (item.Share > 0) return $"{at}.basic: o básico é mantimento seco (share 0 no Spoilage: não estraga nem ocupa a geladeira)";
@@ -152,7 +152,15 @@ public static class ShoppingLoader
             ask = new ShortfallAsk(minAffection, days, every, share, w[0], w[1], w[2], w[3], w[4], w[5], grace, gratitude, debt, repaid, late, answer);
         }
 
-        rules = new ShortfallRules((int)basic, tab, ask, keep);
+        ShortfallUntilIncome? untilIncome = null;
+        if (s["untilIncome"] is { } un) // #350 (AD-309): a compra planejada até a renda
+        {
+            double extra = 0;
+            if (un is not JsonObject u || u["extraDays"] is { } en && (!Number(en, out extra) || extra is < 0 or > 30)) return $"{at}.untilIncome: {{extraDays?: dias de 0 a 30 além da linha da compra grande}}";
+            untilIncome = new ShortfallUntilIncome(extra);
+        }
+
+        rules = new ShortfallRules((int)basic, tab, ask, keep, untilIncome);
         return null;
     }
 
