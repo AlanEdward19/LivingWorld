@@ -17,6 +17,7 @@ public static class HomeLoader
     {
         if (catalog["Home"] is not JsonObject baseHome) return;
         if (root["Home"] is not JsonObject own) { root["Home"] = baseHome.DeepClone(); return; }
+        if (baseHome["fragment"] is null) own.Remove("fragment"); // #316: o catálogo de compra completo chegou depois de um pedaço (a máquina e o guarda-roupa da roupa)
         foreach (var key in new[] { "rules", "build" })
             if (own[key] is null && baseHome[key] is { } value) own[key] = value.DeepClone();
         MergeList(own, baseHome, "categories", "id");
@@ -54,6 +55,7 @@ public static class HomeLoader
     public static Result<HomeCatalog?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects)
     {
         if (node is null) return Result<HomeCatalog?>.Ok(null);
+        if (node is JsonObject piece && piece["fragment"] is JsonValue flag && flag.TryGetValue(out bool fragment) && fragment) return Result<HomeCatalog?>.Ok(null); // #316: só o pedaço (sem o catálogo de compra home-build): nada à venda, inerte
         HomeCatalog? catalog;
         try { catalog = node.Deserialize<HomeCatalog>(Options); }
         catch (JsonException e) { return Fail($"Home: {e.Message}"); }

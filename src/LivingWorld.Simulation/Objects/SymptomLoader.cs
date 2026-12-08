@@ -55,13 +55,14 @@ public static class SymptomLoader
             var peaks = new List<SymptomPeak>();
             foreach (var (symptom, v) in po.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
-                if (defs.All(x => x.Id != symptom) || !Number(v, out var peak) || peak is < 0 or > 100) return Fail($"{at}.peak.{symptom}: sintoma de defs com pico 0-100");
+                if (defs.All(x => x.Id != symptom) || !Number(v, out var peak) || peak is < -100 or > 100) return Fail($"{at}.peak.{symptom}: sintoma de defs com pico de -100 a 100 (negativo: o alívio do remédio, #321)");
                 peaks.Add(new SymptomPeak(symptom, peak));
             }
 
             if (c["need"] is { } needNode)
             {
                 if (!Text(needNode, out var need) || !knownNeed(need)) return Fail($"{at}.need: necessidade conhecida");
+                if (peaks.Any(p => p.Peak < 0)) return Fail($"{at}.peak: a causa do corpo de agora (need) só tem pico de 0 a 100");
                 if (!Number(c["below"], out var below) || below is <= 0 or > 100) return Fail($"{at}.below: nível de 1 a 100 (abaixo dele o sintoma cresce até o pico em 0)");
                 causes.Add(new SymptomCause(id, peaks, need, below));
                 continue;

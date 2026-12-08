@@ -1,6 +1,6 @@
 # ADR-0057: Conversa com NPC pelo Claude (SDK oficial, chave local, orçamento e reserva nas regras)
 
-- **Status**: aceito
+- **Status**: aceito; emendado em 2026-12-07 (#329: a conta Claude do servidor substitui a chave como caminho principal)
 - **Data**: 2026-12-07
 - **Decisores**: dono (pedido em #303), agente de implementação
 
@@ -42,3 +42,16 @@ travar a conversa quando a rede falha.
   conversa pelo Claude não é reprodutível byte a byte — só o DTO aprovado entra, e só pela conversa do jogador.
 - **Follow-ups**: propostas com consumidor no mundo além de encerrar (convite que abre a porta, promessa que vira
   compromisso), registrar a conversa no log de comandos do jogador para o replay de mundo salvo.
+
+## Emenda (#329, 2026-12-07): a conta Claude do servidor no lugar da chave
+- **Caminho principal**: cada pessoa que liga um servidor usa a **própria conta** — `ant auth login` (OAuth do Console no
+  navegador) grava um perfil em `%APPDATA%\Anthropic` / `~/.config/anthropic`; sem chave configurada, o `AnthropicClient` é
+  construído sem credencial e o SDK resolve pela cadeia padrão (`ANTHROPIC_API_KEY` → `ANTHROPIC_AUTH_TOKEN` → perfil OAuth →
+  federação), renovando o token sozinho. **Sem atualizar o SDK**: o `Anthropic` 13.18.0 já resolve o perfil (verificado com
+  `AnthropicCredentials.Resolve` num diretório de perfil de teste). A chave segue como alternativa e vence o perfil.
+- O servidor nunca guarda nem repassa credencial; o cliente não vê token; quem entra num servidor alheio não precisa de conta.
+- Reservas novas: `no-credential` (nada resolve; substitui `no-key`) e `auth-expired` (401 ou renovação recusada; o cliente
+  é refeito no pedido seguinte, então um novo login vale sem reiniciar). `GET /llm/status` diz estado, tipo da credencial,
+  perfil, organização e workspace (da configuração, nunca do arquivo de credenciais), modelo, orçamento e a última reserva.
+- O uso é cobrado na organização do Console; a assinatura do claude.ai não paga API, mas Max/Ultra/Team trazem crédito
+  mensal de API que o dono vincula à organização. Passo a passo: [server.md](../server.md).

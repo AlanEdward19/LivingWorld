@@ -197,7 +197,8 @@ public static class MoodMechanic
 
     private static bool StateHolds(WorldState world, Npc npc, MomentTrigger t, long ms)
     {
-        double? value = t.Ambient is not null ? RoomBeauty.Ambient(world, npc, t.Ambient) : t.Symptom is not null ? BodySymptoms.Intensity(world, npc, t.Symptom, ms) : t.Need is null ? null : HomeLife.Value(world, npc, t.Need, ms); // #264: ambiente = o cômodo onde está; #320: o sintoma de agora
+        double? value = t.Ambient is not null ? RoomBeauty.Ambient(world, npc, t.Ambient) : t.Symptom is not null ? BodySymptoms.Intensity(world, npc, t.Symptom, ms)
+            : t.Clothes is not null ? Wardrobe.Measure(world, npc, t.Clothes, ms) : t.Need is null ? null : HomeLife.Value(world, npc, t.Need, ms); // #264: ambiente = o cômodo onde está; #320: o sintoma de agora; #316: a roupa vestida
         if (value is not { } v) return false;
         return (t.Below is null || v < t.Below) && (t.Above is null || v >= t.Above);
     }

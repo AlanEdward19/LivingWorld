@@ -58,8 +58,8 @@ bash scripts/verify.sh            # gate: docs + build + lint + testes rápidos 
 bash scripts/play.sh              # jogar: liga o mundo e abre o jogo no menu (macOS: dois cliques em Jogar.command)
 ```
 
-Só a API: `bash scripts/play.sh --api-only` (porta 5214 ou a próxima livre) ou `run.cmd` no Windows. Controles e telas do cliente:
-[client/godot/README.md](client/godot/README.md). Cenários e períodos ficam em [`scenarios/`](scenarios/).
+Só a API: `bash scripts/play.sh --api-only` (porta 5214 ou a próxima livre) ou `run.cmd` no Windows. Servidor e conversa com os NPCs
+pela sua conta Claude: [docs/server.md](docs/server.md). Controles: [client/godot/README.md](client/godot/README.md). Cenários: [`scenarios/`](scenarios/).
 
 <details>
 <summary>Todos os comandos</summary>

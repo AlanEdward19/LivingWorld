@@ -238,9 +238,10 @@ app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Obse
 });
 
 // LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
-// motor. "claude" fala pela API da Anthropic (chave só em ANTHROPIC_API_KEY ou user-secrets) com reserva nas regras; "fake" é o eco
-// determinístico de testes/gate; "ollama" a LLM local.
-var llm = LlmProviderFactory.Create(app.Configuration, app.Logger);
+// motor. "claude" fala pela API da Anthropic com a conta Claude do dono deste servidor (#329: `ant auth login`, perfil lido pelo SDK; ou
+// chave em ANTHROPIC_API_KEY/user-secrets) com reserva nas regras; "fake" é o eco determinístico de testes/gate; "ollama" a LLM local.
+// Uma fonte de credencial registrada no DI substitui a cadeia do SDK (os testes registram uma falsa, sem rede).
+var llm = LlmProviderFactory.Create(app.Configuration, app.Logger, app.Services.GetService<LivingWorld.AI.ILlmCredentialSource>());
 var effects = new ConversationEffectsApplier();
 var orchestrator = new ConversationOrchestrator(
     sessions, effects, llm.Provider,
@@ -250,6 +251,7 @@ var orchestrator = new ConversationOrchestrator(
     knownEmotions: LlmProviderFactory.KnownEmotions,
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
 app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name);
+app.MapLlmStatusEndpoints(llm);
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints();

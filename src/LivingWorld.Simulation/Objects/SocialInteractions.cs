@@ -379,6 +379,7 @@ public static partial class SocialInteractions
             return Result<SocialStart>.Ok(new SocialStart(false, refusedText.Contains(why2, StringComparison.Ordinal) ? refusedText : $"{refusedText}: {why2}", why2));
         }
 
+        Illness.OnContact(world, ctx, actor, target, "talk", now); // #321: a conversa aceita é contato (o sorteio do contágio é deste evento, não por tick)
         if (def.Joint is { } joint) return StartJoint(world, ctx, catalog, def, joint, actor, target, now);
 
         if (def.CompatibleWithUse && actorSits) // #261: sentado, a conversa leve vale na hora e o uso segue (sem andar, sem gesto que tire o corpo do móvel)

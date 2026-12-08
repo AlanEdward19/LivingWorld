@@ -34,6 +34,7 @@ public static class HomeLife
             }
 
         Kidney(world, npc, ms); // #301: a bexiga parte na taxa da hidratação de agora
+        Wardrobe.Seed(world, npc); // #316: o guarda-roupa de partida
 
         // #279 (P2.9): o nível de partida segue a hora do dia (quem acorda às 7 passou a noite sem comer), antes da variação por pessoa
         if (first && catalog.StartCurve is { } curves)
@@ -80,6 +81,9 @@ public static class HomeLife
         double start = Math.Clamp(def.Start + (world.Rng.OneShot($"need-start-{npc.Id.Value}-{def.Id}").NextDouble() - 0.5) * 2 * v.Jitter, 0, 100);
         return (start, def.DecayPerHour * TraitFactor(npc, def));
     }
+
+    /// <summary>#316: a taxa de queda da necessidade para esta pessoa, sem nada por cima (o dado com a personalidade): a roupa suja a multiplica.</summary>
+    internal static double BaseRate(Npc npc, NeedDef def) => def.DecayPerHour * TraitFactor(npc, def);
 
     /// <summary>#261: o fator da personalidade na taxa de queda (<see cref="NeedVariation"/>), 0,5 a 1,5; 1 sem o bloco. Conta pura do momento.</summary>
     private static double TraitFactor(Npc npc, NeedDef def)
@@ -220,6 +224,7 @@ public static class HomeLife
     {
         if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return;
         Kidney(world, npc, nowMs); // #301: a hidratação caiu um pouco nesta hora (e quem deitou ou levantou por outro caminho entra no fator do sono)
+        Wardrobe.Sweat(world, npc, nowMs); // #316: a roupa vestida que sujou apressa a higiene
         foreach (var def in catalog.Needs)
         {
             if (def.Effects is not { } effects) continue;
@@ -280,6 +285,6 @@ public static class HomeLife
                 if (effect.Target == NeedEffectTargets.Bond && v < effect.Below) sum += effect.PerHour;
         }
 
-        return sum;
+        return sum + Wardrobe.BondPenalty(world, npc, nowMs); // #316: a roupa suja ou surrada também pesa na conversa
     }
 }
