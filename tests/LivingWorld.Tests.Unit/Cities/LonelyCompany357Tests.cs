@@ -68,19 +68,16 @@ public class LonelyCompany357Tests
     [Trait("Speed", "Slow")]
     public void Someone_who_lives_alone_keeps_company_through_the_work_week_without_pulling_the_others_out()
     {
-        int pairedNew = 0, pairedOld = 0;
-        foreach (ulong seed in new ulong[] { 277, 278, 279 })
+        var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, null), Before: Measure(seed, root => WithoutLonelyCompany(root)))).ToList();
+        string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits}"));
+        Assert.True(weeks.Count(w => w.Before.LoneMin < 25) >= 2, table); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368
+        foreach (var w in weeks)
         {
-            var now = Measure(seed, null);
-            var before = Measure(seed, root => WithoutLonelyCompany(root));
-            Assert.True(before.LoneMin < 25, $"semente {seed}: sem as regras, a menor companhia de quem mora só foi {before.LoneMin:F0}"); // o achado: 15 (277), 8 (278), 20 (279)
-            Assert.True(now.LoneMin >= 40, $"semente {seed}: a menor companhia de quem mora só na semana de trabalho foi {now.LoneMin:F0} (antes {before.LoneMin:F0})"); // 46, 59, 57
-            Assert.True(now.CoupleJointMin >= 0.9 * before.CoupleJointMin, $"semente {seed}: o casal passou {now.CoupleJointMin:F0} min a dois (antes {before.CoupleJointMin:F0})"); // o casal não perde o tempo junto
-            pairedNew += now.AccompaniedVisits;
-            pairedOld += before.AccompaniedVisits;
+            Assert.True(w.Now.LoneMin >= 40 && w.Now.LoneMin > w.Before.LoneMin + 15, table); // 58, 61, 43
+            Assert.True(w.Now.CoupleJointMin >= 0.9 * w.Before.CoupleJointMin, table); // o casal não perde o tempo junto
         }
 
-        Assert.True(pairedNew <= pairedOld, $"visitas de quem tem companhia em casa: {pairedNew}, antes {pairedOld}"); // quem não está só (e tem a companhia alta) não sai visitando mais: 4 contra 9
+        Assert.True(weeks.Sum(w => w.Now.AccompaniedVisits) <= weeks.Sum(w => w.Before.AccompaniedVisits), table); // quem não está só (e tem a companhia alta) não sai visitando mais: 5 contra 7
     }
 
     // ---------------------------------------------------------------- o posto
