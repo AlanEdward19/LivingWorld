@@ -314,12 +314,14 @@ public static class HomePlan
     private static Npc? MateAtHome(WorldState world, Npc npc) =>
         npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep && CriticalNeeds.AtHomeNow(world, mate) ? mate : null;
 
-    /// <summary>A pessoa espera o cônjuge: a janela dele do mesmo hábito abre daqui a no máximo <c>WaitMin</c> minutos e ela ainda não tem fome de verdade (acima da linha de procura). Devolve o instante em que a janela dele abre, ou 0 se não espera.</summary>
+    /// <summary>A pessoa espera o cônjuge: a janela dele do mesmo hábito abre daqui a no máximo <c>WaitMin</c> minutos, ou ele está num uso que acaba nesse prazo (o banho de porta trancada, a lavagem: #325), e ela ainda não tem fome de verdade (acima da linha de procura). Devolve o instante até o qual espera, ou 0 se não espera.</summary>
     private static long WaitingUntil(WorldState world, Npc mate, NeedPlan plan, PlanHabit habit, long day, long nowMs, Npc me)
     {
         long mateFrom = Windows(world, mate, plan, nowMs)[HabitIndex(plan, habit)].From;
-        if (mateFrom <= nowMs || mateFrom - nowMs > Min(habit.WaitMin)) return 0;
-        return (HomeLife.Value(world, me, habit.Need, nowMs) ?? 100) >= SeekLineOf(world, habit.Need) ? mateFrom : 0;
+        long until = mateFrom > nowMs && mateFrom - nowMs <= Min(habit.WaitMin) ? mateFrom : 0;
+        if (mate.BodyTask is { Action: ObjectUsage.Action, Doing: true, UntilMs: var busy } && busy > nowMs && busy - nowMs <= Min(habit.WaitMin)) until = Math.Max(until, busy); // #325: o outro está num uso que acaba logo (o banho de porta trancada, a máquina de lavar): espera ele sair para comer junto
+        if (until == 0) return 0;
+        return (HomeLife.Value(world, me, habit.Need, nowMs) ?? 100) >= SeekLineOf(world, habit.Need) ? until : 0;
     }
 
     private static double SeekLineOf(WorldState world, string need) => CriticalNeeds.RulesOf(world)?.Seek is { } s && s.TryGetValue(need, out var line) ? line : 0;
@@ -647,6 +649,9 @@ public static class HomePlan
     /// <summary>#281 (17d): o aviso de quem o barulho acordou (dado <c>texts.noiseWoke</c>); nulo sem o texto.</summary>
     public static string? SaidNoise(WorldState world, Npc npc, string use, string? by = null) =>
         Of(world) is { } plan ? Phrase(plan, by is null ? "noiseWokeAnon" : "noiseWoke", who: npc.GivenName, use: use, by: by) : null; // playtest 15: o aviso diz DE QUEM foi o barulho (a Marina "acordou com o barulho: Lavar a louça" sem saber que era o Rafael)
+
+    /// <summary>#325: o aviso da batida na porta trancada (dado <c>texts.knocked</c>: <c>{who}</c> bateu, <c>{by}</c> está lá dentro); nulo sem o texto.</summary>
+    public static string? SaidKnock(WorldState world, Npc who, Npc inside) => Of(world) is { } plan ? Phrase(plan, "knocked", who: who.GivenName, by: inside.GivenName) : null;
 
     /// <summary>#279 (P1.3, P1-a): terminou de procurar vaga por passatempo (<paramref name="auto"/>: o corpo estava no jornal por vontade própria, não por ordem do jogador): quem decide sozinho se candidata, pelo mesmo caminho do jogador
     /// (<see cref="CareerWork.Pursue"/>: a vaga que mais lhe convém, a ida ao empregador e o horário dele). Leitura mandada pelo jogador só lista as vagas.</summary>

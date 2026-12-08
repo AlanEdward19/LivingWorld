@@ -173,11 +173,13 @@ public static class PlayerCommands
         if (rules.PaceOn && now < npc.StepReadyAtMs)
             return Result<Unit>.Fail(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"move: o corpo ainda está no passo anterior (faltam {npc.StepReadyAtMs - now} ms)"));
+        if (LivingWorld.Simulation.Objects.Doors.Barred(world, ctx, npc, from, to) is { } barred) return Result<Unit>.Fail(barred); // #325: o banheiro trancado: bate e não entra
         long pace = rules.PaceOn ? PaceMs(world, npc, from, to) : 0;
         TakeTheWheel(world, npc);
         npc.MoveTo(to, ctx.CurrentTick);
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             npc.MoveWithinBuilding(new LivingWorld.Domain.Geography.CellCoord(to.X - origin.X, to.Y - origin.Y));
+        LivingWorld.Simulation.Objects.Doors.Step(world, ctx, npc, from, to); // #325: cruzou uma porta: a abre (ou fecha atrás de si) e os passos soam
         if (rules.PaceOn) npc.Step(now + pace, rules.StepSleep * pace / (double)WorldMillis.PerHour, now);
         return Result<Unit>.Ok(Unit.Value);
     }

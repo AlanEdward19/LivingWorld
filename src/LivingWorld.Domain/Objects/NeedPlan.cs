@@ -107,7 +107,21 @@ public sealed record PlanClause(
 /// mais velho que isto não é mais o dia de hoje; <c>Bed</c>: o cansaço, o escuro, o cônjuge e o compromisso que mandam deitar; <c>Spouse</c>: o cônjuge que levanta acorda quem dorme de sono leve; <c>Goals</c>: quando olhar as compras (depois de quanto tempo quieto em casa).</summary>
 public sealed record PlanRhythm(
     IReadOnlyDictionary<string, double> ChronoTraits, double ChronoSpreadMin, double ChronoDrawMin, double AfterSunriseMin, double FallbackSunriseHour,
-    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanNoise Noise, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90, double StartWakeHour = 7);
+    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanNoise Noise, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90, double StartWakeHour = 7,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanDoors? Doors = null);
+
+/// <summary>#325: a porta como estado do mundo (aberta, fechada, trancada). <c>OpenShare</c>: a fração de <c>noise.wallDb</c> que a porta aberta abafa (a fechada abafa como parede); <c>InnerStart</c>/<c>FrontStart</c>: o estado de
+/// partida das portas de dentro e da porta da rua. Quem fecha e por quê: <c>PrivateUses</c> (o banho, o vaso: quem começa fecha a porta do cômodo, e tranca com <c>PrivateLock</c>; quem está fora bate e espera);
+/// o quarto ao deitar (<c>CloseIfAwake</c>: alguém acordado em casa, o barulho e a luz; <c>CloseIfMate</c>: outra pessoa dormindo no quarto, o casal; <c>ColdBelowC</c>: o frio; acima de <c>HotAboveC</c> quem dorme só deixa aberta;
+/// <c>ShutForNoise</c>: quem vai fazer barulho (um uso ou uma conversa com volume no dado) fecha antes a porta do cômodo de quem dorme);
+/// a porta da rua (<c>LockAtNight</c>: o último a deitar tranca; <c>LockWhenEmpty</c>: o último a sair tranca; <c>AirAboveC</c>: de dia, com calor e alguém acordado em casa, fica aberta para ventilar, conferido a cada <c>CheckMin</c>).</summary>
+public sealed record PlanDoors(double OpenShare, string InnerStart, string FrontStart, IReadOnlyList<string> PrivateUses, bool PrivateLock, bool CloseIfAwake, bool CloseIfMate,
+    double? ColdBelowC, double? HotAboveC, bool LockAtNight, bool LockWhenEmpty, double? AirAboveC, int CheckMin, bool ShutForNoise = false);
+
+/// <summary>#325: o barulho dos passos de quem anda pela casa (um sorteio por trajeto, não por passo). <c>Db</c> na fonte; <c>NightDb</c> no escuro (quem anda de madrugada pisa leve: negativo);
+/// <c>HurryDb</c> com uma necessidade crítica (a bexiga a zero corre: soma ao escuro); <c>WeightDb</c> por corpo (a compleição de 0 a 100, ±1 em 0 e 100); <c>StairDb</c> no trajeto que troca de andar; <c>Floors</c> pelo piso
+/// da casa (<c>wood</c>, <c>stone</c>: a madeira range); <c>Name</c> é o que se diz a quem os passos acordam ("Passos").</summary>
+public sealed record PlanFootsteps(double Db, double NightDb, double HurryDb, double WeightDb, double StairDb, string Name, IReadOnlyDictionary<string, double>? Floors = null);
 
 /// <summary>Quando deitar (#281): a pessoa vai à cama quando o sono cai abaixo da <c>Line</c> de agora: a base mais <c>DarkPts</c> no escuro (luz do motor), o cronotipo (<c>ChronoPts</c> por <c>ChronoSpreadMin</c> de adianto), <c>SpousePts</c> se o cônjuge em casa já dorme,
 /// <c>HabitPts</c> perto da hora que ela costuma deitar (aprendida; rampa de <c>HabitRampMin</c>), <c>CustomPts</c> do costume (<see cref="PlanCustom"/>: pressão suave, nunca portão), e a linha vira 100 se, deitando agora, não descansaria antes de sair para o compromisso
@@ -129,7 +143,8 @@ public sealed record PlanNoise(IReadOnlyDictionary<string, double> Uses, double 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Social = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, PlanNoiseEvent>? Events = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Continuous = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Bands = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Bands = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanFootsteps? Footsteps = null);
 
 /// <summary>#283: um barulho de evento: o volume na fonte e o nome dito a quem ele acorda ("Campainha").</summary>
 public sealed record PlanNoiseEvent(double Db, string Name);

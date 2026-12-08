@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 public static class HomePlanLoader
 {
     private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry"];
-    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon"];
+    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked"];
     private const string Root = "DayPlan";
 
     public static Result<NeedPlan?> Parse(JsonNode node, Func<string, bool> knownNeed)
@@ -284,12 +284,12 @@ public static class HomePlanLoader
         if (nz["events"] is JsonObject ne)
             foreach (var (id, enode) in ne)
             {
-                if (id is not ("doorbell" or "alarm" or "door" or "car")) return RhythmFail($"{at}.noise.events.{id}: evento desconhecido (doorbell, alarm, door, car)");
+                if (id is not ("doorbell" or "alarm" or "door" or "car" or "knock" or "call")) return RhythmFail($"{at}.noise.events.{id}: evento desconhecido (doorbell, alarm, door, car, knock, call)");
                 if (enode is not JsonObject eo || !Number(eo["db"], out var db) || db is < 0 or > 140 || !Text(eo["name"], out var name) || name.Length is 0 or > 40)
                     return RhythmFail($"{at}.noise.events.{id}: {{db de 0 a 140, name (texto de até 40)}}");
                 (events ??= [])[id] = new PlanNoiseEvent(db, name);
             }
-        else if (nz["events"] is not null) return RhythmFail($"{at}.noise.events: {{doorbell|alarm|door|car: {{db, name}}}}");
+        else if (nz["events"] is not null) return RhythmFail($"{at}.noise.events: {{doorbell|alarm|door|car|knock|call: {{db, name}}}}");
         List<string>? continuous = null;
         if (nz["continuous"] is JsonArray nc)
             foreach (var item in nc)
@@ -302,9 +302,92 @@ public static class HomePlanLoader
         double bands = Get(nz, "bands", 0, 12, 0, out var n9);
         if (n9 is not null) return RhythmFail(n9);
         if (bands != Math.Floor(bands)) return RhythmFail($"{at}.noise.bands: inteiro de 0 a 12");
+        PlanFootsteps? footsteps = null;
+        if (nz["footsteps"] is JsonObject fs)
+        {
+            double fDb = Get(fs, "db", 0, 140, 0, out var p1), fNight = Get(fs, "nightDb", -60, 60, 0, out var p2), fHurry = Get(fs, "hurryDb", 0, 60, 0, out var p3), fWeight = Get(fs, "weightDb", 0, 30, 0, out var p4), fStair = Get(fs, "stairDb", 0, 60, 0, out var p5);
+            foreach (var f in new[] { p1, p2, p3, p4, p5 }) if (f is not null) return RhythmFail(f.Replace($"{at}.", $"{at}.noise.footsteps.", StringComparison.Ordinal));
+            Dictionary<string, double>? floors = null;
+            if (fs["floors"] is JsonObject ff)
+                foreach (var (id, fnode) in ff)
+                {
+                    if (id is not ("wood" or "stone") || !Number(fnode, out var db) || db is < -60 or > 60) return RhythmFail($"{at}.noise.footsteps.floors.{id}: piso wood ou stone, dB de -60 a 60");
+                    (floors ??= [])[id] = db;
+                }
+            else if (fs["floors"] is not null) return RhythmFail($"{at}.noise.footsteps.floors: {{wood|stone: dB}}");
+            if (!Text(fs["name"], out var fName) || fName.Length is 0 or > 40) return RhythmFail($"{at}.noise.footsteps.name: texto de 1 a 40 (o que se diz a quem os passos acordam)");
+            footsteps = new PlanFootsteps(fDb, fNight, fHurry, fWeight, fStair, fName, floors);
+        }
+        else if (nz["footsteps"] is not null) return RhythmFail($"{at}.noise.footsteps: {{db, nightDb, hurryDb, weightDb, stairDb, name, floors{{wood|stone: dB}}}}");
+        PlanDoors? doors = null;
+        if (r["doors"] is JsonObject dr)
+        {
+            var parsed = Doors(dr, $"{at}.doors");
+            if (!parsed.IsSuccess) return RhythmFail(parsed.Error!);
+            doors = parsed.Value;
+        }
+        else if (r["doors"] is not null) return RhythmFail($"{at}.doors: precisa ser um objeto");
 
         return Result<PlanRhythm>.Ok(new PlanRhythm(traits, spread, draw, afterSunrise, fallback, share, maxLearn, cycle,
-            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanNoise(uses, perM, wall, thr, deepDb, deepH, tiredDb, sens, rangeDb, social, events, continuous, (int)bands), (int)review, minSleep, tripReturn, startWake));
+            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanNoise(uses, perM, wall, thr, deepDb, deepH, tiredDb, sens, rangeDb, social, events, continuous, (int)bands, footsteps), (int)review, minSleep, tripReturn, startWake, doors));
+    }
+
+    /// <summary>#325: o bloco <c>DayPlan.rhythm.doors</c> (a porta como estado: de partida, quem fecha e por quê); cada campo com o caminho no erro.</summary>
+    private static Result<PlanDoors> Doors(JsonObject d, string at)
+    {
+        static Result<PlanDoors> Fail(string error) => Result<PlanDoors>.Fail(error);
+        double? Opt(JsonObject o, string key, string path, double min, double max, out string? fail)
+        {
+            fail = null;
+            if (o[key] is null) return null;
+            if (!Number(o[key], out var v) || v < min || v > max) { fail = $"{path}.{key}: de {min} a {max}"; return null; }
+            return v;
+        }
+
+        bool Flag(JsonObject o, string key, string path, out string? fail)
+        {
+            fail = null;
+            if (o[key] is null) return false;
+            if (o[key] is JsonValue v && v.TryGetValue<bool>(out var b)) return b;
+            fail = $"{path}.{key}: true ou false";
+            return false;
+        }
+
+        double share = Opt(d, "openShare", at, 0, 1, out var e1) ?? 0.15;
+        if (e1 is not null) return Fail(e1);
+        var inner = d["inner"] as JsonObject ?? new JsonObject();
+        var front = d["front"] as JsonObject ?? new JsonObject();
+        var privacy = d["privacy"] as JsonObject ?? new JsonObject();
+        var bedroom = d["bedroom"] as JsonObject ?? new JsonObject();
+        foreach (var (key, node) in new[] { ("inner", d["inner"]), ("front", d["front"]), ("privacy", d["privacy"]), ("bedroom", d["bedroom"]) })
+            if (node is not null and not JsonObject) return Fail($"{at}.{key}: precisa ser um objeto");
+        string State(JsonObject o, string path, string fallback, out string? fail)
+        {
+            fail = null;
+            if (o["start"] is null) return fallback;
+            if (!Text(o["start"], out var s) || s is not ("open" or "closed" or "locked")) { fail = $"{path}.start: open, closed ou locked"; return fallback; }
+            return s;
+        }
+
+        string innerStart = State(inner, $"{at}.inner", "open", out var e2), frontStart = State(front, $"{at}.front", "closed", out var e3);
+        var uses = new List<string>();
+        if (privacy["uses"] is JsonArray pu)
+            foreach (var item in pu)
+            {
+                if (!Text(item, out var id) || string.IsNullOrWhiteSpace(id) || id.Length > 40) return Fail($"{at}.privacy.uses: lista de ids de uso (texto até 40)");
+                uses.Add(id);
+            }
+        else if (privacy["uses"] is not null) return Fail($"{at}.privacy.uses: lista de ids de uso");
+        bool privLock = Flag(privacy, "lock", $"{at}.privacy", out var e4), awake = Flag(bedroom, "closeIfAwake", $"{at}.bedroom", out var e5), mate = Flag(bedroom, "closeIfMate", $"{at}.bedroom", out var e6);
+        bool shut = Flag(bedroom, "shutForNoise", $"{at}.bedroom", out var e13);
+        if (e13 is not null) return Fail(e13);
+        double? cold = Opt(bedroom, "coldBelowC", $"{at}.bedroom", -60, 60, out var e7), hot = Opt(bedroom, "hotAboveC", $"{at}.bedroom", -60, 60, out var e8);
+        bool night = Flag(front, "lockAtNight", $"{at}.front", out var e9), empty = Flag(front, "lockWhenEmpty", $"{at}.front", out var e10);
+        double? air = Opt(front, "airAboveC", $"{at}.front", -60, 60, out var e11);
+        double check = Opt(front, "checkMin", $"{at}.front", 1, 1440, out var e12) ?? 30;
+        foreach (var f in new[] { e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12 }) if (f is not null) return Fail(f);
+        if (check != Math.Floor(check)) return Fail($"{at}.front.checkMin: inteiro de 1 a 1440");
+        return Result<PlanDoors>.Ok(new PlanDoors(share, innerStart, frontStart, uses, privLock, awake, mate, cold, hot, night, empty, air, (int)check, shut));
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>

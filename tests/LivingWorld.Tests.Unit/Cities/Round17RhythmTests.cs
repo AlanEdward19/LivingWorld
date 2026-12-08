@@ -198,6 +198,9 @@ public class Round17RhythmTests
         var rooms = LivingWorld.Simulation.Cities.BuildingRooms.Of(home, world.ObjectCatalog!);
         Assert.False(ReferenceEquals(rooms.RoomAt(bed.Floor, bed.Cell), rooms.RoomAt(shower.Floor, shower.Cell)), "o banheiro é outro cômodo");
         var source = sameRoom ? bed : shower;
+        if (!sameRoom && LivingWorld.Simulation.Objects.Doors.Rules(world) is not null) // #325: o banho fecha a porta do banheiro (o uso de verdade passa por Doors.BeginPrivate; aqui o barulho é emitido direto)
+            foreach (var door in rooms.Floors[shower.Floor].Doors.Where(d => ReferenceEquals(rooms.RoomAt(shower.Floor, d.A), rooms.RoomAt(shower.Floor, shower.Cell)) || ReferenceEquals(rooms.RoomAt(shower.Floor, d.B), rooms.RoomAt(shower.Floor, shower.Cell))))
+                world.SetDoor(new LivingWorld.Simulation.Objects.DoorMark { Building = home.Id.Value, Floor = shower.Floor, Ax = door.Edge.A.X, Ay = door.Edge.A.Y, Bx = door.Edge.B.X, By = door.Edge.B.Y, State = LivingWorld.Simulation.Objects.Doors.Closed, Who = run.Marina.Id.Value, Why = LivingWorld.Simulation.Objects.Doors.WhyPrivacy }, LivingWorld.Simulation.Objects.Doors.Open);
         int woke = 0;
         for (int k = 0; k < 40; k++)
         {

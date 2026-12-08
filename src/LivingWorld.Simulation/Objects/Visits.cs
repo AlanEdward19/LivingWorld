@@ -317,7 +317,8 @@ public static class Visits
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var home = world.Households.FirstOrDefault(h => h.Dwelling?.Value == state.Building);
-        if (world.FindBuilding(new BuildingId(state.Building)) is { } house) Noise.AtDoor(world, ctx, house, npc.Id.Value, Noise.EventDoorbell, now); // #283: a campainha toca dentro da casa: pode acordar quem dorme (e quem acorda pode atender)
+        if (world.FindBuilding(new BuildingId(state.Building)) is { } house) // #283: a campainha toca dentro da casa: pode acordar quem dorme (e quem acorda pode atender); #325: na porta da rua aberta (o calor) a visita chama, sem a campainha
+            Noise.AtDoor(world, ctx, house, npc.Id.Value, Doors.FrontIsOpen(world, house) ? Noise.EventCall : Noise.EventDoorbell, now);
         var asker = home is null ? null : PlayerHost(world, home, rules);
         var answerer = asker ?? (home is null ? null : Answerer(world, home));
         if (answerer is null)

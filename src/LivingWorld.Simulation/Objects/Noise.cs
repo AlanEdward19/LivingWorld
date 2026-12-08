@@ -18,12 +18,13 @@ namespace LivingWorld.Simulation.Objects;
 /// muda de faixa (<c>bands</c> faixas até <c>deepHours</c>), por evento agendado na troca de faixa, nunca por tick.</summary>
 internal static class Noise
 {
-    public const string EventDoorbell = "doorbell", EventAlarm = "alarm", EventDoor = "door", EventCar = "car";
+    public const string EventDoorbell = "doorbell", EventAlarm = "alarm", EventDoor = "door", EventCar = "car", EventKnock = "knock", EventCall = "call";
     private const char KindUse = 'u', KindSocial = 's';
 
     public static void FromUse(WorldState world, TickContext ctx, Npc source, UseTarget target, long nowMs)
     {
         if (Rhythm.Rules(world)?.Noise is not { } nz || !nz.Uses.TryGetValue(target.Use.Id, out double loud) || target.Building.Position is not { } origin) return;
+        Doors.Shield(world, source, target.Building, target.Floor, new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y)); // #325: fecha antes a porta de quem dorme
         Emit(world, ctx, target.Building, target.Floor, target.Cell.X - origin.X, target.Cell.Y - origin.Y, loud, source.Id.Value, nowMs, nz, target.Use.Name);
     }
 
@@ -38,6 +39,7 @@ internal static class Noise
     public static void FromTalk(WorldState world, TickContext ctx, Npc actor, SocialInteractionDef def, long nowMs, long untilMs)
     {
         if (Rhythm.Rules(world)?.Noise is not { Social: { } social } nz || !social.TryGetValue(def.Id, out double loud) || Where(world, actor) is not { } at) return;
+        Doors.Shield(world, actor, at.Building, at.Floor, new CellCoord(at.X, at.Y)); // #325: fecha antes a porta de quem dorme
         Emit(world, ctx, at.Building, at.Floor, at.X, at.Y, loud, actor.Id.Value, nowMs, nz, def.Name, salt: "-s");
         if (nz.Bands > 0 && nz.Continuous?.Contains(def.Id) == true) ScheduleSweep(world, ctx, actor, KindSocial, def.Id, nowMs, nowMs, untilMs, nz);
     }
@@ -49,50 +51,159 @@ internal static class Noise
         Emit(world, ctx, at.Building, at.Floor, at.X, at.Y, e.Db, source.Id.Value, nowMs, nz, e.Name, salt: "-" + ev);
     }
 
-    /// <summary>#283: um barulho de evento na porta da frente de <paramref name="home"/>: a porta que bate (<c>door</c>, na própria célula da porta) ou a campainha (<c>doorbell</c>, que toca do lado de dentro).</summary>
+    /// <summary>#283: um barulho de evento na porta da frente de <paramref name="home"/>: a porta que bate (<c>door</c>, na própria célula da porta) ou a campainha (<c>doorbell</c>, que toca do lado de dentro).
+    /// #325: quem passa pela porta da rua (<c>door</c>) a destranca ou tranca (<see cref="Doors.PassFront"/>); a porta que estava aberta (o calor) não bate. <c>call</c> é a visita que chama na porta aberta.</summary>
     public static void AtDoor(WorldState world, TickContext ctx, Building home, long sourceId, string ev, long nowMs)
     {
+        if (ev == EventDoor && Doors.PassFront(world, home, sourceId)) return;
         if (Rhythm.Rules(world)?.Noise is not { Events: { } events } nz || !events.TryGetValue(ev, out var e) || home.Position is not { } origin || PlayerGround.DoorOf(home) is not { } door) return;
-        var cell = ev == EventDoorbell ? new CellCoord(door.Door.X + (door.Door.X - door.Doorstep.X), door.Door.Y + (door.Door.Y - door.Doorstep.Y)) : door.Door;
+        var cell = ev is EventDoorbell or EventCall ? new CellCoord(door.Door.X + (door.Door.X - door.Doorstep.X), door.Door.Y + (door.Door.Y - door.Doorstep.Y)) : door.Door;
+        if (ev == EventDoor && world.FindNpc(new NpcId(sourceId)) is { } passer) Doors.Shield(world, passer, home, 0, new CellCoord(cell.X - origin.X, cell.Y - origin.Y)); // #325: quem sai ou chega fecha antes a porta de quem cochila
         Emit(world, ctx, home, 0, cell.X - origin.X, cell.Y - origin.Y, e.Db, sourceId, nowMs, nz, e.Name, salt: "-" + ev);
     }
 
-    /// <summary>#283: um barulho de evento do lado de fora de <paramref name="home"/> (o carro na frente da casa): a parede de fora conta uma parede a mais.</summary>
+    /// <summary>#283: um barulho de evento do lado de fora de <paramref name="home"/> (o carro na frente da casa): a parede de fora conta uma parede a mais. #325: com a porta da rua aberta, só o que a porta aberta abafa.</summary>
     public static void Outside(WorldState world, TickContext ctx, Building home, CellCoord worldCell, long sourceId, string ev, long nowMs)
     {
         if (Rhythm.Rules(world)?.Noise is not { Events: { } events } nz || !events.TryGetValue(ev, out var e) || home.Position is not { } origin) return;
-        Emit(world, ctx, home, 0, worldCell.X - origin.X, worldCell.Y - origin.Y, e.Db, sourceId, nowMs, nz, e.Name, extraWalls: 1, salt: "-" + ev);
+        Core(world, ctx, home, [(0, worldCell.X - origin.X, worldCell.Y - origin.Y)], e.Db, sourceId, nowMs, nz, e.Name, -1, Doors.Outer(world, home), "-" + ev);
+    }
+
+    /// <summary>#325: os passos de quem anda pela casa, um sorteio por trajeto (não por passo): o som sai do ponto do trajeto mais perto de cada um que dorme (o começo, as portas do caminho, o fim). O volume vem do dado
+    /// (<see cref="PlanFootsteps"/>): no escuro, ou entrando no cômodo onde alguém dorme, quem anda pisa leve (<c>nightDb</c>), com pressa pisa mais forte (uma necessidade crítica: <c>hurryDb</c>, que soma); a compleição (<c>weightDb</c>), a escada e o piso da casa (a madeira range).
+    /// A mesma regra para o NPC e o corpo do jogador.</summary>
+    public static void Footsteps(WorldState world, TickContext ctx, Npc walker, Building building, ReadOnlySpan<(int Floor, int X, int Y)> points, long nowMs)
+    {
+        if (Rhythm.Rules(world)?.Noise is not { Footsteps: { } fs } nz || points.Length == 0) return;
+        double db = fs.Db;
+        if (fs.HurryDb > 0 && ObjectUsage.HasCriticalNeed(world, walker, nowMs)) db += fs.HurryDb;
+        if (fs.NightDb != 0 && (RoomLighting.IsDarkIndoors(world, 0) || SleeperOnPath(world, building, walker, points))) db += fs.NightDb;
+        if (walker.Appearance is { } look) db += (look.Build - 50) / 50.0 * fs.WeightDb;
+        string floor = BuildingFootprintGenerator.WallMaterialOf(building.BuildingTypeId) == BuildingMaterial.WoodWall ? "wood" : "stone";
+        if (fs.Floors is { } floors && floors.TryGetValue(floor, out double byFloor)) db += byFloor;
+        if (points[0].Floor != points[^1].Floor) db += fs.StairDb;
+        Core(world, ctx, building, points, db, walker.Id.Value, nowMs, nz, fs.Name, -1, 0, "-f");
+    }
+
+    /// <summary>Alguém (fora quem anda) dorme num cômodo por onde o trajeto passa: quem entra no quarto onde alguém dorme pisa leve, de dia também.</summary>
+    private static bool SleeperOnPath(WorldState world, Building building, Npc walker, ReadOnlySpan<(int Floor, int X, int Y)> points)
+    {
+        if (world.ObjectCatalog is not { } catalog || world.AliveNpcIndex.InsideOf(building.Id.Value) is not { } inside) return false;
+        CachedRooms? rooms = null;
+        foreach (var n in inside)
+        {
+            if (n.Id.Value == walker.Id.Value || !Asleep(n) || n.Interior is not { } at) continue;
+            rooms ??= BuildingRooms.Of(building, catalog);
+            var room = rooms.RoomAt(at.Floor.Value, at.LocalCell);
+            foreach (var (floor, x, y) in points)
+                if (floor == at.Floor.Value && (room is null ? at.LocalCell.X == x && at.LocalCell.Y == y : ReferenceEquals(rooms.RoomAt(floor, new CellCoord(x, y)), room))) return true;
+        }
+
+        return false;
     }
 
     /// <summary>Um barulho de <paramref name="loud"/> dB na célula local (<paramref name="x"/>, <paramref name="y"/>) do andar <paramref name="floor"/> do prédio, ouvido por quem dorme DENTRO dele (onde o corpo está de fato, <see cref="Npc.Interior"/>, e não a casa da pessoa),
     /// pelo índice de quem está em cada prédio: o custo é de quem está ali, não do mundo. O fundo do sono conta do começo do bloco de sono (<see cref="SleepStartMs"/>, canônico). Quem dorme em casa já começa na cama (#314, <see cref="SleepPlace"/>; #284: também o corpo conduzido no livre-arbítrio e o que anda por outra célula da casa).
     /// #283: com <paramref name="sinceMs"/> (o sorteio anterior da mesma fonte contínua) só sorteia quem mudou de faixa de sono desde então (ou dormiu depois dele); <paramref name="extraWalls"/> conta a parede de fora.</summary>
-    public static void Emit(WorldState world, TickContext ctx, Building home, int floor, int x, int y, double loud, long sourceId, long nowMs, PlanNoise nz, string? what = null, long sinceMs = -1, int extraWalls = 0, string salt = "")
+    public static void Emit(WorldState world, TickContext ctx, Building home, int floor, int x, int y, double loud, long sourceId, long nowMs, PlanNoise nz, string? what = null, long sinceMs = -1, int extraWalls = 0, string salt = "") =>
+        Core(world, ctx, home, [(floor, x, y)], loud, sourceId, nowMs, nz, what, sinceMs, extraWalls, salt);
+
+    /// <summary>O barulho de <paramref name="loud"/> dB que sai de um ou mais pontos (<paramref name="points"/>: andar e célula local; o trajeto dos passos tem vários e vale o mais perto de cada um que dorme).
+    /// <paramref name="extraWalls"/>: paredes a mais (a de fora, em paredes: <see cref="Doors.Outer"/>). #325: cada fronteira de cômodo abafa pela porta que há entre eles (<see cref="Through"/>).</summary>
+    private static void Core(WorldState world, TickContext ctx, Building home, ReadOnlySpan<(int Floor, int X, int Y)> points, double loud, long sourceId, long nowMs, PlanNoise nz, string? what, long sinceMs, double extraWalls, string salt)
     {
         if (world.ObjectCatalog is not { } catalog || world.AliveNpcIndex.InsideOf(home.Id.Value) is not { } inside) return;
-        List<Npc>? sleepers = null;
+        int count = 0;
         foreach (var n in inside)
-            if (n.Id.Value != sourceId && Asleep(n) && (sinceMs < 0 || Band(n, sinceMs, nz) != Band(n, nowMs, nz))) (sleepers ??= []).Add(n); // copia: acordar alguém mexe no índice
-        if (sleepers is null) return;
+            if (n.Id.Value != sourceId && Asleep(n) && (sinceMs < 0 || Band(n, sinceMs, nz) != Band(n, nowMs, nz))) count++;
+        if (count == 0) return;
+        var sleepers = System.Buffers.ArrayPool<Npc>.Shared.Rent(count); // copia: acordar alguém mexe no índice (do pool: os passos sorteiam a cada trajeto)
+        try
+        {
+            int k = 0;
+            foreach (var n in inside)
+                if (k < count && n.Id.Value != sourceId && Asleep(n) && (sinceMs < 0 || Band(n, sinceMs, nz) != Band(n, nowMs, nz))) sleepers[k++] = n;
+            Draw(world, ctx, home, catalog, points, loud, sourceId, nowMs, nz, what, extraWalls, salt, sleepers.AsSpan(0, k));
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<Npc>.Shared.Return(sleepers, clearArray: true);
+        }
+    }
+
+    private static void Draw(WorldState world, TickContext ctx, Building home, ObjectCatalog catalog, ReadOnlySpan<(int Floor, int X, int Y)> points, double loud, long sourceId, long nowMs, PlanNoise nz, string? what, double extraWalls, string salt, ReadOnlySpan<Npc> sleepers)
+    {
         var rooms = BuildingRooms.Of(home, catalog);
-        var from = new CellCoord(x, y);
+        var doors = Doors.Rules(world);
         double cellM = Math.Max(0.1, world.Players.CellM);
         foreach (var n in sleepers)
         {
             var body = n.Interior!;
-            double dx = body.LocalCell.X - x, dy = body.LocalCell.Y - y;
-            double dist = body.Floor.Value == floor ? Math.Sqrt(dx * dx + dy * dy) : 99 + Math.Abs(body.Floor.Value - floor) * 10;
-            int walls = Walls(rooms, floor, from, body.Floor.Value, body.LocalCell) + extraWalls;
-            double received = loud - nz.PerMeterDb * dist * cellM - nz.WallDb * walls;
+            double received = double.NegativeInfinity;
+            foreach (var (floor, x, y) in points)
+            {
+                double dx = body.LocalCell.X - x, dy = body.LocalCell.Y - y;
+                double dist = body.Floor.Value == floor ? Math.Sqrt(dx * dx + dy * dy) : 99 + Math.Abs(body.Floor.Value - floor) * 10;
+                double walls = Through(world, doors, home, rooms, floor, new CellCoord(x, y), body.Floor.Value, body.LocalCell) + extraWalls;
+                received = Math.Max(received, loud - nz.PerMeterDb * dist * cellM - nz.WallDb * walls);
+            }
+
             double hoursIn = Math.Max(0, (nowMs - SleepStartMs(n)) / (double)WorldMillis.PerHour);
             double deep = Math.Max(0, 1 - hoursIn / nz.DeepHours);
             double tired = Math.Clamp((100 - (HomeLife.Value(world, n, "sleep", nowMs) ?? 100)) / 100, 0, 1);
-            double sens = (world.Rng.OneShot($"noise-sens-{n.Id.Value}").NextDouble() * 2 - 1) * nz.SensitivityDb;
-            double threshold = nz.ThresholdDb + nz.DeepDb * deep + nz.TiredDb * tired + sens;
+            double threshold = nz.ThresholdDb + nz.DeepDb * deep + nz.TiredDb * tired + Sensitivity(world, n, nz);
             double chance = Math.Clamp((received - threshold) / nz.RangeDb, 0, 1);
             if (chance <= 0 || world.Rng.OneShot($"noise-{nowMs}-{sourceId}-{n.Id.Value}{salt}").NextDouble() >= chance) continue;
             Wake(world, ctx, n, nowMs, what, sourceId);
         }
+    }
+
+    /// <summary>A sensibilidade de quem dorme ao barulho (±<c>sensitivityDb</c>, sorteio semeado e fixo da pessoa): negativa é o sono leve.</summary>
+    internal static double Sensitivity(WorldState world, Npc n, PlanNoise nz)
+    {
+        var drawn = SensitivityDraws.GetValue(world, static _ => new Dictionary<long, double>());
+        double unit;
+        lock (drawn)
+            if (!drawn.TryGetValue(n.Id.Value, out unit)) drawn[n.Id.Value] = unit = world.Rng.OneShot($"noise-sens-{n.Id.Value}").NextDouble() * 2 - 1;
+        return unit * nz.SensitivityDb;
+    }
+
+    /// <summary>#325: o sorteio fixo da sensibilidade de cada pessoa (o mesmo OneShot de sempre), guardado por mundo: derivado da semente, nunca salvo; os passos sorteiam muito mais que os usos e não alocam a cada vez.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, Dictionary<long, double>> SensitivityDraws = new();
+
+    /// <summary>#325: quanto as fronteiras de cômodo entre as duas células abafam, em paredes: na linha reta, cada troca de cômodo vale a porta que há entre os dois (aberta: <c>doors.openShare</c>; fechada ou sem porta: uma parede);
+    /// e o som contorna pelo caminho de portas da planta quando ele abafa menos que a reta (a TV da sala chega ao quarto pela porta aberta, não pela parede da cozinha). Sem o bloco <c>doors</c> no dado, cada troca é uma parede (<see cref="Walls"/>). Andares diferentes contam o andar.</summary>
+    internal static double Through(WorldState world, PlanDoors? doors, Building home, CachedRooms rooms, int floorA, CellCoord a, int floorB, CellCoord b)
+    {
+        if (floorA != floorB) return 1 + Math.Abs(floorA - floorB);
+        var current = rooms.RoomAt(floorA, a);
+        double n = 0;
+        int cx = a.X, cy = a.Y, dx = Math.Abs(b.X - a.X), dy = Math.Abs(b.Y - a.Y), sx = a.X < b.X ? 1 : -1, sy = a.Y < b.Y ? 1 : -1, err = dx - dy;
+        while (cx != b.X || cy != b.Y)
+        {
+            int e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; cx += sx; }
+            if (e2 < dx) { err += dx; cy += sy; }
+            if (rooms.RoomAt(floorA, new CellCoord(cx, cy)) is { } room && !ReferenceEquals(room, current))
+            {
+                if (current is not null) n += Doors.Crossing(world, doors, home.Id.Value, rooms, floorA, current, room);
+                current = room;
+            }
+        }
+
+        // o som também contorna pela porta: o caminho de portas da planta (aberta = openShare, fechada = parede inteira) quando abafa menos que a reta
+        if (doors is not null && n > doors.OpenShare && rooms.RoomAt(floorA, a) is not null && current is not null)
+        {
+            var route = Doors.Path(rooms, floorA, a, b);
+            if (route.Length > 0)
+            {
+                double around = 0;
+                foreach (var door in route) around += Doors.StateOf(world, doors, home.Id.Value, floorA, door.Edge, front: false) == Doors.Open ? doors.OpenShare : 1;
+                n = Math.Min(n, around);
+            }
+        }
+
+        return n;
     }
 
     private static bool Asleep(Npc n) => n.IsAlive && n.CurrentAction == ActionType.Sleep && n.SleepNeed.DecayRatePerHour < 0;
