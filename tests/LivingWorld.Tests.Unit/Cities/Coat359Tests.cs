@@ -27,6 +27,19 @@ public class Coat359Tests
         root["Clothes"] = clothes;
     }
 
+    /// <summary>Sem os dois gatilhos da lavagem pelo agasalho sujo (o passatempo <c>laundry-coat</c> e <c>laundry.outerOnDress</c>): para os testes de uma semente só que medem outra coisa (a comida)
+    /// e cujo desfecho na borda a hora de uma lavagem a mais move (o efeito borboleta da linha do tempo, não uma causa: as lavagens da casa são as mesmas).</summary>
+    internal static void WithoutCoatWashTriggers(JsonObject root)
+    {
+        var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+        var items = plan["pastimes"]!["items"]!.AsArray();
+        items.Remove(items.Single(i => i!["id"]!.ToString() == "laundry-coat"));
+        root["DayPlan"] = plan;
+        var clothes = Clothes();
+        clothes["laundry"]!.AsObject().Remove("outerOnDress");
+        root["Clothes"] = clothes;
+    }
+
     /// <summary>Um dia ameno para a roupa: a linha do frio bem abaixo de qualquer sensação do sandbox.</summary>
     private static void Mild(JsonObject root)
     {

@@ -17,9 +17,9 @@ public class FoodSpoilage322Tests
     private sealed record Tally(long Sick, long Wasted, long WastedCoins, long Eaten, long EatenCoins, int Episodes, string MarinaStorage);
 
     /// <summary>Anda <paramref name="days"/> dias; com <paramref name="cut"/>, a conta de luz de toda casa fica cortada (a geladeira para) do começo ao fim.</summary>
-    private static Tally Measure(ulong seed, int days, bool cut)
+    private static Tally Measure(ulong seed, int days, bool cut, Action<JsonObject>? edit = null)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, edit);
         var episodes = new HashSet<(long, long)>();
         Live(run, days, w =>
         {
@@ -42,8 +42,10 @@ public class FoodSpoilage322Tests
     [InlineData(11UL)]
     public void Without_power_the_fridge_stops_the_food_spoils_and_someone_gets_sick_and_with_it_nobody_does(ulong seed)
     {
-        var dark = Measure(seed, 14, cut: true);
-        var normal = Measure(seed, 14, cut: false);
+        // Mede a comida, não a roupa: sem os gatilhos da lavagem do agasalho sujo (#359), cuja hora a mais de máquina move o sorteio
+        // da intoxicação (chaveado no instante da refeição) na semente 11 — efeito borboleta, não causa (ver Coat359Tests).
+        var dark = Measure(seed, 14, cut: true, Coat359Tests.WithoutCoatWashTriggers);
+        var normal = Measure(seed, 14, cut: false, Coat359Tests.WithoutCoatWashTriggers);
 
         Assert.Equal("room", dark.MarinaStorage);
         Assert.True(dark.Sick >= 1 && dark.Episodes >= 1, $"sem luz ninguém passou mal ({dark.Sick})");

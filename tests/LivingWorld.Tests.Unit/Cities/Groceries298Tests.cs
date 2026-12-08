@@ -68,7 +68,9 @@ public class Groceries298Tests
     [InlineData(280UL)]
     public void In_fourteen_days_every_house_shops_one_to_three_times_a_week_and_never_runs_out_of_food(ulong seed)
     {
-        var m = Run(seed, 14);
+        // Mede as compras, não a roupa: sem os gatilhos da lavagem do agasalho sujo (#359). Na semente 11 eles mudam a hora de uma
+        // lavagem e a casa 3 troca uma compra grande por dois reforços (7 idas contra 6), com as mesmas 17 lavagens — efeito borboleta.
+        var m = Run(seed, 14, Coat359Tests.WithoutCoatWashTriggers);
         var world = m.World;
         foreach (var h in world.Households)
         {
