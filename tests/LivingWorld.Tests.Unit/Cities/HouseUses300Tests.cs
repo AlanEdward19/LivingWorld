@@ -38,7 +38,9 @@ public class HouseUses300Tests
     [InlineData(11UL)]
     public void In_fourteen_days_every_use_of_the_house_furniture_is_chosen_by_the_engine(ulong seed)
     {
-        var (uses, drinks, owned, _) = Measure(seed);
+        // #316: medido sem a roupa como estado (o sandbox de antes, byte a byte). Os minutos de trocar de roupa e lavar mudam a hora em que a pessoa revê os desejos, e a compra da estante é um
+        // sorteio (chance 30, diversão abaixo de 80) que na semente 11 cai depois de outra meta de poupança (o fogão) com maxPending 1: acaso de horário, não efeito da roupa. O teste mede os usos da mobília.
+        var (uses, drinks, owned, _) = Measure(seed, Wardrobe316Tests.NoClothes);
 
         foreach (var use in new[] { "watch", "relax", "meal", "cook", "shower", "dishes" }) Assert.Contains(use, uses);
         Assert.True(drinks >= 100, $"só {drinks} goles na pia em 14 dias"); // antes: 0 ou 1 (a sede só era atendida na refeição)

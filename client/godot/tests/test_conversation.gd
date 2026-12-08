@@ -132,12 +132,12 @@ func test_shapes_are_frozen_and_checked() -> void:
 ## #303: a resposta que veio das regras (sem chave, tempo, orçamento) mostra o porquê; a do Claude não mostra nada.
 func test_fallback_reply_says_why_and_the_engine_can_end_the_conversation() -> void:
 	var transport := _accepting()
-	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Bom dia!", "emotion": "friendly", "intent": "greet", "proposedActions": [], "source": "rules", "fallback": "no-key", "ended": false}})
+	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Bom dia!", "emotion": "friendly", "intent": "greet", "proposedActions": [], "source": "rules", "fallback": "no-credential", "ended": false}})
 	var window := _window(transport)
 	await window.start(7, "Ana")
 	await window.send("Oi")
 	eq(window.lines[1].text, "Bom dia!", "a conversa segue com a regra")
-	check("sem chave" in window.status_text, "aviso discreto do porquê: " + window.status_text)
+	check("conta Claude" in window.status_text, "#329: aviso discreto do porquê: " + window.status_text)
 
 	transport.on("POST /conversations/send", {"status": 200, "body": {"dialogue": "Oi, tudo bem?", "emotion": "friendly", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false}})
 	await window.send("Tudo")

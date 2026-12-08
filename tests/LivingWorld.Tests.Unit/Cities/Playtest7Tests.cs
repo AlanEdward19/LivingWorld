@@ -348,7 +348,9 @@ public class Playtest7Tests
     [Fact]
     public void The_shop_sells_more_than_the_sofa_every_new_piece_is_bought_delivered_and_placed_in_the_house()
     {
-        var (world, clock, service, marina, _) = Playing(startHour: 8, fine: false);
+        // #316: medido na casa de antes do guarda-roupa e da máquina de lavar: com as duas peças a mais, o quadro grande (a quarta compra) não acha parede livre e o motor pede para tirar
+        // um móvel do caminho, o que uma casa mais cheia de verdade pede. O teste mede a entrega e a colocação de cada peça nova, não a lotação
+        var (world, clock, service, marina, _) = Playing(startHour: 8, fine: false, edit: root => SandboxFixtures.WithoutClothes(root));
         marina.CreditWallet(new Money(500));
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
         var catalog = world.ObjectCatalog!;

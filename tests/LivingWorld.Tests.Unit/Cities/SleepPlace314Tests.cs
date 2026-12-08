@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -39,19 +40,20 @@ public class SleepPlace314Tests
         var run = Couple(body, 7, seed);
         var asleep = new HashSet<long>();
         var off = new List<string>();
-        int starts = 0, samples = 0, wrongPiece = 0;
+        var starts = new Dictionary<string, int>();
+        int samples = 0, wrongPiece = 0;
         Live(run, 14, w =>
         {
             foreach (var n in w.Npcs)
             {
-                if (!n.IsAlive || n.CurrentAction != ActionType.Sleep || HomeLife.HomeOf(w, n) is not { } home || n.CurrentLocation != w.FindHousehold(n.Household!.Value)!.Location)
+                if (!n.IsAlive || n.CurrentAction != ActionType.Sleep || HomeLife.HomeOf(w, n) is not { } home || PlayerGround.InsideBuilding(w, n) != home.Id.Value) // em casa: dentro da planta (não só na célula da porta)
                 {
                     asleep.Remove(n.Id.Value);
                     continue;
                 }
 
                 bool start = asleep.Add(n.Id.Value);
-                if (start) starts++;
+                if (start) starts[n.Name] = starts.GetValueOrDefault(n.Name) + 1;
                 samples++;
                 if (!OnSleepPiece(w, n)) off.Add($"{n.Name} {(start ? "deitou" : "dormia")} em {n.Interior?.LocalCell} às {w.CurrentDate.TotalHours % 24}h do dia {w.CurrentDate.TotalHours / 24}");
                 if (start && InteriorProjector.BuildOccupants(w, home.Id)?.FirstOrDefault(o => o.Npc == n.Id) is { } seen
@@ -59,7 +61,8 @@ public class SleepPlace314Tests
             }
         });
 
-        Assert.True(starts >= 14 * 2, $"só {starts} começos de sono em 14 dias");
+        var residents = run.World.Npcs.Where(n => n.IsAlive && HomeLife.HomeOf(run.World, n) is not null).Select(n => n.Name).ToList();
+        Assert.All(residents, name => Assert.True(starts.GetValueOrDefault(name) >= 14, $"{name}: só {starts.GetValueOrDefault(name)} começos de sono em casa em 14 dias")); // toda noite (o vigia de dia) cada morador dorme em casa
         Assert.True(off.Count == 0, $"{off.Count} de {samples} amostras de sono fora da cama e do sofá: {string.Join("; ", off.Take(5))}");
         Assert.Equal(0, wrongPiece);
     }

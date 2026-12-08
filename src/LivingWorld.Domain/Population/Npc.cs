@@ -607,9 +607,10 @@ public sealed class Npc
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
-        LivingWorld.Domain.Objects.SymptomState? symptoms = null)
+        LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null)
     {
         Symptoms = symptoms;
+        Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;
         SleepRestRate = sleepRestRate;
         SleepHungerFactor = sleepHungerFactor;
@@ -1053,6 +1054,16 @@ public sealed class Npc
     public void SetSymptoms(LivingWorld.Domain.Objects.SymptomState? state)
     {
         Symptoms = state is { IsEmpty: false } ? state : null;
+        TouchCanonical();
+    }
+
+    /// <summary>#316: o guarda-roupa da pessoa (as peças, onde cada uma está, a que ela veste) pelo catálogo <c>Clothes</c> do cenário. Nulo sem o catálogo (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Objects.WardrobeState? Wardrobe { get; private set; }
+
+    public void SetWardrobe(LivingWorld.Domain.Objects.WardrobeState? state)
+    {
+        Wardrobe = state;
         TouchCanonical();
     }
 
