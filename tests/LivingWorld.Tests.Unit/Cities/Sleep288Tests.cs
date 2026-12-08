@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -218,6 +219,33 @@ public class Sleep288Tests
         Assert.True(SleepPlace.Settle(world, marina), "antes: o corpo conduzido dormia onde estava, fora do prédio até a passada de hora");
         var home = HomeLife.HomeOf(world, marina)!;
         Assert.Contains(world.AliveNpcIndex.InsideOf(home.Id.Value) ?? [], n => n.Id == marina.Id);
+    }
+
+    [Fact]
+    public void After_the_family_moves_away_the_old_house_is_no_longer_home_for_who_sleeps_in_it()
+    {
+        // #291: no mundo principal a mudança de cidade (AD-190) leva a célula de sono da família e deixa o Dwelling antigo; a regra da #284 lia
+        // "dentro do Dwelling" como "em casa", e quem dormia na casa velha não seguia mais para a nova (o default.json saiu do baseline de diversidade)
+        var run = Couple(body: false, 21, 275);
+        var (world, marina) = (run.World, run.Marina);
+        var household = world.FindHousehold(marina.Household!.Value)!;
+        var home = world.FindBuilding(household.Dwelling!.Value)!;
+        var origin = home.Position!.Value;
+        var other = BuildingLayoutCache.Of(home).WalkableByFloor[0].Select(c => c.Cell)
+            .First(c => new CellCoord(origin.X + c.X, origin.Y + c.Y) != household.Location); // outra célula do térreo da casa
+        marina.MoveTo(new CellCoord(origin.X + other.X, origin.Y + other.Y), world.CurrentDate.TotalHours);
+        Assert.True(InteriorEntry.TryEnter(world, marina, home.Id, new FloorLevel(0), other).IsSuccess);
+        marina.SetCurrentActionAtMs(ActionType.Sleep, Now(world));
+        var occupancy = new BuildingOccupancySystem();
+
+        Assert.True(BuildingOccupancySystem.InOwnHome(world, marina, household, home.Id), "o controle (#284): noutra célula da própria casa ela está em casa");
+        occupancy.Tick(world, new TickContext(world, world.Rng, world.Scheduler));
+        Assert.Equal(home.Id, marina.Interior?.Building);
+
+        household.JoinCity(household.City, new CellCoord(origin.X - 40, origin.Y)); // a família dorme noutro lugar; o Dwelling fica o antigo
+        Assert.False(BuildingOccupancySystem.InOwnHome(world, marina, household, home.Id), "a casa velha não é mais a casa");
+        occupancy.Tick(world, new TickContext(world, world.Rng, world.Scheduler));
+        Assert.Null(marina.Interior);
     }
 
     [Fact]

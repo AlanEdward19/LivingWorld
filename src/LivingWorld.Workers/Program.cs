@@ -201,11 +201,7 @@ if (args.Length == 3 && args[0] == "theft-hash")
 // mesmo hash e as mesmas tecnologias. `dotnet <dll> emergence-hash <seed> <ticks>`.
 if (args.Length == 3 && args[0] == "emergence-hash")
 {
-    var (world, clock) = ScenarioRunner.Create(
-        ulong.Parse(args[1]), emergenceRules: LivingWorld.Domain.Emergence.EmergenceRules.Mobility with { PressureTravelTicks = 2 });
-    world.ActiveCities().First().DepositStock(new LivingWorld.Domain.Geography.ResourceType(4), 5000);
-    clock.Run(world, long.Parse(args[2]));
-    Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{world.Technologies.Count};{string.Join(',', world.Technologies.Select(t => t.Vector.Key))}");
+    Console.WriteLine(EmergenceProbeCommand.Run(ulong.Parse(args[1]), long.Parse(args[2]))); // #291: no mapa de região (AD-197o2)
     return 0;
 }
 

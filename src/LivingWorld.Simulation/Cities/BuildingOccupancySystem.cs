@@ -116,8 +116,7 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
         {
             case ActionType.Sleep:
                 if (npc.Household is { } householdId && world.FindHousehold(householdId) is { Dwelling: { } dwelling } household
-                    && (npc.CurrentLocation == household.Location
-                        || npc.Interior is { } inside && inside.Building == dwelling && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value)) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
+                    && (npc.CurrentLocation == household.Location || InOwnHome(world, npc, household, dwelling))) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
                     target = dwelling;
                 break;
             case ActionType.Work:
@@ -134,6 +133,15 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
         if (target is not { } buildingId || world.FindBuilding(buildingId) is not { } building) return null;
         return (building, ground, work);
     }
+
+    /// <summary>#284: o corpo está dentro da própria casa, noutra célula do prédio em que a família dorme: dentro do <paramref name="dwelling"/> e
+    /// com a célula de sono da casa (<see cref="LivingWorld.Domain.Population.Family.Household.Location"/>) nesse mesmo prédio. Depois da mudança
+    /// de cidade (AD-190) a família dorme noutro lugar e o <c>Dwelling</c> antigo não é mais a casa: quem ficou lá segue para a casa nova.</summary>
+    internal static bool InOwnHome(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household household, BuildingId dwelling) =>
+        npc.Interior is { } inside && inside.Building == dwelling
+        && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value
+        && world.FindBuilding(dwelling) is { Position: { } origin } home
+        && BuildingLayoutCache.Of(home).CoversGround(new CellCoord(household.Location.X - origin.X, household.Location.Y - origin.Y));
 
     /// <summary>Andar (térreo quando <paramref name="groundOnly"/>) e célula caminhável, escolhidos só por hash
     /// estável de <c>(NpcId, BuildingId)</c>. #237: quem vai dormir (não <paramref name="groundOnly"/>) deita numa cama que o motor pôs na planta
