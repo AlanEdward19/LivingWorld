@@ -10,11 +10,16 @@ public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin
 /// <summary>#298: as compras de comida da casa em dado (<c>Shopping.groceries</c>). <c>Resource</c>: o alimento da lista (o do mercado); <c>MealResource</c>: a refeição pronta, que conta como
 /// comida da casa; <c>PerMemberPerDay</c>: quanto um morador come por dia (a conta da lista). <c>LocationType</c>: o tipo de lugar que vende (o mercado). <c>Big</c> e <c>TopUp</c>: as duas idas.
 /// <c>WalkMin</c>: a caminhada sem rota; <c>SlackMin</c>: a folga antes do turno; <c>MinAgeYears</c>: quem vai; <c>LeaveHungerAbove</c>: com fome abaixo disso e comida em casa, come antes de sair;
-/// <c>RetryMin</c>: de quanto em quanto tempo a casa que precisa ir olha de novo.</summary>
+/// <c>RetryMin</c>: de quanto em quanto tempo a casa que precisa ir olha de novo. <c>WaitRain</c> (#362): com chuva na porta, a casa que ainda tem comida espera a chuva passar.</summary>
 public sealed record GroceryRules(
     int Resource, int MealResource, double PerMemberPerDay, int LocationType, GroceryRun Big, GroceryRun TopUp,
     int WalkMin = 10, int SlackMin = 30, int MinAgeYears = 16, double LeaveHungerAbove = 40, int RetryMin = 30,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryDelivery? Delivery = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryDelivery? Delivery = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryRainWait? WaitRain = null);
+
+/// <summary>#362 (AD-299): a ida ao mercado espera a chuva (<c>groceries.waitRain</c>): chovendo na porta, a casa com ao menos <c>AboveDays</c> dias de comida e <c>FreshAboveDays</c> dias de fresco
+/// fora do freezer não sai (olha de novo a cada <c>retryMin</c>); abaixo disso a comida acabou de verdade e vai mesmo na chuva. Vale para o NPC e para a sugestão do jogador, que ainda pode ir.</summary>
+public sealed record GroceryRainWait(double AboveDays, double FreshAboveDays);
 
 /// <summary>#298: a entrega do mercado em casa (<c>groceries.delivery</c>): quem está de cama pela doença, ou não tem como ir, e vê a casa com menos de <c>BelowDays</c> dias de comida pede pelo
 /// telefone; paga a lista e a taxa <c>Fee</c> e a compra chega <c>Hours</c> depois.</summary>

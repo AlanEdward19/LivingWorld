@@ -263,11 +263,6 @@ public class Coat359Tests
         return new Reach(samples, away, rained, worn, worn == 0 ? 0 : dirt / worn, dirty, washed.Count);
     }
 
-    /// <summary>#362: o mundo em que o alcance do agasalho foi medido, sem <c>Spoilage.items[].serves</c>. A panela servida aos dois muda quando o fresco da casa acaba e, com isso, a hora da ida rápida ao
-    /// mercado: na semente 275 duas idas caem na chuva (Rafael às 06:00 do dia 7, Marina às 15:45 em vez das 18:00 do dia 5) e o agasalho molhado passa de 3,5% a 4,6% das amostras; o que não é
-    /// chuva fica igual (103 → 100). A chuva no caminho do mercado não é o que este teste mede; a panela a dois é medida em <c>ReadyMeal295Tests</c>.</summary>
-    private static Action<JsonObject> PlateOfBefore => ReadyMeal295Tests.Without("serves");
-
     [Theory]
     [Trait("Speed", "Slow")]
     [InlineData(275UL)]
@@ -275,8 +270,8 @@ public class Coat359Tests
     [InlineData(280UL)]
     public void In_fourteen_cold_days_the_only_coat_is_rarely_out_of_reach_and_still_gets_washed(ulong seed)
     {
-        var flag = Measure(seed, PlateOfBefore);
-        var control = Measure(seed, root => { PlateOfBefore(root); NoOuter(root); });
+        var flag = Measure(seed);
+        var control = Measure(seed, NoOuter);
         double share = flag.OutOfReach / (double)flag.Samples, before = control.OutOfReach / (double)control.Samples;
 
         Assert.True(flag.Samples > 2000 && control.Samples > 2000, $"pouco frio para medir ({flag.Samples}, {control.Samples})");

@@ -51,7 +51,8 @@ Medida (`Coat359Tests`, 14 d, sementes 275/11/280, acordados abaixo de 15 °C): 
 
 ## Comprar: na loja ou pela internet
 Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a criança que cresceu:
-`outgrowYears`), o adulto em casa compra uma por dia, acima da reserva (`HomePlan.ReserveOf`):
+`outgrowYears`), o adulto em casa compra uma por dia, acima da reserva (`HomePlan.ReserveOf`; #362: guardada uma vez pela
+casa, `HomePlan.AboveReserve`: o dinheiro da casa acima dela, até a carteira de quem compra):
 - **Na loja** (`shop.store`): sai pela porta (fora do mapa, como a ida ao remédio da #321), chega pela
   caminhada, fica `stayMin`, compra no balcão (carteira → caixa, um item do estoque) e volta. Só sai com a
   loja aberta na chegada, sem turno antes da volta (+ `slackMin`) e sem a refeição da casa para começar.

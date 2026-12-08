@@ -264,6 +264,68 @@ public class Groceries298Tests
         else Assert.InRange(house.Bought - bought, 1, 2); // só a carteira acima da reserva paga
     }
 
+    private static Action<JsonObject> NoWaitRain => root =>
+    {
+        var shopping = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone();
+        shopping["groceries"]!.AsObject().Remove("waitRain");
+        root["Shopping"] = shopping;
+    };
+
+    /// <summary>#362: três dias de mantimentos e <paramref name="fresh"/> unidades frescas na geladeira (2 = dois terços de um dia do casal: a rápida é devida), chovendo ou não na porta.</summary>
+    private static (HouseFood House, long Now) RainyDay(Run run, bool rain, long fresh)
+    {
+        var world = run.World;
+        var home = world.FindHousehold(run.Marina.Household!.Value)!;
+        for (int i = 0; i < 200 && world.Food?.Of(home.Id.Value) is null; i++) run.Host.Cycle(run.Service);
+        var house = world.Food!.Of(home.Id.Value)!;
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (home.Stock.GetValueOrDefault(new ResourceType(3)) > 0) home.Withdraw(new ResourceType(3), home.Stock[new ResourceType(3)]);
+        home.Withdraw(Food, home.Stock.GetValueOrDefault(Food));
+        home.Deposit(Food, 20);
+        house.Lots.Clear();
+        if (fresh > 0) house.Lots.Add(new FoodLot { Seq = world.Food.NextSeq++, Resource = Food.Id, Units = fresh, AtMs = now, UnitCostMilli = 1000 });
+        world.FoodChanged();
+        var row = LivingWorld.Simulation.Climate.WeatherNow.RowAt(world, run.Marina.CurrentLocation)!;
+        (row.Kind, row.Wet, row.PrecipTenths) = rain ? (LivingWorld.Simulation.Climate.Precipitation.Rain, true, 120) : (LivingWorld.Simulation.Climate.Precipitation.None, false, 0);
+        return (house, now);
+    }
+
+    [Theory]
+    [InlineData(true, true, 2L, false)] // chove e a casa tem comida e algum fresco: espera
+    [InlineData(false, true, 2L, true)] // controle: sem chuva, vai
+    [InlineData(true, false, 2L, true)] // controle: sem o dado, vai na chuva como antes
+    [InlineData(true, true, 0L, true)] // o fresco acabou de verdade: vai mesmo na chuva
+    public void In_the_rain_the_house_with_food_waits_to_go_to_the_market(bool rain, bool data, long fresh, bool leaves)
+    {
+        var run = Couple(body: false, 15, 275, data ? null : NoWaitRain);
+        var (house, now) = RainyDay(run, rain, fresh);
+        var marina = run.Marina;
+        marina.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, now);
+        marina.SetBuiltinNeedAtMs("hunger", 90, now);
+
+        Assert.Equal(leaves, Groceries.Shop(run.World, Ctx(run.World), marina, now));
+        Assert.Equal(leaves, house.Trip is not null);
+        if (!leaves) Assert.True(Groceries.NextWakeMs(run.World, marina, now) < long.MaxValue, "a ida devida olha de novo depois"); // espera, não desiste
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // controle: sem chuva, a sugestão é a de sempre
+    public void The_player_sees_the_same_rain_rule_in_the_suggestion_and_can_still_go(bool rain)
+    {
+        var run = Couple(body: true, 15, 275);
+        var (world, marina) = (run.World, run.Marina);
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        Until(run, () => world.Food?.Of(home.Id.Value) is not null && CriticalNeeds.AtHomeNow(world, marina) && PlayerGround.InsideBuilding(world, marina) == home.Dwelling!.Value.Value);
+        RainyDay(run, rain, fresh: 2);
+        var offer = PlayerInteractions.Offers(world, marina).Single(o => o.Kind == PlayerInteractions.ErrandsKind);
+        string label = offer.Uses!.Single(u => u.Id == PlayerInteractions.MarketVerb).Name;
+        Assert.Equal(rain, label.Contains("chove", StringComparison.Ordinal));
+
+        var went = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, offer.Id, PlayerInteractions.MarketVerb, null, 6);
+        Assert.True(went.IsSuccess, went.Error); // a chuva é conselho: o jogador ainda vai
+    }
+
     // ---------------- a ordem do jogador ----------------
 
     private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
