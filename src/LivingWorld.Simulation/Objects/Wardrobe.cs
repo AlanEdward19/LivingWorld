@@ -672,6 +672,7 @@ public static class Wardrobe
     public static double InterviewFactor(WorldState world, Npc npc, long nowMs)
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { WornGarment: { } worn } state) return 1;
+        if (Outer(rules, worn.Kind)) return 1; // #359: o agasalho fica no cabide da porta durante a entrevista: a peça de cima não é o que se avalia (sem camadas, o que vai por baixo não é modelado)
         double f = 1;
         if (Dirt(rules, state, worn, nowMs) >= 1) f *= 1 - rules.Effects.DirtyInterview;
         if (worn.Condition < rules.Effects.ShabbyBelow) f *= 1 - rules.Effects.ShabbyInterview;

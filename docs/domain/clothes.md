@@ -43,10 +43,11 @@ corpo do jogador (sem a flag, o comportamento antigo):
   antes de deitar (seca à noite), se cabe ou se está imundo. Na lavagem o agasalho sujo entra primeiro.
 - **Frio**: sem agasalho guardado, veste o do cesto (o menos usado), sujo; a sujeira cobra o que o dado já cobra
   (higiene, humor). Com o único agasalho no corpo no frio, não o troca pela roupa de casa; só a chuva o tira (vai
-  secar). A noite ao relento (`BestWarmthC`) conta o agasalho do cesto.
+  secar). A noite ao relento (`BestWarmthC`) conta o agasalho do cesto. Na entrevista o agasalho fica no cabide da
+  porta: a peça de cima não pesa na chance (`InterviewFactor`; o que vai por baixo, sem camadas, não é modelado).
 
 Medida (`Coat359Tests`, 14 d, sementes 275/11/280, acordados abaixo de 15 °C): agasalho fora de alcance
-25,1/13,5/13,8% → 5,3/3,8/1,2% do tempo (a maior parte, molhado da chuva); vestido imundo 0 → 5,9/0/0%.
+25,1/13,5/13,8% → 5,5/3,4/1,4% do tempo (a maior parte, molhado da chuva); vestido imundo 0 → 6,9/0/0,7%.
 
 ## Comprar: na loja ou pela internet
 Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a criança que cresceu:

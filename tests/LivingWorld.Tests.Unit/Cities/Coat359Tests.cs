@@ -138,6 +138,21 @@ public class Coat359Tests
         }
     }
 
+    /// <summary>Na entrevista o agasalho fica no cabide da porta: o agasalho imundo não tira a chance. Controle: sem a bandeira, a mesma peça imunda é a roupa avaliada e tira.</summary>
+    [Fact]
+    public void The_filthy_coat_hangs_by_the_door_at_the_interview_and_without_the_flag_it_costs_the_chance()
+    {
+        foreach (var outer in new[] { true, false })
+        {
+            var run = Couple(body: false, 7, 275, outer ? null : NoOuter);
+            var (world, rafael) = (run.World, run.Rafael);
+            var rules = Wardrobe.Rules(world)!;
+            SetCoat(world, rafael, GarmentPlace.Worn, 1.2);
+            double factor = Wardrobe.InterviewFactor(world, rafael, world.CurrentDate.TotalMilliseconds);
+            Assert.Equal(outer ? 1 : 1 - rules.Effects.DirtyInterview, factor, 6);
+        }
+    }
+
     /// <summary>O controle da lavagem antes de deitar: o mesmo dado sem <c>laundry.outerOnDress</c>.</summary>
     private static void NoWashOnDress(JsonObject root)
     {
