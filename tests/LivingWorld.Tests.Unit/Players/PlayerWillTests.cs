@@ -122,7 +122,8 @@ public class PlayerWillTests
         for (int i = 0; i < 16 && npc.ControllerId == "alan"; i++)
         {
             var stage = w.LifeStageRules.LifeStageOf(npc.AgeYears(w.CurrentDate));
-            var routine = w.ActionCatalog.RoutineOf(npc.Profession, stage, w.CurrentDate.Hour);
+            // #282: o costume é a rotina da pessoa (o mesmo que a testemunha olha), não uma tabela global
+            var routine = LivingWorld.Simulation.Careers.CareerRoutine.At(w, npc, w.ActionCatalog, npc.Profession == ProfessionType.None ? null : npc.Profession, stage, w.CurrentDate.TotalHours);
             var other = routine == ActionType.Idle ? ActionType.Socialize : ActionType.Idle;
             var chosen = imitate && PlayerCommands.Choosable.Contains(routine) ? routine : other;
             service.Act(w, "alan", imitate ? routine : chosen);

@@ -244,7 +244,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         && RoutineWithCommuteLead(world, npc, catalog, stage) != ActionType.Work)
                         candidate = ActionType.Sleep;
                     // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
-                    if (candidate == ActionType.Socialize && npc.ExtraNeeds is not null && npc.ControllerId is null && LivingWorld.Simulation.Objects.CriticalNeeds.ShouldBeInBed(world, npc, nowMs))
+                    // #336: e quem já dorme segue até descansar (a regra da rotina, RestedWake.ReBedLevel): quem mora só, com a companhia baixa, saía da cama de 10 em 10 min à meia-noite para "conversar" sozinho
+                    if (candidate == ActionType.Socialize && npc.ExtraNeeds is not null && npc.ControllerId is null && (LivingWorld.Simulation.Objects.CriticalNeeds.ShouldBeInBed(world, npc, nowMs)
+                        || npc.CurrentAction == ActionType.Sleep && npc.SleepNeed.ValueAtMs(nowMs) < LivingWorld.Simulation.Objects.RestedWake.ReBedLevel(world, npc)))
                         candidate = ActionType.Sleep;
                     buySource = 1;
                     // AD-185: a sede sem água em casa nem no que leva vai à fonte quando ela fica mais perto que o mercado (ou sem com que

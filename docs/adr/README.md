@@ -69,3 +69,4 @@ conteúdo de ADR para dentro dele.
 | [0061](ADR-0061-conexao-por-contexto-e-wal.md) | Uma conexão por contexto no banco do host da API (nunca uma conexão dividida), WAL no arquivo | aceito |
 | [0062](ADR-0062-astronomia-do-planeta.md) | Astronomia do planeta como dado: corpo, órbita e lua derivam dia, ano, estação e maré | proposto |
 | [0064](ADR-0064-tectonica-do-planeta.md) | Tectônica do planeta como dado: placas derivam relevo de continente, terra e mar, vulcão e sismo | proposto |
+| [0065](ADR-0065-ritmo-pessoal-no-mundo-grande.md) | Ritmo pessoal no mundo grande (estado, turno do lugar, luz do motor), sem tabela global de horas nem janela de saída | proposto |

@@ -28,6 +28,7 @@ não mudam (`Default_planet_gives_the_pre_309_daylight_bit_for_bit`, `Optimizati
 | Derivado | Fórmula | Consumidor |
 |---|---|---|
 | Calendário | horas = dia solar; meses = lunações no ano; dias do mês = ano ÷ meses (arredondados) | `ScenarioLoaderV2` (mundo do cenário com planeta) |
+| Semana (AD-293) | um quarto do mês, inteiro (as fases da lua): Terra 7, lua de 40 d → 9; `WorldCalendar.WeekdayOf` | folga do lugar (`Rhythm`), dias das carreiras e do posto de saúde, "uma vez por semana" da obra e do mutirão |
 | Declinação do sol | δ = −ε·cos(λ), λ do solstício de dezembro, com a equação do centro até e² | luz do dia |
 | Luz do dia | cos H = −tg φ · tg δ (arco-cosseno por bisseção) na latitude do lugar | `WeatherSystem` → `DaylightMinutes` → nascer do sol do acordar (`Rhythm`, `RestedWake`, `HomeTending`), luz dos cômodos, jornada do campo (`CropSystem`), folhagem, cliente (`sunriseHour`) |
 | Amplitude da estação | inclinação ÷ 23,44° (a das climatologias, medidas na Terra) | `WeatherRules.MeanTempAt`: a média do dia é a média anual + desvio da climatologia × amplitude → toda a temperatura do tempo |

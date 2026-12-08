@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population.Body;
@@ -150,6 +151,20 @@ public static class BehaviorScenarioLoader
             maxDurationHours[action] = hours;
         }
 
+        // #282 (ADR-0065): o ritmo pessoal substitui a tabela global; as duas juntas seriam duas fontes do mesmo dia
+        if (root["Rhythm"] is JsonObject rhythmNode)
+        {
+            if (root.ContainsKey("RoutineSlots"))
+                return Result<ActionCatalog>.Fail("RoutineSlots: não vale com Rhythm (a rotina de cada pessoa sai do estado dela; o turno é do lugar, em Rhythm.Shifts)");
+            var rhythm = ParseRhythm(rhythmNode);
+            if (!rhythm.IsSuccess) return Result<ActionCatalog>.Fail(rhythm.Error!);
+            if (root["DefaultAction"] is not JsonValue rhythmDefault || !rhythmDefault.TryGetValue<string>(out var rhythmDefaultText)
+                || !Enum.TryParse<ActionType>(rhythmDefaultText, out var rhythmDefaultAction))
+                return Result<ActionCatalog>.Fail("DefaultAction: campo obrigatório ausente ou inválido");
+            var made = ActionCatalog.Create(maxDurationHours, [], rhythmDefaultAction);
+            return made.IsSuccess ? Result<ActionCatalog>.Ok(made.Value! with { Rhythm = rhythm.Value }) : made;
+        }
+
         if (root["RoutineSlots"] is not JsonArray slotsNode)
             return Result<ActionCatalog>.Fail("RoutineSlots: campo obrigatório ausente");
 
@@ -187,6 +202,30 @@ public static class BehaviorScenarioLoader
 
         return ActionCatalog.Create(maxDurationHours, routineSlots, defaultAction);
     }
+
+    /// <summary>#282: o bloco <c>Rhythm</c> (<see cref="LivingRhythmRules"/>), validado com o caminho do campo.</summary>
+    private static Result<LivingRhythmRules> ParseRhythm(JsonObject node)
+    {
+        // AD-293: o dia da semana vem do calendário (um quarto do mês, que sai do planeta), não de um número no ritmo
+        if (node.ContainsKey("WeekDays")) return Result<LivingRhythmRules>.Fail("Rhythm.WeekDays: a semana é do calendário (um quarto do mês), não do ritmo");
+        LivingRhythmRules? rules;
+        try
+        {
+            rules = node.Deserialize<LivingRhythmRules>(RhythmJson);
+        }
+        catch (JsonException e)
+        {
+            return Result<LivingRhythmRules>.Fail($"Rhythm: {e.Message}");
+        }
+        return rules is null ? Result<LivingRhythmRules>.Fail("Rhythm: bloco inválido") : rules.Validate();
+    }
+
+    private static readonly JsonSerializerOptions RhythmJson = new()
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    };
 
     private static bool TryGetInt(JsonObject root, string field, out int value)
     {

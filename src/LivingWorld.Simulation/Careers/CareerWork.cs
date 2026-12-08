@@ -97,7 +97,7 @@ public static class CareerWork
         return (start, start + level.Hours * (long)WorldMillis.PerHour);
     }
 
-    public static bool IsWorkday(WorldState world, CareerCatalog catalog, CareerLevel level, long day) => level.Days.Contains((int)(day % catalog.Rules.WeekDays));
+    public static bool IsWorkday(WorldState world, CareerCatalog catalog, CareerLevel level, long day) => level.Days.Contains(world.Calendar.WeekdayOf(day)); // AD-293: o dia da semana é do calendário
 
     private static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
         catalog.Find(job.Career) is { } def ? (def, def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)]) : null;
@@ -860,7 +860,7 @@ public static class CareerWork
         bool inside = wraps ? hour >= place.OpenHour || hour < place.CloseHour : hour >= place.OpenHour && hour < place.CloseHour;
         if (!inside) return false;
         long day = DayOf(world, atMs) - (wraps && hour < place.CloseHour ? 1 : 0);
-        return place.Days is null || place.Days.Contains((int)(((day % catalog.Rules.WeekDays) + catalog.Rules.WeekDays) % catalog.Rules.WeekDays));
+        return place.Days is null || place.Days.Contains(world.Calendar.WeekdayOf(day));
     }
 
     /// <summary>#281: o primeiro instante a partir de <paramref name="atMs"/> em que o lugar do tipo atende (o próprio, se já atende). Procura até duas semanas de dias; sem dias que sirvam, devolve o instante dado.</summary>
@@ -868,7 +868,7 @@ public static class CareerWork
     {
         if (PlaceIsOpen(world, catalog, locationType, atMs) || catalog.PlaceOf(locationType) is not { } place) return atMs;
         long first = DayOf(world, atMs);
-        for (long d = first; d <= first + 2L * catalog.Rules.WeekDays; d++)
+        for (long d = first; d <= first + 2L * world.Calendar.DaysPerWeek; d++)
         {
             long opens = d * DayMs(world) + place.OpenHour * (long)WorldMillis.PerHour;
             if (opens >= atMs && PlaceIsOpen(world, catalog, locationType, opens)) return opens;
