@@ -155,14 +155,27 @@ public class Layers361Tests
         }
     }
 
+    /// <summary>Dona Lúcia (aposentada, sem turno a esperar) em casa, à toa: o braço da casa amena sem saída marcada (#376: quem sai para o turno no frio dentro de <c>shiftLeadMin</c> não pendura).</summary>
+    private static Npc LuciaAtHome(Run run)
+    {
+        var lucia = run.World.Npcs.Single(n => n.Name == "Dona Lúcia");
+        var home = run.World.FindHousehold(lucia.Household!.Value)!;
+        lucia.SetCurrentActionAtMs(ActionType.Idle, Now(run));
+        if (lucia.CurrentLocation != home.Location) lucia.MoveTo(home.Location, 0);
+        Assert.True(CriticalNeeds.AtHomeNow(run.World, lucia), "Dona Lúcia em casa");
+        Assert.Null(HomePlan.NextCommitment(run.World, lucia, Now(run))); // sem turno: nada a esperar
+        return lucia;
+    }
+
     [Fact]
     public void At_home_the_coat_hangs_by_the_door_when_the_house_is_mild_and_goes_on_when_it_is_cold_inside()
     {
         var warm = Couple(body: false, 7, 275, Edit(c => c["moments"]!["indoorC"] = 30)); // a casa abriga muito: dentro está ameno
-        Wear(warm, warm.Rafael, "home", coatDirt: 0.1);
-        Wardrobe.AtHome(warm.World, warm.Rafael, Now(warm));
-        Assert.Null(warm.Rafael.Wardrobe!.Over);
-        Assert.Equal(GarmentPlace.Closet, warm.Rafael.Wardrobe!.Items.Single(g => g.Kind == "cold").Place); // pendurado na porta
+        var lucia = LuciaAtHome(warm);
+        Wear(warm, lucia, "home", coatDirt: 0.1);
+        Wardrobe.AtHome(warm.World, lucia, Now(warm));
+        Assert.Null(lucia.Wardrobe!.Over);
+        Assert.Equal(GarmentPlace.Closet, lucia.Wardrobe!.Items.Single(g => g.Kind == "cold").Place); // pendurado na porta
 
         foreach (var layers in new[] { true, false })
         {
@@ -175,18 +188,27 @@ public class Layers361Tests
     }
 
     /// <summary>#357 (AD-307): quem já saiu para o turno (a porta pôs o agasalho) e ainda dá o último passo dentro de casa não o pendura na casa amena: antes ia ao posto na rua sem ele (semente 279, o
-    /// comerciante: 48 amostras no frio sem agasalho no posto em 14 dias). Controle: à toa em casa, o mesmo agasalho vai para a porta.</summary>
+    /// comerciante: 48 amostras no frio sem agasalho no posto em 14 dias). #376: à toa, esperando a hora de sair para o turno (dentro de <c>shiftLeadMin</c>) com a manhã fria lá fora, também fica (a
+    /// espera conta como frio previsto). Controle: à toa sem turno a esperar (Dona Lúcia), o mesmo agasalho vai para a porta.</summary>
     [Fact]
     public void Who_is_already_leaving_for_the_shift_keeps_the_coat_the_door_put_on()
     {
         foreach (var action in new[] { ActionType.Work, ActionType.Travel, ActionType.Idle })
         {
             var run = Couple(body: false, 7, 275, Edit(c => c["moments"]!["indoorC"] = 30)); // a casa abriga muito: dentro está ameno
+            var next = HomePlan.NextCommitment(run.World, run.Rafael, Now(run));
+            Assert.True(next is { } c && c.Leave - Now(run) <= Wardrobe.Rules(run.World)!.Moments.ShiftLeadMin * 60_000L, "Rafael sai para o turno dentro da janela de se vestir para ele");
             Wear(run, run.Rafael, "work", coatDirt: 0.1);
             run.Rafael.SetCurrentActionAtMs(action, Now(run));
             Wardrobe.AtHome(run.World, run.Rafael, Now(run));
-            Assert.Equal(action == ActionType.Idle ? null : "cold", run.Rafael.Wardrobe!.OverGarment?.Kind);
+            Assert.Equal("cold", run.Rafael.Wardrobe!.OverGarment?.Kind);
         }
+
+        var idle = Couple(body: false, 7, 275, Edit(c => c["moments"]!["indoorC"] = 30));
+        var lucia = LuciaAtHome(idle);
+        Wear(idle, lucia, "work", coatDirt: 0.1);
+        Wardrobe.AtHome(idle.World, lucia, Now(idle));
+        Assert.Null(lucia.Wardrobe!.OverGarment?.Kind); // sem saída à vista, a casa amena pendura o agasalho
     }
 
     [Fact]
@@ -319,8 +341,8 @@ public class Layers361Tests
     [InlineData(280UL)]
     public void In_fourteen_cold_days_who_goes_out_in_the_cold_wears_the_coat_and_the_post_is_no_longer_cold(ulong seed)
     {
-        var layers = Measure(seed);
-        var control = Measure(seed, NoLayers);
+        var layers = Measure(seed, root => SandboxFixtures.WithoutPajamaSwap(root));
+        var control = Measure(seed, root => { NoLayers(root); SandboxFixtures.WithoutPajamaSwap(root); });
         double bare = layers.AwayBare / (double)layers.Away, before = control.AwayBare / (double)control.Away;
         double post = layers.PostCold / (double)layers.Post, postBefore = control.PostCold / (double)control.Post;
 

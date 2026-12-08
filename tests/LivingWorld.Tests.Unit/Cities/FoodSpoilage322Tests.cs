@@ -45,8 +45,8 @@ public class FoodSpoilage322Tests
         // #360: este teste mede a geladeira, sem o aperto (Shopping.shortfall): com ele, a pensionista sem dinheiro leva o arroz barato e não come o estragado, o comportamento certo (Shortfall360Tests).
         // #357 (AD-307): nem a companhia de quem mora só (a visita da noite, a conversa no posto): ela mexe na agenda e, na semente 275, o sem-luz comeu estragado 5 vezes em vez de 8 (riscos 0,28/0,08/0,25/0,08/0,02:
         // 45% de ninguém passar mal), um sorteio, não a geladeira medida aqui.
-        var dark = Measure(seed, 14, cut: true, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutShortfall(root)));
-        var normal = Measure(seed, 14, cut: false, root => LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutShortfall(root)));
+        var dark = Measure(seed, 14, cut: true, root => SandboxFixtures.WithoutPajamaSwap(LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutShortfall(root))));
+        var normal = Measure(seed, 14, cut: false, root => SandboxFixtures.WithoutPajamaSwap(LonelyCompany357Tests.WithoutLonelyCompany(SandboxFixtures.WithoutShortfall(root))));
 
         Assert.Equal("room", dark.MarinaStorage);
         Assert.True(dark.Sick >= 1 && dark.Episodes >= 1, $"sem luz ninguém passou mal ({dark.Sick})");

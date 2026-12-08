@@ -5,13 +5,15 @@ namespace LivingWorld.Domain.Objects;
 /// <summary>#316: um tipo de roupa (casa, trabalho, uniforme, sair, dormir, frio), tudo em dado (<c>Clothes.kinds</c>). <c>CleanHours</c>: horas vestida até a peça ficar suja (a sujeira é
 /// preguiçosa: horas vestidas ÷ isto). <c>Keep</c>: quantas a pessoa tem ao começar e quer manter (abaixo disso compra). <c>Issued</c>: o empregador dá (o uniforme), não se compra.
 /// <c>Color</c>: a cor que o cliente pinta (hex, sem #). <c>WarmthC</c>: quantos graus a peça vestida soma à sensação de frio do corpo (o agasalho). <c>Outer</c> (#359): a peça vai por cima
-/// (o agasalho): não vai ao cesto a cada banho (só pela própria sujeira, <c>hamperAt</c>), a lavagem deixa de fora o último do dono com frio na porta ou no tempo do varal, e no frio a do cesto ainda se veste.</summary>
+/// (o agasalho): não vai ao cesto a cada banho (só pela própria sujeira, <c>hamperAt</c>), a lavagem deixa de fora o último do dono com frio na porta ou no tempo do varal, e no frio a do cesto ainda se veste.
+/// <c>Indoors</c> (#375): a peça não sai de casa (o pijama): na porta, quem a veste troca pela roupa do motivo da saída (a de sair, a do turno).</summary>
 public sealed record ClothesKind(
     string Id, string Name, double CleanHours, int Keep,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Issued = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WarmthC = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Outer = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Outer = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Indoors = false);
 
 /// <summary>#316: o que a pessoa quer vestir agora (os "motivos" da troca), em dado. <c>Home</c> acordada em casa, <c>Sleep</c> deitada ou na hora de deitar, <c>Work</c> no turno e nos
 /// <c>ShiftLeadMin</c> minutos antes de sair para ele (<c>Careers</c>: o código do cargo troca o tipo, o vigia de uniforme), <c>Cold</c> em casa quando a sensação passa abaixo de

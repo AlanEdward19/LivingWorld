@@ -45,6 +45,8 @@ public static class ClothesLoader
         if (m.Careers is { } careers)
             foreach (var (career, id) in careers)
                 if (!Kind(id)) return Fail($"{Root}.moments.careers.{career}: tipo '{id}' não existe em kinds");
+        foreach (var (key, id) in new[] { ("home", m.Home), ("work", m.Work), ("out", m.Out), ("cold", m.Cold) }.Concat(m.Careers?.Select(c => ($"careers.{c.Key}", (string?)c.Value)) ?? []))
+            if (id is not null && r.Find(id)!.Indoors) return Fail($"{Root}.moments.{key}: o tipo '{id}' é indoors (não sai de casa); a roupa de casa, a de sair, a do turno e o agasalho saem"); // #375
         if (r.Laundry is not { Loads.Count: > 0 } laundry) return Fail($"{Root}.laundry.loads: {{uso: peças por lavagem}} obrigatório");
         foreach (var (use, load) in laundry.Loads)
             if (string.IsNullOrWhiteSpace(use) || load is < 1 or > 60) return Fail($"{Root}.laundry.loads.{use}: de 1 a 60 peças");

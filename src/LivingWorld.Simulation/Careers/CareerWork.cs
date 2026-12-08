@@ -130,13 +130,16 @@ public static class CareerWork
     }
 
     /// <summary>#361: quem tem o cargo no local e sai para o turno de hoje (de até 3 h antes do começo até o fim): quando o turno acaba; nulo sem o cargo ou fora dessa janela. Só lê.</summary>
-    internal static long? OnSiteShiftEndMs(WorldState world, Npc npc, long nowMs)
+    internal static long? OnSiteShiftEndMs(WorldState world, Npc npc, long nowMs) => OnSiteShiftMs(world, npc, nowMs)?.End;
+
+    /// <summary>#376: o turno de hoje no posto do bairro (o começo e o fim), na mesma janela de <see cref="OnSiteShiftEndMs"/>; nulo fora dela. Só lê.</summary>
+    internal static (long Start, long End)? OnSiteShiftMs(WorldState world, Npc npc, long nowMs)
     {
         if (OnSiteOf(world, npc) is not { } site) return null;
         long day = DayOf(world, nowMs);
         if (!IsWorkday(world, site.Catalog, site.Level, day)) return null;
         var (start, end) = Shift(world, site.Level, day);
-        return nowMs >= start - 3 * (long)WorldMillis.PerHour && nowMs < end ? end : null;
+        return nowMs >= start - 3 * (long)WorldMillis.PerHour && nowMs < end ? (start, end) : null;
     }
 
     /// <summary>#285: a hora absoluta <paramref name="absHour"/> cai no horário do nível (num dia de trabalho, ou no turno de ontem que passa da meia-noite).</summary>
