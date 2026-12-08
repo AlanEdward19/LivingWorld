@@ -82,6 +82,8 @@ public class NpcInspectionDtoCoverageTests
         [nameof(NpcInspectionDto.Career)] = (dto, _, world) => dto.Career is null && world.Careers is null, // #263: só com o livro de carreiras no mundo
         [nameof(NpcInspectionDto.Home)] = (dto, _, world) => dto.Home is null, // #265: só com móvel nas mãos ou entrega (o mundo sem modo comprar nunca tem)
         [nameof(NpcInspectionDto.Thought)] = (dto, npc, world) => dto.Thought == LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc), // #271: o que o motor diz que a pessoa faz (nulo sem tarefa)
+        [nameof(NpcInspectionDto.Symptoms)] = (dto, npc, _) => dto.Symptoms is null && npc.Symptoms is null, // #320: só com o corpo do catálogo (o mundo de 100 NPCs não tem)
+        [nameof(NpcInspectionDto.Illness)] = (dto, _, world) => dto.Illness is null && world.Illness is null, // #321: só com o livro de doenças
         [nameof(NpcInspectionDto.Employment)] = (dto, npc, world) =>
             dto.Employment?.Id == npc.Employer
             && dto.Employment?.BuildingId == world.Workplaces.FirstOrDefault(w => w.Id == npc.Employer)?.Building,

@@ -53,6 +53,8 @@
    { "id": "nauseous", "name": "Enjoado", "emotion": "tense", "weight": -2, "trigger": { "kind": "state", "symptom": "nausea", "above": 30 } },
    { "id": "aching", "name": "Com dor", "emotion": "sad", "weight": -2, "trigger": { "kind": "state", "symptom": "pain", "above": 30 } },
    { "id": "dizzy", "name": "Tonto", "emotion": "tense", "weight": -1, "trigger": { "kind": "state", "symptom": "dizziness", "above": 30 } },
+   { "id": "shaken", "name": "Coração acelerado", "emotion": "tense", "weight": -1, "trigger": { "kind": "state", "symptom": "palpitation", "above": 30 } },
+   { "id": "upset-stomach", "name": "Com diarreia", "emotion": "tense", "weight": -2, "trigger": { "kind": "state", "symptom": "diarrhea", "above": 30 } },
    { "id": "starving", "name": "Faminto", "emotion": "angry", "weight": -2, "trigger": { "kind": "state", "need": "hunger", "below": 25 }, "effects": { "socialBias": { "mean": 1.8 } } },
    { "id": "well-fed", "name": "Bem alimentado", "emotion": "happy", "weight": 1, "durationMin": 180, "trigger": { "kind": "action", "action": "Eat" } },
    { "id": "home-meal", "name": "Refeição caseira", "emotion": "happy", "weight": 2, "durationMin": 240, "trigger": { "kind": "use", "use": "meal", "minShare": 0.12 } },

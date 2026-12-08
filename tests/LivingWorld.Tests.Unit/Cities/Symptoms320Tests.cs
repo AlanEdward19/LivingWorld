@@ -69,8 +69,10 @@ public class Symptoms320Tests
         bool slept = false, wokeDizzy = false;
         long fellCell = -1;
         var aidCells = new HashSet<long>();
+        var told = new List<CareerNotice>(); // o livro guarda só os últimos avisos (noticeKeep): o teste os junta enquanto o dia corre
         Live(run, 1, w =>
         {
+            Collect(w, told);
             long ms = w.CurrentDate.TotalMilliseconds;
             if (fell is null) NoWater(w, rafael, ms);
             if (rafael.BodyTask is not { Action: Fainting.FaintAction } down)
@@ -91,7 +93,7 @@ public class Symptoms320Tests
         Assert.False(slept); // caído não é dormindo
         Assert.All(aidCells, c => Assert.Equal(fellCell, c)); // só acode quem está no mesmo prédio
         Assert.True(wokeDizzy); // acordou tonto (o episódio after-faint do dado)
-        Assert.Contains(world.Careers!.Notices, n => n.Kind == "fainted" && n.Npc == rafael.Id.Value);
+        Assert.Contains(told, n => n.Kind == "fainted" && n.Npc == rafael.Id.Value);
     }
 
     /// <summary>Rafael muito tonto em casa à noite (um episódio que o teste começa: o gancho do calor e da doença) desmaia na sala; Marina, em casa e acordada, larga o que fazia, vai até
@@ -119,6 +121,14 @@ public class Symptoms320Tests
         Assert.True(aided, "Marina estava em casa e não acudiu");
         Assert.Equal(fellCell, aidCell);
         Assert.Contains(world.Careers!.Notices, n => n.Kind == "aided" && n.Npc == rafael.Id.Value);
+    }
+
+    /// <summary>Junta os avisos novos do livro da casa (pelo id), antes que o limite do livro os tire.</summary>
+    internal static void Collect(WorldState w, List<CareerNotice> into)
+    {
+        long last = into.Count == 0 ? -1 : into[^1].Id;
+        foreach (var n in w.Careers?.Notices ?? [])
+            if (n.Id > last) into.Add(n);
     }
 
     [Fact]
