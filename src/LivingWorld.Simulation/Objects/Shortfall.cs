@@ -142,52 +142,142 @@ public static class Shortfall
     }
 
     /// <summary>#360: <paramref name="npc"/> liga pedindo <paramref name="need"/> moedas: aos parentes primeiro, depois a quem tem laço com ela (o afeto dele por ela, do maior), um de cada vez, até alguém
-    /// emprestar. Não se pede de novo antes de <c>ask.everyHours</c> (a casa inteira), nem a quem ainda se deve, nem a quem dorme; o corpo de um jogador não é pedido (o dinheiro dele é ele quem decide).
-    /// Quem é pedido empresta até <c>share</c> do que tem acima da reserva da casa dele, se aceitar pela chance do dado (o RNG semeado). Devolve quem emprestou e quanto, ou nulo.</summary>
+    /// emprestar. Não se pede de novo antes de <c>ask.everyHours</c> (a casa inteira), nem a quem ainda se deve, nem a quem dorme, nem com um pedido ainda esperando resposta. Quem é pedido empresta até
+    /// <c>share</c> do que tem acima da reserva da casa dele, se aceitar pela chance do dado (o RNG semeado). O corpo de um jogador (com <c>ask.answerHours</c>) é pedido pela mesma ordem, mas quem decide é
+    /// o jogador: o pedido fica esperando (<see cref="Answer"/>) e a ligação para aí. Devolve quem emprestou e quanto, ou nulo.</summary>
     public static (Npc Lender, long Amount)? Ask(WorldState world, TickContext ctx, Npc npc, Household household, long need, long nowMs)
     {
         if (RulesOf(world) is not { Ask: { } ask } || need <= 0 || FoodSpoilage.Open(world, household, nowMs) is not { } house) return null;
-        if (house.AskedMs > 0 && nowMs - house.AskedMs < (long)(ask.EveryHours * HourMs)) return null;
+        if (house.AskedMs > 0 && nowMs - house.AskedMs < (long)(ask.EveryHours * HourMs) || Waiting(world, household)) return null;
         house.AskedMs = nowMs;
         world.FoodChanged();
+        return Call(world, ctx.OneShot, ask, npc, household, need, nowMs, null);
+    }
+
+    /// <summary>A ligação: os de <see cref="Lenders"/> em ordem, menos os de <paramref name="tried"/> (que já recusaram), até alguém emprestar ou o corpo de um jogador ficar de responder.</summary>
+    private static (Npc Lender, long Amount)? Call(WorldState world, Func<string, WorldRng> roll, ShortfallAsk ask, Npc npc, Household household, long need, long nowMs, List<long>? tried)
+    {
         foreach (var (lender, kin) in Lenders(world, ask, npc, household))
         {
+            if (tried?.Contains(lender.Id.Value) == true) continue;
             long spare = Spare(world, ask, lender, nowMs);
             if (spare <= 0) continue; // sem sobra, ele nem tem como: diz que não pode, sem sorteio
+            long amount = Math.Min(need, spare);
+            if (lender.ControllerId is not null) // o jogador decide: o cliente pergunta, e a resposta (ou o prazo) segue a ligação
+            {
+                (world.FoodLedger().Requests ??= []).Add(new FoodLoanRequest
+                {
+                    Borrower = npc.Id.Value,
+                    Lender = lender.Id.Value,
+                    Need = need,
+                    Amount = amount,
+                    AtMs = nowMs,
+                    UntilMs = nowMs + (long)(ask.AnswerHours * HourMs),
+                    Tried = tried is { Count: > 0 } ? [.. tried] : null,
+                });
+                world.FoodChanged();
+                Say(world, npc, lender, nowMs, "asked", amount);
+                return null;
+            }
+
             world.Relationships.TryGetValue(new RelationshipKey(lender.Id, npc.Id), out var rel);
             double chance = ask.Base + ask.Altruism * (lender.Personality.Altruism - 50) / 50.0 + ask.Affection * (rel?.Affection ?? 0) / 100.0
                 + ask.Trust * (rel?.Trust ?? 0) / 100.0 + ask.Favor * (rel?.Debt ?? 0) / 100.0 + (kin ? ask.Kin : 0);
-            if (ctx.OneShot($"shortfall-ask-{npc.Id.Value}-{lender.Id.Value}-{nowMs}").NextDouble() >= Math.Clamp(chance, 0, 1))
+            if (roll($"shortfall-ask-{npc.Id.Value}-{lender.Id.Value}-{nowMs}").NextDouble() >= Math.Clamp(chance, 0, 1))
             {
                 Say(world, npc, lender, nowMs, "refused", 0);
+                (tried ??= []).Add(lender.Id.Value);
                 continue;
             }
 
-            long amount = Math.Min(need, spare);
-            if (!lender.TryDebitWallet(new Money(amount)).IsSuccess) continue;
-            npc.CreditWallet(new Money(amount));
-            (world.FoodLedger().Debts ??= []).Add(new FoodDebt { Borrower = npc.Id.Value, Lender = lender.Id.Value, Owed = amount, Lent = amount, SinceMs = nowMs });
-            long hours = world.CurrentDate.TotalHours;
-            var mine = world.GetOrCreateRelationship(new RelationshipKey(npc.Id, lender.Id), hours);
-            mine.Shift(RelationshipAxis.Affection, ask.Gratitude); // quem foi ajudado passa a gostar mais de quem ajudou
-            mine.Shift(RelationshipAxis.Debt, ask.Debt); // e fica devendo o favor (a reciprocidade: quando ele precisar, ela empresta com mais boa vontade)
-            world.FoodChanged();
-            Say(world, npc, lender, nowMs, "lent", amount);
-            return (lender, amount);
+            if (Lend(world, ask, npc, lender, amount, nowMs)) return (lender, amount);
         }
 
         return null;
     }
 
+    /// <summary>O empréstimo, a mesma regra para quem emprestou ser NPC ou jogador: a moeda passa de carteira, a dívida entra no livro, quem recebeu gosta mais de quem ajudou e fica devendo o favor.</summary>
+    private static bool Lend(WorldState world, ShortfallAsk ask, Npc npc, Npc lender, long amount, long nowMs)
+    {
+        if (amount <= 0 || !lender.TryDebitWallet(new Money(amount)).IsSuccess) return false;
+        npc.CreditWallet(new Money(amount));
+        (world.FoodLedger().Debts ??= []).Add(new FoodDebt { Borrower = npc.Id.Value, Lender = lender.Id.Value, Owed = amount, Lent = amount, SinceMs = nowMs });
+        long hours = world.CurrentDate.TotalHours;
+        var mine = world.GetOrCreateRelationship(new RelationshipKey(npc.Id, lender.Id), hours);
+        mine.Shift(RelationshipAxis.Affection, ask.Gratitude); // quem foi ajudado passa a gostar mais de quem ajudou
+        mine.Shift(RelationshipAxis.Debt, ask.Debt); // e fica devendo o favor (a reciprocidade: quando ele precisar, ela empresta com mais boa vontade)
+        world.FoodChanged();
+        Say(world, npc, lender, nowMs, "lent", amount);
+        return true;
+    }
+
+    /// <summary>A casa tem um pedido esperando a resposta de um jogador (não liga de novo enquanto espera).</summary>
+    private static bool Waiting(WorldState world, Household household)
+    {
+        if (world.Food?.Requests is not { Count: > 0 } list) return false;
+        foreach (var r in list)
+            if (world.FindNpc(new NpcId(r.Borrower))?.Household == household.Id) return true;
+        return false;
+    }
+
+    /// <summary>Os pedidos de ajuda esperando a resposta do corpo <paramref name="lender"/> (a oferta "loan" da roda do jogador).</summary>
+    public static IEnumerable<FoodLoanRequest> RequestsTo(WorldState world, long lender)
+    {
+        if (world.Food?.Requests is not { Count: > 0 } list) yield break;
+        foreach (var r in list)
+            if (r.Lender == lender) yield return r;
+    }
+
+    /// <summary>#360: o jogador responde ao pedido de <paramref name="borrower"/>: empresta (o que pediu, até o que tem na carteira; a mesma dívida, gratidão e favor do NPC) ou recusa (a ligação segue
+    /// para o próximo da lista, como na recusa de um NPC). Devolve o motivo de não poder ou nulo.</summary>
+    public static string? Answer(WorldState world, TickContext ctx, Npc lender, long borrower, bool lend, long nowMs)
+    {
+        if (RulesOf(world) is not { Ask: { } ask } || world.Food?.Requests is not { } list || list.FindIndex(r => r.Lender == lender.Id.Value && r.Borrower == borrower) is not (>= 0 and var i))
+            return "o pedido não está mais de pé";
+        var req = list[i];
+        if (world.FindNpc(new NpcId(borrower)) is not { IsAlive: true } npc) { Drop(world, req); return "quem pediu já não está"; }
+        if (lend)
+        {
+            long amount = Math.Min(req.Amount, lender.Wallet.Amount);
+            if (amount <= 0) return "sem dinheiro na carteira para emprestar";
+            Drop(world, req);
+            Lend(world, ask, npc, lender, amount, nowMs);
+            return null;
+        }
+
+        Drop(world, req);
+        Declined(world, ctx.OneShot, ask, req, npc, lender, nowMs, "refused");
+        return null;
+    }
+
+    private static void Drop(WorldState world, FoodLoanRequest req)
+    {
+        if (world.Food?.Requests is not { } list) return;
+        list.Remove(req);
+        if (list.Count == 0) world.Food.Requests = null;
+        world.FoodChanged();
+    }
+
+    /// <summary>O jogador recusou (ou não respondeu no prazo): a recusa é dita e quem pediu liga para os seguintes da lista.</summary>
+    private static void Declined(WorldState world, Func<string, WorldRng> roll, ShortfallAsk ask, FoodLoanRequest req, Npc npc, Npc? lender, long nowMs, string key)
+    {
+        Say(world, npc, lender, nowMs, Groceries.RulesOf(world)?.Texts?.ContainsKey(key) == true ? key : "refused", 0);
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return;
+        var tried = req.Tried ?? [];
+        tried.Add(req.Lender);
+        Call(world, roll, ask, npc, household, req.Need, nowMs, tried);
+    }
+
     /// <summary>Quem pode ser pedido, na ordem de quem liga: os parentes vivos fora da casa (pais, filhos, irmãos), depois quem tem afeto por ela de ao menos <c>minAffection</c> (do maior; o id desempata),
-    /// todos adultos, acordados, sem conta aberta com ela e que ninguém conduz.</summary>
+    /// todos adultos, acordados e sem conta aberta com ela; o corpo de um jogador só com <c>ask.answerHours</c> no dado.</summary>
     private static List<(Npc Lender, bool Kin)> Lenders(WorldState world, ShortfallAsk ask, Npc npc, Household household)
     {
         var list = new List<(Npc Lender, bool Kin, double Affection)>();
         int minAge = Groceries.RulesOf(world)?.Groceries?.MinAgeYears ?? 16;
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (other.Household == npc.Household || other.ControllerId is not null || other.CurrentAction == ActionType.Sleep || other.AgeYears(world.CurrentDate) < minAge) continue;
+            if (other.Household == npc.Household || other.CurrentAction == ActionType.Sleep || other.AgeYears(world.CurrentDate) < minAge) continue;
+            if (other.ControllerId is not null && (ask.AnswerHours <= 0 || RequestsTo(world, other.Id.Value).Any())) continue; // o corpo do jogador só com o prazo da resposta no dado, um pedido por vez
             bool kin = IsKin(npc, other);
             double affection = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var rel) ? rel.Affection : 0;
             if (!kin && affection < Math.Max(ask.MinAffection, 1e-9)) continue;
@@ -218,9 +308,13 @@ public static class Shortfall
         return (long)Math.Floor(HomePlan.AboveReserve(world, lender, reserve) * ask.Share);
     }
 
-    /// <summary>#360: o corpo do jogador pede ajuda pela mesma regra (a ordem "Pedir ajuda" de dentro de casa). Devolve o motivo da recusa ou nulo (alguém emprestou).</summary>
-    public static string? PlayerAsk(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    /// <summary>#360: o corpo do jogador pede ajuda pela mesma regra (a ordem "Pedir ajuda" de dentro de casa). Devolve o motivo da recusa ou nulo (alguém emprestou, ou o pedido espera a resposta de
+    /// outro jogador: <paramref name="waiting"/>).</summary>
+    public static string? PlayerAsk(WorldState world, TickContext ctx, Npc npc, long nowMs) => PlayerAsk(world, ctx, npc, nowMs, out _);
+
+    public static string? PlayerAsk(WorldState world, TickContext ctx, Npc npc, long nowMs, out bool waiting)
     {
+        waiting = false;
         if (RulesOf(world) is not { Ask: { } ask } sf || Groceries.RulesOf(world)?.Groceries is not { } g) return "o cenário não tem o pedido de ajuda";
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return "sem casa";
         if (!CanAsk(world, npc, nowMs)) return "a casa ainda tem comida ou dinheiro para ela";
@@ -228,7 +322,9 @@ public static class Shortfall
         long unit = Groceries.MarketOf(world, g) is { } store && BasicPrice(sf, store) is > 0 and var bp ? bp : Groceries.FreshPrice(world, g);
         long need = unit > 0 ? Need(world, g, sf, npc, household, unit, nowMs) : 0;
         if (need <= 0) return "a casa ainda tem dinheiro para a comida";
-        return Ask(world, ctx, npc, household, need, nowMs) is null ? "ninguém pôde emprestar agora" : null;
+        if (Ask(world, ctx, npc, household, need, nowMs) is not null) return null;
+        waiting = Waiting(world, household);
+        return waiting ? null : "ninguém pôde emprestar agora";
     }
 
     /// <summary>A casa de <paramref name="npc"/> está no aperto em que se pede ajuda: com a comida abaixo da linha da compra grande e sem dinheiro para um dia de comida fresca. Só lê o mundo.</summary>
@@ -245,6 +341,8 @@ public static class Shortfall
     /// e o básico de <c>keepDays</c> dias; o resto espera a próxima renda. O fiado vai ao caixa da venda; o empréstimo, à carteira de quem emprestou, que passa a confiar mais.</summary>
     public static void OnIncome(WorldState world, Npc npc, long nowMs)
     {
+        if (world.Food?.Requests is { Count: > 0 } asked) // a renda chegou: o pedido ainda sem resposta já não é preciso
+            foreach (var r in asked.Where(r => r.Borrower == npc.Id.Value).ToList()) Drop(world, r);
         if (world.Food?.Debts is not { Count: > 0 } debts || RulesOf(world) is not { } sf || Groceries.RulesOf(world)?.Groceries is not { } g) return;
         bool any = false;
         foreach (var d in debts)
@@ -286,9 +384,18 @@ public static class Shortfall
         world.FoodChanged();
     }
 
-    /// <summary>De hora em hora, só com conta aberta: a dívida de quem morreu se perde; o empréstimo passado da carência tira a confiança de quem emprestou (uma vez).</summary>
+    /// <summary>De hora em hora, só com conta aberta: a dívida de quem morreu se perde; o empréstimo passado da carência tira a confiança de quem emprestou (uma vez); o pedido ao jogador passado do prazo
+    /// da resposta conta como recusa (a ligação segue para os seguintes).</summary>
     public static void Hourly(WorldState world, long nowMs)
     {
+        if (world.Food?.Requests is { Count: > 0 } asked && RulesOf(world)?.Ask is { } rules)
+            foreach (var r in asked.Where(r => r.UntilMs <= nowMs || world.FindNpc(new NpcId(r.Borrower)) is not { IsAlive: true } || world.FindNpc(new NpcId(r.Lender)) is not { IsAlive: true }).ToList())
+            {
+                Drop(world, r);
+                if (world.FindNpc(new NpcId(r.Borrower)) is { IsAlive: true } borrower)
+                    Declined(world, world.Rng.OneShot, rules, r, borrower, world.FindNpc(new NpcId(r.Lender)), nowMs, "noAnswer");
+            }
+
         if (world.Food?.Debts is not { Count: > 0 } debts || RulesOf(world) is not { } sf) return;
         bool changed = false;
         for (int i = debts.Count - 1; i >= 0; i--)

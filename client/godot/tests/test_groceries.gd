@@ -241,3 +241,13 @@ func test_a_housemate_notice_warns_once_in_the_order_of_the_engine() -> void:
 		"house": [{"id": 4, "kind": "plan", "text": "Rafael voltou do mercado com 18 de comida (54 moedas) e guardou as compras."}]})
 	eq(said.size(), 2, "sem repetir o da casa; o novo da pessoa aparece")
 	hud.free()
+
+
+func test_the_neighbor_asking_for_a_loan_comes_as_two_lines_with_the_text_of_the_data() -> void:
+	# #360: quem está no aperto liga para o corpo do jogador: emprestar ou não, com as frases do dado; o verbo e o id (quem pediu) são os do motor
+	var loan := {"kind": "loan", "id": 6, "label": "Dona Lúcia", "verbs": ["lend", "refuse"], "x": 9, "y": 11, "resources": [],
+		"uses": [{"id": "lend", "name": "Emprestar 30 moedas a Dona Lúcia", "minutes": 0, "busy": false}, {"id": "refuse", "name": "Não emprestar a Dona Lúcia", "minutes": 0, "busy": false}]}
+	var entries := PlayerHud.menu_entries([loan])
+	eq(entries.map(func(e): return String(e.text)), ["Emprestar 30 moedas a Dona Lúcia", "Não emprestar a Dona Lúcia"], "o texto do dado vale")
+	eq([String(entries[0].kind), int(entries[0].id), String(entries[0].verb)], ["loan", 6, "lend"], "a resposta vai ao motor com o verbo e quem pediu")
+	eq(String(entries[1].verb), "refuse", "recusar também é um verbo do motor")

@@ -26,7 +26,8 @@ a família ou para um vizinho com quem tem laço. As três respostas são dado e
 - Antes de sair, a casa sem moeda para uma unidade, com a comida acabando e sem um dia de comida coberto (moeda + fiado),
   liga pedindo o básico até a renda chegar (no máximo `days`, 7): parentes primeiro, depois quem tem afeto por ela de ao
   menos `minAffection` (15), do maior. Não liga de novo antes de `everyHours` (12), nem a quem ainda deve, nem a quem dorme.
-- O corpo de um jogador não é pedido (o dinheiro dele é decisão dele): proposta para depois em "Pendências".
+- O corpo de um jogador entra na mesma lista, na mesma ordem, se `answerHours` (3) está no dado: quem decide é o jogador
+  (ver "O jogador"). Sem o campo, o corpo do jogador não é pedido.
 - Quem é pedido empresta até `share` (metade) do que a casa dele tem acima da reserva, com a chance (`accept`):
   `base` + `altruism`·(traço−50)/50 + `affection`·afeto/100 + `trust`·confiança/100 + `favor`·favor devido a ela/100 + `kin`.
   O sorteio é do RNG semeado (`shortfall-ask-{quem}-{a quem}-{ms}`).
@@ -39,12 +40,17 @@ a família ou para um vizinho com quem tem laço. As três respostas são dado e
   reserva da casa e `keepDays` (2) de básico; o resto espera a próxima renda. O fiado vai ao caixa da venda; o empréstimo
   volta à carteira de quem emprestou, que ganha `repaidTrust` de confiança, e o favor devido some.
 - Empréstimo que passa de `graceDays` (14) tira `lateTrust` (−10) da confiança de quem emprestou, uma vez. Quem morre leva a dívida.
-- Avisos (`basic`, `tab`, `tabPaid`, `lent`, `refused`, `repaid` em `Shopping.texts`) na casa de quem o jogador conduz.
+- Avisos (`basic`, `tab`, `tabPaid`, `lent`, `refused`, `repaid`, `asked`, `noAnswer` em `Shopping.texts`) na casa de quem o jogador conduz.
 
 ## O jogador
 - No balcão vale a mesma regra (a carteira dele): sem moeda para a lista, traz o básico e o fiado.
 - Em casa, no aperto, a ordem "Pedir ajuda (ligar para a família ou um vizinho)" (verbo `help` de `errands`) chama
   `Shortfall.PlayerAsk`: a mesma lista de quem ligar, a mesma chance.
+- Como credor: quando chega a vez do corpo dele na ligação (e ele tem sobra), o pedido fica em `FoodLedger.Requests` e a
+  roda mostra a oferta `loan` (`lend`/`refuse`, frases `lendUse`/`refuseUse`), em qualquer lugar. Emprestar (`Shortfall.Answer`)
+  passa o que ela pediu (até a carteira) com a mesma dívida, gratidão, favor e confiança na volta. Recusar, ou não responder
+  em `answerHours` (`Shortfall.Hourly`), conta como recusa: a ligação segue para os seguintes da lista. A renda que chega
+  antes da resposta cancela o pedido.
 
 ## Números (14 dias, despensa 5, sementes 11/123/275/277/280/31/5/99)
 | | dias com fome sem dinheiro | dias sem comida e sem moeda | fome mínima da Dona Lúcia |
@@ -59,5 +65,11 @@ Dona Lúcia ainda pode chegar ao aperto e então leva o básico em vez de poucas
 `Shortfall.IncomeInDays` (quando a próxima renda chega) e a reserva de `HomePlan` são o caminho do orçamento: esta issue
 só responde ao aperto; planejar o gasto da semana para não chegar a ele é a #350.
 
+## O agasalho no aperto (#361)
+Com o aperto, a Dona Lúcia passou a sair mais cedo de casa e o frio sem agasalho subiu (semente 11: 23 → 25%). A causa,
+corrigida em `Visits.Depart`: quem saía para a visita já estava na soleira quando a porta decidia o agasalho (fora de casa, a
+porta não o punha). Frio fora de casa sem agasalho, sementes 11/123/275/280/5/99: 25,4/8,3/6,5/5,3/6,4/6,7% →
+20,3/5,7/4,1/3,4/3,6/5,1%. `Layers361` corre com o bloco; `FoodSpoilage322` mede a geladeira e corre sem ele.
+
 ## Pendências
-- O jogador como quem empresta (o NPC liga para ele e ele decide): proposta de issue no relatório do #360.
+- Quem sai da cama direto para a rua (o passeio das 6h30) ainda sai de pijama, sem o agasalho: proposta de issue no relatório.

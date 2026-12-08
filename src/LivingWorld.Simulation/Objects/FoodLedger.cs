@@ -57,6 +57,19 @@ public sealed class FoodDebt
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Late { get; set; }
 }
 
+/// <summary>#360: o pedido de ajuda feito ao corpo de um jogador, esperando a resposta (emprestar ou recusar) até <c>UntilMs</c> (<c>ask.answerHours</c>); sem resposta, conta como recusa. <c>Need</c>: o que
+/// quem pediu precisa; <c>Amount</c>: o que pediu a ele (a mesma conta do NPC: até <c>share</c> da sobra dele); <c>Tried</c>: quem já recusou antes dele (o pedido segue para os seguintes).</summary>
+public sealed class FoodLoanRequest
+{
+    public long Borrower { get; set; }
+    public long Lender { get; set; }
+    public long Need { get; set; }
+    public long Amount { get; set; }
+    public long AtMs { get; set; }
+    public long UntilMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<long>? Tried { get; set; }
+}
+
 /// <summary>#298: uma peça de guarda quebrada (a geladeira, o freezer): o objeto, até quando (o técnico vem) e quanto o conserto custa.</summary>
 public sealed class BrokenStorage
 {
@@ -116,6 +129,9 @@ public sealed class FoodLedger
 
     /// <summary>#360 (AD-306): o fiado e os empréstimos do aperto em aberto, na ordem em que abriram. Nulo enquanto ninguém deve: fora do snapshot e do hash.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<FoodDebt>? Debts { get; set; }
+
+    /// <summary>#360: os pedidos de ajuda ao corpo de um jogador esperando a resposta. Nulo sem nenhum: fora do snapshot e do hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<FoodLoanRequest>? Requests { get; set; }
 
     /// <summary>#298: quantas casas têm alguém no mercado agora (a leitura rápida de quem está fora do mapa).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Out { get; set; }

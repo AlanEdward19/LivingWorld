@@ -27,7 +27,7 @@ public class Shortfall360Tests
     private static JsonNode Catalog() => JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
 
     /// <summary>O bloco <c>Shopping</c> do catálogo com o <c>shortfall</c> editado por <paramref name="edit"/>.</summary>
-    private static Action<JsonObject> WithShortfall(Action<JsonObject> edit) => root =>
+    internal static Action<JsonObject> WithShortfall(Action<JsonObject> edit) => root =>
     {
         var shopping = Catalog()["Shopping"]!.DeepClone();
         edit(shopping["shortfall"]!.AsObject());
@@ -101,7 +101,7 @@ public class Shortfall360Tests
 
     // ---------------- montados: a Dona Lúcia sem dinheiro e sem comida ----------------
 
-    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
+    internal static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
 
     private static void Until(Run run, Func<bool> done, int max = 4000)
     {
@@ -109,10 +109,10 @@ public class Shortfall360Tests
         Assert.True(done());
     }
 
-    private sealed record Broke(Run Run, Npc Lucia, Household Home, HouseFood House, LivingWorld.Domain.Economy.Workplace Store);
+    internal sealed record Broke(Run Run, Npc Lucia, Household Home, HouseFood House, LivingWorld.Domain.Economy.Workplace Store);
 
     /// <summary>A Dona Lúcia (às 10h), freguesa da venda (já comprou comida), sem moeda e com a despensa vazia (nem fresco, nem refeição, nem básico).</summary>
-    private static Broke Penniless(Action<JsonObject>? edit = null, bool body = false, int hour = 10, ulong seed = 280)
+    internal static Broke Penniless(Action<JsonObject>? edit = null, bool body = false, int hour = 10, ulong seed = 280)
     {
         var run = Couple(body, hour, seed, edit);
         var world = run.World;

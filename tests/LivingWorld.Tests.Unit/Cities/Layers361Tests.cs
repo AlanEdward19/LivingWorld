@@ -191,6 +191,33 @@ public class Layers361Tests
         Assert.Equal(1 - rules.Effects.DirtyInterview, Wardrobe.InterviewFactor(run.World, run.Rafael, Now(run)), 6); // o agasalho limpo no cabide não esconde a roupa suja de baixo
     }
 
+    [Fact]
+    public void The_neighbor_leaving_for_a_visit_on_a_cold_morning_puts_the_coat_on_at_the_door_and_without_layers_does_not()
+    {
+        foreach (var layers in new[] { true, false })
+        {
+            var run = Couple(body: false, 7, 275, layers ? null : NoLayers);
+            var world = run.World;
+            var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+            var home = world.FindHousehold(lucia.Household!.Value)!;
+            lucia.SetCurrentActionAtMs(ActionType.Idle, Now(run));
+            if (lucia.CurrentLocation != home.Location) lucia.MoveTo(home.Location, 0);
+            Wear(run, lucia, "home");
+            var ctx = new TickContext(world, world.Rng, world.Scheduler);
+            bool left = false;
+            for (int i = 0; i < 6000 && !left; i++)
+            {
+                lucia.SetSocial(45, world.CurrentDate.TotalHours);
+                run.Clock.Tick(world, 500);
+                left = Visits.TryDecide(world, ctx, lucia);
+            }
+
+            Assert.True(left, "Dona Lúcia precisa sair para a visita");
+            Assert.True(Wardrobe.ApparentAt(world, lucia.CurrentLocation) < Wardrobe.Rules(world)!.Moments.ColdBelowC, "a soleira precisa estar fria");
+            Assert.Equal(layers ? "cold" : null, lucia.Wardrobe!.OverGarment?.Kind); // #360: antes a porta a via já na soleira (fora de casa) e o agasalho ficava no armário
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)] // o corpo do jogador (Marina conduzida): o mesmo uso do guarda-roupa
@@ -276,11 +303,8 @@ public class Layers361Tests
     [InlineData(280UL)]
     public void In_fourteen_cold_days_who_goes_out_in_the_cold_wears_the_coat_and_the_post_is_no_longer_cold(ulong seed)
     {
-        // #360: a medida é do agasalho, e os dois braços correm sem o bloco do aperto (Shopping.shortfall). Na semente 11 a Dona Lúcia fica sem dinheiro no dia 7; com o aperto ela leva o arroz e feijão
-        // barato e o resto da semana dela se sorteia de novo: às 7h do dia 13 ela estava na rua de roupa de casa, com o agasalho no armário (25,4% contra 23,1% antes). Sem o bloco, o mundo é o de antes
-        // hora a hora e a comparação fica só nas camadas.
-        var layers = Measure(seed, root => SandboxFixtures.WithoutShortfall(root));
-        var control = Measure(seed, root => NoLayers(SandboxFixtures.WithoutShortfall(root)));
+        var layers = Measure(seed);
+        var control = Measure(seed, NoLayers);
         double bare = layers.AwayBare / (double)layers.Away, before = control.AwayBare / (double)control.Away;
         double post = layers.PostCold / (double)layers.Post, postBefore = control.PostCold / (double)control.Post;
 

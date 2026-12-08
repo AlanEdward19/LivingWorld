@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 public static class ShoppingLoader
 {
     private const string Root = "Shopping";
-    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid"];
+    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse"];
 
     /// <param name="objects">os objetos do catálogo (o alimento e a refeição precisam de descritor)</param>
     /// <param name="spoilage">o bloco <c>Spoilage</c> (as compras de comida guardam na geladeira e no freezer: sem ele, não há conta da comida)</param>
@@ -130,7 +130,7 @@ public static class ShoppingLoader
         ShortfallAsk? ask = null;
         if (s["ask"] is { } an)
         {
-            if (an is not JsonObject a) return $"{at}.ask: {{minAffection, days, everyHours, share, accept: {{base, altruism, affection, trust, favor, kin}}, graceDays, gratitude, debt, repaidTrust, lateTrust}}";
+            if (an is not JsonObject a) return $"{at}.ask: {{minAffection, days, everyHours, share, accept: {{base, altruism, affection, trust, favor, kin}}, graceDays, gratitude, debt, repaidTrust, lateTrust, answerHours?}}";
             string? Field(JsonObject from, string key, string where, double min, double max, out double value) =>
                 Number(from[key], out value) && value >= min && value <= max ? null : $"{where}.{key}: número de {min.ToString(CultureInfo.InvariantCulture)} a {max.ToString(CultureInfo.InvariantCulture)}";
             if (Field(a, "minAffection", $"{at}.ask", 0, 100, out var minAffection) is { } e1) return e1;
@@ -147,7 +147,9 @@ public static class ShoppingLoader
             if (Field(a, "debt", $"{at}.ask", 0, 100, out var debt) is { } e8) return e8;
             if (Field(a, "repaidTrust", $"{at}.ask", 0, 100, out var repaid) is { } e9) return e9;
             if (Field(a, "lateTrust", $"{at}.ask", -100, 0, out var late) is { } e10) return e10;
-            ask = new ShortfallAsk(minAffection, days, every, share, w[0], w[1], w[2], w[3], w[4], w[5], grace, gratitude, debt, repaid, late);
+            double answer = 0;
+            if (a["answerHours"] is not null && Field(a, "answerHours", $"{at}.ask", 0.25, 72, out answer) is { } e11) return e11; // o corpo do jogador também é pedido; sem resposta no prazo, recusa
+            ask = new ShortfallAsk(minAffection, days, every, share, w[0], w[1], w[2], w[3], w[4], w[5], grace, gratitude, debt, repaid, late, answer);
         }
 
         rules = new ShortfallRules((int)basic, tab, ask, keep);

@@ -58,8 +58,10 @@ public sealed record ShortfallTab(long Limit, double GraceDays);
 /// ao menos <c>MinAffection</c>; parente não precisa) e pede o básico até a renda (no máximo <c>Days</c> dias), de novo só depois de <c>EveryHours</c>. Quem é pedido empresta até <c>Share</c> do que tem
 /// acima da própria reserva, se aceitar: a chance é <c>Base</c> mais os pesos do altruísmo dele, do afeto e da confiança dele pela pessoa, do favor que ele deve a ela (eixo Dívida: a reciprocidade) e do
 /// parentesco (<c>Kin</c>). Quem ainda deve a ele não pede de novo. Quem recebe passa a gostar mais (<c>Gratitude</c>) e a dever o favor (<c>Debt</c>, no eixo Dívida); paga quando a renda chega e quem
-/// emprestou confia mais (<c>RepaidTrust</c>); a dívida passada de <c>GraceDays</c> sem pagar tira confiança (<c>LateTrust</c>, uma vez).</summary>
+/// emprestou confia mais (<c>RepaidTrust</c>); a dívida passada de <c>GraceDays</c> sem pagar tira confiança (<c>LateTrust</c>, uma vez). <c>AnswerHours</c> (&gt; 0): o corpo de um jogador também é pedido;
+/// quem decide é o jogador (empresta ou recusa), e sem resposta nesse prazo conta como recusa. 0: o corpo do jogador não é pedido.</summary>
 public sealed record ShortfallAsk(
     double MinAffection, double Days, double EveryHours, double Share,
     double Base, double Altruism, double Affection, double Trust, double Favor, double Kin,
-    double GraceDays, double Gratitude, double Debt, double RepaidTrust, double LateTrust);
+    double GraceDays, double Gratitude, double Debt, double RepaidTrust, double LateTrust,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double AnswerHours = 0);

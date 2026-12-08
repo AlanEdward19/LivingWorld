@@ -42,9 +42,7 @@ public class FoodSpoilage322Tests
     [InlineData(11UL)]
     public void Without_power_the_fridge_stops_the_food_spoils_and_someone_gets_sick_and_with_it_nobody_does(ulong seed)
     {
-        // #360: a medida é da geladeira, e os dois braços correm sem o bloco do aperto (Shopping.shortfall). Na semente 275 quem passava mal sem luz era a Dona Lúcia, no dia 8 às 6h: sem dinheiro
-        // e sem outra comida, comia o estragado (EatsAnyway, o "sem dinheiro"). Com o aperto ela leva o arroz e feijão barato e não come mais o estragado: a intoxicação dela era a falta de dinheiro, não só
-        // a da luz. Sem o bloco, o mundo é o de antes do #360 (o mesmo traço hora a hora) e a comparação fica só na luz; o efeito do aperto é medido em Shortfall360Tests.
+        // #360: este teste mede a geladeira, sem o aperto (Shopping.shortfall): com ele, a pensionista sem dinheiro leva o arroz barato e não come o estragado, o comportamento certo (Shortfall360Tests).
         var dark = Measure(seed, 14, cut: true, root => SandboxFixtures.WithoutShortfall(root));
         var normal = Measure(seed, 14, cut: false, root => SandboxFixtures.WithoutShortfall(root));
 

@@ -1838,7 +1838,7 @@
    "tab": {"limit": 40, "graceDays": 10},
    "ask": {"minAffection": 15, "days": 7, "everyHours": 12, "share": 0.5,
     "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},
-    "graceDays": 14, "gratitude": 4, "debt": 10, "repaidTrust": 5, "lateTrust": -10}},
+    "graceDays": 14, "gratitude": 4, "debt": 10, "repaidTrust": 5, "lateTrust": -10, "answerHours": 3}},
   "texts": {
    "goBig": "{who} saiu para a compra da semana no mercado.",
    "goTopUp": "{who} deu uma passada no mercado: acabou o fresco.",
@@ -1853,7 +1853,11 @@
    "tabPaid": "{who} pagou o fiado da venda ({coins} moedas) quando a renda chegou.",
    "lent": "{who} ligou para {lender} pedindo ajuda: {lender} emprestou {coins} moedas até a renda.",
    "refused": "{who} ligou para {lender} pedindo ajuda, mas {lender} não pôde emprestar.",
-   "repaid": "{who} pagou a {lender} as {coins} moedas que pediu emprestado."
+   "repaid": "{who} pagou a {lender} as {coins} moedas que pediu emprestado.",
+   "asked": "{who} ligou para {lender} pedindo {coins} moedas emprestadas até a renda.",
+   "noAnswer": "{who} ligou para {lender} pedindo ajuda, mas {lender} não respondeu.",
+   "lendUse": "Emprestar {coins} moedas a {who}",
+   "refuseUse": "Não emprestar a {who}"
   }
  },
  "Illness": {

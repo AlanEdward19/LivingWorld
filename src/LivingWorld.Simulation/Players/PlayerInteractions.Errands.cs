@@ -51,13 +51,43 @@ public static partial class PlayerInteractions
         long nowMs = world.CurrentDate.TotalMilliseconds;
         if (verb == HelpVerb) // #360: o pedido de ajuda é um telefonema: o corpo fica em casa
         {
-            string? no = Objects.Shortfall.PlayerAsk(world, ctx, npc, nowMs);
+            string? no = Objects.Shortfall.PlayerAsk(world, ctx, npc, nowMs, out bool waiting);
             if (no is not null) return Fail($"{PlayerCommands.Conflict} ajuda: {no}");
-            return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, 0, 0, "lent", "Conseguiu ajuda"));
+            return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, 0, 0, waiting ? "waiting" : "lent", waiting ? "Pediu ajuda; espera a resposta" : "Conseguiu ajuda"));
         }
 
         string? refused = verb == MarketVerb ? Objects.Groceries.PlayerGo(world, ctx, npc, quantity ?? 0, nowMs) : Objects.Illness.PlayerDoctor(world, ctx, npc, nowMs);
         if (refused is not null) return Fail($"{PlayerCommands.Conflict} {(verb == MarketVerb ? "mercado" : "posto")}: {refused}");
         return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, quantity ?? 0, 0, "going", verb == MarketVerb ? "Saiu para o mercado" : "Saiu para o posto de saúde"));
+    }
+
+    public const string LoanKind = "loan";
+    public const string LendVerb = "lend";
+    public const string RefuseVerb = "refuse";
+
+    /// <summary>#360: quem está no aperto e ligou para o corpo do jogador: a oferta "loan" (emprestar, recusar), em qualquer lugar (é um telefonema), com as frases do dado (<c>Shopping.texts</c>).</summary>
+    private static void LoanOffers(WorldState world, Npc npc, CellCoord at, List<InteractionOffer> offers)
+    {
+        foreach (var req in Objects.Shortfall.RequestsTo(world, npc.Id.Value))
+        {
+            if (world.FindNpc(new NpcId(req.Borrower)) is not { } who) continue;
+            var texts = Objects.Groceries.RulesOf(world)?.Texts;
+            string Line(string key, string fallback) => (texts?.GetValueOrDefault(key) ?? fallback).Replace("{who}", who.Name).Replace("{coins}", req.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            offers.Add(Offer(LoanKind, who.Id.Value, who.Name, [LendVerb, RefuseVerb], at) with
+            {
+                Uses = [new OfferUse(LendVerb, Line("lendUse", "Emprestar {coins} moedas a {who}"), 0, null, false), new OfferUse(RefuseVerb, Line("refuseUse", "Não emprestar a {who}"), 0, null, false)],
+            });
+        }
+    }
+
+    /// <summary>#360: a resposta do jogador ao pedido de ajuda. A recusa do motor (o pedido caiu, a carteira vazia) vem com o motivo (409).</summary>
+    private static Result<InteractionResult> LoanAnswer(WorldState world, TickContext ctx, Npc npc, long id, string verb)
+    {
+        if (verb is not (LendVerb or RefuseVerb)) return Fail($"{PlayerCommands.Conflict} interact: {LoanKind} {verb} indisponível");
+        long before = npc.Wallet.Amount;
+        string? no = Objects.Shortfall.Answer(world, ctx, npc, id, verb == LendVerb, world.CurrentDate.TotalMilliseconds);
+        if (no is not null) return Fail($"{PlayerCommands.Conflict} empréstimo: {no}");
+        long lent = before - npc.Wallet.Amount;
+        return Result<InteractionResult>.Ok(new InteractionResult(LoanKind, id, verb, 0, lent, verb == LendVerb ? "lent" : "refused", verb == LendVerb ? $"Emprestou {lent} moedas" : "Não emprestou"));
     }
 }
