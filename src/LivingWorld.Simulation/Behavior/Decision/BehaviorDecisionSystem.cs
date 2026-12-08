@@ -134,7 +134,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
-            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null) // #320: caído ou acudindo, também
+            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction or LivingWorld.Simulation.Objects.Fainting.RetchAction } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null) // #320: caído ou acudindo, também (#322: vomitando na rua)
             {
                 if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
