@@ -8,8 +8,6 @@ AD-001 a AD-093 estão em [decisions-log-archive.md](decisions-log-archive.md); 
 
 | ID | Data | Decisão | Motivo |
 |---|---|---|---|
-
-
 | AD-198 | 2026-11-26 | **Trabalhador num posto, sem pilha** (#223). Posto pelo ofício e lugar (`WorkStands`): lavoura = campo em volta da planta, demais = piso do térreo e depois o chão em volta; lotação por célula = `CellCrowd`; célula menos cheia, sem RNG; sem vaga espera fora. Posto em `Npc.Interior` (goldens regravados). | Visto jogando: ~20 lavradores empilhados num prédio 4×4. Custo/NPC-tick 0,885→0,900 µs (+1,7%), alocação +0,6%. |
 | AD-199 | 2026-11-26 | **Controle local do corpo** (#229): `player_body.gd` só prevê (acelera 0,12 s, freia 0,08 s), colide com a vizinhança (paredes finas, pessoas macias que desviam sem bloquear) e converge à pose do motor (tolera atraso, salta só acima de 2 células). | Épico AAA #228: W liso, sem voltar. Sem colisor por NPC. |
 | AD-200 | 2026-11-26 | **Corpo procedural articulado** (#230): `npc_rig.gd`/`body_pose.gd`, cotovelo/joelho/mão/pé, roupa em camadas, passada contínua andar→correr→parar, IK de pé e mão; só perto da câmera, no jogador e na prévia; longe, corpo barato idêntico. | Arte procedural (decisão do dono). `stress` 115,7→115,3 (ruído). |
