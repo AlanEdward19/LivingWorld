@@ -46,6 +46,20 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
   (sem ela, a da casa). `verb: "doctor"`: a consulta com taxa e atestado. Recusa = 409 com o motivo ("está fechado na
   chegada", "não dá tempo antes do turno", "a consulta custa 50"). Fora de casa o corpo é `CareerWork.IsAway`.
 - Avisos (só na casa de quem o jogador conduz): `plan` com `goBig`, `goTopUp`, `stored`, `ordered`, `delivered`, `noBuy`; `pension`.
+- AD-288 (aditivo): na oferta, `uses[market].quantity` (a lista da casa) e `resources` (o balcão: estoque e preço); na ficha,
+  `career.errand` (`market`/`doctor`/`remedy`/`clothes`, `backMs`, `backText`, `place`), `mates` com quem está numa ida e
+  `career.house` (os avisos da casa que caíram para outro morador). Na ida, andar e agir são recusados como no turno.
+
+## No cliente Godot
+- Roda de dentro de casa: **Sair ▸** (sempre por último, nunca o E sob os pés) → "Ir ao mercado (lista: N) ▸" ou "Ir ao Posto".
+  A lista do jogador: a da casa, a metade, 6/12/24, até o estoque do balcão, com o preço e quanto a carteira paga.
+- Recusa do motor em aviso longo: "Não deu para ir ao mercado: o mercado está fechado na chegada."
+- Fora do mapa: a figura some; o cartão diz "No mercado · volta às 10:40"; com alguém em casa a câmera passa a ele; sozinho,
+  a cena "Marina foi ao mercado — volta às 10:40" com **Pular para a volta**.
+- Painel **O**, bloco "Casa e compras": despensa (e quanto no freezer), idas e custo, peça quebrada, quem está no mercado e os
+  avisos da casa (compras, entrega, geladeira, aposentadoria, conta de luz). Reposição do mercado é da loja: sem aviso.
+- Casa: o freezer de baú (`furniture_models._freezer`); geladeira e freezer apagam (LED e poça) sem luz ou quebrados, e a peça
+  quebrada leva a etiqueta laranja do conserto. Testes: `client/godot/tests/test_groceries.gd`.
 
 ## Números (14 dias, sementes 275/11/280)
 | | idas por casa | comprado (unid.) | jogado fora | intoxicações | fome mínima | água |
@@ -57,6 +71,5 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 O mercado vende e recebe do fornecedor (300 → 319–329); a fome mais baixa é igual à da base, sempre com comida em casa.
 
 ## Pendências
-- O botão "Sair" no cliente Godot (o contrato acima); a entrega e a ida aparecem só como aviso.
 - A aposentada gasta a sobra nas metas da casa (#279) e termina a quinzena com pouco (14–97): #350.
 - A refeição de fora (marmita, restaurante) e a feira de rua não existem; um só mercado por bairro: #349.

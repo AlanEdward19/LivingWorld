@@ -56,7 +56,8 @@ O custo é o preço do mercado mais barato no momento do lote.
   no observável (`body`) e o cliente o desenha curvado, mãos nos joelhos ([use-animations](use-animations.md)).
 - O cliente desenha (`render/home_food_marks.gd`, pela ficha de quem mora na casa aberta): o prato amarelado na mesa com
   `passing`, esverdeado e com moscas com `spoiled`; o saco de lixo ao lado da pia por um dia de mundo após `food-threw`; a
-  geladeira com o LED apagado e a poça do degelo quando `storage` é `room` numa casa com geladeira.
+  geladeira com o LED apagado e a poça do degelo quando `storage` é `room` numa casa com geladeira. #298: o freezer também
+  (`account.freezer` falso ou em `account.broken`), e a peça quebrada leva a etiqueta laranja do conserto.
 
 ## Pendências
 - Fora do mapa num recado (posto, loja, mercado) o vômito não muda o caminho: só gasta o corpo e alivia.

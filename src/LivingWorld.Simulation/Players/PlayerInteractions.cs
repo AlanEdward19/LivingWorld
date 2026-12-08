@@ -43,8 +43,10 @@ public sealed record InteractionOffer(
     public RelationView? Relation { get; init; }
 }
 
-/// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).</summary>
-public sealed record OfferUse(string Id, string Name, int Minutes, string? Need, bool Busy);
+/// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).
+/// #298: <c>Quantity</c> (só na ida ao mercado): a lista da casa em unidades, o que falta e cabe frio (a roda oferece comprar essa lista ou outra quantidade).</summary>
+public sealed record OfferUse(string Id, string Name, int Minutes, string? Need, bool Busy,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Quantity = null);
 
 /// <summary>O que a interação fez: a quantidade e o valor que mudaram de mão (0 quando não é troca). #259 (aditivos, só na social): <c>Outcome</c> (<c>done</c> ou <c>refused</c>) e <c>Note</c>,
 /// a frase do catálogo (com o motivo, na recusa).</summary>

@@ -223,13 +223,31 @@ public class Groceries298Tests
         long wallet = marina.Wallet.Amount, bought = account.Bought, coins = account.BoughtCoins;
         var offer = PlayerInteractions.Offers(world, marina).Single(o => o.Kind == PlayerInteractions.ErrandsKind);
         Assert.Contains(PlayerInteractions.MarketVerb, offer.Verbs);
+        // o cliente monta a lista do jogador do que a casa precisa (a lista da casa) e do que o mercado tem (estoque e preço)
+        Assert.Equal(Groceries.ListUnits(world, marina, world.CurrentDate.TotalMilliseconds), offer.Uses!.Single(u => u.Id == PlayerInteractions.MarketVerb).Quantity);
+        var shelf = offer.Resources.Single();
+        Assert.Equal((Food.Id, market.Stock.GetValueOrDefault(Food), market.Prices.GetValueOrDefault(Food)), (shelf.ResourceId, shelf.Quantity, shelf.Price));
 
         var went = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, offer.Id, PlayerInteractions.MarketVerb, null, 12);
         Assert.True(went.IsSuccess, went.Error);
         Assert.True(Groceries.IsAway(world, marina));
         var again = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, offer.Id, PlayerInteractions.MarketVerb, null, 12);
         Assert.False(again.IsSuccess); // fora de casa, a ordem não está na oferta
+        // fora do mapa o HUD sabe onde o corpo está e quando volta; o corpo não anda (a volta é do motor); o "Pular para a volta" acaba nela
+        var errand = LivingWorld.Simulation.Careers.CareerViews.Of(world, marina)!.Errand!;
+        Assert.Equal(("market", account.Trip!.BackMs), (errand.Kind, errand.BackMs));
+        Assert.Equal(account.Trip.BackMs, LivingWorld.Simulation.Careers.CareerWork.NextReturnMs(world, marina));
+        var mate = LivingWorld.Simulation.Careers.CareerViews.Of(world, run.Rafael)?.Mates?.Single(m => m.Id == marina.Id.Value);
+        Assert.True(mate is { Away: true } && mate.ReturnMs == account.Trip.BackMs); // para quem ficou em casa, ela está fora até a volta
+        var moved = run.Service.Move(world, "alan", 1, 0);
+        Assert.False(moved.IsSuccess);
+        Assert.Contains("mercado", moved.Error);
         Until(run, () => !Groceries.IsAway(world, marina));
+        Assert.Null(LivingWorld.Simulation.Careers.CareerViews.Of(world, marina)!.Errand);
+        // o aviso da compra é da Marina; quem joga com o Rafael também o lê, no bloco da casa (não nos avisos dele)
+        var rafaelView = LivingWorld.Simulation.Careers.CareerViews.Of(world, run.Rafael)!;
+        Assert.Contains(rafaelView.House!, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("mercado"));
+        Assert.DoesNotContain(rafaelView.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains(marina.Name));
 
         long price = market.Prices.GetValueOrDefault(Food);
         Assert.Equal(bought + 12, account.Bought); // a lista do jogador, comprada no balcão
