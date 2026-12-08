@@ -145,6 +145,39 @@ public class Round16Tests
         Assert.True(dozes.MinHealth >= yoYo.MinHealth, $"a saúde não piora: {dozes.MinHealth} contra {yoYo.MinHealth}");
     }
 
+    /// <summary>#359: a semente 279 até a madrugada do 6º dia, quando o comerciante que mora só (Seu Joaquim) dorme quase descansado com a companhia baixa; com <paramref name="hourCame"/>, a hora de levantar dele já passou
+    /// (o hábito aprendido puxa o acordar para antes das 01:45). Devolve as amostras de 5 min, até as 04:00, em que ele "conversa" na casa escura sem ninguém.</summary>
+    private static int LonelyTalksBeforeDawn(bool hourCame)
+    {
+        var run = Couple(body: false, startHour: 5, seed: 279);
+        var world = run.World;
+        long day = 24L * WorldMillis.PerHour, at = 6 * day + 105 * 60_000L;
+        while (world.CurrentDate.TotalMilliseconds < at) run.Host.Cycle(run.Service);
+        var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.Equal(ActionType.Sleep, joaquim.CurrentAction);
+        Assert.True(HomeLife.Value(world, joaquim, "social", now) < 30, "a companhia dele deveria estar baixa");
+        if (hourCame) world.Careers!.RhythmOf(joaquim.Id.Value)!.WakeShiftMin -= 4 * 60;
+        int talks = 0;
+        while (world.CurrentDate.TotalMilliseconds < 6 * day + 4 * WorldMillis.PerHour)
+        {
+            run.Host.Cycle(run.Service);
+            if (joaquim.CurrentAction == ActionType.Socialize && HomeTending.IsDarkAt(world, world.CurrentDate.TotalMilliseconds)) talks++;
+        }
+
+        return talks;
+    }
+
+    /// <summary>#359: quem mora só e acorda descansado no escuro, antes e perto da hora dele, com a companhia baixa, segue dormitando: não sai da cama às 01:50 para "conversar" sozinho até as 04:00. Controle: o mesmo homem na
+    /// mesma madrugada com a hora dele já passada se levanta, e a companhia baixa o põe a "conversar" sozinho (o teste enxerga a conversa sozinho; o que a segura é o cochilo).</summary>
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void Who_wakes_rested_and_lonely_in_the_dark_before_the_own_hour_dozes_instead_of_talking_alone()
+    {
+        Assert.Equal(0, LonelyTalksBeforeDawn(hourCame: false));
+        Assert.True(LonelyTalksBeforeDawn(hourCame: true) > 0, "com a hora dele passada, o controle deveria mostrar a conversa sozinho");
+    }
+
     /// <summary>Medida emparelhada para o AD-254 (<c>LW_ROUND16_MEASURE=1</c>): o mesmo mundo com e sem o bloco `wake`, 5 sementes, 8 dias.</summary>
     [Fact]
     public void Measure_the_nights_with_and_without_the_wake_block()
