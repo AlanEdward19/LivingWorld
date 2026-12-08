@@ -60,7 +60,7 @@
       { "id": "uniform", "name": "Uniforme", "cleanHours": 9, "keep": 3, "color": "2f4a3a", "issued": true },
       { "id": "out", "name": "Roupa de sair", "cleanHours": 6, "keep": 2, "color": "b5523f" },
       { "id": "sleep", "name": "Pijama", "cleanHours": 20, "keep": 2, "color": "c9b8e0" },
-      { "id": "cold", "name": "Agasalho", "cleanHours": 30, "keep": 1, "color": "8a6a43", "warmthC": 8 }
+      { "id": "cold", "name": "Agasalho", "cleanHours": 60, "keep": 1, "color": "8a6a43", "warmthC": 8, "outer": true }
     ],
     "dressUse": "dress",
     "moments": {
@@ -69,7 +69,7 @@
       "cold": "cold", "coldBelowC": 15, "coldMarginC": 2, "indoorC": 5,
       "freshAfter": ["shower", "bath"]
     },
-    "laundry": { "loads": { "laundry": 12, "handwash": 5 }, "dryHours": 6, "rainFactor": 2, "wearPerWash": 7 },
+    "laundry": { "loads": { "laundry": 12, "handwash": 5 }, "dryHours": 6, "rainFactor": 2, "wearPerWash": 7, "outerOnDress": ["sleep"] },
     "effects": { "hygieneNeed": "hygiene", "dirtyHygieneFactor": 1.4, "dirtyBond": -1.5, "shabbyBond": -0.5, "dirtyInterview": 0.3, "shabbyInterview": 0.15, "shabbyBelow": 25 },
     "shop": {
       "locationType": 1, "resource": 47, "price": 35, "minAgeYears": 16, "reserve": 40,
@@ -80,7 +80,7 @@
       "work": ["out", "home"], "uniform": ["work", "out"], "out": ["work", "home"],
       "home": ["out", "work"], "sleep": ["home"], "cold": ["home"]
     },
-    "hamperAt": 0.6, "wornOutBelow": 15, "startCondition": [30, 100], "adultAgeYears": 16, "outgrowYears": 1, "retryMin": 5,
+    "hamperAt": 0.6, "outerWashAt": 0.9, "outerWashAnywayAt": 1, "wornOutBelow": 15, "startCondition": [30, 100], "adultAgeYears": 16, "outgrowYears": 1, "retryMin": 5,
     "texts": {
       "bought": "{who} comprou {item} na loja do bairro: a peça velha gastou.",
       "boughtFor": "{who} comprou {item} para {whom} na loja do bairro.",

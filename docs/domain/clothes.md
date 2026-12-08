@@ -31,6 +31,24 @@ Não começa com a refeição a dois para começar (`HomePlan.MealAtHand`). A pe
 `dryHours` depois (× `rainFactor` se chove). Quem lava à mão e junta roupa suja guarda dinheiro para a
 máquina (meta `washer` do `DayPlan`, pedaço `"fragment": true` que só acrescenta metas).
 
+## O agasalho, a peça de cima (#359)
+O tipo com `outer` no dado (o `cold`, `cleanHours` 60: vai por cima, suja devagar) segue três regras, iguais para NPC e
+corpo do jogador (sem a flag, o comportamento antigo):
+- **Banho**: não vai ao cesto a cada banho (a regra `freshAfter`); só pela própria sujeira (`hamperAt`).
+- **Lavagem** (`Wardrobe.Wash`): o último agasalho do dono (nenhum outro fora do cesto) fica de fora se ele vai sentir
+  frio antes de secar: a soleira agora e, pela curva do dia de hoje, as horas até secar em que ele está acordado e fora
+  do turno (dormindo, de pijama ou trabalhando não conta). Lava num dia ameno, ou imundo (`outerWashAnywayAt`).
+- **Lavar por ele**: sujo (`outerWashAt`) e cabendo a janela, a casa lava sem esperar o cesto encher (cláusula
+  `outerDue` do passatempo `laundry-coat`); quem veste o pijama (`laundry.outerOnDress`) com o agasalho no cesto lava
+  antes de deitar (seca à noite), se cabe ou se está imundo. Na lavagem o agasalho sujo entra primeiro.
+- **Frio**: sem agasalho guardado, veste o do cesto (o menos usado), sujo; a sujeira cobra o que o dado já cobra
+  (higiene, humor). Com o único agasalho no corpo no frio, não o troca pela roupa de casa; só a chuva o tira (vai
+  secar). A noite ao relento (`BestWarmthC`) conta o agasalho do cesto. Na entrevista o agasalho fica no cabide da
+  porta: a peça de cima não pesa na chance (`InterviewFactor`; o que vai por baixo, sem camadas, não é modelado).
+
+Medida (`Coat359Tests`, 14 d, sementes 275/11/280, acordados abaixo de 15 °C): agasalho fora de alcance
+25,1/13,5/13,8% → 5,5/3,4/1,4% do tempo (a maior parte, molhado da chuva); vestido imundo 0 → 6,9/0/0,7%.
+
 ## Comprar: na loja ou pela internet
 Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a criança que cresceu:
 `outgrowYears`), o adulto em casa compra uma por dia, acima da reserva (`HomePlan.ReserveOf`):

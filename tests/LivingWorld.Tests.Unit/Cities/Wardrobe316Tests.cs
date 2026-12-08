@@ -103,8 +103,11 @@ public class Wardrobe316Tests
         {
             var plan = Catalog("home-life.json")["DayPlan"]!.DeepClone();
             var items = plan["pastimes"]!["items"]!.AsArray();
-            items.Remove(items.First(i => i!["id"]!.ToString() == "laundry"));
+            foreach (var wash in items.Where(i => i!["kind"]?.ToString() == "laundry").ToList()) items.Remove(wash); // #359: também a lavagem pelo agasalho sujo (o mesmo passatempo de lavar, com outra cláusula)
             root["DayPlan"] = plan;
+            var clothes = Catalog("clothes.json")["Clothes"]!.DeepClone().AsObject();
+            clothes["laundry"]!.AsObject().Remove("outerOnDress"); // #359: e a lavagem do agasalho antes de deitar
+            root["Clothes"] = clothes;
         });
 
         Assert.Equal(0, w.Washes);

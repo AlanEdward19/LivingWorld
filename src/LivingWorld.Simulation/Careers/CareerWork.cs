@@ -107,6 +107,16 @@ public static class CareerWork
         return (start, start + level.Hours * (long)WorldMillis.PerHour);
     }
 
+    /// <summary>#359: a pessoa estará no turno do cargo em <paramref name="ms"/> (o horário do nível num dia de trabalho, hoje ou o turno da noite de ontem)? Só lê; sem cargo, nunca.</summary>
+    internal static bool OnShiftAt(WorldState world, Npc npc, long ms)
+    {
+        if (world.Careers?.JobOf(npc.Id.Value) is not { } job || CatalogOf(world) is not { } catalog || Resolve(catalog, job) is not { } r) return false;
+        long day = DayOf(world, ms);
+        for (long d = day - 1; d <= day; d++)
+            if (IsWorkday(world, catalog, r.Level, d) && Shift(world, r.Level, d) is var (start, end) && ms >= start && ms < end) return true;
+        return false;
+    }
+
     public static bool IsWorkday(WorldState world, CareerCatalog catalog, CareerLevel level, long day) => level.Days.Contains(world.Calendar.WeekdayOf(day)); // AD-293: o dia da semana é do calendário
 
     private static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
