@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -131,7 +132,7 @@ public class BladderInterrupts368Tests
             Assert.True(CareerWork.IsAway(world, rafael));
             SetBladder(world, rafael, level);
 
-            Assert.Equal(interrupts, CriticalNeeds.InterruptLong(world, Ctx(world), rafael, now));
+            Assert.False(CriticalNeeds.InterruptLong(world, Ctx(world), rafael, now)); // o banheiro de lá não toma a vez da decisão: a ida segue
             Assert.Equal(interrupts ? 95.0 : 30.0, Bladder(world, rafael), 1);
             Assert.True(CareerWork.IsAway(world, rafael)); // a ida segue: só passou no banheiro de lá
             if (interrupts) Assert.True(CriticalNeeds.InterruptWakeMs(world, rafael, now) > now + WorldMillis.PerHour); // a próxima olhada é a próxima vontade, não a cada minuto
@@ -160,6 +161,29 @@ public class BladderInterrupts368Tests
         }
     }
 
+    /// <summary>O parceiro comendo (a ação do motor) com o sono abaixo da linha: a cama dele é a ação do motor (o uso não põe nada no corpo), então a refeição não cede para ela — antes cedia,
+    /// a decisão voltava a comer e a refeição era largada hora após hora (a fome e o sono a 0 com a despensa cheia). Controle: a bexiga abaixo da linha cede a refeição para o vaso.</summary>
+    [Fact]
+    public void The_partners_meal_does_not_yield_to_a_bed_the_engine_gives_but_yields_to_the_toilet()
+    {
+        foreach (var (sleepy, interrupts) in new[] { (true, false), (false, true) })
+        {
+            var (world, _, _) = Load(11, 10);
+            var rafael = Who(world, "Rafael");
+            Assert.True(HomeLife.HomeOf(world, rafael) is not null);
+            ObjectUsage.Stop(world, Ctx(world), rafael);
+            rafael.SetUseQueue(null);
+            long now = Now(world);
+            rafael.SetCurrentActionAtMs(ActionType.Eat, now);
+            if (sleepy) HomeLife.Add(world, rafael, "sleep", 3 - HomeLife.Value(world, rafael, "sleep", now)!.Value, now); // o sono a 3, abaixo da linha de 8
+            else SetBladder(world, rafael, 20);
+
+            Assert.Equal(interrupts, CriticalNeeds.InterruptLong(world, Ctx(world), rafael, Now(world)));
+            Assert.Equal(interrupts ? ActionType.Idle : ActionType.Eat, rafael.CurrentAction);
+            Assert.Equal(interrupts ? "toilet" : null, rafael.BodyTask?.Use);
+        }
+    }
+
     /// <summary>A diarreia apressa a bexiga aos poucos: a taxa sobe com o dreno do dado (30/h vezes a intensidade) e a passada da hora não tira o bloco de uma vez. Controle: sem o episódio, a taxa é a da água.</summary>
     [Fact]
     public void Diarrhea_speeds_the_bladder_up_as_a_rate_instead_of_a_block_on_the_hour()
@@ -181,5 +205,33 @@ public class BladderInterrupts368Tests
 
         Assert.Equal(before, Bladder(world, rafael), 6); // nada de bloco de 20 pontos na virada da hora
         Assert.True(rafael.ExtraNeeds!["bladder"].DecayRatePerHour > calm + 0.25 * diarrhea, $"taxa {rafael.ExtraNeeds["bladder"].DecayRatePerHour:F1} contra {calm:F1} sem diarreia");
+    }
+    /// <summary>O comerciante (turno no bairro às 7 h), atrasado, no vaso um minuto antes da hora em que a saída é olhada, com a bexiga abaixo da linha de interromper: a saída para o turno não desmancha o cuidado começado (antes a saída largava o vaso, a
+    /// interrupção largava a ida, hora após hora, e a bexiga ia a 2 em casa). Controle: no vaso com a bexiga acima da linha, o turno chega e ele larga o afazer e sai.</summary>
+    [Fact]
+    public void The_shift_departure_does_not_tear_down_the_toilet_used_below_the_interrupt_line()
+    {
+        foreach (var (level, stays) in new[] { (20.0, true), (30.0, false) })
+        {
+            var (world, clock, _) = Load(11, 7);
+            var joaquim = Who(world, "Seu Joaquim");
+            Assert.True(CareerWork.OnSiteOf(world, joaquim) is not null);
+            long check = Now(world) + WorldMillis.PerHour; // carregado às 7 h, o turno (às 7 h) é olhado na virada das 8 h: ele está atrasado e a saída larga o afazer
+            RunUntil(world, clock, () => false, check - 60_000 - Now(world));
+            Assert.Null(joaquim.CurrentAction is ActionType.Travel or ActionType.Work ? "saiu" : null);
+            ObjectUsage.Stop(world, Ctx(world), joaquim);
+            joaquim.SetUseQueue(null);
+            SetBladder(world, joaquim, level);
+            var use = ObjectUsage.TryUseAt(world, Ctx(world), joaquim, HomeLife.HomeOf(world, joaquim)!.Id.Value, "toilet");
+            Assert.NotNull(use);
+            Assert.Equal("toilet", joaquim.BodyTask?.Use);
+            Assert.Equal(stays, CriticalNeeds.InCare(world, joaquim, Now(world)));
+
+            RunUntil(world, clock, () => joaquim.BodyTask?.Use != "toilet", WorldMillis.PerHour / 6);
+
+            double after = Bladder(world, joaquim);
+            if (stays) Assert.True(after > 80, $"o vaso foi largado antes de acabar: a bexiga ficou em {after:F1}"); // segue no vaso até o fim: a ida espera o cuidado
+            else Assert.True(after < 80 && joaquim.CurrentAction is ActionType.Travel or ActionType.Work, $"no controle ele larga o vaso e sai para o turno; ficou em {joaquim.CurrentAction}, bexiga {after:F1}");
+        }
     }
 }

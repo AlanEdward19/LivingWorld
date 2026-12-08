@@ -225,7 +225,14 @@ public static class CriticalNeeds
 
         string? care = null, need = null;
         foreach (var candidate in needs)
-            if ((care = ObjectUsage.TryCritical(world, ctx, npc, candidate)) is not null) { need = candidate; break; }
+        {
+            if ((care = ObjectUsage.TryCritical(world, ctx, npc, candidate)) is null) continue;
+            // #368: a ação do motor não cede para a cama do parceiro: o uso que delega à ação do motor (dormir) não põe nada no corpo, e a decisão da hora voltava à mesma ação (comer, hora após hora,
+            // largado antes de acabar: a fome e o sono iam a 0 com a despensa cheia). Ela segue; a decisão é quem a leva para a cama
+            if (interrupted is not null && npc.ControllerId is null && npc.BodyTask is null && npc.UseQueue is not { Count: > 0 } && npc.CurrentAction != ActionType.Sleep) { care = null; continue; }
+            need = candidate;
+            break;
+        }
         if (care is null)
         {
             if (stopped is { Use: { } back }) ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back); // sem como cuidar: segue o que fazia
@@ -260,7 +267,8 @@ public static class CriticalNeeds
     }
 
     /// <summary>#368: a necessidade de <c>interrupt.away</c> mais abaixo da linha de interromper, fora de casa: a pessoa pede licença e usa o banheiro do lugar. Na casa visitada larga a conversa e usa a peça
-    /// da casa (a mesma validação do uso: ocupada ou trancada, espera e tenta de novo); fora do mapa, o efeito do mesmo uso. A mesma regra para o jogador com livre-arbítrio e para o NPC.</summary>
+    /// da casa (a mesma validação do uso: ocupada ou trancada, espera e tenta de novo); fora do mapa, o efeito do mesmo uso. A mesma regra para o jogador com livre-arbítrio e para o NPC. Verdadeiro só quando
+    /// começou um uso no corpo (a visita); o cuidado de fora não toma a vez da decisão.</summary>
     private static bool CareElsewhere(WorldState world, TickContext ctx, Npc npc, NeedInterrupt it, long place, CareerCatalog? catalog, long nowMs)
     {
         string? need = null;
@@ -286,7 +294,7 @@ public static class CriticalNeeds
 
         if (care is null) return false;
         Say(world, npc, catalog, nowMs, $"{npc.GivenName} pediu licença ({label}) para cuidar de si: {care}.");
-        return true;
+        return place > 0; // o vaso da casa visitada ocupa o corpo; o banheiro de lá fora não muda a ação (o turno segue e a decisão da hora corre)
     }
 
     /// <summary>#278: uma linha de procura do corpo livre: a faixa <c>seek</c> do dado ou a urgência do plano, a maior por necessidade (<c>Planned</c>: veio do plano; <c>Habit</c>: do hábito que a pede); <c>Gap</c> é o quanto falta até a linha (a ordem de atender).</summary>
@@ -526,6 +534,18 @@ public static class CriticalNeeds
 
     /// <summary>#363: o corpo procura cuidado agora (uma necessidade de <c>seek</c> abaixo da faixa): o convite a dois não o põe no próximo trecho antes de ele se cuidar.</summary>
     internal static bool SeeksCare(WorldState world, Npc npc, long nowMs) => npc.ExtraNeeds is not null && RulesOf(world) is { } rules && BelowSeek(world, npc, rules, nowMs);
+
+    /// <summary>#368: o uso em curso começou com uma necessidade que ele atende abaixo da linha de interromper (o vaso com a bexiga a 20; o nível do começo é o de agora menos o que o uso já deu):
+    /// a saída para o turno não o desmancha (sem isto a saída largava o vaso e a interrupção largava a ida, hora após hora, e a bexiga ia a 2 em casa).</summary>
+    internal static bool InCare(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.ExtraNeeds is null || RulesOf(world) is not { Interrupt: { } it } || npc.BodyTask is not { Action: ObjectUsage.Action, Use: { } useId } task) return false;
+        if (ObjectUsage.Resolve(world, task.Building, task.Piece, useId) is not { IsSuccess: true } resolved) return false;
+        double hours = Math.Max(0, nowMs - task.StartedAtMs) / (double)WorldMillis.PerHour;
+        foreach (var e in resolved.Value!.Use.Effects)
+            if (e.PerHour > 0 && it.Below.TryGetValue(e.Need, out var line) && HomeLife.Value(world, npc, e.Need, nowMs) is { } v && v - e.PerHour * hours < line) return true;
+        return false;
+    }
 
     private static bool BelowSeek(WorldState world, Npc npc, NeedCritical rules, long nowMs) =>
         rules.Seek is { } seek && seek.Any(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) < kv.Value);
