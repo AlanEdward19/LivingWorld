@@ -548,6 +548,8 @@ public class Doors325Tests
         long Today(Npc n) => world.Careers!.HabitDoneOf(n.Id.Value, "lunch") is { } d && world.CurrentDate.TotalMilliseconds - d.AtMs < 6 * WorldMillis.PerHour ? d.AtMs : 0;
         while (world.CurrentDate.TotalMilliseconds / 60_000 % 1440 != 12 * 60 + 25) run.Clock.Tick(world, 60_000);
         Assert.Equal((0L, 0L), (Today(run.Marina), Today(run.Rafael)));
+        // #371: os dois com a fome do meio-dia (75), por construção: a manhã de cada semente decide se o café foi tarde (com a fome a 93 às 12h25 ninguém almoça na janela e a medida não separa nada)
+        foreach (var n in new[] { run.Marina, run.Rafael }) HomeLife.Add(world, n, "hunger", 75 - HomeLife.Value(world, n, "hunger", world.CurrentDate.TotalMilliseconds)!.Value, world.CurrentDate.TotalMilliseconds);
         HomeLife.Add(world, run.Marina, "hygiene", -60, world.CurrentDate.TotalMilliseconds); // ela quer o banho agora
         bool began = false;
         for (int i = 0; i < 5 && !began; i++)

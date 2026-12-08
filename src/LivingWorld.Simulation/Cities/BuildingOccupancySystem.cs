@@ -136,7 +136,8 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
             default:
                 // #354: o turno acabou e a pessoa segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho):
                 // fica no posto em que estava, não cai na célula única do lugar (o grupo do fim da tarde empilhava 20–31 num bloco)
-                if (world.Players.LingerAtPost && npc.ControllerId is null && npc.Interior is { } inside && npc.Employer is { } lingerAt
+                // #371: também o corpo do jogador que devolveu a escolha ao motor (sem ordem): com o passo à toa preso à planta do posto, só o NPC ficava nele e o gêmeo conduzido andava pela rua
+                if (world.Players.LingerAtPost && (npc.ControllerId is null || npc.ControlledAction is null) && npc.Interior is { } inside && npc.Employer is { } lingerAt
                     && world.FindWorkplace(lingerAt) is { Building: { } lingerBuilding } lingerPlace
                     && inside.Building == lingerBuilding && npc.CurrentLocation == lingerPlace.Location)
                 {

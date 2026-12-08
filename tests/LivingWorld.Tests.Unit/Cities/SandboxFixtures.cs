@@ -81,6 +81,20 @@ public static class SandboxFixtures
 
     /// <summary>#360: o sandbox sem a resposta ao aperto de dinheiro (<c>Shopping.shortfall</c>: o básico barato, o fiado e o pedido de ajuda). A medida que é de outra coisa (a geladeira, o agasalho)
     /// e não do dinheiro da Dona Lúcia acabar no dia 7 corre no mundo de antes, hora a hora o mesmo; o efeito do aperto é medido em <c>Shortfall360Tests</c>.</summary>
+    /// <summary>#350: o mundo de antes do orçamento até a renda: sem <c>goals.income</c> (a reserva dos desejos e da roupa sem a comida até a renda nem a poupança da renda fixa) e sem
+    /// <c>shortfall.untilIncome</c> (no aperto, o básico inteiro no lugar do fresco).</summary>
+    public static JsonObject WithoutIncomeBudget(JsonObject root)
+    {
+        var catalog = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
+        var plan = catalog["DayPlan"]!.DeepClone();
+        plan["goals"]!.AsObject().Remove("income");
+        root["DayPlan"] = plan;
+        var shopping = catalog["Shopping"]!.DeepClone();
+        shopping["shortfall"]!.AsObject().Remove("untilIncome");
+        root["Shopping"] = shopping;
+        return root;
+    }
+
     public static JsonObject WithoutShortfall(JsonObject root)
     {
         var shopping = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone().AsObject();

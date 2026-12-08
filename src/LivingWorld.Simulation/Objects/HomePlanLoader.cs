@@ -153,6 +153,20 @@ public static class HomePlanLoader
             if (!Opt(go, "helpShare", 0, 1, ref help, $"{Root}.goals.helpShare: fração de 0 a 1", out var e10)) return Fail(e10!);
             if (!Opt(go, "saveDays", 1, 120, ref saveDays, $"{Root}.goals.saveDays: dias de 1 a 120", out var e11)) return Fail(e11!);
             if (!Opt(go, "smallShare", 0, 1, ref small, $"{Root}.goals.smallShare: fração de 0 a 1 do preço da meta guardada", out var e12)) return Fail(e12!);
+            GoalIncome? income = null;
+            if (go["income"] is { } inNode) // #350 (AD-309): a comida até a próxima renda e a poupança de quem vive de renda fixa
+            {
+                const string ia2 = Root + ".goals.income";
+                double food = 1, keep = 0, perYear = 0;
+                if (inNode is not JsonObject io) return Fail($"{ia2}: {{foodShare?, fixedKeep?, fixedTraits?, fixedPerYear?}}");
+                if (!Opt(io, "foodShare", 0, 2, ref food, $"{ia2}.foodShare: fração de 0 a 2 da comida prevista até a renda", out var ei1)) return Fail(ei1!);
+                if (!Opt(io, "fixedKeep", 0, 2, ref keep, $"{ia2}.fixedKeep: fração de 0 a 2 da renda fixa de cada pagamento", out var ei2)) return Fail(ei2!);
+                if (!Opt(io, "fixedPerYear", 0, 1, ref perYear, $"{ia2}.fixedPerYear: peso de 0 a 1 por ano acima da idade da aposentadoria", out var ei3)) return Fail(ei3!);
+                var fixedTraits = Traits(io["fixedTraits"], $"{ia2}.fixedTraits", out var eit);
+                if (eit is not null) return Fail(eit);
+                income = new GoalIncome(food, keep, fixedTraits, perYear);
+            }
+
             var items = new List<PlanGoal>();
             for (int i = 0; i < ia.Count; i++)
             {
@@ -175,7 +189,7 @@ public static class HomePlanLoader
                 items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room, save));
             }
 
-            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays, small);
+            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays, small, income);
         }
 
         PlanPastimes? pastimes = null;
