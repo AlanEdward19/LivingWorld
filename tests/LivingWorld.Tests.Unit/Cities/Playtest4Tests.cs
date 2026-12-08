@@ -124,7 +124,8 @@ public class Playtest4Tests
         HomeLife.Add(world, marina, "thirst", 100, Now(world)); // #301: com a sede em dia (abaixo de 88 o corpo livre vai à pia beber e está ocupado nesse instante)
         clock.Tick(world, Fine);
         CareerWork.Search(world, marina, Now(world));
-        Assert.True(service.Interact(world, "alan", "job", marina.Id.Value, ApplyVerb(world, marina)).IsSuccess); // a caminho: ainda longe
+        var applied = service.Interact(world, "alan", "job", marina.Id.Value, ApplyVerb(world, marina));
+        Assert.True(applied.IsSuccess, applied.Error); // a caminho: ainda longe
         var search = world.Careers!.SearchOf(marina.Id.Value)!;
         search.InterviewAtMs = Now(world);
 

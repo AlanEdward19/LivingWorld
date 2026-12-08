@@ -26,7 +26,8 @@ public static class CareerWork
 
     public static bool IsAway(WorldState world, Npc npc) =>
         world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }) // no turno ou na viagem da candidatura
-        || world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null; // #321: na loja ou no médico
+        || world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null // #321: na loja ou no médico
+        || npc.Wardrobe is { Trip.Out: true }; // #316: na loja de roupa
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
@@ -214,6 +215,7 @@ public static class CareerWork
     public static Result<Unit> Depart(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (CannotGo(world, npc, nowMs) is { } why) return Result<Unit>.Fail($"{PlayerCommands.Conflict} trabalho: {why}");
+        LivingWorld.Simulation.Objects.Wardrobe.Hurry(world, npc, nowMs); // #316: quem não se trocou a tempo se troca às pressas antes de sair
         var catalog = CatalogOf(world)!;
         var ledger = world.Careers!;
         var job = ledger.JobOf(npc.Id.Value)!;
@@ -523,6 +525,30 @@ public static class CareerWork
         world.CareersChanged();
     }
 
+    /// <summary>#316: o corpo sai de casa para uma ida fora do mapa (a loja de roupa): larga o que fazia (a conversa, o uso, a fila), sai pela porta da frente (a porta faz barulho) e fica à toa até a volta.</summary>
+    internal static void LeaveHome(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (npc.BodyTask is not null || npc.UseQueue is { Count: > 0 })
+        {
+            if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc);
+            if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
+            npc.SetBodyTask(null);
+            npc.SetUseQueue(null);
+        }
+
+        var home = HomeLife.HomeOf(world, npc);
+        npc.ExitBuilding();
+        npc.SetFine(null);
+        if (home is not null && PlayerGround.DoorOf(home) is { } door)
+        {
+            npc.MoveTo(door.Doorstep, ctx.CurrentTick);
+            Noise.AtDoor(world, ctx, home, npc.Id.Value, Noise.EventDoor, nowMs);
+        }
+
+        if (npc.IntentStatus == IntentStatus.Active) npc.InvalidateIntent();
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+    }
+
     /// <summary>#267: a volta do turno é para dentro de casa, pela porta (como o Sims: quem chega do trabalho entra sozinho), não na soleira olhando a fachada: o corpo conduzido fica
     /// na célula logo depois da porta; quem ninguém conduz entra no prédio. Casa sem posição ou sem planta deixa o corpo onde estava.</summary>
     internal static void EnterHome(WorldState world, TickContext ctx, Npc npc)
@@ -535,6 +561,7 @@ public static class CareerWork
         npc.MoveTo(cell, ctx.CurrentTick); // também quem ninguém conduz: entrar no prédio sem sair da soleira do empregador deixava o corpo "em casa" na célula do emprego, e a próxima passada o punha na rua (playtest 14)
         if (npc.ControllerId is null) Cities.InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(0), new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
         Noise.AtDoor(world, ctx, home, npc.Id.Value, Noise.EventDoor, world.CurrentDate.TotalMilliseconds); // #283: quem chega do turno (o vigia às seis da manhã) abre a porta da casa onde alguém dorme
+        Wardrobe.CameHome(world, npc); // #316: chegou na chuva: a roupa molhada pede troca
     }
 
     /// <summary>#267: quem assume o corpo depois da hora do aviso também o recebe: com a janela do turno aberta e sem o aviso desta janela no livro, avisa agora.</summary>
@@ -883,10 +910,11 @@ public static class CareerWork
         if (vacancy is null) return Result<(bool, string)>.Fail($"{PlayerCommands.Conflict} candidatura: a vaga não existe mais");
         var ledger = world.CareersLedger();
         ledger.Searches.RemoveAll(s => s.Npc == npc.Id.Value);
-        bool lucky = world.Rng.OneShot($"job-{npc.Id.Value}-{careerId}-{nowMs}").NextDouble() < vacancy.Chance;
+        double chance = vacancy.Chance * LivingWorld.Simulation.Objects.Wardrobe.InterviewFactor(world, npc, nowMs); // #316: a roupa suja ou surrada pesa na entrevista
+        bool lucky = world.Rng.OneShot($"job-{npc.Id.Value}-{careerId}-{nowMs}").NextDouble() < chance;
         if (!lucky)
         {
-            string no = $"Não foi dessa vez: {vacancy.Entry.Title} escolheu outra pessoa (sua chance era de {(int)Math.Round(vacancy.Chance * 100)}%).";
+            string no = $"Não foi dessa vez: {vacancy.Entry.Title} escolheu outra pessoa (sua chance era de {(int)Math.Round(chance * 100)}%).";
             Notify(world, ledger, catalog, nowMs, npc, "rejected", no, 0, null);
             world.CareersChanged();
             return Result<(bool, string)>.Ok((false, no));
