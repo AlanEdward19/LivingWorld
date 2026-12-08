@@ -106,9 +106,12 @@ static func promotion_text(job: Dictionary) -> String:
 	return "Para %s (%d/h): %d de %d turnos com desempenho de %d%% ou mais." % [String(job.nextTitle), int(job.get("nextWagePerHour", 0)), int(job.get("good", 0)), int(job.get("promoteAfter", 1)), int(round(float(job.get("promoteAt", 0))))]
 
 
-## #321/#322/#320: os avisos do corpo e da comida da casa (doença, remédio, médico, falta por doença, comida estragada, vômito, desmaio), do mais novo ao
-## mais velho, no texto do motor: o livro da casa que o aviso de passagem não deixa reler.
-const HEALTH_KINDS := ["sick-call", "food-threw", "food-ateAnyway", "food-sick", "vomited", "fainted", "aided", "fainted-again"]
+## #321/#322/#320: os avisos do corpo e da comida da casa (doença, remédio, médico, falta por doença, comida estragada, vômito em casa, no trabalho, na rua e
+## de visita, desmaio, quem acudiu e o socorro chamado), do mais novo ao mais velho, no texto do motor: o livro da casa que o aviso de passagem não deixa reler.
+## As doenças vêm pelo prefixo `ill-` (onset, bought, doctor, checkup, noMedicine, noDoctor, recovered); a lista é a do motor (`Notify` de CareerWork, FoodSpoilage,
+## Vomiting, Fainting e CallingHelp). As necessidades críticas (`need-critical`, `need-auto`: fome, sede, sono) não entram: são o alerta da hora, que se repete, não o histórico de saúde.
+const HEALTH_KINDS := ["sick-call", "food-threw", "food-ateAnyway", "food-sick", "vomited", "vomited-work", "vomited-street", "vomited-visit",
+	"fainted", "aided", "fainted-again", "help-checked", "help-called", "help-closed"]
 const HEALTH_SHOWN := 5
 
 
