@@ -39,21 +39,48 @@ public static class Shortfall
 
     // ------------------------------------------------------------------------------------------------ (1) o básico e (2) o fiado, no balcão
 
+    /// <summary>#350: a sacola do aperto. <c>Fresh</c>: as unidades do fresco; <c>Paid</c>: as do básico pagas; <c>OnTab</c>: as do básico no fiado; <c>Coins</c>: o que sai da carteira (fresco e básico).</summary>
+    internal readonly record struct CounterBuy(long Fresh, long Paid, long OnTab, long Coins);
+
     /// <summary>O que vai na sacola no aperto: com o dinheiro da casa sem pagar a lista do fresco (<paramref name="want"/> unidades a <paramref name="price"/>), o básico que <paramref name="money"/> paga
-    /// e, com a comida da casa acabando, o que falta dele no fiado da venda (fora a entrega: a caderneta é de quem está no balcão). Nulo: não é aperto (a casa paga o fresco) ou não há básico.</summary>
-    internal static (long Paid, long Coins, long OnTab)? AtCounter(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long want, long price, long money, bool delivery, long nowMs)
+    /// e, com a comida da casa acabando, o que falta dele no fiado da venda (fora a entrega: a caderneta é de quem está no balcão). Nulo: não é aperto (a casa paga o fresco) ou não há básico.
+    /// #350 (<c>untilIncome</c>): o dinheiro precisa durar até a renda. A casa paga a lista em fresco e ainda a comida que vai comprar antes da renda (e, com a comida acabando, as contas que vencem antes
+    /// dela)? Então não é aperto. Senão, pela lista da casa (<paramref name="listed"/>; a do jogador vale como ele pediu) leva só a comida até a renda (o resto espera a renda), em fresco se o dinheiro paga,
+    /// senão o fresco até onde ele dá e o resto no básico; sem pagar nem o básico, o dinheiro todo vai no básico e o fiado completa (comer vem antes das contas).</summary>
+    internal static CounterBuy? AtCounter(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long want, long price, long money, bool delivery, bool listed, long nowMs)
     {
         if (RulesOf(world) is not { } sf || want <= 0) return null;
         long bp = BasicPrice(sf, store);
         if (bp <= 0 || bp >= price) return null;
-        if (HomePlan.HouseMoney(world, npc) >= want * price) return null; // a casa paga a lista do fresco: não é aperto
+        money = Math.Max(0, money);
         long stock = store.Stock.GetValueOrDefault(new ResourceType(sf.Basic));
-        long paid = Math.Min(want, Math.Min(stock, Math.Max(0, money) / bp));
+        bool short_ = Groceries.DaysOf(world, g, household, nowMs) < g.Big.BelowDays;
+        long need = want, budget = money, fresh = 0;
+        if (sf.UntilIncome is { } plan)
+        {
+            double? days = IncomeInDays(world, household, nowMs);
+            long until = days is { } d ? (long)Math.Ceiling(IncomeBudget.FoodUntil(world, g, household, d, plan.ExtraDays, nowMs) - 1e-9) : want;
+            long later = Math.Max(0, until - want) * price; // a comida que ainda compra antes da renda, além desta lista
+            long bills = short_ ? IncomeBudget.BillsBefore(world, household, days, nowMs) : 0; // fora do aperto a reserva da casa já guarda as contas
+            if (HomePlan.HouseMoney(world, npc) - later - bills >= want * price) return null; // a casa paga a lista e o que vem antes da renda: não é aperto
+            if (listed) need = Math.Min(want, until);
+            budget = Math.Max(0, money - later - bills);
+            if (need <= 0) return new CounterBuy(0, 0, 0, 0); // a comida de casa chega até a renda: o resto da lista espera
+            long freshStock = store.Stock.GetValueOrDefault(new ResourceType(g.Resource));
+            if (budget >= need * price) fresh = need;
+            else if (budget >= need * bp) fresh = (budget - need * bp) / (price - bp);
+            else budget = money; // nem o básico até a renda: o dinheiro todo vai na comida
+            fresh = Math.Min(fresh, freshStock);
+        }
+        else if (HomePlan.HouseMoney(world, npc) >= want * price) return null; // a casa paga a lista do fresco: não é aperto
+
+        long rest = need - fresh;
+        long paid = Math.Min(rest, Math.Min(stock, Math.Max(0, budget - fresh * price) / bp));
         long onTab = 0;
-        if (!delivery && paid < want && Groceries.DaysOf(world, g, household, nowMs) < g.Big.BelowDays)
-            onTab = Math.Min(want - paid, Math.Min(stock - paid, TabRoom(world, sf, npc, store, nowMs) / bp));
-        if (paid + onTab <= 0) return null;
-        return (paid, paid * bp, onTab);
+        if (!delivery && paid < rest && short_)
+            onTab = Math.Min(rest - paid, Math.Min(stock - paid, TabRoom(world, sf, npc, store, nowMs) / bp));
+        if (fresh + paid + onTab <= 0) return sf.UntilIncome is null ? null : new CounterBuy(0, 0, 0, 0);
+        return new CounterBuy(fresh, paid, onTab, fresh * price + paid * bp);
     }
 
     /// <summary>O fiado aberto de <paramref name="npc"/> na venda <paramref name="store"/>, se há.</summary>

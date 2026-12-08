@@ -62,8 +62,9 @@ Em toda semente ela leva o fiado (≈ 34 moedas de arroz e feijão) e a aposenta
 Dona Lúcia ainda pode chegar ao aperto e então leva o básico em vez de poucas unidades do fresco.
 
 ## O orçamento de renda fixa (#350)
-`Shortfall.IncomeInDays` (quando a próxima renda chega) e a reserva de `HomePlan` são o caminho do orçamento: esta issue
-só responde ao aperto; planejar o gasto da semana para não chegar a ele é a #350.
+O aperto é o último recurso; planejar o gasto até a próxima renda para não chegar a ele é a #350
+([income-budget](income-budget.md)): a reserva dos desejos e da roupa conta a comida até a renda e, no balcão
+(`shortfall.untilIncome`), a sacola leva a comida até a renda, o fresco até onde o dinheiro dá e o resto no básico.
 
 ## O agasalho no aperto (#361)
 Com o aperto, a Dona Lúcia passou a sair mais cedo de casa e o frio sem agasalho subiu (semente 11: 23 → 25%). A causa,

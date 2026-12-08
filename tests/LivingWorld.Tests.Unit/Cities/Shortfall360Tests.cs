@@ -41,7 +41,7 @@ public class Shortfall360Tests
         var run = Couple(body: false, 7, seed, root =>
         {
             root["InitialPantryPerMember"] = 5;
-            if (!shortfall) SandboxFixtures.WithoutShortfall(root);
+            if (!shortfall) SandboxFixtures.WithoutShortfall(SandboxFixtures.WithoutIncomeBudget(root)); // #350: o controle é o mundo de antes do aperto e do orçamento até a renda (a reserva da roupa e dos desejos com a comida até a renda já poupa a casa do aperto)
         });
         setup?.Invoke(run);
         var world = run.World;

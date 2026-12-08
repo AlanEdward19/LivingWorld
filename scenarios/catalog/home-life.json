@@ -1723,6 +1723,7 @@
   },
   "goals": {
    "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14, "smallShare": 0.2,
+   "income": {"foodShare": 1, "fixedKeep": 0.2, "fixedTraits": {"conscientiousness": 0.5, "riskaversion": 0.3, "impulsivity": -0.3}, "fixedPerYear": 0.02},
    "items": [
     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
      "reason": "um presente para {spouse}, para a sala ficar mais alegre", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "plant", "max": 0}]},
@@ -1834,7 +1835,7 @@
    {"locationType": 1, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
   ],
   "tap": {"resource": 2, "keepPerMember": 30},
-  "shortfall": {"basic": 4, "keepDays": 2,
+  "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5},
    "tab": {"limit": 40, "graceDays": 10},
    "ask": {"minAffection": 15, "days": 7, "everyHours": 12, "share": 0.5,
     "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},

@@ -24,6 +24,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322) | [food-spoilage.md](domain/food-spoilage.md) |
 | Compras da casa: despensa curta, lista, ida ao mercado, freezer, entrega, fornecedor e aposentadoria (#298, #328) | [groceries.md](domain/groceries.md) |
 | O aperto de dinheiro: o básico barato, o fiado na venda e o pedido de ajuda a quem tem laço, pagos na renda (#360) | [money-shortfall.md](domain/money-shortfall.md) |
+| O orçamento até a próxima renda: a comida até lá na reserva dos desejos e da roupa, a mistura de fresco e básico no balcão, a poupança da renda fixa (#350) | [income-budget.md](domain/income-budget.md) |
 | Doenças do sandbox no corpo: contágio no contato, falta com atestado, remédio da loja, médico (#321) | [illness.md](domain/illness.md) |
 | O plano do dia de quem decide sozinho: hábitos de refeição por pessoa, antecipação do turno e compra com motivo (#277) | [day-plan.md](domain/day-plan.md) |
 | Portas abertas, fechadas e trancadas como estado; o barulho pela porta e os passos (#325) | [doors-and-footsteps.md](domain/doors-and-footsteps.md) |
