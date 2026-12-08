@@ -138,16 +138,16 @@ public class Coat359Tests
         }
     }
 
-    internal sealed record Reach(int Samples, int OutOfReach, int CoatWorn, double MeanDirt, int Washes);
+    internal sealed record Reach(int Samples, int OutOfReach, int CoatWorn, double MeanDirt, int Dirty, int Washes);
 
     /// <summary>14 dias do sandbox, a cada 10 min: das pessoas acordadas abaixo da linha do frio, com um agasalho só, quantas vezes ele está fora de alcance (secando no varal, ou no cesto quando o cesto
-    /// não se veste); quantas vezes o vestem, a sujeira média dele vestido e quantas lavagens de agasalho.</summary>
+    /// não se veste); quantas vezes o vestem, a sujeira média dele vestido (e quantas vezes vestido sujo de vez) e quantas lavagens de agasalho.</summary>
     internal static Reach Measure(ulong seed, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
         var rules = Wardrobe.Rules(run.World)!;
         bool outer = rules.Find("cold")!.Outer;
-        int samples = 0, away = 0, worn = 0;
+        int samples = 0, away = 0, worn = 0, dirty = 0;
         double dirt = 0;
         var washed = new HashSet<(long, int, long)>();
         long last = -1;
@@ -166,10 +166,10 @@ public class Coat359Tests
                 samples++;
                 var coat = wr.Items.Single(g => g.Kind == "cold");
                 if (coat.Place == GarmentPlace.Drying && coat.ReadyMs > now || coat.Place == GarmentPlace.Hamper && !outer) away++;
-                if (coat.Place == GarmentPlace.Worn) { worn++; dirt += Wardrobe.Dirt(rules, wr, coat, now); }
+                if (coat.Place == GarmentPlace.Worn && Wardrobe.Dirt(rules, wr, coat, now) is var d) { worn++; dirt += d; if (d >= 1) dirty++; }
             }
         });
-        return new Reach(samples, away, worn, worn == 0 ? 0 : dirt / worn, washed.Count);
+        return new Reach(samples, away, worn, worn == 0 ? 0 : dirt / worn, dirty, washed.Count);
     }
 
     [Theory]
@@ -187,6 +187,6 @@ public class Coat359Tests
         Assert.True(share < 0.06 && share < before / 3, $"fora de alcance {share:P1} com a flag, {before:P1} sem");
         Assert.True(flag.CoatWorn > control.CoatWorn, $"o agasalho vestido {flag.CoatWorn} com a flag, {control.CoatWorn} sem");
         Assert.True(flag.Washes >= 4, $"só {flag.Washes} lavagens de agasalho em 14 dias"); // o agasalho ainda vai lavar (num dia ameno, ou sujo de vez)
-        Assert.True(flag.MeanDirt < 0.8, $"o agasalho vestido com sujeira média {flag.MeanDirt:0.00}"); // a higiene não piora sem limite
+        Assert.True(flag.MeanDirt < 0.8 && flag.Dirty < flag.CoatWorn / 3, $"o agasalho vestido com sujeira média {flag.MeanDirt:0.00}, sujo de vez {flag.Dirty} de {flag.CoatWorn}"); // a higiene não piora sem limite
     }
 }

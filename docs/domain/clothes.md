@@ -31,6 +31,21 @@ Não começa com a refeição a dois para começar (`HomePlan.MealAtHand`). A pe
 `dryHours` depois (× `rainFactor` se chove). Quem lava à mão e junta roupa suja guarda dinheiro para a
 máquina (meta `washer` do `DayPlan`, pedaço `"fragment": true` que só acrescenta metas).
 
+## O agasalho, a peça de cima (#359)
+O tipo com `outer` no dado (o `cold`, `cleanHours` 60: vai por cima, suja devagar) segue três regras, iguais para NPC e
+corpo do jogador (sem a flag, o comportamento antigo):
+- **Banho**: não vai ao cesto a cada banho (a regra `freshAfter`); só pela própria sujeira (`hamperAt`).
+- **Lavagem** (`Wardrobe.Wash`): o último agasalho do dono (nenhum outro fora do cesto) fica de fora se ele vai sentir
+  frio antes de secar: a sensação na soleira agora e, pela curva do dia de hoje, nas horas até secar em que ele está
+  acordado (entre a hora de deitar e o acordar esperado não conta: lava à noite e seca enquanto dorme). Lava num dia
+  ameno, ou já sujo de vez (sujeira ≥ 1) assim mesmo.
+- **Frio**: sem agasalho guardado, veste o do cesto (o menos usado), sujo; a sujeira cobra o que o dado já cobra
+  (higiene, humor). Com o único agasalho no corpo no frio, não o troca pela roupa de casa; só a chuva o tira (vai
+  secar). A noite ao relento (`BestWarmthC`) conta o agasalho do cesto.
+
+Medida (`Coat359Tests`, 14 d, sementes 275/11/280, acordados abaixo de 15 °C): agasalho fora de alcance
+25,1/13,5/13,8% → 3,5/3,2/1,2% do tempo; lavagens de agasalho 21/15/17 → 10/6/8 (7 pessoas).
+
 ## Comprar: na loja ou pela internet
 Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a criança que cresceu:
 `outgrowYears`), o adulto em casa compra uma por dia, acima da reserva (`HomePlan.ReserveOf`):
