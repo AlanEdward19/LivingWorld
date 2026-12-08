@@ -1774,7 +1774,7 @@
  "Spoilage": {
   "items": [
    {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5},
-   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2}
+   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2, "serves": 1}
   ],
   "storage": [
    {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}},

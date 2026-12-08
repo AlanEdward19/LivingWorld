@@ -27,6 +27,9 @@ passa mal pelo gancho dos sintomas (#320). A mesma regra vale para o corpo do jo
   ou < `poorHungerBelow` (35) sem dinheiro para comprar: aviso `food-ateAnyway`.
 - A escolha do que comer dá peso `eatFirst` (3) ao uso que gasta o que está passando (a sobra vai antes).
 - #295: `items[].ready` (a refeição, 2) pesa o uso que gasta esse alimento enquanto há dele bom em casa: quem cozinhou come o que fez, não a comida crua na cadeira (vale o maior dos dois pesos). Antes, ~45% das refeições eram cruas com a pronta na geladeira e a última porção estragava; agora 5 a 8 de ~205 em 14 dias (`ReadyMeal295Tests`).
+- #362 (AD-299): `items[].serves` (a refeição: 1) — a panela serve os dois. Numa refeição (uso com `untilFull`) que não cozinha, o prato leva a refeição pronta no lugar da
+  comida crua enquanto há dela em casa que a pessoa não viu estragada (`FoodSpoilage.Served`): o casal come junto e quem fica com a cadeira come a segunda porção. Jogador e NPC.
+  O lanche da geladeira segue com a crua; o peso da escolha não conta o que o prato substitui (sozinha, a pessoa senta à mesa). Crua com a pronta em casa, todas as refeições: 9 a 11 → 0 a 1 de ~215.
 - Lista de compras e cozinhar contam só o que não estragou (`UsableStock`). Cozinhar com o estragado sem perceber
   faz a refeição já estragada (`taintWear`).
 
