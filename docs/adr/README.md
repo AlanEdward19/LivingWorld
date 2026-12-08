@@ -68,3 +68,4 @@ conteúdo de ADR para dentro dele.
 | [0060](ADR-0060-doencas-do-sandbox-no-passo-fino.md) | Doenças do sandbox como catálogo do passo fino (contágio no evento de contato, corpo pelo gancho da #320), não extensão do OutbreakSystem | proposto |
 | [0061](ADR-0061-conexao-por-contexto-e-wal.md) | Uma conexão por contexto no banco do host da API (nunca uma conexão dividida), WAL no arquivo | aceito |
 | [0062](ADR-0062-astronomia-do-planeta.md) | Astronomia do planeta como dado: corpo, órbita e lua derivam dia, ano, estação e maré | proposto |
+| [0064](ADR-0064-tectonica-do-planeta.md) | Tectônica do planeta como dado: placas derivam relevo de continente, terra e mar, vulcão e sismo | proposto |

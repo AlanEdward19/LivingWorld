@@ -541,8 +541,10 @@ public class ApiContractTests
                 }
                 // #234: `combat` do observável só vem em briga (omitido quando nulo): entra no contrato como opcional tipado
                 // #316: `outfit` do observável só vem com o catálogo de roupa (omitido sem ele; o mundo da amostra não o tem): opcional tipado como `combat`
-                if (obj.ContainsKey("mourning") && obj.ContainsKey("emotions") && (!obj.ContainsKey("combat?") || !obj.ContainsKey("outfit?")))
+                // #322/#320: `body` do observável só vem com o corpo vomitando, caído ou acudindo (a amostra não tem): opcional tipado
+                if (obj.ContainsKey("mourning") && obj.ContainsKey("emotions") && (!obj.ContainsKey("combat?") || !obj.ContainsKey("outfit?") || !obj.ContainsKey("body?")))
                 {
+                    obj["body?"] = new JsonObject { ["label"] = "string", ["pose"] = "string", ["state"] = "string", ["with?"] = "number" };
                     obj["combat?"] = "string";
                     obj["outfit?"] = new JsonObject { ["color"] = "string", ["condition"] = "number", ["dirt"] = "number", ["kind"] = "string", ["name"] = "string" };
                     var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
