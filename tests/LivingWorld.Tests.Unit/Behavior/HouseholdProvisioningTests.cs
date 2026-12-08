@@ -158,4 +158,30 @@ public class HouseholdProvisioningTests
         if (legacy) Assert.True(buy > 100); // a fome inteira puxava ao mercado, onde nada se comprava
         else Assert.True(buy <= 50);
     }
+
+    [Fact]
+    public void A_stocked_pantry_makes_the_market_trip_worth_less_than_idling_or_the_shift()
+    {
+        // #253 (AD-288): despensa na meta e carteira cheia — nada a comprar. Era o empate do piso (50) com Work/Idle que, sob a solidão
+        // recolhida (necessidade urgente que não se resolve), deixava o NPC dias "comprando" na banca em vez de ir ao turno
+        var (world, _, buyer, _, _) = Build(legacy: false, wallet: 500, pantryWheat: 200, pantryWater: 200);
+        long now = world.CurrentDate.TotalHours;
+        buyer.SetSocial(0, now);
+        var view = BehaviorDecisionSystem.ProvisionViewFor(world, buyer, MarketIndex.BuildForTick(world));
+        var ctx = DecisionContextBuilder.Build(world, buyer, now, provisionTargetDays: view.TargetDays,
+            foodUnitPrice: view.FoodPrice, shopperOut: view.ShopperOut);
+
+        double Utility(ActionType action) => BehaviorDecisionSystem.UtilityBaseOf(ctx, action, world.EconomyRules, default);
+
+        Assert.True(Utility(ActionType.Buy) < Utility(ActionType.Idle), $"Buy {Utility(ActionType.Buy)} vs Idle {Utility(ActionType.Idle)}");
+        Assert.True(Utility(ActionType.Buy) < Utility(ActionType.Work));
+
+        // controle: com a despensa vazia a mesma pessoa vai ao mercado acima do à toa
+        var (empty, _, hungry, _, _) = Build(legacy: false, wallet: 500);
+        var emptyView = BehaviorDecisionSystem.ProvisionViewFor(empty, hungry, MarketIndex.BuildForTick(empty));
+        var emptyCtx = DecisionContextBuilder.Build(empty, hungry, now, provisionTargetDays: emptyView.TargetDays,
+            foodUnitPrice: emptyView.FoodPrice, shopperOut: emptyView.ShopperOut);
+        Assert.True(BehaviorDecisionSystem.UtilityBaseOf(emptyCtx, ActionType.Buy, empty.EconomyRules, default)
+            > BehaviorDecisionSystem.UtilityBaseOf(emptyCtx, ActionType.Idle, empty.EconomyRules, default));
+    }
 }

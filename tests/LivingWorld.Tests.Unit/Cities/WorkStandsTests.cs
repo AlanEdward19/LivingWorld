@@ -66,4 +66,79 @@ public class WorkStandsTests
         Assert.Null(WorkStands.Pick(world, stands, crowd));
         Assert.All(crowd.Values, count => Assert.Equal(limit, count));
     }
+
+    /// <summary>#253: na lavoura cada lavrador tem um canteiro, a metros do vizinho (o reticulado de <c>FieldPlotCells</c>), um por canteiro.
+    /// Controle: com o canteiro de 1 célula (o comportamento de antes) os postos são vizinhos e cabem três por célula, o bloco.</summary>
+    [Fact]
+    public void Farmhands_get_one_plot_each_metres_apart_on_the_field()
+    {
+        var (world, _) = MenuWorlds.Load("cidade-media", 2);
+        var farm = world.Workplaces.First(w => WorkStands.IsField(w) && w.Building is not null);
+        var building = world.FindBuilding(farm.Building!.Value)!;
+        int plot = world.Players.FieldPlotCells;
+        Assert.True(plot > 1);
+        var stands = WorkStands.Of(world, building, farm, WorkStands.BlockedCells(world), 40);
+        Assert.True(stands.Length >= 40, $"{stands.Length} canteiros para 40 lavradores");
+        Assert.Equal(1, WorkStands.LimitOf(world, farm));
+        Assert.True(MinGap(stands) >= plot, $"canteiros a {MinGap(stands)} célula(s)");
+
+        world.UsePlayers(world.Players with { FieldPlotCellsValue = 1 });
+        var packed = WorkStands.Of(world, building, farm, WorkStands.BlockedCells(world), 40);
+        Assert.Equal(1, MinGap(packed));
+        Assert.Equal(world.Players.CellCrowd, WorkStands.LimitOf(world, farm));
+    }
+
+    /// <summary>#253/#282: na cidade do menu a turma da lavoura não chega toda na mesma hora nem fica no mesmo bloco: menos da metade dos
+    /// primeiros turnos do dia começa na hora mais comum (na tabela global de antes, 65–70% às 06:00) e, em horário de turno, nenhum par de
+    /// lavradores no campo fica a menos de um canteiro (antes, três por célula, lado a lado).</summary>
+    [Fact]
+    public void In_the_menu_city_the_farm_crew_is_spread_in_time_and_space()
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 2);
+        int plot = world.Players.FieldPlotCells;
+        var starts = new int[24];
+        var lastAction = new Dictionary<long, ActionType?>();
+        var startedDay = new Dictionary<long, long>();
+        int closePairs = 0, fieldSamples = 0;
+        for (int hour = 0; hour < 24 * 5; hour++)
+        {
+            clock.Run(world, 1);
+            long day = world.CurrentDate.TotalHours / 24;
+            var onField = new Dictionary<long, List<CellCoord>>();
+            foreach (var npc in world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value))
+            {
+                if (npc.CurrentAction == ActionType.Work && lastAction.GetValueOrDefault(npc.Id.Value) != ActionType.Work
+                    && startedDay.GetValueOrDefault(npc.Id.Value, -1) != day && hour >= 24)
+                {
+                    startedDay[npc.Id.Value] = day;
+                    starts[world.CurrentDate.Hour]++;
+                }
+                lastAction[npc.Id.Value] = npc.CurrentAction;
+                if (npc.CurrentAction != ActionType.Work || npc.Employer is not { } e || world.FindWorkplace(e) is not { } wp || !WorkStands.IsField(wp)
+                    || npc.Interior is not { Floor.Value: 0 } inside || world.FindBuilding(inside.Building) is not { Position: { } origin }) continue;
+                if (!onField.TryGetValue(e.Value, out var cells)) onField[e.Value] = cells = [];
+                cells.Add(new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y));
+            }
+            foreach (var cells in onField.Values)
+            {
+                fieldSamples += cells.Count;
+                for (int i = 0; i < cells.Count; i++)
+                    for (int j = i + 1; j < cells.Count; j++)
+                        if (Math.Max(Math.Abs(cells[i].X - cells[j].X), Math.Abs(cells[i].Y - cells[j].Y)) < plot) closePairs++;
+            }
+        }
+
+        Assert.True(fieldSamples > 500, $"o teste precisa de lavradores no campo ({fieldSamples})");
+        Assert.Equal(0, closePairs);
+        Assert.True(starts.Max() < 0.5 * starts.Sum(), $"{starts.Max()} de {starts.Sum()} primeiros turnos na mesma hora");
+    }
+
+    private static int MinGap(CellCoord[] cells)
+    {
+        int gap = int.MaxValue;
+        for (int i = 0; i < cells.Length; i++)
+            for (int j = i + 1; j < cells.Length; j++)
+                gap = Math.Min(gap, Math.Max(Math.Abs(cells[i].X - cells[j].X), Math.Abs(cells[i].Y - cells[j].Y)));
+        return gap;
+    }
 }

@@ -64,7 +64,7 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
                 crowd ??= CrowdOnGround(world);
                 Release(world, npc, crowd);
                 var cells = WorkStands.StandsOf(world, target.Value.Building, workplace);
-                if (WorkStands.Pick(world, cells, crowd) is { } stand && InteriorEntry.TryStand(world, npc, target.Value.Building.Id, stand).IsSuccess)
+                if (WorkStands.Pick(cells, crowd, WorkStands.LimitOf(world, workplace)) is { } stand && InteriorEntry.TryStand(world, npc, target.Value.Building.Id, stand).IsSuccess)
                     crowd[stand] = crowd.GetValueOrDefault(stand) + 1;
                 else if (npc.Interior is not null)
                     npc.ExitBuilding(); // sem vaga em nenhum posto: espera fora, não se empilha
