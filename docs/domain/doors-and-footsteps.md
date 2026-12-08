@@ -18,8 +18,10 @@ Os passos são uma fonte de barulho a mais. Não há um sistema de barulho paral
 - **Uso privado** (`privacy.uses`: chuveiro, banheira, vaso, vômito): ao começar, fecha as portas
   do cômodo da peça, ou tranca com `privacy.lock`; ao acabar, abre as que ele fechou. Ninguém
   começa um uso privado com outra pessoa no cômodo. Quem está ali à toa (o corpo do NPC fica onde
-  o último uso acabou) sai para o cômodo vizinho. Quem usa algo ali, dorme ou é conduzido pelo
-  jogador fica, e o uso espera ("Marina está no cômodo").
+  o último uso acabou) sai para o cômodo vizinho; #358: se quem chega está no crítico do que o uso
+  atende (a bexiga abaixo de `below`), quem está num passatempo por vontade ali (a louça na pia do
+  banheiro) larga e sai também. Quem usa algo por necessidade ou ordem, dorme ou é
+  conduzido pelo jogador fica, e o uso espera ("Marina está no cômodo").
 - **Deitar** (`bedroom`): quem deita fecha o quarto se há alguém acordado em casa
   (`closeIfAwake`), outra pessoa dormindo no quarto (`closeIfMate`, salvo acima de `hotAboveC`)
   ou se faz frio (abaixo de `coldBelowC`). Sozinho e sem frio, a porta fica aberta.

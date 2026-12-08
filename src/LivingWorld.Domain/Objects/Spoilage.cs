@@ -7,11 +7,13 @@ namespace LivingWorld.Domain.Objects;
 /// <c>freezer</c> e o que o dado declarar em <c>storage</c>). <c>SeedPerMember</c>: quanto da despensa de partida é fresco (o resto são mantimentos secos). <c>Ready</c> (#295): o peso, na escolha do que comer,
 /// do uso que gasta este alimento enquanto há dele bom em casa (a refeição pronta vai antes da comida crua: quem cozinhou come o que fez); 0 = sem preferência. <c>Serves</c> (#362): o recurso
 /// que este alimento substitui no prato de quem faz uma refeição (uso com <c>untilFull</c>) que não cozinha, enquanto há dele em casa que a pessoa aceita (a panela serve os dois: quem fica com a
-/// cadeira come a segunda porção, não a comida crua); 0 = nenhum.</summary>
+/// cadeira come a segunda porção, não a comida crua); 0 = nenhum. <c>PerEater</c> (#358): o uso que produz este alimento (o fogão) faz tantas porções por morador da casa, até o que rende, e gasta na
+/// mesma proporção (quem mora só cozinha uma porção); 0 = o que o catálogo rende.</summary>
 public sealed record SpoilItem(int Resource, string Name, double Share, IReadOnlyDictionary<string, double> LifeHours,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SeedPerMember = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Ready = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Serves = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Serves = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerEater = 0)
 {
     /// <summary>A validade (h) no lugar de guarda <paramref name="storage"/>; sem o lugar no dado, a do ambiente.</summary>
     public double LifeIn(string storage) => LifeHours.TryGetValue(storage, out var h) ? h : LifeHours[SpoilageRules.Room];
