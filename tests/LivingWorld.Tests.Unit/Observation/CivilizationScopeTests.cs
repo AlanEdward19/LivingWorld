@@ -106,6 +106,7 @@ public class CivilizationScopeTests
         Assert.Contains(people, n => n.Employer is not null);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Unemployed_elders_stay_out_of_the_unemployment_rate_denominator()
     {
@@ -206,6 +207,7 @@ public class CivilizationScopeTests
         }
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Life_expectancy_uses_only_the_deaths_and_ages_of_its_own_scope()
     {

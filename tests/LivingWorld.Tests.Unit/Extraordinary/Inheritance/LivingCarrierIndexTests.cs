@@ -57,6 +57,7 @@ public sealed class LivingCarrierIndexTests
         Assert.Equal((true, false), (before, FloraMechanic.PowersCanTouchFlora(world)));
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void The_living_index_matches_a_full_scan_of_the_carriers_every_month_of_a_village_with_deaths_and_births()
     {

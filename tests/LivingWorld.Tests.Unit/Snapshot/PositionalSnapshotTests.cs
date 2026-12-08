@@ -14,6 +14,7 @@ public class PositionalSnapshotTests
 {
     private const long TwoYears = 2 * 12 * 30 * 24;
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Codec_round_trips_many_seeds_with_equal_hash_and_equal_bytes()
     {
