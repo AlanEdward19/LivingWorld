@@ -13,7 +13,7 @@
       "rooms": ["quarto"],
       "uses": [
         { "id": "dress", "name": "Trocar de roupa", "durationMin": 4, "effects": [], "pose": "dress", "poseFallback": "idle", "slot": [0, 0.55], "facing": 180 },
-        { "id": "coat", "name": "Pôr ou tirar o agasalho", "durationMin": 1, "effects": [], "pose": "dress", "poseFallback": "idle", "slot": [0, 0.55], "facing": 180 }
+        { "id": "coat", "rare": "comando do jogador: quem decide sozinho põe o agasalho na porta e o pendura em casa (Wardrobe.Door/AtHome), sem o uso", "name": "Pôr ou tirar o agasalho", "durationMin": 1, "effects": [], "pose": "dress", "poseFallback": "idle", "slot": [0, 0.55], "facing": 180 }
       ],
       "footprint": [1, 1],
       "model": { "kind": "wardrobe", "sizeM": [1.1, 0.55, 1.95], "align": "back", "style": { "wood": "7a5a3a", "metal": "c9ccd1" } }
