@@ -60,7 +60,7 @@
       { "id": "uniform", "name": "Uniforme", "cleanHours": 9, "keep": 3, "color": "2f4a3a", "issued": true },
       { "id": "out", "name": "Roupa de sair", "cleanHours": 6, "keep": 2, "color": "b5523f" },
       { "id": "sleep", "name": "Pijama", "cleanHours": 20, "keep": 2, "color": "c9b8e0" },
-      { "id": "cold", "name": "Agasalho", "cleanHours": 30, "keep": 1, "color": "8a6a43", "warmthC": 8 }
+      { "id": "cold", "name": "Agasalho", "cleanHours": 60, "keep": 1, "color": "8a6a43", "warmthC": 8, "outer": true }
     ],
     "dressUse": "dress",
     "moments": {

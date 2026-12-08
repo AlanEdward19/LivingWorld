@@ -45,22 +45,33 @@ public static class Wardrobe
 
     private static bool Usable(ClothesRules rules, Garment g, int age) => g.Condition >= rules.WornOutBelow && Fits(rules, g, age);
 
-    /// <summary>A peça do tipo <paramref name="kind"/> que a pessoa veste agora: das guardadas e limpas, a que já foi vestida e ainda não vai ao cesto (como quem veste de novo o pijama de ontem), senão a mais limpa.</summary>
+    /// <summary>A peça do tipo <paramref name="kind"/> que a pessoa veste agora: das guardadas e limpas, a que já foi vestida e ainda não vai ao cesto (como quem veste de novo o pijama de ontem), senão a mais limpa.
+    /// #359: a peça de cima (<c>outer</c>, o agasalho) sem nenhuma guardada sai do cesto, a menos suja: no frio quem só tem o agasalho sujo o veste assim mesmo (a sujeira cobra o que o dado já cobra).</summary>
     private static Garment? Pick(ClothesRules rules, WardrobeState state, string kind, long nowMs, int age)
     {
-        Garment? reuse = null, fresh = null;
+        Garment? reuse = null, fresh = null, hamper = null;
         double reuseDirt = -1, freshDirt = double.MaxValue;
+        bool outer = Outer(rules, kind);
         foreach (var g in state.Items)
         {
-            if (g.Kind != kind || !Available(g, nowMs) || !Usable(rules, g, age)) continue;
+            if (g.Kind != kind || !Usable(rules, g, age)) continue;
+            if (!Available(g, nowMs))
+            {
+                if (outer && g.Place == GarmentPlace.Hamper && (hamper is null || g.WornMs < hamper.WornMs)) hamper = g; // o cesto: a menos usada (a sujeira é o tempo vestida)
+                continue;
+            }
+
             double d = Dirt(rules, state, g, nowMs);
             if (d >= 1) continue;
             if (d > 0 && d < rules.HamperAt && d > reuseDirt) { reuse = g; reuseDirt = d; }
             if (d < freshDirt) { fresh = g; freshDirt = d; }
         }
 
-        return reuse ?? fresh;
+        return reuse ?? fresh ?? hamper;
     }
+
+    /// <summary>#359: o tipo é de cima (<c>outer</c> no dado, o agasalho)?</summary>
+    private static bool Outer(ClothesRules rules, string kind) => rules.Find(kind)?.Outer == true;
 
     /// <summary>O que vestir para <paramref name="want"/>: uma peça dele ou, faltando, do que o dado manda no lugar (<c>fallback</c>), na ordem.</summary>
     private static Garment? Choice(ClothesRules rules, WardrobeState state, string want, long nowMs, int age)
@@ -110,6 +121,9 @@ public static class Wardrobe
 
     private static double? Apparent(WorldState world, Npc npc) => Apparent(world, npc.CurrentLocation);
 
+    /// <summary>A sensação do tempo na célula agora (o que o frio da roupa lê); nula sem clima.</summary>
+    public static double? ApparentAt(WorldState world, CellCoord at) => Apparent(world, at);
+
     private static double? Apparent(WorldState world, CellCoord at) =>
         world.Weather is not null && WeatherNow.RowAt(world, at) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row) : null;
 
@@ -119,15 +133,21 @@ public static class Wardrobe
         if (Rules(world) is not { } rules || npc.Wardrobe is not { } state) return false;
         string want = Wanted(world, npc, rules, nowMs);
         var worn = state.WornGarment;
-        if (!state.Fresh && worn is not null && worn.Kind == want && Dirt(rules, state, worn, nowMs) < 1) return false;
+        bool fresh = state.Fresh && (state.Wet || worn is null || !Outer(rules, worn.Kind)); // #359: o banho não pede outro agasalho (a peça de cima); molhado da chuva, sim
+        if (!fresh && worn is not null && worn.Kind == want && Dirt(rules, state, worn, nowMs) < 1) return false;
         int age = npc.AgeYears(world.CurrentDate);
         if (Choice(rules, state, want, nowMs, age) is not { } choice) return false;
-        if (worn is null || state.Fresh) return true;
+        if (KeepsOuter(rules, state, worn, want, choice)) return false;
+        if (worn is null || fresh) return true;
         double dirt = Dirt(rules, state, worn, nowMs);
         if (worn.Kind == want || choice.Kind == worn.Kind) return dirt >= 1; // o que serve já está no corpo: só troca se sujou
         if (choice.Kind != want && rules.Fallback?.GetValueOrDefault(want)?.Contains(worn.Kind) == true) return dirt >= 1; // já veste um substituto aceito e a peça certa não voltou: não troca um substituto por outro
         return true;
     }
+
+    /// <summary>#359: no frio, quem veste o único agasalho (a peça de cima do tipo pedido), mesmo sujo, fica com ele em vez de trocá-lo pelo substituto (a roupa de casa): só a chuva o tira (vai secar).</summary>
+    private static bool KeepsOuter(ClothesRules rules, WardrobeState state, Garment? worn, string want, Garment choice) =>
+        worn is not null && !state.Wet && worn.Kind == want && choice.Kind != want && Outer(rules, want);
 
     // ------------------------------------------------------------------------------------------------ partida
 
@@ -220,14 +240,15 @@ public static class Wardrobe
         int outgrown = items.RemoveAll(g => g.Id != state.Worn && !Fits(rules, g, age) && g.Place != GarmentPlace.Worn);
         if (outgrown > 0) Say(world, npc, rules, nowMs, "outgrown", npc.GivenName, null);
         state = state with { Items = items };
-        if (Choice(rules, state, want, nowMs, age) is not { } choice) { npc.SetWardrobe(state with { Fresh = false }); return; } // nada para vestir: fica com o que tem
+        if (Choice(rules, state, want, nowMs, age) is not { } choice || KeepsOuter(rules, state, state.WornGarment, want, choice)) { npc.SetWardrobe(state with { Fresh = false }); return; } // nada para vestir (ou o único agasalho no frio): fica com o que tem
         if (state.WornGarment is { } worn)
         {
             double dirt = Dirt(rules, state, worn, nowMs);
             long wornMs = worn.WornMs + Math.Max(0, nowMs - state.WornSinceMs);
             int at = items.FindIndex(g => g.Id == worn.Id);
+            bool shower = state.Fresh && dirt > 0.25 && !Outer(rules, worn.Kind); // #359: o agasalho (a peça de cima) não vai ao cesto a cada banho, só pela própria sujeira
             items[at] = state.Wet && dirt < rules.HamperAt ? worn with { WornMs = wornMs, Place = GarmentPlace.Drying, ReadyMs = nowMs + (long)(rules.Laundry.DryHours * WorldMillis.PerHour) } // molhada da chuva: vai secar
-                : worn with { WornMs = wornMs, Place = dirt >= rules.HamperAt || state.Fresh && dirt > 0.25 ? GarmentPlace.Hamper : GarmentPlace.Closet };
+                : worn with { WornMs = wornMs, Place = dirt >= rules.HamperAt || shower ? GarmentPlace.Hamper : GarmentPlace.Closet };
             if (!Fits(rules, worn, age)) items.RemoveAt(at);
         }
 
@@ -307,9 +328,13 @@ public static class Wardrobe
             if (washed >= load || world.FindNpc(member) is not { IsAlive: true, Wardrobe: { } w } owner) continue;
             var items = w.Items.ToList();
             bool changed = false;
+            int age = owner.AgeYears(world.CurrentDate);
+            bool? cold = null; // #359: o frio do dono acordado até secar, lido só se houver o último agasalho dele no cesto
             for (int i = 0; i < items.Count && washed < load; i++)
             {
                 if (items[i].Place != GarmentPlace.Hamper) continue;
+                if (Outer(rules, items[i].Kind) && Dirt(rules, w, items[i], nowMs) < 1 && LastOuter(rules, w, items[i], nowMs, age) && (cold ??= ColdUntil(world, npc, owner, rules, nowMs, ready)))
+                    continue; // o último agasalho do dono, ainda não sujo de vez, fica de fora se ele vai precisar antes de secar: lava num dia ameno (ou seca enquanto ele dorme); sujo de vez, lava assim mesmo
                 washed++;
                 changed = true;
                 double condition = Math.Round(items[i].Condition - rules.Laundry.WearPerWash * (0.75 + 0.5 * rng.NextDouble()), 1);
@@ -327,6 +352,58 @@ public static class Wardrobe
         }
 
         if (washed > 0) Say(world, npc, rules, nowMs, "washed", npc.GivenName, washed.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>#359: a peça de cima <paramref name="g"/> no cesto é o último agasalho do dono? Nenhuma outra do tipo que sirva fora do cesto (guardada, vestida ou já seca no varal) e, das do cesto, a menos usada
+    /// (a que ele vestiria): só ela fica de fora da lavagem, as outras lavam.</summary>
+    private static bool LastOuter(ClothesRules rules, WardrobeState w, Garment g, long nowMs, int age)
+    {
+        foreach (var o in w.Items)
+        {
+            if (o.Id == g.Id || o.Kind != g.Kind || !Usable(rules, o, age)) continue;
+            if (o.Place == GarmentPlace.Worn || Available(o, nowMs)) return false;
+            if (o.Place == GarmentPlace.Hamper && (o.WornMs < g.WornMs || o.WornMs == g.WornMs && o.Id < g.Id)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>#359: a pessoa estará na cama em <paramref name="ms"/>? Entre a hora em que ela costuma deitar (aprendida; antes da primeira, o costume do dado) e o acordar esperado seguinte. Sem o ritmo, nunca.</summary>
+    private static bool Asleep(WorldState world, Npc npc, long ms)
+    {
+        if (Rhythm.Rules(world) is not { } r) return false;
+        if (npc.CurrentAction == ActionType.Sleep && ms <= world.CurrentDate.TotalMilliseconds) return true;
+        long dayMs = DayMs(world);
+        double bedMin = world.Careers?.RhythmOf(npc.Id.Value) is { BedKnown: true } pr ? pr.BedMin : r.Bed.Custom.Hour * 60;
+        for (long day = ms / dayMs - 1; day <= ms / dayMs; day++)
+        {
+            long bed = day * dayMs + (long)(bedMin * MinuteMs), wake = Rhythm.ExpectedWakeMs(world, npc, r, day);
+            if (wake <= bed) wake = Rhythm.ExpectedWakeMs(world, npc, r, day + 1);
+            if (ms >= bed && ms < wake) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>#359: o dono vai sentir frio antes de o agasalho lavado secar (<paramref name="untilMs"/>)? A sensação na soleira de casa agora e, pela previsão do dia (a curva do dia do tempo de hoje), em cada hora
+    /// até lá em que ele está acordado (o agasalho que seca enquanto ele dorme não faz falta). Sem clima, nunca.</summary>
+    private static bool ColdUntil(WorldState world, Npc npc, Npc owner, ClothesRules rules, long nowMs, long untilMs)
+    {
+        CellCoord at = HomeLife.HomeOf(world, npc) is { } home && Players.PlayerGround.DoorOf(home) is { } d ? d.Doorstep : npc.CurrentLocation;
+        if (world.Weather is null || WeatherNow.RowAt(world, at) is not { } row) return false;
+        int perDay = world.Calendar.HoursPerDay;
+        long hourNow = world.CurrentDate.TotalHours;
+        double tempNow = WeatherNow.TemperatureAt(world, at, hourNow), range = (row.MaxCenti - row.MinCenti) / 200.0;
+        double shapeNow = WeatherNow.DiurnalShape((int)(hourNow % perDay), perDay);
+        long hours = Math.Max(0, (untilMs - nowMs) / WorldMillis.PerHour);
+        for (long h = 0; h <= hours; h++)
+        {
+            if (Asleep(world, owner, nowMs + h * WorldMillis.PerHour)) continue;
+            double temp = tempNow + (WeatherNow.DiurnalShape((int)((hourNow + h) % perDay), perDay) - shapeNow) * range; // o mesmo dia de tempo, na hora h adiante
+            if (WeatherNow.ApparentC(temp, row) < rules.Moments.ColdBelowC) return true;
+        }
+
+        return false;
     }
 
     // ------------------------------------------------------------------------------------------------ comprar
@@ -557,14 +634,14 @@ public static class Wardrobe
         return what == "dirt" ? Dirt(rules, state, worn, nowMs) * 100 : worn.Condition;
     }
 
-    /// <summary>O calor que a pessoa pode pôr no corpo para passar a noite ao relento (a peça mais quente que tem e serve, vestida ou no guarda-roupa); 0 sem roupa.</summary>
+    /// <summary>O calor que a pessoa pode pôr no corpo para passar a noite ao relento (a peça mais quente que tem e serve, vestida ou no guarda-roupa; #359: a peça de cima também do cesto, suja); 0 sem roupa.</summary>
     public static double BestWarmthC(WorldState world, Npc npc)
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { } state) return 0;
         int age = npc.AgeYears(world.CurrentDate);
         double best = 0;
         foreach (var g in state.Items)
-            if (g.Place is GarmentPlace.Worn or GarmentPlace.Closet && Usable(rules, g, age) && rules.Find(g.Kind) is { } kind && kind.WarmthC > best) best = kind.WarmthC;
+            if ((g.Place is GarmentPlace.Worn or GarmentPlace.Closet || g.Place == GarmentPlace.Hamper && Outer(rules, g.Kind)) && Usable(rules, g, age) && rules.Find(g.Kind) is { } kind && kind.WarmthC > best) best = kind.WarmthC;
         return best;
     }
 
