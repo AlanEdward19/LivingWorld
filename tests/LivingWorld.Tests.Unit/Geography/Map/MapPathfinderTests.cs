@@ -68,6 +68,48 @@ public class MapPathfinderTests
         Assert.DoesNotContain(new CellCoord(1, 0), first.Value);
     }
 
+    /// <summary>AD-287 (#245): a grade densa de componentes responde como a busca de vizinhos: buracos no mapa separam (ou não, pela
+    /// diagonal) e célula inexistente não alcança nada.</summary>
+    [Fact]
+    public void Is_reachable_follows_the_components_of_a_map_with_holes()
+    {
+        // 5×3 com a coluna x=2 vazia separa; só (2,0) e (2,1) vazias deixam passar pela diagonal de (2,2)
+        var split = Holed(5, 3, c => c.X == 2);
+        var bridged = Holed(5, 3, c => c.X == 2 && c.Y < 2);
+
+        Assert.Equal(
+            (true, false, false, true, false),
+            (MapPathfinder.IsReachable(split, new CellCoord(0, 0), new CellCoord(1, 2)),
+             MapPathfinder.IsReachable(split, new CellCoord(0, 0), new CellCoord(4, 0)),
+             MapPathfinder.IsReachable(split, new CellCoord(0, 0), new CellCoord(2, 1)),
+             MapPathfinder.IsReachable(bridged, new CellCoord(0, 0), new CellCoord(4, 0)),
+             MapPathfinder.IsReachable(bridged, new CellCoord(0, 0), new CellCoord(9, 9))));
+    }
+
+    /// <summary>AD-287 (#245): célula fora de Width × Height (mapa que não é grade cheia) cai no rótulo por dicionário, com a mesma resposta.</summary>
+    [Fact]
+    public void Is_reachable_answers_by_the_cells_even_when_one_lies_outside_the_declared_size()
+    {
+        var cells = new[] { new CellCoord(0, 0), new CellCoord(1, 0), new CellCoord(3, 0) }
+            .Select(c => MapCell.WithDerivedTemperature(c, new TerrainType(1), default, altitude: 0, hasWater: false, [])).ToList();
+        var map = new WorldMap(2, 1, 1, Catalog, Cost, cells, [], []);
+
+        Assert.Equal(
+            (true, false),
+            (MapPathfinder.IsReachable(map, new CellCoord(0, 0), new CellCoord(1, 0)),
+             MapPathfinder.IsReachable(map, new CellCoord(0, 0), new CellCoord(3, 0))));
+    }
+
+    private static WorldMap Holed(int width, int height, Func<CellCoord, bool> hole)
+    {
+        var cells = new List<MapCell>();
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                if (!hole(new CellCoord(x, y)))
+                    cells.Add(MapCell.WithDerivedTemperature(new CellCoord(x, y), new TerrainType(1), default, altitude: 0, hasWater: false, []));
+        return new WorldMap(width, height, 1, Catalog, Cost, cells, [], []);
+    }
+
     private static WorldMap FlatMap(int width, int height, int terrainId) => BuildMap(width, height, _ => terrainId);
 
     private static WorldMap BuildMap(int width, int height, Func<CellCoord, int> terrainOf)

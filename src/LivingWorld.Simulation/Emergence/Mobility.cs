@@ -113,6 +113,25 @@ public static class Mobility
         return TravelTicks(world, npc, origin, destination, bodyMultiplier, weather: false) > threshold;
     }
 
+    /// <summary>AD-287 (#245): um teto de <see cref="TravelTicks(WorldState, Npc, CellCoord, CellCoord, double)"/> (com o tempo do dia)
+    /// sem buscar a rota: o teto do custo (<c>StreetRoutes.CostCeiling</c>, que já cobre a água) pela mesma conta, com o chão do dia no
+    /// pior caso (a rota toda sem calçamento ou toda calçada, o que alongar mais). Cada passo da conta só cresce com o custo, então o
+    /// tempo real nunca passa do teto. Nulo sem a rua de verdade, no mesmo lugar ou quando não há teto barato.</summary>
+    public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier)
+    {
+        if (!world.StreetsOn || origin == destination
+            || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination) is not { } ceiling) return null;
+        double body = bodyMultiplier * LoadFactor(world, npc);
+        long ticks = Math.Max(1, (long)Math.Ceiling(Math.Max(0, ceiling) * Math.Max(0.1, body)));
+        if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
+        {
+            double factor = Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),
+                LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 1000));
+            ticks = Math.Max(1, (long)Math.Ceiling(ticks * factor - 1e-9));
+        }
+        return Math.Max(1, Apply(ticks, BonusPct(world, npc.City)));
+    }
+
     /// <summary>AD-180: lama na parte sem calçamento da rota e neve na rota toda alongam a viagem (o tempo do lugar de saída).</summary>
     /// AD-187: <paramref name="route"/> é a rota já buscada para o tempo da viagem (a mesma do cache): não se procura de novo.
     private static long Weathered(WorldState world, CellCoord origin, CellCoord destination, long ticks,

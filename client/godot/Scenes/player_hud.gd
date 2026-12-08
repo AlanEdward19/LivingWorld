@@ -867,6 +867,8 @@ func _balloon_for(id: int, body: Dictionary) -> void:
 	if actor == null or not is_instance_valid(actor) or not actor.has_method("set_thought"):
 		return
 	_ballooned[id] = true
+	if actor.has_method("apply_outfit"):
+		actor.apply_outfit(body.get("outfit")) # #316: a roupa vestida pela ficha (no sandbox a casa é desenhada na rua: o corpo e quem mora com ele não são ocupantes do interior)
 	var text := String(body.get("thought", "")) if body.get("thought") != null else ""
 	if text == "" and labels != null and body.get("currentAction") != null and int(body.currentAction) != IDLE_ACTION:
 		text = labels.label_for(int(body.currentAction))

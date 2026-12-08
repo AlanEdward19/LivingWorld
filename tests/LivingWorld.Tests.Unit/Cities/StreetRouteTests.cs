@@ -45,6 +45,33 @@ public class StreetRouteTests
         ground.SurfaceVersion++;
     }
 
+    /// <summary>AD-287 (#245): o teto sem busca nunca fica abaixo da rota real (custo mais vau), nem o teto da viagem abaixo das horas
+    /// reais de cada pessoa: quem decide pelo teto ("a ida não chega ao turno") decide como pela rota.</summary>
+    [Fact]
+    public void Cost_and_travel_ceilings_never_fall_below_the_real_route()
+    {
+        var (world, clock) = ScenarioRunner.Create(3, initialPopulation: 300);
+        clock.Run(world, 24 * 20);
+        var people = world.Npcs.Where(n => n.IsAlive).Take(60).ToList();
+        var places = world.Workplaces.Select(w => w.Location).Concat(world.Households.Select(h => h.Location)).Distinct().Take(40).ToList();
+        var state = StreetRoutes.StateOf(world);
+        int pairs = 0, viaNet = 0;
+        foreach (var npc in people)
+            foreach (var to in places)
+            {
+                if (npc.CurrentLocation == to) continue;
+                double? ceiling = StreetRoutes.CostCeiling(world, npc.CurrentLocation, to); // antes de Get: o teto sem a rota guardada
+                long? ticks = LivingWorld.Simulation.Emergence.Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, to, 1.0);
+                var route = StreetRoutes.Get(world, npc.CurrentLocation, to);
+                if (ceiling is not { } c || ticks is not { } t) continue;
+                pairs++;
+                if (route.E >= 0) viaNet++;
+                Assert.True(c >= route.Cost + route.Water * state.FordPerCell, $"{npc.CurrentLocation}→{to}: teto {c} < {route.Cost}");
+                Assert.True(t >= LivingWorld.Simulation.Emergence.Mobility.TravelTicks(world, npc, npc.CurrentLocation, to, 1.0), $"{npc.CurrentLocation}→{to}");
+            }
+        Assert.True(pairs > 500 && viaNet > 0, $"pares {pairs}, pela rede {viaNet}");
+    }
+
     [Fact]
     public void Route_along_a_trail_is_cheaper_than_the_same_line_on_open_ground()
     {

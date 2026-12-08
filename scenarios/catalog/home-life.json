@@ -1220,10 +1220,10 @@
       {"need": "thirst", "perHour": -150},
       {"need": "hygiene", "perHour": -90}
      ],
-     "pose": "toilet",
+     "pose": "vomit",
      "poseFallback": "eat",
-     "slot": [0, 0.05],
-     "facing": 0,
+     "slot": [0, 0.4],
+     "facing": 180,
      "hidden": true
     }
    ],

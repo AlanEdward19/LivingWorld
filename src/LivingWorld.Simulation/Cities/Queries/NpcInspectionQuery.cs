@@ -101,13 +101,15 @@ public static class NpcInspectionQuery
             Home: LivingWorld.Simulation.Objects.HomeFreightViews.SheetOf(world, npc),
             Thought: LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc),
             Symptoms: LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, nowMs),
-            Illness: IllnessOf(world, npc, nowMs));
+            Illness: IllnessOf(world, npc, nowMs),
+            Outfit: LivingWorld.Simulation.Objects.Wardrobe.View(world, npc, nowMs),
+            Clothesline: LivingWorld.Simulation.Objects.Wardrobe.Clothesline(world, npc, nowMs));
     }
 
-    /// <summary>#321: a doença na ficha, do sintoma em diante (na incubação a pessoa ainda não sabe); nula sem doença ou sem o perfil no dado.</summary>
+    /// <summary>#321: a doença na ficha, do sintoma até a cura (na incubação a pessoa ainda não sabe); nula sem doença ou sem o perfil no dado.</summary>
     internal static NpcIllnessDto? IllnessOf(WorldState world, Npc npc, long nowMs)
     {
-        if (LivingWorld.Simulation.Objects.Illness.CaseOf(world, npc) is not { } c || nowMs < c.OnsetMs || LivingWorld.Simulation.Objects.Illness.RulesOf(world)?.Find(c.Profile) is not { } profile) return null;
+        if (LivingWorld.Simulation.Objects.Illness.CaseOf(world, npc) is not { } c || nowMs < c.OnsetMs || nowMs >= c.EndMs || LivingWorld.Simulation.Objects.Illness.RulesOf(world)?.Find(c.Profile) is not { } profile) return null;
         return new NpcIllnessDto(profile.Id, profile.Name, c.OnsetMs, LivingWorld.Simulation.Objects.Illness.Contagious(profile, c, nowMs), c.DoctorMs > 0, c.NoteUntilMs > nowMs ? c.NoteUntilMs : null);
     }
 

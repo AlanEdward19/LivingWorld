@@ -140,9 +140,28 @@ public sealed record DecisionContext(
 /// <summary>Vida interior que pesa na decisão (AD-138). Nulo no contexto quando o NPC está calmo e sem lembrança de fome — o
 /// caso comum —, para não aumentar a alocação de cada decisão.</summary>
 /// AD-197l: segue objeto (como struct, cada leitura de humor, fome e hormônio na pontuação copiava o valor inteiro).
+/// AD-287 (#245): a decisão sem rastro reaproveita a mesma instância de NPC em NPC (como o contexto, AD-197m); só se lê por valor.
 public sealed record InnerLifeSnapshot(
     LivingWorld.Domain.Cognition.Affect Mood, double FamineMemory,
-    LivingWorld.Simulation.Population.Body.HormonalSnapshot Hormones = default);
+    LivingWorld.Simulation.Population.Body.HormonalSnapshot Hormones = default)
+{
+    private LivingWorld.Domain.Cognition.Affect _mood = Mood;
+    private double _famineMemory = FamineMemory;
+    private LivingWorld.Simulation.Population.Body.HormonalSnapshot _hormones = Hormones;
+
+    public LivingWorld.Domain.Cognition.Affect Mood { get => _mood; init => _mood = value; }
+    public double FamineMemory { get => _famineMemory; init => _famineMemory = value; }
+    public LivingWorld.Simulation.Population.Body.HormonalSnapshot Hormones { get => _hormones; init => _hormones = value; }
+
+    internal InnerLifeSnapshot Reset(LivingWorld.Domain.Cognition.Affect mood, double famineMemory,
+        LivingWorld.Simulation.Population.Body.HormonalSnapshot hormones)
+    {
+        _mood = mood;
+        _famineMemory = famineMemory;
+        _hormones = hormones;
+        return this;
+    }
+}
 
 public readonly record struct NeedsSnapshot(int Hunger, int Thirst, int Sleep, int Social);
 
