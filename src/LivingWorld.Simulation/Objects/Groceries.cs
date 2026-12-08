@@ -86,12 +86,17 @@ public static class Groceries
 
     private static long Sat(long capacity) => capacity == long.MaxValue ? long.MaxValue / 4 : capacity;
 
-    /// <summary>O que <paramref name="npc"/> pode gastar: a carteira acima da reserva da casa; com a comida abaixo da linha da compra grande, a reserva não segura (comer vem antes de guardar).</summary>
+    /// <summary>O que <paramref name="npc"/> pode gastar: a carteira acima da reserva da casa; com a comida abaixo da linha da compra grande, a reserva não segura (comer vem antes de guardar).
+    /// #362: a reserva (as contas e a meta da casa) é guardada uma vez pela casa, não uma em cada carteira: o dinheiro da casa acima dela, até o que vai na carteira de quem vai ao mercado
+    /// (antes o casal guardava a conta duas vezes e quem chegava primeiro trazia 1 unidade da compra rápida, 6 da grande, e o outro voltava ao mercado). Quem mora só: como antes.</summary>
     private static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms)
     {
         bool short_ = DaysOf(world, g, household, ms) < g.Big.BelowDays;
         long reserve = short_ ? 0 : HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, ms) : 0;
-        return Math.Max(0, npc.Wallet.Amount - reserve);
+        long house = 0;
+        foreach (var m in household.Members)
+            if (world.FindNpc(m) is { IsAlive: true } member) house += member.Wallet.Amount;
+        return Math.Max(0, Math.Min(npc.Wallet.Amount, Math.Max(house, npc.Wallet.Amount) - reserve));
     }
 
     /// <summary>O mercado do bairro com o alimento no estoque e preço (o primeiro pelo id), aberto em <paramref name="ms"/> se <paramref name="open"/>.</summary>

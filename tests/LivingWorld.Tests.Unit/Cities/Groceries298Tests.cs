@@ -226,6 +226,44 @@ public class Groceries298Tests
         Assert.True(lucia.Wallet.Amount < wallet - 8 + 1, "pagou a lista e a taxa");
     }
 
+    /// <summary>#362: a reserva da casa (as contas, a meta) é guardada uma vez, não uma em cada carteira. Montado: a geladeira sem fresco (a ida rápida devida), a despensa com mantimentos, Marina com
+    /// a reserva mais 5 na carteira. Com Rafael tendo o resto do dinheiro da casa, ela traz a lista inteira; o controle, com a casa sem outro dinheiro, traz o que os 5 pagam (antes: sempre esse).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_couple_keeps_the_bills_money_once_and_the_shopper_brings_the_whole_list(bool partnerHasMoney)
+    {
+        var run = Couple(body: false, 15, 275);
+        var world = run.World;
+        var (marina, rafael) = (run.Marina, run.Rafael);
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        for (int i = 0; i < 200 && world.Food?.Of(home.Id.Value) is null; i++) run.Host.Cycle(run.Service);
+        var house = world.Food!.Of(home.Id.Value)!;
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (home.Stock.GetValueOrDefault(new ResourceType(3)) > 0) home.Withdraw(new ResourceType(3), home.Stock[new ResourceType(3)]);
+        home.Withdraw(Food, home.Stock.GetValueOrDefault(Food));
+        home.Deposit(Food, 20); // três dias de mantimentos: a grande não é devida
+        house.Lots.Clear(); // nada fresco: a rápida é
+        world.FoodChanged();
+        long reserve = HomePlan.ReserveOf(world, marina, HomePlan.Of(world)!.Goals!, now);
+        void Wallet(LivingWorld.Domain.Population.Npc n, long amount)
+        {
+            if (n.Wallet.Amount > 0) Assert.True(n.TryDebitWallet(new Money(n.Wallet.Amount)).IsSuccess);
+            if (amount > 0) n.CreditWallet(new Money(amount));
+        }
+
+        Wallet(marina, reserve + 5);
+        Wallet(rafael, partnerHasMoney ? reserve + 100 : 0);
+        marina.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, now);
+        marina.SetBuiltinNeedAtMs("hunger", 90, now);
+        long bought = house.Bought;
+
+        Assert.True(Groceries.Shop(world, Ctx(world), marina, now), "a ida rápida não saiu");
+        Until(run, () => house.TopUps >= 1);
+        if (partnerHasMoney) Assert.True(house.Bought - bought >= 7, $"trouxe só {house.Bought - bought}"); // a lista da rápida (2,5 dias do fresco da casa)
+        else Assert.InRange(house.Bought - bought, 1, 2); // só a carteira acima da reserva paga
+    }
+
     // ---------------- a ordem do jogador ----------------
 
     private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());

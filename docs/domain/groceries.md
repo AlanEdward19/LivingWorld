@@ -21,6 +21,7 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 - **Compra grande**: abaixo de `big.belowDays` (2) ou a cada `big.everyDays` (7) desde a última; leva até `targetDays` (8).
 - **Ida rápida**: abaixo de 1 dia, ou o fresco fora do freezer abaixo de `freshBelowDays`; traz só o perecível (2,5 dias).
 - A lista nunca passa do que cabe frio. Paga da carteira, acima da reserva da casa (com menos de 2 dias, a reserva não segura).
+  #362 (AD-299): a reserva é guardada uma vez pela casa: paga o dinheiro da casa acima dela, até a carteira de quem vai (antes cada carteira guardava a conta inteira e o casal ia duas vezes).
 - Sai quem está em casa, acordado, adulto (`minAgeYears`), com o mercado aberto na chegada e sem turno antes da volta
   (+ `slackMin`), sem a refeição pronta para começar; com fome, come antes. Fora do mapa como a ida ao remédio:
   chega pela caminhada, fica `stayMin`, compra no balcão (carteira → caixa, estoque sai), volta e guarda.
