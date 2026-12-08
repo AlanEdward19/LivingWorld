@@ -51,7 +51,7 @@ public sealed class WeatherSystem : ISimulationSystem
         if (newMonth)
         {
             int previous = (month + cal.MonthsPerYear - 1) % cal.MonthsPerYear;
-            double normal = rules.Interpolate(rules.MeanTempC, previous * cal.DaysPerMonth + cal.DaysPerMonth / 2.0, cal.DaysPerMonth, cal.MonthsPerYear);
+            double normal = rules.MeanTempAt(previous * cal.DaysPerMonth + cal.DaysPerMonth / 2.0, cal.DaysPerMonth, cal.MonthsPerYear);
             foreach (var row in ledger.Regions) WeatherGenerator.CloseMonth(rules, row, normal);
         }
 

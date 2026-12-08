@@ -1,4 +1,4 @@
-using LivingWorld.Domain.Shared;
+using LivingWorld.Domain.Astronomy;
 
 namespace LivingWorld.Domain.Climate;
 
@@ -13,6 +13,14 @@ public sealed record WeatherRules
 
     /// <summary>Latitude em graus (negativa = hemisfério sul: as estações invertem e a luz do dia também).</summary>
     public double LatitudeDeg { get; init; } = 51.8;
+
+    /// <summary>#309 (ADR-0062): o planeta do mundo (corpo, órbita, lua). Nulo = <see cref="PlanetRules.Default"/>, a Terra com as
+    /// constantes de antes (e some do snapshot: hash igual). Declarado no cenário em <c>Climate.Weather.Planet</c>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PlanetRules? Planet { get; init; }
+
+    /// <summary>O planeta declarado ou o padrão.</summary>
+    public PlanetRules PlanetOrDefault() => Planet ?? PlanetRules.Default;
 
     /// <summary>Temperatura-base da célula (bioma/altitude) em que a climatologia vale; as outras células ficam acima ou abaixo dela.</summary>
     public double ReferenceBaseC { get; init; } = 12;
@@ -185,21 +193,21 @@ public sealed record WeatherRules
         return a + (b - a) * t;
     }
 
-    /// <summary>Horas de sol no dia do ano (fórmula da declinação; arco-cosseno por bisseção, só + − × ÷ e cosseno determinístico).</summary>
-    public double DaylightHours(double dayOfYear, int daysInYear)
+    /// <summary>Horas de sol no dia do ano na latitude do lugar (escala de 24 h), pela astronomia do planeta (#309).</summary>
+    public double DaylightHours(double dayOfYear, int daysInYear) =>
+        PlanetAstronomy.DaylightHours(PlanetOrDefault(), LatitudeDeg, dayOfYear, daysInYear);
+
+    /// <summary>#309: média do dia pela climatologia (<see cref="MeanTempC"/> interpolada) com a estação do planeta: o desvio da
+    /// média anual escala com a inclinação do eixo (<see cref="PlanetAstronomy.SeasonalAmplitude"/>; eixo reto = sem estação). No
+    /// planeta da climatologia (amplitude 1) é a interpolação, bit a bit.</summary>
+    public double MeanTempAt(double dayOfYear, int daysPerMonth, int monthsPerYear)
     {
-        double realDay = dayOfYear * 365.0 / daysInYear;
-        double declTurns = -23.44 / 360.0 * DeterministicMath.CosTurns((realDay + 10) / 365.0);
-        double latTurns = Math.Clamp(LatitudeDeg, -89.0, 89.0) / 360.0;
-        double tanLat = DeterministicMath.SinTurns(latTurns) / DeterministicMath.CosTurns(latTurns);
-        double tanDecl = DeterministicMath.SinTurns(declTurns) / DeterministicMath.CosTurns(declTurns);
-        double c = Math.Clamp(-tanLat * tanDecl, -1.0, 1.0);
-        double lo = 0, hi = 0.5;
-        for (int i = 0; i < 40; i++)
-        {
-            double mid = (lo + hi) / 2;
-            if (DeterministicMath.CosTurns(mid) > c) lo = mid; else hi = mid;
-        }
-        return 48.0 * (lo + hi) / 2;
+        double value = Interpolate(MeanTempC, dayOfYear, daysPerMonth, monthsPerYear);
+        double amplitude = PlanetAstronomy.SeasonalAmplitude(PlanetOrDefault());
+        if (amplitude == 1.0 || MeanTempC.Count == 0) return value;
+        double annual = 0;
+        for (int i = 0; i < MeanTempC.Count; i++) annual += MeanTempC[i];
+        annual /= MeanTempC.Count;
+        return annual + (value - annual) * amplitude;
     }
 }
