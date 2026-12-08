@@ -68,6 +68,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Herança dos poderes (genótipo, Mendel, penetrância, custo) | [powers-genetics.md](domain/powers-genetics.md) |
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
+| Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |
 | Sistema estelar, órbitas, contato alienígena, colônias | [cosmos.md](domain/cosmos.md) |
 
 ## Decisões de arquitetura

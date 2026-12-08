@@ -41,7 +41,7 @@ public static class WeatherGenerator
         if (ReferenceEquals(known.Rules, r) && known.Day == dayOfYear && known.Dpm == daysPerMonth && known.Mpy == monthsPerYear) return known.Value;
         var value = new Climatology(
             r.Interpolate(r.AnomalySdC, dayOfYear, daysPerMonth, monthsPerYear),
-            r.Interpolate(r.MeanTempC, dayOfYear, daysPerMonth, monthsPerYear),
+            r.MeanTempAt(dayOfYear, daysPerMonth, monthsPerYear),
             Math.Clamp(r.Interpolate(r.WetDaysPerMonth, dayOfYear, daysPerMonth, monthsPerYear) / (365.0 / monthsPerYear), 0.02, 0.95),
             NormalRainMm(r, dayOfYear, daysPerMonth, monthsPerYear),
             r.Interpolate(r.DiurnalRangeC, dayOfYear, daysPerMonth, monthsPerYear),
@@ -276,7 +276,7 @@ public static class WeatherGenerator
         for (int d = 0; d < (int)seasonalDay; d++)
         {
             double doy = (d + shift + 0.5) % daysInYear;
-            double mu = r.Interpolate(r.MeanTempC, doy, daysPerMonth, monthsPerYear);
+            double mu = r.MeanTempAt(doy, daysPerMonth, monthsPerYear);
             double sd = r.Interpolate(r.AnomalySdC, doy, daysPerMonth, monthsPerYear);
             bool autumn = d >= daysInYear / 2.0;
             if (!autumn) gdd += ExpectedExcess(mu - r.LeafBaseC, sd);
