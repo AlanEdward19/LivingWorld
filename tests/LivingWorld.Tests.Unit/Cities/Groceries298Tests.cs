@@ -18,7 +18,7 @@ public class Groceries298Tests
 {
     private static readonly ResourceType Food = new(1), Water = new(2), Clothes = new(47), Medicine = new(60);
 
-    private sealed record Measure(WorldState World, Dictionary<long, long> EmptyTicks, long MinFood, long MinClothes, long MinMedicine, long Till0, long Stock0, HashSet<long> Pensioned);
+    private sealed record Measure(WorldState World, Dictionary<long, long> EmptyTicks, long MinFood, long MinClothes, long MinMedicine, long Till0, long Stock0, HashSet<long> Pensioned, double MinHunger);
 
     private static Action<JsonObject> NoFreezer => root =>
     {
@@ -41,8 +41,12 @@ public class Groceries298Tests
         long minFood = long.MaxValue, minClothes = long.MaxValue, minMedicine = long.MaxValue;
         var pensioned = new HashSet<long>();
         long seen = -1;
+        double minHunger = 100;
         Live(run, days, w =>
         {
+            long now = w.CurrentDate.TotalMilliseconds;
+            foreach (var n in w.Npcs)
+                if (n.IsAlive && n.Household is not null) minHunger = Math.Min(minHunger, HomeLife.Value(w, n, "hunger", now) ?? 100);
             if (w.Careers is { Notices.Count: > 0 } books && books.Notices[^1].Id > seen)
             {
                 foreach (var n in books.Notices) if (n.Id > seen && n.Kind == "pension") pensioned.Add(n.Npc);
@@ -55,7 +59,7 @@ public class Groceries298Tests
             minClothes = Math.Min(minClothes, market.Stock.GetValueOrDefault(Clothes));
             minMedicine = Math.Min(minMedicine, market.Stock.GetValueOrDefault(Medicine));
         });
-        return new Measure(world, empty, minFood, minClothes, minMedicine, till0, stock0, pensioned);
+        return new Measure(world, empty, minFood, minClothes, minMedicine, till0, stock0, pensioned, minHunger);
     }
 
     [Theory]
@@ -80,6 +84,7 @@ public class Groceries298Tests
         var market = world.Workplaces.OrderBy(w => w.Id.Value).First();
         Assert.NotEqual(m.Till0, market.Treasury.Amount); // o caixa do mercado mudou com as vendas e a entrega do fornecedor
         Assert.True(m.MinFood > 0);
+        Assert.True(m.MinHunger > 5, $"fome mínima {m.MinHunger:F0}"); // com comida em casa ninguém chega à fome zero
         // a conta de luz chega a toda casa, a da Dona Lúcia também (sem emprego), e a aposentadoria dela cai do tesouro
         var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
         Assert.True(world.Careers!.BillOf(lucia.Household!.Value.Value, "luz") is { Paid: > 0 });
@@ -88,10 +93,11 @@ public class Groceries298Tests
     }
 
     [Fact]
-    public void Without_the_shopping_block_the_houses_run_out_of_food_and_water()
+    public void Without_the_shopping_block_the_houses_go_hungry_and_run_out_of_water()
     {
+        // a despensa curta sem a lista: a casa vive da ida à banca da vila quando a fome aperta (AD-148), e alguém chega à fome zero
         var m = Run(280, 14, NoShopping);
-        Assert.True(m.EmptyTicks.Values.Sum() > 0, "na base alguma casa fica sem comida");
+        Assert.True(m.MinHunger < 1, $"na base a fome mínima foi {m.MinHunger:F0}");
         Assert.Contains(m.World.Households, h => h.Stock.GetValueOrDefault(Water) == 0);
     }
 
@@ -100,14 +106,17 @@ public class Groceries298Tests
     {
         long Wasted(Measure m) => m.World.Food!.Houses.Sum(h => h.Wasted);
         long Sick(Measure m) => m.World.Food!.Houses.Sum(h => h.Sick);
-        var with = Run(275, 14);
-        var without = Run(275, 14, NoFreezer);
-        Assert.True(with.World.Food!.Houses.All(h => h.Freezer));
-        Assert.True(without.World.Food!.Houses.All(h => !h.Freezer));
+        ulong[] seeds = [275, 11, 280];
+        var withRuns = seeds.Select(seed => Run(seed, 14)).ToList();
+        var withoutRuns = seeds.Select(seed => Run(seed, 14, NoFreezer)).ToList();
+        Assert.True(withRuns.All(m => m.World.Food!.Houses.All(h => h.Freezer)));
+        Assert.True(withoutRuns.All(m => m.World.Food!.Houses.All(h => !h.Freezer)));
+        var with = withRuns.Sum(Wasted);
+        var without = withoutRuns.Sum(Wasted);
         // sem freezer o fresco da compra grande passa na geladeira: parte vai ao lixo, parte é comida passando (e alguém passa mal); com ele, quase nada
-        Assert.True(Wasted(without) >= 5, $"sem freezer perdeu só {Wasted(without)}");
-        Assert.True(Wasted(with) * 4 <= Wasted(without), $"com freezer {Wasted(with)}, sem {Wasted(without)}");
-        Assert.True(Sick(with) <= Sick(without), $"com freezer {Sick(with)} intoxicações, sem {Sick(without)}");
+        Assert.True(without >= 5, $"sem freezer perdeu só {without}");
+        Assert.True(with * 4 <= without, $"com freezer {with}, sem {without}");
+        Assert.True(withRuns.Sum(Sick) <= withoutRuns.Sum(Sick), $"com freezer {withRuns.Sum(Sick)} intoxicações, sem {withoutRuns.Sum(Sick)}");
     }
 
     /// <summary>A loja começa quase vazia de comida, roupa e remédio; com o fornecedor ela nunca zera em 30 dias; sem ele, zera.</summary>

@@ -113,8 +113,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>#286: a célula é o chão da casa de outra família, no mundo com visitas de verdade: o passeio não termina dentro da casa do vizinho (só a visita, pela campainha, entra).</summary>
     private static bool OthersDwelling(WorldState world, Npc npc, CellCoord cell)
     {
-        if (!DoorbellVisits(world) || LivingWorld.Simulation.Players.PlayerGround.At(world, cell) is not { } spot) return false;
-        long building = spot.Building.Id.Value;
+        if (!DoorbellVisits(world) || LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, cell) is not { } building) return false; // #324: só o id (o passo à toa pergunta por célula vizinha)
         foreach (var h in world.Households)
             if (h.Dwelling?.Value == building) return h.Id != npc.Household;
         return false;

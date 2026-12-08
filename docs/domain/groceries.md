@@ -45,13 +45,13 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 - Avisos (só na casa de quem o jogador conduz): `plan` com `goBig`, `goTopUp`, `stored`, `ordered`, `delivered`, `noBuy`; `pension`.
 
 ## Números (14 dias, sementes 275/11/280)
-| | idas por casa | comprado (unid./moedas) | jogado fora | intoxicações | casa sem comida (npc·passo) |
-|---|---|---|---|---|---|
-| base (`feat/gameplay-aaa`, despensa 400) | 0 | 0/0/0 | — | — | 0 (a despensa durava semanas) |
-| controle sem `Shopping` (despensa 10) | 0 | 237/230/226 pelo caminho da vila | 0/0/1 | 0 | 38 / 0 / 176; água 0 em 5 casas |
-| com compras | 3–6 (≈2/semana) | 258/290/278 (3 moedas) | 0/0/0 | 0/0/0 | 0 |
-| sem freezer | 2–5 | 288/297/292 | 9/1/9 | 1/1/0 | 0 |
-O mercado vende e recebe do fornecedor (300 → 322–335); a fome mais baixa (14, Rafael na 275) é igual à da base, com comida em casa.
+| | idas por casa | comprado (unid.) | jogado fora | intoxicações | fome mínima | água |
+|---|---|---|---|---|---|---|
+| base (`feat/gameplay-aaa`, despensa 400) | 0 | 0/0/0 | — | — | 14/26/34 | — |
+| controle sem `Shopping` (despensa curta) | 0 | 238/233/235 pela banca da vila | 0/0/1 | 0 | 0/0/0 | 0 em 5 casas |
+| com compras | 4–6 (≈2/semana) | 298/295/278 (3 moedas) | 0/1/0 | 0/0/0 | 14/26/34 | > 0 |
+| sem freezer | 2–5 | 298/297/292 | 4/0/9 | 0/1/0 | 14/26/34 | > 0 |
+O mercado vende e recebe do fornecedor (300 → 319–329); a fome mais baixa é igual à da base, sempre com comida em casa.
 
 ## Pendências
 - O botão "Sair" no cliente Godot (o contrato acima); a entrega e a ida aparecem só como aviso.

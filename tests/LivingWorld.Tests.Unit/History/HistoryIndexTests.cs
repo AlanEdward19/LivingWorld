@@ -81,6 +81,7 @@ public class HistoryIndexTests
         BaselineFixture.AssertMatches(BaselinesDir, "history-index", actual);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void History_index_digest_is_identical_across_two_separate_processes()
     {

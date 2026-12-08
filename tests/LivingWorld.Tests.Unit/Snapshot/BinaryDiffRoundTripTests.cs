@@ -68,6 +68,7 @@ public class BinaryDiffRoundTripTests
         Assert.True(IncrementalHasher.MatchesCanonical(restored));
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Chained_delta_round_trips_over_10_years_remain_byte_identical()
     {

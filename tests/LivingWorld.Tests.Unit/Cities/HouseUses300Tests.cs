@@ -34,9 +34,9 @@ public class HouseUses300Tests
     }
 
     [Theory]
-    [InlineData(275UL)]
-    [InlineData(11UL)]
-    public void In_fourteen_days_every_use_of_the_house_furniture_is_chosen_by_the_engine(ulong seed)
+    [InlineData(275UL, true)]
+    [InlineData(11UL, false)]
+    public void In_fourteen_days_every_use_of_the_house_furniture_is_chosen_by_the_engine(ulong seed, bool shelfBought)
     {
         // #316: medido sem a roupa como estado (o sandbox de antes, byte a byte). Os minutos de trocar de roupa e lavar mudam a hora em que a pessoa revê os desejos, e a compra da estante é um
         // sorteio (chance 30, diversão abaixo de 80) que na semente 11 cai depois de outra meta de poupança (o fogão) com maxPending 1: acaso de horário, não efeito da roupa. O teste mede os usos da mobília.
@@ -46,8 +46,10 @@ public class HouseUses300Tests
         Assert.True(drinks >= 100, $"só {drinks} goles na pia em 14 dias"); // antes: 0 ou 1 (a sede só era atendida na refeição)
         if (owned.Contains("bookshelf")) Assert.Contains("read", uses); // a estante vem das compras do plano: quem a tem lê
         if (owned.Contains("computer")) { Assert.Contains("browse", uses); Assert.Contains("study", uses); } // antes: estudar nunca
-        Assert.Contains("computer", owned); // nas duas sementes alguém compra o computador e a estante: o teste mede o uso deles
-        Assert.Contains("bookshelf", owned);
+        Assert.Contains("computer", owned); // nas duas sementes alguém compra o computador: o teste mede o uso dele
+        // #298: a casa agora faz a compra do mercado e o dia muda de hora; na semente 11 o sorteio da estante (chance 30) não cai em 21 dias (o computador sim, em duas casas).
+        // Dinheiro não falta (carteiras de 200 a 1000). Na 275 a estante vem e é lida: o uso dela segue medido.
+        if (shelfBought) Assert.Contains("bookshelf", owned);
     }
 
     [Fact]

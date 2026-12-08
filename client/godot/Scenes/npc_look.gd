@@ -36,6 +36,48 @@ const RESOURCE_PALETTE: Array[Color] = [Color("c8a25a"), Color("8a6a43"), Color(
 	Color("d8cfb8"), Color("5a7a9a")]
 
 
+## #316: a cor de cada tipo de roupa quando o motor não manda `outfit.color` (o catálogo de roupa a declara; isto é só o recuo).
+const WEAR_COLORS := {"home": Color("7fa7c9"), "work": Color("3d4f6b"), "uniform": Color("2f4a3a"), "out": Color("b5523f"),
+	"sleep": Color("c9b8e0"), "cold": Color("8a6a43")}
+const GRIME := Color("5b4a36") ## a sujeira puxa a cor para um pardo de terra (estilizado: sem textura, sem mancha por NPC)
+const DIRT_FULL := 150 ## `dirt` (0 limpa, 100 suja, cresce sem teto) em que a sujeira já pesa tudo o que pode pesar
+const WORN_FROM := 70 ## `condition` (100 nova) abaixo da qual a peça começa a desbotar
+
+
+## #316: sujeira e conservação em degraus de 10 (metade arredonda para longe do zero, como o observável do motor).
+static func outfit_step(value: Variant) -> int:
+	return int(roundf(float(value) / 10.0)) * 10
+
+
+## #316: a cor da peça vestida (`outfit` do motor: {kind, color?, dirt, condition}); sem cor, a do tipo; tipo desconhecido, a base (ofício ou traje).
+static func garment_color(outfit: Variant, base: Color) -> Color:
+	if not outfit is Dictionary:
+		return base
+	var hex: Variant = outfit.get("color")
+	if hex is String and hex != "" and Color.html_is_valid(hex):
+		return Color(hex)
+	return WEAR_COLORS.get(String(outfit.get("kind", "")), base)
+
+
+## #316: a roupa como está: suja puxa para o pardo e escurece; surrada (conservação baixa) desbota (menos saturada e mais clara). Sutil: no pior caso
+## a cor original ainda se reconhece. `dirt` e `condition` como o motor manda.
+static func worn_cloth(color: Color, dirt: int, condition: int) -> Color:
+	var grime := clampf(float(dirt) / DIRT_FULL, 0.0, 1.0)
+	var shabby := clampf(float(WORN_FROM - condition) / WORN_FROM, 0.0, 1.0)
+	var out := color.lerp(GRIME, 0.3 * grime).darkened(0.12 * grime)
+	if shabby > 0.0:
+		var grey := out.get_luminance()
+		out = out.lerp(Color(grey, grey, grey), 0.45 * shabby).lightened(0.08 * shabby)
+	return out
+
+
+## #316: o tecido sujo ou gasto brilha menos (mais áspero na luz).
+static func worn_roughness(dirt: int, condition: int) -> float:
+	var grime := clampf(float(dirt) / DIRT_FULL, 0.0, 1.0)
+	var shabby := clampf(float(WORN_FROM - condition) / WORN_FROM, 0.0, 1.0)
+	return minf(1.0, 0.85 + 0.1 * grime + 0.05 * shabby)
+
+
 ## Estágio de vida para o corpo: bebê, criança, adulto, idoso (o motor dá `lifeStage`; bebê é a idade < 3).
 static func body_stage(obs: Dictionary) -> String:
 	var age := int(obs.get("age", 30))

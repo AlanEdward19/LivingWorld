@@ -44,6 +44,7 @@ public sealed class AgriculturalYearTests
         Assert.True(ShareInBestTwoMonths(produced) > 0.8, string.Join(",", produced));
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Daily_crop_control_spreads_food_over_the_whole_year()
     {
@@ -72,6 +73,7 @@ public sealed class AgriculturalYearTests
         Assert.True(field.Barn > 0);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Skilled_farmers_sow_a_field_with_more_yield_potential_than_unskilled_ones()
     {
@@ -89,6 +91,7 @@ public sealed class AgriculturalYearTests
         Assert.True(PotentialPerSeed(100) > PotentialPerSeed(0));
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Reapers_take_part_of_the_harvest_home()
     {

@@ -436,6 +436,25 @@ public static class CareerWork
         job.AwayAppliedMs = to;
     }
 
+    /// <summary>#320: desde quando a pessoa trabalha sem pausa: a última pausa do turno (as do nível do cargo, ou as do <c>plainShift</c>) que já passou, ou o começo da ação. O esforço conta daí.</summary>
+    internal static long RestedAtMs(WorldState world, Npc npc, long nowMs)
+    {
+        long since = npc.ActionStartedAtMs;
+        if (CatalogOf(world) is not { } catalog) return since;
+        if (world.Careers?.JobOf(npc.Id.Value) is { } job)
+        {
+            if (job.ArriveMs <= 0 || Resolve(catalog, job) is not { Level.Breaks: { } breaks }) return since;
+            foreach (var pause in breaks)
+                if (job.ArriveMs + (long)(pause.AfterHours * WorldMillis.PerHour) is var at && at <= nowMs && at > since) since = at;
+            return since;
+        }
+
+        if (catalog.Plain is { } plain)
+            foreach (var pause in plain.Breaks)
+                if (npc.ActionStartedAtMs + (long)(pause.AfterHours * WorldMillis.PerHour) is var at && at <= nowMs && at > since) since = at;
+        return since;
+    }
+
     /// <summary>#279: o turno comum que acaba (ou recomeça) fora da hora cheia paga o pedaço que a hora cheia não viu: quem sai do <c>Work</c> às 17:30 recebe a última meia hora e as pausas que caíram nela (a hora cheia só paga quem ainda trabalha).</summary>
     public static void ClosePlain(WorldState world, Npc npc, long nowMs)
     {
@@ -525,6 +544,21 @@ public static class CareerWork
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"Voltou do trabalho. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         world.CareersChanged();
+    }
+
+    /// <summary>#322: passou mal no turno fora do mapa (vomitou): larga o trabalho agora e volta para casa. O empregador paga só as horas feitas (a volta usa o fim do trabalho de agora); quem ainda
+    /// ia a caminho dá meia-volta. Falso se a pessoa não está num turno fora do mapa que ainda corre.</summary>
+    public static bool LeaveSick(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: > 0 } job || nowMs >= job.WorkEndMs || Resolve(catalog, job) is not { Def.OnSite: false }) return false;
+        long commute = job.ReturnMs - job.WorkEndMs;
+        if (nowMs < job.ArriveMs) { commute = nowMs - job.DepartMs; job.ArriveMs = nowMs; } // ainda a caminho: volta o que andou
+        ApplyAway(world, npc, job, Resolve(catalog, job)!.Value.Level, nowMs, nowMs);
+        job.WorkEndMs = nowMs;
+        job.ReturnMs = nowMs + Math.Max(60_000L, commute);
+        ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}"); // o evento da volta antiga não bate mais com o livro e sai sem efeito
+        world.CareersChanged();
+        return true;
     }
 
     /// <summary>#316: o corpo sai de casa para uma ida fora do mapa (a loja de roupa): larga o que fazia (a conversa, o uso, a fila), sai pela porta da frente (a porta faz barulho) e fica à toa até a volta.</summary>
