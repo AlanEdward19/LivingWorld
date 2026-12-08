@@ -79,6 +79,7 @@ public class OptimizationEquivalenceTests
         }
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Rng_streams_do_not_grow_with_the_age_of_the_world()
     {
@@ -151,6 +152,7 @@ public class OptimizationEquivalenceTests
 
     // --- Índice de relações por NPC ---
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Relationship_targets_index_is_sorted_and_matches_the_relationships_dictionary()
     {
@@ -165,6 +167,7 @@ public class OptimizationEquivalenceTests
         AssertRelationshipIndexMatchesDictionary(world);
     }
 
+    [Trait("Speed", "Slow")]
     [Theory]
     [InlineData(1UL)]
     [InlineData(5UL)]

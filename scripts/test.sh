@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Testes. Uso: bash scripts/test.sh [--watch] [--filter <padrão>] [--all|--scenarios] [--project <unit|integration|longrunning>]
+# Testes. Uso: bash scripts/test.sh [--watch] [--fast] [--filter <padrão>] [--all|--scenarios] [--project <unit|integration|longrunning>]
 #
-# Padrão = laço rápido: LivingWorld.Tests.Unit sem `Category=Scenario` (~1 min, Release).
+# Padrão = o Unit do gate: LivingWorld.Tests.Unit sem `Category=Scenario` (~2 min em 4 núcleos, Release).
+#   --fast        laço do dia a dia: tira também os testes `Speed=Slow` (os ~45 de 2 s ou mais; ~1 min). O verify.sh roda todos.
 #   --scenarios   só os testes pesados (multi-seed / vários anos / processos separados)
 #   --all         rápidos + pesados
 #   --project     integration (host/DB/e2e) ou longrunning (100 anos, golden hashes) — sempre pesados
@@ -14,14 +15,20 @@ export LW_BLOCK_EGRESS=1 # LLM-14: o gate nunca sai para a rede (LivingWorld.AI.
 # gen0 de 64 MB: a simulação aloca muito e o padrão coleta cedo demais; medido ~10% menos CPU num lote de 200 vilas-ano.
 # Só o coletor muda (nunca o resultado: hashes e goldens continuam os mesmos). Quem já definiu a variável manda.
 export DOTNET_GCgen0size="${DOTNET_GCgen0size:-0x4000000}"
+# #330: sem a espera de "partida quieta" do JIT em camadas. O runtime adia a promoção do código quente (camada 0, sem
+# otimização) enquanto houver método novo sendo compilado, e numa suíte de 5 mil testes sempre há: a simulação rodava sem
+# otimização por minutos (14 dias do sandbox: 4–5 s cedo na suíte, 0,4 s no fim). Só muda quando o JIT otimiza, nunca o
+# resultado (hashes e goldens iguais). Medido no Unit do gate: 187 s → 155 s, CPU 684 s → 553 s. Quem já definiu manda.
+export DOTNET_TC_CallCountingDelayMs="${DOTNET_TC_CallCountingDelayMs:-0}"
 cd "$(dirname "$0")/.."
 [ -f LivingWorld.sln ] || { echo "LivingWorld.sln não existe — rode a Fase 0 do ROADMAP.md" >&2; exit 1; }
 
-WATCH=0; FILTER=""; MODE="fast"; PROJECT="unit"; HEAVY=0; NOBUILD=0; NOCENTURY=0
+WATCH=0; QUICK=0; FILTER=""; MODE="fast"; PROJECT="unit"; HEAVY=0; NOBUILD=0; NOCENTURY=0
 while [ $# -gt 0 ]; do case "$1" in
   --watch) WATCH=1;;
   --filter) FILTER="${2:?--filter exige um padrão}"; shift;;
   --all) MODE="all";;
+  --fast) QUICK=1;;
   --scenarios) MODE="scenarios";;
   --heavy) HEAVY=1;;
   --no-century) NOCENTURY=1;;
@@ -52,6 +59,9 @@ case "$FILTER" in *MeasureHarness*|*BrainExperiment*|*Report*) ;; *)
     if [ -n "$TRAIT" ]; then TRAIT="($TRAIT)&Category!=Report"; else TRAIT='Category!=Report'; fi
   fi;;
 esac
+if [ "$QUICK" = 1 ]; then
+  if [ -n "$TRAIT" ]; then TRAIT="($TRAIT)&Speed!=Slow"; else TRAIT='Speed!=Slow'; fi
+fi
 if [ "$NOCENTURY" = 1 ]; then
   if [ -n "$TRAIT" ]; then TRAIT="($TRAIT)&Category!=Century"; else TRAIT='Category!=Century'; fi
 fi

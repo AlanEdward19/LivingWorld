@@ -335,6 +335,7 @@ public class PersonalCarryTests
 
     /// <summary>AD-149 (backlog 05 item 12b): a casa com um oco na mão que ainda tem a compra cortada melhora o recipiente até
     /// prendê-lo ao corpo. Antes parava no primeiro que servia e nenhuma das 20 seeds chegou a uma peça com tira.</summary>
+    [Trait("Speed", "Slow")]
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
