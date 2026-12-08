@@ -1649,8 +1649,13 @@
    "bed": {"line": 16, "darkPts": 4, "chronoPts": 10, "spousePts": 8, "habitPts": 14, "habitRampMin": 90, "customPts": 14, "custom": {"hour": 23, "spanMin": 150}, "needMarginMin": 30, "prepMin": 60, "neverAbove": 72, "awakePts": 25, "awakeFromMin": 900, "awakeRampMin": 240},
    "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50, "vomit": 50},
      "social": {"chat": 50, "joke": 56, "complain": 56, "argue": 68, "compliment": 46, "apologize": 46, "tv-together": 55, "eat-together": 48},
-     "events": {"doorbell": {"db": 62, "name": "Campainha"}, "alarm": {"db": 50, "name": "Despertador"}, "door": {"db": 54, "name": "Porta"}, "car": {"db": 66, "name": "Carro"}},
-     "continuous": ["watch", "shower", "bath", "wash", "tv-together"], "bands": 3}
+     "events": {"doorbell": {"db": 62, "name": "Campainha"}, "alarm": {"db": 50, "name": "Despertador"}, "door": {"db": 54, "name": "Porta"}, "car": {"db": 66, "name": "Carro"}, "knock": {"db": 50, "name": "Batida na porta"}, "call": {"db": 56, "name": "Chamado na porta"}},
+     "continuous": ["watch", "shower", "bath", "wash", "tv-together"], "bands": 3,
+     "footsteps": {"db": 28, "nightDb": -4, "hurryDb": 4, "weightDb": 3, "stairDb": 6, "floors": {"wood": 4, "stone": 0}, "name": "Passos"}},
+   "doors": {"openShare": 0.15, "inner": {"start": "open"},
+     "privacy": {"uses": ["shower", "bath", "toilet", "vomit"], "lock": true},
+     "bedroom": {"closeIfAwake": true, "closeIfMate": true, "coldBelowC": 14, "hotAboveC": 26, "shutForNoise": true},
+     "front": {"start": "closed", "lockAtNight": true, "lockWhenEmpty": true, "airAboveC": 27, "checkMin": 30}}
   },
   "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
@@ -1684,6 +1689,7 @@
    "bought": "{who} comprou {item}: {reason}",
    "noiseWoke": "{who} acordou com o barulho de {by}: {use}.",
    "noiseWokeAnon": "{who} acordou com um barulho: {use}.",
+   "knocked": "{who} bateu na porta: {by} está lá dentro.",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",
    "nowhere": "{who} não achou onde pôr {item}: ficou no depósito.",

@@ -117,6 +117,10 @@ public static class HomePlan
     /// <summary>O dia do calendário em que a janela abre: a chave de "já almocei hoje" (e a que o cônjuge compara para comer junto).</summary>
     public static long WindowDay(WorldState world, (long From, long To) window) => window.From / DayMs(world);
 
+    /// <summary>A janela de hoje do hábito <paramref name="habitId"/> para a pessoa (para os testes); nula sem plano ou sem o hábito.</summary>
+    internal static (long From, long To)? WindowOf(WorldState world, Npc npc, string habitId, long nowMs) =>
+        Of(world) is { } plan && plan.Habits.FirstOrDefault(h => h.Id == habitId) is { } habit ? Windows(world, npc, plan, nowMs)[HabitIndex(plan, habit)] : null;
+
     private static int HabitIndex(NeedPlan plan, PlanHabit habit)
     {
         for (int i = 0; i < plan.Habits.Count; i++)
@@ -258,7 +262,7 @@ public static class HomePlan
             if (mate is not null)
             {
                 if (habit.Together > 0 && world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, plan.TogetherWindowMin))) line += habit.Together; // comer junto
-                else if (habit.WaitMin > 0 && !DoneOn(world, mate.Id.Value, habit.Id, day) && WaitingUntil(world, mate, plan, habit, day, nowMs, npc) is > 0 and var until) return new HabitView(true, line, until); // esperar o outro
+                else if (habit.WaitMin > 0 && !DoneOn(world, mate.Id.Value, habit.Id, day) && WaitingUntil(world, mate, plan, habit, day, nowMs, npc, window.From) is > 0 and var until) return new HabitView(true, line, until); // esperar o outro
             }
         }
 
@@ -314,12 +318,29 @@ public static class HomePlan
     private static Npc? MateAtHome(WorldState world, Npc npc) =>
         npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep && CriticalNeeds.AtHomeNow(world, mate) ? mate : null;
 
-    /// <summary>A pessoa espera o cônjuge: a janela dele do mesmo hábito abre daqui a no máximo <c>WaitMin</c> minutos e ela ainda não tem fome de verdade (acima da linha de procura). Devolve o instante em que a janela dele abre, ou 0 se não espera.</summary>
-    private static long WaitingUntil(WorldState world, Npc mate, NeedPlan plan, PlanHabit habit, long day, long nowMs, Npc me)
+    /// <summary>A pessoa espera o cônjuge: a janela dele do mesmo hábito abre daqui a no máximo <c>WaitMin</c> minutos, ou ele está num uso que acaba nesse prazo (o banho de porta trancada, a lavagem: #325; só até <c>WaitMin</c> depois de a janela dela abrir, não se ele já come ou adia num passatempo e não se um sintoma impede um dos dois de comer), e ela ainda não tem fome de verdade (acima da linha de procura). Devolve o instante até o qual espera, ou 0 se não espera.</summary>
+    private static long WaitingUntil(WorldState world, Npc mate, NeedPlan plan, PlanHabit habit, long day, long nowMs, Npc me, long myFrom)
     {
         long mateFrom = Windows(world, mate, plan, nowMs)[HabitIndex(plan, habit)].From;
-        if (mateFrom <= nowMs || mateFrom - nowMs > Min(habit.WaitMin)) return 0;
-        return (HomeLife.Value(world, me, habit.Need, nowMs) ?? 100) >= SeekLineOf(world, habit.Need) ? mateFrom : 0;
+        long until = mateFrom > nowMs && mateFrom - nowMs <= Min(habit.WaitMin) ? mateFrom : 0;
+        if (nowMs - myFrom < Min(habit.WaitMin) && mate.BodyTask is { Action: ObjectUsage.Action, Doing: true, UntilMs: var busy } task && busy > nowMs && busy - nowMs <= Min(habit.WaitMin) && !Postponing(world, plan, task, mateFrom, habit.Need)
+            && BodySymptoms.Refusing(world, me, habit.Need, nowMs) is null && BodySymptoms.Refusing(world, mate, habit.Need, nowMs) is null) until = Math.Max(until, busy); // #325: o outro está num uso que acaba logo (o banho de porta trancada, a máquina de lavar): espera ele sair para comer junto; se um sintoma impede um dos dois de comer (a náusea), ninguém espera
+        if (until == 0) return 0;
+        return (HomeLife.Value(world, me, habit.Need, nowMs) ?? 100) >= SeekLineOf(world, habit.Need) ? until : 0;
+    }
+
+    /// <summary>#325: não vale esperar o uso do outro: ele já está comendo (junta-se a ele), ou está num passatempo do plano (a TV, o sofá; não o banho de porta trancada) que começou já com a janela dele da refeição aberta:
+    /// ele também estava adiando a refeição, e esperar por ele fazia os dois se esperarem um ao outro até a fome apertar.</summary>
+    private static bool Postponing(WorldState world, NeedPlan plan, BodyTask task, long mateFrom, string need)
+    {
+        if (task.Use is not { } use) return false;
+        if (ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true, Value: { } target })
+            foreach (var effect in target.Use.Effects)
+                if (effect.Need == need && effect.PerHour > 0) return true; // já está comendo: junta-se a ele, não espera
+        if (task.StartedAtMs < mateFrom || plan.Pastimes is not { } pastimes || Doors.Rules(world)?.PrivateUses.Contains(use) == true) return false;
+        foreach (var item in pastimes.Items)
+            if (item.Use == use) return true;
+        return false;
     }
 
     private static double SeekLineOf(WorldState world, string need) => CriticalNeeds.RulesOf(world)?.Seek is { } s && s.TryGetValue(need, out var line) ? line : 0;
@@ -691,6 +712,9 @@ public static class HomePlan
     /// <summary>#281 (17d): o aviso de quem o barulho acordou (dado <c>texts.noiseWoke</c>); nulo sem o texto.</summary>
     public static string? SaidNoise(WorldState world, Npc npc, string use, string? by = null) =>
         Of(world) is { } plan ? Phrase(plan, by is null ? "noiseWokeAnon" : "noiseWoke", who: npc.GivenName, use: use, by: by) : null; // playtest 15: o aviso diz DE QUEM foi o barulho (a Marina "acordou com o barulho: Lavar a louça" sem saber que era o Rafael)
+
+    /// <summary>#325: o aviso da batida na porta trancada (dado <c>texts.knocked</c>: <c>{who}</c> bateu, <c>{by}</c> está lá dentro); nulo sem o texto.</summary>
+    public static string? SaidKnock(WorldState world, Npc who, Npc inside) => Of(world) is { } plan ? Phrase(plan, "knocked", who: who.GivenName, by: inside.GivenName) : null;
 
     /// <summary>#279 (P1.3, P1-a): terminou de procurar vaga por passatempo (<paramref name="auto"/>: o corpo estava no jornal por vontade própria, não por ordem do jogador): quem decide sozinho se candidata, pelo mesmo caminho do jogador
     /// (<see cref="CareerWork.Pursue"/>: a vaga que mais lhe convém, a ida ao empregador e o horário dele). Leitura mandada pelo jogador só lista as vagas.</summary>

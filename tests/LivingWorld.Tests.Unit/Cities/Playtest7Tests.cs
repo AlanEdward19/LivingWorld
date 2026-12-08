@@ -386,13 +386,22 @@ public class Playtest7Tests
     public void In_three_days_even_a_passive_couple_closes_wishes_and_reaches_the_first_milestone_of_the_aspiration()
     {
         var (world, clock, _, marina, rafael) = Playing(startHour: 7);
-        for (int i = 0; i < 72 * 3600 * 4; i++) clock.Tick(world, Fine);
+        // #325: o marco entra em Recent, que guarda só os 8 últimos cumprimentos; quem cumpre muitos desejos depois do marco o empurra para fora
+        // da lista antes do fim (semente 270 com as portas: Rafael chega a 170 pontos, os três marcos). Por isso o marco é visto a cada minuto de mundo.
+        var reached = new HashSet<long>();
+        for (int i = 0; i < 72 * 3600 * 4; i++)
+        {
+            clock.Tick(world, Fine);
+            if (i % 240 != 0) continue;
+            foreach (var npc in new[] { marina, rafael })
+                if (MoodMechanic.ViewOf(world, npc, Now(world)) is { } seen && seen.Recent.Any(r => r.Milestone)) reached.Add(npc.Id.Value);
+        }
 
         foreach (var npc in new[] { marina, rafael })
         {
             var view = MoodMechanic.ViewOf(world, npc, Now(world))!;
             Assert.True(view.Done >= 2, $"{npc.Name} cumpriu desejos ({view.Done})");
-            Assert.Contains(view.Recent, r => r.Milestone); // o primeiro marco da aspiração, dado em moods.json
+            Assert.Contains(npc.Id.Value, reached); // o primeiro marco da aspiração, dado em moods.json
         }
     }
 }
