@@ -21,9 +21,12 @@ public static class Fainting
     public const string FaintAction = "faint";
     public const string AidAction = "aid";
 
+    /// <summary>#322: vomitando longe do vaso (na rua, no posto, na visita): o corpo para onde está por <c>vomit.outMin</c> minutos.</summary>
+    public const string RetchAction = "retch";
+
     public static bool Down(Npc npc) => npc.BodyTask is { Action: FaintAction };
 
-    public static bool Holds(Npc npc) => npc.BodyTask is { Action: FaintAction or AidAction };
+    public static bool Holds(Npc npc) => npc.BodyTask is { Action: FaintAction or AidAction or RetchAction };
 
     /// <summary>A nota de risco (0–100): a soma dos sintomas pelo peso do dado.</summary>
     public static double Score(WorldState world, Npc npc, long ms) =>
@@ -75,15 +78,11 @@ public static class Fainting
 
         long aidUntil = until + faint.AidMin * 60_000L;
         if (PlayerGround.InsideBuilding(world, npc) is not { } building) return; // na rua ninguém da casa vê
+        SymptomCauses.Witness(world, ctx, npc, building, now); // #320: o susto de quem viu cair
         foreach (var other in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).ToList())
         {
-            if (other.Id == npc.Id || !other.IsAlive || !CanFall(world, other) || PlayerGround.InsideBuilding(world, other) != building || !PlayerGround.SameLevel(other, npc)) continue;
-            if (other.ControllerId is not null && !CriticalNeeds.FreeBody(world, other)) continue; // a ordem do jogador vence: ele vê o aviso e decide
-            Drop(world, ctx, other, now);
-            SocialInteractions.PlaceBeside(world, other, npc);
-            other.SetBodyTask(new BodyTask(AidAction, now, aidUntil) { Partner = npc.Id.Value });
-            other.Step(aidUntil, 0, now);
-            ctx.ScheduleEventAtMs(aidUntil, BodyTaskSystem.SystemName, $"{other.Id.Value}|{now}|fh");
+            if (other.Id == npc.Id || !CallingHelp.CanHelp(world, other) || PlayerGround.InsideBuilding(world, other) != building || !PlayerGround.SameLevel(other, npc)) continue; // #320: o vizinho em visita também acode
+            CallingHelp.Come(world, ctx, other, npc, now, aidUntil);
             Tell(world, npc, now, "aided", faint.Texts?.GetValueOrDefault("aided"), other);
         }
     }
@@ -114,13 +113,15 @@ public static class Fainting
             if (npc.Symptoms is { } state && state.Faints.Count >= faint.RepeatCount) Tell(world, npc, now, "fainted-again", faint.Texts?.GetValueOrDefault("again"), null);
         }
 
+        CallingHelp.AfterFaint(world, ctx, npc, now); // #320: grave, quem acudiu liga para o posto
+
         PlayerCommands.WakeNow(world, npc);
     }
 
-    /// <summary>O evento do fim do socorro: quem acudiu volta à vida dele.</summary>
+    /// <summary>O evento do fim do socorro: quem acudiu volta à vida dele (#322: e quem vomitou na rua volta a decidir — doente, para casa).</summary>
     public static void Release(WorldState world, TickContext ctx, Npc npc, long started)
     {
-        if (npc.BodyTask is not { Action: AidAction } task || task.StartedAtMs != started) return;
+        if (npc.BodyTask is not { Action: AidAction or RetchAction } task || task.StartedAtMs != started) return;
         long now = world.CurrentDate.TotalMilliseconds;
         npc.SetBodyTask(null);
         npc.Step(now, 0, now);
@@ -130,7 +131,8 @@ public static class Fainting
     /// <summary>A leitura do corpo caído ou de quem acode, para o cliente; nula fora disso.</summary>
     public static BodyView? ViewOf(WorldState world, Npc npc)
     {
-        if (npc.BodyTask is not { Action: FaintAction or AidAction } task) return null;
+        if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return null;
+        if (task.Action == RetchAction) return new BodyView("retching", BodySymptoms.RulesOf(world)?.Vomit?.Texts?.GetValueOrDefault("label") ?? "Vomitando", "retch", null);
         var faint = BodySymptoms.RulesOf(world)?.Faint;
         string state = task.Action == FaintAction ? "fainted" : "aiding";
         string label = faint?.Labels?.GetValueOrDefault(state) ?? (task.Action == FaintAction ? "Desmaiado" : "Acudindo");
