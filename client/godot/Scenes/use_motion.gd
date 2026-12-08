@@ -48,25 +48,8 @@ const MOTIONS := {
 	"fallen": {"base": LIE, "floor": true, "out": true}, # #320: desmaiado no chão onde estava (não é dormir: sem cama, sem "z", largado)
 	"kneel": {"base": KNEEL, "recline": -0.8}, # #320: ajoelhado ao lado de quem caiu, inclinado sobre ele
 	"dress": {"base": STAND, "recline": -0.04}, # #316: trocando de roupa diante do guarda-roupa
-	"vomit": {"base": KNEEL, "recline": -0.95, "front_m": 0.5, "turn": 180.0}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado
+	"vomit": {"base": KNEEL, "recline": -0.95}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado (o lugar e o giro são do dado do uso)
 }
-## #322: usos do catálogo que o cliente desenha com pose própria, mais legível que a declarada (o vômito declara `toilet`, sentar no vaso; o
-## documento do contrato deixa o cliente desenhar debruçado sobre ele). Só a figura muda: o lugar, a duração e o efeito são do motor.
-const USE_POSES := {"vomit": "vomit"}
-
-
-## A pose própria do cliente para o uso `use_id` do catálogo ("" = a declarada pelo catálogo vale).
-static func for_use(use_id: String) -> String:
-	return String(USE_POSES.get(use_id, ""))
-
-
-## #322: quanto o corpo sai do lugar do uso para a frente (metros) e quanto se vira (graus) nesta pose: o vômito ajoelha diante do vaso, de frente para
-## ele, não sentado nele. [0, 0] nas outras.
-static func placement(name: String) -> Vector2:
-	var spec: Dictionary = MOTIONS.get(name, {})
-	if String(spec.get("base", "")) == TUB:
-		return Vector2.ZERO # a banheira leva o corpo para dentro na própria pose
-	return Vector2(float(spec.get("front_m", 0.0)), float(spec.get("turn", 0.0)))
 
 
 static func has(name: String) -> bool:

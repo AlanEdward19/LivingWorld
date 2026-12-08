@@ -60,7 +60,11 @@ de suja. A máquina é `model.kind: "washer"` (o cliente sem modelo desenha a ca
 O cliente pinta a camisa da figura com a cor da peça (recuo por `kind`), puxa para o pardo com a sujeira e desbota com a
 conservação baixa (sutil); pijama sem chapéu; pose `dress` no guarda-roupa; modelos do guarda-roupa e da máquina (espuma no
 visor enquanto lava). A ficha traz `outfit` ("Veste: roupa de casa · suja"); no sandbox (a casa desenhada na rua, sem
-ocupantes) a figura do corpo e de quem mora com ele se veste pela ficha que o HUD já lê. O varal não é projetado: o cliente não o desenha.
+ocupantes) a figura do corpo e de quem mora com ele se veste pela ficha que o HUD já lê. Na rua, `NpcObservable.outfit`
+(a mesma forma, sujeira e conservação em degraus de 10 para o delta não andar a cada minuto; o cliente arredonda igual).
+Varal: a ficha de qualquer morador traz `clothesline` = `[{owner, kind, name, color?, readyMs}]`, as peças da casa que
+ainda secam (a lavada na chuva já tem a hora × `rainFactor`; a que secou conta como guardada e sai). O cliente desenha um
+varal de chão ao lado da máquina (sem ela, da pia ou do chuveiro) com as peças na cor de cada uma até `readyMs`.
 
 ## Crianças
 A criança tem guarda-roupa como o adulto; quem compra é o adulto da casa (`boughtFor`/`orderedFor`).

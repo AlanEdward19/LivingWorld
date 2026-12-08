@@ -233,14 +233,16 @@ func _load_world_info() -> void:
 # --- relógio, eventos, nomes -----------------------------------------------
 
 ## #322: a comida da casa aberta, pela ficha de quem mora nela (`householdBuildingId` igual ao prédio do interior): o prato estragado, o lixo e a
-## geladeira apagada. A ficha de quem mora em outra casa não mexe na que está aberta.
+## geladeira apagada; #316: o varal com as peças que secam. A ficha de quem mora em outra casa não mexe na que está aberta.
 func note_home_food(sheet: Dictionary) -> void:
-	if stage == null or not stage.active or not sheet.get("career") is Dictionary:
+	if stage == null or not stage.active:
 		return
 	var home: Variant = Store.id_of(sheet.get("householdBuildingId"))
 	if home == null or int(home) != int(store.interior.get("building", -2)):
 		return
-	stage.interior_view.set_food(sheet.career.get("food"), sheet.career.get("notices"), world_ms)
+	stage.interior_view.set_clothesline(sheet.get("clothesline"), world_ms) # #316: o varal da casa (as peças que ainda secam)
+	if sheet.get("career") is Dictionary:
+		stage.interior_view.set_food(sheet.career.get("food"), sheet.career.get("notices"), world_ms)
 
 
 func _on_clock_status(status: Dictionary) -> void:

@@ -15,6 +15,10 @@ const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const CareerPanel := preload("res://Scenes/career_panel.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
+const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
+const Obs := preload("res://tests/observable_fixtures.gd")
+const WorldStore := preload("res://Store/world_store.gd")
+const NpcRenderer := preload("res://Scenes/render/npc_renderer.gd")
 
 const IDLE := 5
 const HOUR := 3600000.0
@@ -152,13 +156,23 @@ func test_vomiting_kneels_in_front_of_the_toilet_facing_it_and_medicine_drinks_a
 	var seat_yaw: float = actor.rotation.y
 	view.set_occupants([_occupant(7, null, "toilet", "vomit")])
 	_settle(actor)
-	eq(actor.pose, "vomit", "o vômito tem pose própria (o catálogo declara sentar no vaso)")
+	eq(actor.pose, "vomit", "o vômito tem pose própria, declarada pelo dado do uso")
 	check(absf(wrapf(actor.rotation.y - seat_yaw - PI, -PI, PI)) < 0.05, "de frente para o vaso")
 	var ahead := Vector3(sin(seat_yaw), 0, cos(seat_yaw))
 	check((actor.position - seat).dot(ahead) > Grid.units(0.3), "ajoelhado diante do vaso, não sentado nele")
 	check(absf(actor._rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, "de joelhos (%.3f)" % actor._rig._pelvis.position.y)
 	check(actor._body.rotation.x > 0.7, "debruçado sobre o vaso")
 	view.free()
+	# o corpo do jogador: o motor manda a pose do uso (`busy.pose`) e o lugar; o cliente só desenha
+	eq(UseMotion.for_kind("use:vomit"), "vomit", "o uso vomit do corpo conduzido também ajoelha")
+	var body := NpcActor.new()
+	tree.root.add_child(body)
+	body.setup(5, Vector2i.ZERO, IDLE, ActionLabels.new())
+	body.set_detail(true)
+	body.set_use_motion(UseMotion.for_kind("use:vomit"))
+	_settle(body)
+	check(absf(body._rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, "o corpo do jogador de joelhos (%.3f)" % body._rig._pelvis.position.y)
+	body.free()
 	var sink := _view([[home.sink, Vector2i(2, 2)]], [_occupant(8, null, "sink", "medicine")])
 	var taker = sink.occupant_nodes[8]
 	_settle(taker)
@@ -246,3 +260,64 @@ func test_the_food_state_is_read_from_the_engine_view_and_nothing_without_it() -
 	var state := HomeFoodMarks.state_of({"items": [{"spoiled": 1, "passing": 0}], "account": {"storage": "room"}}, [], 1.0)
 	eq([state.spoiled, state.fridge_off, state.trash, state.known], [1, true, false, true], "o estado lido do motor")
 	eq(HomeFoodMarks.state_of(null, null, 0.0).known, false, "sem `food` (mundo sem o bloco): nada a desenhar")
+
+
+## #316: quem está na rua (fora da casa em foco) se veste pelo `outfit` do observável, como os de dentro; o delta que não traz o observável não muda nada.
+func test_the_street_figure_wears_the_outfit_of_the_observable_like_the_ones_inside() -> void:
+	var city: Dictionary = Obs.city()
+	var living: Dictionary = city.payload.livingState
+	living.npcs[0].observable["outfit"] = _outfit("out", "b5523f", 120, 40)
+	var store := WorldStore.new()
+	store.apply_snapshot(city)
+	var renderer := NpcRenderer.new()
+	renderer.store = store
+	renderer.labels = ActionLabels.new()
+	renderer.catalog = AssetCatalog.load_default()
+	renderer.rebuild()
+	var ana = null
+	var beto = null
+	for id in renderer.nodes:
+		if String(store.npcs[id].obs.get("name", "")) == "Ana":
+			ana = renderer.nodes[id]
+		else:
+			beto = renderer.nodes[id]
+	check(ana != null and beto != null, "os dois na rua")
+	eq(ana.worn.get("kind"), "out", "a roupa de sair do observável")
+	eq(ana._shirt.albedo_color, NpcLook.worn_cloth(Color("b5523f"), 120, 40), "pintada como a de dentro: a cor do dado, suja e gasta")
+	eq(beto.worn, {}, "sem roupa no observável (mundo sem o catálogo): a camisa de sempre")
+	eq(NpcLook.outfit_step(45), 50, "degraus de 10 como o motor (metade para cima)")
+	eq(NpcLook.outfit_step(44), 40, "abaixo da metade, para baixo")
+	renderer.free()
+
+
+## #316: o varal da casa pela ficha — as peças que ainda secam, na cor de cada uma, ao lado da máquina; a que secou sai na hora do mundo.
+func test_the_clothesline_hangs_what_the_engine_says_is_still_drying_next_to_the_washer() -> void:
+	var clothes := _descriptors("clothes")
+	var home := _descriptors("home-life")
+	var view := _view([[clothes.washer, Vector2i(4, 1)], [home.sink, Vector2i(1, 1)]], [])
+	view.set_clothesline(null, 10.0 * HOUR)
+	eq(view.clothesline_shown(), 0, "nada secando: sem varal")
+	check(view._line_rack == null, "nem cria o nó")
+	var line := [{"owner": 1, "kind": "work", "name": "Roupa de trabalho", "color": "3d4f6b", "readyMs": 13.0 * HOUR},
+		{"owner": 2, "kind": "sleep", "name": "Pijama", "color": "c9b8e0", "readyMs": 16.0 * HOUR}]
+	view.set_clothesline(line, 10.0 * HOUR)
+	eq(view.clothesline_shown(), 2, "as duas peças no varal")
+	check(view._line_rack.get_parent() == view._kind_nodes.washer, "ao lado da máquina")
+	var cloths: Array = view._line_rack.get_meta("cloths")
+	eq((cloths[0].material_override as StandardMaterial3D).albedo_color, Color("3d4f6b"), "na cor da peça")
+	view.set_clothesline(line, 14.0 * HOUR)
+	eq(view.clothesline_shown(), 1, "a roupa de trabalho secou às 13 h: só o pijama (a chuva pôs a hora dele mais longe)")
+	var nodes_before := view.get_tree().get_node_count()
+	view.set_clothesline(line, 14.5 * HOUR)
+	eq(view.get_tree().get_node_count(), nodes_before, "o mesmo varal não cria nada")
+	view.set_clothesline(line, 17.0 * HOUR)
+	eq(view.clothesline_shown(), 0, "tudo seco: o varal recolhido")
+	view.free()
+	var tight := _view([[clothes.washer, Vector2i(4, 1)], [home.sink, Vector2i(3, 1)], [home.fridge, Vector2i(5, 1)]], [])
+	tight.set_clothesline(line, 10.0 * HOUR)
+	var rack_box: AABB = tight._line_rack.global_transform * FurnitureModels.node_bounds(tight._line_rack)
+	for kind in ["sink", "fridge", "washer"]:
+		var piece: Node3D = tight._kind_nodes[kind]
+		var own: AABB = piece.get_meta("food_bounds") if piece.has_meta("food_bounds") else FurnitureModels.node_bounds(piece) # a caixa da peça sem o varal (que vira filho dela)
+		check(not (piece.global_transform * own).grow(-0.01).intersects(rack_box), "o varal não atravessa %s (vai ao lugar livre)" % kind)
+	tight.free()

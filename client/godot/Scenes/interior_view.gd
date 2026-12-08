@@ -18,6 +18,7 @@ const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
+const ClotheslineRack := preload("res://Scenes/render/clothesline_rack.gd")
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
 const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
 const BASEBOARD := Color("5e4630")
@@ -82,6 +83,8 @@ var _fx: Array = [] ## #306: os efeitos de uso das peças (vapor, fumaça, tela)
 var _piece_nodes: Dictionary = {} ## #306: índice da peça na mobília do motor -> nó desenhado (onde sai a partícula de fim de uso)
 var _kind_nodes: Dictionary = {} ## #322: `model.kind` -> a primeira peça desse tipo (mesa, pia, geladeira): onde a comida estragada e o lixo aparecem
 var _food_state: Dictionary = {} ## #322: o último estado da comida aplicado (só refaz quando muda)
+var _line_colors: Array = [] ## #316: as cores das peças no varal agora (só refaz quando muda)
+var _line_rack: Node3D = null ## #316: o varal de chão (nasce uma vez por casa)
 var _food_nodes: Dictionary = {} ## #322: o prato, o saco de lixo, o LED e a poça da geladeira (nascem uma vez por casa)
 var _in_use: Dictionary = {} ## #306: índice da peça -> uso em curso, como o motor disse por último (`inUse`)
 var _in_use_key := "" ## a última lista aplicada (só refaz quando muda)
@@ -867,6 +870,8 @@ func _clear() -> void:
 	_kind_nodes.clear()
 	_food_state = {}
 	_food_nodes = {}
+	_line_colors = []
+	_line_rack = null
 	_in_use.clear()
 	_in_use_key = ""
 	_in_use_raw = null
@@ -1246,6 +1251,36 @@ func set_food(food: Variant, notices: Variant, now_ms: float) -> void:
 	_food_nodes = HomeFoodMarks.apply(state, _kind_nodes, _food_nodes)
 
 
+## #316: o varal da casa que o motor diz (`clothesline` da ficha de um morador desta casa: as peças que ainda secam e a hora de cada uma) na hora do mundo
+## `now_ms`. Chamado quando a ficha é relida e a cada passada do relógio; o mesmo varal não refaz nada.
+func set_clothesline(line: Variant, now_ms: float) -> void:
+	var colors := ClotheslineRack.state_of(line, now_ms)
+	if colors == _line_colors and (_line_rack != null or colors.is_empty()):
+		return
+	_line_colors = colors
+	_line_rack = ClotheslineRack.apply(colors, _kind_nodes, _line_rack, _rack_blockers() if _line_rack == null and not colors.is_empty() else [])
+
+
+## #316: o que o varal não pode atravessar ao nascer (uma vez por casa): as paredes e os móveis desenhados, em caixas globais.
+func _rack_blockers() -> Array:
+	var out: Array = []
+	for wall in _walls:
+		var node: Node3D = wall.node
+		if is_instance_valid(node):
+			out.append(node.global_transform * (wall.mesh as Mesh).get_aabb())
+	for piece in _piece_nodes.values():
+		if is_instance_valid(piece):
+			out.append((piece as Node3D).global_transform * FurnitureModels.node_bounds(piece))
+	return out
+
+
+## #316: quantas peças estão penduradas no varal agora (testável).
+func clothesline_shown() -> int:
+	if _line_rack == null or not is_instance_valid(_line_rack) or not _line_rack.visible:
+		return 0
+	return (_line_rack.get_meta("cloths") as Array).filter(func(c): return c.visible).size()
+
+
 ## #322: o que está desenhado da comida agora (testável).
 func food_marks() -> Dictionary:
 	var out := {}
@@ -1464,20 +1499,11 @@ func _catalog_use_point(object_id: String, use_id: String, action: int = -1) -> 
 		if String(use.id) == use_id:
 			var slot: Array = use.get("slot", [0.0, 0.0])
 			var pose_name := UseMotion.resolve(String(use.get("pose", "")), String(use.get("poseFallback", "")), action, AnimationCatalog.POSES)
-			if UseMotion.for_use(use_id) != "":
-				pose_name = UseMotion.for_use(use_id) # #322: o vômito ajoelha diante do vaso (o catálogo declara sentar nele)
 			var size: Vector2i = _footprints.get(object_id, Vector2i(1, 1))
 			var half := Vector2(size.x / 2.0 - USE_EDGE, size.y / 2.0 - USE_EDGE)
 			var x := clampf(Grid.units(float(slot[0])), -half.x, half.x)
 			var z := clampf(Grid.units(float(slot[1])), -half.y, half.y)
-			var facing := float(use.get("facing", 0.0))
-			var moved := UseMotion.placement(pose_name) # [metros à frente, giro]: só as poses do cliente que saem do lugar do uso
-			if moved != Vector2.ZERO:
-				var ahead := Basis(Vector3.UP, deg_to_rad(facing)) * Vector3(0, 0, Grid.units(moved.x))
-				x += ahead.x
-				z += ahead.z
-				facing += moved.y
-			return {"offset": [x, 0.0, z], "facing": facing, "pose": pose_name}
+			return {"offset": [x, 0.0, z], "facing": float(use.get("facing", 0.0)), "pose": pose_name}
 	return {}
 
 

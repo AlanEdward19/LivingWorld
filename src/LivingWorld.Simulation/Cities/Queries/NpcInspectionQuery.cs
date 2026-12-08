@@ -102,7 +102,8 @@ public static class NpcInspectionQuery
             Thought: LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc),
             Symptoms: LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, nowMs),
             Illness: LivingWorld.Simulation.Objects.Illness.ViewOf(world, npc, nowMs),
-            Outfit: LivingWorld.Simulation.Objects.Wardrobe.View(world, npc, nowMs));
+            Outfit: LivingWorld.Simulation.Objects.Wardrobe.View(world, npc, nowMs),
+            Clothesline: LivingWorld.Simulation.Objects.Wardrobe.Clothesline(world, npc, nowMs));
     }
 
     /// <summary>O nível no instante de agora (#255): com o corpo gastando e recuperando energia e comida no meio da hora, ler no começo dela dava um valor que o

@@ -44,6 +44,11 @@ const DIRT_FULL := 150 ## `dirt` (0 limpa, 100 suja, cresce sem teto) em que a s
 const WORN_FROM := 70 ## `condition` (100 nova) abaixo da qual a peça começa a desbotar
 
 
+## #316: sujeira e conservação em degraus de 10 (metade arredonda para longe do zero, como o observável do motor).
+static func outfit_step(value: Variant) -> int:
+	return int(roundf(float(value) / 10.0)) * 10
+
+
 ## #316: a cor da peça vestida (`outfit` do motor: {kind, color?, dirt, condition}); sem cor, a do tipo; tipo desconhecido, a base (ofício ou traje).
 static func garment_color(outfit: Variant, base: Color) -> Color:
 	if not outfit is Dictionary:

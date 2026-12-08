@@ -85,6 +85,7 @@ public class NpcInspectionDtoCoverageTests
         [nameof(NpcInspectionDto.Symptoms)] = (dto, _, world) => dto.Symptoms is null && world.ObjectCatalog?.Needs is null, // #320: sem o catálogo da casa ninguém sente sintoma
         [nameof(NpcInspectionDto.Illness)] = (dto, _, world) => dto.Illness is null && world.Illness is null, // #321: só com caso em curso
         [nameof(NpcInspectionDto.Outfit)] = (dto, _, world) => dto.Outfit is null && world.ObjectCatalog?.Needs is null, // #316: só com o catálogo de roupa
+        [nameof(NpcInspectionDto.Clothesline)] = (dto, _, world) => dto.Clothesline is null && world.ObjectCatalog?.Needs is null, // #316: o varal só com o catálogo de roupa (e algo secando)
         [nameof(NpcInspectionDto.Employment)] = (dto, npc, world) =>
             dto.Employment?.Id == npc.Employer
             && dto.Employment?.BuildingId == world.Workplaces.FirstOrDefault(w => w.Id == npc.Employer)?.Building,

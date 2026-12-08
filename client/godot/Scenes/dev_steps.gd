@@ -363,6 +363,19 @@ static func run(app: Node, steps: Array) -> void:
 				var fake_notices: Array = [{"id": 1, "ms": app.world_ms - 3600000.0, "kind": "food-threw", "text": ""}] if arg == "spoiled" else []
 				app.stage.interior_view.set_food(fake_food, fake_notices, app.world_ms)
 				print("foodlook: ", app.stage.interior_view.food_marks())
+			"linelook": # #316 (só captura): pendura no varal da casa aberta as peças como a ficha as mandaria (secando por mais 3 h), sem mexer no motor
+				var fake_line: Array = []
+				for kind in ["work", "home", "sleep", "out", "home"]:
+					fake_line.append({"owner": 0, "kind": kind, "name": kind, "color": null, "readyMs": app.world_ms + 3.0 * 3600000.0})
+				app.stage.interior_view.set_clothesline(fake_line, app.world_ms)
+				var rack_node: Node3D = app.stage.interior_view._line_rack
+				if arg != "" and rack_node != null: # `linelook:tamanho[,giro]` leva a câmera isométrica ao varal
+					app.rig.set_mode(app.rig.ISO)
+					app.rig.focus(Vector3(rack_node.global_position.x, 0.0, rack_node.global_position.z))
+					app.rig.set_zoom(float(arg.get_slice(",", 0)))
+					if arg.contains(","):
+						app.rig.orbit(deg_to_rad(float(arg.get_slice(",", 1))))
+				print("linelook: ", app.stage.interior_view.clothesline_shown(), " peças em ", rack_node.global_position if rack_node != null else Vector3.INF, " ao lado de ", rack_node.get_parent().name if rack_node != null else "-", " ", rack_node.get_parent().global_position if rack_node != null else Vector3.INF, " visível=", rack_node.is_visible_in_tree() if rack_node != null else false)
 			"outfits": # #316: a roupa de cada ocupante como o motor manda e como o boneco a pinta (só captura)
 				print("outfits: palco=", app.stage.active, " ocupantes=", app.store.interior.get("occupants", []).size(), " bonecos=", app.stage.interior_view.occupant_nodes.keys())
 				for occupant in app.store.interior.get("occupants", []):

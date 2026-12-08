@@ -189,7 +189,8 @@ func _set_cloth(color: Color) -> void:
 
 
 ## #316: a peça vestida (`outfit` do ocupante: {kind, name, color?, dirt, condition}; nulo sem o catálogo de roupa). Troca na hora (o fim do uso
-## "dress" muda o `kind`); a mesma peça não refaz nada (chamado a cada delta do interior, nunca por quadro).
+## "dress" muda o `kind`); a mesma peça não refaz nada (chamado a cada delta do interior, nunca por quadro). Vale para as três fontes (o ocupante, o
+## observável da rua e a ficha): sujeira e conservação em degraus de 10, como o observável manda, para as fontes concordarem e não repintar à toa.
 func apply_outfit(outfit: Variant) -> void:
 	if not outfit is Dictionary:
 		if worn.is_empty():
@@ -197,7 +198,7 @@ func apply_outfit(outfit: Variant) -> void:
 		worn = {}
 	else:
 		var next := {"kind": String(outfit.get("kind", "")), "color": outfit.get("color") if outfit.get("color") is String else "",
-			"dirt": int(outfit.get("dirt", 0)), "condition": int(outfit.get("condition", 100))}
+			"dirt": Look.outfit_step(outfit.get("dirt", 0)), "condition": Look.outfit_step(outfit.get("condition", 100))}
 		if next == worn:
 			return
 		worn = next
