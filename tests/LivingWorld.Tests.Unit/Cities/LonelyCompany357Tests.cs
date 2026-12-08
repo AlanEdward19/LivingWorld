@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -31,7 +32,7 @@ public class LonelyCompany357Tests
         return social;
     }
 
-    private sealed record Week(double LoneMin, int AccompaniedVisits, double CoupleJointMin);
+    private sealed record Week(double LoneMin, int AccompaniedVisits, double CoupleJointMin, int PulledVisits);
 
     /// <summary>14 dias do sandbox sem ninguém conduzindo: a menor companhia de quem mora só e trabalha (nos dias com turno, do 2º dia em diante), as visitas de quem tem companhia em casa (os casais) e
     /// o tempo que os casais passam numa atividade a dois (a TV junto, a conversa, a cama).</summary>
@@ -44,12 +45,18 @@ public class LonelyCompany357Tests
         var samples = new List<(long Npc, long Day, double Social)>();
         var workDays = new HashSet<(long, long)>();
         var departed = new HashSet<(long, long)>();
+        var lonely = new HashSet<long>();
+        int pulled = 0;
         long joint = 0, prev = world.CurrentDate.TotalMilliseconds;
         Live(run, 14, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds, day = now / (24L * WorldMillis.PerHour);
             foreach (var v in w.Careers?.Visits ?? [])
-                if (w.FindNpc(new NpcId(v.Visitor)) is { Household: { } h } && w.FindHousehold(h)!.Members.Count > 1) departed.Add((v.Visitor, v.StartedMs));
+                if (w.FindNpc(new NpcId(v.Visitor)) is { Household: { } h } && w.FindHousehold(h)!.Members.Count > 1 && departed.Add((v.Visitor, v.StartedMs)) && lonely.Contains(v.Visitor))
+                    pulled++; // a regra pesou a visita de quem tem companhia (sozinho em casa e abaixo da linha no passo anterior)
+            lonely.Clear();
+            foreach (var n in w.Npcs)
+                if (n.IsAlive && n.Household is { } hh && w.FindHousehold(hh)!.Members.Count > 1 && HomePlan.Lonely(w, n, now)) lonely.Add(n.Id.Value);
             foreach (var n in lone)
             {
                 samples.Add((n.Id.Value, day, HomeLife.Value(w, n, "social", now) ?? 100));
@@ -61,7 +68,7 @@ public class LonelyCompany357Tests
             prev = now;
         });
         double min = samples.Where(s => s.Day >= 1 && workDays.Contains((s.Npc, s.Day))).Min(s => s.Social);
-        return new Week(min, departed.Count, joint / 60_000.0);
+        return new Week(min, departed.Count, joint / 60_000.0, pulled);
     }
 
     [Fact]
@@ -69,7 +76,7 @@ public class LonelyCompany357Tests
     public void Someone_who_lives_alone_keeps_company_through_the_work_week_without_pulling_the_others_out()
     {
         var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, null), Before: Measure(seed, root => WithoutLonelyCompany(root)))).ToList();
-        string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits}"));
+        string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits} (puxadas pela regra {w.Now.PulledVisits})"));
         Assert.True(weeks.Count(w => w.Before.LoneMin < 25) >= 2, table); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368; depois da #371, 27, 15 e 14
         foreach (var w in weeks)
         {
@@ -80,7 +87,42 @@ public class LonelyCompany357Tests
         // #371 (#380: soma de sementes): o ganho de cada semente juntas, com a mesma margem de 15 por semente. Na 277 o braço sem as regras subiu de 14 para 27 com a #371
         // (a história do dia mudou com a saída de casa sem o interior) e o ganho dela ficou em 14; nas três, 148 contra 56
         Assert.True(weeks.Sum(w => w.Now.LoneMin) > weeks.Sum(w => w.Before.LoneMin) + 15 * weeks.Count, table);
-        Assert.True(weeks.Sum(w => w.Now.AccompaniedVisits) <= weeks.Sum(w => w.Before.AccompaniedVisits), table); // quem não está só (e tem a companhia alta) não sai visitando mais: 5 contra 7
+        // #375/#376: a contagem das visitas de quem tem companhia (5 contra 7 na #371, 7 contra 7 na main, 8 contra 5 depois da porta vestir quem sai) é ruído de trajetória: todas saem com a
+        // companhia entre 81 e 90, acima da linha (70) onde a regra pesa, e são as mesmas visitas do desejo comum nos dois braços (Rafael na casa do Seu Tomás antes do turno, Helena na da Dona Lúcia).
+        // A regra não puxar os outros agora vale por construção, no teste abaixo
+        Assert.True(weeks.Sum(w => w.Now.PulledVisits) == 0, table); // e, no mundo das 3 semanas, nenhuma visita de quem tem companhia foi pesada pela regra
+    }
+
+    /// <summary>#375/#376 (por construção, no lugar da contagem de visitas de 3 sementes): a regra só pesa a visita de quem está em casa sem ninguém acordado da casa e com a companhia abaixo da
+    /// linha do dado. O casal em casa e acordado, mesmo com a companhia em 50, não é puxado; com o cônjuge dormindo, é; acima da linha, não; sem o bloco <c>lonely</c> no catálogo (o controle), nunca.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_lonely_rule_weighs_only_who_is_alone_at_home_below_the_line(bool rule)
+    {
+        var run = Couple(body: false, 7, 277, rule ? null : root => WithoutLonelyCompany(root));
+        var world = run.World;
+        long stop = world.CurrentDate.TotalMilliseconds + 24 * WorldMillis.PerHour;
+        (Npc A, Npc B)? pair = null;
+        while (pair is null && world.CurrentDate.TotalMilliseconds < stop)
+        {
+            run.Host.Cycle(run.Service);
+            foreach (var n in world.Npcs)
+                if (n is { IsAlive: true, Spouse: { } s } && world.FindNpc(s) is { IsAlive: true } mate && HomeLife.HomeOf(world, n) is { } home
+                    && n.CurrentAction != ActionType.Sleep && mate.CurrentAction != ActionType.Sleep
+                    && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, n) == home.Id.Value && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, mate) == home.Id.Value) { pair = (n, mate); break; }
+        }
+
+        Assert.True(pair is not null, "um casal acordado e em casa no primeiro dia"); // a pré-condição
+        var (a, b) = pair!.Value;
+        long now = world.CurrentDate.TotalMilliseconds;
+        HomeLife.Add(world, a, "social", 50 - (HomeLife.Value(world, a, "social", now) ?? 100), now);
+        Assert.Equal(50, HomeLife.Value(world, a, "social", now) ?? 100, 1);
+        Assert.False(HomePlan.Lonely(world, a, now)); // a companhia em casa: a regra não o puxa para fora
+        b.SetCurrentActionAtMs(ActionType.Sleep, now);
+        Assert.Equal(rule, HomePlan.Lonely(world, a, now)); // o cônjuge dormindo: sozinho, abaixo da linha (no controle, sem o bloco, nada pesa)
+        HomeLife.Add(world, a, "social", 85 - (HomeLife.Value(world, a, "social", now) ?? 100), now);
+        Assert.False(HomePlan.Lonely(world, a, now)); // acima da linha, nem sozinho
     }
 
     // ---------------------------------------------------------------- o posto

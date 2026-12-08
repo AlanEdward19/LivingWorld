@@ -86,6 +86,21 @@ public static class Wardrobe
         return null;
     }
 
+    /// <summary>#375: sem peça limpa para sair, a do cesto menos usada entre o tipo pedido e os substitutos do dado que saem de casa (nunca o pijama, <c>indoors</c>); nula sem nenhuma.</summary>
+    private static Garment? FromHamper(ClothesRules rules, WardrobeState state, string want, int age)
+    {
+        Garment? best = null;
+        IEnumerable<string> kinds = rules.Fallback is { } fb && fb.TryGetValue(want, out var others) ? others.Prepend(want) : [want];
+        foreach (var kind in kinds)
+        {
+            if (rules.Find(kind) is not { Indoors: false }) continue;
+            foreach (var g in state.Items)
+                if (g.Kind == kind && g.Place == GarmentPlace.Hamper && Usable(rules, g, age) && (best is null || g.WornMs < best.WornMs)) best = g;
+        }
+
+        return best;
+    }
+
     /// <summary>O tipo de roupa do cargo (o código do cargo no dado; sem ele, o de trabalho).</summary>
     private static string WorkKind(WorldState world, Npc npc, ClothesRules rules) =>
         world.Careers?.JobOf(npc.Id.Value) is { } job && rules.Moments.Careers is { } map && map.TryGetValue(job.Career, out var kind) ? kind : rules.Moments.Work;
@@ -162,9 +177,9 @@ public static class Wardrobe
 
     /// <summary>#361: a pessoa quer a peça de cima em <paramref name="at"/>? Acordada e fora do pijama, com a sensação do tempo (+ <c>indoorC</c> dentro de casa) abaixo de <c>coldBelowC</c>; quem já a
     /// veste só a tira acima de <c>coldBelowC + coldMarginC</c>.</summary>
-    private static bool WantsOver(WorldState world, Npc npc, ClothesRules rules, WardrobeState state, CellCoord at, bool inside)
+    private static bool WantsOver(WorldState world, Npc npc, ClothesRules rules, WardrobeState state, CellCoord at, bool inside, bool leaving = false)
     {
-        if (npc.CurrentAction == ActionType.Sleep || state.WornGarment?.Kind == rules.Moments.Sleep) return false;
+        if (!leaving && npc.CurrentAction == ActionType.Sleep || state.WornGarment?.Kind == rules.Moments.Sleep) return false; // #375: na porta a pessoa já se levantou (a ação ainda diz Sleep no passo em que sai da cama)
         if (Apparent(world, at) is not { } feel) return false;
         return feel + (inside ? rules.Moments.IndoorC : 0) < rules.Moments.ColdBelowC + (state.Over is not null ? rules.Moments.ColdMarginC : 0);
     }
@@ -207,6 +222,7 @@ public static class Wardrobe
         bool want = WantsOver(world, npc, rules, state, npc.CurrentLocation, inside: true);
         if (want == (state.Over is not null)) return;
         if (!want && npc.CurrentAction is ActionType.Travel or ActionType.Work) return; // #357: de saída (o turno, o caminho), o agasalho que a porta pôs (Door) fica: antes a casa amena o tirava no último passo e a pessoa ia ao posto na rua sem ele
+        if (!want && LeavesSoonIntoCold(world, npc, rules, state, nowMs)) return; // #376: a espera antes do turno conta como frio previsto: ninguém pendura o casaco minutos antes de sair para o frio
         var next = want ? PutOver(world, npc, rules, state, nowMs) : TakeOver(rules, state, nowMs);
         if (!ReferenceEquals(next, state)) npc.SetWardrobe(next);
     }
@@ -215,11 +231,16 @@ public static class Wardrobe
     /// sem frio, o deixa pendurado. <paramref name="offMap"/>: o destino é fechado (o empregador, a loja fora do mapa): lá o agasalho fica no cabide e não suja até a volta (<see cref="CameHome"/>).</summary>
     public static void Door(WorldState world, Npc npc, long nowMs, long backMs = -1, bool offMap = false)
     {
-        if (Rules(world) is not { } rules || !Layered(rules) || npc.Wardrobe is not { } state) return;
-        if (OwnChoice(world, npc) && CriticalNeeds.AtHomeNow(world, npc) && HomeLife.HomeOf(world, npc) is { } home && Players.PlayerGround.DoorOf(home) is { } door)
+        if (Rules(world) is not { } rules || npc.Wardrobe is null) return;
+        bool mine = OwnChoice(world, npc) && CriticalNeeds.AtHomeNow(world, npc) && HomeLife.HomeOf(world, npc) is { } house && Players.PlayerGround.DoorOf(house) is not null;
+        if (mine) OutOfIndoors(world, npc, rules, nowMs); // #375: de pijama (o tipo indoors), troca pela roupa da saída antes de abrir a porta
+        if (!Layered(rules) || npc.Wardrobe is not { } state) return;
+        if (mine && HomeLife.HomeOf(world, npc) is { } home && Players.PlayerGround.DoorOf(home) is { } door)
         {
-            if (backMs < 0) backMs = CareerWork.OnSiteShiftEndMs(world, npc, nowMs) ?? nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour); // o posto no bairro: até o fim do turno; senão as próximas horas
-            bool want = WantsOver(world, npc, rules, state, door.Doorstep, inside: false) || npc.CurrentAction != ActionType.Sleep && ColdAhead(world, door.Doorstep, rules, nowMs, backMs);
+            var post = CareerWork.OnSiteShiftMs(world, npc, nowMs);
+            if (backMs < 0) backMs = post?.End ?? nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour); // o posto no bairro: até o fim do turno; senão as próximas horas
+            var sheltered = post is { } p && CoveredPost(world, npc) ? p : ((long, long)?)null; // #376: o posto coberto abriga indoorC no turno; o caminho e a volta são na rua
+            bool want = WantsOver(world, npc, rules, state, door.Doorstep, inside: false, leaving: true) || state.WornGarment?.Kind != rules.Moments.Sleep && ColdAhead(world, door.Doorstep, rules, nowMs, backMs, sheltered);
             if (want != (state.Over is not null)) state = want ? PutOver(world, npc, rules, state, nowMs, damp: true) : TakeOver(rules, state, nowMs);
         }
 
@@ -233,8 +254,9 @@ public static class Wardrobe
         if (!ReferenceEquals(state, npc.Wardrobe)) npc.SetWardrobe(state);
     }
 
-    /// <summary>#361: a sensação na soleira fica abaixo de <c>coldBelowC</c> em alguma hora de agora até <paramref name="untilMs"/>, pela curva do dia do tempo de hoje (a mesma previsão da lavagem)?</summary>
-    private static bool ColdAhead(WorldState world, CellCoord at, ClothesRules rules, long nowMs, long untilMs)
+    /// <summary>#361: a sensação na soleira fica abaixo de <c>coldBelowC</c> em alguma hora de agora até <paramref name="untilMs"/>, pela curva do dia do tempo de hoje (a mesma previsão da lavagem)?
+    /// #376: <paramref name="sheltered"/>, o turno no posto coberto (o prédio do empregador): nas horas dele a sensação ganha <c>indoorC</c>; o caminho e a volta (a hora do fim) seguem na rua.</summary>
+    private static bool ColdAhead(WorldState world, CellCoord at, ClothesRules rules, long nowMs, long untilMs, (long Start, long End)? sheltered = null)
     {
         if (untilMs <= nowMs || world.Weather is null || WeatherNow.RowAt(world, at) is not { } row) return false;
         int perDay = world.Calendar.HoursPerDay;
@@ -243,8 +265,44 @@ public static class Wardrobe
         double shapeNow = WeatherNow.DiurnalShape((int)(hourNow % perDay), perDay);
         long hours = Math.Min(perDay, (untilMs - nowMs) / WorldMillis.PerHour);
         for (long h = 1; h <= hours; h++)
-            if (WeatherNow.ApparentC(tempNow + (WeatherNow.DiurnalShape((int)((hourNow + h) % perDay), perDay) - shapeNow) * range, row) < rules.Moments.ColdBelowC) return true;
+        {
+            long ms = nowMs + h * WorldMillis.PerHour;
+            double shelter = sheltered is { } s && ms >= s.Start && ms < s.End && h < hours ? rules.Moments.IndoorC : 0; // a última hora é a da volta, na rua
+            if (WeatherNow.ApparentC(tempNow + (WeatherNow.DiurnalShape((int)((hourNow + h) % perDay), perDay) - shapeNow) * range, row) + shelter < rules.Moments.ColdBelowC) return true;
+        }
+
         return false;
+    }
+
+    /// <summary>#376: o posto do cargo no bairro é coberto? O mesmo critério que põe o corpo no posto (<see cref="Cities.WorkStands"/>): no prédio que não é lavoura o posto é o piso do térreo (lá dentro);
+    /// na lavoura (o tipo de lugar da fazenda) e sem prédio, o posto é o chão em volta, ao ar livre.</summary>
+    private static bool CoveredPost(WorldState world, Npc npc) =>
+        world.Careers?.JobOf(npc.Id.Value) is { } job && world.FindWorkplace(new WorkplaceId(job.Employer)) is { Building: not null } place && !Cities.WorkStands.IsField(place);
+
+    /// <summary>#376: quem sai para o turno dentro de <c>shiftLeadMin</c> (a roupa do cargo já vestida, esperando a hora) e vai ter frio na soleira agora ou até a volta (o posto no bairro: até o fim do turno, ao
+    /// ar livre; o coberto abriga) não pendura o agasalho que já veste.</summary>
+    private static bool LeavesSoonIntoCold(WorldState world, Npc npc, ClothesRules rules, WardrobeState state, long nowMs)
+    {
+        if (state.Over is null || HomePlan.NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs > rules.Moments.ShiftLeadMin * MinuteMs) return false;
+        if (HomeLife.HomeOf(world, npc) is not { } home || Players.PlayerGround.DoorOf(home) is not { } door) return false;
+        var post = CareerWork.OnSiteShiftMs(world, npc, next.Start);
+        long back = post?.End ?? next.Start + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour);
+        return WantsOver(world, npc, rules, state, door.Doorstep, inside: false) || ColdAhead(world, door.Doorstep, rules, nowMs, back, post is { } p && CoveredPost(world, npc) ? p : null);
+    }
+
+    /// <summary>#375: quem está de pijama (o tipo <c>indoors</c>) e sai pela porta troca, na hora (a troca rápida, como a pressa do turno), pela roupa do motivo da saída: a do turno perto dele; senão a de sair (sem
+    /// ela no dado, a de casa). O motivo que pediria o pijama (a hora de deitar, a madrugada) não vale na porta. Sem peça limpa, a do cesto (a menos usada), como o agasalho do #359; sem nenhuma, sai como está.</summary>
+    private static void OutOfIndoors(WorldState world, Npc npc, ClothesRules rules, long nowMs)
+    {
+        if (npc.Wardrobe is not { WornGarment: { } worn } state || rules.Find(worn.Kind) is not { Indoors: true }) return;
+        CellCoord? at = HomeLife.HomeOf(world, npc) is { } home && Players.PlayerGround.DoorOf(home) is { } d ? d.Doorstep : null;
+        string want = Wanted(world, npc, rules, nowMs, at); // da cama (a ação ainda é Sleep) pede o pijama: a porta vale como acordado
+        if (want == rules.Moments.Home || rules.Find(want) is not { Indoors: false })
+            want = HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= rules.Moments.ShiftLeadMin * MinuteMs ? WorkKind(world, npc, rules)
+                : rules.Moments.Out ?? rules.Moments.Home; // passar pela porta já é sair: a de casa só sem a de sair no dado
+        int age = npc.AgeYears(world.CurrentDate);
+        if ((Choice(rules, state, want, nowMs, age) ?? FromHamper(rules, state, want, age)) is null) return;
+        Dress(world, npc, rules, nowMs, want, hamperToo: true); // sem nada limpo, a do cesto (a menos usada): ninguém vai à rua de pijama por falta de roupa lavada
     }
 
     /// <summary>#361: o uso do guarda-roupa que põe ou tira o agasalho (<c>overUse</c>): o comando do jogador, as mesmas peças e regras (a do cesto, suja, se não há outra).</summary>
@@ -350,7 +408,7 @@ public static class Wardrobe
     }
 
     /// <summary>Veste a peça do motivo de agora: a que estava no corpo volta ao guarda-roupa (ou ao cesto, se já passou de <c>hamperAt</c>, ou depois do banho); a criança deixa o que não serve mais; o empregador dá o uniforme a quem não tem.</summary>
-    public static void Dress(WorldState world, Npc npc, ClothesRules rules, long nowMs, string? wanted = null)
+    public static void Dress(WorldState world, Npc npc, ClothesRules rules, long nowMs, string? wanted = null, bool hamperToo = false)
     {
         if (npc.Wardrobe is not { } state) return;
         int age = npc.AgeYears(world.CurrentDate);
@@ -361,7 +419,7 @@ public static class Wardrobe
         int outgrown = items.RemoveAll(g => g.Id != state.Worn && !Fits(rules, g, age) && g.Place != GarmentPlace.Worn);
         if (outgrown > 0) Say(world, npc, rules, nowMs, "outgrown", npc.GivenName, null);
         state = state with { Items = items };
-        if (Choice(rules, state, want, nowMs, age) is not { } choice || KeepsOuter(rules, state, state.WornGarment, want, choice)) { npc.SetWardrobe(state with { Fresh = false }); return; } // nada para vestir (ou o único agasalho no frio): fica com o que tem
+        if ((Choice(rules, state, want, nowMs, age) ?? (hamperToo ? FromHamper(rules, state, want, age) : null)) is not { } choice || KeepsOuter(rules, state, state.WornGarment, want, choice)) { npc.SetWardrobe(state with { Fresh = false }); return; } // nada para vestir (ou o único agasalho no frio): fica com o que tem
         if (state.WornGarment is { } worn)
         {
             double dirt = Dirt(rules, state, worn, nowMs);
