@@ -35,13 +35,13 @@ de renda fixa conta o dinheiro até o próximo pagamento: a comida e a luz prime
 | | antes | depois |
 |---|---|---|
 | idas ao mercado no aperto (o básico, o fiado) | 1 em cada semente | 0 |
-| carteira mínima da Dona Lúcia | 11/12/3/15/12/13 | 28/26/16/32/32/18 |
-| carteira no dia 14 | 83/69/60/84/85/82 | 73/73/73/89/75/18 |
-| carteira no dia 30 | 109/145/106/107/137/98 | 190/198/200/212/176/169 |
-| peças de roupa compradas | 5/4/5/5/4/5 | 3/3/2/2/3/3 |
+| carteira mínima da Dona Lúcia | 11/3/10/15/12/3 | 25/26/15/35/23/19 |
+| carteira no dia 14 | 79/3/82/84/87/83 | 69/64/72/80/68/76 |
+| carteira no dia 30 | 102/141/132/105/194/118 | 191/176/208/187/175/167 |
+| peças de roupa compradas | 5/4/4/5/3/5 | 3/3/2/3/3/3 |
 | fiado, empréstimo, luz atrasada | 0 | 0 |
 - As metas das outras casas em 30 dias: as mesmas em toda semente (275: 7/4/3/4 dias de compra).
 - Com 300 a mais na carteira ela ainda compra metas (275/11/280: 2/2/2 → 2/2/1) e nunca fica no aperto.
-- Despensa curta (5, o mundo da #360), sementes 275/11/280: fiado 34/34/34 → 12/20/20 moedas. O que resta vem da
+- Despensa curta (5, o mundo da #360), sementes 275/11/280: fiado 34/34/34 → 14/20/20 moedas. O que resta vem da
   aposentadoria do dia 1, que não cai: o caixa da cidade do sandbox começa vazio (ela contava com ela e comprou a semana
   inteira em fresco no dia 0). Proposta de issue no relatório da #350.
