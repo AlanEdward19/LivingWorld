@@ -36,6 +36,7 @@ public class FoodSpoilage322Tests
         return new Tally(houses.Sum(h => h.Sick), houses.Sum(h => h.Wasted), houses.Sum(h => h.WastedMilli) / 1000, marina.Eaten, marina.EatenCoins, episodes.Count, marina.Storage);
     }
 
+    [Trait("Speed", "Slow")]
     [Theory]
     [InlineData(275UL)]
     [InlineData(11UL)]
@@ -128,8 +129,9 @@ public class FoodSpoilage322Tests
             var (world, rafael) = (run.World, run.Rafael);
             if (poisoned) Assert.True(BodySymptoms.Start(world, rafael, "food-poisoning", world.CurrentDate.TotalMilliseconds));
             bool vomited = false;
-            Live(run, 1, _ => vomited |= rafael.BodyTask is { Action: ObjectUsage.Action, Use: "vomit" });
-            return (vomited, world.Careers!.Notices.Any(n => n.Kind == "vomited" && n.Npc == rafael.Id.Value));
+            var told = new List<CareerNotice>(); // o livro guarda só os últimos avisos (noticeKeep): o teste os junta enquanto a noite corre
+            Live(run, 1, w => { vomited |= rafael.BodyTask is { Action: ObjectUsage.Action, Use: "vomit" }; Symptoms320Tests.Collect(w, told); });
+            return (vomited, told.Any(n => n.Kind == "vomited" && n.Npc == rafael.Id.Value));
         }
 
         Assert.Equal((true, true), Night(poisoned: true));

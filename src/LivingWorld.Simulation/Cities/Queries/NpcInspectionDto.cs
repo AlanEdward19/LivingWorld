@@ -101,7 +101,14 @@ public sealed record NpcInspectionDto(
     // #265, só acréscimo: o móvel nas mãos, as entregas que chegaram e as a caminho; omitido sem nada disso
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.HomeFreightSheet? Home = null,
     // #271, só acréscimo: o que o motor diz que a pessoa faz ou vai fazer agora (o uso do catálogo, a conversa, o "ir até"), para o balão sobre a cabeça; omitido sem tarefa
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Thought = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Thought = null,
+    // #320, só acréscimo: os sintomas que a pessoa sente agora (id, nome, intensidade 0–100), na ordem do dado; omitido sem nenhum
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? Symptoms = null,
+    // #321, só acréscimo: a doença que a pessoa já sente (do sintoma em diante; a incubação não aparece); omitida sem doença
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcIllnessDto? Illness = null);
+
+/// <summary>#321 na ficha: a doença (id e nome do perfil do dado), desde quando a pessoa a sente, se ainda contagia, se já foi ao posto e até quando vale o atestado (nulo sem atestado).</summary>
+public sealed record NpcIllnessDto(string Profile, string Name, long OnsetMs, bool Contagious, bool SawDoctor, long? SickNoteUntilMs);
 
 /// <summary>#222: o que a pessoa leva nas mãos ou no recipiente agora: o recurso (nome pelo catálogo do período) e a quantidade.</summary>
 public sealed record NpcCarryDto(int ResourceId, long Quantity);

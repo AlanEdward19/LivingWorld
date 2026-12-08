@@ -41,6 +41,7 @@ public class TechDiscoveryTests
 
     private static string Keys(WorldState world) => string.Join(";", world.Technologies.Select(t => $"{t.Culture.Id}:{t.Vector.Key}:{t.VariationOfKey}"));
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Disabled_by_default_nothing_emerges()
     {
@@ -70,6 +71,7 @@ public class TechDiscoveryTests
         Assert.Equal(before - world.Technologies.Count * Pressured.PrototypeResourceCost, city.Stock[Iron]);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Resources_spent_in_the_prototype_are_all_recorded_as_consumed()
     {
@@ -85,6 +87,7 @@ public class TechDiscoveryTests
         Assert.Equal(stockDelta, world.ResourceConsumed.GetValueOrDefault(Iron) - consumedBefore);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Without_enough_stock_no_prototype_starts()
     {
@@ -97,6 +100,7 @@ public class TechDiscoveryTests
         Assert.DoesNotContain(world.Scheduler.Snapshot(), e => e.SystemName == TechDiscoverySystem.SystemName);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Same_seed_gives_the_same_vectors_and_another_seed_does_not()
     {
@@ -107,12 +111,13 @@ public class TechDiscoveryTests
             return Keys(world);
         }
 
-        // As seeds 4 e 5 aos 2 anos vêm da corrida compartilhada (ADR-0044); a repetição da seed 4 continua sendo uma
-        // simulação nova e independente: é ela que prova o determinismo.
-        string a = Pressure(4).Keys2;
+        // As seeds 4 e 5 aos 2 anos vêm da corrida compartilhada (ADR-0044), só até o ano 2 (#330: os anos 3–20 são dos cenários);
+        // a repetição da seed 4 continua sendo uma simulação nova e independente: é ela que prova o determinismo. As três rodam lado a lado.
+        string a = "", again = "", other = "";
+        Parallel.Invoke(() => a = Pressure(4, years: 2).Keys2, () => again = Run(4), () => other = Pressure(5, years: 2).Keys2);
         Assert.NotEmpty(a);
-        Assert.Equal(a, Run(4));
-        Assert.NotEqual(a, Pressure(5).Keys2);
+        Assert.Equal(a, again);
+        Assert.NotEqual(a, other);
     }
 
     [Fact]
@@ -219,6 +224,7 @@ public class TechDiscoveryTests
         return npc;
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Discovery_is_logged_without_a_name_and_changes_the_canonical_hash()
     {
@@ -235,6 +241,7 @@ public class TechDiscoveryTests
         Assert.NotEmpty(on.Technologies);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Snapshot_round_trip_keeps_rules_and_technologies()
     {
@@ -250,30 +257,42 @@ public class TechDiscoveryTests
     }
 
     /// <summary>Observações de uma vila sob pressão (<see cref="Pressured"/>) nos anos 2, 20 e 30. Uma corrida por seed,
-    /// compartilhada pelos três cenários abaixo (ADR-0044): cada um lê o ano de que precisa e ninguém recebe o mundo.
-    /// Horizonte por seed = o maior que algum leitor pede (1–3 e 1001–1003: 30 anos; 4–10: 20; 1004–1010: 2).</summary>
+    /// compartilhada pelos três cenários abaixo e pelo teste de determinismo (ADR-0044): cada um lê o ano de que precisa e ninguém
+    /// recebe o mundo. Horizonte cheio por seed = o maior que algum leitor pede (1–3 e 1001–1003: 30 anos; 4–10: 20; 1004–1010: 2);
+    /// a corrida só avança até o ano pedido (#330, <see cref="StagedRun{TWorld, TObservation}"/>): o gate de rotina, sem os
+    /// cenários, lê só o ano 2. Cada etapa continua o mesmo mundo (2 + 18 + 10 anos), como a corrida inteira de antes.</summary>
     internal sealed record PressuredRun(string FirstKey, string Keys2, string? Keys20, string? Hash20, int? Count20, int? Count30, string? Set30);
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, Lazy<PressuredRun>> PressuredRuns = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, StagedRun<(WorldState World, WorldClock Clock), PressuredRun>> PressuredRuns = new();
 
-    internal static PressuredRun Pressure(ulong seed) => PressuredRuns.GetOrAdd(seed, s => new Lazy<PressuredRun>(() => SimulatePressured(s))).Value;
-
-    private static PressuredRun SimulatePressured(ulong seed)
+    /// <summary>A corrida da seed até <paramref name="years"/> (2, 20 ou 30); 0 = o horizonte cheio da seed.</summary>
+    internal static PressuredRun Pressure(ulong seed, int years = 0)
     {
         int horizon = seed is 1 or 2 or 3 or 1001 or 1002 or 1003 ? 30 : seed <= 10 ? 20 : 2;
-        var (world, clock) = Village(seed, Pressured);
-        clock.Run(world, world.Calendar.HoursPerYear * 2);
-        string first = world.Technologies.FirstOrDefault(t => !t.IsVariation)?.Vector.Key ?? "";
-        string keys2 = Keys(world);
-        if (horizon < 20) return new PressuredRun(first, keys2, null, null, null, null, null);
-        clock.Run(world, world.Calendar.HoursPerYear * 18);
-        string keys20 = Keys(world), hash20 = WorldSnapshot.CanonicalHash(world);
-        int count20 = world.Technologies.Count;
-        if (horizon < 30) return new PressuredRun(first, keys2, keys20, hash20, count20, null, null);
-        clock.Run(world, world.Calendar.HoursPerYear * 10);
-        return new PressuredRun(first, keys2, keys20, hash20, count20, world.Technologies.Count,
-            string.Join(";", world.Technologies.Where(t => !t.IsVariation).Select(t => t.Vector.Key)));
+        int wanted = years == 0 ? horizon : years;
+        if (wanted > horizon || wanted is not (2 or 20 or 30)) throw new ArgumentOutOfRangeException(nameof(years), $"seed {seed} vai até {horizon} anos");
+        var run = PressuredRuns.GetOrAdd(seed, s => new StagedRun<(WorldState, WorldClock), PressuredRun>(() => Village(s, Pressured), PressuredStages));
+        return run.At(wanted == 2 ? 0 : wanted == 20 ? 1 : 2);
     }
+
+    private static readonly Func<(WorldState World, WorldClock Clock), PressuredRun?, PressuredRun>[] PressuredStages =
+    [
+        (v, _) =>
+        {
+            v.Clock.Run(v.World, v.World.Calendar.HoursPerYear * 2);
+            return new PressuredRun(v.World.Technologies.FirstOrDefault(t => !t.IsVariation)?.Vector.Key ?? "", Keys(v.World), null, null, null, null, null);
+        },
+        (v, before) =>
+        {
+            v.Clock.Run(v.World, v.World.Calendar.HoursPerYear * 18);
+            return before! with { Keys20 = Keys(v.World), Hash20 = WorldSnapshot.CanonicalHash(v.World), Count20 = v.World.Technologies.Count };
+        },
+        (v, before) =>
+        {
+            v.Clock.Run(v.World, v.World.Calendar.HoursPerYear * 10);
+            return before! with { Count30 = v.World.Technologies.Count, Set30 = string.Join(";", v.World.Technologies.Where(t => !t.IsVariation).Select(t => t.Vector.Key)) };
+        },
+    ];
 
     // Os três cenários caros ficam em classes próprias: o xUnit roda classes em paralelo e testes da mesma classe em série.
     [Trait("Category", "Scenario")]

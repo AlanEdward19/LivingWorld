@@ -11,6 +11,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// desemboca; quem procura emprego vai à oficina do ofício mais perto de casa.</summary>
 public class RouteDataTests
 {
+    [Trait("Speed", "Slow")]
     [Fact]
     public void The_route_cache_does_not_change_the_world()
     {

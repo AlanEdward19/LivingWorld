@@ -90,6 +90,7 @@ public sealed class FaunaFoodAndSeasonTests
 /// <summary>AD-135: no cenário padrão a colônia de coelhos se sustenta do pasto por anos, sem bater no teto.</summary>
 public sealed class DefaultFaunaPopulationTests
 {
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Default_rabbits_survive_five_years_below_the_cap()
     {

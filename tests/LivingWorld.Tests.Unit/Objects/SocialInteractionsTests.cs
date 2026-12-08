@@ -295,6 +295,40 @@ public class SocialInteractionsTests
         Assert.Equal(Day(259), Day(259));
     }
 
+    /// <summary>#259: o NPC também puxa conversa com o corpo que o jogador conduz (<c>initiative.toPlayer</c> no catálogo), pelo mesmo <see cref="SocialInteractions.Start"/> do jogador:
+    /// à noite, em casa, Rafael (só) começa uma interação com Marina na sala e o corpo dela vira o alvo. O corpo do jogador anda pela casa por célula e o de Rafael está dentro do prédio:
+    /// antes a iniciativa só via quem tinha o mesmo campo <c>Interior</c> e nunca puxava conversa com o jogador em casa.</summary>
+    [Fact]
+    public void A_lonely_npc_at_home_starts_an_interaction_with_the_body_the_player_drives()
+    {
+        var (world, clock, service) = Sandbox(r => r["StartHour"] = 19);
+        world.ClearOpeningPass(); // #290: a passada de abertura decidiria antes do estado que o teste monta
+        Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
+        var body = Marina(world);
+        var other = Rafael(world);
+        Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        long ms = world.CurrentDate.TotalMilliseconds;
+        var house = world.Buildings.Single();
+        var spot = HomeFurniture.Of(house, world.ObjectCatalog!).First(p => p.Id == "sofa").Spot!.Value; // os dois na sala
+        var cell = new CellCoord(house.Position!.Value.X + spot.Cell.X, house.Position!.Value.Y + spot.Cell.Y);
+        body.MoveTo(cell, 0);
+        body.SetFine(new FinePose(cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500, 0, 0, ms));
+        other.EnterBuilding(house.Id, new FloorLevel(spot.Floor), spot.Cell);
+        HomeLife.Add(world, other, "social", 50 - Need(world, other, "social"), ms); // só (abaixo do initiateBelow), longe do urgente
+        Set(world, other, body, 60, 50);
+
+        bool started = false;
+        long stop = ms + 2 * 3_600_000L;
+        while (!started && world.CurrentDate.TotalMilliseconds < stop)
+        {
+            clock.Tick(world, Fine);
+            started = other.BodyTask is { Action: SocialInteractions.Action, Initiator: true } mine && mine.Partner == body.Id.Value
+                && body.BodyTask is { Action: SocialInteractions.Action, Initiator: false } theirs && theirs.Partner == other.Id.Value;
+        }
+
+        Assert.True(started, "Rafael puxou uma interação com o corpo do jogador");
+    }
+
     [Fact]
     public void A_snapshot_in_the_middle_of_an_interaction_continues_to_the_same_world()
     {
