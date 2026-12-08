@@ -111,12 +111,19 @@ public class Sleep288Tests
         return root;
     }
 
-    /// <summary>Às 21 h, com sono 48, Rafael chama Marina para deitar juntos. Devolve se os dois dormiam 1 h depois do fim do abraço (o vaso, o lanche e a cama no meio) e o sono dele ao fim do abraço.</summary>
+    /// <summary>Às 21 h, com sono 48 e a diversão da noite já feita, Rafael chama Marina para deitar juntos. Devolve se os dois dormiam 1 h depois do fim do abraço (o vaso, o lanche e a cama no meio) e o sono dele
+    /// ao fim do abraço. #363: a diversão cheia é pré-condição explícita: com o casal dentro de casa durante o abraço (a passada das 21 h não o tira mais do prédio), a diversão baixa da semente levava Marina à TV
+    /// antes da cama e o sono ficava para +70 min; com ela cheia, 6 de 6 sementes dormem antes de +60 min (com e sem a guarda) e o controle segue acordado em 6 de 6.</summary>
     private static (bool BothAsleep, double SleepAfter) BedtimeCuddle(Action<JsonObject>? edit)
     {
         var run = Couple(body: false, 21, 275, edit);
         var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
-        foreach (var n in new[] { marina, rafael }) SetSleep(world, n, 48);
+        foreach (var n in new[] { marina, rafael })
+        {
+            SetSleep(world, n, 48);
+            HomeLife.Add(world, n, "fun", 100 - (HomeLife.Value(world, n, "fun", Now(world)) ?? 0), Now(world));
+        }
+
         var begun = SocialInteractions.Start(world, new TickContext(world, world.Rng, world.Scheduler), rafael, marina, "cuddle");
         Assert.True(begun.IsSuccess && begun.Value!.Accepted, begun.Error ?? begun.Value?.Note);
         long end = 0;

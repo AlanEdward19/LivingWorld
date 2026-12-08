@@ -66,7 +66,7 @@ public class HourlyKeepsUse363Tests
         Assert.Equal(sofa.Cell, PlayerGround.PoseOf(world, marcos));
     }
 
-    private enum Doing { Watching, Nothing, ElsewhereUse }
+    private enum Doing { Watching, Nothing, ElsewhereUse, EndsBeforeNextLook }
 
     /// <summary>A passada horária sozinha, com Marcos dentro de casa (célula do sofá, de pé, sem dormir nem trabalhar) e conduzido ou não: devolve se ele segue no prédio.</summary>
     private static bool StaysAfterHourlyPass(Doing doing, bool player)
@@ -85,8 +85,9 @@ public class HourlyKeepsUse363Tests
         marcos.SetCurrentActionAtMs(ActionType.Idle, now);
         if (doing != Doing.Nothing)
         {
-            long building = doing == Doing.Watching ? home.Id.Value : world.Buildings.First(b => b.Id != home.Id && b.Position is not null).Id.Value;
-            marcos.SetBodyTask(new BodyTask(ObjectUsage.Action, now, now + 70 * 60_000L) { Use = "watch", Building = building, Piece = tv, Doing = true, LastMs = now });
+            long building = doing == Doing.ElsewhereUse ? world.Buildings.First(b => b.Id != home.Id && b.Position is not null).Id.Value : home.Id.Value;
+            long until = now + (doing == Doing.EndsBeforeNextLook ? 10 : 70) * 60_000L; // o passo deste mundo é de 1 h: a TV de 10 min acaba antes do próximo olhar
+            marcos.SetBodyTask(new BodyTask(ObjectUsage.Action, now, until) { Use = "watch", Building = building, Piece = tv, Doing = true, LastMs = now });
         }
 
         new BuildingOccupancySystem().Tick(world, ctx);
@@ -94,7 +95,8 @@ public class HourlyKeepsUse363Tests
     }
 
     /// <summary>A mesma regra para o NPC e o corpo do jogador: quem usa a TV da casa fica. Controles: quem está em casa sem usar nada (nem dormir, nem trabalhar) sai na passada,
-    /// e o uso de uma peça de outro prédio não segura ninguém neste.</summary>
+    /// o uso de uma peça de outro prédio não segura ninguém neste, e o uso que acaba antes do próximo passo do mundo (no passo de 1 h, a TV de 10 min) também não: sem isso, no mundo de passo
+    /// horário quem começava um uso na hora cheia ficava preso em casa a hora toda e o turno não saía (Seu Joaquim, #258).</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -103,5 +105,6 @@ public class HourlyKeepsUse363Tests
         Assert.True(StaysAfterHourlyPass(Doing.Watching, player));
         Assert.False(StaysAfterHourlyPass(Doing.Nothing, player));
         Assert.False(StaysAfterHourlyPass(Doing.ElsewhereUse, player));
+        Assert.False(StaysAfterHourlyPass(Doing.EndsBeforeNextLook, player));
     }
 }

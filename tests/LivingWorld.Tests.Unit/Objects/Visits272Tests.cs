@@ -519,7 +519,10 @@ public class Visits272Tests
         Assert.NotEqual(house.Id.Value, PlayerGround.InsideBuilding(world, marina)); // segue na rua
 
         var helena = world.FindBuilding(world.FindHousehold(Who(world, "Helena").Household!.Value)!.Dwelling!.Value)!; // às 11h Helena está no trabalho; Marcos é do plantão da noite (#281) e dormiria em casa: aqui ele está fora (na casa do casal)
-        Who(world, "Marcos").MoveTo(world.FindHousehold(marina.Household!.Value)!.Location, 0);
+        var marcos = Who(world, "Marcos");
+        ObjectUsage.Stop(world, Ctx(world), marcos); // #363: fora de casa por construção; antes a passada das 11h o tirava do prédio no meio do uso da casa, e agora ele segue no lugar do uso
+        if (marcos.Interior is not null) marcos.ExitBuilding();
+        marcos.MoveTo(world.FindHousehold(marina.Household!.Value)!.Location, 0);
         PlayerGroundTeleport(marina, PlayerGround.DoorOf(helena)!.Value.Doorstep);
         var empty = service.Interact(world, "alan", "door", helena.Id.Value, "ring");
         Assert.True(empty.IsSuccess, empty.Error);
