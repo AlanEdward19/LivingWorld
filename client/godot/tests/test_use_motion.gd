@@ -115,6 +115,8 @@ func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 					var hip_world: Vector3 = actor.to_global(actor._body.position + actor._body.basis * Vector3(0, BodyPose.HIP_Y, 0))
 					var tub_center: Vector3 = view._piece_nodes[0].to_global(view._piece_nodes[0].get_node("Body").position)
 					check(Vector2(hip_world.x - tub_center.x, hip_world.z - tub_center.z).length() < 0.3, tag + ": dentro da banheira")
+				UseMotion.KNEEL: # #322: o vômito ajoelha diante do vaso (lugar e giro do dado do uso)
+					check(absf(rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, tag + ": de joelhos (%.3f)" % rig._pelvis.position.y)
 				_:
 					check(rig.sit_w < 0.05 and absf(actor._body.position.y) < 0.05, tag + ": em pé")
 			if UseMotion.drawn_here(pose):

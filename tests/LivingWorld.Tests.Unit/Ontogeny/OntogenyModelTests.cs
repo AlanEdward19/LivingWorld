@@ -214,6 +214,7 @@ public class OntogenyModelTests
         return violations;
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void No_npc_acts_above_its_development_across_ten_years()
     {
@@ -221,6 +222,7 @@ public class OntogenyModelTests
         Assert.True(violations == 0, string.Join(" | ", Seen.Take(5)));
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Mutation_with_the_eligibility_check_off_the_same_invariant_fails()
     {
@@ -230,6 +232,7 @@ public class OntogenyModelTests
 
     // --- Critério 3: entrou na conta ---
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Turning_the_subsystem_off_changes_the_canonical_hash_in_ten_years()
     {

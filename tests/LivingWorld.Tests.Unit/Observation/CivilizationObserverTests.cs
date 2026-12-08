@@ -18,12 +18,14 @@ public class CivilizationObserverTests
         return WorldSnapshot.CanonicalHash(world);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Observing_ten_years_of_the_default_scenario_leaves_the_canonical_hash_unchanged()
     {
         Assert.Equal(HashWithoutObserver(), ObservatoryFixture.Observed.Value.Hash);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void The_default_age_band_is_five_years_and_the_runner_computes_life_expectancy_with_it()
     {
@@ -163,6 +165,7 @@ public class CivilizationObserverTests
         Assert.Equal(WealthInequality.Gini([(0, 1), (0, 1), (0, 1), (100, 1)]), WealthInequality.Gini([(0, 3), (100, 1)]), 9);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void The_observer_reports_the_documented_metric_keys_for_the_world_and_for_every_city()
     {

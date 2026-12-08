@@ -213,6 +213,27 @@ public class Playtest4Tests
         Assert.Contains("amanhã às", HomeView.Of(world, marina)!.Haul!.Parcels.Single(p => p.Seq == seq).DueText);
     }
 
+    [Fact]
+    public void Going_to_the_shop_from_the_wheel_walks_the_body_the_engine_path_to_the_furniture_shop_door()
+    {
+        // #268: "Ir à loja" (goto:shop) na roda do E, de longe: o mesmo "ir até" do jogo, pelo caminho do motor, até a soleira da loja de móveis; de perto a oferta some
+        var (world, clock, service, marina, _) = Playing(startHour: 10);
+        var shop = world.FindBuilding(HomeCommands.Shop(world, world.ObjectCatalog!.Home!)!.Building!.Value)!;
+        var doorstep = PlayerGround.DoorOf(shop)!.Value.Doorstep;
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        bool Offered() => PlayerInteractions.Offers(world, marina).Any(o => o.Kind == PlayerInteractions.FreightKind && o.Uses!.Any(u => u.Id == PlayerInteractions.GoShopVerb));
+        Assert.True(Offered(), "longe da loja a roda oferece ir até ela");
+
+        var went = service.Interact(world, "alan", PlayerInteractions.FreightKind, house.Id.Value, PlayerInteractions.GoShopVerb);
+
+        Assert.True(went.IsSuccess, went.Error);
+        Assert.Equal("going", went.Value!.Outcome);
+        for (int i = 0; i < 2 * 3600 * 4 && PlayerTasks.Of(world, marina) is not null; i++) clock.Tick(world, Fine);
+        var at = PlayerGround.PoseOf(world, marina);
+        Assert.True(Math.Max(Math.Abs(at.X - doorstep.X), Math.Abs(at.Y - doorstep.Y)) <= 1, $"chegou à porta da loja ({at} vs {doorstep})");
+        Assert.False(Offered(), "na porta da loja a oferta de ir até ela some");
+    }
+
     // --- social com custo ---
 
     private static SocialInteractionDefs Defs(WorldState world) => new(world, world.ObjectCatalog!.Social!);

@@ -87,6 +87,7 @@ public class Round11Tests
         root["Social"] = social.DeepClone();
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Visits_start_on_the_first_day_and_the_old_need_line_kept_the_village_apart()
     {

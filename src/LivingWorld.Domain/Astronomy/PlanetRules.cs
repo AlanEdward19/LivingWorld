@@ -8,7 +8,8 @@ namespace LivingWorld.Domain.Astronomy;
 /// centro (Kepler até e²): erro &lt; 0,3° na Terra.</summary>
 public sealed record PlanetRules
 {
-    /// <summary>Raio médio (km). Consumidor: a tectônica (#310, área das placas); aqui só validado.</summary>
+    /// <summary>Raio médio (km). Consumidor: a tectônica (#310): a largura das cordilheiras, margens e fossas é em km, então o
+    /// raio decide quantas células da grade global elas ocupam.</summary>
     public double RadiusKm { get; init; } = 6371;
 
     /// <summary>Duração do dia solar em horas: vira as horas do dia do calendário (arredondado).</summary>
@@ -30,6 +31,11 @@ public sealed record PlanetRules
     /// <summary>Dias do solstício em que o polo norte está mais longe do sol até o 1º dia do ano (Terra: 21/22 de dezembro ≈ 10),
     /// no tempo médio da órbita.</summary>
     public double SolsticeLeadDays { get; init; } = 10;
+
+    /// <summary>#310 (ADR-0064): placas e relevo de continente. Nulo = planeta sem tectônica declarada: o mapa local é o de sempre
+    /// (e o campo some do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Tectonics.TectonicsRules? Tectonics { get; init; }
 
     /// <summary>A lua (nula = planeta sem lua: só a maré do sol, noite sem luar, mês do calendário por convenção).</summary>
     public MoonRules? Moon { get; init; } = new();

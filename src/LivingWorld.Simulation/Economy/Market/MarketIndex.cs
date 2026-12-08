@@ -192,6 +192,13 @@ public sealed class MarketIndex
         long bestId = long.MaxValue;
         foreach (var market in markets)
         {
+            // AD-287 (#245): o piso do custo (sem buscar a rota) já não vence o melhor: a rota nem é calculada. Ticks = max(1, ⌈custo⌉) e
+            // o piso não passa do custo, então o mercado não ganharia (no empate perde pelo id); a escolha é a mesma.
+            if (best is not null && world.StreetsOn && origin != market.Location
+                && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, market.Location) is { } floor
+                && Math.Max(1, (long)Math.Ceiling(floor)) is var least
+                && (least > bestTicks || (least == bestTicks && market.Id.Value > bestId)))
+                continue;
             long ticks = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, origin, market.Location);
             if (ticks < bestTicks || (ticks == bestTicks && market.Id.Value < bestId))
             {

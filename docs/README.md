@@ -48,6 +48,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Material de verdade no canteiro e o dia perdido pelo tempo (AD-194) | [work-material.md](domain/work-material.md) |
 | Bairro denso: sujeira da casa, higiene na doença, como cada um vê o bairro, onde morar (AD-192) | [dense-quarter.md](domain/dense-quarter.md) |
 | Depois do turno: casa, largo, conhecido, passeio; moradores em células distintas; "na cidade · na rua" (#242) | [after-work-outings.md](domain/after-work-outings.md) |
+| Custo dos despertares de NPC: fração sem efeito com catraca, tabela "antes → depois", o que os dados decidiram (#152) | [wake-cost.md](domain/wake-cost.md) |
 | Onde cada trabalhador fica ao trabalhar: posto, campo da lavoura, lotação por célula (#223) | [work-stands.md](domain/work-stands.md) |
 | Mapa, regiões, biomas, terreno, camadas de visualização | [world-map.md](domain/world-map.md) |
 | Estações, temperatura, tempo do dia (chuva, neve, lama, seca, luz) e o que ele muda | [climate.md](domain/climate.md) |
@@ -70,6 +71,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |
+| Placas tectônicas: relevo de continente, terra e mar, vulcão, sismo e rocha (#310) | [planet-tectonics.md](domain/planet-tectonics.md) |
 | Sistema estelar, órbitas, contato alienígena, colônias | [cosmos.md](domain/cosmos.md) |
 
 ## Decisões de arquitetura

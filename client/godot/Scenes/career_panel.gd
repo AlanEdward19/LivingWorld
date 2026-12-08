@@ -106,6 +106,32 @@ static func promotion_text(job: Dictionary) -> String:
 	return "Para %s (%d/h): %d de %d turnos com desempenho de %d%% ou mais." % [String(job.nextTitle), int(job.get("nextWagePerHour", 0)), int(job.get("good", 0)), int(job.get("promoteAfter", 1)), int(round(float(job.get("promoteAt", 0))))]
 
 
+## #321/#322/#320: os avisos do corpo e da comida da casa (doença, remédio, médico, falta por doença, comida estragada, vômito em casa, no trabalho, na rua e
+## de visita, desmaio, quem acudiu e o socorro chamado), do mais novo ao mais velho, no texto do motor: o livro da casa que o aviso de passagem não deixa reler.
+## As doenças vêm pelo prefixo `ill-` (onset, bought, doctor, checkup, noMedicine, noDoctor, recovered); a lista é a do motor (`Notify` de CareerWork, FoodSpoilage,
+## Vomiting, Fainting e CallingHelp). As necessidades críticas (`need-critical`, `need-auto`: fome, sede, sono) não entram: são o alerta da hora, que se repete, não o histórico de saúde.
+const HEALTH_KINDS := ["sick-call", "food-threw", "food-ateAnyway", "food-sick", "vomited", "vomited-work", "vomited-street", "vomited-visit",
+	"fainted", "aided", "fainted-again", "help-checked", "help-called", "help-closed"]
+const HEALTH_SHOWN := 5
+
+
+static func health_lines(view: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	if not view is Dictionary or not view.get("notices") is Array:
+		return lines
+	var list: Array = view.notices
+	for i in range(list.size() - 1, -1, -1):
+		var notice: Variant = list[i]
+		if not notice is Dictionary:
+			continue
+		var kind := String(notice.get("kind", ""))
+		if kind.begins_with("ill-") or kind in HEALTH_KINDS:
+			lines.append(String(notice.get("text", "")))
+			if lines.size() >= HEALTH_SHOWN:
+				break
+	return lines
+
+
 func set_career(view: Variant) -> void:
 	career = view if view is Dictionary else {}
 	_rebuild()
@@ -155,4 +181,9 @@ func _rebuild() -> void:
 		for bill in bills:
 			var tail := " · cortada" if bool(bill.get("cut", false)) else (" · atrasada" if bool(bill.get("late", false)) else "")
 			box.add_child(_label("%s: %d%s · vence %s" % [String(bill.name), int(bill.open) + int(bill.get("fee", 0)), tail, String(bill.get("dueText", ""))], 13, Color("ff9a8a") if tail != "" else Color.WHITE))
+	var health := health_lines(career)
+	if not health.is_empty():
+		box.add_child(_label("Saúde e comida da casa", 15, Color("ffe9a6")))
+		for line in health:
+			box.add_child(_label(line, 13, Color(1, 1, 1, 0.85)))
 	box.add_child(_label("O fecha", 12, Color(1, 1, 1, 0.55)))

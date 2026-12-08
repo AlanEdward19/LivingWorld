@@ -14,6 +14,9 @@ namespace LivingWorld.Simulation.Objects;
 /// <summary>A roupa vestida como o cliente a desenha (#316): o tipo (casa, trabalho, dormir...), o nome e a cor do dado, a sujeira (0 limpa, 100 suja, passa disso) e a conservação (100 nova).</summary>
 public sealed record OutfitView(string Kind, string Name, string? Color, int Dirt, int Condition);
 
+/// <summary>#316: uma peça no varal da casa para o cliente: de quem é, o tipo (nome e cor do dado) e quando fica seca (a lavagem na chuva já pôs a hora mais longe, <c>rainFactor</c>).</summary>
+public sealed record DryingView(long Owner, string Kind, string Name, string? Color, long ReadyMs);
+
 /// <summary>#316 (ADR-0058): a roupa como estado. Cada pessoa tem um guarda-roupa (<see cref="WardrobeState"/>: peças de um tipo, com conservação e o tempo vestidas) e troca de roupa por um
 /// motivo (acordar, o turno pelo código do cargo, deitar, o banho, o frio), pelo uso do guarda-roupa: a troca toma minutos como qualquer uso. A peça tirada volta ao guarda-roupa ou vai ao cesto;
 /// lavar (a máquina, o tanque) leva o cesto da casa ao varal, que seca e devolve ao guarda-roupa; cada lavagem gasta a peça, a gasta se desfaz e a falta leva a comprar na loja do bairro (a moeda e o
@@ -77,34 +80,38 @@ public static class Wardrobe
     private static bool AtWork(WorldState world, Npc npc, long nowMs) =>
         CareerWork.IsAway(world, npc) && npc.Wardrobe?.Trip is not { Out: true } && world.Illness?.ErrandOf(npc.Id.Value) is null || world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite && onSite.WorkEndMs > nowMs;
 
-    /// <summary>O motivo de agora (#316): dormindo ou na hora de deitar, o pijama; no turno e nos <c>shiftLeadMin</c> antes de sair, a roupa do cargo; com frio, o agasalho; senão a de casa.</summary>
-    public static string Wanted(WorldState world, Npc npc, ClothesRules rules, long nowMs)
+    /// <summary>O motivo de agora (#316): dormindo ou na hora de deitar, o pijama; no turno e nos <c>shiftLeadMin</c> antes de sair, a roupa do cargo; com frio, o agasalho; senão a de casa.
+    /// <paramref name="at"/>: a célula cujo tempo decide o frio (sem ela, onde o corpo está).</summary>
+    public static string Wanted(WorldState world, Npc npc, ClothesRules rules, long nowMs, CellCoord? at = null)
     {
         var m = rules.Moments;
         if (npc.CurrentAction == ActionType.Sleep) return m.Sleep;
         if (AtWork(world, npc, nowMs)) return WorkKind(world, npc, rules);
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= m.ShiftLeadMin * MinuteMs) return WorkKind(world, npc, rules);
         if (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) return m.Sleep;
-        if (m.Cold is { } cold && Cold(world, npc, m.ColdBelowC + (npc.Wardrobe?.WornGarment?.Kind == cold ? m.ColdMarginC : 0))) return cold; // quem já pôs o agasalho só o tira quando esquenta de fato
+        if (m.Cold is { } cold && Cold(world, at ?? npc.CurrentLocation, m.ColdBelowC + (npc.Wardrobe?.WornGarment?.Kind == cold ? m.ColdMarginC : 0))) return cold; // quem já pôs o agasalho só o tira quando esquenta de fato
         if (m.Out is { } outKind && (npc.Wardrobe?.Trip is not null || Visits.Holds(world, npc))) return outKind; // a ida à loja, a visita ao vizinho
         return m.Home;
     }
 
     /// <summary>Quem sai de casa (a visita, a ida à loja) se veste para sair antes, na porta (a troca rápida, sem o tempo do uso): a roupa de sair ou, no frio, o agasalho. Nada se já veste o que serve, limpa,
-    /// ou se a peça certa não está limpa no guarda-roupa (sai como está).</summary>
+    /// ou se a peça certa não está limpa no guarda-roupa (sai como está). O frio que conta é o da soleira da porta de casa, por onde a pessoa sai (não o do canto da sala onde ela estava).</summary>
     public static void Outing(WorldState world, Npc npc, long nowMs)
     {
         if (Rules(world) is not { } rules || rules.Moments.Out is null || npc.Wardrobe is not { } state) return;
-        string want = Wanted(world, npc, rules, nowMs);
+        CellCoord? door = HomeLife.HomeOf(world, npc) is { } home && Players.PlayerGround.DoorOf(home) is { } d ? d.Doorstep : null;
+        string want = Wanted(world, npc, rules, nowMs, door);
         if (state.WornGarment is { } worn && worn.Kind == want && Dirt(rules, state, worn, nowMs) < 1) return;
         if (Pick(rules, state, want, nowMs, npc.AgeYears(world.CurrentDate)) is null) return; // sem a peça certa limpa, sai com o que está vestida
         Dress(world, npc, rules, nowMs, want);
     }
 
-    private static bool Cold(WorldState world, Npc npc, double below) => Apparent(world, npc) is { } feel && feel < below;
+    private static bool Cold(WorldState world, CellCoord at, double below) => Apparent(world, at) is { } feel && feel < below;
 
-    private static double? Apparent(WorldState world, Npc npc) =>
-        world.Weather is not null && WeatherNow.RowAt(world, npc.CurrentLocation) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, npc.CurrentLocation, world.CurrentDate.TotalHours), row) : null;
+    private static double? Apparent(WorldState world, Npc npc) => Apparent(world, npc.CurrentLocation);
+
+    private static double? Apparent(WorldState world, CellCoord at) =>
+        world.Weather is not null && WeatherNow.RowAt(world, at) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row) : null;
 
     /// <summary>A pessoa quer trocar de roupa agora (e tem o que vestir)? O motivo mudou, a roupa vestida sujou e há outra limpa, ou saiu do banho.</summary>
     public static bool NeedsChange(WorldState world, Npc npc, long nowMs)
@@ -260,6 +267,20 @@ public static class Wardrobe
     }
 
     // ------------------------------------------------------------------------------------------------ lavar e secar
+
+    /// <summary>#316: o varal da casa da pessoa para o cliente: as peças de todos os moradores que ainda secam agora (lavadas ou molhadas da chuva), pela ordem do dono
+    /// e da peça; a que já secou conta como guardada (<see cref="Available"/>) e sai do varal. Nulo sem o catálogo de roupa ou sem nada secando.</summary>
+    public static IReadOnlyList<DryingView>? Clothesline(WorldState world, Npc npc, long nowMs)
+    {
+        if (Rules(world) is not { } rules || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return null;
+        List<DryingView>? line = null;
+        foreach (var member in household.Members.OrderBy(m => m.Value))
+            if (world.FindNpc(member) is { IsAlive: true, Wardrobe: { } w })
+                foreach (var g in w.Items)
+                    if (g.Place == GarmentPlace.Drying && g.ReadyMs > nowMs && rules.Find(g.Kind) is var kind)
+                        (line ??= []).Add(new DryingView(member.Value, g.Kind, kind?.Name ?? g.Kind, kind?.Color, g.ReadyMs));
+        return line;
+    }
 
     /// <summary>Quantas peças estão no cesto da casa da pessoa (todos os moradores).</summary>
     public static int HamperCount(WorldState world, Npc npc)

@@ -25,6 +25,8 @@ corpo do jogador), o catálogo diz a pose e o lugar, o cliente desenha. Decisão
 | `type`, `toilet` | computador, vaso | sentado; digita no teclado / cotovelos nos joelhos |
 | `shower`, `bathe` | chuveiro, banheira | esfrega o cabelo; recostado dentro da banheira, joelhos para cima |
 | `fallen`, `kneel` | desmaio e quem acode (#320) | caído no chão onde estava; ajoelhado ao lado, de frente para ele |
+| `dress`, `vomit` | guarda-roupa, vaso (#316, #322) | em pé puxando a peça por cima; de joelhos diante do vaso (lugar e giro do dado), debruçado |
+| `retch` | vomitando longe do vaso (#322, `body`) | em pé onde parou, joelhos dobrados, curvado, mãos nos joelhos, cabeça dando trancos |
 
 ## Mãos e pernas
 
@@ -50,7 +52,11 @@ corpo do jogador), o catálogo diz a pose e o lugar, o cliente desenha. Decisão
   acima da cabeça e o outro aberto, um joelho dobrado, olhos fechados **sem o "z"** e sem a cama do NPC: não é dormir.
 - `kneel`: quem acode chega andando ao lado do peito de quem caiu (`FALLEN_CHEST`, a `KNEEL_REACH` dele, pelo lado em que veio),
   de frente para ele (`with`), joelhos no chão, tronco inclinado e as mãos no peito, uma dando tapinhas.
-- Corpo do jogador: a tarefa `faint`/`aid` do motor (`busy.pose`) escolhe a mesma animação (`UseMotion.for_kind`).
+- Corpo do jogador: a tarefa `faint`/`aid`/`retch` do motor (`busy.pose`) escolhe a mesma animação (`UseMotion.for_kind`); a barra
+  diz o `busy.label` do motor ("Vomitando"), não "Ocupado".
+- #322 `retch` (`state: retching`): fica onde parou, como `fallen`; o balão mostra o `label` quando o ocupante não traz `thought`.
+- Na rua (fora da casa em foco) o corpo vem do observável (`NpcObservable.body`, mesmo formato): `npc_renderer` põe a pose por cima
+  da ação, para onde está (quem acode, virado para `with`) e o rótulo no balão sem apagar o humor; o corpo do jogador fica com o app.
 
 ## Testes e capturas
 

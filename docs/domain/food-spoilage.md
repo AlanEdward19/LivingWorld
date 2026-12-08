@@ -29,10 +29,16 @@ passa mal pelo gancho dos sintomas (#320). A mesma regra vale para o corpo do jo
 
 ## Passar mal
 - Comer o passando: chance `sick.passing` (0,5%); o estragado: de 0,5% (na validade) a `sick.spoiled` (60%) no claro.
-- Sorteado, começa o episódio `food-poisoning` (náusea 85, dor 55, fraqueza 45, febre 45; sobe 90 min, fica 6 h,
+- Sorteado, começa o episódio `food-poisoning` (náusea 85, diarreia 70, dor 55, fraqueza 45, febre 45; sobe 90 min, fica 6 h,
   desce 15 h) de 1 a 6 h depois. Aviso `food-sick`; a conta da casa soma `Sick`.
 - **Vômito** (`Symptoms.vomit`): com náusea > 60, um sorteio por hora (`perHour` 0,5 × excesso); sorteado, num
-  instante da hora larga tudo e usa o vaso (`vomit`, 4 min, oculto do menu: sede −10, higiene −6). Só em casa. Aviso `vomited`.
+  instante da hora larga tudo e usa o vaso (`vomit`, 4 min, oculto do menu: sede −10, higiene −6). Aviso `vomited`.
+- **Vomitar alivia** (`relief: vomit-relief`): a náusea cai 30 por ~1 h e vem fraqueza 35 (deita, toma banho, bebe).
+- **Fora de casa** (`outMin` 3): no trabalho fora do mapa, o turno acaba ali e volta para casa (`CareerWork.LeaveSick`,
+  paga só o trabalhado; `vomited-work`); de visita, alguém da casa acode e a visita volta para casa (`Visits.GoHomeNow`;
+  `vomited-visit`); na rua, curva-se onde está (`retch`, `outMin` minutos) e a fraqueza o leva para casa (`vomited-street`).
+- **Diarreia** (def `diarrhea`, `drain`): a 100 de intensidade, bexiga −30/h e sede −8/h (a água do corpo, #301).
+  Mais idas ao vaso e mais copos d'água; acima de 35 não vai ao turno (`sick-call`). Humor "com diarreia".
 
 ## Conta da casa
 `HouseFood`: comprado (unidades e moedas), comido (unidades e custo), jogado fora (unidades e valor), quem passou mal.
@@ -41,12 +47,16 @@ O custo é o preço do mercado mais barato no momento do lote.
 ## Para o cliente (contrato, aditivo)
 - `CareerView.food` (nulo sem o bloco): `items [{resource, name, units, fresh, passing, spoiled, nextSpoilMs}]` e
   `account {sinceMs, bought, boughtCoins, eaten, eatenCoins, wasted, wastedCoins, sick, storage}`.
-- Avisos no livro da casa: `food-threw`, `food-ateAnyway`, `food-sick`, `vomited`.
-- `BusyView` do corpo: `use` `vomit`, pose `toilet` (o cliente pode desenhar inclinado sobre o vaso).
-- A desenhar (não feito): comida com cor/mosca por `passing`/`spoiled`, saco de lixo após `food-threw`,
-  geladeira apagada quando `storage` é `room` numa casa com geladeira.
+- Avisos no livro da casa: `food-threw`, `food-ateAnyway`, `food-sick`, `vomited`, `vomited-work`, `vomited-street`, `vomited-visit`.
+- O uso `vomit` declara a pose `vomit` (recuo `eat`), o lugar à frente do assento (`slot` [0, 0,4]) e o giro (`facing` 180): o motor
+  põe o corpo de joelhos diante do vaso, de frente para ele, igual para o jogador (`BusyView`) e o NPC (ocupante); o cliente só desenha.
+- Na rua o corpo vira `BusyView` `use` `retch`, estado `retching` (vomita ali mesmo e volta para casa); quem o vê de fora o lê
+  no observável (`body`) e o cliente o desenha curvado, mãos nos joelhos ([use-animations](use-animations.md)).
+- O cliente desenha (`render/home_food_marks.gd`, pela ficha de quem mora na casa aberta): o prato amarelado na mesa com
+  `passing`, esverdeado e com moscas com `spoiled`; o saco de lixo ao lado da pia por um dia de mundo após `food-threw`; a
+  geladeira com o LED apagado e a poça do degelo quando `storage` é `room` numa casa com geladeira.
 
 ## Pendências
 - Não há freezer no catálogo de objetos (o dado já aceita `kind: freezer`); a geladeira não quebra nem gasta luz.
-- O vômito não alivia a náusea; não há diarreia; fora de casa não vomita.
+- Fora do mapa num recado (posto, loja) o vômito não muda o caminho: só gasta o corpo e alivia.
 - No sandbox ninguém compra comida em 14 dias (despensa de 400 por morador): `bought` fica 0.

@@ -36,6 +36,18 @@ public class MarketAndRegionIndexTests
             Assert.Equal(BruteNearest(world, origin)?.Id, index.NearestTo(origin)?.Id);
     }
 
+    /// <summary>AD-287 (#245): com a rua de verdade o índice pula o mercado cujo piso de custo já não vence; a escolha segue a da
+    /// varredura (rota de cada mercado) no fixture de escala, onde há vários mercados por cidade.</summary>
+    [Fact]
+    public void The_market_index_skipping_markets_by_cost_floor_names_the_same_market_as_a_scan()
+    {
+        var (world, clock) = LivingWorld.Tests.Shared.Performance.ScaleScenarioFixture.CreateWorld(42, 1000);
+        clock.Run(world, 48);
+        Assert.True(world.StreetsOn);
+        Assert.True(world.Workplaces.Count(w => world.EconomyCatalog.MarketLocationTypeIds.Contains(w.LocationType.Id)) > 1);
+        AssertNearestMatches(world);
+    }
+
     [Fact]
     public void The_market_index_names_the_same_nearest_market_as_a_scan_and_follows_a_new_market()
     {

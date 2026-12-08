@@ -402,6 +402,12 @@
         },
         "observable?": {
           "ageYears": "number",
+          "body?": {
+            "label": "string",
+            "pose": "string",
+            "state": "string",
+            "with?": "number"
+          },
           "carried": [
             {
               "quantity": "number",
@@ -433,6 +439,13 @@
           "lifeStage": "string",
           "mourning": "boolean",
           "name": "string",
+          "outfit?": {
+            "color": "string",
+            "condition": "number",
+            "dirt": "number",
+            "kind": "string",
+            "name": "string"
+          },
           "pregnancy?": {
             "babies": "number",
             "fraction": "number"

@@ -68,3 +68,4 @@ cenário troca o mundo inteiro sem recompilar.
 - [simulation-lod.md](simulation-lod.md) — proximidade de jogador e resolução
 - [society.md](society.md) — fronteiras, reinos e facções
 - [history.md](history.md) — conflitos e migrações registrados no tempo
+- [planet-tectonics.md](planet-tectonics.md) — placas, relevo de continente e o lugar do mapa no planeta (#310)

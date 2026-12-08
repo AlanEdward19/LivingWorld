@@ -155,6 +155,7 @@ internal static class Noise
             double chance = Math.Clamp((received - threshold) / nz.RangeDb, 0, 1);
             if (chance <= 0 || world.Rng.OneShot($"noise-{nowMs}-{sourceId}-{n.Id.Value}{salt}").NextDouble() >= chance) continue;
             Wake(world, ctx, n, nowMs, what, sourceId);
+            SymptomCauses.Noise(world, ctx, n, received, nowMs); // #320: o estrondo que acorda assusta
         }
     }
 

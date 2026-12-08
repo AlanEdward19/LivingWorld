@@ -58,6 +58,7 @@ public class MobilityTravelTests
         return (double)travel / Math.Max(1, total);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Adopted_mobility_lowers_the_share_of_npc_hours_spent_travelling_in_most_seeds()
     {
@@ -71,6 +72,7 @@ public class MobilityTravelTests
     private static string Trace(WorldState world) =>
         string.Join(";", world.Npcs.OrderBy(n => n.Id.Value).Select(n => $"{n.Id.Value}:{n.CurrentLocation.X},{n.CurrentLocation.Y}:{n.CurrentAction}"));
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Zeroing_the_pace_bonus_changes_where_npcs_are_after_ten_years_with_the_same_technology_in_state()
     {
