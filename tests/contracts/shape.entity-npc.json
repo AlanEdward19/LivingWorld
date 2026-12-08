@@ -123,6 +123,12 @@
     },
     "observable": {
       "ageYears": "number",
+      "body?": {
+        "label": "string",
+        "pose": "string",
+        "state": "string",
+        "with?": "number"
+      },
       "carried": "[]",
       "combat?": "string",
       "dominantEmotion?": "string",

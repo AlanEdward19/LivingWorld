@@ -110,7 +110,8 @@ public static class ObservableProjector
         string? combat = CombatOf(world, npc);
         string? dominant = Dominant(emotions) ?? LivingWorld.Simulation.Objects.MoodMechanic.FaceOf(world, npc, world.CurrentDate.TotalMilliseconds); // #262: sem emoção da psique, o rosto vem do humor
         var outfit = OutfitOf(world, npc, previous?.Outfit);
-        if (previous is not null && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        var body = BodyOf(world, npc, previous?.Body);
+        if (previous is not null && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -118,8 +119,13 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body);
     }
+
+    /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso
+    /// (a leitura sai na hora para quem não tem a tarefa do corpo). Reaproveita o registro anterior quando igual (o delta compara por referência).</summary>
+    private static LivingWorld.Simulation.Objects.BodyView? BodyOf(WorldState world, Npc npc, LivingWorld.Simulation.Objects.BodyView? previous) =>
+        LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) is { } view ? (view == previous ? previous : view) : null;
 
     /// <summary>#316: a roupa vestida de quem está na rua ou fora da casa em foco (a mesma do ocupante do interior), com a sujeira e a conservação em degraus de
     /// <see cref="OutfitStep"/>: a figura muda de tom aos poucos e o delta não manda o NPC a cada minuto de uso. Reaproveita o registro anterior quando nada mudou (sem alocar).</summary>

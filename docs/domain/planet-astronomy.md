@@ -7,7 +7,7 @@ Fase 1 do épico do planeta (#313). O planeta, a órbita e a lua são **dado do 
 ## O dado (`PlanetRules` e `MoonRules`)
 | Campo | Terra (`PlanetRules.Earth`) | O que muda |
 |---|---|---|
-| `RadiusKm` | 6.371 | só validado; consumidor futuro: tectônica (#310) |
+| `RadiusKm` | 6.371 | tectônica ([planet-tectonics.md](planet-tectonics.md)): larguras em km → células da grade global |
 | `DayHours` | 24 | dia solar → horas do dia do calendário |
 | `YearDays` | 365,25 | órbita em dias solares → o ano do calendário é uma órbita |
 | `AxialTiltDeg` | 23,44 | declinação do sol → luz do dia e amplitude da estação |
