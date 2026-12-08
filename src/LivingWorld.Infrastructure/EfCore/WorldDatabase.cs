@@ -63,5 +63,12 @@ public sealed class WorldDatabase : IDisposable
     /// <summary>Liga um contexto ao banco (usado pelo <c>AddDbContext</c> do host): conexão própria por contexto.</summary>
     public void Configure(DbContextOptionsBuilder options) => options.UseSqlite(ConnectionString);
 
-    public void Dispose() => _anchor?.Dispose();
+    /// <summary>#351: fecha a âncora (<c>:memory:</c>) e as conexões que o pool guarda ociosas para este banco: com o host parado,
+    /// nenhuma conexão dele segura o arquivo (no Windows, um arquivo aberto não pode ser apagado nem movido).</summary>
+    public void Dispose()
+    {
+        _anchor?.Dispose();
+        using var key = new SqliteConnection(ConnectionString);
+        SqliteConnection.ClearPool(key);
+    }
 }

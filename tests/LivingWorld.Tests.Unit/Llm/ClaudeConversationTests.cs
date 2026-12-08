@@ -101,15 +101,32 @@ public class ClaudeConversationTests
 
     /// <summary>#329: sem <paramref name="credentials"/>, nenhuma credencial resolve (nunca a cadeia do SDK, que leria a máquina).</summary>
     internal static (AnthropicLlmProvider Provider, List<string> Log) Claude(FakeApi api, string? key = Key, AnthropicOptions? options = null, LlmTokenBudget? budget = null,
-        ILlmCredentialSource? credentials = null)
+        ILlmCredentialSource? credentials = null, TimeProvider? time = null)
     {
         var log = new List<string>();
         var o = (options ?? new AnthropicOptions()) with { ApiKey = key, BaseUrl = "http://fake.anthropic.local", Emotions = Emotions };
-        return (new AnthropicLlmProvider(o, new HttpClient(api), budget, log.Add, credentials ?? new FakeCredentials(LlmCredentialInfo.None)), log);
+        // #342: sem o limite de 100 s do HttpClient: nenhum temporizador de parede corre no caminho do teste; quem corta é o provedor.
+        var http = new HttpClient(api) { Timeout = Timeout.InfiniteTimeSpan };
+        return (new AnthropicLlmProvider(o, http, budget, log.Add, credentials ?? new FakeCredentials(LlmCredentialInfo.None), time), log);
     }
 
-    internal static ConversationOrchestrator Orchestrator(Fixture f, ILlmProvider provider) =>
-        new(f.Store, new ConversationEffectsApplier(), provider, Emotions, TimeSpan.FromSeconds(5), fallbackProvider: new RuleBasedLlmProvider());
+    internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
+
+    internal static ConversationOrchestrator Orchestrator(Fixture f, ILlmProvider provider, TimeProvider? time = null) =>
+        new(f.Store, new ConversationEffectsApplier(), provider, Emotions, Budget, fallbackProvider: new RuleBasedLlmProvider(), time: time);
+
+    /// <summary>#342: a API que nunca responde (como um socket parado): avisa quando o pedido chega e só sai pelo cancelamento.</summary>
+    internal static (FakeApi Api, Task<CancellationToken> Reached) HangingApi()
+    {
+        var reached = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new FakeApi(async (_, cancel) =>
+        {
+            reached.TrySetResult(cancel);
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancel);
+            return Ok(Reply(), 1, 1, 0);
+        });
+        return (api, reached.Task);
+    }
 
     internal static Task<ValidatedLlmTurn> Say(Fixture f, ConversationOrchestrator o, string text) => o.SendMessageAsync(
         f.World, f.Npc, f.Session, text, ConversationProposals.IntentsFor(f.World, f.Npc), ConversationProposals.ActionsFor(f.World, f.Npc), f.Ctx);
@@ -202,22 +219,53 @@ public class ClaudeConversationTests
         Assert.DoesNotContain("não responde no momento", turn.Dialogue); // a regra fala de verdade, não a mensagem muda
     }
 
+    /// <summary>#342: o relógio é do teste (<see cref="ManualTimeProvider"/>), não da parede: o tempo do provedor corta a chamada
+    /// exatamente no limite configurado, antes do orçamento da interação, e as regras respondem. Nada aqui mede a máquina.</summary>
     [Fact]
     public async Task A_slow_api_times_out_and_the_rules_answer_within_the_budget()
     {
         var f = Build();
-        var api = new FakeApi(async (_, cancel) =>
-        {
-            await Task.Delay(TimeSpan.FromSeconds(30), cancel); // como um socket de verdade, a espera respeita o cancelamento
-            return Ok(Reply(), 1, 1, 0);
-        });
-        var (claude, _) = Claude(api, options: new AnthropicOptions { Timeout = TimeSpan.FromMilliseconds(200) });
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var time = new ManualTimeProvider();
+        var (api, reached) = HangingApi();
+        var limit = TimeSpan.FromMilliseconds(200);
+        var (claude, log) = Claude(api, options: new AnthropicOptions { Timeout = limit }, time: time);
 
-        var turn = await Say(f, Orchestrator(f, claude), "Oi!");
+        var pending = Say(f, Orchestrator(f, claude, time), "Oi!");
+        var call = await reached;
+        time.Advance(limit - TimeSpan.FromMilliseconds(1));
+        Assert.False(call.IsCancellationRequested); // antes do limite a chamada segue esperando
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(call.IsCancellationRequested); // no limite o provedor corta a rede, sem esperar a API
+        var turn = await pending;
 
         Assert.Equal(LlmFallbackReason.Timeout, turn.Fallback);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"esperou {clock.ElapsedMilliseconds} ms");
+        Assert.True(time.Elapsed < Budget, $"o corte veio em {time.Elapsed}, fora do orçamento de {Budget}");
+        Assert.False(string.IsNullOrWhiteSpace(turn.Dialogue));
+        Assert.DoesNotContain("não responde no momento", turn.Dialogue); // a regra fala de verdade, não a mensagem muda
+        Assert.Contains(log, l => l == "claude: tempo esgotado em 200 ms");
+    }
+
+    /// <summary>#342: se o provedor não corta sozinho, o orçamento da interação corta: a chamada é interrompida no orçamento, nunca
+    /// esperada até o fim, e as regras respondem.</summary>
+    [Fact]
+    public async Task A_provider_that_never_gives_up_is_cut_by_the_interaction_budget()
+    {
+        var f = Build();
+        var time = new ManualTimeProvider();
+        var (api, reached) = HangingApi();
+        var (claude, _) = Claude(api, options: new AnthropicOptions { Timeout = TimeSpan.FromHours(1) }, time: time);
+
+        var pending = Say(f, Orchestrator(f, claude, time), "Oi!");
+        var call = await reached;
+        time.Advance(Budget - TimeSpan.FromMilliseconds(1));
+        Assert.False(call.IsCancellationRequested);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(call.IsCancellationRequested);
+        var turn = await pending;
+
+        Assert.Equal(LlmFallbackReason.Timeout, turn.Fallback);
+        Assert.Equal(Budget, time.Elapsed);
+        Assert.False(string.IsNullOrWhiteSpace(turn.Dialogue));
     }
 
     [Fact]
