@@ -133,12 +133,24 @@ public class FoodSickness322Tests
         var queasy = new LivingWorld.Domain.Objects.SymptomCause("test-queasy", [new("nausea", 100), new("weakness", 50)], RiseMin: 0, HoldMin: 600, FallMin: 60);
         Assert.True(BodySymptoms.Start(world, joaquim, queasy, world.CurrentDate.TotalMilliseconds));
         long retched = -1, homeAt = -1;
+        bool upright = false;
         var told = new List<CareerNotice>();
         For(run, 10, w =>
         {
             Symptoms320Tests.Collect(w, told);
             long ms = w.CurrentDate.TotalMilliseconds;
-            if (retched < 0 && joaquim.BodyTask is { Action: Fainting.RetchAction }) { retched = ms; Assert.Equal("retching", Fainting.ViewOf(w, joaquim)!.State); }
+            if (retched < 0 && joaquim.BodyTask is { Action: Fainting.RetchAction })
+            {
+                retched = ms;
+                Assert.Equal("retching", Fainting.ViewOf(w, joaquim)!.State);
+                var seen = LivingWorld.Api.Visual.Observable.ObservableProjector.Npc(new LivingWorld.Api.Visual.Observable.ObservableContext(w), joaquim).Body; // quem o vê na rua (fora da casa em foco) também o vê curvado
+                Assert.Equal(("retching", "retch", "Vomitando"), (seen!.State, seen.Pose, seen.Label));
+            }
+            if (retched >= 0 && !upright && joaquim.BodyTask is null)
+            {
+                upright = true;
+                Assert.Null(LivingWorld.Api.Visual.Observable.ObservableProjector.Npc(new LivingWorld.Api.Visual.Observable.ObservableContext(w), joaquim).Body); // acabou: o corpo some do observável
+            }
             if (retched >= 0 && homeAt < 0 && PlayerGround.InsideBuilding(w, joaquim) == home) homeAt = ms;
         });
 

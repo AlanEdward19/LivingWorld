@@ -402,6 +402,12 @@
         },
         "observable?": {
           "ageYears": "number",
+          "body?": {
+            "label": "string",
+            "pose": "string",
+            "state": "string",
+            "with?": "number"
+          },
           "carried": [
             {
               "quantity": "number",
