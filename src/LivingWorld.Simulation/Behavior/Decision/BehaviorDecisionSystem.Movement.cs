@@ -65,6 +65,9 @@ public sealed partial class BehaviorDecisionSystem
                 if (!world.Map.TryGetCell(cell, out _)) continue;
                 if (world.IsExtraordinaryConstructCell(cell)) continue;
                 if (homeBounds is { } bounds && !bounds.Contains(cell)) continue;
+                // #324: o passo à toa não entra na casa de outra família (o mesmo do #286 para o fim do passeio): a parede geminada não leva o corpo de quem está em casa
+                // para dentro da casa do vizinho, onde a passada horária o deixava ao tirá-lo do prédio
+                if (OthersDwelling(world, npc, cell)) continue;
                 neighbors[count++] = cell;
             }
 
