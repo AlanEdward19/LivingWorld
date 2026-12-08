@@ -144,7 +144,7 @@ public class BehaviorScenarioLoaderTests
     /// hardcoded em <see cref="ScenarioRunner"/> (nenhuma mudança de wiring aqui); este teste só
     /// garante que, se alguém carregar o cenário customizado via arquivo, o parse é real.</summary>
     [Fact]
-    public void Default_scenario_file_parses_real_needs_rules_and_profession_routine()
+    public void Default_scenario_file_parses_real_needs_rules_and_the_personal_rhythm()
     {
         string json = File.ReadAllText(Path.Combine(FindRepoRoot(), "scenarios", "default.json"));
 
@@ -154,11 +154,76 @@ public class BehaviorScenarioLoaderTests
         Assert.Equal(2.0, result.Value!.NeedsRules.HungerDecayPerHour);
         Assert.Equal(70, result.Value.NeedsRules.UrgencyThreshold);
         Assert.Equal(ActionType.Idle, result.Value.ActionCatalog.DefaultAction);
-        // Lavrador (profissão 1) trabalha às 10h; ferreiro (profissão 2) também; sem profissão
-        // específica cai no slot "any" — as 3 rotas resolvem a ação real declarada no arquivo.
-        Assert.Equal(ActionType.Work, result.Value.ActionCatalog.RoutineOf(new ProfessionType(1), LifeStage.Adult, 10));
-        Assert.Equal(ActionType.Work, result.Value.ActionCatalog.RoutineOf(new ProfessionType(2), LifeStage.Adult, 10));
-        Assert.Equal(ActionType.Sleep, result.Value.ActionCatalog.RoutineOf(null, LifeStage.Child, 2));
+        // #282: sem tabela global; o turno é do lugar (a lavoura pelo nascer do sol, a forja às 7 e folga no 7º dia), declarado no arquivo
+        Assert.Empty(result.Value.ActionCatalog.RoutineSlots);
+        var rhythm = result.Value.ActionCatalog.Rhythm!;
+        Assert.True(rhythm.Shifts.Single(s => s.LocationTypeId == 1).FromSunrise);
+        Assert.Equal(7, rhythm.Shifts.Single(s => s.LocationTypeId == 2).StartHour);
+        Assert.Contains(6, rhythm.Shifts.Single(s => s.LocationTypeId == 2).RestWeekdays);
+        Assert.Equal(10, rhythm.StageOf(LifeStage.Child)!.SleepHours);
+    }
+
+    private static JsonObject RhythmRoot()
+    {
+        var root = ValidRoot();
+        root.Remove("RoutineSlots");
+        root["Rhythm"] = new JsonObject
+        {
+            ["Stages"] = new JsonArray { new JsonObject { ["Stage"] = "Adult", ["SleepHours"] = 8, ["ChronoScale"] = 1, ["ShiftHours"] = 0 } },
+            ["Shifts"] = new JsonArray
+            {
+                new JsonObject { ["LocationTypeId"] = 1, ["ProfessionId"] = 1, ["FromSunrise"] = true, ["StartHour"] = 0.5, ["Hours"] = 8, ["FlexHours"] = 1, ["RestWeekdays"] = new JsonArray() },
+            },
+        };
+        return root;
+    }
+
+    [Fact]
+    public void Rhythm_replaces_the_hour_table_and_loads_the_place_shift()
+    {
+        var result = BehaviorScenarioLoader.Load(RhythmRoot().ToJsonString());
+
+        Assert.True(result.IsSuccess, result.Error);
+        Assert.Empty(result.Value!.ActionCatalog.RoutineSlots);
+        Assert.Equal(8, result.Value.ActionCatalog.Rhythm!.Shifts[0].Hours);
+    }
+
+    [Fact]
+    public void Rhythm_together_with_RoutineSlots_is_refused_naming_the_field()
+    {
+        var root = RhythmRoot();
+        root["RoutineSlots"] = new JsonArray();
+
+        var result = BehaviorScenarioLoader.Load(root.ToJsonString());
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("RoutineSlots", result.Error);
+    }
+
+    [Theory]
+    [InlineData("OutingFromHour")]
+    [InlineData("HourStart")]
+    public void Rhythm_refuses_a_clock_window_field(string field)
+    {
+        var root = RhythmRoot();
+        root["Rhythm"]![field] = 6;
+
+        var result = BehaviorScenarioLoader.Load(root.ToJsonString());
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains(field, result.Error);
+    }
+
+    [Fact]
+    public void Rhythm_without_the_adult_stage_is_refused()
+    {
+        var root = RhythmRoot();
+        ((JsonObject)((JsonArray)root["Rhythm"]!["Stages"]!)[0]!)["Stage"] = "Child";
+
+        var result = BehaviorScenarioLoader.Load(root.ToJsonString());
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("Adult", result.Error);
     }
 
     /// <summary>Mesmo teste para o cenário alienígena (task 7 da Fase 3): prova que o loader não

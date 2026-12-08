@@ -98,78 +98,25 @@
     "Idle": 2,
     "Buy": 2, "UsePower": 1
   },
-  "RoutineSlots": [
-    {
-      "ProfessionId": 1,
-      "Stage": "Adult",
-      "HourStart": 6,
-      "HourEnd": 14,
-      "Action": "Work"
-    },
-    {
-      "ProfessionId": 2,
-      "Stage": "Adult",
-      "HourStart": 7,
-      "HourEnd": 15,
-      "Action": "Work"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Adult",
-      "HourStart": 8,
-      "HourEnd": 16,
-      "Action": "Work"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Adult",
-      "HourStart": 18,
-      "HourEnd": 20,
-      "Action": "Socialize"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Adult",
-      "HourStart": 22,
-      "HourEnd": 23,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Adult",
-      "HourStart": 0,
-      "HourEnd": 5,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Child",
-      "HourStart": 20,
-      "HourEnd": 23,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Child",
-      "HourStart": 0,
-      "HourEnd": 6,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Elder",
-      "HourStart": 21,
-      "HourEnd": 23,
-      "Action": "Sleep"
-    },
-    {
-      "ProfessionId": null,
-      "Stage": "Elder",
-      "HourStart": 0,
-      "HourEnd": 6,
-      "Action": "Sleep"
-    }
-  ],
+  "Rhythm": {
+    "ChronoTraits": { "conscientiousness": -1.0, "impulsivity": 0.6, "extroversion": 0.4 },
+    "ChronoSpreadHours": 2.5, "ChronoDrawHours": 0.67, "WakeAfterSunriseHours": 1,
+    "FallbackSunriseHour": 6, "FallbackSunsetHour": 18,
+    "Stages": [
+      { "Stage": "Child", "SleepHours": 10, "ChronoScale": 0.3, "ShiftHours": -0.5 },
+      { "Stage": "Adult", "SleepHours": 8, "ChronoScale": 1, "ShiftHours": 0 },
+      { "Stage": "Elder", "SleepHours": 8, "ChronoScale": 0.6, "ShiftHours": -1 }
+    ],
+    "SpouseShare": 0.4, "PrepHours": 1, "BedAfterSunsetHours": 4, "MaxExtraSleepHours": 2, "TiredBelow": 30, "TiredPullHours": 2,
+    "SocialBeforeBedHours": 0, "SocialHours": 4, "SocialExtroversionHours": 1.5,
+    "RestDaySocialAfterWakeHours": 4, "RestDayLaterHours": 1.5,
+    "WeekDays": 7, "DarkOutingFactor": 0.15, "HomewardBeforeBedHours": 3,
+    "Shifts": [
+      { "LocationTypeId": 1, "ProfessionId": 1, "FromSunrise": true, "StartHour": 0.5, "Hours": 8, "FlexHours": 1.5, "RestWeekdays": [] },
+      { "LocationTypeId": 2, "ProfessionId": 2, "FromSunrise": false, "StartHour": 7, "Hours": 8, "FlexHours": 1, "RestWeekdays": [6] }
+    ],
+    "DayLabour": { "LocationTypeId": 0, "ProfessionId": null, "FromSunrise": false, "StartHour": 8, "Hours": 8, "FlexHours": 1, "RestWeekdays": [6] }
+  },
   "DefaultAction": "Idle",
   "EconomyEnabled": false,
   "FoodResourceId": 1,

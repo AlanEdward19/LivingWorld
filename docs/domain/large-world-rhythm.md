@@ -1,0 +1,48 @@
+# O ritmo pessoal do mundo grande (#282, #253, ADR-0065, AD-288)
+
+O mundo grande tinha uma tabela global de horas (`RoutineSlots`): todo lavrador trabalhava das 6 h às 14 h, todo adulto dormia
+das 22 h às 5 h e conversava das 18 h às 20 h. A saída de casa no tempo livre tinha janela de relógio (`OutingFromHour`/`UntilHour`).
+Resultado (#253): 65–70% dos primeiros turnos do dia começavam na mesma hora, e a turma inteira da fazenda (30+) chegava junta e
+se empilhava nas células mais perto da planta. Uma pessoa de verdade não vive assim.
+
+## O dado (`ActionCatalog.Rhythm`, `LivingRhythmRules`)
+O bloco `Rhythm` substitui `RoutineSlots` no cenário (`default.json`, os presets do menu, `scenarios/periods/{medieval,modern,
+futuristic,prehistoric,creatures}.json`). Com ele, o carregador recusa `RoutineSlots` e qualquer campo de janela de relógio
+(`OutingFromHour`, `HourStart`…), nomeando o campo. Sem ele, a tabela de antes segue valendo (o sandbox `sandbox-casal`, que tem o
+ritmo do `DayPlan`, ADR-0055, e as fixtures `test-*`, que cobrem o caminho da tabela).
+
+## A conta (`Simulation/Behavior/Needs/PersonalRhythm.cs`, por `CareerRoutine.At`/`HoursUntilChange`)
+Pura do estado canônico e do dado; o sorteio é `world.Rng.DrawFor("rhythm-chrono", id)` (fixo por pessoa, sem stream guardado).
+- **Cronotipo** (horas; + é mais tarde): o peso de cada traço (`ChronoTraits`: conscienciosidade adianta, impulsividade e
+  extroversão atrasam) × `ChronoSpreadHours` + o sorteio × `ChronoDrawHours`, escalado e deslocado pela fase da vida (`Stages`);
+  o cônjuge vivo da mesma casa puxa `SpouseShare` da diferença.
+- **Turno do lugar** (`Shifts`, só adulto): o do tipo de local do empregador; sem empregador, o do ofício; sem nada, `DayLabour`
+  (o diarista; nulo nos presets do menu, como a tabela deles). Começo fixo ou desde o nascer do sol (`FromSunrise`: a lavoura),
+  mais o cronotipo limitado a ±`FlexHours`; `RestWeekdays` são os dias de folga do lugar (dia % `WeekDays`).
+- **Acordar**: nascer do sol do motor (`Weather`; sem tempo, `FallbackSunriseHour`) + `WakeAfterSunriseHours` + cronotipo; na folga
+  `RestDayLaterHours` mais tarde; no dia de turno, no máximo `PrepHours` antes dele (a ida sai antes pela conta de deslocamento).
+- **Cama**: `SleepHours` da fase antes do próximo acordar; na noite longa mais cedo (`BedAfterSunsetHours` depois do pôr do sol,
+  sem passar de `MaxExtraSleepHours` a mais); com sono abaixo de `TiredBelow`, até `TiredPullHours` mais cedo (quem já deitou na
+  faixa puxada segue dormindo).
+- **Companhia** (adulto): `SocialHours` (+ `SocialExtroversionHours` pela extroversão) antes de `SocialBeforeBedHours` da cama; na
+  folga desde `RestDaySocialAfterWakeHours` depois de acordar; nunca dentro do turno. O dado põe 4 h até deitar (0): com 2,5 h
+  acabando 1 h antes da cama, o turno mais tarde e a volta para casa comiam a janela e 20% dos adultos ficavam com social 0.
+- **Nada a comprar** (#253): com a despensa na meta, Comprar vale metade do piso, abaixo do à toa e do turno. O empate no piso
+  deixava quem estava na solidão recolhida (necessidade urgente que não se resolve) dias parado na banca, sem ir ao turno.
+- **Saída no tempo livre**: o fim do dia é `HomewardBeforeBedHours` antes da cama da pessoa; o escuro do motor multiplica largo,
+  mercado, conhecido e passeio por `DarkOutingFactor` (mole, nunca portão). Ver [after-work-outings.md](after-work-outings.md).
+
+## Custo
+Um plano de 4 dias por pessoa numa memória de uma entrada por thread (`[ThreadStatic]`), com a chave inteira (pessoa, hora, empregador,
+cônjuge, ofício, fase, sono, luz, dormindo); a resposta não depende da ordem das perguntas (`OptimizationEquivalenceTests`).
+Os laços sobre o dado andam por índice (a interface encaixotaria o enumerador a cada plano: era +44% de alocação). Medida pareada
+(`compare-simulation-cost.sh`, 300 NPCs): 2,159 → 2,061 µs por NPC-tick (−4,5%), 29,4 → 25,7 KB por tick (−12,6%).
+
+## Onde a turma fica (#253)
+O espalhamento no tempo vem do ritmo; no espaço, do canteiro de cada lavrador ([work-stands.md](work-stands.md)).
+
+## Testes
+`PersonalRhythmTests` (cotovia e coruja, turno e folga do lugar, noite longa, cansaço, cônjuge, snapshot, semente), `OutingsTests`
+(escuro, com controle `DarkOutingFactor` 0), `HouseholdProvisioningTests` (nada a comprar), `WorkStandsTests` (canteiros; turma da cidade-media espalhada no tempo e no espaço),
+`BehaviorScenarioLoaderTests` (recusas), `DefaultPeriodSeederTests` (o preset gravado com a tabela ganha o ritmo em versão nova).
+Relatório por hora (Category=Report): `tests/LivingWorld.Tests.Integration/Cities/LivingCityReport.cs`.

@@ -18,6 +18,11 @@ public sealed record ActionCatalog(
     IReadOnlyList<RoutineSlot> RoutineSlots,
     ActionType DefaultAction)
 {
+    /// <summary>#282 (ADR-0065): o ritmo pessoal do mundo grande. Com ele, <see cref="RoutineSlots"/> fica vazio (o carregador recusa as
+    /// duas juntas) e a rotina de cada pessoa sai do estado dela (<c>PersonalRhythm</c>); nulo, a tabela de sempre (fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingRhythmRules? Rhythm { get; init; }
+
     public static Result<ActionCatalog> Create(
         IReadOnlyDictionary<ActionType, int> maxDurationHours,
         IReadOnlyList<RoutineSlot> routineSlots,

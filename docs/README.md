@@ -47,7 +47,8 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Material de verdade no canteiro e o dia perdido pelo tempo (AD-194) | [work-material.md](domain/work-material.md) |
 | Bairro denso: sujeira da casa, higiene na doença, como cada um vê o bairro, onde morar (AD-192) | [dense-quarter.md](domain/dense-quarter.md) |
 | Depois do turno: casa, largo, conhecido, passeio; moradores em células distintas; "na cidade · na rua" (#242) | [after-work-outings.md](domain/after-work-outings.md) |
-| Onde cada trabalhador fica ao trabalhar: posto, campo da lavoura, lotação por célula (#223) | [work-stands.md](domain/work-stands.md) |
+| Onde cada trabalhador fica ao trabalhar: posto, campo da lavoura, canteiro por lavrador, lotação por célula (#223, #253) | [work-stands.md](domain/work-stands.md) |
+| O ritmo pessoal do mundo grande: acordar, turno do lugar, cama e companhia pelo estado, sem tabela de horas (#282) | [large-world-rhythm.md](domain/large-world-rhythm.md) |
 | Mapa, regiões, biomas, terreno, camadas de visualização | [world-map.md](domain/world-map.md) |
 | Estações, temperatura, tempo do dia (chuva, neve, lama, seca, luz) e o que ele muda | [climate.md](domain/climate.md) |
 | Event log, linha do tempo, dinastias, crônicas | [history.md](domain/history.md) |

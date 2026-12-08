@@ -55,15 +55,15 @@ public class FineTimeTests
         var fine = Village(92, initialPopulation: 40);
         var hourly = Village(92, initialPopulation: 40);
 
-        // AD-197o2: a viagem dura segundos e a ação seguinte começa logo, dentro da hora; o instante de começo se vê ao longo das 6 horas
+        // AD-197o2: a viagem dura segundos e a ação seguinte começa logo, dentro da hora; o instante de começo se vê ao longo das 12 horas da madrugada e da manhã (#282: ninguém acorda por tabela às 5 h; o dia começa no nascer do sol)
         // (a hora cheia seguinte o zera), não só no último tick
         bool startedInsideTheHour = false;
-        for (int i = 0; i < 6 * 60 && !startedInsideTheHour; i++)
+        for (int i = 0; i < 12 * 60 && !startedInsideTheHour; i++)
         {
             fine.Clock.Tick(fine.World, Minute);
             startedInsideTheHour = fine.World.Npcs.Any(n => n.ActionPhaseMs != 0);
         }
-        hourly.Clock.Run(hourly.World, 6);
+        hourly.Clock.Run(hourly.World, 12);
 
         Assert.Equal((true, 0), (startedInsideTheHour, hourly.World.Npcs.Count(n => n.ActionPhaseMs != 0)));
     }

@@ -11,15 +11,15 @@ using LivingWorld.Simulation.Scenarios;
 namespace LivingWorld.Tests.Unit.Behavior.Decision;
 
 /// <summary>#242: quem está de folga (o turno acabou, sem emprego) decide pelo estado dela aonde ir: casa, largo, conhecido, passeio curto.
-/// A escolha é a mesma no bloco todo, não acontece à noite nem com criança, e desligada (<c>LW_AD192=nooutings</c>) fica onde está.</summary>
+/// A escolha é a mesma no bloco todo; o escuro manda quase todos para casa (#282), criança não sai, e desligada (<c>LW_AD192=nooutings</c>) fica onde está.</summary>
 public class OutingsTests
 {
     private static readonly Personality Neutral = Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!;
 
-    private static WorldState World(int hour, bool outings = true)
+    private static WorldState World(int hour, bool outings = true, ActionCatalog? catalog = null)
     {
         var layout = outings ? null : CityLayoutRules.Default with { Streets = CityLayoutRules.Default.Streets with { AfterWorkOutings = false } };
-        var world = ScenarioRunner.Create(1, initialPopulation: 0, cityLayout: layout).World;
+        var world = ScenarioRunner.Create(1, initialPopulation: 0, cityLayout: layout, actionCatalog: catalog).World;
         world.CurrentDate = world.CurrentDate.AddHours((hour - world.CurrentDate.Hour + 24) % 24);
         return world;
     }
@@ -83,17 +83,33 @@ public class OutingsTests
     }
 
     [Fact]
-    public void At_night_the_child_the_rule_off_and_who_is_on_duty_stay_where_they_are()
+    public void At_night_the_dark_sends_almost_everyone_home_and_the_child_and_the_rule_off_stay_where_they_are()
     {
-        var night = World(hour: 23);
-        var square = night.ActiveCities().First().Location;
+        // #282: a noite não é janela de relógio; o escuro do motor (DarkOutingFactor, dado) pesa contra o largo, a feira e o passeio
+        int GoHome(ActionCatalog? catalog, int hour)
+        {
+            var world = World(hour, catalog: catalog);
+            var square = world.ActiveCities().First().Location;
+            var home = new CellCoord(square.X + 2, square.Y + 1);
+            var post = new CellCoord(square.X - 4, square.Y - 3);
+            var market = MarketIndex.BuildForTick(world);
+            int count = 0;
+            for (long id = 1; id <= 60; id++)
+                if (BehaviorDecisionSystem.OutingDestinationOf(world, Person(world, id, home, post), ActionType.Idle, market) == home) count++;
+            return count;
+        }
+        var noOutside = ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { DarkOutingFactor = 0 } };
+        int night = GoHome(null, 23), day = GoHome(null, 15);
+
+        Assert.Equal(60, GoHome(noOutside, 23)); // controle: sem peso lá fora no escuro, só a casa sobra
+        Assert.True(night >= 48 && night > day + 15, $"à noite {night}/60 voltam para casa; de dia {day}/60");
+
+        var world = World(hour: 15);
+        var square = world.ActiveCities().First().Location;
         var home = new CellCoord(square.X + 2, square.Y + 1);
         var post = new CellCoord(square.X - 4, square.Y - 3);
-        Assert.Null(BehaviorDecisionSystem.OutingDestinationOf(night, Person(night, 1, home, post), ActionType.Idle, MarketIndex.BuildForTick(night)));
-
-        var day = World(hour: 15);
-        var kid = Person(day, 2, home, post, age: 6);
-        Assert.Null(BehaviorDecisionSystem.OutingDestinationOf(day, kid, ActionType.Idle, MarketIndex.BuildForTick(day)));
+        var kid = Person(world, 2, home, post, age: 6);
+        Assert.Null(BehaviorDecisionSystem.OutingDestinationOf(world, kid, ActionType.Idle, MarketIndex.BuildForTick(world)));
 
         var off = World(hour: 15, outings: false);
         for (long id = 1; id <= 20; id++)
