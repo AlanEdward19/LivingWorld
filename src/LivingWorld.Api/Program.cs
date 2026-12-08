@@ -151,6 +151,9 @@ builder.Services.AddSingleton(chronicles);
 // motivo documentado em WorldHost/Program.cs:71-74).
 builder.Services.AddSingleton<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-170: nomes do período, uma vez por período
 builder.Services.AddSingleton<TickLoopService>();
+// Heartbeat das fontes de observação no relógio do sistema; o teste troca por um relógio manual (sem espera de parede).
+builder.Services.AddSingleton(sp => new ObservationHeartbeat(
+    TimeProvider.System, TimeSpan.FromSeconds(sp.GetRequiredService<IConfiguration>().GetValue("Observation:HeartbeatTimeoutSeconds", 30))));
 if (builder.Configuration["TICK_LOOP_ENABLED"] == "true")
     builder.Services.AddHostedService(sp => sp.GetRequiredService<TickLoopService>());
 
