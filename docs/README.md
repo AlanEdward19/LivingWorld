@@ -69,6 +69,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |
+| Placas tectônicas: relevo de continente, terra e mar, vulcão, sismo e rocha (#310) | [planet-tectonics.md](domain/planet-tectonics.md) |
 | Sistema estelar, órbitas, contato alienígena, colônias | [cosmos.md](domain/cosmos.md) |
 
 ## Decisões de arquitetura
