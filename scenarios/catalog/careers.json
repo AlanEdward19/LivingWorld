@@ -5,7 +5,7 @@
       "id": "newspaper", "name": "Jornal de vagas", "category": "furniture", "variationSeed": 0,
       "shape": [{"shape": "box", "size": [0.6, 0.05, 0.45], "offset": [0, 0.75, 0], "color": "d8d2c0"}, {"shape": "box", "size": [0.7, 0.7, 0.5], "offset": [0, 0.35, 0], "color": "8a6a43"}],
       "usePoints": [], "rooms": ["sala"],
-      "uses": [{"id": "search-job", "name": "Procurar emprego", "durationMin": 30, "effects": [], "toggle": "job:search", "pose": "read", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}]
+      "uses": [{"id": "search-job", "name": "Procurar emprego", "rare": "só quem está sem emprego procura vaga (o passatempo search-job pede unemployed); o casal empregado não lê os classificados", "durationMin": 30, "effects": [], "toggle": "job:search", "pose": "read", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}]
     }
   ],
   "Careers": {

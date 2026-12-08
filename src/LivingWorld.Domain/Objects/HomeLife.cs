@@ -132,7 +132,8 @@ public sealed record UseConsume(int Resource, long Quantity);
 /// terminar de verdade (o fogão transforma o que gastou em refeição; interromper antes perde o preparo). <c>Toggle</c> (#258): <c>light:on</c> ou
 /// <c>light:off</c>, o uso liga ou desliga a luz do objeto (estado do mundo, <c>LightLedger</c>); acontece na hora em que o corpo chega. <c>Sleeps</c> (#314): quantas pessoas dormem
 /// na peça por este uso (a cama de casal, 2; o sofá, 1 cochilando); 0 = não é lugar de dormir, mas o uso que delega a dormir vale 1 (<c>SleepPlaces</c>). <c>Remedy</c> (#321): o uso toma
-/// uma dose do remédio (gasta o que <c>Consumes</c> diz e começa o alívio de <c>Illness.medicine</c>).</summary>
+/// uma dose do remédio (gasta o que <c>Consumes</c> diz e começa o alívio de <c>Illness.medicine</c>). <c>Rare</c> (#300): por que o uso pode passar semanas sem acontecer numa casa comum (só quem passa mal vomita):
+/// o motor não o lê; o teste que confere todo uso de toda peça da casa aceita a falta só com este motivo escrito no dado.</summary>
 public sealed record ObjectUseDef(
     string Id, string Name, int DurationMin, IReadOnlyList<UseEffect> Effects,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Consumes = null,
@@ -148,7 +149,8 @@ public sealed record ObjectUseDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Toggle = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sleeps = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Remedy = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Remedy = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Rare = null)
 {
     /// <summary>#314: quantas pessoas dormem na peça por este uso: o <c>Sleeps</c> do dado; sem ele, 1 se o uso delega a dormir (a cama), senão 0.</summary>
     [JsonIgnore] public int SleepPlaces => Sleeps > 0 ? Sleeps : Action == (int)LivingWorld.Domain.Behavior.ActionType.Sleep ? 1 : 0;

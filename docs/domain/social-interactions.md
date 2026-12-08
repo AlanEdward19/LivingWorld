@@ -22,7 +22,7 @@ Corpo conduzido por jogador aceita sempre (o jogador se solta com Espaço ou WAS
 - Recusa: sucesso `outcome: refused` com `note` (frase + motivo); aplica `onRefuse`, grava o par e não ocupa ninguém. Não vale: 409 com o motivo.
 - Aceita: `BodyTask{social}` nos dois corpos; quem começou anda até ficar a 0,9 m (NPC sem condução chega na hora); ao fim aplica `effects` (laços de cada lado, necessidades
   em pontos, emoções + memória `LifeEventKind.Social`). Interromper vale a fração vivida (menos de 1/4: nada), e solta os dois.
-- Atividade conjunta (`joint {use, partnerUse}`): os dois usam peças da casa por usos `hidden` do catálogo (sofá, cadeiras, cama); laços e humor valem ao começar.
+- Atividade conjunta (`joint {use, partnerUse, joins?}`): os dois usam peças da casa por usos `hidden` do catálogo (sofá, cadeiras, cama); laços e humor valem ao começar. `joins` (#300): os usos por vontade em que o convite alcança o alvo sentado (o abraço chama quem está no sofá, lendo ou no computador); ele larga o uso ao aceitar. O plano do dia chama o cônjuge livre pelo lazer com `invite` (ver TV junto: a sessão a dois retoma cada trecho por `Continue`, sem novo sorteio).
 - Iniciativa (`initiative {weight, toPlayer, need, below, affectionMin}`): quem ninguém conduz, com a necessidade abaixo do limite, escolhe pessoa e interação por utilidade + RNG e
   pede pelo mesmo `Start`; `NextWakeMs` o acorda a cada `checkEveryMin`.
 - O par guarda a última interação (`Relationship.LastSocial*`) para o histórico, a frase da relação e o aviso curto.

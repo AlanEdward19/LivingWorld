@@ -49,11 +49,14 @@ public sealed record PlanPastime(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OncePerDay = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMinMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMaxMin = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterSession = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterSession = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null)
 {
     /// <summary>#295: o passatempo é uma sessão (o programa inteiro, não 13 minutos até a diversão encher): quem o escolhe fica nele um tempo sorteado entre
     /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.</summary>
     public bool HasSession => SessionMaxMin > 0;
+
+    // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.
 }
 
 /// <summary>Um hábito do dia (#281: a hora vem da PESSOA, não do relógio): a janela abre <c>AfterWakeMin</c> minutos depois de a pessoa acordar (o acordar real dela, <see cref="PlanRhythm"/>) e dura <c>SpanMin</c>; o que ela aprendeu do próprio histórico

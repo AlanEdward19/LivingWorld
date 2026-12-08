@@ -154,6 +154,10 @@ public sealed class PastimeSession
     public long Npc { get; set; }
     public string Item { get; set; } = "";
     public long UntilMs { get; set; }
+
+    /// <summary>#300: a sessão é a dois (ver TV junto): o cônjuge com quem a pessoa a começou; 0 = sozinha. Entre um trecho e outro os dois seguem juntos sem novo convite.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long With { get; set; }
 }
 
 /// <summary>#281: o ritmo de uma pessoa, aprendido do próprio histórico e canônico (alimenta a decisão: o acordar de hoje, a hora que ela costuma deitar). <see cref="Asleep"/>: dormia na última vez que o motor olhou; <see cref="WokeMs"/> e <see cref="SleptMs"/>: o último acordar e o último deitar
@@ -309,13 +313,13 @@ public sealed class CareerLedger
         return null;
     }
 
-    public void SetSession(long npc, string item, long untilMs)
+    public void SetSession(long npc, string item, long untilMs, long with = 0)
     {
         var list = Sessions ??= [];
         int at = 0;
         while (at < list.Count && list[at].Npc < npc) at++;
-        if (at < list.Count && list[at].Npc == npc) { list[at].Item = item; list[at].UntilMs = untilMs; }
-        else list.Insert(at, new PastimeSession { Npc = npc, Item = item, UntilMs = untilMs });
+        if (at < list.Count && list[at].Npc == npc) { list[at].Item = item; list[at].UntilMs = untilMs; list[at].With = with; }
+        else list.Insert(at, new PastimeSession { Npc = npc, Item = item, UntilMs = untilMs, With = with });
     }
 
     /// <summary>Tira a sessão da pessoa; devolve se havia uma.</summary>

@@ -138,7 +138,7 @@ public class LongLeisure295Tests
         Assert.True(days.Average() > 4.2, $"sem afterSession e settleWeight, {days.Average():F2} sentadas por dia de trabalho"); // é o dado (o afazer espera o programa, mais um episódio pesa mais) que acomoda a pessoa
     }
 
-    /// <summary>O plano de antes da acomodação: sem <c>settleWeight</c>, sem <c>afterSession</c> nos afazeres e com as sessões curtas de antes (TV 40–150, sofá e estante 20–60, computador 15–60).</summary>
+    /// <summary>O plano de antes da acomodação: sem <c>settleWeight</c>, sem <c>afterSession</c> nos afazeres, com as sessões curtas de antes (TV 40–150, sofá e estante 20–60, computador 15–60) e sem o convite de #300.</summary>
     private static void BeforeSettling(JsonObject root)
     {
         var plan = root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
@@ -146,6 +146,7 @@ public class LongLeisure295Tests
         foreach (var item in plan["pastimes"]!["items"]!.AsArray())
         {
             item!.AsObject().Remove("afterSession");
+            item.AsObject().Remove("invite"); // #300: o convite para ver TV junto veio depois (o plano de antes não o tinha)
             int[]? range = item["id"]!.ToString() switch { "tv" => [40, 150], "sofa" or "read" => [20, 60], "browse" => [15, 60], _ => null };
             if (range is not null) item["sessionMin"] = new JsonArray(range[0], range[1]);
         }

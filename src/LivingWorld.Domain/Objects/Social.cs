@@ -102,8 +102,10 @@ public sealed record SocialNeedShift(string Need, double Amount);
 public sealed record SocialEffects(SocialSide Actor, SocialSide Target);
 
 /// <summary>Atividade conjunta: dois corpos usam peças da casa ao mesmo tempo (<c>Use</c> o de quem convida, <c>PartnerUse</c> o do convidado; pode ser a
-/// mesma peça se ela admite os dois, ou duas peças com o uso).</summary>
-public sealed record SocialJoint(string Use, string PartnerUse);
+/// mesma peça se ela admite os dois, ou duas peças com o uso). <c>Joins</c> (#300): os usos por vontade (o passatempo) de que o convidado levanta para a atividade (quem está no sofá
+/// aceita o convite de deitar junto, de quem tem sono): com ele num desses usos o convite vale, e ao aceitar ele larga o uso (<see cref="BodyTask.Auto"/>); vazio = só quem está livre.</summary>
+public sealed record SocialJoint(string Use, string PartnerUse,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Joins = null);
 
 /// <summary>Iniciativa de quem ninguém conduz: <c>Weight</c> (peso na escolha), <c>ToPlayer</c> (pode propor a quem o jogador conduz) e a necessidade que a
 /// move (<c>Need</c>, nível abaixo do qual vale; vazio = a de <see cref="SocialRules.InitiateNeed"/>). Sem o bloco, só o jogador começa a interação.</summary>
