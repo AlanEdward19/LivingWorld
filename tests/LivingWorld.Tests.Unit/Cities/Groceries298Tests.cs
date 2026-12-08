@@ -36,8 +36,6 @@ public class Groceries298Tests
     /// cadência da casa que tem como comprar, e o aluguel é medido em <c>CareerGaps263Tests</c>.</summary>
     private static Action<JsonObject> NoRent => root => root.Remove("Tenancies");
 
-    private static JsonObject NoRentOf(JsonObject root) { NoRent(root); return root; }
-
     private static Measure Run(ulong seed, int days, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
@@ -75,7 +73,7 @@ public class Groceries298Tests
     [InlineData(280UL)]
     public void In_fourteen_days_every_house_shops_one_to_three_times_a_week_and_never_runs_out_of_food(ulong seed)
     {
-        var m = Run(seed, 14, root => SandboxFixtures.WithoutPajamaSwap(NoRentOf(root)));
+        var m = Run(seed, 14, NoRent);
         var world = m.World;
         foreach (var h in world.Households)
         {

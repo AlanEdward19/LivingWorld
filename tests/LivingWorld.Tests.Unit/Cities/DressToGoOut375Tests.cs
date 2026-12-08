@@ -12,7 +12,8 @@ using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 namespace LivingWorld.Tests.Unit.Cities;
 
 /// <summary>#375/#376 (AD-310): vestir-se para sair. Na porta, quem está de pijama (o tipo <c>indoors</c> no dado) troca pela roupa do motivo da saída e, no frio, põe o agasalho por cima; sem roupa
-/// limpa, a do cesto antes do pijama. A espera pelo turno no frio e o posto ao ar livre contam como frio previsto; o posto coberto abriga as horas do turno (só o caminho e a volta são na rua).
+/// limpa, a do cesto antes do pijama; a porta vale como acordado (a decisão a chama no passo em que a pessoa larga o sono). A espera pelo turno no frio e o posto ao ar livre (o chão em volta da
+/// lavoura) contam como frio previsto; o posto coberto abriga as horas do turno (só o caminho e a volta são na rua).
 /// Mesma regra para NPC e o corpo do jogador no livre-arbítrio. Controles: sem a flag, sai de pijama; dia ameno, sem agasalho; posto coberto, sem agasalho.</summary>
 public class DressToGoOut375Tests
 {
@@ -30,7 +31,8 @@ public class DressToGoOut375Tests
     };
 
     /// <summary>O controle: o mesmo dado sem a flag <c>indoors</c> no pijama (o comportamento de antes).</summary>
-    internal static void NoIndoors(JsonObject root) => SandboxFixtures.WithoutPajamaSwap(root);
+    internal static void NoIndoors(JsonObject root) =>
+        EditClothes(c => Assert.True(c["kinds"]!.AsArray().Single(k => (string)k!["id"]! == "sleep")!.AsObject().Remove("indoors")))(root);
 
     private static long Now(Run run) => run.World.CurrentDate.TotalMilliseconds;
 
@@ -59,6 +61,7 @@ public class DressToGoOut375Tests
             var who = body ? run.Marina : run.Rafael;
             if (body) CriticalNeeds.SetFreeWill(run.World, who, true);
             Pajamas(run, who);
+            who.SetCurrentActionAtMs(ActionType.Sleep, Now(run)); // da cama: a decisão chama a porta no passo em que larga o sono (a ação ainda é Sleep)
             var door = PlayerGround.DoorOf(HomeLife.HomeOf(run.World, who)!)!.Value.Doorstep;
             Assert.True(Wardrobe.ApparentAt(run.World, door) < Wardrobe.Rules(run.World)!.Moments.ColdBelowC, "a manhã do teste precisa ser fria na soleira");
             Wardrobe.Door(run.World, who, Now(run));
@@ -76,6 +79,7 @@ public class DressToGoOut375Tests
         var run = Couple(body: false, 7, 275, EditClothes(c => c["moments"]!["coldBelowC"] = -30)); // ameno agora e pela curva do dia inteiro
         var lucia = run.World.Npcs.Single(n => n.Name == "Dona Lúcia");
         Pajamas(run, lucia);
+        lucia.SetCurrentActionAtMs(ActionType.Sleep, Now(run)); // da cama, como no braço frio
         Wardrobe.Door(run.World, lucia, Now(run));
         Assert.Equal("out", lucia.Wardrobe!.WornGarment!.Kind); // sem turno: a roupa de sair
         Assert.Null(lucia.Wardrobe!.Over);
@@ -154,49 +158,57 @@ public class DressToGoOut375Tests
         return (coldest, Math.Min(walks, coldest + rules.Moments.IndoorC));
     }
 
-    /// <summary>Amostras de 10 min em 14 dias (acordados, fora do turno fora do mapa): de pijama a caminho ou noutro prédio; à espera do turno (quem tem cargo, de roupa do cargo, fora de casa, no
-    /// frio onde está) e sem o agasalho; no posto do bairro com frio no corpo (<c>chill</c>).</summary>
-    internal sealed record Outing(int PajamaOut, int Waiting, int WaitingBare, int Post, int PostCold);
+    /// <summary>Em 14 dias, acordados e fora do turno fora do mapa, longe de casa (fora do prédio dela): os passos de simulação de pijama; e, em amostras de 10 min com frio onde a pessoa está
+    /// (a sensação + o abrigo do prédio), quantas sem o agasalho e, delas, quem tem cargo e espera de roupa do cargo.</summary>
+    internal sealed record Outing(int PajamaSteps, int ColdAway, int ColdAwayBare, int Waiting, int WaitingBare);
 
     internal static Outing Measure(ulong seed, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
         var rules = Wardrobe.Rules(run.World)!;
-        int pajama = 0, waiting = 0, waitingBare = 0, post = 0, postCold = 0;
+        int pajama = 0, away = 0, awayBare = 0, waiting = 0, waitingBare = 0;
         long last = -1;
         Live(run, 14, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
-            if (now / 600_000 == last) return;
+            bool sample = now / 600_000 != last;
             last = now / 600_000;
             foreach (var n in w.Npcs)
             {
                 if (!n.IsAlive || n.Wardrobe is not { } wr || n.CurrentAction == ActionType.Sleep || CareerWork.IsAway(w, n)) continue;
                 var job = w.Careers?.JobOf(n.Id.Value);
-                bool onPost = job is { ArriveMs: > 0, ReturnMs: 0 } && job.WorkEndMs > now;
-                if (onPost) { post++; if (Wardrobe.Measure(w, n, "chill", now) > 0) postCold++; continue; }
+                if (job is { ArriveMs: > 0, ReturnMs: 0 } && job.WorkEndMs > now) continue; // no posto: a medida do posto é a do Layers361
                 var inside = PlayerGround.InsideBuilding(w, n);
-                var home = HomeLife.HomeOf(w, n);
-                if (home is not null && inside == home.Id.Value) continue;
-                if (wr.WornGarment?.Kind == "sleep" && (n.CurrentAction is ActionType.Travel or ActionType.Work || inside is not null)) pajama++;
-                if (job is null || wr.WornGarment?.Kind is not ("work" or "uniform") || Wardrobe.ApparentAt(w, n.CurrentLocation) is not { } feel) continue;
-                if (feel + (inside is null ? 0 : rules.Moments.IndoorC) >= rules.Moments.ColdBelowC) continue;
+                if (HomeLife.HomeOf(w, n) is { } home && inside == home.Id.Value) continue;
+                if (wr.WornGarment?.Kind == "sleep") pajama++;
+                if (!sample || Wardrobe.ApparentAt(w, n.CurrentLocation) is not { } feel || feel + (inside is null ? 0 : rules.Moments.IndoorC) >= rules.Moments.ColdBelowC) continue;
+                away++;
+                if (wr.Over is null) awayBare++;
+                if (job is null || wr.WornGarment?.Kind is not ("work" or "uniform")) continue;
                 waiting++;
                 if (wr.Over is null) waitingBare++;
             }
         });
-        return new Outing(pajama, waiting, waitingBare, post, postCold);
+        return new Outing(pajama, away, awayBare, waiting, waitingBare);
     }
 
-    [Theory]
+    [Fact]
     [Trait("Speed", "Slow")]
-    [InlineData(275UL)]
-    [InlineData(11UL)]
-    [InlineData(280UL)]
-    public void In_fourteen_days_nobody_goes_out_in_pajamas_nor_waits_for_the_shift_in_the_cold_without_the_coat(ulong seed)
+    public void In_fourteen_days_nobody_goes_out_in_pajamas_nor_waits_for_the_shift_in_the_cold_without_the_coat()
     {
-        var now = Measure(seed);
-        var before = Measure(seed, NoIndoors);
-        Assert.Fail($"DBG {seed}: {now} | sem indoors {before}");
+        var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed), Before: Measure(seed, NoIndoors))).ToList();
+        string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem indoors {r.Before}"));
+        foreach (var (_, now, before) in runs)
+        {
+            Assert.True(before.PajamaSteps > 0, table); // o controle mostra o achado: sem a flag, gente de pijama na rua (3/27/61 passos nas sementes 277/5/99)
+            Assert.Equal(0, now.PajamaSteps); // com a flag, ninguém
+            Assert.True(now.ColdAway > 100 && now.ColdAwayBare <= before.ColdAwayBare, table); // no frio fora de casa, nunca pior que o controle
+            Assert.True(now.Waiting > 50, table);
+            Assert.Equal(0, now.WaitingBare); // #376: quem espera o turno no frio, de roupa do cargo, está de agasalho
+        }
+
+        // Somadas (#380): no frio fora de casa, quase sempre com o agasalho. O que sobra não passa pela porta de casa: a volta da visita na casa do vizinho com o frio da hora seguinte, o agasalho
+        // no cesto (os 4 da semente 277, os mesmos 4 da main)
+        Assert.True(runs.Sum(r => r.Now.ColdAwayBare) < 0.02 * runs.Sum(r => r.Now.ColdAway), table);
     }
 }

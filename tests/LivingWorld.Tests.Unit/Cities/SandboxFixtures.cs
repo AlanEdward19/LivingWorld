@@ -103,16 +103,6 @@ public static class SandboxFixtures
         return root;
     }
 
-    /// <summary>#375 (AD-310): o sandbox sem a troca do pijama na porta (o pijama sem a flag <c>indoors</c>: quem sai da cama vai de pijama, como antes). Sobre o <c>Clothes</c> que a edição anterior já
-    /// pôs no cenário (o sem camadas do #361), senão o do catálogo. A medida de outra coisa (as camadas, a cadência das compras) corre sem o sorteio que a troca mexe; ela é medida em <c>DressToGoOut375Tests</c>.</summary>
-    public static JsonObject WithoutPajamaSwap(JsonObject root)
-    {
-        var clothes = root["Clothes"]?.AsObject() ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "clothes.json")))!["Clothes"]!.DeepClone().AsObject();
-        if (!clothes["kinds"]!.AsArray().Single(k => (string)k!["id"]! == "sleep")!.AsObject().Remove("indoors")) throw new InvalidOperationException("o pijama do catálogo não tem a flag indoors");
-        root["Clothes"] = clothes;
-        return root;
-    }
-
     /// <summary>Só o casal numa casa: sem o mercado, sem o comerciante e sem a rua pavimentada nem o quintal limpo (o que mexe no sorteio do lote).</summary>
     public static JsonObject CoupleOnly(JsonObject root)
     {

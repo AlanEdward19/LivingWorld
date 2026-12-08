@@ -1,4 +1,4 @@
-# O agasalho e a roupa em camadas (#359, #361)
+# O agasalho e a roupa em camadas (#359, #361, #375, #376)
 
 Parte de [clothes.md](clothes.md) (a roupa como estado, #316). O agasalho é o tipo com `outer` no dado (o `cold`,
 `cleanHours` 60: vai por cima, suja devagar).
@@ -52,6 +52,28 @@ Medida (`Layers361Tests`, 14 d, sementes 275/11/280, acordados no mapa, base com
 
 O `Coat359Tests` de 14 dias mede as regras do #359 sozinhas (sem camadas): com camadas o agasalho sai de casa e volta
 molhado mais vezes (fora de alcance bruto 4,0/1,8/1,0% → 6,0/6,6/3,1%, quase tudo em casa amena, onde não faz falta).
+
+## Vestir para sair (#375, #376, AD-310)
+Regras iguais para NPC e corpo do jogador no livre-arbítrio, por dado:
+- **Pijama não sai de casa**: o tipo com `indoors` no dado (o `sleep`; o loader recusa `indoors` nos momentos `home`,
+  `work`, `out`, `cold` e nos cargos). Na porta (`Wardrobe.Door`, antes de abrir), quem o veste troca na hora pela
+  roupa da saída: a do cargo se o turno sai em `shiftLeadMin`, senão a de sair (sem ela no dado, a de casa). Sem peça
+  limpa, a do cesto menos usada entre o tipo e os substitutos (`fallback`), nunca o pijama; sem nenhuma, sai como está.
+- **A porta vale como acordado**: a decisão chama a porta no passo em que a pessoa larga o sono (a ação ainda é
+  `Sleep`); o agasalho no frio vale como para quem já estava de pé (antes ela saía sem ele). Só chama quem sai do
+  prédio da casa (a perna da viagem fora dele): ir à cama noutra célula da casa não é sair.
+- **A espera conta**: em casa, quem sai para o turno em `shiftLeadMin` e vai ter frio na soleira agora ou até a volta
+  não pendura o agasalho (`AtHome`); antes a casa amena o tirava e a pessoa esperava na rua sem ele.
+- **O posto ao ar livre conta**: a previsão do posto do bairro vai até o fim do turno; no posto coberto (prédio que
+  não é lavoura: o posto é o piso, `WorkStands`) as horas do turno ganham `indoorC` e só o caminho e a volta contam.
+  No sandbox o mercado é do tipo de lugar da lavoura (o posto é o chão em volta): Seu Joaquim leva o agasalho; a loja
+  de móveis abriga Seu Tomás.
+
+Medida (14 d, sementes 275/11/280/277/279/5/99/123, base a main com a #371 → agora): passos de pijama longe de casa
+1/0/0/3/0/27/49/0 → 0 em todas; frio fora de casa sem agasalho 2/1/4/4/0/2/14/0 → 1/1/4/4/0/2/0/1 amostras de 10 min
+(o que sobra não passa pela porta de casa: a volta da casa do vizinho no frio da hora seguinte, o agasalho no cesto);
+à espera do turno no frio sem agasalho 2 → 0; frio no corpo no posto igual (0, e 12 na 99: com agasalho, frio demais).
+`DressToGoOut375Tests` guarda a medida com controle (sem `indoors`: 3/27/61 passos nas sementes 277/5/99).
 
 Cliente: `outfit.outer` desenha uma casca de casaco sobre o tronco (até o meio da coxa, mangas longas de perto) na cor
 do dado, com a mesma sujeira e o mesmo desbote da roupa de baixo; a ficha diz "agasalho por cima".

@@ -177,9 +177,9 @@ public static class Wardrobe
 
     /// <summary>#361: a pessoa quer a peça de cima em <paramref name="at"/>? Acordada e fora do pijama, com a sensação do tempo (+ <c>indoorC</c> dentro de casa) abaixo de <c>coldBelowC</c>; quem já a
     /// veste só a tira acima de <c>coldBelowC + coldMarginC</c>.</summary>
-    private static bool WantsOver(WorldState world, Npc npc, ClothesRules rules, WardrobeState state, CellCoord at, bool inside)
+    private static bool WantsOver(WorldState world, Npc npc, ClothesRules rules, WardrobeState state, CellCoord at, bool inside, bool leaving = false)
     {
-        if (npc.CurrentAction == ActionType.Sleep || state.WornGarment?.Kind == rules.Moments.Sleep) return false;
+        if (!leaving && npc.CurrentAction == ActionType.Sleep || state.WornGarment?.Kind == rules.Moments.Sleep) return false; // #375: na porta a pessoa já se levantou (a ação ainda diz Sleep no passo em que sai da cama)
         if (Apparent(world, at) is not { } feel) return false;
         return feel + (inside ? rules.Moments.IndoorC : 0) < rules.Moments.ColdBelowC + (state.Over is not null ? rules.Moments.ColdMarginC : 0);
     }
@@ -240,7 +240,7 @@ public static class Wardrobe
             var post = CareerWork.OnSiteShiftMs(world, npc, nowMs);
             if (backMs < 0) backMs = post?.End ?? nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour); // o posto no bairro: até o fim do turno; senão as próximas horas
             var sheltered = post is { } p && CoveredPost(world, npc) ? p : ((long, long)?)null; // #376: o posto coberto abriga indoorC no turno; o caminho e a volta são na rua
-            bool want = WantsOver(world, npc, rules, state, door.Doorstep, inside: false) || npc.CurrentAction != ActionType.Sleep && ColdAhead(world, door.Doorstep, rules, nowMs, backMs, sheltered);
+            bool want = WantsOver(world, npc, rules, state, door.Doorstep, inside: false, leaving: true) || state.WornGarment?.Kind != rules.Moments.Sleep && ColdAhead(world, door.Doorstep, rules, nowMs, backMs, sheltered);
             if (want != (state.Over is not null)) state = want ? PutOver(world, npc, rules, state, nowMs, damp: true) : TakeOver(rules, state, nowMs);
         }
 
@@ -296,8 +296,10 @@ public static class Wardrobe
     {
         if (npc.Wardrobe is not { WornGarment: { } worn } state || rules.Find(worn.Kind) is not { Indoors: true }) return;
         CellCoord? at = HomeLife.HomeOf(world, npc) is { } home && Players.PlayerGround.DoorOf(home) is { } d ? d.Doorstep : null;
-        string want = npc.CurrentAction == ActionType.Sleep ? rules.Moments.Out ?? rules.Moments.Home : Wanted(world, npc, rules, nowMs, at);
-        if (want == rules.Moments.Home || rules.Find(want) is not { Indoors: false }) want = rules.Moments.Out ?? rules.Moments.Home; // passar pela porta já é sair: a de casa só sem a de sair no dado
+        string want = Wanted(world, npc, rules, nowMs, at); // da cama (a ação ainda é Sleep) pede o pijama: a porta vale como acordado
+        if (want == rules.Moments.Home || rules.Find(want) is not { Indoors: false })
+            want = HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= rules.Moments.ShiftLeadMin * MinuteMs ? WorkKind(world, npc, rules)
+                : rules.Moments.Out ?? rules.Moments.Home; // passar pela porta já é sair: a de casa só sem a de sair no dado
         int age = npc.AgeYears(world.CurrentDate);
         if ((Choice(rules, state, want, nowMs, age) ?? FromHamper(rules, state, want, age)) is null) return;
         Dress(world, npc, rules, nowMs, want, hamperToo: true); // sem nada limpo, a do cesto (a menos usada): ninguém vai à rua de pijama por falta de roupa lavada

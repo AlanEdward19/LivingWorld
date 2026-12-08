@@ -471,6 +471,11 @@ public sealed partial class BehaviorDecisionSystem
             NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, world.NeedsRules, world.ActionCatalog, now, TravelArrivalTick(world, npc, index), stage);
     }
 
+    /// <summary>#375: a viagem a <paramref name="to"/> sai da casa da pessoa? Fora da planta do prédio dela (sem destino conhecido, sem casa no mapa: sai). Ir à cama noutra célula da casa não é sair.</summary>
+    internal static bool LeavesHome(WorldState world, Npc npc, CellCoord? to) =>
+        to is not { } cell || LivingWorld.Simulation.Objects.HomeLife.HomeOf(world, npc) is not { Position: { } origin } home
+        || !LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(home).CoversGround(new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
+
     /// <summary>#371: quem parte a caminho de <paramref name="to"/> sai do prédio em que está na hora da saída, se o destino fica fora dele (ir à cama noutra célula da mesma casa não é sair).
     /// Antes só a passada horária da ocupação o tirava: quem saía no meio da hora andava pela rua com o interior da casa até a hora cheia. Mesma regra para jogador e NPC.</summary>
     internal static void StepOutFor(WorldState world, Npc npc, CellCoord to)

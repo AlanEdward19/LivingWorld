@@ -92,6 +92,24 @@ public class SoloCook358Tests
     public void The_leftover_goes_before_the_raw_food_that_is_passing(bool serves)
     {
         var run = Couple(false, 20, 275, serves ? null : Without("serves"));
+        var (joaquim, household, pieces, now) = LeftoverAndPassingRaw(run);
+        var catalog = run.World.ObjectCatalog!;
+        var snack = catalog.Find("fridge")!.Uses!.Single(u => u.Id == "snack");
+        var meal = catalog.Find("table")!.Uses!.Single(u => u.Id == "meal");
+
+        double snackWeight = FoodSpoilage.Priority(run.World, joaquim, snack, now), mealWeight = FoodSpoilage.Priority(run.World, joaquim, meal, now);
+        if (!serves) { Assert.Equal((3.0, 2.0), (snackWeight, mealWeight)); return; }
+        Assert.Equal((0.5, 2.0), (snackWeight, mealWeight));
+
+        long raw0 = household.Stock.GetValueOrDefault(new ResourceType(Food));
+        Assert.NotNull(ObjectUsage.TryCritical(run.World, Ctx(run), joaquim, "hunger"));
+        Assert.True(joaquim.BodyTask is { Use: "meal" } task && pieces[task.Piece].Id == "table", $"foi a {joaquim.BodyTask?.Use}");
+        Assert.Equal((0L, raw0), (household.Stock.GetValueOrDefault(new ResourceType(Meal)), household.Stock.GetValueOrDefault(new ResourceType(Food))));
+    }
+
+    /// <summary>O comerciante em casa, com fome (55) e parado, com uma porção pronta da panela e 4 de comida crua passando (o lote a 0,8 da validade).</summary>
+    private static (Npc Joaquim, LivingWorld.Domain.Population.Family.Household Household, List<HomePiece> Pieces, long Now) LeftoverAndPassingRaw(Run run)
+    {
         Open(run);
         var world = run.World;
         var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
@@ -106,21 +124,9 @@ public class SoloCook358Tests
         world.FoodChanged();
         FoodSpoilage.Hourly(world, now); // a conferência põe os lotes no livro
         foreach (var lot in house.Lots.Where(l => l.Resource == Food)) { lot.Wear = 0.8; lot.AtMs = now; } // a crua passando (0,75 ≤ 0,8 < 1): ninguém a recusa
-        var catalog = world.ObjectCatalog!;
-        var pieces = HomeFurniture.Of(home, catalog).ToList();
-        var snack = catalog.Find("fridge")!.Uses!.Single(u => u.Id == "snack");
-        var meal = catalog.Find("table")!.Uses!.Single(u => u.Id == "meal");
-
-        double snackWeight = FoodSpoilage.Priority(world, joaquim, snack, now), mealWeight = FoodSpoilage.Priority(world, joaquim, meal, now);
-        if (!serves) { Assert.Equal((3.0, 2.0), (snackWeight, mealWeight)); return; }
-        Assert.Equal((0.5, 2.0), (snackWeight, mealWeight));
-
         joaquim.SetCurrentActionAtMs(ActionType.Idle, now);
         joaquim.SetBuiltinNeedAtMs("hunger", 55, now);
-        long raw0 = household.Stock.GetValueOrDefault(new ResourceType(Food));
-        Assert.NotNull(ObjectUsage.TryCritical(world, Ctx(run), joaquim, "hunger"));
-        Assert.True(joaquim.BodyTask is { Use: "meal" } task && pieces[task.Piece].Id == "table", $"foi a {joaquim.BodyTask?.Use}");
-        Assert.Equal((0L, raw0), (household.Stock.GetValueOrDefault(new ResourceType(Meal)), household.Stock.GetValueOrDefault(new ResourceType(Food))));
+        return (joaquim, household, HomeFurniture.Of(home, world.ObjectCatalog!).ToList(), now);
     }
 
     /// <summary>Em 28 dias (o fogão profissional entra nas casas na segunda quinzena), nas casas de quem mora só: a comida crua comida fora do fogão com a sobra cozida em casa e as porções de
@@ -172,14 +178,19 @@ public class SoloCook358Tests
         Assert.Equal((0L, 0L), (raw, thrown)); // medido antes (a base): 10, 9 e 2 cruas com a sobra em casa (todas o lanche da geladeira) e 1 porção no lixo na 15; nas 40 sementes, 105 cruas em 27 e 1 porção → 0
     }
 
-    [Trait("Speed", "Slow")]
+    /// <summary>O controle do achado, por construção (#375/#376: a soma de 28 dias das sementes 33/39/15, 16 → 7 cruas com a sobra em casa, é ruído de agenda: com 11/275/277 juntas o total
+    /// ficou em 23 → 21, só redistribuído pela porta mudando a hora de sair; nos 28 dias quase todas são a refeição da mesa comendo a crua). Sem o dado (<c>perEater</c> e <c>serves</c>), o
+    /// comerciante com fome, a sobra pronta e a crua passando come a crua e a sobra fica na panela para estragar; com o dado, come a sobra (o teste acima) e, nos 28 dias, nada cru com sobra em
+    /// casa (a teoria acima).</summary>
     [Fact]
     public void Control_without_the_data_who_lives_alone_snacks_on_the_raw_food_with_the_leftover_at_home()
     {
-        // #371 (#380: soma de sementes): as três sementes do braço com o dado, juntas, com a margem de 3 por semente. Uma só oscila: na 33 a saída de casa sem o interior mudou a agenda
-        // (sem o dado: 6, 9 e 3 cruas com a sobra em casa antes da #371; 2, 12 e 1 depois)
-        long raw = new[] { 33UL, 39UL, 15UL }.Sum(seed => Solo(seed, Without("perEater", "serves")).RawWithLeftover);
+        var run = Couple(false, 20, 275, Without("perEater", "serves"));
+        var (joaquim, household, _, _) = LeftoverAndPassingRaw(run);
+        long raw0 = household.Stock.GetValueOrDefault(new ResourceType(Food));
 
-        Assert.True(raw >= 9, $"sem o dado só {raw} nas três sementes"); // é o dado que põe a sobra na frente
+        Assert.NotNull(ObjectUsage.TryCritical(run.World, Ctx(run), joaquim, "hunger"));
+        Assert.True(joaquim.BodyTask?.Use is "meal" or "snack", $"foi a {joaquim.BodyTask?.Use}");
+        Assert.Equal((1L, raw0 - 1), (household.Stock.GetValueOrDefault(new ResourceType(Meal)), household.Stock.GetValueOrDefault(new ResourceType(Food)))); // come a crua e a sobra fica para estragar: é o dado que põe a sobra na frente
     }
 }

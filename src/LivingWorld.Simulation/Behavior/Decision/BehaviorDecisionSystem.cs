@@ -404,7 +404,6 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 {
                     if (npc.CurrentAction == ActionType.Work && npc.ExtraNeeds is not null) LivingWorld.Simulation.Careers.CareerWork.ClosePlain(world, npc, nowMs); // #279: o fim do turno fora da hora cheia paga o pedaço final
                     departing = chosen == ActionType.Travel;
-                    if (departing && npc.Wardrobe is not null) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs); // #361: quem sai de casa a pé no frio põe o agasalho na porta
                     if (departing && candidate == ActionType.Eat) FeltHomeForMeal(world, npc); // AD-147: longe da despensa
                     if (departing && candidate == ActionType.Socialize && travelPurpose == ActionType.Socialize) world.InventionTally.CompanyTrips++;
                     // AD-179: o diarista que larga a jornada no meio (fome, sede, fim da rotina) conta as horas que fez no trecho
@@ -429,9 +428,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (departing && IsOutingPurpose(world, travelPurpose)) PinCompanyTarget(world, npc, now); // AD-186: o destino vale a ida toda
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir
             world.WakeCounters.RecordWake(withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
+            var leg = fine ? TravelLegNow(world, npc, marketIndex) : null;
+            // #361: quem sai de casa a pé se veste na porta (no frio, o agasalho); #375: o caminho até a cama noutra célula da casa não é sair (antes a porta vestia a roupa da rua em quem ia deitar)
+            if (departing && npc.Wardrobe is not null && LeavesHome(world, npc, leg?.To ?? TravelDestinationOf(world, npc, marketIndex))) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs);
             if (fine) // AD-197h: a chegada no instante do caminho em ms; a perna fica no viajante para a pose de cada tick
             {
-                var leg = TravelLegNow(world, npc, marketIndex);
                 if (leg is { } planned)
                 {
                     npc.SetTravelLeg(planned.To, planned.EndMs);
