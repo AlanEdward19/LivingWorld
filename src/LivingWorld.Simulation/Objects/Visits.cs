@@ -461,6 +461,20 @@ public static class Visits
         Leave(world, ctx, visitor, state, rules);
     }
 
+    /// <summary>#322: a visita passou mal (vomitou): despede-se já e volta para casa — de dentro, pela porta; a caminho ou à porta, dá meia-volta. Falso se não há visita ou já está voltando.</summary>
+    internal static bool GoHomeNow(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (Of(world, npc.Id.Value) is not { } state || RulesOf(world) is not { } rules || state.Stage == "leave") return false;
+        if (state.Stage == "inside") { Leave(world, ctx, npc, state, rules); return true; }
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (SocialInteractions.Active(npc)) SocialInteractions.Stop(world, ctx, npc);
+        NextPhase(world, ctx, npc, state, "leave", now);
+        state.Asker = null;
+        Hold(npc, state, now);
+        Schedule(ctx, npc, state, now + HopMs(world));
+        return true;
+    }
+
     private static void Leave(WorldState world, TickContext ctx, Npc npc, VisitState state, VisitRules rules)
     {
         long now = world.CurrentDate.TotalMilliseconds;
