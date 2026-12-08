@@ -96,6 +96,7 @@ public class SocialAndSurvivalRealismTests
         Assert.DoesNotContain(mine, kv => kv.Value.Affection > 99.5 && kv.Value.Trust > 99.5);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void A_faded_bond_between_people_who_are_not_kin_is_forgotten()
     {

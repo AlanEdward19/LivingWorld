@@ -36,6 +36,7 @@ public class FoodSpoilage322Tests
         return new Tally(houses.Sum(h => h.Sick), houses.Sum(h => h.Wasted), houses.Sum(h => h.WastedMilli) / 1000, marina.Eaten, marina.EatenCoins, episodes.Count, marina.Storage);
     }
 
+    [Trait("Speed", "Slow")]
     [Theory]
     [InlineData(275UL)]
     [InlineData(11UL)]

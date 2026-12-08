@@ -84,6 +84,7 @@ public class PlayerIncarnationTests
         Assert.StartsWith(PlayerCommands.NotFound, PlayerCommands.Incarnate(world, ctx, new LivingWorld.Domain.Shared.NpcId(999_999), "x").Error);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void A_controlled_npc_ages_and_needs_exactly_like_an_equal_one_for_a_year()
     {
