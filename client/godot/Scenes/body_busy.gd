@@ -17,6 +17,8 @@ const ACTIONS := {
 	"social": {"doing": "Interagindo", "gesture": "talk", "stopped": "Parou."},
 }
 
+const BODY_LABELED := ["faint", "aid", "retch"] ## #320/#322: tarefas do corpo (caído, acudindo, vomitando na rua) cujo nome é o rótulo do motor (`busy.label`), não "Ocupado"
+
 var action := ""
 var use := "" ## #255: o uso do catálogo em curso (`busy.use`), o nome que o jogador lê (`label`), a fase (`walk`: o motor leva o corpo até a peça; `do`: a ação corre) e a pose declarada
 var label := ""
@@ -151,7 +153,7 @@ static func stopped(kind: String) -> String:
 ## "Cortando lenha — 40% · tempo acelerado": a linha da barra. Sem acelerar (mais de um jogador, ou ação curta), diz o que falta em
 ## horas e minutos de mundo ("· faltam 4 h 12 min"), para o jogador saber quanto vai demorar.
 func name_now() -> String:
-	if action in ["use", "social"] and label != "":
+	if (action in ["use", "social"] or action in BODY_LABELED) and label != "":
 		return label
 	return doing(action)
 

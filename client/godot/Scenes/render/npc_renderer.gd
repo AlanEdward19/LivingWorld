@@ -12,6 +12,7 @@ const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -340,6 +341,31 @@ func apply_observable(id: int) -> void:
 		if not held.is_empty():
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
+	_apply_body(actor, obs.get("body"))
+
+
+## #322/#320: o corpo de quem está na rua como o motor o tem (`body` do observável: vomitando ali mesmo, caído, acudindo): a pose do dado por cima da
+## ação, parado como estava (quem acode, virado para quem caiu) e o rótulo do motor no balão; sem `body`, solta. O corpo do jogador (`driven`) fica com
+## o app, que o anima pela tarefa (`busy`). Só roda quando o observável muda (nada por quadro).
+func _apply_body(actor, body: Variant) -> void:
+	if actor.driven:
+		return
+	var pose := String(body.get("pose", "")) if body is Dictionary else ""
+	if not UseMotion.has(pose):
+		pose = ""
+	var had := String(actor.get_meta("body_pose", ""))
+	if pose == "" and had == "":
+		return
+	actor.set_meta("body_pose", pose)
+	actor.set_use_motion(pose)
+	if pose == "":
+		actor.rest_yaw = NAN
+		actor.set_thought("", actor.mood_text, actor.mood_color)
+		return
+	var other = nodes.get(int(body.with)) if body.get("with") != null else null
+	var away: Vector3 = other.position - actor.position if other != null and is_instance_valid(other) else Vector3.ZERO
+	actor.rest_yaw = atan2(away.x, away.z) if Vector2(away.x, away.z).length() > 0.01 else actor.rotation.y
+	actor.set_thought(String(body.get("label", "")) if body.get("label") != null else "", actor.mood_text, actor.mood_color)
 
 
 ## Para onde o boneco olha e, no lote de uma obra (alvo `work`, AD-193), o martelo na mão em vez da ferramenta do ofício.
