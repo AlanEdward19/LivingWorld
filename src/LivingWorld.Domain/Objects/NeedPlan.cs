@@ -35,8 +35,9 @@ public sealed record PlanWake(
 public sealed record PlanMark(string Id, IReadOnlyList<string> SetOnUse, IReadOnlyList<string> ClearOnUse);
 
 /// <summary>#279 (P1.3): o que fazer com a tarde livre. Sem janela de relógio (#281): quem está acordado, descansado o bastante para não ir à cama, a cada <c>CheckMin</c> minutos, a pessoa em casa, à toa, com o corpo livre e sem turno nas próximas <c>LeaveSlackMin</c>
-/// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador). <c>SessionWeight</c> (#295): o peso a mais de continuar a sessão aberta (a TV que a pessoa via) no sorteio de cada trecho; conversa, visita e afazer seguem concorrendo.</summary>
-public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16, double SessionWeight = 0);
+/// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador). <c>SessionWeight</c> (#295): o peso a mais de continuar a sessão aberta (a TV que a pessoa via) no sorteio de cada trecho; conversa, visita e afazer seguem concorrendo. <c>SettleWeight</c> (#295): o programa acabou e a pessoa segue livre: ficar no mesmo lazer (mais um episódio) pesa isto a mais no primeiro sorteio depois do fim (até um <c>CheckMin</c>), em vez de pular para outro.</summary>
+public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16, double SessionWeight = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double SettleWeight = 0);
 
 /// <summary>Um passatempo: o uso <c>Use</c> (id de uso do catálogo de objetos) vale quando o <c>When</c> vale; o peso é <c>Weight</c> mais <c>PerDeficit</c> por ponto que falta à necessidade <c>Need</c> (a diversão baixa pesa a TV).
 /// <c>Kind</c> (#279, P1-e: um só ranking): <c>use</c> (o padrão: o uso de um móvel da casa), <c>talk</c> (puxar conversa com quem está ao alcance, pela iniciativa social do catálogo) ou <c>visit</c> (ir à casa de um vizinho, pela
@@ -47,11 +48,15 @@ public sealed record PlanPastime(
     string Kind = "use", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OncePerDay = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMinMin = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMaxMin = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMaxMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterSession = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null)
 {
     /// <summary>#295: o passatempo é uma sessão (o programa inteiro, não 13 minutos até a diversão encher): quem o escolhe fica nele um tempo sorteado entre
-    /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre).</summary>
+    /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.</summary>
     public bool HasSession => SessionMaxMin > 0;
+
+    // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.
 }
 
 /// <summary>Um hábito do dia (#281: a hora vem da PESSOA, não do relógio): a janela abre <c>AfterWakeMin</c> minutos depois de a pessoa acordar (o acordar real dela, <see cref="PlanRhythm"/>) e dura <c>SpanMin</c>; o que ela aprendeu do próprio histórico

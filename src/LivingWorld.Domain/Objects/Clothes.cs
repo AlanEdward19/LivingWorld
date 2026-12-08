@@ -87,7 +87,7 @@ public sealed record ClothesTrip(long Store, long AtMs, long BackMs, bool Out);
 public sealed record ClothesOrder(string Kind, long For, long ArriveMs);
 
 /// <summary>#316: o guarda-roupa da pessoa (canônico: a troca, a lavagem e a compra o leem). <c>WornSinceMs</c>: desde quando veste a peça <c>Worn</c> (-1 = nenhuma). <c>Fresh</c>: depois do banho quer uma peça limpa.
-/// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra (uma por dia). <c>Trip</c>: a ida à loja em curso; <c>Orders</c>: as encomendas que não chegaram. <c>Wet</c>: chegou em casa
+/// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra ou da ida à loja que voltou sem comprar (uma por dia). <c>Trip</c>: a ida à loja em curso; <c>Orders</c>: as encomendas que não chegaram. <c>Wet</c>: chegou em casa
 /// com a roupa molhada da chuva (troca, e a peça tirada vai secar). A sujeira nunca é escrita por tick: sai de <c>WornMs</c> e do relógio na leitura.</summary>
 public sealed record WardrobeState(IReadOnlyList<Garment> Items, int Worn, long WornSinceMs, int NextId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fresh = false,

@@ -365,6 +365,7 @@ public class Visits272Tests
         Play(world, service, marina);
         Wants(world, clock, lucia);
         RunUntil(world, clock, () => Visit(world, lucia) is { Stage: "ring" }, 180_000);
+        ObjectUsage.YieldAuto(world, Ctx(world), marina); // #295: a sessão de TV da Marina (por vontade) dura o programa; o jogador que a assumiu levanta para atender ou não: a TV fica para o Rafael
         Use(world, rafael, "tv", "watch"); // 30 minutos de TV: ainda está nela quando a espera do jogador acaba
         bool busyWhenTheTimeRanOut = false;
         for (int i = 0; i < 200 && Visit(world, lucia) is { Stage: "ring" }; i++)

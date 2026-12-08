@@ -11,7 +11,8 @@ tem moeda não fica indo à banca. Todos os números em `ProvisioningRules` (`Ne
 - **No turno** (`RestockDuringWorkBelowDays`, 0,5): no horário de trabalho a compra fica para depois, a menos que a despensa
   tenha menos de meio dia por morador.
 - **Uma pessoa por casa** (`OneShopperPerHousehold`): com alguém da casa no mercado ou a caminho, os outros não vão; só a
-  própria fome ou sede crítica (déficit acima de 80) não espera.
+  própria fome ou sede crítica (déficit acima de 80) não espera. No passo fino (#263), quem já está na banca termina a compra:
+  o outro a caminho não a cobre (a decisão no meio da compra a largava e ela recomeçava do zero).
 - **Sem moeda para a comida** (`OnlyIfCanPay`, backlog 08 item 46): a fome não puxa ao mercado quem não paga uma unidade; a
   água sem moeda continua saindo do poço da aldeia. Quem tem fome e nada em casa trabalha, recebe da família ou da esmola.
 - **Banca vazia** (`FoodStallRetryHours` 6, até 48): a casa que achou a banca sem comida espera 6 h, e o dobro a cada ida vazia

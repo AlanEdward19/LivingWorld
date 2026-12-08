@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -86,9 +87,18 @@ public static class CareerWork
     /// <summary>Os minutos da ida (<see cref="CommuteMsOf"/>), para o jornal e a roda.</summary>
     public static int CommuteMinOf(WorldState world, Npc npc, CareerDef def, long employerId) => (int)Math.Max(1, Math.Ceiling(CommuteMsOf(world, npc, def, employerId) / 60_000.0));
 
-    /// <summary>Hora (inteira) em que sai de casa: a do começo menos a ida, arredondada para cima em horas, para chegar a tempo.</summary>
+    /// <summary>Hora (inteira) em que a janela de sair abre: a hora cheia de <see cref="LeaveOffsetMs"/> (o começo menos a ida e a folga), arredondada para baixo; o despertador e o aviso contam dela.</summary>
     public static int LeaveHour(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
-        Math.Max(0, level.StartHour - (int)Math.Ceiling(CommuteMsOf(world, npc, def, employerId) / (double)WorldMillis.PerHour));
+        (int)Math.Max(0, Math.Floor(LeaveOffsetMs(world, npc, def, level, employerId) / (double)WorldMillis.PerHour));
+
+    /// <summary>#263: quanto depois da meia-noite a pessoa sai de casa para o turno: o começo menos a caminhada real (<see cref="CommuteMsOf"/>, a pé: ninguém tem carro) menos a folga do dado
+    /// (<see cref="CareerRules.CommuteMarginMin"/>). No mundo de minuto a saída é neste minuto (evento agendado); no de hora em hora, na hora cheia de antes (como sempre foi).</summary>
+    public static long LeaveOffsetMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
+        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - CommuteMsOf(world, npc, def, employerId) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
+
+    /// <summary>#263: o instante de sair para o turno do dia <paramref name="day"/>: no minuto (<see cref="LeaveOffsetMs"/>) quando o mundo anda de minuto; senão na hora cheia da janela.</summary>
+    public static long LeaveMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId, long day) =>
+        day * DayMs(world) + (world.FineTime ? LeaveOffsetMs(world, npc, def, level, employerId) : LeaveHour(world, npc, def, level, employerId) * (long)WorldMillis.PerHour);
 
     /// <summary>O turno do dia <paramref name="day"/> do nível: começo e fim do trabalho em ms.</summary>
     public static (long Start, long End) Shift(WorldState world, CareerLevel level, long day)
@@ -119,7 +129,7 @@ public static class CareerWork
         return day > 0 && IsWorkday(world, catalog, level, day - 1) && hod + hpd < level.StartHour + level.Hours;
     }
 
-    /// <summary>O próximo turno da pessoa a partir de agora (ainda não cumprido): começo e hora de sair. Nulo sem dia de trabalho nos próximos 14 dias.</summary>
+    /// <summary>O próximo turno da pessoa a partir de agora (ainda não cumprido): começo e a hora cheia da janela de sair. Nulo sem dia de trabalho nos próximos 14 dias.</summary>
     public static (long Start, long Leave)? NextShift(WorldState world, CareerCatalog catalog, CareerJob job, long nowMs)
     {
         if (Resolve(catalog, job) is not { } r) return null;
@@ -129,7 +139,7 @@ public static class CareerWork
             if (!IsWorkday(world, catalog, r.Level, day) || day == job.ShiftDay && job.ReturnMs == 0) continue;
             var (start, end) = Shift(world, r.Level, day);
             if (end <= nowMs || !r.Def.OnSite && nowMs >= start + catalog.Rules.GraceHours * (long)WorldMillis.PerHour) continue; // o turno que passou da tolerância é falta, não "próximo"; #285: o posto no bairro segue sendo o compromisso até o fim do horário (chegar tarde ainda é ir)
-            return (start, day * DayMs(world) + (world.FindNpc(new NpcId(job.Npc)) is { } who ? LeaveHour(world, who, r.Def, r.Level, job.Employer) : Math.Max(0, r.Level.StartHour - (int)Math.Ceiling(r.Def.CommuteMin / 60.0))) * (long)WorldMillis.PerHour);
+            return (start, day * DayMs(world) + (world.FindNpc(new NpcId(job.Npc)) is { } who ? LeaveHour(world, who, r.Def, r.Level, job.Employer) : Math.Max(0, r.Level.StartHour - (int)Math.Ceiling(r.Def.CommuteMin / 60.0))) * (long)WorldMillis.PerHour); // #263: a hora cheia da janela de sair (estável entre o passo fino e o acelerado); o corpo sai no minuto (LeaveMs), depois dela
         }
 
         return null;
@@ -164,11 +174,29 @@ public static class CareerWork
 
     private static void OpenAccounts(WorldState world, CareerLedger ledger, CareerCatalog catalog, Npc npc, long nowMs)
     {
-        if (npc.Household is not { } household) return;
+        if (npc.Household is not { } household || world.FindHousehold(household) is { IsHomeless: true }) return; // #355: a casa despejada, sem teto, não tem conta de imóvel
         long day = DayOf(world, nowMs);
+        bool tenant = ledger.TenancyOf(household.Value) is not null;
         foreach (var bill in catalog.Bills)
-            if (ledger.BillOf(household.Value, bill.Id) is null) // #298: a casa que já tinha a conta de toda casa (a luz) ganha só as que faltam
+            if ((!bill.TenantsOnly || tenant) && ledger.BillOf(household.Value, bill.Id) is null && !BilledToHousemates(world, ledger, household.Value, bill.Id)) // #298: a casa que já tinha a conta de toda casa (a luz) ganha só as que faltam; #263: o aluguel só para inquilino
                 ledger.AddBill(new BillState { Household = household.Value, Bill = bill.Id, NextIssueDay = day + bill.FirstIssueDay });
+    }
+
+    /// <summary>#263: a casa <paramref name="household"/> passa a morar de aluguel no imóvel de <paramref name="landlord"/>: entra no livro de inquilinos e ganha as contas de inquilino do dado (o aluguel), que vencem como as outras.</summary>
+    public static Result<Unit> Rent(WorldState world, long household, Npc landlord, long nowMs)
+    {
+        if (CatalogOf(world) is not { } catalog) return Result<Unit>.Fail("aluguel: o cenário não tem catálogo de carreiras (CatalogExtends: careers)"); // sem conta tenantsOnly no catálogo, a casa mora de aluguel e nada cobra
+        if (world.FindHousehold(new HouseholdId(household)) is not { Dwelling: not null } home) return Result<Unit>.Fail("aluguel: a casa não tem moradia");
+        if (home.Members.Contains(landlord.Id)) return Result<Unit>.Fail("aluguel: o locador mora na própria casa");
+        var ledger = world.CareersLedger();
+        bool open = ledger.HasAccount(household); // sem contas ainda, a contratação as abre já com o aluguel (OpenAccounts lê o livro de inquilinos)
+        ledger.SetTenancy(household, landlord.Id.Value);
+        long day = DayOf(world, nowMs);
+        if (open)
+            foreach (var bill in catalog.Bills)
+                if (bill.TenantsOnly && ledger.BillOf(household, bill.Id) is null) ledger.AddBill(new BillState { Household = household, Bill = bill.Id, NextIssueDay = day + bill.FirstIssueDay });
+        world.CareersChanged();
+        return Result<Unit>.Ok(Unit.Value);
     }
 
     private static void Notify(WorldState world, CareerLedger ledger, CareerCatalog catalog, long ms, Npc npc, string kind, string text, long amount, string? verb) =>
@@ -183,7 +211,7 @@ public static class CareerWork
         if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: 0 } job || Resolve(catalog, job) is not { } r || r.Def.OnSite) return false;
         long day = DayOf(world, nowMs);
         if (!IsWorkday(world, catalog, r.Level, day) || job.ShiftDay == day) return false;
-        long leaveMs = day * DayMs(world) + LeaveHour(world, npc, r.Def, r.Level, job.Employer) * (long)WorldMillis.PerHour;
+        long leaveMs = LeaveMs(world, npc, r.Def, r.Level, job.Employer, day);
         return untilMs >= leaveMs && nowMs < Shift(world, r.Level, day).End;
     }
 
@@ -324,6 +352,8 @@ public static class CareerWork
         int hod = HourOfDay(world, nowMs);
         bool due = IsWorkday(world, catalog, level, day) && job.ShiftDay != day;
         var (start, end) = Shift(world, level, day);
+        long leaveMs = LeaveMs(world, npc, def, level, job.Employer, day);
+        if (due && world.FineTime && nowMs < leaveMs && leaveMs - nowMs < WorldMillis.PerHour) ctx.ScheduleEventAtMs(leaveMs, CareerSystem.SystemName, $"w|{npc.Id.Value}|{leaveMs}"); // #263: sai no minuto da caminhada, não na hora cheia
         int leave = LeaveHour(world, npc, def, level, job.Employer);
 
         // o posto fecha no fim do horário: quem ninguém conduz e ainda trabalha nele (a ação de trabalho dura o máximo do cenário) larga e volta à vida dele; a hora fora do horário não conta nem paga.
@@ -335,7 +365,7 @@ public static class CareerWork
         }
 
         if (!due) return;
-        if (hod >= leave && nowMs < end && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) && !OnPostNow(world, catalog, npc, job) && CallInSick(world, npc, nowMs, ctx)) return; // #320: doente, avisa e não vai
+        if (nowMs >= leaveMs && nowMs < end && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) && !OnPostNow(world, catalog, npc, job) && CallInSick(world, npc, nowMs, ctx)) return; // #320: doente, avisa e não vai
         if (catalog.Rules.AlarmLeadHours > 0 && hod == leave - catalog.Rules.AlarmLeadHours) Alarm(world, ctx, npc, level, nowMs);
         if (npc.ControllerId is not null)
         {
@@ -346,15 +376,16 @@ public static class CareerWork
                 world.CareersChanged();
             }
 
-            if (catalog.Rules.FreeWillGoes && hod >= leave && hod <= level.StartHour && CriticalNeeds.FreeWill(world, npc)
+            if (catalog.Rules.FreeWillGoes && nowMs >= leaveMs && hod <= level.StartHour && CriticalNeeds.FreeWill(world, npc)
                 && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && (hod >= level.StartHour || PlayerTasks.Of(world, npc) is null))
                 GoOnSite(world, npc);
         }
-        else if (hod >= leave && nowMs < end && !OnPostNow(world, catalog, npc, job)) LeaveForPost(world, ctx, npc, level, hod, nowMs);
+        else if (nowMs >= leaveMs && nowMs < end && !OnPostNow(world, catalog, npc, job)) LeaveForPost(world, ctx, npc, level, hod, nowMs);
 
         if (nowMs >= start && nowMs < end && OnPostNow(world, catalog, npc, job))
         {
             long arrive = Math.Clamp(npc.ActionStartedAtMs, start, nowMs);
+            if (npc.ControllerId is null && npc.CurrentAction == ActionType.Work && npc.ActionStartedAtMs < start) npc.SetCurrentActionAtMs(ActionType.Work, start); // #263: quem chegou antes (a ida no minuto) começa o turno na hora dele: a ação de trabalho não acaba antes do fim do horário
             double lateFraction = Math.Clamp((arrive - start) / (double)(end - start), 0, 1);
             job.PendingScore = (int)Math.Round(Performance(world, npc, def, nowMs) * (1 - lateFraction));
             job.ArriveMs = arrive;
@@ -759,6 +790,12 @@ public static class CareerWork
             weights += def.Performance.Skill;
         }
 
+        if (def.Performance.Mood > 0) // #263: o humor pesa no turno (dado): quem sai de casa triste ou brigado rende menos; a promoção e a demissão leem esta nota
+        {
+            sum += def.Performance.Mood * Math.Clamp(MoodScoreOf(world, npc, nowMs), 0, 100);
+            weights += def.Performance.Mood;
+        }
+
         return (weights > 0 ? Math.Clamp(sum / weights, 0, 100) : 50) * BodySymptoms.WorkFactor(world, npc, nowMs); // #320: a fraqueza e a dor rendem menos
     }
 
@@ -1148,12 +1185,18 @@ public static class CareerWork
             if (left == 0) break;
         }
 
-        if (world.FindCity(household.City) is { } city)
+        if (bill.TenantsOnly && ledger.TenancyOf(hid.Value) is { } tenancy && world.FindNpc(new NpcId(tenancy.Landlord)) is { IsAlive: true } landlord)
+        {
+            landlord.CreditWallet(new Money(total)); // #263: o aluguel é do dono do imóvel, não da cidade
+            household.PayRent();
+        }
+        else if (world.FindCity(household.City) is { } city)
         {
             city.CreditTreasury(new Money(total));
             world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: total, spending: 0);
         }
 
+        state.EvictWarned = false;
         state.Paid += total;
         state.Open = state.Fee = 0;
         state.Warned = false;
@@ -1175,9 +1218,12 @@ public static class CareerWork
         OpenHouseAccounts(world, catalog, day);
         PayPensions(world, ctx, catalog, day, nowMs);
         if (world.Careers is not { Bills.Count: > 0 } ledger) return;
+        HashSet<long>? evicted = null;
         foreach (var state in ledger.Bills.ToList())
         {
+            if (evicted?.Contains(state.Household) == true) continue; // #355: as contas da casa retomada saíram do livro com ela
             if (catalog.FindBill(state.Bill) is not { } bill || world.FindHousehold(new HouseholdId(state.Household)) is not { } household) continue;
+            if (bill.TenantsOnly && ledger.TenancyOf(state.Household) is null) continue; // #263: o aluguel é só de quem mora no imóvel de outro
             var members = household.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive).ToList();
             if (members.Count == 0) continue;
             var voice = members.FirstOrDefault(n => n.ControllerId is not null) ?? members[0];
@@ -1212,6 +1258,20 @@ public static class CareerWork
                 Notify(world, ledger, catalog, nowMs, voice, "bill-late", $"Conta de {bill.Name} atrasada: multa de {state.Fee}.", state.Fee, "pay");
             }
 
+            if (bill.EvictWarnDays > 0 && !state.EvictWarned && (nowMs - state.DueMs) / DayMs(world) >= bill.EvictWarnDays)
+            {
+                state.EvictWarned = true; // #263: o aluguel em atraso: o locador avisa do despejo, e a casa fica com o aluguel atrasado (a meta do jogador lê isto)
+                household.RecordUnpaidRent();
+                string owner = ledger.TenancyOf(state.Household) is { } t && world.FindNpc(new NpcId(t.Landlord)) is { } who ? who.Name : "O locador";
+                Notify(world, ledger, catalog, nowMs, voice, "evict-warning", $"Aviso de despejo: {owner} cobra {bill.Name} atrasado ({state.Open + state.Fee}). Pague ou a casa será retomada.", state.Open + state.Fee, "pay");
+            }
+
+            if (bill.EvictAfterDays > 0 && (nowMs - state.DueMs) / DayMs(world) >= bill.EvictAfterDays && Evict(world, ctx, ledger, catalog, bill, household, voice, nowMs))
+            {
+                (evicted ??= []).Add(state.Household);
+                continue;
+            }
+
             if (!state.Cut && (nowMs - state.DueMs) / DayMs(world) >= bill.CutAfterDays && bill.Blocks.Count > 0)
             {
                 state.Cut = true;
@@ -1224,6 +1284,61 @@ public static class CareerWork
         world.CareersChanged();
     }
 
+    /// <summary>#355: o aluguel ficou <c>EvictAfterDays</c> dias atrasado depois do aviso: o locador retoma a casa. A casa sai do livro de inquilinos e as contas do imóvel saem com ela (a dívida fica
+    /// com o locador, a moeda não se cria nem some), o despejo vira fato do mundo (<see cref="WorldEventKind.Evicted"/>: a psique e o humor de cada morador o vivem) e a família vai para onde o dado diz
+    /// (<c>EvictTo</c>): a casa de um parente vivo que tem moradia, ou a rua (sem teto, como no despejo da hospedagem). Devolve falso se a casa já não tinha moradia.</summary>
+    private static bool Evict(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, BillDef bill, Household household, Npc voice, long nowMs)
+    {
+        if (household.Dwelling is not { } house) return false;
+        long hid = household.Id.Value;
+        var landlord = ledger.TenancyOf(hid) is { } t ? world.FindNpc(new NpcId(t.Landlord)) : null;
+        string owner = landlord?.Name ?? "O locador";
+        long debt = ledger.BillOf(hid, bill.Id) is { } rent ? rent.Open + rent.Fee : 0;
+        household.Evict(ctx.CurrentTick);
+        ledger.Tenancies?.RemoveAll(x => x.Household == hid);
+        if (ledger.Tenancies is { Count: 0 }) ledger.Tenancies = null;
+        ledger.Bills.RemoveAll(b => b.Household == hid);
+        ctx.LogEvent(WorldEventKind.Evicted, $"{hid}|{house.Value}", sourceSystem: CareerSystem.SystemName);
+        var host = bill.EvictTo == "kin" ? KinHome(world, household, house) : null;
+        if (host is not null) household.MoveIn(host.Dwelling!.Value, host.Location);
+        string where = host is null ? "A família ficou sem teto." : $"A família foi morar com {KinIn(world, household, host)?.Name ?? "parentes"}.";
+        Notify(world, ledger, catalog, nowMs, voice, "evicted", $"Despejo: {owner} retomou a casa ({bill.Name} atrasado, {debt}). {where}", debt, null);
+        if (landlord is { IsAlive: true }) Notify(world, ledger, catalog, nowMs, landlord, "house-retaken", $"{landlord.GivenName} retomou a casa que alugava: {bill.Name} atrasado ({debt}).", debt, null);
+        world.CareersChanged();
+        return true;
+    }
+
+    /// <summary>#355: outra casa que mora na mesma moradia (a família despejada que foi para a casa do parente) já paga esta conta do imóvel: a luz e a água são uma só.</summary>
+    private static bool BilledToHousemates(WorldState world, CareerLedger? ledger, long household, string bill)
+    {
+        if (ledger is null || world.FindHousehold(new HouseholdId(household)) is not { Dwelling: { } dwelling }) return false;
+        foreach (var other in world.Households)
+            if (other.Id.Value != household && other.Dwelling == dwelling && ledger.BillOf(other.Id.Value, bill) is not null) return true;
+        return false;
+    }
+
+    /// <summary>#355: a casa de um parente vivo (cônjuge, pais, filhos, irmãos) de algum morador despejado que mora em outra casa com moradia (não a retomada), em ordem de id do parente.</summary>
+    private static Household? KinHome(WorldState world, Household evicted, BuildingId retaken) =>
+        KinIn(world, evicted, null) is { Household: { } h } kin && world.FindHousehold(h) is { Dwelling: { } d } home && d != retaken ? home : null;
+
+    /// <summary>O primeiro parente (em ordem de id) de um morador de <paramref name="evicted"/> que mora noutra casa com moradia (ou, com <paramref name="host"/>, nesta).</summary>
+    private static Npc? KinIn(WorldState world, Household evicted, Household? host)
+    {
+        Npc? best = null;
+        foreach (var member in evicted.Members.OrderBy(m => m.Value))
+        {
+            if (world.FindNpc(member) is not { IsAlive: true } npc) continue;
+            foreach (var kin in LivingWorld.Simulation.Crime.Violence.KinOf(world, npc))
+            {
+                if (kin.Household is not { } kh || kh == evicted.Id || world.FindHousehold(kh) is not { Dwelling: not null } other) continue;
+                if (host is not null && other.Id != host.Id) continue;
+                if (best is null || kin.Id.Value < best.Id.Value) best = kin;
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>#298 (#328): toda casa habitada (com moradia) tem as contas de toda casa (<c>allHouses</c>: a luz), com ou sem emprego; a primeira vem <c>FirstIssueDay</c> depois.</summary>
     private static void OpenHouseAccounts(WorldState world, CareerCatalog catalog, long day)
     {
@@ -1232,7 +1347,7 @@ public static class CareerWork
         {
             if (household.Dwelling is null || !household.Members.Any(m => world.FindNpc(m) is { IsAlive: true })) continue;
             foreach (var bill in catalog.Bills)
-                if (bill.AllHouses && world.Careers?.BillOf(household.Id.Value, bill.Id) is null)
+                if (bill.AllHouses && world.Careers?.BillOf(household.Id.Value, bill.Id) is null && !BilledToHousemates(world, world.Careers, household.Id.Value, bill.Id))
                 {
                     world.CareersLedger().AddBill(new BillState { Household = household.Id.Value, Bill = bill.Id, NextIssueDay = day + bill.FirstIssueDay });
                     world.CareersChanged();

@@ -509,6 +509,8 @@ public class Doors325Tests
         {
             var plan = Plan();
             foreach (var h in plan["habits"]!.AsArray()) h!["waitMin"] = waitMin;
+            plan.Remove("pastimes"); // #355: sem lazer em casa nesta medida. Com a sessão de TV do #295, o Rafael no sofá só olha o almoço no fim do trecho do programa (12h40), não na abertura da
+                                     // janela (12h35), e o fim do banho (12h39) caía antes: a medida deixava de separar a espera do dado. À toa, a janela o acorda na hora, como a história pede.
             root["DayPlan"] = plan;
         });
         var world = run.World;

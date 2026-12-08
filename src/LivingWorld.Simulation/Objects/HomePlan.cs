@@ -500,7 +500,7 @@ public static class HomePlan
         if (Of(world) is not { Pastimes: { } pt } || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || !CouldPastime(world, npc, pt, nowMs)) return null;
         if (npc.ControllerId is null && pt.Items.FirstOrDefault(i => i.Kind == "visit") is { } visit && Visits.RetryIsDue(world, npc, nowMs) && Visits.TryDecide(world, ctx, npc)) return visit.Name ?? visit.Id; // sem passatempo "visit" no dado não há intenção de visita a retomar; // a intenção já decidida de voltar à casa do vizinho vem antes do sorteio
         var pieces = HomeFurniture.Of(home, catalog);
-        var session = OpenSession(world, npc, pt, home, catalog, pieces, nowMs);
+        var session = OpenSession(world, npc, pt, home, catalog, pieces, nowMs, out var settled);
         var options = pastimeBuffer ??= [];
         options.Clear();
         var social = SocialInteractions.CatalogOf(world);
@@ -511,7 +511,9 @@ public static class HomePlan
             if (!AllHold(world, npc, home, catalog, item.When, nowMs)) continue;
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
+            if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
             if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar
+            else if (settled == item.Id) weight += pt.SettleWeight; // o programa acabou: mais um episódio pesa mais que pular para outro lazer
             if (weight <= 0) continue;
             if (item.Kind == "visit") { if (npc.ControllerId is null) options.Add(new PastimeOption(hi, -1, weight)); continue; }
             if (item.Kind == "talk")
@@ -552,6 +554,8 @@ public static class HomePlan
             {
                 if (SocialInteractions.TryInitiate(world, ctx, npc, freeWillBody: true)) return item.Name ?? item.Id;
             }
+            else if (item.Invite is { } invite && Together(world, ctx, npc, item, invite, session, social, rng, nowMs) is { } together) return together; // #300: a dois (recusado, segue sozinho abaixo)
+            else if (item.Invite is not null && session?.Item == item.Id && world.Careers?.SessionOf(npc.Id.Value) is { With: > 0 } && MateAtHome(world, npc) is not null) { } // #300: a TV a dois espera o outro voltar (do banheiro, da cozinha); quem saiu ou foi dormir deixa a pessoa seguir sozinha
             else if (SessionStart(world, npc, home, pt, chosen.Piece, item, session, rng, nowMs) is var (planned, sessionUntil)
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, chosen.Use ?? item.Use, planned).IsSuccess)
             {
@@ -565,6 +569,40 @@ public static class HomePlan
         }
 
         return null;
+    }
+
+    /// <summary>#300: o lazer com <c>invite</c>: antes de ligar a TV sozinha, a pessoa chama o cônjuge em casa e livre (não está num móvel nem ocupado, fora da pausa do par) para a atividade conjunta
+    /// do catálogo social (ver TV junto no sofá); ele aceita ou recusa pelo mesmo sorteio do jogador. Ninguém é tirado do programa que já via, e ninguém liga a TV com a refeição da casa chegando (<see cref="MealAtHand"/>). Nulo se não há quem chamar.</summary>
+    private static Npc? InviteTarget(WorldState world, Npc npc, SocialCatalog? social, string invite, long nowMs, bool continuing = false) =>
+        social?.Find(invite) is { Joint: not null } def && !MealAtHand(world, npc, nowMs) && MateAtHome(world, npc) is { } mate && !SocialInteractions.Sitting(world, mate, nowMs)
+        && (continuing || !SocialInteractions.CoolingDown(world, social, npc, mate, nowMs) && !InProgram(world, mate, nowMs)) && SocialInteractions.Unavailable(world, social, def, npc, mate, nowMs) is null ? mate : null;
+
+    /// <summary>#300: o cônjuge está no meio do próprio lazer (a sessão aberta do sofá, da estante): entre um trecho e outro o corpo fica livre por um passo, mas a sessão segue; o convite não o tira dela.</summary>
+    private static bool InProgram(WorldState world, Npc mate, long nowMs) => world.Careers?.SessionOf(mate.Id.Value) is { } s && s.UntilMs - nowMs >= MinSegmentMs;
+
+    /// <summary>#300: o lazer a dois. Sem sessão aberta deste lazer, a pessoa chama o cônjuge livre (<see cref="InviteTarget"/>); aceito, os dois abrem a mesma sessão (o tempo sorteado do lazer, <c>sessionMin</c>) marcada com o
+    /// outro, e a atividade conjunta anda em trechos do catálogo (30 min): entre um trecho e outro a necessidade, a refeição e a cama vêm antes, como no lazer sozinho, e quem chega primeiro ao próximo trecho
+    /// retoma os dois juntos sem novo convite (<see cref="SocialInteractions.Continue"/>). O cônjuge que não está livre no trecho deixa a pessoa seguir sozinha. Devolve o nome da atividade, ou nulo.</summary>
+    private static string? Together(WorldState world, TickContext ctx, Npc npc, PlanPastime item, string invite, (string Item, long Left)? session, SocialCatalog? social, WorldRng rng, long nowMs)
+    {
+        if (social?.Find(invite) is not { } def) return null;
+        bool continuing = session?.Item == item.Id;
+        long with = continuing ? world.Careers?.SessionOf(npc.Id.Value)?.With ?? 0 : 0;
+        if (continuing && with == 0) return null; // a sessão sozinha segue sozinha
+        if (InviteTarget(world, npc, social, invite, nowMs, continuing) is not { } mate || continuing && mate.Id.Value != with) return null;
+        if (continuing) return SocialInteractions.Continue(world, ctx, npc, mate, invite).IsSuccess ? def.Name : null;
+        if (SocialInteractions.Start(world, ctx, npc, mate, invite) is not { IsSuccess: true, Value.Accepted: true }) return null;
+        if (item.HasSession)
+        {
+            int minutes = item.SessionMinMin + (int)Math.Min(item.SessionMaxMin - item.SessionMinMin, Math.Floor(rng.NextDouble() * (item.SessionMaxMin - item.SessionMinMin + 1)));
+            long until = nowMs + minutes * 60_000L;
+            var ledger = world.CareersLedger();
+            ledger.SetSession(npc.Id.Value, item.Id, until, mate.Id.Value);
+            ledger.SetSession(mate.Id.Value, item.Id, until, npc.Id.Value);
+            world.CareersChanged();
+        }
+
+        return def.Name;
     }
 
     /// <summary>#295: o trecho mais curto que ainda vale continuar a sessão (menos que isto, a sessão acaba e a pessoa escolhe outra coisa).</summary>
@@ -632,16 +670,22 @@ public static class HomePlan
     }
 
     /// <summary>#295: a sessão de passatempo aberta da pessoa (a TV que ela via), se ainda dá para continuar: o item existe no dado, vale agora, falta ao menos um trecho mínimo e a peça está livre. A que não dá sai do livro.
-    /// Refeição, cama, turno e necessidade já foram vistos antes do passatempo (quem os tem não chega aqui): entre um trecho e outro, eles cortam a sessão.</summary>
-    private static (string Item, long Left)? OpenSession(WorldState world, Npc npc, PlanPastimes pt, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, long nowMs)
+    /// Refeição, cama, turno e necessidade já foram vistos antes do passatempo (quem os tem não chega aqui): entre um trecho e outro, eles cortam a sessão. <paramref name="settled"/>: a sessão que acabou de acabar (até um <c>CheckMin</c>) e
+    /// ainda daria para continuar; o sorteio lhe dá <c>SettleWeight</c> (a pessoa se acomoda num lazer pela noite em vez de pular de um para outro).</summary>
+    private static (string Item, long Left)? OpenSession(WorldState world, Npc npc, PlanPastimes pt, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, long nowMs, out string? settled)
     {
+        settled = null;
         if (world.Careers?.SessionOf(npc.Id.Value) is not { } session) return null;
         long left = session.UntilMs - nowMs;
         PlanPastime? item = null;
         for (int i = 0; i < pt.Items.Count; i++)
             if (pt.Items[i].Id == session.Item) item = pt.Items[i];
-        if (item is { Kind: "use", HasSession: true } && left >= MinSegmentMs && AllHold(world, npc, home, catalog, item.When, nowMs) && FreePiece(world, npc, home, catalog, pieces, item.Use) is not null)
-            return (item.Id, left);
+        if (item is { Kind: "use", HasSession: true } && AllHold(world, npc, home, catalog, item.When, nowMs) && FreePiece(world, npc, home, catalog, pieces, item.Use) is not null)
+        {
+            if (left >= MinSegmentMs) return (item.Id, left);
+            if (pt.SettleWeight > 0 && left > -Min(pt.CheckMin)) settled = item.Id;
+        }
+
         if (world.Careers.ClearSession(npc.Id.Value)) world.CareersChanged();
         return null;
     }

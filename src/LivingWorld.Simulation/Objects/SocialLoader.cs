@@ -212,7 +212,19 @@ public static class SocialLoader
             if (!Text(j["use"], out var use) || !Text(j["partnerUse"], out var partnerUse)) return Result<SocialInteractionDef>.Fail($"{at}.joint: {{use, partnerUse}}");
             foreach (var u in new[] { use, partnerUse })
                 if (!objects.Any(d => d.Uses?.Any(x => x.Id == u) == true)) return Result<SocialInteractionDef>.Fail($"{at}.joint: nenhum objeto tem o uso '{u}'");
-            joint = new SocialJoint(use, partnerUse);
+            List<string>? joins = null; // #300: os passatempos de que o convidado levanta para a atividade
+            if (j["joins"] is not null)
+            {
+                if (j["joins"] is not JsonArray ja || ja.Count == 0) return Result<SocialInteractionDef>.Fail($"{at}.joint.joins: lista de usos");
+                joins = [];
+                foreach (var n in ja)
+                {
+                    if (!Text(n, out var u) || u.Length == 0) return Result<SocialInteractionDef>.Fail($"{at}.joint.joins: lista de ids de uso");
+                    if (objects.Any(d => d.Uses?.Any(x => x.Id == u) == true)) joins.Add(u); // o uso de um móvel que o catálogo não tem (cenário enxuto, sem a estante) não alcança ninguém
+                }
+            }
+
+            joint = new SocialJoint(use, partnerUse, joins);
         }
         else if (o["joint"] is not null) return Result<SocialInteractionDef>.Fail($"{at}.joint: precisa ser um objeto");
 

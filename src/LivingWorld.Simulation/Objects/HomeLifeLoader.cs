@@ -70,6 +70,7 @@ public static class HomeLifeLoader
         if (catalog["objectsFormat"] is { } format && root["objectsFormat"] is null) root["objectsFormat"] = format.DeepClone();
         MergeById(root, catalog, "Objects");
         MergeKeys(root, catalog, "Furnishings");
+        MergeKeys(root, catalog, "FurnishingsLeftOut"); // #300
         if (catalog["Rooms"] is JsonObject baseRooms)
         {
             if (root["Rooms"] is not JsonObject rooms) root["Rooms"] = baseRooms.DeepClone();
@@ -509,7 +510,9 @@ public static class HomeLifeLoader
             bool hidden = o["hidden"] is JsonValue hv && hv.TryGetValue(out bool h) && h;
             double sleeps = 0; // #314: quantos dormem na peça por este uso (a cama de casal, 2; o sofá onde se cochila, 1)
             if (o["sleeps"] is not null && (!Number(o["sleeps"], out sleeps) || sleeps != Math.Floor(sleeps) || sleeps is < 0 or > 8)) return Fail($"{path}.sleeps: inteiro de 0 a 8 (quantas pessoas dormem na peça por este uso)");
-            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy));
+            string? rare = null; // #300: o motivo, no dado, de o uso poder passar semanas sem acontecer
+            if (o["rare"] is not null && (!Text(o["rare"], out rare) || rare!.Length is 0 or > 200)) return Fail($"{path}.rare: texto de 1 a 200 caracteres (por que o uso é raro)");
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare));
         }
 
         return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);

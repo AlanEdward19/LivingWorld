@@ -72,6 +72,27 @@ public static class ObjectCatalogScenarioLoader
                 furnishings[key] = list;
             }
         }
+        Dictionary<string, IReadOnlyDictionary<string, string>>? leftOut = null; // #300: o que a mobília de partida deixa de fora, e por quê
+        if (root["FurnishingsLeftOut"] is not null)
+        {
+            if (root["FurnishingsLeftOut"] is not JsonObject lt) return Fail("FurnishingsLeftOut: precisa ser um objeto");
+            leftOut = [];
+            foreach (var (key, value) in lt)
+            {
+                if (!furnishings.TryGetValue(key, out var have)) return Fail($"FurnishingsLeftOut.{key}: a chave precisa existir em Furnishings");
+                if (value is not JsonObject reasons) return Fail($"FurnishingsLeftOut.{key}: {{objeto: motivo}}");
+                var map = new Dictionary<string, string>();
+                foreach (var (id, why) in reasons)
+                {
+                    if (why is not JsonValue wv || !wv.TryGetValue(out string? text) || text.Length is 0 or > 200) return Fail($"FurnishingsLeftOut.{key}.{id}: o motivo, texto de 1 a 200 caracteres");
+                    if (objects.All(o => o.Id != id) || have.Contains(id)) continue; // o catálogo sem o objeto (cenário de teste enxuto) ou a mobília que o traz: o motivo não se aplica
+                    map[id] = text;
+                }
+
+                leftOut[key] = map;
+            }
+        }
+
         var rooms = ParseRooms(root["Rooms"]);
         if (!rooms.IsSuccess) return Fail(rooms.Error!);
         var social = SocialLoader.Parse(root["Social"], needs.Value, objects);
@@ -115,7 +136,7 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Illness = illness.Value };
         }
 
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value));
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
     }
 
     /// <summary>#226: o bloco opcional <c>Rooms</c> ({kinds:[{id,uses:[ActionType],weight,minCells}], plans:{"default"|id[@up]:[ids]}}): os tipos de cômodo e o

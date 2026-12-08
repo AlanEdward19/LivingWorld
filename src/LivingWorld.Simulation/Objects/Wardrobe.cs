@@ -383,6 +383,7 @@ public static class Wardrobe
         if (Rules(world) is not { Shop: { } shop } rules || npc.Wardrobe is not { } mine || mine.Trip is not null || npc.AgeYears(world.CurrentDate) < shop.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc)) return false;
         long day = nowMs / DayMs(world);
         if (mine.LastBuyDay == day || Missing(world, npc, rules, shop) is not { } missing) return false;
+        if (npc.Wallet.Amount < shop.Price + (HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : shop.Reserve)) return false; // #295: sem dinheiro acima da reserva nem sai de casa (ia, voltava sem comprar e ia de novo, dezenas de vezes por dia)
         if (shop.Store is null && shop.Online is null) return Store(world, shop, nowMs) is { } counter && Buy(world, npc, rules, shop, counter, missing, nowMs);
         var careers = CareerWork.CatalogOf(world);
         bool online = shop.Store is null || careers is null || npc.ControllerId is not null
@@ -488,7 +489,11 @@ public static class Wardrobe
         {
             bool bought = npc.IsAlive && rules.Shop is { } shop && world.FindWorkplace(new WorkplaceId(trip.Store)) is { Closed: false } store && store.Stock.GetValueOrDefault(new ResourceType(shop.Resource)) >= 1
                 && Missing(world, npc, rules, shop) is { } missing && Buy(world, npc, rules, shop, store, missing, nowMs);
-            if (!bought && npc.IsAlive) Say(world, npc, rules, nowMs, "noBuy", npc.GivenName, null);
+            if (!bought && npc.IsAlive)
+            {
+                Say(world, npc, rules, nowMs, "noBuy", npc.GivenName, null);
+                npc.SetWardrobe(npc.Wardrobe! with { LastBuyDay = nowMs / DayMs(world) }); // #295: foi e não comprou (sem estoque, sem dinheiro): não volta à loja no mesmo dia
+            }
             return;
         }
 
