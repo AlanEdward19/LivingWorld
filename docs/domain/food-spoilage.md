@@ -46,7 +46,7 @@ passa mal pelo gancho dos sintomas (#320). A mesma regra vale para o corpo do jo
 - **Fora de casa** (`outMin` 3): no trabalho fora do mapa, o turno acaba ali e volta para casa (`CareerWork.LeaveSick`,
   paga só o trabalhado; `vomited-work`); de visita, alguém da casa acode e a visita volta para casa (`Visits.GoHomeNow`;
   `vomited-visit`); na rua, curva-se onde está (`retch`, `outMin` minutos) e a fraqueza o leva para casa (`vomited-street`).
-- **Diarreia** (def `diarrhea`, `drain`): a 100 de intensidade, bexiga −30/h e sede −8/h (a água do corpo, #301).
+- **Diarreia** (def `diarrhea`, `drain`): a 100 de intensidade, bexiga −30/h (na taxa dela, aos poucos, #368) e sede −8/h (a água do corpo, #301).
   Mais idas ao vaso e mais copos d'água; acima de 35 não vai ao turno (`sick-call`). Humor "com diarreia".
 
 ## Conta da casa
