@@ -27,6 +27,8 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 - **A parede geminada não se atravessa** (#324, AD-274): o passo à toa também não entra na casa de outra família; antes a célula guardada de quem via TV andava pela parede e, na hora cheia, o corpo caía na casa do vizinho.
 - **A hora cheia não levanta ninguém do sofá** (#363, AD-302): a passada horária (`BuildingOccupancySystem`) não tira do prédio quem está no meio do uso de uma peça dele (a TV, a mesa) e o uso ainda corre no próximo passo do mundo; o corpo fica na célula do uso. Quem está em casa sem usar nada, sem dormir e sem trabalhar segue saindo. Como a TV agora dura, o convite de deitar juntos alcança quem assiste por vontade (`joins` do `cuddle`), e a TV a dois deixa o cônjuge ir ao vaso entre um trecho e outro.
 - Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
+- **Só em casa, a companhia pesa a visita** (#357, AD-307): o passatempo `visit` do plano (`DayPlan.pastimes`) tem `lonely {below 70, perDeficit 2}`: quem está em casa sem ninguém da família acordado ali
+  e com a companhia abaixo de `below` soma `perDeficit` × a falta ao peso (passa da TV sozinho); escolhida assim, `TryDecide(planned)` não sorteia a vontade de novo (só escolhe a casa; o escuro segue pesando).
 
 ## Intenção persistente (#277, AD-249)
 Quem toca e não é atendido (ou é recusado por um motivo) **não some**: `VisitIntent` no livro (`CareerLedger.VisitIntents`, nulo até a primeira) guarda quem queria ir, a quem, quantas vezes tentou e o porquê

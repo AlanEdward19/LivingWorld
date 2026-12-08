@@ -248,6 +248,7 @@ public static class Groceries
         foreach (var id in store.Employees) // quem atende é um contato (a gripe pega no balcão, #321)
             if (world.FindNpc(id) is { IsAlive: true } clerk && clerk.Id != npc.Id && store.Building is { } b && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, clerk) == b.Value)
                 Illness.OnContact(world, ctx, npc, clerk, "shop", nowMs);
+        LivingWorld.Simulation.Careers.WorkTalk.AtCounter(world, npc, store, nowMs); // #357: o freguês e quem atende trocam umas palavras no balcão
         long price = store.Prices.GetValueOrDefault(resource);
         long want = trip.Units > 0 ? trip.Units : ListOf(world, g, trip.Big ? g.Big : g.TopUp, household, house, nowMs);
         long spend = npc.ControllerId is not null ? npc.Wallet.Amount : Spendable(world, g, npc, household, nowMs);

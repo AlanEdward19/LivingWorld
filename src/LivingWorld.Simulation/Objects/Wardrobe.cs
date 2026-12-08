@@ -206,6 +206,7 @@ public static class Wardrobe
         if (Rules(world) is not { } rules || !Layered(rules) || npc.Wardrobe is not { } state || !OwnChoice(world, npc) || !CriticalNeeds.AtHomeNow(world, npc)) return;
         bool want = WantsOver(world, npc, rules, state, npc.CurrentLocation, inside: true);
         if (want == (state.Over is not null)) return;
+        if (!want && npc.CurrentAction is ActionType.Travel or ActionType.Work) return; // #357: de saída (o turno, o caminho), o agasalho que a porta pôs (Door) fica: antes a casa amena o tirava no último passo e a pessoa ia ao posto na rua sem ele
         var next = want ? PutOver(world, npc, rules, state, nowMs) : TakeOver(rules, state, nowMs);
         if (!ReferenceEquals(next, state)) npc.SetWardrobe(next);
     }
@@ -734,6 +735,7 @@ public static class Wardrobe
         long nowMs = world.CurrentDate.TotalMilliseconds;
         if (stage == "ca" && trip.AtMs == atMs)
         {
+            if (world.FindWorkplace(new WorkplaceId(trip.Store)) is { Closed: false } counter) LivingWorld.Simulation.Careers.WorkTalk.AtCounter(world, npc, counter, nowMs); // #357: a conversa do balcão
             bool bought = npc.IsAlive && rules.Shop is { } shop && world.FindWorkplace(new WorkplaceId(trip.Store)) is { Closed: false } store && store.Stock.GetValueOrDefault(new ResourceType(shop.Resource)) >= 1
                 && Missing(world, npc, rules, shop) is { } missing && Buy(world, npc, rules, shop, store, missing, nowMs);
             if (!bought && npc.IsAlive)

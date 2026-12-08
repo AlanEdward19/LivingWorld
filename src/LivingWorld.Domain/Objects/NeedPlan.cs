@@ -55,7 +55,8 @@ public sealed record PlanPastime(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMinMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMaxMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterSession = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanLonely? Lonely = null)
 {
     /// <summary>#295: o passatempo é uma sessão (o programa inteiro, não 13 minutos até a diversão encher): quem o escolhe fica nele um tempo sorteado entre
     /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.</summary>
@@ -63,6 +64,10 @@ public sealed record PlanPastime(
 
     // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.
 }
+
+/// <summary>#357 (AD-307): a falta de companhia na visita do plano. Quem está sem ninguém acordado em casa e com a necessidade do passatempo abaixo de <c>Below</c> pesa a visita com mais <c>PerDeficit</c> por ponto abaixo
+/// da linha, e a escolha do plano é a decisão de ir (a vontade do catálogo social escolhe a casa; o costume do escuro e as guardas da visita seguem valendo).</summary>
+public sealed record PlanLonely(double Below, double PerDeficit);
 
 /// <summary>Um hábito do dia (#281: a hora vem da PESSOA, não do relógio): a janela abre <c>AfterWakeMin</c> minutos depois de a pessoa acordar (o acordar real dela, <see cref="PlanRhythm"/>) e dura <c>SpanMin</c>; o que ela aprendeu do próprio histórico
 /// (quando costuma comer) e o costume social (<c>Custom</c>: uma hora que puxa, de leve) a deslocam. Dentro da janela a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> e <b>ainda não cumpriu o hábito hoje</b> (o livro lembra "já almocei hoje";

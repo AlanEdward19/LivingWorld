@@ -174,6 +174,21 @@ public class Layers361Tests
         }
     }
 
+    /// <summary>#357 (AD-307): quem já saiu para o turno (a porta pôs o agasalho) e ainda dá o último passo dentro de casa não o pendura na casa amena: antes ia ao posto na rua sem ele (semente 279, o
+    /// comerciante: 48 amostras no frio sem agasalho no posto em 14 dias). Controle: à toa em casa, o mesmo agasalho vai para a porta.</summary>
+    [Fact]
+    public void Who_is_already_leaving_for_the_shift_keeps_the_coat_the_door_put_on()
+    {
+        foreach (var action in new[] { ActionType.Work, ActionType.Travel, ActionType.Idle })
+        {
+            var run = Couple(body: false, 7, 275, Edit(c => c["moments"]!["indoorC"] = 30)); // a casa abriga muito: dentro está ameno
+            Wear(run, run.Rafael, "work", coatDirt: 0.1);
+            run.Rafael.SetCurrentActionAtMs(action, Now(run));
+            Wardrobe.AtHome(run.World, run.Rafael, Now(run));
+            Assert.Equal(action == ActionType.Idle ? null : "cold", run.Rafael.Wardrobe!.OverGarment?.Kind);
+        }
+    }
+
     [Fact]
     public void The_pajamas_hang_the_coat_and_the_interview_reads_the_clothes_beneath_it()
     {
@@ -235,8 +250,12 @@ public class Layers361Tests
 
     /// <summary>14 dias do sandbox, a cada 10 min, acordados no mapa: fora de casa com frio (a sensação, mais o abrigo de um prédio, abaixo de <c>coldBelowC</c>), quantas vezes sem agasalho; no posto do
     /// bairro, quantas vezes com frio no corpo (<c>chill</c>); com frio onde estão e um agasalho só, quantas vezes ele está fora de alcance (secando ou, sem a peça de cima no dado, no cesto); e as medidas do #359.</summary>
+    /// <remarks>Por construção (#357, AD-307), sem a companhia de quem mora só (o <c>lonely</c> da visita e a conversa no posto): ela mexe na agenda dos vizinhos (quem trabalha à noite fica acordado em casa
+    /// enquanto o agasalho seca da chuva; semente 11: 16 → 45 de ~640), não nas camadas medidas aqui. O defeito real que ela expôs (a casa amena tirava o agasalho de quem já saía para o turno) foi consertado no motor.</remarks>
     internal static Cold Measure(ulong seed, Action<JsonObject>? edit = null)
     {
+        var given = edit;
+        edit = root => { LonelyCompany357Tests.WithoutLonelyCompany(root); given?.Invoke(root); };
         var run = Couple(body: false, 7, seed, edit);
         var rules = Wardrobe.Rules(run.World)!;
         int away = 0, bare = 0, post = 0, postCold = 0, needed = 0, neededOut = 0;
