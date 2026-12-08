@@ -14,6 +14,7 @@ const OfflineScreen := preload("res://Scenes/menu/offline_screen.gd")
 const Wizard := preload("res://Scenes/menu/new_world_wizard.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const OptionsScreen := preload("res://Scenes/menu/options_screen.gd")
+const AccountScreen := preload("res://Scenes/menu/claude_account_screen.gd")
 const SavedWorldsMenu := preload("res://Scenes/saved_worlds_menu.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const LocalServer := preload("res://Contract/local_server.gd")
@@ -42,6 +43,7 @@ var offline: Control
 var wizard: Control
 var loading: Control
 var options: Control
+var account: Control ## #329: "Conta Claude"
 var saved_worlds_screen: Control
 var touchup
 var family_builder
@@ -75,6 +77,7 @@ func _ready() -> void:
 	title.new_world_pressed.connect(show_new_world)
 	title.my_worlds_pressed.connect(show_saved_worlds)
 	title.options_pressed.connect(show_options)
+	title.account_pressed.connect(show_account)
 	title.quick_start_pressed.connect(quick_start)
 	title.quit_pressed.connect(func(): quit_requested.emit())
 	offline = OfflineScreen.new()
@@ -97,7 +100,10 @@ func _ready() -> void:
 	options.settings = settings
 	add_child(options)
 	options.closed.connect(show_title)
-	for screen in [title, offline, wizard, loading, options]:
+	account = AccountScreen.new()
+	add_child(account)
+	account.closed.connect(show_title)
+	for screen in [title, offline, wizard, loading, options, account]:
 		screen.visible = false
 	_switch(title)
 
@@ -136,7 +142,7 @@ func _on_create_failed() -> void:
 
 
 func _switch(screen: Control) -> void:
-	for other in [title, offline, wizard, loading, options, saved_worlds_screen]:
+	for other in [title, offline, wizard, loading, options, account, saved_worlds_screen]:
 		if other != null:
 			other.visible = other == screen
 	current = screen
@@ -257,6 +263,13 @@ func show_options() -> void:
 	_switch(options)
 
 
+## #329: a conta Claude do servidor; pergunta o estado ao abrir.
+func show_account() -> void:
+	account.api = api
+	_switch(account)
+	await account.refresh()
+
+
 func show_saved_worlds() -> void:
 	saved_worlds_screen = SavedWorldsMenu.new()
 	saved_worlds_screen.api = api
@@ -304,7 +317,7 @@ func _on_created(with_touchup: bool) -> void:
 
 ## Retoques depois de criado (opcional): personalidade e dons de pessoas do mundo recém-criado.
 func show_touchup() -> void:
-	for screen in [title, offline, wizard, loading, options]:
+	for screen in [title, offline, wizard, loading, options, account]:
 		screen.visible = false
 	touchup = WorldTouchup.new()
 	touchup.api = api

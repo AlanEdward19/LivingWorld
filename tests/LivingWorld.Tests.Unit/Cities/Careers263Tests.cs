@@ -226,7 +226,7 @@ public class Careers263Tests
         Assert.Equal(10_000, bill.Fee);
         Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-late");
         Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-cut");
-        var shower = world.ObjectCatalog!.Find("shower")!.Uses!.Single();
+        var shower = world.ObjectCatalog!.Find("shower")!.Uses!.Single(u => u.Id == "shower"); // #316: o chuveiro também lava roupa à mão
         Assert.Contains("Água cortada", CareerWork.BlockedUse(world, marina, shower));
         var building = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
         int piece = HomeFurniture.Of(building, world.ObjectCatalog).ToList().FindIndex(p => p.Id == "shower");
@@ -325,6 +325,7 @@ public class Careers263Tests
         var (plain, plainClock) = Load(root =>
         {
             root["CatalogExtends"] = new JsonArray("home-life", "social");
+            SandboxFixtures.WithoutClothes(root); // #316: a mobília do guarda-roupa vem com o catálogo da roupa
             root.Remove("CareerStart");
             var furnishing = root["Furnishings"]!["-1"]!.AsArray();
             foreach (var node in furnishing.Where(n => n!.ToString() == "newspaper").ToList()) furnishing.Remove(node);

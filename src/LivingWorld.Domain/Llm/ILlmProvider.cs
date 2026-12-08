@@ -84,8 +84,9 @@ public sealed record LlmUsage(
 }
 
 /// <summary>#303: por que a conversa caiu no provedor de reserva (regras). <see cref="None"/> = respondeu quem foi pedido;
-/// <see cref="Unconscious"/> = o NPC desmaiou: o motor encerra sem chamar provedor nenhum (#320).</summary>
-public enum LlmFallbackReason { None, NoKey, Budget, Timeout, Error, Invalid, Unconscious }
+/// <see cref="Unconscious"/> = o NPC desmaiou: o motor encerra sem chamar provedor nenhum (#320). #329: <see cref="NoCredential"/> = nenhuma
+/// conta ligada nem chave no servidor; <see cref="AuthExpired"/> = a API recusou a credencial (401): o dono roda <c>ant auth login</c> de novo.</summary>
+public enum LlmFallbackReason { None, NoCredential, Budget, Timeout, Error, Invalid, Unconscious, AuthExpired }
 
 /// <summary>#303: o provedor não pode responder agora (sem chave, orçamento, erro, resposta fora do contrato). A mensagem nunca
 /// carrega segredo nem o corpo da resposta remota: só o motivo.</summary>

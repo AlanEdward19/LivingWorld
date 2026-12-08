@@ -307,6 +307,7 @@ public static class HomePlan
         world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs
         : world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite ? onSite.WorkEndMs // #285: o turno no local acaba no fim do horário do cargo
         : world.Careers is { Searches.Count: > 0 } trips && trips.SearchOf(npc.Id.Value) is { Out: true } trip ? trip.BackMs
+        : npc.Wardrobe is { Trip: { Out: true } shopping } ? shopping.BackMs // #316: na loja de roupa
         : npc.CurrentAction == ActionType.Work && npc.Employer is not null && world.Careers?.JobOf(npc.Id.Value) is null ? npc.ActionStartedAtMs + ObjectUse.DurationMs(world, npc, ActionType.Work, world.ActionCatalog) : 0;
 
     /// <summary>O cônjuge da casa, vivo e em casa (a refeição em dupla só vale com ele por perto).</summary>
@@ -467,7 +468,7 @@ public static class HomePlan
         return NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs >= Min(pt.LeaveSlackMin);
     }
 
-    private readonly record struct PastimeOption(int Item, int Piece, double Weight);
+    private readonly record struct PastimeOption(int Item, int Piece, double Weight, string? Use = null);
     [ThreadStatic] private static List<PastimeOption>? pastimeBuffer;
 
     /// <summary>#279 (P1.3, P1-e): a tarde de quem não tem turno nem fome pedindo. Na janela do dado, em casa, à toa, com a idade do dado e sem turno nas próximas <c>LeaveSlackMin</c>, a pessoa pesa num <b>só ranking</b> o uso de um móvel da casa
@@ -498,6 +499,12 @@ public static class HomePlan
                 continue;
             }
 
+            if (item.Kind == "laundry")
+            {
+                if (!MealAtHand(world, npc, nowMs) && LaundryPiece(world, npc, home, catalog, pieces) is { } wash) options.Add(new PastimeOption(hi, wash.Piece, weight, wash.Use));
+                continue;
+            }
+
             if (FreePiece(world, npc, home, catalog, pieces, item.Use) is { } free) options.Add(new PastimeOption(hi, free.Piece, weight));
         }
 
@@ -525,12 +532,12 @@ public static class HomePlan
                 if (SocialInteractions.TryInitiate(world, ctx, npc, freeWillBody: true)) return item.Name ?? item.Id;
             }
             else if (SessionStart(world, npc, home, pt, chosen.Piece, item, session, rng, nowMs) is var (planned, sessionUntil)
-                && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, item.Use, planned).IsSuccess)
+                && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, chosen.Use ?? item.Use, planned).IsSuccess)
             {
                 if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
                 if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
                 if (sessionUntil > 0) { world.CareersLedger().SetSession(npc.Id.Value, item.Id, sessionUntil); world.CareersChanged(); }
-                return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, item.Use) ?? item.Id;
+                return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, chosen.Use ?? item.Use) ?? item.Id;
             }
 
             options.RemoveAt(pick);
@@ -541,6 +548,39 @@ public static class HomePlan
 
     /// <summary>#295: o trecho mais curto que ainda vale continuar a sessão (menos que isto, a sessão acaba e a pessoa escolhe outra coisa).</summary>
     private const long MinSegmentMs = 5 * 60_000L;
+
+    /// <summary>#316: a refeição da casa está para começar: a janela de um hábito de comer junto (dela ou do cônjuge em casa) abre em até <c>waitMin</c> ou está aberta e ainda não cumprida, ou o cônjuge acabou de
+    /// sentar à mesa (<c>joinEarlyMin</c>). Ninguém põe roupa para lavar com a comida indo para a mesa: o afazer fica para depois da refeição, e quem ia comer junto não se atrasa.</summary>
+    internal static bool MealAtHand(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world) is not { Habits.Count: > 0 } plan) return false;
+        return MealOpen(world, npc, plan, nowMs) || MateAtHome(world, npc) is { } mate && MealOpen(world, mate, plan, nowMs);
+    }
+
+    private static bool MealOpen(WorldState world, Npc who, NeedPlan plan, long nowMs)
+    {
+        var windows = Windows(world, who, plan, nowMs);
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
+        {
+            var habit = plan.Habits[hi];
+            if (habit.Together <= 0) continue;
+            var (from, to) = windows[hi];
+            long day = WindowDay(world, windows[hi]);
+            if (nowMs >= to || DoneOn(world, who.Id.Value, habit.Id, day)) continue;
+            if (nowMs >= OpenFrom(world, who, plan, habit, from, day, nowMs) - Min(habit.WaitMin)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>#316: o passatempo <c>laundry</c>: a peça livre do uso de lavar que leva mais roupa (a máquina antes do tanque), do bloco <c>Clothes.laundry.loads</c>.</summary>
+    private static (int Piece, string Use)? LaundryPiece(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces)
+    {
+        if (Wardrobe.Rules(world) is not { } rules) return null;
+        foreach (var (use, _) in rules.Laundry.Loads.OrderByDescending(l => l.Value).ThenBy(l => l.Key, StringComparer.Ordinal))
+            if (FreePiece(world, npc, home, catalog, pieces, use) is { } free) return (free.Piece, use);
+        return null;
+    }
 
     /// <summary>A primeira peça da casa com o uso <paramref name="use"/>, no lugar, livre e com o que gastar.</summary>
     private static (int Piece, UseTarget Target)? FreePiece(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, string use)
@@ -691,6 +731,7 @@ public static class HomePlan
             "workingAge" => CareerWork.WorkingAge(world, npc), // #279: o jornal de vagas é para quem está na idade de trabalhar (dado de Careers.rules)
             "unemployed" => world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null, // #279: sem emprego (livro de carreiras e vínculo do mundo)
             "employed" => world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is not null,
+            "laundry" => Wardrobe.HamperCount(world, npc) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #316: as peças no cesto da casa
             _ => false,
         };
     }

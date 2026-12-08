@@ -7,6 +7,7 @@ signal continue_pressed()
 signal new_world_pressed()
 signal my_worlds_pressed()
 signal options_pressed()
+signal account_pressed() ## #329: "Conta Claude" (a conta do servidor para conversar pelo Claude)
 signal quick_start_pressed(period_id: String) ## #252: período que o servidor oferece num botão (cria e abre o mundo direto)
 signal quit_pressed()
 
@@ -16,6 +17,7 @@ var continue_button: Button
 var new_world_button: Button
 var my_worlds_button: Button
 var options_button: Button
+var account_button: Button
 var quit_button: Button
 var quick_buttons: Array[Button] = [] ## um por período `card.quickStart` (ex.: "Sandbox: casal")
 var _box: VBoxContainer
@@ -38,6 +40,7 @@ func _ready() -> void:
 	new_world_button = Kit.big_button("Novo mundo", box, func(): new_world_pressed.emit())
 	my_worlds_button = Kit.big_button("Meus mundos", box, func(): my_worlds_pressed.emit())
 	options_button = Kit.big_button("Opções", box, func(): options_pressed.emit())
+	account_button = Kit.big_button("Conta Claude", box, func(): account_pressed.emit(), 44)
 	quit_button = Kit.big_button("Sair", box, func(): quit_pressed.emit())
 	Kit.spacer(box, 12)
 	status_label = Kit.text("Procurando o mundo…", box, 15)
@@ -98,6 +101,6 @@ func focus_default() -> void:
 		return
 	var chain: Array = [continue_button, new_world_button]
 	chain.append_array(quick_buttons)
-	chain.append_array([my_worlds_button, options_button, quit_button])
+	chain.append_array([my_worlds_button, options_button, account_button, quit_button])
 	Kit.chain_focus(chain)
 	(continue_button if continue_button.visible else new_world_button).grab_focus()
