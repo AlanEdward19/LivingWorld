@@ -119,6 +119,7 @@ public class LandHaulWorldTests
         Assert.True(ledger.BestHauler(item.HouseholdId, rules).Exists);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Without_land_vehicles_the_same_problem_only_brings_containers()
     {
@@ -154,6 +155,7 @@ public class LandHaulWorldTests
         Assert.True(world.InventionTally.CarryCopies > 0, "copiou o que viu");
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void The_same_seed_tells_the_same_story_of_land_vehicles_and_other_seeds_reach_other_designs()
     {

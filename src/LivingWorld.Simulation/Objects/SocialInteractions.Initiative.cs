@@ -18,12 +18,24 @@ public static partial class SocialInteractions
         var at = PlayerGround.PoseOf(world, npc);
         var near = aroundBuffer ??= [];
         near.Clear();
+        bool insideKnown = false;
+        long? inside = null;
         foreach (var o in world.AliveNpcIndex.Alive)
         {
             if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) continue;
-            if ((o.Interior is null) != (npc.Interior is null) || (npc.Interior is { } mine && o.Interior!.Building != mine.Building)) continue;
+            if (npc.Interior is { } mine && o.Interior is { } theirs && theirs.Building != mine.Building) continue;
             var there = PlayerGround.PoseOf(world, o);
-            if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) <= 3) near.Add(o);
+            if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) continue;
+            // #259: o corpo do jogador anda pela casa por célula (sem Interior no térreo, PlayerCommands.TakeTheWheel) e o NPC lá dentro tem Interior: para o corpo conduzido, "dentro" é o prédio
+            // de cada um (a regra do InSight), senão o NPC nunca puxava conversa com o jogador em casa. Entre dois NPCs fica a regra de antes (o mesmo campo Interior)
+            if ((o.Interior is null) != (npc.Interior is null))
+            {
+                if (o.ControllerId is null && npc.ControllerId is null) continue;
+                if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
+                if (PlayerGround.InsideBuilding(world, o) != inside) continue;
+            }
+
+            near.Add(o);
         }
 
         near.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));

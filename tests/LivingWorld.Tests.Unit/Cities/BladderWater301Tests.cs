@@ -55,6 +55,7 @@ public class BladderWater301Tests
         return new Trips(adults.Average(), adults.Min(), adults.Max(), midCommute, minAwake);
     }
 
+    [Trait("Speed", "Slow")]
     [Theory]
     [InlineData(275UL)]
     [InlineData(11UL)]

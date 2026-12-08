@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Eval gate: docs + build + lint + testes. Saída 0 = pode concluir. Uso: bash scripts/verify.sh [--lote|--full|--nightly]
-#   (padrão)   gate de rotina: Unit sem `Category=Scenario`, em paralelo com o lint.
+#   (padrão)   gate de rotina: Unit sem `Category=Scenario`, em paralelo com o lint dos .cs mudados na branch (lint.sh).
+#              Em CI ou sem base no git, o lint é o da solution inteira, como nos outros modos.
 #   --lote     --full sem `Category=Century` (os séculos de 20 seeds): gate de cada junção de fatias. O --full roda 1x por dia.
 #   --full     Unit inteiro (rápidos + `Category=Scenario`) + Integration + LongRunning sem `Category=Heavy`.
 #              Antes de fechar fase / abrir PR grande.
@@ -65,7 +66,7 @@ else
   fi
   start unit test.sh --all --no-build
   start integration test.sh --project integration --no-build
-  start lint lint.sh
+  start lint lint.sh --full
   wait_all
   start longrunning-performance test.sh --project longrunning --no-build --filter "$PERF"
   wait_all
