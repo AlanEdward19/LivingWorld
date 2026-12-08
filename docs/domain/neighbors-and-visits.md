@@ -11,7 +11,8 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 
 ## A visita (`Visits`, `VisitState` no livro de carreiras)
 1. **Decidir** (`TryDecide`, quem ninguém conduz, à toa em casa, no passo fino): dentro de `fromHour..toHour`, com a necessidade `need` abaixo de `needBelow`, humor ≥ `minMood`, sem ter falado com o
-   vizinho há `cooldownHours` (a última interação do par), a até `maxDistanceM` porta a porta e com alguém acordado em casa (o jogador ou um NPC). Escolhe o de maior chance `want`
+   vizinho há `cooldownHours` (a última interação do par), a até `maxDistanceM` porta a porta e com alguém acordado em casa (o jogador ou um NPC); a visita inteira (ida, `stayMin`, volta) cabe antes
+   do turno de quem vai e de quem recebe, com a folga `slackMin` (`ShiftLeavesBefore`, a regra da ida à loja; #336). Escolhe o de maior chance `want`
    (termos como os da aceitação, mais `mine.affection|trust`, o que o visitante sente, e `actor.trait.*`) e sorteia pelo RNG do mundo. O sorteio roda nas sondagens do `checkEveryMin` do social.
 2. **Andar** (`walk`): sai pela porta e vai **célula a célula** pela mesma rota do chão do jogador (`PlayerWalk.Route`, nada atravessa parede), um passo a cada `CellM / WalkMps` (evento agendado
    `id|seq|v` do `BodyTaskSystem`, nada por tick). Rótulo do dado: "Visitar Dona Lúcia".
@@ -42,7 +43,7 @@ O casal começa com a necessidade de companhia perto de 100 e ela cai 1 por hora
 em casa à tarde): nos 3 primeiros dias de 3 sementes foram 14, 10 e 9 visitas no mundo (antes 7, 4 e 4), ao menos uma no dia 1 (`Round11Tests`). Textos sem gênero ("foi embora sem entrar", "abriu a porta e recebeu {actor}").
 
 ## Dados (`Social.rules.visits`)
-`fromHour`, `toHour`, `need`, `needBelow`, `minMood`, `cooldownHours`, `maxDistanceM`, `answerReachM`, `ringWaitMin`, `answerSec`, `stayMin`, `hostCheckMin`, `stayInteraction`, `want`, `welcome` (aceitação por
+`fromHour`, `toHour`, `need`, `needBelow`, `minMood`, `cooldownHours`, `maxDistanceM`, `answerReachM`, `ringWaitMin`, `answerSec`, `stayMin`, `hostCheckMin`, `slackMin`, `stayInteraction`, `want`, `welcome` (aceitação por
 termos), `welcomed`, `firstImpression`, `turnedAway`, `ignored` (efeitos) e `texts`. Referência quebrada (`stayInteraction` inexistente, termo desconhecido) recusa o cenário com o caminho do
 campo (`Social.rules.visits.want...`). Sem o bloco, o mundo não tem visitas e nada muda.
 
