@@ -313,9 +313,9 @@ class NpcDetailPanel extends PanelContainer:
 		var illness: Variant = npc.get("illness")
 		if illness is Dictionary:
 			var tail := ""
-			if bool(illness.get("doctor", false)):
+			if bool(illness.get("sawDoctor", false)):
 				tail += " · em tratamento"
-			if bool(illness.get("note", false)):
+			if illness.get("sickNoteUntilMs") != null:
 				tail += " · com atestado"
 			lines.append("Doente: %s%s" % [String(illness.get("name", "")).to_lower(), tail])
 		var felt: Array[String] = []

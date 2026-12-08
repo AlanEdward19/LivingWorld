@@ -1711,23 +1711,45 @@
    {"id": "fever", "name": "Febre", "restAbove": 40, "skipShiftAbove": 45, "workLoss": 0.4},
    {"id": "dizziness", "name": "Tontura", "walkLoss": 0.5, "workLoss": 0.2},
    {"id": "pain", "name": "Dor", "restAbove": 70, "workLoss": 0.3},
-   {"id": "weakness", "name": "Fraqueza", "restAbove": 75, "walkLoss": 0.3, "workLoss": 0.5}
+   {"id": "weakness", "name": "Fraqueza", "restAbove": 75, "walkLoss": 0.3, "workLoss": 0.5},
+   {"id": "palpitation", "name": "Coração acelerado", "walkLoss": 0.1},
+   {"id": "diarrhea", "name": "Diarreia", "skipShiftAbove": 35, "workLoss": 0.3, "drain": {"bladder": 30, "thirst": 8}}
   ],
   "causes": [
    {"id": "dehydration", "need": "thirst", "below": 12, "peak": {"dizziness": 90, "weakness": 60, "nausea": 35, "pain": 30}},
    {"id": "starvation", "need": "hunger", "below": 8, "peak": {"weakness": 85, "dizziness": 45, "pain": 40}},
    {"id": "exhaustion", "need": "sleep", "below": 6, "peak": {"dizziness": 30, "weakness": 40, "pain": 25}},
    {"id": "after-faint", "riseMin": 0, "holdMin": 10, "fallMin": 50, "peak": {"dizziness": 45, "weakness": 25}},
-   {"id": "food-poisoning", "riseMin": 90, "holdMin": 360, "fallMin": 900, "peak": {"nausea": 85, "pain": 55, "weakness": 45, "fever": 45}},
+   {"id": "food-poisoning", "riseMin": 90, "holdMin": 360, "fallMin": 900, "peak": {"nausea": 85, "pain": 55, "weakness": 45, "fever": 45, "diarrhea": 70}},
    {"id": "ill-cold", "riseMin": 480, "holdMin": 2880, "fallMin": 4320, "peak": {"pain": 25, "weakness": 25, "fever": 20}},
    {"id": "ill-flu", "riseMin": 240, "holdMin": 4320, "fallMin": 5760, "peak": {"fever": 70, "pain": 55, "weakness": 65, "dizziness": 15}},
-   {"id": "ill-gastro", "riseMin": 120, "holdMin": 1080, "fallMin": 2160, "peak": {"nausea": 75, "pain": 50, "weakness": 50, "fever": 45}},
+   {"id": "ill-gastro", "riseMin": 120, "holdMin": 1080, "fallMin": 2160, "peak": {"nausea": 75, "pain": 50, "weakness": 50, "fever": 45, "diarrhea": 60}},
    {"id": "ill-migraine", "riseMin": 60, "holdMin": 240, "fallMin": 240, "peak": {"pain": 75, "nausea": 40, "dizziness": 20}},
    {"id": "ill-allergy", "riseMin": 30, "holdMin": 720, "fallMin": 720, "peak": {"weakness": 15, "pain": 10}},
    {"id": "ill-pneumonia", "riseMin": 720, "holdMin": 7200, "fallMin": 7200, "peak": {"fever": 75, "weakness": 80, "pain": 45, "dizziness": 25}},
-   {"id": "ill-relief", "riseMin": 30, "holdMin": 240, "fallMin": 180, "peak": {"fever": -20, "pain": -35}}
+   {"id": "ill-relief", "riseMin": 30, "holdMin": 240, "fallMin": 180, "peak": {"fever": -20, "pain": -35}},
+   {"id": "heat", "riseMin": 30, "holdMin": 90, "fallMin": 120, "peak": {"weakness": 50, "dizziness": 45, "pain": 35, "nausea": 30, "palpitation": 40, "fever": 25}},
+   {"id": "exertion", "riseMin": 0, "holdMin": 60, "fallMin": 240, "peak": {"pain": 45, "weakness": 40}},
+   {"id": "fright", "riseMin": 0, "holdMin": 5, "fallMin": 25, "peak": {"palpitation": 80, "dizziness": 30, "weakness": 20}},
+   {"id": "vomit-relief", "riseMin": 0, "holdMin": 45, "fallMin": 90, "peak": {"nausea": -30, "weakness": 35}}
   ],
-  "vomit": {"from": "nausea", "above": 60, "perHour": 0.5, "use": "vomit", "texts": {"vomited": "{who} passou mal e correu para o banheiro: vomitou."}},
+  "vomit": {
+   "from": "nausea", "above": 60, "perHour": 0.5, "use": "vomit", "relief": "vomit-relief", "outMin": 3,
+   "texts": {
+    "vomited": "{who} passou mal e correu para o banheiro: vomitou.",
+    "street": "{who} passou mal na rua e vomitou ali mesmo; voltou para casa.",
+    "work": "{who} passou mal no trabalho, vomitou e voltou mais cedo para casa.",
+    "visit": "{who} passou mal na casa do vizinho e vomitou; acudiram e a visita acabou ali.",
+    "label": "Vomitando"
+   }
+  },
+  "heat": {"cause": "heat", "restAboveC": 35, "exertAboveC": 30, "spanC": 6, "perHour": 0.35, "indoorDropC": 2, "thirstBelow": 30},
+  "effort": {"cause": "exertion", "afterHours": {"Work": 5, "Travel": 1.5}},
+  "fright": {"cause": "fright", "chance": 0.35, "noiseDb": 58, "stabilityWeight": 0.3},
+  "help": {
+   "unwellAbove": 70, "checkMin": 10, "everyH": 4, "callAbove": 90,
+   "texts": {"checked": "{by} foi ver como {who} está.", "called": "{by} ligou para o posto de saúde por causa de {who}.", "closed": "O posto de saúde está fechado: {who} vai assim que abrir."}
+  },
   "faint": {
    "from": {"dizziness": 1, "weakness": 0.5}, "above": 60, "perHour": 0.8, "downMin": [1, 4], "after": "after-faint", "aidMin": 3, "repeatHours": 24, "repeatCount": 2,
    "texts": {"fainted": "{who} desmaiou.", "aided": "{by} correu para acudir {who}.", "again": "{who} desmaiou de novo hoje: precisa ver um médico."},
@@ -1783,7 +1805,8 @@
    "doctor": "{who} foi ao posto de saúde ({coins} moedas): {what}; saiu com tratamento e atestado de {n} dias.",
    "noDoctor": "{who} não tinha dinheiro para a consulta.",
    "recovered": "{who} sarou: {what}.",
-   "sickNote": "{who} avisou o trabalho que está doente e não vai hoje (com atestado: o dia é pago)."
+   "sickNote": "{who} avisou o trabalho que está doente e não vai hoje (com atestado: o dia é pago).",
+   "checkup": "{who} foi ao posto de saúde ({coins} moedas): examinaram e mandaram descansar e beber água."
   }
  },
  "NeedCritical": {

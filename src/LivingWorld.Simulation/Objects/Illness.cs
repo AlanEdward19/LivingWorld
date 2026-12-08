@@ -11,9 +11,6 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
 
-/// <summary>#321: a doença que a pessoa sente, para a ficha: perfil, nome do dado, quando o sintoma começou, se foi ao médico e se o atestado vale hoje.</summary>
-public sealed record IllnessView(string Id, string Name, long SinceMs, bool Doctor, bool Note);
-
 /// <summary>#321 (ADR-0060): doenças do sandbox vividas no corpo, tudo em dado (<c>Illness</c> do catálogo da casa). O corpo sente a doença pelo gancho dos sintomas (#320:
 /// <see cref="BodySymptoms.Start(WorldState, Npc, SymptomCause, long)"/>, o episódio começa no fim da incubação), e o que o sintoma faz (deitar, faltar avisando, render menos) é de lá. Aqui:
 /// pegar (do ambiente, uma vez por dia por pessoa, pela taxa anual do perfil; ou de quem contagia, avaliado no EVENTO de contato do passo fino — a conversa, a visita recebida, o turno junto,
@@ -216,7 +213,7 @@ public static class Illness
         if (ledger.ErrandOf(npc.Id.Value) is not null) return;
         foreach (var e in ledger.Errands) if (e.For == npc.Id.Value) return; // alguém já foi buscar o remédio (ou ele foi ao médico)
         double felt = Felt(npc, profile, ms);
-        if (rules.Doctor is { } doctor && c.DoctorMs == 0 && NeedsDoctor(world, doctor, npc, c, profile, felt, ms) && TryDoctor(world, ctx, rules, doctor, npc, ms)) return;
+        if (rules.Doctor is { } doctor && c.DoctorMs == 0 && NeedsDoctor(world, doctor, npc, c, profile, felt, ms) && TryDoctor(world, ctx, rules, doctor, npc, ms, urgent: false)) return;
         if (rules.Medicine is not { } medicine || c.LastDoseMs > 0 && ms - c.LastDoseMs < medicine.EveryH * HourMs || Treated(world, npc, medicine, ms) < medicine.TakeAbove) return;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } home) return;
         if (home.Stock.GetValueOrDefault(new ResourceType(medicine.Resource)) > 0) TryDose(world, ctx, rules, medicine, npc, ms);
@@ -316,7 +313,7 @@ public static class Illness
         Math.Max(MinuteMs, (long)(cells * 1.4 * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
 
     /// <summary>A consulta: no horário do posto (a chegada e o fim da consulta dentro dele, num dia de atendimento) e com dinheiro para pagar. O próprio doente vai (deitado de dia, levanta).</summary>
-    private static bool TryDoctor(WorldState world, TickContext ctx, IllnessRules rules, IllnessDoctor doctor, Npc npc, long ms)
+    private static bool TryDoctor(WorldState world, TickContext ctx, IllnessRules rules, IllnessDoctor doctor, Npc npc, long ms, bool urgent)
     {
         if (!Able(world, rules, npc, ms, resting: true) || npc.Wallet.Amount < doctor.Fee) return false;
         long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + doctor.ConsultMin * MinuteMs;
@@ -324,10 +321,15 @@ public static class Illness
         if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs) return false;
         int weekDays = CareerWork.CatalogOf(world)?.Rules.WeekDays ?? 7;
         if (doctor.Days is { } days && !days.Contains((int)(at / day % weekDays))) return false;
-        if (!BodySymptoms.SkipsShift(world, npc, ms) && CareerWork.ShiftLeavesBefore(world, npc, ms, done + travel)) return false; // quem ainda iria trabalhar não perde o turno pela consulta
+        if (!urgent && !BodySymptoms.SkipsShift(world, npc, ms) && CareerWork.ShiftLeavesBefore(world, npc, ms, done + travel)) return false; // quem ainda iria trabalhar não perde o turno pela consulta (a ligação ao posto, #320, é urgente)
         StartErrand(world, ctx, npc, npc, ErrandDoctor, null, ms, travel, doctor.ConsultMin * MinuteMs);
         return true;
     }
+
+    /// <summary>#320 ("chama ajuda"): alguém ligou para o posto e o doente vai à consulta agora, se o posto atende nesta hora e ele pode ir (quem ninguém conduz, em casa, com o dinheiro). Sem caso de doença
+    /// (o desmaio da sede, o calor), a consulta examina e orienta (<c>texts.checkup</c>). Falso se não foi (o posto fechado, a noite): a ligação espera o horário.</summary>
+    public static bool SeeDoctor(WorldState world, TickContext ctx, Npc npc, long ms) =>
+        RulesOf(world) is { Doctor: { } doctor } rules && world.Illness?.ErrandOf(npc.Id.Value) is null && TryDoctor(world, ctx, rules, doctor, npc, ms, urgent: true);
 
     // ---------------- a ida ----------------
 
@@ -437,7 +439,8 @@ public static class Illness
         }
 
         if (doctor.Relief is { } relief) BodySymptoms.Start(world, npc, relief, ms);
-        Tell(world, rules, npc, ms, "doctor", illness, doctor.Fee, doctor.NoteDays);
+        if (illness.Length == 0 && rules.Texts?.ContainsKey("checkup") == true) Tell(world, rules, npc, ms, "checkup", "", doctor.Fee); // #320: sem doença (o desmaio da sede, o calor): examinado e orientado, sem atestado
+        else Tell(world, rules, npc, ms, "doctor", illness, doctor.Fee, doctor.NoteDays);
     }
 
     /// <summary>O tratamento tira <paramref name="fraction"/> do que falta da doença: primeiro do pico que ainda vem, depois da melhora (que fica com ao menos meia hora).</summary>
@@ -454,13 +457,6 @@ public static class Illness
         });
         if (npc.Symptoms?.Episodes.FirstOrDefault(e => e.Cause == profile.Cause) is { } now) c.EndMs = now.EndMs;
     }
-
-    /// <summary>Para a ficha (<c>NpcInspection</c>): a doença que a pessoa sente agora (do começo do sintoma ao fim), pelo nome do dado, desde quando, se já passou no médico e se tem atestado
-    /// válido. Nulo sem caso ou ainda na incubação (ninguém sabe que está doente antes do sintoma).</summary>
-    public static IllnessView? ViewOf(WorldState world, Npc npc, long ms) =>
-        CaseOf(world, npc) is { } c && ms >= c.OnsetMs && ms < c.EndMs && RulesOf(world)?.Find(c.Profile) is { } profile
-            ? new IllnessView(profile.Id, profile.Name, c.OnsetMs, c.DoctorMs > 0, c.NoteUntilMs > ms)
-            : null;
 
     // ---------------- quem fica longe ----------------
 

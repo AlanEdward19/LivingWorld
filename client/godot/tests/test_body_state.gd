@@ -195,7 +195,7 @@ func test_the_wardrobe_and_the_washer_have_models_and_the_washer_foams_while_was
 
 func test_the_sheet_shows_the_illness_the_symptoms_and_the_clothes_in_readable_portuguese() -> void:
 	var lines := Panels.NpcDetailPanel.body_lines({
-		"illness": {"id": "flu", "name": "Gripe", "sinceMs": 0, "doctor": true, "note": true},
+		"illness": {"profile": "flu", "name": "Gripe", "onsetMs": 0, "contagious": true, "sawDoctor": true, "sickNoteUntilMs": 86400000},
 		"symptoms": [{"id": "fever", "name": "Febre", "intensity": 70}, {"id": "pain", "name": "Dor", "intensity": 12}],
 		"outfit": {"kind": "home", "name": "Roupa de casa", "color": "7fa7c9", "dirt": 120, "condition": 20}})
 	eq(lines, ["Doente: gripe · em tratamento · com atestado", "Sente: febre (forte), dor (leve)", "Veste: roupa de casa · suja, surrada"], "a ficha")

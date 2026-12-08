@@ -6,7 +6,7 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#320: lê o bloco <c>Symptoms</c> (sintomas, causas, desmaio) com o caminho do campo em cada erro. Ausente = nulo (o mundo sem sintomas, byte a byte como antes).</summary>
-public static class SymptomLoader
+public static partial class SymptomLoader
 {
     private const string Root = "Symptoms";
     private static readonly string[] TextKeys = ["sickCall", "rest", "refuse"];
@@ -41,7 +41,19 @@ public static class SymptomLoader
             double walk = 0, work = 0;
             if (d["walkLoss"] is { } wl && (!Number(wl, out walk) || walk is < 0 or > 0.9)) return Fail($"{at}.walkLoss: fração de 0 a 0,9");
             if (d["workLoss"] is { } wk && (!Number(wk, out work) || work is < 0 or > 1)) return Fail($"{at}.workLoss: fração de 0 a 1");
-            defs.Add(new SymptomDef(id, name, refuse, rest, skip, walk, work));
+            SortedDictionary<string, double>? drain = null;
+            if (d["drain"] is { } dn) // #322: a diarreia esvazia a bexiga e tira a água do corpo
+            {
+                if (dn is not JsonObject dobj) return Fail($"{at}.drain: {{necessidade: pontos por hora com a intensidade em 100}}");
+                drain = new SortedDictionary<string, double>(StringComparer.Ordinal);
+                foreach (var (need, v) in dobj.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    if (!knownNeed(need) || !Number(v, out var perHour) || perHour is <= 0 or > 100) return Fail($"{at}.drain.{need}: necessidade conhecida com 1 a 100 pontos por hora");
+                    drain[need] = perHour;
+                }
+            }
+
+            defs.Add(new SymptomDef(id, name, refuse, rest, skip, walk, work, drain));
         }
 
         if (o["causes"] is not JsonArray causesNode) return Fail($"{Root}.causes: lista de causas obrigatória");
@@ -92,14 +104,21 @@ public static class SymptomLoader
             if (!Number(v["above"], out var above) || above is < 0 or >= 100) return Fail($"{at}.above: intensidade de 0 a 99");
             if (!Number(v["perHour"], out var perHour) || perHour is < 0 or > 1) return Fail($"{at}.perHour: chance por hora de 0 a 1 (com a intensidade em 100)");
             if (!Text(v["use"], out var use) || use.Length is 0 or > 40) return Fail($"{at}.use: id do uso (o vaso)");
-            var vomitTexts = Words(v["texts"], $"{at}.texts", ["vomited"], out var vomitError);
+            var vomitTexts = Words(v["texts"], $"{at}.texts", ["vomited", "street", "work", "visit", "label"], out var vomitError);
             if (vomitError is not null) return Fail(vomitError);
-            vomit = new VomitRules(from, above, perHour, use, vomitTexts);
+            string? relief = null;
+            if (v["relief"] is { } reliefNode && (!Text(reliefNode, out relief) || causes.FirstOrDefault(c => c.Id == relief) is not { Need: null })) return Fail($"{at}.relief: causa de episódio (sem need) de causes");
+            double outMin = 0;
+            if (v["outMin"] is { } outNode && (!Number(outNode, out outMin) || outMin is < 1 or > 30)) return Fail($"{at}.outMin: minutos de 1 a 30");
+            vomit = new VomitRules(from, above, perHour, use, vomitTexts, relief, (int)outMin);
         }
 
         var texts = Words(o["texts"], $"{Root}.texts", TextKeys, out var error);
         if (error is not null) return Fail(error);
-        return Result<SymptomRules?>.Ok(new SymptomRules(defs, causes, faint, texts, vomit));
+        var triggers = ParseTriggers(o, causes);
+        if (!triggers.IsSuccess) return Fail(triggers.Error!);
+        var (heat, effort, fright, help) = triggers.Value;
+        return Result<SymptomRules?>.Ok(new SymptomRules(defs, causes, faint, texts, vomit, heat, effort, fright, help));
     }
 
     private static Result<FaintRules?> ParseFaint(JsonNode node, List<SymptomDef> defs, List<SymptomCause> causes)

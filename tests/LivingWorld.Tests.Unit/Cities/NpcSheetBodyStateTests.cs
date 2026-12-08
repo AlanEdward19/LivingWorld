@@ -37,8 +37,9 @@ public class NpcSheetBodyStateTests
         Assert.True(LivingWorld.Simulation.Objects.Illness.Introduce(world, run.Rafael, "flu", now - 5 * HourMs));
         var sick = NpcInspectionQuery.Inspect(world, run.Rafael.Id).Value!;
         var profile = LivingWorld.Simulation.Objects.Illness.RulesOf(world)!.Find("flu")!;
-        Assert.Equal(("flu", profile.Name, now - 5 * HourMs), (sick.Illness!.Id, sick.Illness.Name, sick.Illness.SinceMs));
-        Assert.False(sick.Illness.Doctor);
+        Assert.Equal(("flu", profile.Name, now - 5 * HourMs), (sick.Illness!.Profile, sick.Illness.Name, sick.Illness.OnsetMs));
+        Assert.False(sick.Illness.SawDoctor);
+        Assert.Null(sick.Illness.SickNoteUntilMs);
         Assert.NotNull(sick.Symptoms);
         Assert.Contains(sick.Symptoms!, s => s.Id == "fever" && s.Intensity > 0);
     }

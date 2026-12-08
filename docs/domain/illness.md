@@ -34,18 +34,20 @@ O ambiente: `OneShot("ill-amb-{npc}-{dia}")`, uma chance por dia e perfil (taxa 
 - **Médico** (`doctor`, o posto de saúde, fora do mapa): quem não melhora (`afterH` 48 h ainda ≥ 40), quem desmaiou
   de novo ou quem tem pneumonia vai no horário (07–19, seg–sáb), paga 50 moedas ao caixa da cidade e sai com o
   tratamento (encurta o resto da doença pelo `doctorShorten` do perfil), alívio e atestado de 3 dias.
+  Também vai quem alguém da casa (ou a visita) chamou por estar muito mal (`help-called`, #320): a ida é urgente
+  (larga o turno). Sem doença no corpo é só a consulta: examina e orienta (aviso `ill-checkup`, texto `checkup`).
 - **Não visita** com a doença em `avoidVisitAbove` (20); quem falou com o doente depois do sintoma não o visita.
 - Sarou: imunidade pelo perfil e aviso.
 
 ## Para o cliente (contrato, aditivo)
 - Avisos no livro da casa (`notices`): `ill-onset`, `ill-recovered`, `ill-bought`, `ill-noMedicine`, `ill-doctor`,
-  `ill-noDoctor`; o `sick-call` com atestado tem o texto `sickNote`.
+  `ill-noDoctor`, `ill-checkup`; o `sick-call` com atestado tem o texto `sickNote`.
 - Quem está na loja ou no médico está fora do mapa (`CareerWork.IsAway`): o corpo não é desenhado, como no turno.
 - O uso `medicine` da pia ("Tomar remédio", pose `drink`, recuo `eat`) aparece na oferta de usos como qualquer outro.
 - Os sintomas já chegam por `InteriorOccupant.symptoms` (#320). O livro `Illness` vai no snapshot (nulo sem caso).
-- A ficha (`NpcInspection`) traz `illness` `{id, name, sinceMs, doctor, note}` só depois do sintoma (na incubação ninguém sabe),
-  `symptoms` e `outfit`; o cliente as mostra na ficha ("Doente: gripe · em tratamento", "Sente: febre (forte)") e guarda os avisos
-  de saúde no painel O ("Saúde e comida da casa"). O vômito ajoelha diante do vaso; o remédio é o gole na pia.
+- A ficha (`NpcInspection`) traz `illness {profile, name, onsetMs, contagious, sawDoctor, sickNoteUntilMs}` do sintoma até a cura
+  (incubando não aparece: a pessoa ainda não sabe), `symptoms` e `outfit` — ver [symptoms.md](symptoms.md). O cliente mostra
+  ("Doente: gripe · em tratamento · com atestado", "Sente: febre (forte)") e guarda os avisos de saúde no painel O.
 
 ## Números (14 dias, sementes 275/11/280, sem doença introduzida)
 Casos: 2/1/0 (resfriado + enxaqueca, enxaqueca, nenhum); compras de remédio 1/1/0; faltas 0; demissões 0;
