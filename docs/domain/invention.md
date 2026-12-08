@@ -97,4 +97,4 @@ design sem quem saiba e sem item vira lápide (`DesignTombstone`). Item que sobr
 ## Ainda não e números
 Animação, pose de uso, ar, química, robôs, substituir o `TechDiscoverySystem` (backlog 05). Terra: [invention-land](invention-land.md) (AD-153).
 Padrão em `InventionRules` (Domain); `InventionRules.Disabled` = mundo de antes. Valores e marcas "precisa de conferência"
-nos registros AD-141, AD-143, AD-147 e AD-157 de `docs/decisions-log.md`.
+nos registros AD-141, AD-143, AD-147 e AD-157 de `docs/decisions-log.md`. **Escala (#291, AD-286)**: vau e frustração são horas a pé; na vila de 1,5 m (água em poças de uma célula) vadear leva segundos e ninguém se frustra; as medidas de taxa (`InventionWorldTests.Run`, `emergence-hash`) são no mapa de região.
