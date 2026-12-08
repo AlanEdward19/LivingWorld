@@ -95,6 +95,9 @@ public static class WorldRulesScenarioLoader
         // #309: o planeta (corpo, órbita, lua) é dado com limites físicos; fora deles o cenário falha apontando o campo
         if (rules.Planet is { } planet && LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError)
         { error = $"Climate.Weather.Planet.{planetError}"; return WeatherRules.Default; }
+        // #310: a tectônica do planeta também é dado com limites físicos
+        if (rules.Planet?.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)
+        { error = $"Climate.Weather.Planet.Tectonics.{tectonicsError}"; return WeatherRules.Default; }
         return rules;
     }
 
