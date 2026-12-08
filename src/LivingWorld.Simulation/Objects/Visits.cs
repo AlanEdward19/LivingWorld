@@ -496,6 +496,7 @@ public static class Visits
         var host = world.FindNpc(new NpcId(state.Host));
         bool wasInside = state.Stage == "inside";
         if (SocialInteractions.Active(npc)) SocialInteractions.Stop(world, ctx, npc);
+        else if (npc.BodyTask is { Action: ObjectUsage.Action }) ObjectUsage.Stop(world, ctx, npc); // #368: a estada acabou com a visita no banheiro da casa: o uso vale até aqui
         if (npc.Interior is not null) npc.ExitBuilding();
         if (world.FindBuilding(new BuildingId(state.Building)) is { } house && PlayerGround.DoorOf(house) is { } door) npc.MoveTo(door.Doorstep, ctx.CurrentTick);
         npc.SetFine(null);

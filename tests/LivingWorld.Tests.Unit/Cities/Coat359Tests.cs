@@ -276,7 +276,9 @@ public class Coat359Tests
 
         Assert.True(flag.Samples > 2000 && control.Samples > 2000, $"pouco frio para medir ({flag.Samples}, {control.Samples})");
         Assert.True(share < 0.06 && share < before / 3, $"fora de alcance {share:P1} com a flag, {before:P1} sem");
-        Assert.True(flag.CoatWorn > control.CoatWorn, $"o agasalho vestido {flag.CoatWorn} com a flag, {control.CoatWorn} sem");
+        // #368: a parte do frio acordado com ele vestido (as duas corridas têm amostras diferentes: na 280 a diferença de amostras, 93, passa a diferença de vestido, 16)
+        double worn = flag.CoatWorn / (double)flag.Samples, wornBefore = control.CoatWorn / (double)control.Samples;
+        Assert.True(worn > wornBefore, $"o agasalho vestido em {worn:P1} do frio com a flag ({flag.CoatWorn} de {flag.Samples}), {wornBefore:P1} sem ({control.CoatWorn} de {control.Samples})");
         Assert.True(flag.Washes >= 4, $"só {flag.Washes} lavagens de agasalho em 14 dias"); // o agasalho ainda vai lavar (num dia ameno, ou sujo de vez)
         Assert.True(flag.MeanDirt < 0.6 && flag.Dirty < flag.CoatWorn / 10, $"o agasalho vestido com sujeira média {flag.MeanDirt:0.00}, sujo de vez {flag.Dirty} de {flag.CoatWorn}"); // a higiene não piora sem limite
     }

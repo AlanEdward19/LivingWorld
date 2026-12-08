@@ -556,6 +556,47 @@ public static class ObjectUsage
         return null;
     }
 
+    /// <summary>#368: a pessoa começa o uso <paramref name="useId"/> numa peça do prédio onde está, que não é a casa dela (a visita usa o vaso da casa visitada): a mesma validação do uso
+    /// (ocupado, privacidade, o banheiro trancado). O nome do uso, ou nulo se nenhuma peça do prédio o tem livre.</summary>
+    public static string? TryUseAt(WorldState world, TickContext ctx, Npc npc, long buildingId, string useId)
+    {
+        if (world.ObjectCatalog is not { } catalog || world.FindBuilding(new BuildingId(buildingId)) is not { } building) return null;
+        var pieces = HomeFurniture.Of(building, catalog);
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
+            foreach (var use in uses)
+                if (use.Id == useId && Begin(world, ctx, npc, buildingId, i, useId).IsSuccess) return use.Name;
+        }
+
+        return null;
+    }
+
+    /// <summary>#368: o uso <paramref name="useId"/> feito no lugar fora do mapa onde a pessoa está (o banheiro do posto, da loja, do médico): o efeito do uso inteiro (o tempo do dado) sobe as
+    /// necessidades dela, sem peça da casa e sem a conta de água da casa. O nome do uso, ou nulo se o catálogo não o tem.</summary>
+    public static string? UseElsewhere(WorldState world, Npc npc, string useId, long nowMs)
+    {
+        if (world.ObjectCatalog is not { } catalog) return null;
+        foreach (var descriptor in catalog.Objects)
+        {
+            if (descriptor.Uses is not { } uses) continue;
+            foreach (var use in uses)
+            {
+                if (use.Id != useId) continue;
+                double hours = use.DurationMin / 60.0;
+                foreach (var effect in use.Effects)
+                {
+                    HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours, nowMs);
+                    if (effect.PerHour > 0 && npc.ExtraNeeds is not null) HomePlan.NoteServed(world, npc, effect.Need, nowMs);
+                }
+
+                return use.Name;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>A fila do corpo como o cliente a lê: o uso, o nome dele e o do objeto.</summary>
     public static IReadOnlyList<QueueView>? QueueOf(WorldState world, Npc npc)
     {
