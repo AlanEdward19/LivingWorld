@@ -176,29 +176,46 @@ public class SymptomCauses320Tests
         Assert.True(came, "Rafael não foi ver Marina (o corpo do jogador) passando mal");
     }
 
-    /// <summary>A noite de intoxicação de Rafael (semente 275): sem comer pela náusea, ele desmaia de manhã com Marcos, o vizinho, de visita; Marcos acode (na base a visita não acudia), liga para o
-    /// posto e Rafael vai à consulta (sem doença: examinado e orientado).</summary>
+    /// <summary>Quem desmaia em casa com o vizinho de visita: o vizinho acode (na base a visita não acudia), liga para o posto e o doente vai à consulta (sem doença: examinado e orientado).
+    /// #336: o teste esperava o desmaio sorteado de Rafael (a noite de intoxicação, semente 275) cair justo na visita de Marcos; a conversa entre quem está na mesma casa mudou a manhã do mundo
+    /// e a visita veio em outra hora. O que se mede é quem acode, não o encontro: na primeira visita em que o morador está em casa, ele fica tonto (o episódio do dado) e o instante sorteado chega.</summary>
     [Fact]
     public void The_visiting_neighbour_helps_the_fainted_body_and_calls_the_health_post()
     {
-        var run = Couple(body: false, 18, 275);
-        var (world, rafael) = (run.World, run.Rafael);
-        Assert.True(BodySymptoms.Start(world, rafael, "food-poisoning", world.CurrentDate.TotalMilliseconds));
+        var run = Couple(body: false, 7, 275);
+        var world = run.World;
+        VisitState? visit = null;
+        long stop = world.CurrentDate.TotalMilliseconds + 96L * WorldMillis.PerHour;
+        while (visit is null && world.CurrentDate.TotalMilliseconds < stop)
+        {
+            run.Host.Cycle(run.Service);
+            visit = world.Careers?.Visits?.FirstOrDefault(v => v.Stage == "inside" && world.FindNpc(new NpcId(v.Host)) is { } h && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, h) == v.Building);
+        }
+
+        Assert.NotNull(visit);
+        var resident = world.FindNpc(new NpcId(visit!.Host))!; // quem recebeu é quem passa mal
+        long now = world.CurrentDate.TotalMilliseconds;
+        var dizzy = new SymptomCause("test-dizzy", [new("dizziness", 100), new("weakness", 100)], RiseMin: 0, HoldMin: 600, FallMin: 60);
+        Assert.True(BodySymptoms.Start(world, resident, dizzy, now));
+        Fainting.At(world, new TickContext(world, world.Rng, world.Scheduler), resident); // o instante sorteado da hora chega
         var told = new List<CareerNotice>();
         var helpers = new HashSet<long>();
         bool atDoctor = false;
-        Live(run, 1, w =>
+        void Watch(WorldState w)
         {
             Symptoms320Tests.Collect(w, told);
             foreach (var n in w.Npcs)
-                if (n.BodyTask is { Action: Fainting.AidAction, Partner: var who } && who == rafael.Id.Value && Fainting.Down(rafael)) helpers.Add(n.Id.Value);
-            atDoctor |= w.Illness?.ErrandOf(rafael.Id.Value) is { Kind: Illness.ErrandDoctor };
-        });
+                if (n.BodyTask is { Action: Fainting.AidAction, Partner: var who } && who == resident.Id.Value && Fainting.Down(resident)) helpers.Add(n.Id.Value);
+            atDoctor |= w.Illness?.ErrandOf(resident.Id.Value) is { Kind: Illness.ErrandDoctor };
+        }
 
-        Assert.Contains(told, n => n.Kind == "fainted" && n.Npc == rafael.Id.Value);
-        Assert.Contains(helpers, id => world.FindNpc(new NpcId(id))!.Household != rafael.Household); // a visita acudiu
-        Assert.Contains(told, n => n.Kind == "help-called" && n.Npc == rafael.Id.Value);
-        Assert.True(atDoctor, "a ligação ao posto não levou Rafael à consulta");
+        Watch(world);
+        Live(run, 1, Watch);
+
+        Assert.Contains(told, n => n.Kind == "fainted" && n.Npc == resident.Id.Value);
+        Assert.Contains(helpers, id => world.FindNpc(new NpcId(id))!.Household != resident.Household); // a visita acudiu
+        Assert.Contains(told, n => n.Kind == "help-called" && n.Npc == resident.Id.Value);
+        Assert.True(atDoctor, "a ligação ao posto não levou o morador à consulta");
     }
 
     [Theory]

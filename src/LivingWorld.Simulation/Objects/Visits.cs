@@ -104,8 +104,10 @@ public static class Visits
         foreach (var home in world.Households)
         {
             if (home.Id == hid || home.City != mine.City || home.Dwelling is not { } d || world.FindBuilding(d) is not { Position: not null } hb || hb.CompletedAtTick > hours || PlayerGround.DoorOf(hb) is not { } door) continue;
-            if (Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y)) * perCellM > rules.MaxDistanceM) continue;
+            int cells = Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y));
+            if (cells * perCellM > rules.MaxDistanceM) continue;
             var host = PlayerHost(world, home, rules) ?? Answerer(world, home);
+            if (host is not null && !Fits(world, rules, npc, host, cells, now)) continue;
             if (retry is not null ? host is null || home.Id.Value != retry.HomeId : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
             if (Illness.KnownSickAt(world, npc, home, now)) continue; // #321: quem sabe que o vizinho está doente não vai lá
             double chance = SocialInteractions.EvaluateAccept(world, catalog, rules.Want, npc, host, now).Chance;
@@ -119,6 +121,18 @@ public static class Visits
         Depart(world, ctx, npc, mineBuilding, mineDoor, bestHome, bestHost, now);
         return true;
     }
+
+    /// <summary>#336: a visita inteira (a ida pela rua, a espera na porta, o <c>stayMin</c> do dado, a volta e a folga <c>slackMin</c>) cabe antes do próximo compromisso de quem vai e de quem recebe — a regra da ida à loja
+    /// (<see cref="ShopTrip"/>): ninguém sai para a casa do vizinho dez minutos antes de sair para o trabalho, nem é recebido por quem está de saída. A rua conta 1,4 × a reta, como na loja.</summary>
+    private static bool Fits(WorldState world, VisitRules rules, Npc visitor, Npc host, int cells, long now)
+    {
+        long walk = Math.Max(MinuteMs, (long)(cells * 1.4 * Math.Max(0.1, world.Players.CellM) / Math.Max(0.3, world.Players.WalkMps) * 1000));
+        long back = now + 2 * walk + (host.ControllerId is not null ? rules.RingWaitMin * MinuteMs : rules.AnswerSec * SecondMs) + (rules.StayMin + rules.SlackMin) * MinuteMs;
+        return Free(world, visitor, now, back) && Free(world, host, now, back);
+    }
+
+    private static bool Free(WorldState world, Npc who, long now, long untilMs) =>
+        !CareerWork.ShiftLeavesBefore(world, who, now, untilMs) && (HomePlan.NextCommitment(world, who, now) is not { } next || next.Leave > untilMs);
 
     // ---------------- intenção persistente (#277) ----------------
 
