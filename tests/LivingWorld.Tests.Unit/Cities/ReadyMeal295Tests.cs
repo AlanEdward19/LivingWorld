@@ -12,7 +12,8 @@ public class ReadyMeal295Tests
 {
     private const int Meal = 3;
 
-    /// <summary>Em 14 dias: quantas refeições começaram na cadeira (comida crua) com refeição pronta em casa, e quantas ao todo.</summary>
+    /// <summary>Em 14 dias: quantas refeições começaram na cadeira (comida crua) com refeição pronta em casa e a mesa livre, e quantas ao todo. #355: desde o #325 o casal come junto e a mesa
+    /// tem um lugar só; quem chega à mesa ocupada não escolheu a comida crua, ficou com a cadeira (o que a cadeira serve é outra lacuna). A medida é a da escolha: mesa livre, refeição pronta em casa.</summary>
     internal static (int RawWithReady, int Meals) Meals(ulong seed, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
@@ -25,7 +26,10 @@ public class ReadyMeal295Tests
                 if (!n.IsAlive || n.BodyTask is not { Use: "meal", Doing: true } task || !seen.Add((n.Id.Value, task.StartedAtMs)) || n.Household is not { } hid) continue;
                 meals++;
                 var pieces = HomeFurniture.Of(w.FindBuilding(new BuildingId(task.Building))!, w.ObjectCatalog!);
-                if (pieces[task.Piece].Id == "chair" && FoodSpoilage.UsableStock(w, w.FindHousehold(hid)!, Meal, w.CurrentDate.TotalMilliseconds) >= 1) raw++;
+                if (pieces[task.Piece].Id != "chair" || FoodSpoilage.UsableStock(w, w.FindHousehold(hid)!, Meal, w.CurrentDate.TotalMilliseconds) < 1) continue;
+                bool tableTaken = false;
+                for (int i = 0; i < pieces.Count && !tableTaken; i++) tableTaken = pieces[i].Id == "table" && ObjectUsage.OccupiedBy(w, task.Building, i, n) is not null;
+                if (!tableTaken) raw++;
             }
         });
         return (raw, meals);

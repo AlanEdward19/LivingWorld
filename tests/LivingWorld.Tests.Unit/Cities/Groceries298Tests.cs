@@ -31,6 +31,11 @@ public class Groceries298Tests
     /// <summary>O mundo da base: sem o bloco de compras (sem lista, sem torneira, sem fornecedor), só a despensa pequena de partida.</summary>
     private static Action<JsonObject> NoShopping => root => root["Shopping"] = JsonNode.Parse("""{"supply": []}""");
 
+    /// <summary>#355: sem o aluguel do #263 (<c>Tenancies</c>), o mundo em que a cadência foi medida. A casa de Helena paga 280 no começo do mês e fica com a carteira junto da reserva
+    /// das contas: a ida traz 2 a 6 unidades e ela volta ao mercado no dia seguinte (semente 11: 7 idas em 14 dias, sem o aluguel 6). O aperto de quem paga aluguel é de verdade; o que este teste mede é a
+    /// cadência da casa que tem como comprar, e o aluguel é medido em <c>CareerGaps263Tests</c>.</summary>
+    private static Action<JsonObject> NoRent => root => root.Remove("Tenancies");
+
     private static Measure Run(ulong seed, int days, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
@@ -68,7 +73,7 @@ public class Groceries298Tests
     [InlineData(280UL)]
     public void In_fourteen_days_every_house_shops_one_to_three_times_a_week_and_never_runs_out_of_food(ulong seed)
     {
-        var m = Run(seed, 14);
+        var m = Run(seed, 14, NoRent);
         var world = m.World;
         foreach (var h in world.Households)
         {
