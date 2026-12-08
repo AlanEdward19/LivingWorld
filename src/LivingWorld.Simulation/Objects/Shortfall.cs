@@ -40,14 +40,14 @@ public static class Shortfall
     // ------------------------------------------------------------------------------------------------ (1) o básico e (2) o fiado, no balcão
 
     /// <summary>#350: a sacola do aperto. <c>Fresh</c>: as unidades do fresco; <c>Paid</c>: as do básico pagas; <c>OnTab</c>: as do básico no fiado; <c>Coins</c>: o que sai da carteira (fresco e básico).</summary>
-    internal readonly record struct Basket(long Fresh, long Paid, long OnTab, long Coins);
+    internal readonly record struct CounterBuy(long Fresh, long Paid, long OnTab, long Coins);
 
     /// <summary>O que vai na sacola no aperto: com o dinheiro da casa sem pagar a lista do fresco (<paramref name="want"/> unidades a <paramref name="price"/>), o básico que <paramref name="money"/> paga
     /// e, com a comida da casa acabando, o que falta dele no fiado da venda (fora a entrega: a caderneta é de quem está no balcão). Nulo: não é aperto (a casa paga o fresco) ou não há básico.
     /// #350 (<c>untilIncome</c>): o dinheiro precisa durar até a renda. A casa paga a lista em fresco e ainda a comida que vai comprar antes da renda (e, com a comida acabando, as contas que vencem antes
     /// dela)? Então não é aperto. Senão, pela lista da casa (<paramref name="listed"/>; a do jogador vale como ele pediu) leva só a comida até a renda (o resto espera a renda), em fresco se o dinheiro paga,
     /// senão o fresco até onde ele dá e o resto no básico; sem pagar nem o básico, o dinheiro todo vai no básico e o fiado completa (comer vem antes das contas).</summary>
-    internal static Basket? AtCounter(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long want, long price, long money, bool delivery, bool listed, long nowMs)
+    internal static CounterBuy? AtCounter(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long want, long price, long money, bool delivery, bool listed, long nowMs)
     {
         if (RulesOf(world) is not { } sf || want <= 0) return null;
         long bp = BasicPrice(sf, store);
@@ -65,7 +65,7 @@ public static class Shortfall
             if (HomePlan.HouseMoney(world, npc) - later - bills >= want * price) return null; // a casa paga a lista e o que vem antes da renda: não é aperto
             if (listed) need = Math.Min(want, until);
             budget = Math.Max(0, money - later - bills);
-            if (need <= 0) return new Basket(0, 0, 0, 0); // a comida de casa chega até a renda: o resto da lista espera
+            if (need <= 0) return new CounterBuy(0, 0, 0, 0); // a comida de casa chega até a renda: o resto da lista espera
             long freshStock = store.Stock.GetValueOrDefault(new ResourceType(g.Resource));
             if (budget >= need * price) fresh = need;
             else if (budget >= need * bp) fresh = (budget - need * bp) / (price - bp);
@@ -79,8 +79,8 @@ public static class Shortfall
         long onTab = 0;
         if (!delivery && paid < rest && short_)
             onTab = Math.Min(rest - paid, Math.Min(stock - paid, TabRoom(world, sf, npc, store, nowMs) / bp));
-        if (fresh + paid + onTab <= 0) return sf.UntilIncome is null ? null : new Basket(0, 0, 0, 0);
-        return new Basket(fresh, paid, onTab, fresh * price + paid * bp);
+        if (fresh + paid + onTab <= 0) return sf.UntilIncome is null ? null : new CounterBuy(0, 0, 0, 0);
+        return new CounterBuy(fresh, paid, onTab, fresh * price + paid * bp);
     }
 
     /// <summary>O fiado aberto de <paramref name="npc"/> na venda <paramref name="store"/>, se há.</summary>

@@ -98,7 +98,7 @@ public class IncomeBudget350Tests
         return new Counter(world, b.Lucia, b.Home, b.Store, now, need, b.Store.Prices.GetValueOrDefault(Fresh), b.Store.Prices.GetValueOrDefault(Basic));
     }
 
-    private static Shortfall.Basket? Bag(Counter c, long want, long money, bool listed = true) =>
+    private static Shortfall.CounterBuy? Bag(Counter c, long want, long money, bool listed = true) =>
         Shortfall.AtCounter(c.World, Groceries.RulesOf(c.World)!.Groceries!, c.Lucia, c.Home, c.Store, want, c.Price, money, delivery: false, listed, c.Now);
 
     [Fact]
