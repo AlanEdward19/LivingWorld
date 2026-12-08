@@ -928,7 +928,7 @@
     "joint": {
      "use": "cuddle-left",
      "partnerUse": "cuddle-right",
-     "joins": ["relax", "read", "browse"]
+     "joins": ["relax", "read", "browse", "watch"]
     },
     "accept": {
      "base": 70,

@@ -152,7 +152,9 @@ public static class CriticalNeeds
     /// à fila (<c>resume</c>) e, de madrugada, volta a dormir (<c>backToSleep</c>). Verdadeiro se começou um cuidado (quem chama passa ao próximo).</summary>
     public static bool InterruptLong(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
-        if (npc.ExtraNeeds is null || RulesOf(world) is not { Interrupt: { } it } rules || CareerWork.CatalogOf(world) is not { } catalog || CareerWork.IsAway(world, npc)) return false;
+        // #363: o livro de carreiras só dá o texto do aviso; sem ele (o mundo da casa sem o bloco Careers) a bexiga a zero também interrompe a refeição e a caminhada
+        if (npc.ExtraNeeds is null || RulesOf(world) is not { Interrupt: { } it } rules || CareerWork.IsAway(world, npc)) return false;
+        var catalog = CareerWork.CatalogOf(world);
         if (npc.ControllerId is not null && (!FreeWill(world, npc) || npc.ControlledAction is { } order && order != ActionType.Idle)) return false; // uma ordem do jogador vence
         if (InterruptNeed(world, npc, it, nowMs) is not { } need) return false;
         bool Serves(string key) => it.Serves is not null && it.Serves.TryGetValue(key, out var list) && list.Contains(need);
@@ -287,9 +289,9 @@ public static class CriticalNeeds
         ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, text, 0, null, catalog.Rules.NoticeKeep);
     }
 
-    private static void Say(WorldState world, Npc npc, CareerCatalog catalog, long nowMs, string text)
+    private static void Say(WorldState world, Npc npc, CareerCatalog? catalog, long nowMs, string text)
     {
-        if (npc.ControllerId is null) return; // só o corpo do jogador conta no livro de avisos (o parceiro cuida de si sem encher o livro de 40 avisos)
+        if (npc.ControllerId is null || catalog is null) return; // só o corpo do jogador conta no livro de avisos (o parceiro cuida de si sem encher o livro de 40 avisos)
         world.CareersLedger().Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, AutoKind, text, 0, null, catalog.Rules.NoticeKeep);
         world.CareersChanged();
     }
@@ -461,6 +463,9 @@ public static class CriticalNeeds
 
         return started > 0;
     }
+
+    /// <summary>#363: o corpo procura cuidado agora (uma necessidade de <c>seek</c> abaixo da faixa): o convite a dois não o põe no próximo trecho antes de ele se cuidar.</summary>
+    internal static bool SeeksCare(WorldState world, Npc npc, long nowMs) => npc.ExtraNeeds is not null && RulesOf(world) is { } rules && BelowSeek(world, npc, rules, nowMs);
 
     private static bool BelowSeek(WorldState world, Npc npc, NeedCritical rules, long nowMs) =>
         rules.Seek is { } seek && seek.Any(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) < kv.Value);

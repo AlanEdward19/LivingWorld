@@ -576,6 +576,7 @@ public static class HomePlan
     private static Npc? InviteTarget(WorldState world, Npc npc, SocialCatalog? social, string invite, long nowMs, bool continuing = false) =>
         social?.Find(invite) is { Joint: not null } def && !MealAtHand(world, npc, nowMs) && MateAtHome(world, npc) is { } mate && (!SocialInteractions.Sitting(world, mate, nowMs) || !continuing && SocialInteractions.Joins(def, mate))
         && (continuing || !SocialInteractions.CoolingDown(world, social, npc, mate, nowMs) && (!InProgram(world, mate, nowMs) || SocialInteractions.Joins(def, mate))) // #361: quem liga a TV chama o cônjuge que descansa no sofá (o lazer por vontade que a atividade junta, `joins`)
+        && !CriticalNeeds.SeeksCare(world, mate, nowMs) // #363: entre um trecho e outro a necessidade do cônjuge também vem antes (a bexiga abaixo da faixa de procura vai ao vaso, e quem chamou espera); a hora cheia o tirava do sofá
         && SocialInteractions.Unavailable(world, social, def, npc, mate, nowMs) is null ? mate : null;
 
     /// <summary>#300: o cônjuge está no meio do próprio lazer (a sessão aberta do sofá, da estante): entre um trecho e outro o corpo fica livre por um passo, mas a sessão segue; o convite não o tira dela.</summary>

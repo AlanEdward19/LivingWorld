@@ -43,8 +43,13 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
             var target = TargetBuilding(world, npc);
             if (target is null)
             {
-                if (npc.Interior is not null)
+                if (npc.Interior is { } inside)
                 {
+                    // #363: quem está no meio do uso de uma peça deste prédio (a TV da sala, a mesa) atravessa a hora cheia no lugar de uso; ninguém é levantado do sofá pelo relógio.
+                    // Só o uso que ainda corre quando o mundo for olhado de novo (o próximo passo): o que acaba antes disso, ou já acabou e espera o evento, não segura ninguém no prédio
+                    if (npc.IsAlive && npc.BodyTask is { Action: ObjectUsage.Action, Building: var used, UntilMs: var until } && used == inside.Building.Value
+                        && until > world.CurrentDate.TotalMilliseconds + world.TickDeltaMs) continue;
+
                     Release(world, npc, crowd);
                     npc.ExitBuilding();
                 }
