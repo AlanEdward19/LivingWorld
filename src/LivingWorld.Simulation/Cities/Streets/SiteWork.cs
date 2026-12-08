@@ -409,7 +409,7 @@ public static class SiteWork
     {
         var rules = world.StreetRules;
         if (!rules.WageBidding || site.Paving is not null) return;
-        long now = ctx.CurrentTick, week = 7L * world.Calendar.HoursPerDay;
+        long now = ctx.CurrentTick, week = (long)world.Calendar.DaysPerWeek * world.Calendar.HoursPerDay; // AD-293: a semana do calendário
         long last = site.LastRaiseTick;
         if (last > 0 && now - last < week) return;
         long hours = Math.Max(1, HoursLeftOf(world, site));

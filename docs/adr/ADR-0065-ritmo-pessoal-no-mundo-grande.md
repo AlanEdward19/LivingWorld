@@ -43,6 +43,6 @@ O sandbox já tira o ritmo do estado (`Rhythm.cs`, ADR-0055), mas ele depende do
 - **Negativas / trade-offs**: goldens e hashes do cenário padrão regravados (uma vez); a tabela segue no código para o sandbox
   e fixtures (dois caminhos atrás do mesmo ponto `CareerRoutine`). A fazenda (terra comum) segue com 30–38 lavradores ao mesmo
   tempo, mas em campos de uma turma (AD-291: até 8 por campo, campos separados por uma faixa da largura deles).
-- **Follow-ups**: o dia da semana virou regra do calendário (AD-293: um quarto do mês, que sai do planeta). Abertos: o passo de
-  hora cheia conta 1–2 h de viagem para idas de segundos (#353, pré-existente) e o grupo do fim da tarde numa célula do lugar de
-  trabalho (#354).
+- **Follow-ups**: o dia da semana virou regra do calendário (AD-293: um quarto do mês, que sai do planeta). Aberto: o passo de
+  hora cheia conta 1–2 h de viagem para idas de segundos (#353, pré-existente). Fechados: o grupo do fim da tarde numa célula do lugar
+  de trabalho (#354) e os cinco testes de cenário e longrunning (#356), ambos na AD-294.

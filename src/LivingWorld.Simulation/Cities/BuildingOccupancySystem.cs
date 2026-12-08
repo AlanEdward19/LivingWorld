@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Cities;
 
 /// <summary>Coloca o NPC dentro do prédio quando a ação e o lugar pedem: dormindo na célula do próprio
 /// household (<see cref="Household.Dwelling"/>) ou trabalhando na célula do seu <see cref="Workplace"/>
-/// (<see cref="Workplace.Building"/>). Fora dessas duas condições o NPC fica fora. Andar e célula são função
+/// (<see cref="Workplace.Building"/>). Quem acabou o turno e segue no lugar fica no posto (#354). Fora disso o NPC fica fora. Andar e célula são função
 /// pura de <c>(NpcId, BuildingId)</c>, sem <c>Random</c>. Só lê a decisão já tomada; nunca move o NPC.</summary>
 [LivingCapability("BUILDING_OCCUPANCY", Consumers = ["interior.occupants"])]
 [RunsAfter(typeof(BehaviorDecisionSystem))]
@@ -126,6 +126,18 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
                 {
                     target = workplaceBuilding;
                     work = workplace;
+                }
+                break;
+            default:
+                // #354: o turno acabou e a pessoa segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho):
+                // fica no posto em que estava, não cai na célula única do lugar (o grupo do fim da tarde empilhava 20–31 num bloco)
+                if (world.Players.LingerAtPost && npc.ControllerId is null && npc.Interior is { } inside && npc.Employer is { } lingerAt
+                    && world.FindWorkplace(lingerAt) is { Building: { } lingerBuilding } lingerPlace
+                    && inside.Building == lingerBuilding && npc.CurrentLocation == lingerPlace.Location)
+                {
+                    target = lingerBuilding;
+                    ground = true;
+                    work = lingerPlace;
                 }
                 break;
         }

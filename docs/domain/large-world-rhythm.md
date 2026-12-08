@@ -42,8 +42,8 @@ Os laços sobre o dado andam por índice (a interface encaixotaria o enumerador 
 
 ## Onde a turma fica (#253)
 O espalhamento no tempo vem do ritmo; no espaço, do canteiro de cada lavrador e dos campos de uma turma (AD-291,
-[work-stands.md](work-stands.md)). Abertos: a viagem de segundos contada em horas cheias (#353) e o grupo do fim da tarde numa
-célula do lugar de trabalho (#354).
+[work-stands.md](work-stands.md)). Depois do turno, quem fica no lugar fica no posto (#354, AD-294). Aberto: a viagem de segundos contada
+em horas cheias (#353).
 
 ## Testes
 `PersonalRhythmTests` (cotovia e coruja, turno e folga do lugar, noite longa, cansaço, cônjuge, snapshot, semente), `OutingsTests`

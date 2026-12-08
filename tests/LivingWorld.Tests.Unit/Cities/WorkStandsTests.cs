@@ -202,6 +202,40 @@ public class WorkStandsTests
         Assert.True(oneField.PerField > crew, $"controle: um campo só tem {oneField.PerField}");
     }
 
+    /// <summary>#354 (AD-294): no fim da tarde a turma que segue no lugar de trabalho (conversa, come, descansa, sai a caminho) fica no posto
+    /// em que trabalhou, então nenhum quadrado de 3×3 junta a turma inteira na célula única do lugar. Controle: sem ficar no posto
+    /// (<c>LingerAtPostValue</c> false) o quadrado da célula do lugar junta a turma.</summary>
+    [Fact]
+    public void After_the_shift_the_crew_that_stays_keeps_its_posts()
+    {
+        static int Peak(bool linger)
+        {
+            var (world, clock) = MenuWorlds.Load("cidade-media", 2);
+            world.UsePlayers(world.Players with { LingerAtPostValue = linger });
+            int peak = 0;
+            for (int hour = 0; hour < 24 * 2; hour++)
+            {
+                clock.Run(world, 1);
+                if (world.CurrentDate.Hour is < 16 or > 20) continue;
+                var blocks = new Dictionary<(int, int), int>();
+                foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.CurrentAction is not (ActionType.Work or ActionType.Sleep)))
+                {
+                    if (npc.Employer is not { } e || world.FindWorkplace(e) is not { } wp || npc.CurrentLocation != wp.Location) continue;
+                    var pose = npc.CurrentLocation;
+                    if (npc.Interior is { } at && world.FindBuilding(at.Building) is { Position: { } o }) pose = new CellCoord(o.X + at.LocalCell.X, o.Y + at.LocalCell.Y);
+                    var block = (Math.DivRem(pose.X, 3).Quotient - (pose.X < 0 ? 1 : 0), Math.DivRem(pose.Y, 3).Quotient - (pose.Y < 0 ? 1 : 0));
+                    blocks[block] = blocks.GetValueOrDefault(block) + 1;
+                }
+                if (blocks.Count > 0) peak = Math.Max(peak, blocks.Values.Max());
+            }
+            return peak;
+        }
+
+        int stays = Peak(true), leaves = Peak(false);
+        Assert.True(leaves >= 10, $"controle: sem ficar no posto, a turma fora do turno junta {leaves} num quadrado (precisa ser grande para medir)");
+        Assert.True(stays * 3 <= leaves, $"ficando no posto, o pico por quadrado ({stays}) deveria ser no máximo um terço do controle ({leaves})");
+    }
+
     private static int MinGap(CellCoord[] cells)
     {
         int gap = int.MaxValue;

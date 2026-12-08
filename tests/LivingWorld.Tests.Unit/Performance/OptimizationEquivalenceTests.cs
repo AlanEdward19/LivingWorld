@@ -37,7 +37,8 @@ public class OptimizationEquivalenceTests
     // #290 (AD-244): canônico e volátil regravados de propósito: a hora em que o mundo começa tem a sua passada horária, e `Npc.LastJobChangeTick` nulo (nunca trocou) some do JSON
     // #253/#282 (AD-291, AD-293): regravados de propósito: os postos da lavoura em campos de uma turma (Npc.Interior) e o ritmo sem `WeekDays` no snapshot (a semana é do calendário)
     [InlineData(1UL, "e7da6f77f50bcabb6b49224061b77d4f000ae97756bf03c3cfbf0e8047f754e7", "60c43fc166992fff7a6e2791a78a3057dd107f3a7ab3f53d95da53a9175be817")]
-    [InlineData(2UL, "8290a942c42fa4a06ea69fc616b29421e0c5b55973393425b8c28061a03510cf", "ce6519c26ab3c0f2f59e763f8c7923c8fa079496b55b38e63603b5cd078fd99c")]
+    // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
+    [InlineData(2UL, "a938e6bac5b90d0a17ae87d4d5722c3118b4a0c849acf6a7ca65b7e36c2fb9ca", "b6d8d2340e85f06c39d00f5df0fe159d12a9937c687a50b2e13e2117bb4d58d1")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {

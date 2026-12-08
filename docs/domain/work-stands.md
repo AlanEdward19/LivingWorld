@@ -19,6 +19,9 @@ um **posto** (célula do térreo, em coordenadas do mundo) com lotação por cé
 - Outros ofícios: células de piso do térreo; quando enchem, o chão em volta.
 - Escolha: a célula menos cheia (a mais perto no empate). Sem RNG; só depende da ordem dos NPCs.
 - Sem vaga em nenhum posto: o NPC espera fora (sem `Interior`), nunca se empilha.
+- **Depois do turno** (#354, AD-294): quem segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho) fica no
+  posto em que trabalhou até sair da célula; não cai na célula única do lugar. `PlayerRules.LingerAtPost` (sim; `false` = sai para a
+  célula). Só a pose muda: ações, células, moeda e estoques iguais.
 
 ## Onde mora
 - `Simulation/Cities/WorkStands.cs` (postos e escolha) e `BuildingOccupancySystem` (aplica, hora a hora).
