@@ -163,12 +163,48 @@ public static partial class ScenarioRunner
         return deltas;
     }
 
-    // Rotina real do cenário medieval: lavrador/ferreiro trabalham de dia em
-    // turnos distintos, adulto sem profissão específica (sentinela ProfessionType.None cai no
-    // slot "any") segue o mesmo turno via slot any; todo mundo dorme à noite por estágio de
-    // vida (janela sem wraparound — ActionCatalog.RoutineOf não entende hora que cruza meia-noite,
-    // por isso duas janelas por estágio); fora essas janelas, Idle (DefaultAction).
-    public static readonly ActionCatalog DefaultActionCatalog = ActionCatalog.Create(
+    /// <summary>#282 (ADR-0065): o ritmo pessoal do mundo grande, em dado (o mesmo bloco vai para os mundos do menu). Os pesos do cronotipo
+    /// são os validados no sandbox (consciencioso madruga; impulsivo e extrovertido atrasam); o turno é do LUGAR: a lavoura começa
+    /// meia hora depois do nascer do sol do motor, a forja às 7 e folga no 7º dia da semana; o diarista (adulto sem ofício com turno), às 8.
+    /// Sem tabela global: cada pessoa acorda, trabalha, procura companhia e deita pelo próprio estado.</summary>
+    public static readonly LivingRhythmRules DefaultLivingRhythm = new()
+    {
+        ChronoTraits = new Dictionary<string, double> { ["conscientiousness"] = -1.0, ["impulsivity"] = 0.6, ["extroversion"] = 0.4 },
+        ChronoSpreadHours = 2.5,
+        ChronoDrawHours = 0.67,
+        WakeAfterSunriseHours = 1,
+        FallbackSunriseHour = 6,
+        FallbackSunsetHour = 18,
+        Stages =
+        [
+            new RhythmStage(LifeStage.Child, SleepHours: 10, ChronoScale: 0.3, ShiftHours: -0.5),
+            new RhythmStage(LifeStage.Adult, SleepHours: 8, ChronoScale: 1, ShiftHours: 0),
+            new RhythmStage(LifeStage.Elder, SleepHours: 8, ChronoScale: 0.6, ShiftHours: -1),
+        ],
+        SpouseShare = 0.4,
+        PrepHours = 1,
+        BedAfterSunsetHours = 4,
+        MaxExtraSleepHours = 2,
+        TiredBelow = 30,
+        TiredPullHours = 2,
+        SocialBeforeBedHours = 0, // a noite livre é de companhia até deitar (com 1 h e 2,5 h a ida de volta do turno comia a janela: 20% dos adultos com social 0)
+        SocialHours = 4,
+        SocialExtroversionHours = 1.5,
+        RestDaySocialAfterWakeHours = 4,
+        RestDayLaterHours = 1.5,
+        DarkOutingFactor = 0.15,
+        HomewardBeforeBedHours = 3,
+        Shifts =
+        [
+            new RhythmShift(LocationTypeId: 1, ProfessionId: 1, FromSunrise: true, StartHour: 0.5, Hours: 8, FlexHours: 1.5, RestWeekdays: []),
+            new RhythmShift(LocationTypeId: 2, ProfessionId: 2, FromSunrise: false, StartHour: 7, Hours: 8, FlexHours: 1, RestWeekdays: [6]),
+        ],
+        DayLabour = new RhythmShift(LocationTypeId: 0, ProfessionId: null, FromSunrise: false, StartHour: 8, Hours: 8, FlexHours: 1, RestWeekdays: [6]),
+    };
+
+    // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
+    // pessoa (DefaultLivingRhythm); fora do trabalho, da companhia e da cama, Idle (DefaultAction).
+    public static readonly ActionCatalog DefaultActionCatalog = (ActionCatalog.Create(
         maxDurationHours: new Dictionary<ActionType, int>
         {
             [ActionType.Eat] = 2,
@@ -181,21 +217,11 @@ public static partial class ScenarioRunner
             [ActionType.UsePower] = 1,
             [ActionType.Steal] = 1,
         },
-        routineSlots:
-        [
-            new RoutineSlot(ProfessionId: 1, LifeStage.Adult, HourStart: 6, HourEnd: 14, ActionType.Work),
-            new RoutineSlot(ProfessionId: 2, LifeStage.Adult, HourStart: 7, HourEnd: 15, ActionType.Work),
-            new RoutineSlot(ProfessionId: null, LifeStage.Adult, HourStart: 8, HourEnd: 16, ActionType.Work),
-            new RoutineSlot(ProfessionId: null, LifeStage.Adult, HourStart: 18, HourEnd: 20, ActionType.Socialize),
-            new RoutineSlot(ProfessionId: null, LifeStage.Adult, HourStart: 22, HourEnd: 23, ActionType.Sleep),
-            new RoutineSlot(ProfessionId: null, LifeStage.Adult, HourStart: 0, HourEnd: 5, ActionType.Sleep),
-            new RoutineSlot(ProfessionId: null, LifeStage.Child, HourStart: 20, HourEnd: 23, ActionType.Sleep),
-            new RoutineSlot(ProfessionId: null, LifeStage.Child, HourStart: 0, HourEnd: 6, ActionType.Sleep),
-            new RoutineSlot(ProfessionId: null, LifeStage.Elder, HourStart: 21, HourEnd: 23, ActionType.Sleep),
-            new RoutineSlot(ProfessionId: null, LifeStage.Elder, HourStart: 0, HourEnd: 6, ActionType.Sleep),
-        ],
+        routineSlots: [],
         defaultAction: ActionType.Idle)
-        .Value ?? throw new InvalidOperationException("action catalog default inválido — bug no cenário, não no gerador");
+        .Value ?? throw new InvalidOperationException("action catalog default inválido — bug no cenário, não no gerador"))
+        with
+    { Rhythm = DefaultLivingRhythm };
 
     // Conteúdo real do cenário medieval: trigo (1) e água (2) são o alimento/água
     // que Eat consome; ferro (4) é o produto da ferraria. Fazenda e ferraria são
@@ -340,7 +366,8 @@ public static partial class ScenarioRunner
         LivingWorld.Domain.Invention.InventionRules? inventionRules = null, NeedsRules? needsRules = null,
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
         LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = traçado padrão (ruas e lotes)
-        CostWeights? costWeights = null) // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
         var rules = economyRules ?? DefaultEconomyRules;
         var family = familyRules ?? DefaultFamilyRules;
@@ -350,7 +377,7 @@ public static partial class ScenarioRunner
         var history = historyRules ?? HistoryRules.Disabled;
         var world = new WorldState(
             DefaultCalendar, seed, InitialMap(seed, initialPopulation, costWeights), DefaultPopulationCatalog, population,
-            needsRules ?? DefaultNeedsRules, DefaultActionCatalog, DefaultLifeStageRules,
+            needsRules ?? DefaultNeedsRules, actionCatalog ?? DefaultActionCatalog, DefaultLifeStageRules,
             economyRules: rules, economyCatalog: catalog, familyRules: family, perfRules: perf,
             historyRules: history, processRecipes: DefaultProcessRecipes,
             animalSpeciesRules: animalSpeciesRules ?? DefaultAnimalSpeciesRules,

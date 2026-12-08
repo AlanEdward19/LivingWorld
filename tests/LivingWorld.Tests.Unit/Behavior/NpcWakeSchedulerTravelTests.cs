@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 
@@ -73,33 +74,42 @@ public class NpcWakeSchedulerTravelTests
     [Fact]
     public void Traveler_already_heading_to_the_next_routine_action_waits_for_the_boundary_instead_of_leaving_early_again()
     {
-        var (world, clock) = ScenarioRunner.Create(42);
+        // #282: a rotina é a da pessoa (acordar, preparo, turno do lugar); com 3 h de preparo há horas acordadas antes do turno.
+        var catalog = ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { PrepHours = 3 } };
+        var (world, clock) = ScenarioRunner.Create(42, actionCatalog: catalog);
         clock.Run(world, 48); // dois dias: a contratação diária já empregou gente
-        // 3 h: o adulto empregado dorme e a próxima ação da rotina é Work, a algumas horas dali.
-        long now = world.CurrentDate.TotalHours - world.CurrentDate.Hour + 24 + 3;
-        world.CurrentDate = WorldDate.Epoch(world.CurrentDate.Calendar).AddHours(now);
+        long dayStart = world.CurrentDate.TotalHours - world.CurrentDate.Hour + 24;
         var away = world.Households.Select(h => h.Location).Concat(world.Workplaces.Select(w => w.Location)).Distinct().ToList();
+        const LivingWorld.Domain.Population.Body.LifeStage adult = LivingWorld.Domain.Population.Body.LifeStage.Adult;
+        long now = 0;
+        int untilWork = 0;
         var (npc, _) = (
             from candidate in world.Npcs
             where candidate.IsAlive && candidate.Employer is not null
-                && world.LifeStageRules.LifeStageOf(candidate.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult
-                && NextRoutineIsWork(world, candidate)
+                && world.LifeStageRules.LifeStageOf(candidate.AgeYears(world.CurrentDate)) == adult
             from cell in away
             where cell != candidate.CurrentLocation
             select (candidate, cell)).First(pair =>
         {
-            pair.candidate.MoveTo(pair.cell, now);
-            return BehaviorDecisionSystem.CommuteLeadHours(world, pair.candidate, ActionType.Work) >= 1;
+            Rested(pair.candidate, dayStart);
+            pair.candidate.MoveTo(pair.cell, dayStart);
+            if (BehaviorDecisionSystem.CommuteLeadHours(world, pair.candidate, ActionType.Work) < 1) return false;
+            for (long h = dayStart; h < dayStart + 24; h++)
+            {
+                if (CareerRoutine.At(world, pair.candidate, catalog, pair.candidate.Profession, adult, h) == ActionType.Work) continue;
+                int until = CareerRoutine.HoursUntilChange(world, pair.candidate, catalog, pair.candidate.Profession, adult, h);
+                if (until < 2 || CareerRoutine.At(world, pair.candidate, catalog, pair.candidate.Profession, adult, h + until) != ActionType.Work)
+                    continue;
+                (now, untilWork) = (h, until);
+                return true;
+            }
+            return false;
         });
+        world.CurrentDate = WorldDate.Epoch(world.CurrentDate.Calendar).AddHours(now);
+        Rested(npc, now);
         long lead = BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work);
-        int untilWork = RoutineBoundaries.HoursUntilChange(
-            world.ActionCatalog, npc.Profession, LivingWorld.Domain.Population.Body.LifeStage.Adult, hour: 3, hoursPerDay: 24);
+        Assert.Equal(untilWork, CareerRoutine.HoursUntilChange(world, npc, catalog, npc.Profession, adult, now));
         Assert.True(untilWork >= 2, $"a rotina muda em {untilWork} h: o teste não distinguiria os dois casos");
-        npc.SetHunger(100, now);
-        npc.SetThirst(100, now);
-        npc.SetSleep(100, now);
-        npc.SetSocial(100, now);
-        npc.SetCurrentAction(ActionType.Travel, now);
 
         long Wake(ActionType? purpose)
         {
@@ -111,12 +121,13 @@ public class NpcWakeSchedulerTravelTests
         Assert.Equal((now + Math.Max(1, untilWork - lead), now + untilWork), (Wake(null), Wake(ActionType.Work)));
     }
 
-    /// <summary>Às 3 h a próxima ação da rotina deste ofício é Work (o lavrador entra às 6 h; o ferreiro às 7 h, depois de
-    /// uma hora de Idle): só nesse caso o trajeto até o trabalho antecipa o despertar.</summary>
-    private static bool NextRoutineIsWork(WorldState world, Npc npc)
+    /// <summary>Necessidades cheias e a caminho: o despertar só depende da rotina e do trajeto.</summary>
+    private static void Rested(Npc npc, long now)
     {
-        const LivingWorld.Domain.Population.Body.LifeStage adult = LivingWorld.Domain.Population.Body.LifeStage.Adult;
-        int until = RoutineBoundaries.HoursUntilChange(world.ActionCatalog, npc.Profession, adult, hour: 3, hoursPerDay: 24);
-        return RoutineBoundaries.RoutineAt(world.ActionCatalog, npc.Profession, adult, (3 + until) % 24, 24) == ActionType.Work;
+        npc.SetHunger(100, now);
+        npc.SetThirst(100, now);
+        npc.SetSleep(100, now);
+        npc.SetSocial(100, now);
+        npc.SetCurrentAction(ActionType.Travel, now);
     }
 }

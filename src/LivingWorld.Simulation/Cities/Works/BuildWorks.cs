@@ -61,7 +61,7 @@ public static class BuildWorks
                     WorkEvents.Log(ctx, WorldEventKind.WorkStalled, work.Id, work.City, TypeOf(work), work.X, work.Y,
                         (idle / world.Calendar.HoursPerDay).ToString(System.Globalization.CultureInfo.InvariantCulture), cause: work.StartEventId);
                 }
-                if (rules.HelpersBuild && (work.Id + ctx.CurrentTick / world.Calendar.HoursPerDay) % 7 == 0) RefreshHelpers(world, work); // quem ajuda se acerta por semana
+                if (rules.HelpersBuild && world.Calendar.WeekdayOf(work.Id + ctx.CurrentTick / world.Calendar.HoursPerDay) == 0) RefreshHelpers(world, work); // quem ajuda se acerta por semana
                 if (rules.WorkDayEvents) WeatherDay(world, ctx, work); // AD-194: uma vez por dia (o sistema é diário; AD-195: antes a hora
                 // da condição nunca caía no passo diário e o evento não saía)
                 SiteWork.Staff(world, ctx, new WorkSite(null, null, null, work));
@@ -139,7 +139,7 @@ public static class BuildWorks
         HashSet<long>? building = null;
         foreach (var household in world.Households)
         {
-            if ((household.Id.Value + day) % 7 != 0 || household.IsEmpty || household.PendingRelocationCity is not null) continue;
+            if (world.Calendar.WeekdayOf(household.Id.Value + day) != 0 || household.IsEmpty || household.PendingRelocationCity is not null) continue;
             if (tenants is null)
             {
                 tenants = DwellingCapacity.TenantsByBuilding(world);

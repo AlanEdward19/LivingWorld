@@ -9,7 +9,7 @@ namespace LivingWorld.Api.Visual.Observable;
 // mudou de um jeito que se vê.
 
 /// <summary>Sinais visíveis de um NPC no escopo que mudam devagar: nome, sexo, idade e estágio, ofício, corpo, gravidez já aparente,
-/// doença, emoções e o que leva consigo. #234: <c>Combat</c> é a reação de briga em curso (retaliate, flee, callHelp, recoil), omitida sem briga. A ação com alvo, o início e a intenção ficam no próprio <c>NpcVisual</c> (mudam junto com a
+/// doença, emoções e o que leva consigo. #234: <c>Combat</c> é a reação de briga em curso (retaliate, flee, callHelp, recoil), omitida sem briga. #316: <c>Outfit</c> é a roupa vestida (a do ocupante do interior, com a sujeira e a conservação em degraus de 10), omitida sem o catálogo de roupa. #322/#320: <c>Body</c> é o corpo como o motor o tem agora (vomitando na rua, caído, acudindo: <c>{state, label, pose, with}</c>, o mesmo do ocupante do interior), omitido fora disso. A ação com alvo, o início e a intenção ficam no próprio <c>NpcVisual</c> (mudam junto com a
 /// posição).</summary>
 public sealed record NpcObservable(
     string Name,
@@ -28,7 +28,11 @@ public sealed record NpcObservable(
     IReadOnlyList<CarriedVisual> Carried,
     HeldObjectVisual? Held,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Combat = null);
+    string? Combat = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    LivingWorld.Simulation.Objects.OutfitView? Outfit = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    LivingWorld.Simulation.Objects.BodyView? Body = null);
 
 /// <summary>Gravidez só depois de aparecer (<c>Intimacy.ShowsAfterDays</c>, o mesmo marco em que a vila reage); fração da gestação
 /// em vigésimos.</summary>

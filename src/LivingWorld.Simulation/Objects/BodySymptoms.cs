@@ -158,14 +158,38 @@ public static class BodySymptoms
         if (npc.Symptoms is { } state)
         {
             long window = (rules.Faint?.RepeatHours ?? 24) * (long)WorldMillis.PerHour;
-            bool stale = false;
+            long helpWindow = (rules.Help?.EveryH ?? 0) * (long)WorldMillis.PerHour;
+            bool stale = state.HelpedMs > 0 && ms - state.HelpedMs >= helpWindow;
             foreach (var e in state.Episodes) stale |= e.EndMs <= ms;
             foreach (var f in state.Faints) stale |= ms - f >= window;
-            if (stale) npc.SetSymptoms(new SymptomState(state.Episodes.Where(e => e.EndMs > ms).ToList(), state.Faints.Where(f => ms - f < window).ToList()));
+            if (stale)
+                npc.SetSymptoms(state with
+                {
+                    Episodes = state.Episodes.Where(e => e.EndMs > ms).ToList(),
+                    Faints = state.Faints.Where(f => ms - f < window).ToList(),
+                    HelpedMs = ms - state.HelpedMs < helpWindow ? state.HelpedMs : 0,
+                });
         }
 
+        Drain(world, rules, npc, ms); // #322: a diarreia esvazia a bexiga e tira a água do corpo
+        SymptomCauses.Hourly(world, ctx, npc, rules, ms); // #320: o calor e o esforço
         Fainting.Hourly(world, ctx, npc, rules, ms);
         Vomiting.Hourly(world, ctx, npc, rules, ms); // #322: a náusea forte leva ao vaso
         Illness.Hourly(world, ctx, npc, ms); // #321: a doença do ambiente, o contágio da casa, o remédio e o médico
+        CallingHelp.Hourly(world, ctx, npc, rules, ms); // #320: quem está muito mal recebe quem está perto; grave, a ligação ao posto
+    }
+
+    /// <summary>#322: o sintoma que drena (<c>drain</c>, a diarreia) tira da necessidade, na hora que passou, os pontos do dado vezes a intensidade de agora: a bexiga aperta (o banheiro) e a água do corpo
+    /// vai embora (a sede). Sem sintoma que drene, nada.</summary>
+    private static void Drain(WorldState world, SymptomRules rules, Npc npc, long ms)
+    {
+        if (npc.Symptoms is not { Episodes.Count: > 0 } || !npc.IsAlive) return;
+        foreach (var def in rules.Defs)
+        {
+            if (def.Drain is not { } drain) continue;
+            double level = Intensity(world, rules, npc, def.Id, ms);
+            if (level <= 0) continue;
+            foreach (var (need, perHour) in drain) HomeLife.Add(world, npc, need, -perHour * level / 100.0, ms);
+        }
     }
 }

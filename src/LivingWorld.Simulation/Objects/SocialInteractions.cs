@@ -448,7 +448,7 @@ public static partial class SocialInteractions
             Math.Clamp(sy, (cell.Y - 1) * FinePose.PerCell + 40, (cell.Y + 2) * FinePose.PerCell - 40));
     }
 
-    /// <summary>Põe <paramref name="npc"/> ao lado de <paramref name="partner"/> na hora (quem ninguém conduz, ou sem passo fino): na mesma célula, dentro do prédio ou na rua.</summary>
+    /// <summary>Põe <paramref name="npc"/> ao lado de <paramref name="partner"/> na hora (quem ninguém conduz, ou sem passo fino): dentro do prédio (numa célula livre ao lado) ou na rua (na mesma célula).</summary>
     internal static void PlaceBeside(WorldState world, Npc npc, Npc partner)
     {
         var cell = PlayerGround.PoseOf(world, partner);
@@ -474,6 +474,12 @@ public static partial class SocialInteractions
             var spot = SideCell(world, npc, partner, inside) ?? inside.LocalCell; // playtest 11: ao lado, numa célula livre (nunca dentro do chuveiro ou em cima do outro); sem lugar, a mesma
             if (npc.Interior is { } own && own.Building == inside.Building) npc.MoveWithinBuilding(spot);
             else npc.EnterBuilding(inside.Building, inside.Floor, spot);
+        }
+        else if (npc.Interior is { Floor.Value: 0 } own && world.FindBuilding(own.Building) is { Position: { } origin } && PlayerGround.InsideBuilding(world, partner) == own.Building.Value)
+        {
+            // #336: o outro anda pela casa por célula (sem Interior) e quem puxa a conversa está num cômodo do mesmo prédio: vai até ele por dentro, ao lado, sem sair da casa nem se pôr em cima dele
+            var at = new InteriorOccupancy(own.Building, own.Floor, new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
+            npc.MoveWithinBuilding(SideCell(world, npc, partner, at) ?? at.LocalCell);
         }
         else
         {

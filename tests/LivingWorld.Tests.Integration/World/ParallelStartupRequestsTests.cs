@@ -39,7 +39,7 @@ public class ParallelStartupRequestsTests
         }
         finally
         {
-            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            // #351: sem ClearAllPools aqui: parar o host fecha o pool do banco dele e os mundos salvos, e a pasta sai no Windows.
             Directory.Delete(root, recursive: true);
         }
     }

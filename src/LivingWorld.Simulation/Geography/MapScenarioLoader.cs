@@ -1,8 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Astronomy;
+using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Domain.Tectonics;
 
 namespace LivingWorld.Simulation.Geography;
 
@@ -81,7 +84,33 @@ public static class MapScenarioLoader
         if (root["Cells"] is JsonArray cellsNode)
             return LoadAuthored(cellsNode, width, height, regionSize, seed, catalog, cost, settlements);
 
-        return MapGenerator.Generate(seed, width, height, regionSize, catalog, cost, settlements);
+        var relief = TectonicRelief(root, seed);
+        if (!relief.IsSuccess) return Result<WorldMap>.Fail(relief.Error!);
+        return MapGenerator.Generate(seed, width, height, regionSize, catalog, cost, settlements, relief.Value);
+    }
+
+    private static readonly JsonSerializerOptions PlanetJson = new() { PropertyNameCaseInsensitive = true };
+
+    /// <summary>#310 (ADR-0064): com <c>Climate.Weather.Planet.Tectonics</c> no cenário, o mapa procedural fica num lugar do
+    /// planeta (latitude do tempo, longitude da tectônica; terra mais próxima se cair no mar) e herda dele a altitude da base e a
+    /// amplitude do relevo. Sem tectônica, nulo: o mapa de sempre. A tectônica é do corpo do planeta: vale com o clima desligado.</summary>
+    internal static Result<MapRelief?> TectonicRelief(JsonObject root, ulong seed)
+    {
+        if (root["Climate"]?["Weather"] is not JsonObject weatherNode || weatherNode["Planet"]?["Tectonics"] is null)
+            return Result<MapRelief?>.Ok(null);
+        WeatherRules? weather;
+        try { weather = weatherNode.Deserialize<WeatherRules>(PlanetJson); }
+        catch (JsonException e) { return Result<MapRelief?>.Fail($"Climate.Weather: {e.Message}"); }
+        if (weather?.Planet is not { Tectonics: { } tectonics } planet) return Result<MapRelief?>.Fail("Climate.Weather.Planet.Tectonics: bloco inválido");
+        if (weather.LatitudeDeg is < -90 or > 90) return Result<MapRelief?>.Fail("Climate.Weather.LatitudeDeg: fora de [-90,90]");
+        if (PlanetAstronomy.Validate(planet) is { } planetError) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.{planetError}");
+        if (PlanetTectonics.Validate(tectonics) is { } error) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.Tectonics.{error}");
+        double latitude = weather.LatitudeDeg;
+        var map = PlanetTectonics.Generate(tectonics, planet.RadiusKm, seed);
+        var site = PlanetTectonics.Site(map, tectonics, latitude, tectonics.SiteLongitudeDeg);
+        return site.IsSuccess
+            ? Result<MapRelief?>.Ok(site.Value!.Relief)
+            : Result<MapRelief?>.Fail($"Climate.Weather.Planet.{site.Error}");
     }
 
     private static Result<WorldMap> LoadAuthored(

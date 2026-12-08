@@ -72,7 +72,12 @@ public class Wardrobe316Tests
             Assert.Contains("sleep", w.Kinds[id]); // a hora de deitar
         }
 
-        Assert.Equal(6, w.Kinds.Values.Count(k => k.Contains("work") || k.Contains("uniform"))); // os seis empregados se vestem para o turno (o vigia de uniforme); a aposentada não
+        var world = w.Run.World;
+        bool Employed(long id) => world.Careers?.JobOf(id) is not null || world.FindNpc(new NpcId(id))?.Employer is not null;
+        Assert.Equal(6, w.Kinds.Count(p => Employed(p.Key) && (p.Value.Contains("work") || p.Value.Contains("uniform")))); // os seis empregados se vestem para o turno (o vigia de uniforme)
+        // #298: a aposentada não se veste para turno nenhum (nunca o uniforme). Com a ida ao mercado ela sai mais e pode, num dia de varal cheio (a roupa de casa e a de sair secando), pôr a de
+        // trabalho como a substituta do dado (fallback home → out → work): por isso a conta acima é só dos empregados
+        Assert.DoesNotContain(w.Kinds, p => !Employed(p.Key) && p.Value.Contains("uniform"));
         Assert.Contains(w.Kinds.Values, k => k.Contains("uniform"));
         Assert.Contains(w.Kinds.Values, k => k.Contains("cold")); // as manhãs frias do clima do motor
         Assert.True(w.Washes >= 20, $"só {w.Washes} lavagens em 14 dias");

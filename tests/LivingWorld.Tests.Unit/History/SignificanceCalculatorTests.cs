@@ -90,6 +90,7 @@ public class SignificanceCalculatorTests
         BaselineFixture.AssertMatches(BaselinesDir, "history-collapse", actual);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Significance_digest_is_identical_across_two_separate_processes()
     {

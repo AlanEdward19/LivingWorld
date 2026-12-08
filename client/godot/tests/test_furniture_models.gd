@@ -18,7 +18,7 @@ const EPS := 0.004
 ## Os descritores reais do cenário (home-life e home-build), com modelo.
 func _catalog() -> Array:
 	var out: Array = []
-	for name in ["home-life", "home-build"]:
+	for name in ["home-life", "home-build", "clothes"]: # #316: o guarda-roupa e a máquina de lavar
 		var file := FileAccess.open("res://../../scenarios/catalog/%s.json" % name, FileAccess.READ)
 		if file == null:
 			failures.append("catálogo %s não encontrado" % name)

@@ -80,7 +80,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false)
     {
         var economy = world.EconomyRules;
-        if (!economy.Enabled || npc.Wallet.Amount < 1) return false;
+        if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
 
@@ -220,7 +220,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool ChildHungerSendsShopper(WorldState world, Npc npc, ActionType candidate, long now)
     {
         if (candidate is not (ActionType.Work or ActionType.Idle or ActionType.Socialize) || !world.EconomyRules.Enabled
-            || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1
+            || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)
             || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home
             || home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) >= 1) return false;
         var stages = world.LifeStageRules;
@@ -385,7 +385,8 @@ public sealed partial class BehaviorDecisionSystem
 
         if (routine != ActionType.Work && WorkDestinationOf(world, npc) is { } workplace)
         {
-            if (LeadHoursTo(world, npc, workplace) is > 0 and var workLead
+            if (LeadMayReach(world, npc, catalog, profession, stage, hour, workplace, ActionType.Work)
+                && LeadHoursTo(world, npc, workplace) is > 0 and var workLead
                 && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
                 return ActionType.Work;
             if (WaitsAtPost(world, npc, catalog, profession, stage, hour, workplace)) return ActionType.Work;
@@ -393,6 +394,7 @@ public sealed partial class BehaviorDecisionSystem
 
         if (routine != ActionType.Sleep && routine != ActionType.Work
             && SleepDestinationOf(world, npc) is { } bed
+            && LeadMayReach(world, npc, catalog, profession, stage, hour, bed, ActionType.Sleep)
             && LeadHoursTo(world, npc, bed) is > 0 and var bedLead
             && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + bedLead) == ActionType.Sleep)
             return ActionType.Sleep;
@@ -412,6 +414,22 @@ public sealed partial class BehaviorDecisionSystem
         if (until <= 1) return true;
         var home = RestPlaceResolver.Resolve(world, npc).Location;
         return home != workplace && until <= Mobility.TravelTicks(world, npc, home, workplace, BodyMechanic.MovementCostMultiplier(world, npc));
+    }
+
+    /// <summary>AD-287 (#245): a ida até <paramref name="destination"/> pode cair na hora em que a rotina é <paramref name="target"/>? Falso
+    /// só quando nenhuma hora entre 1 e o teto da ida (<see cref="Mobility.TravelTicksCeiling"/>, sem buscar a rota) é <paramref name="target"/>:
+    /// aí a ida real (de 1 até o teto) também não cai, e a rota de quem está de folga longe do posto nem é calculada. A resposta de
+    /// <see cref="RoutineWithCommuteLead"/> é a mesma.</summary>
+    private static bool LeadMayReach(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long hour,
+        CellCoord destination, ActionType target)
+    {
+        if (destination == npc.CurrentLocation) return true;
+        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)) is not { } ceiling
+            || ceiling > world.Calendar.HoursPerDay)
+            return true;
+        for (long ahead = 1; ahead <= ceiling; ahead++)
+            if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + ahead) == target) return true;
+        return false;
     }
 
     /// <summary>Horas de deslocamento até onde <paramref name="action"/> acontece (trabalho ou cama);

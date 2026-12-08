@@ -131,7 +131,8 @@ public class Visits272Tests
             Assert.True(npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) > 5, $"{name} não dormiu");
         }
 
-        Assert.True(marcos.Wallet.Amount > wallet); // o emprego é do motor: o salário veio do escritório
+        Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Earned > 0); // o emprego é do motor: o salário veio do escritório (#298: a carteira também paga o mercado da casa)
+        Assert.NotEqual(wallet, marcos.Wallet.Amount);
         Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Shifts >= 2);
     }
 

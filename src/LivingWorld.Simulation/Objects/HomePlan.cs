@@ -875,7 +875,8 @@ public static class HomePlan
                 continue;
             }
 
-            long floor = reserve + (saving is not null && !mine ? saving.Price : 0); // as outras compras respeitam o que se guarda para a meta
+            bool small = saving is not null && !mine && item.Price <= saving.Price * goals.SmallShare; // #298: a compra pequena não espera a meta grande (a estante de 20 com a cama de 140 guardada)
+            long floor = reserve + (saving is not null && !mine && !small ? saving.Price : 0); // as outras compras respeitam o que se guarda para a meta
             double chance = goal.Chance;
             if (goal.Traits is not null)
                 foreach (var (trait, weight) in goal.Traits) chance += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * goals.TraitScale;

@@ -87,6 +87,7 @@ public static class SandboxFixtures
         root.Remove("CareerStart"); // #263: o emprego do Rafael mora num empregador que o casal sozinho não tem
         root["CatalogExtends"] = new JsonArray("home-life", "social", "moods"); // sem carreiras nem contas (#263): os testes de vida em casa não as querem; o humor (#262) fica
         WithoutClothes(root); // #316: nem a roupa
+        root["InitialPantryPerMember"] = 400; // #298: sem mercado o casal não tem onde comprar; a despensa longa de antes (a casa sozinha vive dela)
         var furnished = root["Furnishings"]!["-1"]!.AsArray();
         foreach (var node in furnished.Where(n => n!.ToString() == "newspaper").ToList()) furnished.Remove(node);
         var households = root["AuthoredHouseholds"]!.AsArray();

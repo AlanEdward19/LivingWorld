@@ -5,7 +5,7 @@ using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
-/// <summary>#295 (AD-281): o que a medida do lazer longo achou na casa ao lado. Quem cozinhou comia a comida crua na cadeira e deixava a refeição pronta envelhecer na geladeira até
+/// <summary>#295 (AD-296): o que a medida do lazer longo achou na casa ao lado. Quem cozinhou comia a comida crua na cadeira e deixava a refeição pronta envelhecer na geladeira até
 /// passar (só aos três dias ela ganhava a vez, <c>eatFirst</c>), e a última porção ia para o lixo; e quem saía para a loja de roupa sem poder comprar voltava e saía de novo,
 /// dezenas de vezes por dia, sem ficar em casa para lavar a roupa. Agora a refeição pronta vai antes da crua (<c>Spoilage.items[].ready</c>, dado) e a ida sem compra conta como a do dia.</summary>
 public class ReadyMeal295Tests

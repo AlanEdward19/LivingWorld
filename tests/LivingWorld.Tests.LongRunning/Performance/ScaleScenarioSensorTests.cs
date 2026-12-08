@@ -74,6 +74,7 @@ public class ScaleScenarioSensorTests
             [ScaleScenarioFixture.PopulationLarge] = Measure(ScaleScenarioFixture.PopulationLarge),
         };
         BaselineFixture.Record(BaselinesDir, "scale-sensor", actual);
+        WakeEffectRatchet.Record(ScaleScenarioFixture.PopulationSmall, ScaleScenarioFixture.PopulationLarge); // #152: a catraca fica
     }
 
     [Fact]

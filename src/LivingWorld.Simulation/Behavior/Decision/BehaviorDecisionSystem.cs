@@ -78,6 +78,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     // AD-197m: o contexto da decisão sem rastro, reaproveitado de NPC em NPC (Reset reescreve todos os campos)
     private readonly DecisionContext _context = new(default, 0, default, default, null, [], [], [], [], default!, null);
 
+    /// <summary>AD-287 (#245): a vida interior da decisão sem rastro, reescrita de NPC em NPC como o contexto (só se lê por valor).</summary>
+    private readonly InnerLifeSnapshot _inner = new(default, 0);
+
     public BehaviorDecisionSystem(SkillsRules? skillsRules = null) => _skillsRules = skillsRules;
 
     public string Name => SystemName;
@@ -127,6 +130,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             // #255: quem usa um objeto da casa (banho, vaso, TV...) fica nisso até acabar; o fim do uso o acorda, a decisão da hora não o tira dali
             LivingWorld.Simulation.Objects.ObjectUsage.SettleDue(world, ctx, npc);
             if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.SocialInteractions.Action }) LivingWorld.Simulation.Objects.SocialInteractions.SettleDue(world, ctx, npc); // #259
+            // #298 (#320): o desmaio vencido acorda aqui (tonto, o episódio do dado), antes de a decisão da hora pôr outro uso no lugar: o evento de volta a si da mesma hora pode vir depois
+            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.Fainting.FaintAction } fainted && nowMs >= fainted.UntilMs) LivingWorld.Simulation.Objects.Fainting.Wake(world, ctx, npc, fainted.StartedAtMs);
             // #273: a necessidade crítica interrompe a ação longa (cozinhar, andar, conversar, usar, refeição, viagem): cuida primeiro, retoma depois
             if (npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.CriticalNeeds.InterruptLong(world, ctx, npc, nowMs))
             {
@@ -134,7 +139,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
-            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null) // #320: caído ou acudindo, também
+            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction or LivingWorld.Simulation.Objects.Fainting.RetchAction } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null) // #320: caído ou acudindo, também (#322: vomitando na rua)
             {
                 if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
@@ -222,7 +227,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
                             provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
                             foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty,
-                            reuseContext: recordTrace ? null : _context), // AD-197m: idem o contexto inteiro
+                            reuseContext: recordTrace ? null : _context, reuseInner: recordTrace ? null : _inner), // AD-197m: idem o contexto inteiro (AD-287: e a vida interior)
                         rules,
                         world.EconomyRules,
                         continuityAction,
@@ -239,7 +244,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         && RoutineWithCommuteLead(world, npc, catalog, stage) != ActionType.Work)
                         candidate = ActionType.Sleep;
                     // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
-                    if (candidate == ActionType.Socialize && npc.ExtraNeeds is not null && npc.ControllerId is null && LivingWorld.Simulation.Objects.CriticalNeeds.ShouldBeInBed(world, npc, nowMs))
+                    // #336: e quem já dorme segue até descansar (a regra da rotina, RestedWake.ReBedLevel): quem mora só, com a companhia baixa, saía da cama de 10 em 10 min à meia-noite para "conversar" sozinho
+                    if (candidate == ActionType.Socialize && npc.ExtraNeeds is not null && npc.ControllerId is null && (LivingWorld.Simulation.Objects.CriticalNeeds.ShouldBeInBed(world, npc, nowMs)
+                        || npc.CurrentAction == ActionType.Sleep && npc.SleepNeed.ValueAtMs(nowMs) < LivingWorld.Simulation.Objects.RestedWake.ReBedLevel(world, npc)))
                         candidate = ActionType.Sleep;
                     buySource = 1;
                     // AD-185: a sede sem água em casa nem no que leva vai à fonte quando ela fica mais perto que o mercado (ou sem com que
@@ -324,6 +331,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     : sickAware == ActionType.Buy && ConstrainByDevelopment(world, npc, ActionType.Buy) != ActionType.Buy
                         ? ConstrainByDevelopment(world, npc, ActionType.Eat)
                         : ConstrainByDevelopment(world, npc, sickAware);
+                // #298: a casa do sandbox compra pela ida ao mercado (Groceries); a ida à banca da vila (AD-148) a deixava em Buy sem fim
+                if (candidate == ActionType.Buy && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) candidate = ActionType.Idle;
 
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está
                 _onDuty = candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings

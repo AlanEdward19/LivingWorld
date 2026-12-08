@@ -34,22 +34,27 @@ O ambiente: `OneShot("ill-amb-{npc}-{dia}")`, uma chance por dia e perfil (taxa 
 - **Médico** (`doctor`, o posto de saúde, fora do mapa): quem não melhora (`afterH` 48 h ainda ≥ 40), quem desmaiou
   de novo ou quem tem pneumonia vai no horário (07–19, seg–sáb), paga 50 moedas ao caixa da cidade e sai com o
   tratamento (encurta o resto da doença pelo `doctorShorten` do perfil), alívio e atestado de 3 dias.
+  Também vai quem alguém da casa (ou a visita) chamou por estar muito mal (`help-called`, #320): a ida é urgente
+  (larga o turno). Sem doença no corpo é só a consulta: examina e orienta (aviso `ill-checkup`, texto `checkup`).
 - **Não visita** com a doença em `avoidVisitAbove` (20); quem falou com o doente depois do sintoma não o visita.
 - Sarou: imunidade pelo perfil e aviso.
 
 ## Para o cliente (contrato, aditivo)
 - Avisos no livro da casa (`notices`): `ill-onset`, `ill-recovered`, `ill-bought`, `ill-noMedicine`, `ill-doctor`,
-  `ill-noDoctor`; o `sick-call` com atestado tem o texto `sickNote`.
-- Quem está na loja ou no médico está fora do mapa (`CareerWork.IsAway`): o corpo não é desenhado, como no turno.
+  `ill-noDoctor`, `ill-checkup`; o `sick-call` com atestado tem o texto `sickNote`.
+- Quem está na loja ou no médico está fora do mapa (`CareerWork.IsAway`): o corpo não é desenhado, como no turno. #298 (AD-290):
+  `career.errand` (`doctor`/`remedy`, a volta) diz ao HUD onde está e quando volta; andar e agir são recusados até lá.
 - O uso `medicine` da pia ("Tomar remédio", pose `drink`, recuo `eat`) aparece na oferta de usos como qualquer outro.
 - Os sintomas já chegam por `InteriorOccupant.symptoms` (#320). O livro `Illness` vai no snapshot (nulo sem caso).
+- A ficha (`NpcInspection`) traz `illness {profile, name, onsetMs, contagious, sawDoctor, sickNoteUntilMs}` do sintoma até a cura
+  (incubando não aparece: a pessoa ainda não sabe), `symptoms` e `outfit` — ver [symptoms.md](symptoms.md). O cliente mostra
+  ("Doente: gripe · em tratamento · com atestado", "Sente: febre (forte)") e guarda os avisos de saúde no painel O.
 
 ## Números (14 dias, sementes 275/11/280, sem doença introduzida)
 Casos: 2/1/0 (resfriado + enxaqueca, enxaqueca, nenhum); compras de remédio 1/1/0; faltas 0; demissões 0;
 saúde mínima 100; sono 7,98/7,97/8,00 h por pessoa-dia (antes 7,98/7,93/8,00). Semente 280: o mundo segue igual ao de antes.
 
 ## Pendências
-- A loja não repõe o remédio (40 doses); sem estoque, ninguém compra (aviso `ill-noMedicine` só quando chega lá).
-- O jogador não tem ordem de "ir ao médico"; compra o remédio na banca e toma na pia.
+- Fechadas pela #298 ([groceries](groceries.md)): o fornecedor repõe o remédio da loja (`Shopping.supply`, recurso 60 até 40 a cada 3 dias)
+  e o jogador tem a ordem "Ir ao posto de saúde" (`kind: errands`, verbo `doctor`), com as mesmas guardas do NPC.
 - Sem letalidade nem complicação (o resfriado não vira pneumonia).
-- Ficha (`NpcInspection`) ainda não mostra a doença.

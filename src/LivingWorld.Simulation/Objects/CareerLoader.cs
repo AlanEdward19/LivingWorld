@@ -16,6 +16,7 @@ public static class CareerLoader
         if (root["Careers"] is not JsonObject own) { root["Careers"] = baseBlock.DeepClone(); return; }
         if (own["rules"] is null && baseBlock["rules"] is { } rules) own["rules"] = rules.DeepClone();
         if (own["plainShift"] is null && baseBlock["plainShift"] is { } plain) own["plainShift"] = plain.DeepClone(); // #279
+        if (own["pension"] is null && baseBlock["pension"] is { } pension) own["pension"] = pension.DeepClone(); // #298
         foreach (var key in new[] { "careers", "bills" })
         {
             if (baseBlock[key] is not JsonArray baseList) continue;
@@ -61,7 +62,18 @@ public static class CareerLoader
         if (!plain.IsSuccess) return Fail(plain.Error!);
         var places = ParsePlaces(block["places"], rules.Value!.WeekDays, careers);
         if (!places.IsSuccess) return Fail(places.Error!);
-        return careers.Count == 0 && bills.Count == 0 ? Result<CareerCatalog?>.Ok(null) : Result<CareerCatalog?>.Ok(new CareerCatalog(rules.Value!, careers, bills, plain.Value, places.Value));
+        PensionDef? pensionDef = null;
+        if (block["pension"] is { } pn) // #298 (#328): a aposentadoria
+        {
+            if (pn is not JsonObject po || !Text(po["name"], out var pname) || pname.Length is 0 or > 32 || !Number(po["minAgeYears"], out var page) || page is < 1 or > 150
+                || !Number(po["amount"], out var pamount) || pamount is < 1 or > 1_000_000 || pamount != Math.Floor(pamount) || !Number(po["everyDays"], out var pevery) || pevery is < 1 or > 365 || pevery != Math.Floor(pevery))
+                return Fail("Careers.pension: {name: 1 a 32 caracteres, minAgeYears: 1 a 150, amount: moeda inteira de 1 a 1000000, everyDays: 1 a 365, firstDay?: 0 ou mais}");
+            double pfirst = 1;
+            if (po["firstDay"] is not null && (!Number(po["firstDay"], out pfirst) || pfirst < 0 || pfirst != Math.Floor(pfirst))) return Fail("Careers.pension.firstDay: dia, 0 ou mais");
+            pensionDef = new PensionDef(pname, (int)page, (long)pamount, (int)pevery, (int)pfirst);
+        }
+
+        return careers.Count == 0 && bills.Count == 0 ? Result<CareerCatalog?>.Ok(null) : Result<CareerCatalog?>.Ok(new CareerCatalog(rules.Value!, careers, bills, plain.Value, places.Value, pensionDef));
     }
 
     /// <summary>#281: <c>Careers.places</c> = [{locationType, name, openHour 0-23, closeHour 0-24, days?}]: o horário de atendimento de cada tipo de lugar (empregador ou loja). <c>closeHour</c> menor que <c>openHour</c> atravessa a meia-noite (o lugar que só abre à noite). Sem a lista, tudo está sempre aberto.</summary>
@@ -366,12 +378,19 @@ public static class CareerLoader
             }
 
         if (perHour > 0 && meter.Count == 0) return Result<BillDef>.Fail($"{at}.perHour: sem meterUses não há o que medir");
+        bool allHouses = false; // #298 (#328): a conta que toda casa habitada tem (a luz), com ou sem emprego
+        if (o["allHouses"] is { } all)
+        {
+            if (all.GetValueKind() is not (System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)) return Result<BillDef>.Fail($"{at}.allHouses: true ou false");
+            allHouses = all.GetValue<bool>();
+        }
         bool tenants = false;
         if (o["tenantsOnly"] is not null && (o["tenantsOnly"] is not JsonValue tv || !tv.TryGetValue(out tenants))) return Result<BillDef>.Fail($"{at}.tenantsOnly: verdadeiro ou falso");
+        if (tenants && allHouses) return Result<BillDef>.Fail($"{at}.tenantsOnly: o aluguel não é conta de toda casa (allHouses)");
         double evict = 0;
         if (o["evictWarnDays"] is not null && (!Number(o["evictWarnDays"], out evict) || evict < 1 || evict > 365 || evict != Math.Floor(evict))) return Result<BillDef>.Fail($"{at}.evictWarnDays: dias de atraso de 1 a 365");
         if (evict > 0 && !tenants) return Result<BillDef>.Fail($"{at}.evictWarnDays: só no aluguel (tenantsOnly)");
-        return Result<BillDef>.Ok(new BillDef(id, name, (long)fixedAmount, (int)every, (int)due, meter, perHour, fee, (int)cut, blocks, (int)firstDay, tenants, (int)evict));
+        return Result<BillDef>.Ok(new BillDef(id, name, (long)fixedAmount, (int)every, (int)due, meter, perHour, fee, (int)cut, blocks, (int)firstDay, allHouses, tenants, (int)evict));
     }
 
     private static Result<CareerCatalog?> Fail(string error) => Result<CareerCatalog?>.Fail(error);

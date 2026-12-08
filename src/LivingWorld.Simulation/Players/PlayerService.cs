@@ -142,9 +142,26 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         return result;
     }
 
-    private static string? AwayRefusal(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc) && world.Careers!.JobOf(npc.Id.Value) is { } job
-            ? $"{PlayerCommands.Conflict} você está no trabalho até {LivingWorld.Simulation.Careers.CareerWork.Clock(world, job.ReturnMs)}" : null;
+    private static string? AwayRefusal(WorldState world, Npc npc)
+    {
+        if (!LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) return null;
+        if (world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job)
+            return $"{PlayerCommands.Conflict} você está no trabalho até {LivingWorld.Simulation.Careers.CareerWork.Clock(world, job.ReturnMs)}";
+        // #298: no mercado, no posto ou na loja (fora do mapa) o corpo também não anda nem age: a volta é do motor
+        if (LivingWorld.Simulation.Careers.CareerWork.ErrandOf(world, npc) is { } errand)
+            return $"{PlayerCommands.Conflict} você está {ErrandPlace(errand.Kind, errand.Place)} e volta {LivingWorld.Simulation.Careers.CareerWork.When(world, errand.BackMs)}";
+        return world.Careers?.JobOf(npc.Id.Value) is { } employed
+            ? $"{PlayerCommands.Conflict} você está no trabalho até {LivingWorld.Simulation.Careers.CareerWork.Clock(world, employed.ReturnMs)}" : null;
+    }
+
+    private static string ErrandPlace(string kind, string? place) => kind switch
+    {
+        "market" => "no mercado",
+        "doctor" => place is { } name ? $"no {name}" : "no médico",
+        "remedy" => "comprando remédio",
+        "clothes" => "na loja de roupa",
+        _ => "fora de casa",
+    };
 
     /// <summary>Intenção de passo (−1..1 em cada eixo), não posição: o motor decide onde o corpo chega.</summary>
     public Result<Unit> Move(WorldState world, string playerId, int dx, int dy)

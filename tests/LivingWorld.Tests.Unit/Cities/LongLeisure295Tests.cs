@@ -122,7 +122,7 @@ public class LongLeisure295Tests
     {
         var (median, perWorkday, hours) = Sittings(seed);
 
-        // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-281). O dia de 7 (semente 11) é
+        // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-296). O dia de 7 (semente 11) é
         // o sofá da noite cortado pelo jantar e pela conversa com Marina, mais dois minutos de sofá antes de sair: sentadas curtas de verdade, não a troca de lazer de antes
         Assert.True(median >= 30, $"a sentada mediana do casal durou {median:F0} min");
         Assert.True(perWorkday.Average() <= 4, $"{perWorkday.Average():F2} sentadas de lazer por pessoa em dia de trabalho [{string.Join(",", perWorkday)}]");
@@ -219,9 +219,9 @@ public class LongLeisure295Tests
     [Fact]
     public void The_tv_does_not_cost_the_neighbours_their_visits_the_person_still_reconsiders_between_pieces()
     {
-        int Visits(Action<JsonObject>? edit)
+        int Visits(ulong seed, Action<JsonObject>? edit)
         {
-            var run = Couple(body: false, 7, 275, edit);
+            var run = Couple(body: false, 7, seed, edit);
             var seen = new HashSet<(long, long)>();
             Live(run, 14, w =>
             {
@@ -232,9 +232,16 @@ public class LongLeisure295Tests
         }
 
         // #283: as fontes de barulho (porta, campainha, TV que segue tocando) mudam a trajetória dos 14 dias sem mudar a conta das visitas (275: 34 com/41 sem; 1: 40/35; 2: 38/36):
-        // o teste mede a sessão da TV, então os dois braços rodam sem essas fontes, para o caos da trajetória não decidir por ele
-        int with = Visits(root => WithoutNoiseSources(root)), without = Visits(root => WithoutNoiseSources(SandboxFixtures.WithoutPastimeSessions(root)));
-        Assert.True(with >= without * 0.85, $"com a sessão da TV {with} visitas em 14 dias, sem ela {without}"); // o trecho é de no máximo checkMin: a visita e a conversa seguem concorrendo no sorteio
+        // o teste mede a sessão da TV, então os dois braços rodam sem essas fontes, para o caos da trajetória não decidir por ele.
+        // #336+#347: sem as fontes, uma semente sozinha ainda oscila ±15% para qualquer lado (sem TV/com TV em 10 sementes: 0,84 a 1,16 na 275 a 9; só #347: 0,81 na 3; só #336: 0,87 na 9),
+        // com a soma estável (0,98–1,00). A conta soma os dois braços nas três sementes citadas acima, para medir a sessão e não a trajetória de uma semente
+        int with = 0, without = 0;
+        foreach (ulong seed in new ulong[] { 275, 1, 2 })
+        {
+            with += Visits(seed, root => WithoutNoiseSources(root));
+            without += Visits(seed, root => WithoutNoiseSources(SandboxFixtures.WithoutPastimeSessions(root)));
+        }
+        Assert.True(with >= without * 0.85, $"com a sessão da TV {with} visitas em 14 dias (soma das sementes 275, 1 e 2), sem ela {without}"); // o trecho é de no máximo checkMin: a visita e a conversa seguem concorrendo no sorteio
     }
 
     private static JsonObject WithoutNoiseSources(JsonObject root)

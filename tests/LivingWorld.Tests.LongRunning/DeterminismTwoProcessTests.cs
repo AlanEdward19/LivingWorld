@@ -137,7 +137,7 @@ public class DeterminismTwoProcessTests
     [Fact]
     public void Same_seed_discovers_the_same_technologies_across_two_separate_processes()
     {
-        string a = RunCommand("emergence-hash 2 34560"); // #290: nenhuma tecnologia emerge nas seeds 1 a 6 já em 5a0e9482: regressão anterior à rodada 18, aberta em issue de bissecção; fica vermelho até lá
+        string a = RunCommand("emergence-hash 2 34560"); // #291: no mapa de região (AD-197o2), onde há trajeto de horas
         string b = RunCommand("emergence-hash 2 34560");
 
         Assert.Equal(a, b);

@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Cities;
 
 /// <summary>Coloca o NPC dentro do prédio quando a ação e o lugar pedem: dormindo na célula do próprio
 /// household (<see cref="Household.Dwelling"/>) ou trabalhando na célula do seu <see cref="Workplace"/>
-/// (<see cref="Workplace.Building"/>). Fora dessas duas condições o NPC fica fora. Andar e célula são função
+/// (<see cref="Workplace.Building"/>). Quem acabou o turno e segue no lugar fica no posto (#354). Fora disso o NPC fica fora. Andar e célula são função
 /// pura de <c>(NpcId, BuildingId)</c>, sem <c>Random</c>. Só lê a decisão já tomada; nunca move o NPC.</summary>
 [LivingCapability("BUILDING_OCCUPANCY", Consumers = ["interior.occupants"])]
 [RunsAfter(typeof(BehaviorDecisionSystem))]
@@ -64,7 +64,7 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
                 crowd ??= CrowdOnGround(world);
                 Release(world, npc, crowd);
                 var cells = WorkStands.StandsOf(world, target.Value.Building, workplace);
-                if (WorkStands.Pick(world, cells, crowd) is { } stand && InteriorEntry.TryStand(world, npc, target.Value.Building.Id, stand).IsSuccess)
+                if (WorkStands.Pick(cells, crowd, WorkStands.LimitOf(world, workplace)) is { } stand && InteriorEntry.TryStand(world, npc, target.Value.Building.Id, stand).IsSuccess)
                     crowd[stand] = crowd.GetValueOrDefault(stand) + 1;
                 else if (npc.Interior is not null)
                     npc.ExitBuilding(); // sem vaga em nenhum posto: espera fora, não se empilha
@@ -116,8 +116,7 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
         {
             case ActionType.Sleep:
                 if (npc.Household is { } householdId && world.FindHousehold(householdId) is { Dwelling: { } dwelling } household
-                    && (npc.CurrentLocation == household.Location
-                        || npc.Interior is { } inside && inside.Building == dwelling && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value)) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
+                    && (npc.CurrentLocation == household.Location || InOwnHome(world, npc, household, dwelling))) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
                     target = dwelling;
                 break;
             case ActionType.Work:
@@ -129,11 +128,32 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
                     work = workplace;
                 }
                 break;
+            default:
+                // #354: o turno acabou e a pessoa segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho):
+                // fica no posto em que estava, não cai na célula única do lugar (o grupo do fim da tarde empilhava 20–31 num bloco)
+                if (world.Players.LingerAtPost && npc.ControllerId is null && npc.Interior is { } inside && npc.Employer is { } lingerAt
+                    && world.FindWorkplace(lingerAt) is { Building: { } lingerBuilding } lingerPlace
+                    && inside.Building == lingerBuilding && npc.CurrentLocation == lingerPlace.Location)
+                {
+                    target = lingerBuilding;
+                    ground = true;
+                    work = lingerPlace;
+                }
+                break;
         }
 
         if (target is not { } buildingId || world.FindBuilding(buildingId) is not { } building) return null;
         return (building, ground, work);
     }
+
+    /// <summary>#284: o corpo está dentro da própria casa, noutra célula do prédio em que a família dorme: dentro do <paramref name="dwelling"/> e
+    /// com a célula de sono da casa (<see cref="LivingWorld.Domain.Population.Family.Household.Location"/>) nesse mesmo prédio. Depois da mudança
+    /// de cidade (AD-190) a família dorme noutro lugar e o <c>Dwelling</c> antigo não é mais a casa: quem ficou lá segue para a casa nova.</summary>
+    internal static bool InOwnHome(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household household, BuildingId dwelling) =>
+        npc.Interior is { } inside && inside.Building == dwelling
+        && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value
+        && world.FindBuilding(dwelling) is { Position: { } origin } home
+        && BuildingLayoutCache.Of(home).CoversGround(new CellCoord(household.Location.X - origin.X, household.Location.Y - origin.Y));
 
     /// <summary>Andar (térreo quando <paramref name="groundOnly"/>) e célula caminhável, escolhidos só por hash
     /// estável de <c>(NpcId, BuildingId)</c>. #237: quem vai dormir (não <paramref name="groundOnly"/>) deita numa cama que o motor pôs na planta

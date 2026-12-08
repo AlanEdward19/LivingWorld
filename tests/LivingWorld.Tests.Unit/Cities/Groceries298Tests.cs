@@ -1,0 +1,295 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#298 (e #328, AD-279): as compras da casa. A despensa de partida dura poucos dias; a casa vê a lista (o que falta para a meta, o que cabe na geladeira e no freezer) e alguém vai ao
+/// mercado fora do mapa (a grande da semana, a rápida do fresco), paga do bolso ao caixa e guarda certo (o congelado no freezer). O fornecedor repõe as lojas pelo dado, toda casa tem conta de
+/// luz e quem tem idade recebe a aposentadoria. O jogador ordena "ir ao mercado" e "ir ao posto" pelo mesmo caminho. Antes: em 14 dias ninguém comprava comida (bought = 0 nas três sementes).</summary>
+public class Groceries298Tests
+{
+    private static readonly ResourceType Food = new(1), Water = new(2), Clothes = new(47), Medicine = new(60);
+
+    private sealed record Measure(WorldState World, Dictionary<long, long> EmptyTicks, long MinFood, long MinClothes, long MinMedicine, long Till0, long Stock0, HashSet<long> Pensioned, double MinHunger);
+
+    private static Action<JsonObject> NoFreezer => root =>
+    {
+        var spoilage = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Spoilage"]!.DeepClone();
+        var storage = spoilage["storage"]!.AsArray();
+        for (int i = storage.Count - 1; i >= 0; i--) if ((string)storage[i]!["kind"]! == "freezer") storage.RemoveAt(i);
+        root["Spoilage"] = spoilage;
+    };
+
+    /// <summary>O mundo da base: sem o bloco de compras (sem lista, sem torneira, sem fornecedor), só a despensa pequena de partida.</summary>
+    private static Action<JsonObject> NoShopping => root => root["Shopping"] = JsonNode.Parse("""{"supply": []}""");
+
+    private static Measure Run(ulong seed, int days, Action<JsonObject>? edit = null)
+    {
+        var run = Couple(body: false, 7, seed, edit);
+        var world = run.World;
+        var market = world.Workplaces.OrderBy(w => w.Id.Value).First();
+        long till0 = market.Treasury.Amount, stock0 = market.Stock.GetValueOrDefault(Food);
+        var empty = world.Households.ToDictionary(h => h.Id.Value, _ => 0L);
+        long minFood = long.MaxValue, minClothes = long.MaxValue, minMedicine = long.MaxValue;
+        var pensioned = new HashSet<long>();
+        long seen = -1;
+        double minHunger = 100;
+        Live(run, days, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            foreach (var n in w.Npcs)
+                if (n.IsAlive && n.Household is not null) minHunger = Math.Min(minHunger, HomeLife.Value(w, n, "hunger", now) ?? 100);
+            if (w.Careers is { Notices.Count: > 0 } books && books.Notices[^1].Id > seen)
+            {
+                foreach (var n in books.Notices) if (n.Id > seen && n.Kind == "pension") pensioned.Add(n.Npc);
+                seen = books.Notices[^1].Id;
+            }
+
+            foreach (var h in w.Households)
+                if (h.Members.Any(m => w.FindNpc(m) is { IsAlive: true }) && h.Stock.GetValueOrDefault(Food) + h.Stock.GetValueOrDefault(new ResourceType(3)) == 0) empty[h.Id.Value]++;
+            minFood = Math.Min(minFood, market.Stock.GetValueOrDefault(Food));
+            minClothes = Math.Min(minClothes, market.Stock.GetValueOrDefault(Clothes));
+            minMedicine = Math.Min(minMedicine, market.Stock.GetValueOrDefault(Medicine));
+        });
+        return new Measure(world, empty, minFood, minClothes, minMedicine, till0, stock0, pensioned, minHunger);
+    }
+
+    [Theory]
+    [InlineData(275UL)]
+    [InlineData(11UL)]
+    [InlineData(280UL)]
+    public void In_fourteen_days_every_house_shops_one_to_three_times_a_week_and_never_runs_out_of_food(ulong seed)
+    {
+        var m = Run(seed, 14);
+        var world = m.World;
+        foreach (var h in world.Households)
+        {
+            var account = world.Food!.Of(h.Id.Value)!;
+            long runs = account.BigRuns + account.TopUps + account.Deliveries;
+            Assert.InRange(runs, 2L, 6L); // de 1 a 3 idas por semana (a #328)
+            Assert.True(account.BigRuns >= 1, $"casa {h.Id.Value}: nenhuma compra grande");
+            Assert.True(account.Bought > 0 && account.BoughtCoins >= account.Bought, $"casa {h.Id.Value}: a conta não mostra o gasto com comida");
+            Assert.Equal(0, m.EmptyTicks[h.Id.Value]); // ninguém fica sem comida em casa
+            Assert.True(h.Stock.GetValueOrDefault(Water) > 0);
+        }
+
+        var market = world.Workplaces.OrderBy(w => w.Id.Value).First();
+        Assert.NotEqual(m.Till0, market.Treasury.Amount); // o caixa do mercado mudou com as vendas e a entrega do fornecedor
+        Assert.True(m.MinFood > 0);
+        Assert.True(m.MinHunger > 5, $"fome mínima {m.MinHunger:F0}"); // com comida em casa ninguém chega à fome zero
+        // a conta de luz chega a toda casa, a da Dona Lúcia também (sem emprego), e a aposentadoria dela cai do tesouro
+        var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        Assert.True(world.Careers!.BillOf(lucia.Household!.Value.Value, "luz") is { Paid: > 0 });
+        Assert.Contains(lucia.Id.Value, m.Pensioned);
+        Assert.True(lucia.Wallet.Amount > 0);
+    }
+
+    [Fact]
+    public void Without_the_shopping_block_the_houses_go_hungry_and_run_out_of_water()
+    {
+        // a despensa curta sem a lista: a casa vive da ida à banca da vila quando a fome aperta (AD-148), e alguém chega à fome zero
+        var m = Run(280, 14, NoShopping);
+        Assert.True(m.MinHunger < 1, $"na base a fome mínima foi {m.MinHunger:F0}");
+        Assert.Contains(m.World.Households, h => h.Stock.GetValueOrDefault(Water) == 0);
+    }
+
+    [Fact]
+    public void The_freezer_cuts_the_waste_against_the_same_house_without_one()
+    {
+        long Wasted(Measure m) => m.World.Food!.Houses.Sum(h => h.Wasted);
+        long Sick(Measure m) => m.World.Food!.Houses.Sum(h => h.Sick);
+        ulong[] seeds = [275, 11, 280];
+        var withRuns = seeds.Select(seed => Run(seed, 14)).ToList();
+        var withoutRuns = seeds.Select(seed => Run(seed, 14, NoFreezer)).ToList();
+        Assert.True(withRuns.All(m => m.World.Food!.Houses.All(h => h.Freezer)));
+        Assert.True(withoutRuns.All(m => m.World.Food!.Houses.All(h => !h.Freezer)));
+        var with = withRuns.Sum(Wasted);
+        var without = withoutRuns.Sum(Wasted);
+        // sem freezer o fresco da compra grande passa na geladeira: parte vai ao lixo, parte é comida passando (e alguém passa mal); com ele, quase nada
+        Assert.True(without >= 5, $"sem freezer perdeu só {without}");
+        Assert.True(with * 4 <= without, $"com freezer {with}, sem {without}");
+        Assert.True(withRuns.Sum(Sick) <= withoutRuns.Sum(Sick), $"com freezer {withRuns.Sum(Sick)} intoxicações, sem {withoutRuns.Sum(Sick)}");
+    }
+
+    /// <summary>A loja começa quase vazia de comida, roupa e remédio; com o fornecedor ela nunca zera em 30 dias; sem ele, zera.</summary>
+    [Fact]
+    public void The_supplier_keeps_the_store_stocked_for_thirty_days_and_without_it_the_store_runs_dry()
+    {
+        static Action<JsonObject> Lean(bool supply) => root =>
+        {
+            var stock = root["Workplaces"]![0]!["Stock"]!.AsObject();
+            stock["47"] = 2; stock["60"] = 3; // a comida fica como está (o mercado vende a semana de cinco casas no primeiro dia)
+            if (!supply)
+            {
+                var block = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone().AsObject();
+                block["supply"] = new JsonArray();
+                root["Shopping"] = block;
+            }
+        };
+
+        var fed = Run(275, 30, Lean(supply: true));
+        Assert.True(fed.MinFood > 0 && fed.MinMedicine > 0 && fed.MinClothes > 0, $"comida {fed.MinFood}, roupa {fed.MinClothes}, remédio {fed.MinMedicine}");
+        Assert.Equal(0, fed.EmptyTicks.Values.Sum());
+        var dry = Run(275, 30, Lean(supply: false));
+        Assert.True(dry.MinFood == 0 || dry.MinMedicine == 0 || dry.MinClothes == 0, $"sem fornecedor: comida {dry.MinFood}, roupa {dry.MinClothes}, remédio {dry.MinMedicine}");
+    }
+
+    /// <summary>Com a compra do mercado a casa junta mais devagar para a meta grande (a cama de 140); a estante de 20, desejada com a diversão baixa, esperava a cama e o desejo do dia se perdia
+    /// (semente 11: o sorteio acertou num dos 5 dias de diversão baixa e a carteira de 298 não passava de reserva 178 + cama 140 + estante 20). Com <c>smallShare</c> a compra pequena sai do que passa da reserva.</summary>
+    [Fact]
+    public void A_small_wish_does_not_wait_for_the_big_saving_goal()
+    {
+        static bool Shelf(Action<JsonObject>? more)
+        {
+            var run = Couple(body: false, 7, 11, root => { Wardrobe316Tests.NoClothes(root); more?.Invoke(root); });
+            Live(run, 14, _ => { });
+            var w = run.World;
+            return w.Buildings.Any(b => HomeFurniture.Of(b, w.ObjectCatalog!).Any(p => p.Id == "bookshelf"));
+        }
+
+        Assert.True(Shelf(null));
+        Assert.False(Shelf(root =>
+        {
+            var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+            plan["goals"]!["smallShare"] = 0;
+            root["DayPlan"] = plan;
+        }));
+    }
+
+    [Fact]
+    public void A_trip_in_progress_survives_the_snapshot_byte_for_byte()
+    {
+        var run = Couple(body: false, 7, 275);
+        var world = run.World;
+        for (int i = 0; i < 20000 && world.Food is not { Out: > 0 }; i++) run.Host.Cycle(run.Service);
+        Assert.True(world.Food is { Out: > 0 }, "alguém saiu para o mercado");
+        var loaded = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(1, loaded.Food!.Out);
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(loaded));
+    }
+
+    /// <summary>Dona Lúcia de cama com gripe e a casa sem comida: não sai, pede a entrega do mercado (paga a lista e a taxa do dado) e a compra chega em casa horas depois.</summary>
+    [Fact]
+    public void Someone_in_bed_with_the_flu_and_no_food_at_home_orders_the_delivery()
+    {
+        var run = Couple(body: false, 10, 275);
+        var world = run.World;
+        var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        var home = world.FindHousehold(lucia.Household!.Value)!;
+        for (int i = 0; i < 200 && world.Food?.Of(home.Id.Value) is null; i++) run.Host.Cycle(run.Service);
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.True(BodySymptoms.Start(world, lucia, "ill-flu", now - 6 * WorldMillis.PerHour));
+        foreach (var r in new[] { Food, new ResourceType(3) }) if (home.Stock.GetValueOrDefault(r) > 0) home.Withdraw(r, home.Stock[r]);
+        world.Food!.Of(home.Id.Value)!.Lots.Clear();
+        long wallet = lucia.Wallet.Amount;
+        bool left = false;
+        Until(run, () =>
+        {
+            left |= Groceries.IsAway(world, lucia);
+            return world.Food!.Of(home.Id.Value)!.Deliveries >= 1;
+        }, 2000);
+        Assert.False(left); // de cama, não foi ao mercado
+        Assert.True(home.Stock.GetValueOrDefault(Food) > 0, "a entrega chegou e foi guardada");
+        Assert.True(lucia.Wallet.Amount < wallet - 8 + 1, "pagou a lista e a taxa");
+    }
+
+    // ---------------- a ordem do jogador ----------------
+
+    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
+
+    private static void Until(Run run, Func<bool> done, int max = 4000)
+    {
+        for (int i = 0; i < max && !done(); i++) run.Host.Cycle(run.Service);
+        Assert.True(done());
+    }
+
+    [Fact]
+    public void The_player_orders_go_to_the_market_with_a_list_and_comes_back_with_the_shopping()
+    {
+        var run = Couple(body: true, 18, 275);
+        var (world, marina) = (run.World, run.Marina);
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        Until(run, () => world.Food?.Of(home.Id.Value) is not null && CriticalNeeds.AtHomeNow(world, marina) && PlayerGround.InsideBuilding(world, marina) == home.Dwelling!.Value.Value);
+        var market = world.Workplaces.OrderBy(w => w.Id.Value).First();
+        var account = world.Food!.Of(home.Id.Value)!;
+        long wallet = marina.Wallet.Amount, bought = account.Bought, coins = account.BoughtCoins;
+        var offer = PlayerInteractions.Offers(world, marina).Single(o => o.Kind == PlayerInteractions.ErrandsKind);
+        Assert.Contains(PlayerInteractions.MarketVerb, offer.Verbs);
+        // o cliente monta a lista do jogador do que a casa precisa (a lista da casa) e do que o mercado tem (estoque e preço)
+        Assert.Equal(Groceries.ListUnits(world, marina, world.CurrentDate.TotalMilliseconds), offer.Uses!.Single(u => u.Id == PlayerInteractions.MarketVerb).Quantity);
+        var shelf = offer.Resources.Single();
+        Assert.Equal((Food.Id, market.Stock.GetValueOrDefault(Food), market.Prices.GetValueOrDefault(Food)), (shelf.ResourceId, shelf.Quantity, shelf.Price));
+
+        var went = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, offer.Id, PlayerInteractions.MarketVerb, null, 12);
+        Assert.True(went.IsSuccess, went.Error);
+        Assert.True(Groceries.IsAway(world, marina));
+        var again = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, offer.Id, PlayerInteractions.MarketVerb, null, 12);
+        Assert.False(again.IsSuccess); // fora de casa, a ordem não está na oferta
+        // fora do mapa o HUD sabe onde o corpo está e quando volta; o corpo não anda (a volta é do motor); o "Pular para a volta" acaba nela
+        var errand = LivingWorld.Simulation.Careers.CareerViews.Of(world, marina)!.Errand!;
+        Assert.Equal(("market", account.Trip!.BackMs), (errand.Kind, errand.BackMs));
+        Assert.Equal(account.Trip.BackMs, LivingWorld.Simulation.Careers.CareerWork.NextReturnMs(world, marina));
+        var mate = LivingWorld.Simulation.Careers.CareerViews.Of(world, run.Rafael)?.Mates?.Single(m => m.Id == marina.Id.Value);
+        Assert.True(mate is { Away: true } && mate.ReturnMs == account.Trip.BackMs); // para quem ficou em casa, ela está fora até a volta
+        var moved = run.Service.Move(world, "alan", 1, 0);
+        Assert.False(moved.IsSuccess);
+        Assert.Contains("mercado", moved.Error);
+        Until(run, () => !Groceries.IsAway(world, marina));
+        Assert.Null(LivingWorld.Simulation.Careers.CareerViews.Of(world, marina)!.Errand);
+        // o aviso da compra é da Marina; quem joga com o Rafael também o lê, no bloco da casa (não nos avisos dele)
+        var rafaelView = LivingWorld.Simulation.Careers.CareerViews.Of(world, run.Rafael)!;
+        Assert.Contains(rafaelView.House!, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains("mercado"));
+        Assert.DoesNotContain(rafaelView.Notices, n => n.Kind == HomePlan.NoticeKind && n.Text.Contains(marina.Name));
+
+        long price = market.Prices.GetValueOrDefault(Food);
+        Assert.Equal(bought + 12, account.Bought); // a lista do jogador, comprada no balcão
+        Assert.True(account.BoughtCoins - coins >= 12 * Math.Min(price, 3));
+        Assert.True(marina.Wallet.Amount <= wallet - (account.BoughtCoins - coins)); // pagou do bolso
+        Assert.True(CriticalNeeds.AtHomeNow(world, marina)); // voltou para casa
+    }
+
+    [Fact]
+    public void The_player_goes_to_the_health_post_pays_the_fee_and_is_refused_when_it_is_closed()
+    {
+        var run = Couple(body: true, 21, 275);
+        var (world, marina) = (run.World, run.Marina);
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        Until(run, () => CriticalNeeds.AtHomeNow(world, marina));
+        var offer = PlayerInteractions.Offers(world, marina).Single(o => o.Kind == PlayerInteractions.ErrandsKind);
+        var closed = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, offer.Id, PlayerInteractions.DoctorVerb);
+        Assert.False(closed.IsSuccess);
+        Assert.Contains("fechado", closed.Error);
+
+        Until(run, () => world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour % 24 == 16 && CriticalNeeds.AtHomeNow(world, marina), 40000);
+        if (world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour / 24 % 7 == 0) Until(run, () => world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour % 24 == 16 && world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour / 24 % 7 != 0, 40000);
+        long wallet = marina.Wallet.Amount, visits = world.Illness?.Tally.GetValueOrDefault("doctor") ?? 0;
+        var went = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, home.Id.Value, PlayerInteractions.DoctorVerb);
+        Assert.True(went.IsSuccess, went.Error);
+        Assert.True(LivingWorld.Simulation.Careers.CareerWork.IsAway(world, marina));
+        Until(run, () => !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, marina));
+        Assert.Equal(visits + 1, world.Illness!.Tally.GetValueOrDefault("doctor"));
+        Assert.True(marina.Wallet.Amount <= wallet - 50);
+    }
+
+    // ---------------- o dado ----------------
+
+    [Theory]
+    [InlineData("""{"groceries": {"resource": 1, "mealResource": 3, "perMemberPerDay": 3, "locationType": 1, "big": {"belowDays": 2, "targetDays": 8, "stayMin": 40}, "topUp": {"belowDays": 1, "targetDays": 2, "stayMin": 15}, "delivery": {"fee": 8, "hours": 0, "belowDays": 1}}, "supply": []}""", "delivery")]
+    [InlineData("""{"supply": [{"locationType": 1, "resource": 1, "keep": -1, "everyDays": 2, "unitCost": 1}]}""", "supply")]
+    public void A_bad_shopping_block_fails_the_load(string block, string where)
+    {
+        var root = SandboxFixtures.Parse();
+        root["Shopping"] = JsonNode.Parse(block);
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains(where, loaded.Error);
+    }
+}

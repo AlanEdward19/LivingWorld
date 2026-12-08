@@ -66,6 +66,8 @@ var _head_base := Vector3.ONE
 var _head_mult := Vector3.ONE
 var _gesture_target := Vector3.INF
 var _outfit_color: Variant = null ## cor do traje escolhido; vence a camisa do ofício
+var _cloth_base := Color("7a8b99") ## #316: a camisa sem a roupa do motor (ofício, traje do criador ou a cor da semente)
+var worn: Dictionary = {} ## #316: a peça vestida como o motor diz ({kind, color, dirt, condition}); vazia sem o catálogo de roupa
 var label_text := ""
 var display_name := ""
 
@@ -176,8 +178,45 @@ func _apply_made_look() -> void:
 		_face_expression = "-"
 	if look.has("outfit"):
 		_outfit_color = OUTFIT_COLORS[clampi(int(look.outfit), 0, OUTFIT_COLORS.size() - 1)]
-		_shirt.albedo_color = _outfit_color
+		_set_cloth(_outfit_color)
 		_set_hat(hat_for(String(spec.get("hat", "none")))) # #267: o traje que o motor deu também escolhe o chapéu
+
+
+## A camisa de base (ofício, traje do criador): a roupa que o motor diz que a pessoa veste vence, e a sujeira e o desgaste pintam por cima.
+func _set_cloth(color: Color) -> void:
+	_cloth_base = color
+	_paint_shirt()
+
+
+## #316: a peça vestida (`outfit` do ocupante: {kind, name, color?, dirt, condition}; nulo sem o catálogo de roupa). Troca na hora (o fim do uso
+## "dress" muda o `kind`); a mesma peça não refaz nada (chamado a cada delta do interior, nunca por quadro). Vale para as três fontes (o ocupante, o
+## observável da rua e a ficha): sujeira e conservação em degraus de 10, como o observável manda, para as fontes concordarem e não repintar à toa.
+func apply_outfit(outfit: Variant) -> void:
+	if not outfit is Dictionary:
+		if worn.is_empty():
+			return
+		worn = {}
+	else:
+		var next := {"kind": String(outfit.get("kind", "")), "color": outfit.get("color") if outfit.get("color") is String else "",
+			"dirt": Look.outfit_step(outfit.get("dirt", 0)), "condition": Look.outfit_step(outfit.get("condition", 100))}
+		if next == worn:
+			return
+		worn = next
+	_paint_shirt()
+	if _hat != null:
+		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
+
+
+func _paint_shirt() -> void:
+	if _shirt == null:
+		return
+	var color: Color = _cloth_base if worn.is_empty() else Look.garment_color(worn, _cloth_base)
+	var dirt := int(worn.get("dirt", 0))
+	var condition := int(worn.get("condition", 100))
+	_shirt.albedo_color = Look.worn_cloth(color, dirt, condition)
+	_shirt.roughness = Look.worn_roughness(dirt, condition)
+	if _belly != null:
+		_belly.material_override = Props.material(_shirt.albedo_color)
 
 
 func _apply_head_scale() -> void:
@@ -220,6 +259,7 @@ func _build() -> void:
 	rng.seed = npc_id * 7919 + 17
 	var hue := rng.randf()
 	_shirt = _mat(Color.from_hsv(hue, 0.55, 0.8))
+	_cloth_base = _shirt.albedo_color
 	_pants_color = Color.from_hsv(snappedf(fmod(hue + 0.5, 1.0), 0.1), 0.35, 0.4)
 	var pants := _shared_mat(_pants_color)
 	_skin_color = SKIN_TONES[rng.randi() % SKIN_TONES.size()]
@@ -434,7 +474,7 @@ func _text(at: Vector3, size: int, color: Color) -> Label3D:
 func apply_model(catalog, profession: int, age_years: float) -> void:
 	var by_profession: Dictionary = catalog.profession_model(profession)
 	if by_profession.has("shirt"):
-		_shirt.albedo_color = _outfit_color if _outfit_color != null else Color(String(by_profession.shirt))
+		_set_cloth(_outfit_color if _outfit_color != null else Color(String(by_profession.shirt)))
 	_set_hat(String(by_profession.get("hat", "none")))
 	var by_age: Dictionary = catalog.age_model(age_years)
 	scale = Vector3.ONE * float(by_age.get("scale", 1.0))
@@ -466,6 +506,7 @@ func _set_hat(kind: String) -> void:
 		mesh.bottom_radius = 0.15
 		mesh.height = 0.1
 	_hat = _part(_head, mesh, _shared_mat(Color("6b4a2b") if kind == "straw" else Color("3b3f46")), Vector3(0, 0.16, 0))
+	_hat.visible = String(worn.get("kind", "")) != "sleep"
 
 
 ## Corpo pelo estado (ADR-0047 etapa 3): escala por altura e idade, roupa e chapéu do ofício, cabelo pelo sexo, barriga de
@@ -480,12 +521,14 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	if spec.is_empty():
 		return
 	scale = Vector3.ONE * float(spec.scale)
-	_shirt.albedo_color = _outfit_color if _outfit_color != null else spec.cloth
+	_set_cloth(_outfit_color if _outfit_color != null else spec.cloth)
 	if before.get("hat", "") != spec.hat:
 		if _hat != null:
 			_hat.free()
 			_hat = null
 		_hat = Props.hat(_head, hat_for(String(spec.hat)))
+		if _hat != null:
+			_hat.visible = String(worn.get("kind", "")) != "sleep"
 	_apply_style()
 	var skin := _skin_color * Look.SICK_SKIN if bool(spec.ill) else _skin_color
 	_skin_mesh.material_override = _shared_mat(skin)
@@ -494,8 +537,8 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	_set_tool_kind("hammer" if site_work else String(spec.tool))
 	if float(spec.belly) > 0.0:
 		if _belly == null:
-			_belly = Props.belly(_body, spec.cloth)
-		_belly.material_override = Props.material(spec.cloth)
+			_belly = Props.belly(_body, _shirt.albedo_color)
+		_belly.material_override = Props.material(_shirt.albedo_color)
 		_belly.scale = Vector3.ONE * (0.55 + 0.75 * float(spec.belly))
 		_belly.visible = true
 	elif _belly != null:

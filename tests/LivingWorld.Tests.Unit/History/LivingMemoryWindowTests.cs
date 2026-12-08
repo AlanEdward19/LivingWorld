@@ -47,6 +47,7 @@ public class LivingMemoryWindowTests
         Assert.Equal(fact.Significance + 0.05, recall.PerceivedSignificance, precision: 6);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void Living_memory_digest_is_identical_across_two_separate_processes()
     {

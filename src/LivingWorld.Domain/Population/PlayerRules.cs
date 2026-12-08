@@ -130,6 +130,22 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? CellCrowdLimit { get; init; }
 
+    /// <summary>#253: o lado, em células, do canteiro que cada lavrador trabalha na lavoura (um por canteiro): quem lavra fica a alguns metros
+    /// do vizinho, espalhado pelo campo, não num bloco de três por célula. 1 é o comportamento de antes (célula a célula, lotação comum).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? FieldPlotCellsValue { get; init; }
+
+    /// <summary>#253 (AD-291): quantos lavradores trabalham juntos num campo (a turma de um campo). A lavoura grande é vários campos, com
+    /// uma faixa da mesma largura entre eles (pousio, sebe, caminho): a turma de 37 da terra comum fica em campos de até tantos, não num
+    /// bloco só. 0 = um campo só (o comportamento da AD-288).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? FieldCrewValue { get; init; }
+
+    /// <summary>#354 (AD-294): quem acabou o turno e segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho) fica
+    /// no posto em que estava, não na célula única do lugar. Nulo = sim; <c>false</c> = sai para a célula (o comportamento de antes).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LingerAtPostValue { get; init; }
+
     /// <summary>AD-197u: quanto a corrida multiplica a velocidade do passo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? RunFactorValue { get; init; }
@@ -179,6 +195,9 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore] public double JumpMaxAgeYears => JumpMaxAgeYearsValue ?? 88.0;
 
     [System.Text.Json.Serialization.JsonIgnore] public int CellCrowd => CellCrowdLimit ?? 3;
+    [System.Text.Json.Serialization.JsonIgnore] public int FieldPlotCells => Math.Max(1, FieldPlotCellsValue ?? 3);
+    [System.Text.Json.Serialization.JsonIgnore] public int FieldCrew => Math.Max(0, FieldCrewValue ?? 8);
+    [System.Text.Json.Serialization.JsonIgnore] public bool LingerAtPost => LingerAtPostValue ?? true;
     [System.Text.Json.Serialization.JsonIgnore] public double RunFactor => RunFactorValue ?? 2.2;
     [System.Text.Json.Serialization.JsonIgnore] public double RunMaxMps => RunMaxMetersPerSecond ?? 4.5;
     [System.Text.Json.Serialization.JsonIgnore] public double RunSleepFactor => RunSleepFactorValue ?? 3.0;
