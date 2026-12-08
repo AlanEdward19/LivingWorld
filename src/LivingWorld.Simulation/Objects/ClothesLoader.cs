@@ -49,6 +49,9 @@ public static class ClothesLoader
         foreach (var (use, load) in laundry.Loads)
             if (string.IsNullOrWhiteSpace(use) || load is < 1 or > 60) return Fail($"{Root}.laundry.loads.{use}: de 1 a 60 peças");
         if (laundry.DryHours is < 0 or > 72 || laundry.RainFactor is < 1 or > 6 || laundry.WearPerWash is < 0 or > 50) return Fail($"{Root}.laundry: dryHours 0-72, rainFactor 1-6, wearPerWash 0-50");
+        if (laundry.OuterOnDress is { } onDress)
+            foreach (var id in onDress)
+                if (!Kind(id)) return Fail($"{Root}.laundry.outerOnDress: tipo '{id}' não existe em kinds");
         if (r.Effects is not { } fx) return Fail($"{Root}.effects: obrigatório");
         if (fx.HygieneNeed is { } need && !knownNeed(need)) return Fail($"{Root}.effects.hygieneNeed: necessidade '{need}' não existe");
         if (fx.DirtyHygieneFactor is < 1 or > 5 || fx.DirtyInterview is < 0 or > 1 || fx.ShabbyInterview is < 0 or > 1 || fx.ShabbyBelow is < 0 or > 100 || Math.Abs(fx.DirtyBond) > 20 || Math.Abs(fx.ShabbyBond) > 20)
@@ -67,6 +70,8 @@ public static class ClothesLoader
 
         if (r.HamperAt is <= 0 or > 1 || r.WornOutBelow is < 0 or > 100 || r.AdultAgeYears is < 0 or > 30 || r.OutgrowYears is < 1 or > 10 || r.RetryMin is < 1 or > 120)
             return Fail($"{Root}: hamperAt 0-1, wornOutBelow 0-100, adultAgeYears 0-30, outgrowYears 1-10, retryMin 1-120");
+        if (!double.IsFinite(r.OuterWashAt) || r.OuterWashAt is < 0.1 or > 10 || !double.IsFinite(r.OuterWashAnywayAt) || r.OuterWashAnywayAt < r.OuterWashAt || r.OuterWashAnywayAt > 10)
+            return Fail($"{Root}.outerWashAt/outerWashAnywayAt: sujeira de 0,1 a 10 (1 = suja), outerWashAnywayAt ≥ outerWashAt");
         if (r.StartCondition is { } sc && (sc.Count != 2 || sc[0] is < 1 or > 100 || sc[1] is < 1 or > 100 || sc[0] > sc[1])) return Fail($"{Root}.startCondition: [mínimo, máximo] de 1 a 100");
         if (r.Texts is { } texts)
             foreach (var key in texts.Keys)

@@ -138,7 +138,82 @@ public class Coat359Tests
         }
     }
 
-    internal sealed record Reach(int Samples, int OutOfReach, int CoatWorn, double MeanDirt, int Dirty, int Washes);
+    /// <summary>O controle da lavagem antes de deitar: o mesmo dado sem <c>laundry.outerOnDress</c>.</summary>
+    private static void NoWashOnDress(JsonObject root)
+    {
+        var clothes = Clothes();
+        Assert.True(clothes["laundry"]!.AsObject().Remove("outerOnDress"));
+        root["Clothes"] = clothes;
+    }
+
+    /// <summary>Veste o pijama (a peça de dormir guardada) e devolve a fila de usos depois da regra da lavagem antes de deitar.</summary>
+    private static IReadOnlyList<string> BedtimeQueue(Run run, Npc npc)
+    {
+        var state = npc.Wardrobe!;
+        var pajamas = state.Items.First(g => g.Kind == "sleep" && g.Place != GarmentPlace.Hamper);
+        npc.SetWardrobe(state with { Items = [.. state.Items.Select(g => g.Id == pajamas.Id ? g with { Place = GarmentPlace.Worn } : g.Place == GarmentPlace.Worn ? g with { Place = GarmentPlace.Closet } : g)], Worn = pajamas.Id });
+        npc.SetUseQueue(null);
+        Wardrobe.WashOuterNext(run.World, npc, Wardrobe.Rules(run.World)!, run.World.CurrentDate.TotalMilliseconds);
+        return (npc.UseQueue ?? []).Select(q => q.Use).ToList();
+    }
+
+    [Fact]
+    public void Going_to_bed_with_the_only_coat_dirty_in_the_hamper_washes_it_first_and_without_the_data_it_waits()
+    {
+        var rules = Wardrobe.Rules(Couple(body: false, 7, 275).World)!;
+        IReadOnlyList<string> Queue(Action<JsonObject>? edit, double dirt, bool body = false)
+        {
+            var run = Couple(body, 7, 275, edit);
+            var who = body ? run.Marina : run.Rafael;
+            SetCoat(run.World, who, GarmentPlace.Hamper, dirt);
+            return BedtimeQueue(run, who);
+        }
+
+        Assert.Contains(Queue(null, rules.OuterWashAnywayAt + 0.1)[0], rules.Laundry.Loads.Keys); // imundo: a lavagem entra na frente da fila, antes da cama
+        Assert.Contains(Queue(null, rules.OuterWashAnywayAt + 0.1, body: true)[0], rules.Laundry.Loads.Keys); // o corpo do jogador livre, igual
+        Assert.Empty(Queue(null, rules.OuterWashAt - 0.3)); // ainda limpo: não lava por ele
+        Assert.Empty(Queue(NoWashOnDress, rules.OuterWashAnywayAt + 0.1)); // controle: sem o dado, espera o cesto encher
+        Assert.Empty(Queue(NoOuter, rules.OuterWashAnywayAt + 0.1)); // controle: sem a peça de cima
+    }
+
+    [Fact]
+    public void The_day_plan_washes_for_the_dirty_coat_only_when_it_dries_before_its_owner_needs_it()
+    {
+        int Due(Action<JsonObject>? edit, double dirt)
+        {
+            var run = Couple(body: false, 7, 275, edit);
+            SetCoat(run.World, run.Marina, GarmentPlace.Closet, 0); // só o agasalho dele em jogo
+            SetCoat(run.World, run.Rafael, GarmentPlace.Hamper, dirt);
+            return Wardrobe.OuterDue(run.World, run.Marina, run.World.CurrentDate.TotalMilliseconds);
+        }
+
+        Assert.Equal(1, Due(Mild, 0.95)); // dia ameno: a casa lava pelo agasalho sem esperar o cesto encher (a cláusula outerDue do plano)
+        Assert.Equal(0, Due(null, 0.95)); // a manhã fria do dono: não seca antes de ele precisar, espera a janela
+        Assert.Equal(0, Due(Mild, 0.5)); // ainda limpo
+        Assert.Equal(0, Due(root => { Mild(root); ColdKind((JsonObject)root["Clothes"]!).Remove("outer"); }, 0.95)); // controle: sem a peça de cima
+        Assert.Contains(HomePlan.Of(Couple(body: false, 7, 275).World)!.Pastimes!.Items, i => i.Kind == "laundry" && i.When.Any(c => c.Kind == "outerDue"));
+    }
+
+    [Fact]
+    public void The_dirty_coat_goes_into_a_full_load_first_and_without_the_flag_waits_its_turn()
+    {
+        GarmentPlace AfterFullLoad(Action<JsonObject> edit)
+        {
+            var run = Couple(body: false, 7, 275, edit);
+            var (first, owner) = run.Marina.Id.Value < run.Rafael.Id.Value ? (run.Marina, run.Rafael) : (run.Rafael, run.Marina);
+            SetCoat(run.World, owner, GarmentPlace.Hamper, 1.2);
+            var mine = first.Wardrobe!;
+            var filler = Enumerable.Range(0, 20).Select(i => new Garment(mine.NextId + i, "home", 100, 3_600_000, GarmentPlace.Hamper)).ToList();
+            first.SetWardrobe(mine with { Items = [.. mine.Items, .. filler], NextId = mine.NextId + filler.Count }); // o cesto de quem vem antes cheio: mais que uma máquina
+            Laundry(run, first);
+            return CoatPlace(owner);
+        }
+
+        Assert.Equal(GarmentPlace.Drying, AfterFullLoad(Mild)); // é por ele que a lavagem começou
+        Assert.Equal(GarmentPlace.Hamper, AfterFullLoad(root => { Mild(root); ColdKind((JsonObject)root["Clothes"]!).Remove("outer"); })); // controle: a ordem do cesto, ele fica
+    }
+
+    internal sealed record Reach(int Samples, int OutOfReach, int Rained, int CoatWorn, double MeanDirt, int Dirty, int Washes);
 
     /// <summary>14 dias do sandbox, a cada 10 min: das pessoas acordadas abaixo da linha do frio, com um agasalho só, quantas vezes ele está fora de alcance (secando no varal, ou no cesto quando o cesto
     /// não se veste); quantas vezes o vestem, a sujeira média dele vestido (e quantas vezes vestido sujo de vez) e quantas lavagens de agasalho.</summary>
@@ -147,7 +222,7 @@ public class Coat359Tests
         var run = Couple(body: false, 7, seed, edit);
         var rules = Wardrobe.Rules(run.World)!;
         bool outer = rules.Find("cold")!.Outer;
-        int samples = 0, away = 0, worn = 0, dirty = 0;
+        int samples = 0, away = 0, rained = 0, worn = 0, dirty = 0;
         double dirt = 0;
         var washed = new HashSet<(long, int, long)>();
         long last = -1;
@@ -166,10 +241,11 @@ public class Coat359Tests
                 samples++;
                 var coat = wr.Items.Single(g => g.Kind == "cold");
                 if (coat.Place == GarmentPlace.Drying && coat.ReadyMs > now || coat.Place == GarmentPlace.Hamper && !outer) away++;
+                if (coat.Place == GarmentPlace.Drying && coat.ReadyMs > now && coat.WornMs > 0) rained++; // molhado da chuva, não lavado
                 if (coat.Place == GarmentPlace.Worn && Wardrobe.Dirt(rules, wr, coat, now) is var d) { worn++; dirt += d; if (d >= 1) dirty++; }
             }
         });
-        return new Reach(samples, away, worn, worn == 0 ? 0 : dirt / worn, dirty, washed.Count);
+        return new Reach(samples, away, rained, worn, worn == 0 ? 0 : dirt / worn, dirty, washed.Count);
     }
 
     [Theory]
@@ -187,6 +263,6 @@ public class Coat359Tests
         Assert.True(share < 0.06 && share < before / 3, $"fora de alcance {share:P1} com a flag, {before:P1} sem");
         Assert.True(flag.CoatWorn > control.CoatWorn, $"o agasalho vestido {flag.CoatWorn} com a flag, {control.CoatWorn} sem");
         Assert.True(flag.Washes >= 4, $"só {flag.Washes} lavagens de agasalho em 14 dias"); // o agasalho ainda vai lavar (num dia ameno, ou sujo de vez)
-        Assert.True(flag.MeanDirt < 0.8 && flag.Dirty < flag.CoatWorn / 3, $"o agasalho vestido com sujeira média {flag.MeanDirt:0.00}, sujo de vez {flag.Dirty} de {flag.CoatWorn}"); // a higiene não piora sem limite
+        Assert.True(flag.MeanDirt < 0.6 && flag.Dirty < flag.CoatWorn / 10, $"o agasalho vestido com sujeira média {flag.MeanDirt:0.00}, sujo de vez {flag.Dirty} de {flag.CoatWorn}"); // a higiene não piora sem limite
     }
 }

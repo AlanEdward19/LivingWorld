@@ -28,8 +28,10 @@ public sealed record ClothesMoments(
     double IndoorC = 0);
 
 /// <summary>#316: lavar roupa. <c>Loads</c>: o uso que lava (a máquina, o tanque) e quantas peças do cesto da casa cabem numa vez. A peça lavada vai ao varal e volta ao guarda-roupa
-/// <c>DryHours</c> depois (vezes <c>RainFactor</c> se chove na hora). Cada lavagem gasta <c>WearPerWash</c> pontos da conservação (100 = nova).</summary>
-public sealed record ClothesLaundry(IReadOnlyDictionary<string, int> Loads, double DryHours = 6, double RainFactor = 2, double WearPerWash = 6);
+/// <c>DryHours</c> depois (vezes <c>RainFactor</c> se chove na hora). Cada lavagem gasta <c>WearPerWash</c> pontos da conservação (100 = nova). <c>OuterOnDress</c> (#359): vestir um destes tipos (o pijama,
+/// indo deitar) com a própria peça de cima suja de vez no cesto põe a lavagem logo depois na fila, se seca antes de a pessoa precisar dela (lava à noite, seca enquanto dorme).</summary>
+public sealed record ClothesLaundry(IReadOnlyDictionary<string, int> Loads, double DryHours = 6, double RainFactor = 2, double WearPerWash = 6,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? OuterOnDress = null);
 
 /// <summary>#316: comprar roupa na loja do bairro (o local do tipo <c>LocationType</c> com o recurso <c>Resource</c> no estoque): o preço do local (ou <c>Price</c>), pago da carteira para o caixa
 /// da loja, um item do estoque sai (a moeda e o estoque só mudam de mão). Quem tem a idade <c>MinAgeYears</c> compra para si e para as crianças da casa; passa da reserva <c>Reserve</c> (com o plano do
@@ -56,13 +58,15 @@ public sealed record ClothesEffects(
 /// <summary>#316 (ADR-0058): o bloco <c>Clothes</c> do catálogo da casa. <c>DressUse</c>: o uso do guarda-roupa que troca de roupa. <c>HamperAt</c>: a fração de <c>CleanHours</c> a partir da qual a peça tirada
 /// vai para o cesto (antes volta ao guarda-roupa para vestir de novo). <c>WornOutBelow</c>: a peça com menos conservação que isto se desfaz na lavagem. <c>StartCondition</c>: a faixa da conservação das peças de partida.
 /// <c>Fallback</c>: o que vestir quando falta o tipo pedido. <c>AdultAgeYears</c>/<c>OutgrowYears</c>: a criança perde a roupa que comprou há tantos anos. <c>RetryMin</c>: de quanto em quanto tempo tenta de novo a troca
-/// que não deu (o guarda-roupa ocupado).</summary>
+/// que não deu (o guarda-roupa ocupado). <c>OuterWashAt</c> (#359): a sujeira em que a peça de cima (o agasalho) está suja de vez: lava assim mesmo, e a casa lava por ela sem esperar o cesto encher
+/// (a cláusula <c>outerDue</c> do plano do dia, a lavagem antes de deitar) quando seca antes de o dono precisar. <c>OuterWashAnywayAt</c>: imunda, lava mesmo sem a janela (a semana de chuva e frio).</summary>
 public sealed record ClothesRules(
     IReadOnlyList<ClothesKind> Kinds, string DressUse, ClothesMoments Moments, ClothesLaundry Laundry, ClothesEffects Effects,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesShop? Shop = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyList<string>>? Fallback = null,
     double HamperAt = 0.6, double WornOutBelow = 12, IReadOnlyList<double>? StartCondition = null, int AdultAgeYears = 16, int OutgrowYears = 1, int RetryMin = 5,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
+    double OuterWashAt = 1, double OuterWashAnywayAt = 1.25)
 {
     public ClothesKind? Find(string id)
     {
