@@ -36,9 +36,11 @@ public class OptimizationEquivalenceTests
     // AD-146: regravados (quem fecha a compra com fome ou sede crítica come e bebe do que a casa tem)
     // #290 (AD-244): canônico e volátil regravados de propósito: a hora em que o mundo começa tem a sua passada horária, e `Npc.LastJobChangeTick` nulo (nunca trocou) some do JSON
     // #253/#282 (AD-291, AD-293): regravados de propósito: os postos da lavoura em campos de uma turma (Npc.Interior) e o ritmo sem `WeekDays` no snapshot (a semana é do calendário)
-    [InlineData(1UL, "e7da6f77f50bcabb6b49224061b77d4f000ae97756bf03c3cfbf0e8047f754e7", "60c43fc166992fff7a6e2791a78a3057dd107f3a7ab3f53d95da53a9175be817")]
+    // #371 (AD-308): regravados de propósito: quem está num prédio (o posto, a casa) não dá o passo à toa para fora dele, e o corpo do jogador que devolveu a escolha ao motor fica no posto depois do turno como o NPC;
+    // vila 90 d: vivos e mortes iguais, fome média 75,0 → 74,9 e 74,4 → 74,8, parte de cada ação a até 1,3 ponto (trabalho 23,7 → 24,1% e 20,2 → 21,5%: ninguém mais é solto do posto pelo passo da lida)
+    [InlineData(1UL, "82ba849e448361265ab2f09a8fe0e935ee0558ba89dd1b55726ce0e226ff486b", "76a6bbd05741206d6ada26704880ac9b14d48bd25b3451e5a92688ff27f87821")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "a938e6bac5b90d0a17ae87d4d5722c3118b4a0c849acf6a7ca65b7e36c2fb9ca", "b6d8d2340e85f06c39d00f5df0fe159d12a9937c687a50b2e13e2117bb4d58d1")]
+    [InlineData(2UL, "a21d45469bc7d2cd8257c712d7fdbe24bf45a35a00bcead9625096c260ed8654", "3d62b44fcf00d59b85b800b14ac5f248810605069a8bd5668ca4e5f8790c7bd5")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {

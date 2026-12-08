@@ -176,8 +176,10 @@ public class SoloCook358Tests
     [Fact]
     public void Control_without_the_data_who_lives_alone_snacks_on_the_raw_food_with_the_leftover_at_home()
     {
-        var (raw, _) = Solo(33, Without("perEater", "serves"));
+        // #371 (#380: soma de sementes): as três sementes do braço com o dado, juntas, com a margem de 3 por semente. Uma só oscila: na 33 a saída de casa sem o interior mudou a agenda
+        // (sem o dado: 6, 9 e 3 cruas com a sobra em casa antes da #371; 2, 12 e 1 depois)
+        long raw = new[] { 33UL, 39UL, 15UL }.Sum(seed => Solo(seed, Without("perEater", "serves")).RawWithLeftover);
 
-        Assert.True(raw >= 3, $"sem o dado só {raw}"); // é o dado que põe a sobra na frente
+        Assert.True(raw >= 9, $"sem o dado só {raw} nas três sementes"); // é o dado que põe a sobra na frente
     }
 }
