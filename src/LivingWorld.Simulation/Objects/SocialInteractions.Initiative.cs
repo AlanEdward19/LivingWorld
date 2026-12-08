@@ -26,11 +26,10 @@ public static partial class SocialInteractions
             if (npc.Interior is { } mine && o.Interior is { } theirs && theirs.Building != mine.Building) continue;
             var there = PlayerGround.PoseOf(world, o);
             if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) continue;
-            // #259: o corpo do jogador anda pela casa por célula (sem Interior no térreo, PlayerCommands.TakeTheWheel) e o NPC lá dentro tem Interior: para o corpo conduzido, "dentro" é o prédio
-            // de cada um (a regra do InSight), senão o NPC nunca puxava conversa com o jogador em casa. Entre dois NPCs fica a regra de antes (o mesmo campo Interior)
+            // #259/#336: um anda pela casa por célula (sem Interior no térreo: o corpo do jogador, quem acabou de chegar, quem come ou lava a louça no térreo) e o outro está num cômodo (com
+            // Interior): "dentro" é o prédio de cada um (a regra do InSight), para jogador e NPC. Antes, entre dois NPCs valia o campo Interior e o casal na mesma sala não se falava
             if ((o.Interior is null) != (npc.Interior is null))
             {
-                if (o.ControllerId is null && npc.ControllerId is null) continue;
                 if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
                 if (PlayerGround.InsideBuilding(world, o) != inside) continue;
             }
