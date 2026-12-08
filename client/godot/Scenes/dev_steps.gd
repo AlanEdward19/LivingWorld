@@ -338,6 +338,18 @@ static func run(app: Node, steps: Array) -> void:
 				for panel in [app.buy_mode._top, app.buy_mode._side, app.buy_mode._rooms_panel, app.buy_mode._foot]:
 					if panel != null:
 						panel.visible = not ("sem-painel" in look)
+			"foodlook": # #322 (só captura): `foodlook:spoiled|passing|clear` desenha na casa aberta a comida como a ficha a mandaria (estragada, com o lixo de 1 h atrás e a geladeira sem luz), sem mexer no motor
+				var units: Array = {"spoiled": [0, 2], "passing": [1, 0], "clear": [0, 0]}.get(arg, [0, 0])
+				var fake_food := {"items": [{"resource": 1, "name": "Comida", "units": 9, "passing": units[0], "spoiled": units[1]}], "account": {"storage": "room" if arg == "spoiled" else "fridge"}}
+				var fake_notices: Array = [{"id": 1, "ms": app.world_ms - 3600000.0, "kind": "food-threw", "text": ""}] if arg == "spoiled" else []
+				app.stage.interior_view.set_food(fake_food, fake_notices, app.world_ms)
+				print("foodlook: ", app.stage.interior_view.food_marks())
+			"outfits": # #316: a roupa de cada ocupante como o motor manda e como o boneco a pinta (só captura)
+				print("outfits: palco=", app.stage.active, " ocupantes=", app.store.interior.get("occupants", []).size(), " bonecos=", app.stage.interior_view.occupant_nodes.keys())
+				for occupant in app.store.interior.get("occupants", []):
+					var oid: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
+					var figure = app.stage.interior_view.occupant_nodes.get(oid)
+					print("outfits: ", oid, " motor=", occupant.get("outfit"), " boneco=", figure.worn if figure != null else "(corpo do jogador)")
 			"homeview": # #265: imprime o transporte do móvel como o motor o diz (pedidos pagos e onde estão, carro, entregadores, pontos da loja e da casa)
 				var home_reply: Dictionary = await app.api.player_home(app.player_hud.player_id)
 				_print_haul(home_reply)
@@ -1017,6 +1029,9 @@ static func run(app: Node, steps: Array) -> void:
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
 				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+				Engine.max_fps = 0
 			"fps": # #266: `fps:S` mede os quadros por segundo da cena de agora durante S segundos (a casa do sandbox com a mobília inteira); imprime a média e os nós
 				var fps_frames := 0
 				var fps_elapsed := 0.0

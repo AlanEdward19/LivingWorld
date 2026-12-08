@@ -43,8 +43,9 @@ O custo é o preço do mercado mais barato no momento do lote.
   `account {sinceMs, bought, boughtCoins, eaten, eatenCoins, wasted, wastedCoins, sick, storage}`.
 - Avisos no livro da casa: `food-threw`, `food-ateAnyway`, `food-sick`, `vomited`.
 - `BusyView` do corpo: `use` `vomit`, pose `toilet` (o cliente pode desenhar inclinado sobre o vaso).
-- A desenhar (não feito): comida com cor/mosca por `passing`/`spoiled`, saco de lixo após `food-threw`,
-  geladeira apagada quando `storage` é `room` numa casa com geladeira.
+- O cliente desenha (`render/home_food_marks.gd`, pela ficha de quem mora na casa aberta): o prato amarelado na mesa com
+  `passing`, esverdeado e com moscas com `spoiled`; o saco de lixo ao lado da pia por um dia de mundo após `food-threw`; a
+  geladeira com o LED apagado e a poça do degelo quando `storage` é `room` numa casa com geladeira.
 
 ## Pendências
 - Não há freezer no catálogo de objetos (o dado já aceita `kind: freezer`); a geladeira não quebra nem gasta luz.

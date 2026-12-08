@@ -53,6 +53,7 @@ var director
 var world_view
 var rig
 var stage
+var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
 var toasts
@@ -231,7 +232,19 @@ func _load_world_info() -> void:
 
 # --- relógio, eventos, nomes -----------------------------------------------
 
+## #322: a comida da casa aberta, pela ficha de quem mora nela (`householdBuildingId` igual ao prédio do interior): o prato estragado, o lixo e a
+## geladeira apagada. A ficha de quem mora em outra casa não mexe na que está aberta.
+func note_home_food(sheet: Dictionary) -> void:
+	if stage == null or not stage.active or not sheet.get("career") is Dictionary:
+		return
+	var home: Variant = Store.id_of(sheet.get("householdBuildingId"))
+	if home == null or int(home) != int(store.interior.get("building", -2)):
+		return
+	stage.interior_view.set_food(sheet.career.get("food"), sheet.career.get("notices"), world_ms)
+
+
 func _on_clock_status(status: Dictionary) -> void:
+	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
 	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))

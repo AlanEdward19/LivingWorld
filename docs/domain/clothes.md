@@ -57,6 +57,10 @@ Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a
 o catálogo). A troca aparece como `usingUse: "dress"` no guarda-roupa (`model.kind: "wardrobe"`) e o
 `kind` muda ao fim; o delta do interior manda o ocupante quando muda o tipo, a conservação ou passa
 de suja. A máquina é `model.kind: "washer"` (o cliente sem modelo desenha a caixa `shape`).
+O cliente pinta a camisa da figura com a cor da peça (recuo por `kind`), puxa para o pardo com a sujeira e desbota com a
+conservação baixa (sutil); pijama sem chapéu; pose `dress` no guarda-roupa; modelos do guarda-roupa e da máquina (espuma no
+visor enquanto lava). A ficha traz `outfit` ("Veste: roupa de casa · suja"); no sandbox (a casa desenhada na rua, sem
+ocupantes) a figura do corpo e de quem mora com ele se veste pela ficha que o HUD já lê. O varal não é projetado: o cliente não o desenha.
 
 ## Crianças
 A criança tem guarda-roupa como o adulto; quem compra é o adulto da casa (`boughtFor`/`orderedFor`).

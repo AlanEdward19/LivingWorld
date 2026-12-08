@@ -17,6 +17,7 @@ const UseFx := preload("res://Scenes/render/use_fx.gd")
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
+const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
 const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
 const BASEBOARD := Color("5e4630")
@@ -79,6 +80,9 @@ var _bounds := Rect2() ## planta do térreo em células absolutas (para a caixa 
 var _immersive_applied := false
 var _fx: Array = [] ## #306: os efeitos de uso das peças (vapor, fumaça, tela), apagados até o motor dizer que alguém usa a peça
 var _piece_nodes: Dictionary = {} ## #306: índice da peça na mobília do motor -> nó desenhado (onde sai a partícula de fim de uso)
+var _kind_nodes: Dictionary = {} ## #322: `model.kind` -> a primeira peça desse tipo (mesa, pia, geladeira): onde a comida estragada e o lixo aparecem
+var _food_state: Dictionary = {} ## #322: o último estado da comida aplicado (só refaz quando muda)
+var _food_nodes: Dictionary = {} ## #322: o prato, o saco de lixo, o LED e a poça da geladeira (nascem uma vez por casa)
 var _in_use: Dictionary = {} ## #306: índice da peça -> uso em curso, como o motor disse por último (`inUse`)
 var _in_use_key := "" ## a última lista aplicada (só refaz quando muda)
 var _in_use_raw: Variant = null ## a lista do store aplicada por último (o mesmo objeto = nada mudou)
@@ -287,6 +291,9 @@ func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, pare
 		_add_lamp(node, light, factory.switchable(piece_id)) # #260: a luz é do objeto do catálogo (abajur): o cliente só a desenha
 	_register_point(piece_id, cell, parent, center)
 	_register_piece(node)
+	var model: Variant = factory.descriptor_of(piece_id).get("model")
+	if model is Dictionary and not _kind_nodes.has(String(model.get("kind", ""))):
+		_kind_nodes[String(model.get("kind", ""))] = node
 	var fx := UseFx.attach(node, factory.descriptor_of(piece_id)) # #306: o efeito do uso (apagado até o motor dizer que alguém usa a peça)
 	if fx != null:
 		node.set_meta("fx", fx)
@@ -857,6 +864,9 @@ func _clear() -> void:
 	_lamps.clear()
 	_fx.clear()
 	_piece_nodes.clear()
+	_kind_nodes.clear()
+	_food_state = {}
+	_food_nodes = {}
 	_in_use.clear()
 	_in_use_key = ""
 	_in_use_raw = null
@@ -1146,6 +1156,8 @@ func set_occupants(occupants: Array) -> void:
 		if id == guided_id:
 			if _adopted != null and is_instance_valid(_adopted):
 				_apply_thought(_adopted, occupant) # #271: o balão do corpo do jogador também vem do motor
+				if _adopted.has_method("apply_outfit"):
+					_adopted.apply_outfit(occupant.get("outfit")) # #316: a roupa que o corpo do jogador veste (trocou no guarda-roupa: muda aqui)
 			continue # #249: é o corpo do jogador, adotado: já é a figura do mundo, a casa não faz outra
 		var cell: Vector2i = origin + Vector2i(int(occupant.localCell.x), int(occupant.localCell.y))
 		var level: int = int(occupant.floor.value) if occupant.floor is Dictionary else int(occupant.floor)
@@ -1162,6 +1174,7 @@ func set_occupants(occupants: Array) -> void:
 			occupant_nodes[id] = actor
 		elif actor.spec.is_empty(): # o dado do motor chegou depois do boneco
 			NpcFigure.dress(actor, id, figure_context)
+		actor.apply_outfit(occupant.get("outfit")) # #316: a peça vestida, suja ou surrada; o fim do uso "dress" troca o tipo e a cor na hora
 		var entering: bool = actor.use_pose != String(use.pose)
 		if actor.action != action or actor.use_pose != String(use.pose):
 			actor.set_action(action, _labels, String(use.pose))
@@ -1221,6 +1234,31 @@ func set_in_use(entries: Variant) -> void:
 		var node: Node3D = _piece_nodes[piece]
 		if is_instance_valid(node) and node.has_meta("fx"):
 			UseFx.set_active(node.get_meta("fx"), now.has(piece))
+
+
+## #322: a comida da casa que o motor diz (`food` da ficha de um morador desta casa, os avisos dela e a hora do mundo): o prato passando ou estragado
+## (com moscas), o saco de lixo depois de jogar comida fora e a geladeira apagada sem luz. Chamado quando a ficha é relida; o mesmo estado não refaz nada.
+func set_food(food: Variant, notices: Variant, now_ms: float) -> void:
+	var state := HomeFoodMarks.state_of(food, notices, now_ms)
+	if state == _food_state:
+		return
+	_food_state = state
+	_food_nodes = HomeFoodMarks.apply(state, _kind_nodes, _food_nodes)
+
+
+## #322: o que está desenhado da comida agora (testável).
+func food_marks() -> Dictionary:
+	var out := {}
+	for key in _food_nodes:
+		var node: Node3D = _food_nodes[key]
+		if is_instance_valid(node):
+			out[key] = node.visible
+	if _food_nodes.has("plate") and is_instance_valid(_food_nodes.plate):
+		var flies := _food_nodes.plate.get_node_or_null("Flies") as CPUParticles3D
+		out["flies"] = flies != null and flies.emitting
+	if _food_nodes.has("led") and is_instance_valid(_food_nodes.led):
+		out["led_on"] = (_food_nodes.led.material_override as StandardMaterial3D).emission_enabled
+	return out
 
 
 ## #306: a partícula de fim de uso (um punhado de pontos claros subindo e sumindo), reaproveitada de um pool pequeno.
@@ -1426,11 +1464,20 @@ func _catalog_use_point(object_id: String, use_id: String, action: int = -1) -> 
 		if String(use.id) == use_id:
 			var slot: Array = use.get("slot", [0.0, 0.0])
 			var pose_name := UseMotion.resolve(String(use.get("pose", "")), String(use.get("poseFallback", "")), action, AnimationCatalog.POSES)
+			if UseMotion.for_use(use_id) != "":
+				pose_name = UseMotion.for_use(use_id) # #322: o vômito ajoelha diante do vaso (o catálogo declara sentar nele)
 			var size: Vector2i = _footprints.get(object_id, Vector2i(1, 1))
 			var half := Vector2(size.x / 2.0 - USE_EDGE, size.y / 2.0 - USE_EDGE)
 			var x := clampf(Grid.units(float(slot[0])), -half.x, half.x)
 			var z := clampf(Grid.units(float(slot[1])), -half.y, half.y)
-			return {"offset": [x, 0.0, z], "facing": float(use.get("facing", 0.0)), "pose": pose_name}
+			var facing := float(use.get("facing", 0.0))
+			var moved := UseMotion.placement(pose_name) # [metros à frente, giro]: só as poses do cliente que saem do lugar do uso
+			if moved != Vector2.ZERO:
+				var ahead := Basis(Vector3.UP, deg_to_rad(facing)) * Vector3(0, 0, Grid.units(moved.x))
+				x += ahead.x
+				z += ahead.z
+				facing += moved.y
+			return {"offset": [x, 0.0, z], "facing": facing, "pose": pose_name}
 	return {}
 
 

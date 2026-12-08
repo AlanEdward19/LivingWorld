@@ -89,6 +89,8 @@ func test_every_use_of_the_home_catalog_has_its_own_animation() -> void:
 func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 	for descriptor in _catalog():
 		for use in descriptor.uses:
+			if UseMotion.for_use(String(use.id)) != "":
+				continue # #322: o uso que o cliente desenha com pose própria (o vômito ajoelha diante do vaso): medido em test_body_state
 			var view := _view(descriptor, [_occupant(7, IDLE, descriptor.id, use.id)])
 			var actor = view.occupant_nodes[7]
 			var pose := String(use.pose)
