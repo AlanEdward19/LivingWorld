@@ -92,6 +92,15 @@ public sealed class WorldMap
         (_componentLabels ??= new Lazy<Dictionary<CellCoord, int>>(
             () => MapPathfinder.LabelComponents(this), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
+    private Lazy<int[]?>? _componentGrid;
+
+    /// <summary>AD-287 (#245): as mesmas componentes de <see cref="ComponentLabels"/> em grade densa (índice y*Width+x; −1 fora do
+    /// mapa), 4 bytes por célula em vez de uma entrada de dicionário: o passeio curto pergunta "alcança?" e montar o dicionário do
+    /// mapa inteiro custava ~2 MB na primeira pergunta. Nulo se alguma célula cai fora de Width × Height (aí vale o dicionário).</summary>
+    internal int[]? ComponentGrid =>
+        (_componentGrid ??= new Lazy<int[]?>(
+            () => MapPathfinder.LabelComponentGrid(this), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+
     public MapCell CellAt(CellCoord coord) => _cellByCoord[coord];
 
     public bool TryGetCell(CellCoord coord, out MapCell cell) => _cellByCoord.TryGetValue(coord, out cell!);

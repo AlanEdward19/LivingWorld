@@ -88,6 +88,7 @@ static func observable(raw: Variant) -> Dictionary:
 		"mourning": _b(raw, "mourning", false), "carried": carried,
 		"combat": _s(raw, "combat", "") if raw.get("combat") != null else "", # #234: reação de briga em curso (omitida sem briga)
 		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0)} if held is Dictionary else {},
+		"outfit": raw.get("outfit") if raw.get("outfit") is Dictionary else null, # #316: a roupa vestida {kind, name, color?, dirt, condition} (omitida sem o catálogo de roupa)
 	}
 
 

@@ -14,6 +14,9 @@ namespace LivingWorld.Simulation.Objects;
 /// <summary>A roupa vestida como o cliente a desenha (#316): o tipo (casa, trabalho, dormir...), o nome e a cor do dado, a sujeira (0 limpa, 100 suja, passa disso) e a conservação (100 nova).</summary>
 public sealed record OutfitView(string Kind, string Name, string? Color, int Dirt, int Condition);
 
+/// <summary>#316: uma peça no varal da casa para o cliente: de quem é, o tipo (nome e cor do dado) e quando fica seca (a lavagem na chuva já pôs a hora mais longe, <c>rainFactor</c>).</summary>
+public sealed record DryingView(long Owner, string Kind, string Name, string? Color, long ReadyMs);
+
 /// <summary>#316 (ADR-0058): a roupa como estado. Cada pessoa tem um guarda-roupa (<see cref="WardrobeState"/>: peças de um tipo, com conservação e o tempo vestidas) e troca de roupa por um
 /// motivo (acordar, o turno pelo código do cargo, deitar, o banho, o frio), pelo uso do guarda-roupa: a troca toma minutos como qualquer uso. A peça tirada volta ao guarda-roupa ou vai ao cesto;
 /// lavar (a máquina, o tanque) leva o cesto da casa ao varal, que seca e devolve ao guarda-roupa; cada lavagem gasta a peça, a gasta se desfaz e a falta leva a comprar na loja do bairro (a moeda e o
@@ -264,6 +267,20 @@ public static class Wardrobe
     }
 
     // ------------------------------------------------------------------------------------------------ lavar e secar
+
+    /// <summary>#316: o varal da casa da pessoa para o cliente: as peças de todos os moradores que ainda secam agora (lavadas ou molhadas da chuva), pela ordem do dono
+    /// e da peça; a que já secou conta como guardada (<see cref="Available"/>) e sai do varal. Nulo sem o catálogo de roupa ou sem nada secando.</summary>
+    public static IReadOnlyList<DryingView>? Clothesline(WorldState world, Npc npc, long nowMs)
+    {
+        if (Rules(world) is not { } rules || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return null;
+        List<DryingView>? line = null;
+        foreach (var member in household.Members.OrderBy(m => m.Value))
+            if (world.FindNpc(member) is { IsAlive: true, Wardrobe: { } w })
+                foreach (var g in w.Items)
+                    if (g.Place == GarmentPlace.Drying && g.ReadyMs > nowMs && rules.Find(g.Kind) is var kind)
+                        (line ??= []).Add(new DryingView(member.Value, g.Kind, kind?.Name ?? g.Kind, kind?.Color, g.ReadyMs));
+        return line;
+    }
 
     /// <summary>Quantas peças estão no cesto da casa da pessoa (todos os moradores).</summary>
     public static int HamperCount(WorldState world, Npc npc)
