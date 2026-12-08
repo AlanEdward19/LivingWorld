@@ -24,10 +24,13 @@ public sealed class ConversationOrchestrator
     private readonly ILlmProvider? _fallbackProvider;
     private readonly IReadOnlyList<string> _knownEmotions;
     private readonly TimeSpan _budgetPerInteraction;
+    private readonly TimeProvider _time;
 
+    /// <param name="time">#342: o relógio que corta o orçamento por interação (o do sistema por padrão; o teste injeta um
+    /// relógio manual e prova o corte sem depender da carga da máquina). Nunca toca o mundo: só a espera pela rede.</param>
     public ConversationOrchestrator(
         ConversationSessionStore sessions, ConversationEffectsApplier effects, ILlmProvider provider,
-        IReadOnlyList<string> knownEmotions, TimeSpan budgetPerInteraction, ILlmProvider? fallbackProvider = null)
+        IReadOnlyList<string> knownEmotions, TimeSpan budgetPerInteraction, ILlmProvider? fallbackProvider = null, TimeProvider? time = null)
     {
         _sessions = sessions;
         _effects = effects;
@@ -35,6 +38,7 @@ public sealed class ConversationOrchestrator
         _knownEmotions = knownEmotions;
         _budgetPerInteraction = budgetPerInteraction;
         _fallbackProvider = fallbackProvider;
+        _time = time ?? TimeProvider.System;
     }
 
     public async Task<ValidatedLlmTurn> SendMessageAsync(
@@ -81,7 +85,7 @@ public sealed class ConversationOrchestrator
     private async Task<(ValidatedLlmTurn? Turn, LlmFallbackReason Reason)> AskAsync(ILlmProvider provider, LlmContext context, TimeSpan budget)
     {
         LlmResponse response;
-        using (var cts = new CancellationTokenSource(budget))
+        using (var cts = new CancellationTokenSource(budget, _time))
         {
             try
             {

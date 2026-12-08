@@ -52,7 +52,8 @@ using (var migrationContext = new WorldDbContext(worldDbOptions))
 // start), cria o cenário default e já persiste, para o host nunca ficar sem lastro no
 // repositório. `historyRules: HistoryRules.Default` liga a separação Crença/Verdade que GET
 // /narratives/reports precisa para calcular confiança.
-var worldRepository = new SqliteWorldRepository(new WorldDbContext(worldDbOptions));
+var worldRepositoryContext = new WorldDbContext(worldDbOptions); // vive até o host parar (#351: descartado pelo WorldShutdown)
+var worldRepository = new SqliteWorldRepository(worldRepositoryContext);
 // Arquivo frio (ColdTierArchive) só persiste em disco quando o banco também é um arquivo real —
 // ":memory:" (default de teste/dev) não ganha cold tier, mesmo comportamento de antes desta
 // mudança; arquivo real (run.cmd) deriva o caminho do cold tier do mesmo arquivo do banco.
@@ -156,6 +157,20 @@ if (builder.Configuration["TICK_LOOP_ENABLED"] == "true")
 builder.Services.AddDbContext<WorldDbContext>(worldDatabase.Configure);
 builder.Services.AddScoped<IPeriodTemplateRepository, SqlitePeriodTemplateRepository>();
 builder.Services.AddScoped<AdminAuditStore>();
+
+// #351 (WorldShutdown): ao parar, depois de todo serviço parado, salva o mundo e só então fecha todo banco que o host abriu. A
+// biblioteca entra no DI como instância e o contêiner não descarta o que não criou: sem isto o arquivo de cada mundo salvo seguia
+// aberto (no Windows, preso) até o processo sair.
+builder.Services.AddHostedService(sp => new WorldShutdown(() =>
+{
+    lock (savedWorlds.Gate)
+    {
+        try { savedWorlds.Save(worldHost.Current); }
+        finally { savedWorlds.Dispose(); }
+    }
+    worldRepositoryContext.Dispose();
+    worldDatabase.Dispose();
+}, sp.GetRequiredService<ILogger<WorldShutdown>>()));
 
 var app = builder.Build();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
@@ -287,11 +302,6 @@ simulationHost.OnPauseExpired = pause =>
         $"actor={pause.Actor};reason={pause.Reason};maxTicks={pause.MaxTicks}");
 };
 
-app.Lifetime.ApplicationStopped.Register(() =>
-{
-    lock (savedWorlds.Gate) savedWorlds.Save(worldHost.Current);
-});
-app.Lifetime.ApplicationStopped.Register(worldDatabase.Dispose);
 app.Run();
 
 namespace LivingWorld.Api
