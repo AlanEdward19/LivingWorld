@@ -320,7 +320,8 @@ public class Visits272Tests
         var house = world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
         var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
         int index = pieces.ToList().FindIndex(p => p.Id == piece);
-        Assert.True(ObjectUsage.Begin(world, Ctx(world), npc, house.Id.Value, index, useId).IsSuccess);
+        var begun = ObjectUsage.Begin(world, Ctx(world), npc, house.Id.Value, index, useId);
+        Assert.True(begun.IsSuccess, begun.Error);
     }
 
     [Fact]
@@ -333,6 +334,7 @@ public class Visits272Tests
         world.Careers!.RemoveJob(rafael.Id.Value);
         Home(world, rafael);
         Play(world, service, marina); // a esposa é o corpo do jogador: quem atende pelo motor é o marido
+        ObjectUsage.Stop(world, Ctx(world), marina); // #316: com os minutos de trocar de roupa, às 11h ela já estava na TV que o teste dá ao marido; o jogador a tira de lá
         var home = world.FindHousehold(rafael.Household!.Value)!;
         Use(world, rafael, "shower", "shower");
         Assert.Null(Visits.Answerer(world, home)); // o NPC no banho não atende

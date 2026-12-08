@@ -23,13 +23,13 @@ namespace LivingWorld.Tests.Unit.Llm;
 /// orçamento corta, e a chave nunca aparece em log, resposta ou exceção.</summary>
 public class ClaudeConversationTests
 {
-    private const string Key = "sk-ant-test-NAO-VAZAR-123";
+    internal const string Key = "sk-ant-test-NAO-VAZAR-123";
     private static readonly WorldCalendar Calendar = new(24, 30, 12);
-    private static readonly string[] Emotions = ["neutral", "friendly", "concerned", "annoyed", "curious"];
+    internal static readonly string[] Emotions = ["neutral", "friendly", "concerned", "annoyed", "curious"];
 
-    private sealed record Fixture(WorldState World, TickContext Ctx, Npc Npc, ConversationSessionStore Store, ConversationSession Session);
+    internal sealed record Fixture(WorldState World, TickContext Ctx, Npc Npc, ConversationSessionStore Store, ConversationSession Session);
 
-    private static Fixture Build(bool withHome = true, bool sick = false, bool hungry = false)
+    internal static Fixture Build(bool withHome = true, bool sick = false, bool hungry = false)
     {
         var map = ScenarioRunner.DefaultMap(seed: 1);
         var needs = NeedsRules.Create(0, 0, 0, 0, urgencyThreshold: 70, maxActionSelectionSteps: 10, hysteresisEnabled: false,
@@ -59,7 +59,7 @@ public class ClaudeConversationTests
     }
 
     /// <summary>A API falsa: devolve o que o teste manda, guarda os pedidos e pode demorar ou falhar.</summary>
-    private sealed class FakeApi(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    internal sealed class FakeApi(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         public List<string> Bodies { get; } = [];
 
@@ -74,7 +74,7 @@ public class ClaudeConversationTests
             Task.FromResult(Ok(json, input, output, cacheRead)));
     }
 
-    private static HttpResponseMessage Ok(string json, long input, long output, long cacheRead)
+    internal static HttpResponseMessage Ok(string json, long input, long output, long cacheRead)
     {
         var message = new JsonObject
         {
@@ -96,20 +96,22 @@ public class ClaudeConversationTests
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(message.ToJsonString(), Encoding.UTF8, "application/json") };
     }
 
-    private static string Reply(string dialogue = "Oi! Estou morrendo de fome, mas tudo bem.", string intent = "greet", params string[] actions) =>
+    internal static string Reply(string dialogue = "Oi! Estou morrendo de fome, mas tudo bem.", string intent = "greet", params string[] actions) =>
         JsonSerializer.Serialize(new { dialogue, emotion = "concerned", intent, proposedActions = actions });
 
-    private static (AnthropicLlmProvider Provider, List<string> Log) Claude(FakeApi api, string? key = Key, AnthropicOptions? options = null, LlmTokenBudget? budget = null)
+    /// <summary>#329: sem <paramref name="credentials"/>, nenhuma credencial resolve (nunca a cadeia do SDK, que leria a máquina).</summary>
+    internal static (AnthropicLlmProvider Provider, List<string> Log) Claude(FakeApi api, string? key = Key, AnthropicOptions? options = null, LlmTokenBudget? budget = null,
+        ILlmCredentialSource? credentials = null)
     {
         var log = new List<string>();
         var o = (options ?? new AnthropicOptions()) with { ApiKey = key, BaseUrl = "http://fake.anthropic.local", Emotions = Emotions };
-        return (new AnthropicLlmProvider(o, new HttpClient(api), budget, log.Add), log);
+        return (new AnthropicLlmProvider(o, new HttpClient(api), budget, log.Add, credentials ?? new FakeCredentials(LlmCredentialInfo.None)), log);
     }
 
-    private static ConversationOrchestrator Orchestrator(Fixture f, ILlmProvider provider) =>
+    internal static ConversationOrchestrator Orchestrator(Fixture f, ILlmProvider provider) =>
         new(f.Store, new ConversationEffectsApplier(), provider, Emotions, TimeSpan.FromSeconds(5), fallbackProvider: new RuleBasedLlmProvider());
 
-    private static Task<ValidatedLlmTurn> Say(Fixture f, ConversationOrchestrator o, string text) => o.SendMessageAsync(
+    internal static Task<ValidatedLlmTurn> Say(Fixture f, ConversationOrchestrator o, string text) => o.SendMessageAsync(
         f.World, f.Npc, f.Session, text, ConversationProposals.IntentsFor(f.World, f.Npc), ConversationProposals.ActionsFor(f.World, f.Npc), f.Ctx);
 
     [Fact]
@@ -186,7 +188,7 @@ public class ClaudeConversationTests
     }
 
     [Fact]
-    public async Task Without_a_key_nothing_goes_to_the_network_and_the_rules_answer()
+    public async Task Without_a_key_or_a_linked_account_nothing_goes_to_the_network_and_the_rules_answer()
     {
         var f = Build();
         var api = FakeApi.Replying(Reply());
@@ -194,7 +196,7 @@ public class ClaudeConversationTests
 
         var turn = await Say(f, Orchestrator(f, claude), "Bom dia!");
 
-        Assert.Equal(LlmFallbackReason.NoKey, turn.Fallback);
+        Assert.Equal(LlmFallbackReason.NoCredential, turn.Fallback);
         Assert.Empty(api.Bodies);
         Assert.False(string.IsNullOrWhiteSpace(turn.Dialogue));
         Assert.DoesNotContain("não responde no momento", turn.Dialogue); // a regra fala de verdade, não a mensagem muda
@@ -258,7 +260,7 @@ public class ClaudeConversationTests
         var turn = await Say(f, Orchestrator(f, claude), "Oi!");
         var direct = await Assert.ThrowsAsync<LlmUnavailableException>(() => claude.GetResponseAsync(new LlmContext("Ana", "Oi", ["greet"])));
 
-        Assert.Equal(LlmFallbackReason.Error, turn.Fallback);
+        Assert.Equal(LlmFallbackReason.AuthExpired, turn.Fallback); // #329: um 401 agora tem nome (antes caía no genérico Error)
         Assert.NotEmpty(log);
         Assert.DoesNotContain(log, l => l.Contains(Key));
         Assert.DoesNotContain(Key, JsonSerializer.Serialize(turn));

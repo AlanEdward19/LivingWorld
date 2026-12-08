@@ -1,0 +1,13 @@
+{
+  "budgetLeftToday": "number",
+  "budgetPerDay": "number",
+  "credential": "string",
+  "help": "string",
+  "lastFallback": "string",
+  "model": "string",
+  "organization": "string",
+  "profile": "string",
+  "provider": "string",
+  "state": "string",
+  "workspace": "string"
+}

@@ -75,7 +75,8 @@ public class HomeLifeTests
         Assert.Equal(new[] { "hygiene", "fun", "bladder" }, needs.Needs.Select(n => n.Id).ToArray());
         Assert.Equal(3.5, needs.Find("hygiene")!.DecayPerHour); // #269: o ritmo do dia (um banho por dia, não a cada três)
         var shower = world.ObjectCatalog.Find("shower")!;
-        var use = Assert.Single(shower.Uses!);
+        var use = Assert.Single(shower.Uses!, u => u.Id == "shower"); // #316: o chuveiro também lava roupa à mão (handwash), que não é banho
+        Assert.DoesNotContain(shower.Uses!, u => u.Id != "shower" && u.Effects.Any(e => e.Need == "hygiene" && e.PerHour > 0));
         Assert.Contains(use.Effects, e => e.Need == "hygiene" && e.PerHour > 0);
         Assert.Equal(new[] { "banheiro" }, shower.Rooms);
 

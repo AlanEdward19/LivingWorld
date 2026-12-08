@@ -39,7 +39,7 @@ public static class BodySymptoms
             for (int i = 0; i < episodes.Count; i++)
             {
                 double peak = PeakOf(episodes[i].Peaks, symptom);
-                if (peak > 0) sum += peak * episodes[i].ShareAt(ms);
+                if (peak != 0) sum += peak * episodes[i].ShareAt(ms); // #321: o pico negativo é o alívio do remédio (a soma fica entre 0 e 100)
             }
 
         return Math.Clamp(sum, 0, 100);
@@ -129,10 +129,23 @@ public static class BodySymptoms
         if (cause.Need is not null || npc.ExtraNeeds is null || RulesOf(world) is null) return false;
         var state = npc.Symptoms ?? SymptomState.Empty;
         var episodes = new List<SymptomEpisode>(state.Episodes.Count + 1);
+        long keep = Math.Min(ms, world.CurrentDate.TotalMilliseconds); // #321: o episódio que começa no futuro (a incubação) não tira os que ainda correm até lá
         foreach (var e in state.Episodes)
-            if (e.Cause != cause.Id && e.EndMs > ms) episodes.Add(e);
+            if (e.Cause != cause.Id && e.EndMs > keep) episodes.Add(e);
         episodes.Add(new SymptomEpisode(cause.Id, ms, cause.RiseMin, cause.HoldMin, cause.FallMin, cause.Peaks));
         episodes.Sort(static (a, b) => a.StartMs != b.StartMs ? a.StartMs.CompareTo(b.StartMs) : string.CompareOrdinal(a.Cause, b.Cause));
+        npc.SetSymptoms(state with { Episodes = episodes });
+        return true;
+    }
+
+    /// <summary>#321: muda o episódio em curso da causa <paramref name="causeId"/> (o tratamento encurta a doença); falso se não há.</summary>
+    public static bool Reshape(Npc npc, string causeId, Func<SymptomEpisode, SymptomEpisode> change)
+    {
+        if (npc.Symptoms is not { } state) return false;
+        var episodes = new List<SymptomEpisode>(state.Episodes);
+        int at = episodes.FindIndex(e => e.Cause == causeId);
+        if (at < 0) return false;
+        episodes[at] = change(episodes[at]);
         npc.SetSymptoms(state with { Episodes = episodes });
         return true;
     }
@@ -153,5 +166,6 @@ public static class BodySymptoms
 
         Fainting.Hourly(world, ctx, npc, rules, ms);
         Vomiting.Hourly(world, ctx, npc, rules, ms); // #322: a náusea forte leva ao vaso
+        Illness.Hourly(world, ctx, npc, ms); // #321: a doença do ambiente, o contágio da casa, o remédio e o médico
     }
 }

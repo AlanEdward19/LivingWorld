@@ -17,7 +17,7 @@ public sealed record ConversationStartResponse(string Decision, long? SessionId)
 public sealed record ConversationSendRequest(long SessionId, string Message);
 
 /// <summary>#303: <c>source</c> diz quem respondeu (<c>claude</c>, <c>rules</c>...), <c>fallback</c> por que caiu na reserva (<c>none</c>,
-/// <c>no-key</c>, <c>budget</c>, <c>timeout</c>, <c>error</c>, <c>invalid</c>) e <c>ended</c> se o motor fechou a conversa pela proposta validada.</summary>
+/// <c>no-credential</c>, <c>auth-expired</c>, <c>budget</c>, <c>timeout</c>, <c>error</c>, <c>invalid</c>) e <c>ended</c> se o motor fechou a conversa pela proposta validada.</summary>
 public sealed record ConversationSendResponse(
     string Dialogue, string Emotion, string Intent, IReadOnlyList<string> ProposedActions, string Source, string Fallback, bool Ended);
 
@@ -97,7 +97,8 @@ public static class ConversationEndpoints
     internal static string FallbackCode(LlmFallbackReason reason) => reason switch
     {
         LlmFallbackReason.None => "none",
-        LlmFallbackReason.NoKey => "no-key",
+        LlmFallbackReason.NoCredential => "no-credential",
+        LlmFallbackReason.AuthExpired => "auth-expired",
         LlmFallbackReason.Budget => "budget",
         LlmFallbackReason.Timeout => "timeout",
         LlmFallbackReason.Invalid => "invalid",

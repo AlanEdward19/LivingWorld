@@ -532,6 +532,11 @@ func city_snapshot(city_id: String) -> Dictionary:
 # --- mundos e períodos (menu principal) ---------------------------------------
 
 ## Cada período com o cartão do menu (AD-175): nome, época, descrição, pessoas, vilas, ofícios e tecnologia de partida.
+## #329: a conta Claude do servidor (estado, tipo de credencial, organização, orçamento). Nunca traz token: o jogo não vê credencial.
+func llm_status() -> Dictionary:
+	return await _fetch("/llm/status", "llm-status")
+
+
 func periods() -> Dictionary:
 	return await _fetch("/periods", "periods")
 

@@ -29,7 +29,7 @@ public static class ObjectCatalogScenarioLoader
             return Fail($"objectsFormat: versão {format} desconhecida (suportada: {ObjectCatalog.CurrentFormat})");
         if (root["Objects"] is not JsonArray array) return Fail("Objects: precisa ser uma lista");
 
-        var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"], root["DayPlan"], root["NeedStartCurve"], root["Symptoms"]);
+        var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"], root["DayPlan"], root["NeedStartCurve"], root["Symptoms"], root["Clothes"]);
         if (!needs.IsSuccess) return Fail(needs.Error!);
         var objects = new List<ObjectDescriptor>();
         for (int i = 0; i < array.Count; i++)
@@ -97,6 +97,14 @@ public static class ObjectCatalogScenarioLoader
             if (!spoilage.IsSuccess) return Fail(spoilage.Error!);
             if (needCatalog is null) return Fail("Spoilage: precisa do bloco Needs (a fome decide comer o passado)");
             needCatalog = needCatalog with { Spoilage = spoilage.Value };
+        }
+
+        if (root["Illness"] is { } illnessNode) // #321: as doenças do sandbox (depois dos objetos e dos sintomas: o remédio é um uso, cada perfil um episódio)
+        {
+            if (needCatalog is null) return Fail("Illness: precisa do bloco Needs (a doença vive no corpo do sandbox)");
+            var illness = IllnessLoader.Parse(illnessNode, objects, needCatalog.Symptoms);
+            if (!illness.IsSuccess) return Fail(illness.Error!);
+            needCatalog = needCatalog with { Illness = illness.Value };
         }
 
         return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value));

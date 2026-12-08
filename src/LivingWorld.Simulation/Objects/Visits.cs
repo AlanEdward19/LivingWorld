@@ -94,6 +94,7 @@ public static class Visits
         if (world.FindBuilding(dwelling) is not { Position: not null } mineBuilding || PlayerGround.DoorOf(mineBuilding) is not { } mineDoor) return false;
         var retry = rules.Retry is { } rr ? RetryDue(world, npc, rr, now) : null; // #277: a intenção de ontem à tarde (ninguém atendeu) ainda vale: tenta de novo sem esperar a vontade voltar
         if (retry is null && (HomeLife.Value(world, npc, rules.Need, now) ?? 100) >= rules.NeedBelow || SocialInteractions.Mood(world, catalog, npc, now).Score < rules.MinMood) return false;
+        if (Illness.Unwell(world, npc, now)) return false; // #321: doente não sai visitando
 
         Household? bestHome = null;
         Npc? bestHost = null;
@@ -106,6 +107,7 @@ public static class Visits
             if (Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y)) * perCellM > rules.MaxDistanceM) continue;
             var host = PlayerHost(world, home, rules) ?? Answerer(world, home);
             if (retry is not null ? host is null || home.Id.Value != retry.HomeId : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
+            if (Illness.KnownSickAt(world, npc, home, now)) continue; // #321: quem sabe que o vizinho está doente não vai lá
             double chance = SocialInteractions.EvaluateAccept(world, catalog, rules.Want, npc, host, now).Chance;
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
         }
@@ -232,6 +234,7 @@ public static class Visits
         var ledger = world.CareersLedger();
         var state = new VisitState { Visitor = npc.Id.Value, Host = host.Id.Value, Building = home.Dwelling!.Value.Value, Home = mine.Id.Value, Stage = "walk", Seq = ++ledger.NextVisit, StartedMs = now, UntilMs = now };
         (ledger.Visits ??= []).Add(state);
+        Wardrobe.Outing(world, npc, now); // #316: quem vai ver o vizinho se veste para sair (no frio, o agasalho)
         if (npc.Interior is not null) npc.ExitBuilding();
         npc.SetFine(null);
         npc.SetCurrentActionAtMs(ActionType.Idle, now);
@@ -381,6 +384,9 @@ public static class Visits
         }
 
         visitor.SetBodyTask(null);
+        if (world.Illness is { Cases.Count: > 0 } && host.Household is { } hostHome && world.FindHousehold(hostHome) is { } hosts) // #321: a visita recebida é contato com quem está na casa
+            foreach (var id in hosts.Members)
+                if (world.FindNpc(id) is { IsAlive: true } member && (member.Id == host.Id || PlayerGround.InsideBuilding(world, member) == state.Building)) Illness.OnContact(world, ctx, visitor, member, "visit", now);
         NextPhase(world, ctx, visitor, state, "inside", now + rules.StayMin * MinuteMs);
         state.Asker = null;
         Schedule(ctx, visitor, state, NextCheck(rules, now, state.UntilMs));
