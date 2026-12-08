@@ -78,6 +78,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     // AD-197m: o contexto da decisão sem rastro, reaproveitado de NPC em NPC (Reset reescreve todos os campos)
     private readonly DecisionContext _context = new(default, 0, default, default, null, [], [], [], [], default!, null);
 
+    /// <summary>AD-287 (#245): a vida interior da decisão sem rastro, reescrita de NPC em NPC como o contexto (só se lê por valor).</summary>
+    private readonly InnerLifeSnapshot _inner = new(default, 0);
+
     public BehaviorDecisionSystem(SkillsRules? skillsRules = null) => _skillsRules = skillsRules;
 
     public string Name => SystemName;
@@ -222,7 +225,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
                             provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
                             foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty,
-                            reuseContext: recordTrace ? null : _context), // AD-197m: idem o contexto inteiro
+                            reuseContext: recordTrace ? null : _context, reuseInner: recordTrace ? null : _inner), // AD-197m: idem o contexto inteiro (AD-287: e a vida interior)
                         rules,
                         world.EconomyRules,
                         continuityAction,
