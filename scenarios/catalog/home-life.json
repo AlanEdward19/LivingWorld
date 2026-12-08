@@ -508,6 +508,7 @@
     },
     {
      "id": "meal-together",
+     "rare": "o casal come junto pelo hábito da refeição a dois (cada um na sua cadeira); o convite para comer é de quem tem fome e está sozinho fora da hora da refeição",
      "name": "Comer juntos",
      "durationMin": 30,
      "effects": [
@@ -625,6 +626,7 @@
     },
     {
      "id": "chat",
+     "rare": "escolha de quem conduz o corpo, ao lado de alguém; por vontade a pessoa conversa pela iniciativa social (talk) onde estiver e se junta no sofá pela atividade conjunta (tv-together)",
      "name": "Sentar para conversar",
      "durationMin": 20,
      "effects": [
@@ -1033,7 +1035,7 @@
      ],
      "facing": 180
     },
-    {"id": "handwash", "name": "Lavar roupa no tanque", "durationMin": 25, "effects": [{"need": "fun", "perHour": -6}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.5], "facing": 180},
+    {"id": "handwash", "rare": "lavar roupa à mão é só de quem não tem máquina ou a tem ocupada; a casa com máquina lava nela", "name": "Lavar roupa no tanque", "durationMin": 25, "effects": [{"need": "fun", "perHour": -6}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.5], "facing": 180},
     {
      "id": "drink",
      "name": "Beber água",
@@ -1060,6 +1062,7 @@
     },
     {
      "id": "medicine",
+     "rare": "só quem está doente toma o remédio (Illness.medicine); a casa sadia passa semanas sem",
      "name": "Tomar remédio",
      "durationMin": 1,
      "effects": [],
@@ -1149,7 +1152,7 @@
      "facing": 180,
      "untilFull": "hygiene"
     },
-    {"id": "handwash", "name": "Lavar roupa à mão no chuveiro", "durationMin": 30, "effects": [{"need": "fun", "perHour": -6}], "consumes": [{"resource": 2, "quantity": 2}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.1], "facing": 180}
+    {"id": "handwash", "rare": "lavar roupa à mão é só de quem não tem máquina ou a tem ocupada; a casa com máquina lava nela", "name": "Lavar roupa à mão no chuveiro", "durationMin": 30, "effects": [{"need": "fun", "perHour": -6}], "consumes": [{"resource": 2, "quantity": 2}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.1], "facing": 180}
    ],
    "footprint": [
     1,
@@ -1217,6 +1220,7 @@
     },
     {
      "id": "vomit",
+     "rare": "só quem passa mal (doença, Illness) vomita; a casa sadia passa semanas sem",
      "name": "Vomitar",
      "durationMin": 4,
      "effects": [
@@ -1656,18 +1660,18 @@
   "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
-   "checkMin": 10, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40,
+   "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40,
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
-    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [40, 150], "when": []},
-    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "sessionMin": [20, 60], "when": []},
-    {"id": "read", "use": "read", "weight": 5, "need": "fun", "perDeficit": 0.3, "sessionMin": [20, 60], "when": [{"kind": "trait", "id": "openness", "above": 35}]},
-    {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [15, 60], "when": []},
+    {"id": "tv", "use": "watch", "invite": "tv-together", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [60, 180], "when": []},
+    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
+    {"id": "read", "use": "read", "weight": 5, "need": "fun", "perDeficit": 0.3, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "openness", "above": 35}]},
+    {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
     {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
     {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
-    {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
-    {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "when": [{"kind": "laundry", "min": 4}]},
-    {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "when": [{"kind": "outerDue", "min": 1}]},
+    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
+    {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
+    {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
    ]
@@ -1771,7 +1775,7 @@
  "Spoilage": {
   "items": [
    {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5},
-   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}}
+   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2}
   ],
   "storage": [
    {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}},

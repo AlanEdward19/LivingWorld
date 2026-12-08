@@ -64,6 +64,17 @@ public sealed class BillState
     public bool Warned { get; set; }
     public bool Cut { get; set; }
     public long Paid { get; set; }
+
+    /// <summary>#263: o aviso de despejo desta conta em atraso já saiu (volta a falso quando ela é paga).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EvictWarned { get; set; }
+}
+
+/// <summary>#263: a casa <see cref="Household"/> mora de aluguel: o imóvel é de <see cref="Landlord"/> (a pessoa que recebe o aluguel).</summary>
+public sealed class Tenancy
+{
+    public long Household { get; set; }
+    public long Landlord { get; set; }
 }
 
 /// <summary>#263: um aviso para a tela (a casa toda quando <see cref="Npc"/> é 0): pagamento, conta, promoção, hora do trabalho. <see cref="Id"/> cresce sempre, o cliente
@@ -154,6 +165,10 @@ public sealed class PastimeSession
     public long Npc { get; set; }
     public string Item { get; set; } = "";
     public long UntilMs { get; set; }
+
+    /// <summary>#300: a sessão é a dois (ver TV junto): o cônjuge com quem a pessoa a começou; 0 = sozinha. Entre um trecho e outro os dois seguem juntos sem novo convite.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long With { get; set; }
 }
 
 /// <summary>#281: o ritmo de uma pessoa, aprendido do próprio histórico e canônico (alimenta a decisão: o acordar de hoje, a hora que ela costuma deitar). <see cref="Asleep"/>: dormia na última vez que o motor olhou; <see cref="WokeMs"/> e <see cref="SleptMs"/>: o último acordar e o último deitar
@@ -297,6 +312,27 @@ public sealed class CareerLedger
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<PlainPaid>? PlainPaids { get; set; }
 
+    /// <summary>#263: as casas que moram de aluguel e quem é o locador, em ordem de casa. Nulo sem nenhuma (o hash dos outros mundos não muda).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<Tenancy>? Tenancies { get; set; }
+
+    public Tenancy? TenancyOf(long household)
+    {
+        if (Tenancies is not { } list) return null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i];
+        return null;
+    }
+
+    public void SetTenancy(long household, long landlord)
+    {
+        var list = Tenancies ??= [];
+        list.RemoveAll(t => t.Household == household);
+        int at = list.FindIndex(t => t.Household > household);
+        var tenancy = new Tenancy { Household = household, Landlord = landlord };
+        if (at < 0) list.Add(tenancy); else list.Insert(at, tenancy);
+    }
+
     /// <summary>#295: as sessões de passatempo em curso, em ordem de pessoa. Nulo sem nenhuma.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<PastimeSession>? Sessions { get; set; }
@@ -309,13 +345,13 @@ public sealed class CareerLedger
         return null;
     }
 
-    public void SetSession(long npc, string item, long untilMs)
+    public void SetSession(long npc, string item, long untilMs, long with = 0)
     {
         var list = Sessions ??= [];
         int at = 0;
         while (at < list.Count && list[at].Npc < npc) at++;
-        if (at < list.Count && list[at].Npc == npc) { list[at].Item = item; list[at].UntilMs = untilMs; }
-        else list.Insert(at, new PastimeSession { Npc = npc, Item = item, UntilMs = untilMs });
+        if (at < list.Count && list[at].Npc == npc) { list[at].Item = item; list[at].UntilMs = untilMs; list[at].With = with; }
+        else list.Insert(at, new PastimeSession { Npc = npc, Item = item, UntilMs = untilMs, With = with });
     }
 
     /// <summary>Tira a sessão da pessoa; devolve se havia uma.</summary>

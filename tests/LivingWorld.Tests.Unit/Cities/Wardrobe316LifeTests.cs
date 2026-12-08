@@ -74,9 +74,16 @@ public class Wardrobe316LifeTests
     {
         var run = Couple(body: false, 7, 275);
         var rules = Wardrobe.Rules(run.World)!;
-        int compared = 0, warmer = 0;
+        int compared = 0, warmer = 0, atHand = 0;
         Live(run, 14, w =>
         {
+            // #355: a noite ao relento soma o agasalho que a pessoa tem à mão (vestido ou no armário), conferido a cada passo; no fim dos 14 dias o único agasalho pode estar no cesto ou no varal (#359)
+            if (run.Marina.Wardrobe is { } own && own.Items.Any(g => g.Kind == "cold" && g.Place is GarmentPlace.Worn or GarmentPlace.Closet))
+            {
+                Assert.Equal(rules.Find("cold")!.WarmthC, Wardrobe.BestWarmthC(w, run.Marina));
+                atHand++;
+            }
+
             foreach (var n in w.Npcs)
             {
                 if (n.Wardrobe is not { WornGarment: { Kind: "cold" } coat } state || state.Items.FirstOrDefault(g => g.Kind == "home") is not { } home) continue;
@@ -92,7 +99,7 @@ public class Wardrobe316LifeTests
         });
 
         Assert.True(compared > 0 && warmer > 0, $"o agasalho nunca esquentou ({warmer} de {compared})");
-        Assert.Equal(rules.Find("cold")!.WarmthC, Wardrobe.BestWarmthC(run.World, run.Marina)); // a noite ao relento soma o agasalho que a pessoa tem
+        Assert.True(atHand > 0, "Marina nunca teve o agasalho à mão"); // a noite ao relento soma o agasalho que a pessoa tem (conferido no laço)
     }
 
     [Fact]

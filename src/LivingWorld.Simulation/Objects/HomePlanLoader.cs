@@ -207,12 +207,18 @@ public static class HomePlanLoader
                     (sessionMin, sessionMax) = ((int)smin, (int)smax);
                 }
 
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax));
+                bool afterSession = false;
+                if (g["afterSession"] is not null && (g["afterSession"] is not JsonValue asv || !asv.TryGetValue(out afterSession))) return Fail($"{at}.afterSession: verdadeiro ou falso");
+                string? invite = null; // #300: a atividade a dois para a qual a pessoa chama o cônjuge antes de começar sozinha
+                if (g["invite"] is not null && (kind != "use" || !Text(g["invite"], out invite) || invite!.Length == 0)) return Fail($"{at}.invite: id da interação conjunta do catálogo social (só no passatempo de uso)");
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite));
             }
 
             double sessionWeight = 0;
             if (!Opt(pa, "sessionWeight", 0, 1000, ref sessionWeight, $"{Root}.pastimes.sessionWeight: peso de 0 a 1000", out var pe3)) return Fail(pe3!);
-            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight);
+            double settleWeight = 0;
+            if (!Opt(pa, "settleWeight", 0, 1000, ref settleWeight, $"{Root}.pastimes.settleWeight: peso de 0 a 1000", out var pe4)) return Fail(pe4!);
+            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight, settleWeight);
         }
 
         Dictionary<string, string>? texts = null;
@@ -396,7 +402,10 @@ public static class HomePlanLoader
     {
         if (plan.Pastimes is { } pastimes && knownUse is not null)
             for (int i = 0; i < pastimes.Items.Count; i++)
+            {
                 if (pastimes.Items[i].Kind == "use" && !knownUse(pastimes.Items[i].Use)) return Result<Unit>.Fail($"{Root}.pastimes.items[{i}].use: '{pastimes.Items[i].Use}' não é um uso do catálogo de objetos");
+                if (pastimes.Items[i].Invite is { } invite && !knownGift(invite)) return Result<Unit>.Fail($"{Root}.pastimes.items[{i}].invite: '{invite}' não é uma interação social do catálogo"); // #300
+            }
         if (plan.Goals is not { } goals) return Result<Unit>.Ok(Unit.Value);
         for (int i = 0; i < goals.Items.Count; i++)
         {

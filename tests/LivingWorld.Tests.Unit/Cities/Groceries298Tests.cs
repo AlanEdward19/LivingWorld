@@ -31,6 +31,11 @@ public class Groceries298Tests
     /// <summary>O mundo da base: sem o bloco de compras (sem lista, sem torneira, sem fornecedor), só a despensa pequena de partida.</summary>
     private static Action<JsonObject> NoShopping => root => root["Shopping"] = JsonNode.Parse("""{"supply": []}""");
 
+    /// <summary>#355: sem o aluguel do #263 (<c>Tenancies</c>), o mundo em que a cadência foi medida. A casa de Helena paga 280 no começo do mês e fica com a carteira junto da reserva
+    /// das contas: a ida traz 2 a 6 unidades e ela volta ao mercado no dia seguinte (semente 11: 7 idas em 14 dias, sem o aluguel 6). O aperto de quem paga aluguel é de verdade; o que este teste mede é a
+    /// cadência da casa que tem como comprar, e o aluguel é medido em <c>CareerGaps263Tests</c>.</summary>
+    private static Action<JsonObject> NoRent => root => root.Remove("Tenancies");
+
     private static Measure Run(ulong seed, int days, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, edit);
@@ -68,9 +73,7 @@ public class Groceries298Tests
     [InlineData(280UL)]
     public void In_fourteen_days_every_house_shops_one_to_three_times_a_week_and_never_runs_out_of_food(ulong seed)
     {
-        // Mede as compras, não a roupa: sem os gatilhos da lavagem do agasalho sujo (#359). Na semente 11 eles mudam a hora de uma
-        // lavagem e a casa 3 troca uma compra grande por dois reforços (7 idas contra 6), com as mesmas 17 lavagens — efeito borboleta.
-        var m = Run(seed, 14, Coat359Tests.WithoutCoatWashTriggers);
+        var m = Run(seed, 14, NoRent);
         var world = m.World;
         foreach (var h in world.Households)
         {
@@ -148,15 +151,32 @@ public class Groceries298Tests
     }
 
     /// <summary>Com a compra do mercado a casa junta mais devagar para a meta grande (a cama de 140); a estante de 20, desejada com a diversão baixa, esperava a cama e o desejo do dia se perdia
-    /// (semente 11: o sorteio acertou num dos 5 dias de diversão baixa e a carteira de 298 não passava de reserva 178 + cama 140 + estante 20). Com <c>smallShare</c> a compra pequena sai do que passa da reserva.</summary>
+    /// (semente 11: o sorteio acertou num dos 5 dias de diversão baixa e a carteira de 298 não passava de reserva 178 + cama 140 + estante 20). Com <c>smallShare</c> a compra pequena sai do que passa da reserva.
+    /// Por construção (#355): toda casa já guarda para a cama boa desde o primeiro dia, e a cama custa nesta medida mais do que qualquer casa junta em 14 dias. Antes a medida dependia de a casa 1 começar a
+    /// guardar dias depois; com a revisão dos desejos na volta do turno (#263), Seu Joaquim e Seu Tomás compram a estante no dia 0, antes de guardar para meta nenhuma, e o controle deixava de isolar o
+    /// <c>smallShare</c>. Agora a meta grande existe antes do desejo pequeno em todas as casas, e só o <c>smallShare</c> separa os dois braços.</summary>
     [Fact]
     public void A_small_wish_does_not_wait_for_the_big_saving_goal()
     {
+        const long BigBed = 1400; // fora do alcance de qualquer carteira do sandbox em 14 dias: a meta grande segue guardada a medida inteira
         static bool Shelf(Action<JsonObject>? more)
         {
-            var run = Couple(body: false, 7, 11, root => { Wardrobe316Tests.NoClothes(root); more?.Invoke(root); });
-            Live(run, 14, _ => { });
+            var run = Couple(body: false, 7, 11, root =>
+            {
+                Wardrobe316Tests.NoClothes(root);
+                var home = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-build.json")))!["Home"]!.DeepClone();
+                home["items"]!.AsArray().Single(i => i!["object"]!.ToString() == "bed-deluxe")!["price"] = BigBed;
+                root["Home"] = home;
+                more?.Invoke(root);
+            });
             var w = run.World;
+            long day = w.CurrentDate.TotalMilliseconds / (w.Calendar.HoursPerDay * (long)WorldMillis.PerHour);
+            var ledger = w.CareersLedger();
+            foreach (var household in w.Npcs.Where(n => n.IsAlive && n.Household is not null).Select(n => n.Household!.Value.Value).Distinct())
+                ledger.SetSaving(household, "better-bed", BigBed, day); // a casa já guarda para a cama boa antes de qualquer desejo pequeno
+            w.CareersChanged();
+            Live(run, 14, _ => { });
+            Assert.All(w.Npcs.Where(n => n.IsAlive && n.Household is not null).Select(n => n.Household!.Value.Value).Distinct(), h => Assert.Equal("better-bed", ledger.SavingOf(h)?.Goal)); // a meta grande durou a medida inteira
             return w.Buildings.Any(b => HomeFurniture.Of(b, w.ObjectCatalog!).Any(p => p.Id == "bookshelf"));
         }
 

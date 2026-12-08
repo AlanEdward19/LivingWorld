@@ -568,6 +568,9 @@
       "Prices": {}
     }
   ],
+  "Tenancies": [
+    { "Tenant": "Helena", "Landlord": "Seu Joaquim" }
+  ],
   "CareerStart": [
     { "Member": "Rafael", "Career": "escritorio", "Level": 0, "Employer": 1 },
     { "Member": "Marcos", "Career": "vigia", "Level": 0, "Employer": 1 },
@@ -647,6 +650,13 @@
       "wardrobe",
       "washer"
     ]
+  },
+  "FurnishingsLeftOut": {
+    "-1": {
+      "bathtub": "a casa do casal começa com chuveiro (o banho de todo dia); a banheira é compra da loja (Home.items, 45) e nenhuma meta do casal a pede",
+      "bookshelf": "a estante é compra das metas (goals: bookshelf) quando a diversão anda baixa e sobra dinheiro depois das contas",
+      "computer": "o computador é compra das metas (goals: computer) de quem é ambicioso e tem dinheiro guardado"
+    }
   },
   "Rooms": {
     "kinds": [

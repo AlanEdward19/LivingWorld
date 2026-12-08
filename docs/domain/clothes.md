@@ -54,6 +54,8 @@ Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a
 - **Na loja** (`shop.store`): sai pela porta (fora do mapa, como a ida ao remédio da #321), chega pela
   caminhada, fica `stayMin`, compra no balcão (carteira → caixa, um item do estoque) e volta. Só sai com a
   loja aberta na chegada, sem turno antes da volta (+ `slackMin`) e sem a refeição da casa para começar.
+  Sem dinheiro acima da reserva nem sai; a ida que volta sem comprar conta como a do dia (`LastBuyDay`): antes a
+  aposentada sem dinheiro ia e voltava 25 a 27 vezes por dia e não parava em casa para lavar (#295, `ReadyMeal295Tests`).
 - **Pela internet** (`shop.online`): paga a peça e o frete `fee` de casa; a peça chega `deliveryHours`
   depois e entra no guarda-roupa de quem precisava (`Wardrobe.Deliver`).
 - Qual: o sorteio do dia (`OneShot`) contra `online.chance`; quem sorteou a loja e não tem como ir hoje

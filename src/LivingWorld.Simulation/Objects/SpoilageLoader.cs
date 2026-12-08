@@ -36,7 +36,9 @@ public static class SpoilageLoader
 
             double seed = 0;
             if (it["seedPerMember"] is { } sn && (!Number(sn, out seed) || seed is < 0 or > 1000)) return Fail($"{at}.seedPerMember: unidades de 0 a 1000");
-            items.Add(new SpoilItem((int)res, name, share, life, (int)seed));
+            double ready = 0; // #295: a refeição pronta vai antes da crua
+            if (it["ready"] is { } rn && (!Number(rn, out ready) || ready is < 1 or > 10)) return Fail($"{at}.ready: peso de 1 a 10 do que gasta este alimento bom na escolha do que comer");
+            items.Add(new SpoilItem((int)res, name, share, life, (int)seed, ready));
         }
 
         var storage = new List<SpoilStorage>();

@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Objects;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
@@ -9,15 +11,31 @@ namespace LivingWorld.Tests.Unit.Cities;
 public class HouseUses300Tests
 {
     /// <summary>Os usos vistos em 14 dias (amostra a cada passo do laço, só o uso em curso), quantos goles na pia (cada copo é uma tarefa do corpo com seu início) e quantas vezes o banho de banheira foi por vontade.
-    /// Também diz que móveis de lazer as casas tiveram (o computador e a estante vêm das compras do plano).</summary>
-    private static (HashSet<string> Uses, int Drinks, HashSet<string> Owned, int AutoBaths) Measure(ulong seed, Action<JsonObject>? edit = null)
+    /// Também diz que móveis de lazer as casas tiveram (o computador e a estante vêm das compras do plano).
+    /// <paramref name="badDays"/>: o casal briga (três vezes) nas três primeiras noites em que os dois estão em casa depois do turno dele: o dia ruim vem por construção, não do acaso do humor do mundo.</summary>
+    private static (HashSet<string> Uses, int Drinks, HashSet<string> Owned, int AutoBaths) Measure(ulong seed, Action<JsonObject>? edit = null, bool badDays = false)
     {
         var run = Couple(body: false, 7, seed, edit);
         var uses = new HashSet<string>();
         var drinks = new HashSet<(long, long)>();
         var autoBaths = new HashSet<(long, long)>();
+        var argue = run.World.ObjectCatalog!.Social!.Find("argue")!;
+        long start = run.World.CurrentDate.TotalMilliseconds;
+        var fought = new HashSet<long>();
+        bool worked = false;
         Live(run, 14, w =>
         {
+            if (badDays)
+            {
+                long now = w.CurrentDate.TotalMilliseconds;
+                if (run.Rafael.CurrentAction == ActionType.Work) worked = true;
+                else if (worked && fought.Count < 3 && CriticalNeeds.AtHomeNow(w, run.Rafael) && CriticalNeeds.AtHomeNow(w, run.Marina) && fought.Add((now - start) / (24 * WorldMillis.PerHour)))
+                {
+                    worked = false;
+                    for (int i = 0; i < 3; i++) MoodMechanic.OnSocial(w, argue, run.Marina, run.Rafael, accepted: true, now);
+                }
+            }
+
             foreach (var n in w.Npcs)
             {
                 if (!n.IsAlive || n.ExtraNeeds is null || n.BodyTask is not { Use: { } use, Doing: true } task) continue;
@@ -73,8 +91,10 @@ public class HouseUses300Tests
             furnished[shower] = "bathtub";
         }
 
-        var with = Measure(275, Tub);
-        var without = Measure(275, root =>
+        // Por construção: o casal tem três noites ruins (briga ao chegar do turno). Com a conversa da mesma casa (#336) e a cidade viva (#347), o humor de quem tem a banheira quase não cai abaixo de 65
+        // sozinho na semente 275 (Dona Lúcia: 4560 → 2030 min em 14 dias), e o banho de vontade passou a depender do acaso; o teste mede o passatempo do dia ruim, não o acaso do humor.
+        var with = Measure(275, Tub, badDays: true);
+        var without = Measure(275, badDays: true, edit: root =>
         {
             Tub(root);
             var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
