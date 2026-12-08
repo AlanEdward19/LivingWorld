@@ -41,9 +41,9 @@ builder.Services.ConfigureHttpJsonOptions(o => LivingWorld.Api.Realtime.WireMill
 // Testes continuam isolados em memória quando não configuram conexão. O app iniciado por
 // run.cmd injeta um SQLite em disco, portanto o último mundo sobrevive ao restart da API.
 var worldConnectionString = builder.Configuration.GetConnectionString("World") ?? "Data Source=:memory:";
-var worldDbConnection = new Microsoft.Data.Sqlite.SqliteConnection(worldConnectionString);
-worldDbConnection.Open();
-var worldDbOptions = new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(worldDbConnection).Options;
+// #326 (ADR-0061): cada contexto abre a sua conexão (WAL no arquivo); nunca uma SqliteConnection dividida entre requisições.
+var worldDatabase = WorldDatabase.Open(worldConnectionString);
+var worldDbOptions = worldDatabase.Options;
 using (var migrationContext = new WorldDbContext(worldDbOptions))
     migrationContext.Database.Migrate();
 
@@ -153,7 +153,7 @@ builder.Services.AddSingleton<TickLoopService>();
 if (builder.Configuration["TICK_LOOP_ENABLED"] == "true")
     builder.Services.AddHostedService(sp => sp.GetRequiredService<TickLoopService>());
 
-builder.Services.AddDbContext<WorldDbContext>(o => o.UseSqlite(worldDbConnection));
+builder.Services.AddDbContext<WorldDbContext>(worldDatabase.Configure);
 builder.Services.AddScoped<IPeriodTemplateRepository, SqlitePeriodTemplateRepository>();
 builder.Services.AddScoped<AdminAuditStore>();
 
@@ -291,7 +291,7 @@ app.Lifetime.ApplicationStopped.Register(() =>
 {
     lock (savedWorlds.Gate) savedWorlds.Save(worldHost.Current);
 });
-app.Lifetime.ApplicationStopped.Register(worldDbConnection.Dispose);
+app.Lifetime.ApplicationStopped.Register(worldDatabase.Dispose);
 app.Run();
 
 namespace LivingWorld.Api

@@ -15,7 +15,8 @@ sistemas rodam ao cruzar a fronteira do calendário. Regras, save, contrato v2 e
 
 O calendário é dado do cenário (quantos meses no ano, dias no mês, horas no dia). Um
 cenário pode ter 12 meses de 30 dias; outro, 8 meses de 40. Nada no motor assume o
-calendário gregoriano.
+calendário gregoriano. Com planeta declarado (#309), o calendário sai da astronomia: horas = dia solar, meses = lunações
+no ano ([planet-astronomy.md](planet-astronomy.md)).
 
 ## Escala de ticks
 

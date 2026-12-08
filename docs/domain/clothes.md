@@ -17,7 +17,7 @@ O uso `dress` do guarda-roupa (4 min, `ObjectUsage`). O motivo de agora (`Wardro
 dormindo ou na hora de deitar → pijama; no turno e nos `shiftLeadMin` antes de sair → a roupa do
 cargo (`careers`: o vigia de uniforme, que o empregador dá: `issued`); frio (`ApparentC` < `coldBelowC`,
 só tira acima de `coldBelowC + coldMarginC`) → agasalho; na visita ao vizinho e na ida à loja → `out`
-(a roupa de sair, vestida na porta: `Wardrobe.Outing`); senão a de casa. Depois do banho (`freshAfter`)
+(a roupa de sair, vestida na porta: `Wardrobe.Outing`, com o frio da soleira de casa); senão a de casa. Depois do banho (`freshAfter`)
 a troca entra na frente da fila. Chegou em casa na chuva (`CareerWork.EnterHome`) → a roupa molhada pede
 troca e a peça tirada vai secar. Falta o tipo → `fallback` (um substituto aceito não é trocado por outro).
 A troca é por vontade: a campainha, a conversa e o comando do jogador a interrompem. Saindo para o turno

@@ -5,8 +5,8 @@ dá saída 0/1 estável para os eval gates.
 
 | Script | Faz | Flags |
 |---|---|---|
-| `test.sh` | `dotnet test` Release, Unit sem `Category=Scenario` (~1 min) | `--watch`, `--filter <padrão>`, `--scenarios`, `--all`, `--project integration\|longrunning`, `--heavy`, `--no-build` |
-| `lint.sh` | `dotnet format` | `--fix` (aplica) |
+| `test.sh` | `dotnet test` Release, Unit sem `Category=Scenario` (~2 min em 4 núcleos); `--fast` tira também os `Speed=Slow` (~1 min, laço do dia a dia) | `--fast`, `--watch`, `--filter <padrão>`, `--scenarios`, `--all`, `--project integration\|longrunning`, `--heavy`, `--no-build` |
+| `lint.sh` | `dotnet format` (whitespace + style) só nos `.cs` mudados desde a base da branch (`LW_LINT_BASE`, padrão `origin/feat/gameplay-aaa`); em CI ou sem base, a solution inteira | `--full` (solution inteira), `--fix` (aplica) |
 | `build.sh` | `dotnet build -c Release -warnaserror` (sem web) | — |
 | `check-docs.sh` | Falha se algum `.md` passar de 100 linhas | — |
 | `close-issues-from-pr.sh` | Fecha as issues citadas (`Closes #N, #M`) no corpo de um PR; o workflow `close-issues.yml` o chama ao mergear em `main` (o GitHub não fecha sozinho listas como `Closes #1, #2`) | `--list` (só imprime os números) |
@@ -17,11 +17,12 @@ dá saída 0/1 estável para os eval gates.
 | `demography-report.sh` | Demografia de época (AD-130): N seeds × A anos de `ScenarioRunner.Create`; natalidade, mortalidade, 1q0, e0, TFR, intervalo entre partos, razão de sexo e nascimentos por mês; não é gate | `[seed-inicial] [seeds] [anos] [aquecimento]` |
 | `civ-report.sh` | Observatório de civilização (#112): N seeds × X anos em paralelo, sem persistência, série anual em JSON (`docs/domain/civilization-observatory.md`) | `[cenário] [seed-inicial] [seeds] [anos] [saída]` |
 | `refresh-world-hashes.sh` | Regrava explicitamente goldens e pins após mudança de comportamento registrada em AD/ADR | — |
-| `verify.sh` | **Gate**: check-docs + build (uma vez) + lint e test rápido em paralelo; `--full` roda Unit, Integration e LongRunning em paralelo (logs por suíte) e os testes `Category=Timing` (tempo de relógio) sozinhos no fim | `--full`, `--nightly` (+ Heavy) |
+| `verify.sh` | **Gate**: check-docs + build (uma vez) + lint da branch e Unit do gate em paralelo; `--full` roda Unit, Integration e LongRunning em paralelo (logs por suíte) e os testes `Category=Timing` (tempo de relógio) sozinhos no fim | `--full`, `--nightly` (+ Heavy) |
 
 Rode via `bash scripts/<x>.sh` (Git Bash no Windows).
 Cenários pesados ficam fora do gate: `bash scripts/test.sh --scenarios` (Unit) ou `--project longrunning`.
-Teste novo que passe de ~5 s ganha `[Trait("Category", "Scenario")]`.
+Teste novo que passe de ~5 s ganha `[Trait("Category", "Scenario")]`; o que fica no gate e passa de ~2 s ganha
+`[Trait("Speed", "Slow")]` (começa primeiro e sai do `--fast`; tempos em `docs/harness-speed.md`).
 `--project longrunning` (100 anos, golden hashes, escala): ~12 min, ver STATE.md para as falhas conhecidas.
 
 Comando novo que você repetiria → vira script aqui.

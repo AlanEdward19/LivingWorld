@@ -158,6 +158,7 @@ public class PlayerOrdersTests
         Assert.Equal(child.Id.Value, npc.Captive!.LastObjectionTarget);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void The_weight_comes_from_what_the_order_does_to_bonds_and_values_not_from_the_name_of_the_action()
     {

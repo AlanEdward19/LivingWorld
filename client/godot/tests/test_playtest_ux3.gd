@@ -9,6 +9,9 @@ const InteriorCamera := preload("res://Scenes/interior_camera.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const App := preload("res://Scenes/app.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
+const Fx := preload("res://tests/fixtures.gd")
 
 const JOB := {"career": "escritorio", "careerName": "Escritório", "title": "Auxiliar administrativo", "levelIndex": 0, "levels": 3, "wagePerHour": 9,
 	"startHour": 9, "hours": 8, "days": [0, 1, 2, 3, 4], "score": 78, "shifts": 3, "earned": 216, "good": 2, "promoteAfter": 3, "promoteAt": 65.0, "demoteBelow": 35.0,
@@ -132,3 +135,41 @@ func test_each_person_gets_the_hat_of_the_outfit_the_engine_gave_not_the_one_of_
 	eq(NpcActor.new().hat_for("straw"), "straw", "sem traje do motor, vale o do ofício")
 	marina.free()
 	rafael.free()
+
+
+## O app de verdade com um corpo encarnado na rua (o mundo do teste não tem casa): o mesmo arranjo de test_player.gd.
+func _app_on_the_street() -> Node:
+	var transport := FakeTransport.new()
+	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
+	transport.on("GET /visual/catalog/actions", {"status": 200, "body": [{"actionType": 5, "label": "Ficar parado"}]})
+	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 5 * 3600000, "tickDeltaMs": 3600000, "year": 0}})
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
+		"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")})
+	transport.on("GET /npcs/7", Fx.npc_inspect([]))
+	var app := App.new()
+	app.player_id = "p-1"
+	tree.root.add_child(app)
+	await app.start(transport, false)
+	var node := NpcActor.new()
+	node.setup(7, Vector2i(1, 1), 0, app.labels)
+	app.add_child(node)
+	app.world_view.npc_nodes[7] = node
+	await app.select_npc(7)
+	await app.incarnate(7)
+	await tree.process_frame
+	return app
+
+
+## #267 (3º teste): o B fora de casa não fazia nada; agora não abre o modo comprar e diz por quê.
+func test_b_outside_the_house_does_not_open_the_buy_mode_and_tells_the_player_why() -> void:
+	var app: Node = await _app_on_the_street()
+	check(app.player_hud.is_active and not app.stage.active, "o corpo está encarnado e na rua (sem casa em cena)")
+	var key := InputEventKey.new()
+	key.keycode = KEY_B
+	key.pressed = true
+	app.player_hud._unhandled_input(key)
+	await tree.process_frame
+	check(not app.buy_mode.is_open, "fora de casa o modo comprar não abre")
+	check(app.toasts.visible_texts().any(func(t): return String(t).begins_with("Entre em casa para arrumar")), "o aviso diz que é só dentro de casa: %s" % [app.toasts.visible_texts()])
+	app.queue_free()

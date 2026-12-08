@@ -114,6 +114,58 @@ public class Round9Tests
         Assert.True(Need(world, marina, "bladder") > 60);
     }
 
+    /// <summary>A bexiga cruza o nível de interromper (<c>interrupt.below</c>, 12) em <paramref name="minutes"/> minutos de mundo, pela queda da própria pessoa.</summary>
+    private static void BladderCrossesIn(WorldState world, Npc npc, double minutes) =>
+        SetNeed(world, npc, "bladder", 12 + npc.ExtraNeeds!["bladder"].DecayRatePerHour * minutes / 60.0);
+
+    [Fact]
+    public void Cooking_gives_way_to_a_critical_bladder_and_the_cooking_comes_back_after()
+    {
+        // #273 (8º teste): "cozinhar 2 a 3 h sem parar com a bexiga caindo a 0": o fogão não atende a bexiga, então ela interrompe o preparo, o corpo vai ao vaso e volta a cozinhar (resume)
+        var (world, clock, _, marina, _) = Playing();
+        var stove = PieceOf(world, marina, "stove");
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        BladderCrossesIn(world, marina, 3);
+        var cooking = ObjectUsage.Begin(world, ctx, marina, stove.Building, stove.Piece, "cook");
+        Assert.True(cooking.IsSuccess, cooking.Error);
+        bool toilet = false, cookedAgain = false;
+        long stop = Now(world) + WorldMillis.PerHour;
+        while (Now(world) < stop)
+        {
+            clock.Tick(world, Fine);
+            if (marina.BodyTask is { Use: "toilet" }) toilet = true;
+            else if (toilet && marina.BodyTask is { Use: "cook" }) cookedAgain = true;
+        }
+
+        Assert.True(toilet, "interrompeu o preparo e foi ao vaso");
+        Assert.Contains(world.Careers!.Notices, n => n.Npc == marina.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains("interrompeu"));
+        Assert.True(cookedAgain, "voltou ao fogão depois (resume)");
+    }
+
+    [Fact]
+    public void A_social_interaction_gives_way_to_a_critical_bladder()
+    {
+        // #273: a interação do catálogo em curso (a tarefa "social" do corpo) também cede: o corpo larga o outro e vai ao vaso
+        var (world, clock, _, marina, rafael) = Playing();
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        var begun = SocialInteractions.Start(world, ctx, rafael, marina, "chat"); // quem o jogador conduz aceita
+        Assert.True(begun.IsSuccess && begun.Value!.Accepted, begun.Error ?? begun.Value?.Note);
+        while (marina.BodyTask is { Action: SocialInteractions.Action, Doing: false }) clock.Tick(world, Fine);
+        Assert.True(marina.BodyTask is { Action: SocialInteractions.Action }, "a conversa começou");
+        BladderCrossesIn(world, marina, 0.1);
+        bool toilet = false;
+        long stop = Now(world) + 30 * 60_000;
+        while (Now(world) < stop && !toilet)
+        {
+            clock.Tick(world, Fine);
+            toilet = marina.BodyTask is { Use: "toilet" };
+        }
+
+        Assert.True(toilet, "largou a conversa e foi ao vaso");
+        string label = CriticalNeeds.RulesOf(world)!.Interrupt!.Labels!["Socialize"];
+        Assert.Contains(world.Careers!.Notices, n => n.Npc == marina.Id.Value && n.Kind == CriticalNeeds.AutoKind && n.Text.Contains($"interrompeu {label}"));
+    }
+
     [Fact]
     public void A_player_order_is_not_interrupted_when_free_will_is_off()
     {
