@@ -32,7 +32,7 @@ no livre-arbítrio (sem o bloco, uma peça por vez, como no #359):
 - **No destino fechado** (o empregador, a loja fora do mapa) fica no cabide: `OverSinceMs = -1`, não suja até a volta.
 - **Em casa** (`Wardrobe.AtHome`, a cada despertar em casa): a casa abriga `indoorC`; com a sensação + `indoorC`
   abaixo da linha veste, acima de `coldBelowC + coldMarginC` pendura na porta (o guarda-roupa; o cesto a partir de
-  `hamperAt`). De pijama o agasalho fica pendurado. Fora de casa fica no corpo (não há onde pendurar nem buscar).
+  `hamperAt`). De pijama o agasalho fica pendurado. Fora de casa fica no corpo (não há onde pendurar nem buscar); de saída (`Work`/`Travel`, #357) a casa amena não tira o que a porta pôs.
 - **Chuva** (`CameHome`): molha primeiro o agasalho, que vai secar; a roupa de baixo fica seca (sem camadas, ela molha).
 - **Calor somado**: `chill` e a noite ao relento (`BestWarmthC`: a melhor de baixo + a melhor de cima) somam o
   `warmthC` das duas. Soma, não o máximo: o isolamento de roupas sobrepostas é aditivo (o clo de cada peça soma, como

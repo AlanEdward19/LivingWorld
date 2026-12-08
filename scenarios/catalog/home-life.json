@@ -1698,7 +1698,7 @@
     {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
     {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
-    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
+    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []}
    ]
   },
   "habits": [

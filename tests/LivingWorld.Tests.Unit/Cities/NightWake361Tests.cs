@@ -95,15 +95,17 @@ public class NightWake361Tests(ITestOutputHelper output)
     /// <summary>O controle da TV a dois: o convite sem <c>joins</c> (quem descansa no sofá numa sessão própria não é chamado).</summary>
     private static void NoSofaJoin(JsonObject root)
     {
-        var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();
+        var social = root["Social"]?.DeepClone() ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();
         foreach (var i in social["interactions"]!.AsArray().Where(i => i!["id"]!.ToString() == "tv-together")) i!["joint"]!.AsObject().Remove("joins");
         root["Social"] = social;
     }
 
     /// <summary>As sessões de TV a dois (o uso conjunto começado) e as horas em que os dois estão em casa e acordados, um vendo TV sozinho e o outro descansando sozinho no sofá (amostras de 10 min).</summary>
+    /// <remarks>Por construção (#357, AD-307), os dois braços sem a companhia de quem mora só (o <c>lonely</c> da visita e a conversa no posto): o vizinho que agora visita à noite tira o casal do sofá e mexe
+    /// no braço de controle (sem <c>joins</c>, 317 → 260 lado a lado na semente 275), o que não é o mecanismo medido aqui; com ele, nas sementes 11/277/279/280 o convite segue reduzindo o lado a lado.</remarks>
     private static (int Together, int SideBySide) Sofa(ulong seed, Action<JsonObject>? edit)
     {
-        var run = Couple(body: false, 7, seed, edit);
+        var run = Couple(body: false, 7, seed, root => { LonelyCompany357Tests.WithoutLonelyCompany(root); edit?.Invoke(root); });
         var seen = new HashSet<(long, long)>();
         int together = 0, side = 0;
         long last = -1;

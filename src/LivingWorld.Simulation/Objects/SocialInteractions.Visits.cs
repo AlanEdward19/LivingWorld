@@ -45,6 +45,18 @@ public static partial class SocialInteractions
         b.MarkContact(hours);
     }
 
+    /// <summary>#357: o contato de uma conversa curta (a do balcão, a do colega na pausa): o laço do par existe e marca o contato, sem virar a última interação do par (não é ter "visto" o vizinho, a régua da visita).</summary>
+    internal static void NoteContact(WorldState world, Npc a, Npc b, long nowMs)
+    {
+        long hours = nowMs / LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        Ensure(world, a, b, hours).MarkContact(hours);
+        Ensure(world, b, a, hours).MarkContact(hours);
+    }
+
+    /// <summary>#357: há quantas horas o par teve contato (qualquer um), ou <see cref="long.MaxValue"/> sem laço registrado.</summary>
+    internal static long HoursSinceContact(WorldState world, Npc a, Npc b, long nowMs) =>
+        world.Relationships.TryGetValue(new RelationshipKey(a.Id, b.Id), out var rel) ? nowMs / LivingWorld.Domain.Shared.WorldMillis.PerHour - rel.LastContactTick : long.MaxValue;
+
     /// <summary>Playtest 11: a célula local livre mais perto de <paramref name="partner"/> (que usa um móvel) para quem chega conversar: dentro da planta, piso de andar, sem a pegada de nenhuma peça, sem ninguém e
     /// (a vizinha) com passo válido pelas paredes; vizinhas em ordem fixa, primeiro o anel 1, depois o 2. Nulo se não há lugar.</summary>
     private static CellCoord? SideCell(WorldState world, Npc npc, Npc partner, InteriorOccupancy inside)

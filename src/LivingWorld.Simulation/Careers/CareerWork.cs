@@ -490,6 +490,7 @@ public static class CareerWork
             {
                 long at = job.ArriveMs + (long)(pause.AfterHours * WorldMillis.PerHour);
                 if (at <= from && job.AwayAppliedMs > 0 || at > to) continue;
+                WorkTalk.AtBreak(world, npc, job, at, nowMs); // #357: na pausa, o colega do mesmo posto
                 foreach (var gain in pause.Gains)
                 {
                     HomeLife.Add(world, npc, gain.Need, gain.Amount, nowMs);

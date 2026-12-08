@@ -174,6 +174,21 @@ public class Layers361Tests
         }
     }
 
+    /// <summary>#357 (AD-307): quem já saiu para o turno (a porta pôs o agasalho) e ainda dá o último passo dentro de casa não o pendura na casa amena: antes ia ao posto na rua sem ele (semente 279, o
+    /// comerciante: 48 amostras no frio sem agasalho no posto em 14 dias). Controle: à toa em casa, o mesmo agasalho vai para a porta.</summary>
+    [Fact]
+    public void Who_is_already_leaving_for_the_shift_keeps_the_coat_the_door_put_on()
+    {
+        foreach (var action in new[] { ActionType.Work, ActionType.Travel, ActionType.Idle })
+        {
+            var run = Couple(body: false, 7, 275, Edit(c => c["moments"]!["indoorC"] = 30)); // a casa abriga muito: dentro está ameno
+            Wear(run, run.Rafael, "work", coatDirt: 0.1);
+            run.Rafael.SetCurrentActionAtMs(action, Now(run));
+            Wardrobe.AtHome(run.World, run.Rafael, Now(run));
+            Assert.Equal(action == ActionType.Idle ? null : "cold", run.Rafael.Wardrobe!.OverGarment?.Kind);
+        }
+    }
+
     [Fact]
     public void The_pajamas_hang_the_coat_and_the_interview_reads_the_clothes_beneath_it()
     {
@@ -258,7 +273,7 @@ public class Layers361Tests
         Assert.Equal("work", json["kind"]!.ToString());
     }
 
-    internal sealed record Cold(int Away, int AwayBare, int Post, int PostCold, int Needed, int NeededOut, Coat359Tests.Reach Reach);
+    internal sealed record Cold(int Away, int AwayBare, int Post, int PostCold, int Needed, int NeededOut, int NeededOutAway, Coat359Tests.Reach Reach);
 
     /// <summary>14 dias do sandbox, a cada 10 min, acordados no mapa: fora de casa com frio (a sensação, mais o abrigo de um prédio, abaixo de <c>coldBelowC</c>), quantas vezes sem agasalho; no posto do
     /// bairro, quantas vezes com frio no corpo (<c>chill</c>); com frio onde estão e um agasalho só, quantas vezes ele está fora de alcance (secando ou, sem a peça de cima no dado, no cesto); e as medidas do #359.</summary>
@@ -266,7 +281,7 @@ public class Layers361Tests
     {
         var run = Couple(body: false, 7, seed, edit);
         var rules = Wardrobe.Rules(run.World)!;
-        int away = 0, bare = 0, post = 0, postCold = 0, needed = 0, neededOut = 0;
+        int away = 0, bare = 0, post = 0, postCold = 0, needed = 0, neededOut = 0, neededOutAway = 0;
         long last = -1;
         Live(run, 14, w =>
         {
@@ -286,14 +301,15 @@ public class Layers361Tests
                 var inside = PlayerGround.InsideBuilding(w, n);
                 if (feel + (inside is null ? 0 : rules.Moments.IndoorC) >= rules.Moments.ColdBelowC) continue; // onde está não faz frio (a casa abriga)
                 bool coat = wr.Items.Any(g => g.Place == GarmentPlace.Worn && rules.Find(g.Kind)?.Outer == true);
-                if (HomeLife.HomeOf(w, n) is not { } home || inside != home.Id.Value) { away++; if (!coat) bare++; }
+                bool outside = HomeLife.HomeOf(w, n) is not { } home || inside != home.Id.Value;
+                if (outside) { away++; if (!coat) bare++; }
                 if (wr.Items.Count(g => g.Kind == "cold") != 1) continue;
                 needed++;
                 var only = wr.Items.Single(g => g.Kind == "cold");
-                if (only.Place == GarmentPlace.Drying && only.ReadyMs > now || only.Place == GarmentPlace.Hamper && !rules.Find("cold")!.Outer) neededOut++;
+                if (only.Place == GarmentPlace.Drying && only.ReadyMs > now || only.Place == GarmentPlace.Hamper && !rules.Find("cold")!.Outer) { neededOut++; if (outside) neededOutAway++; }
             }
         });
-        return new Cold(away, bare, post, postCold, needed, neededOut, Coat359Tests.Measure(seed, edit));
+        return new Cold(away, bare, post, postCold, needed, neededOut, neededOutAway, Coat359Tests.Measure(seed, edit));
     }
 
     [Theory]
@@ -312,6 +328,7 @@ public class Layers361Tests
         Assert.True(bare < 0.25 && bare < before / 3, $"fora de casa no frio sem agasalho {bare:P1} com camadas, {before:P1} sem");
         Assert.True(post < 0.1 && post < postBefore / 5, $"frio no posto {post:P1} com camadas, {postBefore:P1} sem");
         Assert.True(layers.NeededOut / (double)layers.Needed < 0.06, $"o agasalho fora de alcance com frio onde a pessoa está {layers.NeededOut} de {layers.Needed}");
+        Assert.True(layers.NeededOutAway == 0, $"fora de casa no frio com o único agasalho secando: {layers.NeededOutAway} de {layers.NeededOut}"); // #357: o que sobra é em casa (o agasalho seca da chuva enquanto o dono está lá); ninguém sai sem ele
         var (r, c) = (layers.Reach, control.Reach);
         Assert.True(r.Washes >= 4, $"lavagens de agasalho {r.Washes} com camadas, {c.Washes} sem"); // o agasalho ainda vai lavar (a régua do #359); menos que sem camadas: pendurado em casa, só suja na rua
         Assert.True(r.MeanDirt < 0.6 && r.Dirty < r.CoatWorn / 10, $"o agasalho vestido com sujeira média {r.MeanDirt:0.00}, sujo de vez {r.Dirty} de {r.CoatWorn}"); // usado mais, não fica imundo

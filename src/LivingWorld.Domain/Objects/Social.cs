@@ -35,7 +35,14 @@ public sealed record SocialRules(
     int AdultYears, double ReachM, int CooldownMin, string InitiateNeed, double InitiateBelow, int CheckEveryMin, int HistoryHours,
     IReadOnlyDictionary<string, string> Texts, double SpouseAffection = 0, double SpouseTrust = 0, double ApproachM = 8,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialAccept? Call = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRules? Visits = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRules? Visits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkTalkRules? Work = null);
+
+/// <summary>#357 (AD-307): a conversa no posto de trabalho como dado (<c>Social.rules.work</c>). Quem trabalha com o corpo no posto (o cargo no local) conversa com o freguês no balcão (a compra do mercado,
+/// da roupa, do remédio: o freguês é <c>actor</c>, quem atende é <c>target</c>) e com o colega do mesmo posto na pausa do turno (quem está na pausa é <c>actor</c>). A chance é <c>Want</c> (os termos da aceitação);
+/// conversa aceita: <c>Effects</c> nos dois e o par registra <c>Interaction</c>. Uma por par a cada <c>CooldownMin</c>. Custo: a conversa no balcão tira <c>PauseMin</c> minutos do tempo trabalhado de quem atende
+/// (a pausa curta; a da pausa do turno já é folga). O turno fora do mapa já traz a companhia dos colegas em <c>awayEffects</c>; esta regra é a do corpo que está no posto.</summary>
+public sealed record WorkTalkRules(string Interaction, int CooldownMin, int PauseMin, SocialAccept Want, SocialEffects Effects);
 
 /// <summary>#272: as visitas de vizinhos como dado (<c>Social.rules.visits</c>). Quem ninguém conduz, em casa, acordado e com <c>Need</c> abaixo de <c>NeedBelow</c>, entre <c>FromHour</c> e <c>ToHour</c>, pode ir à casa de
 /// quem mora a até <c>MaxDistanceM</c> (porta a porta), onde há alguém em casa e a última conversa do par tem mais de <c>CooldownHours</c>: a chance por sondagem é <c>Want</c> (termos como os da aceitação, mais <c>mine.affection|trust</c>, o
