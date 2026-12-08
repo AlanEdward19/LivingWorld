@@ -3,13 +3,17 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Anthropic;
+using Anthropic.Core;
+using Anthropic.Credentials;
+using Anthropic.Exceptions;
 using Anthropic.Models.Messages;
 using LivingWorld.Domain.Llm;
 
 namespace LivingWorld.AI;
 
-/// <summary>#303: configuração do provedor Claude. A chave vem só do ambiente (<c>ANTHROPIC_API_KEY</c>) ou do segredo local do
-/// usuário (user-secrets), nunca do repositório; <see cref="ToString"/> não a mostra.</summary>
+/// <summary>#303: configuração do provedor Claude. #329: o caminho principal é a conta Claude do dono do servidor (perfil OAuth de
+/// <c>ant auth login</c>), sem chave aqui; <see cref="ApiKey"/> é a alternativa, só do ambiente (<c>ANTHROPIC_API_KEY</c>) ou do
+/// segredo local do usuário (user-secrets), nunca do repositório; <see cref="ToString"/> não a mostra.</summary>
 public sealed record AnthropicOptions
 {
     /// <summary>Haiku 5.5: o mais rápido e barato (US$ 0,10/0,50 por milhão de tokens), e uma fala de 1 a 3 frases não pede mais.</summary>
@@ -30,40 +34,103 @@ public sealed record AnthropicOptions
 
 /// <summary>#303: o NPC conversa pela API da Anthropic (SDK oficial, ADR-0056). Transporte puro atrás de <see cref="ILlmProvider"/>:
 /// monta o pedido a partir do <see cref="LlmContext"/> (o que o NPC sabe e sente, lido do motor) e devolve o DTO; quem valida e
-/// aplica é o orquestrador (rules/llm-boundary.md). Falha por sem chave, orçamento, tempo, erro ou resposta fora do contrato vira
-/// <see cref="LlmUnavailableException"/> com o motivo, e a conversa cai nas regras. Prefixo estável (as regras do papel) com
-/// cache; o estado do NPC muda a cada turno e vem depois dele. Nenhum texto de erro remoto nem a chave chega a log ou resposta.</summary>
+/// aplica é o orquestrador (rules/llm-boundary.md). Falha por falta de credencial, credencial recusada, orçamento, tempo, erro ou
+/// resposta fora do contrato vira <see cref="LlmUnavailableException"/> com o motivo, e a conversa cai nas regras. Prefixo estável
+/// (as regras do papel) com cache; o estado do NPC muda a cada turno e vem depois dele. Nenhum texto de erro remoto nem a
+/// credencial chega a log ou resposta.
+/// #329: a credencial é a conta Claude do dono do servidor (<c>ant auth login</c>, perfil OAuth do Console), lida pela cadeia
+/// padrão do SDK; uma chave configurada (<see cref="AnthropicOptions.ApiKey"/>) ainda vale como alternativa. O cliente nasce na
+/// primeira conversa com credencial e é refeito depois de um 401, então ligar a conta não pede reiniciar o servidor.</summary>
 public sealed class AnthropicLlmProvider : ILlmProvider
 {
     public const string ProviderName = "claude";
+    public const string LoginHint = "no computador do servidor, rode `ant auth login`";
 
     private readonly AnthropicOptions _options;
     private readonly LlmTokenBudget _budget;
     private readonly Action<string> _log;
-    private readonly AnthropicClient? _client;
+    private readonly HttpClient _http;
+    private readonly ILlmCredentialSource _credentials;
+    private readonly object _clientGate = new();
+    private AnthropicClient? _client;
+    private int _lastFallback; // LlmFallbackReason; lido pelo estado (/llm/status) de outra thread
+    private long? _expiredStamp; // a data do perfil quando a API o recusou (sob _clientGate)
 
-    public AnthropicLlmProvider(AnthropicOptions options, HttpClient? httpClient = null, LlmTokenBudget? budget = null, Action<string>? log = null)
+    public AnthropicLlmProvider(AnthropicOptions options, HttpClient? httpClient = null, LlmTokenBudget? budget = null, Action<string>? log = null,
+        ILlmCredentialSource? credentials = null)
     {
         _options = options;
         _budget = budget ?? new LlmTokenBudget(options.MaxTokensPerSession, options.MaxTokensPerDay);
         _log = log ?? (_ => { });
-        if (string.IsNullOrWhiteSpace(options.ApiKey)) return;
-        _client = new AnthropicClient
-        {
-            ApiKey = options.ApiKey,
-            BaseUrl = options.BaseUrl, // explícito: nunca herda ANTHROPIC_BASE_URL de outra ferramenta
-            MaxRetries = 0, // o jogador espera: falhou, cai nas regras na hora
-            Timeout = options.Timeout,
-            HttpClient = httpClient ?? new HttpClient(EgressGuard.Handler()),
-        };
+        _http = httpClient ?? new HttpClient(EgressGuard.Handler());
+        _credentials = credentials ?? new SdkCredentialSource(options.BaseUrl);
     }
 
     public LlmTokenBudget Budget => _budget;
 
+    public AnthropicOptions Options => _options;
+
+    /// <summary>O motivo da última reserva (<see cref="LlmFallbackReason.None"/> se a última conversa foi pelo Claude).</summary>
+    public LlmFallbackReason LastFallback => (LlmFallbackReason)Volatile.Read(ref _lastFallback);
+
+    /// <summary>A credencial que o servidor usaria agora (sem rede e sem o segredo): a chave configurada vence, senão a cadeia do SDK.</summary>
+    public LlmCredentialInfo Credential =>
+        string.IsNullOrWhiteSpace(_options.ApiKey) ? _credentials.Describe() : new LlmCredentialInfo(LlmCredentialKind.ApiKey);
+
+    /// <summary>A credencial <paramref name="current"/> é a mesma que a API recusou da última vez (nenhum <c>ant auth login</c> desde então).</summary>
+    public bool IsExpired(LlmCredentialInfo current)
+    {
+        if (LastFallback != LlmFallbackReason.AuthExpired) return false;
+        lock (_clientGate) return current.Stamp == _expiredStamp;
+    }
+
     public async Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default)
     {
-        if (_client is null)
-            throw new LlmUnavailableException(LlmFallbackReason.NoKey, "sem chave da Anthropic (ANTHROPIC_API_KEY)");
+        try
+        {
+            var response = await RespondAsync(context, cancellationToken);
+            Volatile.Write(ref _lastFallback, (int)LlmFallbackReason.None);
+            return response;
+        }
+        catch (LlmUnavailableException unavailable)
+        {
+            Volatile.Write(ref _lastFallback, (int)unavailable.Reason);
+            throw;
+        }
+    }
+
+    private AnthropicClient? Client()
+    {
+        lock (_clientGate)
+        {
+            if (_client is not null) return _client;
+            if (!string.IsNullOrWhiteSpace(_options.ApiKey))
+                return _client = new AnthropicClient
+                {
+                    ApiKey = _options.ApiKey,
+                    BaseUrl = _options.BaseUrl, // explícito: nunca herda ANTHROPIC_BASE_URL de outra ferramenta
+                    MaxRetries = 0, // o jogador espera: falhou, cai nas regras na hora
+                    Timeout = _options.Timeout,
+                    HttpClient = _http,
+                };
+            if (!_credentials.Describe().Resolved) return null;
+            // Sem chave: nenhuma credencial é posta (nem nula, que desligaria a busca) e o SDK resolve sozinho, perfil OAuth incluso.
+            return _client = _credentials.TokenProvider is { } token
+                ? new AnthropicClient(new ClientOptions { Credentials = token, BaseUrl = _options.BaseUrl, MaxRetries = 0, Timeout = _options.Timeout, HttpClient = _http })
+                : new AnthropicClient { BaseUrl = _options.BaseUrl, MaxRetries = 0, Timeout = _options.Timeout, HttpClient = _http };
+        }
+    }
+
+    private void DropClient(AnthropicClient stale)
+    {
+        lock (_clientGate)
+            if (ReferenceEquals(_client, stale)) _client = null; // o próximo pedido relê o perfil (depois de um novo `ant auth login`)
+    }
+
+    private async Task<LlmResponse> RespondAsync(LlmContext context, CancellationToken cancellationToken)
+    {
+        var client = Client() ?? throw new LlmUnavailableException(LlmFallbackReason.NoCredential,
+            "nenhuma conta Claude ligada nem chave no servidor: " + LoginHint);
         if (!_budget.HasRoom(context.SessionId))
             throw new LlmUnavailableException(LlmFallbackReason.Budget, "orçamento de tokens da conversa ou do dia esgotado");
 
@@ -72,7 +139,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         Message message;
         try
         {
-            message = await _client.Messages.Create(request, cancellationToken);
+            message = await client.Messages.Create(request, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -82,6 +149,15 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         {
             _log($"claude: tempo esgotado em {clock.ElapsedMilliseconds} ms");
             throw new LlmUnavailableException(LlmFallbackReason.Timeout, "a LLM não respondeu a tempo");
+        }
+        catch (Exception error) when (error is AnthropicUnauthorizedException || error is WorkloadIdentityException { StatusCode: null or < System.Net.HttpStatusCode.InternalServerError })
+        {
+            // 401, ou o perfil não conseguiu renovar o token (o de renovação também vence): a conta precisa ser ligada de novo.
+            DropClient(client);
+            long? stamp = Credential.Stamp;
+            lock (_clientGate) _expiredStamp = stamp;
+            _log($"claude: credencial recusada ({error.GetType().Name}); {LoginHint}");
+            throw new LlmUnavailableException(LlmFallbackReason.AuthExpired, "a conta Claude do servidor expirou: " + LoginHint);
         }
         catch (Exception error)
         {
