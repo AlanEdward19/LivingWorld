@@ -47,6 +47,8 @@ const MOTIONS := {
 	"switch": {"base": STAND, "recline": -0.22},
 	"fallen": {"base": LIE, "floor": true, "out": true}, # #320: desmaiado no chão onde estava (não é dormir: sem cama, sem "z", largado)
 	"kneel": {"base": KNEEL, "recline": -0.8}, # #320: ajoelhado ao lado de quem caiu, inclinado sobre ele
+	"dress": {"base": STAND, "recline": -0.04}, # #316: trocando de roupa diante do guarda-roupa
+	"vomit": {"base": KNEEL, "recline": -0.95}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado (o lugar e o giro são do dado do uso)
 }
 
 
@@ -215,6 +217,16 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 1, Vector3(0.1, 0.29 + pat, KNEEL_REACH + 0.02), rig_on, w)
 			a._head.rotation.x = 0.35
 			a._head.rotation.y = -0.25
+		"dress": # #316: diante do guarda-roupa: as duas mãos puxam a peça pela cabeça e descem ajeitando o corpo, em ciclo
+			var pull := _cycle(t, 3.2, 0.6)
+			_both(a, Vector3(0, lerpf(0.66, 1.14, pull), lerpf(0.16, 0.08, pull)), lerpf(0.17, 0.09, pull), rig_on, w)
+			a._head.rotation.x = 0.1 - 0.25 * pull
+		"vomit": # #322: ajoelhado diante do vaso, as duas mãos na borda, a cabeça baixa sobre ele dando trancos
+			var heave := maxf(0.0, sin(t * 3.4)) * maxf(0.0, sin(t * 0.9 + 0.6))
+			_hand(a, 0, Vector3(-0.15, 0.46, 0.36), rig_on, w)
+			_hand(a, 1, Vector3(0.15, 0.46, 0.36), rig_on, w)
+			a._head.rotation.x = 0.5 + 0.22 * heave
+			a._body.rotation.x += 0.08 * heave
 		"switch": # estica a mão até o interruptor da luminária e aperta
 			var press := 0.5 + 0.5 * sin(t * 3.2)
 			_hand(a, 1, _at(a, 0.1, 0.8, 0.36) + Vector3(0, 0, 0.02 * press), rig_on, w)

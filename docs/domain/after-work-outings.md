@@ -40,3 +40,8 @@ do motor, só "N na cidade".
 ## Custo e limites
 Uma escolha por despertar de À toa/Conversar (memória do tick, como a de AD-186), sem custo por tick de quem viaja. No passo de hora
 cheia uma viagem custa ao menos um tick, então o número "viajando" nos relatórios por hora é maior que ao vivo (segundos).
+
+**Alocação (#245, AD-287).** O #242 subiu a alocação de 64,2 para 77,1 kB/tick (+20%). Sem mudar decisão nenhuma, ela voltou:
+81.398 → 68.327 B/tick (−16,1%) no `compare-simulation-cost` de 1000 NPCs × 720 ticks (3 rodadas alternadas), com CPU no ruído
+(1,290 → 1,295 µs/NPC-tick). O mesmo mundo sem os passeios alocava ~69,4 kB/tick antes da mudança. O que sobra a mais é trabalho
+real da viagem nova: rotas novas no cache nos primeiros 30 dias, o que se leva na saída e os laços de quem conversa.

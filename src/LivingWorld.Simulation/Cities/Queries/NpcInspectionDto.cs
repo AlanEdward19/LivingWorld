@@ -102,10 +102,12 @@ public sealed record NpcInspectionDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.HomeFreightSheet? Home = null,
     // #271, só acréscimo: o que o motor diz que a pessoa faz ou vai fazer agora (o uso do catálogo, a conversa, o "ir até"), para o balão sobre a cabeça; omitido sem tarefa
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Thought = null,
-    // #320, só acréscimo: os sintomas que a pessoa sente agora (id, nome, intensidade 0–100), na ordem do dado; omitido sem nenhum
+    // #320/#321/#316, só acréscimo: o corpo na ficha — os sintomas sentidos agora, a doença em curso (depois do sintoma, com contágio e atestado) e a roupa vestida; omitidos sem nada disso
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? Symptoms = null,
-    // #321, só acréscimo: a doença que a pessoa já sente (do sintoma em diante; a incubação não aparece); omitida sem doença
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcIllnessDto? Illness = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcIllnessDto? Illness = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.OutfitView? Outfit = null,
+    // #316, só acréscimo: o varal da casa (as peças dos moradores que ainda secam e a hora de cada uma secar); omitido sem nada secando
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DryingView>? Clothesline = null);
 
 /// <summary>#321 na ficha: a doença (id e nome do perfil do dado), desde quando a pessoa a sente, se ainda contagia, se já foi ao posto e até quando vale o atestado (nulo sem atestado).</summary>
 public sealed record NpcIllnessDto(string Profile, string Name, long OnsetMs, bool Contagious, bool SawDoctor, long? SickNoteUntilMs);

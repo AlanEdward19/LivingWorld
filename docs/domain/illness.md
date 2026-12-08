@@ -45,8 +45,9 @@ O ambiente: `OneShot("ill-amb-{npc}-{dia}")`, uma chance por dia e perfil (taxa 
 - Quem está na loja ou no médico está fora do mapa (`CareerWork.IsAway`): o corpo não é desenhado, como no turno.
 - O uso `medicine` da pia ("Tomar remédio", pose `drink`, recuo `eat`) aparece na oferta de usos como qualquer outro.
 - Os sintomas já chegam por `InteriorOccupant.symptoms` (#320). O livro `Illness` vai no snapshot (nulo sem caso).
-- Ficha do NPC: `illness {profile, name, onsetMs, contagious, sawDoctor, sickNoteUntilMs}` do sintoma em diante
-  (incubando não aparece: a pessoa ainda não sabe) e `symptoms` — ver [symptoms.md](symptoms.md).
+- A ficha (`NpcInspection`) traz `illness {profile, name, onsetMs, contagious, sawDoctor, sickNoteUntilMs}` do sintoma até a cura
+  (incubando não aparece: a pessoa ainda não sabe), `symptoms` e `outfit` — ver [symptoms.md](symptoms.md). O cliente mostra
+  ("Doente: gripe · em tratamento · com atestado", "Sente: febre (forte)") e guarda os avisos de saúde no painel O.
 
 ## Números (14 dias, sementes 275/11/280, sem doença introduzida)
 Casos: 2/1/0 (resfriado + enxaqueca, enxaqueca, nenhum); compras de remédio 1/1/0; faltas 0; demissões 0;
