@@ -25,7 +25,7 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 - **A casa do outro só pela campainha** (#286): com `Social.rules.visits` no mundo, a folga (casa do conhecido, AD-186/#242) e o passeio não levam ninguém para dentro da casa de outra família
   (`DoorbellVisits`); antes a pessoa entrava e ficava, usando a pia e a TV de lá (semente 11: 390 min). Quem quer ver o vizinho vai pela visita.
 - **A parede geminada não se atravessa** (#324, AD-274): o passo à toa também não entra na casa de outra família; antes a célula guardada de quem via TV andava pela parede e, na hora cheia, o corpo caía na casa do vizinho.
-- **A hora cheia não levanta ninguém do sofá** (#363, AD-302): a passada horária (`BuildingOccupancySystem`) não tira do prédio quem está no meio do uso de uma peça dele (a TV, a mesa) e o uso ainda corre no próximo passo do mundo; o corpo fica na célula do uso. Quem está em casa sem usar nada, sem dormir e sem trabalhar segue saindo.
+- **A hora cheia não levanta ninguém do sofá** (#363, AD-302): a passada horária (`BuildingOccupancySystem`) não tira do prédio quem está no meio do uso de uma peça dele (a TV, a mesa) e o uso ainda corre no próximo passo do mundo; o corpo fica na célula do uso. Quem está em casa sem usar nada, sem dormir e sem trabalhar segue saindo. Como a TV agora dura, o convite de deitar juntos alcança quem assiste por vontade (`joins` do `cuddle`).
 - Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
 
 ## Intenção persistente (#277, AD-249)
