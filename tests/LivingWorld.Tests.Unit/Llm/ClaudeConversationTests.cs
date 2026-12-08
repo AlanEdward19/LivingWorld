@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Unit.Llm;
 

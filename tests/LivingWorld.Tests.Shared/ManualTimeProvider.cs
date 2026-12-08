@@ -1,10 +1,10 @@
-namespace LivingWorld.Tests.Unit.Llm;
+namespace LivingWorld.Tests.Shared;
 
-/// <summary>#342: relógio que só anda quando o teste manda (<see cref="Advance"/>). Os temporizadores criados por ele (o
+/// <summary>#342 (compartilhado com os testes de integração): relógio que só anda quando o teste manda (<see cref="Advance"/>). Os temporizadores criados por ele (o
 /// <see cref="CancellationTokenSource"/> com <see cref="TimeProvider"/>, o orçamento do orquestrador, o tempo do provedor) disparam
 /// dentro do <see cref="Advance"/>, em ordem, na thread do teste: o corte por tempo vira um fato determinístico, sem relógio de
 /// parede e sem depender da carga da máquina.</summary>
-internal sealed class ManualTimeProvider : TimeProvider
+public sealed class ManualTimeProvider : TimeProvider
 {
     private readonly object _gate = new();
     private readonly List<Timer> _timers = [];

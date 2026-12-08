@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -30,8 +31,12 @@ public class ObservationScopeEndpointsTests : IClassFixture<LivingWorldApiFactor
 
     public ObservationScopeEndpointsTests(LivingWorldApiFactory factory) => _factory = factory;
 
+    /// <summary>Heartbeat de 1 s num relógio manual: o tempo (e a purga periódica, que é temporizador desse relógio) só anda
+    /// no <see cref="ManualTimeProvider.Advance"/> do teste, então a carga da máquina não purga a fonte antes da asserção.</summary>
     private sealed class ShortHeartbeatApiFactory : WebApplicationFactory<Program>
     {
+        public ManualTimeProvider Clock { get; } = new();
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.ConfigureAppConfiguration((_, config) =>
@@ -43,6 +48,8 @@ public class ObservationScopeEndpointsTests : IClassFixture<LivingWorldApiFactor
                     ["Observation:HeartbeatTimeoutSeconds"] = "1",
                 });
             });
+            builder.ConfigureTestServices(services =>
+                services.AddSingleton(new ObservationHeartbeat(Clock, TimeSpan.FromSeconds(1))));
         }
     }
 
@@ -253,7 +260,9 @@ public class ObservationScopeEndpointsTests : IClassFixture<LivingWorldApiFactor
             client, "spectator-a", new ObservationScopeDto("City", cityA.Id.Value.ToString()));
         Assert.True(world.ObservationRegistry.IsObserved(inCityA, world));
 
-        await Task.Delay(1_100);
+        // 1,1 s: a fonte vence, mas a purga periódica (a cada 0,5 s) ainda não passou depois do vencimento; quem a tira é o POST seguinte
+        factory.Clock.Advance(TimeSpan.FromMilliseconds(1_100));
+        Assert.True(world.ObservationRegistry.IsObserved(inCityA, world));
 
         await PostScopeAsync(
             client, "spectator-b", new ObservationScopeDto("City", cityB.Id.Value.ToString()));
@@ -278,10 +287,10 @@ public class ObservationScopeEndpointsTests : IClassFixture<LivingWorldApiFactor
         await PostScopeAsync(client, "spectator-a", new ObservationScopeDto("City", cityA.Id.Value.ToString()));
         Assert.True(world.ObservationRegistry.IsObserved(inCityA, world));
 
-        // heartbeat de 1 s + purga periódica, sem nenhum outro POST: espera até 15 s em vez de uma folga fixa (não depende da carga da máquina)
-        var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (world.ObservationRegistry.IsObserved(inCityA, world) && DateTime.UtcNow < deadline)
-            await Task.Delay(100);
+        // heartbeat de 1 s, sem nenhum outro POST: a purga periódica (0,5 s) do relógio do host tira a fonte vencida
+        factory.Clock.Advance(TimeSpan.FromMilliseconds(1_000));
+        Assert.True(world.ObservationRegistry.IsObserved(inCityA, world)); // no limite (1 s exato) ainda não venceu
+        factory.Clock.Advance(TimeSpan.FromMilliseconds(500));
 
         Assert.False(world.ObservationRegistry.IsObserved(inCityA, world));
     }
