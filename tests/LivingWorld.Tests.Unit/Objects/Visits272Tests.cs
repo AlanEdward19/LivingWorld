@@ -448,13 +448,16 @@ public class Visits272Tests
     public void With_the_shipped_custom_the_dark_only_lowers_the_chance_to_visit_it_does_not_forbid()
     {
         // quantas visitas do mundo começam no escuro, em três dias, com as pessoas à vontade de companhia (a conta é do motor: cada sondagem sorteia pelo RNG do mundo)
-        int NightStarts(Action<JsonObject>? edit)
+        // #358: somadas em duas sementes (272 e 273): a chance baixa do costume dá 0 a 5 visitas por semente em três dias, e uma semente só podia cair em 0 por acaso (a 272 caiu de 2 para 0 quando
+        // quem mora só passou a cozinhar uma porção por refeição; a 273 seguiu em 2; base 2+2 de 11+8 sem o costume, agora 0+2 de 9+9)
+        int NightStarts(Action<JsonObject>? edit) => NightStartsOf(272, edit) + NightStartsOf(273, edit);
+        int NightStartsOf(ulong seed, Action<JsonObject>? edit)
         {
             var (world, clock, _) = Load(root => // #295: o costume do escuro sem a sessão da TV no meio (quem está no programa à noite não chega à procura de companhia: isso é da TV, não do costume)
             {
                 SandboxFixtures.WithoutPastimeSessions(root);
                 if (edit is not null) Social(root, s => edit(s["rules"]!["visits"]!.AsObject()));
-            });
+            }, seed);
             var seen = new HashSet<(long, long)>();
             for (long end = world.CurrentDate.TotalMilliseconds + 3L * 24 * 3_600_000; world.CurrentDate.TotalMilliseconds < end;)
             {

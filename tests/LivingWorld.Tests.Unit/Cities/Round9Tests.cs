@@ -291,33 +291,45 @@ public class Round9Tests
         Assert.Equal(plain * 1.4, deluxe, 3); // o efeito sleep:0.4 do descritor, em dado
     }
 
-    [Fact]
-    public void A_better_stove_from_the_store_cooks_more_meal_from_the_same_food_and_the_cook_prefers_it()
+    /// <summary>#358 (AD-303): o fogão cozinha para quantos comem (<c>Spoilage.items[].perEater</c>, até o que rende). O fogão melhor rende mais refeição com a mesma comida para a casa que come três
+    /// porções (montado: <c>perEater</c> 1,5 no casal); o casal do dado come duas e os dois fogões fazem duas, o profissional com uma crua só (antes fazia a terceira, que envelhecia na geladeira):
+    /// nos dois braços ele rende mais refeição por comida crua que o simples.</summary>
+    [Theory]
+    [InlineData(1.5, 2, 3, 2)]
+    [InlineData(0, 2, 2, 1)]
+    public void A_better_stove_from_the_store_cooks_more_meal_from_the_same_food_and_the_cook_prefers_it(double perEater, int plainMade, int betterMade, long betterRaw)
     {
-        var (world, clock, service, marina, _) = Playing(startHour: 8);
+        var (world, clock, service, marina, _) = Playing(startHour: 8, edit: perEater <= 0 ? null : root =>
+        {
+            var spoilage = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Spoilage"]!.DeepClone();
+            spoilage["items"]!.AsArray().Single(i => (int)i!["resource"]! == 3)!["perEater"] = perEater;
+            root["Spoilage"] = spoilage;
+        });
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
         var household = world.FindHousehold(marina.Household!.Value)!;
         var meal = new LivingWorld.Domain.Geography.ResourceType(3);
+        var food = new LivingWorld.Domain.Geography.ResourceType(1);
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
         service.Interrupt(world, "alan");
         CriticalNeeds.SetFreeWill(world, marina, false); // com o livre-arbítrio ela come a refeição assim que acaba de cozinhar (#279: o uso que termina acorda o corpo) e a conta da panela se perde
-        int Cook(int piece, string use)
+        (int Made, long Raw) Cook(int piece, string use)
         {
-            household.Deposit(new LivingWorld.Domain.Geography.ResourceType(1), 10);
-            long before = household.Stock.GetValueOrDefault(meal);
+            household.Deposit(food, 10);
+            long before = household.Stock.GetValueOrDefault(meal), raw = household.Stock.GetValueOrDefault(food);
             Assert.True(ObjectUsage.Begin(world, ctx, marina, house.Id.Value, piece, use).IsSuccess);
             for (int i = 0; i < 3600 && ObjectUsage.Active(marina); i++) clock.Tick(world, 1000);
-            return (int)(household.Stock.GetValueOrDefault(meal) - before);
+            return ((int)(household.Stock.GetValueOrDefault(meal) - before), raw - household.Stock.GetValueOrDefault(food));
         }
 
         var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
         int plainStove = Enumerable.Range(0, pieces.Count).First(i => pieces[i].Id == "stove");
-        int plain = Cook(plainStove, "cook");
+        var plain = Cook(plainStove, "cook");
         var (_, _, pro) = Round8Tests.WithPiece(world, clock, service, marina, "stove-pro");
-        int better = Cook(pro, "cook");
+        var better = Cook(pro, "cook");
 
-        Assert.Equal(2, plain);
-        Assert.Equal(3, better);
+        Assert.Equal((plainMade, 2L), plain);
+        Assert.Equal((betterMade, betterRaw), better);
+        Assert.True((double)better.Made / better.Raw > (double)plain.Made / plain.Raw, $"o profissional rende {better} e o simples {plain}");
     }
 
     [Fact]
