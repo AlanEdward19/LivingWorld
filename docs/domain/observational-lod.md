@@ -66,6 +66,8 @@ que hoje só exista uma.
 ```
 lugares_em_detalhe(tick) = ⋃ escopo(fonte) para toda fonte ativa em tick
 ```
+O conjunto vale pelo tick inteiro: a API grava noutra thread e publica uma cópia imutável; o tick
+fixa a cópia no começo e o escopo que chega no meio vale no próximo (#365, AD-304).
 
 Hoje a única fonte é a câmera do cliente web (Fase 15) — um operador, um lugar. Depois da
 Fase 25, jogadores incarnados são fontes adicionais: N jogadores, cada um com seu próprio

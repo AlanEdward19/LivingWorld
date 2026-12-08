@@ -58,7 +58,7 @@ public sealed class MaterializationSystem : ISimulationSystem
         ArgumentNullException.ThrowIfNull(npc);
 
         var scopes = world.ObservationRegistry.ActiveScopes;
-        if (scopes.Count == 0)
+        if (scopes.Length == 0)
             return false;
 
         bool worldScope = false;
