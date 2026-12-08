@@ -276,8 +276,11 @@ public class Layers361Tests
     [InlineData(280UL)]
     public void In_fourteen_cold_days_who_goes_out_in_the_cold_wears_the_coat_and_the_post_is_no_longer_cold(ulong seed)
     {
-        var layers = Measure(seed);
-        var control = Measure(seed, NoLayers);
+        // #360: a medida é do agasalho, e os dois braços correm sem o bloco do aperto (Shopping.shortfall). Na semente 11 a Dona Lúcia fica sem dinheiro no dia 7; com o aperto ela leva o arroz e feijão
+        // barato e o resto da semana dela se sorteia de novo: às 7h do dia 13 ela estava na rua de roupa de casa, com o agasalho no armário (25,4% contra 23,1% antes). Sem o bloco, o mundo é o de antes
+        // hora a hora e a comparação fica só nas camadas.
+        var layers = Measure(seed, root => SandboxFixtures.WithoutShortfall(root));
+        var control = Measure(seed, root => NoLayers(SandboxFixtures.WithoutShortfall(root)));
         double bare = layers.AwayBare / (double)layers.Away, before = control.AwayBare / (double)control.Away;
         double post = layers.PostCold / (double)layers.Post, postBefore = control.PostCold / (double)control.Post;
 

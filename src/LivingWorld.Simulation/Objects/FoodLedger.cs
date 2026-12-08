@@ -31,10 +31,30 @@ public sealed class GroceryTrip
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Units { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Carried { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long CarriedCoins { get; set; }
+
+    /// <summary>#360: o básico barato que a sacola traz no aperto (unidades e o que custou, com o fiado dentro) e quanto disso foi para a caderneta da venda.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Basic { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BasicCoins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long OnTab { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Done { get; set; }
 
     /// <summary>A entrega do mercado (pedida de casa por quem não pode ir): ninguém sai; <c>BackMs</c> é a chegada.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Delivery { get; set; }
+}
+
+/// <summary>#360 (AD-306): o que alguém deve pela comida do aperto: o fiado na caderneta da venda (<c>Tab</c>; <c>Store</c>, o local) ou o empréstimo de um parente ou de quem tem laço
+/// (<c>Lender</c>, a pessoa). <c>Owed</c>: o que falta pagar; <c>Lent</c>: o total que já entrou na conta; <c>SinceMs</c>: quando a conta abriu (a carência conta daí); <c>Late</c>: a
+/// carência já passou e quem emprestou já perdeu a confiança (uma vez). Paga-se quando a renda chega (<see cref="Shortfall.OnIncome"/>).</summary>
+public sealed class FoodDebt
+{
+    public long Borrower { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Tab { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Lender { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Store { get; set; }
+    public long Owed { get; set; }
+    public long Lent { get; set; }
+    public long SinceMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Late { get; set; }
 }
 
 /// <summary>#298: uma peça de guarda quebrada (a geladeira, o freezer): o objeto, até quando (o técnico vem) e quanto o conserto custa.</summary>
@@ -71,6 +91,9 @@ public sealed class HouseFood
     /// <summary>#298: a ida ao mercado em curso (nula: ninguém foi).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public GroceryTrip? Trip { get; set; }
 
+    /// <summary>#360: quando alguém da casa pediu ajuda por último (o pedido não se repete antes de <c>ask.everyHours</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AskedMs { get; set; }
+
     /// <summary>#298: quando foi a última compra grande (0: nunca) e quantas idas grandes e rápidas a casa fez.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastBigMs { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BigRuns { get; set; }
@@ -90,6 +113,9 @@ public sealed class FoodLedger
 {
     public long NextSeq { get; set; }
     public List<HouseFood> Houses { get; set; } = [];
+
+    /// <summary>#360 (AD-306): o fiado e os empréstimos do aperto em aberto, na ordem em que abriram. Nulo enquanto ninguém deve: fora do snapshot e do hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<FoodDebt>? Debts { get; set; }
 
     /// <summary>#298: quantas casas têm alguém no mercado agora (a leitura rápida de quem está fora do mapa).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Out { get; set; }

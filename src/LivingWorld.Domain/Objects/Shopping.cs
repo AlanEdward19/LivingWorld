@@ -38,4 +38,28 @@ public sealed record ShoppingRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryRules? Groceries,
     IReadOnlyList<SupplyRule> Supply,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TapRule? Tap = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallRules? Shortfall = null);
+
+/// <summary>#360 (AD-306): o aperto de dinheiro da casa (<c>Shopping.shortfall</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Basic</c>: o alimento barato do mercado (arroz, feijão,
+/// macarrão: o mantimento seco que não estraga) que a casa leva quando o dinheiro da casa não paga a lista do fresco. <c>Tab</c>: o fiado da venda do bairro. <c>Ask</c>: o pedido de ajuda a parente ou a
+/// quem tem laço. <c>KeepDays</c>: ao pagar as dívidas com a renda que chegou, a casa guarda o básico de tantos dias (o resto da dívida espera a próxima renda).</summary>
+public sealed record ShortfallRules(
+    int Basic,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallTab? Tab = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallAsk? Ask = null,
+    double KeepDays = 2);
+
+/// <summary>#360: o fiado da venda do bairro (<c>shortfall.tab</c>): sem dinheiro e com a comida acabando, o freguês (quem já comprou ali) leva o básico na caderneta até <c>Limit</c> moedas; paga no dia
+/// em que a renda chega. Quem passou de <c>GraceDays</c> dias com a conta aberta não leva mais fiado até pagar.</summary>
+public sealed record ShortfallTab(long Limit, double GraceDays);
+
+/// <summary>#360: o pedido de ajuda (<c>shortfall.ask</c>): sem dinheiro, sem fiado e com a comida acabando, a pessoa liga para um parente ou para quem tem laço com ela (afeto de quem empresta por ela de
+/// ao menos <c>MinAffection</c>; parente não precisa) e pede o básico até a renda (no máximo <c>Days</c> dias), de novo só depois de <c>EveryHours</c>. Quem é pedido empresta até <c>Share</c> do que tem
+/// acima da própria reserva, se aceitar: a chance é <c>Base</c> mais os pesos do altruísmo dele, do afeto e da confiança dele pela pessoa, do favor que ele deve a ela (eixo Dívida: a reciprocidade) e do
+/// parentesco (<c>Kin</c>). Quem ainda deve a ele não pede de novo. Quem recebe passa a gostar mais (<c>Gratitude</c>) e a dever o favor (<c>Debt</c>, no eixo Dívida); paga quando a renda chega e quem
+/// emprestou confia mais (<c>RepaidTrust</c>); a dívida passada de <c>GraceDays</c> sem pagar tira confiança (<c>LateTrust</c>, uma vez).</summary>
+public sealed record ShortfallAsk(
+    double MinAffection, double Days, double EveryHours, double Share,
+    double Base, double Altruism, double Affection, double Trust, double Favor, double Kin,
+    double GraceDays, double Gratitude, double Debt, double RepaidTrust, double LateTrust);

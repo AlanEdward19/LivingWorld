@@ -17,9 +17,9 @@ public class FoodSpoilage322Tests
     private sealed record Tally(long Sick, long Wasted, long WastedCoins, long Eaten, long EatenCoins, int Episodes, string MarinaStorage);
 
     /// <summary>Anda <paramref name="days"/> dias; com <paramref name="cut"/>, a conta de luz de toda casa fica cortada (a geladeira para) do começo ao fim.</summary>
-    private static Tally Measure(ulong seed, int days, bool cut)
+    private static Tally Measure(ulong seed, int days, bool cut, Action<JsonObject>? edit = null)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, edit);
         var episodes = new HashSet<(long, long)>();
         Live(run, days, w =>
         {
@@ -42,8 +42,11 @@ public class FoodSpoilage322Tests
     [InlineData(11UL)]
     public void Without_power_the_fridge_stops_the_food_spoils_and_someone_gets_sick_and_with_it_nobody_does(ulong seed)
     {
-        var dark = Measure(seed, 14, cut: true);
-        var normal = Measure(seed, 14, cut: false);
+        // #360: a medida é da geladeira, e os dois braços correm sem o bloco do aperto (Shopping.shortfall). Na semente 275 quem passava mal sem luz era a Dona Lúcia, no dia 8 às 6h: sem dinheiro
+        // e sem outra comida, comia o estragado (EatsAnyway, o "sem dinheiro"). Com o aperto ela leva o arroz e feijão barato e não come mais o estragado: a intoxicação dela era a falta de dinheiro, não só
+        // a da luz. Sem o bloco, o mundo é o de antes do #360 (o mesmo traço hora a hora) e a comparação fica só na luz; o efeito do aperto é medido em Shortfall360Tests.
+        var dark = Measure(seed, 14, cut: true, root => SandboxFixtures.WithoutShortfall(root));
+        var normal = Measure(seed, 14, cut: false, root => SandboxFixtures.WithoutShortfall(root));
 
         Assert.Equal("room", dark.MarinaStorage);
         Assert.True(dark.Sick >= 1 && dark.Episodes >= 1, $"sem luz ninguém passou mal ({dark.Sick})");

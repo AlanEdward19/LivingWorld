@@ -76,5 +76,6 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 O mercado vende e recebe do fornecedor (300 → 319–329); a fome mais baixa é igual à da base, sempre com comida em casa.
 
 ## Pendências
+- Sem dinheiro para a lista: o básico barato, o fiado e o pedido de ajuda (#360) em [money-shortfall](money-shortfall.md).
 - A aposentada gasta a sobra nas metas da casa (#279) e termina a quinzena com pouco (14–97): #350.
 - A refeição de fora (marmita, restaurante) e a feira de rua não existem; um só mercado por bairro: #349.

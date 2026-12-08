@@ -1,0 +1,330 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Objects;
+
+/// <summary>#360 (AD-306): o aperto de dinheiro da casa, tudo em dado (<c>Shopping.shortfall</c>), a mesma regra para o NPC e para o corpo do jogador. Antes, a aposentada que morava só ficava com 2 moedas do
+/// dia 4 ao 7 e passava fome até a aposentadoria. Agora: (1) no balcão, quando o dinheiro da casa não paga a lista do fresco, ela leva o básico barato (arroz, feijão, macarrão: o mantimento seco que não
+/// estraga, <c>basic</c>); (2) com a comida acabando e o dinheiro sem pagar nem o básico, o freguês leva fiado na caderneta da venda até o limite (<c>tab</c>); (3) sem fiado e sem um dia de comida coberto,
+/// liga para um parente ou para quem tem laço com ela e pede o básico até a renda (<c>ask</c>): quem é pedido decide pelo altruísmo, pelo afeto e pela confiança que tem nela, pelo favor que deve a ela e
+/// pelo parentesco, e empresta só do que sobra da própria reserva. A dívida fica no livro (<see cref="FoodLedger.Debts"/>) e é paga quando a renda chega (<see cref="OnIncome"/>: a aposentadoria, o
+/// salário), guardando a reserva da casa e o básico de alguns dias; quem paga ganha a confiança de quem emprestou, quem passa da carência a perde. A moeda só muda de mão: o fiado sai do estoque da venda e
+/// entra no caixa dela no pagamento.</summary>
+public static class Shortfall
+{
+    private const long HourMs = WorldMillis.PerHour;
+
+    public static ShortfallRules? RulesOf(WorldState world) => Groceries.RulesOf(world)?.Shortfall;
+
+    private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * HourMs;
+
+    /// <summary>#360: o básico seco na despensa da casa (0 sem o bloco): a ajuda mútua da vila o conta como comida.</summary>
+    public static long DryFood(WorldState world, Household household) =>
+        RulesOf(world) is { } sf ? household.Stock.GetValueOrDefault(new ResourceType(sf.Basic)) : 0;
+
+    /// <summary>O preço do básico no balcão de <paramref name="store"/> (0: a loja não vende o básico, ou está sem ele).</summary>
+    internal static long BasicPrice(ShortfallRules sf, Workplace store)
+    {
+        var basic = new ResourceType(sf.Basic);
+        return store.Stock.GetValueOrDefault(basic) > 0 ? store.Prices.GetValueOrDefault(basic) : 0;
+    }
+
+    // ------------------------------------------------------------------------------------------------ (1) o básico e (2) o fiado, no balcão
+
+    /// <summary>O que vai na sacola no aperto: com o dinheiro da casa sem pagar a lista do fresco (<paramref name="want"/> unidades a <paramref name="price"/>), o básico que <paramref name="money"/> paga
+    /// e, com a comida da casa acabando, o que falta dele no fiado da venda (fora a entrega: a caderneta é de quem está no balcão). Nulo: não é aperto (a casa paga o fresco) ou não há básico.</summary>
+    internal static (long Paid, long Coins, long OnTab)? AtCounter(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long want, long price, long money, bool delivery, long nowMs)
+    {
+        if (RulesOf(world) is not { } sf || want <= 0) return null;
+        long bp = BasicPrice(sf, store);
+        if (bp <= 0 || bp >= price) return null;
+        if (HomePlan.HouseMoney(world, npc) >= want * price) return null; // a casa paga a lista do fresco: não é aperto
+        long stock = store.Stock.GetValueOrDefault(new ResourceType(sf.Basic));
+        long paid = Math.Min(want, Math.Min(stock, Math.Max(0, money) / bp));
+        long onTab = 0;
+        if (!delivery && paid < want && Groceries.DaysOf(world, g, household, nowMs) < g.Big.BelowDays)
+            onTab = Math.Min(want - paid, Math.Min(stock - paid, TabRoom(world, sf, npc, store, nowMs) / bp));
+        if (paid + onTab <= 0) return null;
+        return (paid, paid * bp, onTab);
+    }
+
+    /// <summary>O fiado aberto de <paramref name="npc"/> na venda <paramref name="store"/>, se há.</summary>
+    private static FoodDebt? TabOf(WorldState world, long npc, long store)
+    {
+        if (world.Food?.Debts is not { Count: > 0 } debts) return null;
+        foreach (var d in debts)
+            if (d.Tab && d.Borrower == npc && d.Store == store) return d;
+        return null;
+    }
+
+    /// <summary>Quanto <paramref name="npc"/> ainda pode pôr na caderneta de <paramref name="store"/>: o limite do dado menos o que deve ali. 0 sem o fiado no dado, para quem nunca comprou comida (não é
+    /// freguês) e para quem passou da carência com a conta aberta.</summary>
+    public static long TabRoom(WorldState world, ShortfallRules sf, Npc npc, Workplace store, long nowMs)
+    {
+        if (sf.Tab is not { } tab || npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { Bought: > 0 }) return 0;
+        var open = TabOf(world, npc.Id.Value, store.Id.Value);
+        if (open is not null && nowMs - open.SinceMs > (long)(tab.GraceDays * DayMs(world))) return 0;
+        return Math.Max(0, tab.Limit - (open?.Owed ?? 0));
+    }
+
+    /// <summary>Põe <paramref name="coins"/> na caderneta de <paramref name="npc"/> na venda (a conta abre agora, ou soma na aberta).</summary>
+    internal static void ChargeTab(WorldState world, Npc npc, Workplace store, long coins, long nowMs)
+    {
+        if (coins <= 0) return;
+        var debts = world.FoodLedger().Debts ??= [];
+        if (TabOf(world, npc.Id.Value, store.Id.Value) is { } open) { open.Owed += coins; open.Lent += coins; }
+        else debts.Add(new FoodDebt { Borrower = npc.Id.Value, Tab = true, Store = store.Id.Value, Owed = coins, Lent = coins, SinceMs = nowMs });
+        world.FoodChanged();
+    }
+
+    // ------------------------------------------------------------------------------------------------ (3) o pedido de ajuda
+
+    /// <summary>Antes de sair, a casa sem dinheiro para uma unidade do fresco e com a comida acabando vê o que cobre: o básico que o dinheiro paga e o fiado da venda; com menos de um dia coberto, pede
+    /// ajuda (<see cref="Ask"/>). Verdadeiro se, no fim, dá para trazer ao menos uma unidade (do básico, do fiado ou do fresco com o que emprestaram).</summary>
+    internal static bool Cover(WorldState world, TickContext ctx, GroceryRules g, Npc npc, Household household, Workplace store, long price, long nowMs)
+    {
+        if (RulesOf(world) is not { } sf) return false;
+        long bp = BasicPrice(sf, store);
+        long unit = bp is > 0 && bp < price ? bp : price;
+        long tab = bp > 0 ? TabRoom(world, sf, npc, store, nowMs) : 0;
+        long spendable = Groceries.Spendable(world, g, npc, household, nowMs);
+        double perDay = Groceries.PerDay(g, household);
+        if ((spendable + tab) / unit < perDay && Need(world, g, sf, npc, household, unit, nowMs) is > 0 and var need)
+        {
+            Ask(world, ctx, npc, household, need, nowMs);
+            spendable = Groceries.Spendable(world, g, npc, household, nowMs);
+        }
+
+        return spendable >= unit || tab >= unit;
+    }
+
+    /// <summary>O que pedir: o básico (ou o fresco, sem ele) da casa até a renda chegar, mais o dia dela, no máximo <c>ask.days</c>, menos o dinheiro da casa.</summary>
+    private static long Need(WorldState world, GroceryRules g, ShortfallRules sf, Npc npc, Household household, long unit, long nowMs)
+    {
+        if (sf.Ask is not { } ask) return 0;
+        double days = Math.Min(ask.Days, IncomeInDays(world, household, nowMs) is { } d ? d + 1 : ask.Days);
+        return (long)Math.Ceiling(days * Groceries.PerDay(g, household) - 1e-9) * unit - HomePlan.HouseMoney(world, npc);
+    }
+
+    /// <summary>Em quantos dias a próxima renda da casa chega: a aposentadoria de quem tem a idade (o dia e a hora das contas) ou, para quem tem emprego, o salário do próximo turno (um dia). Nulo: sem
+    /// renda à vista.</summary>
+    public static double? IncomeInDays(WorldState world, Household household, long nowMs)
+    {
+        if (CareerWork.CatalogOf(world) is not { } catalog) return null;
+        double? best = null;
+        long dayMs = DayMs(world);
+        foreach (var id in household.Members)
+        {
+            if (world.FindNpc(id) is not { IsAlive: true } m) continue;
+            if (world.Careers?.JobOf(m.Id.Value) is not null) best = Math.Min(best ?? 1, 1);
+            if (catalog.Pension is not { } p || m.AgeYears(world.CurrentDate) < p.MinAgeYears) continue;
+            long day = Math.Max(p.FirstDay, nowMs / dayMs);
+            long at = 0;
+            for (int k = 0; k <= p.EveryDays + 1; k++, day++)
+            {
+                if ((day - p.FirstDay) % p.EveryDays != 0) continue;
+                at = day * dayMs + catalog.Rules.BillHour * HourMs;
+                if (at > nowMs) break;
+            }
+
+            if (at > nowMs) best = Math.Min(best ?? double.MaxValue, (at - nowMs) / (double)dayMs);
+        }
+
+        return best;
+    }
+
+    /// <summary>#360: <paramref name="npc"/> liga pedindo <paramref name="need"/> moedas: aos parentes primeiro, depois a quem tem laço com ela (o afeto dele por ela, do maior), um de cada vez, até alguém
+    /// emprestar. Não se pede de novo antes de <c>ask.everyHours</c> (a casa inteira), nem a quem ainda se deve, nem a quem dorme; o corpo de um jogador não é pedido (o dinheiro dele é ele quem decide).
+    /// Quem é pedido empresta até <c>share</c> do que tem acima da reserva da casa dele, se aceitar pela chance do dado (o RNG semeado). Devolve quem emprestou e quanto, ou nulo.</summary>
+    public static (Npc Lender, long Amount)? Ask(WorldState world, TickContext ctx, Npc npc, Household household, long need, long nowMs)
+    {
+        if (RulesOf(world) is not { Ask: { } ask } || need <= 0 || FoodSpoilage.Open(world, household, nowMs) is not { } house) return null;
+        if (house.AskedMs > 0 && nowMs - house.AskedMs < (long)(ask.EveryHours * HourMs)) return null;
+        house.AskedMs = nowMs;
+        world.FoodChanged();
+        foreach (var (lender, kin) in Lenders(world, ask, npc, household))
+        {
+            long spare = Spare(world, ask, lender, nowMs);
+            if (spare <= 0) continue; // sem sobra, ele nem tem como: diz que não pode, sem sorteio
+            world.Relationships.TryGetValue(new RelationshipKey(lender.Id, npc.Id), out var rel);
+            double chance = ask.Base + ask.Altruism * (lender.Personality.Altruism - 50) / 50.0 + ask.Affection * (rel?.Affection ?? 0) / 100.0
+                + ask.Trust * (rel?.Trust ?? 0) / 100.0 + ask.Favor * (rel?.Debt ?? 0) / 100.0 + (kin ? ask.Kin : 0);
+            if (ctx.OneShot($"shortfall-ask-{npc.Id.Value}-{lender.Id.Value}-{nowMs}").NextDouble() >= Math.Clamp(chance, 0, 1))
+            {
+                Say(world, npc, lender, nowMs, "refused", 0);
+                continue;
+            }
+
+            long amount = Math.Min(need, spare);
+            if (!lender.TryDebitWallet(new Money(amount)).IsSuccess) continue;
+            npc.CreditWallet(new Money(amount));
+            (world.FoodLedger().Debts ??= []).Add(new FoodDebt { Borrower = npc.Id.Value, Lender = lender.Id.Value, Owed = amount, Lent = amount, SinceMs = nowMs });
+            long hours = world.CurrentDate.TotalHours;
+            var mine = world.GetOrCreateRelationship(new RelationshipKey(npc.Id, lender.Id), hours);
+            mine.Shift(RelationshipAxis.Affection, ask.Gratitude); // quem foi ajudado passa a gostar mais de quem ajudou
+            mine.Shift(RelationshipAxis.Debt, ask.Debt); // e fica devendo o favor (a reciprocidade: quando ele precisar, ela empresta com mais boa vontade)
+            world.FoodChanged();
+            Say(world, npc, lender, nowMs, "lent", amount);
+            return (lender, amount);
+        }
+
+        return null;
+    }
+
+    /// <summary>Quem pode ser pedido, na ordem de quem liga: os parentes vivos fora da casa (pais, filhos, irmãos), depois quem tem afeto por ela de ao menos <c>minAffection</c> (do maior; o id desempata),
+    /// todos adultos, acordados, sem conta aberta com ela e que ninguém conduz.</summary>
+    private static List<(Npc Lender, bool Kin)> Lenders(WorldState world, ShortfallAsk ask, Npc npc, Household household)
+    {
+        var list = new List<(Npc Lender, bool Kin, double Affection)>();
+        int minAge = Groceries.RulesOf(world)?.Groceries?.MinAgeYears ?? 16;
+        foreach (var other in world.AliveNpcIndex.Alive)
+        {
+            if (other.Household == npc.Household || other.ControllerId is not null || other.CurrentAction == ActionType.Sleep || other.AgeYears(world.CurrentDate) < minAge) continue;
+            bool kin = IsKin(npc, other);
+            double affection = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var rel) ? rel.Affection : 0;
+            if (!kin && affection < Math.Max(ask.MinAffection, 1e-9)) continue;
+            if (Owes(world, npc.Id.Value, other.Id.Value)) continue; // ainda deve a ele: não pede de novo
+            list.Add((other, kin, affection));
+        }
+
+        list.Sort((a, b) => a.Kin != b.Kin ? (a.Kin ? -1 : 1) : a.Affection != b.Affection ? b.Affection.CompareTo(a.Affection) : a.Lender.Id.Value.CompareTo(b.Lender.Id.Value));
+        return list.ConvertAll(x => (x.Lender, x.Kin));
+    }
+
+    private static bool IsKin(Npc a, Npc b) =>
+        a.MotherId == b.Id || a.FatherId == b.Id || b.MotherId == a.Id || b.FatherId == a.Id
+        || (a.MotherId is { } mother && mother == b.MotherId) || (a.FatherId is { } father && father == b.FatherId);
+
+    private static bool Owes(WorldState world, long borrower, long lender)
+    {
+        if (world.Food?.Debts is not { Count: > 0 } debts) return false;
+        foreach (var d in debts)
+            if (!d.Tab && d.Borrower == borrower && d.Lender == lender) return true;
+        return false;
+    }
+
+    /// <summary>O que <paramref name="lender"/> pode emprestar: <c>share</c> do que a casa dele tem acima da reserva dela (as contas, a meta), até a carteira dele.</summary>
+    private static long Spare(WorldState world, ShortfallAsk ask, Npc lender, long nowMs)
+    {
+        long reserve = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, lender, goals, nowMs) : 0;
+        return (long)Math.Floor(HomePlan.AboveReserve(world, lender, reserve) * ask.Share);
+    }
+
+    /// <summary>#360: o corpo do jogador pede ajuda pela mesma regra (a ordem "Pedir ajuda" de dentro de casa). Devolve o motivo da recusa ou nulo (alguém emprestou).</summary>
+    public static string? PlayerAsk(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (RulesOf(world) is not { Ask: { } ask } sf || Groceries.RulesOf(world)?.Groceries is not { } g) return "o cenário não tem o pedido de ajuda";
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return "sem casa";
+        if (!CanAsk(world, npc, nowMs)) return "a casa ainda tem comida ou dinheiro para ela";
+        if (world.Food?.Of(hid.Value) is { AskedMs: > 0 } house && nowMs - house.AskedMs < (long)(ask.EveryHours * HourMs)) return "já pediu ajuda há pouco";
+        long unit = Groceries.MarketOf(world, g) is { } store && BasicPrice(sf, store) is > 0 and var bp ? bp : Groceries.FreshPrice(world, g);
+        long need = unit > 0 ? Need(world, g, sf, npc, household, unit, nowMs) : 0;
+        if (need <= 0) return "a casa ainda tem dinheiro para a comida";
+        return Ask(world, ctx, npc, household, need, nowMs) is null ? "ninguém pôde emprestar agora" : null;
+    }
+
+    /// <summary>A casa de <paramref name="npc"/> está no aperto em que se pede ajuda: com a comida abaixo da linha da compra grande e sem dinheiro para um dia de comida fresca. Só lê o mundo.</summary>
+    public static bool CanAsk(WorldState world, Npc npc, long nowMs)
+    {
+        if (RulesOf(world) is not { Ask: not null } || Groceries.RulesOf(world)?.Groceries is not { } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
+        long price = Groceries.FreshPrice(world, g);
+        return price > 0 && Groceries.DaysOf(world, g, household, nowMs) < g.Big.BelowDays && HomePlan.HouseMoney(world, npc) < price * Groceries.PerDay(g, household);
+    }
+
+    // ------------------------------------------------------------------------------------------------ a renda paga a dívida
+
+    /// <summary>#360: a renda de <paramref name="npc"/> chegou (a aposentadoria, o salário): paga o que deve do aperto, da conta mais antiga à mais nova, guardando a reserva da casa (as contas e a meta)
+    /// e o básico de <c>keepDays</c> dias; o resto espera a próxima renda. O fiado vai ao caixa da venda; o empréstimo, à carteira de quem emprestou, que passa a confiar mais.</summary>
+    public static void OnIncome(WorldState world, Npc npc, long nowMs)
+    {
+        if (world.Food?.Debts is not { Count: > 0 } debts || RulesOf(world) is not { } sf || Groceries.RulesOf(world)?.Groceries is not { } g) return;
+        bool any = false;
+        foreach (var d in debts)
+            if (d.Borrower == npc.Id.Value) { any = true; break; }
+        if (!any) return;
+        long keep = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : 0;
+        if (npc.Household is { } hid && world.FindHousehold(hid) is { } household && Groceries.MarketOf(world, g) is { } market)
+            keep += (long)Math.Ceiling(sf.KeepDays * Groceries.PerDay(g, household) - 1e-9) * (BasicPrice(sf, market) is > 0 and var bp ? bp : Groceries.FreshPrice(world, g));
+        long free = HomePlan.AboveReserve(world, npc, keep);
+        for (int i = 0; i < debts.Count && free > 0; i++)
+        {
+            var d = debts[i];
+            if (d.Borrower != npc.Id.Value) continue;
+            long pay = Math.Min(free, d.Owed);
+            if (!npc.TryDebitWallet(new Money(pay)).IsSuccess) break;
+            Npc? lender = null;
+            if (d.Tab)
+            {
+                if (world.FindWorkplace(new WorkplaceId(d.Store)) is { } store) store.CreditTreasury(new Money(pay));
+                else if (world.FindCity(npc.City) is { } city) city.CreditTreasury(new Money(pay));
+            }
+            else if (world.FindNpc(new NpcId(d.Lender)) is { } l) { lender = l; l.CreditWallet(new Money(pay)); }
+
+            d.Owed -= pay;
+            free -= pay;
+            if (d.Owed > 0) continue;
+            if (lender is not null && sf.Ask is { } ask)
+            {
+                long hours = world.CurrentDate.TotalHours;
+                world.GetOrCreateRelationship(new RelationshipKey(lender.Id, npc.Id), hours).Shift(RelationshipAxis.Trust, ask.RepaidTrust); // pagou: quem emprestou confia mais
+                world.GetOrCreateRelationship(new RelationshipKey(npc.Id, lender.Id), hours).Shift(RelationshipAxis.Debt, -ask.Debt); // e o favor está pago
+            }
+
+            Say(world, npc, lender, nowMs, d.Tab ? "tabPaid" : "repaid", d.Lent);
+        }
+
+        debts.RemoveAll(x => x.Owed <= 0);
+        if (debts.Count == 0) world.Food!.Debts = null;
+        world.FoodChanged();
+    }
+
+    /// <summary>De hora em hora, só com conta aberta: a dívida de quem morreu se perde; o empréstimo passado da carência tira a confiança de quem emprestou (uma vez).</summary>
+    public static void Hourly(WorldState world, long nowMs)
+    {
+        if (world.Food?.Debts is not { Count: > 0 } debts || RulesOf(world) is not { } sf) return;
+        bool changed = false;
+        for (int i = debts.Count - 1; i >= 0; i--)
+        {
+            var d = debts[i];
+            bool gone = world.FindNpc(new NpcId(d.Borrower)) is not { IsAlive: true } || !d.Tab && world.FindNpc(new NpcId(d.Lender)) is not { IsAlive: true };
+            if (gone) { debts.RemoveAt(i); changed = true; continue; }
+            if (d.Late || d.Tab || sf.Ask is not { } ask || nowMs - d.SinceMs <= (long)(ask.GraceDays * DayMs(world))) continue;
+            d.Late = true;
+            world.GetOrCreateRelationship(new RelationshipKey(new NpcId(d.Lender), new NpcId(d.Borrower)), world.CurrentDate.TotalHours).Shift(RelationshipAxis.Trust, ask.LateTrust);
+            changed = true;
+        }
+
+        if (debts.Count == 0) world.Food!.Debts = null;
+        if (changed) world.FoodChanged();
+    }
+
+    /// <summary>O que <paramref name="npc"/> deve do aperto agora (o fiado e os empréstimos), para a ficha.</summary>
+    public static long OwedBy(WorldState world, long npc)
+    {
+        long sum = 0;
+        if (world.Food?.Debts is { Count: > 0 } debts)
+            foreach (var d in debts)
+                if (d.Borrower == npc) sum += d.Owed;
+        return sum;
+    }
+
+    /// <summary>O aviso (o texto de <c>Shopping.texts</c>) na casa de quem pediu e na de quem emprestou, se é a de quem o jogador conduz (como os avisos da ida ao mercado).</summary>
+    internal static void Say(WorldState world, Npc npc, Npc? lender, long nowMs, string key, long coins)
+    {
+        if (Groceries.RulesOf(world)?.Texts?.GetValueOrDefault(key) is not { } text) return;
+        string line = text.Replace("{who}", npc.Name).Replace("{lender}", lender?.Name ?? "")
+            .Replace("{coins}", coins.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .Replace("{owed}", OwedBy(world, npc.Id.Value).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        foreach (var who in lender is null ? [npc] : new[] { npc, lender })
+            if (who.Household is { } hid && world.FindHousehold(hid) is { } household && household.Members.Any(m => world.FindNpc(m)?.ControllerId is not null))
+                HomePlan.Note(world, who, nowMs, line);
+    }
+}

@@ -14,6 +14,7 @@ public static partial class PlayerInteractions
     public const string ErrandsKind = "errands";
     public const string MarketVerb = "market";
     public const string DoctorVerb = "doctor";
+    public const string HelpVerb = "help";
 
     private static void ErrandOffers(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household? household, List<InteractionOffer> offers)
     {
@@ -37,6 +38,7 @@ public static partial class PlayerInteractions
         }
 
         if (Objects.Illness.DoctorOf(world) is { } doctor) uses.Add(new OfferUse(DoctorVerb, $"Ir ao {doctor.Name} (consulta: {doctor.Fee})", 0, null, false));
+        if (Objects.Shortfall.CanAsk(world, npc, nowMs)) uses.Add(new OfferUse(HelpVerb, "Pedir ajuda (ligar para a família ou um vizinho)", 0, null, false)); // #360: a mesma regra do NPC no aperto
         if (uses.Count > 0) offers.Add(Offer(ErrandsKind, household.Id.Value, "Sair", uses.Select(u => u.Id).ToList(), at, shelf) with { Uses = uses });
     }
 
@@ -47,6 +49,13 @@ public static partial class PlayerInteractions
             return Fail($"{PlayerCommands.Conflict} interact: {ErrandsKind} {verb} indisponível agora (só de dentro de casa)");
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (verb == HelpVerb) // #360: o pedido de ajuda é um telefonema: o corpo fica em casa
+        {
+            string? no = Objects.Shortfall.PlayerAsk(world, ctx, npc, nowMs);
+            if (no is not null) return Fail($"{PlayerCommands.Conflict} ajuda: {no}");
+            return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, 0, 0, "lent", "Conseguiu ajuda"));
+        }
+
         string? refused = verb == MarketVerb ? Objects.Groceries.PlayerGo(world, ctx, npc, quantity ?? 0, nowMs) : Objects.Illness.PlayerDoctor(world, ctx, npc, nowMs);
         if (refused is not null) return Fail($"{PlayerCommands.Conflict} {(verb == MarketVerb ? "mercado" : "posto")}: {refused}");
         return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, quantity ?? 0, 0, "going", verb == MarketVerb ? "Saiu para o mercado" : "Saiu para o posto de saúde"));
