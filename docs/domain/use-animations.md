@@ -25,6 +25,7 @@ corpo do jogador), o catálogo diz a pose e o lugar, o cliente desenha. Decisão
 | `type`, `toilet` | computador, vaso | sentado; digita no teclado / cotovelos nos joelhos |
 | `shower`, `bathe` | chuveiro, banheira | esfrega o cabelo; recostado dentro da banheira, joelhos para cima |
 | `fallen`, `kneel` | desmaio e quem acode (#320) | caído no chão onde estava; ajoelhado ao lado, de frente para ele |
+| `dress`, `vomit` | guarda-roupa, vaso (#316, #322) | em pé puxando a peça por cima; de joelhos diante do vaso (lugar e giro do dado), debruçado |
 
 ## Mãos e pernas
 

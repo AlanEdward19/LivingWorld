@@ -101,7 +101,13 @@ public sealed record NpcInspectionDto(
     // #265, só acréscimo: o móvel nas mãos, as entregas que chegaram e as a caminho; omitido sem nada disso
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.HomeFreightSheet? Home = null,
     // #271, só acréscimo: o que o motor diz que a pessoa faz ou vai fazer agora (o uso do catálogo, a conversa, o "ir até"), para o balão sobre a cabeça; omitido sem tarefa
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Thought = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Thought = null,
+    // #320/#321/#316, só acréscimo: o corpo na ficha — os sintomas sentidos agora, a doença em curso (depois do sintoma) e a roupa vestida; omitidos sem nada disso
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? Symptoms = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.IllnessView? Illness = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.OutfitView? Outfit = null,
+    // #316, só acréscimo: o varal da casa (as peças dos moradores que ainda secam e a hora de cada uma secar); omitido sem nada secando
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DryingView>? Clothesline = null);
 
 /// <summary>#222: o que a pessoa leva nas mãos ou no recipiente agora: o recurso (nome pelo catálogo do período) e a quantidade.</summary>
 public sealed record NpcCarryDto(int ResourceId, long Quantity);

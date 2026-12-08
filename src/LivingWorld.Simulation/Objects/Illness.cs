@@ -11,6 +11,9 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
 
+/// <summary>#321: a doença que a pessoa sente, para a ficha: perfil, nome do dado, quando o sintoma começou, se foi ao médico e se o atestado vale hoje.</summary>
+public sealed record IllnessView(string Id, string Name, long SinceMs, bool Doctor, bool Note);
+
 /// <summary>#321 (ADR-0060): doenças do sandbox vividas no corpo, tudo em dado (<c>Illness</c> do catálogo da casa). O corpo sente a doença pelo gancho dos sintomas (#320:
 /// <see cref="BodySymptoms.Start(WorldState, Npc, SymptomCause, long)"/>, o episódio começa no fim da incubação), e o que o sintoma faz (deitar, faltar avisando, render menos) é de lá. Aqui:
 /// pegar (do ambiente, uma vez por dia por pessoa, pela taxa anual do perfil; ou de quem contagia, avaliado no EVENTO de contato do passo fino — a conversa, a visita recebida, o turno junto,
@@ -451,6 +454,13 @@ public static class Illness
         });
         if (npc.Symptoms?.Episodes.FirstOrDefault(e => e.Cause == profile.Cause) is { } now) c.EndMs = now.EndMs;
     }
+
+    /// <summary>Para a ficha (<c>NpcInspection</c>): a doença que a pessoa sente agora (do começo do sintoma ao fim), pelo nome do dado, desde quando, se já passou no médico e se tem atestado
+    /// válido. Nulo sem caso ou ainda na incubação (ninguém sabe que está doente antes do sintoma).</summary>
+    public static IllnessView? ViewOf(WorldState world, Npc npc, long ms) =>
+        CaseOf(world, npc) is { } c && ms >= c.OnsetMs && ms < c.EndMs && RulesOf(world)?.Find(c.Profile) is { } profile
+            ? new IllnessView(profile.Id, profile.Name, c.OnsetMs, c.DoctorMs > 0, c.NoteUntilMs > ms)
+            : null;
 
     // ---------------- quem fica longe ----------------
 

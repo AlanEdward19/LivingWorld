@@ -334,6 +334,8 @@ func apply_observable(id: int) -> void:
 		NpcFigure.dress(actor, id, figure_context())
 		if store.names.has(id):
 			actor.set_display_name(store.names[id])
+		if actor.has_method("apply_outfit"):
+			actor.apply_outfit(obs.get("outfit")) # #316: a roupa de quem está na rua, como a dos ocupantes da casa (só repinta quando a peça muda)
 		var held: Dictionary = obs.get("held", {})
 		if not held.is_empty():
 			_apply_held(actor, int(held.design_id))

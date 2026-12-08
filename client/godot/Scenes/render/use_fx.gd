@@ -9,7 +9,8 @@ const Grid := preload("res://Scenes/grid.gd")
 const STEAM := "steam"
 const SMOKE := "smoke"
 const SCREEN := "screen"
-const BY_KIND := {"shower": STEAM, "bathtub": STEAM, "stove": SMOKE, "tv": SCREEN}
+const SUDS := "suds" ## #316: a máquina de lavar batendo: espuma no visor da porta
+const BY_KIND := {"shower": STEAM, "bathtub": STEAM, "stove": SMOKE, "tv": SCREEN, "washer": SUDS}
 
 static var _puff_meshes: Dictionary = {}
 static var _screen_material: StandardMaterial3D
@@ -42,6 +43,9 @@ static func attach(piece: Node3D, descriptor: Dictionary) -> Node3D:
 		SMOKE:
 			fx.add_child(_puffs(Vector3(0, s.y + 0.06, 0), Vector3(0.18, 0.01, 0.16), Color(0.8, 0.79, 0.77, 0.2), 10, 1.9, Vector2(0.22, 0.4), 0.26))
 			fx.set_meta("light", _light(piece, body, Vector3(0, s.y + 0.18, 0.05), Color("ff8a3d"), 1.3, 0.7))
+		SUDS: # a altura da porta do gerador `_washer` (furniture_models.gd)
+			var door_y := (s.y - 0.16) * 0.5 + 0.04
+			fx.add_child(_puffs(Vector3(0, door_y - 0.04, s.z / 2.0 + 0.025), Vector3(0.09, 0.05, 0.004), Color(0.9, 0.95, 1.0, 0.55), 8, 1.3, Vector2(0.01, 0.04), 0.06))
 		SCREEN:
 			var glow := MeshInstance3D.new()
 			glow.name = "Screen"

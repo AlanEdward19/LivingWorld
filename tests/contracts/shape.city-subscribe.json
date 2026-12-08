@@ -554,6 +554,13 @@
             "lifeStage": "string",
             "mourning": "boolean",
             "name": "string",
+            "outfit?": {
+              "color": "string",
+              "condition": "number",
+              "dirt": "number",
+              "kind": "string",
+              "name": "string"
+            },
             "pregnancy?": {
               "babies": "number",
               "fraction": "number"

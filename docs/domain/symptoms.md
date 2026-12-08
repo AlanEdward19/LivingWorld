@@ -54,4 +54,3 @@ ver [illness.md](illness.md); `BodySymptoms.Reshape` encurta o episódio (o trat
 ## Pendências
 - O desmaio repetido leva ao médico (posto fora do mapa, #321).
 - Calor e esforço não têm gancho no motor do sandbox: sem causa ligada.
-- A ficha (NpcInspection) ainda não mostra os sintomas; o cliente lê pelo `InteriorProjector`.
