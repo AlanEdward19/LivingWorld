@@ -4,14 +4,16 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#320: um sintoma do corpo (náusea, febre, tontura, dor, fraqueza), tudo em dado (<c>Symptoms.defs</c>). A intensidade (0–100) vem das causas; o que ela faz
 /// também é dado: <c>Refuse</c> (necessidade → intensidade a partir da qual a pessoa recusa o uso que a sobe: a náusea tira a vontade de comer), <c>RestAbove</c> (pede deitar),
-/// <c>SkipShiftAbove</c> (falta ao turno, avisando), <c>WalkLoss</c> e <c>WorkLoss</c> (fração perdida do passo e do desempenho com a intensidade em 100).</summary>
+/// <c>SkipShiftAbove</c> (falta ao turno, avisando), <c>WalkLoss</c> e <c>WorkLoss</c> (fração perdida do passo e do desempenho com a intensidade em 100).
+/// #322: <c>Drain</c> (necessidade → pontos perdidos por hora com a intensidade em 100): a diarreia esvazia a bexiga (o banheiro aperta) e tira a água do corpo (a sede, #301).</summary>
 public sealed record SymptomDef(
     string Id, string Name,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Refuse = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RestAbove = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SkipShiftAbove = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WalkLoss = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WorkLoss = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WorkLoss = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Drain = null);
 
 /// <summary>#320: o pico de um sintoma que uma causa dá.</summary>
 public sealed record SymptomPeak(string Symptom, double Peak);
@@ -41,7 +43,30 @@ public sealed record FaintRules(
 
 /// <summary>#322: vomitar, em dado. Com o sintoma <c>From</c> (a náusea) a partir de <c>Above</c>, a chance por hora é <c>PerHour</c> × (intensidade − Above)/(100 − Above), sorteada uma vez
 /// por hora pelo RNG do mundo como o desmaio; sorteado, num instante da hora o corpo em casa larga o que fazia e vai à peça que tem o uso <c>Use</c> (o vaso). <c>Texts.vomited</c> vai ao livro da casa.</summary>
+/// <c>Relief</c>: a causa de episódio que vomitar começa (o alívio da náusea: pico negativo). Longe do vaso (na rua, numa visita, no turno) o corpo vomita onde está por <c>OutMin</c> minutos
+/// (<c>Texts.street</c>, <c>Texts.work</c>) e volta para casa: do turno, sai mais cedo (paga só as horas feitas).</summary>
 public sealed record VomitRules(string From, double Above, double PerHour, string Use,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Relief = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int OutMin = 0);
+
+/// <summary>#320: o calor como causa (<c>Symptoms.heat</c>). A sensação térmica onde o corpo está (dentro de casa, sem ventilação nem ar, só a sombra: <c>IndoorDropC</c> a menos) acima da linha
+/// (<c>RestAboveC</c> parado; <c>ExertAboveC</c> no esforço do <c>effort</c>: trabalhando, andando) sorteia uma vez por hora a exaustão pelo calor (<c>Cause</c>), com chance <c>PerHour</c> × excesso/<c>SpanC</c>.
+/// Com sede abaixo de <c>ThirstBelow</c> (o corpo sem água para suar) a chance dobra.</summary>
+public sealed record HeatRules(string Cause, double RestAboveC, double ExertAboveC, double SpanC, double PerHour, double IndoorDropC, double ThirstBelow);
+
+/// <summary>#320: o esforço como causa (<c>Symptoms.effort</c>): a ação do corpo (nome do <c>ActionType</c>: <c>Work</c>, <c>Travel</c>) feita sem parar por mais de <c>AfterHours</c> horas começa o episódio
+/// <c>Cause</c> (dor no corpo, fraqueza). Também diz quem está "no esforço" para o calor.</summary>
+public sealed record EffortRules(string Cause, IReadOnlyDictionary<string, double> AfterHours);
+
+/// <summary>#320: o susto como causa (<c>Symptoms.fright</c>): ver alguém desmaiar perto (mesmo prédio e andar) ou ser acordado por um barulho que chega acima de <c>NoiseDb</c>. Chance <c>Chance</c>,
+/// mais <c>StabilityWeight</c> × (50 − estabilidade emocional)/50 (quem é mais nervoso se assusta mais), sorteada pelo RNG do mundo (<c>OneShot</c>).</summary>
+public sealed record FrightRules(string Cause, double Chance, double NoiseDb, double StabilityWeight);
+
+/// <summary>#320: "chama ajuda" (<c>Symptoms.help</c>). Quem está muito mal (algum sintoma ≥ <c>UnwellAbove</c>) recebe a visita de quem está no mesmo prédio, acordado e livre (o morador, o vizinho
+/// em visita): vai até o lado e fica <c>CheckMin</c> minutos, no máximo uma vez a cada <c>EveryH</c> horas. É grave (desmaiou de novo no prazo, ou um sintoma ≥ <c>CallAbove</c>): quem acode liga
+/// para o posto de saúde (#321) e o doente vai à consulta no horário dele. <c>Texts</c>: <c>checked</c>, <c>called</c>, <c>closed</c> (<c>{who}</c>, <c>{by}</c>).</summary>
+public sealed record HelpRules(double UnwellAbove, int CheckMin, int EveryH, double CallAbove,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null);
 
 /// <summary>#320: o bloco <c>Symptoms</c> do catálogo (ADR-0056).</summary>
@@ -49,7 +74,11 @@ public sealed record SymptomRules(
     IReadOnlyList<SymptomDef> Defs, IReadOnlyList<SymptomCause> Causes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FaintRules? Faint = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VomitRules? Vomit = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VomitRules? Vomit = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HeatRules? Heat = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EffortRules? Effort = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FrightRules? Fright = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HelpRules? Help = null)
 {
     /// <summary>As causas que vêm de uma necessidade (avaliadas a cada leitura, sem estado).</summary>
     [JsonIgnore] public SymptomCause[] NeedCauses { get; } = [.. Causes.Where(c => c.Need is not null)];
@@ -87,10 +116,13 @@ public sealed record SymptomEpisode(string Cause, long StartMs, int RiseMin, int
     }
 }
 
-/// <summary>#320: o estado do corpo que alimenta decisão (canônico): os episódios em curso e os desmaios recentes (ms, para "desmaiou de novo"). Nulo enquanto nada aconteceu (fora do snapshot e do hash).</summary>
-public sealed record SymptomState(IReadOnlyList<SymptomEpisode> Episodes, IReadOnlyList<long> Faints)
+/// <summary>#320: o estado do corpo que alimenta decisão (canônico): os episódios em curso e os desmaios recentes (ms, para "desmaiou de novo"). Nulo enquanto nada aconteceu (fora do snapshot e do hash).
+/// <c>HelpedMs</c>: a última vez que alguém veio ver como ele está (o "chama ajuda" não repete antes do prazo); <c>CallMs</c>: a ligação ao posto que ainda espera o horário dele (0 = nenhuma).</summary>
+public sealed record SymptomState(IReadOnlyList<SymptomEpisode> Episodes, IReadOnlyList<long> Faints,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long HelpedMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long CallMs = 0)
 {
     public static readonly SymptomState Empty = new([], []);
 
-    [JsonIgnore] public bool IsEmpty => Episodes.Count == 0 && Faints.Count == 0;
+    [JsonIgnore] public bool IsEmpty => Episodes.Count == 0 && Faints.Count == 0 && HelpedMs == 0 && CallMs == 0;
 }

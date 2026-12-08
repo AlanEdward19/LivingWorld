@@ -11,7 +11,7 @@ public static class IllnessLoader
 {
     private const string Root = "Illness";
     private static readonly string[] Vias = ["home", "talk", "visit", "work", "shop"];
-    private static readonly string[] TextKeys = ["onset", "bought", "noMedicine", "doctor", "noDoctor", "recovered", "sickNote"];
+    private static readonly string[] TextKeys = ["onset", "bought", "noMedicine", "doctor", "noDoctor", "recovered", "sickNote", "checkup"];
 
     public static Result<IllnessRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SymptomRules? symptoms)
     {
