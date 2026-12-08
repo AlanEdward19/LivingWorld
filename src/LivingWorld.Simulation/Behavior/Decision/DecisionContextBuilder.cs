@@ -27,7 +27,8 @@ public static class DecisionContextBuilder
     /// da decisão).</summary>
     internal static DecisionContext Build(
         WorldState world, Npc npc, long tick, LazyRelationshipFacts? reuse, LlmRules? llmRules = null, double provisionTargetDays = 2.0,
-        long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false, DecisionContext? reuseContext = null)
+        long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false, DecisionContext? reuseContext = null,
+        InnerLifeSnapshot? reuseInner = null)
     {
         var needs = new NeedsSnapshot(
             npc.HungerAt(tick),
@@ -48,7 +49,7 @@ public static class DecisionContextBuilder
         var previews = ForesightMechanic.PreviewsFor(world, npc.Id, tick);
         long wallet = npc.Wallet.Amount;
         var comfort = LivingWorld.Simulation.Objects.ObjectUse.ComfortOf(world, npc);
-        var inner = BuildInnerLife(world, npc, tick);
+        var inner = BuildInnerLife(world, npc, tick, reuseInner);
         // AD-179: a obra que chama o diarista. AD-187: em float, que cabe na folga do fim do objeto (o double somava 8 bytes a
         // cada decisão do mundo, quase sempre para guardar zero)
         float siteOffer = (float)LivingWorld.Simulation.Cities.Streets.SiteWork.OfferFor(world, npc);
@@ -83,17 +84,18 @@ public static class DecisionContextBuilder
         || LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null
         || LivingWorld.Simulation.Cities.Streets.SiteWork.OfferFor(world, npc) > 0;
 
-    /// <summary>Emoções e lembrança de fome do NPC; nulo quando não há nada que pese (sem alocar).</summary>
-    internal static InnerLifeSnapshot? BuildInnerLife(WorldState world, Npc npc, long tick)
+    /// <summary>Emoções e lembrança de fome do NPC; nulo quando não há nada que pese (sem alocar). AD-287 (#245): com
+    /// <paramref name="reuse"/>, a instância da decisão sem rastro (não sai dela) é reescrita em vez de alocar outra.</summary>
+    internal static InnerLifeSnapshot? BuildInnerLife(WorldState world, Npc npc, long tick, InnerLifeSnapshot? reuse = null)
     {
         // AD-139: os hormônios entram pelo mesmo caminho; nada a pesar, nada alocado
         var hormones = LivingWorld.Simulation.Population.Body.Endocrine.SnapshotOf(world, npc, tick);
         bool neutral = hormones == default;
-        if (npc.Psyche is null) return neutral ? null : new InnerLifeSnapshot(default, 0, hormones);
+        if (npc.Psyche is null) return neutral ? null : reuse?.Reset(default, 0, hormones) ?? new InnerLifeSnapshot(default, 0, hormones);
         var mood = LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, tick);
         double famine = LivingWorld.Simulation.Cognition.PsycheMechanic.Strongest(
             world, npc, LivingWorld.Domain.Cognition.LifeEventKind.Famine, tick);
-        return mood.IsCalm && famine <= 0 && neutral ? null : new InnerLifeSnapshot(mood, famine, hormones);
+        return mood.IsCalm && famine <= 0 && neutral ? null : reuse?.Reset(mood, famine, hormones) ?? new InnerLifeSnapshot(mood, famine, hormones);
     }
 
     internal static BodySnapshot BuildBodySlice(WorldState world, Npc npc) =>

@@ -31,8 +31,57 @@ public static class MapPathfinder
     /// rodar um Dijkstra por consulta (a origem muda a cada passo do NPC, então o memo de custo falha muito).</summary>
     public static bool IsReachable(WorldMap map, CellCoord start, CellCoord goal)
     {
+        if (map.ComponentGrid is { } grid) // AD-287 (#245): a grade densa responde o mesmo sem o dicionário do mapa inteiro
+        {
+            int from = GridLabel(map, grid, start), to = GridLabel(map, grid, goal);
+            return from >= 0 && from == to;
+        }
         var labels = map.ComponentLabels;
-        return labels.TryGetValue(start, out var from) && labels.TryGetValue(goal, out var to) && from == to;
+        return labels.TryGetValue(start, out var a) && labels.TryGetValue(goal, out var b) && a == b;
+    }
+
+    private static int GridLabel(WorldMap map, int[] grid, CellCoord c) =>
+        c.X >= 0 && c.Y >= 0 && c.X < map.Width && c.Y < map.Height ? grid[c.Y * map.Width + c.X] : -1;
+
+    /// <summary>AD-287 (#245): <see cref="LabelComponents"/> em grade densa: mesma 8-vizinhança, mesmas componentes (só a igualdade
+    /// dos rótulos importa); −1 onde não há célula. Nulo quando alguma célula do mapa cai fora de Width × Height.</summary>
+    internal static int[]? LabelComponentGrid(WorldMap map)
+    {
+        int w = map.Width, h = map.Height;
+        if (w <= 0 || h <= 0) return null;
+        var grid = new int[w * h];
+        Array.Fill(grid, -1);
+        const int Unlabeled = -2;
+        foreach (var cell in map.Cells)
+        {
+            var c = cell.Coord;
+            if (c.X < 0 || c.Y < 0 || c.X >= w || c.Y >= h) return null;
+            grid[c.Y * w + c.X] = Unlabeled;
+        }
+        int next = 0;
+        var stack = new Stack<int>();
+        for (int start = 0; start < grid.Length; start++)
+        {
+            if (grid[start] != Unlabeled) continue;
+            grid[start] = next;
+            stack.Push(start);
+            while (stack.Count > 0)
+            {
+                int current = stack.Pop();
+                int x = current % w, y = current / w;
+                for (int i = 0; i < Dx.Length; i++)
+                {
+                    int nx = x + Dx[i], ny = y + Dy[i];
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    int n = ny * w + nx;
+                    if (grid[n] != Unlabeled) continue;
+                    grid[n] = next;
+                    stack.Push(n);
+                }
+            }
+            next++;
+        }
+        return grid;
     }
 
     internal static Dictionary<CellCoord, int> LabelComponents(WorldMap map)
