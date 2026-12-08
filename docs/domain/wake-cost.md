@@ -2,7 +2,7 @@
 
 > A decisão é a maior parte do tick, e o custo dela é proporcional ao número de despertares. Esta página guarda a régua
 > (fração sem efeito), a tabela "ação antes → depois" na árvore atual e o que os dados decidiram. Histórico: AD-126,
-> AD-129 (despertar por evento, fila própria), AD-287 (esta rodada).
+> AD-129 (despertar por evento, fila própria), AD-287 (régua e catraca), AD-300 (o ócio de 2 h fica).
 
 ## Régua: fração sem efeito com catraca
 
@@ -42,14 +42,22 @@ necessidade cruzando o limiar 14,2%, chegada 11,3%, necessidade já urgente 9,5%
 (a maioria coincide com a chegada). O que sobra sem efeito na viagem é ~0,3% dos despertares. Decisão com dados: **fica
 como está**. Cortar atrasaria escolhas reais (o trabalhador com fome que larga o turno para comer) e mudaria o mundo.
 
-## Item 3: ócio curto reescolhido
+## Item 3: ócio curto reescolhido (#343, AD-300: fica como está)
 
 O ócio dura 2 h e, no fim, é reescolhido em **88–89%** dos casos: 14,2% (1.000) e 16,9% (5.000) de todos os
-despertares, o maior bloco isolado. Acordar só quando algo mudar muda **quando** a pessoa decide (`ActionStartedAtTick`,
-sorteios da decisão, a troca de profissão avaliada no despertar): é mudança de mundo, com AD, goldens regravados e par
-ligado/desligado de demografia (20 seeds × 100 anos). Prever o resultado sem decidir exigiria duplicar a decisão inteira
-(cuidado, roupa, passeio, cólica sorteada, lazer). Fica para decisão do dono (#343), fora desta rodada, que não
-muda o mundo.
+despertares. O dono liberou mudar o mundo se ficasse mais realista. Medido em pares (mesma seed, um braço por variante;
+escala 1.000 × 1 mês e vila padrão seeds 1–4 × 1 ano), contra o ritmo de 2 h:
+
+| Variante | Despertares | Horas com fome urgente | Sede urgente | Saídas a passeio | Refeição na hora, em casa |
+|---|---|---|---|---|---|
+| só acordar por limiar, fronteira ou evento | −12 a −16% | +10 a +28% | +16 a +29% | −7 a −17% | −13 a −24% |
+| + linha da refeição (fome e sede) e bloco do passeio | −8 a −9% | +10 a +18% | 0 a −4% | −1 a −5% | +2 a −17% |
+| + horas da janela do passeio (6, 19, 21 h) | −5 a −7% | +10 a +18% | +1 a −4% | −1 a −4% | +1 a −14% |
+
+Por quê: 74% das refeições escolhidas no fim do ócio saem com déficit de fome 40–50, antes da linha da refeição (65).
+Vêm da utilidade contínua de comer contra ficar à toa (temperamento, humor, hábito, ganhos do cérebro), que não tem
+limiar único para virar despertar. O ritmo de 2 h é a amostragem dessa escolha. Acordar só quando algo muda faz a
+pessoa comer mais tarde e passar mais tempo com fome: **menos realista**, então não entra.
 
 ## Custo medido (AD-287)
 
