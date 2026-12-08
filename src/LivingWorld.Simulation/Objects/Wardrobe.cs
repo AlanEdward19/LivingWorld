@@ -650,8 +650,8 @@ public static class Wardrobe
         return HomePlan.AboveReserve(world, npc, ReserveOf(world, npc, shop, nowMs)) >= price + fee;
     }
 
-    /// <summary>A reserva da casa (as contas e a folga do plano; sem o plano, a do dado da loja).</summary>
-    private static long ReserveOf(WorldState world, Npc npc, ClothesShop shop, long nowMs) => HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : shop.Reserve;
+    /// <summary>A reserva da casa (as contas e a folga do plano; sem o plano, a do dado da loja). #350: a roupa nova espera como os desejos: guarda a comida até a renda e a poupança de quem vive de renda fixa.</summary>
+    private static long ReserveOf(WorldState world, Npc npc, ClothesShop shop, long nowMs) => HomePlan.Of(world)?.Goals is { } goals ? IncomeBudget.SpendingReserve(world, npc, goals, nowMs) : shop.Reserve;
 
     /// <summary>Paga a peça (e o frete) da carteira ao caixa da loja, acima da reserva; um item do estoque sai. Falso se não dá.</summary>
     private static bool Pay(WorldState world, Npc npc, ClothesShop shop, Workplace store, long fee, long nowMs)

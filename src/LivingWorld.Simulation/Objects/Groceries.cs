@@ -142,7 +142,8 @@ public static class Groceries
             foreach (var option in run == g.Big ? new[] { g.Big, g.TopUp } : new[] { g.TopUp })
             {
                 if (option == g.TopUp && run == g.Big && days >= g.TopUp.BelowDays && FreshDaysOf(world, g, household, nowMs) >= g.TopUp.FreshBelowDays) break; // a rápida não era devida
-                if (ListOf(world, g, option, household, house, nowMs) <= 0) continue;
+                long list = ListOf(world, g, option, household, house, nowMs);
+                if (list <= 0 || WaitsForIncome(world, g, npc, household, store, list, price, nowMs)) continue;
                 if (ShopTrip.Plan(world, npc, store, g.WalkMin, option.StayMin, g.SlackMin, nowMs) is not { } plan) continue;
                 Begin(world, ctx, npc, house, store, option == g.Big, option.FreshOnly, 0, plan, delivery: false, nowMs);
                 return true;
@@ -155,6 +156,10 @@ public static class Groceries
         Begin(world, ctx, npc, house, store, big: true, freshOnly: false, 0, (nowMs, nowMs + (long)(d.Hours * WorldMillis.PerHour)), delivery: true, nowMs);
         return true;
     }
+
+    /// <summary>#350: a casa que conta o dinheiro até a renda já tem a comida até lá e o dinheiro não paga a lista: a ida espera a renda (no balcão a sacola sairia vazia).</summary>
+    private static bool WaitsForIncome(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long list, long price, long nowMs) =>
+        Shortfall.AtCounter(world, g, npc, household, store, list, price, Spendable(world, g, npc, household, nowMs), delivery: false, listed: true, nowMs) is { Fresh: 0, Paid: 0, OnTab: 0 };
 
     private static void Begin(WorldState world, TickContext ctx, Npc npc, HouseFood house, Workplace store, bool big, bool freshOnly, long units, (long AtMs, long BackMs) plan, bool delivery, long nowMs)
     {
@@ -264,18 +269,29 @@ public static class Groceries
         long want = trip.Units > 0 ? trip.Units : ListOf(world, g, trip.Big ? g.Big : g.TopUp, household, house, nowMs);
         long spend = npc.ControllerId is not null ? npc.Wallet.Amount : Spendable(world, g, npc, household, nowMs);
         long fee = trip.Delivery ? g.Delivery?.Fee ?? 0 : 0;
-        if (Shortfall.AtCounter(world, g, npc, household, store, want, price, spend - fee, trip.Delivery, nowMs) is { } tight) // #360: o dinheiro da casa não paga o fresco: o básico e o fiado
+        if (Shortfall.AtCounter(world, g, npc, household, store, want, price, spend - fee, trip.Delivery, listed: trip.Units <= 0, nowMs) is { } tight) // #360: o dinheiro da casa não paga o fresco: o básico e o fiado; #350: o fresco até onde o dinheiro dá
         {
+            if (tight.Fresh + tight.Paid + tight.OnTab <= 0) { Say(world, npc, nowMs, "noBuy", 0, 0); return; }
             var basic = new ResourceType(RulesOf(world)!.Shortfall!.Basic);
             long bp = store.Prices.GetValueOrDefault(basic);
             var paid = new Money(tight.Coins + fee);
             if (!npc.TryDebitWallet(paid).IsSuccess) return;
-            if (!store.Withdraw(basic, tight.Paid + tight.OnTab).IsSuccess) { npc.CreditWallet(paid); return; }
+            if (tight.Fresh > 0 && !store.Withdraw(resource, tight.Fresh).IsSuccess) { npc.CreditWallet(paid); return; }
+            if (tight.Paid + tight.OnTab > 0 && !store.Withdraw(basic, tight.Paid + tight.OnTab).IsSuccess)
+            {
+                if (tight.Fresh > 0) store.Deposit(resource, tight.Fresh, world.EconomyRules);
+                npc.CreditWallet(paid);
+                return;
+            }
+
             store.CreditTreasury(paid);
             if (tight.OnTab > 0) Shortfall.ChargeTab(world, npc, store, tight.OnTab * bp, nowMs);
-            LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, basic, tight.Paid + tight.OnTab, tight.Coins + tight.OnTab * bp);
+            if (tight.Fresh > 0) LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, tight.Fresh, tight.Fresh * price);
+            if (tight.Paid + tight.OnTab > 0) LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, basic, tight.Paid + tight.OnTab, tight.Paid * bp + tight.OnTab * bp);
+            trip.Carried = tight.Fresh;
+            trip.CarriedCoins = tight.Fresh * price + (tight.Paid + tight.OnTab > 0 ? 0 : fee);
             trip.Basic = tight.Paid + tight.OnTab;
-            trip.BasicCoins = tight.Coins + tight.OnTab * bp + fee;
+            trip.BasicCoins = trip.Basic > 0 ? tight.Paid * bp + tight.OnTab * bp + fee : 0;
             trip.OnTab = tight.OnTab * bp;
             return;
         }

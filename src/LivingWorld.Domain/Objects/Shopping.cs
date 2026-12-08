@@ -43,12 +43,18 @@ public sealed record ShoppingRules(
 
 /// <summary>#360 (AD-306): o aperto de dinheiro da casa (<c>Shopping.shortfall</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Basic</c>: o alimento barato do mercado (arroz, feijão,
 /// macarrão: o mantimento seco que não estraga) que a casa leva quando o dinheiro da casa não paga a lista do fresco. <c>Tab</c>: o fiado da venda do bairro. <c>Ask</c>: o pedido de ajuda a parente ou a
-/// quem tem laço. <c>KeepDays</c>: ao pagar as dívidas com a renda que chegou, a casa guarda o básico de tantos dias (o resto da dívida espera a próxima renda).</summary>
+/// quem tem laço. <c>KeepDays</c>: ao pagar as dívidas com a renda que chegou, a casa guarda o básico de tantos dias (o resto da dívida espera a próxima renda). <c>UntilIncome</c> (#350): a compra planejada até a renda.</summary>
 public sealed record ShortfallRules(
     int Basic,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallTab? Tab = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallAsk? Ask = null,
-    double KeepDays = 2);
+    double KeepDays = 2,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ShortfallUntilIncome? UntilIncome = null);
+
+/// <summary>#350 (AD-309): a compra de quem conta o dinheiro até a próxima renda (<c>shortfall.untilIncome</c>). No balcão, a casa vê se o dinheiro paga a lista do fresco, a comida que ainda vai comprar
+/// antes da renda (até a linha da compra grande mais <c>ExtraDays</c>) e, com a comida acabando, as contas que vencem antes dela. Não paga: leva a comida só até a renda (o resto da lista espera a renda) e,
+/// se nem isso dá em fresco, o fresco até onde o dinheiro dá e o resto no básico. Sem o bloco: o aperto de antes (o básico inteiro no lugar do fresco).</summary>
+public sealed record ShortfallUntilIncome(double ExtraDays = 0);
 
 /// <summary>#360: o fiado da venda do bairro (<c>shortfall.tab</c>): sem dinheiro e com a comida acabando, o freguês (quem já comprou ali) leva o básico na caderneta até <c>Limit</c> moedas; paga no dia
 /// em que a renda chega. Quem passou de <c>GraceDays</c> dias com a conta aberta não leva mais fiado até pagar.</summary>

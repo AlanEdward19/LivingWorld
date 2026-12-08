@@ -91,11 +91,22 @@ public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, dou
 /// entrega, o lugar na casa): a moeda sai da carteira para o caixa da loja. Só gasta o que passa da <b>reserva</b> mais o preço: a reserva são as contas abertas da casa (com multa) e as que o livro emite nos próximos
 /// <c>BillsAheadDays</c> dias, mais a folga <c>Reserve</c>. No máximo <c>MaxPending</c> pedidos a caminho por casa (e um sorteio por casa, meta e dia). Os minutos de olhar de novo: <c>RecheckMin</c> (não estava em casa na primeira
 /// vez), <c>ShopRecheckMin</c> (pedido na loja), <c>PlaceMin</c> (pedido no depósito) e <c>PlaceRetryMin</c> (o móvel velho está em uso). <c>TraitScale</c>: pontos de chance por peso de traço.
-/// <c>SmallShare</c> (#298, 0 = desligado): a compra pequena (preço até essa fração da meta guardada) não espera a meta: sai do que passa da reserva, como a casa que junta para a cama e ainda compra a estante de 20.</summary>
+/// <c>SmallShare</c> (#298, 0 = desligado): a compra pequena (preço até essa fração da meta guardada) não espera a meta: sai do que passa da reserva, como a casa que junta para a cama e ainda compra a estante de 20.
+/// <c>Income</c> (#350): a reserva dos desejos conta a comida até a próxima renda e a poupança de quem vive de renda fixa.</summary>
 public sealed record PlanGoals(
     double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items,
     int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14,
-    double SmallShare = 0);
+    double SmallShare = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GoalIncome? Income = null);
+
+/// <summary>#350 (AD-309): o orçamento até a próxima renda na reserva dos desejos (<c>goals.income</c>). <c>FoodShare</c>: a fração da comida prevista até a renda (o que a casa ainda vai comprar até lá, até a
+/// linha da compra grande, ao preço do fresco) que fica guardada. Quem vive de renda fixa (ninguém da casa trabalha e alguém recebe a aposentadoria) guarda as contas até o próximo pagamento (se ele vem
+/// depois de <c>BillsAheadDays</c>) e a poupança <c>FixedKeep</c> da renda de cada pagamento, pesada pelos traços (<c>FixedTraits</c>: peso·(traço−50)/50) e pela idade (<c>FixedPerYear</c> por ano acima
+/// da idade da aposentadoria): a pessoa cuidadosa e a mais velha pensam duas vezes antes de gastar.</summary>
+public sealed record GoalIncome(
+    double FoodShare = 1, double FixedKeep = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? FixedTraits = null,
+    double FixedPerYear = 0);
 
 /// <summary>Um desejo de compra: o móvel <c>Buy</c> (id do catálogo de compra) que a pessoa quer quando <c>When</c> vale e que o sorteio semeado de hoje deixa (<c>Chance</c> % mais o que os <c>Traits</c> pesam).
 /// <c>Replaces</c>: o móvel velho que sai (vendido à loja) quando o novo é posto. <c>Gift</c>: id de uma interação social cujos efeitos o parceiro sente quando ganha a peça (presente). <c>Save</c> (#279): se o desejo vale mas o dinheiro não chega, a casa passa a guardar para ele (as outras compras respeitam a meta até <c>SaveDays</c>). <c>Reason</c> é o motivo dito

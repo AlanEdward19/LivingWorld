@@ -824,8 +824,9 @@ public static class HomePlan
         return null;
     }
 
-    /// <summary>A reserva da casa: as contas abertas (com a multa) e as que o livro emite nos próximos <c>BillsAheadDays</c> dias (o valor fixo mais o uso medido até agora), mais a folga do dado. Só o que passa disto vira desejo.</summary>
-    public static long ReserveOf(WorldState world, Npc npc, PlanGoals goals, long nowMs)
+    /// <summary>A reserva da casa: as contas abertas (com a multa) e as que o livro emite nos próximos <c>BillsAheadDays</c> dias (o valor fixo mais o uso medido até agora), mais a folga do dado. Só o que passa disto vira desejo
+    /// (#350: os desejos guardam também a comida até a renda, <see cref="IncomeBudget.SpendingReserve"/>). <paramref name="aheadDays"/>: outra janela das contas (a de quem vive de renda fixa vai até o próximo pagamento).</summary>
+    public static long ReserveOf(WorldState world, Npc npc, PlanGoals goals, long nowMs, int? aheadDays = null)
     {
         double reserve = goals.Reserve;
         if (npc.Household is { } hid && world.Careers is { Bills.Count: > 0 } books && CareerWork.CatalogOf(world) is { } catalog)
@@ -835,7 +836,7 @@ public static class HomePlan
             {
                 if (state.Household != hid.Value) continue;
                 if (state.Open > 0) reserve += state.Open + state.Fee;
-                else if (state.NextIssueDay - day <= goals.BillsAheadDays && catalog.FindBill(state.Bill) is { } def) reserve += def.Fixed + state.Usage * def.PerHour;
+                else if (state.NextIssueDay - day <= (aheadDays ?? goals.BillsAheadDays) && catalog.FindBill(state.Bill) is { } def) reserve += def.Fixed + state.Usage * def.PerHour;
             }
         }
 
@@ -900,7 +901,7 @@ public static class HomePlan
         long anchor = Rhythm.AnchorMs(world, npc, nowMs), day = anchor / DayMs(world); // #281: o "dia" das compras é o da pessoa (o do acordar), não o do relógio
         if (InFlight(home) >= goals.MaxPending || npc.Household is not { } hid || npc.AgeYears(world.CurrentDate) < goals.MinAgeYears || world.Careers?.GoalBoughtOn(hid.Value, day) == true) return did; // as saídas baratas (estado canônico) primeiro
         if (!ReviewTime(world, npc, goals, anchor, nowMs)) return did;
-        long reserve = ReserveOf(world, npc, goals, nowMs);
+        long reserve = IncomeBudget.SpendingReserve(world, npc, goals, nowMs); // #350: a reserva dos desejos conta a comida até a renda e a poupança de quem vive de renda fixa
         var ledger = world.CareersLedger();
         var saving = ledger.SavingOf(hid.Value);
         if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
