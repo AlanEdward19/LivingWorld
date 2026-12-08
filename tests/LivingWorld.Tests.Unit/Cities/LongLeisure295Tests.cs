@@ -130,7 +130,7 @@ public class LongLeisure295Tests
             Assert.InRange(hours, 2, 9); // o tempo de lazer não muda de natureza: o que muda é a sentada
         }
 
-        // #371: a média das três sementes juntas, como o controle abaixo (uma só oscila: na 11 o sofá da noite, que o passo à toa da rua cortava, passou a contar inteiro, 4,06; juntas 3,63)
+        // #371: a média das três sementes juntas, como o controle abaixo (uma só oscila: na 11 o sofá da noite, que o passo à toa da rua cortava, passou a contar inteiro: antes da main de hoje, 4,06 na 11 e 3,63 nas três)
         Assert.True(days.Average() <= 4, $"{days.Average():F2} sentadas de lazer por pessoa em dia de trabalho [{string.Join(",", days)}]");
     }
 
