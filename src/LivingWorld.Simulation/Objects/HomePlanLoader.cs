@@ -206,12 +206,16 @@ public static class HomePlanLoader
                     (sessionMin, sessionMax) = ((int)smin, (int)smax);
                 }
 
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax));
+                bool afterSession = false;
+                if (g["afterSession"] is not null && (g["afterSession"] is not JsonValue asv || !asv.TryGetValue(out afterSession))) return Fail($"{at}.afterSession: verdadeiro ou falso");
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession));
             }
 
             double sessionWeight = 0;
             if (!Opt(pa, "sessionWeight", 0, 1000, ref sessionWeight, $"{Root}.pastimes.sessionWeight: peso de 0 a 1000", out var pe3)) return Fail(pe3!);
-            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight);
+            double settleWeight = 0;
+            if (!Opt(pa, "settleWeight", 0, 1000, ref settleWeight, $"{Root}.pastimes.settleWeight: peso de 0 a 1000", out var pe4)) return Fail(pe4!);
+            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight, settleWeight);
         }
 
         Dictionary<string, string>? texts = null;

@@ -1648,16 +1648,16 @@
   "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
-   "checkMin": 10, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40,
+   "checkMin": 10, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40,
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
-    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [40, 150], "when": []},
-    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "sessionMin": [20, 60], "when": []},
-    {"id": "read", "use": "read", "weight": 5, "need": "fun", "perDeficit": 0.3, "sessionMin": [20, 60], "when": [{"kind": "trait", "id": "openness", "above": 35}]},
-    {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [15, 60], "when": []},
+    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [60, 180], "when": []},
+    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
+    {"id": "read", "use": "read", "weight": 5, "need": "fun", "perDeficit": 0.3, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "openness", "above": 35}]},
+    {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
     {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
     {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
-    {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
+    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
     {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "when": [{"kind": "laundry", "min": 4}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
@@ -1739,7 +1739,7 @@
  "Spoilage": {
   "items": [
    {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 9},
-   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}}
+   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2}
   ],
   "storage": [{"object": "fridge", "kind": "fridge", "power": "light:on"}],
   "states": {"passingAt": 0.75, "spoiledAt": 1.0, "obviousAt": 1.6},

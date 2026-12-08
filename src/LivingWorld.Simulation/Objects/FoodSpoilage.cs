@@ -199,22 +199,27 @@ public static class FoodSpoilage
     }
 
     /// <summary>O peso do uso na escolha do que comer: o que gasta comida que a pessoa aceita e que já passou do fresco (a sobra de três dias) vale <c>EatFirst</c> vezes mais — usa-se antes que
-    /// estrague. 1 sem o bloco ou sem nada passando. Só lê o mundo.</summary>
+    /// estrague. #295: o que gasta um alimento com <c>Ready</c> (a refeição pronta) bom em casa vale <c>Ready</c> vezes mais: quem cozinhou come o que fez em vez da comida crua. Vale o maior dos dois.
+    /// 1 sem o bloco ou sem nada a preferir. Só lê o mundo.</summary>
     public static double Priority(WorldState world, Npc npc, ObjectUseDef use, long ms)
     {
-        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { EatFirst: > 1 } rules || npc.Household is not { } hid
+        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || npc.Household is not { } hid
             || world.Food?.Of(hid.Value) is not { } house || world.FindHousehold(hid) is not { } household) return 1;
+        double factor = 1;
         foreach (var c in consumes)
         {
-            if (rules.Item(c.Resource) is null) continue;
+            if (rules.Item(c.Resource) is not { } item || rules.EatFirst <= 1 && item.Ready <= 1) continue;
             foreach (var (lot, _) in Present(house, household, c.Resource))
             {
                 double wear = WearAt(rules, house, lot, ms);
-                if (wear >= rules.PassingAt && LookOf(world, rules, npc, lot, wear) != Look.Refused) return rules.EatFirst;
+                var look = LookOf(world, rules, npc, lot, wear);
+                if (look == Look.Refused) continue;
+                if (wear >= rules.PassingAt && rules.EatFirst > factor) factor = rules.EatFirst;
+                if (item.Ready > factor) factor = item.Ready;
             }
         }
 
-        return 1;
+        return factor;
     }
 
     /// <summary>O que a casa conta como comida para a lista de compras e para cozinhar: o estoque menos o que já estragou (a casa sabe o que vence). Só lê o mundo.</summary>
