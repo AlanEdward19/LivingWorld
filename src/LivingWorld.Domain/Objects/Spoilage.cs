@@ -13,8 +13,19 @@ public sealed record SpoilItem(int Resource, string Name, double Share, IReadOnl
 }
 
 /// <summary>#322: um lugar de guarda que alonga a validade: a peça da casa (<c>Object</c>, id do catálogo), o tipo (<c>Kind</c>, chave de <c>lifeHours</c>) e o serviço de que ela
-/// depende (<c>Power</c>: o uso ou <c>toggle</c> que a conta cortada bloqueia, a luz). Sem a peça no lugar ou com a luz cortada, a comida fica no ambiente.</summary>
-public sealed record SpoilStorage(string Object, string Kind, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Power = null);
+/// depende (<c>Power</c>: o uso ou <c>toggle</c> que a conta cortada bloqueia, a luz). Sem a peça no lugar ou com a luz cortada, a comida fica no ambiente. #298: <c>Capacity</c> (unidades
+/// frescas que cabem; 0 = sem limite), <c>MeterPerHour</c> (horas medidas por hora ligada na conta que corta <c>Power</c>: a geladeira gasta luz), <c>BreakPerDay</c> (chance de quebrar por dia) e
+/// o conserto (<c>RepairHours</c> depois, <c>RepairCost</c> pago pela casa ao caixa da loja que vende a peça).</summary>
+public sealed record SpoilStorage(string Object, string Kind, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Power = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Capacity = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double MeterPerHour = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double BreakPerDay = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double RepairHours = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RepairCost = 0)
+{
+    /// <summary>#298: o tipo de guarda que congela (a validade longa; o que vai para lá é o que a casa não come a tempo).</summary>
+    public const string Freezer = "freezer";
+}
 
 /// <summary>#322 (AD-270): o bloco <c>Spoilage</c> do catálogo. O desgaste de um lote é a fração da validade já vivida (0 = fresco); <c>PassingAt</c> marca o "passando",
 /// <c>SpoiledAt</c> o estragado e <c>ObviousAt</c> o claramente estragado (cheiro e aparência: todo mundo percebe). Entre o estragado e o claro, a pessoa percebe com a chance
@@ -22,7 +33,8 @@ public sealed record SpoilStorage(string Object, string Kind, [property: JsonIgn
 /// adoece com <c>SickPassing</c>, o estragado com a chance que sobe em linha de <c>SickPassing</c> (na validade) a <c>SickSpoiled</c> (no claro): começa o episódio <c>SickCause</c> do bloco <c>Symptoms</c> depois de <c>OnsetMin</c> a <c>OnsetMaxMin</c>
 /// minutos. Quem percebe joga fora, a não ser que não haja outra comida em casa e a fome esteja abaixo de <c>DesperateHungerBelow</c> (ou de <c>PoorHungerBelow</c> sem dinheiro
 /// para comprar). Quem cozinha com o estragado sem perceber faz a refeição já com o desgaste <c>TaintWear</c>. <c>EatFirst</c>: o peso, na escolha do que comer, do uso que gasta o que
-/// já está passando (a sobra de três dias vai antes que estrague).</summary>
+/// já está passando (a sobra de três dias vai antes que estrague). <c>UseFirstAt</c> (#298, 0 = desligado): no prato misto das compras, o lote fresco com o desgaste daí para cima vai primeiro e
+/// inteiro, acima da fração do dado (a carne que vence amanhã vai para o almoço de hoje).</summary>
 public sealed record SpoilageRules(
     IReadOnlyList<SpoilItem> Items, IReadOnlyList<SpoilStorage> Storage,
     double PassingAt, double SpoiledAt, double ObviousAt,
@@ -32,7 +44,8 @@ public sealed record SpoilageRules(
     int OnsetMin, int OnsetMaxMin,
     double DesperateHungerBelow, double PoorHungerBelow, double TaintWear,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
-    double EatFirst = 1)
+    double EatFirst = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double UseFirstAt = 0)
 {
     /// <summary>O lugar de guarda de sempre (sem geladeira, ou com ela sem luz).</summary>
     public const string Room = "room";

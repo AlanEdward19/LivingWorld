@@ -20,7 +20,7 @@ const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
 const ClotheslineRack := preload("res://Scenes/render/clothesline_rack.gd")
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
-const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
+const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge", "freezer"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
 const BASEBOARD := Color("5e4630")
 ## #306: a camada (11) das paredes e vergas: só elas fazem sombra da luz do abajur (a luz não atravessa a parede para o cômodo ao lado). Móveis
 ## e corpos de fora da máscara deixam a sombra da luminária barata (medido: com tudo fazendo sombra, duas luzes acesas custavam ~12% do quadro).
@@ -1293,6 +1293,8 @@ func food_marks() -> Dictionary:
 		out["flies"] = flies != null and flies.emitting
 	if _food_nodes.has("led") and is_instance_valid(_food_nodes.led):
 		out["led_on"] = (_food_nodes.led.material_override as StandardMaterial3D).emission_enabled
+	if _food_nodes.has("freezer_led") and is_instance_valid(_food_nodes.freezer_led): # #298
+		out["freezer_led_on"] = (_food_nodes.freezer_led.material_override as StandardMaterial3D).emission_enabled
 	return out
 
 

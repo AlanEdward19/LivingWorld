@@ -7,6 +7,7 @@ const NpcLook := preload("res://Scenes/npc_look.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
 signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
 signal quit_requested() ## "Sair do jogo" na pausa: o Boot fecha com calma
@@ -242,7 +243,7 @@ func note_home_food(sheet: Dictionary) -> void:
 		return
 	stage.interior_view.set_clothesline(sheet.get("clothesline"), world_ms) # #316: o varal da casa (as peças que ainda secam)
 	if sheet.get("career") is Dictionary:
-		stage.interior_view.set_food(sheet.career.get("food"), sheet.career.get("notices"), world_ms)
+		stage.interior_view.set_food(sheet.career.get("food"), CareerPanel.all_notices(sheet.career), world_ms) # #298: o lixo de quem da casa jogou comida fora também
 
 
 func _on_clock_status(status: Dictionary) -> void:

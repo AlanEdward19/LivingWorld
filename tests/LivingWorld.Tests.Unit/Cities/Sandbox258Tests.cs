@@ -149,6 +149,7 @@ public class Sandbox258Tests
             r["AuthoredHouseholds"]!.AsArray().RemoveAt(1);
             SandboxFixtures.DropOrphanStarts(r); // #285: o cargo do comerciante sai com ele
             r["Workplaces"]![0]!["MaxVacancies"] = 0; // o mercado sem quem o abasteça: nem o comerciante, nem o casal pegam a vaga
+            r["Shopping"] = System.Text.Json.Nodes.JsonNode.Parse("""{"supply": []}"""); // #298: sem as entradas de fora do mapa por desenho (a torneira da rede, o fornecedor da loja): só a vila fechada
         });
         long food = Total(world, Food) + Total(world, Meal), water = Total(world, Water);
 

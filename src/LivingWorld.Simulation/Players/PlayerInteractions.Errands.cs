@@ -1,0 +1,46 @@
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Players;
+
+// Parte de PlayerInteractions: as idas fora do mapa que o jogador ordena de dentro de casa (#298): "Ir ao mercado" (com a lista) e "Ir ao posto de saúde". O corpo sai pelo MESMO caminho
+// do NPC (Groceries.PlayerGo, Illness.PlayerDoctor): as mesmas guardas (o lugar aberto na chegada, a taxa paga, o turno), a compra no balcão, o atestado no posto.
+public static partial class PlayerInteractions
+{
+    public const string ErrandsKind = "errands";
+    public const string MarketVerb = "market";
+    public const string DoctorVerb = "doctor";
+
+    private static void ErrandOffers(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household? household, List<InteractionOffer> offers)
+    {
+        if (household is null || inside is null || household.Dwelling != inside) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        var uses = new List<OfferUse>();
+        List<InteractionResource>? shelf = null;
+        if (Objects.Groceries.RulesOf(world)?.Groceries is not null)
+        {
+            long list = Objects.Groceries.ListUnits(world, npc, nowMs);
+            uses.Add(new OfferUse(MarketVerb, list > 0 ? $"Ir ao mercado (lista: {list})" : "Ir ao mercado", 0, null, false, list));
+            if (Objects.Groceries.Shelf(world) is { } stock) shelf = [stock]; // #298 (cliente): o que o mercado tem e a que preço, para a lista do jogador
+        }
+
+        if (Objects.Illness.DoctorOf(world) is { } doctor) uses.Add(new OfferUse(DoctorVerb, $"Ir ao {doctor.Name} (consulta: {doctor.Fee})", 0, null, false));
+        if (uses.Count > 0) offers.Add(Offer(ErrandsKind, household.Id.Value, "Sair", uses.Select(u => u.Id).ToList(), at, shelf) with { Uses = uses });
+    }
+
+    /// <summary>A ordem: <c>market</c> (a quantidade, se dada, é a lista do jogador; sem ela, a lista da casa) ou <c>doctor</c>. A recusa vem com o motivo (409).</summary>
+    private static Result<InteractionResult> ErrandInteract(WorldState world, TickContext ctx, Npc npc, long id, string verb, long? quantity)
+    {
+        if (Offers(world, npc).FirstOrDefault(o => o.Kind == ErrandsKind && o.Id == id && o.Verbs.Contains(verb)) is null)
+            return Fail($"{PlayerCommands.Conflict} interact: {ErrandsKind} {verb} indisponível agora (só de dentro de casa)");
+        if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        string? refused = verb == MarketVerb ? Objects.Groceries.PlayerGo(world, ctx, npc, quantity ?? 0, nowMs) : Objects.Illness.PlayerDoctor(world, ctx, npc, nowMs);
+        if (refused is not null) return Fail($"{PlayerCommands.Conflict} {(verb == MarketVerb ? "mercado" : "posto")}: {refused}");
+        return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, quantity ?? 0, 0, "going", verb == MarketVerb ? "Saiu para o mercado" : "Saiu para o posto de saúde"));
+    }
+}

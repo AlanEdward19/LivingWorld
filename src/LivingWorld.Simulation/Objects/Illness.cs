@@ -326,6 +326,28 @@ public static class Illness
         return true;
     }
 
+    /// <summary>#298: a ordem do jogador "ir ao posto de saúde": o corpo conduzido sai pelo mesmo caminho da consulta do NPC (<see cref="TryDoctor"/>: o posto aberto na chegada e no fim da
+    /// consulta, num dia de atendimento, a taxa na carteira, sem turno antes da volta para quem ainda iria trabalhar); lá paga, sai com o tratamento e o atestado, se há doença. Devolve o motivo
+    /// da recusa ou nulo.</summary>
+    public static string? PlayerDoctor(WorldState world, TickContext ctx, Npc npc, long ms)
+    {
+        if (RulesOf(world) is not { Doctor: { } doctor }) return "o cenário não tem posto de saúde";
+        if (!npc.IsAlive || CareerWork.IsAway(world, npc)) return "já está fora de casa";
+        if (!CriticalNeeds.AtHomeNow(world, npc)) return "precisa estar em casa (a ida sai da porta de casa)";
+        if (npc.Wallet.Amount < doctor.Fee) return $"a consulta custa {doctor.Fee}";
+        long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + doctor.ConsultMin * MinuteMs;
+        long day = DayMs(world), dayStart = at / day * day;
+        int weekDays = CareerWork.CatalogOf(world)?.Rules.WeekDays ?? 7;
+        if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs || doctor.Days is { } days && !days.Contains((int)(at / day % weekDays)))
+            return $"o {doctor.Name} está fechado na chegada";
+        if (!BodySymptoms.SkipsShift(world, npc, ms) && CareerWork.ShiftLeavesBefore(world, npc, ms, done + travel)) return "não dá tempo antes do turno";
+        StartErrand(world, ctx, npc, npc, ErrandDoctor, null, ms, travel, doctor.ConsultMin * MinuteMs);
+        return null;
+    }
+
+    /// <summary>#298: o posto do cenário (a taxa e o nome, para o rótulo da ordem do jogador); nulo sem ele.</summary>
+    public static IllnessDoctor? DoctorOf(WorldState world) => RulesOf(world)?.Doctor;
+
     /// <summary>#320 ("chama ajuda"): alguém ligou para o posto e o doente vai à consulta agora, se o posto atende nesta hora e ele pode ir (quem ninguém conduz, em casa, com o dinheiro). Sem caso de doença
     /// (o desmaio da sede, o calor), a consulta examina e orienta (<c>texts.checkup</c>). Falso se não foi (o posto fechado, a noite): a ligação espera o horário.</summary>
     public static bool SeeDoctor(WorldState world, TickContext ctx, Npc npc, long ms) =>

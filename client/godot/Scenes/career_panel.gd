@@ -86,6 +86,9 @@ static func card_lines(view: Variant) -> Array[String]:
 			lines.append("%s · próximo turno %s" % [String(job.title), String(job.nextShiftText)])
 		else:
 			lines.append("%s · sem turno marcado" % String(job.title))
+	var errand = view.get("errand") # #298: fora do mapa numa ida (o mercado, o posto, a loja): onde e quando volta
+	if errand is Dictionary:
+		lines.append("%s · volta às %s" % [errand_place(errand), String(errand.get("backText", ""))])
 	var bills = view.get("bills")
 	if bills is Array and not bills.is_empty():
 		var bill: Dictionary = bills[0]
@@ -129,6 +132,81 @@ static func health_lines(view: Variant) -> Array[String]:
 			lines.append(String(notice.get("text", "")))
 			if lines.size() >= HEALTH_SHOWN:
 				break
+	return lines
+
+
+## #298: onde o corpo está numa ida fora do mapa (o `kind` de `career.errand`; o posto com o nome do dado).
+const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa"}
+
+
+static func errand_place(errand: Dictionary) -> String:
+	if String(errand.get("kind", "")) == "doctor" and errand.get("place") != null and String(errand.place) != "":
+		return "No " + String(errand.place).to_lower()
+	return String(ERRAND_AT.get(String(errand.get("kind", "")), "Fora de casa"))
+
+
+## #298: os avisos da casa no texto do motor, do mais novo ao mais velho: as compras (`plan`: a ida da semana, a rápida, o que guardou, a entrega pedida e a que chegou,
+## a ida sem compra, e as metas da casa), a geladeira ou o freezer que quebrou e o conserto (`food-broke`, `food-fixed`), a aposentadoria (`pension`) e as contas (`bill-*`:
+## a de luz, que agora toda casa tem). A reposição do mercado é do fornecedor (a loja), não da casa: não tem aviso.
+const HOME_KINDS := ["plan", "pension", "food-broke", "food-fixed"]
+const HOME_SHOWN := 6
+const COLD_NAMES := {"fridge": "a geladeira", "freezer": "o freezer"}
+
+
+## #298: os avisos da pessoa (`notices`) e os da casa que caíram para outro morador (`house`), na ordem do motor (o número do aviso).
+static func all_notices(view: Variant) -> Array:
+	if not view is Dictionary:
+		return []
+	var list: Array = (view.notices as Array).duplicate() if view.get("notices") is Array else []
+	if view.get("house") is Array and not (view.house as Array).is_empty():
+		list.append_array(view.house)
+		list.sort_custom(func(a, b): return int(a.get("id", 0)) < int(b.get("id", 0)))
+	return list
+
+
+static func home_lines(view: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	var list: Array = all_notices(view)
+	for i in range(list.size() - 1, -1, -1):
+		var notice: Variant = list[i]
+		if not notice is Dictionary:
+			continue
+		var kind := String(notice.get("kind", ""))
+		if kind in HOME_KINDS or kind.begins_with("bill-"):
+			lines.append(String(notice.get("text", "")))
+			if lines.size() >= HOME_SHOWN:
+				break
+	return lines
+
+
+## #298: a despensa e as compras como o motor diz (`career.food`): o que há (e quanto disso está no freezer), as idas ao mercado e o que custaram, a peça de frio quebrada
+## e quem da casa está no mercado agora. Vazio sem `food`.
+static func pantry_lines(view: Variant) -> Array[String]:
+	var lines: Array[String] = []
+	var food: Variant = view.get("food") if view is Dictionary else null
+	if not food is Dictionary:
+		return lines
+	var parts: Array[String] = []
+	for item in food.get("items", []) if food.get("items") is Array else []:
+		if item is Dictionary:
+			var frozen := int(item.get("frozen", 0))
+			parts.append("%d %s" % [int(item.get("units", 0)), String(item.get("name", ""))] + (" (%d no freezer)" % frozen if frozen > 0 else ""))
+	if not parts.is_empty():
+		lines.append("Despensa: " + ", ".join(parts))
+	var account: Dictionary = food.get("account") if food.get("account") is Dictionary else {}
+	var runs := int(account.get("bigRuns", 0))
+	var tops := int(account.get("topUps", 0))
+	if runs + tops > 0 or int(account.get("bought", 0)) > 0:
+		lines.append("Compras: %d da semana, %d rápidas · %d un. por %d moedas" % [runs, tops, int(account.get("bought", 0)), int(account.get("boughtCoins", 0))])
+	for piece in account.get("broken", []) if account.get("broken") is Array else []:
+		var name := String(COLD_NAMES.get(String(piece), String(piece)))
+		lines.append("⚠ %s quebrou: o técnico vem consertar" % (name.substr(0, 1).to_upper() + name.substr(1)))
+	if account.get("shopperOut") != null and not view.get("errand") is Dictionary:
+		var who := "Alguém da casa"
+		for mate in view.get("mates", []) if view.get("mates") is Array else []:
+			if int(mate.get("id", -1)) == int(account.shopperOut):
+				who = String(mate.get("name", who))
+		lines.append("%s está no mercado" % who)
 	return lines
 
 
@@ -181,6 +259,11 @@ func _rebuild() -> void:
 		for bill in bills:
 			var tail := " · cortada" if bool(bill.get("cut", false)) else (" · atrasada" if bool(bill.get("late", false)) else "")
 			box.add_child(_label("%s: %d%s · vence %s" % [String(bill.name), int(bill.open) + int(bill.get("fee", 0)), tail, String(bill.get("dueText", ""))], 13, Color("ff9a8a") if tail != "" else Color.WHITE))
+	var house := pantry_lines(career) + home_lines(career)
+	if not house.is_empty():
+		box.add_child(_label("Casa e compras", 15, Color("ffe9a6")))
+		for line in house:
+			box.add_child(_label(line, 13, Color("ff9a8a") if line.begins_with("⚠") else Color(1, 1, 1, 0.85)))
 	var health := health_lines(career)
 	if not health.is_empty():
 		box.add_child(_label("Saúde e comida da casa", 15, Color("ffe9a6")))

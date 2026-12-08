@@ -17,7 +17,13 @@ public sealed record CareerView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MateView>? Mates = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FreeWill = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? HoldKinds = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.FoodView? Food = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.FoodView? Food = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ErrandView? Errand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NoticeView>? House = null);
+
+/// <summary>#298 (cliente): o corpo fora do mapa numa ida que não é o turno (o turno é <c>Job.Away</c>): <c>Kind</c> (<c>market</c>, <c>doctor</c>, <c>remedy</c>, <c>clothes</c>), a volta
+/// (<c>BackMs</c>, <c>BackText</c>) e o lugar com nome (o posto do dado), para o HUD dizer onde está e quando volta em vez de parecer parado.</summary>
+public sealed record ErrandView(string Kind, long BackMs, string BackText, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Place = null);
 
 /// <summary>#267: quem mais da casa tem emprego: se está no trabalho e quando volta (para o aviso "Os dois estão fora — Rafael volta às 17:40").</summary>
 public sealed record MateView(long Id, string Name, bool Away, long ReturnMs, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReturnText);
@@ -68,6 +74,12 @@ public static class CareerViews
                 if (state.Household == home.Value && state.Open > 0 && catalog.FindBill(state.Bill) is { } bill)
                     bills.Add(new BillView(bill.Id, bill.Name, state.Open, state.Fee, state.DueMs, state.Cut, nowMs >= state.DueMs, Math.Round(state.Usage, 2), CareerWork.Clock(world, state.DueMs)));
 
+        List<NoticeView>? houseNotices = null; // #298: os avisos da casa que caíram para outro morador (a ida ao mercado do Rafael, a geladeira que quebrou): o painel da casa os mostra a quem joga
+        if (npc.Household is { } houseId)
+            foreach (var n in ledger.Notices)
+                if (n.Npc != npc.Id.Value && n.Household == houseId.Value && IsHouseKind(n.Kind) && world.FindNpc(new NpcId(n.Npc)) is { } other && other.Household == houseId)
+                    (houseNotices ??= []).Add(new NoticeView(n.Id, n.Ms, n.Kind, n.Text, n.Amount, n.Verb));
+        if (houseNotices is { Count: > 8 }) houseNotices = houseNotices.TakeLast(8).ToList();
         var notices = ledger.Notices.Where(n => n.Npc == npc.Id.Value).TakeLast(12) // #272: o aviso é de UMA pessoa; "Npc == 0 e da casa" lia o aviso do NPC de id 0 (a Marina) como recado da casa inteira: o Rafael via a contratação e a recusa dela
             .Select(n => new NoticeView(n.Id, n.Ms, n.Kind, n.Text, n.Amount, n.Verb)).ToList();
         var listings = new List<ListingView>();
@@ -78,11 +90,22 @@ public static class CareerViews
         if (npc.Household is { } house)
             foreach (var other in ledger.Jobs)
                 if (other.Npc != npc.Id.Value && world.FindNpc(new NpcId(other.Npc)) is { IsAlive: true } mate && mate.Household == house)
-                    (mates ??= []).Add(new MateView(mate.Id.Value, mate.GivenName, other.ReturnMs > 0, other.ReturnMs, other.ReturnMs > 0 ? CareerWork.Clock(world, other.ReturnMs) : null));
+                    (mates ??= []).Add(other.ReturnMs <= 0 && CareerWork.ErrandOf(world, mate) is { } trip // #298: fora do turno, numa ida (o mercado, o posto, a loja): fora até a volta dela
+                        ? new MateView(mate.Id.Value, mate.GivenName, true, trip.BackMs, CareerWork.Clock(world, trip.BackMs))
+                        : new MateView(mate.Id.Value, mate.GivenName, other.ReturnMs > 0, other.ReturnMs, other.ReturnMs > 0 ? CareerWork.Clock(world, other.ReturnMs) : null));
+        if (npc.Household is { } errandHouse && world.FindHousehold(errandHouse) is { } members) // #298: quem da casa sem emprego numa ida também está fora, com a volta
+            foreach (var id in members.Members)
+                if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } mate && (mates is null || !mates.Any(m => m.Id == id.Value)) && CareerWork.ErrandOf(world, mate) is { } trip)
+                    (mates ??= []).Add(new MateView(mate.Id.Value, mate.GivenName, true, trip.BackMs, CareerWork.Clock(world, trip.BackMs)));
         return job is null && bills.Count == 0 && notices.Count == 0 && listings.Count == 0 && !ledger.HasAccount(npc.Household?.Value ?? -1) ? null
             : new CareerView(job, bills, notices, listings, catalog.Rules.DayNames, LivingWorld.Simulation.Objects.CriticalNeeds.StopKindsFor(world, npc, catalog.Rules.StopKinds), mates,
                 LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is null ? null : LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc), // #268: o livre-arbítrio do corpo (ligar e desligar no HUD)
                 catalog.Rules.HoldKinds, // #270: os avisos que ficam mais tempo na tela (desfecho da entrevista, falta ao turno)
-                LivingWorld.Simulation.Objects.FoodSpoilage.ViewOf(world, npc)); // #322: a despensa (fresco, passando, estragado) e a conta da comida da casa
+                LivingWorld.Simulation.Objects.FoodSpoilage.ViewOf(world, npc), // #322: a despensa (fresco, passando, estragado) e a conta da comida da casa
+                CareerWork.ErrandOf(world, npc) is { } away ? new ErrandView(away.Kind, away.BackMs, CareerWork.Clock(world, away.BackMs), away.Place) : null, // #298: a ida fora do mapa do corpo
+                houseNotices);
     }
+
+    /// <summary>#298: os tipos de aviso que são da casa, não da pessoa: as compras e as metas (<c>plan</c>), a peça de frio quebrada e consertada, a comida jogada fora (o lixo da casa) e as contas.</summary>
+    private static bool IsHouseKind(string kind) => kind is LivingWorld.Simulation.Objects.HomePlan.NoticeKind or "food-broke" or "food-fixed" or "food-threw" || kind.StartsWith("bill-", StringComparison.Ordinal);
 }

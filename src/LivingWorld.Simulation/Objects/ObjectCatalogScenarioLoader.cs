@@ -99,6 +99,14 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Spoilage = spoilage.Value };
         }
 
+        if (root["Shopping"] is { } shoppingNode) // #298: as compras de comida da casa, o fornecedor das lojas e a torneira (depois da validade: a compra guarda na geladeira e no freezer)
+        {
+            if (needCatalog is null) return Fail("Shopping: precisa do bloco Needs (a lista é da casa do sandbox)");
+            var shopping = ShoppingLoader.Parse(shoppingNode, objects, needCatalog.Spoilage);
+            if (!shopping.IsSuccess) return Fail(shopping.Error!);
+            needCatalog = needCatalog with { Shopping = shopping.Value };
+        }
+
         if (root["Illness"] is { } illnessNode) // #321: as doenças do sandbox (depois dos objetos e dos sintomas: o remédio é um uso, cada perfil um episódio)
         {
             if (needCatalog is null) return Fail("Illness: precisa do bloco Needs (a doença vive no corpo do sandbox)");

@@ -79,6 +79,5 @@ Antes e depois iguais em clima ameno: 0,43/0,14/0,00 episódios por pessoa, 0 de
 Os gatilhos só disparam onde devem (verão de 33 °C: ≥ 2 episódios de calor em 3 dias; turno sem pausa: exaustão).
 
 ## Pendências
-- Calor e esforço não têm gancho no motor do sandbox: sem causa ligada.
 - Não há objeto de resfriamento (ventilador) no catálogo: "dentro sem resfriar" é só a sombra (`indoorDropC`).
 - Queda própria (tropeço) não existe no motor; o susto da queda é o de ver alguém cair/desmaiar.

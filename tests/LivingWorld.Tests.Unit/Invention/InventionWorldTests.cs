@@ -11,7 +11,8 @@ namespace LivingWorld.Tests.Unit.Invention;
 
 /// <summary>AD-141: nada escrito à mão. O registro nasce vazio, todo design tem proveniência, seeds diferentes inventam coisas
 /// diferentes, a física decide e o saber morre com o último que sabia. Mundo "ansioso" (gatilho e limiar baixos) para caber em
-/// poucos anos; o cenário padrão usa os valores de época (medidos no relatório de 20 seeds × 100 anos).</summary>
+/// poucos anos; o cenário padrão usa os valores de época (medidos no relatório de 20 seeds × 100 anos). #291: a corrida é no mapa de
+/// região (AD-197o2): a frustração da água é em minutos perdidos a pé, e na vila de 1,5 m por célula vadear uma célula leva segundos.</summary>
 [Trait("Category", "Scenario")]
 public class InventionWorldTests
 {
@@ -19,18 +20,21 @@ public class InventionWorldTests
     internal const int Years = 6;
 
     internal sealed record Observed(ulong Seed, IReadOnlyList<Design> Designs, IReadOnlyList<DesignTombstone> Tombstones,
-        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId);
+        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
-    private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]); // #290: a seed 2 não inventa nada (0 designs) já em 5a0e9482: regressão anterior à rodada 18, aberta em issue de bissecção; este teste fica vermelho até lá
+    private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
 
-    internal static Observed Run(ulong seed, InventionRules rules)
+    /// <summary>#291: no mapa de região, onde a água no caminho custa minutos a pé (célula de ~250 m); <paramref name="costWeights"/>
+    /// troca a escala (a vila de 1,5 m é o controle negativo da medida de taxa).</summary>
+    internal static Observed Run(ulong seed, InventionRules rules, CostWeights? costWeights = null)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules);
+        var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: costWeights ?? ScenarioRunner.RegionalCostWeights);
         long firstTick = world.Invention!.Designs.Count;
         clock.Run(world, Years * world.Calendar.HoursPerYear);
         var ledger = world.Invention!;
-        return new Observed(seed, ledger.Designs.ToList(), ledger.Tombstones.ToList(), ledger.Known.ToList(), firstTick, WorldSnapshot.CanonicalHash(world), world.NextNpcId);
+        return new Observed(seed, ledger.Designs.ToList(), ledger.Tombstones.ToList(), ledger.Known.ToList(), firstTick, WorldSnapshot.CanonicalHash(world), world.NextNpcId,
+            world.InventionTally.Inventions);
     }
 
     [Fact]

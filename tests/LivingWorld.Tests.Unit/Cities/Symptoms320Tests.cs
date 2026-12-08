@@ -107,8 +107,10 @@ public class Symptoms320Tests
         BodyTask? fell = null;
         bool aided = false, herAsleep = false;
         long fellCell = -1, aidCell = -2;
+        var told = new List<CareerNotice>(); // #298: o dia tem mais avisos (a conta de luz de toda casa, o mercado): junta enquanto corre, antes que o limite do livro os tire
         Live(run, 1, w =>
         {
+            Collect(w, told);
             if (rafael.BodyTask is not { Action: Fainting.FaintAction } down) return;
             if (fell is null) herAsleep = marina.CurrentAction == ActionType.Sleep;
             fell ??= down;
@@ -120,7 +122,7 @@ public class Symptoms320Tests
         Assert.False(herAsleep, "o teste quer Marina acordada quando ele cai");
         Assert.True(aided, "Marina estava em casa e não acudiu");
         Assert.Equal(fellCell, aidCell);
-        Assert.Contains(world.Careers!.Notices, n => n.Kind == "aided" && n.Npc == rafael.Id.Value);
+        Assert.Contains(told, n => n.Kind == "aided" && n.Npc == rafael.Id.Value);
     }
 
     /// <summary>Junta os avisos novos do livro da casa (pelo id), antes que o limite do livro os tire.</summary>

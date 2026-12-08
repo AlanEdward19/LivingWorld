@@ -79,6 +79,7 @@ public static class CriticalNeeds
         long next = long.MaxValue;
         if (HomePlan.Of(world) is not null) next = Math.Min(next, Math.Min(HomePlan.NextWakeMs(world, npc, nowMs), HomePlan.NextGoalsMs(world, npc, nowMs))); // #277: a hora do hábito, a janela de antes do turno (projetada) e a hora das compras
         if (npc.Wardrobe is not null) next = Math.Min(next, Wardrobe.NextWakeMs(world, npc, nowMs)); // #316: a roupa do turno antes de sair e a troca que esperava o guarda-roupa
+        next = Math.Min(next, Groceries.NextWakeMs(world, npc, nowMs)); // #298: a ida ao mercado devida que esperava a hora
         foreach (var (id, crit) in rules.Below)
         {
             double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : npc.ControllerId is not null && rules.Leisure is { } lz && lz.TryGetValue(id, out var leisureLine) ? Math.Max(crit, leisureLine) : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
@@ -350,6 +351,8 @@ public static class CriticalNeeds
 
         // #320: o sintoma que pede deitar (a febre, a fraqueza forte): depois do que é crítico, a pessoa vai deitar em vez de procurar comida, passatempo ou visita. O parceiro deita pela ação
         // do motor (a escolha da hora já virou Sleep em BodySymptoms.Constrain): aqui só não procura mais nada; o corpo do jogador deita pelo uso da cama, como no sono crítico
+        // #298: a lista da casa leva ao mercado (a compra da semana ou a ida rápida) antes da roupa e do passatempo; quem está de cama pela doença pede a entrega
+        if (started == 0 && npc.CurrentAction != ActionType.Sleep && FreeWill(world, npc) && Groceries.Shop(world, ctx, npc, nowMs) && CareerWork.IsAway(world, npc)) return true;
         if (started == 0 && npc.CurrentAction != ActionType.Sleep && BodySymptoms.WantsRest(world, npc, nowMs))
         {
             if (!tell) return false;

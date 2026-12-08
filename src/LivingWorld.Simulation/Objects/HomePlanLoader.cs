@@ -125,7 +125,7 @@ public static class HomePlanLoader
         {
             if (goNode is not JsonObject go || !Number(go["reserve"], out var reserve) || reserve < 0 || go["items"] is not JsonArray ia)
                 return Fail($"{Root}.goals: {{reserve >= 0 (a folga além das contas), items[]}} (a hora das compras vem de rhythm.reviewAfterAwakeMin)");
-            double help = 0, saveDays = 14, pending = 1, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
+            double help = 0, small = 0, saveDays = 14, pending = 1, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
             if (!Opt(go, "maxPending", 1, 10, ref pending, $"{Root}.goals.maxPending: de 1 a 10", out var e1)) return Fail(e1!);
             if (go["checkHour"] is not null || go["windowHours"] is not null) return Fail($"{Root}.goals: checkHour/windowHours saíram (#281): a hora de rever vem de rhythm.reviewAfterAwakeMin");
             if (!Opt(go, "recheckMin", 1, 240, ref recheck, $"{Root}.goals.recheckMin: minutos de 1 a 240", out var e3)) return Fail(e3!);
@@ -137,6 +137,7 @@ public static class HomePlanLoader
             if (!Opt(go, "billsAheadDays", 0, 60, ref ahead, $"{Root}.goals.billsAheadDays: dias de 0 a 60", out var e9)) return Fail(e9!);
             if (!Opt(go, "helpShare", 0, 1, ref help, $"{Root}.goals.helpShare: fração de 0 a 1", out var e10)) return Fail(e10!);
             if (!Opt(go, "saveDays", 1, 120, ref saveDays, $"{Root}.goals.saveDays: dias de 1 a 120", out var e11)) return Fail(e11!);
+            if (!Opt(go, "smallShare", 0, 1, ref small, $"{Root}.goals.smallShare: fração de 0 a 1 do preço da meta guardada", out var e12)) return Fail(e12!);
             var items = new List<PlanGoal>();
             for (int i = 0; i < ia.Count; i++)
             {
@@ -159,7 +160,7 @@ public static class HomePlanLoader
                 items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room, save));
             }
 
-            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays);
+            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays, small);
         }
 
         PlanPastimes? pastimes = null;
