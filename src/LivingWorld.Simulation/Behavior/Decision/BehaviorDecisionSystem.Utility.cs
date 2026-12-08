@@ -395,7 +395,9 @@ public sealed partial class BehaviorDecisionSystem
         bool needsFood = food < 1 && ctx.CanPayFood;
         bool needsWater = water < 1;
         double provision = ctx.ShopperOut ? 0 : ProvisionPressureOf(ctx, household, ctx.CanPayFood ? Math.Min(food, water) : water);
-        if (!needsFood && !needsWater) return Math.Max(NonNeedBaselineUtility, provision);
+        // #253 (AD-288): nada a comprar (despensa na meta) é uma ida que não traz nada: vale abaixo do à toa. Era o empate do piso (50) que
+        // deixava quem tinha a necessidade urgente que não se resolve (a solidão recolhida) parado dias "comprando" na banca, sem ir ao turno
+        if (!needsFood && !needsWater) return provision > 0 ? Math.Max(NonNeedBaselineUtility, provision) : NonNeedBaselineUtility / 2;
 
         double own = Math.Max(needsFood ? SurvivalDeficit(ctx.Needs.Hunger) : 0, needsWater ? SurvivalDeficit(ctx.Needs.Thirst) : 0);
         // AD-148: alguém da casa já foi comprar; só a própria necessidade crítica não espera por ele

@@ -171,6 +171,39 @@ public class DefaultPeriodSeederTests
     }
 
     [Fact]
+    public void SeedIfEmpty_swaps_the_global_hour_table_of_a_stored_preset_for_the_personal_rhythm_as_a_new_version()
+    {
+        // #282 (ADR-0065): o mundo grande gravado com a tabela global (RoutineSlots) passa ao ritmo de cada pessoa; o resto fica intacto
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        Assert.True(old.Remove("Rhythm"), "o preset de hoje traz o ritmo");
+        old["RoutineSlots"] = new JsonArray(
+            new JsonObject { ["ProfessionId"] = 1, ["Stage"] = "Adult", ["HourStart"] = 6, ["HourEnd"] = 14, ["Action"] = "Work" },
+            new JsonObject { ["ProfessionId"] = null, ["Stage"] = "Adult", ["HourStart"] = 0, ["HourEnd"] = 5, ["Action"] = "Sleep" });
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente: não cria uma terceira versão
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.False(upgraded.ContainsKey("RoutineSlots"));
+        Assert.True(upgraded["Rhythm"]?["Shifts"] is JsonArray { Count: > 0 });
+        upgraded.Remove("Rhythm");
+        old.Remove("RoutineSlots");
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    [Fact]
     public void SeedIfEmpty_never_touches_a_period_registered_by_an_operator_with_a_preset_id()
     {
         var (repository, _) = EmptyRepository();

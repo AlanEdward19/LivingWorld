@@ -189,7 +189,9 @@ public class PlayerGoalsTests
         Place(w, npc, shop.Location);
         double before = npc.Skills.Get(skill);
         Assert.True(service.Act(w, "alan", ActionType.Work).IsSuccess);
-        arm.Clock.Run(w, 6);
+        // #282: de hora em hora o pedido vale no próximo despertar do corpo, o fim da noite DELA (não mais as 6 h de todo mundo); a hora seguinte é a do posto
+        var stage = w.LifeStageRules.LifeStageOf(npc.AgeYears(w.CurrentDate));
+        arm.Clock.Run(w, LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(w, npc, w.ActionCatalog, npc.Profession, stage, w.CurrentDate.TotalHours) + 1);
         Assert.True(PlayerSkills.Of(w, npc, rules).First(s => s.SkillId == skill.Id).Practicing,
             "o corpo no posto, em Work, conta como praticando");
         arm.Clock.Run(w, 48);

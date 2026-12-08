@@ -35,8 +35,10 @@ public class OptimizationEquivalenceTests
     [Theory]
     // AD-146: regravados (quem fecha a compra com fome ou sede crítica come e bebe do que a casa tem)
     // #290 (AD-244): canônico e volátil regravados de propósito: a hora em que o mundo começa tem a sua passada horária, e `Npc.LastJobChangeTick` nulo (nunca trocou) some do JSON
-    [InlineData(1UL, "4872bdfadb3855060b9d5eccaf674a19eb2ac5d714da9cb1add276bfb8384ef1", "111eaf6f86288eb60c17bd55ff3c4e8baf836a2d2e809f7e841ee803d4048d12")]
-    [InlineData(2UL, "274f5108ccfb08e6a29381a6df06267c7630a87f006b91df0f706be737cfbac6", "34b957b142a2e239e02c6eecf13dae9e1daa868e7e7e7aaf138d645b0975d1ac")]
+    // #253/#282 (AD-291, AD-293): regravados de propósito: os postos da lavoura em campos de uma turma (Npc.Interior) e o ritmo sem `WeekDays` no snapshot (a semana é do calendário)
+    [InlineData(1UL, "e7da6f77f50bcabb6b49224061b77d4f000ae97756bf03c3cfbf0e8047f754e7", "60c43fc166992fff7a6e2791a78a3057dd107f3a7ab3f53d95da53a9175be817")]
+    // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
+    [InlineData(2UL, "a938e6bac5b90d0a17ae87d4d5722c3118b4a0c849acf6a7ca65b7e36c2fb9ca", "b6d8d2340e85f06c39d00f5df0fe159d12a9937c687a50b2e13e2117bb4d58d1")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -531,7 +533,8 @@ public class OptimizationEquivalenceTests
     [Fact]
     public void Routine_table_matches_the_slot_search_for_every_profession_stage_and_hour()
     {
-        var catalog = ScenarioRunner.DefaultActionCatalog;
+        // #282: o mundo grande não tem mais tabela global; a busca em tabela segue valendo para o sandbox e os períodos autorados com RoutineSlots
+        var catalog = ScenarioRunner.DefaultActionCatalog with { Rhythm = null, RoutineSlots = SlotTable };
         int hoursPerDay = ScenarioRunner.DefaultCalendar.HoursPerDay;
         var professions = new ProfessionType?[] { null, new ProfessionType(1), new ProfessionType(2), new ProfessionType(99) };
 
@@ -550,6 +553,46 @@ public class OptimizationEquivalenceTests
                         expected++;
                     Assert.Equal(expected, RoutineBoundaries.HoursUntilChange(catalog, profession, stage, hour, hoursPerDay));
                 }
+    }
+
+    /// <summary>Uma tabela de rotina com faixas por ofício, por fase da vida e que viram a meia-noite (a dos períodos autorados).</summary>
+    private static readonly IReadOnlyList<RoutineSlot> SlotTable =
+    [
+        new(ProfessionId: 1, LivingWorld.Domain.Population.Body.LifeStage.Adult, HourStart: 6, HourEnd: 14, ActionType.Work),
+        new(ProfessionId: 2, LivingWorld.Domain.Population.Body.LifeStage.Adult, HourStart: 7, HourEnd: 15, ActionType.Work),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Adult, HourStart: 8, HourEnd: 16, ActionType.Work),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Adult, HourStart: 18, HourEnd: 20, ActionType.Socialize),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Adult, HourStart: 22, HourEnd: 23, ActionType.Sleep),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Adult, HourStart: 0, HourEnd: 5, ActionType.Sleep),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Child, HourStart: 20, HourEnd: 23, ActionType.Sleep),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Child, HourStart: 0, HourEnd: 6, ActionType.Sleep),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Elder, HourStart: 21, HourEnd: 23, ActionType.Sleep),
+        new(ProfessionId: null, LivingWorld.Domain.Population.Body.LifeStage.Elder, HourStart: 0, HourEnd: 6, ActionType.Sleep),
+    ];
+
+    [Fact]
+    public void Personal_rhythm_memo_gives_the_same_routine_in_any_query_order()
+    {
+        // #282: o plano do dia de cada pessoa fica numa memória de uma entrada; a resposta não pode depender da ordem das perguntas
+        var (world, clock) = ScenarioRunner.Create(7, initialPopulation: 80);
+        clock.Run(world, 50);
+        var people = world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value).Take(40).ToList();
+        long now = world.CurrentDate.TotalHours;
+        (ActionType, int) Ask(Npc npc, long hour)
+        {
+            var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+            var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+            return (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, world.ActionCatalog, profession, stage, hour),
+                LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, world.ActionCatalog, profession, stage, hour));
+        }
+
+        var sequential = new Dictionary<(long, long), (ActionType, int)>();
+        foreach (var npc in people)
+            for (long h = now - 12; h < now + 36; h++) sequential[(npc.Id.Value, h)] = Ask(npc, h);
+        Assert.True(sequential.Values.Select(v => v.Item1).Distinct().Count() >= 3, "a rotina tem de variar no intervalo");
+        for (long h = now + 35; h >= now - 12; h--) // de trás para a frente, pessoa a pessoa: a memória troca a cada pergunta
+            foreach (var npc in people)
+                Assert.Equal(sequential[(npc.Id.Value, h)], Ask(npc, h));
     }
 
     // --- Alcançabilidade por componente conexa ---
