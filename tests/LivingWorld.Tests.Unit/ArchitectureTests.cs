@@ -68,6 +68,7 @@ public class ArchitectureTests
     /// <summary>Fase 7, T20 / FAM-22: nenhum campo, método, tipo ou parâmetro em
     /// <c>src/</c> pode se chamar "fitness", "aptidão" ou "score global" — critério estático da
     /// spec (sem função de aptidão artificial).</summary>
+    [Trait("Speed", "Slow")]
     [Fact]
     public void No_src_symbol_is_named_fitness_aptidao_or_score_global()
     {

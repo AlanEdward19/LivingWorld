@@ -300,6 +300,7 @@ public class OntogenyDebtsTests
         return child;
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void An_adopted_child_ends_closer_to_the_caregivers_upbringing_while_the_parents_children_keep_theirs()
     {

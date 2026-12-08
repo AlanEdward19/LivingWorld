@@ -36,6 +36,12 @@ A mesma simulação (cenário, seed, regras, horizonte) pode servir vários test
 entregue **valores observados**, nunca o mundo vivo. Teste que muta o mundo roda num mundo próprio. Toda corrida
 compartilhada tem teste de equivalência (hash canônico igual ao da corrida isolada). Sem disco, sem cortar horizonte,
 seeds ou asserção; a repetição de um teste de determinismo continua sendo uma simulação nova.
+Corrida com horizontes de leitores diferentes (o gate lê o ano 2, um cenário o ano 20): `StagedRun` (Tests.Shared), que
+avança o mesmo mundo só até a etapa pedida, em vez de um `Lazy` que simula o horizonte cheio para quem lê o começo (#330).
+
+## Tempo do gate (#330)
+Teste do gate de rotina que passa de ~2 s ganha `[Trait("Speed", "Slow")]`: a classe começa primeiro (sem cauda) e o
+teste sai do `test.sh --fast`; o `verify.sh` roda todos. Medidas e pontos quentes: `docs/harness-speed.md`.
 
 ## Nunca
 - Testar contra LLM real no gate. Provider real fica atrás de flag, fora do `verify.sh`.
