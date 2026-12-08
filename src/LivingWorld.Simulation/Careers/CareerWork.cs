@@ -30,6 +30,17 @@ public static class CareerWork
         || npc.Wardrobe is { Trip.Out: true } // #316: na loja de roupa
         || LivingWorld.Simulation.Objects.Groceries.IsAway(world, npc); // #298: no mercado
 
+    /// <summary>#298 (cliente): a ida fora do mapa que não é o turno, para o HUD do corpo ausente: o tipo (<c>market</c>, <c>doctor</c>, <c>remedy</c>, <c>clothes</c>), a volta e o lugar
+    /// (o nome do posto). Nula fora de casa por outra razão (o turno, a candidatura) ou em casa. Só lê o mundo.</summary>
+    public static (string Kind, long BackMs, string? Place)? ErrandOf(WorldState world, Npc npc)
+    {
+        if (npc.Household is { } h && world.Food is { Out: > 0 } food && food.TripOf(h.Value, npc.Id.Value) is { } trip) return ("market", trip.BackMs, null);
+        if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is { } errand)
+            return (errand.Kind, errand.BackMs, errand.Kind == LivingWorld.Simulation.Objects.Illness.ErrandDoctor ? LivingWorld.Simulation.Objects.Illness.DoctorOf(world)?.Name : null);
+        if (npc.Wardrobe is { Trip: { Out: true } clothes }) return ("clothes", clothes.BackMs, null);
+        return null;
+    }
+
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
     private static long DayOf(WorldState world, long ms) => Math.DivRem(ms, DayMs(world), out _);
@@ -612,7 +623,7 @@ public static class CareerWork
         world.CareersChanged();
     }
 
-    /// <summary>#267: quando volta quem da casa de <paramref name="npc"/> (ele mesmo ou os outros) está no trabalho: o primeiro retorno, ou nulo se ninguém está fora.</summary>
+    /// <summary>#267: quando volta quem da casa de <paramref name="npc"/> (ele mesmo ou os outros) está no trabalho (#298: ou numa ida fora do mapa): o primeiro retorno, ou nulo se ninguém está fora.</summary>
     public static long? NextReturnMs(WorldState world, Npc npc)
     {
         if (world.Careers is not { } ledger) return null;
@@ -624,7 +635,22 @@ public static class CareerWork
             if (best is null || job.ReturnMs < best) best = job.ReturnMs;
         }
 
+        foreach (var who in HouseOf(world, npc)) // #298: a volta do mercado, do posto e da loja também (o "Pular para a volta" do corpo que saiu)
+            if (ErrandOf(world, who) is { } errand && errand.BackMs > world.CurrentDate.TotalMilliseconds && (best is null || errand.BackMs < best)) best = errand.BackMs;
         return best;
+    }
+
+    /// <summary>#298: a pessoa e quem vive com ela (vivos), pela ordem da casa.</summary>
+    private static IEnumerable<Npc> HouseOf(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household)
+        {
+            yield return npc;
+            yield break;
+        }
+
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true } who) yield return who;
     }
 
     /// <summary>Paga do caixa do empregador para a carteira; devolve o líquido. Caixa curto paga o que há e deixa o atraso nos avisos.</summary>

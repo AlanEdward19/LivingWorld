@@ -20,14 +20,16 @@ public static partial class PlayerInteractions
         if (household is null || inside is null || household.Dwelling != inside) return;
         long nowMs = world.CurrentDate.TotalMilliseconds;
         var uses = new List<OfferUse>();
+        List<InteractionResource>? shelf = null;
         if (Objects.Groceries.RulesOf(world)?.Groceries is not null)
         {
             long list = Objects.Groceries.ListUnits(world, npc, nowMs);
-            uses.Add(new OfferUse(MarketVerb, list > 0 ? $"Ir ao mercado (lista: {list})" : "Ir ao mercado", 0, null, false));
+            uses.Add(new OfferUse(MarketVerb, list > 0 ? $"Ir ao mercado (lista: {list})" : "Ir ao mercado", 0, null, false, list));
+            if (Objects.Groceries.Shelf(world) is { } stock) shelf = [stock]; // #298 (cliente): o que o mercado tem e a que preço, para a lista do jogador
         }
 
         if (Objects.Illness.DoctorOf(world) is { } doctor) uses.Add(new OfferUse(DoctorVerb, $"Ir ao {doctor.Name} (consulta: {doctor.Fee})", 0, null, false));
-        if (uses.Count > 0) offers.Add(Offer(ErrandsKind, household.Id.Value, "Sair", uses.Select(u => u.Id).ToList(), at) with { Uses = uses });
+        if (uses.Count > 0) offers.Add(Offer(ErrandsKind, household.Id.Value, "Sair", uses.Select(u => u.Id).ToList(), at, shelf) with { Uses = uses });
     }
 
     /// <summary>A ordem: <c>market</c> (a quantidade, se dada, é a lista do jogador; sem ela, a lista da casa) ou <c>doctor</c>. A recusa vem com o motivo (409).</summary>

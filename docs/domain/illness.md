@@ -42,7 +42,8 @@ O ambiente: `OneShot("ill-amb-{npc}-{dia}")`, uma chance por dia e perfil (taxa 
 ## Para o cliente (contrato, aditivo)
 - Avisos no livro da casa (`notices`): `ill-onset`, `ill-recovered`, `ill-bought`, `ill-noMedicine`, `ill-doctor`,
   `ill-noDoctor`, `ill-checkup`; o `sick-call` com atestado tem o texto `sickNote`.
-- Quem está na loja ou no médico está fora do mapa (`CareerWork.IsAway`): o corpo não é desenhado, como no turno.
+- Quem está na loja ou no médico está fora do mapa (`CareerWork.IsAway`): o corpo não é desenhado, como no turno. #298 (AD-290):
+  `career.errand` (`doctor`/`remedy`, a volta) diz ao HUD onde está e quando volta; andar e agir são recusados até lá.
 - O uso `medicine` da pia ("Tomar remédio", pose `drink`, recuo `eat`) aparece na oferta de usos como qualquer outro.
 - Os sintomas já chegam por `InteriorOccupant.symptoms` (#320). O livro `Illness` vai no snapshot (nulo sem caso).
 - A ficha (`NpcInspection`) traz `illness {profile, name, onsetMs, contagious, sawDoctor, sickNoteUntilMs}` do sintoma até a cura

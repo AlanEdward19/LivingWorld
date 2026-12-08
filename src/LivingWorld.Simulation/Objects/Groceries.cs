@@ -170,6 +170,14 @@ public static class Groceries
         return ListOf(world, g, g.Big, household, house, nowMs);
     }
 
+    /// <summary>#298 (cliente): o alimento no balcão do mercado do bairro (estoque e preço), aberto ou não agora; nulo sem mercado com o que vender.</summary>
+    public static LivingWorld.Simulation.Players.InteractionResource? Shelf(WorldState world)
+    {
+        if (Of(world) is not { } g || Market(world, g, world.CurrentDate.TotalMilliseconds, open: false) is not { } store) return null;
+        var resource = new ResourceType(g.Resource);
+        return new LivingWorld.Simulation.Players.InteractionResource(g.Resource, store.Stock.GetValueOrDefault(resource), store.Prices.GetValueOrDefault(resource));
+    }
+
     /// <summary>A ordem do jogador "ir ao mercado": o corpo conduzido sai pelo mesmo caminho (o mercado aberto na chegada, sem turno antes da volta), com a lista dele (<paramref name="units"/>) ou,
     /// sem ela (0), a lista da casa (a grande). Devolve o motivo da recusa ou nulo.</summary>
     public static string? PlayerGo(WorldState world, TickContext ctx, Npc npc, long units, long nowMs)
