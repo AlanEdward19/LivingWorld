@@ -19,6 +19,7 @@
 | `ArchitectureTests.cs` / `PopulationArchitectureTests.cs` / `GeographyNamingArchitectureTests.cs` | sensor | computacional | `test.sh` | sim |
 | `ReferentialIntegritySweepTests.cs` (por reflexão) | sensor | computacional | `test.sh` | sim |
 | `WorldSnapshotTests.cs` (canônico/volátil por reflexão) | sensor | computacional | `test.sh` | sim |
+| `WakeEffectRatchetTests.cs` (fração de despertares sem efeito em `scale-sensor.json`, catraca: subir ou descer reprova; #152) | sensor | computacional | `test.sh` (5.000 NPCs: nightly) | sim |
 | `rules/simulation-determinism.md`, `rules/database-entities.md` | guia | inferencial | antes da tarefa | — |
 
 ### Comportamento
