@@ -46,7 +46,15 @@ public static class ShoppingLoader
                 delivery = new GroceryDelivery((long)fee, hours, below);
             }
 
-            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery);
+            GroceryRainWait? waitRain = null;
+            if (g["waitRain"] is { } wr)
+            {
+                if (wr is not JsonObject w || !Number(w["aboveDays"], out var above) || !Number(w["freshAboveDays"], out var freshAbove) || above is < 0 or > 30 || freshAbove is < 0 or > 30)
+                    return Fail($"{at}.waitRain: {{aboveDays: 0 a 30, freshAboveDays: 0 a 30}}");
+                waitRain = new GroceryRainWait(above, freshAbove);
+            }
+
+            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain);
         }
 
         var supply = new List<SupplyRule>();

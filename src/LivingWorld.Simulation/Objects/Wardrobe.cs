@@ -628,7 +628,7 @@ public static class Wardrobe
         if (Rules(world) is not { Shop: { } shop } rules || npc.Wardrobe is not { } mine || mine.Trip is not null || npc.AgeYears(world.CurrentDate) < shop.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc)) return false;
         long day = nowMs / DayMs(world);
         if (mine.LastBuyDay == day || Missing(world, npc, rules, shop) is not { } missing) return false;
-        if (npc.Wallet.Amount < shop.Price + (HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : shop.Reserve)) return false; // #295: sem dinheiro acima da reserva nem sai de casa (ia, voltava sem comprar e ia de novo, dezenas de vezes por dia)
+        if (HomePlan.AboveReserve(world, npc, ReserveOf(world, npc, shop, nowMs)) < shop.Price) return false; // #295: sem dinheiro acima da reserva nem sai de casa (ia, voltava sem comprar e ia de novo, dezenas de vezes por dia); #362: a reserva da casa uma vez só
         if (shop.Store is null && shop.Online is null) return Store(world, shop, nowMs) is { } counter && Buy(world, npc, rules, shop, counter, missing, nowMs);
         var careers = CareerWork.CatalogOf(world);
         bool online = shop.Store is null || careers is null || npc.ControllerId is not null
@@ -643,13 +643,15 @@ public static class Wardrobe
         return Store(world, shop, nowMs, open: false) is { } seller && Order(world, npc, rules, shop, seller, missing, nowMs);
     }
 
-    /// <summary>#298: a carteira paga a peça (e o frete) acima da reserva? Só lê.</summary>
+    /// <summary>#298: a carteira paga a peça (e o frete) acima da reserva? #362: a reserva é da casa, guardada uma vez (<see cref="HomePlan.AboveReserve"/>). Só lê.</summary>
     private static bool Affords(WorldState world, Npc npc, ClothesShop shop, Workplace store, long fee, long nowMs)
     {
-        long reserve = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : shop.Reserve;
         long price = store.Prices.TryGetValue(new ResourceType(shop.Resource), out long listed) && listed > 0 ? listed : shop.Price;
-        return npc.Wallet.Amount >= price + fee + reserve;
+        return HomePlan.AboveReserve(world, npc, ReserveOf(world, npc, shop, nowMs)) >= price + fee;
     }
+
+    /// <summary>A reserva da casa (as contas e a folga do plano; sem o plano, a do dado da loja).</summary>
+    private static long ReserveOf(WorldState world, Npc npc, ClothesShop shop, long nowMs) => HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : shop.Reserve;
 
     /// <summary>Paga a peça (e o frete) da carteira ao caixa da loja, acima da reserva; um item do estoque sai. Falso se não dá.</summary>
     private static bool Pay(WorldState world, Npc npc, ClothesShop shop, Workplace store, long fee, long nowMs)

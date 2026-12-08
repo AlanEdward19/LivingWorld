@@ -24,7 +24,15 @@ public static partial class PlayerInteractions
         if (Objects.Groceries.RulesOf(world)?.Groceries is not null)
         {
             long list = Objects.Groceries.ListUnits(world, npc, nowMs);
-            uses.Add(new OfferUse(MarketVerb, list > 0 ? $"Ir ao mercado (lista: {list})" : "Ir ao mercado", 0, null, false, list));
+            string rain = Objects.Groceries.CanWaitRain(world, npc, nowMs) ? "chove; a comida dá para esperar" : ""; // #362: a mesma regra do NPC; o jogador ainda pode ir
+            string label = (list > 0, rain.Length > 0) switch
+            {
+                (true, true) => $"Ir ao mercado (lista: {list}; {rain})",
+                (true, false) => $"Ir ao mercado (lista: {list})",
+                (false, true) => $"Ir ao mercado ({rain})",
+                _ => "Ir ao mercado",
+            };
+            uses.Add(new OfferUse(MarketVerb, label, 0, null, false, list));
             if (Objects.Groceries.Shelf(world) is { } stock) shelf = [stock]; // #298 (cliente): o que o mercado tem e a que preço, para a lista do jogador
         }
 

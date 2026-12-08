@@ -58,16 +58,19 @@ public class Careers263Tests
         var (world, clock) = Load();
         var rafael = Rafael(world);
         long coins = Coins(world), wallet = rafael.Wallet.Amount, marinaWallet = Marina(world).Wallet.Amount, employer = world.Workplaces[1].Treasury.Amount;
+        var dwelling = world.Buildings.Single(b => b.Id == world.FindHousehold(rafael.Household!.Value)!.Dwelling!.Value);
+        var parcels = new Dictionary<long, long>(); // #362: cada pedido da casa pelo que custou (preço e frete), também o que já foi posto no lugar e saiu da lista
+        void Look() { foreach (var p in dwelling.Edit?.Parcels ?? []) parcels[p.Seq] = p.Paid + p.Fee; }
 
         clock.Tick(world); // 08:00: a hora de sair (a ida leva 40 min, o turno começa às 09:00)
 
         Assert.True(CareerWork.IsAway(world, rafael));
         Assert.Null(rafael.Interior);
-        Hours(world, clock, 11); // 19:00: passou do fim do turno (17:00) e da volta (17:40)
+        for (int h = 0; h < 11; h++) { clock.Tick(world); Look(); } // 19:00: passou do fim do turno (17:00) e da volta (17:40)
 
         Assert.False(CareerWork.IsAway(world, rafael));
-        var home = world.FindHousehold(rafael.Household!.Value)!.Dwelling!.Value;
-        long spent = world.Buildings.Where(b => b.Id == home).SelectMany(b => b.Edit?.Parcels ?? []).Sum(p => p.Paid + p.Fee); // #285: só a casa do casal (o marceneiro, com salário, também compra); #277: com a folga depois do turno o casal compra uma peça pelo plano (preço e entrega)
+        long spent = parcels.Values.Sum(); // #285: só a casa do casal (o marceneiro, com salário, também compra); #277: com a folga depois do turno o casal compra uma peça pelo plano (preço e entrega);
+                                           // #362: com a reserva guardada uma vez pela casa, Marina compra o quadro e o põe na parede antes das 19:00 (o pedido sai da lista)
         Assert.Equal(wallet + marinaWallet + 9 * 8, rafael.Wallet.Amount + Marina(world).Wallet.Amount + spent); // (o cônjuge pode ajudar a pagar: a moeda só passa de um para o outro) salário por hora × as 8 horas do turno, do dado
         Assert.Equal(employer - 72, world.Workplaces[1].Treasury.Amount); // quem paga é o empregador
         Assert.Equal(coins, Coins(world)); // a moeda só mudou de mão

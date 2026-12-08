@@ -5,10 +5,13 @@ namespace LivingWorld.Domain.Objects;
 /// <summary>#322: um alimento da despensa que estraga, em dado (<c>Spoilage.items</c>). <c>Share</c>: a parte de cada compra que é fresca e estraga (a compra do
 /// mercado traz também mantimentos secos, que duram); 1 para a refeição pronta. <c>LifeHours</c>: a validade em horas por lugar de guarda (<c>room</c> sempre; <c>fridge</c>,
 /// <c>freezer</c> e o que o dado declarar em <c>storage</c>). <c>SeedPerMember</c>: quanto da despensa de partida é fresco (o resto são mantimentos secos). <c>Ready</c> (#295): o peso, na escolha do que comer,
-/// do uso que gasta este alimento enquanto há dele bom em casa (a refeição pronta vai antes da comida crua: quem cozinhou come o que fez); 0 = sem preferência.</summary>
+/// do uso que gasta este alimento enquanto há dele bom em casa (a refeição pronta vai antes da comida crua: quem cozinhou come o que fez); 0 = sem preferência. <c>Serves</c> (#362): o recurso
+/// que este alimento substitui no prato de quem faz uma refeição (uso com <c>untilFull</c>) que não cozinha, enquanto há dele em casa que a pessoa aceita (a panela serve os dois: quem fica com a
+/// cadeira come a segunda porção, não a comida crua); 0 = nenhum.</summary>
 public sealed record SpoilItem(int Resource, string Name, double Share, IReadOnlyDictionary<string, double> LifeHours,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SeedPerMember = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Ready = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Ready = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Serves = 0)
 {
     /// <summary>A validade (h) no lugar de guarda <paramref name="storage"/>; sem o lugar no dado, a do ambiente.</summary>
     public double LifeIn(string storage) => LifeHours.TryGetValue(storage, out var h) ? h : LifeHours[SpoilageRules.Room];
@@ -51,6 +54,14 @@ public sealed record SpoilageRules(
 {
     /// <summary>O lugar de guarda de sempre (sem geladeira, ou com ela sem luz).</summary>
     public const string Room = "room";
+
+    /// <summary>#362: algum alimento do dado substitui outro no prato (<see cref="SpoilItem.Serves"/>)? Sem nenhum, o prato é o do catálogo e a conferência nem começa.</summary>
+    public bool Serving()
+    {
+        for (int i = 0; i < Items.Count; i++)
+            if (Items[i].Serves != 0) return true;
+        return false;
+    }
 
     public SpoilItem? Item(int resource)
     {

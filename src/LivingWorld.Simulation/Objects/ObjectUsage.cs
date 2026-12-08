@@ -111,9 +111,10 @@ public static class ObjectUsage
     /// <summary>A despensa da casa tem o que o uso gasta? Texto da falta, ou nulo.</summary>
     public static string? Shortage(WorldState world, Npc npc, ObjectUseDef use)
     {
-        if (use.Consumes is not { Count: > 0 } consumes) return null;
+        if (use.Consumes is not { Count: > 0 }) return null;
         var household = npc.Household is { } h ? world.FindHousehold(h) : null;
         long now = world.CurrentDate.TotalMilliseconds;
+        var consumes = FoodSpoilage.Served(world, npc, use, now).Consumes!; // #362: o que vai no prato (a refeição pronta da panela no lugar da comida crua)
         foreach (var c in consumes)
         {
             if (household is null || household.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity)
@@ -265,7 +266,7 @@ public static class ObjectUsage
     /// <summary>O corpo chegou: gasta o que o uso gasta e começa a ação (a do catálogo, ou a do motor quando o uso delega: dormir, comer à mesa).</summary>
     private static Result<Unit> Arrive(WorldState world, TickContext ctx, Npc npc, UseTarget target, long now)
     {
-        var use = target.Use;
+        var use = FoodSpoilage.Served(world, npc, target.Use, now); // #362: quem come sem cozinhar (a cadeira ao lado da mesa) leva a refeição pronta da casa, se há, no lugar da comida crua
         FoodSpoilage.Inspect(world, npc, use, now); // #322: olha e cheira antes: o que viu estragado vai ao lixo (a não ser que coma mesmo assim)
         if (Shortage(world, npc, use) is { } missing) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); }
         Doors.BeginPrivate(world, npc, target); // #325: o banho e o vaso fecham (e trancam) a porta do cômodo antes de o barulho sair

@@ -120,7 +120,7 @@ public class LongLeisure295Tests
     [InlineData(280UL)]
     public void Over_the_couples_fourteen_days_a_working_day_has_about_four_long_leisure_sittings(ulong seed)
     {
-        var (median, perWorkday, hours) = Sittings(seed);
+        var (median, perWorkday, hours) = Sittings(seed, PlateOfBefore);
 
         // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-296). O dia de 7 (semente 11) é
         // o sofá da noite cortado pelo jantar e pela conversa com Marina, mais dois minutos de sofá antes de sair: sentadas curtas de verdade, não a troca de lazer de antes
@@ -133,10 +133,15 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_with_the_chores_cutting_the_show_and_no_settling_the_working_day_is_hopped()
     {
-        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, BeforeSettling).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
+        var days = new[] { 275UL, 11UL, 280UL }.SelectMany(seed => Sittings(seed, root => { PlateOfBefore(root); BeforeSettling(root); }).PerWorkday).ToList(); // as três sementes juntas: uma só oscila (4,2 a 4,8)
 
         Assert.True(days.Average() > 4.2, $"sem afterSession e settleWeight, {days.Average():F2} sentadas por dia de trabalho"); // é o dado (o afazer espera o programa, mais um episódio pesa mais) que acomoda a pessoa
     }
+
+    /// <summary>#362: o mundo em que a sentada foi medida, sem <c>Spoilage.items[].serves</c> (quem fica com a cadeira come a crua). A panela servida aos dois muda o que cada um come e, pelo sorteio
+    /// semeado, a noite inteira da semente 11 (dia 11 de Marina: o sofá cortado por conversa, carinho, piada, elogio, banheiro, copo d'água e o jantar, oito sentadas curtas de verdade, nenhuma troca
+    /// de lazer). O prato não é o que este teste mede; a panela a dois é medida em <c>ReadyMeal295Tests</c>.</summary>
+    private static Action<JsonObject> PlateOfBefore => ReadyMeal295Tests.Without("serves");
 
     /// <summary>O plano de antes da acomodação: sem <c>settleWeight</c>, sem <c>afterSession</c> nos afazeres, com as sessões curtas de antes (TV 40–150, sofá e estante 20–60, computador 15–60) e sem o convite de #300.</summary>
     private static void BeforeSettling(JsonObject root)

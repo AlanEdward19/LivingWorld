@@ -249,17 +249,58 @@ public static class FoodSpoilage
         return refused == 0 || EatsAnyway(world, rules, npc, house, household, resource, ms) ? stock : stock - refused;
     }
 
+    /// <summary>#362: o recurso que vai de fato no prato de quem gasta <paramref name="c"/> no uso <paramref name="use"/>. Numa refeição (<c>untilFull</c>) que não cozinha (sem <c>produces</c>), o
+    /// alimento do dado que <c>serves</c> esse recurso (a refeição pronta da panela no lugar da comida crua) quando há dele em casa, na quantidade, que a pessoa não viu estragado; senão, o do catálogo.
+    /// A mesma regra para o jogador e o NPC, à mesa ou na cadeira ao lado. Só lê o mundo.</summary>
+    private static int ServedAs(WorldState world, SpoilageRules rules, Npc npc, Household household, UseConsume c, long ms)
+    {
+        foreach (var item in rules.Items)
+        {
+            if (item.Serves != c.Resource) continue;
+            long stock = household.Stock.GetValueOrDefault(new ResourceType(item.Resource));
+            if (stock < c.Quantity) continue;
+            if (world.Food?.Of(household.Id.Value) is { } house && stock - Refused(world, rules, npc, house, household, item.Resource, ms) < c.Quantity) continue;
+            return item.Resource;
+        }
+
+        return c.Resource;
+    }
+
+    /// <summary>#362: só a refeição (o uso que vai até a fome encher, <c>untilFull</c>) que não cozinha é servida da panela. O lanche da geladeira (três minutos, um pedaço) segue com a comida crua:
+    /// servido da panela, ele comia a sobra antes de passar (sem luz, ninguém mais se intoxicava com a refeição estragada) e deixava a crua envelhecer até o lixo (semente 280, 0 → 2).</summary>
+    private static bool Serves(SpoilageRules rules, ObjectUseDef use) => use.UntilFull is not null && use.Produces is not { Count: > 0 } && rules.Serving();
+
+    /// <summary>#362: o uso como a pessoa o faz agora: o prato com o que a casa serve (<see cref="ServedAs"/>; o casal que come junto divide a panela, cada um com a sua porção). O mesmo uso se nada muda.
+    /// Só lê o mundo.</summary>
+    public static ObjectUseDef Served(WorldState world, Npc npc, ObjectUseDef use, long ms)
+    {
+        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || !Serves(rules, use) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return use;
+        UseConsume[]? plate = null;
+        for (int k = 0; k < consumes.Count; k++)
+        {
+            int resource = ServedAs(world, rules, npc, household, consumes[k], ms);
+            if (resource == consumes[k].Resource) continue;
+            plate ??= [.. consumes];
+            plate[k] = consumes[k] with { Resource = resource };
+        }
+
+        return plate is null ? use : use with { Consumes = plate };
+    }
+
     /// <summary>O peso do uso na escolha do que comer: o que gasta comida que a pessoa aceita e que já passou do fresco (a sobra de três dias) vale <c>EatFirst</c> vezes mais — usa-se antes que
     /// estrague. #295: o que gasta um alimento com <c>Ready</c> (a refeição pronta) bom em casa vale <c>Ready</c> vezes mais: quem cozinhou come o que fez em vez da comida crua. Vale o maior dos dois.
-    /// 1 sem o bloco ou sem nada a preferir. Só lê o mundo.</summary>
+    /// #362: o que o catálogo lista e a casa substitui no prato (<see cref="Served"/>) não pesa: a cadeira serve a refeição da panela a quem a mesa não coube, mas não disputa com a mesa livre
+    /// (a pessoa sozinha senta à mesa, como antes). 1 sem o bloco ou sem nada a preferir. Só lê o mundo.</summary>
     public static double Priority(WorldState world, Npc npc, ObjectUseDef use, long ms)
     {
         if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || npc.Household is not { } hid
             || world.Food?.Of(hid.Value) is not { } house || world.FindHousehold(hid) is not { } household) return 1;
         double factor = 1;
+        bool serves = Serves(rules, use);
         foreach (var c in consumes)
         {
             if (rules.Item(c.Resource) is not { } item || rules.EatFirst <= 1 && item.Ready <= 1) continue;
+            if (serves && ServedAs(world, rules, npc, household, c, ms) != c.Resource) continue; // #362: a comida crua que a panela substitui no prato não pesa (nem a sobra passando)
             foreach (var (lot, _) in Present(house, household, c.Resource))
             {
                 double wear = WearAt(rules, house, lot, ms);
