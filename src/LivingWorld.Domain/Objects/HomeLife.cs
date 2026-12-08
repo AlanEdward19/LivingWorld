@@ -103,7 +103,8 @@ public sealed record NeedCatalog(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, IReadOnlyList<StartPoint>>? StartCurve = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SymptomRules? Symptoms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SpoilageRules? Spoilage = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesRules? Clothes = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesRules? Clothes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IllnessRules? Illness = null)
 {
     /// <summary>#301: alguma necessidade enche com a água do corpo (<see cref="NeedWater"/>)? Sem nenhuma, refazer a taxa não custa nada.</summary>
     [JsonIgnore] public bool HasWater { get; } = Needs.Any(n => n.Water is not null);
@@ -130,7 +131,8 @@ public sealed record UseConsume(int Resource, long Quantity);
 /// da <see cref="SocialJoint"/>): fora da roda do objeto e da escolha de quem cuida de si. <c>Produces</c> (#258): o que o uso põe na despensa da casa ao
 /// terminar de verdade (o fogão transforma o que gastou em refeição; interromper antes perde o preparo). <c>Toggle</c> (#258): <c>light:on</c> ou
 /// <c>light:off</c>, o uso liga ou desliga a luz do objeto (estado do mundo, <c>LightLedger</c>); acontece na hora em que o corpo chega. <c>Sleeps</c> (#314): quantas pessoas dormem
-/// na peça por este uso (a cama de casal, 2; o sofá, 1 cochilando); 0 = não é lugar de dormir, mas o uso que delega a dormir vale 1 (<c>SleepPlaces</c>).</summary>
+/// na peça por este uso (a cama de casal, 2; o sofá, 1 cochilando); 0 = não é lugar de dormir, mas o uso que delega a dormir vale 1 (<c>SleepPlaces</c>). <c>Remedy</c> (#321): o uso toma
+/// uma dose do remédio (gasta o que <c>Consumes</c> diz e começa o alívio de <c>Illness.medicine</c>).</summary>
 public sealed record ObjectUseDef(
     string Id, string Name, int DurationMin, IReadOnlyList<UseEffect> Effects,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Consumes = null,
@@ -145,7 +147,8 @@ public sealed record ObjectUseDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Produces = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Toggle = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sleeps = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sleeps = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Remedy = false)
 {
     /// <summary>#314: quantas pessoas dormem na peça por este uso: o <c>Sleeps</c> do dado; sem ele, 1 se o uso delega a dormir (a cama), senão 0.</summary>
     [JsonIgnore] public int SleepPlaces => Sleeps > 0 ? Sleeps : Action == (int)LivingWorld.Domain.Behavior.ActionType.Sleep ? 1 : 0;

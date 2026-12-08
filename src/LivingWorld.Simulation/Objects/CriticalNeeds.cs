@@ -362,7 +362,8 @@ public static class CriticalNeeds
         // #277/#278: o plano do dia. As compras com motivo não ocupam o corpo; o hábito e a antecipação do turno entram na procura abaixo como linhas de urgência (HomePlan.Pressures), não como chamadas à parte
         var pressures = HomePlan.Pressures(world, npc, nowMs); // uma vez por despertar: a procura abaixo usa esta lista
         if (HomePlan.Of(world) is not null && FreeWill(world, npc)) HomePlan.Goals(world, ctx, npc, nowMs);
-        if (npc.Wardrobe is not null && FreeWill(world, npc)) Wardrobe.Shop(world, npc, nowMs); // #316: a roupa que gastou leva a comprar (não ocupa o corpo)
+        if (npc.Wardrobe is not null) Wardrobe.Deliver(world, npc, nowMs); // #316: a encomenda que chegou
+        if (npc.Wardrobe is not null && FreeWill(world, npc) && Wardrobe.Shop(world, ctx, npc, nowMs) && CareerWork.IsAway(world, npc)) return true; // #316: a roupa que gastou leva a comprar (a encomenda não ocupa o corpo; a ida à loja o leva)
 
         // #277: a ceia de quem ninguém conduz: na hora de deitar, o que o dado manda atender antes da cama (`bedtime.before`) e é de sempre (fome, sede) se atende aqui; o vaso e o banho já passam pelo TryCare do motor, e o corpo conduzido tem o seu bloco abaixo
         if (started == 0 && !tell && npc.CurrentAction != ActionType.Sleep && rules.Bedtime is { Before: { } supperLines } && WantsBedNow())

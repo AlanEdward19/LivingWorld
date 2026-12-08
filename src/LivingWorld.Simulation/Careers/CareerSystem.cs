@@ -56,13 +56,13 @@ public sealed class CareerSystem : ISimulationSystem
                 if (catalog.Rules.FreeWillGoes && hod >= leave && hod <= level.StartHour && LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc)
                     && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && (hod >= level.StartHour || LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is null))
                 {
-                    if (!CareerWork.CallInSick(world, npc, nowMs)) CareerWork.Depart(world, ctx, npc, nowMs); // #320: com o sintoma que faz faltar, avisa e fica
+                    if (!CareerWork.CallInSick(world, npc, nowMs, ctx)) CareerWork.Depart(world, ctx, npc, nowMs); // #320: com o sintoma que faz faltar, avisa e fica
                     continue;
                 }
             }
             else if (hod >= leave && hod <= level.StartHour) // playtest 15: uma janela até o começo do turno, não a hora exata: o mundo que começa NA hora de sair (07:00, a primeira passada horária é a das 08:00) fazia a professora faltar ao primeiro dia
             {
-                if (!CareerWork.CallInSick(world, npc, nowMs)) CareerWork.Depart(world, ctx, npc, nowMs); // #320
+                if (!CareerWork.CallInSick(world, npc, nowMs, ctx)) CareerWork.Depart(world, ctx, npc, nowMs); // #320
                 continue;
             }
 

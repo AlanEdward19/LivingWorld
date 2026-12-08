@@ -1054,6 +1054,26 @@
       0.15
      ],
      "facing": 180
+    },
+    {
+     "id": "medicine",
+     "name": "Tomar remédio",
+     "durationMin": 1,
+     "effects": [],
+     "consumes": [
+      {
+       "resource": 60,
+       "quantity": 1
+      }
+     ],
+     "remedy": true,
+     "pose": "drink",
+     "poseFallback": "eat",
+     "slot": [
+      0,
+      0.15
+     ],
+     "facing": 180
     }
    ],
    "footprint": [
@@ -1125,7 +1145,8 @@
      ],
      "facing": 180,
      "untilFull": "hygiene"
-    }
+    },
+    {"id": "handwash", "name": "Lavar roupa à mão no chuveiro", "durationMin": 30, "effects": [{"need": "fun", "perHour": -6}], "consumes": [{"resource": 2, "quantity": 2}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.1], "facing": 180}
    ],
    "footprint": [
     1,
@@ -1689,7 +1710,7 @@
    {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}},
    {"id": "fever", "name": "Febre", "restAbove": 40, "skipShiftAbove": 45, "workLoss": 0.4},
    {"id": "dizziness", "name": "Tontura", "walkLoss": 0.5, "workLoss": 0.2},
-   {"id": "pain", "name": "Dor", "workLoss": 0.3},
+   {"id": "pain", "name": "Dor", "restAbove": 70, "workLoss": 0.3},
    {"id": "weakness", "name": "Fraqueza", "restAbove": 75, "walkLoss": 0.3, "workLoss": 0.5}
   ],
   "causes": [
@@ -1697,12 +1718,19 @@
    {"id": "starvation", "need": "hunger", "below": 8, "peak": {"weakness": 85, "dizziness": 45, "pain": 40}},
    {"id": "exhaustion", "need": "sleep", "below": 6, "peak": {"dizziness": 30, "weakness": 40, "pain": 25}},
    {"id": "after-faint", "riseMin": 0, "holdMin": 10, "fallMin": 50, "peak": {"dizziness": 45, "weakness": 25}},
-   {"id": "food-poisoning", "riseMin": 90, "holdMin": 360, "fallMin": 900, "peak": {"nausea": 85, "pain": 55, "weakness": 45, "fever": 45}}
+   {"id": "food-poisoning", "riseMin": 90, "holdMin": 360, "fallMin": 900, "peak": {"nausea": 85, "pain": 55, "weakness": 45, "fever": 45}},
+   {"id": "ill-cold", "riseMin": 480, "holdMin": 2880, "fallMin": 4320, "peak": {"pain": 25, "weakness": 25, "fever": 20}},
+   {"id": "ill-flu", "riseMin": 240, "holdMin": 4320, "fallMin": 5760, "peak": {"fever": 70, "pain": 55, "weakness": 65, "dizziness": 15}},
+   {"id": "ill-gastro", "riseMin": 120, "holdMin": 1080, "fallMin": 2160, "peak": {"nausea": 75, "pain": 50, "weakness": 50, "fever": 45}},
+   {"id": "ill-migraine", "riseMin": 60, "holdMin": 240, "fallMin": 240, "peak": {"pain": 75, "nausea": 40, "dizziness": 20}},
+   {"id": "ill-allergy", "riseMin": 30, "holdMin": 720, "fallMin": 720, "peak": {"weakness": 15, "pain": 10}},
+   {"id": "ill-pneumonia", "riseMin": 720, "holdMin": 7200, "fallMin": 7200, "peak": {"fever": 75, "weakness": 80, "pain": 45, "dizziness": 25}},
+   {"id": "ill-relief", "riseMin": 30, "holdMin": 240, "fallMin": 180, "peak": {"fever": -20, "pain": -35}}
   ],
   "vomit": {"from": "nausea", "above": 60, "perHour": 0.5, "use": "vomit", "texts": {"vomited": "{who} passou mal e correu para o banheiro: vomitou."}},
   "faint": {
    "from": {"dizziness": 1, "weakness": 0.5}, "above": 60, "perHour": 0.8, "downMin": [1, 4], "after": "after-faint", "aidMin": 3, "repeatHours": 24, "repeatCount": 2,
-   "texts": {"fainted": "{who} desmaiou.", "aided": "{by} correu para acudir {who}.", "again": "{who} desmaiou de novo hoje: precisa ver um médico (o bairro ainda não tem médico)."},
+   "texts": {"fainted": "{who} desmaiou.", "aided": "{by} correu para acudir {who}.", "again": "{who} desmaiou de novo hoje: precisa ver um médico."},
    "labels": {"fainted": "Desmaiado", "aiding": "Acudindo {who}"},
    "poses": {"fainted": "fallen", "aiding": "kneel"}
   },
@@ -1724,6 +1752,38 @@
    "threw": "{who} jogou fora {n} de {item}: estragou.",
    "sick": "{who} comeu {item} estragada sem perceber e vai passar mal.",
    "ateAnyway": "{who} comeu {item} estragada: não havia outra coisa em casa."
+  }
+ },
+ "Illness": {
+  "profiles": [
+   {"id": "cold", "name": "Resfriado", "cause": "ill-cold", "incubationH": [24, 72], "contagiousBeforeH": 24, "contagiousAfterH": 96,
+    "contact": {"home": 0.001, "talk": 0.003, "visit": 0.03, "work": 0.02, "shop": 0.01}, "ambient": [[0, 2.2], [60, 1.5]],
+    "season": [0.7, 0.7, 0.9, 1.1, 1.3, 1.4, 1.4, 1.3, 1.1, 0.9, 0.7, 0.5], "immunityDays": 30, "severity": [0.6, 1.3]},
+   {"id": "flu", "name": "Gripe", "cause": "ill-flu", "incubationH": [24, 48], "contagiousBeforeH": 24, "contagiousAfterH": 120,
+    "contact": {"home": 0.0015, "talk": 0.006, "visit": 0.05, "work": 0.03, "shop": 0.02}, "ambient": [[0, 0.08], [60, 0.12]],
+    "season": [0.3, 0.3, 0.5, 1.0, 1.8, 2.4, 2.4, 1.6, 0.8, 0.4, 0.3, 0.2], "immunityDays": 365, "severity": [0.7, 1.2], "doctorShorten": 0.2},
+   {"id": "gastro", "name": "Virose (gastroenterite)", "cause": "ill-gastro", "incubationH": [12, 48], "contagiousBeforeH": 0, "contagiousAfterH": 72,
+    "contact": {"home": 0.003, "talk": 0.004, "visit": 0.03, "work": 0.01, "shop": 0.005}, "ambient": [[0, 0.3]], "immunityDays": 180, "severity": [0.7, 1.2]},
+   {"id": "migraine", "name": "Enxaqueca", "cause": "ill-migraine", "incubationH": [0, 0], "ambient": [[0, 0], [16, 1.0], [50, 0.5]], "severity": [0.8, 1.2]},
+   {"id": "allergy", "name": "Crise alérgica", "cause": "ill-allergy", "incubationH": [0, 0], "ambient": [[0, 0.8]],
+    "season": [0.6, 0.5, 0.5, 0.5, 0.5, 0.6, 0.8, 1.2, 2.4, 2.4, 1.6, 0.8], "severity": [0.7, 1.3]},
+   {"id": "pneumonia", "name": "Pneumonia", "cause": "ill-pneumonia", "incubationH": [48, 96], "contagiousBeforeH": 0, "contagiousAfterH": 48,
+    "contact": {"home": 0.0002, "talk": 0.0005}, "ambient": [[0, 0.003], [60, 0.012]], "immunityDays": 60, "severity": [0.8, 1.2], "doctorShorten": 0.5, "seeDoctor": true}
+  ],
+  "remedy": {"resource": 60, "use": "medicine", "relief": "ill-relief", "treats": ["fever", "pain"], "takeAbove": 25, "everyH": 6, "buyUnits": 10, "shopMin": 8},
+  "doctor": {"name": "Posto de saúde", "fee": 50, "travelMin": 25, "consultMin": 45, "hours": [7, 19], "days": [1, 2, 3, 4, 5, 6], "afterH": 48, "above": 40, "relief": "ill-relief", "noteDays": 3},
+  "avoidVisitAbove": 20,
+  "carerFactor": 2,
+  "dayHours": [7, 21],
+  "sickPay": {"withNote": 1.0, "without": 0},
+  "texts": {
+   "onset": "{who} ficou doente: {what}.",
+   "bought": "{who} comprou {n} doses de remédio na loja do bairro ({coins} moedas).",
+   "noMedicine": "{who} foi à loja, mas não conseguiu comprar o remédio.",
+   "doctor": "{who} foi ao posto de saúde ({coins} moedas): {what}; saiu com tratamento e atestado de {n} dias.",
+   "noDoctor": "{who} não tinha dinheiro para a consulta.",
+   "recovered": "{who} sarou: {what}.",
+   "sickNote": "{who} avisou o trabalho que está doente e não vai hoje (com atestado: o dia é pago)."
   }
  },
  "NeedCritical": {

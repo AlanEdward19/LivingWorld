@@ -20,7 +20,11 @@ fixa e desenhada pelo cliente; não havia estado de roupa que a higiene, a conve
 4. **Trocar e lavar são usos de objeto** (`dress`, `laundry`, `handwash`) pelo mesmo `ObjectUsage` do
    jogador e do NPC; o motivo da troca sai do estado (sono, compromisso, clima do motor, banho).
 5. **Comprar só move moeda e estoque** (carteira → caixa da loja, um item do estoque), como a loja de
-   móveis; o uniforme é dado pelo empregador (`issued`).
+   móveis; o uniforme é dado pelo empregador (`issued`). Dois jeitos, sorteados por dia: a **ida à loja a
+   pé** (o corpo sai pela porta para fora do mapa, como a ida ao remédio da #321, com a compra e a volta por
+   evento marcado) ou a **encomenda pela internet** (paga o frete, a peça chega depois).
+6. **O corpo lê a roupa**: a roupa de sair na visita e na loja, o agasalho (`warmthC`) no frio do corpo
+   (humor `chilly`, noite ao relento), a roupa molhada de quem chega na chuva.
 
 ## Alternativas consideradas
 - Roupa como parte de `Appearance` — mistura o corpo (fixo) com a posse (muda várias vezes ao dia).
@@ -32,6 +36,6 @@ fixa e desenhada pelo cliente; não havia estado de roupa que a higiene, a conve
 - **Positivas**: 3–5 trocas por adulto por dia com motivo, a casa lava (~3 lavagens/dia na vila) e
   compra roupa quando gasta; higiene, laço, entrevista e humor passam a ler a roupa.
 - **Negativas / trade-offs**: ~19 min/dia trocando e ~7 min lavando por adulto (o sono médio caiu até
-  8 min em duas sementes); a compra é feita de casa (sem a ida à loja); o tipo `issued` só serve ao cargo.
-- **Follow-ups**: ir à loja a pé; roupa de sair na visita; o frio do corpo (#189) ler o agasalho; ferro de
-  passar e roupa molhada na chuva; pose de trocar de roupa e cor da roupa no cliente Godot.
+  8 min em duas sementes); a ida à loja tira a pessoa de casa por ~40 min; o tipo `issued` só serve ao cargo.
+- **Cliente**: o contrato é aditivo (`outfit`, `usingUse: "dress"`, `model.kind` `wardrobe`/`washer`); a
+  pose e a cor da roupa no Godot são do trabalho do cliente, fora desta entrega do motor.

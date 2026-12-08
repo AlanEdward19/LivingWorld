@@ -68,6 +68,18 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 3 && parts[2] is "ia" or "ib" && long.TryParse(parts[0], out long errandId) && long.TryParse(parts[1], out long errandAt))
+        {
+            if (world.FindNpc(new NpcId(errandId)) is { } runner) LivingWorld.Simulation.Objects.Illness.ErrandStep(world, ctx, runner, errandAt, parts[2]); // #321: a ida à loja ou ao médico
+            return;
+        }
+
+        if (parts.Length == 3 && parts[2] is "ca" or "cb" && long.TryParse(parts[0], out long shopperId) && long.TryParse(parts[1], out long shopAt))
+        {
+            if (world.FindNpc(new NpcId(shopperId)) is { } shopper) LivingWorld.Simulation.Objects.Wardrobe.TripEvent(world, ctx, shopper, shopAt, parts[2]); // #316: a ida à loja de roupa
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] == "vo" && long.TryParse(parts[0], out long sickId))
         {
             if (world.FindNpc(new NpcId(sickId)) is { IsAlive: true } sick) LivingWorld.Simulation.Objects.Vomiting.At(world, ctx, sick); // #322: a náusea forte leva ao vaso

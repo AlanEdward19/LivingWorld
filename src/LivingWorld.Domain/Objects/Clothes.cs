@@ -4,22 +4,26 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#316: um tipo de roupa (casa, trabalho, uniforme, sair, dormir, frio), tudo em dado (<c>Clothes.kinds</c>). <c>CleanHours</c>: horas vestida até a peça ficar suja (a sujeira é
 /// preguiçosa: horas vestidas ÷ isto). <c>Keep</c>: quantas a pessoa tem ao começar e quer manter (abaixo disso compra). <c>Issued</c>: o empregador dá (o uniforme), não se compra.
-/// <c>Color</c>: a cor que o cliente pinta (hex, sem #).</summary>
+/// <c>Color</c>: a cor que o cliente pinta (hex, sem #). <c>WarmthC</c>: quantos graus a peça vestida soma à sensação de frio do corpo (o agasalho).</summary>
 public sealed record ClothesKind(
     string Id, string Name, double CleanHours, int Keep,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Issued = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Issued = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WarmthC = 0);
 
 /// <summary>#316: o que a pessoa quer vestir agora (os "motivos" da troca), em dado. <c>Home</c> acordada em casa, <c>Sleep</c> deitada ou na hora de deitar, <c>Work</c> no turno e nos
 /// <c>ShiftLeadMin</c> minutos antes de sair para ele (<c>Careers</c>: o código do cargo troca o tipo, o vigia de uniforme), <c>Cold</c> em casa quando a sensação passa abaixo de
-/// <c>ColdBelowC</c> (o tempo do motor, se o mundo tem clima) e só o tira acima de <c>ColdBelowC + ColdMarginC</c>. <c>FreshAfter</c>: os usos depois dos quais se veste uma peça limpa (o banho).</summary>
+/// <c>ColdBelowC</c> (o tempo do motor, se o mundo tem clima) e só o tira acima de <c>ColdBelowC + ColdMarginC</c>. <c>FreshAfter</c>: os usos depois dos quais se veste uma peça limpa (o banho). <c>Out</c>: a roupa de sair (a visita ao vizinho, a ida à loja).
+/// <c>IndoorC</c>: os graus que a casa abriga do tempo de fora (o frio do corpo, <c>chill</c>, dentro de um prédio).</summary>
 public sealed record ClothesMoments(
     string Home, string Sleep, string Work, int ShiftLeadMin,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Careers = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Cold = null,
     double ColdBelowC = 14,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? FreshAfter = null,
-    double ColdMarginC = 2);
+    double ColdMarginC = 2,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Out = null,
+    double IndoorC = 0);
 
 /// <summary>#316: lavar roupa. <c>Loads</c>: o uso que lava (a máquina, o tanque) e quantas peças do cesto da casa cabem numa vez. A peça lavada vai ao varal e volta ao guarda-roupa
 /// <c>DryHours</c> depois (vezes <c>RainFactor</c> se chove na hora). Cada lavagem gasta <c>WearPerWash</c> pontos da conservação (100 = nova).</summary>
@@ -27,11 +31,22 @@ public sealed record ClothesLaundry(IReadOnlyDictionary<string, int> Loads, doub
 
 /// <summary>#316: comprar roupa na loja do bairro (o local do tipo <c>LocationType</c> com o recurso <c>Resource</c> no estoque): o preço do local (ou <c>Price</c>), pago da carteira para o caixa
 /// da loja, um item do estoque sai (a moeda e o estoque só mudam de mão). Quem tem a idade <c>MinAgeYears</c> compra para si e para as crianças da casa; passa da reserva <c>Reserve</c> (com o plano do
-/// dia, a reserva dele) e compra uma peça por dia.</summary>
-public sealed record ClothesShop(int LocationType, int Resource, long Price = 30, int MinAgeYears = 16, long Reserve = 40);
+/// dia, a reserva dele) e compra uma peça por dia. Dois jeitos (sem nenhum no dado, a compra é na hora, de casa): <c>Store</c>, a ida à loja a pé (a pessoa sai, fica <c>StayMin</c> na loja e volta);
+/// <c>Online</c>, a encomenda de casa (o frete <c>Fee</c>; a peça chega <c>DeliveryHours</c> depois). Qual dos dois: o sorteio do dia (RNG do mundo) contra <c>Online.Chance</c>; sem tempo para a ida
+/// (a loja fechada, o turno perto, a hora de deitar) a pessoa encomenda.</summary>
+public sealed record ClothesShop(int LocationType, int Resource, long Price = 30, int MinAgeYears = 16, long Reserve = 40,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesStore? Store = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesOnline? Online = null);
+
+/// <summary>#316: a ida à loja a pé: o tempo na loja (<c>StayMin</c>), a folga até o próximo compromisso (<c>SlackMin</c>) e a ida quando a rota não sai (<c>WalkMin</c>).</summary>
+public sealed record ClothesStore(int StayMin = 20, int SlackMin = 30, int WalkMin = 10);
+
+/// <summary>#316: a compra pela internet: <c>Chance</c> (0-1) de preferir encomendar a ir à loja, o frete <c>Fee</c> e a entrega <c>DeliveryHours</c> depois.</summary>
+public sealed record ClothesOnline(double Chance = 0.4, long Fee = 5, double DeliveryHours = 24);
 
 /// <summary>#316: o que a roupa vestida faz. Suja (sujeira ≥ 1) a <c>HygieneNeed</c> cai <c>DirtyHygieneFactor</c> vezes mais rápido; a conversa com quem está de roupa suja ou surrada (conservação abaixo de
-/// <c>ShabbyBelow</c>) pesa no laço (<c>DirtyBond</c>/<c>ShabbyBond</c> por conversa) e a entrevista de emprego perde <c>DirtyInterview</c>/<c>ShabbyInterview</c> da chance.</summary>
+/// <c>ShabbyBelow</c>) pesa no laço (<c>DirtyBond</c>/<c>ShabbyBond</c> por conversa) e a entrevista de emprego perde <c>DirtyInterview</c>/<c>ShabbyInterview</c> da chance. O frio do corpo (a medida <c>chill</c> do
+/// humor e a noite ao relento) lê o <c>WarmthC</c> da peça vestida.</summary>
 public sealed record ClothesEffects(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HygieneNeed = null,
     double DirtyHygieneFactor = 1, double DirtyBond = 0, double ShabbyBond = 0, double DirtyInterview = 0, double ShabbyInterview = 0, double ShabbyBelow = 25);
@@ -65,11 +80,21 @@ public sealed record Garment(int Id, string Kind, double Condition, long WornMs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long BoughtMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int BoughtAgeYears = 0);
 
+/// <summary>#316: a ida à loja de roupa em curso: a loja, a chegada (a compra), a volta e se o corpo já saiu de casa.</summary>
+public sealed record ClothesTrip(long Store, long AtMs, long BackMs, bool Out);
+
+/// <summary>#316: a peça encomendada pela internet: o tipo, para quem e quando chega.</summary>
+public sealed record ClothesOrder(string Kind, long For, long ArriveMs);
+
 /// <summary>#316: o guarda-roupa da pessoa (canônico: a troca, a lavagem e a compra o leem). <c>WornSinceMs</c>: desde quando veste a peça <c>Worn</c> (-1 = nenhuma). <c>Fresh</c>: depois do banho quer uma peça limpa.
-/// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra (uma por dia). A sujeira nunca é escrita por tick: sai de <c>WornMs</c> e do relógio na leitura.</summary>
+/// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra (uma por dia). <c>Trip</c>: a ida à loja em curso; <c>Orders</c>: as encomendas que não chegaram. <c>Wet</c>: chegou em casa
+/// com a roupa molhada da chuva (troca, e a peça tirada vai secar). A sujeira nunca é escrita por tick: sai de <c>WornMs</c> e do relógio na leitura.</summary>
 public sealed record WardrobeState(IReadOnlyList<Garment> Items, int Worn, long WornSinceMs, int NextId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fresh = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LastBuyDay = -1)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LastBuyDay = -1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesTrip? Trip = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ClothesOrder>? Orders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Wet = false)
 {
     [JsonIgnore]
     public Garment? WornGarment

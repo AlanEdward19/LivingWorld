@@ -11,7 +11,7 @@ public static class ClothesLoader
 {
     private const string Root = "Clothes";
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip };
-    private static readonly string[] TextKeys = ["bought", "boughtFor", "wornOut", "outgrown", "issued", "washed", "hurried"];
+    private static readonly string[] TextKeys = ["bought", "boughtFor", "wornOut", "outgrown", "issued", "washed", "hurried", "ordered", "orderedFor", "delivered", "goShop", "noBuy"];
 
     public static Result<ClothesRules?> Parse(JsonNode? node, Func<string, bool> knownNeed)
     {
@@ -30,6 +30,7 @@ public static class ClothesLoader
             if (!double.IsFinite(k.CleanHours) || k.CleanHours is <= 0 or > 720) return Fail($"{at}.cleanHours: horas de 0 a 720");
             if (k.Keep is < 0 or > 20) return Fail($"{at}.keep: de 0 a 20 peças");
             if (k.Color is not null && !Regex.IsMatch(k.Color, "^[0-9a-fA-F]{6}$")) return Fail($"{at}.color: 6 dígitos hexadecimais");
+            if (!double.IsFinite(k.WarmthC) || k.WarmthC is < 0 or > 30) return Fail($"{at}.warmthC: graus de 0 a 30");
         }
 
         bool Kind(string? id) => id is not null && r.Find(id) is not null;
@@ -38,8 +39,9 @@ public static class ClothesLoader
         foreach (var (key, id) in new[] { ("home", m.Home), ("sleep", m.Sleep), ("work", m.Work) })
             if (!Kind(id)) return Fail($"{Root}.moments.{key}: tipo '{id}' não existe em kinds");
         if (m.Cold is not null && !Kind(m.Cold)) return Fail($"{Root}.moments.cold: tipo '{m.Cold}' não existe em kinds");
+        if (m.Out is not null && !Kind(m.Out)) return Fail($"{Root}.moments.out: tipo '{m.Out}' não existe em kinds");
         if (m.ShiftLeadMin is < 0 or > 360) return Fail($"{Root}.moments.shiftLeadMin: minutos de 0 a 360");
-        if (m.ColdBelowC is < -30 or > 35 || m.ColdMarginC is < 0 or > 10) return Fail($"{Root}.moments: coldBelowC de -30 a 35, coldMarginC de 0 a 10");
+        if (m.ColdBelowC is < -30 or > 35 || m.ColdMarginC is < 0 or > 10 || m.IndoorC is < 0 or > 30) return Fail($"{Root}.moments: coldBelowC de -30 a 35, coldMarginC de 0 a 10, indoorC de 0 a 30");
         if (m.Careers is { } careers)
             foreach (var (career, id) in careers)
                 if (!Kind(id)) return Fail($"{Root}.moments.careers.{career}: tipo '{id}' não existe em kinds");
@@ -52,6 +54,9 @@ public static class ClothesLoader
         if (fx.DirtyHygieneFactor is < 1 or > 5 || fx.DirtyInterview is < 0 or > 1 || fx.ShabbyInterview is < 0 or > 1 || fx.ShabbyBelow is < 0 or > 100 || Math.Abs(fx.DirtyBond) > 20 || Math.Abs(fx.ShabbyBond) > 20)
             return Fail($"{Root}.effects: dirtyHygieneFactor 1-5, dirtyInterview e shabbyInterview 0-1, shabbyBelow 0-100, dirtyBond e shabbyBond até 20");
         if (r.Shop is { } shop && (shop.Resource <= 0 || shop.Price < 0 || shop.MinAgeYears is < 0 or > 100 || shop.Reserve < 0)) return Fail($"{Root}.shop: {{locationType, resource (> 0), price (≥ 0), minAgeYears, reserve}}");
+        if (r.Shop?.Store is { } store && (store.StayMin is < 1 or > 240 || store.SlackMin is < 0 or > 240 || store.WalkMin is < 1 or > 240)) return Fail($"{Root}.shop.store: stayMin, slackMin e walkMin em minutos (até 240)");
+        if (r.Shop?.Online is { } web && (!double.IsFinite(web.Chance) || web.Chance is < 0 or > 1 || web.Fee < 0 || !double.IsFinite(web.DeliveryHours) || web.DeliveryHours is < 0 or > 720))
+            return Fail($"{Root}.shop.online: chance 0-1, fee ≥ 0, deliveryHours 0-720");
         if (r.Fallback is { } fallback)
             foreach (var (key, list) in fallback)
             {

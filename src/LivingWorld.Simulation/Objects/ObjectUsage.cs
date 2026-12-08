@@ -234,6 +234,7 @@ public static class ObjectUsage
                 household.Withdraw(new ResourceType(c.Resource), c.Quantity);
                 if (use.Produces is not null) world.RecordResourceConsumed(new ResourceType(c.Resource), c.Quantity); // #258: o que o fogão transforma sai da conta da comida
             }
+        if (use.Remedy) Illness.Dosed(world, npc, now); // #321: a dose do remédio começa o alívio
         if (use.Toggle is { } toggle && toggle != ObjectToggles.JobSearch)
         {
             // #258: ligar ou desligar a luz do objeto: o estado é do motor, a ação é instantânea (o corpo já está ao lado da peça)

@@ -226,7 +226,7 @@ public class Careers263Tests
         Assert.Equal(10_000, bill.Fee);
         Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-late");
         Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-cut");
-        var shower = world.ObjectCatalog!.Find("shower")!.Uses!.Single();
+        var shower = world.ObjectCatalog!.Find("shower")!.Uses!.Single(u => u.Id == "shower"); // #316: o chuveiro também lava roupa à mão
         Assert.Contains("Água cortada", CareerWork.BlockedUse(world, marina, shower));
         var building = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
         int piece = HomeFurniture.Of(building, world.ObjectCatalog).ToList().FindIndex(p => p.Id == "shower");

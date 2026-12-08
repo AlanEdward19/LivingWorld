@@ -307,6 +307,7 @@ public static class HomePlan
         world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs
         : world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite ? onSite.WorkEndMs // #285: o turno no local acaba no fim do horário do cargo
         : world.Careers is { Searches.Count: > 0 } trips && trips.SearchOf(npc.Id.Value) is { Out: true } trip ? trip.BackMs
+        : npc.Wardrobe is { Trip: { Out: true } shopping } ? shopping.BackMs // #316: na loja de roupa
         : npc.CurrentAction == ActionType.Work && npc.Employer is not null && world.Careers?.JobOf(npc.Id.Value) is null ? npc.ActionStartedAtMs + ObjectUse.DurationMs(world, npc, ActionType.Work, world.ActionCatalog) : 0;
 
     /// <summary>O cônjuge da casa, vivo e em casa (a refeição em dupla só vale com ele por perto).</summary>

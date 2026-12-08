@@ -48,8 +48,10 @@ Os momentos de humor podem ler sintoma (`moods.json`, gatilho `state` com `sympt
 `BodySymptoms.Start(world, npc, causa, ms)` é a porta da doença (#321), da comida estragada (#322) e da gravidez (#323):
 cada uma declara a sua causa de episódio no dado e a começa. A #322 usa `food-poisoning` e liga o vômito
 (`vomit`: náusea > 60 sorteia por hora ir ao vaso, uso oculto `vomit`) — ver [food-spoilage.md](food-spoilage.md).
+A #321 declara uma causa por doença (`ill-cold`, `ill-flu`…) e o alívio do remédio (`ill-relief`, picos negativos) —
+ver [illness.md](illness.md); `BodySymptoms.Reshape` encurta o episódio (o tratamento do médico).
 
 ## Pendências
-- Não há médico no sandbox: o aviso de desmaio repetido fica como texto.
+- O desmaio repetido leva ao médico (posto fora do mapa, #321).
 - Calor e esforço não têm gancho no motor do sandbox: sem causa ligada.
 - A ficha (NpcInspection) ainda não mostra os sintomas; o cliente lê pelo `InteriorProjector`.

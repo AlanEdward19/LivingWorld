@@ -2,9 +2,9 @@
 
 Cada pessoa tem um **guarda-roupa** (`Npc.Wardrobe`): peças de um tipo (casa, trabalho, uniforme, sair,
 pijama, agasalho), cada uma com **sujeira** e **conservação**, e um lugar (guarda-roupa, vestida, cesto,
-varal). Tudo em dado: o bloco `Clothes` de `scenarios/catalog/clothes.json` (com o guarda-roupa e a
-máquina de lavar); o sandbox o liga em `CatalogExtends`. Sem o bloco, `Wardrobe` é nulo e nada roda.
-Decisão: [ADR-0058](../adr/ADR-0058-roupa-como-estado.md).
+varal). Tudo em dado: o bloco `Clothes` de `scenarios/catalog/clothes.json` (com o guarda-roupa, a
+máquina de lavar, a venda dos dois na loja de móveis e a meta de comprar a máquina); o sandbox o liga em
+`CatalogExtends`. Sem o bloco, `Wardrobe` é nulo e nada roda. Decisão: [ADR-0058](../adr/ADR-0058-roupa-como-estado.md).
 
 ## Sujeira e desgaste preguiçosos
 - Sujeira = horas vestida desde a lavagem ÷ `cleanHours` do tipo (1 = suja). Nunca escrita por tick:
@@ -16,27 +16,41 @@ Decisão: [ADR-0058](../adr/ADR-0058-roupa-como-estado.md).
 O uso `dress` do guarda-roupa (4 min, `ObjectUsage`). O motivo de agora (`Wardrobe.Wanted`):
 dormindo ou na hora de deitar → pijama; no turno e nos `shiftLeadMin` antes de sair → a roupa do
 cargo (`careers`: o vigia de uniforme, que o empregador dá: `issued`); frio (`ApparentC` < `coldBelowC`,
-só tira acima de `coldBelowC + coldMarginC`) → agasalho; senão a de casa. Depois do banho
-(`freshAfter`) a troca entra na frente da fila. Falta o tipo → `fallback` (um substituto aceito não é
-trocado por outro). A troca é por vontade: a campainha, a conversa e o comando do jogador a interrompem. Saindo para o turno com a roupa errada, troca às pressas (`hurried`, sem o tempo).
-A peça tirada volta ao guarda-roupa (veste de novo depois) ou vai ao cesto a partir de `hamperAt`.
+só tira acima de `coldBelowC + coldMarginC`) → agasalho; na visita ao vizinho e na ida à loja → `out`
+(a roupa de sair, vestida na porta: `Wardrobe.Outing`); senão a de casa. Depois do banho (`freshAfter`)
+a troca entra na frente da fila. Chegou em casa na chuva (`CareerWork.EnterHome`) → a roupa molhada pede
+troca e a peça tirada vai secar. Falta o tipo → `fallback` (um substituto aceito não é trocado por outro).
+A troca é por vontade: a campainha, a conversa e o comando do jogador a interrompem. Saindo para o turno
+com a roupa errada, troca às pressas (`hurried`, sem o tempo). A peça tirada volta ao guarda-roupa ou vai
+ao cesto a partir de `hamperAt`.
 
-## Lavar, secar, comprar
-- O passatempo `laundry` (tipo novo no `DayPlan`) vale com o cesto da casa em `min` peças: usa a
-  máquina (`laundry`, 12 peças) ou, sem ela, o tanque da pia (`handwash`, 5). A peça vai ao varal e
-  volta `dryHours` depois (× `rainFactor` se chove no tempo do motor).
-- Faltou peça usável de um tipo (abaixo do `keep`, ou a criança que cresceu: `outgrowYears`), o adulto
-  em casa compra uma por dia na loja do bairro (`shop`: o tipo de local com o recurso no estoque, aberta
-  pelo horário do cargo): o preço do local vai da carteira ao caixa e um item sai do estoque. Passa da
-  reserva do plano do dia (`HomePlan.ReserveOf`).
+## Lavar e secar
+O passatempo `laundry` (tipo novo no `DayPlan`) vale com o cesto da casa em `min` peças: a máquina
+(`laundry`, 12 peças) ou, sem ela, à mão (`handwash`, 5): o tanque da pia ou o chuveiro (toda casa lava).
+Não começa com a refeição a dois para começar (`HomePlan.MealAtHand`). A peça vai ao varal e volta
+`dryHours` depois (× `rainFactor` se chove). Quem lava à mão e junta roupa suja guarda dinheiro para a
+máquina (meta `washer` do `DayPlan`, pedaço `"fragment": true` que só acrescenta metas).
+
+## Comprar: na loja ou pela internet
+Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a criança que cresceu:
+`outgrowYears`), o adulto em casa compra uma por dia, acima da reserva (`HomePlan.ReserveOf`):
+- **Na loja** (`shop.store`): sai pela porta (fora do mapa, como a ida ao remédio da #321), chega pela
+  caminhada, fica `stayMin`, compra no balcão (carteira → caixa, um item do estoque) e volta. Só sai com a
+  loja aberta na chegada, sem turno antes da volta (+ `slackMin`) e sem a refeição da casa para começar.
+- **Pela internet** (`shop.online`): paga a peça e o frete `fee` de casa; a peça chega `deliveryHours`
+  depois e entra no guarda-roupa de quem precisava (`Wardrobe.Deliver`).
+- Qual: o sorteio do dia (`OneShot`) contra `online.chance`; quem sorteou a loja e não tem como ir hoje
+  (a loja não abre mais, a hora de deitar) encomenda; o corpo do jogador encomenda.
 
 ## Quem lê a roupa
 | Consumidor | Efeito |
 |---|---|
-| Higiene | suja: a necessidade `hygieneNeed` cai `dirtyHygieneFactor` vezes mais rápido (`Sweat`, de hora em hora e na troca) |
+| Higiene | suja: a necessidade `hygieneNeed` cai `dirtyHygieneFactor` vezes mais rápido (`Sweat`) |
 | Laço | conversa com quem está de roupa suja/surrada soma `dirtyBond`/`shabbyBond` (`HomeLife.BondPenalty`) |
 | Entrevista | a chance da vaga × (1 − `dirtyInterview`) × (1 − `shabbyInterview`) (`CareerWork.Apply`) |
-| Humor | momentos `fresh-clothes` (uso), `dirty-clothes`, `shabby-clothes`, `new-clothes` (estado `clothes: dirt|condition`) |
+| Humor | `fresh-clothes` (uso), `dirty-clothes`, `shabby-clothes`, `new-clothes`, `chilly` (estado `clothes: dirt|condition|chill`) |
+| Frio do corpo | `chill` = graus que faltam da sensação (+ `indoorC` dentro de casa) + `warmthC` da peça vestida até `coldBelowC` (acordado, no mapa); a noite ao relento (`WeatherSystem.Exposure`) soma o agasalho que a pessoa tem |
+| Contas | lavar à mão mede e corta com a água; a máquina, com a água e a luz (`BillUses` do catálogo da roupa) |
 
 ## Contrato para o cliente (aditivo)
 `InteriorOccupant.outfit` = `{kind, name, color?, dirt, condition}` (dirt 0 limpa, 100 suja; nulo sem
@@ -44,6 +58,7 @@ o catálogo). A troca aparece como `usingUse: "dress"` no guarda-roupa (`model.k
 `kind` muda ao fim; o delta do interior manda o ocupante quando muda o tipo, a conservação ou passa
 de suja. A máquina é `model.kind: "washer"` (o cliente sem modelo desenha a caixa `shape`).
 
-## Limites
-A compra é feita de casa (sem a ida à loja, como as metas de móvel); a visita não troca para "sair";
-o frio do corpo (#189) não lê o agasalho; sem dados de criança no sandbox.
+## Crianças
+A criança tem guarda-roupa como o adulto; quem compra é o adulto da casa (`boughtFor`/`orderedFor`).
+Passados `outgrowYears` da compra a peça não serve mais e sai na troca (`outgrown`), o que leva à compra
+(teste `Wardrobe316LifeTests` com uma criança acrescentada ao sandbox).

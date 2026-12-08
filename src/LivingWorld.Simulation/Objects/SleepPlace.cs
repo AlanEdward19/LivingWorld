@@ -29,7 +29,8 @@ public static class SleepPlace
     public static bool Settle(WorldState world, Npc npc)
     {
         if (npc.ControllerId is not null && npc.ControlledAction is not (null or ActionType.Idle) || npc.ExtraNeeds is null || world.ObjectCatalog is not { } catalog) return false;
-        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } household || npc.CurrentLocation != household.Location) return false;
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } household) return false;
+        if (npc.CurrentLocation != household.Location && Players.PlayerGround.InsideBuilding(world, npc) != dwelling.Value) return false; // #316: em casa é também a célula da casa em que o corpo anda (o guarda-roupa da troca para o pijama), não só a da porta
         if (world.FindBuilding(dwelling) is not { Position: not null } home) return false;
         var pieces = HomeFurniture.Of(home, catalog);
         if (Under(world, home, catalog, pieces, npc) is { } here && (here.IsBed || Exhausted(world, npc)))
