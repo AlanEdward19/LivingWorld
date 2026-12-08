@@ -38,11 +38,12 @@ public static class Groceries
 
     private static double FreshShare(WorldState world, GroceryRules g) => FoodSpoilage.RulesOf(world)?.Item(g.Resource)?.Share ?? 1;
 
-    private static double PerDay(GroceryRules g, Household household) => Math.Max(1, household.Members.Count) * g.PerMemberPerDay;
+    internal static double PerDay(GroceryRules g, Household household) => Math.Max(1, household.Members.Count) * g.PerMemberPerDay;
 
-    /// <summary>Os dias de comida da casa: o que não estragou (a refeição pronta conta) pelo que a casa come por dia.</summary>
+    /// <summary>Os dias de comida da casa: o que não estragou (a refeição pronta conta; #360: o básico seco também) pelo que a casa come por dia.</summary>
     public static double DaysOf(WorldState world, GroceryRules g, Household household, long ms) =>
-        (FoodSpoilage.UsableStock(world, household, g.Resource, ms) + FoodSpoilage.UsableStock(world, household, g.MealResource, ms)) / PerDay(g, household);
+        (FoodSpoilage.UsableStock(world, household, g.Resource, ms) + FoodSpoilage.UsableStock(world, household, g.MealResource, ms)
+         + (RulesOf(world)?.Shortfall is { } sf ? household.Stock.GetValueOrDefault(new ResourceType(sf.Basic)) : 0)) / PerDay(g, household);
 
     /// <summary>Os dias de comida fresca fora do freezer (a verdura, o leite, o pão: o que não se congela acaba antes; sem o bloco, toda a comida).</summary>
     private static double FreshDaysOf(WorldState world, GroceryRules g, Household household, long ms)
@@ -90,12 +91,17 @@ public static class Groceries
     /// <summary>O que <paramref name="npc"/> pode gastar: a carteira acima da reserva da casa; com a comida abaixo da linha da compra grande, a reserva não segura (comer vem antes de guardar).
     /// #362: a reserva (as contas e a meta da casa) é guardada uma vez pela casa, não uma em cada carteira: o dinheiro da casa acima dela, até o que vai na carteira de quem vai ao mercado
     /// (antes o casal guardava a conta duas vezes e quem chegava primeiro trazia 1 unidade da compra rápida, 6 da grande, e o outro voltava ao mercado). Quem mora só: como antes.</summary>
-    private static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms)
+    internal static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms)
     {
         bool short_ = DaysOf(world, g, household, ms) < g.Big.BelowDays;
         long reserve = short_ ? 0 : HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, ms) : 0;
         return HomePlan.AboveReserve(world, npc, reserve);
     }
+
+    /// <summary>#360: o mercado do bairro (aberto ou não) e o preço do alimento da lista nele (0 sem mercado com o que vender).</summary>
+    internal static Workplace? MarketOf(WorldState world, GroceryRules g) => Market(world, g, world.CurrentDate.TotalMilliseconds, open: false);
+
+    internal static long FreshPrice(WorldState world, GroceryRules g) => MarketOf(world, g) is { } store ? store.Prices.GetValueOrDefault(new ResourceType(g.Resource)) : 0;
 
     /// <summary>O mercado do bairro com o alimento no estoque e preço (o primeiro pelo id), aberto em <paramref name="ms"/> se <paramref name="open"/>.</summary>
     private static Workplace? Market(WorldState world, GroceryRules g, long ms, bool open)
@@ -124,8 +130,12 @@ public static class Groceries
         if (Due(world, g, household, house, nowMs) is not { } run) return false;
         if (Market(world, g, nowMs, open: true) is not { } store) return false;
         long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource));
-        if (Spendable(world, g, npc, household, nowMs) < price) return false; // quem não paga uma unidade deixa para outro da casa
         double days = DaysOf(world, g, household, nowMs);
+        if (Spendable(world, g, npc, household, nowMs) < price) // quem não paga uma unidade deixa para outro da casa
+        {
+            // #360 (AD-306): a casa inteira sem dinheiro para o fresco e com a comida acabando vê o básico barato e o fiado da venda e, sem um dia coberto, pede ajuda antes de sair
+            if (HomePlan.HouseMoney(world, npc) >= price || days >= g.Big.BelowDays || !Shortfall.Cover(world, ctx, g, npc, household, store, price, nowMs)) return false;
+        }
         bool resting = BodySymptoms.WantsRest(world, npc, nowMs);
         bool tried = !resting && !RainWaits(world, g, npc, household, nowMs) && ((HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) >= g.LeaveHungerAbove || days < 0.25); // com fome e comida em casa, come antes de sair; #362: na chuva, a casa com comida espera
         if (tried)
@@ -154,9 +164,9 @@ public static class Groceries
         {
             Counter(world, ctx, Of(world)!, npc, world.FindHousehold(npc.Household!.Value)!, house, house.Trip, nowMs);
             house.Trip.Done = true;
-            if (house.Trip.Carried <= 0) { house.Trip = null; return; }
+            if (house.Trip.Carried + house.Trip.Basic <= 0) { house.Trip = null; return; }
             ctx.ScheduleEventAtMs(plan.BackMs, LivingWorld.Simulation.Players.BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|gb");
-            Say(world, npc, nowMs, "ordered", house.Trip.Carried, house.Trip.CarriedCoins);
+            Say(world, npc, nowMs, "ordered", house.Trip.Carried + house.Trip.Basic, house.Trip.CarriedCoins + house.Trip.BasicCoins);
             return;
         }
 
@@ -227,13 +237,15 @@ public static class Groceries
         if (stage != "gb" || trip.BackMs != atMs) return;
         house.Trip = null;
         if (!trip.Delivery) world.FoodLedger().Out--;
-        if (trip.Carried > 0)
+        if (trip.Carried + trip.Basic > 0)
         {
-            FoodSpoilage.Stash(world, household, g.Resource, trip.Carried, trip.CarriedCoins, trip.FreshOnly, PerDay(g, household) * FreshShare(world, g), nowMs);
+            if (trip.Carried > 0) FoodSpoilage.Stash(world, household, g.Resource, trip.Carried, trip.CarriedCoins, trip.FreshOnly, PerDay(g, household) * FreshShare(world, g), nowMs);
+            if (trip.Basic > 0 && RulesOf(world)?.Shortfall is { } sf) FoodSpoilage.Stash(world, household, sf.Basic, trip.Basic, trip.BasicCoins, freshOnly: false, 0, nowMs); // #360: o básico seco vai à despensa
             if (trip.Delivery) house.Deliveries++;
             else if (trip.Big) { house.BigRuns++; house.LastBigMs = nowMs; }
             else house.TopUps++;
-            if (npc.IsAlive) Say(world, npc, nowMs, trip.Delivery ? "delivered" : "stored", trip.Carried, trip.CarriedCoins);
+            if (npc.IsAlive) Say(world, npc, nowMs, trip.Delivery ? "delivered" : "stored", trip.Carried + trip.Basic, trip.CarriedCoins + trip.BasicCoins);
+            if (npc.IsAlive && trip.Basic > 0) Shortfall.Say(world, npc, null, nowMs, trip.OnTab > 0 ? "tab" : "basic", trip.OnTab > 0 ? trip.OnTab : trip.BasicCoins);
         }
 
         world.FoodChanged();
@@ -252,6 +264,22 @@ public static class Groceries
         long want = trip.Units > 0 ? trip.Units : ListOf(world, g, trip.Big ? g.Big : g.TopUp, household, house, nowMs);
         long spend = npc.ControllerId is not null ? npc.Wallet.Amount : Spendable(world, g, npc, household, nowMs);
         long fee = trip.Delivery ? g.Delivery?.Fee ?? 0 : 0;
+        if (Shortfall.AtCounter(world, g, npc, household, store, want, price, spend - fee, trip.Delivery, nowMs) is { } tight) // #360: o dinheiro da casa não paga o fresco: o básico e o fiado
+        {
+            var basic = new ResourceType(RulesOf(world)!.Shortfall!.Basic);
+            long bp = store.Prices.GetValueOrDefault(basic);
+            var paid = new Money(tight.Coins + fee);
+            if (!npc.TryDebitWallet(paid).IsSuccess) return;
+            if (!store.Withdraw(basic, tight.Paid + tight.OnTab).IsSuccess) { npc.CreditWallet(paid); return; }
+            store.CreditTreasury(paid);
+            if (tight.OnTab > 0) Shortfall.ChargeTab(world, npc, store, tight.OnTab * bp, nowMs);
+            LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, basic, tight.Paid + tight.OnTab, tight.Coins + tight.OnTab * bp);
+            trip.Basic = tight.Paid + tight.OnTab;
+            trip.BasicCoins = tight.Coins + tight.OnTab * bp + fee;
+            trip.OnTab = tight.OnTab * bp;
+            return;
+        }
+
         long units = price <= 0 ? 0 : Math.Min(want, Math.Min(store.Stock.GetValueOrDefault(resource), Math.Max(0, spend - fee) / price));
         if (units <= 0) { Say(world, npc, nowMs, "noBuy", 0, 0); return; }
         var cost = new Money(price * units + fee);
@@ -280,6 +308,7 @@ public static class Groceries
     public static void Hourly(WorldState world, long nowMs, long tick = 0)
     {
         if (RulesOf(world) is not { } rules) return;
+        Shortfall.Hourly(world, nowMs); // #360: a dívida vencida e a de quem morreu
         if (rules.Tap is { } tap)
         {
             var water = new ResourceType(tap.Resource);

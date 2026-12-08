@@ -730,6 +730,7 @@ public static class CareerWork
         npc.CreditWallet(new Money(pay - tax));
         job.Earned += pay - tax;
         Notify(world, ledger, catalog, nowMs, npc, "paid", $"+{pay - tax} salário", pay - tax, null);
+        LivingWorld.Simulation.Objects.Shortfall.OnIncome(world, npc, nowMs); // #360: o salário paga o fiado e o que pediu emprestado no aperto
         return pay - tax;
     }
 
@@ -1390,6 +1391,7 @@ public static class CareerWork
             npc.CreditWallet(new Money(pay));
             world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: pay);
             Notify(world, world.CareersLedger(), catalog, nowMs, npc, "pension", $"{p.Name}: {pay} entraram na carteira.", pay, null);
+            LivingWorld.Simulation.Objects.Shortfall.OnIncome(world, npc, nowMs); // #360: a aposentadoria paga o fiado e o que pediu emprestado no aperto
             world.CareersChanged();
         }
     }

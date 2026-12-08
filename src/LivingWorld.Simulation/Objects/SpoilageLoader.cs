@@ -25,7 +25,7 @@ public static class SpoilageLoader
             if (itemsNode[i] is not JsonObject it || !Number(it["resource"], out var res) || objects.All(x => x.ResourceId != (int)res)) return Fail($"{at}.resource: recurso com descritor em Objects");
             if (items.Any(x => x.Resource == (int)res)) return Fail($"{at}.resource: {res} repetido");
             if (!Text(it["name"], out var name) || name.Length is 0 or > 32) return Fail($"{at}.name: texto de 1 a 32");
-            if (!Number(it["share"], out var share) || share is <= 0 or > 1) return Fail($"{at}.share: fração fresca de cada compra, acima de 0 até 1");
+            if (!Number(it["share"], out var share) || share is < 0 or > 1) return Fail($"{at}.share: fração fresca de cada compra, de 0 (mantimento seco, #360) até 1");
             if (it["lifeHours"] is not JsonObject lo || lo[SpoilageRules.Room] is null) return Fail($"{at}.lifeHours: {{room: horas, fridge?: horas, ...}}");
             var life = new SortedDictionary<string, double>(StringComparer.Ordinal);
             foreach (var (kind, v) in lo)

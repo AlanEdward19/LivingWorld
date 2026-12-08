@@ -225,7 +225,7 @@ public static class FoodSpoilage
         if (hunger >= rules.DesperateHungerBelow && !broke) return false;
         foreach (var item in rules.Items)
         {
-            if (item.Resource != resource && world.ObjectCatalog is { } catalog && !HomeTending.IsMeal(catalog, item.Resource)) continue;
+            if (item.Resource != resource && item.Serves != resource && world.ObjectCatalog is { } catalog && !HomeTending.IsMeal(catalog, item.Resource)) continue; // #360: o arroz e feijão em casa também é outra coisa para comer
             if (household.Stock.GetValueOrDefault(new ResourceType(item.Resource)) - Refused(world, rules, npc, house, household, item.Resource, ms) > 0) return false;
         }
 
@@ -262,6 +262,7 @@ public static class FoodSpoilage
             long stock = household.Stock.GetValueOrDefault(new ResourceType(item.Resource));
             if (stock < quantity) continue;
             if (world.Food?.Of(household.Id.Value) is { } house && stock - Refused(world, rules, npc, house, household, item.Resource, ms) < quantity) continue;
+            if (item.Share <= 0 && Usable(world, npc, household, resource, ms) >= quantity) continue; // #360: o básico seco (arroz, feijão) só vai no prato sem a comida da lista em casa: o fresco vai antes de passar
             return item.Resource;
         }
 
@@ -419,7 +420,7 @@ public static class FoodSpoilage
             foreach (var lot in house.Lots) if (lot.Resource == item.Resource) tracked += lot.Units;
             long staples = Math.Max(0, household.Stock.GetValueOrDefault(new ResourceType(item.Resource)) - tracked);
             // #298: com as compras da casa no dado, o prato mistura o fresco e o mantimento na fração do dado (arroz e feijão com a carne e a salada), não o fresco inteiro antes; sem elas, como antes
-            bool mix = item.Share < 1 && Groceries.RulesOf(world) is not null;
+            bool mix = item.Share is > 0 and < 1 && Groceries.RulesOf(world) is not null; // #360: o básico seco (share 0) é todo mantimento
             long freshTaken = 0;
             if (mix) house.FreshDue += c.Quantity * item.Share;
             for (int pass = 0; pass < 3 && left > 0; pass++) // 0: o fresco que ela aceita (no prato misto, a parte fresca); 1: o fresco que sobrou de pedir (faltou mantimento); 2: o que viu estragado (só sobra se come mesmo assim)
