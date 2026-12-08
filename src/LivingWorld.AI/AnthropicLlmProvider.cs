@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -51,19 +50,21 @@ public sealed class AnthropicLlmProvider : ILlmProvider
     private readonly Action<string> _log;
     private readonly HttpClient _http;
     private readonly ILlmCredentialSource _credentials;
+    private readonly TimeProvider _time;
     private readonly object _clientGate = new();
     private AnthropicClient? _client;
     private int _lastFallback; // LlmFallbackReason; lido pelo estado (/llm/status) de outra thread
     private long? _expiredStamp; // a data do perfil quando a API o recusou (sob _clientGate)
 
     public AnthropicLlmProvider(AnthropicOptions options, HttpClient? httpClient = null, LlmTokenBudget? budget = null, Action<string>? log = null,
-        ILlmCredentialSource? credentials = null)
+        ILlmCredentialSource? credentials = null, TimeProvider? time = null)
     {
         _options = options;
         _budget = budget ?? new LlmTokenBudget(options.MaxTokensPerSession, options.MaxTokensPerDay);
         _log = log ?? (_ => { });
         _http = httpClient ?? new HttpClient(EgressGuard.Handler());
         _credentials = credentials ?? new SdkCredentialSource(options.BaseUrl);
+        _time = time ?? TimeProvider.System;
     }
 
     public LlmTokenBudget Budget => _budget;
@@ -110,14 +111,13 @@ public sealed class AnthropicLlmProvider : ILlmProvider
                     ApiKey = _options.ApiKey,
                     BaseUrl = _options.BaseUrl, // explícito: nunca herda ANTHROPIC_BASE_URL de outra ferramenta
                     MaxRetries = 0, // o jogador espera: falhou, cai nas regras na hora
-                    Timeout = _options.Timeout,
-                    HttpClient = _http,
+                    HttpClient = _http, // #342: sem Timeout do SDK: quem corta é o relógio do provedor (RespondAsync)
                 };
             if (!_credentials.Describe().Resolved) return null;
             // Sem chave: nenhuma credencial é posta (nem nula, que desligaria a busca) e o SDK resolve sozinho, perfil OAuth incluso.
             return _client = _credentials.TokenProvider is { } token
-                ? new AnthropicClient(new ClientOptions { Credentials = token, BaseUrl = _options.BaseUrl, MaxRetries = 0, Timeout = _options.Timeout, HttpClient = _http })
-                : new AnthropicClient { BaseUrl = _options.BaseUrl, MaxRetries = 0, Timeout = _options.Timeout, HttpClient = _http };
+                ? new AnthropicClient(new ClientOptions { Credentials = token, BaseUrl = _options.BaseUrl, MaxRetries = 0, HttpClient = _http })
+                : new AnthropicClient { BaseUrl = _options.BaseUrl, MaxRetries = 0, HttpClient = _http };
         }
     }
 
@@ -135,11 +135,15 @@ public sealed class AnthropicLlmProvider : ILlmProvider
             throw new LlmUnavailableException(LlmFallbackReason.Budget, "orçamento de tokens da conversa ou do dia esgotado");
 
         var request = BuildRequest(context);
-        var clock = Stopwatch.StartNew();
+        long started = _time.GetTimestamp();
+        // #342: o tempo da chamada é medido e cortado pelo relógio injetado (o do sistema em produção), não por um temporizador
+        // interno do SDK: o teste controla o relógio e prova o corte sem depender da carga da máquina.
+        using var timeout = new CancellationTokenSource(_options.Timeout, _time);
+        using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
         Message message;
         try
         {
-            message = await client.Messages.Create(request, cancellationToken);
+            message = await client.Messages.Create(request, call.Token);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -147,7 +151,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         }
         catch (Exception error) when (error is OperationCanceledException or TimeoutException)
         {
-            _log($"claude: tempo esgotado em {clock.ElapsedMilliseconds} ms");
+            _log($"claude: tempo esgotado em {ElapsedMs(started)} ms");
             throw new LlmUnavailableException(LlmFallbackReason.Timeout, "a LLM não respondeu a tempo");
         }
         catch (Exception error) when (error is AnthropicUnauthorizedException || error is WorkloadIdentityException { StatusCode: null or < System.Net.HttpStatusCode.InternalServerError })
@@ -162,11 +166,11 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         catch (Exception error)
         {
             // Só o tipo: a mensagem de erro remota pode ecoar cabeçalhos ou o corpo do pedido.
-            _log($"claude: falha {error.GetType().Name} em {clock.ElapsedMilliseconds} ms");
+            _log($"claude: falha {error.GetType().Name} em {ElapsedMs(started)} ms");
             throw new LlmUnavailableException(LlmFallbackReason.Error, "a LLM falhou: " + error.GetType().Name);
         }
 
-        var usage = UsageOf(message, clock.ElapsedMilliseconds);
+        var usage = UsageOf(message, ElapsedMs(started));
         _budget.Record(context.SessionId, usage.TotalTokens);
         _log(string.Create(CultureInfo.InvariantCulture,
             $"claude: {usage.Model} {usage.LatencyMs} ms, entrada {usage.InputTokens} (+cache lido {usage.CacheReadTokens}, gravado {usage.CacheWriteTokens}), saída {usage.OutputTokens}"));
@@ -177,6 +181,8 @@ public sealed class AnthropicLlmProvider : ILlmProvider
 
         return Parse(TextOf(message)) with { Usage = usage };
     }
+
+    private long ElapsedMs(long started) => (long)_time.GetElapsedTime(started).TotalMilliseconds;
 
     private MessageCreateParams BuildRequest(LlmContext context)
     {
