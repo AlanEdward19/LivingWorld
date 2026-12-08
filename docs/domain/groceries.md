@@ -35,6 +35,9 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 - Conta de luz para toda casa habitada (`allHouses`), com ou sem emprego. Aposentadoria (`Careers.pension`): 150 a cada
   7 dias do tesouro da cidade para quem tem 65 anos ou mais.
 
+- A compra de comida pesa no orçamento das metas da casa (#279): a meta pequena (preço até `goals.smallShare` 0,2 da meta
+  guardada) não espera a grande; sem isso a estante de 20 esperava a cama de 140 e não vinha (semente 11).
+
 ## Para o cliente (contrato, aditivo)
 - `CareerView.food.items[].frozen` (unidades no freezer) e `account.{bigRuns, topUps, freezer, broken[], shopperOut}`.
 - **Ordem "Sair"** na roda de dentro de casa: `GET /players/{id}/reach` traz `kind: "errands"` (id = a casa) com os verbos
@@ -55,5 +58,5 @@ O mercado vende e recebe do fornecedor (300 → 319–329); a fome mais baixa é
 
 ## Pendências
 - O botão "Sair" no cliente Godot (o contrato acima); a entrega e a ida aparecem só como aviso.
-- A aposentada gasta a sobra nos objetivos da casa (#278) e termina a quinzena com pouco (14–97).
-- A refeição de fora (marmita, restaurante) e a feira de rua não existem; um só mercado por bairro.
+- A aposentada gasta a sobra nas metas da casa (#279) e termina a quinzena com pouco (14–97): #350.
+- A refeição de fora (marmita, restaurante) e a feira de rua não existem; um só mercado por bairro: #349.

@@ -1686,7 +1686,7 @@
    "habit": "{who} cuidou de si ({what}): {use}."
   },
   "goals": {
-   "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14,
+   "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14, "smallShare": 0.2,
    "items": [
     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
      "reason": "um presente para {spouse}, para a sala ficar mais alegre", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "plant", "max": 0}]},

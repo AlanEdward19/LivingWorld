@@ -142,6 +142,28 @@ public class Groceries298Tests
         Assert.True(dry.MinFood == 0 || dry.MinMedicine == 0 || dry.MinClothes == 0, $"sem fornecedor: comida {dry.MinFood}, roupa {dry.MinClothes}, remédio {dry.MinMedicine}");
     }
 
+    /// <summary>Com a compra do mercado a casa junta mais devagar para a meta grande (a cama de 140); a estante de 20, desejada com a diversão baixa, esperava a cama e o desejo do dia se perdia
+    /// (semente 11: o sorteio acertou num dos 5 dias de diversão baixa e a carteira de 298 não passava de reserva 178 + cama 140 + estante 20). Com <c>smallShare</c> a compra pequena sai do que passa da reserva.</summary>
+    [Fact]
+    public void A_small_wish_does_not_wait_for_the_big_saving_goal()
+    {
+        static bool Shelf(Action<JsonObject>? more)
+        {
+            var run = Couple(body: false, 7, 11, root => { Wardrobe316Tests.NoClothes(root); more?.Invoke(root); });
+            Live(run, 14, _ => { });
+            var w = run.World;
+            return w.Buildings.Any(b => HomeFurniture.Of(b, w.ObjectCatalog!).Any(p => p.Id == "bookshelf"));
+        }
+
+        Assert.True(Shelf(null));
+        Assert.False(Shelf(root =>
+        {
+            var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+            plan["goals"]!["smallShare"] = 0;
+            root["DayPlan"] = plan;
+        }));
+    }
+
     [Fact]
     public void A_trip_in_progress_survives_the_snapshot_byte_for_byte()
     {
