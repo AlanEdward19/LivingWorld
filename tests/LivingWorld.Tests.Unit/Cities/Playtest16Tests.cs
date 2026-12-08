@@ -276,13 +276,14 @@ public class Playtest16Tests
 
     // --- P1.4: o dinheiro circula (ajuda do cônjuge, meta que renova, desejo que nasce da experiência, guardar para algo) ---
 
-    private static Run WithGoals(string itemsJson, int startHour = 19, ulong seed = 275)
+    private static Run WithGoals(string itemsJson, int startHour = 19, ulong seed = 275, double? reserve = null)
     {
         var catalog = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
         return Couple(body: false, startHour, seed, root =>
         {
             var plan = catalog["DayPlan"]!.DeepClone();
             plan["goals"]!["items"] = System.Text.Json.Nodes.JsonNode.Parse(itemsJson);
+            if (reserve is { } keep) plan["goals"]!["reserve"] = keep;
             root["DayPlan"] = plan;
         });
     }
@@ -322,14 +323,37 @@ public class Playtest16Tests
     [Fact]
     public void When_the_buyer_wallet_falls_short_the_spouse_at_home_covers_the_rest_by_the_data_share_and_the_coin_only_changes_hands()
     {
-        var run = WithGoals(Armchair);
-        long each = (long)(Needed(run, "armchair", run.Marina) * 0.8); // nenhum dos dois paga sozinho; com metade do outro, sim
+        // #362 (AD-299): a reserva é da casa, guardada uma vez, e a ajuda entra quando a carteira de quem compra não leva o PREÇO. A poltrona (18) fica abaixo da reserva (a folga de 60 e as
+        // contas): com carteiras iguais, ou a casa não paga acima da reserva ou cada um leva o preço sozinho. A cama melhor (140), com a reserva só das contas, faz o caso existir de novo.
+        var run = WithGoals("""[{"id": "bed", "buy": "bed-deluxe", "replaces": "bed", "chance": 100, "reason": "uma cama melhor", "when": [{"kind": "owns", "id": "bed-deluxe", "max": 0}]}]""", reserve: 0);
+        long price = run.World.ObjectCatalog!.Home!.Item("bed-deluxe")!.Price, reserve = Needed(run, "bed-deluxe", run.Marina) - price;
+        Assert.True(reserve + 30 < price, $"a reserva {reserve} perto demais do preço {price}");
+        long each = (price + reserve) / 2 + 5; // nenhum dos dois leva o preço; a casa tem o preço acima da reserva e a metade do outro fecha
         SetWallet(run.Marina, each);
         SetWallet(run.Rafael, each);
-        int before = InFlightOrOwned(run);
         RunHours(run, 3);
         Assert.True(Noted(run, "ajudou"), "o cônjuge ajudou a pagar");
-        Assert.True(InFlightOrOwned(run) > before, "a compra foi feita");
+        Assert.True(run.World.Careers!.GoalsBought is { Count: > 0 }, "a compra foi feita");
+    }
+
+    /// <summary>#362 (AD-299): a reserva das contas é da casa, guardada uma vez. Marina leva o preço na carteira e Rafael guarda a reserva: a casa compra (antes cada carteira precisava da
+    /// reserva inteira, e com a metade dele não fechava). O controle: sem o dinheiro dele, a compra tocaria a reserva e não sai.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_bills_money_is_kept_once_by_the_house_and_the_buyer_spends_what_is_above_it(bool partnerKeepsTheReserve)
+    {
+        var run = WithGoals(Armchair);
+        var plan = HomePlan.Of(run.World)!;
+        long price = run.World.ObjectCatalog!.Home!.Item("armchair")!.Price;
+        long reserve = HomePlan.ReserveOf(run.World, run.Marina, plan.Goals!, run.World.CurrentDate.TotalMilliseconds);
+        Assert.True(reserve - plan.Goals!.HelpShare * (reserve + 5) > 5, $"a reserva {reserve} pequena demais para separar as regras"); // a regra antiga: a carteira dela e a parte dele não fecham preço e reserva
+        SetWallet(run.Marina, price + 5);
+        SetWallet(run.Rafael, partnerKeepsTheReserve ? reserve + 5 : 0);
+        int before = InFlightOrOwned(run);
+        RunHours(run, 3);
+        if (partnerKeepsTheReserve) Assert.True(InFlightOrOwned(run) > before, "a casa tinha o preço acima da reserva e não comprou");
+        else Assert.Equal(before, InFlightOrOwned(run)); // a compra comeria as contas
     }
 
     [Fact]

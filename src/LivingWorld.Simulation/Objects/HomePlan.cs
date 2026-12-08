@@ -840,6 +840,20 @@ public static class HomePlan
         return (long)Math.Ceiling(reserve);
     }
 
+    /// <summary>#362 (AD-299): o dinheiro da casa, as carteiras dos moradores vivos (ao menos a de <paramref name="npc"/>). A reserva (<see cref="ReserveOf"/>) é guardada uma vez pela casa, não uma em cada carteira.</summary>
+    public static long HouseMoney(WorldState world, Npc npc)
+    {
+        long house = 0;
+        if (npc.Household is { } hid && world.FindHousehold(hid) is { } household)
+            foreach (var m in household.Members)
+                if (world.FindNpc(m) is { IsAlive: true } member) house += member.Wallet.Amount;
+        return Math.Max(house, npc.Wallet.Amount);
+    }
+
+    /// <summary>#362 (AD-299): o que <paramref name="npc"/> pode gastar sem tocar a reserva da casa: o dinheiro da casa acima de <paramref name="reserve"/>, até o que vai na carteira dele. Quem mora só:
+    /// a carteira acima da reserva, como antes; o casal deixa de guardar a mesma conta duas vezes (a compra do mercado, a roupa, os desejos da casa).</summary>
+    public static long AboveReserve(WorldState world, Npc npc, long reserve) => Math.Max(0, Math.Min(npc.Wallet.Amount, HouseMoney(world, npc) - reserve));
+
     /// <summary>#279: o orçamento da casa vale para quem compra, seja o plano ou o jogador: o cônjuge em casa e da mesma casa completa o que falta (até <c>helpShare</c> da carteira dele; a moeda só muda de mãos). Devolve o que ele passou
     /// (0 se nada) e quem ajudou; <paramref name="commit"/> falso só diz quanto poderia ajudar.</summary>
     private static Npc? HelpingSpouse(WorldState world, Npc npc) =>
@@ -890,6 +904,7 @@ public static class HomePlan
         if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
         var partner = goals.HelpShare > 0 ? HelpingSpouse(world, npc) : null; // #279: o cônjuge em casa ajuda (o mesmo caminho do jogador: HelpWith)
         long helpAvailable = partner is null ? 0 : (long)Math.Floor(partner.Wallet.Amount * goals.HelpShare);
+        long house = HouseMoney(world, npc); // #362: a reserva é da casa, guardada uma vez (não uma em cada carteira)
         for (int gi = 0; gi < goals.Items.Count; gi++)
         {
             var goal = goals.Items[gi];
@@ -906,7 +921,7 @@ public static class HomePlan
             if (goal.Traits is not null)
                 foreach (var (trait, weight) in goal.Traits) chance += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * goals.TraitScale;
             bool wants = mine || world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 < chance; // quem guardava já decidiu: não sorteia de novo
-            if (npc.Wallet.Amount + helpAvailable < item.Price + floor)
+            if (house - floor < item.Price || npc.Wallet.Amount + helpAvailable < item.Price) // a casa paga acima da reserva; o comprador leva na carteira (com a ajuda do cônjuge em casa)
             {
                 if (wants && goal.Save && saving is null && HasRoom(home, catalog, homeCatalog, goal) || wants && goal.Save && saving is null && goal.Replaces is not null)
                 {
@@ -921,7 +936,7 @@ public static class HomePlan
 
             if (!wants) continue;
             if (goal.Replaces is null && !HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
-            long shortfall = item.Price + floor - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos)
+            long shortfall = item.Price - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos); #362: a reserva fica na casa, em qualquer carteira
             long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
             if (!bought.IsSuccess)

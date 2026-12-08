@@ -1775,7 +1775,7 @@
  "Spoilage": {
   "items": [
    {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5},
-   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2}
+   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2, "serves": 1}
   ],
   "storage": [
    {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}},
@@ -1799,7 +1799,8 @@
    "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40},
    "topUp": {"belowDays": 1, "freshBelowDays": 1, "targetDays": 2.5, "freshOnly": true, "stayMin": 15},
    "walkMin": 10, "slackMin": 30, "minAgeYears": 16, "leaveHungerAbove": 40, "retryMin": 30,
-   "delivery": {"fee": 8, "hours": 2, "belowDays": 1}},
+   "delivery": {"fee": 8, "hours": 2, "belowDays": 1},
+   "waitRain": {"aboveDays": 1.5, "freshAboveDays": 0.25}},
   "supply": [
    {"locationType": 1, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
    {"locationType": 1, "resource": 60, "keep": 40, "everyDays": 3, "unitCost": 1, "hour": 6},

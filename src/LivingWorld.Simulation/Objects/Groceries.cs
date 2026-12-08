@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
 
@@ -86,12 +87,14 @@ public static class Groceries
 
     private static long Sat(long capacity) => capacity == long.MaxValue ? long.MaxValue / 4 : capacity;
 
-    /// <summary>O que <paramref name="npc"/> pode gastar: a carteira acima da reserva da casa; com a comida abaixo da linha da compra grande, a reserva não segura (comer vem antes de guardar).</summary>
+    /// <summary>O que <paramref name="npc"/> pode gastar: a carteira acima da reserva da casa; com a comida abaixo da linha da compra grande, a reserva não segura (comer vem antes de guardar).
+    /// #362: a reserva (as contas e a meta da casa) é guardada uma vez pela casa, não uma em cada carteira: o dinheiro da casa acima dela, até o que vai na carteira de quem vai ao mercado
+    /// (antes o casal guardava a conta duas vezes e quem chegava primeiro trazia 1 unidade da compra rápida, 6 da grande, e o outro voltava ao mercado). Quem mora só: como antes.</summary>
     private static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms)
     {
         bool short_ = DaysOf(world, g, household, ms) < g.Big.BelowDays;
         long reserve = short_ ? 0 : HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, ms) : 0;
-        return Math.Max(0, npc.Wallet.Amount - reserve);
+        return HomePlan.AboveReserve(world, npc, reserve);
     }
 
     /// <summary>O mercado do bairro com o alimento no estoque e preço (o primeiro pelo id), aberto em <paramref name="ms"/> se <paramref name="open"/>.</summary>
@@ -124,7 +127,7 @@ public static class Groceries
         if (Spendable(world, g, npc, household, nowMs) < price) return false; // quem não paga uma unidade deixa para outro da casa
         double days = DaysOf(world, g, household, nowMs);
         bool resting = BodySymptoms.WantsRest(world, npc, nowMs);
-        bool tried = !resting && ((HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) >= g.LeaveHungerAbove || days < 0.25); // com fome e comida em casa, come antes de sair
+        bool tried = !resting && !RainWaits(world, g, npc, household, nowMs) && ((HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) >= g.LeaveHungerAbove || days < 0.25); // com fome e comida em casa, come antes de sair; #362: na chuva, a casa com comida espera
         if (tried)
             foreach (var option in run == g.Big ? new[] { g.Big, g.TopUp } : new[] { g.TopUp })
             {
@@ -162,6 +165,16 @@ public static class Groceries
         ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs);
         Say(world, npc, nowMs, big ? "goBig" : "goTopUp", 0, 0);
     }
+
+    /// <summary>#362 (AD-299): chove na porta e a casa ainda tem comida (<c>waitRain</c>: os dias de comida e de fresco acima do piso)? Então a ida espera a chuva passar; abaixo do piso a comida acabou
+    /// de verdade e vai mesmo molhando. A entrega de quem está de cama não espera (ninguém sai).</summary>
+    private static bool RainWaits(WorldState world, GroceryRules g, Npc npc, Household household, long ms) =>
+        g.WaitRain is { } wait && WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain }
+        && DaysOf(world, g, household, ms) >= wait.AboveDays && FreshDaysOf(world, g, household, ms) >= wait.FreshAboveDays;
+
+    /// <summary>#362 (AD-299): a sugestão da ida ao jogador lê a mesma regra do NPC: chove e a casa pode esperar. Ele ainda pode ir (<see cref="PlayerGo"/> não recusa pela chuva).</summary>
+    public static bool CanWaitRain(WorldState world, Npc npc, long nowMs) =>
+        Of(world) is { } g && npc.Household is { } hid && world.FindHousehold(hid) is { } household && RainWaits(world, g, npc, household, nowMs);
 
     /// <summary>A lista grande da casa de <paramref name="npc"/> agora (o rótulo da ordem do jogador); 0 sem o bloco, sem casa ou com a despensa cheia.</summary>
     public static long ListUnits(WorldState world, Npc npc, long nowMs)
