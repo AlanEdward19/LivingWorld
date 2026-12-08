@@ -149,7 +149,7 @@ public static class HomePlan
         // a atenção e o despertar). Só o de comer: a ida às compras (Buy) não se cumpre à mesa
         if (need == ObjectEffectTargets.Hunger && npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Eat) npc.CompleteIntent();
         if (Of(world) is not { } plan) return;
-        if (plan.Habits.Count == 0) return;
+        if (plan.Habits.Count == 0 || RestedWake.NightWake(world, npc, nowMs)) return; // #361: o lanche da madrugada não é o café da manhã (o hábito fica para o acordar de verdade)
         var windows = Windows(world, npc, plan, nowMs);
         for (int hi = 0; hi < plan.Habits.Count; hi++)
         {
@@ -275,7 +275,7 @@ public static class HomePlan
     {
         if (npc.ExtraNeeds is null || Of(world) is not { } plan) return NoPressure;
         List<Pressure>? list = null;
-        if (plan.Habits.Count > 0 && npc.CurrentAction != ActionType.Sleep)
+        if (plan.Habits.Count > 0 && npc.CurrentAction != ActionType.Sleep && !RestedWake.NightWake(world, npc, nowMs)) // #361: de pé na madrugada, antes da hora dela, o dia não começou: o hábito (o café da manhã) espera
         {
             var windows = Windows(world, npc, plan, nowMs);
             for (int hi = 0; hi < plan.Habits.Count; hi++)
@@ -574,8 +574,9 @@ public static class HomePlan
     /// <summary>#300: o lazer com <c>invite</c>: antes de ligar a TV sozinha, a pessoa chama o cônjuge em casa e livre (não está num móvel nem ocupado, fora da pausa do par) para a atividade conjunta
     /// do catálogo social (ver TV junto no sofá); ele aceita ou recusa pelo mesmo sorteio do jogador. Ninguém é tirado do programa que já via, e ninguém liga a TV com a refeição da casa chegando (<see cref="MealAtHand"/>). Nulo se não há quem chamar.</summary>
     private static Npc? InviteTarget(WorldState world, Npc npc, SocialCatalog? social, string invite, long nowMs, bool continuing = false) =>
-        social?.Find(invite) is { Joint: not null } def && !MealAtHand(world, npc, nowMs) && MateAtHome(world, npc) is { } mate && !SocialInteractions.Sitting(world, mate, nowMs)
-        && (continuing || !SocialInteractions.CoolingDown(world, social, npc, mate, nowMs) && !InProgram(world, mate, nowMs)) && SocialInteractions.Unavailable(world, social, def, npc, mate, nowMs) is null ? mate : null;
+        social?.Find(invite) is { Joint: not null } def && !MealAtHand(world, npc, nowMs) && MateAtHome(world, npc) is { } mate && (!SocialInteractions.Sitting(world, mate, nowMs) || !continuing && SocialInteractions.Joins(def, mate))
+        && (continuing || !SocialInteractions.CoolingDown(world, social, npc, mate, nowMs) && (!InProgram(world, mate, nowMs) || SocialInteractions.Joins(def, mate))) // #361: quem liga a TV chama o cônjuge que descansa no sofá (o lazer por vontade que a atividade junta, `joins`)
+        && SocialInteractions.Unavailable(world, social, def, npc, mate, nowMs) is null ? mate : null;
 
     /// <summary>#300: o cônjuge está no meio do próprio lazer (a sessão aberta do sofá, da estante): entre um trecho e outro o corpo fica livre por um passo, mas a sessão segue; o convite não o tira dela.</summary>
     private static bool InProgram(WorldState world, Npc mate, long nowMs) => world.Careers?.SessionOf(mate.Id.Value) is { } s && s.UntilMs - nowMs >= MinSegmentMs;

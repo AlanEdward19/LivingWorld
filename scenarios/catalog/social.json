@@ -802,7 +802,8 @@
     "pose": "talk",
     "joint": {
      "use": "together-left",
-     "partnerUse": "together-right"
+     "partnerUse": "together-right",
+     "joins": ["relax"]
     },
     "accept": {
      "base": 72,

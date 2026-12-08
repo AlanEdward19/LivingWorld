@@ -503,7 +503,7 @@ public static class HomeLifeLoader
 
             string? toggle = null;
             if (o["toggle"] is not null && (!Text(o["toggle"], out toggle) || !ToggleKinds.Contains(toggle))) return Fail($"{path}.toggle: use {string.Join("|", ToggleKinds)}");
-            bool clothes = needs?.Clothes is { } wear && (wear.DressUse == id || wear.Laundry.Loads.ContainsKey(id)); // #316: trocar de roupa e lavar agem no guarda-roupa (o bloco Clothes)
+            bool clothes = needs?.Clothes is { } wear && (wear.DressUse == id || wear.Laundry.Loads.ContainsKey(id) || wear.OverUse == id); // #316: trocar de roupa e lavar agem no guarda-roupa (o bloco Clothes); #361: pôr ou tirar o agasalho
             if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null && !clothes) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
             bool remedy = false; // #321: o uso toma uma dose do remédio (precisa gastar a dose)
             if (o["remedy"] is not null && (!(o["remedy"] is JsonValue rv && rv.TryGetValue(out remedy)) || remedy && consumes is null)) return Fail($"{path}.remedy: verdadeiro ou falso (e o uso precisa de consumes: a dose)");

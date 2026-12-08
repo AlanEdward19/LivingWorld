@@ -37,6 +37,7 @@ public class Wardrobe316Tests
                 }
 
                 if (wardrobe.WornGarment is { } worn) (kinds.TryGetValue(n.Id.Value, out var set) ? set : kinds[n.Id.Value] = []).Add(worn.Kind);
+                if (wardrobe.OverGarment is { } over) kinds[n.Id.Value].Add(over.Kind); // #361: o agasalho vestido por cima também é roupa vestida
                 foreach (var g in wardrobe.Items)
                 {
                     if (g.Place == GarmentPlace.Drying) dried.Add((n.Id.Value, g.Id, g.ReadyMs));

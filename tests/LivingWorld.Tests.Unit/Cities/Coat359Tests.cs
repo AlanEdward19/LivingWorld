@@ -270,7 +270,7 @@ public class Coat359Tests
     [InlineData(280UL)]
     public void In_fourteen_cold_days_the_only_coat_is_rarely_out_of_reach_and_still_gets_washed(ulong seed)
     {
-        var flag = Measure(seed);
+        var flag = Measure(seed, Layers361Tests.NoLayers); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
         var control = Measure(seed, NoOuter);
         double share = flag.OutOfReach / (double)flag.Samples, before = control.OutOfReach / (double)control.Samples;
 

@@ -531,12 +531,13 @@ public static class ObjectUsage
         double missing = 100 - (HomeLife.Value(world, npc, needId, now) ?? 0);
         var rng = world.Rng.OneShot($"critical-{npc.Id.Value}-{needId}-{now}");
         var options = new List<(double Rate, int Piece, ObjectUseDef Use)>();
+        int maxMin = RestedWake.NightLine(world, needId) is { } night && RestedWake.NightWake(world, npc, now) ? night.MaxMin : int.MaxValue; // #361: de madrugada só o uso curto (o lanche, o copo d'água), não a refeição
         for (int i = 0; i < pieces.Count; i++)
         {
             if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
             foreach (var use in uses)
             {
-                if (use.Hidden) continue;
+                if (use.Hidden || use.DurationMin > maxMin) continue;
                 if (use.UntilFull is { } full && full != needId && use.Consumes is { Count: > 0 }) continue; // #300: ninguém come uma refeição (gasta a comida, dura até a fome encher) porque está com sede: bebe água
                 double rate = use.Effects.Where(e => e.Need == needId && e.PerHour > 0).Sum(e => e.PerHour);
                 if (needId == "sleep" && use.Action == (int)ActionType.Sleep) rate = 1 + 4 * BedQuality.Of(catalog.Find(pieces[i].Id)); // dormir (a cama): o uso que delega à ação do motor; #273: a cama melhor pesa mais na escolha

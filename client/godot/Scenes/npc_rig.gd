@@ -28,6 +28,7 @@ var _skin_parts: Array[MeshInstance3D] = []
 var _forearms: Array[MeshInstance3D] = []
 var _shins: Array[MeshInstance3D] = []
 var _feet: Array[MeshInstance3D] = []
+var _shoulders: Array[MeshInstance3D] = [] ## #361: o ombro é da manga: camisa ou agasalho
 var _sleeve_long := false
 var _pelvis: MeshInstance3D
 var _belt: MeshInstance3D
@@ -99,6 +100,7 @@ func deactivate(a, free_nodes: bool) -> void:
 		_forearms.clear()
 		_shins.clear()
 		_feet.clear()
+		_shoulders.clear()
 		_pelvis = null
 		_belt = null
 		_hem = null
@@ -136,8 +138,6 @@ func refit(a) -> void:
 		_hem.mesh = NpcMesh.skirt(0.22 if dress else (0.19 if stage != "child" else 0.16), 0.07 if dress else 0.05)
 	_belt.visible = active and bool(style.get("belt", true))
 	_belt.scale = Vector3(a._torso.scale.x, 1.0, a._torso.scale.z * 0.78)
-	_sleeve_long = bool(style.get("long_sleeves", false))
-	_forearm_sleeve = a._shirt
 	var pants: Material = a._shared_mat(a._pants_color)
 	_pelvis.material_override = pants
 	var girth: float = a._arms[0].get_child(0).scale.x
@@ -148,6 +148,18 @@ func refit(a) -> void:
 		var boot := bool(style.get("boot", true))
 		_feet[i].mesh = NpcMesh.shoe(boot)
 		_feet[i].material_override = a._shared_mat(Color(style.get("shoe", SHOE)))
+	dress_sleeves(a)
+
+
+## #361: as mangas são da camada de fora: com agasalho, ombro e antebraço na cor dele (manga comprida, cobre o antebraço); sem, a camisa e a
+## manga do estilo do período (#254).
+func dress_sleeves(a) -> void:
+	if not built:
+		return
+	_sleeve_long = bool(a._style.get("long_sleeves", false)) or not a.worn_outer.is_empty()
+	_forearm_sleeve = a.sleeve_material()
+	for shoulder in _shoulders:
+		shoulder.material_override = _forearm_sleeve
 	set_skin(a._skin_mesh.material_override)
 
 
@@ -188,7 +200,8 @@ func _build(a) -> void:
 		elbow.add_child(hand)
 		_hands.append(hand)
 		_part(a, hand, NpcMesh.hand(), skin_mat, Vector3.ZERO, true)
-		_extras.append(_part(a, arm, NpcMesh.shoulder(), a._shirt, Vector3.ZERO, false))
+		_shoulders.append(_part(a, arm, NpcMesh.shoulder(), a.sleeve_material(), Vector3.ZERO, false))
+		_extras.append(_shoulders[i])
 	for i in 2:
 		var leg: Node3D = a._legs[i]
 		_uppers.append(leg.get_child(0))

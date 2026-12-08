@@ -93,6 +93,15 @@ static func torso(kind: String) -> Mesh:
 		return lathe(p, 12, Vector2(1.0, 0.76)))
 
 
+## #361: o agasalho por cima da camisa: casca do tronco um pouco maior que o maior tronco (cabe em todos os `kind`), aberta na gola e na barra,
+## descendo até o meio da coxa (mais comprido que a camisa). Mesmo referencial do tronco (filho dele: segue escala, respiração e deitar).
+static func coat() -> Mesh:
+	return _cached("coat", func():
+		var p: Array = [Vector2(0.19, -0.40), Vector2(0.18, -0.30), Vector2(0.172, -0.2), Vector2(0.176, -0.12), Vector2(0.174, -0.03),
+			Vector2(0.182, 0.08), Vector2(0.204, 0.18), Vector2(0.208, 0.228), Vector2(0.146, 0.264), Vector2(0.082, 0.284), Vector2(0.068, 0.302)]
+		return lathe(p, 12, Vector2(1.0, 0.8)))
+
+
 ## Cabeça em ovo (testa larga, queixo mais estreito) já com o pescoço descendo; centro em 0, olhos em y +0,02.
 static func head() -> Mesh:
 	return _cached("head", func():

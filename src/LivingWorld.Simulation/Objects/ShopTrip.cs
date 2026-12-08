@@ -40,6 +40,7 @@ internal static class ShopTrip
     /// <summary>Sai pela porta da frente para fora do mapa e marca os dois eventos (<c>id|at|<paramref name="arrive"/></c> e <c>id|back|<paramref name="back"/></c>) no sistema do corpo.</summary>
     public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs)
     {
+        Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true); // #361: no frio, o agasalho por cima
         CareerWork.LeaveHome(world, ctx, npc, nowMs);
         ctx.ScheduleEventAtMs(plan.AtMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.AtMs}|{arrive}");
         ctx.ScheduleEventAtMs(plan.BackMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|{back}");

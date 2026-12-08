@@ -31,23 +31,10 @@ Não começa com a refeição a dois para começar (`HomePlan.MealAtHand`). A pe
 `dryHours` depois (× `rainFactor` se chove). Quem lava à mão e junta roupa suja guarda dinheiro para a
 máquina (meta `washer` do `DayPlan`, pedaço `"fragment": true` que só acrescenta metas).
 
-## O agasalho, a peça de cima (#359)
-O tipo com `outer` no dado (o `cold`, `cleanHours` 60: vai por cima, suja devagar) segue três regras, iguais para NPC e
-corpo do jogador (sem a flag, o comportamento antigo):
-- **Banho**: não vai ao cesto a cada banho (a regra `freshAfter`); só pela própria sujeira (`hamperAt`).
-- **Lavagem** (`Wardrobe.Wash`): o último agasalho do dono (nenhum outro fora do cesto) fica de fora se ele vai sentir
-  frio antes de secar: a soleira agora e, pela curva do dia de hoje, as horas até secar em que ele está acordado e fora
-  do turno (dormindo, de pijama ou trabalhando não conta). Lava num dia ameno, ou imundo (`outerWashAnywayAt`).
-- **Lavar por ele**: sujo (`outerWashAt`) e cabendo a janela, a casa lava sem esperar o cesto encher (cláusula
-  `outerDue` do passatempo `laundry-coat`); quem veste o pijama (`laundry.outerOnDress`) com o agasalho no cesto lava
-  antes de deitar (seca à noite), se cabe ou se está imundo. Na lavagem o agasalho sujo entra primeiro.
-- **Frio**: sem agasalho guardado, veste o do cesto (o menos usado), sujo; a sujeira cobra o que o dado já cobra
-  (higiene, humor). Com o único agasalho no corpo no frio, não o troca pela roupa de casa; só a chuva o tira (vai
-  secar). A noite ao relento (`BestWarmthC`) conta o agasalho do cesto. Na entrevista o agasalho fica no cabide da
-  porta: a peça de cima não pesa na chance (`InterviewFactor`; o que vai por baixo, sem camadas, não é modelado).
-
-Medida (`Coat359Tests`, 14 d, sementes 275/11/280, acordados abaixo de 15 °C): agasalho fora de alcance
-25,1/13,5/13,8% → 5,5/3,4/1,4% do tempo (a maior parte, molhado da chuva); vestido imundo 0 → 6,9/0/0,7%.
+## O agasalho e as camadas (#359, #361)
+O agasalho (tipo `outer`) tem regras próprias de banho, lavagem e frio (#359) e, com o bloco `layers`, vai **por cima**
+da roupa do momento: posto na porta no frio, pendurado em casa amena, molhado primeiro pela chuva; o calor das camadas
+soma. Detalhe e medidas: [clothes-layers.md](clothes-layers.md).
 
 ## Comprar: na loja ou pela internet
 Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a criança que cresceu:
@@ -73,12 +60,12 @@ casa, `HomePlan.AboveReserve`: o dinheiro da casa acima dela, até a carteira de
 | Laço | conversa com quem está de roupa suja/surrada soma `dirtyBond`/`shabbyBond` (`HomeLife.BondPenalty`) |
 | Entrevista | a chance da vaga × (1 − `dirtyInterview`) × (1 − `shabbyInterview`) (`CareerWork.Apply`) |
 | Humor | `fresh-clothes` (uso), `dirty-clothes`, `shabby-clothes`, `new-clothes`, `chilly` (estado `clothes: dirt|condition|chill`) |
-| Frio do corpo | `chill` = graus que faltam da sensação (+ `indoorC` dentro de casa) + `warmthC` da peça vestida até `coldBelowC` (acordado, no mapa); a noite ao relento (`WeatherSystem.Exposure`) soma o agasalho que a pessoa tem |
+| Frio do corpo | `chill` = graus que faltam da sensação (+ `indoorC` dentro de casa) + `warmthC` vestido (as camadas somam, #361) até `coldBelowC` (acordado, no mapa); a noite ao relento (`WeatherSystem.Exposure`) soma o agasalho que a pessoa tem |
 | Contas | lavar à mão mede e corta com a água; a máquina, com a água e a luz (`BillUses` do catálogo da roupa) |
 
 ## Contrato para o cliente (aditivo)
-`InteriorOccupant.outfit` = `{kind, name, color?, dirt, condition}` (dirt 0 limpa, 100 suja; nulo sem
-o catálogo). A troca aparece como `usingUse: "dress"` no guarda-roupa (`model.kind: "wardrobe"`) e o
+`InteriorOccupant.outfit` = `{kind, name, color?, dirt, condition, outer?}` (dirt 0 limpa, 100 suja; nulo sem
+o catálogo; `outer`, #361: o agasalho por cima, na mesma forma, omitido sem ele). A troca aparece como `usingUse: "dress"` no guarda-roupa (`model.kind: "wardrobe"`) e o
 `kind` muda ao fim; o delta do interior manda o ocupante quando muda o tipo, a conservação ou passa
 de suja. A máquina é `model.kind: "washer"` (o cliente sem modelo desenha a caixa `shape`).
 O cliente pinta a camisa da figura com a cor da peça (recuo por `kind`), puxa para o pardo com a sujeira e desbota com a
