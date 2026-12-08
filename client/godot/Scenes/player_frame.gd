@@ -200,7 +200,7 @@ func _init() -> void:
 	turn_box.visible = false
 	add_child(turn_box)
 	go_now_button = _turn_button("Ir agora (E)", func(): go_now_requested.emit())
-	skip_button = _turn_button("Pular para a volta do turno", func(): skip_requested.emit())
+	skip_button = _turn_button("Pular para a volta", func(): skip_requested.emit()) # #298: a volta do turno, do mercado ou do posto
 	away_panel = PanelContainer.new()
 	away_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.82), 12))
 	away_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -217,7 +217,7 @@ func _init() -> void:
 	away_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	away_box.add_child(away_label)
 	away_skip = Button.new()
-	away_skip.text = "Pular para a volta do turno"
+	away_skip.text = "Pular para a volta"
 	away_skip.add_theme_font_size_override("font_size", 16)
 	away_skip.pressed.connect(func(): skip_requested.emit())
 	away_box.add_child(away_skip)
@@ -737,7 +737,7 @@ var can_skip_time := false
 
 func _set_turn_buttons(view: Variant) -> void:
 	var job: Dictionary = view.get("job") if view is Dictionary and view.get("job") is Dictionary else {}
-	var away := bool(job.get("away", false))
+	var away := bool(job.get("away", false)) or view is Dictionary and view.get("errand") is Dictionary # #298: no mercado, no posto ou na loja também
 	var mates_away: bool = view is Dictionary and view.get("mates") is Array and (view.mates as Array).any(func(m): return bool(m.get("away", false)))
 	go_now_button.visible = bool(job.get("canGo", false)) and not away
 	skip_button.visible = (away or mates_away) and can_skip_time and not away_panel.visible # com a cena dos dois fora, o pulo é o botão dela
@@ -1000,7 +1000,7 @@ static func aimed_first(entries: Array, offers: Array, at: Vector2, look: Vector
 		var dist := to.length()
 		if dist < AIM_NEAR:
 			var near_key := "%s:%d" % [String(offer.get("kind", "")), int(offer.get("id", -1))]
-			if String(offer.get("kind", "")) != "person" and under_key == "" and _has_entry(entries, near_key):
+			if not String(offer.get("kind", "")) in ["person", "errands"] and under_key == "" and _has_entry(entries, near_key): # #298: "Sair" (o corpo inteiro sai de casa) nunca é o E de baixo dos pés
 				under_key = near_key
 			continue
 		var score := dir.dot(to / dist)

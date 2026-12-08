@@ -2,7 +2,8 @@ extends RefCounted
 ## #322: a comida da casa no desenho, só do que o motor diz (`career.food` da ficha: os itens com `passing`/`spoiled` e a conta com `storage`) e dos
 ## avisos do livro da casa (`food-threw`). Estilizado e barato: um prato com a comida passando (amarelada) ou estragada (esverdeada, com moscas) na
 ## mesa ou na bancada, o saco de lixo ao lado da pia depois de jogar comida fora e a geladeira apagada (luz do painel desligada e uma poça do
-## degelo) quando a comida está no ambiente numa casa com geladeira (a conta de luz cortada). Malhas e materiais do cache de furniture_models.gd;
+## degelo) quando a comida está no ambiente numa casa com geladeira (a conta de luz cortada). #298: o freezer também (LED e poça), e a peça
+## quebrada (`account.broken`) ganha a etiqueta laranja do conserto até o técnico vir. Malhas e materiais do cache de furniture_models.gd;
 ## os nós nascem uma vez por casa e depois só aparecem e somem; nada por quadro além das poucas partículas das moscas enquanto há o que estragou.
 
 const Grid := preload("res://Scenes/grid.gd")
@@ -12,6 +13,7 @@ const TRASH_HOURS := 24.0 ## o saco fica à vista um dia de mundo depois de joga
 const HOUR_MS := 3600000.0
 const PLATE_ON := ["table", "sink", "stove", "fridge"] ## onde o prato aparece, na ordem (o primeiro que a casa tem)
 const TRASH_BY := ["sink", "fridge", "stove", "table"] ## ao lado de que peça fica o saco de lixo
+const COLD_KINDS := ["fridge", "freezer"] ## #298: as peças que gelam (o LED, a poça e a etiqueta do conserto)
 const COUNTER_M := {"sink": 0.77, "stove": 0.9} ## altura do tampo (m) das peças cuja caixa inclui o espelho de trás
 const PASSING_FOOD := Color("c9a54a")
 const SPOILED_FOOD := Color("7d8a4a")
@@ -19,11 +21,15 @@ const SPOILED_FOOD := Color("7d8a4a")
 static var _fly_mesh: QuadMesh
 
 
-## O que desenhar: {known, passing, spoiled, trash, fridge_off}. `notices` = os avisos da ficha (`career.notices`), `now_ms` = a hora do mundo.
+## O que desenhar: {known, passing, spoiled, trash, fridge_off, fridge_broken, freezer_off, freezer_broken}. `notices` = os avisos da ficha (`career.notices`),
+## `now_ms` = a hora do mundo. #298: a geladeira está apagada com a comida no ambiente (luz cortada, ou ela quebrada: `account.broken`); o freezer, quando quebrado ou
+## quando a casa não tem freezer gelando (`account.freezer` falso: a luz cortada). Sem `freezer` na conta (motor antigo), o freezer segue a geladeira.
 static func state_of(food: Variant, notices: Variant, now_ms: float) -> Dictionary:
 	var passing := 0
 	var spoiled := 0
 	var storage := ""
+	var broken: Array = []
+	var freezer_on: Variant = null
 	if food is Dictionary:
 		for item in food.get("items", []) if food.get("items") is Array else []:
 			if item is Dictionary:
@@ -31,12 +37,16 @@ static func state_of(food: Variant, notices: Variant, now_ms: float) -> Dictiona
 				spoiled += int(item.get("spoiled", 0))
 		if food.get("account") is Dictionary:
 			storage = String(food.account.get("storage", ""))
+			broken = food.account.get("broken") if food.account.get("broken") is Array else []
+			freezer_on = food.account.get("freezer") if food.account.get("freezer") is bool else null
 	var trash := false
 	for notice in notices if notices is Array else []:
 		if notice is Dictionary and String(notice.get("kind", "")) == "food-threw" and notice.get("ms") != null:
 			var age := now_ms - float(notice.ms)
 			trash = trash or (now_ms > 0.0 and age >= 0.0 and age < TRASH_HOURS * HOUR_MS)
-	return {"known": food is Dictionary, "passing": passing, "spoiled": spoiled, "trash": trash, "fridge_off": storage == "room"}
+	var fridge_off: bool = storage == "room" or "fridge" in broken
+	return {"known": food is Dictionary, "passing": passing, "spoiled": spoiled, "trash": trash, "fridge_off": fridge_off, "fridge_broken": "fridge" in broken,
+		"freezer_off": "freezer" in broken or (not bool(freezer_on) if freezer_on != null else fridge_off), "freezer_broken": "freezer" in broken}
 
 
 ## Aplica o estado nas peças da casa (`anchors`: `model.kind` -> nó da peça). Devolve os nós criados ({plate, trash, led, puddle}) para reaproveitar.
@@ -52,14 +62,22 @@ static func apply(state: Dictionary, anchors: Dictionary, nodes: Dictionary) -> 
 		nodes["trash"] = _trash(trash_anchor)
 	if nodes.has("trash") and is_instance_valid(nodes.trash):
 		nodes.trash.visible = bool(state.get("trash", false))
-	var fridge: Node3D = anchors.get("fridge")
-	if fridge != null and is_instance_valid(fridge) and bool(state.get("known", false)):
-		if not nodes.has("led"):
-			nodes["led"] = _led(fridge)
-			nodes["puddle"] = _puddle(fridge)
-		var off := bool(state.get("fridge_off", false))
-		nodes.led.material_override = FurnitureModels._mat("screen", Color(0.12, 0.12, 0.12)) if off else FurnitureModels._mat("plastic", Color("6fe3a1"), 1.6)
-		nodes.puddle.visible = off
+	for kind in COLD_KINDS: # #298: a geladeira e o freezer: o LED, a poça do degelo e a etiqueta do conserto
+		var piece: Node3D = anchors.get(kind)
+		if piece == null or not is_instance_valid(piece) or not bool(state.get("known", false)):
+			continue
+		var prefix: String = "" if kind == "fridge" else kind + "_"
+		if not nodes.has(prefix + "led"):
+			nodes[prefix + "led"] = _led(piece, kind)
+			nodes[prefix + "puddle"] = _puddle(piece)
+		var off := bool(state.get(kind + "_off", false))
+		nodes[prefix + "led"].material_override = FurnitureModels._mat("screen", Color(0.12, 0.12, 0.12)) if off else FurnitureModels._mat("plastic", Color("6fe3a1"), 1.6)
+		nodes[prefix + "puddle"].visible = off
+		var broken := bool(state.get(kind + "_broken", false))
+		if broken and not nodes.has(prefix + "tag"):
+			nodes[prefix + "tag"] = _repair_tag(piece)
+		if nodes.has(prefix + "tag") and is_instance_valid(nodes[prefix + "tag"]):
+			nodes[prefix + "tag"].visible = broken
 	return nodes
 
 
@@ -147,11 +165,23 @@ static func _trash(anchor: Node3D) -> Node3D:
 	return node
 
 
-## O LED do painel da geladeira (aceso verde; apagado sem luz), no canto de cima da porta.
-static func _led(fridge: Node3D) -> MeshInstance3D:
-	var box := _bounds(fridge)
-	var node := _meters(fridge, "FridgeLed", Vector3(box.end.x - Grid.units(0.12), box.end.y - Grid.units(0.12), box.end.z + Grid.units(0.004)))
+## O LED do painel (aceso verde; apagado sem luz): na geladeira, no canto de cima da porta; no freezer (#298), na placa do termostato, embaixo à direita.
+static func _led(piece: Node3D, kind: String = "fridge") -> MeshInstance3D:
+	var box := _bounds(piece)
+	var y := box.end.y - Grid.units(0.12) if kind == "fridge" else box.position.y + Grid.units(0.16)
+	var node := _meters(piece, "FridgeLed" if kind == "fridge" else "FreezerLed", Vector3(box.end.x - Grid.units(0.12), y, box.end.z + Grid.units(0.004)))
 	return FurnitureModels._box(node, Vector3(0.05, 0.02, 0.008), Vector3.ZERO, FurnitureModels._mat("plastic", Color("6fe3a1"), 1.6), 0.002)
+
+
+## #298: a etiqueta laranja do conserto pendurada na frente da peça quebrada (o técnico vem: o aviso `food-broke` diz quando e quanto).
+static func _repair_tag(piece: Node3D) -> Node3D:
+	var box := _bounds(piece)
+	var node := _meters(piece, "RepairTag", Vector3(box.get_center().x - Grid.units(0.08), box.position.y + box.size.y * 0.7, box.end.z + Grid.units(0.006)))
+	FurnitureModels._box(node, Vector3(0.09, 0.13, 0.006), Vector3.ZERO, FurnitureModels._mat("plastic", Color("f08a24"), 0.6), 0.003)
+	FurnitureModels._box(node, Vector3(0.06, 0.012, 0.004), Vector3(0, 0.02, 0.004), FurnitureModels._mat("plastic", Color("fff1dc")), 0.001)
+	FurnitureModels._box(node, Vector3(0.06, 0.012, 0.004), Vector3(0, -0.01, 0.004), FurnitureModels._mat("plastic", Color("fff1dc")), 0.001)
+	node.visible = false
+	return node
 
 
 ## A poça do degelo na frente da geladeira sem luz.

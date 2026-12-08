@@ -80,7 +80,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false)
     {
         var economy = world.EconomyRules;
-        if (!economy.Enabled || npc.Wallet.Amount < 1) return false;
+        if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
 
@@ -220,7 +220,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool ChildHungerSendsShopper(WorldState world, Npc npc, ActionType candidate, long now)
     {
         if (candidate is not (ActionType.Work or ActionType.Idle or ActionType.Socialize) || !world.EconomyRules.Enabled
-            || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1
+            || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)
             || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home
             || home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) >= 1) return false;
         var stages = world.LifeStageRules;

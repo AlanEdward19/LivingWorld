@@ -13,7 +13,7 @@ const MATTRESS_TOP_M := 0.52 ## #315: altura do lençol da cama (`_bed`), em met
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
-const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer"]
+const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer"]
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -47,6 +47,7 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 		"table": _table(body, size, style, variation)
 		"chair": _chair(body, size, style, variation)
 		"fridge": _fridge(body, size, style, variation)
+		"freezer": _freezer(body, size, style, variation)
 		"stove": _stove(body, size, style, variation)
 		"sink": _sink(body, size, style, variation)
 		"shower": _shower(body, size, style, variation)
@@ -363,6 +364,32 @@ static func _fridge(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(0.024, 0.20, 0.034), Vector3(w / 2.0 - 0.07, h - freezer + 0.16, d / 2.0 + 0.025), trim, 0.008, Vector3.ZERO, true)
 	for sy in [0.0, 1.0]:
 		_box(b, Vector3(0.05, 0.02, 0.012), Vector3(w / 2.0 - 0.07, 0.06 + door_h - 0.08 - sy * 0.36, d / 2.0 + 0.008), trim, 0.004, Vector3.ZERO, true)
+
+
+## #298: o freezer horizontal (de baú): gabinete branco sobre o rodapé escuro, a tampa de cima com a borracha de vedação e o puxador na frente, as
+## dobradiças atrás, a grade de ventilação do motor na lateral e o termostato embaixo, à direita (onde a marca da comida acende o LED).
+static func _freezer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+	var shell := _mat("metal", _color(st, "metal", "f2f4f6"))
+	var trim := _mat("metal", _color(st, "accent", "9aa3ad"))
+	var dark := _mat("plastic", _color(st, "accent", "9aa3ad").darkened(0.6))
+	var w := s.x
+	var d := s.z
+	var h := s.y
+	var base := 0.06
+	var lid := 0.07
+	var body_h := h - base - lid - 0.012
+	_box(b, Vector3(w - 0.06, base, d - 0.06), Vector3(0, base / 2.0, 0), dark, 0.006)
+	_box(b, Vector3(w, body_h, d), Vector3(0, base + body_h / 2.0, 0), shell, 0.03)
+	_box(b, Vector3(w - 0.01, 0.012, d - 0.01), Vector3(0, base + body_h + 0.006, 0), dark, 0.003)
+	_box(b, Vector3(w, lid, d), Vector3(0, h - lid / 2.0, 0), shell, 0.028)
+	_box(b, Vector3(w * 0.42, 0.035, 0.03), Vector3(0, h - lid / 2.0 - 0.01, d / 2.0 - 0.012), trim, 0.01) # o puxador, embutido na frente da tampa
+	_box(b, Vector3(w * 0.36, 0.012, 0.012), Vector3(0, h - lid - 0.004, d / 2.0 - 0.004), dark, 0.003, Vector3.ZERO, true)
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(0.07, 0.03, 0.03), Vector3(sx * (w / 2.0 - 0.14), h - lid - 0.004, -d / 2.0 + 0.016), trim, 0.006, Vector3.ZERO, true)
+	for i in 5: # a grade do motor, na lateral direita, embaixo
+		_box(b, Vector3(0.008, 0.012, d * 0.42), Vector3(w / 2.0 + 0.002, base + 0.05 + i * 0.03, -d * 0.12), dark, 0.002, Vector3.ZERO, true)
+	_box(b, Vector3(0.14, 0.06, 0.012), Vector3(w / 2.0 - 0.12, base + 0.1, d / 2.0 + 0.002), trim, 0.004, Vector3.ZERO, true)
+	_cyl(b, 0.016, 0.016, 0.018, Vector3(w / 2.0 - 0.15, base + 0.1, d / 2.0 + 0.012), dark, Vector3(90, 0, 0), Vector3.ONE, true)
 
 
 static func _stove(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:

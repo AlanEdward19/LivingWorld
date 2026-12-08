@@ -80,6 +80,12 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 3 && parts[2] is "ga" or "gb" && long.TryParse(parts[0], out long grocerId) && long.TryParse(parts[1], out long groceryAt))
+        {
+            if (world.FindNpc(new NpcId(grocerId)) is { } grocer) LivingWorld.Simulation.Objects.Groceries.TripEvent(world, ctx, grocer, groceryAt, parts[2]); // #298: a ida ao mercado
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] == "vo" && long.TryParse(parts[0], out long sickId))
         {
             if (world.FindNpc(new NpcId(sickId)) is { IsAlive: true } sick) LivingWorld.Simulation.Objects.Vomiting.At(world, ctx, sick); // #322: a náusea forte leva ao vaso
