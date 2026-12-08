@@ -176,8 +176,14 @@ public static class ObjectUsage
         }
 
         if (!rules.PrivateUses.Contains(target.Use.Id)) return null;
+        bool pressing = false; // #358: a necessidade que o uso atende está no crítico (a bexiga abaixo de `below`)
+        foreach (var c in CriticalNeeds.Now(world, npc, world.CurrentDate.TotalMilliseconds))
+            if (target.Use.Effects.Any(e => e.Need == c.Id && e.PerHour > 0)) { pressing = true; break; }
         for (int guard = 0; guard < 16 && Doors.Present(world, target.Building, target.Floor, local, npc) is { } other; guard++) // quem está à toa no cômodo sai; quem está usando algo, dormindo ou é conduzido fica, e o uso espera
+        {
+            if (pressing && other.ControllerId is null && other.BodyTask is { Action: Action, Auto: true }) YieldAuto(world, ctx, other); // #358: o passatempo por vontade (a louça na pia do banheiro) dá licença a quem está no crítico, em vez de deixá-lo esperando meia hora
             if (!Doors.StepOut(world, target.Building, target.Floor, other)) return $"{other.Name} está no cômodo";
+        }
         return Doors.Present(world, target.Building, target.Floor, local, npc) is { } still ? $"{still.Name} está no cômodo" : null;
     }
 
@@ -359,7 +365,7 @@ public static class ObjectUsage
         Apply(world, npc, target.Use, task.LastMs, to);
         if (now >= task.UntilMs)
         {
-            Produce(world, npc, target.Use); // #258: o preparo terminou de verdade: o que o fogão fez chega à despensa
+            Produce(world, npc, FoodSpoilage.Portioned(world, npc, target.Use)); // #258: o preparo terminou de verdade: o que o fogão fez chega à despensa; #358: as porções de quantos comem
             HomePlan.OnUseDone(world, npc, target.Use.Id); // #279 (15c): a louça é da pia da casa (marca em dado), não um humor de cada um
             Wardrobe.OnUseDone(world, ctx, npc, target.Use.Id, now); // #316: trocar de roupa veste, lavar leva o cesto ao varal, o banho pede roupa limpa
             MoodMechanic.OnUse(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #262: o uso acabou por inteiro: momentos e desejos (#267: pela fração que durou)

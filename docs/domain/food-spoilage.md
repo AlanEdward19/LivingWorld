@@ -30,6 +30,9 @@ passa mal pelo gancho dos sintomas (#320). A mesma regra vale para o corpo do jo
 - #362 (AD-299): `items[].serves` (a refeição: 1) — a panela serve os dois. Numa refeição (uso com `untilFull`) que não cozinha, o prato leva a refeição pronta no lugar da
   comida crua enquanto há dela em casa que a pessoa não viu estragada (`FoodSpoilage.Served`): o casal come junto e quem fica com a cadeira come a segunda porção. Jogador e NPC.
   O lanche da geladeira segue com a crua; o peso da escolha não conta o que o prato substitui (sozinha, a pessoa senta à mesa). Crua com a pronta em casa, todas as refeições: 9 a 11 → 0 a 1 de ~215.
+- #358 (AD-303): `items[].perEater` (a refeição: 1) — o fogão cozinha para quantos comem: o uso que produz esse alimento faz uma porção por morador vivo, até o que rende, e gasta na mesma
+  proporção, arredondada para o mais perto (quem mora só faz 1 porção com 1 crua no fogão profissional, não 3 com 2; o casal faz 2 — com 1 crua no profissional). E a sobra vai antes do cru: o uso que gasta a crua com a sobra da panela em casa (`serves`)
+  não ganha o `eatFirst` e vale 1/`ready` da sobra (o lanche da crua passando vencia a mesa). Quem mora só, 40 sementes × 28 dias: 105 cruas com a sobra em casa → 0; sobra no lixo 1 → 0.
 - Lista de compras e cozinhar contam só o que não estragou (`UsableStock`). Cozinhar com o estragado sem perceber
   faz a refeição já estragada (`taintWear`).
 

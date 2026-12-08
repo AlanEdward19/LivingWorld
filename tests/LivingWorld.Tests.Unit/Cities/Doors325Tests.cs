@@ -501,6 +501,35 @@ public class Doors325Tests
         }
     }
 
+    /// <summary>#358: a louça por vontade na pia do banheiro (o passatempo, <c>Auto</c>) dá licença a quem está no crítico do vaso (bexiga abaixo de 14): o Rafael larga a louça e sai para a sala, e a Marina usa
+    /// o vaso na hora (antes esperava os 25 min da louça e a bexiga chegava a 8 acordada, semente 275). Controles: só com vontade (60), ou com a louça por ordem, ele não é tirado e o vaso espera.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void The_dishes_by_will_make_way_for_the_toilet_and_the_ordered_ones_do_not(bool byWill, bool pressing)
+    {
+        var run = Couple(body: false, startHour: 10, seed: 325);
+        var world = run.World;
+        var home = HomeLife.HomeOf(world, run.Rafael)!;
+        world.Careers!.RemoveJob(run.Marina.Id.Value);
+        foreach (var n in new[] { run.Marina, run.Rafael }) n.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        Assert.True(ObjectUsage.Begin(world, Ctx(world), run.Rafael, home.Id.Value, PieceOf(world, home, "sink"), "dishes").IsSuccess);
+        Assert.True(run.Rafael.BodyTask is { Use: "dishes", Doing: true });
+        if (byWill) run.Rafael.SetBodyTask(run.Rafael.BodyTask! with { Auto = true });
+        long ms = world.CurrentDate.TotalMilliseconds;
+        double bladder = HomeLife.Value(world, run.Marina, "bladder", ms) ?? 100;
+        HomeLife.Add(world, run.Marina, "bladder", (pressing ? 10 : 60) - bladder, ms); // no crítico (abaixo de 14) ou só com vontade
+        Assert.Equal(pressing ? 10 : 60, HomeLife.Value(world, run.Marina, "bladder", ms)!.Value, 1);
+
+        var toilet = ObjectUsage.Begin(world, Ctx(world), run.Marina, home.Id.Value, PieceOf(world, home, "toilet"), "toilet");
+
+        bool yields = byWill && pressing; // só o passatempo por vontade dá licença, e só a quem está no crítico
+        Assert.Equal(yields, toilet.IsSuccess);
+        Assert.Equal(yields ? null : "dishes", run.Rafael.BodyTask?.Use);
+        Assert.Equal(yields ? "sala" : "banheiro", Rooms(world, home).RoomAt(0, run.Rafael.Interior!.LocalCell)!.Kind);
+    }
+
     /// <summary>Depois de uma noite de verdade, a Marina entra no banho (porta trancada) às 12h25, pouco antes de o almoço do Rafael abrir (12h35 nesta casa), sem que nenhum dos dois tenha almoçado.
     /// Devolve quantos minutos depois do fim do banho dela o Rafael almoçou (negativo: com ela ainda no chuveiro).</summary>
     private static long LunchAfterShower(int waitMin)
