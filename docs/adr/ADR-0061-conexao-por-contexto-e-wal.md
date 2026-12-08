@@ -34,7 +34,7 @@ Microsoft.Data.Sqlite torna a abertura barata.
 - **Positivas**: requisições paralelas no arranque respondem 200 (teste `ParallelStartupRequestsTests`, disco e
   memória); o código do host já tem o formato de conexão por contexto que o Postgres pede.
 - **Negativas / trade-offs**: arquivos `-wal`/`-shm` ao lado do banco enquanto houver conexão aberta (o pool as mantém
-  até o processo sair); bancos `:memory:` de teste passam a ter cache compartilhado (trava por tabela, que o provedor
+  até o host parar: desde a #351 o `WorldDatabase.Dispose` esvazia o pool do banco, AD-292); bancos `:memory:` de teste passam a ter cache compartilhado (trava por tabela, que o provedor
   também espera).
 - **Follow-ups**: os bancos por mundo salvo (`SavedWorldLibrary`) continuam com um contexto de longa vida cada,
   usado sob o `Gate` da biblioteca; se um dia forem lidos fora dele, recebem o mesmo tratamento.
