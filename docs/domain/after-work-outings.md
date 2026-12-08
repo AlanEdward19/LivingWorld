@@ -35,8 +35,10 @@ mesma cama a todos e o snapshot do interior empilhava seis moradores numa célul
 ## Sair de casa é sair do prédio (#371, AD-308)
 Quem parte para fora do prédio em que está (o posto, o passeio, a visita, o mercado) sai dele na saída
 (`BehaviorDecisionSystem.StepOutFor`, na perna da viagem e em `GoToWorkNow`); ir a outro cômodo da mesma casa não é sair. Quem está
-dentro de um prédio não dá o passo à toa da rua (`MoveOneAmbientStep`). Antes só a passada horária tirava o viajante, e o passo à toa
-levava a célula do morador para a rua com o corpo no sofá. Mesma regra para jogador e NPC.
+dentro de um prédio não dá o passo à toa nem o da lida (`MoveOneAmbientStep`). Antes só a passada horária tirava o viajante, o passo à toa
+levava a célula do morador para a rua com o corpo no sofá e o passo da lida soltava o trabalhador do posto. Mesma regra para jogador e NPC:
+o corpo do jogador que devolveu a escolha ao motor também fica no posto depois do turno (#354, `BuildingOccupancySystem`). No passo de
+hora cheia (vila de código) quem sai do posto segue nele durante a hora da ida, como o #354 decidiu para a pose (ver #353).
 
 ## Placa da cidade (item 6)
 `CityDensityVisual.Outdoors` (aditivo, opcional): dos que estão dentro dos limites (`Inside`), os que estão fora da planta do térreo

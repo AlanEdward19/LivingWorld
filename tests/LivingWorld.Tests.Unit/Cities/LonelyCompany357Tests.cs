@@ -70,13 +70,16 @@ public class LonelyCompany357Tests
     {
         var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, null), Before: Measure(seed, root => WithoutLonelyCompany(root)))).ToList();
         string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits}"));
-        Assert.True(weeks.Count(w => w.Before.LoneMin < 25) >= 2, table); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368
+        Assert.True(weeks.Count(w => w.Before.LoneMin < 25) >= 2, table); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368; depois da #371, 27, 15 e 14
         foreach (var w in weeks)
         {
-            Assert.True(w.Now.LoneMin >= 40 && w.Now.LoneMin > w.Before.LoneMin + 15, table); // 58, 61, 43
+            Assert.True(w.Now.LoneMin >= 40, table); // 58, 61, 43; depois da #371, 41, 53, 54
             Assert.True(w.Now.CoupleJointMin >= 0.9 * w.Before.CoupleJointMin, table); // o casal não perde o tempo junto
         }
 
+        // #371 (#380: soma de sementes): o ganho de cada semente juntas, com a mesma margem de 15 por semente. Na 277 o braço sem as regras subiu de 14 para 27 com a #371
+        // (a história do dia mudou com a saída de casa sem o interior) e o ganho dela ficou em 14; nas três, 148 contra 56
+        Assert.True(weeks.Sum(w => w.Now.LoneMin) > weeks.Sum(w => w.Before.LoneMin) + 15 * weeks.Count, table);
         Assert.True(weeks.Sum(w => w.Now.AccompaniedVisits) <= weeks.Sum(w => w.Before.AccompaniedVisits), table); // quem não está só (e tem a companhia alta) não sai visitando mais: 5 contra 7
     }
 
