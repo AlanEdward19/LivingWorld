@@ -354,8 +354,20 @@ public static class HomeLifeLoader
 
                 Dictionary<string, string>? labels = null;
                 if (io["labels"] is JsonObject lb) labels = lb.ToDictionary(kv => kv.Key, kv => kv.Value?.GetValue<string>() ?? kv.Key);
+                Dictionary<string, string>? away = null; // #368: fora de casa, o uso do lugar onde a pessoa está
+                if (io["away"] is JsonObject aw)
+                {
+                    away = [];
+                    foreach (var (key, value) in aw)
+                    {
+                        if (!ibelow.ContainsKey(key) || value is not JsonValue av || !av.TryGetValue(out string? useId) || string.IsNullOrWhiteSpace(useId))
+                            return Result<NeedCatalog?>.Fail($"NeedCritical.interrupt.away.{key}: necessidade de interrupt.below com o id de um uso do catálogo");
+                        away[key] = useId;
+                    }
+                }
+
                 interrupt = new NeedInterrupt(ibelow, actions, tasks, serves,
-                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels);
+                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels, away);
             }
 
             Dictionary<string, NeedGoalWords>? goalTexts = null; // #274: o texto da meta, brando ou crítico
