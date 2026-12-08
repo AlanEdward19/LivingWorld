@@ -372,7 +372,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     LivingWorld.Simulation.Objects.HomePlan.Goals(world, ctx, npc, nowMs);
                 // #259: sem nada a cuidar, quem está só e à toa procura companhia (interação social do catálogo, o mesmo caminho do jogador)
                 if (!cared && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
-                    cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) || LivingWorld.Simulation.Objects.Visits.TryDecide(world, ctx, npc); // #272: sem a quem chamar em casa, o vizinho
+                    cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) // #272: sem a quem chamar em casa, o vizinho; #357: só e com a companhia abaixo da linha do dado, a procura já é a decisão de ir
+                        || LivingWorld.Simulation.Objects.Visits.TryDecide(world, ctx, npc, planned: LivingWorld.Simulation.Objects.HomePlan.Lonely(world, npc, nowMs));
                 chosen = cared ? ActionType.Idle
                     : npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle
                     ? ActionType.Idle // #222: o corpo do jogador "à toa" fica onde está (não vai à toa em casa); o jogador o conduz

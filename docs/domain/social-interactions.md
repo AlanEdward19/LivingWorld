@@ -54,3 +54,8 @@ gesto pode ser **chamado** (`verb: call`): o motor sorteia pelos mesmos termos (
 
 ## #272: visitas (AD-245)
 Termos novos de aceitação (dado): `mine.affection|trust` (o que quem começa sente pelo alvo) e `actor.trait.{personalidade}`. O bloco `rules.visits` decide quem visita quem e como o morador reage (campainha, receber, mandar embora, primeira impressão): ver [neighbors-and-visits.md](neighbors-and-visits.md).
+
+## #357: conversa no posto (AD-307)
+`rules.work {interaction, cooldownMin, pauseMin 0–30, want, effects}` (`WorkTalk`): quem está com o corpo no posto (cargo no local, `CareerJob.OnPost`) troca umas palavras com o freguês no balcão
+(mercado, roupa, remédio) e com o colega do mesmo empregador na pausa do turno. Chance `want` (termos da aceitação), uma por par a cada `cooldownMin` (pelo contato do par, `LastContactTick`; não grava a
+"última conversa", que seguraria a visita da noite); aceita, `effects` nos dois e o balcão tira `pauseMin` do tempo trabalhado de quem atende. Ninguém sai do posto. Sem o bloco, nada muda.

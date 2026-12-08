@@ -79,6 +79,16 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#360: o sandbox sem a resposta ao aperto de dinheiro (<c>Shopping.shortfall</c>: o básico barato, o fiado e o pedido de ajuda). A medida que é de outra coisa (a geladeira, o agasalho)
+    /// e não do dinheiro da Dona Lúcia acabar no dia 7 corre no mundo de antes, hora a hora o mesmo; o efeito do aperto é medido em <c>Shortfall360Tests</c>.</summary>
+    public static JsonObject WithoutShortfall(JsonObject root)
+    {
+        var shopping = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone().AsObject();
+        shopping.Remove("shortfall");
+        root["Shopping"] = shopping;
+        return root;
+    }
+
     /// <summary>Só o casal numa casa: sem o mercado, sem o comerciante e sem a rua pavimentada nem o quintal limpo (o que mexe no sorteio do lote).</summary>
     public static JsonObject CoupleOnly(JsonObject root)
     {

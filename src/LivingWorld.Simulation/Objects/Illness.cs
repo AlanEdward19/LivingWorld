@@ -419,6 +419,7 @@ public static class Illness
         if (errand.Place is not { } placeId || world.FindWorkplace(new WorkplaceId(placeId)) is not { } shop || buyer.Household is not { } hid || world.FindHousehold(hid) is not { } home) return;
         foreach (var id in shop.Employees)
             if (world.FindNpc(id) is { IsAlive: true } clerk && clerk.Id != buyer.Id && shop.Building is { } b && PlayerGround.InsideBuilding(world, clerk) == b.Value) OnContact(world, ctx, buyer, clerk, "shop", ms);
+        LivingWorld.Simulation.Careers.WorkTalk.AtCounter(world, buyer, shop, ms); // #357: a conversa do balcão
         long price = shop.Prices.GetValueOrDefault(resource);
         long units = price <= 0 ? 0 : Math.Min(medicine.BuyUnits, Math.Min(shop.Stock.GetValueOrDefault(resource), buyer.Wallet.Amount / price));
         if (units <= 0) { Tell(world, rules, buyer, ms, "noMedicine", "", 0); return; }

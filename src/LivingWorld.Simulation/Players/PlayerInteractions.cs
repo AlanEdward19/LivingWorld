@@ -141,6 +141,7 @@ public static partial class PlayerInteractions
         CareerOffers(world, npc, at, inside, household, offers); // #263
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
         VisitOffers(world, npc, offers); // #272
+        LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
         FreightOffers(world, npc, at, offers); // #265
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
@@ -171,6 +172,7 @@ public static partial class PlayerInteractions
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
+        if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268
         if (kind == FreightKind) return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #265: o transporte do móvel, pela roda do E
         if (kind == "home") return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #264: comprar, mover, vender e construir na própria casa

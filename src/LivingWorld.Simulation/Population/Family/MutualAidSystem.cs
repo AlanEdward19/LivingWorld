@@ -57,7 +57,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             if (members.Count == 0) continue;
 
             long count = members.Count;
-            bool scarce = household.Stock.GetValueOrDefault(food) < count * NeedyStockDays
+            bool scarce = household.Stock.GetValueOrDefault(food) + LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household) < count * NeedyStockDays // #360: o arroz e feijão da despensa é comida
                           || household.Stock.GetValueOrDefault(water) < count * NeedyStockDays;
             if (!scarce) continue;
             // AD-185: a casa sem ninguém que possa buscar água (só crianças pequenas, gente de cama) recebe a água dos seus
@@ -195,7 +195,7 @@ public sealed class MutualAidSystem : ISimulationSystem
                     candidates.Add(other.Id);
 
         // AD-145: a comida que falta para a semana; a família de origem manda da própria despensa o que passa da reserva dela
-        long foodNeed = Math.Max(0, members.Count * (long)RelieveDays - household.Stock.GetValueOrDefault(food));
+        long foodNeed = Math.Max(0, members.Count * (long)RelieveDays - household.Stock.GetValueOrDefault(food) - LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household));
         var fedFrom = new HashSet<HouseholdId>();
         int considered = 0;
         foreach (var helperId in candidates)
