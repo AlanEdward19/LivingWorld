@@ -40,7 +40,9 @@ public static class SpoilageLoader
             if (it["ready"] is { } rn && (!Number(rn, out ready) || ready is < 1 or > 10)) return Fail($"{at}.ready: peso de 1 a 10 do que gasta este alimento bom na escolha do que comer");
             double serves = 0; // #362: a refeição pronta vai no prato de quem come sem cozinhar, no lugar da comida crua
             if (it["serves"] is { } sv && (!Number(sv, out serves) || serves == res || objects.All(x => x.ResourceId != (int)serves))) return Fail($"{at}.serves: outro recurso com descritor em Objects, que este alimento substitui no prato");
-            items.Add(new SpoilItem((int)res, name, share, life, (int)seed, ready, (int)serves));
+            double perEater = 0; // #358: o fogão cozinha para quantos comem
+            if (it["perEater"] is { } pe && (!Number(pe, out perEater) || perEater is <= 0 or > 10)) return Fail($"{at}.perEater: porções por morador, acima de 0 até 10, que o uso que produz este alimento faz (até o que rende)");
+            items.Add(new SpoilItem((int)res, name, share, life, (int)seed, ready, (int)serves, perEater));
         }
 
         var storage = new List<SpoilStorage>();
