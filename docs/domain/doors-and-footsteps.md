@@ -67,7 +67,9 @@ sono fundo (+`deepDb`), por isso as idas seguintes não o acordam de novo: não 
 - **Visita**: na porta da rua aberta, a visita chama (`call`, 56 dB) em vez de tocar a campainha.
 - **Refeição a dois**: quem vai comer espera o cônjuge terminar o uso em curso (o banho de porta
   trancada, a máquina de lavar) se ele acaba em até `waitMin` do hábito (`HomePlan.WaitingUntil`),
-  e os dois começam juntos.
+  e os dois começam juntos. Espera no máximo `waitMin` depois de a própria janela abrir; não espera
+  quem já come (junta-se), quem adia num passatempo começado com a janela aberta (os dois se
+  esperariam até a fome apertar) nem quando um sintoma (a náusea) impede um dos dois de comer.
 
 O NPC e o corpo do jogador seguem a mesma regra: os ganchos ficam no motor, não no caminho de cada um.
 

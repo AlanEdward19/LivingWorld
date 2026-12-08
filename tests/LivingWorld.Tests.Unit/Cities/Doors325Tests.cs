@@ -542,6 +542,77 @@ public class Doors325Tests
         Assert.True(alone < 0, $"sem a espera ele almoçou {alone} min depois do fim do banho");
     }
 
+    /// <summary>Quem do casal tem a janela do almoço abrindo depois (a do outro já aberta) com ela aberta há <paramref name="sinceOpenMin"/> min e o outro no banho (que acaba dentro de <c>waitMin</c>): verdadeiro se
+    /// espera por ele (o almoço some das suas pressões). <paramref name="sick"/>: quem está no banho com intoxicação há 2 h (a náusea recusa comer).</summary>
+    private static bool WaitsForShower(int sinceOpenMin, bool sick, string piece = "shower", string use = "shower", Action<JsonObject>? edit = null)
+    {
+        var run = Couple(body: false, startHour: 22, seed: 325, edit: edit);
+        var world = run.World;
+        var home = HomeLife.HomeOf(world, run.Rafael)!;
+        var couple = new[] { run.Marina, run.Rafael };
+        foreach (var n in couple) world.Careers!.RemoveJob(n.Id.Value);
+        (long From, long To) Lunch(Npc n, long ms) => HomePlan.WindowOf(world, n, "lunch", ms)!.Value;
+        void Tick()
+        {
+            foreach (var n in couple) HomeLife.Add(world, n, "hunger", 100, world.CurrentDate.TotalMilliseconds); // saciados até o instante do teste: ninguém almoça antes
+            run.Clock.Tick(world, 60_000);
+        }
+
+        while (couple.Any(n => world.CurrentDate.TotalMilliseconds >= Lunch(n, world.CurrentDate.TotalMilliseconds).From)) Tick(); // a manhã seguinte, antes das duas janelas
+        long dawn = world.CurrentDate.TotalMilliseconds;
+        var (waiter, mate) = Lunch(run.Marina, dawn).From >= Lunch(run.Rafael, dawn).From ? (run.Marina, run.Rafael) : (run.Rafael, run.Marina);
+        while (world.CurrentDate.TotalMilliseconds < Lunch(waiter, world.CurrentDate.TotalMilliseconds).From + sinceOpenMin * 60_000L) Tick();
+        if (sick) Assert.True(BodySymptoms.Start(world, mate, "food-poisoning", world.CurrentDate.TotalMilliseconds - 2 * WorldMillis.PerHour));
+        bool began = false;
+        string? why = null;
+        for (int i = 0; i < 5 && !began; i++) // o corpo ocupado num passo: tenta no minuto seguinte
+        {
+            HomeLife.Add(world, mate, "hygiene", -60, world.CurrentDate.TotalMilliseconds);
+            if (waiter.BodyTask is { Piece: var held } && held == PieceOf(world, home, piece)) waiter.SetBodyTask(null); // quem espera larga a peça (o teste mede a espera, não a disputa da TV)
+            var r = ObjectUsage.Begin(world, Ctx(world), mate, home.Id.Value, PieceOf(world, home, piece), use);
+            (began, why) = (r.IsSuccess, r.Error);
+            if (!began) Tick();
+        }
+
+        Assert.True(began, $"{mate.GivenName} não começou {use}: {why}");
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.True(now < Lunch(waiter, now).To && Lunch(mate, now).From <= now, "o teste quer as duas janelas abertas");
+        Assert.True(sinceOpenMin >= 20 || now - Lunch(waiter, now).From < 20 * 60_000L, "a tentativa passou do waitMin da abertura");
+        Assert.True(mate.BodyTask!.UntilMs - now <= 20 * 60_000L, $"{use} passa da espera do dado");
+        if (sick) Assert.NotNull(BodySymptoms.Refusing(world, mate, "hunger", now));
+        return !HomePlan.Pressures(world, waiter, now).Any(p => p.Habit?.Id == "lunch");
+    }
+
+    [Fact]
+    public void The_meal_waits_for_the_mate_only_up_to_waitMin_after_the_window_opens_and_not_for_a_mate_who_cannot_eat()
+    {
+        // a espera pelo banho do outro vale logo que a janela abre; passado o `waitMin` (20) desde a abertura, não (a espera encadeada fazia os dois se esperarem até a fome apertar)
+        Assert.True(WaitsForShower(1, sick: false), "logo que a janela abre, quem vai comer espera o outro sair do banho");
+        Assert.False(WaitsForShower(25, sick: false), "passado o waitMin da abertura ainda esperou");
+        // com a náusea o outro não vai comer: ninguém espera por ele (controle: o mesmo instante, sem a doença, espera)
+        Assert.False(WaitsForShower(1, sick: true), "esperou quem a náusea impede de comer");
+    }
+
+    [Fact]
+    public void Nobody_waits_for_a_mate_who_put_the_meal_off_for_the_TV_and_with_the_TV_off_the_pastimes_they_wait()
+    {
+        // a TV (encurtada a 10 min no dado) começada com a janela do outro aberta: ele também adiava a refeição, e os dois se esperariam até a fome apertar. Controle: a TV fora dos passatempos do dado, a mesma espera do banho
+        static Action<JsonObject> Tv(bool pastime) => root =>
+        {
+            var tv = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Objects"]!.AsArray().First(o => (string?)o!["id"] == "tv")!.DeepClone();
+            foreach (var u in tv["uses"]!.AsArray())
+                if ((string?)u!["id"] == "watch") u["durationMin"] = 10;
+            root["Objects"] = new JsonArray(tv);
+            if (pastime) return;
+            var plan = Plan();
+            var items = plan["pastimes"]!["items"]!.AsArray();
+            items.Remove(items.First(i => (string?)i!["use"] == "watch"));
+            root["DayPlan"] = plan;
+        };
+        Assert.False(WaitsForShower(1, sick: false, "tv", "watch", Tv(pastime: true)), "esperou quem adiava a refeição na frente da TV");
+        Assert.True(WaitsForShower(1, sick: false, "tv", "watch", Tv(pastime: false)), "o controle (a TV fora dos passatempos) deveria esperar");
+    }
+
     // ---------------------------------------------------------------- o estado, o hash e o dado
 
     [Fact]
