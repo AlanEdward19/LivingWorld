@@ -192,11 +192,12 @@ public static partial class PlayerWalk
         var to = new CellCoord((int)Math.Floor(nx / (double)FinePose.PerCell), (int)Math.Floor(ny / (double)FinePose.PerCell));
         if (to != from)
         {
-            if (!PlayerGround.Step(world, npc, from, to).IsSuccess) return false;
+            if (!PlayerGround.Step(world, npc, from, to).IsSuccess || LivingWorld.Simulation.Objects.Doors.Barred(world, ctx, npc, from, to) is not null) return false; // #325: o banheiro trancado: bate e não entra
             PlayerCommands.TakeTheWheel(world, npc);
             npc.MoveTo(to, ctx.CurrentTick);
             if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
                 npc.MoveWithinBuilding(new CellCoord(to.X - origin.X, to.Y - origin.Y));
+            LivingWorld.Simulation.Objects.Doors.Step(world, ctx, npc, from, to); // #325: cruzou uma porta: a abre (ou fecha atrás de si) e os passos soam
         }
         x = nx;
         y = ny;

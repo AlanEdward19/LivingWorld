@@ -95,8 +95,11 @@ public class Groceries298Tests
     [Fact]
     public void Without_the_shopping_block_the_houses_go_hungry_and_run_out_of_water()
     {
-        // a despensa curta sem a lista: a casa vive da ida à banca da vila quando a fome aperta (AD-148), e alguém chega à fome zero
-        var m = Run(280, 14, NoShopping);
+        // a despensa curta sem a lista: a casa vive da ida à banca da vila quando a fome aperta (AD-148), e alguém chega à fome zero.
+        // #325: a despensa curta é posta explicitamente (5 por pessoa em vez de 10). Com 10, a água acaba no dia 11 e a fome zero caía só nas últimas horas
+        // dos 14 dias, à mercê de quando cada um belisca (com o bloco de privacidade das portas a mínima ficou em 1,4). Com 5, a falta chega antes e a fome
+        // zero acontece com e sem privacidade, e também nas sementes 275 e 11.
+        var m = Run(280, 14, root => { NoShopping(root); root["InitialPantryPerMember"] = 5; });
         Assert.True(m.MinHunger < 1, $"na base a fome mínima foi {m.MinHunger:F0}");
         Assert.Contains(m.World.Households, h => h.Stock.GetValueOrDefault(Water) == 0);
     }

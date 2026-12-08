@@ -22,6 +22,9 @@ internal sealed class CachedRooms
     /// <summary>Arestas fechadas do andar (coordenadas locais).</summary>
     public HashSet<WallEdge>[] Blocked { get; }
 
+    /// <summary>#325: o caminho de portas entre dois cômodos do andar (chave: andar e índices dos cômodos), calculado uma vez por planta: andar pela casa e o som que contorna pela porta não alocam.</summary>
+    internal Dictionary<int, WallSegment[]> DoorPaths { get; } = new();
+
     /// <summary>O cômodo da célula no andar, ou nulo se a célula não é da planta.</summary>
     public Room? RoomAt(int floor, CellCoord cell)
     {

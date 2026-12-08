@@ -137,6 +137,7 @@ public static class ObjectUsage
         if (!yielding && (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) != target.Floor && npc.ControllerId is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: está em outro andar");
         if (target.Use.Occupies && OccupiedBy(world, buildingId, piece, npc) is { } who) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {who.Name} está usando");
+        if (Privacy(world, ctx, npc, target) is { } privacy) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {privacy}"); // #325: o banheiro trancado (bate e espera) ou alguém no cômodo do banho
         if (Shortage(world, npc, target.Use) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}");
         if (LivingWorld.Simulation.Careers.CareerWork.BlockedUse(world, npc, target.Use) is { } cut) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {cut}"); // #263: serviço cortado
         if (BodySymptoms.Refusal(world, npc, target.Use, now) is { } sick) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {sick}"); // #320: a náusea tira a vontade de comer (o jogador e o NPC)
@@ -147,6 +148,7 @@ public static class ObjectUsage
         }
 
         var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now, PlannedMs = Math.Max(0, plannedMs) };
+        TripTo(world, ctx, npc, target); // #325: o caminho até a peça abre as portas fechadas e faz os passos (uma vez por trajeto; o mesmo para o corpo do jogador, que anda de verdade)
         if (npc.ControllerId is null || !world.FineTime)
         {
             Place(world, npc, target);
@@ -158,6 +160,37 @@ public static class ObjectUsage
         npc.SetBodyTask(task with { UntilMs = now + Math.Max(EstimateApproachMs(world, npc, target), world.TickDeltaMs + 1) }); // #301: ocupado ao menos até o primeiro passo da andada (no passo largo do admin a decisão seguinte trocava o destino antes)
         ctx.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, Payload(npc, now));
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#325: o que barra o uso pela privacidade, ou nulo: a peça fica num cômodo trancado por quem está num uso privado (quem quer entrar bate uma vez e espera) ou o uso é privado e há outra pessoa
+    /// no cômodo da peça (espera ela sair). A mesma regra para o NPC e o corpo do jogador.</summary>
+    private static string? Privacy(WorldState world, TickContext ctx, Npc npc, UseTarget target)
+    {
+        if (Doors.Rules(world) is not { } rules || target.Building.Position is not { } origin) return null;
+        var local = new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y);
+        if (Doors.Occupied(world, target.Building, target.Floor, local, npc) is { } busy)
+        {
+            Doors.Knock(world, ctx, npc, busy.Mark, busy.Occupant);
+            return $"{busy.Occupant.Name} está lá dentro com a porta fechada";
+        }
+
+        if (!rules.PrivateUses.Contains(target.Use.Id)) return null;
+        for (int guard = 0; guard < 16 && Doors.Present(world, target.Building, target.Floor, local, npc) is { } other; guard++) // quem está à toa no cômodo sai; quem está usando algo, dormindo ou é conduzido fica, e o uso espera
+            if (!Doors.StepOut(world, target.Building, target.Floor, other)) return $"{other.Name} está no cômodo";
+        return Doors.Present(world, target.Building, target.Floor, local, npc) is { } still ? $"{still.Name} está no cômodo" : null;
+    }
+
+    /// <summary>#325: o trajeto do corpo até o lugar de uso, de onde ele está (dentro do prédio, ou da porta de quem chega de fora).</summary>
+    private static void TripTo(WorldState world, TickContext ctx, Npc npc, UseTarget target)
+    {
+        if (target.Building.Position is not { } origin) return;
+        var to = new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y);
+        if (npc.Interior is { } inside && inside.Building == target.Building.Id) Doors.Trip(world, ctx, npc, target.Building, inside.Floor.Value, inside.LocalCell, target.Floor, to);
+        else if (PlayerGround.InsideBuilding(world, npc) == target.Building.Id.Value)
+        {
+            var at = PlayerGround.PoseOf(world, npc);
+            Doors.Trip(world, ctx, npc, target.Building, 0, new CellCoord(at.X - origin.X, at.Y - origin.Y), target.Floor, to);
+        }
     }
 
     /// <summary>Estimativa (com folga) do tempo de ir até o lugar, para a barra; a chegada real é a do motor.</summary>
@@ -235,6 +268,7 @@ public static class ObjectUsage
         var use = target.Use;
         FoodSpoilage.Inspect(world, npc, use, now); // #322: olha e cheira antes: o que viu estragado vai ao lixo (a não ser que coma mesmo assim)
         if (Shortage(world, npc, use) is { } missing) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); }
+        Doors.BeginPrivate(world, npc, target); // #325: o banho e o vaso fecham (e trancam) a porta do cômodo antes de o barulho sair
         Noise.FromUse(world, ctx, npc, target, now); // #281 (17c): o uso faz barulho, que pode acordar quem dorme na casa
         FoodSpoilage.Take(world, ctx, npc, use, now); // #322: quais lotes ela come (o mais velho que aceita primeiro) e o risco de passar mal
         if (use.Consumes is { } consumes && npc.Household is { } h && world.FindHousehold(h) is { } household)
@@ -266,6 +300,8 @@ public static class ObjectUsage
                 if (action == (int)ActionType.Sleep && target.Building.Position is { } origin)
                     InteriorEntry.TryEnter(world, npc, target.Building.Id, new FloorLevel(target.Floor), new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y));
             }
+
+            if (action == (int)ActionType.Sleep) Doors.LieDown(world, npc); // #325: quem deita fecha o quarto se há por quê (e o último tranca a porta da rua)
 
             return Result<Unit>.Ok(Unit.Value);
         }
@@ -371,6 +407,7 @@ public static class ObjectUsage
     /// <summary>Libera o corpo e, se foi o fim natural (ou a queda do uso), começa a próxima ação da fila que ainda vale.</summary>
     private static void Finish(WorldState world, TickContext ctx, Npc npc, long now, bool startNext)
     {
+        if (npc.BodyTask is { Action: Action } ending) Doors.EndPrivate(world, npc, ending); // #325: quem sai do banho destranca e abre a porta
         npc.SetBodyTask(null);
         npc.Step(now, 0, now);
         if (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) PlayerCommands.WakeNow(world, npc); // #279: o corpo conduzido com livre-arbítrio também decide ao terminar o uso (a tarde não tem buracos de meia hora)
