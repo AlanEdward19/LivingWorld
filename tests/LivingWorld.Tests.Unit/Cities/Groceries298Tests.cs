@@ -16,7 +16,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// luz e quem tem idade recebe a aposentadoria. O jogador ordena "ir ao mercado" e "ir ao posto" pelo mesmo caminho. Antes: em 14 dias ninguém comprava comida (bought = 0 nas três sementes).</summary>
 public class Groceries298Tests
 {
-    private static readonly ResourceType Food = new(1), Water = new(2), Clothes = new(47), Medicine = new(60);
+    private static readonly ResourceType Food = new(1), Water = new(2), Basic = new(4), Clothes = new(47), Medicine = new(60);
 
     private sealed record Measure(WorldState World, Dictionary<long, long> EmptyTicks, long MinFood, long MinClothes, long MinMedicine, long Till0, long Stock0, HashSet<long> Pensioned, double MinHunger);
 
@@ -58,8 +58,8 @@ public class Groceries298Tests
                 seen = books.Notices[^1].Id;
             }
 
-            foreach (var h in w.Households)
-                if (h.Members.Any(m => w.FindNpc(m) is { IsAlive: true }) && h.Stock.GetValueOrDefault(Food) + h.Stock.GetValueOrDefault(new ResourceType(3)) == 0) empty[h.Id.Value]++;
+            foreach (var h in w.Households) // #360: o arroz e feijão do aperto (o básico seco) também é comida em casa
+                if (h.Members.Any(m => w.FindNpc(m) is { IsAlive: true }) && h.Stock.GetValueOrDefault(Food) + h.Stock.GetValueOrDefault(new ResourceType(3)) + h.Stock.GetValueOrDefault(Basic) == 0) empty[h.Id.Value]++;
             minFood = Math.Min(minFood, market.Stock.GetValueOrDefault(Food));
             minClothes = Math.Min(minClothes, market.Stock.GetValueOrDefault(Clothes));
             minMedicine = Math.Min(minMedicine, market.Stock.GetValueOrDefault(Medicine));

@@ -9,14 +9,14 @@ namespace LivingWorld.Simulation.Objects;
 public static class ShoppingLoader
 {
     private const string Root = "Shopping";
-    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed"];
+    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse"];
 
     /// <param name="objects">os objetos do catálogo (o alimento e a refeição precisam de descritor)</param>
     /// <param name="spoilage">o bloco <c>Spoilage</c> (as compras de comida guardam na geladeira e no freezer: sem ele, não há conta da comida)</param>
     public static Result<ShoppingRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SpoilageRules? spoilage)
     {
         if (node is null) return Result<ShoppingRules?>.Ok(null);
-        if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{groceries?, supply?, tap?, texts?}}");
+        if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{groceries?, supply?, tap?, texts?, shortfall?}}");
         bool Resource(double id) => objects.Any(x => x.ResourceId == (int)id);
         GroceryRules? groceries = null;
         if (o["groceries"] is { } gn)
@@ -98,7 +98,62 @@ public static class ShoppingLoader
             texts = words;
         }
 
-        return Result<ShoppingRules?>.Ok(new ShoppingRules(groceries, supply, tap, texts));
+        ShortfallRules? shortfall = null;
+        if (o["shortfall"] is { } sfn)
+        {
+            if (Shortfall(sfn, groceries, spoilage, Resource, out shortfall) is { } error) return Fail(error);
+        }
+
+        return Result<ShoppingRules?>.Ok(new ShoppingRules(groceries, supply, tap, texts, shortfall));
+    }
+
+    /// <summary>#360 (AD-306): o bloco <c>shortfall</c> (o aperto de dinheiro): o básico barato, o fiado e o pedido de ajuda.</summary>
+    private static string? Shortfall(JsonNode node, GroceryRules? groceries, SpoilageRules? spoilage, Func<double, bool> resource, out ShortfallRules? rules)
+    {
+        const string at = Root + ".shortfall";
+        rules = null;
+        if (groceries is null) return $"{at}: precisa de groceries (o aperto é o da lista de comida da casa)";
+        if (node is not JsonObject s) return $"{at}: {{basic, tab?, ask?, keepDays?}}";
+        if (!Number(s["basic"], out var basic) || !resource(basic) || (int)basic == groceries.Resource || spoilage?.Item((int)basic) is not { } item || item.Serves != groceries.Resource)
+            return $"{at}.basic: recurso com descritor em Objects e item em Spoilage que serve no prato a comida da lista (serves = groceries.resource)";
+        if (item.Share > 0) return $"{at}.basic: o básico é mantimento seco (share 0 no Spoilage: não estraga nem ocupa a geladeira)";
+        double keep = 2;
+        if (s["keepDays"] is { } kn && (!Number(kn, out keep) || keep is < 0 or > 30)) return $"{at}.keepDays: dias de 0 a 30";
+        ShortfallTab? tab = null;
+        if (s["tab"] is { } tn)
+        {
+            if (tn is not JsonObject t || !Number(t["limit"], out var limit) || !Number(t["graceDays"], out var grace) || limit is < 1 or > 100000 || grace is < 1 or > 365)
+                return $"{at}.tab: {{limit: moedas de 1 a 100000, graceDays: dias de 1 a 365}}";
+            tab = new ShortfallTab((long)limit, grace);
+        }
+
+        ShortfallAsk? ask = null;
+        if (s["ask"] is { } an)
+        {
+            if (an is not JsonObject a) return $"{at}.ask: {{minAffection, days, everyHours, share, accept: {{base, altruism, affection, trust, favor, kin}}, graceDays, gratitude, debt, repaidTrust, lateTrust, answerHours?}}";
+            string? Field(JsonObject from, string key, string where, double min, double max, out double value) =>
+                Number(from[key], out value) && value >= min && value <= max ? null : $"{where}.{key}: número de {min.ToString(CultureInfo.InvariantCulture)} a {max.ToString(CultureInfo.InvariantCulture)}";
+            if (Field(a, "minAffection", $"{at}.ask", 0, 100, out var minAffection) is { } e1) return e1;
+            if (Field(a, "days", $"{at}.ask", 0.5, 60, out var days) is { } e2) return e2;
+            if (Field(a, "everyHours", $"{at}.ask", 1, 720, out var every) is { } e3) return e3;
+            if (Field(a, "share", $"{at}.ask", 0.01, 1, out var share) is { } e4) return e4;
+            if (a["accept"] is not JsonObject acc) return $"{at}.ask.accept: {{base, altruism, affection, trust, favor, kin}} (pesos da chance de emprestar)";
+            var w = new double[6];
+            string[] keys = ["base", "altruism", "affection", "trust", "favor", "kin"];
+            for (int i = 0; i < keys.Length; i++)
+                if (Field(acc, keys[i], $"{at}.ask.accept", -1, 1, out w[i]) is { } e5) return e5;
+            if (Field(a, "graceDays", $"{at}.ask", 1, 365, out var grace) is { } e6) return e6;
+            if (Field(a, "gratitude", $"{at}.ask", 0, 100, out var gratitude) is { } e7) return e7;
+            if (Field(a, "debt", $"{at}.ask", 0, 100, out var debt) is { } e8) return e8;
+            if (Field(a, "repaidTrust", $"{at}.ask", 0, 100, out var repaid) is { } e9) return e9;
+            if (Field(a, "lateTrust", $"{at}.ask", -100, 0, out var late) is { } e10) return e10;
+            double answer = 0;
+            if (a["answerHours"] is not null && Field(a, "answerHours", $"{at}.ask", 0.25, 72, out answer) is { } e11) return e11; // o corpo do jogador também é pedido; sem resposta no prazo, recusa
+            ask = new ShortfallAsk(minAffection, days, every, share, w[0], w[1], w[2], w[3], w[4], w[5], grace, gratitude, debt, repaid, late, answer);
+        }
+
+        rules = new ShortfallRules((int)basic, tab, ask, keep);
+        return null;
     }
 
     private static string? Run(JsonNode? node, string at, out GroceryRun? run)

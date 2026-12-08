@@ -54,12 +54,16 @@ public class ReadyMeal295Tests
         return (raw, meals);
     }
 
-    /// <summary>O bloco <c>Spoilage</c> do catálogo sem os campos <paramref name="fields"/> nos alimentos (o braço de controle).</summary>
+    /// <summary>O bloco <c>Spoilage</c> do catálogo sem os campos <paramref name="fields"/> nos alimentos (o braço de controle). #360: o básico seco do aperto (<c>share</c> 0) fica como está: o
+    /// <c>serves</c> dele não é a panela pronta, é o que o faz comida (sem ele o loader recusa o bloco <c>shortfall</c>).</summary>
     internal static Action<JsonObject> Without(params string[] fields) => root =>
     {
         var spoilage = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Spoilage"]!.DeepClone();
         foreach (var item in spoilage["items"]!.AsArray())
-            foreach (var field in fields) item!.AsObject().Remove(field);
+        {
+            if (item!["share"]?.GetValue<double>() == 0) continue;
+            foreach (var field in fields) item.AsObject().Remove(field);
+        }
         root["Spoilage"] = spoilage;
     };
 

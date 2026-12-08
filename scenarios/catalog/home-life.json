@@ -1626,6 +1626,31 @@
     "hunger:100"
    ],
    "usePoints": []
+  },
+  {
+   "id": "basic",
+   "name": "Arroz e feijão",
+   "category": "resource",
+   "resourceId": 4,
+   "variationSeed": 0,
+   "shape": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.1
+     ],
+     "offset": [
+      0,
+      0.1,
+      0
+     ],
+     "color": "e8dcc0"
+    }
+   ],
+   "effects": [
+    "hunger:100"
+   ],
+   "usePoints": []
   }
  ],
  "NeedStartJitter": {
@@ -1775,7 +1800,8 @@
  "Spoilage": {
   "items": [
    {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5},
-   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2, "serves": 1, "perEater": 1}
+   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2, "serves": 1, "perEater": 1},
+   {"resource": 4, "name": "arroz e feijão", "share": 0, "lifeHours": {"room": 4320}, "serves": 1}
   ],
   "storage": [
    {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}},
@@ -1804,9 +1830,15 @@
   "supply": [
    {"locationType": 1, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
    {"locationType": 1, "resource": 60, "keep": 40, "everyDays": 3, "unitCost": 1, "hour": 6},
-   {"locationType": 1, "resource": 47, "keep": 40, "everyDays": 7, "unitCost": 15, "hour": 6}
+   {"locationType": 1, "resource": 47, "keep": 40, "everyDays": 7, "unitCost": 15, "hour": 6},
+   {"locationType": 1, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
   ],
   "tap": {"resource": 2, "keepPerMember": 30},
+  "shortfall": {"basic": 4, "keepDays": 2,
+   "tab": {"limit": 40, "graceDays": 10},
+   "ask": {"minAffection": 15, "days": 7, "everyHours": 12, "share": 0.5,
+    "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},
+    "graceDays": 14, "gratitude": 4, "debt": 10, "repaidTrust": 5, "lateTrust": -10, "answerHours": 3}},
   "texts": {
    "goBig": "{who} saiu para a compra da semana no mercado.",
    "goTopUp": "{who} deu uma passada no mercado: acabou o fresco.",
@@ -1815,7 +1847,17 @@
    "ordered": "{who} pediu {n} de comida do mercado por telefone ({coins} moedas com a entrega).",
    "delivered": "A entrega do mercado chegou: {who} guardou as compras.",
    "broke": "{who}: {item} quebrou. O técnico vem consertar ({coins} moedas).",
-   "fixed": "{who}: {item} consertado ({coins} moedas)."
+   "fixed": "{who}: {item} consertado ({coins} moedas).",
+   "basic": "{who} levou arroz e feijão ({coins} moedas): o dinheiro não dava para a lista do fresco.",
+   "tab": "{who} levou arroz e feijão fiado na venda: {coins} moedas na caderneta (deve {owed}).",
+   "tabPaid": "{who} pagou o fiado da venda ({coins} moedas) quando a renda chegou.",
+   "lent": "{who} ligou para {lender} pedindo ajuda: {lender} emprestou {coins} moedas até a renda.",
+   "refused": "{who} ligou para {lender} pedindo ajuda, mas {lender} não pôde emprestar.",
+   "repaid": "{who} pagou a {lender} as {coins} moedas que pediu emprestado.",
+   "asked": "{who} ligou para {lender} pedindo {coins} moedas emprestadas até a renda.",
+   "noAnswer": "{who} ligou para {lender} pedindo ajuda, mas {lender} não respondeu.",
+   "lendUse": "Emprestar {coins} moedas a {who}",
+   "refuseUse": "Não emprestar a {who}"
   }
  },
  "Illness": {

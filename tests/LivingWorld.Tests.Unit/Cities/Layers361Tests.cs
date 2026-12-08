@@ -206,6 +206,33 @@ public class Layers361Tests
         Assert.Equal(1 - rules.Effects.DirtyInterview, Wardrobe.InterviewFactor(run.World, run.Rafael, Now(run)), 6); // o agasalho limpo no cabide não esconde a roupa suja de baixo
     }
 
+    [Fact]
+    public void The_neighbor_leaving_for_a_visit_on_a_cold_morning_puts_the_coat_on_at_the_door_and_without_layers_does_not()
+    {
+        foreach (var layers in new[] { true, false })
+        {
+            var run = Couple(body: false, 7, 275, layers ? null : NoLayers);
+            var world = run.World;
+            var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+            var home = world.FindHousehold(lucia.Household!.Value)!;
+            lucia.SetCurrentActionAtMs(ActionType.Idle, Now(run));
+            if (lucia.CurrentLocation != home.Location) lucia.MoveTo(home.Location, 0);
+            Wear(run, lucia, "home");
+            var ctx = new TickContext(world, world.Rng, world.Scheduler);
+            bool left = false;
+            for (int i = 0; i < 6000 && !left; i++)
+            {
+                lucia.SetSocial(45, world.CurrentDate.TotalHours);
+                run.Clock.Tick(world, 500);
+                left = Visits.TryDecide(world, ctx, lucia);
+            }
+
+            Assert.True(left, "Dona Lúcia precisa sair para a visita");
+            Assert.True(Wardrobe.ApparentAt(world, lucia.CurrentLocation) < Wardrobe.Rules(world)!.Moments.ColdBelowC, "a soleira precisa estar fria");
+            Assert.Equal(layers ? "cold" : null, lucia.Wardrobe!.OverGarment?.Kind); // #360: antes a porta a via já na soleira (fora de casa) e o agasalho ficava no armário
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)] // o corpo do jogador (Marina conduzida): o mesmo uso do guarda-roupa
