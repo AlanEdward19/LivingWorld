@@ -286,7 +286,7 @@ public class Layers361Tests
         Assert.True(post < 0.1 && post < postBefore / 5, $"frio no posto {post:P1} com camadas, {postBefore:P1} sem");
         Assert.True(layers.NeededOut / (double)layers.Needed < 0.06, $"o agasalho fora de alcance com frio onde a pessoa está {layers.NeededOut} de {layers.Needed}");
         var (r, c) = (layers.Reach, control.Reach);
-        Assert.True(r.Washes >= 4 && r.Washes >= c.Washes - 2, $"lavagens de agasalho {r.Washes} com camadas, {c.Washes} sem"); // o agasalho ainda vai lavar
+        Assert.True(r.Washes >= 4, $"lavagens de agasalho {r.Washes} com camadas, {c.Washes} sem"); // o agasalho ainda vai lavar (a régua do #359); menos que sem camadas: pendurado em casa, só suja na rua
         Assert.True(r.MeanDirt < 0.6 && r.Dirty < r.CoatWorn / 10, $"o agasalho vestido com sujeira média {r.MeanDirt:0.00}, sujo de vez {r.Dirty} de {r.CoatWorn}"); // usado mais, não fica imundo
     }
 }

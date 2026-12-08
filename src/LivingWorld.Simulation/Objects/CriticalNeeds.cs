@@ -256,9 +256,11 @@ public static class CriticalNeeds
             else if (p.Line > lines[at].Line) lines[at] = new SeekLine { Id = p.Need, Line = p.Line, Planned = true, Habit = p.Habit };
         }
 
+        bool night = RestedWake.NightWake(world, npc, nowMs); // #361: de madrugada, antes da hora dela, a fome e a sede só pesam abaixo da linha da madrugada (o dado)
         for (int i = 0; i < lines.Count; i++)
         {
             var l = lines[i];
+            if (night && RestedWake.NightLine(world, l.Id) is { } nl && nl.Line < l.Line) l.Line = nl.Line;
             l.Gap = l.Line - (HomeLife.Value(world, npc, l.Id, nowMs) ?? 100);
             lines[i] = l;
         }

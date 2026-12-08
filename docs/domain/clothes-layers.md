@@ -43,14 +43,15 @@ no livre-arbítrio (sem o bloco, uma peça por vez, como no #359):
 - **Jogador**: o uso `overUse` do guarda-roupa ("Pôr ou tirar o agasalho", 1 min) põe ou tira o agasalho (o do cesto
   se não há outro); sem camadas ele não faz nada.
 
-Medida (`Layers361Tests`, 14 d, sementes 275/11/280, acordados no mapa; sem camadas → com camadas):
-- fora de casa com frio onde está (a sensação + o abrigo do prédio) sem agasalho: 84,0/81,3/87,2% → 19,4/12,9/9,1%;
-- com frio no corpo (`chill` > 0) no posto do bairro: 30,4/19,4/23,6% → 2,1/0/0% do tempo de posto;
-- com frio onde está e o único agasalho fora de alcance: 5,4/0,2/0% → 4,5/5,6/0% (o molhado da chuva secando);
-- lavagens de agasalho 10/8/6 → 9/7/6; sujeira média vestido 0,50/0,41/0,40 → 0,40/0,31/0,41; sujo de vez 156/0/10 → 44/4/39.
+Medida (`Layers361Tests`, 14 d, sementes 275/11/280, acordados no mapa, base com o #362; sem camadas → com camadas):
+- fora de casa com frio onde está (a sensação + o abrigo do prédio) sem agasalho: 80,7/81,0/87,4% → 13,5/15,1/10,7%;
+- com frio no corpo (`chill` > 0) no posto do bairro: 30,4/18,0/23,6% → 2,1/0/0% do tempo de posto;
+- com frio onde está e o único agasalho fora de alcance: 5,0/0,2/0% → 3,8/5,0/0% (o molhado da chuva secando);
+- lavagens de agasalho 12/8/8 → 9/7/4 (pendurado em casa, só suja na rua); sujeira média vestido 0,45/0,41/0,41 →
+  0,44/0,31/0,42; sujo de vez 138/11/0 → 71/0/37 amostras (até 2% do tempo vestido).
 
 O `Coat359Tests` de 14 dias mede as regras do #359 sozinhas (sem camadas): com camadas o agasalho sai de casa e volta
-molhado mais vezes (fora de alcance bruto 5,5/3,4/1,4% → 8,6/9,7/2,8%, quase tudo em casa amena, onde não faz falta).
+molhado mais vezes (fora de alcance bruto 4,0/1,8/1,0% → 6,0/6,6/3,1%, quase tudo em casa amena, onde não faz falta).
 
 Cliente: `outfit.outer` desenha uma casca de casaco sobre o tronco (até o meio da coxa, mangas longas de perto) na cor
 do dado, com a mesma sujeira e o mesmo desbote da roupa de baixo; a ficha diz "agasalho por cima".

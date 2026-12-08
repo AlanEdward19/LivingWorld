@@ -102,7 +102,7 @@ public static class Wardrobe
         if (npc.CurrentAction == ActionType.Sleep) return m.Sleep;
         if (AtWork(world, npc, nowMs)) return WorkKind(world, npc, rules);
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= m.ShiftLeadMin * MinuteMs) return WorkKind(world, npc, rules);
-        if (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) return m.Sleep;
+        if (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || RestedWake.NightWake(world, npc, nowMs)) return m.Sleep; // #361: de pé na madrugada segue de pijama
         if (m.Cold is { } cold && !Layered(rules) && Cold(world, at ?? npc.CurrentLocation, m.ColdBelowC + (npc.Wardrobe?.WornGarment?.Kind == cold ? m.ColdMarginC : 0))) return cold; // quem já pôs o agasalho só o tira quando esquenta de fato
         if (m.Out is { } outKind && (npc.Wardrobe?.Trip is not null || Visits.Holds(world, npc) || Groceries.IsAway(world, npc))) return outKind; // a ida à loja e ao mercado (#298), a visita ao vizinho
         return m.Home;

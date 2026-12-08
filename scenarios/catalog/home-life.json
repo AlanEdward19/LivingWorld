@@ -1657,7 +1657,7 @@
      "bedroom": {"closeIfAwake": true, "closeIfMate": true, "coldBelowC": 14, "hotAboveC": 26, "shutForNoise": true},
      "front": {"start": "closed", "lockAtNight": true, "lockWhenEmpty": true, "airAboveC": 27, "checkMin": 30}}
   },
-  "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
+  "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}, "night": {"lines": {"hunger": 35, "thirst": 60, "hygiene": 20}, "maxMin": 5}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
    "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40,

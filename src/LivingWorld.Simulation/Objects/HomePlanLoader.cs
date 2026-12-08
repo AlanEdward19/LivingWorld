@@ -92,7 +92,22 @@ public static class HomePlanLoader
             if (wk["mateUpWithinMin"] is not null && (!Number(wk["mateUpWithinMin"], out mateUp) || mateUp is < 0 or > 1440)) return Fail($"{Root}.wake.mateUpWithinMin: minutos de 0 a 1440 (o cônjuge de pé só levanta quem descansou se ele se levantou há menos que isto)");
             double backToBed = 120;
             if (wk["backToBedMin"] is not null && (!Number(wk["backToBedMin"], out backToBed) || backToBed is < 0 or > 1440)) return Fail($"{Root}.wake.backToBedMin: minutos de 0 a 1440 (quem o barulho acordou ainda cansado volta à cama dentro deste tempo)");
-            wake = new PlanWake(reBed, (int)doze, inDark, (int)wshift, wtraits, (int)prep, (int)mateUp, (int)backToBed);
+            PlanNight? night = null;
+            if (wk["night"] is { } nNode)
+            {
+                if (nNode is not JsonObject nt || nt["lines"] is not JsonObject nLines || !Number(nt["maxMin"], out var nMax) || nMax is < 1 or > 60)
+                    return Fail($"{Root}.wake.night: {{lines {{necessidade: nível 0-100}}, maxMin 1-60 (o uso mais longo que a madrugada aceita)}}");
+                var lines = new Dictionary<string, double>(StringComparer.Ordinal);
+                foreach (var (key, value) in nLines)
+                {
+                    if (!knownNeed(key) || !Number(value, out var level) || level is < 0 or > 100) return Fail($"{Root}.wake.night.lines.{key}: necessidade conhecida com nível de 0 a 100");
+                    lines[key] = level;
+                }
+
+                night = new PlanNight(lines, (int)nMax);
+            }
+
+            wake = new PlanWake(reBed, (int)doze, inDark, (int)wshift, wtraits, (int)prep, (int)mateUp, (int)backToBed, night);
         }
 
         var marks = new List<PlanMark>();

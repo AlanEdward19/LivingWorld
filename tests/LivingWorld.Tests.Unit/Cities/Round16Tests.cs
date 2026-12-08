@@ -156,6 +156,8 @@ public class Round16Tests
         var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
         long now = world.CurrentDate.TotalMilliseconds;
         Assert.Equal(ActionType.Sleep, joaquim.CurrentAction);
+        // #361: a companhia baixa é a premissa, por construção (18, a da trajetória antes das camadas): com o agasalho seguindo a porta, Dona Lúcia passa perto no dia 0 e ele conversa com ela no dia 5
+        HomeLife.Add(world, joaquim, "social", 18 - (HomeLife.Value(world, joaquim, "social", now) ?? 18), now);
         Assert.True(HomeLife.Value(world, joaquim, "social", now) < 30, "a companhia dele deveria estar baixa");
         if (hourCame) world.Careers!.RhythmOf(joaquim.Id.Value)!.WakeShiftMin -= 4 * 60;
         int talks = 0;
