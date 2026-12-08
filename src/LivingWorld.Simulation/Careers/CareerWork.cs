@@ -340,7 +340,7 @@ public static class CareerWork
     {
         if (Fainting.Holds(npc)) return; // #320: caído, ou acudindo quem caiu
         if (npc.CurrentAction is ActionType.Sleep or ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work) return;
-        if (npc.ExtraNeeds is not null && ObjectUsage.HasCriticalNeed(world, npc, nowMs)) return;
+        if (npc.ExtraNeeds is not null && (ObjectUsage.HasCriticalNeed(world, npc, nowMs) || CriticalNeeds.InCare(world, npc, nowMs))) return; // #368: nem desmancha o cuidado já começado
         bool busy = npc.BodyTask is not null || npc.UseQueue is { Count: > 0 };
         if (busy && hod < level.StartHour) return;
         if (npc.BodyTask is { Action: SocialInteractions.Action }) SocialInteractions.Stop(world, ctx, npc);
@@ -398,7 +398,7 @@ public static class CareerWork
                 world.CareersChanged();
             }
 
-            if (catalog.Rules.FreeWillGoes && nowMs >= leaveMs && hod <= level.StartHour && CriticalNeeds.FreeWill(world, npc)
+            if (catalog.Rules.FreeWillGoes && nowMs >= leaveMs && hod <= level.StartHour && CriticalNeeds.FreeWill(world, npc) && !CriticalNeeds.InCare(world, npc, nowMs) // #368: a mesma regra do NPC
                 && npc.ControlledAction is null or ActionType.Idle or ActionType.Sleep && (hod >= level.StartHour || PlayerTasks.Of(world, npc) is null))
                 GoOnSite(world, npc);
         }

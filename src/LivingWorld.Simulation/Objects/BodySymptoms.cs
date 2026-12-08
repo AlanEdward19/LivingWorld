@@ -135,6 +135,7 @@ public static class BodySymptoms
         episodes.Add(new SymptomEpisode(cause.Id, ms, cause.RiseMin, cause.HoldMin, cause.FallMin, cause.Peaks));
         episodes.Sort(static (a, b) => a.StartMs != b.StartMs ? a.StartMs.CompareTo(b.StartMs) : string.CompareOrdinal(a.Cause, b.Cause));
         npc.SetSymptoms(state with { Episodes = episodes });
+        HomeLife.Kidney(world, npc, world.CurrentDate.TotalMilliseconds); // #368: o dreno que já começa entra na taxa da bexiga agora
         return true;
     }
 
@@ -180,16 +181,37 @@ public static class BodySymptoms
     }
 
     /// <summary>#322: o sintoma que drena (<c>drain</c>, a diarreia) tira da necessidade, na hora que passou, os pontos do dado vezes a intensidade de agora: a bexiga aperta (o banheiro) e a água do corpo
-    /// vai embora (a sede). Sem sintoma que drene, nada.</summary>
+    /// vai embora (a sede). Sem sintoma que drene, nada. #368: a necessidade que enche pela água do corpo (a bexiga, <c>water</c>) não perde o bloco da hora de uma vez: o dreno entra na taxa dela
+    /// (<see cref="DrainPerHour"/>, em <see cref="HomeLife.Kidney"/>) e ela cai aos poucos, cruzando as linhas de procura e de interromper a tempo (antes, de 23 a 5 na virada da hora).</summary>
     private static void Drain(WorldState world, SymptomRules rules, Npc npc, long ms)
     {
         if (npc.Symptoms is not { Episodes.Count: > 0 } || !npc.IsAlive) return;
+        var needs = HomeLife.Catalog(world);
+        bool rate = false;
         foreach (var def in rules.Defs)
         {
             if (def.Drain is not { } drain) continue;
             double level = Intensity(world, rules, npc, def.Id, ms);
             if (level <= 0) continue;
-            foreach (var (need, perHour) in drain) HomeLife.Add(world, npc, need, -perHour * level / 100.0, ms);
+            foreach (var (need, perHour) in drain)
+                if (needs?.Find(need)?.Water is null) HomeLife.Add(world, npc, need, -perHour * level / 100.0, ms);
+                else rate = true;
         }
+
+        if (!rate) return;
+        HomeLife.Kidney(world, npc, ms); // #368: a taxa da hora que começa segue a intensidade de agora
+        // a taxa subiu: o despertar marcado com a taxa de antes (o crítico de quem dorme, a linha de interromper) chegaria tarde; vem para o novo cruzamento
+        if (world.FineTime && HomeLife.NextWakeMs(world, npc, ms) is var at && at > ms && at != long.MaxValue && (world.PendingWakeMsOf(npc.Id.Value) is not { } pending || at < pending))
+            world.ReplaceNpcWakeAtMs(npc.Id.Value, at);
+    }
+
+    /// <summary>#368: o quanto os sintomas que drenam tiram por hora, agora, da necessidade <paramref name="needId"/> (o dado vezes a intensidade); 0 sem episódio.</summary>
+    internal static double DrainPerHour(WorldState world, Npc npc, string needId, long ms)
+    {
+        if (npc.Symptoms is not { Episodes.Count: > 0 } || !npc.IsAlive || RulesOf(world) is not { } rules) return 0;
+        double sum = 0;
+        foreach (var def in rules.Defs)
+            if (def.Drain is { } drain && drain.TryGetValue(needId, out var perHour) && Intensity(world, rules, npc, def.Id, ms) is > 0 and var level) sum += perHour * level / 100.0;
+        return sum;
     }
 }

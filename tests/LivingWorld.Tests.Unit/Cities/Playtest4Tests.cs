@@ -336,7 +336,7 @@ public class Playtest4Tests
     }
 
     [Fact]
-    public void The_body_away_at_work_is_not_cared_for_at_home_by_the_free_will()
+    public void The_body_away_at_work_is_not_cared_for_at_home_by_the_free_will_but_at_the_place_it_is()
     {
         var (world, clock, service, marina, rafael) = Playing(startHour: 7);
         Assert.True(service.Switch(world, rafael.Id, "alan").IsSuccess);
@@ -347,8 +347,10 @@ public class Playtest4Tests
         for (int i = 0; i < 800; i++) clock.Tick(world, Fine);
 
         Assert.True(CareerWork.IsAway(world, rafael));
-        Assert.DoesNotContain(world.Careers!.Notices, n => n.Kind == "need-auto" && n.Npc == rafael.Id.Value);
+        // #368: no turno ele usa o banheiro do lugar onde está (`interrupt.away`), nunca o vaso de casa: o único cuidado é o de fora e o corpo segue sem uso da casa
+        Assert.All(world.Careers!.Notices.Where(n => n.Kind == "need-auto" && n.Npc == rafael.Id.Value), n => Assert.Contains("pediu licença (o que fazia fora)", n.Text));
         Assert.Null(rafael.BodyTask);
+        Assert.True(HomeLife.Value(world, rafael, "bladder", Now(world)) > 12, "o banheiro do posto atendeu a bexiga a zero");
         Assert.NotNull(marina);
     }
 }

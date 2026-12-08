@@ -1857,11 +1857,12 @@
   "said": {"care": "{who} cuidou de si: {use}.", "careBeforeBed": "{who} cuidou de si antes de deitar: {use}."},
   "goalTexts": {"hunger": {"mild": "Você está com fome", "critical": "Você está faminto"}, "thirst": {"mild": "Você está com sede", "critical": "Você está desidratado"}, "sleep": {"mild": "Você está cansado", "critical": "Você está exausto"}, "social": {"mild": "Você está sozinho", "critical": "Você está sozinho há muito tempo"}},
   "interrupt": {
-   "below": {"bladder": 12, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},
+   "below": {"bladder": 25, "hygiene": 8, "hunger": 10, "thirst": 10, "sleep": 8},
    "actions": ["Eat", "Travel", "Socialize"],
    "tasks": ["use", "social", "go"],
    "serves": {"Eat": ["hunger", "thirst"], "Socialize": ["social"], "use:cook": ["hunger", "thirst"], "Travel:Sleep": ["sleep"], "Travel:Eat": ["hunger", "thirst"]},
-   "labels": {"Eat": "a refeição", "Travel": "a caminhada", "Socialize": "a conversa"},
+   "labels": {"Eat": "a refeição", "Travel": "a caminhada", "Socialize": "a conversa", "Visit": "a visita", "Away": "o que fazia fora"},
+   "away": {"bladder": "toilet"},
    "resume": true,
    "backToSleep": true
   },
