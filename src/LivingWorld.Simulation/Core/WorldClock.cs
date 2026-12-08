@@ -40,6 +40,14 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
     {
         if (!WorldMillis.IsValidTickDelta(deltaMs))
             throw new ArgumentOutOfRangeException(nameof(deltaMs), deltaMs, "Δ precisa dividir a hora (1 a 3.600.000 ms)");
+        // #365: o tick inteiro lê um estado só da observação; o escopo que a API grava no meio dele vale no próximo
+        world.ObservationRegistry.PinForTick();
+        try { TickCore(world, deltaMs); }
+        finally { world.ObservationRegistry.UnpinTick(); }
+    }
+
+    private void TickCore(WorldState world, int deltaMs)
+    {
         int intoHour = world.CurrentDate.MillisecondOfHour;
         world.TickDeltaMs = deltaMs;
         if (world.OpeningPassMs is { } opening) // #290: a hora em que o mundo começa também tem a sua passada (antes a primeira era a da hora seguinte)
