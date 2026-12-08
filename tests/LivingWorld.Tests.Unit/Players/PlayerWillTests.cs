@@ -85,6 +85,7 @@ public class PlayerWillTests
         Assert.True(PossessionContest.Resistance(w, npc, w.CurrentDate.TotalHours) < before);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void A_strong_will_prevents_the_entry_and_a_middle_one_expels_while_a_weak_one_does_neither_in_at_least_18_of_20_seeds()
     {
