@@ -50,7 +50,8 @@ O custo é o preço do mercado mais barato no momento do lote.
 - Avisos no livro da casa: `food-threw`, `food-ateAnyway`, `food-sick`, `vomited`, `vomited-work`, `vomited-street`, `vomited-visit`.
 - O uso `vomit` declara a pose `vomit` (recuo `eat`), o lugar à frente do assento (`slot` [0, 0,4]) e o giro (`facing` 180): o motor
   põe o corpo de joelhos diante do vaso, de frente para ele, igual para o jogador (`BusyView`) e o NPC (ocupante); o cliente só desenha.
-- Na rua o corpo vira `BusyView` `use` `retch`, estado `retching` (vomita ali mesmo e volta para casa).
+- Na rua o corpo vira `BusyView` `use` `retch`, estado `retching` (vomita ali mesmo e volta para casa); quem o vê de fora o lê
+  no observável (`body`) e o cliente o desenha curvado, mãos nos joelhos ([use-animations](use-animations.md)).
 - O cliente desenha (`render/home_food_marks.gd`, pela ficha de quem mora na casa aberta): o prato amarelado na mesa com
   `passing`, esverdeado e com moscas com `spoiled`; o saco de lixo ao lado da pia por um dia de mundo após `food-threw`; a
   geladeira com o LED apagado e a poça do degelo quando `storage` é `room` numa casa com geladeira.

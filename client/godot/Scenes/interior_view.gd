@@ -1353,6 +1353,8 @@ func _apply_thought(actor: Node3D, occupant: Dictionary) -> void:
 	if not actor.has_method("set_thought"):
 		return
 	var text := String(occupant.get("thought", "")) if occupant.get("thought") != null else ""
+	if text == "" and occupant.get("body") is Dictionary and occupant.body.get("label") != null: # #320/#322: caído, acudindo, vomitando: o rótulo do motor
+		text = String(occupant.body.label)
 	if text == "" and occupant.get("action") != null and _labels != null and int(occupant.action) != IDLE_ACTION:
 		text = _labels.label_for(int(occupant.action))
 	var mood: Variant = occupant.get("mood")
@@ -1441,7 +1443,7 @@ func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: D
 	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id)}
 
 
-## #320: o estado do corpo que o motor serve (`body`: {state: fainted|aiding, label, pose: fallen|kneel, with}); {} sem estado ou com pose
+## #320: o estado do corpo que o motor serve (`body`: {state: fainted|aiding|retching, label, pose: fallen|kneel|retch, with}); {} sem estado ou com pose
 ## que o cliente não desenha (cai na pose da ação).
 func _body_of(occupant: Dictionary) -> Dictionary:
 	var body: Variant = occupant.get("body")

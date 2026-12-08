@@ -16,11 +16,12 @@ const KNEEL := "kneel"
 const SLEEP_ACTION := 1 ## ActionType.Sleep: quem dorme sentado (cochilo do sofá, #314) cochila em vez de recostar acordado
 const SEAT_M := 0.45 ## altura do assento da casa (cadeira, sofá, poltrona, pufe, vaso e a cadeira da mesa do computador), em metros
 const BLEND_RATE := 7.0 ## 1/s: as mãos entram no alvo do uso em ~0,4 s (sem estalo ao chegar e ao levantar)
-const BODY_TASKS := ["faint", "aid"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo)
+const BODY_TASKS := ["faint", "aid", "retch"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
 const FALLEN_Y := 0.12 ## altura do eixo do corpo caído no chão (unidades do boneco): as costas encostam no piso, sem colchão
 const FALLEN_CHEST := Vector3(0.0, 0.2, -0.12) ## o peito de quem caiu no referencial dele (unidades do boneco): onde quem acode põe as mãos
 const KNEEL_HIP := 0.23 ## quadril de quem está ajoelhado: o joelho no chão e a coxa quase em pé
 const KNEEL_REACH := 0.42 ## quem acode fica a esta distância (unidades do boneco) do peito de quem caiu, de frente para ele
+const RETCH_KNEE := Vector3(0.13, 0.18, 0.14) ## #322: onde as mãos de quem vomita na rua se apoiam (sobre o joelho dobrado, referencial do ator; x espelha)
 
 ## nome da pose -> corpo. `builtin`: a pose base de sempre (npc_actor desenha); `recline` (rad) recosta (negativo inclina à frente);
 ## `asleep` fecha os olhos e mostra o "z"; `forward_m`/`turn` levam o corpo para dentro da peça (banheira) a partir do lugar do uso.
@@ -49,6 +50,7 @@ const MOTIONS := {
 	"kneel": {"base": KNEEL, "recline": -0.8}, # #320: ajoelhado ao lado de quem caiu, inclinado sobre ele
 	"dress": {"base": STAND, "recline": -0.04}, # #316: trocando de roupa diante do guarda-roupa
 	"vomit": {"base": KNEEL, "recline": -0.95}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado (o lugar e o giro são do dado do uso)
+	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
 }
 
 
@@ -93,7 +95,7 @@ static func resolve(declared: String, fallback: String, action: int, known: Arra
 
 
 ## A animação do corpo do jogador pela tarefa do motor (`use:<pose>` de body_busy); "" sem animação própria (andando até a peça, ação sem uso).
-## #320: desmaiado e acudindo (`faint`, `aid`) não são uso de móvel: a pose vem da tarefa (`pose`).
+## #320: desmaiado e acudindo (`faint`, `aid`) não são uso de móvel: a pose vem da tarefa (`pose`); #322: vomitando na rua (`retch`) também.
 static func for_kind(kind: String, pose: String = "") -> String:
 	if kind in BODY_TASKS:
 		return pose if drawn_here(pose) else ""
@@ -130,6 +132,8 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_tub(a, spec)
 		_:
 			_lean(a, float(spec.get("recline", 0.0)), rig_on)
+			if rig_on: # de perto o IK das pernas dobra os joelhos sob o quadril que desce; longe (perna inteira) só a inclinação
+				a._body.position.y -= float(spec.get("crouch", 0.0))
 	var hip: float = Pose.HIP_Y + a._body.position.y
 	match name:
 		"cuddle": # deitados juntos, acordados: um braço por cima do peito, a cabeça virada para o lado
@@ -227,6 +231,12 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 1, Vector3(0.15, 0.46, 0.36), rig_on, w)
 			a._head.rotation.x = 0.5 + 0.22 * heave
 			a._body.rotation.x += 0.08 * heave
+		"retch": # #322: na rua, em pé onde parou: curvado, as mãos apoiadas nos joelhos, a cabeça baixa dando trancos
+			var heave := maxf(0.0, sin(t * 3.4)) * maxf(0.0, sin(t * 0.9 + 0.6))
+			_hand(a, 0, Vector3(-RETCH_KNEE.x, RETCH_KNEE.y, RETCH_KNEE.z), rig_on, w)
+			_hand(a, 1, RETCH_KNEE, rig_on, w)
+			a._head.rotation.x = 0.15 + 0.25 * heave
+			a._body.rotation.x += 0.1 * heave
 		"switch": # estica a mão até o interruptor da luminária e aperta
 			var press := 0.5 + 0.5 * sin(t * 3.2)
 			_hand(a, 1, _at(a, 0.1, 0.8, 0.36) + Vector3(0, 0, 0.02 * press), rig_on, w)
