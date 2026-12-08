@@ -33,6 +33,9 @@ public static class HomeLife
                 npc.SetExtraNeed(def.Id, new LazyNeed(start, ms, rate));
             }
 
+        Kidney(world, npc, ms); // #301: a bexiga parte na taxa da hidratação de agora
+        Wardrobe.Seed(world, npc); // #316: o guarda-roupa de partida
+
         // #279 (P2.9): o nível de partida segue a hora do dia (quem acorda às 7 passou a noite sem comer), antes da variação por pessoa
         if (first && catalog.StartCurve is { } curves)
             foreach (var (id, curve) in curves.OrderBy(kv => kv.Key, StringComparer.Ordinal))
@@ -76,11 +79,35 @@ public static class HomeLife
     {
         if (def.Variation is not { } v) return (def.Start, def.DecayPerHour);
         double start = Math.Clamp(def.Start + (world.Rng.OneShot($"need-start-{npc.Id.Value}-{def.Id}").NextDouble() - 0.5) * 2 * v.Jitter, 0, 100);
+        return (start, def.DecayPerHour * TraitFactor(npc, def));
+    }
+
+    /// <summary>#316: a taxa de queda da necessidade para esta pessoa, sem nada por cima (o dado com a personalidade): a roupa suja a multiplica.</summary>
+    internal static double BaseRate(Npc npc, NeedDef def) => def.DecayPerHour * TraitFactor(npc, def);
+
+    /// <summary>#261: o fator da personalidade na taxa de queda (<see cref="NeedVariation"/>), 0,5 a 1,5; 1 sem o bloco. Conta pura do momento.</summary>
+    private static double TraitFactor(Npc npc, NeedDef def)
+    {
+        if (def.Variation?.Traits is not { } traits) return 1;
         double factor = 1;
-        if (v.Traits is { } traits)
-            foreach (var (name, weight) in traits.OrderBy(kv => kv.Key, StringComparer.Ordinal))
-                factor += weight * (SocialInteractions.Trait(npc.Personality, name) - 50) / 50.0;
-        return (start, def.DecayPerHour * Math.Clamp(factor, 0.5, 1.5));
+        foreach (var (name, weight) in traits.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            factor += weight * (SocialInteractions.Trait(npc.Personality, name) - 50) / 50.0;
+        return Math.Clamp(factor, 0.5, 1.5);
+    }
+
+    /// <summary>#301: refaz a taxa da necessidade que enche com a água do corpo (<see cref="NeedWater"/>: a bexiga) pela hidratação de agora e pelo sono. Chamado quando a água entra (a sede sobe), ao deitar e
+    /// levantar e de hora em hora (<see cref="Hourly"/>): a taxa segue a sede de perto, sem estado novo além da própria necessidade. Sem bloco <c>water</c> no dado, nada muda.</summary>
+    public static void Kidney(WorldState world, Npc npc, long ms)
+    {
+        if (npc.ExtraNeeds is not { } extra || Catalog(world) is not { HasWater: true } catalog) return;
+        bool asleep = npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep && npc.SleepNeed.DecayRatePerHour < 0;
+        foreach (var def in catalog.Needs)
+        {
+            if (def.Water is not { } water || !extra.TryGetValue(def.Id, out var need)) continue;
+            double hydration = Math.Clamp(Value(world, npc, water.From, ms) ?? 100, 0, 100) / 100.0;
+            double rate = def.DecayPerHour * TraitFactor(npc, def) * (water.DryShare + (1 - water.DryShare) * hydration) * (asleep ? water.SleepFactor : 1);
+            if (Math.Abs(rate - need.DecayRatePerHour) > 1e-9) npc.SetExtraNeed(def.Id, need.WithDecayRateAtMs(rate, ms));
+        }
     }
 
     /// <summary>O nível (0–100) de uma necessidade, de sempre ou do catálogo, em <paramref name="ms"/>; nulo se o id não existe.</summary>
@@ -96,10 +123,17 @@ public static class HomeLife
     {
         if (Value(world, npc, id, ms) is not { } now) return;
         double next = Math.Clamp(now + delta, 0, 100);
-        if (NeedIds.IsBuiltin(id)) { npc.SetBuiltinNeedAtMs(id, next, ms); return; }
+        if (NeedIds.IsBuiltin(id))
+        {
+            npc.SetBuiltinNeedAtMs(id, next, ms);
+            if (delta > 0) Kidney(world, npc, ms); // #301: a água que entra (a sede sobe) apressa a bexiga
+            return;
+        }
+
         var def = Catalog(world)!.Find(id)!;
         var need = npc.ExtraNeeds is { } extra && extra.TryGetValue(id, out var own) ? own : new LazyNeed(def.Start, ms, def.DecayPerHour);
         npc.SetExtraNeed(id, need.WithValueAtMs(next, ms));
+        if (delta > 0) Kidney(world, npc, ms); // #301: o vaso (e o resto do catálogo) também refresca a taxa: quem levantou da cama por outro caminho entra no ritmo de vigília
     }
 
     /// <summary>As necessidades do catálogo da pessoa agora (ordem do cenário); vazio sem catálogo.</summary>
@@ -189,6 +223,8 @@ public static class HomeLife
     public static void Hourly(WorldState world, Npc npc, long nowMs)
     {
         if (npc.ExtraNeeds is null || Catalog(world) is not { } catalog) return;
+        Kidney(world, npc, nowMs); // #301: a hidratação caiu um pouco nesta hora (e quem deitou ou levantou por outro caminho entra no fator do sono)
+        Wardrobe.Sweat(world, npc, nowMs); // #316: a roupa vestida que sujou apressa a higiene
         foreach (var def in catalog.Needs)
         {
             if (def.Effects is not { } effects) continue;
@@ -249,6 +285,6 @@ public static class HomeLife
                 if (effect.Target == NeedEffectTargets.Bond && v < effect.Below) sum += effect.PerHour;
         }
 
-        return sum;
+        return sum + Wardrobe.BondPenalty(world, npc, nowMs); // #316: a roupa suja ou surrada também pesa na conversa
     }
 }

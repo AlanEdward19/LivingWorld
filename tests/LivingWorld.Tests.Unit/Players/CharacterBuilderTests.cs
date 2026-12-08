@@ -133,6 +133,7 @@ public class CharacterBuilderTests
         Assert.Contains(arm.Sink.DrainAll(), e => e.Kind == WorldEventKind.CharacterJoinedFamily);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void A_sibling_shares_the_parents_and_the_house_and_needs_parents_on_record()
     {

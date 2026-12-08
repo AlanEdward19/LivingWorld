@@ -18,7 +18,7 @@ const EPS := 0.004
 ## Os descritores reais do cenário (home-life e home-build), com modelo.
 func _catalog() -> Array:
 	var out: Array = []
-	for name in ["home-life", "home-build"]:
+	for name in ["home-life", "home-build", "clothes"]: # #316: o guarda-roupa e a máquina de lavar
 		var file := FileAccess.open("res://../../scenarios/catalog/%s.json" % name, FileAccess.READ)
 		if file == null:
 			failures.append("catálogo %s não encontrado" % name)
@@ -209,7 +209,9 @@ func test_the_house_draws_the_two_cell_bed_centered_on_its_footprint_and_the_sle
 	# origem (1,1) no giro 90: a pegada 1×2 vai para o leste, então o centro fica meia célula a leste do centro da origem
 	check(absf(node.position.x - 12.0) < 0.01 and absf(node.position.z - 11.5) < 0.01, "o modelo fica centrado na pegada: %s" % str(node.position))
 	var actor: Node3D = view.occupant_nodes[7]
-	check(absf(actor.position.x - 12.0) < 0.01 and absf(actor.position.z - 11.5) < 0.01, "o corpo deita no meio da cama: %s" % str(actor.position))
+	# #315: sem `usingUse`, o cliente acha o uso de dormir do catálogo (slot [0, -0.42] m): no meio da largura, e ao comprido no lugar do uso
+	# (a cabeça no travesseiro e os pés antes do pé da cama) — no giro 90 o fundo da peça (-z local) vai para o oeste.
+	check(absf(actor.position.x - (12.0 - Grid.units(0.42))) < 0.01 and absf(actor.position.z - 11.5) < 0.01, "o corpo deita no meio da cama, no lugar do uso de dormir: %s" % str(actor.position))
 	var point: Dictionary = view.object_points[0]
 	check(absf(point.position.x - 12.0) < 0.01, "o ponto de clique também fica no meio da pegada")
 	view.free()

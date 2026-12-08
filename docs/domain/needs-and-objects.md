@@ -18,9 +18,10 @@ taxa e limites, objeto com usos, ação que dura, fila); o que cada coisa é vem
   id (`hunger`, `thirst`, `sleep`, `social`); a ficha traz o nível de todas pelo mesmo instante em ms (`NpcInspectionDto.CatalogNeeds`, `NeedHint`).
 
 ## Objetos (`uses` no descritor)
-`{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], produces?:[{resource, quantity}], toggle?, pose?, poseFallback?, slot?:[x,z], facing?, action?, untilFull?, occupies?}`
+`{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], produces?:[{resource, quantity}], toggle?, pose?, poseFallback?, slot?:[x,z], facing?, action?, untilFull?, occupies?, sleeps?}`
 e `rooms?:[tipo]` no objeto (o chuveiro no banheiro). Pose nova é só um nome: sem animação própria o cliente usa `poseFallback` (o rig não muda).
 `action` delega à ação do motor (dormir): o corpo chega ao lugar e `PlayerCommands.Act` assume. `untilFull` encerra quando a necessidade enche.
+**Onde se dorme** (#314, AD-260, `SleepPlace`): quem o motor põe para dormir em casa deita na peça de dormir, não na célula do último uso: a cama com lugar (`sleeps`: a de casal leva 2; sem o campo, o uso com `action` dormir leva 1), senão a peça de cochilar (`sleeps` no sofá e na poltrona). Quem o sono abaixo de `NeedCritical.below.sleep` pega sentado nela fica (o cliente recebe `usingObject`/`usingUse` do assento: sentado). A ocupação horária e a mobília que muda (`HomeCommands.Apply`) reacomodam.
 
 ## Usar um objeto (`ObjectUsage`)
 1. **Valida**: peça com lugar na planta, mesmo andar, livre (`occupies`), despensa tem o que gasta. Recusa é 409 e o mundo não muda.
@@ -61,7 +62,7 @@ junto de `Needs`) varia só o nível de partida das necessidades de sempre. `see
 mais fortes pelo sorteio semeado; procurando (sem urgência) nunca escolhe uso que gasta da despensa. O rótulo de minutos da oferta é `ObjectUsage.PlannedMinutes` (o que o uso leva agora com `untilFull`).
 ## #269: o ritmo do dia (AD-238)
 O ritmo das necessidades é dado do cenário, não do código: `HungerDecayPerHour`, `SleepDecayPerHour` e `MealTimeDeficit` (o déficit de fome em que se vai comer; 0 = o padrão 65 do motor) no período, e `decayPerHour` de bexiga e higiene em `home-life.json`.
-No sandbox: fome pede comida a cada ~5 h, o sono vira urgente depois de ~17 h acordado, bexiga procura o vaso em ~11 h. `NeedCritical` cobre todas (sono 12, higiene 14). O turno do trabalho devolve necessidades pelos `awayEffects` do cargo (almoço, pausa do banheiro).
+No sandbox: fome pede comida a cada ~5 h, o sono vira urgente depois de ~17 h acordado, a bexiga enche pela água do corpo (#301, AD-261: `Needs[].water {from, dryShare, sleepFactor}`, a taxa segue a hidratação de `from` e cai a `sleepFactor` dormindo, `HomeLife.Kidney`; beber apressa na hora) e leva ao vaso 4 a 7 vezes por dia. `NeedCritical` cobre todas (sono 12, higiene 14). O turno do trabalho devolve necessidades pelos `awayEffects` do cargo (almoço, pausa do banheiro).
 Quem ninguém conduz nunca herda `ControlledAction` (só o corpo do jogador): o parceiro dorme na cama à noite, come e volta ao trabalho sozinho. `ContinuityBonus` 25 mantém quem dorme dormindo.
 ## #270: autonomia no ritmo certo e sono gradual (AD-240)
 `NeedCritical` (dado, `home-life.json`) ganha `queueMax` (necessidades críticas atendidas em fila num só despertar, o sono por último), `bedtime {fromHour,toHour,sleepBelow}` (o corpo livre e sem ordem vai à cama pela hora da noite, sem esperar o crítico; `NextCheckMs` acorda na hora de deitar) e
@@ -71,7 +72,7 @@ fica **negativa** (sobe aos poucos, `Npc.SwitchSleepRate` guarda a de queda e a 
 ## Playtest 7: a noite inteira e o corpo livre que procura antes (AD-241)
 `SleepRecoverPerHour` do sandbox caiu de 35 para **9** (queda 4/h acordado: ~16 h de dia = 64 pontos; 64 / 9 ≈ 7 h de sono): a cama boa não encurta mais a noite (`ObjectUse.DurationHours/Ms` de Sleep ignoram o bônus quando o sono recupera dormindo) e a ação termina **descansada**
 (`ObjectUse.Rested`: o sono chegou ao teto do lugar de descanso, só para quem se deitou cansado) ou na hora que a rotina manda; `Sleep` em `MaxDurationHours` é 10 h. A rotina não recomeça o sono de quem já descansou, a ceia e o apagar das luzes não levantam quem já dorme. `NeedCritical.seek` (dado, `home-life.json`):
-os níveis em que o corpo livre procura atender fome (45), sede (40), bexiga (40) e higiene (50) **antes** do crítico, como o parceiro faz por `SeekBelow`; `NextCheckMs` acorda no cruzamento.
+os níveis em que o corpo livre procura atender fome (45), sede (88: um copo na pia ao longo do dia, #300; nenhuma refeição é escolhida por sede), bexiga (40) e higiene (50) **antes** do crítico, como o parceiro faz por `SeekBelow`; `NextCheckMs` acorda no cruzamento (dormindo, só a linha crítica acorda, #301). Na hora de deitar, `bedtime.before` (bexiga 65) vale também para quem andou pela rua (em casa = dentro do prédio) e, com o vaso ocupado pelo cônjuge, a pessoa espera a vez em vez de deitar com a bexiga baixa (#301).
 
 ## Rodada 8: a noite e a casa (AD-242, #271)
 `NeedCritical.bedtime.before` (dado, `{necessidade: nível}`, `home-life.json`: bexiga 65, higiene 60): antes de deitar, quem está abaixo do nível passa por ela primeiro (o vaso, o banho), na fila e com o sono por último: o corpo livre (`CriticalNeeds.OnWake`) e o parceiro (`ObjectUsage.TryCare`, que trocou a margem fixa de 25 pelo dado).
@@ -91,9 +92,9 @@ Com corpo conduzido o passo acelerado (pulo, admin `step`/`advance`, "parado") n
 ## Rodada 12: o casal vive sozinho (AD-247, #275)
 Mesmo caminho para o parceiro e o corpo livre: `CriticalNeeds.FreeWill` vale sempre para quem ninguém conduz e `OnWake` (crítico, o que procura abaixo de `seek`, a conta, a fila) roda para ele em casa quando a decisão é à toa, comer ou dormir; só o livro de avisos e a cama por uso ficam com o corpo do jogador (o parceiro deita pela rotina). `HomeLife.NextWakeMs` acorda os dois no cruzamento. Dormindo, só acorda pelo que o dado de `seek` lista (bexiga, fome, sede, higiene); diversão e companhia esperam. Na hora de deitar (`bedtime`) quem está cansado não puxa conversa (`ShouldBeInBed`) nem serve diversão antes da cama.
 Passo do admin sem jogador: `SimulationHost.Plan` subdivide a hora (`Players.Time.AcceleratedStepMs`) também em mundo com `HomeLife.Catalog` (casa com vida), sem corpo; o mundo sem casa com vida segue de 1 h (custo por NPC-tick igual).
-Cama premium: `ObjectUse.NightFloorMs` fixa a noite na taxa-base (7,2 h); o extra da cama paga o momento `good-bed` (`MomentTrigger.MinBed`).
+Cama premium: `ObjectUse.NightFloorMs` fixa a noite na taxa-base (7,2 h); o extra da cama paga o momento `good-bed` (`MomentTrigger.MinBed`). **Curva da noite** (#288, AD-262): `SleepNightHours` (período, pares `[pontos que faltam, horas]`, crescentes, de `[0,0]`) dá as horas da noite; a taxa ao deitar é o que falta ÷ essas horas (sandbox: 50 pontos = 7,5 h, 100 = 9,5 h; a taxa linear dava 5,6 h e 11 h). `NightFloorMs`, `BedLine`, `NextBedCheckMs` e `PlannedMinutes` leem a mesma curva; sem ela, `SleepRecoverPerHour` linear.
 
-Playtest 11 (#275): `NeedCritical.leisure` (dado: `fun` e `social` a 30): o corpo conduzido com livre-arbítrio, à toa e fora da hora de deitar, procura diversão e companhia antes do fundo do poço (no salto de admin o conduzido ficava a 2% de companhia); não acorda a noite (fora de `seek`). O uso que o corpo está fazendo numa peça não volta como oferta (a "Fila" repetia o banho em curso).
+Playtest 11 (#275): `NeedCritical.leisure` (dado: `fun` e `social` a 30): o corpo conduzido com livre-arbítrio, à toa e fora da hora de deitar, procura diversão e companhia antes do fundo do poço (no salto de admin o conduzido ficava a 2% de companhia); não acorda a noite (fora de `seek`); quem já dorme também não troca a cama pela companhia antes de descansar (`RestedWake.ReBedLevel`; #336: quem mora só saía da cama de 10 em 10 min). O uso que o corpo está fazendo numa peça não volta como oferta (a "Fila" repetia o banho em curso).
 
 ## Rodada 13 (AD-249, #277)
 O plano do dia (hábitos de refeição por pessoa, antecipação do turno, compra com motivo): [day-plan.md](day-plan.md). Bloco `DayPlan` (fora de `NeedCritical`); a ceia é `bedtime.before.hunger`.

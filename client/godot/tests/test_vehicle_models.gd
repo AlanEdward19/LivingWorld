@@ -100,3 +100,23 @@ func test_the_layer_builds_the_scenario_car_once_and_settles_its_heading_when_pa
 	layer.apply({"haul": {"couriers": [], "car": data.merged({"driving": false, "driver": 0, "color": "334455"}, true), "parcels": []}})
 	check(layer.car != first, "outra cor do motor refaz o carro")
 	holder.queue_free()
+
+
+## #306 (pendência da #276): ANDANDO, o giro do carro é o rumo que o motor diz (`course`, o do corpo ao volante), não o do movimento desenhado;
+## sem `course` (parado no meio do caminho) o carro fica como está.
+func test_a_moving_car_turns_to_the_course_the_engine_says_not_to_its_own_drawn_motion() -> void:
+	var data := _car()
+	eq(VehicleModels.course_from_engine(data, 0.4), 0.4, "sem rumo do motor o cliente não inventa")
+	eq(VehicleModels.course_from_engine(data.merged({"course": {"x": 0, "y": 0}}), 0.4), 0.4, "rumo nulo: fica como está")
+	check(absf(wrapf(VehicleModels.course_from_engine(data.merged({"course": {"x": -1000, "y": 0}}), 0.0) - PI, -PI, PI)) < 0.001, "o motor diz -x: meia volta")
+	var layer := Layer.new()
+	var holder := Node3D.new()
+	tree.root.add_child(holder)
+	holder.add_child(layer)
+	var haul := {"couriers": [], "car": data.merged({"driving": true, "driver": 7, "course": {"x": 0, "y": -1000}}), "parcels": [], "homeFront": {"x": 8, "y": 11}}
+	layer.apply({"haul": haul})
+	layer.car.set_meta("driving", true)
+	layer.car.set_meta("target", Vector2(30, 12.5)) # o desenho iria para +x (giro 0); o motor diz -y (giro +90 graus)
+	layer._step_car()
+	check(layer.car.has_meta("course") and absf(float(layer.car.get_meta("course")) - PI / 2.0) < 0.001, "andando, o rumo pedido é o do motor, não o do movimento")
+	holder.queue_free()

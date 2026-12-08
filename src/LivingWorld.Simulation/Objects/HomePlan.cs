@@ -117,6 +117,10 @@ public static class HomePlan
     /// <summary>O dia do calendário em que a janela abre: a chave de "já almocei hoje" (e a que o cônjuge compara para comer junto).</summary>
     public static long WindowDay(WorldState world, (long From, long To) window) => window.From / DayMs(world);
 
+    /// <summary>A janela de hoje do hábito <paramref name="habitId"/> para a pessoa (para os testes); nula sem plano ou sem o hábito.</summary>
+    internal static (long From, long To)? WindowOf(WorldState world, Npc npc, string habitId, long nowMs) =>
+        Of(world) is { } plan && plan.Habits.FirstOrDefault(h => h.Id == habitId) is { } habit ? Windows(world, npc, plan, nowMs)[HabitIndex(plan, habit)] : null;
+
     private static int HabitIndex(NeedPlan plan, PlanHabit habit)
     {
         for (int i = 0; i < plan.Habits.Count; i++)
@@ -140,8 +144,12 @@ public static class HomePlan
     /// refeição: o cônjuge o vê para comer junto). É chamado no ponto onde a necessidade é de fato servida (o uso que sobe o nível, a refeição do mundo, a pausa do turno), não onde o cuidado é enfileirado. Estado do livro (alimenta a decisão), não memória.</summary>
     public static void NoteServed(WorldState world, Npc npc, string need, long nowMs)
     {
-        if (npc.ExtraNeeds is null || Of(world) is not { } plan) return;
-        if (plan.Habits.Count == 0) return;
+        if (npc.ExtraNeeds is null) return;
+        // #319: comer (a refeição ou o lanche da casa, a pausa do turno) cumpre o plano de comer do motor: quem jantou não segue "querendo comer" por dias (o plano aberto barrava o destino do passeio,
+        // a atenção e o despertar). Só o de comer: a ida às compras (Buy) não se cumpre à mesa
+        if (need == ObjectEffectTargets.Hunger && npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Eat) npc.CompleteIntent();
+        if (Of(world) is not { } plan) return;
+        if (plan.Habits.Count == 0 || RestedWake.NightWake(world, npc, nowMs)) return; // #361: o lanche da madrugada não é o café da manhã (o hábito fica para o acordar de verdade)
         var windows = Windows(world, npc, plan, nowMs);
         for (int hi = 0; hi < plan.Habits.Count; hi++)
         {
@@ -150,13 +158,18 @@ public static class HomePlan
             long day = WindowDay(world, windows[hi]);
             if (habit.Need != need || DoneOn(world, npc.Id.Value, habit.Id, day)) continue;
             long opens = OpenFrom(world, npc, plan, habit, from, day, nowMs);
-            if (nowMs < opens || nowMs >= to) continue;
+            if (nowMs >= to || nowMs < opens && !EatsBeforeLeaving(world, npc, plan, from, nowMs)) continue;
             world.CareersLedger().MarkHabitDone(npc.Id.Value, habit.Id, day, nowMs);
             if (Rhythm.Rules(world) is { } rhythm) LearnMeal(world, npc, habit, nowMs - from, rhythm); // o hábito segue o que a pessoa de fato faz (vale desde o próximo acordar)
             world.CareersChanged();
             if (habit.Together > 0 && npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household) LivingWorld.Simulation.Players.PlayerCommands.WakeNow(world, mate); // #279 (P2.8): o cônjuge vê que a mesa está posta: acorda para se juntar, não só na próxima olhada
         }
     }
+
+    /// <summary>#288: quem come antes da janela abrir porque sai para o turno antes dela fechar (a antecipação, <c>anticipate.leadMin</c> antes da saída) fez a refeição dessa janela: o lanche das 05:50 de quem acordou às 05:35 e
+    /// sai às 07:00 é o café da manhã dela (antes ficava "sem café", e a janela das 05:55 abria com a fome já cheia).</summary>
+    private static bool EatsBeforeLeaving(WorldState world, Npc npc, NeedPlan plan, long from, long nowMs) =>
+        plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && from < next.Leave;
 
     /// <summary>#281: a hora em que a pessoa de fato comeu, em relação ao começo da janela dela, move o hábito dela um pouco (média móvel, limitada): quem sempre almoça mais tarde passa a ter a janela mais tarde. Fica pendente até o próximo acordar.</summary>
     private static void LearnMeal(WorldState world, Npc npc, PlanHabit habit, long lateMs, PlanRhythm rhythm)
@@ -185,6 +198,13 @@ public static class HomePlan
         {
             int removed = done.RemoveAll(d => world.FindNpc(new NpcId(d.Npc)) is not { IsAlive: true } || plan is null || !(plan.Habits.Any(h => h.Id == d.Habit) || d.Habit.StartsWith(PastimeKey, StringComparison.Ordinal) && plan.Pastimes?.Items.Any(p => p.OncePerDay && PastimeKey + p.Id == d.Habit) == true));
             if (removed > 0) { if (done.Count == 0) ledger.HabitsDone = null; changed = true; }
+        }
+
+        if (ledger.Sessions is { } sessions)
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            int removed = sessions.RemoveAll(x => x.UntilMs <= now || world.FindNpc(new NpcId(x.Npc)) is not { IsAlive: true });
+            if (removed > 0) { if (sessions.Count == 0) ledger.Sessions = null; changed = true; }
         }
 
         if (ledger.GoalsBought is { } bought)
@@ -242,7 +262,7 @@ public static class HomePlan
             if (mate is not null)
             {
                 if (habit.Together > 0 && world.Careers?.HabitDoneOf(mate.Id.Value, habit.Id) is { } done && done.Day == day && nowMs - done.AtMs <= Min(Math.Max(habit.WaitMin, plan.TogetherWindowMin))) line += habit.Together; // comer junto
-                else if (habit.WaitMin > 0 && !DoneOn(world, mate.Id.Value, habit.Id, day) && WaitingUntil(world, mate, plan, habit, day, nowMs, npc) is > 0 and var until) return new HabitView(true, line, until); // esperar o outro
+                else if (habit.WaitMin > 0 && !DoneOn(world, mate.Id.Value, habit.Id, day) && WaitingUntil(world, mate, plan, habit, day, nowMs, npc, window.From) is > 0 and var until) return new HabitView(true, line, until); // esperar o outro
             }
         }
 
@@ -255,7 +275,7 @@ public static class HomePlan
     {
         if (npc.ExtraNeeds is null || Of(world) is not { } plan) return NoPressure;
         List<Pressure>? list = null;
-        if (plan.Habits.Count > 0 && npc.CurrentAction != ActionType.Sleep)
+        if (plan.Habits.Count > 0 && npc.CurrentAction != ActionType.Sleep && !RestedWake.NightWake(world, npc, nowMs)) // #361: de pé na madrugada, antes da hora dela, o dia não começou: o hábito (o café da manhã) espera
         {
             var windows = Windows(world, npc, plan, nowMs);
             for (int hi = 0; hi < plan.Habits.Count; hi++)
@@ -291,18 +311,36 @@ public static class HomePlan
         world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } away ? away.ReturnMs
         : world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite ? onSite.WorkEndMs // #285: o turno no local acaba no fim do horário do cargo
         : world.Careers is { Searches.Count: > 0 } trips && trips.SearchOf(npc.Id.Value) is { Out: true } trip ? trip.BackMs
+        : npc.Wardrobe is { Trip: { Out: true } shopping } ? shopping.BackMs // #316: na loja de roupa
         : npc.CurrentAction == ActionType.Work && npc.Employer is not null && world.Careers?.JobOf(npc.Id.Value) is null ? npc.ActionStartedAtMs + ObjectUse.DurationMs(world, npc, ActionType.Work, world.ActionCatalog) : 0;
 
     /// <summary>O cônjuge da casa, vivo e em casa (a refeição em dupla só vale com ele por perto).</summary>
     private static Npc? MateAtHome(WorldState world, Npc npc) =>
         npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household && mate.CurrentAction != ActionType.Sleep && CriticalNeeds.AtHomeNow(world, mate) ? mate : null;
 
-    /// <summary>A pessoa espera o cônjuge: a janela dele do mesmo hábito abre daqui a no máximo <c>WaitMin</c> minutos e ela ainda não tem fome de verdade (acima da linha de procura). Devolve o instante em que a janela dele abre, ou 0 se não espera.</summary>
-    private static long WaitingUntil(WorldState world, Npc mate, NeedPlan plan, PlanHabit habit, long day, long nowMs, Npc me)
+    /// <summary>A pessoa espera o cônjuge: a janela dele do mesmo hábito abre daqui a no máximo <c>WaitMin</c> minutos, ou ele está num uso que acaba nesse prazo (o banho de porta trancada, a lavagem: #325; só até <c>WaitMin</c> depois de a janela dela abrir, não se ele já come ou adia num passatempo e não se um sintoma impede um dos dois de comer), e ela ainda não tem fome de verdade (acima da linha de procura). Devolve o instante até o qual espera, ou 0 se não espera.</summary>
+    private static long WaitingUntil(WorldState world, Npc mate, NeedPlan plan, PlanHabit habit, long day, long nowMs, Npc me, long myFrom)
     {
         long mateFrom = Windows(world, mate, plan, nowMs)[HabitIndex(plan, habit)].From;
-        if (mateFrom <= nowMs || mateFrom - nowMs > Min(habit.WaitMin)) return 0;
-        return (HomeLife.Value(world, me, habit.Need, nowMs) ?? 100) >= SeekLineOf(world, habit.Need) ? mateFrom : 0;
+        long until = mateFrom > nowMs && mateFrom - nowMs <= Min(habit.WaitMin) ? mateFrom : 0;
+        if (nowMs - myFrom < Min(habit.WaitMin) && mate.BodyTask is { Action: ObjectUsage.Action, Doing: true, UntilMs: var busy } task && busy > nowMs && busy - nowMs <= Min(habit.WaitMin) && !Postponing(world, plan, task, mateFrom, habit.Need)
+            && BodySymptoms.Refusing(world, me, habit.Need, nowMs) is null && BodySymptoms.Refusing(world, mate, habit.Need, nowMs) is null) until = Math.Max(until, busy); // #325: o outro está num uso que acaba logo (o banho de porta trancada, a máquina de lavar): espera ele sair para comer junto; se um sintoma impede um dos dois de comer (a náusea), ninguém espera
+        if (until == 0) return 0;
+        return (HomeLife.Value(world, me, habit.Need, nowMs) ?? 100) >= SeekLineOf(world, habit.Need) ? until : 0;
+    }
+
+    /// <summary>#325: não vale esperar o uso do outro: ele já está comendo (junta-se a ele), ou está num passatempo do plano (a TV, o sofá; não o banho de porta trancada) que começou já com a janela dele da refeição aberta:
+    /// ele também estava adiando a refeição, e esperar por ele fazia os dois se esperarem um ao outro até a fome apertar.</summary>
+    private static bool Postponing(WorldState world, NeedPlan plan, BodyTask task, long mateFrom, string need)
+    {
+        if (task.Use is not { } use) return false;
+        if (ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true, Value: { } target })
+            foreach (var effect in target.Use.Effects)
+                if (effect.Need == need && effect.PerHour > 0) return true; // já está comendo: junta-se a ele, não espera
+        if (task.StartedAtMs < mateFrom || plan.Pastimes is not { } pastimes || Doors.Rules(world)?.PrivateUses.Contains(use) == true) return false;
+        foreach (var item in pastimes.Items)
+            if (item.Use == use) return true;
+        return false;
     }
 
     private static double SeekLineOf(WorldState world, string need) => CriticalNeeds.RulesOf(world)?.Seek is { } s && s.TryGetValue(need, out var line) ? line : 0;
@@ -451,7 +489,7 @@ public static class HomePlan
         return NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs >= Min(pt.LeaveSlackMin);
     }
 
-    private readonly record struct PastimeOption(int Item, int Piece, double Weight);
+    private readonly record struct PastimeOption(int Item, int Piece, double Weight, string? Use = null);
     [ThreadStatic] private static List<PastimeOption>? pastimeBuffer;
 
     /// <summary>#279 (P1.3, P1-e): a tarde de quem não tem turno nem fome pedindo. Na janela do dado, em casa, à toa, com a idade do dado e sem turno nas próximas <c>LeaveSlackMin</c>, a pessoa pesa num <b>só ranking</b> o uso de um móvel da casa
@@ -462,6 +500,7 @@ public static class HomePlan
         if (Of(world) is not { Pastimes: { } pt } || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || !CouldPastime(world, npc, pt, nowMs)) return null;
         if (npc.ControllerId is null && pt.Items.FirstOrDefault(i => i.Kind == "visit") is { } visit && Visits.RetryIsDue(world, npc, nowMs) && Visits.TryDecide(world, ctx, npc)) return visit.Name ?? visit.Id; // sem passatempo "visit" no dado não há intenção de visita a retomar; // a intenção já decidida de voltar à casa do vizinho vem antes do sorteio
         var pieces = HomeFurniture.Of(home, catalog);
+        var session = OpenSession(world, npc, pt, home, catalog, pieces, nowMs, out var settled);
         var options = pastimeBuffer ??= [];
         options.Clear();
         var social = SocialInteractions.CatalogOf(world);
@@ -471,6 +510,10 @@ public static class HomePlan
             if (item.OncePerDay && DoneOn(world, npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world))) continue; // já fez hoje (por pessoa, pelo dia do mundo)
             if (!AllHold(world, npc, home, catalog, item.When, nowMs)) continue;
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
+            if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
+            if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
+            if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar
+            else if (settled == item.Id) weight += pt.SettleWeight; // o programa acabou: mais um episódio pesa mais que pular para outro lazer
             if (weight <= 0) continue;
             if (item.Kind == "visit") { if (npc.ControllerId is null) options.Add(new PastimeOption(hi, -1, weight)); continue; }
             if (item.Kind == "talk")
@@ -479,13 +522,13 @@ public static class HomePlan
                 continue;
             }
 
-            for (int i = 0; i < pieces.Count; i++)
+            if (item.Kind == "laundry")
             {
-                if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, item.Use)) continue;
-                if (ObjectUsage.Resolve(world, home.Id.Value, i, item.Use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
-                options.Add(new PastimeOption(hi, i, weight));
-                break;
+                if (!MealAtHand(world, npc, nowMs) && LaundryPiece(world, npc, home, catalog, pieces) is { } wash) options.Add(new PastimeOption(hi, wash.Piece, weight, wash.Use));
+                continue;
             }
+
+            if (FreePiece(world, npc, home, catalog, pieces, item.Use) is { } free) options.Add(new PastimeOption(hi, free.Piece, weight));
         }
 
         var rng = world.Rng.OneShot($"pastime-{npc.Id.Value}-{nowMs / Min(pt.CheckMin)}");
@@ -511,16 +554,140 @@ public static class HomePlan
             {
                 if (SocialInteractions.TryInitiate(world, ctx, npc, freeWillBody: true)) return item.Name ?? item.Id;
             }
-            else if (ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, item.Use).IsSuccess)
+            else if (item.Invite is { } invite && Together(world, ctx, npc, item, invite, session, social, rng, nowMs) is { } together) return together; // #300: a dois (recusado, segue sozinho abaixo)
+            else if (item.Invite is not null && session?.Item == item.Id && world.Careers?.SessionOf(npc.Id.Value) is { With: > 0 } && MateAtHome(world, npc) is not null) { } // #300: a TV a dois espera o outro voltar (do banheiro, da cozinha); quem saiu ou foi dormir deixa a pessoa seguir sozinha
+            else if (SessionStart(world, npc, home, pt, chosen.Piece, item, session, rng, nowMs) is var (planned, sessionUntil)
+                && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, chosen.Use ?? item.Use, planned).IsSuccess)
             {
                 if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
                 if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
-                return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, item.Use) ?? item.Id;
+                if (sessionUntil > 0) { world.CareersLedger().SetSession(npc.Id.Value, item.Id, sessionUntil); world.CareersChanged(); }
+                return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, chosen.Use ?? item.Use) ?? item.Id;
             }
 
             options.RemoveAt(pick);
         }
 
+        return null;
+    }
+
+    /// <summary>#300: o lazer com <c>invite</c>: antes de ligar a TV sozinha, a pessoa chama o cônjuge em casa e livre (não está num móvel nem ocupado, fora da pausa do par) para a atividade conjunta
+    /// do catálogo social (ver TV junto no sofá); ele aceita ou recusa pelo mesmo sorteio do jogador. Ninguém é tirado do programa que já via, e ninguém liga a TV com a refeição da casa chegando (<see cref="MealAtHand"/>). Nulo se não há quem chamar.</summary>
+    private static Npc? InviteTarget(WorldState world, Npc npc, SocialCatalog? social, string invite, long nowMs, bool continuing = false) =>
+        social?.Find(invite) is { Joint: not null } def && !MealAtHand(world, npc, nowMs) && MateAtHome(world, npc) is { } mate && (!SocialInteractions.Sitting(world, mate, nowMs) || !continuing && SocialInteractions.Joins(def, mate))
+        && (continuing || !SocialInteractions.CoolingDown(world, social, npc, mate, nowMs) && (!InProgram(world, mate, nowMs) || SocialInteractions.Joins(def, mate))) // #361: quem liga a TV chama o cônjuge que descansa no sofá (o lazer por vontade que a atividade junta, `joins`)
+        && SocialInteractions.Unavailable(world, social, def, npc, mate, nowMs) is null ? mate : null;
+
+    /// <summary>#300: o cônjuge está no meio do próprio lazer (a sessão aberta do sofá, da estante): entre um trecho e outro o corpo fica livre por um passo, mas a sessão segue; o convite não o tira dela.</summary>
+    private static bool InProgram(WorldState world, Npc mate, long nowMs) => world.Careers?.SessionOf(mate.Id.Value) is { } s && s.UntilMs - nowMs >= MinSegmentMs;
+
+    /// <summary>#300: o lazer a dois. Sem sessão aberta deste lazer, a pessoa chama o cônjuge livre (<see cref="InviteTarget"/>); aceito, os dois abrem a mesma sessão (o tempo sorteado do lazer, <c>sessionMin</c>) marcada com o
+    /// outro, e a atividade conjunta anda em trechos do catálogo (30 min): entre um trecho e outro a necessidade, a refeição e a cama vêm antes, como no lazer sozinho, e quem chega primeiro ao próximo trecho
+    /// retoma os dois juntos sem novo convite (<see cref="SocialInteractions.Continue"/>). O cônjuge que não está livre no trecho deixa a pessoa seguir sozinha. Devolve o nome da atividade, ou nulo.</summary>
+    private static string? Together(WorldState world, TickContext ctx, Npc npc, PlanPastime item, string invite, (string Item, long Left)? session, SocialCatalog? social, WorldRng rng, long nowMs)
+    {
+        if (social?.Find(invite) is not { } def) return null;
+        bool continuing = session?.Item == item.Id;
+        long with = continuing ? world.Careers?.SessionOf(npc.Id.Value)?.With ?? 0 : 0;
+        if (continuing && with == 0) return null; // a sessão sozinha segue sozinha
+        if (InviteTarget(world, npc, social, invite, nowMs, continuing) is not { } mate || continuing && mate.Id.Value != with) return null;
+        if (continuing) return SocialInteractions.Continue(world, ctx, npc, mate, invite).IsSuccess ? def.Name : null;
+        if (SocialInteractions.Start(world, ctx, npc, mate, invite) is not { IsSuccess: true, Value.Accepted: true }) return null;
+        if (item.HasSession)
+        {
+            int minutes = item.SessionMinMin + (int)Math.Min(item.SessionMaxMin - item.SessionMinMin, Math.Floor(rng.NextDouble() * (item.SessionMaxMin - item.SessionMinMin + 1)));
+            long until = nowMs + minutes * 60_000L;
+            var ledger = world.CareersLedger();
+            ledger.SetSession(npc.Id.Value, item.Id, until, mate.Id.Value);
+            ledger.SetSession(mate.Id.Value, item.Id, until, npc.Id.Value);
+            world.CareersChanged();
+        }
+
+        return def.Name;
+    }
+
+    /// <summary>#295: o trecho mais curto que ainda vale continuar a sessão (menos que isto, a sessão acaba e a pessoa escolhe outra coisa).</summary>
+    private const long MinSegmentMs = 5 * 60_000L;
+
+    /// <summary>#316: a refeição da casa está para começar: a janela de um hábito de comer junto (dela ou do cônjuge em casa) abre em até <c>waitMin</c> ou está aberta e ainda não cumprida, ou o cônjuge acabou de
+    /// sentar à mesa (<c>joinEarlyMin</c>). Ninguém põe roupa para lavar com a comida indo para a mesa: o afazer fica para depois da refeição, e quem ia comer junto não se atrasa.</summary>
+    internal static bool MealAtHand(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world) is not { Habits.Count: > 0 } plan) return false;
+        return MealOpen(world, npc, plan, nowMs) || MateAtHome(world, npc) is { } mate && MealOpen(world, mate, plan, nowMs);
+    }
+
+    private static bool MealOpen(WorldState world, Npc who, NeedPlan plan, long nowMs)
+    {
+        var windows = Windows(world, who, plan, nowMs);
+        for (int hi = 0; hi < plan.Habits.Count; hi++)
+        {
+            var habit = plan.Habits[hi];
+            if (habit.Together <= 0) continue;
+            var (from, to) = windows[hi];
+            long day = WindowDay(world, windows[hi]);
+            if (nowMs >= to || DoneOn(world, who.Id.Value, habit.Id, day)) continue;
+            if (nowMs >= OpenFrom(world, who, plan, habit, from, day, nowMs) - Min(habit.WaitMin)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>#316: o passatempo <c>laundry</c>: a peça livre do uso de lavar que leva mais roupa (a máquina antes do tanque), do bloco <c>Clothes.laundry.loads</c>.</summary>
+    internal static (int Piece, string Use)? LaundryPiece(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces)
+    {
+        if (Wardrobe.Rules(world) is not { } rules) return null;
+        foreach (var (use, _) in rules.Laundry.Loads.OrderByDescending(l => l.Value).ThenBy(l => l.Key, StringComparer.Ordinal))
+            if (FreePiece(world, npc, home, catalog, pieces, use) is { } free) return (free.Piece, use);
+        return null;
+    }
+
+    /// <summary>A primeira peça da casa com o uso <paramref name="use"/>, no lugar, livre e com o que gastar.</summary>
+    private static (int Piece, UseTarget Target)? FreePiece(WorldState world, Npc npc, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, string use)
+    {
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, use)) continue;
+            if (ObjectUsage.Resolve(world, home.Id.Value, i, use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
+            return (i, target);
+        }
+
+        return null;
+    }
+
+    /// <summary>#295: o trecho da sessão: o tempo do catálogo (não "até encher": quem está no programa continua com a diversão cheia), no máximo um <c>CheckMin</c> (a pessoa reconsidera tão
+    /// seguido quanto à toa: a visita e a conversa não perdem a vez por causa da TV) e sem passar do fim da sessão.</summary>
+    private static long Segment(ObjectUseDef use, PlanPastimes pt, long leftMs) => Math.Min(Math.Min(Math.Max(1, use.DurationMin), Math.Max(1, pt.CheckMin)) * 60_000L, leftMs);
+
+    /// <summary>#295: o primeiro trecho do passatempo e o fim da sessão. O item da sessão aberta continua (o trecho do que falta, sem sortear de novo); outro item de sessão sorteia (RNG semeado do mundo) quanto a pessoa vai ficar nele;
+    /// sem sessão, (0, 0): o uso de sempre.</summary>
+    private static (long Planned, long Until) SessionStart(WorldState world, Npc npc, Building home, PlanPastimes pt, int piece, PlanPastime item, (string Item, long Left)? open, WorldRng rng, long nowMs)
+    {
+        if (!item.HasSession || ObjectUsage.Resolve(world, home.Id.Value, piece, item.Use).Value is not { } target) return (0, 0);
+        if (open is { } o && o.Item == item.Id) return (Segment(target.Use, pt, o.Left), 0);
+        int minutes = item.SessionMinMin + (int)Math.Min(item.SessionMaxMin - item.SessionMinMin, Math.Floor(rng.NextDouble() * (item.SessionMaxMin - item.SessionMinMin + 1)));
+        long until = nowMs + minutes * 60_000L;
+        return (Segment(target.Use, pt, until - nowMs), until);
+    }
+
+    /// <summary>#295: a sessão de passatempo aberta da pessoa (a TV que ela via), se ainda dá para continuar: o item existe no dado, vale agora, falta ao menos um trecho mínimo e a peça está livre. A que não dá sai do livro.
+    /// Refeição, cama, turno e necessidade já foram vistos antes do passatempo (quem os tem não chega aqui): entre um trecho e outro, eles cortam a sessão. <paramref name="settled"/>: a sessão que acabou de acabar (até um <c>CheckMin</c>) e
+    /// ainda daria para continuar; o sorteio lhe dá <c>SettleWeight</c> (a pessoa se acomoda num lazer pela noite em vez de pular de um para outro).</summary>
+    private static (string Item, long Left)? OpenSession(WorldState world, Npc npc, PlanPastimes pt, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, long nowMs, out string? settled)
+    {
+        settled = null;
+        if (world.Careers?.SessionOf(npc.Id.Value) is not { } session) return null;
+        long left = session.UntilMs - nowMs;
+        PlanPastime? item = null;
+        for (int i = 0; i < pt.Items.Count; i++)
+            if (pt.Items[i].Id == session.Item) item = pt.Items[i];
+        if (item is { Kind: "use", HasSession: true } && AllHold(world, npc, home, catalog, item.When, nowMs) && FreePiece(world, npc, home, catalog, pieces, item.Use) is not null)
+        {
+            if (left >= MinSegmentMs) return (item.Id, left);
+            if (pt.SettleWeight > 0 && left > -Min(pt.CheckMin)) settled = item.Id;
+        }
+
+        if (world.Careers.ClearSession(npc.Id.Value)) world.CareersChanged();
         return null;
     }
 
@@ -546,6 +713,9 @@ public static class HomePlan
     /// <summary>#281 (17d): o aviso de quem o barulho acordou (dado <c>texts.noiseWoke</c>); nulo sem o texto.</summary>
     public static string? SaidNoise(WorldState world, Npc npc, string use, string? by = null) =>
         Of(world) is { } plan ? Phrase(plan, by is null ? "noiseWokeAnon" : "noiseWoke", who: npc.GivenName, use: use, by: by) : null; // playtest 15: o aviso diz DE QUEM foi o barulho (a Marina "acordou com o barulho: Lavar a louça" sem saber que era o Rafael)
+
+    /// <summary>#325: o aviso da batida na porta trancada (dado <c>texts.knocked</c>: <c>{who}</c> bateu, <c>{by}</c> está lá dentro); nulo sem o texto.</summary>
+    public static string? SaidKnock(WorldState world, Npc who, Npc inside) => Of(world) is { } plan ? Phrase(plan, "knocked", who: who.GivenName, by: inside.GivenName) : null;
 
     /// <summary>#279 (P1.3, P1-a): terminou de procurar vaga por passatempo (<paramref name="auto"/>: o corpo estava no jornal por vontade própria, não por ordem do jogador): quem decide sozinho se candidata, pelo mesmo caminho do jogador
     /// (<see cref="CareerWork.Pursue"/>: a vaga que mais lhe convém, a ida ao empregador e o horário dele). Leitura mandada pelo jogador só lista as vagas.</summary>
@@ -630,6 +800,8 @@ public static class HomePlan
             "workingAge" => CareerWork.WorkingAge(world, npc), // #279: o jornal de vagas é para quem está na idade de trabalhar (dado de Careers.rules)
             "unemployed" => world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null, // #279: sem emprego (livro de carreiras e vínculo do mundo)
             "employed" => world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is not null,
+            "laundry" => Wardrobe.HamperCount(world, npc) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #316: as peças no cesto da casa
+            "outerDue" => Wardrobe.OuterDue(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #359: o agasalho sujo de vez no cesto, com a lavagem cabendo antes de o dono precisar
             _ => false,
         };
     }
@@ -668,6 +840,20 @@ public static class HomePlan
 
         return (long)Math.Ceiling(reserve);
     }
+
+    /// <summary>#362 (AD-299): o dinheiro da casa, as carteiras dos moradores vivos (ao menos a de <paramref name="npc"/>). A reserva (<see cref="ReserveOf"/>) é guardada uma vez pela casa, não uma em cada carteira.</summary>
+    public static long HouseMoney(WorldState world, Npc npc)
+    {
+        long house = 0;
+        if (npc.Household is { } hid && world.FindHousehold(hid) is { } household)
+            foreach (var m in household.Members)
+                if (world.FindNpc(m) is { IsAlive: true } member) house += member.Wallet.Amount;
+        return Math.Max(house, npc.Wallet.Amount);
+    }
+
+    /// <summary>#362 (AD-299): o que <paramref name="npc"/> pode gastar sem tocar a reserva da casa: o dinheiro da casa acima de <paramref name="reserve"/>, até o que vai na carteira dele. Quem mora só:
+    /// a carteira acima da reserva, como antes; o casal deixa de guardar a mesma conta duas vezes (a compra do mercado, a roupa, os desejos da casa).</summary>
+    public static long AboveReserve(WorldState world, Npc npc, long reserve) => Math.Max(0, Math.Min(npc.Wallet.Amount, HouseMoney(world, npc) - reserve));
 
     /// <summary>#279: o orçamento da casa vale para quem compra, seja o plano ou o jogador: o cônjuge em casa e da mesma casa completa o que falta (até <c>helpShare</c> da carteira dele; a moeda só muda de mãos). Devolve o que ele passou
     /// (0 se nada) e quem ajudou; <paramref name="commit"/> falso só diz quanto poderia ajudar.</summary>
@@ -719,6 +905,7 @@ public static class HomePlan
         if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
         var partner = goals.HelpShare > 0 ? HelpingSpouse(world, npc) : null; // #279: o cônjuge em casa ajuda (o mesmo caminho do jogador: HelpWith)
         long helpAvailable = partner is null ? 0 : (long)Math.Floor(partner.Wallet.Amount * goals.HelpShare);
+        long house = HouseMoney(world, npc); // #362: a reserva é da casa, guardada uma vez (não uma em cada carteira)
         for (int gi = 0; gi < goals.Items.Count; gi++)
         {
             var goal = goals.Items[gi];
@@ -729,12 +916,13 @@ public static class HomePlan
                 continue;
             }
 
-            long floor = reserve + (saving is not null && !mine ? saving.Price : 0); // as outras compras respeitam o que se guarda para a meta
+            bool small = saving is not null && !mine && item.Price <= saving.Price * goals.SmallShare; // #298: a compra pequena não espera a meta grande (a estante de 20 com a cama de 140 guardada)
+            long floor = reserve + (saving is not null && !mine && !small ? saving.Price : 0); // as outras compras respeitam o que se guarda para a meta
             double chance = goal.Chance;
             if (goal.Traits is not null)
                 foreach (var (trait, weight) in goal.Traits) chance += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * goals.TraitScale;
             bool wants = mine || world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 < chance; // quem guardava já decidiu: não sorteia de novo
-            if (npc.Wallet.Amount + helpAvailable < item.Price + floor)
+            if (house - floor < item.Price || npc.Wallet.Amount + helpAvailable < item.Price) // a casa paga acima da reserva; o comprador leva na carteira (com a ajuda do cônjuge em casa)
             {
                 if (wants && goal.Save && saving is null && HasRoom(home, catalog, homeCatalog, goal) || wants && goal.Save && saving is null && goal.Replaces is not null)
                 {
@@ -749,7 +937,7 @@ public static class HomePlan
 
             if (!wants) continue;
             if (goal.Replaces is null && !HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
-            long shortfall = item.Price + floor - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos)
+            long shortfall = item.Price - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos); #362: a reserva fica na casa, em qualquer carteira
             long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
             if (!bought.IsSuccess)

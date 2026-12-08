@@ -7,9 +7,12 @@ namespace LivingWorld.Domain.Geography.Map;
 /// todo terreno vem de <paramref name="catalog"/>.</summary>
 public static class MapGenerator
 {
+    /// <param name="relief">#310: o relevo herdado da tectônica do planeta (base e amplitude do lugar). Nulo = o mapa de sempre
+    /// (altitude 0–9 sorteada, byte a byte). Com relevo, o mesmo sorteio por célula vira base + parte da amplitude: terreno,
+    /// bioma, água e recursos não mudam, só a altitude (e a temperatura base que dela deriva).</param>
     public static Result<WorldMap> Generate(
         ulong seed, int width, int height, int regionSize,
-        GeographyCatalog catalog, CostWeights cost, IReadOnlyList<SettlementAnchor> settlements)
+        GeographyCatalog catalog, CostWeights cost, IReadOnlyList<SettlementAnchor> settlements, MapRelief? relief = null)
     {
         if (catalog.TerrainIds.Count == 0)
             return Result<WorldMap>.Fail("Catalog.TerrainIds: precisa de ao menos um terreno para gerar");
@@ -28,7 +31,9 @@ public static class MapGenerator
                 var biome = biomeIds.Length > 0
                     ? new BiomeType(biomeIds[(int)(rng.NextDouble() * biomeIds.Length)])
                     : default;
-                int altitude = (int)(rng.NextDouble() * 10);
+                int altitude = relief is null
+                    ? (int)(rng.NextDouble() * 10)
+                    : relief.BaseAltitude + (int)(rng.NextDouble() * (relief.ReliefSteps + 1));
                 bool hasWater = rng.NextDouble() < 0.1;
 
                 var resources = resourceIds.Length > 0 && rng.NextDouble() < 0.3
@@ -46,3 +51,7 @@ public static class MapGenerator
         return WorldMap.Create(width, height, seed, catalog, cost, cells, regions, settlements);
     }
 }
+
+/// <summary>#310: relevo do lugar do mapa local, herdado da tectônica do planeta: altitude da base (degraus; cada degrau esfria
+/// 1 °C a base da célula) e amplitude do relevo local (degraus, 0 a 9).</summary>
+public sealed record MapRelief(int BaseAltitude, int ReliefSteps);

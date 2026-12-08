@@ -70,20 +70,32 @@ public class Round16Tests
                 var action = npc.CurrentAction ?? ActionType.Idle;
                 if (last.TryGetValue(npc.Id.Value, out var before) && before != action && day >= 1 && hour is >= 0 and < 7)
                 {
-                    if (before == ActionType.Sleep) { wokeThisNight.Add(npc.Id.Value); }
+                    if (before == ActionType.Sleep && !(world.Careers?.RhythmOf(npc.Id.Value) is { InterruptedMs: > 0 } pr && now - pr.InterruptedMs < 10 * 60_000L)) { wokeThisNight.Add(npc.Id.Value); } // #318: o barulho que acordou (a volta à cama dele é a regra `backToBedMin`, outro teste) não é o acordar descansado
+
                     else if (action == ActionType.Sleep && wokeThisNight.Contains(npc.Id.Value)) reBeds++;
                     if (action == ActionType.Eat && hour < 4) snacks++;
                 }
 
+                if (npc.BodyTask is { Use: "toilet" }) wokeThisNight.Remove(npc.Id.Value); // #318: levantar para o vaso de madrugada e voltar para a cama é a ida ao banheiro, não o ioiô do descansado (com o casal deitando às 21h30 em vez das 23 h, a bexiga chega ao vaso antes do amanhecer)
+
                 if (last.TryGetValue(npc.Id.Value, out var prev) && prev == ActionType.Sleep && action != ActionType.Sleep && day >= 1 && hour is >= 3 and < 10 && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) { sleepSum += npc.SleepAt(world.CurrentDate.TotalHours); sleepCount++; } // o sono de cada pessoa quando de fato levanta (não às 06:00 em ponto: cada um acorda na sua hora)
                 last[npc.Id.Value] = action;
-                // #281 (17d): a amostra é o escuro de verdade (a luz do motor: ao nascer do sol todos podem estar de pé). Só fica de fora quem vive a noite como o dia dele, pelo PRÓPRIO acordar: o último acordar dele foi há menos de 15 h (o vigia na folga, que acordou à tarde: às 03:00 o dia dele tem 11 h; um dia normal, que começa entre 05 h e 08 h, tem 19 h ou mais). Quem dorme entra sempre; quem está de pé e acordou de manhã (a Helena acordada pelo barulho dele) entra e conta como fora da cama.
+                // #281 (17d): a amostra é o escuro de verdade (a luz do motor: ao nascer do sol todos podem estar de pé). Só fica de fora quem vive a noite como o dia dele, pelo PRÓPRIO acordar: o último acordar dele veio depois do acordar mais tarde de uma manhã (#284: das regras, `LatestMorningWakeMs`; o vigia na folga acorda à tarde). Quem dorme entra sempre; quem está de pé e acordou de manhã (a Helena acordada pelo barulho dele) entra e conta como fora da cama.
                 if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) continue; // #281: quem está no turno da noite não está em casa, nem deitado nem de pé: fora da amostra (a casa dele, a mulher deitada, entra)
-                if (day >= 1 && hour == 3 && now % WorldMillis.PerHour < 5 * 60_000L && LivingWorld.Simulation.Objects.HomeTending.IsDarkAt(world, now) && (action == ActionType.Sleep || world.Careers?.RhythmOf(npc.Id.Value) is not { Asleep: false, WokeMs: > 0 } own || now - own.WokeMs >= 15L * WorldMillis.PerHour)) { samples3++; if (action == ActionType.Sleep) sleeping3++; }
+                if (day >= 1 && hour == 3 && now % WorldMillis.PerHour < 5 * 60_000L && LivingWorld.Simulation.Objects.HomeTending.IsDarkAt(world, now) && (action == ActionType.Sleep || world.Careers?.RhythmOf(npc.Id.Value) is not { Asleep: false, WokeMs: > 0 } own || own.WokeMs <= LatestMorningWakeMs(world, now))) { samples3++; if (action == ActionType.Sleep) sleeping3++; }
             }
         }
 
         return new NightStats(reBeds, snacks, (int)Math.Max(1, days - 1), minHealth, sleepCount == 0 ? 0 : sleepSum / sleepCount, samples3 == 0 ? 0 : 100 * sleeping3 / samples3);
+    }
+
+    /// <summary>#284: o acordar mais tarde de um dia que começa de manhã, das regras do ritmo: o nascer do sol do dia anterior à amostra (a luz do motor) mais <c>afterSunriseMin</c> e o maior desvio que o hábito aprende (<c>maxLearnMin</c>).
+    /// Quem acordou depois disso vive a noite como o dia (antes: um corte fixo de 15 h).</summary>
+    private static long LatestMorningWakeMs(WorldState world, long now)
+    {
+        var r = LivingWorld.Simulation.Objects.Rhythm.Rules(world)!;
+        long day = now / (world.Calendar.HoursPerDay * (long)WorldMillis.PerHour) - 1;
+        return LivingWorld.Simulation.Objects.Rhythm.SunriseMs(world, r, day) + (long)((r.AfterSunriseMin + r.MaxLearnMin) * 60_000);
     }
 
     /// <summary>O plano do catálogo com o ajuste de <paramref name="edit"/>, posto no cenário.</summary>
@@ -96,6 +108,13 @@ public class Round16Tests
     };
 
     internal static readonly Action<JsonObject> WithoutWake = Plan(plan => plan.Remove("wake"));
+
+    /// <summary>#314: sem o bloco `wake` e sem o barulho acordar ninguém (`noise.thresholdDb` 120): a medida da noite da cama, sem o cônjuge acordado lavando a louça ao lado do quarto.</summary>
+    internal static readonly Action<JsonObject> WithoutWakeOrNoise = Plan(plan =>
+    {
+        plan.Remove("wake");
+        plan["rhythm"]!["noise"]!["thresholdDb"] = 120;
+    });
 
     /// <summary>#281: o controle do ioiô. O ioiô de antes vinha da faixa de sono da rotina (mandava de volta à cama a cada 10 min); ela saiu, e agora só a cama sem histerese o recria: sem o bloco `wake` e com a linha em 100 e o teto
     /// (`neverAbove`) em 100, qualquer ponto abaixo do cheio manda deitar. O dado de hoje tem a histerese (`neverAbove` 72, `reBedBelow` 88), que é o que o teste protege.</summary>
@@ -124,6 +143,41 @@ public class Round16Tests
         Assert.True(gets.AsleepAt3 < dozes.AsleepAt3, "o outro ramo do dado levanta quem acordou descansado antes das 03:00");
         Assert.True(dozes.MeanSleepAt6 >= 95 && dozes.MeanSleepAt6 >= yoYo.MeanSleepAt6 - 3, $"ao levantar ninguém levanta cansado (o controle sobe a cama de 10 em 10 min, a pessoa dormitando fica ~1 ponto abaixo): {dozes.MeanSleepAt6:F1} contra {yoYo.MeanSleepAt6:F1}");
         Assert.True(dozes.MinHealth >= yoYo.MinHealth, $"a saúde não piora: {dozes.MinHealth} contra {yoYo.MinHealth}");
+    }
+
+    /// <summary>#359: a semente 279 até a madrugada do 6º dia, quando o comerciante que mora só (Seu Joaquim) dorme quase descansado com a companhia baixa; com <paramref name="hourCame"/>, a hora de levantar dele já passou
+    /// (o hábito aprendido puxa o acordar para antes das 01:45). Devolve as amostras de 5 min, até as 04:00, em que ele "conversa" na casa escura sem ninguém.</summary>
+    private static int LonelyTalksBeforeDawn(bool hourCame)
+    {
+        var run = Couple(body: false, startHour: 5, seed: 279);
+        var world = run.World;
+        long day = 24L * WorldMillis.PerHour, at = 6 * day + 105 * 60_000L;
+        while (world.CurrentDate.TotalMilliseconds < at) run.Host.Cycle(run.Service);
+        var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.Equal(ActionType.Sleep, joaquim.CurrentAction);
+        // #361: a companhia baixa é a premissa, por construção (18, a da trajetória antes das camadas): com o agasalho seguindo a porta, Dona Lúcia passa perto no dia 0 e ele conversa com ela no dia 5
+        HomeLife.Add(world, joaquim, "social", 18 - (HomeLife.Value(world, joaquim, "social", now) ?? 18), now);
+        Assert.True(HomeLife.Value(world, joaquim, "social", now) < 30, "a companhia dele deveria estar baixa");
+        if (hourCame) world.Careers!.RhythmOf(joaquim.Id.Value)!.WakeShiftMin -= 4 * 60;
+        int talks = 0;
+        while (world.CurrentDate.TotalMilliseconds < 6 * day + 4 * WorldMillis.PerHour)
+        {
+            run.Host.Cycle(run.Service);
+            if (joaquim.CurrentAction == ActionType.Socialize && HomeTending.IsDarkAt(world, world.CurrentDate.TotalMilliseconds)) talks++;
+        }
+
+        return talks;
+    }
+
+    /// <summary>#359: quem mora só e acorda descansado no escuro, antes e perto da hora dele, com a companhia baixa, segue dormitando: não sai da cama às 01:50 para "conversar" sozinho até as 04:00. Controle: o mesmo homem na
+    /// mesma madrugada com a hora dele já passada se levanta, e a companhia baixa o põe a "conversar" sozinho (o teste enxerga a conversa sozinho; o que a segura é o cochilo).</summary>
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void Who_wakes_rested_and_lonely_in_the_dark_before_the_own_hour_dozes_instead_of_talking_alone()
+    {
+        Assert.Equal(0, LonelyTalksBeforeDawn(hourCame: false));
+        Assert.True(LonelyTalksBeforeDawn(hourCame: true) > 0, "com a hora dele passada, o controle deveria mostrar a conversa sozinho");
     }
 
     /// <summary>Medida emparelhada para o AD-254 (<c>LW_ROUND16_MEASURE=1</c>): o mesmo mundo com e sem o bloco `wake`, 5 sementes, 8 dias.</summary>

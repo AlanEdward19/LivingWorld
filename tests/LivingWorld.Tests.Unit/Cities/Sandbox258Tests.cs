@@ -149,6 +149,7 @@ public class Sandbox258Tests
             r["AuthoredHouseholds"]!.AsArray().RemoveAt(1);
             SandboxFixtures.DropOrphanStarts(r); // #285: o cargo do comerciante sai com ele
             r["Workplaces"]![0]!["MaxVacancies"] = 0; // o mercado sem quem o abasteça: nem o comerciante, nem o casal pegam a vaga
+            r["Shopping"] = System.Text.Json.Nodes.JsonNode.Parse("""{"supply": []}"""); // #298: sem as entradas de fora do mapa por desenho (a torneira da rede, o fornecedor da loja): só a vila fechada
         });
         long food = Total(world, Food) + Total(world, Meal), water = Total(world, Water);
 
@@ -240,6 +241,27 @@ public class Sandbox258Tests
         Run(world, clock, 40 * 60_000);
         Assert.True(body.HungerAt(world.CurrentDate.TotalHours) > before + 40);
         Assert.Equal(1, home.Stock.GetValueOrDefault(Meal));
+    }
+
+    [Fact]
+    public void The_engine_tells_the_client_which_piece_is_in_use_only_while_the_use_is_being_done()
+    {
+        // #306: o vapor, a fumaça e a tela acesa do cliente só existem enquanto o motor diz que a peça está em uso (fase de fazer, não a de ir até ela)
+        var (world, clock, service, body) = Playing();
+        var stove = Offer(world, "Fogão");
+        var house = new BuildingId(stove.Id / 1000);
+        int piece = (int)(stove.Id % 1000);
+        Assert.Empty(LivingWorld.Api.Visual.Projection.InteriorProjector.InUsePieces(world, house));
+        Assert.True(service.Interact(world, "alan", "object", stove.Id, "use:cook").IsSuccess);
+        Assert.Empty(LivingWorld.Api.Visual.Projection.InteriorProjector.InUsePieces(world, house)); // ainda indo até o fogão
+        long until = world.CurrentDate.TotalMilliseconds + 5 * 60_000;
+        while (body.BodyTask is not { Doing: true } && world.CurrentDate.TotalMilliseconds < until) clock.Tick(world, Fine);
+        Assert.True(body.BodyTask is { Doing: true }, "chegou ao fogão e começou a cozinhar");
+        var inUse = LivingWorld.Api.Visual.Projection.InteriorProjector.InUsePieces(world, house);
+        Assert.Equal(new[] { new LivingWorld.Api.Visual.Projection.PieceInUse(piece, "cook") }, inUse.ToArray());
+        Run(world, clock, 15 * 60_000);
+        Assert.Null(body.BodyTask);
+        Assert.Empty(LivingWorld.Api.Visual.Projection.InteriorProjector.InUsePieces(world, house)); // acabou: o efeito some
     }
 
     [Fact]

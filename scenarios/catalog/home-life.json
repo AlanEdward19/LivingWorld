@@ -59,7 +59,7 @@
    "icon": "drop",
    "name": "Bexiga",
    "start": 70,
-   "decayPerHour": 5.5,
+   "decayPerHour": 13,
    "urgentBelow": 25,
    "color": "d9c34a",
    "alert": "Você está com a bexiga cheia",
@@ -75,6 +75,7 @@
      "perHour": -2
     }
    ],
+   "water": {"from": "thirst", "dryShare": 0.3, "sleepFactor": 0.4},
    "variation": {
     "jitter": 10
    },
@@ -124,12 +125,13 @@
     {
      "id": "sleep",
      "name": "Dormir",
+     "sleeps": 2,
      "durationMin": 480,
      "effects": [],
      "action": 1,
      "slot": [
       0,
-      0.05
+      -0.42
      ],
      "facing": 0,
      "pose": "sleep"
@@ -141,7 +143,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -152,10 +154,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      -0.4,
-      0.05
+      -0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -168,7 +171,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -179,10 +182,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      0.4,
-      0.05
+      0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -249,12 +253,13 @@
     {
      "id": "sleep",
      "name": "Dormir",
+     "sleeps": 2,
      "durationMin": 480,
      "effects": [],
      "action": 1,
      "slot": [
       0,
-      0.05
+      -0.42
      ],
      "facing": 0,
      "pose": "sleep"
@@ -266,7 +271,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -277,10 +282,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      -0.4,
-      0.05
+      -0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -293,7 +299,7 @@
      "effects": [
       {
        "need": "sleep",
-       "perHour": 18
+       "perHour": 3
       },
       {
        "need": "social",
@@ -304,10 +310,11 @@
        "perHour": 6
       }
      ],
-     "pose": "sleep",
+     "pose": "cuddle",
+     "poseFallback": "sleep",
      "slot": [
-      0.4,
-      0.05
+      0.3,
+      -0.42
      ],
      "facing": 0,
      "occupies": false,
@@ -490,7 +497,8 @@
        "quantity": 1
       }
      ],
-     "pose": "eat",
+     "pose": "dine",
+     "poseFallback": "eat",
      "slot": [
       0,
       0.0
@@ -500,6 +508,7 @@
     },
     {
      "id": "meal-together",
+     "rare": "o casal come junto pelo hábito da refeição a dois (cada um na sua cadeira); o convite para comer é de quem tem fome e está sozinho fora da hora da refeição",
      "name": "Comer juntos",
      "durationMin": 30,
      "effects": [
@@ -522,7 +531,8 @@
        "quantity": 1
       }
      ],
-     "pose": "eat",
+     "pose": "dine",
+     "poseFallback": "eat",
      "slot": [
       0,
       0.0
@@ -594,6 +604,7 @@
     {
      "id": "relax",
      "name": "Sentar e relaxar",
+     "sleeps": 1,
      "durationMin": 20,
      "effects": [
       {
@@ -605,7 +616,7 @@
        "perHour": 3
       }
      ],
-     "pose": "rest",
+     "pose": "lounge",
      "poseFallback": "socialize",
      "slot": [
       0,
@@ -615,6 +626,7 @@
     },
     {
      "id": "chat",
+     "rare": "escolha de quem conduz o corpo, ao lado de alguém; por vontade a pessoa conversa pela iniciativa social (talk) onde estiver e se junta no sofá pela atividade conjunta (tv-together)",
      "name": "Sentar para conversar",
      "durationMin": 20,
      "effects": [
@@ -627,7 +639,8 @@
        "perHour": 15
       }
      ],
-     "pose": "socialize",
+     "pose": "sit-talk",
+     "poseFallback": "socialize",
      "slot": [
       0,
       0.0
@@ -648,7 +661,7 @@
        "perHour": 40
       }
      ],
-     "pose": "rest",
+     "pose": "lounge",
      "poseFallback": "socialize",
      "slot": [
       -0.35,
@@ -672,7 +685,7 @@
        "perHour": 40
       }
      ],
-     "pose": "rest",
+     "pose": "lounge",
      "poseFallback": "socialize",
      "slot": [
       0.35,
@@ -762,10 +775,11 @@
        "quantity": 2
       }
      ],
-     "pose": "work",
+     "pose": "cook",
+     "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.3
      ],
      "facing": 180
     }
@@ -848,10 +862,11 @@
        "quantity": 3
       }
      ],
-     "pose": "work",
+     "pose": "cook",
+     "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.3
      ],
      "facing": 180
     }
@@ -874,6 +889,9 @@
     }
    }
   },
+  {"id": "freezer", "name": "Freezer", "category": "appliance", "variationSeed": 0,
+   "shape": [{"shape": "box", "size": [0.6, 0.6, 0.433], "offset": [0, 0.3, 0], "color": "f2f4f6"}], "usePoints": [], "rooms": ["cozinha"],
+   "footprint": [1, 1], "model": {"kind": "freezer", "sizeM": [0.9, 0.65, 0.85], "align": "back", "style": {"metal": "f2f4f6", "accent": "9aa3ad"}}},
   {
    "id": "fridge",
    "name": "Geladeira",
@@ -928,10 +946,11 @@
        "quantity": 1
       }
      ],
-     "pose": "eat",
+     "pose": "fridge",
+     "poseFallback": "eat",
      "slot": [
       0,
-      0.55
+      0.45
      ],
      "facing": 180
     }
@@ -994,7 +1013,7 @@
      "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.15
      ],
      "facing": 180
     },
@@ -1008,14 +1027,15 @@
        "perHour": -6
       }
      ],
-     "pose": "wash",
+     "pose": "dishes",
      "poseFallback": "work",
      "slot": [
       0,
-      0.5
+      0.15
      ],
      "facing": 180
     },
+    {"id": "handwash", "rare": "lavar roupa à mão é só de quem não tem máquina ou a tem ocupada; a casa com máquina lava nela", "name": "Lavar roupa no tanque", "durationMin": 25, "effects": [{"need": "fun", "perHour": -6}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.5], "facing": 180},
     {
      "id": "drink",
      "name": "Beber água",
@@ -1036,7 +1056,28 @@
      "poseFallback": "eat",
      "slot": [
       0,
-      0.5
+      0.15
+     ],
+     "facing": 180
+    },
+    {
+     "id": "medicine",
+     "rare": "só quem está doente toma o remédio (Illness.medicine); a casa sadia passa semanas sem",
+     "name": "Tomar remédio",
+     "durationMin": 1,
+     "effects": [],
+     "consumes": [
+      {
+       "resource": 60,
+       "quantity": 1
+      }
+     ],
+     "remedy": true,
+     "pose": "drink",
+     "poseFallback": "eat",
+     "slot": [
+      0,
+      0.15
      ],
      "facing": 180
     }
@@ -1110,7 +1151,8 @@
      ],
      "facing": 180,
      "untilFull": "hygiene"
-    }
+    },
+    {"id": "handwash", "rare": "lavar roupa à mão é só de quem não tem máquina ou a tem ocupada; a casa com máquina lava nela", "name": "Lavar roupa à mão no chuveiro", "durationMin": 30, "effects": [{"need": "fun", "perHour": -6}], "consumes": [{"resource": 2, "quantity": 2}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.1], "facing": 180}
    ],
    "footprint": [
     1,
@@ -1175,6 +1217,21 @@
      ],
      "facing": 0,
      "untilFull": "bladder"
+    },
+    {
+     "id": "vomit",
+     "rare": "só quem passa mal (doença, Illness) vomita; a casa sadia passa semanas sem",
+     "name": "Vomitar",
+     "durationMin": 4,
+     "effects": [
+      {"need": "thirst", "perHour": -150},
+      {"need": "hygiene", "perHour": -90}
+     ],
+     "pose": "vomit",
+     "poseFallback": "eat",
+     "slot": [0, 0.4],
+     "facing": 180,
+     "hidden": true
     }
    ],
    "footprint": [
@@ -1240,7 +1297,7 @@
        "quantity": 6
       }
      ],
-     "pose": "shower",
+     "pose": "bathe",
      "poseFallback": "work",
      "slot": [
       0,
@@ -1368,12 +1425,14 @@
     {
      "id": "on",
      "name": "Ligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:on",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
@@ -1381,12 +1440,14 @@
     {
      "id": "off",
      "name": "Desligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:off",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
@@ -1445,12 +1506,14 @@
     {
      "id": "on",
      "name": "Ligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:on",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
@@ -1458,12 +1521,14 @@
     {
      "id": "off",
      "name": "Desligar",
+     "pose": "switch",
+     "poseFallback": "idle",
      "durationMin": 1,
      "effects": [],
      "toggle": "light:off",
      "slot": [
       0,
-      0.6
+      0.2
      ],
      "facing": 180,
      "occupies": false
@@ -1582,17 +1647,31 @@
    "chrono": {"traits": {"conscientiousness": -1, "impulsivity": 0.6, "extroversion": 0.4}, "spreadMin": 150, "drawMin": 40},
    "afterSunriseMin": 60, "fallbackSunriseHour": 6, "learnShare": 0.2, "maxLearnMin": 180, "maxCycleHours": 30, "reviewAfterAwakeMin": 600, "startWakeHour": 5.9, "minSleepHours": 4, "tripReturnMin": 90,
    "bed": {"line": 16, "darkPts": 4, "chronoPts": 10, "spousePts": 8, "habitPts": 14, "habitRampMin": 90, "customPts": 14, "custom": {"hour": 23, "spanMin": 150}, "needMarginMin": 30, "prepMin": 60, "neverAbove": 72, "awakePts": 25, "awakeFromMin": 900, "awakeRampMin": 240},
-   "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50}}
+   "noise": {"perMeterDb": 1.5, "wallDb": 18, "thresholdDb": 28, "deepDb": 22, "deepHours": 3, "tiredDb": 10, "sensitivityDb": 6, "rangeDb": 20, "uses": {"shower": 58, "bath": 52, "toilet": 48, "cook": 52, "dishes": 55, "wash": 45, "watch": 55, "meal": 42, "snack": 40, "chat": 50, "vomit": 50},
+     "social": {"chat": 50, "joke": 56, "complain": 56, "argue": 68, "compliment": 46, "apologize": 46, "tv-together": 55, "eat-together": 48},
+     "events": {"doorbell": {"db": 62, "name": "Campainha"}, "alarm": {"db": 50, "name": "Despertador"}, "door": {"db": 54, "name": "Porta"}, "car": {"db": 66, "name": "Carro"}, "knock": {"db": 50, "name": "Batida na porta"}, "call": {"db": 56, "name": "Chamado na porta"}},
+     "continuous": ["watch", "shower", "bath", "wash", "tv-together"], "bands": 3,
+     "footsteps": {"db": 28, "nightDb": -4, "hurryDb": 4, "weightDb": 3, "stairDb": 6, "floors": {"wood": 4, "stone": 0}, "name": "Passos"}},
+   "doors": {"openShare": 0.15, "inner": {"start": "open"},
+     "privacy": {"uses": ["shower", "bath", "toilet", "vomit"], "lock": true},
+     "bedroom": {"closeIfAwake": true, "closeIfMate": true, "coldBelowC": 14, "hotAboveC": 26, "shutForNoise": true},
+     "front": {"start": "closed", "lockAtNight": true, "lockWhenEmpty": true, "airAboveC": 27, "checkMin": 30}}
   },
-  "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}},
+  "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}, "night": {"lines": {"hunger": 35, "thirst": 60, "hygiene": 20}, "maxMin": 5}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
-   "checkMin": 10, "leaveSlackMin": 120, "applyAfterSearch": true, "minAgeYears": 16,
+   "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40,
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
-    {"id": "tv", "use": "watch", "weight": 10, "need": "fun", "perDeficit": 0.9, "when": []},
-    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "when": []},
-    {"id": "dishes", "use": "dishes", "weight": 14, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
+    {"id": "tv", "use": "watch", "invite": "tv-together", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [60, 180], "when": []},
+    {"id": "sofa", "use": "relax", "weight": 8, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
+    {"id": "read", "use": "read", "weight": 5, "need": "fun", "perDeficit": 0.3, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "openness", "above": 35}]},
+    {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
+    {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
+    {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
+    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
+    {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
+    {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "when": []}
    ]
@@ -1602,7 +1681,7 @@
    {"id": "lunch", "name": "Almoço", "need": "hunger", "afterWakeMin": 300, "spanMin": 180, "below": 78, "shiftMin": 40, "dayOffMin": 30, "traits": {"conscientiousness": -0.5}, "together": 10, "waitMin": 20, "joinEarlyMin": 120},
    {"id": "dinner", "name": "Jantar", "need": "hunger", "afterWakeMin": 735, "spanMin": 180, "below": 76, "custom": {"hour": 19.5, "pull": 0.3}, "shiftMin": 45, "dayOffMin": 45, "traits": {"extroversion": 0.7}, "together": 10, "waitMin": 30, "joinEarlyMin": 120}
   ],
-  "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 40, "hygiene": 30, "thirst": 50}},
+  "anticipate": {"leadMin": 110, "margin": {"hunger": 55, "bladder": 60, "hygiene": 30, "thirst": 50}},
   "texts": {
    "anticipated": "{who} se adiantou antes do turno: {what}.",
    "pastime": "{who} aproveitou o tempo livre: {use}.",
@@ -1611,13 +1690,14 @@
    "bought": "{who} comprou {item}: {reason}",
    "noiseWoke": "{who} acordou com o barulho de {by}: {use}.",
    "noiseWokeAnon": "{who} acordou com um barulho: {use}.",
+   "knocked": "{who} bateu na porta: {by} está lá dentro.",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",
    "nowhere": "{who} não achou onde pôr {item}: ficou no depósito.",
    "habit": "{who} cuidou de si ({what}): {use}."
   },
   "goals": {
-   "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14,
+   "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14, "smallShare": 0.2,
    "items": [
     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
      "reason": "um presente para {spouse}, para a sala ficar mais alegre", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "plant", "max": 0}]},
@@ -1637,6 +1717,138 @@
    {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}]},
    {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]}
    ]
+  }
+ },
+ "Symptoms": {
+  "defs": [
+   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}},
+   {"id": "fever", "name": "Febre", "restAbove": 40, "skipShiftAbove": 45, "workLoss": 0.4},
+   {"id": "dizziness", "name": "Tontura", "walkLoss": 0.5, "workLoss": 0.2},
+   {"id": "pain", "name": "Dor", "restAbove": 70, "workLoss": 0.3},
+   {"id": "weakness", "name": "Fraqueza", "restAbove": 75, "walkLoss": 0.3, "workLoss": 0.5},
+   {"id": "palpitation", "name": "Coração acelerado", "walkLoss": 0.1},
+   {"id": "diarrhea", "name": "Diarreia", "skipShiftAbove": 35, "workLoss": 0.3, "drain": {"bladder": 30, "thirst": 8}}
+  ],
+  "causes": [
+   {"id": "dehydration", "need": "thirst", "below": 12, "peak": {"dizziness": 90, "weakness": 60, "nausea": 35, "pain": 30}},
+   {"id": "starvation", "need": "hunger", "below": 8, "peak": {"weakness": 85, "dizziness": 45, "pain": 40}},
+   {"id": "exhaustion", "need": "sleep", "below": 6, "peak": {"dizziness": 30, "weakness": 40, "pain": 25}},
+   {"id": "after-faint", "riseMin": 0, "holdMin": 10, "fallMin": 50, "peak": {"dizziness": 45, "weakness": 25}},
+   {"id": "food-poisoning", "riseMin": 90, "holdMin": 360, "fallMin": 900, "peak": {"nausea": 85, "pain": 55, "weakness": 45, "fever": 45, "diarrhea": 70}},
+   {"id": "ill-cold", "riseMin": 480, "holdMin": 2880, "fallMin": 4320, "peak": {"pain": 25, "weakness": 25, "fever": 20}},
+   {"id": "ill-flu", "riseMin": 240, "holdMin": 4320, "fallMin": 5760, "peak": {"fever": 70, "pain": 55, "weakness": 65, "dizziness": 15}},
+   {"id": "ill-gastro", "riseMin": 120, "holdMin": 1080, "fallMin": 2160, "peak": {"nausea": 75, "pain": 50, "weakness": 50, "fever": 45, "diarrhea": 60}},
+   {"id": "ill-migraine", "riseMin": 60, "holdMin": 240, "fallMin": 240, "peak": {"pain": 75, "nausea": 40, "dizziness": 20}},
+   {"id": "ill-allergy", "riseMin": 30, "holdMin": 720, "fallMin": 720, "peak": {"weakness": 15, "pain": 10}},
+   {"id": "ill-pneumonia", "riseMin": 720, "holdMin": 7200, "fallMin": 7200, "peak": {"fever": 75, "weakness": 80, "pain": 45, "dizziness": 25}},
+   {"id": "ill-relief", "riseMin": 30, "holdMin": 240, "fallMin": 180, "peak": {"fever": -20, "pain": -35}},
+   {"id": "heat", "riseMin": 30, "holdMin": 90, "fallMin": 120, "peak": {"weakness": 50, "dizziness": 45, "pain": 35, "nausea": 30, "palpitation": 40, "fever": 25}},
+   {"id": "exertion", "riseMin": 0, "holdMin": 60, "fallMin": 240, "peak": {"pain": 45, "weakness": 40}},
+   {"id": "fright", "riseMin": 0, "holdMin": 5, "fallMin": 25, "peak": {"palpitation": 80, "dizziness": 30, "weakness": 20}},
+   {"id": "vomit-relief", "riseMin": 0, "holdMin": 45, "fallMin": 90, "peak": {"nausea": -30, "weakness": 35}}
+  ],
+  "vomit": {
+   "from": "nausea", "above": 60, "perHour": 0.5, "use": "vomit", "relief": "vomit-relief", "outMin": 3,
+   "texts": {
+    "vomited": "{who} passou mal e correu para o banheiro: vomitou.",
+    "street": "{who} passou mal na rua e vomitou ali mesmo; voltou para casa.",
+    "work": "{who} passou mal no trabalho, vomitou e voltou mais cedo para casa.",
+    "visit": "{who} passou mal na casa do vizinho e vomitou; acudiram e a visita acabou ali.",
+    "label": "Vomitando"
+   }
+  },
+  "heat": {"cause": "heat", "restAboveC": 35, "exertAboveC": 30, "spanC": 6, "perHour": 0.35, "indoorDropC": 2, "thirstBelow": 30},
+  "effort": {"cause": "exertion", "afterHours": {"Work": 5, "Travel": 1.5}},
+  "fright": {"cause": "fright", "chance": 0.35, "noiseDb": 58, "stabilityWeight": 0.3},
+  "help": {
+   "unwellAbove": 70, "checkMin": 10, "everyH": 4, "callAbove": 90,
+   "texts": {"checked": "{by} foi ver como {who} está.", "called": "{by} ligou para o posto de saúde por causa de {who}.", "closed": "O posto de saúde está fechado: {who} vai assim que abrir."}
+  },
+  "faint": {
+   "from": {"dizziness": 1, "weakness": 0.5}, "above": 60, "perHour": 0.8, "downMin": [1, 4], "after": "after-faint", "aidMin": 3, "repeatHours": 24, "repeatCount": 2,
+   "texts": {"fainted": "{who} desmaiou.", "aided": "{by} correu para acudir {who}.", "again": "{who} desmaiou de novo hoje: precisa ver um médico."},
+   "labels": {"fainted": "Desmaiado", "aiding": "Acudindo {who}"},
+   "poses": {"fainted": "fallen", "aiding": "kneel"}
+  },
+  "texts": {"sickCall": "{who} avisou o trabalho que está doente e não vai hoje.", "rest": "{who} foi se deitar, não está bem: {use}.", "refuse": "{symptom}: sem vontade agora"}
+ },
+ "Spoilage": {
+  "items": [
+   {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5},
+   {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2, "serves": 1}
+  ],
+  "storage": [
+   {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}},
+   {"object": "fridge", "kind": "freezer", "power": "light:on", "capacity": 10},
+   {"object": "freezer", "kind": "freezer", "power": "light:on", "capacity": 60, "meterPerHour": 0.12, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}}
+  ],
+  "states": {"passingAt": 0.75, "spoiledAt": 1.0, "obviousAt": 1.6, "useFirstAt": 0.45},
+  "notice": {"base": 0.35, "traits": {"conscientiousness": 0.3}},
+  "sick": {"passing": 0.005, "spoiled": 0.6, "cause": "food-poisoning", "onsetMin": [60, 360]},
+  "desperate": {"hungerBelow": 12, "poorHungerBelow": 35},
+  "taintWear": 1.0,
+  "eatFirst": 3,
+  "texts": {
+   "threw": "{who} jogou fora {n} de {item}: estragou.",
+   "sick": "{who} comeu {item} estragada sem perceber e vai passar mal.",
+   "ateAnyway": "{who} comeu {item} estragada: não havia outra coisa em casa."
+  }
+ },
+ "Shopping": {
+  "groceries": {"resource": 1, "mealResource": 3, "perMemberPerDay": 3, "locationType": 1,
+   "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40},
+   "topUp": {"belowDays": 1, "freshBelowDays": 1, "targetDays": 2.5, "freshOnly": true, "stayMin": 15},
+   "walkMin": 10, "slackMin": 30, "minAgeYears": 16, "leaveHungerAbove": 40, "retryMin": 30,
+   "delivery": {"fee": 8, "hours": 2, "belowDays": 1},
+   "waitRain": {"aboveDays": 1.5, "freshAboveDays": 0.25}},
+  "supply": [
+   {"locationType": 1, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
+   {"locationType": 1, "resource": 60, "keep": 40, "everyDays": 3, "unitCost": 1, "hour": 6},
+   {"locationType": 1, "resource": 47, "keep": 40, "everyDays": 7, "unitCost": 15, "hour": 6}
+  ],
+  "tap": {"resource": 2, "keepPerMember": 30},
+  "texts": {
+   "goBig": "{who} saiu para a compra da semana no mercado.",
+   "goTopUp": "{who} deu uma passada no mercado: acabou o fresco.",
+   "noBuy": "{who} foi ao mercado, mas não conseguiu comprar.",
+   "stored": "{who} voltou do mercado com {n} de comida ({coins} moedas) e guardou as compras.",
+   "ordered": "{who} pediu {n} de comida do mercado por telefone ({coins} moedas com a entrega).",
+   "delivered": "A entrega do mercado chegou: {who} guardou as compras.",
+   "broke": "{who}: {item} quebrou. O técnico vem consertar ({coins} moedas).",
+   "fixed": "{who}: {item} consertado ({coins} moedas)."
+  }
+ },
+ "Illness": {
+  "profiles": [
+   {"id": "cold", "name": "Resfriado", "cause": "ill-cold", "incubationH": [24, 72], "contagiousBeforeH": 24, "contagiousAfterH": 96,
+    "contact": {"home": 0.001, "talk": 0.003, "visit": 0.03, "work": 0.02, "shop": 0.01}, "ambient": [[0, 2.2], [60, 1.5]],
+    "season": [0.7, 0.7, 0.9, 1.1, 1.3, 1.4, 1.4, 1.3, 1.1, 0.9, 0.7, 0.5], "immunityDays": 30, "severity": [0.6, 1.3]},
+   {"id": "flu", "name": "Gripe", "cause": "ill-flu", "incubationH": [24, 48], "contagiousBeforeH": 24, "contagiousAfterH": 120,
+    "contact": {"home": 0.0015, "talk": 0.006, "visit": 0.05, "work": 0.03, "shop": 0.02}, "ambient": [[0, 0.08], [60, 0.12]],
+    "season": [0.3, 0.3, 0.5, 1.0, 1.8, 2.4, 2.4, 1.6, 0.8, 0.4, 0.3, 0.2], "immunityDays": 365, "severity": [0.7, 1.2], "doctorShorten": 0.2},
+   {"id": "gastro", "name": "Virose (gastroenterite)", "cause": "ill-gastro", "incubationH": [12, 48], "contagiousBeforeH": 0, "contagiousAfterH": 72,
+    "contact": {"home": 0.003, "talk": 0.004, "visit": 0.03, "work": 0.01, "shop": 0.005}, "ambient": [[0, 0.3]], "immunityDays": 180, "severity": [0.7, 1.2]},
+   {"id": "migraine", "name": "Enxaqueca", "cause": "ill-migraine", "incubationH": [0, 0], "ambient": [[0, 0], [16, 1.0], [50, 0.5]], "severity": [0.8, 1.2]},
+   {"id": "allergy", "name": "Crise alérgica", "cause": "ill-allergy", "incubationH": [0, 0], "ambient": [[0, 0.8]],
+    "season": [0.6, 0.5, 0.5, 0.5, 0.5, 0.6, 0.8, 1.2, 2.4, 2.4, 1.6, 0.8], "severity": [0.7, 1.3]},
+   {"id": "pneumonia", "name": "Pneumonia", "cause": "ill-pneumonia", "incubationH": [48, 96], "contagiousBeforeH": 0, "contagiousAfterH": 48,
+    "contact": {"home": 0.0002, "talk": 0.0005}, "ambient": [[0, 0.003], [60, 0.012]], "immunityDays": 60, "severity": [0.8, 1.2], "doctorShorten": 0.5, "seeDoctor": true}
+  ],
+  "remedy": {"resource": 60, "use": "medicine", "relief": "ill-relief", "treats": ["fever", "pain"], "takeAbove": 25, "everyH": 6, "buyUnits": 10, "shopMin": 8},
+  "doctor": {"name": "Posto de saúde", "fee": 50, "travelMin": 25, "consultMin": 45, "hours": [7, 19], "days": [1, 2, 3, 4, 5, 6], "afterH": 48, "above": 40, "relief": "ill-relief", "noteDays": 3},
+  "avoidVisitAbove": 20,
+  "carerFactor": 2,
+  "dayHours": [7, 21],
+  "sickPay": {"withNote": 1.0, "without": 0},
+  "texts": {
+   "onset": "{who} ficou doente: {what}.",
+   "bought": "{who} comprou {n} doses de remédio na loja do bairro ({coins} moedas).",
+   "noMedicine": "{who} foi à loja, mas não conseguiu comprar o remédio.",
+   "doctor": "{who} foi ao posto de saúde ({coins} moedas): {what}; saiu com tratamento e atestado de {n} dias.",
+   "noDoctor": "{who} não tinha dinheiro para a consulta.",
+   "recovered": "{who} sarou: {what}.",
+   "sickNote": "{who} avisou o trabalho que está doente e não vai hoje (com atestado: o dia é pago).",
+   "checkup": "{who} foi ao posto de saúde ({coins} moedas): examinaram e mandaram descansar e beber água."
   }
  },
  "NeedCritical": {
@@ -1667,7 +1879,7 @@
   "queueMax": 3,
   "quietWithFreeWill": true,
   "wakeForCritical": true,
-  "seek": { "hunger": 45, "thirst": 40, "bladder": 40, "hygiene": 50 },
+  "seek": { "hunger": 45, "thirst": 88, "bladder": 40, "hygiene": 50 },
   "leisure": { "fun": 30, "social": 30 },
   "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}},
   "texts": {

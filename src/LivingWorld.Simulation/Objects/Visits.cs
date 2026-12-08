@@ -94,6 +94,7 @@ public static class Visits
         if (world.FindBuilding(dwelling) is not { Position: not null } mineBuilding || PlayerGround.DoorOf(mineBuilding) is not { } mineDoor) return false;
         var retry = rules.Retry is { } rr ? RetryDue(world, npc, rr, now) : null; // #277: a intenção de ontem à tarde (ninguém atendeu) ainda vale: tenta de novo sem esperar a vontade voltar
         if (retry is null && (HomeLife.Value(world, npc, rules.Need, now) ?? 100) >= rules.NeedBelow || SocialInteractions.Mood(world, catalog, npc, now).Score < rules.MinMood) return false;
+        if (Illness.Unwell(world, npc, now)) return false; // #321: doente não sai visitando
 
         Household? bestHome = null;
         Npc? bestHost = null;
@@ -103,9 +104,12 @@ public static class Visits
         foreach (var home in world.Households)
         {
             if (home.Id == hid || home.City != mine.City || home.Dwelling is not { } d || world.FindBuilding(d) is not { Position: not null } hb || hb.CompletedAtTick > hours || PlayerGround.DoorOf(hb) is not { } door) continue;
-            if (Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y)) * perCellM > rules.MaxDistanceM) continue;
+            int cells = Math.Max(Math.Abs(door.Doorstep.X - mineDoor.Doorstep.X), Math.Abs(door.Doorstep.Y - mineDoor.Doorstep.Y));
+            if (cells * perCellM > rules.MaxDistanceM) continue;
             var host = PlayerHost(world, home, rules) ?? Answerer(world, home);
+            if (host is not null && !Fits(world, rules, npc, host, cells, now)) continue;
             if (retry is not null ? host is null || home.Id.Value != retry.HomeId : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
+            if (Illness.KnownSickAt(world, npc, home, now)) continue; // #321: quem sabe que o vizinho está doente não vai lá
             double chance = SocialInteractions.EvaluateAccept(world, catalog, rules.Want, npc, host, now).Chance;
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
         }
@@ -117,6 +121,18 @@ public static class Visits
         Depart(world, ctx, npc, mineBuilding, mineDoor, bestHome, bestHost, now);
         return true;
     }
+
+    /// <summary>#336: a visita inteira (a ida pela rua, a espera na porta, o <c>stayMin</c> do dado, a volta e a folga <c>slackMin</c>) cabe antes do próximo compromisso de quem vai e de quem recebe — a regra da ida à loja
+    /// (<see cref="ShopTrip"/>): ninguém sai para a casa do vizinho dez minutos antes de sair para o trabalho, nem é recebido por quem está de saída. A rua conta 1,4 × a reta, como na loja.</summary>
+    private static bool Fits(WorldState world, VisitRules rules, Npc visitor, Npc host, int cells, long now)
+    {
+        long walk = Math.Max(MinuteMs, (long)(cells * 1.4 * Math.Max(0.1, world.Players.CellM) / Math.Max(0.3, world.Players.WalkMps) * 1000));
+        long back = now + 2 * walk + (host.ControllerId is not null ? rules.RingWaitMin * MinuteMs : rules.AnswerSec * SecondMs) + (rules.StayMin + rules.SlackMin) * MinuteMs;
+        return Free(world, visitor, now, back) && Free(world, host, now, back);
+    }
+
+    private static bool Free(WorldState world, Npc who, long now, long untilMs) =>
+        !CareerWork.ShiftLeavesBefore(world, who, now, untilMs) && (HomePlan.NextCommitment(world, who, now) is not { } next || next.Leave > untilMs);
 
     // ---------------- intenção persistente (#277) ----------------
 
@@ -236,6 +252,7 @@ public static class Visits
         npc.SetFine(null);
         npc.SetCurrentActionAtMs(ActionType.Idle, now);
         npc.MoveTo(door.Doorstep, ctx.CurrentTick);
+        Wardrobe.Outing(world, npc, now); // #316: quem vai ver o vizinho se veste para sair (no frio, o agasalho), pelo tempo que faz na porta (#324: não pelo da célula de antes)
         Hold(npc, state, now);
         Schedule(ctx, npc, state, now + HopMs(world));
         world.CareersChanged();
@@ -270,7 +287,7 @@ public static class Visits
         {
             case "walk":
                 if (world.FindBuilding(new BuildingId(state.Building)) is not { } target || PlayerGround.DoorOf(target) is not { } door) { Finish(world, ctx, npc, state); return; }
-                if (!Hop(world, ctx, npc, door.Doorstep)) { state.UntilMs = now; Hold(npc, state, now); Schedule(ctx, npc, state, now + HopMs(world)); return; }
+                if (!Hop(world, ctx, npc, door.Doorstep, state.UntilMs)) { state.UntilMs = now; Hold(npc, state, now); Schedule(ctx, npc, state, now + HopMs(world)); return; }
                 Arrived(world, ctx, npc, state, rules, door);
                 return;
             case "ring":
@@ -285,10 +302,11 @@ public static class Visits
                 else Decide(world, ctx, npc, host, state, rules);
                 return;
             case "inside":
-                Leave(world, ctx, npc, state, rules);
+                if (now < state.UntilMs && HostStays(world, host, state, rules)) { Schedule(ctx, npc, state, NextCheck(rules, now, state.UntilMs)); return; }
+                Leave(world, ctx, npc, state, rules); // #286: a estada acabou, ou quem recebeu saiu (o turno, a rua) ou foi dormir: a visita se despede e vai embora
                 return;
             default: // leave
-                if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back || Hop(world, ctx, npc, back.Doorstep)) { Finish(world, ctx, npc, state); return; }
+                if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back || Hop(world, ctx, npc, back.Doorstep, state.UntilMs)) { Finish(world, ctx, npc, state); return; }
                 state.UntilMs = now;
                 Hold(npc, state, now);
                 Schedule(ctx, npc, state, now + HopMs(world));
@@ -296,21 +314,25 @@ public static class Visits
         }
     }
 
-    /// <summary>Um passo (uma célula) pela rota do chão até <paramref name="goal"/>; sem rota, chega (nunca fica preso). Verdadeiro ao chegar.</summary>
-    private static bool Hop(WorldState world, TickContext ctx, Npc npc, CellCoord goal)
+    /// <summary>O trecho da rota do chão até <paramref name="goal"/> que cabe no tempo desde o último passo (<paramref name="sinceMs"/>), uma célula a cada <see cref="HopMs"/>, ao menos uma;
+    /// sem rota, chega (nunca fica preso). Verdadeiro ao chegar. #302: o passo acelerado (5 min) dava uma célula por passo: a visita de doze células levava uma hora de caminhada.</summary>
+    private static bool Hop(WorldState world, TickContext ctx, Npc npc, CellCoord goal, long sinceMs)
     {
         var here = npc.CurrentLocation;
         if (here == goal) return true;
         var route = PlayerWalk.Route(world, npc, 0, here, goal, c => PlayerGround.At(world, c));
         if (route is not { Count: > 0 }) { npc.MoveTo(goal, ctx.CurrentTick); return true; }
-        npc.MoveTo(route[0], ctx.CurrentTick);
-        return route.Count == 1;
+        long cells = Math.Clamp((world.CurrentDate.TotalMilliseconds - sinceMs) / HopMs(world), 1, route.Count);
+        npc.MoveTo(route[(int)cells - 1], ctx.CurrentTick);
+        return cells == route.Count;
     }
 
     private static void Arrived(WorldState world, TickContext ctx, Npc npc, VisitState state, VisitRules rules, (CellCoord Door, CellCoord Doorstep) door)
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var home = world.Households.FirstOrDefault(h => h.Dwelling?.Value == state.Building);
+        if (world.FindBuilding(new BuildingId(state.Building)) is { } house) // #283: a campainha toca dentro da casa: pode acordar quem dorme (e quem acorda pode atender); #325: na porta da rua aberta (o calor) a visita chama, sem a campainha
+            Noise.AtDoor(world, ctx, house, npc.Id.Value, Doors.FrontIsOpen(world, house) ? Noise.EventCall : Noise.EventDoorbell, now);
         var asker = home is null ? null : PlayerHost(world, home, rules);
         var answerer = asker ?? (home is null ? null : Answerer(world, home));
         if (answerer is null)
@@ -377,9 +399,12 @@ public static class Visits
         }
 
         visitor.SetBodyTask(null);
+        if (world.Illness is { Cases.Count: > 0 } && host.Household is { } hostHome && world.FindHousehold(hostHome) is { } hosts) // #321: a visita recebida é contato com quem está na casa
+            foreach (var id in hosts.Members)
+                if (world.FindNpc(id) is { IsAlive: true } member && (member.Id == host.Id || PlayerGround.InsideBuilding(world, member) == state.Building)) Illness.OnContact(world, ctx, visitor, member, "visit", now);
         NextPhase(world, ctx, visitor, state, "inside", now + rules.StayMin * MinuteMs);
         state.Asker = null;
-        Schedule(ctx, visitor, state, state.UntilMs);
+        Schedule(ctx, visitor, state, NextCheck(rules, now, state.UntilMs));
         if (PlayerHost(world, world.FindHousehold(host.Household!.Value)!, rules) is { } listener)
             Notify(world, listener, NoticeKind, Text(rules, first ? "enteredFirst" : "entered", visitor, listener, "{actor} entrou"), null);
         if (rules.StayInteraction.Length > 0 && PlayerGround.InsideBuilding(world, visitor) == state.Building && PlayerGround.InsideBuilding(world, host) == state.Building) // quem o jogador conduz no térreo não tem Interior: vale o chão do prédio
@@ -389,6 +414,22 @@ public static class Visits
         }
 
         world.CareersChanged();
+    }
+
+    /// <summary>#286: o próximo olhar da estada: a cada <c>hostCheckMin</c> do dado (0: só o fim da estada).</summary>
+    private static long NextCheck(VisitRules rules, long now, long untilMs) => rules.HostCheckMin > 0 ? Math.Min(untilMs, now + rules.HostCheckMin * MinuteMs) : untilMs;
+
+    /// <summary>#286: quem recebeu ainda está com a visita: vivo, acordado, fora do turno e em casa (ou à porta, ao alcance da campainha, a mesma régua do jogador e do NPC). Dona Lúcia ficou 4,5 h na casa do
+    /// casal depois que Rafael, que a recebeu, saiu para o trabalho: a estada acaba pelo estado de quem recebe, não só pelo relógio ou pela conversa.</summary>
+    private static bool HostStays(WorldState world, Npc? host, VisitState state, VisitRules rules)
+    {
+        if (rules.HostCheckMin <= 0) return true;
+        if (host is not { IsAlive: true } || host.CurrentAction == ActionType.Sleep || host.ControlledAction == ActionType.Sleep || CareerWork.IsAway(world, host)) return false;
+        if (PlayerGround.InsideBuilding(world, host) == state.Building) return true;
+        if (world.FindBuilding(new BuildingId(state.Building)) is not { } house || PlayerGround.DoorOf(house) is not { } door) return false;
+        int reach = (int)Math.Ceiling(rules.AnswerReachM / Math.Max(0.1, world.Players.CellM));
+        var at = PlayerGround.PoseOf(world, host);
+        return Math.Max(Math.Abs(at.X - door.Doorstep.X), Math.Abs(at.Y - door.Doorstep.Y)) <= reach;
     }
 
     /// <summary>O visitante se põe ao lado de quem o recebeu, na célula livre mais perto dentro da casa (vizinhas em ordem fixa, passo válido pela regra do chão); sem lugar, onde está.</summary>
@@ -433,6 +474,20 @@ public static class Visits
         }
 
         Leave(world, ctx, visitor, state, rules);
+    }
+
+    /// <summary>#322: a visita passou mal (vomitou): despede-se já e volta para casa — de dentro, pela porta; a caminho ou à porta, dá meia-volta. Falso se não há visita ou já está voltando.</summary>
+    internal static bool GoHomeNow(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (Of(world, npc.Id.Value) is not { } state || RulesOf(world) is not { } rules || state.Stage == "leave") return false;
+        if (state.Stage == "inside") { Leave(world, ctx, npc, state, rules); return true; }
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (SocialInteractions.Active(npc)) SocialInteractions.Stop(world, ctx, npc);
+        NextPhase(world, ctx, npc, state, "leave", now);
+        state.Asker = null;
+        Hold(npc, state, now);
+        Schedule(ctx, npc, state, now + HopMs(world));
+        return true;
     }
 
     private static void Leave(WorldState world, TickContext ctx, Npc npc, VisitState state, VisitRules rules)

@@ -46,7 +46,9 @@ public sealed partial class BehaviorDecisionSystem
         var rules = world.StreetRules;
         long now = world.CurrentDate.TotalHours;
         int hour = world.CurrentDate.Hour;
-        if (_onDuty || hour < rules.OutingFromHour || hour > rules.OutingUntilHour) return null;
+        if (_onDuty) return null;
+        // #282: com o ritmo pessoal a noite não é uma janela de relógio: o escuro do motor só pesa contra sair (ComputeLeisureDestination)
+        if (world.ActionCatalog.Rhythm is null && (hour < rules.OutingFromHour || hour > rules.OutingUntilHour)) return null;
         var last = _leisure;
         if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.Tick == now && last.From == npc.CurrentLocation) return last.Result;
         var result = ComputeLeisureDestination(world, npc, marketIndex, now, hour);
@@ -69,25 +71,29 @@ public sealed partial class BehaviorDecisionSystem
         int maxCells = world.NeedsRules.Psyche.SeekCompanyMaxCells;
         double tired = 100 - npc.SleepAt(now);
         double lonely = 100 - npc.SocialAt(now);
-        bool evening = hour >= rules.OutingHomewardHour;
+        // #282: o fim do dia é o da pessoa (perto da hora dela de deitar), e o escuro do motor abaixa a vontade de sair (mole, nunca portão)
+        var rhythm = world.ActionCatalog.Rhythm;
+        bool evening = rhythm is null ? hour >= rules.OutingHomewardHour
+            : LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursToBed(world, npc, rhythm, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), now) <= rhythm.HomewardBeforeBedHours;
+        double outside = rhythm is not null && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IsDark(world, rhythm, now) ? rhythm.DarkOutingFactor : 1;
 
         Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[5];
         int count = 0;
         if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0));
 
         if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, maxCells))
-            options[count++] = (LeisureKind.Square, city.Location, 10 + lonely / 2 - (evening ? 6 : 0));
+            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside);
 
         if (marketIndex.NearestTo(anchor) is { } market && Near(market.Location, anchor, maxCells)
             && (world.FindCity(npc.City) is not { } c2 || market.Location != c2.Location))
-            options[count++] = (LeisureKind.Market, market.Location, evening ? 3 : 6 + lonely / 4);
+            options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside);
 
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
-            options[count++] = (LeisureKind.Friend, friendHome, 10 + lonely / 2 - (evening ? 6 : 0));
+            options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside);
 
         long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
-            options[count++] = (LeisureKind.Stroll, stroll, 6);
+            options[count++] = (LeisureKind.Stroll, stroll, 6 * outside);
 
         if (count == 0) return null;
         // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
@@ -106,12 +112,26 @@ public sealed partial class BehaviorDecisionSystem
         return null;
     }
 
+    /// <summary>#286: o mundo tem visitas de verdade (<c>Social.rules.visits</c>): ir à casa de outra família é andar até a porta e tocar a campainha (<see cref="LivingWorld.Simulation.Objects.Visits"/>), e quem
+    /// mora decide se recebe. Sem isto a folga e a ida atrás de companhia levavam a pessoa à casa do conhecido e a deixavam lá, usando a pia e a TV dos outros por horas (Dona Lúcia, 4,5 h no teste de jogo 15).</summary>
+    internal static bool DoorbellVisits(WorldState world) => world.ObjectCatalog?.Social?.Rules.Visits is not null;
+
+    /// <summary>#286: a célula é o chão da casa de outra família, no mundo com visitas de verdade: o passeio não termina dentro da casa do vizinho (só a visita, pela campainha, entra).</summary>
+    private static bool OthersDwelling(WorldState world, Npc npc, CellCoord cell)
+    {
+        if (!DoorbellVisits(world) || LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, cell) is not { } building) return false; // #324: só o id (o passo à toa pergunta por célula vizinha)
+        foreach (var h in world.Households)
+            if (h.Dwelling?.Value == building) return h.Id != npc.Household;
+        return false;
+    }
+
     private static bool Near(CellCoord a, CellCoord b, int cells) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= cells;
 
     /// <summary>A casa de quem a pessoa mais gosta (afeto acima de zero; empate pelo menor id) na mesma cidade, perto o bastante de casa.
     /// Não depende de o conhecido estar lá: a escolha vale o bloco todo.</summary>
     private static CellCoord? FriendHome(WorldState world, Npc npc, CellCoord anchor, int maxCells)
     {
+        if (DoorbellVisits(world)) return null; // #286: com visitas de verdade, a casa do conhecido é pela campainha (Visits), não um lugar de folga onde se entra e fica
         var targets = world.RelationshipTargetsOf(npc.Id);
         if (targets.Count == 0) return null;
         var owned = world.RelationshipsFrom(npc.Id);
@@ -146,7 +166,7 @@ public sealed partial class BehaviorDecisionSystem
             int dy = d switch { 1 or 2 or 3 => 1, 5 or 6 or 7 => -1, _ => 0 };
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (!world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
-            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
+            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell) || OthersDwelling(world, npc, cell)) continue;
             return cell;
         }
         return null;

@@ -1,13 +1,21 @@
 extends PanelContainer
 ## Janela de conversa com um NPC (`/conversations/start|send|end`). O servidor decide se o NPC aceita e o que
-## ele responde (com orçamento de 5 s e resposta de reserva determinística); aqui só se mostra o diálogo e a
-## emoção. `proposedActions` é ignorado de propósito: o motor valida e aplica, nunca o cliente (llm-boundary).
+## ele responde (Claude com orçamento de tempo e reserva nas regras, #303); aqui só se mostra o diálogo, a emoção,
+## o "pensando…" e, quando a resposta veio da reserva, um aviso discreto do porquê. `proposedActions` é ignorado de
+## propósito: o motor valida e aplica, nunca o cliente (llm-boundary); `ended` é o motor dizendo que fechou a conversa.
 
 signal closed()
 signal warning(text: String)
 
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
-const REPLY_TIMEOUT := 8.0 ## orçamento do servidor (5 s) + margem
+const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
+## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`). #329: `no-credential` e
+## `auth-expired` dizem que a conta Claude do servidor não está ligada ou expirou ("no-key" é o código dos servidores antigos).
+const FALLBACKS := {
+	"no-credential": "o servidor não tem conta Claude ligada", "auth-expired": "a conta Claude do servidor expirou",
+	"no-key": "sem chave do Claude", "budget": "orçamento da LLM esgotado", "timeout": "a LLM demorou",
+	"error": "a LLM falhou", "invalid": "a LLM propôs algo que o mundo não aceita", "unconscious": "desacordado",
+}
 const REFUSALS := {
 	"RejectedBusy": "%s está ocupado e não pode conversar agora.",
 	"RejectedHostile": "%s não quer falar com você.",
@@ -30,6 +38,7 @@ var is_open := false
 var waiting := false
 var lines: Array = [] ## [{who, text, emotion}] em ordem
 var status_text := ""
+var fallback_text := "" ## #303: o aviso da última resposta que veio das regras ("" quando veio de quem foi pedido)
 var input: LineEdit
 var game_style := false ## #233: modo jogador: a fala do NPC em destaque, escolhas numeradas (1–5) e texto livre com Enter
 var choices_row: HFlowContainer
@@ -168,6 +177,11 @@ func send(text: String) -> void:
 	_set_status("")
 	if response.ok and response.body is Dictionary:
 		_add_line(npc_name, String(response.body.get("dialogue", "")), String(response.body.get("emotion", "")))
+		var reason := String(response.body.get("fallback", "none"))
+		fallback_text = "" if reason == "none" or reason == "" else "(resposta sem LLM: %s)" % FALLBACKS.get(reason, reason)
+		_set_status(fallback_text)
+		if response.body.get("ended", false) == true:
+			_finish("%s: %s (encerrou a conversa)" % [npc_name, String(response.body.get("dialogue", ""))]) # a última fala não some com a janela
 	elif response.status == 404:
 		_finish("A conversa não existe mais.")
 	elif response.status == 409:

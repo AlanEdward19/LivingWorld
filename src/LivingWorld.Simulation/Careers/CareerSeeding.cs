@@ -11,6 +11,8 @@ public static class CareerSeeding
 {
     public static Result<Unit> Seed(WorldState world, JsonObject root)
     {
+        var rented = SeedTenancies(world, root);
+        if (!rented.IsSuccess) return rented;
         if (root["CareerStart"] is not { } node) return Result<Unit>.Ok(Unit.Value);
         if (node is not JsonArray list) return Result<Unit>.Fail("CareerStart: precisa ser uma lista");
         if (CareerWork.CatalogOf(world) is null) return Result<Unit>.Fail("CareerStart: o cenário não tem catálogo de carreiras (CatalogExtends: careers)");
@@ -27,6 +29,26 @@ public static class CareerSeeding
             if (employer is null) return Result<Unit>.Fail($"{at}.Employer: Workplace {employerIndex} não existe em Workplaces[]");
             var hired = CareerWork.Hire(world, npc, career, level, employer, world.CurrentDate.TotalMilliseconds);
             if (!hired.IsSuccess) return Result<Unit>.Fail($"{at}: {hired.Error}");
+        }
+
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#263: o bloco opcional <c>Tenancies</c> = [{Tenant, Landlord}]: a casa de <c>Tenant</c> mora de aluguel no imóvel de <c>Landlord</c> (nomes de pessoas autoradas). Vem antes do
+    /// <c>CareerStart</c>: a contratação já abre as contas com o aluguel.</summary>
+    private static Result<Unit> SeedTenancies(WorldState world, JsonObject root)
+    {
+        if (root["Tenancies"] is not { } node) return Result<Unit>.Ok(Unit.Value);
+        if (node is not JsonArray list) return Result<Unit>.Fail("Tenancies: precisa ser uma lista");
+        for (int i = 0; i < list.Count; i++)
+        {
+            var at = $"Tenancies[{i}]";
+            if (list[i] is not JsonObject o || o["Tenant"]?.ToString() is not { Length: > 0 } tenantName || o["Landlord"]?.ToString() is not { Length: > 0 } landlordName)
+                return Result<Unit>.Fail($"{at}: {{Tenant, Landlord}}");
+            if (world.Npcs.FirstOrDefault(n => n.Name == tenantName) is not { Household: { } household }) return Result<Unit>.Fail($"{at}.Tenant: '{tenantName}' não existe nas famílias autoradas");
+            if (world.Npcs.FirstOrDefault(n => n.Name == landlordName) is not { } landlord) return Result<Unit>.Fail($"{at}.Landlord: '{landlordName}' não existe nas famílias autoradas");
+            var rent = CareerWork.Rent(world, household.Value, landlord, world.CurrentDate.TotalMilliseconds);
+            if (!rent.IsSuccess) return Result<Unit>.Fail($"{at}: {rent.Error}");
         }
 
         return Result<Unit>.Ok(Unit.Value);

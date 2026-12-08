@@ -6,6 +6,8 @@ extends Node
 const NpcLook := preload("res://Scenes/npc_look.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
+const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
 signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
 signal quit_requested() ## "Sair do jogo" na pausa: o Boot fecha com calma
@@ -52,6 +54,7 @@ var director
 var world_view
 var rig
 var stage
+var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
 var toasts
@@ -230,7 +233,21 @@ func _load_world_info() -> void:
 
 # --- relógio, eventos, nomes -----------------------------------------------
 
+## #322: a comida da casa aberta, pela ficha de quem mora nela (`householdBuildingId` igual ao prédio do interior): o prato estragado, o lixo e a
+## geladeira apagada; #316: o varal com as peças que secam. A ficha de quem mora em outra casa não mexe na que está aberta.
+func note_home_food(sheet: Dictionary) -> void:
+	if stage == null or not stage.active:
+		return
+	var home: Variant = Store.id_of(sheet.get("householdBuildingId"))
+	if home == null or int(home) != int(store.interior.get("building", -2)):
+		return
+	stage.interior_view.set_clothesline(sheet.get("clothesline"), world_ms) # #316: o varal da casa (as peças que ainda secam)
+	if sheet.get("career") is Dictionary:
+		stage.interior_view.set_food(sheet.career.get("food"), CareerPanel.all_notices(sheet.career), world_ms) # #298: o lixo de quem da casa jogou comida fora também
+
+
 func _on_clock_status(status: Dictionary) -> void:
+	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
 	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
@@ -281,6 +298,8 @@ func _update_house_lights() -> void:
 	var view = stage.interior_view
 	var occupied: bool = stage.active and (view.immersive or not view.occupant_nodes.is_empty())
 	view.set_lamp_level(lamp_level(day_cycle.daylight(), occupied))
+	view.set_daylight(day_cycle.daylight()) # #306: o céu na janela de dentro é o da hora do motor
+	view.set_in_use(store.interior.get("inUse")) # #306: o vapor, a fumaça e a tela acesa só enquanto o motor diz que a peça está em uso
 	view.set_lit(store.interior.get("lights") if store.interior.get("lights") is Array else null) # #258: as luzes ligadas, como o motor diz
 
 
@@ -884,6 +903,8 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	unfollow() # o diretor de seguir ainda tem a pessoa de antes: sem solta-la, ele puxaria a câmera de volta ao quadro seguinte
 	if old_node != null and is_instance_valid(old_node):
 		old_node.driven = false
+		old_node.set_use_motion("") # #315: a animação do uso era do corpo conduzido; quem fica volta à pose do motor
+		old_node.rest_yaw = NAN
 		old_node.set_self(false)
 		old_node.set_first_person(false)
 		if not old_node.visible: # #263: o corpo de antes estava no turno de trabalho (fora do mapa): a figura some de vez; o motor a traz de volta à soleira no fim do turno
@@ -953,6 +974,8 @@ func player_released() -> void:
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	if node != null:
 		node.driven = false
+		node.set_use_motion("")
+		node.rest_yaw = NAN
 		node.set_self(false)
 		node.set_first_person(false)
 		if node.has_meta("orphan"):
@@ -1087,14 +1110,21 @@ func _on_player_busy(action: String, seconds: float) -> void:
 		return
 	var scene := action != "" and (action.begins_with("use:") or action.begins_with("social:")) # inclui o "ir até" (o outro corpo já entra no quadro)
 	rig.set_scene_framing(scene, _actor_by_id(player_hud.busy.partner) if scene and action.begins_with("social:") else null) # #246: enquadra os corpos da cena
-	if action == "":
+	var motion := UseMotion.for_kind(action, player_hud.busy.use_pose) # #315: cada uso da casa tem a animação própria do corpo (sentar, mexer a panela, digitar...)
+	node.set_use_motion(motion)
+	node.rest_yaw = deg_to_rad(player_hud.busy.facing) if motion != "" else NAN
+	if action in UseMotion.BODY_TASKS and motion != "": # #320: caído fica virado como estava; quem acode olha para quem caiu
+		var other := _actor_by_id(player_hud.busy.partner) if action == "aid" else null
+		var away: Vector3 = other.position - node.position if other != null else Vector3.ZERO
+		node.rest_yaw = atan2(away.x, away.z) if Vector2(away.x, away.z).length() > 0.01 else node.rotation.y
+	if action == "" or motion != "":
 		node.stop_gesture()
 	else:
 		node.play_loop(BodyBusy.gesture_for(action), seconds)
-		if action.begins_with("use:") and action != "use:walk": # #255: no lugar de uso o corpo olha para onde o catálogo manda (sem tocar no rig)
-			node.rotation.y = deg_to_rad(player_hud.busy.facing)
-		if action.begins_with("social:") and action != "social:walk": # #259: os dois se viram um para o outro e cada um faz o gesto do papel dele
-			_face_each_other(node, player_hud.busy.partner, player_hud.busy.partner_pose, seconds)
+	if action.begins_with("use:") and action != "use:walk": # #255: no lugar de uso o corpo olha para onde o catálogo manda (sem tocar no rig)
+		node.rotation.y = deg_to_rad(player_hud.busy.facing)
+	if action.begins_with("social:") and action != "social:walk": # #259: os dois se viram um para o outro e cada um faz o gesto do papel dele
+		_face_each_other(node, player_hud.busy.partner, player_hud.busy.partner_pose, seconds)
 
 
 ## #259: a figura do outro corpo da interação (na rua ou dentro da casa em foco).

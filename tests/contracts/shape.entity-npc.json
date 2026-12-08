@@ -123,6 +123,12 @@
     },
     "observable": {
       "ageYears": "number",
+      "body?": {
+        "label": "string",
+        "pose": "string",
+        "state": "string",
+        "with?": "number"
+      },
       "carried": "[]",
       "combat?": "string",
       "dominantEmotion?": "string",
@@ -148,6 +154,13 @@
       "lifeStage": "string",
       "mourning": "boolean",
       "name": "string",
+      "outfit?": {
+        "color": "string",
+        "condition": "number",
+        "dirt": "number",
+        "kind": "string",
+        "name": "string"
+      },
       "pregnancy?": {
         "babies": "number",
         "fraction": "number"

@@ -44,8 +44,12 @@ public sealed class NeedsDecaySystem : ISimulationSystem
             {
                 LivingWorld.Simulation.Objects.HomeLife.Hourly(world, npc, world.CurrentDate.TotalMilliseconds); // #255: o que a necessidade baixa do catálogo faz
                 LivingWorld.Simulation.Objects.MoodMechanic.Hourly(world, npc, world.CurrentDate.TotalMilliseconds); // #262: momentos que vencem, desejos que renovam
+                LivingWorld.Simulation.Objects.BodySymptoms.Hourly(world, ctx, npc, world.CurrentDate.TotalMilliseconds); // #320: episódios que acabam e o desmaio de quem passou da linha
             }
         }
+
+        LivingWorld.Simulation.Objects.Groceries.Hourly(world, world.CurrentDate.TotalMilliseconds, now); // #298: a caixa d'água e o fornecedor das lojas (sem o bloco Shopping, nada)
+        LivingWorld.Simulation.Objects.FoodSpoilage.Hourly(world, world.CurrentDate.TotalMilliseconds); // #322: a geladeira, o estoque que caiu por fora e o lixo do que fede (sem o bloco, nada)
     }
 
     /// <summary>Sede em 0 pelo tempo que ela leva para ir de 100 a 0 mata (mesmo molde da fome, mas

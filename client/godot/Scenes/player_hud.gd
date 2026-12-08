@@ -6,6 +6,7 @@ const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayerBody := preload("res://Scenes/player_body.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
+const CareerPanel := preload("res://Scenes/career_panel.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
@@ -112,6 +113,8 @@ var stop_kinds: Array = [] ## #267: os tipos de aviso que pedem tempo normal (ho
 var both_away := false ## #267: este corpo e todos da casa com emprego estão no turno
 var both_away_text := ""
 var career_job: Dictionary = {} ## #267: o `job` da última leitura (o botão "Ir agora" e a volta do turno)
+var career_errand: Dictionary = {} ## #298: a ida fora do mapa do corpo (`career.errand`: mercado, posto, remédio, loja de roupa) com a volta; vazio em casa
+var wallet := -1 ## #298: o dinheiro do corpo na última ficha (a lista do mercado diz quanto a carteira paga); -1 sem leitura
 var home_building := -1 ## #267: o prédio da casa de quem se conduz (do domicílio lido do motor), para a câmera da casa vazia
 var _go_then: Dictionary = {} ## #267: o que abrir ao chegar do "ir até": {kind, id}
 const BODY_EVERY := 2.0 ## s entre leituras da ficha do corpo para as barras (só no modo jogador)
@@ -857,6 +860,7 @@ const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa n
 const BALLOON_MATES := 3 ## quantas pessoas da casa recebem balão (a ficha de cada uma é lida junto com a do corpo)
 const BALLOON_GUESTS := 2 ## e quantos visitantes dentro da casa em foco (playtest 9)
 var _mates_pending := false
+var _ballooned := {} ## #287: quem este HUD deu balão; quem sai da leitura (saiu da casa, do alcance ou a ficha falhou) tem o balão apagado, não fica com o último texto
 
 
 ## #271: o balão sobre a cabeça: o texto do motor (`thought`: uso, conversa, "ir até"; sem tarefa, o rótulo que o motor serve para a ação, fora o "à toa") e o humor (`mood`:
@@ -865,6 +869,9 @@ func _balloon_for(id: int, body: Dictionary) -> void:
 	var actor: Node3D = actor_of.call(id)
 	if actor == null or not is_instance_valid(actor) or not actor.has_method("set_thought"):
 		return
+	_ballooned[id] = true
+	if actor.has_method("apply_outfit"):
+		actor.apply_outfit(body.get("outfit")) # #316: a roupa vestida pela ficha (no sandbox a casa é desenhada na rua: o corpo e quem mora com ele não são ocupantes do interior)
 	var text := String(body.get("thought", "")) if body.get("thought") != null else ""
 	if text == "" and labels != null and body.get("currentAction") != null and int(body.currentAction) != IDLE_ACTION:
 		text = labels.label_for(int(body.currentAction))
@@ -890,8 +897,25 @@ func _balloon_ids() -> Array:
 	return ids
 
 
+## #287: tira o balão de quem este HUD parou de ler: o texto velho nunca fica no ar enquanto o motor diz outra coisa.
+func _drop_stale_balloons(keep: Array) -> void:
+	for id in _ballooned.keys():
+		if not keep.has(id):
+			_clear_balloon(int(id))
+
+
+func _clear_balloon(id: int) -> void:
+	_ballooned.erase(id)
+	var actor: Node3D = actor_of.call(id)
+	if actor != null and is_instance_valid(actor) and actor.has_method("set_thought"):
+		actor.set_thought("")
+
+
 func _balloon_mates() -> void:
 	var ids := _balloon_ids()
+	var keep := ids.duplicate()
+	keep.append(npc_id)
+	_drop_stale_balloons(keep)
 	if _mates_pending or ids.is_empty():
 		return
 	_mates_pending = true
@@ -902,6 +926,8 @@ func _balloon_mates() -> void:
 			break
 		if response.ok and response.body is Dictionary:
 			_balloon_for(int(id), response.body)
+		else:
+			_clear_balloon(int(id)) # sem ficha nova não há o que o motor diga: o balão some
 	_mates_pending = false
 
 
@@ -932,6 +958,7 @@ func _refresh_body(delta: float) -> void:
 		_note_social(body.get("socialNote")) # #259: o que aconteceu entre este corpo e alguém (a interação que o outro começou inclusive)
 		if bool(body.get("socialBusy", false)) and not busy.active():
 			sync_pose() # o motor ocupou este corpo numa interação que a outra pessoa começou: lê a pose para o gesto e a barra
+		wallet = int(body.money) if body.get("money") != null else -1
 		frame.set_purse(body.get("money"), body.get("carrying"), resource_name_of)
 		frame.set_inventory(body.get("money"), body.get("carrying"), resource_name_of)
 		frame.set_career(body.get("career")) # #263: o cargo, o próximo turno e a conta mais urgente
@@ -951,7 +978,7 @@ func _note_career(view: Variant) -> void:
 		frame.set_free_will(free_will)
 	stop_kinds = view.get("stopKinds", []) if view.get("stopKinds") is Array else []
 	var hold_kinds: Array = view.get("holdKinds", []) if view.get("holdKinds") is Array else []
-	for notice in view.get("notices", []):
+	for notice in CareerPanel.all_notices(view): # #298: os da pessoa e os da casa que caíram para outro morador, pela ordem do motor
 		var id := int(notice.get("id", 0))
 		if id > _career_seen:
 			_career_seen = id
@@ -982,8 +1009,9 @@ func _note_career(view: Variant) -> void:
 			_show_vacancies.call_deferred(view.listings) # #268: ler o jornal abre as vagas na própria roda, com "Candidatar-se"
 	var job = view.get("job")
 	career_job = job if job is Dictionary else {}
-	var away: bool = job is Dictionary and bool(job.get("away", false))
-	_note_both_away(away, job, view.get("mates", []))
+	career_errand = view.get("errand") if view.get("errand") is Dictionary else {} # #298: no mercado, no posto ou na loja: fora do mapa como no turno
+	var away: bool = job is Dictionary and bool(job.get("away", false)) or not career_errand.is_empty()
+	_note_both_away(away, job, view.get("mates", []), career_errand)
 	var can_go: bool = job is Dictionary and bool(job.get("canGo", false)) and not away
 	if can_go and not _career_can_go:
 		var shift_key := "go:%d:%d" % [npc_id, int(job.get("nextShiftMs", 0))]
@@ -997,8 +1025,8 @@ func _note_career(view: Variant) -> void:
 		switch_body.call_deferred() # #246 (3º teste): este corpo segue no trabalho e a outra pessoa da casa voltou: a câmera vai a quem está em casa (antes ficava no corpo ausente até a noite)
 	if away != _career_away:
 		body_away.emit(away, npc_id) # o app esconde a figura enquanto o motor a tem fora do mapa (ela volta à soleira)
-		if away and was_primed:
-			switch_body.call_deferred() # o corpo saiu do mapa: a câmera segue a outra pessoa da casa (se ela está em casa)
+		if away and was_primed and (career_errand.is_empty() or _someone_home(view.get("mates", []))):
+			switch_body.call_deferred() # o corpo saiu do mapa: a câmera segue a outra pessoa da casa (se ela está em casa; #298: na ida curta, só se há alguém em casa)
 	_career_away = away
 
 
@@ -1040,12 +1068,12 @@ func _show_vacancies(listings: Array) -> void:
 
 
 ## #267: todos da casa com emprego estão fora (este corpo e os outros): a cena de casa vazia diz quem volta primeiro e quando, e oferece pular até lá. O motor diz quem e quando (`mates`).
-func _note_both_away(away: bool, job: Variant, list: Variant) -> void:
+func _note_both_away(away: bool, job: Variant, list: Variant, errand: Dictionary = {}) -> void:
 	var text := ""
 	if away and list is Array and not (list as Array).is_empty() and (list as Array).all(func(m): return bool(m.get("away", false))):
 		var first_name := npc_name
-		var first_text := String(job.get("returnText", "")) if job is Dictionary else ""
-		var first_ms := int(job.get("returnMs", 0)) if job is Dictionary else 0
+		var first_text := String(job.get("returnText", "")) if job is Dictionary and bool(job.get("away", false)) else String(errand.get("backText", ""))
+		var first_ms := int(job.get("returnMs", 0)) if job is Dictionary and bool(job.get("away", false)) else int(errand.get("backMs", 0))
 		for mate in list:
 			var ms := int(mate.get("returnMs", 0))
 			if first_ms <= 0 or (ms > 0 and ms < first_ms):
@@ -1053,11 +1081,38 @@ func _note_both_away(away: bool, job: Variant, list: Variant) -> void:
 				first_text = String(mate.get("returnText", ""))
 				first_ms = ms
 		text = both_away_message((list as Array).size() + 1, first_name, first_text)
+	elif away and not errand.is_empty() and not _someone_home(list):
+		text = errand_message(npc_name, errand) # #298: sozinho em casa (ou ninguém para conduzir): a cena diz onde o corpo foi e quando volta
 	if text == both_away_text:
 		return
 	both_away_text = text
 	both_away = text != ""
 	both_away_changed.emit(both_away, text)
+
+
+## #298: há alguém da casa em casa para conduzir (uma pessoa da casa que a lista `mates` do motor não dá como fora)?
+func _someone_home(list: Variant) -> bool:
+	for other in housemates:
+		var out := false
+		for mate in list if list is Array else []:
+			out = out or (int(mate.get("id", -1)) == int(other.get("id", -2)) and bool(mate.get("away", false)))
+		if not out:
+			return true
+	return false
+
+
+const ERRAND_WHERE := {"market": "foi ao mercado", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa"} ## #298: o `kind` da ida do motor
+const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa"}
+
+
+## #298: "Marina foi ao mercado — volta às 10:40" (o lugar com nome vem do motor: o posto do dado).
+static func errand_message(who: String, errand: Dictionary) -> String:
+	var kind := String(errand.get("kind", ""))
+	var went := String(ERRAND_WHERE.get(kind, "saiu"))
+	if kind == "doctor" and errand.get("place") != null and String(errand.place) != "":
+		went = "foi ao " + String(errand.place).to_lower()
+	var back := String(errand.get("backText", ""))
+	return "%s %s — volta %s" % [who, went, ("às " + back) if back != "" else "mais tarde"]
 
 
 ## "Os dois estão fora — Rafael volta às 17:40" (com mais de duas pessoas, "Todos estão fora").
@@ -1075,7 +1130,7 @@ func go_now() -> void:
 
 ## #267: "Pular para a volta do turno": o salto de tempo de sempre (só sozinho no mundo) que acaba na volta de quem da casa está no trabalho.
 func skip_to_return() -> void:
-	await _time_command(func(): return await api.player_accelerate(player_id, true), "Pulando até a volta do turno…")
+	await _time_command(func(): return await api.player_accelerate(player_id, true), "Pulando até a volta…")
 
 
 ## O turno chamou (aviso `shift-soon` do corpo conduzido) com o tempo acelerado: volta à primeira velocidade que o motor oferece (a lista é do cenário), como o Sims
@@ -2018,8 +2073,13 @@ static func without_sale(entries: Array, inside: int) -> Array:
 
 static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 	var entries: Array = []
+	var leave: Array = [] ## #298: "Sair ▸" vai por último: sair de casa é escolha, nunca a ação principal do E
 	for offer in from:
 		var kind := String(offer.get("kind", ""))
+		if kind == ERRANDS_KIND and offer.get("uses") is Array and not (offer.uses as Array).is_empty():
+			leave.append({"text": "%s ▸" % (String(offer.get("label", "")) if String(offer.get("label", "")) != "" else "Sair"), "kind": kind, "id": int(offer.id), "verb": "errands_menu",
+				"resource": -1, "uses": offer.uses, "shelf": (offer.resources as Array)[0] if offer.get("resources") is Array and not (offer.resources as Array).is_empty() else {}})
+			continue
 		var named := String(offer.get("label", ""))
 		var has_social := kind == "person" and not SocialMenu.main_entry(offer, named).is_empty() # #261: com o menu social, "Conversar" (talk) é o "Bater papo" dele: uma entrada só
 		var title := named if kind in ["person", "item", "object"] or named != "" else String(KIND_TEXT.get(kind, kind)) # o nome vem do motor (#260: a despensa tem o nome do móvel do catálogo)
@@ -2052,7 +2112,78 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			var social := SocialMenu.main_entry(offer, title)
 			if not social.is_empty():
 				entries.append(social)
-	return entries
+	return entries + leave
+
+
+const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
+const MARKET_VERB := "market"
+const MARKET_STEPS := [6, 12, 24] ## #298: quantidades prontas na lista do jogador, além da lista da casa (unidades de comida)
+
+
+## #298: as idas do "Sair ▸", com o texto do dado que o motor manda ("Ir ao mercado (lista: 18)", "Ir ao Posto de saúde (consulta: 50)"). O mercado abre a lista;
+## o posto vai direto. A última linha volta à roda.
+static func errand_entries(entry: Dictionary) -> Array:
+	var list: Array = []
+	for use in entry.get("uses", []):
+		var verb := String(use.get("id", ""))
+		if verb == MARKET_VERB:
+			list.append({"text": "%s ▸" % String(use.name), "kind": ERRANDS_KIND, "id": int(entry.id), "verb": "market_menu", "resource": -1,
+				"list": int(use.quantity) if use.get("quantity") != null else 0, "shelf": entry.get("shelf", {}), "parent": entry})
+		else:
+			list.append({"text": String(use.name), "kind": ERRANDS_KIND, "id": int(entry.id), "verb": verb, "resource": -1})
+	list.append({"text": "◂ Voltar", "kind": ERRANDS_KIND, "id": int(entry.id), "verb": "errands_root", "resource": -1})
+	return list
+
+
+## #298: a lista do jogador para o mercado, do que o motor diz: a lista da casa (o que falta e cabe frio), a metade dela e as quantidades prontas, até o que o
+## mercado tem (`shelf`: estoque e preço do balcão). Cada linha diz quanto custa e, se a carteira (`wallet`, -1 sem leitura) não paga tudo, quanto ela paga: no
+## balcão o motor compra só o que o dinheiro paga. Sem comida no mercado, uma linha só, esmaecida, com o motivo.
+static func market_entries(entry: Dictionary, wallet: int) -> Array:
+	var shelf: Dictionary = entry.get("shelf", {}) if entry.get("shelf") is Dictionary else {}
+	var stock := int(shelf.get("quantity", -1)) if not shelf.is_empty() else -1
+	var price := int(shelf.get("price", 0)) if not shelf.is_empty() else 0
+	var house := int(entry.get("list", 0))
+	var list: Array = []
+	var back := {"text": "◂ Voltar", "kind": ERRANDS_KIND, "id": int(entry.id), "verb": "errands_back", "resource": -1, "parent": entry.get("parent", {})}
+	if stock == 0:
+		list.append({"text": "O mercado está sem comida", "kind": ERRANDS_KIND, "id": int(entry.id), "verb": MARKET_VERB, "resource": -1, "disabled": true,
+			"reason": "O mercado está sem comida agora: o fornecedor repõe."})
+		list.append(back)
+		return list
+	var amounts: Array = []
+	if house > 0:
+		amounts.append(house)
+		if house >= 4:
+			amounts.append(ceili(house / 2.0))
+	for step in MARKET_STEPS:
+		if not int(step) in amounts:
+			amounts.append(int(step))
+	amounts.sort()
+	for units in amounts:
+		if stock > 0 and int(units) > stock:
+			continue
+		var text := "Comprar %d un." % int(units)
+		if price > 0:
+			text += " · %d moedas" % (int(units) * price)
+		if int(units) == house:
+			text = "Lista da casa: " + text.substr(8)
+		if price > 0 and wallet >= 0 and int(units) * price > wallet:
+			text += " (a carteira paga %d)" % (wallet / price)
+		list.append({"text": text, "kind": ERRANDS_KIND, "id": int(entry.id), "verb": MARKET_VERB, "resource": -1, "quantity": int(units)})
+	if stock > 0 and (amounts.is_empty() or int(amounts[0]) > stock): # o mercado tem menos que a menor: leva o que há
+		list.append({"text": "Comprar o que houver: %d un." % stock + (" · %d moedas" % (stock * price) if price > 0 else ""), "kind": ERRANDS_KIND, "id": int(entry.id),
+			"verb": MARKET_VERB, "resource": -1, "quantity": stock})
+	list.append(back)
+	return list
+
+
+## #298: a recusa da ida, com o motivo do motor ("conflict: mercado: o mercado está fechado na chegada" → "Não deu para ir ao mercado: o mercado está fechado na chegada.").
+static func errand_refusal(verb: String, error: String) -> String:
+	var text := BodyBusy.human_error(error)
+	for prefix in ["Mercado:", "Posto:"]:
+		if text.begins_with(prefix):
+			text = text.substr(prefix.length()).strip_edges()
+	return "Não deu para %s: %s" % ["ir ao mercado" if verb == MARKET_VERB else "ir ao posto de saúde", text]
 
 
 ## #255: os usos de um objeto como linhas da roda: "Tomar banho · 15 min" (ou "Fila: …" com o corpo ocupado); o ocupado por outra pessoa vem marcado.
@@ -2106,6 +2237,27 @@ func interact(entry: Dictionary) -> void:
 		return
 	if (String(entry.get("verb", "")).begins_with("use:") or String(entry.get("verb", "")).begins_with("queue:")) and String(entry.get("name", "")) != "":
 		_use_needs[String(entry.name)] = String(entry.get("need", "")) # #260: para o aviso de fim
+	match String(entry.get("verb", "")): # #298: "Sair ▸": as idas, a lista do mercado e a volta
+		"errands_menu", "errands_back":
+			var errands := errand_entries(entry.get("parent", entry) if String(entry.verb) == "errands_back" else entry)
+			if frame != null:
+				frame.show_menu(errands)
+			else:
+				show_menu(errands)
+			return
+		"market_menu":
+			var shopping := market_entries(entry, wallet)
+			if frame != null:
+				frame.show_menu(shopping)
+			else:
+				show_menu(shopping)
+			return
+		"errands_root":
+			if frame != null and not _root_entries.is_empty():
+				frame.show_menu(_root_entries)
+			else:
+				close_menu()
+			return
 	match String(entry.get("verb", "")): # #259: o menu social: categorias, interações (as que não valem esmaecidas) e a volta
 		"social_menu", "social_back":
 			if frame != null:
@@ -2135,7 +2287,7 @@ func interact(entry: Dictionary) -> void:
 	close_menu()
 	_busy = true
 	var started := Time.get_ticks_usec()
-	var response: Dictionary = await api.player_interact(player_id, entry.kind, entry.id, entry.verb, entry.get("resource", -1))
+	var response: Dictionary = await api.player_interact(player_id, entry.kind, entry.id, entry.verb, entry.get("resource", -1), int(entry.get("quantity", -1)))
 	_note_latency(started)
 	_busy = false
 	if not is_active:
@@ -2175,6 +2327,9 @@ func interact(entry: Dictionary) -> void:
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		refused.emit()
+		if String(entry.kind) == ERRANDS_KIND and error != "": # #298: a recusa da ida com o motivo do motor (fechado na chegada, sem tempo antes do turno, a consulta que não dá para pagar)
+			held_warning.emit(errand_refusal(String(entry.verb), error))
+			return
 		warning.emit(BodyBusy.human_error(error) if error != "" else "O motor recusou (erro %d)." % response.status)
 
 
@@ -2416,6 +2571,7 @@ func action_text(action: String) -> String:
 
 func _lost(text: String) -> void:
 	is_active = false
+	_drop_stale_balloons([])
 	_reset_combat()
 	set_rpg(false)
 	apply_time({})

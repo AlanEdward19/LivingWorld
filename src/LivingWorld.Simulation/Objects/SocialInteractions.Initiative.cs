@@ -18,12 +18,23 @@ public static partial class SocialInteractions
         var at = PlayerGround.PoseOf(world, npc);
         var near = aroundBuffer ??= [];
         near.Clear();
+        bool insideKnown = false;
+        long? inside = null;
         foreach (var o in world.AliveNpcIndex.Alive)
         {
             if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) continue;
-            if ((o.Interior is null) != (npc.Interior is null) || (npc.Interior is { } mine && o.Interior!.Building != mine.Building)) continue;
+            if (npc.Interior is { } mine && o.Interior is { } theirs && theirs.Building != mine.Building) continue;
             var there = PlayerGround.PoseOf(world, o);
-            if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) <= 3) near.Add(o);
+            if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) continue;
+            // #259/#336: um anda pela casa por célula (sem Interior no térreo: o corpo do jogador, quem acabou de chegar, quem come ou lava a louça no térreo) e o outro está num cômodo (com
+            // Interior): "dentro" é o prédio de cada um (a regra do InSight), para jogador e NPC. Antes, entre dois NPCs valia o campo Interior e o casal na mesma sala não se falava
+            if ((o.Interior is null) != (npc.Interior is null))
+            {
+                if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
+                if (PlayerGround.InsideBuilding(world, o) != inside) continue;
+            }
+
+            near.Add(o);
         }
 
         near.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));

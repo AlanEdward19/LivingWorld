@@ -24,24 +24,53 @@ public static class HomeLifeLoader
     {
         if (root["CatalogExtends"] is null) return Result<Unit>.Ok(Unit.Value);
         if (root["CatalogExtends"] is not JsonArray names) return Result<Unit>.Fail("CatalogExtends: precisa ser uma lista de nomes");
+        var pending = new List<JsonObject>();
         foreach (var node in names)
         {
             if (node is not JsonValue v || !v.TryGetValue(out string? name) || Embedded(name) is not { } catalog)
                 return Result<Unit>.Fail($"CatalogExtends: catálogo '{node}' não existe");
             Merge(root, catalog);
+            if (catalog["BillUses"] is JsonObject billUses) pending.Add(billUses); // #316: a máquina de lavar entra na conta de água e de luz
         }
 
         root.Remove("CatalogExtends");
+        foreach (var billUses in pending) AddBillUses(root, billUses);
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#316: <c>BillUses</c> de um catálogo (conta → usos) acrescenta os usos dele à medição e ao corte da conta de mesmo id, depois de todos os catálogos
+    /// (a ordem em <c>CatalogExtends</c> não importa); sem a conta (o mundo sem carreiras e contas) nada acontece.</summary>
+    private static void AddBillUses(JsonObject root, JsonObject billUses)
+    {
+        if (root["Careers"]?["bills"] is not JsonArray bills) return;
+        foreach (var (id, uses) in billUses)
+        {
+            if (uses is not JsonArray list || bills.FirstOrDefault(b => b?["id"]?.ToString() == id) is not JsonObject bill) continue;
+            foreach (var key in new[] { "meterUses", "blocks" })
+            {
+                var have = bill[key] as JsonArray ?? (JsonArray)(bill[key] = new JsonArray());
+                foreach (var use in list)
+                    if (use is not null && have.All(h => h?.ToString() != use.ToString())) have.Add(use.DeepClone());
+            }
+        }
     }
 
     /// <summary>Junta o catálogo-base ao cenário: o que o cenário tem vence (objeto de mesmo id, mobília e plano de mesma chave, cômodo de mesmo id,
     /// necessidade de mesmo id); o que só o catálogo tem entra no fim.</summary>
+    /// <summary>#316: o pedaço de plano de outro catálogo (<c>"fragment": true</c>) acrescenta as metas de compra (<c>goals.items</c>) que o plano ainda não tem, pelo id; nunca vira o plano sozinho.</summary>
+    private static void MergePlanFragment(JsonObject plan, JsonObject piece)
+    {
+        if (piece["goals"]?["items"] is not JsonArray extra || plan["goals"] is not JsonObject goals || goals["items"] is not JsonArray items) return;
+        foreach (var item in extra)
+            if (item is JsonObject o && items.All(i => i?["id"]?.ToString() != o["id"]?.ToString())) items.Add(o.DeepClone());
+    }
+
     public static void Merge(JsonObject root, JsonObject catalog)
     {
         if (catalog["objectsFormat"] is { } format && root["objectsFormat"] is null) root["objectsFormat"] = format.DeepClone();
         MergeById(root, catalog, "Objects");
         MergeKeys(root, catalog, "Furnishings");
+        MergeKeys(root, catalog, "FurnishingsLeftOut"); // #300
         if (catalog["Rooms"] is JsonObject baseRooms)
         {
             if (root["Rooms"] is not JsonObject rooms) root["Rooms"] = baseRooms.DeepClone();
@@ -59,7 +88,13 @@ public static class HomeLifeLoader
         if (catalog["NeedStartCurve"] is { } curve && root["NeedStartCurve"] is null) root["NeedStartCurve"] = curve.DeepClone(); // #279
         if (catalog["NeedCritical"] is { } critical && root["NeedCritical"] is null) root["NeedCritical"] = critical.DeepClone(); // #268
         if (catalog["AutoLight"] is { } autoLight && root["AutoLight"] is null) root["AutoLight"] = autoLight.DeepClone(); // #274
-        if (catalog["DayPlan"] is { } dayPlan && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
+        if (catalog["DayPlan"] is JsonObject dayPlan && dayPlan["fragment"] is null && root["DayPlan"] is null) root["DayPlan"] = dayPlan.DeepClone(); // #278: o plano do dia, fora de NeedCritical
+        if (catalog["DayPlan"] is JsonObject piece && piece["fragment"] is not null && root["DayPlan"] is JsonObject plan) MergePlanFragment(plan, piece); // #316: o catálogo que só acrescenta metas ao plano (a máquina de lavar)
+        if (catalog["Symptoms"] is { } symptoms && root["Symptoms"] is null) root["Symptoms"] = symptoms.DeepClone(); // #320: sintomas e desmaio
+        if (catalog["Clothes"] is { } clothes && root["Clothes"] is null) root["Clothes"] = clothes.DeepClone(); // #316: a roupa como estado
+        if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
+        if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
+        if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -92,7 +127,7 @@ public static class HomeLifeLoader
     public static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
 
     /// <summary>O bloco <c>Needs</c>: <c>[{id, name, start, decayPerHour, urgentBelow, color?, effects?:[{below, target, perHour}]}]</c>. Ausente = nulo.</summary>
-    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null, JsonNode? curveNode = null)
+    public static Result<NeedCatalog?> ParseNeeds(JsonNode? node, JsonNode? jitterNode = null, JsonNode? criticalNode = null, JsonNode? lightNode = null, JsonNode? planNode = null, JsonNode? curveNode = null, JsonNode? symptomsNode = null, JsonNode? clothesNode = null)
     {
         if (node is null) return Result<NeedCatalog?>.Ok(null);
         if (node is not JsonArray array) return Result<NeedCatalog?>.Fail("Needs: precisa ser uma lista");
@@ -154,7 +189,17 @@ public static class HomeLifeLoader
                 seek = sb;
             }
 
-            needs.Add(new NeedDef(id, name, start, decay, urgent, color, effects.Count > 0 ? effects : null, alert, icon, variation, seek));
+            NeedWater? water = null; // #301: a bexiga enche com a água que entra
+            if (o["water"] is not null)
+            {
+                if (o["water"] is not JsonObject wo) return Result<NeedCatalog?>.Fail($"{at}.water: precisa ser um objeto {{from, dryShare, sleepFactor}}");
+                if (!Text(wo["from"], out var from) || !NeedIds.IsBuiltin(from)) return Result<NeedCatalog?>.Fail($"{at}.water.from: {string.Join("|", NeedIds.Builtin)}");
+                if (!Number(wo["dryShare"], out var dry) || dry is < 0 or > 1) return Result<NeedCatalog?>.Fail($"{at}.water.dryShare: número de 0 a 1");
+                if (!Number(wo["sleepFactor"] ?? 1, out var sleepFactor) || sleepFactor is < 0 or > 1) return Result<NeedCatalog?>.Fail($"{at}.water.sleepFactor: número de 0 a 1");
+                water = new NeedWater(from, dry, sleepFactor);
+            }
+
+            needs.Add(new NeedDef(id, name, start, decay, urgent, color, effects.Count > 0 ? effects : null, alert, icon, variation, seek, water));
         }
 
         Dictionary<string, double>? startJitter = null;
@@ -357,7 +402,11 @@ public static class HomeLifeLoader
             dayPlan = parsed.Value;
         }
 
-        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve) : null);
+        var symptoms = SymptomLoader.Parse(symptomsNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)); // #320
+        if (!symptoms.IsSuccess) return Result<NeedCatalog?>.Fail(symptoms.Error!);
+        var clothes = ClothesLoader.Parse(clothesNode, id => NeedIds.IsBuiltin(id) || needs.Any(n => n.Id == id)); // #316
+        if (!clothes.IsSuccess) return Result<NeedCatalog?>.Fail(clothes.Error!);
+        return Result<NeedCatalog?>.Ok(needs.Count > 0 ? new NeedCatalog(needs, startJitter, critical, autoLight, dayPlan, startCurve, symptoms.Value, Clothes: clothes.Value) : null);
     }
 
     /// <summary>#258: os <c>toggle</c> que o motor entende (liga e desliga a luz do objeto).</summary>
@@ -454,9 +503,16 @@ public static class HomeLifeLoader
 
             string? toggle = null;
             if (o["toggle"] is not null && (!Text(o["toggle"], out toggle) || !ToggleKinds.Contains(toggle))) return Fail($"{path}.toggle: use {string.Join("|", ToggleKinds)}");
-            if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
+            bool clothes = needs?.Clothes is { } wear && (wear.DressUse == id || wear.Laundry.Loads.ContainsKey(id) || wear.OverUse == id); // #316: trocar de roupa e lavar agem no guarda-roupa (o bloco Clothes); #361: pôr ou tirar o agasalho
+            if (effects.Count == 0 && action is null && consumes is null && produces is null && toggle is null && practice is null && !clothes) return Fail($"{path}: sem effects, consumes, produces, toggle nem action, o uso não faz nada");
+            bool remedy = false; // #321: o uso toma uma dose do remédio (precisa gastar a dose)
+            if (o["remedy"] is not null && (!(o["remedy"] is JsonValue rv && rv.TryGetValue(out remedy)) || remedy && consumes is null)) return Fail($"{path}.remedy: verdadeiro ou falso (e o uso precisa de consumes: a dose)");
             bool hidden = o["hidden"] is JsonValue hv && hv.TryGetValue(out bool h) && h;
-            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice));
+            double sleeps = 0; // #314: quantos dormem na peça por este uso (a cama de casal, 2; o sofá onde se cochila, 1)
+            if (o["sleeps"] is not null && (!Number(o["sleeps"], out sleeps) || sleeps != Math.Floor(sleeps) || sleeps is < 0 or > 8)) return Fail($"{path}.sleeps: inteiro de 0 a 8 (quantas pessoas dormem na peça por este uso)");
+            string? rare = null; // #300: o motivo, no dado, de o uso poder passar semanas sem acontecer
+            if (o["rare"] is not null && (!Text(o["rare"], out rare) || rare!.Length is 0 or > 200)) return Fail($"{path}.rare: texto de 1 a 200 caracteres (por que o uso é raro)");
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare));
         }
 
         return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);

@@ -65,8 +65,14 @@ public static class ScenarioLoaderV2
         // AD-183: costume de nome declarado (bloco opcional Naming); ausente = o sorteio por cultura
         var familyRules = LivingWorld.Simulation.Population.Naming.NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules);
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
+        // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
+        var calendar = definition.Climate?.Weather?.Planet is { } planet
+            ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
+        var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
+        if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
         var world = new WorldState(
-            ScenarioRunner.DefaultCalendar, definition.Map.Seed, definition.Map,
+            calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
             definition.Behavior.NeedsRules, definition.Behavior.ActionCatalog,
             ScenarioRunner.DefaultLifeStageRules,
@@ -294,6 +300,22 @@ public static class ScenarioLoaderV2
             new LivingWorld.Simulation.Climate.WeatherSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
 
         return Result<(WorldState, WorldClock)>.Ok((world, new WorldClock(systems, maxIterationsPerTick)));
+    }
+
+    /// <summary>AD-293: a semana é do calendário (<see cref="LivingWorld.Domain.Shared.WorldCalendar.DaysPerWeek"/>, um quarto do mês, que sai
+    /// do planeta): os dias de folga do ritmo e os dias das carreiras precisam caber nela, e a semana que as carreiras declaram
+    /// (<c>Careers.rules.weekDays</c>, com os nomes dos dias) tem de ser a do calendário. Nulo = coerente; senão a mensagem com o campo.</summary>
+    internal static string? WeekCheck(LivingWorld.Domain.Shared.WorldCalendar calendar, LivingWorld.Domain.Behavior.LivingRhythmRules? rhythm,
+        LivingWorld.Domain.Objects.CareerCatalog? careers)
+    {
+        int week = calendar.DaysPerWeek;
+        if (rhythm is not null)
+            foreach (var shift in rhythm.DayLabour is null ? rhythm.Shifts : [.. rhythm.Shifts, rhythm.DayLabour])
+                if (shift.RestWeekdays.Any(d => d >= week))
+                    return $"Rhythm.Shifts[{shift.LocationTypeId}].RestWeekdays: fora da semana do calendário ({week} dias)";
+        if (careers is not null && careers.Rules.WeekDays != week)
+            return $"Careers.rules.weekDays: {careers.Rules.WeekDays}, mas a semana do calendário tem {week} dias (um quarto do mês)";
+        return null;
     }
 
     private static City NearestCity(IEnumerable<City> cities, CellCoord location) =>

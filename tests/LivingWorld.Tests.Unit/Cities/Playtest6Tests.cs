@@ -1,12 +1,19 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure.EfCore;
+using LivingWorld.Infrastructure.EventLog;
+using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -51,7 +58,8 @@ public class Playtest6Tests
         Assert.InRange(hoursToMeal, 4, 6);
         Assert.InRange(hoursToTired, 14, 18);
         var bladder = HomeLife.Catalog(world)!.Find("bladder")!;
-        Assert.InRange((100 - bladder.SeekBelow!.Value) / bladder.DecayPerHour, 6, 12); // do vazio até procurar o vaso: horas, não um dia
+        Assert.InRange((100 - bladder.SeekBelow!.Value) / (bladder.DecayPerHour * bladder.Water!.SleepFactor), 6, 12); // do vazio até procurar o vaso: horas, não um dia; #301: é a noite (dormindo a bexiga enche a SleepFactor da taxa), acordado e hidratado são as horas entre as 4 a 7 idas do dia
+        Assert.InRange((100 - bladder.SeekBelow!.Value) / bladder.DecayPerHour, 3, 6);
         Assert.True(HomeLife.Catalog(world)!.Critical!.Below.ContainsKey("sleep") && HomeLife.Catalog(world)!.Critical!.Below.ContainsKey("hygiene")); // crítica por dado também para sono e higiene
     }
 
@@ -347,6 +355,34 @@ public class Playtest6Tests
         Assert.True(visual.SunsetHour > 17.5 && visual.SunsetHour < 20, $"e se põe no fim da tarde: {visual.SunsetHour}");
         Assert.False(LivingWorld.Simulation.Objects.HomeTending.IsDark(world), "às 07:00 já é dia");
         Assert.Equal("summer", LivingWorld.Api.Visual.Observable.ObservableProjector.Climate(world, world.Npcs[0].CurrentLocation).SeasonKey); // janeiro no hemisfério sul: o rótulo e a luz concordam
+    }
+
+    [Fact]
+    public void Continuing_a_saved_world_brings_back_the_weather_of_the_day_with_the_sunrise_and_sunset_of_the_engine()
+    {
+        // #269: o 5º teste viu "Noite" às 08:08 do dia 2 depois do Continuar (o clima velho). O caminho do menu: o mundo é salvo, outro abre, e "Continuar" relê o salvo (SavedWorldLibrary.Load)
+        var (world, clock, _, _, _) = Playing(startHour: 7, fine: false);
+        for (int i = 0; i < 25; i++) clock.Tick(world, WorldMillis.PerHour); // dia 2, 08:00
+        var where = world.Npcs[0].CurrentLocation;
+        var live = LivingWorld.Api.Visual.Observable.ObservableProjector.Weather(world, where)!;
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
+        context.Database.Migrate();
+        var sink = new BufferingWorldEventSink();
+        using var library = new SavedWorldLibrary(null, sink);
+        world = library.Initialize(world, new SqliteWorldRepository(context));
+        var host = new WorldHost(world, clock);
+        var simulation = new SimulationHost(host);
+        var (other, otherClock) = ScenarioRunner.Create(2, initialPopulation: 4);
+        Assert.True(library.Create(host, simulation, other, otherClock)); // o jogador saiu para o menu e abriu outro mundo
+
+        Assert.True(library.Load(WorldIdentity.WorldIdFor(world.Seed), host, simulation, _ => clock)); // "Continuar"
+
+        var resumed = host.Current;
+        Assert.NotSame(world, resumed);
+        var back = LivingWorld.Api.Visual.Observable.ObservableProjector.Weather(resumed, where);
+        Assert.Equal((world.Weather!.Day, live.SunriseHour, live.SunsetHour), (resumed.Weather!.Day, back?.SunriseHour, back?.SunsetHour));
     }
 
     [Fact]

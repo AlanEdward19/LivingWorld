@@ -211,6 +211,7 @@ static func _side(app, ui: Control) -> void:
 	npc_panel.trades_requested.connect(func(workplace_id: int): app.open_trades(workplace_id))
 	npc_panel.warning.connect(func(text: String): app.toasts.push(text))
 	npc_panel.biography_requested.connect(func(id: int): app.open_biography(id))
+	npc_panel.presented.connect(func(_id: int, detail: Dictionary): app.note_home_food(detail)) # #322: a ficha de quem mora na casa aberta
 	app.city_panel.treasury_requested.connect(func(city_id: String): app.open_treasury(city_id))
 	app.city_panel.anonymous_requested.connect(func(id: int): app.select_npc(id))
 	app.city_panel.chronicle_requested.connect(func(city_id: String): app.open_chronicle(city_id))
@@ -298,6 +299,7 @@ static func _side(app, ui: Control) -> void:
 	app.home_freight.set_driver_of(func() -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active else null)
 	app.home_freight.notice.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.home_freight.note_sheet(body))
+	app.player_hud.sheet_read.connect(func(body: Dictionary): app.note_home_food(body)) # #322: a comida estragada e o lixo da casa do corpo
 	app.buy_mode = BuyMode.new() # #264: modo comprar e construir (B): câmera de cima, catálogo, fantasma, obra
 	ui.add_child(app.buy_mode)
 	app.buy_mode.api = app.player_hud.api
@@ -538,6 +540,11 @@ static func build_scene(app) -> void:
 	app._environment.tonemap_exposure = 0.9
 	app._environment.ssao_enabled = true
 	app._environment.ssao_intensity = 1.6
+	app._environment.glow_enabled = true # #306: só o que emite acima de 1 (cúpula acesa, janela à noite, poste) ganha halo; o resto fica igual
+	app._environment.glow_intensity = 0.6
+	app._environment.glow_bloom = 0.0
+	app._environment.glow_hdr_threshold = 1.0
+	app._environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	world_environment.environment = app._environment
 	app.add_child(world_environment)
 	app.sky_life = SkyLife.new()

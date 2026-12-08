@@ -106,6 +106,25 @@ static func split_step(step: String) -> Array:
 	return [step, ""] if cut < 0 else [step.substr(0, cut), step.substr(cut + 1)]
 
 
+## #271: os minutos de mundo do relógio da tela ("Dia 2 · 07:30" → dia × 24 h + hora); -1 sem relógio legível.
+static func clock_minutes(text: String) -> int:
+	var m := RegEx.create_from_string("Dia (\\d+) · (\\d+):(\\d+)").search(text)
+	return -1 if m == null else int(m.get_string(1)) * 24 * 60 + int(m.get_string(2)) * 60 + int(m.get_string(3))
+
+
+## #267/#271: o veredito do `until:<dia> <hh:mm> [limite]` a cada leitura do relógio, só em HORAS DE MUNDO desde a primeira leitura (`first_min`; o tempo real não entra:
+## 1×, pausa ou 300× dão o mesmo): "" segue esperando; "chegou"; ou o limite (padrão 72 h de mundo).
+static func until_verdict(arg: String, first_min: int, now_min: int) -> String:
+	var parts := arg.split(" ")
+	var want := int(parts[0]) * 24 * 60 + int(parts[1].get_slice(":", 0)) * 60 + int(parts[1].get_slice(":", 1))
+	var cap_hours := float(parts[2]) if parts.size() > 2 else 72.0
+	if now_min >= want:
+		return "chegou"
+	if float(now_min - first_min) / 60.0 > cap_hours:
+		return "limite de %d h de mundo" % int(cap_hours)
+	return ""
+
+
 static func run(app: Node, steps: Array) -> void:
 	for step in steps:
 		var parsed := split_step(step)
@@ -338,6 +357,31 @@ static func run(app: Node, steps: Array) -> void:
 				for panel in [app.buy_mode._top, app.buy_mode._side, app.buy_mode._rooms_panel, app.buy_mode._foot]:
 					if panel != null:
 						panel.visible = not ("sem-painel" in look)
+			"foodlook": # #322 (só captura): `foodlook:spoiled|passing|clear` desenha na casa aberta a comida como a ficha a mandaria (estragada, com o lixo de 1 h atrás e a geladeira sem luz), sem mexer no motor
+				var units: Array = {"spoiled": [0, 2], "passing": [1, 0], "clear": [0, 0]}.get(arg, [0, 0])
+				var fake_food := {"items": [{"resource": 1, "name": "Comida", "units": 9, "passing": units[0], "spoiled": units[1]}], "account": {"storage": "room" if arg == "spoiled" else "fridge"}}
+				var fake_notices: Array = [{"id": 1, "ms": app.world_ms - 3600000.0, "kind": "food-threw", "text": ""}] if arg == "spoiled" else []
+				app.stage.interior_view.set_food(fake_food, fake_notices, app.world_ms)
+				print("foodlook: ", app.stage.interior_view.food_marks())
+			"linelook": # #316 (só captura): pendura no varal da casa aberta as peças como a ficha as mandaria (secando por mais 3 h), sem mexer no motor
+				var fake_line: Array = []
+				for kind in ["work", "home", "sleep", "out", "home"]:
+					fake_line.append({"owner": 0, "kind": kind, "name": kind, "color": null, "readyMs": app.world_ms + 3.0 * 3600000.0})
+				app.stage.interior_view.set_clothesline(fake_line, app.world_ms)
+				var rack_node: Node3D = app.stage.interior_view._line_rack
+				if arg != "" and rack_node != null: # `linelook:tamanho[,giro]` leva a câmera isométrica ao varal
+					app.rig.set_mode(app.rig.ISO)
+					app.rig.focus(Vector3(rack_node.global_position.x, 0.0, rack_node.global_position.z))
+					app.rig.set_zoom(float(arg.get_slice(",", 0)))
+					if arg.contains(","):
+						app.rig.orbit(deg_to_rad(float(arg.get_slice(",", 1))))
+				print("linelook: ", app.stage.interior_view.clothesline_shown(), " peças em ", rack_node.global_position if rack_node != null else Vector3.INF, " ao lado de ", rack_node.get_parent().name if rack_node != null else "-", " ", rack_node.get_parent().global_position if rack_node != null else Vector3.INF, " visível=", rack_node.is_visible_in_tree() if rack_node != null else false)
+			"outfits": # #316: a roupa de cada ocupante como o motor manda e como o boneco a pinta (só captura)
+				print("outfits: palco=", app.stage.active, " ocupantes=", app.store.interior.get("occupants", []).size(), " bonecos=", app.stage.interior_view.occupant_nodes.keys())
+				for occupant in app.store.interior.get("occupants", []):
+					var oid: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
+					var figure = app.stage.interior_view.occupant_nodes.get(oid)
+					print("outfits: ", oid, " motor=", occupant.get("outfit"), " boneco=", figure.worn if figure != null else "(corpo do jogador)")
 			"homeview": # #265: imprime o transporte do móvel como o motor o diz (pedidos pagos e onde estão, carro, entregadores, pontos da loja e da casa)
 				var home_reply: Dictionary = await app.api.player_home(app.player_hud.player_id)
 				_print_haul(home_reply)
@@ -680,6 +724,45 @@ static func run(app: Node, steps: Array) -> void:
 				var view = app.stage.interior_view
 				print("lamps: casa=", app.stage.active, " luzes=", view.lamp_count(), " ligadas pelo motor=", view.lit_count(), " nível=", view._lamp_level, " luz do dia=", app.day_cycle.daylight(), " hora=", app.day_cycle.hour, " | luzes do motor (delta)=", app.store.interior.get("lights"),
 					" | peças das luzes=", view._lamps.map(func(l): return [l.get_meta("piece", -1), l.get_meta("switch", false), l.visible]))
+			"usefx": # #306: os efeitos de uso ligados agora (o motor diz quem usa o quê), as partículas de fim de uso e o que os ocupantes usam
+				var fx_view = app.stage.interior_view
+				print("usefx: ligados=", fx_view.active_fx(), " de ", fx_view._fx.size(), " | fim de uso=", fx_view.sparkles_shown, " | janelas=", fx_view.window_count(),
+					" | em uso (motor)=", app.store.interior.get("inUse"))
+			"look": # #306: `look:glow=0`, `look:shadow=0`, `look:tex=0` (1 volta) desliga uma parte do acabamento na mesma sessão, para medir o custo de cada uma com `fps`
+				var look_view = app.stage.interior_view
+				var look_on := arg.get_slice("=", 1) != "0"
+				match arg.get_slice("=", 0):
+					"all": # tudo do #306 junto (aproxima a base na mesma sessão: o par mais limpo numa máquina dividida)
+						for part in ["glow", "shadow", "tex", "trim", "windows", "fx"]:
+							await run(app, ["look:%s=%s" % [part, arg.get_slice("=", 1)]])
+					"glow":
+						app._environment.glow_enabled = look_on
+					"shadow":
+						for lamp in look_view._lamps:
+							if is_instance_valid(lamp):
+								lamp.shadow_enabled = look_on
+					"lamps": # acende (só no desenho) todas as luzes da casa, para medir a sombra sem depender de o motor ligá-las
+						for lamp in look_view._lamps:
+							if is_instance_valid(lamp):
+								lamp.visible = look_on
+								lamp.light_energy = float(lamp.get_meta("energy", 1.0)) if look_on else 0.0
+					"trim", "windows": # rodapés / janelas de dentro somem
+						for wall in look_view._walls:
+							if arg.begins_with("trim") and wall.get("trim") is Node3D:
+								wall.trim.visible = look_on
+							elif arg.begins_with("windows"):
+								for pane in wall.get("panes", []):
+									pane.visible = look_on
+					"fx": # os nós dos efeitos de uso somem da árvore de desenho (mesmo apagados)
+						for fx in look_view._fx:
+							if is_instance_valid(fx):
+								fx.visible = look_on
+					"tex":
+						for material in look_view._materials.values():
+							if not material.has_meta("tex"):
+								material.set_meta("tex", material.albedo_texture)
+							material.albedo_texture = material.get_meta("tex") if look_on else null
+				print("look: ", arg)
 			"places": # #269: os nomes dos prédios como o cliente os rotula (o que `clickgo:place=` procura) e a casa do corpo conduzido
 				var names: Array = []
 				for bid in app.store.buildings:
@@ -978,6 +1061,9 @@ static func run(app: Node, steps: Array) -> void:
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
 				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+				Engine.max_fps = 0
 			"fps": # #266: `fps:S` mede os quadros por segundo da cena de agora durante S segundos (a casa do sandbox com a mobília inteira); imprime a média e os nós
 				var fps_frames := 0
 				var fps_elapsed := 0.0
@@ -1264,11 +1350,6 @@ static func run(app: Node, steps: Array) -> void:
 					await app.get_tree().create_timer(0.6).timeout
 					print("clickgo: de ", cg_from, " a ", app.player_hud.fine, " em ", snappedf(cg_spent, 0.1), " s · roda aberta=", app.player_frame.menu_open(), " linhas=", app.player_frame.entries.map(func(e): return String(e.text)), " prédio=", app.player_hud.building_id)
 			"until": # #267/#271: `until:2 07:00` (ou `until:2 07:00 60`) espera o relógio da tela chegar ao dia 2, 07:00. O limite é em HORAS DE MUNDO (padrão 72, o 3º termo muda): o tempo real não conta, então 1×, pausa ou 300× dão o mesmo resultado; só um relógio parado por 600 s reais desiste
-				var until_parts := arg.split(" ")
-				var want_day := int(until_parts[0])
-				var want_min := int(until_parts[1].get_slice(":", 0)) * 60 + int(until_parts[1].get_slice(":", 1))
-				var cap_hours := float(until_parts[2]) if until_parts.size() > 2 else 72.0
-				var until_re := RegEx.create_from_string("Dia (\\d+) · (\\d+):(\\d+)")
 				var waited := 0.0
 				var stalled := 0.0
 				var menu_s := 0.0
@@ -1276,15 +1357,13 @@ static func run(app: Node, steps: Array) -> void:
 				var last_min := -1
 				var reason := "chegou"
 				while true:
-					var m := until_re.search(app.player_frame.clock_label.text)
-					if m != null:
-						var now_min := (int(m.get_string(1)) * 24 * 60) + int(m.get_string(2)) * 60 + int(m.get_string(3))
+					var now_min := clock_minutes(app.player_frame.clock_label.text)
+					if now_min >= 0:
 						if first_min < 0:
 							first_min = now_min
-						if now_min >= want_day * 24 * 60 + want_min:
-							break
-						if float(now_min - first_min) / 60.0 > cap_hours:
-							reason = "limite de %d h de mundo" % int(cap_hours)
+						var verdict := until_verdict(arg, first_min, now_min)
+						if verdict != "":
+							reason = verdict
 							break
 						if now_min != last_min:
 							last_min = now_min

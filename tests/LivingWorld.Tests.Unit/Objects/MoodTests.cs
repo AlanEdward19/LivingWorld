@@ -264,7 +264,11 @@ public class MoodTests
     [Fact]
     public void A_scenario_without_the_catalog_has_no_mood_state_at_all()
     {
-        var (world, clock, _, body, other) = Playing(edit: r => r["CatalogExtends"] = new JsonArray("home-life", "social"));
+        var (world, clock, _, body, other) = Playing(edit: r =>
+        {
+            r["CatalogExtends"] = new JsonArray("home-life", "social");
+            LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutClothes(r); // #316: a mobília da roupa vem com o catálogo dela
+        });
         Assert.Null(world.ObjectCatalog!.Moods);
         Run(world, clock, 3 * 60 * 60_000L);
         Assert.Null(body.Moods);

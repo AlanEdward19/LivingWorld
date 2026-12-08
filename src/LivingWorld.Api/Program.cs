@@ -1,4 +1,3 @@
-using LivingWorld.AI;
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Authoring;
 using LivingWorld.Api.Conversation;
@@ -16,7 +15,6 @@ using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.Watchlist;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
@@ -32,6 +30,8 @@ using LivingWorld.Simulation.Scenarios;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+// #303: o segredo local do usuário (dotnet user-secrets, fora do repositório) vale em qualquer ambiente, não só em Development.
+builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
 
 // Documento OpenAPI (/openapi/v1.json) — contrato para clientes externos (Godot).
 // ADR-0050 (AD-197b): contrato v2, campos de tempo em milissegundos (LivingWorld.Api.Realtime.WireMillis); o v1 não é mantido.
@@ -41,9 +41,9 @@ builder.Services.ConfigureHttpJsonOptions(o => LivingWorld.Api.Realtime.WireMill
 // Testes continuam isolados em memória quando não configuram conexão. O app iniciado por
 // run.cmd injeta um SQLite em disco, portanto o último mundo sobrevive ao restart da API.
 var worldConnectionString = builder.Configuration.GetConnectionString("World") ?? "Data Source=:memory:";
-var worldDbConnection = new Microsoft.Data.Sqlite.SqliteConnection(worldConnectionString);
-worldDbConnection.Open();
-var worldDbOptions = new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(worldDbConnection).Options;
+// #326 (ADR-0061): cada contexto abre a sua conexão (WAL no arquivo); nunca uma SqliteConnection dividida entre requisições.
+var worldDatabase = WorldDatabase.Open(worldConnectionString);
+var worldDbOptions = worldDatabase.Options;
 using (var migrationContext = new WorldDbContext(worldDbOptions))
     migrationContext.Database.Migrate();
 
@@ -52,7 +52,8 @@ using (var migrationContext = new WorldDbContext(worldDbOptions))
 // start), cria o cenário default e já persiste, para o host nunca ficar sem lastro no
 // repositório. `historyRules: HistoryRules.Default` liga a separação Crença/Verdade que GET
 // /narratives/reports precisa para calcular confiança.
-var worldRepository = new SqliteWorldRepository(new WorldDbContext(worldDbOptions));
+var worldRepositoryContext = new WorldDbContext(worldDbOptions); // vive até o host parar (#351: descartado pelo WorldShutdown)
+var worldRepository = new SqliteWorldRepository(worldRepositoryContext);
 // Arquivo frio (ColdTierArchive) só persiste em disco quando o banco também é um arquivo real —
 // ":memory:" (default de teste/dev) não ganha cold tier, mesmo comportamento de antes desta
 // mudança; arquivo real (run.cmd) deriva o caminho do cold tier do mesmo arquivo do banco.
@@ -150,12 +151,29 @@ builder.Services.AddSingleton(chronicles);
 // motivo documentado em WorldHost/Program.cs:71-74).
 builder.Services.AddSingleton<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-170: nomes do período, uma vez por período
 builder.Services.AddSingleton<TickLoopService>();
+// Heartbeat das fontes de observação no relógio do sistema; o teste troca por um relógio manual (sem espera de parede).
+builder.Services.AddSingleton(sp => new ObservationHeartbeat(
+    TimeProvider.System, TimeSpan.FromSeconds(sp.GetRequiredService<IConfiguration>().GetValue("Observation:HeartbeatTimeoutSeconds", 30))));
 if (builder.Configuration["TICK_LOOP_ENABLED"] == "true")
     builder.Services.AddHostedService(sp => sp.GetRequiredService<TickLoopService>());
 
-builder.Services.AddDbContext<WorldDbContext>(o => o.UseSqlite(worldDbConnection));
+builder.Services.AddDbContext<WorldDbContext>(worldDatabase.Configure);
 builder.Services.AddScoped<IPeriodTemplateRepository, SqlitePeriodTemplateRepository>();
 builder.Services.AddScoped<AdminAuditStore>();
+
+// #351 (WorldShutdown): ao parar, depois de todo serviço parado, salva o mundo e só então fecha todo banco que o host abriu. A
+// biblioteca entra no DI como instância e o contêiner não descarta o que não criou: sem isto o arquivo de cada mundo salvo seguia
+// aberto (no Windows, preso) até o processo sair.
+builder.Services.AddHostedService(sp => new WorldShutdown(() =>
+{
+    lock (savedWorlds.Gate)
+    {
+        try { savedWorlds.Save(worldHost.Current); }
+        finally { savedWorlds.Dispose(); }
+    }
+    worldRepositoryContext.Dispose();
+    worldDatabase.Dispose();
+}, sp.GetRequiredService<ILogger<WorldShutdown>>()));
 
 var app = builder.Build();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
@@ -237,25 +255,21 @@ app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Obse
     return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
 });
 
-// LLM_PROVIDER escolhe o provider de diálogo. Sem valor (o jogo local, sem chave de LLM): "rules" (#237), o NPC responde por
-// regra a partir do estado do motor. "fake" é o eco determinístico de testes/gate; "ollama" é a LLM de verdade.
-ILlmProvider llmProvider = builder.Configuration["LLM_PROVIDER"] switch
-{
-    "ollama" => new OllamaLlmProvider(new HttpClient(LivingWorld.AI.EgressGuard.Handler())),
-    "null" => new NullLlmProvider(),
-    "fake" => new FakeLlmProvider(),
-    _ => new RuleBasedLlmProvider(),
-};
-
+// LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
+// motor. "claude" fala pela API da Anthropic com a conta Claude do dono deste servidor (#329: `ant auth login`, perfil lido pelo SDK; ou
+// chave em ANTHROPIC_API_KEY/user-secrets) com reserva nas regras; "fake" é o eco determinístico de testes/gate; "ollama" a LLM local.
+// Uma fonte de credencial registrada no DI substitui a cadeia do SDK (os testes registram uma falsa, sem rede).
+var llm = LlmProviderFactory.Create(app.Configuration, app.Logger, app.Services.GetService<LivingWorld.AI.ILlmCredentialSource>());
 var effects = new ConversationEffectsApplier();
 var orchestrator = new ConversationOrchestrator(
-    sessions, effects, llmProvider,
+    sessions, effects, llm.Provider,
     // União do vocabulário original (FakeLlmProvider) com o enum do schema Ollama — superset
     // nunca deixa passar uma emoção inválida, só evita rejeitar toda resposta real do Ollama
     // por causa de um vocabulário pensado só para o fake.
-    knownEmotions: ["neutral", "concerned", "happy", "annoyed", "curious", "afraid", "friendly", "angry", "sad", "suspicious"],
-    budgetPerInteraction: TimeSpan.FromSeconds(5));
-app.MapConversationEndpoints(worldHost, sessions, orchestrator);
+    knownEmotions: LlmProviderFactory.KnownEmotions,
+    budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name);
+app.MapLlmStatusEndpoints(llm);
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints();
@@ -291,11 +305,6 @@ simulationHost.OnPauseExpired = pause =>
         $"actor={pause.Actor};reason={pause.Reason};maxTicks={pause.MaxTicks}");
 };
 
-app.Lifetime.ApplicationStopped.Register(() =>
-{
-    lock (savedWorlds.Gate) savedWorlds.Save(worldHost.Current);
-});
-app.Lifetime.ApplicationStopped.Register(worldDbConnection.Dispose);
 app.Run();
 
 namespace LivingWorld.Api

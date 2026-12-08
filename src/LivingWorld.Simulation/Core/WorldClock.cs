@@ -53,7 +53,8 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         if (world.CurrentDate.MillisecondOfHour != 0)
         {
             TickInsideHour(world);
-            LivingWorld.Simulation.Objects.RoomLighting.Tick(world); // #274: a luz que acende sozinha (só com o bloco AutoLight no catálogo)
+            LivingWorld.Simulation.Objects.RoomLighting.Tick(world);
+            LivingWorld.Simulation.Objects.Doors.Tick(world); // #325: a porta da rua aberta no calor // #274: a luz que acende sozinha (só com o bloco AutoLight no catálogo)
             return;
         }
 
@@ -81,7 +82,8 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         }
 
         DispatchDueEvents(world, ctx);
-        LivingWorld.Simulation.Objects.RoomLighting.Tick(world); // #274
+        LivingWorld.Simulation.Objects.RoomLighting.Tick(world);
+        LivingWorld.Simulation.Objects.Doors.Tick(world); // #325: a porta da rua aberta no calor // #274
     }
 
     /// <summary>#290: a passada da hora em que o mundo começa, antes do primeiro tick andar. Todo cheque de hora exata do mundo (despertador,
@@ -99,6 +101,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
                 system.Tick(world, ctx);
         DispatchDueEvents(world, ctx);
         LivingWorld.Simulation.Objects.RoomLighting.Tick(world);
+        LivingWorld.Simulation.Objects.Doors.Tick(world); // #325: a porta da rua aberta no calor
     }
 
     /// <summary>Tick dentro da hora: despacha os eventos vencidos e, com o passo fino (AD-197c), acorda quem tem despertar vencido

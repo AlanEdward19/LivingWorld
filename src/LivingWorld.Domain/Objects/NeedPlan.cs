@@ -28,15 +28,21 @@ public sealed record NeedPlan(
 public sealed record PlanWake(
     double ReBedBelow, int DozeWithinMin, bool DozeInDark = true, int ShiftMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
-    int PrepMin = 0, int MateUpWithinMin = 180, int BackToBedMin = 120);
+    int PrepMin = 0, int MateUpWithinMin = 180, int BackToBedMin = 120,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanNight? Night = null);
+
+/// <summary>#361: quem acordou de madrugada antes da hora dela (no escuro, vai dormitar ou voltar à cama) não começa o dia: nem o café da manhã nem a troca de roupa. Só come ou bebe se a necessidade de <c>Lines</c> está
+/// abaixo da linha (a fome que aperta de verdade) e só pelo uso curto (até <c>MaxMin</c> minutos: o lanche da geladeira, o copo d'água). Sem o bloco, nada muda.</summary>
+public sealed record PlanNight(IReadOnlyDictionary<string, double> Lines, int MaxMin);
 
 /// <summary>#279 (15c): um estado da casa (não da pessoa) que o uso de um móvel liga e outro desliga, e que não vence sozinho: a louça na pia é da cozinha, de quem a sujou ou não. <c>SetOnUse</c>: os usos do catálogo que, ao terminar,
 /// ligam a marca naquela casa; <c>ClearOnUse</c>: os que a desligam. O <c>when</c> dos passatempos a lê pela cláusula <c>mark</c> (<c>min</c> 1 ligada, <c>max</c> 0 desligada).</summary>
 public sealed record PlanMark(string Id, IReadOnlyList<string> SetOnUse, IReadOnlyList<string> ClearOnUse);
 
 /// <summary>#279 (P1.3): o que fazer com a tarde livre. Sem janela de relógio (#281): quem está acordado, descansado o bastante para não ir à cama, a cada <c>CheckMin</c> minutos, a pessoa em casa, à toa, com o corpo livre e sem turno nas próximas <c>LeaveSlackMin</c>
-/// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador).</summary>
-public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16);
+/// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador). <c>SessionWeight</c> (#295): o peso a mais de continuar a sessão aberta (a TV que a pessoa via) no sorteio de cada trecho; conversa, visita e afazer seguem concorrendo. <c>SettleWeight</c> (#295): o programa acabou e a pessoa segue livre: ficar no mesmo lazer (mais um episódio) pesa isto a mais no primeiro sorteio depois do fim (até um <c>CheckMin</c>), em vez de pular para outro.</summary>
+public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16, double SessionWeight = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double SettleWeight = 0);
 
 /// <summary>Um passatempo: o uso <c>Use</c> (id de uso do catálogo de objetos) vale quando o <c>When</c> vale; o peso é <c>Weight</c> mais <c>PerDeficit</c> por ponto que falta à necessidade <c>Need</c> (a diversão baixa pesa a TV).
 /// <c>Kind</c> (#279, P1-e: um só ranking): <c>use</c> (o padrão: o uso de um móvel da casa), <c>talk</c> (puxar conversa com quem está ao alcance, pela iniciativa social do catálogo) ou <c>visit</c> (ir à casa de um vizinho, pela
@@ -45,7 +51,18 @@ public sealed record PlanPastime(
     string Id, string Use, double Weight, IReadOnlyList<PlanClause> When,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Need = null, double PerDeficit = 0,
     string Kind = "use", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OncePerDay = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OncePerDay = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMinMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMaxMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterSession = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null)
+{
+    /// <summary>#295: o passatempo é uma sessão (o programa inteiro, não 13 minutos até a diversão encher): quem o escolhe fica nele um tempo sorteado entre
+    /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.</summary>
+    public bool HasSession => SessionMaxMin > 0;
+
+    // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.
+}
 
 /// <summary>Um hábito do dia (#281: a hora vem da PESSOA, não do relógio): a janela abre <c>AfterWakeMin</c> minutos depois de a pessoa acordar (o acordar real dela, <see cref="PlanRhythm"/>) e dura <c>SpanMin</c>; o que ela aprendeu do próprio histórico
 /// (quando costuma comer) e o costume social (<c>Custom</c>: uma hora que puxa, de leve) a deslocam. Dentro da janela a pessoa atende <c>Need</c> se ela está abaixo de <c>Below</c> e <b>ainda não cumpriu o hábito hoje</b> (o livro lembra "já almocei hoje";
@@ -73,10 +90,12 @@ public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, dou
 /// <summary>Metas de gasto: na primeira calma do dia em casa (#281: desperta há <c>ReviewAfterAwakeMin</c> minutos, sem sono nem compromisso perto; não há hora do relógio) a pessoa de <c>MinAgeYears</c> pesa os desejos de <c>Items</c>. Compra pelo mesmo caminho do jogador (a loja, a
 /// entrega, o lugar na casa): a moeda sai da carteira para o caixa da loja. Só gasta o que passa da <b>reserva</b> mais o preço: a reserva são as contas abertas da casa (com multa) e as que o livro emite nos próximos
 /// <c>BillsAheadDays</c> dias, mais a folga <c>Reserve</c>. No máximo <c>MaxPending</c> pedidos a caminho por casa (e um sorteio por casa, meta e dia). Os minutos de olhar de novo: <c>RecheckMin</c> (não estava em casa na primeira
-/// vez), <c>ShopRecheckMin</c> (pedido na loja), <c>PlaceMin</c> (pedido no depósito) e <c>PlaceRetryMin</c> (o móvel velho está em uso). <c>TraitScale</c>: pontos de chance por peso de traço.</summary>
+/// vez), <c>ShopRecheckMin</c> (pedido na loja), <c>PlaceMin</c> (pedido no depósito) e <c>PlaceRetryMin</c> (o móvel velho está em uso). <c>TraitScale</c>: pontos de chance por peso de traço.
+/// <c>SmallShare</c> (#298, 0 = desligado): a compra pequena (preço até essa fração da meta guardada) não espera a meta: sai do que passa da reserva, como a casa que junta para a cama e ainda compra a estante de 20.</summary>
 public sealed record PlanGoals(
     double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items,
-    int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14);
+    int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14,
+    double SmallShare = 0);
 
 /// <summary>Um desejo de compra: o móvel <c>Buy</c> (id do catálogo de compra) que a pessoa quer quando <c>When</c> vale e que o sorteio semeado de hoje deixa (<c>Chance</c> % mais o que os <c>Traits</c> pesam).
 /// <c>Replaces</c>: o móvel velho que sai (vendido à loja) quando o novo é posto. <c>Gift</c>: id de uma interação social cujos efeitos o parceiro sente quando ganha a peça (presente). <c>Save</c> (#279): se o desejo vale mas o dinheiro não chega, a casa passa a guardar para ele (as outras compras respeitam a meta até <c>SaveDays</c>). <c>Reason</c> é o motivo dito
@@ -100,7 +119,21 @@ public sealed record PlanClause(
 /// mais velho que isto não é mais o dia de hoje; <c>Bed</c>: o cansaço, o escuro, o cônjuge e o compromisso que mandam deitar; <c>Spouse</c>: o cônjuge que levanta acorda quem dorme de sono leve; <c>Goals</c>: quando olhar as compras (depois de quanto tempo quieto em casa).</summary>
 public sealed record PlanRhythm(
     IReadOnlyDictionary<string, double> ChronoTraits, double ChronoSpreadMin, double ChronoDrawMin, double AfterSunriseMin, double FallbackSunriseHour,
-    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanNoise Noise, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90, double StartWakeHour = 7);
+    double LearnShare, double MaxLearnMin, double MaxCycleHours, PlanBed Bed, PlanNoise Noise, int ReviewAfterAwakeMin = 600, double MinSleepHours = 4, double TripReturnMin = 90, double StartWakeHour = 7,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanDoors? Doors = null);
+
+/// <summary>#325: a porta como estado do mundo (aberta, fechada, trancada). <c>OpenShare</c>: a fração de <c>noise.wallDb</c> que a porta aberta abafa (a fechada abafa como parede); <c>InnerStart</c>/<c>FrontStart</c>: o estado de
+/// partida das portas de dentro e da porta da rua. Quem fecha e por quê: <c>PrivateUses</c> (o banho, o vaso: quem começa fecha a porta do cômodo, e tranca com <c>PrivateLock</c>; quem está fora bate e espera);
+/// o quarto ao deitar (<c>CloseIfAwake</c>: alguém acordado em casa, o barulho e a luz; <c>CloseIfMate</c>: outra pessoa dormindo no quarto, o casal; <c>ColdBelowC</c>: o frio; acima de <c>HotAboveC</c> quem dorme só deixa aberta;
+/// <c>ShutForNoise</c>: quem vai fazer barulho (um uso ou uma conversa com volume no dado) fecha antes a porta do cômodo de quem dorme);
+/// a porta da rua (<c>LockAtNight</c>: o último a deitar tranca; <c>LockWhenEmpty</c>: o último a sair tranca; <c>AirAboveC</c>: de dia, com calor e alguém acordado em casa, fica aberta para ventilar, conferido a cada <c>CheckMin</c>).</summary>
+public sealed record PlanDoors(double OpenShare, string InnerStart, string FrontStart, IReadOnlyList<string> PrivateUses, bool PrivateLock, bool CloseIfAwake, bool CloseIfMate,
+    double? ColdBelowC, double? HotAboveC, bool LockAtNight, bool LockWhenEmpty, double? AirAboveC, int CheckMin, bool ShutForNoise = false);
+
+/// <summary>#325: o barulho dos passos de quem anda pela casa (um sorteio por trajeto, não por passo). <c>Db</c> na fonte; <c>NightDb</c> no escuro (quem anda de madrugada pisa leve: negativo);
+/// <c>HurryDb</c> com uma necessidade crítica (a bexiga a zero corre: soma ao escuro); <c>WeightDb</c> por corpo (a compleição de 0 a 100, ±1 em 0 e 100); <c>StairDb</c> no trajeto que troca de andar; <c>Floors</c> pelo piso
+/// da casa (<c>wood</c>, <c>stone</c>: a madeira range); <c>Name</c> é o que se diz a quem os passos acordam ("Passos").</summary>
+public sealed record PlanFootsteps(double Db, double NightDb, double HurryDb, double WeightDb, double StairDb, string Name, IReadOnlyDictionary<string, double>? Floors = null);
 
 /// <summary>Quando deitar (#281): a pessoa vai à cama quando o sono cai abaixo da <c>Line</c> de agora: a base mais <c>DarkPts</c> no escuro (luz do motor), o cronotipo (<c>ChronoPts</c> por <c>ChronoSpreadMin</c> de adianto), <c>SpousePts</c> se o cônjuge em casa já dorme,
 /// <c>HabitPts</c> perto da hora que ela costuma deitar (aprendida; rampa de <c>HabitRampMin</c>), <c>CustomPts</c> do costume (<see cref="PlanCustom"/>: pressão suave, nunca portão), e a linha vira 100 se, deitando agora, não descansaria antes de sair para o compromisso
@@ -115,5 +148,15 @@ public sealed record PlanCustom(double Hour, int SpanMin);
 /// <summary>O cônjuge que levanta só acorda quem já está descansado (<c>LightAbove</c>, o sono) e cujo próprio acordar esperado cai em até <c>WithinMin</c> minutos: quem ainda precisa de sono ou tem o turno bem mais tarde continua dormindo.</summary>
 /// <summary>#281 (17c): o barulho que acorda. <c>Uses</c>: o volume (dB) de cada uso de objeto ao começar; o que chega ao dorminhoco é o volume menos <c>PerMeterDb</c> por metro e <c>WallDb</c> por parede (cômodo diferente);
 /// o limiar dele é <c>ThresholdDb</c> mais o sono fundo (<c>DeepDb</c> no início do sono, caindo até zero em <c>DeepHours</c>), o cansaço (<c>TiredDb</c> com o sono vazio) e a sensibilidade da pessoa (±<c>SensitivityDb</c>, sorteio semeado);
-/// a chance de acordar sobe de 0 a 1 em <c>RangeDb</c> acima do limiar. Um sorteio semeado por ruído (não por tick).</summary>
-public sealed record PlanNoise(IReadOnlyDictionary<string, double> Uses, double PerMeterDb, double WallDb, double ThresholdDb, double DeepDb, double DeepHours, double TiredDb, double SensitivityDb, double RangeDb);
+/// a chance de acordar sobe de 0 a 1 em <c>RangeDb</c> acima do limiar. Um sorteio semeado por ruído (não por tick).
+/// #283: <c>Social</c> é o volume da conversa por id da interação (ao começar); <c>Events</c> os barulhos de evento (<c>doorbell</c>, <c>alarm</c>, <c>door</c>, <c>car</c>: volume e o nome dito ao jogador);
+/// <c>Continuous</c> os usos e conversas que seguem tocando (a TV, o chuveiro), que sorteiam de novo quando o sono de quem dorme muda de faixa (<c>Bands</c> faixas até <c>DeepHours</c>; 0 desliga).</summary>
+public sealed record PlanNoise(IReadOnlyDictionary<string, double> Uses, double PerMeterDb, double WallDb, double ThresholdDb, double DeepDb, double DeepHours, double TiredDb, double SensitivityDb, double RangeDb,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Social = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, PlanNoiseEvent>? Events = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Continuous = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Bands = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanFootsteps? Footsteps = null);
+
+/// <summary>#283: um barulho de evento: o volume na fonte e o nome dito a quem ele acorda ("Campainha").</summary>
+public sealed record PlanNoiseEvent(double Db, string Name);

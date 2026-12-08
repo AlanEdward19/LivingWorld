@@ -78,9 +78,12 @@ public static class CriticalNeeds
         if (RulesOf(world) is not { } rules || npc.ExtraNeeds is null) return long.MaxValue;
         long next = long.MaxValue;
         if (HomePlan.Of(world) is not null) next = Math.Min(next, Math.Min(HomePlan.NextWakeMs(world, npc, nowMs), HomePlan.NextGoalsMs(world, npc, nowMs))); // #277: a hora do hábito, a janela de antes do turno (projetada) e a hora das compras
+        if (npc.Wardrobe is not null) next = Math.Min(next, Wardrobe.NextWakeMs(world, npc, nowMs)); // #316: a roupa do turno antes de sair e a troca que esperava o guarda-roupa
+        next = Math.Min(next, Groceries.NextWakeMs(world, npc, nowMs)); // #298: a ida ao mercado devida que esperava a hora
         foreach (var (id, crit) in rules.Below)
         {
             double line = rules.Seek is { } sk && sk.TryGetValue(id, out var seekLine) ? seekLine : npc.ControllerId is not null && rules.Leisure is { } lz && lz.TryGetValue(id, out var leisureLine) ? Math.Max(crit, leisureLine) : crit; // playtest 7: acorda quando cruza a faixa de procura (antes do crítico)
+            if (npc.CurrentAction == ActionType.Sleep) line = crit; // #301: dormindo, só a crítica acorda (WakeForCritical); a faixa de procura (a sede a 88) acordava quem dorme de hora em hora para nada
             if (LazyOf(npc, id) is not { DecayRatePerHour: > 0 } need) continue;
             double v = need.ValueAtMs(nowMs);
             long at = v < line ? nowMs + (npc.CurrentAction != ActionType.Sleep && (line - v) / need.DecayRatePerHour < 1.0 ? RetryMs(rules) : WorldMillis.PerHour) : nowMs + Math.Max(1L, (long)Math.Ceiling((v - line) / need.DecayRatePerHour * WorldMillis.PerHour));
@@ -253,9 +256,11 @@ public static class CriticalNeeds
             else if (p.Line > lines[at].Line) lines[at] = new SeekLine { Id = p.Need, Line = p.Line, Planned = true, Habit = p.Habit };
         }
 
+        bool night = RestedWake.NightWake(world, npc, nowMs); // #361: de madrugada, antes da hora dela, a fome e a sede só pesam abaixo da linha da madrugada (o dado)
         for (int i = 0; i < lines.Count; i++)
         {
             var l = lines[i];
+            if (night && RestedWake.NightLine(world, l.Id) is { } nl && nl.Line < l.Line) l.Line = nl.Line;
             l.Gap = l.Line - (HomeLife.Value(world, npc, l.Id, nowMs) ?? 100);
             lines[i] = l;
         }
@@ -303,6 +308,7 @@ public static class CriticalNeeds
     public static bool OnWake(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
         if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules || CareerWork.CatalogOf(world) is not { } catalog || CareerWork.IsAway(world, npc)) return false; // fora do mapa (no trabalho): nada a atender em casa
+        if (npc.Wardrobe is not null) Wardrobe.AtHome(world, npc, nowMs); // #361: em casa, o agasalho segue o frio de dentro
         var critical = Now(world, npc, nowMs);
         var ledger = world.CareersLedger();
         bool? wantsBed = null; // uma conta da cama por despertar: as perguntas abaixo (ceia, volta a dormir, ida à cama) são do mesmo instante e do mesmo estado
@@ -346,9 +352,24 @@ public static class CriticalNeeds
             started++;
         }
 
+        // #320: o sintoma que pede deitar (a febre, a fraqueza forte): depois do que é crítico, a pessoa vai deitar em vez de procurar comida, passatempo ou visita. O parceiro deita pela ação
+        // do motor (a escolha da hora já virou Sleep em BodySymptoms.Constrain): aqui só não procura mais nada; o corpo do jogador deita pelo uso da cama, como no sono crítico
+        // #298: a lista da casa leva ao mercado (a compra da semana ou a ida rápida) antes da roupa e do passatempo; quem está de cama pela doença pede a entrega
+        if (started == 0 && npc.CurrentAction != ActionType.Sleep && FreeWill(world, npc) && Groceries.Shop(world, ctx, npc, nowMs) && CareerWork.IsAway(world, npc)) return true;
+        if (started == 0 && npc.CurrentAction != ActionType.Sleep && BodySymptoms.WantsRest(world, npc, nowMs))
+        {
+            if (!tell) return false;
+            if (ObjectUsage.TryCritical(world, ctx, npc, "sleep") is not { } restUse) return false;
+            AutoNote(world, ledger, npc, catalog, nowMs, BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("rest")?.Replace("{who}", npc.GivenName).Replace("{use}", restUse));
+            world.CareersChanged();
+            return true;
+        }
+
         // #277/#278: o plano do dia. As compras com motivo não ocupam o corpo; o hábito e a antecipação do turno entram na procura abaixo como linhas de urgência (HomePlan.Pressures), não como chamadas à parte
         var pressures = HomePlan.Pressures(world, npc, nowMs); // uma vez por despertar: a procura abaixo usa esta lista
         if (HomePlan.Of(world) is not null && FreeWill(world, npc)) HomePlan.Goals(world, ctx, npc, nowMs);
+        if (npc.Wardrobe is not null) Wardrobe.Deliver(world, npc, nowMs); // #316: a encomenda que chegou
+        if (npc.Wardrobe is not null && FreeWill(world, npc) && Wardrobe.Shop(world, ctx, npc, nowMs) && CareerWork.IsAway(world, npc)) return true; // #316: a roupa que gastou leva a comprar (a encomenda não ocupa o corpo; a ida à loja o leva)
 
         // #277: a ceia de quem ninguém conduz: na hora de deitar, o que o dado manda atender antes da cama (`bedtime.before`) e é de sempre (fome, sede) se atende aqui; o vaso e o banho já passam pelo TryCare do motor, e o corpo conduzido tem o seu bloco abaixo
         if (started == 0 && !tell && npc.CurrentAction != ActionType.Sleep && rules.Bedtime is { Before: { } supperLines } && WantsBedNow())
@@ -378,6 +399,14 @@ public static class CriticalNeeds
                 started++;
                 if (!planned) break;
             }
+        }
+
+        // #316: trocar de roupa por um motivo (acordou, vai ao turno, voltou dele, vai deitar, saiu do banho, frio): depois do que o corpo pede, antes do lazer e da cama
+        if (started == 0 && npc.CurrentAction != ActionType.Sleep && npc.Wardrobe is not null && Wardrobe.TryDress(world, ctx, npc, nowMs) is { } dressUse)
+        {
+            if (tell) AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, dressUse));
+            world.CareersChanged();
+            started++;
         }
 
         // playtest 11: à toa, fora da hora de deitar, o corpo conduzido procura diversão e companhia abaixo da faixa `leisure` (dado): sem isto só o fundo do poço (10%) o movia e o salto do admin o deixava a 2% de companhia

@@ -62,3 +62,11 @@ conteúdo de ADR para dentro dele.
 | [0052](ADR-0052-escala-unica-da-celula.md) | Escala única de 1,5 m por célula (tudo em metros reais) | aceito |
 | [0053](ADR-0053-criador-de-personagem-pelo-motor.md) | Criador de personagem pelo motor (amostra do agregado, registrada) | aceito |
 | [0054](ADR-0054-plano-do-dia-como-dado.md) | Plano do dia como dado: hábitos, antecipação, metas de gasto e visita que insiste | proposto |
+| [0056](ADR-0056-sintomas-e-desmaio.md) | Sintomas do corpo como estado em dado (curva, efeitos na decisão) e desmaio de verdade | proposto |
+| [0057](ADR-0057-conversa-com-npc-pelo-claude.md) | Conversa com NPC pelo Claude: SDK oficial, chave só no ambiente ou segredo local, orçamento e reserva no provedor de regras | proposta |
+| [0058](ADR-0058-roupa-como-estado.md) | Roupa como estado do corpo e posse da pessoa (guarda-roupa, sujeira preguiçosa, lavar, comprar) | proposto |
+| [0060](ADR-0060-doencas-do-sandbox-no-passo-fino.md) | Doenças do sandbox como catálogo do passo fino (contágio no evento de contato, corpo pelo gancho da #320), não extensão do OutbreakSystem | proposto |
+| [0061](ADR-0061-conexao-por-contexto-e-wal.md) | Uma conexão por contexto no banco do host da API (nunca uma conexão dividida), WAL no arquivo | aceito |
+| [0062](ADR-0062-astronomia-do-planeta.md) | Astronomia do planeta como dado: corpo, órbita e lua derivam dia, ano, estação e maré | proposto |
+| [0064](ADR-0064-tectonica-do-planeta.md) | Tectônica do planeta como dado: placas derivam relevo de continente, terra e mar, vulcão e sismo | proposto |
+| [0065](ADR-0065-ritmo-pessoal-no-mundo-grande.md) | Ritmo pessoal no mundo grande (estado, turno do lugar, luz do motor), sem tabela global de horas nem janela de saída | proposto |

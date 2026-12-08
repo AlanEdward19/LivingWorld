@@ -75,7 +75,8 @@ public class HomeLifeTests
         Assert.Equal(new[] { "hygiene", "fun", "bladder" }, needs.Needs.Select(n => n.Id).ToArray());
         Assert.Equal(3.5, needs.Find("hygiene")!.DecayPerHour); // #269: o ritmo do dia (um banho por dia, não a cada três)
         var shower = world.ObjectCatalog.Find("shower")!;
-        var use = Assert.Single(shower.Uses!);
+        var use = Assert.Single(shower.Uses!, u => u.Id == "shower"); // #316: o chuveiro também lava roupa à mão (handwash), que não é banho
+        Assert.DoesNotContain(shower.Uses!, u => u.Id != "shower" && u.Effects.Any(e => e.Need == "hygiene" && e.PerHour > 0));
         Assert.Contains(use.Effects, e => e.Need == "hygiene" && e.PerHour > 0);
         Assert.Equal(new[] { "banheiro" }, shower.Rooms);
 
@@ -122,7 +123,12 @@ public class HomeLifeTests
     [Fact]
     public void Catalog_needs_fall_by_the_declared_rate_and_start_at_the_declared_level()
     {
-        var (world, clock, _) = Sandbox();
+        var (world, clock, _) = Sandbox(root => // #301: a taxa declarada, sem a água do corpo (com ela a bexiga segue a hidratação, que muda nestas duas horas: BladderWater301Tests)
+        {
+            var needs = JsonNode.Parse(File.ReadAllText(Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Needs"]!.DeepClone().AsArray();
+            foreach (var need in needs) need!.AsObject().Remove("water");
+            root["Needs"] = needs;
+        });
         var marina = Marina(world);
         double start = Hygiene(world, marina);
         double bladder0 = HomeLife.Value(world, marina, "bladder", world.CurrentDate.TotalMilliseconds)!.Value;

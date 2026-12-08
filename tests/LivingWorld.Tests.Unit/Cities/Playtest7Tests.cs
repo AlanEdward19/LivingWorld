@@ -266,8 +266,8 @@ public class Playtest7Tests
             clock.Tick(world, Fine);
             if (Now(world) < next) continue;
             next += 15 * 60_000L;
-            samples.Add(HomeLife.Value(world, marina, "sleep", Now(world))!.Value);
             woke = marina.CurrentAction != ActionType.Sleep;
+            if (!woke) samples.Add(HomeLife.Value(world, marina, "sleep", Now(world))!.Value); // só as amostras dormindo: a de depois de acordar já cai na taxa de vigília (#288: a noite da curva termina noutro minuto)
         }
 
         Assert.True(samples.Count > 8, "dormiu horas");
@@ -348,7 +348,9 @@ public class Playtest7Tests
     [Fact]
     public void The_shop_sells_more_than_the_sofa_every_new_piece_is_bought_delivered_and_placed_in_the_house()
     {
-        var (world, clock, service, marina, _) = Playing(startHour: 8, fine: false);
+        // #316: medido na casa de antes do guarda-roupa e da máquina de lavar: com as duas peças a mais, o quadro grande (a quarta compra) não acha parede livre e o motor pede para tirar
+        // um móvel do caminho, o que uma casa mais cheia de verdade pede. O teste mede a entrega e a colocação de cada peça nova, não a lotação
+        var (world, clock, service, marina, _) = Playing(startHour: 8, fine: false, edit: root => SandboxFixtures.WithoutClothes(root));
         marina.CreditWallet(new Money(500));
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
         var catalog = world.ObjectCatalog!;
@@ -384,13 +386,22 @@ public class Playtest7Tests
     public void In_three_days_even_a_passive_couple_closes_wishes_and_reaches_the_first_milestone_of_the_aspiration()
     {
         var (world, clock, _, marina, rafael) = Playing(startHour: 7);
-        for (int i = 0; i < 72 * 3600 * 4; i++) clock.Tick(world, Fine);
+        // #325: o marco entra em Recent, que guarda só os 8 últimos cumprimentos; quem cumpre muitos desejos depois do marco o empurra para fora
+        // da lista antes do fim (semente 270 com as portas: Rafael chega a 170 pontos, os três marcos). Por isso o marco é visto a cada minuto de mundo.
+        var reached = new HashSet<long>();
+        for (int i = 0; i < 72 * 3600 * 4; i++)
+        {
+            clock.Tick(world, Fine);
+            if (i % 240 != 0) continue;
+            foreach (var npc in new[] { marina, rafael })
+                if (MoodMechanic.ViewOf(world, npc, Now(world)) is { } seen && seen.Recent.Any(r => r.Milestone)) reached.Add(npc.Id.Value);
+        }
 
         foreach (var npc in new[] { marina, rafael })
         {
             var view = MoodMechanic.ViewOf(world, npc, Now(world))!;
             Assert.True(view.Done >= 2, $"{npc.Name} cumpriu desejos ({view.Done})");
-            Assert.Contains(view.Recent, r => r.Milestone); // o primeiro marco da aspiração, dado em moods.json
+            Assert.Contains(npc.Id.Value, reached); // o primeiro marco da aspiração, dado em moods.json
         }
     }
 }

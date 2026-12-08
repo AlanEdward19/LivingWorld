@@ -42,7 +42,7 @@ public sealed record SocialRules(
 /// que o visitante sente). Chegando, toca a campainha: o morador (o jogador, por <c>RingWaitMin</c> minutos, se está em casa ou a até <c>AnswerReachM</c> da porta, ou o NPC, depois de <c>AnswerSec</c> segundos) recebe pela chance <c>Welcome</c> ou manda embora. Recebido, fica
 /// <c>StayMin</c> minutos e começa <c>StayInteraction</c>. Efeitos: <c>Welcomed</c>, <c>FirstImpression</c> (soma na primeira vez do par), <c>TurnedAway</c>, <c>Ignored</c>, <c>Dismissed</c> (o morador manda embora quem já entrou; sem ele vale <c>TurnedAway</c>). <c>MinMood</c>: humor mínimo para sair.
 /// <c>CannotAnswer</c> (#280): os usos do catálogo (id de uso: <c>shower</c>, <c>toilet</c>...) em que ninguém atende a campainha; qualquer outra coisa (conversa, TV, sofá, louça) é interrompível: quem está ocupada com ela levanta e atende, o jogador (oferta) e o NPC pela mesma regra; o NPC ocupado interrompe o que fazia ao aceitar a visita.
-/// <c>PartnerAnswers</c> (#279): acabada a espera do jogador sem ele atender, quem mais está acordado em casa (o cônjuge) atende a porta em vez de o visitante ir embora sem resposta. <c>Texts</c>: as frases (<c>doorbell</c>, <c>receive</c>, <c>send</c>, <c>ring</c>, <c>entered</c>, <c>left</c>, <c>gaveUp</c>, <c>welcomedAt</c>, <c>turnedAt</c>, <c>noOne</c>), com <c>{actor}</c> (quem visita) e <c>{target}</c>.</summary>
+/// <c>SlackMin</c> (#336): a folga, além da ida, da porta, da estada e da volta, que a visita inteira deixa antes do próximo turno de quem vai e de quem recebe (a regra da ida à loja). <c>PartnerAnswers</c> (#279): acabada a espera do jogador sem ele atender, quem mais está acordado em casa (o cônjuge) atende a porta em vez de o visitante ir embora sem resposta. <c>Texts</c>: as frases (<c>doorbell</c>, <c>receive</c>, <c>send</c>, <c>ring</c>, <c>entered</c>, <c>left</c>, <c>gaveUp</c>, <c>welcomedAt</c>, <c>turnedAt</c>, <c>noOne</c>), com <c>{actor}</c> (quem visita) e <c>{target}</c>.</summary>
 public sealed record VisitRules(
     string Need, double NeedBelow, double MinMood, int CooldownHours, double MaxDistanceM, double AnswerReachM, int RingWaitMin, int AnswerSec, int StayMin, string StayInteraction,
     SocialAccept Want, SocialAccept Welcome, SocialEffects Welcomed, SocialEffects FirstImpression, SocialEffects TurnedAway, SocialEffects Ignored,
@@ -50,7 +50,9 @@ public sealed record VisitRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRetry? Retry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PartnerAnswers = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? CannotAnswer = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitCustom? Custom = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitCustom? Custom = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int HostCheckMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SlackMin = 0);
 
 /// <summary>#281: o costume de visita como pressão suave (nunca portão): no escuro a vontade de ir vale <c>DarkFactor</c> (0 a 1) do que valeria de dia, e quem está com sono (o sono abaixo da linha de deitar) não sai. Quem quer, de verdade, ainda vai: o fator só multiplica a chance.</summary>
 public sealed record VisitCustom(double DarkFactor);
@@ -101,8 +103,10 @@ public sealed record SocialNeedShift(string Need, double Amount);
 public sealed record SocialEffects(SocialSide Actor, SocialSide Target);
 
 /// <summary>Atividade conjunta: dois corpos usam peças da casa ao mesmo tempo (<c>Use</c> o de quem convida, <c>PartnerUse</c> o do convidado; pode ser a
-/// mesma peça se ela admite os dois, ou duas peças com o uso).</summary>
-public sealed record SocialJoint(string Use, string PartnerUse);
+/// mesma peça se ela admite os dois, ou duas peças com o uso). <c>Joins</c> (#300): os usos por vontade (o passatempo) de que o convidado levanta para a atividade (quem está no sofá
+/// aceita o convite de deitar junto, de quem tem sono): com ele num desses usos o convite vale, e ao aceitar ele larga o uso (<see cref="BodyTask.Auto"/>); vazio = só quem está livre.</summary>
+public sealed record SocialJoint(string Use, string PartnerUse,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Joins = null);
 
 /// <summary>Iniciativa de quem ninguém conduz: <c>Weight</c> (peso na escolha), <c>ToPlayer</c> (pode propor a quem o jogador conduz) e a necessidade que a
 /// move (<c>Need</c>, nível abaixo do qual vale; vazio = a de <see cref="SocialRules.InitiateNeed"/>). Sem o bloco, só o jogador começa a interação.</summary>

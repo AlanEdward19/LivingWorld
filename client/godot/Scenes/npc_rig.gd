@@ -28,6 +28,7 @@ var _skin_parts: Array[MeshInstance3D] = []
 var _forearms: Array[MeshInstance3D] = []
 var _shins: Array[MeshInstance3D] = []
 var _feet: Array[MeshInstance3D] = []
+var _shoulders: Array[MeshInstance3D] = [] ## #361: o ombro é da manga: camisa ou agasalho
 var _sleeve_long := false
 var _pelvis: MeshInstance3D
 var _belt: MeshInstance3D
@@ -44,6 +45,10 @@ var _tuck := 0.0
 var _stride := 0.3
 var _lift := 0.05
 var _duty := 0.6
+var sit_w := 0.0 ## #315: peso do assento (0 em pé .. 1 sentado): os pés vão ao lugar do assento e voltam ao chão sem estalo
+var _sit_on := false
+var _sit_foot := Vector2(Pose.ANKLE_H, 0.0) ## altura e avanço do tornozelo sentado (o último pedido, para o levantar)
+var _sit_toe := 0.0 ## #320: giro do pé no assento (rad): ajoelhado, o peito do pé deita no chão com os dedos para trás
 
 
 ## ---- ciclo de vida ----------------------------------------------------------------------------------------------------
@@ -95,6 +100,7 @@ func deactivate(a, free_nodes: bool) -> void:
 		_forearms.clear()
 		_shins.clear()
 		_feet.clear()
+		_shoulders.clear()
 		_pelvis = null
 		_belt = null
 		_hem = null
@@ -132,8 +138,6 @@ func refit(a) -> void:
 		_hem.mesh = NpcMesh.skirt(0.22 if dress else (0.19 if stage != "child" else 0.16), 0.07 if dress else 0.05)
 	_belt.visible = active and bool(style.get("belt", true))
 	_belt.scale = Vector3(a._torso.scale.x, 1.0, a._torso.scale.z * 0.78)
-	_sleeve_long = bool(style.get("long_sleeves", false))
-	_forearm_sleeve = a._shirt
 	var pants: Material = a._shared_mat(a._pants_color)
 	_pelvis.material_override = pants
 	var girth: float = a._arms[0].get_child(0).scale.x
@@ -144,6 +148,18 @@ func refit(a) -> void:
 		var boot := bool(style.get("boot", true))
 		_feet[i].mesh = NpcMesh.shoe(boot)
 		_feet[i].material_override = a._shared_mat(Color(style.get("shoe", SHOE)))
+	dress_sleeves(a)
+
+
+## #361: as mangas são da camada de fora: com agasalho, ombro e antebraço na cor dele (manga comprida, cobre o antebraço); sem, a camisa e a
+## manga do estilo do período (#254).
+func dress_sleeves(a) -> void:
+	if not built:
+		return
+	_sleeve_long = bool(a._style.get("long_sleeves", false)) or not a.worn_outer.is_empty()
+	_forearm_sleeve = a.sleeve_material()
+	for shoulder in _shoulders:
+		shoulder.material_override = _forearm_sleeve
 	set_skin(a._skin_mesh.material_override)
 
 
@@ -159,6 +175,7 @@ func reset_joints() -> void:
 		_foot_dy[i] = 0.0
 		_foot_dz[i] = 0.0
 	_pelvis.rotation = Vector3.ZERO
+	_sit_on = false
 	_drop = 0.0
 	_air = 0.0
 	_tuck = 0.0
@@ -183,7 +200,8 @@ func _build(a) -> void:
 		elbow.add_child(hand)
 		_hands.append(hand)
 		_part(a, hand, NpcMesh.hand(), skin_mat, Vector3.ZERO, true)
-		_extras.append(_part(a, arm, NpcMesh.shoulder(), a._shirt, Vector3.ZERO, false))
+		_shoulders.append(_part(a, arm, NpcMesh.shoulder(), a.sleeve_material(), Vector3.ZERO, false))
+		_extras.append(_shoulders[i])
 	for i in 2:
 		var leg: Node3D = a._legs[i]
 		_uppers.append(leg.get_child(0))
@@ -244,6 +262,9 @@ func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:
 
 ## Mede a velocidade desenhada e avança pesos e fase. Chamada a cada pose, com `dt` o tempo acumulado desde a anterior.
 func locomotion(a, dt: float, moving: bool) -> void:
+	sit_w = Pose.approach(sit_w, 1.0 if _sit_on else 0.0, 8.0, maxf(dt, 0.0))
+	if sit_w < 0.002:
+		sit_w = 0.0
 	if dt > 0.0001:
 		var v := 0.0
 		if _last != Vector3.INF:
@@ -286,6 +307,13 @@ func locomotion(a, dt: float, moving: bool) -> void:
 		var fp_need := Pose.foot_path(fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0), _stride, _lift, _duty)
 		reach_need = maxf(reach_need, Pose.drop_for_reach(fp_need.x * gait, fp_need.y * gait))
 	_drop += (lerpf(0.012, 0.035, run) * gait + reach_need)
+
+
+## #315: sentado neste quadro: o tornozelo vai a `foot_y` (acima do chão) e `foot_z` à frente do quadril; o joelho dobra pelo IK.
+func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
+	_sit_on = true
+	_sit_foot = Vector2(foot_y, foot_z)
+	_sit_toe = toe
 
 
 func air(lift: float, tuck: float) -> void:
@@ -374,6 +402,9 @@ func finalize(a, lying: bool) -> void:
 	for i in 2:
 		var u := fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0)
 		var fp := Pose.foot_path(u, _stride, _lift, _duty)
+		if sit_w > 0.0: # #315: sentado, o pé sai do chão sob o quadril para a frente do assento
+			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
+			_foot_dz[i] += _sit_foot.y * sit_w
 		var tz := fp.x * g + _foot_dz[i]
 		var ground: float = a.foot_ground(tz) * g
 		var y := Pose.ANKLE_H + ground + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
@@ -383,6 +414,7 @@ func finalize(a, lying: bool) -> void:
 		_knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço
 		var foot_pitch := -0.35 * (fp.y / _lift) * g if _lift > 0.0 else 0.0
+		foot_pitch += _sit_toe * sit_w
 		_ankles[i].basis = (sol.basis * _knees[i].basis).inverse() * Basis(Vector3.RIGHT, foot_pitch)
 
 

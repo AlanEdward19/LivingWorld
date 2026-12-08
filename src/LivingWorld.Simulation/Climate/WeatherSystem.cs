@@ -51,7 +51,7 @@ public sealed class WeatherSystem : ISimulationSystem
         if (newMonth)
         {
             int previous = (month + cal.MonthsPerYear - 1) % cal.MonthsPerYear;
-            double normal = rules.Interpolate(rules.MeanTempC, previous * cal.DaysPerMonth + cal.DaysPerMonth / 2.0, cal.DaysPerMonth, cal.MonthsPerYear);
+            double normal = rules.MeanTempAt(previous * cal.DaysPerMonth + cal.DaysPerMonth / 2.0, cal.DaysPerMonth, cal.MonthsPerYear);
             foreach (var row in ledger.Regions) WeatherGenerator.CloseMonth(rules, row, normal);
         }
 
@@ -127,7 +127,7 @@ public sealed class WeatherSystem : ISimulationSystem
             var npc = alive[i];
             if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) continue;
             if (WeatherNow.RowAt(world, npc.CurrentLocation) is not { } row) continue;
-            double night = WeatherNow.ApparentC(row.MinCenti / 100.0, row);
+            double night = WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc); // #316: o agasalho que a pessoa tem esquenta a noite fora
             if (night >= 0) continue;
             double age = Math.Max(0, ctx.CurrentTick - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerYear;
             double p = rules.RoughSleepDeathPerDegNight * -night * (age < 5 || age >= 60 ? rules.RoughSleepVulnerableFactor : 1);

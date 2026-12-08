@@ -302,7 +302,58 @@ class NpcDetailPanel extends PanelContainer:
 			lines.append("Traços fortes: %s, %s" % [_TRAITS.get(traits[0], traits[0]), _TRAITS.get(traits[1], traits[1])])
 		if not npc.get("powerIds", []).is_empty():
 			lines.append("Poderes: %d" % npc.powerIds.size())
+		lines.append_array(body_lines(npc))
 		return "\n".join(lines)
+
+
+	## #320/#321/#316: o corpo como o motor diz na ficha: a doença que a pessoa sente (só depois do sintoma), os sintomas com a força e a roupa
+	## vestida (suja, gasta). Sem nada disso (mundo sem o catálogo da casa), nenhuma linha.
+	static func body_lines(npc: Dictionary) -> Array[String]:
+		var lines: Array[String] = []
+		var illness: Variant = npc.get("illness")
+		if illness is Dictionary:
+			var tail := ""
+			if bool(illness.get("sawDoctor", false)):
+				tail += " · em tratamento"
+			if illness.get("sickNoteUntilMs") != null:
+				tail += " · com atestado"
+			lines.append("Doente: %s%s" % [String(illness.get("name", "")).to_lower(), tail])
+		var felt: Array[String] = []
+		for symptom in npc.get("symptoms", []) if npc.get("symptoms") is Array else []:
+			if symptom is Dictionary and int(symptom.get("intensity", 0)) > 0:
+				felt.append("%s (%s)" % [String(symptom.get("name", "")).to_lower(), strength_text(int(symptom.intensity))])
+		if not felt.is_empty():
+			lines.append("Sente: " + ", ".join(felt))
+		var outfit: Variant = npc.get("outfit")
+		if outfit is Dictionary:
+			var state := wear_text(int(outfit.get("dirt", 0)), int(outfit.get("condition", 100)))
+			var line := "Veste: %s%s" % [String(outfit.get("name", outfit.get("kind", ""))).to_lower(), (" · " + state) if state != "" else ""]
+			var outer: Variant = outfit.get("outer")
+			if outer is Dictionary: # #361: o agasalho por cima da peça de baixo
+				var worn := wear_text(int(outer.get("dirt", 0)), int(outer.get("condition", 100)), true).replace(", ", " e ")
+				line += " · %s%s por cima" % [String(outer.get("name", "agasalho")).to_lower(), (" " + worn) if worn != "" else ""]
+			lines.append(line)
+		return lines
+
+
+	## A força do sintoma (0–100) em palavra: leve, moderada, forte.
+	static func strength_text(intensity: int) -> String:
+		return "forte" if intensity >= 60 else ("moderada" if intensity >= 25 else "leve")
+
+
+	## A roupa como está: limpa e nova não diz nada; "um pouco suja"/"suja" pela sujeira (100 = suja) e "gasta"/"surrada" pela conservação.
+	static func wear_text(dirt: int, condition: int, masculine := false) -> String:
+		var parts: Array[String] = []
+		var o := "o" if masculine else "a" # #361: "a roupa suja", "o agasalho sujo"
+		if dirt >= 100:
+			parts.append("suj" + o)
+		elif dirt >= 60:
+			parts.append("um pouco suj" + o)
+		if condition < 30:
+			parts.append("surrad" + o)
+		elif condition < 60:
+			parts.append("gast" + o)
+		return ", ".join(parts)
 
 
 class CityPanel extends PanelContainer:

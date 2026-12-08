@@ -85,6 +85,7 @@ public class PlayerWillTests
         Assert.True(PossessionContest.Resistance(w, npc, w.CurrentDate.TotalHours) < before);
     }
 
+    [Trait("Speed", "Slow")]
     [Fact]
     public void A_strong_will_prevents_the_entry_and_a_middle_one_expels_while_a_weak_one_does_neither_in_at_least_18_of_20_seeds()
     {
@@ -121,7 +122,8 @@ public class PlayerWillTests
         for (int i = 0; i < 16 && npc.ControllerId == "alan"; i++)
         {
             var stage = w.LifeStageRules.LifeStageOf(npc.AgeYears(w.CurrentDate));
-            var routine = w.ActionCatalog.RoutineOf(npc.Profession, stage, w.CurrentDate.Hour);
+            // #282: o costume é a rotina da pessoa (o mesmo que a testemunha olha), não uma tabela global
+            var routine = LivingWorld.Simulation.Careers.CareerRoutine.At(w, npc, w.ActionCatalog, npc.Profession == ProfessionType.None ? null : npc.Profession, stage, w.CurrentDate.TotalHours);
             var other = routine == ActionType.Idle ? ActionType.Socialize : ActionType.Idle;
             var chosen = imitate && PlayerCommands.Choosable.Contains(routine) ? routine : other;
             service.Act(w, "alan", imitate ? routine : chosen);

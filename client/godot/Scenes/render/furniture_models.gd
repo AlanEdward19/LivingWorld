@@ -6,11 +6,14 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
+const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd THICKNESS 0.22): a face de dentro da parede
+const MATTRESS_TOP_M := 0.52 ## #315: altura do lençol da cama (`_bed`), em metros: quem dorme deita sobre ele
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
-const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub"]
+const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
+const KINDS := ["bed", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer"]
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -44,6 +47,7 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 		"table": _table(body, size, style, variation)
 		"chair": _chair(body, size, style, variation)
 		"fridge": _fridge(body, size, style, variation)
+		"freezer": _freezer(body, size, style, variation)
 		"stove": _stove(body, size, style, variation)
 		"sink": _sink(body, size, style, variation)
 		"shower": _shower(body, size, style, variation)
@@ -55,9 +59,21 @@ static func build(descriptor: Dictionary, variation: int = 0) -> Node3D:
 		"bookshelf": _bookshelf(body, size, style, variation)
 		"rug": _rug(body, size, style, variation)
 		"painting": _painting(body, size, style, variation)
-		"computer": _computer(body, size, style, variation)
+		"computer": _computer(body, size, style, variation, _seat_z(descriptor, body))
 		"bathtub": _bathtub(body, size, style, variation)
+		"wardrobe": _wardrobe(body, size, style, variation)
+		"washer": _washer(body, size, style, variation)
 	return root
+
+
+## #315: onde fica o assento de quem usa a peça (z em metros no referencial do `Body`): o lugar do primeiro uso do catálogo (`slot`, metros a
+## partir do centro da pegada), que é onde o motor põe o corpo.
+static func _seat_z(descriptor: Dictionary, body: Node3D) -> float:
+	var uses: Variant = descriptor.get("uses")
+	var slot_z := 0.32
+	if uses is Array and not uses.is_empty() and uses[0] is Dictionary and uses[0].get("slot") is Array and uses[0].slot.size() >= 2:
+		slot_z = float(uses[0].slot[1])
+	return slot_z - body.position.z * Grid.cell_meters
 
 
 ## A caixa (em unidades, no espaço do nó) que as partes ocupam: serve ao enquadramento da miniatura e aos testes.
@@ -220,8 +236,10 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 	match kind:
 		"wood":
 			m.roughness = 0.62
+			SurfaceTextures.apply(m, "wood", 1.7) # #306: veio da madeira (a cor do catálogo, com variação sutil)
 		"fabric":
 			m.roughness = 0.96
+			SurfaceTextures.apply(m, "fabric", 4.0) # #306: trama do tecido
 		"metal":
 			m.metallic = 0.3 # sem reflexo de ambiente o metal cheio vira preto: a cor do catálogo aparece, com brilho
 			m.roughness = 0.38
@@ -348,6 +366,32 @@ static func _fridge(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 		_box(b, Vector3(0.05, 0.02, 0.012), Vector3(w / 2.0 - 0.07, 0.06 + door_h - 0.08 - sy * 0.36, d / 2.0 + 0.008), trim, 0.004, Vector3.ZERO, true)
 
 
+## #298: o freezer horizontal (de baú): gabinete branco sobre o rodapé escuro, a tampa de cima com a borracha de vedação e o puxador na frente, as
+## dobradiças atrás, a grade de ventilação do motor na lateral e o termostato embaixo, à direita (onde a marca da comida acende o LED).
+static func _freezer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+	var shell := _mat("metal", _color(st, "metal", "f2f4f6"))
+	var trim := _mat("metal", _color(st, "accent", "9aa3ad"))
+	var dark := _mat("plastic", _color(st, "accent", "9aa3ad").darkened(0.6))
+	var w := s.x
+	var d := s.z
+	var h := s.y
+	var base := 0.06
+	var lid := 0.07
+	var body_h := h - base - lid - 0.012
+	_box(b, Vector3(w - 0.06, base, d - 0.06), Vector3(0, base / 2.0, 0), dark, 0.006)
+	_box(b, Vector3(w, body_h, d), Vector3(0, base + body_h / 2.0, 0), shell, 0.03)
+	_box(b, Vector3(w - 0.01, 0.012, d - 0.01), Vector3(0, base + body_h + 0.006, 0), dark, 0.003)
+	_box(b, Vector3(w, lid, d), Vector3(0, h - lid / 2.0, 0), shell, 0.028)
+	_box(b, Vector3(w * 0.42, 0.035, 0.03), Vector3(0, h - lid / 2.0 - 0.01, d / 2.0 - 0.012), trim, 0.01) # o puxador, embutido na frente da tampa
+	_box(b, Vector3(w * 0.36, 0.012, 0.012), Vector3(0, h - lid - 0.004, d / 2.0 - 0.004), dark, 0.003, Vector3.ZERO, true)
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(0.07, 0.03, 0.03), Vector3(sx * (w / 2.0 - 0.14), h - lid - 0.004, -d / 2.0 + 0.016), trim, 0.006, Vector3.ZERO, true)
+	for i in 5: # a grade do motor, na lateral direita, embaixo
+		_box(b, Vector3(0.008, 0.012, d * 0.42), Vector3(w / 2.0 + 0.002, base + 0.05 + i * 0.03, -d * 0.12), dark, 0.002, Vector3.ZERO, true)
+	_box(b, Vector3(0.14, 0.06, 0.012), Vector3(w / 2.0 - 0.12, base + 0.1, d / 2.0 + 0.002), trim, 0.004, Vector3.ZERO, true)
+	_cyl(b, 0.016, 0.016, 0.018, Vector3(w / 2.0 - 0.15, base + 0.1, d / 2.0 + 0.012), dark, Vector3(90, 0, 0), Vector3.ONE, true)
+
+
 static func _stove(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var shell := _mat("metal", _color(st, "metal", "c9ccd1"))
 	var dark := _mat("metal", _color(st, "accent", "2b2e33"))
@@ -451,7 +495,7 @@ static func _tv(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(0.50, 0.36, 0.05), Vector3(0, 0.78, -0.04), frame, 0.01, Vector3.ZERO, true)
 
 
-static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int, seat_z: float = 0.6) -> void:
 	## #271: mesa de trabalho com monitor, teclado e a torre ao lado; o brilho da tela vem do estilo do catálogo (accent), nada fixo no código.
 	var wood := _mat("wood", _color(st, "desk", "b9a58a", v))
 	var case_m := _mat("plastic", _color(st, "case", "3a3d44"))
@@ -472,8 +516,15 @@ static func _computer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(0.40, 0.02, 0.006), Vector3(-0.08, top + 0.22, -d / 2.0 + 0.142), glow, 0.002, Vector3.ZERO, true)
 	_box(b, Vector3(0.05, 0.12, 0.05), Vector3(-0.08, top + 0.06, -d / 2.0 + 0.12), case_m, 0.006)
 	_box(b, Vector3(0.20, 0.012, 0.12), Vector3(-0.08, top + 0.006, -d / 2.0 + 0.12), case_m, 0.004)
-	_box(b, Vector3(0.42, 0.018, 0.14), Vector3(-0.08, top + 0.009, 0.08), case_m, 0.006, Vector3.ZERO, true)
-	_box(b, Vector3(0.06, 0.012, 0.09), Vector3(0.28, top + 0.006, 0.08), case_m, 0.004, Vector3.ZERO, true)
+	_box(b, Vector3(0.42, 0.018, 0.14), Vector3(-0.08, top + 0.009, d / 2.0 - 0.12), case_m, 0.006, Vector3.ZERO, true) # #315: o teclado na beira da mesa, ao alcance de quem senta
+	_box(b, Vector3(0.06, 0.012, 0.09), Vector3(0.28, top + 0.006, d / 2.0 - 0.12), case_m, 0.004, Vector3.ZERO, true)
+	## #315: a cadeira da mesa, no lugar do uso (quem navega ou estuda senta nela): pé central, assento a 0,45 m e encosto de trás
+	var chair := _mat("fabric", _color(st, "case", "3a3d44").lightened(0.08))
+	_cyl(b, 0.025, 0.025, 0.36, Vector3(0, 0.22, seat_z), case_m)
+	_box(b, Vector3(0.42, 0.03, 0.06), Vector3(0, 0.03, seat_z), case_m, 0.006)
+	_box(b, Vector3(0.06, 0.03, 0.42), Vector3(0, 0.03, seat_z), case_m, 0.006)
+	_box(b, Vector3(0.44, 0.06, 0.42), Vector3(0, 0.42, seat_z), chair, 0.02)
+	_box(b, Vector3(0.40, 0.36, 0.05), Vector3(0, 0.66, seat_z + 0.22), chair, 0.02, Vector3(8, 0, 0))
 
 
 static func _bathtub(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
@@ -511,7 +562,7 @@ static func _lamp(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 			_box(b, Vector3(0.035, 0.42, 0.035), Vector3(sx * (w / 2.0 - 0.04), 0.21, sz * (d / 2.0 - 0.04)), wood, 0.006)
 	_cyl(b, 0.075, 0.085, 0.025, Vector3(0, 0.4725, 0), metal)
 	_cyl(b, 0.012, 0.012, 0.22, Vector3(0, 0.595, 0), metal)
-	_cyl(b, 0.09, 0.15, 0.22, Vector3(0, 0.82, 0), shade)
+	_cyl(b, 0.09, 0.15, 0.22, Vector3(0, 0.82, 0), shade).set_meta("lit_material", _mat("fabric", _color(st, "fabric", "f3dca0", v), LIT_SHADE_GLOW))
 	_ball(b, 0.016, Vector3(0, 0.945, 0), metal, Vector3.ONE, Vector3.ZERO, true)
 
 
@@ -520,7 +571,7 @@ static func _floorlamp(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	var shade := _mat("fabric", _color(st, "fabric", "f6e6b4", v), 0.22)
 	_cyl(b, 0.17, 0.18, 0.03, Vector3(0, 0.015, 0), metal)
 	_cyl(b, 0.014, 0.014, 1.30, Vector3(0, 0.68, 0), metal)
-	_cyl(b, 0.13, 0.19, 0.30, Vector3(0, s.y - 0.18, 0), shade)
+	_cyl(b, 0.13, 0.19, 0.30, Vector3(0, s.y - 0.18, 0), shade).set_meta("lit_material", _mat("fabric", _color(st, "fabric", "f6e6b4", v), LIT_SHADE_GLOW))
 	_cyl(b, 0.02, 0.02, 0.05, Vector3(0, s.y - 0.025, 0), metal, Vector3.ZERO, Vector3.ONE, true)
 
 
@@ -614,3 +665,49 @@ static func _painting(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(w - 0.10, 0.17, 0.016), Vector3(0, 1.45 - 0.175, z + 0.046), hill, 0.002)
 	_box(b, Vector3(w * 0.5, 0.13, 0.018), Vector3(-0.12, 1.45 - 0.07, z + 0.047), far, 0.002, Vector3(0, 0, 4))
 	_cyl(b, 0.05, 0.05, 0.018, Vector3(0.22, 1.60, z + 0.047), sun, Vector3(90, 0, 0), Vector3.ONE, true)
+
+
+## #316: o guarda-roupa: corpo de madeira com rodapé e cornija, duas portas com friso e puxadores de metal, frestas escuras entre as portas.
+static func _wardrobe(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+	var wood := _mat("wood", _color(st, "wood", "7a5a3a", v))
+	var door := _mat("wood", _color(st, "wood", "7a5a3a", v).lightened(0.08))
+	var dark := _mat("wood", _color(st, "wood", "7a5a3a", v).darkened(0.45))
+	var metal := _mat("metal", _color(st, "metal", "c9ccd1"))
+	var w := s.x
+	var d := s.z
+	var h := s.y
+	_box(b, Vector3(w - 0.04, 0.08, d - 0.04), Vector3(0, 0.04, -0.01), dark, 0.006)
+	_box(b, Vector3(w, h - 0.12, d - 0.02), Vector3(0, 0.08 + (h - 0.12) / 2.0, -0.01), wood, 0.014)
+	_box(b, Vector3(w + 0.03, 0.04, d + 0.01), Vector3(0, h - 0.02, 0.0), wood, 0.01)
+	var door_h := h - 0.2
+	var door_w := w / 2.0 - 0.025
+	for sx in [-1.0, 1.0]:
+		var cx: float = sx * (door_w / 2.0 + 0.008)
+		_box(b, Vector3(door_w, door_h, 0.022), Vector3(cx, 0.1 + door_h / 2.0, d / 2.0 - 0.006), door, 0.008)
+		_box(b, Vector3(door_w - 0.1, door_h - 0.14, 0.008), Vector3(cx, 0.1 + door_h / 2.0, d / 2.0 + 0.008), wood, 0.004, Vector3.ZERO, true)
+		_box(b, Vector3(0.018, 0.16, 0.02), Vector3(sx * 0.045, 0.1 + door_h * 0.55, d / 2.0 + 0.022), metal, 0.006, Vector3.ZERO, true)
+	_box(b, Vector3(0.012, door_h, 0.01), Vector3(0, 0.1 + door_h / 2.0, d / 2.0 + 0.002), dark, 0.002, Vector3.ZERO, true)
+
+
+## #316: a máquina de lavar de abertura frontal: gabinete branco, painel com visor e botão, a porta redonda (aro, vidro escuro e o tambor) e os pés.
+static func _washer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
+	var shell := _mat("metal", _color(st, "metal", "eef0f2"))
+	var accent := _mat("metal", _color(st, "accent", "9aa3ad"))
+	var dark := _mat("plastic", _color(st, "accent", "9aa3ad").darkened(0.7))
+	var glass := _mat("glass", Color(0.35, 0.45, 0.55))
+	var drum := _mat("metal", _color(st, "accent", "9aa3ad").darkened(0.35))
+	var screen := _mat("screen", Color(0.12, 0.2, 0.18))
+	var w := s.x
+	var d := s.z
+	var h := s.y
+	_box(b, Vector3(w - 0.06, 0.03, d - 0.06), Vector3(0, 0.015, 0), dark, 0.004)
+	_box(b, Vector3(w, h - 0.03, d - 0.02), Vector3(0, 0.03 + (h - 0.03) / 2.0, -0.01), shell, 0.03)
+	_box(b, Vector3(w - 0.04, 0.12, 0.012), Vector3(0, h - 0.09, d / 2.0 - 0.012), shell, 0.006, Vector3.ZERO, true)
+	_box(b, Vector3(0.16, 0.05, 0.008), Vector3(0.06, h - 0.09, d / 2.0 - 0.002), screen, 0.003, Vector3.ZERO, true)
+	_cyl(b, 0.03, 0.03, 0.025, Vector3(-w / 2.0 + 0.1, h - 0.09, d / 2.0), accent, Vector3(90, 0, 0), Vector3.ONE, true)
+	_box(b, Vector3(0.12, 0.03, 0.01), Vector3(w / 2.0 - 0.1, h - 0.09, d / 2.0 - 0.004), dark, 0.003, Vector3.ZERO, true)
+	var door_y := (h - 0.16) * 0.5 + 0.04
+	_cyl(b, 0.19, 0.19, 0.035, Vector3(0, door_y, d / 2.0 - 0.0), accent, Vector3(90, 0, 0))
+	_cyl(b, 0.15, 0.15, 0.04, Vector3(0, door_y, d / 2.0 + 0.002), glass, Vector3(90, 0, 0))
+	_cyl(b, 0.13, 0.13, 0.01, Vector3(0, door_y, d / 2.0 - 0.03), drum, Vector3(90, 0, 0), Vector3.ONE, true)
+	_box(b, Vector3(0.03, 0.08, 0.03), Vector3(0.17, door_y, d / 2.0 + 0.02), accent, 0.008, Vector3.ZERO, true)

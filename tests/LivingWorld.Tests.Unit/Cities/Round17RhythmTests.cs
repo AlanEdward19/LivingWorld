@@ -58,16 +58,17 @@ public class Round17RhythmTests
     public void The_night_watchman_sleeps_by_day_and_has_breakfast_in_the_evening_while_the_teacher_sleeps_at_night()
     {
         // controle (mesma personalidade, mesmo mundo): Marcos com o emprego de escritório do dia, em vez do plantão da noite, dorme à noite; só o turno (compromisso) e o cansaço o fazem dormir de dia
-        (int DaySleep, int NightSleep, int Work, int MarinaDay, int MarinaNight, double? BreakfastHour, double? MarinaBreakfastHour, List<(long At, bool Tired, bool Back)> Breaks) Live(bool watchman, bool backToBed = true)
+        (int DaySleep, int NightSleep, int Work, int MarinaDay, int MarinaNight, double? BreakfastHour, double? MarinaBreakfastHour, List<(long At, bool Tired, bool Back)> Breaks) Live(bool watchman, bool backToBed = true, int? wallDb = null)
         {
             var run = Couple(body: false, startHour: 6, seed: 277, edit: root =>
             {
                 if (!watchman) foreach (var start in root["CareerStart"]!.AsArray()) if (start!["Member"]!.GetValue<string>() == "Marcos") start["Career"] = "escritorio";
-                if (!backToBed) // controle: sem o caminho de volta à cama
+                if (!backToBed || wallDb is not null) // controle: sem o caminho de volta à cama; #314: e as paredes abertas
                 {
                     var all = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
                     var plan = JsonNode.Parse(all["DayPlan"]!.ToJsonString())!.AsObject();
-                    plan["wake"]!["backToBedMin"] = 0;
+                    if (!backToBed) plan["wake"]!["backToBedMin"] = 0;
+                    if (wallDb is { } wall) plan["rhythm"]!["noise"]!["wallDb"] = wall;
                     root["DayPlan"] = plan;
                 }
             });
@@ -79,7 +80,12 @@ public class Round17RhythmTests
             Playtest16Tests.Measure(run, 6, w =>
             {
                 long now = w.CurrentDate.TotalMilliseconds;
-                if (w.Careers!.RhythmOf(marcos.Id.Value) is { InterruptedMs: > 0 } pr && pr.InterruptedMs != lastBreak) { lastBreak = pr.InterruptedMs; breaks.Add((pr.InterruptedMs, (HomeLife.Value(w, marcos, "sleep", now) ?? 100) < HomePlan.Of(w)!.Wake!.ReBedBelow && HourOf(w, pr.InterruptedMs) < 17, false)); }
+                if (w.Careers!.RhythmOf(marcos.Id.Value) is { InterruptedMs: > 0 } pr && pr.InterruptedMs != lastBreak)
+                {
+                    // #301: o barulho só acorda quem dorme (Noise.Wake): outra interrupção a tempo diz que ele já tinha voltado à cama entre duas amostras (acordado, abraçado e de novo deitado em 5 min)
+                    if (breaks.Count > 0 && breaks[^1] is (var prevAt, var prevTired, false) && pr.InterruptedMs - prevAt <= (HomePlan.Of(w)!.Wake!.BackToBedMin + 30) * 60_000L) breaks[^1] = (prevAt, prevTired, true);
+                    lastBreak = pr.InterruptedMs; breaks.Add((pr.InterruptedMs, (HomeLife.Value(w, marcos, "sleep", now) ?? 100) < HomePlan.Of(w)!.Wake!.ReBedBelow && HourOf(w, pr.InterruptedMs) < 17, false));
+                }
                 if (breaks.Count > 0 && breaks[^1] is (var at, var tired, false) && marcos.CurrentAction == ActionType.Sleep && now > at && now - at <= (HomePlan.Of(w)!.Wake!.BackToBedMin + 30) * 60_000L) breaks[^1] = (at, tired, true);
                 if (now < 2 * DayMs(w)) return; // o primeiro turno ainda não ensinou o dia dele
                 double hour = HourOf(w, now);
@@ -94,13 +100,19 @@ public class Round17RhythmTests
 
         var night = Live(true);
         var day = Live(false);
-        var noReturn = Live(true, backToBed: false);
+        // #314: o vigia dorme na cama, no quarto (antes deitava onde parou: o vaso, a cozinha), e a parede abafa a casa: o barulho o acorda cansado mais raro. O par de controle abre as paredes
+        // (`noise.wallDb` 0) nos dois lados, para haver despertares cansados; a única diferença entre eles é `wake.backToBedMin`
+        var openWalls = Live(true, wallDb: 0);
+        var noReturn = Live(true, backToBed: false, wallDb: 0);
         Assert.True(night.DaySleep > 0 && day.DaySleep == 0, $"o vigia dorme de dia (amostras {night.DaySleep}); com o emprego do dia, não ({day.DaySleep})");
         Assert.True(day.NightSleep > 0, "com o emprego do dia ele dorme de madrugada");
         Assert.True(night.Work > 0 && day.Work == 0, "só o vigia está no turno da noite");
         // o barulho o acorda de dia várias vezes; quem fica cansado (sono abaixo de `wake.reBedBelow`, antes das 17 h) volta à cama em até `backToBedMin` mais meia hora. O total de sono do dia não serve de medida: o sono sobe 9/h e ele deita com ~55, então 4 a 6,5 h por dia é o que a fisiologia dá, com ou sem o caminho
         var tired = night.Breaks.Where(x => x.Tired).ToList();
-        Assert.True(tired.Count > 0 && tired.All(x => x.Back), $"cada vez que o barulho o acorda cansado de dia ele volta à cama ({tired.Count(x => x.Back)} de {tired.Count})");
+        // #302+#314: com o vizinho que não fica uma hora à porta e o vigia no quarto, as paredes fechadas podem não ter despertar cansado nenhum (é o realismo do quarto); a existência deles é exigida no par de paredes abertas
+        Assert.True(tired.All(x => x.Back), $"cada vez que o barulho o acorda cansado de dia ele volta à cama ({tired.Count(x => x.Back)} de {tired.Count})");
+        var openTired = openWalls.Breaks.Where(x => x.Tired).ToList();
+        Assert.True(openTired.Count > 0 && openTired.All(x => x.Back), $"paredes abertas, com o caminho: volta à cama ({openTired.Count(x => x.Back)} de {openTired.Count})");
         Assert.True(noReturn.Breaks.Any(x => x.Tired && !x.Back), "controle: sem `wake.backToBedMin` quem o barulho acorda cansado fica de pé"); // toggle do item 3
         Assert.Equal(0, night.MarinaDay); // a professora não dorme de dia
         Assert.True(night.MarinaNight > 0, "a professora dorme de madrugada");
@@ -186,6 +198,9 @@ public class Round17RhythmTests
         var rooms = LivingWorld.Simulation.Cities.BuildingRooms.Of(home, world.ObjectCatalog!);
         Assert.False(ReferenceEquals(rooms.RoomAt(bed.Floor, bed.Cell), rooms.RoomAt(shower.Floor, shower.Cell)), "o banheiro é outro cômodo");
         var source = sameRoom ? bed : shower;
+        if (!sameRoom && LivingWorld.Simulation.Objects.Doors.Rules(world) is not null) // #325: o banho fecha a porta do banheiro (o uso de verdade passa por Doors.BeginPrivate; aqui o barulho é emitido direto)
+            foreach (var door in rooms.Floors[shower.Floor].Doors.Where(d => ReferenceEquals(rooms.RoomAt(shower.Floor, d.A), rooms.RoomAt(shower.Floor, shower.Cell)) || ReferenceEquals(rooms.RoomAt(shower.Floor, d.B), rooms.RoomAt(shower.Floor, shower.Cell))))
+                world.SetDoor(new LivingWorld.Simulation.Objects.DoorMark { Building = home.Id.Value, Floor = shower.Floor, Ax = door.Edge.A.X, Ay = door.Edge.A.Y, Bx = door.Edge.B.X, By = door.Edge.B.Y, State = LivingWorld.Simulation.Objects.Doors.Closed, Who = run.Marina.Id.Value, Why = LivingWorld.Simulation.Objects.Doors.WhyPrivacy }, LivingWorld.Simulation.Objects.Doors.Open);
         int woke = 0;
         for (int k = 0; k < 40; k++)
         {

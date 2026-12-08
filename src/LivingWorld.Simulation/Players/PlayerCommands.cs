@@ -173,11 +173,13 @@ public static class PlayerCommands
         if (rules.PaceOn && now < npc.StepReadyAtMs)
             return Result<Unit>.Fail(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"move: o corpo ainda está no passo anterior (faltam {npc.StepReadyAtMs - now} ms)"));
+        if (LivingWorld.Simulation.Objects.Doors.Barred(world, ctx, npc, from, to) is { } barred) return Result<Unit>.Fail(barred); // #325: o banheiro trancado: bate e não entra
         long pace = rules.PaceOn ? PaceMs(world, npc, from, to) : 0;
         TakeTheWheel(world, npc);
         npc.MoveTo(to, ctx.CurrentTick);
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             npc.MoveWithinBuilding(new LivingWorld.Domain.Geography.CellCoord(to.X - origin.X, to.Y - origin.Y));
+        LivingWorld.Simulation.Objects.Doors.Step(world, ctx, npc, from, to); // #325: cruzou uma porta: a abre (ou fecha atrás de si) e os passos soam
         if (rules.PaceOn) npc.Step(now + pace, rules.StepSleep * pace / (double)WorldMillis.PerHour, now);
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -191,7 +193,7 @@ public static class PlayerCommands
             LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc), LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, from, out _) && PlayerGround.Sheltered(world, from, to)); // só confere o teto quando o tempo atrasaria o passo
         double sleep = npc.SleepAt(world.CurrentDate.TotalHours);
         double tired = 1 + Math.Max(0, world.Players.Tired - sleep) / Math.Max(1, world.Players.Tired) * 0.5;
-        return (long)Math.Ceiling(ms * tired);
+        return (long)Math.Ceiling(ms * tired / LivingWorld.Simulation.Objects.BodySymptoms.WalkFactor(world, npc, world.CurrentDate.TotalMilliseconds)); // #320: a tontura deixa o passo mais lento
     }
 
     /// <summary>AD-197d/197j: o jogador conduz o corpo com as próprias pernas: a viagem em curso para onde ele está (a pose); no térreo a

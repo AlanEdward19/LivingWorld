@@ -53,6 +53,45 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 5 && parts[2] == "n" && long.TryParse(parts[0], out long sourceId) && long.TryParse(parts[1], out long sounding) && long.TryParse(parts[3], out long since))
+        {
+            if (world.FindNpc(new NpcId(sourceId)) is { IsAlive: true } source) LivingWorld.Simulation.Objects.Noise.Sweep(world, ctx, source, sounding, since, parts[4]); // #283: a fonte contínua de barulho na troca de faixa do sono
+            return;
+        }
+
+        if (parts.Length == 3 && parts[2] is "fa" or "fw" or "fh" && long.TryParse(parts[0], out long bodyId) && long.TryParse(parts[1], out long faintMs))
+        {
+            if (world.FindNpc(new NpcId(bodyId)) is not { IsAlive: true } body) return;
+            if (parts[2] == "fa") LivingWorld.Simulation.Objects.Fainting.At(world, ctx, body); // #320: o desmaio sorteado na hora
+            else if (parts[2] == "fw") LivingWorld.Simulation.Objects.Fainting.Wake(world, ctx, body, faintMs); // #320: volta a si
+            else LivingWorld.Simulation.Objects.Fainting.Release(world, ctx, body, faintMs); // #320: quem acudiu volta à vida dele
+            return;
+        }
+
+        if (parts.Length == 3 && parts[2] is "ia" or "ib" && long.TryParse(parts[0], out long errandId) && long.TryParse(parts[1], out long errandAt))
+        {
+            if (world.FindNpc(new NpcId(errandId)) is { } runner) LivingWorld.Simulation.Objects.Illness.ErrandStep(world, ctx, runner, errandAt, parts[2]); // #321: a ida à loja ou ao médico
+            return;
+        }
+
+        if (parts.Length == 3 && parts[2] is "ca" or "cb" && long.TryParse(parts[0], out long shopperId) && long.TryParse(parts[1], out long shopAt))
+        {
+            if (world.FindNpc(new NpcId(shopperId)) is { } shopper) LivingWorld.Simulation.Objects.Wardrobe.TripEvent(world, ctx, shopper, shopAt, parts[2]); // #316: a ida à loja de roupa
+            return;
+        }
+
+        if (parts.Length == 3 && parts[2] is "ga" or "gb" && long.TryParse(parts[0], out long grocerId) && long.TryParse(parts[1], out long groceryAt))
+        {
+            if (world.FindNpc(new NpcId(grocerId)) is { } grocer) LivingWorld.Simulation.Objects.Groceries.TripEvent(world, ctx, grocer, groceryAt, parts[2]); // #298: a ida ao mercado
+            return;
+        }
+
+        if (parts.Length == 3 && parts[2] == "vo" && long.TryParse(parts[0], out long sickId))
+        {
+            if (world.FindNpc(new NpcId(sickId)) is { IsAlive: true } sick) LivingWorld.Simulation.Objects.Vomiting.At(world, ctx, sick); // #322: a náusea forte leva ao vaso
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] == "s" && long.TryParse(parts[0], out long actorId) && long.TryParse(parts[1], out long met))
         {
             if (world.FindNpc(new NpcId(actorId)) is { IsAlive: true } actor) LivingWorld.Simulation.Objects.SocialInteractions.Step(world, ctx, actor, met); // #259: interação social

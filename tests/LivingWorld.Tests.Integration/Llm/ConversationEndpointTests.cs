@@ -154,4 +154,25 @@ public class ConversationEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.False(_sessions.Find(session.SessionId.Value)!.IsActive);
     }
+
+    /// <summary>#303/#329: com o Claude ligado e sem chave nem conta, a conversa não quebra: a regra responde e a resposta diz por quê.</summary>
+    [Fact]
+    public async Task Claude_without_a_key_or_an_account_answers_by_the_rules_and_says_why()
+    {
+        using var factory = LlmStatusEndpointTests.ClaudeServer(LivingWorld.AI.LlmCredentialInfo.None);
+        var client = factory.CreateClient();
+        var world = factory.Services.GetRequiredService<WorldState>();
+        long id = world.Npcs.First(n => n.IsAlive && n.CurrentAction != ActionType.Sleep).Id.Value;
+        var start = await client.PostAsJsonAsync("/conversations/start", new ConversationStartRequest(id));
+        var session = (await start.Content.ReadFromJsonAsync<ConversationStartResponse>())!;
+
+        var response = await client.PostAsJsonAsync("/conversations/send", new ConversationSendRequest(session.SessionId!.Value, "Bom dia!"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = (await response.Content.ReadFromJsonAsync<ConversationSendResponse>())!;
+        Assert.Equal("rules", body.Source);
+        Assert.Equal("no-credential", body.Fallback);
+        Assert.False(body.Ended);
+        Assert.False(string.IsNullOrWhiteSpace(body.Dialogue));
+    }
 }

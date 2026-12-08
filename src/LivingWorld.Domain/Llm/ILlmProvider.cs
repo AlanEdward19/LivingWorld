@@ -28,7 +28,12 @@ public sealed record LlmContext(
     IReadOnlyList<string>? AllowedActions = null,
     long? SessionId = null,
     long? SessionOpenedAtTick = null,
-    NpcDialogueState? State = null);
+    NpcDialogueState? State = null,
+    IReadOnlyList<DialogueLine>? Transcript = null);
+
+/// <summary>#303: uma fala já dita nesta conversa (só o texto de tela da sessão, nunca fato do mundo), para a LLM manter o fio.</summary>
+/// <param name="FromSpeaker">Verdadeiro para a fala de quem conversa com o NPC; falso para a resposta do NPC.</param>
+public sealed record DialogueLine(bool FromSpeaker, string Text);
 
 /// <summary>#237: o que o motor já sabe do NPC e da relação dele com quem fala, lido do estado (nunca inventado pelo
 /// provider): é com isto que o provider "sem LLM" monta a fala. Opcional — quem não o preenche mantém o contrato antigo.</summary>
@@ -36,6 +41,12 @@ public sealed record LlmContext(
 /// <param name="Affection">Afeto do NPC por quem fala (0 a 100; 0 = desconhecidos); null se ainda não se conhecem.</param>
 /// <param name="Relation">#260: o laço de quem fala com o NPC, lido da família do estado (<c>spouse</c>, <c>parent</c>, <c>child</c>); null para quem não é da família.</param>
 /// <param name="HourOfDay">#260: a hora do dia do mundo agora (0 a <paramref name="HoursPerDay"/> menos um): a saudação não diz "Bom dia" à meia-noite.</param>
+/// <param name="Activity">#303: o que o NPC está fazendo agora (o <c>ActionType</c> corrente do motor); null se nada.</param>
+/// <param name="Mood">#303: a emoção dominante do NPC pelo catálogo de humor do cenário (nome de tela); null sem catálogo.</param>
+/// <param name="Illness">#303: como o NPC se sente da doença em curso, só o que ele sente (<c>sick</c> ou <c>bedridden</c>), nunca o nome da doença.</param>
+/// <param name="Symptoms">#320/#303: o que o corpo sente agora, já em palavras por intensidade (ex.: "náusea forte", "acabou de desmaiar"),
+/// nunca o número cru; null se nada.</param>
+/// <param name="HasHome">#303: se o NPC tem casa; <paramref name="AtHome"/> se está nela agora.</param>
 public sealed record NpcDialogueState(
     int Health,
     string? UrgentNeed,
@@ -46,7 +57,13 @@ public sealed record NpcDialogueState(
     int Altruism,
     string? Relation = null,
     int? HourOfDay = null,
-    int HoursPerDay = 24);
+    int HoursPerDay = 24,
+    string? Activity = null,
+    string? Mood = null,
+    string? Illness = null,
+    bool? HasHome = null,
+    bool? AtHome = null,
+    IReadOnlyList<string>? Symptoms = null);
 
 public sealed record MemoryCandidate(string Event, int Importance);
 
@@ -56,7 +73,43 @@ public sealed record LlmResponse(
     string Emotion,
     string Intent,
     IReadOnlyList<string> ProposedActions,
-    IReadOnlyList<MemoryCandidate> MemoryCandidates);
+    IReadOnlyList<MemoryCandidate> MemoryCandidates,
+    [property: System.Text.Json.Serialization.JsonIgnore] LlmUsage? Usage = null);
+
+/// <summary>#303: custo e latência de uma chamada (medido pelo provedor; nunca lido do JSON da LLM, por isso fora da serialização do DTO) a uma LLM de verdade (medida, nunca entra no mundo).</summary>
+public sealed record LlmUsage(
+    string Provider, string Model, long LatencyMs, long InputTokens, long OutputTokens, long CacheReadTokens, long CacheWriteTokens)
+{
+    public long TotalTokens => InputTokens + OutputTokens + CacheReadTokens + CacheWriteTokens;
+}
+
+/// <summary>#303: por que a conversa caiu no provedor de reserva (regras). <see cref="None"/> = respondeu quem foi pedido;
+/// <see cref="Unconscious"/> = o NPC desmaiou: o motor encerra sem chamar provedor nenhum (#320). #329: <see cref="NoCredential"/> = nenhuma
+/// conta ligada nem chave no servidor; <see cref="AuthExpired"/> = a API recusou a credencial (401): o dono roda <c>ant auth login</c> de novo.</summary>
+public enum LlmFallbackReason { None, NoCredential, Budget, Timeout, Error, Invalid, Unconscious, AuthExpired }
+
+/// <summary>#303: o provedor não pode responder agora (sem chave, orçamento, erro, resposta fora do contrato). A mensagem nunca
+/// carrega segredo nem o corpo da resposta remota: só o motivo.</summary>
+public sealed class LlmUnavailableException(LlmFallbackReason reason, string message) : Exception(message)
+{
+    public LlmFallbackReason Reason { get; } = reason;
+}
+
+/// <summary>#303: o vocabulário fechado do que a LLM pode propor numa conversa. O motor escolhe, por estado, o subconjunto
+/// permitido de cada turno (<see cref="LlmContext.AllowedIntents"/>/<see cref="LlmContext.AllowedActions"/>); fora dele, a
+/// resposta inteira é rejeitada.</summary>
+public static class ConversationVocabulary
+{
+    /// <summary>Intenções (rótulos da fala, sem efeito no mundo): responder, perguntar, cumprimentar, despedir, agradecer,
+    /// recusar, avisar, consolar, prometer e convidar.</summary>
+    public static readonly IReadOnlyList<string> Intents =
+        ["greet", "answer", "ask", "farewell", "thank", "decline", "warn", "comfort", "promise", "invite"];
+
+    /// <summary>Encerrar a conversa: o motor fecha a sessão (a única ação de mundo que a conversa propõe hoje).</summary>
+    public const string EndConversation = "end_conversation";
+
+    public static readonly IReadOnlyList<string> Actions = [EndConversation];
+}
 
 /// <summary>Fronteira única de saída da LLM. Toda chamada é opcional por design — quem
 /// implementa nunca pode escrever no mundo, só propor.</summary>

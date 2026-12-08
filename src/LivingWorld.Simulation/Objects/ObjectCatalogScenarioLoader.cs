@@ -29,7 +29,7 @@ public static class ObjectCatalogScenarioLoader
             return Fail($"objectsFormat: versão {format} desconhecida (suportada: {ObjectCatalog.CurrentFormat})");
         if (root["Objects"] is not JsonArray array) return Fail("Objects: precisa ser uma lista");
 
-        var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"], root["DayPlan"], root["NeedStartCurve"]);
+        var needs = HomeLifeLoader.ParseNeeds(root["Needs"], root["NeedStartJitter"], root["NeedCritical"], root["AutoLight"], root["DayPlan"], root["NeedStartCurve"], root["Symptoms"], root["Clothes"]);
         if (!needs.IsSuccess) return Fail(needs.Error!);
         var objects = new List<ObjectDescriptor>();
         for (int i = 0; i < array.Count; i++)
@@ -72,6 +72,27 @@ public static class ObjectCatalogScenarioLoader
                 furnishings[key] = list;
             }
         }
+        Dictionary<string, IReadOnlyDictionary<string, string>>? leftOut = null; // #300: o que a mobília de partida deixa de fora, e por quê
+        if (root["FurnishingsLeftOut"] is not null)
+        {
+            if (root["FurnishingsLeftOut"] is not JsonObject lt) return Fail("FurnishingsLeftOut: precisa ser um objeto");
+            leftOut = [];
+            foreach (var (key, value) in lt)
+            {
+                if (!furnishings.TryGetValue(key, out var have)) return Fail($"FurnishingsLeftOut.{key}: a chave precisa existir em Furnishings");
+                if (value is not JsonObject reasons) return Fail($"FurnishingsLeftOut.{key}: {{objeto: motivo}}");
+                var map = new Dictionary<string, string>();
+                foreach (var (id, why) in reasons)
+                {
+                    if (why is not JsonValue wv || !wv.TryGetValue(out string? text) || text.Length is 0 or > 200) return Fail($"FurnishingsLeftOut.{key}.{id}: o motivo, texto de 1 a 200 caracteres");
+                    if (objects.All(o => o.Id != id) || have.Contains(id)) continue; // o catálogo sem o objeto (cenário de teste enxuto) ou a mobília que o traz: o motivo não se aplica
+                    map[id] = text;
+                }
+
+                leftOut[key] = map;
+            }
+        }
+
         var rooms = ParseRooms(root["Rooms"]);
         if (!rooms.IsSuccess) return Fail(rooms.Error!);
         var social = SocialLoader.Parse(root["Social"], needs.Value, objects);
@@ -90,7 +111,32 @@ public static class ObjectCatalogScenarioLoader
             if (!seen.IsSuccess) return Fail(seen.Error!);
         }
 
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needs.Value, social.Value, moods.Value, careers.Value, home.Value));
+        var needCatalog = needs.Value;
+        if (root["Spoilage"] is { } spoilageNode) // #322: a comida que estraga (depois dos objetos: a geladeira e o recurso precisam existir)
+        {
+            var spoilage = SpoilageLoader.Parse(spoilageNode, objects, id => needCatalog?.Symptoms?.Cause(id) is { Need: null });
+            if (!spoilage.IsSuccess) return Fail(spoilage.Error!);
+            if (needCatalog is null) return Fail("Spoilage: precisa do bloco Needs (a fome decide comer o passado)");
+            needCatalog = needCatalog with { Spoilage = spoilage.Value };
+        }
+
+        if (root["Shopping"] is { } shoppingNode) // #298: as compras de comida da casa, o fornecedor das lojas e a torneira (depois da validade: a compra guarda na geladeira e no freezer)
+        {
+            if (needCatalog is null) return Fail("Shopping: precisa do bloco Needs (a lista é da casa do sandbox)");
+            var shopping = ShoppingLoader.Parse(shoppingNode, objects, needCatalog.Spoilage);
+            if (!shopping.IsSuccess) return Fail(shopping.Error!);
+            needCatalog = needCatalog with { Shopping = shopping.Value };
+        }
+
+        if (root["Illness"] is { } illnessNode) // #321: as doenças do sandbox (depois dos objetos e dos sintomas: o remédio é um uso, cada perfil um episódio)
+        {
+            if (needCatalog is null) return Fail("Illness: precisa do bloco Needs (a doença vive no corpo do sandbox)");
+            var illness = IllnessLoader.Parse(illnessNode, objects, needCatalog.Symptoms);
+            if (!illness.IsSuccess) return Fail(illness.Error!);
+            needCatalog = needCatalog with { Illness = illness.Value };
+        }
+
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
     }
 
     /// <summary>#226: o bloco opcional <c>Rooms</c> ({kinds:[{id,uses:[ActionType],weight,minCells}], plans:{"default"|id[@up]:[ids]}}): os tipos de cômodo e o

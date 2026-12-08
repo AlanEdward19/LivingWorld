@@ -66,37 +66,13 @@ ou `src/` inteiros de largada:
 só se precisar do porquê, não do quê.
 
 ## 3. Controles por categoria
-
-### Manutenibilidade
-| Controle | Direção | Execução | Onde roda | Sinal p/ LLM? |
-|---|---|---|---|---|
-| `scripts/lint.sh` (`dotnet format`) | sensor | computacional | `verify.sh` | sim |
-| `scripts/check-docs.sh` (teto 100 linhas/.md) | sensor | computacional | `verify.sh` | sim |
-| `scripts/build.sh` (`-warnaserror`, `Nullable`) | sensor | computacional | `verify.sh` | sim |
-| `rules/implementation.md` (unidade = 1 comportamento) | guia | inferencial | antes da tarefa | — |
-| `.specs/LESSONS.md` (lição confirmada) | guia | inferencial | Specify/Design | — |
-
-### Fitness de arquitetura
-| Controle | Direção | Execução | Onde roda | Sinal p/ LLM? |
-|---|---|---|---|---|
-| `BannedApiAnalyzerTests.cs` + `BannedSymbols.txt` | sensor | computacional | `build.sh` (compilação) | sim |
-| `ArchitectureTests.cs` / `PopulationArchitectureTests.cs` / `GeographyNamingArchitectureTests.cs` | sensor | computacional | `test.sh` | sim |
-| `ReferentialIntegritySweepTests.cs` (por reflexão) | sensor | computacional | `test.sh` | sim |
-| `WorldSnapshotTests.cs` (canônico/volátil por reflexão) | sensor | computacional | `test.sh` | sim |
-| `rules/simulation-determinism.md`, `rules/database-entities.md` | guia | inferencial | antes da tarefa | — |
-
-### Comportamento
-| Controle | Direção | Execução | Onde roda | Sinal p/ LLM? |
-|---|---|---|---|---|
-| `docs/roadmap/phase-NN-*.md` (## Critérios de verificação) | guia | inferencial | antes da geração | — |
-| `rules/eval-criteria.md` (R1–R5, checklist) | guia | inferencial | ao escrever critério | — |
-| `GoldenHashesTests.cs` / `UtilityAiHashScenarioTests.cs` | sensor | computacional | `test.sh` | sim |
-| Testes `Category=Scenario` (property-based, N anos) | sensor | computacional | manual/nightly | sim |
-| `verify-mutation.sh` (o gate reprova de verdade) | sensor | computacional | manual | sim |
-| `.specs/features/*/validation.md` (verificador independente) | sensor | inferencial | fim de feature spec-driven | sim |
+Tabelas de manutenibilidade, fitness de arquitetura e comportamento (controle, direção, execução, onde roda,
+sinal para a LLM): [docs/harness-controls.md](docs/harness-controls.md).
 
 ## 4. Posicionamento no ciclo de vida ("keep quality left")
 - **Antes de "pronto"**: `bash scripts/verify.sh` (exclui `Category=Scenario`). Antes de fechar fase: `verify.sh --full` (+ cenários, Integration, LongRunning); noturno: `--nightly` (+ `Category=Heavy`). CI em `.github/workflows/ci.yml`. Junção de fatias: `verify.sh --lote` (o `--full` sem os séculos `Category=Century`; estes rodam no `--full` diário).
+- **Tempo do gate** (#330, 4 núcleos): `verify.sh` 223 s → ~146 s (lint só dos `.cs` mudados, JIT sem espera,
+  corrida em etapas). Laço do dia a dia: `test.sh --fast` (~95 s, sem os `Speed=Slow`). Medidas: [docs/harness-speed.md](docs/harness-speed.md).
 - **Manual/caro**: `scripts/verify-mutation.sh`; `scripts/test.sh --filter Category=Scenario`.
 - **Cenários por projeto** (medido, 4 núcleos): Unit `--scenarios` ~55 s; Integration `--project integration` ~50 s; LongRunning `--project longrunning` ~3 min (pula `Category=Heavy`); `--heavy` soma 10 mil NPCs / 100x / sensor de 5 mil (~50 s).
 - **Contínuo/drift**: `.specs/lessons.py` entre features; revisão de performance agendada ao
@@ -116,4 +92,4 @@ só se precisar do porquê, não do quê.
 ## 6. Steering log
 | Data | Problema recorrente | Controle criado/ajustado |
 |---|---|---|
-| | | |
+| 2026-12-07 | `verify.sh` de 4–8 min, rodado 2–3 vezes por feature (#330) | lint incremental, `DOTNET_TC_CallCountingDelayMs=0`, `StagedRun`, `Speed=Slow` + `test.sh --fast` (AD-277) |

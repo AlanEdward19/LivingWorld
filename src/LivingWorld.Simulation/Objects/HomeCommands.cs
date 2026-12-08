@@ -30,6 +30,7 @@ public static class HomeCommands
     {
         var done = Run(world, ctx, npc, buildingId, verb, commit: true);
         if (!done.IsSuccess) return Result<InteractionResult>.Fail(done.Error!);
+        SleepPlace.AfterFurnitureChange(world, npc); // #314: a cama trocada, movida ou vendida sob quem dorme: ele vai para a peça de dormir que ficou
         var o = done.Value!;
         return Result<InteractionResult>.Ok(new InteractionResult("home", buildingId, verb, 1, o.Price > 0 ? o.Price : o.Refund, "done", o.Note));
     }

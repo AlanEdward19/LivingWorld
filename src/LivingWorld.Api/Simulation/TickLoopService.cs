@@ -31,6 +31,7 @@ public sealed class TickLoopService(
     private ScopeProjectionFrame? _lastFrame; // AD-172: o NPC que não mudou reaproveita o registro do tick anterior
     private readonly Dictionary<string, IReadOnlyList<InteriorOccupant>> _lastInteriors = new();
     private readonly Dictionary<string, string> _lastLights = new(); // #258: as luzes ligadas de cada casa assinada (chave = índices), para só publicar quando mudam
+    private readonly Dictionary<string, string> _lastInUse = new(); // #306: as peças em uso de cada casa assinada, para só publicar quando mudam
     private CancellationTokenSource? _cts;
     private long _cycles;
     private Task? _loopTask;
@@ -162,6 +163,7 @@ public sealed class TickLoopService(
             {
                 _lastInteriors.Remove(gone); // sem assinante, o próximo a assinar começa de uma base nova
                 _lastLights.Remove(gone);
+                _lastInUse.Remove(gone);
             }
         if (_lastStates.Count > 0)
             foreach (var gone in _lastStates.Keys.Where(key => !subscribed.Contains(key)).ToList())
@@ -182,7 +184,11 @@ public sealed class TickLoopService(
         string litKey = string.Join(',', lit);
         bool litChanged = litKey != (_lastLights.TryGetValue(scopeKey, out var lastLit) ? lastLit : "");
         _lastLights[scopeKey] = litKey;
-        var delta = new InteriorTickDelta(tick, new BuildingId(id), diff.Entered, diff.Moved, diff.ChangedFloor, diff.Exited, litChanged ? lit : null);
+        var inUse = InteriorProjector.InUsePieces(world, new BuildingId(id));
+        string useKey = string.Join(',', inUse.Select(u => $"{u.Piece}:{u.Use}"));
+        bool useChanged = useKey != (_lastInUse.TryGetValue(scopeKey, out var lastUse) ? lastUse : "");
+        _lastInUse[scopeKey] = useKey;
+        var delta = new InteriorTickDelta(tick, new BuildingId(id), diff.Entered, diff.Moved, diff.ChangedFloor, diff.Exited, litChanged ? lit : null, useChanged ? inUse : null);
         if (!delta.IsEmpty)
             gateway.Publish(new VisualScope(VisualScopeKind.Interior, id.ToString()), delta);
     }

@@ -131,7 +131,8 @@ public class Visits272Tests
             Assert.True(npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) > 5, $"{name} não dormiu");
         }
 
-        Assert.True(marcos.Wallet.Amount > wallet); // o emprego é do motor: o salário veio do escritório
+        Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Earned > 0); // o emprego é do motor: o salário veio do escritório (#298: a carteira também paga o mercado da casa)
+        Assert.NotEqual(wallet, marcos.Wallet.Amount);
         Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Shifts >= 2);
     }
 
@@ -320,7 +321,8 @@ public class Visits272Tests
         var house = world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
         var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
         int index = pieces.ToList().FindIndex(p => p.Id == piece);
-        Assert.True(ObjectUsage.Begin(world, Ctx(world), npc, house.Id.Value, index, useId).IsSuccess);
+        var begun = ObjectUsage.Begin(world, Ctx(world), npc, house.Id.Value, index, useId);
+        Assert.True(begun.IsSuccess, begun.Error);
     }
 
     [Fact]
@@ -333,6 +335,7 @@ public class Visits272Tests
         world.Careers!.RemoveJob(rafael.Id.Value);
         Home(world, rafael);
         Play(world, service, marina); // a esposa é o corpo do jogador: quem atende pelo motor é o marido
+        ObjectUsage.Stop(world, Ctx(world), marina); // #316: com os minutos de trocar de roupa, às 11h ela já estava na TV que o teste dá ao marido; o jogador a tira de lá
         var home = world.FindHousehold(rafael.Household!.Value)!;
         Use(world, rafael, "shower", "shower");
         Assert.Null(Visits.Answerer(world, home)); // o NPC no banho não atende
@@ -362,6 +365,7 @@ public class Visits272Tests
         Play(world, service, marina);
         Wants(world, clock, lucia);
         RunUntil(world, clock, () => Visit(world, lucia) is { Stage: "ring" }, 180_000);
+        ObjectUsage.YieldAuto(world, Ctx(world), marina); // #295: a sessão de TV da Marina (por vontade) dura o programa; o jogador que a assumiu levanta para atender ou não: a TV fica para o Rafael
         Use(world, rafael, "tv", "watch"); // 30 minutos de TV: ainda está nela quando a espera do jogador acaba
         bool busyWhenTheTimeRanOut = false;
         for (int i = 0; i < 200 && Visit(world, lucia) is { Stage: "ring" }; i++)
@@ -446,7 +450,11 @@ public class Visits272Tests
         // quantas visitas do mundo começam no escuro, em três dias, com as pessoas à vontade de companhia (a conta é do motor: cada sondagem sorteia pelo RNG do mundo)
         int NightStarts(Action<JsonObject>? edit)
         {
-            var (world, clock, _) = Load(edit is null ? null : root => Social(root, s => edit(s["rules"]!["visits"]!.AsObject())));
+            var (world, clock, _) = Load(root => // #295: o costume do escuro sem a sessão da TV no meio (quem está no programa à noite não chega à procura de companhia: isso é da TV, não do costume)
+            {
+                SandboxFixtures.WithoutPastimeSessions(root);
+                if (edit is not null) Social(root, s => edit(s["rules"]!["visits"]!.AsObject()));
+            });
             var seen = new HashSet<(long, long)>();
             for (long end = world.CurrentDate.TotalMilliseconds + 3L * 24 * 3_600_000; world.CurrentDate.TotalMilliseconds < end;)
             {

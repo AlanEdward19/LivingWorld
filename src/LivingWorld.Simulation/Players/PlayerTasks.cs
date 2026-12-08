@@ -57,6 +57,7 @@ public static class PlayerTasks
             return view with { Use = social.Id, Label = social.Name, Phase = social.Phase, Pose = social.Pose, With = social.With, Initiator = social.Initiator, PartnerPose = social.PartnerPose };
         if (task.Action == LivingWorld.Simulation.Objects.Visits.Action && LivingWorld.Simulation.Objects.Visits.ViewOf(world, task) is { } visit)
             return view with { Use = task.Use, Label = visit.Label, Phase = visit.Phase, With = task.Partner }; // #272
+        if (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) is { } body) return view with { Use = task.Action, Label = body.Label, Phase = "do", Pose = body.Pose, With = body.With }; // #320: caído ou acudindo
         if (PlayerGo.View(task) is { } go) return view with { Use = PlayerGo.Action, Label = go.Label, Phase = "walk", SlotFx = go.Fx, SlotFy = go.Fy }; // #267
         return task is { Action: Gather, PerUnitMs: > 0 }
             ? view with { Units = task.Units, Done = Math.Min(task.Units, (now - task.StartedAtMs) / task.PerUnitMs), ResourceId = task.ResourceId }
@@ -144,6 +145,7 @@ public static class PlayerTasks
     {
         if (Of(world, npc) is not { } busy || npc.BodyTask is not { } task)
             return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: não há ação em andamento");
+        if (task.Action == LivingWorld.Simulation.Objects.Fainting.FaintAction) return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: desacordado"); // #320: desmaiado não se levanta por ordem
         long now = world.CurrentDate.TotalMilliseconds;
         if (task.Action == LivingWorld.Simulation.Objects.ObjectUsage.Action) // #255: o que já subiu fica; a fila vai embora com o uso
         {

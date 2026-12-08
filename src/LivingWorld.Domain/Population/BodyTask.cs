@@ -46,4 +46,7 @@ public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
 
     /// <summary>#269: o "ir até" que termina entrando por uma porta: o id do prédio + 1 (0 = só vai). Chegando à soleira, o corpo dá o passo para dentro (a própria casa, a porta a poucos passos).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long ThenEnter { get; init; }
+
+    /// <summary>#295: quanto o uso vai durar ao começar (ms), quando quem o pede já sabe (o trecho da sessão do passatempo); 0 = o tempo do catálogo ou até encher.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long PlannedMs { get; init; }
 }

@@ -43,8 +43,10 @@ public sealed record InteractionOffer(
     public RelationView? Relation { get; init; }
 }
 
-/// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).</summary>
-public sealed record OfferUse(string Id, string Name, int Minutes, string? Need, bool Busy);
+/// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).
+/// #298: <c>Quantity</c> (só na ida ao mercado): a lista da casa em unidades, o que falta e cabe frio (a roda oferece comprar essa lista ou outra quantidade).</summary>
+public sealed record OfferUse(string Id, string Name, int Minutes, string? Need, bool Busy,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Quantity = null);
 
 /// <summary>O que a interação fez: a quantidade e o valor que mudaram de mão (0 quando não é troca). #259 (aditivos, só na social): <c>Outcome</c> (<c>done</c> ou <c>refused</c>) e <c>Note</c>,
 /// a frase do catálogo (com o motivo, na recusa).</summary>
@@ -137,6 +139,7 @@ public static partial class PlayerInteractions
         }
         WorldOffers(world, npc, at, floor, inside, household, offers);
         CareerOffers(world, npc, at, inside, household, offers); // #263
+        ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
         VisitOffers(world, npc, offers); // #272
         FreightOffers(world, npc, at, offers); // #265
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
@@ -167,6 +170,7 @@ public static partial class PlayerInteractions
     {
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263
+        if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268
         if (kind == FreightKind) return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #265: o transporte do móvel, pela roda do E
         if (kind == "home") return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #264: comprar, mover, vender e construir na própria casa
@@ -300,6 +304,7 @@ public static partial class PlayerInteractions
         stall.CreditTreasury(price);
         home?.Deposit(resource, quantity);
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, stall, resource, quantity, price.Amount);
+        if (home is not null) LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca tem validade; a compra entra na conta da casa
         return Done(offer, "buy", quantity, price.Amount);
     }
 

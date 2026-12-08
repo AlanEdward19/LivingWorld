@@ -1,0 +1,121 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Objects;
+
+/// <summary>#314: onde a pessoa dorme em casa. Quem o motor põe para dormir (a rotina, a hora de deitar, a volta à cama de madrugada) deitava na célula do último
+/// uso (o vaso, a mesa da cozinha, a TV): a ocupação horária só levava à cama quem estava fora do prédio. Agora o sono começa na peça de dormir: a cama com lugar
+/// (<see cref="ObjectUseDef.Sleeps"/>: a de casal leva dois), senão a peça onde se cochila (o sofá). Quem o sono crítico pega sentado na peça de cochilar
+/// (abaixo de <c>NeedCritical.below.sleep</c>) não levanta: cochila ali. O corpo conduzido anda até a cama pelo uso <c>sleep</c> (<see cref="ObjectUsage"/>).
+/// Sem estado novo: o lugar é a célula do corpo dentro da casa, e a peça é a que a cobre.</summary>
+public static class SleepPlace
+{
+    /// <summary>Uma peça de dormir da casa: o índice na mobília, o descritor e o uso que dá o lugar (a cama: o que delega a dormir; o sofá: o que tem <c>sleeps</c>).</summary>
+    public readonly record struct Spot(int Piece, ObjectDescriptor Descriptor, ObjectUseDef Use)
+    {
+        /// <summary>A cama (o uso delega a dormir), e não a peça onde se cochila.</summary>
+        public bool IsBed => Use.Action == (int)ActionType.Sleep;
+    }
+
+    /// <summary>Põe quem começou a dormir em casa na peça de dormir (a pessoa que ninguém conduz, ou o corpo conduzido no livre-arbítrio, com as necessidades do catálogo). Verdadeiro se o corpo ficou numa peça de dormir.
+    /// #284: o corpo conduzido que a vontade própria pôs para dormir (a ordem "à toa" do jogador) dormia onde estava, fora do prédio até a passada de ocupação (sem ouvir barulho); a ordem do jogador segue dele.</summary>
+    public static bool Settle(WorldState world, Npc npc, TickContext? ctx = null)
+    {
+        if (npc.ControllerId is not null && npc.ControlledAction is not (null or ActionType.Idle) || npc.ExtraNeeds is null || world.ObjectCatalog is not { } catalog) return false;
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } household) return false;
+        if (npc.CurrentLocation != household.Location && Players.PlayerGround.InsideBuilding(world, npc) != dwelling.Value) return false; // #316: em casa é também a célula da casa em que o corpo anda (o guarda-roupa da troca para o pijama), não só a da porta
+        if (world.FindBuilding(dwelling) is not { Position: not null } home) return false;
+        var pieces = HomeFurniture.Of(home, catalog);
+        if (Under(world, home, catalog, pieces, npc) is { } here && (here.IsBed || Exhausted(world, npc)))
+            return Put(world, npc, home, here, ctx); // já está na cama (voltou a dormir) ou o sono crítico o pegou no sofá: fica
+
+        for (int pass = 0; pass < 2; pass++) // a cama com lugar primeiro; sem ela, onde se cochila
+            for (int i = 0; i < pieces.Count; i++)
+                if (SpotOf(catalog, pieces, i) is { } spot && spot.IsBed == (pass == 0) && Taken(world, household, home, catalog, pieces, i, npc) < spot.Use.SleepPlaces)
+                    return Put(world, npc, home, spot, ctx);
+        return false;
+    }
+
+    /// <summary>A mobília da casa de <paramref name="npc"/> mudou (a cama trocada pela boa, movida, vendida): quem da casa dorme fora de uma peça de dormir vai para a que ficou.</summary>
+    public static void AfterFurnitureChange(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } household || world.FindBuilding(dwelling) is not { } home) return;
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Sleep, ExtraNeeds: not null } sleeper && Of(world, home, sleeper) is null) Settle(world, sleeper);
+    }
+
+    /// <summary>A peça de dormir sob quem dorme (a cama ou o sofá), ou nula; para o cliente desenhar o corpo nela e com a pose do uso.</summary>
+    public static Spot? Of(WorldState world, Building building, Npc npc) =>
+        npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog is { } catalog ? Under(world, building, catalog, HomeFurniture.Of(building, catalog), npc) : null;
+
+    private static Spot? SpotOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i)
+    {
+        if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } descriptor) return null;
+        ObjectUseDef? doze = null;
+        for (int u = 0; u < uses.Count; u++)
+        {
+            if (uses[u].Action == (int)ActionType.Sleep && uses[u].SleepPlaces > 0) return new Spot(i, descriptor, uses[u]);
+            if (doze is null && uses[u].Sleeps > 0) doze = uses[u];
+        }
+
+        return doze is null ? null : new Spot(i, descriptor, doze);
+    }
+
+    /// <summary>A peça de dormir cuja pegada cobre a célula do corpo dentro do prédio, ou nula.</summary>
+    private static Spot? Under(WorldState world, Building building, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, Npc npc)
+    {
+        if (npc.Interior is not { } inside || inside.Building != building.Id) return null;
+        for (int i = 0; i < pieces.Count; i++)
+            if (pieces[i].Spot is { } at && at.Floor == inside.Floor.Value && Covers(catalog, pieces[i], inside.LocalCell) && SpotOf(catalog, pieces, i) is { } spot)
+                return spot;
+        return null;
+    }
+
+    private static bool Covers(ObjectCatalog catalog, HomePiece piece, CellCoord cell)
+    {
+        var at = piece.Spot!.Value;
+        foreach (var c in FurnitureBody.Of(catalog.Find(piece.Id), at.Cell, at.Facing).Cells)
+            if (c == cell) return true;
+        return false;
+    }
+
+    /// <summary>Quantos da casa, fora <paramref name="self"/>, já dormem na peça (ou vão até ela pelo uso, o corpo conduzido).</summary>
+    private static int Taken(WorldState world, Household household, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, Npc self)
+    {
+        int count = 0;
+        var at = pieces[piece].Spot!.Value;
+        foreach (var id in household.Members)
+        {
+            if (id == self.Id || world.FindNpc(id) is not { IsAlive: true } other) continue;
+            if (other.BodyTask is { Action: ObjectUsage.Action } task && task.Building == home.Id.Value && task.Piece == piece) count++;
+            else if (other.CurrentAction == ActionType.Sleep && other.Interior is { } inside && inside.Building == home.Id && inside.Floor.Value == at.Floor
+                     && Covers(catalog, pieces[piece], inside.LocalCell)) count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>O sono abaixo da linha crítica do dado (<c>NeedCritical.below.sleep</c>): quem está assim não levanta do sofá para ir à cama.</summary>
+    private static bool Exhausted(WorldState world, Npc npc) =>
+        CriticalNeeds.RulesOf(world) is { } rules && rules.Below.TryGetValue("sleep", out double line)
+        && (HomeLife.Value(world, npc, "sleep", world.CurrentDate.TotalMilliseconds) ?? 100) < line;
+
+    /// <summary>O corpo no lugar do uso da peça (o mesmo de quem a usa: o meio da cama, o assento do sofá). #325: com <paramref name="ctx"/>, o caminho até ela abre as portas e faz os passos (quem vai deitar com o outro já dormindo).</summary>
+    private static bool Put(WorldState world, Npc npc, Building home, Spot spot, TickContext? ctx)
+    {
+        if (ObjectUsage.Resolve(world, home.Id.Value, spot.Piece, spot.Use.Id) is not { IsSuccess: true, Value: { } target }) return false;
+        var origin = home.Position!.Value;
+        var local = new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y);
+        if (npc.Interior is { } inside && inside.Building == home.Id && inside.Floor.Value == target.Floor && inside.LocalCell == local) return true;
+        if (ctx is not null && npc.Interior is { } from && from.Building == home.Id) Doors.Trip(world, ctx, npc, home, from.Floor.Value, from.LocalCell, target.Floor, local);
+        return InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(target.Floor), local).IsSuccess;
+    }
+}

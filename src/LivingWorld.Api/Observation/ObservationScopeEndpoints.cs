@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
@@ -16,46 +15,34 @@ public sealed record ObservationScopeRequest(string SourceId, ObservationScopeDt
 /// validação de borda na API; heartbeat com timeout configurável remove fontes stale.</summary>
 public static class ObservationScopeEndpoints
 {
-    private static readonly ConcurrentDictionary<WorldHost, HeartbeatTracker> Trackers = new();
-
     public static void MapObservationScopeEndpoints(this WebApplication app, WorldHost worldHost)
     {
-        // Fonte que sumiu (cliente fechado, rede caída) não pode ficar observando para sempre: a purga não
-        // espera o próximo POST de alguém, roda sozinha duas vezes por janela de heartbeat.
-        var purgeTimeout = TimeSpan.FromSeconds(app.Configuration.GetValue("Observation:HeartbeatTimeoutSeconds", 30));
-        var purgePeriod = TimeSpan.FromMilliseconds(Math.Max(250, purgeTimeout.TotalMilliseconds / 2));
-        var purgeTimer = new Timer(
-            _ => Trackers.GetOrAdd(worldHost, _ => new HeartbeatTracker()).PurgeStale(worldHost.Current.ObservationRegistry, purgeTimeout),
-            null, purgePeriod, purgePeriod);
-        app.Lifetime.ApplicationStopping.Register(purgeTimer.Dispose);
+        var heartbeat = app.Services.GetRequiredService<ObservationHeartbeat>();
+        heartbeat.StartPurging(() => worldHost.Current.ObservationRegistry);
+        app.Lifetime.ApplicationStopping.Register(heartbeat.Dispose);
 
-        app.MapPost("/observation/scope", (ObservationScopeRequest request, IConfiguration configuration) =>
+        app.MapPost("/observation/scope", (ObservationScopeRequest request) =>
         {
             if (string.IsNullOrWhiteSpace(request.SourceId))
                 return Results.BadRequest("sourceId: campo obrigatório ausente ou inválido");
 
-            var timeout = TimeSpan.FromSeconds(
-                configuration.GetValue("Observation:HeartbeatTimeoutSeconds", 30));
-
             var world = worldHost.Current;
             var registry = world.ObservationRegistry;
-            var tracker = Trackers.GetOrAdd(worldHost, _ => new HeartbeatTracker());
-
-            tracker.PurgeStale(registry, timeout);
 
             if (request.Scope is null)
             {
-                registry.ClearScope(request.SourceId);
-                tracker.Touch(request.SourceId);
+                heartbeat.Apply(registry, request.SourceId, scope: null);
                 return Results.Ok();
             }
 
             var parsed = ParseScope(request.Scope, world);
             if (!parsed.IsSuccess)
+            {
+                heartbeat.PurgeStale(registry);
                 return Results.BadRequest(parsed.Error);
+            }
 
-            registry.SetScope(request.SourceId, parsed.Value!);
-            tracker.Touch(request.SourceId);
+            heartbeat.Apply(registry, request.SourceId, parsed.Value);
             return Results.Ok();
         });
     }
@@ -112,37 +99,5 @@ public static class ObservationScopeEndpoints
             return Result<SpaceScope>.Fail($"scope.buildingId: prédio {buildingId} não pertence à cidade {cityId}");
 
         return Result<SpaceScope>.Ok(SpaceScope.Building(cityId, buildingId));
-    }
-
-    private sealed class HeartbeatTracker
-    {
-        private readonly object _lock = new();
-        private readonly Dictionary<string, DateTimeOffset> _lastHeartbeatBySource = new(StringComparer.Ordinal);
-
-        public void Touch(string sourceId)
-        {
-            lock (_lock)
-                _lastHeartbeatBySource[sourceId] = DateTimeOffset.UtcNow;
-        }
-
-        public void PurgeStale(ObservationRegistry registry, TimeSpan timeout)
-        {
-            var now = DateTimeOffset.UtcNow;
-            List<string> stale;
-
-            lock (_lock)
-            {
-                stale = _lastHeartbeatBySource
-                    .Where(pair => now - pair.Value > timeout)
-                    .Select(pair => pair.Key)
-                    .ToList();
-
-                foreach (var sourceId in stale)
-                    _lastHeartbeatBySource.Remove(sourceId);
-            }
-
-            foreach (var sourceId in stale)
-                registry.ClearScope(sourceId);
-        }
     }
 }

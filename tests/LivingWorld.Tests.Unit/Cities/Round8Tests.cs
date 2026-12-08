@@ -160,6 +160,97 @@ public class Round8Tests
         Assert.True(NightOf(world, clock, rafael).UsedToiletBeforeBed);
     }
 
+    /// <summary>A noite do parceiro: se ele tomou banho (chuveiro ou banheira) entre agora e a primeira vez que deitou.</summary>
+    private static bool BathedBeforeBed(WorldState world, WorldClock clock, Npc npc)
+    {
+        npc.SetSleep(40, world.CurrentDate.TotalHours);
+        bool bathed = false;
+        long stop = Now(world) + 9 * WorldMillis.PerHour;
+        while (Now(world) < stop && npc.CurrentAction != ActionType.Sleep)
+        {
+            clock.Tick(world, Fine);
+            if (npc.BodyTask is { Use: "shower" or "bath" }) bathed = true;
+        }
+
+        Assert.True(npc.CurrentAction == ActionType.Sleep, "foi dormir");
+        return bathed;
+    }
+
+    /// <summary>O cenário com o NeedCritical do catálogo, só com a linha de higiene antes de deitar (<c>bedtime.before.hygiene</c>) trocada.</summary>
+    private static Action<JsonObject> BedtimeHygiene(double line) => root =>
+    {
+        var critical = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"]!.DeepClone();
+        critical["bedtime"]!["before"]!["hygiene"] = line;
+        root["NeedCritical"] = critical;
+    };
+
+    private static bool PartnerBathesBeforeBed(double hygieneAtNine, Action<JsonObject>? edit = null)
+    {
+        var (world, clock, _, _, rafael) = Playing(startHour: 21, edit: edit);
+        HomeLife.Add(world, rafael, "hygiene", hygieneAtNine - HomeLife.Value(world, rafael, "hygiene", Now(world))!.Value, Now(world));
+        return BathedBeforeBed(world, clock, rafael);
+    }
+
+    [Fact]
+    public void Before_bed_the_partner_takes_a_bath_when_the_hygiene_is_below_the_bedtime_line()
+    {
+        // #271: a rotina da noite pede higiene 60 antes de deitar; com 59,5 às 21h (~56 ao deitar), acima da faixa de procura do dia (seekBelow 55) e longe do urgente (35), só a hora de deitar leva ao banho
+        Assert.True(PartnerBathesBeforeBed(59.5), "tomou banho antes de deitar");
+    }
+
+    [Fact]
+    public void The_bedtime_hygiene_line_comes_from_the_data()
+    {
+        // #271: com 66 às 21h (~63 ao deitar) a linha do catálogo (60) não pede banho; o mesmo corpo com a linha do dado em 75 toma banho antes de deitar
+        Assert.Equal((false, true), (PartnerBathesBeforeBed(66), PartnerBathesBeforeBed(66, BedtimeHygiene(75))));
+    }
+
+    [Fact]
+    public void The_paid_bill_notice_says_the_bill_and_the_coins_that_left_the_wallet_not_a_negative_number()
+    {
+        // #271 (P2): o aviso dizia "Água paga: -25." (o sinal parecia dívida); diz a conta e quanto saiu da carteira
+        var (world, _, _, marina, _) = Playing(fine: false);
+        var bill = world.Careers!.Bills.First(b => b.Household == marina.Household!.Value.Value && b.Bill == "agua");
+        (bill.Open, bill.Fee, bill.DueMs) = (25, 0, Now(world) + WorldMillis.PerHour);
+        marina.CreditWallet(new Money(500));
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+
+        Assert.True(CareerWork.PayBill(world, ctx, marina, "agua", Now(world)).IsSuccess);
+
+        Assert.Equal("Água paga: 25 saíram da carteira.", world.Careers.Notices.Last(n => n.Kind == "bill-paid").Text);
+    }
+
+    [Fact]
+    public void The_shower_minutes_offered_in_the_wheel_are_the_minutes_the_clock_shows_the_bath_takes()
+    {
+        // #261 (2º teste): a roda dizia "Tomar banho · 15 min" (o teto do catálogo) e o banho com untilFull acabava antes: os minutos oferecidos são os que o relógio de mundo mostra
+        var (world, clock, service, marina, _) = Playing(startHour: 9);
+        var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
+        if (PlayerGround.InsideBuilding(world, marina) != house.Id.Value)
+        {
+            var spot = HomeFurniture.Of(house, world.ObjectCatalog!).First(p => p.Id == "shower").Spot!.Value; // o corpo dentro de casa, no banheiro
+            var cell = new CellCoord(house.Position!.Value.X + spot.Cell.X, house.Position!.Value.Y + spot.Cell.Y);
+            marina.MoveTo(cell, world.CurrentDate.TotalHours);
+            marina.SetFine(new FinePose(cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500, 0, 0, Now(world)));
+        }
+
+        HomeLife.Add(world, marina, "hygiene", 40 - HomeLife.Value(world, marina, "hygiene", Now(world))!.Value, Now(world)); // com 40, enche em 12 min (300/h), não nos 15 do catálogo
+        var offer = PlayerInteractions.Offers(world, marina).First(o => o.Kind == "object" && o.Uses?.Any(u => u.Id == "shower") == true);
+        int offered = offer.Uses!.Single(u => u.Id == "shower").Minutes;
+
+        Assert.True(service.Interact(world, "alan", "object", offer.Id, "use:shower").IsSuccess);
+        long began = -1, ended = -1, stop = Now(world) + WorldMillis.PerHour;
+        while (ended < 0 && Now(world) < stop)
+        {
+            clock.Tick(world, Fine);
+            if (began < 0 && marina.BodyTask is { Use: "shower", Doing: true }) began = Now(world);
+            else if (began >= 0 && marina.BodyTask is not { Use: "shower" }) ended = Now(world);
+        }
+
+        Assert.True(began >= 0 && ended > began, "tomou o banho até o fim");
+        Assert.InRange((ended - began) / 60_000.0, offered - 1, offered + 0.5);
+    }
+
     [Fact]
     public void The_free_will_body_away_from_home_with_a_critical_need_walks_home_and_takes_care_of_it()
     {
@@ -490,7 +581,7 @@ public class Round8Tests
 
         int minutes = ObjectUsage.PlannedMinutes(world, marina, bed);
 
-        double expected = (ObjectUse.RestedLevel(world, marina) - 40) / marina.SleepRecoverPerHour * 60;
+        double expected = world.NeedsRules.SleepHoursFor(ObjectUse.RestedLevel(world, marina) - 40) * 60; // #288: as horas da curva da noite do dado (antes, o que falta dividido pela taxa linear)
         Assert.InRange(minutes, expected - 2, expected + 2);
         Assert.NotEqual(bed.DurationMin, minutes);
         marina.SetSleep(100, world.CurrentDate.TotalHours);

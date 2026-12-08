@@ -291,6 +291,24 @@ public static class StreetRoutes
         return (floor + extraA + extraB) * (1 - 1e-9); // folga para a ordem das somas
     }
 
+    /// <summary>AD-287 (#245): um teto de <c>Get(...).Cost + Water × vau por célula</c> sem buscar o trecho pela rede: a rota guardada,
+    /// se há; senão a reta entre as soleiras (a primeira candidata de <see cref="Compute"/>, que só troca por uma de custo com vau menor)
+    /// mais o que custa sair e entrar dos prédios, com folga para a ordem das somas. Nulo quando não vale a conta (dentro do mesmo
+    /// prédio, ponta fora do mapa). Como a travessia da invenção nunca passa do vau a pé, o teto cobre também o custo com a água.</summary>
+    internal static double? CostCeiling(WorldState world, CellCoord origin, CellCoord destination)
+    {
+        var state = StateOf(world);
+        int o = Index(state, origin), d = Index(state, destination);
+        if (o < 0 || d < 0 || o == d) return null;
+        if (!world.RouteCacheOff && state.Pairs.TryGetValue(((long)o << 32) | (uint)d, out var known))
+            return (known.Cost + known.Water * state.FordPerCell + 1e-9) * (1 + 1e-9);
+        int ownerO = state.Owner[o], ownerD = state.Owner[d];
+        if (ownerO != 0 && ownerO == ownerD) return null;
+        int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
+        var direct = Line(state, a, b);
+        return (direct.Cost + direct.Water * state.FordPerCell + extraA + extraB + 1e-9) * (1 + 1e-9);
+    }
+
     /// <summary>AD-192 (08d 177), diagnóstico: o custo que a rota de <paramref name="origin"/> a <paramref name="destination"/> minimiza
     /// (o tempo mais a água que se atravessa a vau), sem o cache de pares, com ou sem a melhor combinação de entrada e saída da rede.</summary>
     internal static double CostWithEntries(WorldState world, CellCoord origin, CellCoord destination, bool bestPair)

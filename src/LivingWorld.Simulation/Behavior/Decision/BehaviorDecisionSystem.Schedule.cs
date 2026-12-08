@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
@@ -79,11 +80,11 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false)
     {
         var economy = world.EconomyRules;
-        if (!economy.Enabled || npc.Wallet.Amount < 1) return false;
+        if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         var provisioning = world.NeedsRules.Provisioning;
 
-        long foodStock = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId));
+        long foodStock = LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, economy.FoodResourceId, world.CurrentDate.TotalMilliseconds); // #322: a lista de compras sabe o que estragou
         long waterStock = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
         // AD-148: com a banca de comida vazia há pouco, só a água pode levar ao mercado até a hora de voltar
         bool foodBlocked = FoodStallKnownEmpty(world, household, marketIndex);
@@ -219,7 +220,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool ChildHungerSendsShopper(WorldState world, Npc npc, ActionType candidate, long now)
     {
         if (candidate is not (ActionType.Work or ActionType.Idle or ActionType.Socialize) || !world.EconomyRules.Enabled
-            || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1
+            || !world.NeedsRules.Provisioning.ChildHungerSendsShopper || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)
             || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home
             || home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) >= 1) return false;
         var stages = world.LifeStageRules;
@@ -237,6 +238,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Alguém da casa (fora o próprio) está no mercado ou a caminho dele para comprar (AD-148).</summary>
     internal static bool HouseholdShopperOut(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household household)
     {
+        if (world.FineTime && npc.CurrentAction == ActionType.Buy) return false; // #263: no passo fino a decisão cai no meio da compra: quem já está na banca a termina; o outro da casa a caminho não a cobre (largava a compra pela metade e voltava do zero). No passo de hora a decisão já a acha feita (o hash não muda)
         var members = household.Members; // índice, não foreach: o enumerador pela interface alocava a cada decisão
         for (int i = 0; i < members.Count; i++)
             if (members[i] is var memberId && memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true } member
@@ -381,19 +383,53 @@ public sealed partial class BehaviorDecisionSystem
         long hour = date.TotalHours;
         var routine = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour); // #285: o horário do cargo no local é a rotina
 
-        if (routine != ActionType.Work
-            && WorkDestinationOf(world, npc) is { } workplace
-            && LeadHoursTo(world, npc, workplace) is > 0 and var workLead
-            && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
-            return ActionType.Work;
+        if (routine != ActionType.Work && WorkDestinationOf(world, npc) is { } workplace)
+        {
+            if (LeadMayReach(world, npc, catalog, profession, stage, hour, workplace, ActionType.Work)
+                && LeadHoursTo(world, npc, workplace) is > 0 and var workLead
+                && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
+                return ActionType.Work;
+            if (WaitsAtPost(world, npc, catalog, profession, stage, hour, workplace)) return ActionType.Work;
+        }
 
         if (routine != ActionType.Sleep && routine != ActionType.Work
             && SleepDestinationOf(world, npc) is { } bed
+            && LeadMayReach(world, npc, catalog, profession, stage, hour, bed, ActionType.Sleep)
             && LeadHoursTo(world, npc, bed) is > 0 and var bedLead
             && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + bedLead) == ActionType.Sleep)
             return ActionType.Sleep;
 
         return routine;
+    }
+
+    /// <summary>#302: quem saiu cedo para o turno (a ida conta em horas inteiras: o trajeto de minutos sai uma hora antes, duas na chuva) e já está no posto espera o turno lá. Sem isto a rotina da hora
+    /// (ócio, sono) o mandava de volta e a hora de sair o punha a caminho de novo, num vaivém de até duas horas por dia. Espera quando o turno começa antes de quanto a volta e a nova ida custariam:
+    /// as horas da ida de casa (a mesma conta que o fez sair). Só olha a ida quando o próximo trecho da rotina é trabalho. Só no passo fino: no de hora cheia a viagem dura as horas da ida (chega na hora do turno)
+    /// e o mundo segue byte a byte.</summary>
+    private static bool WaitsAtPost(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long hour, CellCoord workplace)
+    {
+        if (!world.FineTime || workplace != npc.CurrentLocation || !(npc.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work)) return false;
+        int until = LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, catalog, profession, stage, hour);
+        if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + until) != ActionType.Work) return false;
+        if (until <= 1) return true;
+        var home = RestPlaceResolver.Resolve(world, npc).Location;
+        return home != workplace && until <= Mobility.TravelTicks(world, npc, home, workplace, BodyMechanic.MovementCostMultiplier(world, npc));
+    }
+
+    /// <summary>AD-287 (#245): a ida até <paramref name="destination"/> pode cair na hora em que a rotina é <paramref name="target"/>? Falso
+    /// só quando nenhuma hora entre 1 e o teto da ida (<see cref="Mobility.TravelTicksCeiling"/>, sem buscar a rota) é <paramref name="target"/>:
+    /// aí a ida real (de 1 até o teto) também não cai, e a rota de quem está de folga longe do posto nem é calculada. A resposta de
+    /// <see cref="RoutineWithCommuteLead"/> é a mesma.</summary>
+    private static bool LeadMayReach(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long hour,
+        CellCoord destination, ActionType target)
+    {
+        if (destination == npc.CurrentLocation) return true;
+        if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)) is not { } ceiling
+            || ceiling > world.Calendar.HoursPerDay)
+            return true;
+        for (long ahead = 1; ahead <= ceiling; ahead++)
+            if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + ahead) == target) return true;
+        return false;
     }
 
     /// <summary>Horas de deslocamento até onde <paramref name="action"/> acontece (trabalho ou cama);
@@ -419,7 +455,7 @@ public sealed partial class BehaviorDecisionSystem
         long now = date.TotalHours, nowMs = date.TotalMilliseconds;
         bool fine = world.FineTime;
         var chosen = WorkDestinationOf(world, npc) is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
-        StartAction(world, npc, chosen, now, nowMs, fine);
+        StartAction(world, ctx, npc, chosen, now, nowMs, fine);
         npc.SetTravelPurpose(chosen == ActionType.Travel ? ActionType.Work : null);
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
         var index = MarketIndex.BuildForTick(world);

@@ -164,6 +164,14 @@ public static partial class SocialInteractions
         PlayerTasks.Of(world, npc) is not null || nowMs < npc.StepReadyAtMs || npc.CurrentAction == ActionType.Travel
         || (npc.Fine is { } f && (f.HeadingX != 0 || f.HeadingY != 0) && npc.ControllerId is not null);
 
+    /// <summary>#300: o par ainda está na pausa entre uma interação e outra (<see cref="SocialRules.CooldownMin"/>), a mesma da iniciativa.</summary>
+    internal static bool CoolingDown(WorldState world, SocialCatalog catalog, Npc actor, Npc other, long nowMs) =>
+        Rel(world, actor, other) is { LastSocial: not null } mine && nowMs - mine.LastSocialMs < catalog.Rules.CooldownMin * 60_000L;
+
+    /// <summary>#300: o convite conjunto alcança quem está num passatempo por vontade que a atividade declara (<see cref="SocialJoint.Joins"/>): ele larga o uso ao aceitar (<see cref="ObjectUsage.YieldAuto"/>).</summary>
+    internal static bool Joins(SocialInteractionDef def, Npc target) =>
+        def.Joint?.Joins is { } joins && target.BodyTask is { Action: ObjectUsage.Action, Auto: true, Use: { } use } && joins.Contains(use);
+
     /// <summary>#261: o corpo está sentado, deitado ou usando um móvel (a ação do uso já começou): o uso não é uma ocupação que impeça conversar.</summary>
     public static bool Sitting(WorldState world, Npc npc, long nowMs) =>
         npc.CurrentAction != ActionType.Sleep && npc.BodyTask is { Action: ObjectUsage.Action, Doing: true } t && nowMs < t.UntilMs;
@@ -221,7 +229,7 @@ public static partial class SocialInteractions
         if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return Text(catalog, "targetAsleep", actor, target, "{target} está dormindo");
         if (Occupied(world, target, nowMs)) return Text(catalog, "targetBusy", actor, target, "{target} está ocupado");
         // #261: o alvo sentado ou usando um móvel só conversa o que o catálogo declara compatível com o uso (quem começa levanta sozinho, como no Sims)
-        if (!def.CompatibleWithUse && Sitting(world, target, nowMs)) return Text(catalog, "targetUsing", actor, target, "{target} está usando um móvel agora");
+        if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return Text(catalog, "targetUsing", actor, target, "{target} está usando um móvel agora");
         var req = def.Requires;
         if (req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return req.Reason ?? Text(catalog, "adults", actor, target, "só entre adultos");
         var theirs = Rel(world, target, actor);
@@ -363,6 +371,7 @@ public static partial class SocialInteractions
         ObjectUsage.YieldAuto(world, ctx, actor); // #279: quem estava num passatempo por vontade larga para conversar
         ObjectUsage.YieldAuto(world, ctx, target);
         if (Unavailable(world, catalog, def, actor, target, now) is { } why) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {why}");
+        if (Doors.Behind(world, actor, target)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {target.Name} está lá dentro com a porta fechada"); // #325: ninguém entra no banheiro trancado para conversar
         bool actorSits = Sitting(world, actor, now), targetSits = Sitting(world, target, now);
         if (actorSits && !def.CompatibleWithUse && def.Joint is null) ObjectUsage.Stop(world, ctx, actor); // #261: levanta antes (como no Sims); a conversa leve não cancela o uso
 
@@ -379,6 +388,7 @@ public static partial class SocialInteractions
             return Result<SocialStart>.Ok(new SocialStart(false, refusedText.Contains(why2, StringComparison.Ordinal) ? refusedText : $"{refusedText}: {why2}", why2));
         }
 
+        Illness.OnContact(world, ctx, actor, target, "talk", now); // #321: a conversa aceita é contato (o sorteio do contágio é deste evento, não por tick)
         if (def.Joint is { } joint) return StartJoint(world, ctx, catalog, def, joint, actor, target, now);
 
         if (def.CompatibleWithUse && actorSits) // #261: sentado, a conversa leve vale na hora e o uso segue (sem andar, sem gesto que tire o corpo do móvel)
@@ -439,8 +449,8 @@ public static partial class SocialInteractions
             Math.Clamp(sy, (cell.Y - 1) * FinePose.PerCell + 40, (cell.Y + 2) * FinePose.PerCell - 40));
     }
 
-    /// <summary>Põe <paramref name="npc"/> ao lado de <paramref name="partner"/> na hora (quem ninguém conduz, ou sem passo fino): na mesma célula, dentro do prédio ou na rua.</summary>
-    private static void PlaceBeside(WorldState world, Npc npc, Npc partner)
+    /// <summary>Põe <paramref name="npc"/> ao lado de <paramref name="partner"/> na hora (quem ninguém conduz, ou sem passo fino): dentro do prédio (numa célula livre ao lado) ou na rua (na mesma célula).</summary>
+    internal static void PlaceBeside(WorldState world, Npc npc, Npc partner)
     {
         var cell = PlayerGround.PoseOf(world, partner);
         long hours = world.CurrentDate.TotalHours;
@@ -466,6 +476,12 @@ public static partial class SocialInteractions
             if (npc.Interior is { } own && own.Building == inside.Building) npc.MoveWithinBuilding(spot);
             else npc.EnterBuilding(inside.Building, inside.Floor, spot);
         }
+        else if (npc.Interior is { Floor.Value: 0 } own && world.FindBuilding(own.Building) is { Position: { } origin } && PlayerGround.InsideBuilding(world, partner) == own.Building.Value)
+        {
+            // #336: o outro anda pela casa por célula (sem Interior) e quem puxa a conversa está num cômodo do mesmo prédio: vai até ele por dentro, ao lado, sem sair da casa nem se pôr em cima dele
+            var at = new InteriorOccupancy(own.Building, own.Floor, new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
+            npc.MoveWithinBuilding(SideCell(world, npc, partner, at) ?? at.LocalCell);
+        }
         else
         {
             if (npc.Interior is not null) npc.ExitBuilding();
@@ -479,6 +495,7 @@ public static partial class SocialInteractions
         long until = now + def.DurationSec * SecondMs;
         actor.SetBodyTask(new BodyTask(Action, now, until) { Use = def.Id, Partner = target.Id.Value, Initiator = true, Doing = true, LastMs = now });
         actor.Step(until, 0, now);
+        Noise.FromTalk(world, ctx, actor, def, now, until); // #283: a conversa faz barulho, que pode acordar quem dorme na casa
         if (def.CompatibleWithUse && Sitting(world, target, now)) // #261: o alvo segue no móvel dele
         {
             ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, Payload(actor, now));
@@ -590,7 +607,7 @@ public static partial class SocialInteractions
         npc.SetBodyTask(null);
         npc.Step(now, 0, now);
         if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
-        if (npc.ControllerId is null) PlayerCommands.WakeNow(world, npc);
+        if (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) PlayerCommands.WakeNow(world, npc); // #301: o corpo conduzido com livre-arbítrio também decide ao fim da conversa (como ao fim do uso, #279): ficava parado uma hora depois de um abraço
     }
 
     /// <summary>Interrompe (o jogador mexeu, apertou Espaço) a interação de <paramref name="npc"/>, de qualquer dos dois lados: vale a fração vivida (menos de um quarto, nada).</summary>
@@ -697,7 +714,19 @@ public static partial class SocialInteractions
         return -1;
     }
 
-    private static Result<SocialStart> StartJoint(WorldState world, TickContext ctx, SocialCatalog catalog, SocialInteractionDef def, SocialJoint joint, Npc actor, Npc target, long now)
+    /// <summary>#300: o próximo trecho de uma atividade a dois já aceita (a sessão de ver TV junto, entre um trecho e outro): os dois voltam aos usos conjuntos sem novo convite, sem sorteio e sem
+    /// repetir os laços e o humor do começo. Falha se a atividade não vale agora (alguém longe, ocupado, sem lugar).</summary>
+    public static Result<SocialStart> Continue(WorldState world, TickContext ctx, Npc actor, Npc target, string id)
+    {
+        if (CatalogOf(world) is not { } catalog || catalog.Find(id) is not { Joint: { } joint } def) return Result<SocialStart>.Fail($"{PlayerCommands.NotFound} social: atividade conjunta desconhecida");
+        long now = world.CurrentDate.TotalMilliseconds;
+        SettleDue(world, ctx, actor);
+        SettleDue(world, ctx, target);
+        if (Unavailable(world, catalog, def, actor, target, now) is { } why) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {why}");
+        return StartJoint(world, ctx, catalog, def, joint, actor, target, now, fresh: false);
+    }
+
+    private static Result<SocialStart> StartJoint(WorldState world, TickContext ctx, SocialCatalog catalog, SocialInteractionDef def, SocialJoint joint, Npc actor, Npc target, long now, bool fresh = true)
     {
         if (FindJoint(world, catalog, joint, actor, target) is not { } place) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "noPlace", actor, target, "não há onde")}");
         var first = ObjectUsage.Begin(world, ctx, actor, place.Building, place.PieceA, joint.Use);
@@ -709,9 +738,13 @@ public static partial class SocialInteractions
             return Result<SocialStart>.Fail(second.Error!);
         }
 
-        ApplyEffects(world, def.Effects, actor, target, 1.0, now, def.Id); // os laços e o humor da atividade valem ao começar; as necessidades do objeto sobem pelo uso, no tempo dele
-        MarkPair(world, def, actor, target, now, accepted: true);
-        MoodMechanic.OnSocial(world, def, actor, target, accepted: true, now); // #262
+        if (fresh)
+        {
+            ApplyEffects(world, def.Effects, actor, target, 1.0, now, def.Id); // os laços e o humor da atividade valem ao começar; as necessidades do objeto sobem pelo uso, no tempo dele
+            MarkPair(world, def, actor, target, now, accepted: true);
+            MoodMechanic.OnSocial(world, def, actor, target, accepted: true, now); // #262
+        }
+
         return Result<SocialStart>.Ok(new SocialStart(true, Format(def.Name, actor.Name, target.Name, 0, null), null));
     }
 }

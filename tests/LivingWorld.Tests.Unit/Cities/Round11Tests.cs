@@ -26,10 +26,11 @@ public class Round11Tests
     }
 
     /// <summary>As visitas que começaram (visitante, anfitrião, instante) nos primeiros dias, o jogador conduzindo a Marina e sem atender a campainha, como no jogo ao vivo.</summary>
-    private static List<(long Visitor, long Host, long AtMs)> VisitsIn(ulong seed, int days)
+    private static List<(long Visitor, long Host, long AtMs)> VisitsIn(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
         var root = SandboxFixtures.Parse();
         root["Seed"] = seed;
+        edit?.Invoke(root);
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(result.IsSuccess, result.Error);
         var (world, clock) = result.Value;
@@ -56,11 +57,9 @@ public class Round11Tests
     public void Visits_start_on_the_first_day_and_an_unanswered_ring_still_counts_as_the_last_contact()
     {
         double cooldown = 20 * Hour; // Social.rules.visits.cooldownHours do dado
-        int onDayOne = 0;
         foreach (ulong seed in new ulong[] { 2711, 2712, 2713 })
         {
             var visits = VisitsIn(seed, 3);
-            onDayOne += visits.Count(v => v.AtMs < 24 * Hour);
             foreach (var pair in visits.GroupBy(v => (v.Visitor, v.Host)))
             {
                 var at = pair.Select(v => v.AtMs).Order().ToList();
@@ -70,8 +69,34 @@ public class Round11Tests
                 Assert.True(at.Count(t => t < at[0] + cooldown) <= 4, $"seed {seed}: o vizinho {pair.Key.Visitor} tentou {pair.Key.Host} mais que as tentativas do dado");
             }
         }
+    }
 
-        Assert.True(onDayOne >= 3, $"{onDayOne} visitas no primeiro dia nas 3 sementes"); // antes (needBelow 80): nenhuma, o casal passava o primeiro dia sem ver ninguém
+    /// <summary>As visitas que começaram no primeiro dia (1 dia de simulação) nas 12 sementes fixas 2701–2712, com o ajuste <paramref name="edit"/> no cenário.</summary>
+    private static int FirstDayVisits(Action<System.Text.Json.Nodes.JsonObject>? edit)
+    {
+        int count = 0;
+        for (ulong seed = 2701; seed <= 2712; seed++) count += VisitsIn(seed, 1, edit).Count;
+        return count;
+    }
+
+    /// <summary>O controle: a linha de antes da vontade de visitar (`visits.needBelow` 80 em vez de 90).</summary>
+    private static void OldNeedLine(System.Text.Json.Nodes.JsonObject root)
+    {
+        var social = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject();
+        social["rules"]!["visits"]!["needBelow"] = 80;
+        root["Social"] = social.DeepClone();
+    }
+
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void Visits_start_on_the_first_day_and_the_old_need_line_kept_the_village_apart()
+    {
+        // #301: a contagem do primeiro dia saiu do laço das 3 sementes (2711–2713): elas davam exatamente 3, todas da semente 2713 e de uma única rolagem de ~15% (a primeira campainha sem
+        // resposta e as novas tentativas dela); qualquer mudança no horário da vila virava a moeda. Aqui são 12 sementes e 1 dia: medido 22 na base (feat/gameplay-aaa, e7e92fd9) e 24 com a
+        // bexiga que enche com a água (#301); com a linha de antes (needBelow 80) 1 e 0. O limiar fica no meio, com folga dos dois lados.
+        int visits = FirstDayVisits(null), control = FirstDayVisits(OldNeedLine);
+        Assert.True(visits >= 12, $"{visits} visitas no primeiro dia nas 12 sementes");
+        Assert.True(control < 12, $"o controle (needBelow 80) deveria passar o primeiro dia quase sem visitas: {control}"); // antes: o casal passava o primeiro dia sem ver ninguém
     }
 
     [Fact]

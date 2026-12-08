@@ -136,6 +136,19 @@ public class WorldSnapshotTests
         world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
         world.RestoreLights(new LivingWorld.Simulation.Objects.LightLedger { On = [new() { Building = 1, Piece = 2 }] }); // #258: sem luz ligada some do snapshot
+        world.RestoreDoors(new LivingWorld.Simulation.Objects.DoorLedger { Marks = [new() { Building = 1, Ax = 1, Ay = 1, Bx = 2, By = 1, State = 1, Who = 1, Why = "privacy", SinceMs = 1, Knocks = [2] }] }); // #325: sem porta mexida o livro some do snapshot
+        world.RestoreFood(new LivingWorld.Simulation.Objects.FoodLedger // #322: sem casa no livro da comida some do snapshot
+        {
+            NextSeq = 2,
+            Houses = [new() { Household = 1, Storage = "fridge", SinceMs = 1, Lots = [new() { Seq = 1, Resource = 1, Units = 3, Wear = 0.5, AtMs = 2, UnitCostMilli = 400 }], Bought = 1, BoughtCoins = 2, Eaten = 3, EatenMilli = 4, Wasted = 5, WastedMilli = 6, Sick = 1, PendingBy = 1, PendingWear = 0.2, PendingCostMilli = 7 }],
+        });
+        world.RestoreIllness(new LivingWorld.Simulation.Objects.IllnessLedger // #321: sem doença no livro some do snapshot
+        {
+            Cases = [new() { Npc = 1, Profile = "cold", InfectedMs = 1, OnsetMs = 2, EndMs = 3, Via = "visit", Source = 2, Carer = 2, Told = true, Doses = 1, LastDoseMs = 2, DoctorMs = 2, NoteUntilMs = 4 }],
+            Immune = [new() { Npc = 2, Profile = "flu", UntilMs = 9 }],
+            Errands = [new() { Npc = 2, For = 1, Kind = "remedy", Place = 1, AtMs = 5, BackMs = 6, Done = true }],
+            Tally = new(StringComparer.Ordinal) { ["cold|visit"] = 1 },
+        });
         world.RestoreCareers(new LivingWorld.Simulation.Careers.CareerLedger // #263: livro de carreiras vazio some do snapshot
         {
             Jobs = [new() { Npc = 1, Career = "escritorio", Level = 1, Employer = 1, Good = 1, Bad = 1, Absences = 1, Score = 50, Shifts = 2, Earned = 3, ShiftDay = 1, DepartMs = 1, ArriveMs = 2, WorkEndMs = 3, ReturnMs = 0, PendingScore = 5 }],

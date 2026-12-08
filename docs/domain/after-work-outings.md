@@ -11,12 +11,15 @@ Nada de lugar novo: só o que o motor já tem.
 - **Casa** (`Household.Location`), o **largo** (o centro da cidade), o **mercado** mais perto de casa, a **casa de quem a pessoa
   mais gosta** (afeto > 0, mesma cidade; os laços sociais) e um **passeio curto** (3, 5 ou 8 células, 4,5 a 12 m, da casa, numa das oito direções, só em
   terreno alcançável a pé). Tudo a até `SeekCompanyMaxCells` (12) da casa.
-- **O peso de cada lugar vem do estado**: cansaço (sono) e fim do dia (19 h) pesam a casa; a falta de gente (necessidade social)
+- **O peso de cada lugar vem do estado**: cansaço (sono) e fim do dia (19 h; com `Rhythm`, perto da cama da pessoa) pesam a casa; a falta de gente (necessidade social)
   pesa largo, mercado e conhecido; o passeio só de dia. O sorteio é `world.Rng.DrawFor("outing", pessoa × bloco)`, sem stream
   guardado: a mesma pessoa no mesmo bloco de 6 h (`OutingBlockHours`) escolhe o mesmo lugar, então quem chegou fica.
 - **Quem está num dos lugares** (em casa, no largo) fica 50% das vezes até o bloco virar; quem quer conversar e já tem gente por
   perto (colegas do posto, a família) fica 50% das vezes: a conversa não vira viagem.
-- Fica onde está: de noite (antes das 6 h e depois das 20 h), criança, quem cuida de doente no dia de cuidado,
+- **Noite** (#282, ADR-0065): com `Rhythm` no catálogo não há janela de relógio; o fim do dia é o da pessoa (a `HomewardBeforeBedHours`
+  da cama dela) e o escuro do motor multiplica largo, mercado, conhecido e passeio por `DarkOutingFactor` (0,15): quase todos vão para casa.
+  Sem `Rhythm` (sandbox, `test-*`) vale a janela de antes (`OutingFromHour`/`UntilHour`, 6–20 h).
+- Fica onde está: criança, quem cuida de doente no dia de cuidado,
   quem está de luto (retraimento social) e **quem tem o trabalho na rotina da hora** (o à toa veio de humor ou corpo: ele não sai).
 - A ida atrás de companhia (AD-186, só para quem conversa e está só em casa) vale primeiro; sem ela, a escolha acima.
 - A viagem guarda o destino no intento `Socialize` (`PinCompanyTarget`, como a de AD-186) e o motivo da viagem passa a poder ser
@@ -37,3 +40,8 @@ do motor, só "N na cidade".
 ## Custo e limites
 Uma escolha por despertar de À toa/Conversar (memória do tick, como a de AD-186), sem custo por tick de quem viaja. No passo de hora
 cheia uma viagem custa ao menos um tick, então o número "viajando" nos relatórios por hora é maior que ao vivo (segundos).
+
+**Alocação (#245, AD-287).** O #242 subiu a alocação de 64,2 para 77,1 kB/tick (+20%). Sem mudar decisão nenhuma, ela voltou:
+81.398 → 68.327 B/tick (−16,1%) no `compare-simulation-cost` de 1000 NPCs × 720 ticks (3 rodadas alternadas), com CPU no ruído
+(1,290 → 1,295 µs/NPC-tick). O mesmo mundo sem os passeios alocava ~69,4 kB/tick antes da mudança. O que sobra a mais é trabalho
+real da viagem nova: rotas novas no cache nos primeiros 30 dias, o que se leva na saída e os laços de quem conversa.

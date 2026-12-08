@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population.Body;
@@ -84,11 +85,34 @@ public static class BehaviorScenarioLoader
         if (root.ContainsKey("SleepThirstFactor") && (!TryGetDouble(root, "SleepThirstFactor", out sleepThirst) || sleepThirst is < 0 or > 1))
             return Result<NeedsRules>.Fail("SleepThirstFactor: fora de [0,1]");
 
+        double[][]? night = null; // #288: opcional (sem a curva, a taxa linear)
+        if (root.ContainsKey("SleepNightHours"))
+        {
+            if (recover <= 0) return Result<NeedsRules>.Fail("SleepNightHours: exige SleepRecoverPerHour > 0");
+            if (ParseSleepNight(root["SleepNightHours"]) is not { } parsed) return Result<NeedsRules>.Fail("SleepNightHours: pares [pontos 0-100, horas 0-24] com pontos e horas crescentes, a começar em [0, 0]");
+            night = parsed;
+        }
+
         var created = NeedsRules.Create(
             hungerDecay, thirstDecay, sleepDecay, socialDecay,
             urgencyThreshold, maxActionSelectionSteps, hysteresisEnabled, continuityBonus, homelessSleepEfficiency,
             starvationHours);
-        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst }) : created;
+        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
+    }
+
+    /// <summary>#288: a curva da noite: ao menos dois pares, o primeiro [0, 0], pontos crescentes até 100 e horas crescentes até 24.</summary>
+    private static double[][]? ParseSleepNight(JsonNode? node)
+    {
+        if (node is not JsonArray array || array.Count < 2) return null;
+        var points = new double[array.Count][];
+        for (int i = 0; i < array.Count; i++)
+        {
+            if (array[i] is not JsonArray { Count: 2 } pair || pair[0] is not JsonValue a || !a.TryGetValue(out double x) || pair[1] is not JsonValue b || !b.TryGetValue(out double y)) return null;
+            if (x is < 0 or > 100 || y is < 0 or > 24 || i == 0 && (x != 0 || y != 0) || i > 0 && (x <= points[i - 1][0] || y <= points[i - 1][1])) return null;
+            points[i] = [x, y];
+        }
+
+        return points;
     }
 
     private static Result<RestPlaceCatalog> ParseRestPlaceCatalog(JsonObject root, double groundEfficiency)
@@ -125,6 +149,20 @@ public static class BehaviorScenarioLoader
             if (node is not JsonValue v || !v.TryGetValue<int>(out var hours))
                 return Result<ActionCatalog>.Fail($"MaxDurationHours[{key}]: valor inválido");
             maxDurationHours[action] = hours;
+        }
+
+        // #282 (ADR-0065): o ritmo pessoal substitui a tabela global; as duas juntas seriam duas fontes do mesmo dia
+        if (root["Rhythm"] is JsonObject rhythmNode)
+        {
+            if (root.ContainsKey("RoutineSlots"))
+                return Result<ActionCatalog>.Fail("RoutineSlots: não vale com Rhythm (a rotina de cada pessoa sai do estado dela; o turno é do lugar, em Rhythm.Shifts)");
+            var rhythm = ParseRhythm(rhythmNode);
+            if (!rhythm.IsSuccess) return Result<ActionCatalog>.Fail(rhythm.Error!);
+            if (root["DefaultAction"] is not JsonValue rhythmDefault || !rhythmDefault.TryGetValue<string>(out var rhythmDefaultText)
+                || !Enum.TryParse<ActionType>(rhythmDefaultText, out var rhythmDefaultAction))
+                return Result<ActionCatalog>.Fail("DefaultAction: campo obrigatório ausente ou inválido");
+            var made = ActionCatalog.Create(maxDurationHours, [], rhythmDefaultAction);
+            return made.IsSuccess ? Result<ActionCatalog>.Ok(made.Value! with { Rhythm = rhythm.Value }) : made;
         }
 
         if (root["RoutineSlots"] is not JsonArray slotsNode)
@@ -164,6 +202,30 @@ public static class BehaviorScenarioLoader
 
         return ActionCatalog.Create(maxDurationHours, routineSlots, defaultAction);
     }
+
+    /// <summary>#282: o bloco <c>Rhythm</c> (<see cref="LivingRhythmRules"/>), validado com o caminho do campo.</summary>
+    private static Result<LivingRhythmRules> ParseRhythm(JsonObject node)
+    {
+        // AD-293: o dia da semana vem do calendário (um quarto do mês, que sai do planeta), não de um número no ritmo
+        if (node.ContainsKey("WeekDays")) return Result<LivingRhythmRules>.Fail("Rhythm.WeekDays: a semana é do calendário (um quarto do mês), não do ritmo");
+        LivingRhythmRules? rules;
+        try
+        {
+            rules = node.Deserialize<LivingRhythmRules>(RhythmJson);
+        }
+        catch (JsonException e)
+        {
+            return Result<LivingRhythmRules>.Fail($"Rhythm: {e.Message}");
+        }
+        return rules is null ? Result<LivingRhythmRules>.Fail("Rhythm: bloco inválido") : rules.Validate();
+    }
+
+    private static readonly JsonSerializerOptions RhythmJson = new()
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    };
 
     private static bool TryGetInt(JsonObject root, string field, out int value)
     {

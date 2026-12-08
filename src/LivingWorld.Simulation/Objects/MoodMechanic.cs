@@ -197,7 +197,8 @@ public static class MoodMechanic
 
     private static bool StateHolds(WorldState world, Npc npc, MomentTrigger t, long ms)
     {
-        double? value = t.Ambient is not null ? RoomBeauty.Ambient(world, npc, t.Ambient) : t.Need is null ? null : HomeLife.Value(world, npc, t.Need, ms); // #264: ambiente = o cômodo onde está
+        double? value = t.Ambient is not null ? RoomBeauty.Ambient(world, npc, t.Ambient) : t.Symptom is not null ? BodySymptoms.Intensity(world, npc, t.Symptom, ms)
+            : t.Clothes is not null ? Wardrobe.Measure(world, npc, t.Clothes, ms) : t.Need is null ? null : HomeLife.Value(world, npc, t.Need, ms); // #264: ambiente = o cômodo onde está; #320: o sintoma de agora; #316: a roupa vestida
         if (value is not { } v) return false;
         return (t.Below is null || v < t.Below) && (t.Above is null || v >= t.Above);
     }
@@ -375,15 +376,18 @@ public static class MoodMechanic
             if (m.UntilMs <= ms) { stale = true; break; }
         if (!stale)
             foreach (var w in state.Wishes)
-                if (Gone(world, catalog, w, ms, life)) { stale = true; break; }
+                if (Gone(world, catalog, npc, w, ms, life)) { stale = true; break; }
         if (!stale) return; // nada venceu: nada é alocado nem escrito
         var moments = state.Moments.Where(m => m.UntilMs > ms).ToList();
-        var wishes = state.Wishes.Where(w => !Gone(world, catalog, w, ms, life)).ToList();
+        var wishes = state.Wishes.Where(w => !Gone(world, catalog, npc, w, ms, life)).ToList();
         npc.SetMoods(state with { Moments = moments, Wishes = wishes });
     }
 
-    private static bool Gone(WorldState world, MoodCatalog catalog, WishInstance w, long ms, long life) =>
-        ms - w.SinceMs >= life || catalog.Wish(w.Id) is null || (w.Other != 0 && world.FindNpc(new NpcId(w.Other - 1)) is not { IsAlive: true });
+    private static bool Gone(WorldState world, MoodCatalog catalog, Npc npc, WishInstance w, long ms, long life) =>
+        ms - w.SinceMs >= life || catalog.Wish(w.Id) is not { } def || Lapsed(world, npc, def, ms) || (w.Other != 0 && world.FindNpc(new NpcId(w.Other - 1)) is not { IsAlive: true });
+
+    /// <summary>#318: o desejo <c>onlyWhile</c> cujo estado de origem passou ("dormir abraçado" de quem já descansou) não se cumpre nem puxa interação; some na próxima poda.</summary>
+    private static bool Lapsed(WorldState world, Npc npc, WishDef def, long ms) => def.OnlyWhile && !WhenHolds(world, npc, def.When, ms);
 
     private static void Refill(WorldState world, MoodCatalog catalog, Npc npc, long ms)
     {
@@ -493,7 +497,7 @@ public static class MoodMechanic
     {
         if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
         foreach (var w in state.Wishes)
-            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && catalog.Wish(w.Id) is { Fulfill.Kind: "social" }) return true;
+            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && catalog.Wish(w.Id) is { Fulfill.Kind: "social" } def && !Lapsed(world, npc, def, ms)) return true;
         return false;
     }
 
@@ -502,7 +506,7 @@ public static class MoodMechanic
     {
         if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
         foreach (var w in state.Wishes)
-            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || w.Other == otherNpc + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } && f.Interaction == interaction) return true;
+            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || w.Other == otherNpc + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } def && f.Interaction == interaction && !Lapsed(world, npc, def, ms)) return true;
         return false;
     }
 
@@ -512,7 +516,7 @@ public static class MoodMechanic
         if (npc.Moods is not { Wishes.Count: > 0 } state) return;
         foreach (var w in state.Wishes)
         {
-            if (ms - w.SinceMs >= catalog.Rules.WishHours * WorldMillis.PerHour || catalog.Wish(w.Id) is not { } def || !matches(def.Fulfill)) continue; // desejo vencido não se cumpre
+            if (ms - w.SinceMs >= catalog.Rules.WishHours * WorldMillis.PerHour || catalog.Wish(w.Id) is not { } def || !matches(def.Fulfill) || Lapsed(world, npc, def, ms)) continue; // desejo vencido (ou passado, #318) não se cumpre
             if (w.Other != 0 && w.Other != other) continue;
             Complete(world, catalog, npc, w, def, ms);
             return; // um por fato; o próximo fato cumpre o seguinte

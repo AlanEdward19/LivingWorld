@@ -38,6 +38,19 @@ static func heading_from_engine(data: Dictionary, current: float) -> float:
 	return atan2(-hy, hx)
 
 
+## #306: o giro de um carro ANDANDO: o rumo vem do motor (`course` {x, y}, milésimos por eixo: para onde o corpo ao volante anda agora); sem ele (parado
+## no sinal, esperando) fica como está. O cliente não tira o rumo do próprio movimento.
+static func course_from_engine(data: Dictionary, current: float) -> float:
+	var c: Variant = data.get("course")
+	if not c is Dictionary:
+		return current
+	var cx := float(c.get("x", 0))
+	var cy := float(c.get("y", 0))
+	if cx == 0.0 and cy == 0.0:
+		return current
+	return atan2(-cy, cx)
+
+
 ## O nó do carro: origem no chão, no centro; frente para +x; em unidades da grade (uma célula = 1).
 static func build(data: Dictionary) -> Node3D:
 	var size := size_m(data)

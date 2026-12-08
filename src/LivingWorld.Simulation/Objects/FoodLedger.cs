@@ -1,0 +1,123 @@
+using System.Text.Json.Serialization;
+
+namespace LivingWorld.Simulation.Objects;
+
+/// <summary>#322: um lote de comida fresca da despensa: o recurso, as unidades, o desgaste (fração da validade vivida) assentado em <c>AtMs</c> e o custo por unidade
+/// (milésimos de moeda: o desperdício vira dinheiro na conta da casa). O desgaste de agora é calculado na leitura (preguiçoso), pelo lugar de guarda da casa.</summary>
+public sealed class FoodLot
+{
+    public long Seq { get; set; }
+    public int Resource { get; set; }
+    public long Units { get; set; }
+    public double Wear { get; set; }
+    public long AtMs { get; set; }
+    public long UnitCostMilli { get; set; }
+
+    /// <summary>#298: onde o lote foi guardado: nulo = o lugar da casa (a geladeira, ou o ambiente sem ela), <c>freezer</c> (congelado: a validade longa enquanto o freezer gela) ou <c>room</c> (não coube na
+    /// geladeira: fica fora).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Place { get; set; }
+}
+
+/// <summary>#298: a ida ao mercado de alguém da casa: quem foi, a loja, a chegada e a volta, se é a compra grande da semana, se só traz o perecível (a ida rápida) e o que traz na volta
+/// (as unidades e o que custaram; guardadas na despensa, na geladeira e no freezer ao chegar em casa). <c>Units</c>: a lista pedida pelo jogador (0 = a lista da casa).</summary>
+public sealed class GroceryTrip
+{
+    public long Npc { get; set; }
+    public long Store { get; set; }
+    public long AtMs { get; set; }
+    public long BackMs { get; set; }
+    public bool Big { get; set; }
+    public bool FreshOnly { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Units { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Carried { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long CarriedCoins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Done { get; set; }
+
+    /// <summary>A entrega do mercado (pedida de casa por quem não pode ir): ninguém sai; <c>BackMs</c> é a chegada.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Delivery { get; set; }
+}
+
+/// <summary>#298: uma peça de guarda quebrada (a geladeira, o freezer): o objeto, até quando (o técnico vem) e quanto o conserto custa.</summary>
+public sealed class BrokenStorage
+{
+    public string Object { get; set; } = "";
+    public long UntilMs { get; set; }
+    public long Cost { get; set; }
+}
+
+/// <summary>#322: a comida que estraga de uma casa: o lugar de guarda de agora (<c>room</c>, <c>fridge</c>...), os lotes frescos (o resto do estoque são mantimentos secos, que
+/// duram) e a conta da comida desde <c>SinceMs</c>: comprado (unidades e moeda), comido, jogado fora (unidades e valor) e quantas vezes alguém passou mal. <c>Pending*</c>: o
+/// que o fogão em uso gastou (o desgaste pior e o custo), para a refeição que sai dele herdar.</summary>
+public sealed class HouseFood
+{
+    public long Household { get; set; }
+    public string Storage { get; set; } = LivingWorld.Domain.Objects.SpoilageRules.Room;
+    public long SinceMs { get; set; }
+    public List<FoodLot> Lots { get; set; } = [];
+    public long Bought { get; set; }
+    public long BoughtCoins { get; set; }
+    public long Eaten { get; set; }
+    public long EatenMilli { get; set; }
+    public long Wasted { get; set; }
+    public long WastedMilli { get; set; }
+    public long Sick { get; set; }
+
+    /// <summary>#298: o freezer da casa está gelando (a peça no lugar, inteira e com luz). O lote congelado só dura o tempo longo com ele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Freezer { get; set; }
+
+    /// <summary>#298: o quanto da próxima unidade comida sai do fresco (o prato mistura o fresco e o mantimento na fração do dado).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double FreshDue { get; set; }
+
+    /// <summary>#298: a ida ao mercado em curso (nula: ninguém foi).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public GroceryTrip? Trip { get; set; }
+
+    /// <summary>#298: quando foi a última compra grande (0: nunca) e quantas idas grandes e rápidas a casa fez.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastBigMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BigRuns { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long TopUps { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Deliveries { get; set; }
+
+    /// <summary>#298: as peças de guarda quebradas esperando o conserto.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<BrokenStorage>? Broken { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? PendingBy { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double PendingWear { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long PendingCostMilli { get; set; }
+}
+
+/// <summary>#322: a comida que estraga no mundo, por casa (ordenadas por id). Nulo no mundo sem o bloco <c>Spoilage</c>: fora do snapshot e do hash.</summary>
+public sealed class FoodLedger
+{
+    public long NextSeq { get; set; }
+    public List<HouseFood> Houses { get; set; } = [];
+
+    /// <summary>#298: quantas casas têm alguém no mercado agora (a leitura rápida de quem está fora do mapa).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Out { get; set; }
+
+    /// <summary>#298: a ida ao mercado de <paramref name="npc"/> (da casa <paramref name="household"/>), ou nula.</summary>
+    public GroceryTrip? TripOf(long household, long npc) => Out > 0 && Of(household)?.Trip is { Delivery: false } t && t.Npc == npc ? t : null;
+
+    public HouseFood? Of(long household)
+    {
+        int lo = 0, hi = Houses.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            long id = Houses[mid].Household;
+            if (id == household) return Houses[mid];
+            if (id < household) lo = mid + 1;
+            else hi = mid - 1;
+        }
+
+        return null;
+    }
+
+    internal HouseFood Add(long household, long nowMs, string storage)
+    {
+        var house = new HouseFood { Household = household, SinceMs = nowMs, Storage = storage };
+        int at = Houses.FindIndex(h => h.Household > household);
+        if (at < 0) Houses.Add(house);
+        else Houses.Insert(at, house);
+        return house;
+    }
+}

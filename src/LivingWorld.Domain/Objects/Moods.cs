@@ -48,11 +48,13 @@ public sealed record MoodRules(
 public sealed record MoodEmotion(string Id, string Name, string Icon, string? Face = null, string? Psyche = null, string? Color = null, int? ScoreMin = null, int? ScoreMax = null);
 
 /// <summary>Quando o momento surge (#268: <c>MinBed</c> (#275, só em <c>action</c> Sleep): o extra mínimo da melhor cama da casa (o <c>sleep</c> do descritor) para o momento nascer: a cama melhor não encurta a noite, paga em humor; <c>Needs</c> = o id de um momento que quem o recebe precisa estar vivendo: "fez as pazes" só de quem brigou). <c>Kind</c>: <c>use</c> (fim natural do uso do catálogo), <c>action</c> (ação do motor concluída), <c>social</c> (interação aceita ou
-/// recusada), <c>life</c> (fato da vida, <c>LifeEventKind</c>), <c>reward</c> (só o motor o dá: desejo cumprido, marco) ou <c>state</c> (enquanto a condição vale, sem estado guardado: necessidade abaixo ou acima de um nível, ou, #264, <c>Ambient</c>: uma medida do cômodo onde a pessoa está, hoje <c>beauty</c>).</summary>
+/// recusada), <c>life</c> (fato da vida, <c>LifeEventKind</c>), <c>reward</c> (só o motor o dá: desejo cumprido, marco) ou <c>state</c> (enquanto a condição vale, sem estado guardado: necessidade abaixo ou acima de um nível, ou, #264, <c>Ambient</c>: uma medida do cômodo onde a pessoa está, hoje <c>beauty</c>; #316, <c>Clothes</c>: a roupa vestida, <c>dirt</c> (0–100 = limpa até suja) ou <c>condition</c> (conservação)).</summary>
 public sealed record MomentTrigger(
     string Kind, string? Use = null, string? Action = null, string? Interaction = null, string? Category = null, string? Result = null, string? Side = null,
     string? Life = null, string? Need = null, double? Below = null, double? Above = null,
-    string? Ambient = null, double? MinShare = null, string? Needs = null, double? MinBed = null);
+    string? Ambient = null, double? MinShare = null, string? Needs = null, double? MinBed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Symptom = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Clothes = null);
 
 /// <summary>Efeitos reais do momento: <c>UseRate</c> multiplica o que os usos de objeto entregam (rendimento); <c>SocialBias</c> multiplica a vontade de iniciar interações de cada
 /// categoria (o que o NPC escolhe fazer).</summary>
@@ -78,10 +80,11 @@ public sealed record WishWhen(string? Need = null, double? Below = null, double?
 public sealed record WishFulfill(
     string Kind, string? Use = null, string? Interaction = null, string? Category = null, string? Action = null, string? Need = null, double? Above = null, double? MinShare = null);
 
-/// <summary>Desejo curto: <c>Text</c> cita <c>{other}</c>; <c>When</c> é o estado que o faz surgir; <c>Aspirations</c> lista as que o favorecem (peso × <c>AspirationBoost</c>).</summary>
+/// <summary>Desejo curto: <c>Text</c> cita <c>{other}</c>; <c>When</c> é o estado que o faz surgir; <c>Aspirations</c> lista as que o favorecem (peso × <c>AspirationBoost</c>). #318: com <c>OnlyWhile</c> o desejo
+/// só vive enquanto o <c>When</c> vale ("dormir abraçado" com sono: descansado de manhã, o desejo da noite some).</summary>
 public sealed record WishDef(
     string Id, string Text, WishFulfill Fulfill, double Weight = 1, WishWhen? When = null, string? Target = null, int Points = 0,
-    IReadOnlyList<string>? Aspirations = null, string? Reward = null);
+    IReadOnlyList<string>? Aspirations = null, string? Reward = null, bool OnlyWhile = false);
 
 /// <summary>Um momento vivo na pessoa: o id do catálogo, quando acaba (ms de mundo), quantas vezes empilhou e quem causou (id do NPC + 1; 0 = ninguém, porque o primeiro NPC tem id 0).</summary>
 public readonly record struct MomentInstance(string Id, long UntilMs, int Count, long Other);

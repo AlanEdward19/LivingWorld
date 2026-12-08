@@ -10,6 +10,7 @@ const RouteWalk := preload("res://Scenes/route_walk.gd")
 const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
 
 const LEG_X := 0.08
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
@@ -65,6 +66,11 @@ var _head_base := Vector3.ONE
 var _head_mult := Vector3.ONE
 var _gesture_target := Vector3.INF
 var _outfit_color: Variant = null ## cor do traje escolhido; vence a camisa do ofício
+var _cloth_base := Color("7a8b99") ## #316: a camisa sem a roupa do motor (ofício, traje do criador ou a cor da semente)
+var worn: Dictionary = {} ## #316: a peça vestida como o motor diz ({kind, color, dirt, condition}); vazia sem o catálogo de roupa
+var worn_outer: Dictionary = {} ## #361: o agasalho por cima (`outfit.outer`, mesma forma); vazio sem agasalho
+var _coat: StandardMaterial3D ## #361: material do agasalho (nasce no 1º agasalho vestido; depois só troca de cor)
+var _coat_node: MeshInstance3D ## #361: a casca do agasalho sobre o tronco (nasce no 1º agasalho; depois só liga e desliga)
 var label_text := ""
 var display_name := ""
 
@@ -90,6 +96,10 @@ var _ring: MeshInstance3D
 var _aura: MeshInstance3D
 var _shirt: StandardMaterial3D
 var use_pose := "" ## pose declarada pelo objeto em uso (vazio = pose da ação)
+var use_motion := "" ## #315: a animação do uso que o corpo do jogador faz agora (`use:<pose>` do motor); vence a pose da ação
+var lie_lift := 0.0 ## #315: quanto o corpo deitado sobe (unidades do boneco) para ficar sobre o colchão da cama do catálogo (o interior diz)
+var rest_yaw := NAN ## #315: para onde o corpo se vira quando para no lugar do uso (NAN = sem lugar)
+var _use_w := 0.0 ## #315: peso das mãos no alvo do uso (sobe ao chegar, sem estalo)
 var use_bed := false ## o interior liga: cama só dentro de casa
 var _selected := false
 var _hovered := false
@@ -171,8 +181,93 @@ func _apply_made_look() -> void:
 		_face_expression = "-"
 	if look.has("outfit"):
 		_outfit_color = OUTFIT_COLORS[clampi(int(look.outfit), 0, OUTFIT_COLORS.size() - 1)]
-		_shirt.albedo_color = _outfit_color
+		_set_cloth(_outfit_color)
 		_set_hat(hat_for(String(spec.get("hat", "none")))) # #267: o traje que o motor deu também escolhe o chapéu
+
+
+## A camisa de base (ofício, traje do criador): a roupa que o motor diz que a pessoa veste vence, e a sujeira e o desgaste pintam por cima.
+func _set_cloth(color: Color) -> void:
+	_cloth_base = color
+	_paint_shirt()
+
+
+## #316: a peça vestida (`outfit` do ocupante: {kind, name, color?, dirt, condition}; nulo sem o catálogo de roupa). Troca na hora (o fim do uso
+## "dress" muda o `kind`); a mesma peça não refaz nada (chamado a cada delta do interior, nunca por quadro). Vale para as três fontes (o ocupante, o
+## observável da rua e a ficha): sujeira e conservação em degraus de 10, como o observável manda, para as fontes concordarem e não repintar à toa.
+## #361: o agasalho (`outfit.outer`, mesma forma) é a 2ª camada: entra na mesma comparação (presença, tipo, cor, sujeira e conservação em degraus).
+func apply_outfit(outfit: Variant) -> void:
+	var next := _garment(outfit)
+	var outer := _garment(outfit.get("outer")) if outfit is Dictionary else {}
+	if next == worn and outer == worn_outer:
+		return
+	var coat_changed := outer != worn_outer
+	worn = next
+	worn_outer = outer
+	_paint_shirt()
+	if coat_changed:
+		_sync_coat()
+	if _hat != null:
+		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
+
+
+## Uma peça do motor como a figura a guarda (sujeira e conservação em degraus de 10); vazia se não há peça.
+static func _garment(piece: Variant) -> Dictionary:
+	if not piece is Dictionary:
+		return {}
+	return {"kind": String(piece.get("kind", "")), "color": piece.get("color") if piece.get("color") is String else "",
+		"dirt": Look.outfit_step(piece.get("dirt", 0)), "condition": Look.outfit_step(piece.get("condition", 100))}
+
+
+func _paint_shirt() -> void:
+	if _shirt == null:
+		return
+	var color: Color = _cloth_base if worn.is_empty() else Look.garment_color(worn, _cloth_base)
+	var dirt := int(worn.get("dirt", 0))
+	var condition := int(worn.get("condition", 100))
+	_shirt.albedo_color = Look.worn_cloth(color, dirt, condition)
+	_shirt.roughness = Look.worn_roughness(dirt, condition)
+	if _belly != null:
+		_belly.material_override = Props.material(_outer_cloth())
+
+
+## #361: o agasalho por cima. Com ele: a casca sobre o tronco (mais comprida que a camisa) e as mangas compridas na cor do agasalho, suja e
+## gasta como a camisa; longe (só tronco e cabeça) o próprio tronco veste a cor do agasalho em vez de mais uma malha. Sem ele a casca fica
+## escondida e nada muda do de sempre. Malha e material nascem no 1º agasalho; depois só liga, desliga e troca a cor (nada por quadro).
+func _sync_coat() -> void:
+	if _torso == null:
+		return
+	var on := not worn_outer.is_empty()
+	if on:
+		if _coat == null:
+			_coat = _mat(Look.WEAR_COLORS.cold)
+			_coat.cull_mode = BaseMaterial3D.CULL_DISABLED # casca aberta na barra e na gola: o avesso não some
+		var dirt := int(worn_outer.get("dirt", 0))
+		var condition := int(worn_outer.get("condition", 100))
+		_coat.albedo_color = Look.worn_cloth(Look.garment_color(worn_outer, Look.WEAR_COLORS.cold), dirt, condition)
+		_coat.roughness = Look.worn_roughness(dirt, condition)
+	var shell := on and not far_lod
+	if shell and _coat_node == null:
+		_coat_node = _part(_torso, NpcMesh.coat(), _coat, Vector3.ZERO)
+		_coat_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # a sombra do tronco já dá a silhueta: sombra sem custo a mais
+	if _coat_node != null:
+		_coat_node.visible = shell
+	_torso.material_override = _coat if on and far_lod else _shirt
+	var sleeve := sleeve_material()
+	for arm in _arms:
+		arm.get_child(0).material_override = sleeve
+	if _belly != null:
+		_belly.material_override = Props.material(_outer_cloth())
+	if _rig != null:
+		_rig.dress_sleeves(self)
+
+
+## #361: a manga é da camada de fora: o agasalho, se vestido; senão a camisa.
+func sleeve_material() -> StandardMaterial3D:
+	return _coat if not worn_outer.is_empty() and _coat != null else _shirt
+
+
+func _outer_cloth() -> Color:
+	return sleeve_material().albedo_color
 
 
 func _apply_head_scale() -> void:
@@ -215,6 +310,7 @@ func _build() -> void:
 	rng.seed = npc_id * 7919 + 17
 	var hue := rng.randf()
 	_shirt = _mat(Color.from_hsv(hue, 0.55, 0.8))
+	_cloth_base = _shirt.albedo_color
 	_pants_color = Color.from_hsv(snappedf(fmod(hue + 0.5, 1.0), 0.1), 0.35, 0.4)
 	var pants := _shared_mat(_pants_color)
 	_skin_color = SKIN_TONES[rng.randi() % SKIN_TONES.size()]
@@ -239,6 +335,8 @@ func _build() -> void:
 		_legs.append(_limb(self, Vector3(side * 0.08, 0.36, 0), NpcMesh.limb(0.36, 0.066, 0.05), pants, 0.36))
 
 	apply_look(look)
+	if not worn_outer.is_empty(): # #361: o agasalho chegou antes do corpo
+		_sync_coat()
 
 	var body := StaticBody3D.new()
 	body.set_meta("npc_id", npc_id)
@@ -429,7 +527,7 @@ func _text(at: Vector3, size: int, color: Color) -> Label3D:
 func apply_model(catalog, profession: int, age_years: float) -> void:
 	var by_profession: Dictionary = catalog.profession_model(profession)
 	if by_profession.has("shirt"):
-		_shirt.albedo_color = _outfit_color if _outfit_color != null else Color(String(by_profession.shirt))
+		_set_cloth(_outfit_color if _outfit_color != null else Color(String(by_profession.shirt)))
 	_set_hat(String(by_profession.get("hat", "none")))
 	var by_age: Dictionary = catalog.age_model(age_years)
 	scale = Vector3.ONE * float(by_age.get("scale", 1.0))
@@ -461,6 +559,7 @@ func _set_hat(kind: String) -> void:
 		mesh.bottom_radius = 0.15
 		mesh.height = 0.1
 	_hat = _part(_head, mesh, _shared_mat(Color("6b4a2b") if kind == "straw" else Color("3b3f46")), Vector3(0, 0.16, 0))
+	_hat.visible = String(worn.get("kind", "")) != "sleep"
 
 
 ## Corpo pelo estado (ADR-0047 etapa 3): escala por altura e idade, roupa e chapéu do ofício, cabelo pelo sexo, barriga de
@@ -475,12 +574,14 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	if spec.is_empty():
 		return
 	scale = Vector3.ONE * float(spec.scale)
-	_shirt.albedo_color = _outfit_color if _outfit_color != null else spec.cloth
+	_set_cloth(_outfit_color if _outfit_color != null else spec.cloth)
 	if before.get("hat", "") != spec.hat:
 		if _hat != null:
 			_hat.free()
 			_hat = null
 		_hat = Props.hat(_head, hat_for(String(spec.hat)))
+		if _hat != null:
+			_hat.visible = String(worn.get("kind", "")) != "sleep"
 	_apply_style()
 	var skin := _skin_color * Look.SICK_SKIN if bool(spec.ill) else _skin_color
 	_skin_mesh.material_override = _shared_mat(skin)
@@ -489,8 +590,8 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	_set_tool_kind("hammer" if site_work else String(spec.tool))
 	if float(spec.belly) > 0.0:
 		if _belly == null:
-			_belly = Props.belly(_body, spec.cloth)
-		_belly.material_override = Props.material(spec.cloth)
+			_belly = Props.belly(_body, _outer_cloth())
+		_belly.material_override = Props.material(_outer_cloth()) # #361: a barriga da grávida sob o agasalho é do agasalho
 		_belly.scale = Vector3.ONE * (0.55 + 0.75 * float(spec.belly))
 		_belly.visible = true
 	elif _belly != null:
@@ -586,10 +687,33 @@ func _refresh_face() -> void:
 func set_action(new_action: int, labels, p_use_pose: String = "") -> void:
 	action = new_action
 	use_pose = p_use_pose
-	pose = Anim.pose_for(new_action, p_use_pose)
+	pose = p_use_pose if UseMotion.has(p_use_pose) else Anim.pose_for(new_action, p_use_pose) # #315: a pose de cada uso da casa
 	label_text = labels.label_for(new_action) if labels != null else ""
 	_refresh_label()
 	_sync_props()
+
+
+## #315: a animação do uso em curso do corpo do jogador ("" solta; vale por cima da pose da ação enquanto o motor diz que dura).
+func set_use_motion(name: String) -> void:
+	var next := name if UseMotion.has(name) else ""
+	if next == use_motion:
+		return
+	use_motion = next
+	_sync_props()
+
+
+## A pose que o corpo desenha parado: a do uso do jogador, senão a da ação (ou a do objeto em uso).
+func base_pose() -> String:
+	return use_motion if use_motion != "" else pose
+
+
+## #315: chega ao lugar do uso andando (em `seconds`), em vez de aparecer nele; ao parar vira para `rest_yaw`.
+func glide_to(target: Vector3, seconds: float) -> void:
+	walk = null
+	_from = position
+	_to = target
+	_t = 0.0
+	_duration = maxf(seconds, 0.05)
 
 
 ## Longe da câmera os NPCs são só tronco e cabeça (sem braços, pernas nem sombra): 500 NPCs fluidos.
@@ -603,6 +727,8 @@ func set_far(value: bool) -> void:
 		limb.visible = not value
 	for part in _shadow_parts:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not worn_outer.is_empty():
+		_sync_coat() # #361: longe a casca some e o tronco veste a cor do agasalho
 	if value:
 		_reset_pose()
 
@@ -689,8 +815,9 @@ func _sync_props() -> void:
 		_get_aura().visible = pose == "power"
 	if pose == "socialize" or _bubble != null:
 		_get_bubble().visible = pose == "socialize"
-	if pose == "sleep" or _zzz != null:
-		_get_zzz().visible = pose == "sleep"
+	var asleep := pose == "sleep" or UseMotion.asleep(base_pose()) # #315: o cochilo sentado também
+	if asleep or _zzz != null:
+		_get_zzz().visible = asleep
 
 
 func enable_bed(enabled: bool) -> void:
@@ -1295,9 +1422,12 @@ func _animate(dt: float) -> void:
 	var rig_on: bool = _rig != null and _rig.active
 	var phase := _clock * 7.0 + float(npc_id)
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
-	var moving := is_moving() and pose != "sleep" and not lying
-	var effective := "walk" if moving else ("sleep" if lying else pose)
-	if not is_moving() and face_point != Vector3.INF and effective != "sleep":
+	var still := base_pose()
+	var moving := is_moving() and still != "sleep" and not lying
+	var effective := "walk" if moving else ("sleep" if lying else still)
+	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
+		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
+	elif not is_moving() and face_point != Vector3.INF and effective != "sleep":
 		var to := face_point - position
 		if to.length() > 0.2:
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.25)
@@ -1309,8 +1439,11 @@ func _animate(dt: float) -> void:
 				_blend_from.append([node.rotation, node.position])
 			_blend = 0.0
 		_last_effective = key
+		_use_w = 0.0
 	_reset_pose()
-	match key: # com rig a caminhada é uma camada (abaixo), não uma pose
+	var own := UseMotion.drawn_here(key) # #315: o uso da casa desenha o corpo inteiro por cima da respiração parada
+	_use_w = BodyPose.approach(_use_w, 1.0 if own else 0.0, UseMotion.BLEND_RATE, maxf(dt, 0.0))
+	match "" if own else key: # com rig a caminhada é uma camada (abaixo), não uma pose
 		"walk":
 			var swing := sin(phase * 1.3)
 			_legs[0].rotation.x = swing * 0.7
@@ -1321,10 +1454,10 @@ func _animate(dt: float) -> void:
 			_body.rotation.x = 0.08
 		"sleep":
 			_body.rotation.x = -PI / 2.0
-			_body.position = Vector3(0, 0.27, LYING_SHIFT - 0.28)
+			_body.position = Vector3(0, 0.27 + lie_lift, LYING_SHIFT - 0.28)
 			_head.rotation.x = 0.2
 			for i in _legs.size(): # deitadas junto ao quadril do corpo, em vez de em pé no chão
-				_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), 0.27, LYING_SHIFT - 0.64)
+				_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), 0.27 + lie_lift, LYING_SHIFT - 0.64)
 				_legs[i].rotation.x = -PI / 2.0
 			var zzz := _get_zzz()
 			zzz.position = Vector3(0.1 + sin(_clock) * 0.05, 0.9 + fmod(_clock * 0.3, 0.6), 0)
@@ -1378,7 +1511,10 @@ func _animate(dt: float) -> void:
 			_head.rotation.y = sin(phase * 0.15) * 0.4
 			_arms[0].rotation.x = sin(phase * 0.4) * 0.05
 			_arms[1].rotation.x = -sin(phase * 0.4) * 0.05
-	_apply_posture(effective)
+	if own:
+		UseMotion.apply(self, key, rig_on, _use_w)
+	if not UseMotion.lying(effective):
+		_apply_posture(effective)
 	var breath := sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
 	if rig_on:
@@ -1425,8 +1561,8 @@ func _animate(dt: float) -> void:
 		for i in nodes.size():
 			nodes[i].rotation = Vector3(_blend_from[i][0]).lerp(nodes[i].rotation, w)
 			nodes[i].position = Vector3(_blend_from[i][1]).lerp(nodes[i].position, w)
-	_blink_eyes(effective == "sleep")
+	_blink_eyes(effective == "sleep" or UseMotion.eyes_closed(effective)) # #320: o desmaiado também (sem o "z")
 	if rig_on:
-		_rig.finalize(self, effective == "sleep")
+		_rig.finalize(self, effective == "sleep" or UseMotion.lying(effective))
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5

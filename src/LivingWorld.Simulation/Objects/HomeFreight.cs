@@ -306,6 +306,7 @@ public static class HomeFreight
         long estimate = (long)(Cheb(carCell, target) * 1.6 * world.Players.CellM / car.Mps * 1000) + 8000;
         npc.SetBodyTask(new BodyTask(DriveAction, now, now + estimate) { Building = building.Id.Value, CellX = target.X, CellY = target.Y, LastMs = now });
         ctx?.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|f");
+        if (ctx is not null) Noise.Outside(world, ctx, building, carCell, npc.Id.Value, Noise.EventCar, now); // #283: o motor do carro na frente da casa
         return HomeCommands.Ok(0, 0, to == "shop" ? "A caminho da loja" : "A caminho de casa");
     }
 
@@ -320,7 +321,7 @@ public static class HomeFreight
         {
             npc.SetFine(new FinePose(fineTarget.X, fineTarget.Y, 0, 0, now));
             npc.MoveTo(target, world.CurrentDate.TotalHours);
-            Park(world, npc, building, target);
+            Park(world, ctx, npc, building, target);
             return;
         }
 
@@ -331,7 +332,7 @@ public static class HomeFreight
         if (moved.Arrived)
         {
             npc.SetFine(moved.Pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
-            Park(world, npc, building, target);
+            Park(world, ctx, npc, building, target);
             return;
         }
 
@@ -339,7 +340,7 @@ public static class HomeFreight
         if (moved.Blocked && now - task.StartedAtMs > GiveUpMs)
         {
             npc.SetFine(moved.Pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
-            Park(world, npc, building, PlayerGround.PoseOf(world, npc));
+            Park(world, ctx, npc, building, PlayerGround.PoseOf(world, npc));
             return;
         }
 
@@ -347,9 +348,10 @@ public static class HomeFreight
         ctx.ScheduleEventAtMs(now + Math.Max(1, world.TickDeltaMs), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|f");
     }
 
-    private static void Park(WorldState world, Npc npc, Building building, CellCoord at)
+    private static void Park(WorldState world, TickContext ctx, Npc npc, Building building, CellCoord at)
     {
         npc.SetBodyTask(null);
+        Noise.Outside(world, ctx, building, at, npc.Id.Value, Noise.EventCar, world.CurrentDate.TotalMilliseconds); // #283: o carro que estaciona (longe de casa, a distância apaga)
         var edit = building.Edit ??= new HomeEdit();
         edit.Car = FrontOf(world, building)?.Park == at ? null : new CarSpot(at.X, at.Y);
         Touched(world, building);

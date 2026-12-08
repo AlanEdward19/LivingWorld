@@ -17,6 +17,16 @@ public static class SandboxFixtures
         JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!.AsObject();
 
     /// <summary>#264: o período também traz a loja de móveis (2º local) e o marceneiro (3ª família); os testes do mercado do bairro (#258) querem só o casal, o mercado e o comerciante.</summary>
+    /// <summary>#295: o plano do dia do catálogo sem as sessões de passatempo (<c>sessionMin</c>, <c>sessionWeight</c>): o controle de quem mede o lazer picado de antes, e o teste que mede outra coisa (o costume da visita no escuro) sem a TV no meio.</summary>
+    public static JsonObject WithoutPastimeSessions(JsonObject root)
+    {
+        var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+        plan["pastimes"]!.AsObject().Remove("sessionWeight");
+        foreach (var item in plan["pastimes"]!["items"]!.AsArray()) item!.AsObject().Remove("sessionMin");
+        root["DayPlan"] = plan;
+        return root;
+    }
+
     public static JsonObject WithoutFurnitureShop(JsonObject root)
     {
         var workplaces = root["Workplaces"]!.AsArray();
@@ -27,7 +37,7 @@ public static class SandboxFixtures
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena" or "Seu Tomás").ToList()) starts.Remove(start); // #285: o marceneiro saiu junto com a loja
         var extends = root["CatalogExtends"]!.AsArray();
         foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
-        return root;
+        return DropOrphanTenancies(root); // #263: o aluguel da Helena sai com ela
     }
 
     /// <summary>#272: o período traz também os três vizinhos (Helena, Marcos e Dona Lúcia, as famílias 4 e 5). Os testes de emprego, contas e dinheiro do casal, do comerciante e do marceneiro (#263, #264) querem o mundo de antes da
@@ -38,7 +48,7 @@ public static class SandboxFixtures
         while (households.Count > 3) households.RemoveAt(households.Count - 1);
         var starts = root["CareerStart"]!.AsArray();
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena").ToList()) starts.Remove(start);
-        return root;
+        return DropOrphanTenancies(root);
     }
 
     /// <summary>#272: tira do <c>CareerStart</c> quem não mora mais nas famílias autoradas (os testes que cortam famílias por posição não precisam saber quem tinha emprego).</summary>
@@ -47,6 +57,25 @@ public static class SandboxFixtures
         if (root["CareerStart"] is not JsonArray starts) return root;
         var names = root["AuthoredHouseholds"]!.AsArray().SelectMany(h => h!["Members"]!.AsArray()).Select(m => m!["Name"]!.ToString()).ToHashSet();
         foreach (var start in starts.Where(n => !names.Contains(n!["Member"]!.ToString())).ToList()) starts.Remove(start);
+        return DropOrphanTenancies(root);
+    }
+
+    /// <summary>#263: tira do <c>Tenancies</c> o aluguel de quem não mora mais nas famílias autoradas (inquilino ou locador).</summary>
+    public static JsonObject DropOrphanTenancies(JsonObject root)
+    {
+        if (root["Tenancies"] is not JsonArray rents) return root;
+        var names = root["AuthoredHouseholds"]!.AsArray().SelectMany(h => h!["Members"]!.AsArray()).Select(m => m!["Name"]!.ToString()).ToHashSet();
+        foreach (var rent in rents.Where(n => !names.Contains(n!["Tenant"]!.ToString()) || !names.Contains(n!["Landlord"]!.ToString())).ToList()) rents.Remove(rent);
+        return root;
+    }
+
+    /// <summary>#316: o sandbox sem a roupa como estado: sem o catálogo <c>clothes</c> e sem o guarda-roupa e a máquina de lavar na mobília de partida (os testes que remontam o <c>CatalogExtends</c> sem ele).</summary>
+    public static JsonObject WithoutClothes(JsonObject root)
+    {
+        var extends = root["CatalogExtends"]!.AsArray();
+        foreach (var node in extends.Where(n => n!.ToString() == "clothes").ToList()) extends.Remove(node);
+        var furnished = root["Furnishings"]!["-1"]!.AsArray();
+        foreach (var node in furnished.Where(n => n!.ToString() is "wardrobe" or "washer").ToList()) furnished.Remove(node);
         return root;
     }
 
@@ -57,10 +86,12 @@ public static class SandboxFixtures
         root["MarketLocationTypeIds"] = new JsonArray();
         root.Remove("CareerStart"); // #263: o emprego do Rafael mora num empregador que o casal sozinho não tem
         root["CatalogExtends"] = new JsonArray("home-life", "social", "moods"); // sem carreiras nem contas (#263): os testes de vida em casa não as querem; o humor (#262) fica
+        WithoutClothes(root); // #316: nem a roupa
+        root["InitialPantryPerMember"] = 400; // #298: sem mercado o casal não tem onde comprar; a despensa longa de antes (a casa sozinha vive dela)
         var furnished = root["Furnishings"]!["-1"]!.AsArray();
         foreach (var node in furnished.Where(n => n!.ToString() == "newspaper").ToList()) furnished.Remove(node);
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
-        return root;
+        return DropOrphanTenancies(root); // #263: sem os vizinhos, sem o aluguel deles
     }
 }

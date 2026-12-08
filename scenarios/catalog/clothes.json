@@ -1,0 +1,101 @@
+{
+  "objectsFormat": 1,
+  "Objects": [
+    {
+      "id": "wardrobe",
+      "name": "Guarda-roupa",
+      "category": "furniture",
+      "variationSeed": 0,
+      "shape": [
+        { "shape": "box", "size": [0.733, 1.4, 0.4], "offset": [0, 0.7, 0], "color": "7a5a3a" }
+      ],
+      "usePoints": [],
+      "rooms": ["quarto"],
+      "uses": [
+        { "id": "dress", "name": "Trocar de roupa", "durationMin": 4, "effects": [], "pose": "dress", "poseFallback": "idle", "slot": [0, 0.55], "facing": 180 },
+        { "id": "coat", "rare": "comando do jogador: quem decide sozinho põe o agasalho na porta e o pendura em casa (Wardrobe.Door/AtHome), sem o uso", "name": "Pôr ou tirar o agasalho", "durationMin": 1, "effects": [], "pose": "dress", "poseFallback": "idle", "slot": [0, 0.55], "facing": 180 }
+      ],
+      "footprint": [1, 1],
+      "model": { "kind": "wardrobe", "sizeM": [1.1, 0.55, 1.95], "align": "back", "style": { "wood": "7a5a3a", "metal": "c9ccd1" } }
+    },
+    {
+      "id": "washer",
+      "name": "Máquina de lavar",
+      "category": "appliance",
+      "variationSeed": 0,
+      "shape": [
+        { "shape": "box", "size": [0.433, 0.6, 0.433], "offset": [0, 0.3, 0], "color": "eef0f2" }
+      ],
+      "usePoints": [],
+      "rooms": ["cozinha", "banheiro"],
+      "uses": [
+        { "id": "laundry", "name": "Lavar roupa na máquina", "durationMin": 15, "effects": [],"pose": "wash", "poseFallback": "work", "slot": [0, 0.55], "facing": 180 }
+      ],
+      "footprint": [1, 1],
+      "model": { "kind": "washer", "sizeM": [0.6, 0.6, 0.85], "align": "back", "style": { "metal": "eef0f2", "accent": "9aa3ad" } }
+    }
+  ],
+  "BillUses": { "agua": ["laundry"], "luz": ["laundry"] },
+  "Home": {
+    "fragment": true,
+    "categories": [{ "id": "service", "name": "Serviço" }],
+    "items": [
+      { "object": "washer", "category": "service", "price": 90, "beauty": 0, "resource": 48, "rooms": ["cozinha", "banheiro"] },
+      { "object": "wardrobe", "category": "bed", "price": 45, "beauty": 1, "resource": 49, "rooms": ["quarto"], "craft": { "hours": 10, "materials": { "40": 4 } } }
+    ],
+    "haul": { "heft": { "washer": { "kg": 65, "liters": 360 }, "wardrobe": { "kg": 60, "liters": 900 } } }
+  },
+  "DayPlan": {
+    "fragment": true,
+    "goals": {
+      "items": [
+        {"id": "washer", "buy": "washer", "save": true, "chance": 35, "traits": {"conscientiousness": 0.3}, "reason": "lavar tudo à mão cansa e a roupa suja não para de juntar",
+         "when": [{"kind": "owns", "id": "washer", "max": 0}, {"kind": "laundry", "min": 8}]}
+      ]
+    }
+  },
+  "Clothes": {
+    "kinds": [
+      { "id": "home", "name": "Roupa de casa", "cleanHours": 14, "keep": 3, "color": "7fa7c9" },
+      { "id": "work", "name": "Roupa de trabalho", "cleanHours": 9, "keep": 4, "color": "3d4f6b" },
+      { "id": "uniform", "name": "Uniforme", "cleanHours": 9, "keep": 3, "color": "2f4a3a", "issued": true },
+      { "id": "out", "name": "Roupa de sair", "cleanHours": 6, "keep": 2, "color": "b5523f" },
+      { "id": "sleep", "name": "Pijama", "cleanHours": 20, "keep": 2, "color": "c9b8e0" },
+      { "id": "cold", "name": "Agasalho", "cleanHours": 60, "keep": 1, "color": "8a6a43", "warmthC": 8, "outer": true }
+    ],
+    "dressUse": "dress",
+    "overUse": "coat",
+    "layers": { "lookAheadHours": 3 },
+    "moments": {
+      "home": "home", "sleep": "sleep", "work": "work", "out": "out", "shiftLeadMin": 75,
+      "careers": { "vigia": "uniform" },
+      "cold": "cold", "coldBelowC": 15, "coldMarginC": 2, "indoorC": 5,
+      "freshAfter": ["shower", "bath"]
+    },
+    "laundry": { "loads": { "laundry": 12, "handwash": 5 }, "dryHours": 6, "rainFactor": 2, "wearPerWash": 7, "outerOnDress": ["sleep"] },
+    "effects": { "hygieneNeed": "hygiene", "dirtyHygieneFactor": 1.4, "dirtyBond": -1.5, "shabbyBond": -0.5, "dirtyInterview": 0.3, "shabbyInterview": 0.15, "shabbyBelow": 25 },
+    "shop": {
+      "locationType": 1, "resource": 47, "price": 35, "minAgeYears": 16, "reserve": 40,
+      "store": { "stayMin": 20, "slackMin": 30, "walkMin": 10 },
+      "online": { "chance": 0.4, "fee": 6, "deliveryHours": 24 }
+    },
+    "fallback": {
+      "work": ["out", "home"], "uniform": ["work", "out"], "out": ["work", "home"],
+      "home": ["out", "work"], "sleep": ["home"], "cold": ["home"]
+    },
+    "hamperAt": 0.6, "outerWashAt": 0.9, "outerWashAnywayAt": 1, "wornOutBelow": 15, "startCondition": [30, 100], "adultAgeYears": 16, "outgrowYears": 1, "retryMin": 5,
+    "texts": {
+      "bought": "{who} comprou {item} na loja do bairro: a peça velha gastou.",
+      "boughtFor": "{who} comprou {item} para {whom} na loja do bairro.",
+      "wornOut": "{item} de {who} gastou de vez na lavagem.",
+      "outgrown": "As roupas de {who} não servem mais.",
+      "issued": "{who} recebeu {item} do trabalho.",
+      "hurried": "{who} se trocou às pressas para o trabalho.",
+      "ordered": "{who} encomendou {item} pela internet: chega amanhã.",
+      "orderedFor": "{who} encomendou {item} para {whom} pela internet.",
+      "delivered": "Chegou a encomenda de {who}: {item}.",
+      "goShop": "{who} foi à loja do bairro comprar roupa.",
+      "noBuy": "{who} foi à loja, mas voltou sem a roupa (sem estoque ou sem dinheiro)."
+    }
+  }
+}

@@ -45,15 +45,45 @@ internal static class RestedWake
         return wake.DozeInDark && HomeTending.NextSunriseMs(world, atMs) is { } sunrise && sunrise < usual ? sunrise : usual; // o nascer do sol (a luz do motor) também acorda: sem polling, o fim da cama é o mais cedo dos dois
     }
 
+    /// <summary>#361: a pessoa está de pé numa madrugada (<c>wake.night</c>): em casa, no escuro, já deitou esta noite (o último deitar leva ao mesmo acordar esperado de agora) e a hora de levantar dela
+    /// (<see cref="OwnWakeMs"/>: o acordar esperado ou o compromisso) ainda não chegou, e ela vai dormitar ou voltar à cama (<see cref="StaysInBed"/> ou o sono abaixo de <c>reBedBelow</c>). O dia não começou:
+    /// nem café da manhã nem troca de roupa; só o lanche ou o copo d'água se a necessidade aperta (<see cref="NightLine"/>). Falso sem o bloco <c>night</c>.</summary>
+    public static bool NightWake(WorldState world, Npc npc, long nowMs)
+    {
+        if (Rules(world) is not { Night: not null } wake || npc.CurrentAction == ActionType.Sleep) return false;
+        if (world.Careers?.RhythmOf(npc.Id.Value) is not { SleptMs: > 0 } pr || pr.SleptMs > nowMs) return false;
+        if (wake.DozeInDark && !HomeTending.IsDarkAt(world, nowMs) || !CriticalNeeds.AtHomeNow(world, npc)) return false;
+        if (OwnWakeMs(world, npc, nowMs, wake) is not { } usual || usual <= nowMs) return false; // a hora dela passou (ou o turno pede): o dia começou
+        if (Rhythm.WakeTargetMs(world, npc, pr.SleptMs) != Rhythm.WakeTargetMs(world, npc, nowMs)) return false; // ainda não deitou esta noite: a noite antes da cama é do dia
+        return StaysInBed(world, npc, nowMs) || (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < wake.ReBedBelow;
+    }
+
+    /// <summary>#361: na madrugada (<see cref="NightWake"/>), a linha abaixo da qual a necessidade é atendida (o lanche, o copo d'água) e o uso mais longo aceito; nulo se a necessidade não é da madrugada (espera o dia).</summary>
+    public static (double Line, int MaxMin)? NightLine(WorldState world, string need) =>
+        Rules(world)?.Night is { } night && night.Lines.TryGetValue(need, out var line) ? (line, night.MaxMin) : null;
+
     /// <summary>Quem está acordada, no escuro e perto da hora de levantar fica na cama em vez de começar o dia: a rotina de sono vale mesmo com o sono cheio.</summary>
     public static bool StaysInBed(WorldState world, Npc npc, long nowMs) =>
         Rules(world) is { } any && LiesBackDown(world, npc, nowMs, any) || Rules(world) is { } rules && (!rules.DozeInDark || HomeTending.IsDarkAt(world, nowMs)) && CriticalNeeds.AtHomeNow(world, npc) && // a conta barata primeiro: de dia, ou fora de casa, ninguém dormita
         DozeUntilMs(world, npc, nowMs) > 0 && !(npc.Spouse is { } mate && world.FindNpc(mate) is { IsAlive: true } other && other.CurrentAction != ActionType.Sleep && other.Household == npc.Household && CriticalNeeds.AtHomeNow(world, other) && MateJustGotUp(world, other, nowMs)); // o cônjuge que acabou de se levantar em casa: ela também se levanta (quem está de pé há horas, o vigia na folga, não é um acordar)
 
-    /// <summary>#281 (17d): o sono foi interrompido pelo barulho há pouco (<c>backToBedMin</c>), a pessoa ainda está cansada (abaixo de <c>reBedBelow</c>) e está em casa: deita de novo, de dia ou de noite. Quem acordou descansado se levanta.</summary>
+    /// <summary>#281 (17d): o sono foi interrompido pelo barulho há pouco (<c>backToBedMin</c>), a pessoa ainda está cansada (abaixo de <c>reBedBelow</c>) e está em casa: deita de novo, de dia ou de noite. Quem acordou descansado se levanta.
+    /// #284: só antes da hora de levantar dela (<see cref="OwnWakeMs"/>): a volta à cama acaba nessa hora (<see cref="BackToBedUntilMs"/>) e, passada ela, a pessoa começa o dia em vez de deitar de novo.</summary>
     private static bool LiesBackDown(WorldState world, Npc npc, long nowMs, PlanWake wake) =>
         npc.CurrentAction != ActionType.Sleep && world.Careers?.RhythmOf(npc.Id.Value) is { InterruptedMs: > 0 } pr && nowMs - pr.InterruptedMs <= wake.BackToBedMin * 60_000L
-        && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < wake.ReBedBelow && CriticalNeeds.AtHomeNow(world, npc);
+        && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < wake.ReBedBelow && CriticalNeeds.AtHomeNow(world, npc)
+        && (OwnWakeMs(world, npc, pr.InterruptedMs, wake) is not { } usual || usual <= pr.InterruptedMs || nowMs < usual);
+
+    /// <summary>#284: o sono de quem voltou à cama depois do barulho (deitou até <c>backToBedMin</c> depois de ser acordada) termina na hora de levantar dela (<see cref="OwnWakeMs"/>: o compromisso ou o acordar esperado), descansada ou não:
+    /// quem acorda dez minutos antes da hora com sono 85 cochila até a hora, não dorme 1,7 h além dela. 0 se não é o caso (ou a hora já passou ao deitar).</summary>
+    public static long BackToBedUntilMs(WorldState world, Npc npc)
+    {
+        if (Rules(world) is not { } wake || npc.SleepRecoverPerHour <= 0 || npc.CurrentAction != ActionType.Sleep || npc.SleepNeed.DecayRatePerHour >= 0) return 0;
+        if (world.Careers?.RhythmOf(npc.Id.Value) is not { InterruptedMs: > 0 } pr) return 0;
+        long lay = npc.SleepNeed.MsOfLastEvent;
+        if (lay < pr.InterruptedMs || lay - pr.InterruptedMs > wake.BackToBedMin * 60_000L) return 0;
+        return OwnWakeMs(world, npc, lay, wake) is { } usual && usual > lay ? usual : 0;
+    }
 
     /// <summary>O cônjuge começou o dia dele há menos que <c>mateUpWithinMin</c> (o acordar real dele, <see cref="Rhythm.AnchorMs"/>): quem se levantou agora puxa o outro; quem já está de pé há muito tempo (a noite dele é o dia) não.</summary>
     private static bool MateJustGotUp(WorldState world, Npc mate, long nowMs) =>

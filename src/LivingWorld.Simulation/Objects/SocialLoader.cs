@@ -152,9 +152,13 @@ public static class SocialLoader
             }
         }
 
+        int hostCheck = (int)Opt(o["hostCheckMin"], 0);
+        if (hostCheck is < 0 or > 60) return Result<VisitRules>.Fail($"{at}.hostCheckMin: de 0 a 60 (a cada quantos minutos da estada a visita vê se quem a recebeu ainda está em casa e acordado; 0 desliga)");
+        int slack = (int)Opt(o["slackMin"], 0);
+        if (slack is < 0 or > 240) return Result<VisitRules>.Fail($"{at}.slackMin: de 0 a 240 (a folga, em minutos, que a visita inteira deixa antes do turno de quem vai e de quem recebe)");
         return Result<VisitRules>.Ok(new VisitRules(need, Opt(o["needBelow"], 75), Opt(o["minMood"], 0), Math.Max(0, (int)Opt(o["cooldownHours"], 20)),
             Math.Clamp(Opt(o["maxDistanceM"], 45), 1, 500), Math.Clamp(Opt(o["answerReachM"], 12), 1, 100), Math.Clamp((int)Opt(o["ringWaitMin"], 4), 1, 60), Math.Clamp((int)Opt(o["answerSec"], 12), 1, 600),
-            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry, o["partnerAnswers"] is JsonValue pa && pa.TryGetValue(out bool partner) && partner, cannot, visitCustom));
+            Math.Clamp((int)Opt(o["stayMin"], 40), 1, 600), stay, want.Value!, welcome.Value!, effects[0], effects[1], effects[2], effects[3], texts, dismissed, retry, o["partnerAnswers"] is JsonValue pa && pa.TryGetValue(out bool partner) && partner, cannot, visitCustom, hostCheck, slack));
     }
 
     private static Result<SocialRules> ParseRules(JsonNode? node, Func<string, bool> knownNeed)
@@ -208,7 +212,19 @@ public static class SocialLoader
             if (!Text(j["use"], out var use) || !Text(j["partnerUse"], out var partnerUse)) return Result<SocialInteractionDef>.Fail($"{at}.joint: {{use, partnerUse}}");
             foreach (var u in new[] { use, partnerUse })
                 if (!objects.Any(d => d.Uses?.Any(x => x.Id == u) == true)) return Result<SocialInteractionDef>.Fail($"{at}.joint: nenhum objeto tem o uso '{u}'");
-            joint = new SocialJoint(use, partnerUse);
+            List<string>? joins = null; // #300: os passatempos de que o convidado levanta para a atividade
+            if (j["joins"] is not null)
+            {
+                if (j["joins"] is not JsonArray ja || ja.Count == 0) return Result<SocialInteractionDef>.Fail($"{at}.joint.joins: lista de usos");
+                joins = [];
+                foreach (var n in ja)
+                {
+                    if (!Text(n, out var u) || u.Length == 0) return Result<SocialInteractionDef>.Fail($"{at}.joint.joins: lista de ids de uso");
+                    if (objects.Any(d => d.Uses?.Any(x => x.Id == u) == true)) joins.Add(u); // o uso de um móvel que o catálogo não tem (cenário enxuto, sem a estante) não alcança ninguém
+                }
+            }
+
+            joint = new SocialJoint(use, partnerUse, joins);
         }
         else if (o["joint"] is not null) return Result<SocialInteractionDef>.Fail($"{at}.joint: precisa ser um objeto");
 

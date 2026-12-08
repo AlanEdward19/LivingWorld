@@ -17,7 +17,7 @@ public static class LlmContextAssembler
     public static LlmContext Assemble(
         WorldState world, Npc npc, ConversationSession session, string playerUtterance,
         IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions,
-        LlmRules? llmRules = null, int recallCount = 5, long? tick = null)
+        LlmRules? llmRules = null, int recallCount = 5, long? tick = null, IReadOnlyList<DialogueLine>? transcript = null)
     {
         var beliefFacts = NpcBeliefQuery.BeliefsOf(world, npc.Id);
         string summary = $"{npc.Name}, {npc.Profession}, {npc.City}";
@@ -35,7 +35,8 @@ public static class LlmContextAssembler
             AllowedActions: allowedActions,
             SessionId: session.SessionId,
             SessionOpenedAtTick: session.OpenedAtTick,
-            State: StateOf(world, npc, tick ?? session.OpenedAtTick));
+            State: StateOf(world, npc, tick ?? session.OpenedAtTick),
+            Transcript: transcript);
     }
 
     /// <summary>Necessidade mais apertada a partir da qual o NPC "fala disso" (satisfação ≤ 35 de 100).</summary>
@@ -64,10 +65,55 @@ public static class LlmContextAssembler
         }
 
         var p = npc.Personality;
+        var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         return new NpcDialogueState(
             npc.Health, worst.Level <= UrgentSatisfaction ? worst.Name : null,
             affection, trust, p.Agreeableness, p.Extroversion, p.Altruism,
-            SpeakerRelation(world, npc), world.CurrentDate.Hour, world.CurrentDate.Calendar.HoursPerDay);
+            SpeakerRelation(world, npc), world.CurrentDate.Hour, world.CurrentDate.Calendar.HoursPerDay,
+            Activity: npc.CurrentAction?.ToString(),
+            Mood: LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds)?.Name,
+            Illness: IllnessOf(world, npc),
+            HasHome: home is not null,
+            AtHome: home is not null && home.Location == npc.CurrentLocation,
+            Symptoms: SymptomsOf(world, npc, world.CurrentDate.TotalMilliseconds));
+    }
+
+    /// <summary>#320: abaixo disto o sintoma quase não se sente e não entra na fala; daqui a <see cref="StrongSymptom"/>, leve; daí a
+    /// <see cref="SevereSymptom"/>, forte; acima, muito forte (escala 0–100 do catálogo de sintomas).</summary>
+    private const int FeltSymptom = 10, StrongSymptom = 35, SevereSymptom = 70;
+
+    /// <summary>#320: os sintomas que o NPC sente, em palavras (nome do catálogo + intensidade sem número), e "acabou de desmaiar"
+    /// enquanto dura o episódio que o desmaio começa (o <c>after</c> do dado). Só leitura; nulo se nada.</summary>
+    internal static IReadOnlyList<string>? SymptomsOf(WorldState world, Npc npc, long ms)
+    {
+        List<string>? felt = null;
+        if (LivingWorld.Simulation.Objects.BodySymptoms.RulesOf(world) is { Faint.After: { } after }
+            && npc.Symptoms is { Episodes: var episodes } && episodes.Any(e => e.Cause == after && e.StartMs <= ms && ms < e.EndMs))
+            (felt ??= []).Add("acabou de desmaiar");
+        foreach (var reading in LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, ms) ?? [])
+        {
+            if (reading.Intensity < FeltSymptom) continue;
+            string level = reading.Intensity < StrongSymptom ? "leve" : reading.Intensity < SevereSymptom ? "forte" : "muito forte";
+            (felt ??= []).Add(reading.Name.ToLowerInvariant() + " " + level);
+        }
+
+        return felt;
+    }
+
+    /// <summary>#303: o que o NPC sente da doença em curso: de cama, doente, ou nada (antes do sintoma ele não sabe que pegou).
+    /// Nunca o nome da doença: o NPC sente, não diagnostica.</summary>
+    private static string? IllnessOf(WorldState world, Npc npc)
+    {
+        int index = world.FirstInfectionIndex(npc.Id);
+        string? felt = null;
+        for (int i = index; index >= 0 && i < world.Infections.Count && world.Infections[i].Npc == npc.Id; i++)
+        {
+            var infection = world.Infections[i];
+            if (infection.Bedridden) return "bedridden";
+            if (infection.Symptomatic) felt = "sick";
+        }
+
+        return felt;
     }
 
     /// <summary>#260: o laço de quem fala com o NPC. Quem fala é um jogador, que conduz um corpo (<see cref="Npc.ControllerId"/>): cônjuge, pai ou mãe,
