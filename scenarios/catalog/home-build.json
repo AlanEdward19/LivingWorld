@@ -757,6 +757,7 @@
      "cozinha"
     ]
    },
+   {"object": "freezer", "category": "cook", "price": 60, "beauty": 0, "resource": 50, "rooms": ["cozinha"]},
    {
     "object": "stove",
     "category": "cook",
@@ -1078,6 +1079,7 @@
     "car"
    ],
    "heft": {
+    "freezer": {"kg": 40, "liters": 450},
     "sofa": {
      "kg": 45,
      "liters": 900

@@ -50,13 +50,22 @@ public static class SpoilageLoader
                 if (!Text(s["kind"], out var kind) || kind.Length is 0 or > 16 || kind == SpoilageRules.Room) return Fail($"{at}.kind: tipo de guarda (chave de lifeHours, não room)");
                 string? power = null;
                 if (s["power"] is { } pn && (!Text(pn, out power) || power.Length == 0)) return Fail($"{at}.power: o uso ou toggle que a conta cortada bloqueia");
-                storage.Add(new SpoilStorage(obj, kind, power));
+                double capacity = 0, meter = 0, breaks = 0, repairHours = 0, repairCost = 0; // #298: capacidade, consumo de luz, quebra e conserto
+                if (s["capacity"] is { } cap && (!Number(cap, out capacity) || capacity is < 0 or > 100000)) return Fail($"{at}.capacity: unidades frescas de 0 (sem limite) a 100000");
+                if (s["meterPerHour"] is { } mp && (!Number(mp, out meter) || meter is < 0 or > 100)) return Fail($"{at}.meterPerHour: horas medidas por hora ligada, de 0 a 100");
+                if (s["breakPerDay"] is { } bp && (!Number(bp, out breaks) || breaks is < 0 or > 1)) return Fail($"{at}.breakPerDay: chance de 0 a 1 de quebrar por dia");
+                if (s["repair"] is { } rp && (rp is not JsonObject ro || !Number(ro["hours"], out repairHours) || !Number(ro["cost"], out repairCost) || repairHours is < 1 or > 720 || repairCost is < 0 or > 100000))
+                    return Fail($"{at}.repair: {{hours: 1 a 720, cost: 0 a 100000}}");
+                if (breaks > 0 && repairHours <= 0) return Fail($"{at}.repair: a peça que quebra precisa do conserto");
+                storage.Add(new SpoilStorage(obj, kind, power, (long)capacity, meter, breaks, repairHours, (long)repairCost));
             }
         }
 
         if (o["states"] is not JsonObject st || !Number(st["passingAt"], out var passing) || !Number(st["spoiledAt"], out var spoiled) || !Number(st["obviousAt"], out var obvious)
             || passing <= 0 || spoiled <= passing || obvious <= spoiled || obvious > 10)
             return Fail($"{Root}.states: {{passingAt, spoiledAt, obviousAt}} em fração da validade, crescentes (0 < passando < estragado < claro ≤ 10)");
+        double useFirst = 0; // #298: o que está para vencer vai primeiro no prato misto
+        if (st["useFirstAt"] is not null && (!Number(st["useFirstAt"], out useFirst) || useFirst < 0 || useFirst > passing)) return Fail($"{Root}.states.useFirstAt: de 0 a passingAt");
         if (o["notice"] is not JsonObject no || !Number(no["base"], out var noticeBase) || noticeBase is < 0 or > 1) return Fail($"{Root}.notice.base: chance de 0 a 1 de perceber o estragado");
         var traits = new SortedDictionary<string, double>(StringComparer.Ordinal);
         if (no["traits"] is { } tn)
@@ -98,7 +107,7 @@ public static class SpoilageLoader
         }
 
         return Result<SpoilageRules?>.Ok(new SpoilageRules(items, storage, passing, spoiled, obvious, noticeBase, traits, sickPassing, sickSpoiled, cause,
-            (int)Math.Round(onMin), (int)Math.Round(onMax), desperate, poor, taint, texts, eatFirst));
+            (int)Math.Round(onMin), (int)Math.Round(onMax), desperate, poor, taint, texts, eatFirst, useFirst));
     }
 
     private static Result<SpoilageRules?> Fail(string error) => Result<SpoilageRules?>.Fail(error);

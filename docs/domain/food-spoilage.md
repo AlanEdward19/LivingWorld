@@ -15,7 +15,9 @@ passa mal pelo gancho dos sintomas (#320). A mesma regra vale para o corpo do jo
   Só a troca do lugar de guarda (conta cortada ou paga, passada da hora cheia) assenta o desgaste.
 - Validade (`lifeHours`): comida fresca 48 h no ambiente, 168 h na geladeira; refeição 10 h / 96 h; `freezer` 2160 h.
 - Estados (`states`): fresco < 0,75 ≤ **passando** < 1 ≤ **estragado** < 1,6 ≤ **claramente estragado**.
-- Despensa de partida: `seedPerMember` (9) unidades frescas por morador; o resto, seco.
+- Despensa de partida: `seedPerMember` (5) unidades frescas por morador; o resto, seco (poucos dias: #298, [groceries](groceries.md)).
+- Guarda (`storage`): geladeira, o congelador dela e o freezer, com capacidade; ao comer, o congelado sai por último
+  e o lote acima de `useFirstAt` (0,45) vai primeiro e inteiro.
 
 ## Quem percebe, quem come mesmo assim
 - Do estragado ao claro, a chance de perceber sobe de `notice.base` (0,35) a 1, mais o traço
@@ -57,6 +59,5 @@ O custo é o preço do mercado mais barato no momento do lote.
   geladeira com o LED apagado e a poça do degelo quando `storage` é `room` numa casa com geladeira.
 
 ## Pendências
-- Não há freezer no catálogo de objetos (o dado já aceita `kind: freezer`); a geladeira não quebra nem gasta luz.
-- Fora do mapa num recado (posto, loja) o vômito não muda o caminho: só gasta o corpo e alivia.
-- No sandbox ninguém compra comida em 14 dias (despensa de 400 por morador): `bought` fica 0.
+- Fora do mapa num recado (posto, loja, mercado) o vômito não muda o caminho: só gasta o corpo e alivia.
+- Fechadas pela #298 ([groceries](groceries.md)): o freezer está à venda, geladeira e freezer gastam luz e quebram; a casa compra (`bought` > 0).

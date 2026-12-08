@@ -86,13 +86,13 @@ public class Round17PlacesTests
         var marcos = world.Npcs.Single(n => n.Name == "Marcos");
         var helena = world.Npcs.Single(n => n.Name == "Helena");
         long day = Day(world);
-        var awayByDay = new Dictionary<(string, long), List<int>>();
+        var awayByDay = new Dictionary<(string, long), List<int>>(); // no turno (#298: a ida ao mercado, de manhã, também tira do mapa e não conta)
         for (int i = 0; i < 8 * 24 * 12; i++)
         {
             clock.Tick(world, 300_000);
             long now = world.CurrentDate.TotalMilliseconds;
             foreach (var who in new[] { marcos, helena })
-                if (CareerWork.IsAway(world, who)) (awayByDay.TryGetValue((who.Name, now / day), out var l) ? l : awayByDay[(who.Name, now / day)] = []).Add((int)(now % day / WorldMillis.PerHour));
+                if (CareerWork.IsAway(world, who) && !LivingWorld.Simulation.Objects.Groceries.IsAway(world, who)) (awayByDay.TryGetValue((who.Name, now / day), out var l) ? l : awayByDay[(who.Name, now / day)] = []).Add((int)(now % day / WorldMillis.PerHour));
         }
 
         var nightHours = awayByDay.Where(kv => kv.Key.Item1 == "Marcos").SelectMany(kv => kv.Value).ToList();

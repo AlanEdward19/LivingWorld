@@ -73,7 +73,8 @@
     "bills": [
       {"id": "iptu", "name": "IPTU", "fixed": 60, "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.1, "firstIssueDay": 1},
       {"id": "agua", "name": "Água", "fixed": 6, "perHour": 10, "meterUses": ["shower", "wash", "toilet", "bath", "handwash"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["shower", "wash", "toilet", "bath", "handwash"], "firstIssueDay": 1},
-      {"id": "luz", "name": "Luz", "fixed": 6, "perHour": 0.8, "meterUses": ["light:on"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["light:on"], "firstIssueDay": 1}
-    ]
+      {"id": "luz", "name": "Luz", "fixed": 6, "perHour": 0.8, "meterUses": ["light:on"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["light:on"], "firstIssueDay": 1, "allHouses": true}
+    ],
+    "pension": {"name": "Aposentadoria", "minAgeYears": 65, "amount": 150, "everyDays": 7, "firstDay": 1}
   }
 }
