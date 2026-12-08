@@ -7,7 +7,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Llm;
 using LivingWorld.Tests.Shared;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LivingWorld.Tests.Integration.Llm;
@@ -156,12 +155,11 @@ public class ConversationEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.False(_sessions.Find(session.SessionId.Value)!.IsActive);
     }
 
-    /// <summary>#303: com o Claude ligado e sem chave, a conversa não quebra: a regra responde e a resposta diz por quê.</summary>
+    /// <summary>#303/#329: com o Claude ligado e sem chave nem conta, a conversa não quebra: a regra responde e a resposta diz por quê.</summary>
     [Fact]
-    public async Task Claude_without_a_key_answers_by_the_rules_and_says_why()
+    public async Task Claude_without_a_key_or_an_account_answers_by_the_rules_and_says_why()
     {
-        using var factory = new LivingWorldApiFactory().WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
-            c.AddInMemoryCollection(new Dictionary<string, string?> { ["LLM_PROVIDER"] = "claude", ["ANTHROPIC_API_KEY"] = "", ["Anthropic:ApiKey"] = "" })));
+        using var factory = LlmStatusEndpointTests.ClaudeServer(LivingWorld.AI.LlmCredentialInfo.None);
         var client = factory.CreateClient();
         var world = factory.Services.GetRequiredService<WorldState>();
         long id = world.Npcs.First(n => n.IsAlive && n.CurrentAction != ActionType.Sleep).Id.Value;
@@ -173,7 +171,7 @@ public class ConversationEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<ConversationSendResponse>())!;
         Assert.Equal("rules", body.Source);
-        Assert.Equal("no-key", body.Fallback);
+        Assert.Equal("no-credential", body.Fallback);
         Assert.False(body.Ended);
         Assert.False(string.IsNullOrWhiteSpace(body.Dialogue));
     }

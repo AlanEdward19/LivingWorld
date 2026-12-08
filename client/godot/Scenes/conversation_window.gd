@@ -9,8 +9,10 @@ signal warning(text: String)
 
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
 const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
-## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`).
+## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`). #329: `no-credential` e
+## `auth-expired` dizem que a conta Claude do servidor não está ligada ou expirou ("no-key" é o código dos servidores antigos).
 const FALLBACKS := {
+	"no-credential": "o servidor não tem conta Claude ligada", "auth-expired": "a conta Claude do servidor expirou",
 	"no-key": "sem chave do Claude", "budget": "orçamento da LLM esgotado", "timeout": "a LLM demorou",
 	"error": "a LLM falhou", "invalid": "a LLM propôs algo que o mundo não aceita", "unconscious": "desacordado",
 }
