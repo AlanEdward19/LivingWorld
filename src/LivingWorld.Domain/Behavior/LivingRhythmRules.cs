@@ -9,7 +9,7 @@ public sealed record RhythmStage(LifeStage Stage, double SleepHours, double Chro
 
 /// <summary>#282: o turno de um tipo de lugar (o mundo abre e fecha, não a pessoa): começo (hora do dia, ou horas depois do nascer
 /// do sol do motor), duração, quanto o cronotipo de quem trabalha ali pode adiantar ou atrasar a chegada (<c>FlexHours</c>) e os dias
-/// da semana em que o lugar não trabalha. <c>ProfessionId</c> diz o ofício que segue este turno sem empregador.</summary>
+/// da semana em que o lugar não trabalha (AD-293: a semana é do calendário, <see cref="WorldCalendar.DaysPerWeek"/>). <c>ProfessionId</c> diz o ofício que segue este turno sem empregador.</summary>
 public sealed record RhythmShift(
     int LocationTypeId, int? ProfessionId, bool FromSunrise, double StartHour, int Hours, double FlexHours, IReadOnlyList<int> RestWeekdays);
 
@@ -45,7 +45,6 @@ public sealed record LivingRhythmRules
     public double SocialExtroversionHours { get; init; }
     public double RestDaySocialAfterWakeHours { get; init; }
     public double RestDayLaterHours { get; init; }
-    public int WeekDays { get; init; } = 7;
     public double DarkOutingFactor { get; init; } = 1;
     public double HomewardBeforeBedHours { get; init; }
     public IReadOnlyList<RhythmShift> Shifts { get; init; } = [];
@@ -80,14 +79,13 @@ public sealed record LivingRhythmRules
         if (TiredBelow is < 0 or > 100 || TiredPullHours < 0) return Result<LivingRhythmRules>.Fail("Rhythm.TiredBelow/TiredPullHours: inválido");
         if (SocialHours < 0 || SocialBeforeBedHours < 0 || PrepHours < 0 || RestDaySocialAfterWakeHours < 0 || RestDayLaterHours < 0 || HomewardBeforeBedHours < 0)
             return Result<LivingRhythmRules>.Fail("Rhythm: horas negativas");
-        if (WeekDays < 1) return Result<LivingRhythmRules>.Fail("Rhythm.WeekDays: ao menos 1");
         if (DarkOutingFactor is < 0 or > 1) return Result<LivingRhythmRules>.Fail("Rhythm.DarkOutingFactor: entre 0 e 1");
         foreach (var shift in DayLabour is null ? Shifts : [.. Shifts, DayLabour])
         {
             if (shift.Hours is < 1 or > 16) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].Hours: 1..16");
             if (shift.FlexHours is < 0 or > 6) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].FlexHours: 0..6");
             if (shift.StartHour is < -12 or >= 24) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].StartHour: inválido");
-            if (shift.RestWeekdays.Any(d => d < 0 || d >= WeekDays)) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].RestWeekdays: fora da semana");
+            if (shift.RestWeekdays.Any(d => d < 0)) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].RestWeekdays: fora da semana"); // AD-293: o teto é a semana do calendário (ScenarioLoaderV2.WeekCheck)
         }
         return Result<LivingRhythmRules>.Ok(this);
     }

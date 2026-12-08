@@ -8,9 +8,14 @@ um **posto** (célula do térreo, em coordenadas do mundo) com lotação por cé
 - **Lavoura** (oficina tipo fazenda): o posto é uma célula do **campo**, o chão livre em volta da planta
   (sem prédio, sem água; rua só se não sobra campo). Quem lavra não fica dentro do prédio.
 - **Canteiro** (#253, AD-288): na lavoura cada lavrador tem o seu, um por canteiro de `PlayerRules.FieldPlotCells` (3) células de lado,
-  num reticulado alinhado à planta e até `MaxFieldRing` (24) anéis; a lotação ali é 1 (`WorkStands.LimitOf`). A turma fica espalhada
+  num reticulado alinhado à planta e até `MaxFieldRing` (48) anéis; a lotação ali é 1 (`WorkStands.LimitOf`). A turma fica espalhada
   pelo campo, a ~4,5 m uma da outra, não um bloco de três por célula. `FieldPlotCells` 1 é o de antes. Sempre há ao menos um posto
   (o 1º anel pode não ter canteiro).
+- **Campos** (#253, AD-291): a lavoura grande é vários campos de uma turma (`PlayerRules.FieldCrew`, 8): o campo é um quadrado de
+  canteiros bastantes para a turma (3×3 = 13,5 m), com uma faixa da mesma largura até o próximo (pousio, sebe, caminho). Os postos
+  saem campo a campo (o mais perto primeiro), então um campo enche antes do próximo e a turma dele trabalha junta. A terra comum de
+  37 lavradores fica em 5 campos de até 8, não num bloco de 40 m. `FieldCrew` 0 é um campo só (o da AD-288). `WorkStands.FieldOf`
+  diz o campo de um posto (o relatório `LivingCityReport` conta o pico por campo).
 - Outros ofícios: células de piso do térreo; quando enchem, o chão em volta.
 - Escolha: a célula menos cheia (a mais perto no empate). Sem RNG; só depende da ordem dos NPCs.
 - Sem vaga em nenhum posto: o NPC espera fora (sem `Interior`), nunca se empilha.

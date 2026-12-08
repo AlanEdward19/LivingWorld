@@ -41,7 +41,8 @@ O sandbox já tira o ritmo do estado (`Rhythm.cs`, ADR-0055), mas ele depende do
   hora mais comum 70% → 26% dos turnos); acordados por bloco 3×3 nas horas de trabalho 14–18 → 5–10; parados 24 h no mesmo
   lugar 0,2–1,7% → 0–1,0%; ninguém dorme por tabela, noite longa no inverno, folga do lugar, o escuro esvazia a rua sem portão.
 - **Negativas / trade-offs**: goldens e hashes do cenário padrão regravados (uma vez); a tabela segue no código para o sandbox
-  e fixtures (dois caminhos atrás do mesmo ponto `CareerRoutine`). A fazenda ainda tem 30–38 pessoas ao mesmo tempo (base 27–34,
-  agora que menos gente fica parada): é a turma do lugar (vagas), espalhada em canteiros; turmas menores são outra decisão.
-- **Follow-ups**: regra de dia da semana do calendário (hoje `day % WeekDays`); o passo de hora cheia contabiliza 1–2 h de viagem
-  para idas de minutos (pré-existente, igual na base).
+  e fixtures (dois caminhos atrás do mesmo ponto `CareerRoutine`). A fazenda (terra comum) segue com 30–38 lavradores ao mesmo
+  tempo, mas em campos de uma turma (AD-291: até 8 por campo, campos separados por uma faixa da largura deles).
+- **Follow-ups**: o dia da semana virou regra do calendário (AD-293: um quarto do mês, que sai do planeta). Abertos: o passo de
+  hora cheia conta 1–2 h de viagem para idas de segundos (#353, pré-existente) e o grupo do fim da tarde numa célula do lugar de
+  trabalho (#354).

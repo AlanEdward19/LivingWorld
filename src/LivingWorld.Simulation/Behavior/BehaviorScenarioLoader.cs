@@ -206,6 +206,8 @@ public static class BehaviorScenarioLoader
     /// <summary>#282: o bloco <c>Rhythm</c> (<see cref="LivingRhythmRules"/>), validado com o caminho do campo.</summary>
     private static Result<LivingRhythmRules> ParseRhythm(JsonObject node)
     {
+        // AD-293: o dia da semana vem do calendário (um quarto do mês, que sai do planeta), não de um número no ritmo
+        if (node.ContainsKey("WeekDays")) return Result<LivingRhythmRules>.Fail("Rhythm.WeekDays: a semana é do calendário (um quarto do mês), não do ritmo");
         LivingRhythmRules? rules;
         try
         {

@@ -120,7 +120,7 @@ public sealed class ConstructionSystem : ISimulationSystem
     private static void PrepareSite(WorldState world, TickContext ctx, City city, ConstructionProject project, BuildingRecipe recipe)
     {
         // AD-184: sem lote ao alcance, a cidade procura de novo uma vez por semana (não a cada turno)
-        if (project.SiteX < 0 && project.LastProgressTick is not null && (ctx.CurrentTick / world.Calendar.HoursPerDay) % 7 != 0) return;
+        if (project.SiteX < 0 && project.LastProgressTick is not null && world.Calendar.WeekdayOf(ctx.CurrentTick / world.Calendar.HoursPerDay) != 0) return; // AD-293: uma vez por semana do calendário
         if (project.SiteX < 0)
         {
             var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick);

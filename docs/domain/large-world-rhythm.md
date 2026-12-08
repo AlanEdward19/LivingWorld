@@ -18,7 +18,9 @@ Pura do estado canônico e do dado; o sorteio é `world.Rng.DrawFor("rhythm-chro
   o cônjuge vivo da mesma casa puxa `SpouseShare` da diferença.
 - **Turno do lugar** (`Shifts`, só adulto): o do tipo de local do empregador; sem empregador, o do ofício; sem nada, `DayLabour`
   (o diarista; nulo nos presets do menu, como a tabela deles). Começo fixo ou desde o nascer do sol (`FromSunrise`: a lavoura),
-  mais o cronotipo limitado a ±`FlexHours`; `RestWeekdays` são os dias de folga do lugar (dia % `WeekDays`).
+  mais o cronotipo limitado a ±`FlexHours`; `RestWeekdays` são os dias de folga do lugar, na semana do
+  calendário (AD-293: `WorldCalendar.WeekdayOf`, a semana é um quarto do mês e sai do planeta; o carregador recusa `WeekDays` no
+  bloco e a folga fora da semana).
 - **Acordar**: nascer do sol do motor (`Weather`; sem tempo, `FallbackSunriseHour`) + `WakeAfterSunriseHours` + cronotipo; na folga
   `RestDayLaterHours` mais tarde; no dia de turno, no máximo `PrepHours` antes dele (a ida sai antes pela conta de deslocamento).
 - **Cama**: `SleepHours` da fase antes do próximo acordar; na noite longa mais cedo (`BedAfterSunsetHours` depois do pôr do sol,
@@ -39,7 +41,9 @@ Os laços sobre o dado andam por índice (a interface encaixotaria o enumerador 
 (`compare-simulation-cost.sh`, 300 NPCs): 2,159 → 2,061 µs por NPC-tick (−4,5%), 29,4 → 25,7 KB por tick (−12,6%).
 
 ## Onde a turma fica (#253)
-O espalhamento no tempo vem do ritmo; no espaço, do canteiro de cada lavrador ([work-stands.md](work-stands.md)).
+O espalhamento no tempo vem do ritmo; no espaço, do canteiro de cada lavrador e dos campos de uma turma (AD-291,
+[work-stands.md](work-stands.md)). Abertos: a viagem de segundos contada em horas cheias (#353) e o grupo do fim da tarde numa
+célula do lugar de trabalho (#354).
 
 ## Testes
 `PersonalRhythmTests` (cotovia e coruja, turno e folga do lugar, noite longa, cansaço, cônjuge, snapshot, semente), `OutingsTests`

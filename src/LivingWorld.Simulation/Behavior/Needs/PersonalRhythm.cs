@@ -145,7 +145,7 @@ internal static class PersonalRhythm
         for (int i = 0; i <= Days; i++)
         {
             long day = first + i;
-            bool restDay = shift is not null && shift.RestWeekdays.Contains((int)(((day % r.WeekDays) + r.WeekDays) % r.WeekDays));
+            bool restDay = shift is not null && shift.RestWeekdays.Contains(world.Calendar.WeekdayOf(day)); // AD-293: o dia da semana é do calendário
             works[i] = shift is not null && !restDay;
             double wake = sunrise + r.WakeAfterSunriseHours + chrono + (restDay ? r.RestDayLaterHours : 0);
             if (works[i])

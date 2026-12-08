@@ -192,7 +192,6 @@ public static partial class ScenarioRunner
         SocialExtroversionHours = 1.5,
         RestDaySocialAfterWakeHours = 4,
         RestDayLaterHours = 1.5,
-        WeekDays = 7,
         DarkOutingFactor = 0.15,
         HomewardBeforeBedHours = 3,
         Shifts =

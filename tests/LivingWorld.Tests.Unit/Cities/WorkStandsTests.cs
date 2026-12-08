@@ -133,6 +133,75 @@ public class WorkStandsTests
         Assert.True(starts.Max() < 0.5 * starts.Sum(), $"{starts.Max()} de {starts.Sum()} primeiros turnos na mesma hora");
     }
 
+    /// <summary>#253 (AD-291): a lavoura grande é vários campos, cada um com a turma dele (<c>FieldCrew</c>), separados por uma faixa da
+    /// largura do campo; o primeiro campo enche antes do próximo. Controle: com <c>FieldCrewValue</c> 0 (a AD-288) é um campo só, com a turma toda.</summary>
+    [Fact]
+    public void A_big_farm_is_several_fields_of_one_crew_each()
+    {
+        var (world, _) = MenuWorlds.Load("cidade-media", 2);
+        var farm = world.Workplaces.First(w => WorkStands.IsField(w) && w.Building is not null);
+        var building = world.FindBuilding(farm.Building!.Value)!;
+        int crew = world.Players.FieldCrew;
+        Assert.True(crew > 1);
+        var stands = WorkStands.Of(world, building, farm, WorkStands.BlockedCells(world), 40);
+        var fields = stands.Select(c => WorkStands.FieldOf(world, building, farm, c)).ToList();
+        Assert.All(fields, f => Assert.NotNull(f));
+        var perField = fields.GroupBy(f => f).ToList();
+        Assert.True(perField.Count >= (40 + crew - 1) / crew, $"{perField.Count} campos para 40 lavradores");
+        Assert.All(perField, g => Assert.InRange(g.Count(), 1, crew));
+        var runs = fields.Where((f, i) => i == 0 || f != fields[i - 1]).ToList();
+        Assert.Equal(runs.Count, runs.Distinct().Count()); // cada campo é um trecho só da lista: enche antes do próximo, e a turma dele trabalha junta
+        int side = WorkStands.FieldLayoutOf(world, farm).Side;
+        for (int i = 0; i < stands.Length; i++)
+            for (int j = i + 1; j < stands.Length; j++)
+                if (fields[i] != fields[j])
+                    Assert.True(Math.Max(Math.Abs(stands[i].X - stands[j].X), Math.Abs(stands[i].Y - stands[j].Y)) > side, "campos vizinhos separados pela faixa");
+
+        world.UsePlayers(world.Players with { FieldCrewValue = 0 });
+        var one = WorkStands.Of(world, building, farm, WorkStands.BlockedCells(world), 40);
+        Assert.Single(one.Select(c => WorkStands.FieldOf(world, building, farm, c)).Distinct());
+        Assert.True(one.Length >= 40);
+    }
+
+    /// <summary>#253 (AD-291): na cidade do menu, em horário de turno, nenhum campo da lavoura tem mais gente que a turma de um campo, mesmo
+    /// com dezenas de lavradores no mesmo empregador. Controle: com um campo só (<c>FieldCrewValue</c> 0) o campo tem a turma inteira.</summary>
+    [Fact]
+    public void At_work_no_field_holds_more_than_one_crew()
+    {
+        static (int PerField, int PerFarm) Peaks(int? fieldCrew)
+        {
+            var (world, clock) = MenuWorlds.Load("cidade-media", 2);
+            if (fieldCrew is { } c) world.UsePlayers(world.Players with { FieldCrewValue = c });
+            int perField = 0, perFarm = 0;
+            for (int hour = 0; hour < 24 * 2; hour++)
+            {
+                clock.Run(world, 1);
+                var fields = new Dictionary<(long, (int, int)), int>();
+                var farms = new Dictionary<long, int>();
+                foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.CurrentAction == ActionType.Work))
+                {
+                    if (npc.Employer is not { } e || world.FindWorkplace(e) is not { } wp || !WorkStands.IsField(wp) || npc.Interior is not { Floor.Value: 0 } inside
+                        || world.FindBuilding(inside.Building) is not { Position: { } origin } b) continue;
+                    var field = WorkStands.FieldOf(world, b, wp, new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y));
+                    Assert.NotNull(field);
+                    fields[(e.Value, field!.Value)] = fields.GetValueOrDefault((e.Value, field.Value)) + 1;
+                    farms[e.Value] = farms.GetValueOrDefault(e.Value) + 1;
+                }
+                if (fields.Count > 0) perField = Math.Max(perField, fields.Values.Max());
+                if (farms.Count > 0) perFarm = Math.Max(perFarm, farms.Values.Max());
+            }
+            return (perField, perFarm);
+        }
+
+        var (world0, _) = MenuWorlds.Load("cidade-media", 2);
+        int crew = world0.Players.FieldCrew;
+        var fieldsOn = Peaks(null);
+        Assert.True(fieldsOn.PerFarm > 2 * crew, $"a turma do empregador ({fieldsOn.PerFarm}) precisa ser grande para o teste medir");
+        Assert.InRange(fieldsOn.PerField, 1, crew);
+        var oneField = Peaks(0);
+        Assert.True(oneField.PerField > crew, $"controle: um campo só tem {oneField.PerField}");
+    }
+
     private static int MinGap(CellCoord[] cells)
     {
         int gap = int.MaxValue;

@@ -127,7 +127,7 @@ public static class SiteWork
     internal static bool MutiraoToday(WorldState world, Npc npc)
     {
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
-        int slot = (int)((npc.Id.Value + day) % 7);
+        int slot = world.Calendar.WeekdayOf(npc.Id.Value + day); // AD-293: a semana do calendário
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {

@@ -116,9 +116,14 @@ public class WorldRulesWiringTests
         var root = Default();
         Assert.Equal(ScenarioRunner.DefaultCalendar, Load(root).Calendar);
         root["Climate"] = JsonNode.Parse("""{"Enabled":true,"Weather":{"Planet":{"YearDays":400,"AxialTiltDeg":30,"Moon":{"SynodicPeriodDays":20}}}}""");
+        // AD-293: a semana desse planeta tem 5 dias (um quarto do mês de 20) e o carregador recusa a folga fora dela (a forja folga no
+        // índice 6, o da semana de 7): o teste mede o calendário, então a folga vai para o último dia da semana dele
+        foreach (var shift in root["Rhythm"]!["Shifts"]!.AsArray().Append(root["Rhythm"]!["DayLabour"]))
+            if (shift?["RestWeekdays"] is JsonArray { Count: > 0 }) shift["RestWeekdays"] = new JsonArray(4);
         var world = Load(root);
         Assert.Equal(30, world.ClimateRules.Weather!.Planet!.AxialTiltDeg);
         Assert.Equal(new LivingWorld.Domain.Shared.WorldCalendar(24, 20, 20), world.Calendar);
+        Assert.Equal(5, world.Calendar.DaysPerWeek);
     }
 
     /// <summary>AD-190: o ano de safra do cenário JSON lê média, desvio, persistência e parte comum (antes só a faixa, lida como
