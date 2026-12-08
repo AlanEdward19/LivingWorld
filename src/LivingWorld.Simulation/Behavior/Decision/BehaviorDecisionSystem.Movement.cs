@@ -39,6 +39,9 @@ public sealed partial class BehaviorDecisionSystem
         WorldState world, Npc npc, TickContext ctx, long tick, ActionType action, HashSet<CellCoord> occupancy,
         Dictionary<CityId, long> cityPopulationCache, Dictionary<CityId, CityBounds> cityBoundsCache, int stepIndex = 0)
     {
+        // #371: quem está dentro de um prédio não dá o passo à toa da rua: o passo levava a célula para fora da casa com o corpo ainda lá dentro (no sofá, de pijama), e a passada horária
+        // o punha na rua no meio do uso. Sair de casa é a ida (a viagem tira do prédio na saída)
+        if (npc.Interior is not null) return;
         // ResolveGrownBounds realimenta os boxes de overflow das
         // próprias buildings da cidade, então o passeio ambiente já respeita os bounds crescidos
         // em vez do teto só-população de antes.

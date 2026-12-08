@@ -431,7 +431,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (fine) // AD-197h: a chegada no instante do caminho em ms; a perna fica no viajante para a pose de cada tick
             {
                 var leg = TravelLegNow(world, npc, marketIndex);
-                if (leg is { } planned) npc.SetTravelLeg(planned.To, planned.EndMs);
+                if (leg is { } planned)
+                {
+                    npc.SetTravelLeg(planned.To, planned.EndMs);
+                    StepOutFor(world, npc, planned.To); // #371: a caminho de fora do prédio, já fora dele (a passada horária só o tirava na hora cheia)
+                }
                 NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, leg?.EndMs, stage);
             }
             else

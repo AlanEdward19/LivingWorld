@@ -454,9 +454,11 @@ public sealed partial class BehaviorDecisionSystem
         var date = world.CurrentDate;
         long now = date.TotalHours, nowMs = date.TotalMilliseconds;
         bool fine = world.FineTime;
-        var chosen = WorkDestinationOf(world, npc) is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
+        var destination = WorkDestinationOf(world, npc);
+        var chosen = destination is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
         StartAction(world, ctx, npc, chosen, now, nowMs, fine);
         npc.SetTravelPurpose(chosen == ActionType.Travel ? ActionType.Work : null);
+        if (chosen == ActionType.Travel) StepOutFor(world, npc, destination!.Value); // #371: saiu de casa para o posto: não está mais dentro dela
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
         var index = MarketIndex.BuildForTick(world);
         if (fine)
@@ -467,5 +469,16 @@ public sealed partial class BehaviorDecisionSystem
         }
         else
             NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, world.NeedsRules, world.ActionCatalog, now, TravelArrivalTick(world, npc, index), stage);
+    }
+
+    /// <summary>#371: quem parte a caminho de <paramref name="to"/> sai do prédio em que está na hora da saída, se o destino fica fora dele (ir à cama noutra célula da mesma casa não é sair).
+    /// Antes só a passada horária da ocupação o tirava: quem saía no meio da hora andava pela rua com o interior da casa até a hora cheia. Mesma regra para jogador e NPC.</summary>
+    internal static void StepOutFor(WorldState world, Npc npc, CellCoord to)
+    {
+        if (npc.Interior is not { } inside || to == npc.CurrentLocation) return;
+        if (world.FindBuilding(inside.Building) is { Position: { } origin } building
+            && LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(building).CoversGround(new CellCoord(to.X - origin.X, to.Y - origin.Y)))
+            return;
+        npc.ExitBuilding();
     }
 }
