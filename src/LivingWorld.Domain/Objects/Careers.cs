@@ -89,11 +89,15 @@ public sealed record BillDef(
     IReadOnlyList<string> Blocks, int FirstIssueDay = 1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AllHouses = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TenantsOnly = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int EvictWarnDays = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int EvictWarnDays = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int EvictAfterDays = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EvictTo = null)
 {
     // #298: AllHouses = a conta que toda casa habitada tem (a luz), com ou sem emprego.
     // #263: TenantsOnly = o aluguel: só a casa que não é dela (o livro de inquilinos) recebe a conta, e o valor vai à carteira do locador (moeda conservada).
     // EvictWarnDays = dias de atraso depois do vencimento em que chega o aviso de despejo (0 = nunca).
+    // #355: EvictAfterDays = dias de atraso (depois do vencimento, maior que EvictWarnDays) em que o locador retoma a casa (0 = nunca); EvictTo = para onde a casa despejada vai:
+    // "kin" (a casa de um parente vivo com moradia; sem nenhum, a rua) ou "street" (sem teto: dorme onde estiver até achar vaga, como no despejo da hospedagem).
 }
 
 /// <summary>#298 (#328): a aposentadoria (<c>Careers.pension</c>): quem tem <c>MinAgeYears</c> ou mais recebe <c>Amount</c> do tesouro da cidade a cada <c>EveryDays</c> dias (no dia

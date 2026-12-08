@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
@@ -140,6 +141,118 @@ public class CareerGaps263Tests
 
         Assert.Equal(evictWarn, warned);
         Assert.Equal(evictWarn ? 1 : 0, household.RentArrearsMonths);
+    }
+
+    /// <summary>#355: o aluguel que ninguém da casa consegue pagar, com o dado da retomada (<c>evictAfterDays</c>, <c>evictTo</c>) trocado ou tirado; e a casa da filha de Helena (morando com Dona Lúcia) quando pedida.</summary>
+    private static (WorldState World, WorldClock Clock, Household Tenant, Npc Helena, Npc Joaquim, Npc? Daughter) Unpaid(bool retake, string evictTo = "kin", bool daughter = false)
+    {
+        var (world, clock) = Load(root =>
+        {
+            var careers = CareersOf();
+            var rent = careers["bills"]!.AsArray().First(b => b!["id"]!.ToString() == "aluguel")!.AsObject();
+            rent["fixed"] = 1_000_000; // ninguém da casa tem isso
+            if (retake) rent["evictTo"] = evictTo;
+            else { rent.Remove("evictAfterDays"); rent.Remove("evictTo"); }
+            root["Careers"] = careers;
+        }, neighbors: true);
+        var helena = world.Npcs.Single(n => n.Name == "Helena");
+        var marcos = world.Npcs.Single(n => n.Name == "Marcos");
+        Npc? clara = null;
+        if (daughter) // a filha adulta de Helena e Marcos mora com Dona Lúcia: parente vivo com moradia em outra casa
+        {
+            var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+            clara = new Npc(world.NextNpcIdAndAdvance(), "Clara", Sex.Female, world.CurrentDate.AddYears(-20), new CultureId(1), lucia.CurrentLocation, helena.Id, marcos.Id,
+                household: lucia.Household, health: 100, personality: helena.Personality, profession: helena.Profession, currentLocation: lucia.CurrentLocation);
+            world.AddNpc(clara);
+            world.FindHousehold(lucia.Household!.Value)!.AddMember(clara.Id);
+        }
+
+        return (world, clock, world.FindHousehold(helena.Household!.Value)!, helena, world.Npcs.Single(n => n.Name == "Seu Joaquim"), clara);
+    }
+
+    /// <summary>Anda <paramref name="days"/> dias de hora em hora e devolve todos os avisos que passaram (a fila guarda só os últimos, <c>noticeKeep</c>). Emitido no dia 1, vence 5 dias depois; aviso 7 e retomada 14 dias depois do vencimento.</summary>
+    private static List<CareerNotice> Days(WorldState world, WorldClock clock, int days)
+    {
+        var seen = new SortedDictionary<long, CareerNotice>();
+        for (int h = 0; h < 24 * days; h++)
+        {
+            clock.Tick(world);
+            foreach (var n in world.Careers!.Notices) seen.TryAdd(n.Id, n);
+        }
+
+        return [.. seen.Values];
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Rent_unpaid_past_the_notice_the_landlord_takes_the_house_back_and_without_the_data_only_warns(bool retake)
+    {
+        var (world, clock, tenant, helena, joaquim, _) = Unpaid(retake, evictTo: "street");
+        var house = tenant.Dwelling!.Value;
+        long hid = tenant.Id.Value;
+        long coins = world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.ActiveCities().Sum(c => c.Treasury.Amount);
+        var notices = Days(world, clock, 23);
+        var ledger = world.Careers!;
+
+        Assert.Contains(notices, n => n.Kind == "evict-warning"); // o aviso vem antes nos dois braços
+        Assert.Equal(coins, world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.ActiveCities().Sum(c => c.Treasury.Amount)); // a moeda não se cria nem some
+        if (!retake)
+        {
+            Assert.Equal(house, tenant.Dwelling); // sem o dado da retomada, a casa segue com o inquilino em atraso
+            Assert.NotNull(ledger.TenancyOf(hid));
+            Assert.DoesNotContain(notices, n => n.Kind is "evicted" or "house-retaken");
+            return;
+        }
+
+        Assert.Null(tenant.Dwelling); // o locador retomou a casa
+        Assert.True(tenant.IsHomeless); // o dado diz "street": sem teto
+        Assert.Null(ledger.TenancyOf(hid));
+        Assert.False(ledger.HasAccount(hid)); // as contas do imóvel saíram com a casa
+        Assert.Contains(notices, n => n.Kind == "evicted" && n.Household == hid && n.Text.Contains("Seu Joaquim"));
+        Assert.Contains(notices, n => n.Kind == "house-retaken" && n.Npc == joaquim.Id.Value);
+        Assert.True(MoodMechanic.HasMoment(world, helena, "evicted", Now(world)), "Helena vive o despejo (o fato do mundo chega ao humor)");
+        Assert.All(tenant.Members.Select(m => world.FindNpc(m)!), n => Assert.True(n.IsAlive)); // a família segue viva sem teto dias depois
+    }
+
+    [Theory]
+    [InlineData("evictAfterDays", 7, "evictAfterDays")] // a retomada vem depois do aviso (7)
+    [InlineData("evictTo", "vizinho", "evictTo")] // só kin ou street
+    public void The_loader_refuses_a_retake_before_the_notice_and_an_unknown_destination(string key, object value, string error)
+    {
+        var root = SandboxFixtures.Parse();
+        var careers = CareersOf();
+        var rent = careers["bills"]!.AsArray().First(b => b!["id"]!.ToString() == "aluguel")!.AsObject();
+        rent[key] = value is int i ? JsonValue.Create(i) : JsonValue.Create((string)value);
+        root["Careers"] = careers;
+        var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(result.IsSuccess);
+        Assert.Contains(error, result.Error);
+    }
+
+    [Theory]
+    [InlineData("kin")]
+    [InlineData("street")]
+    public void The_evicted_family_moves_in_with_kin_when_the_data_says_kin(string evictTo)
+    {
+        var (world, clock, tenant, _, _, clara) = Unpaid(retake: true, evictTo, daughter: true);
+        var retaken = tenant.Dwelling!.Value;
+        var host = world.FindHousehold(clara!.Household!.Value)!;
+        var notices = Days(world, clock, 23);
+        var ledger = world.Careers!;
+
+        Assert.NotEqual(retaken, tenant.Dwelling); // a casa voltou ao locador nos dois braços
+        if (evictTo == "street")
+        {
+            Assert.True(tenant.IsHomeless); // com parente e tudo, o dado manda para a rua
+            return;
+        }
+
+        Assert.Equal(host.Dwelling, tenant.Dwelling); // foi morar com a filha, na casa de Dona Lúcia
+        Assert.False(tenant.IsHomeless);
+        Assert.Null(ledger.BillOf(tenant.Id.Value, "luz")); // a luz da casa é uma só: quem já mora lá paga
+        Assert.NotNull(ledger.BillOf(host.Id.Value, "luz"));
+        Assert.Contains(notices, n => n.Kind == "evicted" && n.Text.Contains("Clara"));
     }
 
     [Theory]

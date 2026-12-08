@@ -390,7 +390,14 @@ public static class CareerLoader
         double evict = 0;
         if (o["evictWarnDays"] is not null && (!Number(o["evictWarnDays"], out evict) || evict < 1 || evict > 365 || evict != Math.Floor(evict))) return Result<BillDef>.Fail($"{at}.evictWarnDays: dias de atraso de 1 a 365");
         if (evict > 0 && !tenants) return Result<BillDef>.Fail($"{at}.evictWarnDays: só no aluguel (tenantsOnly)");
-        return Result<BillDef>.Ok(new BillDef(id, name, (long)fixedAmount, (int)every, (int)due, meter, perHour, fee, (int)cut, blocks, (int)firstDay, allHouses, tenants, (int)evict));
+        double retake = 0; // #355: a retomada da casa depois do aviso
+        if (o["evictAfterDays"] is not null && (!Number(o["evictAfterDays"], out retake) || retake < 1 || retake > 365 || retake != Math.Floor(retake))) return Result<BillDef>.Fail($"{at}.evictAfterDays: dias de atraso de 1 a 365");
+        if (retake > 0 && (!tenants || retake <= evict)) return Result<BillDef>.Fail($"{at}.evictAfterDays: só no aluguel (tenantsOnly) e depois do aviso (maior que evictWarnDays)");
+        string? to = null;
+        if (o["evictTo"] is not null && (o["evictTo"] is not JsonValue ev || !ev.TryGetValue(out to) || to is not ("kin" or "street"))) return Result<BillDef>.Fail($"{at}.evictTo: \"kin\" ou \"street\"");
+        if (to is not null && retake == 0) return Result<BillDef>.Fail($"{at}.evictTo: só com evictAfterDays");
+        if (retake > 0) to ??= "street";
+        return Result<BillDef>.Ok(new BillDef(id, name, (long)fixedAmount, (int)every, (int)due, meter, perHour, fee, (int)cut, blocks, (int)firstDay, allHouses, tenants, (int)evict, (int)retake, to));
     }
 
     private static Result<CareerCatalog?> Fail(string error) => Result<CareerCatalog?>.Fail(error);

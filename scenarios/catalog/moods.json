@@ -82,6 +82,7 @@
    { "id": "milestone", "name": "Marco alcançado", "emotion": "inspired", "weight": 4, "durationMin": 720, "trigger": { "kind": "reward" } },
    { "id": "hired", "name": "Emprego novo", "emotion": "happy", "weight": 3, "durationMin": 10080, "trigger": { "kind": "life", "life": "Hired" } },
    { "id": "fired", "name": "Perdeu o emprego", "emotion": "sad", "weight": -3, "durationMin": 10080, "trigger": { "kind": "life", "life": "Fired" } },
+   { "id": "evicted", "name": "Perdeu a casa", "emotion": "sad", "weight": -4, "durationMin": 20160, "trigger": { "kind": "life", "life": "Evicted" } },
    { "id": "helped", "name": "Ajudado por {other}", "emotion": "happy", "weight": 2, "durationMin": 1440, "trigger": { "kind": "life", "life": "AidReceived" } },
    { "id": "attacked", "name": "Agredido por {other}", "emotion": "tense", "weight": -4, "durationMin": 1440, "trigger": { "kind": "life", "life": "Violence" } }
   ],

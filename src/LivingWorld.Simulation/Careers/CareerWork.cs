@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -173,11 +174,11 @@ public static class CareerWork
 
     private static void OpenAccounts(WorldState world, CareerLedger ledger, CareerCatalog catalog, Npc npc, long nowMs)
     {
-        if (npc.Household is not { } household) return;
+        if (npc.Household is not { } household || world.FindHousehold(household) is { IsHomeless: true }) return; // #355: a casa despejada, sem teto, não tem conta de imóvel
         long day = DayOf(world, nowMs);
         bool tenant = ledger.TenancyOf(household.Value) is not null;
         foreach (var bill in catalog.Bills)
-            if ((!bill.TenantsOnly || tenant) && ledger.BillOf(household.Value, bill.Id) is null) // #298: a casa que já tinha a conta de toda casa (a luz) ganha só as que faltam; #263: o aluguel só para inquilino
+            if ((!bill.TenantsOnly || tenant) && ledger.BillOf(household.Value, bill.Id) is null && !BilledToHousemates(world, ledger, household.Value, bill.Id)) // #298: a casa que já tinha a conta de toda casa (a luz) ganha só as que faltam; #263: o aluguel só para inquilino
                 ledger.AddBill(new BillState { Household = household.Value, Bill = bill.Id, NextIssueDay = day + bill.FirstIssueDay });
     }
 
@@ -1217,8 +1218,10 @@ public static class CareerWork
         OpenHouseAccounts(world, catalog, day);
         PayPensions(world, ctx, catalog, day, nowMs);
         if (world.Careers is not { Bills.Count: > 0 } ledger) return;
+        HashSet<long>? evicted = null;
         foreach (var state in ledger.Bills.ToList())
         {
+            if (evicted?.Contains(state.Household) == true) continue; // #355: as contas da casa retomada saíram do livro com ela
             if (catalog.FindBill(state.Bill) is not { } bill || world.FindHousehold(new HouseholdId(state.Household)) is not { } household) continue;
             if (bill.TenantsOnly && ledger.TenancyOf(state.Household) is null) continue; // #263: o aluguel é só de quem mora no imóvel de outro
             var members = household.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive).ToList();
@@ -1263,6 +1266,12 @@ public static class CareerWork
                 Notify(world, ledger, catalog, nowMs, voice, "evict-warning", $"Aviso de despejo: {owner} cobra {bill.Name} atrasado ({state.Open + state.Fee}). Pague ou a casa será retomada.", state.Open + state.Fee, "pay");
             }
 
+            if (bill.EvictAfterDays > 0 && (nowMs - state.DueMs) / DayMs(world) >= bill.EvictAfterDays && Evict(world, ctx, ledger, catalog, bill, household, voice, nowMs))
+            {
+                (evicted ??= []).Add(state.Household);
+                continue;
+            }
+
             if (!state.Cut && (nowMs - state.DueMs) / DayMs(world) >= bill.CutAfterDays && bill.Blocks.Count > 0)
             {
                 state.Cut = true;
@@ -1275,6 +1284,61 @@ public static class CareerWork
         world.CareersChanged();
     }
 
+    /// <summary>#355: o aluguel ficou <c>EvictAfterDays</c> dias atrasado depois do aviso: o locador retoma a casa. A casa sai do livro de inquilinos e as contas do imóvel saem com ela (a dívida fica
+    /// com o locador, a moeda não se cria nem some), o despejo vira fato do mundo (<see cref="WorldEventKind.Evicted"/>: a psique e o humor de cada morador o vivem) e a família vai para onde o dado diz
+    /// (<c>EvictTo</c>): a casa de um parente vivo que tem moradia, ou a rua (sem teto, como no despejo da hospedagem). Devolve falso se a casa já não tinha moradia.</summary>
+    private static bool Evict(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, BillDef bill, Household household, Npc voice, long nowMs)
+    {
+        if (household.Dwelling is not { } house) return false;
+        long hid = household.Id.Value;
+        var landlord = ledger.TenancyOf(hid) is { } t ? world.FindNpc(new NpcId(t.Landlord)) : null;
+        string owner = landlord?.Name ?? "O locador";
+        long debt = ledger.BillOf(hid, bill.Id) is { } rent ? rent.Open + rent.Fee : 0;
+        household.Evict(ctx.CurrentTick);
+        ledger.Tenancies?.RemoveAll(x => x.Household == hid);
+        if (ledger.Tenancies is { Count: 0 }) ledger.Tenancies = null;
+        ledger.Bills.RemoveAll(b => b.Household == hid);
+        ctx.LogEvent(WorldEventKind.Evicted, $"{hid}|{house.Value}", sourceSystem: CareerSystem.SystemName);
+        var host = bill.EvictTo == "kin" ? KinHome(world, household, house) : null;
+        if (host is not null) household.MoveIn(host.Dwelling!.Value, host.Location);
+        string where = host is null ? "A família ficou sem teto." : $"A família foi morar com {KinIn(world, household, host)?.Name ?? "parentes"}.";
+        Notify(world, ledger, catalog, nowMs, voice, "evicted", $"Despejo: {owner} retomou a casa ({bill.Name} atrasado, {debt}). {where}", debt, null);
+        if (landlord is { IsAlive: true }) Notify(world, ledger, catalog, nowMs, landlord, "house-retaken", $"{landlord.GivenName} retomou a casa que alugava: {bill.Name} atrasado ({debt}).", debt, null);
+        world.CareersChanged();
+        return true;
+    }
+
+    /// <summary>#355: outra casa que mora na mesma moradia (a família despejada que foi para a casa do parente) já paga esta conta do imóvel: a luz e a água são uma só.</summary>
+    private static bool BilledToHousemates(WorldState world, CareerLedger? ledger, long household, string bill)
+    {
+        if (ledger is null || world.FindHousehold(new HouseholdId(household)) is not { Dwelling: { } dwelling }) return false;
+        foreach (var other in world.Households)
+            if (other.Id.Value != household && other.Dwelling == dwelling && ledger.BillOf(other.Id.Value, bill) is not null) return true;
+        return false;
+    }
+
+    /// <summary>#355: a casa de um parente vivo (cônjuge, pais, filhos, irmãos) de algum morador despejado que mora em outra casa com moradia (não a retomada), em ordem de id do parente.</summary>
+    private static Household? KinHome(WorldState world, Household evicted, BuildingId retaken) =>
+        KinIn(world, evicted, null) is { Household: { } h } kin && world.FindHousehold(h) is { Dwelling: { } d } home && d != retaken ? home : null;
+
+    /// <summary>O primeiro parente (em ordem de id) de um morador de <paramref name="evicted"/> que mora noutra casa com moradia (ou, com <paramref name="host"/>, nesta).</summary>
+    private static Npc? KinIn(WorldState world, Household evicted, Household? host)
+    {
+        Npc? best = null;
+        foreach (var member in evicted.Members.OrderBy(m => m.Value))
+        {
+            if (world.FindNpc(member) is not { IsAlive: true } npc) continue;
+            foreach (var kin in LivingWorld.Simulation.Crime.Violence.KinOf(world, npc))
+            {
+                if (kin.Household is not { } kh || kh == evicted.Id || world.FindHousehold(kh) is not { Dwelling: not null } other) continue;
+                if (host is not null && other.Id != host.Id) continue;
+                if (best is null || kin.Id.Value < best.Id.Value) best = kin;
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>#298 (#328): toda casa habitada (com moradia) tem as contas de toda casa (<c>allHouses</c>: a luz), com ou sem emprego; a primeira vem <c>FirstIssueDay</c> depois.</summary>
     private static void OpenHouseAccounts(WorldState world, CareerCatalog catalog, long day)
     {
@@ -1283,7 +1347,7 @@ public static class CareerWork
         {
             if (household.Dwelling is null || !household.Members.Any(m => world.FindNpc(m) is { IsAlive: true })) continue;
             foreach (var bill in catalog.Bills)
-                if (bill.AllHouses && world.Careers?.BillOf(household.Id.Value, bill.Id) is null)
+                if (bill.AllHouses && world.Careers?.BillOf(household.Id.Value, bill.Id) is null && !BilledToHousemates(world, world.Careers, household.Id.Value, bill.Id))
                 {
                     world.CareersLedger().AddBill(new BillState { Household = household.Id.Value, Bill = bill.Id, NextIssueDay = day + bill.FirstIssueDay });
                     world.CareersChanged();

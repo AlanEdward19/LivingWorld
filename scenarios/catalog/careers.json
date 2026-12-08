@@ -74,7 +74,7 @@
       {"id": "iptu", "name": "IPTU", "fixed": 60, "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.1, "firstIssueDay": 1},
       {"id": "agua", "name": "Água", "fixed": 6, "perHour": 10, "meterUses": ["shower", "wash", "toilet", "bath", "handwash"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["shower", "wash", "toilet", "bath", "handwash"], "firstIssueDay": 1},
       {"id": "luz", "name": "Luz", "fixed": 6, "perHour": 0.8, "meterUses": ["light:on"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["light:on"], "firstIssueDay": 1, "allHouses": true},
-      {"id": "aluguel", "name": "Aluguel", "fixed": 280, "everyDays": 28, "dueDays": 5, "lateFeeRate": 0.1, "firstIssueDay": 1, "tenantsOnly": true, "evictWarnDays": 7}
+      {"id": "aluguel", "name": "Aluguel", "fixed": 280, "everyDays": 28, "dueDays": 5, "lateFeeRate": 0.1, "firstIssueDay": 1, "tenantsOnly": true, "evictWarnDays": 7, "evictAfterDays": 14, "evictTo": "kin"}
     ],
     "pension": {"name": "Aposentadoria", "minAgeYears": 65, "amount": 150, "everyDays": 7, "firstDay": 1}
   }
