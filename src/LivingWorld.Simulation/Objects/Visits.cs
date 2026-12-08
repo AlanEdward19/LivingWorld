@@ -84,8 +84,9 @@ public static class Visits
     // ---------------- decidir ----------------
 
     /// <summary>Quem ninguém conduz, à toa em casa, com a necessidade de companhia abaixo do limite do dado, sem sono pedindo cama, humor bom e sem ter visto o vizinho há <c>cooldownHours</c>, sorteia pela chance <c>want</c>
-    /// de ir à casa do vizinho mais convidativo (o de maior chance) que tem alguém em casa. Só no passo fino (a caminhada é em ms). Verdadeiro se saiu.</summary>
-    public static bool TryDecide(WorldState world, TickContext ctx, Npc npc)
+    /// de ir à casa do vizinho mais convidativo (o de maior chance) que tem alguém em casa. Só no passo fino (a caminhada é em ms). Verdadeiro se saiu. #357 (AD-307): <paramref name="planned"/> (só em casa, sem
+    /// companhia, abaixo do <c>lonely.below</c> do plano: <see cref="HomePlan.Lonely"/>) dispensa o sorteio da vontade, que só escolhe a casa; o costume do escuro segue valendo.</summary>
+    public static bool TryDecide(WorldState world, TickContext ctx, Npc npc, bool planned = false)
     {
         if (RulesOf(world) is not { } rules || !world.FineTime || npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !npc.IsAlive || SocialInteractions.CatalogOf(world) is not { } catalog) return false;
         long now = world.CurrentDate.TotalMilliseconds;
@@ -114,6 +115,7 @@ public static class Visits
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
         }
 
+        if (planned && bestChance > 0) bestChance = 100; // #357 (AD-307): a falta de companhia de quem está só em casa já decidiu no plano (PlanLonely); a vontade escolhe só a casa, e o costume do escuro abaixo segue valendo
         if (rules.Custom is { } custom && HomeTending.IsDarkAt(world, now)) bestChance *= custom.DarkFactor; // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: no escuro a TAXA de ir (chance por sondagem, o que se acumula ao longo das horas) cai a darkFactor da de dia; só soma, multiplicação (sem Pow: determinismo)
         if (bestHome is null || bestHost is null || bestChance <= 0) return false;
         if (bestChance < 100 && ctx.OneShot($"visit-go-{npc.Id.Value}-{now}").NextDouble() * 100.0 >= bestChance) return false;

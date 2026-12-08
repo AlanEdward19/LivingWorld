@@ -240,7 +240,15 @@ public static class HomePlanLoader
                 if (g["afterSession"] is not null && (g["afterSession"] is not JsonValue asv || !asv.TryGetValue(out afterSession))) return Fail($"{at}.afterSession: verdadeiro ou falso");
                 string? invite = null; // #300: a atividade a dois para a qual a pessoa chama o cônjuge antes de começar sozinha
                 if (g["invite"] is not null && (kind != "use" || !Text(g["invite"], out invite) || invite!.Length == 0)) return Fail($"{at}.invite: id da interação conjunta do catálogo social (só no passatempo de uso)");
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite));
+                PlanLonely? lonely = null; // #357: sem companhia em casa e com a necessidade abaixo da linha, a visita pesa mais e a escolha do plano decide
+                if (g["lonely"] is not null)
+                {
+                    if (kind != "visit" || need is null || g["lonely"] is not JsonObject lo || !Number(lo["below"], out var lb) || lb is < 0 or > 100 || !Number(lo["perDeficit"], out var lp) || lp is < 0 or > 100)
+                        return Fail($"{at}.lonely: {{below 0-100, perDeficit 0-100}} (só no passatempo visit, com need)");
+                    lonely = new PlanLonely(lb, lp);
+                }
+
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely));
             }
 
             double sessionWeight = 0;

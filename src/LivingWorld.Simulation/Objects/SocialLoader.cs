@@ -87,7 +87,28 @@ public static class SocialLoader
             finalRules = finalRules with { Visits = visits.Value };
         }
 
+        if (block["rules"] is JsonObject rw && rw["work"] is { } workNode) // #357: a conversa no posto de trabalho
+        {
+            var work = ParseWork(workNode, categories, KnownNeed, interactions);
+            if (!work.IsSuccess) return Fail(work.Error!);
+            finalRules = finalRules with { Work = work.Value };
+        }
+
         return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(finalRules, categories, interactions, states, mood.Value!));
+    }
+
+    private static Result<WorkTalkRules> ParseWork(JsonNode node, List<SocialCategory> categories, Func<string, bool> knownNeed, List<SocialInteractionDef> interactions)
+    {
+        const string at = "Social.rules.work";
+        if (node is not JsonObject o || !Text(o["interaction"], out var interaction) || interactions.All(i => i.Id != interaction)) return Result<WorkTalkRules>.Fail($"{at}.interaction: id de Social.interactions (o que o par lembra da conversa)");
+        if (!Number(o["cooldownMin"], out var cooldown) || cooldown is < 1 or > 1440) return Result<WorkTalkRules>.Fail($"{at}.cooldownMin: de 1 a 1440 (minutos entre duas conversas do mesmo par no trabalho)");
+        if (!Number(o["pauseMin"], out var pause) || pause is < 0 or > 30) return Result<WorkTalkRules>.Fail($"{at}.pauseMin: de 0 a 30 (minutos que a conversa no balcão tira do tempo trabalhado de quem atende)");
+        var want = ParseAccept(o["want"], $"{at}.want", categories, knownNeed);
+        if (!want.IsSuccess) return Result<WorkTalkRules>.Fail(want.Error!);
+        if (o["effects"] is null) return Result<WorkTalkRules>.Fail($"{at}.effects: {{actor, target}} (o que a conversa dá a cada um)");
+        var effects = ParseEffects(o["effects"], $"{at}.effects", knownNeed);
+        if (!effects.IsSuccess) return Result<WorkTalkRules>.Fail(effects.Error!);
+        return Result<WorkTalkRules>.Ok(new WorkTalkRules(interaction, (int)cooldown, (int)pause, want.Value!, effects.Value!));
     }
 
     private static Result<VisitRules> ParseVisits(JsonNode? node, List<SocialCategory> categories, Func<string, bool> knownNeed, List<SocialInteractionDef> interactions, Func<string, bool> knownUse)

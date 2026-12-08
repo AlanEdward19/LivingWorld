@@ -489,7 +489,7 @@ public static class HomePlan
         return NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs >= Min(pt.LeaveSlackMin);
     }
 
-    private readonly record struct PastimeOption(int Item, int Piece, double Weight, string? Use = null);
+    private readonly record struct PastimeOption(int Item, int Piece, double Weight, string? Use = null, bool Lonely = false);
     [ThreadStatic] private static List<PastimeOption>? pastimeBuffer;
 
     /// <summary>#279 (P1.3, P1-e): a tarde de quem não tem turno nem fome pedindo. Na janela do dado, em casa, à toa, com a idade do dado e sem turno nas próximas <c>LeaveSlackMin</c>, a pessoa pesa num <b>só ranking</b> o uso de um móvel da casa
@@ -515,7 +515,14 @@ public static class HomePlan
             if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar
             else if (settled == item.Id) weight += pt.SettleWeight; // o programa acabou: mais um episódio pesa mais que pular para outro lazer
             if (weight <= 0) continue;
-            if (item.Kind == "visit") { if (npc.ControllerId is null) options.Add(new PastimeOption(hi, -1, weight)); continue; }
+            if (item.Kind == "visit")
+            {
+                if (npc.ControllerId is not null) continue;
+                double gap = LonelyGap(world, npc, item, home, nowMs);
+                if (gap > 0) weight += item.Lonely!.PerDeficit * gap; // #357: sozinho em casa, a falta de companhia pesa a visita acima da TV sozinho
+                options.Add(new PastimeOption(hi, -1, weight, Lonely: gap > 0));
+                continue;
+            }
             if (item.Kind == "talk")
             {
                 if (social is not null && SocialInteractions.Pick(world, ctx, npc, social, nowMs) is not null) options.Add(new PastimeOption(hi, -1, weight));
@@ -548,7 +555,7 @@ public static class HomePlan
             var item = pt.Items[chosen.Item];
             if (item.Kind == "visit")
             {
-                if (Visits.TryDecide(world, ctx, npc)) return item.Name ?? item.Id;
+                if (Visits.TryDecide(world, ctx, npc, planned: chosen.Lonely)) return item.Name ?? item.Id; // #357: sozinho e com a companhia abaixo da linha, a escolha do plano é a decisão de ir
             }
             else if (item.Kind == "talk")
             {
@@ -578,6 +585,32 @@ public static class HomePlan
         && (continuing || !SocialInteractions.CoolingDown(world, social, npc, mate, nowMs) && (!InProgram(world, mate, nowMs) || SocialInteractions.Joins(def, mate))) // #361: quem liga a TV chama o cônjuge que descansa no sofá (o lazer por vontade que a atividade junta, `joins`)
         && !CriticalNeeds.SeeksCare(world, mate, nowMs) // #363: entre um trecho e outro a necessidade do cônjuge também vem antes (a bexiga abaixo da faixa de procura vai ao vaso, e quem chamou espera); a hora cheia o tirava do sofá
         && SocialInteractions.Unavailable(world, social, def, npc, mate, nowMs) is null ? mate : null;
+
+    /// <summary>#357 (AD-307): quantos pontos a necessidade do passatempo de visita está abaixo da linha <see cref="PlanLonely.Below"/> de quem está sem companhia em casa (<see cref="CompanyAtHome"/>); 0 com companhia, acima da linha ou sem o bloco.</summary>
+    private static double LonelyGap(WorldState world, Npc npc, PlanPastime item, Building home, long nowMs)
+    {
+        if (item.Lonely is not { } lo || item.Need is not { } need) return 0;
+        double gap = lo.Below - (HomeLife.Value(world, npc, need, nowMs) ?? 100);
+        return gap > 0 && !CompanyAtHome(world, npc, home) ? gap : 0;
+    }
+
+    /// <summary>#357 (AD-307): a pessoa, em casa, está só e com a companhia abaixo da linha do passatempo de visita do dado: a ida à casa do vizinho que ela escolher é decisão (a do plano e a da procura de companhia da utilidade, a mesma regra).</summary>
+    public static bool Lonely(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world)?.Pastimes is not { } pt || HomeLife.HomeOf(world, npc) is not { } home || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) != home.Id.Value) return false;
+        foreach (var item in pt.Items)
+            if (item.Kind == "visit" && LonelyGap(world, npc, item, home, nowMs) > 0) return true;
+        return false;
+    }
+
+    /// <summary>#357: há alguém da casa acordado dentro de casa (com quem conversar sem sair). Quem mora só, ou ficou só (o cônjuge no turno, fora, dormindo), está sem companhia.</summary>
+    private static bool CompanyAtHome(WorldState world, Npc npc, Building home)
+    {
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
+        foreach (var id in household.Members)
+            if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } m && m.CurrentAction != ActionType.Sleep && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, m) == home.Id.Value) return true;
+        return false;
+    }
 
     /// <summary>#300: o cônjuge está no meio do próprio lazer (a sessão aberta do sofá, da estante): entre um trecho e outro o corpo fica livre por um passo, mas a sessão segue; o convite não o tira dela.</summary>
     private static bool InProgram(WorldState world, Npc mate, long nowMs) => world.Careers?.SessionOf(mate.Id.Value) is { } s && s.UntilMs - nowMs >= MinSegmentMs;
