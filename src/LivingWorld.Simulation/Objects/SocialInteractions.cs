@@ -484,6 +484,7 @@ public static partial class SocialInteractions
         }
         else
         {
+            if (npc.Wardrobe is not null && Behavior.Decision.BehaviorDecisionSystem.LeavesHome(world, npc, cell)) Wardrobe.Door(world, npc, world.CurrentDate.TotalMilliseconds, to: cell); // #388: ir à rua falar com alguém também é sair: no frio, o agasalho
             if (npc.Interior is not null) npc.ExitBuilding();
             if (npc.CurrentLocation != cell) npc.MoveTo(cell, hours);
         }

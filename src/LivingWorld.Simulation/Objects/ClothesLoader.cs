@@ -31,6 +31,7 @@ public static class ClothesLoader
             if (k.Keep is < 0 or > 20) return Fail($"{at}.keep: de 0 a 20 peças");
             if (k.Color is not null && !Regex.IsMatch(k.Color, "^[0-9a-fA-F]{6}$")) return Fail($"{at}.color: 6 dígitos hexadecimais");
             if (!double.IsFinite(k.WarmthC) || k.WarmthC is < 0 or > 30) return Fail($"{at}.warmthC: graus de 0 a 30");
+            if (!double.IsFinite(k.RewearUpTo) || k.RewearUpTo is < 0 or > 5 || k.RewearUpTo > 0 && k.Outer) return Fail($"{at}.rewearUpTo: sujeira de 0 a 5, e não na peça de cima (o agasalho já sai do cesto)"); // #384
         }
 
         bool Kind(string? id) => id is not null && r.Find(id) is not null;
@@ -51,6 +52,7 @@ public static class ClothesLoader
         foreach (var (use, load) in laundry.Loads)
             if (string.IsNullOrWhiteSpace(use) || load is < 1 or > 60) return Fail($"{Root}.laundry.loads.{use}: de 1 a 60 peças");
         if (laundry.DryHours is < 0 or > 72 || laundry.RainFactor is < 1 or > 6 || laundry.WearPerWash is < 0 or > 50) return Fail($"{Root}.laundry: dryHours 0-72, rainFactor 1-6, wearPerWash 0-50");
+        if (!double.IsFinite(laundry.NeedAheadHours) || laundry.NeedAheadHours is < 0 or > 72) return Fail($"{Root}.laundry.needAheadHours: de 0 a 72 horas"); // #389
         if (laundry.OuterOnDress is { } onDress)
             foreach (var id in onDress)
                 if (!Kind(id)) return Fail($"{Root}.laundry.outerOnDress: tipo '{id}' não existe em kinds");

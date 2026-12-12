@@ -428,6 +428,13 @@ public static class CriticalNeeds
         if (started == 0 && npc.CurrentAction != ActionType.Sleep && FreeWill(world, npc) && Groceries.Shop(world, ctx, npc, nowMs) && CareerWork.IsAway(world, npc)) return true;
         if (started == 0 && npc.CurrentAction != ActionType.Sleep && BodySymptoms.WantsRest(world, npc, nowMs))
         {
+            if (npc.Wardrobe is not null && Wardrobe.TryDress(world, ctx, npc, nowMs) is { } restDress) // #384: quem deita pela febre veste o pijama antes
+            {
+                if (tell) AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, restDress));
+                world.CareersChanged();
+                return true;
+            }
+
             if (!tell) return false;
             if (ObjectUsage.TryCritical(world, ctx, npc, "sleep") is not { } restUse) return false;
             AutoNote(world, ledger, npc, catalog, nowMs, BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("rest")?.Replace("{who}", npc.GivenName).Replace("{use}", restUse));
@@ -500,7 +507,7 @@ public static class CriticalNeeds
 
         // #270: a hora de deitar (dado): o corpo livre vai à cama pela rotina da noite, sem esperar o sono ficar crítico
         // #271: antes de deitar passa pelo que o dado manda (bedtime.before: vaso, banho) se está abaixo do nível, na fila, e o sono por último
-        if (tell && started == 0 && rules.Bedtime is { } bed && WantsBedNow() && npc.CurrentAction != ActionType.Sleep)
+        if (tell && started == 0 && rules.Bedtime is { } bed && WantsBedNow() && npc.CurrentAction != ActionType.Sleep && !(npc.Wardrobe is not null && Wardrobe.WaitsToDress(world, npc, nowMs))) // #384: o guarda-roupa ocupado: espera a vez do pijama antes da cama
         {
             int before = 0;
             if (bed.Before is { } beforeBed)

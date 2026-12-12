@@ -356,6 +356,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (!cared && candidate == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep && npc.ControllerId is null && npc.ExtraNeeds is not null && npc.SleepAt(now) > 15
                     && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc) && LivingWorld.Simulation.Objects.ObjectUsage.WaitsTurnBeforeBed(world, npc, LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world)?.Bedtime?.Before))
                     cared = true;
+                // #384: o guarda-roupa ocupado na hora de deitar (o cônjuge se trocando): espera a vez do pijama à toa em vez de deitar de roupa do dia
+                if (!cared && candidate == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep && npc.ControllerId is null && npc.ExtraNeeds is not null && npc.Wardrobe is not null && npc.SleepAt(now) > 15
+                    && LivingWorld.Simulation.Objects.Wardrobe.WaitsToDress(world, npc, nowMs))
+                    cared = true;
                 // #268: o corpo que o jogador conduz, sem ordem, com a necessidade crítica: o aviso e o livre-arbítrio (se cuida sozinho, como no Sims)
                 // #275: quem ninguém conduz, em casa e à toa, decide e se cuida pelo MESMO caminho (aviso à parte): a hora de deitar, o que procura abaixo do seek, o crítico, a conta; não há regra só de jogador
                 // #277: a "rotina de trabalho" de quem tem emprego com turno é só o pano de fundo até a hora de sair (o turno o leva): em casa, ele cuida de si e come antes de sair, em vez de ficar parado "indo trabalhar"
@@ -430,7 +434,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             world.WakeCounters.RecordWake(withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
             var leg = fine ? TravelLegNow(world, npc, marketIndex) : null;
             // #361: quem sai de casa a pé se veste na porta (no frio, o agasalho); #375: o caminho até a cama noutra célula da casa não é sair (antes a porta vestia a roupa da rua em quem ia deitar)
-            if (departing && npc.Wardrobe is not null && LeavesHome(world, npc, leg?.To ?? TravelDestinationOf(world, npc, marketIndex))) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs);
+            if (departing && npc.Wardrobe is not null && LeavesHome(world, npc, leg?.To ?? TravelDestinationOf(world, npc, marketIndex))) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs, to: TravelDestinationOf(world, npc, marketIndex)); // #388: o frio do destino também conta
             if (fine) // AD-197h: a chegada no instante do caminho em ms; a perna fica no viajante para a pose de cada tick
             {
                 if (leg is { } planned)

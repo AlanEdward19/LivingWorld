@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
@@ -38,9 +39,9 @@ internal static class ShopTrip
     }
 
     /// <summary>Sai pela porta da frente para fora do mapa e marca os dois eventos (<c>id|at|<paramref name="arrive"/></c> e <c>id|back|<paramref name="back"/></c>) no sistema do corpo.</summary>
-    public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs)
+    public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs, CellCoord? to = null)
     {
-        Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true); // #361: no frio, o agasalho por cima
+        Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true, to: to); // #361: no frio, o agasalho por cima; #388: o frio do lugar da loja também conta
         CareerWork.LeaveHome(world, ctx, npc, nowMs);
         ctx.ScheduleEventAtMs(plan.AtMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.AtMs}|{arrive}");
         ctx.ScheduleEventAtMs(plan.BackMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|{back}");

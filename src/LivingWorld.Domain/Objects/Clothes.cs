@@ -6,14 +6,17 @@ namespace LivingWorld.Domain.Objects;
 /// preguiçosa: horas vestidas ÷ isto). <c>Keep</c>: quantas a pessoa tem ao começar e quer manter (abaixo disso compra). <c>Issued</c>: o empregador dá (o uniforme), não se compra.
 /// <c>Color</c>: a cor que o cliente pinta (hex, sem #). <c>WarmthC</c>: quantos graus a peça vestida soma à sensação de frio do corpo (o agasalho). <c>Outer</c> (#359): a peça vai por cima
 /// (o agasalho): não vai ao cesto a cada banho (só pela própria sujeira, <c>hamperAt</c>), a lavagem deixa de fora o último do dono com frio na porta ou no tempo do varal, e no frio a do cesto ainda se veste.
-/// <c>Indoors</c> (#375): a peça não sai de casa (o pijama): na porta, quem a veste troca pela roupa do motivo da saída (a de sair, a do turno).</summary>
+/// <c>Indoors</c> (#375): a peça não sai de casa (o pijama): na porta, quem a veste troca pela roupa do motivo da saída (a de sair, a do turno).
+/// <c>RewearUpTo</c> (#384): sem uma limpa no guarda-roupa, a do cesto ainda se veste (a menos usada) enquanto a sujeira fica abaixo disso (o pijama de ontem, mais uma noite); a lavagem deixa de fora a
+/// última do dono que ele veste antes de ela secar (o pijama da noite, na lavagem do fim da tarde). 0 desliga.</summary>
 public sealed record ClothesKind(
     string Id, string Name, double CleanHours, int Keep,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Issued = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WarmthC = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Outer = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Indoors = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Indoors = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double RewearUpTo = 0);
 
 /// <summary>#316: o que a pessoa quer vestir agora (os "motivos" da troca), em dado. <c>Home</c> acordada em casa, <c>Sleep</c> deitada ou na hora de deitar, <c>Work</c> no turno e nos
 /// <c>ShiftLeadMin</c> minutos antes de sair para ele (<c>Careers</c>: o código do cargo troca o tipo, o vigia de uniforme), <c>Cold</c> em casa quando a sensação passa abaixo de
@@ -31,9 +34,12 @@ public sealed record ClothesMoments(
 
 /// <summary>#316: lavar roupa. <c>Loads</c>: o uso que lava (a máquina, o tanque) e quantas peças do cesto da casa cabem numa vez. A peça lavada vai ao varal e volta ao guarda-roupa
 /// <c>DryHours</c> depois (vezes <c>RainFactor</c> se chove na hora). Cada lavagem gasta <c>WearPerWash</c> pontos da conservação (100 = nova). <c>OuterOnDress</c> (#359): vestir um destes tipos (o pijama,
-/// indo deitar) com a própria peça de cima suja de vez no cesto põe a lavagem logo depois na fila, se seca antes de a pessoa precisar dela (lava à noite, seca enquanto dorme).</summary>
+/// indo deitar) com a própria peça de cima suja de vez no cesto põe a lavagem logo depois na fila, se seca antes de a pessoa precisar dela (lava à noite, seca enquanto dorme).
+/// <c>NeedAheadHours</c> (#389): a peça de que alguém da casa precisa nas próximas horas e está no cesto (o único agasalho com frio previsto, a roupa do turno sem outra limpa) leva a lavar sem esperar o
+/// cesto encher, se seca antes (a cláusula <c>needed</c> do plano do dia e a lavagem antes de deitar); 0 desliga.</summary>
 public sealed record ClothesLaundry(IReadOnlyDictionary<string, int> Loads, double DryHours = 6, double RainFactor = 2, double WearPerWash = 6,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? OuterOnDress = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? OuterOnDress = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double NeedAheadHours = 0);
 
 /// <summary>#316: comprar roupa na loja do bairro (o local do tipo <c>LocationType</c> com o recurso <c>Resource</c> no estoque): o preço do local (ou <c>Price</c>), pago da carteira para o caixa
 /// da loja, um item do estoque sai (a moeda e o estoque só mudam de mão). Quem tem a idade <c>MinAgeYears</c> compra para si e para as crianças da casa; passa da reserva <c>Reserve</c> (com o plano do

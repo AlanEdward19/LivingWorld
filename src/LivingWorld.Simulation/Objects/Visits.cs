@@ -252,7 +252,7 @@ public static class Visits
         (ledger.Visits ??= []).Add(state);
         // #316: quem vai ver o vizinho se veste para sair (no frio, o agasalho), pelo tempo que faz na porta (#324: não pelo da célula de antes). #360: ainda dentro de casa: depois de pôr o corpo
         // na soleira, a porta (#361) já não o via em casa e o agasalho ficava no armário (a visita das 7h no frio, semente 11)
-        Wardrobe.Outing(world, npc, now);
+        Wardrobe.Outing(world, npc, now, world.FindBuilding(home.Dwelling.Value) is { } target && PlayerGround.DoorOf(target) is { } there ? there.Doorstep : null); // #388: o frio da porta do vizinho também conta
         if (npc.Interior is not null) npc.ExitBuilding();
         npc.SetFine(null);
         npc.SetCurrentActionAtMs(ActionType.Idle, now);

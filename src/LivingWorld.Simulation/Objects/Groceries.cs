@@ -176,8 +176,8 @@ public static class Groceries
         }
 
         world.FoodLedger().Out++;
-        Wardrobe.Outing(world, npc, nowMs); // veste a roupa de sair (no frio, o agasalho), como para a loja de roupa
-        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs);
+        Wardrobe.Outing(world, npc, nowMs, store.Location); // veste a roupa de sair (no frio, o agasalho), como para a loja de roupa; #388: o frio do mercado também conta
+        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, store.Location);
         Say(world, npc, nowMs, big ? "goBig" : "goTopUp", 0, 0);
     }
 

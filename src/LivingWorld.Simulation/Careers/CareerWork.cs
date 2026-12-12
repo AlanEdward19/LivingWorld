@@ -350,7 +350,7 @@ public static class CareerWork
         if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc);
         npc.SetBodyTask(null);
         npc.SetUseQueue(null);
-        Wardrobe.Door(world, npc, nowMs, Shift(world, level, DayOf(world, nowMs)).End); // #361: o posto é na rua: no frio do caminho ou do turno, o agasalho por cima
+        Wardrobe.Door(world, npc, nowMs, Shift(world, level, DayOf(world, nowMs)).End, to: world.Careers?.JobOf(npc.Id.Value) is { } post && world.FindWorkplace(new WorkplaceId(post.Employer)) is { } stand ? stand.Location : null); // #361: o posto é na rua: no frio do caminho ou do turno, o agasalho por cima; #388: o frio do posto também conta
         Behavior.Decision.BehaviorDecisionSystem.GoToWorkNow(world, ctx, npc);
         world.CareersChanged();
     }
