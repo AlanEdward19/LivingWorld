@@ -103,6 +103,24 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#382: a cidade do sandbox sem caixa no dia 0 (o mundo de antes: a aposentadoria do dia 1 não cai e a primeira vem no dia 8). A medida que é de outra coisa e cujo controle foi achado
+    /// nesse mundo corre nele; o efeito do caixa é medido em <c>CityTreasury382Tests</c>.</summary>
+    public static JsonObject WithoutCityTreasury(JsonObject root)
+    {
+        root["Cities"]![0]!["Treasury"] = 0;
+        return root;
+    }
+
+    /// <summary>#382: sem a espera entre idas da rápida pelo fresco (<c>topUp.minGapDays</c>): a casa volta ao mercado assim que o fresco passa da linha. Mantém o resto do bloco <c>Shopping</c> que
+    /// <paramref name="root"/> já tenha (o de outro fixture).</summary>
+    public static JsonObject WithoutFreshRunGap(JsonObject root)
+    {
+        var shopping = (root["Shopping"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"])!.DeepClone();
+        shopping["groceries"]!["topUp"]!.AsObject().Remove("minGapDays");
+        root["Shopping"] = shopping;
+        return root;
+    }
+
     /// <summary>Só o casal numa casa: sem o mercado, sem o comerciante e sem a rua pavimentada nem o quintal limpo (o que mexe no sorteio do lote).</summary>
     public static JsonObject CoupleOnly(JsonObject root)
     {

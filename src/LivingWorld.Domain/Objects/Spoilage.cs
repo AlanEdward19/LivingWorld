@@ -41,7 +41,7 @@ public sealed record SpoilStorage(string Object, string Kind, [property: JsonIgn
 /// minutos. Quem percebe joga fora, a não ser que não haja outra comida em casa e a fome esteja abaixo de <c>DesperateHungerBelow</c> (ou de <c>PoorHungerBelow</c> sem dinheiro
 /// para comprar). Quem cozinha com o estragado sem perceber faz a refeição já com o desgaste <c>TaintWear</c>. <c>EatFirst</c>: o peso, na escolha do que comer, do uso que gasta o que
 /// já está passando (a sobra de três dias vai antes que estrague). <c>UseFirstAt</c> (#298, 0 = desligado): no prato misto das compras, o lote fresco com o desgaste daí para cima vai primeiro e
-/// inteiro, acima da fração do dado (a carne que vence amanhã vai para o almoço de hoje).</summary>
+/// inteiro, acima da fração do dado (a carne que vence amanhã vai para o almoço de hoje). <c>NightServes</c> (#386): na madrugada (só o uso curto é aceito) o lanche é servido da sobra pronta em casa, não da crua.</summary>
 public sealed record SpoilageRules(
     IReadOnlyList<SpoilItem> Items, IReadOnlyList<SpoilStorage> Storage,
     double PassingAt, double SpoiledAt, double ObviousAt,
@@ -52,7 +52,8 @@ public sealed record SpoilageRules(
     double DesperateHungerBelow, double PoorHungerBelow, double TaintWear,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
     double EatFirst = 1,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double UseFirstAt = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double UseFirstAt = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NightServes = false)
 {
     /// <summary>O lugar de guarda de sempre (sem geladeira, ou com ela sem luz).</summary>
     public const string Room = "room";

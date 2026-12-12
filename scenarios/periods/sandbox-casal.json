@@ -152,7 +152,7 @@
       }
     ],
     "LocationType": [
-      { "Id": 1, "Name": "Mercado" },
+      { "Id": 5, "Name": "Mercado" },
       { "Id": 2, "Name": "Escritório" },
       { "Id": 3, "Name": "Escola" },
       { "Id": 4, "Name": "Loja de móveis" }
@@ -508,10 +508,10 @@
     "1": 20,
     "2": 15
   },
-  "CapacityByResourceLocation": { "1,1": 2000, "2,1": 2000 },
+  "CapacityByResourceLocation": { "1,5": 2000, "2,5": 2000 },
   "WageByProfession": { "2": 90, "3": 90 },
   "Recipes": {
-    "1": {
+    "5": {
       "Inputs": {},
       "Outputs": { "1": 10, "2": 8 },
       "RequiresCellResource": null,
@@ -524,11 +524,11 @@
       "MaxWorkersPerCycle": 1
     }
   },
-  "MarketLocationTypeIds": [1],
-  "LocationTypeByProfession": { "2": 1, "3": 4 },
+  "MarketLocationTypeIds": [5],
+  "LocationTypeByProfession": { "2": 5, "3": 4 },
   "Workplaces": [
     {
-      "LocationTypeId": 1,
+      "LocationTypeId": 5,
       "X": 14,
       "Y": 14,
       "Orientation": 180,
@@ -584,6 +584,7 @@
       "X": 12,
       "Y": 12,
       "FoundedAtTick": 0,
+      "Treasury": 600,
       "AggregatePool": {
         "Count": 0,
         "WealthSum": 0,

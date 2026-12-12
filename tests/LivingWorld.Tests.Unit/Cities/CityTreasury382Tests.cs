@@ -1,0 +1,112 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Scenarios;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#382 (AD-313): o caixa da cidade do sandbox. Antes, a "Jardim das Acácias" começava sem moeda (o tesouro só recebia os impostos e as contas a partir do dia 2), a aposentadoria do dia 1 não
+/// caía e a primeira só vinha no dia 8; a Dona Lúcia, que conta com a do dia 1 (<c>Shortfall.IncomeInDays</c>), comprava a semana em fresco e, com a despensa curta (5), levava fiado. Agora o período
+/// declara o caixa acumulado de antes do dia 0 (<c>Cities[].Treasury</c>, dado): a aposentadoria paga no dia dela, inteira, e ninguém fia. Com a renda em dia, a aposentada em casa o dia todo ia ao
+/// mercado pelo fresco a cada dia e meio: a ida rápida só pelo fresco espera <c>topUp.minGapDays</c> desde a última.</summary>
+public class CityTreasury382Tests
+{
+    internal sealed record Fortnight(int Tabs, int Loans, long FirstPensionDay, long FirstPension, long MinTreasury);
+
+    /// <summary>14 dias do sandbox com a despensa curta; <paramref name="treasury"/> nulo = o caixa do período, senão o valor dado. Da Dona Lúcia: o fiado e os empréstimos do aperto, o dia e o valor da
+    /// primeira aposentadoria; da cidade: o caixa mínimo.</summary>
+    internal static Fortnight Measure(ulong seed, long? treasury)
+    {
+        var run = Couple(body: false, 7, seed, root =>
+        {
+            root["InitialPantryPerMember"] = 5;
+            if (treasury is { } t) root["Cities"]![0]!["Treasury"] = t;
+        });
+        var world = run.World;
+        var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        var city = world.Cities.Single();
+        long start = world.CurrentDate.TotalMilliseconds, dayMs = 24L * WorldMillis.PerHour;
+        var debts = new HashSet<FoodDebt>(ReferenceEqualityComparer.Instance);
+        long firstDay = -1, first = 0, minTreasury = city.Treasury.Amount, seen = -1;
+        Live(run, 14, w =>
+        {
+            minTreasury = Math.Min(minTreasury, city.Treasury.Amount);
+            if (w.Food?.Debts is { } open) foreach (var d in open) if (d.Borrower == lucia.Id.Value) debts.Add(d);
+            if (w.Careers is { Notices.Count: > 0 } books && books.Notices[^1].Id > seen)
+            {
+                foreach (var n in books.Notices)
+                    if (n.Id > seen && n.Kind == "pension" && n.Npc == lucia.Id.Value && firstDay < 0) (firstDay, first) = ((n.Ms - start) / dayMs, n.Amount);
+                seen = books.Notices[^1].Id;
+            }
+        });
+        return new Fortnight(debts.Count(d => d.Tab), debts.Count(d => !d.Tab), firstDay, first, minTreasury);
+    }
+
+    [Trait("Speed", "Slow")]
+    [Theory]
+    [InlineData(275UL)]
+    [InlineData(11UL)]
+    [InlineData(280UL)]
+    public void With_the_city_savings_the_first_pension_falls_on_day_one_and_the_short_pantry_needs_no_tab(ulong seed)
+    {
+        var before = Measure(seed, treasury: 0);
+        var after = Measure(seed, treasury: null);
+
+        Assert.True(before.Tabs >= 1 && before.FirstPensionDay > 1, $"semente {seed}: o controle (caixa vazio) não atrasou nem fiou: {before}");
+        Assert.True(after.FirstPensionDay == 1 && after.FirstPension == 150, $"semente {seed}: a primeira aposentadoria {after} (antes {before})");
+        Assert.True(after.Tabs == 0 && after.Loans == 0, $"semente {seed}: fiado {after.Tabs}, empréstimo {after.Loans} (antes {before.Tabs}/{before.Loans})");
+        Assert.True(after.MinTreasury > 0, $"semente {seed}: o caixa da cidade zerou ({after.MinTreasury})");
+    }
+
+    [Fact]
+    public void The_period_declares_a_month_of_pensions_in_the_city_savings()
+    {
+        long treasury = SandboxFixtures.Parse()["Cities"]![0]!["Treasury"]!.GetValue<long>();
+        Assert.True(treasury >= 4 * 150, $"o caixa inicial ({treasury}) não cobre um mês da aposentadoria");
+    }
+
+    /// <summary>As idas ao mercado da Dona Lúcia em 14 dias (despensa normal, sem o aluguel como em <c>Groceries298Tests</c>) e a fome mínima de todos.</summary>
+    private static (long Runs, double MinHunger) Trips(ulong seed, bool gap)
+    {
+        var run = Couple(body: false, 7, seed, root =>
+        {
+            root.Remove("Tenancies");
+            if (!gap) SandboxFixtures.WithoutFreshRunGap(root);
+        });
+        var world = run.World;
+        var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        double minHunger = 100;
+        Live(run, 14, w =>
+        {
+            long now = w.CurrentDate.TotalMilliseconds;
+            foreach (var n in w.Npcs) if (n.IsAlive && n.Household is not null) minHunger = Math.Min(minHunger, HomeLife.Value(w, n, "hunger", now) ?? 100);
+        });
+        var a = world.Food!.Of(lucia.Household!.Value.Value)!;
+        return (a.BigRuns + a.TopUps + a.Deliveries, minHunger);
+    }
+
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void With_the_pension_on_time_the_pensioner_at_home_does_not_run_to_the_market_every_day_and_a_half_for_fresh_food()
+    {
+        var before = Trips(11, gap: false);
+        var after = Trips(11, gap: true);
+
+        Assert.True(before.Runs > 6, $"o controle (sem a espera) não passou da cadência: {before.Runs} idas");
+        Assert.InRange(after.Runs, 2L, 6L); // de 1 a 3 idas por semana (a #328)
+        Assert.True(after.MinHunger >= before.MinHunger, $"fome mínima {after.MinHunger:F0} (antes {before.MinHunger:F0})");
+    }
+
+    [Fact]
+    public void A_bad_fresh_run_gap_fails_the_load()
+    {
+        var root = SandboxFixtures.Parse();
+        var shopping = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone();
+        shopping["groceries"]!["topUp"]!["minGapDays"] = -1;
+        root["Shopping"] = shopping;
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains("topUp.minGapDays", loaded.Error);
+    }
+}

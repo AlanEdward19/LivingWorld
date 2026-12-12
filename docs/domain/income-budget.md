@@ -44,4 +44,4 @@ de renda fixa conta o dinheiro até o próximo pagamento: a comida e a luz prime
 - Com 300 a mais na carteira ela ainda compra metas (275/11/280: 2/2/2 → 2/2/1) e nunca fica no aperto.
 - Despensa curta (5, o mundo da #360), sementes 275/11/280: fiado 34/34/34 → 14/20/20 moedas. O que resta vem da
   aposentadoria do dia 1, que não cai: o caixa da cidade do sandbox começa vazio (ela contava com ela e comprou a semana
-  inteira em fresco no dia 0). Proposta de issue no relatório da #350.
+  inteira em fresco no dia 0). Resolvido na #382 (AD-313): a cidade começa com caixa, a do dia 1 cai e o fiado vai a 0.
