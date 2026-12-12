@@ -402,9 +402,11 @@ public static class HomeLifeLoader
             if (!Number(lo["darkMarginMin"] ?? 30, out var margin) || margin is < 0 or > 180) return Result<NeedCatalog?>.Fail("AutoLight.darkMarginMin: minutos de 0 a 180");
             if (!Number(lo["checkEveryMin"] ?? 5, out var every) || every is < 1 or > 60) return Result<NeedCatalog?>.Fail("AutoLight.checkEveryMin: minutos de 1 a 60");
             if (!Number(lo["holdMin"] ?? 120, out var hold) || hold is < 0 or > 1440) return Result<NeedCatalog?>.Fail("AutoLight.holdMin: minutos de 0 a 1440");
-            autoLight = new AutoLightRules((int)margin, (int)every, (int)hold);
+            bool goOn = false;
+            if (lo["goOnAfterSwitch"] is { } goNode && (goNode is not JsonValue gv || !gv.TryGetValue(out goOn))) return Result<NeedCatalog?>.Fail("AutoLight.goOnAfterSwitch: verdadeiro ou falso"); // AD-322
+            autoLight = new AutoLightRules((int)margin, (int)every, (int)hold, goOn);
         }
-        else if (lightNode is not null) return Result<NeedCatalog?>.Fail("AutoLight: precisa ser um objeto {darkMarginMin, checkEveryMin, holdMin}");
+        else if (lightNode is not null) return Result<NeedCatalog?>.Fail("AutoLight: precisa ser um objeto {darkMarginMin, checkEveryMin, holdMin, goOnAfterSwitch}");
 
         NeedPlan? dayPlan = null; // #277/#278: o plano do dia (hábitos, antecipação, metas de gasto), bloco próprio do catálogo
         if (planNode is not null)

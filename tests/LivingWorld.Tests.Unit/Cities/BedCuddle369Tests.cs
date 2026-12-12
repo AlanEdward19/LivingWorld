@@ -72,10 +72,11 @@ public class BedCuddle369Tests
     public void A_recent_quarrel_takes_the_bedtime_cuddle_away()
     {
         int calm = 0, quarrel = 0;
+        // AD-322: a noite em que a medida foi achada (o gesto da luz das 20 h gastando o despertar); com a pessoa seguindo depois da luz, a agenda da noite muda e uma semente a mais tem o carinho com briga (4 contra 11)
         for (ulong seed = 1; seed <= 12; seed++)
         {
-            calm += Nights(seed, 1, startHour: 20).Cuddled;
-            quarrel += Nights(seed, 1, startHour: 20, setup: run =>
+            calm += Nights(seed, 1, r => LightSwitch322Tests.WithoutGoOn(r), startHour: 20).Cuddled;
+            quarrel += Nights(seed, 1, r => LightSwitch322Tests.WithoutGoOn(r), startHour: 20, setup: run =>
             {
                 long now = run.World.CurrentDate.TotalMilliseconds;
                 foreach (var (a, b) in new[] { (run.Marina, run.Rafael), (run.Rafael, run.Marina) })

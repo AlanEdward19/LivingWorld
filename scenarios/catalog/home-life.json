@@ -1664,7 +1664,7 @@
   "thirst": [[0, 70], [7, 52], [10, 80], [14, 64], [18, 60], [21, 78], [23, 72]],
   "sleep": [[0, 45], [3, 72], [6, 96], [7, 100], [12, 78], [18, 50], [22, 30], [23, 28]]
  },
- "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120},
+ "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120, "goOnAfterSwitch": true},
  "DayPlan": {
   "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333, "togetherWindowMin": 15,
   "careDuring": ["Work"],
