@@ -20,6 +20,7 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 - Dias de comida = o que não estragou (fresco + refeição) ÷ (moradores × `perMemberPerDay` 3).
 - **Compra grande**: abaixo de `big.belowDays` (2) ou a cada `big.everyDays` (7) desde a última; leva até `targetDays` (8).
 - **Ida rápida**: abaixo de 1 dia, ou o fresco fora do freezer abaixo de `freshBelowDays`; traz só o perecível (2,5 dias).
+  Só pelo fresco, espera `minGapDays` (2) desde a volta da última ida (#382, AD-313): quem tem comida em casa come o que tem.
 - A lista nunca passa do que cabe frio. Paga da carteira, acima da reserva da casa (com menos de 2 dias, a reserva não segura).
   #362 (AD-299): a reserva é guardada uma vez pela casa: paga o dinheiro da casa acima dela, até a carteira de quem vai (antes cada carteira guardava a conta inteira e o casal ia duas vezes).
   A mesma regra (`HomePlan.AboveReserve`) vale na loja de roupa e nos desejos da casa.
@@ -38,7 +39,8 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
   remédio (40/3 d), roupa (40/7 d).
 - **Torneira** (`Shopping.tap`): a caixa d'água da casa enche da rede até `keepPerMember` por hora.
 - Conta de luz para toda casa habitada (`allHouses`), com ou sem emprego. Aposentadoria (`Careers.pension`): 150 a cada
-  7 dias do tesouro da cidade para quem tem 65 anos ou mais.
+  7 dias do tesouro da cidade para quem tem 65 anos ou mais. A cidade do sandbox começa com o caixa juntado dos impostos
+  (`Cities[].Treasury` 600, um mês da aposentadoria; #382, AD-313): a do dia 1 cai inteira.
 
 - A compra de comida pesa no orçamento das metas da casa (#279): a meta pequena (preço até `goals.smallShare` 0,2 da meta
   guardada) não espera a grande; sem isso a estante de 20 esperava a cama de 140 e não vinha (semente 11).

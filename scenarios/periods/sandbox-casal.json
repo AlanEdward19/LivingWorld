@@ -584,6 +584,7 @@
       "X": 12,
       "Y": 12,
       "FoundedAtTick": 0,
+      "Treasury": 600,
       "AggregatePool": {
         "Count": 0,
         "WealthSum": 0,

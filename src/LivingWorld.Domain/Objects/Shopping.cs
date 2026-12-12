@@ -4,8 +4,8 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#298: uma ida ao mercado (a grande da semana ou a rápida): abaixo de <c>BelowDays</c> dias de comida por morador (ou, na rápida, de <c>FreshBelowDays</c> dias de comida fresca), a casa
 /// vai e compra até <c>TargetDays</c> dias; a grande também vai a cada <c>EveryDays</c> dias desde a última. <c>FreshOnly</c>: a ida rápida traz só o perecível (pão, leite, verdura). <c>StayMin</c>:
-/// o tempo no mercado.</summary>
-public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin, double EveryDays = 0, double FreshBelowDays = 0, bool FreshOnly = false);
+/// o tempo no mercado. <c>MinGapDays</c> (#382): a rápida só pelo fresco não sai antes desses dias desde a volta da última ida (quem tem comida em casa come o que tem até lá; 0 = sem espera).</summary>
+public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin, double EveryDays = 0, double FreshBelowDays = 0, bool FreshOnly = false, double MinGapDays = 0);
 
 /// <summary>#298: as compras de comida da casa em dado (<c>Shopping.groceries</c>). <c>Resource</c>: o alimento da lista (o do mercado); <c>MealResource</c>: a refeição pronta, que conta como
 /// comida da casa; <c>PerMemberPerDay</c>: quanto um morador come por dia (a conta da lista). <c>LocationType</c>: o tipo de lugar que vende (o mercado). <c>Big</c> e <c>TopUp</c>: as duas idas.
