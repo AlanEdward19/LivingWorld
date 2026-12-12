@@ -549,7 +549,7 @@ public static class ObjectUsage
 
     /// <summary>#268: o livre-arbítrio do corpo conduzido: com a necessidade <paramref name="needId"/> crítica, em casa e com o corpo livre, usa o móvel da casa que mais a sobe (o mesmo catálogo e a
     /// mesma escolha de <see cref="TryCare"/>, com o sorteio semeado do mundo). <paramref name="queue"/> (#270): põe o uso no fim da fila do corpo em vez de começar já. Devolve o nome do uso que começou, ou nulo se não achou como atendê-la agora.</summary>
-    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId, bool queue = false, bool topUp = false)
+    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId, bool queue = false, bool topUp = false, int shortMin = int.MaxValue)
     {
         if (world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household) return null;
         // #246 (6º teste): o corpo conduzido anda pela casa (a célula dele deixa a âncora da casa): "em casa" é dentro do prédio, não só na célula do domicílio (o livre-arbítrio nunca agia)
@@ -561,7 +561,7 @@ public static class ObjectUsage
         double missing = 100 - (HomeLife.Value(world, npc, needId, now) ?? 0);
         var rng = world.Rng.OneShot($"critical-{npc.Id.Value}-{needId}-{now}");
         var options = new List<(double Rate, int Piece, ObjectUseDef Use)>();
-        int maxMin = RestedWake.NightLine(world, needId) is { } night && RestedWake.NightWake(world, npc, now) ? night.MaxMin : int.MaxValue; // #361: de madrugada só o uso curto (o lanche, o copo d'água), não a refeição
+        int maxMin = RestedWake.NightLine(world, needId) is { } night && RestedWake.NightWake(world, npc, now) ? Math.Min(shortMin, night.MaxMin) : shortMin; // #361: de madrugada só o uso curto (o lanche, o copo d'água), não a refeição
         for (int i = 0; i < pieces.Count; i++)
         {
             if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;

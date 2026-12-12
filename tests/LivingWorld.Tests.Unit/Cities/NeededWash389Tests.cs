@@ -185,7 +185,8 @@ public class NeededWash389Tests
                 prev[n.Id.Value] = place;
                 bool outCold = place == GarmentPlace.Hamper && n.CurrentAction != ActionType.Sleep && !(HomeLife.HomeOf(w, n) is { } home && PlayerGround.InsideBuilding(w, n) == home.Id.Value)
                     && Wardrobe.ApparentAt(w, n.CurrentLocation) is { } feel && feel < rules.Moments.ColdBelowC;
-                if (fromHamper || outCold) days.Add($"{n.Name}:d{now / 86_400_000}");
+                // #397: do 2º dia em diante: no dia 0 o agasalho já começa no cesto (o estado de partida do cenário, nos dois braços: 2 dias por semente de quem mora só), antes de qualquer noite em que a regra pudesse lavar
+                if ((fromHamper || outCold) && now / 86_400_000 >= 1) days.Add($"{n.Name}:d{now / 86_400_000}");
             }
         });
         return new Hamper(days.Count, loads.Count, string.Join(",", days.GroupBy(d => d.Split(':')[0]).Select(g => $"{g.Key}={g.Count()}")));

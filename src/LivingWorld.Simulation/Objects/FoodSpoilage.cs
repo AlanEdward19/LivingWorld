@@ -355,6 +355,21 @@ public static class FoodSpoilage
         return factor * behind;
     }
 
+    /// <summary>#397: a casa da pessoa tem comida pronta (o alimento com <c>Ready</c> &gt; 1, a refeição da panela) feita desde <paramref name="sinceMs"/> e ainda na despensa: a comida no fogão à espera
+    /// de quem vai comer. Só lê o mundo.</summary>
+    public static bool ReadySince(WorldState world, Npc npc, long sinceMs)
+    {
+        if (RulesOf(world) is not { } rules || npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { } house || world.FindHousehold(hid) is not { } household) return false;
+        foreach (var item in rules.Items)
+        {
+            if (item.Ready <= 1) continue;
+            foreach (var (lot, units) in Present(house, household, item.Resource))
+                if (units > 0 && lot.AtMs >= sinceMs) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>O que a casa conta como comida para a lista de compras e para cozinhar: o estoque menos o que já estragou (a casa sabe o que vence). Só lê o mundo.</summary>
     public static long UsableStock(WorldState world, Household household, int resource, long ms)
     {

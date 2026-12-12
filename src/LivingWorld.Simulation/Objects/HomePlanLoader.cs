@@ -241,6 +241,8 @@ public static class HomePlanLoader
                 if (g["afterSession"] is not null && (g["afterSession"] is not JsonValue asv || !asv.TryGetValue(out afterSession))) return Fail($"{at}.afterSession: verdadeiro ou falso");
                 bool afterMeal = false;
                 if (g["afterMeal"] is not null && (g["afterMeal"] is not JsonValue amv || !amv.TryGetValue(out afterMeal))) return Fail($"{at}.afterMeal: verdadeiro ou falso");
+                double readyWithin = 0; // #397: a comida pronta há menos que isto segura o afazer depois da refeição
+                if (g["readyWithinMin"] is not null && (!afterMeal || !Number(g["readyWithinMin"], out readyWithin) || readyWithin is < 0 or > 600)) return Fail($"{at}.readyWithinMin: de 0 a 600 minutos (só com afterMeal)");
                 string? invite = null; // #300: a atividade a dois para a qual a pessoa chama o cônjuge antes de começar sozinha
                 if (g["invite"] is not null && (kind != "use" || !Text(g["invite"], out invite) || invite!.Length == 0)) return Fail($"{at}.invite: id da interação conjunta do catálogo social (só no passatempo de uso)");
                 PlanLonely? lonely = null; // #357: sem companhia em casa e com a necessidade abaixo da linha, a visita pesa mais e a escolha do plano decide
@@ -251,7 +253,7 @@ public static class HomePlanLoader
                     lonely = new PlanLonely(lb, lp);
                 }
 
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely, afterMeal));
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely, afterMeal, (int)readyWithin));
             }
 
             double sessionWeight = 0;

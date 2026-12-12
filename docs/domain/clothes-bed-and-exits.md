@@ -68,3 +68,12 @@ lavada ao acordar ainda fica pronta a tempo (`Needed` com a lavagem na hora de a
 Medida (`SleepFirst396Tests`, o mundo do `Careers263`, 5 dias de hora em hora): o Seu Joaquim que lavou roupa à
 meia-noite dormia 10 h com 40 h seguidas acordado (antes da AD-322, 7 h e a demissão), e o aviso da multa saía do
 livro; com a regra, 27 h de sono, a maior vigília 20 h, segue no emprego, e os avisos da conta ficam no livro (`Careers263Tests`).
+
+**#404 / #397 (extensão da AD-311)**: quem dorme sem ter descansado segue pela regra do exausto (o trecho de sono da ação
+acaba, o sono não: só o vital de `sleepFirst` o levanta); quem levantou de madrugada volta à cama sem refazer a rotina
+de antes de deitar (`CriticalNeeds.BackToBed`). A casa sem o que comer (menos de 1/4 de dia) compra antes do cuidado que
+pode esperar e antes da cama (`Shopping.groceries.hungryBelow`, 45: `Groceries.ShopsFirst`; a ida e a entrega não ficam
+presas pelo sono; a compra urgente de quem deita vira sono, não "à toa"). De cama pela doença, o que `wake.night`
+atende (água, lanche, pelo uso curto) ainda se atende antes de deitar. A louça espera a comida pronta feita há menos de
+`readyWithinMin` (90). Medida (`HungryEmptyPantry404Tests`, vizinhos, seed 263, 6 dias de hora em hora, Seu Joaquim):
+sono 33 h -> 38 h (sem `sleepFirst`, 16 h), fome a 0 por 11 h -> 0, desmaios 3 -> 0; a maior vigília segue em 20 h.

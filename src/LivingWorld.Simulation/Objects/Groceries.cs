@@ -144,23 +144,45 @@ public static class Groceries
         }
         bool resting = BodySymptoms.WantsRest(world, npc, nowMs);
         bool tried = !resting && !RainWaits(world, g, npc, household, nowMs) && ((HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) >= g.LeaveHungerAbove || days < 0.25); // com fome e comida em casa, come antes de sair; #362: na chuva, a casa com comida espera
+        bool empty = g.HungryBelow > 0 && days < 0.25 && !MealUnderWay(world, household); // #404: sem o que comer em casa e ninguém cozinhando ou comendo: a janela da refeição (o hábito ainda não cumprido) não segura a ida
+        bool hungry = empty && HungryAndEmpty(world, g, npc, days, nowMs); // #404: com fome e a despensa vazia a cama espera a compra
         if (tried)
             foreach (var option in run == g.Big ? new[] { g.Big, g.TopUp } : new[] { g.TopUp })
             {
                 if (option == g.TopUp && run == g.Big && days >= g.TopUp.BelowDays && !FreshRunDue(world, g, household, house, nowMs)) break; // a rápida não era devida
                 long list = ListOf(world, g, option, household, house, nowMs);
                 if (list <= 0 || WaitsForIncome(world, g, npc, household, store, list, price, nowMs)) continue;
-                if (ShopTrip.Plan(world, npc, store, g.WalkMin, option.StayMin, g.SlackMin, nowMs) is not { } plan) continue;
+                if (ShopTrip.Plan(world, npc, store, g.WalkMin, option.StayMin, g.SlackMin, nowMs, hungry: hungry, noMeal: empty) is not { } plan) continue;
                 Begin(world, ctx, npc, house, store, option == g.Big, option.FreshOnly, 0, plan, delivery: false, nowMs);
                 return true;
             }
 
         // a entrega: quem está de cama, ou quis ir e não teve como (o turno, a loja fechando na chegada), com a casa quase sem comida; a refeição para começar e a cama esperam
-        bool cannotGo = resting || tried && !HomePlan.MealAtHand(world, npc, nowMs) && !Rhythm.WantsBed(world, npc, nowMs);
+        bool cannotGo = resting || tried && (empty || !HomePlan.MealAtHand(world, npc, nowMs)) && (hungry || !Rhythm.WantsBed(world, npc, nowMs));
         if (g.Delivery is not { } d || days >= d.BelowDays || !cannotGo) return false;
         if (ListOf(world, g, g.Big, household, house, nowMs) <= 0 || Spendable(world, g, npc, household, nowMs) < price + d.Fee) return false;
         Begin(world, ctx, npc, house, store, big: true, freshOnly: false, 0, (nowMs, nowMs + (long)(d.Hours * WorldMillis.PerHour)), delivery: true, nowMs);
         return true;
+    }
+
+    /// <summary>#404 (<c>groceries.hungryBelow</c>): a casa não tem o que comer (menos de um quarto de dia de comida, a linha de "sem comida" da ida) e a fome de quem vai está abaixo da linha do dado:
+    /// a compra vem antes da cama (a ida não espera o sono, e sem como ir a entrega também não).</summary>
+    internal static bool HungryAndEmpty(WorldState world, GroceryRules g, Npc npc, double days, long nowMs) =>
+        g.HungryBelow > 0 && days < 0.25 && (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < g.HungryBelow;
+
+    /// <summary>#404: a casa de quem ninguém conduz não tem o que comer (com o dado <c>hungryBelow</c>): a ida ao mercado (ou a entrega) vem antes do cuidado que pode esperar (o banho, a roupa, a TV).
+    /// No mundo de passo de uma hora cada despertar achava um cuidado desses e a compra, no fim da fila, nunca chegava: a despensa vazia por dois dias, a fome a 0 e os desmaios. Verdadeiro se saiu.</summary>
+    public static bool ShopsFirst(WorldState world, TickContext ctx, Npc npc, long nowMs) =>
+        Of(world) is { HungryBelow: > 0 } g && npc.ControllerId is null && npc.Household is { } hid && world.FindHousehold(hid) is { } household
+        && DaysOf(world, g, household, nowMs) < 0.25 && Shop(world, ctx, npc, nowMs) && CareerWork.IsAway(world, npc);
+
+    /// <summary>#404: alguém da casa está num uso que gasta comida (cozinhando, comendo): a refeição da casa está de fato a caminho, mesmo com a despensa já sem nada.</summary>
+    private static bool MealUnderWay(WorldState world, Household household)
+    {
+        foreach (var id in household.Members)
+            if (world.FindNpc(id) is { IsAlive: true, BodyTask: { Action: ObjectUsage.Action, Use: { } use } task }
+                && ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true } r && r.Value!.Use.Consumes is { Count: > 0 }) return true;
+        return false;
     }
 
     /// <summary>#350: a casa que conta o dinheiro até a renda já tem a comida até lá e o dinheiro não paga a lista: a ida espera a renda (no balcão a sacola sairia vazia).</summary>
