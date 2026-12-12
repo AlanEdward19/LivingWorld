@@ -177,7 +177,7 @@ public class BedClothes384Tests
             Assert.Equal(0, now.BedDayClothes); // na cama, sempre de pijama (na main: 35 nas três sementes)
         }
 
-        Assert.True(runs.Sum(r => r.Before.BedDayClothes) > 0, table); // controle: sem o pijama do cesto, gente deita de roupa do dia (6/10/11 nas sementes 275/11/280)
+        Assert.True(runs.Sum(r => r.Before.BedDayClothes) > 0, table); // controle: sem o pijama do cesto, gente deita de roupa do dia (4/6/9 nas sementes 275/11/280)
 
         var coat = Coat359Tests.Measure(275UL, Layers361Tests.NoLayers); // o Coat359 da semente 275 sozinha volta abaixo de 10% (na main 10,5%: a noite em que se deitava sem trocar de roupa)
         Assert.True(coat.Dirty < coat.CoatWorn / 10, $"semente 275: o agasalho vestido sujo de vez {coat.Dirty} de {coat.CoatWorn}");

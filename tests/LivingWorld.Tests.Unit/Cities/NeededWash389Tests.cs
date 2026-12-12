@@ -156,10 +156,10 @@ public class NeededWash389Tests
         var runs = seeds.Select(seed => (Seed: seed, Now: Measure(seed), Before: Measure(seed, NoNeed))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem needAheadHours {r.Before}"));
         int now = runs.Sum(r => r.Now.Days), before = runs.Sum(r => r.Before.Days);
-        Assert.True(before > 60 && now < before / 2, table); // 46 contra 122 nas oito sementes
+        Assert.True(before > 60 && now < before / 2, table); // 43 contra 127 nas oito sementes
         Assert.True(runs.Sum(r => r.Now.Loads) < runs.Sum(r => r.Before.Loads) * 1.25, table); // o custo: algumas lavagens a mais, não o dobro
 
-        // controle: com roupa sobrando, o dado não lava antes (349 contra 348 lavagens nas oito sementes)
+        // controle: com roupa sobrando, o dado não lava antes
         int spareNow = seeds.Sum(s => Measure(s, Spare(need: true)).Loads), spareBefore = seeds.Sum(s => Measure(s, Spare(need: false)).Loads);
         Assert.True(spareNow <= spareBefore * 1.02, $"lavagens com roupa sobrando: {spareNow} com o dado, {spareBefore} sem");
     }

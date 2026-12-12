@@ -18,8 +18,8 @@ corpo do jogador no livre-arbítrio, por dado (AD-311, AD-312).
 - **O cochilo não troca**: o sono acima da linha da cama (`bed.neverAbove`) não pede o pijama (`Rhythm.WantsBed`).
 
 Medida (`BedClothes384Tests`, 14 d, sementes 275/11/280): deitadas na cama de roupa do dia 35 na main (as três
-juntas) → 0/0/0 (sem `rewearUpTo`: 6/10/11); cochilos de dia de roupa do dia 0/1/1 (de 7/9/15). `Coat359` da 275
-sozinha: o agasalho vestido sujo de vez 10,5% → 2,7% (a noite em que se deitava sem trocar era a que não o lavava).
+juntas) → 0/0/0 (sem `rewearUpTo`: 4/6/9); cochilos de dia de roupa do dia 2/1/1 (de 7/9/15). `Coat359` da 275
+sozinha: o agasalho vestido sujo de vez 10,5% → 2,8% (a noite em que se deitava sem trocar era a que não o lavava).
 
 ## O frio vale em toda saída (#388, AD-312)
 - **O destino conta**: `Wardrobe.Door(…, to)` e `Outing(…, to)` olham a soleira de casa e a célula do destino (a
@@ -45,5 +45,6 @@ entre quem tem um, 13 na main → 0; sem nenhum (o gasto na lavagem, o novo enco
 - **O custo**: o uso de sempre da máquina (15 min) ou do tanque; nada de lavar de graça.
 
 Medida (`NeededWash389Tests`, 14 d, 8 sementes): dias com o único agasalho no cesto quando a pessoa precisou dele
-(saiu dele sujo, ou estava na rua no frio com ele no cesto) 122 → 46; dos que moram sós (Seu Tomás, Seu Joaquim) 60 →
-26. Controle: com roupa sobrando (dois agasalhos, mais roupa do turno), lavagens 348 → 349 (não lava antes).
+(saiu dele sujo, ou estava na rua no frio com ele no cesto) 127 → 43 (Dona Lúcia na 275: 4 → 0); dos que moram sós
+(Seu Tomás, Seu Joaquim) 62 → 24; lavagens 373 → 374. Controle: com roupa sobrando, não lava antes (até +2%).
+Exausto (`CriticalNeeds.below.sleep`), deita sem lavar: a lavagem fica para a manhã.
