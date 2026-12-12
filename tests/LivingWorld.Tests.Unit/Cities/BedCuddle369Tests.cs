@@ -26,26 +26,32 @@ public class BedCuddle369Tests
 
     private static long Night(long ms) => (ms - 12 * 3_600_000L) / 86_400_000L;
 
-    /// <summary>As noites em que um dos dois deitou com o outro acordado em casa e, delas, as que tiveram o carinho na cama.</summary>
-    private static (int Nights, int Cuddled) Nights(ulong seed, int days, Action<JsonObject>? edit = null, int startHour = 7, Action<Run>? setup = null)
+    /// <summary>As noites em que um dos dois deitou com o outro acordado em casa e, delas, as que tiveram o carinho na cama; o carinho da hora de deitar mais longo (min) e o pior sono às 6 h.</summary>
+    private static (int Nights, int Cuddled, double LongestMin, double MorningMin) Nights(ulong seed, int days, Action<JsonObject>? edit = null, int startHour = 7, Action<Run>? setup = null)
     {
         var run = Couple(body: false, startHour, seed, edit);
         setup?.Invoke(run);
         var together = new HashSet<long>();
         var cuddled = new HashSet<long>();
         var awake = new Dictionary<long, bool>();
-        Live(run, days, w =>
+        var spans = new Dictionary<long, (long From, long To)>();
+        var o = Live(run, days, w =>
         {
             long t = w.CurrentDate.TotalMilliseconds;
             foreach (var (a, b) in new[] { (run.Marina, run.Rafael), (run.Rafael, run.Marina) })
             {
-                if (a.BodyTask is { Use: "cuddle-left" or "cuddle-right" }) cuddled.Add(Night(t));
+                if (a.BodyTask is { Use: "cuddle-left" or "cuddle-right" } bt)
+                {
+                    cuddled.Add(Night(t));
+                    if (bt.PlannedMs > 0) spans[bt.StartedAtMs] = (bt.StartedAtMs, t); // #393: o da hora de deitar (com duração própria; o de 45 min da #318 usa o tempo do uso)
+                }
+
                 bool asleep = a.CurrentAction == ActionType.Sleep;
                 if (asleep && awake.GetValueOrDefault(a.Id.Value) && b.CurrentAction != ActionType.Sleep && CriticalNeeds.AtHomeNow(w, a) && CriticalNeeds.AtHomeNow(w, b)) together.Add(Night(t));
                 awake[a.Id.Value] = !asleep;
             }
         });
-        return (together.Count, cuddled.Intersect(together).Count());
+        return (together.Count, cuddled.Intersect(together).Count(), spans.Values.Select(v => (v.To - v.From) / 60_000.0).DefaultIfEmpty(0).Max(), o.MorningSleep);
     }
 
     [Theory]
@@ -54,8 +60,8 @@ public class BedCuddle369Tests
     [InlineData(123UL)]
     public void A_couple_cuddles_in_bed_on_most_nights_they_go_to_bed_with_the_other_awake(ulong seed)
     {
-        var (nights, cuddled) = Nights(seed, 14);
-        var (controlNights, controlCuddled) = Nights(seed, 14, r => WithoutBedtime(r));
+        var (nights, cuddled, _, _) = Nights(seed, 14);
+        var (controlNights, controlCuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(r));
 
         Assert.True(nights >= 10, $"o casal deita com o outro acordado em casa quase toda noite ({nights})");
         Assert.True(cuddled * 2 > nights, $"o carinho na maioria dessas noites: {cuddled} de {nights}"); // #393: menos que antes nas noites sem folga até o turno (8 a 11 de 12 a 14)
@@ -82,6 +88,22 @@ public class BedCuddle369Tests
     }
 
     [Theory]
+    [InlineData(5UL)]
+    [InlineData(11UL)]
+    [InlineData(99UL)]
+    public void The_bedtime_cuddle_is_short_and_weighs_the_morning_shift_so_the_morning_sleep_barely_moves(ulong seed)
+    {
+        // #393: o carinho da hora de deitar dura ~15 min (não os 45 da #318) e quem tem pouca folga até o turno propõe menos e mais curto; antes, o pior sono às 6 h caía até 9 pontos
+        var (_, cuddled, longest, morning) = Nights(seed, 14);
+        var (_, _, _, controlMorning) = Nights(seed, 14, r => WithoutBedtime(r));
+
+        Assert.True(cuddled > 0, "o casal ainda se abraça na hora de deitar");
+        Assert.True(longest <= 20, $"o carinho da hora de deitar é curto: {longest:F0} min");
+        Assert.True(morning >= controlMorning - 3, $"o pior sono às 6 h cai no máximo 3 pontos: {morning:F0} (sem o carinho {controlMorning:F0})");
+    }
+
+    [Theory]
+    [InlineData("{\"base\": 80, \"durationMin\": 15, \"shortMin\": 30}", "shortMin")]
     [InlineData("{\"base\": 80, \"waitMin\": 300}", "waitMin")]
     [InlineData("{\"base\": 80, \"terms\": [{\"of\": \"actor.nothing\", \"weight\": 1}]}", "terms")]
     public void A_malformed_bedtime_block_is_refused_by_the_loader(string bedtime, string expected)

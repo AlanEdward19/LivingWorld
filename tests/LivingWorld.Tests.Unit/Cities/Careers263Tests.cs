@@ -222,13 +222,14 @@ public class Careers263Tests
         """));
         var marina = Marina(world);
 
-        Hours(world, clock, 24 * 5);
+        var seen = new HashSet<string>(); // o livro guarda só os últimos avisos (`noticeKeep`): olha-se a cada hora (#369: com o carinho da hora de deitar, o "atrasada" saía do livro antes do fim)
+        for (int h = 0; h < 24 * 5; h++) { clock.Tick(world); foreach (var n in world.Careers!.Notices) seen.Add(n.Kind); }
 
         var bill = world.Careers!.Bills.Single(b => b.Bill == "agua" && b.Household == Rafael(world).Household!.Value.Value);
         Assert.True(bill.Cut);
         Assert.Equal(10_000, bill.Fee);
-        Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-late");
-        Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-cut");
+        Assert.Contains("bill-late", seen);
+        Assert.Contains("bill-cut", seen);
         var shower = world.ObjectCatalog!.Find("shower")!.Uses!.Single(u => u.Id == "shower"); // #316: o chuveiro também lava roupa à mão
         Assert.Contains("Água cortada", CareerWork.BlockedUse(world, marina, shower));
         var building = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;

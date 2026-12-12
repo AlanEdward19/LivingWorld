@@ -26,7 +26,7 @@ Corpo conduzido por jogador aceita sempre (o jogador se solta com Espaço ou WAS
 - Iniciativa (`initiative {weight, toPlayer, need, below, affectionMin}`): quem ninguém conduz, com a necessidade abaixo do limite, escolhe pessoa e interação por utilidade + RNG e
   pede pelo mesmo `Start`; `NextWakeMs` o acorda a cada `checkEveryMin`. Ao alcance: a até 3 células, no mesmo andar e **no mesmo prédio de cada um** (#336, AD-295: o
   `Interior` de quem está num cômodo e a célula de quem anda pela casa no térreo valem igual, para NPC e jogador; a parede de fora separa); quem vai até o outro fica numa célula livre ao lado, por dentro.
-- Na hora de deitar (#369, AD-315; `initiative.bedtime {base, terms, waitMin}`): quem vai para a cama em casa propõe a atividade a dois (o carinho) a quem dorme com ele, acordado no
+- Na hora de deitar (#369, AD-315; `initiative.bedtime {base, terms, waitMin, below, durationMin, shortMin}`; #393: dura ~15 min, menos se a folga até o turno for curta, e `actor|target.slack` pesa a manhã): quem vai para a cama em casa propõe a atividade a dois (o carinho) a quem dorme com ele, acordado no
   mesmo prédio; a vontade é decidida uma vez por noite (termos da aceitação, do lado de quem propõe: humor, afeto, a briga), o outro consente pelo `accept`; ocupado em casa, espera até `waitMin`.
   O mesmo caminho para NPC e corpo livre do jogador (`SocialInteractions.TryBedtime`).
 - O par guarda a última interação (`Relationship.LastSocial*`) para o histórico, a frase da relação e o aviso curto.
