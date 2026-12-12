@@ -111,7 +111,7 @@ public class DressToGoOut375Tests
     }
 
     /// <summary>O turno da noite (das 2 às 10) e a linha do frio entre a madrugada na rua e a madrugada dentro de um prédio: a saída à 1 h e a volta às 10 h são amenas, a madrugada no turno não.
-    /// Seu Joaquim (o mercado do sandbox é do tipo de lugar da lavoura: o posto é o chão em volta, ao ar livre) leva o agasalho; Seu Tomás (a marcenaria: o piso da loja) não.</summary>
+    /// Seu Joaquim com o mercado no tipo da lavoura (o posto é o chão em volta, ao ar livre) leva o agasalho; com o mercado do cenário (#386) e Seu Tomás (a marcenaria), o piso do prédio, não.</summary>
     [Fact]
     public void The_open_air_post_counts_its_cold_hours_as_forecast_cold_and_the_covered_post_does_not()
     {
@@ -125,14 +125,20 @@ public class DressToGoOut375Tests
 
         var probe = Couple(body: false, 1, 275, root => root["Careers"] = careers.DeepClone());
         var (cold, mild) = Window(probe, probe.World.Npcs.Single(n => n.Name == "Seu Joaquim"));
-        foreach (var name in new[] { "Seu Joaquim", "Seu Tomás" })
+        // #386: o mercado tem o tipo de lugar dele (o posto é o piso: coberto); o posto ao ar livre é o do mercado com o tipo da lavoura (o controle, como era) ou o chão em volta de uma lavoura
+        foreach (var (name, asField) in new[] { ("Seu Joaquim", true), ("Seu Joaquim", false), ("Seu Tomás", false) })
         {
-            var run = Couple(body: false, 1, 275, root => { root["Careers"] = careers.DeepClone(); EditClothes(c => c["moments"]!["coldBelowC"] = (cold + mild) / 2)(root); });
+            var run = Couple(body: false, 1, 275, root =>
+            {
+                root["Careers"] = careers.DeepClone();
+                EditClothes(c => c["moments"]!["coldBelowC"] = (cold + mild) / 2)(root);
+                if (asField) MarketPlace386Tests.MarketAsField(root); // por último: troca o tipo também no que este teste pôs no dado
+            });
             var who = run.World.Npcs.Single(n => n.Name == name);
             var job = run.World.Careers!.JobOf(who.Id.Value)!;
             var place = run.World.FindWorkplace(new WorkplaceId(job.Employer))!;
             bool covered = place.Building is not null && !LivingWorld.Simulation.Cities.WorkStands.IsField(place);
-            Assert.Equal(name == "Seu Tomás", covered); // os postos da loja são o piso; os do mercado (lavoura), o chão em volta
+            Assert.Equal(!asField, covered); // os postos da loja e do mercado são o piso; os do mercado como lavoura, o chão em volta
             Pajamas(run, who);
             Wardrobe.Dress(run.World, who, Wardrobe.Rules(run.World)!, Now(run), "work");
             Assert.NotNull(CareerWork.OnSiteShiftEndMs(run.World, who, Now(run)));
@@ -196,7 +202,10 @@ public class DressToGoOut375Tests
     [Trait("Speed", "Slow")]
     public void In_fourteen_days_nobody_goes_out_in_pajamas_nor_waits_for_the_shift_in_the_cold_without_the_coat()
     {
-        var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r)), Before: Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); NoIndoors(r); }))).ToList();
+        // #369 (AD-315): e sem o carinho na hora de deitar, que muda a agenda da noite.
+        // #382: na cidade sem caixa e sem a espera da ida rápida, o mundo em que o controle foi achado (com eles a agenda da Dona Lúcia muda e o pijama na rua do controle muda de semente)
+        static JsonObject World382(JsonObject root) => SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutCityTreasury(root));
+        var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => BedCuddle369Tests.WithoutBedtime(World382(root))), Before: Measure(seed, root => NoIndoors(BedCuddle369Tests.WithoutBedtime(World382(root)))))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem indoors {r.Before}"));
         foreach (var (_, now, before) in runs)
         {

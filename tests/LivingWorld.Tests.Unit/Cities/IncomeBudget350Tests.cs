@@ -20,10 +20,15 @@ public class IncomeBudget350Tests
     internal sealed record Month(int Short14, int Short30, int Debts, int LateLight, long MinWallet, long At14, long At30, int LuciaGoals, int OtherGoals);
 
     /// <summary>30 dias do sandbox; da Dona Lúcia: as idas ao mercado em que o dinheiro não pagou a comida em fresco (o básico, o fiado) até o dia 14 e até o 30, as dívidas do aperto, a conta de luz
-    /// atrasada ou cortada, a carteira mínima e nos dias 14 e 30, e os dias de compra de meta dela e das outras casas.</summary>
-    internal static Month Measure(ulong seed, bool budget, long extra = 0)
+    /// atrasada ou cortada, a carteira mínima e nos dias 14 e 30, e os dias de compra de meta dela e das outras casas. <paramref name="emptyCity"/> (#382): a cidade sem caixa, o mundo em que o
+    /// orçamento foi medido (a aposentadoria do dia 1 não caía e a primeira vinha no dia 8).</summary>
+    internal static Month Measure(ulong seed, bool budget, long extra = 0, bool emptyCity = false)
     {
-        var run = Couple(body: false, 7, seed, budget ? null : root => SandboxFixtures.WithoutIncomeBudget(root));
+        var run = Couple(body: false, 7, seed, root =>
+        {
+            if (!budget) SandboxFixtures.WithoutIncomeBudget(root);
+            if (emptyCity) SandboxFixtures.WithoutCityTreasury(root);
+        });
         var world = run.World;
         var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
         long home = lucia.Household!.Value.Value;
@@ -53,8 +58,8 @@ public class IncomeBudget350Tests
     public void In_fourteen_and_thirty_days_the_pensioner_always_has_money_for_the_market_and_the_light_and_the_other_houses_keep_their_goals()
     {
         ulong[] seeds = [275, 11, 280, 5];
-        var before = seeds.Select(s => Measure(s, budget: false)).ToList();
-        var after = seeds.Select(s => Measure(s, budget: true)).ToList();
+        var before = seeds.Select(s => Measure(s, budget: false, emptyCity: true)).ToList();
+        var after = seeds.Select(s => Measure(s, budget: true, emptyCity: true)).ToList();
 
         Assert.True(before.Sum(m => m.Short30) >= 3, $"o controle quase não foi ao mercado sem dinheiro para o fresco ({string.Join(",", before.Select(m => m.Short30))})");
         for (int i = 0; i < seeds.Length; i++)
@@ -65,6 +70,8 @@ public class IncomeBudget350Tests
             Assert.Equal(0, a.LateLight); // a luz sempre paga em dia
             Assert.True(a.MinWallet > 0 && a.At14 > 0 && a.At30 > 0, $"semente {seeds[i]}: carteira mínima {a.MinWallet}, dia 14 {a.At14}, dia 30 {a.At30}");
             Assert.True(a.OtherGoals >= b.OtherGoals, $"semente {seeds[i]}: as outras casas compraram {a.OtherGoals} metas (antes {b.OtherGoals})");
+            var paid = Measure(seeds[i], budget: true); // #382: com o caixa da cidade a aposentadoria cai no dia 1, e o mesmo vale
+            Assert.True(paid.Short30 == 0 && paid.Debts == 0 && paid.LateLight == 0 && paid.MinWallet > 0, $"semente {seeds[i]}, com o caixa da cidade: {paid}");
         }
     }
 

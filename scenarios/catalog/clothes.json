@@ -75,7 +75,7 @@
     "laundry": { "loads": { "laundry": 12, "handwash": 5 }, "dryHours": 6, "rainFactor": 2, "wearPerWash": 7, "outerOnDress": ["sleep"] },
     "effects": { "hygieneNeed": "hygiene", "dirtyHygieneFactor": 1.4, "dirtyBond": -1.5, "shabbyBond": -0.5, "dirtyInterview": 0.3, "shabbyInterview": 0.15, "shabbyBelow": 25 },
     "shop": {
-      "locationType": 1, "resource": 47, "price": 35, "minAgeYears": 16, "reserve": 40,
+      "locationType": 5, "resource": 47, "price": 35, "minAgeYears": 16, "reserve": 40,
       "store": { "stayMin": 20, "slackMin": 30, "walkMin": 10 },
       "online": { "chance": 0.4, "fee": 6, "deliveryHours": 24 }
     },

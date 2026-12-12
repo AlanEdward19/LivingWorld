@@ -167,7 +167,7 @@ public static class ShoppingLoader
     private static string? Run(JsonNode? node, string at, out GroceryRun? run)
     {
         run = null;
-        if (node is not JsonObject r) return $"{at}: {{belowDays, targetDays, stayMin, everyDays?, freshBelowDays?, freshOnly?}}";
+        if (node is not JsonObject r) return $"{at}: {{belowDays, targetDays, stayMin, everyDays?, freshBelowDays?, freshOnly?, minGapDays?}}";
         if (!Number(r["belowDays"], out var below) || below is < 0 or > 60) return $"{at}.belowDays: dias de 0 a 60";
         if (!Number(r["targetDays"], out var target) || target is <= 0 or > 90) return $"{at}.targetDays: dias acima de 0 até 90";
         if (!Number(r["stayMin"], out var stay) || stay is < 1 or > 240) return $"{at}.stayMin: minutos de 1 a 240";
@@ -176,7 +176,9 @@ public static class ShoppingLoader
         if (r["freshBelowDays"] is { } fn && (!Number(fn, out freshBelow) || freshBelow is < 0 or > 60)) return $"{at}.freshBelowDays: dias de 0 a 60";
         bool freshOnly = false;
         if (r["freshOnly"] is { } fo && (fo is not JsonValue fv || !fv.TryGetValue(out freshOnly))) return $"{at}.freshOnly: verdadeiro ou falso";
-        run = new GroceryRun(below, target, (int)stay, every, freshBelow, freshOnly);
+        double gap = 0;
+        if (r["minGapDays"] is { } gn && (!Number(gn, out gap) || gap is < 0 or > 30)) return $"{at}.minGapDays: dias de 0 a 30";
+        run = new GroceryRun(below, target, (int)stay, every, freshBelow, freshOnly, gap);
         return null;
     }
 

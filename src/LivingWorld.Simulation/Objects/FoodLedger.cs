@@ -113,6 +113,9 @@ public sealed class HouseFood
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long TopUps { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Deliveries { get; set; }
 
+    /// <summary>#382: quando voltou a última ida ao mercado (a grande, a rápida ou a entrega; 0: nunca). A rápida só pelo fresco espera <c>topUp.minGapDays</c> desde ela.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastRunMs { get; set; }
+
     /// <summary>#298: as peças de guarda quebradas esperando o conserto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<BrokenStorage>? Broken { get; set; }
 

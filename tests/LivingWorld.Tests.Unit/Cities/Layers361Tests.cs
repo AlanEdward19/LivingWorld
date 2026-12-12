@@ -334,25 +334,32 @@ public class Layers361Tests
         return new Cold(away, bare, post, postCold, needed, neededOut, neededOutAway, Coat359Tests.Measure(seed, edit));
     }
 
-    [Theory]
+    /// <summary>As três sementes juntas (#386: com o mercado coberto, as horas de Seu Joaquim no posto saíram do "fora de casa no frio" e do "frio onde está": cada semente sozinha tem 110 a 212 amostras
+    /// fora, e o agasalho fora de alcance 6, 28 e 43 em 337, 358 e 814; as amostras e a razão do agasalho valem somadas, com os limites de antes; o resto segue por semente).</summary>
+    [Fact]
     [Trait("Speed", "Slow")]
-    [InlineData(275UL)]
-    [InlineData(11UL)]
-    [InlineData(280UL)]
-    public void In_fourteen_cold_days_who_goes_out_in_the_cold_wears_the_coat_and_the_post_is_no_longer_cold(ulong seed)
+    public void In_fourteen_cold_days_who_goes_out_in_the_cold_wears_the_coat_and_the_post_is_no_longer_cold()
     {
-        var layers = Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r)); // #369 (AD-315): sem o carinho na hora de deitar, que muda a agenda da noite (a medida é o agasalho)
-        var control = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); NoLayers(r); });
-        double bare = layers.AwayBare / (double)layers.Away, before = control.AwayBare / (double)control.Away;
-        double post = layers.PostCold / (double)layers.Post, postBefore = control.PostCold / (double)control.Post;
+        int away = 0, controlAway = 0, needed = 0, neededOut = 0;
+        foreach (var seed in new[] { 275UL, 11UL, 280UL })
+        {
+            var layers = Measure(seed);
+            var control = Measure(seed, NoLayers);
+            var open = Measure(seed, root => { NoLayers(root); MarketPlace386Tests.MarketAsField(root); }); // #386: o posto do mercado é o piso; sem camadas e com o mercado como lavoura, o posto ao ar livre do dado antigo
+            (away, controlAway, needed, neededOut) = (away + layers.Away, controlAway + control.Away, needed + layers.Needed, neededOut + layers.NeededOut);
+            double bare = layers.AwayBare / (double)layers.Away, before = control.AwayBare / (double)control.Away;
+            double post = layers.PostCold / (double)layers.Post, postBefore = open.PostCold / (double)open.Post;
 
-        Assert.True(layers.Away > 300 && control.Away > 300 && layers.Post > 300, $"pouco frio fora de casa para medir ({layers.Away}, {control.Away}, posto {layers.Post})");
-        Assert.True(bare < 0.25 && bare < before / 3, $"fora de casa no frio sem agasalho {bare:P1} com camadas, {before:P1} sem");
-        Assert.True(post < 0.1 && post < postBefore / 5, $"frio no posto {post:P1} com camadas, {postBefore:P1} sem");
-        Assert.True(layers.NeededOut / (double)layers.Needed < 0.06, $"o agasalho fora de alcance com frio onde a pessoa está {layers.NeededOut} de {layers.Needed}");
-        Assert.True(layers.NeededOutAway == 0, $"fora de casa no frio com o único agasalho secando: {layers.NeededOutAway} de {layers.NeededOut}"); // #357: o que sobra é em casa (o agasalho seca da chuva enquanto o dono está lá); ninguém sai sem ele
-        var (r, c) = (layers.Reach, control.Reach);
-        Assert.True(r.Washes >= 4, $"lavagens de agasalho {r.Washes} com camadas, {c.Washes} sem"); // o agasalho ainda vai lavar (a régua do #359); menos que sem camadas: pendurado em casa, só suja na rua
-        Assert.True(r.MeanDirt < 0.6 && r.Dirty < r.CoatWorn / 10, $"o agasalho vestido com sujeira média {r.MeanDirt:0.00}, sujo de vez {r.Dirty} de {r.CoatWorn}"); // usado mais, não fica imundo
+            Assert.True(layers.Away > 50 && control.Away > 50 && layers.Post > 300, $"{seed}: pouco frio fora de casa para medir ({layers.Away}, {control.Away}, posto {layers.Post})");
+            Assert.True(bare < 0.25 && bare < before / 3, $"{seed}: fora de casa no frio sem agasalho {bare:P1} com camadas, {before:P1} sem");
+            Assert.True(post < 0.1 && post < postBefore / 5, $"{seed}: frio no posto {post:P1} com camadas, {postBefore:P1} sem");
+            Assert.True(layers.NeededOutAway == 0, $"{seed}: fora de casa no frio com o único agasalho secando: {layers.NeededOutAway} de {layers.NeededOut}"); // #357: o que sobra é em casa (o agasalho seca da chuva enquanto o dono está lá); ninguém sai sem ele
+            var (r, c) = (layers.Reach, control.Reach);
+            Assert.True(r.Washes >= 4, $"{seed}: lavagens de agasalho {r.Washes} com camadas, {c.Washes} sem"); // o agasalho ainda vai lavar (a régua do #359); menos que sem camadas: pendurado em casa, só suja na rua
+            Assert.True(r.MeanDirt < 0.6 && r.Dirty < r.CoatWorn / 10, $"{seed}: o agasalho vestido com sujeira média {r.MeanDirt:0.00}, sujo de vez {r.Dirty} de {r.CoatWorn}"); // usado mais, não fica imundo
+        }
+
+        Assert.True(away > 300 && controlAway > 300, $"pouco frio fora de casa para medir ({away}, {controlAway})");
+        Assert.True(neededOut / (double)needed < 0.06, $"o agasalho fora de alcance com frio onde a pessoa está {neededOut} de {needed}");
     }
 }
