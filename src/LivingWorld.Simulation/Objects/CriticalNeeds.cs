@@ -571,18 +571,18 @@ public static class CriticalNeeds
         return started > 0;
     }
 
-    /// <summary>#396 (<c>sleepFirst</c>, <c>bedtime.routineMin</c>): a pessoa quer a cama e já passou mais de <c>routineMin</c> minutos da hora dela de deitar (o hábito aprendido, ou a do dado), no escuro
-    /// (até meio dia depois): a rotina de antes de deitar acabou, só o crítico da lista vem antes da cama. Sem isto, no mundo de passo de uma hora, cada cuidado da rotina custava uma hora e a fome, a
+    /// <summary>#396 (<c>sleepFirst</c>, <c>bedtime.routineMin</c>): a pessoa quer a cama e já passou mais de <c>routineMin</c> minutos da hora dela de deitar (o hábito aprendido, ou a do dado), no escuro,
+    /// até seis horas depois dela e sem ter deitado desde então: a rotina de antes de deitar acabou, só o crítico da lista vem antes da cama. Sem isto, no mundo de passo de uma hora, cada cuidado da rotina custava uma hora e a fome, a
     /// bexiga e a sede voltavam abaixo da linha antes de a rotina acabar: a noite inteira acordado.</summary>
     internal static bool LateForBed(WorldState world, Npc npc, long nowMs)
     {
         if (RulesOf(world) is not { SleepFirst: not null, Bedtime.RoutineMin: > 0 and var routine } || Rhythm.Rules(world) is not { } r || !HomeTending.IsDarkAt(world, nowMs) || !ShouldBeInBed(world, npc, nowMs)) return false; // a noite: no escuro (quem volta do turno da noite de manhã segue a rotina dele)
-        if (world.Careers?.RhythmOf(npc.Id.Value) is { SleptMs: > 0 } slept && slept.SleptMs <= nowMs && Rhythm.WakeTargetMs(world, npc, slept.SleptMs) == Rhythm.WakeTargetMs(world, npc, nowMs))
-            return false; // já deitou esta noite: quem acordou descansado de madrugada levanta ou volta à cama pela regra de sempre (#280)
         double dayMin = world.Calendar.HoursPerDay * 60.0;
         double bedMin = world.Careers?.RhythmOf(npc.Id.Value) is { BedKnown: true } pr ? pr.BedMin : r.Bed.Custom.Hour * 60;
         double past = ((nowMs / 60_000.0 - bedMin) % dayMin + dayMin) % dayMin;
-        return past > routine && past < dayMin / 2;
+        if (past <= routine || past >= dayMin / 4) return false; // a noite dela: até seis horas depois da hora de deitar (a madrugada de quem acorda cedo já é a manhã)
+        long bedAtMs = nowMs - (long)(past * 60_000);
+        return world.Careers?.RhythmOf(npc.Id.Value) is not { SleptMs: > 0 } slept || slept.SleptMs < bedAtMs - routine * 60_000L; // já deitou desde a hora dela (ou perto dela): a noite já começou, levanta ou volta à cama pela regra de sempre (#280)
     }
 
     /// <summary>#363: o corpo procura cuidado agora (uma necessidade de <c>seek</c> abaixo da faixa): o convite a dois não o põe no próximo trecho antes de ele se cuidar.</summary>
