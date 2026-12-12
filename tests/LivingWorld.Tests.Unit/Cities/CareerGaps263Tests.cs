@@ -105,11 +105,9 @@ public class CareerGaps263Tests
         long got = -1;
         for (int h = 0; h < 24 * 6; h++)
         {
-            long paid = rent.Paid, before = joaquim.Wallet.Amount, from = world.CurrentDate.TotalMilliseconds;
+            long paid = rent.Paid, before = joaquim.Wallet.Amount;
             clock.Tick(world);
-            // a hora em que a casa pagou; o que ele mesmo gastou na mesma hora (o exame no posto, se desmaiou) não é o caminho do aluguel
-            long spent = ledger.Notices.Where(n => n.Npc == joaquim.Id.Value && n.Ms >= from && n.Kind == "ill-checkup").Sum(n => n.Amount);
-            if (paid == 0 && rent.Paid > 0) got = joaquim.Wallet.Amount - before + spent;
+            if (paid == 0 && rent.Paid > 0) got = joaquim.Wallet.Amount - before; // a hora em que a casa pagou
         }
 
         Assert.Equal(280, rent.Paid); // o valor do dado, uma vez no mês

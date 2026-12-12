@@ -90,7 +90,7 @@ public class ColdExit388Tests
 
     internal sealed record Away(int Cold, int ColdBare, int NoCoat, int CoatOutside);
 
-    /// <summary>14 dias, a cada 10 min: acordados, fora do turno fora do mapa e fora do prédio de casa, no frio (a sensação + o abrigo do prédio): quantas amostras, quantas sem o agasalho entre quem tem um,
+    /// <summary>21 dias, a cada 10 min: acordados, fora do turno fora do mapa e fora do prédio de casa, no frio (a sensação + o abrigo do prédio): quantas amostras, quantas sem o agasalho entre quem tem um,
     /// quantas de quem não tem nenhum (gasto, o novo a caminho); e, em qualquer tempo, quantas com o agasalho por cima fora de casa.</summary>
     internal static Away Measure(ulong seed, Action<JsonObject>? edit = null)
     {
@@ -98,7 +98,7 @@ public class ColdExit388Tests
         var rules = Wardrobe.Rules(run.World)!;
         int cold = 0, bare = 0, none = 0, outside = 0;
         long last = -1;
-        Live(run, 14, w =>
+        Live(run, 21, w => // #404: 21 dias (eram 14): quem dorme a noite e come a tempo passa menos horas à toa na rua, e as oito sementes somavam 999 amostras de frio; os mesmos limites
         {
             long now = w.CurrentDate.TotalMilliseconds;
             if (now / 600_000 == last) return;
