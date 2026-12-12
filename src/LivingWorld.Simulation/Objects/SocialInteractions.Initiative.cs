@@ -42,6 +42,9 @@ public static partial class SocialInteractions
         return near;
     }
 
+    /// <summary>#378: há alguém ao alcance de uma conversa (a mesma janela de <see cref="Around"/>: mesmo andar, mesmo prédio ou os dois fora, a até 3 células). É o que a pessoa vê de onde está.</summary>
+    internal static bool AnyoneInReach(WorldState world, Npc npc) => Around(world, npc).Count > 0;
+
     /// <summary>#259: quem ninguém conduz procura companhia: com a necessidade do catálogo (<see cref="SocialRules.InitiateNeed"/>) abaixo do limite, à toa, escolhe entre as
     /// pessoas ao alcance e as interações com <see cref="SocialInteractionDef.Initiative"/> a de maior utilidade (peso × afeto que sente × falta de companhia + um
     /// desempate do RNG do mundo) e a pede pelo mesmo <see cref="Start"/> do jogador. Pausa entre uma e outra no par (<see cref="SocialRules.CooldownMin"/>).

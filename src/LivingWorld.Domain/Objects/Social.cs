@@ -36,7 +36,13 @@ public sealed record SocialRules(
     IReadOnlyDictionary<string, string> Texts, double SpouseAffection = 0, double SpouseTrust = 0, double ApproachM = 8,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialAccept? Call = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VisitRules? Visits = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkTalkRules? Work = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkTalkRules? Work = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OutingRules? Outing = null);
+
+/// <summary>#378 (AD-317): a saída para ver gente (o largo, o mercado) como dado (<c>Social.rules.outing</c>). A pessoa só sabe o que viu: chegando a um desses lugares, se não há ninguém ao alcance de uma
+/// conversa (o mesmo andar, os dois fora ou no mesmo prédio), espera até <c>AloneGiveUpMin</c> minutos e desiste, voltando para casa; e lembra, por <c>EmptyMemoryHours</c>, que lá àquela hora
+/// (<c>EmptyHourSpan</c> horas para cada lado) não havia ninguém: a vontade de ir de novo nessa hora vale <c>EmptyFactor</c> (0 a 1). Ver gente lá apaga a lembrança. Sem o bloco, nada muda.</summary>
+public sealed record OutingRules(int AloneGiveUpMin, int EmptyMemoryHours, int EmptyHourSpan, double EmptyFactor);
 
 /// <summary>#357 (AD-307): a conversa no posto de trabalho como dado (<c>Social.rules.work</c>). Quem trabalha com o corpo no posto (o cargo no local) conversa com o freguês no balcão (a compra do mercado,
 /// da roupa, do remédio: o freguês é <c>actor</c>, quem atende é <c>target</c>) e com o colega do mesmo posto na pausa do turno (quem está na pausa é <c>actor</c>). A chance é <c>Want</c> (os termos da aceitação);
