@@ -150,6 +150,17 @@ public sealed class VisitIntent
     public long GaveUpMs { get; set; }
 }
 
+/// <summary>#378 (AD-317): o que a pessoa viu num lugar de ver gente (o largo, o mercado), na célula <see cref="X"/>,<see cref="Y"/>: desde quando está lá sem ninguém ao alcance de uma conversa
+/// (<see cref="AloneSinceMs"/>, 0 = não está ou viu gente) e quando desistiu dele por estar vazio (<see cref="GaveUpMs"/>, 0 = não lembra vazio). Crença, não verdade: só o que ela viu. Canônico: alimenta a escolha da saída.</summary>
+public sealed class OutingSeen
+{
+    public long Npc { get; set; }
+    public int X { get; set; }
+    public int Y { get; set; }
+    public long AloneSinceMs { get; set; }
+    public long GaveUpMs { get; set; }
+}
+
 /// <summary>#278: o hábito do plano do dia que a pessoa cumpriu (<see cref="Day"/> do calendário do mundo, <see cref="AtMs"/> o instante): o hábito não pede de novo no mesmo dia, e o cônjuge o vê para comer junto.</summary>
 public sealed class HabitDone
 {
@@ -303,6 +314,10 @@ public sealed class CareerLedger
     /// <summary>#277: as intenções de visita pendentes ou desistidas (nulo até a primeira).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<VisitIntent>? VisitIntents { get; set; }
+
+    /// <summary>#378: o que cada pessoa viu nos lugares de ver gente (em ordem de pessoa e célula). Nulo até o primeiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<OutingSeen>? OutingsSeen { get; set; }
 
     /// <summary>#279 (15c): as marcas ligadas nas casas (em ordem de casa e id). Nulo até a primeira; volta a nulo quando a última se apaga.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

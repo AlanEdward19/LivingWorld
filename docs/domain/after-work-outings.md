@@ -27,6 +27,13 @@ Nada de lugar novo: só o que o motor já tem.
   decide de novo.
 - Desligada (`StreetRules.AfterWorkOutings = false`, `LW_AD192=nooutings`) vale o de antes: só a ida de AD-186 e o passo a cada 3 h.
 
+## Ver gente pelo que a pessoa sabe e vê (#378, AD-317)
+Com `Social.rules.outing` (sandbox), a pessoa não sabe onde está todo mundo. **Ao chegar** ao largo ou ao mercado, olha em volta a cada
+despertar (`SocialOuting.Look`): sem ninguém ao alcance de uma conversa (`SocialInteractions.AnyoneInReach`: mesmo andar, os dois fora ou
+no mesmo prédio) por `aloneGiveUpMin` minutos, desiste e volta para casa. **De casa**, vai pelo costume que aprendeu: o lugar que achou vazio
+àquela hora (`emptyHourSpan` para cada lado, por `emptyMemoryHours`) pesa `emptyFactor` na escolha; ver gente lá apaga a lembrança
+(`CareerLedger.OutingsSeen`). A ida atrás de companhia (AD-186) usa a mesma crença no lugar da verdade do largo. Sem o bloco, nada muda.
+
 ## Dentro de casa (item 4)
 `BuildingOccupancySystem.Place` recebe a posição do morador entre os da casa (`SleeperRank`, por id): o r-ésimo fica com a r-ésima
 **cama** (`HomeFurniture.BedSpots`), passadas as camas, com o piso livre (fora da mobília, da porta e da escada); antes o hash dava a

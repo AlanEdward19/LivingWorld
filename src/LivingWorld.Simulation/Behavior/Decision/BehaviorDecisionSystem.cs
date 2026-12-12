@@ -336,6 +336,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #298: a casa do sandbox compra pela ida ao mercado (Groceries); a ida à banca da vila (AD-148) a deixava em Buy sem fim
                 if (candidate == ActionType.Buy && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) candidate = ActionType.Idle;
 
+                LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está
                 _onDuty = candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings
                     && RoutineWithCommuteLead(world, npc, catalog, stage) == ActionType.Work;

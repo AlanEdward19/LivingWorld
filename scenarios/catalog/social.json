@@ -31,6 +31,7 @@
     "want": {"base": 70, "terms": [{"of": "target.mood", "weight": 0.3, "from": 50}, {"of": "relation.affection", "weight": 0.2, "from": 20}, {"of": "actor.trait.extroversion", "weight": 0.3, "from": 50}]},
     "effects": {"actor": {"affection": 1, "trust": 0.5, "needs": {"social": 6}}, "target": {"affection": 1, "trust": 0.5, "needs": {"social": 6}}}
    },
+   "outing": {"aloneGiveUpMin": 20, "emptyMemoryHours": 168, "emptyHourSpan": 2, "emptyFactor": 0.15},
    "visits": {
     "custom": {"darkFactor": 0.05}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
     "ringWaitMin": 3, "answerSec": 10, "partnerAnswers": true, "cannotAnswer": ["shower", "bath", "toilet"], "stayMin": 40, "hostCheckMin": 2, "slackMin": 30, "stayInteraction": "chat",

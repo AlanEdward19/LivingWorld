@@ -94,7 +94,25 @@ public static class SocialLoader
             finalRules = finalRules with { Work = work.Value };
         }
 
+        if (block["rules"] is JsonObject rOut && rOut["outing"] is { } outingNode) // #378: a saída para ver gente
+        {
+            var outing = ParseOuting(outingNode);
+            if (!outing.IsSuccess) return Fail(outing.Error!);
+            finalRules = finalRules with { Outing = outing.Value };
+        }
+
         return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(finalRules, categories, interactions, states, mood.Value!));
+    }
+
+    private static Result<OutingRules> ParseOuting(JsonNode node)
+    {
+        const string at = "Social.rules.outing";
+        if (node is not JsonObject o) return Result<OutingRules>.Fail($"{at}: {{aloneGiveUpMin, emptyMemoryHours, emptyHourSpan, emptyFactor}}");
+        if (!Number(o["aloneGiveUpMin"], out var giveUp) || giveUp is < 1 or > 240) return Result<OutingRules>.Fail($"{at}.aloneGiveUpMin: de 1 a 240 (minutos sem ninguém ao alcance até desistir e voltar para casa)");
+        if (!Number(o["emptyMemoryHours"], out var memory) || memory is < 0 or > 24 * 60) return Result<OutingRules>.Fail($"{at}.emptyMemoryHours: de 0 a 1440 (horas que a pessoa lembra o lugar vazio)");
+        if (!Number(o["emptyHourSpan"], out var span) || span is < 0 or > 12) return Result<OutingRules>.Fail($"{at}.emptyHourSpan: de 0 a 12 (horas para cada lado da hora em que achou o lugar vazio)");
+        if (!Number(o["emptyFactor"], out var factor) || factor is < 0 or > 1) return Result<OutingRules>.Fail($"{at}.emptyFactor: de 0 a 1 (o quanto vale a vontade de ir ao lugar lembrado vazio)");
+        return Result<OutingRules>.Ok(new OutingRules((int)giveUp, (int)memory, (int)span, factor));
     }
 
     private static Result<WorkTalkRules> ParseWork(JsonNode node, List<SocialCategory> categories, Func<string, bool> knownNeed, List<SocialInteractionDef> interactions)

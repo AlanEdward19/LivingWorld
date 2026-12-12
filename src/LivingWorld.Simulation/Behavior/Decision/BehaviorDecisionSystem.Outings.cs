@@ -27,7 +27,9 @@ public sealed partial class BehaviorDecisionSystem
         if (candidate == ActionType.Socialize && CompanyDestinationOf(world, npc) is { } company) return company;
         // quem quer conversar e já tem gente por perto (os colegas do posto, a família em casa) fica na conversa, na maior parte das vezes: a
         // viagem (de uma hora inteira no passo de hora cheia) comeria a janela da conversa; o resto da gente vai aonde a escolha mandou
-        if (candidate == ActionType.Socialize && world.FamilyRules.Bonds is { } bonds && SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius)
+        // #378: com a saída para ver gente no dado, "gente por perto" é o que a pessoa vê ao alcance da conversa (o mesmo andar, os dois fora ou no mesmo prédio), não quem está na loja ao lado
+        if (candidate == ActionType.Socialize && world.FamilyRules.Bonds is { } bonds
+            && (LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is null ? SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) : LivingWorld.Simulation.Objects.SocialInteractions.AnyoneInReach(world, npc))
             && world.Rng.DrawFor("outing-stay", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours / Math.Max(1, world.StreetRules.OutingBlockHours)))
                < world.StreetRules.OutingStayWithCompany)
             return null;
@@ -47,6 +49,12 @@ public sealed partial class BehaviorDecisionSystem
         long now = world.CurrentDate.TotalHours;
         int hour = world.CurrentDate.Hour;
         if (_onDuty) return null;
+        // #378: quem esperou no lugar de ver gente sem ninguém ao alcance desistiu: volta para casa (antes ficava até o bloco de 6 h virar, horas sozinho no largo)
+        if (LivingWorld.Simulation.Objects.SocialOuting.GaveUpHere(world, npc) && npc.Household is { } giveUpHh && world.FindHousehold(giveUpHh) is { IsHomeless: false } giveUpHome)
+        {
+            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, giveUpHome.Location); // a saída guarda o destino no intento (PinCompanyTarget)
+            return giveUpHome.Location;
+        }
         // #282: com o ritmo pessoal a noite não é uma janela de relógio: o escuro do motor só pesa contra sair (ComputeLeisureDestination)
         if (world.ActionCatalog.Rhythm is null && (hour < rules.OutingFromHour || hour > rules.OutingUntilHour)) return null;
         var last = _leisure;
@@ -82,11 +90,11 @@ public sealed partial class BehaviorDecisionSystem
         if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0));
 
         if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, maxCells))
-            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside);
+            options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds)); // #378: o largo que ela achou vazio a essa hora pesa menos
 
         if (marketIndex.NearestTo(anchor) is { } market && Near(market.Location, anchor, maxCells)
             && (world.FindCity(npc.City) is not { } c2 || market.Location != c2.Location))
-            options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside);
+            options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds));
 
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
             options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside);
