@@ -15,12 +15,7 @@ public class NightShiftSleep387Tests
     private static readonly string[] DayWorkers = ["Helena", "Rafael", "Marina"];
 
     /// <summary>O controle: o mesmo plano do dia sem a pressão da noite perdida.</summary>
-    private static void NoMissedNight(JsonObject root)
-    {
-        var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
-        plan["rhythm"]!["bed"]!["missedNightPts"] = 0;
-        root["DayPlan"] = plan;
-    }
+    private static void NoMissedNight(JsonObject root) => SandboxFixtures.WithoutMissedNight(root);
 
     private static double HourOfDay(long ms) => ms % (24L * WorldMillis.PerHour) / (double)WorldMillis.PerHour;
 
