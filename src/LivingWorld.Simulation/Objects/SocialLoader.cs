@@ -270,8 +270,21 @@ public static class SocialLoader
         {
             string? need = init["need"]?.ToString();
             if (need is not null && !knownNeed(need)) return Result<SocialInteractionDef>.Fail($"{at}.initiative.need: necessidade desconhecida");
+            SocialBedtime? bedtime = null; // #369: a vontade de propor na hora de deitar (base + termos, como a aceitação) e a espera pelo outro
+            if (init["bedtime"] is not null)
+            {
+                if (joint is null) return Result<SocialInteractionDef>.Fail($"{at}.initiative.bedtime: só para atividade a dois (joint)");
+                var parsed = ParseAccept(init["bedtime"], $"{at}.initiative.bedtime", categories, knownNeed);
+                if (!parsed.IsSuccess) return Result<SocialInteractionDef>.Fail(parsed.Error!);
+                double waitMin = Opt(init["bedtime"]!["waitMin"], 0);
+                if (waitMin is < 0 or > 240) return Result<SocialInteractionDef>.Fail($"{at}.initiative.bedtime.waitMin: de 0 a 240 minutos");
+                double bedBelow = Opt(init["bedtime"]!["below"], 100);
+                if (bedBelow is <= 0 or > 100) return Result<SocialInteractionDef>.Fail($"{at}.initiative.bedtime.below: de 0 a 100");
+                bedtime = new SocialBedtime(parsed.Value!, waitMin, bedBelow);
+            }
+
             initiative = new SocialInitiative(Opt(init["weight"], 1), init["toPlayer"] is null || Flag(init["toPlayer"]), need,
-                init["below"] is null ? null : Opt(init["below"], 45), Opt(init["affectionMin"], 0));
+                init["below"] is null ? null : Opt(init["below"], 45), Opt(init["affectionMin"], 0), bedtime);
         }
 
         string? pose = o["pose"]?.ToString(), targetPose = o["targetPose"]?.ToString();

@@ -341,8 +341,8 @@ public class Layers361Tests
     [InlineData(280UL)]
     public void In_fourteen_cold_days_who_goes_out_in_the_cold_wears_the_coat_and_the_post_is_no_longer_cold(ulong seed)
     {
-        var layers = Measure(seed);
-        var control = Measure(seed, NoLayers);
+        var layers = Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r)); // #369 (AD-315): sem o carinho na hora de deitar, que muda a agenda da noite (a medida é o agasalho)
+        var control = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); NoLayers(r); });
         double bare = layers.AwayBare / (double)layers.Away, before = control.AwayBare / (double)control.Away;
         double post = layers.PostCold / (double)layers.Post, postBefore = control.PostCold / (double)control.Post;
 

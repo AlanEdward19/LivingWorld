@@ -120,7 +120,7 @@ public class LongLeisure295Tests
         var days = new List<int>();
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
-            var (median, perWorkday, hours) = Sittings(seed, PlateOfBefore);
+            var (median, perWorkday, hours) = Sittings(seed, root => { PlateOfBefore(root); BedCuddle369Tests.WithoutBedtime(root); }); // #369 (AD-315): o carinho na cama corta a noite em mais trechos; a medida é o lazer do dia
             days.AddRange(perWorkday);
 
             // antes (AD-258): 4,4 a 4,9 sentadas por pessoa em dia de trabalho, até 8 num dia, mediana 40 a 45 min; agora 3,2 a 3,8, até 7, mediana 65 a 75 min (AD-296). O dia de 7 (semente 11) é

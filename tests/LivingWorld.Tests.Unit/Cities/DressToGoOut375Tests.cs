@@ -196,7 +196,7 @@ public class DressToGoOut375Tests
     [Trait("Speed", "Slow")]
     public void In_fourteen_days_nobody_goes_out_in_pajamas_nor_waits_for_the_shift_in_the_cold_without_the_coat()
     {
-        var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed), Before: Measure(seed, NoIndoors))).ToList();
+        var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r)), Before: Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); NoIndoors(r); }))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem indoors {r.Before}"));
         foreach (var (_, now, before) in runs)
         {

@@ -965,6 +965,12 @@
        "weight": -60,
        "from": 0,
        "reason": "{target} ainda está remoendo a última briga"
+      },
+      {
+       "of": "target.moment.quarrel",
+       "weight": -60,
+       "from": 0,
+       "reason": "{target} ainda está magoado com a briga"
       }
      ],
      "refuseReason": "{target} não quer se deitar agora"
@@ -991,7 +997,39 @@
      "toPlayer": false,
      "need": "sleep",
      "below": 40,
-     "affectionMin": 55
+     "affectionMin": 55,
+     "bedtime": {
+      "base": 80,
+      "waitMin": 30,
+      "below": 60,
+      "terms": [
+       {
+        "of": "actor.mood",
+        "weight": 0.4,
+        "from": 50
+       },
+       {
+        "of": "mine.affection",
+        "weight": 0.5,
+        "from": 75
+       },
+       {
+        "of": "recent.mean",
+        "weight": -70,
+        "from": 0
+       },
+       {
+        "of": "actor.moment.quarrel",
+        "weight": -60,
+        "from": 0
+       },
+       {
+        "of": "actor.need.sleep",
+        "weight": 1,
+        "from": 30
+       }
+      ]
+     }
     },
     "accepted": "{target} se deitou com {actor} ({delta})",
     "refused": "{target} não quis se deitar"

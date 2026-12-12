@@ -511,7 +511,8 @@ public static class CriticalNeeds
                     before++;
                 }
 
-            if (ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
+            if (before == 0 && SocialInteractions.TryBedtime(world, ctx, npc)) before++; // #369: o carinho na cama antes de dormir (ou a espera pelo outro), a mesma regra do parceiro
+            else if (ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
             {
                 if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} foi dormir: {bedUse}.");
                 before++;

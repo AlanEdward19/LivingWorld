@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -85,6 +86,62 @@ public static partial class SocialInteractions
         }
 
         return best is not null && bestWith is not null ? (best, bestWith) : null;
+    }
+
+    private const string BedtimeKey = "bedtime:", BedtimeWaitKey = "bedtime-wait:";
+
+    /// <summary>#369: quem vai para a cama em casa (ainda acordado) propõe a interação de <see cref="SocialInitiative.Bedtime"/> (o carinho na cama) a quem dorme com ele, acordado no
+    /// mesmo prédio: a vontade é decidida uma vez por noite (base e termos do dado, do ponto de vista de quem propõe, sorteada pelo RNG do mundo com a chave da noite) e o outro aceita ou
+    /// recusa pelo mesmo <see cref="Start"/> do jogador (consentimento, humor, sono dele, a briga). Com o outro ocupado em casa (banho, vaso, pijama, louça) a pessoa espera de pé até
+    /// <see cref="SocialBedtime.WaitMin"/> e então deita sozinha; dormindo ou fora de casa, a noite fica sem proposta. A mesma regra para quem ninguém conduz e para o corpo do
+    /// jogador no livre-arbítrio; o corpo conduzido só é chamado se o dado permite (<see cref="SocialInitiative.ToPlayer"/>). Verdadeiro se começou a interação ou se espera o outro.</summary>
+    public static bool TryBedtime(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (CatalogOf(world) is not { } catalog || !npc.IsAlive || npc.CurrentAction == ActionType.Sleep || PlayerGround.InsideBuilding(world, npc) is not { } home) return false;
+        long now = world.CurrentDate.TotalMilliseconds;
+        long dayMs = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour, night = (now - dayMs / 2) / dayMs; // a noite vai do meio-dia ao meio-dia: deitar depois da meia-noite é a mesma noite
+        if (world.Careers?.RhythmOf(npc.Id.Value) is { SleptMs: > 0 } slept && slept.SleptMs <= now && Rhythm.WakeTargetMs(world, npc, slept.SleptMs) == Rhythm.WakeTargetMs(world, npc, now))
+            return false; // já deitou esta noite: quem volta à cama de madrugada (o vaso, o barulho) não acorda o outro para o carinho
+        foreach (var def in catalog.Interactions)
+        {
+            if (def.Initiative is not { Bedtime: { } bed } init || (HomeLife.Value(world, npc, init.Need ?? catalog.Rules.InitiateNeed, now) ?? 0) >= bed.Below) continue; // só quem deita cansado
+            string key = BedtimeKey + def.Id;
+            if (world.Careers?.HabitDoneOf(npc.Id.Value, key) is { } done && done.Day == night) continue;
+            var targets = world.RelationshipTargetsOf(npc.Id);
+            Npc? with = null;
+            double best = double.MinValue;
+            for (int i = 0; i < targets.Count; i++) // quem dorme com ele: o estado da relação (cônjuge) e o afeto do dado, acordado no mesmo prédio
+            {
+                if (world.FindNpc(targets[i]) is not { IsAlive: true } other || (other.ControllerId is not null && !init.ToPlayer) || other.CurrentAction is ActionType.Sleep or ActionType.Travel
+                    || PlayerGround.InsideBuilding(world, other) != home) continue;
+                double affection = Rel(world, npc, other)?.Affection ?? 0;
+                if (affection < init.AffectionMin || affection <= best || def.Requires.States is { Count: > 0 } states && (StateOf(world, catalog, other, npc) is not { } state || !states.Contains(state.Id))) continue;
+                (with, best) = (other, affection);
+            }
+
+            if (with is null) continue;
+            if (Rel(world, npc, with) is { LastSocial: { } last } pair && last == def.Id && (pair.LastSocialMs - dayMs / 2) / dayMs == night) // já houve esta noite (pedida pelo outro ou pelo jogador): não se repete
+            {
+                world.CareersLedger().MarkHabitDone(npc.Id.Value, key, night, now);
+                world.CareersChanged();
+                continue;
+            }
+
+            var (chance, _) = Evaluate(world, catalog, bed.Will, def, npc, with, now);
+            bool wants = chance >= 100 || chance > 0 && ctx.OneShot($"bedtime-{npc.Id.Value}-{def.Id}-{night}").NextDouble() * 100.0 < chance;
+            if (wants && Unavailable(world, catalog, def, npc, with, now) is not null)
+            {
+                var ledger = world.CareersLedger();
+                if (world.Careers?.HabitDoneOf(npc.Id.Value, BedtimeWaitKey + def.Id) is not { } wait || wait.Day != night) { ledger.MarkHabitDone(npc.Id.Value, BedtimeWaitKey + def.Id, night, now); world.CareersChanged(); return true; }
+                if (now - wait.AtMs < bed.WaitMin * 60_000L) return true; // espera o outro sair do banho ou trocar de roupa
+            }
+
+            world.CareersLedger().MarkHabitDone(npc.Id.Value, key, night, now);
+            world.CareersChanged();
+            if (wants && Unavailable(world, catalog, def, npc, with, now) is null && Start(world, ctx, npc, with, def.Id) is { IsSuccess: true, Value.Accepted: true }) return true; // recusado, deita sozinho agora
+        }
+
+        return false;
     }
 
     private static double Bias(WorldState world, Npc npc, string category, long now, ref Dictionary<string, double>? cache)
