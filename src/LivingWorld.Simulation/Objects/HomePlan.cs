@@ -512,6 +512,7 @@ public static class HomePlan
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
             if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
+            if (item.AfterMeal && MealAtHand(world, npc, nowMs)) continue; // #289 (AD-321): com a refeição da casa para começar (a comida no fogão, o cônjuge chegando à mesa) a louça espera o fim dela: lava-se uma vez, depois de comer
             if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar
             else if (settled == item.Id) weight += pt.SettleWeight; // o programa acabou: mais um episódio pesa mais que pular para outro lazer
             if (weight <= 0) continue;
@@ -956,7 +957,7 @@ public static class HomePlan
             double chance = goal.Chance;
             if (goal.Traits is not null)
                 foreach (var (trait, weight) in goal.Traits) chance += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0 * goals.TraitScale;
-            bool wants = mine || world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 < chance; // quem guardava já decidiu: não sorteia de novo
+            bool wants = mine || !TooSoonToWish(world, goals, goal, hid.Value, day) && world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 < chance; // quem guardava já decidiu: não sorteia de novo
             if (house - floor < item.Price || npc.Wallet.Amount + helpAvailable < item.Price) // a casa paga acima da reserva; o comprador leva na carteira (com a ajuda do cônjuge em casa)
             {
                 if (wants && goal.Save && saving is null && HasRoom(home, catalog, homeCatalog, goal) || wants && goal.Save && saving is null && goal.Replaces is not null)
@@ -998,6 +999,15 @@ public static class HomePlan
         }
 
         return did;
+    }
+
+    /// <summary>#289 (AD-321): o desejo sem falta sentida (o <c>when</c> sem necessidade, humor nem momento) espera <c>wishGapDays</c> dias desde a última compra do plano da casa. Uma pessoa compra por falta, não por rotina.</summary>
+    private static bool TooSoonToWish(WorldState world, PlanGoals goals, PlanGoal goal, long household, long day)
+    {
+        if (goals.WishGapDays <= 0 || world.Careers?.LastGoalDay(household) is not { } last || day - last >= goals.WishGapDays) return false;
+        foreach (var c in goal.When)
+            if (c.Kind is "need" or "mood" or "moment") return false; // a falta sentida (a cama que não descansa, o tédio) não espera
+        return true;
     }
 
     private sealed class RoomMemory

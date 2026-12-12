@@ -56,6 +56,8 @@ var npc_name := ""
 var is_active := false
 var stale_session := false ## o servidor ainda liga este playerId a um NPC (cliente reiniciado): só dá para sair
 var current_action := ""
+var body_asleep := false ## #289: o corpo conduzido dorme (a ficha do motor): o E não oferece nada (o "E Sair · Porta" com a Marina na cama)
+const SLEEP_ACTION := 1 ## `ActionType.Sleep` no contrato do motor
 var paused := false
 var action_buttons: Dictionary = {} ## "Eat" -> Button
 var power_buttons: Dictionary = {} ## powerId -> Button (AD-196: os poderes que o NPC porta, segundo o servidor)
@@ -391,7 +393,7 @@ static func hint_line(entry: Dictionary, busy_now: bool) -> String:
 func set_reach_hint(from: Array) -> void:
 	_hint_from = from
 	_hint_look = aim_look.call()
-	var entries := without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)
+	var entries := [] if body_asleep else without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id) # #289: quem dorme não tem o que o E alcance
 	reach_hint.text = hint_line(entries[0], busy.active() or (frame != null and frame.queue_size() > 0)) if not entries.is_empty() else ""
 	_hint_offer = {}
 	if not entries.is_empty():
@@ -599,6 +601,7 @@ func switch_body() -> bool:
 
 ## O controlador local (posição prevista, chão, comandos de andar) era do corpo de antes: o do novo começa da pose do motor.
 func _reset_local_body() -> void:
+	body_asleep = false
 	body.pos = Vector2.INF
 	body.stop()
 	fine = Vector2.INF
@@ -948,6 +951,9 @@ func _refresh_body(delta: float) -> void:
 		if labels != null and body.get("currentAction") != null:
 			action = labels.label_for(int(body.currentAction))
 		frame.set_body(npc_name, action, body)
+		if sleeping(body) != body_asleep: # #289: dormiu ou acordou: a dica do E some ou volta já, sem esperar a próxima oferta
+			body_asleep = sleeping(body)
+			set_reach_hint(_hint_from)
 		sheet_read.emit(body)
 		_balloon_for(npc_id, body) # #271: o balão do corpo (o que o motor diz que faz e o humor)
 		_balloon_mates()
@@ -963,6 +969,11 @@ func _refresh_body(delta: float) -> void:
 		frame.set_inventory(body.get("money"), body.get("carrying"), resource_name_of)
 		frame.set_career(body.get("career")) # #263: o cargo, o próximo turno e a conta mais urgente
 		_note_career(body.get("career"))
+
+
+## #289: a ficha do motor diz que o corpo dorme (a ação Sleep).
+static func sleeping(body: Dictionary) -> bool:
+	return body.get("currentAction") != null and int(body.currentAction) == SLEEP_ACTION
 
 
 ## #263: os avisos do emprego e das contas ("+72 salário", "Hora do trabalho em 1 h", "Promoção!"): o motor numera, aqui só se mostra o que ainda não foi visto (a primeira

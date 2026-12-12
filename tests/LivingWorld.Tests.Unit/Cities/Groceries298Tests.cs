@@ -158,7 +158,7 @@ public class Groceries298Tests
     [Fact]
     public void A_small_wish_does_not_wait_for_the_big_saving_goal()
     {
-        const long BigBed = 1400; // fora do alcance de qualquer carteira do sandbox em 14 dias: a meta grande segue guardada a medida inteira
+        const long BigBed = 3000; // fora do alcance de qualquer carteira do sandbox em 14 dias: a meta grande segue guardada a medida inteira (#289: com menos desejo sem falta, o casal junta 1400 no dia 11)
         static bool Shelf(Action<JsonObject>? more)
         {
             var run = Couple(body: false, 7, 11, root =>
