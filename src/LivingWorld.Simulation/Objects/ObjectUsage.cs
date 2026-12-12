@@ -127,7 +127,7 @@ public static class ObjectUsage
 
     /// <summary>Começa o uso: valida (alcance, andar, ocupado, despensa) e põe o corpo a caminho do lugar de uso. O NPC que não é conduzido chega na hora (a casa é
     /// pequena e o motor o põe no lugar); o corpo do jogador anda de verdade, a cada tick fino, e a ação só começa ao chegar.</summary>
-    public static Result<Unit> Begin(WorldState world, TickContext ctx, Npc npc, long buildingId, int piece, string useId, long plannedMs = 0)
+    public static Result<Unit> Begin(WorldState world, TickContext ctx, Npc npc, long buildingId, int piece, string useId, long plannedMs = 0, bool leftover = false)
     {
         var resolved = Resolve(world, buildingId, piece, useId);
         if (!resolved.IsSuccess) return Result<Unit>.Fail(resolved.Error!);
@@ -139,7 +139,7 @@ public static class ObjectUsage
         if (PlayerGround.FloorOf(npc) != target.Floor && npc.ControllerId is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: está em outro andar");
         if (target.Use.Occupies && OccupiedBy(world, buildingId, piece, npc) is { } who) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {who.Name} está usando");
         if (Privacy(world, ctx, npc, target) is { } privacy) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {privacy}"); // #325: o banheiro trancado (bate e espera) ou alguém no cômodo do banho
-        if (Shortage(world, npc, target.Use) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}");
+        if (!leftover && Shortage(world, npc, target.Use) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); // #407: o resto do prato já está na mesa
         if (LivingWorld.Simulation.Careers.CareerWork.BlockedUse(world, npc, target.Use) is { } cut) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {cut}"); // #263: serviço cortado
         if (BodySymptoms.Refusal(world, npc, target.Use, now) is { } sick) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {sick}"); // #320: a náusea tira a vontade de comer (o jogador e o NPC)
         if (yielding)
@@ -148,7 +148,7 @@ public static class ObjectUsage
             if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         }
 
-        var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now, PlannedMs = Math.Max(0, plannedMs) };
+        var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now, PlannedMs = Math.Max(0, plannedMs), Leftover = leftover && plannedMs > 0 };
         TripTo(world, ctx, npc, target); // #325: o caminho até a peça abre as portas fechadas e faz os passos (uma vez por trajeto; o mesmo para o corpo do jogador, que anda de verdade)
         if (npc.ControllerId is null || !world.FineTime)
         {
@@ -272,19 +272,13 @@ public static class ObjectUsage
     /// <summary>O corpo chegou: gasta o que o uso gasta e começa a ação (a do catálogo, ou a do motor quando o uso delega: dormir, comer à mesa).</summary>
     private static Result<Unit> Arrive(WorldState world, TickContext ctx, Npc npc, UseTarget target, long now)
     {
-        var use = FoodSpoilage.Served(world, npc, target.Use, now); // #362: quem come sem cozinhar (a cadeira ao lado da mesa) leva a refeição pronta da casa, se há, no lugar da comida crua
-        FoodSpoilage.Inspect(world, npc, use, now); // #322: olha e cheira antes: o que viu estragado vai ao lixo (a não ser que coma mesmo assim)
-        if (Shortage(world, npc, use) is { } missing) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); }
+        bool leftover = npc.BodyTask is { Leftover: true }; // #407: o resto do prato que ficou na mesa: já foi servido, inspecionado e tirado da despensa
+        var use = leftover ? target.Use : FoodSpoilage.Served(world, npc, target.Use, now); // #362: quem come sem cozinhar (a cadeira ao lado da mesa) leva a refeição pronta da casa, se há, no lugar da comida crua
+        if (!leftover) FoodSpoilage.Inspect(world, npc, use, now); // #322: olha e cheira antes: o que viu estragado vai ao lixo (a não ser que coma mesmo assim)
+        if (!leftover && Shortage(world, npc, use) is { } missing) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); }
         Doors.BeginPrivate(world, npc, target); // #325: o banho e o vaso fecham (e trancam) a porta do cômodo antes de o barulho sair
         Noise.FromUse(world, ctx, npc, target, now); // #281 (17c): o uso faz barulho, que pode acordar quem dorme na casa
-        FoodSpoilage.Take(world, ctx, npc, use, now); // #322: quais lotes ela come (o mais velho que aceita primeiro) e o risco de passar mal
-        if (use.Consumes is { } consumes && npc.Household is { } h && world.FindHousehold(h) is { } household)
-            foreach (var c in consumes)
-            {
-                household.Withdraw(new ResourceType(c.Resource), c.Quantity);
-                if (use.Produces is not null) world.RecordResourceConsumed(new ResourceType(c.Resource), c.Quantity); // #258: o que o fogão transforma sai da conta da comida
-            }
-        if (use.Remedy) Illness.Dosed(world, npc, now); // #321: a dose do remédio começa o alívio
+        if (!leftover) Serve(world, ctx, npc, use, now);
         if (use.Toggle is { } toggle && toggle != ObjectToggles.JobSearch)
         {
             // #258: ligar ou desligar a luz do objeto: o estado é do motor, a ação é instantânea (o corpo já está ao lado da peça)
@@ -436,8 +430,36 @@ public static class ObjectUsage
         {
             var next = queue[0];
             npc.SetUseQueue(queue.Skip(1).ToList());
-            if (Begin(world, ctx, npc, next.Building, next.Piece, next.Use).IsSuccess) return; // #275: o parceiro também segue a fila (o mesmo caminho do corpo livre)
+            if (Begin(world, ctx, npc, next.Building, next.Piece, next.Use, next.LeftMs, leftover: next.LeftMs > 0).IsSuccess) return; // #275: o parceiro também segue a fila (o mesmo caminho do corpo livre); #407: o resto do prato
         }
+    }
+
+    /// <summary>#407: o que a pessoa tira da despensa ao começar o uso: os lotes que come (#322, e o risco de passar mal), o que sai da despensa e a dose do remédio (#321).</summary>
+    private static void Serve(WorldState world, TickContext ctx, Npc npc, ObjectUseDef use, long now)
+    {
+        FoodSpoilage.Take(world, ctx, npc, use, now); // #322: quais lotes ela come (o mais velho que aceita primeiro) e o risco de passar mal
+        if (use.Consumes is { } consumes && npc.Household is { } h && world.FindHousehold(h) is { } household)
+            foreach (var c in consumes)
+            {
+                household.Withdraw(new ResourceType(c.Resource), c.Quantity);
+                if (use.Produces is not null) world.RecordResourceConsumed(new ResourceType(c.Resource), c.Quantity); // #258: o que o fogão transforma sai da conta da comida
+            }
+        if (use.Remedy) Illness.Dosed(world, npc, now); // #321: a dose do remédio começa o alívio
+    }
+
+    /// <summary>#407: o resto de <paramref name="stopped"/>, o uso que acabou de parar em <paramref name="nowMs"/>, se o que ele gasta já estava na mão (<see cref="ObjectUseDef.Resumes"/>: o prato, o copo) e ainda faltava
+    /// tempo: a entrada da fila que o retoma sem servir de novo. Nulo para o resto (o sofá, o banho, o preparo do fogão, que se perde, #258).</summary>
+    internal static QueuedUse? Leftover(WorldState world, BodyTask? stopped, long nowMs) =>
+        stopped is { Action: Action, Doing: true, Use: { } id } && stopped.UntilMs - nowMs >= MinuteMs / 2 && Resolve(world, stopped.Building, stopped.Piece, id) is { IsSuccess: true } r && r.Value!.Use.Resumes
+            ? new QueuedUse(stopped.Building, stopped.Piece, id, stopped.UntilMs - nowMs) : null;
+
+    /// <summary>#407: para o uso por uma interrupção de fora (a campainha): como <see cref="Stop"/>, mas o prato servido fica na mesa, à frente da fila, e a pessoa volta a ele quando o corpo fica livre
+    /// (ao fim da conversa, pela fila do corpo livre). A mesma regra para o NPC e o corpo do jogador.</summary>
+    internal static BodyTask? Pause(WorldState world, TickContext ctx, Npc npc)
+    {
+        var stopped = Stop(world, ctx, npc);
+        if (Leftover(world, stopped, world.CurrentDate.TotalMilliseconds) is { } rest) npc.SetUseQueue([rest]);
+        return stopped;
     }
 
     /// <summary>#279: o corpo está num uso que a própria pessoa começou por vontade (passatempo)? O comando do jogador o interrompe: ela larga o que fazia, como quem é chamado.</summary>

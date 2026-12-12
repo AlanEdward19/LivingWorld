@@ -235,7 +235,11 @@ public static class CriticalNeeds
         }
         if (care is null)
         {
-            if (stopped is { Use: { } back }) ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back); // sem como cuidar: segue o que fazia
+            if (stopped is { Use: { } back }) // sem como cuidar: segue o que fazia (#407: o prato servido é o mesmo, com o que sobrou; não sai outro da despensa)
+            {
+                var rest = ObjectUsage.Leftover(world, stopped, nowMs);
+                ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back, rest?.LeftMs ?? 0, leftover: rest is not null);
+            }
             if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
             if (queue is not null && stopped is not null) npc.SetUseQueue(queue);
             return false;
@@ -243,7 +247,7 @@ public static class CriticalNeeds
 
         if (it.Resume && stopped is { Use: { } resume })
         {
-            var next = new List<QueuedUse> { new(stopped.Building, stopped.Piece, resume) };
+            var next = new List<QueuedUse> { ObjectUsage.Leftover(world, stopped, nowMs) ?? new(stopped.Building, stopped.Piece, resume) }; // #407: o prato servido volta com o que sobrou
             if (queue is not null) next.AddRange(queue);
             npc.SetUseQueue(next.Take(Npc.MaxUseQueue).ToList());
         }

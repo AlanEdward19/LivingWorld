@@ -383,6 +383,7 @@
    "uses": [
     {
      "id": "meal",
+     "resumes": true,
      "name": "Comer à mesa",
      "durationMin": 30,
      "effects": [
@@ -475,6 +476,7 @@
    "uses": [
     {
      "id": "meal",
+     "resumes": true,
      "name": "Sentar e comer",
      "durationMin": 30,
      "effects": [
@@ -508,6 +510,7 @@
     },
     {
      "id": "meal-together",
+     "resumes": true,
      "rare": "o casal come junto pelo hábito da refeição a dois (cada um na sua cadeira); o convite para comer é de quem tem fome e está sozinho fora da hora da refeição",
      "name": "Comer juntos",
      "durationMin": 30,
@@ -932,6 +935,7 @@
    "uses": [
     {
      "id": "snack",
+     "resumes": true,
      "name": "Pegar um lanche",
      "durationMin": 3,
      "effects": [
@@ -1038,6 +1042,7 @@
     {"id": "handwash", "rare": "lavar roupa à mão é só de quem não tem máquina ou a tem ocupada; a casa com máquina lava nela", "name": "Lavar roupa no tanque", "durationMin": 25, "effects": [{"need": "fun", "perHour": -6}], "pose": "wash", "poseFallback": "work", "slot": [0, 0.5], "facing": 180},
     {
      "id": "drink",
+     "resumes": true,
      "name": "Beber água",
      "durationMin": 1,
      "effects": [
