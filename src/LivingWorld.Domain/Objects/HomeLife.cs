@@ -91,8 +91,9 @@ public sealed record NeedBedtime(
 
 /// <summary>#274: a luz que acende sozinha, tudo em dado (<c>AutoLight</c>). Quem está acordado num cômodo escuro (pela luz do dia do motor, com <c>DarkMarginMin</c> minutos de folga antes do pôr e depois do nascer
 /// do sol) tem a luz do cômodo acesa pelo motor, com a conta de luz em dia; ela se apaga quando o cômodo fica sem ninguém acordado ou chega o dia. O motor olha a cada <c>CheckEveryMin</c> minutos de mundo.
-/// O que o jogador liga ou desliga pelo interruptor vale por <c>HoldMin</c> minutos (o motor não desfaz a escolha dele).</summary>
-public sealed record AutoLightRules(int DarkMarginMin = 30, int CheckEveryMin = 5, int HoldMin = 120);
+/// O que o jogador liga ou desliga pelo interruptor vale por <c>HoldMin</c> minutos (o motor não desfaz a escolha dele).
+/// <c>GoOnAfterSwitch</c> (AD-322): quem o motor decide e acende a luz ao escurecer segue no mesmo despertar (o gesto é instantâneo); falso, o de antes (o gesto gastava o despertar).</summary>
+public sealed record AutoLightRules(int DarkMarginMin = 30, int CheckEveryMin = 5, int HoldMin = 120, bool GoOnAfterSwitch = false);
 
 /// <summary>#279 (P2.9): um ponto da curva do nível de partida de uma necessidade pela hora do dia (0 a 24): a pessoa que acorda às 7 não tem a fome cheia (passou a noite sem comer) nem o sono baixo;
 /// o nível entre dois pontos é linear e a curva fecha o dia (o último ponto liga ao primeiro, 24 h depois).</summary>
