@@ -62,7 +62,10 @@ public class LightSwitch322Tests
     [Fact]
     public void Control_without_go_on_after_switch_the_light_spends_the_wake_and_she_stands()
     {
-        var (busy, lit) = AfterTheSegment(root => WithoutGoOn(root));
+        // #289: o controle no dado de antes de #289 (com as regras novas a agenda da semente 280 muda e, sem o dado da luz, a Marina não vê TV no escuro em três dias); a regra vale no de hoje (acima) e no de antes
+        var (busy, lit) = AfterTheSegment(root => { SmallRealisms289Tests.Before(root); WithoutGoOn(root); });
+        var (ruleBusy, _) = AfterTheSegment(SmallRealisms289Tests.Before);
+        Assert.True(ruleBusy, "no mundo de antes de #289 a regra também a faz seguir");
 
         Assert.True(lit, "o controle também acende a luz");
         Assert.False(busy, "sem o dado, o gesto gasta o despertar: de pé até o próximo checkMin (10 min)"); // é o dado que a faz seguir

@@ -280,7 +280,9 @@ public static class HomeLifeLoader
                     }
                 }
 
-                bedtime = new NeedBedtime(before);
+                bool topUp = false;
+                if (bt["topUp"] is not null && (bt["topUp"] is not JsonValue tv || !tv.TryGetValue(out topUp))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.topUp: verdadeiro ou falso");
+                bedtime = new NeedBedtime(before, topUp);
             }
 
             Dictionary<string, double>? seek = null;
