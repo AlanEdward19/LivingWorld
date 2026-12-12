@@ -171,9 +171,11 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>AD-186: para onde vai quem quer conversar e não tem ninguém perto (<see cref="PsycheRules.SeekCompany"/>): a casa do
-    /// conhecido vivo da mesma cidade de quem mais gosta (afeto acima de zero; empate pelo menor id), se ele está em casa, se lá fica a até
-    /// <c>SeekCompanyMaxCells</c> células da casa; sem ninguém, o largo da cidade (o centro), se há gente lá. Nulo: há alguém por perto, a regra está
-    /// desligada, ou não há aonde ir. Só lê; a vizinhança é a mesma janela que a conversa olha (<c>SocializeRadius</c>).</summary>
+    /// conhecido vivo da mesma cidade de quem mais gosta (afeto acima de zero; empate pelo menor id), se lá fica a até
+    /// <c>SeekCompanyMaxCells</c> células da casa; sem ninguém, o largo da cidade (o centro). #398 (AD-319): com a saída para ver gente
+    /// (<see cref="LivingWorld.Simulation.Objects.SocialOuting.RulesOf"/>) vai pelo que sabe: não vai à casa nem ao largo que lembra vazios a essa hora, e "alguém por perto" é o
+    /// alcance da conversa; sem a regra, pela verdade (o conhecido em casa agora, gente no largo agora). Nulo: há alguém por perto, a regra está
+    /// desligada, ou não há aonde ir. Só lê.</summary>
     internal static CellCoord? CompanyDestinationOf(WorldState world, Npc npc)
     {
         var psyche = world.NeedsRules.Psyche;
@@ -247,7 +249,9 @@ public sealed partial class BehaviorDecisionSystem
     {
         var here = npc.CurrentLocation;
         var psyche = world.NeedsRules.Psyche;
-        if (SomeoneWithin(world, npc, here, bonds.SocializeRadius)) return null;
+        bool byBelief = LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null; // #398: o que a pessoa sabe e vê, não a verdade
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (byBelief ? LivingWorld.Simulation.Objects.SocialInteractions.AnyoneInReach(world, npc) : SomeoneWithin(world, npc, here, bonds.SocializeRadius)) return null;
 
         CellCoord? best = null;
         double bestAffection = 0;
@@ -261,10 +265,11 @@ public sealed partial class BehaviorDecisionSystem
             double affection = owned![i].Affection;
             if (affection <= 0 || affection < bestAffection || (affection == bestAffection && targets[i].Value > bestId)) continue;
             if (world.FindNpc(targets[i]) is not { IsAlive: true } friend || friend.City != npc.City) continue;
-            // a visita é na casa do conhecido, quando ele está lá: o destino não foge durante a ida
+            // a visita é na casa do conhecido: o destino não foge durante a ida. #398: de casa ela não vê se ele está lá; não vai se lembra a casa vazia a essa hora
+            // (sem a regra, pela verdade: só quando ele está lá agora)
             if (friend.Household is not { } fh || world.FindHousehold(fh) is not { IsHomeless: false } friendHome
-                || friend.CurrentLocation != friendHome.Location) continue;
-            var cell = friend.CurrentLocation;
+                || (byBelief ? LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome.Location, nowMs) < 1 : friend.CurrentLocation != friendHome.Location)) continue;
+            var cell = friendHome.Location;
             // perto de casa pela medida barata (células, sem rota): a rota de cada amigo enchia a memória do alcance da despensa
             if (cell == here || Math.Max(Math.Abs(cell.X - home.Location.X), Math.Abs(cell.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells) continue;
             (best, bestAffection, bestId) = (cell, affection, friend.Id.Value);
@@ -272,9 +277,9 @@ public sealed partial class BehaviorDecisionSystem
         if (best is not null) return best;
         if (world.FindCity(npc.City) is not { } city || city.Location == here
             || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells
-            || (LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is null
+            || (!byBelief
                 ? !SomeoneWithin(world, npc, city.Location, bonds.SocializeRadius) // ao largo só se há gente lá: ninguém sai para a praça vazia
-                : LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) < 1)) // #378: de casa ela não vê o largo; não vai se lembra dele vazio a essa hora
+                : LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, nowMs) < 1)) // #378: de casa ela não vê o largo; não vai se lembra dele vazio a essa hora
             return null;
         return city.Location;
     }
@@ -288,8 +293,10 @@ public sealed partial class BehaviorDecisionSystem
         long best = -1;
         double bestAffection = 0;
         var owned = world.RelationshipsFrom(npc.Id);
+        bool byBelief = LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null; // #398: vai à casa dele, não aonde ele está
         for (int i = 0; i < targets.Count; i++)
-            if (world.FindNpc(targets[i]) is { IsAlive: true } friend && friend.CurrentLocation == cell && owned![i].Affection > bestAffection)
+            if (world.FindNpc(targets[i]) is { IsAlive: true } friend && owned![i].Affection > bestAffection
+                && (byBelief ? friend.Household is { } fh && world.FindHousehold(fh) is { IsHomeless: false } fhome && fhome.Location == cell : friend.CurrentLocation == cell))
                 (best, bestAffection) = (friend.Id.Value, owned[i].Affection);
         return best;
     }

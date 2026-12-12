@@ -23,4 +23,9 @@ public sealed partial record StreetRules
 
     /// <summary>A partir desta hora a casa pesa mais na escolha (o fim do dia).</summary>
     public int OutingHomewardHour { get; init; } = 19;
+
+    /// <summary>#398 (AD-319): a saída para ver gente pelo que a pessoa sabe e vê (<see cref="LivingWorld.Domain.Objects.OutingRules"/>, os mesmos números do <c>Social.rules.outing</c> do sandbox) no mundo
+    /// sem catálogo <c>Social</c> (a vila de código): a ida atrás de companhia vai pelo costume lembrado do largo e da casa do conhecido àquela hora, não pela verdade (ele em casa, gente no largo),
+    /// e quem chega e não vê ninguém ao alcance desiste e volta. Com o catálogo, vale o bloco dele. Nulo (<c>LW_AD192=nosight</c>): a regra de antes, para o pareado.</summary>
+    public LivingWorld.Domain.Objects.OutingRules? SightOuting { get; init; } = new(AloneGiveUpMin: 20, EmptyMemoryHours: 168, EmptyHourSpan: 2, EmptyFactor: 0.15);
 }

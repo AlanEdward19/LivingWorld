@@ -483,7 +483,12 @@ public sealed partial class BehaviorDecisionSystem
         else if (company == false) CountAlone(world, npc, tick);
         if (npc.CurrentIntent == ActionType.Socialize)
         {
-            if (npc.IntentStatus == IntentStatus.Active) world.InventionTally.IntentsCompleted++;
+            if (npc.IntentStatus == IntentStatus.Active)
+            {
+                world.InventionTally.IntentsCompleted++;
+                if (company == true) world.InventionTally.TripsFoundCompany++; // #398 (só medida): a ida que achou alguém
+                else if (company == false) world.InventionTally.TripsFoundNobody++;
+            }
             npc.CompleteIntent(); // AD-186: a ida atrás de companhia acabou
         }
         if (company != false || !psyche.SocializeNeedsCompany)

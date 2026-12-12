@@ -21,29 +21,42 @@ public static partial class SocialInteractions
         near.Clear();
         bool insideKnown = false;
         long? inside = null;
-        foreach (var o in world.AliveNpcIndex.Alive)
-        {
-            if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) continue;
-            if (npc.Interior is { } mine && o.Interior is { } theirs && theirs.Building != mine.Building) continue;
-            var there = PlayerGround.PoseOf(world, o);
-            if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) continue;
-            // #259/#336: um anda pela casa por célula (sem Interior no térreo: o corpo do jogador, quem acabou de chegar, quem come ou lava a louça no térreo) e o outro está num cômodo (com
-            // Interior): "dentro" é o prédio de cada um (a regra do InSight), para jogador e NPC. Antes, entre dois NPCs valia o campo Interior e o casal na mesma sala não se falava
-            if ((o.Interior is null) != (npc.Interior is null))
-            {
-                if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
-                if (PlayerGround.InsideBuilding(world, o) != inside) continue;
-            }
-
-            near.Add(o);
-        }
+        var alive = world.AliveNpcIndex.Alive;
+        for (int i = 0; i < alive.Count; i++)
+            if (InReach(world, npc, at, alive[i], ref insideKnown, ref inside)) near.Add(alive[i]);
 
         near.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
         return near;
     }
 
     /// <summary>#378: há alguém ao alcance de uma conversa (a mesma janela de <see cref="Around"/>: mesmo andar, mesmo prédio ou os dois fora, a até 3 células). É o que a pessoa vê de onde está.</summary>
-    internal static bool AnyoneInReach(WorldState world, Npc npc) => Around(world, npc).Count > 0;
+    /// <remarks>#398: na vila de código todo despertar num lugar de ver gente pergunta isto; para no primeiro ao alcance, sem montar nem ordenar a lista.</remarks>
+    internal static bool AnyoneInReach(WorldState world, Npc npc)
+    {
+        var at = PlayerGround.PoseOf(world, npc);
+        bool insideKnown = false;
+        long? inside = null;
+        var alive = world.AliveNpcIndex.Alive;
+        for (int i = 0; i < alive.Count; i++)
+            if (InReach(world, npc, at, alive[i], ref insideKnown, ref inside)) return true;
+        return false;
+    }
+
+    private static bool InReach(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, Npc o, ref bool insideKnown, ref long? inside)
+    {
+        if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) return false;
+        if (npc.Interior is { } mine && o.Interior is { } theirs && theirs.Building != mine.Building) return false;
+        var there = PlayerGround.PoseOf(world, o);
+        if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) return false;
+        // #259/#336: um anda pela casa por célula (sem Interior no térreo: o corpo do jogador, quem acabou de chegar, quem come ou lava a louça no térreo) e o outro está num cômodo (com
+        // Interior): "dentro" é o prédio de cada um (a regra do InSight), para jogador e NPC. Antes, entre dois NPCs valia o campo Interior e o casal na mesma sala não se falava
+        if ((o.Interior is null) != (npc.Interior is null))
+        {
+            if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
+            if (PlayerGround.InsideBuilding(world, o) != inside) return false;
+        }
+        return true;
+    }
 
     /// <summary>#259: quem ninguém conduz procura companhia: com a necessidade do catálogo (<see cref="SocialRules.InitiateNeed"/>) abaixo do limite, à toa, escolhe entre as
     /// pessoas ao alcance e as interações com <see cref="SocialInteractionDef.Initiative"/> a de maior utilidade (peso × afeto que sente × falta de companhia + um
