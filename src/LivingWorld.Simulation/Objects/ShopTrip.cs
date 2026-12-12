@@ -26,13 +26,16 @@ internal static class ShopTrip
 
     /// <summary>A ida cabe agora? Devolve a chegada e a volta, ou nulo. <paramref name="ordered"/>: a ordem do jogador (o corpo conduzido vai mesmo com sono, na hora que ele quis; a loja aberta e o
     /// turno continuam valendo).</summary>
-    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false)
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false) =>
+        Plan(world, npc, WalkMs(world, npc, store, walkMin), stayMin, slackMin, nowMs, store.LocationType.Id, ordered);
+
+    /// <summary>#297: a mesma conta com a ida já medida (<paramref name="goMs"/>) e o tipo de lugar cujo horário vale na chegada (0: nenhum, a caminhada pelo bairro).</summary>
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, long goMs, int stayMin, int slackMin, long nowMs, int locationType, bool ordered = false)
     {
         if (!ordered && (npc.CurrentAction == ActionType.Sleep || Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null;
         if (CareerWork.CatalogOf(world) is not { } careers || !ordered && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja
-        long go = WalkMs(world, npc, store, walkMin);
-        long at = nowMs + go, back = at + stayMin * MinuteMs + go;
-        if (!CareerWork.PlaceIsOpen(world, careers, store.LocationType.Id, at) || CareerWork.ShiftLeavesBefore(world, npc, nowMs, back + slackMin * MinuteMs)) return null;
+        long at = nowMs + goMs, back = at + stayMin * MinuteMs + goMs;
+        if (locationType > 0 && !CareerWork.PlaceIsOpen(world, careers, locationType, at) || CareerWork.ShiftLeavesBefore(world, npc, nowMs, back + slackMin * MinuteMs)) return null;
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave <= back + slackMin * MinuteMs) return null; // o turno no próprio bairro (o comerciante, o marceneiro) e o sem carreira também
         return (at, back);
     }

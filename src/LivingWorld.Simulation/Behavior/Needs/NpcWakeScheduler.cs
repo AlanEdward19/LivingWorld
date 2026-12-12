@@ -101,6 +101,8 @@ public static class NpcWakeScheduler
         // #398: quem espera sem ninguém ao alcance no lugar de ver gente acorda na hora da desistência (e volta para casa)
         if (LivingWorld.Simulation.Objects.SocialOuting.GiveUpDueMs(world, npc) is { } giveUpMs)
             Consider(ref next, ref cause, Math.Max(now + 1, WorldMillis.ToHourCeiling(giveUpMs)), WakeCause.Attention);
+        if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.DueMs(world, npc) is { } stayMs) // #297: o fim da estada no largo
+            Consider(ref next, ref cause, Math.Max(now + 1, WorldMillis.ToHourCeiling(stayMs)), WakeCause.Attention);
 
         if (next == long.MaxValue) next = now + 1;
         if (next <= now)
@@ -212,6 +214,8 @@ public static class NpcWakeScheduler
             Consider(ref next, ref cause, arrival, WakeCause.TravelArrival);
         if (LivingWorld.Simulation.Objects.SocialOuting.GiveUpDueMs(world, npc) is { } giveUpMs)
             Consider(ref next, ref cause, giveUpMs, WakeCause.Attention); // #398: a desistência de quem espera sem ninguém, no instante
+        if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.DueMs(world, npc) is { } stayMs)
+            Consider(ref next, ref cause, stayMs, WakeCause.Attention); // #297: o fim da estada no largo, no instante
 
         if (next == long.MaxValue) next = nowMs + H;
         if (next <= nowMs)

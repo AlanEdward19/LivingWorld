@@ -56,6 +56,12 @@ public sealed partial class BehaviorDecisionSystem
             return giveUpHome.Location;
         }
         if (_onDuty) return null;
+        // #297: a saída ao largo por passatempo: na ida e na estada o largo, passada a estada a casa
+        if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.Destination(world, npc, world.CurrentDate.TotalMilliseconds) is { } pastime)
+        {
+            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, pastime);
+            return pastime;
+        }
         // #282: com o ritmo pessoal a noite não é uma janela de relógio: o escuro do motor só pesa contra sair (ComputeLeisureDestination)
         if (world.ActionCatalog.Rhythm is null && (hour < rules.OutingFromHour || hour > rules.OutingUntilHour)) return null;
         var last = _leisure;

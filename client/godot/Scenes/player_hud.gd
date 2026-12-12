@@ -1112,8 +1112,8 @@ func _someone_home(list: Variant) -> bool:
 	return false
 
 
-const ERRAND_WHERE := {"market": "foi ao mercado", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa"} ## #298: o `kind` da ida do motor
-const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa"}
+const ERRAND_WHERE := {"market": "foi ao mercado", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "shop": "foi olhar a loja"} ## #298: o `kind` da ida do motor
+const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja"}
 
 
 ## #298: "Marina foi ao mercado — volta às 10:40" (o lugar com nome vem do motor: o posto do dado).

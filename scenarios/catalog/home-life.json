@@ -191,7 +191,8 @@
      "facing": 0,
      "occupies": false,
      "hidden": true
-    }
+    },
+    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "work", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
    ],
    "footprint": [
     1,
@@ -319,7 +320,8 @@
      "facing": 0,
      "occupies": false,
      "hidden": true
-    }
+    },
+    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "work", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
    ],
    "footprint": [
     1,
@@ -785,7 +787,8 @@
       0.3
      ],
      "facing": 180
-    }
+    },
+    {"id": "bake", "name": "Cozinhar com capricho", "durationMin": 50, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 2}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -872,7 +875,8 @@
       0.3
      ],
      "facing": 180
-    }
+    },
+    {"id": "bake", "name": "Cozinhar com capricho", "durationMin": 40, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 3}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -1691,6 +1695,7 @@
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
    "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40,
+   "skills": {"7": "Culinária", "8": "Condicionamento", "9": "Jardinagem"},
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
     {"id": "tv", "use": "watch", "invite": "tv-together", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [60, 180], "when": []},
@@ -1703,7 +1708,19 @@
     {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
     {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
-    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []}
+    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []},
+    {"id": "tidy", "use": "tidy", "weight": 3, "oncePerDay": true, "taste": {"traits": {"conscientiousness": 6}, "aspirations": {"comfort": 4, "family": 2}}, "when": []},
+    {"id": "bake", "use": "bake", "weight": 1, "need": "fun", "perDeficit": 0.1, "oncePerDay": true, "taste": {"traits": {"openness": 2, "conscientiousness": 2}, "aspirations": {"creativity": 5, "family": 3}, "skill": 7, "perSkill": 0.4},
+     "when": [{"kind": "stock", "id": "3", "max": 0}, {"kind": "stock", "id": "1", "min": 4}]},
+    {"id": "garden", "use": "water", "weight": 3, "oncePerDay": true, "taste": {"traits": {"agreeableness": 2, "riskaversion": 2}, "aspirations": {"comfort": 3, "creativity": 3}, "skill": 9, "perSkill": 0.3},
+     "when": [{"kind": "owns", "id": "plant", "min": 1}]},
+    {"id": "walk", "kind": "outing", "name": "caminhar pelo bairro", "weight": 3, "need": "fun", "perDeficit": 0.2, "oncePerDay": true, "taste": {"traits": {"conscientiousness": 2, "extroversion": 1}, "aspirations": {"comfort": 2}, "skill": 8, "perSkill": 0.4},
+     "outing": {"place": "walk", "walkMin": 5, "stayMin": [20, 45], "effects": [{"need": "fun", "perHour": 25}, {"need": "sleep", "perHour": -6}, {"need": "hunger", "perHour": -4}], "practice": [{"skill": 8, "perHour": 3}]},
+     "when": [{"kind": "need", "id": "sleep", "above": 45}]},
+    {"id": "square", "kind": "outing", "name": "ir à praça ver gente", "weight": 3, "need": "social", "perDeficit": 0.4, "oncePerDay": true, "taste": {"traits": {"extroversion": 5}, "aspirations": {"romance": 2, "family": 1}},
+     "outing": {"place": "square", "walkMin": 5, "stayMin": [30, 90], "effects": [{"need": "fun", "perHour": 15}]}, "when": []},
+    {"id": "window-shop", "kind": "outing", "name": "olhar a loja de móveis", "weight": 2, "need": "fun", "perDeficit": 0.15, "oncePerDay": true, "taste": {"traits": {"openness": 2, "impulsivity": 3}, "aspirations": {"comfort": 3, "creativity": 2}},
+     "outing": {"place": "shop", "store": 4, "walkMin": 10, "stayMin": [15, 30], "effects": [{"need": "fun", "perHour": 20}, {"need": "sleep", "perHour": -3}]}, "when": []}
    ]
   },
   "habits": [
@@ -1751,7 +1768,8 @@
    {"id": "rug-for-ugly-room", "buy": "rug", "chance": 35, "reason": "o cômodo estava feio e um tapete resolve", "when": [{"kind": "moment", "id": "ugly-room", "min": 1}, {"kind": "owns", "id": "rug", "max": 1}]},
    {"id": "big-painting", "buy": "bigpainting", "save": true, "chance": 20, "traits": {"openness": 0.3}, "reason": "um quadro grande para a parede maior", "when": [{"kind": "owns", "id": "painting", "min": 1}, {"kind": "owns", "id": "bigpainting", "max": 0}]},
    {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}]},
-   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]}
+   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]},
+   {"id": "seen-at-shop", "buy": "plant", "room": "sala", "chance": 35, "traits": {"openness": 0.2, "impulsivity": 0.2}, "reason": "viu uma planta bonita na loja e quis uma para a sala", "when": [{"kind": "moment", "id": "browsed", "min": 1}, {"kind": "owns", "id": "plant", "max": 0}]}
    ]
   }
  },

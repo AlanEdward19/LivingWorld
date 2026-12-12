@@ -136,7 +136,7 @@ static func health_lines(view: Variant) -> Array[String]:
 
 
 ## #298: onde o corpo está numa ida fora do mapa (o `kind` de `career.errand`; o posto com o nome do dado).
-const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa"}
+const ERRAND_AT := {"market": "No mercado", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja"}
 
 
 static func errand_place(errand: Dictionary) -> String:

@@ -41,6 +41,8 @@ alcance, desiste e volta. "Alguém por perto" em casa é o alcance da conversa. 
 (`SocialOuting.GiveUpDueMs` no `NpcWakeScheduler`): no passo de hora cheia a conversa de 3 h começada sozinha só acabava no fim da ação.
 Quem desistiu volta para casa mesmo na hora do turno. O livro de carreiras que só guardava lembranças e esvaziou volta a nulo
 (`WorldState.TrimCareers`, como o snapshot o restaura). `LW_AD192=nosight` volta à verdade, para o pareado.
+**Passatempo ao largo (#297, AD-326)**: quem escolhe a praça em casa (`DayPlan.pastimes`, `outing.place: square`) vai pela mesma folga e
+desistência; o destino é o largo até o fim da estada sorteada ([pastimes-and-outings](pastimes-and-outings.md)).
 
 ## Dentro de casa (item 4)
 `BuildingOccupancySystem.Place` recebe a posição do morador entre os da casa (`SleeperRank`, por id): o r-ésimo fica com a r-ésima
