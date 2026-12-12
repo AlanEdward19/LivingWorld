@@ -49,7 +49,8 @@ public class StreetScopeTests
     [Fact]
     public void A_travelling_npc_carries_its_real_route_from_where_it_is_to_where_it_goes()
     {
-        var (world, clock) = ScenarioRunner.Create(1);
+        // #353: na vila de 1,5 m a ida de segundos chega no mesmo tick; no mapa de região (célula de ~250 m) a ida leva horas
+        var (world, clock) = ScenarioRunner.Create(1, costWeights: ScenarioRunner.RegionalCostWeights);
         var city = world.ActiveCities().First();
         var scope = new VisualScope(VisualScopeKind.City, city.Id.Value.ToString());
         for (int hour = 0; hour < 48; hour++)

@@ -76,7 +76,8 @@ public class NpcWakeSchedulerTravelTests
     {
         // #282: a rotina é a da pessoa (acordar, preparo, turno do lugar); com 3 h de preparo há horas acordadas antes do turno.
         var catalog = ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { PrepHours = 3 } };
-        var (world, clock) = ScenarioRunner.Create(42, actionCatalog: catalog);
+        // #353: no mapa de região (célula de ~250 m) a ida ao posto ocupa horas; na vila de 1,5 m chega no mesmo tick e não antecipa
+        var (world, clock) = ScenarioRunner.Create(42, actionCatalog: catalog, costWeights: ScenarioRunner.RegionalCostWeights);
         clock.Run(world, 48); // dois dias: a contratação diária já empregou gente
         long dayStart = world.CurrentDate.TotalHours - world.CurrentDate.Hour + 24;
         var away = world.Households.Select(h => h.Location).Concat(world.Workplaces.Select(w => w.Location)).Distinct().ToList();

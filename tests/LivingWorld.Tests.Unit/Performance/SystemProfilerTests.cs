@@ -48,7 +48,8 @@ public class SystemProfilerTests
 
         var counters = world.WakeCounters;
         long scheduled = Enum.GetValues<WakeCause>().Sum(counters.ScheduledBy);
-        Assert.Equal((processed, true, true), (counters.Wakes, counters.WakesWithoutEffect <= counters.Wakes, scheduled >= counters.Wakes));
+        // #353: mais quem saiu e chegou no mesmo tick (processado de novo depois do lote)
+        Assert.Equal((processed + counters.SameHourArrivals, true, true), (counters.Wakes, counters.WakesWithoutEffect <= counters.Wakes, scheduled >= counters.Wakes));
     }
 
     [Fact]

@@ -27,7 +27,8 @@ public class MobilityTravelTests
     {
         var (world, _) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
         var npc = world.Npcs.First();
-        var far = new CellCoord(npc.CurrentLocation.X + 12, npc.CurrentLocation.Y + 12);
+        // #353: as horas exatas arredondadas uma vez; a ~6,5 h o ritmo adotado (7 pontos) tira horas cheias, a ~2 h só minutos
+        var far = new CellCoord(npc.CurrentLocation.X + 28, npc.CurrentLocation.Y + 28);
         long baseTicks = Mobility.TravelTicks(world, npc, npc.CurrentLocation, far, 1.0);
         long adjacent = Mobility.TravelTicks(world, npc, npc.CurrentLocation, new CellCoord(npc.CurrentLocation.X + 1, npc.CurrentLocation.Y), 1.0);
 
@@ -135,7 +136,7 @@ public class MobilityTravelTests
         var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
         var household = world.FindHousehold(npc.Household!.Value)!;
         var far = new LivingWorld.Domain.Cities.City(
-            world.NextCityId(), new CellCoord(npc.CurrentLocation.X + 14, npc.CurrentLocation.Y + 14), 0, null,
+            world.NextCityId(), new CellCoord(npc.CurrentLocation.X + 28, npc.CurrentLocation.Y + 28), 0, null, // #353: ida de horas exatas
             LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
         world.AddCity(far);
         household.BeginRelocation(far.Id);

@@ -56,7 +56,7 @@ começa), `Sleep` (`UntilMs`, nulo = acelerar), `Accelerate`, `Wake` (`Reason`).
 hospedeiro grava o fim do pulo e a troca de Δ antes de andar o tick.
 
 - **Viagem em metros (AD-197o2)**: 1,5 m por célula a 1,4 m/s (`WorldScale`): o trajeto casa-posto leva segundos, não horas; o NPC troca de célula
-  à velocidade de gente, igual ao passo do jogador. Sem jogador (hora cheia) a viagem custa ao menos um tick.
+  à velocidade de gente, igual ao passo do jogador. Sem jogador (hora cheia) a ida de segundos chega no mesmo tick e as sobras somam ([hourly-travel](hourly-travel.md), #353).
 
 ## Hash
 Com Δ = 1 h nada disto roda (`FineTime` falso, fase 0 fora do JSON, despertar em horas): os goldens ficam iguais. Com Δ fino o

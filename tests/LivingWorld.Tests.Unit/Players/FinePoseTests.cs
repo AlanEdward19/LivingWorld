@@ -8,7 +8,8 @@ using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 namespace LivingWorld.Tests.Unit.Players;
 
 /// <summary>AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos) e quem viaja está, para quem
-/// percebe, testemunha ou encontra, na célula da rota em que a pose de agora o põe. De hora em hora nada disso existe.</summary>
+/// percebe, testemunha ou encontra, na célula da rota em que a pose de agora o põe. De hora em hora só a ida de mais de uma hora tem
+/// pose (#353); a ida de segundos da vila chega no mesmo tick.</summary>
 public class FinePoseTests
 {
     private const int Minute = 60_000;
@@ -71,7 +72,7 @@ public class FinePoseTests
     }
 
     [Fact]
-    public void By_the_hour_and_with_the_ablation_there_are_no_travel_poses()
+    public void By_the_hour_and_with_the_ablation_the_seconds_trips_of_the_village_have_no_travel_poses()
     {
         var off = PlayerRules.Default with { Time = TimeRules.Default with { FineDecisions = false } };
         var hourly = Village(103, initialPopulation: 60);

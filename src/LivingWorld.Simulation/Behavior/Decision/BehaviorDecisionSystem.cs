@@ -81,6 +81,15 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     /// <summary>AD-287 (#245): a vida interior da decisão sem rastro, reescrita de NPC em NPC como o contexto (só se lê por valor).</summary>
     private readonly InnerLifeSnapshot _inner = new(default, 0);
 
+    /// <summary>#353: quem saiu neste tick e chega dentro da mesma hora (decidido de novo no destino, neste tick), reaproveitado de tick em tick.</summary>
+    private readonly List<Npc> _arrivedNow = [];
+    private readonly Dictionary<long, int> _sameHour = [];
+
+    /// <summary>#353: quantas idas de segundos a mesma pessoa faz dentro de uma hora cheia (ir à fonte e voltar com a água); a seguinte
+    /// chega no próximo despertar. Um teto contra o vaivém sem fim (a solidão crítica que a utilidade manda "viajar" sem destino ia e
+    /// voltava entre casa e posto, #406), não uma regra do mundo.</summary>
+    private const int SameHourTrips = 2;
+
     public BehaviorDecisionSystem(SkillsRules? skillsRules = null) => _skillsRules = skillsRules;
 
     public string Name => SystemName;
@@ -124,7 +133,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         bool brainOn = world.BrainOn;
         var brainGroups = _brainGroups;
 
-        foreach (var npc in targets)
+        _arrivedNow.Clear();
+        _sameHour.Clear();
+        foreach (var npc in WithSameHourArrivals(world, targets))
         {
             var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
             // #255: quem usa um objeto da casa (banho, vaso, TV...) fica nisso até acabar; o fim do uso o acorda, a decisão da hora não o tira dali
@@ -450,8 +461,37 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, leg?.EndMs, stage);
             }
             else
-                NpcWakeScheduler.RescheduleAfterHour(
-                    world, ctx, npc, rules, catalog, now, TravelArrivalTick(world, npc, marketIndex), stage);
+            {
+                var arrival = TravelArrival(world, npc, marketIndex);
+                NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, arrival?.Tick, stage);
+                // #353: a ida de hora em hora que não ocupa a hora (segundos de caminho) chega agora: a pessoa é decidida de novo neste tick, já no destino;
+                // a que ocupa horas grava a perna, e a pose de cada hora fica no caminho
+                if (departing && arrival?.Tick == now && ArrivesThisHour(npc)) _arrivedNow.Add(npc);
+                else if (departing) SetHourlyLeg(npc, arrival, now);
+            }
+        }
+    }
+
+    /// <summary>#353: conta a ida instantânea da pessoa neste tick; falso passado o teto (<see cref="SameHourTrips"/>).</summary>
+    private bool ArrivesThisHour(Npc npc)
+    {
+        int trips = _sameHour.GetValueOrDefault(npc.Id.Value);
+        if (trips >= SameHourTrips) return false;
+        _sameHour[npc.Id.Value] = trips + 1;
+        return true;
+    }
+
+    /// <summary>#353: o lote do tick e, depois dele, quem saiu e chegou dentro da mesma hora (a ida de segundos): a chegada e a ação do motivo
+    /// (o turno, a compra, a cama) começam no tick da saída, pela mesma decisão de quem chega (até <see cref="SameHourTrips"/> idas por
+    /// pessoa e tick; a seguinte chega no próximo despertar). A lista cresce enquanto é lida (por índice).</summary>
+    private IEnumerable<Npc> WithSameHourArrivals(WorldState world, IEnumerable<Npc> batch)
+    {
+        foreach (var npc in batch) yield return npc;
+        for (int i = 0; i < _arrivedNow.Count; i++)
+        {
+            if (!_arrivedNow[i].IsAlive) continue;
+            world.WakeCounters.RecordSameHourArrival();
+            yield return _arrivedNow[i];
         }
     }
 
@@ -492,15 +532,21 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 return advance.Reached;
             }
 
+            long walkMs = -1;
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
                 if (nowMs - npc.ActionStartedAtMs < Mobility.TravelMs(world, npc, npc.CurrentLocation, destination,
                         BodyMechanic.MovementCostMultiplier(world, npc))) return false;
             }
-            else if (Underway(nowMs, npc.ActionStartedAtMs, Mobility.TravelTicks(
-                world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)))) return false; // AD-197c: em ms
+            else
+            {
+                // AD-197c: em ms; #353: de hora em hora, as horas cheias mais perto do caminho real com a sobra das idas de antes
+                walkMs = Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc));
+                if (Underway(nowMs, npc.ActionStartedAtMs, Mobility.HourlyTicks(npc, walkMs))) return false;
+            }
             if (world.IsExtraordinaryConstructCell(destination)) return false;
+            if (walkMs >= 0) Mobility.SettleHourlyTrip(npc, walkMs, nowMs - npc.ActionStartedAtMs); // #353: o cobrado a mais ou a menos fica para a próxima ida
 
             // AD-141: quem atravessou água a pé sente o tempo perdido; quem foi na embarcação da casa, não
             if (world.InventionOn) LivingWorld.Simulation.Invention.InventionIntake.OnTravelArrived(world, npc, npc.CurrentLocation, destination, now);

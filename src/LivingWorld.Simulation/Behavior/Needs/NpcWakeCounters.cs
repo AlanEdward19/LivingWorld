@@ -39,6 +39,9 @@ public sealed class NpcWakeCounters
     /// <summary>Despertares processados por <c>BehaviorDecisionSystem</c>.</summary>
     public long Wakes { get; private set; }
 
+    /// <summary>#353: dos despertares, os de quem saiu e chegou no mesmo tick (a ida de segundos), processados depois do lote do tick.</summary>
+    public long SameHourArrivals { get; private set; }
+
     /// <summary>Despertares em que a ação em curso continuou a mesma, sem ser concluída nem reiniciada.</summary>
     public long WakesWithoutEffect { get; private set; }
 
@@ -56,6 +59,8 @@ public sealed class NpcWakeCounters
         if (withoutEffect) WakesWithoutEffect++;
     }
 
+    internal void RecordSameHourArrival() => SameHourArrivals++;
+
     internal void RecordScheduled(WakeCause cause, ActionType? during)
     {
         _scheduledBy[(int)cause]++;
@@ -66,6 +71,7 @@ public sealed class NpcWakeCounters
     {
         Wakes = 0;
         WakesWithoutEffect = 0;
+        SameHourArrivals = 0;
         Array.Clear(_scheduledBy);
         Array.Clear(_scheduledByAction);
     }
