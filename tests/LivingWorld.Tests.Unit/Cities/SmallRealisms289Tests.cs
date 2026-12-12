@@ -31,6 +31,14 @@ public class SmallRealisms289Tests
         return root;
     }
 
+    /// <summary>Só o ritmo de compras de antes (sem <c>goals.wishGapDays</c>): para quem mede o uso do que a casa compra e precisa da compra cedo.</summary>
+    internal static void NoWishGap(JsonObject root)
+    {
+        var plan = (root["DayPlan"] ?? JsonNode.Parse(Catalog("home-life"))!["DayPlan"])!.DeepClone();
+        plan["goals"]!.AsObject().Remove("wishGapDays");
+        root["DayPlan"] = plan;
+    }
+
     /// <summary>O controle: o dado de antes de #289 (sobre o <c>DayPlan</c>, o <c>NeedCritical</c> e o <c>Social</c> já postos, ou os do arquivo).</summary>
     internal static void Before(JsonObject root)
     {
