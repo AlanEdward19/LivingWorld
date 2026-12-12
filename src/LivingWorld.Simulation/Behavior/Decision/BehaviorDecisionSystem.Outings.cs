@@ -48,13 +48,14 @@ public sealed partial class BehaviorDecisionSystem
         var rules = world.StreetRules;
         long now = world.CurrentDate.TotalHours;
         int hour = world.CurrentDate.Hour;
-        if (_onDuty) return null;
-        // #378: quem esperou no lugar de ver gente sem ninguém ao alcance desistiu: volta para casa (antes ficava até o bloco de 6 h virar, horas sozinho no largo)
+        // #378: quem esperou no lugar de ver gente sem ninguém ao alcance desistiu: volta para casa (antes ficava até o bloco de 6 h virar, horas sozinho no largo).
+        // #398: vale também na hora do turno (quem largou o posto pela falta de gente e não achou ninguém na casa do conhecido não fica lá sozinho)
         if (LivingWorld.Simulation.Objects.SocialOuting.GaveUpHere(world, npc) && npc.Household is { } giveUpHh && world.FindHousehold(giveUpHh) is { IsHomeless: false } giveUpHome)
         {
             _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, giveUpHome.Location); // a saída guarda o destino no intento (PinCompanyTarget)
             return giveUpHome.Location;
         }
+        if (_onDuty) return null;
         // #282: com o ritmo pessoal a noite não é uma janela de relógio: o escuro do motor só pesa contra sair (ComputeLeisureDestination)
         if (world.ActionCatalog.Rhythm is null && (hour < rules.OutingFromHour || hour > rules.OutingUntilHour)) return null;
         var last = _leisure;
@@ -97,7 +98,7 @@ public sealed partial class BehaviorDecisionSystem
             options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds));
 
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
-            options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside);
+            options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds)); // #398: a casa que achou vazia a essa hora pesa menos
 
         long key = unchecked(npc.Id.Value * 1_000_003L + now / Math.Max(1, rules.OutingBlockHours));
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
