@@ -65,5 +65,13 @@ confere: desjejum de quem sai longe, refeição na pausa do turno, ceia antes de
 do modelo, confiança baixa. Escala: o consumo medido é 0,69 unidade por pessoa-dia (uma ração do dia), então a refeição
 do modelo é parte da ração diária, não uma refeição de época. Nada contraria a fonte: nada foi ajustado.
 
+## No mundo dos usos de objeto: comer é sempre um uso (#410, AD-328)
+Com `NeedCritical.eatByUse` (o sandbox, `home-life.json`), quem vive com os usos de objeto come em casa só pela refeição à mesa ou
+pelo lanche da geladeira. O copo do pote (AD-184, `WaterFetch.SipAtHome`) mata a sede e não tira refeição da despensa; a ação `Eat`
+que o motor escolhe em casa (a hora da refeição, a ceia) vira o uso de comer, com a mesma vontade da refeição abstrata (`AppetiteDeficit`)
+e, na hora de deitar, o lanche que enche antes da refeição inteira (`bedtime.topUp`); sem uso que comece, a pessoa espera à toa. O
+desjejum de quem sai é o da antecipação do plano. `InventionTally.PantryMealsBesideUses` conta o que escapar (zero). A vila de código,
+sem catálogo de usos, segue com a refeição de rotina acima. Jogador livre e NPC pelo mesmo caminho.
+
 ## Ver também
 - [behavior.md](behavior.md) — a decisão (urgência, rotina) em que a refeição de rotina entra

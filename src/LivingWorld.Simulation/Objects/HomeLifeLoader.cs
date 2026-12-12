@@ -410,7 +410,8 @@ public static class HomeLifeLoader
             }
 
             critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said,
-                sleepFirst); // #396
+                sleepFirst, // #396
+                co["eatByUse"] is JsonValue ebu && ebu.TryGetValue(out bool byUse) && byUse); // #410
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

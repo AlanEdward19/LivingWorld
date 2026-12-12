@@ -114,6 +114,18 @@ public static class CriticalNeeds
 
     public static bool AtHomeNow(WorldState world, Npc npc) => AtHome(world, npc);
 
+    /// <summary>#410 (<c>eatByUse</c>): quem vive com os usos de objeto come em casa só por um uso do catálogo (a refeição, o lanche), nunca por uma retirada abstrata da despensa.</summary>
+    internal static bool EatsByUse(WorldState world, Npc npc) => npc.ExtraNeeds is not null && RulesOf(world) is { EatByUse: true };
+
+    /// <summary>#410: a ação <c>Eat</c> que o motor escolheu em casa (a hora da refeição, a ceia, a fome) vira o uso de comer do catálogo, com a mesma vontade que a refeição abstrata pedia (a fome além do
+    /// apetite, AD-157b); na hora de deitar, o uso curto que enche vem antes da refeição inteira (<c>bedtime.topUp</c>, a ceia não é segunda janta). Devolve o nome do uso, ou nulo se nenhum começou.</summary>
+    internal static string? EatByUse(WorldState world, TickContext ctx, Npc npc, long now, long nowMs)
+    {
+        if (100 - npc.HungerAt(now) < LivingWorld.Simulation.Invention.PersonalCarry.AppetiteDeficit) return null;
+        bool topUp = RulesOf(world)?.Bedtime?.TopUp == true && Rhythm.WantsBed(world, npc, nowMs);
+        return ObjectUsage.TryCritical(world, ctx, npc, "hunger", topUp: topUp);
+    }
+
     private static bool AtHome(WorldState world, Npc npc) =>
         HomeLife.HomeOf(world, npc) is { } home && world.FindHousehold(npc.Household!.Value) is { } household
         && (npc.CurrentLocation == household.Location || PlayerGround.InsideBuilding(world, npc) == home.Id.Value);
