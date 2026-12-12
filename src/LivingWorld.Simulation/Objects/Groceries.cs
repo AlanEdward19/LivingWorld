@@ -59,9 +59,15 @@ public static class Groceries
         double days = DaysOf(world, g, household, ms);
         bool weekly = g.Big.EveryDays > 0 && ms - (house.LastBigMs > 0 ? house.LastBigMs : house.SinceMs) >= (long)(g.Big.EveryDays * DayMs(world)) && days < g.Big.TargetDays - 1;
         if (days < g.Big.BelowDays || weekly) return g.Big;
-        if (days < g.TopUp.BelowDays || g.TopUp.FreshBelowDays > 0 && FreshDaysOf(world, g, household, ms) < g.TopUp.FreshBelowDays) return g.TopUp;
+        if (days < g.TopUp.BelowDays || FreshRunDue(world, g, household, house, ms)) return g.TopUp;
         return null;
     }
+
+    /// <summary>A rápida pelo fresco: o fresco fora do freezer abaixo de <c>freshBelowDays</c> e (#382) passados <c>minGapDays</c> desde a volta da última ida. Quem voltou há pouco e tem comida em casa come
+    /// o que tem (a aposentada em casa o dia todo voltava a cada dia e meio por três unidades).</summary>
+    private static bool FreshRunDue(WorldState world, GroceryRules g, Household household, HouseFood house, long ms) =>
+        g.TopUp.FreshBelowDays > 0 && (house.LastRunMs <= 0 || ms - house.LastRunMs >= (long)(g.TopUp.MinGapDays * DayMs(world)))
+        && FreshDaysOf(world, g, household, ms) < g.TopUp.FreshBelowDays;
 
     /// <summary>A lista: o que falta para a meta da ida (só o fresco na ida rápida), sem passar do que cabe na geladeira e no freezer.</summary>
     private static long ListOf(WorldState world, GroceryRules g, GroceryRun run, Household household, HouseFood house, long ms)
@@ -141,7 +147,7 @@ public static class Groceries
         if (tried)
             foreach (var option in run == g.Big ? new[] { g.Big, g.TopUp } : new[] { g.TopUp })
             {
-                if (option == g.TopUp && run == g.Big && days >= g.TopUp.BelowDays && FreshDaysOf(world, g, household, nowMs) >= g.TopUp.FreshBelowDays) break; // a rápida não era devida
+                if (option == g.TopUp && run == g.Big && days >= g.TopUp.BelowDays && !FreshRunDue(world, g, household, house, nowMs)) break; // a rápida não era devida
                 long list = ListOf(world, g, option, household, house, nowMs);
                 if (list <= 0 || WaitsForIncome(world, g, npc, household, store, list, price, nowMs)) continue;
                 if (ShopTrip.Plan(world, npc, store, g.WalkMin, option.StayMin, g.SlackMin, nowMs) is not { } plan) continue;
@@ -241,6 +247,7 @@ public static class Groceries
 
         if (stage != "gb" || trip.BackMs != atMs) return;
         house.Trip = null;
+        house.LastRunMs = nowMs;
         if (!trip.Delivery) world.FoodLedger().Out--;
         if (trip.Carried + trip.Basic > 0)
         {

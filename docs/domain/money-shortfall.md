@@ -57,7 +57,8 @@ a família ou para um vizinho com quem tem laço. As três respostas são dado e
 |---|---|---|---|
 | antes (sem `shortfall`) | 1/0/0/0/1/0/1/1 = 4 | 7 | 0/46/47/33/24/51/24/24 |
 | com o aperto | 0 | 0 | 48/46/47/46/52/51/49/48 |
-Em toda semente ela leva o fiado (≈ 34 moedas de arroz e feijão) e a aposentadoria do dia 8 o paga. Quem tem dinheiro
+Em toda semente ela leva o fiado (≈ 34 moedas de arroz e feijão) e a aposentadoria do dia 8 o paga (o mundo da cidade sem caixa;
+com o caixa da #382 a do dia 1 cai e ela não fia, e a medida corre com `WithoutCityTreasury`). Quem tem dinheiro
 (Dona Lúcia com +500) não leva o básico, não fia e não pede. Com a despensa 10 a fome sem dinheiro já não acontecia; a
 Dona Lúcia ainda pode chegar ao aperto e então leva o básico em vez de poucas unidades do fresco.
 

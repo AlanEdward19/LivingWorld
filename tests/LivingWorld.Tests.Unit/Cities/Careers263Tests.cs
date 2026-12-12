@@ -249,14 +249,14 @@ public class Careers263Tests
         state.Open = 80;
         state.DueMs = world.CurrentDate.TotalMilliseconds - 1; // vencida
         state.Cut = true;
-        long coins = Coins(world);
+        long coins = Coins(world), treasury = city.Treasury.Amount; // #382: a cidade do sandbox começa com caixa
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         var pay = CareerWork.PayBill(world, ctx, marina, "agua", world.CurrentDate.TotalMilliseconds);
 
         Assert.True(pay.IsSuccess, pay.Error);
         Assert.False(state.Cut);
         Assert.Equal(0, state.Open);
-        Assert.Equal(80, city.Treasury.Amount);
+        Assert.Equal(treasury + 80, city.Treasury.Amount);
         Assert.Equal(coins, Coins(world));
         Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-restored");
         Assert.False(CareerWork.PayBill(world, ctx, marina, "agua", world.CurrentDate.TotalMilliseconds).IsSuccess); // nada em aberto
