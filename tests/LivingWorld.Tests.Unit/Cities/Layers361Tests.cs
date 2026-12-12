@@ -343,9 +343,10 @@ public class Layers361Tests
         int away = 0, controlAway = 0, needed = 0, neededOut = 0;
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
-            var layers = Measure(seed);
-            var control = Measure(seed, NoLayers);
-            var open = Measure(seed, root => { NoLayers(root); MarketPlace386Tests.MarketAsField(root); }); // #386: o posto do mercado é o piso; sem camadas e com o mercado como lavoura, o posto ao ar livre do dado antigo
+            // #369 (AD-315): sem o carinho na hora de deitar, que muda a agenda da noite (a medida é o agasalho)
+            var layers = Measure(seed, root => BedCuddle369Tests.WithoutBedtime(root));
+            var control = Measure(seed, root => { BedCuddle369Tests.WithoutBedtime(root); NoLayers(root); });
+            var open = Measure(seed, root => { BedCuddle369Tests.WithoutBedtime(root); NoLayers(root); MarketPlace386Tests.MarketAsField(root); }); // #386: o posto do mercado é o piso; sem camadas e com o mercado como lavoura, o posto ao ar livre do dado antigo
             (away, controlAway, needed, neededOut) = (away + layers.Away, controlAway + control.Away, needed + layers.Needed, neededOut + layers.NeededOut);
             double bare = layers.AwayBare / (double)layers.Away, before = control.AwayBare / (double)control.Away;
             double post = layers.PostCold / (double)layers.Post, postBefore = open.PostCold / (double)open.Post;

@@ -172,8 +172,9 @@ public class SoloCook358Tests
     [Fact]
     public void The_night_snack_of_who_lives_alone_takes_the_leftover_not_the_raw_food()
     {
-        var with = Solo(15);
-        var without = Solo(15, root => { ReadyMeal295Tests.Without()(root); root["Spoilage"]!.AsObject().Remove("nightServes"); });
+        // #369 (AD-315): sem o carinho na hora de deitar do casal, que muda a agenda da noite; a medida é o lanche de quem mora só
+        var with = Solo(15, root => BedCuddle369Tests.WithoutBedtime(root));
+        var without = Solo(15, root => { BedCuddle369Tests.WithoutBedtime(root); ReadyMeal295Tests.Without()(root); root["Spoilage"]!.AsObject().Remove("nightServes"); });
         Assert.Equal((0L, 0L), with);
         Assert.Equal(1L, without.RawWithLeftover); // o controle: sem o campo, a crua do lanche da madrugada
     }
