@@ -173,13 +173,14 @@ public static class Wardrobe
         world.Weather is not null && WeatherNow.RowAt(world, at) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row) : null;
 
     /// <summary>A pessoa quer trocar de roupa agora (e tem o que vestir)? O motivo mudou, a roupa vestida sujou e há outra limpa, ou saiu do banho.</summary>
-    public static bool NeedsChange(WorldState world, Npc npc, long nowMs)
+    public static bool NeedsChange(WorldState world, Npc npc, long nowMs, bool forBed = false)
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is not { } state) return false;
         string want = Wanted(world, npc, rules, nowMs);
         var worn = state.WornGarment;
         bool fresh = state.Fresh && (state.Wet || worn is null || !Outer(rules, worn.Kind)); // #359: o banho não pede outro agasalho (a peça de cima); molhado da chuva, sim
         if (!fresh && worn is not null && worn.Kind == want && Dirt(rules, state, worn, nowMs) < 1) return false;
+        if (!fresh && !forBed && want == rules.Moments.Sleep && ShowerFirst(world, npc, rules, nowMs)) return false; // #397: o banho de antes da cama vem antes do pijama (o banho pede a peça limpa depois)
         int age = npc.AgeYears(world.CurrentDate);
         if (Choice(rules, state, want, nowMs, age) is not { } choice) return false;
         if (KeepsOuter(rules, state, worn, want, choice)) return false;
@@ -191,6 +192,20 @@ public static class Wardrobe
         if (worn.Kind == want || choice.Kind == worn.Kind) return dirt >= 1; // o que serve já está no corpo: só troca se sujou
         if (choice.Kind != want && rules.Fallback?.GetValueOrDefault(want)?.Contains(worn.Kind) == true) return dirt >= 1; // já veste um substituto aceito e a peça certa não voltou: não troca um substituto por outro
         return true;
+    }
+
+    /// <summary>#397: o pijama está retido pelo banho de antes da cama (<see cref="ShowerFirst"/>)? Quem vai deitar sem o banho (a vez não veio) o veste com <c>TryDress(forBed: true)</c>.</summary>
+    public static bool HeldForShower(WorldState world, Npc npc, long nowMs) =>
+        Rules(world) is { } rules && npc.Wardrobe is not null && Wanted(world, npc, rules, nowMs) == rules.Moments.Sleep && !NeedsChange(world, npc, nowMs) && NeedsChange(world, npc, nowMs, forBed: true);
+
+    /// <summary>#397: indo deitar com a higiene abaixo da linha de antes da cama (<c>NeedCritical.bedtime.before.hygiene</c>) e um banho em casa (<c>moments.freshAfter</c>), com <c>moments.showerFirst</c>, o banho vem primeiro: quem
+    /// veste o pijama antes trocava de novo ao sair do banho (duas trocas). Exausto (só o crítico de <c>sleepFirst</c>), o banho espera a manhã e o pijama vem.</summary>
+    private static bool ShowerFirst(WorldState world, Npc npc, ClothesRules rules, long nowMs)
+    {
+        if (!rules.Moments.ShowerFirst || rules.Moments.FreshAfter is not { Count: > 0 } after || CriticalNeeds.RulesOf(world) is not { Bedtime.Before: { } before } critical || !before.TryGetValue("hygiene", out double line)) return false;
+        if ((HomeLife.Value(world, npc, "hygiene", nowMs) ?? 100) >= line || CriticalNeeds.Spent(world, npc, critical, nowMs)) return false;
+        if (HomeLife.HomeOf(world, npc) is not { } home || world.ObjectCatalog is not { } catalog) return false;
+        return HomeFurniture.Of(home, catalog).Any(p => p.Spot is not null && catalog.Find(p.Id)?.Uses is { } uses && uses.Any(u => after.Contains(u.Id)));
     }
 
     /// <summary>#359: no frio, quem veste o único agasalho (a peça de cima do tipo pedido), mesmo sujo, fica com ele em vez de trocá-lo pelo substituto (a roupa de casa): só a chuva o tira (vai secar).</summary>
@@ -396,10 +411,10 @@ public static class Wardrobe
     }
 
     /// <summary>Em casa, com motivo para trocar de roupa e o que vestir, a pessoa vai ao guarda-roupa (o uso do dado). <paramref name="queue"/> põe no fim da fila. Devolve o nome do uso, ou nulo.</summary>
-    public static string? TryDress(WorldState world, TickContext ctx, Npc npc, long nowMs, bool queue = false)
+    public static string? TryDress(WorldState world, TickContext ctx, Npc npc, long nowMs, bool queue = false, bool forBed = false)
     {
         if (Rules(world) is not { } rules || npc.Wardrobe is null || HomeLife.HomeOf(world, npc) is not { } home || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return null;
-        if (!NeedsChange(world, npc, nowMs)) return null;
+        if (!NeedsChange(world, npc, nowMs, forBed)) return null; // forBed: a pessoa vai deitar agora (o banho não veio): o pijama vem, sem esperar o banho
         int piece = DressPiece(world, rules, home);
         if (piece < 0) return null;
         var started = queue ? ObjectUsage.Enqueue(world, ctx, npc, home.Id.Value, piece, rules.DressUse) : ObjectUsage.Begin(world, ctx, npc, home.Id.Value, piece, rules.DressUse);

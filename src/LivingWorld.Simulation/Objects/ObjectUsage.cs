@@ -91,7 +91,7 @@ public static class ObjectUsage
     /// (o cônjuge no vaso): a pessoa espera a vez em vez de deitar com a bexiga cheia e acordar de madrugada. Chamado quando <see cref="TryCare"/> não achou peça livre.</summary>
     public static bool WaitsTurnBeforeBed(WorldState world, Npc npc, IReadOnlyDictionary<string, double>? before)
     {
-        if (before is null || npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
+        if (before is null || npc.ControllerId is not null && !CriticalNeeds.FreeBody(world, npc) || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false; // #397: o corpo do jogador no livre-arbítrio espera a vez como o parceiro
         long now = world.CurrentDate.TotalMilliseconds;
         var pieces = HomeFurniture.Of(home, catalog);
         foreach (var (needId, level) in before)

@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Objects;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
@@ -108,6 +110,73 @@ public class NightShiftSleep387Tests
         double now = AwakeAfterArrival(_ => { }), before = AwakeAfterArrival(NoMissedNight);
         Assert.True(now <= 1.5, $"com o dado, acordado {now:F2} h depois de chegar");
         Assert.True(before >= 3, $"sem o dado o vigia ficava acordado {before:F2} h (com o dado {now:F2} h)");
+    }
+
+    /// <summary>#397, por construção: o corpo do jogador no livre-arbítrio, o vigia, chega do turno da noite com a higiene baixa (30, abaixo do banho de antes da cama) e a esposa entra no banho no mesmo passo. Conta as trocas de
+    /// roupa até ele deitar e se tomou o banho antes.</summary>
+    /// <summary>O controle de #397: a roupa sem <c>moments.showerFirst</c> (o pijama antes do banho, o comportamento de antes).</summary>
+    private static void NoShowerFirst(JsonObject root)
+    {
+        var clothes = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "clothes.json")))!["Clothes"]!.DeepClone().AsObject();
+        Assert.True(clothes["moments"]!.AsObject().Remove("showerFirst"));
+        root["Clothes"] = clothes;
+    }
+
+    private static (int Dresses, bool Showered) DressesBeforeBed(Action<JsonObject> edit)
+    {
+        var run = Couple(body: false, 7, 275, edit);
+        var world = run.World;
+        var marcos = world.Npcs.Single(n => n.Name == "Marcos");
+        Assert.True(run.Service.Incarnate(world, marcos.Id, "alan", PossessionMode.Full).IsSuccess);
+        CriticalNeeds.SetFreeWill(world, marcos, true);
+        bool home = CriticalNeeds.AtHomeNow(world, marcos);
+        long leftAtNight = -1, stop = world.CurrentDate.TotalMilliseconds + 5 * 24L * WorldMillis.PerHour;
+        while (world.CurrentDate.TotalMilliseconds < stop)
+        {
+            run.Host.Cycle(run.Service);
+            long now = world.CurrentDate.TotalMilliseconds;
+            bool h = CriticalNeeds.AtHomeNow(world, marcos);
+            if (home && !h) leftAtNight = HourOfDay(now) >= 21 ? now : -1;
+            home = h;
+            if (h && leftAtNight >= 0 && HourOfDay(now) is >= 5.5 and < 8 && marcos.CurrentAction != ActionType.Sleep) break;
+        }
+
+        long arrived = world.CurrentDate.TotalMilliseconds;
+        Assert.True(arrived < stop && home, "o vigia voltou do turno da noite");
+        foreach (var id in new[] { "hunger", "thirst", "social" }) marcos.SetBuiltinNeedAtMs(id, 90, arrived);
+        marcos.SetBuiltinNeedAtMs("sleep", 40, arrived); // chega cansado: já quer a cama (o pijama) ao chegar
+        foreach (var id in new[] { "bladder", "fun" }) if (HomeLife.Value(world, marcos, id, arrived) is { } v) HomeLife.Add(world, marcos, id, 90 - v, arrived);
+        if (HomeLife.Value(world, marcos, "hygiene", arrived) is { } hy) HomeLife.Add(world, marcos, "hygiene", 30 - hy, arrived);
+        var house = HomeLife.HomeOf(world, marcos)!;
+        var mate = world.Npcs.First(n => n.Id != marcos.Id && HomeLife.HomeOf(world, n)?.Id == house.Id && n.AgeYears(world.CurrentDate) >= 18);
+        var pieces = HomeFurniture.Of(house, world.ObjectCatalog!);
+        int shower = Enumerable.Range(0, pieces.Count).First(i => pieces[i].Spot is not null && world.ObjectCatalog!.Find(pieces[i].Id)?.Uses is { } uses && uses.Any(u => u.Id == "shower"));
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        ObjectUsage.Stop(world, ctx, mate); // larga o que fazia
+        Assert.True(ObjectUsage.Begin(world, ctx, mate, house.Id.Value, shower, "shower").IsSuccess); // a esposa entra no banho no mesmo passo
+        int dresses = 0;
+        bool showered = false;
+        string? prev = marcos.BodyTask?.Use;
+        while (marcos.CurrentAction != ActionType.Sleep && world.CurrentDate.TotalMilliseconds < arrived + 10 * WorldMillis.PerHour)
+        {
+            run.Host.Cycle(run.Service);
+            string? use = marcos.BodyTask?.Use;
+            if (use != prev && use == "dress") dresses++;
+            if (use is "shower" or "bath") showered = true;
+            prev = use;
+        }
+
+        return (dresses, showered);
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Control_by_construction_without_the_data_who_goes_to_bed_due_a_shower_puts_the_pajama_on_twice()
+    {
+        var now = DressesBeforeBed(_ => { });
+        var before = DressesBeforeBed(NoShowerFirst);
+        Assert.True(now.Showered && now.Dresses == 1, $"com o dado: banho {now.Showered}, trocas {now.Dresses}");
+        Assert.True(before.Showered && before.Dresses >= 2, $"sem o dado: banho {before.Showered}, trocas {before.Dresses} (com o dado {now.Dresses})");
     }
 
     [Fact]

@@ -21,7 +21,8 @@ public sealed record ClothesKind(
 /// <summary>#316: o que a pessoa quer vestir agora (os "motivos" da troca), em dado. <c>Home</c> acordada em casa, <c>Sleep</c> deitada ou na hora de deitar, <c>Work</c> no turno e nos
 /// <c>ShiftLeadMin</c> minutos antes de sair para ele (<c>Careers</c>: o código do cargo troca o tipo, o vigia de uniforme), <c>Cold</c> em casa quando a sensação passa abaixo de
 /// <c>ColdBelowC</c> (o tempo do motor, se o mundo tem clima) e só o tira acima de <c>ColdBelowC + ColdMarginC</c>. <c>FreshAfter</c>: os usos depois dos quais se veste uma peça limpa (o banho). <c>Out</c>: a roupa de sair (a visita ao vizinho, a ida à loja).
-/// <c>IndoorC</c>: os graus que a casa abriga do tempo de fora (o frio do corpo, <c>chill</c>, dentro de um prédio).</summary>
+/// <c>IndoorC</c>: os graus que a casa abriga do tempo de fora (o frio do corpo, <c>chill</c>, dentro de um prédio). <c>ShowerFirst</c> (#397): indo deitar com o banho de antes da cama devido, o pijama
+/// espera o banho (uma troca só, depois dele).</summary>
 public sealed record ClothesMoments(
     string Home, string Sleep, string Work, int ShiftLeadMin,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Careers = null,
@@ -30,7 +31,8 @@ public sealed record ClothesMoments(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? FreshAfter = null,
     double ColdMarginC = 2,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Out = null,
-    double IndoorC = 0);
+    double IndoorC = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ShowerFirst = false);
 
 /// <summary>#316: lavar roupa. <c>Loads</c>: o uso que lava (a máquina, o tanque) e quantas peças do cesto da casa cabem numa vez. A peça lavada vai ao varal e volta ao guarda-roupa
 /// <c>DryHours</c> depois (vezes <c>RainFactor</c> se chove na hora). Cada lavagem gasta <c>WearPerWash</c> pontos da conservação (100 = nova). <c>OuterOnDress</c> (#359): vestir um destes tipos (o pijama,
