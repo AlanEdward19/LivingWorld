@@ -1815,7 +1815,7 @@
   "sick": {"passing": 0.005, "spoiled": 0.6, "cause": "food-poisoning", "onsetMin": [60, 360]},
   "desperate": {"hungerBelow": 12, "poorHungerBelow": 35},
   "taintWear": 1.0,
-  "eatFirst": 3,
+  "eatFirst": 3, "nightServes": true,
   "texts": {
    "threw": "{who} jogou fora {n} de {item}: estragou.",
    "sick": "{who} comeu {item} estragada sem perceber e vai passar mal.",
@@ -1823,17 +1823,17 @@
   }
  },
  "Shopping": {
-  "groceries": {"resource": 1, "mealResource": 3, "perMemberPerDay": 3, "locationType": 1,
+  "groceries": {"resource": 1, "mealResource": 3, "perMemberPerDay": 3, "locationType": 5,
    "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40},
    "topUp": {"belowDays": 1, "freshBelowDays": 1, "targetDays": 2.5, "freshOnly": true, "stayMin": 15},
    "walkMin": 10, "slackMin": 30, "minAgeYears": 16, "leaveHungerAbove": 40, "retryMin": 30,
    "delivery": {"fee": 8, "hours": 2, "belowDays": 1},
    "waitRain": {"aboveDays": 1.5, "freshAboveDays": 0.25}},
   "supply": [
-   {"locationType": 1, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
-   {"locationType": 1, "resource": 60, "keep": 40, "everyDays": 3, "unitCost": 1, "hour": 6},
-   {"locationType": 1, "resource": 47, "keep": 40, "everyDays": 7, "unitCost": 15, "hour": 6},
-   {"locationType": 1, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
+   {"locationType": 5, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
+   {"locationType": 5, "resource": 60, "keep": 40, "everyDays": 3, "unitCost": 1, "hour": 6},
+   {"locationType": 5, "resource": 47, "keep": 40, "everyDays": 7, "unitCost": 15, "hour": 6},
+   {"locationType": 5, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
   ],
   "tap": {"resource": 2, "keepPerMember": 30},
   "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5},

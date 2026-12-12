@@ -77,7 +77,9 @@ public class LonelyCompany357Tests
     {
         var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, null), Before: Measure(seed, root => WithoutLonelyCompany(root)))).ToList();
         string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits} (puxadas pela regra {w.Now.PulledVisits})"));
-        Assert.True(weeks.Count(w => w.Before.LoneMin < 25) >= 2, table); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368; depois da #371, 27, 15 e 14
+        // #386: o achado é do dado de antes (o mercado como lavoura: o comerciante no chão em volta, sem ninguém); com o mercado do cenário o braço sem as regras já sobe (33, 32, 14), então a pré-condição se mede no dado antigo
+        var found = new[] { 277UL, 278UL, 279UL }.Select(seed => Measure(seed, root => { WithoutLonelyCompany(root); MarketPlace386Tests.MarketAsField(root); })).ToList();
+        Assert.True(found.Count(f => f.LoneMin < 25) >= 2, table + "; o achado no dado antigo: " + string.Join("/", found.Select(f => f.LoneMin.ToString("F0")))); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368; depois da #371, 27, 15 e 14
         foreach (var w in weeks)
         {
             Assert.True(w.Now.LoneMin >= 40, table); // 58, 61, 43; depois da #371, 41, 53, 54

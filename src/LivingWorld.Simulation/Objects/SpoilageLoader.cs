@@ -98,6 +98,8 @@ public static class SpoilageLoader
         if (o["taintWear"] is { } tw && (!Number(tw, out taint) || taint < 0 || taint > obvious)) return Fail($"{Root}.taintWear: desgaste de 0 ao claro");
         double eatFirst = 1;
         if (o["eatFirst"] is { } ef && (!Number(ef, out eatFirst) || eatFirst is < 1 or > 10)) return Fail($"{Root}.eatFirst: peso de 1 a 10 do que está passando na escolha do que comer");
+        bool nightServes = false;
+        if (o["nightServes"] is { } ns && (ns is not JsonValue nv || !nv.TryGetValue(out nightServes))) return Fail($"{Root}.nightServes: verdadeiro ou falso");
         IReadOnlyDictionary<string, string>? texts = null;
         if (o["texts"] is { } textsNode)
         {
@@ -113,7 +115,7 @@ public static class SpoilageLoader
         }
 
         return Result<SpoilageRules?>.Ok(new SpoilageRules(items, storage, passing, spoiled, obvious, noticeBase, traits, sickPassing, sickSpoiled, cause,
-            (int)Math.Round(onMin), (int)Math.Round(onMax), desperate, poor, taint, texts, eatFirst, useFirst));
+            (int)Math.Round(onMin), (int)Math.Round(onMax), desperate, poor, taint, texts, eatFirst, useFirst, nightServes));
     }
 
     private static Result<SpoilageRules?> Fail(string error) => Result<SpoilageRules?>.Fail(error);

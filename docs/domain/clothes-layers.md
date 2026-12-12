@@ -66,8 +66,8 @@ Regras iguais para NPC e corpo do jogador no livre-arbítrio, por dado:
   não pendura o agasalho (`AtHome`); antes a casa amena o tirava e a pessoa esperava na rua sem ele.
 - **O posto ao ar livre conta**: a previsão do posto do bairro vai até o fim do turno; no posto coberto (prédio que
   não é lavoura: o posto é o piso, `WorkStands`) as horas do turno ganham `indoorC` e só o caminho e a volta contam.
-  No sandbox o mercado é do tipo de lugar da lavoura (o posto é o chão em volta): Seu Joaquim leva o agasalho; a loja
-  de móveis abriga Seu Tomás.
+  No sandbox o mercado tem tipo de lugar próprio (#386, AD-314): o posto é o piso, coberto, como o da loja de móveis;
+  o chão em volta como posto é só o da lavoura (tipo de lugar `CropSystem.DefaultFarmLocationTypeId`).
 
 Medida (14 d, sementes 275/11/280/277/279/5/99/123, base a main com a #371 → agora): passos de pijama longe de casa
 1/0/0/3/0/27/49/0 → 0 em todas; frio fora de casa sem agasalho 2/1/4/4/0/2/14/0 → 1/1/4/4/0/2/0/1 amostras de 10 min
