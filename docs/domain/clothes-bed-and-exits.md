@@ -63,5 +63,5 @@ lavada ao acordar ainda fica pronta a tempo (`Needed` com a lavagem na hora de a
 - **O pijama ainda vem**: passada a rotina, a troca para o pijama (`TryDress`) segue antes da cama.
 
 Medida (`SleepFirst396Tests`, o mundo do `Careers263`, 5 dias de hora em hora): o Seu Joaquim que lavou roupa à
-meia-noite dormia 7 h com 40 h seguidas acordado, faltava e era demitido, e o aviso da multa saía do livro; com a
-regra, 24 h de sono, a maior vigília 22 h, segue no emprego, e os avisos da conta ficam no livro (`Careers263Tests`).
+meia-noite dormia 10 h com 40 h seguidas acordado (antes da AD-322, 7 h e a demissão), e o aviso da multa saía do
+livro; com a regra, 27 h de sono, a maior vigília 20 h, segue no emprego, e os avisos da conta ficam no livro (`Careers263Tests`).
