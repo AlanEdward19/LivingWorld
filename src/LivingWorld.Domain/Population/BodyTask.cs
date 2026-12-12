@@ -49,4 +49,7 @@ public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
 
     /// <summary>#295: quanto o uso vai durar ao começar (ms), quando quem o pede já sabe (o trecho da sessão do passatempo); 0 = o tempo do catálogo ou até encher.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long PlannedMs { get; init; }
+
+    /// <summary>#407: o uso é o resto de um já servido (o prato que ficou na mesa): ao chegar não serve de novo (nada sai da despensa, nada é inspecionado nem dosado) e dura <see cref="PlannedMs"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Leftover { get; init; }
 }
