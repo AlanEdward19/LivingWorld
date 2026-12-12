@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 public static class HomePlanLoader
 {
     private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue"];
-    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked"];
+    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked", "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut"];
     private const string Root = "DayPlan";
 
     public static Result<NeedPlan?> Parse(JsonNode node, Func<string, bool> knownNeed)
@@ -140,7 +140,7 @@ public static class HomePlanLoader
         {
             if (goNode is not JsonObject go || !Number(go["reserve"], out var reserve) || reserve < 0 || go["items"] is not JsonArray ia)
                 return Fail($"{Root}.goals: {{reserve >= 0 (a folga além das contas), items[]}} (a hora das compras vem de rhythm.reviewAfterAwakeMin)");
-            double help = 0, small = 0, saveDays = 14, pending = 1, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7;
+            double help = 0, small = 0, saveDays = 14, pending = 1, recheck = 30, shopRecheck = 60, place = 1, placeRetry = 20, minAge = 18, scale = 100, ahead = 7, wishGap = 0;
             if (!Opt(go, "maxPending", 1, 10, ref pending, $"{Root}.goals.maxPending: de 1 a 10", out var e1)) return Fail(e1!);
             if (go["checkHour"] is not null || go["windowHours"] is not null) return Fail($"{Root}.goals: checkHour/windowHours saíram (#281): a hora de rever vem de rhythm.reviewAfterAwakeMin");
             if (!Opt(go, "recheckMin", 1, 240, ref recheck, $"{Root}.goals.recheckMin: minutos de 1 a 240", out var e3)) return Fail(e3!);
@@ -153,6 +153,7 @@ public static class HomePlanLoader
             if (!Opt(go, "helpShare", 0, 1, ref help, $"{Root}.goals.helpShare: fração de 0 a 1", out var e10)) return Fail(e10!);
             if (!Opt(go, "saveDays", 1, 120, ref saveDays, $"{Root}.goals.saveDays: dias de 1 a 120", out var e11)) return Fail(e11!);
             if (!Opt(go, "smallShare", 0, 1, ref small, $"{Root}.goals.smallShare: fração de 0 a 1 do preço da meta guardada", out var e12)) return Fail(e12!);
+            if (!Opt(go, "wishGapDays", 0, 60, ref wishGap, $"{Root}.goals.wishGapDays: dias de 0 a 60 sem compra antes de um desejo sem falta sentida", out var e13)) return Fail(e13!);
             GoalIncome? income = null;
             if (go["income"] is { } inNode) // #350 (AD-309): a comida até a próxima renda e a poupança de quem vive de renda fixa
             {
@@ -189,7 +190,7 @@ public static class HomePlanLoader
                 items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room, save));
             }
 
-            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays, small, income);
+            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays, small, income, (int)wishGap);
         }
 
         PlanPastimes? pastimes = null;
@@ -238,6 +239,8 @@ public static class HomePlanLoader
 
                 bool afterSession = false;
                 if (g["afterSession"] is not null && (g["afterSession"] is not JsonValue asv || !asv.TryGetValue(out afterSession))) return Fail($"{at}.afterSession: verdadeiro ou falso");
+                bool afterMeal = false;
+                if (g["afterMeal"] is not null && (g["afterMeal"] is not JsonValue amv || !amv.TryGetValue(out afterMeal))) return Fail($"{at}.afterMeal: verdadeiro ou falso");
                 string? invite = null; // #300: a atividade a dois para a qual a pessoa chama o cônjuge antes de começar sozinha
                 if (g["invite"] is not null && (kind != "use" || !Text(g["invite"], out invite) || invite!.Length == 0)) return Fail($"{at}.invite: id da interação conjunta do catálogo social (só no passatempo de uso)");
                 PlanLonely? lonely = null; // #357: sem companhia em casa e com a necessidade abaixo da linha, a visita pesa mais e a escolha do plano decide
@@ -248,7 +251,7 @@ public static class HomePlanLoader
                     lonely = new PlanLonely(lb, lp);
                 }
 
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely));
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely, afterMeal));
             }
 
             double sessionWeight = 0;

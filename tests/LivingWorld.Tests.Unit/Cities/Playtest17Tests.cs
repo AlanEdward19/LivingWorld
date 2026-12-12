@@ -443,7 +443,7 @@ public class Playtest17Tests
         int washed = 0;
         for (ulong seed = 1; seed <= 40; seed++)
         {
-            var run = Couple(body: false, 12, seed);
+            var run = Couple(body: false, 15, seed); // #289: à tarde, longe da mesa (ao meio-dia o almoço da casa está para começar e a louça espera a refeição, `afterMeal`)
             var world = run.World;
             foreach (var n in new[] { run.Marina, run.Rafael }) world.Careers!.RemoveJob(n.Id.Value);
             long now = world.CurrentDate.TotalMilliseconds;

@@ -233,7 +233,7 @@ public class Layers361Tests
     {
         foreach (var layers in new[] { true, false })
         {
-            var run = Couple(body: false, 7, 275, layers ? null : NoLayers);
+            var run = Couple(body: false, 7, 275, root => { SmallRealisms289Tests.OldVisits(root); if (!layers) NoLayers(root); }); // #289: a visita da manhã fria é do costume de antes (hoje só 2 h depois de levantar); o teste é sobre o agasalho
             var world = run.World;
             var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
             var home = world.FindHousehold(lucia.Household!.Value)!;

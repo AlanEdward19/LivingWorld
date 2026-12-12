@@ -160,7 +160,9 @@ public static class SocialLoader
         {
             double dark = Opt(vc["darkFactor"], -1);
             if (dark is < 0 or > 1) return Result<VisitRules>.Fail($"{at}.custom.darkFactor: de 0 a 1 (a chance de visita no escuro, multiplicada)");
-            visitCustom = new VisitCustom(dark);
+            double awake = Opt(vc["awakeMin"], 0);
+            if (awake is < 0 or > 720) return Result<VisitRules>.Fail($"{at}.custom.awakeMin: de 0 a 720 (minutos de pé antes de visitar ou receber visita)");
+            visitCustom = new VisitCustom(dark, (int)awake);
         }
         SocialEffects? dismissed = null;
         if (o["dismissed"] is not null)

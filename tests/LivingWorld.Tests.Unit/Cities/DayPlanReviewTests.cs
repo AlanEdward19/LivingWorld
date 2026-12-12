@@ -176,7 +176,7 @@ public class DayPlanReviewTests
     private static long Evening(WorldState world, long dayOffset = 0) => world.CurrentDate.TotalMilliseconds / DayMs * DayMs + dayOffset * DayMs + 19 * Hour + 5 * 60_000L;
 
     [Fact]
-    public void The_household_buys_once_a_day_between_the_two_spouses_and_again_the_next_day()
+    public void The_household_buys_once_a_day_between_the_two_spouses_and_again_after_the_wish_gap()
     {
         var run = Couple(body: false, startHour: 3, seed: 2784, edit: EagerGifts);
         var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
@@ -188,7 +188,8 @@ public class DayPlanReviewTests
         Assert.False(GoalsAt(world, ctx, rafael, Evening(world))); // o cônjuge não compra outra na segunda olhada
         Assert.Equal(ordered, HouseOf(run).Edit!.Parcels.Count);
         Assert.Contains(world.Careers!.GoalsBought!, g => g.Household == marina.Household!.Value.Value && g.Day == Evening(world) / DayMs);
-        Assert.True(GoalsAt(world, ctx, rafael, Evening(world, 1))); // no dia seguinte, sim
+        Assert.False(GoalsAt(world, ctx, rafael, Evening(world, 1))); // #289 (AD-321): o presente sem falta sentida não volta no dia seguinte (goals.wishGapDays)
+        Assert.True(GoalsAt(world, ctx, rafael, Evening(world, 7))); // passado o intervalo do dado, sim
     }
 
     [Fact]

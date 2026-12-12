@@ -204,8 +204,9 @@ public class DressToGoOut375Tests
     {
         // #382: na cidade sem caixa e sem a espera da ida rápida, o mundo em que o controle foi achado (com eles a agenda da Dona Lúcia muda e o pijama na rua do controle muda de semente)
         // #387: e o vigia acordado de manhã (o achado era quase todo ele saindo do sono da tarde); #369: e sem o carinho da hora de deitar (sem ele o controle da semente 99 não mostra o pijama);
-        // #378: e sem a desistência do largo vazio (Social.rules.outing), que muda a agenda de quem sai; AD-322: e com o gesto da luz gastando o despertar (a semente 99 sai sem agasalho 10 vezes contra 3 do controle)
-        static JsonObject World382(JsonObject root) { var w = BedCuddle369Tests.WithoutBedtime(SandboxFixtures.WithoutMissedNight(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutCityTreasury(root)))); SocialOuting378Tests.WithoutOuting(w); LightSwitch322Tests.WithoutGoOn(w); return w; }
+        // #378: e sem a desistência do largo vazio (Social.rules.outing), que muda a agenda de quem sai; AD-322: e com o gesto da luz gastando o despertar (a semente 99 sai sem agasalho 10 vezes contra 3 do controle);
+        // #289: e com o dado de antes de #289 (com ele, neste mundo sem a #378, a agenda da semente 99 muda e a Marina fica 2 h parada no largo de roupa de casa enquanto o meio-dia esfria)
+        static JsonObject World382(JsonObject root) { var w = BedCuddle369Tests.WithoutBedtime(SandboxFixtures.WithoutMissedNight(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutCityTreasury(root)))); SocialOuting378Tests.WithoutOuting(w); LightSwitch322Tests.WithoutGoOn(w); SmallRealisms289Tests.Before(w); return w; }
         var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => World382(root)), Before: Measure(seed, root => NoIndoors(World382(root))))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem indoors {r.Before}"));
         foreach (var (_, now, before) in runs)
