@@ -125,6 +125,16 @@ internal static class Rhythm
         return line;
     }
 
+    /// <summary>#393: a folga (horas) até o próximo compromisso depois de uma noite inteira deitando agora: o tempo até sair (menos o preparo do dado) menos as horas que a curva da noite pede para
+    /// descansar e a margem do dado (a mesma conta de <see cref="BedLine"/>); nulo sem compromisso à frente ou sem o bloco de ritmo.</summary>
+    public static double? SlackHours(WorldState world, Npc npc, long ms)
+    {
+        if (Rules(world) is not { } r || HomePlan.NextCommitment(world, npc, ms) is not { } next) return null;
+        var b = r.Bed;
+        double sleep = HomeLife.Value(world, npc, "sleep", ms) ?? 100;
+        return (next.Leave - Min(b.PrepMin) - ms) / (double)WorldMillis.PerHour - ObjectUse.SleepHours(world, npc, RestedLevel(world, npc) - sleep) - b.NeedMarginMin / 60.0;
+    }
+
     /// <summary>#387: a pessoa passou acordada pelo vale do próprio relógio do corpo (<c>missedNightBeforeWakeMin</c> antes do acordar esperado dela) e já estava de pé havia <c>missedNightAwakeMin</c> nesse vale: perdeu a noite
     /// (o turno da noite, a madrugada em claro). Vale até ela dormir de verdade (o acordar do livro, <see cref="AnchorMs"/>, ignora o cochilo). Quem só madrugou (acordou pouco antes do vale) ou deitou antes dele não perdeu a noite.</summary>
     public static bool MissedNight(WorldState world, Npc npc, long ms, PlanRhythm r)
