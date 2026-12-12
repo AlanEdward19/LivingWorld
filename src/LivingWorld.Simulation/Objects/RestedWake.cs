@@ -72,7 +72,8 @@ internal static class RestedWake
     private static bool LiesBackDown(WorldState world, Npc npc, long nowMs, PlanWake wake) =>
         npc.CurrentAction != ActionType.Sleep && world.Careers?.RhythmOf(npc.Id.Value) is { InterruptedMs: > 0 } pr && nowMs - pr.InterruptedMs <= wake.BackToBedMin * 60_000L
         && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) < wake.ReBedBelow && CriticalNeeds.AtHomeNow(world, npc)
-        && (OwnWakeMs(world, npc, pr.InterruptedMs, wake) is not { } usual || usual <= pr.InterruptedMs || nowMs < usual);
+        && (OwnWakeMs(world, npc, pr.InterruptedMs, wake) is not { } usual || usual <= pr.InterruptedMs || nowMs < usual)
+        && !(Rhythm.Rules(world) is { } rhythm && Rhythm.CommitmentTooSoon(world, npc, nowMs, rhythm)); // #399: de dia, com o turno a menos de um ciclo de sono, não volta à cama
 
     /// <summary>#284: o sono de quem voltou à cama depois do barulho (deitou até <c>backToBedMin</c> depois de ser acordada) termina na hora de levantar dela (<see cref="OwnWakeMs"/>: o compromisso ou o acordar esperado), descansada ou não:
     /// quem acorda dez minutos antes da hora com sono 85 cochila até a hora, não dorme 1,7 h além dela. 0 se não é o caso (ou a hora já passou ao deitar).</summary>

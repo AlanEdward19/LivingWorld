@@ -155,8 +155,13 @@ internal static class Rhythm
     {
         if (!Applies(world, npc) || Rules(world) is not { } r) return false;
         double sleep = HomeLife.Value(world, npc, "sleep", ms) ?? 100;
-        return sleep < r.Bed.NeverAbove && sleep < BedLine(world, npc, ms, r, sleep);
+        return sleep < r.Bed.NeverAbove && sleep < BedLine(world, npc, ms, r, sleep) && !CommitmentTooSoon(world, npc, ms, r);
     }
+
+    /// <summary>#399 (AD-318): de dia (luz do motor), o próximo compromisso (a saída menos o preparo do dado) chega antes de um ciclo de sono útil (<c>bed.napCycleMin</c>): a pessoa não deita, o cochilo não caberia.
+    /// No escuro a noite segue as regras dela (dormitar até a hora, a linha que vira 100). Sem o dado (0) nada muda.</summary>
+    public static bool CommitmentTooSoon(WorldState world, Npc npc, long ms, PlanRhythm r) =>
+        r.Bed.NapCycleMin > 0 && !HomeTending.IsDarkAt(world, ms) && HomePlan.NextCommitment(world, npc, ms) is { } next && next.Leave - Min(r.Bed.PrepMin) - ms < Min(r.Bed.NapCycleMin);
 
     /// <summary>Quando olhar de novo por causa da cama (<c>long.MaxValue</c>: nunca por isto): quando o sono, que só cai, chega à linha MAIS ALTA que ela pode ter (o teto das pressões); dentro da faixa possível, de <c>pollMin</c> em <c>pollMin</c>
     /// minutos; e o instante em que o compromisso próximo passa a exigir a cama já (conta fechada).</summary>
