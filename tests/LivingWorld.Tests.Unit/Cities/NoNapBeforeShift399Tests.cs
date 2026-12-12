@@ -1,0 +1,111 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#399 (AD-318): de dia, quem tem o próximo compromisso a menos de um ciclo de sono útil (<c>bed.napCycleMin</c>, a saída menos o preparo) não deita. A causa achada: não era a utilidade (o sono 85 não é urgente; a decisão
+/// era a da rotina), e sim a volta à cama depois do barulho (<c>RestedWake.LiesBackDown</c>, #281 17d): acordado pelo barulho às 06:00, de pé, o Rafael voltava à cama às 07:55, quando o sono caía abaixo de <c>wake.reBedBelow</c> (88)
+/// dentro de <c>backToBedMin</c> (120), e dormia até o turno o levar às 08:50. Mesma regra para NPC e o corpo do jogador no livre-arbítrio (os dois passam por <c>Rhythm.WantsBed</c> e <c>RestedWake.StaysInBed</c>), por dado.</summary>
+public class NoNapBeforeShift399Tests
+{
+    private static readonly string[] DayWorkers = ["Helena", "Rafael", "Marina"];
+
+    /// <summary>O controle: o mesmo mundo sem o ciclo de sono (0).</summary>
+    private static void NoCycle(JsonObject root)
+    {
+        var plan = (root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"])!.DeepClone();
+        plan["rhythm"]!["bed"]!["napCycleMin"] = 0;
+        root["DayPlan"] = plan;
+    }
+
+    private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
+
+    private static void SetSleep(WorldState world, Npc npc, double level) => HomeLife.Add(world, npc, "sleep", level - (HomeLife.Value(world, npc, "sleep", Now(world)) ?? 0), Now(world));
+
+    /// <summary>Quantas vezes quem trabalha de dia deita com a luz do dia e o compromisso a menos de 2,5 h (o ciclo de 90 min e o preparo de 60) em <paramref name="days"/> dias.</summary>
+    private static int BedsBeforeShift(Run run, int days)
+    {
+        var world = run.World;
+        var day = DayWorkers.Select(n => world.Npcs.Single(x => x.Name == n)).ToArray();
+        var prev = day.Select(n => n.CurrentAction).ToArray();
+        int count = 0;
+        long stop = Now(world) + days * 24L * WorldMillis.PerHour;
+        while (Now(world) < stop)
+        {
+            run.Host.Cycle(run.Service);
+            long now = Now(world);
+            for (int i = 0; i < day.Length; i++)
+            {
+                if (day[i].CurrentAction == ActionType.Sleep && prev[i] != ActionType.Sleep && !HomeTending.IsDarkAt(world, now)
+                    && HomePlan.NextCommitment(world, day[i], now) is { } next && next.Leave - now < 150 * 60_000L)
+                    count++;
+                prev[i] = day[i].CurrentAction;
+            }
+        }
+
+        return count;
+    }
+
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData(11UL)]
+    [InlineData(275UL)]
+    [InlineData(5UL)]
+    public void Day_workers_do_not_lie_down_by_day_with_the_shift_less_than_a_sleep_cycle_away(ulong seed)
+    {
+        Assert.Equal(0, BedsBeforeShift(Couple(body: false, 7, seed), 7));
+        Assert.True(BedsBeforeShift(Couple(body: false, 7, seed, NoCycle), 7) >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_player_body_on_free_will_follows_the_same_rule()
+    {
+        var run = Couple(body: false, 7, 11);
+        var rafael = run.World.Npcs.Single(n => n.Name == "Rafael");
+        Assert.True(run.Service.Incarnate(run.World, rafael.Id, "alan", PossessionMode.Full).IsSuccess);
+        CriticalNeeds.SetFreeWill(run.World, rafael, true);
+        Assert.Equal(0, BedsBeforeShift(run, 7));
+    }
+
+    /// <summary>O cochilo de verdade continua: de dia, com o sono baixo e o compromisso longe, a pessoa deita; com o turno logo ali, não (o controle sem o ciclo deita nos dois).</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_real_nap_with_low_sleep_and_free_time_still_happens()
+    {
+        foreach (bool rule in new[] { true, false })
+        {
+            var run = rule ? Couple(body: false, 7, 275) : Couple(body: false, 7, 275, NoCycle);
+            var world = run.World;
+            var helena = world.Npcs.Single(n => n.Name == "Helena");
+            bool? free = null, soon = null;
+            long stop = Now(world) + 3 * 24L * WorldMillis.PerHour;
+            while (Now(world) < stop && (free is null || soon is null))
+            {
+                run.Host.Cycle(run.Service);
+                long now = Now(world);
+                if (helena.CurrentAction == ActionType.Sleep || HomeTending.IsDarkAt(world, now) || !CriticalNeeds.AtHomeNow(world, helena)
+                    || HomePlan.NextCommitment(world, helena, now) is not { } next) continue;
+                double before = HomeLife.Value(world, helena, "sleep", now) ?? 100;
+                long left = next.Leave - now;
+                if (free is null && left > 5 * WorldMillis.PerHour || soon is null && left is > 0 and < 120 * 60_000L)
+                {
+                    // o sono logo abaixo da linha da cama de agora (a de quem não tem pressa: o turno longe não a sobe)
+                    var r = Rhythm.Rules(world)!;
+                    SetSleep(world, helena, Math.Min(r.Bed.NeverAbove, Rhythm.BedLine(world, helena, now, r, 100)) - 2);
+                    bool wants = Rhythm.WantsBed(world, helena, now);
+                    if (left > 5 * WorldMillis.PerHour) free = wants; else soon = wants;
+                    SetSleep(world, helena, before);
+                }
+            }
+
+            Assert.True(free, $"regra={rule}: com o sono abaixo da linha da cama, de dia e o turno longe, Helena deita (o cochilo)");
+            Assert.Equal(!rule, soon); // com o turno a menos de um ciclo, só o controle deita
+        }
+    }
+}

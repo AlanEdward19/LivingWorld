@@ -62,8 +62,8 @@ public class NightShiftSleep387Tests
     [InlineData(280UL)]
     public void The_night_watchman_goes_to_bed_soon_after_coming_home_and_the_day_workers_do_not_sleep_in_the_morning(ulong seed)
     {
-        // #369 (AD-315): sem o carinho na hora de deitar do casal; a medida é o vigia (com ele, na semente 11 o Rafael acorda com 3 pontos a menos e a utilidade o deita 50 min às 08:00, antes do turno: #399)
-        var run = Couple(body: false, 7, seed, r => BedCuddle369Tests.WithoutBedtime(r));
+        // #399 (AD-318): com o carinho na hora de deitar (#369). Sem o ciclo de sono (`bed.napCycleMin`), a semente 11 deitava o Rafael 50 min às 08:00, antes do turno (a volta à cama depois do barulho)
+        var run = Couple(body: false, 7, seed);
         var (gaps, morning) = Measure(run, run.World.Npcs.Single(n => n.Name == "Marcos"), 5);
         Assert.True(gaps.Count >= 3, $"voltas do turno medidas: {gaps.Count}");
         Assert.All(gaps, g => Assert.True(g <= 1.5, $"acordado {g:F2} h depois de chegar do turno da noite ({string.Join(", ", gaps.Select(x => x.ToString("F1")))})"));
@@ -77,7 +77,7 @@ public class NightShiftSleep387Tests
     /// satisfeito): as horas até deitar dependem só da regra, não do sono com que a agenda da semente o trouxe.</summary>
     private static double AwakeAfterArrival(Action<JsonObject> edit)
     {
-        var run = Couple(body: false, 7, 280, r => { edit(r); BedCuddle369Tests.WithoutBedtime(r); });
+        var run = Couple(body: false, 7, 280, edit);
         var world = run.World;
         var marcos = world.Npcs.Single(n => n.Name == "Marcos");
         bool home = CriticalNeeds.AtHomeNow(world, marcos);

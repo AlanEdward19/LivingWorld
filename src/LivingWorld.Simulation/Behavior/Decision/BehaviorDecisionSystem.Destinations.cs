@@ -272,7 +272,9 @@ public sealed partial class BehaviorDecisionSystem
         if (best is not null) return best;
         if (world.FindCity(npc.City) is not { } city || city.Location == here
             || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells
-            || !SomeoneWithin(world, npc, city.Location, bonds.SocializeRadius)) // ao largo só se há gente lá: ninguém sai para a praça vazia
+            || (LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is null
+                ? !SomeoneWithin(world, npc, city.Location, bonds.SocializeRadius) // ao largo só se há gente lá: ninguém sai para a praça vazia
+                : LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) < 1)) // #378: de casa ela não vê o largo; não vai se lembra dele vazio a essa hora
             return null;
         return city.Location;
     }
