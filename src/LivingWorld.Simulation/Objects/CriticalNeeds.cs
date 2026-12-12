@@ -429,6 +429,13 @@ public static class CriticalNeeds
         // e os avisos da casa empurravam os da conta para fora do livro. O corpo do jogador deita pelo sono crítico da fila acima; o parceiro, pela ação do motor (o candidato já é o sono)
         if (spent)
         {
+            if (started == 0 && npc.CurrentAction != ActionType.Sleep && npc.Wardrobe is not null && ShouldBeInBed(world, npc, nowMs) && Wardrobe.TryDress(world, ctx, npc, nowMs) is { } bedDress)
+            {
+                if (tell) AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, bedDress)); // o pijama ainda vem antes da cama
+                world.CareersChanged();
+                return true;
+            }
+
             if (started == 0 && npc.ControllerId is not null && GoHome(world, ctx, npc))
             {
                 if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} voltou para casa: precisa cuidar de si.");
@@ -535,7 +542,8 @@ public static class CriticalNeeds
                     before++;
                 }
 
-            if (ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
+            if (before == 0 && SocialInteractions.TryBedtime(world, ctx, npc)) before++; // #369: o carinho na cama antes de dormir (ou a espera pelo outro), a mesma regra do parceiro
+            else if (ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
             {
                 if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} foi dormir: {bedUse}.");
                 before++;

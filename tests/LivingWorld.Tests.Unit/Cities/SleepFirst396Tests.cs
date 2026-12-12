@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
-/// <summary>#396 (AD-313): o sono vence o cuidado que pode esperar (<c>NeedCritical.sleepFirst</c>). No mundo de passo de uma hora, o Seu Joaquim que lavou roupa à meia-noite achava um cuidado a cada
+/// <summary>#396 (AD-311): o sono vence o cuidado que pode esperar (<c>NeedCritical.sleepFirst</c>). No mundo de passo de uma hora, o Seu Joaquim que lavou roupa à meia-noite achava um cuidado a cada
 /// despertar (comer, o vaso, o banho, trocar de roupa, a TV) e a cama nunca vencia: mais de um dia acordado, e os avisos da casa empurravam os da conta para fora do livro. Com o sono abaixo do
 /// crítico só o crítico da lista (bexiga, fome, sede) reabre a vigília, e o mesmo passada a rotina da noite (<c>bedtime.routineMin</c>); na hora da cama a procura é só a do corpo; e a lavagem que pode
 /// esperar a manhã não começa na hora da cama. Mesma regra para NPC e corpo do jogador.</summary>
@@ -49,12 +49,13 @@ public class SleepFirst396Tests
     }
 
     [Fact]
-    public void The_shopkeeper_who_washed_at_midnight_sleeps_every_night_and_the_bill_notices_stay_and_without_the_rule_he_does_not()
+    public void The_shopkeeper_who_washed_at_midnight_sleeps_every_night_and_keeps_the_job_and_without_the_rule_he_does_not()
     {
         var now = Measure();
         var before = Measure(NoSleepFirst);
         string table = $"com sleepFirst {now}; sem {before}";
-        Assert.True(now.SleepHours >= 4 * 6 && now.LongestAwake <= 24 && now.LateNotice && now.CutNotice, table); // dorme toda noite (31 h em 5 dias), nenhum dia inteiro acordado, a conta no livro
-        Assert.True(before.LongestAwake > 24 && before.SleepHours < now.SleepHours / 2 && !before.LateNotice, table); // o achado: sem a regra, 41 h seguidas acordado (6 h de sono) e o aviso da multa fora do livro
+        Assert.True(now.SleepHours >= 4 * 6 && now.LongestAwake <= 24 && !now.Fired, table); // dorme toda noite (28 h em 5 dias), nenhum dia inteiro acordado, segue no emprego
+        Assert.True(before.LongestAwake > 24 && before.SleepHours < now.SleepHours / 2 && before.Fired, table); // o achado: sem a regra, 41 h seguidas acordado (6 h de sono), as faltas, a demissão
+        // os avisos da conta no livro no fim do mesmo mundo: o Careers263Tests
     }
 }

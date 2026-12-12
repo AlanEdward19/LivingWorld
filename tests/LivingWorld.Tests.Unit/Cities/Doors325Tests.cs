@@ -603,14 +603,14 @@ public class Doors325Tests
         string? why = null;
         for (int i = 0; i < 5 && !began; i++) // o corpo ocupado num passo: tenta no minuto seguinte
         {
-            HomeLife.Add(world, mate, "hygiene", -60, world.CurrentDate.TotalMilliseconds);
+            if (use == "shower") HomeLife.Add(world, mate, "hygiene", -60, world.CurrentDate.TotalMilliseconds); // quer o banho agora (na TV, a higiene baixa o mandava ao chuveiro entre as tentativas)
             if (waiter.BodyTask is { Piece: var held } && held == PieceOf(world, home, piece)) waiter.SetBodyTask(null); // quem espera larga a peça (o teste mede a espera, não a disputa da TV)
             var r = ObjectUsage.Begin(world, Ctx(world), mate, home.Id.Value, PieceOf(world, home, piece), use);
             (began, why) = (r.IsSuccess, r.Error);
             if (!began) Tick();
         }
 
-        Assert.True(began, $"{mate.GivenName} não começou {use}: {why}");
+        Assert.True(began, $"{mate.GivenName} não começou {use}: {why} ({mate.CurrentAction} {mate.BodyTask?.Use} {mate.UseQueue?.Count} {world.CurrentDate.TotalMilliseconds / 60_000 % 1440})");
         long now = world.CurrentDate.TotalMilliseconds;
         Assert.True(now < Lunch(waiter, now).To && Lunch(mate, now).From <= now, "o teste quer as duas janelas abertas");
         Assert.True(sinceOpenMin >= 20 || now - Lunch(waiter, now).From < 20 * 60_000L, "a tentativa passou do waitMin da abertura");

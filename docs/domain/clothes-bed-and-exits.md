@@ -59,6 +59,8 @@ lavada ao acordar ainda fica pronta a tempo (`Needed` com a lavagem na hora de a
   dado), na noite, vale o mesmo, e a rotina de antes da cama (`bedtime.before`) não começa outro cuidado.
 - **Na cama, a procura é a do corpo**: indo deitar, o cuidado que se procura é o de `seek` e o de `before`.
 
+- **O pijama ainda vem**: passada a rotina, a troca para o pijama (`TryDress`) segue antes da cama.
+
 Medida (`SleepFirst396Tests`, o mundo do `Careers263`, 5 dias de hora em hora): o Seu Joaquim que lavou roupa à
-meia-noite dormia 6 h com 41 h seguidas acordado e o aviso da multa saía do livro; com a regra, 31 h de sono, a maior
-vigília 21 h, os avisos da conta no livro.
+meia-noite dormia 6 h com 41 h seguidas acordado, faltava e era demitido, e o aviso da multa saía do livro; com a
+regra, 28 h de sono, a maior vigília 22 h, segue no emprego, e os avisos da conta ficam no livro (`Careers263Tests`).

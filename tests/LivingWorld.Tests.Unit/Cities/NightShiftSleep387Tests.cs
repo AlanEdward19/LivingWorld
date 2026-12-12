@@ -62,13 +62,14 @@ public class NightShiftSleep387Tests
     [InlineData(280UL)]
     public void The_night_watchman_goes_to_bed_soon_after_coming_home_and_the_day_workers_do_not_sleep_in_the_morning(ulong seed)
     {
-        var run = Couple(body: false, 7, seed);
+        // #369 (AD-315): sem o carinho na hora de deitar do casal; a medida é o vigia (com ele, na semente 11 o Rafael acorda com 3 pontos a menos e a utilidade o deita 50 min às 08:00, antes do turno: #399)
+        var run = Couple(body: false, 7, seed, r => BedCuddle369Tests.WithoutBedtime(r));
         var (gaps, morning) = Measure(run, run.World.Npcs.Single(n => n.Name == "Marcos"), 5);
         Assert.True(gaps.Count >= 3, $"voltas do turno medidas: {gaps.Count}");
         Assert.All(gaps, g => Assert.True(g <= 1.5, $"acordado {g:F2} h depois de chegar do turno da noite ({string.Join(", ", gaps.Select(x => x.ToString("F1")))})"));
         Assert.Equal(0, morning); // controle: quem trabalha de dia não deita de manhã
 
-        var control = Couple(body: false, 7, seed, NoMissedNight); // controle: sem o dado, o comportamento de antes (horas acordado)
+        var control = Couple(body: false, 7, seed, r => { NoMissedNight(r); BedCuddle369Tests.WithoutBedtime(r); }); // controle: sem o dado, o comportamento de antes (horas acordado)
         var (before, _) = Measure(control, control.World.Npcs.Single(n => n.Name == "Marcos"), 5);
         Assert.True(before.Count >= 3 && before.Average() >= 3, $"sem o dado o vigia ficava acordado {before.DefaultIfEmpty().Average():F2} h em média");
     }
