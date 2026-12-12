@@ -121,6 +121,16 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#387 (AD-316): o ritmo sem a noite perdida (<c>rhythm.bed.missedNightPts</c> 0): o vigia fica acordado de manhã depois do turno, o mundo de antes. A medida que é de outra coisa e cujo
+    /// controle foi achado nesse mundo corre nele; o sono depois do turno é medido em <c>NightShiftSleep387Tests</c>. Mantém o <c>DayPlan</c> que <paramref name="root"/> já tenha.</summary>
+    public static JsonObject WithoutMissedNight(JsonObject root)
+    {
+        var plan = (root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"])!.DeepClone();
+        plan["rhythm"]!["bed"]!["missedNightPts"] = 0;
+        root["DayPlan"] = plan;
+        return root;
+    }
+
     /// <summary>Só o casal numa casa: sem o mercado, sem o comerciante e sem a rua pavimentada nem o quintal limpo (o que mexe no sorteio do lote).</summary>
     public static JsonObject CoupleOnly(JsonObject root)
     {
