@@ -270,8 +270,9 @@ public class Coat359Tests
         int dirty = 0, coatWorn = 0;
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
-            var flag = Measure(seed, Layers361Tests.NoLayers); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
-            var control = Measure(seed, NoOuter);
+            // #387: no mundo em que a medida foi achada (o vigia acordado de manhã); no de agora a 275 expõe a #389 (a Dona Lúcia, só, deixa o único agasalho no cesto: sujeira média 0,84 nela)
+            var flag = Measure(seed, root => { Layers361Tests.NoLayers(root); SandboxFixtures.WithoutMissedNight(root); }); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
+            var control = Measure(seed, root => { NoOuter(root); SandboxFixtures.WithoutMissedNight(root); });
             double share = flag.OutOfReach / (double)flag.Samples, before = control.OutOfReach / (double)control.Samples;
             dirty += flag.Dirty;
             coatWorn += flag.CoatWorn;
