@@ -54,13 +54,14 @@ lavada ao acordar ainda fica pronta a tempo (`Needed` com a lavagem na hora de a
 
 ## O sono vence a rotina da noite (#396, AD-311)
 - **Exausto, só o vital**: com o sono abaixo de `below.sleep`, só o crítico de `NeedCritical.sleepFirst` (bexiga,
-  fome, sede) reabre a vigília (`OnWake`); a higiene, a roupa, o passatempo e a lavagem esperam a manhã.
+  fome, sede) reabre a vigília (`OnWake`) ou interrompe a ida à cama (`InterruptLong`); a higiene, a roupa, o
+  passatempo e a lavagem esperam a manhã. Dormindo, só o da lista acorda (a higiene baixa não tira ninguém da cama).
 - **A rotina da noite tem fim**: no escuro, passados `bedtime.routineMin` (180) da hora de deitar da pessoa (o hábito,
-  ou a do dado) e sem ter deitado ainda nesta noite, vale o mesmo, e a rotina de antes da cama (`bedtime.before`) não começa outro cuidado.
+  ou a do dado), antes da hora de acordar dela e sem ter deitado ainda nesta noite, vale o mesmo, e a rotina de antes da cama (`bedtime.before`) não começa outro cuidado.
 - **Na cama, a procura é a do corpo**: indo deitar, o cuidado que se procura é o de `seek` e o de `before`.
 
 - **O pijama ainda vem**: passada a rotina, a troca para o pijama (`TryDress`) segue antes da cama.
 
 Medida (`SleepFirst396Tests`, o mundo do `Careers263`, 5 dias de hora em hora): o Seu Joaquim que lavou roupa à
-meia-noite dormia 6 h com 41 h seguidas acordado, faltava e era demitido, e o aviso da multa saía do livro; com a
+meia-noite dormia 7 h com 40 h seguidas acordado, faltava e era demitido, e o aviso da multa saía do livro; com a
 regra, 24 h de sono, a maior vigília 22 h, segue no emprego, e os avisos da conta ficam no livro (`Careers263Tests`).

@@ -172,6 +172,7 @@ public static class CriticalNeeds
         if (InterruptNeed(world, npc, it, nowMs) is null) return false;
         // #368: todas as que cruzaram a linha, a de maior folga primeiro: a sede que a pia não atende (a náusea, a pia ocupada) não prende a bexiga a 4 na louça; cuida da primeira que algo atende
         var needs = InterruptNeeds(world, npc, it, nowMs);
+        if (rules.SleepFirst is { } first && Spent(world, npc, rules, nowMs) && needs.RemoveAll(n => !first.Contains(n)) >= 0 && needs.Count == 0) return false; // #396: exausto, só o crítico da lista interrompe a ida à cama
         bool Serves(string key, string need) => it.Serves is not null && it.Serves.TryGetValue(key, out var list) && list.Contains(need);
 
         string label;
@@ -399,7 +400,7 @@ public static class CriticalNeeds
         bool woke = false;
         // playtest 7: quem dorme por ordem de Sono (a cama, o livre-arbítrio) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto: a bexiga a 0 por 9 h dormindo não é sono, é descuido
         if (rules.WakeForCritical && FreeWill(world, npc) && npc.CurrentAction == ActionType.Sleep && npc.ControlledAction is null or ActionType.Sleep
-            && critical.Any(c => c.Id != "sleep" && (rules.Seek is null || rules.Seek.ContainsKey(c.Id))) && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) > rules.Below.GetValueOrDefault("sleep", 0)) // #275: só acorda pelo que o corpo procura (o dado de seek: bexiga, fome, sede, higiene); diversão e companhia a noite espera (acordava às 01:30 para o telefone)
+            && critical.Any(c => c.Id != "sleep" && (rules.Seek is null || rules.Seek.ContainsKey(c.Id)) && (rules.SleepFirst is null || rules.SleepFirst.Contains(c.Id))) && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 0) > rules.Below.GetValueOrDefault("sleep", 0)) // #275: só acorda pelo que o corpo procura (o dado de seek: bexiga, fome, sede, higiene); diversão e companhia a noite espera (acordava às 01:30 para o telefone)
         { if (npc.ControllerId is null) { ObjectUsage.Stop(world, ctx, npc); npc.SetCurrentActionAtMs(ActionType.Idle, nowMs); } else npc.SetControlledAction(ActionType.Idle); woke = true; }
         if (!FreeWill(world, npc) || npc.ControlledAction is { } order && order != ActionType.Idle || PlayerTasks.Of(world, npc) is not null) return false;
         // #274: a conta da casa vencida, se há com que pagar (dado `payBills`): sem isso a água e a luz cortadas fechavam o vaso e o banho do corpo livre
@@ -412,7 +413,7 @@ public static class CriticalNeeds
         // #270: várias necessidades críticas em fila num só despertar (até QueueMax), o sono por último: quem cuida do banho e do vaso antes de deitar
         int started = 0;
         bool inBed = rules.Seek is not null && ShouldBeInBed(world, npc, nowMs); // #275: na hora de deitar, cansado, a diversão e a companhia esperam (a noite virava uma fila de telefone, TV e banho até as 06:00)
-        bool spent = rules.SleepFirst is not null && (critical.Any(c => c.Id == "sleep") || LateForBed(world, npc, nowMs)); // #396: exausto (o sono abaixo do crítico) ou de madrugada passada a rotina da noite
+        bool spent = Spent(world, npc, rules, nowMs); // #396: exausto (o sono abaixo do crítico) ou de madrugada passada a rotina da noite
         foreach (var (id, _, _) in critical.Where(c => c.Id != "sleep").Concat(critical.Where(c => c.Id == "sleep" && tell)))
         {
             if (spent && id != "sleep" && !rules.SleepFirst!.Contains(id)) continue; // #396: exausto, só o vital da lista (a bexiga, a fome, a sede) vem antes da cama; a higiene espera
@@ -574,13 +575,17 @@ public static class CriticalNeeds
     /// <summary>#396 (<c>sleepFirst</c>, <c>bedtime.routineMin</c>): a pessoa quer a cama e já passou mais de <c>routineMin</c> minutos da hora dela de deitar (o hábito aprendido, ou a do dado), no escuro,
     /// até seis horas depois dela e sem ter deitado desde então: a rotina de antes de deitar acabou, só o crítico da lista vem antes da cama. Sem isto, no mundo de passo de uma hora, cada cuidado da rotina custava uma hora e a fome, a
     /// bexiga e a sede voltavam abaixo da linha antes de a rotina acabar: a noite inteira acordado.</summary>
+    /// <summary>#396: exausto (o sono abaixo do crítico, <c>below.sleep</c>) ou passada a rotina da noite (<see cref="LateForBed"/>): só o crítico de <c>sleepFirst</c> reabre a vigília ou interrompe a ida à cama.</summary>
+    internal static bool Spent(WorldState world, Npc npc, NeedCritical rules, long nowMs) =>
+        rules.SleepFirst is not null && (rules.Below.TryGetValue("sleep", out var line) && HomeLife.Value(world, npc, "sleep", nowMs) is { } v && v < line || LateForBed(world, npc, nowMs));
+
     internal static bool LateForBed(WorldState world, Npc npc, long nowMs)
     {
         if (RulesOf(world) is not { SleepFirst: not null, Bedtime.RoutineMin: > 0 and var routine } || Rhythm.Rules(world) is not { } r || !HomeTending.IsDarkAt(world, nowMs) || !ShouldBeInBed(world, npc, nowMs)) return false; // a noite: no escuro (quem volta do turno da noite de manhã segue a rotina dele)
         double dayMin = world.Calendar.HoursPerDay * 60.0;
         double bedMin = world.Careers?.RhythmOf(npc.Id.Value) is { BedKnown: true } pr ? pr.BedMin : r.Bed.Custom.Hour * 60;
         double past = ((nowMs / 60_000.0 - bedMin) % dayMin + dayMin) % dayMin;
-        if (past <= routine || past >= dayMin / 4) return false; // a noite dela: até seis horas depois da hora de deitar (a madrugada de quem acorda cedo já é a manhã)
+        if (past <= routine || past >= dayMin / 2 || Rhythm.WakeTargetMs(world, npc, nowMs) <= nowMs) return false; // a noite dela: até a hora de acordar dela
         long bedAtMs = nowMs - (long)(past * 60_000);
         return world.Careers?.RhythmOf(npc.Id.Value) is not { SleptMs: > 0 } slept || slept.SleptMs < bedAtMs - routine * 60_000L; // já deitou desde a hora dela (ou perto dela): a noite já começou, levanta ou volta à cama pela regra de sempre (#280)
     }
