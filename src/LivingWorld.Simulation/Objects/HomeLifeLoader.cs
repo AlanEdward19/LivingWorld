@@ -543,7 +543,10 @@ public static class HomeLifeLoader
             if (o["sleeps"] is not null && (!Number(o["sleeps"], out sleeps) || sleeps != Math.Floor(sleeps) || sleeps is < 0 or > 8)) return Fail($"{path}.sleeps: inteiro de 0 a 8 (quantas pessoas dormem na peça por este uso)");
             string? rare = null; // #300: o motivo, no dado, de o uso poder passar semanas sem acontecer
             if (o["rare"] is not null && (!Text(o["rare"], out rare) || rare!.Length is 0 or > 200)) return Fail($"{path}.rare: texto de 1 a 200 caracteres (por que o uso é raro)");
-            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare));
+            bool resumes = false; // #407: o prato servido não se perde na interrupção (precisa do que gastar e de tempo próprio: o preparo que produz perde-se, #258)
+            if (o["resumes"] is not null && (!(o["resumes"] is JsonValue rsv && rsv.TryGetValue(out resumes)) || resumes && (consumes is null || produces is not null || action is not null)))
+                return Fail($"{path}.resumes: verdadeiro ou falso (e o uso precisa de consumes, sem produces nem action: o que já está na mão)");
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare, resumes));
         }
 
         return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);

@@ -147,7 +147,8 @@ public sealed record UseConsume(int Resource, long Quantity);
 /// <c>light:off</c>, o uso liga ou desliga a luz do objeto (estado do mundo, <c>LightLedger</c>); acontece na hora em que o corpo chega. <c>Sleeps</c> (#314): quantas pessoas dormem
 /// na peça por este uso (a cama de casal, 2; o sofá, 1 cochilando); 0 = não é lugar de dormir, mas o uso que delega a dormir vale 1 (<c>SleepPlaces</c>). <c>Remedy</c> (#321): o uso toma
 /// uma dose do remédio (gasta o que <c>Consumes</c> diz e começa o alívio de <c>Illness.medicine</c>). <c>Rare</c> (#300): por que o uso pode passar semanas sem acontecer numa casa comum (só quem passa mal vomita):
-/// o motor não o lê; o teste que confere todo uso de toda peça da casa aceita a falta só com este motivo escrito no dado.</summary>
+/// o motor não o lê; o teste que confere todo uso de toda peça da casa aceita a falta só com este motivo escrito no dado. <c>Resumes</c> (#407): o que o uso gasta já está na mão (o prato, o copo): a interrupção
+/// (a campainha, a necessidade crítica) o pausa, e a pessoa volta a ele com o que sobrou, sem servir de novo.</summary>
 public sealed record ObjectUseDef(
     string Id, string Name, int DurationMin, IReadOnlyList<UseEffect> Effects,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UseConsume>? Consumes = null,
@@ -164,7 +165,8 @@ public sealed record ObjectUseDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sleeps = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Remedy = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Rare = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Rare = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Resumes = false)
 {
     /// <summary>#314: quantas pessoas dormem na peça por este uso: o <c>Sleeps</c> do dado; sem ele, 1 se o uso delega a dormir (a cama), senão 0.</summary>
     [JsonIgnore] public int SleepPlaces => Sleeps > 0 ? Sleeps : Action == (int)LivingWorld.Domain.Behavior.ActionType.Sleep ? 1 : 0;
@@ -174,8 +176,9 @@ public sealed record ObjectUseDef(
 /// chance na vaga). O motor só soma; qual habilidade e quanto é do dado.</summary>
 public sealed record UsePractice(int Skill, double PerHour);
 
-/// <summary>#255: uma entrada da fila de ações do corpo conduzido: o uso de um objeto de um prédio (índice da peça na mobília).</summary>
-public sealed record QueuedUse(long Building, int Piece, string Use);
+/// <summary>#255: uma entrada da fila de ações do corpo conduzido: o uso de um objeto de um prédio (índice da peça na mobília). #407: <c>LeftMs</c> &gt; 0 é o resto de um uso já servido
+/// (<see cref="ObjectUseDef.Resumes"/>: o prato que ficou na mesa quando a campainha tocou): retomar não serve de novo da despensa e dura o que faltava.</summary>
+public sealed record QueuedUse(long Building, int Piece, string Use, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LeftMs = 0);
 
 /// <summary>#258: os valores de <see cref="ObjectUseDef.Toggle"/> que o motor conhece.</summary>
 public static class ObjectToggles
