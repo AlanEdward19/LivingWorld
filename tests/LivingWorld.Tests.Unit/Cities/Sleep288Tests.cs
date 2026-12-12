@@ -38,7 +38,6 @@ public class Sleep288Tests
             var plan = JsonNode.Parse(all["DayPlan"]!.ToJsonString())!.AsObject();
             plan["rhythm"]!["noise"]!["thresholdDb"] = 120;
             root["DayPlan"] = plan;
-            BedCuddle369Tests.WithoutBedtime(root); // #369: a curva da noite, não o carinho de antes de dormir (que adia o deitar e a medida passa da hora de levantar)
             edit?.Invoke(root);
         });
         var (world, rafael) = (run.World, run.Rafael);

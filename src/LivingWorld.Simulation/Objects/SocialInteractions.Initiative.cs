@@ -138,10 +138,19 @@ public static partial class SocialInteractions
 
             world.CareersLedger().MarkHabitDone(npc.Id.Value, key, night, now);
             world.CareersChanged();
-            if (wants && Unavailable(world, catalog, def, npc, with, now) is null && Start(world, ctx, npc, with, def.Id) is { IsSuccess: true, Value.Accepted: true }) return true; // recusado, deita sozinho agora
+            if (wants && Unavailable(world, catalog, def, npc, with, now) is null && Start(world, ctx, npc, with, def.Id, BedtimeMs(world, bed, npc, with, now)) is { IsSuccess: true, Value.Accepted: true }) return true; // recusado, deita sozinho agora
         }
 
         return false;
+    }
+
+    /// <summary>#393: quanto dura o carinho da hora de deitar: <see cref="SocialBedtime.DurationMin"/>, ou a folga até o compromisso da manhã (a menor dos dois) se for menor, nunca menos que
+    /// <see cref="SocialBedtime.ShortMin"/>; 0 (o tempo do uso) sem duração no dado.</summary>
+    private static long BedtimeMs(WorldState world, SocialBedtime bed, Npc a, Npc b, long now)
+    {
+        if (bed.DurationMin <= 0) return 0;
+        double slackMin = Math.Min(Rhythm.SlackHours(world, a, now) ?? double.MaxValue, Rhythm.SlackHours(world, b, now) ?? double.MaxValue) * 60;
+        return (long)(Math.Clamp(slackMin, bed.ShortMin, bed.DurationMin) * 60_000);
     }
 
     private static double Bias(WorldState world, Npc npc, string category, long now, ref Dictionary<string, double>? cache)

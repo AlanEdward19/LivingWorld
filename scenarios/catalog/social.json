@@ -971,6 +971,12 @@
        "weight": -60,
        "from": 0,
        "reason": "{target} ainda está magoado com a briga"
+      },
+      {
+       "of": "target.slack",
+       "weight": 40,
+       "from": 0,
+       "reason": "{target} acorda cedo amanhã"
       }
      ],
      "refuseReason": "{target} não quer se deitar agora"
@@ -1000,8 +1006,10 @@
      "affectionMin": 55,
      "bedtime": {
       "base": 80,
-      "waitMin": 30,
+      "waitMin": 20,
       "below": 60,
+      "durationMin": 15,
+      "shortMin": 5,
       "terms": [
        {
         "of": "actor.mood",
@@ -1027,6 +1035,11 @@
         "of": "actor.need.sleep",
         "weight": 1,
         "from": 30
+       },
+       {
+        "of": "actor.slack",
+        "weight": 40,
+        "from": 0
        }
       ]
      }

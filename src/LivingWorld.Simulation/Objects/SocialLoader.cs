@@ -280,7 +280,11 @@ public static class SocialLoader
                 if (waitMin is < 0 or > 240) return Result<SocialInteractionDef>.Fail($"{at}.initiative.bedtime.waitMin: de 0 a 240 minutos");
                 double bedBelow = Opt(init["bedtime"]!["below"], 100);
                 if (bedBelow is <= 0 or > 100) return Result<SocialInteractionDef>.Fail($"{at}.initiative.bedtime.below: de 0 a 100");
-                bedtime = new SocialBedtime(parsed.Value!, waitMin, bedBelow);
+                double bedMin = Opt(init["bedtime"]!["durationMin"], 0);
+                if (bedMin is < 0 or > 240) return Result<SocialInteractionDef>.Fail($"{at}.initiative.bedtime.durationMin: de 0 a 240 minutos");
+                double shortMin = Opt(init["bedtime"]!["shortMin"], bedMin);
+                if (shortMin < 0 || shortMin > bedMin) return Result<SocialInteractionDef>.Fail($"{at}.initiative.bedtime.shortMin: de 0 a durationMin");
+                bedtime = new SocialBedtime(parsed.Value!, waitMin, bedBelow, bedMin, shortMin);
             }
 
             initiative = new SocialInitiative(Opt(init["weight"], 1), init["toPlayer"] is null || Flag(init["toPlayer"]), need,
@@ -334,6 +338,7 @@ public static class SocialLoader
         var parts = of.Split('.');
         if (parts.Length == 2 && parts[0] == "relation") return parts[1] is "affection" or "trust" or "respect";
         if (parts.Length == 2 && parts[1] == "mood") return parts[0] is "actor" or "target";
+        if (parts.Length == 2 && parts[1] == "slack") return parts[0] is "actor" or "target"; // #393: a folga (horas) até o compromisso depois da noite inteira
         if (parts.Length == 3 && parts[0] is "actor" or "target" && parts[1] == "need") return knownNeed(parts[2]);
         if (parts.Length == 3 && parts[0] is "actor" or "target" && parts[1] == "trait") return Traits.Contains(parts[2]); // #272: a personalidade de quem visita também pesa
         if (parts.Length == 2 && parts[0] == "mine") return parts[1] is "affection" or "trust"; // #272: o que quem começa sente pelo alvo

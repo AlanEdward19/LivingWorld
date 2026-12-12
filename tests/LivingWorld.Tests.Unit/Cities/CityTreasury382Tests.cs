@@ -72,7 +72,6 @@ public class CityTreasury382Tests
         var run = Couple(body: false, 7, seed, root =>
         {
             root.Remove("Tenancies");
-            BedCuddle369Tests.WithoutBedtime(root); // #369 (AD-315): o carinho na hora de deitar muda a agenda da noite do casal; a medida é a pensionista
             if (!gap) SandboxFixtures.WithoutFreshRunGap(root);
         });
         var world = run.World;

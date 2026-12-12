@@ -202,10 +202,9 @@ public class DressToGoOut375Tests
     [Trait("Speed", "Slow")]
     public void In_fourteen_days_nobody_goes_out_in_pajamas_nor_waits_for_the_shift_in_the_cold_without_the_coat()
     {
-        // #369 (AD-315): e sem o carinho na hora de deitar, que muda a agenda da noite.
         // #382: na cidade sem caixa e sem a espera da ida rápida, o mundo em que o controle foi achado (com eles a agenda da Dona Lúcia muda e o pijama na rua do controle muda de semente)
         static JsonObject World382(JsonObject root) => SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutCityTreasury(root));
-        var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => BedCuddle369Tests.WithoutBedtime(World382(root))), Before: Measure(seed, root => NoIndoors(BedCuddle369Tests.WithoutBedtime(World382(root)))))).ToList();
+        var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => World382(root)), Before: Measure(seed, root => NoIndoors(World382(root))))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem indoors {r.Before}"));
         foreach (var (_, now, before) in runs)
         {

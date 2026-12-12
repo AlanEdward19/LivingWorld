@@ -123,8 +123,10 @@ public sealed record SocialInitiative(double Weight, bool ToPlayer = true, strin
 
 /// <summary>#369: na hora de deitar, em casa, quem vai para a cama propõe a interação a quem dorme com ele, uma vez por noite, com a vontade (0–100) de <c>Will</c> (base e termos com os
 /// mesmos <c>of</c> da aceitação, do ponto de vista de quem propõe: humor, afeto, a briga recente); com o outro ocupado em casa espera de pé até <c>WaitMin</c> minutos. Só quem deita
-/// cansado (a necessidade da iniciativa abaixo de <c>Below</c>): quem volta à cama de madrugada, já descansado, não propõe. O outro aceita ou recusa pelo <c>accept</c> da interação.</summary>
-public sealed record SocialBedtime(SocialAccept Will, double WaitMin = 0, double Below = 100);
+/// cansado (a necessidade da iniciativa abaixo de <c>Below</c>): quem volta à cama de madrugada, já descansado, não propõe. O outro aceita ou recusa pelo <c>accept</c> da interação.
+/// <c>DurationMin</c> (#393): quanto dura o carinho da hora de deitar (0: o tempo do uso), mais curto que a atividade a dois da noite; com pouca folga até o compromisso da manhã
+/// (a menor dos dois), dura a folga, nunca menos que <c>ShortMin</c>.</summary>
+public sealed record SocialBedtime(SocialAccept Will, double WaitMin = 0, double Below = 100, double DurationMin = 0, double ShortMin = 0);
 
 /// <summary>#261: <c>CompatibleWithUse</c>: vale com quem começa e/ou o alvo sentados ou usando um móvel (bater papo, piada, elogio): o uso não é cancelado; sem isso,
 /// quem começa levanta antes (como no The Sims) e o alvo ocupado com um móvel é motivo de a interação não valer agora. <c>ApproachM</c> (regras): até onde a

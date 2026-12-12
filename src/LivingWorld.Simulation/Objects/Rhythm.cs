@@ -124,6 +124,16 @@ internal static class Rhythm
         return line;
     }
 
+    /// <summary>#393: a folga (horas) até o próximo compromisso depois de uma noite inteira deitando agora: o tempo até sair (menos o preparo do dado) menos as horas que a curva da noite pede para
+    /// descansar e a margem do dado (a mesma conta de <see cref="BedLine"/>); nulo sem compromisso à frente ou sem o bloco de ritmo.</summary>
+    public static double? SlackHours(WorldState world, Npc npc, long ms)
+    {
+        if (Rules(world) is not { } r || HomePlan.NextCommitment(world, npc, ms) is not { } next) return null;
+        var b = r.Bed;
+        double sleep = HomeLife.Value(world, npc, "sleep", ms) ?? 100;
+        return (next.Leave - Min(b.PrepMin) - ms) / (double)WorldMillis.PerHour - ObjectUse.SleepHours(world, npc, RestedLevel(world, npc) - sleep) - b.NeedMarginMin / 60.0;
+    }
+
     /// <summary>A pessoa vai (ou continua) para a cama em <paramref name="ms"/>: o sono está abaixo da linha de agora e não está cheio. O estado manda; nenhum relógio.</summary>
     public static bool WantsBed(WorldState world, Npc npc, long ms)
     {

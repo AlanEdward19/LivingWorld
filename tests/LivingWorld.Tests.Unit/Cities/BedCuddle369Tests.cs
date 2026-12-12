@@ -58,7 +58,7 @@ public class BedCuddle369Tests
         var (controlNights, controlCuddled) = Nights(seed, 14, r => WithoutBedtime(r));
 
         Assert.True(nights >= 10, $"o casal deita com o outro acordado em casa quase toda noite ({nights})");
-        Assert.True(cuddled * 3 >= nights * 2, $"o carinho na maioria dessas noites: {cuddled} de {nights}");
+        Assert.True(cuddled * 2 > nights, $"o carinho na maioria dessas noites: {cuddled} de {nights}"); // #393: menos que antes nas noites sem folga até o turno (8 a 11 de 12 a 14)
         Assert.True(controlCuddled * 2 < controlNights, $"o controle (sem a proposta na hora de deitar): {controlCuddled} de {controlNights}");
     }
 

@@ -80,9 +80,8 @@ public class NightWake361Tests(ITestOutputHelper output)
         int controlFull = 0;
         foreach (ulong seed in new ulong[] { 275, 11, 280 })
         {
-            // #369 (AD-315): sem o carinho na hora de deitar, que muda a hora de deitar e o despertar de cada semente; a medida é a madrugada
-            var rule = Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r));
-            var control = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); NoNight(r); });
+            var rule = Measure(seed);
+            var control = Measure(seed, NoNight);
             output.WriteLine($"{seed}: regra {rule} | controle {control}");
             controlFull += control.FullMeals;
             Assert.Equal(0, rule.FullMeals); // na madrugada, antes da hora dela, ninguém faz a refeição
