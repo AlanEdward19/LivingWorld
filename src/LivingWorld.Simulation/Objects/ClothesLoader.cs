@@ -31,7 +31,7 @@ public static class ClothesLoader
             if (k.Keep is < 0 or > 20) return Fail($"{at}.keep: de 0 a 20 peças");
             if (k.Color is not null && !Regex.IsMatch(k.Color, "^[0-9a-fA-F]{6}$")) return Fail($"{at}.color: 6 dígitos hexadecimais");
             if (!double.IsFinite(k.WarmthC) || k.WarmthC is < 0 or > 30) return Fail($"{at}.warmthC: graus de 0 a 30");
-            if (!double.IsFinite(k.RewearUpTo) || k.RewearUpTo is < 0 or > 5 || k.RewearUpTo > 0 && k.Outer) return Fail($"{at}.rewearUpTo: sujeira de 0 a 5, e não na peça de cima (o agasalho já sai do cesto)"); // #384
+            if (!double.IsFinite(k.RewearUpTo) || k.RewearUpTo is < 0 or > 5 || k.RewearUpTo > 0 && k.Outer) return Fail($"{at}.rewearUpTo: sujeira de 0 a 5, e não na peça de cima (o agasalho já sai da roupa suja)"); // #384
         }
 
         bool Kind(string? id) => id is not null && r.Find(id) is not null;

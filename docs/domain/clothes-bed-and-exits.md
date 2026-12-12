@@ -28,6 +28,9 @@ sozinha: o agasalho vestido sujo de vez 10,5% → 2,7% (a noite em que se deitav
 - **Toda saída do prédio**: o passo à toa que cruza a porta para a rua (`MoveOneAmbientStep`) e a ida à rua falar com
   alguém (`SocialInteractions`) passam pela porta como a viagem.
 - **O que trouxe fica**: fora de casa o agasalho fica no corpo (não há onde pendurar); na volta da visita ele vem junto.
+- **Sem agasalho, fica no abrigo**: o passo à toa que sai de baixo de um teto (o mercado, a loja, a casa) para a rua
+  no frio, agora ou na previsão da porta (`layers.lookAheadHours`), sem o agasalho por cima, não é dado
+  (`Wardrobe.StaysInFromCold`); a volta para casa é uma viagem e passa pela porta.
 
 Medida (`ColdExit388Tests`, 14 d, as 8 sementes da AD-310): amostras de 10 min no frio fora de casa sem agasalho,
 entre quem tem um, 13 na main → 0; sem nenhum (o gasto na lavagem, o novo encomendado chega no dia seguinte) 3, na

@@ -477,7 +477,7 @@ public static class HomePlanLoader
             else if (kind == "mood" && cbelow is null && cabove is null) error = $"{cat}: mood pede below ou above";
             else if (kind == "laundry" && cmax is null && cmin is null) error = $"{cat}: laundry pede max ou min (peças de roupa suja da casa)";
             else if (kind == "outerDue" && cmax is null && cmin is null) error = $"{cat}: outerDue pede max ou min (agasalhos sujos para lavar, com a lavagem cabendo)";
-            else if (kind == "needed" && cmax is null && cmin is null) error = $"{cat}: needed pede max ou min (peças de que alguém da casa precisa no cesto, com a lavagem cabendo)"; // #389
+            else if (kind == "needed" && cmax is null && cmin is null) error = $"{cat}: needed pede max ou min (peças de que alguém da casa precisa na roupa suja, com a lavagem cabendo)"; // #389
             else if (kind == "trait" && (!HomeLifeLoader.Traits.Contains(cid) || cbelow is null && cabove is null)) error = $"{cat}: trait pede id de traço ({string.Join("|", HomeLifeLoader.Traits)}) e below ou above";
             if (error is not null) return null;
             clauses.Add(new PlanClause(kind, cid, cbelow, cabove, cmax, cmin));

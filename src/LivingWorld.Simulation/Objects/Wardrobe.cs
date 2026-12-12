@@ -148,6 +148,17 @@ public static class Wardrobe
     /// <summary>A sensação do tempo na célula agora (o que o frio da roupa lê); nula sem clima.</summary>
     public static double? ApparentAt(WorldState world, CellCoord at) => Apparent(world, at);
 
+    /// <summary>#388: o passo à toa que sai de baixo de um teto (a casa, o mercado, a loja) para a rua no frio, agora ou na previsão da porta (<c>layers.lookAheadHours</c>), sem o agasalho por
+    /// cima, não é dado: ninguém fica à toa na rua no frio sem agasalho; a pessoa fica no abrigo até a ida (a volta para casa é uma viagem, que passa pela porta). Sem camadas no dado, o passo de sempre.</summary>
+    public static bool StaysInFromCold(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        if (npc.Wardrobe is not { Over: null } || Rules(world) is not { } rules || !Layered(rules)) return false;
+        if (Players.PlayerGround.At(world, from) is null || Players.PlayerGround.At(world, to) is not null) return false;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        return Apparent(world, to) is { } feel && feel < rules.Moments.ColdBelowC
+            || ColdAhead(world, to, rules, nowMs, nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour)); // a previsão da porta: a próxima hora que esfria
+    }
+
     private static double? Apparent(WorldState world, CellCoord at) =>
         world.Weather is not null && WeatherNow.RowAt(world, at) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row) : null;
 
