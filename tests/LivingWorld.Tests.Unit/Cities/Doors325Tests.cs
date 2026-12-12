@@ -530,7 +530,7 @@ public class Doors325Tests
         Assert.Equal(yields ? "sala" : "banheiro", Rooms(world, home).RoomAt(0, run.Rafael.Interior!.LocalCell)!.Kind);
     }
 
-    /// <summary>Depois de uma noite de verdade, a Marina entra no banho (porta trancada) às 12h25, pouco antes de o almoço do Rafael abrir (12h35 nesta casa), sem que nenhum dos dois tenha almoçado.
+    /// <summary>Depois de uma noite de verdade, a Marina entra no banho (porta trancada) 10 min antes de o almoço do Rafael abrir, sem que nenhum dos dois tenha almoçado.
     /// Devolve quantos minutos depois do fim do banho dela o Rafael almoçou (negativo: com ela ainda no chuveiro).</summary>
     private static long LunchAfterShower(int waitMin)
     {
@@ -546,7 +546,10 @@ public class Doors325Tests
         var home = HomeLife.HomeOf(world, run.Rafael)!;
         foreach (var n in new[] { run.Marina, run.Rafael }) world.Careers!.RemoveJob(n.Id.Value);
         long Today(Npc n) => world.Careers!.HabitDoneOf(n.Id.Value, "lunch") is { } d && world.CurrentDate.TotalMilliseconds - d.AtMs < 6 * WorldMillis.PerHour ? d.AtMs : 0;
-        while (world.CurrentDate.TotalMilliseconds / 60_000 % 1440 != 12 * 60 + 25) run.Clock.Tick(world, 60_000);
+        while (world.CurrentDate.TotalMilliseconds / 60_000 % 1440 != 11 * 60) run.Clock.Tick(world, 60_000);
+        // por construção: o banho dela começa 10 min antes de a janela do almoço dele abrir (a janela vem do hábito que os dias dele ensinaram e muda com a agenda da casa)
+        long opens = HomePlan.WindowOf(world, run.Rafael, "lunch", world.CurrentDate.TotalMilliseconds)!.Value.From / 60_000 - 10;
+        while (world.CurrentDate.TotalMilliseconds / 60_000 < opens) run.Clock.Tick(world, 60_000);
         Assert.Equal((0L, 0L), (Today(run.Marina), Today(run.Rafael)));
         // #371: os dois com a fome do meio-dia (75), por construção: a manhã de cada semente decide se o café foi tarde (com a fome a 93 às 12h25 ninguém almoça na janela e a medida não separa nada)
         foreach (var n in new[] { run.Marina, run.Rafael }) HomeLife.Add(world, n, "hunger", 75 - HomeLife.Value(world, n, "hunger", world.CurrentDate.TotalMilliseconds)!.Value, world.CurrentDate.TotalMilliseconds);

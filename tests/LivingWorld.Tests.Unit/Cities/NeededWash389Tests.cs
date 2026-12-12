@@ -107,6 +107,59 @@ public class NeededWash389Tests
         Assert.Equal(0, Needed(oneClean: true)); // controle: uma limpa basta
     }
 
+    /// <summary>Às 22 h, toda a roupa do turno do Rafael no cesto (o agasalho limpo): ele veste o pijama; a lavagem entrou na frente da fila dele?</summary>
+    private static bool ShiftWashBeforeBed(Action<JsonObject>? edit)
+    {
+        var run = Evening(edit);
+        var rules = Wardrobe.Rules(run.World)!;
+        var state = run.Rafael.Wardrobe!;
+        string kind = state.Items.Any(g => g.Kind == "uniform") ? "uniform" : "work";
+        long dirty = (long)(0.8 * rules.Find(kind)!.CleanHours * WorldMillis.PerHour);
+        run.Rafael.SetWardrobe(state with
+        {
+            Items = state.Items.Select(g => g.Kind == "cold" ? g with { Place = GarmentPlace.Closet, WornMs = 0 } : g.Kind == kind ? g with { Place = GarmentPlace.Hamper, WornMs = dirty, ReadyMs = 0 } : g).ToList()
+        });
+        Assert.Equal(1, Wardrobe.Needed(run.World, run.Rafael, Now(run)));
+        Wardrobe.OnUseDone(run.World, new TickContext(run.World, run.World.Rng, run.World.Scheduler), run.Rafael, rules.DressUse, Now(run));
+        return run.Rafael.UseQueue?.FirstOrDefault() is { Use: "laundry" or "handwash" };
+    }
+
+    /// <summary>A secagem do dado em <paramref name="hours"/> horas.</summary>
+    private static Action<JsonObject> DryHours(double hours) => root =>
+    {
+        var clothes = Clothes();
+        clothes["laundry"]!["dryHours"] = hours;
+        root["Clothes"] = clothes;
+    };
+
+    [Fact]
+    public void At_bedtime_the_shift_clothes_that_still_dry_if_washed_in_the_morning_wait_and_the_ones_that_do_not_are_washed_now()
+    {
+        // #396: a hora da cama não é de lavar o que pode esperar a manhã (a roupa seca em 1 h: lavada ao acordar, fica pronta antes do turno)
+        Assert.False(ShiftWashBeforeBed(DryHours(1)));
+        Assert.True(ShiftWashBeforeBed(root => { DryHours(1)(root); SleepFirst396Tests.NoSleepFirst(root); })); // controle: sem sleepFirst, lava à noite
+        Assert.True(ShiftWashBeforeBed(null)); // a secagem do dado (6 h): lavada de manhã não fica pronta para o turno, lava antes de deitar (#389)
+    }
+
+    /// <summary>Às 22 h o Rafael veste o pijama (o fim do uso de trocar de roupa): a lavagem entrou na frente da fila dele?</summary>
+    private static bool WashesBeforeBed(Action<JsonObject>? edit, bool spare)
+    {
+        var run = Evening(edit, spare);
+        Wardrobe.OnUseDone(run.World, new TickContext(run.World, run.World.Rng, run.World.Scheduler), run.Rafael, Wardrobe.Rules(run.World)!.DressUse, Now(run));
+        Assert.Equal(Wardrobe.Rules(run.World)!.Moments.Sleep, run.Rafael.Wardrobe!.WornGarment?.Kind);
+        return run.Rafael.UseQueue?.FirstOrDefault() is { Use: "laundry" or "handwash" };
+    }
+
+    [Fact]
+    public void With_a_spare_coat_the_data_does_not_wash_before_bed_and_with_the_only_one_in_the_hamper_it_does()
+    {
+        // #396: o controle por construção (a soma de lavagens de 8 sementes oscilava com o mundo): o mesmo casal, a mesma noite, o mesmo agasalho no cesto; só muda o agasalho limpo de reserva
+        Assert.True(WashesBeforeBed(null, spare: false)); // o achado: o único agasalho no cesto, frio amanhã: lava antes de deitar, seca enquanto ele dorme
+        Assert.False(WashesBeforeBed(NoNeed, spare: false)); // controle: sem o dado, espera o cesto encher
+        Assert.False(WashesBeforeBed(null, spare: true)); // roupa sobrando: o dado não lava antes
+        Assert.False(WashesBeforeBed(NoNeed, spare: true));
+    }
+
     internal sealed record Hamper(int Days, int Loads, string Who);
 
     /// <summary>14 dias: os dias (por pessoa) em que o único agasalho estava no cesto quando ela precisou dele (saiu dele, sujo, ou estava fora de casa no frio com ele no cesto); as lavagens da casa (os usos da máquina e
@@ -138,16 +191,6 @@ public class NeededWash389Tests
         return new Hamper(days.Count, loads.Count, string.Join(",", days.GroupBy(d => d.Split(':')[0]).Select(g => $"{g.Key}={g.Count()}")));
     }
 
-    /// <summary>Roupa sobrando: dois agasalhos e mais duas roupas do turno por pessoa (o <c>keep</c> do dado).</summary>
-    private static Action<JsonObject> Spare(bool need) => root =>
-    {
-        var clothes = Clothes();
-        if (!need) clothes["laundry"]!.AsObject().Remove("needAheadHours");
-        foreach (var k in clothes["kinds"]!.AsArray())
-            if ((string)k!["id"]! is "cold" or "work") k["keep"] = (int)k["keep"]! + ((string)k["id"]! == "cold" ? 1 : 2);
-        root["Clothes"] = clothes;
-    };
-
     [Fact]
     [Trait("Speed", "Slow")]
     public void In_fourteen_days_the_only_coat_rarely_waits_in_the_hamper_and_spare_clothes_do_not_wash_earlier()
@@ -158,9 +201,6 @@ public class NeededWash389Tests
         int now = runs.Sum(r => r.Now.Days), before = runs.Sum(r => r.Before.Days);
         Assert.True(before > 60 && now < before / 2, table); // 43 contra 127 nas oito sementes
         Assert.True(runs.Sum(r => r.Now.Loads) < runs.Sum(r => r.Before.Loads) * 1.25, table); // o custo: algumas lavagens a mais, não o dobro
-
-        // controle: com roupa sobrando, o dado não lava antes
-        int spareNow = seeds.Sum(s => Measure(s, Spare(need: true)).Loads), spareBefore = seeds.Sum(s => Measure(s, Spare(need: false)).Loads);
-        Assert.True(spareNow <= spareBefore * 1.02, $"lavagens com roupa sobrando: {spareNow} com o dado, {spareBefore} sem");
+        // controle de roupa sobrando: por construção, em With_a_spare_coat_the_data_does_not_wash_before_bed_and_with_the_only_one_in_the_hamper_it_does
     }
 }

@@ -412,14 +412,31 @@ public static class CriticalNeeds
         // #270: várias necessidades críticas em fila num só despertar (até QueueMax), o sono por último: quem cuida do banho e do vaso antes de deitar
         int started = 0;
         bool inBed = rules.Seek is not null && ShouldBeInBed(world, npc, nowMs); // #275: na hora de deitar, cansado, a diversão e a companhia esperam (a noite virava uma fila de telefone, TV e banho até as 06:00)
+        bool spent = rules.SleepFirst is not null && (critical.Any(c => c.Id == "sleep") || LateForBed(world, npc, nowMs)); // #396: exausto (o sono abaixo do crítico) ou de madrugada passada a rotina da noite
         foreach (var (id, _, _) in critical.Where(c => c.Id != "sleep").Concat(critical.Where(c => c.Id == "sleep" && tell)))
         {
+            if (spent && id != "sleep" && !rules.SleepFirst!.Contains(id)) continue; // #396: exausto, só o vital da lista (a bexiga, a fome, a sede) vem antes da cama; a higiene espera
             if (inBed && id != "sleep" && !rules.Seek!.ContainsKey(id)) continue;
             if (started >= rules.QueueMax) break;
             if (ObjectUsage.TryCritical(world, ctx, npc, id, queue: started > 0) is not { } use) continue;
             if (tell) AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, use));
             world.CareersChanged();
             started++;
+        }
+
+        // #396 (sleepFirst): com o sono abaixo do limiar crítico do dado (below.sleep), só o crítico da lista reabre a vigília: a refeição, o vaso da procura, a roupa, a compra, o passatempo esperam a manhã.
+        // Sem isto, no mundo de passo de uma hora, cada despertar achava um cuidado (comer, vaso, banho, trocar de roupa) e a cama nunca vencia: o comerciante que lavou roupa à meia-noite ficou mais de um dia acordado
+        // e os avisos da casa empurravam os da conta para fora do livro. O corpo do jogador deita pelo sono crítico da fila acima; o parceiro, pela ação do motor (o candidato já é o sono)
+        if (spent)
+        {
+            if (started == 0 && npc.ControllerId is not null && GoHome(world, ctx, npc))
+            {
+                if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} voltou para casa: precisa cuidar de si.");
+                world.CareersChanged();
+                return true;
+            }
+
+            return started > 0;
         }
 
         // #320: o sintoma que pede deitar (a febre, a fraqueza forte): depois do que é crítico, a pessoa vai deitar em vez de procurar comida, passatempo ou visita. O parceiro deita pela ação
@@ -529,7 +546,7 @@ public static class CriticalNeeds
         }
 
         // #272: o corpo livre fora de casa (a vaga, a loja) com a necessidade crítica não tinha como atendê-la (o vaso é da casa): ficava horas na rua com a bexiga a 15. Volta para casa pelo "ir até"; ao chegar, a próxima olhada cuida.
-        if (started == 0 && npc.ControllerId is not null && (critical.Count > 0 || BelowSeek(world, npc, rules, nowMs)) && GoHome(world, ctx, npc))
+        if (started == 0 && npc.ControllerId is not null && (critical.Count > 0 || BelowSeek(world, npc, rules, nowMs) || npc.Wardrobe is not null && Wardrobe.ColdCallsHome(world, npc, nowMs)) && GoHome(world, ctx, npc)) // #388: o frio sem agasalho também
         {
             if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} voltou para casa: precisa cuidar de si.");
             world.CareersChanged();
@@ -537,6 +554,18 @@ public static class CriticalNeeds
         }
 
         return started > 0;
+    }
+
+    /// <summary>#396 (<c>sleepFirst</c>, <c>bedtime.routineMin</c>): a pessoa quer a cama e já passou mais de <c>routineMin</c> minutos da hora dela de deitar (o hábito aprendido, ou a do dado), na noite
+    /// (até meio dia depois): a rotina de antes de deitar acabou, só o crítico da lista vem antes da cama. Sem isto, no mundo de passo de uma hora, cada cuidado da rotina custava uma hora e a fome, a
+    /// bexiga e a sede voltavam abaixo da linha antes de a rotina acabar: a noite inteira acordado.</summary>
+    internal static bool LateForBed(WorldState world, Npc npc, long nowMs)
+    {
+        if (RulesOf(world) is not { SleepFirst: not null, Bedtime.RoutineMin: > 0 and var routine } || Rhythm.Rules(world) is not { } r || !ShouldBeInBed(world, npc, nowMs)) return false;
+        double dayMin = world.Calendar.HoursPerDay * 60.0;
+        double bedMin = world.Careers?.RhythmOf(npc.Id.Value) is { BedKnown: true } pr ? pr.BedMin : r.Bed.Custom.Hour * 60;
+        double past = ((nowMs / 60_000.0 - bedMin) % dayMin + dayMin) % dayMin;
+        return past > routine && past < dayMin / 2;
     }
 
     /// <summary>#363: o corpo procura cuidado agora (uma necessidade de <c>seek</c> abaixo da faixa): o convite a dois não o põe no próximo trecho antes de ele se cuidar.</summary>

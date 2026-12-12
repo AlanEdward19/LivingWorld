@@ -66,6 +66,28 @@ public class ColdExit388Tests
         Assert.Null(run.Rafael.Wardrobe!.Over);
     }
 
+    [Fact]
+    public void Out_in_the_street_without_the_coat_as_it_gets_cold_heads_home_and_with_it_on_or_on_a_mild_day_does_not()
+    {
+        bool CallsHome(double coldBelowC, bool coatOn)
+        {
+            var run = Couple(body: false, 7, 275, ColdBelow(coldBelowC));
+            var (door, _, _, _) = Doors(run, run.Rafael);
+            Assert.Null(PlayerGround.At(run.World, door)); // a soleira é rua
+            Wardrobe.Dress(run.World, run.Rafael, Wardrobe.Rules(run.World)!, Now(run), "out");
+            if (coatOn) Wardrobe.Door(run.World, run.Rafael, Now(run), Now(run) + 1, to: door); // na porta de casa, com o frio: veste
+            run.Rafael.MoveTo(door, run.World.CurrentDate.TotalHours);
+            Assert.Equal(coatOn, run.Rafael.Wardrobe!.Over is not null);
+            bool calls = Wardrobe.ColdCallsHome(run.World, run.Rafael, Now(run));
+            if (calls) Assert.True(LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.CareCallsHome(run.World, run.Rafael, Now(run))); // a decisão: o à toa vira a ida para casa
+            return calls;
+        }
+
+        Assert.True(CallsHome(35, coatOn: false)); // o achado (#388, semente 99 depois da #394): a Marina à toa na rua da tarde até esfriar, com o agasalho secando em casa
+        Assert.False(CallsHome(35, coatOn: true)); // controle: com o agasalho, fica
+        Assert.False(CallsHome(-30, coatOn: false)); // controle: dia ameno, fica
+    }
+
     internal sealed record Away(int Cold, int ColdBare, int NoCoat, int CoatOutside);
 
     /// <summary>14 dias, a cada 10 min: acordados, fora do turno fora do mapa e fora do prédio de casa, no frio (a sensação + o abrigo do prédio): quantas amostras, quantas sem o agasalho entre quem tem um,

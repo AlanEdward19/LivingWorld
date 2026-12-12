@@ -1,4 +1,4 @@
-# Deitar de pijama, o frio em toda saída e lavar o que falta (#384, #388, #389)
+# Deitar de pijama, o frio em toda saída, lavar o que falta e o sono primeiro (#384, #388, #389, #396)
 
 Parte de [clothes.md](clothes.md); continua [clothes-layers.md](clothes-layers.md) (AD-310). Regras iguais para NPC e
 corpo do jogador no livre-arbítrio, por dado (AD-311, AD-312).
@@ -31,6 +31,8 @@ sozinha: o agasalho vestido sujo de vez 10,5% → 2,8% (a noite em que se deitav
 - **Sem agasalho, fica no abrigo**: o passo à toa que sai de baixo de um teto (o mercado, a loja, a casa) para a rua
   no frio, agora ou na previsão da porta (`layers.lookAheadHours`), sem o agasalho por cima, não é dado
   (`Wardrobe.StaysInFromCold`); a volta para casa é uma viagem e passa pela porta.
+- **Esfriando na rua, volta**: quem tem agasalho e está na rua sem ele, com o frio agora ou na previsão, é chamado
+  para casa como o cuidado do corpo (`Wardrobe.ColdCallsHome` em `CareCallsHome` e no `OnWake`).
 
 Medida (`ColdExit388Tests`, 14 d, as 8 sementes da AD-310): amostras de 10 min no frio fora de casa sem agasalho,
 entre quem tem um, 13 na main → 0; sem nenhum (o gasto na lavagem, o novo encomendado chega no dia seguinte) 3, na
@@ -47,4 +49,16 @@ entre quem tem um, 13 na main → 0; sem nenhum (o gasto na lavagem, o novo enco
 Medida (`NeededWash389Tests`, 14 d, 8 sementes): dias com o único agasalho no cesto quando a pessoa precisou dele
 (saiu dele sujo, ou estava na rua no frio com ele no cesto) 127 → 43 (Dona Lúcia na 275: 4 → 0); dos que moram sós
 (Seu Tomás, Seu Joaquim) 62 → 24; lavagens 373 → 374. Controle: com roupa sobrando, não lava antes (até +2%).
-Exausto (`CriticalNeeds.below.sleep`), deita sem lavar: a lavagem fica para a manhã.
+Exausto (`CriticalNeeds.below.sleep`), deita sem lavar: a lavagem fica para a manhã. Na hora da cama, a peça que
+lavada ao acordar ainda fica pronta a tempo (`Needed` com a lavagem na hora de acordar) também espera a manhã.
+
+## O sono vence a rotina da noite (#396, AD-311)
+- **Exausto, só o vital**: com o sono abaixo de `below.sleep`, só o crítico de `NeedCritical.sleepFirst` (bexiga,
+  fome, sede) reabre a vigília (`OnWake`); a higiene, a roupa, o passatempo e a lavagem esperam a manhã.
+- **A rotina da noite tem fim**: passados `bedtime.routineMin` (60) da hora de deitar da pessoa (o hábito, ou a do
+  dado), na noite, vale o mesmo, e a rotina de antes da cama (`bedtime.before`) não começa outro cuidado.
+- **Na cama, a procura é a do corpo**: indo deitar, o cuidado que se procura é o de `seek` e o de `before`.
+
+Medida (`SleepFirst396Tests`, o mundo do `Careers263`, 5 dias de hora em hora): o Seu Joaquim que lavou roupa à
+meia-noite dormia 6 h com 41 h seguidas acordado e o aviso da multa saía do livro; com a regra, 31 h de sono, a maior
+vigília 21 h, os avisos da conta no livro.

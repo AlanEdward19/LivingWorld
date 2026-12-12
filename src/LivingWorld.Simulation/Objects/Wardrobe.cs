@@ -159,6 +159,16 @@ public static class Wardrobe
             || ColdAhead(world, to, rules, nowMs, nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour)); // a previsão da porta: a próxima hora que esfria
     }
 
+    /// <summary>#388: na rua sem agasalho (o dele ficou em casa: guardado, no cesto, secando), com frio agora ou chegando na previsão da porta (<c>lookAheadHours</c>): a pessoa volta para casa em vez de ficar à toa
+    /// na rua esfriando. A mesma previsão de <see cref="StaysInFromCold"/>, do lado de fora.</summary>
+    public static bool ColdCallsHome(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.Wardrobe is not { Over: null } w || Rules(world) is not { } rules || !Layered(rules) || !w.Items.Any(g => Outer(rules, g.Kind))) return false;
+        if (Players.PlayerGround.At(world, npc.CurrentLocation) is not null) return false; // dentro de um prédio: abrigado
+        return Apparent(world, npc.CurrentLocation) is { } feel && feel < rules.Moments.ColdBelowC
+            || ColdAhead(world, npc.CurrentLocation, rules, nowMs, nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour));
+    }
+
     private static double? Apparent(WorldState world, CellCoord at) =>
         world.Weather is not null && WeatherNow.RowAt(world, at) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row) : null;
 
@@ -427,6 +437,8 @@ public static class Wardrobe
             if (g.Place == GarmentPlace.Hamper && Outer(rules, g.Kind)) dirt = Math.Max(dirt, Dirt(rules, w, g, nowMs));
         bool due = dirt >= rules.OuterWashAt && (dirt >= rules.OuterWashAnywayAt || !ColdUntil(world, npc, npc, rules, nowMs, ReadyAt(world, npc, rules, nowMs))); // não seca antes de ela precisar (a chuva da noite): espera outra janela, até ficar imundo
         if (!due && (Needed(world, npc, nowMs) == 0 || Exhausted(world, npc, nowMs))) return; // #389: ou a peça de que alguém da casa precisa, secando a tempo (exausto, deita: lava de manhã)
+        if (!due && CriticalNeeds.RulesOf(world) is { SleepFirst: not null } && Rhythm.WakeTargetMs(world, npc, nowMs) is var wake && wake > nowMs && Needed(world, npc, nowMs, wake) >= Needed(world, npc, nowMs))
+            return; // #396: a hora da cama não é de lavar o que, lavado ao acordar, ainda seca a tempo: deita, e a lavagem fica para a manhã (a peça do turno de cedo, o frio da manhã, essa não espera)
         if (HomeLife.HomeOf(world, npc) is not { } home || world.ObjectCatalog is not { } catalog) return;
         if (HomePlan.LaundryPiece(world, npc, home, catalog, HomeFurniture.Of(home, catalog)) is not { } wash || !ObjectUsage.Resolve(world, home.Id.Value, wash.Piece, wash.Use).IsSuccess) return;
         npc.SetUseQueue([new QueuedUse(home.Id.Value, wash.Piece, wash.Use), .. npc.UseQueue ?? []]); // lava o agasalho antes da cama: seca enquanto dorme
@@ -613,8 +625,8 @@ public static class Wardrobe
     }
 
     /// <summary>#389: quantas peças de que alguém da casa precisa nas próximas <c>needAheadHours</c> estão no cesto com a lavagem cabendo agora (<see cref="NeededOf"/>). A cláusula <c>needed</c> do plano do dia
-    /// e a lavagem antes de deitar: quem mora só lava pela peça que falta, sem esperar o cesto encher. 0 sem o dado.</summary>
-    public static int Needed(WorldState world, Npc npc, long nowMs)
+    /// e a lavagem antes de deitar: quem mora só lava pela peça que falta, sem esperar o cesto encher. 0 sem o dado. <paramref name="washAtMs"/> (#396): a conta para a lavagem começando mais tarde.</summary>
+    public static int Needed(WorldState world, Npc npc, long nowMs, long? washAtMs = null)
     {
         if (Rules(world) is not { Laundry.NeedAheadHours: > 0 } rules || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return 0;
         int n = 0;
@@ -622,7 +634,7 @@ public static class Wardrobe
         foreach (var member in household.Members)
         {
             if (world.FindNpc(member) is not { IsAlive: true, Wardrobe: { } w } owner || !w.Items.Any(g => g.Place == GarmentPlace.Hamper)) continue;
-            if (ready < 0) ready = ReadyAt(world, npc, rules, nowMs);
+            if (ready < 0) ready = ReadyAt(world, npc, rules, nowMs) + Math.Max(0, (washAtMs ?? nowMs) - nowMs); // #396: lavada mais tarde (ao acordar), seca mais tarde
             var (coat, work) = NeededOf(world, npc, owner, rules, w, nowMs, ready);
             n += (coat >= 0 ? 1 : 0) + (work is null ? 0 : 1);
         }

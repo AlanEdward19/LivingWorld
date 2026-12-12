@@ -280,7 +280,9 @@ public static class HomeLifeLoader
                     }
                 }
 
-                bedtime = new NeedBedtime(before);
+                double routineMin = 0; // #396: quanto a rotina de antes de deitar dura depois da hora da pessoa
+                if (bt["routineMin"] is not null && (!Number(bt["routineMin"], out routineMin) || routineMin is < 0 or > 600)) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.routineMin: de 0 a 600 minutos");
+                bedtime = new NeedBedtime(before, (int)routineMin);
             }
 
             Dictionary<string, double>? seek = null;
@@ -308,6 +310,18 @@ public static class HomeLifeLoader
             }
 
             bool wake = co["wakeForCritical"] is JsonValue wv && wv.TryGetValue(out bool wk) && wk;
+            List<string>? sleepFirst = null; // #396: exausto, as críticas que ainda vêm antes da cama
+            if (co["sleepFirst"] is JsonArray sfa)
+            {
+                sleepFirst = [];
+                foreach (var item in sfa)
+                {
+                    if (item is not JsonValue iv || !iv.TryGetValue(out string? key) || key == "sleep" || !below.ContainsKey(key) || sleepFirst.Contains(key))
+                        return Result<NeedCatalog?>.Fail("NeedCritical.sleepFirst: lista de necessidades de below (menos o sono), sem repetir");
+                    sleepFirst.Add(key);
+                }
+            }
+            else if (co["sleepFirst"] is not null) return Result<NeedCatalog?>.Fail("NeedCritical.sleepFirst: lista de necessidades de below (menos o sono)");
             NeedInterrupt? interrupt = null;
             if (co["interrupt"] is JsonObject io)
             {
@@ -393,7 +407,8 @@ public static class HomeLifeLoader
                     else said[key] = phrase;
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said);
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said,
+                sleepFirst); // #396
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

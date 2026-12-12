@@ -167,15 +167,30 @@ public class SoloCook358Tests
     }
 
     /// <summary>#386: na madrugada (só o uso curto de até <c>wake.night.maxMin</c> é aceito) quem tem a sobra pronta em casa leva o lanche dela, não da crua (<c>Spoilage.nightServes</c>, dado). A semente 15
-    /// acordava às 6 h com fome antes do turno e comia uma crua com a sobra na geladeira; o controle é o mesmo dado sem o campo.</summary>
-    [Trait("Speed", "Slow")]
+    /// acordava de madrugada com fome e comia uma crua com a sobra na geladeira. O achado, por construção: o comerciante dormiu, acorda às 3 h no escuro (antes da hora dele), com fome, a sobra pronta e
+    /// a crua passando; o lanche leva (sobra, crua). O controle é o mesmo dado sem o campo. Nos 28 dias, a teoria abaixo (a semente 15 com o dado: nada cru com a sobra em casa).</summary>
+    private static (string? Use, long Leftover, long Raw, long Raw0) NightSnack(Action<JsonObject>? edit)
+    {
+        var run = Couple(false, 20, 275, edit);
+        Open(run);
+        var joaquim = run.World.Npcs.Single(n => n.Name == "Seu Joaquim");
+        long Hour() => run.World.CurrentDate.TotalMilliseconds / WorldMillis.PerHour % run.World.Calendar.HoursPerDay;
+        for (int i = 0; i < 4000 && !(joaquim.CurrentAction == ActionType.Sleep && Hour() == 3); i++) run.Host.Cycle(run.Service); // deitou e dorme às 3 h
+        Assert.Equal(ActionType.Sleep, joaquim.CurrentAction);
+        var (_, household, _, now) = LeftoverAndPassingRaw(run); // acorda (parado), com fome, a sobra e a crua
+        Assert.True(RestedWake.NightWake(run.World, joaquim, now), "a madrugada dele");
+        long raw0 = household.Stock.GetValueOrDefault(new ResourceType(Food));
+        ObjectUsage.TryCritical(run.World, Ctx(run), joaquim, "hunger");
+        return (joaquim.BodyTask?.Use, household.Stock.GetValueOrDefault(new ResourceType(Meal)), household.Stock.GetValueOrDefault(new ResourceType(Food)), raw0);
+    }
+
     [Fact]
     public void The_night_snack_of_who_lives_alone_takes_the_leftover_not_the_raw_food()
     {
-        var with = Solo(15, root => SandboxFixtures.WithoutMissedNight(root)); // #387: a agenda em que o achado foi medido (o vigia acordado de manhã)
-        var without = Solo(15, root => { ReadyMeal295Tests.Without()(root); root["Spoilage"]!.AsObject().Remove("nightServes"); SandboxFixtures.WithoutMissedNight(root); });
-        Assert.Equal((0L, 0L), with);
-        Assert.Equal(1L, without.RawWithLeftover); // o controle: sem o campo, a crua do lanche da madrugada
+        var with = NightSnack(null);
+        var without = NightSnack(root => { ReadyMeal295Tests.Without()(root); root["Spoilage"]!.AsObject().Remove("nightServes"); });
+        Assert.Equal(("snack", 0L, with.Raw0), (with.Use, with.Leftover, with.Raw)); // o lanche da madrugada leva a sobra
+        Assert.Equal(("snack", 1L, without.Raw0 - 1), (without.Use, without.Leftover, without.Raw)); // o controle: sem o campo, a crua, e a sobra fica para estragar
     }
 
     [Trait("Speed", "Slow")]

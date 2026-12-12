@@ -73,6 +73,38 @@ public class DressToGoOut375Tests
         }
     }
 
+    /// <summary>O achado da medida de 14 dias, por construção: na manhã fria, o Seu Joaquim em casa, acordado, antes de abrir a loja, é posto de pijama (o agasalho no armário), e o mundo anda 12 h
+    /// (a agenda, a porta, a loja). Devolve (passos de pijama fora de casa, passos fora de casa), como a medida conta.</summary>
+    private static (int Pajama, int Away) PajamasAtHome(Action<JsonObject>? edit)
+    {
+        const string name = "Seu Joaquim";
+        var run = Couple(body: false, 7, 275, edit);
+        var who = run.World.Npcs.Single(n => n.Name == name);
+        var home = HomeLife.HomeOf(run.World, who)!;
+        Pajamas(run, who);
+        long stop = Now(run) + 12 * WorldMillis.PerHour;
+        int pajama = 0, away = 0;
+        while (Now(run) < stop)
+        {
+            run.Host.Cycle(run.Service);
+            if (who.CurrentAction == ActionType.Sleep || CareerWork.IsAway(run.World, who) || PlayerGround.InsideBuilding(run.World, who) == home.Id.Value) continue;
+            away++;
+            if (who.Wardrobe!.WornGarment?.Kind == "sleep") pajama++;
+        }
+
+        return (pajama, away);
+    }
+
+    [Fact]
+    public void Who_is_put_in_pajamas_at_home_goes_out_dressed_and_without_the_flag_spends_the_day_out_in_pajamas()
+    {
+        var now = PajamasAtHome(null);
+        var before = PajamasAtHome(NoIndoors);
+        Assert.True(now.Away > 0 && before.Away > 0, $"saiu de casa: {now} | {before}");
+        Assert.Equal(0, now.Pajama); // a porta troca o pijama pela roupa da saída
+        Assert.Equal(before.Away, before.Pajama); // o controle: sem a flag, o dia inteiro fora de pijama (109 de 109 passos)
+    }
+
     [Fact]
     public void Leaving_from_bed_on_a_mild_day_swaps_the_pajamas_and_leaves_the_coat_hanging()
     {
@@ -206,9 +238,10 @@ public class DressToGoOut375Tests
         static JsonObject World382(JsonObject root) => SandboxFixtures.WithoutMissedNight(SandboxFixtures.WithoutFreshRunGap(SandboxFixtures.WithoutCityTreasury(root))); // #387: e o vigia acordado de manhã (o achado era quase todo ele saindo do sono da tarde)
         var runs = new[] { 5UL, 99UL, 277UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => World382(root)), Before: Measure(seed, root => NoIndoors(World382(root))))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem indoors {r.Before}"));
+        // o controle do achado (sem a flag, gente de pijama na rua) é por construção: o teste do Seu Joaquim posto de pijama em casa, acima. Aqui, a agenda de cada semente decide quem sai da cama
+        // direto para a rua (3/27/61 passos nas sementes 277/5/99 quando achado), e uma mudança de agenda em outro sistema tira ou põe o pijama do controle de uma semente
         foreach (var (_, now, before) in runs)
         {
-            Assert.True(before.PajamaSteps > 0, table); // o controle mostra o achado: sem a flag, gente de pijama na rua (3/27/61 passos nas sementes 277/5/99)
             Assert.Equal(0, now.PajamaSteps); // com a flag, ninguém
             Assert.True(now.ColdAway > 100 && now.ColdAwayBare <= before.ColdAwayBare, table); // no frio fora de casa, nunca pior que o controle
             Assert.True(now.Waiting > 50, table);

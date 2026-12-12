@@ -34,7 +34,8 @@ public sealed partial class BehaviorDecisionSystem
     internal static bool CareCallsHome(WorldState world, Npc npc, long nowMs)
     {
         if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation == home.Location) return false;
-        return (LivingWorld.Simulation.Objects.HomeLife.MostUrgent(world, npc, nowMs) is not null || LivingWorld.Simulation.Objects.HomePlan.CallsHome(world, npc, nowMs)) // #277: a hora do hábito e a de antes do turno também chamam para casa
+        return (LivingWorld.Simulation.Objects.HomeLife.MostUrgent(world, npc, nowMs) is not null || LivingWorld.Simulation.Objects.HomePlan.CallsHome(world, npc, nowMs) // #277: a hora do hábito e a de antes do turno também chamam para casa
+                || npc.Wardrobe is not null && LivingWorld.Simulation.Objects.Wardrobe.ColdCallsHome(world, npc, nowMs)) // #388: na rua sem agasalho, esfriando: volta para casa
             && SleepDestinationOf(world, npc) is { } bed && bed == home.Location;
     }
 

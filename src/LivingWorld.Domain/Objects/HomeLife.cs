@@ -59,12 +59,17 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PayBills = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Leisure = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RetryMin = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Said = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Said = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? SleepFirst = null)
 {
     /// <summary>As linhas de procura em lista ordenada pelo id (percorrer o dicionário aloca um enumerador por chamada no caminho quente do despertar).</summary>
     [JsonIgnore] public KeyValuePair<string, double>[] SeekOrdered { get; } = Seek is null ? [] : [.. Seek.OrderBy(m => m.Key, StringComparer.Ordinal)];
 }
 
+/// <summary>#396 (<c>SleepFirst</c>, em <see cref="NeedCritical"/>): o sono vence o cuidado que pode esperar. Com o sono abaixo do crítico (<c>Below.sleep</c>) só as necessidades da lista, críticas também (a bexiga, a fome, a sede),
+/// reabrem a vigília: a higiene, a refeição de procura, a roupa, o passatempo esperam a manhã. O mesmo depois de <c>bedtime.routineMin</c> passados da hora de deitar da pessoa
+/// (a rotina da noite tem fim: de madrugada, ainda acordado, vai à cama); na hora da cama, a procura de antes de deitar é só a do corpo (<c>Seek</c> e <c>bedtime.before</c>: a TV espera); e a lavagem da peça que vai faltar (#389) não começa na hora da cama
+/// se, lavada ao acordar, ainda secar a tempo. O mesmo para o corpo do jogador livre e para o parceiro.</summary>
 /// <summary>#274 (<c>PayBills</c>, em <see cref="NeedCritical"/>): o corpo livre (livre-arbítrio ligado, sem ordem) paga a conta da casa vencida quando tem com que pagar, como cuida do vaso: sem isso a conta cortada por atraso (água, luz) fechava o vaso e o banho e o corpo chegava a saúde 0 em dias.</summary>
 
 /// <summary>Playtest 11 (<c>Leisure</c>, em <see cref="NeedCritical"/>): o corpo conduzido com livre-arbítrio, à toa e fora da hora de deitar, procura diversão e companhia abaixo destes níveis (como uma pessoa que liga a TV
@@ -85,7 +90,8 @@ public sealed record NeedInterrupt(IReadOnlyDictionary<string, double> Below, IR
 /// <summary>#271 (<c>Before</c>, o <c>bedtime.before</c> do dado): antes de deitar, quem ainda está abaixo do nível de cada necessidade listada (bexiga, higiene) passa por ela primeiro (o vaso, o banho), para ninguém acordar de madrugada com a bexiga em 9; vale para o corpo livre e para o parceiro. #270: a hora de deitar do corpo livre (livre-arbítrio ligado) NÃO é mais uma janela de relógio (#281): vem do estado da pessoa (<c>DayPlan.rhythm.bed</c>: cansaço, escuro, cronotipo, hábito, o cônjuge, o compromisso), sem ordem do jogador, ele vai à cama
 /// sem esperar o sono ficar crítico. <c>QueueMax</c> (em <see cref="NeedCritical"/>): quantas necessidades críticas ele atende em fila num só despertar; <c>QuietWithFreeWill</c>: com o livre-arbítrio ligado o aviso crítico não derruba o tempo. <c>Seek</c> (playtest 7): os níveis abaixo dos quais o corpo livre já procura atender a necessidade, antes do crítico (como o parceiro, que procura abaixo de <c>SeekBelow</c>): fome, sede, bexiga, higiene. <c>WakeForCritical</c>: quem dorme (ordem de Sono que o livre-arbítrio ou a cama deu) acorda para uma necessidade crítica que não é o sono, se ainda não está exausto (sono acima do crítico).</summary>
 public sealed record NeedBedtime(
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Before = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Before = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RoutineMin = 0);
 
 /// <summary>#274: a luz que acende sozinha, tudo em dado (<c>AutoLight</c>). Quem está acordado num cômodo escuro (pela luz do dia do motor, com <c>DarkMarginMin</c> minutos de folga antes do pôr e depois do nascer
 /// do sol) tem a luz do cômodo acesa pelo motor, com a conta de luz em dia; ela se apaga quando o cômodo fica sem ninguém acordado ou chega o dia. O motor olha a cada <c>CheckEveryMin</c> minutos de mundo.
