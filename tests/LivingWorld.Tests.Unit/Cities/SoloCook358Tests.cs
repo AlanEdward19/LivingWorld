@@ -130,7 +130,7 @@ public class SoloCook358Tests
     }
 
     /// <summary>Em 28 dias (o fogão profissional entra nas casas na segunda quinzena), nas casas de quem mora só: a comida crua comida fora do fogão com a sobra cozida em casa e as porções de
-    /// refeição que foram para o lixo. Passo a passo: o cru que saiu da despensa e o fogão não gastou (passo sem compra nem lixo), com a sobra boa no começo do passo.</summary>
+    /// refeição que foram para o lixo. Passo a passo: o cru que saiu da despensa e o fogão não gastou (passo sem compra nem lixo), com a sobra boa no começo e ainda no fim do passo (se acabou no passo, ela foi comida e a crua veio depois).</summary>
     private static (long RawWithLeftover, long MealsThrown) Solo(ulong seed, Action<JsonObject>? edit = null)
     {
         var run = Couple(false, 7, seed, edit);
@@ -154,7 +154,7 @@ public class SoloCook358Tests
             {
                 if (h.Members.Count != 1 || w.Food?.Of(h.Id.Value) is not { } house) continue;
                 var cur = (h.Stock.GetValueOrDefault(new ResourceType(Food)), FoodSpoilage.UsableStock(w, h, Meal, now), house.Bought, house.Wasted);
-                if (before.TryGetValue(h.Id.Value, out var was) && cur.Bought == was.Bought && cur.Wasted == was.Wasted && was.Usable >= 1)
+                if (before.TryGetValue(h.Id.Value, out var was) && cur.Bought == was.Bought && cur.Wasted == was.Wasted && was.Usable >= 1 && cur.Item2 >= 1)
                     raw += Math.Max(0, was.Raw - cur.Item1 - cooked.GetValueOrDefault(h.Id.Value));
                 before[h.Id.Value] = cur;
             }
@@ -164,6 +164,18 @@ public class SoloCook358Tests
                     thrown += long.Parse(System.Text.RegularExpressions.Regex.Match(notice.Text, @"(\d+) de").Groups[1].Value);
         });
         return (raw, thrown);
+    }
+
+    /// <summary>#386: na madrugada (só o uso curto de até <c>wake.night.maxMin</c> é aceito) quem tem a sobra pronta em casa leva o lanche dela, não da crua (<c>Spoilage.nightServes</c>, dado). A semente 15
+    /// acordava às 6 h com fome antes do turno e comia uma crua com a sobra na geladeira; o controle é o mesmo dado sem o campo.</summary>
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void The_night_snack_of_who_lives_alone_takes_the_leftover_not_the_raw_food()
+    {
+        var with = Solo(15);
+        var without = Solo(15, root => { ReadyMeal295Tests.Without()(root); root["Spoilage"]!.AsObject().Remove("nightServes"); });
+        Assert.Equal((0L, 0L), with);
+        Assert.Equal(1L, without.RawWithLeftover); // o controle: sem o campo, a crua do lanche da madrugada
     }
 
     [Trait("Speed", "Slow")]
