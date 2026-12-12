@@ -62,7 +62,8 @@ public class FurnitureUses300Tests(ITestOutputHelper output)
         output.WriteLine($"{seed} peças: {string.Join(", ", pieces)}");
         output.WriteLine($"{seed}: {string.Join(", ", used.OrderBy(u => u.Object).Select(u => $"{u.Object}.{u.Use}"))}");
         Assert.Empty(Missing(used, pieces, catalog));
-        // o motivo é para o raro de verdade: nenhum uso com motivo é dos que a casa usa todo dia
+        // o motivo é para o raro de verdade: nenhum uso com motivo é dos que a casa usa todo dia. #369: o carinho na cama é proposto na hora de deitar (initiative.bedtime), não sorteado contra a
+        // conversa: acontece na maioria das noites (BedCuddle369Tests), e o "cuddle-left" daqui não depende mais de a semente cair numa das janelas raras de antes (3 em 14 noites)
         foreach (var use in new[] { "sleep", "together-left", "cuddle-left", "dishes", "off" })
         {
             Assert.Contains(used, u => u.Use == use);

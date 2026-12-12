@@ -280,6 +280,7 @@ public static partial class SocialInteractions
                 if (parts[1] == "mood") return Mood(world, catalog, who, nowMs).Score;
                 if (parts[1] == "moment") return MoodMechanic.Lives(who, parts[2], nowMs) ? 1 : 0; // #268: a briga que dura (o momento vive por dias)
                 if (parts[1] == "need") return HomeLife.Value(world, who, parts[2], nowMs) ?? 50;
+                if (parts[1] == "slack") return Math.Clamp(Rhythm.SlackHours(world, who, nowMs) ?? 1, -12, 1); // #393: a folga até o compromisso depois da noite inteira; só pesa quando aperta (1 h ou mais, ou sem compromisso: 1)
                 return Trait(who.Personality, parts[2]);
             case "again": // #268: a última interação do par foi esta mesma, aceita, há menos de {minutos}
                 var again = Rel(world, target, actor);
@@ -362,7 +363,7 @@ public static partial class SocialInteractions
 
     /// <summary>Pede a interação <paramref name="id"/> de <paramref name="actor"/> a <paramref name="target"/> (jogador ou NPC, o mesmo caminho): valida, o alvo aceita ou
     /// recusa pelo estado dele, e aceita ocupa os dois corpos. Recusa de validação é erro (409); recusa do alvo é sucesso com <see cref="SocialStart.Accepted"/> falso.</summary>
-    public static Result<SocialStart> Start(WorldState world, TickContext ctx, Npc actor, Npc target, string id)
+    public static Result<SocialStart> Start(WorldState world, TickContext ctx, Npc actor, Npc target, string id, long jointMs = 0)
     {
         if (CatalogOf(world) is not { } catalog || catalog.Find(id) is not { } def) return Result<SocialStart>.Fail($"{PlayerCommands.NotFound} social: interação desconhecida");
         long now = world.CurrentDate.TotalMilliseconds;
@@ -389,7 +390,7 @@ public static partial class SocialInteractions
         }
 
         Illness.OnContact(world, ctx, actor, target, "talk", now); // #321: a conversa aceita é contato (o sorteio do contágio é deste evento, não por tick)
-        if (def.Joint is { } joint) return StartJoint(world, ctx, catalog, def, joint, actor, target, now);
+        if (def.Joint is { } joint) return StartJoint(world, ctx, catalog, def, joint, actor, target, now, jointMs: jointMs); // #393: jointMs > 0 encurta a atividade (o carinho da hora de deitar)
 
         if (def.CompatibleWithUse && actorSits) // #261: sentado, a conversa leve vale na hora e o uso segue (sem andar, sem gesto que tire o corpo do móvel)
         {
@@ -726,12 +727,12 @@ public static partial class SocialInteractions
         return StartJoint(world, ctx, catalog, def, joint, actor, target, now, fresh: false);
     }
 
-    private static Result<SocialStart> StartJoint(WorldState world, TickContext ctx, SocialCatalog catalog, SocialInteractionDef def, SocialJoint joint, Npc actor, Npc target, long now, bool fresh = true)
+    private static Result<SocialStart> StartJoint(WorldState world, TickContext ctx, SocialCatalog catalog, SocialInteractionDef def, SocialJoint joint, Npc actor, Npc target, long now, bool fresh = true, long jointMs = 0)
     {
         if (FindJoint(world, catalog, joint, actor, target) is not { } place) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "noPlace", actor, target, "não há onde")}");
-        var first = ObjectUsage.Begin(world, ctx, actor, place.Building, place.PieceA, joint.Use);
+        var first = ObjectUsage.Begin(world, ctx, actor, place.Building, place.PieceA, joint.Use, jointMs);
         if (!first.IsSuccess) return Result<SocialStart>.Fail(first.Error!);
-        var second = ObjectUsage.Begin(world, ctx, target, place.Building, place.PieceB, joint.PartnerUse);
+        var second = ObjectUsage.Begin(world, ctx, target, place.Building, place.PieceB, joint.PartnerUse, jointMs);
         if (!second.IsSuccess)
         {
             ObjectUsage.Stop(world, ctx, actor);
