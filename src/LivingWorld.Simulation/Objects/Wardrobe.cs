@@ -426,11 +426,15 @@ public static class Wardrobe
         foreach (var g in w.Items)
             if (g.Place == GarmentPlace.Hamper && Outer(rules, g.Kind)) dirt = Math.Max(dirt, Dirt(rules, w, g, nowMs));
         bool due = dirt >= rules.OuterWashAt && (dirt >= rules.OuterWashAnywayAt || !ColdUntil(world, npc, npc, rules, nowMs, ReadyAt(world, npc, rules, nowMs))); // não seca antes de ela precisar (a chuva da noite): espera outra janela, até ficar imundo
-        if (!due && Needed(world, npc, nowMs) == 0) return; // #389: ou a peça de que alguém da casa precisa, secando a tempo
+        if (!due && (Needed(world, npc, nowMs) == 0 || Exhausted(world, npc, nowMs))) return; // #389: ou a peça de que alguém da casa precisa, secando a tempo (exausto, deita: lava de manhã)
         if (HomeLife.HomeOf(world, npc) is not { } home || world.ObjectCatalog is not { } catalog) return;
         if (HomePlan.LaundryPiece(world, npc, home, catalog, HomeFurniture.Of(home, catalog)) is not { } wash || !ObjectUsage.Resolve(world, home.Id.Value, wash.Piece, wash.Use).IsSuccess) return;
         npc.SetUseQueue([new QueuedUse(home.Id.Value, wash.Piece, wash.Use), .. npc.UseQueue ?? []]); // lava o agasalho antes da cama: seca enquanto dorme
     }
+
+    /// <summary>#389: o sono no nível crítico do dado (<c>CriticalNeeds.below.sleep</c>): quem está exausto deita, não põe roupa para lavar antes.</summary>
+    private static bool Exhausted(WorldState world, Npc npc, long nowMs) =>
+        CriticalNeeds.RulesOf(world)?.Below.GetValueOrDefault("sleep") is > 0 and var line && (HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) <= line;
 
     /// <summary>Veste a peça do motivo de agora: a que estava no corpo volta ao guarda-roupa (ou ao cesto, se já passou de <c>hamperAt</c>, ou depois do banho); a criança deixa o que não serve mais; o empregador dá o uniforme a quem não tem.</summary>
     public static void Dress(WorldState world, Npc npc, ClothesRules rules, long nowMs, string? wanted = null, bool hamperToo = false)
