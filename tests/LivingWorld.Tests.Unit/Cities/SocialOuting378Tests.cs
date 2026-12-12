@@ -18,9 +18,10 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// vazio àquela hora (a vontade de ir de novo pesa <c>emptyFactor</c>). Com gente lá, fica. Mesma regra para jogador e NPC.</summary>
 public class SocialOuting378Tests
 {
-    /// <summary>O controle: o catálogo sem o bloco <c>outing</c>, o mundo de antes.</summary>
+    /// <summary>O controle: o catálogo sem o bloco <c>outing</c>, o mundo de antes (sobre o <c>Social</c> que o cenário já tiver).</summary>
     internal static void WithoutOuting(JsonObject root)
     {
+        if (root["Social"] is JsonObject already) { already["rules"]!.AsObject().Remove("outing"); return; } // o cenário já editado (o controle de outro teste): só tira o bloco
         var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();
         social["rules"]!.AsObject().Remove("outing");
         root["Social"] = social;
