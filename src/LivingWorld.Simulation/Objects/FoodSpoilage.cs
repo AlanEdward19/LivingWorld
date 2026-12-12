@@ -271,7 +271,9 @@ public static class FoodSpoilage
 
     /// <summary>#362: só a refeição (o uso que vai até a fome encher, <c>untilFull</c>) que não cozinha é servida da panela. O lanche da geladeira (três minutos, um pedaço) segue com a comida crua:
     /// servido da panela, ele comia a sobra antes de passar (sem luz, ninguém mais se intoxicava com a refeição estragada) e deixava a crua envelhecer até o lixo (semente 280, 0 → 2).</summary>
-    private static bool Serves(SpoilageRules rules, ObjectUseDef use) => use.UntilFull is not null && use.Produces is not { Count: > 0 } && rules.Serving();
+    private static bool Serves(WorldState world, SpoilageRules rules, Npc npc, ObjectUseDef use, long ms) =>
+        rules.Serving() && use.Produces is not { Count: > 0 } && (use.UntilFull is not null
+            || rules.NightServes && RestedWake.NightLine(world, "hunger") is { } night && use.DurationMin <= night.MaxMin && RestedWake.NightWake(world, npc, ms)); // #386: na madrugada, sem a refeição (só o uso curto), o lanche leva a sobra pronta em vez da crua
 
     /// <summary>#358 (AD-303): o fogão cozinha para quantos comem. O uso que produz um alimento com <c>perEater</c> no dado (a refeição) faz <c>perEater</c> porções por morador vivo da casa
     /// (arredondado para cima, ao menos uma), até o que o catálogo rende; o que ele gasta cai na mesma proporção (arredondado para o mais perto, ao menos uma unidade: o fogão profissional do casal
@@ -308,7 +310,7 @@ public static class FoodSpoilage
     public static ObjectUseDef Served(WorldState world, Npc npc, ObjectUseDef use, long ms)
     {
         use = Portioned(world, npc, use); // #358: o fogão cozinha para quantos comem
-        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || !Serves(rules, use) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return use;
+        if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || !Serves(world, rules, npc, use, ms) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return use;
         UseConsume[]? plate = null;
         for (int k = 0; k < consumes.Count; k++)
         {
@@ -332,7 +334,7 @@ public static class FoodSpoilage
         if (use.Consumes is not { Count: > 0 } consumes || RulesOf(world) is not { } rules || npc.Household is not { } hid
             || world.Food?.Of(hid.Value) is not { } house || world.FindHousehold(hid) is not { } household) return 1;
         double factor = 1, behind = 1;
-        bool serves = Serves(rules, use);
+        bool serves = Serves(world, rules, npc, use, ms);
         foreach (var c in consumes)
         {
             if (rules.Item(c.Resource) is not { } item || rules.EatFirst <= 1 && item.Ready <= 1 && !rules.Serving()) continue;

@@ -1814,7 +1814,7 @@
   "sick": {"passing": 0.005, "spoiled": 0.6, "cause": "food-poisoning", "onsetMin": [60, 360]},
   "desperate": {"hungerBelow": 12, "poorHungerBelow": 35},
   "taintWear": 1.0,
-  "eatFirst": 3,
+  "eatFirst": 3, "nightServes": true,
   "texts": {
    "threw": "{who} jogou fora {n} de {item}: estragou.",
    "sick": "{who} comeu {item} estragada sem perceber e vai passar mal.",
