@@ -1,10 +1,9 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -75,8 +74,9 @@ public class NightShiftSleep387Tests
         // com a roupa de #384/#389: uma das voltas já chegava exausta e deitava em 0,6 h sem o dado)
     }
 
-    /// <summary>O achado, por construção: o vigia chega em casa da primeira volta do turno da noite e, nesse passo, as necessidades dele são postas no mesmo ponto (o sono a 65, o resto
-    /// satisfeito): as horas até deitar dependem só da regra, não do sono com que a agenda da semente o trouxe.</summary>
+    /// <summary>O achado, por construção: o vigia chega em casa da primeira volta do turno da noite e, nesse passo, as necessidades dele são postas no mesmo ponto (o sono a 55, o resto
+    /// satisfeito): as horas até deitar dependem só da regra, não do sono com que a agenda da semente o trouxe. O sono fica abaixo da linha da cama com a noite perdida (line + missedNightPts = 56)
+    /// sem contar o cônjuge: a 65 a medida dependia de a esposa estar dormindo nessa hora (+spousePts), o que a agenda da semente decide (#289 a deixou acordada às 06:10).</summary>
     private static double AwakeAfterArrival(Action<JsonObject> edit)
     {
         var run = Couple(body: false, 7, 280, edit);
@@ -97,7 +97,7 @@ public class NightShiftSleep387Tests
         long arrived = world.CurrentDate.TotalMilliseconds;
         Assert.True(arrived < stop && home, "o vigia voltou do turno da noite");
         foreach (var id in new[] { "hunger", "thirst", "social" }) marcos.SetBuiltinNeedAtMs(id, 90, arrived);
-        marcos.SetBuiltinNeedAtMs("sleep", 65, arrived);
+        marcos.SetBuiltinNeedAtMs("sleep", 55, arrived);
         foreach (var id in new[] { "bladder", "hygiene", "fun" }) if (HomeLife.Value(world, marcos, id, arrived) is { } v) HomeLife.Add(world, marcos, id, 90 - v, arrived);
         while (marcos.CurrentAction != ActionType.Sleep && world.CurrentDate.TotalMilliseconds < arrived + 10 * WorldMillis.PerHour) run.Host.Cycle(run.Service);
         return (world.CurrentDate.TotalMilliseconds - arrived) / (double)WorldMillis.PerHour;

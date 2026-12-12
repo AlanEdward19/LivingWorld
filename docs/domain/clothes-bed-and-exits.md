@@ -61,6 +61,9 @@ lavada ao acordar ainda fica pronta a tempo (`Needed` com a lavagem na hora de a
 - **Na cama, a procura é a do corpo**: indo deitar, o cuidado que se procura é o de `seek` e o de `before`.
 
 - **O pijama ainda vem**: passada a rotina, a troca para o pijama (`TryDress`) segue antes da cama.
+- **O banho antes do pijama** (`moments.showerFirst`): indo deitar com a higiene abaixo de `bedtime.before.hygiene` e um
+  banho em casa (`freshAfter`), o pijama espera o banho (o banheiro ocupado: espera a vez, NPC e jogador); sem o banho, o
+  pijama vem (`TryDress(forBed)`). Controle (`NightShiftSleep387Tests`): sem o dado, pijama-banho-pijama (2 trocas); com ele, 1.
 
 Medida (`SleepFirst396Tests`, o mundo do `Careers263`, 5 dias de hora em hora): o Seu Joaquim que lavou roupa à
 meia-noite dormia 10 h com 40 h seguidas acordado (antes da AD-322, 7 h e a demissão), e o aviso da multa saía do
