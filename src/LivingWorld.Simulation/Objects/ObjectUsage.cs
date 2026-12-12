@@ -91,7 +91,7 @@ public static class ObjectUsage
     /// (o cônjuge no vaso): a pessoa espera a vez em vez de deitar com a bexiga cheia e acordar de madrugada. Chamado quando <see cref="TryCare"/> não achou peça livre.</summary>
     public static bool WaitsTurnBeforeBed(WorldState world, Npc npc, IReadOnlyDictionary<string, double>? before)
     {
-        if (before is null || npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false;
+        if (before is null || npc.ControllerId is not null && !CriticalNeeds.FreeBody(world, npc) || world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home) return false; // #397: o corpo do jogador no livre-arbítrio espera a vez como o parceiro
         long now = world.CurrentDate.TotalMilliseconds;
         var pieces = HomeFurniture.Of(home, catalog);
         foreach (var (needId, level) in before)
@@ -510,7 +510,7 @@ public static class ObjectUsage
     /// <summary>A pessoa que ninguém conduz cuida de si: com a necessidade do catálogo abaixo do limite (mais <paramref name="margin"/>: quem vai dormir passa no vaso
     /// antes), em casa e à toa, escolhe a necessidade mais urgente e, para ela, o uso que mais a sobe entre os objetos livres da casa, e vai usá-lo. Mesmo catálogo e
     /// mesma regra do jogador. Verdadeiro se começou um uso.</summary>
-    public static bool TryCare(WorldState world, TickContext ctx, Npc npc, double margin = 0, IReadOnlyDictionary<string, double>? before = null)
+    public static bool TryCare(WorldState world, TickContext ctx, Npc npc, double margin = 0, IReadOnlyDictionary<string, double>? before = null, IReadOnlyDictionary<string, double>? only = null)
     {
         if (npc.ControllerId is not null || npc.ExtraNeeds is null || HomeLife.Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
         if (HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household
@@ -526,6 +526,7 @@ public static class ObjectUsage
             .OrderByDescending(x => x.Gap * (0.75 + 0.5 * rng.NextDouble())).ThenBy(x => x.Def.Id, StringComparer.Ordinal).ToList();
         foreach (var (def, _) in order)
         {
+            if (only is not null && !only.ContainsKey(def.Id) && before?.ContainsKey(def.Id) != true) continue; // #396: indo deitar na hora da cama, só o que o corpo procura (o dado de seek): a TV e a companhia esperam a manhã, como no OnWake
             // o uso que mais sobe a necessidade de uma vez (taxa × duração, limitado ao que falta para encher), não o de taxa maior mas que dura dois minutos
             double missing = 100 - (HomeLife.Value(world, npc, def.Id, now) ?? def.Start);
             bool pressing = (HomeLife.Value(world, npc, def.Id, now) ?? def.Start) < def.UrgentBelow + margin || before?.ContainsKey(def.Id) == true; // #271: o que o dado manda fazer antes de deitar vale como pedido, não como tédio (só procurando, acima do urgente, nada gasta da despensa)
@@ -570,7 +571,7 @@ public static class ObjectUsage
 
     /// <summary>#268: o livre-arbítrio do corpo conduzido: com a necessidade <paramref name="needId"/> crítica, em casa e com o corpo livre, usa o móvel da casa que mais a sobe (o mesmo catálogo e a
     /// mesma escolha de <see cref="TryCare"/>, com o sorteio semeado do mundo). <paramref name="queue"/> (#270): põe o uso no fim da fila do corpo em vez de começar já. Devolve o nome do uso que começou, ou nulo se não achou como atendê-la agora.</summary>
-    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId, bool queue = false, bool topUp = false)
+    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId, bool queue = false, bool topUp = false, int shortMin = int.MaxValue)
     {
         if (world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household) return null;
         // #246 (6º teste): o corpo conduzido anda pela casa (a célula dele deixa a âncora da casa): "em casa" é dentro do prédio, não só na célula do domicílio (o livre-arbítrio nunca agia)
@@ -582,7 +583,7 @@ public static class ObjectUsage
         double missing = 100 - (HomeLife.Value(world, npc, needId, now) ?? 0);
         var rng = world.Rng.OneShot($"critical-{npc.Id.Value}-{needId}-{now}");
         var options = new List<(double Rate, int Piece, ObjectUseDef Use)>();
-        int maxMin = RestedWake.NightLine(world, needId) is { } night && RestedWake.NightWake(world, npc, now) ? night.MaxMin : int.MaxValue; // #361: de madrugada só o uso curto (o lanche, o copo d'água), não a refeição
+        int maxMin = RestedWake.NightLine(world, needId) is { } night && RestedWake.NightWake(world, npc, now) ? Math.Min(shortMin, night.MaxMin) : shortMin; // #361: de madrugada só o uso curto (o lanche, o copo d'água), não a refeição
         for (int i = 0; i < pieces.Count; i++)
         {
             if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;

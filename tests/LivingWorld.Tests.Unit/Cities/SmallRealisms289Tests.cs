@@ -46,7 +46,7 @@ public class SmallRealisms289Tests
         var life = JsonNode.Parse(Catalog("home-life"))!;
         var plan = (root["DayPlan"] ?? life["DayPlan"])!.DeepClone();
         plan["goals"]!.AsObject().Remove("wishGapDays");
-        foreach (var item in plan["pastimes"]!["items"]!.AsArray()) item!.AsObject().Remove("afterMeal");
+        foreach (var item in plan["pastimes"]!["items"]!.AsArray()) { item!.AsObject().Remove("afterMeal"); item.AsObject().Remove("readyWithinMin"); } // #397: a comida pronta que segura a louça vive dentro do afterMeal
         foreach (var key in new[] { "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut" }) plan["texts"]!.AsObject().Remove(key);
         root["DayPlan"] = plan;
         var critical = (root["NeedCritical"] ?? life["NeedCritical"])!.DeepClone();

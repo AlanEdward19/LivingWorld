@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
@@ -26,10 +27,10 @@ internal static class ShopTrip
 
     /// <summary>A ida cabe agora? Devolve a chegada e a volta, ou nulo. <paramref name="ordered"/>: a ordem do jogador (o corpo conduzido vai mesmo com sono, na hora que ele quis; a loja aberta e o
     /// turno continuam valendo).</summary>
-    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false)
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false, bool hungry = false, bool noMeal = false)
     {
-        if (!ordered && (npc.CurrentAction == ActionType.Sleep || Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null;
-        if (CareerWork.CatalogOf(world) is not { } careers || !ordered && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja
+        if (!ordered && (npc.CurrentAction == ActionType.Sleep || !hungry && (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null; // #404: com fome e a despensa vazia (`hungry`) a cama espera a compra
+        if (CareerWork.CatalogOf(world) is not { } careers || !ordered && !noMeal && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja; #404: sem o que comer em casa (`noMeal`) não há refeição a esperar
         long go = WalkMs(world, npc, store, walkMin);
         long at = nowMs + go, back = at + stayMin * MinuteMs + go;
         if (!CareerWork.PlaceIsOpen(world, careers, store.LocationType.Id, at) || CareerWork.ShiftLeavesBefore(world, npc, nowMs, back + slackMin * MinuteMs)) return null;
@@ -38,9 +39,9 @@ internal static class ShopTrip
     }
 
     /// <summary>Sai pela porta da frente para fora do mapa e marca os dois eventos (<c>id|at|<paramref name="arrive"/></c> e <c>id|back|<paramref name="back"/></c>) no sistema do corpo.</summary>
-    public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs)
+    public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs, CellCoord? to = null)
     {
-        Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true); // #361: no frio, o agasalho por cima
+        Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true, to: to); // #361: no frio, o agasalho por cima; #388: o frio do lugar da loja também conta
         CareerWork.LeaveHome(world, ctx, npc, nowMs);
         ctx.ScheduleEventAtMs(plan.AtMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.AtMs}|{arrive}");
         ctx.ScheduleEventAtMs(plan.BackMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|{back}");

@@ -1699,9 +1699,10 @@
     {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
     {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
     {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
-    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "afterMeal": true, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
+    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "afterMeal": true, "readyWithinMin": 90, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
     {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
     {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
+    {"id": "laundry-needed", "kind": "laundry", "name": "lavar a roupa que vai faltar", "weight": 40, "afterSession": true, "when": [{"kind": "needed", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []}
    ]
@@ -1835,7 +1836,7 @@
   "groceries": {"resource": 1, "mealResource": 3, "perMemberPerDay": 3, "locationType": 5,
    "big": {"belowDays": 2, "targetDays": 8, "everyDays": 7, "stayMin": 40},
    "topUp": {"belowDays": 1, "freshBelowDays": 1, "targetDays": 2.5, "freshOnly": true, "stayMin": 15, "minGapDays": 2},
-   "walkMin": 10, "slackMin": 30, "minAgeYears": 16, "leaveHungerAbove": 40, "retryMin": 30,
+   "walkMin": 10, "slackMin": 30, "minAgeYears": 16, "leaveHungerAbove": 40, "retryMin": 30, "hungryBelow": 45,
    "delivery": {"fee": 8, "hours": 2, "belowDays": 1},
    "waitRain": {"aboveDays": 1.5, "freshAboveDays": 0.25}},
   "supply": [
@@ -1933,9 +1934,10 @@
   "queueMax": 3,
   "quietWithFreeWill": true,
   "wakeForCritical": true,
+  "sleepFirst": ["bladder", "hunger", "thirst"],
   "seek": { "hunger": 45, "thirst": 88, "bladder": 40, "hygiene": 50 },
   "leisure": { "fun": 30, "social": 30 },
-  "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}, "topUp": true},
+  "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}, "routineMin": 180, "topUp": true},
   "texts": {
    "hunger": "Você está com muita fome",
    "thirst": "Você está com muita sede",
