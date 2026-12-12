@@ -69,9 +69,45 @@ public class NightShiftSleep387Tests
         Assert.All(gaps, g => Assert.True(g <= 1.5, $"acordado {g:F2} h depois de chegar do turno da noite ({string.Join(", ", gaps.Select(x => x.ToString("F1")))})"));
         Assert.Equal(0, morning); // controle: quem trabalha de dia não deita de manhã
 
-        var control = Couple(body: false, 7, seed, r => { NoMissedNight(r); BedCuddle369Tests.WithoutBedtime(r); }); // controle: sem o dado, o comportamento de antes (horas acordado)
-        var (before, _) = Measure(control, control.World.Npcs.Single(n => n.Name == "Marcos"), 5);
-        Assert.True(before.Count >= 3 && before.Average() >= 3, $"sem o dado o vigia ficava acordado {before.DefaultIfEmpty().Average():F2} h em média");
+        // o controle (sem o dado, horas acordado) é por construção, abaixo: aqui a agenda de cada semente decide com que sono ele chega (na 280 a média do controle ia de 3,0 h na main a 2,2 h
+        // com a roupa de #384/#389: uma das voltas já chegava exausta e deitava em 0,6 h sem o dado)
+    }
+
+    /// <summary>O achado, por construção: o vigia chega em casa da primeira volta do turno da noite e, nesse passo, as necessidades dele são postas no mesmo ponto (o sono a 65, o resto
+    /// satisfeito): as horas até deitar dependem só da regra, não do sono com que a agenda da semente o trouxe.</summary>
+    private static double AwakeAfterArrival(Action<JsonObject> edit)
+    {
+        var run = Couple(body: false, 7, 280, r => { edit(r); BedCuddle369Tests.WithoutBedtime(r); });
+        var world = run.World;
+        var marcos = world.Npcs.Single(n => n.Name == "Marcos");
+        bool home = CriticalNeeds.AtHomeNow(world, marcos);
+        long leftAtNight = -1, stop = world.CurrentDate.TotalMilliseconds + 5 * 24L * WorldMillis.PerHour;
+        while (world.CurrentDate.TotalMilliseconds < stop)
+        {
+            run.Host.Cycle(run.Service);
+            long now = world.CurrentDate.TotalMilliseconds;
+            bool h = CriticalNeeds.AtHomeNow(world, marcos);
+            if (home && !h) leftAtNight = HourOfDay(now) >= 21 ? now : -1;
+            home = h;
+            if (h && leftAtNight >= 0 && HourOfDay(now) is >= 5.5 and < 8 && marcos.CurrentAction != ActionType.Sleep) break;
+        }
+
+        long arrived = world.CurrentDate.TotalMilliseconds;
+        Assert.True(arrived < stop && home, "o vigia voltou do turno da noite");
+        foreach (var id in new[] { "hunger", "thirst", "social" }) marcos.SetBuiltinNeedAtMs(id, 90, arrived);
+        marcos.SetBuiltinNeedAtMs("sleep", 65, arrived);
+        foreach (var id in new[] { "bladder", "hygiene", "fun" }) if (HomeLife.Value(world, marcos, id, arrived) is { } v) HomeLife.Add(world, marcos, id, 90 - v, arrived);
+        while (marcos.CurrentAction != ActionType.Sleep && world.CurrentDate.TotalMilliseconds < arrived + 10 * WorldMillis.PerHour) run.Host.Cycle(run.Service);
+        return (world.CurrentDate.TotalMilliseconds - arrived) / (double)WorldMillis.PerHour;
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Control_by_construction_without_the_data_the_watchman_home_from_the_night_shift_stays_up_for_hours()
+    {
+        double now = AwakeAfterArrival(_ => { }), before = AwakeAfterArrival(NoMissedNight);
+        Assert.True(now <= 1.5, $"com o dado, acordado {now:F2} h depois de chegar");
+        Assert.True(before >= 3, $"sem o dado o vigia ficava acordado {before:F2} h (com o dado {now:F2} h)");
     }
 
     [Fact]

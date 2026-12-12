@@ -436,6 +436,13 @@ public static class CriticalNeeds
                 return true;
             }
 
+            if (started == 0 && tell && npc.CurrentAction != ActionType.Sleep && AtHomeNow(world, npc) && ObjectUsage.TryCritical(world, ctx, npc, "sleep") is { } lateBed)
+            {
+                AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} foi dormir: {lateBed}."); // o corpo do jogador passada a rotina: a cama, sem outro cuidado antes
+                world.CareersChanged();
+                return true;
+            }
+
             if (started == 0 && npc.ControllerId is not null && GoHome(world, ctx, npc))
             {
                 if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} voltou para casa: precisa cuidar de si.");
@@ -564,12 +571,14 @@ public static class CriticalNeeds
         return started > 0;
     }
 
-    /// <summary>#396 (<c>sleepFirst</c>, <c>bedtime.routineMin</c>): a pessoa quer a cama e já passou mais de <c>routineMin</c> minutos da hora dela de deitar (o hábito aprendido, ou a do dado), na noite
+    /// <summary>#396 (<c>sleepFirst</c>, <c>bedtime.routineMin</c>): a pessoa quer a cama e já passou mais de <c>routineMin</c> minutos da hora dela de deitar (o hábito aprendido, ou a do dado), no escuro
     /// (até meio dia depois): a rotina de antes de deitar acabou, só o crítico da lista vem antes da cama. Sem isto, no mundo de passo de uma hora, cada cuidado da rotina custava uma hora e a fome, a
     /// bexiga e a sede voltavam abaixo da linha antes de a rotina acabar: a noite inteira acordado.</summary>
     internal static bool LateForBed(WorldState world, Npc npc, long nowMs)
     {
-        if (RulesOf(world) is not { SleepFirst: not null, Bedtime.RoutineMin: > 0 and var routine } || Rhythm.Rules(world) is not { } r || !ShouldBeInBed(world, npc, nowMs)) return false;
+        if (RulesOf(world) is not { SleepFirst: not null, Bedtime.RoutineMin: > 0 and var routine } || Rhythm.Rules(world) is not { } r || !HomeTending.IsDarkAt(world, nowMs) || !ShouldBeInBed(world, npc, nowMs)) return false; // a noite: no escuro (quem volta do turno da noite de manhã segue a rotina dele)
+        if (world.Careers?.RhythmOf(npc.Id.Value) is { SleptMs: > 0 } slept && slept.SleptMs <= nowMs && Rhythm.WakeTargetMs(world, npc, slept.SleptMs) == Rhythm.WakeTargetMs(world, npc, nowMs))
+            return false; // já deitou esta noite: quem acordou descansado de madrugada levanta ou volta à cama pela regra de sempre (#280)
         double dayMin = world.Calendar.HoursPerDay * 60.0;
         double bedMin = world.Careers?.RhythmOf(npc.Id.Value) is { BedKnown: true } pr ? pr.BedMin : r.Bed.Custom.Hour * 60;
         double past = ((nowMs / 60_000.0 - bedMin) % dayMin + dayMin) % dayMin;

@@ -54,7 +54,7 @@ public class SleepFirst396Tests
         var now = Measure();
         var before = Measure(NoSleepFirst);
         string table = $"com sleepFirst {now}; sem {before}";
-        Assert.True(now.SleepHours >= 4 * 6 && now.LongestAwake <= 24 && !now.Fired, table); // dorme toda noite (28 h em 5 dias), nenhum dia inteiro acordado, segue no emprego
+        Assert.True(now.SleepHours >= 4 * 6 && now.LongestAwake <= 24 && !now.Fired, table); // dorme toda noite (24 h em 5 dias), nenhum dia inteiro acordado, segue no emprego
         Assert.True(before.LongestAwake > 24 && before.SleepHours < now.SleepHours / 2 && before.Fired, table); // o achado: sem a regra, 41 h seguidas acordado (6 h de sono), as faltas, a demissão
         // os avisos da conta no livro no fim do mesmo mundo: o Careers263Tests
     }
