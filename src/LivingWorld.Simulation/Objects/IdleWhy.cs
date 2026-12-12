@@ -14,6 +14,7 @@ public static class IdleWhy
     public static (string Key, long AtMs)? Reason(WorldState world, Npc npc)
     {
         if (!npc.IsAlive || npc.CurrentAction != ActionType.Idle || npc.BodyTask is not null || HomePlan.Of(world) is not { } plan) return null;
+        if (npc.ControllerId is not null) return null; // o corpo de um jogador: quem decide se fica parado é ele (mesmo no livre-arbítrio a pausa pode ser dele), o motor não inventa porquê
         long now = world.CurrentDate.TotalMilliseconds;
         bool home = CriticalNeeds.AtHomeNow(world, npc);
         if (HomePlan.NextCommitment(world, npc, now) is { } next)

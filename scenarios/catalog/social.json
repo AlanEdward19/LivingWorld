@@ -33,7 +33,7 @@
    },
    "outing": {"aloneGiveUpMin": 20, "emptyMemoryHours": 168, "emptyHourSpan": 2, "emptyFactor": 0.15},
    "visits": {
-    "custom": {"darkFactor": 0.05, "awakeMin": 120}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
+    "custom": {"darkFactor": 0.3, "awakeMin": 120}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
     "ringWaitMin": 3, "answerSec": 10, "partnerAnswers": true, "cannotAnswer": ["shower", "bath", "toilet"], "stayMin": 40, "hostCheckMin": 2, "slackMin": 30, "stayInteraction": "chat",
     "retry": {"afterMin": 90, "maxTries": 3, "memoryHours": 24, "maxAgeHours": 24},
     "want": {

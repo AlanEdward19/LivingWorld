@@ -29,7 +29,7 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 - Estado só no livro (`CareerLedger.Visits`, nulo até a primeira: fora do snapshot e do hash); cada fase tem um `Seq` novo e o evento velho sai sem efeito. Replay: mesmos eventos, mesmo hash.
 - **Só em casa, a companhia pesa a visita** (#357, AD-307): o passatempo `visit` do plano (`DayPlan.pastimes`) tem `lonely {below 70, perDeficit 2}`: quem está em casa sem ninguém da família acordado ali
   e com a companhia abaixo de `below` soma `perDeficit` × a falta ao peso (passa da TV sozinho); escolhida assim, `TryDecide(planned)` não sorteia a vontade de novo (só escolhe a casa; o escuro segue pesando).
-- **Ninguém toca a campainha de quem acabou de acordar** (#289, AD-320): `visits.custom.awakeMin` (120): quem visita e quem recebe (NPC ou o corpo do jogador) precisam estar de pé há esse tempo pelo acordar do ritmo (`Rhythm.AnchorMs`, `Visits.JustUp`); a visita das 05:39 sumiu.
+- **Ninguém toca a campainha de quem acabou de acordar** (#289, AD-320): `visits.custom.awakeMin` (120): quem visita e quem recebe (NPC ou o corpo do jogador) precisam estar de pé há esse tempo pelo acordar do ritmo (`Rhythm.AnchorMs`, `Visits.JustUp`); a visita das 05:39 sumiu. Com a madrugada barrada pelo acordar, o escuro pesa menos (`darkFactor` 0,05 → 0,3): a visita de quem mora só vem depois do jantar.
 
 ## Intenção persistente (#277, AD-249)
 Quem toca e não é atendido (ou é recusado por um motivo) **não some**: `VisitIntent` no livro (`CareerLedger.VisitIntents`, nulo até a primeira) guarda quem queria ir, a quem, quantas vezes tentou e o porquê

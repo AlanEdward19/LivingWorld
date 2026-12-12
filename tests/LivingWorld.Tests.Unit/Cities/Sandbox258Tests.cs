@@ -99,12 +99,18 @@ public class Sandbox258Tests
     {
         var (world, clock) = Load();
         long cash = Coins(world);
-        long initial = Market(world).Stock.GetValueOrDefault(Food);
+        long last = Market(world).Stock.GetValueOrDefault(Food), restocked = 0;
 
-        for (int h = 0; h < 24 * 3; h++) clock.Tick(world);
+        for (int h = 0; h < 24 * 3; h++)
+        {
+            clock.Tick(world);
+            long stock = Market(world).Stock.GetValueOrDefault(Food);
+            restocked += Math.Max(0, stock - last); // #289: a reposição é o que entra na prateleira; o saldo do fim depende de quando a casa faz a compra grande (com a ceia curta, a das 48 h cai dentro dos 3 dias)
+            last = stock;
+        }
 
         Assert.Equal(Market(world).Id, Joaquim(world).Employer); // o comerciante é o empregado do mercado
-        Assert.True(Market(world).Stock.GetValueOrDefault(Food) > initial, "o mercado não repôs comida");
+        Assert.True(restocked > 0, "o mercado não repôs comida");
         Assert.Equal(3, world.Npcs.Count);
         Assert.Equal(cash, Coins(world)); // a moeda só muda de mão (salário e compra), nunca nasce
     }

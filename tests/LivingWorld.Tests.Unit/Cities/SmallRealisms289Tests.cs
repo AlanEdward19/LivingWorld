@@ -21,19 +21,27 @@ public class SmallRealisms289Tests
 
     private static string Catalog(string name) => File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", $"{name}.json"));
 
-    /// <summary>O controle: o dado de antes de #289.</summary>
-    private static void Before(JsonObject root)
+    /// <summary>O costume de visita de antes de #289 (o escuro a 5%, sem <c>awakeMin</c>) num <c>Social</c> já posto ou no do arquivo: para quem mede outra coisa a partir de uma visita das 07:00 ou do mundo
+    /// em que o vizinho ainda tocava de madrugada.</summary>
+    internal static JsonObject OldVisits(JsonObject root)
     {
-        var social = JsonNode.Parse(Catalog("social"))!["Social"]!.DeepClone();
-        social["rules"]!["visits"]!["custom"]!.AsObject().Remove("awakeMin");
+        var social = (root["Social"] ?? JsonNode.Parse(Catalog("social"))!["Social"])!.DeepClone();
+        social["rules"]!["visits"]!["custom"] = new JsonObject { ["darkFactor"] = 0.05 };
         root["Social"] = social;
+        return root;
+    }
+
+    /// <summary>O controle: o dado de antes de #289 (sobre o <c>DayPlan</c>, o <c>NeedCritical</c> e o <c>Social</c> já postos, ou os do arquivo).</summary>
+    internal static void Before(JsonObject root)
+    {
+        OldVisits(root);
         var life = JsonNode.Parse(Catalog("home-life"))!;
-        var plan = life["DayPlan"]!.DeepClone();
+        var plan = (root["DayPlan"] ?? life["DayPlan"])!.DeepClone();
         plan["goals"]!.AsObject().Remove("wishGapDays");
         foreach (var item in plan["pastimes"]!["items"]!.AsArray()) item!.AsObject().Remove("afterMeal");
         foreach (var key in new[] { "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut" }) plan["texts"]!.AsObject().Remove(key);
         root["DayPlan"] = plan;
-        var critical = life["NeedCritical"]!.DeepClone();
+        var critical = (root["NeedCritical"] ?? life["NeedCritical"])!.DeepClone();
         critical["bedtime"]!.AsObject().Remove("topUp");
         root["NeedCritical"] = critical;
     }
