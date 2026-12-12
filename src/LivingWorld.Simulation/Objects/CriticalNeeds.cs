@@ -483,7 +483,7 @@ public static class CriticalNeeds
         // #277: a ceia de quem ninguém conduz: na hora de deitar, o que o dado manda atender antes da cama (`bedtime.before`) e é de sempre (fome, sede) se atende aqui; o vaso e o banho já passam pelo TryCare do motor, e o corpo conduzido tem o seu bloco abaixo
         if (started == 0 && !tell && npc.CurrentAction != ActionType.Sleep && rules.Bedtime is { Before: { } supperLines } && WantsBedNow())
             foreach (var (id, level) in supperLines.Where(kv => NeedIds.IsBuiltin(kv.Key)).OrderBy(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) - kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal))
-                if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) < level && ObjectUsage.TryCritical(world, ctx, npc, id) is not null) { started++; break; }
+                if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) < level && ObjectUsage.TryCritical(world, ctx, npc, id, topUp: rules.Bedtime.TopUp) is not null) { started++; break; }
 
         // #273: acordado de madrugada pela necessidade, depois do cuidado volta a dormir (na fila, o sono por último)
         if (tell && started > 0 && woke && rules.Interrupt is { BackToSleep: true } && (WantsBedNow() || RestedWake.StaysInBed(world, npc, nowMs))
@@ -545,7 +545,7 @@ public static class CriticalNeeds
             if (bed.Before is { } beforeBed)
                 foreach (var (id, level) in beforeBed.OrderBy(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) - kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal))
                 {
-                    if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= level || before >= rules.QueueMax - 1 || ObjectUsage.TryCritical(world, ctx, npc, id, queue: before > 0) is not { } beforeUse) continue;
+                    if ((HomeLife.Value(world, npc, id, nowMs) ?? 100) >= level || before >= rules.QueueMax - 1 || ObjectUsage.TryCritical(world, ctx, npc, id, queue: before > 0, topUp: bed.TopUp) is not { } beforeUse) continue;
                     if (tell) AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "careBeforeBed", npc, beforeUse));
                     before++;
                 }

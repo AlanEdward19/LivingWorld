@@ -282,7 +282,9 @@ public static class HomeLifeLoader
 
                 double routineMin = 0; // #396: quanto a rotina de antes de deitar dura depois da hora da pessoa
                 if (bt["routineMin"] is not null && (!Number(bt["routineMin"], out routineMin) || routineMin is < 0 or > 600)) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.routineMin: de 0 a 600 minutos");
-                bedtime = new NeedBedtime(before, (int)routineMin);
+                bool topUp = false;
+                if (bt["topUp"] is not null && (bt["topUp"] is not JsonValue tv || !tv.TryGetValue(out topUp))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.topUp: verdadeiro ou falso");
+                bedtime = new NeedBedtime(before, (int)routineMin, topUp);
             }
 
             Dictionary<string, double>? seek = null;

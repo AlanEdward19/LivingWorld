@@ -81,9 +81,14 @@ public class NightWake361Tests(ITestOutputHelper output)
         foreach (ulong seed in new ulong[] { 275, 11, 280 })
         {
             // #369 (AD-315): sem o carinho na hora de deitar, que muda o despertar de cada semente (com ele, o controle não mostra a refeição da madrugada); a medida é a madrugada
-            var rule = Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r));
-            var control = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); NoNight(r); });
-            output.WriteLine($"{seed}: regra {rule} | controle {control}");
+            // #289 (AD-320): e no dado de antes de #289 nos dois braços: o que acordava antes da hora na madrugada era a campainha da visita das 05:30, que o costume novo tirou (no mundo de
+            // hoje a regra também vale, abaixo)
+            var today = Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r));
+            Assert.Equal(0, today.FullMeals);
+            Assert.Equal(0, today.SnacksAboveLine);
+            var rule = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); SmallRealisms289Tests.Before(r); });
+            var control = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); SmallRealisms289Tests.Before(r); NoNight(r); });
+            output.WriteLine($"{seed}: hoje {today} | regra {rule} | controle {control}");
             controlFull += control.FullMeals;
             Assert.Equal(0, rule.FullMeals); // na madrugada, antes da hora dela, ninguém faz a refeição
             Assert.Equal(0, rule.SnacksAboveLine); // o lanche da madrugada só com a fome abaixo da linha do dado

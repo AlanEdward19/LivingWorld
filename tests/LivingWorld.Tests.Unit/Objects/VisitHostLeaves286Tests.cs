@@ -35,7 +35,7 @@ public class VisitHostLeaves286Tests
         var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject();
         social["rules"]!["visits"]!["welcome"]!["base"] = 1000;
         root["Social"] = social.DeepClone();
-        return root;
+        return Cities.SmallRealisms289Tests.OldVisits(root); // #289: a visita das 07:00 é do costume de antes (hoje ninguém toca em quem levantou há menos de 2 h); o teste é sobre a estada
     }
 
     private static Npc Who(WorldState world, string name) => world.Npcs.Single(n => n.Name == name);

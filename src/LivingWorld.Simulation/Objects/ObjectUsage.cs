@@ -509,24 +509,47 @@ public static class ObjectUsage
             double missing = 100 - (HomeLife.Value(world, npc, def.Id, now) ?? def.Start);
             bool pressing = (HomeLife.Value(world, npc, def.Id, now) ?? def.Start) < def.UrgentBelow + margin || before?.ContainsKey(def.Id) == true; // #271: o que o dado manda fazer antes de deitar vale como pedido, não como tédio (só procurando, acima do urgente, nada gasta da despensa)
             var options = new List<(double Rate, int Piece, string Use)>();
+            bool topUp = before?.ContainsKey(def.Id) == true && CriticalNeeds.RulesOf(world)?.Bedtime?.TopUp == true; // #289 (AD-321): o que o dado manda antes de deitar é completar o que falta (com fome de verdade nenhum uso curto enche, e a refeição segue)
+            int shortest = int.MaxValue;
             for (int i = 0; i < pieces.Count; i++)
             {
                 if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
                 foreach (var use in uses)
                     if (use is { Action: null, Hidden: false } && (pressing || use.Consumes is not { Count: > 0 }) && use.Effects.Where(e => e.Need == def.Id && e.PerHour > 0).Sum(e => e.PerHour) is > 0 and var rate)
+                    {
                         options.Add((Math.Min(rate * use.DurationMin / 60.0, missing) * FoodSpoilage.Priority(world, npc, use, now), i, use.Id)); // #322: a sobra que está passando vai antes
+                        if (topUp && rate * use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, use.DurationMin);
+                    }
             }
 
-            foreach (var option in options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece))
+            var ordered = options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece).ToList();
+            if (shortest < int.MaxValue) TopUpFirst(catalog, pieces, ordered, def.Id, missing, shortest, static o => (o.Piece, o.Use)); // #289 (AD-321): antes de deitar, o lanche que já enche o que falta vem antes de uma segunda janta
+            foreach (var option in ordered)
                 if (Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use).IsSuccess) return true;
         }
 
         return false;
     }
 
+    /// <summary>#289 (AD-321): põe na frente, na ordem que já tinham, os usos mais curtos que sozinhos enchem o que falta de <paramref name="need"/> (o lanche antes de deitar de quem jantou há 3 h), e os outros depois
+    /// (a peça ocupada não deixa a pessoa sem comer). Só reordena: o sorteio já foi feito.</summary>
+    private static void TopUpFirst<T>(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, List<T> ordered, string need, double missing, int shortest, Func<T, (int Piece, string Use)> key)
+    {
+        bool Fills(T o)
+        {
+            var (piece, useId) = key(o);
+            return catalog.Find(pieces[piece].Id)?.Uses?.FirstOrDefault(u => u.Id == useId) is { } u && u.DurationMin <= shortest && u.Effects.Where(e => e.Need == need && e.PerHour > 0).Sum(e => e.PerHour) * u.DurationMin / 60.0 >= missing;
+        }
+
+        var front = ordered.Where(Fills).ToList();
+        if (front.Count == 0) return;
+        ordered.RemoveAll(o => front.Contains(o));
+        ordered.InsertRange(0, front);
+    }
+
     /// <summary>#268: o livre-arbítrio do corpo conduzido: com a necessidade <paramref name="needId"/> crítica, em casa e com o corpo livre, usa o móvel da casa que mais a sobe (o mesmo catálogo e a
     /// mesma escolha de <see cref="TryCare"/>, com o sorteio semeado do mundo). <paramref name="queue"/> (#270): põe o uso no fim da fila do corpo em vez de começar já. Devolve o nome do uso que começou, ou nulo se não achou como atendê-la agora.</summary>
-    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId, bool queue = false)
+    public static string? TryCritical(WorldState world, TickContext ctx, Npc npc, string needId, bool queue = false, bool topUp = false)
     {
         if (world.ObjectCatalog is not { } catalog || HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household) return null;
         // #246 (6º teste): o corpo conduzido anda pela casa (a célula dele deixa a âncora da casa): "em casa" é dentro do prédio, não só na célula do domicílio (o livre-arbítrio nunca agia)
@@ -552,7 +575,16 @@ public static class ObjectUsage
             }
         }
 
-        foreach (var option in options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece))
+        var ordered = options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece).ToList();
+        if (topUp) // #289 (AD-321): antes de deitar (a ceia do NPC e o bedtime do corpo do jogador, a mesma regra do TryCare), o uso mais curto que já enche o que falta vem antes da refeição inteira
+        {
+            int shortest = int.MaxValue;
+            foreach (var o in options)
+                if (o.Use.Effects.Where(e => e.Need == needId && e.PerHour > 0).Sum(e => e.PerHour) * o.Use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, o.Use.DurationMin);
+            if (shortest < int.MaxValue) TopUpFirst(catalog, pieces, ordered, needId, missing, shortest, static o => (o.Piece, o.Use.Id));
+        }
+
+        foreach (var option in ordered)
             if ((queue ? Enqueue(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id) : Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use.Id)).IsSuccess) return option.Use.Name;
         return null;
     }

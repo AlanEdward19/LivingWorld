@@ -56,10 +56,12 @@ public sealed record PlanPastime(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SessionMaxMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterSession = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanLonely? Lonely = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanLonely? Lonely = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterMeal = false)
 {
     /// <summary>#295: o passatempo é uma sessão (o programa inteiro, não 13 minutos até a diversão encher): quem o escolhe fica nele um tempo sorteado entre
-    /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.</summary>
+    /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.
+    /// #289 (AD-321): <see cref="AfterMeal"/>: o afazer espera a refeição da casa que está para começar (a comida no fogão, o cônjuge chegando à mesa): a louça se lava depois de comer, uma vez.</summary>
     public bool HasSession => SessionMaxMin > 0;
 
     // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.
@@ -97,12 +99,15 @@ public sealed record PlanAnticipate(int LeadMin, IReadOnlyDictionary<string, dou
 /// <c>BillsAheadDays</c> dias, mais a folga <c>Reserve</c>. No máximo <c>MaxPending</c> pedidos a caminho por casa (e um sorteio por casa, meta e dia). Os minutos de olhar de novo: <c>RecheckMin</c> (não estava em casa na primeira
 /// vez), <c>ShopRecheckMin</c> (pedido na loja), <c>PlaceMin</c> (pedido no depósito) e <c>PlaceRetryMin</c> (o móvel velho está em uso). <c>TraitScale</c>: pontos de chance por peso de traço.
 /// <c>SmallShare</c> (#298, 0 = desligado): a compra pequena (preço até essa fração da meta guardada) não espera a meta: sai do que passa da reserva, como a casa que junta para a cama e ainda compra a estante de 20.
-/// <c>Income</c> (#350): a reserva dos desejos conta a comida até a próxima renda e a poupança de quem vive de renda fixa.</summary>
+/// <c>Income</c> (#350): a reserva dos desejos conta a comida até a próxima renda e a poupança de quem vive de renda fixa.
+/// <c>WishGapDays</c> (#289, AD-321; 0 = desligado): o desejo sem falta sentida (o <c>when</c> sem <c>need</c>, <c>mood</c> nem <c>moment</c>: o presente, a planta a mais, o fogão melhor) só nasce depois de a casa passar
+/// tantos dias sem comprar nada pelo plano; o que vem de uma falta sentida (a cama que não descansa, o tédio, a sala feia) segue valendo no dia. Uma pessoa compra por falta, não por rotina.</summary>
 public sealed record PlanGoals(
     double Reserve, int MaxPending, IReadOnlyList<PlanGoal> Items,
     int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14,
     double SmallShare = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GoalIncome? Income = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GoalIncome? Income = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int WishGapDays = 0);
 
 /// <summary>#350 (AD-309): o orçamento até a próxima renda na reserva dos desejos (<c>goals.income</c>). <c>FoodShare</c>: a fração da comida prevista até a renda (o que a casa ainda vai comprar até lá, até a
 /// linha da compra grande, ao preço do fresco) que fica guardada. Quem vive de renda fixa (ninguém da casa trabalha e alguém recebe a aposentadoria) guarda as contas até o próximo pagamento (se ele vem

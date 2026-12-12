@@ -96,6 +96,7 @@ public static class Visits
         var retry = rules.Retry is { } rr ? RetryDue(world, npc, rr, now) : null; // #277: a intenção de ontem à tarde (ninguém atendeu) ainda vale: tenta de novo sem esperar a vontade voltar
         if (retry is null && (HomeLife.Value(world, npc, rules.Need, now) ?? 100) >= rules.NeedBelow || SocialInteractions.Mood(world, catalog, npc, now).Score < rules.MinMood) return false;
         if (Illness.Unwell(world, npc, now)) return false; // #321: doente não sai visitando
+        if (JustUp(world, rules, npc, now)) return false; // #289 (AD-320): quem acabou de levantar não sai visitando (o banho, o café vêm antes)
 
         Household? bestHome = null;
         Npc? bestHost = null;
@@ -109,6 +110,7 @@ public static class Visits
             if (cells * perCellM > rules.MaxDistanceM) continue;
             var host = PlayerHost(world, home, rules) ?? Answerer(world, home);
             if (host is not null && !Fits(world, rules, npc, host, cells, now)) continue;
+            if (host is not null && JustUp(world, rules, host, now)) continue; // #289 (AD-320): ninguém toca a campainha de quem acabou de acordar (a visita das 05:39)
             if (retry is not null ? host is null || home.Id.Value != retry.HomeId : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
             if (Illness.KnownSickAt(world, npc, home, now)) continue; // #321: quem sabe que o vizinho está doente não vai lá
             double chance = SocialInteractions.EvaluateAccept(world, catalog, rules.Want, npc, host, now).Chance;
@@ -132,6 +134,10 @@ public static class Visits
         long back = now + 2 * walk + (host.ControllerId is not null ? rules.RingWaitMin * MinuteMs : rules.AnswerSec * SecondMs) + (rules.StayMin + rules.SlackMin) * MinuteMs;
         return Free(world, visitor, now, back) && Free(world, host, now, back);
     }
+
+    /// <summary>#289 (AD-320): a pessoa está de pé há menos de <c>custom.awakeMin</c> do dado (o acordar do ritmo dela): não visita nem é visitada. Sem o dado ou sem o ritmo, nada muda.</summary>
+    internal static bool JustUp(WorldState world, VisitRules rules, Npc who, long now) =>
+        rules.Custom is { AwakeMin: > 0 } custom && Rhythm.Applies(world, who) && now - Rhythm.AnchorMs(world, who, now) < custom.AwakeMin * MinuteMs;
 
     private static bool Free(WorldState world, Npc who, long now, long untilMs) =>
         !CareerWork.ShiftLeavesBefore(world, who, now, untilMs) && (HomePlan.NextCommitment(world, who, now) is not { } next || next.Leave > untilMs);

@@ -536,7 +536,10 @@ public class Doors325Tests
     {
         var run = Couple(body: false, startHour: 22, seed: 325, edit: root =>
         {
-            var plan = Plan();
+            // #289: a manhã desta semente é a do dado de antes (a campainha da madrugada acordava o Rafael e ele voltava do largo às 12h32, decidindo o almoço na chegada); no mundo de hoje ele dorme
+            // mais, a janela abre 12h25 com ele à toa em casa e a fome posta à mão pelo teste não remarca o despertar: a medida da espera precisa da história em que ele decide na abertura
+            SmallRealisms289Tests.Before(root);
+            var plan = root["DayPlan"]!.DeepClone().AsObject();
             foreach (var h in plan["habits"]!.AsArray()) h!["waitMin"] = waitMin;
             plan.Remove("pastimes"); // #355: sem lazer em casa nesta medida. Com a sessão de TV do #295, o Rafael no sofá só olha o almoço no fim do trecho do programa (12h40), não na abertura da
                                      // janela (12h35), e o fim do banho (12h39) caía antes: a medida deixava de separar a espera do dado. À toa, a janela o acorda na hora, como a história pede.
