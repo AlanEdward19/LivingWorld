@@ -1694,7 +1694,7 @@
     {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
     {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
     {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
-    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
+    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "afterMeal": true, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
     {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
     {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
@@ -1716,13 +1716,18 @@
    "noiseWoke": "{who} acordou com o barulho de {by}: {use}.",
    "noiseWokeAnon": "{who} acordou com um barulho: {use}.",
    "knocked": "{who} bateu na porta: {by} está lá dentro.",
+   "idleLeave": "Esperando a hora de sair ({at})",
+   "idleShift": "Esperando o turno começar ({at})",
+   "idleMeal": "Esperando a refeição",
+   "idleRest": "Descansando um pouco",
+   "idleOut": "Dando um tempo",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",
    "nowhere": "{who} não achou onde pôr {item}: ficou no depósito.",
    "habit": "{who} cuidou de si ({what}): {use}."
   },
   "goals": {
-   "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14, "smallShare": 0.2,
+   "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14, "smallShare": 0.2, "wishGapDays": 7,
    "income": {"foodShare": 1, "fixedKeep": 0.2, "fixedTraits": {"conscientiousness": 0.5, "riskaversion": 0.3, "impulsivity": -0.3}, "fixedPerYear": 0.02},
    "items": [
     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
@@ -1925,7 +1930,7 @@
   "wakeForCritical": true,
   "seek": { "hunger": 45, "thirst": 88, "bladder": 40, "hygiene": 50 },
   "leisure": { "fun": 30, "social": 30 },
-  "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}},
+  "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}, "topUp": true},
   "texts": {
    "hunger": "Você está com muita fome",
    "thirst": "Você está com muita sede",

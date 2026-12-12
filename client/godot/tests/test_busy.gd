@@ -176,6 +176,25 @@ func test_the_prompt_says_queued_when_the_body_is_busy_and_the_target_is_a_piece
 	eq(PlayerHud.hint_line({"text": "Conversar: Helena", "kind": "person"}, true), "Conversar: Helena", "pessoa e porta não entram na fila")
 
 
+func test_a_sleeping_body_gets_no_e_prompt_and_waking_brings_it_back() -> void: # #289: o "E Sair · Porta" com a Marina dormindo na cama
+	var offers := [{"kind": "nature", "id": 4294967299, "label": "Árvore", "verbs": ["gather"], "x": 40, "y": 0,
+		"resources": [{"resourceId": 3, "quantity": 2, "price": 0}], "fx": 40.328, "fy": 0.68}]
+	check(PlayerHud.sleeping({"currentAction": 1}), "a ficha com a ação Sleep: dorme")
+	check(not PlayerHud.sleeping({"currentAction": 5}) and not PlayerHud.sleeping({}), "à toa ou sem ação: acordado")
+	var made: Array = await _hud()
+	var hud = made[0]
+	hud.set_reach_hint(offers)
+	check(String(hud.frame.prompt.text) != "", "controle: acordado, o E oferece o alvo")
+	hud.body_asleep = true
+	hud.set_reach_hint(offers)
+	eq(String(hud.frame.prompt.text), "", "dormindo, nada de E")
+	eq(String(hud.reach_hint.text), "", "nem a dica")
+	hud.body_asleep = false
+	hud.set_reach_hint(offers)
+	check(String(hud.frame.prompt.text) != "", "acordou: a dica volta")
+	_free(made)
+
+
 func test_the_gather_offer_reads_cut_wood_at_the_tree_and_aims_the_ring_at_the_trunk() -> void:
 	var offers := [{"kind": "nature", "id": 4294967299, "label": "Árvore", "verbs": ["gather"], "x": 40, "y": 0,
 		"resources": [{"resourceId": 3, "quantity": 2, "price": 0}], "fx": 40.328, "fy": 0.68}]

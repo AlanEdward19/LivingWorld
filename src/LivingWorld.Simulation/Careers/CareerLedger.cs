@@ -487,6 +487,15 @@ public sealed class CareerLedger
         return false;
     }
 
+    /// <summary>#289 (AD-321): o dia da última compra do plano da casa (nulo sem nenhuma).</summary>
+    public long? LastGoalDay(long household)
+    {
+        if (GoalsBought is not { } list) return null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Household == household) return list[i].Day;
+        return null;
+    }
+
     public void MarkGoalBought(long household, long day)
     {
         var list = GoalsBought ??= [];
