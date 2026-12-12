@@ -383,11 +383,12 @@ public static class Visits
         }
     }
 
-    /// <summary>#280: o morador que o motor conduz interrompe o que fazia (a conversa, o uso do móvel) para receber o visitante: sem isso a conversa começada não deixava a de visita começar.</summary>
+    /// <summary>#280: o morador que o motor conduz interrompe o que fazia (a conversa, o uso do móvel) para receber o visitante: sem isso a conversa começada não deixava a de visita começar.
+    /// #407: o prato servido fica na mesa (<see cref="ObjectUsage.Pause"/>): ela abre a porta, conversa e volta a ele com o que sobrou, em vez de jantar de novo mais tarde.</summary>
     private static void Excuse(WorldState world, TickContext ctx, Npc host)
     {
         if (SocialInteractions.Active(host)) SocialInteractions.Stop(world, ctx, host);
-        else if (host.BodyTask is { Action: ObjectUsage.Action }) ObjectUsage.Stop(world, ctx, host);
+        else if (host.BodyTask is { Action: ObjectUsage.Action }) ObjectUsage.Pause(world, ctx, host);
     }
 
     /// <summary>A porta se abre: efeitos de ser recebido (e da primeira impressão, se os dois não se conheciam), o visitante entra e fica o tempo do dado, conversando com quem o recebeu.</summary>
