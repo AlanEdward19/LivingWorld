@@ -114,6 +114,7 @@ internal static class Rhythm
         if (world.Careers?.RhythmOf(npc.Id.Value) is { BedKnown: true } pr && b.HabitPts > 0) line += b.HabitPts * Ramp(world, ms, pr.BedMin / 60.0, b.HabitRampMin);
         if (b.CustomPts > 0) line += b.CustomPts * Ramp(world, ms, b.Custom.Hour, b.Custom.SpanMin);
         if (b.AwakePts > 0 && npc.CurrentAction != ActionType.Sleep) line += b.AwakePts * Math.Clamp(((ms - AnchorMs(world, npc, ms)) / 60_000.0 - b.AwakeFromMin) / b.AwakeRampMin, 0, 1);
+        if (b.MissedNightPts > 0 && npc.CurrentAction != ActionType.Sleep && MissedNight(world, npc, ms, r)) line += b.MissedNightPts;
         if (HomePlan.NextCommitment(world, npc, ms) is { } next)
         {
             double hoursLeft = (next.Leave - Min(b.PrepMin) - ms) / (double)WorldMillis.PerHour;
@@ -122,6 +123,21 @@ internal static class Rhythm
         }
 
         return line;
+    }
+
+    /// <summary>#387: a pessoa passou acordada pelo vale do próprio relógio do corpo (<c>missedNightBeforeWakeMin</c> antes do acordar esperado dela) e já estava de pé havia <c>missedNightAwakeMin</c> nesse vale: perdeu a noite
+    /// (o turno da noite, a madrugada em claro). Vale até ela dormir de verdade (o acordar do livro, <see cref="AnchorMs"/>, ignora o cochilo). Quem só madrugou (acordou pouco antes do vale) ou deitou antes dele não perdeu a noite.</summary>
+    public static bool MissedNight(WorldState world, Npc npc, long ms, PlanRhythm r)
+    {
+        var b = r.Bed;
+        long anchor = AnchorMs(world, npc, ms), day = ms / DayMs(world);
+        for (long d = day; d >= day - 1; d--)
+        {
+            long nadir = ExpectedWakeMs(world, npc, r, d) - Min(b.MissedNightBeforeWakeMin);
+            if (nadir <= ms && nadir > anchor) return nadir - anchor >= Min(b.MissedNightAwakeMin);
+        }
+
+        return false;
     }
 
     /// <summary>A pessoa vai (ou continua) para a cama em <paramref name="ms"/>: o sono está abaixo da linha de agora e não está cheio. O estado manda; nenhum relógio.</summary>
@@ -141,7 +157,7 @@ internal static class Rhythm
         var b = r.Bed;
         double rate = npc.SleepNeed.DecayRatePerHour;
         if (rate <= 0) return long.MaxValue;
-        double ceiling = Math.Min(b.NeverAbove, b.Line + b.DarkPts + Math.Abs(b.ChronoPts) + b.SpousePts + b.HabitPts + b.CustomPts + b.AwakePts);
+        double ceiling = Math.Min(b.NeverAbove, b.Line + b.DarkPts + Math.Abs(b.ChronoPts) + b.SpousePts + b.HabitPts + b.CustomPts + b.AwakePts + b.MissedNightPts);
         long next = sleep >= ceiling ? nowMs + Math.Max(1L, (long)Math.Ceiling((sleep - ceiling) / rate * WorldMillis.PerHour)) : nowMs + Min(pollMin);
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } commit)
         {

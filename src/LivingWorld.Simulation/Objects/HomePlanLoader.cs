@@ -299,7 +299,8 @@ public static class HomePlanLoader
         double habit = Get(b, "habitPts", 0, 100, 0, out var g5), ramp = Get(b, "habitRampMin", 1, 720, 90, out var g6), customPts = Get(b, "customPts", 0, 100, 0, out var g7), margin = Get(b, "needMarginMin", 0, 600, 30, out var g8);
         double prep = Get(b, "prepMin", 0, 600, 0, out var g9), never = Get(b, "neverAbove", 1, 100, 90, out var g10);
         double awakePts = Get(b, "awakePts", 0, 100, 0, out var g11), awakeFrom = Get(b, "awakeFromMin", 0, 2880, 900, out var g12), awakeRamp = Get(b, "awakeRampMin", 1, 1440, 240, out var g13);
-        foreach (var f in new[] { g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13 }) if (f is not null) return RhythmFail(f);
+        double missedPts = Get(b, "missedNightPts", 0, 100, 0, out var g14), missedBefore = Get(b, "missedNightBeforeWakeMin", 0, 720, 120, out var g15), missedAwake = Get(b, "missedNightAwakeMin", 0, 1440, 180, out var g16); // #387
+        foreach (var f in new[] { g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15, g16 }) if (f is not null) return RhythmFail(f);
         var cb = b["custom"] as JsonObject ?? new JsonObject();
         double cHour = Get(cb, "hour", 0, 24, 22, out var h1), cSpan = Get(cb, "spanMin", 1, 720, 120, out var h2);
         if (h1 is not null || h2 is not null) return RhythmFail(h1 ?? h2!);
@@ -373,7 +374,7 @@ public static class HomePlanLoader
         else if (r["doors"] is not null) return RhythmFail($"{at}.doors: precisa ser um objeto");
 
         return Result<PlanRhythm>.Ok(new PlanRhythm(traits, spread, draw, afterSunrise, fallback, share, maxLearn, cycle,
-            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp), new PlanNoise(uses, perM, wall, thr, deepDb, deepH, tiredDb, sens, rangeDb, social, events, continuous, (int)bands, footsteps), (int)review, minSleep, tripReturn, startWake, doors));
+            new PlanBed(line, dark, chronoPts, spouse, habit, (int)ramp, customPts, new PlanCustom(cHour, (int)cSpan), (int)margin, (int)prep, never, awakePts, (int)awakeFrom, (int)awakeRamp, missedPts, (int)missedBefore, (int)missedAwake), new PlanNoise(uses, perM, wall, thr, deepDb, deepH, tiredDb, sens, rangeDb, social, events, continuous, (int)bands, footsteps), (int)review, minSleep, tripReturn, startWake, doors));
     }
 
     /// <summary>#325: o bloco <c>DayPlan.rhythm.doors</c> (a porta como estado: de partida, quem fecha e por quê); cada campo com o caminho no erro.</summary>

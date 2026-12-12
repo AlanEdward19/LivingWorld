@@ -153,9 +153,12 @@ public sealed record PlanFootsteps(double Db, double NightDb, double HurryDb, do
 
 /// <summary>Quando deitar (#281): a pessoa vai à cama quando o sono cai abaixo da <c>Line</c> de agora: a base mais <c>DarkPts</c> no escuro (luz do motor), o cronotipo (<c>ChronoPts</c> por <c>ChronoSpreadMin</c> de adianto), <c>SpousePts</c> se o cônjuge em casa já dorme,
 /// <c>HabitPts</c> perto da hora que ela costuma deitar (aprendida; rampa de <c>HabitRampMin</c>), <c>CustomPts</c> do costume (<see cref="PlanCustom"/>: pressão suave, nunca portão), e a linha vira 100 se, deitando agora, não descansaria antes de sair para o compromisso
-/// (<c>NeedMarginMin</c> de folga, mais <c>PrepMin</c>). Não deita com o sono acima de <c>NeverAbove</c>. <c>AwakePts</c>: o cansaço de ficar de pé, que cresce em rampa de <c>AwakeRampMin</c> depois de <c>AwakeFromMin</c> minutos desde o acordar real (quem passa a noite em pé acaba na cama mesmo sem sono medido).</summary>
+/// (<c>NeedMarginMin</c> de folga, mais <c>PrepMin</c>). Não deita com o sono acima de <c>NeverAbove</c>. <c>AwakePts</c>: o cansaço de ficar de pé, que cresce em rampa de <c>AwakeRampMin</c> depois de <c>AwakeFromMin</c> minutos desde o acordar real (quem passa a noite em pé acaba na cama mesmo sem sono medido).
+/// <c>MissedNightPts</c> (#387): a noite perdida. Quem passou acordado pelo vale do próprio relógio do corpo (<c>MissedNightBeforeWakeMin</c> antes do acordar esperado dela, o cronotipo e o hábito dentro), já de pé há <c>MissedNightAwakeMin</c>
+/// ou mais nesse vale (o turno da noite, a madrugada em claro; não quem só madrugou), soma a pressão até dormir de verdade: o sono do dia depois da noite em claro.</summary>
 public sealed record PlanBed(
-    double Line, double DarkPts, double ChronoPts, double SpousePts, double HabitPts, int HabitRampMin, double CustomPts, PlanCustom Custom, int NeedMarginMin, int PrepMin, double NeverAbove, double AwakePts = 0, int AwakeFromMin = 900, int AwakeRampMin = 240);
+    double Line, double DarkPts, double ChronoPts, double SpousePts, double HabitPts, int HabitRampMin, double CustomPts, PlanCustom Custom, int NeedMarginMin, int PrepMin, double NeverAbove, double AwakePts = 0, int AwakeFromMin = 900, int AwakeRampMin = 240,
+    double MissedNightPts = 0, int MissedNightBeforeWakeMin = 120, int MissedNightAwakeMin = 180);
 
 /// <summary>Costume social como pressão suave (#281): <c>Hour</c> é a hora do dia que o costume prefere; o efeito cresce em rampa de <c>SpanMin</c> minutos até ela e fica nela. Nunca é um portão: é um peso que soma ao que o corpo já diz.</summary>
 public sealed record PlanCustom(double Hour, int SpanMin);
