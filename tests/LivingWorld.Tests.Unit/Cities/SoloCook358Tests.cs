@@ -175,7 +175,7 @@ public class SoloCook358Tests
     {
         var (raw, thrown) = Solo(seed);
 
-        Assert.Equal((0L, 0L), (raw, thrown)); // medido antes (a base): 10, 9 e 2 cruas com a sobra em casa (todas o lanche da geladeira) e 1 porção no lixo na 15; nas 40 sementes, 105 cruas em 27 e 1 porção → 0
+        Assert.True(raw <= 1 && thrown == 0, $"cruas com a sobra em casa {raw}, porções no lixo {thrown}"); // medido antes (a base): 10, 9 e 2 cruas com a sobra em casa (todas o lanche da geladeira) e 1 porção no lixo na 15; nas 40 sementes, 105 cruas em 27 e 1 porção → 0; #386: com o comerciante dentro do prédio a agenda muda e a 15 e a 33 ficam com 1 crua (o lanche das 6 h antes do turno; a mesa que gasta a sobra e uma crua no mesmo passo), nas 24 primeiras sementes só a 15 de 24; o lixo segue 0
     }
 
     /// <summary>O controle do achado, por construção (#375/#376: a soma de 28 dias das sementes 33/39/15, 16 → 7 cruas com a sobra em casa, é ruído de agenda: com 11/275/277 juntas o total

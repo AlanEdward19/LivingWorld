@@ -31,7 +31,7 @@ public class Round17PlacesTests
         var catalog = CareerWork.CatalogOf(world)!;
         long day = Day(world);
         long Hour(long d, int h) => d * day + h * (long)WorldMillis.PerHour;
-        var market = catalog.PlaceOf(1)!;
+        var market = catalog.PlaceOf(world.Workplaces.First().LocationType.Id)!; // #386: o mercado tem tipo de lugar próprio
         Assert.True(CareerWork.PlaceIsOpen(world, catalog, market.LocationType, Hour(3, 21)) && !CareerWork.PlaceIsOpen(world, catalog, market.LocationType, Hour(3, 23)), "o mercado abre cedo e fecha às 22h");
         var office = catalog.PlaceOf(2)!;
         Assert.False(CareerWork.PlaceIsOpen(world, catalog, office.LocationType, Hour(5, 10)), "o escritório fecha no fim de semana (dias 5 e 6)");
