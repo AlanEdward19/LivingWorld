@@ -29,7 +29,19 @@ public sealed partial class WorldState
     /// <summary>Restaura do snapshot; livro vazio volta a nulo.</summary>
     internal void RestoreCareers(CareerLedger? ledger)
     {
-        Careers = ledger is { Jobs.Count: > 0 } or { Bills.Count: > 0 } or { Notices.Count: > 0 } or { Searches.Count: > 0 } or { FreeWillSet.Count: > 0 } or { Visits.Count: > 0 } or { VisitIntents.Count: > 0 } or { HabitsDone.Count: > 0 } or { Rhythms.Count: > 0 } or { GoalsBought.Count: > 0 } or { GoalSavings.Count: > 0 } or { HomeMarks.Count: > 0 } or { PlainPaids.Count: > 0 } or { OutingsSeen.Count: > 0 } ? ledger : null;
+        Careers = HasEntries(ledger) ? ledger : null;
         CanonicalHashCache.MarkPropertyDirty(nameof(Careers));
     }
+
+    /// <summary>#398: o livro que esvaziou (a última lembrança de lugar vazio esquecida, na vila de código sem emprego no livro) volta a nulo, como o snapshot o restaura; senão o
+    /// mundo vivo e o reidratado teriam hashes diferentes.</summary>
+    internal void TrimCareers()
+    {
+        if (Careers is null || HasEntries(Careers)) return;
+        Careers = null;
+        CanonicalHashCache.MarkPropertyDirty(nameof(Careers));
+    }
+
+    private static bool HasEntries(CareerLedger? ledger) =>
+        ledger is { Jobs.Count: > 0 } or { Bills.Count: > 0 } or { Notices.Count: > 0 } or { Searches.Count: > 0 } or { FreeWillSet.Count: > 0 } or { Visits.Count: > 0 } or { VisitIntents.Count: > 0 } or { HabitsDone.Count: > 0 } or { Rhythms.Count: > 0 } or { GoalsBought.Count: > 0 } or { GoalSavings.Count: > 0 } or { HomeMarks.Count: > 0 } or { PlainPaids.Count: > 0 } or { OutingsSeen.Count: > 0 };
 }

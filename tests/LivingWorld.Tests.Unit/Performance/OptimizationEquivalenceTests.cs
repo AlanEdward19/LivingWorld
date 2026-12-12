@@ -38,9 +38,10 @@ public class OptimizationEquivalenceTests
     // #253/#282 (AD-291, AD-293): regravados de propósito: os postos da lavoura em campos de uma turma (Npc.Interior) e o ritmo sem `WeekDays` no snapshot (a semana é do calendário)
     // #371 (AD-308): regravados de propósito: quem está num prédio (o posto, a casa) não dá o passo à toa para fora dele, e o corpo do jogador que devolveu a escolha ao motor fica no posto depois do turno como o NPC;
     // vila 90 d: vivos e mortes iguais, fome média 75,0 → 74,9 e 74,4 → 74,8, parte de cada ação a até 1,3 ponto (trabalho 23,7 → 24,1% e 20,2 → 21,5%: ninguém mais é solto do posto pelo passo da lida)
-    [InlineData(1UL, "82ba849e448361265ab2f09a8fe0e935ee0558ba89dd1b55726ce0e226ff486b", "76a6bbd05741206d6ada26704880ac9b14d48bd25b3451e5a92688ff27f87821")]
+    // #398 (AD-319): regravados de propósito: a ida atrás de companhia vai pelo que a pessoa sabe (a casa do conhecido e o largo pelo costume lembrado) e quem chega sem ninguém ao alcance desiste e volta
+    [InlineData(1UL, "4644dfcc13511bd388ed8215820d28eef8333405eb101aec96980fff4dc9cf50", "cf4686462ec936d8062abf7558eccc4845a4851f8796870a4dcbb21ae670b32a")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "a21d45469bc7d2cd8257c712d7fdbe24bf45a35a00bcead9625096c260ed8654", "3d62b44fcf00d59b85b800b14ac5f248810605069a8bd5668ca4e5f8790c7bd5")]
+    [InlineData(2UL, "4df1c5961655d4b729e9a2cce352e94c31b9bc5639770e9bb3f4f4d7844d89a7", "061e2d8c6b644b6bb44f6d81d0c6973aa17dc40e346c54f8fbdb8a4c38dcee2a")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {

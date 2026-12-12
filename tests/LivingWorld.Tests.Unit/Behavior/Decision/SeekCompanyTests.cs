@@ -14,10 +14,12 @@ public class SeekCompanyTests
 {
     private static readonly Personality Neutral = Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!;
 
-    private static WorldState World(bool seek = true)
+    private static WorldState World(bool seek = true, bool sight = true)
     {
         var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = ScenarioRunner.DefaultNeedsRules.Psyche with { SeekCompany = seek } };
-        return ScenarioRunner.Create(1, initialPopulation: 0, needsRules: needs).World;
+        // #398: sem a saída pelo que se sabe (StreetRules.SightOuting), a ida lê a verdade do largo, como a AD-186 nasceu
+        var layout = sight ? null : LivingWorld.Domain.Cities.CityLayoutRules.Default with { Streets = LivingWorld.Domain.Cities.CityLayoutRules.Default.Streets with { SightOuting = null } };
+        return ScenarioRunner.Create(1, initialPopulation: 0, needsRules: needs, cityLayout: layout).World;
     }
 
     private static Npc Person(WorldState world, long id, CellCoord at)
@@ -77,10 +79,13 @@ public class SeekCompanyTests
     [Fact]
     public void Knowing_no_one_she_goes_to_the_square_when_people_are_there_and_without_the_rule_she_talks_alone()
     {
-        var world = World();
+        var world = World(sight: false);
         var city = world.ActiveCities().First().Location;
         var lonely = Person(world, 1, new CellCoord(city.X + 6, city.Y));
-        Assert.Null(BehaviorDecisionSystem.CompanyDestinationOf(world, lonely)); // a praça vazia não chama ninguém
+        Assert.Null(BehaviorDecisionSystem.CompanyDestinationOf(world, lonely)); // pela verdade (sem #398), a praça vazia não chama ninguém
+        var habit = World();
+        var habitCity = habit.ActiveCities().First().Location;
+        Assert.Equal(habitCity, BehaviorDecisionSystem.CompanyDestinationOf(habit, Person(habit, 1, new CellCoord(habitCity.X + 6, habitCity.Y)))); // #398: de casa ela não vê o largo; vai pelo costume
         var busy = World();
         var busyCity = busy.ActiveCities().First().Location;
         var lonelyToo = Person(busy, 1, new CellCoord(busyCity.X + 6, busyCity.Y));

@@ -34,6 +34,14 @@ no mesmo prédio) por `aloneGiveUpMin` minutos, desiste e volta para casa. **De 
 àquela hora (`emptyHourSpan` para cada lado, por `emptyMemoryHours`) pesa `emptyFactor` na escolha; ver gente lá apaga a lembrança
 (`CareerLedger.OutingsSeen`). A ida atrás de companhia (AD-186) usa a mesma crença no lugar da verdade do largo. Sem o bloco, nada muda.
 
+**Na vila de código (#398, AD-319)**, sem catálogo `Social`, valem os mesmos números em `StreetRules.SightOuting` (o bloco do catálogo manda
+quando existe). Lá a casa de quem a pessoa gosta também é um lugar de ver gente: a ida atrás de companhia vai à casa do conhecido pelo
+costume (não vai se lembra a casa vazia a essa hora), sem saber se ele está lá, e ao largo pela mesma crença; chegando sem ninguém ao
+alcance, desiste e volta. "Alguém por perto" em casa é o alcance da conversa. Quem espera sem ninguém acorda na hora da desistência
+(`SocialOuting.GiveUpDueMs` no `NpcWakeScheduler`): no passo de hora cheia a conversa de 3 h começada sozinha só acabava no fim da ação.
+Quem desistiu volta para casa mesmo na hora do turno. O livro de carreiras que só guardava lembranças e esvaziou volta a nulo
+(`WorldState.TrimCareers`, como o snapshot o restaura). `LW_AD192=nosight` volta à verdade, para o pareado.
+
 ## Dentro de casa (item 4)
 `BuildingOccupancySystem.Place` recebe a posição do morador entre os da casa (`SleeperRank`, por id): o r-ésimo fica com a r-ésima
 **cama** (`HomeFurniture.BedSpots`), passadas as camas, com o piso livre (fora da mobília, da porta e da escada); antes o hash dava a
