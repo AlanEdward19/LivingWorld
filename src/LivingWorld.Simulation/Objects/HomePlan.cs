@@ -518,7 +518,7 @@ public static class HomePlan
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
             if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
-            if (item.AfterMeal && MealAtHand(world, npc, nowMs)) continue; // #289 (AD-321): com a refeição da casa para começar (a comida no fogão, o cônjuge chegando à mesa) a louça espera o fim dela: lava-se uma vez, depois de comer
+            if (item.AfterMeal && (MealAtHand(world, npc, nowMs) || item.ReadyWithinMin > 0 && FoodSpoilage.ReadySince(world, npc, nowMs - item.ReadyWithinMin * 60_000L))) continue; // #397: e com a comida pronta feita há pouco (`readyWithinMin`) à espera da mesa; #289 (AD-321): com a refeição da casa para começar (a comida no fogão, o cônjuge chegando à mesa) a louça espera o fim dela: lava-se uma vez, depois de comer
             if (item.Taste is { } taste) weight += Taste(world, npc, taste); // #297: o caráter, a aspiração e a prática pesam o gosto (nunca portão)
             if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar
             else if (settled == item.Id) weight += pt.SettleWeight; // o programa acabou: mais um episódio pesa mais que pular para outro lazer
@@ -873,6 +873,7 @@ public static class HomePlan
             "stock" => int.TryParse(c.Id, out var resource) && npc.Household is { } hid && world.FindHousehold(hid) is { } household && FoodSpoilage.UsableStock(world, household, resource, nowMs) is var units
                 && (c.Max is null || units <= c.Max) && (c.Min is null || units >= c.Min), // #297: o que a casa tem de bom do recurso (cozinhar com capricho pede a comida crua e a falta da pronta)
             "outerDue" => Wardrobe.OuterDue(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #359: o agasalho sujo de vez no cesto, com a lavagem cabendo antes de o dono precisar
+            "needed" => Wardrobe.Needed(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #389: a peça de que alguém da casa precisa está no cesto (o único agasalho no frio, a roupa do turno), com a lavagem cabendo
             _ => false,
         };
     }

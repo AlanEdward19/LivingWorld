@@ -75,5 +75,7 @@ Medida (14 d, sementes 275/11/280/277/279/5/99/123, base a main com a #371 → a
 à espera do turno no frio sem agasalho 2 → 0; frio no corpo no posto igual (0, e 12 na 99: com agasalho, frio demais).
 `DressToGoOut375Tests` guarda a medida com controle (sem `indoors`: 3/27/61 passos nas sementes 277/5/99).
 
+Continua em [clothes-bed-and-exits.md](clothes-bed-and-exits.md): o pijama do cesto, o frio do destino, a peça que falta.
+
 Cliente: `outfit.outer` desenha uma casca de casaco sobre o tronco (até o meio da coxa, mangas longas de perto) na cor
 do dado, com a mesma sujeira e o mesmo desbote da roupa de baixo; a ficha diz "agasalho por cima".

@@ -95,6 +95,10 @@ public sealed partial class BehaviorDecisionSystem
         int index = Math.Min((int)(draw * candidates.Length), candidates.Length - 1);
         // AD-157b: com a despensa em casa, o passeio fica ao alcance dela (quem passeia não sai sem comida para longe)
         if (LivingWorld.Simulation.Invention.PersonalCarry.StrollStep(world, npc, action, candidates, index) is not { } step) return;
+        // #388: o passo à toa que cruza a porta de casa para a rua (a soleira, o quintal da frente) também é sair: no frio, o agasalho por cima, como em toda saída
+        if (npc.Wardrobe is not null && LeavesHome(world, npc, step) && !LeavesHome(world, npc, npc.CurrentLocation))
+            LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, world.CurrentDate.TotalMilliseconds, to: step);
+        if (npc.Wardrobe is not null && LivingWorld.Simulation.Objects.Wardrobe.StaysInFromCold(world, npc, npc.CurrentLocation, step)) return; // #388: sem agasalho, fica no abrigo
         MoveTracked(npc, step, tick, occupancy);
     }
 }

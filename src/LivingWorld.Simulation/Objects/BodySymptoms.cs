@@ -115,7 +115,7 @@ public static class BodySymptoms
     public static ActionType Constrain(WorldState world, Npc npc, ActionType candidate, long ms)
     {
         if (npc.ExtraNeeds is null || RulesOf(world) is null) return candidate;
-        if (candidate == ActionType.Eat) return Refusing(world, npc, "hunger", ms) is null ? candidate : ActionType.Idle;
+        if (candidate == ActionType.Eat) return Refusing(world, npc, "hunger", ms) is null ? candidate : WantsRest(world, npc, ms) ? ActionType.Sleep : ActionType.Idle; // #397: quem recusa a comida e o corpo pede cama deita (ficava de pé à toa a noite inteira, com a fome urgente pedindo a refeição que a náusea recusa)
         return candidate != ActionType.Sleep && WantsRest(world, npc, ms) ? ActionType.Sleep : candidate;
     }
 

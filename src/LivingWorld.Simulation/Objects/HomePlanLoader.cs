@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Objects;
 /// recusam o cenário com a mensagem (nada some em silêncio nem estoura). O móvel citado é conferido por <see cref="CheckItems"/> quando o catálogo de compra já está lido.</summary>
 public static partial class HomePlanLoader
 {
-    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "stock"];
+    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "needed", "stock"];
     private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked", "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut"];
     private const string Root = "DayPlan";
 
@@ -241,6 +241,8 @@ public static partial class HomePlanLoader
                 if (g["afterSession"] is not null && (g["afterSession"] is not JsonValue asv || !asv.TryGetValue(out afterSession))) return Fail($"{at}.afterSession: verdadeiro ou falso");
                 bool afterMeal = false;
                 if (g["afterMeal"] is not null && (g["afterMeal"] is not JsonValue amv || !amv.TryGetValue(out afterMeal))) return Fail($"{at}.afterMeal: verdadeiro ou falso");
+                double readyWithin = 0; // #397: a comida pronta há menos que isto segura o afazer depois da refeição
+                if (g["readyWithinMin"] is not null && (!afterMeal || !Number(g["readyWithinMin"], out readyWithin) || readyWithin is < 0 or > 600)) return Fail($"{at}.readyWithinMin: de 0 a 600 minutos (só com afterMeal)");
                 string? invite = null; // #300: a atividade a dois para a qual a pessoa chama o cônjuge antes de começar sozinha
                 if (g["invite"] is not null && (kind != "use" || !Text(g["invite"], out invite) || invite!.Length == 0)) return Fail($"{at}.invite: id da interação conjunta do catálogo social (só no passatempo de uso)");
                 PlanLonely? lonely = null; // #357: sem companhia em casa e com a necessidade abaixo da linha, a visita pesa mais e a escolha do plano decide
@@ -255,7 +257,7 @@ public static partial class HomePlanLoader
                 PlanOuting? outing = null;
                 if (kind == "outing" && !ParseOuting(g["outing"], $"{at}.outing", knownNeed, out outing, out var oe)) return Fail(oe!);
                 if (kind != "outing" && g["outing"] is not null) return Fail($"{at}.outing: só no passatempo outing");
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely, afterMeal, taste, outing));
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely, afterMeal, (int)readyWithin, taste, outing));
             }
 
             double sessionWeight = 0;
@@ -491,6 +493,7 @@ public static partial class HomePlanLoader
             else if (kind == "laundry" && cmax is null && cmin is null) error = $"{cat}: laundry pede max ou min (peças de roupa suja da casa)";
             else if (kind == "outerDue" && cmax is null && cmin is null) error = $"{cat}: outerDue pede max ou min (agasalhos sujos para lavar, com a lavagem cabendo)";
             else if (kind == "stock" && (!int.TryParse(cid, out var stockId) || stockId <= 0 || cmax is null && cmin is null)) error = $"{cat}: stock pede id de recurso (número) e max ou min (unidades boas na casa)";
+            else if (kind == "needed" && cmax is null && cmin is null) error = $"{cat}: needed pede max ou min (peças de que alguém da casa precisa na roupa suja, com a lavagem cabendo)"; // #389
             else if (kind == "trait" && (!HomeLifeLoader.Traits.Contains(cid) || cbelow is null && cabove is null)) error = $"{cat}: trait pede id de traço ({string.Join("|", HomeLifeLoader.Traits)}) e below ou above";
             if (error is not null) return null;
             clauses.Add(new PlanClause(kind, cid, cbelow, cabove, cmax, cmin));

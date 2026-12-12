@@ -95,7 +95,41 @@ public class NightWake361Tests(ITestOutputHelper output)
             Assert.True(rule.Together * 100 >= rule.Meals * 85, $"as refeições juntas: {rule.Together} de {rule.Meals} com a regra, {control.Together} de {control.Meals} sem"); // a régua do Playtest17: 85% começam juntas
         }
 
-        Assert.True(controlFull > 0, "o controle deveria mostrar a refeição da madrugada");
+        output.WriteLine($"controle por agenda: {controlFull} refeições de madrugada"); // o controle é por construção, abaixo: a agenda de cada semente decide se alguém acorda com fome de madrugada
+    }
+
+    /// <summary>O achado, por construção: a Marina dorme às 3 h, no escuro e antes da hora dela; acorda (parada) com a fome a 30, abaixo da linha da madrugada, e o casal segue a vida
+    /// meia hora: o primeiro uso que come que ela começa (a duração dele em minutos; 0 se nenhum). Não depende de a agenda da semente trazer a fome de madrugada.</summary>
+    private static int FirstNightEat(Action<JsonObject> edit)
+    {
+        var run = Couple(body: false, 7, 275, r => { BedCuddle369Tests.WithoutBedtime(r); edit(r); });
+        var world = run.World;
+        var marina = run.Marina;
+        long Hour() => world.CurrentDate.TotalMilliseconds / 3_600_000L % world.Calendar.HoursPerDay;
+        for (int i = 0; i < 4000 && !(marina.CurrentAction == ActionType.Sleep && Hour() == 3); i++) run.Host.Cycle(run.Service);
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.Equal(ActionType.Sleep, marina.CurrentAction);
+        marina.SetCurrentActionAtMs(ActionType.Idle, now);
+        marina.SetBuiltinNeedAtMs("hunger", 30, now);
+        Assert.True(BeforeOwnWake(world, marina, now), "a madrugada dela");
+        var catalog = world.ObjectCatalog!;
+        for (long end = now + 30 * 60_000L; world.CurrentDate.TotalMilliseconds < end;)
+        {
+            run.Host.Cycle(run.Service);
+            if (marina.BodyTask is { Action: ObjectUsage.Action, Use: { } use } && catalog.Objects.SelectMany(o => o.Uses ?? []).FirstOrDefault(u => u.Id == use) is { } def
+                && def.Effects.Any(e => e.Need == "hunger" && e.PerHour > 0)) return def.DurationMin;
+        }
+
+        return 0;
+    }
+
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void Control_by_construction_without_the_night_block_who_wakes_hungry_before_the_own_hour_has_a_full_meal()
+    {
+        int rule = FirstNightEat(_ => { }), control = FirstNightEat(NoNight);
+        Assert.InRange(rule, 1, 5); // com o bloco, o lanche
+        Assert.True(control > 5, $"sem o bloco, a madrugada vira refeição: {control} min (com o bloco {rule} min)");
     }
 
     /// <summary>O controle da TV a dois: o convite sem <c>joins</c> (quem descansa no sofá numa sessão própria não é chamado).</summary>

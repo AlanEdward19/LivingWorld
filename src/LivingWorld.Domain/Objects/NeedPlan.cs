@@ -76,12 +76,14 @@ public sealed record PlanPastime(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanLonely? Lonely = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterMeal = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ReadyWithinMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanTaste? Taste = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanOuting? Outing = null)
 {
     /// <summary>#295: o passatempo é uma sessão (o programa inteiro, não 13 minutos até a diversão encher): quem o escolhe fica nele um tempo sorteado entre
     /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.
-    /// #289 (AD-321): <see cref="AfterMeal"/>: o afazer espera a refeição da casa que está para começar (a comida no fogão, o cônjuge chegando à mesa): a louça se lava depois de comer, uma vez.</summary>
+    /// #289 (AD-321): <see cref="AfterMeal"/>: o afazer espera a refeição da casa que está para começar (a comida no fogão, o cônjuge chegando à mesa): a louça se lava depois de comer, uma vez.
+    /// #397: <see cref="ReadyWithinMin"/>: e a comida pronta (o alimento <c>ready</c> da despensa) feita em casa há menos que isso, à espera de quem vai comer, também segura o afazer; 0 desliga.</summary>
     public bool HasSession => SessionMaxMin > 0;
 
     // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.

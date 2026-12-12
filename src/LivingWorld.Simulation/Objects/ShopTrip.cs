@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
@@ -26,14 +27,14 @@ internal static class ShopTrip
 
     /// <summary>A ida cabe agora? Devolve a chegada e a volta, ou nulo. <paramref name="ordered"/>: a ordem do jogador (o corpo conduzido vai mesmo com sono, na hora que ele quis; a loja aberta e o
     /// turno continuam valendo).</summary>
-    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false) =>
-        Plan(world, npc, WalkMs(world, npc, store, walkMin), stayMin, slackMin, nowMs, store.LocationType.Id, ordered);
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false, bool hungry = false, bool noMeal = false) =>
+        Plan(world, npc, WalkMs(world, npc, store, walkMin), stayMin, slackMin, nowMs, store.LocationType.Id, ordered, hungry, noMeal);
 
     /// <summary>#297: a mesma conta com a ida já medida (<paramref name="goMs"/>) e o tipo de lugar cujo horário vale na chegada (0: nenhum, a caminhada pelo bairro).</summary>
-    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, long goMs, int stayMin, int slackMin, long nowMs, int locationType, bool ordered = false)
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, long goMs, int stayMin, int slackMin, long nowMs, int locationType, bool ordered = false, bool hungry = false, bool noMeal = false)
     {
-        if (!ordered && (npc.CurrentAction == ActionType.Sleep || Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null;
-        if (CareerWork.CatalogOf(world) is not { } careers || !ordered && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja
+        if (!ordered && (npc.CurrentAction == ActionType.Sleep || !hungry && (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null; // #404: com fome e a despensa vazia (`hungry`) a cama espera a compra
+        if (CareerWork.CatalogOf(world) is not { } careers || !ordered && !noMeal && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja; #404: sem o que comer em casa (`noMeal`) não há refeição a esperar
         long at = nowMs + goMs, back = at + stayMin * MinuteMs + goMs;
         if (locationType > 0 && !CareerWork.PlaceIsOpen(world, careers, locationType, at) || CareerWork.ShiftLeavesBefore(world, npc, nowMs, back + slackMin * MinuteMs)) return null;
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave <= back + slackMin * MinuteMs) return null; // o turno no próprio bairro (o comerciante, o marceneiro) e o sem carreira também
@@ -41,9 +42,9 @@ internal static class ShopTrip
     }
 
     /// <summary>Sai pela porta da frente para fora do mapa e marca os dois eventos (<c>id|at|<paramref name="arrive"/></c> e <c>id|back|<paramref name="back"/></c>) no sistema do corpo.</summary>
-    public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs)
+    public static void Leave(WorldState world, TickContext ctx, Npc npc, (long AtMs, long BackMs) plan, string arrive, string back, long nowMs, CellCoord? to = null)
     {
-        Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true); // #361: no frio, o agasalho por cima
+        Wardrobe.Door(world, npc, nowMs, plan.BackMs, offMap: true, to: to); // #361: no frio, o agasalho por cima; #388: o frio do lugar da loja também conta
         CareerWork.LeaveHome(world, ctx, npc, nowMs);
         ctx.ScheduleEventAtMs(plan.AtMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.AtMs}|{arrive}");
         ctx.ScheduleEventAtMs(plan.BackMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{plan.BackMs}|{back}");
