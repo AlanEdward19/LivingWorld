@@ -850,6 +850,9 @@ public sealed class InventionTally
     public long SocializedAlone, SocializedWithCompany, CompanyTrips;
     // #279 (15c, só medida): a intenção de companhia largada por outra ação e a que a conversa completou
     public long IntentsDropped, IntentsCompleted;
+    // #398 (só medida): a ida (atrás de companhia ou de folga) que chegou e achou alguém para conversar, a que chegou e não achou ninguém,
+    // e a desistência de quem esperou sem ninguém ao alcance no lugar de ver gente (SocialOuting.Look)
+    public long TripsFoundCompany, TripsFoundNobody, OutingsGaveUp;
     // AD-186 (só medida): por que a conversa sozinha não virou saída — fora de casa, sem falta de gente, ainda sem solidão, sem aonde ir
     public long AloneAway, AloneContent, AloneNotLonely, AloneNowhere;
     // AD-185: buscar água andando (idas, chegadas em casa com água, unidades trazidas, goles na fonte, idas pela sede urgente,
