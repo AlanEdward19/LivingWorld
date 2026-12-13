@@ -44,7 +44,12 @@ public static partial class SocialInteractions
 
     private static bool InReach(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, Npc o, ref bool insideKnown, ref long? inside)
     {
-        if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) return false;
+        if (o.Id == npc.Id || o.City != npc.City) return false;
+        // #353: quem está fora de prédio e não anda no passo fino está na própria célula (a pose de PlayerGround.PoseOf): a distância decide antes
+        // do resto, a mesma resposta sem as contas de andar e de pose de quem está longe
+        if (o.Interior is null && !(world.FineTime && o.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel)
+            && Math.Max(Math.Abs(o.CurrentLocation.X - at.X), Math.Abs(o.CurrentLocation.Y - at.Y)) > 3) return false;
+        if (!PlayerGround.SameLevel(npc, o)) return false;
         if (npc.Interior is { } mine && o.Interior is { } theirs && theirs.Building != mine.Building) return false;
         var there = PlayerGround.PoseOf(world, o);
         if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) return false;
