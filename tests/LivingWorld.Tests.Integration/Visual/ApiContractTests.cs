@@ -512,7 +512,7 @@ public class ApiContractTests
     /// profundidade (ex.: `action` do diretório e dos deltas de interior, `lodging` dos prédios).</summary>
     private static readonly Dictionary<string, (string Key, Func<JsonNode> Typed)[]> TypedOptionals = new()
     {
-        ["shape.npc-directory.json"] = [("action", () => "number")],
+        ["shape.npc-directory.json"] = [("action", () => "number"), ("profession", () => "string")],
         ["shape.interior-delta.json"] = [("action", () => "number")],
         ["shape.visual-delta.json"] = [("currentAction", () => "number")],
         ["shape.world-subscribe.json"] = ObservableOptionals,

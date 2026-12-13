@@ -228,7 +228,8 @@ func refresh(auto: bool = false) -> void:
 	_extra.text = extra_text
 	_extra.visible = extra_text != ""
 	var server_name := String(body.get("name", "")) if body is Dictionary else ""
-	_title.text = (server_name if server_name != "" and kind not in [Registry.EVENT] else registry.title_of(current)) if kind != Registry.PERSON else ""
+	var heading: String = (server_name if server_name != "" and kind not in [Registry.EVENT] else registry.title_of(current)) if kind != Registry.PERSON else ""
+	_title.text = heading.left(1).to_upper() + heading.substr(1) # #225: "casa dos Morrenow" abre a ficha como "Casa dos Morrenow"
 	_title.visible = kind != Registry.PERSON and kind != Registry.CITY
 	npc_panel.visible = kind == Registry.PERSON and text == ""
 	city_panel.visible = kind == Registry.CITY
@@ -319,8 +320,8 @@ func _describe_building(id: int) -> Dictionary:
 	var building = store.buildings.get(id)
 	if building == null:
 		return {"text": "Este prédio não está no escopo atual (ou foi demolido).", "links": []}
-	var lines: Array[String] = ["Edifício %d · %d andar%s · célula %d,%d" % [id, int(building.floors),
-		"es" if int(building.floors) > 1 else "", building.cell.x, building.cell.y]]
+	var lines: Array[String] = ["%s · %d andar%s" % [registry.building_name(id), int(building.floors), # #225: sem número interno nem célula
+		"es" if int(building.floors) > 1 else ""]]
 	var site := Works.of_building(store, id)
 	if not site.is_empty(): # AD-193: canteiro — o prédio ainda não existe; a ficha é a da obra
 		var view := WorkDescribe.describe(store, registry, site, hours_per_day.call(), date_of)

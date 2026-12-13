@@ -352,6 +352,8 @@ static func _side(app, ui: Control) -> void:
 
 	app.list_panel = Panels.NpcListPanel.new()
 	app.list_panel.api = app.api
+	app.list_panel.labels = app.labels
+	app.list_panel.professions_of = func() -> Dictionary: return app.registry.professions # #225: o filtro por ofício
 	app.list_panel.visible = false
 	app.list_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	app.list_panel.offset_left = 8
@@ -457,7 +459,7 @@ static func _bottom(app, ui: Control) -> void:
 	app.minimap.offset_left = 8
 	app.minimap.offset_top = 64
 	app.minimap.offset_right = 218
-	app.minimap.offset_bottom = 274
+	app.minimap.offset_bottom = 64 + Minimap.SIZE.y + Minimap.LEGEND_H # #225: com a faixa da legenda
 	app.minimap.pan_requested.connect(func(point: Vector3): app.rig.focus(point))
 	app.minimap.visible = false # #222: escondido até pedir (K): menos coisa sobre a cena
 	ui.add_child(app.minimap)

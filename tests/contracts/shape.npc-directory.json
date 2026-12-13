@@ -2,6 +2,7 @@
   "items": [
     {
       "action?": "number",
+      "ageYears": "number",
       "cityId": {
         "value": "string"
       },
@@ -12,7 +13,10 @@
         "x": "number",
         "y": "number"
       },
-      "name": "string"
+      "name": "string",
+      "place": "string",
+      "profession?": "string",
+      "professionId": "number"
     }
   ],
   "total": "number"

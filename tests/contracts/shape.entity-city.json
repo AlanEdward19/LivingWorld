@@ -5,7 +5,7 @@
     {
       "id": "string",
       "kind": "string",
-      "name": "null",
+      "name": "string",
       "relation": "string"
     }
   ],
