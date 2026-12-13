@@ -17,17 +17,23 @@ public class IncomeBudget350Tests
 {
     private static readonly ResourceType Fresh = new(1), Basic = new(4);
 
-    internal sealed record Month(int Short14, int Short30, int Debts, int LateLight, long MinWallet, long At14, long At30, int LuciaGoals, int OtherGoals);
+    internal sealed record Month(int Short14, int Short30, int Debts, int LateLight, long MinWallet, long At14, long At30, int LuciaGoals, int OtherGoals, Others? Others = null, double MinHunger = 100);
+
+    /// <summary>#297: o único canal da regra para as outras casas, medido a cada hora no mundo com a regra. <c>Samples</c>: as olhadas (adulto de outra casa, hora); <c>Over</c>: as em que a reserva dos
+    /// desejos dele passou da de antes (<see cref="HomePlan.ReserveOf"/>) por mais que a comida do próximo dia de salário e da linha da compra grande; <c>Held</c>: as em que passou dela por algo
+    /// (a comida que a casa já ia comprar); <c>ShortTrips</c>: as idas delas ao mercado no aperto (o básico, o fiado).</summary>
+    internal sealed record Others(int Samples, int Over, int Held, int ShortTrips);
 
     /// <summary>30 dias do sandbox; da Dona Lúcia: as idas ao mercado em que o dinheiro não pagou a comida em fresco (o básico, o fiado) até o dia 14 e até o 30, as dívidas do aperto, a conta de luz
     /// atrasada ou cortada, a carteira mínima e nos dias 14 e 30, e os dias de compra de meta dela e das outras casas. <paramref name="emptyCity"/> (#382): a cidade sem caixa, o mundo em que o
     /// orçamento foi medido (a aposentadoria do dia 1 não caía e a primeira vinha no dia 8).</summary>
-    internal static Month Measure(ulong seed, bool budget, long extra = 0, bool emptyCity = false)
+    internal static Month Measure(ulong seed, bool budget, long extra = 0, bool emptyCity = false, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, root =>
         {
             if (!budget) SandboxFixtures.WithoutIncomeBudget(root);
             if (emptyCity) SandboxFixtures.WithoutCityTreasury(root);
+            edit?.Invoke(root);
         });
         var world = run.World;
         var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
@@ -37,12 +43,37 @@ public class IncomeBudget350Tests
         var shortTrips = new Dictionary<long, long>(); // a ida (chegada) e o dia
         var debts = new HashSet<FoodDebt>(ReferenceEqualityComparer.Instance);
         var goals = new HashSet<(long House, long Day)>();
-        long min = long.MaxValue, at14 = -1;
-        int late = 0;
+        long min = long.MaxValue, at14 = -1, lastHour = -1;
+        int late = 0, samples = 0, over = 0, held = 0;
+        double minHunger = 100;
+        var otherShort = new HashSet<(long House, long At)>();
         Live(run, 30, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
             min = Math.Min(min, lucia.Wallet.Amount);
+            minHunger = Math.Min(minHunger, HomeLife.Value(w, lucia, "hunger", now) ?? 100);
+            if (budget && now / WorldMillis.PerHour != lastHour)
+            {
+                lastHour = now / WorldMillis.PerHour;
+                var goals = HomePlan.Of(w)!.Goals!;
+                var g = Groceries.RulesOf(w)!.Groceries!;
+                long price = Groceries.FreshPrice(w, g);
+                foreach (var h in w.Households)
+                {
+                    if (h.Id.Value == home || h.IsHomeless || IncomeBudget.FixedIncome(w, h) > 0) continue;
+                    if (w.Food?.Of(h.Id.Value) is { Trip: { Done: true } ot } && ot.Basic + ot.OnTab > 0) otherShort.Add((h.Id.Value, ot.AtMs));
+                    double perDay = Groceries.PerDay(g, h), food = Groceries.DaysOf(w, g, h, now);
+                    long cap = (long)Math.Ceiling(goals.Income!.FoodShare * Math.Max(0, 1 + g.Big.BelowDays - food) * perDay * price - 1e-9); // a comida do dia até o salário e a linha, ao preço do fresco
+                    foreach (var id in h.Members)
+                    {
+                        if (w.FindNpc(id) is not { IsAlive: true } m || m.AgeYears(w.CurrentDate) < goals.MinAgeYears) continue;
+                        long extra = IncomeBudget.SpendingReserve(w, m, goals, now) - HomePlan.ReserveOf(w, m, goals, now);
+                        samples++;
+                        if (extra > cap) over++;
+                        if (extra > 0) held++;
+                    }
+                }
+            }
             if (at14 < 0 && now - start >= 14 * dayMs) at14 = lucia.Wallet.Amount;
             if (w.Food?.Of(home) is { Trip: { Done: true } t } && t.Basic + t.OnTab > 0) shortTrips[t.AtMs] = (t.AtMs - start) / dayMs;
             if (w.Food?.Debts is { } open) foreach (var d in open) if (d.Borrower == lucia.Id.Value) debts.Add(d);
@@ -50,7 +81,7 @@ public class IncomeBudget350Tests
             if (w.Careers?.GoalsBought is { } bought) foreach (var g in bought) goals.Add((g.Household, g.Day));
         });
         return new Month(shortTrips.Values.Count(d => d < 14), shortTrips.Count, debts.Count, late, min, at14, lucia.Wallet.Amount,
-            goals.Count(g => g.House == home), goals.Count(g => g.House != home));
+            goals.Count(g => g.House == home), goals.Count(g => g.House != home), budget ? new Others(samples, over, held, otherShort.Count) : null, minHunger);
     }
 
     [Trait("Speed", "Slow")]
@@ -62,14 +93,17 @@ public class IncomeBudget350Tests
         var after = seeds.Select(s => Measure(s, budget: true, emptyCity: true)).ToList();
 
         Assert.True(before.Sum(m => m.Short30) >= 3, $"o controle quase não foi ao mercado sem dinheiro para o fresco ({string.Join(",", before.Select(m => m.Short30))})");
-        // #297 (#380: soma de sementes): a regra não tira metas das outras casas, com a mesma comparação (a soma com a regra não fica abaixo da do controle), agora em 12 sementes: as quatro de cima
-        // e mais oito, só para esta guarda. Por semente, a 275 oscilava com um passatempo: a ida da aposentada que espera a renda (waitCovered) muda uns 7 minutos o dia do vendedor, o sorteio do
-        // passatempo cai em outro intervalo e ele caminha em vez de olhar a loja (a planta do impulso, uma meta a menos, com mais dinheiro na carteira). Em 4 sementes essa moeda decidia o teste
-        // (56 contra 55); em 12 a guarda mede o efeito da regra, não o sorteio de um passatempo: 163 com a regra contra 159 no controle.
-        ulong[] more = [6, 7, 8, 9, 10, 12, 13, 14];
-        var otherBefore = before.Select(m => m.OtherGoals).Concat(more.Select(s => Measure(s, budget: false, emptyCity: true).OtherGoals)).ToList();
-        var otherAfter = after.Select(m => m.OtherGoals).Concat(more.Select(s => Measure(s, budget: true, emptyCity: true).OtherGoals)).ToList();
-        Assert.True(otherAfter.Sum() >= otherBefore.Sum(), $"as outras casas compraram {string.Join(",", otherAfter)} metas (antes {string.Join(",", otherBefore)})");
+        // #297 (por construção, no lugar da soma das metas das outras casas, que era moeda de trajetória: 163 contra 159 em 12 sementes antes do #427, 159 contra 160 depois): a regra só chega às
+        // outras casas pela reserva dos desejos (a do balcão é do aperto, e elas nunca ficam nele). Para quem vive de salário, essa reserva soma no máximo a comida do dia até o próximo turno e a linha
+        // da compra grande, e só quando a despensa está abaixo disso (a comida que a casa já ia comprar): nunca a poupança nem as contas de quem vive de renda fixa. As metas que ela toma, se toma, são as
+        // que comeriam o dinheiro da comida
+        foreach (var (m, seed) in after.Zip(seeds))
+        {
+            var o = m.Others!;
+            Assert.True(o.Samples > 0 && o.Over == 0, $"semente {seed}: {o.Over} de {o.Samples} olhadas com a reserva das outras casas acima da comida do próximo dia");
+            Assert.True(o.ShortTrips == 0, $"semente {seed}: {o.ShortTrips} idas das outras casas no aperto");
+        }
+
         for (int i = 0; i < seeds.Length; i++)
         {
             var (b, a) = (before[i], after[i]);
@@ -77,6 +111,7 @@ public class IncomeBudget350Tests
             Assert.Equal(0, a.Debts); // nem fiado nem empréstimo
             Assert.Equal(0, a.LateLight); // a luz sempre paga em dia
             Assert.True(a.MinWallet > 0 && a.At14 > 0 && a.At30 > 0, $"semente {seeds[i]}: carteira mínima {a.MinWallet}, dia 14 {a.At14}, dia 30 {a.At30}");
+            Assert.True(a.MinHunger > 40, $"semente {seeds[i]}: a menor fome {a.MinHunger:F1} (antes {b.MinHunger:F1})"); // #297: a sacola enxuta e a ida que espera a renda não passam fome (a linha do Shortfall360)
             var paid = Measure(seeds[i], budget: true); // #382: com o caixa da cidade a aposentadoria cai no dia 1, e o mesmo vale
             Assert.True(paid.Short30 == 0 && paid.Debts == 0 && paid.LateLight == 0 && paid.MinWallet > 0, $"semente {seeds[i]}, com o caixa da cidade: {paid}");
         }
@@ -99,9 +134,9 @@ public class IncomeBudget350Tests
     private sealed record Counter(WorldState World, Npc Lucia, Household Home, LivingWorld.Domain.Economy.Workplace Store, long Now, long Need, long Price, long BasicPrice);
 
     /// <summary>A Dona Lúcia às 10h do dia 0, sem comida em casa e com <paramref name="money"/> na carteira; a aposentadoria cai no dia seguinte. <c>Need</c>: a comida até ela (mais a linha da compra grande).</summary>
-    private static Counter AtTheCounter(long money, bool budget = true)
+    private static Counter AtTheCounter(long money, bool budget = true, bool lean = true)
     {
-        var b = Shortfall360Tests.Penniless(budget ? null : root => SandboxFixtures.WithoutIncomeBudget(root));
+        var b = Shortfall360Tests.Penniless(!budget ? root => SandboxFixtures.WithoutIncomeBudget(root) : lean ? null : root => SandboxFixtures.WithoutLeanBag(root));
         var world = b.Run.World;
         if (money > 0) b.Lucia.CreditWallet(new Money(money));
         long now = world.CurrentDate.TotalMilliseconds;
@@ -118,7 +153,9 @@ public class IncomeBudget350Tests
     [Fact]
     public void Without_money_for_the_whole_list_she_takes_fresh_as_far_as_the_money_goes_and_the_rest_in_basic()
     {
-        var c = AtTheCounter(0);
+        // #297 (AD-327): sem `lean`. Com ele, a mistura é de quando o dinheiro não paga em fresco nem a comida até a renda sem a linha (a renda a dias de distância, quando a comida até ela pesa mais
+        // que a linha); aqui a renda vem amanhã e esse dinheiro já paga a sacola enxuta (o teste abaixo)
+        var c = AtTheCounter(0, lean: false);
         Assert.True(c.BasicPrice > 0 && c.BasicPrice < c.Price && c.Need is > 2 and < 19, $"preço {c.Price}, básico {c.BasicPrice}, até a renda {c.Need}");
         long money = c.Need * c.BasicPrice + 2 * (c.Price - c.BasicPrice);
         var bag = Bag(c, 19, money)!.Value;
@@ -142,10 +179,32 @@ public class IncomeBudget350Tests
         Assert.Equal(money / old.BasicPrice, before.Paid);
     }
 
+    /// <summary>#297 (AD-327, <c>untilIncome.lean</c>): o dinheiro não paga em fresco a comida até a renda com a linha da compra grande, mas paga a comida até a renda e a ida depois dela: a sacola leva
+    /// essa em fresco e guarda o troco (semente 5: com 15 moedas e a aposentadoria em 1,8 dia ela levava 5 de básico e 4 no fiado). Sem o dado, a mistura de antes.</summary>
+    [Fact]
+    public void When_the_money_pays_the_food_until_the_pension_without_the_line_she_takes_that_in_fresh_and_keeps_the_change()
+    {
+        var c = AtTheCounter(0);
+        var g = Groceries.RulesOf(c.World)!.Groceries!;
+        double days = Shortfall.IncomeInDays(c.World, c.Home, c.Now)!.Value;
+        long bare = (long)Math.Ceiling(IncomeBudget.FoodUntil(c.World, g, c.Home, days, 0.5, c.Now, line: false) - 1e-9);
+        long money = bare * c.Price + 1;
+        Assert.True(bare > 0 && money < c.Need * c.Price, $"até a renda {bare}, com a linha {c.Need}, preço {c.Price}");
+        var bag = Bag(c, 19, money)!.Value;
+        Assert.Equal((bare, 0L, 0L, bare * c.Price), (bag.Fresh, bag.Paid, bag.OnTab, bag.Coins)); // só a comida até a renda, em fresco; o troco fica
+
+        var player = Bag(c, 19, money, listed: false)!.Value; // a lista do jogador vale como ele pediu
+        Assert.Equal(19, player.Fresh + player.Paid + player.OnTab);
+
+        var old = AtTheCounter(0, lean: false); // controle: sem o dado, o fresco até onde o dinheiro dá e o resto no básico
+        var before = Bag(old, 19, money)!.Value;
+        Assert.True(before.Paid + before.OnTab > 0 && before.Fresh < bare, $"{before}");
+    }
+
     [Fact]
     public void The_trip_brings_home_the_fresh_and_the_basic_the_money_pays()
     {
-        var c = AtTheCounter(0);
+        var c = AtTheCounter(0, lean: false); // #297: a mistura sem `lean` (ver acima); a ida leva o que o balcão decide, com ou sem ele
         long money = c.Need * c.BasicPrice + 3 * (c.Price - c.BasicPrice);
         c.Lucia.CreditWallet(new Money(money));
         c.Lucia.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, c.Now);
@@ -199,6 +258,7 @@ public class IncomeBudget350Tests
     [InlineData("DayPlan", """{"fixedTraits": {"neuroticism": 0.3}}""", "goals.income.fixedTraits")]
     [InlineData("Shopping", """{"extraDays": 99}""", "shortfall.untilIncome")]
     [InlineData("Shopping", """{"extraDays": 0.5, "waitCovered": 1}""", "shortfall.untilIncome.waitCovered")]
+    [InlineData("Shopping", """{"extraDays": 0.5, "lean": "sim"}""", "shortfall.untilIncome.lean")]
     public void A_bad_income_budget_block_fails_the_load(string block, string json, string where)
     {
         var root = SandboxFixtures.Parse();

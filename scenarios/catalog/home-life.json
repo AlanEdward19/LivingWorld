@@ -788,7 +788,7 @@
      ],
      "facing": 180
     },
-    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 50, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 2}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
+    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 50, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 2}], "practice": [{"skill": 10, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -876,7 +876,7 @@
      ],
      "facing": 180
     },
-    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 40, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 3}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
+    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 40, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 3}], "practice": [{"skill": 10, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -1695,7 +1695,7 @@
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
    "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40, "settleDark": true,
-   "skills": {"7": "Culinária", "8": "Condicionamento", "9": "Jardinagem"},
+   "skills": {"8": "Condicionamento", "9": "Jardinagem", "10": "Culinária"},
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
     {"id": "tv", "use": "watch", "invite": "tv-together", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [60, 180], "when": []},
@@ -1711,7 +1711,7 @@
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []},
     {"id": "tidy", "use": "tidy", "afterSession": true, "weight": 3, "oncePerDay": true, "taste": {"traits": {"conscientiousness": 6}, "aspirations": {"comfort": 4, "family": 2}}, "when": []},
-    {"id": "bake", "use": "bake", "afterSession": true, "weight": 1, "need": "fun", "perDeficit": 0.1, "oncePerDay": true, "taste": {"traits": {"openness": 2, "conscientiousness": 2}, "aspirations": {"creativity": 5, "family": 3}, "skill": 7, "perSkill": 0.4},
+    {"id": "bake", "use": "bake", "afterSession": true, "weight": 1, "need": "fun", "perDeficit": 0.1, "oncePerDay": true, "taste": {"traits": {"openness": 2, "conscientiousness": 2}, "aspirations": {"creativity": 5, "family": 3}, "skill": 10, "perSkill": 0.4},
      "when": [{"kind": "stock", "id": "3", "max": 0}, {"kind": "stock", "id": "1", "min": 4}, {"kind": "need", "id": "hunger", "below": 75, "above": 35}]},
     {"id": "garden", "use": "water", "afterSession": true, "weight": 3, "oncePerDay": true, "taste": {"traits": {"agreeableness": 2, "riskaversion": 2}, "aspirations": {"comfort": 3, "creativity": 3}, "skill": 9, "perSkill": 0.3},
      "when": [{"kind": "owns", "id": "plant", "min": 1}]},
@@ -1871,7 +1871,7 @@
    {"locationType": 5, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
   ],
   "tap": {"resource": 2, "keepPerMember": 30},
-  "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5, "waitCovered": true},
+  "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5, "waitCovered": true, "lean": true},
    "tab": {"limit": 40, "graceDays": 10},
    "ask": {"minAffection": 15, "days": 7, "everyHours": 12, "share": 0.5,
     "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},

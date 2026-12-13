@@ -57,8 +57,10 @@ public sealed record ShortfallRules(
 /// antes da renda (até a linha da compra grande mais <c>ExtraDays</c>) e, com a comida acabando, as contas que vencem antes dela. Não paga: leva a comida só até a renda (o resto da lista espera a renda) e,
 /// se nem isso dá em fresco, o fresco até onde o dinheiro dá e o resto no básico. Sem o bloco: o aperto de antes (o básico inteiro no lugar do fresco).
 /// #297 (AD-327) <c>WaitCovered</c>: no aperto, com a comida de casa chegando até a renda (os dias de comida não menos que os dias até ela), a ida espera a renda em vez de levar o básico e o fiado
-/// (a margem <c>ExtraDays</c> e a linha da compra grande são folga, não fome).</summary>
-public sealed record ShortfallUntilIncome(double ExtraDays = 0, bool WaitCovered = false);
+/// (a margem <c>ExtraDays</c> e a linha da compra grande são folga, não fome).
+/// #297 (AD-327) <c>Lean</c>: no aperto, o dinheiro até a renda (menos as contas que vencem antes) não paga em fresco a comida até a renda com a linha da compra grande, mas paga a comida até a renda e a
+/// ida depois dela (<c>ExtraDays</c>, sem a linha): a sacola leva essa, em fresco, e guarda o resto (a linha é folga; o básico e o fiado são para quando nem isso dá).</summary>
+public sealed record ShortfallUntilIncome(double ExtraDays = 0, bool WaitCovered = false, bool Lean = false);
 
 /// <summary>#360: o fiado da venda do bairro (<c>shortfall.tab</c>): sem dinheiro e com a comida acabando, o freguês (quem já comprou ali) leva o básico na caderneta até <c>Limit</c> moedas; paga no dia
 /// em que a renda chega. Quem passou de <c>GraceDays</c> dias com a conta aberta não leva mais fiado até pagar.</summary>

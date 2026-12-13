@@ -170,4 +170,18 @@ public class Pastimes297Tests(ITestOutputHelper output)
         Assert.Equal(("walk", 20, 45, 5, false, true), (walk.Outing!.Place, walk.Outing.StayMinMin, walk.Outing.StayMaxMin, walk.Outing.WalkMin, walk.Outing.Daylight, walk.Outing.Dry));
         Assert.Equal((8, 0.5, 4.0, 2.0), (walk.Taste!.Skill, walk.Taste.PerSkill, walk.Taste.Aspirations!["comfort"], walk.Taste.Traits!["extroversion"]));
     }
+
+    [Fact]
+    public void The_loader_refuses_a_pastime_skill_with_the_id_of_a_career_skill()
+    {
+        var root = SandboxFixtures.Parse(); // a culinária no id 7, o dos reparos (#427): cozinhar com capricho treinava o conserto do chuveiro
+        Assert.True(LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString()).IsSuccess);
+        var plan = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+        root["DayPlan"] = plan;
+        Assert.True(LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString()).IsSuccess); // o plano do catálogo, como está
+        plan["pastimes"]!["skills"]!["7"] = "Culinária";
+        var loaded = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains("DayPlan.pastimes.skills.7", loaded.Error);
+    }
 }

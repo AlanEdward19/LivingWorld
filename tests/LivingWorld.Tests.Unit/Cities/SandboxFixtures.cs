@@ -111,6 +111,15 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#297 (AD-327): o balcão no aperto sem <c>untilIncome.lean</c> (a comida até a renda sempre com a linha da compra grande): o controle da sacola enxuta.</summary>
+    public static JsonObject WithoutLeanBag(JsonObject root)
+    {
+        var shopping = (root["Shopping"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!).DeepClone();
+        shopping["shortfall"]!["untilIncome"]!.AsObject().Remove("lean");
+        root["Shopping"] = shopping;
+        return root;
+    }
+
     public static JsonObject WithoutShortfall(JsonObject root)
     {
         var shopping = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone().AsObject();

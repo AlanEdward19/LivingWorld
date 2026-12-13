@@ -27,7 +27,7 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
 
 - **Humor**: o momento do catálogo cujo gatilho é o uso (`tidied`, `baked`, `gardened`) ou o id da saída
   (`walked`, `people-watched`, `browsed`).
-- **Habilidade**: `practice` nos usos e nas saídas (Culinária 7, Condicionamento 8, Jardinagem 9; o nome vem de
+- **Habilidade**: `practice` nos usos e nas saídas (Condicionamento 8, Jardinagem 9, Culinária 10, fora dos ids dos ofícios, que o loader recusa; o nome vem de
   `pastimes.skills`, lido pela API das habilidades).
 - **Cansaço e fome**: os efeitos por hora (o sono cai na caminhada e ao arrumar; a fome na caminhada).
 - **Gasto**: cozinhar gasta a comida da despensa; a loja olhada deixa o momento `browsed`, que vira o desejo

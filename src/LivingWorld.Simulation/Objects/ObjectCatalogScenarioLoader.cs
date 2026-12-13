@@ -101,6 +101,9 @@ public static class ObjectCatalogScenarioLoader
         if (!moods.IsSuccess) return Fail(moods.Error!);
         var careers = CareerLoader.Parse(root["Careers"], needs.Value, objects);
         if (!careers.IsSuccess) return Fail(careers.Error!);
+        if (needs.Value?.DayPlan?.Pastimes?.SkillNames is { } pastimeSkills && careers.Value is { } careerCatalog) // #297: o id da habilidade de passatempo não pode ser o de um ofício (a culinária treinava os reparos de #427)
+            foreach (var (skillId, skillName) in pastimeSkills)
+                if (careerCatalog.Careers.FirstOrDefault(c => c.SkillId == skillId) is { } taken) return Fail($"DayPlan.pastimes.skills.{skillId}: '{skillName}' usa o id da habilidade do ofício '{taken.SkillName ?? taken.Id}'");
         var home = HomeLoader.Parse(root["Home"], objects);
         if (!home.IsSuccess) return Fail(home.Error!);
         if (needs.Value?.DayPlan is { } dayPlan && home.Value is not null) // sem o catálogo de compra (Home) as metas ficam inertes: nada a conferir

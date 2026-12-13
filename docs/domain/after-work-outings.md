@@ -33,6 +33,9 @@ despertar (`SocialOuting.Look`): sem ninguém ao alcance de uma conversa (`Socia
 no mesmo prédio) por `aloneGiveUpMin` minutos, desiste e volta para casa. **De casa**, vai pelo costume que aprendeu: o lugar que achou vazio
 àquela hora (`emptyHourSpan` para cada lado, por `emptyMemoryHours`) pesa `emptyFactor` na escolha; ver gente lá apaga a lembrança
 (`CareerLedger.OutingsSeen`). A ida atrás de companhia (AD-186) usa a mesma crença no lugar da verdade do largo. Sem o bloco, nada muda.
+O destino da saída que a trouxe (o intento `Socialize` guarda "x,y") também conta (#297, AD-327): o passeio curto que para numa célula
+qualquer não deixa ninguém o bloco inteiro parado sozinho (Dona Lúcia, 155 min ao lado do largo na semente 277). Só com o catálogo
+`Social`; a vila de código espera a medida dela (#441).
 
 **Na vila de código (#398, AD-319)**, sem catálogo `Social`, valem os mesmos números em `StreetRules.SightOuting` (o bloco do catálogo manda
 quando existe). Lá a casa de quem a pessoa gosta também é um lugar de ver gente: a ida atrás de companhia vai à casa do conhecido pelo
