@@ -961,6 +961,22 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#323: a taxa de queda de vigília da fome ou do sono (<c>hunger</c>/<c>sleep</c>) passa a <paramref name="awakeRate"/>: a gravidez cansa e abre o apetite. Dormindo, a do sono fica guardada
+    /// para o acordar e a da fome entra já com o fator do sono. O valor de agora é preservado; outra necessidade não muda.</summary>
+    public void SetAwakeDecayRate(string need, double awakeRate, long ms)
+    {
+        bool asleep = SleepRestRate > 0;
+        switch (need)
+        {
+            case "sleep" when asleep: SleepRestRate = awakeRate; break;
+            case "sleep": SleepNeed = SleepNeed.WithDecayRateAtMs(awakeRate, ms); break;
+            case "hunger": HungerNeed = HungerNeed.WithDecayRateAtMs(asleep && SleepHungerFactor is > 0 and < 1 ? awakeRate * SleepHungerFactor : awakeRate, ms); break;
+            default: return;
+        }
+
+        TouchCanonical();
+    }
+
     public int HungerAt(long tick) => NeedAsInt(HungerNeed, tick);
     public int ThirstAt(long tick) => NeedAsInt(ThirstNeed, tick);
     public int SleepAt(long tick) => NeedAsInt(SleepNeed, tick);

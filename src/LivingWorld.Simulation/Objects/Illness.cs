@@ -19,7 +19,7 @@ namespace LivingWorld.Simulation.Objects;
 /// (<c>OneShot</c> com a chave do contato). A mesma regra para o jogador e para o NPC; as idas sozinhas são de quem ninguém conduz (o jogador compra na banca e toma na pia).</summary>
 public static class Illness
 {
-    public const string ErrandMedicine = "remedy", ErrandDoctor = "doctor";
+    public const string ErrandMedicine = "remedy", ErrandDoctor = "doctor", ErrandPrenatal = "prenatal";
     private const long HourMs = WorldMillis.PerHour, MinuteMs = 60_000L;
 
     public static IllnessRules? RulesOf(WorldState world) => HomeLife.Catalog(world)?.Illness;
@@ -339,8 +339,25 @@ public static class Illness
         if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs || doctor.Days is { } days && !days.Contains(world.Calendar.WeekdayOf(at / day)))
             return $"o {doctor.Name} está fechado na chegada";
         if (!BodySymptoms.SkipsShift(world, npc, ms) && CareerWork.ShiftLeavesBefore(world, npc, ms, done + travel)) return "não dá tempo antes do turno";
-        StartErrand(world, ctx, npc, npc, ErrandDoctor, null, ms, travel, doctor.ConsultMin * MinuteMs);
+        if (CaseOf(world, npc) is null && PregnancyBody.PrenatalDue(world, npc, ms) is { } prenatal) // #323: a gestante sem doença com a consulta de pré-natal vencida vai ao pré-natal (a mesma consulta do NPC)
+            StartErrand(world, ctx, npc, npc, ErrandPrenatal, null, ms, travel, prenatal.ConsultMin * MinuteMs);
+        else StartErrand(world, ctx, npc, npc, ErrandDoctor, null, ms, travel, doctor.ConsultMin * MinuteMs);
         return null;
+    }
+
+    /// <summary>#323: a consulta de pré-natal que venceu: a gestante que ninguém conduz vai ao posto no horário dele (a chegada e o fim dentro do horário, num dia de atendimento), com o dinheiro do
+    /// dado, sem perder o turno (vai na folga ou antes dele) e sem outra ida em curso. Falso se não foi agora (tenta de novo na próxima hora).</summary>
+    public static bool Prenatal(WorldState world, TickContext ctx, Npc npc, long ms, PregnancyPrenatal prenatal)
+    {
+        if (RulesOf(world) is not { Doctor: { } doctor } rules || world.Illness?.ErrandOf(npc.Id.Value) is not null || !Able(world, rules, npc, ms, resting: false) || npc.Wallet.Amount < prenatal.Fee) return false;
+        foreach (var e in world.Illness?.Errands ?? []) if (e.For == npc.Id.Value) return false;
+        long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + prenatal.ConsultMin * MinuteMs;
+        long day = DayMs(world), dayStart = at / day * day;
+        if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs) return false;
+        if (doctor.Days is { } days && !days.Contains(world.Calendar.WeekdayOf(at / day))) return false;
+        if (CareerWork.ShiftLeavesBefore(world, npc, ms, done + travel)) return false;
+        StartErrand(world, ctx, npc, npc, ErrandPrenatal, null, ms, travel, prenatal.ConsultMin * MinuteMs);
+        return true;
     }
 
     /// <summary>#298: o posto do cenário (a taxa e o nome, para o rótulo da ordem do jogador); nulo sem ele.</summary>
@@ -396,6 +413,7 @@ public static class Illness
             {
                 if (errand.Kind == ErrandMedicine && rules.Medicine is { } medicine) Buy(world, ctx, rules, medicine, npc, errand, now);
                 else if (errand.Kind == ErrandDoctor && rules.Doctor is { } doctor) Consult(world, ctx, rules, doctor, npc, now);
+                else if (errand.Kind == ErrandPrenatal) PregnancyBody.Checked(world, ctx, npc, now); // #323: a consulta de pré-natal
             }
 
             world.IllnessChanged();
