@@ -486,8 +486,9 @@ public class Visits272Tests
         // quantas visitas do mundo começam no escuro, em três dias, com as pessoas à vontade de companhia (a conta é do motor: cada sondagem sorteia pelo RNG do mundo)
         // #358: somadas em duas sementes (272 e 273): a chance baixa do costume dá 0 a 5 visitas por semente em três dias, e uma semente só podia cair em 0 por acaso (a 272 caiu de 2 para 0 quando
         // quem mora só passou a cozinhar uma porção por refeição; a 273 seguiu em 2; base 2+2 de 11+8 sem o costume, agora 0+2 de 9+9)
-        int NightStarts(Action<JsonObject>? edit) => NightStartsOf(272, edit) + NightStartsOf(273, edit);
-        int NightStartsOf(ulong seed, Action<JsonObject>? edit)
+        int NightStarts(Action<JsonObject>? edit) => DarkStarts(edit).Count;
+        List<double> DarkStarts(Action<JsonObject>? edit) => [.. NightStartsOf(272, edit), .. NightStartsOf(273, edit)];
+        List<double> NightStartsOf(ulong seed, Action<JsonObject>? edit) // as horas depois do pôr do sol (negativo: antes do nascer, na madrugada) em que cada visita começou no escuro
         {
             var (world, clock, _) = Load(root => // #295: o costume do escuro sem a sessão da TV no meio (quem está no programa à noite não chega à procura de companhia: isso é da TV, não do costume)
             {
@@ -495,20 +496,33 @@ public class Visits272Tests
                 if (edit is not null) Social(root, s => edit(s["rules"]!["visits"]!.AsObject()));
             }, seed);
             var seen = new HashSet<(long, long)>();
+            var since = new List<double>();
             for (long end = world.CurrentDate.TotalMilliseconds + 3L * 24 * 3_600_000; world.CurrentDate.TotalMilliseconds < end;)
             {
                 clock.Tick(world, 1000);
                 long now = world.CurrentDate.TotalMilliseconds;
                 foreach (var n in world.Npcs)
-                    if (n.IsAlive && Visits.Of(world, n.Id.Value) is { } v && HomeTending.IsDarkAt(world, v.StartedMs)) seen.Add((v.Visitor, v.StartedMs));
+                    if (n.IsAlive && Visits.Of(world, n.Id.Value) is { } v && HomeTending.IsDarkAt(world, v.StartedMs) && seen.Add((v.Visitor, v.StartedMs)))
+                    {
+                        double hour = v.StartedMs / 3_600_000.0 % 24, sunset = 12 + world.Weather!.DaylightMinutes / 120.0;
+                        since.Add(hour >= 12 ? hour - sunset : hour - 12); // de madrugada, negativo (fora de qualquer começo de noite)
+                    }
+
                 foreach (var n in world.Npcs) if (n.IsAlive && HomeTending.IsDarkAt(world, now)) n.SetSocial(0, world.CurrentDate.TotalHours);
             }
 
-            return seen.Count;
+            return since;
         }
 
-        int shipped = NightStarts(null), none = NightStarts(v => v["custom"]!["darkFactor"] = 1), absolute = NightStarts(v => v["custom"]!["darkFactor"] = 0);
+        // #297 (AD-327): o costume absoluto do escuro é o darkFactor 0 sem o que leva a decisão para o começo da noite por projeto: o começo da noite perto de casa para quem está só (duskHours) e a
+        // visita decidida de dia que espera a refeição (afterMeal). Com eles ligados e o darkFactor 0, na 272 o Rafael sai 10 min depois do pôr do sol para a visita que decidiu antes do jantar, e o
+        // Seu Joaquim, só em casa, toca no vizinho perto 11 min depois do pôr do sol: o começo da noite, não a noite. Isso também se afere abaixo: nenhuma visita começa depois desse começo.
+        int shipped = NightStarts(null), none = NightStarts(v => v["custom"]!["darkFactor"] = 1);
+        int absolute = NightStarts(v => { v["custom"]!["darkFactor"] = 0; v["custom"]!["duskHours"] = 0; v["custom"]!["afterMeal"] = false; });
+        var dusk = DarkStarts(v => v["custom"]!["darkFactor"] = 0);
+        double duskHours = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!["rules"]!["visits"]!["custom"]!["duskHours"]!.GetValue<double>();
         Assert.Equal(0, absolute); // o costume absoluto fecha a noite
+        Assert.All(dusk, h => Assert.InRange(h, 0, duskHours)); // com o darkFactor 0 e o resto do dado, só o começo da noite, nunca a madrugada nem a noite funda
         Assert.True(shipped > 0 && shipped < none, $"o costume tira visitas da noite sem proibir (com {shipped}, sem {none}): ao menos uma e menos que sem o costume");
         Assert.Equal(shipped, NightStarts(null)); // determinismo
     }

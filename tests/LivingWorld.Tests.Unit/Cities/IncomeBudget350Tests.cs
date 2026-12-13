@@ -62,9 +62,14 @@ public class IncomeBudget350Tests
         var after = seeds.Select(s => Measure(s, budget: true, emptyCity: true)).ToList();
 
         Assert.True(before.Sum(m => m.Short30) >= 3, $"o controle quase não foi ao mercado sem dinheiro para o fresco ({string.Join(",", before.Select(m => m.Short30))})");
-        // #297 (#380: soma de sementes): a regra não tira metas das outras casas, nas quatro sementes juntas, com a mesma comparação. Por semente, a 275 oscilava com um passatempo: a ida da
-        // aposentada que espera a renda (waitCovered) muda uns 7 minutos o dia do vendedor, o sorteio do passatempo cai em outro intervalo e ele caminha em vez de olhar a loja (a planta do impulso, 17 contra 18)
-        Assert.True(after.Sum(m => m.OtherGoals) >= before.Sum(m => m.OtherGoals), $"as outras casas compraram {string.Join(",", after.Select(m => m.OtherGoals))} metas (antes {string.Join(",", before.Select(m => m.OtherGoals))})");
+        // #297 (#380: soma de sementes): a regra não tira metas das outras casas, com a mesma comparação (a soma com a regra não fica abaixo da do controle), agora em 12 sementes: as quatro de cima
+        // e mais oito, só para esta guarda. Por semente, a 275 oscilava com um passatempo: a ida da aposentada que espera a renda (waitCovered) muda uns 7 minutos o dia do vendedor, o sorteio do
+        // passatempo cai em outro intervalo e ele caminha em vez de olhar a loja (a planta do impulso, uma meta a menos, com mais dinheiro na carteira). Em 4 sementes essa moeda decidia o teste
+        // (56 contra 55); em 12 a guarda mede o efeito da regra, não o sorteio de um passatempo: 163 com a regra contra 159 no controle.
+        ulong[] more = [6, 7, 8, 9, 10, 12, 13, 14];
+        var otherBefore = before.Select(m => m.OtherGoals).Concat(more.Select(s => Measure(s, budget: false, emptyCity: true).OtherGoals)).ToList();
+        var otherAfter = after.Select(m => m.OtherGoals).Concat(more.Select(s => Measure(s, budget: true, emptyCity: true).OtherGoals)).ToList();
+        Assert.True(otherAfter.Sum() >= otherBefore.Sum(), $"as outras casas compraram {string.Join(",", otherAfter)} metas (antes {string.Join(",", otherBefore)})");
         for (int i = 0; i < seeds.Length; i++)
         {
             var (b, a) = (before[i], after[i]);
