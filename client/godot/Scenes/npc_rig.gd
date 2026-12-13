@@ -132,7 +132,7 @@ func refit(a) -> void:
 		return
 	var stage := String(a.spec.get("stage", "adult"))
 	var female := bool(a.spec.get("female", false))
-	var shape: Dictionary = a.shape if not a.shape.is_empty() else Look.body_shape(stage, female, float(a.spec.get("age", 30)))
+	var shape: Dictionary = a.form if not a.form.is_empty() else Look.body_shape(stage, female, float(a.spec.get("age", 30)))
 	var head := Pose.head_factor(stage) * float(shape.head)
 	a._head_mult = Vector3.ONE * head
 	a._apply_head_scale()
@@ -304,9 +304,9 @@ func locomotion(a, dt: float, moving: bool) -> void:
 		phase = fmod(phase + TAU * float(gait_now.cycles) * maxf(dt, 0.0), TAU * 64.0)
 	else:
 		gait = 0.0
-	var stoop := float(a.shape.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
+	var stoop := float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
 	a._body.rotation.x += stoop
-	a._head.rotation.x -= float(a.shape.get("head_forward", 0.0))
+	a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
 	if gait <= 0.0:
 		return
 	var amp := lerpf(0.5, 0.95, run)

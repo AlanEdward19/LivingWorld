@@ -47,7 +47,7 @@ var pose := Anim.NEUTRAL_POSE
 var look: Dictionary = {} ## genes do motor {skin_tone, hair_tone, hair_curl, build}; vazio = sorteio local de sempre. AD-197t: quem o jogador montou traz também eye_tone, face_shape e outfit
 var _eye_color: Variant = null ## cor da íris do criador (eye_tone); sem ela, a cor sai da semente (id)
 var _style: Dictionary = {} ## #254: corte de cabelo, barba, roupa do período e cores por semente (Look.style_of)
-var shape: Dictionary = {} ## #454: forma do corpo por fase, sexo e idade (Look.body_shape): ombro, quadril, membros, mãos, curvatura
+var form: Dictionary = {} ## #454: forma do corpo por fase, sexo e idade (Look.body_shape): ombro, quadril, membros, mãos, curvatura
 var _hair_base := Color("2b1b12") ## #454: a cor do cabelo do motor (gene) antes dos fios brancos da idade
 var _beard: MeshInstance3D
 var _blink := 1.0 ## abertura dos olhos (1 aberto, ~0,1 piscando)
@@ -622,17 +622,17 @@ func _apply_style() -> void:
 	var stage := String(spec.get("stage", "adult"))
 	var female := bool(spec.get("female", false))
 	_style = Look.style_of(npc_id, stage, female, String(spec.get("era", "")))
-	shape = Look.body_shape(stage, female, float(spec.get("age", 30)))
+	form = Look.body_shape(stage, female, float(spec.get("age", 30)))
 	_hair_mesh.mesh = NpcMesh.hair(String(_style.hair))
 	_hair_mesh.position = Vector3.ZERO
-	_torso.mesh = NpcMesh.torso(String(shape.torso))
+	_torso.mesh = NpcMesh.torso(String(form.torso))
 	_pants_color = _style.pants
 	for leg in _legs:
 		leg.get_child(0).material_override = _shared_mat(_pants_color)
 	for i in _arms.size():
-		_arms[i].position = Vector3((-1 if i == 0 else 1) * float(shape.shoulder_x), float(shape.shoulder_y), 0)
+		_arms[i].position = Vector3((-1 if i == 0 else 1) * float(form.shoulder_x), float(form.shoulder_y), 0)
 	for limb in _arms + _legs:
-		var girth: float = shape.arm_girth if limb in _arms else shape.leg_girth
+		var girth: float = form.arm_girth if limb in _arms else form.leg_girth
 		var mesh_node: Node3D = limb.get_child(0)
 		mesh_node.scale = Vector3(girth, mesh_node.scale.y, girth)
 	_paint_hair()

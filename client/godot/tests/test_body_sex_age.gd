@@ -51,7 +51,7 @@ func test_from_twenty_to_seventy_the_hair_lightens_and_greys_and_the_posture_ben
 		var hair_old: Color = old._hair_mesh.material_override.albedo_color
 		check(hair_old.get_luminance() > hair_young.get_luminance() + 0.2, "id %d: aos 70 o cabelo clareia" % id)
 		check(hair_old.s < hair_young.s - 0.2, "id %d: aos 70 o cabelo perde a cor (fios brancos)" % id)
-		check(float(old.shape.stoop) > float(young.shape.stoop) + 0.08 and young.shape.stoop == 0.0, "id %d: as costas curvam com a idade" % id)
+		check(float(old.form.stoop) > float(young.form.stoop) + 0.08 and young.form.stoop == 0.0, "id %d: as costas curvam com a idade" % id)
 		check(old._body.rotation.x > young._body.rotation.x + 0.05, "id %d: a idosa de pé está curvada" % id)
 		young.free()
 		old.free()
@@ -78,8 +78,8 @@ func test_the_creator_preview_draws_the_same_body_as_the_world_with_shared_meshe
 	preview.show_character(person)
 	var world := _actor(0, CharacterPreview.body_of(person), preview.last_look)
 	var actor = preview.actor
-	eq(actor.shape, world.shape, "mesma forma pelo mesmo caminho (body_shape)")
-	eq(actor.shape, Look.body_shape("elder", true, 65), "a prévia lê sexo, idade e fase do motor")
+	eq(actor.form, world.form, "mesma forma pelo mesmo caminho (body_shape)")
+	eq(actor.form, Look.body_shape("elder", true, 65), "a prévia lê sexo, idade e fase do motor")
 	check(actor._torso.mesh == world._torso.mesh, "mesma malha de tronco (cache, nenhuma malha nova)")
 	check(actor._hair_mesh.material_override == world._hair_mesh.material_override, "mesmo cabelo grisalho (material compartilhado)")
 	check(actor._rig._hand_nodes[0].mesh == world._rig._hand_nodes[0].mesh, "mesma mão (malha compartilhada)")
