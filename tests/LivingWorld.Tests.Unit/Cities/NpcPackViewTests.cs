@@ -59,6 +59,19 @@ public class NpcPackViewTests
     }
 
     [Fact]
+    public void Pack_of_someone_back_from_the_well_with_more_water_than_hands_hold_is_the_household_vessel()
+    {
+        var world = ScenarioRunner.Create(1, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Rules).World;
+        var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
+        int water = world.EconomyRules.WaterResourceId;
+        world.Invention!.Carry(npc.Id.Value, water, (int)(world.NaturalWaterRules.Fetch.VesselMl / Rules.UnitMlOf(water)));
+
+        var pack = NpcPackView.Of(world, npc)!;
+
+        Assert.True(pack is { Container: "vessel", ItemId: null } && pack.VolumeMl == world.NaturalWaterRules.Fetch.VesselMl && pack.FilledMl <= pack.VolumeMl, $"{pack}");
+    }
+
+    [Fact]
     public void Reading_the_pack_leaves_the_world_hash_unchanged()
     {
         var (world, npc, _) = Packed();

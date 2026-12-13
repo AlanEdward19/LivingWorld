@@ -58,6 +58,11 @@ public static class NpcPackView
                 return new NpcPackDto("hauler", false, capacity, loadG, 0, filledMl, contents, itemId, design.Id);
             }
         }
+        // AD-191: a água que não cabe nas mãos vai no cântaro simples da casa (WaterFetch.Fill: o volume é o maior entre o recipiente
+        // e o cântaro do dado); quem volta da fonte com ele mostra o cântaro, não as mãos
+        long vessel = world.NaturalWaterRules?.Fetch.VesselMl ?? 0;
+        if (vessel > rules.HandsVolumeMl && filledMl > rules.HandsVolumeMl && contents.Exists(c => c.Liquid && !c.InHands))
+            return new NpcPackDto("vessel", false, body, loadG, vessel, filledMl, contents);
         return new NpcPackDto("hands", false, body, loadG, rules.HandsVolumeMl, filledMl, contents);
     }
 

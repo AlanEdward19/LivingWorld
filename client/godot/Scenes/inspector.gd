@@ -198,9 +198,11 @@ func refresh(auto: bool = false) -> void:
 			text = "" if response.ok else "Não foi possível ler esta pessoa (erro %d)." % int(response.status)
 			var npc = store.npcs.get(int(current.id))
 			var hint := Look.hint_of(npc.get("obs", {})) if npc != null else ""
+			var carried := PackView.card_line(response.body.get("pack"), _resource_name) if response.ok and response.body is Dictionary else "" # #456
+			if carried != "":
+				hint = PackView.without_carry_hint(hint) # a ficha diz a carga inteira; o "carrega 10 Água" da dica seria a mesma coisa duas vezes
 			if hint != "":
 				extra.append(hint)
-			var carried := PackView.card_line(response.body.get("pack"), _resource_name) if response.ok and response.body is Dictionary else "" # #456
 			if carried != "":
 				extra.append(carried)
 		Registry.CITY:

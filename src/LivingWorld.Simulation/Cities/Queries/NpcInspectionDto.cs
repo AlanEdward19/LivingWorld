@@ -113,7 +113,7 @@ public sealed record NpcInspectionDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcPackDto? Pack = null);
 
 /// <summary>#456 (AD-341): o que a pessoa leva. <see cref="Container"/> é "hands" (mãos nuas), "carrier" (o recipiente que levou
-/// de casa; <see cref="Worn"/> se vai preso ao corpo) ou "hauler" (o veículo que puxa); o item e o design só fora das mãos.
+/// de casa; <see cref="Worn"/> se vai preso ao corpo), "vessel" (o cântaro simples da casa, com a água da fonte) ou "hauler" (o veículo que puxa); o item e o design só fora das mãos.
 /// Capacidade e uso em gramas e mililitros (0 = sem medida, o cliente esconde a barra). Leitura pura do motor.</summary>
 public sealed record NpcPackDto(
     string Container, bool Worn, long CapacityG, long LoadG, long VolumeMl, long FilledMl, IReadOnlyList<NpcPackItemDto> Contents,
