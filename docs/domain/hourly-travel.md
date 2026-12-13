@@ -66,13 +66,16 @@ célula (`PlayerGround.BuildingIdAt` e `At`, ~12 % da decisão, uma volta por to
 quando os prédios ou a planta mudam. `ReachIndex353Tests` confere as duas respostas contra a varredura, hora a hora. Antes:
 `KnownHome` com `MayBeHomeAt`, a rotina uma vez por decisão, `InReach` pela distância, `SkillSet` sem enumerador encaixotado.
 `compare-simulation-cost.sh` 3 vezes: CPU ×0,88 / ×0,97 / ×1,03, alocação ×1,007 (o índice montado uma vez por
-mundo); as 9 amostras por braço juntas, mediana 1,77 → 1,72 µs (mín. 1,74 → 1,68). Vila medida antes das junções com #419/#417.
-**Vila de 100 anos** (40 seeds, `demography-report.sh`, main → sem #406 → este ramo): população final 195,0 → 189,9 → 187,1 (mín.
-101 → 135 → 139), e0 32,0 → 31,2, fome crítica 9,0 → 7,0 h/pessoa-ano; 0 mortes de sede ou fome (main: 5 de fome e 1 de sede nas
-seeds 21–40). Solidão ≥ 0,5 (média/mediana, h/pessoa-ano): 0,731/0,655 → 0,748/0,565 → **0,667/0,525**; nas seeds 1–20, o aceite de
-#426, 0,613/0,48 → 0,525/0,43. A queda da população mínima é a peste: o surto entra no mesmo dia em todo braço (`disease-import` por dia)
-e se espalha pela casa, pela turma e por sorteio na cidade, sem lugar; a mesma peste posta no ano 10 de 40 seeds mata 22,9 por surto em
-main e 11,5 neste ramo, e o tamanho vai de 1 a 120 doentes pelo acaso de quem pega.
+mundo); as 9 amostras por braço juntas, mediana 1,77 → 1,72 µs (mín. 1,74 → 1,68).
+**Vila de 100 anos** (40 seeds, `demography-report.sh`, este ramo e9100335 contra main 2025ccee, já com #419/#417; o ramo dá os
+mesmos números de antes das junções): população final média 187,1 vs 192,8, **mín. 139 vs 111**; 0 mortes de fome/sede vs 18/2;
+fome crítica 7,02 vs 8,95 h/pessoa-ano; e0 31,2 vs 31,4. Solidão (média/mediana, h/pessoa-ano): nas seeds 1–20, o aceite de #426,
+0,525/0,43 vs 0,532/0,38 (média empatada, **mediana pior**); nas 40, 0,667/0,53 vs 0,659/0,52. A vantagem de solidão que o ramo
+tinha (main antiga: 0,731/0,655; seeds 1–20 0,613/0,48) sumiu porque a main melhorou com #419/#417, não porque o ramo piorou.
+A população mínima é a peste: o surto entra no mesmo dia em todo braço (`disease-import` por dia) e se espalha pela casa, pela turma
+e por sorteio na cidade, sem lugar; a mesma peste no ano 10 de 40 seeds matava 22,9 por surto em main e 11,5 neste ramo.
+Fora do escopo: com fome e comida em casa, `TryCare` (só vê as necessidades do catálogo) passa TV e banho na frente de comer, e a
+troca de roupa da fila depois do banho não cede ao crítico (HungryEmptyPantry404, seed 263): defeito anterior, #443.
 
 ## Quem não viaja sozinho (#414)
 As 4 mortes de sede/fome de adulto em casa da primeira medida eram um viúvo que mora só e cujo corpo não passa na ontogenia de
