@@ -165,7 +165,8 @@ func test_hover_text_comes_from_store_and_server_labels() -> void:
 	app.store.cities["c"] = {"id": "c", "name": "Alfa", "location": Vector2i(0, 0), "population": 12, "bounds": Rect2i(0, 0, 2, 2)}
 
 	eq(app.describe_hit({"npc_id": 7}), "Ana\nTrabalhando", "nome + rótulo do servidor")
-	check("Edifício 4" in app.describe_hit({"building_id": 4}) and "2 andares" in app.describe_hit({"building_id": 4}))
+	var hit_text: String = app.describe_hit({"building_id": 4})
+	check(not "Edifício" in hit_text and not "tipo" in hit_text and "2 andares" in hit_text, "#225: sem número interno nem tipo: " + hit_text)
 	check("Alfa" in app.describe_hit({"city_id": "c"}) and "12 hab." in app.describe_hit({"city_id": "c"}))
 	app.store.buildings[5] = {"id": 5, "type": 12, "cell": Vector2i(1, 1), "orientation": 0, "floors": 1, "footprint": [], "value": 12000,
 		"lodging": {"units": 3, "occupied": 2, "rentPerMonth": 120, "nightlyRate": 45}}

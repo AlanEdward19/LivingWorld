@@ -113,7 +113,7 @@ func test_building_click_opens_a_sheet_and_entering_is_an_action() -> void:
 
 	await app.inspect(Registry.ref(Registry.BUILDING, 4))
 	eq(app.stage.active, false, "clique simples NÃO entra")
-	check("Edifício 4 · 2 andares" in app.inspector.text and "Valor estimado: 900" in app.inspector.text, app.inspector.text)
+	check("Padaria · 2 andares" in app.inspector.text and not "Edifício" in app.inspector.text and "Valor estimado: 900" in app.inspector.text, app.inspector.text)
 	eq(app.inspector.enter_button.visible, true)
 	app.inspector.enter_button.pressed.emit()
 	await tree.process_frame

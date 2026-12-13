@@ -110,6 +110,47 @@ func building_type_name(type_id: int) -> String:
 	return "Casa" if type_id == -1 else "Prédio tipo %d" % type_id
 
 
+## #225: o nome do prédio para o jogador, nunca "Prédio tipo 2 · Edifício 3": o local de trabalho que funciona nele ("Lavoura"), o tipo
+## quando o período o nomeia, a casa da família que mora nele ("Casa dos Morrenow"), o nome que o servidor deu no vínculo e, por
+## último, a função ("Oficina", "Casa", "Prédio").
+func building_name(id: int, server_name: String = "") -> String:
+	var state: Dictionary = store.building_states.get(id, {}) if store != null else {}
+	var building = store.buildings.get(id) if store != null else null
+	if String(state.get("location_type_name", "")) != "":
+		return String(state.location_type_name)
+	var typed := String(state.get("type_name", ""))
+	if typed == "" and building != null and building_types.has(int(building.type)):
+		typed = String(building_types[int(building.type)])
+	if typed != "":
+		return typed
+	var residents: Array = state.get("residents", [])
+	if not residents.is_empty():
+		var surname := family_name(person_name(int(residents[0])))
+		if surname != "":
+			return "Casa dos %s" % surname
+	if server_name != "" and not server_name.begins_with("Prédio tipo"):
+		return server_name.left(1).to_upper() + server_name.substr(1) # "casa dos Morrenow" -> "Casa dos Morrenow"
+	var function := String(state.get("function", ""))
+	if "workplace" in function or state.get("workplace_id") != null:
+		return "Oficina"
+	if "lodging" in function:
+		return "Hospedaria"
+	if "dwelling" in function or (building != null and int(building.type) == -1):
+		return "Casa"
+	return "Prédio"
+
+
+## O sobrenome (última palavra) de um nome conhecido; vazio para "Pessoa nº 3" ou nome de uma palavra só.
+static func _upper_first(text: String) -> String:
+	return text.left(1).to_upper() + text.substr(1)
+
+
+static func family_name(full_name: String) -> String:
+	if full_name.begins_with("Pessoa nº") or not " " in full_name.strip_edges():
+		return ""
+	return full_name.strip_edges().get_slice(" ", full_name.strip_edges().get_slice_count(" ") - 1)
+
+
 func process_name(process: Dictionary) -> String:
 	var by_descriptor := String(PROCESS_NAMES.get(String(process.get("descriptor", "")), ""))
 	return by_descriptor if by_descriptor != "" else String(KIND_NAMES.get(String(process.get("kind", "")), String(process.get("kind", "processo"))))
@@ -122,8 +163,7 @@ func title_of(entity: Dictionary) -> String:
 		PERSON:
 			return person_name(int(id))
 		BUILDING:
-			var building = store.buildings.get(int(id)) if store != null else null
-			return "%s nº %d" % [building_type_name(int(building.type)) if building != null else "Edifício", int(id)]
+			return building_name(int(id), String(entity_names.get(key(entity), "")))
 		CITY:
 			if store != null and String(store.city.get("id", "")) == String(id) and String(store.city.get("name", "")) != "":
 				return String(store.city.name)
@@ -136,9 +176,9 @@ func title_of(entity: Dictionary) -> String:
 			var descriptor: Dictionary = objects.get(String(id), {})
 			return String(descriptor.get("name", String(id).capitalize()))
 		WORKPLACE:
-			return String(entity_names.get(key(entity), "Local de trabalho nº %d" % int(id)))
+			return String(entity_names.get(key(entity), "Oficina")) # #225: sem o número interno
 		HOUSEHOLD:
-			return String(entity_names.get(key(entity), "Casa da família nº %d" % int(id)))
+			return _upper_first(String(entity_names.get(key(entity), "Casa"))) # "casa dos Normorar" -> "Casa dos Normorar"
 		EVENT:
 			return event_title(events.get(int(id), {}))
 		CROP:

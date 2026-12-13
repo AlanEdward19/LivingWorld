@@ -1,11 +1,13 @@
 extends Node3D
 ## Regiões das cidades no mapa-múndi: chão translúcido, nome e população, e o corpo clicável (meta `city_id`). Com a
 ## densidade do AD-170 a cidade deixa de ser vazia: um ponto por morador na rua (até MAX_DOTS por cidade, um único
-## MultiMesh para todas), na cor da ação mais comum, e a placa diz quantos estão dentro, no pool e o que fazem.
+## MultiMesh para todas), na cor da ação mais comum; a placa diz o nome e a população e a dica, o que fazem.
 
 const Grid := preload("res://Scenes/grid.gd")
 
 const MAX_DOTS := 48
+const LABEL_PRIORITY := 40 ## a placa da cidade é desenhada depois de tudo o que é transparente
+const LABEL_HEIGHT := 4.0 ## acima dos marcadores de evento (≈3 de altura)
 const ACTION_COLORS := {0: Color("e0a24f"), 1: Color("7fa8e0"), 2: Color("c9a36b"), 3: Color("ffd84a"), 4: Color("d8d8d8"),
 	5: Color("b0b0b0"), 6: Color("7be08a"), 7: Color("9f7fe0"), 8: Color("ff6b5a"), 9: Color("8fc8ff"), -1: Color("a0a0a0")}
 
@@ -37,16 +39,21 @@ func _init() -> void:
 	add_child(_dots)
 
 
-## Placa da cidade: nome, população, quem está na cidade (dentro dos limites) e, do que o motor diz, quem está na rua (fora de prédio), o pool, as
-## ações mais comuns e a temperatura.
+## #225: a placa da cidade é o que o jogador lê de longe: nome e população, em duas linhas. O detalhe (quem está na rua, o que
+## fazem, a temperatura) vai na dica do mouse (`detail_text`); antes a placa dizia "73 na cidade · 0 na rua · 0 no pool · dormindo 49…".
 func label_text(info: Dictionary) -> String:
-	var lines: Array[String] = ["%s · %d hab." % [info.name if info.name != "" else "Cidade", int(info.population)]]
+	var population := int(info.population)
+	return "%s\n%d %s" % [info.name if info.name != "" else "Cidade", population, "habitante" if population == 1 else "habitantes"]
+
+
+## O que o motor diz da cidade agora, em frase de jogador: quantos estão na cidade e na rua, o que a maioria faz e a temperatura.
+func detail_text(info: Dictionary) -> String:
 	var density: Dictionary = info.get("density", {})
 	if density.is_empty():
-		return lines[0]
+		return ""
 	var outdoors := int(density.get("outdoors", -1))
-	var where := "%d na cidade" % int(density.inside) if outdoors < 0 else "%d na cidade · %d na rua" % [int(density.inside), outdoors]
-	lines.append("%s · %d no pool · %d °C" % [where, int(density.pooled), roundi(float(density.temperature))])
+	var where := "%d na cidade agora" % int(density.inside) if outdoors < 0 else "%d na cidade agora · %d na rua" % [int(density.inside), outdoors]
+	var lines: Array[String] = ["%s · %d °C" % [where, roundi(float(density.temperature))]]
 	var doing: Array[String] = []
 	for entry in density.actions:
 		var action := int(entry.action)
@@ -126,11 +133,14 @@ func rebuild(store) -> void:
 		label.text = label_text(info)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.pixel_size = 0.012
-		label.font_size = 32
-		label.outline_size = 12
-		label.outline_modulate = Color(0.05, 0.05, 0.08, 0.95)
+		label.font_size = 40
+		label.outline_size = 18
+		label.modulate = Color(1.0, 0.97, 0.88)
+		label.outline_modulate = Color(0.04, 0.04, 0.07, 1.0)
 		label.no_depth_test = true
-		label.position = Vector3(info.location.x + 0.5, 1.6, info.location.y + 0.5)
+		label.render_priority = LABEL_PRIORITY # #225: por cima dos marcadores, pontos e bichos (antes ficava coberto)
+		label.outline_render_priority = LABEL_PRIORITY - 1
+		label.position = Vector3(info.location.x + 0.5, LABEL_HEIGHT, info.location.y + 0.5)
 		label.visible = labels_visible
 		root.add_child(label)
 		var body := StaticBody3D.new()

@@ -164,11 +164,9 @@ func describe(hit: Dictionary) -> String:
 		Registry.BUILDING:
 			var building = store.buildings.get(int(id))
 			var floors: int = building.floors if building != null else 1
-			var kind_name: String = app.registry.building_type_name(int(building.type)) if building != null else "Edifício"
 			var state: Dictionary = store.building_states.get(int(id), {})
-			if String(state.get("location_type_name", "")) != "":
-				kind_name = "%s (%s)" % [state.location_type_name, kind_name]
-			var text := "%s · Edifício %d · %d andar%s" % [kind_name, int(id), floors, "es" if floors > 1 else ""]
+			# #225: o nome que o jogador entende ("Casa dos Morrenow", "Lavoura"), sem "Prédio tipo 2 · Edifício 3"
+			var text := "%s · %d andar%s" % [app.registry.building_name(int(id)), floors, "es" if floors > 1 else ""]
 			var site: Dictionary = Works.of_building(store, int(id))
 			if not site.is_empty(): # AD-193: canteiro — a dica diz que é obra, quanto falta e se parou
 				text = "Obra: %s · %d%% feita · %d no lote agora%s" % [Works.what(site), int(round(float(site.progress) * 100.0)),
@@ -181,7 +179,9 @@ func describe(hit: Dictionary) -> String:
 		Registry.CITY:
 			var city = store.cities.get(String(id))
 			if city != null:
-				return "%s · %d hab.\nclique: ficha · duplo clique: entrar" % [city.name if city.name != "" else "Cidade", city.population]
+				var detail: String = app.world_view.cities.detail_text(city) if app.world_view != null else "" # #225: o detalhe saiu da placa
+				return "%s · %d hab.%s\nclique: ficha · duplo clique: entrar" % [city.name if city.name != "" else "Cidade", city.population,
+					("\n" + detail) if detail != "" else ""]
 		Registry.PROCESS:
 			var process = store.processes.get(int(id))
 			if process != null:
