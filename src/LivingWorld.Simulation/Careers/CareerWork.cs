@@ -904,7 +904,7 @@ public static class CareerWork
     }
 
     /// <summary>O fim do uso de procurar emprego (jornal, computador): lista as vagas do mundo e vale por <c>searchValidHours</c>.</summary>
-    public static void Search(WorldState world, Npc npc, long nowMs)
+    public static void Search(WorldState world, Npc npc, long nowMs, bool notify = true)
     {
         if (CatalogOf(world) is not { } catalog) return;
         var ledger = world.CareersLedger();
@@ -915,7 +915,7 @@ public static class CareerWork
         string text = ledger.JobOf(npc.Id.Value) is not null ? "Você já tem emprego; as vagas ficam para consulta."
             : found.Count == 0 ? "Nenhuma vaga aberta agora."
             : $"{found.Count} vaga(s): {string.Join("; ", found.Select(v => $"{v.Entry.Title} ({v.Career.Name}, {v.Entry.WagePerHour}/h)"))}. Candidate-se pela roda do E: o corpo vai até o empregador.";
-        Notify(world, ledger, catalog, nowMs, npc, "search", text, found.Count, null);
+        if (notify) Notify(world, ledger, catalog, nowMs, npc, "search", text, found.Count, null); // #455: quem soube da vaga numa conversa não recebe o aviso do jornal
         world.CareersChanged();
     }
 

@@ -389,14 +389,27 @@ public static class Shortfall
         foreach (var d in debts)
             if (d.Borrower == npc.Id.Value) { any = true; break; }
         if (!any) return;
+        Pay(world, sf, npc, debts, FreeToPay(world, sf, g, npc, nowMs), null, nowMs);
+    }
+
+    /// <summary>O que <paramref name="npc"/> pode pagar das dívidas agora sem descer da reserva da casa (as contas e a meta) nem do básico de <c>keepDays</c> dias: a mesma conta da renda.</summary>
+    private static long FreeToPay(WorldState world, ShortfallRules sf, GroceryRules g, Npc npc, long nowMs)
+    {
         long keep = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, nowMs) : 0;
         if (npc.Household is { } hid && world.FindHousehold(hid) is { } household && Groceries.MarketOf(world, g) is { } market)
             keep += (long)Math.Ceiling(sf.KeepDays * Groceries.PerDay(g, household) - 1e-9) * (BasicPrice(sf, market) is > 0 and var bp ? bp : Groceries.FreshPrice(world, g));
-        long free = HomePlan.AboveReserve(world, npc, keep);
+        return HomePlan.AboveReserve(world, npc, keep);
+    }
+
+    /// <summary>Paga, da conta mais antiga à mais nova, até <paramref name="free"/> moedas das dívidas de <paramref name="npc"/> (só as com <paramref name="onlyLender"/>, se dado): o fiado ao caixa da venda,
+    /// o empréstimo à carteira de quem emprestou, que confia mais quando a conta fecha. Devolve quanto pagou. A mesma regra para a renda (<see cref="OnIncome"/>) e para o acerto em pessoa (#455).</summary>
+    private static long Pay(WorldState world, ShortfallRules sf, Npc npc, List<FoodDebt> debts, long free, long? onlyLender, long nowMs)
+    {
+        long paid = 0;
         for (int i = 0; i < debts.Count && free > 0; i++)
         {
             var d = debts[i];
-            if (d.Borrower != npc.Id.Value) continue;
+            if (d.Borrower != npc.Id.Value || onlyLender is { } only && (d.Tab || d.Lender != only)) continue;
             long pay = Math.Min(free, d.Owed);
             if (!npc.TryDebitWallet(new Money(pay)).IsSuccess) break;
             Npc? lender = null;
@@ -409,6 +422,7 @@ public static class Shortfall
 
             d.Owed -= pay;
             free -= pay;
+            paid += pay;
             if (d.Owed > 0) continue;
             if (lender is not null && sf.Ask is { } ask)
             {
@@ -423,6 +437,26 @@ public static class Shortfall
         debts.RemoveAll(x => x.Owed <= 0);
         if (debts.Count == 0) world.Food!.Debts = null;
         world.FoodChanged();
+        return paid;
+    }
+
+    /// <summary>#455: o que <paramref name="borrower"/> deve a <paramref name="lender"/> do aperto (sem o fiado da venda).</summary>
+    public static long OwedTo(WorldState world, long borrower, long lender)
+    {
+        long sum = 0;
+        if (world.Food?.Debts is { Count: > 0 } debts)
+            foreach (var d in debts)
+                if (!d.Tab && d.Borrower == borrower && d.Lender == lender) sum += d.Owed;
+        return sum;
+    }
+
+    /// <summary>#455: <paramref name="borrower"/> acerta em pessoa com <paramref name="lender"/>: <paramref name="ownWallet"/> verdadeiro (quem deve escolheu pagar: até o que tem na carteira) ou
+    /// falso (quem emprestou cobrou: só o que a renda pagaria, sem descer da reserva da casa). Mesmos efeitos do pagamento pela renda. Devolve quanto pagou (0: nada).</summary>
+    public static long Settle(WorldState world, Npc borrower, Npc lender, bool ownWallet, long nowMs)
+    {
+        if (world.Food?.Debts is not { Count: > 0 } debts || RulesOf(world) is not { } sf || Groceries.RulesOf(world)?.Groceries is not { } g) return 0;
+        long free = ownWallet ? borrower.Wallet.Amount : FreeToPay(world, sf, g, borrower, nowMs);
+        return free <= 0 || OwedTo(world, borrower.Id.Value, lender.Id.Value) <= 0 ? 0 : Pay(world, sf, borrower, debts, free, lender.Id.Value, nowMs);
     }
 
     /// <summary>De hora em hora, só com conta aberta: a dívida de quem morreu se perde; o empréstimo passado da carência tira a confiança de quem emprestou (uma vez); o pedido ao jogador passado do prazo

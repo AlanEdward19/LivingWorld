@@ -10,7 +10,8 @@ public sealed record SocialCatalog(
     IReadOnlyList<SocialCategory> Categories,
     IReadOnlyList<SocialInteractionDef> Interactions,
     IReadOnlyList<RelationStateDef> States,
-    MoodDef Mood)
+    MoodDef Mood,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DialogueRules? Dialogue = null)
 {
     public SocialInteractionDef? Find(string id)
     {

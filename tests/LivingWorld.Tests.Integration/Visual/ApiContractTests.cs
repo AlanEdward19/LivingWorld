@@ -515,6 +515,7 @@ public class ApiContractTests
         ["shape.npc-directory.json"] = [("action", () => "number"), ("profession", () => "string")],
         ["shape.interior-delta.json"] = [("action", () => "number")],
         ["shape.visual-delta.json"] = [("currentAction", () => "number")],
+        ["shape.player-dialogue.json"] = [("interaction", () => "string"), ("reason", () => "string"), ("effect", () => "string")], // #455: a fala que só conversa e a que vale agora vêm nulas
         ["shape.world-subscribe.json"] = ObservableOptionals,
         ["shape.entity-npc.json"] = ObservableOptionals,
         ["shape.entity-building.json"] = ObservableOptionals,

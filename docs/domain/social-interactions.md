@@ -58,6 +58,13 @@ gesto pode ser **chamado** (`verb: call`): o motor sorteia pelos mesmos termos (
 ## #272: visitas (AD-245)
 Termos novos de aceitação (dado): `mine.affection|trust` (o que quem começa sente pelo alvo) e `actor.trait.{personalidade}`. O bloco `rules.visits` decide quem visita quem e como o morador reage (campainha, receber, mandar embora, primeira impressão): ver [neighbors-and-visits.md](neighbors-and-visits.md).
 
+## #455: as falas da conversa vêm do motor (AD-342)
+`Social.dialogue {max ≤ 9, lines, texts}` (`DialogueOffers`): o que o jogador pode dizer na conversa, só sob pedido (`GET /players/{id}/dialogue/{npc}`), sem sorteio. Cada fala tem o texto,
+a interação do catálogo que dispara (ou nenhuma: só conversa) e quando aparece: `topic` de lista fechada (`hungry` pela meta de fome, `job` sem emprego e com vaga onde a pessoa trabalha, `owe`/`owed`
+pela dívida do aperto, `relative` pelo parente fora de casa que ela conhece, `quarrel` se a última interação a magoou), `states` da relação e `fromHour`/`toHour`. Cheio, ficam a despedida, o que o estado pediu
+e o que só a relação permite. Escolher é o `interact` de sempre (kind `dialogue`, verbo = id da fala): validado contra a oferta, faz a interação social (`SocialInteractions.Start`), a candidatura
+(`CareerWork.BeginApply`) ou o acerto (`Shortfall.Settle`, a regra da renda); a resposta falada segue pelo provedor de conversa. Sem o bloco, as falas de sempre, só conversa.
+
 ## #357: conversa no posto (AD-307)
 `rules.work {interaction, cooldownMin, pauseMin 0–30, want, effects}` (`WorkTalk`): quem está com o corpo no posto (cargo no local, `CareerJob.OnPost`) troca umas palavras com o freguês no balcão
 (mercado, roupa, remédio) e com o colega do mesmo empregador na pausa do turno. Chance `want` (termos da aceitação), uma por par a cada `cooldownMin` (pelo contato do par, `LastContactTick`; não grava a
