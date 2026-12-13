@@ -44,7 +44,8 @@ public class EstateSystemTests
     }
 
     private static long TotalMoney(WorldState world) =>
-        world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount)
+        + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // AD-184: o capital que o fundador guardou na obra da oficina (a mesma soma do MoneyConservationTests; #353: a seed 3 agora funda uma)
 
     private static (RecordingSink Sink, TickContext Ctx) Context(WorldState world)
     {

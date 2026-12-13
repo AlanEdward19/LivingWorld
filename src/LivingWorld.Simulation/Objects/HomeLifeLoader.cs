@@ -280,9 +280,11 @@ public static class HomeLifeLoader
                     }
                 }
 
+                double routineMin = 0; // #396: quanto a rotina de antes de deitar dura depois da hora da pessoa
+                if (bt["routineMin"] is not null && (!Number(bt["routineMin"], out routineMin) || routineMin is < 0 or > 600)) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.routineMin: de 0 a 600 minutos");
                 bool topUp = false;
                 if (bt["topUp"] is not null && (bt["topUp"] is not JsonValue tv || !tv.TryGetValue(out topUp))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.topUp: verdadeiro ou falso");
-                bedtime = new NeedBedtime(before, topUp);
+                bedtime = new NeedBedtime(before, (int)routineMin, topUp);
             }
 
             Dictionary<string, double>? seek = null;
@@ -310,6 +312,18 @@ public static class HomeLifeLoader
             }
 
             bool wake = co["wakeForCritical"] is JsonValue wv && wv.TryGetValue(out bool wk) && wk;
+            List<string>? sleepFirst = null; // #396: exausto, as críticas que ainda vêm antes da cama
+            if (co["sleepFirst"] is JsonArray sfa)
+            {
+                sleepFirst = [];
+                foreach (var item in sfa)
+                {
+                    if (item is not JsonValue iv || !iv.TryGetValue(out string? key) || key == "sleep" || !below.ContainsKey(key) || sleepFirst.Contains(key))
+                        return Result<NeedCatalog?>.Fail("NeedCritical.sleepFirst: lista de necessidades de below (menos o sono), sem repetir");
+                    sleepFirst.Add(key);
+                }
+            }
+            else if (co["sleepFirst"] is not null) return Result<NeedCatalog?>.Fail("NeedCritical.sleepFirst: lista de necessidades de below (menos o sono)");
             NeedInterrupt? interrupt = null;
             if (co["interrupt"] is JsonObject io)
             {
@@ -395,7 +409,8 @@ public static class HomeLifeLoader
                     else said[key] = phrase;
             }
 
-            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said);
+            critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said,
+                sleepFirst); // #396
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha
@@ -528,7 +543,10 @@ public static class HomeLifeLoader
             if (o["sleeps"] is not null && (!Number(o["sleeps"], out sleeps) || sleeps != Math.Floor(sleeps) || sleeps is < 0 or > 8)) return Fail($"{path}.sleeps: inteiro de 0 a 8 (quantas pessoas dormem na peça por este uso)");
             string? rare = null; // #300: o motivo, no dado, de o uso poder passar semanas sem acontecer
             if (o["rare"] is not null && (!Text(o["rare"], out rare) || rare!.Length is 0 or > 200)) return Fail($"{path}.rare: texto de 1 a 200 caracteres (por que o uso é raro)");
-            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare));
+            bool resumes = false; // #407: o prato servido não se perde na interrupção (precisa do que gastar e de tempo próprio: o preparo que produz perde-se, #258)
+            if (o["resumes"] is not null && (!(o["resumes"] is JsonValue rsv && rsv.TryGetValue(out resumes)) || resumes && (consumes is null || produces is not null || action is not null)))
+                return Fail($"{path}.resumes: verdadeiro ou falso (e o uso precisa de consumes, sem produces nem action: o que já está na mão)");
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare, resumes));
         }
 
         return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);

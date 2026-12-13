@@ -258,7 +258,7 @@ public static class Visits
         (ledger.Visits ??= []).Add(state);
         // #316: quem vai ver o vizinho se veste para sair (no frio, o agasalho), pelo tempo que faz na porta (#324: não pelo da célula de antes). #360: ainda dentro de casa: depois de pôr o corpo
         // na soleira, a porta (#361) já não o via em casa e o agasalho ficava no armário (a visita das 7h no frio, semente 11)
-        Wardrobe.Outing(world, npc, now);
+        Wardrobe.Outing(world, npc, now, world.FindBuilding(home.Dwelling.Value) is { } target && PlayerGround.DoorOf(target) is { } there ? there.Doorstep : null); // #388: o frio da porta do vizinho também conta
         if (npc.Interior is not null) npc.ExitBuilding();
         npc.SetFine(null);
         npc.SetCurrentActionAtMs(ActionType.Idle, now);
@@ -383,11 +383,12 @@ public static class Visits
         }
     }
 
-    /// <summary>#280: o morador que o motor conduz interrompe o que fazia (a conversa, o uso do móvel) para receber o visitante: sem isso a conversa começada não deixava a de visita começar.</summary>
+    /// <summary>#280: o morador que o motor conduz interrompe o que fazia (a conversa, o uso do móvel) para receber o visitante: sem isso a conversa começada não deixava a de visita começar.
+    /// #407: o prato servido fica na mesa (<see cref="ObjectUsage.Pause"/>): ela abre a porta, conversa e volta a ele com o que sobrou, em vez de jantar de novo mais tarde.</summary>
     private static void Excuse(WorldState world, TickContext ctx, Npc host)
     {
         if (SocialInteractions.Active(host)) SocialInteractions.Stop(world, ctx, host);
-        else if (host.BodyTask is { Action: ObjectUsage.Action }) ObjectUsage.Stop(world, ctx, host);
+        else if (host.BodyTask is { Action: ObjectUsage.Action }) ObjectUsage.Pause(world, ctx, host);
     }
 
     /// <summary>A porta se abre: efeitos de ser recebido (e da primeira impressão, se os dois não se conheciam), o visitante entra e fica o tempo do dado, conversando com quem o recebeu.</summary>

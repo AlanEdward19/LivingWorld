@@ -25,6 +25,11 @@ grande-metropole, 95–108 de 399 pessoas estavam "em viagem" a cada hora das 16
 - A antecipação do turno e da cama (`CommuteLeadHours`, `RoutineWithCommuteLead`) usa `LegTicks`: a ida de segundos sai na hora do
   turno e começa a trabalhar nela; o teto sem rota (`TravelTicksCeiling`, AD-287) segue cobrindo a ida.
 
+## A espera no lugar de ver gente (#398)
+Sem a ida fantasma, quem larga o turno no mercado e fica ali conversando começa a esperar na hora: a decisão olha em volta de novo
+depois de começar a ação (`SocialOuting.Look`) e, se ainda via alguém (os colegas que saem na mesma hora), acorda na hora seguinte
+para olhar outra vez. Assim a desistência de #398 (no máximo 3 h sozinho) vale também para essa espera.
+
 ## A pose de quem viaja horas
 A ida que ocupa mais de uma hora grava a perna na saída (`SetHourlyLeg`: destino e a hora cheia da chegada, como no passo fino); o
 relógio põe a pose de cada hora (`TravelPose.Refresh`, só para a lista curta `AliveNpcIndex.HourlyLegs`, refeita do estado ao
@@ -41,7 +46,7 @@ não na origem. A ida de uma hora não tem hora do meio: sai e chega na hora seg
 
 O que sobra "em viagem" é quase todo a solidão crítica sem destino (#406), que já existia. Efeitos: o turno começa na hora da saída
 (os turnos do dia sobem 1221 → 1365 na cidade-media 2) e a turma chega junta (pico 3×3 de 7,6 → 11,9); a fração de despertares sem
-efeito cai de 11 % para 6,0 % (`scale-sensor.json`, regravada).
+efeito cai de 11 % para 6,8 % (`scale-sensor.json`, regravada).
 
 **Custo** (`compare-simulation-cost.sh`, 1000 NPCs): o tempo que era viagem sem decisão virou atividade no destino; os despertares
 sobem 9 % (261 600 → 285 651 em 720 ticks), a alocação por despertar cai (48,7 → 47,5 B) e a por tick sobe 2,4 % (63 306 → 64 828 B).

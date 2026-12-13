@@ -49,8 +49,10 @@ public static class PlayerGround
     public static long? BuildingIdAt(WorldState world, CellCoord cell)
     {
         long now = world.CurrentDate.TotalHours;
-        foreach (var building in world.Buildings)
+        var buildings = world.Buildings;
+        for (int i = 0; i < buildings.Count; i++)
         {
+            var building = buildings[i];
             if (building.Position is not { } origin || building.CompletedAtTick > now) continue;
             if (BuildingLayoutCache.Of(building).CoversGround(new CellCoord(cell.X - origin.X, cell.Y - origin.Y))) return building.Id.Value;
         }
@@ -100,7 +102,7 @@ public static class PlayerGround
             return null;
         }
 
-        return At(world, npc.CurrentLocation)?.Building.Id.Value;
+        return BuildingIdAt(world, npc.CurrentLocation); // #398: o mesmo prédio de At, sem montar parede e porta (o alcance da conversa pergunta isto a cada vizinho)
     }
 
     /// <summary>Os dois estão no mesmo espaço: o mesmo andar e, acima do térreo, o mesmo prédio.</summary>

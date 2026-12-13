@@ -98,6 +98,9 @@ public static class NpcWakeScheduler
 
         if (eventDrivenWakeTick is { } attentionTick)
             Consider(ref next, ref cause, attentionTick, WakeCause.Attention);
+        // #398: quem espera sem ninguém ao alcance no lugar de ver gente acorda na hora da desistência (e volta para casa)
+        if (LivingWorld.Simulation.Objects.SocialOuting.GiveUpDueMs(world, npc) is { } giveUpMs)
+            Consider(ref next, ref cause, Math.Max(now + 1, WorldMillis.ToHourCeiling(giveUpMs)), WakeCause.Attention);
 
         if (next == long.MaxValue) next = now + 1;
         if (next <= now)
@@ -147,7 +150,7 @@ public static class NpcWakeScheduler
 
     public static void RescheduleAfterHour(
         WorldState world, TickContext ctx, Npc npc, NeedsRules needsRules, ActionCatalog catalog, long now,
-        long? travelArrivalTick = null, LifeStage? lifeStage = null)
+        long? travelArrivalTick = null, LifeStage? lifeStage = null, long? lookAgainTick = null)
     {
         if (world.FineTime)
         {
@@ -157,7 +160,7 @@ public static class NpcWakeScheduler
             return;
         }
         ScheduleWake(world, ctx, npc.Id.Value, ComputeNextWakeTick(
-            npc, needsRules, catalog, now, world, travelArrivalTick: travelArrivalTick, lifeStage: lifeStage));
+            npc, needsRules, catalog, now, world, eventDrivenWakeTick: lookAgainTick, travelArrivalTick: travelArrivalTick, lifeStage: lifeStage)); // #353: o olhar de novo no lugar de ver gente
     }
 
     /// <summary>AD-197h: reagenda no passo fino com a chegada já em ms (<c>TravelArrivalMs</c>).</summary>
@@ -207,6 +210,8 @@ public static class NpcWakeScheduler
             Consider(ref next, ref cause, NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
         if (travelArrivalMs is { } arrival)
             Consider(ref next, ref cause, arrival, WakeCause.TravelArrival);
+        if (LivingWorld.Simulation.Objects.SocialOuting.GiveUpDueMs(world, npc) is { } giveUpMs)
+            Consider(ref next, ref cause, giveUpMs, WakeCause.Attention); // #398: a desistência de quem espera sem ninguém, no instante
 
         if (next == long.MaxValue) next = nowMs + H;
         if (next <= nowMs)

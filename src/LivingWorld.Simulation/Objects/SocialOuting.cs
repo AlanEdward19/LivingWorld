@@ -10,23 +10,51 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#378 (AD-317): a saída para ver gente (o largo, o mercado) pelo que a pessoa sabe, não pela verdade do mundo. De casa ela não vê o largo: vai pelo costume que aprendeu (o lugar que achou
 /// vazio àquela hora pesa menos); chegando, olha em volta (<see cref="SocialInteractions.AnyoneInReach"/>: o mesmo alcance da conversa) e, sem ninguém por <c>aloneGiveUpMin</c>, desiste e volta para casa,
-/// lembrando o lugar vazio. Mesma regra para jogador e NPC: vale para todo corpo que o motor decide. Sem <c>Social.rules.outing</c>, nada muda.</summary>
+/// lembrando o lugar vazio. Mesma regra para jogador e NPC: vale para todo corpo que o motor decide. #398 (AD-319): a vila de código (sem catálogo <c>Social</c>) usa os mesmos números de
+/// <c>StreetRules.SightOuting</c>, e lá a casa do conhecido também é um lugar de ver gente (a ida atrás de companhia vai pelo costume lembrado dela). Sem regra, nada muda.</summary>
 public static class SocialOuting
 {
-    public static OutingRules? RulesOf(WorldState world) => world.ObjectCatalog?.Social?.Rules.Outing;
+    /// <summary>O dado do catálogo <c>Social</c> quando o mundo o tem (o bloco ausente desliga); sem catálogo, o da vila de código (#398).</summary>
+    public static OutingRules? RulesOf(WorldState world) => world.ObjectCatalog?.Social is { } social ? social.Rules.Outing : world.StreetRules.SightOuting;
 
-    /// <summary>A célula é um lugar de ver gente: o largo da cidade da pessoa ou um mercado (o lugar, não a casa dela).</summary>
+    /// <summary>A célula é um lugar de ver gente: o largo da cidade da pessoa, um mercado ou (#398: no mundo sem visitas pela campainha, onde se entra na casa do outro) a casa de
+    /// alguém de quem ela gosta (o lugar, não a casa dela).</summary>
     internal static bool IsGatheringPlace(WorldState world, Npc npc, CellCoord cell, MarketIndex marketIndex)
     {
         if (world.FindCity(npc.City) is { } city && city.Location == cell) return true;
-        return marketIndex.NearestTo(cell) is { } market && market.Location == cell;
+        if (marketIndex.NearestTo(cell) is { } market && market.Location == cell) return true;
+        return !LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.DoorbellVisits(world) && KnownHome(world, npc, cell);
+    }
+
+    /// <summary>#398: o instante em que quem espera sem ninguém ao alcance no lugar de ver gente desiste (o começo da espera mais <c>aloneGiveUpMin</c>), para o despertar da hora cheia
+    /// (<see cref="LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ComputeNextWakeTick"/>): sem isto, na vila de código a conversa de 3 h começada sozinha só acabava no fim da ação. Nulo: não está
+    /// esperando. Só lê (seguro no reagendamento em paralelo).</summary>
+    internal static long? GiveUpDueMs(WorldState world, Npc npc)
+    {
+        if (world.Careers?.OutingsSeen is not { Count: > 0 } list || RulesOf(world) is not { } rules) return null;
+        return Find(list, npc.Id.Value, npc.CurrentLocation) is { AloneSinceMs: > 0 } seen && seen.GaveUpMs < seen.AloneSinceMs
+            ? seen.AloneSinceMs + rules.AloneGiveUpMin * 60_000L : null;
+    }
+
+    /// <summary>#398: a célula é a casa de alguém vivo de quem a pessoa gosta (afeto acima de zero), o mesmo conhecido que a ida atrás de companhia e a folga procuram.</summary>
+    private static bool KnownHome(WorldState world, Npc npc, CellCoord cell)
+    {
+        var targets = world.RelationshipTargetsOf(npc.Id);
+        if (targets.Count == 0) return false;
+        var owned = world.RelationshipsFrom(npc.Id);
+        for (int i = 0; i < targets.Count; i++)
+            if (owned![i].Affection > 0 && world.FindNpc(targets[i]) is { IsAlive: true, Household: { } fh }
+                && world.FindHousehold(fh) is { IsHomeless: false } friendHome && friendHome.Location == cell)
+                return true;
+        return false;
     }
 
     /// <summary>O olhar em volta de quem o motor decide, a cada despertar (escreve; a escolha só lê): num lugar de ver gente, longe de casa, conta desde quando não há ninguém ao alcance e, passado
     /// <c>aloneGiveUpMin</c>, desiste (lembra o lugar vazio àquela hora); vendo alguém, esquece que estava vazio. Fora dele, o "desde quando" de antes se apaga.</summary>
-    internal static void Look(WorldState world, Npc npc, long nowMs, MarketIndex marketIndex)
+    /// <returns>#353: está no lugar e viu alguém ao alcance (quem chegou junto pode sair ainda nesta hora: o passo de hora em hora olha de novo na seguinte).</returns>
+    internal static bool Look(WorldState world, Npc npc, long nowMs, MarketIndex marketIndex)
     {
-        if (RulesOf(world) is not { } rules) return;
+        if (RulesOf(world) is not { } rules) return false;
         var here = npc.CurrentLocation;
         bool atPlace = npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work
             && !(npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here) && IsGatheringPlace(world, npc, here, marketIndex);
@@ -35,18 +63,22 @@ public static class SocialOuting
         if (list is not null)
         {
             long forget = rules.EmptyMemoryHours * (long)WorldMillis.PerHour;
-            for (int i = list.Count - 1; i >= 0; i--)
+            // a lista vem ordenada por pessoa (Insert): só o trecho dela (#398: na vila de código todo despertar passa aqui; varrer a lista toda custava por NPC)
+            int from = FirstOf(list, npc.Id.Value);
+            int to = from;
+            while (to < list.Count && list[to].Npc == npc.Id.Value) to++;
+            for (int i = to - 1; i >= from; i--)
             {
                 var seen = list[i];
-                if (seen.Npc != npc.Id.Value) continue;
                 if (seen.AloneSinceMs > 0 && (!atPlace || seen.X != here.X || seen.Y != here.Y)) { seen.AloneSinceMs = 0; changed = true; } // saiu de lá: a espera acabou
                 if (seen.AloneSinceMs == 0 && (seen.GaveUpMs == 0 || nowMs - seen.GaveUpMs >= forget)) { list.RemoveAt(i); changed = true; }
             }
         }
 
+        bool someone = false;
         if (atPlace)
         {
-            bool someone = SocialInteractions.AnyoneInReach(world, npc);
+            someone = SocialInteractions.AnyoneInReach(world, npc);
             var seen = Find(world.Careers?.OutingsSeen, npc.Id.Value, here);
             if (someone)
             {
@@ -58,11 +90,13 @@ public static class SocialOuting
                 changed = true;
             }
             else if (seen.AloneSinceMs == 0) { seen.AloneSinceMs = nowMs; changed = true; }
-            else if (nowMs - seen.AloneSinceMs >= rules.AloneGiveUpMin * 60_000L && seen.GaveUpMs < seen.AloneSinceMs) { seen.GaveUpMs = nowMs; changed = true; } // desistiu
+            else if (nowMs - seen.AloneSinceMs >= rules.AloneGiveUpMin * 60_000L && seen.GaveUpMs < seen.AloneSinceMs) { seen.GaveUpMs = nowMs; changed = true; world.InventionTally.OutingsGaveUp++; } // desistiu
         }
 
         if (world.Careers?.OutingsSeen is { Count: 0 }) world.Careers.OutingsSeen = null;
         if (changed) world.CareersChanged();
+        if (changed && world.Careers?.OutingsSeen is null) world.TrimCareers(); // #398: o livro só de lembranças (a vila de código) que esvaziou volta a nulo, como o snapshot o restaura
+        return someone;
     }
 
     /// <summary>Quem está no lugar de ver gente e já desistiu dele nesta espera: volta para casa (só lê).</summary>
@@ -87,9 +121,22 @@ public static class SocialOuting
     private static OutingSeen? Find(List<OutingSeen>? list, long npc, CellCoord cell)
     {
         if (list is null) return null;
-        for (int i = 0; i < list.Count; i++)
-            if (list[i].Npc == npc && list[i].X == cell.X && list[i].Y == cell.Y) return list[i];
+        for (int i = FirstOf(list, npc); i < list.Count && list[i].Npc == npc; i++)
+            if (list[i].X == cell.X && list[i].Y == cell.Y) return list[i];
         return null;
+    }
+
+    /// <summary>O primeiro índice da pessoa na lista ordenada por pessoa (ou onde ela entraria): busca binária.</summary>
+    private static int FirstOf(List<OutingSeen> list, long npc)
+    {
+        int lo = 0, hi = list.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (list[mid].Npc < npc) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 
     private static void Insert(CareerLedger ledger, OutingSeen seen)

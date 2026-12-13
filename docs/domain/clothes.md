@@ -34,7 +34,8 @@ máquina (meta `washer` do `DayPlan`, pedaço `"fragment": true` que só acresce
 ## O agasalho e as camadas (#359, #361)
 O agasalho (tipo `outer`) tem regras próprias de banho, lavagem e frio (#359) e, com o bloco `layers`, vai **por cima**
 da roupa do momento: posto na porta no frio, pendurado em casa amena, molhado primeiro pela chuva; o calor das camadas
-soma. Detalhe e medidas: [clothes-layers.md](clothes-layers.md).
+soma. Detalhe e medidas: [clothes-layers.md](clothes-layers.md); deitar de pijama, o frio em toda saída e lavar a peça
+que vai faltar: [clothes-bed-and-exits.md](clothes-bed-and-exits.md).
 
 ## Comprar: na loja ou pela internet
 Faltou peça usável de um tipo (abaixo do `keep` contando as encomendadas, ou a criança que cresceu:

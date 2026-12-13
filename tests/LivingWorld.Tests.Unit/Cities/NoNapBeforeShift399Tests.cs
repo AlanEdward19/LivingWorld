@@ -64,6 +64,37 @@ public class NoNapBeforeShift399Tests
         Assert.True(BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoCycle(root); }), 7) >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
     }
 
+    /// <summary>O achado, por construção: de manhã, em casa e de pé, com o turno a menos de 2,5 h, o Rafael acaba de ser acordado pelo barulho (<c>InterruptedMs</c>) com o sono a 60: se ele deita
+    /// antes de sair para o turno. Não depende de a agenda da semente trazer o barulho na hora certa.</summary>
+    private static bool LiesDownAfterNoise(Action<JsonObject>? edit)
+    {
+        var run = Couple(body: false, 7, 11, edit);
+        var world = run.World;
+        var rafael = world.Npcs.Single(n => n.Name == "Rafael");
+        long stop = Now(world) + 3 * 24L * WorldMillis.PerHour;
+        while (Now(world) < stop && !(rafael.CurrentAction != ActionType.Sleep && !HomeTending.IsDarkAt(world, Now(world)) && CriticalNeeds.AtHomeNow(world, rafael)
+            && HomePlan.NextCommitment(world, rafael, Now(world)) is { } next && next.Leave - Now(world) is > 90 * 60_000L and < 150 * 60_000L))
+            run.Host.Cycle(run.Service);
+        Assert.True(Now(world) < stop, "uma manhã em casa antes do turno");
+        world.CareersLedger().RhythmFor(rafael.Id.Value).InterruptedMs = Now(world);
+        SetSleep(world, rafael, 60);
+        for (long end = HomePlan.NextCommitment(world, rafael, Now(world))!.Value.Leave; Now(world) < end;)
+        {
+            run.Host.Cycle(run.Service);
+            if (rafael.CurrentAction == ActionType.Sleep) return true;
+        }
+
+        return false;
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Control_by_construction_without_the_cycle_who_is_woken_by_noise_before_the_shift_lies_back_down()
+    {
+        Assert.False(LiesDownAfterNoise(null), "com o ciclo, acordado pelo barulho com o turno perto, fica de pé");
+        Assert.True(LiesDownAfterNoise(NoCycle), "sem o ciclo, volta à cama antes do turno");
+    }
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void The_player_body_on_free_will_follows_the_same_rule()
