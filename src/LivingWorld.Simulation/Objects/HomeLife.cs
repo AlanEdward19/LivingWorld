@@ -107,6 +107,7 @@ public static class HomeLife
             double hydration = Math.Clamp(Value(world, npc, water.From, ms) ?? 100, 0, 100) / 100.0;
             double rate = def.DecayPerHour * TraitFactor(npc, def) * (water.DryShare + (1 - water.DryShare) * hydration) * (asleep ? water.SleepFactor : 1)
                 + BodySymptoms.DrainPerHour(world, npc, def.Id, ms); // #368: a diarreia apressa a bexiga aos poucos (antes tirava o bloco da hora de uma vez)
+            if (npc.Reproduction?.Pregnancy is not null) rate *= PregnancyBody.Factor(world, npc, def.Id, ms); // #323: a gravidez aperta a bexiga (no começo e no fim)
             if (Math.Abs(rate - need.DecayRatePerHour) > 1e-9) npc.SetExtraNeed(def.Id, need.WithDecayRateAtMs(rate, ms));
         }
     }

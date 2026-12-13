@@ -63,11 +63,14 @@ public static class Shortfall
             long later = Math.Max(0, until - want) * price; // a comida que ainda compra antes da renda, além desta lista
             long bills = short_ ? IncomeBudget.BillsBefore(world, household, days, nowMs) : 0; // fora do aperto a reserva da casa já guarda as contas
             if (HomePlan.HouseMoney(world, npc) - later - bills >= want * price) return null; // a casa paga a lista e o que vem antes da renda: não é aperto
+            if (plan.WaitCovered && listed && days is { } left && Groceries.DaysOf(world, g, household, nowMs) >= left) return new CounterBuy(0, 0, 0, 0); // #297 (AD-327): no aperto, a comida de casa chega até a renda: a ida espera ela (nem o básico nem o fiado)
             if (listed) need = Math.Min(want, until);
             budget = Math.Max(0, money - later - bills);
             if (need <= 0) return new CounterBuy(0, 0, 0, 0); // a comida de casa chega até a renda: o resto da lista espera
             long freshStock = store.Stock.GetValueOrDefault(new ResourceType(g.Resource));
             if (budget >= need * price) fresh = need;
+            else if (plan.Lean && listed && days is { } until2 && Lean(world, g, household, until2, plan.ExtraDays, want, price, money, bills, nowMs) is { } lean)
+                return new CounterBuy(Math.Min(lean, freshStock), 0, 0, Math.Min(lean, freshStock) * price); // #297 (AD-327): a comida até a renda sem a linha, em fresco; o resto espera
             else if (budget >= need * bp) fresh = (budget - need * bp) / (price - bp);
             else budget = money; // nem o básico até a renda: o dinheiro todo vai na comida
             fresh = Math.Min(fresh, freshStock);
@@ -81,6 +84,17 @@ public static class Shortfall
             onTab = Math.Min(rest - paid, Math.Min(stock - paid, TabRoom(world, sf, npc, store, nowMs) / bp));
         if (fresh + paid + onTab <= 0) return sf.UntilIncome is null ? null : new CounterBuy(0, 0, 0, 0);
         return new CounterBuy(fresh, paid, onTab, fresh * price + paid * bp);
+    }
+
+    /// <summary>#297 (AD-327, <c>untilIncome.lean</c>): as unidades da comida até a renda e da ida depois dela, sem a linha da compra grande, se o dinheiro (menos o que ainda compra antes da renda além
+    /// desta lista e as contas que vencem antes) as paga em fresco; nulo se nem isso dá (o básico e o fiado decidem) ou se a comida de casa já chega lá.</summary>
+    private static long? Lean(WorldState world, GroceryRules g, Household household, double days, double extraDays, long want, long price, long money, long bills, long nowMs)
+    {
+        long bare = (long)Math.Ceiling(IncomeBudget.FoodUntil(world, g, household, days, extraDays, nowMs, line: false) - 1e-9);
+        long take = Math.Min(want, bare);
+        if (take <= 0) return null;
+        long budget = money - Math.Max(0, bare - want) * price - bills;
+        return budget >= take * price ? take : null;
     }
 
     /// <summary>O fiado aberto de <paramref name="npc"/> na venda <paramref name="store"/>, se há.</summary>

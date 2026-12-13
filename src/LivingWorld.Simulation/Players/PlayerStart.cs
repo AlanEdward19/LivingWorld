@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Players;
@@ -18,9 +19,11 @@ public sealed record StartPlace(int X, int Y, int Distance, int LocationType = 0
 /// <summary>O ponto de partida do jogador (#238), lido do estado do motor sob pedido (<c>GET /players/{id}/goals?start=true</c>): se o corpo é
 /// criança, se tem casa e família, onde é o emprego (ou a vaga mais perto), a mata onde dá para coletar e o que mais aperta agora. Só
 /// lê, sem sorteio e sem texto: o cliente escreve o guia a partir destes fatos. <c>Pressing</c>: <c>hunger</c>, <c>thirst</c>, <c>sleep</c>,
-/// <c>money</c> ou <c>none</c>.</summary>
+/// <c>money</c> ou <c>none</c>. #434: <c>Child</c> é só o estágio criança; <c>Retired</c> é o idoso sem emprego (o motor só contrata adulto) e
+/// <c>Pension</c> diz que a idade dele já dá a aposentadoria do cenário.</summary>
 public sealed record PlayerStart(
-    bool Child, bool Homeless, StartHome? Home, StartPlace? Job, StartPlace? Vacancy, StartPlace? Wild, string Pressing, long Money);
+    bool Child, bool Homeless, StartHome? Home, StartPlace? Job, StartPlace? Vacancy, StartPlace? Wild, string Pressing, long Money,
+    bool Retired = false, bool Pension = false);
 
 public static class PlayerStartQuery
 {
@@ -32,7 +35,12 @@ public static class PlayerStartQuery
         var pose = PlayerGround.PoseOf(world, npc);
         int Dist(CellCoord c) => Math.Max(Math.Abs(c.X - pose.X), Math.Abs(c.Y - pose.Y));
         var household = npc.Household is { } h ? world.FindHousehold(h) : null;
-        bool adult = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult;
+        int age = npc.AgeYears(world.CurrentDate);
+        var stage = world.LifeStageRules.LifeStageOf(age);
+        bool adult = stage == LifeStage.Adult;
+        bool retired = stage == LifeStage.Elder && npc.Employer is null; // #434: o motor só contrata adulto; o idoso sem emprego vive de renda
+        bool works = adult || (stage == LifeStage.Elder && npc.Employer is not null);
+        bool pension = CareerWork.CatalogOf(world)?.Pension is { } p && age >= p.MinAgeYears;
 
         StartHome? home = null;
         if (household is { IsHomeless: false })
@@ -55,8 +63,8 @@ public static class PlayerStartQuery
             if (open is not null) vacancy = new StartPlace(open.Location.X, open.Location.Y, Dist(open.Location), open.LocationType.Id);
         }
 
-        return new PlayerStart(!adult, household is null || household.IsHomeless, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, adult),
-            npc.Wallet.Amount);
+        return new PlayerStart(stage == LifeStage.Child, household is null || household.IsHomeless, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
+            npc.Wallet.Amount, retired, retired && pension);
     }
 
     private static string RelationOf(WorldState world, Npc self, Npc other) =>
@@ -67,7 +75,7 @@ public static class PlayerStartQuery
 
     /// <summary>O que mais aperta: a maior falta entre fome, sede e sono (a partir da mesma linha de meta de <see cref="PlayerGoals"/>);
     /// sem nenhuma, carteira zerada de adulto vira <c>money</c>.</summary>
-    private static string Pressing(WorldState world, Npc npc, bool adult)
+    private static string Pressing(WorldState world, Npc npc, bool works)
     {
         long now = world.CurrentDate.TotalHours;
         var (kind, deficit) = new[]
@@ -77,7 +85,7 @@ public static class PlayerStartQuery
             ("sleep", PlayerGoals.Deficit(npc.SleepAt(now))),
         }.MaxBy(t => t.Item2);
         if (deficit >= PlayerGoals.MinNeedDeficit) return kind;
-        return adult && npc.Wallet.Amount == 0 && world.EconomyRules.Enabled ? "money" : "none";
+        return works && npc.Wallet.Amount == 0 && world.EconomyRules.Enabled ? "money" : "none";
     }
 
     /// <summary>A mata mais perto (mesma regra da oferta <c>nature</c>/<c>gather</c>), em anéis crescentes; nula sem coleta no mundo.</summary>

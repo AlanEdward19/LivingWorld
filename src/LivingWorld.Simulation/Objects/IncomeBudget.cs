@@ -31,11 +31,11 @@ public static class IncomeBudget
     }
 
     /// <summary>As unidades de comida que a casa ainda compra antes da renda que chega em <paramref name="incomeDays"/> dias: o que come até lá mais a linha da compra grande (abaixo dela a casa vai ao
-    /// mercado) e <paramref name="extraDays"/>, menos o que tem em casa.</summary>
-    public static double FoodUntil(WorldState world, GroceryRules g, Household household, double incomeDays, double extraDays, long nowMs)
+    /// mercado) e <paramref name="extraDays"/>, menos o que tem em casa. Sem <paramref name="line"/> (#297, <c>untilIncome.lean</c>): só o que come até lá e <paramref name="extraDays"/>.</summary>
+    public static double FoodUntil(WorldState world, GroceryRules g, Household household, double incomeDays, double extraDays, long nowMs, bool line = true)
     {
         double perDay = Groceries.PerDay(g, household);
-        return Math.Max(0, (incomeDays + g.Big.BelowDays + extraDays) * perDay - Groceries.DaysOf(world, g, household, nowMs) * perDay);
+        return Math.Max(0, (incomeDays + (line ? g.Big.BelowDays : 0) + extraDays) * perDay - Groceries.DaysOf(world, g, household, nowMs) * perDay);
     }
 
     /// <summary>As contas da casa que vencem antes da renda (a aberta, com a multa, e a que o livro ainda emite, pelo valor fixo mais o uso medido): a renda não chega a tempo de pagá-las. Sem renda à

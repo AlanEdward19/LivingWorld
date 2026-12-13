@@ -171,6 +171,31 @@ public sealed class HabitDone
 }
 
 /// <summary>#295: a sessão de passatempo em curso de uma pessoa: o item do plano (<see cref="Item"/>) e até quando ela fica nele (<see cref="UntilMs"/>, instante do mundo).</summary>
+/// <summary>#297 (AD-326): a saída de casa por passatempo em curso. <c>Item</c>: o id do passatempo; <c>Place</c>: walk/shop/square; <c>Stage</c>: <c>away</c> (fora do mapa, caminhando ou na loja), <c>go</c> (a caminho do largo)
+/// ou <c>there</c> (no largo); <c>LeftMs</c>: quando saiu (os efeitos contam dali); <c>BackMs</c>: a volta marcada (fora do mapa) ou o fim da estada no largo; <c>StayMs</c>: quanto fica no largo depois de chegar; <c>X</c>/<c>Y</c>: o largo;
+/// <c>Store</c>: a loja olhada. Canônico: a volta, a estada e o que a pessoa faz dependem dele.</summary>
+public sealed class OutingState
+{
+    public long Npc { get; set; }
+    public string Item { get; set; } = "";
+    public string Place { get; set; } = "";
+    public string Stage { get; set; } = "";
+    public long LeftMs { get; set; }
+    public long BackMs { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long StayMs { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int X { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Y { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Store { get; set; }
+}
+
 public sealed class PastimeSession
 {
     public long Npc { get; set; }
@@ -347,6 +372,10 @@ public sealed class CareerLedger
         var tenancy = new Tenancy { Household = household, Landlord = landlord };
         if (at < 0) list.Add(tenancy); else list.Insert(at, tenancy);
     }
+
+    /// <summary>#297: as saídas de casa por passatempo em curso, em ordem de pessoa. Nulo sem nenhuma (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<OutingState>? Outings { get; set; }
 
     /// <summary>#295: as sessões de passatempo em curso, em ordem de pessoa. Nulo sem nenhuma.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

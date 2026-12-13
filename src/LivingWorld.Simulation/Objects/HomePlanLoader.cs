@@ -6,10 +6,10 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#277/#278: lê o bloco <c>DayPlan</c> (hábitos, antecipação, metas de gasto, textos) com o caminho do campo em cada erro: campo de tipo errado, número fora da faixa, necessidade desconhecida e referência a móvel que a loja não tem
 /// recusam o cenário com a mensagem (nada some em silêncio nem estoura). O móvel citado é conferido por <see cref="CheckItems"/> quando o catálogo de compra já está lido.</summary>
-public static class HomePlanLoader
+public static partial class HomePlanLoader
 {
-    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "needed"];
-    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked", "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut"];
+    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "needed", "stock", "spared", "broken", "beauty", "aspiration", "worn"]; // #299: broken/beauty/aspiration são de FurnitureLack; #424: worn também; #297: stock
+    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "oldBroken", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked", "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut"];
     private const string Root = "DayPlan";
 
     public static Result<NeedPlan?> Parse(JsonNode node, Func<string, bool> knownNeed)
@@ -214,7 +214,7 @@ public static class HomePlanLoader
                 if (pia[i] is not JsonObject g || !Text(g["id"], out var id) || id.Length is 0 or > 32 || !Number(g["weight"], out var weight) || weight is < 0 or > 1000 || g["when"] is not JsonArray wa)
                     return Fail($"{at}: {{id (até 32), use (uso do catálogo), weight 0-1000, when[]}}");
                 string kind = "use";
-                if (g["kind"] is not null && (!Text(g["kind"], out kind!) || kind is not ("use" or "talk" or "visit" or "laundry"))) return Fail($"{at}.kind: use, talk, visit ou laundry"); // #316: laundry = o uso de lavar do bloco Clothes que a casa tiver (a máquina, senão o tanque)
+                if (g["kind"] is not null && (!Text(g["kind"], out kind!) || kind is not ("use" or "talk" or "visit" or "laundry" or "outing"))) return Fail($"{at}.kind: use, talk, visit, laundry ou outing"); // #297: outing = a saída de casa (caminhar, a praça, olhar a loja) // #316: laundry = o uso de lavar do bloco Clothes que a casa tiver (a máquina, senão o tanque)
                 string use = "";
                 if (kind == "use" && (!Text(g["use"], out use!) || use.Length == 0)) return Fail($"{at}.use: uso do catálogo de objetos");
                 string? pname = null;
@@ -253,14 +253,21 @@ public static class HomePlanLoader
                     lonely = new PlanLonely(lb, lp);
                 }
 
-                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely, afterMeal, (int)readyWithin));
+                if (!ParseTaste(g["taste"], $"{at}.taste", out var taste, out var te)) return Fail(te!); // #297: o gosto pelo caráter, pela aspiração e pela prática
+                PlanOuting? outing = null;
+                if (kind == "outing" && !ParseOuting(g["outing"], $"{at}.outing", knownNeed, out outing, out var oe)) return Fail(oe!);
+                if (kind != "outing" && g["outing"] is not null) return Fail($"{at}.outing: só no passatempo outing");
+                pitems.Add(new PlanPastime(id, use, weight, clauses, need, perDeficit, kind, pname, once, sessionMin, sessionMax, afterSession, invite, lonely, afterMeal, (int)readyWithin, taste, outing));
             }
 
             double sessionWeight = 0;
             if (!Opt(pa, "sessionWeight", 0, 1000, ref sessionWeight, $"{Root}.pastimes.sessionWeight: peso de 0 a 1000", out var pe3)) return Fail(pe3!);
             double settleWeight = 0;
             if (!Opt(pa, "settleWeight", 0, 1000, ref settleWeight, $"{Root}.pastimes.settleWeight: peso de 0 a 1000", out var pe4)) return Fail(pe4!);
-            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight, settleWeight);
+            if (!ParseSkillNames(pa["skills"], $"{Root}.pastimes.skills", out var skillNames, out var se)) return Fail(se!);
+            bool settleDark = false;
+            if (pa["settleDark"] is not null && (pa["settleDark"] is not JsonValue sd || !sd.TryGetValue(out settleDark))) return Fail($"{Root}.pastimes.settleDark: verdadeiro ou falso (a acomodação em mais um episódio só no escuro)");
+            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight, settleWeight, skillNames, settleDark);
         }
 
         Dictionary<string, string>? texts = null;
@@ -442,11 +449,14 @@ public static class HomePlanLoader
     }
 
     /// <summary>Confere os móveis citados pelas metas contra o catálogo de compra e o de objetos: id desconhecido recusa o cenário com o caminho do campo.</summary>
-    public static Result<Unit> CheckItems(NeedPlan plan, Func<string, bool> buyable, Func<string, bool> known, Func<string, bool> knownGift, Func<string, bool> knownRoom, Func<string, bool>? knownUse = null)
+    public static Result<Unit> CheckItems(NeedPlan plan, Func<string, bool> buyable, Func<string, bool> known, Func<string, bool> knownGift, Func<string, bool> knownRoom, Func<string, bool>? knownUse = null,
+        Func<string, bool>? knownAspiration = null)
     {
         if (plan.Pastimes is { } pastimes && knownUse is not null)
             for (int i = 0; i < pastimes.Items.Count; i++)
             {
+                if (knownAspiration is not null && pastimes.Items[i].Taste?.Aspirations is { } asp && asp.Keys.FirstOrDefault(a => !knownAspiration(a)) is { } unknown)
+                    return Result<Unit>.Fail($"{Root}.pastimes.items[{i}].taste.aspirations: '{unknown}' não é uma aspiração do catálogo de humor"); // #297
                 if (pastimes.Items[i].Kind == "use" && !knownUse(pastimes.Items[i].Use)) return Result<Unit>.Fail($"{Root}.pastimes.items[{i}].use: '{pastimes.Items[i].Use}' não é um uso do catálogo de objetos");
                 if (pastimes.Items[i].Invite is { } invite && !knownGift(invite)) return Result<Unit>.Fail($"{Root}.pastimes.items[{i}].invite: '{invite}' não é uma interação social do catálogo"); // #300
             }
@@ -484,7 +494,12 @@ public static class HomePlanLoader
             else if (kind == "mood" && cbelow is null && cabove is null) error = $"{cat}: mood pede below ou above";
             else if (kind == "laundry" && cmax is null && cmin is null) error = $"{cat}: laundry pede max ou min (peças de roupa suja da casa)";
             else if (kind == "outerDue" && cmax is null && cmin is null) error = $"{cat}: outerDue pede max ou min (agasalhos sujos para lavar, com a lavagem cabendo)";
+            else if (kind == "stock" && (!int.TryParse(cid, out var stockId) || stockId <= 0 || cmax is null && cmin is null)) error = $"{cat}: stock pede id de recurso (número) e max ou min (unidades boas na casa)";
             else if (kind == "needed" && cmax is null && cmin is null) error = $"{cat}: needed pede max ou min (peças de que alguém da casa precisa na roupa suja, com a lavagem cabendo)"; // #389
+            else if (kind == "spared" && cmax is null && cmin is null) error = $"{cat}: spared pede max ou min (0 ou 1: a gestante poupada dos afazeres)"; // #323
+            else if (kind is "broken" or "aspiration" && cid.Length == 0) error = $"{cat}: {kind} pede id ({(kind == "broken" ? "objeto que quebra, do bloco Spoilage ou Wear" : "aspiração do catálogo de humor")})"; // #299
+            else if (kind == "worn" && (cid.Length == 0 || cbelow is null && cabove is null)) error = $"{cat}: worn pede id (objeto que gasta, do bloco Wear) e below ou above (a fração da vida já usada)"; // #424
+            else if (kind == "beauty" && cbelow is null && cabove is null) error = $"{cat}: beauty pede below ou above (a beleza do cômodo menos a esperada; id = tipo de cômodo, vazio = a casa)"; // #299
             else if (kind == "trait" && (!HomeLifeLoader.Traits.Contains(cid) || cbelow is null && cabove is null)) error = $"{cat}: trait pede id de traço ({string.Join("|", HomeLifeLoader.Traits)}) e below ou above";
             if (error is not null) return null;
             clauses.Add(new PlanClause(kind, cid, cbelow, cabove, cmax, cmin));

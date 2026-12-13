@@ -41,7 +41,7 @@ const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · K: minimapa · F1: atalhos · Esc: menu"
 ## AD-197p: atalhos do modo jogador (3ª/1ª pessoa), no lugar dos do espectador.
 const PLAYER_HELP := "WASD: andar · Mouse: olhar · E: interagir · Clique: bater · Tab: ordens · C: 1ª/3ª pessoa · Z: soltar o cursor · Esc: pausa"
-const NO_ADMIN := "Só quem ligou o mundo (o admin) controla o tempo: abra o jogo pelo Jogar.command, que cuida disso sozinho."
+const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
 
 
 static func build(app) -> void:
@@ -132,7 +132,7 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel.show_status_text = false # o relógio do topo já diz ano e pausa; a linha técnica vira dica (cabe em 1280)
 	bar.add_child(app.clock_panel)
 	if not app.admin_enabled:
-		app.clock_panel.set_control_enabled(false, NO_ADMIN)
+		app.clock_panel.set_control_enabled(false, LauncherText.no_admin())
 	if app.admin_enabled:
 		var console_button := Button.new()
 		console_button.text = "Admin" # #222: curto, a barra cabe em 1280–1600

@@ -11,6 +11,6 @@ while IFS= read -r f; do
     fail=1
   fi
 done < <(find . AGENTS.md ROADMAP.md STATE.md .specs/STATE.md -maxdepth 0 -name '*.md' 2>/dev/null; \
-         find rules docs .specs/state -name '*.md' 2>/dev/null)
+         find rules docs .specs/state client/godot/docs -name '*.md' 2>/dev/null; echo client/godot/README.md)
 [ "$fail" = 0 ] && echo "check-docs: OK"
 exit $fail

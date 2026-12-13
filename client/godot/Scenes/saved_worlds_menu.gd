@@ -99,10 +99,13 @@ func _card(world: Dictionary, is_current: bool) -> void:
 		remove.tooltip_text = "Este mundo está aberto agora. Abra outro antes de apagar este."
 
 
-## O mundo que a API cria sozinha no primeiro uso não tem nome.
+## O mundo que a API cria sozinha no primeiro uso não tem nome: aparece como "Mundo inicial" (#433); um sem nome e sem origem
+## automática (criado por fora do jogo) continua "Mundo sem nome".
 static func display_name(world: Dictionary) -> String:
 	var name := String(world.get("name", "")).strip_edges()
-	return name if name != "" else "Mundo sem nome"
+	if name != "":
+		return name
+	return "Mundo inicial" if String(world.get("origin", "")) == "automatic" else "Mundo sem nome"
 
 
 func describe(world: Dictionary, is_current: bool) -> String:

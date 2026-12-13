@@ -27,6 +27,22 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#297: o plano do dia do catálogo sem os passatempos do caráter e as saídas de casa (arrumar, cozinhar com capricho, as plantas, a caminhada, a praça, olhar a loja) e sem o desejo que a loja olhada dá:
+    /// o controle de quem mede a vida antes deles, e o teste que mede outra coisa sem as saídas no meio.</summary>
+    public static readonly string[] Pastimes297 = ["tidy", "bake", "garden", "walk", "square", "window-shop"];
+
+    public static JsonObject WithoutPastimes297(JsonObject root)
+    {
+        var plan = (root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!).DeepClone();
+        var items = plan["pastimes"]!["items"]!.AsArray();
+        foreach (var item in items.Where(i => Pastimes297.Contains(i!["id"]!.ToString())).ToList()) items.Remove(item);
+        plan["pastimes"]!.AsObject().Remove("settleDark"); // e a acomodação de dia de antes (mais um episódio também à tarde)
+        var goals = plan["goals"]!["items"]!.AsArray();
+        foreach (var goal in goals.Where(g => g!["id"]!.ToString() == "seen-at-shop").ToList()) goals.Remove(goal);
+        root["DayPlan"] = plan;
+        return root;
+    }
+
     public static JsonObject WithoutFurnitureShop(JsonObject root)
     {
         var workplaces = root["Workplaces"]!.AsArray();
@@ -91,6 +107,15 @@ public static class SandboxFixtures
         root["DayPlan"] = plan;
         var shopping = catalog["Shopping"]!.DeepClone();
         shopping["shortfall"]!.AsObject().Remove("untilIncome");
+        root["Shopping"] = shopping;
+        return root;
+    }
+
+    /// <summary>#297 (AD-327): o balcão no aperto sem <c>untilIncome.lean</c> (a comida até a renda sempre com a linha da compra grande): o controle da sacola enxuta.</summary>
+    public static JsonObject WithoutLeanBag(JsonObject root)
+    {
+        var shopping = (root["Shopping"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!).DeepClone();
+        shopping["shortfall"]!["untilIncome"]!.AsObject().Remove("lean");
         root["Shopping"] = shopping;
         return root;
     }

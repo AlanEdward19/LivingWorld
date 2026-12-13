@@ -74,6 +74,14 @@ cada uma declara a sua causa de episódio no dado e a começa. A #322 usa `food-
 A #321 declara uma causa por doença (`ill-cold`, `ill-flu`…) e o alívio do remédio (`ill-relief`, picos negativos) —
 ver [illness.md](illness.md); `BodySymptoms.Reshape` encurta o episódio (o tratamento do médico).
 
+## A gravidez no corpo (#323, AD-329)
+O bloco `Pregnancy` soma ao sintoma, sem estado, o mal da semana da gestação (`PregnancyBody.Peak`): o enjoo do
+1º trimestre (mais forte ao acordar, pior com o cheiro do fogão, força do dia sorteada pela semente) e a dor nas
+costas do 3º. A recusa da comida e o vômito são a regra de sempre daqui. Fatores mudam a bexiga, o sono e a fome de
+vigília, o passo e o descanso da noite; perto do parto, a licença (`CareerWork.CallInSick`); nas semanas do dado, o
+pré-natal no posto (`Illness.Prenatal`); o parceiro cozinha para ela e fica com os afazeres (cláusula `spared`).
+Parada com a dor acima da linha, o cliente desenha `backache`.
+
 ## Números (14 dias, sandbox do casal, sementes 275/11/280)
 Antes e depois iguais em clima ameno: 0,43/0,14/0,00 episódios por pessoa, 0 desmaios, 0 faltas novas, saúde mínima 84.
 Os gatilhos só disparam onde devem (verão de 33 °C: ≥ 2 episódios de calor em 3 dias; turno sem pausa: exaustão).
@@ -81,3 +89,4 @@ Os gatilhos só disparam onde devem (verão de 33 °C: ≥ 2 episódios de calor
 ## Pendências
 - Não há objeto de resfriamento (ventilador) no catálogo: "dentro sem resfriar" é só a sombra (`indoorDropC`).
 - Queda própria (tropeço) não existe no motor; o susto da queda é o de ver alguém cair/desmaiar.
+- Desejos de comida da gestante (comida específica, o parceiro sai para comprar) esperam variedade de comida: #420.

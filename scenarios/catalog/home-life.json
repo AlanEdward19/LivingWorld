@@ -191,7 +191,8 @@
      "facing": 0,
      "occupies": false,
      "hidden": true
-    }
+    },
+    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "tidy", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
    ],
    "footprint": [
     1,
@@ -319,7 +320,8 @@
      "facing": 0,
      "occupies": false,
      "hidden": true
-    }
+    },
+    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "tidy", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
    ],
    "footprint": [
     1,
@@ -785,7 +787,8 @@
       0.3
      ],
      "facing": 180
-    }
+    },
+    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 50, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 2}], "practice": [{"skill": 10, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -872,7 +875,8 @@
       0.3
      ],
      "facing": 180
-    }
+    },
+    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 40, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 3}], "practice": [{"skill": 10, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -1690,7 +1694,8 @@
   "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}, "night": {"lines": {"hunger": 35, "thirst": 60, "hygiene": 20}, "maxMin": 5}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
-   "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40,
+   "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40, "settleDark": true,
+   "skills": {"8": "Condicionamento", "9": "Jardinagem", "10": "Culinária"},
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},
     {"id": "tv", "use": "watch", "invite": "tv-together", "weight": 10, "need": "fun", "perDeficit": 0.9, "sessionMin": [60, 180], "when": []},
@@ -1699,12 +1704,24 @@
     {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
     {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
     {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
-    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "afterMeal": true, "readyWithinMin": 90, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
-    {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
-    {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
+    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "afterMeal": true, "readyWithinMin": 90, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}, {"kind": "spared", "max": 0}]},
+    {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}, {"kind": "spared", "max": 0}]},
+    {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}, {"kind": "spared", "max": 0}]},
     {"id": "laundry-needed", "kind": "laundry", "name": "lavar a roupa que vai faltar", "weight": 40, "afterSession": true, "when": [{"kind": "needed", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
-    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []}
+    {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []},
+    {"id": "tidy", "use": "tidy", "afterSession": true, "weight": 3, "oncePerDay": true, "taste": {"traits": {"conscientiousness": 6}, "aspirations": {"comfort": 4, "family": 2}}, "when": []},
+    {"id": "bake", "use": "bake", "afterSession": true, "weight": 1, "need": "fun", "perDeficit": 0.1, "oncePerDay": true, "taste": {"traits": {"openness": 2, "conscientiousness": 2}, "aspirations": {"creativity": 5, "family": 3}, "skill": 10, "perSkill": 0.4},
+     "when": [{"kind": "stock", "id": "3", "max": 0}, {"kind": "stock", "id": "1", "min": 4}, {"kind": "need", "id": "hunger", "below": 75, "above": 35}]},
+    {"id": "garden", "use": "water", "afterSession": true, "weight": 3, "oncePerDay": true, "taste": {"traits": {"agreeableness": 2, "riskaversion": 2}, "aspirations": {"comfort": 3, "creativity": 3}, "skill": 9, "perSkill": 0.3},
+     "when": [{"kind": "owns", "id": "plant", "min": 1}]},
+    {"id": "walk", "kind": "outing", "afterSession": true, "name": "caminhar pelo bairro", "weight": 3, "need": "fun", "perDeficit": 0.2, "oncePerDay": true, "taste": {"traits": {"conscientiousness": 2, "extroversion": 1}, "aspirations": {"comfort": 2}, "skill": 8, "perSkill": 0.4},
+     "outing": {"place": "walk", "walkMin": 5, "stayMin": [20, 45], "effects": [{"need": "fun", "perHour": 25}, {"need": "sleep", "perHour": -6}, {"need": "hunger", "perHour": -4}], "practice": [{"skill": 8, "perHour": 3}]},
+     "when": [{"kind": "need", "id": "sleep", "above": 45}]},
+    {"id": "square", "kind": "outing", "afterSession": true, "name": "ir à praça ver gente", "weight": 3, "need": "social", "perDeficit": 0.4, "oncePerDay": true, "taste": {"traits": {"extroversion": 5}, "aspirations": {"romance": 2, "family": 1}},
+     "outing": {"place": "square", "walkMin": 5, "stayMin": [30, 90], "effects": [{"need": "fun", "perHour": 15}]}, "when": []},
+    {"id": "window-shop", "kind": "outing", "afterSession": true, "name": "olhar a loja de móveis", "weight": 2, "need": "fun", "perDeficit": 0.15, "oncePerDay": true, "taste": {"traits": {"openness": 2, "impulsivity": 3}, "aspirations": {"comfort": 3, "creativity": 2}},
+     "outing": {"place": "shop", "store": 4, "walkMin": 10, "stayMin": [15, 30], "effects": [{"need": "fun", "perHour": 20}, {"need": "sleep", "perHour": -3}]}, "when": []}
    ]
   },
   "habits": [
@@ -1729,6 +1746,7 @@
    "idleOut": "Dando um tempo",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",
+   "oldBroken": " {old} quebrado foi para o lixo: a loja não compra peça quebrada.",
    "nowhere": "{who} não achou onde pôr {item}: ficou no depósito.",
    "habit": "{who} cuidou de si ({what}): {use}."
   },
@@ -1751,8 +1769,15 @@
    {"id": "cozy-armchair", "buy": "armchair", "chance": 18, "reason": "uma poltrona a mais para sentar com {spouse}", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "armchair", "max": 1}]},
    {"id": "rug-for-ugly-room", "buy": "rug", "chance": 35, "reason": "o cômodo estava feio e um tapete resolve", "when": [{"kind": "moment", "id": "ugly-room", "min": 1}, {"kind": "owns", "id": "rug", "max": 1}]},
    {"id": "big-painting", "buy": "bigpainting", "save": true, "chance": 20, "traits": {"openness": 0.3}, "reason": "um quadro grande para a parede maior", "when": [{"kind": "owns", "id": "painting", "min": 1}, {"kind": "owns", "id": "bigpainting", "max": 0}]},
-   {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}]},
-   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]}
+   {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}, {"kind": "worn", "id": "stove", "above": 0.6}]},
+   {"id": "broken-stove", "buy": "stove", "replaces": "stove", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o fogão quebrou e o conserto sai quase o preço de um novo", "when": [{"kind": "broken", "id": "stove", "above": 0.75}]},
+   {"id": "torn-sofa", "buy": "sofa", "replaces": "sofa", "room": "sala", "save": true, "chance": 25, "traits": {"conscientiousness": 0.2}, "reason": "o sofá rasgou e afundou: já não dá para descansar nele", "when": [{"kind": "worn", "id": "sofa", "above": 0.85}]},
+   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]},
+   {"id": "broken-fridge", "buy": "fridge", "replaces": "fridge", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "a geladeira quebrou e o conserto sai mais caro que uma nova", "when": [{"kind": "broken", "id": "fridge", "above": 0.75}]},
+   {"id": "broken-freezer", "buy": "freezer", "replaces": "freezer", "room": "cozinha", "chance": 70, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o freezer quebrou e o conserto custa quase o de um novo", "when": [{"kind": "broken", "id": "freezer", "above": 0.75}]},
+   {"id": "bare-bedroom", "buy": "rug", "room": "quarto", "chance": 15, "traits": {"openness": 0.3}, "reason": "o quarto ficou sem o básico e estava sem graça", "when": [{"kind": "beauty", "id": "quarto", "below": 0.5}, {"kind": "owns", "id": "rug", "max": 1}]},
+   {"id": "comfort-pouf", "buy": "pouf", "room": "sala", "chance": 40, "reason": "{who} anda com dor e sonha com uma casa confortável: um pufe para descansar as pernas", "when": [{"kind": "aspiration", "id": "comfort"}, {"kind": "moment", "id": "aching", "min": 1}, {"kind": "owns", "id": "pouf", "max": 0}]},
+   {"id": "seen-at-shop", "buy": "plant", "room": "sala", "chance": 35, "traits": {"openness": 0.2, "impulsivity": 0.2}, "reason": "viu uma planta bonita na loja e quis uma para a sala", "when": [{"kind": "moment", "id": "browsed", "min": 1}, {"kind": "owns", "id": "plant", "max": 0}]}
    ]
   }
  },
@@ -1846,7 +1871,7 @@
    {"locationType": 5, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
   ],
   "tap": {"resource": 2, "keepPerMember": 30},
-  "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5},
+  "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5, "waitCovered": true, "lean": true},
    "tab": {"limit": 40, "graceDays": 10},
    "ask": {"minAffection": 15, "days": 7, "everyHours": 12, "share": 0.5,
     "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},
@@ -1905,6 +1930,31 @@
    "checkup": "{who} foi ao posto de saúde ({coins} moedas): examinaram e mandaram descansar e beber água."
   }
  },
+ "Pregnancy": {
+  "weekOffset": 2,
+  "pose": {"id": "backache", "symptom": "pain", "above": 25, "label": "Dor nas costas"},
+  "effects": [
+   {"id": "morning-sickness", "weeks": [5, 9, 11, 15], "peak": {"nausea": 85, "weakness": 15}, "hours": [[0, 0.2], [5, 0.75], [7, 1], [10, 0.7], [13, 0.3], [18, 0.25], [21, 0.35], [24, 0.2]], "day": [0.45, 1.15], "smell": {"uses": ["cook"], "add": 30}},
+   {"id": "back-pain", "weeks": [22, 33, 42, 45], "peak": {"pain": 40}, "hours": [[0, 0.5], [7, 0.55], [14, 0.8], [20, 1], [24, 0.5]], "day": [0.7, 1.1]}
+  ],
+  "factors": [
+   {"target": "sleep", "factor": 1.3, "weeks": [4, 8, 12, 16]},
+   {"target": "bladder", "factor": 1.35, "weeks": [5, 8, 12, 16]},
+   {"target": "hunger", "factor": 1.12, "weeks": [13, 18, 30, 36]},
+   {"target": "bladder", "factor": 1.5, "weeks": [28, 34, 42, 45]},
+   {"target": "sleep", "factor": 1.15, "weeks": [28, 34, 42, 45]},
+   {"target": "rest", "factor": 0.85, "weeks": [28, 34, 42, 45]},
+   {"target": "walk", "factor": 0.82, "weeks": [24, 34, 42, 45]}
+  ],
+  "leave": {"fromWeek": 36, "pay": 1.0},
+  "prenatal": {"weeks": [8, 12, 16, 20, 24, 28, 32, 34, 36, 38, 40], "fee": 0, "consultMin": 40},
+  "partner": {"cookBelow": 55, "choresFromWeek": 30},
+  "texts": {
+   "leave": "{who} entrou de licença: o bebê está para chegar e ela não vai mais ao trabalho até o parto.",
+   "prenatal": "{who} foi à consulta de pré-natal no posto de saúde (semana {week}): está tudo bem com o bebê.",
+   "cooked": "{who} foi cozinhar para {her}: a gravidez abre o apetite."
+  }
+ },
  "NeedCritical": {
   "payBills": true,
   "eatByUse": true,
@@ -1944,6 +1994,51 @@
    "thirst": "Você está com muita sede",
    "sleep": "Você mal se aguenta de sono",
    "social": "Você está se sentindo muito sozinho"
+  }
+ },
+ "Wear": {
+  "items": [
+   {"object": "shower", "name": "a resistência do chuveiro", "uses": ["shower"], "lifeHours": 90, "wornAt": 1, "breakPerHour": 0.022, "startAge": 1.2,
+    "broken": {"slow": 0.5, "moment": "cold-shower"}, "repair": {"hours": 18, "cost": 8, "to": 0}},
+   {"object": "sink", "name": "a vedação da torneira", "uses": ["wash", "dishes", "handwash", "drink"], "lifeHours": 500, "wornAt": 1, "breakPerHour": 0.004, "startAge": 1.2,
+    "broken": {"leakPerHour": 0.005}, "repair": {"hours": 24, "cost": 4, "to": 0}},
+   {"object": "toilet", "name": "o reparo da descarga", "uses": ["toilet"], "lifeHours": 600, "wornAt": 1, "breakPerHour": 0.0033, "startAge": 1.2,
+    "broken": {"leakPerHour": 0.015}, "repair": {"hours": 24, "cost": 6, "to": 0}},
+   {"object": "stove", "name": "o fogão", "uses": ["cook"], "lifeHours": 900, "wornAt": 0.6, "breakPerHour": 0.0017, "startAge": 0.5,
+    "worn": {"slow": 1.3}, "broken": {"block": true}, "repair": {"hours": 48, "cost": 30, "to": 0.6}},
+   {"object": "stove-pro", "name": "o fogão profissional", "uses": ["cook"], "lifeHours": 1300, "wornAt": 0.6, "breakPerHour": 0.0012,
+    "worn": {"slow": 1.3}, "broken": {"block": true}, "repair": {"hours": 48, "cost": 60, "to": 0.6}},
+   {"object": "sofa", "name": "o sofá", "uses": ["relax", "chat", "together-left", "together-right"], "lifeHours": 15000, "wornAt": 0.6, "startAge": 0.5,
+    "worn": {"rate": 0.8}},
+   {"object": "bed", "name": "o colchão", "uses": ["cuddle-left", "cuddle-right"], "sleep": true, "lifeHours": 50000, "wornAt": 0.6, "startAge": 0.5,
+    "worn": {"rate": 0.9}},
+   {"object": "bed-deluxe", "name": "o colchão", "uses": ["cuddle-left", "cuddle-right"], "sleep": true, "lifeHours": 60000, "wornAt": 0.6,
+    "worn": {"rate": 0.9}}
+  ],
+  "texts": {
+   "broke": "{who}: {item} deu defeito. O conserto vem ({coins} moedas).",
+   "fixed": "{who}: {item} consertado ({coins} moedas).",
+   "blocked": "{item} quebrado: espera o conserto"
+  }
+ },
+ "Repair": {
+  "use": {"id": "repair", "name": "Consertar", "durationMin": 60, "effects": [{"need": "hygiene", "perHour": -4}], "pose": "repair", "poseFallback": "work"},
+  "items": [
+   {"object": "shower", "skill": 7, "minSkill": 25, "part": 3, "workMin": 40},
+   {"object": "sink", "skill": 7, "minSkill": 15, "part": 1, "workMin": 30},
+   {"object": "toilet", "skill": 7, "minSkill": 20, "part": 2, "workMin": 45},
+   {"object": "stove", "skill": 7, "minSkill": 50, "part": 12, "workMin": 120},
+   {"object": "stove-pro", "skill": 7, "minSkill": 60, "part": 25, "workMin": 150},
+   {"object": "fridge", "name": "a geladeira", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120},
+   {"object": "freezer", "name": "o freezer", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120}
+  ],
+  "fail": {"atMin": 0.3, "atMax": 0.03},
+  "hours": [8, 21], "slackMin": 30, "practicePerHour": 2,
+  "texts": {
+   "self": "{who} consertou {item}: comprou só a peça ({part} moedas).",
+   "pro": "{who} veio e consertou {item}: {coins} moedas ({labor} de mão de obra, {part} da peça).",
+   "failed": "{who} tentou consertar {item} e não conseguiu.",
+   "called": "A casa chamou {who} para consertar {item}."
   }
  }
 }

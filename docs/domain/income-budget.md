@@ -27,6 +27,10 @@ de renda fixa conta o dinheiro até o próximo pagamento: a comida e a luz prime
 - Senão, pela lista da casa leva só a comida até a renda (mais a linha e `extraDays` 0,5); o resto da lista espera a renda.
   Em fresco se o dinheiro paga; senão o fresco até onde ele dá e o resto no básico (a mistura); sem pagar nem o básico até
   a renda, o dinheiro todo vai no básico e o fiado completa (comer vem antes das contas).
+- `lean` (#297, AD-327): o dinheiro (menos as contas antes da renda) não paga em fresco a comida até a renda com a linha, mas
+  paga a comida até a renda e a ida depois dela (`extraDays`, sem a linha)? Leva essa em fresco e guarda o troco; a mistura e o
+  fiado ficam para quando nem isso dá. Semente 5 (cidade sem caixa): 15 moedas, a aposentadoria em 1,8 dia; levava 5 de básico e
+  4 no fiado, agora 3 de fresco por 9 (carteira mínima 6; fome mínima 46,5).
 - A lista que o jogador pediu vale como ele pediu (a mistura, sem cortar a lista). A casa que já tem a comida até a renda e
   não paga a lista não sai (a sacola sairia vazia).
 - Sem o bloco: o aperto da #360 (o básico inteiro no lugar do fresco).

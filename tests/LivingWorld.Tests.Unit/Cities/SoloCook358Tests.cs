@@ -144,9 +144,9 @@ public class SoloCook358Tests
             var cooked = new Dictionary<long, long>();
             foreach (var n in w.Npcs)
             {
-                if (!n.IsAlive || n.BodyTask is not { Doing: true, Use: "cook" } task || n.Household is not { } hid || !seenTask.Add((n.Id.Value, task.StartedAtMs))) continue;
+                if (!n.IsAlive || n.BodyTask is not { Doing: true, Use: "cook" or "bake" } task || n.Household is not { } hid || !seenTask.Add((n.Id.Value, task.StartedAtMs))) continue;
                 var piece = HomeFurniture.Of(w.FindBuilding(new BuildingId(task.Building))!, w.ObjectCatalog!)[task.Piece];
-                var def = FoodSpoilage.Portioned(w, n, w.ObjectCatalog!.Find(piece.Id)!.Uses!.Single(u => u.Id == "cook"));
+                var def = FoodSpoilage.Portioned(w, n, w.ObjectCatalog!.Find(piece.Id)!.Uses!.Single(u => u.Id == task.Use)); // #297: cozinhar com capricho também cozinha a crua
                 cooked[hid.Value] = cooked.GetValueOrDefault(hid.Value) + def.Consumes!.Where(c => c.Resource == Food).Sum(c => c.Quantity);
             }
 
