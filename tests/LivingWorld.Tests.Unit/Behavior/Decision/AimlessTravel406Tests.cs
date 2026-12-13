@@ -50,4 +50,33 @@ public class AimlessTravel406Tests
         Assert.True(lonely.CurrentLocation == friend.CurrentLocation || lonely.CurrentAction == ActionType.Travel && lonely.TravelPurpose == ActionType.Socialize,
             $"{lonely.CurrentAction} ({lonely.TravelPurpose}) em {lonely.CurrentLocation}; a amiga em {friend.CurrentLocation}");
     }
+
+    /// <summary>#426: longe de casa, de folga e sem ninguém ao alcance, quem está só não conversa sozinho no meio da rua: volta para casa, onde a
+    /// família está, com o motivo da conversa (antes de #406 a ida sem motivo o levava; com #406 sem isto ele ficava).</summary>
+    [Fact]
+    public void A_lonely_person_away_from_home_goes_home_to_the_family_to_talk()
+    {
+        var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 0);
+        clock.Run(world, 16); // a tarde
+        var square = world.ActiveCities().First().Location;
+        var lonely = Person(world, 1, new CellCoord(square.X + 14, square.Y), Restless); // a casa longe do largo (além de SeekCompanyMaxCells): só a casa atrai
+        var home = lonely.CurrentLocation;
+        var city = world.ActiveCities().First();
+        var spouse = new Npc(new NpcId(2), "p2 Galmor", Sex.Male, world.CurrentDate.AddYears(-30), ScenarioRunner.DefaultCulture, home,
+            motherId: null, fatherId: null, household: null, health: 100, personality: Restless, profession: ProfessionType.None, currentLocation: home, city: city.Id);
+        world.AddNpc(spouse);
+        var household = world.FindHousehold(lonely.Household!.Value)!;
+        household.AddMember(spouse.Id);
+        spouse.JoinHousehold(household.Id);
+        lonely.MoveTo(new CellCoord(square.X + 14, square.Y + 6), world.CurrentDate.TotalHours); // longe de casa, sem ninguém por perto
+        lonely.SetSocial(0, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Cognition.PsycheMechanic.Feel(world, lonely, world.CurrentDate.TotalHours, default, loneliness: 1.0);
+
+        world.ReplaceNpcWake(lonely.Id.Value, world.CurrentDate.TotalHours + 1);
+        clock.Run(world, 1);
+
+        // a casa com a família (ou a caminho dela, com o motivo da conversa); sem #426 conversava sozinho onde estava
+        Assert.True(lonely.CurrentLocation == home && lonely.CurrentAction == ActionType.Socialize || lonely.CurrentAction == ActionType.Travel && lonely.TravelPurpose == ActionType.Socialize,
+            $"{lonely.CurrentAction} ({lonely.TravelPurpose}) em {lonely.CurrentLocation}; a casa em {home}, o largo em {square}");
+    }
 }
