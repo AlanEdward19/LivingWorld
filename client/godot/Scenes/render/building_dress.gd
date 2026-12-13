@@ -5,6 +5,7 @@ extends RefCounted
 ## compartilhados; nada projeta sombra além do que o prédio já projeta.
 
 const Props := preload("res://Scenes/npc_props.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 
 ## Palavras do nome do tipo de local -> estilo. Sem casar, "shop" (caixotes) para oficina.
 const STYLE_WORDS := [
@@ -150,6 +151,7 @@ static func dress(root: Node3D, state: Dictionary, top: Vector3, door: Vector3, 
 	label.pixel_size = 0.006
 	label.font_size = 22
 	label.outline_size = 8
+	Palette.legible(label)
 	label.position = board.position + Vector3(0, 0.3, 0)
 	label.visibility_range_end = 26.0
 	label.add_to_group("building_signs") # #267: placas que se sobrepõem na tela escondem a mais longe (building_labels.declutter)

@@ -38,6 +38,7 @@ func bind(p_sun: DirectionalLight3D, p_environment: Environment, p_window_materi
 	environment = p_environment
 	window_material = p_window_material
 	lamp_material = p_lamp_material
+	environment.adjustment_enabled = true # #452: gradação leve (saturação e contraste pela hora), ligada uma vez
 	_apply()
 
 
@@ -68,6 +69,9 @@ func sync(tick: float, ticks_per_second: float, paused: bool, calendar: Dictiona
 	_ticks_per_second = ticks_per_second
 	_paused = paused
 	_synced_at = Time.get_ticks_msec() / 1000.0
+	if held_hour >= 0.0:
+		_tick = tick
+		return
 	if smooth:
 		_error = tick - _tick
 		return
@@ -78,7 +82,7 @@ func sync(tick: float, ticks_per_second: float, paused: bool, calendar: Dictiona
 
 
 func advance(seconds: float) -> void:
-	if _paused:
+	if _paused or held_hour >= 0.0:
 		return
 	_tick += seconds * _ticks_per_second
 	if _error != 0.0:
@@ -136,8 +140,50 @@ func clock_text() -> String:
 	return "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
 
 
-const NIGHT_EXPOSURE := 0.9 ## a exposição de sempre (app_ui), à noite
-const NOON_EXPOSURE := 0.72 ## com o sol a pino
+const NIGHT_EXPOSURE := 0.9 ## a exposição de sempre (app_ui), à noite: a claridade mínima da noite (#225) fica como era
+const NOON_EXPOSURE := 0.64 ## com o sol a pino (#452: 0,72 ainda estourava o chão claro e a placa; o chão também desceu de valor)
+## #452: gradação leve do Environment pela hora: de dia a cor fica contida (paleta de pigmento), na hora dourada esquenta e
+## sobe um pouco, à noite o olho perde cor (visão escotópica: menos saturação, não mais escuro).
+const DAY_SATURATION := 0.9
+const GOLDEN_SATURATION := 1.0
+const NIGHT_SATURATION := 0.72
+const CONTRAST := 1.03
+## #452: a estação muda a luz do sol: no inverno o sol sobe menos e a luz é mais fria e pálida; no verão, alta e quente; no
+## outono, mais baixa e dourada. O nascer e o pôr continuam sendo os do motor (latitude e dia do ano, AD-180).
+const SEASON_LIGHT := {
+	"winter": {"height": 0.6, "tint": Color(0.93, 0.97, 1.05), "saturation": 0.86},
+	"spring": {"height": 0.85, "tint": Color(1.0, 1.0, 0.98), "saturation": 1.0},
+	"summer": {"height": 1.0, "tint": Color(1.03, 1.0, 0.94), "saturation": 1.0},
+	"autumn": {"height": 0.78, "tint": Color(1.05, 0.97, 0.88), "saturation": 1.02},
+}
+const NO_SEASON := {"height": 0.9, "tint": Color(1, 1, 1), "saturation": 1.0}
+
+var season := "" ## chave da estação do motor (`climate.season_key`); "" = sem estação
+var held_hour := -1.0 ## só captura (passo `light`): o céu preso nesta hora, o relógio do motor não o move
+
+
+## #452: estação do motor (`climate.season_key`) para a luz do sol.
+func set_season(key: String) -> void:
+	if key == season:
+		return
+	season = key
+	_apply()
+
+
+## Só captura (passo `light`): prende o céu na hora `at` (negativa solta).
+func hold(at: float) -> void:
+	held_hour = at
+	if at >= 0.0:
+		hour = at
+	_apply()
+
+
+## #452: a gradação pela luz do dia (0 noite, 1 meio-dia) e pela estação: {exposure, saturation, contrast, golden}. Pura.
+static func grade(light: float, night: bool, season_key: String = "") -> Dictionary:
+	var look: Dictionary = SEASON_LIGHT.get(season_key, NO_SEASON)
+	var golden := 0.0 if night or light <= 0.0 else clampf(1.0 - light / 0.6, 0.0, 1.0) # sol baixo: amanhecer e entardecer
+	var saturation := NIGHT_SATURATION if night else lerpf(DAY_SATURATION, GOLDEN_SATURATION, golden) * float(look.saturation)
+	return {"exposure": lerpf(NIGHT_EXPOSURE, NOON_EXPOSURE, light), "saturation": saturation, "contrast": CONTRAST, "golden": golden}
 
 
 func _apply() -> void:
@@ -146,26 +192,32 @@ func _apply() -> void:
 	var light := daylight()
 	var elevation := sin(_arc()) # 0 no nascer, PI no pôr do sol (horas do motor)
 	var night := _night()
+	var look: Dictionary = SEASON_LIGHT.get(season, NO_SEASON)
 	if night:
 		var moon_arc := (fmod(hour + 6.0, 24.0)) / 12.0 * PI
 		sun.rotation = Vector3(-deg_to_rad(20.0 + maxf(0.0, sin(moon_arc)) * 40.0), deg_to_rad(210.0), 0)
 		sun.light_color = Color(0.6, 0.7, 1.0)
 		sun.light_energy = 0.5
 	else:
-		sun.rotation = Vector3(-deg_to_rad(8.0 + elevation * 52.0), deg_to_rad(-35.0 + (hour - 12.0) * 9.0), 0)
-		var warm := clampf(1.0 - elevation * 2.2, 0.0, 1.0)
+		var height := float(look.height)
+		sun.rotation = Vector3(-deg_to_rad(8.0 + elevation * 52.0 * height), deg_to_rad(-35.0 + (hour - 12.0) * 9.0), 0)
+		var warm := clampf(1.0 - elevation * height * 2.2, 0.0, 1.0)
 		sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.62, 0.35), warm)
-		sun.light_energy = (0.35 + 0.65 * clampf(elevation, 0.0, 1.0)) * (1.0 - float(sky.dim))
-		sun.light_color *= Color(sky.tint)
+		# #452: sol a pino 0,8 (era 1,0) e céu de dia 0,5: a luz de verdade tem sombra mais funda que o céu, e o chão claro não estoura
+		sun.light_energy = (0.3 + 0.5 * clampf(elevation * lerpf(1.0, height, 0.5), 0.0, 1.0)) * (1.0 - float(sky.dim))
+		sun.light_color *= Color(sky.tint) * Color(look.tint)
 	environment.background_color = Color("101c36").lerp(Color("a9c7d8"), light)
 	if light > 0.0 and light < 0.6:
 		environment.background_color = environment.background_color.lerp(Color("e9a56d"), (1.0 - light / 0.6) * 0.45)
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
-	environment.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.78, 0.82, 0.9), light)
-	environment.ambient_light_energy = 0.55 + 0.1 * light
+	environment.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.78, 0.82, 0.9) * Color(look.tint), light)
+	environment.ambient_light_energy = lerpf(0.55, 0.5, light) # a noite fica como era (claridade mínima, #225)
 	# #225: ao meio-dia (neve e chão claro) a cena estourava e a placa da cidade sumia; a exposição desce com a luz do dia e a noite
-	# fica como era (a claridade mínima da noite é do motor, #225 motor)
-	environment.tonemap_exposure = lerpf(NIGHT_EXPOSURE, NOON_EXPOSURE, light)
+	# fica como era (a claridade mínima da noite é do motor, #225 motor). #452: saturação e contraste leves pela hora e estação.
+	var graded := grade(light, night, season)
+	environment.tonemap_exposure = graded.exposure
+	environment.adjustment_saturation = graded.saturation
+	environment.adjustment_contrast = graded.contrast
 	if window_material != null:
 		window_material.emission_energy_multiplier = (1.0 - light) * 1.3
 	if lamp_material != null:

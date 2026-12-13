@@ -7,6 +7,7 @@ extends Node3D
 ## anda), em vez de saltar; salto longo (mais de JUMP células: entrou no escopo, nasceu) vai direto. Só as instâncias de
 ## quem se move são reescritas por quadro.
 
+const Palette := preload("res://Scenes/render/palette.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
 ## espécie -> [forma, cor, escala]. Fora da tabela: forma e cor pelo nome (estável).
@@ -177,6 +178,7 @@ func rebuild() -> void:
 		label.pixel_size = 0.01
 		label.font_size = 28
 		label.outline_size = 8
+		Palette.legible(label)
 		label.position = group_positions[key] + Vector3(0, 0.6, 0)
 		_labels.add_child(label)
 
