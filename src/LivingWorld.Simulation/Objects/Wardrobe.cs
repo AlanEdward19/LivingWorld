@@ -688,13 +688,27 @@ public static class Wardrobe
         return Asleep(world, owner, rules, untilMs);
     }
 
-    /// <summary>#384: na hora de deitar, quem quer o pijama e encontra o guarda-roupa ocupado (o cônjuge se trocando) espera a vez em vez de deitar de roupa do dia, como espera o vaso (#301).</summary>
+    /// <summary>#384: na hora de deitar, quem quer o pijama e encontra o guarda-roupa ocupado (o cônjuge se trocando) espera a vez em vez de deitar de roupa do dia, como espera o vaso (#301).
+    /// #410: e quem não tem pijama no armário nem no cesto mas tem um no varal que seca dentro da folga da cama do ritmo (<c>bed.needMarginMin</c>) espera ele secar (lavado de manhã com o hábito
+    /// da cama 30 minutos depois da secagem, e a pessoa com sono 15 minutos antes dela).</summary>
     public static bool WaitsToDress(WorldState world, Npc npc, long nowMs)
     {
-        if (Rules(world) is not { } rules || npc.Wardrobe is null || HomeLife.HomeOf(world, npc) is not { } home || !CriticalNeeds.AtHomeNow(world, npc)) return false;
-        if (Wanted(world, npc, rules, nowMs) != rules.Moments.Sleep || !NeedsChange(world, npc, nowMs)) return false;
+        if (Rules(world) is not { } rules || npc.Wardrobe is not { } state || HomeLife.HomeOf(world, npc) is not { } home || !CriticalNeeds.AtHomeNow(world, npc)) return false;
+        if (Wanted(world, npc, rules, nowMs) != rules.Moments.Sleep) return false;
+        if (DriesSoon(world, npc, rules, state, nowMs)) return true;
+        if (!NeedsChange(world, npc, nowMs)) return false;
         int piece = DressPiece(world, rules, home);
         return piece >= 0 && ObjectUsage.OccupiedBy(world, home.Id.Value, piece, npc) is not null;
+    }
+
+    private static bool DriesSoon(WorldState world, Npc npc, ClothesRules rules, WardrobeState state, long nowMs)
+    {
+        if (state.WornGarment?.Kind == rules.Moments.Sleep || Rhythm.Rules(world) is not { Bed.NeedMarginMin: > 0 and var margin }) return false;
+        int age = npc.AgeYears(world.CurrentDate);
+        if (Pick(rules, state, rules.Moments.Sleep, nowMs, age) is not null) return false;
+        foreach (var g in state.Items)
+            if (g.Kind == rules.Moments.Sleep && g.Place == GarmentPlace.Drying && g.ReadyMs > nowMs && g.ReadyMs - nowMs <= margin * MinuteMs && Usable(rules, g, age)) return true;
+        return false;
     }
 
     /// <summary>#359: a peça de cima <paramref name="g"/> no cesto é o último agasalho do dono? Nenhuma outra do tipo que sirva fora do cesto (guardada, vestida ou já seca no varal) e, das do cesto, a menos usada

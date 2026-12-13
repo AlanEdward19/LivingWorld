@@ -61,7 +61,10 @@ public class NoNapBeforeShift399Tests
         Assert.Equal(0, BedsBeforeShift(Couple(body: false, 7, seed), 7));
         // #289: o que acordava o Rafael às 06:00 era a campainha da visita de madrugada, que o costume novo tirou (AD-320); a regra e o controle se medem também no mundo de antes, onde o barulho vem
         Assert.Equal(0, BedsBeforeShift(Couple(body: false, 7, seed, SmallRealisms289Tests.Before), 7));
-        Assert.True(BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoCycle(root); }), 7) >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
+        // #410 (AD-328): nas sementes 11 e 5 o Rafael só era acordado antes de descansar (o sono a 93, não 100) porque ia deitar depois da segunda refeição da despensa; comendo só pelo uso ele deita às
+        // 22h15 e acorda descansado às 06:00, sem barulho que o tire da cama. O controle (e a regra no mesmo mundo) se medem no mundo de antes da #410, onde a volta à cama existe
+        Assert.Equal(0, BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoAbstractMeal410Tests.Before(root); }), 7));
+        Assert.True(BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoAbstractMeal410Tests.Before(root); NoCycle(root); }), 7) >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
     }
 
     /// <summary>O achado, por construção: de manhã, em casa e de pé, com o turno a menos de 2,5 h, o Rafael acaba de ser acordado pelo barulho (<c>InterruptedMs</c>) com o sono a 60: se ele deita

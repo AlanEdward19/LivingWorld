@@ -40,7 +40,7 @@ public class Shortfall360Tests
     {
         var run = Couple(body: false, 7, seed, root =>
         {
-            root["InitialPantryPerMember"] = 5;
+            root["InitialPantryPerMember"] = 4; // #410 (AD-328): sem a refeição da despensa por fora do uso (a Dona Lúcia comia duas vezes), 5 por pessoa chegavam ao fim da tarde do dia 7 e a aposentadoria vinha antes da fome; 4 é o aperto de antes (controle 1/1/1/1)
             LightSwitch322Tests.WithoutGoOn(root); // AD-322: a agenda em que o controle foi achado (o gesto da luz gastando o despertar muda a noite e quem passa fome sem dinheiro)
             SandboxFixtures.WithoutCityTreasury(root); // #382: o aperto é o da cidade sem caixa (a aposentadoria só no dia 8); com o caixa do período ela não chega a fiar (CityTreasury382Tests)
             if (!shortfall) SandboxFixtures.WithoutShortfall(SandboxFixtures.WithoutIncomeBudget(root)); // #350: o controle é o mundo de antes do aperto e do orçamento até a renda (a reserva da roupa e dos desejos com a comida até a renda já poupa a casa do aperto)

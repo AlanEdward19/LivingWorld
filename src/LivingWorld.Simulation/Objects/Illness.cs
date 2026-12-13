@@ -234,11 +234,12 @@ public static class Illness
     }
 
     /// <summary>Quem ninguém conduz pode agir agora por conta da doença: em casa, livre (só o passatempo por vontade cede), acordado — ou, com <paramref name="resting"/>, deitado pela doença
-    /// no horário do dia (levanta para o remédio e para o médico).</summary>
-    private static bool Able(WorldState world, IllnessRules rules, Npc npc, long ms, bool resting)
+    /// no horário do dia (levanta para o remédio e para o médico). <paramref name="urgent"/> (#410: a ligação ao posto, #320): o afazer da casa em curso (a roupa, a refeição, o banho) não segura a ida, a pessoa
+    /// larga o que fazia como larga para o turno; antes a ligação esperava cada uso acabar e o doente deitava com o posto fechando.</summary>
+    private static bool Able(WorldState world, IllnessRules rules, Npc npc, long ms, bool resting, bool urgent = false)
     {
         if (npc.ControllerId is not null || !npc.IsAlive || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Fainting.Holds(npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false;
-        if (npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 }) return false;
+        if (!urgent && (npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return false;
         if (npc.CurrentAction != ActionType.Sleep) return true;
         int hour = (int)(ms % DayMs(world) / HourMs);
         return resting && hour >= rules.DayFromHour && hour < rules.DayToHour && BodySymptoms.WantsRest(world, npc, ms);
@@ -315,7 +316,7 @@ public static class Illness
     /// <summary>A consulta: no horário do posto (a chegada e o fim da consulta dentro dele, num dia de atendimento) e com dinheiro para pagar. O próprio doente vai (deitado de dia, levanta).</summary>
     private static bool TryDoctor(WorldState world, TickContext ctx, IllnessRules rules, IllnessDoctor doctor, Npc npc, long ms, bool urgent)
     {
-        if (!Able(world, rules, npc, ms, resting: true) || npc.Wallet.Amount < doctor.Fee) return false;
+        if (!Able(world, rules, npc, ms, resting: true, urgent) || npc.Wallet.Amount < doctor.Fee) return false;
         long travel = doctor.TravelMin * MinuteMs, at = ms + travel, done = at + doctor.ConsultMin * MinuteMs;
         long day = DayMs(world), dayStart = at / day * day;
         if (at < dayStart + doctor.OpenHour * HourMs || done > dayStart + doctor.CloseHour * HourMs) return false;
