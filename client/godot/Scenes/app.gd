@@ -158,7 +158,7 @@ func start_clock_on_entry() -> void:
 		await clock_panel.command("resume")
 		toasts.push("O tempo está correndo.")
 	else:
-		toasts.push("O mundo está parado. " + AppUi.NO_ADMIN)
+		toasts.push("O mundo está parado. " + AppUi.LauncherText.no_admin())
 
 
 ## `p_transport`: HttpTransport em produção, FakeTransport nos testes.

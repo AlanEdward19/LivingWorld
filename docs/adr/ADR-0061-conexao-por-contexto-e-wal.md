@@ -16,7 +16,7 @@ do sandbox e o catálogo juntos) dois contextos usavam a mesma conexão ao mesmo
 Vamos dar a **cada contexto a sua conexão**, aberta a partir do texto da conexão (`WorldDatabase`, em
 `Infrastructure/EfCore`), como se faz no Postgres (ADR-0002); o EF abre e fecha por operação e o pool do
 Microsoft.Data.Sqlite torna a abertura barata.
-- **Arquivo** (`run.cmd`): `PRAGMA journal_mode=WAL` uma vez no arranque (fica gravado no arquivo). Leitores não
+- **Arquivo** (`play.sh`, `run.cmd`): `PRAGMA journal_mode=WAL` uma vez no arranque (fica gravado no arquivo). Leitores não
   bloqueiam o escritor; o escritor é único pelo próprio SQLite (`BEGIN IMMEDIATE`, o padrão do provedor) e quem acha
   o banco ocupado repete até o `Default Timeout` (30 s, o `busy_timeout` do provedor), em vez de falhar.
 - **`:memory:`** (testes): vira um banco em memória com nome único no processo e cache compartilhado, mantido vivo
