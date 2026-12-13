@@ -212,7 +212,7 @@ func open(open_mode: String = "design") -> void:
 	origins = response.body.get("cities", []) if response.ok and response.body is Dictionary else []
 	city_select.clear()
 	for city in origins:
-		city_select.add_item("%s · %d no agregado" % [String(city.name), int(city.aggregateCount)])
+		city_select.add_item("%s · %d moradores" % [String(city.name), int(city.aggregateCount) + int(city.get("detailedCount", 0))]) # #225: sem "no agregado"
 		city_select.set_item_metadata(city_select.item_count - 1, String(city.cityId))
 	if origins.is_empty():
 		_show_message("Não há cidade no mundo agora.")

@@ -66,12 +66,16 @@ func action_catalog() -> Dictionary:
 	return await _fetch("/visual/catalog/actions", "action-catalog")
 
 
-func npc_page(query: String, skip: int, take: int, city_id: String = "") -> Dictionary:
+## #225: `filters` aceita professionId, action e place (home|work|elsewhere|street), os filtros da lista do observador.
+func npc_page(query: String, skip: int, take: int, city_id: String = "", filters: Dictionary = {}) -> Dictionary:
 	var path := "/npcs?skip=%d&take=%d" % [skip, take]
 	if query != "":
 		path += "&q=" + query.uri_encode()
 	if city_id != "":
 		path += "&cityId=" + city_id.uri_encode()
+	for key in ["professionId", "action", "place"]:
+		if filters.has(key):
+			path += "&%s=%s" % [key, str(filters[key]).uri_encode()]
 	return await _fetch(path, "npc-directory")
 
 

@@ -178,6 +178,14 @@ static func run(app: Node, steps: Array) -> void:
 			"list":
 				app.list_panel.visible = true
 				await app.list_panel.load_page()
+			"listfilter": # #225: `listfilter:1,7,ali` escolhe o item 1 de ofício, o 7 de estado e busca "ali" na lista de pessoas
+				var lf: PackedStringArray = arg.split(",")
+				app.list_panel.visible = true
+				app.list_panel.profession_select.select(int(lf[0]))
+				app.list_panel.state_select.select(int(lf[1]) if lf.size() > 1 else 0)
+				app.list_panel._search.text = lf[2] if lf.size() > 2 else ""
+				await app.list_panel.search(app.list_panel._search.text)
+				print("listfilter: ", app.list_panel.filters(), " total=", app.list_panel.total)
 			"select":
 				await app.select_npc(int(arg))
 			"brain":

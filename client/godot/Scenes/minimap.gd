@@ -1,27 +1,36 @@
 extends Control
 ## Minimapa do mundo: terreno, rios, cidades, NPCs visíveis e o ponto de vista da câmera.
 ## Clicar leva a câmera até lá (só navegação local; nada é enviado ao servidor).
+## #225: marca quem você controla ou segue (anel laranja), cada cidade (losango dourado com o nome) e traz uma legenda embaixo.
 
 signal pan_requested(point: Vector3)
 
 const SIZE := Vector2(210, 210)
+const LEGEND_H := 22.0 ## faixa da legenda, abaixo do mapa
+const FOCUS_COLOR := Color("ff9d3b")
+const CITY_COLOR := Color("ffcf4a")
+const CAMERA_COLOR := Color("5fd0ff")
+const LEGEND := [["focus", "você/seguido"], ["city", "cidade"], ["camera", "vista"], ["npc", "pessoas"]]
 
 var store
 var camera_target := Vector3.ZERO
+var focus_point := Vector3.INF ## #225: onde está quem você controla ou segue (INF = ninguém)
+var focus_is_player := false
 var _texture_rect: TextureRect
 var _scale := 1.0
 var _origin := Vector2.ZERO
 
 
 func _init() -> void:
-	custom_minimum_size = SIZE
-	size = SIZE
+	custom_minimum_size = SIZE + Vector2(0, LEGEND_H)
+	size = custom_minimum_size
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_texture_rect = TextureRect.new()
 	_texture_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_texture_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_texture_rect.show_behind_parent = true # #225: o terreno por baixo das marcas (filho desenhava por cima e as escondia)
 	add_child(_texture_rect)
 
 
@@ -78,6 +87,29 @@ func set_camera_target(point: Vector3) -> void:
 	queue_redraw()
 
 
+## #225: quem você controla ou segue (INF solta). Só redesenha quando o ponto anda um quarto de célula (o app chama todo quadro).
+func set_focus(point: Vector3, is_player: bool = false) -> void:
+	if is_player == focus_is_player and ((point == Vector3.INF and focus_point == Vector3.INF)
+			or (point != Vector3.INF and focus_point != Vector3.INF and point.distance_squared_to(focus_point) < 0.0625)):
+		return
+	focus_point = point
+	focus_is_player = is_player
+	queue_redraw()
+
+
+## #225: as cidades marcadas: no mapa-múndi todas; dentro de uma cidade, ela. [{name, cell}]
+func city_marks() -> Array:
+	var out: Array = []
+	if store == null:
+		return out
+	for id in store.cities:
+		var info: Dictionary = store.cities[id]
+		out.append({"name": String(info.get("name", "")), "cell": info.get("location", Vector2i.ZERO)})
+	if out.is_empty() and not store.city.is_empty():
+		out.append({"name": String(store.city.get("name", "")), "cell": store.city.get("location", Vector2i.ZERO)})
+	return out
+
+
 ## Pessoas que andaram: no máximo REDRAW_EVERY por segundo (com o mundo rodando chegam ~40 deltas/s).
 func _process(delta: float) -> void:
 	_redraw_clock += delta
@@ -88,6 +120,8 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouse and event.position.y > SIZE.y:
+		return # a legenda não é mapa
 	var pressed: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	var dragging: bool = event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)
 	if pressed or dragging:
@@ -96,15 +130,55 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, SIZE), Color(0, 0, 0, 0.35))
+	draw_rect(Rect2(Vector2(0, SIZE.y), Vector2(size.x, LEGEND_H)), Color(0, 0, 0, 0.55)) # fundo só da legenda: o mapa fica por baixo
 	draw_rect(Rect2(Vector2.ZERO, SIZE), Color(1, 1, 1, 0.25), false, 1.5)
 	if store == null:
+		_draw_legend()
 		return
 	for id in store.cities:
 		var rect: Rect2i = store.cities[id].bounds
-		draw_rect(Rect2(_origin + Vector2(rect.position) * _scale, Vector2(rect.size) * _scale), Color("ffcf4a"), false, 1.5)
+		draw_rect(Rect2(_origin + Vector2(rect.position) * _scale, Vector2(rect.size) * _scale), CITY_COLOR, false, 1.5)
 	for id in store.npcs:
 		var cell: Vector2i = store.npcs[id].cell
 		draw_rect(Rect2(_origin + (Vector2(cell) + Vector2(0.5, 0.5)) * _scale - Vector2(1.5, 1.5), Vector2(3, 3)), Color("ffffff"))
+	var font := ThemeDB.fallback_font
+	for mark in city_marks():
+		var at := to_minimap(Vector3(float(mark.cell.x) + 0.5, 0, float(mark.cell.y) + 0.5))
+		_diamond(at, 5.0, CITY_COLOR)
+		if String(mark.name) != "":
+			var text_at := Vector2(clampf(at.x + 7.0, 2.0, SIZE.x - 60.0), clampf(at.y - 6.0, 12.0, SIZE.y - 4.0))
+			draw_string_outline(font, text_at, String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.85))
+			draw_string(font, text_at, String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 	var marker := to_minimap(camera_target)
-	draw_rect(Rect2(marker - Vector2(9, 9), Vector2(18, 18)), Color("5fd0ff"), false, 2.0)
+	draw_rect(Rect2(marker - Vector2(9, 9), Vector2(18, 18)), CAMERA_COLOR, false, 2.0)
+	if focus_point != Vector3.INF:
+		var at := to_minimap(focus_point)
+		draw_circle(at, 6.0, Color(0, 0, 0, 0.6))
+		draw_circle(at, 4.5, FOCUS_COLOR)
+		draw_arc(at, 7.5, 0.0, TAU, 20, Color.WHITE if focus_is_player else FOCUS_COLOR, 1.5)
+	_draw_legend()
+
+
+func _diamond(at: Vector2, r: float, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), color)
+	draw_polyline(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0), at + Vector2(0, -r)]), Color(0, 0, 0, 0.8), 1.0)
+
+
+## #225: a legenda numa faixa embaixo do mapa: o símbolo e a palavra de cada marca.
+func _draw_legend() -> void:
+	var font := ThemeDB.fallback_font
+	var x := 6.0
+	var y := SIZE.y + LEGEND_H / 2.0
+	for entry in LEGEND:
+		var at := Vector2(x + 4.0, y)
+		match String(entry[0]):
+			"focus":
+				draw_circle(at, 4.0, FOCUS_COLOR)
+			"city":
+				_diamond(at, 4.0, CITY_COLOR)
+			"camera":
+				draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), CAMERA_COLOR, false, 1.5)
+			"npc":
+				draw_rect(Rect2(at - Vector2(1.5, 1.5), Vector2(3, 3)), Color.WHITE)
+		draw_string(font, Vector2(x + 11.0, y + 4.0), String(entry[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.9))
+		x += 11.0 + font.get_string_size(String(entry[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0
