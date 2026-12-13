@@ -4,6 +4,7 @@ extends Node3D
 ## MultiMesh para todas), na cor da ação mais comum; a placa diz o nome e a população e a dica, o que fazem.
 
 const Grid := preload("res://Scenes/grid.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 
 const MAX_DOTS := 48
 const LABEL_PRIORITY := 40 ## a placa da cidade é desenhada depois de tudo o que é transparente
@@ -135,8 +136,7 @@ func rebuild(store) -> void:
 		label.pixel_size = 0.012
 		label.font_size = 40
 		label.outline_size = 18
-		label.modulate = Color(1.0, 0.97, 0.88)
-		label.outline_modulate = Color(0.04, 0.04, 0.07, 1.0)
+		Palette.legible(label) # #452: miolo claro e contorno escuro opaco, legível sobre chão claro (neve, meio-dia) e escuro
 		label.no_depth_test = true
 		label.render_priority = LABEL_PRIORITY # #225: por cima dos marcadores, pontos e bichos (antes ficava coberto)
 		label.outline_render_priority = LABEL_PRIORITY - 1

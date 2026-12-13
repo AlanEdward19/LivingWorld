@@ -3,6 +3,7 @@ extends Node3D
 ## movido redesenha só aquele (sem recarregar a cidade). Lê a WorldStore; nunca fala com o servidor.
 
 const Grid := preload("res://Scenes/grid.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd")
@@ -314,11 +315,11 @@ func _reap() -> void:
 		count += 1
 
 
-const WALL_COLORS := {
-	0: Color("a9a399"), # pedra
-	1: Color("b88f62"), # madeira
+const WALL_COLORS := { # #452: da paleta única (render/palette.gd)
+	0: Palette.WALL_STONE,
+	1: Palette.WALL_WOOD,
 }
-const ROOF_COLORS: Array[Color] = [Color("a14f3d"), Color("6b5b73"), Color("7d6a45"), Color("8c4a32")]
+const ROOF_COLORS: Array[Color] = Palette.ROOFS
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 var window_material: StandardMaterial3D = _make_window_material()
@@ -364,7 +365,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var step := _flat_material(Color("8d8579"))
 	var wall_materials := {}
 	for key in WALL_COLORS:
-		wall_materials[key] = _flat_material(WALL_COLORS[key] if form.wall == null else Color(WALL_COLORS[key]).lerp(Color(form.wall), 0.55))
+		wall_materials[key] = _flat_material(WALL_COLORS[key] if form.wall == null else Palette.muted(Color(WALL_COLORS[key]).lerp(Color(form.wall), 0.55)))
 	var windows: Array = []
 	var min_cell := Vector2i(1 << 20, 1 << 20)
 	var max_cell := Vector2i(-(1 << 20), -(1 << 20))
