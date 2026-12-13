@@ -180,7 +180,7 @@ public class Noise283Tests
 
         var home = HomeLife.HomeOf(world, marina)!;
         LayDown(world, marina, home, 40, world.CurrentDate.TotalMilliseconds - 5 * WorldMillis.PerHour);
-        for (int i = 0; i < 6000 && Visits.Of(world, lucia.Id.Value) is null; i++)
+        for (int i = 0; i < 21_600 && Visits.Of(world, lucia.Id.Value) is null; i++) // #410 (AD-328): até 3 h: a visita decidida às 11 espera o almoço da Dona Lúcia (um uso da casa) e sai depois de comer (#297)
         {
             lucia.SetSocial(45, world.CurrentDate.TotalHours);
             clock.Tick(world, 500);

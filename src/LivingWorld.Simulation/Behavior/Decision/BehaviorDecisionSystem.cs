@@ -379,7 +379,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     cared = true;
                 // #397: o banho de antes da cama não veio (nem a vez dele): indo deitar, o pijama vem agora (o banho, quando vem, vem antes do pijama: uma troca só)
                 if (!cared && candidate == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep && npc.ControllerId is null && npc.ExtraNeeds is not null && npc.Wardrobe is not null
-                    && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc) && LivingWorld.Simulation.Objects.Wardrobe.HeldForShower(world, npc, nowMs) && LivingWorld.Simulation.Objects.Wardrobe.TryDress(world, ctx, npc, nowMs, forBed: true) is not null)
+                    && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc) && LivingWorld.Simulation.Objects.Wardrobe.HeldForShower(world, npc, nowMs)
+                    && (LivingWorld.Simulation.Objects.Wardrobe.WaitsShowerRoom(world, npc, nowMs) || LivingWorld.Simulation.Objects.Wardrobe.TryDress(world, ctx, npc, nowMs, forBed: true) is not null)) // #410: o banheiro trancado: espera a vez do banho
                     cared = true;
                 // #369: cuidado o que vem antes da cama, quem vai deitar em casa propõe o carinho a quem dorme com ele (o dado: Social.interactions[].initiative.bedtime); o sono
                 // urgente é a própria hora de deitar (outra urgência já trocou a cama por comer ou beber)

@@ -99,10 +99,12 @@ public static class NpcWakeScheduler
         if (eventDrivenWakeTick is { } attentionTick)
             Consider(ref next, ref cause, attentionTick, WakeCause.Attention);
         // #398: quem espera sem ninguém ao alcance no lugar de ver gente acorda na hora da desistência (e volta para casa)
+        long outing = long.MaxValue; // #410: a desistência e o fim da estada no largo, instantes marcados que o despertar atrasado não pode passar
         if (LivingWorld.Simulation.Objects.SocialOuting.GiveUpDueMs(world, npc) is { } giveUpMs)
-            Consider(ref next, ref cause, Math.Max(now + 1, WorldMillis.ToHourCeiling(giveUpMs)), WakeCause.Attention);
+            outing = Math.Max(now + 1, WorldMillis.ToHourCeiling(giveUpMs));
         if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.DueMs(world, npc) is { } stayMs) // #297: o fim da estada no largo
-            Consider(ref next, ref cause, Math.Max(now + 1, WorldMillis.ToHourCeiling(stayMs)), WakeCause.Attention);
+            outing = Math.Min(outing, Math.Max(now + 1, WorldMillis.ToHourCeiling(stayMs)));
+        Consider(ref next, ref cause, outing, WakeCause.Attention);
 
         if (next == long.MaxValue) next = now + 1;
         if (next <= now)
@@ -212,10 +214,12 @@ public static class NpcWakeScheduler
             Consider(ref next, ref cause, NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
         if (travelArrivalMs is { } arrival)
             Consider(ref next, ref cause, arrival, WakeCause.TravelArrival);
+        long outing = long.MaxValue;
         if (LivingWorld.Simulation.Objects.SocialOuting.GiveUpDueMs(world, npc) is { } giveUpMs)
-            Consider(ref next, ref cause, giveUpMs, WakeCause.Attention); // #398: a desistência de quem espera sem ninguém, no instante
+            outing = giveUpMs; // #398: a desistência de quem espera sem ninguém, no instante
         if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.DueMs(world, npc) is { } stayMs)
-            Consider(ref next, ref cause, stayMs, WakeCause.Attention); // #297: o fim da estada no largo, no instante
+            outing = Math.Min(outing, stayMs); // #297: o fim da estada no largo, no instante
+        Consider(ref next, ref cause, outing, WakeCause.Attention);
 
         if (next == long.MaxValue) next = nowMs + H;
         if (next <= nowMs)
@@ -224,6 +228,9 @@ public static class NpcWakeScheduler
             cause = cause == WakeCause.NeedCrossing ? WakeCause.NeedAlreadyUrgent : WakeCause.Overdue;
             // #277: quem tem plano do dia (o sandbox) e já está abaixo de uma linha não espera uma hora para tentar de novo: tenta no passo do dado (quem acorda com fome não fica horas parado)
             if (npc.ExtraNeeds is not null && npc.CurrentAction != ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { RetryMin: > 0 } retry && LivingWorld.Simulation.Objects.CriticalNeeds.RetryOpen(world, npc, retry, nowMs)) next = nowMs + LivingWorld.Simulation.Objects.CriticalNeeds.RetryMs(retry);
+            // #410 (achado na fusão com #297/#398): a necessidade já urgente (o sono abaixo da linha) não empurra para uma hora depois a desistência de quem espera sozinho no largo nem o fim da
+            // estada: a Helena, com sono 28, ficou 70 min sozinha no largo (a desistência era às 17:00, o despertar foi às 17:50)
+            if (outing > nowMs && outing < next) { next = outing; cause = WakeCause.Attention; }
         }
         world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
 

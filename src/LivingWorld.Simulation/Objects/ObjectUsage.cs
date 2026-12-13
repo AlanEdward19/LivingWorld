@@ -108,6 +108,11 @@ public static class ObjectUsage
         return false;
     }
 
+    /// <summary>#410: o cômodo da peça está fechado por outra pessoa num uso privado (o cônjuge no vaso do banheiro do chuveiro, <see cref="Doors.Occupied"/>): a peça está livre, mas a vez dela ainda não veio.</summary>
+    internal static bool RoomTaken(WorldState world, Building home, int piece, string useId, Npc npc) =>
+        Resolve(world, home.Id.Value, piece, useId) is { IsSuccess: true, Value: { } target } && target.Building.Position is { } origin
+        && Doors.Occupied(world, target.Building, target.Floor, new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y), npc) is not null;
+
     /// <summary>A despensa da casa tem o que o uso gasta? Texto da falta, ou nulo.</summary>
     public static string? Shortage(WorldState world, Npc npc, ObjectUseDef use)
     {

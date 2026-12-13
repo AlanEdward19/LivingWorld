@@ -582,13 +582,14 @@ public static class CriticalNeeds
                     before++;
                 }
 
-            if (before == 0 && npc.Wardrobe is not null && Wardrobe.HeldForShower(world, npc, nowMs) && Wardrobe.TryDress(world, ctx, npc, nowMs, forBed: true) is { } bedDress)
+            bool showerTurn = before == 0 && npc.Wardrobe is not null && Wardrobe.WaitsShowerRoom(world, npc, nowMs); // #410: o banheiro trancado por outra pessoa: espera a vez do banho (nem o pijama, nem a cama)
+            if (!showerTurn && before == 0 && npc.Wardrobe is not null && Wardrobe.HeldForShower(world, npc, nowMs) && Wardrobe.TryDress(world, ctx, npc, nowMs, forBed: true) is { } bedDress)
             {
                 if (tell) AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "careBeforeBed", npc, bedDress)); // #397: sem o banho antes, o pijama vem antes da cama
                 before++;
             }
-            else if (before == 0 && SocialInteractions.TryBedtime(world, ctx, npc)) before++; // #369: o carinho na cama antes de dormir (ou a espera pelo outro), a mesma regra do parceiro
-            else if (ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
+            else if (!showerTurn && before == 0 && SocialInteractions.TryBedtime(world, ctx, npc)) before++; // #369: o carinho na cama antes de dormir (ou a espera pelo outro), a mesma regra do parceiro
+            else if (!showerTurn && ObjectUsage.TryCritical(world, ctx, npc, "sleep", queue: before > 0) is { } bedUse)
             {
                 if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} foi dormir: {bedUse}.");
                 before++;

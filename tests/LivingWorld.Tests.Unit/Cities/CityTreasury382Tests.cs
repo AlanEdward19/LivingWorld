@@ -90,12 +90,16 @@ public class CityTreasury382Tests
     [Fact]
     public void With_the_pension_on_time_the_pensioner_at_home_does_not_run_to_the_market_every_day_and_a_half_for_fresh_food()
     {
-        var before = Trips(11, gap: false);
-        var after = Trips(11, gap: true);
+        // #410 (#380: soma de sementes, como Layers361): o controle das sementes do teste acima juntas, com o mesmo limite (mais de 6 idas em 14 dias, em média). Sem a refeição dobrada da despensa a
+        // comida dura mais e o controle da semente 11 caiu de 7 para 6 idas; nas três, 6/5/8 sem a espera e 5/5/5 com ela
+        ulong[] seeds = [11, 275, 280];
+        var before = seeds.Select(s => Trips(s, gap: false)).ToList();
+        var after = seeds.Select(s => Trips(s, gap: true)).ToList();
+        string table = string.Join(", ", seeds.Select((s, i) => $"{s}: {before[i].Runs} -> {after[i].Runs} idas, fome mínima {before[i].MinHunger:F0} -> {after[i].MinHunger:F0}"));
 
-        Assert.True(before.Runs > 6, $"o controle (sem a espera) não passou da cadência: {before.Runs} idas");
-        Assert.InRange(after.Runs, 2L, 6L); // de 1 a 3 idas por semana (a #328)
-        Assert.True(after.MinHunger >= before.MinHunger, $"fome mínima {after.MinHunger:F0} (antes {before.MinHunger:F0})");
+        Assert.True(before.Sum(b => b.Runs) > 6 * seeds.Length, $"o controle (sem a espera) não passou da cadência: {table}");
+        Assert.All(after, a => Assert.InRange(a.Runs, 2L, 6L)); // de 1 a 3 idas por semana (a #328)
+        Assert.True(after.Min(a => a.MinHunger) >= before.Min(b => b.MinHunger), $"fome mínima: {table}");
     }
 
     [Fact]

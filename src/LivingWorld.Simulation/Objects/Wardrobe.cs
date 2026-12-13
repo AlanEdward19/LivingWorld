@@ -199,6 +199,19 @@ public static class Wardrobe
     public static bool HeldForShower(WorldState world, Npc npc, long nowMs) =>
         Rules(world) is { } rules && npc.Wardrobe is not null && Wanted(world, npc, rules, nowMs) == rules.Moments.Sleep && !NeedsChange(world, npc, nowMs) && NeedsChange(world, npc, nowMs, forBed: true);
 
+    /// <summary>#410: o pijama retido pelo banho (<see cref="HeldForShower"/>) e o cômodo do banho (<c>moments.freshAfter</c>) trancado por outra pessoa num uso privado (o cônjuge no vaso do banheiro):
+    /// a pessoa espera a vez do banho em vez de vestir o pijama agora e trocar de novo ao sair do banho (duas trocas). O chuveiro em si está livre, então a espera do vaso (#301) não a via.</summary>
+    public static bool WaitsShowerRoom(WorldState world, Npc npc, long nowMs)
+    {
+        if (Rules(world) is not { Moments.FreshAfter: { Count: > 0 } after } || !HeldForShower(world, npc, nowMs) || HomeLife.HomeOf(world, npc) is not { } home || world.ObjectCatalog is not { } catalog) return false;
+        var pieces = HomeFurniture.Of(home, catalog);
+        for (int i = 0; i < pieces.Count; i++)
+            if (pieces[i].Spot is not null && catalog.Find(pieces[i].Id)?.Uses is { } uses)
+                foreach (var use in uses)
+                    if (after.Contains(use.Id) && ObjectUsage.RoomTaken(world, home, i, use.Id, npc)) return true;
+        return false;
+    }
+
     /// <summary>#397: indo deitar com a higiene abaixo da linha de antes da cama (<c>NeedCritical.bedtime.before.hygiene</c>) e um banho em casa (<c>moments.freshAfter</c>), com <c>moments.showerFirst</c>, o banho vem primeiro: quem
     /// veste o pijama antes trocava de novo ao sair do banho (duas trocas). Exausto (só o crítico de <c>sleepFirst</c>), o banho espera a manhã e o pijama vem.</summary>
     private static bool ShowerFirst(WorldState world, Npc npc, ClothesRules rules, long nowMs)
