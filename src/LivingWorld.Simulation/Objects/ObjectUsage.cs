@@ -50,7 +50,7 @@ public static class ObjectUsage
         var pieces = HomeFurniture.Of(building, catalog);
         if (piece < 0 || piece >= pieces.Count || pieces[piece].Spot is not { } spot)
             return Result<UseTarget>.Fail($"{PlayerCommands.NotFound} a peça não está na casa");
-        if (catalog.Find(pieces[piece].Id) is not { } descriptor || descriptor.Uses?.FirstOrDefault(u => u.Id == useId) is not { } use)
+        if (catalog.Find(pieces[piece].Id) is not { } descriptor || (descriptor.Uses?.FirstOrDefault(u => u.Id == useId) ?? HomeRepair.UseOn(world, descriptor, useId)) is not { } use) // #427: consertar a peça quebrada (o uso do dado do conserto, no lugar do primeiro uso dela)
             return Result<UseTarget>.Fail($"{PlayerCommands.NotFound} esse objeto não tem esse uso");
         var cell = new CellCoord(origin.X + spot.Cell.X, origin.Y + spot.Cell.Y);
         double turns = spot.Facing / 360.0, cos = DeterministicMath.CosTurns(turns), sin = DeterministicMath.SinTurns(turns);
@@ -368,7 +368,9 @@ public static class ObjectUsage
             Wardrobe.OnUseDone(world, ctx, npc, target.Use.Id, now); // #316: trocar de roupa veste, lavar leva o cesto ao varal, o banho pede roupa limpa
             MoodMechanic.OnUse(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #262: o uso acabou por inteiro: momentos e desejos (#267: pela fração que durou)
             if (target.Use.Toggle == ObjectToggles.JobSearch) { LivingWorld.Simulation.Careers.CareerWork.Search(world, npc, now); HomePlan.AfterSearch(world, ctx, npc, now, task.Auto); } // #263: o jornal lista as vagas ao terminar; #279: quem decide sozinho se candidata
-            Finish(world, ctx, npc, now, startNext: true);
+            bool repaired = HomeRepair.RulesOf(world)?.Use.Id == target.Use.Id;
+            Finish(world, ctx, npc, now, startNext: !repaired);
+            if (repaired) HomeRepair.OnUseDone(world, ctx, npc, task, now); // #427: o conserto acabou: deu certo ou não, quem paga e a quem (o ofício volta ao posto)
             return;
         }
 

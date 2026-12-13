@@ -16,6 +16,9 @@ public static partial class PlayerInteractions
     public const string BillsKind = "bills";
     public const string WillKind = "will";
 
+    /// <summary>#427: consertar a peça quebrada da casa que o corpo sabe consertar (verbo <c>repair:&lt;peça&gt;</c>).</summary>
+    public const string RepairKind = "repair";
+
     private static Result<InteractionResult> FreeWillSwitch(WorldState world, Npc npc, string verb)
     {
         if (verb is not ("freewill:on" or "freewill:off") || Objects.CriticalNeeds.RulesOf(world) is null) return Fail("interact: will só aceita freewill:on ou freewill:off, e só com necessidades críticas no cenário");
@@ -50,6 +53,11 @@ public static partial class PlayerInteractions
 
         if (verbs.Count > 0) offers.Add(Offer(JobKind, npc.Id.Value, label, verbs, at) with { Uses = uses });
         if (household is null || inside is null || household.Dwelling != inside) return;
+        if (Objects.HomeRepair.Fixable(world, npc) is { Count: > 0 } fixable) // #427: a mesma regra do NPC (a habilidade da peça, a peça comprada na hora); a hora é do jogador
+            offers.Add(Offer(RepairKind, household.Id.Value, "Consertar", fixable.Select(f => $"repair:{f.Piece}").ToList(), at) with
+            {
+                Uses = fixable.Select(f => new OfferUse($"repair:{f.Piece}", f.Part > 0 ? $"Consertar {f.Name} (peça: {f.Part})" : $"Consertar {f.Name}", 0, null, false)).ToList(),
+            });
         var open = ledger.Bills.Where(b => b.Household == household.Id.Value && b.Open > 0).ToList();
         if (open.Count > 0)
             offers.Add(Offer(BillsKind, household.Id.Value, "Contas", open.Select(b => $"pay:{b.Bill}").ToList(), at) with
@@ -63,6 +71,13 @@ public static partial class PlayerInteractions
         var offer = Offers(world, npc).FirstOrDefault(o => o.Kind == kind && o.Verbs.Contains(verb) && (kind == JobKind ? o.Id == id : true));
         if (offer is null) return Fail($"{PlayerCommands.Conflict} interact: {kind} {verb} indisponível agora");
         long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (kind == RepairKind)
+        {
+            if (!verb.StartsWith("repair:", StringComparison.Ordinal) || !int.TryParse(verb["repair:".Length..], out int piece)) return Fail("interact: verbo de conserto desconhecido");
+            var started = Objects.HomeRepair.StartBy(world, ctx, npc, piece);
+            return started.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0, "done", started.Value!)) : Fail(started.Error!);
+        }
+
         if (kind == BillsKind)
         {
             var paid = CareerWork.PayBill(world, ctx, npc, verb["pay:".Length..], nowMs);

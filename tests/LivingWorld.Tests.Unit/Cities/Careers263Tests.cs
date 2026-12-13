@@ -42,7 +42,7 @@ public class Careers263Tests
         var (world, _) = Load();
 
         var catalog = world.ObjectCatalog!.Careers!;
-        Assert.Equal(["escritorio", "ensino", "caixa", "vigia", "vendas", "comercio", "marcenaria"], catalog.Careers.Select(c => c.Id)); // #281: cada ofício com o seu turno (tarde, noite); #285: o comerciante e o marceneiro, no local
+        Assert.Equal(["escritorio", "ensino", "caixa", "vigia", "vendas", "comercio", "marcenaria", "reparos"], catalog.Careers.Select(c => c.Id)); // #281: cada ofício com o seu turno (tarde, noite); #285: o comerciante e o marceneiro, no local; #427: o eletricista e encanador chamado em casa
         Assert.Equal(["iptu", "agua", "luz", "aluguel"], catalog.Bills.Select(b => b.Id)); // #263: o aluguel só cobra quem mora de aluguel (tenantsOnly)
         var job = world.Careers!.JobOf(Rafael(world).Id.Value)!;
         Assert.Equal("escritorio", job.Career);

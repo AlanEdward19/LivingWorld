@@ -345,7 +345,10 @@ public static class CareerLoader
         if (careerMoodError is not null) return Result<CareerDef>.Fail(careerMoodError);
         bool onSite = false;
         if (o["onSite"] is not null && (o["onSite"] is not JsonValue onSiteValue || !onSiteValue.TryGetValue(out onSite))) return Result<CareerDef>.Fail($"{at}.onSite: true ou false");
-        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite));
+        bool calls = false; // #427: o ofício que atende chamados de conserto (vai à casa no horário do posto)
+        if (o["calls"] is not null && (o["calls"] is not JsonValue callsValue || !callsValue.TryGetValue(out calls))) return Result<CareerDef>.Fail($"{at}.calls: true ou false");
+        if (calls && (!onSite || skill is null)) return Result<CareerDef>.Fail($"{at}.calls: o ofício que atende chamados é no local (onSite) e tem skillId (a habilidade das peças que conserta)");
+        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite, calls));
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)
