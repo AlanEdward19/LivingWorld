@@ -1864,7 +1864,7 @@
    {"locationType": 5, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
   ],
   "tap": {"resource": 2, "keepPerMember": 30},
-  "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5},
+  "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5, "waitCovered": true},
    "tab": {"limit": 40, "graceDays": 10},
    "ask": {"minAffection": 15, "days": 7, "everyHours": 12, "share": 0.5,
     "accept": {"base": 0.35, "altruism": 0.25, "affection": 0.4, "trust": 0.3, "favor": 0.3, "kin": 0.4},

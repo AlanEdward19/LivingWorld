@@ -63,6 +63,7 @@ public static class Shortfall
             long later = Math.Max(0, until - want) * price; // a comida que ainda compra antes da renda, além desta lista
             long bills = short_ ? IncomeBudget.BillsBefore(world, household, days, nowMs) : 0; // fora do aperto a reserva da casa já guarda as contas
             if (HomePlan.HouseMoney(world, npc) - later - bills >= want * price) return null; // a casa paga a lista e o que vem antes da renda: não é aperto
+            if (plan.WaitCovered && listed && days is { } left && Groceries.DaysOf(world, g, household, nowMs) >= left) return new CounterBuy(0, 0, 0, 0); // #297 (AD-327): no aperto, a comida de casa chega até a renda: a ida espera ela (nem o básico nem o fiado)
             if (listed) need = Math.Min(want, until);
             budget = Math.Max(0, money - later - bills);
             if (need <= 0) return new CounterBuy(0, 0, 0, 0); // a comida de casa chega até a renda: o resto da lista espera

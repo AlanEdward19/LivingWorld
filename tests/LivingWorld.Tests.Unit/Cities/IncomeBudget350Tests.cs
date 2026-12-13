@@ -191,6 +191,7 @@ public class IncomeBudget350Tests
     [InlineData("DayPlan", """{"foodShare": -1}""", "goals.income.foodShare")]
     [InlineData("DayPlan", """{"fixedTraits": {"neuroticism": 0.3}}""", "goals.income.fixedTraits")]
     [InlineData("Shopping", """{"extraDays": 99}""", "shortfall.untilIncome")]
+    [InlineData("Shopping", """{"extraDays": 0.5, "waitCovered": 1}""", "shortfall.untilIncome.waitCovered")]
     public void A_bad_income_budget_block_fails_the_load(string block, string json, string where)
     {
         var root = SandboxFixtures.Parse();

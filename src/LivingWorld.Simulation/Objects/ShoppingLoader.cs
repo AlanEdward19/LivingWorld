@@ -159,7 +159,9 @@ public static class ShoppingLoader
         {
             double extra = 0;
             if (un is not JsonObject u || u["extraDays"] is { } en && (!Number(en, out extra) || extra is < 0 or > 30)) return $"{at}.untilIncome: {{extraDays?: dias de 0 a 30 além da linha da compra grande}}";
-            untilIncome = new ShortfallUntilIncome(extra);
+            bool waitCovered = false;
+            if (u["waitCovered"] is { } wc && (wc is not JsonValue wv || !wv.TryGetValue(out waitCovered))) return $"{at}.untilIncome.waitCovered: verdadeiro ou falso (no aperto, com a comida até a renda, a ida espera)";
+            untilIncome = new ShortfallUntilIncome(extra, waitCovered);
         }
 
         rules = new ShortfallRules((int)basic, tab, ask, keep, untilIncome);
