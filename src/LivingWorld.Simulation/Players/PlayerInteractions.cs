@@ -170,7 +170,7 @@ public static partial class PlayerInteractions
         int? resourceId = null, long? quantity = null)
     {
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
-        if (kind is JobKind or BillsKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263
+        if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
         if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268

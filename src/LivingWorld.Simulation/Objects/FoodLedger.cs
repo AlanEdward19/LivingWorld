@@ -71,13 +71,19 @@ public sealed class FoodLoanRequest
 }
 
 /// <summary>#298: uma peça de guarda quebrada (a geladeira, o freezer): o objeto, até quando (o técnico vem) e quanto o conserto custa. #424: também o móvel que quebrou pelo uso
-/// (<c>Piece</c>: o índice dele na mobília da casa; nulo na peça de guarda, que quebra pelo sorteio do dia).</summary>
+/// (<c>Piece</c>: o índice dele na mobília da casa; nulo na peça de guarda, que quebra pelo sorteio do dia). #427: quem vai consertar (<c>By</c>: o morador que sabe ou, com <c>Pro</c>, o ofício
+/// chamado, desde <c>CalledMs</c>), as moedas da peça nova que o morador já comprou (<c>PartCoins</c>, fora do custo que falta) e se um morador já tentou e não conseguiu (<c>SelfFailed</c>: a casa chama quem é do ofício).</summary>
 public sealed class BrokenStorage
 {
     public string Object { get; set; } = "";
     public long UntilMs { get; set; }
     public long Cost { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Piece { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? By { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Pro { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long CalledMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long PartCoins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SelfFailed { get; set; }
 }
 
 /// <summary>#424: o desgaste de um móvel da casa pelo uso: o prédio, o índice da peça na mobília (<see cref="HomeFurniture"/>), o objeto e as horas de vida já gastas (a idade com que a peça de

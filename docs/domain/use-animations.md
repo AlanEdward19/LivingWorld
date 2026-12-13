@@ -27,6 +27,7 @@ corpo do jogador), o catálogo diz a pose e o lugar, o cliente desenha. Decisão
 | `fallen`, `kneel` | desmaio e quem acode (#320) | caído no chão onde estava; ajoelhado ao lado, de frente para ele |
 | `dress`, `vomit` | guarda-roupa, vaso (#316, #322) | em pé puxando a peça por cima; de joelhos diante do vaso (lugar e giro do dado), debruçado |
 | `retch` | vomitando longe do vaso (#322, `body`) | em pé onde parou, joelhos dobrados, curvado, mãos nos joelhos, cabeça dando trancos |
+| `repair` | consertar a peça quebrada (#427, dado `Repair.use`) | de joelhos diante da peça, curvado; a esquerda segura, a direita gira a ferramenta em vaivém |
 | `backache` | gestante parada com dor nas costas (#323, `body`, dado `Pregnancy.pose`) | em pé, tronco para trás, as duas mãos na lombar, balanço lento |
 
 ## Mãos e pernas

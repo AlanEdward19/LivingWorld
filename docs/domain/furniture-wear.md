@@ -57,6 +57,6 @@ Antes: nenhum móvel além da geladeira gastava. Depois: o uso gasta ~4,4 mil ho
 pelo uso 0/2/2 (as resistências do chuveiro), as 4 consertadas e pagas pela própria casa (8 moedas cada). `FurnitureWear424Tests`.
 
 ## Pendências
-- #427: quem conserta é uma pessoa (o ofício que vai até a casa, ou o morador que sabe), não um prazo fixo com o dinheiro para a loja.
+- Feito em #427: quem conserta é uma pessoa (o morador que sabe, ou o ofício chamado); o prazo fica para quando ninguém sabe. Ver [repair-by-person](repair-by-person.md).
 - #428: lâmpadas que queimam, a geladeira/TV/máquina pelo tempo ligado, e o visual por modelo (sofá rasgado, colchão afundado).
 - O fogão, o sofá e a cama partem com até 0,5 da vida (abaixo de `wornAt`): `better-stove` e `torn-sofa` são raros nos primeiros meses, como deve ser.
