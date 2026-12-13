@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Core;
