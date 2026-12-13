@@ -49,6 +49,12 @@ public static class MoodMechanic
         Fulfill(world, catalog, npc, ms, w => w.Kind == "use" && w.Use == useId && share >= (w.MinShare ?? 0), other: 0);
     }
 
+    /// <summary>#424: o uso terminou numa peça gasta ou quebrada cujo dado (<c>Wear</c>) dá o momento <paramref name="momentId"/> (gatilho <c>wear</c>: o banho frio do chuveiro queimado).</summary>
+    public static void OnWear(WorldState world, Npc npc, string momentId, long ms)
+    {
+        if (CatalogOf(world) is { } catalog && catalog.Moment(momentId) is { Trigger.Kind: "wear" } def) Add(world, catalog, npc, def, ms, 0);
+    }
+
     /// <summary>Uma ação do motor concluída (dormir, comer): momentos e desejos pelo nome da ação.</summary>
     public static void OnAction(WorldState world, Npc npc, ActionType action, long ms, double bed = 0)
     {

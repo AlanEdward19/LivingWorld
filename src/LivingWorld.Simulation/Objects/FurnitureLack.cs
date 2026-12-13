@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 /// para o jogador (o desejo só decide; comprar, trazer e pôr no lugar seguem os verbos do modo comprar). <c>broken</c>: a peça da casa está quebrada (a geladeira que parou, #298), e o valor
 /// comparado com <c>below</c>/<c>above</c> é o conserto dividido pelo preço de uma nova na loja (o conserto de 60 de uma geladeira de 40 não vale a espera). <c>beauty</c>: a beleza do cômodo do
 /// tipo <c>id</c> (ou da casa inteira, sem id) menos a esperada para o tipo, a mesma medida do humor (<see cref="RoomBeauty"/>): o pior cômodo do tipo conta (o quarto que só tem a cama).
-/// <c>aspiration</c>: a aspiração da pessoa (<see cref="MoodMechanic.AspirationOf"/>) é <c>id</c> (quem sonha com conforto quer onde pôr os pés).</summary>
+/// <c>worn</c> (#424): a fração gasta da peça mais gasta do objeto <c>id</c> na casa (<see cref="FurnitureWear"/>). <c>aspiration</c>: a aspiração da pessoa (<see cref="MoodMechanic.AspirationOf"/>) é <c>id</c> (quem sonha com conforto quer onde pôr os pés).</summary>
 internal static class FurnitureLack
 {
     /// <summary>A falta sentida não espera o intervalo entre compras (<c>goals.wishGapDays</c>): a necessidade, o humor, o momento e a peça quebrada (a geladeira parada estraga a comida hoje).</summary>
@@ -32,6 +32,8 @@ internal static class FurnitureLack
                     if (c.Id.Length == 0 || rooms[i].Kind == c.Id)
                         worst = Math.Min(worst ?? double.MaxValue, rooms[i].Beauty - rooms[i].Expected);
                 return worst is { } v && Band(v);
+            case "worn": // #424: o desgaste da peça mais gasta do objeto na casa (o fogão que já cansou), a fração da vida já usada
+                return FurnitureWear.WornOf(world, npc, home, catalog, c.Id) is { } wear && Band(wear);
             case "aspiration":
                 return MoodMechanic.AspirationOf(world, npc)?.Id == c.Id;
             default:

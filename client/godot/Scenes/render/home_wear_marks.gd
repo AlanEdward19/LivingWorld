@@ -1,0 +1,68 @@
+extends RefCounted
+## #424: o móvel gasto ou quebrado pelo uso, só do que o motor diz (`career.food.account.wear` da ficha: `[{piece, object, name, wear, worn, broken}]`, o índice da peça
+## na mobília da casa). A peça quebrada ganha a etiqueta laranja do conserto (a mesma da geladeira, #298) e não solta mais o efeito do uso (o chuveiro queimado não
+## solta vapor: o banho é frio); a gasta ganha as marcas do uso (manchas escuras e um remendo na frente). Estilizado e barato: os nós nascem uma vez por peça e
+## depois só aparecem e somem; nada por quadro.
+
+const Grid := preload("res://Scenes/grid.gd")
+const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
+const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
+
+const WORN := "worn"
+const BROKEN := "broken"
+const SCUFF := Color("4a3a2c")
+const PATCH := Color("8a7a5a")
+
+
+## O que desenhar: {índice da peça: "worn" | "broken"} da conta da casa (`food.account.wear`). Sem `wear` (motor antigo, ou nada gasto): vazio.
+static func state_of(food: Variant) -> Dictionary:
+	var out := {}
+	if not food is Dictionary or not food.get("account") is Dictionary:
+		return out
+	for item in food.account.get("wear", []) if food.account.get("wear") is Array else []:
+		if item is Dictionary and item.get("piece") != null:
+			if bool(item.get("broken", false)):
+				out[int(item.piece)] = BROKEN
+			elif bool(item.get("worn", false)):
+				out[int(item.piece)] = WORN
+	return out
+
+
+## Aplica o estado nas peças (`pieces`: índice -> nó da peça). Devolve os nós criados ({"<índice>:tag", "<índice>:worn"}) para reaproveitar.
+static func apply(state: Dictionary, pieces: Dictionary, nodes: Dictionary) -> Dictionary:
+	for piece in pieces:
+		var node: Node3D = pieces[piece]
+		if node == null or not is_instance_valid(node):
+			continue
+		var mark: String = String(state.get(piece, ""))
+		var tag_key := "%d:tag" % int(piece)
+		var worn_key := "%d:worn" % int(piece)
+		if mark == BROKEN and not nodes.has(tag_key):
+			nodes[tag_key] = HomeFoodMarks._repair_tag(node)
+		if mark != "" and not nodes.has(worn_key):
+			nodes[worn_key] = _scuffs(node)
+		if nodes.has(tag_key) and is_instance_valid(nodes[tag_key]):
+			nodes[tag_key].visible = mark == BROKEN
+		if nodes.has(worn_key) and is_instance_valid(nodes[worn_key]):
+			nodes[worn_key].visible = mark != "" # a quebrada também está gasta
+	return nodes
+
+
+## As marcas do uso: três manchas escuras no tampo, perto da frente, e um remendo de outro tom na frente da peça.
+static func _scuffs(piece: Node3D) -> Node3D:
+	var box := HomeFoodMarks._bounds(piece)
+	var marks := Node3D.new()
+	marks.name = "WearMarks"
+	piece.add_child(marks)
+	var top := HomeFoodMarks._meters(marks, "WearStains", Vector3(box.get_center().x, box.end.y, box.end.z - box.size.z * 0.25))
+	var stain := FurnitureModels._mat("fabric", SCUFF)
+	var width := box.size.x * Grid.cell_meters
+	for i in 3:
+		var x := (float(i) - 1.0) * width * 0.22
+		FurnitureModels._cyl(top, 0.05 + 0.015 * i, 0.05 + 0.015 * i, 0.004, Vector3(x, 0.002, 0.02 * (i % 2)), stain, Vector3.ZERO, Vector3(1.4, 1.0, 0.8))
+	var front := HomeFoodMarks._meters(marks, "WearPatch", Vector3(box.get_center().x + box.size.x * 0.18, box.position.y + box.size.y * 0.45, box.end.z + Grid.units(0.004)))
+	FurnitureModels._box(front, Vector3(0.12, 0.09, 0.006), Vector3.ZERO, FurnitureModels._mat("fabric", PATCH), 0.002)
+	FurnitureModels._box(front, Vector3(0.13, 0.006, 0.004), Vector3(0, 0.048, 0.003), stain, 0.001)
+	FurnitureModels._box(front, Vector3(0.13, 0.006, 0.004), Vector3(0, -0.048, 0.003), stain, 0.001)
+	marks.visible = false
+	return marks

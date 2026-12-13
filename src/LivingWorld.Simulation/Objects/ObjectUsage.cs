@@ -141,6 +141,7 @@ public static class ObjectUsage
         if (Privacy(world, ctx, npc, target) is { } privacy) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {privacy}"); // #325: o banheiro trancado (bate e espera) ou alguém no cômodo do banho
         if (!leftover && Shortage(world, npc, target.Use) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); // #407: o resto do prato já está na mesa
         if (LivingWorld.Simulation.Careers.CareerWork.BlockedUse(world, npc, target.Use) is { } cut) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {cut}"); // #263: serviço cortado
+        if (FurnitureWear.Refusal(world, buildingId, piece, useId) is { } broken) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {broken}"); // #424: o fogão quebrado não cozinha (espera o conserto ou a troca)
         if (BodySymptoms.Refusal(world, npc, target.Use, now) is { } sick) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {sick}"); // #320: a náusea tira a vontade de comer (o jogador e o NPC)
         if (yielding)
         {
@@ -308,6 +309,7 @@ public static class ObjectUsage
         }
 
         long duration = npc.BodyTask is { PlannedMs: > 0 } planned ? planned.PlannedMs : DurationMs(world, npc, use, now); // #295: o trecho da sessão do passatempo já diz quanto dura
+        if (FurnitureWear.EffectOf(world, target.Building.Id.Value, target.Piece, use.Id) is { Slow: not 1.0 } worn) duration = Math.Max(MinuteMs, (long)Math.Round(duration * worn.Slow)); // #424: o fogão gasto cozinha mais devagar; o banho frio é rápido
         long until = now + duration;
         npc.Step(until, 0, now);
         bool wasAuto = npc.BodyTask is { Auto: true }; // o passatempo por vontade continua por vontade ao chegar na peça (o corpo do jogador anda até ela): o comando do jogador ainda o interrompe
@@ -356,9 +358,11 @@ public static class ObjectUsage
     private static void Slice(WorldState world, TickContext ctx, Npc npc, BodyTask task, UseTarget target, long now)
     {
         long to = Math.Min(now, task.UntilMs);
-        Apply(world, npc, target.Use, task.LastMs, to);
+        Apply(world, npc, target.Use, task.LastMs, to, FurnitureWear.EffectOf(world, task.Building, task.Piece, target.Use.Id).Rate);
+        FurnitureWear.Used(world, npc, task.Building, task.Piece, target.Use.Id, task.LastMs, to); // #424: a hora de uso gasta a peça (e pode quebrá-la)
         if (now >= task.UntilMs)
         {
+            if (FurnitureWear.EffectOf(world, task.Building, task.Piece, target.Use.Id).Moment is { } cold) MoodMechanic.OnWear(world, npc, cold, now); // #424: o banho frio do chuveiro queimado
             Produce(world, npc, FoodSpoilage.Portioned(world, npc, target.Use)); // #258: o preparo terminou de verdade: o que o fogão fez chega à despensa; #358: as porções de quantos comem
             HomePlan.OnUseDone(world, npc, target.Use.Id); // #279 (15c): a louça é da pia da casa (marca em dado), não um humor de cada um
             Wardrobe.OnUseDone(world, ctx, npc, target.Use.Id, now); // #316: trocar de roupa veste, lavar leva o cesto ao varal, o banho pede roupa limpa
@@ -389,11 +393,12 @@ public static class ObjectUsage
         }
     }
 
-    private static void Apply(WorldState world, Npc npc, ObjectUseDef use, long fromMs, long toMs)
+    /// <param name="wear">#424: o fator da peça gasta ou quebrada sobre o que o uso sobe (<see cref="WearEffect.Rate"/>; 1 inteira).</param>
+    private static void Apply(WorldState world, Npc npc, ObjectUseDef use, long fromMs, long toMs, double wear = 1)
     {
         if (toMs <= fromMs) return;
         double hours = (toMs - fromMs) / (double)WorldMillis.PerHour;
-        double rate = MoodMechanic.UseRate(world, npc, toMs); // #262: o humor muda o rendimento (só do que sobe)
+        double rate = MoodMechanic.UseRate(world, npc, toMs) * wear; // #262: o humor muda o rendimento (só do que sobe)
         foreach (var effect in use.Effects)
         {
             HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours * (effect.PerHour > 0 ? rate : 1), toMs);
@@ -475,7 +480,11 @@ public static class ObjectUsage
         if (npc.BodyTask is not { Action: Action, Use: { } useId } task) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         if (task.Doing && Resolve(world, task.Building, task.Piece, useId) is { IsSuccess: true } resolved)
-            Apply(world, npc, resolved.Value!.Use, task.LastMs, Math.Min(now, task.UntilMs));
+        {
+            Apply(world, npc, resolved.Value!.Use, task.LastMs, Math.Min(now, task.UntilMs), FurnitureWear.EffectOf(world, task.Building, task.Piece, useId).Rate);
+            FurnitureWear.Used(world, npc, task.Building, task.Piece, useId, task.LastMs, Math.Min(now, task.UntilMs)); // #424: o uso interrompido também gastou
+        }
+
         npc.SetUseQueue(null);
         Finish(world, ctx, npc, now, startNext: false);
         if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
