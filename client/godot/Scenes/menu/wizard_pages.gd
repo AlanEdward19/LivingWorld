@@ -1,13 +1,18 @@
 extends RefCounted
-## As telas do Novo mundo, uma por assunto: começo (lugar), nome e semente, tamanho e pessoas, mapa e resumo. Só montagem:
-## cada controle chama o assistente (NewWorldWizard), que guarda o estado e fala com a API.
+## As telas do Novo mundo, uma por assunto: começo (lugar, que já traz o tamanho do mapa), nome e semente, pessoas, planta e
+## resumo. Só montagem: cada controle chama o assistente (NewWorldWizard), que guarda o estado e fala com a API.
+## #225: o tamanho aparece numa unidade só (metros, pela escala do motor) e vem do servidor; o passo 3 não repete os cartões do
+## passo 1; a "prévia" deixou de ser um pixel de terreno sorteado por terra (ruído) e virou a planta do lugar: a vila e os locais de
+## trabalho na escala do mapa, com legenda e os nomes que o período dá a cada tipo de local.
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
-const TERRAIN_COLORS: Array[Color] = [Color("5f8f4e"), Color("c9b26b"), Color("7b8b6f"), Color("8a7a66"), Color("4f7a64"), Color("a8a39a")]
-const WATER_COLOR := Color("3b6ea5")
+const LAND_COLOR := Color("5f7d4e")
+const EDGE_COLOR := Color("2c3a2a")
 const SETTLEMENT_COLOR := Color("ffd84a")
+const WORK_COLORS: Array[Color] = [Color("e0b35a"), Color("c8643c"), Color("7fb3d5"), Color("b48ad6"), Color("8fd18a")]
+const PLAN_PIXELS := 240 ## lado da planta desenhada (a célula vira um bloco de pixels: marcas nítidas em qualquer tamanho de mapa)
 
 
 static func _page(w, heading: String, hint: String) -> VBoxContainer:
@@ -22,7 +27,7 @@ static func _page(w, heading: String, hint: String) -> VBoxContainer:
 	return page
 
 
-const PERIOD_HINT := "Escolha o lugar. Dá para mudar o tamanho depois."
+const PERIOD_HINT := "Escolha o lugar. Ele já traz o tamanho do mapa e quantas pessoas começam."
 
 
 static func period(w) -> Control:
@@ -36,8 +41,8 @@ static func period(w) -> Control:
 	return page
 
 
-## Cartões dos períodos que o servidor oferece (GET /periods), com nome, descrição, pessoas e vilas do cartão dele. Se
-## todos são da mesma época, a frase do passo diz isso em vez de prometer épocas que não existem.
+## Cartões dos períodos que o servidor oferece (GET /periods), com nome, descrição, pessoas e o mapa (em metros) do cartão dele.
+## Se todos são da mesma época, a frase do passo diz isso em vez de prometer épocas que não existem.
 static func fill_periods(w, periods: Array) -> void:
 	for child in w.period_cards.get_children():
 		child.queue_free()
@@ -47,7 +52,7 @@ static func fill_periods(w, periods: Array) -> void:
 	for i in periods.size():
 		var item: Dictionary = periods[i]
 		var id := String(item.periodId)
-		var houses := clampi(int(item.get("width", 10)) / 2, 2, 14)
+		var houses := clampi(int(item.get("width", 10)) / 6, 2, 14)
 		var card := Kit.card(PeriodArt.name_for(item), PeriodArt.line_for(item), PeriodArt.picture(houses, i + 3), w.period_cards,
 			func(): w.pick_period(id))
 		card.name = "period_" + id
@@ -85,22 +90,15 @@ static func names(w) -> Control:
 	return page
 
 
-static func size(w) -> Control:
-	var page := _page(w, "De que tamanho?", "Mais gente, mais histórias (e mais trabalho para o computador).")
-	var row := Kit.row(page, 14)
-	w.size_buttons.clear()
-	for i in PeriodArt.SIZES.size():
-		var spec: Dictionary = PeriodArt.SIZES[i]
-		var card := Kit.card("%s" % spec.name, "%s\n%d pessoas · mapa %d×%d" % [spec.line, spec.population, spec.side, spec.side],
-			PeriodArt.picture([3, 7, 13][i], 20 + i), row, func(): w.pick_size(i))
-		card.custom_minimum_size.y = 270
-		w.size_buttons.append(card)
-	Kit.spacer(page, 4)
-	var people := Kit.row(page)
+## #225: só as pessoas. O tamanho do mapa é o do lugar escolhido no passo 1 (dito aqui em metros); os cartões de tamanho que
+## repetiam os do passo 1 com outros números saíram.
+static func people(w) -> Control:
+	var page := _page(w, "Quantas pessoas?", "Mais gente, mais histórias (e mais trabalho para o computador).")
+	var people_row := Kit.row(page)
 	var caption := Label.new()
 	caption.text = "Pessoas no começo"
 	caption.add_theme_font_size_override("font_size", 17)
-	people.add_child(caption)
+	people_row.add_child(caption)
 	w.population_slider = HSlider.new()
 	w.population_slider.min_value = 10
 	w.population_slider.max_value = WorldEditor.MAX_POPULATION
@@ -108,23 +106,27 @@ static func size(w) -> Control:
 	w.population_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	w.population_slider.focus_mode = Control.FOCUS_ALL
 	w.population_slider.value_changed.connect(func(v: float): w.set_population(int(v)))
-	people.add_child(w.population_slider)
+	people_row.add_child(w.population_slider)
 	w.population_label = Label.new()
 	w.population_label.custom_minimum_size.x = 190
 	w.population_label.add_theme_font_size_override("font_size", 17)
-	people.add_child(w.population_label)
+	people_row.add_child(w.population_label)
+	w.size_note = Kit.text("", page, 16, Color.WHITE)
+	w.size_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return page
 
 
 static func map(w) -> Control:
-	var page := _page(w, "Este é o seu mundo", "Água em azul, a sua vila em amarelo. Não gostou? Sorteie outro.")
+	var page := _page(w, "A planta do lugar", "A vila e os locais de trabalho, na escala do mapa. Não gostou? Sorteie outro.")
 	w.preview_rect = TextureRect.new()
-	w.preview_rect.custom_minimum_size = Vector2(560, 300)
+	w.preview_rect.custom_minimum_size = Vector2(560, 280)
 	w.preview_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	w.preview_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	w.preview_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	w.preview_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	page.add_child(w.preview_rect)
+	w.plan_legend = Kit.row(page, 16)
+	w.plan_legend.alignment = BoxContainer.ALIGNMENT_CENTER
 	w.preview_note = Kit.text("", page, 15)
 	w.preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := Kit.row(page)
@@ -150,14 +152,77 @@ static func summary(w) -> Control:
 	return page
 
 
-## Mapa real devolvido pelo servidor para esta semente: um pixel por terra, água azul, vilas em amarelo.
-static func preview_image(body: Dictionary) -> Image:
-	var width := int(body.width)
-	var height := int(body.height)
-	var image := Image.create(maxi(width, 1), maxi(height, 1), false, Image.FORMAT_RGB8)
-	for cell in body.cells:
-		var color: Color = WATER_COLOR if cell.hasWater else TERRAIN_COLORS[int(cell.terrain) % TERRAIN_COLORS.size()]
-		image.set_pixel(int(cell.x), int(cell.y), color.lightened(clampf(float(cell.altitude) / 400.0, 0.0, 0.35)))
-	for settlement in body.settlements:
-		image.set_pixel(int(settlement.x), int(settlement.y), SETTLEMENT_COLOR)
+## Cor de um tipo de local de trabalho na planta e na legenda (a mesma para o mesmo tipo).
+static func work_color(type_id: int) -> Color:
+	return WORK_COLORS[posmod(type_id, WORK_COLORS.size())]
+
+
+## Planta do mapa real que o servidor devolveu (`/worlds/preview`: largura, altura e vilas) com os locais de trabalho do cenário:
+## chão liso com borda, cada local como um quadrado da cor do tipo e cada vila como um disco dourado. A célula vira um bloco de
+## `scale` pixels, então a imagem tem a proporção do mapa e o clique em Personalizar acha a célula pela mesma conta de antes.
+static func plan_image(body: Dictionary, workplaces: Array) -> Image:
+	var width := maxi(int(body.get("width", 1)), 1)
+	var height := maxi(int(body.get("height", 1)), 1)
+	var scale := clampi(PLAN_PIXELS / maxi(width, height), 1, 12)
+	var image := Image.create(width * scale, height * scale, false, Image.FORMAT_RGB8)
+	image.fill(LAND_COLOR)
+	for x in image.get_width():
+		image.set_pixel(x, 0, EDGE_COLOR)
+		image.set_pixel(x, image.get_height() - 1, EDGE_COLOR)
+	for y in image.get_height():
+		image.set_pixel(0, y, EDGE_COLOR)
+		image.set_pixel(image.get_width() - 1, y, EDGE_COLOR)
+	var mark := maxi(1, int(round(maxf(width, height) * 0.03))) # meia largura da marca, em células
+	# a vila por baixo: a ferraria fica no centro da vila (o motor a põe lá) e precisa aparecer sobre o disco
+	for settlement in body.get("settlements", []):
+		_disc(image, Vector2i(int(settlement.x), int(settlement.y)), mark + 1, scale, SETTLEMENT_COLOR)
+	# o tipo mais comum (as lavouras) vai por baixo: um local raro (a ferraria) ao lado de uma lavoura não some sob ela
+	var count := {}
+	for workplace in workplaces:
+		var type_id := int(workplace.get("LocationTypeId", 0))
+		count[type_id] = int(count.get(type_id, 0)) + 1
+	var ordered := workplaces.duplicate()
+	ordered.sort_custom(func(a, b): return int(count[int(a.get("LocationTypeId", 0))]) > int(count[int(b.get("LocationTypeId", 0))]))
+	for workplace in ordered:
+		var at := Vector2i(int(workplace.get("X", 0)), int(workplace.get("Y", 0)))
+		_square(image, at, mark, scale, work_color(int(workplace.get("LocationTypeId", 0))))
 	return image
+
+
+static func _square(image: Image, cell: Vector2i, half: int, scale: int, color: Color) -> void:
+	var rect := Rect2i((cell - Vector2i(half, half)) * scale, Vector2i(half * 2 + 1, half * 2 + 1) * scale)
+	image.fill_rect(rect.intersection(Rect2i(Vector2i.ZERO, image.get_size())), color)
+
+
+static func _disc(image: Image, cell: Vector2i, radius: int, scale: int, color: Color) -> void:
+	var center := (Vector2(cell) + Vector2(0.5, 0.5)) * scale
+	var r := (radius + 0.5) * scale
+	for y in range(maxi(0, int(center.y - r)), mini(image.get_height(), int(center.y + r) + 1)):
+		for x in range(maxi(0, int(center.x - r)), mini(image.get_width(), int(center.x + r) + 1)):
+			if Vector2(x + 0.5, y + 0.5).distance_to(center) <= r:
+				image.set_pixel(x, y, color)
+
+
+## Legenda da planta: a vila e um item por tipo de local de trabalho presente, com o nome que o período dá.
+static func fill_legend(w, workplaces: Array) -> void:
+	for child in w.plan_legend.get_children():
+		w.plan_legend.remove_child(child)
+		child.queue_free()
+	_legend_item(w.plan_legend, SETTLEMENT_COLOR, "Vila")
+	var seen := {}
+	for workplace in workplaces:
+		var type_id := int(workplace.get("LocationTypeId", 0))
+		if seen.has(type_id):
+			continue
+		seen[type_id] = true
+		_legend_item(w.plan_legend, work_color(type_id), w.workplace_name(type_id))
+
+
+static func _legend_item(parent: Control, color: Color, label: String) -> void:
+	var swatch := ColorRect.new()
+	swatch.color = color
+	swatch.custom_minimum_size = Vector2(16, 16)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(swatch)
+	var text := Kit.text(label, parent, 15, Color.WHITE)
+	text.autowrap_mode = TextServer.AUTOWRAP_OFF # sem largura mínima a legenda quebrava letra por letra

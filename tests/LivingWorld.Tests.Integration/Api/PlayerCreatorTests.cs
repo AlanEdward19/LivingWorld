@@ -151,6 +151,34 @@ public class PlayerCreatorTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/players/criadora/logout", null)).StatusCode);
     }
 
+    /// <summary>#225: a prévia diz a fase da vida pela regra do mundo (o boneco de 65 anos é velho, não um rapaz) e de que sexo o nome
+    /// próprio soa (o criador avisa "Ana" + Homem sem bloquear); a prévia continua só leitura.</summary>
+    [Fact]
+    public async Task The_preview_says_the_life_stage_and_the_sex_the_given_name_reads_as()
+    {
+        _factory.ResetCanonicalWorld(seed: 8);
+        _factory.Services.GetRequiredService<SimulationHost>().Resume();
+        var world = World();
+        var city = world.ActiveCities().First();
+        var client = _factory.CreateClient();
+        string hash = WorldSnapshot.CanonicalHash(world);
+        int old = world.LifeStageRules.AdultMaxAge + 1;
+
+        var elderReply = await client.PostAsJsonAsync("/players/criadora2/character/preview",
+            new { cityId = city.Id.Value, name = "Ana Torres", sex = "Male", ageYears = old, seed = 1 });
+        string elderText = await elderReply.Content.ReadAsStringAsync();
+        Assert.True(elderReply.IsSuccessStatusCode, elderText);
+        var elder = JsonNode.Parse(elderText)!["character"]!;
+        var young = JsonNode.Parse(await (await client.PostAsJsonAsync("/players/criadora2/character/preview",
+            new { cityId = city.Id.Value, name = "Pedro Torres", sex = "Male", ageYears = 20, seed = 1 })).Content.ReadAsStringAsync())!["character"]!;
+
+        Assert.Equal("Elder", elder["lifeStage"]!.GetValue<string>());
+        Assert.Equal("Adult", young["lifeStage"]!.GetValue<string>());
+        Assert.Equal("Female", elder["nameReads"]!["sex"]!.GetValue<string>());
+        Assert.Equal("Male", young["nameReads"]!["sex"]!.GetValue<string>());
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+    }
+
     [Fact]
     public async Task The_persistent_channel_carries_the_character()
     {

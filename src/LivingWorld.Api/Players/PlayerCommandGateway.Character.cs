@@ -86,11 +86,17 @@ public sealed partial class PlayerCommandGateway
     {
         var names = Names?.For(world.PeriodId);
         var look = npc.Appearance;
+        int age = npc.AgeYears(world.CurrentDate);
+        string given = npc.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        var reading = LivingWorld.Simulation.Population.Naming.CultureNaming.Of(world, npc.Culture).ReadGivenName(given);
         return new
         {
             name = npc.Name,
             sex = npc.Sex.ToString(),
-            ageYears = npc.AgeYears(world.CurrentDate),
+            ageYears = age,
+            // #225: a fase da vida pela regra do mundo (a prévia desenha o corpo dela) e de que sexo o nome próprio soa aqui
+            lifeStage = world.LifeStageRules.LifeStageOf(age).ToString(),
+            nameReads = new { sex = reading?.Sex.ToString() ?? "", ending = reading?.Ending ?? "", ownCulture = reading?.OwnCulture ?? false },
             cityId = npc.City.Value,
             cityName = world.FindCity(npc.City)?.Name ?? "",
             professionId = npc.Profession.Id,

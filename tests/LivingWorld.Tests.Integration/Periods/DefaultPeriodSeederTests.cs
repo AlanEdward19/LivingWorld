@@ -171,6 +171,56 @@ public class DefaultPeriodSeederTests
     }
 
     [Fact]
+    public void SeedIfEmpty_names_every_workplace_type_of_every_builtin_preset_and_upgrades_a_stored_one_without_names()
+    {
+        // #225: o assistente e as fichas diziam "tipo 1/2"; o nome é dado do período (o motor decide só pelo id)
+        foreach (var json in SeededPayloads())
+        {
+            var world = ScenarioLoaderV2.LoadWorld(json).Value.World;
+            var catalog = PeriodCatalog.From(PeriodDefinitionValidator.Validate(json).Value!);
+            var names = catalog.Descriptors.LocationType.ToDictionary(d => d.Id, d => d.Name);
+            foreach (var workplace in world.Workplaces)
+                Assert.True(names.ContainsKey(workplace.LocationType.Id), $"local de trabalho tipo {workplace.LocationType.Id} sem nome");
+            Assert.Equal("Lavoura", names[1]);
+            Assert.Equal("Ferraria", names[2]);
+        }
+
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        Assert.True(old["Descriptors"]!.AsObject().Remove("LocationType"));
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.Equal(2, upgraded["Descriptors"]!["LocationType"]!.AsArray().Count);
+        upgraded["Descriptors"]!.AsObject().Remove("LocationType");
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    [Fact]
+    public void Workplace_type_names_do_not_change_the_world_hash()
+    {
+        foreach (var json in SeededPayloads())
+        {
+            var bare = JsonNode.Parse(json)!.AsObject();
+            Assert.True(bare["Descriptors"]!.AsObject().Remove("LocationType"));
+            Assert.Equal(LoadHash(bare.ToJsonString()), LoadHash(json));
+        }
+    }
+
+    [Fact]
     public void SeedIfEmpty_swaps_the_global_hour_table_of_a_stored_preset_for_the_personal_rhythm_as_a_new_version()
     {
         // #282 (ADR-0065): o mundo grande gravado com a tabela global (RoutineSlots) passa ao ritmo de cada pessoa; o resto fica intacto

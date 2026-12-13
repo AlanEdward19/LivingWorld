@@ -1,5 +1,5 @@
 extends Control
-## Novo mundo como jornada em passos: começo (lugar) → nome e semente → tamanho → mapa → resumo, com Voltar/Avançar,
+## Novo mundo como jornada em passos: começo (lugar e tamanho) → nome e semente → pessoas → planta → resumo, com Voltar/Avançar,
 ## barra de progresso e "Surpreenda-me" (preenche tudo). "Personalizar" é um desvio opcional a partir do mapa. Guarda o
 ## rascunho do cenário (texto cru do período com as escolhas) e só fala com a API pelo ApiClient. Criar usa a criação em
 ## segundo plano do servidor (AD-175) e repassa as etapas reais dele (`creation_progress`); API antiga cai na criação de uma vez.
@@ -19,7 +19,7 @@ const CustomizePanel := preload("res://Scenes/menu/customize_panel.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
 
-const STEP_NAMES: Array[String] = ["Começo", "Nome", "Tamanho", "Mapa", "Resumo"]
+const STEP_NAMES: Array[String] = ["Começo", "Nome", "Pessoas", "Planta", "Resumo"]
 const MAP_STEP := 3
 const SUMMARY_STEP := 4
 const CUSTOM_STEP := 5 ## fora da barra: desvio opcional
@@ -36,7 +36,7 @@ var seed_value := 1
 var draft := "" ## cenário do período em texto cru, com as escolhas aplicadas (ver WorldEditor)
 var professions: Dictionary = {}
 var skills: Dictionary = {}
-var size_choice := -1
+var location_names: Dictionary = {} ## #225: id do tipo de local -> nome que o período dá (`descriptors.locationType` do catálogo)
 var touchup_after := false
 var preview_body: Dictionary = {}
 var busy := false
@@ -57,10 +57,11 @@ var name_edit: LineEdit
 var name_error: Label
 var seed_edit: LineEdit
 var seed_error: Label
-var size_buttons: Array = []
 var population_slider: HSlider
 var population_label: Label
+var size_note: Label ## #225: o mapa do lugar, em metros
 var preview_rect: TextureRect
+var plan_legend: HBoxContainer
 var preview_note: Label
 var customize_button: Button
 var summary_map: TextureRect
@@ -91,7 +92,7 @@ func _ready() -> void:
 	pages_box = VBoxContainer.new()
 	pages_box.custom_minimum_size.y = 430
 	box.add_child(pages_box)
-	pages = [Pages.period(self), Pages.names(self), Pages.size(self), Pages.map(self), Pages.summary(self)]
+	pages = [Pages.period(self), Pages.names(self), Pages.people(self), Pages.map(self), Pages.summary(self)]
 	var custom_page := VBoxContainer.new()
 	Kit.title("Personalizar (opcional)", 28, custom_page)
 	custom = CustomizePanel.new()
@@ -132,6 +133,8 @@ func go_to(index: int) -> void:
 	back_button.text = "◀ Voltar ao menu" if index == 0 else "◀ Voltar"
 	surprise_button.visible = index != CUSTOM_STEP
 	clear_errors()
+	if index == 2:
+		_sync_size() # o mapa pode ter mudado em Personalizar
 	if index == MAP_STEP or index == SUMMARY_STEP or index == CUSTOM_STEP:
 		if index == CUSTOM_STEP:
 			custom.sync()
@@ -156,8 +159,7 @@ func focus_default() -> void:
 		1:
 			name_edit.grab_focus()
 		2:
-			if size_choice >= 0:
-				size_buttons[size_choice].grab_focus()
+			population_slider.grab_focus()
 		_:
 			next_button.grab_focus()
 
@@ -291,6 +293,10 @@ func select_period(id: String) -> void:
 		skills.clear()
 		for skill_id in catalog.body.get("skillIds", []):
 			skills[int(skill_id)] = String(catalog.body.get("skillNames", {}).get(str(int(skill_id)), "Habilidade %d" % int(skill_id)))
+		location_names.clear()
+		var descriptors = catalog.body.get("descriptors", {})
+		for item in descriptors.get("locationType", []) if descriptors is Dictionary else []:
+			location_names[int(item.get("id", 0))] = String(item.get("name", ""))
 		period_info.text = "Ofícios deste lugar: %s" % ", ".join(professions.values())
 	else:
 		period_info.text = ""
@@ -298,10 +304,22 @@ func select_period(id: String) -> void:
 	if String(card.get("startingTechnology", "")) != "":
 		period_info.text += ("\n" if period_info.text != "" else "") + "Começa com: " + String(card.startingTechnology)
 	if draft != "":
-		var values: Dictionary = WorldEditor.read(draft)
-		size_choice = PeriodArt.nearest_size(int(values.population))
 		_sync_size()
 		custom.sync()
+
+
+## #225: o nome de um tipo de local de trabalho para o jogador: o que o período declara; sem isso, o ofício que trabalha lá
+## (`LocationTypeByProfession` do cenário); sem nada, "Local de trabalho". Nunca "tipo 1".
+func workplace_name(type_id: int) -> String:
+	var declared := String(location_names.get(type_id, ""))
+	if declared != "":
+		return declared
+	var by_profession = WorldEditor._parse(draft, "LocationTypeByProfession") if draft != "" else null
+	if by_profession is Dictionary:
+		for profession in by_profession:
+			if int(by_profession[profession]) == type_id and professions.has(int(profession)):
+				return "Trabalho de %s" % String(professions[int(profession)]).to_lower()
+	return "Local de trabalho"
 
 
 ## Cartão que o servidor mandou para o período (vazio com API antiga).
@@ -340,27 +358,9 @@ func pick_period(id: String) -> void:
 		await select_period(id)
 
 
-func pick_size(index: int) -> void:
-	if index == size_choice:
-		_mark_choices()
-		next()
-	else:
-		choose_size(index)
-
-
 func _mark_choices() -> void:
 	for i in period_cards.get_child_count():
 		(period_cards.get_child(i) as Button).set_pressed_no_signal(i < period_ids.size() and period_ids[i] == selected_period)
-	for i in size_buttons.size():
-		size_buttons[i].set_pressed_no_signal(i == size_choice)
-
-
-func choose_size(index: int) -> void:
-	size_choice = index
-	var spec: Dictionary = PeriodArt.SIZES[index]
-	draft = WorldEditor.with_size(draft, int(spec.side), int(spec.side))
-	draft = WorldEditor.with_population(draft, int(spec.population))
-	_sync_size()
 
 
 func set_population(count: int) -> void:
@@ -374,8 +374,9 @@ func _sync_size() -> void:
 	var values: Dictionary = WorldEditor.read(draft)
 	population_slider.set_value_no_signal(int(values.population))
 	population_label.text = "%d pessoas (%s)" % [int(values.population), PeriodArt.crowd_label(int(values.population))]
-	for i in size_buttons.size():
-		size_buttons[i].set_pressed_no_signal(i == size_choice)
+	var place: Dictionary = periods[period_ids.find(selected_period)] if selected_period in period_ids else {}
+	size_note.text = "Mapa de %s, o do lugar escolhido (%s). Dá para mudar em Personalizar, no passo da planta." % [
+		PeriodArt.map_text(int(values.width), int(values.height)), PeriodArt.name_for(place)]
 
 
 ## Preenche tudo de um jeito bom e vai ao resumo, onde ainda dá para voltar e mudar.
@@ -385,7 +386,6 @@ func surprise() -> void:
 	roll_name()
 	roll_seed()
 	await select_period(period_ids[_rng.randi() % period_ids.size()])
-	choose_size(_rng.randi() % PeriodArt.SIZES.size())
 	draft = WorldEditor.with_seed(draft, seed_value)
 	await go_to(SUMMARY_STEP)
 
@@ -404,23 +404,40 @@ func refresh_preview() -> void:
 		preview_note.text = "Não deu para desenhar este mapa. Tente outra semente ou outro tamanho."
 		return
 	preview_body = response.body
-	var texture := ImageTexture.create_from_image(Pages.preview_image(response.body))
+	var workplaces: Array = WorldEditor.read_workplaces(draft)
+	var texture := ImageTexture.create_from_image(Pages.plan_image(response.body, workplaces))
 	preview_rect.texture = texture
 	summary_map.texture = texture
 	custom.preview_rect.texture = texture
-	var count: int = response.body.settlements.size()
-	preview_note.text = "Mapa de %d por %d terras · %d %s" % [int(response.body.width), int(response.body.height), count, "vila" if count == 1 else "vilas"]
+	Pages.fill_legend(self, workplaces)
+	preview_note.text = plan_note(response.body, workplaces.size())
 	map_previewed.emit(response.body)
+
+
+## Frase sob a planta: o mapa real (metros), quantas vilas e locais de trabalho, e quanto do chão tem água (do mapa do servidor).
+static func plan_note(body: Dictionary, workplace_count: int) -> String:
+	var cells: Array = body.get("cells", [])
+	var wet := 0
+	for cell in cells:
+		if bool(cell.get("hasWater", false)):
+			wet += 1
+	var villages: int = body.get("settlements", []).size()
+	var parts: PackedStringArray = ["Mapa de %s" % PeriodArt.map_text(int(body.width), int(body.height)),
+		"%d %s" % [villages, "vila" if villages == 1 else "vilas"],
+		"%d %s de trabalho" % [workplace_count, "local" if workplace_count == 1 else "locais"]]
+	if not cells.is_empty():
+		parts.append("água em %d%% do chão" % roundi(100.0 * wet / cells.size()))
+	return " · ".join(parts)
 
 
 func _fill_summary() -> void:
 	var values: Dictionary = WorldEditor.read(draft) if draft != "" else {"population": 0, "width": 0, "height": 0}
 	var period: Dictionary = periods[period_ids.find(selected_period)] if selected_period in period_ids else {}
 	var era := PeriodArt.era_for(period)
-	summary_label.text = "Nome: %s\nLugar: %s\nPessoas: %d (%s)\nMapa: %d por %d terras\nSemente: %d%s" % [
+	summary_label.text = "Nome: %s\nLugar: %s\nPessoas: %d (%s)\nMapa: %s\nSemente: %d%s" % [
 		world_name.strip_edges(), PeriodArt.name_for(period) + (" (%s)" % era if era != "" else ""),
 		int(values.population), PeriodArt.crowd_label(int(values.population)),
-		int(values.width), int(values.height), seed_value,
+		PeriodArt.map_text(int(values.width), int(values.height)), seed_value,
 		"\nDepois de criar: ajustar algumas pessoas" if touchup_after else ""]
 
 

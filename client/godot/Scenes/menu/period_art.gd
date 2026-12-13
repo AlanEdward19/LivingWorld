@@ -4,28 +4,34 @@ extends RefCounted
 ## (AD-175); sem cartão (API antiga), só o nome do cadastro e o tamanho do mapa.
 const NAME_START: Array[String] = ["Al", "Bel", "Cor", "Dra", "El", "Fen", "Gar", "Hel", "Is", "Kor", "Lum", "Mor", "Nor", "Or", "Tar", "Val"]
 const NAME_END: Array[String] = ["dor", "ia", "heim", "mar", "ria", "thal", "vik", "wen", "land", "gard", "mere", "ton"]
-const SIZES: Array[Dictionary] = [
-	{"name": "Vila pequena", "side": 12, "population": 40, "line": "Umas poucas famílias. Dá para conhecer todo mundo."},
-	{"name": "Vila", "side": 20, "population": 150, "line": "Ofícios, vizinhos, conversa e mercado."},
-	{"name": "Cidade", "side": 32, "population": 400, "line": "Muita gente e muita coisa acontecendo. O computador trabalha mais."},
-]
+const Grid := preload("res://Scenes/grid.gd")
 
 
 static func random_name(rng: RandomNumberGenerator) -> String:
 	return NAME_START[rng.randi() % NAME_START.size()] + NAME_END[rng.randi() % NAME_END.size()]
 
 
-## Texto do cartão: a descrição do servidor e, embaixo, pessoas e vilas do começo.
+## Texto do cartão: a descrição do servidor e, embaixo, pessoas e o tamanho real do mapa (o do período, em metros).
 static func line_for(period: Dictionary) -> String:
 	var card: Dictionary = period.get("card", {}) if period.get("card") is Dictionary else {}
 	var description := String(card.get("description", ""))
+	var area := map_text(int(period.get("width", 0)), int(period.get("height", 0)))
 	if description == "":
-		description = "Um mundo de %d por %d terras, pronto para ganhar vida." % [int(period.get("width", 0)), int(period.get("height", 0))]
+		description = "Um lugar pronto para ganhar vida."
 	if not card.has("initialPopulation"):
-		return description
+		return "%s\nMapa de %s" % [description, area]
 	var people := int(card.initialPopulation)
-	var villages := int(card.get("settlementCount", 0))
-	return "%s\n%d %s · %d %s" % [description, people, "pessoa" if people == 1 else "pessoas", villages, "vila" if villages == 1 else "vilas"]
+	return "%s\n%d %s · mapa de %s" % [description, people, "pessoa" if people == 1 else "pessoas", area]
+
+
+## #225: o tamanho do mapa numa unidade só, a de gente (metros), pela escala do motor (`Grid.cell_meters`, 1,5 m por célula).
+## Antes o assistente dizia "mapa 20×20" (tabela do cliente), "70 por 70 terras" (servidor) e "64" (teto do editor) ao mesmo tempo.
+static func meters(cells: int) -> int:
+	return roundi(cells * Grid.cell_meters)
+
+
+static func map_text(width: int, height: int) -> String:
+	return "%d m × %d m" % [meters(width), meters(height)]
 
 
 static func name_for(period: Dictionary) -> String:
@@ -56,14 +62,6 @@ static func crowd_label(population: int) -> String:
 	if population <= 250:
 		return "Vila"
 	return "Cidade"
-
-
-static func nearest_size(population: int) -> int:
-	var best := 0
-	for i in SIZES.size():
-		if absi(int(SIZES[i].population) - population) < absi(int(SIZES[best].population) - population):
-			best = i
-	return best
 
 
 ## Desenho 160x90: céu em degradê, dois morros, chão e `houses` casinhas com telhado (mais casas = lugar maior).

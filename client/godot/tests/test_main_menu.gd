@@ -56,13 +56,14 @@ func _transport(online: bool = true, worlds: Array = [world_item("a", "Aldeia")]
 	return transport
 
 
-func _menu(transport: RefCounted, has_played := false) -> Control:
+func _menu(transport: RefCounted, has_played := false, played_worlds: PackedStringArray = []) -> Control:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_PATH))
 	var menu := MainMenu.new()
 	menu.api = ApiClient.new(transport)
 	menu.api.validate_shapes = false
 	menu.settings = GameSettings.load_from(SETTINGS_PATH)
 	menu.settings.has_played = has_played
+	menu.settings.played_worlds = played_worlds
 	tree.root.add_child(menu)
 	return menu
 
@@ -125,14 +126,14 @@ func test_first_launch_does_not_offer_continue_for_an_unnamed_world() -> void:
 	await named.refresh_server()
 	eq(named.title.continue_button.visible, true, "um mundo com nome do jogador continua oferecido")
 	_done(named)
-	var played := _menu(_transport(true, [world_item("u", "", true, "automatic", 2)], ""), true)
+	var played := _menu(_transport(true, [world_item("u", "", true, "automatic", 2)], ""), true, PackedStringArray(["u"]))
 	await played.refresh_server()
-	eq(played.title.continue_button.visible, true, "quem já jogou volta ao mundo inicial")
+	eq(played.title.continue_button.visible, true, "quem já jogou o mundo inicial volta a ele")
 	eq(played.title.continue_button.text, "Continuar
 ano 2 · 20 pessoas · Vila do vale", "sem anunciar 'Mundo inicial' como se fosse do jogador")
 	_done(played)
 	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "automatic")), "Mundo inicial", "o da API tem nome decente na lista")
-	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "player")), "Mundo sem nome", "o de fora do jogo segue sem nome")
+	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "player")), "Mundo de Vila do vale · 15/10/2026", "#225: o de fora do jogo ganha lugar e dia, nunca Mundo sem nome")
 
 
 func test_continue_is_hidden_without_a_world_to_return_to() -> void:
@@ -145,7 +146,11 @@ func test_continue_is_hidden_without_a_world_to_return_to() -> void:
 	await bootstrap.refresh_server()
 	eq(bootstrap.title.continue_button.visible, false, "o mundo que a API cria sozinha não conta antes de jogar")
 	_done(bootstrap)
-	var played := _menu(_transport(true, [world_item("b", "Mundo", true, "automatic", 0)], ""), true)
+	var other := _menu(_transport(true, [world_item("b", "Mundo", true, "automatic", 0)], ""), true, PackedStringArray(["outro"]))
+	await other.refresh_server()
+	eq(other.title.continue_button.visible, false, "#225: ter jogado OUTRO mundo não faz do inicial um mundo do jogador")
+	_done(other)
+	var played := _menu(_transport(true, [world_item("b", "Mundo", true, "automatic", 0)], ""), true, PackedStringArray(["b"]))
 	await played.refresh_server()
 	eq(played.title.continue_button.visible, true, "quem já jogou continua o mesmo mundo")
 	check(played.title.continue_button.has_focus(), "o foco começa em Continuar")
@@ -182,11 +187,11 @@ func test_full_new_world_journey_creates_and_enters_the_world() -> void:
 	eq(wizard.step, 1, "nome e semente")
 	check(wizard.world_name != "" and wizard.seed_edit.text.is_valid_int(), "nome e semente já sorteados")
 	await wizard.next()
-	eq(wizard.step, 2, "tamanho")
-	wizard.choose_size(1)
+	eq(wizard.step, 2, "pessoas")
+	wizard.set_population(150)
 	check("150 pessoas" in wizard.population_label.text and "Vila" in wizard.population_label.text, "rótulo humano e número: " + wizard.population_label.text)
 	await wizard.next()
-	eq(wizard.step, 3, "mapa")
+	eq(wizard.step, 3, "planta")
 	check(wizard.preview_rect.texture != null, "prévia do mapa desenhada")
 	check("POST /worlds/preview" in transport.calls, "a prévia veio de /worlds/preview")
 	eq(menu.backdrop.map_size, Vector2i(2, 1), "o fundo 3D mostra o mapa real")
@@ -271,7 +276,7 @@ func test_surprise_me_fills_everything_and_goes_to_summary() -> void:
 	wizard.world_name = ""
 	await wizard.surprise()
 	eq(wizard.step, wizard.SUMMARY_STEP, "vai ao resumo")
-	check(wizard.world_name != "" and wizard.selected_period == "medieval" and wizard.size_choice >= 0, "tudo preenchido")
+	check(wizard.world_name != "" and wizard.selected_period == "medieval" and wizard.draft != "", "tudo preenchido")
 	check(wizard.world_name in wizard.summary_label.text, "resumo mostra o nome sorteado")
 	_done(menu)
 
@@ -295,12 +300,90 @@ func test_keyboard_moves_between_buttons_and_esc_goes_back() -> void:
 	_done(menu)
 
 
-func test_preview_image_paints_water_and_settlements() -> void:
-	var image: Image = Pages.preview_image({"width": 2, "height": 1,
-		"cells": [{"x": 0, "y": 0, "terrain": 0, "hasWater": false, "altitude": 0}, {"x": 1, "y": 0, "terrain": 1, "hasWater": true, "altitude": 0}],
-		"settlements": [{"x": 0, "y": 0}]})
-	eq(image.get_pixel(0, 0).to_html(false), Pages.SETTLEMENT_COLOR.to_html(false), "assentamento amarelo")
-	eq(image.get_pixel(1, 0).to_html(false), Pages.WATER_COLOR.to_html(false), "água azul")
+## #225: a planta no lugar do ruído: chão liso, a vila em dourado e cada local de trabalho na cor do tipo, na proporção do mapa.
+func test_plan_image_draws_the_village_and_the_workplaces_on_plain_ground() -> void:
+	var cells: Array = []
+	for y in 20:
+		for x in 40:
+			cells.append({"x": x, "y": y, "terrain": (x * 7 + y) % 3, "hasWater": (x + y) % 5 == 0, "altitude": 0})
+	var body := {"width": 40, "height": 20, "cells": cells, "settlements": [{"x": 10, "y": 10}]}
+	var image: Image = Pages.plan_image(body, [{"LocationTypeId": 2, "X": 30, "Y": 5}])
+	var scale := image.get_width() / 40
+	eq(image.get_height(), 20 * scale, "a proporção do mapa (o clique em Personalizar acha a mesma célula)")
+	var at := func(x: int, y: int) -> String: return image.get_pixel(x * scale + scale / 2, y * scale + scale / 2).to_html(false)
+	eq(at.call(10, 10), Pages.SETTLEMENT_COLOR.to_html(false), "a vila em dourado")
+	eq(at.call(30, 5), Pages.work_color(2).to_html(false), "o local de trabalho na cor do tipo")
+	var ground := {}
+	for x in range(2, 8):
+		for y in range(14, 19):
+			ground[at.call(x, y)] = true
+	eq(ground.keys(), [Pages.LAND_COLOR.to_html(false)], "chão liso: terreno e água sorteados por célula não viram ruído")
+	var crowded: Image = Pages.plan_image(body, [{"LocationTypeId": 2, "X": 31, "Y": 5}, {"LocationTypeId": 1, "X": 30, "Y": 5}, {"LocationTypeId": 1, "X": 5, "Y": 5}])
+	eq(crowded.get_pixel(31 * scale + scale / 2, 5 * scale + scale / 2).to_html(false), Pages.work_color(2).to_html(false),
+		"a ferraria ao lado da lavoura fica por cima (o tipo raro não some sob o comum)")
+	var in_village: Image = Pages.plan_image(body, [{"LocationTypeId": 2, "X": 10, "Y": 10}])
+	eq(in_village.get_pixel(10 * scale + scale / 2, 10 * scale + scale / 2).to_html(false), Pages.work_color(2).to_html(false),
+		"a ferraria no centro da vila aparece sobre o disco dourado")
+
+
+## #225: uma unidade só (metros pela escala do motor) no cartão, no passo das pessoas, na planta e no resumo; nada de "terras".
+func test_the_wizard_speaks_of_the_map_in_meters_from_the_server() -> void:
+	var menu := _menu(_transport())
+	await menu.show_new_world()
+	var wizard = menu.wizard
+	while wizard.draft == "":
+		await tree.process_frame
+	var card_text := Kit.all_text(wizard.period_cards)
+	check("mapa de 3 m × 3 m" in card_text, "o cartão diz o mapa do período em metros: " + card_text)
+	await wizard.go_to(2)
+	check("3 m × 3 m" in wizard.size_note.text, "o passo das pessoas diz o mapa do lugar: " + wizard.size_note.text)
+	eq(wizard.pages[2].find_children("*", "Button", true, false).size(), 0, "o passo 3 não repete os cartões do passo 1")
+	await wizard.go_to(3)
+	check(wizard.preview_note.text.begins_with("Mapa de 3 m × 2 m"), "a planta diz o mapa real do servidor: " + wizard.preview_note.text)
+	check("água em 50% do chão" in wizard.preview_note.text, "e quanto do chão tem água: " + wizard.preview_note.text)
+	await wizard.go_to(4)
+	for label in wizard.plan_legend.find_children("*", "Label", false, false):
+		eq((label as Label).autowrap_mode, TextServer.AUTOWRAP_OFF, "a legenda não quebra letra por letra: " + (label as Label).text)
+	check("Mapa: 3 m × 3 m" in wizard.summary_label.text, "o resumo também: " + wizard.summary_label.text)
+	for page in wizard.pages:
+		check(not ("terras" in Kit.all_text(page)), "nenhuma página fala em terras")
+	_done(menu)
+
+
+## #225: o nome do tipo de local vem do período; sem ele, o ofício que trabalha lá; nunca "tipo 1".
+func test_workplace_types_have_player_names() -> void:
+	var menu := _menu(_transport())
+	var wizard = menu.wizard
+	wizard.professions = {1: "Lavrador"}
+	wizard.draft = '{"LocationTypeByProfession":{"1":1},"Workplaces":[]}'
+	wizard.location_names = {2: "Ferraria"}
+	eq(wizard.workplace_name(2), "Ferraria", "o nome que o período declara")
+	eq(wizard.workplace_name(1), "Trabalho de lavrador", "sem nome declarado, o ofício que trabalha lá")
+	eq(wizard.workplace_name(9), "Local de trabalho", "sem nada, nunca 'tipo 9'")
+	_done(menu)
+
+
+## #225: o mundo inicial da API só vira Continuar se o jogador já entrou NELE; um mundo que ele criou, sempre.
+func test_continue_only_offers_the_players_world() -> void:
+	var prefs := GameSettings.new()
+	var automatic := world_item("auto", "Vila · 13/12/2026", true, "automatic", 0)
+	eq(MainMenu.is_players_world(automatic, prefs), false, "1º lançamento: o mundo que a API criou não é do jogador")
+	prefs.has_played = true
+	eq(MainMenu.is_players_world(automatic, prefs), false, "ter jogado (instalação antiga, sem lista) não basta")
+	prefs.played_worlds = PackedStringArray(["sandbox"])
+	eq(MainMenu.is_players_world(automatic, prefs), false, "jogou outro mundo: o inicial continua não sendo dele")
+	prefs.played_worlds.append("auto")
+	eq(MainMenu.is_players_world(automatic, prefs), true, "entrou nele: agora é dele")
+	eq(MainMenu.is_players_world(world_item("mine", "Vale", true, "player"), GameSettings.new()), true, "o que ele criou, sempre")
+	var menu := _menu(_transport(true, [world_item("auto", "Vila · 13/12/2026", true, "automatic", 0)], ""))
+	await menu.refresh_server()
+	eq(menu.title.continue_button.visible, false, "sem Continuar no primeiro lançamento")
+	await menu.show_saved_worlds()
+	menu.saved_worlds_screen.loaded_id = "auto"
+	menu.saved_worlds_screen.loaded.emit()
+	check("auto" in menu.settings.played_worlds, "entrar pelo Meus mundos marca o mundo como jogado")
+	check("auto" in GameSettings.load_from(SETTINGS_PATH).played_worlds, "e fica guardado")
+	_done(menu)
 
 
 func test_creating_a_world_sends_the_chosen_period_id() -> void:
@@ -348,7 +431,7 @@ func test_period_cards_and_hint_come_from_the_server_card() -> void:
 	var menu := _menu(transport)
 	await menu.show_new_world()
 	var cards := Kit.all_text(menu.wizard.period_cards)
-	check("Vila do vale" in cards and "Poucas famílias num vale." in cards and "40 pessoas · 1 vila" in cards, "cartão com nome, frase e números do servidor: " + cards)
+	check("Vila do vale" in cards and "Poucas famílias num vale." in cards and "40 pessoas · mapa de 3 m × 3 m" in cards, "cartão com nome, frase, pessoas e mapa (metros) do servidor: " + cards)
 	check("Vila grande" in cards and "150 pessoas" in cards, "o segundo período também: " + cards)
 	check("mesma época" in menu.wizard.period_hint.text and "Aldeias agrícolas" in menu.wizard.period_hint.text,
 		"a época aparece como informação, sem prometer outras: " + menu.wizard.period_hint.text)
@@ -362,7 +445,7 @@ func test_without_a_card_the_period_falls_back_to_its_source_and_map_size() -> v
 	menu.api.transport.on("GET /periods", {"status": 200, "body": [{"periodId": "medieval", "source": "Vila medieval", "width": 2, "height": 2}]})
 	await menu.show_new_world()
 	var cards := Kit.all_text(menu.wizard.period_cards)
-	check("Vila medieval" in cards and "2 por 2 terras" in cards, "API antiga: nome do cadastro e tamanho: " + cards)
+	check("Vila medieval" in cards and "Mapa de 3 m × 3 m" in cards, "API antiga: nome do cadastro e tamanho em metros: " + cards)
 	eq(menu.wizard.period_hint.text, Pages.PERIOD_HINT, "sem época conhecida, a frase de sempre")
 	_done(menu)
 
