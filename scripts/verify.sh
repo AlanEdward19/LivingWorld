@@ -22,6 +22,7 @@ mkdir -p "$LOGS"
 
 bash check-docs.sh
 bash test-find-godot.sh
+bash test-client-stress.sh
 bash build.sh
 
 PIDS=(); NAMES=()
