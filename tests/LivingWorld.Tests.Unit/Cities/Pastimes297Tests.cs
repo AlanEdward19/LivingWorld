@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Objects;
@@ -137,6 +138,21 @@ public class Pastimes297Tests(ITestOutputHelper output)
         var r = HomePlanLoader.Parse(node, id => id is "fun");
         Assert.False(r.IsSuccess);
         Assert.Contains(path, r.Error);
+    }
+
+    [Fact]
+    public void Settle_dark_is_read_and_a_non_boolean_is_refused()
+    {
+        static PlanPastimes? Parse(string flag, out string? error)
+        {
+            var r = HomePlanLoader.Parse(JsonNode.Parse("{\"pastimes\": {\"checkMin\": 10, \"settleWeight\": 40, \"settleDark\": " + flag + ", \"items\": []}}")!, id => id is "fun");
+            error = r.Error;
+            return r.IsSuccess ? r.Value!.Pastimes : null;
+        }
+
+        Assert.True(Parse("true", out _)!.SettleDark);
+        Assert.Null(Parse("1", out var error));
+        Assert.Contains("DayPlan.pastimes.settleDark", error);
     }
 
     [Fact]

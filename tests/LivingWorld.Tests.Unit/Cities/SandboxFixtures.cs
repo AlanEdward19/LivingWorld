@@ -36,6 +36,7 @@ public static class SandboxFixtures
         var plan = (root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!).DeepClone();
         var items = plan["pastimes"]!["items"]!.AsArray();
         foreach (var item in items.Where(i => Pastimes297.Contains(i!["id"]!.ToString())).ToList()) items.Remove(item);
+        plan["pastimes"]!.AsObject().Remove("settleDark"); // e a acomodação de dia de antes (mais um episódio também à tarde)
         var goals = plan["goals"]!["items"]!.AsArray();
         foreach (var goal in goals.Where(g => g!["id"]!.ToString() == "seen-at-shop").ToList()) goals.Remove(goal);
         root["DayPlan"] = plan;

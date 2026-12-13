@@ -788,7 +788,7 @@
      ],
      "facing": 180
     },
-    {"id": "bake", "name": "Cozinhar com capricho", "durationMin": 50, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 2}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
+    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 50, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 2}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -876,7 +876,7 @@
      ],
      "facing": 180
     },
-    {"id": "bake", "name": "Cozinhar com capricho", "durationMin": 40, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 3}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
+    {"id": "bake", "rare": "passatempo de quem gosta de cozinhar (o gosto pelo caráter e pela aspiração), uma vez no dia e só sem comida pronta, com cru na despensa e a fome no meio: há semanas sem", "name": "Cozinhar com capricho", "durationMin": 40, "effects": [{"need": "fun", "perHour": 30}, {"need": "sleep", "perHour": -3}], "consumes": [{"resource": 1, "quantity": 2}], "produces": [{"resource": 3, "quantity": 3}], "practice": [{"skill": 7, "perHour": 3}], "pose": "cook", "poseFallback": "work", "slot": [0, 0.3], "facing": 180}
    ],
    "footprint": [
     1,
@@ -1694,7 +1694,7 @@
   "wake": {"reBedBelow": 88, "dozeWithinMin": 360, "mateUpWithinMin": 180, "backToBedMin": 120, "dozeInDark": true, "shiftMin": 60, "prepMin": 60, "traits": {"conscientiousness": -1}, "night": {"lines": {"hunger": 35, "thirst": 60, "hygiene": 20}, "maxMin": 5}},
   "marks": [{"id": "sink-dirty", "setOnUse": ["cook", "meal"], "clearOnUse": ["dishes"]}],
   "pastimes": {
-   "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40,
+   "checkMin": 10, "leaveSlackMin": 170, "applyAfterSearch": true, "minAgeYears": 16, "sessionWeight": 40, "settleWeight": 40, "settleDark": true,
    "skills": {"7": "Culinária", "8": "Condicionamento", "9": "Jardinagem"},
    "items": [
     {"id": "search-job", "use": "search-job", "weight": 35, "when": [{"kind": "unemployed"}, {"kind": "workingAge"}], "oncePerDay": true},

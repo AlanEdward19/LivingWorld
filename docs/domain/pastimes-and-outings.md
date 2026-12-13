@@ -52,6 +52,8 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
 
 - O escuro pesa na visita pela hora e pela distância (`visits.custom.duskHours`/`nearM`): a visita perto, de
   quem está só (`lonely`), vai de 1 no pôr do sol ao `darkFactor` (`DuskVisit297Tests`, `LonelyCompany357Tests`).
+- A acomodação é da noite (`pastimes.settleDark`): de dia, o fim do programa não puxa mais um episódio; o passatempo
+  que esperava o fim dele concorre de igual para igual (o controle `WithoutPastimes297` volta à acomodação de antes).
 - #415: no passo fino, a bexiga antecipada do turno vale até a pessoa sair pela porta (`Playtest15Tests`, 278).
 - #416: pijama ao deitar de fato, cochilo de roupa; o último pijama de quem é do turno da noite fica fora
   da lavagem (`BedClothes384Tests`).

@@ -83,9 +83,6 @@ public static class Visits
 
     // ---------------- decidir ----------------
 
-    /// <summary>Quem ninguém conduz, à toa em casa, com a necessidade de companhia abaixo do limite do dado, sem sono pedindo cama, humor bom e sem ter visto o vizinho há <c>cooldownHours</c>, sorteia pela chance <c>want</c>
-    /// de ir à casa do vizinho mais convidativo (o de maior chance) que tem alguém em casa. Só no passo fino (a caminhada é em ms). Verdadeiro se saiu. #357 (AD-307): <paramref name="planned"/> (só em casa, sem
-    /// companhia, abaixo do <c>lonely.below</c> do plano: <see cref="HomePlan.Lonely"/>) dispensa o sorteio da vontade, que só escolhe a casa; o costume do escuro segue valendo.</summary>
     /// <summary>#297 (AD-327): o peso do escuro na visita: <c>darkFactor</c>; para a visita de quem está só (<paramref name="lonely"/>) a um vizinho a até <c>nearM</c> metros, no começo da noite, vai de 1 no pôr do sol
     /// a <c>darkFactor</c> em <c>duskHours</c> (o escuro pesa pela hora e pela distância). Jogador e NPC pela mesma conta.</summary>
     internal static double DarkFactorOf(WorldState world, VisitCustom custom, bool lonely, double distanceM, long nowMs)
@@ -97,6 +94,9 @@ public static class Visits
         return 1 - (1 - custom.DarkFactor) * since / custom.DuskHours;
     }
 
+    /// <summary>Quem ninguém conduz, à toa em casa, com a necessidade de companhia abaixo do limite do dado, sem sono pedindo cama, humor bom e sem ter visto o vizinho há <c>cooldownHours</c>, sorteia pela chance <c>want</c>
+    /// de ir à casa do vizinho mais convidativo (o de maior chance) que tem alguém em casa. Só no passo fino (a caminhada é em ms). Verdadeiro se saiu. #357 (AD-307): <paramref name="planned"/> (só em casa, sem
+    /// companhia, abaixo do <c>lonely.below</c> do plano: <see cref="HomePlan.Lonely"/>) dispensa o sorteio da vontade, que só escolhe a casa; o costume do escuro segue valendo.</summary>
     public static bool TryDecide(WorldState world, TickContext ctx, Npc npc, bool planned = false)
     {
         if (RulesOf(world) is not { } rules || !world.FineTime || npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !npc.IsAlive || SocialInteractions.CatalogOf(world) is not { } catalog) return false;

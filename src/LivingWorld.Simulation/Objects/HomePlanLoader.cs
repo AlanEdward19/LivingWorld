@@ -265,7 +265,9 @@ public static partial class HomePlanLoader
             double settleWeight = 0;
             if (!Opt(pa, "settleWeight", 0, 1000, ref settleWeight, $"{Root}.pastimes.settleWeight: peso de 0 a 1000", out var pe4)) return Fail(pe4!);
             if (!ParseSkillNames(pa["skills"], $"{Root}.pastimes.skills", out var skillNames, out var se)) return Fail(se!);
-            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight, settleWeight, skillNames);
+            bool settleDark = false;
+            if (pa["settleDark"] is not null && (pa["settleDark"] is not JsonValue sd || !sd.TryGetValue(out settleDark))) return Fail($"{Root}.pastimes.settleDark: verdadeiro ou falso (a acomodação em mais um episódio só no escuro)");
+            pastimes = new PlanPastimes((int)pcheck, pitems, (int)slack, applyAfter > 0, (int)pastimeAge, sessionWeight, settleWeight, skillNames, settleDark);
         }
 
         Dictionary<string, string>? texts = null;

@@ -526,7 +526,7 @@ public static class HomePlan
             if (item.AfterMeal && (MealAtHand(world, npc, nowMs) || item.ReadyWithinMin > 0 && FoodSpoilage.ReadySince(world, npc, nowMs - item.ReadyWithinMin * 60_000L))) continue; // #397: e com a comida pronta feita há pouco (`readyWithinMin`) à espera da mesa; #289 (AD-321): com a refeição da casa para começar (a comida no fogão, o cônjuge chegando à mesa) a louça espera o fim dela: lava-se uma vez, depois de comer
             if (item.Taste is { } taste) weight += Taste(world, npc, taste); // #297: o caráter, a aspiração e a prática pesam o gosto (nunca portão)
             if (session?.Item == item.Id) weight += pt.SessionWeight; // continuar o programa pesa mais que levantar
-            else if (settled == item.Id) weight += pt.SettleWeight; // o programa acabou: mais um episódio pesa mais que pular para outro lazer
+            else if (settled == item.Id && (!pt.SettleDark || HomeTending.IsDarkAt(world, nowMs))) weight += pt.SettleWeight; // o programa acabou: mais um episódio pesa mais que pular para outro lazer; #297 (AD-327): de dia (settleDark), não: a aposentada que viu o programa da tarde vai fazer outra coisa
             if (weight <= 0) continue;
             if (item.Kind == "visit")
             {
