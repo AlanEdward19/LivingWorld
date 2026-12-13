@@ -1753,7 +1753,7 @@ static func lineup_people() -> Array:
 		var age: int = row[1]
 		people.append({"sex": row[0], "ageYears": age, "lifeStage": "Child" if age <= 14 else ("Adult" if age <= 64 else "Elder"),
 			"professionId": 1, "profession": "Lavrador", "look": {"skinTone": 35, "hairTone": 85, "hairCurl": 20, "build": 50, "eyeTone": 30,
-			"faceShape": 50, "outfit": 1, "heightM": row[2]}})
+			"faceShape": 50, "outfit": 2 + people.size() % 2, "heightM": row[2]}}) # trajes sem chapéu: o cabelo aparece
 	return people
 
 
@@ -1779,8 +1779,7 @@ static func _lineup(app: Node, where: String) -> void:
 			preview.show_character(person) # a prévia anima o próprio boneco
 	else:
 		var NpcActor = preload("res://Scenes/npc_actor.gd")
-		var id := _street_npc(app)
-		var center: Vector3 = app.world_view.npc_nodes[id].position if id >= 0 else app.rig.view_target
+		var center: Vector3 = Grid.to_world(_open_cell(app))
 		var row := Node3D.new()
 		row.name = "Lineup"
 		app.world_view.add_child(row)
@@ -1800,12 +1799,33 @@ static func _lineup(app: Node, where: String) -> void:
 			actor.rotation.y = atan2(facing.x, facing.z)
 			actors.append(actor)
 		app.rig.focus(center)
-		app.rig.set_zoom(Grid.units(7.0))
+		app.rig.set_zoom(4.6)
+		app.get_viewport().warp_mouse(Vector2(4, 4)) # nenhuma dica sobre a fileira
 	app.get_tree().process_frame.connect(func():
 		for actor in actors:
 			if is_instance_valid(actor):
 				actor.animate(app.get_process_delta_time()))
 	await app.get_tree().create_timer(0.8).timeout
+
+
+## #454: a célula de rua mais longe de prédio (a fileira não fica atrás de um telhado).
+static func _open_cell(app: Node) -> Vector2i:
+	var covered: Array = []
+	for building in app.store.buildings.values():
+		for entry in building.footprint:
+			covered.append(building.cell + entry.cell)
+	var best := Vector2i.ZERO
+	var best_gap := -1
+	var cells: Array = app.store.roads.keys()
+	cells.sort()
+	for cell in cells:
+		var gap := 99
+		for other in covered:
+			gap = mini(gap, maxi(absi(other.x - cell.x), absi(other.y - cell.y)))
+		if gap > best_gap:
+			best_gap = gap
+			best = cell
+	return best
 
 
 static func _street_npc(app: Node) -> int:

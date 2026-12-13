@@ -8,6 +8,7 @@ extends RefCounted
 const Pose := preload("res://Scenes/body_pose.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
+const Look := preload("res://Scenes/npc_look.gd")
 const SHOE := Color("4a3524")
 const BELT := Color("3a2a1c")
 const LEG_X := 0.08
@@ -33,6 +34,8 @@ var _sleeve_long := false
 var _pelvis: MeshInstance3D
 var _belt: MeshInstance3D
 var _hem: MeshInstance3D
+var _hand_nodes: Array[MeshInstance3D] = []
+var _leg_x := LEG_X ## #454: meia distância entre as pernas (o quadril da mulher é mais largo)
 var _extras: Array[Node3D] = []
 # camadas do quadro (zeradas a cada pose): o gesto e o pulo pedem, a finalização aplica
 var _drop := 0.0 ## quanto o quadril desce (agachar, passada, gesto)
@@ -101,6 +104,7 @@ func deactivate(a, free_nodes: bool) -> void:
 		_shins.clear()
 		_feet.clear()
 		_shoulders.clear()
+		_hand_nodes.clear()
 		_pelvis = null
 		_belt = null
 		_hem = null
@@ -127,28 +131,46 @@ func refit(a) -> void:
 	if not built:
 		return
 	var stage := String(a.spec.get("stage", "adult"))
-	var head := Pose.head_factor(stage)
+	var female := bool(a.spec.get("female", false))
+	var shape: Dictionary = a.shape if not a.shape.is_empty() else Look.body_shape(stage, female, float(a.spec.get("age", 30)))
+	var head := Pose.head_factor(stage) * float(shape.head)
 	a._head_mult = Vector3.ONE * head
 	a._apply_head_scale()
 	var style: Dictionary = a._style
-	var skirt: bool = bool(style.get("skirt", bool(a.spec.get("female", false)))) and stage != "baby"
+	var skirt: bool = bool(style.get("skirt", female)) and stage != "baby"
 	_hem.visible = active and skirt
 	if skirt:
-		var dress := String(style.get("outfit", "tunic")) == "dress"
-		_hem.mesh = NpcMesh.skirt(0.22 if dress else (0.19 if stage != "child" else 0.16), 0.07 if dress else 0.05)
+		_hem.mesh = NpcMesh.skirt(hem_length(String(style.get("outfit", "tunic")), stage, female), 0.07 if female else 0.05,
+			0.168 if female and stage != "child" else 0.15)
+		_hem.scale = Vector3(a._torso_base.x, 1.0, a._torso_base.z) # o porte (largura do tronco) alarga a saia junto
+	_pelvis.scale = Vector3(float(shape.hip), 1.0, 1.0)
+	_leg_x = float(shape.leg_x)
+	for hand in _hand_nodes:
+		hand.mesh = NpcMesh.hand(float(shape.hand))
 	_belt.visible = active and bool(style.get("belt", true))
 	_belt.scale = Vector3(a._torso.scale.x, 1.0, a._torso.scale.z * 0.78)
 	var pants: Material = a._shared_mat(a._pants_color)
 	_pelvis.material_override = pants
 	var girth: float = a._arms[0].get_child(0).scale.x
+	var leg_girth: float = a._legs[0].get_child(0).scale.x
 	for i in 2:
 		_shins[i].material_override = pants
-		_shins[i].scale = Vector3(girth, 1.0, girth)
+		_shins[i].scale = Vector3(leg_girth, 1.0, leg_girth)
 		_forearms[i].scale = Vector3(girth, 1.0, girth)
 		var boot := bool(style.get("boot", true))
 		_feet[i].mesh = NpcMesh.shoe(boot)
 		_feet[i].material_override = a._shared_mat(Color(style.get("shoe", SHOE)))
 	dress_sleeves(a)
+
+
+## #454: a barra da roupa: no medieval a mulher usa vestido até a canela e o homem túnica até o joelho (o que o período vestia); o vestido
+## moderno fica no joelho; criança, mais curto.
+static func hem_length(outfit: String, stage: String, female: bool) -> float:
+	if stage == "child":
+		return 0.2 if female else 0.16
+	if outfit == "dress":
+		return 0.22
+	return 0.3 if female else 0.19
 
 
 ## #361: as mangas são da camada de fora: com agasalho, ombro e antebraço na cor dele (manga comprida, cobre o antebraço); sem, a camisa e a
@@ -199,7 +221,7 @@ func _build(a) -> void:
 		hand.position = Vector3(0, -Pose.FOREARM, 0)
 		elbow.add_child(hand)
 		_hands.append(hand)
-		_part(a, hand, NpcMesh.hand(), skin_mat, Vector3.ZERO, true)
+		_hand_nodes.append(_part(a, hand, NpcMesh.hand(), skin_mat, Vector3.ZERO, true))
 		_shoulders.append(_part(a, arm, NpcMesh.shoulder(), a.sleeve_material(), Vector3.ZERO, false))
 		_extras.append(_shoulders[i])
 	for i in 2:
@@ -282,8 +304,9 @@ func locomotion(a, dt: float, moving: bool) -> void:
 		phase = fmod(phase + TAU * float(gait_now.cycles) * maxf(dt, 0.0), TAU * 64.0)
 	else:
 		gait = 0.0
-	if stage == "elder":
-		a._body.rotation.x += 0.08
+	var stoop := float(a.shape.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
+	a._body.rotation.x += stoop
+	a._head.rotation.x -= float(a.shape.get("head_forward", 0.0))
 	if gait <= 0.0:
 		return
 	var amp := lerpf(0.5, 0.95, run)
@@ -408,7 +431,7 @@ func finalize(a, lying: bool) -> void:
 		var tz := fp.x * g + _foot_dz[i]
 		var ground: float = a.foot_ground(tz) * g
 		var y := Pose.ANKLE_H + ground + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
-		a._legs[i].position = Vector3((-1 if i == 0 else 1) * LEG_X, hip_y + _air, 0)
+		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x, hip_y + _air, 0)
 		var sol := Pose.solve_limb(Vector3(0, y - (hip_y + _air), tz), Pose.THIGH, Pose.SHIN, Vector3(0, 0, 1))
 		a._legs[i].basis = sol.basis
 		_knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
