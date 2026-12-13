@@ -52,11 +52,16 @@ public class AimlessTravel406Tests
     }
 
     /// <summary>#426: longe de casa, de folga e sem ninguém ao alcance, quem está só não conversa sozinho no meio da rua: volta para casa, onde a
-    /// família está, com o motivo da conversa (antes de #406 a ida sem motivo o levava; com #406 sem isto ele ficava).</summary>
+    /// família está, com o motivo da conversa (antes de #406 a ida sem motivo o levava; com #406 sem isto ele ficava). Sem o passeio do tempo livre
+    /// (#242 desligado), que já leva para casa quem está à toa à tarde: só a ida atrás de companhia (AD-186) pode tirá-lo de onde está.</summary>
     [Fact]
     public void A_lonely_person_away_from_home_goes_home_to_the_family_to_talk()
     {
-        var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 0);
+        var layout = LivingWorld.Domain.Cities.CityLayoutRules.Default with
+        {
+            Streets = LivingWorld.Domain.Cities.CityLayoutRules.Default.Streets with { AfterWorkOutings = false },
+        };
+        var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 0, cityLayout: layout);
         clock.Run(world, 16); // a tarde
         var square = world.ActiveCities().First().Location;
         var lonely = Person(world, 1, new CellCoord(square.X + 14, square.Y), Restless); // a casa longe do largo (além de SeekCompanyMaxCells): só a casa atrai

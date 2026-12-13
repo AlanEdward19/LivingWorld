@@ -189,10 +189,11 @@ public static class WaterFetch
         world.NaturalWaterRules.Fetch.ThirstFirstWhenBothStarving && 100 - npc.ThirstAt(now) > world.NeedsRules.UrgencyThreshold;
 
     /// <summary>A sede urgente sem água no que leva nem em casa (a despensa ao alcance), sem ida de água em curso: o caso em que a
-    /// fonte pode valer mais que o mercado. Só leitura.</summary>
+    /// fonte pode valer mais que o mercado. Vale também para quem ficou sem teto (o despejo, o abandono que deixa a pessoa só): a sede não
+    /// espera a casa, e sem esta ida ele morria a duas células da fonte (#414, seed 35). Só leitura.</summary>
     internal static bool ThirstyWithoutWater(WorldState world, Npc npc, long now)
     {
-        if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home) return false;
+        if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
         if (100 - npc.ThirstAt(now) <= world.NeedsRules.UrgencyThreshold) return false;
         if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && here.HasWater) { DrinkHere(world, npc, now); return false; }
         // a criança pequena (e o adulto que não viaja sozinho, #414) não sai sozinha à fonte (a ida virava ida e volta de escolha a cada hora): o vizinho acode

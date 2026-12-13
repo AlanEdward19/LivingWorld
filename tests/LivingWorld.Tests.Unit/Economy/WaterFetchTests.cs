@@ -435,6 +435,28 @@ public sealed class WaterFetchTests
         Assert.True(home.Stock.GetValueOrDefault(Water(world)) > 0);
     }
 
+    /// <summary>#414 (achado na vila de 100 anos, seed 35): o marido abandonado e só fica sem teto (o abandono despeja quem fica sozinho), com a
+    /// despensa sem água. A sede urgente não passava pelo portão da ida à fonte (só para quem tem casa) e ele morria em 33 h, à toa, a duas
+    /// células da fonte. Sem teto, a sede leva à fonte do mesmo jeito.</summary>
+    [Fact]
+    public void A_person_left_homeless_with_an_urgent_thirst_still_sets_out_for_the_source()
+    {
+        var (world, _) = NewWorld();
+        var (home, free, _, _) = Scene(world);
+        var elsewhere = world.Households.First(h => h.Id != home.Id && !h.IsEmpty && !h.IsHomeless && h.City == home.City);
+        foreach (var m in home.Members.ToList())
+            if (m != free.Id) { home.RemoveMember(m); elsewhere.AddMember(m); world.FindNpc(m)!.JoinHousehold(elsewhere.Id); }
+        Drain(world, home);
+        home.Evict(Now(world));
+        Assert.True(home.IsHomeless);
+        free.SetThirst(5, Now(world));
+
+        bool sent = WaterFetch.ThirstyWithoutWater(world, free, Now(world))
+            && WaterFetch.ThirstSendsToSource(world, free, Now(world), marketTicks: long.MaxValue, canPay: false);
+
+        Assert.True(sent, $"sem teto em {free.CurrentLocation}, sede {free.ThirstAt(Now(world))}: não saiu para a fonte");
+    }
+
     private sealed class DeathSink : IWorldEventSink
     {
         public int Dehydrated;
