@@ -95,6 +95,7 @@ public static class HomeLifeLoader
         if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
         if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
         if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
+        if (catalog["Pregnancy"] is { } pregnancy && root["Pregnancy"] is null) root["Pregnancy"] = pregnancy.DeepClone(); // #323: a gravidez vivida no corpo
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)

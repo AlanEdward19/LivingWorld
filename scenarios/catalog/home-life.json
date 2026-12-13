@@ -1699,9 +1699,9 @@
     {"id": "browse", "use": "browse", "weight": 6, "need": "fun", "perDeficit": 0.4, "sessionMin": [30, 90], "when": []},
     {"id": "study", "use": "study", "weight": 5, "sessionMin": [30, 90], "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "workingAge"}]},
     {"id": "bath", "use": "bath", "weight": 20, "need": "hygiene", "perDeficit": 0.3, "sessionMin": [25, 45], "when": [{"kind": "mood", "below": 65}]},
-    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "afterMeal": true, "readyWithinMin": 90, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}]},
-    {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}]},
-    {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}]},
+    {"id": "dishes", "use": "dishes", "weight": 14, "afterSession": true, "afterMeal": true, "readyWithinMin": 90, "when": [{"kind": "mark", "id": "sink-dirty", "min": 1}, {"kind": "spared", "max": 0}]},
+    {"id": "laundry", "kind": "laundry", "name": "lavar roupa", "weight": 16, "afterSession": true, "when": [{"kind": "laundry", "min": 4}, {"kind": "spared", "max": 0}]},
+    {"id": "laundry-coat", "kind": "laundry", "name": "lavar o agasalho", "weight": 16, "afterSession": true, "when": [{"kind": "outerDue", "min": 1}, {"kind": "spared", "max": 0}]},
     {"id": "laundry-needed", "kind": "laundry", "name": "lavar a roupa que vai faltar", "weight": 40, "afterSession": true, "when": [{"kind": "needed", "min": 1}]},
     {"id": "talk", "kind": "talk", "name": "conversar", "weight": 6, "need": "social", "perDeficit": 0.7, "when": []},
     {"id": "visit", "kind": "visit", "name": "visitar um vizinho", "weight": 3, "need": "social", "perDeficit": 0.6, "lonely": {"below": 70, "perDeficit": 2}, "when": []}
@@ -1903,6 +1903,31 @@
    "recovered": "{who} sarou: {what}.",
    "sickNote": "{who} avisou o trabalho que está doente e não vai hoje (com atestado: o dia é pago).",
    "checkup": "{who} foi ao posto de saúde ({coins} moedas): examinaram e mandaram descansar e beber água."
+  }
+ },
+ "Pregnancy": {
+  "weekOffset": 2,
+  "belly": [12, 40],
+  "effects": [
+   {"id": "morning-sickness", "weeks": [5, 9, 11, 15], "peak": {"nausea": 85, "weakness": 15}, "hours": [[0, 0.2], [5, 0.75], [7, 1], [10, 0.7], [13, 0.3], [18, 0.25], [21, 0.35], [24, 0.2]], "day": [0.45, 1.15], "smell": {"uses": ["cook"], "add": 30}},
+   {"id": "back-pain", "weeks": [22, 33, 42, 45], "peak": {"pain": 40}, "hours": [[0, 0.5], [7, 0.55], [14, 0.8], [20, 1], [24, 0.5]], "day": [0.7, 1.1]}
+  ],
+  "factors": [
+   {"target": "sleep", "factor": 1.3, "weeks": [4, 8, 12, 16]},
+   {"target": "bladder", "factor": 1.35, "weeks": [5, 8, 12, 16]},
+   {"target": "hunger", "factor": 1.12, "weeks": [13, 18, 30, 36]},
+   {"target": "bladder", "factor": 1.5, "weeks": [28, 34, 42, 45]},
+   {"target": "sleep", "factor": 1.15, "weeks": [28, 34, 42, 45]},
+   {"target": "rest", "factor": 0.85, "weeks": [28, 34, 42, 45]},
+   {"target": "walk", "factor": 0.82, "weeks": [24, 34, 42, 45]}
+  ],
+  "leave": {"fromWeek": 36, "pay": 1.0},
+  "prenatal": {"weeks": [8, 12, 16, 20, 24, 28, 32, 34, 36, 38, 40], "fee": 0, "consultMin": 40},
+  "partner": {"cookBelow": 45, "choresFromWeek": 30},
+  "texts": {
+   "leave": "{who} entrou de licença: o bebê está para chegar e ela não vai mais ao trabalho até o parto.",
+   "prenatal": "{who} foi à consulta de pré-natal no posto de saúde (semana {week}): está tudo bem com o bebê.",
+   "cooked": "{who} foi cozinhar para {her}: a gravidez abre o apetite."
   }
  },
  "NeedCritical": {

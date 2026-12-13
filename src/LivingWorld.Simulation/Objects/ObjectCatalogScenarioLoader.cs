@@ -136,6 +136,16 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Illness = illness.Value };
         }
 
+        if (root["Pregnancy"] is { } pregnancyNode) // #323: a gravidez vivida no corpo (depois dos sintomas, dos objetos e do posto de saúde: o enjoo é sintoma, o cheiro é um uso, o pré-natal é no posto)
+        {
+            if (needCatalog is null) return Fail("Pregnancy: precisa do bloco Needs (a gravidez vive no corpo do sandbox)");
+            var known = needCatalog;
+            var pregnancy = PregnancyLoader.Parse(pregnancyNode, known.Symptoms, id => known.Find(id)?.Water is not null,
+                use => objects.Any(o => o.Uses?.Any(u => u.Id == use) == true), known.Illness?.Doctor is not null);
+            if (!pregnancy.IsSuccess) return Fail(pregnancy.Error!);
+            needCatalog = needCatalog with { Pregnancy = pregnancy.Value };
+        }
+
         return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
     }
 
