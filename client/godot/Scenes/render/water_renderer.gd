@@ -1,0 +1,340 @@
+extends Node3D
+## #451: a água que o motor diz (camada `Rivers`: célula com água, rio, lago ou fonte) como superfície contínua. Cada célula com água
+## soma uma bolha suave ao campo (raio `RADIUS`, centro da célula); o contorno do campo no limiar (marching squares numa grade de
+## `SUB` pontos por célula) vira UMA malha por trecho, com cantos arredondados e diagonal sem escada. Dentro de célula sem água o campo
+## é cortado: o cliente nunca põe água onde o motor não pôs (só o chanfro da diagonal corta o canto da vizinha). A malha
+## nasce uma vez com o terreno; a superfície é um shader barato (cor pela profundidade, céu na borda, ondulação, gelo quando o chão do
+## motor está congelado), sem textura. Só apresentação.
+
+const Grid := preload("res://Scenes/grid.gd")
+const Season := preload("res://Scenes/render/season_palette.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
+## #452: as cores da água (raso, fundo, céu refletido, gelo) passam pelo teto de saturação da paleta única.
+const COLORS := {"shallow": Color(0.32, 0.56, 0.68), "deep": Color(0.10, 0.27, 0.47), "sky": Color(0.74, 0.85, 0.93),
+	"ice": Color(0.84, 0.89, 0.93)}
+
+const SUB := 3 ## pontos do campo por célula (contorno com 3 vértices por lado de célula)
+const RADIUS := 1.25 ## alcance da bolha de cada célula com água, em células
+const THRESHOLD := 0.75 ## campo acima disto é água: a célula sozinha vira um lago redondo de raio ~0,46 dentro dela
+const EDGE := 1.0 / SUB ## dentro da célula seca, o teto do campo cai do limiar (na divisa) a zero nesta distância
+const CHAMFER := 0.4 ## tamanho do chanfro de canto (soma das distâncias ao canto) numa célula seca entre duas vizinhas molhadas
+const LEVEL := -0.05 ## altura da superfície (o chão em volta fica em 0; o leito desce até `-BED`)
+const BED := 0.22 ## quanto o leito desce sob a água (a margem desce até ele)
+
+const SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_opaque;
+uniform vec4 shallow : source_color = vec4(0.32, 0.56, 0.68, 1.0);
+uniform vec4 deep : source_color = vec4(0.10, 0.27, 0.47, 1.0);
+uniform vec4 sky : source_color = vec4(0.74, 0.85, 0.93, 1.0);
+uniform vec4 ice : source_color = vec4(0.84, 0.89, 0.93, 1.0);
+uniform float ice_amount = 0.0;
+uniform vec2 flow = vec2(0.0);
+varying vec3 wpos;
+varying float depth;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	depth = UV.x;
+}
+void fragment() {
+	vec2 p = wpos.xz - flow * TIME;
+	float a = p.x * 2.3 + p.y * 1.1 + TIME * 1.3;
+	float b = p.y * 2.9 - p.x * 0.7 - TIME * 1.1;
+	float wave = (sin(a) + sin(b)) * 0.25 + 0.5;
+	float still = 1.0 - ice_amount;
+	vec3 n = normalize(vec3((cos(a) * 2.3 - cos(b) * 0.7) * 0.03 * still, 1.0, (cos(a) * 1.1 + cos(b) * 2.9) * 0.03 * still));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	float d = smoothstep(0.0, 1.0, depth);
+	vec3 col = mix(shallow.rgb, deep.rgb, d);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	col = mix(col, sky.rgb, 0.12 + 0.45 * fres);
+	col += vec3(0.05) * pow(wave, 6.0) * still;
+	ALBEDO = mix(col, ice.rgb, ice_amount);
+	ALPHA = mix(0.75 + 0.22 * smoothstep(0.0, 0.5, depth), 1.0, ice_amount);
+	ROUGHNESS = mix(0.22, 0.5, ice_amount);
+	SPECULAR = 0.45;
+}
+"""
+
+var mesh_instance: MeshInstance3D
+var material: ShaderMaterial
+static var _shader: Shader ## compilado uma vez por execução
+var ice := 0.0 ## testável: 1 quando o motor diz chão congelado
+
+
+## O campo da água num ponto (em células; sem o corte das células secas): a soma das bolhas das células com água perto.
+static func field_at(rivers: Dictionary, point: Vector2) -> float:
+	var total := 0.0
+	var inv := 1.0 / (RADIUS * RADIUS)
+	var base := Vector2i(floori(point.x), floori(point.y))
+	var reach := ceili(RADIUS)
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var cell := base + Vector2i(dx, dy)
+			if not rivers.has(cell):
+				continue
+			var d2 := point.distance_squared_to(Vector2(cell.x + 0.5, cell.y + 0.5)) * inv
+			if d2 < 1.0:
+				total += (1.0 - d2) * (1.0 - d2)
+	return total
+
+
+## A malha da água: {vertices, depth (0 na margem, 1 no fundo), indices}; {} sem água. Determinística: só depende das células.
+static func build(rivers: Dictionary) -> Dictionary:
+	if rivers.is_empty():
+		return {}
+	var lo := Vector2i(1 << 30, 1 << 30)
+	var hi := Vector2i(-(1 << 30), -(1 << 30))
+	for cell: Vector2i in rivers:
+		lo = Vector2i(mini(lo.x, cell.x), mini(lo.y, cell.y))
+		hi = Vector2i(maxi(hi.x, cell.x), maxi(hi.y, cell.y))
+	lo -= Vector2i(2, 2)
+	hi += Vector2i(3, 3)
+	var nx := (hi.x - lo.x) * SUB + 1
+	var ny := (hi.y - lo.y) * SUB + 1
+	var field := PackedFloat32Array()
+	field.resize(nx * ny)
+	var inv := 1.0 / (RADIUS * RADIUS)
+	var span := RADIUS * SUB
+	for cell: Vector2i in rivers:
+		var cx: float = (cell.x - lo.x + 0.5) * SUB
+		var cy: float = (cell.y - lo.y + 0.5) * SUB
+		for py in range(maxi(0, floori(cy - span)), mini(ny - 1, ceili(cy + span)) + 1):
+			var dy: float = (py - cy) / SUB
+			for px in range(maxi(0, floori(cx - span)), mini(nx - 1, ceili(cx + span)) + 1):
+				var dx: float = (px - cx) / SUB
+				var d2: float = (dx * dx + dy * dy) * inv
+				if d2 < 1.0:
+					field[py * nx + px] += (1.0 - d2) * (1.0 - d2)
+	var cw := hi.x - lo.x
+	var wet := PackedByteArray() # célula com água do motor, na caixa de `lo` (consulta O(1) nos laços quentes)
+	wet.resize(cw * (hi.y - lo.y))
+	for cell: Vector2i in rivers:
+		wet[(cell.y - lo.y) * cw + (cell.x - lo.x)] = 1
+	var near := PackedByteArray() # célula com água em volta (3x3): só ali o campo pode passar de zero (raio < 1,5)
+	near.resize(wet.size())
+	for cell: Vector2i in rivers:
+		for y in range(cell.y - lo.y - 1, cell.y - lo.y + 2):
+			for x in range(cell.x - lo.x - 1, cell.x - lo.x + 2):
+				near[y * cw + x] = 1
+	_cut_dry_cells(field, wet, near, cw, nx)
+	return _contour(field, near, cw, lo, nx)
+
+
+## Célula sem água do motor não recebe água: na borda com a vizinha molhada o campo fica no limiar (a margem reta cai na divisa) e logo
+## dentro cai a zero. A única exceção é o chanfro do canto cujas duas vizinhas de lado têm água (rio em diagonal, canto de dentro de um
+## L): ali a água corta o canto em 45° (`CHAMFER`), sem escada. Ponto na divisa entre células obedece à célula seca mais permissiva.
+static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near: PackedByteArray, cw: int, nx: int) -> void:
+	var ch := wet.size() / cw
+	var sides := PackedByteArray() # por célula seca: 1 esquerda, 2 direita, 4 cima, 8 baixo molhadas (uma vez por célula)
+	sides.resize(wet.size())
+	for y in ch:
+		for x in cw:
+			if wet[y * cw + x] == 0:
+				sides[y * cw + x] = (1 if x > 0 and wet[y * cw + x - 1] == 1 else 0) | (2 if x < cw - 1 and wet[y * cw + x + 1] == 1 else 0) \
+					| (4 if y > 0 and wet[(y - 1) * cw + x] == 1 else 0) | (8 if y < ch - 1 and wet[(y + 1) * cw + x] == 1 else 0)
+	for cell in wet.size():
+		if near[cell] == 0 or wet[cell] == 1:
+			continue # longe da água (campo zero) ou célula com água (sem teto; a divisa é visitada pela vizinha seca)
+		var cell_x := cell % cw
+		var cell_y := cell / cw
+		for py in range(cell_y * SUB, cell_y * SUB + SUB + 1):
+			var cy := mini(py / SUB, ch - 1)
+			var y_from := cy - 1 if py % SUB == 0 and cy > 0 else cy
+			for px in range(cell_x * SUB, cell_x * SUB + SUB + 1):
+				var i := py * nx + px
+				if field[i] <= 0.0:
+					continue
+				var cx := mini(px / SUB, cw - 1)
+				var x_from := cx - 1 if px % SUB == 0 and cx > 0 else cx
+				var cap := -1.0
+				var any_wet := false
+				for y in range(y_from, cy + 1):
+					for x in range(x_from, cx + 1):
+						if wet[y * cw + x] == 1:
+							any_wet = true
+						else:
+							cap = maxf(cap, _dry_cap(sides[y * cw + x], float(px) / SUB - x, float(py) / SUB - y))
+				if cap >= 0.0 or not any_wet:
+					field[i] = minf(field[i], maxf(cap, 0.0))
+
+
+## O teto do campo no ponto (`u`, `v` de 0 a 1 dentro da célula seca com as vizinhas `sides`): o limiar na divisa com vizinha molhada,
+## zero logo dentro, acima do limiar só no chanfro de canto entre duas vizinhas molhadas.
+static func _dry_cap(sides: int, u: float, v: float) -> float:
+	if sides == 0:
+		return 0.0
+	var left := sides & 1 != 0
+	var right := sides & 2 != 0
+	var up := sides & 4 != 0
+	var down := sides & 8 != 0
+	var term := 0.0
+	if left: term = maxf(term, 1.0 - u / EDGE)
+	if right: term = maxf(term, 1.0 - (1.0 - u) / EDGE)
+	if up: term = maxf(term, 1.0 - v / EDGE)
+	if down: term = maxf(term, 1.0 - (1.0 - v) / EDGE)
+	if left and up: term = maxf(term, 2.0 - (u + v) / CHAMFER)
+	if right and up: term = maxf(term, 2.0 - (1.0 - u + v) / CHAMFER)
+	if left and down: term = maxf(term, 2.0 - (u + 1.0 - v) / CHAMFER)
+	if right and down: term = maxf(term, 2.0 - (2.0 - u - v) / CHAMFER)
+	return THRESHOLD * term
+
+
+## Marching squares: cada quadradinho do campo vira o polígono convexo do que está acima do limiar; o vértice de canto e o de aresta
+## são compartilhados entre vizinhos (a malha é conexa onde a água é contínua). Sela: o centro do quadradinho decide se liga.
+static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, lo: Vector2i, nx: int) -> Dictionary:
+	var out := {"vertices": PackedVector3Array(), "depth": PackedFloat32Array(), "indices": PackedInt32Array(), "lo": lo, "nx": nx}
+	var ids := PackedInt32Array() # vértice já criado: 3 por ponto do campo (canto, aresta para +x, aresta para +y); -1 = não
+	ids.resize(field.size() * 3)
+	ids.fill(-1)
+	for cell in near.size():
+		if near[cell] == 0:
+			continue # longe da água: o campo é zero nos quadradinhos desta célula
+		for py in range((cell / cw) * SUB, (cell / cw) * SUB + SUB):
+			for px in range((cell % cw) * SUB, (cell % cw) * SUB + SUB):
+				var i0 := py * nx + px
+				var v0 := field[i0]
+				var v1 := field[i0 + 1]
+				var v2 := field[i0 + nx + 1]
+				var v3 := field[i0 + nx]
+				if v0 <= THRESHOLD and v1 <= THRESHOLD and v2 <= THRESHOLD and v3 <= THRESHOLD:
+					continue
+				if v0 > THRESHOLD and v1 > THRESHOLD and v2 > THRESHOLD and v3 > THRESHOLD: # quadradinho todo água: dois triângulos
+					var a := _corner_vertex(out, ids, i0, v0)
+					var c := _corner_vertex(out, ids, i0 + nx + 1, v2)
+					out.indices.append_array(PackedInt32Array([a, _corner_vertex(out, ids, i0 + 1, v1), c, a, c, _corner_vertex(out, ids, i0 + nx, v3)]))
+					continue
+				var corner := [i0, i0 + 1, i0 + nx + 1, i0 + nx]
+				var value := [v0, v1, v2, v3]
+				var mask := 0
+				for k in 4:
+					if value[k] > THRESHOLD:
+						mask |= 1 << k
+				var ring: Array = [] # vértices do polígono, em volta
+				for k in 4:
+					var j := (k + 1) % 4
+					if value[k] > THRESHOLD:
+						ring.append(_corner_vertex(out, ids, corner[k], value[k]))
+					if (value[k] > THRESHOLD) != (value[j] > THRESHOLD):
+						ring.append(_edge_vertex(out, ids, corner[k], corner[j], value[k], value[j]))
+				if (mask == 5 or mask == 10) and (v0 + v1 + v2 + v3) * 0.25 <= THRESHOLD: # sela que não liga: dois cantos soltos
+					var split := 2 if mask == 5 else 3 # 5: [e30, c0, e01] e [e12, c2, e23]; 10: [e01, c1, e12] e [e23, c3, e30]
+					_fan(out.indices, [ring[5], ring[0], ring[1]] if mask == 5 else ring.slice(0, 3))
+					_fan(out.indices, ring.slice(split, split + 3))
+				else:
+					_fan(out.indices, ring)
+	out.erase("lo")
+	out.erase("nx")
+	return out
+
+
+static func _fan(indices: PackedInt32Array, ring: Array) -> void:
+	for k in range(1, ring.size() - 1):
+		indices.append(ring[0]) # o anel é horário visto de cima (+Y): no Godot, a face da frente aponta para cima
+		indices.append(ring[k])
+		indices.append(ring[k + 1])
+
+
+static func _corner_vertex(out: Dictionary, ids: PackedInt32Array, index: int, value: float) -> int:
+	var key := index * 3
+	if ids[key] < 0:
+		ids[key] = out.vertices.size()
+		out.vertices.append(_world(out, index, Vector2.ZERO))
+		out.depth.append(clampf((value - THRESHOLD) / (1.0 - THRESHOLD), 0.0, 1.0))
+	return ids[key]
+
+
+static func _edge_vertex(out: Dictionary, ids: PackedInt32Array, a: int, b: int, va: float, vb: float) -> int:
+	var low := mini(a, b)
+	var along_x := absi(a - b) == 1
+	var key := low * 3 + (1 if along_x else 2)
+	if ids[key] < 0:
+		var t := clampf((THRESHOLD - va) / (vb - va), 0.0, 1.0)
+		if a > b:
+			t = 1.0 - t # a posição é medida a partir do ponto menor
+		ids[key] = out.vertices.size()
+		out.vertices.append(_world(out, low, Vector2(t, 0.0) if along_x else Vector2(0.0, t)))
+		out.depth.append(0.0)
+	return ids[key]
+
+
+static func _world(out: Dictionary, index: int, offset: Vector2) -> Vector3:
+	var lo: Vector2i = out.lo
+	var nx: int = out.nx
+	return Vector3((lo.x + (index % nx + offset.x) / SUB) * Grid.CELL, LEVEL, (lo.y + (index / nx + offset.y) / SUB) * Grid.CELL)
+
+
+## Quantos trechos separados a malha tem (triângulos ligados por vértice compartilhado); testável.
+static func pieces(data: Dictionary) -> int:
+	if data.is_empty():
+		return 0
+	var parent := PackedInt32Array()
+	parent.resize(data.vertices.size())
+	for i in parent.size():
+		parent[i] = i
+	var indices: PackedInt32Array = data.indices
+	for t in range(0, indices.size(), 3):
+		_join(parent, indices[t], indices[t + 1])
+		_join(parent, indices[t], indices[t + 2])
+	var roots := {}
+	for i in indices:
+		roots[_root(parent, i)] = true
+	return roots.size()
+
+
+static func _root(parent: PackedInt32Array, i: int) -> int:
+	while parent[i] != i:
+		parent[i] = parent[parent[i]]
+		i = parent[i]
+	return i
+
+
+static func _join(parent: PackedInt32Array, a: int, b: int) -> void:
+	parent[_root(parent, a)] = _root(parent, b)
+
+
+## Desenha a água das células do motor (refeita só quando o terreno/rios mudam, junto com o chão).
+func rebuild(rivers: Dictionary) -> void:
+	if mesh_instance != null:
+		mesh_instance.free()
+		mesh_instance = null
+	var data := build(rivers)
+	if data.is_empty() or data.indices.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = data.vertices
+	var normals := PackedVector3Array()
+	normals.resize(data.vertices.size())
+	normals.fill(Vector3.UP)
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var uv := PackedVector2Array()
+	uv.resize(data.vertices.size())
+	for i in uv.size():
+		uv[i] = Vector2(data.depth[i], 0.0)
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_INDEX] = data.indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if material == null:
+		if _shader == null:
+			_shader = Shader.new()
+			_shader.code = SHADER
+		material = ShaderMaterial.new()
+		material.shader = _shader
+		material.set_shader_parameter("ice_amount", ice)
+		for key: String in COLORS:
+			material.set_shader_parameter(key, Palette.muted(COLORS[key]))
+	mesh_instance = MeshInstance3D.new()
+	mesh_instance.name = "Water"
+	mesh_instance.mesh = mesh
+	mesh_instance.material_override = material
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mesh_instance)
+
+
+## Gelo quando o motor diz chão congelado (`weather.ground == "frozen"`); sem isso, água. Só um uniforme: a malha fica.
+func apply_climate(climate: Dictionary) -> void:
+	ice = 1.0 if String(Season.weather_of(climate).get("ground", "")) == "frozen" else 0.0
+	if material != null:
+		material.set_shader_parameter("ice_amount", ice)

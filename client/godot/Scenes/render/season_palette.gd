@@ -45,6 +45,16 @@ static func ground(base: Color, climate: Dictionary, paved: bool = false, water:
 		bool(weather.get("frost", false)), not paved))
 
 
+## #450: só a parte afim de `ground` (estação e chão do tempo, sem `earthy`/`muted`): por canal, `cor * a + b`. O terreno contínuo a
+## leva ao shader como dois uniformes e aplica o teto de saturação da `Palette` lá, sobre a base já `earthy` do vértice.
+static func ground_affine(color: Color, climate: Dictionary) -> Color:
+	if climate.is_empty():
+		return color
+	var weather := weather_of(climate)
+	return Look.ground_tint(_season(color, climate), String(weather.get("ground", "dry")), float(weather.get("snow_cm", 0.0)),
+		bool(weather.get("frost", false)), true)
+
+
 static func _season(base: Color, climate: Dictionary) -> Color:
 	var dry := drought(climate)
 	match season_key(climate):
