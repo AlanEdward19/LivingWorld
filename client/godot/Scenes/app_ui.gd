@@ -63,6 +63,9 @@ static func build(app) -> void:
 	_windows(app, ui)
 	_bottom(app, ui)
 	_overlays(app, ui)
+	app.minimap.visibility_changed.connect(func(): place_list(app)) # #436: a lista desce quando o minimapa aparece
+	place_list(app)
+	hold_hover_on_open(app)
 
 
 static func _top_bar(app, ui: Control) -> void:
@@ -111,8 +114,9 @@ static func _top_bar(app, ui: Control) -> void:
 	app.weather_label.add_theme_color_override("font_color", Color("cfe3f0"))
 	app.weather_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	app.weather_label.clip_text = true # #222: o detalhe do tempo vai na dica; na barra, o que couber
-	app.weather_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	app.weather_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	app.weather_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	app.weather_label.size_flags_stretch_ratio = 4.0 # #436: disputa o espaço com a faixa de pausa do admin (4), não perde para os vãos
 	app.weather_label.visible = false
 	bar.add_child(app.weather_label)
 	var right_spacer := Control.new()
@@ -355,6 +359,37 @@ static func _side(app, ui: Control) -> void:
 	app.list_panel.offset_bottom = -272
 	app.list_panel.npc_selected.connect(func(id: int): app.select_npc(id))
 	ui.add_child(app.list_panel)
+
+
+## #436: a lista de pessoas e o minimapa moram no mesmo canto: com o minimapa aberto, a lista começa abaixo dele.
+const LEFT_TOP := 64
+const LEFT_GAP := 8
+
+
+static func place_list(app) -> void:
+	if app.list_panel == null:
+		return
+	var top: float = LEFT_TOP
+	if app.minimap != null and app.minimap.visible:
+		top = app.minimap.offset_bottom + LEFT_GAP
+	app.list_panel.offset_top = top
+
+
+## #436: a dica do mouse sai quando uma janela abre (lista, ficha, janelas de informação, popups do jogador) e só volta quando o
+## mouse se mexer: abrir uma janela não deixa a dica do prédio parada por cima dela.
+static func hold_hover_on_open(app) -> void:
+	var windows: Array = [app.list_panel, app.inspector]
+	windows.append_array(app._info_windows())
+	for window in windows:
+		if window != null:
+			window.visibility_changed.connect(func():
+				if is_instance_valid(window) and window.visible:
+					app.hold_hover())
+	if app.inspector != null: # trocar de ficha com ela já aberta também conta como abrir
+		app.inspector.inspected.connect(func(_entity: Dictionary): app.hold_hover())
+	app.modal.changed.connect(func(active: bool):
+		if active:
+			app.hold_hover())
 
 
 static func _calendar(app) -> Dictionary:

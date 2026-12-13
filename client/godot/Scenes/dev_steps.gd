@@ -890,6 +890,11 @@ static func run(app: Node, steps: Array) -> void:
 				var wh: PackedStringArray = arg.split("x")
 				DisplayServer.window_set_size(Vector2i(int(wh[0]), int(wh[1])))
 				await app.get_tree().create_timer(0.5).timeout
+			"hover": # #436: `hover:X,Y` põe o mouse ali (a dica do espectador lê o que está sob ele) e imprime se a dica está na tela
+				var hp: PackedStringArray = arg.split(",")
+				app.get_viewport().warp_mouse(Vector2(float(hp[0]), float(hp[1])))
+				await app.get_tree().create_timer(0.3).timeout
+				print("hover: dica=", app.tooltip.visible, " texto=", app.tooltip_label.text if app.tooltip.visible else "")
 			"demo":
 				_demo(app, arg)
 			"materialize":

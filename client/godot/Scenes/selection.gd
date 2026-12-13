@@ -318,7 +318,8 @@ func update_hover() -> void:
 	update_fade(hit)
 	app.hover_text = describe(hit)
 	app.world_view.hover_npc(int(hit.id) if not hit.is_empty() and hit.kind == Registry.PERSON and not app.stage.active else -1)
-	app.tooltip.visible = app.hover_text != "" and not app.list_panel.get_global_rect().has_point(mouse)
+	var hovered: Control = app.get_viewport().gui_get_hovered_control() # #436: mouse sobre qualquer painel: sem dica da cena
+	app.tooltip.visible = app.hover_text != "" and not app.list_panel.get_global_rect().has_point(mouse) and hovered == null and not app.hover_held(mouse)
 	if app.tooltip.visible:
 		app.tooltip_label.text = app.hover_text
 		app.tooltip.position = mouse + Vector2(16, 18)

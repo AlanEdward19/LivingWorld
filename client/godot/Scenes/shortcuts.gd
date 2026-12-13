@@ -13,6 +13,8 @@ static func escape(app) -> void:
 	if app.player_mode and app.player_hud.orders_open(): # #222: no modo jogador, Esc fecha as ações antes do menu
 		app.player_hud.toggle_orders()
 		return
+	if app.player_mode and app.player_hud.close_top_panel(): # #436: com metas (J), carreira ou mochila abertas, Esc fecha o painel, não abre a pausa
+		return
 	if app.player_mode and app.conversation.is_open:
 		app.conversation.end_conversation()
 		return

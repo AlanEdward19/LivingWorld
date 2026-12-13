@@ -364,9 +364,19 @@ func _on_weather(weather: Dictionary) -> void:
 	weather_label.visible = text != ""
 	weather_label.text = text
 	weather_label.tooltip_text = WeatherLook.tooltip(weather)
+	weather_label.custom_minimum_size.x = weather_min_width(weather_label, weather) # #436: o estado do céu nunca corta no meio da palavra
 	var alert := bool(weather.get("storm", false)) or bool(weather.get("heat_wave", false)) or bool(weather.get("cold_wave", false)) \
 		or bool(weather.get("drought", false))
 	weather_label.add_theme_color_override("font_color", Color("ffb070") if alert else Color("cfe3f0"))
+
+
+## #436: a barra do topo encurta o tempo com reticências, mas o estado do céu ("sem chuva", "chuva forte") sempre cabe inteiro.
+static func weather_min_width(label: Label, weather: Dictionary) -> float:
+	if weather.is_empty():
+		return 0.0
+	var font: Font = label.get_theme_font("font")
+	var size := label.get_theme_font_size("font_size")
+	return ceilf(font.get_string_size(WeatherLook.state_text(weather) + " · …", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
 
 
 func _exit_tree() -> void:
@@ -640,6 +650,27 @@ func describe_hit(meta: Dictionary) -> String:
 
 func nearest_npc(screen_position: Vector2, max_distance: float = 32.0) -> int:
 	return selection.nearest_npc(screen_position, max_distance)
+
+
+## #436: abriu uma janela: a dica sai e fica fora até o mouse andar (HOVER_HOLD_PX) do ponto onde estava.
+const HOVER_HOLD_PX := 4.0
+var _hover_hold := Vector2.INF
+
+
+func hold_hover() -> void:
+	if tooltip != null:
+		tooltip.visible = false
+	_hover_hold = get_viewport().get_mouse_position() if is_inside_tree() else Vector2.ZERO
+
+
+## A dica segue presa (true) enquanto o mouse não sair do ponto em que a janela abriu; ao sair, solta de vez.
+func hover_held(mouse: Vector2) -> bool:
+	if _hover_hold == Vector2.INF:
+		return false
+	if mouse.distance_to(_hover_hold) <= HOVER_HOLD_PX:
+		return true
+	_hover_hold = Vector2.INF
+	return false
 
 
 func _update_hover() -> void:
