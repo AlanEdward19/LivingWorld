@@ -10,7 +10,7 @@ signal speed_chosen(speed: int) ## #260: o jogador pediu pausa (0), 1×, 2× ou 
 
 const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("e0a43a")], ["thirst", "Sede", Color("4aa3df")],
 	["sleep", "Sono", Color("9b7fd1")]]
-const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure: roda)   Clique ir até/interagir   R golpe\nI mochila   J metas   O carreira   B comprar   C câmera   Q ombro   V paredes   0–5 tempo   + − zoom   F1 ajuda   Esc menu" ## #227: duas linhas (cabe em 1280)
+const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure: roda)   Clique ir até/interagir   R golpe\nI mochila   J metas   O carreira   B comprar   C câmera   Q ombro   V paredes   %s tempo   + − zoom   F1 ajuda   Esc menu" ## #227: duas linhas (cabe em 1280)
 const GoalsPanel := preload("res://Scenes/goals_panel.gd")
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, desempenho, contas e vagas (tecla O)
 const NeedIcon := preload("res://Scenes/need_icon.gd")
@@ -96,6 +96,29 @@ static func pause_text(wheel: bool) -> String:
 	return "⏸ Tempo pausado (%s)" % ("menu aberto" if wheel else "janela aberta")
 
 
+## #436: a faixa de pausa mora em PAUSE_BAND_TOP, mas desce para baixo de qualquer janela aberta que a cobriria (o guia, as metas):
+## nada dela vaza por trás do título de uma janela.
+const PAUSE_BAND_TOP := 104.0
+const PAUSE_BAND_GAP := 8.0
+
+
+func place_pause_band() -> void:
+	if pause_band == null or not is_instance_valid(pause_band):
+		return
+	var band_size := pause_band.get_combined_minimum_size()
+	var view_w := get_viewport_rect().size.x if is_inside_tree() else size.x
+	var left := (view_w - band_size.x) / 2.0
+	var top := PAUSE_BAND_TOP
+	for _pass in 2: # uma janela empurra a faixa para baixo de outra: duas passadas bastam para as que existem
+		for popup in [guide, goals, career_panel, inventory]:
+			if popup == null or not popup.visible:
+				continue
+			if popup.get_global_rect().intersects(Rect2(left, top, band_size.x, band_size.y)):
+				top = popup.get_global_rect().end.y + PAUSE_BAND_GAP
+	pause_band.offset_top = top
+	pause_band.offset_bottom = top + band_size.y
+
+
 func set_switch(name: String) -> void:
 	switch_label.visible = name != ""
 	switch_label.text = "G — passar a ser %s" % name
@@ -114,6 +137,7 @@ var blocked := false: ## #240: popup aberto: a dica do E some (volta ao fechar, 
 		if pause_band != null: # #268: o mundo está pausado enquanto houver popup (hold do motor)
 			pause_band.visible = value
 			pause_label.text = pause_text(menu_panel != null and menu_panel.visible)
+			place_pause_band()
 		prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked
 var _engine_action := ""
 var _doing := "" ## #246: a ação do corpo (uso, interação) como a barra a diz; vence o "Parado" do motor no cartão
@@ -354,6 +378,9 @@ func _init() -> void:
 	inventory_box.add_theme_constant_override("separation", 4)
 	inventory.add_child(inventory_box)
 	set_inventory(null, null, Callable())
+	for popup in [guide, goals, career_panel, inventory]: # #436: a faixa de pausa foge da janela que abriu ou cresceu
+		popup.visibility_changed.connect(func(): place_pause_band.call_deferred())
+		popup.resized.connect(func(): place_pause_band.call_deferred())
 
 
 func _turn_button(text: String, action: Callable) -> Button:
@@ -379,9 +406,21 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 
 
 ## #227: a dica de teclas em duas linhas (a de combate vai ao fim da primeira): cada uma cabe em 1280 px.
-static func hint_text() -> String:
-	var lines := HINTS.split("\n")
+## #436: as teclas do tempo seguem a lista de velocidades do motor ("0–5" com cinco velocidades; sem lista, a de antes).
+static func hint_text(speed_count: int = -1) -> String:
+	var count := DEFAULT_SPEEDS.size() if speed_count < 0 else maxi(speed_count, 1)
+	var lines := (HINTS % ("0–%d" % count)).split("\n")
 	return lines[0] + COMBAT_HINTS + "\n" + lines[1]
+
+
+## #436: a linha das velocidades da ajuda F1, montada da lista que o motor declara (`speeds` do tempo do jogador):
+## "0 pausa · 1: 1× · 2: 3× · 3: 10× · 4: 60× · 5: 300×". Nada fixo no cliente.
+static func speed_keys_text(view: Dictionary) -> String:
+	var parts: Array[String] = ["0 pausa"]
+	var list: Array = speeds_of(view)
+	for i in mini(list.size(), 9):
+		parts.append("%d: %s" % [i + 1, speed_text(int(list[i]))])
+	return " · ".join(parts)
 
 
 static func _label(size: int, color: Color) -> Label:
@@ -823,6 +862,8 @@ func _build_speed_buttons(list: Array) -> void:
 	speed_buttons.clear()
 	speed_values = [0]
 	speed_values.append_array(list)
+	if hints != null:
+		hints.text = hint_text(list.size())
 	speed_box.offset_left = -(16 + 44 * speed_values.size())
 	for i in speed_values.size():
 		var value := int(speed_values[i])
