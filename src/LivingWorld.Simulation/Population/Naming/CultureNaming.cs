@@ -5,6 +5,9 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Population.Naming;
 
+/// <summary>#225: o sexo de que um nome soa, a terminação que decidiu e se ela é da própria cultura (senão, de alguma do mundo).</summary>
+public sealed record GivenNameReading(Sex Sex, string Ending, bool OwnCulture);
+
 /// <summary>De quem o filho herda o nome de família (AD-178).</summary>
 public enum Lineage
 {
@@ -96,6 +99,26 @@ public sealed record CultureNaming(
         int count = rng.NextDouble() < 0.55 ? 1 : 2;
         var endings = sex == Sex.Female ? FemaleEndings : MaleEndings;
         return Join(Stem(count, rng), endings[Index(rng, endings.Count)]);
+    }
+
+    /// <summary>#225: de que sexo um nome próprio soa nesta cultura, pela terminação mais longa que casa (as de mulher e as de
+    /// homem da cultura; sem veredito, as de todas as culturas do mundo). Só leitura, para o criador avisar sem bloquear; nulo
+    /// quando nenhuma terminação casa.</summary>
+    public GivenNameReading? ReadGivenName(string givenName)
+    {
+        string name = (givenName ?? "").Trim().ToLowerInvariant();
+        return Longest(name, FemaleEndings, MaleEndings, ownCulture: true) ?? Longest(name, FemalePool, MalePool, ownCulture: false);
+    }
+
+    private static GivenNameReading? Longest(string name, IReadOnlyList<string> female, IReadOnlyList<string> male, bool ownCulture)
+    {
+        GivenNameReading? best = null;
+        foreach (var (endings, sex) in new[] { (female, Sex.Female), (male, Sex.Male) })
+            foreach (string ending in endings)
+                if (ending.Length > 0 && name.Length > ending.Length && name.EndsWith(ending, StringComparison.Ordinal)
+                    && (best is null || ending.Length > best.Ending.Length))
+                    best = new GivenNameReading(sex, ending, ownCulture);
+        return best;
     }
 
     /// <summary>Nome de família novo: duas sílabas da cultura e um sufixo de família (pode ser vazio). Uma palavra só.</summary>

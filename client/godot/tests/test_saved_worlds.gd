@@ -105,6 +105,8 @@ func test_current_world_cannot_be_deleted_and_others_show_their_year() -> void:
 	check("ano 2" in first and "1 pessoa" in first and "mundo inicial" in first, "ano do servidor, singular e origem: " + first)
 	eq(Kit.find_button(menu.rows.get_child(1), "Apagar").disabled, true, "o mundo aberto não se apaga")
 	eq(Kit.find_button(menu.rows.get_child(0), "Apagar").disabled, false, "os outros sim")
+	check("Jogue outro mundo antes" in second, "#225: o porquê do Apagar cinza à vista no cartão, sem passar o mouse: " + second)
+	check(not ("Jogue outro mundo antes" in first), "só no aberto: " + first)
 	check(transport.count_calls("GET /world/") == 0, "nada é adivinhado pelo mundo aberto ou pelo calendário")
 	eq(Menu.when_played("2026-10-15T20:00:00Z", Time.get_unix_time_from_datetime_string("2026-10-18T10:00:00")), "jogado há 2 dias", "quando foi jogado")
 	menu.free()

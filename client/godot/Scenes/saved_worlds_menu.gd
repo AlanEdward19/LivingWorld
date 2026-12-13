@@ -22,6 +22,7 @@ var rename_dialog: ConfirmationDialog
 var rename_edit: LineEdit
 var rename_error: Label
 var pending_rename := ""
+var loaded_id := "" ## o mundo que "Jogar" acabou de abrir (o menu lembra que o jogador entrou nele)
 var _back_button: Button
 
 
@@ -96,16 +97,31 @@ func _card(world: Dictionary, is_current: bool) -> void:
 	var remove := Kit.button("Apagar", row, func(): request_delete(String(world.worldId), display_name(world)))
 	if is_current:
 		remove.disabled = true
-		remove.tooltip_text = "Este mundo está aberto agora. Abra outro antes de apagar este."
+		remove.tooltip_text = OPEN_CANT_DELETE
+		var why := Kit.text(OPEN_CANT_DELETE, info, 14, Kit.GOLD) # #225: o motivo à vista, não só ao passar o mouse
+		why.name = "why_not_delete"
 
 
-## O mundo que a API cria sozinha no primeiro uso não tem nome: aparece como "Mundo inicial" (#433); um sem nome e sem origem
-## automática (criado por fora do jogo) continua "Mundo sem nome".
+const OPEN_CANT_DELETE := "Apagar: este mundo está aberto agora. Jogue outro mundo antes (ou crie um novo) e volte aqui para apagar este."
+
+
+## #225: o servidor dá nome a todo mundo que nasce sem (a cidade e o dia). Um servidor antigo ainda manda vazio: o da API aparece
+## como "Mundo inicial" (#433) e o de fora do jogo como "Mundo de <lugar> · <dia>", nunca "Mundo sem nome".
 static func display_name(world: Dictionary) -> String:
 	var name := String(world.get("name", "")).strip_edges()
 	if name != "":
 		return name
-	return "Mundo inicial" if String(world.get("origin", "")) == "automatic" else "Mundo sem nome"
+	if String(world.get("origin", "")) == "automatic":
+		return "Mundo inicial"
+	var place := String(world.get("periodName", "")).strip_edges()
+	var iso := String(world.get("lastSavedAtUtc", ""))
+	var day := "%s/%s/%s" % [iso.substr(8, 2), iso.substr(5, 2), iso.substr(0, 4)] if iso.length() >= 10 else ""
+	var parts: PackedStringArray = []
+	if place != "":
+		parts.append("Mundo de %s" % place)
+	if day != "":
+		parts.append(day)
+	return " · ".join(parts) if not parts.is_empty() else "Mundo salvo"
 
 
 func describe(world: Dictionary, is_current: bool) -> String:
@@ -149,6 +165,7 @@ func load_world(id: String) -> void:
 	var response: Dictionary = await api.load_saved_world(id, start_running)
 	busy = false
 	if response.ok:
+		loaded_id = id
 		loaded.emit()
 	else:
 		message.text = "Não deu para abrir este mundo. Atualize a lista e tente de novo."

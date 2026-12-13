@@ -6,6 +6,7 @@
     "cultureId": "number",
     "health": "number",
     "household": "number",
+    "lifeStage": "string",
     "look": {
       "build": "number",
       "eyeTone": "number",
@@ -19,6 +20,11 @@
     },
     "money": "number",
     "name": "string",
+    "nameReads": {
+      "ending": "string",
+      "ownCulture": "boolean",
+      "sex": "string"
+    },
     "outfitName": "string",
     "personality": {
       "agreeableness": "number",

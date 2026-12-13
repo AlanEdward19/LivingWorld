@@ -44,6 +44,7 @@ func test_options_apply_and_are_remembered() -> void:
 	screen.vsync_check.button_pressed = false
 	eq(GameSettings.load_from(PATH).vsync, false, "vsync guardado")
 	eq(screen.language_pick.get_item_text(0), "Português (Brasil)", "só português por ora")
+	check(screen.language_note.visible and "só existe em português" in screen.language_note.text, "#225: o motivo do Idioma cinza à vista: " + screen.language_note.text)
 	var closed := [false]
 	screen.closed.connect(func(): closed[0] = true)
 	var esc := InputEventAction.new()
