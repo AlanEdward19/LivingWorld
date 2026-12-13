@@ -117,13 +117,14 @@ public static class FurnitureWear
         Tell(world, rules, owner, nowMs, "broke", item, item.RepairCost);
     }
 
-    /// <summary>O conserto da peça quebrada pelo uso chegou e foi pago (<see cref="FoodSpoilage"/>, o mesmo caminho da geladeira): o desgaste volta ao do dado (<c>repair.to</c>) e a casa é avisada.</summary>
-    internal static void Fixed(WorldState world, Household household, HouseFood house, BrokenStorage b, long nowMs)
+    /// <summary>O conserto da peça quebrada pelo uso chegou e foi pago (<see cref="FoodSpoilage"/>, o mesmo caminho da geladeira): o desgaste volta ao do dado (<c>repair.to</c>) e a casa é avisada.
+    /// #427: <paramref name="text"/> e <paramref name="coins"/>: o aviso de quem consertou (o morador que sabe, o ofício chamado) e o que a casa pagou.</summary>
+    internal static void Fixed(WorldState world, Household household, HouseFood house, BrokenStorage b, long nowMs, string? text = null, long? coins = null)
     {
         if (RulesOf(world) is not { } rules || rules.Item(b.Object) is not { } item || b.Piece is not { } piece || household.Dwelling is not { } dwelling) return;
         if (house.Wear is { } list && IndexOf(list, dwelling.Value, piece) is >= 0 and var at) list[at].Hours = Math.Min(list[at].Hours, item.RepairTo * item.LifeHours);
         world.FoodChanged();
-        Tell(world, rules, household, nowMs, "fixed", item, b.Cost);
+        Tell(world, rules, household, nowMs, "fixed", item, coins ?? b.Cost, text);
     }
 
     /// <summary>De hora em hora, por casa (no passo da conta da casa, <see cref="FoodSpoilage.Hourly"/>): a noite na cama (cada morador que dorme nela agora soma uma hora à melhor cama da casa, a mesma
@@ -192,13 +193,13 @@ public static class FurnitureWear
         return views;
     }
 
-    private static void Tell(WorldState world, WearRules rules, Household household, long nowMs, string kind, WearItem item, long coins)
+    private static void Tell(WorldState world, WearRules rules, Household household, long nowMs, string kind, WearItem item, long coins, string? ready = null)
     {
-        if (rules.Texts?.GetValueOrDefault(kind) is not { } text || CareerWork.CatalogOf(world) is not { } careers) return;
+        if ((ready ?? rules.Texts?.GetValueOrDefault(kind)) is not { } text || CareerWork.CatalogOf(world) is not { } careers) return;
         var who = household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().FirstOrDefault(n => n.IsAlive);
         if (who is null) return;
         world.CareersLedger().Notify(nowMs, who.Id.Value, household.Id.Value, "wear-" + kind,
-            text.Replace("{who}", who.Name).Replace("{item}", item.Name).Replace("{coins}", coins.ToString(System.Globalization.CultureInfo.InvariantCulture)), coins, null, careers.Rules.NoticeKeep);
+            ready ?? text.Replace("{who}", who.Name).Replace("{item}", item.Name).Replace("{coins}", coins.ToString(System.Globalization.CultureInfo.InvariantCulture)), coins, null, careers.Rules.NoticeKeep);
         world.CareersChanged();
     }
 }

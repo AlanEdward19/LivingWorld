@@ -1,0 +1,35 @@
+using System.Text.Json.Serialization;
+
+namespace LivingWorld.Domain.Objects;
+
+/// <summary>#427: quem sabe consertar uma peça quebrada da casa (<c>Repair.items</c>): a habilidade (<c>Skill</c>, id do cenário) e o mínimo dela (<c>MinSkill</c>) para tentar, o preço da peça
+/// (<c>Part</c>, a parte do conserto que vai à loja que a vende; o resto é a mão de obra) e o tempo de trabalho na peça (<c>WorkMin</c>). Vale para os móveis gastos (<c>Wear</c>) e para a geladeira e o
+/// freezer (<c>Spoilage.storage</c>): a mesma lista de conserto da casa. <c>Name</c>: o texto dos avisos ("a geladeira"); sem ele, o da parte que gasta (<c>Wear</c>) ou o do objeto.</summary>
+public sealed record RepairItem(string Object, int Skill, double MinSkill, long Part, int WorkMin, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
+
+/// <summary>#427: a chance de o conserto não dar certo pela habilidade: <c>AtMin</c> com a habilidade no mínimo da peça, caindo em linha até <c>AtMax</c> com 100.</summary>
+public sealed record RepairFail(double AtMin, double AtMax);
+
+/// <summary>#427 (AD-332): o bloco <c>Repair</c> do catálogo: quem conserta é uma pessoa. O morador com a habilidade compra só a peça e conserta (no horário <c>Hours</c> [de, até), com folga <c>SlackMin</c>
+/// antes do próximo compromisso); sem ele, o ofício que atende chamados (<c>CareerDef.Calls</c>) vai à casa no horário dele e recebe a mão de obra. <c>Use</c>: o uso de consertar (pose, efeito no
+/// corpo; o lugar é o do primeiro uso da peça), oculto do menu. <c>PracticePerHour</c>: o que a hora de conserto treina da habilidade. Textos: <c>self</c>, <c>pro</c>, <c>failed</c>, <c>called</c>
+/// (<c>{who}</c>, <c>{item}</c>, <c>{coins}</c>, <c>{part}</c>, <c>{labor}</c>).</summary>
+public sealed record RepairRules(ObjectUseDef Use, IReadOnlyList<RepairItem> Items, RepairFail Fail, int FromHour, int ToHour, int SlackMin = 30, double PracticePerHour = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null)
+{
+    /// <summary>Quem sabe consertar o objeto <paramref name="obj"/>, ou nulo (a peça só tem o conserto pelo prazo, o caminho de antes).</summary>
+    public RepairItem? Item(string obj)
+    {
+        for (int i = 0; i < Items.Count; i++)
+            if (Items[i].Object == obj) return Items[i];
+        return null;
+    }
+
+    /// <summary>A chance de falhar de quem tem <paramref name="skill"/> pontos na peça <paramref name="item"/>.</summary>
+    public double FailChance(RepairItem item, double skill)
+    {
+        double span = Math.Max(1, 100 - item.MinSkill);
+        double t = Math.Clamp((skill - item.MinSkill) / span, 0, 1);
+        return Fail.AtMin + (Fail.AtMax - Fail.AtMin) * t;
+    }
+}
