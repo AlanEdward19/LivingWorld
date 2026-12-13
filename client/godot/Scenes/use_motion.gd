@@ -47,6 +47,8 @@ const MOTIONS := {
 	"watch": {"base": STAND, "recline": 0.07},
 	"read": {"base": STAND, "recline": -0.05},
 	"switch": {"base": STAND, "recline": -0.22},
+	"tidy": {"base": STAND, "recline": -0.5, "crouch": 0.04}, # #297: arrumar a cama, debruçado sobre o colchão
+	"water": {"base": STAND, "recline": -0.12}, # #297: regar a planta com o regador
 	"fallen": {"base": LIE, "floor": true, "out": true}, # #320: desmaiado no chão onde estava (não é dormir: sem cama, sem "z", largado)
 	"kneel": {"base": KNEEL, "recline": -0.8}, # #320: ajoelhado ao lado de quem caiu, inclinado sobre ele
 	"dress": {"base": STAND, "recline": -0.04}, # #316: trocando de roupa diante do guarda-roupa
@@ -240,6 +242,17 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 1, RETCH_KNEE, rig_on, w)
 			a._head.rotation.x = 0.15 + 0.25 * heave
 			a._body.rotation.x += 0.1 * heave
+		"tidy": # #297: arrumar a cama: debruçado sobre o colchão, as duas mãos esticam o lençol de um lado para o outro e alisam
+			var sweep := sin(t * 1.8)
+			_hand(a, 0, _at(a, -0.14 + sweep * 0.07, 0.6, 0.32), rig_on, w)
+			_hand(a, 1, _at(a, 0.14 + sweep * 0.07, 0.6 + maxf(0.0, cos(t * 1.8)) * 0.02, 0.3), rig_on, w)
+			a._head.rotation.x = 0.4
+			a._head.rotation.y = sweep * 0.2
+		"water": # #297: regar a planta: a direita segura o regador inclinado sobre o vaso, balançando devagar; a esquerda na cintura
+			var pour := 0.5 + 0.5 * sin(t * 1.3)
+			_hand(a, 1, _at(a, 0.08, 0.84 - 0.05 * pour, 0.28 + 0.03 * pour), rig_on, w)
+			_hand(a, 0, Vector3(-0.2, 0.52, 0.04), rig_on, w)
+			a._head.rotation.x = 0.35
 		"backache": # #323: em pé, a barriga à frente e o tronco para trás, as duas mãos na lombar; o corpo balança devagar de um pé para o outro
 			var sway := sin(t * 1.1)
 			_hand(a, 0, Vector3(-BACK_HAND.x, BACK_HAND.y, BACK_HAND.z), rig_on, w)

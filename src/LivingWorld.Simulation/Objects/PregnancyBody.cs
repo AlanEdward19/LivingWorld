@@ -146,6 +146,10 @@ public static class PregnancyBody
     public static bool Spared(WorldState world, Npc npc, long ms) =>
         RulesOf(world) is { Partner: { } partner } && Week(world, npc, ms) is { } week && (week >= partner.ChoresFromWeek || BodySymptoms.Refusing(world, npc, "hunger", ms) is not null);
 
+    /// <summary>A gestante poupada com o marido em casa: a roupa que vai faltar fica para ele (ela só a lava com ele fora). Fora da gravidez, ou sem o marido em casa, não.</summary>
+    public static bool LeavesToPartner(WorldState world, Npc npc, long ms) =>
+        npc.Spouse is { } sid && world.FindNpc(sid) is { IsAlive: true } mate && mate.Household == npc.Household && Spared(world, npc, ms) && CriticalNeeds.AtHomeNow(world, mate);
+
     /// <summary>A gestante desta casa por quem <paramref name="npc"/> cozinha agora: a esposa grávida no mesmo prédio, com fome abaixo do dado e sem o enjoo que recusa a comida. Nulo se não há.</summary>
     public static Npc? CooksFor(WorldState world, Npc npc, long ms)
     {

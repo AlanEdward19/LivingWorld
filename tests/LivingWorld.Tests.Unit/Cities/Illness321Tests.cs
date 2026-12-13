@@ -243,9 +243,13 @@ public class Illness321Tests
         Assert.Equal(0, o.Absences);
         Assert.Equal(0, o.Fired);
         var tally = run.World.Illness?.Tally ?? new SortedDictionary<string, long>();
-        long cases = tally.Where(t => t.Key.Contains('|')).Sum(t => t.Value);
+        long Cases(Func<string, bool> via) => tally.Where(t => t.Key.IndexOf('|') is var bar and >= 0 && via(t.Key[(bar + 1)..])).Sum(t => t.Value);
+        long spontaneous = Cases(v => v == "ambient"), caught = Cases(v => v != "ambient");
         int people = run.World.Npcs.Count(n => n.IsAlive && n.ExtraNeeds is not null);
-        Assert.True(cases <= people / 2, $"{cases} casos em 14 dias para {people} pessoas: doença espontânea demais");
+        // #297: o limite da doença espontânea conta só o que veio do ambiente; o contágio (o vizinho que visitou quem estava resfriado, com sintoma leve abaixo de avoidVisitAbove) tem limite próprio:
+        // cada caso do ambiente passa a no máximo dois em duas semanas e nunca à metade da vila. Uma epidemia (um resfriado que pega em todos) continua reprovando. Antes os dois somavam no mesmo limite.
+        Assert.True(spontaneous <= people / 2, $"{spontaneous} casos do ambiente em 14 dias para {people} pessoas: doença espontânea demais");
+        Assert.True(caught <= Math.Min(2 * spontaneous, people / 2), $"{caught} contágios de {spontaneous} casos do ambiente em 14 dias para {people} pessoas: contágio demais");
         Assert.DoesNotContain(tally.Keys, k => k.StartsWith("pneumonia", StringComparison.Ordinal) || k.StartsWith("flu", StringComparison.Ordinal));
     }
 

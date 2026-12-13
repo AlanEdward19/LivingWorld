@@ -36,6 +36,17 @@ public static class SocialOuting
             ? seen.AloneSinceMs + rules.AloneGiveUpMin * 60_000L : null;
     }
 
+    /// <summary>#297 (AD-327): a célula é o destino da saída de folga ou da ida atrás de companhia que a trouxe (o intento <c>Socialize</c> guarda "x,y" na saída): o passeio curto (#242) que para
+    /// numa célula qualquer também é sair para ver gente, e quem chega lá e não vê ninguém não fica o bloco inteiro parado (Dona Lúcia, 155 min ao lado do largo na semente 277). Só com o catálogo
+    /// <c>Social</c> (o sandbox, onde foi medido); a vila de código (#398) fica como estava até a sua medida (#441).</summary>
+    private static bool WentOutTo(Npc npc, CellCoord here)
+    {
+        if (npc.CurrentIntent != LivingWorld.Domain.Behavior.ActionType.Socialize || npc.IntentTarget is not { } t) return false;
+        int comma = t.IndexOf(',');
+        return comma > 0 && int.TryParse(t.AsSpan(0, comma), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int x) && x == here.X
+            && int.TryParse(t.AsSpan(comma + 1), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int y) && y == here.Y;
+    }
+
     /// <summary>#398: a célula é a casa de alguém vivo de quem a pessoa gosta (afeto acima de zero), o mesmo conhecido que a ida atrás de companhia e a folga procuram.</summary>
     private static bool KnownHome(WorldState world, Npc npc, CellCoord cell)
     {
@@ -58,7 +69,7 @@ public static class SocialOuting
         if (RulesOf(world) is not { } rules) return false;
         var here = npc.CurrentLocation;
         bool atPlace = npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work
-            && !(npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here) && IsGatheringPlace(world, npc, here, marketIndex);
+            && !(npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here) && (IsGatheringPlace(world, npc, here, marketIndex) || world.ObjectCatalog?.Social is not null && WentOutTo(npc, here));
         var list = world.Careers?.OutingsSeen;
         bool changed = false;
         if (list is not null)

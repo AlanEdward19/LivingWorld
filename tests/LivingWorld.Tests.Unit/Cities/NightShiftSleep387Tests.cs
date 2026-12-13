@@ -76,7 +76,8 @@ public class NightShiftSleep387Tests
 
     /// <summary>O achado, por construção: o vigia chega em casa da primeira volta do turno da noite e, nesse passo, as necessidades dele são postas no mesmo ponto (o sono a 55, o resto
     /// satisfeito): as horas até deitar dependem só da regra, não do sono com que a agenda da semente o trouxe. O sono fica abaixo da linha da cama com a noite perdida (line + missedNightPts = 56)
-    /// sem contar o cônjuge: a 65 a medida dependia de a esposa estar dormindo nessa hora (+spousePts), o que a agenda da semente decide (#289 a deixou acordada às 06:10).</summary>
+    /// sem contar o cônjuge: a 65 a medida dependia de a esposa estar dormindo nessa hora (+spousePts), o que a agenda da semente decide (#289 a deixou acordada às 06:10). O acordar do dia também é posto
+    /// (16 h antes de chegar): se o cochilo antes do turno valia ou não como o acordar do dia era a agenda que decidia, e com 24 h de pé (`awakePts` cheio) o controle deitava em 2,4 h (#297/#427).</summary>
     private static double AwakeAfterArrival(Action<JsonObject> edit)
     {
         var run = Couple(body: false, 7, 280, edit);
@@ -99,6 +100,10 @@ public class NightShiftSleep387Tests
         foreach (var id in new[] { "hunger", "thirst", "social" }) marcos.SetBuiltinNeedAtMs(id, 90, arrived);
         marcos.SetBuiltinNeedAtMs("sleep", 55, arrived);
         foreach (var id in new[] { "bladder", "hygiene", "fun" }) if (HomeLife.Value(world, marcos, id, arrived) is { } v) HomeLife.Add(world, marcos, id, 90 - v, arrived);
+        var rhythm = world.Careers!.RhythmFor(marcos.Id.Value); // o acordar do dia (o livro) às 14 h da véspera, depois do sono da manhã de quem trabalha à noite: as horas de pé (`awakePts`) não vêm da agenda
+        rhythm.Asleep = false;
+        rhythm.PendingWokeMs = 0;
+        rhythm.WokeMs = arrived - 16 * WorldMillis.PerHour;
         while (marcos.CurrentAction != ActionType.Sleep && world.CurrentDate.TotalMilliseconds < arrived + 10 * WorldMillis.PerHour) run.Host.Cycle(run.Service);
         return (world.CurrentDate.TotalMilliseconds - arrived) / (double)WorldMillis.PerHour;
     }

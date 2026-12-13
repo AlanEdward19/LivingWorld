@@ -29,7 +29,8 @@ public static class CareerWork
         world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }) // no turno ou na viagem da candidatura
         || world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null // #321: na loja ou no médico
         || npc.Wardrobe is { Trip.Out: true } // #316: na loja de roupa
-        || LivingWorld.Simulation.Objects.Groceries.IsAway(world, npc); // #298: no mercado
+        || LivingWorld.Simulation.Objects.Groceries.IsAway(world, npc) // #298: no mercado
+        || world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.IsAway(world, npc); // #297: caminhando pelo bairro ou olhando a loja
 
     /// <summary>#298 (cliente): a ida fora do mapa que não é o turno, para o HUD do corpo ausente: o tipo (<c>market</c>, <c>doctor</c>, <c>remedy</c>, <c>clothes</c>), a volta e o lugar
     /// (o nome do posto). Nula fora de casa por outra razão (o turno, a candidatura) ou em casa. Só lê o mundo.</summary>
@@ -39,6 +40,8 @@ public static class CareerWork
         if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is { } errand)
             return (errand.Kind, errand.BackMs, errand.Kind == LivingWorld.Simulation.Objects.Illness.ErrandDoctor ? LivingWorld.Simulation.Objects.Illness.DoctorOf(world)?.Name : null);
         if (npc.Wardrobe is { Trip: { Out: true } clothes }) return ("clothes", clothes.BackMs, null);
+        if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.Of(world, npc) is { Stage: "away" } outing) // #297: a caminhada (walk) ou a loja olhada (shop)
+            return (outing.Place, outing.BackMs, outing.Store > 0 && world.FindWorkplace(new WorkplaceId(outing.Store)) is { } shop ? CatalogOf(world)?.PlaceOf(shop.LocationType.Id)?.Name : null);
         return null;
     }
 
@@ -118,6 +121,18 @@ public static class CareerWork
     }
 
     public static bool IsWorkday(WorldState world, CareerCatalog catalog, CareerLevel level, long day) => level.Days.Contains(world.Calendar.WeekdayOf(day)); // AD-293: o dia da semana é do calendário
+
+    /// <summary>#416: quando a pessoa volta para casa do turno: a volta marcada, o fim do turno no posto, ou (a caminho do posto, ou ainda em casa) o fim do turno de hoje ou do próximo pelo cargo; 0 sem turno.</summary>
+    internal static long BackHomeMs(WorldState world, CareerJob job, long nowMs)
+    {
+        if (job.ReturnMs > 0) return job.ReturnMs;
+        if (job.WorkEndMs > 0) return job.WorkEndMs;
+        if (CatalogOf(world) is not { } catalog || Resolve(catalog, job) is not { } r) return 0;
+        long from = job.DepartMs > 0 ? job.DepartMs : NextShift(world, catalog, job, nowMs) is { } next ? next.Start : 0; // ainda em casa: o turno que vem
+        if (from <= 0) return 0;
+        var (_, end) = Shift(world, r.Level, DayOf(world, from));
+        return end > nowMs ? end : 0;
+    }
 
     private static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
         catalog.Find(job.Career) is { } def ? (def, def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)]) : null;

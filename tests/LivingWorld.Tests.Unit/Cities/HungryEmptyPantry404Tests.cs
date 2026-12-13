@@ -46,7 +46,7 @@ public class HungryEmptyPantry404Tests
     public void With_the_pantry_empty_the_lone_merchant_buys_food_before_what_can_wait_and_does_not_starve_nor_faint()
     {
         var now = Measure(null);
-        // #380 (soma de sementes, como Layers361 e #297): com a ida custando o caminho real (#353) a semana da semente 263 muda e, sem o dado, a fome fica 3 h a 0 nela
+        // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) a semana da semente 263 muda e, sem o dado, a fome fica 3 h a 0 nela
         // (264 e 265: 0 h, 266: 5 h); o controle se mede nas sementes 263 a 266 juntas, com o mesmo limite de 6 h a 0
         var before = new[] { 263UL, 264UL, 265UL, 266UL }.Select(seed => Measure(NoHungryBelow, seed)).ToList();
         string table = $"com hungryBelow {now}; sem {string.Join(" / ", before)}";
