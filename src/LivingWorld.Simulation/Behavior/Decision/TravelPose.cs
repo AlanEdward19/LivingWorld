@@ -75,13 +75,25 @@ public static class TravelPose
             cache.Steps.Clear(); // índice novo (mundo reaberto): as poses são postas de novo
             cache.Index = index;
         }
+        if (!fine)
+        {
+            // #353: de hora em hora, só a ida de horas (a perna gravada na saída); quem chegou ou mudou de ação sai da lista
+            index.StopTrackingTravellers();
+            var legs = index.HourlyLegs;
+            for (int i = legs.Count - 1; i >= 0; i--)
+            {
+                var npc = legs[i];
+                if (!npc.IsAlive || npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is null) legs.RemoveAt(i);
+            }
+            foreach (var npc in legs) Place(world, index, cache, npc, now);
+            index.PrunePoses();
+            return;
+        }
         MarketIndex? markets = null;
         foreach (var npc in index.Travellers()) // AD-197l: só quem viaja, sem varrer os vivos
         {
             if (npc.TravelLegTo is null)
             {
-                // #353: de hora em hora só a ida de mais de uma hora tem perna (gravada na saída); a de uma hora, sem perna, chega na próxima hora cheia
-                if (!fine) continue;
                 // AD-197i: quem já viajava quando o mundo passou ao passo fino (saiu de hora em hora, sem perna) ganha a perna agora,
                 // do estado canônico deste instante (destino e caminho em ms desde a saída); gravada, vale também depois de reabrir.
                 // Sem destino fora daqui (ou andando por poder): perna parada no lugar, para não refazer a conta a cada tick
@@ -89,18 +101,23 @@ public static class TravelPose
                 var leg = BehaviorDecisionSystem.TravelLegFresh(world, npc, markets) ?? (npc.CurrentLocation, npc.ActionStartedAtMs);
                 npc.SetTravelLeg(leg.To, leg.EndMs);
             }
-            var to = npc.TravelLegTo!.Value;
-            long startMs = npc.ActionStartedAtMs, endMs = npc.TravelLegEndMs;
-            long id = npc.Id.Value;
-            // AD-197l: antes do próximo instante de troca a célula é a mesma: nada a refazer
-            if (cache.Steps.TryGetValue(id, out var step) && now < step.NextMs && step.StartMs == startMs && step.EndMs == endMs
-                && step.From == npc.CurrentLocation && step.To == to)
-                continue;
-            var (cell, next) = Step(world, npc, to, endMs, now);
-            index.SetPose(npc, cell);
-            cache.Steps[id] = new WorldState.PoseStep(startMs, npc.CurrentLocation, to, endMs, next);
+            Place(world, index, cache, npc, now);
         }
         index.PrunePoses();
+    }
+
+    /// <summary>A pose de agora do viajante com perna (AD-197l: antes do próximo instante de troca a célula é a mesma: nada a refazer).</summary>
+    private static void Place(WorldState world, AliveNpcIndex index, WorldState.PosePathCache cache, Npc npc, long now)
+    {
+        var to = npc.TravelLegTo!.Value;
+        long startMs = npc.ActionStartedAtMs, endMs = npc.TravelLegEndMs;
+        long id = npc.Id.Value;
+        if (cache.Steps.TryGetValue(id, out var step) && now < step.NextMs && step.StartMs == startMs && step.EndMs == endMs
+            && step.From == npc.CurrentLocation && step.To == to)
+            return;
+        var (cell, next) = Step(world, npc, to, endMs, now);
+        index.SetPose(npc, cell);
+        cache.Steps[id] = new WorldState.PoseStep(startMs, npc.CurrentLocation, to, endMs, next);
     }
 
     /// <summary>A célula de agora (a mesma de <see cref="Along"/>) e o primeiro instante em que ela muda.</summary>

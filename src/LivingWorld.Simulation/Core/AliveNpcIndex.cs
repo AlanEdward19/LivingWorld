@@ -24,6 +24,23 @@ public sealed class AliveNpcIndex
     private readonly SortedDictionary<long, Npc> _travellers = new();
     private bool _tracking;
 
+    // #353: de hora em hora, só quem saiu numa ida de mais de uma hora (a perna gravada na saída) tem pose: uma lista curta, na ordem das
+    // saídas, sem ligar o aviso de todo viajante (o nó por saída e chegada da lista em ordem de id custava alocação no mundo grande)
+    private readonly List<Npc> _hourlyLegs = [];
+
+    /// <summary>#353: quem saiu de hora em hora numa ida de horas (com perna) e ainda pode estar no caminho. A pose passa por aqui.</summary>
+    public List<Npc> HourlyLegs => _hourlyLegs;
+
+    /// <summary>#353: há ida de horas a acompanhar de hora em hora.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasHourlyLegs => _hourlyLegs.Count > 0;
+
+    /// <summary>#353: a saída de hora em hora gravou a perna de uma ida de horas.</summary>
+    public void NoteHourlyLeg(Npc npc)
+    {
+        if (!_hourlyLegs.Contains(npc)) _hourlyLegs.Add(npc);
+    }
+
     // #281 (17d): quem está dentro de cada prédio (a posição de quem dorme, trabalha ou entra), em ordem de id. Ligado na primeira
     // pergunta (#290): só o ruído pergunta, e o mundo grande sem ruído não paga o nó por entrada e saída do prédio. Ligado, é mantido
     // pelo aviso do NPC; ao carregar o índice é refeito e a primeira pergunta o liga de novo do estado.
@@ -56,7 +73,11 @@ public sealed class AliveNpcIndex
     {
         _alive = alive;
         foreach (var npc in alive)
+        {
             Track(npc);
+            // #353: o mundo reaberto no meio de uma ida de horas (a perna é canônica) segue com a pose no caminho
+            if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel && npc.TravelLegTo is not null) _hourlyLegs.Add(npc);
+        }
     }
 
     public IReadOnlyList<Npc> Alive => _alive;

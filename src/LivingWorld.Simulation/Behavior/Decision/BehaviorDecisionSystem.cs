@@ -463,18 +463,24 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             else
             {
                 var arrival = TravelArrival(world, npc, marketIndex);
-                NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, arrival?.Tick, stage);
-                // #353: a ida de hora em hora que não ocupa a hora (segundos de caminho) chega agora: a pessoa é decidida de novo neste tick, já no destino;
-                // a que ocupa horas grava a perna, e a pose de cada hora fica no caminho
+                // #353: a ida de hora em hora que não ocupa a hora (segundos de caminho) chega agora: a pessoa é decidida de novo neste tick, já no destino,
+                // e o despertar sai dessa decisão (agendar aqui seria conta jogada fora); a que ocupa horas grava a perna, e a pose de cada hora fica no caminho
                 if (departing && arrival?.Tick == now && ArrivesThisHour(npc)) _arrivedNow.Add(npc);
-                else if (departing) SetHourlyLeg(npc, arrival, now);
+                else
+                {
+                    NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, arrival?.Tick, stage);
+                    if (departing) SetHourlyLeg(world, npc, arrival, now);
+                }
             }
         }
     }
 
-    /// <summary>#353: conta a ida instantânea da pessoa neste tick; falso passado o teto (<see cref="SameHourTrips"/>).</summary>
+    /// <summary>#353: conta a ida instantânea da pessoa neste tick; falso passado o teto (<see cref="SameHourTrips"/>) e na ida sem motivo
+    /// (a solidão crítica que a utilidade manda "viajar" sem destino, #406): essa chega no próximo despertar, como antes, em vez de ir e
+    /// voltar entre casa e posto várias vezes no mesmo tick (decisões a mais sem nada mudar no mundo).</summary>
     private bool ArrivesThisHour(Npc npc)
     {
+        if (npc.TravelPurpose is null) return false;
         int trips = _sameHour.GetValueOrDefault(npc.Id.Value);
         if (trips >= SameHourTrips) return false;
         _sameHour[npc.Id.Value] = trips + 1;

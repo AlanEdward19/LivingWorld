@@ -39,9 +39,11 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>#353: de hora em hora, a saída que ocupa mais de uma hora grava a perna (destino e a hora cheia da chegada): a pose das horas do
     /// meio sai dela (<see cref="TravelPose.Refresh"/>), no caminho e não na origem. A ida que chega no mesmo tick ou na hora seguinte não
     /// tem hora do meio: sem perna.</summary>
-    internal static void SetHourlyLeg(Npc npc, (CellCoord To, long Tick)? arrival, long now)
+    internal static void SetHourlyLeg(WorldState world, Npc npc, (CellCoord To, long Tick)? arrival, long now)
     {
-        if (arrival is { } a && a.Tick - now >= 2) npc.SetTravelLeg(a.To, LivingWorld.Domain.Shared.WorldMillis.FromHours(a.Tick));
+        if (arrival is not { } a || a.Tick - now < 2) return;
+        npc.SetTravelLeg(a.To, LivingWorld.Domain.Shared.WorldMillis.FromHours(a.Tick));
+        world.AliveNpcIndex.NoteHourlyLeg(npc);
     }
 
     /// <summary>#353: as horas que a ida ocupa no passo em curso: de hora em hora, as cheias mais perto do caminho real com a sobra das
@@ -484,7 +486,7 @@ public sealed partial class BehaviorDecisionSystem
         else
         {
             var arrival = TravelArrival(world, npc, index);
-            SetHourlyLeg(npc, arrival, now); // #353: a ida de horas aparece no caminho
+            SetHourlyLeg(world, npc, arrival, now); // #353: a ida de horas aparece no caminho
             NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, world.NeedsRules, world.ActionCatalog, now, arrival?.Tick, stage);
         }
     }
