@@ -75,6 +75,7 @@ public class SmallRealisms289Tests
         var wishes = WishObjects(world);
         var goalBuy = HomePlan.Of(world)!.Goals!.Items.ToDictionary(g => g.Id, g => g.Buy);
         var saved = new Dictionary<long, string>();
+        var nightShift = new Dictionary<long, bool>();
         while (world.CurrentDate.TotalMilliseconds < stop)
         {
             run.Host.Cycle(run.Service);
@@ -88,7 +89,7 @@ public class SmallRealisms289Tests
                 if (t.Use != "meal") continue;
                 dishesBefore += pendingDishes.Count(d => d.Building == t.Building && now - d.At <= 30 * 60_000L); // a louça lavada entre o fogão e a mesa, com a mesa a meia hora
                 pendingDishes.RemoveAll(d => d.Building == t.Building);
-                if (now % DayMs >= 20 * WorldMillis.PerHour && lastMeal.TryGetValue(n.Id.Value, out var prev) && now - prev < 4 * WorldMillis.PerHour) second++; // a segunda janta
+                if (LateInOwnDay(world, n, now, nightShift) && lastMeal.TryGetValue(n.Id.Value, out var prev) && now - prev < 4 * WorldMillis.PerHour) second++; // a segunda janta
                 lastMeal[n.Id.Value] = now;
             }
 
@@ -125,6 +126,17 @@ public class SmallRealisms289Tests
         }
 
         return new Seen(early, visits.Count, quick, purchases, second, dishesBefore, idleNoWhy, idle);
+    }
+
+    /// <summary>A janta é a refeição do fim do dia da própria pessoa. Quem trabalha de dia (ou não trabalha): depois das 20:00 do relógio, como sempre. Quem tem
+    /// o turno começando de noite (17:00 às 04:00): 13 h depois de acordar (as 20:00 de quem levanta às 07:00). Sem isso o café e o almoço de quem trabalha à
+    /// noite (16:45 e 20:40, a 4 h um do outro) contavam como "segunda janta". O turno é o primeiro visto da pessoa na corrida.</summary>
+    private static bool LateInOwnDay(WorldState world, LivingWorld.Domain.Population.Npc n, long now, Dictionary<long, bool> nightShift)
+    {
+        if (!nightShift.TryGetValue(n.Id.Value, out bool night))
+            nightShift[n.Id.Value] = night = HomePlan.NextCommitment(world, n, now) is { } shift && shift.Start % DayMs is var at
+                && (at >= 17 * WorldMillis.PerHour || at < 4 * WorldMillis.PerHour);
+        return night ? now - Rhythm.AnchorMs(world, n, now) >= 13 * WorldMillis.PerHour : now % DayMs >= 20 * WorldMillis.PerHour;
     }
 
     /// <summary>Os objetos que o plano só compra por desejo sem falta sentida (nenhuma meta que os compra tem necessidade, humor ou momento no <c>when</c>).</summary>

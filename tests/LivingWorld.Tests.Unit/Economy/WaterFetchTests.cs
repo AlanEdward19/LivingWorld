@@ -409,6 +409,32 @@ public sealed class WaterFetchTests
         Assert.True(world.InventionTally.WaterAidGiven > 0);
     }
 
+    /// <summary>#414 (achado na vila de 100 anos, seed 10): o adulto cujo desenvolvimento não deixa viajar sozinho (o marco que regrediu na infância), viúvo e só, com a casa sem
+    /// água: a ida à fonte virava "à toa" a cada hora (o marco a barra) e ele morria de sede a duas células da fonte. Agora não sai (como a criança) e o vizinho com água sobrando
+    /// acode; quem viaja segue indo por conta própria.</summary>
+    [Fact]
+    public void An_adult_who_cannot_travel_alone_and_lives_alone_gets_water_from_the_neighbour()
+    {
+        var (world, _) = NewWorld();
+        Assert.True(world.OntogenyRules.Enabled);
+        var (home, free, other, _) = Scene(world);
+        var elsewhere = world.Households.First(h => h.Id != home.Id && !h.IsEmpty && !h.IsHomeless && h.City == home.City);
+        foreach (var m in home.Members.ToList())
+            if (m != free.Id) { home.RemoveMember(m); elsewhere.AddMember(m); world.FindNpc(m)!.JoinHousehold(elsewhere.Id); }
+        Drain(world, home);
+        elsewhere.Deposit(Water(world), 500);
+        free.SetThirst(5, Now(world));
+        Assert.True(WaterFetch.WantsToFetch(world, free, Now(world))); // quem viaja vai à fonte
+        WaterFetch.Forget(world, free.Id.Value);
+
+        free.SetDevelopment(new LivingWorld.Domain.Ontogeny.DevelopmentState(0.4, 1.0, 1.0, 1.0, 1.0, 1.0, GrossMotorCeiling: 0.4));
+        Assert.False(world.OntogenyRules.IsEligible(free.Development, ActionType.Travel));
+        Assert.False(WaterFetch.WantsToFetch(world, free, Now(world))); // antes: marcava a ida que o marco desfazia
+        Assert.False(WaterFetch.ThirstyWithoutWater(world, free, Now(world)));
+        Assert.True(WaterFetch.NeighbourWatersChild(world, free, Now(world))); // antes: só para a criança
+        Assert.True(home.Stock.GetValueOrDefault(Water(world)) > 0);
+    }
+
     private sealed class DeathSink : IWorldEventSink
     {
         public int Dehydrated;

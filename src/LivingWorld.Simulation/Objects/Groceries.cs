@@ -129,7 +129,7 @@ public static class Groceries
     /// <summary>Quem ninguém conduz, em casa e acordado, adulto, vê a lista da casa e, com alguma ida devida e ninguém da casa no mercado, sai para ela (a grande; sem tempo para ela, a rápida, se
     /// também devida). Com fome e comida em casa, come antes. Quem está de cama pela doença (ou não tem como ir) e vê a casa quase sem comida pede a entrega do mercado (<c>delivery</c>).
     /// Verdadeiro se saiu ou pediu.</summary>
-    public static bool Shop(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    public static bool Shop(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false)
     {
         if (Of(world) is not { } g || npc.ControllerId is not null || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return false;
@@ -152,7 +152,7 @@ public static class Groceries
                 if (option == g.TopUp && run == g.Big && days >= g.TopUp.BelowDays && !FreshRunDue(world, g, household, house, nowMs)) break; // a rápida não era devida
                 long list = ListOf(world, g, option, household, house, nowMs);
                 if (list <= 0 || WaitsForIncome(world, g, npc, household, store, list, price, nowMs)) continue;
-                if (ShopTrip.Plan(world, npc, store, g.WalkMin, option.StayMin, g.SlackMin, nowMs, hungry: hungry, noMeal: empty) is not { } plan) continue;
+                if (ShopTrip.Plan(world, npc, store, g.WalkMin, option.StayMin, g.SlackMin, nowMs, hungry: hungry, noMeal: empty, woke: woke) is not { } plan) continue;
                 Begin(world, ctx, npc, house, store, option == g.Big, option.FreshOnly, 0, plan, delivery: false, nowMs);
                 return true;
             }
@@ -172,9 +172,10 @@ public static class Groceries
 
     /// <summary>#404: a casa de quem ninguém conduz não tem o que comer (com o dado <c>hungryBelow</c>): a ida ao mercado (ou a entrega) vem antes do cuidado que pode esperar (o banho, a roupa, a TV).
     /// No mundo de passo de uma hora cada despertar achava um cuidado desses e a compra, no fim da fila, nunca chegava: a despensa vazia por dois dias, a fome a 0 e os desmaios. Verdadeiro se saiu.</summary>
-    public static bool ShopsFirst(WorldState world, TickContext ctx, Npc npc, long nowMs) =>
+    /// <param name="woke">O sono acabou neste despertar (a ação ainda é a cama, mas a pessoa já levantou descansada).</param>
+    public static bool ShopsFirst(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false) =>
         Of(world) is { HungryBelow: > 0 } g && npc.ControllerId is null && npc.Household is { } hid && world.FindHousehold(hid) is { } household
-        && DaysOf(world, g, household, nowMs) < 0.25 && Shop(world, ctx, npc, nowMs) && CareerWork.IsAway(world, npc);
+        && DaysOf(world, g, household, nowMs) < 0.25 && Shop(world, ctx, npc, nowMs, woke) && CareerWork.IsAway(world, npc);
 
     /// <summary>#404: alguém da casa está num uso que gasta comida (cozinhando, comendo): a refeição da casa está de fato a caminho, mesmo com a despensa já sem nada.</summary>
     private static bool MealUnderWay(WorldState world, Household household)

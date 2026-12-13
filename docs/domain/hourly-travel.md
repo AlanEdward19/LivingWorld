@@ -48,13 +48,24 @@ O que sobra "em viagem" é quase todo a solidão crítica sem destino (#406), qu
 (os turnos do dia sobem 1221 → 1365 na cidade-media 2) e a turma chega junta (pico 3×3 de 7,6 → 11,9); a fração de despertares sem
 efeito cai de 11 % para 6,8 % (`scale-sensor.json`, regravada).
 
-**Custo** (`compare-simulation-cost.sh`, 1000 NPCs): o tempo que era viagem sem decisão virou atividade no destino; os despertares
-sobem 9 % (261 600 → 285 651 em 720 ticks), a alocação por despertar cai (48,7 → 47,5 B) e a por tick sobe 2,4 % (63 306 → 64 828 B).
-A sobra (pular a fronteira da rotina sem efeito de quem está à toa, a cópia do `SkillSet`) está em #413.
-**Vila de 100 anos** (20 seeds, `demography-report.sh`, antes → depois): população final 192,4 → 188,0 (mín. 101 → 140), e0 32,0 → 31,3,
-TFR 6,96 → 7,06, horas de trabalho por dia 6,38 → 7,26, fome crítica 9,07 → 7,41 h/pessoa-ano; 3 mortes de sede e 1 de fome de
-adulto em casa (antes 0) estão em #414.
+**Custo** (`compare-simulation-cost.sh`, 1000 NPCs): o tempo que era viagem sem decisão virou atividade no destino (despertares
++9 %). A cópia do `SkillSet` a cada ganho (enumerador encaixotado, #413) saiu: alocação por tick 63 574 → 63 549 B
+(−0,04 %). A CPU por NPC-tick sobe 11,8 % (1,708 → 1,909 µs, as três rodadas no mesmo sentido), acima do limite de +3 %: pendente.
+**Vila de 100 anos** (20 seeds, `demography-report.sh`, antes → depois): população final 192,4 → 188,0 (mín. 101 → 135), e0 32,0 → 31,0,
+TFR 6,96 → 6,91, horas de trabalho por dia 6,38 → 7,20, fome crítica 9,07 → 7,30 h/pessoa-ano; 0 mortes de sede ou fome.
+
+## Quem não viaja sozinho (#414)
+As 4 mortes de sede/fome de adulto em casa da primeira medida eram um viúvo que mora só e cujo corpo não passa na ontogenia de
+`Travel` (motor grosso < 0,6): a ida d'água virava `Idle` e, por ser adulto, o vizinho não a trazia. `WaterFetch.GoesForWater` pede
+as duas coisas (crescido e capaz de viajar); quem não pode é servido como a criança (`NeighbourWatersChild`).
+
+## Quem acorda com a despensa vazia (#404)
+Quem acabou de dormir passa pela compra ao acordar (`Groceries.ShopsFirst(..., woke)` → `ShopTrip.Plan(woke)`): antes, a decisão de
+quem saía da cama não via o mercado e o adulto que dormiu a tarde de despensa vazia acordava às 21 h e esperava o mercado fechar.
 
 ## Testes
 `HourlyTravel353Tests` (lama com um arredondamento, a sobra cobra o tempo real, o turno começa na hora da saída, a pose da ida de
-horas no caminho), `WeatherTests` (a lama alonga o caminho real), `FinePoseTests` (de hora em hora, pose só da ida de horas).
+horas no caminho), `WeatherTests` (a lama alonga o caminho real), `FinePoseTests` (de hora em hora, pose só da ida de horas),
+`WaterFetchTests` (o adulto que não viaja sozinho recebe água do vizinho). Controles com margem robusta: `SleepFirst396` mede as
+horas acordado exausto (sono < 12), `HungryEmptyPantry404` as horas de fome crítica (< 18), `SmallRealisms289` conta a "segunda
+janta" no dia da pessoa (turno da noite: 13 h depois de acordar; os demais seguem depois das 20 h).

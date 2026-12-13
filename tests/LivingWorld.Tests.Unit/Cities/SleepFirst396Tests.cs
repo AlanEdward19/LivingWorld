@@ -18,10 +18,10 @@ public class SleepFirst396Tests
         root["NeedCritical"] = critical;
     }
 
-    internal sealed record Night(int SleepHours, int LongestAwake, bool Fired, bool LateNotice, bool CutNotice);
+    internal sealed record Night(int SleepHours, int LongestAwake, bool Fired, bool LateNotice, bool CutNotice, int ExhaustedAwake);
 
-    /// <summary>O mundo do Careers263 (a conta de água que não se paga, seed 263, de hora em hora, 5 dias): as horas em que o Seu Joaquim dorme, a maior vigília seguida, se foi demitido e se os avisos da
-    /// conta estão no livro no fim.</summary>
+    /// <summary>O mundo do Careers263 (a conta de água que não se paga, seed 263, de hora em hora, 5 dias): as horas em que o Seu Joaquim dorme, a maior vigília seguida, se foi demitido, se os avisos da
+    /// conta estão no livro no fim e as horas acordado com o sono abaixo do crítico (<c>NeedCritical.below.sleep</c>, 12).</summary>
     internal static Night Measure(Action<JsonObject>? edit = null)
     {
         var root = SandboxFixtures.WithoutNeighbors(SandboxFixtures.Parse());
@@ -34,18 +34,22 @@ public class SleepFirst396Tests
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
         var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
-        int slept = 0, awake = 0, longest = 0;
+        int slept = 0, awake = 0, longest = 0, exhausted = 0;
         bool fired = false;
         for (int h = 0; h < 24 * 5; h++)
         {
             clock.Tick(world);
             if (joaquim.CurrentAction == ActionType.Sleep) { slept++; awake = 0; }
-            else longest = Math.Max(longest, ++awake);
+            else
+            {
+                longest = Math.Max(longest, ++awake);
+                if (LivingWorld.Simulation.Objects.HomeLife.Value(world, joaquim, "sleep", world.CurrentDate.TotalMilliseconds) < 12) exhausted++;
+            }
             fired |= world.Careers!.Notices.Any(n => n.Npc == joaquim.Id.Value && n.Kind == "fired");
         }
 
         var notices = world.Careers!.Notices;
-        return new Night(slept, longest, fired, notices.Any(n => n.Kind == "bill-late"), notices.Any(n => n.Kind == "bill-cut"));
+        return new Night(slept, longest, fired, notices.Any(n => n.Kind == "bill-late"), notices.Any(n => n.Kind == "bill-cut"), exhausted);
     }
 
     [Fact]
@@ -54,8 +58,11 @@ public class SleepFirst396Tests
         var now = Measure();
         var before = Measure(NoSleepFirst);
         string table = $"com sleepFirst {now}; sem {before}";
-        Assert.True(now.SleepHours >= 4 * 6 && now.LongestAwake <= 24 && !now.Fired, table); // dorme toda noite (27 h em 5 dias), nenhum dia inteiro acordado, segue no emprego
-        Assert.True(before.LongestAwake > 24 && before.SleepHours < now.SleepHours / 2, table); // o achado: sem a regra, 40 h seguidas acordado (10 h de sono); antes de AD-322 (#403) as faltas o demitiam (7 h)
+        Assert.True(now.SleepHours >= 4 * 6 && now.LongestAwake <= 24 && now.ExhaustedAwake <= 2 && !now.Fired, table); // dorme toda noite (31 h em 5 dias), nenhum dia inteiro acordado, quase nunca exausto de pé, segue no emprego
+        // o achado: sem a regra, mais de um dia seguido acordado e mais de um dia inteiro de pé exausto (51 h e 35 h). Antes de #353 o controle perdia o sono já no 2º dia (10 h de sono em 5 dias);
+        // sem a ida fantasma de uma hora, as três primeiras noites dele são as mesmas da regra e a lavagem da meia-noite só começa no 4º dia (20 h de sono, todas antes dela): por isso a
+        // medida é a vigília e a exaustão, não o total de sono. Antes de AD-322 (#403) as faltas o demitiam.
+        Assert.True(before.LongestAwake > 24 && before.ExhaustedAwake >= 24, table);
         // os avisos da conta no livro no fim do mesmo mundo: o Careers263Tests
     }
 }
