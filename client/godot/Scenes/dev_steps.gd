@@ -1073,9 +1073,12 @@ static func run(app: Node, steps: Array) -> void:
 				app.world_view._rebuild_npcs()
 				var frames := 0
 				var elapsed := 0.0
+				var worst := 0.0
 				while elapsed < 4.0:
 					await app.get_tree().process_frame
-					elapsed += app.get_process_delta_time()
+					var dt: float = app.get_process_delta_time()
+					elapsed += dt
+					worst = maxf(worst, dt)
 					frames += 1
 					if frames % 30 == 0:
 						for i in count:
@@ -1084,7 +1087,7 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
-				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0
