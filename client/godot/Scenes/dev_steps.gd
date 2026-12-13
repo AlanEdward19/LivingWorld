@@ -717,6 +717,15 @@ static func run(app: Node, steps: Array) -> void:
 			"where": # #252: onde está o corpo conduzido (id, nome, posição fina, prédio e andar do motor, câmera)
 				print("where: chão=", app.player_frame._ground, " npc=", app.player_hud.npc_id, " ", app.player_hud.npc_name, " fine=", app.player_hud.fine, " prédio=", app.player_hud.building_id,
 					" andar=", app.player_hud.floor_level, " câmera=", app.rig.target, " seguindo=", app.rig.following)
+			"wallcover": # #453: na casa em foco, quanto da tela a parede opaca cobre (raios do frustum) e se ela tapa o peito ou os pés do corpo conduzido
+				var house = app.stage.interior_view
+				var own = app.world_view.npc_nodes.get(app.player_hud.npc_id)
+				var cam: Camera3D = app.rig.camera
+				var size: Vector2 = app.get_viewport().get_visible_rect().size
+				var cover: float = house.opaque_cover(cam.global_transform, cam.fov, size.x / maxf(size.y, 1.0))
+				var hidden := "-" if own == null else "peito=%s pés=%s" % [house.opaque_between(cam.global_position, own.global_position + Vector3(0, house.wall_height() * 0.55, 0)),
+					house.opaque_between(cam.global_position, own.global_position + Vector3(0, 0.1, 0))]
+				print("wallcover: %d%% da tela com parede opaca, tapado: %s, braço=%s giro=%s" % [roundi(cover * 100.0), hidden, snappedf(app.rig.arm, 0.01), snappedf(rad_to_deg(app.rig.get("_swing") if app.rig.get("_swing") != null else 0.0), 0.1)])
 			"rooms": # #268: os cômodos do andar como a câmera de dentro os enxerga (caixas em células) e a caixa da casa; `rooms:cam` imprime também o enquadramento do olho
 				var iv = app.stage.interior_view
 				var cell_size: float = preload("res://Scenes/grid.gd").CELL
@@ -1536,7 +1545,7 @@ static func run(app: Node, steps: Array) -> void:
 						var delta_cells := goal - here
 						if delta_cells.length() < 0.3:
 							break
-						app.rig.yaw = atan2(-delta_cells.x, -delta_cells.y)
+						app.rig.yaw = atan2(-delta_cells.x, -delta_cells.y) - app.rig.swing() # #453: W segue a câmera com o giro para o lado aberto
 						app.rig.view_yaw = app.rig.yaw
 					await app.get_tree().create_timer(0.1).timeout
 					walked += 0.1
