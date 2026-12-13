@@ -58,10 +58,11 @@ public class NoNapBeforeShift399Tests
     [InlineData(5UL)]
     public void Day_workers_do_not_lie_down_by_day_with_the_shift_less_than_a_sleep_cycle_away(ulong seed)
     {
+        static void Plan(JsonObject root) => SandboxFixtures.WithoutPastimes297(root); // #297: a agenda em que o controle foi achado (as saídas e os passatempos novos mudam quando o barulho acorda quem dorme)
         Assert.Equal(0, BedsBeforeShift(Couple(body: false, 7, seed), 7));
         // #289: o que acordava o Rafael às 06:00 era a campainha da visita de madrugada, que o costume novo tirou (AD-320); a regra e o controle se medem também no mundo de antes, onde o barulho vem
-        Assert.Equal(0, BedsBeforeShift(Couple(body: false, 7, seed, SmallRealisms289Tests.Before), 7));
-        Assert.True(BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoCycle(root); }), 7) >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
+        Assert.Equal(0, BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); Plan(root); }), 7));
+        Assert.True(BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoCycle(root); Plan(root); }), 7) >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
     }
 
     /// <summary>O achado, por construção: de manhã, em casa e de pé, com o turno a menos de 2,5 h, o Rafael acaba de ser acordado pelo barulho (<c>InterruptedMs</c>) com o sono a 60: se ele deita

@@ -28,7 +28,7 @@ public class LightSwitch322Tests
     /// passo do laço (5 min): se ela já está de novo num uso e se a luz da casa ficou acesa.</summary>
     private static (bool Busy, bool LightOn) AfterTheSegment(Action<JsonObject>? edit = null)
     {
-        var run = Couple(body: false, 18, Seed, edit);
+        var run = Couple(body: false, 18, Seed, root => { edit?.Invoke(root); SandboxFixtures.WithoutPastimes297(root); }); // #297: a noite em que a Marina vê TV no escuro (sem os passatempos novos entre os programas)
         var world = run.World;
         long stop = world.CurrentDate.TotalMilliseconds + 3 * DayMs;
         while (true)

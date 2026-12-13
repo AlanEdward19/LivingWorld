@@ -13,7 +13,8 @@ em casa, à toa, sem turno nas próximas `leaveSlackMin`, sem a cama pedindo, a 
   cláusula `stock`), `garden` (cuidar das plantas, só com planta em casa).
 - **Saídas** (`kind: outing`, bloco `outing`): `walk` (caminhar pelo bairro, fora do mapa), `window-shop`
   (olhar a loja de móveis, fora do mapa, só se abre na chegada) e `square` (o largo, **no mapa**).
-- Todos `oncePerDay`: quem trabalha tem pouco tempo livre e não vira atleta.
+- Todos `oncePerDay` e `afterSession` (esperam o fim do programa da TV, como a louça: ninguém larga o filme no meio
+  para arrumar a casa): quem trabalha tem pouco tempo livre e não vira atleta.
 
 ## O gosto (`taste`): caráter, aspiração e prática
 
@@ -51,11 +52,11 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
 
 | | controle | agora |
 |---|---|---|
-| tipos de passatempo além de sofá/TV por adulto | 0–3 | 5–8 |
-| Dona Lúcia: TV + sofá (h/dia) | 11,7–12,4 | 8,4–9,0 |
-| Dona Lúcia: à toa (h/dia) | 0,6–0,7 | 0,8–1,0 |
-| saídas por vontade (h/dia, Lúcia) | 0 | 0,8–1,7 |
-| saídas de quem trabalha (h/dia) | 0 | 0,1–1,3 |
+| tipos de passatempo além de sofá/TV por adulto | 0–3 | 3–8 |
+| Dona Lúcia: TV + sofá (h/dia) | 12,1–12,2 | 10,6 |
+| Dona Lúcia: à toa (h/dia) | 0,6–0,7 | 0,8–0,9 |
+| saídas por vontade (h/dia, Lúcia) | 0 | 0,5–0,8 |
+| saídas de quem trabalha (h/dia) | 0 | 0,1–0,7 |
 
 O à toa da aposentada já estava abaixo de 2 h antes desta entrega (a #295 e a #357 o tiraram); o que faltava era
 variedade e sair de casa.
