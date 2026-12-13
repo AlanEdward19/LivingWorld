@@ -292,9 +292,9 @@ public static class HomePlan
             }
         }
 
-        if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && nowMs < next.Leave)
+        if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && nowMs < StillHomeUntil(world, npc, next, nowMs))
             foreach (var (need, margin) in look.Ordered)
-                if (ProjectedLine(world, npc, need, margin, next, nowMs) is { } line)
+                if ((nowMs < next.Leave || CriticalNeeds.RulesOf(world)?.Interrupt?.Away?.ContainsKey(need) == true) && ProjectedLine(world, npc, need, margin, next, nowMs) is { } line) // #415: atrasada, só o vaso (interrupt.away)
                     (list ??= []).Add(new Pressure(need, line, null));
 
         if (list is null) return NoPressure;
@@ -382,6 +382,11 @@ public static class HomePlan
                     if (g.Need == need) net += g.Amount;
         return net;
     }
+
+    /// <summary>#415 (AD-327): até quando a antecipação do turno vale: a hora de sair; passada ela, enquanto a pessoa ainda está em casa, até o começo do turno: o que falta atender antes de sair pela
+    /// porta (quem se atrasou no banho ainda passa no vaso): a necessidade projetada não caduca no relógio, só quando ela sai.</summary>
+    private static long StillHomeUntil(WorldState world, Npc npc, (long Start, long Leave) next, long nowMs) =>
+        nowMs < next.Leave || !world.FineTime || !CriticalNeeds.AtHomeNow(world, npc) ? next.Leave : next.Start; // no passo de uma hora não há o instante da porta: a saída é da carreira, na hora cheia
 
     /// <summary>"Vou ficar N horas fora: chego à volta com pelo menos a margem?": o nível de hoje abaixo do qual a resposta é não (<c>margem − o que o turno muda</c>), de 0 a 100; nulo se a necessidade não existe para a pessoa.</summary>
     private static double? ProjectedLine(WorldState world, Npc npc, string need, double margin, (long Start, long Leave) next, long nowMs) =>

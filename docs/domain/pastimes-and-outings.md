@@ -48,6 +48,14 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
 - Estado canônico: `CareerLedger.Outings` (fora do hash enquanto vazio); a ida ao largo que não sai de casa em
   30 min se desfaz.
 
+## Solidão e o que a entrega expôs (AD-327)
+
+- O escuro pesa na visita pela hora e pela distância (`visits.custom.duskHours`/`nearM`): a visita perto, de
+  quem está só (`lonely`), vai de 1 no pôr do sol ao `darkFactor` (`DuskVisit297Tests`, `LonelyCompany357Tests`).
+- #415: no passo fino, a bexiga antecipada do turno vale até a pessoa sair pela porta (`Playtest15Tests`, 278).
+- #416: pijama ao deitar de fato, cochilo de roupa; o último pijama de quem é do turno da noite fica fora
+  da lavagem (`BedClothes384Tests`).
+
 ## Medida (`Pastimes297Tests`, 14 dias, sementes 275/11/280, controle `WithoutPastimes297`)
 
 | | controle | agora |

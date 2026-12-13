@@ -122,6 +122,18 @@ public static class CareerWork
 
     public static bool IsWorkday(WorldState world, CareerCatalog catalog, CareerLevel level, long day) => level.Days.Contains(world.Calendar.WeekdayOf(day)); // AD-293: o dia da semana é do calendário
 
+    /// <summary>#416: quando a pessoa volta para casa do turno: a volta marcada, o fim do turno no posto, ou (a caminho do posto, ou ainda em casa) o fim do turno de hoje ou do próximo pelo cargo; 0 sem turno.</summary>
+    internal static long BackHomeMs(WorldState world, CareerJob job, long nowMs)
+    {
+        if (job.ReturnMs > 0) return job.ReturnMs;
+        if (job.WorkEndMs > 0) return job.WorkEndMs;
+        if (CatalogOf(world) is not { } catalog || Resolve(catalog, job) is not { } r) return 0;
+        long from = job.DepartMs > 0 ? job.DepartMs : NextShift(world, catalog, job, nowMs) is { } next ? next.Start : 0; // ainda em casa: o turno que vem
+        if (from <= 0) return 0;
+        var (_, end) = Shift(world, r.Level, DayOf(world, from));
+        return end > nowMs ? end : 0;
+    }
+
     private static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
         catalog.Find(job.Career) is { } def ? (def, def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)]) : null;
 

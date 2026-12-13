@@ -69,8 +69,9 @@ public sealed record VisitRules(
 
 /// <summary>#281: o costume de visita como pressão suave (nunca portão): no escuro a vontade de ir vale <c>DarkFactor</c> (0 a 1) do que valeria de dia, e quem está com sono (o sono abaixo da linha de deitar) não sai. Quem quer, de verdade, ainda vai: o fator só multiplica a chance.
 /// #289 (AD-320): <c>AwakeMin</c> — ninguém toca a campainha de quem acabou de levantar, nem sai de casa para visitar logo ao acordar: quem visita e quem recebe precisam estar de pé há pelo menos isto
-/// (o acordar do ritmo, <c>Rhythm.AnchorMs</c>). 0 desliga.</summary>
-public sealed record VisitCustom(double DarkFactor, int AwakeMin = 0);
+/// (o acordar do ritmo, <c>Rhythm.AnchorMs</c>). 0 desliga. #297 (AD-327) <c>DuskHours</c>/<c>NearM</c>: o escuro pesa pela hora e pela distância, não anula a visita curta do começo da noite de quem está só e
+/// sentindo falta de gente (a visita do plano, <c>lonely</c>): até <c>NearM</c> metros, o fator vai de 1 no pôr do sol a <c>DarkFactor</c> em <c>DuskHours</c> horas; longe ou mais tarde, <c>DarkFactor</c>. 0 desliga.</summary>
+public sealed record VisitCustom(double DarkFactor, int AwakeMin = 0, double DuskHours = 0, double NearM = 0);
 
 /// <summary>#277: o vizinho com intenção persistente. Quem tocou e não foi atendido (ou foi recusado por um motivo passageiro) não "some": guarda a intenção e o porquê, tenta de novo <c>AfterMin</c> minutos depois (a cada
 /// vez que ninguém atende), no máximo <c>MaxTries</c> vezes no dia e sem passar de <c>UntilHour</c>; vencido o prazo desiste, lembrando o motivo por <c>MemoryHours</c> (o par não se visita de novo antes disso).</summary>

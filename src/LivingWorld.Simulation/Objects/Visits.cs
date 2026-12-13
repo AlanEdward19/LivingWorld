@@ -86,6 +86,17 @@ public static class Visits
     /// <summary>Quem ninguém conduz, à toa em casa, com a necessidade de companhia abaixo do limite do dado, sem sono pedindo cama, humor bom e sem ter visto o vizinho há <c>cooldownHours</c>, sorteia pela chance <c>want</c>
     /// de ir à casa do vizinho mais convidativo (o de maior chance) que tem alguém em casa. Só no passo fino (a caminhada é em ms). Verdadeiro se saiu. #357 (AD-307): <paramref name="planned"/> (só em casa, sem
     /// companhia, abaixo do <c>lonely.below</c> do plano: <see cref="HomePlan.Lonely"/>) dispensa o sorteio da vontade, que só escolhe a casa; o costume do escuro segue valendo.</summary>
+    /// <summary>#297 (AD-327): o peso do escuro na visita: <c>darkFactor</c>; para a visita de quem está só (<paramref name="lonely"/>) a um vizinho a até <c>nearM</c> metros, no começo da noite, vai de 1 no pôr do sol
+    /// a <c>darkFactor</c> em <c>duskHours</c> (o escuro pesa pela hora e pela distância). Jogador e NPC pela mesma conta.</summary>
+    internal static double DarkFactorOf(WorldState world, VisitCustom custom, bool lonely, double distanceM, long nowMs)
+    {
+        if (!lonely || custom.DuskHours <= 0 || distanceM > custom.NearM || world.Weather is not { Day: >= 0 } ledger) return custom.DarkFactor;
+        double hour = nowMs / (double)WorldMillis.PerHour % world.Calendar.HoursPerDay * 24.0 / world.Calendar.HoursPerDay;
+        double since = hour - (12 + ledger.DaylightMinutes / 120.0); // horas desde o pôr do sol (negativo: madrugada, antes do nascer)
+        if (since < 0 || since >= custom.DuskHours) return custom.DarkFactor;
+        return 1 - (1 - custom.DarkFactor) * since / custom.DuskHours;
+    }
+
     public static bool TryDecide(WorldState world, TickContext ctx, Npc npc, bool planned = false)
     {
         if (RulesOf(world) is not { } rules || !world.FineTime || npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !npc.IsAlive || SocialInteractions.CatalogOf(world) is not { } catalog) return false;
@@ -101,6 +112,7 @@ public static class Visits
         Household? bestHome = null;
         Npc? bestHost = null;
         double bestChance = 0;
+        int bestCells = 0;
         double perCellM = Math.Max(0.1, world.Players.CellM);
         long hours = world.CurrentDate.TotalHours;
         foreach (var home in world.Households)
@@ -114,11 +126,11 @@ public static class Visits
             if (retry is not null ? host is null || home.Id.Value != retry.HomeId : host is null || Remembers(world, npc, host, rules, now) || SocialInteractions.SinceLastMs(world, npc, host, now) < rules.CooldownHours * (long)WorldMillis.PerHour) continue;
             if (Illness.KnownSickAt(world, npc, home, now)) continue; // #321: quem sabe que o vizinho está doente não vai lá
             double chance = SocialInteractions.EvaluateAccept(world, catalog, rules.Want, npc, host, now).Chance;
-            if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost) = (chance, home, host);
+            if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost, bestCells) = (chance, home, host, cells);
         }
 
         if (planned && bestChance > 0) bestChance = 100; // #357 (AD-307): a falta de companhia de quem está só em casa já decidiu no plano (PlanLonely); a vontade escolhe só a casa, e o costume do escuro abaixo segue valendo
-        if (rules.Custom is { } custom && HomeTending.IsDarkAt(world, now)) bestChance *= custom.DarkFactor; // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: no escuro a TAXA de ir (chance por sondagem, o que se acumula ao longo das horas) cai a darkFactor da de dia; só soma, multiplicação (sem Pow: determinismo)
+        if (rules.Custom is { } custom && HomeTending.IsDarkAt(world, now)) bestChance *= DarkFactorOf(world, custom, planned, bestCells * perCellM, now); // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: no escuro a TAXA de ir (chance por sondagem, o que se acumula ao longo das horas) cai a darkFactor da de dia; só soma, multiplicação (sem Pow: determinismo)
         if (bestHome is null || bestHost is null || bestChance <= 0) return false;
         if (bestChance < 100 && ctx.OneShot($"visit-go-{npc.Id.Value}-{now}").NextDouble() * 100.0 >= bestChance) return false;
         if (npc.BodyTask is { Auto: true }) ObjectUsage.YieldAuto(world, ctx, npc); // #279: quem decide ir ver o vizinho larga o passatempo (a TV, o sofá) que fazia por vontade própria

@@ -119,6 +119,7 @@ public static class Wardrobe
         var m = rules.Moments;
         if (npc.CurrentAction == ActionType.Sleep) return m.Sleep;
         if (AtWork(world, npc, nowMs)) return WorkKind(world, npc, rules);
+        if (Rhythm.WantsBed(world, npc, nowMs)) return m.Sleep; // #416 (AD-327): quem vai deitar de fato (a regra da cama já recusa o cochilo que não cabe antes do turno) deita de pijama; a roupa do cargo vem ao acordar, ou às pressas na porta (Hurry)
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= m.ShiftLeadMin * MinuteMs) return WorkKind(world, npc, rules);
         if (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || RestedWake.NightWake(world, npc, nowMs)) return m.Sleep; // #361: de pé na madrugada segue de pijama
         if (BodySymptoms.WantsRest(world, npc, nowMs)) return m.Sleep; // #384: a febre que pede cama: deita de pijama, como à noite
@@ -535,6 +536,17 @@ public static class Wardrobe
         if (npc.Wardrobe!.Worn != before) Say(world, npc, rules, nowMs, "hurried", npc.GivenName, null);
     }
 
+    /// <summary>#416 (AD-327): ao deitar para dormir de verdade (o sono abaixo de <c>bed.neverAbove</c> do ritmo, a mesma linha que separa a cama do cochilo), quem ainda está de roupa do dia veste o pijama limpo
+    /// do guarda-roupa ali, como quem se troca às pressas para sair (<see cref="Hurry"/>); o cochilo (acima da linha) fica com a roupa. Jogador e NPC pelo mesmo caminho.</summary>
+    public static void LieDown(WorldState world, Npc npc, long nowMs)
+    {
+        if (Rules(world) is not { } rules || npc.Wardrobe is not { } state || Rhythm.Rules(world) is not { } rhythm || !CriticalNeeds.AtHomeNow(world, npc)) return;
+        if ((HomeLife.Value(world, npc, "sleep", nowMs) ?? 100) >= rhythm.Bed.NeverAbove || state.WornGarment?.Kind == rules.Moments.Sleep) return;
+        int age = npc.AgeYears(world.CurrentDate);
+        if ((Choice(rules, state, rules.Moments.Sleep, nowMs, age) ?? FromHamper(rules, state, rules.Moments.Sleep, age)) is null) return; // #384: o pijama que ainda se veste também sai do cesto
+        Dress(world, npc, rules, nowMs, rules.Moments.Sleep, hamperToo: true);
+    }
+
     // ------------------------------------------------------------------------------------------------ lavar e secar
 
     /// <summary>#316: o varal da casa da pessoa para o cliente: as peças de todos os moradores que ainda secam agora (lavadas ou molhadas da chuva), pela ordem do dono
@@ -683,9 +695,18 @@ public static class Wardrobe
     /// <summary>#384: o dono estará na cama (<see cref="Asleep"/>) em alguma hora de agora até <paramref name="untilMs"/>?</summary>
     private static bool BedBefore(WorldState world, Npc owner, ClothesRules rules, long nowMs, long untilMs)
     {
+        if (BedAfterShift(world, owner, nowMs, untilMs)) return true; // #416: o do turno da noite deita ao voltar, de manhã, fora do hábito da noite
         for (long ms = nowMs; ms < untilMs; ms += WorldMillis.PerHour)
             if (Asleep(world, owner, rules, ms)) return true;
         return Asleep(world, owner, rules, untilMs);
+    }
+
+    /// <summary>#416 (AD-327): o dono está no turno, volta antes de <paramref name="untilMs"/> e chega com o sono (a queda de vigília até a volta) abaixo de <c>bed.neverAbove</c>: deita ao chegar (o turno da noite).</summary>
+    private static bool BedAfterShift(WorldState world, Npc owner, long nowMs, long untilMs)
+    {
+        if (world.Careers?.JobOf(owner.Id.Value) is not { } job || Rhythm.Rules(world) is not { } r) return false;
+        long back = CareerWork.BackHomeMs(world, job, nowMs);
+        return back > nowMs && back < untilMs && owner.SleepNeed.ValueAtMs(back) < r.Bed.NeverAbove; // a projeção do sono acordado até a volta
     }
 
     /// <summary>#384: na hora de deitar, quem quer o pijama e encontra o guarda-roupa ocupado (o cônjuge se trocando) espera a vez em vez de deitar de roupa do dia, como espera o vaso (#301).</summary>
