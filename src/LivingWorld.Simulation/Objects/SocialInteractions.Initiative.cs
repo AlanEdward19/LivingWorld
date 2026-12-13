@@ -36,15 +36,60 @@ public static partial class SocialInteractions
         var at = PlayerGround.PoseOf(world, npc);
         bool insideKnown = false;
         long? inside = null;
-        var alive = world.AliveNpcIndex.Alive;
-        for (int i = 0; i < alive.Count; i++)
-            if (InReach(world, npc, at, alive[i], ref insideKnown, ref inside)) return true;
+        var index = world.AliveNpcIndex;
+        if (world.FineTime)
+        {
+            var alive = index.Alive;
+            for (int i = 0; i < alive.Count; i++)
+                if (InReach(world, npc, at, alive[i], ref insideKnown, ref inside)) return true;
+            return false;
+        }
+        // #353 (custo): de hora em hora, quem está fora de prédio está na própria célula (InReach): só as células a até 3 da pose; quem está dentro de um, a pose sai
+        // da planta, pela lista dos que estão dentro. A resposta é a da varredura de todos os vivos (a pergunta é "há alguém", sem ordem)
+        for (int dy = -3; dy <= 3; dy++)
+            for (int dx = -3; dx <= 3; dx++)
+            {
+                var bucket = index.LocatedAt(new LivingWorld.Domain.Geography.CellCoord(at.X + dx, at.Y + dy));
+                for (int i = 0; i < bucket.Count; i++)
+                    if (bucket[i].Interior is null && InReach(world, npc, at, bucket[i], ref insideKnown, ref inside)) return true;
+            }
+        var groups = index.InteriorGroups();
+        long stamp = world.BuildingsStamp;
+        for (int g = 0; g < groups.Count; g++)
+        {
+            var group = groups[g];
+            var people = group.People;
+            if (people.Count == 0) continue;
+            if (group.OriginStamp != stamp || group.Origin is null)
+            {
+                group.Origin = world.FindBuilding(new BuildingId(group.Building))?.Position;
+                group.OriginStamp = stamp;
+            }
+            if (group.Origin is { } origin)
+            {
+                // a pose de quem está dentro (PlayerGround.PoseOf): a origem do prédio mais a célula local; longe disso, InReach diria não
+                for (int i = 0; i < people.Count; i++)
+                {
+                    var local = people[i].Interior!.LocalCell;
+                    if (Math.Max(Math.Abs(origin.X + local.X - at.X), Math.Abs(origin.Y + local.Y - at.Y)) <= 3
+                        && InReach(world, npc, at, people[i], ref insideKnown, ref inside)) return true;
+                }
+            }
+            else
+                for (int i = 0; i < people.Count; i++)
+                    if (InReach(world, npc, at, people[i], ref insideKnown, ref inside)) return true;
+        }
         return false;
     }
 
-    private static bool InReach(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, Npc o, ref bool insideKnown, ref long? inside)
+    internal static bool InReach(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, Npc o, ref bool insideKnown, ref long? inside)
     {
-        if (o.Id == npc.Id || o.City != npc.City || !PlayerGround.SameLevel(npc, o)) return false;
+        if (o.Id == npc.Id || o.City != npc.City) return false;
+        // #353: quem está fora de prédio e não anda no passo fino está na própria célula (a pose de PlayerGround.PoseOf): a distância decide antes
+        // do resto, a mesma resposta sem as contas de andar e de pose de quem está longe
+        if (o.Interior is null && !(world.FineTime && o.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel)
+            && Math.Max(Math.Abs(o.CurrentLocation.X - at.X), Math.Abs(o.CurrentLocation.Y - at.Y)) > 3) return false;
+        if (!PlayerGround.SameLevel(npc, o)) return false;
         if (npc.Interior is { } mine && o.Interior is { } theirs && theirs.Building != mine.Building) return false;
         var there = PlayerGround.PoseOf(world, o);
         if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) return false;

@@ -44,6 +44,9 @@ internal sealed class CachedBuildingLayout
 
     /// <summary>A célula (local) é da planta do térreo (parede ou piso); fora dela é chão aberto.</summary>
     public bool CoversGround(CellCoord localCell) => _ground.Contains(localCell);
+
+    /// <summary>#353: as células (locais) da planta do térreo (o conjunto da planta: só se lê; o tipo concreto percorre sem alocar).</summary>
+    public HashSet<CellCoord> GroundCells => _ground;
 }
 
 /// <summary>Planta por prédio, gerada uma vez. A planta de origem é função pura de <c>(Id, BuildingTypeId, Orientation, Shape)</c>, fixos na construção de

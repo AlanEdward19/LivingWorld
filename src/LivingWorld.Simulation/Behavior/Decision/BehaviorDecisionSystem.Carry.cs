@@ -76,8 +76,9 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.TravelPurpose == ActionType.Eat || PersonalCarry.PantryOutOfReach(world, npc, home)) return; // só sai de casa quem está nela
         if (TravelDestinationOf(world, npc, marketIndex) is not { } destination || destination == npc.CurrentLocation) return;
         // AD-157b: o destino e a ida ficam para a conta da chegada logo a seguir (TravelArrivalTick), que os refazia
+        // #353: a chegada agendada conta o que a ida ocupa no passo (LegTicks); o lanche, as horas de cima do caminho
         long leg = Mobility.TravelTicks(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc));
-        _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, leg);
+        _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
         if (npc.TravelPurpose == ActionType.Buy) PersonalCarry.TakeCarrierToMarket(world, npc, home); // AD-182 (08c item 111)
         if (!PersonalCarry.LeavesPantryBehind(world, npc, home, destination)) return; // AD-151: perto de casa não arruma nada
         long stay = npc.TravelPurpose is { } purpose
@@ -105,8 +106,7 @@ public sealed partial class BehaviorDecisionSystem
         PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now);
         // AD-179 (item 175): carregado, a ida demora mais; a chegada agendada usa a ida com a carga
         if (Mobility.LoadFactor(world, npc) != 1.0)
-            _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination,
-                Mobility.TravelTicks(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc)));
+            _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
     }
 
     /// <summary>O que o local de trabalho dá a quem trabalha lá (AD-151): a água do poço da propriedade e a refeição por conta do

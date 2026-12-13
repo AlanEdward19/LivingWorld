@@ -130,10 +130,14 @@ public class BehaviorDecisionSystemTravelTests
         Assert.Equal(origin, npc.CurrentLocation);
         Assert.Equal(0, npc.Sleep);
 
-        // Roda ticks suficientes pra completar a viagem e depois a duração de Sleep.
-        for (int i = 0; i < ticksNeeded + 5; i++)
+        // Roda os ticks da viagem (chega e deita) e depois a duração de Sleep. #353: não mais que isso; a volta do passeio ambiente
+        // cobra a sobra real (2,5 h + 2,5 h = 5 h, não 6), e a fase do vaivém depois do sono mudou.
+        for (int i = 0; i < ticksNeeded; i++)
             clock.Tick(world);
+        Assert.Equal(homeLocation, npc.CurrentLocation);
+        Assert.Equal(ActionType.Sleep, npc.CurrentAction);
 
+        clock.Tick(world);
         Assert.Equal(homeLocation, npc.CurrentLocation);
         Assert.Equal(100, npc.Sleep);
     }

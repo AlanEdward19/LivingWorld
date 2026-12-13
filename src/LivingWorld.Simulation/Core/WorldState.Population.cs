@@ -159,8 +159,29 @@ public sealed partial class WorldState
     {
         _households.Add(household);
         _householdById[household.Id] = household;
+        Household.TouchLocationVersion();
         MarkCanonicalPropertyDirty(nameof(Households));
     }
+
+    private HomeCells? _homeCells;
+
+    /// <summary>#353: há (ou houve, desde a última mudança) uma casa em <paramref name="cell"/>? Um superconjunto das células com casa, refeito
+    /// quando uma casa nasce ou muda de célula (<see cref="Household.LocationVersion"/>): falso garante que ninguém mora lá, e quem pergunta
+    /// "é a casa de um conhecido?" pula a volta pelas relações. Volátil: sai do estado canônico, não muda nenhuma decisão.</summary>
+    internal bool MayBeHomeAt(LivingWorld.Domain.Geography.CellCoord cell)
+    {
+        long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        var index = _homeCells;
+        if (index is null || index.Version != version)
+        {
+            var cells = new HashSet<LivingWorld.Domain.Geography.CellCoord>(_households.Count);
+            foreach (var household in _households) cells.Add(household.Location);
+            _homeCells = index = new HomeCells(version, cells);
+        }
+        return index.Cells.Contains(cell);
+    }
+
+    private sealed record HomeCells(long Version, HashSet<LivingWorld.Domain.Geography.CellCoord> Cells);
 
     /// <summary>Household sem membros é dissolvido — sai da lista canônica.</summary>
     internal void RemoveHousehold(HouseholdId id)

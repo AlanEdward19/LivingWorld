@@ -26,14 +26,14 @@ internal static class ShopTrip
     }
 
     /// <summary>A ida cabe agora? Devolve a chegada e a volta, ou nulo. <paramref name="ordered"/>: a ordem do jogador (o corpo conduzido vai mesmo com sono, na hora que ele quis; a loja aberta e o
-    /// turno continuam valendo).</summary>
-    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false, bool hungry = false, bool noMeal = false) =>
-        Plan(world, npc, WalkMs(world, npc, store, walkMin), stayMin, slackMin, nowMs, store.LocationType.Id, ordered, hungry, noMeal);
+    /// turno continuam valendo). <paramref name="woke"/>: #404, o sono acabou neste despertar (a ação ainda é a cama, mas a pessoa já está de pé).</summary>
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, Workplace store, int walkMin, int stayMin, int slackMin, long nowMs, bool ordered = false, bool hungry = false, bool noMeal = false, bool woke = false) =>
+        Plan(world, npc, WalkMs(world, npc, store, walkMin), stayMin, slackMin, nowMs, store.LocationType.Id, ordered, hungry, noMeal, woke);
 
     /// <summary>#297: a mesma conta com a ida já medida (<paramref name="goMs"/>) e o tipo de lugar cujo horário vale na chegada (0: nenhum, a caminhada pelo bairro).</summary>
-    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, long goMs, int stayMin, int slackMin, long nowMs, int locationType, bool ordered = false, bool hungry = false, bool noMeal = false)
+    public static (long AtMs, long BackMs)? Plan(WorldState world, Npc npc, long goMs, int stayMin, int slackMin, long nowMs, int locationType, bool ordered = false, bool hungry = false, bool noMeal = false, bool woke = false)
     {
-        if (!ordered && (npc.CurrentAction == ActionType.Sleep || !hungry && (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null; // #404: com fome e a despensa vazia (`hungry`) a cama espera a compra
+        if (!ordered && (npc.CurrentAction == ActionType.Sleep && !woke || !hungry && (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs)) || npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return null; // #404: com fome e a despensa vazia (`hungry`) a cama espera a compra
         if (CareerWork.CatalogOf(world) is not { } careers || !ordered && !noMeal && HomePlan.MealAtHand(world, npc, nowMs)) return null; // a refeição da casa vem antes da loja; #404: sem o que comer em casa (`noMeal`) não há refeição a esperar
         long at = nowMs + goMs, back = at + stayMin * MinuteMs + goMs;
         if (locationType > 0 && !CareerWork.PlaceIsOpen(world, careers, locationType, at) || CareerWork.ShiftLeavesBefore(world, npc, nowMs, back + slackMin * MinuteMs)) return null;

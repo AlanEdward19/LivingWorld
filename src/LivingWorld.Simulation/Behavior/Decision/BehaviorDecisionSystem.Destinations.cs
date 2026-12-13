@@ -204,13 +204,17 @@ public sealed partial class BehaviorDecisionSystem
     /// ainda sem solidão, ou passa nas três (e então faltou aonde ir).</summary>
     internal enum SeekGate : byte { Open, Away, Content, NotLonely }
 
+    /// <summary>#426: (NPC, hora) de quem a decisão em curso achou fora de casa, de folga, querendo conversar. Só vale para essa pessoa nessa hora.</summary>
+    [ThreadStatic] private static (long Npc, long Hour) _offDutyAway;
+
     internal static SeekGate WhyNotSeeking(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home, long now)
     {
         // o mais barato primeiro (custo, AD-186): a solidão guardada, sem decaimento, já é o teto da solidão de agora
         double threshold = world.NeedsRules.Psyche.SeekCompanyLoneliness;
         if (npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < threshold * 1000) return SeekGate.NotLonely;
         if (100 - npc.SocialAt(now) <= world.NeedsRules.UrgencyThreshold) return SeekGate.Content;
-        if (npc.CurrentLocation != home.Location) return SeekGate.Away;
+        // #426: longe de casa só procura quem a decisão deste tick achou de folga (no turno, a pessoa fica no posto)
+        if (npc.CurrentLocation != home.Location && _offDutyAway != (npc.Id.Value, now)) return SeekGate.Away;
         // e só quem já se sente só (a solidão das conversas sem ninguém): uma noite sozinho em casa não tira ninguém de casa
         if (LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness < threshold) return SeekGate.NotLonely;
         return SeekGate.Open;
@@ -275,12 +279,14 @@ public sealed partial class BehaviorDecisionSystem
             (best, bestAffection, bestId) = (cell, affection, friend.Id.Value);
         }
         if (best is not null) return best;
+        // #426: longe de casa, sem conhecido nem largo com gente, volta para casa se mora com alguém (a família está lá): antes conversava sozinho no posto
+        CellCoord? homeward = here != home.Location && home.Members.Count > 1 && !home.IsHomeless ? home.Location : null;
         if (world.FindCity(npc.City) is not { } city || city.Location == here
             || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells
             || (!byBelief
                 ? !SomeoneWithin(world, npc, city.Location, bonds.SocializeRadius) // ao largo só se há gente lá: ninguém sai para a praça vazia
                 : LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, nowMs) < 1)) // #378: de casa ela não vê o largo; não vai se lembra dele vazio a essa hora
-            return null;
+            return homeward;
         return city.Location;
     }
 

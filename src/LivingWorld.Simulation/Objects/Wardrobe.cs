@@ -353,7 +353,7 @@ public static class Wardrobe
     }
 
     /// <summary>#375: quem está de pijama (o tipo <c>indoors</c>) e sai pela porta troca, na hora (a troca rápida, como a pressa do turno), pela roupa do motivo da saída: a do turno perto dele; senão a de sair (sem
-    /// ela no dado, a de casa). O motivo que pediria o pijama (a hora de deitar, a madrugada) não vale na porta. Sem peça limpa, a do cesto (a menos usada), como o agasalho do #359; sem nenhuma, sai como está.</summary>
+    /// ela no dado, a de casa). O motivo que pediria o pijama (a hora de deitar, a madrugada) não vale na porta. Sem peça limpa, a do cesto (a menos usada), como o agasalho do #359; sem nenhuma, a do varal, úmida (#353); sem nenhuma, sai como está.</summary>
     private static void OutOfIndoors(WorldState world, Npc npc, ClothesRules rules, long nowMs)
     {
         if (npc.Wardrobe is not { WornGarment: { } worn } state || rules.Find(worn.Kind) is not { Indoors: true }) return;
@@ -363,8 +363,31 @@ public static class Wardrobe
             want = HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= rules.Moments.ShiftLeadMin * MinuteMs ? WorkKind(world, npc, rules)
                 : rules.Moments.Out ?? rules.Moments.Home; // passar pela porta já é sair: a de casa só sem a de sair no dado
         int age = npc.AgeYears(world.CurrentDate);
-        if ((Choice(rules, state, want, nowMs, age) ?? FromHamper(rules, state, want, age)) is null) return;
+        if ((Choice(rules, state, want, nowMs, age) ?? FromHamper(rules, state, want, age)) is null)
+        {
+            if (FromLine(rules, state, want, age) is not { } damp) return;
+            var items = state.Items.ToList();
+            items[items.FindIndex(x => x.Id == damp.Id)] = damp with { ReadyMs = nowMs }; // #353: a roupa toda no varal: a mais perto de secar vai úmida no corpo, como o agasalho (#361)
+            npc.SetWardrobe(state with { Items = items });
+            want = damp.Kind;
+        }
         Dress(world, npc, rules, nowMs, want, hamperToo: true); // sem nada limpo, a do cesto (a menos usada): ninguém vai à rua de pijama por falta de roupa lavada
+    }
+
+    /// <summary>#353: sem peça limpa nem no cesto (a roupa toda lavada de uma vez e ainda no varal), a do varal mais perto de secar do tipo pedido, senão dos substitutos do dado que saem de casa
+    /// (nunca o pijama); nula sem nenhuma.</summary>
+    private static Garment? FromLine(ClothesRules rules, WardrobeState state, string want, int age)
+    {
+        IEnumerable<string> kinds = rules.Fallback is { } fb && fb.TryGetValue(want, out var others) ? others.Prepend(want) : [want];
+        foreach (var kind in kinds)
+        {
+            if (rules.Find(kind) is not { Indoors: false }) continue;
+            Garment? best = null;
+            foreach (var g in state.Items)
+                if (g.Kind == kind && g.Place == GarmentPlace.Drying && Usable(rules, g, age) && (best is null || g.ReadyMs < best.ReadyMs)) best = g;
+            if (best is not null) return best;
+        }
+        return null;
     }
 
     /// <summary>#361: o uso do guarda-roupa que põe ou tira o agasalho (<c>overUse</c>): o comando do jogador, as mesmas peças e regras (a do cesto, suja, se não há outra).</summary>

@@ -28,37 +28,20 @@ public static class PlayerGround
     /// prédio não tem esse andar).</summary>
     public static Spot? At(WorldState world, CellCoord cell, int floor = 0)
     {
-        long now = world.CurrentDate.TotalHours;
-        foreach (var building in world.Buildings)
-        {
-            if (building.Position is not { } origin || building.CompletedAtTick > now) continue;
-            var local = new CellCoord(cell.X - origin.X, cell.Y - origin.Y);
-            if (!BuildingLayoutCache.Of(building).CoversGround(local)) continue; // #264: a planta de agora, com as células que o morador acrescentou
-            var cachedLayout = BuildingLayoutCache.Of(building);
-            if (floor < 0 || floor >= cachedLayout.Layout.FloorLayouts.Count) return null;
-            var material = cachedLayout.MaterialAt(floor, local);
-            var (door, facing) = BuildingLayoutCache.DoorOf(building);
-            var doorCell = new CellCoord(origin.X + door.X, origin.Y + door.Y);
-            return new Spot(building, material, doorCell, new CellCoord(doorCell.X + facing.X, doorCell.Y + facing.Y), origin,
-                BuildingRooms.Of(building, world.ObjectCatalog).Blocked[floor]);
-        }
-        return null;
+        // #264: a planta de agora, com as células que o morador acrescentou; #353: o primeiro prédio que a cobre, pelo índice de células (a mesma resposta da varredura)
+        if (BuildingGroundIndex.Covering(world, cell) is not { Position: { } origin } building) return null;
+        var local = new CellCoord(cell.X - origin.X, cell.Y - origin.Y);
+        var cachedLayout = BuildingLayoutCache.Of(building);
+        if (floor < 0 || floor >= cachedLayout.Layout.FloorLayouts.Count) return null;
+        var material = cachedLayout.MaterialAt(floor, local);
+        var (door, facing) = BuildingLayoutCache.DoorOf(building);
+        var doorCell = new CellCoord(origin.X + door.X, origin.Y + door.Y);
+        return new Spot(building, material, doorCell, new CellCoord(doorCell.X + facing.X, doorCell.Y + facing.Y), origin,
+            BuildingRooms.Of(building, world.ObjectCatalog).Blocked[floor]);
     }
 
     /// <summary>#324: o id do prédio concluído cuja planta cobre <paramref name="cell"/> no térreo (o mesmo de <see cref="At"/>, sem montar a parede e a porta), ou nulo na rua.</summary>
-    public static long? BuildingIdAt(WorldState world, CellCoord cell)
-    {
-        long now = world.CurrentDate.TotalHours;
-        var buildings = world.Buildings;
-        for (int i = 0; i < buildings.Count; i++)
-        {
-            var building = buildings[i];
-            if (building.Position is not { } origin || building.CompletedAtTick > now) continue;
-            if (BuildingLayoutCache.Of(building).CoversGround(new CellCoord(cell.X - origin.X, cell.Y - origin.Y))) return building.Id.Value;
-        }
-
-        return null;
-    }
+    public static long? BuildingIdAt(WorldState world, CellCoord cell) => BuildingGroundIndex.Covering(world, cell)?.Id.Value; // #353: pelo índice de células (a mesma resposta da varredura)
 
     /// <summary>#255: o passo de <paramref name="from"/> a <paramref name="to"/> é debaixo de teto: as duas células são da planta do MESMO prédio (o piso, a
     /// porta). Neve e lama não alongam esse passo ("Chão firme −78%" dentro de casa no inverno).</summary>

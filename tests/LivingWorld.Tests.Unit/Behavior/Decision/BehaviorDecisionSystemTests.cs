@@ -125,9 +125,9 @@ public class BehaviorDecisionSystemTests
 
     private static (WorldState World, TickContext Ctx, Npc Npc) BuildWorld(
         ulong seed, NeedsRules rules, ActionCatalog catalog, Personality personality,
-        int hunger = 100, int thirst = 100, int sleep = 100, int social = 100)
+        int hunger = 100, int thirst = 100, int sleep = 100, int social = 100, CostWeights? cost = null)
     {
-        var map = ScenarioRunner.DefaultMap(seed);
+        var map = ScenarioRunner.DefaultMap(seed, cost);
         var world = new WorldState(
             Calendar, seed, map, ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             rules, catalog, Stages);
@@ -190,6 +190,11 @@ public class BehaviorDecisionSystemTests
         Assert.Equal(RunOnce(), RunOnce());
     }
 
+    /// <summary>#353: célula de uma hora a pé. Na vila de 1,5 m quem acaba o turno e dá o passo volta ao posto (turno aberto) em segundos,
+    /// no mesmo tick; aqui a volta leva a hora seguinte e o teste vê o passo.</summary>
+    private static readonly CostWeights HourCells = new(Base: 1.0, AltitudeWeight: 0,
+        TerrainWeight: new Dictionary<int, double> { [1] = 1.0, [2] = 1.0, [3] = 1.0 });
+
     [Fact]
     public void Completing_work_moves_one_valid_step_and_same_seed_reproduces_the_destination()
     {
@@ -197,7 +202,7 @@ public class BehaviorDecisionSystemTests
         {
             var rules = MakeRules(urgencyThreshold: 70);
             var catalog = MakeCatalogWithOpenWorkShift();
-            var (world, ctx, npc) = BuildWorld(seed: 81, rules, catalog, Neutral);
+            var (world, ctx, npc) = BuildWorld(seed: 81, rules, catalog, Neutral, cost: HourCells);
             Employ(world, npc); // T9 (LWV-02.3): sem employer, Work nunca fabrica passeio ambiente
             var before = npc.CurrentLocation;
             npc.SetCurrentAction(ActionType.Work, tick: -8);
@@ -223,7 +228,7 @@ public class BehaviorDecisionSystemTests
         {
             var rules = MakeRules(urgencyThreshold: 70);
             var catalog = MakeCatalogWithOpenWorkShift();
-            var (world, ctx, npc) = BuildWorld(seed: 91, rules, catalog, Neutral);
+            var (world, ctx, npc) = BuildWorld(seed: 91, rules, catalog, Neutral, cost: HourCells);
             var city = new City(
                 world.NextCityId(), npc.CurrentLocation, 0, null, AggregatePopulationPool.Empty);
             world.AddCity(city);

@@ -60,6 +60,7 @@ Com a decisão fina desligada (`LW_AD197C=off`), o mesmo mundo sem entradas, em 
 4. **Ação com fase**: a ação começa dentro da hora (`ActionPhaseMs`) e termina no instante certo (AD-197c).
 
 ## Ainda em horas
-Duração de ação (`DurationHours`) e perna de rota (`TravelTicks`) seguem horas inteiras de hora em hora; no passo fino valem as
-versões em ms (AD-197h, [real-time-rhythm](real-time-rhythm.md)). Campos de tick dos sistemas de cidade, obra, lavoura, saúde,
+Duração de ação (`DurationHours`) segue horas inteiras de hora em hora; no passo fino vale a versão em ms (AD-197h,
+[real-time-rhythm](real-time-rhythm.md)). A perna de rota de hora em hora ocupa as horas mais perto do caminho real com a sobra da
+pessoa (`HourlyTicks`; a ida de segundos chega no mesmo tick, #353, [hourly-travel](hourly-travel.md)). Campos de tick dos sistemas de cidade, obra, lavoura, saúde,
 crime, história (`WorldEvent.Tick`) e `ctx.CurrentTick` em geral são da escala de hora e só rodam na hora cheia.

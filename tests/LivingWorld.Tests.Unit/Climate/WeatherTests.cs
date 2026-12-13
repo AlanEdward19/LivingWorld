@@ -192,11 +192,12 @@ public sealed class WeatherTests
         var from = world.ActiveCities().First().Location;
         var to = new CellCoord(Math.Max(0, from.X - 6), Math.Max(0, from.Y - 6));
         foreach (var r in world.Weather!.Regions) { r.SoilPm = 0; r.SnowMm = 0; r.MeanCenti = 1000; }
-        long dry = Mobility.TravelTicks(world, npc, from, to, 1.0);
+        long dry = Mobility.TravelMs(world, npc, from, to, 1.0);
         foreach (var r in world.Weather!.Regions) r.SoilPm = 950;
-        long muddy = Mobility.TravelTicks(world, npc, from, to, 1.0);
+        long muddy = Mobility.TravelMs(world, npc, from, to, 1.0);
 
-        Assert.True(muddy > dry, $"seco {dry} h, lama {muddy} h");
+        // #353: o caminho real (ms); a hora cheia de cima de uma ida de segundos é 1 com ou sem lama (HourlyTravel353Tests)
+        Assert.True(muddy > dry, $"seco {dry} ms, lama {muddy} ms");
     }
 
     [Fact]

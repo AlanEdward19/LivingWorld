@@ -41,6 +41,12 @@ public static class WaterFetch
 
     private static bool Grown(WorldState world, Npc npc) => npc.AgeYears(world.CurrentDate) >= world.NaturalWaterRules.Fetch.MinAgeYears;
 
+    /// <summary>#414: vai à fonte por conta própria quem tem idade e cujo desenvolvimento deixa viajar (a ontogenia, AD-163). O adulto que não
+    /// viaja sozinho (o marco que regrediu) é acudido como a criança: antes a ida virava "à toa" a cada hora e, viúvo e só, morria de sede a duas
+    /// células da fonte.</summary>
+    private static bool GoesForWater(WorldState world, Npc npc) =>
+        Grown(world, npc) && (!world.OntogenyRules.Enabled || world.OntogenyRules.IsEligible(npc.Development, ActionType.Travel));
+
     private static bool Employed(WorldState world, Npc npc) =>
         npc.Employer is not null || LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null;
 
@@ -60,7 +66,7 @@ public static class WaterFetch
 
     /// <summary>Quem pode ir buscar água: crescido o bastante e fora da cama.</summary>
     private static bool CanFetch(WorldState world, Npc npc) =>
-        npc.IsAlive && Grown(world, npc) && !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id);
+        npc.IsAlive && GoesForWater(world, npc) && !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id);
 
     /// <summary>A casa tem alguém livre (sem emprego), perto de casa, que pode ir: então quem trabalha não vai (o costume da casa).</summary>
     private static bool FreeMemberCanGo(WorldState world, Household home, Npc except)
@@ -183,14 +189,15 @@ public static class WaterFetch
         world.NaturalWaterRules.Fetch.ThirstFirstWhenBothStarving && 100 - npc.ThirstAt(now) > world.NeedsRules.UrgencyThreshold;
 
     /// <summary>A sede urgente sem água no que leva nem em casa (a despensa ao alcance), sem ida de água em curso: o caso em que a
-    /// fonte pode valer mais que o mercado. Só leitura.</summary>
+    /// fonte pode valer mais que o mercado. Vale também para quem ficou sem teto (o despejo, o abandono que deixa a pessoa só): a sede não
+    /// espera a casa, e sem esta ida ele morria a duas células da fonte (#414, seed 35). Só leitura.</summary>
     internal static bool ThirstyWithoutWater(WorldState world, Npc npc, long now)
     {
-        if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home) return false;
+        if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
         if (100 - npc.ThirstAt(now) <= world.NeedsRules.UrgencyThreshold) return false;
         if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && here.HasWater) { DrinkHere(world, npc, now); return false; }
-        // a criança pequena não sai sozinha à fonte (a ida virava ida e volta de escolha a cada hora): o vizinho acode
-        if (!Grown(world, npc)) return false;
+        // a criança pequena (e o adulto que não viaja sozinho, #414) não sai sozinha à fonte (a ida virava ida e volta de escolha a cada hora): o vizinho acode
+        if (!GoesForWater(world, npc)) return false;
         var water = Water(world);
         var ledger = world.Invention!;
         if (ledger.CarriedQuantity(npc.Id.Value, water.Id) > 0) return false;
@@ -203,12 +210,12 @@ public static class WaterFetch
         return source is { } src && src.Ticks < LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, npc.CurrentLocation, home.Location);
     }
 
-    /// <summary>A criança pequena com sede urgente, sem água em casa nem no que leva: a casa mais perto da mesma cidade com água
+    /// <summary>A criança pequena (ou o adulto que não viaja sozinho, #414) com sede urgente, sem água em casa nem no que leva: a casa mais perto da mesma cidade com água
     /// sobrando acode na hora com um dia da casa (como a ajuda mútua de água, mas quando o choro aperta, sem esperar o dia).
     /// Devolve verdadeiro se a água chegou.</summary>
     internal static bool NeighbourWatersChild(WorldState world, Npc npc, long now)
     {
-        if (!On(world) || Grown(world, npc) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home) return false;
+        if (!On(world) || GoesForWater(world, npc) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home) return false;
         if (100 - npc.ThirstAt(now) <= world.NeedsRules.UrgencyThreshold) return false;
         var water = Water(world);
         if (PotWater(world, home) > 0 || world.Invention!.CarriedQuantity(npc.Id.Value, water.Id) > 0) return false;

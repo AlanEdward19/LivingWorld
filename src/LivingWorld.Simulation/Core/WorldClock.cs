@@ -56,7 +56,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
             if (opening == world.CurrentDate.TotalMilliseconds && intoHour == 0) RunOpeningPass(world);
         }
         world.CurrentDate = world.CurrentDate.AddMilliseconds(Math.Min(deltaMs, WorldMillis.PerHour - intoHour));
-        if (world.FineTime || world.AliveNpcIndex.HasPoses || world.AliveNpcIndex.TrackingTravellers) // AD-197h: quem viaja está na célula da rota (de hora em hora, nada)
+        if (world.FineTime || world.AliveNpcIndex.HasPoses || world.AliveNpcIndex.TrackingTravellers || world.AliveNpcIndex.HasHourlyLegs) // AD-197h: quem viaja está na célula da rota (#353: de hora em hora, a ida de horas)
             LivingWorld.Simulation.Behavior.Decision.TravelPose.Refresh(world);
         if (world.CurrentDate.MillisecondOfHour != 0)
         {

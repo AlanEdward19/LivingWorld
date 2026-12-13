@@ -19,7 +19,10 @@ public sealed partial class BehaviorDecisionSystem
 {
     /// <summary>Tick em que a viagem em curso chega ao destino (mesma conta de <see cref="TryCompleteAction"/>);
     /// nulo se o NPC não está viajando ou se anda por poder extraordinário, que avança passo a passo.</summary>
-    internal static long? TravelArrivalTick(WorldState world, Npc npc, MarketIndex marketIndex)
+    internal static long? TravelArrivalTick(WorldState world, Npc npc, MarketIndex marketIndex) => TravelArrival(world, npc, marketIndex)?.Tick;
+
+    /// <summary>#353: destino e tick de chegada da viagem em curso (a conta de <see cref="TravelArrivalTick"/>).</summary>
+    internal static (CellCoord To, long Tick)? TravelArrival(WorldState world, Npc npc, MarketIndex marketIndex)
     {
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
@@ -29,10 +32,26 @@ public sealed partial class BehaviorDecisionSystem
         if (destination == npc.CurrentLocation) return null;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
 
-        long ticksNeeded = known ? departed.Leg : Mobility.TravelTicks(
-            world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc));
-        return npc.ActionStartedAtTick + ticksNeeded;
+        long ticksNeeded = known ? departed.Leg : LegTicks(world, npc, npc.CurrentLocation, destination);
+        return (destination, npc.ActionStartedAtTick + ticksNeeded);
     }
+
+    /// <summary>#353: de hora em hora, a saída que ocupa mais de uma hora grava a perna (destino e a hora cheia da chegada): a pose das horas do
+    /// meio sai dela (<see cref="TravelPose.Refresh"/>), no caminho e não na origem. A ida que chega no mesmo tick ou na hora seguinte não
+    /// tem hora do meio: sem perna.</summary>
+    internal static void SetHourlyLeg(WorldState world, Npc npc, (CellCoord To, long Tick)? arrival, long now)
+    {
+        if (arrival is not { } a || a.Tick - now < 2) return;
+        npc.SetTravelLeg(a.To, LivingWorld.Domain.Shared.WorldMillis.FromHours(a.Tick));
+        world.AliveNpcIndex.NoteHourlyLeg(npc);
+    }
+
+    /// <summary>#353: as horas que a ida ocupa no passo em curso: de hora em hora, as cheias mais perto do caminho real com a sobra das
+    /// idas de antes (<see cref="Mobility.HourlyTicks(WorldState, Npc, CellCoord, CellCoord, double)"/>: a ida de segundos ocupa 0 h e
+    /// chega no mesmo tick); no passo fino, a hora de cima (a rotina conta em horas; a viagem anda em ms).</summary>
+    internal static long LegTicks(WorldState world, Npc npc, CellCoord from, CellCoord to) => world.FineTime
+        ? Mobility.TravelTicks(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc))
+        : Mobility.HourlyTicks(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
 
     /// <summary>AD-197h: instante (ms) em que a viagem em curso chega, no passo fino: a saída (com a fase) mais o caminho em ms
     /// (<see cref="Mobility.TravelMs"/>, a mesma conta de <see cref="TryCompleteAction"/>). Nulo como <see cref="TravelArrivalTick"/>.</summary>
@@ -442,10 +461,7 @@ public sealed partial class BehaviorDecisionSystem
     };
 
     private static long LeadHoursTo(WorldState world, Npc npc, CellCoord destination) =>
-        destination == npc.CurrentLocation
-            ? 0
-            : Mobility.TravelTicks(world, npc, npc.CurrentLocation, destination,
-                BodyMechanic.MovementCostMultiplier(world, npc));
+        destination == npc.CurrentLocation ? 0 : LegTicks(world, npc, npc.CurrentLocation, destination); // #353: o que a ida ocupa no passo
 
     /// <summary>#285: o turno no local leva o corpo ao posto agora (a carreira fora do mapa o tira de casa na hora; a do bairro o põe a caminho): a mesma ida que a decisão daria ao trabalho
     /// (para o local do empregador, com a perna e o despertar da chegada), sem passar pela utilidade. Quem chama decide se é hora (a janela de sair do cargo).</summary>
@@ -468,7 +484,11 @@ public sealed partial class BehaviorDecisionSystem
             NpcWakeScheduler.RescheduleAtMs(world, npc, world.NeedsRules, world.ActionCatalog, leg?.EndMs, stage);
         }
         else
-            NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, world.NeedsRules, world.ActionCatalog, now, TravelArrivalTick(world, npc, index), stage);
+        {
+            var arrival = TravelArrival(world, npc, index);
+            SetHourlyLeg(world, npc, arrival, now); // #353: a ida de horas aparece no caminho
+            NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, world.NeedsRules, world.ActionCatalog, now, arrival?.Tick, stage);
+        }
     }
 
     /// <summary>#375: a viagem a <paramref name="to"/> sai da casa da pessoa? Fora da planta do prédio dela (sem destino conhecido, sem casa no mapa: sai). Ir à cama noutra célula da casa não é sair.</summary>

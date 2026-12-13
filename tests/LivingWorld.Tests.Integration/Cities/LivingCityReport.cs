@@ -56,6 +56,7 @@ public sealed class LivingCityProbe(WorldState world)
     private readonly double[] _working = new double[world.Calendar.HoursPerDay];
     private readonly double[] _sleeping = new double[world.Calendar.HoursPerDay];
     private readonly double[] _travel = new double[world.Calendar.HoursPerDay];
+    private readonly double[] _aimless = new double[world.Calendar.HoursPerDay]; // #353: em viagem sem motivo (a utilidade escolheu Travel: a solidão crítica, #406)
     private readonly double[] _shoppers = new double[world.Calendar.HoursPerDay];
     private readonly double[] _idleOut = new double[world.Calendar.HoursPerDay];
     private readonly double[] _alive = new double[world.Calendar.HoursPerDay];
@@ -105,6 +106,7 @@ public sealed class LivingCityProbe(WorldState world)
                     perField[(fe.Value, field.Item1, field.Item2)] = perField.GetValueOrDefault((fe.Value, field.Item1, field.Item2)) + 1;
             }
             if (act == ActionType.Travel) travel++;
+            if (act == ActionType.Travel && npc.TravelPurpose is null) _aimless[hod]++;
             if (act is not (ActionType.Work or ActionType.Sleep or ActionType.Travel) && workLocations.Contains(npc.CurrentLocation)
                 && (npc.Employer is not { } emp || world.FindWorkplace(emp)?.Location != npc.CurrentLocation)) shoppers++;
             if (act == ActionType.Idle && !atHome) idleOut++;
@@ -116,7 +118,7 @@ public sealed class LivingCityProbe(WorldState world)
                 {
                     _startedDay[npc.Id.Value] = now / _hpd; // o primeiro começo de turno da pessoa no dia (a volta de uma pausa não conta)
                     _workStarts[hod]++;
-                    if (prev.TravelRun > 0) _commutes.Add(prev.TravelRun);
+                    if (prev.TravelRun > 0 || prev.Loc != npc.CurrentLocation) _commutes.Add(prev.TravelRun); // #353: a ida que chegou no mesmo tick conta 0 h
                 }
                 long since = prev.Loc == npc.CurrentLocation ? prev.Since : now;
                 if (now - since >= _hpd && !atHome && act != ActionType.Sleep) _stuckPersonHours++;
@@ -186,18 +188,21 @@ public sealed class LivingCityProbe(WorldState world)
         var minutes = new List<double>();
         var ticks = new List<long>();
         var dryTicks = new List<long>();
+        var hourly = new List<long>(); // #353: o que a ida ocupa no passo de hora cheia (com a sobra de cada pessoa)
         foreach (var npc in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value))
             if (npc.Employer is { } e && world.FindWorkplace(e) is { } work && npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home)
             {
                 minutes.Add(LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, home.Location, work.Location, 1.0) / 60_000.0);
                 ticks.Add(LivingWorld.Simulation.Emergence.Mobility.TravelTicks(world, npc, home.Location, work.Location, 1.0)); // a ida em horas cheias, com o chão do dia
                 dryTicks.Add(LivingWorld.Simulation.Emergence.Mobility.TravelTicks(world, npc, home.Location, work.Location, 1.0, weather: false));
+                hourly.Add(LivingWorld.Simulation.Emergence.Mobility.HourlyTicks(world, npc, home.Location, work.Location, 1.0));
             }
         minutes.Sort();
         ticks.Sort();
         dryTicks.Sort();
+        hourly.Sort();
         string T(List<long> l, double q) => l.Count == 0 ? "-" : l[(int)Math.Min(l.Count - 1, q * l.Count)].ToString(inv);
-        sb.AppendLine($"idaTicks(p50/p90/max)={T(ticks, 0.5)}/{T(ticks, 0.9)}/{T(ticks, 1)} semChao={T(dryTicks, 0.5)}/{T(dryTicks, 0.9)}/{T(dryTicks, 1)}");
+        sb.AppendLine($"idaTicks(p50/p90/max)={T(ticks, 0.5)}/{T(ticks, 0.9)}/{T(ticks, 1)} semChao={T(dryTicks, 0.5)}/{T(dryTicks, 0.9)}/{T(dryTicks, 1)} passoHora={T(hourly, 0.5)}/{T(hourly, 0.9)}/{T(hourly, 1)} viagem16a19={Enumerable.Range(Math.Min(16, _hpd - 4), 4).Average(h => _travel[h] / Math.Max(1, _samples[h])).ToString("F1", inv)} semMotivo={Enumerable.Range(Math.Min(16, _hpd - 4), 4).Average(h => _aimless[h] / Math.Max(1, _samples[h])).ToString("F1", inv)}");
         string M(double q) => minutes.Count == 0 ? "-" : minutes[(int)Math.Min(minutes.Count - 1, q * minutes.Count)].ToString("F1", inv);
         sb.AppendLine($"idaMinutos(p50/p90/max)={M(0.5)}/{M(0.9)}/{M(1)} luzDoDiaMin={(world.Weather is { } w ? w.DaylightMinutes : -1)} dia={world.CurrentDate.TotalHours / _hpd}");
         return sb.ToString();

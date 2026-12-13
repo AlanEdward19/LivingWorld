@@ -8,7 +8,8 @@ using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 namespace LivingWorld.Tests.Unit.Players;
 
 /// <summary>AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos) e quem viaja está, para quem
-/// percebe, testemunha ou encontra, na célula da rota em que a pose de agora o põe. De hora em hora nada disso existe.</summary>
+/// percebe, testemunha ou encontra, na célula da rota em que a pose de agora o põe. De hora em hora só a ida de mais de uma hora tem
+/// pose (#353); a ida de segundos da vila chega no mesmo tick.</summary>
 public class FinePoseTests
 {
     private const int Minute = 60_000;
@@ -71,7 +72,7 @@ public class FinePoseTests
     }
 
     [Fact]
-    public void By_the_hour_and_with_the_ablation_there_are_no_travel_poses()
+    public void By_the_hour_and_with_the_ablation_the_seconds_trips_of_the_village_have_no_travel_poses()
     {
         var off = PlayerRules.Default with { Time = TimeRules.Default with { FineDecisions = false } };
         var hourly = Village(103, initialPopulation: 60);
@@ -96,6 +97,7 @@ public class FinePoseTests
     public void The_pose_refreshed_only_on_cell_change_matches_the_direct_pose_every_tick()
     {
         var arm = Village(105, initialPopulation: 60);
+        for (int h = 0; h < 6; h++) arm.Clock.Tick(arm.World); // #406: a manhã da ida ao trabalho (de madrugada só andava a solidão sem destino)
         int compared = 0, differing = 0;
         for (int i = 0; i < 6 * 60 * 6; i++)
         {
@@ -120,11 +122,14 @@ public class FinePoseTests
     {
         var arm = Village(104, initialPopulation: 60);
         List<Npc> travelling = [];
-        for (int i = 0; i < 24 * 7 && travelling.Count == 0; i++)
+        for (int i = 0; i < 24 * 14 && travelling.Count == 0; i++) // #406: sem a ida sem motivo da solidão, a ida de uma hora (ou a terceira do tick) é a que fica sem perna
         {
             arm.Clock.Tick(arm.World);
+            var markets = LivingWorld.Simulation.Economy.Market.MarketIndex.BuildForTick(arm.World);
+            // #406: só quem tem para onde ir (a ida que o plano de comida desfaz, AD-186, não tem destino nem caminho)
             travelling = arm.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction == ActionType.Travel && n.TravelLegTo is null
-                && n.ActionStartedAtTick == arm.World.CurrentDate.TotalHours).ToList();
+                && n.ActionStartedAtTick == arm.World.CurrentDate.TotalHours
+                && BehaviorDecisionSystem.TravelDestinationFor(arm.World, n, markets) is { } to && to != n.CurrentLocation).ToList();
         }
         Assert.NotEmpty(travelling);
 

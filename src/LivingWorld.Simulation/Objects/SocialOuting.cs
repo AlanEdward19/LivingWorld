@@ -50,6 +50,7 @@ public static class SocialOuting
     /// <summary>#398: a célula é a casa de alguém vivo de quem a pessoa gosta (afeto acima de zero), o mesmo conhecido que a ida atrás de companhia e a folga procuram.</summary>
     private static bool KnownHome(WorldState world, Npc npc, CellCoord cell)
     {
+        if (!world.MayBeHomeAt(cell)) return false; // #353: a célula sem casa de ninguém dispensa a volta pelas relações
         var targets = world.RelationshipTargetsOf(npc.Id);
         if (targets.Count == 0) return false;
         var owned = world.RelationshipsFrom(npc.Id);
@@ -62,9 +63,10 @@ public static class SocialOuting
 
     /// <summary>O olhar em volta de quem o motor decide, a cada despertar (escreve; a escolha só lê): num lugar de ver gente, longe de casa, conta desde quando não há ninguém ao alcance e, passado
     /// <c>aloneGiveUpMin</c>, desiste (lembra o lugar vazio àquela hora); vendo alguém, esquece que estava vazio. Fora dele, o "desde quando" de antes se apaga.</summary>
-    internal static void Look(WorldState world, Npc npc, long nowMs, MarketIndex marketIndex)
+    /// <returns>#353: está no lugar e viu alguém ao alcance (quem chegou junto pode sair ainda nesta hora: o passo de hora em hora olha de novo na seguinte).</returns>
+    internal static bool Look(WorldState world, Npc npc, long nowMs, MarketIndex marketIndex)
     {
-        if (RulesOf(world) is not { } rules) return;
+        if (RulesOf(world) is not { } rules) return false;
         var here = npc.CurrentLocation;
         bool atPlace = npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work
             && !(npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here) && (IsGatheringPlace(world, npc, here, marketIndex) || world.ObjectCatalog?.Social is not null && WentOutTo(npc, here));
@@ -85,9 +87,10 @@ public static class SocialOuting
             }
         }
 
+        bool someone = false;
         if (atPlace)
         {
-            bool someone = SocialInteractions.AnyoneInReach(world, npc);
+            someone = SocialInteractions.AnyoneInReach(world, npc);
             var seen = Find(world.Careers?.OutingsSeen, npc.Id.Value, here);
             if (someone)
             {
@@ -105,6 +108,7 @@ public static class SocialOuting
         if (world.Careers?.OutingsSeen is { Count: 0 }) world.Careers.OutingsSeen = null;
         if (changed) world.CareersChanged();
         if (changed && world.Careers?.OutingsSeen is null) world.TrimCareers(); // #398: o livro só de lembranças (a vila de código) que esvaziou volta a nulo, como o snapshot o restaura
+        return someone;
     }
 
     /// <summary>Quem está no lugar de ver gente e já desistiu dele nesta espera: volta para casa (só lê).</summary>

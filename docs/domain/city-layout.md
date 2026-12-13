@@ -89,7 +89,7 @@ pessoa-mês, casa→trabalho 0,7–2,3 h, 60–1.400 células de trilha e terra,
 `WaterFetch`: com a água da casa abaixo de 4 dias por morador, quem está em casa ou perto com tempo livre (8+ anos, fora da cama; quem
 tem emprego só abaixo de 1 dia ou sem outro livre perto) vai à água mais perto pela rota (até 3 h, raio 6), bebe, enche o cântaro (20
 L, recipiente ou veículo da casa) e volta carregado; a despensa só recebe o que chegou; a ida segue até o fim (a escolha da hora não a
-recomeça) e vem antes até da mudança de cidade. Sede urgente (qualquer idade que ande) sem água vai à fonte mais perto de onde está (até
+recomeça) e vem antes até da mudança de cidade. Sede urgente (quem anda e viaja só; o marco que não deixa, #414, é acudido como a criança) sem água vai à fonte mais perto de onde está (até
 6 h; perto de casa, à fonte da casa (AD-187); com moeda e mercado mais perto, salvo se a escolha foi comprar); casa sem apto recebe água
 dos seus, senão do vizinho. A caminho da água ninguém reacorda de hora em hora (só na chegada ou com a fome à beira da morte). Com a fonte
 não mais longe que o mercado, a comida é reposta abaixo da meta e a água só compra o que cabe depois dela. Emprego: a oficina do

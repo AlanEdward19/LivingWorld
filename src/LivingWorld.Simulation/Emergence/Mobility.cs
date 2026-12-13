@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -39,20 +38,41 @@ public static class Mobility
     }
 
     /// <summary>Ponto único da duração de um deslocamento de NPC (trabalho, cama, mercado, visita, migração): custo do mapa
-    /// escalado pelo corpo/poder, encurtado pela tecnologia que a cidade do NPC adotou. Local distinto custa ao menos 1 tick.</summary>
+    /// escalado pelo corpo/poder, encurtado pela tecnologia que a cidade do NPC adotou. Local distinto custa ao menos 1 tick.
+    /// #353: as horas de cima do caminho real (a conta de <see cref="TravelMs"/>), um arredondamento só: o chão do dia alonga as horas
+    /// fracionárias, não a hora já arredondada (a ida de segundos na lama era 1 h × 1,1 → 2 h). É a pergunta "quantas horas, no
+    /// máximo?" (é longe?, o lanche da viagem); quanto a viagem ocupa no passo de hora cheia é <see cref="HourlyTicks"/>.</summary>
     public static long TravelTicks(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier) =>
         TravelTicks(world, npc, origin, destination, bodyMultiplier, weather: true);
 
     /// <summary><paramref name="weather"/> = false: a distância de caminhada sem o chão do dia (lama, neve), para quem só pergunta
     /// "é perto?" (AD-180).</summary>
-    public static long TravelTicks(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool weather)
+    public static long TravelTicks(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool weather) =>
+        origin == destination ? 0 : WholeHours(TravelHours(world, npc, origin, destination, bodyMultiplier, sheltered: !weather));
+
+    /// <summary>#353: quantas horas cheias a viagem ocupa no passo de hora em hora: o caminho real (<see cref="TravelMs"/>) mais o que as
+    /// idas de antes deixaram de cobrar (<see cref="Npc.TravelCarryMs"/>), na hora mais perto. A ida de segundos ocupa 0 h: chega e começa
+    /// o motivo no mesmo tick. As sobras somam, e a ida que passa da meia hora acumulada ocupa uma hora: o tempo de caminho do mundo é o
+    /// real, sem ninguém parado uma ou duas horas "em viagem" por um trajeto de segundos. No passo fino a viagem é em ms.</summary>
+    public static long HourlyTicks(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier) =>
+        origin == destination ? 0 : HourlyTicks(npc, TravelMs(world, npc, origin, destination, bodyMultiplier));
+
+    /// <summary>#353: <see cref="HourlyTicks(WorldState, Npc, CellCoord, CellCoord, double)"/> com o caminho já medido (<paramref name="walkMs"/>).</summary>
+    public static long HourlyTicks(Npc npc, long walkMs)
     {
-        bodyMultiplier *= LoadFactor(world, npc); // AD-179 (item 175): andar carregado é mais lento
-        LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null;
-        long ticks = world.StreetsOn ? Routed(world, npc.Household, origin, destination, bodyMultiplier, out route)
-            : WaterAware(world, npc.Household, origin, destination, bodyMultiplier)
-            ?? TravelResolution.TicksBetween(world.Map, origin, destination, bodyMultiplier);
-        return ticks == 0 ? 0 : Math.Max(1, Apply(weather ? Weathered(world, origin, destination, ticks, route) : ticks, BonusPct(world, npc.City)));
+        if (walkMs <= 0) return 0;
+        long due = walkMs + npc.TravelCarryMs;
+        return due <= 0 ? 0 : (due + WorldMillis.PerHour / 2) / WorldMillis.PerHour;
+    }
+
+    /// <summary>#353: a chegada de hora em hora acerta a sobra: o caminho real (<paramref name="walkMs"/>) e a sobra de antes, menos o
+    /// tempo que a viagem ocupou (<paramref name="elapsedMs"/>), dentro de meia hora para cada lado (a viagem atrasada por outra coisa não
+    /// vira dívida; a sobra nunca passa a ida da hora de cima, o teto de <see cref="TravelTicksCeiling"/>).</summary>
+    public static void SettleHourlyTrip(Npc npc, long walkMs, long elapsedMs)
+    {
+        if (walkMs <= 0) return;
+        long left = walkMs + npc.TravelCarryMs - elapsedMs;
+        npc.SetTravelCarryMs((int)Math.Clamp(left, -WorldMillis.PerHour / 2, WorldMillis.PerHour / 2 - 1));
     }
 
     /// <summary>AD-197h: a mesma duração de <see cref="TravelTicks"/> no passo fino, em milissegundos e sem arredondar para a hora: o custo
@@ -61,41 +81,45 @@ public static class Mobility
     public static long TravelMs(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered = false)
     {
         if (origin == destination) return 0;
-        double body = Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
-        double hours;
+        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(TravelHours(world, npc, origin, destination, bodyMultiplier, sheltered) * WorldMillis.PerHour));
+    }
+
+    /// <summary>#353: as horas do caminho sem arredondar, a conta única de <see cref="TravelMs"/>, <see cref="TravelTicks"/> e
+    /// <see cref="HourlyTicks"/>: o custo do caminho (rota real, água, mapa) × corpo × carga, o chão do dia e a tecnologia da cidade.
+    /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180).</summary>
+    private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered)
+    {
+        double body = Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc)); // AD-179 (item 175): andar carregado é mais lento
         LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null;
+        double cost;
+        int water;
         if (world.StreetsOn)
         {
             route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
-            double cost = route.Cost;
-            if (route.Water > 0 && world.InventionOn)
-            {
-                int craft = npc.Household is { } h ? world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) : 0;
-                cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, route.Water, craft);
-            }
-            hours = Math.Max(0, cost) * body;
+            cost = route.Cost;
+            water = route.Water;
         }
         else
         {
-            double cost = LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination);
-            if (world.InventionOn && LivingWorld.Simulation.Invention.WaterCrossing.CellsBetween(world.Map, origin, destination) is int water and > 0)
-            {
-                int craft = npc.Household is { } h ? world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) : 0;
-                cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
-            }
-            hours = Math.Max(0, cost) * body;
+            cost = LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination);
+            water = world.InventionOn ? LivingWorld.Simulation.Invention.WaterCrossing.CellsBetween(world.Map, origin, destination) : 0;
         }
-        // #255: o passo debaixo de teto (o piso da casa, a porta) não pega neve nem lama: só o corpo que anda de verdade pede isto
-        if (!sheltered && LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
+        if (water > 0 && world.InventionOn)
         {
-            int soft = route is null ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.SoftPm(world, origin, destination)
-                : LivingWorld.Simulation.Cities.Streets.StreetRoutes.SoftPmOf(world, route, origin, destination);
-            hours *= LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, soft);
+            int craft = npc.Household is { } h ? world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) : 0;
+            cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
         }
-        int bonus = BonusPct(world, npc.City);
-        if (bonus != 0) hours = hours * 100 / (100 + bonus);
-        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(hours * WorldMillis.PerHour));
+        double hours = Math.Max(0, cost) * body;
+        // #255: o passo debaixo de teto (o piso da casa, a porta) não pega neve nem lama: só o corpo que anda de verdade pede isto
+        if (!sheltered) hours = WeatheredHours(world, origin, destination, hours, route);
+        return Paced(hours, BonusPct(world, npc.City));
     }
+
+    /// <summary>A hora de cima, ao menos uma (lugares distintos).</summary>
+    private static long WholeHours(double hours) => Math.Max(1, (long)Math.Ceiling(hours));
+
+    /// <summary>A tecnologia de mobilidade da cidade encurta as horas na proporção (<see cref="Apply"/>, sem arredondar).</summary>
+    private static double Paced(double hours, int bonusPct) => bonusPct == 0 ? hours : hours * 100 / (100 + bonusPct);
 
     /// <summary>AD-187: <c>TravelTicks(..., weather: false) &gt; threshold</c> (a pergunta "é longe?"), sem buscar a rota quando o piso
     /// do custo já passa do limite: o tempo só cresce com o custo, e a água a pé só soma. Com embarcação da casa (remar pode poupar
@@ -106,41 +130,38 @@ public static class Mobility
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, destination) is { } floor
             && !(world.InventionOn && npc.Household is { } h && world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) > 0))
         {
-            double body = bodyMultiplier * LoadFactor(world, npc);
-            long least = Math.Max(1, (long)Math.Ceiling(Math.Max(0, floor) * Math.Max(0.1, body)));
-            if (Math.Max(1, Apply(least, BonusPct(world, npc.City))) > threshold) return true;
+            double least = Math.Max(0, floor) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
+            if (WholeHours(Paced(least, BonusPct(world, npc.City))) > threshold) return true;
         }
         return TravelTicks(world, npc, origin, destination, bodyMultiplier, weather: false) > threshold;
     }
 
-    /// <summary>AD-287 (#245): um teto de <see cref="TravelTicks(WorldState, Npc, CellCoord, CellCoord, double)"/> (com o tempo do dia)
-    /// sem buscar a rota: o teto do custo (<c>StreetRoutes.CostCeiling</c>, que já cobre a água) pela mesma conta, com o chão do dia no
-    /// pior caso (a rota toda sem calçamento ou toda calçada, o que alongar mais). Cada passo da conta só cresce com o custo, então o
-    /// tempo real nunca passa do teto. Nulo sem a rua de verdade, no mesmo lugar ou quando não há teto barato.</summary>
+    /// <summary>AD-287 (#245): um teto de <see cref="TravelTicks(WorldState, Npc, CellCoord, CellCoord, double)"/> e de
+    /// <see cref="HourlyTicks"/> (com o tempo do dia) sem buscar a rota: o teto do custo (<c>StreetRoutes.CostCeiling</c>, que já cobre a
+    /// água) pela mesma conta, com o chão do dia no pior caso (a rota toda sem calçamento ou toda calçada, o que alongar mais). Cada passo
+    /// da conta só cresce com o custo, então o tempo real nunca passa do teto (#353: e a hora mais perto, com a sobra de até meia hora, não
+    /// passa da hora de cima). Nulo sem a rua de verdade, no mesmo lugar ou quando não há teto barato.</summary>
     public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier)
     {
         if (!world.StreetsOn || origin == destination
             || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination) is not { } ceiling) return null;
-        double body = bodyMultiplier * LoadFactor(world, npc);
-        long ticks = Math.Max(1, (long)Math.Ceiling(Math.Max(0, ceiling) * Math.Max(0.1, body)));
+        double hours = Math.Max(0, ceiling) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
         if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
-        {
-            double factor = Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),
+            hours *= Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),
                 LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 1000));
-            ticks = Math.Max(1, (long)Math.Ceiling(ticks * factor - 1e-9));
-        }
-        return Math.Max(1, Apply(ticks, BonusPct(world, npc.City)));
+        return Math.Max(1, (long)Math.Ceiling(Paced(hours, BonusPct(world, npc.City)) + 1e-9));
     }
 
-    /// <summary>AD-180: lama na parte sem calçamento da rota e neve na rota toda alongam a viagem (o tempo do lugar de saída).</summary>
+    /// <summary>AD-180: lama na parte sem calçamento da rota e neve na rota toda alongam a viagem (o tempo do lugar de saída), sobre as
+    /// horas fracionárias (#353: um arredondamento só, depois).</summary>
     /// AD-187: <paramref name="route"/> é a rota já buscada para o tempo da viagem (a mesma do cache): não se procura de novo.
-    private static long Weathered(WorldState world, CellCoord origin, CellCoord destination, long ticks,
+    private static double WeatheredHours(WorldState world, CellCoord origin, CellCoord destination, double hours,
         LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null)
     {
-        if (ticks == 0 || !LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row)) return ticks;
+        if (hours <= 0 || !LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row)) return hours;
         int soft = route is null ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.SoftPm(world, origin, destination)
             : LivingWorld.Simulation.Cities.Streets.StreetRoutes.SoftPmOf(world, route, origin, destination);
-        return Math.Max(1, (long)Math.Ceiling(ticks * LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, soft) - 1e-9));
+        return hours * LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, soft);
     }
 
     /// <summary>AD-179 (item 175): quanto a carga a pé alonga o passo, com a rua de verdade ligada: 1 + quilos levados ×
@@ -162,50 +183,39 @@ public static class Mobility
 
     /// <summary>Trajeto de compra do domicílio (casa ↔ mercado): o mesmo custo de mapa da memória de trajetos, com a água do
     /// caminho e a embarcação da casa quando a invenção está ligada (AD-141), encurtado pela tecnologia da cidade.</summary>
-    public static long HouseholdTicks(WorldState world, LivingWorld.Domain.Population.Family.Household household, CellCoord origin, CellCoord destination) =>
-        HouseholdTicks(world, household, origin, destination, world.StreetsOn);
-
-    private static long HouseholdTicks(WorldState world, LivingWorld.Domain.Population.Family.Household household, CellCoord origin,
-        CellCoord destination, bool streets)
+    public static long HouseholdTicks(WorldState world, LivingWorld.Domain.Population.Family.Household household, CellCoord origin, CellCoord destination)
     {
+        if (origin == destination) return 0;
         LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null;
-        long ticks = streets ? Routed(world, household.Id, origin, destination, 1.0, out route)
-            : WaterAware(world, household.Id, origin, destination, 1.0)
-            ?? LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, origin, destination);
-        return Apply(Weathered(world, origin, destination, ticks, route), BonusPct(world, household.City));
+        double hours;
+        if (world.StreetsOn)
+        {
+            route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
+            hours = WithWater(world, household.Id, route.Cost, route.Water);
+        }
+        else
+        {
+            int water = world.InventionOn ? LivingWorld.Simulation.Invention.WaterCrossing.CellsBetween(world.Map, origin, destination) : 0;
+            // sem água e sem o chão do dia, a hora de cima guardada por par (a mesma conta); com ele, o custo cru
+            hours = water > 0
+                ? WithWater(world, household.Id, LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination), water)
+                : LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out _)
+                    ? LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination)
+                    : LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, origin, destination);
+        }
+        // #353: o chão do dia sobre as horas do caminho e um arredondamento só (era a hora de cima vezes o fator, de novo para cima)
+        return Apply(WholeHours(WeatheredHours(world, origin, destination, hours, route)), BonusPct(world, household.City));
     }
 
-    /// <summary>AD-176: ticks da rota real (rede de caminhos, superfície, prédios no caminho), com o vau a pé ou a embarcação da
-    /// casa na água da rota quando a invenção está ligada.</summary>
-    private static long Routed(WorldState world, HouseholdId? household, CellCoord origin, CellCoord destination, double bodyMultiplier,
-        out LivingWorld.Simulation.Cities.Streets.StreetRoute? route)
+    /// <summary>AD-176/AD-141: o custo do caminho com a água dele (o vau a pé ou a embarcação da casa), quando a invenção está ligada.</summary>
+    private static double WithWater(WorldState world, HouseholdId household, double cost, int water)
     {
-        route = null;
-        if (origin == destination) return 0;
-        route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
-        double cost = route.Cost;
-        int water = route.Water;
         if (water > 0 && world.InventionOn)
         {
             var rules = world.InventionRules!;
-            int craft = household is { } h ? world.Invention!.BestCraftSpeed(h.Value, rules) : 0;
-            cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, rules, water, craft);
+            cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, rules, water, world.Invention!.BestCraftSpeed(household.Value, rules));
         }
-        return Math.Max(1, (long)Math.Ceiling(Math.Max(0, cost) * Math.Max(0.1, bodyMultiplier)));
-    }
-
-    /// <summary>Ticks do trajeto com água no caminho (AD-141), ou nulo quando a invenção está desligada ou não há água: aí vale o
-    /// custo de antes, byte a byte. A pé, a água custa o vau; com embarcação da casa, remar.</summary>
-    private static long? WaterAware(WorldState world, HouseholdId? household, CellCoord origin, CellCoord destination, double bodyMultiplier)
-    {
-        if (!world.InventionOn || origin == destination) return null;
-        int water = LivingWorld.Simulation.Invention.WaterCrossing.CellsBetween(world.Map, origin, destination);
-        if (water == 0) return null;
-        var rules = world.InventionRules!;
-        int craft = household is { } h ? world.Invention!.BestCraftSpeed(h.Value, rules) : 0;
-        double cost = LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination)
-            + LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, rules, water, craft);
-        return Math.Max(1, (long)Math.Ceiling(Math.Max(0, cost) * Math.Max(0.1, bodyMultiplier)));
+        return Math.Max(0, cost);
     }
 
     public static long Apply(long ticks, int bonusPct) => bonusPct == 0 ? ticks : ticks * 100 / (100 + bonusPct);

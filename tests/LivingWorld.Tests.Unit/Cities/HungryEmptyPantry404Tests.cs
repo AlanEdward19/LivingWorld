@@ -10,7 +10,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// descansado segue dormindo (só o vital da lista <c>sleepFirst</c> o levanta).</summary>
 public class HungryEmptyPantry404Tests
 {
-    internal sealed record Week(int SleepHours, int LongestSleep, int HungerZeroHours, int Faints);
+    internal sealed record Week(int SleepHours, int LongestSleep, int HungerZeroHours, int Faints, int HungerCriticalHours);
 
     internal static void NoHungryBelow(JsonObject root)
     {
@@ -19,7 +19,7 @@ public class HungryEmptyPantry404Tests
         root["Shopping"] = shopping;
     }
 
-    /// <summary>Seis dias de hora em hora: as horas dormidas do Seu Joaquim, o maior sono seguido, as horas com a fome a 0 e os desmaios dele no livro.</summary>
+    /// <summary>Seis dias de hora em hora: as horas dormidas do Seu Joaquim, o maior sono seguido, as horas com a fome a 0, os desmaios dele no livro e as horas com a fome abaixo do crítico (18).</summary>
     internal static Week Measure(Action<JsonObject>? edit, ulong seed = 263)
     {
         var root = SandboxFixtures.Parse();
@@ -27,16 +27,18 @@ public class HungryEmptyPantry404Tests
         edit?.Invoke(root);
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
-        int slept = 0, run = 0, longest = 0, hungerZero = 0;
+        int slept = 0, run = 0, longest = 0, hungerZero = 0, critical = 0;
         for (int h = 0; h < 24 * 6; h++)
         {
             clock.Tick(world);
             long ms = world.CurrentDate.TotalMilliseconds;
             if (joaquim.CurrentAction == ActionType.Sleep) { slept++; longest = Math.Max(longest, ++run); } else run = 0;
-            if ((HomeLife.Value(world, joaquim, "hunger", ms) ?? 100) <= 0.5) hungerZero++;
+            double hunger = HomeLife.Value(world, joaquim, "hunger", ms) ?? 100;
+            if (hunger <= 0.5) hungerZero++;
+            if (hunger < 18) critical++; // NeedCritical.below.hunger
         }
 
-        return new Week(slept, longest, hungerZero, world.Careers!.Notices.Count(n => n.Npc == joaquim.Id.Value && n.Kind.Contains("faint")));
+        return new Week(slept, longest, hungerZero, world.Careers!.Notices.Count(n => n.Npc == joaquim.Id.Value && n.Kind.Contains("faint")), critical);
     }
 
     [Fact]
@@ -44,12 +46,12 @@ public class HungryEmptyPantry404Tests
     public void With_the_pantry_empty_the_lone_merchant_buys_food_before_what_can_wait_and_does_not_starve_nor_faint()
     {
         var now = Measure(null);
-        // #297 (#380: soma de sementes, como Layers361): depois da #416 a agenda da semente 263 mudou e, sem o dado, o comerciante já acha a hora da compra nela; o controle
-        // se mede nas sementes 263 a 265 juntas, com o mesmo limite
-        var before = new[] { 263UL, 264UL, 265UL }.Select(seed => Measure(NoHungryBelow, seed)).ToList();
+        // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) e a refeição pelo uso (#410), o dado só muda a semana da semente 263
+        // (264 a 266: os dois braços iguais). Nela, sem o dado: 3 h com a fome a 0 e 6 h abaixo do crítico; com ele, nenhuma a 0 e 2 abaixo do crítico (o banho e a troca antes da refeição da 1 h)
+        var before = new[] { 263UL, 264UL, 265UL, 266UL }.Select(seed => Measure(NoHungryBelow, seed)).ToList();
         string table = $"com hungryBelow {now}; sem {string.Join(" / ", before)}";
-        Assert.True(now.HungerZeroHours == 0 && now.Faints == 0, table);
-        Assert.True(before.Sum(w => w.HungerZeroHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 por horas
+        Assert.True(now.HungerZeroHours == 0 && now.Faints == 0 && now.HungerCriticalHours < before[0].HungerCriticalHours, table); // quem levanta descansado com o mercado aberto vai (antes perdia a última hora dele, 21 h, para a conversa)
+        Assert.True(before[0].HungerZeroHours > 0 && before.Sum(w => w.HungerCriticalHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 (e fica horas abaixo do crítico)
     }
 
     [Fact]

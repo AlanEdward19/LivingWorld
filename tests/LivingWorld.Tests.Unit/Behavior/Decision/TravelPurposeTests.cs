@@ -32,12 +32,17 @@ public class TravelPurposeTests
         priceSensitivity: 0,
         demandBaselinePerNpc: new Dictionary<int, double>()).Value!;
 
+    /// <summary>#353: célula de uma hora a pé (como o mapa padrão de antes da escala de 1,5 m): a ida seguinte (de volta para casa, à
+    /// hora de dormir) leva horas e não chega no mesmo tick, e o teste vê onde a viagem com motivo terminou.</summary>
+    private static readonly CostWeights HourCells = new(Base: 1.0, AltitudeWeight: 0,
+        TerrainWeight: new Dictionary<int, double> { [1] = 1.0, [2] = 1.0, [3] = 1.0 });
+
     private static (WorldState World, Npc Npc) Build(ActionType? purpose)
     {
         var catalog = new EconomyCatalog(
             new Dictionary<int, ProductionRecipe>(), [2], new Dictionary<int, int> { [1] = 1 });
         var world = new WorldState(
-            Calendar, 1, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
+            Calendar, 1, ScenarioRunner.DefaultMap(1, HourCells), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: Rules, economyCatalog: catalog);
 

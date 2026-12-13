@@ -39,8 +39,12 @@ public sealed class SkillSet
     public SkillSet WithGains(IReadOnlyList<(SkillType Type, double Delta)> deltas, double cap)
     {
         var copy = new Dictionary<int, double>(Values);
-        foreach (var (type, delta) in deltas)
+        for (int i = 0; i < deltas.Count; i++) // #413: por índice; o foreach pela interface encaixotava o enumerador da lista a cada aprendiz
+        {
+            var (type, delta) = deltas[i];
             copy[type.Id] = Math.Clamp(copy.GetValueOrDefault(type.Id, 0.0) + delta, 0.0, cap);
+        }
+
         return new SkillSet(copy);
     }
 }
