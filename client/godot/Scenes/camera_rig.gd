@@ -118,6 +118,10 @@ var shoulder := 0.0 ## e quanto passa a ombro (deslocamento lateral), em unidade
 var _see_through: Dictionary = {}
 var _opened: Dictionary = {}
 var _indoor := false ## #227: o enquadramento é o da casa em foco (câmera de ombro baixa, olhar limitado, FOV aberto)
+var _swing := 0.0 ## #453: giro do braço para o lado aberto dentro de casa (radianos, somado ao giro da câmera; mola)
+var _swing_goal := 0.0
+var _v_swing := 0.0
+const SWING_OMEGA := 3.0 ## rad/s da mola do giro (~1 s, sem arranco)
 var _indoor_k := 1.0 ## 1 = ombro de rua; INDOOR_SHOULDER dentro de casa (suave)
 var _indoor_fov := 0.0
 const SCENE_PITCH := deg_to_rad(-58.0) ## #246: durante um uso ou interação em casa a vista fica mais a prumo: parede e móvel da frente não cobrem os corpos
@@ -178,7 +182,7 @@ func _apply() -> void:
 		camera.size = zoom_size
 		return
 	position = view_target
-	rotation = Vector3(0, view_yaw, 0)
+	rotation = Vector3(0, view_yaw + (_swing if mode == THIRD else 0.0), 0)
 	_pivot.rotation = Vector3(view_pitch, 0, 0)
 	if mode == THIRD:
 		var up := lift if following != null and is_instance_valid(following) else maxf(lift, await_lift())
@@ -421,9 +425,14 @@ func look(relative: Vector2) -> void:
 	pitch = clampf(pitch - relative.y * LOOK_SPEED, pitch_floor(), MAX_PITCH)
 
 
+## #453: o giro do braço para o lado aberto agora (radianos; 0 fora de casa e fora da 3ª pessoa).
+func swing() -> float:
+	return _swing if mode == THIRD else 0.0
+
+
 ## Para onde a câmera olha no chão (x, z), unitário: WASD anda relativo a isto.
 func heading() -> Vector2:
-	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw)
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw + (_swing if mode == THIRD else 0.0)) # #453: WASD segue a câmera como ela está (com o giro para o lado aberto)
 	return Vector2(forward.x, forward.z).normalized()
 
 
@@ -585,14 +594,15 @@ func _spring_arm(delta: float) -> void:
 	var boxes: Array = blockers.call()
 	var eye := target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var cap := third_distance() * third_scale
-	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room)
+	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal)
 	var now_indoor := bool(plan.get("indoor", false))
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
 		_indoor_pitch = float(plan.pitch)
-		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room)
+		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room, _swing_goal)
 	if now_indoor != _indoor:
 		_trans = INDOOR_TRANSITION_S
 	_in_room = bool(plan.get("room", false))
+	_swing_goal = float(plan.get("swing", 0.0))
 	_indoor = now_indoor
 	var free: float = plan.arm
 	var body_center := target + Vector3(0, eye_height() * 0.55, 0)
@@ -612,6 +622,8 @@ func _spring_arm(delta: float) -> void:
 		_arm_hold = 0.0
 		_ots = _ots_goal(eye, boxes, cap, not within.is_empty())
 		_v_ots = 0.0
+		_swing = _swing_goal
+		_v_swing = 0.0
 	else:
 		if _indoor or _trans > 0.0: # #250: dentro de casa a câmera é de enquadramento (não de colisão): mola nos dois sentidos
 			_trans = maxf(0.0, _trans - delta)
@@ -625,6 +637,9 @@ func _spring_arm(delta: float) -> void:
 		var r := spring(_ots, _v_ots, _ots_goal(eye, boxes, cap, not within.is_empty()), OTS_OMEGA, delta)
 		_ots = r[0]
 		_v_ots = r[1]
+		var rs := spring(_swing, _v_swing, _swing_goal, SWING_OMEGA, delta) # #453: o braço gira para o lado aberto pela mola (sem salto)
+		_swing = rs[0]
+		_v_swing = rs[1]
 	var seen := covering(third_spot(eye), body_center, boxes)
 	if seen != _see_through:
 		_see_through = seen
@@ -665,8 +680,8 @@ func _ots_goal(eye: Vector3, boxes: Array, cap: float, inside: bool) -> float:
 
 ## Onde a câmera da 3ª pessoa está agora (mundo): do olho, sobe `lift`, passa `shoulder` à direita e recua `arm` pelo olhar.
 func third_spot(eye: Vector3) -> Vector3:
-	var back := Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch) * Vector3(0, 0, 1)
-	var right := Basis(Vector3.UP, view_yaw) * Vector3.RIGHT
+	var back := Basis(Vector3.UP, view_yaw + _swing) * Basis(Vector3.RIGHT, view_pitch) * Vector3(0, 0, 1)
+	var right := Basis(Vector3.UP, view_yaw + _swing) * Vector3.RIGHT
 	return eye + Vector3(0, lift, 0) + right * shoulder + back * arm
 
 
@@ -685,12 +700,12 @@ static func third_options(scale: float) -> Array:
 ## qualquer caixa; senão o de maior caminho (empate: o menos deslocado), com a subida mínima de quem ficou colado ao corpo.
 ## Cada entrada de `boxes` é [id, caixa] ou [id, caixa, casca]: a caixa diz onde o corpo está; a casca (caixa + beiral e cumeeira do
 ## telhado) é o que a câmera não pode tocar. Corpo dentro de um prédio: câmera acima da casca (AD-197s), nunca dentro das paredes.
-static func plan_third(eye: Vector3, yaw: float, pitch: float, length: float, boxes: Array, scale: float = 1.0, was_room: bool = false) -> Dictionary:
+static func plan_third(eye: Vector3, yaw: float, pitch: float, length: float, boxes: Array, scale: float = 1.0, was_room: bool = false, swing_was: float = 0.0) -> Dictionary:
 	var back := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, 1)
 	var inner := interior_entry(eye, boxes) # #227: a casa em foco (sem casca de prédio)
 	if not inner.is_empty(): # #250: de dentro, a câmera sobe e olha o cômodo em diagonal (parede e móvel no caminho ficam translúcidos)
 		var others: Array = boxes.filter(func(entry): return not (entry.size() > 4 and bool(entry[4])))
-		return InteriorCamera.plan(eye, back, pitch, inner, length / third_distance(), third_distance(), others, min_arm())
+		return InteriorCamera.plan(eye, back, pitch, inner, length / third_distance(), third_distance(), others, min_arm(), swing_was)
 	var room := roof_lift(eye, boxes)
 	if room > 0.0:
 		# histerese (AD-197s3): quem já está no cômodo só sai com 15% a menos de espaço; quem está em cima só entra com 15% a mais

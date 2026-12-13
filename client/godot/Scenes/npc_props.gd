@@ -208,7 +208,7 @@ static func held(arm: Node3D, shape: String, color: Color) -> MeshInstance3D:
 ## caídas para dentro), luto/solidão/vergonha (sobrancelhas tristes, boca para baixo, lágrima no luto). Sem emoção: sorriso leve.
 ## `skin` pinta nariz e orelhas; `stage` deixa os olhos maiores em criança e bebê. Os olhos ficam em `meta("eyes")` (o ator pisca por eles).
 static func face(head: Node3D, expression: String, iris: Color = Color("3b2a1e"), brow: Color = Color("2b1b12"), stage: String = "adult",
-		skin: Material = null) -> Node3D:
+		skin: Material = null, age: float = 30.0) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Face"
 	head.add_child(root)
@@ -263,7 +263,28 @@ static func face(head: Node3D, expression: String, iris: Color = Color("3b2a1e")
 			part(root, NpcMesh.arc(0.026, 0.011, 0.005), mouth_color, Vector3(0, -0.054, 0.108))
 	if expression == "grief":
 		part(root, NpcMesh.arc(0.01, 0.0, 0.0035), Color("8fc8ff"), Vector3(0.05, -0.012, 0.107), Vector3(0, 0, PI * 0.5))
+	if skin is BaseMaterial3D:
+		age_lines(root, (skin as BaseMaterial3D).albedo_color, age)
 	return root
+
+
+## #454: a idade no rosto, só de perto (o rosto só existe no LOD perto): sulco do nariz à boca (45+), pés de galinha (55+) e o queixo
+## marcado (dobra sob o lábio e sulcos dos cantos da boca, 62+). Linhas finas um tom de pele abaixo, malhas e cores compartilhadas.
+static func age_lines(root: Node3D, skin: Color, age: float) -> void:
+	if age < 45.0:
+		return
+	var line := skin.darkened(0.2 if age < 62.0 else 0.26)
+	var fold := NpcMesh.arc(0.017, 0.003, 0.0026)
+	for side in [-1, 1]:
+		part(root, fold, line, Vector3(side * 0.034, -0.037, 0.108), Vector3(0, side * 0.3, side * 1.15))
+		if age >= 55.0:
+			for k in 2:
+				part(root, NpcMesh.arc(0.009, 0.0, 0.0022), line, Vector3(side * 0.084, 0.034 - 0.011 * k, 0.094),
+					Vector3(0, side * 0.75, side * (0.25 - 0.5 * k)))
+		if age >= 62.0:
+			part(root, NpcMesh.arc(0.012, 0.0, 0.0024), line, Vector3(side * 0.034, -0.078, 0.094), Vector3(0, side * 0.3, side * 1.35))
+	if age >= 62.0:
+		part(root, NpcMesh.arc(0.016, -0.003, 0.0028), line, Vector3(0, -0.077, 0.1))
 
 
 ## Esteira e coberta de quem está de cama (doença que derruba).

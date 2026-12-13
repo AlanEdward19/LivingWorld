@@ -928,12 +928,15 @@ const FADE_LID_FAR := 1.8
 const WALLS_CUT := 0 ## #260: o corte do The Sims: as paredes do lado da câmera ficam baixas (padrão)
 const WALLS_UP := 1 ## paredes inteiras (translúcidas só onde tapam o corpo)
 const WALLS_DOWN := 2 ## todas baixas
-const WALLS_LOW_SIDE := 0.25 ## #268: (era 0,5) a parede que está do lado da câmera em relação ao corpo, ponto mais perto dele, cai;  no corte: a parede com `_camera_side` acima disto fica baixa
 const WALL_MODE_TEXT := ["Paredes: cortadas do lado da câmera", "Paredes: inteiras", "Paredes: todas baixas"]
 var wall_mode := WALLS_CUT
 var _last_fade_at := Vector3(INF, INF, INF)
 var _last_chest := Vector3(INF, INF, INF)
 const WALL_BETWEEN := 0.88 ## `transparency` da parede entre a câmera e o corpo
+const CUT_BEHIND_COS := -0.35 ## #453: no corte, a parede fica inteira só se o ponto dela mais perto do corpo está atrás dele (cosseno corpo→parede × corpo→câmera abaixo disto)
+const CUT_HYSTERESIS := 0.12 ## e a parede que já caiu só volta inteira com esta folga a mais (andar rente a ela não a faz piscar)
+const CUT_LEAN := 1.0 ## unidades: no corte, a distância de lado até a parede conta como no mínimo isto (rente a ela, o lado em que está decide)
+const FIRST_PERSON_REACH := 0.5 ## unidades: câmera a menos disto do corpo (no plano) é o olho dele: nada se corta
 
 
 ## #260: V troca o modo das paredes (cortadas, inteiras, baixas); devolve o novo modo.
@@ -943,13 +946,39 @@ func cycle_wall_mode() -> int:
 	return wall_mode
 
 
-## Esta parede (posição `wall_pos` no espaço da casa) fica baixa agora? No corte, só as do lado da câmera; fora da vista de dentro (sem corpo adotado) nenhuma.
-func wall_is_low(at: Vector3, chest: Vector3, wall_pos: Vector3) -> bool:
+## Esta parede (`wall` de `_walls`, no espaço da casa) fica baixa agora? No corte (#453, o corte de cômodo do The Sims), só fica inteira a parede que está
+## ATRÁS do corpo visto da câmera (o fundo e o trecho das laterais além dele): a do lado da câmera e a lateral até a altura do corpo caem. `was_low` dá a folga
+## (`CUT_HYSTERESIS`) que evita a parede piscar com o corpo andando rente a ela. Fora da vista de dentro (sem corpo adotado) ou com o olho no corpo (1ª pessoa), nenhuma.
+func wall_is_low(at: Vector3, chest: Vector3, wall: Dictionary, was_low: bool = false) -> bool:
 	if wall_mode == WALLS_DOWN:
 		return true
 	if wall_mode == WALLS_UP or chest == Vector3.INF:
 		return false
-	return _camera_side(at, chest, wall_pos) > WALLS_LOW_SIDE
+	var side := _cut_cos(at, chest, wall)
+	if is_nan(side):
+		return false
+	return side > CUT_BEHIND_COS - (CUT_HYSTERESIS if was_low else 0.0)
+
+
+## #453: cosseno (no plano do chão) entre corpo→câmera e corpo→ponto da parede mais perto dele, com a componente pela espessura da parede de no
+## mínimo `CUT_LEAN` (e o sinal do lado em que ela está): rente à parede, o lado dela decide, não o deslocamento ao longo dela (a parede em que o
+## corpo encosta pelas costas segue inteira de ponta a ponta; a do lado da câmera cai). NAN com a câmera no corpo (1ª pessoa).
+static func _cut_cos(at: Vector3, chest: Vector3, wall: Dictionary) -> float:
+	var to_cam := Vector2(at.x - chest.x, at.z - chest.z)
+	if to_cam.length() < FIRST_PERSON_REACH:
+		return NAN
+	var node: Node3D = wall.node
+	var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
+	var thin := 0 if half.x < half.z else 2 # o eixo da espessura (painel fino alinhado à grade)
+	var body_off: float = chest[thin] - node.position[thin]
+	var near := _nearest_on(wall, chest)
+	var to_wall := Vector2(near.x - chest.x, near.z - chest.z)
+	var across: float = -signf(body_off) * maxf(absf(body_off), CUT_LEAN)
+	if thin == 0:
+		to_wall.x = across
+	else:
+		to_wall.y = across
+	return to_cam.normalized().dot(to_wall.normalized())
 
 
 func _set_wall_low(wall: Dictionary, low: bool) -> void:
@@ -1004,6 +1033,7 @@ func update_near(camera_pos: Vector3) -> void:
 	var chest := Vector3.INF # #249: o peito do corpo adotado: a parede entre a câmera e ele fica translúcida (a rua e a casa se veem dos dois lados)
 	if _adopted != null and is_instance_valid(_adopted) and _adopted.is_inside_tree():
 		chest = to_local(_adopted.global_position) + Vector3(0, wall_height() * 0.55, 0)
+	var feet := chest - Vector3(0, wall_height() * 0.5, 0) if chest != Vector3.INF else Vector3.INF
 	var same_chest: bool = (chest == Vector3.INF and _last_chest == Vector3.INF) \
 		or (chest != Vector3.INF and _last_chest != Vector3.INF and _last_chest.distance_to(chest) < 0.01)
 	if same_chest and _last_fade_at.distance_to(at) < 0.01:
@@ -1013,18 +1043,18 @@ func update_near(camera_pos: Vector3) -> void:
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
-			node.visible = not wall_is_low(at, chest, node.position) # a verga some onde a parede foi cortada (#260)
+			node.visible = not wall_is_low(at, chest, wall) # a verga some onde a parede foi cortada (#260)
 			continue
-		var low := wall_is_low(at, chest, _nearest_on(wall, chest)) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
+		var low := wall_is_low(at, chest, wall, bool(wall.get("low", false))) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
 		_set_wall_low(wall, low)
-		if low:
-			_wall_fade(wall, 0.0) # baixa e opaca: lê-se a planta e vê-se por cima
-			continue
 		var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
+		if low: # baixa e opaca: lê-se a planta e vê-se por cima; #453: só translúcida se ainda tapa os pés do corpo encostado nela
+			_wall_fade(wall, WALL_BETWEEN if feet != Vector3.INF and _segment_hits_box(at, feet, node.position, half) else 0.0)
+			continue
 		var closest := Vector3(clampf(at.x, node.position.x - half.x, node.position.x + half.x), clampf(at.y, node.position.y - half.y, node.position.y + half.y),
 			clampf(at.z, node.position.z - half.z, node.position.z + half.z))
 		var fade := 1.0 - smoothstep(FADE_WALL_NEAR, FADE_WALL_FAR, closest.distance_to(at))
-		if chest != Vector3.INF and _segment_hits_box(at, chest, node.position, half):
+		if chest != Vector3.INF and (_segment_hits_box(at, chest, node.position, half) or _segment_hits_box(at, feet, node.position, half)):
 			fade = maxf(fade, WALL_BETWEEN) # entre a câmera e o corpo: translúcida (não some: ainda se lê a planta)
 		if chest != Vector3.INF:
 			fade = maxf(fade, WALL_BETWEEN * _camera_side(at, chest, node.position))
@@ -1048,6 +1078,7 @@ static func _nearest_on(wall: Dictionary, chest: Vector3) -> Vector3:
 		return node.position
 	var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
 	return Vector3(clampf(chest.x, node.position.x - half.x, node.position.x + half.x), node.position.y, clampf(chest.z, node.position.z - half.z, node.position.z + half.z))
+
 
 
 ## 0..1: quanto a parede em `wall` está do lado da câmera `at` em relação ao corpo `chest` (no plano do chão).
@@ -1098,6 +1129,48 @@ static func _segment_hits_box(a: Vector3, b: Vector3, center: Vector3, half: Vec
 		if t0 > t1:
 			return false
 	return true
+
+
+## #453: as paredes opacas agora (transparência < 0,5, visíveis), cada uma como caixa no mundo com a altura que tem (baixa ou inteira).
+func opaque_wall_boxes() -> Array:
+	var out: Array = []
+	for wall in _walls:
+		var node: MeshInstance3D = wall.node
+		if not is_instance_valid(node) or not node.is_visible_in_tree() or node.transparency >= 0.5:
+			continue
+		var size: Vector3 = (wall.mesh as BoxMesh).size
+		out.append(node.global_transform * AABB(-size * 0.5, size))
+	return out
+
+
+## #453: o segmento `a`→`b` (mundo) cruza parede opaca?
+func opaque_between(a: Vector3, b: Vector3) -> bool:
+	for box: AABB in opaque_wall_boxes():
+		if _segment_hits_box(a, b, box.get_center(), box.size * 0.5):
+			return true
+	return false
+
+
+## #453: fração da tela em que o primeiro obstáculo antes do chão do andar é parede opaca (amostra de `cols`×`rows` raios do frustum da
+## câmera `camera`, campo vertical `fov_deg`, proporção `aspect`). A medida do critério "a parede nunca cobre a maior parte da tela".
+func opaque_cover(camera: Transform3D, fov_deg: float, aspect: float, cols: int = 32, rows: int = 18) -> float:
+	var boxes := opaque_wall_boxes()
+	var floor_y := global_position.y + current_floor * Grid.floor_height()
+	var tan_v := tan(deg_to_rad(fov_deg) * 0.5)
+	var covered := 0
+	for row in rows:
+		for col in cols:
+			var u := ((col + 0.5) / cols * 2.0 - 1.0) * tan_v * aspect
+			var v := (1.0 - (row + 0.5) / rows * 2.0) * tan_v
+			var dir := (camera.basis * Vector3(u, v, -1.0)).normalized()
+			var far := camera.origin + dir * 60.0
+			if dir.y < -0.0001:
+				far = camera.origin + dir * minf(60.0, (floor_y - camera.origin.y) / dir.y)
+			for box: AABB in boxes:
+				if _segment_hits_box(camera.origin, far, box.get_center(), box.size * 0.5):
+					covered += 1
+					break
+	return float(covered) / float(cols * rows)
 
 
 func _set_fade(walls: Array, opacity: float) -> void:
