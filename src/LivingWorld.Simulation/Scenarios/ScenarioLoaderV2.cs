@@ -117,10 +117,15 @@ public static class ScenarioLoaderV2
             world.UsePlayers(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson));
 
         // #255: hora do dia em que o mundo começa (0 até horas do dia − 1); ausente = meia-noite, como sempre. Vale antes de semear gente (as necessidades nascem na hora certa).
+        // #225 (AD-333): "Sunrise" = a primeira hora cheia com o sol de pé há meia hora no primeiro dia, pelo nascer que o motor calcula (estação e latitude):
+        // o mundo novo abre de dia em qualquer lugar e estação (07:00 fixo é noite no inverno de 52° N).
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["StartHour"] is { } startNode)
         {
-            if (!(startNode is System.Text.Json.Nodes.JsonValue sv && sv.TryGetValue(out int startHour) && startHour >= 0 && startHour < world.Calendar.HoursPerDay))
-                return Result<(WorldState, WorldClock)>.Fail($"StartHour: inteiro de 0 a {world.Calendar.HoursPerDay - 1}");
+            int startHour;
+            if (startNode is System.Text.Json.Nodes.JsonValue sun && sun.TryGetValue(out string? word) && word == SunriseStart)
+                startHour = SunriseStartHour(world, definition.Behavior.ActionCatalog.Rhythm);
+            else if (!(startNode is System.Text.Json.Nodes.JsonValue sv && sv.TryGetValue(out startHour) && startHour >= 0 && startHour < world.Calendar.HoursPerDay))
+                return Result<(WorldState, WorldClock)>.Fail($"StartHour: inteiro de 0 a {world.Calendar.HoursPerDay - 1} ou \"{SunriseStart}\"");
             world.CurrentDate = LivingWorld.Domain.Shared.WorldDate.FromHours(world.Calendar, startHour);
         }
         world.OweOpeningPass(); // #290: a hora em que o cenário começa o mundo (a de StartHour ou a meia-noite) também tem a sua passada
@@ -300,6 +305,28 @@ public static class ScenarioLoaderV2
             new LivingWorld.Simulation.Climate.WeatherSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
 
         return Result<(WorldState, WorldClock)>.Ok((world, new WorldClock(systems, maxIterationsPerTick)));
+    }
+
+    /// <summary>#225: o valor de <c>StartHour</c> que começa o mundo de manhã pelo nascer do sol do motor.</summary>
+    public const string SunriseStart = "Sunrise";
+
+    /// <summary>#225 (AD-333): a hora (do calendário) em que o mundo começa com <c>"StartHour": "Sunrise"</c>: o nascer do sol do primeiro dia (a mesma conta do
+    /// tempo do dia, <see cref="LivingWorld.Domain.Climate.WeatherRules.DaylightHours"/>, pela latitude e o dia do ano; sem tempo, o nascer de reserva do ritmo)
+    /// mais meia hora, arredondado para a hora cheia seguinte. Noite polar (sem sol): o meio-dia, a hora mais clara.</summary>
+    internal static int SunriseStartHour(WorldState world, LivingWorld.Domain.Behavior.LivingRhythmRules? rhythm)
+    {
+        var cal = world.Calendar;
+        double perClock = cal.HoursPerDay / 24.0; // horas do calendário por hora de relógio
+        double sunrise;
+        if (world.WeatherOn)
+        {
+            double doy = world.CurrentDate.Month * cal.DaysPerMonth + world.CurrentDate.Day + 0.5; // o mesmo dia do ano do WeatherSystem
+            double daylight = world.ClimateRules.Weather!.DaylightHours(doy, cal.DaysPerMonth * cal.MonthsPerYear);
+            sunrise = daylight <= 0 ? 12 * perClock - 1 : (12 - daylight / 2) * perClock;
+        }
+        else sunrise = rhythm?.FallbackSunriseHour ?? 6;
+        int hour = (int)Math.Ceiling(sunrise + 0.5 * perClock - 1e-9);
+        return Math.Clamp(hour, 0, cal.HoursPerDay - 1);
     }
 
     /// <summary>AD-293: a semana é do calendário (<see cref="LivingWorld.Domain.Shared.WorldCalendar.DaysPerWeek"/>, um quarto do mês, que sai

@@ -89,10 +89,19 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore] public bool KeepsLifeOnLogout => LogoutKeepsLife ?? false;
 
     /// <summary>#271: por quantos segundos REAIS o hospedeiro espera um jogador sem canal aberto nem pedido antes de dar a sessão por morta e soltar o corpo
-    /// (<see cref="PlayerCommandKind.Release"/>): fechar o cliente sem sair, queda ou kill não prende a pessoa. Dado do cenário; ausente = nunca solta. O relógio é do
+    /// (<see cref="PlayerCommandKind.Release"/>): fechar o cliente sem sair, queda ou kill não prende a pessoa. Dado do cenário; ausente = <see cref="DefaultSessionDeadAfterSeconds"/>
+    /// (#225, AD-333: antes "nunca solta", e quem caía prendia o mundo no tempo real para sempre); 0 = nunca solta (escolha explícita do cenário). O relógio é do
     /// hospedeiro (a camada de API), nunca do motor: o motor só recebe o comando de soltar, registrado no replay.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? SessionDeadAfterSeconds { get; init; }
+
+    /// <summary>#225 (AD-333): o prazo de presença de todo período que não declara o seu. Dois minutos reais: o cliente com canal aberto nunca chega
+    /// perto dele, e cabe reabrir o jogo numa máquina lenta sem perder o corpo (o sandbox, que joga sozinho, declara 45 s).</summary>
+    public const int DefaultSessionDeadAfterSeconds = 120;
+
+    /// <summary>O prazo que vale (segundos reais), ou nulo se o cenário escolheu nunca soltar (0).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? SessionDeadAfter => (SessionDeadAfterSeconds ?? DefaultSessionDeadAfterSeconds) is > 0 and var seconds ? seconds : null;
 
     /// <summary>Sono (energia) que uma hora de caminhada gasta além do desgaste de sempre: andar cansa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
