@@ -65,8 +65,8 @@ Pagar não põe o móvel em casa: ele fica **reservado na loja em nome da casa**
   (`HomeFreight.Path`, a mesma busca do `Approach`) e o evento agendado deixa o móvel no depósito; o mesmo entregador só sai de novo depois de voltar. Aviso na ficha (`home.arrived`).
 - **Depósito**: `place` (lugar validado como antes), `stash:peça` (guarda de volta), `sellp:seq` (a loja recompra), `cancel:seq` (desfaz a compra do que está pronto na loja: devolve tudo).
 - Contrato aditivo: `haul` em `GET /players/{id}/home` (pedidos com `actions` já respondidas pelo motor, carro, entregadores com rota e tempos, peso de cada móvel) e `home` na ficha do corpo (`carry`, `arrived`, `coming`).
-- Cliente: `home_freight_layer.gd` desenha o móvel nas mãos, o carro e o entregador só do que o motor diz e avisa "Seu pedido chegou". Limites: o corpo do entregador no mapa segue a rotina dele; sem IA de compra
-  de móvel (o parceiro não decide comprar) e o ajudante não anda sozinho com quem carrega.
+- Cliente: `home_freight_layer.gd` desenha o móvel nas mãos, o carro e o entregador só do que o motor diz e avisa "Seu pedido chegou". Limites: o corpo do entregador no mapa segue a rotina dele e o ajudante não anda sozinho com quem carrega. A casa que o motor conduz compra pelos desejos do plano do dia
+  (#279; #299: a falta clara, peça quebrada, quarto sem o básico, aspiração, ver [day-plan](day-plan.md)) e sempre pede a entrega (buscar a pé ou de carro: #422).
 
 ## #268: entrega com hora
 A entrega diz a hora do jogo calculada pelo motor ("Seu Tomás entrega Sofá por 30: chega amanhã às 08:12", `CareerWork.When`), no preview do botão, no `parcel.dueText` e no preparo da loja (`readyText`), em vez de "em 788 min".

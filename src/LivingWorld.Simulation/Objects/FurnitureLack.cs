@@ -12,9 +12,6 @@ namespace LivingWorld.Simulation.Objects;
 /// <c>aspiration</c>: a aspiração da pessoa (<see cref="MoodMechanic.AspirationOf"/>) é <c>id</c> (quem sonha com conforto quer onde pôr os pés).</summary>
 internal static class FurnitureLack
 {
-    /// <summary>As cláusulas daqui (para o carregador e o <c>Holds</c> do plano).</summary>
-    public static readonly string[] Kinds = ["broken", "beauty", "aspiration"];
-
     /// <summary>A falta sentida não espera o intervalo entre compras (<c>goals.wishGapDays</c>): a necessidade, o humor, o momento e a peça quebrada (a geladeira parada estraga a comida hoje).</summary>
     public static bool Felt(string kind) => kind is "need" or "mood" or "moment" or "broken";
 

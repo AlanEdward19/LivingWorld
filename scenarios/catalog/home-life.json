@@ -1756,8 +1756,8 @@
    {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]},
    {"id": "broken-fridge", "buy": "fridge", "replaces": "fridge", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "a geladeira quebrou e o conserto sai mais caro que uma nova", "when": [{"kind": "broken", "id": "fridge", "above": 0.75}]},
    {"id": "broken-freezer", "buy": "freezer", "replaces": "freezer", "room": "cozinha", "chance": 70, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o freezer quebrou e o conserto custa quase o de um novo", "when": [{"kind": "broken", "id": "freezer", "above": 0.75}]},
-   {"id": "bare-bedroom", "buy": "rug", "room": "quarto", "chance": 15, "traits": {"openness": 0.3}, "reason": "o quarto só tinha a cama e estava sem graça", "when": [{"kind": "beauty", "id": "quarto", "below": 2}, {"kind": "owns", "id": "rug", "max": 1}]},
-   {"id": "comfort-pouf", "buy": "pouf", "room": "sala", "chance": 15, "reason": "{who} sonha com uma casa confortável: um pufe para pôr os pés", "when": [{"kind": "aspiration", "id": "comfort"}, {"kind": "owns", "id": "pouf", "max": 0}]}
+   {"id": "bare-bedroom", "buy": "rug", "room": "quarto", "chance": 15, "traits": {"openness": 0.3}, "reason": "o quarto ficou sem o básico e estava sem graça", "when": [{"kind": "beauty", "id": "quarto", "below": 0.5}, {"kind": "owns", "id": "rug", "max": 1}]},
+   {"id": "comfort-pouf", "buy": "pouf", "room": "sala", "chance": 40, "reason": "{who} anda com dor e sonha com uma casa confortável: um pufe para descansar as pernas", "when": [{"kind": "aspiration", "id": "comfort"}, {"kind": "moment", "id": "aching", "min": 1}, {"kind": "owns", "id": "pouf", "max": 0}]}
    ]
   }
  },
