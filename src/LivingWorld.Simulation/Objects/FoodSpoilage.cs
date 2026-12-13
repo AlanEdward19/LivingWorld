@@ -625,7 +625,7 @@ public static class FoodSpoilage
         bool changed = false;
         if (house.Broken is { Count: > 0 } broken)
             for (int i = broken.Count - 1; i >= 0; i--)
-                if (nowMs >= broken[i].UntilMs && PayRepair(world, household, broken[i]))
+                if (!HomeRepair.ByPerson(world, broken[i]) && nowMs >= broken[i].UntilMs && PayRepair(world, household, broken[i])) // #427: quem tem uma pessoa para consertar (o morador que sabe, o ofício chamado) não espera o prazo
                 {
                     if (broken[i].Piece is null) Notice(world, household, nowMs, "fixed", broken[i].Object, broken[i].Cost);
                     else FurnitureWear.Fixed(world, household, house, broken[i], nowMs); // #424: o móvel quebrado pelo uso: o desgaste volta ao do dado
@@ -683,11 +683,30 @@ public static class FoodSpoilage
             if (left == 0) break;
         }
 
-        int? resource = world.ObjectCatalog?.Home?.Item(b.Object) is { } sale ? sale.Resource : null;
-        var shop = resource is { } r ? world.Workplaces.OrderBy(w => w.Id.Value).FirstOrDefault(w => !w.Closed && w.Stock.ContainsKey(new ResourceType(r))) : null;
-        if (shop is not null) shop.CreditTreasury(new LivingWorld.Domain.Shared.Money(b.Cost));
-        else if (world.FindCity(household.City) is { } city) city.CreditTreasury(new LivingWorld.Domain.Shared.Money(b.Cost));
+        CreditSeller(world, household, b.Object, b.Cost);
         return true;
+    }
+
+    /// <summary>#427: as moedas da peça vão ao caixa da loja que tem o objeto <paramref name="obj"/> à venda (sem ela, ao tesouro da cidade).</summary>
+    internal static void CreditSeller(WorldState world, Household household, string obj, long coins)
+    {
+        if (coins <= 0) return;
+        int? resource = world.ObjectCatalog?.Home?.Item(obj) is { } sale ? sale.Resource : null;
+        var shop = resource is { } r ? world.Workplaces.OrderBy(w => w.Id.Value).FirstOrDefault(w => !w.Closed && w.Stock.ContainsKey(new ResourceType(r))) : null;
+        if (shop is not null) shop.CreditTreasury(new LivingWorld.Domain.Shared.Money(coins));
+        else if (world.FindCity(household.City) is { } city) city.CreditTreasury(new LivingWorld.Domain.Shared.Money(coins));
+    }
+
+    /// <summary>#427: uma pessoa consertou a peça <paramref name="b"/> (o morador que sabe, o ofício chamado): ela sai da lista, o móvel volta ao desgaste do dado e a casa é avisada com
+    /// <paramref name="text"/> (quem consertou e quanto custou; <paramref name="coins"/> o que a casa pagou), e a comida volta para a geladeira consertada.</summary>
+    internal static void Repaired(WorldState world, Household household, HouseFood house, BrokenStorage b, long coins, string text, long nowMs)
+    {
+        if (house.Broken is not { } broken || !broken.Remove(b)) return;
+        if (broken.Count == 0) house.Broken = null;
+        if (b.Piece is null) NoticeText(world, household, nowMs, "fixed", text, coins);
+        else FurnitureWear.Fixed(world, household, house, b, nowMs, text, coins);
+        world.FoodChanged();
+        Restorage(world, household.Id.Value, nowMs);
     }
 
     private static void Notice(WorldState world, Household household, long nowMs, string kind, string obj, long coins)
@@ -698,6 +717,14 @@ public static class FoodSpoilage
         string name = world.ObjectCatalog?.Find(obj)?.Name ?? obj;
         world.CareersLedger().Notify(nowMs, who.Id.Value, household.Id.Value, "food-" + kind,
             text.Replace("{who}", who.Name).Replace("{item}", name).Replace("{coins}", coins.ToString(System.Globalization.CultureInfo.InvariantCulture)), coins, null, careers.Rules.NoticeKeep);
+        world.CareersChanged();
+    }
+
+    /// <summary>#427: o aviso <c>food-<paramref name="kind"/></c> com o texto já pronto (quem consertou a geladeira e quanto custou).</summary>
+    private static void NoticeText(WorldState world, Household household, long nowMs, string kind, string text, long coins)
+    {
+        if (CareerWork.CatalogOf(world) is not { } careers || household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().FirstOrDefault(n => n.IsAlive) is not { } who) return;
+        world.CareersLedger().Notify(nowMs, who.Id.Value, household.Id.Value, "food-" + kind, text, coins, null, careers.Rules.NoticeKeep);
         world.CareersChanged();
     }
 

@@ -155,6 +155,16 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Wear = wear.Value };
         }
 
+        if (root["Repair"] is { } repairNode) // #427: quem conserta é uma pessoa (depois do desgaste e da validade: as peças que quebram são deles)
+        {
+            if (needCatalog?.Spoilage is not { } spoil) return Fail("Repair: precisa do bloco Spoilage (a peça quebrada e o conserto vivem na conta da casa)");
+            var repairable = new HashSet<string>(spoil.Storage.Where(s => s.BreakPerDay > 0).Select(s => s.Object), StringComparer.Ordinal);
+            foreach (var item in needCatalog.Wear?.Items ?? []) if (item.BreakPerHour > 0) repairable.Add(item.Object);
+            var repair = RepairLoader.Parse(repairNode, needCatalog, repairable, new HashSet<string>(objects.Select(d => d.Id), StringComparer.Ordinal));
+            if (!repair.IsSuccess) return Fail(repair.Error!);
+            needCatalog = needCatalog with { Repair = repair.Value };
+        }
+
         return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
     }
 
