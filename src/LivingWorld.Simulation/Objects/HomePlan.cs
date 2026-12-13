@@ -847,6 +847,7 @@ public static class HomePlan
             "outerDue" => Wardrobe.OuterDue(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #359: o agasalho sujo de vez no cesto, com a lavagem cabendo antes de o dono precisar
             "needed" => Wardrobe.Needed(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #389: a peça de que alguém da casa precisa está no cesto (o único agasalho no frio, a roupa do turno), com a lavagem cabendo
             "spared" => (PregnancyBody.Spared(world, npc, nowMs) ? 1 : 0) is var sp && (c.Max is null || sp <= c.Max) && (c.Min is null || sp >= c.Min), // #323: a gestante poupada dos afazeres (fim da gravidez, enjoo forte): fica com o parceiro
+            "broken" or "beauty" or "aspiration" => FurnitureLack.Holds(world, npc, home, catalog, c), // #299: a peça quebrada, o cômodo sem graça, a aspiração
             _ => false,
         };
     }
@@ -970,7 +971,7 @@ public static class HomePlan
             bool wants = mine || !TooSoonToWish(world, goals, goal, hid.Value, day) && world.Rng.OneShot($"goal-{hid.Value}-{goal.Id}-{day}").NextDouble() * 100 < chance; // quem guardava já decidiu: não sorteia de novo
             if (house - floor < item.Price || npc.Wallet.Amount + helpAvailable < item.Price) // a casa paga acima da reserva; o comprador leva na carteira (com a ajuda do cônjuge em casa)
             {
-                if (wants && goal.Save && saving is null && HasRoom(home, catalog, homeCatalog, goal) || wants && goal.Save && saving is null && goal.Replaces is not null)
+                if (wants && goal.Save && saving is null && HasRoom(home, catalog, homeCatalog, goal))
                 {
                     ledger.SetSaving(hid.Value, goal.Id, item.Price, day); // a casa passa a guardar para isto
                     saving = ledger.SavingOf(hid.Value);
@@ -982,7 +983,7 @@ public static class HomePlan
             }
 
             if (!wants) continue;
-            if (goal.Replaces is null && !HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra (a peça nova que substitui outra vale pela velha)
+            if (!HasRoom(home, catalog, homeCatalog, goal)) continue; // sem lugar em casa, ninguém compra; #299: a peça que substitui outra precisa caber no lugar da velha (quem troca o fogão mede antes)
             long shortfall = item.Price - npc.Wallet.Amount; // #279: o cônjuge completa o que falta (a moeda só muda de mãos); #362: a reserva fica na casa, em qualquer carteira
             long helped = shortfall > 0 ? HelpWith(world, npc, shortfall, commit: true).Helped : 0;
             var bought = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"buy:{goal.Buy}");
@@ -1016,7 +1017,7 @@ public static class HomePlan
     {
         if (goals.WishGapDays <= 0 || world.Careers?.LastGoalDay(household) is not { } last || day - last >= goals.WishGapDays) return false;
         foreach (var c in goal.When)
-            if (c.Kind is "need" or "mood" or "moment") return false; // a falta sentida (a cama que não descansa, o tédio) não espera
+            if (FurnitureLack.Felt(c.Kind)) return false; // a falta sentida (a cama que não descansa, o tédio, #299: a geladeira quebrada) não espera
         return true;
     }
 
@@ -1028,15 +1029,18 @@ public static class HomePlan
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, RoomMemory> RoomCache = new();
 
-    /// <summary>A casa tem onde pôr a peça do desejo (<c>HomeFit.Nearest</c> não nulo)? Conta pura da planta e das peças: a resposta só muda quando a casa muda (<c>HomeEdit.Version</c>), então vale por casa, peça e cômodo até lá (#281: o olhar das compras agora vale por horas e a busca varre a casa inteira). Não entra no snapshot nem no hash.</summary>
+    /// <summary>A casa tem onde pôr a peça do desejo (<c>HomeFit.Nearest</c> não nulo)? A que substitui outra (<c>replaces</c>) conta com a velha fora (#299: antes comprava sem medir, e o fogão novo que não
+    /// cabia ficava no depósito com o dinheiro gasto). Conta pura da planta e das peças: a resposta só muda quando a casa muda (<c>HomeEdit.Version</c>), então vale por casa, peça, cômodo e peça trocada até lá
+    /// (#281: o olhar das compras agora vale por horas e a busca varre a casa inteira). Não entra no snapshot nem no hash.</summary>
     private static bool HasRoom(Building home, ObjectCatalog catalog, HomeCatalog homeCatalog, PlanGoal goal)
     {
         var memory = RoomCache.GetOrCreateValue(home);
         int version = home.Edit?.Version ?? -1;
         if (memory.Version != version) { memory.Fits.Clear(); memory.Version = version; }
-        string key = goal.Buy + "|" + goal.Room;
+        string key = goal.Buy + "|" + goal.Room + "|" + goal.Replaces;
         if (memory.Fits.TryGetValue(key, out bool fits)) return fits;
-        return memory.Fits[key] = HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room) is not null;
+        int old = goal.Replaces is { } replaced ? OldPiece(home, catalog, homeCatalog, replaced) : -1;
+        return memory.Fits[key] = HomeFit.Nearest(home, catalog, homeCatalog, goal.Buy, 0, null, 0, goal.Room, ignore: old) is not null;
     }
 
     /// <summary>Muda a marca do comprador do pedido na posição <paramref name="index"/> (a marca é do prédio: o hash dos prédios e o cache da planta se renovam, como em qualquer mudança de pedido).</summary>
@@ -1099,8 +1103,9 @@ public static class HomePlan
                 }
 
                 if (HomeCommands.Busy(world, home, at)) continue;
-                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"sell:{at}") is not { IsSuccess: true }) continue;
-                oldNote = Phrase(plan, "oldSold", old: catalog.Find(old)?.Name ?? old) ?? "";
+                bool broken = npc.Household is { } hid && FoodSpoilage.RepairCostOf(world, hid.Value, old) is not null; // #299: a loja não compra a peça quebrada: vai para o lixo
+                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, broken ? $"discard:{at}" : $"sell:{at}") is not { IsSuccess: true }) continue;
+                oldNote = Phrase(plan, broken ? "oldBroken" : "oldSold", old: catalog.Find(old)?.Name ?? old) ?? "";
                 did = true;
             }
 
