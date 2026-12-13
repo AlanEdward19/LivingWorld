@@ -89,3 +89,4 @@ Os gatilhos só disparam onde devem (verão de 33 °C: ≥ 2 episódios de calor
 ## Pendências
 - Não há objeto de resfriamento (ventilador) no catálogo: "dentro sem resfriar" é só a sombra (`indoorDropC`).
 - Queda própria (tropeço) não existe no motor; o susto da queda é o de ver alguém cair/desmaiar.
+- Desejos de comida da gestante (comida específica, o parceiro sai para comprar) esperam variedade de comida: #420.
