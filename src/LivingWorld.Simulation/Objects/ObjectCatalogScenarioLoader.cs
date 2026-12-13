@@ -140,7 +140,7 @@ public static class ObjectCatalogScenarioLoader
         {
             if (needCatalog is null) return Fail("Pregnancy: precisa do bloco Needs (a gravidez vive no corpo do sandbox)");
             var known = needCatalog;
-            var pregnancy = PregnancyLoader.Parse(pregnancyNode, known.Symptoms, id => known.Find(id)?.Water is not null,
+            var pregnancy = PregnancyLoader.Parse(pregnancyNode, known.Symptoms, id => known.Find(id) is not null,
                 use => objects.Any(o => o.Uses?.Any(u => u.Id == use) == true), known.Illness?.Doctor is not null);
             if (!pregnancy.IsSuccess) return Fail(pregnancy.Error!);
             needCatalog = needCatalog with { Pregnancy = pregnancy.Value };

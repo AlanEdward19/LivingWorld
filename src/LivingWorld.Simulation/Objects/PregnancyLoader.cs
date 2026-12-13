@@ -13,10 +13,10 @@ public static class PregnancyLoader
     private static readonly string[] Targets = ["hunger", "sleep", "walk", "rest"];
 
     /// <param name="symptoms">Os sintomas do bloco <c>Symptoms</c> (o mal da gravidez é sentido por eles).</param>
-    /// <param name="waterNeed">A necessidade do catálogo que enche com a água do corpo (a bexiga) é um alvo válido.</param>
+    /// <param name="catalogNeed">Uma necessidade do catálogo é um alvo válido (a bexiga: o fator vale onde ela enche com a água do corpo, <c>HomeLife.Kidney</c>).</param>
     /// <param name="knownUse">O uso do cheiro existe em algum objeto.</param>
-    /// <param name="hasDoctor">O bloco <c>Illness</c> tem o posto de saúde (o pré-natal é lá).</param>
-    public static Result<PregnancyRules?> Parse(JsonNode? node, SymptomRules? symptoms, Func<string, bool> waterNeed, Func<string, bool> knownUse, bool hasDoctor)
+    /// <param name="hasDoctor">O bloco <c>Illness</c> tem o posto de saúde (o pré-natal é lá; sem posto no dado, o pré-natal é validado e fica de fora, o resto da gravidez vale).</param>
+    public static Result<PregnancyRules?> Parse(JsonNode? node, SymptomRules? symptoms, Func<string, bool> catalogNeed, Func<string, bool> knownUse, bool hasDoctor)
     {
         if (node is null) return Result<PregnancyRules?>.Ok(null);
         if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{effects, factors, leave?, prenatal?, partner?, texts?}}");
@@ -71,7 +71,7 @@ public static class PregnancyLoader
             for (int i = 0; i < fa.Count; i++)
             {
                 string at = $"{Root}.factors[{i}]";
-                if (fa[i] is not JsonObject f || !Text(f["target"], out var target) || !Targets.Contains(target) && !waterNeed(target)) return Fail($"{at}.target: {string.Join("|", Targets)} ou a necessidade que enche com a água (a bexiga)");
+                if (fa[i] is not JsonObject f || !Text(f["target"], out var target) || !Targets.Contains(target) && !catalogNeed(target)) return Fail($"{at}.target: {string.Join("|", Targets)} ou uma necessidade do catálogo (a bexiga)");
                 if (!Number(f["factor"], out var factor) || factor is < 0.3 or > 3) return Fail($"{at}.factor: de 0,3 a 3");
                 if (Weeks(f["weeks"]) is not { } weeks) return Fail($"{at}.weeks: [começa, pico, fica até, acaba] em semanas crescentes de 0 a 45");
                 factors.Add(new PregnancyFactor(target, factor, weeks));
@@ -86,7 +86,6 @@ public static class PregnancyLoader
         if (o["prenatal"] is { } pn)
         {
             string at = $"{Root}.prenatal";
-            if (!hasDoctor) return Fail($"{at}: precisa do posto de saúde (Illness.doctor)");
             if (pn is not JsonObject pobj || pobj["weeks"] is not JsonArray wa || wa.Count == 0) return Fail($"{at}.weeks: semanas crescentes de 4 a 42");
             var weeks = new List<int>();
             foreach (var w in wa)
@@ -94,7 +93,7 @@ public static class PregnancyLoader
                 else weeks.Add((int)week);
             if (!Number(pobj["fee"], out var fee) || fee is < 0 or > 100000) return Fail($"{at}.fee: moedas de 0 a 100000");
             if (!Number(pobj["consultMin"], out var consult) || consult is < 5 or > 240) return Fail($"{at}.consultMin: minutos de 5 a 240");
-            prenatal = new PregnancyPrenatal(weeks, (long)fee, (int)consult);
+            prenatal = hasDoctor ? new PregnancyPrenatal(weeks, (long)fee, (int)consult) : null; // sem o posto de saúde no dado, ninguém vai ao pré-natal
         }
 
         PregnancyPartner? partner = null;
