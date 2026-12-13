@@ -292,6 +292,38 @@ func test_the_wheel_buttons_never_overlap_for_one_to_eight_entries() -> void:
 		frame.free()
 
 
+## #435: rótulos longos (vagas do jornal) não se cobrem em nenhuma tela de 1280x720 para cima, nem com a interface a 160%.
+func test_long_wheel_labels_never_overlap_in_any_resolution() -> void:
+	var long_text := "Auxiliar administrativo: Candidatar-se · Escritório, 9/h, 1 min de ida · chance 55%% · vaga %d extra"
+	for n in [5, 8]:
+		for vp in [Vector2(1280, 720), Vector2(1920, 1080), Vector2(800, 450)]: # 800x450 = 1280x720 com a interface a 160%
+			var frame := PlayerFrame.new()
+			frame.menu_viewport = vp
+			var list: Array = []
+			for i in n:
+				list.append({"text": (long_text % i).left(90), "verb": "apply", "kind": "job", "id": i})
+			check(String(list[0].text).length() == 90, "rótulo de 90 caracteres")
+			frame.menu_panel = Control.new()
+			frame.menu_box = Control.new()
+			frame.menu_panel.add_child(frame.menu_box)
+			frame.show_menu(list)
+			var rects: Array[Rect2] = []
+			for child in frame.menu_box.get_children():
+				if child is Button:
+					rects.append(Rect2(child.position, child.size))
+			eq(rects.size(), n, "um botão por item (%d, %s)" % [n, vp])
+			var screen := Rect2(-vp / 2.0, vp)
+			for i in rects.size():
+				check(screen.encloses(rects[i]), "item %d dentro da tela (%d, %s)" % [i, n, vp])
+				for j in range(i + 1, rects.size()):
+					check(not rects[i].intersects(rects[j]), "itens %d e %d sem cobrir (%d, %s)" % [i, j, n, vp])
+			check(frame.menu_box.get_child(0).position.y >= screen.position.y, "título dentro da tela (%d, %s)" % [n, vp])
+			eq(frame.entry_for_key(KEY_1).get("id", -1), 0, "a tecla 1 ainda escolhe o primeiro")
+			eq(frame.entry_for_key(KEY_1 + n - 1).get("id", -1), n - 1, "e a última pelo número")
+			frame.menu_panel.free()
+			frame.free()
+
+
 ## #228: o cartão diz "Andando"/"Correndo" enquanto o corpo se move pela previsão, e volta à ação do motor ao parar.
 func test_the_card_says_walking_while_the_body_moves_and_the_engine_action_when_still() -> void:
 	var frame := PlayerFrame.new()
