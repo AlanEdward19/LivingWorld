@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Abre o jogo: confere .NET e Godot, compila a API só se o código mudou, sobe a API em segundo plano (ou reaproveita a do
 # jogo que já está ligada), espera ficar pronta e abre o Godot no menu. Ao fechar o jogo, desliga só a API que ELE ligou.
-# Uso: bash scripts/play.sh [--api-only]   ·   duplo clique: Jogar.command (raiz do projeto)
+# Uso: bash scripts/play.sh [--api-only]   ·   duplo clique: Jogar.command (macOS) ou Jogar.cmd (Windows), na raiz do projeto
 # Mundos e banco em ~/Library/Application Support/LivingWorld (macOS), %APPDATA%\LivingWorld (Windows, Git Bash) ou
-# ~/.local/share/LivingWorld; LW_DATA_DIR troca. Windows: duplo clique em Jogar.cmd.
+# ~/.local/share/LivingWorld; LW_DATA_DIR troca. Godot: GODOT_BIN ou o que scripts/find-godot.sh acha.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -37,12 +37,10 @@ dotnet --list-sdks 2>/dev/null | grep -q '^10\.' \
   || fail "O .NET instalado é antigo. Instale o SDK 10 em https://dotnet.microsoft.com/download e abra o jogo de novo."
 GODOT=""
 if [ "$API_ONLY" = 0 ]; then
-  for candidate in "${GODOT_BIN:-}" /Applications/Godot_mono.app/Contents/MacOS/Godot /Applications/Godot.app/Contents/MacOS/Godot \
-      "$HOME/Applications/Godot_mono.app/Contents/MacOS/Godot" "$HOME/Applications/Godot.app/Contents/MacOS/Godot" \
-      "$(command -v godot 2>/dev/null || true)" "$(command -v godot4 2>/dev/null || true)"; do
-    if [ -n "$candidate" ] && [ -x "$candidate" ]; then GODOT="$candidate"; break; fi
-  done
-  [ -n "$GODOT" ] || fail "Falta o Godot 4. Baixe em https://godotengine.org/download, arraste para Aplicativos e abra o jogo de novo (ou defina GODOT_BIN)."
+  # shellcheck source=find-godot.sh
+  . "$ROOT/scripts/find-godot.sh"
+  GODOT="$(find_godot)" && rc=0 || rc=$?
+  [ "$rc" = 0 ] || fail "$([ "$rc" = 2 ] && printf 'O GODOT_BIN aponta para um arquivo que não existe (%s). Corrija o caminho do Godot e abra o %s de novo.' "${GODOT_BIN:-}" "$(lw_launcher)" || lw_godot_missing_message)"
 fi
 
 # --- 2. compilar só se o código mudou desde a última vez -----------------------------------------------------------

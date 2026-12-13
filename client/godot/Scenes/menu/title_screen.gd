@@ -86,7 +86,7 @@ func set_continue(info: Dictionary) -> void:
 
 ## #260: "Continuar: Nome\nano 3 · 2 pessoas"; um mundo sem nome de verdade ("Mundo sem nome") não é anunciado como se fosse do jogador.
 static func continue_text(world_name: String, details: String) -> String:
-	if world_name.strip_edges() == "" or world_name.strip_edges().to_lower() == "mundo sem nome":
+	if world_name.strip_edges() == "" or world_name.strip_edges().to_lower() in ["mundo sem nome", "mundo inicial"]:
 		return "Continuar\n%s" % details if details != "" else "Continuar"
 	return "Continuar: %s\n%s" % [world_name, details]
 
