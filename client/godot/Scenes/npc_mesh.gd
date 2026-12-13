@@ -72,25 +72,57 @@ static func _ellipsoid(rx: float, ry: float, rz: float, segments: int = 8) -> Ar
 	return lathe(profile, segments, Vector2(1.0, rz / rx))
 
 
-## Tronco (centro em y 0,62; quadril em -0,26, ombro em +0,25): `kind` = male, female, child, elder. Cintura e ombros diferentes por sexo e
-## idade; seção achatada na frente-trás. O pescoço entra pela cabeça.
+## Tronco (centro em y 0,62; quadril em -0,26, ombro em +0,25): `kind` = male, female, child, elder_male, elder_female ("elder" = elder_male).
+## Cintura e ombros diferentes por sexo e idade; seção achatada na frente-trás. O pescoço entra pela cabeça. #454: a mulher tem busto
+## discreto (duas formas rasas na frente, na mesma malha) e o quadril mais largo que o ombro; o idoso perde a cintura e o ombro (cai).
 static func torso(kind: String) -> Mesh:
+	if kind == "elder":
+		kind = "elder_male"
 	return _cached("torso-" + kind, func():
 		var p: Array
 		match kind:
 			"female":
-				p = [Vector2(0, -0.27), Vector2(0.10, -0.265), Vector2(0.158, -0.2), Vector2(0.162, -0.13), Vector2(0.125, -0.02),
-					Vector2(0.12, 0.05), Vector2(0.146, 0.15), Vector2(0.158, 0.215), Vector2(0.12, 0.255), Vector2(0.06, 0.275), Vector2(0, 0.28)]
+				p = [Vector2(0, -0.27), Vector2(0.10, -0.265), Vector2(0.162, -0.2), Vector2(0.166, -0.13), Vector2(0.126, -0.02),
+					Vector2(0.12, 0.05), Vector2(0.142, 0.15), Vector2(0.15, 0.215), Vector2(0.115, 0.255), Vector2(0.06, 0.275), Vector2(0, 0.28)]
 			"child":
 				p = [Vector2(0, -0.27), Vector2(0.10, -0.265), Vector2(0.145, -0.2), Vector2(0.15, -0.08), Vector2(0.142, 0.05),
 					Vector2(0.15, 0.17), Vector2(0.15, 0.22), Vector2(0.11, 0.255), Vector2(0.06, 0.275), Vector2(0, 0.28)]
-			"elder":
-				p = [Vector2(0, -0.27), Vector2(0.11, -0.265), Vector2(0.162, -0.2), Vector2(0.168, -0.1), Vector2(0.158, 0.0),
-					Vector2(0.158, 0.1), Vector2(0.168, 0.19), Vector2(0.165, 0.225), Vector2(0.115, 0.255), Vector2(0.06, 0.275), Vector2(0, 0.28)]
+			"elder_female":
+				p = [Vector2(0, -0.27), Vector2(0.105, -0.265), Vector2(0.166, -0.2), Vector2(0.17, -0.12), Vector2(0.15, -0.02),
+					Vector2(0.146, 0.06), Vector2(0.146, 0.15), Vector2(0.142, 0.205), Vector2(0.108, 0.25), Vector2(0.06, 0.272), Vector2(0, 0.278)]
+			"elder_male":
+				p = [Vector2(0, -0.27), Vector2(0.11, -0.265), Vector2(0.155, -0.2), Vector2(0.162, -0.1), Vector2(0.164, 0.0),
+					Vector2(0.162, 0.1), Vector2(0.172, 0.18), Vector2(0.172, 0.22), Vector2(0.12, 0.252), Vector2(0.06, 0.272), Vector2(0, 0.278)]
 			_:
 				p = [Vector2(0, -0.27), Vector2(0.11, -0.265), Vector2(0.15, -0.2), Vector2(0.15, -0.12), Vector2(0.14, -0.03),
 					Vector2(0.158, 0.08), Vector2(0.185, 0.18), Vector2(0.19, 0.225), Vector2(0.13, 0.258), Vector2(0.06, 0.275), Vector2(0, 0.28)]
-		return lathe(p, 12, Vector2(1.0, 0.76)))
+		var body := lathe(p, 12, Vector2(1.0, 0.76))
+		if kind != "female" and kind != "elder_female":
+			return body
+		# busto discreto: a frente do peito avança um pouco, suave (sem emenda); com a idade desce e achata
+		return swell_front(body, 0.125 if kind == "female" else 0.09, 0.05, 0.022 if kind == "female" else 0.016))
+
+
+## #454: empurra para a frente (+z) a faixa em torno de `center_y` (meia altura `half`), mais no meio da frente e nada dos lados para trás;
+## normais refeitas (sombra lisa). Uma vez por forma (cache de quem chama).
+static func swell_front(mesh: ArrayMesh, center_y: float, half: float, amount: float) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		var v := verts[i]
+		var across := v.z / maxf(Vector2(v.x, v.z).length(), 0.0001) # 1 no meio da frente, 0 do lado
+		if across <= 0.0:
+			continue
+		var band := exp(-pow((v.y - center_y) / half, 2.0))
+		verts[i] = v + Vector3(0, 0, amount * band * across * across)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for index in indices:
+		tool.add_vertex(verts[index])
+	tool.index()
+	tool.generate_normals()
+	return tool.commit()
 
 
 ## #361: o agasalho por cima da camisa: casca do tronco um pouco maior que o maior tronco (cabe em todos os `kind`), aberta na gola e na barra,
@@ -271,9 +303,10 @@ static func pelvis() -> Mesh:
 
 
 ## Saia/túnica: tronco de cone aberto embaixo, achatado como o tronco; origem no cós, desce `length` (em -Y).
-static func skirt(length: float, flare: float) -> Mesh:
-	return _cached("skirt-%s-%s" % [length, flare], func():
-		return lathe([Vector2(0.15 + flare, -length), Vector2(0.15 + flare * 0.5, -length * 0.55), Vector2(0.147, 0.0), Vector2(0.1, 0.01)], 12,
+## #454: `top` = raio no cós (o quadril largo da mulher pede cós mais largo, senão o tronco sobra por cima da saia).
+static func skirt(length: float, flare: float, top: float = 0.15) -> Mesh:
+	return _cached("skirt-%s-%s-%s" % [length, flare, top], func():
+		return lathe([Vector2(top + flare, -length), Vector2(top + flare * 0.5, -length * 0.55), Vector2(top - 0.003, 0.0), Vector2(top - 0.05, 0.01)], 12,
 			Vector2(1.0, 0.8)))
 
 

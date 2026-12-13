@@ -16,7 +16,7 @@ const FOV_DEG := 70.0
 const ASPECT := 1.6 ## proporção da tela que o enquadramento garante (a de 16:10; as mais largas só ganham sobra)
 const CAP_RATIO := 2.2 ## o braço nunca passa disto vezes o braço da 3ª pessoa de rua
 const ROOM_PAD_M := 0.5 ## #268: folga em volta do cômodo enquadrado (vê-se um pouco do que há nas portas)
-const CLEARANCE_M := 0.25 ## folga da câmera acima do topo das paredes
+const CLEARANCE_M := 1.2 ## folga da câmera acima do topo das paredes
 const MIN_SIN := 0.35 ## seno mínimo da inclinação (evita braço infinito com o olhar quase horizontal)
 const OUTSIDE_MARGIN_M := 2.2 ## #267: a câmera pode passar da parede da casa até esta folga (ela está acima das paredes cortadas); mais que isso é "de fora e de lado"
 
@@ -83,10 +83,40 @@ static func fit_arm(eye: Vector3, back: Vector3, room: AABB) -> float:
 	return need
 
 
-## Plano da câmera para o olho `eye` dentro da casa `entry` ([-1, caixa, caixa, painéis, true]): {arm, lift, shoulder, room, indoor, pitch}.
-## `others` são as outras entradas (prédios vizinhos): a câmera não entra na casca deles.
-static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: float, third_arm: float, others: Array, min_arm: float) -> Dictionary:
+## Plano da câmera para o olho `eye` dentro da casa `entry` ([-1, caixa, caixa, painéis, true]): {arm, lift, shoulder, room, indoor, pitch, swing}.
+## `others` são as outras entradas (prédios vizinhos): a câmera não entra na casca deles. #453: se o braço teria de encurtar (vizinho colado,
+## borda da casa), o braço gira para o lado aberto (`swing`, radianos somados ao giro da câmera) antes de encurtar; `swing_was` é o giro de antes
+## (fica do mesmo lado enquanto servir: nada de vaivém).
+static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: float, third_arm: float, others: Array, min_arm: float, swing_was: float = 0.0) -> Dictionary:
 	var arm := arm_for(eye, pitch, entry, zoom, third_arm, back)
+	var best := _free_arm(eye, back, arm, entry, others, min_arm)
+	var swing := 0.0
+	if best < arm * SWING_KEEP:
+		var ratio := best / maxf(arm, 0.001)
+		for step in SWING_STEPS_DEG:
+			var found := false
+			for side in ([1.0, -1.0] if swing_was >= 0.0 else [-1.0, 1.0]):
+				var turned := Basis(Vector3.UP, deg_to_rad(step) * side) * back
+				var want := arm_for(eye, pitch, entry, zoom, third_arm, turned)
+				var free := _free_arm(eye, turned, want, entry, others, min_arm)
+				if free / maxf(want, 0.001) > ratio + 0.05:
+					ratio = free / maxf(want, 0.001)
+					best = free
+					swing = deg_to_rad(step) * side
+					found = ratio >= SWING_KEEP
+				if found:
+					break
+			if found:
+				break
+	return {"arm": maxf(best, min_arm), "lift": 0.0, "shoulder": 0.0, "room": true, "indoor": true, "pitch": default_pitch(entry, eye), "swing": swing}
+
+
+const SWING_KEEP := 0.85 ## #453: o braço livre abaixo desta fração do enquadramento faz o braço girar para o lado aberto
+const SWING_STEPS_DEG := [30.0, 60.0, 90.0] ## giros tentados, do menor ao maior (primeiro o lado de antes)
+
+
+## O braço livre na direção `back`: até a casca de um vizinho (com folga) e sem passar da borda da casa (`keep_in_house`).
+static func _free_arm(eye: Vector3, back: Vector3, arm: float, entry: Array, others: Array, min_arm: float) -> float:
 	var best := arm
 	var far := eye + back * arm
 	for other in others:
@@ -96,8 +126,7 @@ static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: 
 		var hit = shell.intersects_segment(eye, far)
 		if hit != null:
 			best = minf(best, eye.distance_to(hit) - Grid.units(0.25))
-	best = keep_in_house(eye, back, best, entry[1], min_arm)
-	return {"arm": maxf(best, min_arm), "lift": 0.0, "shoulder": 0.0, "room": true, "indoor": true, "pitch": default_pitch(entry, eye)}
+	return keep_in_house(eye, back, best, entry[1], min_arm)
 
 
 ## #267: o braço encurtado até a câmera ficar sobre a casa (a caixa da planta com a folga `OUTSIDE_MARGIN_M`): sem isso, com o olhar de lado, a câmera ia para fora da casa e via
