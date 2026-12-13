@@ -59,7 +59,7 @@ public class NpcPackViewTests
     }
 
     [Fact]
-    public void Pack_of_someone_back_from_the_well_with_more_water_than_hands_hold_is_the_household_vessel()
+    public void Pack_of_someone_back_from_the_well_with_more_water_than_hands_hold_is_the_household_jar()
     {
         var world = ScenarioRunner.Create(1, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Rules).World;
         var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
@@ -68,7 +68,7 @@ public class NpcPackViewTests
 
         var pack = NpcPackView.Of(world, npc)!;
 
-        Assert.True(pack is { Container: "vessel", ItemId: null } && pack.VolumeMl == world.NaturalWaterRules.Fetch.VesselMl && pack.FilledMl <= pack.VolumeMl, $"{pack}");
+        Assert.True(pack is { Container: "jar", ItemId: null } && pack.VolumeMl == world.NaturalWaterRules.Fetch.VesselMl && pack.FilledMl <= pack.VolumeMl, $"{pack}");
     }
 
     [Fact]

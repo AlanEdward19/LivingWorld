@@ -2,7 +2,7 @@ extends RefCounted
 ## #456 (AD-341): a mochila de verdade, como a ficha do motor diz (`pack`): o recipiente ou as mãos, a capacidade e o uso, uma linha
 ## por conteúdo. Nada inventado aqui: sem `pack` (servidor antigo) quem chama cai no `carrying` de antes. Funções puras de texto.
 
-const CONTAINERS := {"hands": "Mãos", "carrier": "Recipiente", "vessel": "Cântaro", "hauler": "Veículo"}
+const CONTAINERS := {"hands": "Mãos", "carrier": "Recipiente", "jar": "Cântaro", "hauler": "Veículo"}
 
 
 ## "1,5 L de água" (o que escorre, pelo volume) ou "2 comida" (o resto, pela quantidade); o nome vem da ficha ou do catálogo.

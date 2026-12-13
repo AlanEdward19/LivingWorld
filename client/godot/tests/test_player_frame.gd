@@ -248,7 +248,7 @@ func test_the_card_sums_up_the_pack() -> void:
 
 func test_the_observer_sheet_line_says_the_pack_once() -> void:
 	var PackView := preload("res://Scenes/pack_view.gd")
-	var vessel := {"container": "vessel", "worn": false, "capacityG": 20000, "loadG": 20000, "volumeMl": 20000, "filledMl": 20000,
+	var vessel := {"container": "jar", "worn": false, "capacityG": 20000, "loadG": 20000, "volumeMl": 20000, "filledMl": 20000,
 		"contents": [{"resourceId": 2, "quantity": 10, "grams": 20000, "ml": 20000, "liquid": true, "inHands": false, "name": "Água"}]}
 	check(PackView.card_line(vessel, Callable()) == "Leva: 20 L de água" and PackView.container_text(vessel) == "Cântaro"
 		and PackView.without_carry_hint("Lavrador · carrega 10 Água") == "Lavrador" and PackView.card_line({"contents": []}, Callable()) == "",
