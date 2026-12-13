@@ -20,8 +20,15 @@ grande-metropole, 95–108 de 399 pessoas estavam "em viagem" a cada hora das 16
   passo fino). Chegada no próprio tick: a pessoa volta ao lote do tick, depois de todos, e a decisão de quem chega roda no destino
   (a chegada, a ida de água, o espólio, o pisoteio e a ação do motivo: o turno, a compra, a cama). Mesma regra para todo corpo.
 - Até `SameHourTrips` (2) idas instantâneas por pessoa e tick (ir à fonte e voltar); a seguinte chega no próximo despertar. A ida
-  sem motivo (a solidão crítica escolhe `Travel` sem destino e vai e volta entre casa e posto, #406) chega no próximo despertar, como
-  antes: refazer a decisão dela no mesmo tick só gastava conta. O despertar de quem chega no tick sai da decisão no destino.
+  sem motivo (a fonte d'água, a fuga, a vontade de sair de quem não está só) chega no próximo despertar, como antes: refazer a
+  decisão dela no mesmo tick só gastava conta. O despertar de quem chega no tick sai da decisão no destino.
+
+## A solidão sem destino (#406)
+Com a necessidade social crítica (`SocialAt` ≤ `SocialCriticalNeed`), a utilidade desconta `Socialize` pela solidão e o `Travel` sem
+motivo ganhava: a pessoa ia e voltava entre casa e posto sem procurar ninguém. `LonelyInsteadOfAimless` troca esse `Travel` (quando
+não há ida d'água, mudança ou recado com destino) por `Socialize`, que o refino de lugar leva à companhia com destino (AD-186,
+`SocialOuting`) ou deixa em casa; quem não pode `Socialize` (a criança pequena) fica à toa. Mesma regra para jogador e NPC, sem
+atalho na chegada. `AimlessTravel406Tests` falha sem a troca.
 - A antecipação do turno e da cama (`CommuteLeadHours`, `RoutineWithCommuteLead`) usa `LegTicks`: a ida de segundos sai na hora do
   turno e começa a trabalhar nela; o teto sem rota (`TravelTicksCeiling`, AD-287) segue cobrindo a ida.
 

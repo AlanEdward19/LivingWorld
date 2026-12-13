@@ -86,8 +86,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     private readonly Dictionary<long, int> _sameHour = [];
 
     /// <summary>#353: quantas idas de segundos a mesma pessoa faz dentro de uma hora cheia (ir à fonte e voltar com a água); a seguinte
-    /// chega no próximo despertar. Um teto contra o vaivém sem fim (a solidão crítica que a utilidade manda "viajar" sem destino ia e
-    /// voltava entre casa e posto, #406), não uma regra do mundo.</summary>
+    /// chega no próximo despertar. Um teto contra o vaivém sem fim no mesmo tick (antes de #406, a solidão crítica "viajava" sem destino
+    /// entre casa e posto), não uma regra do mundo.</summary>
     private const int SameHourTrips = 2;
 
     public BehaviorDecisionSystem(SkillsRules? skillsRules = null) => _skillsRules = skillsRules;
