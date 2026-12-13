@@ -91,6 +91,48 @@ static func body_stage(obs: Dictionary) -> String:
 	return "adult"
 
 
+const GREY_HAIR := Color("d9d8d3") ## o fio branco (quase neutro, um pouco quente): para onde o cabelo vai com a idade
+const GREY_ONSET := 33 ## idade em que os primeiros fios brancos podem aparecer; a pessoa (semente) atrasa até 12 anos
+const GREY_SPAN := 42.0 ## anos do primeiro fio ao cabelo todo branco
+
+
+## #454: quanto do cabelo já embranqueceu (0..1, degraus de 0,1 para o material continuar compartilhado). O começo varia pela pessoa
+## (33 a 45 anos), nunca pelo quadro; criança não tem fio branco.
+static func grey_of(age: float, id: int) -> float:
+	var onset := float(GREY_ONSET + pick(id, 11) % 13)
+	return snappedf(clampf((age - onset) / GREY_SPAN, 0.0, 1.0), 0.1)
+
+
+## #454: a cor do cabelo do motor com os fios brancos da idade: clareia e perde saturação na mistura (sal e pimenta, depois branco).
+static func aged_hair(base: Color, grey: float) -> Color:
+	return base.lerp(GREY_HAIR, clampf(grey, 0.0, 1.0) * 0.92)
+
+
+## #454: forma do corpo por fase, sexo e idade (do motor), um caminho só para NPC, jogador e prévia. Sutil e sem caricatura: ombro mais
+## largo que o quadril no homem, quadril mais largo e ombro mais estreito na mulher, membros e mãos mais finos nela; o jovem (até ~20)
+## ainda não alargou; o idoso perde ombro, curva as costas e a cabeça vai à frente aos poucos (50 a 85 anos). Devolve {torso (malha),
+## shoulder_x, shoulder_y, hip (largura da pelve), leg_x, arm_girth, leg_girth, hand, head, stoop (rad), head_forward (rad), age}.
+static func body_shape(stage: String, female: bool, age: float) -> Dictionary:
+	var young := stage == "baby" or stage == "child"
+	var teen := 0.0 if young else clampf((20.0 - age) / 6.0, 0.0, 1.0) # 14 anos = 1, 20 = 0
+	var old := clampf((age - 50.0) / 35.0, 0.0, 1.0)
+	var shoulder := 0.19 if young else lerpf(0.198 if female else 0.228, 0.196, teen)
+	var hip := 1.0 if young else lerpf(1.12 if female else 0.96, 1.0, teen)
+	var arm := 1.06 if young else (0.86 if female else 1.0)
+	var leg := 1.06 if young else (0.94 if female else 1.0)
+	var torso := "child" if young else (("elder_female" if female else "elder_male") if stage == "elder" else ("female" if female else "male"))
+	var stoop := 0.03 + 0.13 * old if old > 0.0 else 0.0
+	return {"torso": torso, "shoulder_x": shoulder - 0.008 * old, "shoulder_y": 0.82 - 0.022 * old, "hip": hip,
+		"leg_x": 0.08 * (1.0 + 0.5 * (hip - 1.0)), "arm_girth": arm * (1.0 - 0.06 * old), "leg_girth": leg * (1.0 - 0.05 * old),
+		"hand": 0.82 if young else (0.88 if female else 1.0), "head": 1.0 + 0.06 * teen, "stoop": stoop, "head_forward": stoop * 0.75,
+		"age": age}
+
+
+## #454: razão ombro/quadril da forma (o que o olho lê de longe como homem ou mulher): metade da largura dos ombros sobre a da pelve.
+static func shoulder_hip_ratio(shape: Dictionary) -> float:
+	return float(shape.shoulder_x) / (0.14 * float(shape.hip))
+
+
 ## Escala do corpo pela altura real (cm) do motor; sem altura, pelo estágio.
 static func body_scale(obs: Dictionary) -> float:
 	var height := float(obs.get("height_cm", 0))
@@ -108,7 +150,7 @@ static func trade_of(obs: Dictionary) -> Array:
 	return []
 
 
-## Spec completo: {stage, scale, female, cloth, hat, tool, mourning, ill, sick_pose, belly, expression, posture, sack, held}.
+## Spec completo: {stage, age, scale, female, cloth, hat, tool, mourning, ill, sick_pose, belly, expression, posture, sack, held}.
 static func spec_of(obs: Dictionary, catalog = null) -> Dictionary:
 	if obs.is_empty():
 		return {}
@@ -134,7 +176,7 @@ static func spec_of(obs: Dictionary, catalog = null) -> Dictionary:
 	if mourning and expression == "":
 		expression = "grief"
 	return {
-		"stage": stage, "scale": body_scale(obs), "female": String(obs.get("sex", "")) == "Female",
+		"stage": stage, "age": int(obs.get("age", 30)), "scale": body_scale(obs), "female": String(obs.get("sex", "")) == "Female",
 		"cloth": cloth, "hat": hat, "tool": tool, "mourning": mourning, "ill": bool(obs.get("ill", false)),
 		"sick_pose": "bed" if bedridden else ("slump" if bool(obs.get("symptomatic", false)) else ""),
 		"belly": clampf(float(obs.get("pregnancy", 0.0)), 0.0, 1.0), "expression": expression,

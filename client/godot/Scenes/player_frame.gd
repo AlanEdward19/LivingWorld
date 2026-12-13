@@ -14,6 +14,7 @@ const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure:
 const GoalsPanel := preload("res://Scenes/goals_panel.gd")
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, desempenho, contas e vagas (tecla O)
 const NeedIcon := preload("res://Scenes/need_icon.gd")
+const PackView := preload("res://Scenes/pack_view.gd") ## #456: a mochila de verdade (recipiente, capacidade, conteúdos)
 const NpcActor := preload("res://Scenes/npc_actor.gd") ## #274: o HUD publica o que cobre (`hud_rects`)
 const DEFAULT_SPEEDS := [1, 2, 3] ## #260: sem lista do motor (cenário antigo): 1×, 2×, 3× como no The Sims; #261: a lista é do cenário (`speeds`), com 0 = pausa
 const BAR_WIDTH := 112.0 ## #260: a barra encolhe para caber o ícone, o número e a seta de tendência na mesma linha
@@ -754,12 +755,17 @@ static func remaining_text(ms: Variant) -> String:
 	return "%d min" % maxi(1, minutes)
 
 
-## #222: "Dinheiro 120 · Leva 3 Comida" (o que o motor diz; sem campo, nada).
-func set_purse(money: Variant, carrying: Variant, name_of: Callable) -> void:
+## #222: "Dinheiro 120 · Leva 3 Comida" (o que o motor diz; sem campo, nada). #456: com a mochila de verdade (`pack`), o resumo
+## dela ("Leva: 2 comida, 1,5 L de água"); sem o campo (servidor antigo), o `carrying` de antes.
+func set_purse(money: Variant, carrying: Variant, name_of: Callable, pack: Variant = null) -> void:
 	var parts: Array[String] = []
 	if money != null:
 		parts.append("Dinheiro %d" % int(money))
-	if carrying is Dictionary and int(carrying.get("quantity", 0)) > 0:
+	if pack is Dictionary:
+		var line := PackView.card_line(pack, name_of)
+		if line != "":
+			parts.append(line)
+	elif carrying is Dictionary and int(carrying.get("quantity", 0)) > 0:
 		parts.append("Leva %d %s" % [int(carrying.quantity), String(name_of.call(int(carrying.resourceId))) if name_of.is_valid() else ""])
 	purse_label.text = " · ".join(parts)
 	purse_label.visible = not parts.is_empty()
@@ -932,8 +938,9 @@ static func wheel_rects(n: int, radius: float = -1.0) -> Array[Rect2]:
 	return out
 
 
-## #233: a mochila como o motor diz (ficha): dinheiro e o que leva nas mãos; sem dado, "vazia".
-func set_inventory(money: Variant, carrying: Variant, name_of: Callable) -> void:
+## #233: a mochila como o motor diz (ficha): dinheiro e o que leva nas mãos; sem dado, "vazia". #456: com `pack`, o recipiente (ou as
+## mãos), a barra de capacidade e uma linha com ícone por conteúdo; sem o campo, o comportamento de antes.
+func set_inventory(money: Variant, carrying: Variant, name_of: Callable, pack: Variant = null) -> void:
 	for child in inventory_box.get_children():
 		inventory_box.remove_child(child)
 		child.queue_free()
@@ -943,6 +950,12 @@ func set_inventory(money: Variant, carrying: Variant, name_of: Callable) -> void
 	var coins := _label(15, Color.WHITE)
 	coins.text = "Dinheiro: %d" % int(money) if money != null else "Dinheiro: —"
 	inventory_box.add_child(coins)
+	if pack is Dictionary:
+		_pack_rows(pack, name_of)
+		var close := _label(12, Color(1, 1, 1, 0.55))
+		close.text = "I ou Tab fecha"
+		inventory_box.add_child(close)
+		return
 	var hands := _label(15, Color.WHITE)
 	if carrying is Dictionary and int(carrying.get("quantity", 0)) > 0:
 		hands.text = "Nas mãos: %d %s" % [int(carrying.quantity), String(name_of.call(int(carrying.resourceId))) if name_of.is_valid() else ""]
@@ -952,6 +965,62 @@ func set_inventory(money: Variant, carrying: Variant, name_of: Callable) -> void
 	var foot := _label(12, Color(1, 1, 1, 0.55))
 	foot.text = "I ou Tab fecha"
 	inventory_box.add_child(foot)
+
+
+## #456: o recipiente e o uso (texto e barra), depois uma linha por conteúdo (ícone e quantidade); nada levado diz "nada".
+func _pack_rows(pack: Dictionary, name_of: Callable) -> void:
+	var holder := _label(15, Color.WHITE)
+	holder.name = "pack_container"
+	holder.text = PackView.container_text(pack)
+	inventory_box.add_child(holder)
+	var fill := PackView.fill(pack)
+	if fill >= 0.0:
+		var bar := ProgressBar.new()
+		bar.name = "pack_capacity"
+		bar.min_value = 0.0
+		bar.max_value = 1.0
+		bar.step = 0.0
+		bar.value = fill
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(240, 10)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override("background", _style(Color(1, 1, 1, 0.12), 3))
+		bar.add_theme_stylebox_override("fill", _style(Color("e0a43a") if fill > 0.85 else Color("5fb36b"), 3))
+		inventory_box.add_child(bar)
+		var room := _label(12, Color(1, 1, 1, 0.7))
+		room.name = "pack_room"
+		room.text = PackView.capacity_text(pack)
+		inventory_box.add_child(room)
+	var items := PackView.contents(pack)
+	if items.is_empty():
+		var empty := _label(15, Color(1, 1, 1, 0.7))
+		empty.name = "pack_empty"
+		empty.text = "Não leva nada"
+		inventory_box.add_child(empty)
+	for item in items:
+		var row := HBoxContainer.new()
+		row.name = "pack_item"
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(NeedIcon.new(PackView.icon_of(item), Color("9fd0ff") if bool(item.get("liquid", false)) else Color("e0a43a")))
+		var text := _label(15, Color.WHITE)
+		text.text = PackView.amount_text(item, name_of) + (" (nas mãos)" if bool(item.get("inHands", false)) else "")
+		row.add_child(text)
+		inventory_box.add_child(row)
+
+
+## #456: o texto que a mochila mostra (para testes e capturas): rótulos e linhas, na ordem.
+func inventory_text() -> String:
+	var lines: Array[String] = []
+	for child in inventory_box.get_children():
+		if child is Label:
+			lines.append(String(child.text))
+		elif child is HBoxContainer:
+			for part in child.get_children():
+				if part is Label:
+					lines.append(String(part.text))
+	return "
+".join(lines)
 
 
 ## #235: as metas do motor: a mais urgente na linha do HUD e a lista toda no painel.

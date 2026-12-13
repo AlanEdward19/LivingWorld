@@ -48,6 +48,8 @@ var pose := Anim.NEUTRAL_POSE
 var look: Dictionary = {} ## genes do motor {skin_tone, hair_tone, hair_curl, build}; vazio = sorteio local de sempre. AD-197t: quem o jogador montou traz também eye_tone, face_shape e outfit
 var _eye_color: Variant = null ## cor da íris do criador (eye_tone); sem ela, a cor sai da semente (id)
 var _style: Dictionary = {} ## #254: corte de cabelo, barba, roupa do período e cores por semente (Look.style_of)
+var form: Dictionary = {} ## #454: forma do corpo por fase, sexo e idade (Look.body_shape): ombro, quadril, membros, mãos, curvatura
+var _hair_base := Color("2b1b12") ## #454: a cor do cabelo do motor (gene) antes dos fios brancos da idade
 var _beard: MeshInstance3D
 var _blink := 1.0 ## abertura dos olhos (1 aberto, ~0,1 piscando)
 var _blend := 1.0 ## #254: mistura da pose anterior com a nova (0 = pose velha, 1 = nova): troca suave
@@ -159,7 +161,8 @@ func apply_look(p_look: Dictionary) -> void:
 		return
 	_skin_color = ramp_color(SKIN_RAMP, int(look.skin_tone))
 	_skin_mesh.material_override = _shared_mat(_skin_color)
-	_hair_mesh.material_override = _shared_mat(ramp_color(HAIR_RAMP, int(look.hair_tone)))
+	_hair_base = ramp_color(HAIR_RAMP, int(look.hair_tone))
+	_paint_hair()
 	_face_expression = "-" # a cor do cabelo pinta as sobrancelhas e a barba: o rosto refaz na próxima vez que estiver perto
 	var curl := float(look.hair_curl) / 100.0
 	_hair_mesh.scale = Vector3(1.0 + 0.3 * curl, 1.0 + 0.35 * curl, 1.0 + 0.3 * curl)
@@ -316,7 +319,8 @@ func _build() -> void:
 	var pants := _shared_mat(_pants_color)
 	_skin_color = SKIN_TONES[rng.randi() % SKIN_TONES.size()]
 	var skin := _shared_mat(_skin_color)
-	var hair := _shared_mat(HAIR_COLORS[rng.randi() % HAIR_COLORS.size()])
+	_hair_base = HAIR_COLORS[rng.randi() % HAIR_COLORS.size()]
+	var hair := _shared_mat(_hair_base)
 	_shirt.emission_enabled = true
 	_shirt.emission = Color.BLACK
 
@@ -613,22 +617,38 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 
 
 ## #254: corte de cabelo, barba, roupa do período e proporções pelo estágio e sexo (do motor) e pela semente (id). Malhas compartilhadas:
-## trocar de estilo só troca a referência da malha, nunca cria geometria por NPC.
+## trocar de estilo só troca a referência da malha, nunca cria geometria por NPC. #454: a forma (ombro x quadril, membros, idade) vem de
+## `Look.body_shape`, a mesma para NPC, jogador e prévia; longe só muda a malha do tronco, o lugar do ombro e a espessura (nenhum nó a mais).
 func _apply_style() -> void:
 	var stage := String(spec.get("stage", "adult"))
 	var female := bool(spec.get("female", false))
 	_style = Look.style_of(npc_id, stage, female, String(spec.get("era", "")))
+	form = Look.body_shape(stage, female, float(spec.get("age", 30)))
 	_hair_mesh.mesh = NpcMesh.hair(String(_style.hair))
 	_hair_mesh.position = Vector3.ZERO
-	var kind := "child" if (stage == "baby" or stage == "child") else ("elder" if stage == "elder" else ("female" if female else "male"))
-	_torso.mesh = NpcMesh.torso(kind)
+	_torso.mesh = NpcMesh.torso(String(form.torso))
 	_pants_color = _style.pants
 	for leg in _legs:
 		leg.get_child(0).material_override = _shared_mat(_pants_color)
-	var girth := 0.9 if female else (1.12 if (stage == "baby" or stage == "child") else (0.95 if stage == "elder" else 1.0))
+	for i in _arms.size():
+		_arms[i].position = Vector3((-1 if i == 0 else 1) * float(form.shoulder_x), float(form.shoulder_y), 0)
 	for limb in _arms + _legs:
+		var girth: float = form.arm_girth if limb in _arms else form.leg_girth
 		var mesh_node: Node3D = limb.get_child(0)
 		mesh_node.scale = Vector3(girth, mesh_node.scale.y, girth)
+	_paint_hair()
+
+
+## #454: o cabelo na cor do motor com os fios brancos da idade (degraus de 0,1: o material continua compartilhado). Barba e sobrancelha
+## seguem o material do cabelo.
+func _paint_hair() -> void:
+	if _hair_mesh == null:
+		return
+	var grey := Look.grey_of(float(spec.get("age", 0)), npc_id) if spec.has("age") else 0.0
+	var material := _shared_mat(Look.aged_hair(_hair_base, grey))
+	if _hair_mesh.material_override != material:
+		_hair_mesh.material_override = material
+		_face_expression = "-"
 
 
 func _refresh_held() -> void:
@@ -668,7 +688,8 @@ func _refresh_face() -> void:
 		if _face != null:
 			_face.free()
 		var iris: Color = _eye_color if _eye_color != null else Color(_style.get("eyes", Look.EYE_COLORS[0]))
-		_face = Props.face(_head, expression, iris, _hair_mesh.material_override.albedo_color.darkened(0.15), String(spec.get("stage", "adult")), _skin_mesh.material_override)
+		_face = Props.face(_head, expression, iris, _hair_mesh.material_override.albedo_color.darkened(0.15), String(spec.get("stage", "adult")), _skin_mesh.material_override,
+			float(spec.get("age", 30)))
 		_face_expression = expression
 		_blink = 1.0
 	if _face != null:
