@@ -5,6 +5,7 @@ extends Node3D
 const Grid := preload("res://Scenes/grid.gd")
 const Anim := preload("res://Scenes/animation_catalog.gd")
 const Look := preload("res://Scenes/npc_look.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
 const Rig := preload("res://Scenes/npc_rig.gd")
@@ -403,9 +404,9 @@ func _get_ring() -> MeshInstance3D:
 		ring.inner_radius = 0.36
 		ring.outer_radius = 0.46
 		_ring.mesh = ring
-		var ring_material := _mat(Color("ffd84a"))
+		var ring_material := _mat(Palette.PLAYER_MARK) # #452: fora do teto de saturação da paleta, de propósito
 		ring_material.emission_enabled = true
-		ring_material.emission = Color("ffd84a")
+		ring_material.emission = Palette.PLAYER_MARK
 		ring_material.emission_energy_multiplier = 1.4
 		_ring.material_override = ring_material
 		_ring.position.y = 0.03
@@ -515,8 +516,8 @@ func _text(at: Vector3, size: int, color: Color) -> Label3D:
 	label.position = at
 	label.pixel_size = 0.007
 	label.font_size = size
-	label.modulate = color
 	label.outline_size = 10
+	Palette.legible(label, color) # #452: contorno escuro opaco, legível de dia sobre chão claro
 	label.no_depth_test = true
 	add_child(label)
 	return label
