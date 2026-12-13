@@ -54,6 +54,7 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
   quem está só (`lonely`), vai de 1 no pôr do sol ao `darkFactor` (`DuskVisit297Tests`, `LonelyCompany357Tests`).
 - A acomodação é da noite (`pastimes.settleDark`): de dia, o fim do programa não puxa mais um episódio; o passatempo
   que esperava o fim dele concorre de igual para igual (o controle `WithoutPastimes297` volta à acomodação de antes).
+- `visits.custom.afterMeal`: com a refeição da casa para começar, a visita fica para depois de comer (`Visits272Tests`).
 - #415: no passo fino, a bexiga antecipada do turno vale até a pessoa sair pela porta (`Playtest15Tests`, 278).
 - #416: pijama ao deitar de fato, cochilo de roupa; o último pijama de quem é do turno da noite fica fora
   da lavagem (`BedClothes384Tests`).
@@ -62,11 +63,11 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
 
 | | controle | agora |
 |---|---|---|
-| tipos de passatempo além de sofá/TV por adulto | 0–3 | 3–8 |
-| Dona Lúcia: TV + sofá (h/dia) | 12,1–12,2 | 10,6 |
-| Dona Lúcia: à toa (h/dia) | 0,6–0,7 | 0,8–0,9 |
-| saídas por vontade (h/dia, Lúcia) | 0 | 0,5–0,8 |
-| saídas de quem trabalha (h/dia) | 0 | 0,1–0,7 |
+| tipos de passatempo além de sofá/TV por adulto | 0–3 | 4–6 |
+| Dona Lúcia: TV + sofá (h/dia) | 11,9–12,3 | 10,2–10,5 |
+| Dona Lúcia: à toa (h/dia) | 0,6–0,7 | 0,6–0,9 |
+| saídas por vontade (h/dia, Lúcia) | 0 | 0,5–1,0 |
+| saídas de quem trabalha (h/dia) | 0 | 0,1–1,1 |
 
 O à toa da aposentada já estava abaixo de 2 h antes desta entrega (a #295 e a #357 o tiraram); o que faltava era
 variedade e sair de casa.

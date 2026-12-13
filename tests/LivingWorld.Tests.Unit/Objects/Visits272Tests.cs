@@ -138,6 +138,35 @@ public class Visits272Tests
 
     // ---------------- visitas ----------------
 
+    /// <summary>#297 (AD-327, <c>custom.afterMeal</c>): com a refeição da casa para começar, a visita fica para depois de comer. A Dona Lúcia saía às 19h15 com o jantar pronto e a fome em 47 e
+    /// comia às 20h25 com 39 (Shortfall360, semente 5). Mesmo instante, mesma vontade: com o dado ela não sai; sem ele, sai.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void With_the_house_meal_about_to_start_the_neighbor_eats_before_visiting(bool rule)
+    {
+        var (world, clock, _) = Load(rule ? null : root =>
+        {
+            var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject();
+            social["rules"]!["visits"]!["custom"]!.AsObject().Remove("afterMeal");
+            root["Social"] = social.DeepClone();
+        });
+        RunToHour(world, clock, 15);
+        var lucia = Who(world, "Dona Lúcia");
+        for (int i = 0; i < 40_000 && (!HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds) || Visit(world, lucia) is not null); i++)
+        {
+            if (Visit(world, lucia) is null) Home(world, lucia); // a visita da tarde, se houve, termina antes
+            clock.Tick(world, Step);
+        }
+
+        Assert.True(HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), $"o jantar não chegou: hora {Hour(world)}");
+        Assert.Null(Visit(world, lucia)); // a cena: em casa, sem visita em curso
+        lucia.SetSocial(45, world.CurrentDate.TotalHours);
+        Home(world, lucia);
+        bool went = Visits.TryDecide(world, Ctx(world), lucia, planned: true);
+        Assert.Equal(!rule, went); // antes: saía com o jantar para começar
+    }
+
     [Fact]
     public void A_lonely_neighbor_leaves_home_walks_cell_by_cell_to_the_door_and_rings()
     {
@@ -163,7 +192,7 @@ public class Visits272Tests
     public void The_player_hears_the_doorbell_receives_the_visitor_who_comes_in_chats_and_leaves_after_the_stay()
     {
         var (world, clock, service) = Load();
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #297 (AD-327): de tarde, entre as refeições (às 11 a Dona Lúcia almoça antes de sair e chega com a Marina à mesa)
         var marina = Who(world, "Marina");
         var lucia = Who(world, "Dona Lúcia");
         Home(world, marina);

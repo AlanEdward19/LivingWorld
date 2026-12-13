@@ -108,6 +108,7 @@ public static class Visits
         if (retry is null && (HomeLife.Value(world, npc, rules.Need, now) ?? 100) >= rules.NeedBelow || SocialInteractions.Mood(world, catalog, npc, now).Score < rules.MinMood) return false;
         if (Illness.Unwell(world, npc, now)) return false; // #321: doente não sai visitando
         if (JustUp(world, rules, npc, now)) return false; // #289 (AD-320): quem acabou de levantar não sai visitando (o banho, o café vêm antes)
+        if (rules.Custom is { AfterMeal: true } && HomePlan.MealAtHand(world, npc, now)) return false; // #297 (AD-327): com o jantar da casa para começar, a visita fica para depois de comer (a aposentada saía às 19h15 com a comida pronta e a fome em 47)
 
         Household? bestHome = null;
         Npc? bestHost = null;

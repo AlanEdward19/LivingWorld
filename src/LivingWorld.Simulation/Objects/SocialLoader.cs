@@ -164,7 +164,9 @@ public static class SocialLoader
             if (awake is < 0 or > 720) return Result<VisitRules>.Fail($"{at}.custom.awakeMin: de 0 a 720 (minutos de pé antes de visitar ou receber visita)");
             double dusk = Opt(vc["duskHours"], 0), near = Opt(vc["nearM"], 0);
             if (dusk is < 0 or > 12 || near is < 0 or > 1000) return Result<VisitRules>.Fail($"{at}.custom.duskHours/nearM: de 0 a 12 horas depois do pôr do sol e de 0 a 1000 metros (o começo da noite perto, para quem está só)");
-            visitCustom = new VisitCustom(dark, (int)awake, dusk, near);
+            bool afterMeal = false;
+            if (vc["afterMeal"] is not null && (vc["afterMeal"] is not JsonValue am || !am.TryGetValue(out afterMeal))) return Result<VisitRules>.Fail($"{at}.custom.afterMeal: verdadeiro ou falso (a visita espera a refeição da casa que está para começar)");
+            visitCustom = new VisitCustom(dark, (int)awake, dusk, near, afterMeal);
         }
         SocialEffects? dismissed = null;
         if (o["dismissed"] is not null)

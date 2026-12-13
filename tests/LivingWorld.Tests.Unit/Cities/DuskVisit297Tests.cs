@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Scenarios;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -26,5 +28,20 @@ public class DuskVisit297Tests
         Assert.Equal(0.3, Visits.DarkFactorOf(world, custom, lonely: true, 35, early)); // longe: o costume
         Assert.Equal(0.3, Visits.DarkFactorOf(world, custom, lonely: true, 20, late)); // tarde: o costume
         Assert.Equal(0.3, Visits.DarkFactorOf(world, custom with { DuskHours = 0 }, lonely: true, 20, early)); // sem o dado: como antes
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("1", false)]
+    public void After_meal_is_a_yes_or_no_in_the_visit_custom(string value, bool loads)
+    {
+        var root = SandboxFixtures.Parse();
+        var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject();
+        social["rules"]!["visits"]!["custom"]!["afterMeal"] = JsonNode.Parse(value);
+        root["Social"] = social.DeepClone();
+        var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.Equal(loads, result.IsSuccess);
+        if (loads) Assert.True(Visits.RulesOf(result.Value.World)!.Custom!.AfterMeal);
+        else Assert.Contains("custom.afterMeal", result.Error);
     }
 }
