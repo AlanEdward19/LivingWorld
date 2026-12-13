@@ -164,6 +164,7 @@ public class NpcBuysFurniture299Tests
         var tight = (Npc: tomas, Home: HomeOf(world, tomas));
         var roomy = (Npc: run.Marina, Home: HomeOf(world, run.Marina));
         foreach (var (npc, _) in new[] { tight, roomy }) npc.CreditWallet(new Money(5000));
+        foreach (var (npc, _) in new[] { tight, roomy }) FurnitureWear424Tests.Age(world, npc, "stove", 0.8); // #424: o desejo vem do fogão gasto: os dois fogões já cansados, só o lugar decide
         var ctx = Ctx(world);
         Assert.True(Fits(tight.Home)); // a casa do marceneiro como veio: cabe
         foreach (var (buy, old) in new[] { ("bookshelf", (string?)null), ("bed-deluxe", "bed") }) // o que ele comprou nos dias 0 e 7 da semente 11, posto pela mesma regra do plano

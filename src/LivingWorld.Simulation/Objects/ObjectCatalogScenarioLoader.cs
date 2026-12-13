@@ -146,6 +146,15 @@ public static class ObjectCatalogScenarioLoader
             needCatalog = needCatalog with { Pregnancy = pregnancy.Value };
         }
 
+        if (root["Wear"] is { } wearNode) // #424: os móveis que gastam pelo uso (depois dos objetos, do humor e da validade: a peça quebrada e o conserto vivem na conta da casa, #298)
+        {
+            if (needCatalog?.Spoilage is null) return Fail("Wear: precisa do bloco Spoilage (a peça quebrada e o conserto vivem na conta da casa, como a geladeira)");
+            var moodCatalog = moods.Value;
+            var wear = WearLoader.Parse(wearNode, objects, id => moodCatalog is null || moodCatalog.Moments.Any(m => m.Id == id && m.Trigger is { Kind: "wear" })); // sem o bloco Moods não há humor: o momento fica sem efeito (`MoodMechanic.OnWear` não acha catálogo)
+            if (!wear.IsSuccess) return Fail(wear.Error!);
+            needCatalog = needCatalog with { Wear = wear.Value };
+        }
+
         return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
     }
 
