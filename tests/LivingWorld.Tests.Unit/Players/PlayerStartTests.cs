@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
@@ -39,6 +40,61 @@ public class PlayerStartTests
         Assert.Contains(start.Home.Pantry, r => r.ResourceId == w.EconomyRules.FoodResourceId && r.Quantity >= 4);
         foreach (var member in start.Home.Members.Where(m => new NpcId(m.Id) == npc.Spouse))
             Assert.Equal("spouse", member.Relation);
+    }
+
+    private static Npc? InStage(WorldState w, LifeStage stage, Func<Npc, bool>? also = null) =>
+        w.Npcs.Where(n => n.IsAlive && w.LifeStageRules.LifeStageOf(n.AgeYears(w.CurrentDate)) == stage && (also?.Invoke(n) ?? true))
+            .OrderBy(n => n.Id.Value).FirstOrDefault();
+
+    private static PlayerStart StartOf(LifeStage stage, Func<Npc, bool>? also = null)
+    {
+        for (ulong seed = 1; seed < 40; seed++)
+        {
+            var probe = PlayerAbsenceTests.Village(seed, NoPace).World;
+            if (InStage(probe, stage, also) is null) continue;
+            var (arm, npc, _) = Body(seed, w => InStage(w, stage, also)!);
+            return PlayerStartQuery.Of(arm.World, npc);
+        }
+
+        throw new InvalidOperationException("nenhuma semente com esse estágio");
+    }
+
+    [Fact]
+    public void Only_the_child_stage_is_a_child_and_a_retired_elder_is_told_so_instead_of_a_job_search()
+    {
+        var child = StartOf(LifeStage.Child);
+        var adult = StartOf(LifeStage.Adult);
+        var elder = StartOf(LifeStage.Elder, n => n.Employer is null);
+
+        Assert.True(child.Child);
+        Assert.False(adult.Child);
+        Assert.False(adult.Retired);
+        Assert.False(elder.Child);
+        Assert.True(elder.Retired); // sem emprego: o motor só contrata adulto
+        Assert.Null(elder.Vacancy);
+        Assert.Null(elder.Job);
+    }
+
+    [Fact]
+    public void An_elder_who_still_has_a_job_keeps_the_job_hint_and_is_not_retired()
+    {
+        for (ulong seed = 1; seed < 40; seed++)
+        {
+            var probe = PlayerAbsenceTests.Village(seed, NoPace).World;
+            if (InStage(probe, LifeStage.Elder) is null) continue;
+            var (arm, npc, _) = Body(seed, w => InStage(w, LifeStage.Elder)!);
+            var w = arm.World;
+            npc.Hire(w.Workplaces.First(p => !p.Closed).Id);
+
+            var start = PlayerStartQuery.Of(w, npc);
+
+            Assert.False(start.Child);
+            Assert.False(start.Retired);
+            Assert.NotNull(start.Job);
+            return;
+        }
+
+        Assert.Fail("nenhuma semente com idoso");
     }
 
     [Fact]
