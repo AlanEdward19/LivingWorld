@@ -11,7 +11,7 @@ dá saída 0/1 estável para os eval gates.
 | `check-docs.sh` | Falha se algum `.md` passar de 100 linhas | — |
 | `find-godot.sh`, `test-find-godot.sh` | Acha o Godot (GODOT_BIN, instalações padrão, PATH, Downloads) em Windows, macOS e Linux e texto do lançador de cada plataforma (#433); o teste usa pastas falsas e entra no verify.sh | — |
 | `close-issues-from-pr.sh` | Fecha as issues citadas (`Closes #N, #M`) no corpo de um PR; o workflow `close-issues.yml` o chama ao mergear em `main` (o GitHub não fecha sozinho listas como `Closes #1, #2`) | `--list` (só imprime os números) |
-| `client-stress.sh` | Três rodadas gráficas de 500 NPCs, API local já iniciada | `[caminho-do-cliente]` |
+| `client-stress.sh`, `test-client-stress.sh` | FPS do cliente (`stress:500` e casa aberta `fps:5`) PAREADO contra a main (#457): `--compare [ref]` alterna N pares com worktree temporário da ref, imprime medianas, pior quadro, a linha para `desempenho-por-pr.md` e o veredito (exit 1 em regressão acima de 3%); precisa de API no ar; o teste confere o veredito em amostras fixas e entra no verify.sh | `[--compare [ref]] [--rounds N] [--tol PCT] [--no-house] [caminho-do-cliente]` |
 | `compare-simulation-cost.sh` | Três pares alternados do MeasureHarness; tetos +3% CPU / +2% alocação | `<checkout-base> [saída]`; env `LW_AFTER_ENV` (só no braço novo), `LW_MEASURE_POP`, `LW_MEASURE_SCALE_ONLY=1`, `LW_MEASURE_BRAIN=1` |
 | `compare-creation-cost.sh` | Mede 6.000 NPCs em três pares de processos alternados; falha acima de +5% | `<checkout-base> [saída]` |
 | `profile.sh` | Perfil por sistema do tick (#158): tempo e bytes por sistema, despertares sem efeito e causa de cada agendamento; não é gate | `[--pop N] [--ticks N]` |

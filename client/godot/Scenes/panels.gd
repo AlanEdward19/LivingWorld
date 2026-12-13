@@ -7,7 +7,16 @@ const PAGE_SIZE := 50
 
 class NpcListPanel extends PanelContainer:
 	signal npc_selected(id: int)
+	## #225: o que se pode filtrar pelo estado: [rótulo, filtro do servidor, valor]. A ação é a do motor (ActionType: 0 comer, 1
+	## dormir, 2 trabalhar, 3 conversar, 4 em deslocamento, 5 parado); o lugar é onde o motor põe o corpo (casa, trabalho, outro prédio, rua).
+	const STATES := [["Qualquer estado", "", ""], ["Dormindo", "action", "1"], ["Trabalhando", "action", "2"], ["Comendo", "action", "0"],
+		["Conversando", "action", "3"], ["A caminho", "action", "4"], ["Parado", "action", "5"], ["Em casa", "place", "home"],
+		["No trabalho", "place", "work"], ["Em outro prédio", "place", "elsewhere"], ["Na rua", "place", "street"]]
+	const PLACE_NAMES := {"home": "em casa", "work": "no trabalho", "elsewhere": "em outro prédio", "street": "na rua"}
+	const SEARCH_DELAY_S := 0.35
 	var api
+	var labels ## ActionLabels (o que a pessoa faz, como o motor diz); nulo = só o lugar
+	var professions_of: Callable = func() -> Dictionary: return {} ## id -> nome do ofício (catálogo do período)
 	var rows: Array = [] ## [{id, name}]
 	var total := 0
 	var query := ""
@@ -16,6 +25,10 @@ class NpcListPanel extends PanelContainer:
 	var _list: ItemList
 	var _search: LineEdit
 	var _page_label: Label
+	var profession_select: OptionButton
+	var state_select: OptionButton
+	var _profession_ids: Array = [-1]
+	var _search_timer: Timer
 	var city_filter := ""
 	var failed := false
 
@@ -29,8 +42,32 @@ class NpcListPanel extends PanelContainer:
 		box.add_child(title)
 		_search = LineEdit.new()
 		_search.placeholder_text = "buscar por nome"
+		_search.clear_button_enabled = true
 		_search.text_submitted.connect(func(text: String): search(text))
+		_search.text_changed.connect(func(_text: String): _search_timer.start()) # #225: busca enquanto digita
 		box.add_child(_search)
+		_search_timer = Timer.new()
+		_search_timer.one_shot = true
+		_search_timer.wait_time = SEARCH_DELAY_S
+		_search_timer.timeout.connect(func(): if _search.text != query: search(_search.text))
+		add_child(_search_timer)
+		var filters := HBoxContainer.new() # #225: filtro por ofício e por estado
+		box.add_child(filters)
+		profession_select = OptionButton.new()
+		profession_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		profession_select.clip_text = true
+		profession_select.tooltip_text = "Filtrar por ofício"
+		profession_select.add_item("Qualquer ofício")
+		profession_select.item_selected.connect(func(_i: int): search(query))
+		filters.add_child(profession_select)
+		state_select = OptionButton.new()
+		state_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		state_select.clip_text = true
+		state_select.tooltip_text = "Filtrar pelo que a pessoa faz ou por onde ela está"
+		for state in STATES:
+			state_select.add_item(state[0])
+		state_select.item_selected.connect(func(_i: int): search(query))
+		filters.add_child(state_select)
 		_list = ItemList.new()
 		_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_list.item_selected.connect(func(index: int): npc_selected.emit(rows[index].id))
@@ -64,8 +101,52 @@ class NpcListPanel extends PanelContainer:
 		skip = next_skip
 		await load_page()
 
+	## #225: os ofícios do período no seletor (o catálogo chega depois do painel ser montado; refeito quando muda).
+	func refresh_professions() -> void:
+		var names: Dictionary = professions_of.call()
+		var ids: Array = names.keys()
+		ids.sort()
+		if [-1] + ids == _profession_ids:
+			return
+		var chosen: int = _profession_ids[maxi(profession_select.selected, 0)]
+		_profession_ids = [-1] + ids
+		profession_select.clear()
+		profession_select.add_item("Qualquer ofício")
+		for id in ids:
+			profession_select.add_item(String(names[id]))
+		profession_select.select(maxi(_profession_ids.find(chosen), 0))
+
+	## O filtro que vai ao servidor: {professionId?, action?, place?}.
+	func filters() -> Dictionary:
+		var out := {}
+		var profession: int = _profession_ids[maxi(profession_select.selected, 0)] if profession_select.selected < _profession_ids.size() else -1
+		if profession >= 0:
+			out["professionId"] = profession
+		var state: Array = STATES[maxi(state_select.selected, 0)]
+		if String(state[1]) != "":
+			out[String(state[1])] = String(state[2])
+		return out
+
+	## #225: a linha da lista: o nome e o que separa duas pessoas de nome parecido (idade e ofício); o que faz e onde está vão na dica.
+	static func row_text(item: Dictionary) -> String:
+		var parts: Array[String] = [String(item.name)]
+		if item.get("ageYears") != null:
+			parts.append("%d anos" % int(item.ageYears))
+		if String(item.get("profession", "")) != "":
+			parts.append(String(item.profession))
+		return " · ".join(parts)
+
+	func row_tooltip(item: Dictionary) -> String:
+		var parts: Array[String] = []
+		if labels != null and item.get("action") != null:
+			parts.append(String(labels.label_for(int(item.action))))
+		if PLACE_NAMES.has(String(item.get("place", ""))):
+			parts.append(String(PLACE_NAMES[String(item.place)]))
+		return "%s\n%s" % [row_text(item), ", ".join(parts)] if not parts.is_empty() else row_text(item)
+
 	func load_page() -> void:
-		var response: Dictionary = await api.npc_page(query, skip, PAGE_SIZE, city_filter)
+		refresh_professions()
+		var response: Dictionary = await api.npc_page(query, skip, PAGE_SIZE, city_filter, filters())
 		rows.clear()
 		_list.clear()
 		failed = not response.ok
@@ -76,8 +157,10 @@ class NpcListPanel extends PanelContainer:
 			for item in response.body.items:
 				var id: int = int(item.id.value)
 				rows.append({"id": id, "name": item.name})
-				_list.add_item("%s  #%d" % [item.name, id])
-		empty_label.text = "erro ao carregar a lista" if failed else "nenhum NPC"
+				_list.add_item(row_text(item))
+				_list.set_item_tooltip(_list.item_count - 1, row_tooltip(item))
+		var filtered := query != "" or not filters().is_empty()
+		empty_label.text = "erro ao carregar a lista" if failed else ("ninguém com esse filtro" if filtered else "nenhum NPC")
 		empty_label.visible = rows.is_empty()
 		_page_label.text = "%d–%d de %d" % [skip + 1 if total > 0 else 0, skip + rows.size(), total]
 
@@ -292,9 +375,14 @@ class NpcDetailPanel extends PanelContainer:
 		if not skills.is_empty():
 			var parts: Array[String] = []
 			# AD-197p: a chave é o id da habilidade (o nome vem do catálogo do período) e o valor já é o nível 0–100, não uma fração
-			for key in skills:
+			# #225: a mais alta primeiro e sem os zeros: quem trocou de ofício (o motor muda para o trabalho que vale mais, AD-128) lê
+			# "Artesanato 90, Agricultura 2" e não "Agricultura 0, Artesanato 90" como se o lavrador soubesse nada da lavoura por erro
+			var keys: Array = skills.keys().filter(func(k) -> bool: return roundi(float(skills[k])) > 0)
+			keys.sort_custom(func(a, b) -> bool: return float(skills[a]) > float(skills[b]))
+			for key in keys:
 				parts.append("%s %d" % [skill_name_of.call(int(key)), roundi(float(skills[key]))])
-			lines.append("Habilidades: " + ", ".join(parts))
+			if not parts.is_empty():
+				lines.append("Habilidades: " + ", ".join(parts))
 		var personality: Dictionary = npc.get("personality", {})
 		var traits: Array = personality.keys()
 		traits.sort_custom(func(a, b) -> bool: return float(personality[a]) > float(personality[b]))
@@ -475,6 +563,35 @@ class ClockPanel extends HBoxContainer:
 		_timer.timeout.connect(refresh)
 		add_child(_timer)
 
+	## #225: o que cada velocidade quer dizer, pelo que o motor diz do relógio: no ritmo rápido do observador cada tick dura
+	## `tickDeltaMs` e o laço roda `ticksPerSecond` deles por segundo, então "1×" é "1 h por segundo". Com jogador (tempo real) o
+	## motor manda no ritmo e o rótulo fica só com o fator.
+	static func hours_per_second_at(speed: float, status: Dictionary) -> float:
+		if String(status.get("rhythm", "Fast")) != "Fast" or status.get("tickDeltaMs") == null:
+			return -1.0
+		return speed * float(status.tickDeltaMs) / 3600000.0
+
+	static func rate_text(hours_per_second: float) -> String:
+		if hours_per_second < 1.0:
+			return "%d min/s" % roundi(hours_per_second * 60.0)
+		if hours_per_second < 24.0:
+			return "%s h/s" % _short(hours_per_second)
+		return "%s dias/s" % _short(hours_per_second / 24.0)
+
+	static func _short(value: float) -> String:
+		return str(roundi(value)) if absf(value - roundf(value)) < 0.05 or value >= 10.0 else ("%.1f" % value).replace(".", ",")
+
+	static func speed_item_text(speed: float, status: Dictionary) -> String:
+		var rate := hours_per_second_at(speed, status)
+		return "%d×" % int(speed) if rate < 0.0 else "%d× · %s" % [int(speed), rate_text(rate)]
+
+	static func speed_tooltip(speed: float, status: Dictionary) -> String:
+		var rate := hours_per_second_at(speed, status)
+		if rate < 0.0:
+			return "Velocidade do tempo (com alguém jogando, o mundo anda no ritmo do jogador)"
+		var text := rate_text(rate).replace(" h/s", " hora(s)").replace(" dias/s", " dia(s)").replace(" min/s", " minuto(s)")
+		return "Velocidade do tempo: %d× = %s de jogo por segundo. Ao jogar com alguém, o mundo passa a correr em tempo real." % [int(speed), text]
+
 	## Tempo é só do admin (ADR-0015, decisão do dono em 2026-11-17): sem token os botões ficam desabilitados com o
 	## motivo na dica, em vez de mandar o comando e receber 403.
 	func set_control_enabled(enabled: bool, reason: String = "") -> void:
@@ -508,8 +625,11 @@ class ClockPanel extends HBoxContainer:
 				"PAUSADO" if status.isPaused else "rodando", str(status.ticksPerSecond), preload("res://Contract/world_time.gd").hours_of(status, "atMs"), int(status.year),
 				"" if can_control else " · tempo: só admin"]
 			for i in SPEEDS.size():
+				speed_picker.set_item_text(i, speed_item_text(SPEEDS[i], status))
 				if is_equal_approx(SPEEDS[i], float(status.ticksPerSecond)) and speed_picker.selected != i:
 					speed_picker.select(i)
+			if can_control:
+				speed_picker.tooltip_text = speed_tooltip(float(status.ticksPerSecond), status)
 			play_button.text = "▶" if bool(status.isPaused) else "⏸"
 			status_changed.emit(status)
 		_label.text = status_text

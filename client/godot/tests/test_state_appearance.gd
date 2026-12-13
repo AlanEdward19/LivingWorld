@@ -162,10 +162,12 @@ func test_world_map_shows_density_fauna_groups_and_lod_levels() -> void:
 	fake.on("GET /visual/subscribe?scope=World", {"status": 200, "body": O.world_with_density()})
 	var app = await T.make_app(tree, fake)
 	eq(app.world_view.cities.dot_count, 12, "um ponto por morador na rua")
-	var text: String = app.world_view.cities.label_text(app.store.cities["city-a"])
-	# #242: "na cidade" é quem está dentro dos limites; "na rua" é o que o motor diz (fora de prédio)
-	check("12 na cidade" in text and "5 na rua" in text and "40 no pool" in text and "trabalhando 8" in text, text)
-	var no_outdoors: String = app.world_view.cities.label_text({"name": "Alfa", "population": 3, "density": {"inside": 12, "pooled": 40,
+	var plate: String = app.world_view.cities.label_text(app.store.cities["city-a"])
+	check(not "pool" in plate and not "na rua" in plate and "habitantes" in plate, "#225: a placa é nome e população: " + plate)
+	var text: String = app.world_view.cities.detail_text(app.store.cities["city-a"])
+	# #242: "na cidade" é quem está dentro dos limites; "na rua" é o que o motor diz (fora de prédio); #225: no detalhe da dica, sem "pool"
+	check("12 na cidade" in text and "5 na rua" in text and not "pool" in text and "trabalhando 8" in text, text)
+	var no_outdoors: String = app.world_view.cities.detail_text({"name": "Alfa", "population": 3, "density": {"inside": 12, "pooled": 40,
 		"actions": [], "temperature": 11.0}})
 	check("12 na cidade" in no_outdoors and not "na rua" in no_outdoors, "sem o dado do motor não se inventa a rua: " + no_outdoors)
 	check(app.world_view.fauna.group_positions.has("wolf:1"), "bando de lobos no mapa")
@@ -208,7 +210,9 @@ func test_season_recolors_ground_snow_falls_and_hud_shows_temperature() -> void:
 
 func test_city_renderer_label_without_density_stays_simple() -> void:
 	var renderer := CityRenderer.new()
-	eq(renderer.label_text({"name": "Alfa", "population": 3}), "Alfa · 3 hab.")
+	eq(renderer.label_text({"name": "Alfa", "population": 3}), "Alfa
+3 habitantes")
+	eq(renderer.detail_text({"name": "Alfa", "population": 3}), "", "sem densidade não há detalhe")
 	eq(CityRenderer.dots_of({"id": "x", "bounds": Rect2i(0, 0, 4, 4), "density": {"inside": 100, "actions": []}}).size(),
 		CityRenderer.MAX_DOTS, "no máximo MAX_DOTS por cidade")
 	renderer.free()

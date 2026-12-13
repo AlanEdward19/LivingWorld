@@ -136,6 +136,10 @@ func clock_text() -> String:
 	return "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
 
 
+const NIGHT_EXPOSURE := 0.9 ## a exposição de sempre (app_ui), à noite
+const NOON_EXPOSURE := 0.72 ## com o sol a pino
+
+
 func _apply() -> void:
 	if sun == null:
 		return
@@ -159,6 +163,9 @@ func _apply() -> void:
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
 	environment.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.78, 0.82, 0.9), light)
 	environment.ambient_light_energy = 0.55 + 0.1 * light
+	# #225: ao meio-dia (neve e chão claro) a cena estourava e a placa da cidade sumia; a exposição desce com a luz do dia e a noite
+	# fica como era (a claridade mínima da noite é do motor, #225 motor)
+	environment.tonemap_exposure = lerpf(NIGHT_EXPOSURE, NOON_EXPOSURE, light)
 	if window_material != null:
 		window_material.emission_energy_multiplier = (1.0 - light) * 1.3
 	if lamp_material != null:

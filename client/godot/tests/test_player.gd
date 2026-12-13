@@ -315,7 +315,8 @@ func test_incarnating_hides_the_spectator_ui_and_leaving_restores_it() -> void:
 	var after := [app.side_panel.visible, app.minimap.visible, app.timeline.visible, app.help_label.text]
 
 	eq(playing, [true, false, false, false, true, false, false, false, true]) # #222: sem ordens nem sair no topo (Esc e comandos)
-	eq(toasts_while_playing, [], "acontecimento não vira aviso sobre a cena do jogador")
+	check(toasts_while_playing.any(func(t: String) -> bool: return "tempo real" in t), "#225: ao encarnar, o aviso da troca para o tempo real")
+	eq(toasts_while_playing.filter(func(t: String) -> bool: return not "tempo real" in t), [], "acontecimento não vira aviso sobre a cena do jogador")
 	eq([after, app.player_mode, node.is_self], [before, false, false], "o espectador volta intacto")
 	app.queue_free()
 

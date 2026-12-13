@@ -14,7 +14,7 @@ public static class ActionLabelCatalog
         ActionType.Sleep => "Dormindo",
         ActionType.Work => "Trabalhando",
         ActionType.Socialize => "Conversando",
-        ActionType.Travel => "Viajando",
+        ActionType.Travel => "A caminho", // #225: "Viajando" dito de quem sai de casa para a esquina parecia erro (o reteste via "Viajando" em casa)
         ActionType.Idle => "Parado",
         ActionType.Buy => "Comprando",
         ActionType.UsePower => "Usando um poder",

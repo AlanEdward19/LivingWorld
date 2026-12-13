@@ -58,7 +58,7 @@ func test_opening_lists_the_cities_and_shows_the_cards_the_engine_drew() -> void
 
 	await creator.open("sample")
 
-	eq(creator.city_select.get_item_text(0), "Alfa · 40 no agregado")
+	eq(creator.city_select.get_item_text(0), "Alfa · 52 moradores", "#225: quantos moram na cidade, sem \"no agregado\"")
 	eq(creator.cards.size(), 2, "um cartão por candidato do motor")
 	check("Mulher, 34 anos" in creator.cards[0].text and "Ofício: Ferreiro" in creator.cards[0].text, creator.cards[0].text)
 	check("Traços: generosidade, lealdade, ambição" in creator.cards[0].text, "os três traços mais fortes")
