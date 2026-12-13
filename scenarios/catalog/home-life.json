@@ -192,7 +192,7 @@
      "occupies": false,
      "hidden": true
     },
-    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "work", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
+    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "tidy", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
    ],
    "footprint": [
     1,
@@ -321,7 +321,7 @@
      "occupies": false,
      "hidden": true
     },
-    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "work", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
+    {"id": "tidy", "name": "Arrumar a casa", "durationMin": 25, "effects": [{"need": "fun", "perHour": 14}, {"need": "sleep", "perHour": -4}], "pose": "tidy", "poseFallback": "idle", "slot": [0, 0.6], "facing": 180}
    ],
    "footprint": [
     1,
