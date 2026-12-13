@@ -95,11 +95,11 @@ func test_directions_follow_the_camera_not_a_fixed_compass() -> void:
 	eq(PlayerGuide.direction_word(Vector2(5, 0), Vector2(0, 1)), "à esquerda", "virando a câmera, o lado troca")
 
 
-func _hud(settings, world: String) -> Array:
+func _hud(settings, world: String, start: Dictionary = FAMILY) -> Array:
 	var transport := FakeTransport.new()
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("GET /players/p-1/goals?start=true", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70,
-		"goals": [], "skills": [], "start": FAMILY}})
+		"goals": [], "skills": [], "start": start}})
 	transport.on("GET /players/p-1/goals", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70, "goals": [], "skills": []}})
 	transport.on("GET /players/p-1/diary", {"status": 200, "body": {"entries": []}})
 	var hud := PlayerHud.new()
@@ -187,3 +187,21 @@ func test_the_hud_line_points_the_way_of_a_walk_step_by_the_camera() -> void:
 	frame.set_goal_where(Vector2(0.5, 0.5), Vector2(0, 1))
 	check("à esquerda" in frame.goal_label.text, "a câmera girou: " + frame.goal_label.text)
 	frame.queue_free()
+
+
+func test_who_just_arrived_looks_from_the_door_to_the_street_on_the_first_possession() -> void:
+	# #225: o motor diz o rumo da porta para fora (`start.facing`); o HUD avisa o app, que vira o olhar (sem o campo, nada muda)
+	DirAccess.remove_absolute(PATH)
+	var start := FAMILY.duplicate(true)
+	start["facing"] = {"x": 0, "y": 1}
+	var made: Array = await _hud(GameSettings.load_from(PATH), "Vila 3", start)
+	var hud = made[0]
+	var seen: Array = []
+	hud.arrival_facing.connect(func(direction: Vector2): seen.append(direction))
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	for i in 10:
+		await tree.process_frame
+	eq(seen, [Vector2(0, 1)], "vira para fora da porta, uma vez")
+	_free(made)
+	DirAccess.remove_absolute(PATH)

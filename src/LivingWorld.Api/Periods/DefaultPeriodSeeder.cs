@@ -98,13 +98,18 @@ public static class DefaultPeriodSeeder
                 stored.Remove("RoutineSlots");
                 stored["Rhythm"] = RhythmOf();
             }
-            if (!oldScale && !oldRoutine && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")) continue;
+            if (!oldScale && !oldRoutine && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+                && stored.ContainsKey("StartHour")) continue;
+            if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
             if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
+
+    /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
+    private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
 
     private static void Save(IPeriodTemplateRepository repository, Preset preset, int version, string payload) =>
         Save(repository, preset.Id, preset.Name, version, payload);
@@ -228,6 +233,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),
             ["Seed"] = preset.Seed,

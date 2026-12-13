@@ -73,7 +73,7 @@ public sealed partial class PlayerCommandGateway(
     public int ReleaseDeadSessions()
     {
         var world = host.Current;
-        if (world.Players.SessionDeadAfterSeconds is not { } seconds) return 0;
+        if (world.Players.SessionDeadAfter is not { } seconds) return 0; // #225: ausente no cenário = o prazo padrão
         var clock = Clock.GetUtcNow();
         if ((clock - _lastDeadCheck).Duration() < TimeSpan.FromSeconds(1)) return 0; // no máximo uma conferência por segundo real
         _lastDeadCheck = clock;

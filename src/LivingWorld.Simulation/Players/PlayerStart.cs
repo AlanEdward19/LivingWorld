@@ -23,7 +23,12 @@ public sealed record StartPlace(int X, int Y, int Distance, int LocationType = 0
 /// <c>Pension</c> diz que a idade dele já dá a aposentadoria do cenário.</summary>
 public sealed record PlayerStart(
     bool Child, bool Homeless, StartHome? Home, StartPlace? Job, StartPlace? Vacancy, StartPlace? Wild, string Pressing, long Money,
-    bool Retired = false, bool Pension = false);
+    bool Retired = false, bool Pension = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StartFacing? Facing = null);
+
+/// <summary>#225 (AD-333): o rumo da porta para fora (célula do mundo, −1..1 em cada eixo) para quem está na rua à soleira do lugar onde dorme (quem acabou de
+/// chegar, <see cref="LivingWorld.Simulation.Cities.ArrivalSpot"/>): o cliente vira o olhar para a rua em vez da parede. Nulo longe da porta ou dentro de prédio.</summary>
+public sealed record StartFacing(int X, int Y);
 
 public static class PlayerStartQuery
 {
@@ -64,7 +69,16 @@ public static class PlayerStartQuery
         }
 
         return new PlayerStart(stage == LifeStage.Child, household is null || household.IsHomeless, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
-            npc.Wallet.Amount, retired, retired && pension);
+            npc.Wallet.Amount, retired, retired && pension, FacingOf(world, npc, pose));
+    }
+
+    /// <summary>#225: o rumo para fora da porta do lugar onde a pessoa dorme, se ela está na rua a até <see cref="LivingWorld.Simulation.Cities.ArrivalSpot.SearchRadius"/> células da soleira.</summary>
+    private static StartFacing? FacingOf(WorldState world, Npc npc, CellCoord pose)
+    {
+        if (npc.Interior is not null || PlayerGround.BuildingIdAt(world, pose) is not null) return null;
+        var (doorstep, facing) = LivingWorld.Simulation.Cities.ArrivalSpot.Anchor(world, npc);
+        if (facing == default || Math.Max(Math.Abs(pose.X - doorstep.X), Math.Abs(pose.Y - doorstep.Y)) > LivingWorld.Simulation.Cities.ArrivalSpot.SearchRadius) return null;
+        return new StartFacing(Math.Sign(facing.X), Math.Sign(facing.Y));
     }
 
     private static string RelationOf(WorldState world, Npc self, Npc other) =>

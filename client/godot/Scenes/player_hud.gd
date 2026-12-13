@@ -32,6 +32,7 @@ signal buy_requested() ## #264: B pede o modo comprar e construir (o app sobe a 
 signal walls_cycled() ## #260: V pede outro modo das paredes (cortadas, inteiras, baixas)
 signal acted(verb: String) ## #224: o motor aceitou o verbo (o app toca o gesto no corpo)
 signal target_changed(kind: String, id: int, cell: Vector2) ## #233: o alvo do E sob a mira (cell = INF: nenhum); o app realça
+signal arrival_facing(direction: Vector2) ## #225: na primeira posse, o rumo da porta para fora que o motor diz (`start.facing`, grade x,y): o app vira o olhar para a rua
 signal doorbell_rang() ## #272: o motor avisou que alguém toca a campainha (o app toca o som discreto)
 signal refused() ## #232: o motor recusou uma ação (o app toca só o som discreto de recusa)
 signal struck_hit(target: int) ## #232: o motor aceitou o golpe
@@ -786,6 +787,9 @@ func _offer_guide(force: bool) -> void:
 		return
 	if not force and settings != null:
 		settings.mark_guide_seen(key)
+	var facing: Variant = response.body.start.get("facing")
+	if not force and facing is Dictionary: # #225: quem acabou de chegar está à soleira; o olhar vai para a rua, não para a parede
+		arrival_facing.emit(Vector2(float(facing.get("x", 0)), float(facing.get("y", 0))))
 	frame.guide.open(response.body.start, npc_name, fine, heading.call(), resource_name_of)
 
 
