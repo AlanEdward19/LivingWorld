@@ -4,6 +4,7 @@ extends Node3D
 ## prédio, criado ao redesenhar a cidade; mostrar/esconder só quando o zoom cruza o limite.
 
 const Describe := preload("res://Scenes/inspector_describe.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 
 const LABEL_ZOOM := 11.0
 const DECLUTTER_EVERY := 0.25 ## s entre duas conferências de sobreposição (as câmeras andam; o rótulo não precisa piscar a cada quadro)
@@ -88,7 +89,7 @@ static func fit_to_screen(label: Label3D, scale_px: float) -> void:
 	if not label.has_meta("max_pixel"):
 		label.set_meta("max_pixel", label.pixel_size * float(label.font_size) / float(GLYPH_PX))
 		label.font_size = GLYPH_PX
-		label.outline_size = maxi(label.outline_size, 10)
+		Palette.legible(label) # #452: o contorno acompanha a fonte maior (antes ficava fino: 12 px numa fonte de 64)
 	var cap := float(label.get_meta("max_pixel"))
 	label.pixel_size = clampf(SCREEN_TEXT_PX / (float(GLYPH_PX) * maxf(scale_px, 0.001)), cap * 0.2, cap)
 
@@ -115,7 +116,7 @@ func rebuild(store, registry, building_nodes: Dictionary) -> void:
 		label.pixel_size = 0.0045
 		label.font_size = 40
 		label.outline_size = 12
-		label.outline_modulate = Color(0, 0, 0, 0.85)
+		Palette.legible(label)
 		label.position = Vector3(box.position.x + box.size.x / 2.0, box.end.y + 0.35, box.position.z + box.size.z / 2.0)
 		label.visible = shown
 		add_child(label)

@@ -8,6 +8,7 @@ const S := preload("res://tests/test_street_life.gd")
 const W := preload("res://tests/test_weather.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 
 
@@ -31,7 +32,7 @@ func test_crowns_are_full_turn_and_go_bare_only_by_the_engine_foliage() -> void:
 	var full := {"weather": {"foliage": {"fraction": 1.0, "phase": "full", "turning": 0.0}}}
 	var turning := {"weather": {"foliage": {"fraction": 1.0, "phase": "full", "turning": 1.0}}}
 	var bare := {"weather": {"foliage": {"fraction": 0.0, "phase": "bare", "turning": 0.0}}}
-	eq(Season.crown(base, full, 0.2), base, "cheia: a cor de verão")
+	eq(Season.crown(base, full, 0.2), Palette.muted(base), "cheia: a cor de verão (no teto de saturação da paleta, #452)")
 	check(Season.crown(base, turning, 0.2).r > 0.5, "virada: alaranjada")
 	eq(Season.crown_scale(full), 1.0)
 	check(Season.crown_scale(bare) < 0.5, "nua: só galho")

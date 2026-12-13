@@ -5,6 +5,7 @@ extends RefCounted
 ## temperatura e tempo vêm do servidor; o cliente só escolhe a cor. Sem `weather` (tempo desligado), nada de neve nem lama.
 
 const Look := preload("res://Scenes/render/weather_look.gd")
+const Palette := preload("res://Scenes/render/palette.gd") ## #452: toda cor de chão e copa sai daqui no teto de saturação
 
 const SNOW := Look.SNOW
 const DRY := Color("b8a05a")
@@ -35,12 +36,13 @@ static func drought(climate: Dictionary) -> bool:
 
 ## Cor do chão: `paved` = rua/caminho (a estação não muda, o tempo sim); `water` = leito de rio (não muda).
 static func ground(base: Color, climate: Dictionary, paved: bool = false, water: bool = false) -> Color:
+	var earth := Palette.earthy(base)
 	if climate.is_empty() or water:
-		return base
-	var color := base if paved else _season(base, climate)
+		return earth
+	var color := earth if paved else _season(earth, climate)
 	var weather := weather_of(climate)
-	return Look.ground_tint(color, String(weather.get("ground", "dry")), float(weather.get("snow_cm", 0.0)),
-		bool(weather.get("frost", false)), not paved)
+	return Palette.muted(Look.ground_tint(color, String(weather.get("ground", "dry")), float(weather.get("snow_cm", 0.0)),
+		bool(weather.get("frost", false)), not paved))
 
 
 static func _season(base: Color, climate: Dictionary) -> Color:
@@ -67,6 +69,10 @@ static func foliage_of(climate: Dictionary) -> Dictionary:
 ## já virou (`turning`), a copa nua fica cinza de galho, neve só com neve no chão, seca amarela. Sem folhagem do motor, a cor de
 ## verão: nada de estação inventada.
 static func crown(base: Color, climate: Dictionary, roll: float) -> Color:
+	return Palette.muted(_crown(base, climate, roll))
+
+
+static func _crown(base: Color, climate: Dictionary, roll: float) -> Color:
 	if climate.is_empty():
 		return base
 	var cover := snow_cover(climate)
