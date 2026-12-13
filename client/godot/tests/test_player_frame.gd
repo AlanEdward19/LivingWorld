@@ -206,6 +206,55 @@ func test_the_card_shows_money_and_what_is_carried() -> void:
 	frame.free()
 
 
+## #456: a mochila de verdade (`pack` da ficha): o recipiente, a barra de capacidade e uma linha por conteúdo; sem o campo, o de antes.
+const PACK := {"container": "carrier", "worn": true, "capacityG": 8500, "loadG": 4400, "volumeMl": 9000, "filledMl": 3900, "itemId": 4, "designId": 77,
+	"contents": [{"resourceId": 1, "quantity": 2, "grams": 1400, "ml": 1900, "liquid": false, "inHands": false, "name": "Comida"},
+		{"resourceId": 2, "quantity": 1, "grams": 1500, "ml": 1500, "liquid": true, "inHands": false}]}
+
+
+func test_the_backpack_draws_one_row_per_content_and_the_capacity() -> void:
+	var frame := PlayerFrame.new()
+	frame.set_inventory(120, null, func(id: int) -> String: return "Água" if id == 2 else "?", PACK)
+	var rows := frame.inventory_box.get_children().filter(func(c): return c is HBoxContainer)
+	var bar: ProgressBar = frame.inventory_box.get_children().filter(func(c): return c is ProgressBar)[0]
+	var text := frame.inventory_text()
+	check(rows.size() == 2 and "2 comida" in text and "1,5 L de água" in text and "Recipiente preso ao corpo" in text
+		and is_equal_approx(bar.value, 4400.0 / 8500.0) and "4,4 kg de 8,5 kg" in text, "linhas, recipiente e barra (%s)" % text)
+	frame.free()
+
+
+func test_the_backpack_with_nothing_carried_says_so_and_keeps_the_bar() -> void:
+	var frame := PlayerFrame.new()
+	frame.set_inventory(5, null, Callable(), {"container": "hands", "worn": false, "capacityG": 20000, "loadG": 0, "volumeMl": 1500, "filledMl": 0, "contents": []})
+	var text := frame.inventory_text()
+	check("Mãos" in text and "Não leva nada" in text and frame.inventory_box.get_children().any(func(c): return c is ProgressBar), text)
+	frame.free()
+
+
+func test_the_backpack_without_the_pack_field_falls_back_to_carrying() -> void:
+	var frame := PlayerFrame.new()
+	frame.set_inventory(120, {"resourceId": 1, "quantity": 3}, func(_id: int) -> String: return "Comida")
+	var text := frame.inventory_text()
+	check("Nas mãos: 3 Comida" in text and not frame.inventory_box.get_children().any(func(c): return c is ProgressBar), text)
+	frame.free()
+
+
+func test_the_card_sums_up_the_pack() -> void:
+	var frame := PlayerFrame.new()
+	frame.set_purse(120, {"resourceId": 9, "quantity": 1}, func(id: int) -> String: return "Água" if id == 2 else "?", PACK)
+	eq(frame.purse_label.text, "Dinheiro 120 · Leva: 2 comida, 1,5 L de água", "a mochila vence o carrying antigo")
+	frame.free()
+
+
+func test_the_observer_sheet_line_says_the_pack_once() -> void:
+	var PackView := preload("res://Scenes/pack_view.gd")
+	var vessel := {"container": "jar", "worn": false, "capacityG": 20000, "loadG": 20000, "volumeMl": 20000, "filledMl": 20000,
+		"contents": [{"resourceId": 2, "quantity": 10, "grams": 20000, "ml": 20000, "liquid": true, "inHands": false, "name": "Água"}]}
+	check(PackView.card_line(vessel, Callable()) == "Leva: 20 L de água" and PackView.container_text(vessel) == "Cântaro"
+		and PackView.without_carry_hint("Lavrador · carrega 10 Água") == "Lavrador" and PackView.card_line({"contents": []}, Callable()) == "",
+		"a linha da ficha e a dica sem a carga repetida")
+
+
 const WorldReader := preload("res://Contract/world_reader.gd")
 
 

@@ -86,6 +86,12 @@ public class NpcInspectionDtoCoverageTests
         [nameof(NpcInspectionDto.Illness)] = (dto, _, world) => dto.Illness is null && world.Illness is null, // #321: só com caso em curso
         [nameof(NpcInspectionDto.Outfit)] = (dto, _, world) => dto.Outfit is null && world.ObjectCatalog?.Needs is null, // #316: só com o catálogo de roupa
         [nameof(NpcInspectionDto.Clothesline)] = (dto, _, world) => dto.Clothesline is null && world.ObjectCatalog?.Needs is null, // #316: o varal só com o catálogo de roupa (e algo secando)
+        // #456: a mochila — sem o livro das invenções só a carga nas mãos; com ele, sempre (mãos ou recipiente) e um conteúdo por carga
+        [nameof(NpcInspectionDto.Pack)] = (dto, npc, world) => world.Invention is null || world.InventionRules is null
+            ? (npc.IsCarrying
+                ? dto.Pack is { Contents: [var only] } && only.ResourceId == npc.CarriedResourceId && only.Quantity == npc.CarriedQuantity && only.InHands
+                : dto.Pack is null)
+            : dto.Pack is { } pack && pack.Contents.Count == world.Invention.Carried.Count(c => c.NpcId == npc.Id.Value && c.Quantity > 0) + (npc.IsCarrying ? 1 : 0),
         [nameof(NpcInspectionDto.Employment)] = (dto, npc, world) =>
             dto.Employment?.Id == npc.Employer
             && dto.Employment?.BuildingId == world.Workplaces.FirstOrDefault(w => w.Id == npc.Employer)?.Building,
