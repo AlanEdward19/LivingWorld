@@ -42,6 +42,7 @@ public static class BodySymptoms
                 if (peak != 0) sum += peak * episodes[i].ShareAt(ms); // #321: o pico negativo é o alívio do remédio (a soma fica entre 0 e 100)
             }
 
+        if (npc.Reproduction?.Pregnancy is not null) sum += PregnancyBody.Peak(world, npc, symptom, ms); // #323: o enjoo da manhã e a dor nas costas da gravidez, pela semana
         return Math.Clamp(sum, 0, 100);
     }
 
@@ -96,7 +97,9 @@ public static class BodySymptoms
     }
 
     /// <summary>O fator do passo (1 = normal): cada sintoma tira <c>walkLoss</c> × intensidade/100 (a tontura); no mínimo 0,3.</summary>
-    public static double WalkFactor(WorldState world, Npc npc, long ms) => Factor(world, npc, ms, static d => d.WalkLoss, 0.3);
+    public static double WalkFactor(WorldState world, Npc npc, long ms) =>
+        npc.Reproduction?.Pregnancy is null ? Factor(world, npc, ms, static d => d.WalkLoss, 0.3)
+            : Math.Max(0.3, Factor(world, npc, ms, static d => d.WalkLoss, 0.3) * PregnancyBody.Factor(world, npc, "walk", ms)); // #323: no fim da gravidez o passo fica mais lento
 
     /// <summary>O fator do desempenho no trabalho (1 = normal): cada sintoma tira <c>workLoss</c> × intensidade/100 (a fraqueza, a dor); no mínimo 0,1.</summary>
     public static double WorkFactor(WorldState world, Npc npc, long ms) => Factor(world, npc, ms, static d => d.WorkLoss, 0.1);
@@ -178,6 +181,7 @@ public static class BodySymptoms
         Vomiting.Hourly(world, ctx, npc, rules, ms); // #322: a náusea forte leva ao vaso
         Illness.Hourly(world, ctx, npc, ms); // #321: a doença do ambiente, o contágio da casa, o remédio e o médico
         CallingHelp.Hourly(world, ctx, npc, rules, ms); // #320: quem está muito mal recebe quem está perto; grave, a ligação ao posto
+        PregnancyBody.Hourly(world, ctx, npc, ms); // #323: o ritmo da fome e do sono da gestante e a consulta de pré-natal
     }
 
     /// <summary>#322: o sintoma que drena (<c>drain</c>, a diarreia) tira da necessidade, na hora que passou, os pontos do dado vezes a intensidade de agora: a bexiga aperta (o banheiro) e a água do corpo

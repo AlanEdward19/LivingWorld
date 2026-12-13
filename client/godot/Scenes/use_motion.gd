@@ -22,6 +22,7 @@ const FALLEN_CHEST := Vector3(0.0, 0.2, -0.12) ## o peito de quem caiu no refere
 const KNEEL_HIP := 0.23 ## quadril de quem está ajoelhado: o joelho no chão e a coxa quase em pé
 const KNEEL_REACH := 0.42 ## quem acode fica a esta distância (unidades do boneco) do peito de quem caiu, de frente para ele
 const RETCH_KNEE := Vector3(0.13, 0.18, 0.14) ## #322: onde as mãos de quem vomita na rua se apoiam (sobre o joelho dobrado, referencial do ator; x espelha)
+const BACK_HAND := Vector3(0.1, 0.5, -0.11) ## #323: onde as mãos da gestante com dor nas costas se apoiam (a lombar, atrás do corpo, referencial do ator; x espelha)
 
 ## nome da pose -> corpo. `builtin`: a pose base de sempre (npc_actor desenha); `recline` (rad) recosta (negativo inclina à frente);
 ## `asleep` fecha os olhos e mostra o "z"; `forward_m`/`turn` levam o corpo para dentro da peça (banheira) a partir do lugar do uso.
@@ -53,6 +54,7 @@ const MOTIONS := {
 	"dress": {"base": STAND, "recline": -0.04}, # #316: trocando de roupa diante do guarda-roupa
 	"vomit": {"base": KNEEL, "recline": -0.95}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado (o lugar e o giro são do dado do uso)
 	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
+	"backache": {"base": STAND, "recline": 0.16}, # #323: a gestante parada com dor nas costas: inclinada para trás, as mãos apoiadas na lombar
 }
 
 
@@ -250,6 +252,12 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 1, _at(a, 0.08, 0.84 - 0.05 * pour, 0.28 + 0.03 * pour), rig_on, w)
 			_hand(a, 0, Vector3(-0.2, 0.52, 0.04), rig_on, w)
 			a._head.rotation.x = 0.35
+		"backache": # #323: em pé, a barriga à frente e o tronco para trás, as duas mãos na lombar; o corpo balança devagar de um pé para o outro
+			var sway := sin(t * 1.1)
+			_hand(a, 0, Vector3(-BACK_HAND.x, BACK_HAND.y, BACK_HAND.z), rig_on, w)
+			_hand(a, 1, BACK_HAND, rig_on, w)
+			a._head.rotation.x = -0.06
+			a._body.rotation.z = 0.035 * sway
 		"switch": # estica a mão até o interruptor da luminária e aperta
 			var press := 0.5 + 0.5 * sin(t * 3.2)
 			_hand(a, 1, _at(a, 0.1, 0.8, 0.36) + Vector3(0, 0, 0.02 * press), rig_on, w)

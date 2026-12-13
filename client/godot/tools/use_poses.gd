@@ -81,7 +81,7 @@ func _occupant(npc: int, action: int, object_id: String, use_id: Variant) -> Dic
 
 func _body(npc: int, cell: Vector2i, pose: String, with: int) -> Dictionary:
 	return {"npc": {"value": npc}, "floor": {"value": 0}, "localCell": {"x": cell.x, "y": cell.y}, "action": 5,
-		"body": {"state": {"fallen": "fainted", "retch": "retching"}.get(pose, "aiding"), "label": "", "pose": pose, "with": with if with >= 0 else null}}
+		"body": {"state": {"fallen": "fainted", "retch": "retching", "backache": "backache"}.get(pose, "aiding"), "label": "", "pose": pose, "with": with if with >= 0 else null}}
 
 
 func _shot(view: Node3D, name: String, focus: Vector3, from: Vector3 = Vector3(1.3, 1.25, 1.9)) -> void:
@@ -112,6 +112,7 @@ func _run() -> void:
 		if String(descriptor.id) == "chair": # #320: desmaiado no chão e quem acode ajoelhado ao lado
 			scenes.append([descriptor, "corpo-desmaio", [_body(4, Vector2i(2, 2), "fallen", -1), _body(9, Vector2i(3, 2), "kneel", 4)]])
 			scenes.append([descriptor, "corpo-vomito-rua", [_body(4, Vector2i(2, 2), "retch", -1)]]) # #322: em pé onde parou, curvado, mãos nos joelhos
+			scenes.append([descriptor, "corpo-gravida-costas", [_body(4, Vector2i(2, 2), "backache", -1)]]) # #323: a gestante com as mãos na lombar
 	for scene in scenes:
 		if _only != "" and not String(scene[1]).begins_with(_only):
 			continue

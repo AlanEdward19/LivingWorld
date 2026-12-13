@@ -130,7 +130,8 @@ public static class ObjectUse
 
     /// <summary>#288: o fator da curva sobre a taxa linear da pessoa para a noite de quem se deita com <paramref name="sleep"/> (1 sem a curva: a conta de antes, bit a bit).</summary>
     public static double NightFactor(WorldState world, Npc npc, double sleep) =>
-        world.NeedsRules.SleepNightHours is { Length: > 1 } && npc.SleepRecoverPerHour > 0 ? NightRate(world, npc, sleep) / npc.SleepRecoverPerHour : 1;
+        (world.NeedsRules.SleepNightHours is { Length: > 1 } && npc.SleepRecoverPerHour > 0 ? NightRate(world, npc, sleep) / npc.SleepRecoverPerHour : 1)
+        * (npc.Reproduction?.Pregnancy is null ? 1 : PregnancyBody.Factor(world, npc, "rest", world.CurrentDate.TotalMilliseconds)); // #323: no fim da gravidez a noite descansa menos (a barriga, as costas)
 
     /// <summary>Playtest 7: o instante (ms) em que o sono de quem dorme chega ao descansado; <c>long.MaxValue</c> se não está dormindo recuperando ou se deitou descansado.</summary>
     public static long RestedAtMs(WorldState world, Npc npc, long nowMs)

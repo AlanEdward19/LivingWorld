@@ -846,6 +846,15 @@ public static class CareerWork
     public static bool CallInSick(WorldState world, Npc npc, long nowMs, TickContext? ctx = null)
     {
         if (CatalogOf(world) is not { } catalog || world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is not { ReturnMs: 0, ArriveMs: 0 } job) return false;
+        if (PregnancyBody.OnLeave(world, npc, nowMs, out double leavePay, out bool firstDay)) // #323: a licença perto do parto (dado): não vai mais, avisa no primeiro dia e o dia é pago pela fração do dado
+        {
+            job.ShiftDay = DayOf(world, nowMs);
+            if (firstDay && PregnancyBody.LeaveText(world, npc) is { } leaveText) Notify(world, ledger, catalog, nowMs, npc, "leave", leaveText, 0, null);
+            if (leavePay > 0 && ctx is not null && Resolve(catalog, job) is { } paid) Pay(world, ctx, npc, job, (long)Math.Floor(paid.Level.WagePerHour * paid.Level.Hours * leavePay), nowMs);
+            world.CareersChanged();
+            return true;
+        }
+
         if (!BodySymptoms.SkipsShift(world, npc, nowMs)) return false;
         job.ShiftDay = DayOf(world, nowMs);
         double share = Illness.SickPay(world, npc, nowMs, out bool note); // #321: o dia de quem avisou é pago pela fração do dado (com atestado do médico, sem atestado)
