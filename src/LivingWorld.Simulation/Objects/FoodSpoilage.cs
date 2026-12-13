@@ -15,7 +15,7 @@ public sealed record FoodItemView(int Resource, string Name, long Units, long Fr
 
 /// <summary>#322: a conta da comida da casa desde <c>SinceMs</c>: comprado (unidades e moeda), comido, jogado fora (unidades e valor), vezes que alguém passou mal, e onde a comida está guardada.</summary>
 public sealed record FoodAccountView(long SinceMs, long Bought, long BoughtCoins, long Eaten, long EatenCoins, long Wasted, long WastedCoins, long Sick, string Storage,
-    long BigRuns = 0, long TopUps = 0, bool Freezer = false, IReadOnlyList<string>? Broken = null, long? ShopperOut = null);
+    long BigRuns = 0, long TopUps = 0, bool Freezer = false, IReadOnlyList<string>? Broken = null, long? ShopperOut = null, IReadOnlyList<PieceWearView>? Wear = null);
 
 /// <summary>#322: a despensa e a conta da comida, para o painel das contas e para desenhar a comida estragada.</summary>
 public sealed record FoodView(IReadOnlyList<FoodItemView> Items, FoodAccountView Account);
@@ -627,7 +627,8 @@ public static class FoodSpoilage
             for (int i = broken.Count - 1; i >= 0; i--)
                 if (nowMs >= broken[i].UntilMs && PayRepair(world, household, broken[i]))
                 {
-                    Notice(world, household, nowMs, "fixed", broken[i].Object, broken[i].Cost);
+                    if (broken[i].Piece is null) Notice(world, household, nowMs, "fixed", broken[i].Object, broken[i].Cost);
+                    else FurnitureWear.Fixed(world, household, house, broken[i], nowMs); // #424: o móvel quebrado pelo uso: o desgaste volta ao do dado
                     broken.RemoveAt(i);
                     changed = true;
                 }
@@ -648,6 +649,24 @@ public static class FoodSpoilage
         }
 
         if (changed) { world.FoodChanged(); Restorage(world, household.Id.Value, nowMs); }
+    }
+
+    /// <summary>#299: quanto custa o conserto da peça <paramref name="obj"/> quebrada da casa, ou nulo se ela não está quebrada (a falta que pede uma nova, <see cref="FurnitureLack"/>).</summary>
+    public static long? RepairCostOf(WorldState world, long household, string obj)
+    {
+        if (world.Food?.Of(household)?.Broken is not { } broken) return null;
+        foreach (var b in broken) if (b.Object == obj) return b.Cost;
+        return null;
+    }
+
+    /// <summary>#299: a peça quebrada saiu de casa (descartada pelo jogador ou trocada por uma nova pelo plano): o técnico não vem mais, nada se paga, e a comida volta para a peça que ficou. Falso se ela não estava quebrada.</summary>
+    public static bool Retired(WorldState world, long household, string obj, long nowMs)
+    {
+        if (world.Food?.Of(household) is not { Broken: { } broken } house || broken.RemoveAll(b => b.Object == obj) == 0) return false;
+        if (broken.Count == 0) house.Broken = null;
+        world.FoodChanged();
+        Restorage(world, household, nowMs);
+        return true;
     }
 
     /// <summary>O conserto: a casa paga (as carteiras em ordem de id) ao caixa da loja que tem a peça à venda (sem ela, ao tesouro da cidade). Falso se não há com que pagar (espera).</summary>
@@ -702,6 +721,7 @@ public static class FoodSpoilage
             if (!alive) continue;
             var house = Ensure(world, rules, household, nowMs);
             Appliances(world, rules, household, house, nowMs); // #298: a luz da geladeira, a quebra e o conserto
+            FurnitureWear.Hourly(world, household, house, nowMs); // #424: a noite na cama gasta, a torneira quebrada pinga na conta
             Restorage(world, household.Id.Value, nowMs);
             foreach (var item in rules.Items) Reconcile(world, house, household, item, nowMs);
             if (awake is null) continue;
@@ -748,7 +768,7 @@ public static class FoodSpoilage
         }
 
         return new FoodView(items, new FoodAccountView(house.SinceMs, house.Bought, house.BoughtCoins, house.Eaten, house.EatenMilli / 1000, house.Wasted, house.WastedMilli / 1000, house.Sick, house.Storage,
-            house.BigRuns, house.TopUps, house.Freezer, house.Broken?.Select(b => b.Object).ToList(), house.Trip?.Npc));
+            house.BigRuns, house.TopUps, house.Freezer, house.Broken?.Select(b => b.Object).ToList(), house.Trip?.Npc, FurnitureWear.ViewOf(world, household, house)));
     }
 
     /// <summary>O aviso no livro da casa (o diário do jogador), com o texto do dado; sem texto, nada.</summary>

@@ -363,6 +363,11 @@ static func run(app: Node, steps: Array) -> void:
 				var fake_notices: Array = [{"id": 1, "ms": app.world_ms - 3600000.0, "kind": "food-threw", "text": ""}] if arg == "spoiled" else []
 				app.stage.interior_view.set_food(fake_food, fake_notices, app.world_ms)
 				print("foodlook: ", app.stage.interior_view.food_marks())
+			"wearlook": # #424 (só captura): `wearlook:<índice>[,broken]` marca a peça da casa aberta como gasta (ou quebrada, com a etiqueta do conserto) como a ficha mandaria, sem mexer no motor
+				var wear_args := arg.split(",")
+				var fake_wear := {"items": [], "account": {"storage": "fridge", "wear": [{"piece": int(wear_args[0]), "object": "", "name": "", "wear": 0.8, "worn": true, "broken": "broken" in wear_args}]}}
+				app.stage.interior_view.set_food(fake_wear, [], app.world_ms)
+				print("wearlook: ", app.stage.interior_view.wear_marks())
 			"linelook": # #316 (só captura): pendura no varal da casa aberta as peças como a ficha as mandaria (secando por mais 3 h), sem mexer no motor
 				var fake_line: Array = []
 				for kind in ["work", "home", "sleep", "out", "home"]:

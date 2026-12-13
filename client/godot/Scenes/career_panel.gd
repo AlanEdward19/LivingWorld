@@ -198,9 +198,17 @@ static func pantry_lines(view: Variant) -> Array[String]:
 	var tops := int(account.get("topUps", 0))
 	if runs + tops > 0 or int(account.get("bought", 0)) > 0:
 		lines.append("Compras: %d da semana, %d rápidas · %d un. por %d moedas" % [runs, tops, int(account.get("bought", 0)), int(account.get("boughtCoins", 0))])
+	var wear: Array = account.get("wear") if account.get("wear") is Array else [] # #424: o móvel gasto ou quebrado pelo uso, com o nome da parte
 	for piece in account.get("broken", []) if account.get("broken") is Array else []:
 		var name := String(COLD_NAMES.get(String(piece), String(piece)))
+		for item in wear:
+			if item is Dictionary and String(item.get("object", "")) == String(piece) and bool(item.get("broken", false)):
+				name = String(item.get("name", name))
 		lines.append("⚠ %s quebrou: o técnico vem consertar" % (name.substr(0, 1).to_upper() + name.substr(1)))
+	for item in wear:
+		if item is Dictionary and bool(item.get("worn", false)) and not bool(item.get("broken", false)):
+			var part := String(item.get("name", item.get("object", "")))
+			lines.append("%s: gasto, %d%% da vida já usada" % [part.substr(0, 1).to_upper() + part.substr(1), int(round(float(item.get("wear", 0.0)) * 100.0))])
 	if account.get("shopperOut") != null and not view.get("errand") is Dictionary:
 		var who := "Alguém da casa"
 		for mate in view.get("mates", []) if view.get("mates") is Array else []:

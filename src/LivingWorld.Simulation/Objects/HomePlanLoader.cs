@@ -8,8 +8,8 @@ namespace LivingWorld.Simulation.Objects;
 /// recusam o cenário com a mensagem (nada some em silêncio nem estoura). O móvel citado é conferido por <see cref="CheckItems"/> quando o catálogo de compra já está lido.</summary>
 public static partial class HomePlanLoader
 {
-    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "needed", "stock", "spared"];
-    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked", "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut"];
+    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "needed", "stock", "spared", "broken", "beauty", "aspiration", "worn"]; // #299: broken/beauty/aspiration são de FurnitureLack; #424: worn também; #297: stock
+    private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "oldBroken", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked", "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut"];
     private const string Root = "DayPlan";
 
     public static Result<NeedPlan?> Parse(JsonNode node, Func<string, bool> knownNeed)
@@ -497,6 +497,9 @@ public static partial class HomePlanLoader
             else if (kind == "stock" && (!int.TryParse(cid, out var stockId) || stockId <= 0 || cmax is null && cmin is null)) error = $"{cat}: stock pede id de recurso (número) e max ou min (unidades boas na casa)";
             else if (kind == "needed" && cmax is null && cmin is null) error = $"{cat}: needed pede max ou min (peças de que alguém da casa precisa na roupa suja, com a lavagem cabendo)"; // #389
             else if (kind == "spared" && cmax is null && cmin is null) error = $"{cat}: spared pede max ou min (0 ou 1: a gestante poupada dos afazeres)"; // #323
+            else if (kind is "broken" or "aspiration" && cid.Length == 0) error = $"{cat}: {kind} pede id ({(kind == "broken" ? "objeto que quebra, do bloco Spoilage ou Wear" : "aspiração do catálogo de humor")})"; // #299
+            else if (kind == "worn" && (cid.Length == 0 || cbelow is null && cabove is null)) error = $"{cat}: worn pede id (objeto que gasta, do bloco Wear) e below ou above (a fração da vida já usada)"; // #424
+            else if (kind == "beauty" && cbelow is null && cabove is null) error = $"{cat}: beauty pede below ou above (a beleza do cômodo menos a esperada; id = tipo de cômodo, vazio = a casa)"; // #299
             else if (kind == "trait" && (!HomeLifeLoader.Traits.Contains(cid) || cbelow is null && cabove is null)) error = $"{cat}: trait pede id de traço ({string.Join("|", HomeLifeLoader.Traits)}) e below ou above";
             if (error is not null) return null;
             clauses.Add(new PlanClause(kind, cid, cbelow, cabove, cmax, cmin));
