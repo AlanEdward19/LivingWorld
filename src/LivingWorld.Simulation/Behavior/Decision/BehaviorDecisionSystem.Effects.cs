@@ -254,6 +254,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             npc.SetHunger(Math.Max(npc.HungerAt(tick), ObjectUse.ConsumeLevel(world, meal, ObjectEffectTargets.Hunger)), tick);
             world.RecordResourceConsumed(meal, 1);
+            if (npc.ExtraNeeds is not null) world.InventionTally.PantryMealsBesideUses++; // #410
             fed = true;
         }
 

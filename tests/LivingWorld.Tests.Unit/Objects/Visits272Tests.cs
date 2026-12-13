@@ -178,7 +178,7 @@ public class Visits272Tests
     public void A_lonely_neighbor_leaves_home_walks_cell_by_cell_to_the_door_and_rings()
     {
         var (world, clock, _) = Load();
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
         var lucia = Who(world, "Dona Lúcia");
         var marina = Who(world, "Marina");
         var state = Wants(world, clock, lucia);
@@ -239,7 +239,7 @@ public class Visits272Tests
     public void The_bell_takes_the_time_back_to_real_speed_so_the_visitor_does_not_give_up_before_the_player_sees_it()
     {
         var (world, clock, service) = Load(scenarioPlayers: true);
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
         var marina = Who(world, "Marina");
         var lucia = Who(world, "Dona Lúcia");
         var host = new LivingWorld.Simulation.Hosting.SimulationHost(new LivingWorld.Simulation.Hosting.WorldHost(world, clock));
@@ -257,7 +257,7 @@ public class Visits272Tests
     public void The_player_can_send_the_visitor_away_and_the_visitor_walks_back_home_hurt()
     {
         var (world, clock, service) = Load();
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
         var marina = Who(world, "Marina");
         var lucia = Who(world, "Dona Lúcia");
         Play(world, service, marina);
@@ -280,7 +280,7 @@ public class Visits272Tests
     public void The_player_can_send_away_a_visitor_who_is_already_inside_after_the_stay_settled()
     {
         var (world, clock, service) = Load();
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
         var marina = Who(world, "Marina");
         var lucia = Who(world, "Dona Lúcia");
         Home(world, marina);
@@ -333,7 +333,7 @@ public class Visits272Tests
     public void When_the_player_does_not_answer_in_time_the_spouse_awake_at_home_answers_the_door_instead_of_the_visitor_giving_up()
     {
         var (world, clock, service) = Load();
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
         var marina = Who(world, "Marina");
         var rafael = Who(world, "Rafael");
         var lucia = Who(world, "Dona Lúcia");
@@ -392,7 +392,7 @@ public class Visits272Tests
     public void The_spouse_busy_with_a_piece_stops_it_to_answer_when_the_player_does_not_and_then_talks_with_the_visitor()
     {
         var (world, clock, service) = Load();
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
         var marina = Who(world, "Marina");
         var rafael = Who(world, "Rafael");
         var lucia = Who(world, "Dona Lúcia");
@@ -422,7 +422,7 @@ public class Visits272Tests
     public void A_doorbell_nobody_answers_times_out_and_the_visitor_gives_up()
     {
         var (world, clock, service) = Load();
-        RunToHour(world, clock, 11);
+        RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
         var marina = Who(world, "Marina");
         var lucia = Who(world, "Dona Lúcia");
         Play(world, service, marina);
@@ -445,7 +445,7 @@ public class Visits272Tests
         foreach (var (welcome, enters) in new[] { (1000, true), (-1000, false) })
         {
             var (world, clock, _) = Load(root => Social(root, s => s["rules"]!["visits"]!["welcome"]!["base"] = welcome));
-            RunToHour(world, clock, 11);
+            RunToHour(world, clock, 15); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço de quem visita é um uso da casa e ele come antes de sair, #297)
             var lucia = Who(world, "Dona Lúcia");
             var marina = Who(world, "Marina");
             Home(world, marina);
@@ -618,7 +618,7 @@ public class Visits272Tests
         Assert.Equal(Day(77), Day(77));
 
         var (w, c, _) = Load();
-        RunToHour(w, c, 11);
+        RunToHour(w, c, 15); // #410 (AD-328): de tarde, entre as refeições
         var lucia = Who(w, "Dona Lúcia");
         Wants(w, c, lucia);
         Run(w, c, 6_000);

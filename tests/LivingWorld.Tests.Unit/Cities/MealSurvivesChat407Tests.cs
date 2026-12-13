@@ -95,7 +95,6 @@ public class MealSurvivesChat407Tests
             who.SetCurrentActionAtMs(ActionType.Idle, now);
             who.Step(now, 0, now);
             who.SetBuiltinNeedAtMs("hunger", 20, now);
-            who.SetBuiltinNeedAtMs("thirst", 100, now); // sem sede: o copo do pote (AD-184), que come da despensa por fora do uso, não entra na conta (#410)
             var sat = ObjectUsage.Begin(world, Ctx(world), who, house.Id.Value, piece, "meal");
             Assert.True(sat.IsSuccess, sat.Error);
         }

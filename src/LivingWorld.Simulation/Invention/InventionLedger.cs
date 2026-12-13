@@ -831,6 +831,7 @@ public sealed class InventionTally
     public long CarryAttempts, CarryInventions, CarryPrototypeFailures, CarryIdeasDiscarded, CarryCopies, CarryTaught, CarryBuilt, CarrySales;
     public long PackTrips, PackUnits, PackEaten, PackDrunk, PackReturned, CriticalAwayFromPack;
     public long AteBeforeLeaving, DrankBeforeLeaving, SupperBeforeSleep, DrankBeforeSleep, MealTimeAtHome, WorkBreakMeals; // AD-157b: o desjejum e a ceia
+    public long PantryMealsBesideUses; // #410: a refeição tirada da despensa por fora de um uso, por quem vive com os usos de objeto (o copo do pote, a ação Eat, o desjejum); com eatByUse, zero
     public long HomeForMealFromWork, HomeForMealFromOtherPlace, HomeForMealThirsty, HomeForMealFromOtherHome, HomeForMealSocial, HomeForMealIdle, HomeForMealTravel; // AD-157b: só diagnóstico
     public long HomeForMeal, CarrierCargoTrips, CarrierCargoGrams, CargoFrustrations, AwayFrustrations, StarvedAway, DehydratedAway;
     // AD-153: levar por terra

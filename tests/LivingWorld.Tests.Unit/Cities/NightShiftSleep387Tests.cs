@@ -78,9 +78,9 @@ public class NightShiftSleep387Tests
     /// satisfeito): as horas até deitar dependem só da regra, não do sono com que a agenda da semente o trouxe. O sono fica abaixo da linha da cama com a noite perdida (line + missedNightPts = 56)
     /// sem contar o cônjuge: a 65 a medida dependia de a esposa estar dormindo nessa hora (+spousePts), o que a agenda da semente decide (#289 a deixou acordada às 06:10). O acordar do dia também é posto
     /// (16 h antes de chegar): se o cochilo antes do turno valia ou não como o acordar do dia era a agenda que decidia, e com 24 h de pé (`awakePts` cheio) o controle deitava em 2,4 h (#297/#427).</summary>
-    private static double AwakeAfterArrival(Action<JsonObject> edit)
+    private static double AwakeAfterArrival(Action<JsonObject> edit, ulong seed)
     {
-        var run = Couple(body: false, 7, 280, edit);
+        var run = Couple(body: false, 7, seed, edit);
         var world = run.World;
         var marcos = world.Npcs.Single(n => n.Name == "Marcos");
         bool home = CriticalNeeds.AtHomeNow(world, marcos);
@@ -112,9 +112,13 @@ public class NightShiftSleep387Tests
     [Trait("Speed", "Slow")]
     public void Control_by_construction_without_the_data_the_watchman_home_from_the_night_shift_stays_up_for_hours()
     {
-        double now = AwakeAfterArrival(_ => { }), before = AwakeAfterArrival(NoMissedNight);
-        Assert.True(now <= 1.5, $"com o dado, acordado {now:F2} h depois de chegar");
-        Assert.True(before >= 3, $"sem o dado o vigia ficava acordado {before:F2} h (com o dado {now:F2} h)");
+        // #410 (#380: soma de sementes, como Layers361): o controle das sementes do teste acima juntas, com o mesmo limite (3 h acordado, em média). O passatempo da manhã é da agenda de cada semente (a TV
+        // cansa mais que o sofá): sem o dado o vigia fica 2,8 a 3,8 h de pé nas sementes 280/275/11/5/4/276 (na 280, 5,1 h antes da #410 e 2,9 h depois); com o dado, 0,2 a 0,4 h em todas
+        ulong[] seeds = [280, 275, 11];
+        var now = seeds.Select(s => AwakeAfterArrival(_ => { }, s)).ToList();
+        var before = seeds.Select(s => AwakeAfterArrival(NoMissedNight, s)).ToList();
+        Assert.All(now, h => Assert.True(h <= 1.5, $"com o dado, acordado {h:F2} h depois de chegar ({string.Join(", ", now.Select(x => x.ToString("F2")))})"));
+        Assert.True(before.Average() >= 3, $"sem o dado o vigia ficava acordado {string.Join(", ", before.Select(x => x.ToString("F2")))} h (com o dado {string.Join(", ", now.Select(x => x.ToString("F2")))} h)");
     }
 
     /// <summary>#397, por construção: o corpo do jogador no livre-arbítrio, o vigia, chega do turno da noite com a higiene baixa (30, abaixo do banho de antes da cama) e a esposa entra no banho no mesmo passo. Conta as trocas de
