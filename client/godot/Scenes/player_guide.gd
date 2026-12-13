@@ -214,6 +214,9 @@ static func _needs(start: Dictionary, home: Variant, fine: Vector2, forward: Vec
 static func _livelihood(start: Dictionary, fine: Vector2, forward: Vector2, child: bool) -> String:
 	if child:
 		return "Quem ainda não é adulto não trabalha. Fique perto de casa, converse com quem estiver ao lado (E) e peça comida a quem cuida de você."
+	if bool(start.get("retired", false)): # #434: idoso sem emprego: nada de vaga; vive de renda, casa e gente
+		var rent := "A aposentadoria cai na sua carteira nos dias de pagamento. " if bool(start.get("pension", false)) else ""
+		return rent + "Você não precisa procurar emprego. Cuide da casa e da despensa, fale com a família e os vizinhos (E) e compre o que faltar numa banca."
 	var parts: Array[String] = []
 	var job: Variant = start.get("job")
 	var vacancy: Variant = start.get("vacancy")
