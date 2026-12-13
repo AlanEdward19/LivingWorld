@@ -57,6 +57,8 @@ public static class HomeTending
         if (candidate == ActionType.Sleep && npc.CurrentAction == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return false; // playtest 7: quem já dorme não levanta para apagar a luz (a noite inteira)
         bool lights = IsDark(world) && candidate != ActionType.Sleep && !leaving; // #274: apagar é do motor (RoomLighting: de dia, sem ninguém acordado no cômodo); aqui só se acende, vendo-se o gesto
         bool cooks = candidate == ActionType.Eat;
+        var forHer = !cooks && candidate != ActionType.Sleep && !leaving ? PregnancyBody.CooksFor(world, npc, world.CurrentDate.TotalMilliseconds) : null; // #323: o parceiro cozinha para a gestante com fome
+        cooks |= forHer is not null;
         if (!lights && !cooks) return false;
         ObjectUsage.SettleDue(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null) return false;
@@ -74,7 +76,11 @@ public static class HomeTending
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOn.Id).IsSuccess) return true;
             if (cooks && i == bestCook && descriptor.Uses!.FirstOrDefault(u => u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource)
                     && FoodSpoilage.UsableStock(world, household, u.Produces[0].Resource, world.CurrentDate.TotalMilliseconds) < 1) is { } cook // #322: a sobra estragada não conta: cozinha de novo
-                && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, cook.Id).IsSuccess) return true;
+                && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, cook.Id).IsSuccess)
+            {
+                if (forHer is not null) PregnancyBody.Cooked(world, npc, forHer, world.CurrentDate.TotalMilliseconds);
+                return true;
+            }
         }
 
         return false;

@@ -288,7 +288,7 @@ public static class HomePlan
 
         if (plan.Anticipate is { } look && NextCommitment(world, npc, nowMs) is { } next && nowMs >= next.Leave - Min(look.LeadMin) && nowMs < next.Leave)
             foreach (var (need, margin) in look.Ordered)
-                if (ProjectedLine(world, npc, need, margin, next, nowMs) is { } line)
+                if (ProjectedLine(world, npc, need, margin, next, nowMs, look.LeadMin) is { } line)
                     (list ??= []).Add(new Pressure(need, line, null));
 
         if (list is null) return NoPressure;
@@ -378,8 +378,16 @@ public static class HomePlan
     }
 
     /// <summary>"Vou ficar N horas fora: chego à volta com pelo menos a margem?": o nível de hoje abaixo do qual a resposta é não (<c>margem − o que o turno muda</c>), de 0 a 100; nulo se a necessidade não existe para a pessoa.</summary>
-    private static double? ProjectedLine(WorldState world, Npc npc, string need, double margin, (long Start, long Leave) next, long nowMs) =>
-        HomeLife.Value(world, npc, need, nowMs) is null ? null : Math.Clamp(margin - ShiftNet(world, npc, need, next), 0, 100);
+    /// #323: quando nem saindo cheia a pessoa volta acima da margem (a bexiga da gravidez numa manhã de turno longo), a linha é o nível que a necessidade cheia alcança em meia janela de antecipação: vai
+    /// uma vez antes de sair (no máximo duas), em vez de voltar ao vaso a cada poucos minutos (a linha em 100 nunca se cumpria).
+    private static double? ProjectedLine(WorldState world, Npc npc, string need, double margin, (long Start, long Leave) next, long nowMs, int leadMin)
+    {
+        if (HomeLife.Value(world, npc, need, nowMs) is null) return null;
+        double line = margin - ShiftNet(world, npc, need, next);
+        if (line < LazyNeed.Max) return Math.Max(line, 0);
+        double rate = CriticalNeeds.LazyOf(npc, need) is { } lazy ? Math.Max(0, npc.AwakeDecayRate(need, lazy.DecayRatePerHour)) : 0;
+        return Math.Clamp(LazyNeed.Max - rate * leadMin / 120.0, 0, LazyNeed.Max);
+    }
 
     /// <summary>Os instantes do próximo compromisso (turno): o começo e a saída de casa. Nulo sem emprego ou sem turno nos próximos dias. É conta do momento (sem memória): quem a muda (emprego, empregador, hora) muda o resultado.
     /// O tempo de ida vem do emprego (canônico), então a conta é barata.</summary>
@@ -443,7 +451,7 @@ public static class HomePlan
             else if (nowMs < commit.Leave)
                 foreach (var (need, margin) in look.Ordered)
                 {
-                    if (ProjectedLine(world, npc, need, margin, commit, nowMs) is not { } line || HomeLife.Value(world, npc, need, nowMs) is not { } v) continue;
+                    if (ProjectedLine(world, npc, need, margin, commit, nowMs, look.LeadMin) is not { } line || HomeLife.Value(world, npc, need, nowMs) is not { } v) continue;
                     long at = v < line ? nowMs + Min(plan.HabitRetryMin) : CrossingMs(npc, need, v, line, nowMs) ?? long.MaxValue; // "chego à fome X?": acorda quando a projeção passa a dizer que não, não de 10 em 10 minutos
                     if (at < commit.Leave) next = Math.Min(next, Math.Max(at, nowMs + 60_000L));
                 }
@@ -838,6 +846,7 @@ public static class HomePlan
             "laundry" => Wardrobe.HamperCount(world, npc) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #316: as peças no cesto da casa
             "outerDue" => Wardrobe.OuterDue(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #359: o agasalho sujo de vez no cesto, com a lavagem cabendo antes de o dono precisar
             "needed" => Wardrobe.Needed(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #389: a peça de que alguém da casa precisa está no cesto (o único agasalho no frio, a roupa do turno), com a lavagem cabendo
+            "spared" => (PregnancyBody.Spared(world, npc, nowMs) ? 1 : 0) is var sp && (c.Max is null || sp <= c.Max) && (c.Min is null || sp >= c.Min), // #323: a gestante poupada dos afazeres (fim da gravidez, enjoo forte): fica com o parceiro
             _ => false,
         };
     }
