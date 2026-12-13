@@ -21,6 +21,7 @@ LOGS="${LW_VERIFY_LOGS:-$(mktemp -d "${TMPDIR:-/tmp}/lw-verify.XXXXXX")}"
 mkdir -p "$LOGS"
 
 bash check-docs.sh
+bash test-find-godot.sh
 bash build.sh
 
 PIDS=(); NAMES=()

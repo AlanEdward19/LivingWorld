@@ -7,6 +7,7 @@ signal start_pressed()
 signal quit_pressed()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
 
 var headline: Label
 var explanation: Label
@@ -14,6 +15,7 @@ var progress: ProgressBar
 var start_button: Button
 var retry_button: Button
 var can_start := false
+var os_name := OS.get_name() ## #433: os textos citam o lançador da plataforma; os testes trocam
 
 
 func _ready() -> void:
@@ -42,7 +44,7 @@ func set_can_start(value: bool) -> void:
 	start_button.visible = value
 	headline.text = "O mundo ainda não está ligado"
 	explanation.text = ("Aperte \"Ligar o mundo\" e espere um pouquinho." if value else
-		"Feche esta janela e abra o jogo pelo arquivo Jogar.command, na pasta do Living World (dois cliques).\nNo Terminal: bash scripts/play.sh")
+		LauncherText.offline_instructions(os_name))
 	progress.visible = false
 	if is_inside_tree():
 		focus_default()
@@ -60,7 +62,7 @@ func show_starting(seconds: int) -> void:
 func show_failed() -> void:
 	set_can_start(false)
 	headline.text = "O mundo não ligou"
-	explanation.text = "Algo impediu o mundo de ligar. Feche o jogo e abra pelo Jogar.command: ele mostra o motivo."
+	explanation.text = LauncherText.failed_instructions(os_name)
 
 
 func focus_default() -> void:

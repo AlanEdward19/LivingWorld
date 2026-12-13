@@ -239,7 +239,9 @@ func continue_info(_status_body: Dictionary = {}) -> Dictionary:
 			open = world
 	if open.is_empty():
 		return {}
-	if String(open.get("origin", "")) == "automatic" and not settings.has_played:
+	# #433: nem o mundo que a API criou sozinha, nem um sem nome que o jogador nunca criou, viram "Continuar" na 1ª vez.
+	var unnamed := String(open.get("name", "")).strip_edges() == ""
+	if (String(open.get("origin", "")) == "automatic" or unnamed) and not settings.has_played:
 		return {}
 	return {"name": SavedWorldsMenu.display_name(open), "year": int(open.get("year", 0)),
 		"population": int(open.get("population", 0)), "period": String(open.get("periodName", ""))}

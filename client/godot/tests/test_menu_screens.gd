@@ -5,6 +5,7 @@ const T := preload("res://tests/test_inspector.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const OptionsScreen := preload("res://Scenes/menu/options_screen.gd")
 const OfflineScreen := preload("res://Scenes/menu/offline_screen.gd")
+const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const LocalServer := preload("res://Contract/local_server.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
@@ -68,8 +69,36 @@ func test_offline_screen_explains_and_shows_progress_while_starting() -> void:
 	eq(int(screen.progress.value), 12, "segundos de espera")
 	eq(screen.start_button.visible, false, "sem botão de ligar de novo")
 	screen.show_failed()
-	check("não ligou" in screen.headline.text and "Jogar.command" in screen.explanation.text, "falha diz o que fazer")
+	check("não ligou" in screen.headline.text and LauncherText.launcher() in screen.explanation.text, "falha diz o que fazer")
 	screen.free()
+
+
+## #433: o texto da tela sem servidor cita o lançador da plataforma, nunca o do macOS no Windows.
+func test_offline_screen_names_the_launcher_of_the_platform() -> void:
+	var expected := {"Windows": "Jogar.cmd", "macOS": "Jogar.command", "Linux": "bash scripts/play.sh"}
+	for os_name in expected:
+		var screen := OfflineScreen.new()
+		screen.os_name = os_name
+		tree.root.add_child(screen)
+		screen.set_can_start(false)
+		var text: String = screen.explanation.text
+		check(String(expected[os_name]) in text, "%s: a tela sem servidor cita %s: %s" % [os_name, expected[os_name], text])
+		check(not ("Aplicativos" in text), os_name + ": sem texto de instalação do macOS")
+		if os_name != "macOS":
+			check(not ("Jogar.command" in text), os_name + ": não manda abrir o Jogar.command")
+		if os_name == "Windows":
+			check(not ("Terminal" in text), "Windows: não fala do Terminal do macOS")
+		screen.show_failed()
+		check(String(expected[os_name]) in screen.explanation.text, os_name + ": a falha também cita o lançador")
+		screen.free()
+
+
+## #433: o aviso de quem não é admin manda abrir pelo lançador da plataforma.
+func test_admin_notice_names_the_launcher_of_the_platform() -> void:
+	check("Jogar.cmd" in LauncherText.no_admin("Windows") and not ("Jogar.command" in LauncherText.no_admin("Windows")), "Windows: Jogar.cmd")
+	check("Jogar.command" in LauncherText.no_admin("macOS"), "macOS: Jogar.command")
+	check("bash scripts/play.sh" in LauncherText.no_admin("Linux"), "Linux: o comando")
+	eq(LauncherText.launcher("FreeBSD"), "bash scripts/play.sh", "o resto cai no comando")
 
 
 func test_loading_screen_walks_real_stages() -> void:

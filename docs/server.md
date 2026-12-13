@@ -1,7 +1,7 @@
 # Servidor do LivingWorld
 
 Quem liga o servidor é dono do mundo que roda nele. `bash scripts/play.sh` liga a API e abre o jogo;
-`bash scripts/play.sh --api-only` (ou `run.cmd` no Windows) liga só a API, na porta 5214 ou na próxima livre.
+`bash scripts/play.sh --api-only` (ou `run.cmd` no Windows, que chama o mesmo script) liga só a API, na porta 5214 ou na próxima livre; porta e token de admin ficam em `api.state` (`%APPDATA%\LivingWorld` no Windows).
 Um cliente aberto à parte aponta para ela com `LW_API_URL=http://<máquina>:<porta>`.
 
 ## Conta Claude no servidor

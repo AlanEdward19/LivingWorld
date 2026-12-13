@@ -9,6 +9,7 @@ dá saída 0/1 estável para os eval gates.
 | `lint.sh` | `dotnet format` (whitespace + style) só nos `.cs` mudados desde a base da branch (`LW_LINT_BASE`, padrão `origin/feat/gameplay-aaa`); em CI ou sem base, a solution inteira | `--full` (solution inteira), `--fix` (aplica) |
 | `build.sh` | `dotnet build -c Release -warnaserror` (sem web) | — |
 | `check-docs.sh` | Falha se algum `.md` passar de 100 linhas | — |
+| `find-godot.sh`, `test-find-godot.sh` | Acha o Godot (GODOT_BIN, instalações padrão, PATH, Downloads) em Windows, macOS e Linux e texto do lançador de cada plataforma (#433); o teste usa pastas falsas e entra no verify.sh | — |
 | `close-issues-from-pr.sh` | Fecha as issues citadas (`Closes #N, #M`) no corpo de um PR; o workflow `close-issues.yml` o chama ao mergear em `main` (o GitHub não fecha sozinho listas como `Closes #1, #2`) | `--list` (só imprime os números) |
 | `client-stress.sh` | Três rodadas gráficas de 500 NPCs, API local já iniciada | `[caminho-do-cliente]` |
 | `compare-simulation-cost.sh` | Três pares alternados do MeasureHarness; tetos +3% CPU / +2% alocação | `<checkout-base> [saída]`; env `LW_AFTER_ENV` (só no braço novo), `LW_MEASURE_POP`, `LW_MEASURE_SCALE_ONLY=1`, `LW_MEASURE_BRAIN=1` |

@@ -55,11 +55,11 @@ Pré-requisitos: [.NET SDK 10](https://dotnet.microsoft.com/download), `bash` (G
 ```bash
 git clone https://github.com/AlanEdward19/LivingWorld && cd LivingWorld
 bash scripts/verify.sh            # gate: docs + build + lint + testes rápidos (sai 0 = tudo ok)
-bash scripts/play.sh              # jogar: liga o mundo e abre o jogo no menu (macOS: dois cliques em Jogar.command)
+bash scripts/play.sh              # jogar: liga o mundo e abre o jogo no menu (dois cliques: Jogar.command no macOS, Jogar.cmd no Windows)
 ```
 
-Só a API: `bash scripts/play.sh --api-only` (porta 5214 ou a próxima livre) ou `run.cmd` no Windows. Servidor e conversa com os NPCs
-pela sua conta Claude: [docs/server.md](docs/server.md). Controles: [client/godot/README.md](client/godot/README.md). Cenários: [`scenarios/`](scenarios/).
+Primeira vez (instalar, abrir, teclas): [client/godot/README.md](client/godot/README.md). Só a API: `bash scripts/play.sh --api-only` (porta 5214 ou a próxima livre) ou `run.cmd` no Windows (o mesmo comando). Servidor e conversa com os NPCs
+pela sua conta Claude: [docs/server.md](docs/server.md). Controles: [client/godot/docs/controles.md](client/godot/docs/controles.md). Cenários: [`scenarios/`](scenarios/).
 
 <details>
 <summary>Todos os comandos</summary>
