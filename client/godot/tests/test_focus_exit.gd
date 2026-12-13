@@ -39,7 +39,7 @@ func _player_app() -> Node:
 	fake.on("GET /visual/subscribe?scope=Interior", {"status": 200, "body": _interior()})
 	fake.on("GET /visual/subscribe?scope=World", {"status": 200, "body": _world()})
 	var app = await T.make_app(tree, fake)
-	await tree.create_timer(0.5).timeout # o fim da partida do app (a primeira assinatura do mundo) termina antes de a prova começar
+	check(await app_ready(app), "o fim da partida do app (a primeira assinatura do mundo) termina antes de a prova começar")
 	app.rig.city_exit_size = 1000000.0 # o zoom do quadro de teste não pede a troca de escopo por conta própria
 	await app.enter_scope("City", "city-a")
 	app.player_hud.is_active = true

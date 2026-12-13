@@ -134,10 +134,18 @@ signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
 
 
+## #447/#463: quantas vezes `start` foi chamado. Os testes montam o app e chamam `start(fake)` por cima do `start(real)` do `_ready`;
+## o começo que foi superado para na próxima espera (senão assinava o mundo de novo, tarde, e trocava o escopo de volta).
+var _starts := 0
+
+
 func _ready() -> void:
 	var real := HttpTransport.new()
 	add_child(real)
+	var mine := _starts + 1
 	await start(real)
+	if _starts != mine:
+		return
 	if quick_start:
 		await enter_first_of_family()
 	elif resume_body:
@@ -163,6 +171,8 @@ func start_clock_on_entry() -> void:
 
 ## `p_transport`: HttpTransport em produção, FakeTransport nos testes.
 func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callable()) -> void:
+	_starts += 1
+	var mine := _starts
 	transport = p_transport
 	store = Store.new()
 	registry = Registry.new(store)
@@ -209,14 +219,22 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	road_sync.setup(self)
 	add_child(road_sync)
 	var actions: Dictionary = await api.action_catalog()
+	if mine != _starts:
+		return
 	if actions.ok:
 		labels.load_from(actions.body)
 	var calendar: Dictionary = await api.world_calendar()
+	if mine != _starts:
+		return
 	if calendar.ok:
 		day_cycle.set_calendar(calendar.body)
 		player_hud.hours_per_day = int(day_cycle.hours_per_day) # AD-197c: a hora de acordar vai até o fim do dia do mundo
 	await clock_panel.refresh()
+	if mine != _starts:
+		return
 	await _load_world_info()
+	if mine != _starts:
+		return
 	await stream.subscribe("World")
 
 

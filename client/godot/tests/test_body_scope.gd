@@ -50,7 +50,7 @@ func _player_app() -> Node:
 	var fake := O.transport()
 	fake.on("GET /visual/subscribe?scope=World", {"status": 200, "body": _world()})
 	var app = await T.make_app(tree, fake)
-	await tree.create_timer(0.5).timeout
+	check(await app_ready(app), "o app assinou o mundo antes da prova")
 	app.rig.city_exit_size = 1000000.0
 	await app.enter_scope("City", "city-a")
 	app.store.city = CITY.duplicate()

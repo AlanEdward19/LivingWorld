@@ -3,6 +3,7 @@ extends SceneTree
 ## Cada tests/test_*.gd define métodos test_* (podem usar await). Sai com 1 se algo falhar.
 
 
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const TEST_TIMEOUT := 60.0 ## segundos por teste
 
 
@@ -49,6 +50,7 @@ func _init() -> void:
 				continue
 			if admin_token == "": OS.unset_environment("LW_ADMIN_TOKEN")
 			else: OS.set_environment("LW_ADMIN_TOKEN", admin_token)
+			FrameCost.unbounded_slices = true # #447: o desenho por fatias não corta pelo relógio de parede nos testes
 			var instance = script.new()
 			instance.tree = self
 			ran += 1

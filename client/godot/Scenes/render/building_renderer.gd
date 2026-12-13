@@ -3,6 +3,7 @@ extends Node3D
 ## movido redesenha só aquele (sem recarregar a cidade). Lê a WorldStore; nunca fala com o servidor.
 
 const Grid := preload("res://Scenes/grid.gd")
+const Cost := preload("res://Contract/frame_cost.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
@@ -67,7 +68,7 @@ func step(budget_ms: float = SLICE_MS) -> void:
 		var id = _pending.pop_front()
 		if _store.buildings.has(id) and _needs_drawing(_store, id):
 			upsert(_store.buildings[id], _store.building_states.get(id, {}))
-		if (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			break
 
 
