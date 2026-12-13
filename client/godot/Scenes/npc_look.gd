@@ -3,14 +3,15 @@ extends RefCounted
 ## de corpo que o NpcActor aplica. Função pura e testável: nada aqui decide comportamento nem inventa estado; o que o motor
 ## não manda (rosto, roupa exata) é estilização determinística por id de profissão/recurso.
 
+const Palette := preload("res://Scenes/render/palette.gd") ## #452: a roupa vem da paleta única (pigmento de época, sem cor pura)
+
 const BABY_AGE := 3
 const CHILD_AGE := 13
 const ADULT_HEIGHT_CM := 170.0
 const MOURNING_CLOTH := Color("2e2b30")
 const SICK_SKIN := Color(0.86, 0.95, 0.80) ## multiplica a pele: palidez esverdeada de quem está doente
 ## Paleta de roupa por ofício quando o catálogo do cliente não tem a profissão (cor estável pelo id).
-const CLOTH_PALETTE: Array[Color] = [Color("8f6b3a"), Color("6a8f4a"), Color("9a4a3a"), Color("5a5a66"), Color("4a6a9a"),
-	Color("8a5a8a"), Color("3a8fa0"), Color("a08f3a"), Color("7a4a2a"), Color("4f7a6a")]
+const CLOTH_PALETTE: Array[Color] = Palette.CLOTH
 ## Palavras do nome do ofício (catálogo do período) -> chapéu e ferramenta. Sem casar, cai no id.
 const TRADE_WORDS := [
 	[["lavr", "agric", "camp", "farm", "plant", "colhe", "pastor", "shepherd"], "straw", "hoe"],
@@ -27,18 +28,17 @@ const TRADE_WORDS := [
 ## #254: estilo do período (o cliente só estiliza a roupa; o corpo, a idade, o sexo e a cor vêm do motor). "medieval": túnica, bota;
 ## "modern": camiseta, calça, vestido, tênis. Quem decide o período é o mundo aberto (`era_for`); sem dado, medieval (os presets atuais).
 static var era := "medieval"
-const JEANS: Array[Color] = [Color("3d5a80"), Color("2f4468"), Color("4a4a52"), Color("6b5b3e"), Color("22262e")]
-const HOSE: Array[Color] = [Color("5a4a3a"), Color("4a4a44"), Color("6a5a42"), Color("3f3a33")]
-const SNEAKERS: Array[Color] = [Color("e8e8e8"), Color("2a2a30"), Color("c0392b"), Color("3d6fb4")]
-const BOOT := Color("4a3524")
+const JEANS: Array[Color] = Palette.JEANS
+const HOSE: Array[Color] = Palette.HOSE
+const SNEAKERS: Array[Color] = Palette.SNEAKERS
+const BOOT := Palette.BOOT
 const EYE_COLORS: Array[Color] = [Color("3b2a1e"), Color("1c1410"), Color("6b4a2b"), Color("4f7fa8"), Color("5f8a62")]
 const RESOURCE_PALETTE: Array[Color] = [Color("c8a25a"), Color("8a6a43"), Color("6f8f4a"), Color("9a9a9a"), Color("b0603a"),
 	Color("d8cfb8"), Color("5a7a9a")]
 
 
 ## #316: a cor de cada tipo de roupa quando o motor não manda `outfit.color` (o catálogo de roupa a declara; isto é só o recuo).
-const WEAR_COLORS := {"home": Color("7fa7c9"), "work": Color("3d4f6b"), "uniform": Color("2f4a3a"), "out": Color("b5523f"),
-	"sleep": Color("c9b8e0"), "cold": Color("8a6a43")}
+const WEAR_COLORS := Palette.WEAR
 const GRIME := Color("5b4a36") ## a sujeira puxa a cor para um pardo de terra (estilizado: sem textura, sem mancha por NPC)
 const DIRT_FULL := 150 ## `dirt` (0 limpa, 100 suja, cresce sem teto) em que a sujeira já pesa tudo o que pode pesar
 const WORN_FROM := 70 ## `condition` (100 nova) abaixo da qual a peça começa a desbotar
