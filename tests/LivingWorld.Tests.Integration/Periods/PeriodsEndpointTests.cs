@@ -222,6 +222,24 @@ public class PeriodsEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal([7], body.SkillIds);
     }
 
+    /// <summary>#225: o resolvedor de nomes perguntado antes de o período existir não guarda o "sem nomes": gravado o template, o
+    /// próximo pedido já diz o ofício (antes o criador seguia com "ofício nº 1" até reiniciar a API).</summary>
+    [Fact]
+    public async Task Name_resolver_does_not_keep_the_empty_answer_of_a_period_not_yet_saved()
+    {
+        var resolver = _factory.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>();
+        Assert.Null(resolver.For("late-named-period").Profession(1));
+
+        var definition = FullValidPeriodDefinition();
+        definition["Dynamics"] = new JsonObject
+        {
+            ["ProfessionBiases"] = new JsonArray(new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador" }),
+        };
+        await _factory.CreateClient().PostAsync("/periods", JsonBody(Envelope("late-named-period", 1, definition)));
+
+        Assert.Equal("Lavrador", resolver.For("late-named-period").Profession(1));
+    }
+
     // Fase 13, T14 (PERIOD-19, PERIOD-22..23): nome opcional de profissão/habilidade no catálogo.
 
     [Fact]

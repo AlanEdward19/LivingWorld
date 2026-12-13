@@ -43,7 +43,11 @@ public sealed class PresentationNameResolver(IServiceScopeFactory scopes)
         lock (_gate)
         {
             if (_periodId == periodId) return _names;
-            _names = Load(periodId);
+            var loaded = Load(periodId);
+            // #225: sem template (ainda não gravado) ou inválido não fica guardado: o próximo pedido relê. Antes o primeiro None valia
+            // até reiniciar a API e o criador e as fichas diziam "ofício nº 1" num período que declara "Lavrador".
+            if (ReferenceEquals(loaded, PresentationNames.None)) return loaded;
+            _names = loaded;
             _periodId = periodId;
             return _names;
         }

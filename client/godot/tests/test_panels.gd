@@ -38,7 +38,7 @@ func test_npc_list_paginates_and_searches() -> void:
 	transport.on("GET /npcs?", _page([], 0))
 	await panel.search("zzz")
 	eq(panel.empty_label.visible, true, "mostra 'nenhum NPC' quando vazia")
-	eq(panel.empty_label.text, "nenhum NPC")
+	eq(panel.empty_label.text, "ninguém com esse filtro", "#225: com busca, a lista vazia diz que é o filtro")
 	check(PanelPageSize.value() <= 200, "take respeita o teto do servidor")
 	panel.free()
 

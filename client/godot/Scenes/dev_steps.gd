@@ -178,6 +178,14 @@ static func run(app: Node, steps: Array) -> void:
 			"list":
 				app.list_panel.visible = true
 				await app.list_panel.load_page()
+			"listfilter": # #225: `listfilter:1,7,ali` escolhe o item 1 de ofício, o 7 de estado e busca "ali" na lista de pessoas
+				var lf: PackedStringArray = arg.split(",")
+				app.list_panel.visible = true
+				app.list_panel.profession_select.select(int(lf[0]))
+				app.list_panel.state_select.select(int(lf[1]) if lf.size() > 1 else 0)
+				app.list_panel._search.text = lf[2] if lf.size() > 2 else ""
+				await app.list_panel.search(app.list_panel._search.text)
+				print("listfilter: ", app.list_panel.filters(), " total=", app.list_panel.total)
 			"select":
 				await app.select_npc(int(arg))
 			"brain":
@@ -1074,9 +1082,12 @@ static func run(app: Node, steps: Array) -> void:
 				app.world_view._rebuild_npcs()
 				var frames := 0
 				var elapsed := 0.0
+				var worst := 0.0
 				while elapsed < 4.0:
 					await app.get_tree().process_frame
-					elapsed += app.get_process_delta_time()
+					var dt: float = app.get_process_delta_time()
+					elapsed += dt
+					worst = maxf(worst, dt)
 					frames += 1
 					if frames % 30 == 0:
 						for i in count:
@@ -1085,7 +1096,7 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
-				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0

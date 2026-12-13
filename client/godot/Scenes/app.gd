@@ -275,6 +275,14 @@ static func speed_suffix(status: Dictionary) -> String:
 	return "  ·  %d×" % speed if speed > 1 else ""
 
 
+## #225: ao entrar num corpo o mundo deixa o ritmo do observador (1 h por segundo) e passa ao tempo real do jogador; o aviso diz a
+## escala que o motor declara (`timeScale`: segundos de jogo por segundo real).
+static func realtime_notice(status: Dictionary) -> String:
+	var scale := float(status.get("timeScale", 1.0)) if status.get("timeScale") != null else 1.0
+	var pace := "1 segundo de jogo por segundo" if is_equal_approx(scale, 1.0) else "%s segundos de jogo por segundo" % str(snappedf(scale, 0.1)).trim_suffix(".0")
+	return "Agora o tempo corre em tempo real (%s). As teclas de número mudam a velocidade." % pace
+
+
 ## #260: o relógio parado: a pausa do admin ou a do jogador (velocidade 0, ele sozinho no mundo).
 static func clock_paused(status: Dictionary) -> bool:
 	return bool(status.get("isPaused", false)) or (status.get("playerSpeed") != null and int(status.playerSpeed) == 0)
@@ -434,6 +442,8 @@ func _process(delta: float) -> void:
 		world_button.visible = store.kind == "City" and not stage.active
 	if minimap != null:
 		minimap.set_camera_target(rig.target)
+		if minimap.visible:
+			_update_minimap_focus()
 		ambience.set_daylight(day_cycle.daylight())
 	if director != null:
 		director.watch_step(delta)
@@ -443,6 +453,17 @@ func _process(delta: float) -> void:
 	if _hover_clock >= 0.07:
 		_hover_clock = 0.0
 		_update_hover()
+
+
+## #225: o anel do minimapa: o corpo que você controla; sem corpo, a pessoa seguida (onde o diretor a achou por último).
+func _update_minimap_focus() -> void:
+	var body: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
+	if body != null:
+		minimap.set_focus(body.position, true)
+	elif director != null and String(director.target.get("kind", "")) == Registry.PERSON and director.last_point != Vector3.INF:
+		minimap.set_focus(director.last_point, false)
+	else:
+		minimap.set_focus(Vector3.INF)
 
 
 func _on_delta(envelope: Dictionary) -> void:
@@ -848,11 +869,31 @@ func open_creator() -> void:
 	await resume_for_play() # #222: o criador cria pelo motor, que recusa com o mundo pausado
 	creator.reveal()
 	router.opened(creator) # #222: janela central sobre a tela toda (fora do encaixe); Esc a fecha como as demais
+	hold_for_creator()
 	await creator.open()
+
+
+## #225: enquanto a pessoa é montada o mundo espera (no reteste o criador aberto deixou correr do Dia 5 16:23 ao Dia 8 06:00). A pausa de
+## admin não serve (o motor recusa criar com o mundo pausado); a pausa de popup do jogador (#240) para o laço e aceita os comandos do
+## criador. Ela precisa do canal do jogador: a sessão é aberta aqui, como o criador faria no primeiro pedido.
+func hold_for_creator() -> void:
+	if popup_hold == null:
+		return
+	if not creator.closed.is_connected(_on_creator_closed):
+		creator.closed.connect(_on_creator_closed)
+	popup_hold.set_reason("creator", true)
+	if player_hud != null:
+		await player_hud._ensure_session()
+
+
+func _on_creator_closed() -> void:
+	if popup_hold != null:
+		popup_hold.set_reason("creator", false)
 
 
 ## AD-197q: entrou como pessoa nova: a cidade dela, o corpo que o motor materializou e a 3ª pessoa, como ao encarnar.
 func _on_created(id: int, name: String, city_id: String) -> void:
+	_on_creator_closed() # #225: entrou: o mundo volta a andar (agora em tempo real)
 	store.names[id] = name
 	clock_panel.refresh() # #256
 	if session.world_ref != ["City", city_id]:
@@ -863,6 +904,8 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 ## O corpo encarnado: a câmera o segue em 3ª pessoa e o HUD mostra os poderes que ele porta.
 func _drive(id: int) -> void:
 	selected_npc = id
+	if toasts != null and clock_panel != null:
+		toasts.push(realtime_notice(clock_panel.status)) # #225: a troca do ritmo do observador para o tempo real, dita na hora
 	follow(Registry.ref(Registry.PERSON, id))
 	# AD-197s: a pessoa recém-materializada só chega ao desenho no próximo delta: até lá a câmera do jogador fica no alto (sem corpo não
 	# há enquadramento), e `follow_director` a prende ao corpo, já no enquadramento certo, no quadro em que ele chegar

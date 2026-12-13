@@ -87,8 +87,10 @@ func _after_snapshot(kind: String, drawn_before: String, city_before: String) ->
 		var area := built_area()
 		if not app.director.active() and not _driving():
 			app.rig.focus(center_of(area))
+		var fit := city_fit_zoom(area, app.rig.max_size)
+		app.rig.city_exit_size = maxf(CITY_EXIT_MIN, minf(fit + 4.0, app.rig.max_size - 0.5)) # #225: a cidade inteira cabe sem cair no mapa-múndi
 		if not _driving(): # #237: com o corpo do jogador a câmera é dele: a troca de escopo não a recentra nem muda o zoom
-			app.rig.set_zoom(clampf(maxf(area.size.x, area.size.y) * 1.15 + 5.0, 7.0, app.rig.city_exit_size - 0.6))
+			app.rig.set_zoom(clampf(fit, 7.0, app.rig.city_exit_size - 0.6))
 		app._load_names()
 		if _driving():
 			app.announce_area() # #246: voltou à cidade com o corpo: o nome do bairro, discreto
@@ -96,12 +98,24 @@ func _after_snapshot(kind: String, drawn_before: String, city_before: String) ->
 		app.breadcrumb.text = "Mundo"
 		if not app.inspector.current.is_empty() and String(app.inspector.current.kind) == Registry.CITY:
 			app.inspector.close()
-		if app.rig.zoom_size < app.rig.city_exit_size + 1.0 and not _driving():
+		if app.rig.zoom_size < maxf(22.0, CITY_EXIT_MIN + 1.0) and not _driving(): # longe o bastante para não reentrar na cidade
 			app.rig.set_zoom(22.0)
+		app.rig.city_exit_size = CITY_EXIT_MIN
 		# #222: no mapa do mundo a câmera abre sobre a primeira cidade (antes abria num campo vazio e a cidade era uma mancha na borda)
 		var first := first_city_bounds()
 		if first.size != Vector2i.ZERO and not app.director.active() and not _driving():
 			app.rig.focus(Grid.to_world(first.position + first.size / 2))
+
+
+const CITY_EXIT_MIN := 13.0 ## o limiar de sair da cidade de sempre (cidade pequena)
+
+
+## #225: o zoom (altura da vista isométrica, em células) que enquadra a parte construída inteira: na diagonal de 45° o lado L ocupa
+## L·√2 de largura (a tela é mais larga que alta) e a altura dos prédios soma uma margem. Antes era preso a 12,4 e a cidade de 150
+## pessoas abria colada nos prédios.
+static func city_fit_zoom(area: Rect2i, max_size: float) -> float:
+	var side := float(maxi(area.size.x, area.size.y))
+	return clampf(side * 0.9 + 6.0, 7.0, max_size - 1.1)
 
 
 ## #237: o jogador tem um corpo e a câmera dele (3ª/1ª pessoa): a câmera segue o corpo, não o enquadramento de observador.

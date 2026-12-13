@@ -122,9 +122,17 @@ public static class EntityInspectionQuery
         private EntityLink? Person(string relation, long? id) => id is { } v && v >= 0 ? Person(relation, v) : null;
         private EntityLink Home(string relation, long id) =>
             new(relation, "household", id.ToString(), world.FindHousehold(new HouseholdId(id)) is { } h ? HouseName(h.Head.Value) : null);
+        // #225: o link do prédio diz o que ele é para o jogador ("Lavoura", "casa dos Morrenow"), não "Prédio tipo 1 nº 2"
         private EntityLink BuildingLink(string relation, long id) =>
-            new(relation, "building", id.ToString(), world.FindBuilding(new BuildingId(id)) is { } b ? ctx.Names.BuildingType(b.BuildingTypeId) : null);
-        private EntityLink WorkplaceLink(string relation, Workplace w) => new(relation, "workplace", w.Id.Value.ToString(), ctx.Names.LocationType(w.LocationType.Id));
+            new(relation, "building", id.ToString(), world.FindBuilding(new BuildingId(id)) is { } b ? BuildingName(b) : null);
+
+        private string BuildingName(Building building)
+        {
+            var occupancy = ObservableProjector.BuildingStates(ctx, [building])[0];
+            var workplace = occupancy.WorkplaceId is { } wid ? world.FindWorkplace(new WorkplaceId(wid)) : null;
+            return BuildingName(occupancy, workplace, building.Id.Value);
+        }
+        private EntityLink WorkplaceLink(string relation, Workplace w) => new(relation, "workplace", w.Id.Value.ToString(), ctx.Names.LocationType(w.LocationType.Id) ?? "Oficina");
         private EntityLink CityLink(string relation, CityId id) => new(relation, "city", id.ToString(), world.FindCity(id)?.Name);
 
         private IReadOnlyList<StockLine> Stock(IReadOnlyDictionary<ResourceType, long> stock) =>
@@ -153,7 +161,7 @@ public static class EntityInspectionQuery
         private static List<EntityLink> Links(params EntityLink?[] links) => links.OfType<EntityLink>().ToList();
 
         /// <summary>AD-172: nome do prédio — o tipo no período; senão o do local da oficina; senão "casa de ..." do primeiro morador
-        /// responsável; só por último "prédio {id}".</summary>
+        /// responsável; só por último a função ("Oficina", "Moradia"). #225: sem o número interno no nome que o jogador lê.</summary>
         private string BuildingName(BuildingStateVisual occupancy, Workplace? workplace, long id)
         {
             if (occupancy.TypeName is { } typeName) return typeName;
@@ -163,10 +171,10 @@ public static class EntityInspectionQuery
                 return house;
             return occupancy.Function switch
             {
-                "workplace" or "dwelling,workplace" or "lodging,workplace" => $"oficina {id}",
-                "lodging" => $"hospedaria {id}",
-                "dwelling" => $"moradia {id}",
-                _ => $"prédio {id}",
+                "workplace" or "dwelling,workplace" or "lodging,workplace" => "Oficina",
+                "lodging" => "Hospedaria",
+                "dwelling" => "Moradia",
+                _ => "Prédio",
             };
         }
 
@@ -316,7 +324,7 @@ public static class EntityInspectionQuery
             var links = Links(Person("head", home.Head.Value), CityLink("city", home.City),
                 home.Dwelling is { } d ? BuildingLink("dwelling", d.Value) : null);
             foreach (var member in home.Members) links.Add(Person("member", member.Value));
-            return new EntityInspection("household", id.ToString(), HouseName(home.Head.Value) ?? $"casa {id}",
+            return new EntityInspection("household", id.ToString(), HouseName(home.Head.Value) ?? "Casa",
                 new HouseholdEntityState(id, home.City.ToString(), home.Location, home.Head.Value,
                     new ValueList<long>(home.Members.Select(m => m.Value).ToArray()), home.Dwelling?.Value, home.IsHomeless, Stock(home.Stock)),
                 links, Events(e => e.HouseholdId == id));
@@ -327,7 +335,7 @@ public static class EntityInspectionQuery
             if (world.FindWorkplace(new WorkplaceId(id)) is not { } w) return null;
             var links = Links(CityLink("city", w.City), Person("owner", w.Owner?.Value), w.Building is { } b ? BuildingLink("building", b.Value) : null);
             foreach (var e in w.Employees) links.Add(Person("employee", e.Value));
-            return new EntityInspection("workplace", id.ToString(), ctx.Names.LocationType(w.LocationType.Id) ?? $"oficina {id}",
+            return new EntityInspection("workplace", id.ToString(), ctx.Names.LocationType(w.LocationType.Id) ?? "Oficina",
                 new WorkplaceEntityState(id, w.LocationType.Id, ctx.Names.LocationType(w.LocationType.Id), w.City.ToString(), w.Location,
                     w.Building?.Value, w.Owner?.Value, w.Employees.Select(e => e.Value).ToList(), Stock(w.Stock), w.Treasury.Amount, w.Closed),
                 links, Events(e => e.WorkplaceId == id));
@@ -338,7 +346,13 @@ public static class EntityInspectionQuery
             if (world.FindCity(id) is not { } city) return null;
             var links = Links(city.FoundedFromCityId is { } from ? CityLink("founded-from", from) : null,
                 city.MergedIntoCityId is { } into ? CityLink("merged-into", into) : null, Person("founder", city.FounderId));
-            foreach (var b in world.Buildings.Where(b => b.City == id).OrderBy(b => b.Id.Value)) links.Add(BuildingLink("building", b.Id.Value));
+            var buildings = world.Buildings.Where(b => b.City == id).OrderBy(b => b.Id.Value).ToList();
+            var states = ObservableProjector.BuildingStates(ctx, buildings); // #225: o nome de todos de uma vez (uma passada, não uma por prédio)
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                var workplace = states[i].WorkplaceId is { } wid ? world.FindWorkplace(new WorkplaceId(wid)) : null;
+                links.Add(new EntityLink("building", "building", buildings[i].Id.Value.ToString(), BuildingName(states[i], workplace, buildings[i].Id.Value)));
+            }
             var indicators = new CityIndicators(
                 CityPopulationQuery.Population(world, id), CityPopulationQuery.Wealth(world, id), CityPopulationQuery.Health(world, id),
                 CityPopulationQuery.Inequality(world, id), CityPopulationQuery.Economy(world, id), CityPopulationQuery.Housing(world, id));

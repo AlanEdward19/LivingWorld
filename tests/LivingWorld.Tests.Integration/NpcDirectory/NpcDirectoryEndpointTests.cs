@@ -127,6 +127,45 @@ public class NpcDirectoryEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    /// <summary>#225: a lista do observador filtra por ofício, pelo que a pessoa faz e por onde está, e cada linha traz ofício e
+    /// idade para distinguir nomes parecidos.</summary>
+    [Fact]
+    public async Task Filters_by_profession_action_and_place_and_tells_age_and_profession()
+    {
+        var city = SeedCity("Alina", "Alkara", "Bebel"); // nascidos agora: crianças
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var world = scope.ServiceProvider.GetRequiredService<WorldState>();
+            world.AddNpc(new Npc( // um adulto artesão (nasceu 30 anos antes do começo)
+                world.NextNpcIdAndAdvance(), "Alor", Sex.Male, world.CurrentDate.AddYears(-30), new CultureId(1),
+                new CellCoord(0, 0), motherId: null, fatherId: null, household: null, health: 100,
+                personality: Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!,
+                profession: new ProfessionType(2), currentLocation: new CellCoord(0, 0), city: city));
+            var people = world.Npcs.Where(n => n.City == city).ToDictionary(n => n.Name);
+            people["Bebel"].SwitchProfession(new ProfessionType(2)); // a criança com o ofício guardado não conta como artesã
+            people["Alina"].SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Sleep, 0);
+            people["Alkara"].SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Work, 0);
+        }
+
+        var crafters = await GetPage($"cityId={city.Value}&professionId=2");
+        var sleeping = await GetPage($"cityId={city.Value}&action=1");
+        var all = await GetPage($"cityId={city.Value}");
+        string where = all.GetProperty("items")[0].GetProperty("place").GetString()!; // todos na mesma célula: o mesmo lugar
+        var same = await GetPage($"cityId={city.Value}&place={where}");
+
+        Assert.Equal(new[] { "Alor" }, crafters.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()));
+        Assert.Equal(new[] { "Alina" }, sleeping.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()));
+        Assert.Equal(4, same.GetProperty("total").GetInt32());
+        Assert.Contains(where, new[] { "street", "elsewhere" }); // sem casa nem emprego: rua ou prédio de outro
+        var items = all.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("name").GetString()!);
+        Assert.Equal(30, items["Alor"].GetProperty("ageYears").GetInt32());
+        Assert.Equal(2, items["Alor"].GetProperty("professionId").GetInt32());
+        Assert.False(items["Bebel"].TryGetProperty("profession", out var childJob) && childJob.ValueKind == JsonValueKind.String,
+            "a criança não aparece com ofício na lista");
+        var bad = await _factory.CreateClient().GetAsync($"/npcs?place=lua");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
     [Fact]
     public async Task Total_ignores_paging()
     {
