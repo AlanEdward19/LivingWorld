@@ -17,6 +17,8 @@ var shake_check: CheckButton
 var fullscreen_check: CheckButton
 var vsync_check: CheckButton
 var language_pick: OptionButton
+var language_note: Label
+const LANGUAGE_NOTE := "Por enquanto o jogo só existe em português; outros idiomas virão depois."
 var back_button: Button
 
 
@@ -63,8 +65,10 @@ func _ready() -> void:
 	language_pick = OptionButton.new()
 	language_pick.add_item("Português (Brasil)")
 	language_pick.disabled = true
-	language_pick.tooltip_text = "Outros idiomas virão depois."
+	language_pick.tooltip_text = LANGUAGE_NOTE
 	_line(box, "Idioma", language_pick)
+	language_note = Kit.text(LANGUAGE_NOTE, box, 14, Kit.GOLD) # #225: por que está cinza, à vista (antes só numa dica de mouse)
+	language_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	Kit.spacer(box, 8)
 	back_button = Kit.big_button("Voltar", box, close)
 	_refresh_labels()

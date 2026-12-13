@@ -27,13 +27,14 @@ public class Round8SessionTests : IClassFixture<LivingWorldApiFactory>
     private readonly LivingWorldApiFactory _factory;
     public Round8SessionTests(LivingWorldApiFactory factory) => _factory = factory;
 
-    private async Task<(HttpClient Client, PlayerCommandGateway Gateway, ManualClock Clock, WorldState World, long Npc)> Sandbox(ulong seed, bool deadAfter = true)
+    private async Task<(HttpClient Client, PlayerCommandGateway Gateway, ManualClock Clock, WorldState World, long Npc)> Sandbox(ulong seed, bool deadAfter = true, int? deadline = null)
     {
         var client = _factory.CreateClient();
         var detail = (await client.GetFromJsonAsync<PeriodDetailResponse>("/periods/sandbox-casal", Web))!;
         var definition = JsonNode.Parse(detail.PeriodDefinition.GetRawText())!.AsObject();
         definition["Seed"] = seed;
         if (!deadAfter) definition["Players"]!.AsObject().Remove("SessionDeadAfterSeconds");
+        if (deadline is { } seconds) definition["Players"]!["SessionDeadAfterSeconds"] = seconds;
         var created = await client.PostAsJsonAsync("/worlds/create", new CreateWorldRequest(definition.ToJsonString(), "Sessão", "sandbox-casal"), Web);
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         _factory.Services.GetRequiredService<SimulationHost>().Resume();
@@ -96,9 +97,26 @@ public class Round8SessionTests : IClassFixture<LivingWorldApiFactory>
     }
 
     [Fact]
-    public async Task Without_the_deadline_in_the_data_nobody_is_released()
+    public async Task Without_the_deadline_in_the_data_the_default_deadline_releases_a_player_who_stopped_answering()
     {
+        // #225: antes, sem o campo no período, ninguém era solto e quem caía prendia o mundo no tempo real para sempre
         var (client, gateway, clock, world, marina) = await Sandbox(27104, deadAfter: false);
+        await client.PostAsJsonAsync($"/players/{marina}/incarnate", new { playerId = "alan" });
+
+        clock.Now += TimeSpan.FromSeconds(LivingWorld.Domain.Population.PlayerRules.DefaultSessionDeadAfterSeconds - 10);
+        Assert.Equal(0, gateway.ReleaseDeadSessions()); // ainda dentro do prazo padrão
+        Assert.Equal("alan", world.Npcs.Single(n => n.Id.Value == marina).ControllerId);
+
+        clock.Now += TimeSpan.FromSeconds(20);
+        Assert.Equal(1, gateway.ReleaseDeadSessions());
+        Assert.Null(world.Npcs.Single(n => n.Id.Value == marina).ControllerId);
+        Assert.DoesNotContain(world.Npcs, n => n.IsAlive && n.ControllerId is not null); // sem ninguém conduzindo, o mundo sai do tempo real
+    }
+
+    [Fact]
+    public async Task A_zero_deadline_in_the_data_is_the_explicit_choice_of_never_releasing()
+    {
+        var (client, gateway, clock, world, marina) = await Sandbox(27106, deadline: 0);
         await client.PostAsJsonAsync($"/players/{marina}/incarnate", new { playerId = "alan" });
 
         clock.Now += TimeSpan.FromHours(3);

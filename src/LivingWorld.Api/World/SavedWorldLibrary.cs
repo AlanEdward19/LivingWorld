@@ -160,6 +160,8 @@ public sealed class SavedWorldLibrary : IDisposable
         var id = WorldIdentity.WorldIdFor(world.Seed);
         var now = DateTimeOffset.UtcNow;
         _info.TryGetValue(id, out var previous);
+        if (string.IsNullOrWhiteSpace(world.Name)) // #225: nada de "Mundo sem nome": o nome guardado ou a cidade e o dia em que nasceu
+            world.Rename(previous is { } known && !string.IsNullOrWhiteSpace(known.Name) ? known.Name : DefaultName(world, id, now));
         var info = new SavedWorldInfo(id, world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
                 world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), now,
                 world.PeriodId, world.CurrentDate.Year,
@@ -167,13 +169,29 @@ public sealed class SavedWorldLibrary : IDisposable
         Write(info);
     }
 
+    /// <summary>#225: nome de um mundo que nasceu sem nome (o inicial da API, um criado por fora do jogo): a primeira cidade e o dia
+    /// em que foi gravado pela primeira vez ("Galmor · 13/12/2026"); repetido, ganha " (2)", " (3)"… Metadado volátil, fora do hash.</summary>
+    internal string DefaultName(WorldState world, Guid id, DateTimeOffset now)
+    {
+        string place = world.Cities.Select(c => c.Name).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "Mundo";
+        place = char.ToUpperInvariant(place[0]) + place[1..]; // a vila dos presets se chama "vila"
+        string name = $"{place} · {now.ToLocalTime().ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
+        string candidate = name;
+        for (int n = 2; _info.Values.Any(w => w.WorldId != id && string.Equals(w.Name.Trim(), candidate, StringComparison.OrdinalIgnoreCase)); n++)
+            candidate = $"{name} ({n})";
+        return candidate.Length <= 40 ? candidate : candidate[..40];
+    }
+
     /// <summary>Ao abrir um mundo sem gravá-lo (início da API): marca quando foi jogado e completa período e ano.</summary>
     private void Touch(WorldState world, bool saved)
     {
         var id = WorldIdentity.WorldIdFor(world.Seed);
         if (saved || !_info.TryGetValue(id, out var info)) return;
+        if (string.IsNullOrWhiteSpace(info.Name)) // #225: o mundo gravado sem nome ganha o padrão ao abrir
+            world.Rename(DefaultName(world, id, DateTimeOffset.UtcNow));
         Write(info with
         {
+            Name = world.Name,
             PeriodId = world.PeriodId,
             Year = world.CurrentDate.Year,
             LastPlayedAtUtc = DateTimeOffset.UtcNow,

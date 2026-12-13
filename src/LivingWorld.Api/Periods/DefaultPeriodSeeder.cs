@@ -98,13 +98,22 @@ public static class DefaultPeriodSeeder
                 stored.Remove("RoutineSlots");
                 stored["Rhythm"] = RhythmOf();
             }
-            if (!oldScale && !oldRoutine && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")) continue;
+            // #225: o preset gravado sem o nome dos locais de trabalho ganha "Lavoura" e "Ferraria" (versão nova)
+            bool unnamedPlaces = stored["Descriptors"] is JsonObject known && !known.ContainsKey("LocationType");
+            if (unnamedPlaces)
+                ((JsonObject)stored["Descriptors"]!)["LocationType"] = LocationTypesOf();
+            if (!oldScale && !oldRoutine && !unnamedPlaces && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+                && stored.ContainsKey("StartHour")) continue;
+            if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
             if (!stored.ContainsKey("Climate") || oldClimate) stored["Climate"] = ClimateOf(); // AD-180: o tempo do lugar (versão nova)
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
+
+    /// <summary>#225 (AD-333): a hora em que o mundo do menu começa: o nascer do sol que o motor calcula, não uma hora fixa.</summary>
+    private const string StartOfDay = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.SunriseStart;
 
     private static void Save(IPeriodTemplateRepository repository, Preset preset, int version, string payload) =>
         Save(repository, preset.Id, preset.Name, version, payload);
@@ -148,7 +157,14 @@ public static class DefaultPeriodSeeder
             new JsonObject { ["Id"] = 1, ["Name"] = "Comida" },
             new JsonObject { ["Id"] = 2, ["Name"] = "Água" },
             new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" }),
+        // #225: o nome de cada tipo de local de trabalho (o motor decide só pelo id): 1 é a lavoura (CropSystem.DefaultFarmLocationTypeId,
+        // a do lavrador), 2 é a forja do artesão, que faz e vende ferramentas. Antes o assistente e as fichas diziam "tipo 1/2".
+        ["LocationType"] = LocationTypesOf(),
     };
+
+    private static JsonArray LocationTypesOf() => new(
+        new JsonObject { ["Id"] = LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId, ["Name"] = "Lavoura" },
+        new JsonObject { ["Id"] = 2, ["Name"] = "Ferraria" });
 
     /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
     /// nunca tiveram trabalho para o adulto sem ofício).</summary>
@@ -228,6 +244,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),
             ["Seed"] = preset.Seed,

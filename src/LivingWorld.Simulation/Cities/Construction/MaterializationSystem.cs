@@ -137,6 +137,7 @@ public sealed class MaterializationSystem : ISimulationSystem
         if (!materialized.IsSuccess) return Result<Npc>.Fail(materialized.Error!);
 
         var npc = prior.Build(profile, ctx.CurrentTick);
+        npc.MoveTo(ArrivalSpot.For(world, npc).Cell, ctx.CurrentTick); // #225: quem sai do agregado aparece na rua, como quem chega (a mesma regra para NPC e jogador)
 
         world.AddNpc(npc);
         ApplyCosmeticLayer(world, npc, ctx.CurrentTick);

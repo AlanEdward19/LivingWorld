@@ -238,6 +238,8 @@ public static class CharacterBuilder
         var (npc, role, money, anchor) = (resolved.Value!.Npc, resolved.Value.Role, resolved.Value.Money, resolved.Value.Anchor);
         if (world.NextNpcIdAndAdvance() != npc.Id) throw new InvalidOperationException("criador de personagem: id do próximo NPC mudou entre validar e criar");
 
+        // #225 (AD-333): quem chega aparece na rua, à soleira da casa ou da pensão, numa célula livre (antes no centro da cidade, que podia ser dentro de uma oficina, sobre quem trabalhava)
+        npc.MoveTo(LivingWorld.Simulation.Cities.ArrivalSpot.For(world, npc).Cell, ctx.CurrentTick);
         npc.ConfigureNeedDecay(world.NeedsRules, world.CurrentDate.TotalHours);
         LivingWorld.Simulation.Objects.HomeLife.Seed(world, npc); // #255: necessidades do catálogo do cenário
         world.AddNpc(npc);

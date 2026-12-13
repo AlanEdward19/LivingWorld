@@ -6,7 +6,7 @@ extends RefCounted
 const JsonRaw := preload("res://Contract/json_raw.gd")
 
 const MIN_SIDE := 8
-const MAX_SIDE := 64
+const MAX_SIDE := 180 ## #225: cabe a maior população (1000 pessoas pedem ~175 células pela regra do motor); antes 64 cortava o mapa de 70 do servidor
 const MAX_POPULATION := 1000
 
 

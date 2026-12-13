@@ -16,6 +16,23 @@ internal static class PlayerSettle
         return LeaveTheField(world, ctx, npc);
     }
 
+    /// <summary>#225 (AD-333): a pose fina é do corpo conduzido; solto (sair, sessão morta, troca de corpo), o motor o leva pelo lugar de sempre (o prédio e a célula) e a pose
+    /// fina fica onde o jogador o largou. Ao assumir de novo, a pose fina vai para onde o corpo está de verdade (o lugar de uso, se ele está usando uma peça ali), em vez de o
+    /// app desenhar o corpo na pia de antes com o HUD dizendo "Sentar e comer" (reteste de 2026-12-13). Devolve se mexeu.</summary>
+    public static bool FineToBody(WorldState world, Npc npc)
+    {
+        if (npc.Fine is not { } fine) return false;
+        var cell = PlayerGround.PoseOf(world, npc);
+        if (fine.CellX == cell.X && fine.CellY == cell.Y) return false;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var (x, y) = (cell.X * FinePose.PerCell + FinePose.PerCell / 2, cell.Y * FinePose.PerCell + FinePose.PerCell / 2);
+        if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Doing: true, Use: { } use } task
+            && LivingWorld.Simulation.Objects.ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true } target && target.Value!.Cell == cell)
+            (x, y) = (target.Value.FineX, target.Value.FineY);
+        npc.SetFine(fine with { X = x, Y = y, HeadingX = 0, HeadingY = 0, AtMs = now, Run = false });
+        return true;
+    }
+
     /// <summary>#237: o posto de trabalho no campo guarda o prédio com a célula local fora da planta (a pose é uma célula do chão aberto).
     /// Para conduzir, o corpo é de quem está na rua: vai para a célula da pose (o campo) e sai do prédio, em vez de o app entrar numa
     /// casa em que ele não está. Dentro da planta (ou nos andares de cima) nada muda.</summary>

@@ -33,6 +33,35 @@ public class SavedWorldLibraryTests
         }
     }
 
+    /// <summary>#225: o mundo que nasce sem nome (o inicial da API) não aparece como "Mundo sem nome": ganha a primeira cidade e o dia,
+    /// fica com ele nas gravações seguintes e não muda o hash canônico (o nome é metadado volátil).</summary>
+    [Fact]
+    public void A_world_born_without_a_name_gets_its_city_and_the_day_and_keeps_it()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        using var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
+        context.Database.Migrate();
+        var repository = new SqliteWorldRepository(context);
+        var sink = new BufferingWorldEventSink();
+        var (world, _) = ScenarioRunner.Create(1, initialPopulation: 4);
+        Assert.True(string.IsNullOrWhiteSpace(world.Name), "o mundo de código nasce sem nome");
+        string hash = WorldSnapshot.CanonicalHash(world);
+        new PersistentWorldRunner(repository, BranchId.Root, 24).Snapshot(world, sink);
+        using var library = new SavedWorldLibrary(null, sink);
+
+        world = library.Initialize(world, repository);
+
+        string city = world.Cities.Select(c => c.Name).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "Mundo";
+        string named = library.List().Single().Name;
+        Assert.StartsWith(char.ToUpperInvariant(city[0]) + city[1..] + " · ", named);
+        Assert.Matches(@"\d{2}/\d{2}/\d{4}$", named);
+        Assert.Equal(named, world.Name);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
+        library.Save(world);
+        Assert.Equal(named, library.List().Single().Name);
+    }
+
     [Fact]
     public void Library_lifecycle_preserves_saved_worlds_and_rejects_invalid_transitions_without_http()
     {

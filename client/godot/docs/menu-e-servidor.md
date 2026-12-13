@@ -2,11 +2,11 @@
 
 > Parte do [README](../README.md).
 
-**Menu (AD-174, `Scenes/menu/`)**: título sobre uma ilha 3D girando · Continuar (só com mundo; nome, ano, pessoas) · Novo
-mundo em passos (começo → nome e semente → tamanho e pessoas → mapa de `/worlds/preview`, que também vira o fundo 3D → resumo),
+**Menu (AD-174, `Scenes/menu/`)**: título sobre uma ilha 3D girando · Continuar (só com mundo do jogador, AD-335; nome, ano,
+pessoas) · Novo mundo em passos (começo → nome e semente → pessoas → planta de `/worlds/preview`, que também vira o fundo 3D → resumo),
 com Voltar/Avançar, barra e "Surpreenda-me"; "Personalizar" (mapa, vilas, prédios, famílias, retoques) é desvio opcional ·
-carregamento por etapas reais · Meus mundos (jogar, apagar com confirmação pelo nome) · Opções (tamanho da interface,
-volume, tela cheia, vsync, idioma; `user://settings.cfg`) · Conta Claude (#329: se o servidor tem a conta do dono ligada para
+carregamento por etapas reais · Meus mundos (jogar, apagar com confirmação pelo nome; o aberto diz à vista por que não se
+apaga) · Opções (tamanho da interface, volume, tela cheia, vsync, idioma só português, com o aviso à vista; `user://settings.cfg`) · Conta Claude (#329: se o servidor tem a conta do dono ligada para
 conversar pelo Claude, o passo `ant auth login` e "Verificar de novo"; lê `GET /llm/status`, nunca token; ver [server.md](../../../docs/server.md)). Mouse, teclado (setas, Enter, Esc) e controle. No jogo: dicas da
 primeira vez (6, puláveis, lembradas), **?**/F1 ajuda, **Esc** menu de pausa (pausa o tempo se o jogador pode).
 
@@ -18,3 +18,11 @@ sem adivinhar; Renomear (`POST /worlds/{id}/rename`, o erro do servidor aparece 
 (`POST /world/save`, com "salvo pela última vez há…"); e o mundo criado ou aberto já rodando (`?startRunning=true`, só com o
 token da sessão; o cliente não despausa mais por conta própria). Sons de interface (clique, foco, confirmar, voltar, erro)
 gerados por código em `Scenes/menu/ui_sounds.gd`, no barramento Master (volume das Opções).
+
+**#225 (AD-335)**: o mapa fala uma unidade só, metros pela escala do motor (`Grid.cell_meters`, 1,5 m por célula), do cartão
+ao resumo e nos campos de Personalizar; o tamanho é o do lugar escolhido (o servidor manda), não um cartão repetido. A planta
+desenha a vila e os locais de trabalho com legenda; o nome de cada tipo vem do período (`descriptors.locationType`: Lavoura,
+Ferraria) ou do ofício que trabalha lá. Continuar só oferece um mundo que o jogador criou ou em que já entrou
+(`played_worlds` em `user://settings.cfg`); o mundo sem nome ganha "<cidade> · <dia>" no servidor. No criador, a prévia do
+boneco usa `lifeStage` (fase da vida pela regra do mundo) e o sexo da resposta, e `nameReads` dá o aviso (sem bloquear)
+quando o nome escrito soa do outro sexo.

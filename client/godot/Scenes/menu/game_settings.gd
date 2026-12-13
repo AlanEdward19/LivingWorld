@@ -15,6 +15,7 @@ var vsync := true
 var language := "pt_BR" ## só português por enquanto
 var tips_done := false ## as dicas dos primeiros passos já foram vistas (ou puladas)
 var has_played := false ## já entrou em algum mundo: o Continuar faz sentido
+var played_worlds: PackedStringArray = [] ## #225: os mundos (worldId) em que o jogador já entrou; o mundo inicial da API só vira Continuar se estiver aqui
 var last_body := {} ## #273: o corpo da última sessão por mundo ({nome do mundo: id do NPC}); o Continuar o devolve sem escolher de novo
 var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira posse já foi visto (ou dispensado)
 
@@ -34,6 +35,7 @@ static func load_from(p_path: String = DEFAULT_PATH):
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
 	settings.tips_done = bool(file.get_value("progress", "tips_done", false))
 	settings.has_played = bool(file.get_value("progress", "has_played", false))
+	settings.played_worlds = PackedStringArray(file.get_value("progress", "played_worlds", PackedStringArray()))
 	settings.guide_seen = PackedStringArray(file.get_value("progress", "guide_seen", PackedStringArray()))
 	var bodies = file.get_value("progress", "last_body", {})
 	settings.last_body = bodies if bodies is Dictionary else {}
@@ -51,6 +53,7 @@ func save() -> void:
 	file.set_value("general", "language", language)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
+	file.set_value("progress", "played_worlds", played_worlds)
 	file.set_value("progress", "guide_seen", guide_seen)
 	file.set_value("progress", "last_body", last_body)
 	file.save(path)

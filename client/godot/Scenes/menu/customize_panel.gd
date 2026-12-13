@@ -1,12 +1,14 @@
 extends VBoxContainer
 ## Passo OPCIONAL "Personalizar" do Novo mundo (fora do caminho principal): mapa, natalidade, longevidade,
 ## assentamentos (clique no mapa move o marcado), prédios e famílias. Edita o rascunho do assistente (`wizard.draft`)
-## pelo WorldEditor; nada aqui decide o mundo, só o cenário enviado na criação.
+## pelo WorldEditor; nada aqui decide o mundo, só o cenário enviado na criação. #225: medidas e posições em metros (a escala do
+## motor), cada local de trabalho com o nome do seu tipo (nunca "tipo 1") e as vagas escritas por inteiro.
 
 signal family_requested()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
+const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 
 var wizard ## NewWorldWizard: dono do rascunho (draft, edit, refresh_preview)
 var selected_settlement := 0 ## linha cujo ponto o clique na prévia move
@@ -32,16 +34,16 @@ func _ready() -> void:
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(right)
-	width_spin = _spin("Largura do mapa", left, WorldEditor.MIN_SIDE, WorldEditor.MAX_SIDE, 1, func(_v): _apply_size())
-	height_spin = _spin("Altura do mapa", left, WorldEditor.MIN_SIDE, WorldEditor.MAX_SIDE, 1, func(_v): _apply_size())
+	width_spin = _meters_spin(_spin("Largura do mapa", left, 0, 1, 1, func(_v): _apply_size()), WorldEditor.MIN_SIDE, WorldEditor.MAX_SIDE)
+	height_spin = _meters_spin(_spin("Altura do mapa", left, 0, 1, 1, func(_v): _apply_size()), WorldEditor.MIN_SIDE, WorldEditor.MAX_SIDE)
 	population_spin = _spin("Pessoas no começo", left, 1, WorldEditor.MAX_POPULATION, 1, func(v): wizard.edit(WorldEditor.with_population(wizard.draft, int(v))))
 	conception_spin = _spin("Chance de bebê por ano", left, 0.0, 1.0, 0.05, func(v): wizard.edit(WorldEditor.with_conception(wizard.draft, v)))
 	longevity_spin = _spin("Idade máxima", left, 30, 150, 1, func(v): wizard.edit(WorldEditor.with_longevity(wizard.draft, int(v))))
-	Kit.text("Vilas e cidades (◎ marca a que o clique no mapa move)", left, 14)
+	Kit.text("Vilas e cidades: nome, metros do lado oeste e do lado norte (◎ marca a que o clique no mapa move)", left, 14)
 	settlement_rows = VBoxContainer.new()
 	left.add_child(settlement_rows)
 	Kit.button("+ Vila", left, _add_settlement)
-	Kit.text("Locais de trabalho", left, 14)
+	Kit.text("Locais de trabalho: o que é, metros do oeste e do norte, e quantas vagas", left, 14)
 	building_rows = VBoxContainer.new()
 	left.add_child(building_rows)
 	Kit.button("+ Local de trabalho", left, _add_building)
@@ -80,8 +82,24 @@ func _spin(label_text: String, parent: Control, low: float, high: float, step: f
 	return spin
 
 
+## Um SpinBox que mostra metros e guarda células: passo de uma célula (1,5 m), sufixo " m".
+func _meters_spin(spin: SpinBox, low_cells: int, high_cells: int) -> SpinBox:
+	spin.step = PeriodArt.Grid.cell_meters
+	spin.min_value = low_cells * spin.step
+	spin.max_value = high_cells * spin.step
+	spin.suffix = "m"
+	spin.custom_arrow_step = spin.step
+	return spin
+
+
+static func cells_of(meters: float) -> int:
+	return roundi(meters / PeriodArt.Grid.cell_meters)
+
+
 func _apply_size() -> void:
-	wizard.draft = WorldEditor.with_size(wizard.draft, int(width_spin.value), int(height_spin.value))
+	if wizard == null or wizard.draft == "":
+		return
+	wizard.draft = WorldEditor.with_size(wizard.draft, cells_of(width_spin.value), cells_of(height_spin.value))
 	sync()
 	wizard.refresh_preview()
 
@@ -91,8 +109,8 @@ func sync() -> void:
 	if width_spin == null or wizard.draft == "":
 		return
 	var values: Dictionary = WorldEditor.read(wizard.draft)
-	width_spin.set_value_no_signal(values.width)
-	height_spin.set_value_no_signal(values.height)
+	width_spin.set_value_no_signal(PeriodArt.meters(values.width))
+	height_spin.set_value_no_signal(PeriodArt.meters(values.height))
 	population_spin.set_value_no_signal(values.population)
 	conception_spin.set_value_no_signal(values.conception)
 	longevity_spin.set_value_no_signal(values.longevity)
@@ -116,11 +134,10 @@ func _settlement_row(index: int, entry: Dictionary, values: Dictionary) -> void:
 	name_edit.text_submitted.connect(func(text: String): change_settlement(index, {"name": text}))
 	row.add_child(name_edit)
 	for axis in ["x", "y"]:
-		var spin := SpinBox.new()
-		spin.min_value = 0
-		spin.max_value = (values.width if axis == "x" else values.height) - 1
-		spin.set_value_no_signal(entry[axis])
-		spin.value_changed.connect(func(v: float): change_settlement(index, {axis: int(v)}))
+		var spin := _meters_spin(SpinBox.new(), 0, (values.width if axis == "x" else values.height) - 1)
+		spin.tooltip_text = "Metros do lado oeste" if axis == "x" else "Metros do lado norte"
+		spin.set_value_no_signal(PeriodArt.meters(entry[axis]))
+		spin.value_changed.connect(func(v: float): change_settlement(index, {axis: cells_of(v)}))
 		row.add_child(spin)
 	var mark := Button.new()
 	mark.text = "◎"
@@ -147,21 +164,22 @@ func _sync_buildings(values: Dictionary) -> void:
 		building_rows.add_child(row)
 		var type_pick := OptionButton.new()
 		for type_id in types:
-			type_pick.add_item("tipo %d" % type_id, type_id)
+			type_pick.add_item(wizard.workplace_name(type_id), type_id)
 		type_pick.select(maxi(type_pick.get_item_index(int(list[i].get("LocationTypeId", 0))), 0))
 		type_pick.item_selected.connect(func(index: int): _change_building(i, {"LocationTypeId": type_pick.get_item_id(index)}))
 		row.add_child(type_pick)
 		for axis in ["X", "Y"]:
-			var spin := SpinBox.new()
-			spin.min_value = 0
-			spin.max_value = (values.width if axis == "X" else values.height) - 1
-			spin.set_value_no_signal(int(list[i].get(axis, 0)))
-			spin.value_changed.connect(func(v: float): _change_building(i, {axis: int(v)}))
+			var spin := _meters_spin(SpinBox.new(), 0, (values.width if axis == "X" else values.height) - 1)
+			spin.tooltip_text = "Metros do lado oeste" if axis == "X" else "Metros do lado norte"
+			spin.set_value_no_signal(PeriodArt.meters(int(list[i].get(axis, 0))))
+			spin.value_changed.connect(func(v: float): _change_building(i, {axis: cells_of(v)}))
 			row.add_child(spin)
 		var vacancies := SpinBox.new()
 		vacancies.min_value = 1
-		vacancies.max_value = 100
-		vacancies.prefix = "vagas "
+		vacancies.max_value = 500
+		vacancies.suffix = "vagas"
+		vacancies.custom_minimum_size.x = 130 # "160 vagas" inteiro (antes o prefixo cortado virava "gas 100")
+		vacancies.tooltip_text = "Quantas pessoas podem trabalhar aqui"
 		vacancies.set_value_no_signal(int(list[i].get("MaxVacancies", 1)))
 		vacancies.value_changed.connect(func(v: float): _change_building(i, {"MaxVacancies": int(v)}))
 		row.add_child(vacancies)
