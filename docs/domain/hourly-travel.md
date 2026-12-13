@@ -46,20 +46,23 @@ não na origem. A ida de uma hora não tem hora do meio: sai e chega na hora seg
 ## Medida (`LivingCityReport`, 14 d depois de 7; antes → depois)
 | mundo, seed | ida (ticks) | horas em viagem antes do 1º turno p50/p90/max | em viagem por hora, 16–19 h (sem motivo) |
 |---|---|---|---|
-| cidade-media 2 | 2 → 1 | 2/2/2 → 0/0/1 | 41 → 0,9 (0,8) |
-| cidade-media 7 | 2 → 1 | 2/2/2 → 0/0/1 | 43 → 2,3 (2,3) |
-| grande-metropole 2 | 2 → 1 | 2/2/2 → 0/0/1 | 100 → 4,9 (4,6) |
-| grande-metropole 7 | 2 → 1 | 2/2/2 → 0/0/1 | 106 → 11,2 (10,7) |
+| cidade-media 2 | 2 → 1 | 2/2/2 → 0/0/1 | 41 → 0,1 (0,0) |
+| cidade-media 7 | 2 → 1 | 2/2/2 → 0/0/1 | 43 → 0,1 (0,0) |
+| grande-metropole 2 | 2 → 1 | 2/2/2 → 0/0/1 | 100 → 0,4 (0,0) |
+| grande-metropole 7 | 2 → 1 | 2/2/2 → 0/0/1 | 106 → 0,5 (0,1) |
 
-O que sobra "em viagem" é quase todo a solidão crítica sem destino (#406), que já existia. Efeitos: o turno começa na hora da saída
+Sem #406 sobravam 0,9/2,3/4,9/11,2 em viagem (0,8/2,3/4,6/10,7 sem motivo). Efeitos: o turno começa na hora da saída
 (os turnos do dia sobem 1221 → 1365 na cidade-media 2) e a turma chega junta (pico 3×3 de 7,6 → 11,9); a fração de despertares sem
 efeito cai de 11 % para 6,8 % (`scale-sensor.json`, regravada).
 
-**Custo** (`compare-simulation-cost.sh`, 1000 NPCs): o tempo que era viagem sem decisão virou atividade no destino (despertares
-+9 %). A cópia do `SkillSet` a cada ganho (enumerador encaixotado, #413) saiu: alocação por tick 63 574 → 63 549 B
-(−0,04 %). A CPU por NPC-tick sobe 11,8 % (1,708 → 1,909 µs, as três rodadas no mesmo sentido), acima do limite de +3 %: pendente.
-**Vila de 100 anos** (20 seeds, `demography-report.sh`, antes → depois): população final 192,4 → 188,0 (mín. 101 → 135), e0 32,0 → 31,0,
-TFR 6,96 → 6,91, horas de trabalho por dia 6,38 → 7,20, fome crítica 9,07 → 7,30 h/pessoa-ano; 0 mortes de sede ou fome.
+**Custo** (`compare-simulation-cost.sh`, 1000 NPCs, 3 rodadas contra main 30e527a4): CPU por NPC-tick 1,763 → 1,792 µs (+1,6 %),
+alocação 63 596 → 63 693 B (+0,15 %). Sem mudar o mundo: `KnownHome` sai cedo na célula sem casa (`WorldState.MayBeHomeAt`, índice
+invalidado por `Household.LocationVersion`), `RoutineWithCommuteLead` uma vez por decisão, `InReach` pela distância antes do andar; e
+#406 tirou as chegadas da ida sem motivo. O `SkillSet` sem enumerador encaixotado (#413) tirou a alocação a mais.
+**Vila de 100 anos** (20 seeds, `demography-report.sh`, main → sem #406 → com #406): população final 192,4 → 188,0 → 190,8 (mín.
+101 → 135 → 141), e0 32,0 → 31,0 → 31,6, TFR 6,96 → 6,91 → 6,88, trabalho 6,38 → 7,20 → 7,26 h/dia, fome crítica 9,07 → 7,30 → 6,62
+h/pessoa-ano; 0 mortes de sede ou fome. As horas de solidão (≥ 0,5) sobem 0,61 → 0,90 h/pessoa-ano (mediana 0,48 → 0,57; a seed 12
+dá 5,3): quem está só e longe de casa conversa sozinho onde está em vez de voltar (#426).
 
 ## Quem não viaja sozinho (#414)
 As 4 mortes de sede/fome de adulto em casa da primeira medida eram um viúvo que mora só e cujo corpo não passa na ontogenia de
