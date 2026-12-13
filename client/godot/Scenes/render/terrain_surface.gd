@@ -9,6 +9,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 
 const BED_COLOR := Color("6d7f5a") ## leito e margem molhada (a estação não muda)
 
@@ -17,6 +18,7 @@ shader_type spatial;
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
 uniform float variation = 0.15;
+uniform float max_saturation = 0.55;
 varying vec3 wpos;
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -27,6 +29,11 @@ float vnoise(vec2 p) {
 	vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
+vec3 muted(vec3 c) {
+	float v = max(c.r, max(c.g, c.b));
+	float s = v > 0.0 ? (v - min(c.r, min(c.g, c.b))) / v : 0.0;
+	return s > max_saturation ? vec3(v) - (vec3(v) - c) * (max_saturation / s) : c;
+}
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -35,17 +42,17 @@ void fragment() {
 	float n = vnoise(wpos.xz * 0.09) * 0.6 + vnoise(wpos.xz * 0.37 + 17.0) * 0.4;
 	vec3 base = COLOR.rgb * (1.0 + (n - 0.5) * 2.0 * variation * land);
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6 * land);
-	ALBEDO = mix(base, base * tint_scale + tint_offset, land);
+	ALBEDO = mix(base, muted(base * tint_scale + tint_offset), land);
 	ROUGHNESS = 0.95;
 }
 """
 
 
-## A estação e o chão do tempo como transformação afim da cor (por canal): `cor * escala + deslocamento` é o mesmo que
-## `Season.ground(cor, climate)` para o chão de terra (o teste confere). [escala, deslocamento].
+## A estação e o chão do tempo como transformação afim da cor (por canal, `Season.ground_affine`): o shader faz
+## `muted(cor * escala + deslocamento)` sobre a base `Palette.earthy` do vértice, o mesmo que `Season.ground` (o teste confere).
 static func season_tint(climate: Dictionary) -> Array:
-	var black := Season.ground(Color(0, 0, 0, 1), climate)
-	var white := Season.ground(Color(1, 1, 1, 1), climate)
+	var black := Season.ground_affine(Color(0, 0, 0, 1), climate)
+	var white := Season.ground_affine(Color(1, 1, 1, 1), climate)
 	return [Vector3(white.r - black.r, white.g - black.g, white.b - black.b), Vector3(black.r, black.g, black.b)]
 
 
@@ -53,7 +60,7 @@ static func season_tint(climate: Dictionary) -> Array:
 static func shown(base: Color, tint: Array) -> Color:
 	var scale: Vector3 = tint[0]
 	var offset: Vector3 = tint[1]
-	var tinted := Color(base.r * scale.x + offset.x, base.g * scale.y + offset.y, base.b * scale.z + offset.z)
+	var tinted := Palette.muted(Color(base.r * scale.x + offset.x, base.g * scale.y + offset.y, base.b * scale.z + offset.z))
 	return Color(base.r, base.g, base.b).lerp(tinted, base.a)
 
 
@@ -85,7 +92,7 @@ static func build(terrain: Dictionary, rivers: Dictionary, colors: Array) -> Dic
 	var n := 0
 	for cell: Vector2i in terrain:
 		var wet: bool = rivers.has(cell)
-		var color: Color = BED_COLOR if wet else colors[(int(terrain[cell]) - 1) % colors.size()]
+		var color: Color = Palette.earthy(BED_COLOR if wet else colors[(int(terrain[cell]) - 1) % colors.size()]) # #452: chão da paleta
 		var i := (cell.y - lo.y) * nx + (cell.x - lo.x)
 		var dry := 0.0 if wet else 1.0
 		for corner in 4:
@@ -122,6 +129,7 @@ static func _banks(colors: PackedColorArray, heights: PackedFloat32Array, rivers
 	var inv := 1.0 / (Water.RADIUS * Water.RADIUS)
 	var reach := ceili(Water.RADIUS)
 	var touched := PackedInt32Array()
+	var bed := Palette.earthy(BED_COLOR)
 	for cell: Vector2i in rivers:
 		var center := Vector2(cell.x + 0.5, cell.y + 0.5)
 		for y in range(maxi(cell.y - reach + 1, lo.y), mini(cell.y + reach + 1, lo.y + ny - 1) + 1):
@@ -137,7 +145,7 @@ static func _banks(colors: PackedColorArray, heights: PackedFloat32Array, rivers
 		heights[i] = -Water.BED * smoothstep(0.2, 0.95, f)
 		var wet := smoothstep(0.2, 0.9, f) * 0.35
 		var c := colors[i]
-		colors[i] = Color(lerpf(c.r, BED_COLOR.r, wet), lerpf(c.g, BED_COLOR.g, wet), lerpf(c.b, BED_COLOR.b, wet), c.a * (1.0 - wet))
+		colors[i] = Color(lerpf(c.r, bed.r, wet), lerpf(c.g, bed.g, wet), lerpf(c.b, bed.b, wet), c.a * (1.0 - wet))
 
 
 ## A malha do chão a partir de `build` (normais pela inclinação da margem).

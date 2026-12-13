@@ -6,6 +6,7 @@ const TerrainRenderer := preload("res://Scenes/render/terrain_renderer.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 
 
 func _store(terrain: Dictionary, rivers: Dictionary = {}, climate: Dictionary = {}) -> Dictionary:
@@ -33,8 +34,8 @@ func test_same_terrain_has_no_seam_and_a_type_change_is_a_gradient() -> void:
 	var a := renderer.corner_color(Vector2i(2, 3))
 	for corner in [Vector2i(3, 3), Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4), Vector2i(4, 3), Vector2i(1, 2)]:
 		eq(renderer.corner_color(corner), a, "mesmo tipo, mesma cor no canto %s" % corner)
-	var grass: Color = TerrainRenderer.TERRAIN_COLORS[0]
-	check(a.is_equal_approx(Color(grass.r, grass.g, grass.b, 1.0)), "a cor é a do tipo do motor, sem sombreado por célula")
+	var grass: Color = Palette.earthy(TerrainRenderer.TERRAIN_COLORS[0])
+	check(a.is_equal_approx(Color(grass.r, grass.g, grass.b, 1.0)), "a cor é a do tipo do motor na paleta (#452), sem sombreado por célula")
 	# grama (x < 6) para rocha (x >= 6): ao longo de uma linha de cantos a cor muda sem voltar e passa por um meio-termo
 	var row: Array = []
 	for x in range(0, 13):
@@ -80,7 +81,8 @@ func test_season_tint_matches_the_palette_for_every_ground() -> void:
 		var tint := Surface.season_tint(climate)
 		for base in TerrainRenderer.TERRAIN_COLORS:
 			var want := Season.ground(base, climate)
-			var got := Surface.shown(Color(base.r, base.g, base.b, 1.0), tint)
+			var earth := Palette.earthy(base)
+			var got := Surface.shown(Color(earth.r, earth.g, earth.b, 1.0), tint)
 			check(got.is_equal_approx(Color(want.r, want.g, want.b)), "%s: %s esperado %s" % [climate, got, want])
 
 
@@ -159,6 +161,20 @@ func test_water_freezes_when_the_engine_says_frozen_ground() -> void:
 	eq(renderer.water.material.get_shader_parameter("ice_amount"), 1.0, "o gelo é um uniforme")
 	eq(renderer.water.mesh_instance.mesh.get_rid(), mesh_rid, "a malha da água fica")
 	check(renderer.terrain_root.get_node_or_null("Scenery/Water") == null, "a água saiu da vegetação (quadrados soltos)")
+	renderer.queue_free()
+
+
+## #452: chão e água saem da paleta única; nenhuma cor desenhada passa do teto de saturação, em nenhuma estação.
+func test_ground_and_water_stay_within_the_palette() -> void:
+	var renderer := _renderer(_store(_field(12, func(x, y): return 1 + (x + y) % 4), _diagonal()))
+	for key: String in Water.COLORS:
+		var c: Color = renderer.water.material.get_shader_parameter(key)
+		check(c.s <= Palette.MAX_SATURATION + 0.001, "água '%s' com saturação %.2f" % [key, c.s])
+	for climate in [{}, {"season_key": "spring"}, {"season_key": "autumn"}, {"season_key": "summer", "drought": true}]:
+		var tint := Surface.season_tint(climate)
+		for cell in [Vector2i(0, 0), Vector2i(3, 5), Vector2i(7, 2)]:
+			var shown := Surface.shown(renderer.corner_color(cell), tint)
+			check(shown.s <= Palette.MAX_SATURATION + 0.001, "chão %s em %s com saturação %.2f" % [cell, climate, shown.s])
 	renderer.queue_free()
 
 

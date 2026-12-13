@@ -59,7 +59,7 @@ func test_city_ground_is_the_map_terrain_outside_engine_streets_and_lots() -> vo
 	var view := WorldView.new()
 	view.bind(store, ActionLabels.new())
 	view.terrain.rebuild(store)
-	var grass: Color = WorldView.TERRAIN_COLORS[0]
+	var grass: Color = preload("res://Scenes/render/palette.gd").earthy(WorldView.TERRAIN_COLORS[0])
 	for cell in store.terrain: # #450: a cor está nos cantos (média das células em volta), sem sombreado por célula
 		var corner: Color = view.terrain.corner_color(cell)
 		check(Color(corner.r, corner.g, corner.b).is_equal_approx(Color(grass.r, grass.g, grass.b)),

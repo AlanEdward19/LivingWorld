@@ -8,6 +8,10 @@ extends Node3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
+## #452: as cores da água (raso, fundo, céu refletido, gelo) passam pelo teto de saturação da paleta única.
+const COLORS := {"shallow": Color(0.32, 0.56, 0.68), "deep": Color(0.10, 0.27, 0.47), "sky": Color(0.74, 0.85, 0.93),
+	"ice": Color(0.84, 0.89, 0.93)}
 
 const SUB := 3 ## pontos do campo por célula (contorno com 3 vértices por lado de célula)
 const RADIUS := 1.25 ## alcance da bolha de cada célula com água, em células
@@ -319,6 +323,8 @@ func rebuild(rivers: Dictionary) -> void:
 		material = ShaderMaterial.new()
 		material.shader = _shader
 		material.set_shader_parameter("ice_amount", ice)
+		for key: String in COLORS:
+			material.set_shader_parameter(key, Palette.muted(COLORS[key]))
 	mesh_instance = MeshInstance3D.new()
 	mesh_instance.name = "Water"
 	mesh_instance.mesh = mesh
