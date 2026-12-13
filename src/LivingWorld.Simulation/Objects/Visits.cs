@@ -105,10 +105,10 @@ public static class Visits
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } mine || !InHome(world, npc, dwelling)) return false;
         if (world.FindBuilding(dwelling) is not { Position: not null } mineBuilding || PlayerGround.DoorOf(mineBuilding) is not { } mineDoor) return false;
         var retry = rules.Retry is { } rr ? RetryDue(world, npc, rr, now) : null; // #277: a intenção de ontem à tarde (ninguém atendeu) ainda vale: tenta de novo sem esperar a vontade voltar
+        bool deferred = retry is { Why: WhyMeal }; // #297 (AD-327): a visita já decidida que esperou a refeição: vai depois de comer, sem sortear de novo
         if (retry is null && (HomeLife.Value(world, npc, rules.Need, now) ?? 100) >= rules.NeedBelow || SocialInteractions.Mood(world, catalog, npc, now).Score < rules.MinMood) return false;
         if (Illness.Unwell(world, npc, now)) return false; // #321: doente não sai visitando
         if (JustUp(world, rules, npc, now)) return false; // #289 (AD-320): quem acabou de levantar não sai visitando (o banho, o café vêm antes)
-        if (rules.Custom is { AfterMeal: true } && HomePlan.MealAtHand(world, npc, now)) return false; // #297 (AD-327): com o jantar da casa para começar, a visita fica para depois de comer (a aposentada saía às 19h15 com a comida pronta e a fome em 47)
 
         Household? bestHome = null;
         Npc? bestHost = null;
@@ -130,10 +130,11 @@ public static class Visits
             if (chance > bestChance || chance == bestChance && bestHome is not null && home.Id.Value < bestHome.Id.Value) (bestChance, bestHome, bestHost, bestCells) = (chance, home, host, cells);
         }
 
-        if (planned && bestChance > 0) bestChance = 100; // #357 (AD-307): a falta de companhia de quem está só em casa já decidiu no plano (PlanLonely); a vontade escolhe só a casa, e o costume do escuro abaixo segue valendo
-        if (rules.Custom is { } custom && HomeTending.IsDarkAt(world, now)) bestChance *= DarkFactorOf(world, custom, planned, bestCells * perCellM, now); // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: no escuro a TAXA de ir (chance por sondagem, o que se acumula ao longo das horas) cai a darkFactor da de dia; só soma, multiplicação (sem Pow: determinismo)
+        if ((planned || deferred) && bestChance > 0) bestChance = 100; // #297: a decidida antes da refeição também; #357 (AD-307): a falta de companhia de quem está só em casa já decidiu no plano (PlanLonely); a vontade escolhe só a casa, e o costume do escuro abaixo segue valendo
+        if (rules.Custom is { } custom && !deferred && HomeTending.IsDarkAt(world, now)) bestChance *= DarkFactorOf(world, custom, planned, bestCells * perCellM, now); // #281: "não se visita de noite" é costume (pressão suave do dado), não portão: no escuro a TAXA de ir (chance por sondagem, o que se acumula ao longo das horas) cai a darkFactor da de dia; só soma, multiplicação (sem Pow: determinismo)
         if (bestHome is null || bestHost is null || bestChance <= 0) return false;
         if (bestChance < 100 && ctx.OneShot($"visit-go-{npc.Id.Value}-{now}").NextDouble() * 100.0 >= bestChance) return false;
+        if (rules.Custom is { AfterMeal: true } && HomePlan.MealAtHand(world, npc, now)) { DeferForMeal(world, rules, npc, bestHost, now); return false; } // #297 (AD-327): decidiu ir, mas a refeição da casa está para começar: come primeiro e vai depois (a aposentada saía às 19h15 com a comida pronta e a fome em 47)
         if (npc.BodyTask is { Auto: true }) ObjectUsage.YieldAuto(world, ctx, npc); // #279: quem decide ir ver o vizinho larga o passatempo (a TV, o sofá) que fazia por vontade própria
         Depart(world, ctx, npc, mineBuilding, mineDoor, bestHome, bestHost, now);
         return true;
@@ -224,7 +225,19 @@ public static class Visits
 
     /// <summary>A tentativa falhou (ninguém atendeu, ou o morador recusou por um motivo): guarda ou renova a intenção, com quantas vezes e o porquê.</summary>
     /// <summary>#278: o porquê da intenção é um código (o texto sai do dado, <c>retryWhy.&lt;código&gt;</c>).</summary>
-    internal const string WhyNoAnswer = "noAnswer", WhyRefused = "refused";
+    internal const string WhyNoAnswer = "noAnswer", WhyRefused = "refused", WhyMeal = "meal";
+
+    /// <summary>#297 (AD-327): a visita decidida com a refeição da casa para começar vira intenção (sem contar tentativa), já vencida: o plano a retoma no primeiro olhar depois de comer
+    /// (<see cref="RetryIsDue"/>), e ela vai sem sortear de novo. A intenção que já existia para a casa (ninguém atendeu) fica como estava.</summary>
+    private static void DeferForMeal(WorldState world, VisitRules rules, Npc visitor, Npc host, long now)
+    {
+        if (rules.Retry is not { } rr) return;
+        long homeId = host.Household?.Value ?? 0;
+        var list = world.CareersLedger().VisitIntents ??= [];
+        if (list.Any(i => i.Visitor == visitor.Id.Value && i.GaveUpMs == 0)) return;
+        list.Add(new VisitIntent { Visitor = visitor.Id.Value, Host = host.Id.Value, HomeId = homeId, FromHome = visitor.Household?.Value ?? 0, FirstMs = now, LastMs = now - rr.AfterMin * 60_000L, Why = WhyMeal });
+        world.CareersChanged();
+    }
 
     internal static void NoteIntent(WorldState world, VisitRules rules, Npc visitor, Npc host, string why, long now)
     {

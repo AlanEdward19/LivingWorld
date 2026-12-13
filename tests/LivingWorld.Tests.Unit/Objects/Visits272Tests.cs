@@ -139,7 +139,7 @@ public class Visits272Tests
     // ---------------- visitas ----------------
 
     /// <summary>#297 (AD-327, <c>custom.afterMeal</c>): com a refeição da casa para começar, a visita fica para depois de comer. A Dona Lúcia saía às 19h15 com o jantar pronto e a fome em 47 e
-    /// comia às 20h25 com 39 (Shortfall360, semente 5). Mesmo instante, mesma vontade: com o dado ela não sai; sem ele, sai.</summary>
+    /// comia às 20h25 com 39 (Shortfall360, semente 5). Mesmo instante, mesma vontade: com o dado ela não sai na hora, guarda a intenção e vai depois de comer; sem ele, sai.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -165,6 +165,13 @@ public class Visits272Tests
         Home(world, lucia);
         bool went = Visits.TryDecide(world, Ctx(world), lucia, planned: true);
         Assert.Equal(!rule, went); // antes: saía com o jantar para começar
+        if (!rule) return;
+        var intent = world.Careers!.VisitIntents!.Single(i => i.Visitor == lucia.Id.Value);
+        Assert.Equal(Visits.WhyMeal, intent.Why); // a visita não se perde: espera a refeição
+        Assert.Equal(0, intent.Tries);
+        RunUntil(world, clock, () => Visit(world, lucia) is not null, 6 * 3_600_000L);
+        Assert.NotNull(Visit(world, lucia)); // depois de comer, vai
+        Assert.False(HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), "saiu antes de comer");
     }
 
     [Fact]
