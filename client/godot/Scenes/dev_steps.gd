@@ -883,6 +883,8 @@ static func run(app: Node, steps: Array) -> void:
 				await app.player_hud.act(arg)
 			"creator": # AD-197q: abre o criador de personagem (cidades e primeira amostra do motor)
 				await app.open_creator()
+			"lineup": # #454: `lineup:world|preview` mulher e homem de 8, 25, 45 e 70 anos lado a lado, pelo MESMO corpo do mundo (só captura)
+				await _lineup(app, arg)
 			"creatorset": # AD-197t: `creatorset:name=Ana,age=29,role=child,family=0,money=90,height=1.65,look.skinTone=30,outfit=3` preenche o criador
 				await _creator_set(app, arg)
 			"creatorstep": # #222: `creatorstep:N` vai à etapa N do criador (1 Origem … 5 Revisar), com a prévia do motor
@@ -1769,6 +1771,89 @@ static func camera_report(app: Node) -> String:
 		near_ids = app.world_view.npcs.cell_members.get(Grid.to_cell(own.position), [])
 	around.append("jogador=%s ativo=%s escondidos=%s mesma_celula=%s marcado=%s" % [app.player_hud.npc_id, app.player_hud.is_active, app._eye_hidden.keys(), near_ids, app._marked])
 	return "camdump: mode=%s following=%s body=%s cam=%s arm=%s lift=%s shoulder=%s caixas=%s" % [rig.mode, rig.following != null, body, cam, snappedf(rig.arm, 0.01), snappedf(rig.lift, 0.01), snappedf(rig.shoulder, 0.01), around]
+
+
+## #454: a pessoa como o motor a entrega ao criador (sexo, idade, fase pela regra padrão do cenário, altura e genes), para a fileira.
+static func lineup_people() -> Array:
+	var people: Array = []
+	for row in [["Female", 8, 1.27], ["Male", 8, 1.29], ["Female", 25, 1.64], ["Male", 25, 1.76], ["Female", 45, 1.63], ["Male", 45, 1.75],
+			["Female", 70, 1.58], ["Male", 70, 1.70]]:
+		var age: int = row[1]
+		people.append({"sex": row[0], "ageYears": age, "lifeStage": "Child" if age <= 14 else ("Adult" if age <= 64 else "Elder"),
+			"professionId": 1, "profession": "Lavrador", "look": {"skinTone": 35, "hairTone": 85, "hairCurl": 20, "build": 50, "eyeTone": 30,
+			"faceShape": 50, "outfit": 2 + people.size() % 2, "heightM": row[2]}}) # trajes sem chapéu: o cabelo aparece
+	return people
+
+
+static func _lineup(app: Node, where: String) -> void:
+	var CharacterPreview = preload("res://Scenes/character_preview.gd")
+	var people := lineup_people()
+	var actors: Array = []
+	if where == "preview":
+		var layer := CanvasLayer.new()
+		layer.layer = 50
+		var grid := GridContainer.new()
+		grid.columns = 4
+		var back := ColorRect.new()
+		back.color = Color(0.12, 0.13, 0.16)
+		back.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(back)
+		layer.add_child(grid)
+		app.add_child(layer)
+		for person in people:
+			var preview = CharacterPreview.new()
+			preview.spin = false
+			grid.add_child(preview)
+			preview.show_character(person) # a prévia anima o próprio boneco
+	else:
+		var NpcActor = preload("res://Scenes/npc_actor.gd")
+		var center: Vector3 = Grid.to_world(_open_cell(app))
+		var row := Node3D.new()
+		row.name = "Lineup"
+		app.world_view.add_child(row)
+		var cam: Vector3 = app.rig.camera.global_position
+		var facing := Vector3(cam.x - center.x, 0, cam.z - center.z).normalized()
+		var side := Vector3.UP.cross(facing).normalized()
+		for i in people.size():
+			var person: Dictionary = people[i]
+			var look: Dictionary = person.look
+			var actor = NpcActor.new()
+			row.add_child(actor)
+			actor.setup(9000 + i, Vector2i.ZERO, -1, null, {"skin_tone": look.skinTone, "hair_tone": look.hairTone, "hair_curl": look.hairCurl,
+				"build": look.build, "eye_tone": look.eyeTone, "face_shape": look.faceShape, "outfit": look.outfit})
+			actor.full_rig = true
+			actor.apply_observable(CharacterPreview.body_of(person))
+			actor.position = center + side * Grid.units(0.75) * (float(i) - 3.5)
+			actor.rotation.y = atan2(facing.x, facing.z)
+			actors.append(actor)
+		app.rig.focus(center)
+		app.rig.set_zoom(4.6)
+		app.get_viewport().warp_mouse(Vector2(4, 4)) # nenhuma dica sobre a fileira
+	app.get_tree().process_frame.connect(func():
+		for actor in actors:
+			if is_instance_valid(actor):
+				actor.animate(app.get_process_delta_time()))
+	await app.get_tree().create_timer(0.8).timeout
+
+
+## #454: a célula de rua mais longe de prédio (a fileira não fica atrás de um telhado).
+static func _open_cell(app: Node) -> Vector2i:
+	var covered: Array = []
+	for building in app.store.buildings.values():
+		for entry in building.footprint:
+			covered.append(building.cell + entry.cell)
+	var best := Vector2i.ZERO
+	var best_gap := -1
+	var cells: Array = app.store.roads.keys()
+	cells.sort()
+	for cell in cells:
+		var gap := 99
+		for other in covered:
+			gap = mini(gap, maxi(absi(other.x - cell.x), absi(other.y - cell.y)))
+		if gap > best_gap:
+			best_gap = gap
+			best = cell
+	return best
 
 
 static func _street_npc(app: Node) -> int:

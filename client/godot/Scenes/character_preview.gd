@@ -12,6 +12,7 @@ var last_height_m := 0.0
 var last_body: Dictionary = {} ## o observável entregue ao corpo (sexo, idade, fase, altura)
 var _viewport: SubViewport
 const SPIN_RAD_S := 0.5 ## giro lento do boneco; só gira visível e com alguém desenhado (o criador fechado não custa nada)
+var spin := true ## #454: a fileira de captura para o giro (o boneco de frente); o criador sempre gira
 
 
 func _init() -> void:
@@ -78,7 +79,8 @@ static func body_of(character: Dictionary) -> Dictionary:
 
 func _process(delta: float) -> void:
 	if actor != null and is_visible_in_tree():
-		actor.rotation.y = wrapf(actor.rotation.y + delta * SPIN_RAD_S, -PI, PI)
+		if spin:
+			actor.rotation.y = wrapf(actor.rotation.y + delta * SPIN_RAD_S, -PI, PI)
 		actor.animate(delta) # respira e pisca o corpo parado (mesma pose de espera do mundo)
 
 
