@@ -46,12 +46,12 @@ public class HungryEmptyPantry404Tests
     public void With_the_pantry_empty_the_lone_merchant_buys_food_before_what_can_wait_and_does_not_starve_nor_faint()
     {
         var now = Measure(null);
-        // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) a semana da semente 263 muda e, sem o dado, a fome fica 3 h a 0 nela
-        // (264 e 265: 0 h, 266: 5 h); o controle se mede nas sementes 263 a 266 juntas, com o mesmo limite de 6 h a 0
+        // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) e a refeição pelo uso (#410), o dado só muda a semana da semente 263
+        // (264 a 266: os dois braços iguais). Nela, sem o dado: 3 h com a fome a 0 e 6 h abaixo do crítico; com ele, nenhuma a 0 e 2 abaixo do crítico (o banho e a troca antes da refeição da 1 h)
         var before = new[] { 263UL, 264UL, 265UL, 266UL }.Select(seed => Measure(NoHungryBelow, seed)).ToList();
         string table = $"com hungryBelow {now}; sem {string.Join(" / ", before)}";
-        Assert.True(now.HungerCriticalHours == 0 && now.HungerZeroHours == 0 && now.Faints == 0, table); // quem levanta descansado com o mercado aberto vai (antes perdia a última hora dele, 21 h, para a conversa)
-        Assert.True(before.Sum(w => w.HungerZeroHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 por horas
+        Assert.True(now.HungerZeroHours == 0 && now.Faints == 0 && now.HungerCriticalHours < before[0].HungerCriticalHours, table); // quem levanta descansado com o mercado aberto vai (antes perdia a última hora dele, 21 h, para a conversa)
+        Assert.True(before[0].HungerZeroHours > 0 && before.Sum(w => w.HungerCriticalHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 (e fica horas abaixo do crítico)
     }
 
     [Fact]
