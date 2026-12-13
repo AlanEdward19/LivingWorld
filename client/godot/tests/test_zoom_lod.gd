@@ -59,12 +59,11 @@ func test_city_ground_is_the_map_terrain_outside_engine_streets_and_lots() -> vo
 	var view := WorldView.new()
 	view.bind(store, ActionLabels.new())
 	view.terrain.rebuild(store)
-	var index := 0
-	for cell in store.terrain:
-		var shade := 0.94 + float((cell.x * 7 + cell.y * 13) % 5) * 0.03
-		check(view.terrain._base[index][0].is_equal_approx(WorldView.TERRAIN_COLORS[0] * shade),
+	var grass: Color = preload("res://Scenes/render/palette.gd").earthy(WorldView.TERRAIN_COLORS[0])
+	for cell in store.terrain: # #450: a cor está nos cantos (média das células em volta), sem sombreado por célula
+		var corner: Color = view.terrain.corner_color(cell)
+		check(Color(corner.r, corner.g, corner.b).is_equal_approx(Color(grass.r, grass.g, grass.b)),
 			"dentro da cidade o chão tem a cor do terreno do mapa em %s" % cell)
-		index += 1
 	view.ground.rebuild()
 	eq(view.ground.road_pieces, 0, "sem camada Roads: nenhuma rua")
 	eq(view.ground.lot_pieces, 0, "prédio sem lote: nenhum quintal")
