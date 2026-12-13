@@ -1,10 +1,12 @@
 extends Node3D
-## Terreno (MultiMesh com cor por célula), rios e a vegetação (Scenery). Rua e lote não são terreno: o chão da cidade que
+## Terreno (#450: superfície contínua, `terrain_surface.gd`), água (#451: `water_renderer.gd`) e a vegetação (Scenery). Rua e lote não são terreno: o chão da cidade que
 ## o motor expõe (camada `Roads`, `lot` do prédio) é desenhado por cima, em `ground_renderer.gd` (AD-177).
 
 const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
+const Surface := preload("res://Scenes/render/terrain_surface.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
 
 const TERRAIN_COLORS: Array[Color] = [
 	Color("6aa84f"), Color("c9b777"), Color("7a8a5a"), Color("8a8f98"), Color("4a7fa8"), Color("a67c52"),
@@ -13,8 +15,11 @@ const TERRAIN_COLORS: Array[Color] = [
 var store
 var terrain_root: Node3D
 var scenery
-var _multi: MultiMesh
-var _base: Array = [] ## [cor, água] por instância: a estação recolore sem refazer a malha
+var ground_mesh: MeshInstance3D ## #450: uma malha só para o chão inteiro (um draw call)
+var ground_material: ShaderMaterial ## a estação muda só os uniformes daqui: a malha fica
+var water ## #451: a água contínua (`water_renderer.gd`)
+var _surface: Dictionary = {} ## o que `Surface.build` devolveu (cores de base por canto; testável)
+var tint: Array = [Vector3.ONE, Vector3.ZERO] ## testável: a estação de agora como [escala, deslocamento] da cor
 var _season_key := "-"
 
 
@@ -41,35 +46,19 @@ func rebuild(p_store) -> void:
 	terrain_root = Node3D.new()
 	terrain_root.name = "Terrain"
 	add_child(terrain_root)
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(Grid.CELL, 0.3, Grid.CELL)
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	multi.mesh = mesh
-	multi.instance_count = store.terrain.size()
-	var index := 0
-	_base.clear()
-	_multi = multi
 	_season_key = "-"
-	for cell in store.terrain:
-		var id: int = store.terrain[cell]
-		var bed_drop := -0.13 if store.rivers.has(cell) else 0.0
-		multi.set_instance_transform(index, Transform3D(Basis(), Grid.to_world(cell, -0.15 + bed_drop)))
-		var shade := 0.94 + float((cell.x * 7 + cell.y * 13) % 5) * 0.03
-		var color: Color = TERRAIN_COLORS[(id - 1) % TERRAIN_COLORS.size()] * shade
-		if store.rivers.has(cell):
-			color = Color("6d7f5a") * shade # leito sob a água
-		_base.append([color, store.rivers.has(cell)])
-		multi.set_instance_color(index, color)
-		index += 1
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = multi
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.95
-	instance.material_override = material
-	terrain_root.add_child(instance)
+	var data := Surface.build(store.terrain, store.rivers, TERRAIN_COLORS)
+	_surface = data
+	ground_material = Surface.material()
+	ground_mesh = MeshInstance3D.new()
+	ground_mesh.name = "Ground"
+	ground_mesh.mesh = Surface.mesh_of(data)
+	ground_mesh.material_override = ground_material
+	terrain_root.add_child(ground_mesh)
+	water = Water.new()
+	water.name = "WaterRenderer"
+	terrain_root.add_child(water)
+	water.rebuild(store.rivers)
 	var picker := StaticBody3D.new()
 	picker.set_meta("ground", true)
 	var shape := CollisionShape3D.new()
@@ -118,14 +107,34 @@ static func season_signature(climate: Dictionary) -> String:
 		float(leaves.get("turning", -1.0)), String(leaves.get("phase", ""))]
 
 
-## Paleta da estação e do chão do tempo (neve, lama, congelado, geada) no terreno e nas copas: só recolore as instâncias
-## quando a estação, a cobertura de neve, a seca ou o chão mudam (a temperatura da hora não recolore nada).
+## Paleta da estação e do chão do tempo (neve, lama, congelado, geada) no terreno, na água e nas copas: só troca os uniformes
+## (o chão não refaz malha) quando a estação, a cobertura de neve, a seca ou o chão mudam (a temperatura da hora não recolore nada).
 func apply_season(climate: Dictionary) -> void:
 	var signature := season_signature(climate)
-	if signature == _season_key or _multi == null:
+	if signature == _season_key or ground_material == null:
 		return
 	_season_key = signature
-	for i in _base.size():
-		_multi.set_instance_color(i, Season.ground(_base[i][0], climate, false, _base[i][1]))
+	tint = Surface.season_tint(climate)
+	ground_material.set_shader_parameter("tint_scale", tint[0])
+	ground_material.set_shader_parameter("tint_offset", tint[1])
+	if water != null:
+		water.apply_climate(climate)
 	if scenery != null:
 		scenery.apply_season(climate)
+
+
+## A cor de base (sem estação nem ruído) no canto de célula `corner` (testável); transparente fora do terreno.
+func corner_color(corner: Vector2i) -> Color:
+	if _surface.is_empty():
+		return Color(0, 0, 0, 0)
+	var lo: Vector2i = _surface.lo
+	var x := corner.x - lo.x
+	var y := corner.y - lo.y
+	if x < 0 or y < 0 or x >= int(_surface.nx) or y >= int(_surface.ny):
+		return Color(0, 0, 0, 0)
+	return _surface.colors[y * int(_surface.nx) + x]
+
+
+## A cor que o chão mostra no canto (estação de agora aplicada; testável).
+func shown_color(corner: Vector2i) -> Color:
+	return Surface.shown(corner_color(corner), tint)

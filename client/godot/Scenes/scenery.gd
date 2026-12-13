@@ -1,5 +1,5 @@
 extends Node3D
-## Cenário decorativo do mundo: árvores, pedras e água animada. Determinístico por célula (mesma
+## Cenário decorativo do mundo: árvores e pedras (a água é do `render/water_renderer.gd`, #451). Determinístico por célula (mesma
 ## célula, mesma árvore); nada aqui é dado do servidor, só apresentação sobre o terreno servido.
 
 const Grid := preload("res://Scenes/grid.gd")
@@ -21,26 +21,6 @@ var clear_zones: Array = [] ## #258: onde o motor diz que não há árvore (quin
 var _hidden: Dictionary = {} ## índice da árvore -> true: a árvore que a regra do cliente poria mas o motor não aceita (em zona limpa)
 var trees_state: Array = [] ## #243: o que o motor diz das árvores tocadas ({x, y, left, capacity, stage}), reaplicado quando o terreno se refaz
 
-const WATER_SHADER := """
-shader_type spatial;
-render_mode cull_disabled;
-uniform vec4 shallow : source_color = vec4(0.30, 0.58, 0.78, 0.82);
-uniform vec4 deep : source_color = vec4(0.16, 0.38, 0.62, 0.9);
-varying vec3 wpos;
-void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-void fragment() {
-	float wave = sin(wpos.x * 1.7 + wpos.z * 0.9 + TIME * 1.3) * 0.5 + sin(wpos.z * 2.1 - wpos.x * 0.6 - TIME * 1.1) * 0.5;
-	float mixv = 0.5 + 0.5 * wave;
-	vec4 c = mix(deep, shallow, mixv);
-	ALBEDO = c.rgb + vec3(0.06) * pow(mixv, 4.0);
-	ALPHA = c.a;
-	ROUGHNESS = 0.15;
-	SPECULAR = 0.8;
-}
-"""
-
 
 static func cell_hash(cell: Vector2i, salt: int = 0) -> float:
 	var h: int = (cell.x * 73856093) ^ (cell.y * 19349663) ^ (salt * 83492791)
@@ -58,11 +38,9 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 	_stage_of = {}
 	_hidden = {}
 	var rocks: Array = []
-	var water: Array = []
 	for cell in terrain:
 		if rivers.has(cell):
-			water.append(cell)
-			continue
+			continue # a água é do `water_renderer.gd` (#451)
 		var inside_city := false
 		for rect in cities:
 			if (rect as Rect2i).grow(1).has_point(cell):
@@ -90,7 +68,6 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 	_multi("Crowns", _cone(0.34, 0.9), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
 	crown_scale = 1.0 # a malha nova nasce cheia
 	_multi("Rocks", _rock(), Color("8d9199"), rocks, [], 0.0)
-	_water(water)
 	apply_clear(clear_zones) # #258: e a que o motor não aceita (zona limpa) segue escondida
 	apply_trees(trees_state) # #243: o terreno refeito volta a mostrar as árvores cortadas
 
@@ -275,24 +252,3 @@ func _multi(node_name: String, mesh: Mesh, color: Color, transforms: Array, colo
 	instance.material_override = material
 	add_child(instance)
 
-
-func _water(cells: Array) -> void:
-	if cells.is_empty():
-		return
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	var quad := PlaneMesh.new()
-	quad.size = Vector2(Grid.CELL, Grid.CELL)
-	multi.mesh = quad
-	multi.instance_count = cells.size()
-	for i in cells.size():
-		multi.set_instance_transform(i, Transform3D(Basis(), Grid.to_world(cells[i], -0.07)))
-	var instance := MultiMeshInstance3D.new()
-	instance.name = "Water"
-	instance.multimesh = multi
-	var shader := Shader.new()
-	shader.code = WATER_SHADER
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	instance.material_override = material
-	add_child(instance)
