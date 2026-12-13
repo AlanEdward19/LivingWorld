@@ -20,7 +20,7 @@ const TIPS: Array[Dictionary] = [
 const PLAYER_SHORTCUTS: Array[Array] = [
 	["Andar e olhar", "W A S D · mexer o mouse (Shift corre, Espaço pula)"],
 	["Interagir com o que está na mira", "E (segure E para a roda de ações)"],
-	["Velocidade do tempo (só sozinho no mundo)", "0 pausa · 1 normal · 2 · 3"],
+	["Velocidade do tempo (só sozinho no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
 	["Paredes: cortadas, inteiras ou baixas", "V"],
 	["Câmera: 1ª ou 3ª pessoa, zoom", "C · + e −"],
 	["Menu", "Esc"],
@@ -49,6 +49,9 @@ var _actions_button: Button
 var _showing_actions := false
 var _guide_button: Button
 var _title_label: Label
+var speed_cell: Label ## #436: a linha das velocidades da ajuda: vem de `speeds` do tempo do jogador, nunca fixa
+const PlayerFrame := preload("res://Scenes/player_frame.gd")
+const SPEED_ROW := 2 ## a linha "Velocidade do tempo" em PLAYER_SHORTCUTS
 const SHORTCUTS: Array[Array] = [
 	["Andar pelo mundo", "botão direito e arrastar · W A S D ou setas"],
 	["Aproximar e afastar", "rodinha do mouse · + e −"],
@@ -183,6 +186,7 @@ func _build_help() -> Control:
 	_title_label = Kit.title("Ajuda e atalhos", 30, box, Kit.GOLD)
 	spectator_grid = _shortcut_grid(box, SHORTCUTS)
 	player_grid = _shortcut_grid(box, PLAYER_SHORTCUTS)
+	speed_cell = player_grid.get_child(SPEED_ROW * 2 + 1)
 	actions_grid = _shortcut_grid(box, PLAYER_ACTIONS)
 	actions_grid.visible = false
 	var row := Kit.row(box)
@@ -222,6 +226,7 @@ func open_help() -> void:
 	help.visible = true
 	var playing: bool = app != null and bool(app.get("player_mode"))
 	_showing_actions = false
+	refresh_speeds()
 	_show_player_page()
 	spectator_grid.visible = not playing
 	_actions_button.visible = playing
@@ -231,6 +236,13 @@ func open_help() -> void:
 	var first := Kit.first_focusable(help)
 	if first != null:
 		first.grab_focus()
+
+
+## #436: as velocidades da ajuda são as do motor (`speeds` do tempo do jogador, o mesmo dado dos botões do canto).
+func refresh_speeds() -> void:
+	var hud = app.get("player_hud") if app != null else null
+	var view: Dictionary = hud.time_view if hud != null and hud.get("time_view") is Dictionary else {}
+	speed_cell.text = PlayerFrame.speed_keys_text(view)
 
 
 ## #238: alterna entre os atalhos e a lista "O que dá para fazer" (só no modo jogador).

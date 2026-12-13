@@ -98,7 +98,11 @@ public static class DefaultPeriodSeeder
                 stored.Remove("RoutineSlots");
                 stored["Rhythm"] = RhythmOf();
             }
-            if (!oldScale && !oldRoutine && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #225: o preset gravado sem o nome dos locais de trabalho ganha "Lavoura" e "Ferraria" (versão nova)
+            bool unnamedPlaces = stored["Descriptors"] is JsonObject known && !known.ContainsKey("LocationType");
+            if (unnamedPlaces)
+                ((JsonObject)stored["Descriptors"]!)["LocationType"] = LocationTypesOf();
+            if (!oldScale && !oldRoutine && !unnamedPlaces && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -153,7 +157,14 @@ public static class DefaultPeriodSeeder
             new JsonObject { ["Id"] = 1, ["Name"] = "Comida" },
             new JsonObject { ["Id"] = 2, ["Name"] = "Água" },
             new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" }),
+        // #225: o nome de cada tipo de local de trabalho (o motor decide só pelo id): 1 é a lavoura (CropSystem.DefaultFarmLocationTypeId,
+        // a do lavrador), 2 é a forja do artesão, que faz e vende ferramentas. Antes o assistente e as fichas diziam "tipo 1/2".
+        ["LocationType"] = LocationTypesOf(),
     };
+
+    private static JsonArray LocationTypesOf() => new(
+        new JsonObject { ["Id"] = LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId, ["Name"] = "Lavoura" },
+        new JsonObject { ["Id"] = 2, ["Name"] = "Ferraria" });
 
     /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
     /// nunca tiveram trabalho para o adulto sem ofício).</summary>

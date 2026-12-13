@@ -227,8 +227,12 @@ func start_local_server() -> void:
 	offline.show_failed()
 
 
+var _open_world_id := "" ## #225: o mundo aberto no servidor (visto na lista ou aberto em Meus mundos); entrar nele o marca como jogado
+
+
 ## {name, year, population, period} do mundo aberto no servidor (o da lista com `isCurrent`, AD-175); vazio se não há
-## mundo para continuar. O mundo inicial que a API cria sozinha (`origin` "automatic") só conta se o jogador já jogou.
+## mundo para continuar. #225: só um mundo do jogador vira Continuar: um que ele criou (`origin` "player", com nome) ou um em que já
+## entrou (`played_worlds`). O mundo inicial que a API cria sozinha não aparece no primeiro lançamento nem depois de jogar outro.
 func continue_info(_status_body: Dictionary = {}) -> Dictionary:
 	var list: Dictionary = await api.saved_worlds()
 	if not list.ok or not (list.body is Array) or list.body.is_empty():
@@ -239,12 +243,20 @@ func continue_info(_status_body: Dictionary = {}) -> Dictionary:
 			open = world
 	if open.is_empty():
 		return {}
-	# #433: nem o mundo que a API criou sozinha, nem um sem nome que o jogador nunca criou, viram "Continuar" na 1ª vez.
-	var unnamed := String(open.get("name", "")).strip_edges() == ""
-	if (String(open.get("origin", "")) == "automatic" or unnamed) and not settings.has_played:
+	_open_world_id = String(open.get("worldId", ""))
+	if not is_players_world(open, settings):
 		return {}
 	return {"name": SavedWorldsMenu.display_name(open), "year": int(open.get("year", 0)),
 		"population": int(open.get("population", 0)), "period": String(open.get("periodName", ""))}
+
+
+## #225 (e #433): o mundo é do jogador se ele o criou (origem "player" e com nome) ou se já entrou NELE. Ter jogado outro mundo
+## não basta: o mundo inicial que a API cria sozinha não vira Continuar (o dono via "Continuar" num mundo que nunca fez).
+static func is_players_world(world: Dictionary, prefs) -> bool:
+	var unnamed := String(world.get("name", "")).strip_edges() == ""
+	if String(world.get("origin", "")) == "player" and not unnamed:
+		return true
+	return String(world.get("worldId", "")) in prefs.played_worlds
 
 
 func show_title() -> void:
@@ -277,7 +289,9 @@ func show_saved_worlds() -> void:
 	saved_worlds_screen.api = api
 	saved_worlds_screen.start_running = can_run_clock
 	saved_worlds_screen.back.connect(show_title)
-	saved_worlds_screen.loaded.connect(_enter_world)
+	saved_worlds_screen.loaded.connect(func():
+		_open_world_id = saved_worlds_screen.loaded_id
+		_enter_world())
 	add_child(saved_worlds_screen)
 	_switch(saved_worlds_screen)
 	await saved_worlds_screen.refresh_worlds()
@@ -305,6 +319,8 @@ func _on_continue() -> void:
 func _enter_world() -> void:
 	_show_loading("Entrando no mundo", 2)
 	settings.has_played = true
+	if _open_world_id != "" and not (_open_world_id in settings.played_worlds):
+		settings.played_worlds.append(_open_world_id)
 	settings.save()
 	world_ready.emit()
 

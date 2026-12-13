@@ -66,6 +66,7 @@ var reroll_button: Button
 var figure
 var summary: Label
 var _hint: Label
+var name_warning: Label ## #225: o nome soa do outro sexo (só aviso; não impede criar)
 var _message: Label ## o aviso do rodapé
 var _banners: Array[Label] = [] ## o erro do motor na página da etapa que o causou
 var _pages: Array[Control] = []
@@ -170,10 +171,17 @@ func _build_side() -> Control:
 	summary.add_theme_font_size_override("font_size", 15)
 	box.add_child(summary)
 	reroll_button = Button.new()
-	reroll_button.text = "Sortear de novo o que ficou em branco"
-	reroll_button.tooltip_text = "O motor sorteia outra vez o que você deixou em branco"
+	reroll_button.text = "🎲 Outra pessoa com as mesmas escolhas"
+	reroll_button.tooltip_text = "O motor sorteia de novo só o que você deixou em branco (nome, idade, aparência…); o que você escolheu fica"
 	reroll_button.pressed.connect(func(): reroll())
 	box.add_child(reroll_button)
+	var reroll_note := Label.new() # #225: o que o botão faz, sem precisar passar o mouse
+	reroll_note.text = "Troca só o que você deixou em branco. O que você escolheu fica igual."
+	reroll_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reroll_note.custom_minimum_size = Vector2(300, 0)
+	reroll_note.add_theme_font_size_override("font_size", 13)
+	reroll_note.modulate = Color(1, 1, 1, 0.65)
+	box.add_child(reroll_note)
 	return panel
 
 
@@ -288,6 +296,11 @@ func _build_identity(box: VBoxContainer) -> void:
 	name_edit.text_changed.connect(func(_t: String): _changed())
 	name_row.add_child(name_edit)
 	sex_select = _select(box, "Sexo", SEXES.map(func(p): return p[1]))
+	name_warning = Label.new()
+	name_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_warning.add_theme_color_override("font_color", Color("ffcf4a"))
+	name_warning.visible = false
+	box.add_child(name_warning)
 	_opt(box, "age", "Idade", 18, 90, 30, 1.0)
 	_age_range = Label.new()
 	_age_range.modulate = Color(1, 1, 1, 0.7)
@@ -479,8 +492,8 @@ func _refresh_row(key: String) -> void:
 	field.label.modulate = Color(1, 1, 1, 1.0 if on else 0.7)
 	var ramp = _ramp_of(key)
 	if field.swatch != null and ramp != null:
+		# #225: a cor cheia sempre, a mesma do boneco (antes, apagada sobre o fundo escuro, "muito clara" virava um cinza-marrom)
 		field.swatch.color = NpcActor.ramp_color(ramp, int(field.input.value))
-		field.swatch.modulate = Color(1, 1, 1, 1.0 if on else 0.55)
 
 
 ## Marca o campo e dá o valor (a tela do jogador e os testes).
@@ -938,7 +951,25 @@ func _set_state(character: Dictionary) -> void:
 		figure.show_character(character)
 		summary.text = describe(character)
 		_sync_unchosen(character)
+	name_warning.text = name_sex_warning(character, name_edit.text.strip_edges() != "", sex_select.selected > 0)
+	name_warning.visible = name_warning.text != ""
 	_show_step()
+
+
+## #225: o aviso (sem bloquear) quando o nome próprio soa do outro sexo, pelo que o motor diz do nome (`nameReads`: a terminação
+## da cultura da cidade ou, sem veredito dela, a de alguma cultura do mundo). Só fala do nome que o jogador escreveu.
+static func name_sex_warning(c: Dictionary, typed_name: bool, chose_sex: bool) -> String:
+	var reads: Dictionary = c.get("nameReads", {}) if c.get("nameReads") is Dictionary else {}
+	var heard := String(reads.get("sex", ""))
+	if not typed_name or heard == "" or heard == String(c.get("sex", "")):
+		return ""
+	var given := String(c.get("name", "")).get_slice(" ", 0)
+	var where := "nesta cidade" if bool(reads.get("ownCulture", false)) else "neste mundo"
+	var heard_word := "mulher" if heard == "Female" else "homem"
+	var sex_word := "Mulher" if String(c.get("sex", "")) == "Female" else "Homem"
+	var tail := "Pode manter assim: é só um aviso." if chose_sex else "O motor sorteou %s; escolha o sexo se quiser outro." % sex_word
+	return "Aviso: “%s” soa como nome de %s %s (termina em -%s), e a pessoa é %s. %s" % [
+		given, heard_word, where, String(reads.get("ending", "")), sex_word, tail]
 
 
 ## As barras que o jogador deixou em branco mostram o que o motor sorteou (nunca o contrário).

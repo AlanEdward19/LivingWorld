@@ -286,7 +286,21 @@ func set_speed(speed: int) -> void:
 		warning.emit("Só quem joga sozinho muda a velocidade do tempo.")
 	else:
 		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
-		warning.emit(BodyBusy.human_error(error) if error != "" else "O motor recusou a velocidade (erro %d)." % response.status)
+		warning.emit(speed_refusal(error, response.status, time_view))
+
+
+## #436: a recusa da velocidade em frase de jogador. A validação do motor ("speed: 0 ou um de 1, 3, 10…") não vai crua para o aviso:
+## vira o que dá para escolher, com as velocidades que o motor declara (`speeds`).
+static func speed_refusal(error: String, status: int, view: Dictionary) -> String:
+	var raw := error.strip_edges().to_lower()
+	if raw.begins_with("speed:") or raw.begins_with("bad_request: speed") or (error == "" and status == 400):
+		var options: Array[String] = ["pausa"]
+		for value in PlayerFrame.speeds_of(view):
+			options.append(PlayerFrame.speed_text(int(value)))
+		return "Essa velocidade não existe neste mundo. Dá para escolher: %s." % ", ".join(options)
+	if error != "":
+		return BodyBusy.human_error(error)
+	return "Não deu para mudar a velocidade agora. Tente de novo em instantes."
 
 
 static func speed_note(speed: int) -> String:
@@ -848,6 +862,22 @@ func toggle_career() -> void:
 
 
 ## J: abre ou fecha "Metas e diário", lido do motor na hora ao abrir.
+## #436: Esc fecha o painel do jogador que está aberto (metas J, carreira O, mochila I) antes de abrir a pausa; true se fechou algum.
+func close_top_panel() -> bool:
+	if frame == null:
+		return false
+	if frame.goals_open():
+		toggle_goals()
+		return true
+	if frame.career_open():
+		toggle_career()
+		return true
+	if frame.inventory_open():
+		toggle_inventory()
+		return true
+	return false
+
+
 func toggle_goals() -> void:
 	if frame == null:
 		return

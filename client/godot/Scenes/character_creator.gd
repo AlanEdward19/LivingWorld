@@ -2,7 +2,7 @@ extends Control
 ## Criar a pessoa e entrar no mundo (#222): uma janela grande no centro da tela, em etapas (`character_designer.gd`). O motor diz de
 ## onde dá para sair (`/players/origins`). Dois modos:
 ## - "Montar" (AD-197t, o padrão): o criador de verdade: origem, identidade, aparência e atributos; o motor valida e devolve a pessoa.
-## - "Sortear alguém da cidade" (AD-197q, atalho discreto): candidatos do agregado (`/players/{id}/candidates`), escolhido um, o motor o
+## - "Ser alguém que já mora na cidade" (AD-197q, atalho discreto; antes "Sortear alguém da cidade"): candidatos do agregado (`/players/{id}/candidates`), escolhido um, o motor o
 ##   materializa e encarna (`/players/{id}/create`). Aqui não se monta nada: se estreita o filtro, se pede outra amostra e se entra.
 
 signal closed()
@@ -15,6 +15,7 @@ const SEXES := [["", "Qualquer sexo"], ["Female", "Mulher"], ["Male", "Homem"]]
 const TRAITS := {"extroversion": "expansividade", "agreeableness": "amabilidade", "conscientiousness": "cuidado", "emotionalStability": "serenidade",
 	"openness": "curiosidade", "ambition": "ambição", "loyalty": "lealdade", "altruism": "generosidade", "impulsivity": "impulsividade",
 	"riskAversion": "cautela"}
+const SAMPLE_LABEL := "Ser alguém que já mora na cidade" ## #225: o que o botão faz (antes "Sortear alguém da cidade", confundido com o 🎲 da ficha)
 const WIDTH := 1180.0
 const HEIGHT := 760.0
 
@@ -81,8 +82,8 @@ func _init() -> void:
 	title.add_theme_font_size_override("font_size", 28)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	sample_button = MenuKit.button("Sortear alguém da cidade", header, func(): set_mode("design" if mode == "sample" else "sample"))
-	sample_button.tooltip_text = "Atalho: o motor tira alguém da população da cidade (ninguém é criado do nada)"
+	sample_button = MenuKit.button(SAMPLE_LABEL, header, func(): set_mode("design" if mode == "sample" else "sample"))
+	sample_button.tooltip_text = "Em vez de montar uma pessoa nova, escolher uma das pessoas que já vivem na cidade (ninguém é criado do nada)"
 	sample_button.flat = true
 	var close_button := MenuKit.button("Fechar (Esc)", header, func(): close())
 	close_button.custom_minimum_size.x = 140
@@ -161,7 +162,7 @@ func set_mode(next: String) -> void:
 func _apply_mode() -> void:
 	designer.visible = mode == "design"
 	_sample_box.visible = mode == "sample"
-	sample_button.text = "Sortear alguém da cidade" if mode == "design" else "Voltar a montar a minha pessoa"
+	sample_button.text = SAMPLE_LABEL if mode == "design" else "Voltar a montar a minha pessoa"
 	var home: Control = designer.city_slot if mode == "design" else _sample_box # a escolha da cidade mora na etapa 1 ou nos filtros
 	if _city_row.get_parent() != home:
 		_city_row.reparent(home, false)

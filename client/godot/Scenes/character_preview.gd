@@ -9,6 +9,7 @@ const ADULT_HEIGHT_M := 1.70
 var actor: Node3D
 var last_look: Dictionary = {} ## o que foi entregue ao ator (para os testes e a captura)
 var last_height_m := 0.0
+var last_body: Dictionary = {} ## o observável entregue ao corpo (sexo, idade, fase, altura)
 var _viewport: SubViewport
 const SPIN_RAD_S := 0.5 ## giro lento do boneco; só gira visível e com alguém desenhado (o criador fechado não custa nada)
 
@@ -59,10 +60,20 @@ func show_character(character: Dictionary) -> void:
 	actor = NpcActor.new()
 	actor.setup(0, Vector2i.ZERO, -1, ActionLabels.new(), last_look)
 	actor.position = Vector3.ZERO
-	actor.scale = Vector3.ONE * clampf(last_height_m / ADULT_HEIGHT_M, 0.7, 1.25)
 	_viewport.add_child(actor)
 	actor.full_rig = true # #230: o MESMO corpo articulado do mundo (rig, rosto e roupa em camadas), sempre de perto
+	last_body = body_of(character)
+	actor.apply_observable(last_body) # #225: sexo, fase da vida e altura como no mundo (antes "Mulher, 65 anos" saía rapaz)
 	set_process(true)
+
+
+## #225: o que o corpo do mundo lê do observável (`npc_look.gd` spec_of), tirado da pessoa que o motor validou: o sexo, a idade e a
+## fase da vida pela regra do mundo (`lifeStage`), a altura e o ofício. O cabelo, a barba e o tronco saem daí como em qualquer NPC.
+static func body_of(character: Dictionary) -> Dictionary:
+	var look: Dictionary = character.get("look", {}) if character.get("look") is Dictionary else {}
+	return {"sex": String(character.get("sex", "")), "age": int(character.get("ageYears", 30)),
+		"stage": String(character.get("lifeStage", "")), "height_cm": roundi(float(look.get("heightM", 0.0)) * 100.0),
+		"profession_id": int(character.get("professionId", -1)), "profession_name": String(character.get("profession", ""))}
 
 
 func _process(delta: float) -> void:
@@ -73,6 +84,7 @@ func _process(delta: float) -> void:
 
 func clear() -> void:
 	last_look = {}
+	last_body = {}
 	last_height_m = 0.0
 	if actor != null:
 		actor.queue_free()

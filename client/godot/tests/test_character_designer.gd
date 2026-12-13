@@ -43,7 +43,10 @@ func _character(spec: Dictionary, look: Dictionary = {}) -> Dictionary:
 		"eyeTone": 33, "faceShape": 61, "outfit": int(chosen.get("outfit", 2)), "heightM": float(chosen.get("heightM", 1.7)), "weightKg": 66.5}
 	made.merge(look, true)
 	var role: Dictionary = spec.get("role", {"kind": "newcomer"})
+	var given := String(spec.get("name", "Sorteada Dias")).get_slice(" ", 0).to_lower()
+	var reads := {"sex": "Female" if given.ends_with("a") else ("Male" if given.ends_with("o") else ""), "ending": given.right(1), "ownCulture": false}
 	return {"name": String(spec.get("name", "Sorteada Dias")), "sex": String(spec.get("sex", "Female")), "ageYears": int(spec.get("ageYears", 31)),
+		"lifeStage": "Elder" if int(spec.get("ageYears", 31)) > 64 else "Adult", "nameReads": reads,
 		"cityId": CITY, "cityName": "Alfa", "professionId": 1, "profession": "Lavrador", "cultureId": 1, "health": int(spec.get("health", 80)),
 		"money": int(spec.get("money", 60)), "personality": {"extroversion": 50, "agreeableness": 50, "conscientiousness": 50,
 			"emotionalStability": 50, "openness": 50, "ambition": 50, "loyalty": 50, "altruism": 50, "impulsivity": 50, "riskAversion": 50},
@@ -145,6 +148,77 @@ func test_the_preview_is_drawn_from_the_state_the_engine_returned_not_from_the_l
 	eq(designer.figure.last_height_m, 1.58)
 	check(designer.figure.actor != null and designer.figure.actor.look.has("eye_tone"), "o corpo do mundo recebe olhos e rosto do motor")
 	check("1.58 m" in designer.summary.text, designer.summary.text)
+	_free(creator)
+
+
+## #225: a prévia desenha o corpo pela pessoa que o motor devolveu: sexo, idade e fase da vida (a "Mulher, 65 anos" não sai rapaz).
+func test_the_preview_body_follows_the_sex_age_and_life_stage_the_engine_returned() -> void:
+	var creator = _creator(_transport())
+	await creator.open()
+	var designer = creator.designer
+	designer.sex_select.select(1)
+	designer.set_field("age", 65)
+	await designer.refresh()
+
+	var body: Dictionary = designer.figure.last_body
+	eq([body.sex, body.age, body.stage], ["Female", 65, "Elder"], "o que vai ao corpo é o que o motor disse")
+	eq(designer.figure.actor.spec.stage, "elder", "o corpo do mundo entra na fase de idosa")
+	eq(designer.figure.actor.spec.female, true, "e de mulher")
+	check(is_equal_approx(designer.figure.actor.scale.y, 1.0), "a altura do motor (1,70 m) vira a escala do mesmo jeito que no mundo")
+	designer.sex_select.select(2)
+	designer.set_field("age", 25)
+	await designer.refresh()
+	eq([designer.figure.actor.spec.stage, designer.figure.actor.spec.female], ["adult", false], "homem jovem: adulto, não idoso")
+	_free(creator)
+
+
+## #225: o tom da amostra ao lado da barra é a mesma cor cheia que pinta o boneco, marcado ou não.
+func test_the_skin_swatch_is_the_full_color_of_the_figure_even_when_the_engine_chose_it() -> void:
+	var creator = _creator(_transport())
+	await creator.open()
+	var designer = creator.designer
+	await designer.refresh()
+	var field: Dictionary = designer.fields["look.skinTone"]
+	eq(field.check.button_pressed, false, "deixada com o motor")
+	eq(field.swatch.modulate, Color.WHITE, "sem apagar a cor")
+	eq(field.swatch.color, designer.figure.actor._skin_color, "a cor da barra é a do boneco")
+	_free(creator)
+
+
+## #225: nome × sexo é só aviso: aparece quando o nome escrito soa do outro sexo, some quando bate, e criar continua liberado.
+func test_a_name_that_reads_as_the_other_sex_warns_without_blocking() -> void:
+	var creator = _creator(_transport())
+	await creator.open()
+	var designer = creator.designer
+	designer.name_edit.text = "Ana Torres"
+	designer.sex_select.select(2)
+	await designer.refresh()
+	check(designer.name_warning.visible and "“Ana” soa como nome de mulher" in designer.name_warning.text and "Homem" in designer.name_warning.text,
+		"avisa: " + designer.name_warning.text)
+	check("só um aviso" in designer.name_warning.text, "e diz que não impede")
+	eq(designer.state.is_empty(), false, "a prévia segue aceita (nada bloqueado)")
+	designer.sex_select.select(1)
+	await designer.refresh()
+	eq(designer.name_warning.visible, false, "nome e sexo batem: sem aviso")
+	designer.name_edit.text = ""
+	designer.sex_select.select(2)
+	await designer.refresh()
+	eq(designer.name_warning.visible, false, "nome sorteado pelo motor não leva aviso")
+	eq(designer.name_sex_warning({"name": "Ana", "sex": "Male", "nameReads": {"sex": "Female", "ending": "a", "ownCulture": true}}, true, false).contains("O motor sorteou Homem"),
+		true, "com o sexo em Sortear, o aviso diz que foi o motor e como trocar")
+	_free(creator)
+
+
+## #225: os dois botões de sortear dizem o que fazem: um troca de pessoa (alguém que já mora na cidade), o outro só o que ficou em branco.
+func test_the_two_draw_buttons_say_what_each_one_does() -> void:
+	var creator = _creator(_transport())
+	await creator.open()
+	eq(creator.sample_button.text, "Ser alguém que já mora na cidade", "o atalho do topo diz que troca de modo")
+	check(creator.designer.reroll_button.text.contains("mesmas escolhas"), "o da ficha diz que mantém as escolhas: " + creator.designer.reroll_button.text)
+	var side_text := ""
+	for label in creator.designer.reroll_button.get_parent().find_children("*", "Label", false, false):
+		side_text += (label as Label).text + " "
+	check("Troca só o que você deixou em branco" in side_text, "e explica sem precisar do mouse: " + side_text)
 	_free(creator)
 
 
