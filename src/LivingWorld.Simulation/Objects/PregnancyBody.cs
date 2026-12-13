@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -27,11 +26,11 @@ public static class PregnancyBody
     private static double Week(WorldState world, PregnancyRules rules, long conceivedTick, long ms) =>
         rules.WeekOffset + (ms / (double)HourMs - conceivedTick) / (world.Calendar.HoursPerDay * 7.0);
 
-    /// <summary>A barriga para o cliente (0 a 1): cresce em linha da semana em que aparece à semana cheia do dado; 0 fora da gravidez.</summary>
-    public static double Belly(WorldState world, Npc npc, long ms)
+    /// <summary>A pose da gestante parada em pé (à toa, sem tarefa do corpo) com o sintoma do dado acima da linha: as mãos nas costas doídas. Nulo fora disso (o cliente desenha a pose da ação).</summary>
+    public static BodyView? ViewOf(WorldState world, Npc npc, long ms)
     {
-        if (Week(world, npc, ms) is not { } week || RulesOf(world) is not { } rules) return 0;
-        return Math.Clamp((week - rules.BellyFromWeek) / (rules.BellyFullWeek - rules.BellyFromWeek), 0, 1);
+        if (npc.Reproduction?.Pregnancy is null || RulesOf(world) is not { Pose: { } pose } || npc.BodyTask is not null || npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Idle) return null;
+        return BodySymptoms.Intensity(world, npc, pose.Symptom, ms) >= pose.Above ? new BodyView(pose.Id, pose.Label, pose.Id, null) : null;
     }
 
     /// <summary>Quanto a gravidez soma ao sintoma <paramref name="symptom"/> agora (chamado pela leitura dos sintomas, <see cref="BodySymptoms.Intensity(WorldState, Npc, string, long)"/>): o pico de cada
@@ -143,7 +142,7 @@ public static class PregnancyBody
     /// <summary>O texto do aviso da licença (com <c>{who}</c> trocado), ou nulo sem ele no dado.</summary>
     internal static string? LeaveText(WorldState world, Npc npc) => RulesOf(world)?.Texts?.GetValueOrDefault("leave")?.Replace("{who}", npc.GivenName);
 
-    /// <summary>A gestante (ou quem acabou de ter o bebê não conta: só a gravidez) está poupada dos afazeres: da semana do dado em diante, ou com o enjoo que recusa a comida agora.</summary>
+    /// <summary>A gestante está poupada dos afazeres (a louça, a roupa): da semana do dado em diante, ou com o enjoo que recusa a comida agora. Fora da gravidez, não.</summary>
     public static bool Spared(WorldState world, Npc npc, long ms) =>
         RulesOf(world) is { Partner: { } partner } && Week(world, npc, ms) is { } week && (week >= partner.ChoresFromWeek || BodySymptoms.Refusing(world, npc, "hunger", ms) is not null);
 

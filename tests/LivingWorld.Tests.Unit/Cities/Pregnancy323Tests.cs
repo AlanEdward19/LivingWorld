@@ -5,7 +5,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
-using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -190,6 +189,24 @@ public class Pregnancy323Tests
         Assert.Equal(0.82, Math.Round(walk38, 2), 2);
         Assert.Equal((0.0, 0.0), (pain10, pain20));
         Assert.True(pain38 > 20, $"as costas doem às 21 h na semana 38 ({pain38:F0})");
+    }
+
+    /// <summary>O cliente mostra a pose (dado <c>Pregnancy.pose</c>): na semana 38, às 20 h, parada em pé com a dor nas costas acima da linha, o corpo servido é o das mãos na lombar; sem a gravidez, nenhum.</summary>
+    [Fact]
+    public void Late_pregnancy_back_pain_is_served_as_the_backache_pose()
+    {
+        LivingWorld.Simulation.Objects.BodyView? Pose(bool pregnant)
+        {
+            var run = Couple(body: false, 17, 275);
+            if (pregnant) Pregnant(run, 38, prenatalWeek: 40);
+            For(run, 3, _ => { });
+            run.Marina.SetBodyTask(null);
+            run.Marina.SetCurrentActionAtMs(ActionType.Idle, run.World.CurrentDate.TotalMilliseconds);
+            return Fainting.ViewOf(run.World, run.Marina);
+        }
+
+        Assert.Equal(("backache", "backache", "Dor nas costas"), Pose(true) is { } v ? (v.State, v.Pose, v.Label) : default);
+        Assert.Null(Pose(false));
     }
 
     /// <summary>A casa reage: no fim da gravidez (semana 32) Marina fica poupada da louça e da roupa (só a roupa que vai faltar, com ele fora, ainda é dela), e Rafael as faz; sem o <c>partner</c> no

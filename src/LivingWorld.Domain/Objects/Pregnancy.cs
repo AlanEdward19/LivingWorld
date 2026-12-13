@@ -43,13 +43,17 @@ public sealed record PregnancyPrenatal(IReadOnlyList<int> Weeks, long Fee, int C
 /// <c>ChoresFromWeek</c>: daí em diante (e nos dias de enjoo forte) os afazeres da casa ficam com ele.</summary>
 public sealed record PregnancyPartner(double CookBelow, double ChoresFromWeek);
 
+/// <summary>#323: a pose da gestante parada em pé com o sintoma do dado (a dor nas costas) a partir de <c>Above</c>: o cliente desenha <c>Id</c> (as mãos nas costas) com o rótulo <c>Label</c>.</summary>
+public sealed record PregnancyPose(string Id, string Symptom, double Above, string Label);
+
 /// <summary>#323: o bloco <c>Pregnancy</c> do catálogo da casa: a gravidez do motor (<c>ReproductiveState</c>) vivida no corpo, a mesma regra para o jogador e o NPC. <c>WeekOffset</c>: semanas
-/// somadas à idade da concepção (a idade gestacional conta da última menstruação). <c>Belly</c>: [semana em que a barriga aparece, semana da barriga cheia] para o cliente.
-/// <c>Texts</c>: <c>leave</c>, <c>prenatal</c>, <c>cooked</c>.</summary>
+/// somadas à idade da concepção (a idade gestacional conta da última menstruação). A barriga é a do contrato de sempre (<c>pregnancy</c> do NPC observável). <c>Texts</c>: <c>leave</c>,
+/// <c>prenatal</c>, <c>cooked</c>.</summary>
 public sealed record PregnancyRules(
     IReadOnlyList<PregnancyEffect> Effects, IReadOnlyList<PregnancyFactor> Factors,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyLeave? Leave = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyPrenatal? Prenatal = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyPartner? Partner = null,
-    double WeekOffset = 2, double BellyFromWeek = 12, double BellyFullWeek = 40,
+    double WeekOffset = 2,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyPose? Pose = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null);

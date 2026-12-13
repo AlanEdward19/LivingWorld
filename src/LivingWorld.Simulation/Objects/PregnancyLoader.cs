@@ -104,9 +104,12 @@ public static class PregnancyLoader
             else partner = new PregnancyPartner(cook, chores);
         double offset = 2;
         if (o["weekOffset"] is { } wo && (!Number(wo, out offset) || offset is < 0 or > 4)) return Fail($"{Root}.weekOffset: semanas de 0 a 4");
-        double bellyFrom = 12, bellyFull = 40;
-        if (o["belly"] is { } bn && (bn is not JsonArray ba || ba.Count != 2 || !Number(ba[0], out bellyFrom) || !Number(ba[1], out bellyFull) || bellyFrom < 0 || bellyFull > 45 || bellyFrom >= bellyFull))
-            return Fail($"{Root}.belly: [semana em que aparece, semana cheia], crescentes até 45");
+        PregnancyPose? pose = null;
+        if (o["pose"] is { } psn)
+            if (psn is not JsonObject ps || !Text(ps["id"], out var poseId) || poseId.Length is 0 or > 24 || !Text(ps["symptom"], out var poseSymptom) || symptoms.Find(poseSymptom) is null
+                || !Number(ps["above"], out var poseAbove) || poseAbove is < 0 or > 100 || !Text(ps["label"], out var poseLabel) || poseLabel.Length is 0 or > 40)
+                return Fail($"{Root}.pose: {{id (até 24), symptom de Symptoms.defs, above 0-100, label (até 40)}}");
+            else pose = new PregnancyPose(poseId, poseSymptom, poseAbove, poseLabel);
         SortedDictionary<string, string>? texts = null;
         if (o["texts"] is { } tn)
         {
@@ -117,7 +120,7 @@ public static class PregnancyLoader
                 else texts[key] = text;
         }
 
-        return Result<PregnancyRules?>.Ok(new PregnancyRules(effects, factors, leave, prenatal, partner, offset, bellyFrom, bellyFull, texts));
+        return Result<PregnancyRules?>.Ok(new PregnancyRules(effects, factors, leave, prenatal, partner, offset, pose, texts));
     }
 
     private static PregnancyWeeks? Weeks(JsonNode? node)

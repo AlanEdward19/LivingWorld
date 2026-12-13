@@ -1907,7 +1907,7 @@
  },
  "Pregnancy": {
   "weekOffset": 2,
-  "belly": [12, 40],
+  "pose": {"id": "backache", "symptom": "pain", "above": 25, "label": "Dor nas costas"},
   "effects": [
    {"id": "morning-sickness", "weeks": [5, 9, 11, 15], "peak": {"nausea": 85, "weakness": 15}, "hours": [[0, 0.2], [5, 0.75], [7, 1], [10, 0.7], [13, 0.3], [18, 0.25], [21, 0.35], [24, 0.2]], "day": [0.45, 1.15], "smell": {"uses": ["cook"], "add": 30}},
    {"id": "back-pain", "weeks": [22, 33, 42, 45], "peak": {"pain": 40}, "hours": [[0, 0.5], [7, 0.55], [14, 0.8], [20, 1], [24, 0.5]], "day": [0.7, 1.1]}
