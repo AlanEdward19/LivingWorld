@@ -232,6 +232,7 @@ public class Sandbox258Tests
         var (world, clock, service, body) = Playing();
         var home = world.Households.Single();
         body.SetHunger(30, world.CurrentDate.TotalHours);
+        Rafael(world).SetHunger(100, world.CurrentDate.TotalHours); // #410: Rafael sem fome: só o prato da Marina mexe na panela (com fome, ele come a outra porção pelo uso da mesa, como deve)
         long food = home.Stock.GetValueOrDefault(Food);
 
         var refusedMeal = service.Interact(world, "alan", "object", Offer(world, "Mesa").Id, "use:meal"); // sem refeição pronta, nada para servir

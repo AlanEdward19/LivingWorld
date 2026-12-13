@@ -281,7 +281,7 @@ public class Doors325Tests
         var (world, clock) = loaded.Value;
         world.UsePlayers(null);
         world.ClearOpeningPass();
-        while (world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour % 24 != 11) clock.Tick(world, 1000);
+        while (world.CurrentDate.TotalMilliseconds / WorldMillis.PerHour % 24 != 15) clock.Tick(world, 1000); // #410 (AD-328): de tarde, entre as refeições (às 11 o almoço da Dona Lúcia é um uso da casa e ela come antes de sair, #297)
         var marina = world.Npcs.Single(n => n.Name == "Marina");
         var rafael = world.Npcs.Single(n => n.Name == "Rafael");
         var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");

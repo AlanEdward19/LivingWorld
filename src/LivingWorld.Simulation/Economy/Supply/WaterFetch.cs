@@ -279,13 +279,15 @@ public static class WaterFetch
         DrinkFromPantry(world, npc, now);
         if (npc.ThirstAt(now) <= thirst) return false;
         // com o copo, a fome já na hora da refeição come da despensa (com apetite só, comia antes da hora e a cidade comia o celeiro) (antes era a sede que levava à refeição: sem ela, a fome ficava para a crítica)
-        if (100 - npc.HungerAt(now) >= world.NeedsRules.MealTimeDeficit)
+        // #410: no mundo dos usos (eatByUse), comer é o uso (a mesa, o lanche): o copo só mata a sede (antes tirava uma refeição da panela no mesmo despertar em que o corpo sentava à mesa ou cozinhava)
+        if (100 - npc.HungerAt(now) >= world.NeedsRules.MealTimeDeficit && !LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc))
         {
             var meal = LivingWorld.Simulation.Behavior.Resolvers.FoodResolver.ResolveMeal(world, home);
             if (meal.Id > 0 && home.Withdraw(meal, 1).IsSuccess)
             {
                 npc.SetHunger(Math.Max(npc.HungerAt(now), LivingWorld.Simulation.Objects.ObjectUse.ConsumeLevel(world, meal, LivingWorld.Domain.Objects.ObjectEffectTargets.Hunger)), now);
                 world.RecordResourceConsumed(meal, 1);
+                if (npc.ExtraNeeds is not null) world.InventionTally.PantryMealsBesideUses++;
             }
         }
         world.InventionTally.DrankBeforeSleep += chosen == ActionType.Sleep ? 1 : 0;

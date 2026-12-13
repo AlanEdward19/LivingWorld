@@ -173,7 +173,8 @@ public static class PersonalCarry
             wantWater = UnitsFor(npc.ThirstAt(now), needs.ThirstDecayPerHour, waterHours, line, waterLevel) - ledger.CarriedQuantity(npc.Id.Value, water.Id);
         }
         // a comida é cara: só come antes quem chegaria à fome crítica fora (a unidade inteira gasta antes da hora esvaziava a despensa)
-        bool foodCritical = wantFood > 0 && npc.HungerAt(now) - needs.HungerDecayPerHour * foodHours < 100 - MealAheadDeficit;
+        // #410: no mundo dos usos (eatByUse) o desjejum é o uso da casa (a antecipação do plano), não a unidade tirada da despensa na saída
+        bool foodCritical = wantFood > 0 && npc.HungerAt(now) - needs.HungerDecayPerHour * foodHours < 100 - MealAheadDeficit && !LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc);
         var meal = foodCritical ? LivingWorld.Simulation.Behavior.Resolvers.FoodResolver.ResolveMeal(world, home) : default;
         if (foodCritical && meal.Id > 0 && home.Stock.GetValueOrDefault(meal) > (meal == food ? keepFood : 0) && npc.HungerAt(now) < foodLevel
             && home.Withdraw(meal, 1).IsSuccess)
@@ -181,6 +182,7 @@ public static class PersonalCarry
             npc.SetHunger(Math.Max(npc.HungerAt(now), ObjectUse.ConsumeLevel(world, meal, ObjectEffectTargets.Hunger)), now);
             world.RecordResourceConsumed(meal, 1);
             world.InventionTally.AteBeforeLeaving++;
+            if (npc.ExtraNeeds is not null) world.InventionTally.PantryMealsBesideUses++; // #410
             wantFood = UnitsFor(npc.HungerAt(now), needs.HungerDecayPerHour, foodHours, line, foodLevel) - ledger.CarriedQuantity(npc.Id.Value, food.Id);
         }
         if (wantWater <= 0 && wantFood <= 0) return;

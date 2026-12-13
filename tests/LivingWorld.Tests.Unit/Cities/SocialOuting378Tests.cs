@@ -131,6 +131,21 @@ public class SocialOuting378Tests
         Assert.Equal(1, SocialOuting.Belief(world, joaquim, square, now + 8 * day)); // passada a memória (emptyMemoryHours 168), esquece
     }
 
+    /// <summary>#410 (achado na fusão com #297/#398): com uma necessidade já além da linha de urgência (o sono a 28, como a Helena da semente 279), o despertar atrasado ia para uma hora depois e
+    /// passava por cima da desistência: 70 min sozinha no largo. A desistência é um instante marcado: o despertar de quem espera sozinho não passa dela.</summary>
+    [Fact]
+    public void Alone_on_the_square_with_a_need_already_urgent_the_wake_still_comes_at_the_give_up()
+    {
+        var (run, joaquim, _) = AtTheSquare(company: false);
+        var world = run.World;
+        run.Host.Cycle(run.Service); // o olhar em volta: a espera sem ninguém começa
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.True(SocialOuting.GiveUpDueMs(world, joaquim) is { } due && due > now, "a pré-condição: esperando sozinho no largo");
+        joaquim.SetBuiltinNeedAtMs("sleep", 28, now); // a necessidade já urgente: o despertar está atrasado
+        long next = LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ComputeNextWakeMs(joaquim, world.NeedsRules, world.ActionCatalog, now, world);
+        Assert.True(next <= SocialOuting.GiveUpDueMs(world, joaquim), $"o despertar às {next / 60_000 % 1440} min, a desistência às {SocialOuting.GiveUpDueMs(world, joaquim) / 60_000 % 1440} min");
+    }
+
     [Fact]
     public void With_someone_in_reach_on_the_square_he_does_not_give_up()
     {
