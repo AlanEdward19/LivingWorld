@@ -58,13 +58,15 @@ Sem #406 sobravam 0,9/2,3/4,9/11,2 em viagem (0,8/2,3/4,6/10,7 sem motivo). Efei
 (os turnos do dia sobem 1221 → 1365 na cidade-media 2) e a turma chega junta (pico 3×3 de 7,6 → 11,9); a fração de despertares sem
 efeito cai de 11 % para 6,8 % (`scale-sensor.json`, regravada).
 
-**Custo** (contra main c7d3cb32, máquina dividida com outros agentes): `compare-simulation-cost.sh` 3 vezes (3 rodadas cada) dá CPU
-×1,07/×1,38/×1,12 e alocação ×1,002; o tempo de processo junta 14 amostras por braço, mediana 2,37 → 2,67 µs (+13 %), mínimo
-2,11 → 2,24 (+6 %); `profile.sh` intercalado 2,00–2,13 → 2,18–2,22 µs, com a decisão +7 a +13 % e os despertares 366 → 385 por tick
-(a chegada no mesmo tick decide de novo no destino). Acima da meta de 3 %. O ramo antes de #426 (1b7052b8) dá o mesmo perfil (2,26
-µs), então o excesso vem do passo de hora cheia, não de #426 nem da sede sem teto. Sem mudar o mundo: `KnownHome` sai cedo na célula
-sem casa (`WorldState.MayBeHomeAt`), `RoutineWithCommuteLead` uma vez por decisão, `InReach` pela distância antes do andar; o
-`SkillSet` sem enumerador encaixotado (#413) tirou a alocação a mais.
+**Custo** (contra main 09cf3295, máquina dividida): a chegada no mesmo tick decide de novo no destino (despertares 366 → 385 por
+tick), e a decisão ficava 7 a 13 % mais cara. O corte, sem mudar o mundo (goldens e pins de 90 dias idênticos): o alcance da conversa
+(`AnyoneInReach`, ~16 % da decisão) olha só as células a até 3 da pose (`AliveNpcIndex.LocatedAt`) e, de quem está dentro de prédio,
+os grupos por prédio com a origem guardada (`InteriorGroups`, pose = origem + célula local), em vez de todos os vivos; o prédio da
+célula (`PlayerGround.BuildingIdAt` e `At`, ~12 % da decisão, uma volta por todos os prédios) sai de `BuildingGroundIndex`, refeito
+quando os prédios ou a planta mudam. `ReachIndex353Tests` confere as duas respostas contra a varredura, hora a hora. Antes:
+`KnownHome` com `MayBeHomeAt`, a rotina uma vez por decisão, `InReach` pela distância, `SkillSet` sem enumerador encaixotado.
+`compare-simulation-cost.sh` 3 vezes: CPU ×0,96 / ×0,60 (main sob carga) / ×0,985, alocação ×1,007 (o índice montado uma vez por
+mundo); tempo de processo, 9 amostras por braço, mediana 2,87 → 2,71 µs (mín. 2,45 → 2,28); `profile.sh` intercalado 2,27 → 2,28 µs.
 **Vila de 100 anos** (40 seeds, `demography-report.sh`, main → sem #406 → este ramo): população final 195,0 → 189,9 → 187,1 (mín.
 101 → 135 → 139), e0 32,0 → 31,2, fome crítica 9,0 → 7,0 h/pessoa-ano; 0 mortes de sede ou fome (main: 5 de fome e 1 de sede nas
 seeds 21–40). Solidão ≥ 0,5 (média/mediana, h/pessoa-ano): 0,731/0,655 → 0,748/0,565 → **0,667/0,525**; nas seeds 1–20, o aceite de

@@ -34,13 +34,18 @@ public sealed partial class WorldState
     {
         _buildings.Add(building);
         _buildingById[building.Id] = building;
+        BuildingsStamp++;
     }
+
+    /// <summary>#353: muda a cada prédio que entra ou sai do mundo (a origem guardada de um prédio vale enquanto ele não muda). Volátil.</summary>
+    internal long BuildingsStamp { get; private set; }
 
     /// <summary>AD-184: o canteiro de uma obra abandonada sai do mundo (o lote volta a ser livre).</summary>
     internal void RemoveBuilding(Building building)
     {
         if (!_buildings.Remove(building)) return;
         _buildingById.Remove(building.Id);
+        BuildingsStamp++;
         Building.TouchLayoutVersion();
     }
 

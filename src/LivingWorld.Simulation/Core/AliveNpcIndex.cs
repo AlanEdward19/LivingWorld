@@ -58,6 +58,63 @@ public sealed class AliveNpcIndex
     [System.Text.Json.Serialization.JsonIgnore]
     public bool TrackingInside => _trackingInside;
 
+    // #353 (custo): quem tem Interior, por prédio (listas sem ordem), ligado na primeira pergunta como o de cima. O alcance da conversa de hora em hora olha só as
+    // células perto de quem procura e, dos que estão dentro de prédio (a pose sai da planta: origem do prédio + célula local), estes grupos
+    private readonly Dictionary<long, InteriorGroup> _interiorByBuilding = [];
+    private readonly List<InteriorGroup> _interiorGroups = [];
+    private bool _trackingInterior;
+
+    /// <summary>#353: quem está dentro de um prédio, com a origem do prédio guardada por quem pergunta (<see cref="OriginStamp"/>: a origem vale enquanto o
+    /// conjunto de prédios do mundo não muda). Derivado, fora do hash.</summary>
+    public sealed class InteriorGroup(long building)
+    {
+        public long Building { get; } = building;
+        public List<Npc> People { get; } = [];
+        public long OriginStamp { get; set; } = -1;
+        public CellCoord? Origin { get; set; }
+    }
+
+    /// <summary>#353: os vivos dentro de algum prédio (<see cref="Npc.Interior"/>), por prédio, sem ordem (há grupos vazios). Liga o acompanhamento na primeira vez
+    /// (uma varredura dos vivos).</summary>
+    public IReadOnlyList<InteriorGroup> InteriorGroups()
+    {
+        if (!_trackingInterior)
+        {
+            _trackingInterior = true;
+            foreach (var group in _interiorGroups) group.People.Clear();
+            foreach (var npc in _alive)
+            {
+                npc.InteriorObserver = OnInteriorChanged;
+                if (npc.Interior is { } inside) AddInterior(inside.Building.Value, npc);
+            }
+        }
+        return _interiorGroups;
+    }
+
+    /// <summary>#353: os vivos cuja <see cref="Npc.CurrentLocation"/> é <paramref name="cell"/>, sem as poses de viagem (o balde de <see cref="At"/> antes da troca pela pose).</summary>
+    public IReadOnlyList<Npc> LocatedAt(CellCoord cell) =>
+        _byCell.TryGetValue(cell, out var found) ? found : Array.Empty<Npc>();
+
+    private void AddInterior(long building, Npc npc)
+    {
+        if (!_interiorByBuilding.TryGetValue(building, out var group))
+        {
+            _interiorByBuilding[building] = group = new InteriorGroup(building);
+            _interiorGroups.Add(group);
+        }
+        if (!group.People.Contains(npc)) group.People.Add(npc);
+    }
+
+    private void RemoveInterior(long building, Npc npc)
+    {
+        if (!_interiorByBuilding.TryGetValue(building, out var group)) return;
+        var people = group.People;
+        int i = people.IndexOf(npc);
+        if (i < 0) return;
+        people[i] = people[^1];
+        people.RemoveAt(people.Count - 1);
+    }
+
     private void StartTrackingInside()
     {
         _trackingInside = true;
@@ -237,10 +294,11 @@ public sealed class AliveNpcIndex
         }
         else npc.TravelObserver = null;
         npc.HealthObserver = OnHealthChanged;
-        if (_trackingInside)
+        if (_trackingInside || _trackingInterior)
         {
             npc.InteriorObserver = OnInteriorChanged;
-            if (npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
+            if (_trackingInside && npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
+            if (_trackingInterior && npc.Interior is { } entered) AddInterior(entered.Building.Value, npc);
         }
         else npc.InteriorObserver = null; // #290: um índice anterior (reconstruído) não segue avisando este NPC
         if (npc.Health <= EndangeredHealth) EndangeredCount++;
@@ -256,11 +314,18 @@ public sealed class AliveNpcIndex
         npc.HealthObserver = null;
         npc.InteriorObserver = null;
         if (_trackingInside && npc.Interior is { } inside) RemoveInside(inside.Building.Value, npc);
+        if (_trackingInterior && npc.Interior is { } left) RemoveInterior(left.Building.Value, npc);
         if (npc.Health <= EndangeredHealth) EndangeredCount--;
     }
 
     private void OnInteriorChanged(Npc npc, BuildingId? before)
     {
+        if (_trackingInterior)
+        {
+            if (before is { } was) RemoveInterior(was.Value, npc);
+            if (npc.Interior is { } now) AddInterior(now.Building.Value, npc);
+        }
+        if (!_trackingInside) return;
         if (before is { } b) RemoveInside(b.Value, npc);
         if (npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
     }
