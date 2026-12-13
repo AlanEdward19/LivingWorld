@@ -29,6 +29,9 @@ motivo ganhava: a pessoa ia e voltava entre casa e posto sem procurar ninguém. 
 não há ida d'água, mudança ou recado com destino) por `Socialize`, que o refino de lugar leva à companhia com destino (AD-186,
 `SocialOuting`) ou deixa em casa; quem não pode `Socialize` (a criança pequena) fica à toa. Mesma regra para jogador e NPC, sem
 atalho na chegada. `AimlessTravel406Tests` falha sem a troca.
+- **Longe de casa (#426)**: o portão `Away` de `CompanyDestinationOf` só fecha para quem a decisão da hora acha no turno (a rotina com a
+  antecipação); de folga, quem está só sai de onde está atrás do conhecido ou do largo e, sem ninguém, volta para a casa onde mora com
+  alguém (antes conversava sozinho no posto). O teste roda sem o passeio do tempo livre (#242), que já levava para casa à tarde.
 - A antecipação do turno e da cama (`CommuteLeadHours`, `RoutineWithCommuteLead`) usa `LegTicks`: a ida de segundos sai na hora do
   turno e começa a trabalhar nela; o teto sem rota (`TravelTicksCeiling`, AD-287) segue cobrindo a ida.
 
@@ -55,19 +58,26 @@ Sem #406 sobravam 0,9/2,3/4,9/11,2 em viagem (0,8/2,3/4,6/10,7 sem motivo). Efei
 (os turnos do dia sobem 1221 → 1365 na cidade-media 2) e a turma chega junta (pico 3×3 de 7,6 → 11,9); a fração de despertares sem
 efeito cai de 11 % para 6,8 % (`scale-sensor.json`, regravada).
 
-**Custo** (`compare-simulation-cost.sh`, 1000 NPCs, 3 rodadas contra main 30e527a4): CPU por NPC-tick 1,763 → 1,792 µs (+1,6 %),
-alocação 63 596 → 63 693 B (+0,15 %). Sem mudar o mundo: `KnownHome` sai cedo na célula sem casa (`WorldState.MayBeHomeAt`, índice
-invalidado por `Household.LocationVersion`), `RoutineWithCommuteLead` uma vez por decisão, `InReach` pela distância antes do andar; e
-#406 tirou as chegadas da ida sem motivo. O `SkillSet` sem enumerador encaixotado (#413) tirou a alocação a mais.
-**Vila de 100 anos** (20 seeds, `demography-report.sh`, main → sem #406 → com #406): população final 192,4 → 188,0 → 190,8 (mín.
-101 → 135 → 141), e0 32,0 → 31,0 → 31,6, TFR 6,96 → 6,91 → 6,88, trabalho 6,38 → 7,20 → 7,26 h/dia, fome crítica 9,07 → 7,30 → 6,62
-h/pessoa-ano; 0 mortes de sede ou fome. As horas de solidão (≥ 0,5) sobem 0,61 → 0,90 h/pessoa-ano (mediana 0,48 → 0,57; a seed 12
-dá 5,3): quem está só e longe de casa conversa sozinho onde está em vez de voltar (#426).
+**Custo** (contra main c7d3cb32, máquina dividida com outros agentes): `compare-simulation-cost.sh` 3 vezes (3 rodadas cada) dá CPU
+×1,07/×1,38/×1,12 e alocação ×1,002; o tempo de processo junta 14 amostras por braço, mediana 2,37 → 2,67 µs (+13 %), mínimo
+2,11 → 2,24 (+6 %); `profile.sh` intercalado 2,00–2,13 → 2,18–2,22 µs, com a decisão +7 a +13 % e os despertares 366 → 385 por tick
+(a chegada no mesmo tick decide de novo no destino). Acima da meta de 3 %. O ramo antes de #426 (1b7052b8) dá o mesmo perfil (2,26
+µs), então o excesso vem do passo de hora cheia, não de #426 nem da sede sem teto. Sem mudar o mundo: `KnownHome` sai cedo na célula
+sem casa (`WorldState.MayBeHomeAt`), `RoutineWithCommuteLead` uma vez por decisão, `InReach` pela distância antes do andar; o
+`SkillSet` sem enumerador encaixotado (#413) tirou a alocação a mais.
+**Vila de 100 anos** (40 seeds, `demography-report.sh`, main → sem #406 → este ramo): população final 195,0 → 189,9 → 187,1 (mín.
+101 → 135 → 139), e0 32,0 → 31,2, fome crítica 9,0 → 7,0 h/pessoa-ano; 0 mortes de sede ou fome (main: 5 de fome e 1 de sede nas
+seeds 21–40). Solidão ≥ 0,5 (média/mediana, h/pessoa-ano): 0,731/0,655 → 0,748/0,565 → **0,667/0,525**; nas seeds 1–20, o aceite de
+#426, 0,613/0,48 → 0,525/0,43. A queda da população mínima é a peste: o surto entra no mesmo dia em todo braço (`disease-import` por dia)
+e se espalha pela casa, pela turma e por sorteio na cidade, sem lugar; a mesma peste posta no ano 10 de 40 seeds mata 22,9 por surto em
+main e 11,5 neste ramo, e o tamanho vai de 1 a 120 doentes pelo acaso de quem pega.
 
 ## Quem não viaja sozinho (#414)
 As 4 mortes de sede/fome de adulto em casa da primeira medida eram um viúvo que mora só e cujo corpo não passa na ontogenia de
 `Travel` (motor grosso < 0,6): a ida d'água virava `Idle` e, por ser adulto, o vizinho não a trazia. `WaterFetch.GoesForWater` pede
 as duas coisas (crescido e capaz de viajar); quem não pode é servido como a criança (`NeighbourWatersChild`).
+Sem teto (o abandono despeja quem fica sozinho, seed 35), a sede urgente passa pelo mesmo `ThirstyWithoutWater` e vai à fonte mais
+perto de onde está: antes o portão era só de quem tem casa, e o marido abandonado morria à toa em 33 h a duas células da fonte.
 
 ## Quem acorda com a despensa vazia (#404)
 Quem acabou de dormir passa pela compra ao acordar (`Groceries.ShopsFirst(..., woke)` → `ShopTrip.Plan(woke)`): antes, a decisão de
@@ -76,6 +86,6 @@ quem saía da cama não via o mercado e o adulto que dormiu a tarde de despensa 
 ## Testes
 `HourlyTravel353Tests` (lama com um arredondamento, a sobra cobra o tempo real, o turno começa na hora da saída, a pose da ida de
 horas no caminho), `WeatherTests` (a lama alonga o caminho real), `FinePoseTests` (de hora em hora, pose só da ida de horas),
-`WaterFetchTests` (o adulto que não viaja sozinho recebe água do vizinho). Controles com margem robusta: `SleepFirst396` mede as
+`WaterFetchTests` (o adulto que não viaja sozinho recebe água do vizinho; sem teto, a sede vai à fonte). Controles com margem robusta: `SleepFirst396` mede as
 horas acordado exausto (sono < 12), `HungryEmptyPantry404` as horas de fome crítica (< 18), `SmallRealisms289` conta a "segunda
 janta" no dia da pessoa (turno da noite: 13 h depois de acordar; os demais seguem depois das 20 h).
