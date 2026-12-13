@@ -55,6 +55,7 @@ const MOTIONS := {
 	"vomit": {"base": KNEEL, "recline": -0.95}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado (o lugar e o giro são do dado do uso)
 	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
 	"backache": {"base": STAND, "recline": 0.16}, # #323: a gestante parada com dor nas costas: inclinada para trás, as mãos apoiadas na lombar
+	"repair": {"base": KNEEL, "recline": -0.55}, # #427: consertando a peça quebrada: ajoelhado diante dela, curvado, as mãos trabalhando por dentro
 }
 
 
@@ -258,6 +259,12 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 1, BACK_HAND, rig_on, w)
 			a._head.rotation.x = -0.06
 			a._body.rotation.z = 0.035 * sway
+		"repair": # #427: ajoelhado diante da peça: a esquerda segura firme, a direita aperta (gira a chave em vaivém); a cabeça olha onde as mãos trabalham
+			var turn := sin(t * 4.5)
+			_hand(a, 0, Vector3(-0.12, 0.5, 0.34), rig_on, w)
+			_hand(a, 1, Vector3(0.08 + 0.03 * turn, 0.52 + 0.02 * absf(turn), 0.36), rig_on, w)
+			a._head.rotation.x = 0.4
+			a._head.rotation.y = -0.1 * turn
 		"switch": # estica a mão até o interruptor da luminária e aperta
 			var press := 0.5 + 0.5 * sin(t * 3.2)
 			_hand(a, 1, _at(a, 0.1, 0.8, 0.36) + Vector3(0, 0, 0.02 * press), rig_on, w)

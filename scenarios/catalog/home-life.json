@@ -2019,5 +2019,25 @@
    "fixed": "{who}: {item} consertado ({coins} moedas).",
    "blocked": "{item} quebrado: espera o conserto"
   }
+ },
+ "Repair": {
+  "use": {"id": "repair", "name": "Consertar", "durationMin": 60, "effects": [{"need": "hygiene", "perHour": -4}], "pose": "repair", "poseFallback": "work"},
+  "items": [
+   {"object": "shower", "skill": 7, "minSkill": 25, "part": 3, "workMin": 40},
+   {"object": "sink", "skill": 7, "minSkill": 15, "part": 1, "workMin": 30},
+   {"object": "toilet", "skill": 7, "minSkill": 20, "part": 2, "workMin": 45},
+   {"object": "stove", "skill": 7, "minSkill": 50, "part": 12, "workMin": 120},
+   {"object": "stove-pro", "skill": 7, "minSkill": 60, "part": 25, "workMin": 150},
+   {"object": "fridge", "name": "a geladeira", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120},
+   {"object": "freezer", "name": "o freezer", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120}
+  ],
+  "fail": {"atMin": 0.3, "atMax": 0.03},
+  "hours": [8, 21], "slackMin": 30, "practicePerHour": 2,
+  "texts": {
+   "self": "{who} consertou {item}: comprou só a peça ({part} moedas).",
+   "pro": "{who} veio e consertou {item}: {coins} moedas ({labor} de mão de obra, {part} da peça).",
+   "failed": "{who} tentou consertar {item} e não conseguiu.",
+   "called": "A casa chamou {who} para consertar {item}."
+  }
  }
 }

@@ -270,3 +270,28 @@ func test_the_player_body_faints_and_aids_by_the_engine_task() -> void:
 		busy.note_pose({"busy": {"action": pair[0], "totalMs": 60000, "remainingMs": 60000, "use": pair[0], "label": "x", "phase": "do", "pose": pair[1], "with": 3}}, 0.0, 1.0)
 		eq(UseMotion.for_kind(busy.kind(), busy.use_pose), pair[1], "%s: a pose da tarefa do corpo" % pair[0])
 	eq(UseMotion.for_kind("faint", "voar"), "", "pose que o cliente não desenha: sem animação própria")
+
+
+## #427: o uso de consertar (bloco `Repair` do home-life.json) que o servidor põe na peça quebrada: quem conserta ajoelha diante dela, as mãos
+## trabalhando; o corpo do jogador faz a mesma pose pela tarefa do motor.
+func test_who_repairs_kneels_before_the_piece_with_hands_working() -> void:
+	var file := FileAccess.open("res://../../scenarios/catalog/home-life.json", FileAccess.READ)
+	var repair: Dictionary = JSON.parse_string(file.get_as_text()).Repair.use
+	eq(String(repair.pose), "repair", "o dado do conserto pede a pose de consertar")
+	check(UseMotion.drawn_here("repair") and String(repair.poseFallback) in Anim.POSES, "pose própria, com fallback que o cliente antigo conhece")
+	var shower: Dictionary = _catalog().filter(func(d): return d.id == "shower")[0].duplicate(true)
+	var anchor: Dictionary = shower.uses[0]
+	var served := repair.duplicate()
+	served["slot"] = anchor.slot
+	served["facing"] = anchor.get("facing", 0.0)
+	shower.uses.append(served)
+	var view := _view(shower, [_occupant(7, IDLE, "shower", "repair")])
+	var actor = view.occupant_nodes[7]
+	_settle(actor)
+	eq(actor.pose, "repair", "a pose de consertar na peça")
+	check(absf(actor._rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, "de joelhos (%.3f)" % actor._rig._pelvis.position.y)
+	var before: Vector3 = actor._rig._hands[1].global_position
+	_settle(actor, 0.2)
+	check(actor._rig._hands[1].global_position.distance_to(before) > 0.004, "a mão da ferramenta mexe")
+	view.free()
+	eq(UseMotion.for_kind("use:repair"), "repair", "o corpo do jogador conserta com a mesma pose")

@@ -373,7 +373,8 @@ public static class CareerWork
     /// <summary>#285: o corpo está no posto agora: no local do empregador trabalhando (a mesma conta da produção), ou, conduzido, ao alcance da porta do empregador.</summary>
     private static bool OnPostNow(WorldState world, CareerCatalog catalog, Npc npc, CareerJob job) =>
         world.FindWorkplace(new WorkplaceId(job.Employer)) is { } employer
-        && (npc.CurrentAction == ActionType.Work && npc.CurrentLocation == employer.Location || npc.ControllerId is not null && IsAtEmployer(world, catalog, npc, employer));
+        && (npc.CurrentAction == ActionType.Work && npc.CurrentLocation == employer.Location || npc.ControllerId is not null && IsAtEmployer(world, catalog, npc, employer)
+            || job.ArriveMs > 0 && HomeRepair.OnCall(world, npc)); // #427: o ofício no chamado (a caminho, na casa, consertando) está trabalhando
 
     /// <summary>#285: a passada horária do cargo no local. O corpo nunca sai do mapa: a rotina (<see cref="CareerRoutine"/>) o leva a pé ao posto no horário do cargo. O turno começa quando o corpo é
     /// visto no posto dentro do horário (a chegada é a do começo da ação, nunca antes do horário; o atraso tira do desempenho); cada hora que começa no posto conta, dá os efeitos e as pausas do
