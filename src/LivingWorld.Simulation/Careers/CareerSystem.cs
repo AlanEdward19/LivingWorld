@@ -39,6 +39,7 @@ public sealed class CareerSystem : ISimulationSystem
             foreach (var npc in world.AliveNpcIndex.Alive)
                 if (npc.ExtraNeeds is not null) CareerWork.ApplyPlain(world, npc, plain, nowMs);
         CareerWork.MeterLights(world);
+        LivingWorld.Simulation.Objects.HomeRepair.Hourly(world, ctx, nowMs); // #427: quem conserta a peça quebrada (o morador que sabe, o ofício chamado)
         if (hod == 10) IdleSearch(world, ctx, ledger, catalog, nowMs);
     }
 
@@ -125,6 +126,12 @@ public sealed class CareerSystem : ISimulationSystem
         if (parts is { Length: 3 } && parts[0] == "w" && long.TryParse(parts[1], out long goer) && world.Careers is { } careers && careers.JobOf(goer) is { ReturnMs: 0, ArriveMs: 0 } shift && CareerWork.CatalogOf(world) is { } cat)
         {
             TickJob(world, ctx, careers, cat, shift, world.CurrentDate.TotalMilliseconds); // #263: a hora de sair a pé chegou (no minuto)
+            return;
+        }
+
+        if (parts is { Length: 3 } && parts[0] == LivingWorld.Simulation.Objects.HomeRepair.PollEvent && long.TryParse(parts[1], out long repairer) && world.FindNpc(new NpcId(repairer)) is { IsAlive: true } pro)
+        {
+            LivingWorld.Simulation.Objects.HomeRepair.OnPoll(world, ctx, pro); // #427: o ofício a caminho do chamado
             return;
         }
 

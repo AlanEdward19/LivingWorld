@@ -23,6 +23,8 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376) | [clothes-layers.md](domain/clothes-layers.md) |
 | Deitar de pijama (o do cesto, a vez no guarda-roupa), o frio do destino em toda saída, lavar a peça que vai faltar (#384, #388, #389) | [clothes-bed-and-exits.md](domain/clothes-bed-and-exits.md) |
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322) | [food-spoilage.md](domain/food-spoilage.md) |
+| Móveis que gastam e quebram pelo uso: vida em horas, efeito no uso, conserto pago e troca (#424) | [furniture-wear.md](domain/furniture-wear.md) |
+| Quem conserta é uma pessoa: o morador que sabe compra só a peça; sem ele, o ofício chamado vai até a casa (#427) | [repair-by-person.md](domain/repair-by-person.md) |
 | Compras da casa: despensa curta, lista, ida ao mercado, freezer, entrega, fornecedor e aposentadoria (#298, #328) | [groceries.md](domain/groceries.md) |
 | O aperto de dinheiro: o básico barato, o fiado na venda e o pedido de ajuda a quem tem laço, pagos na renda (#360) | [money-shortfall.md](domain/money-shortfall.md) |
 | O orçamento até a próxima renda: a comida até lá na reserva dos desejos e da roupa, a mistura de fresco e básico no balcão, a poupança da renda fixa (#350) | [income-budget.md](domain/income-budget.md) |

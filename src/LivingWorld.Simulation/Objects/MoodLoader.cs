@@ -10,7 +10,7 @@ namespace LivingWorld.Simulation.Objects;
 public static class MoodLoader
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip };
-    private static readonly string[] TriggerKinds = ["use", "action", "social", "life", "state", "reward"];
+    private static readonly string[] TriggerKinds = ["use", "action", "social", "life", "state", "reward", "wear"]; // #424: wear = a peça gasta ou quebrada no fim do uso (o dado do Wear diz qual)
     private static readonly string[] FulfillKinds = ["use", "action", "social", "state"];
     private static readonly string[] Faces = ["grief", "fear", "anger", "joy", "shame", "loneliness"];
 

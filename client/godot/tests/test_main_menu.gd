@@ -4,6 +4,8 @@ extends "res://tests/test_base.gd"
 const MainMenu := preload("res://Scenes/main_menu.gd")
 const Pages := preload("res://Scenes/menu/wizard_pages.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
+const SavedWorldsMenu := preload("res://Scenes/saved_worlds_menu.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const JsonRaw := preload("res://Contract/json_raw.gd")
@@ -106,9 +108,31 @@ func test_title_shows_continue_with_world_and_offline_screen_without_server() ->
 	eq(offline.current, offline.offline, "tela amigável em vez de 'Conectando…' eterno")
 	var text := Kit.all_text(offline.offline)
 	check("ainda não está ligado" in text, "diz que o mundo está desligado")
-	check("Jogar.command" in text and "play.sh" in text, "diz como ligar: " + text)
+	check(LauncherText.launcher() in text, "diz como ligar pelo lançador desta plataforma: " + text)
 	eq(offline.offline.start_button.visible, false, "sem o binário e em teste, não oferece ligar daqui")
 	_done(offline)
+
+
+## #433: primeira vez, um mundo sem nome que o jogador nunca criou (qualquer origem) não é oferecido como Continuar.
+func test_first_launch_does_not_offer_continue_for_an_unnamed_world() -> void:
+	for origin in ["automatic", "player"]:
+		var first := _menu(_transport(true, [world_item("u", "", true, origin, 0)], ""))
+		await first.refresh_server()
+		eq(first.title.continue_button.visible, false, "1ª vez, mundo sem nome (%s): sem Continuar" % origin)
+		check(first.title.new_world_button.has_focus(), "o foco começa em Novo mundo (%s)" % origin)
+		_done(first)
+	var named := _menu(_transport(true, [world_item("n", "Aldeia", true, "player", 3)], ""))
+	await named.refresh_server()
+	eq(named.title.continue_button.visible, true, "um mundo com nome do jogador continua oferecido")
+	_done(named)
+	var played := _menu(_transport(true, [world_item("u", "", true, "automatic", 2)], ""), true)
+	await played.refresh_server()
+	eq(played.title.continue_button.visible, true, "quem já jogou volta ao mundo inicial")
+	eq(played.title.continue_button.text, "Continuar
+ano 2 · 20 pessoas · Vila do vale", "sem anunciar 'Mundo inicial' como se fosse do jogador")
+	_done(played)
+	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "automatic")), "Mundo inicial", "o da API tem nome decente na lista")
+	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "player")), "Mundo sem nome", "o de fora do jogo segue sem nome")
 
 
 func test_continue_is_hidden_without_a_world_to_return_to() -> void:

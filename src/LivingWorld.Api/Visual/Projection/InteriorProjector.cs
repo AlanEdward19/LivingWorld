@@ -182,6 +182,6 @@ public static class InteriorProjector
                 ? new PlacedObject(piece.Id, piece.Variation, spot.Floor, spot.Cell, spot.Facing, world.LightIsOn(building.Id.Value, i) ? true : null) // #258: a luz ligada, como o motor a guarda
                 : new PlacedObject(piece.Id, piece.Variation))
             .ToArray();
-        return new InteriorObjects(catalog.Format, catalog.Objects, furniture);
+        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.HomeRepair.Served(world, catalog.Objects), furniture); // #427: a peça que se conserta mostra o uso de consertar
     }
 }

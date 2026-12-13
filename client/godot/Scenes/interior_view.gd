@@ -18,6 +18,7 @@ const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
+const HomeWearMarks := preload("res://Scenes/render/home_wear_marks.gd")
 const ClotheslineRack := preload("res://Scenes/render/clothesline_rack.gd")
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
 const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge", "freezer"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
@@ -86,6 +87,8 @@ var _food_state: Dictionary = {} ## #322: o último estado da comida aplicado (s
 var _line_colors: Array = [] ## #316: as cores das peças no varal agora (só refaz quando muda)
 var _line_rack: Node3D = null ## #316: o varal de chão (nasce uma vez por casa)
 var _food_nodes: Dictionary = {} ## #322: o prato, o saco de lixo, o LED e a poça da geladeira (nascem uma vez por casa)
+var _wear_state: Dictionary = {} ## #424: índice da peça -> "worn" | "broken", como o motor disse por último (`food.account.wear`)
+var _wear_nodes: Dictionary = {} ## #424: a etiqueta do conserto e as marcas do uso de cada peça (nascem uma vez por peça)
 var _in_use: Dictionary = {} ## #306: índice da peça -> uso em curso, como o motor disse por último (`inUse`)
 var _in_use_key := "" ## a última lista aplicada (só refaz quando muda)
 var _in_use_raw: Variant = null ## a lista do store aplicada por último (o mesmo objeto = nada mudou)
@@ -870,6 +873,8 @@ func _clear() -> void:
 	_kind_nodes.clear()
 	_food_state = {}
 	_food_nodes = {}
+	_wear_state = {}
+	_wear_nodes = {}
 	_line_colors = []
 	_line_rack = null
 	_in_use.clear()
@@ -1238,12 +1243,20 @@ func set_in_use(entries: Variant) -> void:
 	for piece in _piece_nodes:
 		var node: Node3D = _piece_nodes[piece]
 		if is_instance_valid(node) and node.has_meta("fx"):
-			UseFx.set_active(node.get_meta("fx"), now.has(piece))
+			UseFx.set_active(node.get_meta("fx"), now.has(piece) and _wear_state.get(piece) != HomeWearMarks.BROKEN) # #424: a peça quebrada não solta o efeito (o chuveiro queimado: banho frio, sem vapor)
 
 
 ## #322: a comida da casa que o motor diz (`food` da ficha de um morador desta casa, os avisos dela e a hora do mundo): o prato passando ou estragado
 ## (com moscas), o saco de lixo depois de jogar comida fora e a geladeira apagada sem luz. Chamado quando a ficha é relida; o mesmo estado não refaz nada.
 func set_food(food: Variant, notices: Variant, now_ms: float) -> void:
+	var wear := HomeWearMarks.state_of(food) # #424: o móvel gasto ou quebrado pelo uso
+	if wear != _wear_state:
+		_wear_state = wear
+		_wear_nodes = HomeWearMarks.apply(wear, _piece_nodes, _wear_nodes)
+		for piece in _piece_nodes:
+			var node: Node3D = _piece_nodes[piece]
+			if is_instance_valid(node) and node.has_meta("fx"):
+				UseFx.set_active(node.get_meta("fx"), _in_use.has(piece) and wear.get(piece) != HomeWearMarks.BROKEN)
 	var state := HomeFoodMarks.state_of(food, notices, now_ms)
 	if state == _food_state:
 		return
@@ -1279,6 +1292,16 @@ func clothesline_shown() -> int:
 	if _line_rack == null or not is_instance_valid(_line_rack) or not _line_rack.visible:
 		return 0
 	return (_line_rack.get_meta("cloths") as Array).filter(func(c): return c.visible).size()
+
+
+## #424: o que está desenhado do desgaste agora (testável): {"<índice>:tag" | "<índice>:worn": visível}.
+func wear_marks() -> Dictionary:
+	var out := {}
+	for key in _wear_nodes:
+		var node: Node3D = _wear_nodes[key]
+		if is_instance_valid(node):
+			out[key] = node.visible
+	return out
 
 
 ## #322: o que está desenhado da comida agora (testável).

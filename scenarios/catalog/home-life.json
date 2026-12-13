@@ -1752,7 +1752,9 @@
    {"id": "cozy-armchair", "buy": "armchair", "chance": 18, "reason": "uma poltrona a mais para sentar com {spouse}", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "armchair", "max": 1}]},
    {"id": "rug-for-ugly-room", "buy": "rug", "chance": 35, "reason": "o cômodo estava feio e um tapete resolve", "when": [{"kind": "moment", "id": "ugly-room", "min": 1}, {"kind": "owns", "id": "rug", "max": 1}]},
    {"id": "big-painting", "buy": "bigpainting", "save": true, "chance": 20, "traits": {"openness": 0.3}, "reason": "um quadro grande para a parede maior", "when": [{"kind": "owns", "id": "painting", "min": 1}, {"kind": "owns", "id": "bigpainting", "max": 0}]},
-   {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}]},
+   {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}, {"kind": "worn", "id": "stove", "above": 0.6}]},
+   {"id": "broken-stove", "buy": "stove", "replaces": "stove", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o fogão quebrou e o conserto sai quase o preço de um novo", "when": [{"kind": "broken", "id": "stove", "above": 0.75}]},
+   {"id": "torn-sofa", "buy": "sofa", "replaces": "sofa", "room": "sala", "save": true, "chance": 25, "traits": {"conscientiousness": 0.2}, "reason": "o sofá rasgou e afundou: já não dá para descansar nele", "when": [{"kind": "worn", "id": "sofa", "above": 0.85}]},
    {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]},
    {"id": "broken-fridge", "buy": "fridge", "replaces": "fridge", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "a geladeira quebrou e o conserto sai mais caro que uma nova", "when": [{"kind": "broken", "id": "fridge", "above": 0.75}]},
    {"id": "broken-freezer", "buy": "freezer", "replaces": "freezer", "room": "cozinha", "chance": 70, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o freezer quebrou e o conserto custa quase o de um novo", "when": [{"kind": "broken", "id": "freezer", "above": 0.75}]},
@@ -1973,6 +1975,51 @@
    "thirst": "Você está com muita sede",
    "sleep": "Você mal se aguenta de sono",
    "social": "Você está se sentindo muito sozinho"
+  }
+ },
+ "Wear": {
+  "items": [
+   {"object": "shower", "name": "a resistência do chuveiro", "uses": ["shower"], "lifeHours": 90, "wornAt": 1, "breakPerHour": 0.022, "startAge": 1.2,
+    "broken": {"slow": 0.5, "moment": "cold-shower"}, "repair": {"hours": 18, "cost": 8, "to": 0}},
+   {"object": "sink", "name": "a vedação da torneira", "uses": ["wash", "dishes", "handwash", "drink"], "lifeHours": 500, "wornAt": 1, "breakPerHour": 0.004, "startAge": 1.2,
+    "broken": {"leakPerHour": 0.005}, "repair": {"hours": 24, "cost": 4, "to": 0}},
+   {"object": "toilet", "name": "o reparo da descarga", "uses": ["toilet"], "lifeHours": 600, "wornAt": 1, "breakPerHour": 0.0033, "startAge": 1.2,
+    "broken": {"leakPerHour": 0.015}, "repair": {"hours": 24, "cost": 6, "to": 0}},
+   {"object": "stove", "name": "o fogão", "uses": ["cook"], "lifeHours": 900, "wornAt": 0.6, "breakPerHour": 0.0017, "startAge": 0.5,
+    "worn": {"slow": 1.3}, "broken": {"block": true}, "repair": {"hours": 48, "cost": 30, "to": 0.6}},
+   {"object": "stove-pro", "name": "o fogão profissional", "uses": ["cook"], "lifeHours": 1300, "wornAt": 0.6, "breakPerHour": 0.0012,
+    "worn": {"slow": 1.3}, "broken": {"block": true}, "repair": {"hours": 48, "cost": 60, "to": 0.6}},
+   {"object": "sofa", "name": "o sofá", "uses": ["relax", "chat", "together-left", "together-right"], "lifeHours": 15000, "wornAt": 0.6, "startAge": 0.5,
+    "worn": {"rate": 0.8}},
+   {"object": "bed", "name": "o colchão", "uses": ["cuddle-left", "cuddle-right"], "sleep": true, "lifeHours": 50000, "wornAt": 0.6, "startAge": 0.5,
+    "worn": {"rate": 0.9}},
+   {"object": "bed-deluxe", "name": "o colchão", "uses": ["cuddle-left", "cuddle-right"], "sleep": true, "lifeHours": 60000, "wornAt": 0.6,
+    "worn": {"rate": 0.9}}
+  ],
+  "texts": {
+   "broke": "{who}: {item} deu defeito. O conserto vem ({coins} moedas).",
+   "fixed": "{who}: {item} consertado ({coins} moedas).",
+   "blocked": "{item} quebrado: espera o conserto"
+  }
+ },
+ "Repair": {
+  "use": {"id": "repair", "name": "Consertar", "durationMin": 60, "effects": [{"need": "hygiene", "perHour": -4}], "pose": "repair", "poseFallback": "work"},
+  "items": [
+   {"object": "shower", "skill": 7, "minSkill": 25, "part": 3, "workMin": 40},
+   {"object": "sink", "skill": 7, "minSkill": 15, "part": 1, "workMin": 30},
+   {"object": "toilet", "skill": 7, "minSkill": 20, "part": 2, "workMin": 45},
+   {"object": "stove", "skill": 7, "minSkill": 50, "part": 12, "workMin": 120},
+   {"object": "stove-pro", "skill": 7, "minSkill": 60, "part": 25, "workMin": 150},
+   {"object": "fridge", "name": "a geladeira", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120},
+   {"object": "freezer", "name": "o freezer", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120}
+  ],
+  "fail": {"atMin": 0.3, "atMax": 0.03},
+  "hours": [8, 21], "slackMin": 30, "practicePerHour": 2,
+  "texts": {
+   "self": "{who} consertou {item}: comprou só a peça ({part} moedas).",
+   "pro": "{who} veio e consertou {item}: {coins} moedas ({labor} de mão de obra, {part} da peça).",
+   "failed": "{who} tentou consertar {item} e não conseguiu.",
+   "called": "A casa chamou {who} para consertar {item}."
   }
  }
 }

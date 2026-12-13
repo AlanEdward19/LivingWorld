@@ -309,7 +309,7 @@
           "AgeYears": 52,
           "ProfessionId": 2,
           "Workplace": 0,
-          "Skills": { "3": 60 },
+          "Skills": { "3": 60, "7": 35 },
           "Personality": {
             "Extroversion": 58,
             "Agreeableness": 66,
@@ -382,7 +382,7 @@
           "AgeYears": 44,
           "ProfessionId": 1,
           "Spouse": 0,
-          "Skills": { "1": 16 },
+          "Skills": { "1": 16, "7": 40 },
           "Personality": {
             "Extroversion": 52,
             "Agreeableness": 60,

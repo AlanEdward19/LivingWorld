@@ -67,6 +67,20 @@ func test_a_child_gets_no_job_and_is_told_to_stay_close_and_ask_for_care() -> vo
 	check("sede" in text and "beber" in text, "o que aperta: sede")
 
 
+func test_a_retired_elder_is_not_called_a_child_and_gets_no_job_hunt() -> void:
+	var elder := {"child": false, "retired": true, "pension": true, "homeless": false, "pressing": "none", "money": 0,
+		"home": {"x": 10, "y": 0, "distance": 10, "alone": true, "members": [], "pantry": []}, "job": null, "vacancy": null, "wild": {"x": -30, "y": 0, "distance": 30}}
+	var text := _all(PlayerGuide.steps_for(elder, "Barina", Vector2(0.5, 0.5), FORWARD, _name_of))
+	check(not "ainda sem idade de adulto" in text, "idoso não é criança: " + text)
+	check(not "sem emprego" in text and not "vaga" in text and not "Trabalhe" in text, "sem caça a emprego: " + text)
+	check("aposentadoria" in text and "Você não precisa procurar emprego" in text, "renda e casa: " + text)
+	var working := elder.duplicate(true)
+	working["retired"] = false
+	working["job"] = {"x": 0, "y": -20, "distance": 20, "locationType": 2}
+	var work_text := _all(PlayerGuide.steps_for(working, "Barina", Vector2(0.5, 0.5), FORWARD, _name_of))
+	check("Seu emprego fica" in work_text and not "ainda sem idade de adulto" in work_text, "idoso que trabalha mantém a dica: " + work_text)
+
+
 func test_without_start_data_there_is_no_guide_and_nothing_is_made_up() -> void:
 	eq(PlayerGuide.steps_for({}, "X", Vector2.INF, FORWARD).size(), 0, "sem dado do motor, sem guia")
 	var homeless := PlayerGuide.steps_for({"child": false, "homeless": true, "home": null, "job": null, "vacancy": null, "wild": null, "pressing": "none"}, "Zé", Vector2.INF, FORWARD)

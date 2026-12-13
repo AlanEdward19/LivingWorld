@@ -243,6 +243,12 @@ static func run(app: Node, steps: Array) -> void:
 						app.player_hud._show_relation_of([entry])
 						print("socialmenu: ", shown.map(func(e): return String(e.text) + (" [esmaecida: " + String(e.reason) + "]" if bool(e.get("disabled", false)) else "")))
 						break
+			"jobwheel": # #435: abre a roda das vagas do jornal com `arg` (padrão 5) vagas de texto longo, para capturar a roda legível
+				var jw_list: Array = []
+				var jw_titles := ["Auxiliar administrativo", "Atendente de balcão", "Ajudante de cozinha", "Auxiliar de estoque", "Entregador de bairro", "Caixa de mercado", "Zelador de prédio", "Recepcionista"]
+				for jw_i in clampi(int(arg) if arg != "" else 5, 1, 8):
+					jw_list.append({"title": jw_titles[jw_i], "careerName": "Escritório", "wagePerHour": 9 + jw_i, "commuteMin": 1 + jw_i * 7, "chance": 0.55 + 0.04 * jw_i, "career": "office", "employer": jw_i})
+				app.player_hud._show_vacancies(jw_list)
 			"diary": # #272 (8º teste): imprime as habilidades e o diário como o painel J os mostra (`diary:N` limita as linhas; o diário agrupa os fatos iguais "×N")
 				var d_goals: Dictionary = await app.player_hud.api.player_goals(app.player_hud.player_id, false)
 				var d_diary: Dictionary = await app.player_hud.api.player_diary(app.player_hud.player_id)
@@ -363,6 +369,11 @@ static func run(app: Node, steps: Array) -> void:
 				var fake_notices: Array = [{"id": 1, "ms": app.world_ms - 3600000.0, "kind": "food-threw", "text": ""}] if arg == "spoiled" else []
 				app.stage.interior_view.set_food(fake_food, fake_notices, app.world_ms)
 				print("foodlook: ", app.stage.interior_view.food_marks())
+			"wearlook": # #424 (só captura): `wearlook:<índice>[,broken]` marca a peça da casa aberta como gasta (ou quebrada, com a etiqueta do conserto) como a ficha mandaria, sem mexer no motor
+				var wear_args := arg.split(",")
+				var fake_wear := {"items": [], "account": {"storage": "fridge", "wear": [{"piece": int(wear_args[0]), "object": "", "name": "", "wear": 0.8, "worn": true, "broken": "broken" in wear_args}]}}
+				app.stage.interior_view.set_food(fake_wear, [], app.world_ms)
+				print("wearlook: ", app.stage.interior_view.wear_marks())
 			"linelook": # #316 (só captura): pendura no varal da casa aberta as peças como a ficha as mandaria (secando por mais 3 h), sem mexer no motor
 				var fake_line: Array = []
 				for kind in ["work", "home", "sleep", "out", "home"]:

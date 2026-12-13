@@ -25,7 +25,10 @@ const COOLDOWN_MAX_MS := 2000.0 ## a barra de recarga enche em até isto
 const WHEEL_MIN_RADIUS := 96.0 ## px: a roda nunca fecha mais que isto (o centro, a mira, fica limpo)
 const WHEEL_AIM_CLEAR := 30.0 ## px de folga em volta da mira (centro da tela) sem botão
 const WHEEL_GAP := 8.0 ## px livres entre dois botões
-const WHEEL_BUTTON := Vector2(232, 34)
+const WHEEL_BUTTON := Vector2(272, 34) ## #435: larga o bastante para "Comprar comida (4) · Banca" (235 px de texto + margens) sem o botão crescer sobre o vizinho
+const LIST_MARGIN := 12.0 ## #435: folga da lista da roda às bordas da tela
+const LIST_TITLE_H := 44.0
+const LIST_REASON_H := 54.0
 const MENU_MAX := 8 ## #255: linhas por página da roda do E; passando disso a última linha é "Mais ▸" e a roda pagina (nada fica de fora)
 const PEOPLE_MAX := 3 ## pessoas no menu do E (numa multidão, só as mais próximas)
 
@@ -52,6 +55,7 @@ var hints: Label
 var bars: Dictionary = {} ## "health" -> ProgressBar
 var menu_panel: Control ## a roda de ações: um Control no centro da tela; as fatias são Buttons em círculo
 var menu_box: Control
+var menu_viewport := Vector2.ZERO ## #435: tamanho lógico da tela para o layout da roda (0 = o da janela; os testes fixam)
 var inventory: PanelContainer ## #233: a mochila (tecla I ou Tab)
 var inventory_box: VBoxContainer
 var goal_label: Label ## #235: a meta mais urgente, numa linha discreta sob o relógio
@@ -1052,27 +1056,87 @@ static func page_of(all: Array, page: int) -> Array:
 	return slice
 
 
+## #435: a roda em círculo só serve a rótulo curto; um rótulo que não cabe numa linha do botão põe a roda em lista vertical,
+## cada linha com o texto quebrado em até duas linhas (o detalhe desce), do tamanho que a tela (em px lógicos) comporta.
+static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font_size: int = 16) -> Dictionary:
+	var f: Font = font if font != null else ThemeDB.fallback_font
+	var n := texts.size()
+	var circle := true
+	for text in texts:
+		if f.get_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
+			circle = false
+	if circle:
+		var radius := wheel_radius(n)
+		return {"list": false, "radius": radius, "rects": wheel_rects(n, radius), "font_size": font_size, "lines": 1}
+	var width := clampf(viewport.x - 48.0, 232.0, 560.0)
+	var avail := viewport.y - 2.0 * LIST_MARGIN - LIST_TITLE_H - LIST_REASON_H
+	var size := font_size
+	var rects: Array[Rect2] = []
+	var result := {}
+	while result.is_empty():
+		var line_h := f.get_height(size)
+		var gap := 4.0
+		var heights: Array[float] = []
+		var total := gap * maxf(n - 1, 0)
+		for text in texts:
+			var lines := mini(2, ceili(f.get_multiline_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
+			var h := maxf(line_h * lines + 8.0, 28.0)
+			heights.append(h)
+			total += h
+		if total <= avail or size <= 11:
+			var squeeze := minf(1.0, avail / total)
+			var y := -total * squeeze / 2.0
+			rects.clear()
+			for h in heights:
+				rects.append(Rect2(-width / 2.0, y, width, h * squeeze))
+				y += h * squeeze + gap * squeeze
+			result = {"list": true, "radius": 0.0, "rects": rects, "font_size": size, "lines": 2}
+		size -= 1
+	return result
+
+
 func _render_menu() -> void:
 	var list := page_of(_all_entries, _page)
 	entries = list
 	for child in menu_box.get_children():
 		menu_box.remove_child(child)
 		child.queue_free()
+	var texts: Array = []
+	for entry in list:
+		texts.append(prompt_text(String(entry.text)))
+	var vp := menu_viewport if menu_viewport != Vector2.ZERO else (get_viewport().get_visible_rect().size / maxf(get_window().content_scale_factor, 0.01) if is_inside_tree() else Vector2(1280, 720))
+	var layout := menu_layout(texts, vp)
+	var rects: Array[Rect2] = layout.rects
+	var as_list: bool = layout.list
+	var radius: float = layout.radius
+	var top := rects[0].position.y if as_list else -(radius + WHEEL_BUTTON.y / 2.0)
+	var bottom: float = (rects.back().end.y if as_list else radius + WHEEL_BUTTON.y / 2.0) if not rects.is_empty() else 0.0
 	var title := _label(15, Color("ffe9a6"))
-	title.text = ("O que fazer\n1–%d escolhe · Esc fecha" % list.size()) if not list.is_empty() else "Nada ao alcance\nEsc fecha"
+	title.text = ("O que fazer
+1–%d escolhe · Esc fecha" % list.size()) if not list.is_empty() else "Nada ao alcance
+Esc fecha"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size = Vector2(240, 40)
-	title.position = Vector2(-120, -(wheel_radius(list.size()) + WHEEL_BUTTON.y / 2.0 + 52.0)) # #228: acima da roda, longe da mira
+	title.position = Vector2(-120, top - 52.0 if not as_list else top - LIST_TITLE_H) # #228: acima da roda, longe da mira
 	menu_box.add_child(title)
-	var radius := wheel_radius(list.size())
 	for i in list.size():
 		var entry: Dictionary = list[i]
 		var button := Button.new()
-		button.text = "%d   %s" % [i + 1, prompt_text(String(entry.text))]
+		button.text = "%d   %s" % [i + 1, texts[i]]
 		button.focus_mode = Control.FOCUS_NONE
-		button.size = WHEEL_BUTTON
-		button.position = wheel_offset(i, list.size(), radius) - WHEEL_BUTTON / 2.0
-		button.add_theme_stylebox_override("normal", _style(Color(0.05, 0.06, 0.09, 0.85), 16))
+		if as_list:
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.clip_text = true
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			button.add_theme_font_size_override("font_size", layout.font_size)
+			button.custom_minimum_size = Vector2.ZERO
+		button.size = rects[i].size if as_list else WHEEL_BUTTON
+		button.position = rects[i].position if as_list else wheel_offset(i, list.size(), radius) - WHEEL_BUTTON / 2.0
+		var look := _style(Color(0.05, 0.06, 0.09, 0.85), 16 if not as_list else 8)
+		if as_list:
+			look.content_margin_top = 4
+			look.content_margin_bottom = 4
+		button.add_theme_stylebox_override("normal", look)
 		button.pressed.connect(func(): choose(entry))
 		if bool(entry.get("dim", false)): # #259: o que não vale agora fica esmaecido; o motivo (do motor) aparece sob a roda
 			button.modulate = Color(1, 1, 1, 0.5)
@@ -1085,7 +1149,7 @@ func _render_menu() -> void:
 	reason_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	reason_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reason_label.size = Vector2(420, 40)
-	reason_label.position = Vector2(-210, radius + WHEEL_BUTTON.y / 2.0 + 14.0)
+	reason_label.position = Vector2(-210, bottom + 14.0)
 	menu_box.add_child(reason_label)
 	menu_panel.visible = true
 	prompt.visible = false
