@@ -4,6 +4,7 @@ extends Node3D
 
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
+const Palette := preload("res://Scenes/render/palette.gd")
 const TREE_CHANCE := 0.16 ## #241: o motor (PlayerNature.TreeAt) usa o mesmo sorteio e o mesmo cell_hash: a oferta de cortar lenha só existe onde se desenha árvore
 const TREE_JITTER := 0.6 ## deslocamento do tronco na célula (±0,3)
 
@@ -62,12 +63,12 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 	_crown_factor = PackedFloat32Array()
 	_crown_factor.resize(trunks.size())
 	_crown_factor.fill(1.0)
-	_multi("Trunks", _cylinder(0.07, 0.5), Color("5b3d27"), trunks.map(func(t): return t), [], TRUNK_LIFT)
+	_multi("Trunks", _cylinder(0.07, 0.5), Palette.TRUNK, trunks.map(func(t): return t), [], TRUNK_LIFT)
 	_crown_colors = crowns.map(func(c): return c[1])
 	_crown_transforms = crowns.map(func(c): return c[0])
 	_multi("Crowns", _cone(0.34, 0.9), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
 	crown_scale = 1.0 # a malha nova nasce cheia
-	_multi("Rocks", _rock(), Color("8d9199"), rocks, [], 0.0)
+	_multi("Rocks", _rock(), Palette.ROCK, rocks, [], 0.0)
 	apply_clear(clear_zones) # #258: e a que o motor não aceita (zona limpa) segue escondida
 	apply_trees(trees_state) # #243: o terreno refeito volta a mostrar as árvores cortadas
 

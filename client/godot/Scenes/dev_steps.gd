@@ -1,7 +1,7 @@
 extends RefCounted
 ## Roteiro de desenvolvimento para capturas e demonstrações automáticas:
 ##   godot --path client/godot -- --steps "wait:2;shot:/tmp/a.png;city;wait:2;shot:/tmp/b.png;enter:0;quit"
-## Passos (#264, modo comprar: buy · buytab:buy|mine|build · buycat · buyitem:id · buyfind:id[,cômodo] · buyat:X,Y[,giro] · buyface:graus · buyask · buyclick · buycmd:verbo · buyhome · buycut:cômodo · buyedgefind:op · buyextendfind · buytool:nome · buypaint:id · buyroomcell:tipo · buymovefind:N · buyonpiece:N · mousepos:X,Y · mousebuy · golocal:X,Y · partner) · (#272: waitbell:S · visit:Nome · annex:W,H · #269: sky · places · #258: goto:X,Y · skip:S · delta:MS · speed:N · #260: speedinfo · lamps · walls): wait:s · shot:caminho · city (entra na 1ª cidade) · world · enter:ID · exit · floor:N · zoom:fator ·
+## Passos (#264, modo comprar: buy · buytab:buy|mine|build · buycat · buyitem:id · buyfind:id[,cômodo] · buyat:X,Y[,giro] · buyface:graus · buyask · buyclick · buycmd:verbo · buyhome · buycut:cômodo · buyedgefind:op · buyextendfind · buytool:nome · buypaint:id · buyroomcell:tipo · buymovefind:N · buyonpiece:N · mousepos:X,Y · mousebuy · golocal:X,Y · partner) · (#452: light:HH[,estação[,clear]] · #272: waitbell:S · visit:Nome · annex:W,H · #269: sky · places · #258: goto:X,Y · skip:S · delta:MS · speed:N · #260: speedinfo · lamps · walls): wait:s · shot:caminho · city (entra na 1ª cidade) · world · enter:ID · exit · floor:N · zoom:fator ·
 ##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · pick:N (fala pronta N) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · help · quit. Não é usado em produção (sem --steps nada roda).
 
 
@@ -747,7 +747,7 @@ static func run(app: Node, steps: Array) -> void:
 				var fx_view = app.stage.interior_view
 				print("usefx: ligados=", fx_view.active_fx(), " de ", fx_view._fx.size(), " | fim de uso=", fx_view.sparkles_shown, " | janelas=", fx_view.window_count(),
 					" | em uso (motor)=", app.store.interior.get("inUse"))
-			"look": # #306: `look:glow=0`, `look:shadow=0`, `look:tex=0` (1 volta) desliga uma parte do acabamento na mesma sessão, para medir o custo de cada uma com `fps`
+			"look": # #306: `look:glow=0`, `look:grade=0` (#452), `look:shadow=0`, `look:tex=0` (1 volta) desliga uma parte do acabamento na mesma sessão, para medir o custo de cada uma com `fps`
 				var look_view = app.stage.interior_view
 				var look_on := arg.get_slice("=", 1) != "0"
 				match arg.get_slice("=", 0):
@@ -756,6 +756,8 @@ static func run(app: Node, steps: Array) -> void:
 							await run(app, ["look:%s=%s" % [part, arg.get_slice("=", 1)]])
 					"glow":
 						app._environment.glow_enabled = look_on
+					"grade": # #452: a gradação de cor (saturação e contraste pela hora)
+						app._environment.adjustment_enabled = look_on
 					"shadow":
 						for lamp in look_view._lamps:
 							if is_instance_valid(lamp):
@@ -787,6 +789,23 @@ static func run(app: Node, steps: Array) -> void:
 				for bid in app.store.buildings:
 					names.append("%s=%s" % [bid, app.world_view.building_labels.text_for(app.store.buildings[bid], app.store.building_states.get(bid, {}), app.registry)])
 				print("places: casa=", app.player_hud.home_building, " | ", names)
+			"light": # #452 (só captura): `light:HH[,estação[,clear]]` prende o céu na hora HH (e a estação winter|spring|summer|autumn do chão, das copas e do sol) sem mexer no motor
+				var light_args := arg.split(",")
+				if light_args.size() > 1:
+					app.store.climate = app.store.climate.duplicate()
+					app.store.climate.season_key = light_args[1]
+					if light_args.size() > 2 and light_args[2] == "clear": # céu limpo e chão seco, nascer 6 h e pôr 18 h (mesma cena antes/depois)
+						var clear_sky: Dictionary = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
+						clear_sky.merge({"precipitation": "none", "intensity": "", "storm": false, "ground": "dry", "snow_cm": 0.0, "frost": false, "sunrise": 6.0, "sunset": 18.0}, true)
+						app.store.climate.weather = clear_sky
+						app.store.climate_regions = []
+						for road_cell in app.store.roads:
+							app.store.roads[road_cell].ground = "dry"
+							app.store.roads[road_cell].snow_cm = 0.0
+						app.world_view._mark_ground()
+					app.store.climate_changed.emit()
+				app.day_cycle.hold(float(light_args[0]))
+				print("light: hora=", app.day_cycle.hour, " estação=", app.day_cycle.season, " fase=", app.day_cycle.phase_name(), " exposição=", snappedf(app.day_cycle.environment.tonemap_exposure, 0.01))
 			"sky": # #269: o céu que o cliente usa agora (hora, nascer e pôr do sol, fase, luz) e o tempo do motor que chegou
 				var cycle = app.day_cycle
 				print("sky: hora=", snapped(cycle.hour, 0.01), " nascer=", cycle.sunrise, " pôr=", cycle.sunset, " fase=", cycle.phase_name(), " luz=", snapped(cycle.daylight(), 0.01),

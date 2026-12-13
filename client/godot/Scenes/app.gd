@@ -367,6 +367,7 @@ func _update_time_label(status: Dictionary = {}) -> void:
 
 ## Tempo sob a câmera (AD-180): sol pelo nascer e pôr do motor, céu encoberto e o indicador do topo.
 func _on_weather(weather: Dictionary) -> void:
+	day_cycle.set_season(Season.season_key(store.climate) if store != null else "") # #452: a luz do sol pela estação do motor
 	day_cycle.set_weather(weather)
 	var text := WeatherLook.hud(weather)
 	weather_label.visible = text != ""
