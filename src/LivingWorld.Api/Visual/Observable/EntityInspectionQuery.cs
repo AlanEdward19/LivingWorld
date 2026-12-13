@@ -80,11 +80,15 @@ public static class EntityInspectionQuery
     private const int RecentTake = 20;
     private const int ScanLimit = 200_000;
 
-    /// <summary>A ficha de NPC com o nome legível do emprego (tipo de local do período).</summary>
-    public static NpcInspectionDto Named(NpcInspectionDto dto, PresentationNames names) =>
-        dto.Employment is { } employment
-            ? dto with { Employment = employment with { Name = names.LocationType(employment.LocationTypeId) } }
-            : dto;
+    /// <summary>A ficha de NPC com o nome legível do emprego (tipo de local do período) e de cada coisa que a pessoa leva (#456).</summary>
+    public static NpcInspectionDto Named(NpcInspectionDto dto, PresentationNames names)
+    {
+        if (dto.Employment is { } employment)
+            dto = dto with { Employment = employment with { Name = names.LocationType(employment.LocationTypeId) } };
+        if (dto.Pack is { Contents.Count: > 0 } pack)
+            dto = dto with { Pack = pack with { Contents = pack.Contents.Select(c => c with { Name = names.Resource(c.ResourceId) }).ToList() } };
+        return dto;
+    }
 
     public static EntityInspection? Inspect(WorldState world, string kind, string id, PresentationNames names, BufferingWorldEventSink? sink)
     {

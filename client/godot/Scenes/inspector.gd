@@ -10,6 +10,7 @@ const Describe := preload("res://Scenes/inspector_describe.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Works := preload("res://Store/work_book.gd")
 const WorkDescribe := preload("res://Scenes/work_describe.gd")
+const PackView := preload("res://Scenes/pack_view.gd") ## #456: "Leva: 2 comida, 1,5 L de água" na ficha da pessoa
 
 signal follow_requested(entity: Dictionary)
 signal enter_requested(building_id: int)
@@ -199,6 +200,9 @@ func refresh(auto: bool = false) -> void:
 			var hint := Look.hint_of(npc.get("obs", {})) if npc != null else ""
 			if hint != "":
 				extra.append(hint)
+			var carried := PackView.card_line(response.body.get("pack"), _resource_name) if response.ok and response.body is Dictionary else "" # #456
+			if carried != "":
+				extra.append(carried)
 		Registry.CITY:
 			await _show_city(String(current.id))
 			if ticket != _request:
@@ -236,6 +240,11 @@ func refresh(auto: bool = false) -> void:
 	_generic.text = text
 	_generic.visible = text != ""
 	_set_links(links)
+
+
+## #456: o nome do recurso pelo catálogo do registro (a ficha já traz o nome do período quando o mundo tem um).
+func _resource_name(id: int) -> String:
+	return String(registry.resources.get(id, "recurso %d" % id)) if registry != null else "recurso %d" % id
 
 
 func _show_city(city_id: String) -> void:

@@ -107,7 +107,23 @@ public sealed record NpcInspectionDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcIllnessDto? Illness = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.OutfitView? Outfit = null,
     // #316, só acréscimo: o varal da casa (as peças dos moradores que ainda secam e a hora de cada uma secar); omitido sem nada secando
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DryingView>? Clothesline = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DryingView>? Clothesline = null,
+    // #456 (AD-341), só acréscimo: o que a pessoa leva de verdade (o recipiente ou as mãos, a capacidade e o uso, cada conteúdo);
+    // omitido em quem não tem esse estado (pool, arquivado) e no mundo sem o livro das invenções quando nada vai nas mãos
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcPackDto? Pack = null);
+
+/// <summary>#456 (AD-341): o que a pessoa leva. <see cref="Container"/> é "hands" (mãos nuas), "carrier" (o recipiente que levou
+/// de casa; <see cref="Worn"/> se vai preso ao corpo) ou "hauler" (o veículo que puxa); o item e o design só fora das mãos.
+/// Capacidade e uso em gramas e mililitros (0 = sem medida, o cliente esconde a barra). Leitura pura do motor.</summary>
+public sealed record NpcPackDto(
+    string Container, bool Worn, long CapacityG, long LoadG, long VolumeMl, long FilledMl, IReadOnlyList<NpcPackItemDto> Contents,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? ItemId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? DesignId = null);
+
+/// <summary>#456: um conteúdo do que a pessoa leva: o recurso, a quantidade, o peso e o volume (pela unidade do dado), se escorre e
+/// se vai nas mãos (a carga da obra ou do frete) em vez do recipiente; <see cref="Name"/> pelo catálogo do período (a API preenche).</summary>
+public sealed record NpcPackItemDto(int ResourceId, long Quantity, long Grams, long Ml, bool Liquid, bool InHands,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
 /// <summary>#321 na ficha: a doença (id e nome do perfil do dado), desde quando a pessoa a sente, se ainda contagia, se já foi ao posto e até quando vale o atestado (nulo sem atestado).</summary>
 public sealed record NpcIllnessDto(string Profile, string Name, long OnsetMs, bool Contagious, bool SawDoctor, long? SickNoteUntilMs);
