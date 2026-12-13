@@ -101,6 +101,9 @@
     }
    ],
    "usePoints": [],
+   "uses": [
+    {"id": "water", "name": "Cuidar das plantas", "durationMin": 15, "effects": [{"need": "fun", "perHour": 24}], "practice": [{"skill": 9, "perHour": 2}], "pose": "water", "poseFallback": "idle", "slot": [0, 0.45], "facing": 180}
+   ],
    "footprint": [
     1,
     1

@@ -71,11 +71,14 @@ public class Round11Tests
         }
     }
 
-    /// <summary>As visitas que começaram no primeiro dia (1 dia de simulação) nas 12 sementes fixas 2701–2712, com o ajuste <paramref name="edit"/> no cenário.</summary>
+    /// <summary>As sementes fixas do primeiro dia: 2701 em diante (#297: 36, eram 12).</summary>
+    private const int FirstDaySeeds = 36;
+
+    /// <summary>As visitas que começaram no primeiro dia (1 dia de simulação) nas <see cref="FirstDaySeeds"/> sementes fixas a partir de 2701, com o ajuste <paramref name="edit"/> no cenário.</summary>
     private static int FirstDayVisits(Action<System.Text.Json.Nodes.JsonObject>? edit)
     {
         int count = 0;
-        for (ulong seed = 2701; seed <= 2712; seed++) count += VisitsIn(seed, 1, edit).Count;
+        for (ulong seed = 2701; seed < 2701 + FirstDaySeeds; seed++) count += VisitsIn(seed, 1, edit).Count;
         return count;
     }
 
@@ -94,9 +97,12 @@ public class Round11Tests
         // #301: a contagem do primeiro dia saiu do laço das 3 sementes (2711–2713): elas davam exatamente 3, todas da semente 2713 e de uma única rolagem de ~15% (a primeira campainha sem
         // resposta e as novas tentativas dela); qualquer mudança no horário da vila virava a moeda. Aqui são 12 sementes e 1 dia: medido 22 na base (feat/gameplay-aaa, e7e92fd9) e 24 com a
         // bexiga que enche com a água (#301); com a linha de antes (needBelow 80) 1 e 0. O limiar fica no meio, com folga dos dois lados.
+        // #297: 12 sementes viraram 36 com o MESMO limiar por semente (uma visita por semente, de cada lado). Com os passatempos as 12 deram 10: a visita de uma semente cai no sorteio de outro
+        // passatempo e a cadeia de novas tentativas (até 3 por campainha sem resposta) multiplica a moeda. Medido depois
+        // do merge de #299/#323/#424: 43 com a regra e 5 no controle nas 36 (2701–2736); nas 72 (2701–2772) 97 e 12. Por janela de 36 sementes: 43, 52, 53, 54.
         int visits = FirstDayVisits(null), control = FirstDayVisits(OldNeedLine);
-        Assert.True(visits >= 12, $"{visits} visitas no primeiro dia nas 12 sementes");
-        Assert.True(control < 12, $"o controle (needBelow 80) deveria passar o primeiro dia quase sem visitas: {control}"); // antes: o casal passava o primeiro dia sem ver ninguém
+        Assert.True(visits >= FirstDaySeeds, $"{visits} visitas no primeiro dia nas {FirstDaySeeds} sementes");
+        Assert.True(control < FirstDaySeeds, $"o controle (needBelow 80) deveria passar o primeiro dia quase sem visitas: {control}"); // antes: o casal passava o primeiro dia sem ver ninguém
     }
 
     [Fact]

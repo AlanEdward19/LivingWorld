@@ -40,9 +40,29 @@ public sealed record PlanNight(IReadOnlyDictionary<string, double> Lines, int Ma
 public sealed record PlanMark(string Id, IReadOnlyList<string> SetOnUse, IReadOnlyList<string> ClearOnUse);
 
 /// <summary>#279 (P1.3): o que fazer com a tarde livre. Sem janela de relógio (#281): quem está acordado, descansado o bastante para não ir à cama, a cada <c>CheckMin</c> minutos, a pessoa em casa, à toa, com o corpo livre e sem turno nas próximas <c>LeaveSlackMin</c>
-/// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador). <c>SessionWeight</c> (#295): o peso a mais de continuar a sessão aberta (a TV que a pessoa via) no sorteio de cada trecho; conversa, visita e afazer seguem concorrendo. <c>SettleWeight</c> (#295): o programa acabou e a pessoa segue livre: ficar no mesmo lazer (mais um episódio) pesa isto a mais no primeiro sorteio depois do fim (até um <c>CheckMin</c>), em vez de pular para outro.</summary>
+/// pesa os <c>Items</c> (o uso de um móvel da casa: TV, sofá, jornal de vagas, a louça) e faz um, sorteado com o RNG semeado do mundo. <c>ApplyAfterSearch</c>: quem procurou vaga se candidata à primeira que há (o mesmo caminho do jogador). <c>SessionWeight</c> (#295): o peso a mais de continuar a sessão aberta (a TV que a pessoa via) no sorteio de cada trecho; conversa, visita e afazer seguem concorrendo. <c>SettleWeight</c> (#295): o programa acabou e a pessoa segue livre: ficar no mesmo lazer (mais um episódio) pesa isto a mais no primeiro sorteio depois do fim (até um <c>CheckMin</c>), em vez de pular para outro.
+/// <c>SettleDark</c> (#297, AD-327): a acomodação é da noite: de dia, o programa que acaba não puxa mais um episódio (o passatempo que esperava o fim dele concorre de igual para igual).</summary>
 public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16, double SessionWeight = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double SettleWeight = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double SettleWeight = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? SkillNames = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SettleDark = false);
+
+/// <summary>#297 (AD-326): o gosto da pessoa por um passatempo, que soma ao peso (nunca portão): <c>Traits</c> (peso × (traço − 50)/50, como a afinidade da aspiração), <c>Aspirations</c> (pontos a mais para quem tem
+/// aquela aspiração do catálogo de humor) e a prática (<c>Skill</c>, <c>PerSkill</c> pontos por ponto da habilidade: quem já ficou bom numa coisa a escolhe mais; o hábito se firma com o tempo).</summary>
+public sealed record PlanTaste(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Aspirations = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Skill = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerSkill = 0);
+
+/// <summary>#297 (AD-326): o passatempo que sai de casa (<c>kind: outing</c>). <c>Place</c>: <c>walk</c> (caminhar pelo bairro: fora do mapa, a pé, sem loja), <c>shop</c> (ir olhar a loja do tipo de lugar <c>Store</c>, fora do mapa
+/// pelo caminho das idas às lojas, só aberta na chegada) ou <c>square</c> (o largo da cidade, no mapa: a saída para ver gente de #378, pelo costume que a pessoa lembra e pelo que ela vê ao chegar). <c>StayMin</c>: quanto fica
+/// (sorteado); <c>WalkMin</c>: a caminhada até a loja sem as portas. Na volta, os <c>Effects</c> (por hora fora: a diversão, o cansaço no sono, a fome do exercício) e a <c>Practice</c> (a habilidade que sobe andando); o humor
+/// pelo momento do catálogo cujo gatilho é o uso com o id do passatempo. <c>Daylight</c>: só com a luz do dia que ela vê da janela; <c>Dry</c>: não sai na chuva.</summary>
+public sealed record PlanOuting(
+    string Place, int StayMinMin, int StayMaxMin, IReadOnlyList<UseEffect> Effects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsePractice>? Practice = null,
+    int WalkMin = 10, int Store = 0, bool Daylight = true, bool Dry = true);
 
 /// <summary>Um passatempo: o uso <c>Use</c> (id de uso do catálogo de objetos) vale quando o <c>When</c> vale; o peso é <c>Weight</c> mais <c>PerDeficit</c> por ponto que falta à necessidade <c>Need</c> (a diversão baixa pesa a TV).
 /// <c>Kind</c> (#279, P1-e: um só ranking): <c>use</c> (o padrão: o uso de um móvel da casa), <c>talk</c> (puxar conversa com quem está ao alcance, pela iniciativa social do catálogo) ou <c>visit</c> (ir à casa de um vizinho, pela
@@ -58,7 +78,9 @@ public sealed record PlanPastime(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Invite = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanLonely? Lonely = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AfterMeal = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ReadyWithinMin = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int ReadyWithinMin = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanTaste? Taste = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlanOuting? Outing = null)
 {
     /// <summary>#295: o passatempo é uma sessão (o programa inteiro, não 13 minutos até a diversão encher): quem o escolhe fica nele um tempo sorteado entre
     /// <see cref="SessionMinMin"/> e <see cref="SessionMaxMin"/> minutos, em trechos do tempo do catálogo; entre um trecho e outro, refeição, cama, turno e necessidade vêm antes. 0 = sem sessão (o uso de sempre). <see cref="AfterSession"/>: o afazer (a louça, a roupa) espera o fim da sessão aberta, ninguém levanta no meio do filme para lavar a louça.

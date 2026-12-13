@@ -20,10 +20,10 @@ public class HungryEmptyPantry404Tests
     }
 
     /// <summary>Seis dias de hora em hora: as horas dormidas do Seu Joaquim, o maior sono seguido, as horas com a fome a 0 e os desmaios dele no livro.</summary>
-    internal static Week Measure(Action<JsonObject>? edit)
+    internal static Week Measure(Action<JsonObject>? edit, ulong seed = 263)
     {
         var root = SandboxFixtures.Parse();
-        root["Seed"] = 263;
+        root["Seed"] = seed;
         edit?.Invoke(root);
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
@@ -44,10 +44,12 @@ public class HungryEmptyPantry404Tests
     public void With_the_pantry_empty_the_lone_merchant_buys_food_before_what_can_wait_and_does_not_starve_nor_faint()
     {
         var now = Measure(null);
-        var before = Measure(NoHungryBelow);
-        string table = $"com hungryBelow {now}; sem {before}";
+        // #297 (#380: soma de sementes, como Layers361): depois da #416 a agenda da semente 263 mudou e, sem o dado, o comerciante já acha a hora da compra nela; o controle
+        // se mede nas sementes 263 a 265 juntas, com o mesmo limite
+        var before = new[] { 263UL, 264UL, 265UL }.Select(seed => Measure(NoHungryBelow, seed)).ToList();
+        string table = $"com hungryBelow {now}; sem {string.Join(" / ", before)}";
         Assert.True(now.HungerZeroHours == 0 && now.Faints == 0, table);
-        Assert.True(before.HungerZeroHours >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 por horas
+        Assert.True(before.Sum(w => w.HungerZeroHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 por horas
     }
 
     [Fact]

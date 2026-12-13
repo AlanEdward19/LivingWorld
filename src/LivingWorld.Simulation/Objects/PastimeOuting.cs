@@ -1,0 +1,181 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Climate;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Objects;
+
+/// <summary>#297 (AD-326): a saída de casa por passatempo (<c>DayPlan.pastimes</c>, <c>kind: outing</c>), no mesmo ranking da TV e do sofá. Três lugares, do dado:
+/// <list type="bullet">
+/// <item><c>walk</c>: a caminhada pelo bairro, fora do mapa (o caminho da ida às lojas: a porta, os dois eventos, a volta para dentro de casa);</item>
+/// <item><c>shop</c>: ir olhar a loja (a de móveis), fora do mapa pelo mesmo caminho, só se ela abre na chegada; volta com o momento do humor que pode virar desejo (a meta <c>moment</c>);</item>
+/// <item><c>square</c>: o largo da cidade, NO mapa: a pessoa anda até lá pela viagem da folga (#242) e fica o que sorteou; lá vale o que já existe (a conversa com quem está ao alcance, a desistência
+/// de quem não vê ninguém, #378); o peso do largo é o do costume que ela lembra (<see cref="SocialOuting.Belief"/>), não a verdade.</item>
+/// </list>
+/// A luz do dia e a chuva são o que ela vê da janela. Na volta, os efeitos do dado por hora fora (a diversão, o cansaço, a fome), a prática da habilidade e o momento do humor cujo gatilho é o uso com o id do passatempo.
+/// Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.</summary>
+public static class PastimeOuting
+{
+    public const string Walk = "walk", Shop = "shop", Square = "square";
+    private const string Away = "away", Go = "go", There = "there";
+    private const long MinuteMs = 60_000L;
+
+    /// <summary>A ida ao largo que não sai de casa nesse prazo (a refeição, a cama, o banheiro vieram antes) se desfaz: a vontade passou.</summary>
+    private const int LeaveWithinMin = 30;
+
+    /// <summary>A saída da pessoa em curso, ou nula.</summary>
+    public static OutingState? Of(WorldState world, Npc npc)
+    {
+        if (world.Careers?.Outings is not { Count: > 0 } list) return null;
+        foreach (var o in list)
+            if (o.Npc == npc.Id.Value) return o;
+        return null;
+    }
+
+    /// <summary>Fora do mapa numa caminhada ou olhando a loja (a rotina e o cuidado da casa esperam a volta, como no turno).</summary>
+    public static bool IsAway(WorldState world, Npc npc) => Of(world, npc) is { Stage: Away };
+
+    /// <summary>O passatempo de saída cabe agora? (as guardas além das do ranking: ninguém já fora, a luz do dia e a chuva que ela vê, o lugar existe e a volta cabe antes do próximo compromisso).</summary>
+    public static bool Can(WorldState world, Npc npc, PlanPastime item, int slackMin, long nowMs)
+    {
+        if (item.Outing is not { } o || npc.ControllerId is not null || Of(world, npc) is not null || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc)) return false;
+        if (!Sky(world, npc, o, nowMs)) return false;
+        return o.Place switch
+        {
+            Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
+            Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs) is not null,
+            _ => ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, o.StayMinMin, slackMin, nowMs, 0) is not null,
+        };
+    }
+
+    /// <summary>O peso do lugar pelo que a pessoa sabe: o largo que ela lembra vazio a essa hora pesa menos (o costume de #378); os outros lugares, 1.</summary>
+    public static double Belief(WorldState world, Npc npc, PlanPastime item, long nowMs) =>
+        item.Outing is { Place: Square } && SquareOf(world, npc) is { } cell ? SocialOuting.Belief(world, npc, cell, nowMs) : 1;
+
+    /// <summary>Sai. Verdadeiro se saiu (fora do mapa) ou decidiu ir ao largo (a viagem sai neste despertar, pela folga).</summary>
+    public static bool Start(WorldState world, TickContext ctx, Npc npc, PlanPastime item, int slackMin, WorldRng rng, long nowMs)
+    {
+        if (item.Outing is not { } o) return false;
+        int stay = o.StayMinMin + (int)(rng.NextDouble() * (o.StayMaxMin - o.StayMinMin + 1));
+        var ledger = world.CareersLedger();
+        if (o.Place == Square)
+        {
+            if (SquareOf(world, npc) is not { } cell) return false;
+            Add(ledger, new OutingState { Npc = npc.Id.Value, Item = item.Id, Place = Square, Stage = Go, LeftMs = nowMs, BackMs = nowMs + LeaveWithinMin * MinuteMs, StayMs = stay * MinuteMs, X = cell.X, Y = cell.Y });
+            world.CareersChanged();
+            return true;
+        }
+
+        Workplace? store = null;
+        (long AtMs, long BackMs)? plan = o.Place == Shop
+            ? (store = StoreOf(world, o)) is { } s ? ShopTrip.Plan(world, npc, s, o.WalkMin, stay, slackMin, nowMs) : null
+            : ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, stay, slackMin, nowMs, 0);
+        if (plan is not { } p) return false;
+        ShopTrip.Leave(world, ctx, npc, p, "oa", "ob", nowMs); // a porta veste a roupa de sair antes de a saída entrar no livro (fora dele a pessoa não está "no turno")
+        Add(ledger, new OutingState { Npc = npc.Id.Value, Item = item.Id, Place = o.Place, Stage = Away, LeftMs = nowMs, BackMs = p.BackMs, Store = store?.Id.Value ?? 0 });
+        world.CareersChanged();
+        return true;
+    }
+
+    /// <summary>Os eventos da saída fora do mapa: na chegada à loja (<c>oa</c>) nada muda (ela só olha); na volta (<c>ob</c>) entra em casa e sente o que a saída deu. Evento que já não é o da saída dela sai sem efeito.</summary>
+    public static void Event(WorldState world, TickContext ctx, Npc npc, long atMs, string stage)
+    {
+        if (stage != "ob" || Of(world, npc) is not { Stage: Away } trip || trip.BackMs != atMs) return;
+        Remove(world, trip);
+        if (!npc.IsAlive) return;
+        ShopTrip.Return(world, ctx, npc);
+        Settle(world, npc, trip.Item, trip.BackMs - trip.LeftMs, atMs);
+    }
+
+    /// <summary>A ida ao largo começou e a pessoa ainda está em casa: este despertar é a saída (o decisor troca o cuidado pela viagem da folga).</summary>
+    public static bool HeadsOut(WorldState world, Npc npc) => npc.ControllerId is null && Of(world, npc) is { Stage: Go } && CriticalNeeds.AtHomeNow(world, npc);
+
+    /// <summary>Aonde a folga leva quem está numa saída ao largo: na ida e na estada, o largo; passada a estada, a casa. Nulo sem saída no mapa. Só lê.</summary>
+    public static CellCoord? Destination(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world, npc) is not { Place: Square } o || o.Stage is not (Go or There)) return null;
+        if (o.Stage == There && nowMs >= o.BackMs) return npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home ? home.Location : null;
+        return new CellCoord(o.X, o.Y);
+    }
+
+    /// <summary>O fim da estada no largo, para o despertar (sem ele a pessoa só voltava na hora cheia seguinte). Nulo fora da estada. Só lê.</summary>
+    internal static long? DueMs(WorldState world, Npc npc) => Of(world, npc) is { Stage: There } o ? o.BackMs : null;
+
+    /// <summary>O olhar de quem está numa saída ao largo, a cada despertar (escreve): chegou ao largo, a estada começa; saiu dele (voltou, desistiu, foi a outro lugar), a saída acaba e conta o tempo
+    /// que ficou; a ida que não saiu de casa em meia hora (a fome, a cama vieram antes) se desfaz.</summary>
+    internal static void Look(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world, npc) is not { Place: Square } o) return;
+        var cell = new CellCoord(o.X, o.Y);
+        bool atPlace = npc.CurrentLocation == cell && npc.CurrentAction != ActionType.Travel;
+        if (o.Stage == Go)
+        {
+            if (atPlace)
+            {
+                o.Stage = There;
+                o.LeftMs = nowMs;
+                o.BackMs = nowMs + o.StayMs;
+                world.CareersChanged();
+            }
+            else if (npc.CurrentAction != ActionType.Travel && (CriticalNeeds.AtHomeNow(world, npc) ? nowMs >= o.BackMs : true)) Remove(world, o);
+            return;
+        }
+
+        if (atPlace) return;
+        Remove(world, o);
+        Settle(world, npc, o.Item, Math.Min(nowMs, o.BackMs) - o.LeftMs, nowMs);
+    }
+
+    /// <summary>O que a saída deu, pelo tempo fora (os efeitos e a prática por hora do dado) e o momento do humor do passatempo.</summary>
+    private static void Settle(WorldState world, Npc npc, string itemId, long spentMs, long nowMs)
+    {
+        if (spentMs <= 0 || HomePlan.Of(world)?.Pastimes?.Items.FirstOrDefault(i => i.Id == itemId) is not { Outing: { } o }) return;
+        double hours = spentMs / (double)WorldMillis.PerHour;
+        foreach (var e in o.Effects) HomeLife.Add(world, npc, e.Need, e.PerHour * hours, nowMs);
+        if (o.Practice is { } practice)
+            foreach (var p in practice) npc.GainSkill(new SkillType(p.Skill), p.PerHour * hours, 100);
+        MoodMechanic.OnUse(world, npc, itemId, nowMs);
+    }
+
+    private static bool Fits(WorldState world, Npc npc, long needMs, long nowMs) =>
+        !HomePlan.MealAtHand(world, npc, nowMs) && (HomePlan.NextCommitment(world, npc, nowMs) is not { } next || next.Leave - nowMs >= needMs);
+
+    /// <summary>Luz do dia e tempo seco, se o dado pede: o que ela vê da janela.</summary>
+    private static bool Sky(WorldState world, Npc npc, PlanOuting o, long nowMs) =>
+        !(o.Daylight && HomeTending.IsDarkAt(world, nowMs)) && !(o.Dry && WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: Precipitation.Rain });
+
+    /// <summary>O largo da cidade da pessoa.</summary>
+    private static CellCoord? SquareOf(WorldState world, Npc npc) => world.FindCity(npc.City) is { } city ? city.Location : null;
+
+    /// <summary>A loja do tipo de lugar do dado (a de menor id, aberta ou não: a hora é conferida na chegada).</summary>
+    private static Workplace? StoreOf(WorldState world, PlanOuting o)
+    {
+        Workplace? best = null;
+        foreach (var w in world.Workplaces)
+            if (!w.Closed && w.LocationType.Id == o.Store && w.Building is not null && (best is null || w.Id.Value < best.Id.Value)) best = w;
+        return best;
+    }
+
+    private static void Add(CareerLedger ledger, OutingState state)
+    {
+        var list = ledger.Outings ??= [];
+        int at = 0;
+        while (at < list.Count && list[at].Npc < state.Npc) at++;
+        list.Insert(at, state);
+    }
+
+    private static void Remove(WorldState world, OutingState state)
+    {
+        if (world.Careers?.Outings is not { } list) return;
+        list.Remove(state);
+        if (list.Count == 0) world.Careers.Outings = null;
+        world.CareersChanged();
+    }
+}
