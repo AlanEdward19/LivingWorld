@@ -1729,6 +1729,7 @@
    "idleOut": "Dando um tempo",
    "placed": "{who} pôs {item} no lugar.{old}",
    "oldSold": " {old} velho foi vendido à loja.",
+   "oldBroken": " {old} quebrado foi para o lixo: a loja não compra peça quebrada.",
    "nowhere": "{who} não achou onde pôr {item}: ficou no depósito.",
    "habit": "{who} cuidou de si ({what}): {use}."
   },
@@ -1752,7 +1753,11 @@
    {"id": "rug-for-ugly-room", "buy": "rug", "chance": 35, "reason": "o cômodo estava feio e um tapete resolve", "when": [{"kind": "moment", "id": "ugly-room", "min": 1}, {"kind": "owns", "id": "rug", "max": 1}]},
    {"id": "big-painting", "buy": "bigpainting", "save": true, "chance": 20, "traits": {"openness": 0.3}, "reason": "um quadro grande para a parede maior", "when": [{"kind": "owns", "id": "painting", "min": 1}, {"kind": "owns", "id": "bigpainting", "max": 0}]},
    {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}]},
-   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]}
+   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]},
+   {"id": "broken-fridge", "buy": "fridge", "replaces": "fridge", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "a geladeira quebrou e o conserto sai mais caro que uma nova", "when": [{"kind": "broken", "id": "fridge", "above": 0.75}]},
+   {"id": "broken-freezer", "buy": "freezer", "replaces": "freezer", "room": "cozinha", "chance": 70, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o freezer quebrou e o conserto custa quase o de um novo", "when": [{"kind": "broken", "id": "freezer", "above": 0.75}]},
+   {"id": "bare-bedroom", "buy": "rug", "room": "quarto", "chance": 15, "traits": {"openness": 0.3}, "reason": "o quarto ficou sem o básico e estava sem graça", "when": [{"kind": "beauty", "id": "quarto", "below": 0.5}, {"kind": "owns", "id": "rug", "max": 1}]},
+   {"id": "comfort-pouf", "buy": "pouf", "room": "sala", "chance": 40, "reason": "{who} anda com dor e sonha com uma casa confortável: um pufe para descansar as pernas", "when": [{"kind": "aspiration", "id": "comfort"}, {"kind": "moment", "id": "aching", "min": 1}, {"kind": "owns", "id": "pouf", "max": 0}]}
    ]
   }
  },

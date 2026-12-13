@@ -650,6 +650,24 @@ public static class FoodSpoilage
         if (changed) { world.FoodChanged(); Restorage(world, household.Id.Value, nowMs); }
     }
 
+    /// <summary>#299: quanto custa o conserto da peça <paramref name="obj"/> quebrada da casa, ou nulo se ela não está quebrada (a falta que pede uma nova, <see cref="FurnitureLack"/>).</summary>
+    public static long? RepairCostOf(WorldState world, long household, string obj)
+    {
+        if (world.Food?.Of(household)?.Broken is not { } broken) return null;
+        foreach (var b in broken) if (b.Object == obj) return b.Cost;
+        return null;
+    }
+
+    /// <summary>#299: a peça quebrada saiu de casa (descartada pelo jogador ou trocada por uma nova pelo plano): o técnico não vem mais, nada se paga, e a comida volta para a peça que ficou. Falso se ela não estava quebrada.</summary>
+    public static bool Retired(WorldState world, long household, string obj, long nowMs)
+    {
+        if (world.Food?.Of(household) is not { Broken: { } broken } house || broken.RemoveAll(b => b.Object == obj) == 0) return false;
+        if (broken.Count == 0) house.Broken = null;
+        world.FoodChanged();
+        Restorage(world, household, nowMs);
+        return true;
+    }
+
     /// <summary>O conserto: a casa paga (as carteiras em ordem de id) ao caixa da loja que tem a peça à venda (sem ela, ao tesouro da cidade). Falso se não há com que pagar (espera).</summary>
     private static bool PayRepair(WorldState world, Household household, BrokenStorage b)
     {

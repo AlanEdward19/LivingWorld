@@ -171,6 +171,7 @@ public static class HomeCommands
         if (sell)
         {
             if (home.Item(pieces[piece].Id) is not { } item) return Refuse("a loja não revende essa peça: descarte");
+            if (npc.Household is { } owner && FoodSpoilage.RepairCostOf(world, owner.Value, pieces[piece].Id) is not null) return Refuse("a loja não compra peça quebrada: descarte"); // #299
             if ((shop = Shop(world, home)) is null) return Refuse("não há loja de móveis no bairro");
             refund = item.Price * home.Rules.ResalePercent / 100;
             if (shop.Treasury.Amount < refund) return Refuse("a loja não tem caixa para comprar essa peça agora");
@@ -191,6 +192,7 @@ public static class HomeCommands
         else if (!edit.Removed.Contains(piece)) edit.Removed.Add(piece);
         world.SetLight(building.Id.Value, piece, false);
         Touched(world, building);
+        if (npc.Household is { } hid) FoodSpoilage.Retired(world, hid.Value, pieces[piece].Id, world.CurrentDate.TotalMilliseconds); // #299: a peça quebrada foi embora: o conserto não vem mais
         return Ok(0, refund, sell ? $"Vendeu {name} por {refund}" : $"Descartou {name}");
     }
 
