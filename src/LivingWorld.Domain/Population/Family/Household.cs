@@ -11,6 +11,16 @@ namespace LivingWorld.Domain.Population.Family;
 /// o contém).</summary>
 public sealed class Household
 {
+    private static long s_locationVersion = 1;
+
+    /// <summary>#353: contador monotônico, de todo o processo, incrementado quando uma casa nasce ou muda de célula. Serve só para
+    /// invalidar caches derivados de onde as casas estão (o índice de células com casa de <c>WorldState</c>), como
+    /// <c>Building.LayoutVersion</c>.</summary>
+    public static long LocationVersion => Volatile.Read(ref s_locationVersion);
+
+    /// <summary>#353: avisa os caches de onde as casas estão (a casa entrou na lista do mundo).</summary>
+    public static void TouchLocationVersion() => Interlocked.Increment(ref s_locationVersion);
+
     public HouseholdId Id { get; }
     public CellCoord Location { get; private set; }
 
@@ -62,6 +72,7 @@ public sealed class Household
             throw new ArgumentException("Head precisa estar entre os Members", nameof(head));
         Id = id;
         Location = location;
+        TouchLocationVersion();
         Head = head;
         _members = members.ToList();
         _stock = new Dictionary<ResourceType, long>(stock ?? new Dictionary<ResourceType, long>());
@@ -118,6 +129,7 @@ public sealed class Household
     {
         Dwelling = building;
         Location = interior;
+        TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = null;
     }
@@ -152,6 +164,7 @@ public sealed class Household
     {
         City = city;
         Location = residence;
+        TouchLocationVersion();
     }
 
     /// <summary>Redireciona origem/destino de migração quando uma cidade é absorvida.</summary>
@@ -178,6 +191,7 @@ public sealed class Household
     {
         City = destination;
         Location = residence;
+        TouchLocationVersion();
         PendingRelocationCity = null;
     }
 }

@@ -39,6 +39,7 @@ public static class SocialOuting
     /// <summary>#398: a célula é a casa de alguém vivo de quem a pessoa gosta (afeto acima de zero), o mesmo conhecido que a ida atrás de companhia e a folga procuram.</summary>
     private static bool KnownHome(WorldState world, Npc npc, CellCoord cell)
     {
+        if (!world.MayBeHomeAt(cell)) return false; // #353: a célula sem casa de ninguém dispensa a volta pelas relações
         var targets = world.RelationshipTargetsOf(npc.Id);
         if (targets.Count == 0) return false;
         var owned = world.RelationshipsFrom(npc.Id);

@@ -220,9 +220,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 PendingPowerInvocation? pendingPower = null;
                 ActionType candidate;
                 int buySource = 0; // AD-148, só contagem: 1 utilidade, 2 rotina (despensa baixa ou choro)
+                ActionType? routineNow = null; // #353: a rotina com a antecipação da ida, contada uma vez por decisão (a escolha e o _onDuty)
                 bool urgent = HasUrgentNeedForDecision(npc, rules, now);
                 bool workHour = LivingWorld.Simulation.Observation.PurchaseTally.Diagnose && npc.Employer is not null
-                    && RoutineWithCommuteLead(world, npc, catalog, stage) == ActionType.Work;
+                    && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 var diag = world.PurchaseTally;
                 if (npc.ControlledAction is { } playerAction)
                 {
@@ -253,7 +254,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     pendingPower = decision.PendingPower;
                     // #246 (6º teste): com sono urgente à noite o Work da utilidade (base + personalidade) vencia o sono: o parceiro "trabalhava" de madrugada até o sono chegar a 8
                     if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)
-                        && RoutineWithCommuteLead(world, npc, catalog, stage) != ActionType.Work)
+                        && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) != ActionType.Work)
                         candidate = ActionType.Sleep;
                     // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
                     // #336: e quem já dorme segue até descansar (a regra da rotina, RestedWake.ReBedLevel): quem mora só, com a companhia baixa, saía da cama de 10 em 10 min à meia-noite para "conversar" sozinho
@@ -267,6 +268,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     // pagar), qualquer que fosse a escolha (sem água nem moeda a utilidade não via saída e a pessoa morria de sede em casa);
                     // e quem está em casa com a água acabada vai buscá-la para a casa (a criança que chora, o resto da família)
                     LivingWorld.Simulation.Economy.Supply.WaterFetch.SickGetsWaterBrought(world, npc, now);
+                    bool forWater = true; // #406: a ida que a água escolheu tem destino (a fonte, a casa com a água)
                     if (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
                         && (100 - npc.HungerAt(now) < LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit || candidate == ActionType.Travel
                             || LivingWorld.Simulation.Economy.Supply.WaterFetch.ThirstFirst(world, npc, now))) // a caminho da água: segue, salvo fome à beira da morte (com a sede também, segue)
@@ -282,6 +284,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                              && LivingWorld.Simulation.Economy.Supply.WaterFetch.HomeDry(world, npc)
                              && LivingWorld.Simulation.Economy.Supply.WaterFetch.WantsToFetch(world, npc, now))
                         candidate = ActionType.Travel;
+                    else forWater = false;
+                    // #406: a solidão crítica que a utilidade manda "viajar" sem motivo (a ida sem destino ia e voltava entre a casa e o posto) vai atrás de
+                    // companhia pelo caminho de sempre (a conversa: a ida com destino de AD-186/#378, a conversa em casa, a visita) ou, sem como conversar, fica
+                    if (candidate == ActionType.Travel && !forWater) candidate = LonelyInsteadOfAimless(world, npc, now);
                     if (workHour) diag.UrgentAtWork[Math.Min(15, (int)candidate)]++;
                     if (brainOn)
                     {
@@ -304,7 +310,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     // despensa baixa para a distância do mercado: quem tem dinheiro vai repor sem esperar a sede (à noite dorme)
                     // a rotina só é consultada aqui: quem decide por urgência ou por controlador não a lê
                     candidate = NonUrgentCandidate(
-                        world, npc, RoutineWithCommuteLead(world, npc, catalog, stage), stage, marketIndex);
+                        world, npc, (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)), stage, marketIndex);
                     buySource = 2;
                     // #281: o ritmo da pessoa (sono, luz, cronotipo, hábito, cônjuge, compromisso) decide a cama e o ócio; a rotina só cobre trabalho e as demais ações (não há faixa de sono nem de convívio por hora do relógio)
                     if (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Rhythm.Applies(world, npc))
@@ -354,7 +360,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está
                 _onDuty = candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings
-                    && RoutineWithCommuteLead(world, npc, catalog, stage) == ActionType.Work;
+                    && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 // #255: sem nada urgente, quem ninguém conduz e está à toa em casa cuida das necessidades do catálogo (banho, vaso, TV) pelos usos dos objetos,
                 // antes de sair a passeio ou de se deitar (quem vai dormir passa no vaso)
                 // #258: o parceiro fora de casa com uma necessidade da casa urgente (bexiga, higiene) volta para ela: o destino é a cama da casa, e lá o cuidado acontece
@@ -502,8 +508,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     }
 
     /// <summary>#353: conta a ida instantânea da pessoa neste tick; falso passado o teto (<see cref="SameHourTrips"/>) e na ida sem motivo
-    /// (a solidão crítica que a utilidade manda "viajar" sem destino, #406): essa chega no próximo despertar, como antes, em vez de ir e
-    /// voltar entre casa e posto várias vezes no mesmo tick (decisões a mais sem nada mudar no mundo).</summary>
+    /// (a que sobra depois de #406, que manda a solidão crítica atrás de companhia: a fonte, a fuga, a vontade de sair de quem não está só): essa
+    /// chega no próximo despertar, como antes, em vez de ir e voltar várias vezes no mesmo tick (decisões a mais sem nada mudar no mundo).</summary>
     private bool ArrivesThisHour(Npc npc)
     {
         if (npc.TravelPurpose is null) return false;

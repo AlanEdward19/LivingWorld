@@ -36,6 +36,22 @@ public sealed partial class BehaviorDecisionSystem
         return LeisureDestinationOf(world, npc, marketIndex);
     }
 
+    /// <summary>#406: a utilidade escolheu <c>Travel</c> sem motivo (a base das ações sem necessidade vence a conversa que a solidão desconta). Com a
+    /// companhia crítica (<see cref="SocialCriticalNeed"/>) e sem ida de verdade em curso (a fonte, a mudança, o espólio), a vontade de sair vira o que
+    /// ela quer dizer: a conversa, que vai atrás de companhia pelo caminho de sempre (a ida com destino de AD-186/#378, quem está em casa, a visita) ou,
+    /// para quem ainda não conversa (o marco de <c>Socialize</c>), ficar. Antes a ida sem destino caía na cama, no posto ou na banca e a pessoa ia e
+    /// voltava sem procurar ninguém. Mesma regra para todo corpo que a utilidade decide.</summary>
+    private static ActionType LonelyInsteadOfAimless(WorldState world, Npc npc, long now)
+    {
+        if (npc.SocialAt(now) > SocialCriticalNeed) return ActionType.Travel;
+        var here = npc.CurrentLocation;
+        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != here
+            || RelocationDestinationOf(world, npc) is { } relocation && relocation != here
+            || LivingWorld.Simulation.Invention.Leavings.ErrandDestination(world, npc) is { } errand && errand != here)
+            return ActionType.Travel;
+        return ConstrainByDevelopment(world, npc, ActionType.Socialize);
+    }
+
     /// <summary>#242: a rotina da hora é trabalho (o à toa veio de humor, corpo ou cuidado): não sai a passear. Posto por quem decide, só na escolha.</summary>
     [ThreadStatic] private static bool _onDuty;
 

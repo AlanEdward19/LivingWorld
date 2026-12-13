@@ -54,7 +54,7 @@ public class HourlyTravel353Tests
     }
 
     /// <summary>A ida de segundos ao posto não come a hora antes do turno: quem começa o turno vem de casa no mesmo tick (antes: 2 h "em
-    /// viagem" na lama, 1 h no seco, parado na célula de casa). Controle: a viagem sem motivo (a solidão crítica, #406) segue igual.</summary>
+    /// viagem" na lama, 1 h no seco, parado na célula de casa).</summary>
     [Trait("Speed", "Slow")]
     [Fact]
     public void A_seconds_commute_starts_the_shift_in_the_hour_it_leaves_home()

@@ -97,6 +97,7 @@ public class FinePoseTests
     public void The_pose_refreshed_only_on_cell_change_matches_the_direct_pose_every_tick()
     {
         var arm = Village(105, initialPopulation: 60);
+        for (int h = 0; h < 6; h++) arm.Clock.Tick(arm.World); // #406: a manhã da ida ao trabalho (de madrugada só andava a solidão sem destino)
         int compared = 0, differing = 0;
         for (int i = 0; i < 6 * 60 * 6; i++)
         {
@@ -121,11 +122,14 @@ public class FinePoseTests
     {
         var arm = Village(104, initialPopulation: 60);
         List<Npc> travelling = [];
-        for (int i = 0; i < 24 * 7 && travelling.Count == 0; i++)
+        for (int i = 0; i < 24 * 14 && travelling.Count == 0; i++) // #406: sem a ida sem motivo da solidão, a ida de uma hora (ou a terceira do tick) é a que fica sem perna
         {
             arm.Clock.Tick(arm.World);
+            var markets = LivingWorld.Simulation.Economy.Market.MarketIndex.BuildForTick(arm.World);
+            // #406: só quem tem para onde ir (a ida que o plano de comida desfaz, AD-186, não tem destino nem caminho)
             travelling = arm.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction == ActionType.Travel && n.TravelLegTo is null
-                && n.ActionStartedAtTick == arm.World.CurrentDate.TotalHours).ToList();
+                && n.ActionStartedAtTick == arm.World.CurrentDate.TotalHours
+                && BehaviorDecisionSystem.TravelDestinationFor(arm.World, n, markets) is { } to && to != n.CurrentLocation).ToList();
         }
         Assert.NotEmpty(travelling);
 
