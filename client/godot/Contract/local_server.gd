@@ -1,11 +1,14 @@
 extends RefCounted
 ## O jogo aberto sem servidor: acha a API que o lançador (`Jogar.command`/`scripts/play.sh`) já ligou, ou liga ele mesmo
-## o binário JÁ COMPILADO do projeto (caminho fixo, relativo a este projeto, rodado pelo `dotnet` de um lugar fixo) e o
-## desliga ao sair. Nunca compila, nunca baixa nada e só encerra o processo que ele mesmo criou.
+## o servidor e o desliga ao sair. #432 (ADR-0066): no jogo exportado, o servidor self-contained que vem ao lado do executável
+## (`server/<rid>/`); no editor, o binário JÁ COMPILADO do projeto (caminho fixo, rodado pelo `dotnet` de um lugar fixo).
+## Nunca compila, nunca baixa nada e só encerra o processo que ele mesmo criou.
 
 const API_DLL := "../../src/LivingWorld.Api/bin/Release/net10.0/LivingWorld.Api.dll" ## relativo a res://
 const DOTNET_PATHS: Array[String] = ["/usr/local/share/dotnet/dotnet", "/opt/homebrew/bin/dotnet", "/usr/local/bin/dotnet", "/usr/bin/dotnet",
 	"C:/Program Files/dotnet/dotnet.exe"]
+const SERVER_DIR := "server" ## #432: <pasta do executável exportado>/server/<rid>/LivingWorld.Api[.exe]
+const MACOS_SERVER_DIR := "../Resources/server" ## no .app: Contents/MacOS/<jogo> e Contents/Resources/server (o codesign só aceita código em MacOS)
 const SAVE_TIMEOUT_MS := 5000
 const FIRST_PORT := 5214
 const LAST_PORT := 5240
@@ -40,10 +43,41 @@ static func dotnet_path() -> String:
 	return ""
 
 
-## Só liga sozinho num jogo de verdade: com janela, sem endereço fixado por fora e com o binário já compilado.
+## RID do .NET do servidor embutido para o sistema e o processador (o pacote do macOS traz os dois, arm64 e x64).
+static func server_rid(os_name: String = OS.get_name(), arch: String = Engine.get_architecture_name()) -> String:
+	match os_name:
+		"Windows":
+			return "win-x64"
+		"macOS":
+			return "osx-arm64" if arch == "arm64" else "osx-x64"
+	return "linux-x64"
+
+
+## #432: o servidor self-contained ao lado do executável exportado; "" se não está lá (no editor, em desenvolvimento).
+static func bundled_server(exe_path: String = OS.get_executable_path(), os_name: String = OS.get_name(),
+		arch: String = Engine.get_architecture_name()) -> String:
+	var file := "LivingWorld.Api" + (".exe" if os_name == "Windows" else "")
+	var dir := exe_path.get_base_dir().path_join(MACOS_SERVER_DIR if os_name == "macOS" else SERVER_DIR).simplify_path()
+	var path := dir.path_join(server_rid(os_name, arch)).path_join(file)
+	return path if FileAccess.file_exists(path) else ""
+
+
+## Como ligar a API, [programa, argumentos...]: primeiro o servidor que veio com o jogo (conteúdo lido da pasta dele, não de
+## onde o jogo foi aberto); senão o binário do projeto pelo `dotnet`; vazio se não há nenhum.
+static func server_command(exe_path: String = OS.get_executable_path(), os_name: String = OS.get_name(),
+		arch: String = Engine.get_architecture_name()) -> PackedStringArray:
+	var bundled := bundled_server(exe_path, os_name, arch)
+	if bundled != "":
+		return PackedStringArray([bundled, "--contentRoot", bundled.get_base_dir()])
+	if FileAccess.file_exists(dll_path()) and dotnet_path() != "":
+		return PackedStringArray([dotnet_path(), dll_path()])
+	return PackedStringArray()
+
+
+## Só liga sozinho num jogo de verdade: com janela, sem endereço fixado por fora e com um servidor para ligar.
 static func can_start() -> bool:
 	return DisplayServer.get_name() != "headless" and OS.get_environment("LW_API_URL") == "" \
-		and FileAccess.file_exists(dll_path()) and dotnet_path() != ""
+		and not server_command().is_empty()
 
 
 ## Estado escrito pelo lançador (`api.state`): {port, token}; vazio se não houver.
@@ -90,7 +124,10 @@ func start() -> bool:
 	OS.set_environment("ADMIN_TOKEN", token)
 	OS.set_environment("TICK_LOOP_ENABLED", "true")
 	OS.set_environment("ConnectionStrings__World", "Data Source=" + data_dir().path_join("mundo.db"))
-	pid = OS.create_process(dotnet_path(), [dll_path(), "--urls", "http://localhost:%d" % port])
+	OS.set_environment("LW_OWNER_PID", str(OS.get_process_id())) # #432: o jogo sumiu sem desligar (travou)? a API para sozinha
+	var command := server_command()
+	var args: Array = Array(command.slice(1)) + ["--urls", "http://localhost:%d" % port]
+	pid = OS.create_process(command[0], args)
 	if pid <= 0:
 		pid = -1
 		return false

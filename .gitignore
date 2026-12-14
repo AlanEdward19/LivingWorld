@@ -18,4 +18,7 @@ client/godot/.godot/
 client/godot/*.uid
 client/godot/**/*.uid
 
+# #432: saída de scripts/package.sh (artifacts/package) e todo pacote ou binário exportado: nunca versionar
 artifacts/
+*.zip
+*.pck

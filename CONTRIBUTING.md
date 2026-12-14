@@ -64,5 +64,5 @@ Não abra issue pública para vulnerabilidades. Veja o [SECURITY.md](SECURITY.md
 
 ## Licença
 
-O projeto ainda não tem licença definida. Ao contribuir, você concorda que sua contribuição seja distribuída sob a
-licença que o projeto adotar.
+Todos os direitos reservados ([LICENSE](LICENSE)). Ao contribuir, você concorda que sua contribuição seja distribuída sob a
+licença do projeto.
