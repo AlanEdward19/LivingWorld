@@ -65,7 +65,7 @@ if [ -n "${LW_PACKAGE_RUNTIME:-}" ]; then
 else
   "$GODOT" --headless --path client/godot --export-release "$PRESET" "$(native "$STAGE/$EXE")" || true
 fi
-[ -e "$STAGE/$EXE" ] || { echo "a exportação não gerou $EXE: faltam os export templates do Godot $("$GODOT" --version | tail -n 1)? (Editor > Gerenciar modelos de exportação; o CI os instala sozinho)" >&2; exit 1; }
+[ -e "$STAGE/$EXE" ] || { echo "a exportação não gerou $EXE: veja o erro do Godot acima (sem os export templates do Godot $("$GODOT" --version | tail -n 1)? Editor > Gerenciar modelos de exportação; o CI os instala sozinho)" >&2; exit 1; }
 
 for rid in $(pkg_rids "$PLATFORM"); do
   echo "== servidor ($rid, self-contained)"
