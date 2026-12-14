@@ -40,7 +40,7 @@ public static partial class ScenarioRunner
     internal static WorldMap InitialMap(ulong seed, int initialPopulation, CostWeights? cost = null)
     {
         int side = InitialMapSideForPopulation(initialPopulation);
-        return MapGenerator.Generate(seed, side, side, regionSize: 5, DefaultCatalog, cost ?? DefaultCostWeights, [])
+        return MapGenerator.Generate(seed, side, side, regionSize: LivingWorld.Domain.Geography.WorldScale.RegionCells, DefaultCatalog, cost ?? DefaultCostWeights, [])
             .Value ?? throw new InvalidOperationException("gerador de mapa inicial falhou — bug no gerador, não no cenário");
     }
 

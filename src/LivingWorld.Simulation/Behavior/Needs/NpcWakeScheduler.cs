@@ -72,7 +72,7 @@ public static class NpcWakeScheduler
         Consider(ref next, ref cause, NextNeedWake(npc.ThirstNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: feeding || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NextNeedWake(npc.SleepNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: resting || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, waterBound ? NextNeedWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: true)
-            : NextSocialWake(npc.SocialNeed, now, needsRules.UrgencyThreshold), WakeCause.NeedCrossing);
+            : NextSocialWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, busy: current is ActionType.Work or ActionType.Sleep), WakeCause.NeedCrossing);
 
         if (npc.ExtraNeeds is not null || npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action } || world.ObjectCatalog?.Social is not null) // #255: o fim do uso e o cruzamento das necessidades do catálogo
             Consider(ref next, ref cause, WorldMillis.ToHourCeiling(LivingWorld.Simulation.Objects.HomeLife.NextWakeMs(world, npc, WorldMillis.FromHours(now))), WakeCause.NeedCrossing);
@@ -147,6 +147,9 @@ public static class NpcWakeScheduler
         var upcoming = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + untilChange);
         // Quem já está a caminho da próxima ação da rotina não precisa sair mais cedo de novo: sem isto, um trajeto
         // maior que o tempo até a fronteira acordava o NPC a cada hora só para confirmar a mesma viagem (#152).
+        // #469 (AD-346): quem já faz o que a rotina vai pedir (dorme antes da hora de dormir, está à toa antes da folga) não acorda na
+        // virada: 9 em cada 10 desses despertares não mudavam nada; o fim da ação em curso acorda e decide já na faixa nova
+        if (!world.FineTime && npc.CurrentAction == upcoming) return long.MaxValue;
         bool alreadyHeadingThere = npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == upcoming;
         long lead = alreadyHeadingThere ? 0 : BehaviorDecisionSystem.CommuteLeadHours(world, npc, upcoming);
         return now + Math.Max(1, untilChange - lead);
@@ -267,8 +270,11 @@ public static class NpcWakeScheduler
     /// <summary>Solidão não é necessidade de sobrevivência: enquanto não for crítica, não obriga o NPC a
     /// redecidir toda hora (quem se sente sozinho às 15 h não larga o turno; socializa na janela da rotina).
     /// Reavaliar a cada hora por causa dela era o maior gerador de despertares e quebrava o ritmo do dia.</summary>
-    private static long NextSocialWake(LazyNeed social, long nowTick, double urgencyThreshold)
+    private static long NextSocialWake(LazyNeed social, long nowTick, double urgencyThreshold, bool busy = false)
     {
+        // #469 (AD-346): no turno ou dormindo a solidão não acorda ninguém (nem a crítica, de 3 em 3 h): 9 em cada 10 desses despertares
+        // não mudavam nada; o fim do turno ou do sono acorda e a janela da rotina decide
+        if (busy) return long.MaxValue;
         long crossing = NextThresholdCrossing(social, nowTick, urgencyThreshold);
         if (crossing > nowTick) return crossing;
         return social.ValueAt(nowTick) <= BehaviorDecisionSystem.SocialCriticalNeed

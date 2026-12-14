@@ -3,12 +3,12 @@
     "MicrosPerAliveNpcTick": 0.95,
     "BytesAllocPerTick": 259367.7888888889,
     "BytesPerAliveNpcPerYear": 8525.268,
-    "WakesWithoutEffectFraction": 0.07281528882989084
+    "WakesWithoutEffectFraction": 0.04808477607910634
   },
   "5000": {
     "MicrosPerAliveNpcTick": 1.67,
     "BytesAllocPerTick": 1298546.5,
     "BytesPerAliveNpcPerYear": 7790.332732732732,
-    "WakesWithoutEffectFraction": 0.06852963413095987
+    "WakesWithoutEffectFraction": 0.04538009038953586
   }
 }

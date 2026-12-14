@@ -26,4 +26,12 @@ public static class WorldScale
     /// <summary>AD-197o2: horas para atravessar uma célula de terreno leve no passo de referência (~1,07 s): o <c>CostWeights.Base</c>
     /// padrão do mundo do menu e da vila de código. A viagem dos NPCs custa metros reais, a mesma régua do passo do jogador.</summary>
     public const double CellBaseHours = CellMeters / ReferenceWalkMps / 3600.0;
+
+    /// <summary>#469 (AD-346): lado da região do mapa gerado (tempo, clima do ano, temperatura), em metros. Com a célula de 1,5 m e ~70
+    /// células por pessoa, a região de 5 células da grade abstrata (30 células por pessoa) virou 7,5 m e o mesmo lugar passou a ter 2,3×
+    /// mais regiões só pela troca da unidade: 12 m guarda a mesma parte da vila por região de antes (5 × √(70/30) ≈ 7,6 células).</summary>
+    public const double RegionMeters = 12.0;
+
+    /// <summary>O lado da região do mapa gerado, em células.</summary>
+    public const int RegionCells = (int)(RegionMeters / CellMeters);
 }

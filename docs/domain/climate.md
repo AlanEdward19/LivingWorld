@@ -11,6 +11,8 @@ lama, seca ou luz lê esse estado (`Climate/WeatherNow`); nada é só visual.
 - Não existiam: chuva, neve, geada, vento, lama, luz do dia, frio no corpo, seca de verdade.
 
 ## O tempo do dia (por região; `WeatherLedger` no snapshot e no hash)
+
+A região do mapa gerado tem lado em metros (`WorldScale.RegionMeters` = 12 m, 8 células; AD-346); o cenário autorado diz o seu `RegionSize`.
 - **Estação suave**: média, amplitude, dias de chuva, chuva e vento do mês interpolados entre os meios dos meses. Hemisfério sul
   (latitude < 0) desloca seis meses. A climatologia vale na célula da primeira cidade; as outras ficam acima ou abaixo pela
   diferença de base (bioma/altitude) × 0,325 (`CellOffsetScale`: 6,5 °C/km com a unidade de altitude tomada como 50 m).
