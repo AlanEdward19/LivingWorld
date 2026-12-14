@@ -36,6 +36,12 @@ necessidade cruzando o limiar 14,2%, chegada 11,3%, necessidade já urgente 9,5%
 | fronteira de rotina: dormindo → viagem ao trabalho | 4,1% | 3,0% |
 | fim de ação: trabalho → viagem (o turno acabou) | 4,0% | 3,5% |
 
+## Item 1b: solidão no turno ou no sono, e a virada para o que já se faz (#469, AD-346)
+
+No passo de hora em hora, a solidão não marca despertar de quem trabalha ou dorme (nem a crítica, de 3 em 3 h) e a virada da
+rotina para a ação que a pessoa já faz não acorda: 9 em cada 10 desses não mudavam nada, e o fim da ação em curso acorda e decide.
+A 1.000: despertares 277 222 → 270 695, sem efeito 20 186 → 13 566; a catraca fica em 4,81% (1.000) e 4,54% (5.000).
+
 ## Item 2: necessidade urgente que a ação em curso não atende
 
 9,5% dos despertares; **46–48% mudam a escolha**. Durante a viagem são 1,4% dos despertares e **78–81% mudam a escolha**

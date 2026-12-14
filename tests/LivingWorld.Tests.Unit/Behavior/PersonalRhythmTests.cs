@@ -250,4 +250,22 @@ public class PersonalRhythmTests
         Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(b));
         Assert.NotEqual(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(c));
     }
+
+    /// <summary>#469 (AD-345): o plano guardado por pessoa (que vale enquanto o que a conta lê é igual) dá o mesmo mundo que refazê-lo a
+    /// cada pergunta nova, cruzando dias, folgas, cansaço e a virada do mês.</summary>
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void The_plan_kept_per_person_does_not_change_the_world()
+    {
+        var (kept, clockA) = ScenarioRunner.Create(6);
+        var (fresh, clockB) = ScenarioRunner.Create(6);
+        long hours = kept.Calendar.HoursPerMonth + 3 * kept.Calendar.HoursPerDay;
+
+        clockA.Run(kept, hours);
+        LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.MemoOff = true;
+        try { clockB.Run(fresh, hours); }
+        finally { LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.MemoOff = false; }
+
+        Assert.Equal(WorldSnapshot.CanonicalHash(fresh), WorldSnapshot.CanonicalHash(kept));
+    }
 }

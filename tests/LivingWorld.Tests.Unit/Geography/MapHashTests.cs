@@ -19,6 +19,7 @@ public class MapHashTests
     [Fact]
     public void Map_hash_for_seed_42_is_pinned()
     {
-        Assert.Equal("292fb94f94d259b137c99dae50ec6a8c5ee938ce535ba0a49b1d66ac32e5b18f", HashOf(42));
+        // #214 (AD-343): o mapa da vila de 100 cresceu de 60 para 85 células de lado (~70 por pessoa, casas e ruas em metros)
+        Assert.Equal("02660e18cfc60e0a665cfe27f6aff0a63a772d5f077e434543fb64ca78899b7b", HashOf(42));
     }
 }

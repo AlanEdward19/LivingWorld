@@ -1,7 +1,8 @@
 namespace LivingWorld.Domain.Cities.Buildings;
 
-/// <summary>Tamanho da planta de um prédio quando o cenário o declara (<c>Rooms.shapes</c>, dado e não código): <paramref name="Width"/> e
-/// <paramref name="Depth"/> em células (1,5 m cada; a porta fica na borda de baixo) e <paramref name="Floors"/> andares. Sem ele vale a regra
+/// <summary>Tamanho da planta de um prédio: <paramref name="Width"/> e <paramref name="Depth"/> em células (1,5 m cada; a porta fica na borda
+/// de baixo) e <paramref name="Floors"/> andares. Vem do cenário (<c>Rooms.shapes</c>, dado e não código) ou, desde a #214 (AD-343), do
+/// dimensionamento do motor em metros (<see cref="BuildingSizing"/>), gravado em <see cref="Building.Shape"/> na obra. Sem ele vale a regra
 /// de sempre por tipo (3×3 ou 3–4 por lado).</summary>
 public readonly record struct BuildingShape(int Width, int Depth, int Floors)
 {

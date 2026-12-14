@@ -32,7 +32,8 @@ public static class InventionIntake
 
         world.InventionTally.FootWaterTrips++;
         if (craft > 0 || npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) return; // com embarcação em casa, andar foi escolha
-        int minutes = (int)Math.Round(foot * 60);
+        // #214: minutos inteiros de vau; o vau de menos de um minuto (as poças da vila em metros, ~1,5 m cada) não pesa — arredondar fazia 30 s valerem um minuto
+        int minutes = (int)Math.Floor(foot * 60);
         if (minutes <= 0) return;
         int index = ledger.MindIndex(npc.Id.Value);
         var mind = index >= 0 ? ledger.Minds[index] : new InventionMind(npc.Id.Value, 0, 0, 0, 0, Domain.Invention.FailureMode.None, null, 0);

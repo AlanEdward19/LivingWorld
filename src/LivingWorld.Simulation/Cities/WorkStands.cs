@@ -193,6 +193,17 @@ internal static class WorkStands
         return best;
     }
 
+    /// <summary>#469: a mesma escolha de <see cref="Pick(CellCoord[], Dictionary{CellCoord, int}, int)"/> para quem escolhe vários seguidos
+    /// na mesma lista: <paramref name="from"/> é até onde já se sabe que todo posto tem alguém (só vale enquanto a lotação não cai). O
+    /// primeiro posto vazio ganha de qualquer outro; sem nenhum vazio, a conta inteira (com um por posto, não há vaga).</summary>
+    internal static CellCoord? Pick(CellCoord[] stands, Dictionary<CellCoord, int> crowd, int limit, ref int from)
+    {
+        for (int i = Math.Max(0, from); i < stands.Length; i++)
+            if (crowd.GetValueOrDefault(stands[i]) == 0) { from = i; return stands[i]; }
+        from = stands.Length;
+        return limit <= 1 ? null : Pick(stands, crowd, limit);
+    }
+
     private static int Mod(int value, int m) => ((value % m) + m) % m;
 
     private static HashSet<CellCoord>? StreetCellsNear(WorldState world, Building building)

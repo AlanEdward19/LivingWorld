@@ -81,7 +81,7 @@ public sealed class MarketIndex
         var memo = _memo;
         int i = memo.CellOf(origin);
         if (i < 0) return memo.OffOrigins.Contains(origin) && memo.OffNearest.TryGetValue(origin, out var off) ? off : null;
-        return memo.OriginMark[i] == memo.Mark && memo.Known[i] ? memo.Nearest[i] : null;
+        return memo.OriginMark[i] == memo.Mark && memo.Known[i] == memo.Valid ? memo.Nearest[i] : null;
     }
 
     /// <summary>AD-187: a visão do tick e o mais perto por célula em vetores do tamanho do mapa (marca do tick por célula, sem hash:
@@ -94,7 +94,11 @@ public sealed class MarketIndex
         public CellCoord[] MarketLocations = [];
         public int W, H;
         public Workplace?[] Nearest = [];
-        public bool[] Known = [];
+        /// <summary>#469: o mais perto da célula vale quando a marca dela é a da tabela de agora (<see cref="Valid"/>): a rota que muda
+        /// troca a marca em vez de zerar dois vetores do tamanho do mapa (a mesma resposta; no mapa em metros eram 630 KB zerados por vez).
+        /// Um byte por célula, como antes: a marca dá a volta a cada 255 trocas, e aí o vetor é zerado.</summary>
+        public byte[] Known = [];
+        public byte Valid = 1;
         /// <summary>Reaproveitado a cada tick (a visão do tick anterior já foi descartada): a célula está na visão quando a marca
         /// dela é a do tick.</summary>
         public int[] OriginMark = [];
@@ -127,12 +131,11 @@ public sealed class MarketIndex
             {
                 memo.W = map.Width; memo.H = map.Height;
                 int n = memo.W * memo.H;
-                memo.Nearest = new Workplace?[n]; memo.Known = new bool[n]; memo.OriginMark = new int[n]; memo.Mark = 0;
+                memo.Nearest = new Workplace?[n]; memo.Known = new byte[n]; memo.OriginMark = new int[n]; memo.Mark = 0; memo.Valid = 1;
             }
             else
             {
-                Array.Clear(memo.Nearest);
-                Array.Clear(memo.Known);
+                if (memo.Valid == byte.MaxValue) { Array.Clear(memo.Known); memo.Valid = 1; } else memo.Valid++;
             }
             memo.OffNearest.Clear();
         }
@@ -158,9 +161,9 @@ public sealed class MarketIndex
         }
         if (memo.OriginMark[i] == memo.Mark) return;
         memo.OriginMark[i] = memo.Mark;
-        if (memo.Known[i]) return;
+        if (memo.Known[i] == memo.Valid) return;
         memo.Nearest[i] = NearestMarket(world, origin, memo.Markets);
-        memo.Known[i] = true;
+        memo.Known[i] = memo.Valid;
     }
 
     /// <summary>Compara o conjunto atual de mercados com o memo sem alocar. Só vale quando
@@ -199,7 +202,10 @@ public sealed class MarketIndex
                 && Math.Max(1, (long)Math.Ceiling(floor)) is var least
                 && (least > bestTicks || (least == bestTicks && market.Id.Value > bestId)))
                 continue;
-            long ticks = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, origin, market.Location);
+            // #214: o piso e o teto do custo na mesma hora inteira (o normal na vila, a minutos do mercado): Ticks = max(1, ⌈custo⌉) fica
+            // entre os dois, então é essa hora, sem buscar a rota
+            long ticks = KnownTicks(world, origin, market.Location)
+                ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, origin, market.Location);
             if (ticks < bestTicks || (ticks == bestTicks && market.Id.Value < bestId))
             {
                 bestTicks = ticks;
@@ -208,5 +214,15 @@ public sealed class MarketIndex
             }
         }
         return best;
+    }
+
+    private static long? KnownTicks(WorldState world, CellCoord origin, CellCoord destination)
+    {
+        if (!world.StreetsOn || origin == destination
+            || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, destination) is not { } floor
+            || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination) is not { } ceiling)
+            return null;
+        long least = Math.Max(1, (long)Math.Ceiling(floor)), most = Math.Max(1, (long)Math.Ceiling(ceiling));
+        return least == most ? least : null;
     }
 }

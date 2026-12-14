@@ -22,20 +22,25 @@ public static partial class ScenarioRunner
         MapGenerator.Generate(seed, width: 10, height: 10, regionSize: 5, DefaultCatalog, cost ?? DefaultCostWeights, [])
             .Value ?? throw new InvalidOperationException("gerador default falhou — bug no gerador, não no cenário");
 
+    internal const int MinMapSideCells = 30;
+
     internal static int InitialMapSideForPopulation(int initialPopulation)
     {
         const int regionSize = 5;
-        const int maxBuildingFootprintCells = 6 * 5;
+        // #214: área por pessoa em metros — a casa de 6 × 9–12 m com quintal, a rua de 4,5 m e a parte do celeiro e da oficina
+        // (~70 células de 2,25 m²); a vila ocupa ~70% do lado e sobra mata em volta (antes: 30, a casa 3×3 abstrata)
+        const int maxBuildingFootprintCells = 70;
         long buildingSlots = Math.Max(0, (long)initialPopulation) + 2;
         int requiredSide = (int)Math.Ceiling(Math.Sqrt(buildingSlots * maxBuildingFootprintCells));
         int roundedSide = ((requiredSide + regionSize - 1) / regionSize) * regionSize;
-        return Math.Max(10, roundedSide);
+        // #214: com prédios em metros, o menor lugarejo ainda tem o celeiro de 9 × 12 m com rua de 4,5 m e quintal: 30 células (45 m)
+        return Math.Max(MinMapSideCells, roundedSide);
     }
 
     internal static WorldMap InitialMap(ulong seed, int initialPopulation, CostWeights? cost = null)
     {
         int side = InitialMapSideForPopulation(initialPopulation);
-        return MapGenerator.Generate(seed, side, side, regionSize: 5, DefaultCatalog, cost ?? DefaultCostWeights, [])
+        return MapGenerator.Generate(seed, side, side, regionSize: LivingWorld.Domain.Geography.WorldScale.RegionCells, DefaultCatalog, cost ?? DefaultCostWeights, [])
             .Value ?? throw new InvalidOperationException("gerador de mapa inicial falhou — bug no gerador, não no cenário");
     }
 
@@ -57,13 +62,13 @@ public static partial class ScenarioRunner
         // cunhagem): folha de ~36 empregados a 90-110/mês esgotaria
         // um treasury pequeno bem antes da receita de venda (compras em lote esporádicas)
         // acompanhar, gerando WageUnpaid em cascata e, por tabela, fome real generalizada.
-        var (farmLocation, farmBuilding) = PlaceDefaultWorkplaceBuilding(world, city, buildingTypeId: 1);
+        var (farmLocation, farmBuilding) = PlaceDefaultWorkplaceBuilding(world, city, buildingTypeId: 1, workers: 160 * mult);
         world.AddWorkplace(new Workplace(
             world.NextWorkplaceIdAndAdvance(), new LocationType(1), farmLocation, maxVacancies: 160 * mult, // AD-140: todo adulto lavra; 80 deixava dezenas sem trabalho
             employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(500_000),
             prices: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 5, [new ResourceType(2)] = 5 },
             city: city.Id, building: farmBuilding));
-        var (forgeLocation, forgeBuilding) = PlaceDefaultWorkplaceBuilding(world, city, buildingTypeId: 2);
+        var (forgeLocation, forgeBuilding) = PlaceDefaultWorkplaceBuilding(world, city, buildingTypeId: 2, workers: 40 * mult);
         world.AddWorkplace(new Workplace(
             world.NextWorkplaceIdAndAdvance(), new LocationType(2), forgeLocation, maxVacancies: 40 * mult,
             employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(500_000),
@@ -71,18 +76,21 @@ public static partial class ScenarioRunner
             building: forgeBuilding));
     }
 
-    private static (CellCoord Position, BuildingId Building) PlaceDefaultWorkplaceBuilding(WorldState world, City city, int buildingTypeId)
+    private static (CellCoord Position, BuildingId Building) PlaceDefaultWorkplaceBuilding(WorldState world, City city, int buildingTypeId, int workers)
     {
+        // #214: o celeiro e a oficina no tamanho do que são, pela turma
+        var shape = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), buildingTypeId, workers);
         var candidate = new Building(
-            new BuildingId(world.NextBuildingId), city.Id, buildingTypeId, world.CurrentDate.TotalHours);
+            new BuildingId(world.NextBuildingId), city.Id, buildingTypeId, world.CurrentDate.TotalHours, shape: shape);
         long population = CityPopulationQuery.Population(world, city.Id);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, population).Bounds;
-        var resolved = BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, chooseOrientation: true) // AD-173: porta para a rua
+        // AD-173: porta para a rua; #214: sem chão seco para o celeiro grande, o menor antes de cobrir rua ou água
+        var (resolved, sized) = BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true)
             ?? throw new InvalidOperationException("No free cell is available for a default workplace building.");
 
         var building = new Building(
             world.NextBuildingIdAndAdvance(), city.Id, buildingTypeId, world.CurrentDate.TotalHours,
-            resolved.Position, resolved.Orientation);
+            resolved.Position, resolved.Orientation, shape: sized);
         world.AddBuilding(building);
         return (resolved.Position, building.Id);
     }

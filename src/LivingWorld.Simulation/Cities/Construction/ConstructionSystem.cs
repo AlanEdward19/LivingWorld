@@ -123,9 +123,13 @@ public sealed class ConstructionSystem : ISimulationSystem
         if (project.SiteX < 0 && project.LastProgressTick is not null && world.Calendar.WeekdayOf(ctx.CurrentTick / world.Calendar.HoursPerDay) != 0) return; // AD-293: uma vez por semana do calendário
         if (project.SiteX < 0)
         {
-            var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick);
+            var shape = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), project.BuildingTypeId); // #214
+            var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick, shape: shape);
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
-            var lot = BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, chooseOrientation: true);
+            // #214: sem chão seco para a planta que se quer, a menor do mesmo uso antes de cobrir rua ou água
+            var sized = BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true);
+            var lot = sized?.Lot;
+            if (sized is { } got) shape = got.Shape;
             var rules = world.StreetRules;
             // AD-184: a cidade não abre obra num lote a que ninguém chega a tempo de trabalhar (a turma não aceitaria): o primeiro
             // lote de rua ao alcance do largo; sem nenhum, a obra espera (e é abandonada se passar meses assim)
@@ -133,7 +137,7 @@ public sealed class ConstructionSystem : ISimulationSystem
             {
                 lot = null;
                 foreach (var option in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, project.BuildingTypeId, 0,
-                             CityOccupancy.DerivedProfile(world, project.BuildingTypeId), 0, rules.LotChoices))
+                             CityOccupancy.DerivedProfile(world, project.BuildingTypeId), 0, rules.LotChoices, shape: shape))
                     if (InReach(world, city, option.Origin)) { lot = (option.Origin, option.Orientation, true, option.Croft); break; }
                 if (lot is null)
                 {
@@ -151,7 +155,7 @@ public sealed class ConstructionSystem : ISimulationSystem
             if (rules.WageBidding && lot is { } reserved)
             {
                 var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, project.BuildingTypeId, ctx.CurrentTick,
-                    reserved.Position, reserved.Orientation, croftCells: reserved.Croft)
+                    reserved.Position, reserved.Orientation, croftCells: reserved.Croft, shape: shape)
                 { UnderWork = project.WorkId };
                 world.AddBuilding(canteiro);
                 project.Canteiro = canteiro.Id.Value;
@@ -218,7 +222,8 @@ public sealed class ConstructionSystem : ISimulationSystem
             // Building -- com um candidato descartável (id só espiado via world.NextBuildingId,
             // nunca avançado se a resolução falhar) -- pra não deixar um Building órfão sem
             // Workplace acumulando a cada retry.
-            var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick);
+            var shape = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), project.BuildingTypeId); // #214
+            var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick, shape: shape);
             // Resolve precisa dos bounds atuais da cidade pra
             // tentar uma célula livre antes de cair no overflow;
             // ResolveGrownBounds já realimenta os boxes de overflow das próprias buildings pra
@@ -226,10 +231,13 @@ public sealed class ConstructionSystem : ISimulationSystem
             long population = CityPopulationQuery.Population(world, city.Id);
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, population).Bounds;
             // AD-173: a obra grava o lote escolhido (posição, porta para a rua, quintal), como toda construção
-            if (BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, chooseOrientation: true) is not { } resolved) return false;
+            // #214: sem chão seco para a planta que se quer, a menor do mesmo uso antes de cobrir rua ou água
+            if (BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true) is not { } found) return false;
+            var resolved = found.Lot;
+            shape = found.Shape;
 
             var building = new Building(world.NextBuildingIdAndAdvance(), city.Id, project.BuildingTypeId, ctx.CurrentTick,
-                resolved.Position, resolved.Orientation, croftCells: resolved.Croft);
+                resolved.Position, resolved.Orientation, croftCells: resolved.Croft, shape: shape);
             world.AddBuilding(building);
             Streets.StreetGroundSystem.Occupied(world, ctx.CurrentTick); // AD-192 (08d 182)
             world.AddWorkplace(new Workplace(
@@ -241,13 +249,17 @@ public sealed class ConstructionSystem : ISimulationSystem
         else
         {
             // AD-173: casa (ou outro prédio sem ofício) também nasce num lote gravado; sem terra, fica derivada como antes
-            var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick);
+            var shape = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), project.BuildingTypeId); // #214
+            var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, project.BuildingTypeId, ctx.CurrentTick, shape: shape);
             long population = CityPopulationQuery.Population(world, city.Id);
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, population).Bounds;
-            var lot = BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, chooseOrientation: true);
+            // #214: sem chão seco para a casa que se quer, a casa menor antes de cobrir rua ou água (e antes da casa sem lote)
+            var sized = BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true);
+            var lot = sized?.Lot;
+            if (sized is { } got) shape = got.Shape;
             world.AddBuilding(lot is { } l
-                ? new Building(world.NextBuildingIdAndAdvance(), city.Id, project.BuildingTypeId, ctx.CurrentTick, l.Position, l.Orientation, croftCells: l.Croft)
-                : new Building(world.NextBuildingIdAndAdvance(), city.Id, project.BuildingTypeId, ctx.CurrentTick));
+                ? new Building(world.NextBuildingIdAndAdvance(), city.Id, project.BuildingTypeId, ctx.CurrentTick, l.Position, l.Orientation, croftCells: l.Croft, shape: shape)
+                : new Building(world.NextBuildingIdAndAdvance(), city.Id, project.BuildingTypeId, ctx.CurrentTick, shape: shape));
             Streets.StreetGroundSystem.Occupied(world, ctx.CurrentTick); // AD-192 (08d 182)
         }
         return true;

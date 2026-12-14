@@ -33,7 +33,7 @@ public class PlayerWillTests
         var stranger = w.Npcs.First(n => n.IsAlive && n.Household != npc.Household && n.Spouse != npc.Id && n.MotherId != npc.Id
             && n.FatherId != npc.Id && npc.MotherId != n.Id && npc.FatherId != n.Id
             && !w.Relationships.ContainsKey(new RelationshipKey(npc.Id, n.Id)));
-        stranger.MoveTo(npc.CurrentLocation, w.CurrentDate.TotalHours);
+        Beside(stranger, npc, w.CurrentDate.TotalHours);
         return (arm, npc, stranger);
     }
 
@@ -41,6 +41,7 @@ public class PlayerWillTests
     {
         var (arm, npc, stranger) = Scene(seed, 70, 70, 30, altruism);
         Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, npc.Id, "alan").IsSuccess);
+        Beside(stranger, npc, arm.World.CurrentDate.TotalHours); // #214: o corpo encarnado está no cômodo, a metros da porta da casa
         return PlayerCommands.Strike(arm.World, arm.Ctx, npc.Id, "alan", stranger.Id).IsSuccess;
     }
 
@@ -59,12 +60,13 @@ public class PlayerWillTests
         var (arm, npc, stranger) = Scene(3, 70, 70, 30, 95);
         var w = arm.World;
         Assert.True(PlayerCommands.Incarnate(w, arm.Ctx, npc.Id, "alan").IsSuccess);
+        Beside(stranger, npc, w.CurrentDate.TotalHours);
         Assert.StartsWith(PlayerCommands.Refused, PlayerCommands.Strike(w, arm.Ctx, npc.Id, "alan", stranger.Id).Error);
         double fresh = PossessionContest.Resistance(w, npc, w.CurrentDate.TotalHours);
 
         arm.Clock.Run(w, 120);
         if (npc.ControllerId is null) return; // expulsou antes: outra prova
-        stranger.MoveTo(npc.CurrentLocation, w.CurrentDate.TotalHours);
+        Beside(stranger, npc, w.CurrentDate.TotalHours);
         var ctx = new TickContext(w, w.Rng, w.Scheduler, arm.Sink);
 
         Assert.True(PossessionContest.Resistance(w, npc, w.CurrentDate.TotalHours) < fresh);
@@ -152,6 +154,7 @@ public class PlayerWillTests
     {
         var (arm, npc, stranger) = Scene(3, 70, 70, 30, 95, PossessionRules.Off);
         Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, npc.Id, "alan").IsSuccess);
+        Beside(stranger, npc, arm.World.CurrentDate.TotalHours);
         Assert.True(PlayerCommands.Strike(arm.World, arm.Ctx, npc.Id, "alan", stranger.Id).IsSuccess);
         Assert.Null(arm.World.Possession);
     }

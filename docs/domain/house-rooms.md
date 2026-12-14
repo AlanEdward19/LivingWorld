@@ -10,7 +10,7 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
   As células de parede (`StoneWall`/`WoodWall`) deixaram de existir; esses materiais ficam no **trecho de parede**.
 - `FloorLayout.Walls`: uma `WallSegment {A, B, Material}` por aresta da borda (A antes de B por linha e coluna), sem a porta.
   `FloorLayout.Doors`: a abertura da porta da rua (só no térreo; nos andares de cima a aresta vira parede).
-- A pegada não mudou (3×3 e 3–4 por lado): a vila não fica mais apertada, só o interior ganha espaço.
+- A pegada não mudou aqui; desde #214 (AD-343) ela vem em metros do motor (casa comum 6 × 9–12 m, ver [building-size](building-size.md)).
 
 ## Cômodos: dado do cenário, algoritmo no código
 - O cenário declara em `Rooms` (ao lado de `Objects`/`Furnishings`): `kinds` (`id`, `uses` = ids de `ActionType` que o cômodo atende,

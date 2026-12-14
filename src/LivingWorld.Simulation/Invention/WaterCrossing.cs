@@ -34,7 +34,14 @@ public static class WaterCrossing
             Water = new bool[Width * Height];
             foreach (var c in map.Cells)
                 if (c.HasWater && c.Coord.X >= 0 && c.Coord.X < Width && c.Coord.Y >= 0 && c.Coord.Y < Height)
-                    Water[c.Coord.Y * Width + c.Coord.X] = Any = true;
+                    Water[c.Coord.Y * Width + c.Coord.X] = true;
+            // #469 (AD-344): na célula de passo, a poça se contorna a passo: não é água no caminho (a mesma conta da rota)
+            if (Puddles.SidestepScale(map.Cost.Base))
+            {
+                var raw = (bool[])Water.Clone();
+                Puddles.Wade(new RawGrid(raw, Width, Height), raw, Width, Water);
+            }
+            Any = Array.IndexOf(Water, true) >= 0;
             Prefix = new int[(Width + 1) * (Height + 1)];
             for (int y = 0; y < Height; y++)
                 for (int x = 0; x < Width; x++)
@@ -98,6 +105,13 @@ public static class WaterCrossing
             if (state.IsWater(x, y)) count++;
         }
         return count;
+    }
+
+    /// <summary>A água crua do mapa, para achar as poças (<see cref="Puddles.Wade"/>): livre é célula do mapa.</summary>
+    private readonly struct RawGrid(bool[] water, int width, int height) : IPuddleGrid
+    {
+        public bool Water(int x, int y) => x >= 0 && x < width && y >= 0 && y < height && water[y * width + x];
+        public bool Free(int x, int y) => x >= 0 && x < width && y >= 0 && y < height;
     }
 
     /// <summary>Custo extra do trajeto (unidade de <c>MovementCost</c>) por causa da água, a pé ou, havendo embarcação de

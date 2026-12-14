@@ -108,7 +108,10 @@ public class MobilityTravelTests
         var (world, clock) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights, emergenceRules: Rules);
         clock.Run(world, world.Calendar.HoursPerDay * 30);
         var npc = world.Npcs.First(n => n.IsAlive && n.Employer is not null);
-        npc.MoveTo(new CellCoord(npc.CurrentLocation.X + 14, npc.CurrentLocation.Y + 14), 0);
+        // #469: longe do posto por uma distância fixa (antes: 14 células de onde a pessoa estivesse ao fim do mês, que dependia de ela
+        // estar em casa ou já no posto naquela hora; do posto, 14 células davam 2 h antes e depois do passo adotado)
+        var work = world.Workplaces.First(w => w.Id == npc.Employer).Location;
+        npc.MoveTo(new CellCoord(work.X + 28, work.Y + 28), 0);
         return (world, npc);
     }
 

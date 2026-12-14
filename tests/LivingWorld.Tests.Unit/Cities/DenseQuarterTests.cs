@@ -91,12 +91,13 @@ public class DenseQuarterTests
     [InlineData(false)]
     public void Squalor_weighs_on_the_cases_from_the_environment_only_with_the_rule(bool hygiene)
     {
+        // #469 (AD-346): um ano (antes meio): com a região do tempo em metros o primeiro caso que a sujeira muda nesta semente vem depois de junho
         // a mesma vila: com a regra, a casa suja pega mais diarreia e febre do ambiente (o mundo diverge); sem ela, o hash bate com o de
         // uma vila em que a sujeira nem é medida
         var (on, clockOn) = Village(StreetRules.Default with { QuarterHygiene = hygiene, WallContagion = false });
         var (reference, clockRef) = Village(StreetRules.Default with { QuarterHygiene = false, WallContagion = false });
-        clockOn.Run(on, on.Calendar.HoursPerYear / 2);
-        clockRef.Run(reference, reference.Calendar.HoursPerYear / 2);
+        clockOn.Run(on, on.Calendar.HoursPerYear);
+        clockRef.Run(reference, reference.Calendar.HoursPerYear);
         Assert.Equal(hygiene, on.Infections.Count != reference.Infections.Count || on.Immunities.Count != reference.Immunities.Count
             || !on.Npcs.Select(n => n.Health).SequenceEqual(reference.Npcs.Select(n => n.Health)));
     }

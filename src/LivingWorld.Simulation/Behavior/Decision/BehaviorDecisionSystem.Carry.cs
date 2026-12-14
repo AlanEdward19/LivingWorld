@@ -77,10 +77,15 @@ public sealed partial class BehaviorDecisionSystem
         if (TravelDestinationOf(world, npc, marketIndex) is not { } destination || destination == npc.CurrentLocation) return;
         // AD-157b: o destino e a ida ficam para a conta da chegada logo a seguir (TravelArrivalTick), que os refazia
         // #353: a chegada agendada conta o que a ida ocupa no passo (LegTicks); o lanche, as horas de cima do caminho
-        long leg = Mobility.TravelTicks(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc));
+        // #469: as horas de cima só entram na conta do lanche: quem fica perto de casa (o normal) nem as calcula. Na ida às compras
+        // elas saem antes de pegar o carrinho, como sempre (a carga muda o passo)
+        var origin = npc.CurrentLocation;
+        long leg = npc.TravelPurpose == ActionType.Buy
+            ? Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc)) : -1;
         _departure = (npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
         if (npc.TravelPurpose == ActionType.Buy) PersonalCarry.TakeCarrierToMarket(world, npc, home); // AD-182 (08c item 111)
         if (!PersonalCarry.LeavesPantryBehind(world, npc, home, destination)) return; // AD-151: perto de casa não arruma nada
+        if (leg < 0) leg = Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc));
         long stay = npc.TravelPurpose is { } purpose
             ? Objects.ObjectUse.DurationHours(world, npc, purpose, world.ActionCatalog)
             : 0;

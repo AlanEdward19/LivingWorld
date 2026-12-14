@@ -103,7 +103,15 @@ public class BuildWorksTests
         var bounds = LivingWorld.Simulation.Cities.CityOccupancy.ResolveGrownBounds(world, city,
             LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds;
         var profile = LivingWorld.Simulation.Cities.Layout.LotProfiles.ForHousehold(world, city.Id, members);
-        var options = LivingWorld.Simulation.Cities.CityOccupancy.CandidateLots(world, city, bounds, new BuildingId(world.NextBuildingId), -1, 0, profile, 1, 8);
+        // #214: os lotes que ela pode ter são os da casa no tamanho da família (com e sem quintal); sem nenhum, os da casa menor
+        var wanted = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), -1, profile);
+        var options = new List<(LivingWorld.Domain.Geography.CellCoord Origin, int Croft, int Orientation)>();
+        foreach (var shape in LivingWorld.Simulation.Cities.BuildingSizes.Choices(world, -1, wanted))
+        {
+            for (int level = 0; level <= 1; level++)
+                options.AddRange(LivingWorld.Simulation.Cities.CityOccupancy.CandidateLots(world, city, bounds, new BuildingId(world.NextBuildingId), -1, 0, profile, level, 8, shape: shape));
+            if (options.Count > 0) break;
+        }
         Assert.True(options.Count > 1, "há mais de um lote para escolher");
         foreach (var npc in members) npc.CreditWallet(new Money(100_000)); // o foro não decide aqui
         home.Evict(world.CurrentDate.TotalHours); // sem casa: muda de qualquer jeito, o teste é qual lote

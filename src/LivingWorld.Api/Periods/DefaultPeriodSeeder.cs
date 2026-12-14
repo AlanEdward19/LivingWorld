@@ -248,7 +248,7 @@ public static class DefaultPeriodSeeder
             ["Width"] = SideOf(preset),
             ["Height"] = SideOf(preset),
             ["Seed"] = preset.Seed,
-            ["RegionSize"] = 5,
+            ["RegionSize"] = LivingWorld.Domain.Geography.WorldScale.RegionCells, // #469 (AD-346): a região em metros, como o mapa da vila de código
             ["TerrainIds"] = new JsonArray(1, 2, 3),
             ["BiomeIds"] = new JsonArray(1),
             ["ResourceIds"] = new JsonArray(),

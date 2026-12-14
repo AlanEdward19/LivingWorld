@@ -48,7 +48,7 @@ existir). A passagem por cima tem custo próprio na rota (`OverPm`).
 
 ## Lote (`Layout/LotPlanner`, `LotProfiles`) e degraus (`PlacementPolicy`)
 Como na AD-173: oficina/mercado na principal; pobre casebre parede-meia; artesão; lavrador com quintal; centro sem quintal salvo
-remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`.
+remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`. Tamanhos em metros (#214): [building-size](building-size.md).
 
 ## Cidade-filha pela causa real
 O aglomerado que nasceu longe por falta de lote perto só funda cidade se, pela rota, quem mora nele gasta em média
@@ -94,7 +94,7 @@ recomeça) e vem antes até da mudança de cidade. Sede urgente (quem anda e via
 dos seus, senão do vizinho. A caminho da água ninguém reacorda de hora em hora (só na chegada ou com a fome à beira da morte). Com a fonte
 não mais longe que o mercado, a comida é reposta abaixo da meta e a água só compra o que cabe depois dela. Emprego: a oficina do
 ofício mais perto de casa (`NearestJob`). Contrato: `routeDepartedTick`, `routeOver`, `lot.accessCells`, `accessViaBuildingId`,
-`accessState`. `LW_AD185=off` desliga. **Busca na rede (AD-187, só custo)**: A* no índice compacto da rede, campos dos polos, até 16
-marcos (as pontas e os mais afastados pela rede, 6 por busca), empate da estimativa a 1e-10 h pelo mais fundo (muda só o desempate
+`accessState`. `LW_AD185=off` desliga. **Busca na rede (AD-187, só custo)**: A* no índice compacto da rede, campos dos polos (AD-345: também
+as entradas das células em volta de cada oficina), até 32 marcos (6 por busca; todos no piso que poupa a busca que perderia), empate da estimativa a 1e-10 h pelo mais fundo (muda só o desempate
 entre caminhos de custo igual); a volta é a ida ao contrário; pedaços sem ligação nem buscam; "é longe de casa?" pelo piso do custo.
 **Medir**: `... --filter CityLayoutReport` (`LW_CITY_LAYOUT_OUT=arq`); `LW_STREETS=off` desliga a rua de verdade.

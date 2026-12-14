@@ -27,8 +27,8 @@ public class PlayerPossessionTests
         npc.ImprintPersonality(npc.Personality with { EmotionalStability = 60, Conscientiousness = 60, Impulsivity = 40, Altruism = 20, Loyalty = 50 });
         npc.SetHealth(100);
         w.GetOrCreateRelationship(new RelationshipKey(npc.Id, beloved.Id), now).CopyAxesFrom(Relationship.FromAxes(95, 95, 50, 0, now));
-        beloved.MoveTo(npc.CurrentLocation, now);
-        stranger.MoveTo(npc.CurrentLocation, now);
+        Beside(beloved, npc, now);
+        Beside(stranger, npc, now);
         return (arm, npc, beloved, stranger);
     }
 
@@ -37,6 +37,8 @@ public class PlayerPossessionTests
         var (arm, npc, beloved, stranger) = Scene(seed);
         var service = new PlayerService(arm.Sink);
         Assert.True(service.Incarnate(arm.World, npc.Id, "alan", mode).IsSuccess);
+        Beside(beloved, npc, arm.World.CurrentDate.TotalHours); // #214: o corpo encarnado está no cômodo, a metros da porta da casa
+        Beside(stranger, npc, arm.World.CurrentDate.TotalHours);
         string before = WorldSnapshot.CanonicalHash(arm.World);
         var result = service.Strike(arm.World, "alan", (family ? beloved : stranger).Id);
         return (result.IsSuccess, result.Error, WorldSnapshot.CanonicalHash(arm.World), before);
@@ -57,6 +59,7 @@ public class PlayerPossessionTests
         var (arm, npc, beloved, _) = Scene(3);
         var service = new PlayerService(arm.Sink);
         Assert.True(service.Incarnate(arm.World, npc.Id, "alan", PossessionMode.Full).IsSuccess);
+        Beside(beloved, npc, arm.World.CurrentDate.TotalHours);
 
         Assert.True(service.Strike(arm.World, "alan", beloved.Id).IsSuccess);
 
@@ -79,6 +82,7 @@ public class PlayerPossessionTests
         var (arm, npc, beloved, _) = Scene(3);
         arm.World.UsePlayers(PlayerRules.Off);
         Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, npc.Id, "alan").IsSuccess);
+        Beside(beloved, npc, arm.World.CurrentDate.TotalHours);
         Assert.True(PlayerCommands.Strike(arm.World, arm.Ctx, npc.Id, "alan", beloved.Id).IsSuccess);
     }
 
@@ -88,6 +92,7 @@ public class PlayerPossessionTests
         var (arm, npc, beloved, _) = Scene(4);
         var service = new PlayerService(arm.Sink);
         Assert.True(service.Incarnate(arm.World, npc.Id, "alan", PossessionMode.Full).IsSuccess);
+        Beside(beloved, npc, arm.World.CurrentDate.TotalHours);
         Assert.True(service.Strike(arm.World, "alan", beloved.Id).IsSuccess);
 
         Assert.True(service.Logout(arm.World, "alan").IsSuccess);

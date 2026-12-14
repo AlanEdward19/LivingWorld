@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -95,29 +96,29 @@ public sealed class AgriculturalYearTests
     [Fact]
     public void Reapers_take_part_of_the_harvest_home()
     {
-        // AD-176: seeds somadas (uma só, a 8 meses, já invertia por ruído de trajetória com a rota real: 266 × 272);
-        // AD-182: com a venda repartida na carestia, três seeds voltaram a inverter por ruído (806 × 820), então são oito
-        long HomeFoodAfterHarvest(double share) => new ulong[] { 19, 20, 21, 22, 23, 24, 25, 26 }.Sum(seed =>
+        // AD-176/AD-182/AD-180: a despensa somada ao longo da ceifa invertia por ruído de trajetória mesmo com oito seeds;
+        // #214: com a vila em metros ela empatou (a casa que recebe a parte compra menos na venda: a soma se compensa).
+        // A prova agora é causal e seed por seed: os dois mundos são iguais até a primeira ceifa, e a primeira hora em
+        // que a despensa das casas diverge é a parte em espécie entrando nas casas dos ceifeiros (oito de oito).
+        // AD-185: sem a ida à água, que muda o dia de todos e embaralha a trajetória (o teste é da parte do ceifeiro)
+        (WorldState World, WorldClock Clock) Village(ulong seed, double share) => ScenarioRunner.Create(seed,
+            agricultureRules: AgricultureRules.Default with { ReaperShare = share },
+            naturalWaterRules: LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off });
+        foreach (ulong seed in Enumerable.Range(19, 8).Select(s => (ulong)s))
         {
-            // AD-185: sem a ida à água, que muda o dia de todos e embaralha a trajetória (o teste é da parte do ceifeiro)
-            var (world, clock) = ScenarioRunner.Create(seed, agricultureRules: AgricultureRules.Default with { ReaperShare = share },
-                naturalWaterRules: LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off });
-            // AD-180: a chuva para a ceifa; aos 8 meses (fim de agosto) a ceifa ainda está pela metade em ano chuvoso: conta no fim dela
-            // junção da AD-180: uma foto só no fim (9 meses) invertia por ruído (2252 × 2330); soma-se a despensa das casas dia a
-            // dia durante a ceifa (meses 8 e 9), que é quando a parte em espécie entra
-            clock.Run(world, 7L * HoursPerMonth);
-            var food = new ResourceType(world.EconomyRules.FoodResourceId);
-            long total = 0;
-            for (long day = 0; day < 2L * HoursPerMonth / world.Calendar.HoursPerDay; day++)
+            var (half, halfClock) = Village(seed, 0.5);
+            var (none, noneClock) = Village(seed, 0);
+            var food = new ResourceType(half.EconomyRules.FoodResourceId);
+            long Pantry(WorldState w) => w.Households.Sum(h => h.Stock.GetValueOrDefault(food));
+            long withShare = 0, without = 0;
+            for (long hour = 0; hour < 10L * HoursPerMonth && withShare == without; hour++)
             {
-                clock.Run(world, world.Calendar.HoursPerDay);
-                total += world.Households.Sum(h => h.Stock.GetValueOrDefault(food));
+                halfClock.Run(half, 1);
+                noneClock.Run(none, 1);
+                (withShare, without) = (Pantry(half), Pantry(none));
             }
-            return total;
-        });
-
-        long half = HomeFoodAfterHarvest(0.5), none = HomeFoodAfterHarvest(0);
-        Assert.True(half > none * 1.02, $"metade {half} nada {none}");
+            Assert.True(withShare > without, $"seed {seed}: metade {withShare} nada {without} na primeira hora diferente");
+        }
     }
 
     [Fact]

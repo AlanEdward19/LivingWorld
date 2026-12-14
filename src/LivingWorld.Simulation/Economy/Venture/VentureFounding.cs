@@ -44,7 +44,8 @@ internal static class VentureFounding
             + supplies.Sum(q => q.Units * q.Price) + workingCapital;
 
         if (needed <= 0 || VentureCapital.Raise(world, rules, founder, needed, plan: plan, tradeSkill: trade.Skill) is not { } capital) return null;
-        if (Place(world, city, buildingType) is not { } site)
+        var shape = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), buildingType, rules.MaxVacancies); // #214
+        if (Place(world, city, buildingType, ref shape) is not { } site)
         {
             world.VentureProbe?.Mark("sem_lote");
             return null;
@@ -66,11 +67,11 @@ internal static class VentureFounding
         }
         if (asWork)
         {
-            StartWorkshop(world, ctx, city, rules, trade, plan, founder, buildingType, site, capital, needed, spent, buildCost, inherited);
+            StartWorkshop(world, ctx, city, rules, trade, plan, founder, buildingType, site, capital, needed, spent, buildCost, inherited, shape);
             return null;
         }
 
-        var building = new Building(world.NextBuildingIdAndAdvance(), city.Id, buildingType, ctx.CurrentTick, site.Position, site.Orientation);
+        var building = new Building(world.NextBuildingIdAndAdvance(), city.Id, buildingType, ctx.CurrentTick, site.Position, site.Orientation, shape: shape);
         world.AddBuilding(building);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.Occupied(world, ctx.CurrentTick); // AD-192 (08d 182)
         var stakes = capital.Partners.Select(p => new WorkplaceStake(p.Npc.Id, (int)(p.Amount * (long)WorkplaceStake.Whole / needed))).ToList();
@@ -102,13 +103,13 @@ internal static class VentureFounding
     /// correm com a carência de sempre, mesmo sem a oficina abrir). A oficina abre em <see cref="OpenBuilt"/>.</summary>
     private static void StartWorkshop(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, VentureRules rules, VentureTrade trade,
         VenturePlan plan, Npc founder, int buildingType, (CellCoord Position, int Orientation) site, VentureCapital capital, long needed,
-        long spent, long buildCost, long inherited)
+        long spent, long buildCost, long inherited, BuildingShape? shape)
     {
         long hours = (long)rules.BuildPersonDays * world.StreetRules.CrewHoursPerDay;
         string partners = capital.Partners.Count == 0 ? "-" : string.Join(',', capital.Partners.Select(p => $"{p.Npc.Id.Value}:{p.Amount}"));
         var work = LivingWorld.Simulation.Cities.Works.BuildWorks.Open(world, ctx, city, LivingWorld.Simulation.Cities.Works.BuildKind.Workshop,
             buildingType, site.Position, site.Orientation, 0, founder.Household?.Value ?? -1, founder.Id.Value, hours, spent,
-            $"{founder.Id.Value}|{hours}|0|{spent}");
+            $"{founder.Id.Value}|{hours}|0|{spent}", shape);
         work.Escrow = needed - spent;
         work.Reserve = Math.Max(0, needed - spent - buildCost);
         work.Capital = needed;
@@ -251,12 +252,14 @@ internal static class VentureFounding
             .OrderBy(r => r.Key).Select(r => (int?)r.Key).FirstOrDefault();
     }
 
-    private static (CellCoord Position, int Orientation)? Place(WorldState world, LivingWorld.Domain.Cities.City city, int buildingType)
+    private static (CellCoord Position, int Orientation)? Place(WorldState world, LivingWorld.Domain.Cities.City city, int buildingType, ref BuildingShape? shape)
     {
-        var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, buildingType, world.CurrentDate.TotalHours);
+        var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, buildingType, world.CurrentDate.TotalHours, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
-        // AD-173: a oficina abre de frente para a rua (quem constrói escolhe a orientação)
-        return BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, chooseOrientation: true) is { } r ? (r.Position, r.Orientation) : null;
+        // AD-173: a oficina abre de frente para a rua (quem constrói escolhe a orientação); #214: sem chão seco, a oficina menor antes de cobrir rua ou água
+        if (BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true) is not { } found) return null;
+        shape = found.Shape;
+        return (found.Lot.Position, found.Lot.Orientation);
     }
 
     /// <summary>Quem levanta a oficina: adultos sem trabalho da cidade, por id; sem eles, os adultos da casa do fundador.</summary>

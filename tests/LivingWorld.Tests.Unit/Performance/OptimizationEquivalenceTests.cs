@@ -39,9 +39,9 @@ public class OptimizationEquivalenceTests
     // #371 (AD-308): regravados de propósito: quem está num prédio (o posto, a casa) não dá o passo à toa para fora dele, e o corpo do jogador que devolveu a escolha ao motor fica no posto depois do turno como o NPC;
     // vila 90 d: vivos e mortes iguais, fome média 75,0 → 74,9 e 74,4 → 74,8, parte de cada ação a até 1,3 ponto (trabalho 23,7 → 24,1% e 20,2 → 21,5%: ninguém mais é solto do posto pelo passo da lida)
     // #398 (AD-319): regravados de propósito: a ida atrás de companhia vai pelo que a pessoa sabe (a casa do conhecido e o largo pelo costume lembrado) e quem chega sem ninguém ao alcance desiste e volta
-    [InlineData(1UL, "0ad065bce3d0d33c14b741c38aca14f653883ac119c93fb6252ffbd854c40a19", "e64f561001050de481bec25f3b0d780cbf3441fa0c440e1772050b70ff9a4ed8")]
+    [InlineData(1UL, "7cd4782728aeaf10303d43a09dbb5bb006d23702c2efc6e02d3c67fde31367a4", "f794b79f93c2d0d1df984796aa021daca726a534ed140f7cfbb8edc9270ca81a")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "7d1f98056da6ba8c8b0357ed098a7eff3afeb995f1ab672ae890a61f5689aa30", "a6cfe35ebf71950589887986e6e7bca69071bd2d04a872628acf6ec69774ddf1")]
+    [InlineData(2UL, "3d50b63fb0ec6d42ed21c8d06ad5b20b9785228a6ae8167cba7d03f29941d1af", "d6df4cb2ccfafce352d66d7eb1fe143a80917e6873fca26ad4005d59e77d8423")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -921,7 +921,9 @@ public class OptimizationEquivalenceTests
         var doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
         for (int loose = 0; loose < 3; loose++)
         {
-            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep) : null;
+            // a mesma guarda do motor: a soleira no mapa (#214: com prédios em metros a busca chega à borda do mapa)
+            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, map.Width, map.Height)
+                : network.Count > 0 && world.StreetsOn ? GroundGuard.DoorOnMap(doorstep, map.Width, map.Height) : null;
             var found = ReferenceScan(ground.Occupied, bounds, shape, map, loose, guard)
                 ?? OverflowPlacer.ResolveOverflowPositionGiven(
                     ground.Occupied, bounds, building.Id, shape, map.Width, map.Height, 1, out _, PlacementPolicy.For(map, loose), guard);

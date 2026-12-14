@@ -41,6 +41,15 @@ public class PlayerAbsenceTests
             && world.FindHousehold(n.Household!.Value)!.Members.Count >= 3
             && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult);
 
+    /// <summary>Põe <paramref name="who"/> junto de <paramref name="to"/>: a mesma célula e, se o outro está dentro de um prédio, o mesmo
+    /// cômodo (#214: com a casa em metros, o corpo que ficou no cômodo da própria casa fica a metros de quem está na outra).</summary>
+    internal static void Beside(Npc who, Npc to, long tick)
+    {
+        who.MoveTo(to.CurrentLocation, tick);
+        if (to.Interior is { } at) who.EnterBuilding(at.Building, at.Floor, at.LocalCell);
+        if (to.Fine is { } fine) who.SetFine(fine); // quem já tem o passo fino (o corpo do jogador): ao lado dele
+    }
+
     /// <summary>Hash canônico ano a ano por <paramref name="years"/> anos.</summary>
     private static List<string> Yearly(Arm arm, int years)
     {

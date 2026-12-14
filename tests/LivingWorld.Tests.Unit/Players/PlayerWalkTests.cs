@@ -34,6 +34,11 @@ public class PlayerWalkTests
                 ok = w.Map.TryGetCell(c, out var m) && !m.HasWater && !homes.Contains(c) && PlayerGround.At(w, c) is null
                     && PlayerGround.PersonAt(w, npc, c) is null;
             }
+            // #214: e as primeiras células de um chão só (a rua de 4,5 m e a terra em volta andam em velocidades diferentes), para a
+            // velocidade medida no primeiro passo valer o trecho que se anda (a corrida de um segundo cobre umas três células)
+            double first = ok ? PlayerWalk.SpeedMps(w, npc, cell, new CellCoord(cell.X + 1, cell.Y)) : 0;
+            for (int i = 1; i < Math.Min(cells, 4) && ok; i++)
+                ok = PlayerWalk.SpeedMps(w, npc, new CellCoord(cell.X + i, cell.Y), new CellCoord(cell.X + i + 1, cell.Y)) == first;
             if (ok) return cell;
         }
         throw new InvalidOperationException("sem chão aberto");

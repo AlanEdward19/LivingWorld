@@ -236,8 +236,10 @@ public static class BuildWorks
         var rules = world.StreetRules;
         long now = ctx.CurrentTick;
         int typeId = HouseTypeOf(world);
-        var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, now);
         var profile = LotProfiles.ForHousehold(world, city.Id, members);
+        var wanted = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), typeId, profile); // #214: a casa no tamanho da família
+        var shape = wanted;
+        var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, now, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         long dayWage = PavingDecision.DayWage(world);
         long budget = Math.Max(0, PavingDecision.MeansOf(world, household.Id.Value) - dayWage * rules.SiteReserveDays);
@@ -249,22 +251,29 @@ public static class BuildWorks
         int croftArea = 0;
         long fee = 0;
         double best = double.MaxValue;
-        for (int level = 0; level <= 1; level++)
-            foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world)))
-            {
-                int area = CroftArea(candidate, lot.Orientation, lot.Croft);
-                long lotFee = rules.CroftFeeDaysPerCell * dayWage * area;
-                if (lotFee > budget) continue;
-                double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
-                if (quarter > 0)
-                    cost += quarter * rules.PaybackYears * Quarter.SiteSqualor(world, lot.Origin,
-                        BuildingFootprintGenerator.Generate(candidate.Id, typeId, lot.Orientation), lot.Croft);
-                if (cost >= best) continue;
-                best = cost;
-                chosen = (lot.Origin, lot.Orientation, lot.Croft);
-                croftArea = area;
-                fee = lotFee;
-            }
+        // #214: sem lote para a casa que quer, a família aceita a casa menor antes de seguir apertada
+        foreach (var option in BuildingSizes.Choices(world, typeId, wanted))
+        {
+            if (chosen is not null) break;
+            shape = option;
+            candidate = new Building(candidate.Id, city.Id, typeId, now, shape: shape);
+            for (int level = 0; level <= 1; level++)
+                foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world), shape))
+                {
+                    int area = CroftArea(candidate, lot.Orientation, lot.Croft);
+                    long lotFee = rules.CroftFeeDaysPerCell * dayWage * area;
+                    if (lotFee > budget) continue;
+                    double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
+                    if (quarter > 0)
+                        cost += quarter * rules.PaybackYears * Quarter.SiteSqualor(world, lot.Origin,
+                            BuildingFootprintGenerator.Generate(candidate.Id, typeId, lot.Orientation, shape), lot.Croft);
+                    if (cost >= best) continue;
+                    best = cost;
+                    chosen = (lot.Origin, lot.Orientation, lot.Croft);
+                    croftArea = area;
+                    fee = lotFee;
+                }
+        }
         if (chosen is null) return false; // sem lote de rua que a casa possa ter: segue apertada
         if (!WorthMoving(world, household, places, (best - fee) / Math.Max(1, rules.PaybackYears), quarter)) return false; // longe demais: vale mais seguir apertada onde está
         if (fee > 0 && PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], fee))
@@ -278,7 +287,7 @@ public static class BuildWorks
         var (materialHours, spent) = rules.MaterialOnSite ? (0L, 0L) : Material(world, ctx, city, household, site.Position, budget - fee);
         long hours = rules.HouseHours + (long)croftArea * rules.CroftHoursPerCell + materialHours;
         Open(world, ctx, city, BuildKind.House, typeId, site.Position, site.Orientation, site.Croft, household.Id.Value,
-            household.Head.Value, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}");
+            household.Head.Value, hours, spent + fee, $"{household.Id.Value}|{hours}|{croftArea}|{spent + fee}", shape);
         return true;
     }
 
@@ -297,8 +306,9 @@ public static class BuildWorks
         if (!members.Any(n => IsAdult(world, n))) return "sem-adulto";
         var rules = world.StreetRules;
         int typeId = HouseTypeOf(world);
-        var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, world.CurrentDate.TotalHours);
         var profile = LotProfiles.ForHousehold(world, city.Id, members);
+        var shape = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), typeId, profile);
+        var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, world.CurrentDate.TotalHours, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         long dayWage = PavingDecision.DayWage(world);
         long budget = Math.Max(0, PavingDecision.MeansOf(world, household.Id.Value) - dayWage * rules.SiteReserveDays);
@@ -306,15 +316,21 @@ public static class BuildWorks
         double best = double.MaxValue;
         long bestFee = 0;
         int lots = 0;
-        for (int level = 0; level <= 1; level++)
-            foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world)))
-            {
-                lots++;
-                long lotFee = rules.CroftFeeDaysPerCell * dayWage * CroftArea(candidate, lot.Orientation, lot.Croft);
-                if (lotFee > budget) continue;
-                double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
-                if (cost < best) { best = cost; bestFee = lotFee; }
-            }
+        foreach (var option in BuildingSizes.Choices(world, typeId, BuildingSizes.For(world, new BuildingId(world.NextBuildingId), typeId, profile)))
+        {
+            if (best != double.MaxValue) break; // #214: a mesma ordem de StartHouse (a casa que quer, depois a menor)
+            shape = option;
+            candidate = new Building(candidate.Id, city.Id, typeId, world.CurrentDate.TotalHours, shape: shape);
+            for (int level = 0; level <= 1; level++)
+                foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world), shape))
+                {
+                    lots++;
+                    long lotFee = rules.CroftFeeDaysPerCell * dayWage * CroftArea(candidate, lot.Orientation, lot.Croft);
+                    if (lotFee > budget) continue;
+                    double cost = places.YearlyCost(world, lot.Origin) * rules.PaybackYears + lotFee;
+                    if (cost < best) { best = cost; bestFee = lotFee; }
+                }
+        }
         if (best == double.MaxValue)
         {
             var network = CityStreets.Of(world, city);
@@ -322,7 +338,7 @@ public static class BuildWorks
             foreach (var cell in network.Cells)
                 if (bounds.Contains(cell)) free++;
             var whole = new LivingWorld.Domain.Cities.Spatial.CityBounds(new CellCoord(0, 0), world.Map.Width, world.Map.Height);
-            int anywhere = CityOccupancy.CandidateLots(world, city, whole, candidate.Id, typeId, 0, profile, 0, rules.LotChoices).Count;
+            int anywhere = CityOccupancy.CandidateLots(world, city, whole, candidate.Id, typeId, 0, profile, 0, rules.LotChoices, shape: shape).Count;
             return $"sem-lote lotes={lots} semLimite={anywhere} orcamento={budget} rede={network.Count} redeNosLimites={free} limites={bounds.Width}x{bounds.Height} predios={world.Buildings.Count(b => b.City == city.Id)}";
         }
         double newCost = (best - bestFee) / Math.Max(1, rules.PaybackYears);
@@ -358,7 +374,7 @@ public static class BuildWorks
     private static int CroftArea(Building candidate, int orientation, int croft)
     {
         if (croft <= 0) return 0;
-        var shape = BuildingFootprintGenerator.Generate(candidate.Id, candidate.BuildingTypeId, orientation);
+        var shape = BuildingFootprintGenerator.Generate(candidate.Id, candidate.BuildingTypeId, orientation, candidate.Shape);
         int spanX = shape.Max(c => c.Cell.X) - shape.Min(c => c.Cell.X) + 1;
         int spanY = shape.Max(c => c.Cell.Y) - shape.Min(c => c.Cell.Y) + 1;
         return croft * (orientation % 2 == 0 ? spanX : spanY);
@@ -392,12 +408,12 @@ public static class BuildWorks
 
     /// <summary>Abre uma obra encomendada: o canteiro no lote (o prédio com <c>UnderWork</c>), a obra na lista e o evento.</summary>
     internal static BuildWork Open(WorldState world, TickContext ctx, City city, BuildKind kind, int typeId, CellCoord position, int orientation,
-        int croft, long household, long owner, long hours, long spent, string payload)
+        int croft, long household, long owner, long hours, long spent, string payload, BuildingShape? shape = null)
     {
         var ground = world.Ground!;
         long id = ground.NextWorkId++;
         long now = ctx.CurrentTick;
-        var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, typeId, now, position, orientation, croftCells: croft) { UnderWork = id };
+        var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, typeId, now, position, orientation, croftCells: croft, shape: shape) { UnderWork = id };
         world.AddBuilding(canteiro);
         var work = new BuildWork
         {

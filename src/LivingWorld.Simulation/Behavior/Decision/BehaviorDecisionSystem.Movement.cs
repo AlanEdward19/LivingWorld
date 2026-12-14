@@ -35,6 +35,16 @@ public sealed partial class BehaviorDecisionSystem
         return (int)Math.Min(8, Math.Floor(now * perHour) - Math.Floor(startedAt * perHour));
     }
 
+    /// <summary>#469 (AD-345): a pessoa está na própria casa: na célula de dormir da família (a casa tem prédio) ou noutra célula da planta dele.
+    /// Sem prédio de moradia (sem-teto, mundo sem prédios) ninguém está "dentro de casa". A célula de casa primeiro: é onde quase todos estão.</summary>
+    internal static bool AtHomeIndoors(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { Dwelling: { } dwelling } home) return false;
+        if (npc.CurrentLocation == home.Location) return true;
+        return world.FindBuilding(dwelling) is { Position: { } origin } building
+            && BuildingLayoutCache.Of(building).CoversGround(new CellCoord(npc.CurrentLocation.X - origin.X, npc.CurrentLocation.Y - origin.Y));
+    }
+
     private static void MoveOneAmbientStep(
         WorldState world, Npc npc, TickContext ctx, long tick, ActionType action, HashSet<CellCoord> occupancy,
         Dictionary<CityId, long> cityPopulationCache, Dictionary<CityId, CityBounds> cityBoundsCache, int stepIndex = 0)
@@ -42,6 +52,10 @@ public sealed partial class BehaviorDecisionSystem
         // #371: quem está dentro de um prédio não dá o passo à toa da rua: o passo levava a célula para fora da casa com o corpo ainda lá dentro (no sofá, de pijama), e a passada horária
         // o punha na rua no meio do uso; no posto (a lavoura, a oficina), o passo da lida tirava a célula do posto e a passada horária o soltava do prédio. Sair do prédio é a ida (a viagem tira dele na saída)
         if (npc.Interior is not null) return;
+        // #469 (AD-345): em casa (qualquer célula da planta da própria casa), à toa ou conversando, a pessoa não dá o passo da rua: andar pela casa é do interior (a cama,
+        // os objetos) e sair é a ida (o passeio de #242). Com a casa em metros o passo caía noutra célula da mesma casa, e deitar virava uma ida de 1,5 m de volta à cama
+        // Só no mundo sem a vida de casa do sandbox (visitas, objetos): lá quem está em casa já está posto no interior (a regra de cima) e o resto segue como era
+        if (action != ActionType.Work && !DoorbellVisits(world) && AtHomeIndoors(world, npc)) return;
         // ResolveGrownBounds realimenta os boxes de overflow das
         // próprias buildings da cidade, então o passeio ambiente já respeita os bounds crescidos
         // em vez do teto só-população de antes.

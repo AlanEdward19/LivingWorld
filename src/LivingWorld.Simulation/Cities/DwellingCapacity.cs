@@ -14,7 +14,9 @@ public static class DwellingCapacity
     {
         if (world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.HousingCapacityProvided > 0)
             return (int)Math.Min(recipe.HousingCapacityProvided, int.MaxValue);
-        return BuildingLayoutGenerator.Generate(building).Floors;
+        // #469: os andares da planta guardada por prédio (a mesma planta, com a obra do morador): gerar a planta inteira a cada pergunta
+        // (paredes, conjunto de células) custava mais que o resto da conta, e a casa em metros tem muito mais arestas
+        return BuildingLayoutCache.Of(building).Layout.Floors;
     }
 
     /// <summary>Domicílios por prédio em que moram agora, de uma só passada (O(domicílios)).</summary>

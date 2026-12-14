@@ -221,6 +221,22 @@ app.MapGet("/world/info", () =>
             doorWidthMeters = LivingWorld.Domain.Geography.WorldScale.DoorWidthMeters,
             windowSillMeters = LivingWorld.Domain.Geography.WorldScale.WindowSillMeters,
             windowMeters = LivingWorld.Domain.Geography.WorldScale.WindowMeters,
+            // #214: a altura de cada árvore pela espécie e pela idade (o cliente faz a mesma conta com o sorteio da célula)
+            trees = new
+            {
+                youngShare = LivingWorld.Domain.Geography.TreeGrowthRules.Default.YoungShare,
+                oldYears = LivingWorld.Domain.Geography.TreeGrowthRules.Default.OldYears,
+                species = LivingWorld.Domain.Geography.TreeGrowthRules.Default.Species.Select(s => new
+                {
+                    id = s.Id,
+                    adultMinMeters = s.AdultMinMeters,
+                    adultMaxMeters = s.AdultMaxMeters,
+                    adultYears = s.AdultYears,
+                    trunkFraction = s.TrunkFraction,
+                    conifer = s.Conifer,
+                    weight = s.Weight,
+                }).ToList(),
+            },
         },
     });
 });

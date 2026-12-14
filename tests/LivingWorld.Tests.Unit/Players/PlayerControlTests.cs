@@ -208,6 +208,7 @@ public class PlayerControlTests
         PlayerOrdersTests.Temper(w, npc, child, attached: true);
         var home = w.FindHousehold(npc.Household!.Value)!;
         Place(w, npc, home.Location);
+        Place(w, child, home.Location); // #214: a criança ao lado (a casa em metros é maior que o alcance de quem está no outro cômodo)
         home.Deposit(new ResourceType(w.EconomyRules.FoodResourceId), 3);
         string snapshot = WorldSnapshot.Serialize(w);
         var service = new PlayerService(arm.Sink);

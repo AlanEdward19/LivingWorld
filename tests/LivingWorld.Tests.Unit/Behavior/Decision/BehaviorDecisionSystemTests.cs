@@ -190,6 +190,35 @@ public class BehaviorDecisionSystemTests
         Assert.Equal(RunOnce(), RunOnce());
     }
 
+    /// <summary>#469 (AD-345): quem está em casa (na célula da casa, com o prédio em que mora) não dá o passo da rua ao acabar de ficar à
+    /// toa: andar pela casa é do interior, e sair é uma ida com destino. Sem a casa (o teste acima), o mesmo mundo dá o passo.</summary>
+    [Fact]
+    public void Completing_idle_at_home_indoors_takes_no_street_step()
+    {
+        var rules = MakeRules(urgencyThreshold: 70);
+        var catalog = ActionCatalog.Create(
+            new Dictionary<ActionType, int>
+            {
+                [ActionType.Eat] = 2,
+                [ActionType.Sleep] = 8,
+                [ActionType.Work] = 8,
+                [ActionType.Socialize] = 3,
+                [ActionType.Travel] = 4,
+                [ActionType.Idle] = 2,
+                [ActionType.Buy] = 2,
+                [ActionType.UsePower] = 1,
+            }, [], ActionType.Idle).Value!;
+        var (world, ctx, npc) = BuildWorld(seed: 44, rules, catalog, Neutral);
+        var home = new Household(new HouseholdId(1), npc.CurrentLocation, npc.Id, [npc.Id], dwelling: new BuildingId(1));
+        world.AddHousehold(home);
+        npc.JoinHousehold(home.Id);
+        npc.SetCurrentAction(ActionType.Idle, tick: -2);
+
+        new BehaviorDecisionSystem().Tick(world, ctx);
+
+        Assert.Equal(home.Location, npc.CurrentLocation);
+    }
+
     /// <summary>#353: célula de uma hora a pé. Na vila de 1,5 m quem acaba o turno e dá o passo volta ao posto (turno aberto) em segundos,
     /// no mesmo tick; aqui a volta leva a hora seguinte e o teste vê o passo.</summary>
     private static readonly CostWeights HourCells = new(Base: 1.0, AltitudeWeight: 0,

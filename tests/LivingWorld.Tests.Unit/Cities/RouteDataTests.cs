@@ -34,7 +34,9 @@ public class RouteDataTests
         var net = Enumerable.Range(0, state.Walk.Length).Where(i => state.Walk[i]).ToList();
         Assert.True(net.Count > 20);
         int compared = 0, backwards = 0;
-        for (int k = 0; k < 200; k++)
+        // #214: no mapa em metros o chão gasto do primeiro mês tem mais pedaços soltos (143 de 200 pares sem trecho), então se sorteiam
+        // até 800 pares para comparar ao menos os mesmos 100
+        for (int k = 0; k < 800; k++)
         {
             int e = net[(k * 7919) % net.Count], x = net[(k * 104729 + 13) % net.Count];
             var hubs = state.Hubs.Where(h => state.NetId[h] >= 0).OrderBy(h => h).ToList();
@@ -106,6 +108,65 @@ public class RouteDataTests
         Assert.True(checkedLegs >= 10);
     }
 
+    /// <summary>#469 (AD-345): o piso dos marcos (o que poupa a busca do trecho que perderia da rota já achada) nunca passa do custo do
+    /// trecho, e aperta: em boa parte dos pares fica acima da metade dele.</summary>
+    [Fact]
+    public void The_landmark_floor_never_exceeds_the_leg_cost()
+    {
+        var (world, clock) = ScenarioRunner.Create(4);
+        clock.Run(world, world.Calendar.HoursPerMonth + 1);
+        var state = StreetRoutes.StateOf(world);
+        var net = Enumerable.Range(0, state.Walk.Length).Where(i => state.Walk[i]).ToList();
+        int compared = 0, tight = 0;
+        for (int k = 0; k < 800; k++)
+        {
+            int e = net[(k * 7919) % net.Count], x = net[(k * 104729 + 13) % net.Count];
+            if (e == x) continue;
+            double cost = StreetRoutes.LegCost(state, e, x); // a primeira busca monta a tabela dos marcos
+            if (double.IsPositiveInfinity(cost)) continue;
+            double floor = StreetRoutes.LegFloor(state, e, x, 0);
+            Assert.True(floor <= cost + 1e-9, $"{e}->{x}: piso {floor} > custo {cost}");
+            compared++;
+            if (floor > cost / 2) tight++;
+        }
+        Assert.True(compared > 100 && tight > compared / 4, $"comparados {compared}, apertados {tight}");
+    }
+
+    /// <summary>#469 (AD-345): a oficina nova troca os polos (as entradas dela e das células em volta) e esvazia os trechos, mas a rede é
+    /// a mesma: a tabela dos marcos fica (não se refaz) e o trecho segue custando o da busca de antes.</summary>
+    [Fact]
+    public void A_new_workshop_changes_the_hubs_and_keeps_the_landmark_table()
+    {
+        var (world, clock) = ScenarioRunner.Create(4);
+        clock.Run(world, world.Calendar.HoursPerMonth + 1);
+        var state = StreetRoutes.StateOf(world);
+        var net = Enumerable.Range(0, state.Walk.Length).Where(i => state.Walk[i]).ToList();
+        StreetRoutes.LegCost(state, net[0], net[^1]);
+        var table = state.LmTable;
+        var hubsBefore = state.Hubs.ToHashSet();
+        int Far(int i) => hubsBefore.Min(h => Math.Max(Math.Abs(h % state.W - i % state.W), Math.Abs(h / state.W - i / state.W)));
+        int at = net.OrderByDescending(Far).ThenBy(i => i).First(); // a célula de caminho mais longe dos polos de hoje
+        world.AddWorkplace(new LivingWorld.Domain.Economy.Workplace(
+            world.NextWorkplaceIdAndAdvance(), new LivingWorld.Domain.Population.LocationType(2), new CellCoord(at % state.W, at / state.W), maxVacancies: 1,
+            employees: [], stock: new Dictionary<ResourceType, long>(), treasury: LivingWorld.Domain.Shared.Money.Zero,
+            prices: new Dictionary<ResourceType, long>()));
+
+        state.ObstacleTick = long.MinValue; // a virada do mês: os obstáculos saem iguais (a rede é a mesma) e os polos são refeitos
+        state = StreetRoutes.StateOf(world);
+
+        bool kept = ReferenceEquals(table, state.LmTable) && state.LmGraph == state.GraphVersion;
+        var fresh = state.Hubs.Where(h => !hubsBefore.Contains(h) && state.NetId[h] >= 0).OrderBy(h => h).ToList();
+        Assert.NotEmpty(fresh);
+        for (int k = 0; k < 60; k++)
+        {
+            int e = net[(k * 7919) % net.Count], x = k % 2 == 0 ? fresh[k / 2 % fresh.Count] : net[(k * 104729 + 13) % net.Count];
+            if (e == x) continue;
+            double before = StreetRoutes.ReferenceLegCost(state, e, x), now = StreetRoutes.LegCost(state, e, x);
+            Assert.True(double.IsPositiveInfinity(before) ? double.IsPositiveInfinity(now) : Math.Abs(now - before) < 1e-6, $"{e}->{x}: {now} != {before}");
+        }
+        Assert.True(kept);
+    }
+
     /// <summary>AD-187: pontas em pedaços diferentes da rede (ou fora dela) não têm trecho, sem busca; a busca de antes concorda.</summary>
     [Fact]
     public void Ends_in_different_pieces_of_the_network_have_no_leg()
@@ -161,16 +222,24 @@ public class RouteDataTests
         var world = ScenarioRunner.Create(3, initialPopulation: 300).World;
         var state = StreetRoutes.StateOf(world);
         // um caminho que atravessa uma célula de prédio colado (Kind 2) entre duas células livres
-        int glued = Array.FindIndex(state.Kind, k => k == 2);
-        if (glued < 0) return; // vila sem parede-meia: nada a marcar
-        var cell = new CellCoord(glued % state.W, glued / state.W);
-        var path = new List<CellCoord>();
-        for (int x = Math.Max(0, cell.X - 3); x <= Math.Min(state.W - 1, cell.X + 3); x++) path.Add(new CellCoord(x, cell.Y));
-        var free = path.Where(c => state.Owner[c.Y * state.W + c.X] == 0).ToList();
-        if (free.Count < 2) return;
-        var trip = new List<CellCoord> { free[0] };
-        trip.AddRange(path.Where(c => c.X > free[0].X && c.X < free[^1].X));
-        trip.Add(free[^1]);
+        // #214: o prédio em metros tem até 16 células de lado: a célula livre mais perto de cada lado da colada, na mesma linha
+        bool Free(int x, int y) => state.Owner[y * state.W + x] == 0;
+        int? Side(int from, int y, int step)
+        {
+            for (int x = from + step, n = 0; x >= 0 && x < state.W && n < LivingWorld.Domain.Cities.Buildings.BuildingShape.MaxSide; x += step, n++)
+                if (Free(x, y)) return x;
+            return null;
+        }
+        CellCoord cell = default;
+        int left = -1, right = -1;
+        for (int i = 0; i < state.Kind.Length && left < 0; i++)
+        {
+            if (state.Kind[i] != 2) continue;
+            var c = new CellCoord(i % state.W, i / state.W);
+            if (Side(c.X, c.Y, -1) is { } l && Side(c.X, c.Y, 1) is { } r) (cell, left, right) = (c, l, r);
+        }
+        if (left < 0) return; // vila sem parede-meia entre ruas: nada a marcar
+        var trip = Enumerable.Range(left, right - left + 1).Select(x => new CellCoord(x, cell.Y)).ToList();
 
         var over = StreetRoutes.OverIndicesOf(world, trip);
 

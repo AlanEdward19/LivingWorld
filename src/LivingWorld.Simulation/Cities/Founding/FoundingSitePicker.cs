@@ -50,7 +50,7 @@ public static class FoundingSitePicker
         var mother = world.FindCity(motherCityId)
             ?? throw new InvalidOperationException("cidade-mãe inexistente ao escolher sítio de fundação");
         var occupied = world.ActiveCities().Select(city => city.Location).ToHashSet();
-        int absorptionRingCells = world.CityRules.AbsorptionRingCells;
+        int absorptionRingCells = CityOccupancy.Ring(world);
 
         long motherPopulation = CityPopulationQuery.Population(world, motherCityId);
         var (motherBounds, _) = CityOccupancy.ResolveGrownBounds(world, mother, motherPopulation);

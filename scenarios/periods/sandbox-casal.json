@@ -596,6 +596,12 @@
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,
+    "Sizes": null,
+    "StreetWidthCells": 1,
+    "SquareRadiusCells": 1,
+    "MaxStreetCells": 40,
+    "LaneSpacingCells": 13,
+    "ArtisanCroftCells": 1,
     "FrontYardCells": 2,
     "SideSetbackCells": 2,
     "FarmerCroftCells": 3,

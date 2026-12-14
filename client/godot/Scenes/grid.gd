@@ -10,6 +10,7 @@ static var door_meters := 1.17
 static var door_width_meters := 0.84
 static var window_sill_meters := 0.6
 static var window_meters := 0.54
+static var trees: Dictionary = {} ## #214: a tabela de espécies do motor (`scale.trees`: youngShare, oldYears, species); vazia = o desenho de antes
 
 
 ## Aplica a escala do motor: metros de cada medida viram unidades da grade (uma célula = uma unidade).
@@ -22,6 +23,7 @@ static func use_scale(scale: Dictionary) -> void:
 	door_width_meters = float(scale.get("doorWidthMeters", door_width_meters))
 	window_sill_meters = float(scale.get("windowSillMeters", window_sill_meters))
 	window_meters = float(scale.get("windowMeters", window_meters))
+	trees = scale.get("trees", {}) if scale.get("trees") is Dictionary else trees
 
 
 ## Metros em unidades da grade.

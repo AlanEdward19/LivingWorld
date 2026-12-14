@@ -31,7 +31,8 @@ public static class WorkplacePlacer
         var city = NearestCity(world.ActiveCities(), workplace.Location);
         int buildingTypeId = workplace.LocationType.Id;
         var candidateId = new BuildingId(world.NextBuildingId);
-        var candidateShape = BuildingFootprintGenerator.Generate(candidateId, buildingTypeId, orientation: workplace.Orientation)
+        var shape = BuildingSizes.For(world, candidateId, buildingTypeId, workplace.MaxVacancies); // #214: pelo que é e pela turma
+        var candidateShape = BuildingFootprintGenerator.Generate(candidateId, buildingTypeId, orientation: workplace.Orientation, shape)
             .Select(cell => cell.Cell)
             .ToList();
         long cityPopulation = CityPopulationQuery.Population(world, city.Id);
@@ -42,23 +43,26 @@ public static class WorkplacePlacer
 
         CellCoord position;
         int orientation;
-        if (CityOccupancy.IsFree(world, city, bounds, authoredFootprint, candidateId))
+        // #214: a autoria marcou o ponto para a planta de antes; a planta em metros só fica lá se todo o chão a mais for seco e do mapa
+        bool fits = shape is null || authoredFootprint.All(c => world.Map.TryGetCell(c, out var ground) && !ground.HasWater);
+        if (fits && CityOccupancy.IsFree(world, city, bounds, authoredFootprint, candidateId))
         {
             position = workplace.Location;
             orientation = workplace.Orientation; // #258: a porta para onde o cenário pediu
         }
         else
         {
-            var candidate = new Building(candidateId, city.Id, buildingTypeId, completedAtTick: 0);
-            var resolved = BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, chooseOrientation: true); // AD-173: porta para a rua
-            if (resolved is null)
+            var candidate = new Building(candidateId, city.Id, buildingTypeId, completedAtTick: 0, shape: shape);
+            // AD-173: porta para a rua; #214: sem chão seco para a planta que se quer, a menor do mesmo uso antes de cobrir rua ou água
+            if (BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true) is not { } found)
                 return Result<Workplace>.Fail("Workplaces: nenhuma célula livre para posicionar o edifício autorado");
-            position = resolved.Value.Position;
-            orientation = resolved.Value.Orientation;
+            shape = found.Shape;
+            position = found.Lot.Position;
+            orientation = found.Lot.Orientation;
         }
 
         var building = new Building(
-            world.NextBuildingIdAndAdvance(), city.Id, buildingTypeId, completedAtTick: 0, position, orientation);
+            world.NextBuildingIdAndAdvance(), city.Id, buildingTypeId, completedAtTick: 0, position, orientation, shape: shape);
         world.AddBuilding(building);
         var placed = new Workplace(
             world.NextWorkplaceIdAndAdvance(), workplace.LocationType, position, workplace.MaxVacancies,

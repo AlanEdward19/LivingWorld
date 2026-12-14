@@ -6,6 +6,21 @@
     "doorMeters": "number",
     "doorWidthMeters": "number",
     "floorMeters": "number",
+    "trees": {
+      "oldYears": "number",
+      "species": [
+        {
+          "adultMaxMeters": "number",
+          "adultMinMeters": "number",
+          "adultYears": "number",
+          "conifer": "boolean",
+          "id": "string",
+          "trunkFraction": "number",
+          "weight": "number"
+        }
+      ],
+      "youngShare": "number"
+    },
     "windowMeters": "number",
     "windowSillMeters": "number"
   },
