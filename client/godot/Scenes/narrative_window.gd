@@ -184,6 +184,10 @@ func _render(response: Dictionary) -> void:
 		_render_beliefs(response.body)
 		return
 	prose = String(response.body.get("prose", ""))
+	# #449 (AD-348): a troca de ofício que o motor guardou abre a biografia ("Ana é ex-artesã, lavradora desde ...")
+	var trade := String(response.body.get("trade", "")) if response.body.get("trade") != null else ""
+	if mode == "biography" and trade != "":
+		prose = "%s é %s." % [subject_name, trade] + ("\n\n" + prose if prose != "" else "")
 	claims = response.body.get("claims", [])
 	_prose.text = prose
 	if claims.is_empty():

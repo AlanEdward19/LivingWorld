@@ -163,6 +163,31 @@ public sealed class Npc
         LastJobChangeTick = tick;
         TouchCanonical();
     }
+
+    /// <summary>#449 (AD-348): o ofício que a pessoa largou na última troca por trabalho que vale mais (AD-128) ou por abrir a
+    /// própria oficina; nulo = nunca trocou de ofício adulto (o ofício da juventude não é troca). Nulo some do snapshot: save antigo
+    /// carrega vazio.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProfessionType? PreviousProfession { get; private set; }
+
+    /// <summary>#449: tick em que a pessoa passou ao ofício atual (nulo junto com <see cref="PreviousProfession"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ProfessionSinceTick { get; private set; }
+
+    /// <summary>#449 (AD-348): troca de ofício de um adulto (o emprego que vale mais, a oficina própria): guarda o ofício que deixou e
+    /// quando. Como <see cref="SwitchProfession"/>, nunca toca as habilidades (a antiga fica e explica "Artesanato 90" no lavrador).
+    /// Sem ofício antes (<see cref="ProfessionType.None"/>) não há "ex-" a guardar; o mesmo ofício não é troca.</summary>
+    public void ChangeTrade(ProfessionType newProfession, long tick)
+    {
+        if (newProfession == Profession) return;
+        if (Profession != ProfessionType.None)
+        {
+            PreviousProfession = Profession;
+            ProfessionSinceTick = tick;
+        }
+        Profession = newProfession;
+        TouchCanonical();
+    }
     /// <summary>Quem conduz a escolha de ação deste NPC (um jogador, Fase 25); nulo = só o motor. Nunca um tipo de NPC
     /// à parte: o controlador troca apenas a escolha, a resolução segue a mesma. Omitido do hash enquanto nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -603,7 +628,7 @@ public sealed class Npc
         double height = 1.70, double weight = 68.0, double muscleMass = 28.0,
         ActionType? currentIntent = null, long intentStartedTick = 0,
         string? intentTarget = null, IntentStatus? intentStatus = null, ActionType? travelPurpose = null,
-        long? lastJobChangeTick = null,
+        long? lastJobChangeTick = null, ProfessionType? previousProfession = null, long? professionSinceTick = null,
         string? controllerId = null, ActionType? controlledAction = null, long? disappearedAtTick = null,
         DevelopmentState? development = null, CultureId? nativeLanguage = null, Appearance? appearance = null,
         ReproductiveState? reproduction = null, int? gestationAtBirthDays = null, long lifespanOffsetHours = 0,
@@ -673,6 +698,8 @@ public sealed class Npc
         IntentStatus = intentStatus;
         HungerZeroSinceTick = hungerZeroSinceTick;
         LastJobChangeTick = lastJobChangeTick;
+        PreviousProfession = previousProfession;
+        ProfessionSinceTick = professionSinceTick;
         ControllerId = controllerId;
         ControlledAction = controlledAction;
         DisappearedAtTick = disappearedAtTick;

@@ -158,7 +158,7 @@ internal static class VentureFounding
         founder.Fire();
         workplace.Hire(founder.Id);
         founder.Hire(workplace.Id);
-        if (founder.Profession != profession) founder.SwitchProfession(profession);
+        founder.ChangeTrade(profession, ctx.CurrentTick); // #449: quem abre oficina de outro ofício vira ex- do de antes
         founder.MarkJobChange(ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.Hired, $"{founder.Id.Value}|{workplace.Id.Value}", sourceSystem: VentureSystem.SystemName);
         if (work.Loan > 0 && world.CreditOn && world.CreditBook.Loans.FirstOrDefault(l => l.Id == work.Loan) is { } loan) loan.Workplace = workplace.Id.Value;
@@ -316,7 +316,7 @@ internal static class VentureFounding
         founder.Fire();
         workplace.Hire(founder.Id);
         founder.Hire(workplace.Id);
-        if (founder.Profession != trade.Profession) founder.SwitchProfession(trade.Profession);
+        founder.ChangeTrade(trade.Profession, ctx.CurrentTick); // #449
         founder.MarkJobChange(ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.Hired, $"{founder.Id.Value}|{workplace.Id.Value}", sourceSystem: VentureSystem.SystemName);
     }

@@ -53,6 +53,25 @@ func test_biography_calls_the_route_and_shows_prose_claims_and_event_ids() -> vo
 	window.free()
 
 
+func test_biography_opens_with_the_trade_change_the_engine_kept() -> void:
+	var transport := _transport()
+	var body := BIO.duplicate(true)
+	body["trade"] = "ex-artesã, lavradora desde o dia 3 do mês 2 do ano 5"
+	transport.on("GET /narratives/biographies/7", {"status": 200, "body": body})
+	var window := _window(transport, true)
+	var warnings: Array = []
+	window.warning.connect(func(text: String): warnings.append(text))
+
+	await window.show_biography(7, "Ana")
+
+	eq(warnings.size(), 0, "o campo novo cabe no contrato")
+	check(window.prose.begins_with("Ana é ex-artesã, lavradora desde o dia 3 do mês 2 do ano 5.\n\nAna nasceu"), window.prose)
+	transport.on("GET /narratives/biographies/7", {"status": 200, "body": BIO}) # sem troca guardada: a prosa fica como veio
+	await window.show_biography(7, "Ana")
+	eq(window.prose, "Ana nasceu e casou.")
+	window.free()
+
+
 func test_biography_empty_404_and_5xx_states() -> void:
 	var transport := _transport()
 	transport.on("GET /narratives/biographies/7", {"status": 200, "body": {"npcId": 7, "prose": "", "claims": []}})

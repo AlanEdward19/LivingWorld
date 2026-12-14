@@ -202,4 +202,10 @@ func test_a_farmer_who_was_an_artisan_reads_the_strongest_skill_first_without_ze
 	check("Habilidades: Artesanato 90, Agricultura 2" in text, text)
 	text = panel._describe({"sex": 1, "profession": {"id": 1}, "skills": {"values": {"0": 64.0, "7": 0.1}}})
 	check("Habilidades: Agricultura 64" in text and not "Artesanato" in text, "o zero não aparece: " + text)
+	# #449: a ficha diz por que o lavrador sabe artesanato: a troca de ofício guardada pelo motor, no gênero da pessoa
+	text = panel._describe({"sex": 0, "profession": {"id": 1}, "skills": {"values": {"0": 2.2, "7": 90.4}},
+		"tradeHistory": {"previousProfessionId": 2, "summary": "ex-artesã, lavradora desde o dia 3 do mês 2 do ano 5"}})
+	check(text.begins_with("Mulher · ex-artesã, lavradora desde o dia 3 do mês 2 do ano 5\n"), text)
+	text = panel._describe({"sex": 1, "profession": {"id": 1}, "skills": {"values": {}}})
+	check(text.begins_with("Homem · Lavrador"), "sem troca guardada, o ofício de sempre: " + text)
 	panel.free()
