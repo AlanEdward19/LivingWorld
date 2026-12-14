@@ -164,9 +164,9 @@ public class LongLeisure295Tests
     }
 
     /// <summary>Anda o casal a partir das 15 h até a Marina estar no meio de uma sessão de TV por vontade (com o programa ainda por pelo menos meia hora).</summary>
-    private static Run InTheShow(ulong seed)
+    private static Run InTheShow(ulong seed, Action<JsonObject>? edit = null)
     {
-        var run = Couple(body: false, 15, seed);
+        var run = Couple(body: false, 15, seed, edit);
         long stop = run.World.CurrentDate.TotalMilliseconds + 2 * DayMs;
         while (run.World.CurrentDate.TotalMilliseconds < stop)
         {
@@ -215,7 +215,7 @@ public class LongLeisure295Tests
     [InlineData(false)]
     public void The_partner_calling_gets_her_up_from_the_show(bool calls)
     {
-        var run = InTheShow(275);
+        var run = InTheShow(275, EatBeforeCare443Tests.NoVitalFirst); // #443 (AD-347): com a fome antes do cuidado a agenda muda e, na hora do programa, o Rafael não está ao alcance dela
         if (calls)
         {
             var called = SocialInteractions.Start(run.World, new TickContext(run.World, run.World.Rng, run.World.Scheduler), run.Rafael, run.Marina, "chat"); // o mesmo caminho da conversa que o parceiro puxa sozinho

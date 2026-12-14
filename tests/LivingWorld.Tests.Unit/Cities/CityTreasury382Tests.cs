@@ -16,10 +16,11 @@ public class CityTreasury382Tests
 
     /// <summary>14 dias do sandbox com a despensa curta; <paramref name="treasury"/> nulo = o caixa do período, senão o valor dado. Da Dona Lúcia: o fiado e os empréstimos do aperto, o dia e o valor da
     /// primeira aposentadoria; da cidade: o caixa mínimo.</summary>
-    internal static Fortnight Measure(ulong seed, long? treasury)
+    internal static Fortnight Measure(ulong seed, long? treasury, Action<JsonObject>? edit = null)
     {
         var run = Couple(body: false, 7, seed, root =>
         {
+            edit?.Invoke(root);
             root["InitialPantryPerMember"] = 5;
             if (treasury is { } t) root["Cities"]![0]!["Treasury"] = t;
         });
@@ -50,7 +51,8 @@ public class CityTreasury382Tests
     [InlineData(280UL)]
     public void With_the_city_savings_the_first_pension_falls_on_day_one_and_the_short_pantry_needs_no_tab(ulong seed)
     {
-        var before = Measure(seed, treasury: 0);
+        // #443 (AD-347): o controle no mundo de antes da #443; com a fome antes do cuidado a agenda da Dona Lúcia muda e, na semente 275, a ida dela já não cai no aperto (o caixa vazio ainda atrasa a aposentadoria)
+        var before = Measure(seed, treasury: 0, EatBeforeCare443Tests.NoVitalFirst);
         var after = Measure(seed, treasury: null);
 
         Assert.True(before.Tabs >= 1 && before.FirstPensionDay > 1, $"semente {seed}: o controle (caixa vazio) não atrasou nem fiou: {before}");

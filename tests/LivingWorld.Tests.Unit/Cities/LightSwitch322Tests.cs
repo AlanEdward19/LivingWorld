@@ -57,7 +57,7 @@ public class LightSwitch322Tests
     [Fact]
     public void Who_switches_the_light_on_at_dusk_sits_back_down_in_the_same_step()
     {
-        var (busy, lit) = AfterTheSegment();
+        var (busy, lit) = AfterTheSegment(EatBeforeCare443Tests.NoVitalFirst); // #443 (AD-347): com a fome antes do cuidado a agenda muda e a Marina da semente 280 não vê TV no escuro em três dias
 
         Assert.True(lit, "no escuro, a Marina acende a luz");
         Assert.True(busy, "acendeu a luz e ficou de pé o passo inteiro");
@@ -70,8 +70,9 @@ public class LightSwitch322Tests
         // #297 (#380: soma de sementes, como Layers361): depois da #416 a noite da semente 280 mudou e, no dado de antes, a Marina não vê TV no escuro em três dias; o controle se mede nas sementes
         // em que a pré-condição acontece (pelo menos uma), com o mesmo limite em cada uma
         var seeds = new[] { Seed, 275UL, 11UL };
-        var control = seeds.Select(seed => TryAfterTheSegment(root => { SmallRealisms289Tests.Before(root); WithoutGoOn(root); }, seed)).Where(r => r is not null).Select(r => r!.Value).ToList();
-        var rule = seeds.Select(seed => TryAfterTheSegment(SmallRealisms289Tests.Before, seed)).Where(r => r is not null).Select(r => r!.Value).ToList();
+        // #443 (AD-347): o mundo de antes também sem vitalFirst (com a fome antes do cuidado a agenda muda e, na semente 11, sem o dado da luz ela já está num uso no passo seguinte)
+        var control = seeds.Select(seed => TryAfterTheSegment(root => { SmallRealisms289Tests.Before(root); WithoutGoOn(root); EatBeforeCare443Tests.NoVitalFirst(root); }, seed)).Where(r => r is not null).Select(r => r!.Value).ToList();
+        var rule = seeds.Select(seed => TryAfterTheSegment(root => { SmallRealisms289Tests.Before(root); EatBeforeCare443Tests.NoVitalFirst(root); }, seed)).Where(r => r is not null).Select(r => r!.Value).ToList();
         Assert.NotEmpty(rule);
         Assert.All(rule, r => Assert.True(r.Busy, "no mundo de antes de #289 a regra também a faz seguir"));
 

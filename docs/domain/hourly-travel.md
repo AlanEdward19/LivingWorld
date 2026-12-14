@@ -74,8 +74,8 @@ fome crítica 7,02 vs 8,95 h/pessoa-ano; e0 31,2 vs 31,4. Solidão (média/media
 tinha (main antiga: 0,731/0,655; seeds 1–20 0,613/0,48) sumiu porque a main melhorou com #419/#417, não porque o ramo piorou.
 A população mínima é a peste: o surto entra no mesmo dia em todo braço (`disease-import` por dia) e se espalha pela casa, pela turma
 e por sorteio na cidade, sem lugar; a mesma peste no ano 10 de 40 seeds matava 22,9 por surto em main e 11,5 neste ramo.
-Fora do escopo: com fome e comida em casa, `TryCare` (só vê as necessidades do catálogo) passa TV e banho na frente de comer, e a
-troca de roupa da fila depois do banho não cede ao crítico (HungryEmptyPantry404, seed 263): defeito anterior, #443.
+Depois (#443, AD-347): com fome e comida em casa, `TryCare` passava TV e banho na frente de comer e a roupa da fila depois do banho
+não cedia ao crítico (seed 263); `NeedCritical.vitalFirst` resolve as duas ([meal-routine](meal-routine.md)).
 
 ## Quem não viaja sozinho (#414)
 As 4 mortes de sede/fome de adulto em casa da primeira medida eram um viúvo que mora só e cujo corpo não passa na ontogenia de

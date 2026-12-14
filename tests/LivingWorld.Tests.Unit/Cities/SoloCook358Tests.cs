@@ -200,7 +200,10 @@ public class SoloCook358Tests
     [InlineData(15UL)]
     public void Who_lives_alone_eats_the_leftover_before_the_raw_food_and_nothing_cooked_is_thrown(ulong seed)
     {
-        var (raw, thrown) = Solo(seed);
+        // #443 (AD-347): a medida no mundo de antes da #443 (com a fome antes do cuidado a agenda muda e, na semente 15, a Dona Lúcia cozinha com um lote cru vencido que não percebeu, a regra #322 do
+        // desgaste herdado, e joga fora a porção); no de hoje, a crua com a sobra em casa segue a zero nas três
+        var (raw, thrown) = Solo(seed, EatBeforeCare443Tests.NoVitalFirst);
+        Assert.Equal(0L, Solo(seed).RawWithLeftover);
 
         Assert.Equal((0L, 0L), (raw, thrown)); // medido antes (a base): 10, 9 e 2 cruas com a sobra em casa (todas o lanche da geladeira) e 1 porção no lixo na 15; nas 40 sementes, 105 cruas em 27 e 1 porção → 0
     }

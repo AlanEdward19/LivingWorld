@@ -1986,6 +1986,7 @@
   "quietWithFreeWill": true,
   "wakeForCritical": true,
   "sleepFirst": ["bladder", "hunger", "thirst"],
+  "vitalFirst": ["hunger", "thirst"],
   "seek": { "hunger": 45, "thirst": 88, "bladder": 40, "hygiene": 50 },
   "leisure": { "fun": 30, "social": 30 },
   "bedtime": {"before": {"bladder": 65, "hygiene": 60, "hunger": 80}, "routineMin": 180, "topUp": true},

@@ -73,5 +73,15 @@ e, na hora de deitar, o lanche que enche antes da refeição inteira (`bedtime.t
 desjejum de quem sai é o da antecipação do plano. `InventionTally.PantryMealsBesideUses` conta o que escapar (zero). A vila de código,
 sem catálogo de usos, segue com a refeição de rotina acima. Jogador livre e NPC pelo mesmo caminho.
 
+## Comer antes do cuidado que pode esperar (#443, AD-347)
+`NeedCritical.vitalFirst` (dado: `["hunger", "thirst"]`) põe a fome e a sede abaixo da procura (`seek`) e com o que comer ou beber
+em casa antes do resto: no `TryCare` do motor (só quando um cuidado ia começar; sem cuidado, o despertar segue para o `OnWake`, onde
+está a ida ao mercado), na ordem da procura do `OnWake` (o corpo do jogador livre) e na fila (`StartNext`): abaixo da linha crítica
+(`below`), o uso da fila que não as atende (a roupa que o banho pôs na frente, a lavagem) espera; a refeição da fila vem para a
+frente, ou começa uma. Vaso a zero (`HasCriticalNeed`) e a rotina de deitar (`bedtime`) seguem as suas. Sem o dado, como antes.
+Medida (`EatBeforeCare443Tests`, vila do sandbox, 200 seeds × 12 dias, 403 mil horas-pessoa por braço): fome crítica 14.741 contra
+16.580 h (−11%, IC95 da diferença [−2.865, −883]); cuidado com fome −10,5%; fome a zero, desmaios e sono empatados; refeições +1,7% e
+horas de casa sem comida +10% (come antes, a despensa acaba antes: a compra só nasce no despertar ocioso, #475).
+
 ## Ver também
 - [behavior.md](behavior.md) — a decisão (urgência, rotina) em que a refeição de rotina entra
