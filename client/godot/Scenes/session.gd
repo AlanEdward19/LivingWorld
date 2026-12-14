@@ -17,6 +17,7 @@ var world_ref := ["World", ""]
 var interior_building := -1
 var gone_buildings := {} ## #237: prédios que o servidor disse não existirem (404)
 var first_snapshot := false
+var _map_drawn := Vector2i.ZERO ## #448: o tamanho do mapa para o qual o céu e o zoom máximo foram montados
 var crumb_before := "Mundo" ## trilha antes de entrar no prédio
 var _view_before: Dictionary = {} ## enquadramento do observador antes de entrar na casa (volta ao sair)
 
@@ -30,6 +31,12 @@ func enter_scope(kind: String, ref_id: String) -> void:
 		leave_focus() # #237: pedir outro escopo (zoom out, outra cidade) nunca deixa a casa em foco para trás
 	drop_interior() # #249: a casa assinada era da cidade de antes
 	world_ref = [kind, ref_id]
+	if kind != "World" and app.store.map_size == Vector2i.ZERO:
+		# #448: o mapa (tamanho, terreno, rios, cidades) só vem no snapshot do mundo. Pedir a cidade antes dele chegar (Continuar e logo
+		# entrar numa cidade, o corpo achado noutra) cancelava a assinatura do mundo: chão preto e as nuvens em fmod(x, 0) = NaN.
+		await app.stream.subscribe("World")
+		if world_ref != [kind, ref_id]:
+			return # outro escopo foi pedido enquanto o mundo chegava: ele manda
 	await app.stream.subscribe(kind, ref_id)
 
 
@@ -48,9 +55,11 @@ func on_snapshot(envelope: Dictionary) -> void:
 		app.loading.visible = false
 		app.on_world_shown()
 		app.minimap.rebuild()
+		app._load_names()
+	if kind == "World" and app.store.map_size != _map_drawn:
+		_map_drawn = app.store.map_size # #448: o céu e o zoom máximo dependem do mapa: só o snapshot do mundo o traz
 		app.sky_life.build(Vector2(app.store.map_size))
 		app.rig.fit_to_map(maxi(app.store.map_size.x, app.store.map_size.y))
-		app._load_names()
 	if kind == "Interior":
 		if interior_building < 0:
 			return # #237/#249: casa assinada com antecedência (o corpo chegou à porta) ou snapshot atrasado: guardada, não aberta
