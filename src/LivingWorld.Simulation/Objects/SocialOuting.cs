@@ -37,8 +37,8 @@ public static class SocialOuting
     }
 
     /// <summary>#297 (AD-327): a célula é o destino da saída de folga ou da ida atrás de companhia que a trouxe (o intento <c>Socialize</c> guarda "x,y" na saída): o passeio curto (#242) que para
-    /// numa célula qualquer também é sair para ver gente, e quem chega lá e não vê ninguém não fica o bloco inteiro parado (Dona Lúcia, 155 min ao lado do largo na semente 277). Só com o catálogo
-    /// <c>Social</c> (o sandbox, onde foi medido); a vila de código (#398) fica como estava até a sua medida (#441).</summary>
+    /// numa célula qualquer também é sair para ver gente, e quem chega lá e não vê ninguém não fica o bloco inteiro parado (Dona Lúcia, 155 min ao lado do largo na semente 277). Com o catálogo
+    /// <c>Social</c> (o sandbox) e, #441 (AD-350), na vila de código (#398) por <c>StreetRules.SightAtOutingDestination</c>.</summary>
     private static bool WentOutTo(Npc npc, CellCoord here)
     {
         if (npc.CurrentIntent != LivingWorld.Domain.Behavior.ActionType.Socialize || npc.IntentTarget is not { } t) return false;
@@ -63,13 +63,17 @@ public static class SocialOuting
 
     /// <summary>O olhar em volta de quem o motor decide, a cada despertar (escreve; a escolha só lê): num lugar de ver gente, longe de casa, conta desde quando não há ninguém ao alcance e, passado
     /// <c>aloneGiveUpMin</c>, desiste (lembra o lugar vazio àquela hora); vendo alguém, esquece que estava vazio. Fora dele, o "desde quando" de antes se apaga.</summary>
-    /// <returns>#353: está no lugar e viu alguém ao alcance (quem chegou junto pode sair ainda nesta hora: o passo de hora em hora olha de novo na seguinte).</returns>
+    /// <returns>#353: está no lugar de ver gente e viu alguém ao alcance (quem chegou junto pode sair ainda nesta hora: o passo de hora em hora olha de novo na seguinte). #441: no fim do passeio, não.</returns>
     internal static bool Look(WorldState world, Npc npc, long nowMs, MarketIndex marketIndex)
     {
         if (RulesOf(world) is not { } rules) return false;
         var here = npc.CurrentLocation;
-        bool atPlace = npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work
-            && !(npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here) && (IsGatheringPlace(world, npc, here, marketIndex) || world.ObjectCatalog?.Social is not null && WentOutTo(npc, here));
+        bool awayAwake = npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Work
+            && !(npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here);
+        bool gathering = awayAwake && IsGatheringPlace(world, npc, here, marketIndex);
+        // #441: o fim do passeio (o destino da saída que não é lugar de ver gente) também conta, na vila de código por StreetRules.SightAtOutingDestination
+        bool wentOut = awayAwake && !gathering && (world.ObjectCatalog?.Social is not null || world.StreetRules.SightAtOutingDestination) && WentOutTo(npc, here);
+        bool atPlace = gathering || wentOut;
         var list = world.Careers?.OutingsSeen;
         bool changed = false;
         if (list is not null)
@@ -108,7 +112,7 @@ public static class SocialOuting
         if (world.Careers?.OutingsSeen is { Count: 0 }) world.Careers.OutingsSeen = null;
         if (changed) world.CareersChanged();
         if (changed && world.Careers?.OutingsSeen is null) world.TrimCareers(); // #398: o livro só de lembranças (a vila de código) que esvaziou volta a nulo, como o snapshot o restaura
-        return someone;
+        return someone && !wentOut; // #441: o olhar de novo na hora seguinte (#353) é de quem espera gente no lugar de ver gente; quem achou companhia no fim do passeio fica com ela até o despertar seguinte
     }
 
     /// <summary>Quem está no lugar de ver gente e já desistiu dele nesta espera: volta para casa (só lê).</summary>
