@@ -6,6 +6,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Cities.Queries;
 
@@ -110,7 +111,24 @@ public sealed record NpcInspectionDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DryingView>? Clothesline = null,
     // #456 (AD-341), só acréscimo: o que a pessoa leva de verdade (o recipiente ou as mãos, a capacidade e o uso, cada conteúdo);
     // omitido em quem não tem esse estado (pool, arquivado) e no mundo sem o livro das invenções quando nada vai nas mãos
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcPackDto? Pack = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcPackDto? Pack = null,
+    // #449 (AD-348), só acréscimo: o ofício que a pessoa deixou e desde quando tem o atual; omitido em quem nunca trocou de ofício
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcTradeHistoryDto? TradeHistory = null);
+
+/// <summary>#449 (AD-348): a troca de ofício guardada pelo motor (<see cref="Npc.PreviousProfession"/>): o ofício de antes, o tick da
+/// troca e a data (ano a partir de 0, mês e dia a partir de 1, como o relógio do cliente). <see cref="Summary"/> é o texto pronto
+/// ("ex-artesã, lavradora desde ..."), com os nomes do período e o gênero da pessoa (a API preenche).</summary>
+public sealed record NpcTradeHistoryDto(int PreviousProfessionId, long SinceTick, long Year, int Month, int Day,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Summary = null)
+{
+    /// <summary>A troca guardada da pessoa; nula em quem nunca trocou de ofício adulto.</summary>
+    public static NpcTradeHistoryDto? Of(WorldState world, Npc npc)
+    {
+        if (npc.PreviousProfession is not { } previous || npc.ProfessionSinceTick is not { } since) return null;
+        var date = WorldDate.FromHours(world.CurrentDate.Calendar, since);
+        return new NpcTradeHistoryDto(previous.Id, since, date.Year, date.Month + 1, date.Day + 1);
+    }
+}
 
 /// <summary>#456 (AD-341): o que a pessoa leva. <see cref="Container"/> é "hands" (mãos nuas), "carrier" (o recipiente que levou
 /// de casa; <see cref="Worn"/> se vai preso ao corpo), "jar" (o cântaro simples da casa, com a água da fonte) ou "hauler" (o veículo que puxa); o item e o design só fora das mãos.

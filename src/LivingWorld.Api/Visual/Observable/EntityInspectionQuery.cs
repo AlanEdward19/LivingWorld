@@ -87,6 +87,16 @@ public static class EntityInspectionQuery
             dto = dto with { Employment = employment with { Name = names.LocationType(employment.LocationTypeId) } };
         if (dto.Pack is { Contents.Count: > 0 } pack)
             dto = dto with { Pack = pack with { Contents = pack.Contents.Select(c => c with { Name = names.Resource(c.ResourceId) }).ToList() } };
+        // #449: "ex-artesã, lavradora desde ..." com os nomes do período e o gênero da pessoa
+        if (dto.TradeHistory is { } trade)
+            dto = dto with
+            {
+                TradeHistory = trade with
+                {
+                    Summary = TradeText.Summary(
+                dto.Sex, names.Profession(trade.PreviousProfessionId), names.Profession(dto.Profession.Id), dto.Profession.Id, trade)
+                }
+            };
         return dto;
     }
 

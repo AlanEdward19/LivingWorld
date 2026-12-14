@@ -1,0 +1,53 @@
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cities.Queries;
+
+namespace LivingWorld.Api.Visual.Observable;
+
+/// <summary>#449 (AD-348): o ofício como se diz da pessoa, com a concordância de gênero do português ("lavradora", "artesã",
+/// "ferreira", "camponesa"), e a linha da troca guardada pelo motor: "ex-artesão, lavrador desde o dia 3 do mês 2 do ano 5". Só
+/// apresentação: o motor guarda ids e o tick; os nomes vêm do período.</summary>
+public static class TradeText
+{
+    // formas que a regra da terminação não acerta (ladrão → ladra, não "ladrã")
+    private static readonly IReadOnlyDictionary<string, string> Irregular = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ladrão"] = "ladra",
+        ["patrão"] = "patroa",
+        ["peão"] = "peoa",
+        ["barão"] = "baronesa",
+        ["sacerdote"] = "sacerdotisa",
+        ["monge"] = "monja",
+        ["rei"] = "rainha",
+        ["abade"] = "abadessa",
+        ["conde"] = "condessa",
+        ["duque"] = "duquesa",
+        ["príncipe"] = "princesa",
+        ["plebeu"] = "plebeia",
+        ["judeu"] = "judia",
+    };
+
+    /// <summary>O nome do ofício em minúscula, no gênero da pessoa (só a primeira palavra concorda: "mestre de obras" fica).</summary>
+    public static string For(string name, Sex sex)
+    {
+        string lower = name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name[1..];
+        if (sex != Sex.Female || lower.Length == 0) return lower;
+        int cut = lower.IndexOf(' ');
+        string head = cut < 0 ? lower : lower[..cut], tail = cut < 0 ? "" : lower[cut..];
+        return Feminine(head) + tail;
+    }
+
+    /// <summary>"ex-artesã, lavradora desde o dia 3 do mês 2 do ano 5"; ofício sem nome no período vira "ofício nº N".</summary>
+    public static string Summary(Sex sex, string? previous, string? current, int currentId, NpcTradeHistoryDto trade) =>
+        $"ex-{For(previous ?? $"ofício nº {trade.PreviousProfessionId}", sex)}, {For(current ?? $"ofício nº {currentId}", sex)} "
+        + $"desde o dia {trade.Day} do mês {trade.Month} do ano {trade.Year}";
+
+    private static string Feminine(string word)
+    {
+        if (Irregular.TryGetValue(word, out var irregular)) return irregular;
+        if (word.EndsWith("ão", StringComparison.Ordinal)) return word[..^2] + "ã";
+        if (word.EndsWith("or", StringComparison.Ordinal)) return word + "a";
+        if (word.EndsWith("ês", StringComparison.Ordinal)) return word[..^2] + "esa";
+        if (word.EndsWith('o')) return word[..^1] + "a";
+        return word;
+    }
+}

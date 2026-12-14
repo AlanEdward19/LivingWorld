@@ -55,7 +55,9 @@ public class NarrativeContractTests : IClassFixture<LivingWorldApiFactory>
 
         var biography = await client.GetAsync($"/narratives/biographies/{npc.Id.Value}");
         Assert.Equal(HttpStatusCode.OK, biography.StatusCode);
-        ApiContractTests.AssertMatchesContract("shape.narrative-biography.json", ApiContractTests.ShapeOf(JsonNode.Parse(await biography.Content.ReadAsStringAsync())));
+        var biographyShape = ApiContractTests.ShapeOf(JsonNode.Parse(await biography.Content.ReadAsStringAsync()))!;
+        ApiContractTests.Optional(biographyShape, "trade", "string"); // #449: "ex-artesã, lavradora desde ...", só em quem trocou de ofício
+        ApiContractTests.AssertMatchesContract("shape.narrative-biography.json", biographyShape);
 
         var chronicle = await client.GetAsync($"/narratives/chronicles?location={city.Value}&periodStart=0&periodEnd=100&topK=5");
         Assert.Equal(HttpStatusCode.OK, chronicle.StatusCode);

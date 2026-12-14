@@ -92,6 +92,10 @@ public class NpcInspectionDtoCoverageTests
                 ? dto.Pack is { Contents: [var only] } && only.ResourceId == npc.CarriedResourceId && only.Quantity == npc.CarriedQuantity && only.InHands
                 : dto.Pack is null)
             : dto.Pack is { } pack && pack.Contents.Count == world.Invention.Carried.Count(c => c.NpcId == npc.Id.Value && c.Quantity > 0) + (npc.IsCarrying ? 1 : 0),
+        // #449: a troca de ofício guardada pelo motor, só em quem trocou
+        [nameof(NpcInspectionDto.TradeHistory)] = (dto, npc, _) => npc.PreviousProfession is null
+            ? dto.TradeHistory is null
+            : dto.TradeHistory is { } trade && trade.PreviousProfessionId == npc.PreviousProfession.Value.Id && trade.SinceTick == npc.ProfessionSinceTick,
         [nameof(NpcInspectionDto.Employment)] = (dto, npc, world) =>
             dto.Employment?.Id == npc.Employer
             && dto.Employment?.BuildingId == world.Workplaces.FirstOrDefault(w => w.Id == npc.Employer)?.Building,

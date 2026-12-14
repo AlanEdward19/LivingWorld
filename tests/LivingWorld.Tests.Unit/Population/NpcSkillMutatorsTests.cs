@@ -36,6 +36,35 @@ public class NpcSkillMutatorsTests
         Assert.Equal(skills.Get(new SkillType(12)), npc.Skills.Get(new SkillType(12)));
     }
 
+    // #449 (AD-348): a troca de ofício adulto guarda o de antes e quando, sem tocar as habilidades
+    [Fact]
+    public void ChangeTrade_keeps_the_previous_trade_and_tick_and_leaves_skills_untouched()
+    {
+        var skills = SkillSet.Empty.WithGain(new SkillType(7), 90, cap: 100);
+        var npc = MakeNpc(profession: new ProfessionType(2), skills: skills);
+
+        npc.ChangeTrade(new ProfessionType(1), 500);
+
+        Assert.Equal(new ProfessionType(1), npc.Profession);
+        Assert.Equal(new ProfessionType(2), npc.PreviousProfession);
+        Assert.Equal((long?)500, npc.ProfessionSinceTick);
+        Assert.Equal(skills.Get(new SkillType(7)), npc.Skills.Get(new SkillType(7)));
+    }
+
+    [Fact]
+    public void ChangeTrade_to_the_same_trade_or_from_no_trade_keeps_no_previous_trade()
+    {
+        var same = MakeNpc(profession: new ProfessionType(1));
+        same.ChangeTrade(new ProfessionType(1), 500);
+        Assert.Null(same.PreviousProfession);
+
+        var none = MakeNpc(profession: ProfessionType.None);
+        none.ChangeTrade(new ProfessionType(1), 500);
+        Assert.Equal(new ProfessionType(1), none.Profession);
+        Assert.Null(none.PreviousProfession);
+        Assert.Null(none.ProfessionSinceTick);
+    }
+
     [Fact]
     public void AssignMentor_sets_mentor()
     {

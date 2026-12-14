@@ -11,7 +11,10 @@ public sealed record NarrativeClaimDto(string Text, IReadOnlyList<long> EventIds
 
 public sealed record ChronicleResponse(long Id, string Prose, IReadOnlyList<NarrativeClaimDto> Claims);
 
-public sealed record BiographyResponse(long NpcId, string Prose, IReadOnlyList<NarrativeClaimDto> Claims);
+/// <summary><see cref="Trade"/> (#449, AD-348, só acréscimo): "ex-artesã, lavradora desde ..." da troca de ofício guardada pelo
+/// motor; omitido em quem nunca trocou.</summary>
+public sealed record BiographyResponse(long NpcId, string Prose, IReadOnlyList<NarrativeClaimDto> Claims,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Trade = null);
 
 public sealed record ReportResponse(long ReportId, long OriginFactId, string Medium, double Confidence);
 
@@ -35,7 +38,7 @@ public static class NarrativeEndpoints
             return Results.Ok(ToChronicleResponse(document));
         });
 
-        app.MapGet("/narratives/biographies/{npcId:long}", async (long npcId) =>
+        app.MapGet("/narratives/biographies/{npcId:long}", async (long npcId, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
         {
             var timeline = NpcBiographyQuery.Timeline(host.Current, new NpcId(npcId));
             if (!timeline.IsSuccess) return Results.NotFound();
@@ -48,7 +51,8 @@ public static class NarrativeEndpoints
             var draft = new NarrativeDraft(null, periodStart, periodEnd, claims);
 
             var document = await NarrativeRenderer.RenderAsync(new NarrativeId(npcId), NarrativeType.Biography, draft);
-            return Results.Ok(new BiographyResponse(npcId, document.Prose, document.Claims.Select(ToClaimDto).ToList()));
+            return Results.Ok(new BiographyResponse(npcId, document.Prose, document.Claims.Select(ToClaimDto).ToList(),
+                TradeOf(host.Current, new NpcId(npcId), names)));
         });
 
         app.MapGet("/narratives/reports", () =>
@@ -62,6 +66,15 @@ public static class NarrativeEndpoints
             }).ToList();
             return Results.Ok(responses);
         });
+    }
+
+    /// <summary>#449: a troca de ofício da pessoa, dita como na ficha (<see cref="LivingWorld.Api.Visual.Observable.TradeText"/>).</summary>
+    private static string? TradeOf(LivingWorld.Simulation.Core.WorldState world, NpcId id, LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver)
+    {
+        if (world.FindNpc(id) is not { } npc || LivingWorld.Simulation.Cities.Queries.NpcTradeHistoryDto.Of(world, npc) is not { } trade) return null;
+        var names = resolver.For(world.PeriodId);
+        return LivingWorld.Api.Visual.Observable.TradeText.Summary(
+            npc.Sex, names.Profession(trade.PreviousProfessionId), names.Profession(npc.Profession.Id), npc.Profession.Id, trade);
     }
 
     private static ChronicleResponse ToChronicleResponse(NarrativeDocument document) =>
