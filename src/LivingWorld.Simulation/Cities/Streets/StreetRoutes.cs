@@ -160,7 +160,9 @@ internal sealed class StreetRouteState
     /// rede) e a distância de cada célula da rede a cada marco, célula a célula (índice compacto × marcos): a leitura do limite
     /// inferior fica junta na memória. Feito na primeira busca depois que a rede muda; função pura da rede.</summary>
     public double[]? LmTable;
-    public double[]? LmSpare;
+    /// <summary>#469: a versão da rede (<see cref="GraphVersion"/>) em que a tabela dos marcos foi feita: trocar os polos ou esvaziar os
+    /// trechos não a refaz (a rede é a mesma); só a rede nova.</summary>
+    public long LmGraph = -1, GraphVersion;
     public int[] LmCells = [];
     public int[] LmActive = new int[8];
     public double[] LmToX = new double[8];
@@ -600,7 +602,7 @@ public static class StreetRoutes
             var last = Line(state, x, b);
             // AD-185: o trecho pela rede nem é buscado quando nem o limite inferior dele vence a reta (a escolha seria a mesma)
             int ddx = Math.Abs(e % state.W - x % state.W), ddy = Math.Abs(e / state.W - x / state.W);
-            double floor = first.Cost + last.Cost + state.NetRate * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy))
+            double floor = first.Cost + last.Cost + LegFloor(state, e, x, state.NetRate * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy)))
                 + (first.Water + last.Water) * state.FordPerCell;
             var leg = floor >= best.Cost + best.Water * state.FordPerCell ? null
                 : e == x ? new NetLeg { Cost = 0, Path = [e] } : Leg(state, e, x);
@@ -626,7 +628,7 @@ public static class StreetRoutes
                         var f1 = Line(state, a, ce);
                         var f2 = Line(state, cx, b);
                         int ex = Math.Abs(ce % state.W - cx % state.W), ey = Math.Abs(ce / state.W - cx / state.W);
-                        double bound = f1.Cost + f2.Cost + state.NetRate * (Math.Max(ex, ey) + 0.41421356237309515 * Math.Min(ex, ey))
+                        double bound = f1.Cost + f2.Cost + LegFloor(state, ce, cx, state.NetRate * (Math.Max(ex, ey) + 0.41421356237309515 * Math.Min(ex, ey)))
                             + (f1.Water + f2.Water) * state.FordPerCell;
                         if (bound >= best.Cost + best.Water * state.FordPerCell) continue;
                         var alt = ce == cx ? new NetLeg { Cost = 0, Path = [ce] } : Leg(state, ce, cx);
@@ -648,6 +650,27 @@ public static class StreetRoutes
             E = best.E,
             X = best.X,
         };
+    }
+
+    /// <summary>#469 (AD-345): um piso do custo do trecho pela rede entre <paramref name="e"/> e <paramref name="x"/>: o maior entre
+    /// <paramref name="octile"/> (a reta no passo mais barato da rede) e, com a tabela dos marcos já montada, o dos marcos
+    /// (|d(marco, x) − d(marco, e)|, a desigualdade triangular; a mesma folga da busca). O trecho que a busca acharia nunca custa menos:
+    /// quem só o buscaria para perder da rota que já tem não busca (a mesma escolha, sem abrir a rede).</summary>
+    internal static double LegFloor(StreetRouteState state, int e, int x, double octile)
+    {
+        if (state.LmTable is not { } table || state.LmGraph != state.GraphVersion) return octile;
+        int ne = state.NetId[e], nx = state.NetId[x], all = state.LmCells.Length;
+        if (ne < 0 || nx < 0) return octile;
+        double best = octile;
+        ne *= all; nx *= all; // a tabela é por célula: os marcos de uma célula ficam juntos (duas linhas lidas em sequência)
+        for (int k = 0; k < all; k++)
+        {
+            double de = table[ne + k], dx = table[nx + k];
+            if (double.IsPositiveInfinity(de) || double.IsPositiveInfinity(dx)) continue;
+            double b = Math.Abs(dx - de) * (1 - 1e-12);
+            if (b > best) best = b;
+        }
+        return best;
     }
 
     /// <summary>AD-192 (08d 177): as entradas da rede que valem tentar a partir de <paramref name="from"/> rumo a <paramref name="to"/>:
@@ -777,8 +800,6 @@ public static class StreetRoutes
     private static void ClearLegs(StreetRouteState state)
     {
         state.Legs.Clear();
-        if (state.LmTable is { } spent) state.LmSpare = spent; // #469: o vetor volta na próxima tabela do mesmo tamanho
-        state.LmTable = null;
         foreach (var root in state.Fields.Keys.OrderBy(k => k)) state.FieldPool.Push(state.Fields[root]);
         state.Fields.Clear();
     }
@@ -792,10 +813,16 @@ public static class StreetRoutes
             foreach (var place in world.Workplaces)
             {
                 if (place.Closed) continue;
-                int i = Index(state, place.Location);
-                if (i < 0) continue;
-                int door = Snap(state, i, out _);
-                if (door >= 0 && state.Entry[door] >= 0) hubs.Add(state.Entry[door]);
+                // #469: também as entradas das células em volta: com a rua de três células, quem trabalha ali dá o passo do
+                // ofício e sai de uma vizinha, cuja entrada na rede é outra (na lavoura de 600, um terço das buscas saía dessas)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int i = Index(state, new CellCoord(place.Location.X + dx, place.Location.Y + dy));
+                        if (i < 0) continue;
+                        int door = Snap(state, i, out _);
+                        if (door >= 0 && state.Entry[door] >= 0) hubs.Add(state.Entry[door]);
+                    }
             }
         state.HubsStamp = world.Workplaces.Count;
         // os marcos da heurística: as oito pontas da rede (cantos e lados). Antes os polos também eram marcos, e na cidade grande
@@ -828,9 +855,14 @@ public static class StreetRoutes
 
     /// <summary>Campo de distância de um polo por toda a rede (Dijkstra na lista de vizinhos; empate pela célula). AD-187: tudo no
     /// índice compacto da rede (a ordem do índice é a das células, então o empate é o mesmo); o anterior de cada um, também compacto.</summary>
+    internal const int MaxKeptFields = 256;
+
     private static (double[] Dist, int[] Prev) FieldOf(StreetRouteState state, int root)
     {
         if (state.Fields.TryGetValue(root, out var field)) return field;
+        // #469: teto de campos guardados. O campo é função pura da rede e do polo (pedido de novo, sai igual); os vetores soltos
+        // seguem valendo para quem ainda os lê (não voltam ao estoque)
+        if (state.Fields.Count >= MaxKeptFields) state.Fields.Clear();
         int n = state.NetCount;
         double[] dist; int[] prev;
         if (state.FieldPool.Count > 0 && state.FieldPool.Peek().Dist.Length >= n) (dist, prev) = state.FieldPool.Pop();
@@ -865,6 +897,7 @@ public static class StreetRoutes
     /// compacto da rede (células andáveis em ordem), para a busca ler vetores pequenos e juntos.</summary>
     private static void BuildAdjacency(StreetRouteState state)
     {
+        state.GraphVersion++;
         int n = state.Walk.Length;
         if (state.NetId.Length != n) state.NetId = new int[n];
         int net = 0;
@@ -1041,10 +1074,10 @@ public static class StreetRoutes
         {
             int ddx = Math.Abs(netX[c] - tx), ddy = Math.Abs(netY[c] - ty);
             double h = (Math.Max(ddx, ddy) + Diag * Math.Min(ddx, ddy)) * hUnit;
-            int baseAt = c * lmAll;
+            int row = c * lmAll;
             for (int k = 0; k < lmCount; k++)
             {
-                double b = Math.Abs(lmToX[k] - table[baseAt + lmActive[k]]) * (1 - 1e-12);
+                double b = Math.Abs(lmToX[k] - table[row + lmActive[k]]) * (1 - 1e-12);
                 if (b > h) h = b;
             }
             return h;
@@ -1071,14 +1104,14 @@ public static class StreetRoutes
         return leg;
     }
 
-    private const int MaxLandmarks = 16, ActiveLandmarkCount = 6, MinLandmarkComponent = 64;
+    private const int MaxLandmarks = 32, ActiveLandmarkCount = 6, MinLandmarkComponent = 64;
 
     /// <summary>AD-187: a tabela de distâncias aos marcos (célula da rede × marco). Marcos: as pontas da rede (<see cref="BuildHubs"/>)
     /// e, no maior componente, o mais afastado de todos os já escolhidos pela rede, até <see cref="MaxLandmarks"/> (empate: a menor
     /// célula). Os campos dos marcos saem do cache depois de copiados.</summary>
     private static double[] LandmarkTable(StreetRouteState state)
     {
-        if (state.LmTable is { } ready) return ready;
+        if (state.LmTable is { } ready && state.LmGraph == state.GraphVersion) return ready;
         int n = state.NetCount;
         var marks = new List<int>(state.Landmarks);
         var nid = state.NetId;
@@ -1127,18 +1160,17 @@ public static class StreetRoutes
             }
         }
         int count = marks.Count;
-        var table = state.LmSpare is { } spare && spare.Length == n * count ? spare : new double[n * count]; // toda posição é escrita abaixo
-        state.LmSpare = null;
-        for (int k = 0; k < count; k++)
-        {
-            var d = fields[k];
-            for (int i = 0; i < n; i++) table[i * count + k] = d[i];
-        }
+        var table = state.LmTable is { } old && old.Length == n * count ? old : new double[n * count]; // toda posição é escrita abaixo
+        // #469: escrita em sequência (célula a célula), lendo os campos lado a lado
+        var columns = fields.ToArray();
+        for (int i = 0, at = 0; i < n; i++)
+            for (int k = 0; k < count; k++) table[at++] = columns[k][i];
         // AD-187: os campos dos marcos voltam ao estoque de vetores (só os dos polos ficam guardados); a tabela já tem o que importa
         foreach (int root in used)
             if (!state.Hubs.Contains(root) && state.Fields.Remove(root, out var spent)) state.FieldPool.Push(spent);
         state.LmCells = [.. marks];
         if (state.LmActive.Length < count) { state.LmActive = new int[count]; state.LmToX = new double[count]; }
+        state.LmGraph = state.GraphVersion;
         return state.LmTable = table;
     }
 
@@ -1155,13 +1187,14 @@ public static class StreetRoutes
     private static int ActiveLandmarks(StreetRouteState state, double[] table, int all, int ne, int nx)
     {
         int count = 0;
+        nx *= all; ne *= all;
         var active = state.LmActive; var toX = state.LmToX;
         Span<double> score = stackalloc double[all];
         for (int k = 0; k < all; k++)
         {
-            double dx = table[nx * all + k];
+            double dx = table[nx + k];
             if (double.IsPositiveInfinity(dx)) continue;
-            double s = Math.Abs(dx - table[ne * all + k]);
+            double s = Math.Abs(dx - table[ne + k]);
             // inserção ordenada (maior primeiro; empate pelo índice menor, que já entra antes)
             int at = count < ActiveLandmarkCount ? count : ActiveLandmarkCount;
             while (at > 0 && score[at - 1] < s) at--;

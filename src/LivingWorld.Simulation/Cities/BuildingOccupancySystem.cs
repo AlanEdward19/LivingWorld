@@ -25,6 +25,10 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
 
     private readonly Dictionary<CellCoord, int> _crowd = []; // reaproveitado a cada tick (a simulação é sequencial)
 
+    // #469: por lista de postos, até onde já se sabe que todo posto tem gente (dentro de um tick): a turma da lavoura não relê os
+    // canteiros ocupados a cada um que chega. Só vale enquanto a lotação só cresce: quem esvazia um posto zera a marca
+    private readonly Dictionary<CellCoord[], int> _taken = [];
+
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Hourly;
 
@@ -32,6 +36,7 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
     {
         var npcs = world.Npcs;
         Dictionary<CellCoord, int>? crowd = null; // quantos em cada célula do chão (mundo); só montado se alguém entra para trabalhar
+        _taken.Clear();
         for (int i = 0; i < npcs.Count; i++)
         {
             var npc = npcs[i];
@@ -69,7 +74,10 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
                 crowd ??= CrowdOnGround(world);
                 Release(world, npc, crowd);
                 var cells = WorkStands.StandsOf(world, target.Value.Building, workplace);
-                if (WorkStands.Pick(cells, crowd, WorkStands.LimitOf(world, workplace)) is { } stand && InteriorEntry.TryStand(world, npc, target.Value.Building.Id, stand).IsSuccess)
+                int from = _taken.GetValueOrDefault(cells);
+                var picked = WorkStands.Pick(cells, crowd, WorkStands.LimitOf(world, workplace), ref from);
+                _taken[cells] = from;
+                if (picked is { } stand && InteriorEntry.TryStand(world, npc, target.Value.Building.Id, stand).IsSuccess)
                     crowd[stand] = crowd.GetValueOrDefault(stand) + 1;
                 else if (npc.Interior is not null)
                     npc.ExitBuilding(); // sem vaga em nenhum posto: espera fora, não se empilha
@@ -103,11 +111,13 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
         return crowd;
     }
 
-    private static void Release(WorldState world, Npc npc, Dictionary<CellCoord, int>? crowd)
+    private void Release(WorldState world, Npc npc, Dictionary<CellCoord, int>? crowd)
     {
         if (crowd is null || npc.Interior is not { Floor.Value: 0 } inside || world.FindBuilding(inside.Building) is not { Position: { } origin }) return;
         var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
-        if (crowd.TryGetValue(at, out int count)) crowd[at] = Math.Max(0, count - 1);
+        if (!crowd.TryGetValue(at, out int count)) return;
+        crowd[at] = Math.Max(0, count - 1);
+        if (count <= 1) _taken.Clear(); // um posto vagou: a marca de "todos ocupados até aqui" deixa de valer
     }
 
     private static (Building Building, bool GroundOnly, Workplace? Workplace)? TargetBuilding(WorldState world, Npc npc)
