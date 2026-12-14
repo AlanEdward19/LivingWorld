@@ -222,6 +222,7 @@ public static class NpcWakeScheduler
             outing = giveUpMs; // #398: a desistência de quem espera sem ninguém, no instante
         if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.DueMs(world, npc) is { } stayMs)
             outing = Math.Min(outing, stayMs); // #297: o fim da estada no largo, no instante
+        if (world.ObjectCatalog?.Social is not null) outing = Math.Min(outing, LivingWorld.Simulation.Objects.SocialInteractions.BedtimeWaitEndMs(world, npc, nowMs)); // #475: o fim da espera pelo outro antes do carinho
         Consider(ref next, ref cause, outing, WakeCause.Attention);
 
         if (next == long.MaxValue) next = nowMs + H;

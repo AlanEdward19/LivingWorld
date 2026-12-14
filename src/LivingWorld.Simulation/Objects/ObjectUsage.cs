@@ -325,11 +325,11 @@ public static class ObjectUsage
     }
 
     /// <summary>#261: alguma necessidade do catálogo está na metade do limite de urgência ou abaixo: atende-la não espera a fome nem a sede (quem tem fome mas vai à bexiga a zero).</summary>
-    public static bool HasCriticalNeed(WorldState world, Npc npc, long nowMs)
+    public static bool HasCriticalNeed(WorldState world, Npc npc, long nowMs, Func<string, bool>? holds = null)
     {
         if (npc.ExtraNeeds is null || HomeLife.Catalog(world) is not { } needs) return false;
         foreach (var d in needs.Needs)
-            if ((HomeLife.Value(world, npc, d.Id, nowMs) ?? d.Start) < d.UrgentBelow / 2.0) return true;
+            if (holds?.Invoke(d.Id) != false && (HomeLife.Value(world, npc, d.Id, nowMs) ?? d.Start) < d.UrgentBelow / 2.0) return true;
         return false;
     }
 
@@ -438,12 +438,30 @@ public static class ObjectUsage
 
     private static void StartNext(WorldState world, TickContext ctx, Npc npc)
     {
+        if (VitalJump(world, ctx, npc)) return; // #443: a refeição passou na frente; a fila segue depois dela
         while (npc.UseQueue is { Count: > 0 } queue)
         {
             var next = queue[0];
             npc.SetUseQueue(queue.Skip(1).ToList());
             if (Begin(world, ctx, npc, next.Building, next.Piece, next.Use, next.LeftMs, leftover: next.LeftMs > 0).IsSuccess) return; // #275: o parceiro também segue a fila (o mesmo caminho do corpo livre); #407: o resto do prato
         }
+    }
+
+    /// <summary>#443 (<c>vitalFirst</c>): com a fome ou a sede abaixo da linha crítica, o próximo uso da fila que não a atende (a roupa que o banho pôs na frente, a lavagem) espera: o uso da fila que a atende
+    /// vem para a frente, ou, sem ele, a pessoa come ou bebe pelo uso da casa (<see cref="TryCritical"/>) e a fila segue depois. Quem ninguém conduz e o corpo do jogador livre, pela mesma regra.</summary>
+    private static bool VitalJump(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (npc.UseQueue is not { Count: > 0 } queue || npc.ExtraNeeds is null || CriticalNeeds.RulesOf(world) is not { VitalFirst: { Count: > 0 } } || npc.ControllerId is not null && !CriticalNeeds.FreeBody(world, npc)) return false;
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (Resolve(world, queue[0].Building, queue[0].Piece, queue[0].Use) is not { IsSuccess: true } head || CriticalNeeds.VitalAhead(world, npc, head.Value!.Use, now) is not { } need) return false;
+        for (int i = 1; i < queue.Count; i++)
+            if (Resolve(world, queue[i].Building, queue[i].Piece, queue[i].Use) is { IsSuccess: true } later && CriticalNeeds.Serves(world, later.Value!.Use, need))
+            {
+                npc.SetUseQueue([queue[i], .. queue.Take(i), .. queue.Skip(i + 1)]); // a refeição que já estava na fila vem para a frente (sem uma segunda)
+                return false;
+            }
+
+        return TryCritical(world, ctx, npc, need) is not null;
     }
 
     /// <summary>#407: o que a pessoa tira da despensa ao começar o uso: os lotes que come (#322, e o risco de passar mal), o que sai da despensa e a dose do remédio (#321).</summary>
@@ -540,6 +558,9 @@ public static class ObjectUsage
         var rng = world.Rng.OneShot($"care-{npc.Id.Value}-{now}");
         var order = needs.Needs.Select(d => (Def: d, Gap: (before is not null && before.TryGetValue(d.Id, out var bedLevel) ? bedLevel : margin > 0 ? d.UrgentBelow + margin : d.SeekBelow ?? d.UrgentBelow) - (HomeLife.Value(world, npc, d.Id, now) ?? d.Start))).Where(x => x.Gap > 0)
             .OrderByDescending(x => x.Gap * (0.75 + 0.5 * rng.NextDouble())).ThenBy(x => x.Def.Id, StringComparer.Ordinal).ToList();
+        // #443 (vitalFirst): com um cuidado a fazer, a fome e a sede abaixo da procura e o que comer ou beber em casa vêm antes dele (Seu Joaquim via TV e tomava banho com fome 27). Sem cuidado a fazer, o
+        // despertar segue para o OnWake como antes (a ida ao mercado, a procura na mesma ordem); indo deitar (margem, bedtime.before), a rotina da noite segue a dela (a ceia, o lanche que enche)
+        if (margin <= 0 && before is null && order.Count > 0 && CriticalNeeds.VitalFirst(world, ctx, npc, now)) return true;
         foreach (var (def, _) in order)
         {
             if (only is not null && !only.ContainsKey(def.Id) && before?.ContainsKey(def.Id) != true) continue; // #396: indo deitar na hora da cama, só o que o corpo procura (o dado de seek): a TV e a companhia esperam a manhã, como no OnWake

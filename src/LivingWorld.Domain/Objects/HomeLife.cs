@@ -61,7 +61,8 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int RetryMin = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Said = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? SleepFirst = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EatByUse = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool EatByUse = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? VitalFirst = null)
 {
     /// <summary>As linhas de procura em lista ordenada pelo id (percorrer o dicionário aloca um enumerador por chamada no caminho quente do despertar).</summary>
     [JsonIgnore] public KeyValuePair<string, double>[] SeekOrdered { get; } = Seek is null ? [] : [.. Seek.OrderBy(m => m.Key, StringComparer.Ordinal)];
@@ -71,6 +72,9 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
 /// reabrem a vigília: a higiene, a refeição de procura, a roupa, o passatempo esperam a manhã. O mesmo depois de <c>bedtime.routineMin</c> passados da hora de deitar da pessoa
 /// (a rotina da noite tem fim: de madrugada, ainda acordado, vai à cama); na hora da cama, a procura de antes de deitar é só a do corpo (<c>Seek</c> e <c>bedtime.before</c>: a TV espera); e a lavagem da peça que vai faltar (#389) não começa na hora da cama
 /// se, lavada ao acordar, ainda secar a tempo. O mesmo para o corpo do jogador livre e para o parceiro.</summary>
+/// <summary>#443 (<c>VitalFirst</c>, em <see cref="NeedCritical"/>): as necessidades vitais (a fome, a sede) que, abaixo da linha de procura (<c>Seek</c>) e com o que as atende em casa, vêm antes do cuidado que
+/// pode esperar (a TV, o banho, a roupa, o passatempo); abaixo da linha crítica (<c>Below</c>) passam também na frente do uso não vital que está na fila (a roupa depois do banho). A mesma regra para o parceiro e
+/// para o corpo do jogador livre. Sem a chave, o de antes (o cuidado do catálogo pela folga, a fome só quando urgente).</summary>
 /// <summary>#410 (<c>EatByUse</c>, em <see cref="NeedCritical"/>): em casa, comer é sempre um uso do catálogo (a refeição à mesa, o lanche da geladeira). O copo do pote (AD-184) só mata a sede, não tira
 /// refeição da despensa por fora do uso; e a ação <c>Eat</c> do motor, escolhida em casa por quem se cuida sozinho, vira o uso de comer em vez da retirada abstrata. Sem a chave, o de antes.</summary>
 /// <summary>#274 (<c>PayBills</c>, em <see cref="NeedCritical"/>): o corpo livre (livre-arbítrio ligado, sem ordem) paga a conta da casa vencida quando tem com que pagar, como cuida do vaso: sem isso a conta cortada por atraso (água, luz) fechava o vaso e o banho e o corpo chegava a saúde 0 em dias.</summary>

@@ -327,6 +327,18 @@ public static class HomeLifeLoader
                 }
             }
             else if (co["sleepFirst"] is not null) return Result<NeedCatalog?>.Fail("NeedCritical.sleepFirst: lista de necessidades de below (menos o sono)");
+            List<string>? vitalFirst = null; // #443: a fome e a sede abaixo da procura vêm antes do cuidado que pode esperar
+            if (co["vitalFirst"] is JsonArray vfa)
+            {
+                vitalFirst = [];
+                foreach (var item in vfa)
+                {
+                    if (item is not JsonValue iv || !iv.TryGetValue(out string? key) || seek is null || !seek.ContainsKey(key) || vitalFirst.Contains(key))
+                        return Result<NeedCatalog?>.Fail("NeedCritical.vitalFirst: lista de necessidades de seek, sem repetir");
+                    vitalFirst.Add(key);
+                }
+            }
+            else if (co["vitalFirst"] is not null) return Result<NeedCatalog?>.Fail("NeedCritical.vitalFirst: lista de necessidades de seek");
             NeedInterrupt? interrupt = null;
             if (co["interrupt"] is JsonObject io)
             {
@@ -414,7 +426,8 @@ public static class HomeLifeLoader
 
             critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said,
                 sleepFirst, // #396
-                co["eatByUse"] is JsonValue ebu && ebu.TryGetValue(out bool byUse) && byUse); // #410
+                co["eatByUse"] is JsonValue ebu && ebu.TryGetValue(out bool byUse) && byUse, // #410
+                vitalFirst); // #443
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

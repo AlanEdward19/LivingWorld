@@ -322,6 +322,7 @@ public static class CriticalNeeds
         public bool Planned;
         public PlanHabit? Habit;
         public double Gap;
+        public bool Vital; // #443: da lista vitalFirst do dado e abaixo da linha: vem antes do cuidado que pode esperar
     }
 
     [ThreadStatic] private static List<SeekLine>? seekBuffer;
@@ -349,10 +350,11 @@ public static class CriticalNeeds
             var l = lines[i];
             if (night && RestedWake.NightLine(world, l.Id) is { } nl && nl.Line < l.Line) l.Line = nl.Line;
             l.Gap = l.Line - (HomeLife.Value(world, npc, l.Id, nowMs) ?? 100);
+            l.Vital = l.Gap > 0 && rules.VitalFirst is { } vital && vital.Contains(l.Id);
             lines[i] = l;
         }
 
-        lines.Sort(static (a, b) => b.Gap != a.Gap ? b.Gap.CompareTo(a.Gap) : string.CompareOrdinal(a.Id, b.Id));
+        lines.Sort(static (a, b) => a.Vital != b.Vital ? b.Vital.CompareTo(a.Vital) : b.Gap != a.Gap ? b.Gap.CompareTo(a.Gap) : string.CompareOrdinal(a.Id, b.Id)); // #443: a fome e a sede abaixo da procura primeiro
         return lines;
     }
 
@@ -645,6 +647,63 @@ public static class CriticalNeeds
         foreach (var e in resolved.Value!.Use.Effects)
             if (e.PerHour > 0 && it.Below.TryGetValue(e.Need, out var line) && HomeLife.Value(world, npc, e.Need, nowMs) is { } v && v - e.PerHour * hours < line) return true;
         return false;
+    }
+
+    /// <summary>#443 (<c>vitalFirst</c>): quem ninguém conduz, em casa e à toa, com a fome ou a sede abaixo da linha de procura (a da madrugada, de noite), come ou bebe antes do cuidado que pode esperar
+    /// (<see cref="ObjectUsage.TryCare"/>: a TV, o banho), a mais abaixo da linha primeiro. O cuidado crítico do catálogo (<see cref="ObjectUsage.HasCriticalNeed"/>: a bexiga a zero) segue antes; a rotina de
+    /// antes de deitar segue a dela (<c>bedtime</c>: a ceia e o lanche que enche). Verdadeiro se começou um uso; sem nada em casa que a atenda, o cuidado segue.</summary>
+    internal static bool VitalFirst(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (RulesOf(world) is not { VitalFirst: { Count: > 0 } vital, Seek: { } seek } || npc.ExtraNeeds is null || ObjectUsage.HasCriticalNeed(world, npc, nowMs)) return false;
+        bool? night = null;
+        int tried = 0; // as já tentadas (bit por posição da lista do dado, que é curta)
+        while (true)
+        {
+            int pick = -1;
+            double worst = 0;
+            for (int i = 0; i < vital.Count && i < 32; i++)
+            {
+                if ((tried & (1 << i)) != 0) continue;
+                string id = vital[i];
+                double line = seek[id];
+                if (RestedWake.NightLine(world, id) is { } nl && nl.Line < line && (night ??= RestedWake.NightWake(world, npc, nowMs)) == true) line = nl.Line; // de madrugada, a linha dela (o copo d'água, não a refeição)
+                double gap = line - (HomeLife.Value(world, npc, id, nowMs) ?? 100);
+                if (gap > worst) { worst = gap; pick = i; } // empate: a primeira da lista do dado
+            }
+
+            if (pick < 0) return false;
+            tried |= 1 << pick;
+            if (ObjectUsage.TryCritical(world, ctx, npc, vital[pick]) is not null) return true;
+        }
+    }
+
+    /// <summary>#443: a necessidade vital (<c>vitalFirst</c>) abaixo da linha crítica (<c>below</c>) que o uso <paramref name="next"/> da fila não atende: ela passa na frente dele (a roupa depois do banho, a lavagem
+    /// esperam a refeição). Nulo se nenhuma; a mais abaixo da linha primeiro.</summary>
+    internal static string? VitalAhead(WorldState world, Npc npc, ObjectUseDef next, long nowMs)
+    {
+        if (npc.ExtraNeeds is null || RulesOf(world) is not { VitalFirst: { Count: > 0 } vital } rules) return null;
+        string? worst = null;
+        double gap = 0;
+        for (int i = 0; i < vital.Count; i++)
+        {
+            string id = vital[i];
+            if (!rules.Below.TryGetValue(id, out var line) || line - (HomeLife.Value(world, npc, id, nowMs) ?? 100) is not (> 0 and var g) || Serves(rules, next, id)) continue;
+            if (g > gap) { worst = id; gap = g; } // empate: a primeira da lista do dado
+        }
+
+        return worst;
+    }
+
+    /// <summary>#443: o uso atende a necessidade? Pelo efeito que a sobe, ou pelo que o dado diz que ele serve (<c>interrupt.serves</c>: o fogão serve a fome, a ação delegada de comer também).</summary>
+    internal static bool Serves(WorldState world, ObjectUseDef use, string need) => RulesOf(world) is { } rules && Serves(rules, use, need);
+
+    private static bool Serves(NeedCritical rules, ObjectUseDef use, string need)
+    {
+        foreach (var e in use.Effects)
+            if (e.Need == need && e.PerHour > 0) return true;
+        if (rules.Interrupt?.Serves is not { } serves) return false;
+        return serves.TryGetValue("use:" + use.Id, out var byUse) && byUse.Contains(need)
+            || use.Action is { } action && serves.TryGetValue(((ActionType)action).ToString(), out var byAction) && byAction.Contains(need);
     }
 
     private static bool BelowSeek(WorldState world, Npc npc, NeedCritical rules, long nowMs) =>

@@ -1,7 +1,12 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -14,7 +19,7 @@ public class HungryEmptyPantry404Tests
 
     internal static void NoHungryBelow(JsonObject root)
     {
-        var shopping = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"]!.DeepClone().AsObject();
+        var shopping = (root["Shopping"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"])!.DeepClone().AsObject();
         Assert.True(shopping["groceries"]!.AsObject().Remove("hungryBelow"));
         root["Shopping"] = shopping;
     }
@@ -45,13 +50,46 @@ public class HungryEmptyPantry404Tests
     [Trait("Speed", "Slow")]
     public void With_the_pantry_empty_the_lone_merchant_buys_food_before_what_can_wait_and_does_not_starve_nor_faint()
     {
-        var now = Measure(null);
+        // #443/#475 (AD-347): no mundo de hoje a compra devida já vem antes do cuidado (firstBelowDays) e a semana da 263 não chega a zero nem desmaia, com ou sem hungryBelow (3 e 2 h abaixo do
+        // crítico): o efeito do dado se mede por construção (o teste abaixo) e, como controle a mais, na semana do mundo de antes da #443, com os mesmos limites
+        var today = Measure(null);
+        Assert.True(today.HungerZeroHours == 0 && today.Faints == 0, $"hoje: {today}");
+        var now = Measure(EatBeforeCare443Tests.Pre443);
         // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) e a refeição pelo uso (#410), o dado só muda a semana da semente 263
         // (264 a 266: os dois braços iguais). Nela, sem o dado: 3 h com a fome a 0 e 6 h abaixo do crítico; com ele, nenhuma a 0 e 2 abaixo do crítico (o banho e a troca antes da refeição da 1 h)
-        var before = new[] { 263UL, 264UL, 265UL, 266UL }.Select(seed => Measure(NoHungryBelow, seed)).ToList();
+        var before = new[] { 263UL, 264UL, 265UL, 266UL }.Select(seed => Measure(root => { NoHungryBelow(root); EatBeforeCare443Tests.Pre443(root); }, seed)).ToList();
         string table = $"com hungryBelow {now}; sem {string.Join(" / ", before)}";
         Assert.True(now.HungerZeroHours == 0 && now.Faints == 0 && now.HungerCriticalHours < before[0].HungerCriticalHours, table); // quem levanta descansado com o mercado aberto vai (antes perdia a última hora dele, 21 h, para a conversa)
         Assert.True(before[0].HungerZeroHours > 0 && before.Sum(w => w.HungerCriticalHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 (e fica horas abaixo do crítico)
+    }
+
+    /// <summary>O achado por construção, no mundo de hoje: o Seu Joaquim às 19 h, em casa à toa, exausto (o sono a 15: a cama chama), com a fome a 30 e a casa sem nada (nem o arroz e feijão), o mercado
+    /// aberto e dinheiro. Com <c>hungryBelow</c> a cama espera e ele sai para o mercado; sem o dado, a cama vence e ninguém vai (nem a entrega: quem quer a cama não "não teve como ir").</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Hungry_and_exhausted_with_nothing_to_eat_the_bed_waits_for_the_market(bool data)
+    {
+        var run = Couple(body: false, 19, 263, data ? null : NoHungryBelow);
+        while (run.World.Food is null) run.Host.Cycle(run.Service);
+        var world = run.World;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
+        var household = world.FindHousehold(joaquim.Household!.Value)!;
+        long now = world.CurrentDate.TotalMilliseconds;
+        foreach (var r in new[] { 1, 3, 4 }) household.Withdraw(new ResourceType(r), household.Stock.GetValueOrDefault(new ResourceType(r)));
+        world.Food!.Of(household.Id.Value)!.Lots.Clear();
+        world.FoodChanged();
+        ObjectUsage.Stop(world, ctx, joaquim);
+        joaquim.SetUseQueue(null);
+        joaquim.SetCurrentActionAtMs(ActionType.Idle, now);
+        joaquim.CreditWallet(new Money(200));
+        foreach (var (id, v) in new[] { ("hunger", 30.0), ("sleep", 15.0), ("bladder", 95.0), ("thirst", 100.0) }) HomeLife.Add(world, joaquim, id, v - (HomeLife.Value(world, joaquim, id, now) ?? 0), now);
+        Assert.True(CriticalNeeds.AtHomeNow(world, joaquim) && Rhythm.WantsBed(world, joaquim, now), "em casa, e a cama chama");
+        Assert.True(CareerWork.PlaceIsOpen(world, CareerWork.CatalogOf(world)!, Groceries.RulesOf(world)!.Groceries!.LocationType, now + 3_600_000), "o mercado aberto na chegada");
+
+        Assert.Equal(data, Groceries.ShopsFirst(world, ctx, joaquim, now));
+        Assert.Equal(data, world.Food!.Of(household.Id.Value)!.Trip is { Delivery: false });
     }
 
     [Fact]

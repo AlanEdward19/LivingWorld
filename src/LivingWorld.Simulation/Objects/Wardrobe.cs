@@ -110,7 +110,7 @@ public static class Wardrobe
 
     /// <summary>No turno agora (fora, no empregador, ou no posto do bairro).</summary>
     private static bool AtWork(WorldState world, Npc npc, long nowMs) =>
-        CareerWork.IsAway(world, npc) && npc.Wardrobe?.Trip is not { Out: true } && world.Illness?.ErrandOf(npc.Id.Value) is null && !Groceries.IsAway(world, npc) || world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite && onSite.WorkEndMs > nowMs;
+        CareerWork.IsAway(world, npc) && npc.Wardrobe?.Trip is not { Out: true } && world.Illness?.ErrandOf(npc.Id.Value) is null && !Groceries.IsAway(world, npc) && !HomeRepair.IsAway(world, npc) || world.Careers?.JobOf(npc.Id.Value) is { ArriveMs: > 0, ReturnMs: 0 } onSite && onSite.WorkEndMs > nowMs;
 
     /// <summary>O motivo de agora (#316): dormindo ou na hora de deitar, o pijama; no turno e nos <c>shiftLeadMin</c> antes de sair, a roupa do cargo; com frio, o agasalho; senão a de casa.
     /// <paramref name="at"/>: a célula cujo tempo decide o frio (sem ela, onde o corpo está).</summary>
@@ -124,7 +124,7 @@ public static class Wardrobe
         if (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || RestedWake.NightWake(world, npc, nowMs)) return m.Sleep; // #361: de pé na madrugada segue de pijama
         if (BodySymptoms.WantsRest(world, npc, nowMs)) return m.Sleep; // #384: a febre que pede cama: deita de pijama, como à noite
         if (m.Cold is { } cold && !Layered(rules) && Cold(world, at ?? npc.CurrentLocation, m.ColdBelowC + (npc.Wardrobe?.WornGarment?.Kind == cold ? m.ColdMarginC : 0))) return cold; // quem já pôs o agasalho só o tira quando esquenta de fato
-        if (m.Out is { } outKind && (npc.Wardrobe?.Trip is not null || Visits.Holds(world, npc) || Groceries.IsAway(world, npc))) return outKind; // a ida à loja e ao mercado (#298), a visita ao vizinho
+        if (m.Out is { } outKind && (npc.Wardrobe?.Trip is not null || Visits.Holds(world, npc) || Groceries.IsAway(world, npc) || HomeRepair.IsAway(world, npc))) return outKind; // a ida à loja e ao mercado (#298), a visita ao vizinho, a loja da peça (#430)
         return m.Home;
     }
 

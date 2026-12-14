@@ -77,3 +77,5 @@ presas pelo sono; a compra urgente de quem deita vira sono, não "à toa"). De c
 atende (água, lanche, pelo uso curto) ainda se atende antes de deitar. A louça espera a comida pronta feita há menos de
 `readyWithinMin` (90). Medida (`HungryEmptyPantry404Tests`, vizinhos, seed 263, 6 dias de hora em hora, Seu Joaquim):
 sono 33 h -> 38 h (sem `sleepFirst`, 16 h), fome a 0 por 11 h -> 0, desmaios 3 -> 0; a maior vigília segue em 20 h.
+**#475**: a mesma ida já com menos de `firstBelowDays` (1) dia de comida ([meal-routine](meal-routine.md)); quem espera o
+outro para o carinho na cama olha de novo no fim de `bedtime.waitMin` (antes, com o sono além da linha, uma hora depois).
