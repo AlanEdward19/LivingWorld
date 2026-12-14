@@ -999,8 +999,8 @@ func _refresh_body(delta: float) -> void:
 		if bool(body.get("socialBusy", false)) and not busy.active():
 			sync_pose() # o motor ocupou este corpo numa interação que a outra pessoa começou: lê a pose para o gesto e a barra
 		wallet = int(body.money) if body.get("money") != null else -1
-		frame.set_purse(body.get("money"), body.get("carrying"), resource_name_of)
-		frame.set_inventory(body.get("money"), body.get("carrying"), resource_name_of)
+		frame.set_purse(body.get("money"), body.get("carrying"), resource_name_of, body.get("pack")) # #456: a mochila de verdade
+		frame.set_inventory(body.get("money"), body.get("carrying"), resource_name_of, body.get("pack"))
 		frame.set_career(body.get("career")) # #263: o cargo, o próximo turno e a conta mais urgente
 		_note_career(body.get("career"))
 

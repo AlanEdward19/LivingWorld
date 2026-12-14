@@ -13,3 +13,18 @@ func check(condition: bool, message: String = "check falhou") -> void:
 func eq(actual: Variant, expected: Variant, message: String = "") -> void:
 	if actual != expected:
 		failures.append("%s esperado %s, veio %s" % [message, str(expected), str(actual)])
+
+
+## Espera uma CONDIÇÃO (não o relógio): avança quadro a quadro até `condition` valer, com teto de quadros. Devolve se valeu;
+## quem chama confere (`check(await wait_until(...), "...")`) para a falha dizer o que não chegou. Não troca nenhuma asserção.
+func wait_until(condition: Callable, max_frames: int = 1200) -> bool:
+	for _i in max_frames:
+		if condition.call():
+			return true
+		await tree.process_frame
+	return condition.call()
+
+
+## O app montado já assinou o mundo (o snapshot entrou e o canal está online): é o "pronto" que os testes esperavam com timer de 0,5 s.
+func app_ready(app: Node) -> bool:
+	return await wait_until(func(): return app.session.first_snapshot and app.stream.state == "online")

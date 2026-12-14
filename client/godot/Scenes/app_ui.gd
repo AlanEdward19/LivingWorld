@@ -272,6 +272,7 @@ static func _side(app, ui: Control) -> void:
 	app.player_hud.conversation_opened.connect(func(id: int, name: String, session: int):
 		app._on_player_menu(true)
 		app.conversation.game_style = app.player_mode # #233: caixa de diálogo de jogo com escolhas (e números)
+		app.conversation.player_id = app.player_hud.player_id # #455: as falas são do corpo de quem joga, do motor
 		app.conversation.attach(id, name, session))
 	app.player_hud.input_blocked = func() -> bool: return app.modal.active # #240: qualquer popup aberto, não só a conversa
 	app.player_hud.target_changed.connect(app._on_player_target)

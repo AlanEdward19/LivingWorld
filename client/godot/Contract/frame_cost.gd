@@ -4,6 +4,9 @@ extends RefCounted
 
 static var usec: Dictionary = {}
 static var count: Dictionary = {}
+## #447: o desenho por fatias (NPCs, prédios) corta pelo relógio de parede; o runner de testes liga isto para o que nasce no quadro
+## ser o mesmo com a máquina carregada. No jogo fica desligado.
+static var unbounded_slices := false
 
 
 static func add(stage: String, since_usec: int) -> void:

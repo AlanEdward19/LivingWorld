@@ -91,6 +91,15 @@
       "money": "number",
       "motherId": "null",
       "name": "string",
+      "pack": {
+        "capacityG": "number",
+        "container": "string",
+        "contents": "[]",
+        "filledMl": "number",
+        "loadG": "number",
+        "volumeMl": "number",
+        "worn": "boolean"
+      },
       "personality": {
         "agreeableness": "number",
         "altruism": "number",

@@ -7,7 +7,7 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#259: lê do cenário o bloco <c>Social</c> (interações sociais como dado; ver <see cref="SocialCatalog"/>) e o junta ao catálogo padrão
 /// <c>scenarios/catalog/social.json</c> que o cenário estende (<c>CatalogExtends</c>). O código não conhece nenhuma interação: id, texto, números e regras são do dado.</summary>
-public static class SocialLoader
+public static partial class SocialLoader
 {
     private static readonly string[] MoodKeys = ["grief", "fear", "anger", "joy", "shame"];
     private static readonly string[] Traits = ["extroversion", "agreeableness", "conscientiousness", "emotionalstability", "openness", "ambition", "loyalty", "altruism", "impulsivity", "riskaversion"];
@@ -17,7 +17,7 @@ public static class SocialLoader
     {
         if (catalog["Social"] is not JsonObject baseSocial) return;
         if (root["Social"] is not JsonObject own) { root["Social"] = baseSocial.DeepClone(); return; }
-        foreach (var key in new[] { "rules", "mood" })
+        foreach (var key in new[] { "rules", "mood", "dialogue" }) // #455: as falas da conversa vêm inteiras do catálogo-base se o cenário não as tem
             if (own[key] is null && baseSocial[key] is { } value) own[key] = value.DeepClone();
         foreach (var key in new[] { "categories", "states", "interactions" })
         {
@@ -101,7 +101,9 @@ public static class SocialLoader
             finalRules = finalRules with { Outing = outing.Value };
         }
 
-        return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(finalRules, categories, interactions, states, mood.Value!));
+        var dialogue = ParseDialogue(block["dialogue"], interactions, states); // #455: as falas da conversa do jogador
+        if (!dialogue.IsSuccess) return Fail(dialogue.Error!);
+        return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(finalRules, categories, interactions, states, mood.Value!, dialogue.Value));
     }
 
     private static Result<OutingRules> ParseOuting(JsonNode node)

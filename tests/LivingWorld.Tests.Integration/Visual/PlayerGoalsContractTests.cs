@@ -43,6 +43,36 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         await client.PostAsync("/players/metas/logout", null);
     }
 
+    /// <summary>#455: <c>GET /players/{id}/dialogue/{npcId}</c> segue a forma congelada, só existe para quem controla um corpo, e escolher a fala é o <c>interact</c> de sempre
+    /// (kind <c>dialogue</c>): a que só conversa responde <c>said</c> sem mudar o mundo; fora da oferta, 409.</summary>
+    [Fact]
+    public async Task Dialogue_shape_matches_the_committed_contract_and_choosing_goes_through_interact()
+    {
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/players/sem-corpo/dialogue/1")).StatusCode);
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        var adults = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18).Take(2).ToList();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/players/{adults[0].Id.Value}/incarnate", new { playerId = "falas" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/players/falas/dialogue/999999")).StatusCode);
+
+        var reply = await client.GetAsync($"/players/falas/dialogue/{adults[1].Id.Value}");
+        Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
+        var body = JsonNode.Parse(await reply.Content.ReadAsStringAsync())!;
+        var choices = body["choices"]!.AsArray();
+        Assert.NotEmpty(choices);
+        Assert.True(choices[^1]!["end"]!.GetValue<bool>()); // a despedida por último
+        ApiContractTests.AssertMatchesContract("shape.player-dialogue.json", ApiContractTests.ShapeOf(body));
+
+        string id = choices[0]!["id"]!.GetValue<string>();
+        var said = await client.PostAsJsonAsync("/players/falas/interact", new { kind = "dialogue", id = adults[1].Id.Value, verb = id });
+        Assert.Equal(HttpStatusCode.OK, said.StatusCode);
+        Assert.Equal("said", JsonNode.Parse(await said.Content.ReadAsStringAsync())!["outcome"]!.GetValue<string>());
+        var outside = await client.PostAsJsonAsync("/players/falas/interact", new { kind = "dialogue", id = adults[1].Id.Value, verb = "nao-existe" });
+        Assert.Equal(HttpStatusCode.Conflict, outside.StatusCode);
+
+        await client.PostAsync("/players/falas/logout", null);
+    }
+
     /// <summary>#238: o ponto de partida só vem com <c>?start=true</c> (a linha de metas, lida a cada poucos segundos, não paga a busca da
     /// mata), e a pose do passo traz o chão (<c>ground</c>) de forma aditiva.</summary>
     [Fact]

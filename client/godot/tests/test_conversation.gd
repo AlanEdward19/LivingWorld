@@ -385,16 +385,84 @@ func test_full_cycle_only_calls_the_three_conversation_routes() -> void:
 	window.free()
 
 
-## #233: no jogo, as falas prontas viram o mesmo comando de conversa e a despedida encerra.
-func test_game_style_choices_send_the_same_command_and_the_farewell_ends() -> void:
-	var transport := _accepting()
+## #455: as falas do motor (sem lista fixa no cliente): o que o jogador diz, a interação que dispara, se vale e o motivo.
+const OFFER := {"playerId": "p1", "npcId": 7, "choices": [
+	{"id": "greet-morning", "text": "Bom dia, Ana! Como vai?", "interaction": null, "available": true, "reason": null, "effect": null, "end": false},
+	{"id": "compliment", "text": "Você está com uma cara ótima hoje!", "interaction": "compliment", "available": true, "reason": null, "effect": "social", "end": false},
+	{"id": "hug", "text": "Vem cá, me dá um abraço!", "interaction": "hug", "available": false, "reason": "Ana está dormindo", "effect": "social", "end": false},
+	{"id": "bye", "text": "Até logo, Ana!", "interaction": null, "available": true, "reason": null, "effect": null, "end": true}]}
+
+
+func _game_window(transport) -> Object:
+	transport.on("GET /players/p1/dialogue/7", {"status": 200, "body": OFFER})
+	transport.on("POST /players/p1/interact", {"status": 200, "body": {"kind": "dialogue", "id": 7, "verb": "compliment", "quantity": 0, "value": 0, "outcome": "done", "note": "Ana gostou do elogio (+5)", "pose": {"npcId": 1, "playerId": "p1", "x": 0, "y": 0}}})
 	var window := _window(transport)
 	window.game_style = true
+	window.player_id = "p1"
+	return window
+
+
+func test_game_style_choices_come_from_the_engine_and_not_from_a_fixed_list() -> void:
+	var transport := _accepting()
+	var window := _game_window(transport)
 	await window.attach(7, "Ana", 9)
-	check(window.choices_row.visible, "as escolhas aparecem")
+	eq(window.get("CHOICES"), null, "nenhuma lista fixa de falas no cliente")
+	eq(transport.count_calls("GET /players/p1/dialogue/7"), 1, "as falas são pedidas ao motor ao abrir")
+	eq(window.choices_row.get_child_count(), 4, "uma tecla por fala do motor")
+	eq((window.choices_row.get_child(0) as Button).text, "1  Bom dia, Ana! Como vai?")
+	var dimmed: Button = window.choices_row.get_child(2)
+	check(dimmed.modulate.a < 1.0 and "dormindo" in dimmed.text, "a que não vale vem esmaecida com o motivo: " + dimmed.text)
 	await window.pick(0)
-	eq(transport.bodies["POST /conversations/send"].back().message, window.CHOICES[0], "a fala pronta vai como texto")
-	eq(window.spoken.text, "Ana: Bom dia!", "a fala do NPC em destaque")
-	await window.pick(window.CHOICES.size() - 1)
-	eq(window.is_open, false, "a despedida encerra a conversa")
+	eq(transport.bodies["POST /conversations/send"].back().message, "Bom dia, Ana! Como vai?", "a fala do motor vai como texto")
+	eq(transport.count_calls("POST /players/p1/interact"), 0, "só conversa: nada além da fala")
+	eq(transport.count_calls("GET /players/p1/dialogue/7"), 2, "depois da resposta, relê as falas de agora")
 	window.free()
+
+
+func test_number_keys_pick_and_an_effect_goes_through_the_engine_before_the_line() -> void:
+	var transport := _accepting()
+	var window := _game_window(transport)
+	tree.root.add_child(window)
+	await window.attach(7, "Ana", 9)
+	var two := InputEventKey.new()
+	two.keycode = KEY_2
+	two.pressed = true
+	window._unhandled_input(two)
+	for i in 4:
+		await tree.process_frame
+	eq(transport.bodies["POST /players/p1/interact"], [{"kind": "dialogue", "id": 7, "verb": "compliment"}], "a tecla 2 escolhe o elogio: o motor faz a interação do catálogo")
+	eq(transport.bodies["POST /conversations/send"].back().message, "Você está com uma cara ótima hoje!", "e a fala vai pela conversa")
+	check(window.lines.any(func(l): return l.who == "" and "gostou do elogio" in l.text), "o resultado do motor entra no histórico: " + str(window.lines))
+	window.queue_free()
+
+
+func test_an_unavailable_choice_sends_nothing_and_says_why() -> void:
+	var transport := _accepting()
+	var window := _game_window(transport)
+	await window.attach(7, "Ana", 9)
+	await window.pick(2)
+	eq(transport.count_calls("POST /players/p1/interact"), 0, "não pede a interação")
+	eq(transport.count_calls("POST /conversations/send"), 0, "nem diz a fala")
+	check("dormindo" in window.status_text, "mostra o motivo do motor: " + window.status_text)
+	eq(window.is_open, true)
+	window.free()
+
+
+func test_the_engine_farewell_ends_and_a_refused_effect_does_not_say_the_line() -> void:
+	var transport := _accepting()
+	var window := _game_window(transport)
+	await window.attach(7, "Ana", 9)
+	transport.on("POST /players/p1/interact", {"status": 409, "body": {"error": "409 fala: Ana está ocupada"}})
+	await window.pick(1)
+	eq(transport.count_calls("POST /conversations/send"), 0, "o motor recusou: a fala não vai")
+	check("ocupada" in window.status_text, window.status_text)
+	await window.pick(3)
+	eq(window.is_open, false, "a despedida do motor encerra a conversa")
+	window.free()
+
+
+func test_the_dialogue_shape_is_frozen_and_checked() -> void:
+	var shape = ApiClient.ShapeValidator.load_shape("player-dialogue")
+	check(shape != null, "a forma está gravada")
+	eq(ApiClient.ShapeValidator.validate(OFFER, shape), [])
+	check(not ApiClient.ShapeValidator.validate({"playerId": "p1", "npcId": 7, "choices": [{"id": "x", "text": "y"}]}, shape).is_empty(), "sem available reprova")

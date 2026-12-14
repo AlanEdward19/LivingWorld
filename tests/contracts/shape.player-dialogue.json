@@ -1,0 +1,15 @@
+{
+  "choices": [
+    {
+      "available": "boolean",
+      "effect?": "string",
+      "end": "boolean",
+      "id": "string",
+      "interaction?": "string",
+      "reason?": "string",
+      "text": "string"
+    }
+  ],
+  "npcId": "number",
+  "playerId": "string"
+}

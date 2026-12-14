@@ -110,6 +110,27 @@
     "value": "number"
   },
   "name": "string",
+  "pack?": {
+    "capacityG": "number",
+    "container": "string",
+    "contents": [
+      {
+        "grams": "number",
+        "inHands": "boolean",
+        "liquid": "boolean",
+        "ml": "number",
+        "name?": "string",
+        "quantity": "number",
+        "resourceId": "number"
+      }
+    ],
+    "designId?": "number",
+    "filledMl": "number",
+    "itemId?": "number",
+    "loadG": "number",
+    "volumeMl": "number",
+    "worn": "boolean"
+  },
   "personality": {
     "agreeableness": "number",
     "altruism": "number",

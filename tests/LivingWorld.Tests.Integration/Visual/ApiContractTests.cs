@@ -291,6 +291,31 @@ public class ApiContractTests
         Optional(shape, "householdBuildingId", Id());
         Optional(shape, "money", "number"); // #222: a carteira (omitida no morador anônimo do pool)
         Optional(shape, "carrying", new JsonObject { ["quantity"] = "number", ["resourceId"] = "number" }); // #222: o que leva agora
+        // #456: a mochila (recipiente ou mãos, capacidade, uso e conteúdos); item e design só fora das mãos, nome pelo catálogo
+        var packItem = new JsonObject { ["grams"] = "number", ["inHands"] = "boolean", ["liquid"] = "boolean", ["ml"] = "number", ["name?"] = "string", ["quantity"] = "number", ["resourceId"] = "number" };
+        if (shape["pack"] is JsonObject pack)
+        {
+            if (pack["contents"] is JsonArray { Count: > 0 } items && items[0] is JsonObject first)
+            {
+                Optional(first, "name", "string");
+                Assert.Equal(Normalize(packItem).ToJsonString(), Normalize(first).ToJsonString());
+            }
+            pack["contents"] = new JsonArray(packItem.DeepClone());
+            Optional(pack, "itemId", "number");
+            Optional(pack, "designId", "number");
+        }
+        Optional(shape, "pack", new JsonObject
+        {
+            ["capacityG"] = "number",
+            ["container"] = "string",
+            ["contents"] = new JsonArray(packItem),
+            ["designId?"] = "number",
+            ["filledMl"] = "number",
+            ["itemId?"] = "number",
+            ["loadG"] = "number",
+            ["volumeMl"] = "number",
+            ["worn"] = "boolean",
+        });
         Optional(shape, "employment", new JsonObject { ["buildingId?"] = Id(), ["id"] = Id(), ["locationTypeId"] = "number", ["name?"] = "string", ["ownerId?"] = Id() });
         Optional(shape, "actionTarget", new JsonObject { ["id"] = "string", ["kind"] = "string" });
         Optional(shape, "rest", new JsonObject { ["blocked"] = "boolean", ["kind"] = "number", ["location"] = new JsonObject { ["x"] = "number", ["y"] = "number" }, ["quality"] = "number", ["remainingHours"] = "number" });
@@ -515,6 +540,7 @@ public class ApiContractTests
         ["shape.npc-directory.json"] = [("action", () => "number"), ("profession", () => "string")],
         ["shape.interior-delta.json"] = [("action", () => "number")],
         ["shape.visual-delta.json"] = [("currentAction", () => "number")],
+        ["shape.player-dialogue.json"] = [("interaction", () => "string"), ("reason", () => "string"), ("effect", () => "string")], // #455: a fala que só conversa e a que vale agora vêm nulas
         ["shape.world-subscribe.json"] = ObservableOptionals,
         ["shape.entity-npc.json"] = ObservableOptionals,
         ["shape.entity-building.json"] = ObservableOptionals,

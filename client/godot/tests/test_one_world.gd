@@ -8,6 +8,7 @@ const Fx := preload("res://tests/fixtures.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const BODY := 7
 
@@ -31,7 +32,7 @@ func _player_app() -> Node:
 	var fake := O.transport()
 	fake.on("GET /visual/subscribe?scope=Interior", {"status": 200, "body": _interior()})
 	var app = await T.make_app(tree, fake)
-	await tree.create_timer(0.5).timeout
+	check(await app_ready(app), "o app assinou o mundo antes da prova")
 	app.rig.city_exit_size = 1000000.0
 	await app.enter_scope("City", "city-a")
 	app.player_hud.is_active = true
@@ -189,7 +190,7 @@ func test_the_terrain_mesh_survives_a_scope_switch_when_the_terrain_is_the_same(
 	world.payload.layers = {"Terrain": {"isModeled": true, "payload": entries}}
 	fake.on("GET /visual/subscribe?scope=World", {"status": 200, "body": world})
 	var app = await T.make_app(tree, fake)
-	await tree.create_timer(0.5).timeout
+	check(await wait_until(func(): return app.world_view.terrain.terrain_root != null), "o terreno foi desenhado")
 	var root = app.world_view.terrain.terrain_root
 	check(root != null, "preparado: terreno desenhado")
 	var rev: int = app.store.terrain_rev
@@ -204,6 +205,7 @@ func test_the_terrain_mesh_survives_a_scope_switch_when_the_terrain_is_the_same(
 ## #249: uma cidade grande não é desenhada num quadro só: o que falta entra por fatias, do mais perto da câmera para o mais longe.
 func test_a_big_city_is_drawn_in_slices_nearest_first_instead_of_in_one_frame() -> void:
 	var app = await _player_app()
+	FrameCost.unbounded_slices = false # este teste prova justamente o corte por fatias
 	var buildings = app.world_view.buildings
 	var footprint: Array = []
 	for y in 2:
@@ -222,6 +224,7 @@ func test_a_big_city_is_drawn_in_slices_nearest_first_instead_of_in_one_frame() 
 	eq(buildings.pending_count(), 0, "e a fila acaba")
 	eq(buildings.nodes.size(), 401, "todos os prédios acabam desenhados (400 novos + o da cidade)")
 	check(first_done < 401, "a primeira fatia ficou parcial")
+	FrameCost.unbounded_slices = true
 	app.queue_free()
 
 

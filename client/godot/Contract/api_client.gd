@@ -355,6 +355,12 @@ func player_goals(player_id: String, with_start: bool = false) -> Dictionary:
 	return _checked("/players/goals", {"status": response.status, "body": response.body}, "player-goals")
 
 
+## #455: as falas que o corpo pode dizer a `npc_id` agora, do motor (texto, a interação que dispara, se vale e o motivo); escolher uma é `player_interact(..., "dialogue", npc_id, id)`.
+func player_dialogue(player_id: String, npc_id: int) -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/players/%s/dialogue/%d" % [player_id.uri_encode(), npc_id], null, _player_headers())
+	return _checked("/players/dialogue", {"status": response.status, "body": response.body}, "player-dialogue")
+
+
 ## #235: o diário do corpo: o que o mundo registrou sobre ele e o que o jogador fez, os marcos de vida marcados.
 func player_diary(player_id: String) -> Dictionary:
 	var response: Dictionary = await transport.request("GET", "/players/%s/diary" % player_id.uri_encode(), null, _player_headers())

@@ -342,7 +342,7 @@ func test_closing_the_window_does_not_hang_when_the_server_does_not_answer() -> 
 
 	boot.quit_gracefully()
 	eq(quit_calls, [], "ainda esperando o servidor")
-	await tree.create_timer(0.3).timeout
+	await wait_until(func(): return not quit_calls.is_empty())
 
 	eq(quit_calls, [true], "o prazo vencido sai sozinho, sem ninguém liberar a espera")
 	boot.free()
