@@ -247,7 +247,7 @@ func spawn_step(budget_ms: float = SPAWN_SLICE_MS) -> void:
 		var id = _spawn_queue.pop_front()
 		if store.npcs.has(id) and not nodes.has(id):
 			spawn(store.npcs[id])
-		if (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+		if not FrameCost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
 			break
 
 
