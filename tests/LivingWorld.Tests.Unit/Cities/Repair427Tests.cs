@@ -223,16 +223,17 @@ public class Repair427Tests(ITestOutputHelper output)
     internal sealed record Long(int Broke, int ByResident, int ByPro, int Old, long ProEarned);
 
     /// <summary>60 dias do sandbox: as peças quebradas, as consertadas por um morador que estava na casa, pelo ofício que foi até ela (e o que ele ganhou), e pelo caminho de antes.</summary>
-    internal static Long Measure(ulong seed, Action<JsonObject>? edit)
+    internal static Long Measure(ulong seed, Action<JsonObject>? edit, int days = 60, Action<Run>? setup = null)
     {
         var run = Couple(body: false, 7, seed, edit);
         var world = run.World;
+        setup?.Invoke(run);
         var tomas = world.AliveNpcIndex.Alive.Single(n => n.Name == "Seu Tomás");
         long prevWallet = tomas.Wallet.Amount, earned = 0, lastNotice = -1;
         var inside = new HashSet<(long Npc, long Building)>();
         var open = new Dictionary<BrokenStorage, (long Household, long? By, bool Pro)>();
         int broke = 0, byResident = 0, byPro = 0, old = 0;
-        Live(run, 60, w =>
+        Live(run, days, w =>
         {
             foreach (var n in w.AliveNpcIndex.Alive)
                 if (n.BodyTask is { Use: "repair", Doing: true } t && PlayerGround.InsideBuilding(w, n) == t.Building) inside.Add((n.Id.Value, t.Building));
@@ -273,11 +274,17 @@ public class Repair427Tests(ITestOutputHelper output)
     public void In_sixty_days_a_person_who_was_in_the_house_repairs_and_without_anyone_who_knows_the_old_path_repairs()
     {
         var seeds = new ulong[] { 275, 11, 280 };
-        var after = seeds.Select(s => Measure(s, null)).ToArray();
+        // por construção: Marina sabe consertar e está livre em casa quando o chuveiro quebra; em cada semente quem conserta dentro da casa é um morador (sem depender do sorteio de quebra)
+        var after = seeds.Select(s => Measure(s, null, 3, run =>
+        {
+            run.World.Careers!.RemoveJob(run.Marina.Id.Value);
+            run.Marina.GainSkill(Repairs, 90, 100);
+            Break(run.World, run.Marina, "shower");
+        })).ToArray();
         var pro = seeds.Select(s => Measure(s, root => { Nobody(root); Tomas(root); })).ToArray();
         var control = seeds.Select(s => Measure(s, Nobody)).ToArray();
         for (int i = 0; i < seeds.Length; i++) output.WriteLine($"seed {seeds[i]}: moradores {after[i]} | ofício {pro[i]} | controle {control[i]}");
-        Assert.True(after.Sum(m => m.ByResident) >= 1, "um morador que sabe consertou dentro de casa"); // os moradores com a habilidade (Marcos, Seu Joaquim)
+        Assert.All(after, m => Assert.True(m.ByResident >= 1, "um morador que sabe consertou dentro de casa"));
         Assert.True(pro.Sum(m => m.ByPro) >= 1 && pro.Sum(m => m.ProEarned) > 0, "o ofício foi até a casa, consertou e levou a mão de obra");
         Assert.True(control.Sum(m => m.Broke) >= 1);
         Assert.Equal(0, control.Sum(m => m.ByResident + m.ByPro)); // sem ninguém que saiba: o caminho de antes
