@@ -79,9 +79,13 @@ em casa antes do resto: no `TryCare` do motor (só quando um cuidado ia começar
 está a ida ao mercado), na ordem da procura do `OnWake` (o corpo do jogador livre) e na fila (`StartNext`): abaixo da linha crítica
 (`below`), o uso da fila que não as atende (a roupa que o banho pôs na frente, a lavagem) espera; a refeição da fila vem para a
 frente, ou começa uma. Vaso a zero (`HasCriticalNeed`) e a rotina de deitar (`bedtime`) seguem as suas. Sem o dado, como antes.
-Medida (`EatBeforeCare443Tests`, vila do sandbox, 200 seeds × 12 dias, 403 mil horas-pessoa por braço): fome crítica 14.741 contra
-16.580 h (−11%, IC95 da diferença [−2.865, −883]); cuidado com fome −10,5%; fome a zero, desmaios e sono empatados; refeições +1,7% e
-horas de casa sem comida +10% (come antes, a despensa acaba antes: a compra só nasce no despertar ocioso, #475).
+**#475**: quem come antes gasta a despensa antes, e a compra só nascia no despertar ocioso. `Shopping.groceries.firstBelowDays`
+(1) põe a ida devida na decisão (`Groceries.ShopsFirst`) já com menos de um dia de comida, não só sem nada; com a casa sem o que
+comer, só o vital de `sleepFirst` (vaso, sede) vem antes dela (`Groceries.CriticalFirst`: o banho e o tédio esperam; com fome, a cama
+também). O corpo do jogador livre decide pelo mesmo caminho. Medida (`EatBeforeCare443Tests`, 200 seeds × 12 dias, contra o mundo
+de antes da #443): fome crítica 12.101 contra 16.580 h (−27%, IC95 [−5.326, −3.632]); fome a zero 2.228 contra
+4.168 h (−46%); casa sem comida 4.521 contra 6.944 h (−35%; sem o fresco nem o pronto −20%); sono +0,6%; desmaios 296
+contra 270 (IC95 inclui zero).
 
 ## Ver também
 - [behavior.md](behavior.md) — a decisão (urgência, rotina) em que a refeição de rotina entra

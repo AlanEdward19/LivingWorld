@@ -95,15 +95,33 @@ public class BedCuddle369Tests
     public void The_bedtime_cuddle_is_short_and_weighs_the_morning_shift_so_the_morning_sleep_barely_moves(ulong seed)
     {
         // #393: o carinho da hora de deitar dura ~15 min (não os 45 da #318) e quem tem pouca folga até o turno propõe menos e mais curto; antes, o pior sono às 6 h caía até 9 pontos
-        var (_, cuddled, longest, _) = Nights(seed, 14);
-        // #443 (AD-347): o sono da manhã se mede no mundo de antes da #443; com a fome antes do cuidado a agenda da semente 5 muda (uma noite deitando às 22:45 depois do lanche da hora de deitar:
-        // 88 contra 94 sem o carinho; nas sementes 1 a 12 e 99 a queda média é 0,8 ponto)
-        var (_, _, _, morning) = Nights(seed, 14, EatBeforeCare443Tests.NoVitalFirst);
-        var (_, _, _, controlMorning) = Nights(seed, 14, r => { EatBeforeCare443Tests.NoVitalFirst(r); WithoutBedtime(r); });
+        var (_, cuddled, longest, morning) = Nights(seed, 14);
+        var (_, _, _, controlMorning) = Nights(seed, 14, r => WithoutBedtime(r));
 
         Assert.True(cuddled > 0, "o casal ainda se abraça na hora de deitar");
         Assert.True(longest <= 20, $"o carinho da hora de deitar é curto: {longest:F0} min");
         Assert.True(morning >= controlMorning - 3, $"o pior sono às 6 h cai no máximo 3 pontos: {morning:F0} (sem o carinho {controlMorning:F0})");
+    }
+
+    /// <summary>#475 (achado com a #443): quem propôs o carinho e espera o outro sair do banho (<c>bedtime.waitMin</c>) olha de novo no fim da espera, mesmo com o sono já além da linha. Antes o
+    /// despertar atrasado ia para uma hora depois: a Marina (semente 5, dia 3) esperou de pé das 21:15 às 22:45 e o pior sono às 6 h caiu de 94 a 88. Sem a espera marcada, nada muda.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_waits_for_the_partner_before_the_cuddle_wakes_at_the_end_of_the_wait(bool waiting)
+    {
+        var run = Couple(body: false, 21, 5);
+        var world = run.World;
+        long now = world.CurrentDate.TotalMilliseconds, dayMs = 24L * 3_600_000L, night = (now - dayMs / 2) / dayMs;
+        var wait = world.ObjectCatalog!.Social!.Interactions.Single(i => i.Id == "cuddle").Initiative!.Bedtime!.WaitMin;
+        run.Marina.SetCurrentActionAtMs(ActionType.Idle, now);
+        run.Marina.SetBuiltinNeedAtMs("sleep", 28, now); // o sono já além da linha: o despertar está atrasado
+        if (waiting) world.CareersLedger().MarkHabitDone(run.Marina.Id.Value, "bedtime-wait:cuddle", night, now);
+
+        long next = LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ComputeNextWakeMs(run.Marina, world.NeedsRules, world.ActionCatalog, now, world);
+
+        Assert.Equal(waiting ? now + (long)(wait * 60_000) : long.MaxValue, SocialInteractions.BedtimeWaitEndMs(world, run.Marina, now));
+        if (waiting) Assert.True(next <= now + (long)(wait * 60_000), $"o despertar {(next - now) / 60_000} min depois, a espera {wait} min");
     }
 
     [Theory]

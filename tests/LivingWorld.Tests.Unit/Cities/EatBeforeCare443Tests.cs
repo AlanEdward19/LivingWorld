@@ -23,9 +23,24 @@ public class EatBeforeCare443Tests
     /// <summary>O controle: o mesmo dado sem <c>vitalFirst</c>.</summary>
     internal static void NoVitalFirst(JsonObject root)
     {
-        var critical = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"]!.DeepClone().AsObject();
+        var critical = (root["NeedCritical"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["NeedCritical"])!.DeepClone().AsObject();
         Assert.True(critical.Remove("vitalFirst"));
         root["NeedCritical"] = critical;
+    }
+
+    /// <summary>#475: o mundo de antes da #443 e da #475 (o de `main`): sem <c>vitalFirst</c> e sem a compra devida antes do cuidado (<c>groceries.firstBelowDays</c>).</summary>
+    internal static void Pre443(JsonObject root)
+    {
+        NoVitalFirst(root);
+        NoFirstShop(root);
+    }
+
+    /// <summary>#475: o mesmo dado sem <c>groceries.firstBelowDays</c> (a compra só no despertar sem nada a fazer, ou com a casa sem comida e nenhum crítico).</summary>
+    internal static void NoFirstShop(JsonObject root)
+    {
+        var shopping = (root["Shopping"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Shopping"])!.DeepClone().AsObject();
+        Assert.True(shopping["groceries"]!.AsObject().Remove("firstBelowDays"));
+        root["Shopping"] = shopping;
     }
 
     private static TickContext Ctx(Run run) => new(run.World, run.World.Rng, run.World.Scheduler, new LivingWorld.Tests.Unit.Players.PlayerAbsenceTests.AllEvents());
@@ -196,9 +211,10 @@ public class EatBeforeCare443Tests
         Assert.True(now.WaitingCareHungry == 0 && now.DressedCritical == 0, table);
     }
 
-    internal sealed record Tally(int People, int HungerCritical, int ThirstCritical, int HungerZero, int CareWhileHungry, int Sleep, int Faints, int Meals, int EmptyHours, int Trips);
+    internal sealed record Tally(int People, int HungerCritical, int ThirstCritical, int HungerZero, int CareWhileHungry, int Sleep, int Faints, int Meals, int EmptyHours, int Trips, int NoFoodHours);
 
-    /// <summary>A medida da vila do sandbox (as 7 pessoas do casal e dos vizinhos) de hora em hora: horas de fome e sede críticas, de fome a 0, de cuidado com fome, de sono, desmaios, refeições, horas de casa sem comida e idas ao mercado.</summary>
+    /// <summary>A medida da vila do sandbox (as 7 pessoas do casal e dos vizinhos) de hora em hora: horas de fome e sede críticas, de fome a 0, de cuidado com fome, de sono, desmaios, refeições, horas de casa sem
+    /// comida fresca nem pronta (<c>EmptyHours</c>: pode haver o arroz e feijão do aperto, #360), idas ao mercado e horas de casa sem comida nenhuma (<c>NoFoodHours</c>, #475: nem o básico).</summary>
     internal static Tally Measure(ulong seed, Action<JsonObject>? edit, int days)
     {
         var root = SandboxFixtures.Parse();
@@ -206,7 +222,7 @@ public class EatBeforeCare443Tests
         edit?.Invoke(root);
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var people = world.Npcs.Where(n => n.ExtraNeeds is not null).ToList();
-        int hc = 0, tc = 0, hz = 0, care = 0, sleep = 0, meals = 0, empty = 0, trips = 0;
+        int hc = 0, tc = 0, hz = 0, care = 0, sleep = 0, meals = 0, empty = 0, trips = 0, noFood = 0;
         var lastUse = new Dictionary<long, string?>();
         var homes = people.Select(p => p.Household!.Value).Distinct().ToList();
         var onTrip = new HashSet<long>();
@@ -217,7 +233,9 @@ public class EatBeforeCare443Tests
             foreach (var hid in homes)
             {
                 if (world.FindHousehold(hid) is not { } hh) continue; // a casa que se desfez (a morte de quem morava só)
-                if (hh.Stock.GetValueOrDefault(new ResourceType(1)) + hh.Stock.GetValueOrDefault(new ResourceType(3)) == 0) empty++;
+                long fresh = hh.Stock.GetValueOrDefault(new ResourceType(1)) + hh.Stock.GetValueOrDefault(new ResourceType(3));
+                if (fresh == 0) empty++;
+                if (fresh + hh.Stock.GetValueOrDefault(new ResourceType(4)) == 0) noFood++;
                 bool t = world.Food?.Of(hid.Value)?.Trip is not null;
                 if (t && onTrip.Add(hid.Value)) trips++;
                 if (!t) onTrip.Remove(hid.Value);
@@ -238,10 +256,11 @@ public class EatBeforeCare443Tests
         }
 
         var ids = people.Select(p => p.Id.Value).ToHashSet();
-        return new Tally(people.Count, hc, tc, hz, care, sleep, world.Careers!.Notices.Count(n => ids.Contains(n.Npc) && n.Kind.Contains("faint")), meals, empty, trips);
+        return new Tally(people.Count, hc, tc, hz, care, sleep, world.Careers!.Notices.Count(n => ids.Contains(n.Npc) && n.Kind.Contains("faint")), meals, empty, trips, noFood);
     }
 
-    /// <summary>A medida do PR (AD-347): <c>LW443_SEEDS</c> sementes a partir de 263, <c>LW443_DAYS</c> dias, com e sem o dado, uma linha por semente em <c>LW_TRACE_OUT</c>. Manual: tire o Skip e rode
+    /// <summary>A medida do PR (AD-347): <c>LW443_SEEDS</c> sementes a partir de 263, <c>LW443_DAYS</c> dias, o mundo de hoje contra o de antes da #443 e da #475 (<see cref="Pre443"/>), uma linha por
+    /// semente em <c>LW_TRACE_OUT</c>. Manual: tire o Skip e rode
     /// <c>bash scripts/test.sh --filter Vital_first_village_measure</c>.</summary>
     [Fact(Skip = "medida manual (AD-347): tire o Skip, rode e reverta")]
     public void Vital_first_village_measure()
@@ -250,7 +269,7 @@ public class EatBeforeCare443Tests
         ulong seeds = ulong.Parse(Environment.GetEnvironmentVariable("LW443_SEEDS") ?? "200");
         var sb = new StringBuilder();
         for (ulong seed = 263; seed < 263 + seeds; seed++)
-            sb.AppendLine($"{seed} on {Measure(seed, null, days)} off {Measure(seed, NoVitalFirst, days)}");
+            sb.AppendLine($"{seed} on {Measure(seed, null, days)} off {Measure(seed, Pre443, days)}");
         File.WriteAllText(Environment.GetEnvironmentVariable("LW_TRACE_OUT") ?? Path.Combine(Path.GetTempPath(), "vital-first-443.txt"), sb.ToString());
     }
 }

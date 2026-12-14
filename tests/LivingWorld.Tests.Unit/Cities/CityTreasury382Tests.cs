@@ -20,9 +20,9 @@ public class CityTreasury382Tests
     {
         var run = Couple(body: false, 7, seed, root =>
         {
-            edit?.Invoke(root);
             root["InitialPantryPerMember"] = 5;
             if (treasury is { } t) root["Cities"]![0]!["Treasury"] = t;
+            edit?.Invoke(root);
         });
         var world = run.World;
         var lucia = world.Npcs.Single(n => n.Name == "Dona Lúcia");
@@ -51,11 +51,14 @@ public class CityTreasury382Tests
     [InlineData(280UL)]
     public void With_the_city_savings_the_first_pension_falls_on_day_one_and_the_short_pantry_needs_no_tab(ulong seed)
     {
-        // #443 (AD-347): o controle no mundo de antes da #443; com a fome antes do cuidado a agenda da Dona Lúcia muda e, na semente 275, a ida dela já não cai no aperto (o caixa vazio ainda atrasa a aposentadoria)
-        var before = Measure(seed, treasury: 0, EatBeforeCare443Tests.NoVitalFirst);
+        var before = Measure(seed, treasury: 0);
         var after = Measure(seed, treasury: null);
 
-        Assert.True(before.Tabs >= 1 && before.FirstPensionDay > 1, $"semente {seed}: o controle (caixa vazio) não atrasou nem fiou: {before}");
+        Assert.True(before.FirstPensionDay > 1, $"semente {seed}: o controle (caixa vazio) não atrasou: {before}");
+        // #443 (AD-347): na 275, com a fome antes do cuidado, a segunda ida dela cai no dia 6 às 11:10 (antes, no dia 5 às 19:40), com 9 na carteira e 1,7 dia de comida, e a
+        // aposentadoria do dia 8 chega antes de a despensa acabar, sem fiado. O fiado do caixa vazio se mede na 11 e na 280 no mundo de hoje e, na 275, no de antes da #443 (o controle a mais)
+        var tab = seed == 275 ? Measure(seed, treasury: 0, EatBeforeCare443Tests.Pre443) : before;
+        Assert.True(tab.Tabs >= 1, $"semente {seed}: o controle (caixa vazio) não fiou: {tab}");
         Assert.True(after.FirstPensionDay == 1 && after.FirstPension == 150, $"semente {seed}: a primeira aposentadoria {after} (antes {before})");
         Assert.True(after.Tabs == 0 && after.Loans == 0, $"semente {seed}: fiado {after.Tabs}, empréstimo {after.Loans} (antes {before.Tabs}/{before.Loans})");
         Assert.True(after.MinTreasury > 0, $"semente {seed}: o caixa da cidade zerou ({after.MinTreasury})");

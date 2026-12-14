@@ -130,14 +130,17 @@ public class SoloCook358Tests
     }
 
     /// <summary>Em 28 dias (o fogão profissional entra nas casas na segunda quinzena), nas casas de quem mora só: a comida crua comida fora do fogão com a sobra cozida em casa e as porções de
-    /// refeição que foram para o lixo. Passo a passo: o cru que saiu da despensa e o fogão não gastou (passo sem compra nem lixo), com a sobra boa no começo e ainda no fim do passo (se acabou no passo, ela foi comida e a crua veio depois).</summary>
-    private static (long RawWithLeftover, long MealsThrown) Solo(ulong seed, Action<JsonObject>? edit = null)
+    /// refeição que foram para o lixo. Passo a passo: o cru que saiu da despensa e o fogão não gastou (passo sem compra nem lixo), com a sobra boa no começo e ainda no fim do passo (se acabou no passo, ela foi comida e a crua veio depois).
+    /// #443 (AD-347): a porção que já nasce estragada (o fogão herdou o ingrediente estragado: <c>FoodSpoilage.Produced</c>) vai para o lixo pelo cru, não pela sobra; conta à parte (<c>Tainted</c>).</summary>
+    private static (long RawWithLeftover, long MealsThrown, long Tainted) Solo(ulong seed, Action<JsonObject>? edit = null)
     {
         var run = Couple(false, 7, seed, edit);
         var seenTask = new HashSet<(long, long)>();
         var seenNotice = new HashSet<long>();
         var before = new Dictionary<long, (long Raw, long Usable, long Bought, long Wasted)>();
-        long raw = 0, thrown = 0;
+        var seenLot = new HashSet<long>();
+        var taint = new Dictionary<long, long>();
+        long raw = 0, thrown = 0, tainted = 0;
         Live(run, 28, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
@@ -153,6 +156,8 @@ public class SoloCook358Tests
             foreach (var h in w.Households)
             {
                 if (h.Members.Count != 1 || w.Food?.Of(h.Id.Value) is not { } house) continue;
+                foreach (var lot in house.Lots)
+                    if (lot.Resource == Meal && seenLot.Add(lot.Seq) && lot.AtMs == now && lot.Wear > 0) taint[h.Id.Value] = taint.GetValueOrDefault(h.Id.Value) + lot.Units; // nasceu do cru estragado
                 var cur = (h.Stock.GetValueOrDefault(new ResourceType(Food)), FoodSpoilage.UsableStock(w, h, Meal, now), house.Bought, house.Wasted);
                 if (before.TryGetValue(h.Id.Value, out var was) && cur.Bought == was.Bought && cur.Wasted == was.Wasted && was.Usable >= 1 && cur.Item2 >= 1)
                     raw += Math.Max(0, was.Raw - cur.Item1 - cooked.GetValueOrDefault(h.Id.Value));
@@ -161,9 +166,13 @@ public class SoloCook358Tests
 
             foreach (var notice in w.Careers?.Notices ?? [])
                 if (notice.Kind == "food-threw" && seenNotice.Add(notice.Id) && w.FindHousehold(new HouseholdId(notice.Household)) is { Members.Count: 1 } && notice.Text.Contains("refeição"))
-                    thrown += long.Parse(System.Text.RegularExpressions.Regex.Match(notice.Text, @"(\d+) de").Groups[1].Value);
+                {
+                    long units = long.Parse(System.Text.RegularExpressions.Regex.Match(notice.Text, @"(\d+) de").Groups[1].Value), born = Math.Min(units, taint.GetValueOrDefault(notice.Household));
+                    taint[notice.Household] = taint.GetValueOrDefault(notice.Household) - born;
+                    (thrown, tainted) = (thrown + units - born, tainted + born);
+                }
         });
-        return (raw, thrown);
+        return (raw, thrown, tainted);
     }
 
     /// <summary>#386: na madrugada (só o uso curto de até <c>wake.night.maxMin</c> é aceito) quem tem a sobra pronta em casa leva o lanche dela, não da crua (<c>Spoilage.nightServes</c>, dado). A semente 15
@@ -200,10 +209,7 @@ public class SoloCook358Tests
     [InlineData(15UL)]
     public void Who_lives_alone_eats_the_leftover_before_the_raw_food_and_nothing_cooked_is_thrown(ulong seed)
     {
-        // #443 (AD-347): a medida no mundo de antes da #443 (com a fome antes do cuidado a agenda muda e, na semente 15, a Dona Lúcia cozinha com um lote cru vencido que não percebeu, a regra #322 do
-        // desgaste herdado, e joga fora a porção); no de hoje, a crua com a sobra em casa segue a zero nas três
-        var (raw, thrown) = Solo(seed, EatBeforeCare443Tests.NoVitalFirst);
-        Assert.Equal(0L, Solo(seed).RawWithLeftover);
+        var (raw, thrown, _) = Solo(seed); // #443: na 15, a Dona Lúcia cozinha no dia 27 com uma crua estragada (desgaste 1,12) e a porção nascida estragada vai ao lixo às 19 h: é o cru, não a sobra
 
         Assert.Equal((0L, 0L), (raw, thrown)); // medido antes (a base): 10, 9 e 2 cruas com a sobra em casa (todas o lanche da geladeira) e 1 porção no lixo na 15; nas 40 sementes, 105 cruas em 27 e 1 porção → 0
     }

@@ -325,11 +325,11 @@ public static class ObjectUsage
     }
 
     /// <summary>#261: alguma necessidade do catálogo está na metade do limite de urgência ou abaixo: atende-la não espera a fome nem a sede (quem tem fome mas vai à bexiga a zero).</summary>
-    public static bool HasCriticalNeed(WorldState world, Npc npc, long nowMs)
+    public static bool HasCriticalNeed(WorldState world, Npc npc, long nowMs, Func<string, bool>? holds = null)
     {
         if (npc.ExtraNeeds is null || HomeLife.Catalog(world) is not { } needs) return false;
         foreach (var d in needs.Needs)
-            if ((HomeLife.Value(world, npc, d.Id, nowMs) ?? d.Start) < d.UrgentBelow / 2.0) return true;
+            if (holds?.Invoke(d.Id) != false && (HomeLife.Value(world, npc, d.Id, nowMs) ?? d.Start) < d.UrgentBelow / 2.0) return true;
         return false;
     }
 

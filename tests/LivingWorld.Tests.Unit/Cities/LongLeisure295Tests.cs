@@ -163,19 +163,21 @@ public class LongLeisure295Tests
         root["DayPlan"] = plan;
     }
 
-    /// <summary>Anda o casal a partir das 15 h até a Marina estar no meio de uma sessão de TV por vontade (com o programa ainda por pelo menos meia hora).</summary>
-    private static Run InTheShow(ulong seed, Action<JsonObject>? edit = null)
+    /// <summary>Anda o casal a partir das 15 h até a Marina estar no meio de uma sessão de TV por vontade (com o programa ainda por pelo menos meia hora); com <paramref name="partnerAround"/>, também
+    /// com o Rafael acordado em casa e ao alcance dela (a situação do chamado; #443: com a fome antes do cuidado, nas sessões dos dois primeiros dias ele está no turno).</summary>
+    private static Run InTheShow(ulong seed, bool partnerAround = false)
     {
-        var run = Couple(body: false, 15, seed, edit);
-        long stop = run.World.CurrentDate.TotalMilliseconds + 2 * DayMs;
+        var run = Couple(body: false, 15, seed);
+        long stop = run.World.CurrentDate.TotalMilliseconds + (partnerAround ? 3 : 2) * DayMs; // com o parceiro ao alcance: a primeira tarde dele em casa (nos dois primeiros dias o turno o leva na hora do programa)
         while (run.World.CurrentDate.TotalMilliseconds < stop)
         {
             run.Host.Cycle(run.Service);
             long now = run.World.CurrentDate.TotalMilliseconds;
-            if (run.Marina.BodyTask is { Use: "watch", Doing: true, Auto: true } && run.World.Careers?.SessionOf(run.Marina.Id.Value) is { } s && s.UntilMs - now >= 30 * 60_000L) return run;
+            if (run.Marina.BodyTask is { Use: "watch", Doing: true, Auto: true } && run.World.Careers?.SessionOf(run.Marina.Id.Value) is { } s && s.UntilMs - now >= 30 * 60_000L
+                && (!partnerAround || run.Rafael.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(run.World, run.Rafael) && SocialInteractions.InSight(run.World, SocialInteractions.CatalogOf(run.World)!, run.Rafael, run.Marina))) return run;
         }
 
-        Assert.Fail("a Marina não sentou para ver TV em dois dias");
+        Assert.Fail(partnerAround ? "a Marina não sentou para ver TV com o Rafael em casa em três dias" : "a Marina não sentou para ver TV em dois dias");
         return run;
     }
 
@@ -215,7 +217,7 @@ public class LongLeisure295Tests
     [InlineData(false)]
     public void The_partner_calling_gets_her_up_from_the_show(bool calls)
     {
-        var run = InTheShow(275, EatBeforeCare443Tests.NoVitalFirst); // #443 (AD-347): com a fome antes do cuidado a agenda muda e, na hora do programa, o Rafael não está ao alcance dela
+        var run = InTheShow(275, partnerAround: true);
         if (calls)
         {
             var called = SocialInteractions.Start(run.World, new TickContext(run.World, run.World.Rng, run.World.Scheduler), run.Rafael, run.Marina, "chat"); // o mesmo caminho da conversa que o parceiro puxa sozinho
