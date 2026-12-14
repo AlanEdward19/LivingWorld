@@ -42,6 +42,18 @@ public sealed class GroceryTrip
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Delivery { get; set; }
 }
 
+/// <summary>#430 (AD-351): a ida de um morador à loja buscar a peça de reposição antes do conserto: quem foi, a peça quebrada (<c>Object</c>), a loja, a chegada e a volta, e se o balcão já
+/// passou (<c>Done</c>). A peça comprada fica na peça quebrada (<c>BrokenStorage.PartCoins</c>); na volta o conserto começa em casa.</summary>
+public sealed class PartTrip
+{
+    public long Npc { get; set; }
+    public string Object { get; set; } = "";
+    public long Store { get; set; }
+    public long AtMs { get; set; }
+    public long BackMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Done { get; set; }
+}
+
 /// <summary>#360 (AD-306): o que alguém deve pela comida do aperto: o fiado na caderneta da venda (<c>Tab</c>; <c>Store</c>, o local) ou o empréstimo de um parente ou de quem tem laço
 /// (<c>Lender</c>, a pessoa). <c>Owed</c>: o que falta pagar; <c>Lent</c>: o total que já entrou na conta; <c>SinceMs</c>: quando a conta abriu (a carência conta daí); <c>Late</c>: a
 /// carência já passou e quem emprestou já perdeu a confiança (uma vez). Paga-se quando a renda chega (<see cref="Shortfall.OnIncome"/>).</summary>
@@ -122,6 +134,9 @@ public sealed class HouseFood
     /// <summary>#298: a ida ao mercado em curso (nula: ninguém foi).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public GroceryTrip? Trip { get; set; }
 
+    /// <summary>#430: a ida de alguém da casa à loja buscar a peça do conserto (nula: ninguém foi).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PartTrip? PartTrip { get; set; }
+
     /// <summary>#360: quando alguém da casa pediu ajuda por último (o pedido não se repete antes de <c>ask.everyHours</c>).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long AskedMs { get; set; }
 
@@ -159,6 +174,9 @@ public sealed class FoodLedger
 
     /// <summary>#298: quantas casas têm alguém no mercado agora (a leitura rápida de quem está fora do mapa).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Out { get; set; }
+
+    /// <summary>#430: quantas casas têm alguém na loja buscando a peça do conserto agora (a leitura rápida de quem está fora do mapa).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int PartsOut { get; set; }
 
     /// <summary>#298: a ida ao mercado de <paramref name="npc"/> (da casa <paramref name="household"/>), ou nula.</summary>
     public GroceryTrip? TripOf(long household, long npc) => Out > 0 && Of(household)?.Trip is { Delivery: false } t && t.Npc == npc ? t : null;

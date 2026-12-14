@@ -10,12 +10,16 @@ public sealed record RepairItem(string Object, int Skill, double MinSkill, long 
 /// <summary>#427: a chance de o conserto não dar certo pela habilidade: <c>AtMin</c> com a habilidade no mínimo da peça, caindo em linha até <c>AtMax</c> com 100.</summary>
 public sealed record RepairFail(double AtMin, double AtMax);
 
+/// <summary>#430 (AD-351): onde o morador busca a peça (<c>Repair.shop</c>): a peça de reposição é uma unidade do recurso <c>Resource</c> no estoque da loja que o tem (o preço é o
+/// <c>part</c> da peça), a ida a pé leva <c>WalkMin</c> (sem as portas, a conta da rota) e o balcão <c>StayMin</c>. Sem o bloco, a compra é na hora (o caminho de antes).</summary>
+public sealed record RepairShop(int Resource, int WalkMin, int StayMin);
+
 /// <summary>#427 (AD-332): o bloco <c>Repair</c> do catálogo: quem conserta é uma pessoa. O morador com a habilidade compra só a peça e conserta (no horário <c>Hours</c> [de, até), com folga <c>SlackMin</c>
 /// antes do próximo compromisso); sem ele, o ofício que atende chamados (<c>CareerDef.Calls</c>) vai à casa no horário dele e recebe a mão de obra. <c>Use</c>: o uso de consertar (pose, efeito no
 /// corpo; o lugar é o do primeiro uso da peça), oculto do menu. <c>PracticePerHour</c>: o que a hora de conserto treina da habilidade. Textos: <c>self</c>, <c>pro</c>, <c>failed</c>, <c>called</c>
-/// (<c>{who}</c>, <c>{item}</c>, <c>{coins}</c>, <c>{part}</c>, <c>{labor}</c>).</summary>
+/// (<c>{who}</c>, <c>{item}</c>, <c>{coins}</c>, <c>{part}</c>, <c>{labor}</c>). #430: <c>Shop</c>, a ida à loja da peça antes do conserto.</summary>
 public sealed record RepairRules(ObjectUseDef Use, IReadOnlyList<RepairItem> Items, RepairFail Fail, int FromHour, int ToHour, int SlackMin = 30, double PracticePerHour = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RepairShop? Shop = null)
 {
     /// <summary>Quem sabe consertar o objeto <paramref name="obj"/>, ou nulo (a peça só tem o conserto pelo prazo, o caminho de antes).</summary>
     public RepairItem? Item(string obj)

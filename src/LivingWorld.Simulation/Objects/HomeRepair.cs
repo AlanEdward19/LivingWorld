@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
@@ -18,7 +19,8 @@ namespace LivingWorld.Simulation.Objects;
 /// chama quem é do ofício. Sem morador que saiba, o ofício que atende chamados (<c>CareerDef.Calls</c>, a mesma habilidade) é chamado: no horário do posto, com gente em casa para abrir e dinheiro para
 /// pagar, vai a pé até a casa (o destino do trabalho vira a casa do chamado, a mesma viagem do corpo), conserta e recebe a mão de obra na carteira (a peça vai à loja). O prazo vem da agenda dele e da
 /// casa, não de um número. Sem ninguém (o controle sem o ofício), o caminho de antes (o prazo <c>repair.hours</c>, pago à loja). A mesma regra para o jogador e o NPC: o corpo conduzido com o
-/// livre-arbítrio é como o NPC; sem ele, o jogador escolhe "Consertar" na roda da casa.</summary>
+/// livre-arbítrio é como o NPC; sem ele, o jogador escolhe "Consertar" na roda da casa. #430 (AD-351): com <c>Repair.shop</c> o morador não compra a peça de casa: vai a pé à loja que tem a peça de
+/// reposição no estoque (o caminho das compras, <see cref="ShopTrip"/>), compra no balcão e, de volta, conserta. A loja fechada na chegada ou sem a peça: o conserto espera.</summary>
 public static class HomeRepair
 {
     /// <summary>O evento do ofício a caminho do chamado (no <see cref="CareerSystem"/>): <c>rp|npc|ms</c>.</summary>
@@ -105,6 +107,13 @@ public static class HomeRepair
         if (RulesOf(world) is not { } rules || world.Food?.Houses is not { Count: > 0 } houses) return;
         foreach (var house in houses.ToList())
         {
+            if (house.PartTrip is { } stale && nowMs > stale.BackMs) // #430: a volta que não chegou (quem foi morreu ou mudou de casa no caminho): a ida acaba, a casa volta a poder buscar a peça
+            {
+                house.PartTrip = null;
+                world.FoodLedger().PartsOut--;
+                world.FoodChanged();
+            }
+
             if (house.Broken is not { Count: > 0 } broken || world.FindHousehold(new HouseholdId(house.Household)) is not { Dwelling: not null } household) continue;
             foreach (var b in broken.ToList())
             {
@@ -122,7 +131,7 @@ public static class HomeRepair
     private static bool Valid(WorldState world, Household household, BrokenStorage b, RepairItem item, long by)
     {
         if (world.FindNpc(new NpcId(by)) is not { IsAlive: true } npc || SkillOf(npc, item) < item.MinSkill) return false;
-        if (!b.Pro) return household.Members.Contains(npc.Id);
+        if (!b.Pro) return household.Members.Contains(npc.Id) && (!NeedsTrip(world, b, item) || Carries(world)); // #430: sem loja que venda a peça, o morador não tem como consertar
         return Calls(world, npc, item) && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc));
     }
 
@@ -133,7 +142,7 @@ public static class HomeRepair
     private static void Assign(WorldState world, RepairRules rules, Household household, BrokenStorage b, RepairItem item, long nowMs)
     {
         Npc? best = null;
-        if (!b.SelfFailed)
+        if (!b.SelfFailed && (!NeedsTrip(world, b, item) || Carries(world))) // #430: sem loja que venda a peça na cidade, quem sabe não tem com que consertar (o ofício traz a dele)
             foreach (var m in household.Members)
                 if (world.FindNpc(m) is { IsAlive: true } n && Adult(world, n) && (n.ControllerId is null || CriticalNeeds.FreeWill(world, n)) && SkillOf(n, item) >= item.MinSkill
                     && (best is null || SkillOf(n, item) > SkillOf(best, item) || SkillOf(n, item) == SkillOf(best, item) && n.Id.Value < best.Id.Value)) best = n;
@@ -163,11 +172,105 @@ public static class HomeRepair
     private static void TryStart(WorldState world, TickContext ctx, RepairRules rules, Household household, HouseFood house, BrokenStorage b, RepairItem item, Npc npc, long nowMs)
     {
         if (npc.BodyTask is { Action: ObjectUsage.Action, Use: { } use } && use == rules.Use.Id) return; // já está consertando
+        if (house.PartTrip is not null) return; // #430: alguém da casa está na loja buscando a peça
         if (npc.ControllerId is not null && !CriticalNeeds.FreeBody(world, npc)) return; // o jogador conduz: ele escolhe "Consertar" na roda
         int hour = (int)(nowMs % ((long)world.Calendar.HoursPerDay * WorldMillis.PerHour) / WorldMillis.PerHour);
         if (hour < rules.FromHour || hour >= rules.ToHour || !Free(world, npc, household, nowMs)) return;
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave <= nowMs + (item.WorkMin + rules.SlackMin) * MinuteMs) return;
-        Begin(world, ctx, rules, household, house, b, item, npc, nowMs);
+        if (NeedsTrip(world, b, item)) Fetch(world, ctx, rules, household, house, b, item, npc, nowMs, ordered: false); // #430: primeiro a ida à loja da peça; o conserto, na volta
+        else Begin(world, ctx, rules, household, house, b, item, npc, nowMs);
+    }
+
+    // ------------------------------------------------------------------------------------------------ #430: a ida à loja da peça
+
+    /// <summary>A peça ainda precisa ser buscada na loja: com <c>Repair.shop</c>, o morador (não o ofício, que traz a dele) sem a peça comprada e com peça a pagar.</summary>
+    private static bool NeedsTrip(WorldState world, BrokenStorage b, RepairItem item) => RulesOf(world)?.Shop is not null && !b.Pro && b.PartCoins == 0 && Math.Min(item.Part, b.Cost) > 0;
+
+    /// <summary>Alguma loja em funcionamento trabalha com a peça de reposição, mesmo sem ela no estoque agora (o fornecedor repõe): sem nenhuma, o morador não tem onde buscar a peça.</summary>
+    private static bool Carries(WorldState world)
+    {
+        if (RulesOf(world)?.Shop is not { } shop) return false;
+        var resource = new ResourceType(shop.Resource);
+        foreach (var w in world.Workplaces)
+            if (!w.Closed && w.Stock.ContainsKey(resource)) return true;
+        return false;
+    }
+
+    /// <summary>A loja com a peça de reposição no estoque (a de menor id), ou nula: falta a peça.</summary>
+    private static Workplace? PartStore(WorldState world, RepairShop shop)
+    {
+        var resource = new ResourceType(shop.Resource);
+        Workplace? best = null;
+        foreach (var w in world.Workplaces)
+            if (!w.Closed && w.Stock.GetValueOrDefault(resource) >= 1 && (best is null || w.Id.Value < best.Id.Value)) best = w;
+        return best;
+    }
+
+    /// <summary>A ida de <paramref name="npc"/> à loja da peça, ou nula (também para o HUD do corpo ausente).</summary>
+    public static PartTrip? TripOf(WorldState world, Npc npc) =>
+        world.Food is { PartsOut: > 0 } food && npc.Household is { } h && food.Of(h.Value)?.PartTrip is { } trip && trip.Npc == npc.Id.Value ? trip : null;
+
+    /// <summary>A pessoa está na loja buscando a peça do conserto (fora do mapa).</summary>
+    public static bool IsAway(WorldState world, Npc npc) => TripOf(world, npc) is not null;
+
+    /// <summary>Sai para a loja que tem a peça (as guardas comuns da ida a pé: a loja aberta na chegada, a volta com tempo para o conserto antes do próximo compromisso, a refeição da casa primeiro), se a
+    /// casa tem com que pagar a peça. <paramref name="ordered"/>: a ordem do jogador. Devolve o motivo de não ter saído, ou nulo.</summary>
+    private static string? Fetch(WorldState world, TickContext ctx, RepairRules rules, Household household, HouseFood house, BrokenStorage b, RepairItem item, Npc npc, long nowMs, bool ordered)
+    {
+        if (rules.Shop is not { } shop) return "sem loja da peça";
+        if (PartStore(world, shop) is not { } store) return "a loja não tem a peça";
+        if (Wallets(world, household) < Math.Min(item.Part, b.Cost)) return "sem dinheiro para a peça";
+        if (ShopTrip.Plan(world, npc, store, shop.WalkMin, shop.StayMin, rules.SlackMin + item.WorkMin, nowMs, ordered) is not { } plan)
+            return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, store.LocationType.Id, nowMs + ShopTrip.WalkMs(world, npc, store, shop.WalkMin))
+                ? "a loja está fechada na chegada" : "não dá tempo antes do próximo compromisso";
+        house.PartTrip = new PartTrip { Npc = npc.Id.Value, Object = b.Object, Store = store.Id.Value, AtMs = plan.AtMs, BackMs = plan.BackMs };
+        world.FoodLedger().PartsOut++;
+        world.FoodChanged();
+        Wardrobe.Outing(world, npc, nowMs, store.Location); // a roupa de sair (no frio, o agasalho), como para o mercado
+        ShopTrip.Leave(world, ctx, npc, plan, "ra", "rb", nowMs, store.Location);
+        return null;
+    }
+
+    /// <summary>Os eventos da ida: na chegada (<c>ra</c>) a compra da peça no balcão; na volta (<c>rb</c>) entra em casa e começa o conserto com a peça na mão. Evento que já não é o da ida dela sai sem efeito.</summary>
+    public static void TripEvent(WorldState world, TickContext ctx, Npc npc, long atMs, string stage)
+    {
+        if (npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { PartTrip: { } trip } house || trip.Npc != npc.Id.Value || world.FindHousehold(hid) is not { } household) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (stage == "ra" && trip.AtMs == atMs && !trip.Done)
+        {
+            trip.Done = true;
+            if (npc.IsAlive) Counter(world, npc, household, house, trip, nowMs);
+            world.FoodChanged();
+            return;
+        }
+
+        if (stage != "rb" || trip.BackMs != atMs) return;
+        house.PartTrip = null;
+        world.FoodLedger().PartsOut--;
+        world.FoodChanged();
+        ShopTrip.Return(world, ctx, npc);
+        if (!npc.IsAlive || RulesOf(world) is not { } rules || house.Broken?.FirstOrDefault(x => x.Object == trip.Object && x.By == npc.Id.Value && !x.Pro && x.PartCoins > 0) is not { } b
+            || rules.Item(b.Object) is not { } item) return; // sem a peça (a loja sem ela, a casa sem dinheiro): o conserto espera
+        bool ownChoice = npc.ControllerId is null || CriticalNeeds.FreeBody(world, npc);
+        if (ownChoice && ObjectUsage.HasCriticalNeed(world, npc, nowMs)) return; // o crítico primeiro; a hora seguinte retoma o conserto com a peça já em casa
+        Begin(world, ctx, rules, household, house, b, item, npc, nowMs); // a peça na mão: o conserto (o jogador mandou; o NPC foi para isso)
+    }
+
+    /// <summary>No balcão: a loja aberta com a peça no estoque e a casa com com que pagar; a peça sai do estoque, as moedas vão ao caixa e a peça fica comprada (fora do custo que falta).</summary>
+    private static void Counter(WorldState world, Npc npc, Household household, HouseFood house, PartTrip trip, long nowMs)
+    {
+        if (RulesOf(world) is not { Shop: { } shop } rules || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { Closed: false } store) return;
+        WorkTalk.AtCounter(world, npc, store, nowMs); // #357: o freguês e quem atende trocam umas palavras no balcão
+        var b = house.Broken?.FirstOrDefault(x => x.Object == trip.Object && !x.Pro && x.PartCoins == 0);
+        var resource = new ResourceType(shop.Resource);
+        if (b is null || rules.Item(b.Object) is not { } item || store.Stock.GetValueOrDefault(resource) < 1) return;
+        long part = Math.Min(item.Part, b.Cost);
+        if (part <= 0 || Wallets(world, household) < part || !store.Withdraw(resource, 1).IsSuccess) return;
+        long paid = Charge(world, household, part);
+        store.CreditTreasury(new Money(paid));
+        world.RecordTrade(store.Id, resource, nowMs / ((long)world.Calendar.HoursPerDay * WorldMillis.PerHour), 1, paid);
+        b.PartCoins = paid;
+        b.Cost = Math.Max(0, b.Cost - paid); // a peça comprada sai do que a casa ainda deve pelo conserto
     }
 
     /// <summary>O corpo está livre em casa para começar: vivo, dentro dela, acordado, sem ir a lugar nenhum, sem tarefa que não seja por vontade, sem fila e sem necessidade crítica.</summary>
@@ -355,6 +458,20 @@ public static class HomeRepair
         long? before = b.By;
         b.By = npc.Id.Value;
         b.Pro = false;
+        if (NeedsTrip(world, b, item)) // #430: a mesma regra do NPC: primeiro a peça na loja (a hora é do jogador; a loja aberta na chegada e o turno continuam valendo)
+        {
+            string? why = house.PartTrip is not null ? "alguém da casa já foi buscar a peça" : CareerWork.IsAway(world, npc) ? "já está fora de casa"
+                : !CriticalNeeds.AtHomeNow(world, npc) ? "precisa estar em casa (a ida sai da porta de casa)" : Fetch(world, ctx, rules, household, house, b, item, npc, world.CurrentDate.TotalMilliseconds, ordered: true);
+            if (why is not null)
+            {
+                b.By = before;
+                return Result<string>.Fail($"{PlayerCommands.Conflict} interact: não dá para buscar a peça agora: {why}");
+            }
+
+            world.FoodChanged();
+            return Result<string>.Ok($"Foi buscar a peça de {NameOf(world, b.Object)} na loja");
+        }
+
         if (!Begin(world, ctx, rules, household, house, b, item, npc, world.CurrentDate.TotalMilliseconds))
         {
             b.By = before;

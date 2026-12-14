@@ -53,11 +53,15 @@ public static partial class PlayerInteractions
 
         if (verbs.Count > 0) offers.Add(Offer(JobKind, npc.Id.Value, label, verbs, at) with { Uses = uses });
         if (household is null || inside is null || household.Dwelling != inside) return;
-        if (Objects.HomeRepair.Fixable(world, npc) is { Count: > 0 } fixable) // #427: a mesma regra do NPC (a habilidade da peça, a peça comprada na hora); a hora é do jogador
+        if (Objects.HomeRepair.Fixable(world, npc) is { Count: > 0 } fixable) // #427: a mesma regra do NPC (a habilidade da peça, a peça comprada); a hora é do jogador
+        {
+            bool fetch = Objects.HomeRepair.RulesOf(world)?.Shop is not null; // #430: a peça ainda não comprada se busca na loja antes
             offers.Add(Offer(RepairKind, household.Id.Value, "Consertar", fixable.Select(f => $"repair:{f.Piece}").ToList(), at) with
             {
-                Uses = fixable.Select(f => new OfferUse($"repair:{f.Piece}", f.Part > 0 ? $"Consertar {f.Name} (peça: {f.Part})" : $"Consertar {f.Name}", 0, null, false)).ToList(),
+                Uses = fixable.Select(f => new OfferUse($"repair:{f.Piece}", f.Part <= 0 ? $"Consertar {f.Name}" : fetch ? $"Buscar a peça e consertar {f.Name} (peça: {f.Part})" : $"Consertar {f.Name} (peça: {f.Part})", 0, null, false)).ToList(),
             });
+        }
+
         var open = ledger.Bills.Where(b => b.Household == household.Id.Value && b.Open > 0).ToList();
         if (open.Count > 0)
             offers.Add(Offer(BillsKind, household.Id.Value, "Contas", open.Select(b => $"pay:{b.Bill}").ToList(), at) with

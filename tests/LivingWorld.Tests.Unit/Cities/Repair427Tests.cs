@@ -23,17 +23,17 @@ public class Repair427Tests(ITestOutputHelper output)
     private const long DayMs = 24L * Hour;
     private static readonly SkillType Repairs = new(7);
 
-    private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
+    internal static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
 
-    private static Building HomeOf(WorldState world, Npc npc) => world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
+    internal static Building HomeOf(WorldState world, Npc npc) => world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
 
-    private static int PieceOf(WorldState world, Building home, string id) => HomeFurniture.Of(home, world.ObjectCatalog!).ToList().FindIndex(p => p.Spot is not null && p.Id == id);
+    internal static int PieceOf(WorldState world, Building home, string id) => HomeFurniture.Of(home, world.ObjectCatalog!).ToList().FindIndex(p => p.Spot is not null && p.Id == id);
 
-    private static HouseFood HouseOf(WorldState world, Npc npc) => FoodSpoilage.Open(world, world.FindHousehold(npc.Household!.Value)!, world.CurrentDate.TotalMilliseconds)!;
+    internal static HouseFood HouseOf(WorldState world, Npc npc) => FoodSpoilage.Open(world, world.FindHousehold(npc.Household!.Value)!, world.CurrentDate.TotalMilliseconds)!;
 
-    private static long Wallets(Run run) => run.Marina.Wallet.Amount + run.Rafael.Wallet.Amount;
+    internal static long Wallets(Run run) => run.Marina.Wallet.Amount + run.Rafael.Wallet.Amount;
 
-    private static BrokenStorage Break(WorldState world, Npc npc, string id)
+    internal static BrokenStorage Break(WorldState world, Npc npc, string id)
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var wear = FurnitureWear.RulesOf(world)!.Item(id);
@@ -49,17 +49,17 @@ public class Repair427Tests(ITestOutputHelper output)
         return b;
     }
 
-    private static JsonObject Repair(JsonObject root)
+    internal static JsonObject Repair(JsonObject root)
     {
         var repair = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Repair"]!.DeepClone().AsObject();
         root["Repair"] = repair;
         return repair;
     }
 
-    /// <summary>O sandbox às 10h com Marina livre em casa; <paramref name="fail"/> fixa a chance de errar (para o teste não depender do sorteio).</summary>
-    private static Run Home(double fail, bool body = false, Action<JsonObject>? edit = null, ulong seed = 427)
+    /// <summary>O sandbox às 10h (ou <paramref name="startHour"/>) com Marina livre em casa; <paramref name="fail"/> fixa a chance de errar (para o teste não depender do sorteio).</summary>
+    internal static Run Home(double fail, bool body = false, Action<JsonObject>? edit = null, ulong seed = 427, int startHour = 10)
     {
-        var run = Couple(body: body, startHour: 10, seed: seed, root =>
+        var run = Couple(body: body, startHour: startHour, seed: seed, root =>
         {
             Repair(root)["fail"] = new JsonObject { ["atMin"] = fail, ["atMax"] = fail };
             edit?.Invoke(root);
@@ -69,8 +69,17 @@ public class Repair427Tests(ITestOutputHelper output)
         return run;
     }
 
+    /// <summary>#430: o casal já tomou o café e almoçou hoje (os hábitos de comer cumpridos): a ida à loja da peça não espera a refeição da casa (a regra comum das idas, <c>ShopTrip</c>), e o conserto
+    /// começa na hora do teste por construção, não pelo acaso da agenda do almoço.</summary>
+    internal static void Fed(Run run)
+    {
+        long now = run.World.CurrentDate.TotalMilliseconds, day = now / DayMs;
+        foreach (var n in new[] { run.Marina, run.Rafael })
+            foreach (var habit in new[] { "breakfast", "lunch" }) run.World.CareersLedger().MarkHabitDone(n.Id.Value, habit, day, now);
+    }
+
     /// <summary>Anda o relógio até a peça sair da lista de quebradas (ou o limite); devolve quem foi visto consertando dentro da casa.</summary>
-    private static HashSet<string> Until(Run run, BrokenStorage b, Building home, long limitMs)
+    internal static HashSet<string> Until(Run run, BrokenStorage b, Building home, long limitMs)
     {
         var world = run.World;
         var seen = new HashSet<string>();
@@ -108,6 +117,7 @@ public class Repair427Tests(ITestOutputHelper output)
     public void A_resident_who_fails_keeps_the_part_bought_and_the_old_repair_charges_only_the_rest()
     {
         var run = Home(fail: 1);
+        Fed(run); // #430: a ida à loja da peça sai já, sem esperar o almoço
         var world = run.World;
         run.Marina.GainSkill(Repairs, 30, 100);
         var home = HomeOf(world, run.Marina);
@@ -129,6 +139,7 @@ public class Repair427Tests(ITestOutputHelper output)
     public void A_broken_fridge_is_on_the_same_list_and_someone_who_knows_fixes_it()
     {
         var run = Home(fail: 0);
+        Fed(run); // #430: a ida à loja da peça sai já, sem esperar o almoço
         var world = run.World;
         run.Marina.GainSkill(Repairs, 90, 100);
         var b = Break(world, run.Marina, "fridge");
@@ -274,8 +285,9 @@ public class Repair427Tests(ITestOutputHelper output)
     public void In_sixty_days_a_person_who_was_in_the_house_repairs_and_without_anyone_who_knows_the_old_path_repairs()
     {
         var seeds = new ulong[] { 275, 11, 280 };
-        // por construção: Marina sabe consertar e está livre em casa quando o chuveiro quebra; em cada semente quem conserta dentro da casa é um morador (sem depender do sorteio de quebra)
-        var after = seeds.Select(s => Measure(s, null, 3, run =>
+        // por construção: Marina sabe consertar e está livre em casa quando o chuveiro quebra; em cada semente quem conserta dentro da casa é um morador (sem depender do sorteio de quebra nem, #430, do de
+        // errar: a ida à loja da peça muda a hora do conserto e com ela o sorteio da chance de errar, que aqui é zero)
+        var after = seeds.Select(s => Measure(s, root => Repair(root)["fail"] = new JsonObject { ["atMin"] = 0, ["atMax"] = 0 }, 3, run =>
         {
             run.World.Careers!.RemoveJob(run.Marina.Id.Value);
             run.Marina.GainSkill(Repairs, 90, 100);
