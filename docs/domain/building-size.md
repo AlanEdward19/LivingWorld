@@ -37,6 +37,10 @@ pessoa. Vista de dentro (1ª e 3ª pessoa), a vila parecia de brinquedo. Agora o
 - Largura de ombros (biacromial/bideltoide) pela altura e sexo: 0,26 da altura (mulher) e 0,279 (homem), ~0,42–0,49 m no adulto.
   Teste do mundo gerado: a casa comum tem ≥ 6 m de lado e ≥ 10 ombros do adulto mais largo.
 
+## Custo
+- Mapa ~2,3× maior e rua de 3 células: mais rotas distintas e A* mais longo. Atalhos exatos (`Mobility.FartherThan` pelo teto,
+  `MarketIndex` com piso e teto na mesma hora) cortam um terço das rotas; o resto (≈ 1,25× no sensor frio) está na #469.
+
 ## Fontes e confiança
 - Casas camponesas da Inglaterra medieval (vilas abandonadas, como Wharram Percy): longhouses e casas de 4–6 m de vão por 8–15 m de
   comprimento, vão por par de esteios ("bay") de ~3–5 m — média; o vão de 6 m da madeira sem pilar no meio — média.

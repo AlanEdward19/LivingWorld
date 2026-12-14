@@ -133,6 +133,9 @@ public static class Mobility
             double least = Math.Max(0, floor) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
             if (WholeHours(Paced(least, BonusPct(world, npc.City))) > threshold) return true;
         }
+        // #214: nem a rota quando o teto já cabe (o tempo real nunca passa dele): com a vila em metros, o passeio pergunta "é longe de
+        // casa?" de muito mais células, e quase todas ficam a minutos; a resposta é a mesma da conta inteira
+        if (TravelTicksCeiling(world, npc, origin, destination, bodyMultiplier) is { } ceiling && ceiling <= threshold) return false;
         return TravelTicks(world, npc, origin, destination, bodyMultiplier, weather: false) > threshold;
     }
 

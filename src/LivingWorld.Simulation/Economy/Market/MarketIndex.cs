@@ -199,7 +199,10 @@ public sealed class MarketIndex
                 && Math.Max(1, (long)Math.Ceiling(floor)) is var least
                 && (least > bestTicks || (least == bestTicks && market.Id.Value > bestId)))
                 continue;
-            long ticks = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, origin, market.Location);
+            // #214: o piso e o teto do custo na mesma hora inteira (o normal na vila, a minutos do mercado): Ticks = max(1, ⌈custo⌉) fica
+            // entre os dois, então é essa hora, sem buscar a rota
+            long ticks = KnownTicks(world, origin, market.Location)
+                ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, origin, market.Location);
             if (ticks < bestTicks || (ticks == bestTicks && market.Id.Value < bestId))
             {
                 bestTicks = ticks;
@@ -208,5 +211,15 @@ public sealed class MarketIndex
             }
         }
         return best;
+    }
+
+    private static long? KnownTicks(WorldState world, CellCoord origin, CellCoord destination)
+    {
+        if (!world.StreetsOn || origin == destination
+            || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, destination) is not { } floor
+            || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination) is not { } ceiling)
+            return null;
+        long least = Math.Max(1, (long)Math.Ceiling(floor)), most = Math.Max(1, (long)Math.Ceiling(ceiling));
+        return least == most ? least : null;
     }
 }
