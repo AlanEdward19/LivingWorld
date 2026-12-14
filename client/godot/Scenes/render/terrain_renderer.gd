@@ -138,3 +138,24 @@ func corner_color(corner: Vector2i) -> Color:
 ## A cor que o chão mostra no canto (estação de agora aplicada; testável).
 func shown_color(corner: Vector2i) -> Color:
 	return Surface.shown(corner_color(corner), tint)
+
+
+const CUT_SHARE := 0.35 ## #448: o raio do chão em foco que nenhuma copa tapa, pela altura da vista isométrica (o povoado de 3×3 cabe inteiro)
+var _cut_signature := ""
+
+
+## #448: recorta da vista as árvores que tapariam o chão em volta de `center` (o alvo da câmera isométrica na cidade); `center` INF devolve
+## todas. Só refaz quando o foco muda de célula, o giro muda de grau ou o zoom muda meia unidade: parado, custo zero por quadro.
+func cut_view(center: Vector3, zoom_size: float, yaw: float, pitch: float) -> void:
+	if scenery == null or not is_instance_valid(scenery):
+		return
+	var on := center.is_finite() and pitch < 0.0
+	var signature := "%d|%d|%d|%d|%d|%d" % [scenery.get_instance_id(), int(on), floori(center.x) if on else 0, floori(center.z) if on else 0,
+		roundi(rad_to_deg(yaw)) if on else 0, roundi(zoom_size * 2.0) if on else 0]
+	if signature == _cut_signature:
+		return
+	_cut_signature = signature
+	if not on:
+		scenery.cut_view(Vector2.ZERO, 0.0, Vector2.ZERO, 0.0)
+		return
+	scenery.cut_view(Vector2(center.x, center.z), zoom_size * CUT_SHARE, Vector2(sin(yaw), cos(yaw)), tan(-pitch))

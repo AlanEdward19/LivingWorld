@@ -27,6 +27,15 @@ var _crown_factor: PackedFloat32Array = PackedFloat32Array() ## #243: quanto da 
 var _stage_of: Dictionary = {} ## índice -> "cut" | "stump" aplicados agora
 var clear_zones: Array = [] ## #258: onde o motor diz que não há árvore (quintal limpo, rua e calçada): [{x, y, w, h}]
 var _hidden: Dictionary = {} ## índice da árvore -> true: a árvore que a regra do cliente poria mas o motor não aceita (em zona limpa)
+var _cut: Dictionary = {} ## #448: índice -> true: a árvore recortada da vista (só desenho; o motor não sabe dela)
+var _foot: PackedVector2Array = PackedVector2Array() ## #448: o pé de cada árvore (x, z), para o recorte da vista
+var _top: PackedFloat32Array = PackedFloat32Array() ## #448: a altura da ponta da copa de cada árvore (unidades)
+var _base: PackedFloat32Array = PackedFloat32Array() ## #448: a altura onde a copa começa (o tronco fino abaixo não tapa nada)
+var _spread: PackedFloat32Array = PackedFloat32Array() ## #448: o raio da copa de cada árvore (unidades)
+var _chunks: Dictionary = {} ## #448: pedaço de CHUNK×CHUNK células -> índices das árvores nele (o recorte só olha os pedaços perto)
+var _tallest := 0.0
+const CHUNK := 8
+const CUT_TRUNK_METERS := 1.0 ## #448: a árvore recortada fica com um metro de tronco (como a parede recortada da casa): o lugar dela segue à vista
 var trees_state: Array = [] ## #243: o que o motor diz das árvores tocadas ({x, y, left, capacity, stage}), reaplicado quando o terreno se refaz
 
 
@@ -102,6 +111,8 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 	_tree_index = {}
 	_stage_of = {}
 	_hidden = {}
+	_cut = {}
+	_chunks = {}
 	var rocks: Array = []
 	for cell in terrain:
 		if rivers.has(cell):
@@ -117,6 +128,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 		var jitter := Vector3((cell_hash(cell, 1) - 0.5) * TREE_JITTER, 0, (cell_hash(cell, 2) - 0.5) * TREE_JITTER)
 		if roll < TREE_CHANCE:
 			_tree_index[cell] = trunks.size()
+			_chunks.get_or_add(Vector2i(floori(cell.x / float(CHUNK)), floori(cell.y / float(CHUNK))), []).append(trunks.size())
 			var color := Color.from_hsv(0.28 + cell_hash(cell, 4) * 0.06, 0.55, 0.45 + cell_hash(cell, 5) * 0.2)
 			var made := tree_transforms(cell, Grid.to_world(cell) + jitter)
 			trunks.append(made[0])
@@ -127,6 +139,18 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 	_crown_factor = PackedFloat32Array()
 	_crown_factor.resize(trunks.size())
 	_crown_factor.fill(1.0)
+	_foot = PackedVector2Array()
+	_top = PackedFloat32Array()
+	_base = PackedFloat32Array()
+	_spread = PackedFloat32Array()
+	_tallest = 0.0
+	for c in crowns:
+		var xf: Transform3D = c[0]
+		_foot.append(Vector2(xf.origin.x, xf.origin.z))
+		_top.append(xf.origin.y + CROWN_HEIGHT * 0.5 * xf.basis.y.length())
+		_base.append(maxf(xf.origin.y - CROWN_HEIGHT * 0.5 * xf.basis.y.length(), 0.0))
+		_spread.append(CROWN_RADIUS * xf.basis.x.length())
+		_tallest = maxf(_tallest, _top[_top.size() - 1])
 	_multi("Trunks", _cylinder(TRUNK_RADIUS, TRUNK_HEIGHT), Palette.TRUNK, trunks.map(func(t): return t), [], TRUNK_LIFT)
 	_crown_colors = crowns.map(func(c): return c[1])
 	_crown_transforms = crowns.map(func(c): return c[0])
@@ -154,7 +178,7 @@ func apply_season(climate: Dictionary) -> void:
 ## A copa `i` pelo tamanho da folhagem do motor e pelo que resta da árvore cortada (#243).
 func _place_crown(multi: MultiMesh, i: int) -> void:
 	var full: Transform3D = _crown_transforms[i]
-	var factor := _crown_factor[i] if i < _crown_factor.size() else 1.0
+	var factor := 0.0 if _cut.has(i) else (_crown_factor[i] if i < _crown_factor.size() else 1.0) # #448: a recortada da vista fica sem copa
 	multi.set_instance_transform(i, Transform3D(full.basis.scaled(Vector3.ONE * maxf(crown_scale * factor, 0.0001)), full.origin))
 
 
@@ -242,11 +266,62 @@ func _place_trunk(multi: MultiMesh, i: int, stump: bool) -> void:
 	var xf: Transform3D = _trunk_raw[i]
 	if _hidden.has(i):
 		xf.basis = xf.basis.scaled(Vector3.ONE * 0.0001) # #258: o motor não aceita árvore aqui
-	elif stump:
+	elif stump or _cut.has(i):
 		var tall := TRUNK_HEIGHT * xf.basis.y.y # a altura do tronco agora, em unidades
-		xf.basis = xf.basis.scaled(Vector3(1.0, minf(STUMP_HEIGHT, Grid.units(STUMP_METERS) / maxf(tall, 0.001)), 1.0))
+		var shown := minf(STUMP_HEIGHT, Grid.units(STUMP_METERS) / maxf(tall, 0.001)) if stump \
+			else minf(1.0, Grid.units(CUT_TRUNK_METERS) / maxf(tall, 0.001)) # #448: recortada da vista: um metro de tronco
+		xf.basis = xf.basis.scaled(Vector3(1.0, shown, 1.0))
 	xf.origin.y += TRUNK_LIFT * xf.basis.y.y
 	multi.set_instance_transform(i, xf)
+
+
+## #448: o recorte da vista isométrica. Do alto e de lado, a árvore de 20 m tapa o chão até H/tg(elevação) atrás dela (no povoado de
+## 3×3 numa floresta, a vista inteira virava copa). A árvore cuja sombra de vista (o segmento de onde a base e a ponta da copa caem no
+## chão, com a largura da copa; o tronco fino não tapa nada) cobre o disco `radius` em volta de `center` (x, z) perde a copa e fica com um metro de tronco, como a parede recortada
+## da casa. `toward`: a direção (x, z) do foco para a câmera; `rise`: tg(elevação). `radius` <= 0 devolve todas. Só desenho: o motor não
+## sabe do recorte. Só as instâncias que mudaram são tocadas; só os pedaços perto do foco são olhados.
+func cut_view(center: Vector2, radius: float, toward: Vector2, rise: float) -> void:
+	var want: Dictionary = {}
+	if radius > 0.0 and rise > 0.0 and not _foot.is_empty():
+		var reach := _tallest / rise + CROWN_RADIUS * 4.0 + radius
+		var lo := Vector2i(floori((center.x - reach) / (CHUNK * Grid.CELL)), floori((center.y - reach) / (CHUNK * Grid.CELL)))
+		var hi := Vector2i(floori((center.x + reach) / (CHUNK * Grid.CELL)), floori((center.y + reach) / (CHUNK * Grid.CELL)))
+		for cx in range(lo.x, hi.x + 1):
+			for cy in range(lo.y, hi.y + 1):
+				for i in _chunks.get(Vector2i(cx, cy), []):
+					if _hidden.has(i):
+						continue
+					var foot: Vector2 = _foot[i]
+					var low := foot - toward * (_base[i] / rise) # onde a base e a ponta da copa caem no chão, visto da câmera
+					var high := foot - toward * (_top[i] / rise)
+					if Geometry2D.get_closest_point_to_segment(center, low, high).distance_to(center) <= radius + _spread[i]:
+						want[i] = true
+	var crowns := get_node_or_null("Crowns") as MultiMeshInstance3D
+	var trunks := get_node_or_null("Trunks") as MultiMeshInstance3D
+	var changed: Array = []
+	for i in _cut.keys():
+		if not want.has(i):
+			_cut.erase(i)
+			changed.append(i)
+	for i in want:
+		if not _cut.has(i):
+			_cut[i] = true
+			changed.append(i)
+	for i in changed:
+		if crowns != null:
+			_place_crown(crowns.multimesh, i)
+		if trunks != null:
+			_place_trunk(trunks.multimesh, i, String(_stage_of.get(i, "")) == "stump")
+
+
+## Quantas árvores estão recortadas da vista agora (testável).
+func cut_count() -> int:
+	return _cut.size()
+
+
+## A árvore da célula está recortada da vista (testável).
+func is_cut(cell: Vector2i) -> bool:
+	return _tree_index.has(cell) and _cut.has(int(_tree_index[cell]))
 
 
 ## O estágio desenhado da árvore da célula ("whole", "cut", "stump"), ou "" se o cliente não põe árvore ali (testável).
