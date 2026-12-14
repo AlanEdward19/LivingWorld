@@ -89,7 +89,7 @@ public sealed partial class BehaviorDecisionSystem
         if (!world.EconomyRules.Enabled)
         {
             // Sem economia não há emprego a trocar: só o ofício acompanha o que vale mais.
-            if (npc.Profession != profession) npc.SwitchProfession(profession);
+            npc.ChangeTrade(profession, now); // #449: guarda o ofício que deixou e quando
             return;
         }
 
@@ -108,7 +108,7 @@ public sealed partial class BehaviorDecisionSystem
 
         to.Hire(npc.Id);
         npc.Hire(to.Id);
-        if (npc.Profession != profession) npc.SwitchProfession(profession);
+        npc.ChangeTrade(profession, now); // #449 (AD-348): guarda o ofício que deixou e quando
         npc.MarkJobChange(now);
         ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{to.Id.Value}", sourceSystem: "LaborAllocation");
     }

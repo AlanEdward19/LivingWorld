@@ -320,4 +320,54 @@ public class LaborAllocationTests
 
         Assert.Equal((long?)777, restored.Npcs.Single().LastJobChangeTick);
     }
+
+    // #449 (AD-348): a troca de ofício guarda o ofício que a pessoa deixou e quando, para a ficha dizer "ex-artesão, lavrador desde ..."
+    [Fact]
+    public void A_trade_switch_keeps_the_previous_trade_and_when_it_changed()
+    {
+        var (world, a, _) = Build(priceA: 10, priceB: 13);
+        var npc = AddAdult(world, a, profession: 1);
+        AlignToReviewHour(world, npc);
+        Assert.Null(npc.PreviousProfession);
+
+        Evaluate(world);
+
+        Assert.Equal(new ProfessionType(2), npc.Profession);
+        Assert.Equal(new ProfessionType(1), npc.PreviousProfession);
+        Assert.Equal((long?)world.CurrentDate.TotalHours, npc.ProfessionSinceTick);
+    }
+
+    [Fact]
+    public void Keeping_the_trade_records_no_previous_trade()
+    {
+        var (world, a, _) = Build(priceA: 5, priceB: 5);
+        var npc = AddAdult(world, a, profession: 1);
+        AlignToReviewHour(world, npc);
+
+        Evaluate(world);
+
+        Assert.Null(npc.PreviousProfession);
+        Assert.Null(npc.ProfessionSinceTick);
+    }
+
+    [Fact]
+    public void Previous_trade_survives_a_snapshot_and_an_old_snapshot_loads_it_empty()
+    {
+        var (world, a, _) = Build(priceA: 5, priceB: 5);
+        var npc = AddAdult(world, a, profession: 1);
+        npc.ChangeTrade(new ProfessionType(2), 777);
+
+        var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).Npcs.Single();
+        Assert.Equal(new ProfessionType(1), restored.PreviousProfession);
+        Assert.Equal((long?)777, restored.ProfessionSinceTick);
+
+        // save de antes da #449: sem os dois campos, a pessoa abre sem troca guardada
+        var json = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        var saved = json["Npcs"]!.AsArray()[0]!.AsObject();
+        Assert.True(saved.Remove("PreviousProfession") && saved.Remove("ProfessionSinceTick"));
+        var old = WorldSnapshot.Deserialize(json.ToJsonString()).Npcs.Single();
+        Assert.Null(old.PreviousProfession);
+        Assert.Null(old.ProfessionSinceTick);
+        Assert.Equal(new ProfessionType(2), old.Profession);
+    }
 }

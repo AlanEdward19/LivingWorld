@@ -166,5 +166,13 @@
   "spouse?": {
     "value": "number"
   },
-  "thirst": "number"
+  "thirst": "number",
+  "tradeHistory?": {
+    "day": "number",
+    "month": "number",
+    "previousProfessionId": "number",
+    "sinceTick": "number",
+    "summary?": "string",
+    "year": "number"
+  }
 }

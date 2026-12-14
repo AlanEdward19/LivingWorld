@@ -104,7 +104,8 @@ public static class NpcInspectionQuery
             Illness: IllnessOf(world, npc, nowMs),
             Outfit: LivingWorld.Simulation.Objects.Wardrobe.View(world, npc, nowMs),
             Clothesline: LivingWorld.Simulation.Objects.Wardrobe.Clothesline(world, npc, nowMs),
-            Pack: NpcPackView.Of(world, npc));
+            Pack: NpcPackView.Of(world, npc),
+            TradeHistory: NpcTradeHistoryDto.Of(world, npc));
     }
 
     /// <summary>#321: a doença na ficha, do sintoma até a cura (na incubação a pessoa ainda não sabe); nula sem doença ou sem o perfil no dado.</summary>

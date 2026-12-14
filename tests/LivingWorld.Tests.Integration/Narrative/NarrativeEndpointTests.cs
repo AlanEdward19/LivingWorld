@@ -87,6 +87,39 @@ public class NarrativeEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Contains(fact.Id.Value, body!.Claims.SelectMany(c => c.EventIds));
     }
 
+    // #449 (AD-348): a biografia e a ficha dizem a mesma linha da troca de ofício guardada pelo motor
+    [Fact]
+    public async Task Biography_and_sheet_say_the_previous_trade_and_since_when()
+    {
+        var world = CurrentWorld();
+        var npc = world.Npcs.Last(n => n.IsAlive && n.Profession != Domain.Population.ProfessionType.None);
+        int before = npc.Profession.Id;
+        var cal = world.CurrentDate.Calendar;
+        npc.ChangeTrade(new Domain.Population.ProfessionType(before == 1 ? 2 : 1), 5 * cal.HoursPerYear + 1 * cal.HoursPerMonth + 2 * cal.HoursPerDay); // ano 5, mês 2, dia 3
+        var client = _factory.CreateClient();
+
+        var biography = await client.GetFromJsonAsync<BiographyResponse>($"/narratives/biographies/{npc.Id.Value}");
+        var sheet = await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>($"/npcs/{npc.Id.Value}");
+
+        Assert.NotNull(biography!.Trade);
+        Assert.StartsWith("ex-", biography.Trade);
+        Assert.EndsWith("desde o dia 3 do mês 2 do ano 5", biography.Trade);
+        Assert.Equal(biography.Trade, (string?)sheet!["tradeHistory"]!["summary"]);
+        Assert.Equal(before, (int)sheet["tradeHistory"]!["previousProfessionId"]!);
+    }
+
+    [Fact]
+    public async Task Biography_of_someone_who_never_changed_trade_has_no_trade_line()
+    {
+        var world = CurrentWorld();
+        var npc = world.Npcs.First(n => n.IsAlive && n.PreviousProfession is null);
+        var client = _factory.CreateClient();
+
+        var json = await client.GetStringAsync($"/narratives/biographies/{npc.Id.Value}");
+
+        Assert.DoesNotContain("\"trade\"", json);
+    }
+
     [Fact]
     public async Task Biographies_endpoint_returns_404_for_an_npc_that_does_not_exist()
     {

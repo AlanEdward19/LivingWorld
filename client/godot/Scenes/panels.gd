@@ -369,8 +369,12 @@ class NpcDetailPanel extends PanelContainer:
 	func _describe(npc: Dictionary) -> String:
 		var lines: Array[String] = []
 		var profession = npc.get("profession")
+		# #449 (AD-348): quem trocou de ofício lê "ex-artesã, lavradora desde ..." (o motor guarda o ofício de antes; o texto, no
+		# gênero da pessoa, vem pronto da API): é o que explica "Artesanato 90" no lavrador
+		var trade = npc.get("tradeHistory")
+		var trade_text := String(trade.get("summary", "")) if trade is Dictionary else ""
 		lines.append("%s · %s" % ["Mulher" if int(npc.get("sex", 0)) == 0 else "Homem",
-			profession_name_of.call(int(profession.id)) if profession is Dictionary else "sem ofício"])
+			trade_text if trade_text != "" else (profession_name_of.call(int(profession.id)) if profession is Dictionary else "sem ofício")])
 		var skills: Dictionary = npc.get("skills", {}).get("values", {})
 		if not skills.is_empty():
 			var parts: Array[String] = []

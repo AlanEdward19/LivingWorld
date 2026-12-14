@@ -8,5 +8,6 @@
     }
   ],
   "npcId": "number",
-  "prose": "string"
+  "prose": "string",
+  "trade?": "string"
 }
