@@ -34,7 +34,9 @@ public class RouteDataTests
         var net = Enumerable.Range(0, state.Walk.Length).Where(i => state.Walk[i]).ToList();
         Assert.True(net.Count > 20);
         int compared = 0, backwards = 0;
-        for (int k = 0; k < 200; k++)
+        // #214: no mapa em metros o chão gasto do primeiro mês tem mais pedaços soltos (143 de 200 pares sem trecho), então se sorteiam
+        // até 800 pares para comparar ao menos os mesmos 100
+        for (int k = 0; k < 800; k++)
         {
             int e = net[(k * 7919) % net.Count], x = net[(k * 104729 + 13) % net.Count];
             var hubs = state.Hubs.Where(h => state.NetId[h] >= 0).OrderBy(h => h).ToList();
@@ -161,16 +163,24 @@ public class RouteDataTests
         var world = ScenarioRunner.Create(3, initialPopulation: 300).World;
         var state = StreetRoutes.StateOf(world);
         // um caminho que atravessa uma célula de prédio colado (Kind 2) entre duas células livres
-        int glued = Array.FindIndex(state.Kind, k => k == 2);
-        if (glued < 0) return; // vila sem parede-meia: nada a marcar
-        var cell = new CellCoord(glued % state.W, glued / state.W);
-        var path = new List<CellCoord>();
-        for (int x = Math.Max(0, cell.X - 3); x <= Math.Min(state.W - 1, cell.X + 3); x++) path.Add(new CellCoord(x, cell.Y));
-        var free = path.Where(c => state.Owner[c.Y * state.W + c.X] == 0).ToList();
-        if (free.Count < 2) return;
-        var trip = new List<CellCoord> { free[0] };
-        trip.AddRange(path.Where(c => c.X > free[0].X && c.X < free[^1].X));
-        trip.Add(free[^1]);
+        // #214: o prédio em metros tem até 16 células de lado: a célula livre mais perto de cada lado da colada, na mesma linha
+        bool Free(int x, int y) => state.Owner[y * state.W + x] == 0;
+        int? Side(int from, int y, int step)
+        {
+            for (int x = from + step, n = 0; x >= 0 && x < state.W && n < LivingWorld.Domain.Cities.Buildings.BuildingShape.MaxSide; x += step, n++)
+                if (Free(x, y)) return x;
+            return null;
+        }
+        CellCoord cell = default;
+        int left = -1, right = -1;
+        for (int i = 0; i < state.Kind.Length && left < 0; i++)
+        {
+            if (state.Kind[i] != 2) continue;
+            var c = new CellCoord(i % state.W, i / state.W);
+            if (Side(c.X, c.Y, -1) is { } l && Side(c.X, c.Y, 1) is { } r) (cell, left, right) = (c, l, r);
+        }
+        if (left < 0) return; // vila sem parede-meia entre ruas: nada a marcar
+        var trip = Enumerable.Range(left, right - left + 1).Select(x => new CellCoord(x, cell.Y)).ToList();
 
         var over = StreetRoutes.OverIndicesOf(world, trip);
 

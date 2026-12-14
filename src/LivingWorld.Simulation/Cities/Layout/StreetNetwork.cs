@@ -150,12 +150,14 @@ internal sealed class StreetNetwork
                     });
                 }
             }
+            int lanes = _cells.Count; // daqui em diante, as vielas de segunda ordem (ficam estreitas)
             foreach (var (index, d) in secondOrder)
             {
                 var perpendicular = new CellCoord(d.Y, d.X);
                 foreach (var side in new[] { perpendicular, new CellCoord(-perpendicular.X, -perpendicular.Y) })
                     Grow(_cells[index], index, side, rules.MaxStreetCells, main: false, onStep: null);
             }
+            Widen(lanes, Math.Max(1, rules.StreetWidthCells));
 
             var order = Enumerable.Range(0, _cells.Count).OrderBy(i => _depth[i]).ThenBy(i => i).ToArray();
             var newIndex = new int[order.Length];
@@ -166,6 +168,36 @@ internal sealed class StreetNetwork
                 order.Select(i => _parent[i] < 0 ? -1 : newIndex[_parent[i]]).ToArray(),
                 order.Select(i => _main[i]).ToArray(), center, r, rules.MaxStreetCells, map.Width, map.Height);
         }
+
+        /// <summary>#214 (AD-343): a rua principal e as travessas (as <paramref name="count"/> primeiras células, fora o largo) ganham a
+        /// largura de <paramref name="width"/> células, de cada lado do eixo por onde cresceram (a célula de lado é terra livre); as
+        /// vielas de segunda ordem ficam com uma. A célula de lado é filha da do eixo (mesma rua, um passo mais funda).</summary>
+        private void Widen(int count, int width)
+        {
+            if (width <= 1) return;
+            int left = (width - 1) / 2, right = width - 1 - left;
+            for (int i = 0; i < count; i++)
+            {
+                int parent = _parent[i];
+                if (parent < 0 || InSquareOf(_cells[i])) continue;
+                var d = new CellCoord(Math.Sign(_cells[i].X - _cells[parent].X), Math.Sign(_cells[i].Y - _cells[parent].Y));
+                if (d.X != 0 && d.Y != 0) continue;
+                var across = new CellCoord(-d.Y, d.X);
+                for (int k = 1; k <= Math.Max(left, right); k++)
+                {
+                    if (k <= left) Flank(new CellCoord(_cells[i].X + across.X * k, _cells[i].Y + across.Y * k), i);
+                    if (k <= right) Flank(new CellCoord(_cells[i].X - across.X * k, _cells[i].Y - across.Y * k), i);
+                }
+            }
+        }
+
+        private void Flank(CellCoord cell, int of)
+        {
+            if (Land(cell) && !_index.ContainsKey(cell)) Add(cell, of, _main[of]);
+        }
+
+        private bool InSquareOf(CellCoord cell) =>
+            Math.Max(Math.Abs(cell.X - center.X), Math.Abs(cell.Y - center.Y)) <= Math.Max(0, rules.SquareRadiusCells);
 
         /// <summary>-1, 0 ou +1 célula na posição da travessa: a vila não sai em grade.</summary>
         private int Jitter(int lane, CellCoord direction)

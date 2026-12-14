@@ -30,18 +30,13 @@ public class CityProjectorTests
         return (world, city, resident);
     }
 
-    /// <summary>Cidade vazia sobre terra seca com um único prédio sem posição autorada. O posicionamento recusa
-    /// água e exige folga entre prédios, então os testes de "o prédio derivado aparece" precisam de uma cidade
-    /// onde sobre espaço dentro dos bounds (os 3x3 mínimos), não do mundo semeado, cujos bounds já estão cheios.</summary>
+    /// <summary>Um prédio sem posição autorada numa cidade com lote livre para ele dentro do limite. #214: antes era uma cidade vazia
+    /// num canto seco do mundo semeado (bounds mínimos de 3x3); com a casa e a rua em metros o lote derivado dela cai na folga, fora do
+    /// limite que o grid desenha. A vila semeada de 40 tem lote dentro do próprio limite (o prédio entra pelo mesmo caminho).</summary>
     private static (WorldState World, City City, Building Building) MakeDryCityWithOneUnauthoredBuilding()
     {
-        var world = ScenarioRunner.Create(seed: 11, initialPopulation: 80).World;
-        var center = Enumerable.Range(2, world.Map.Width - 4)
-            .SelectMany(x => Enumerable.Range(2, world.Map.Height - 4).Select(y => new CellCoord(x, y)))
-            .First(c => !world.Map.Cells.Any(cell => cell.HasWater && Math.Abs(cell.Coord.X - c.X) <= 2 && Math.Abs(cell.Coord.Y - c.Y) <= 2)
-                && !world.Buildings.Any(b => b.Position is { } p && Math.Abs(p.X - c.X) <= 6 && Math.Abs(p.Y - c.Y) <= 6));
-        var city = new City(world.NextCityId(), center, 0, null, AggregatePopulationPool.Empty);
-        world.AddCity(city);
+        var world = ScenarioRunner.Create(seed: 11, initialPopulation: 40).World;
+        var city = world.ActiveCities().First();
         var building = new Building(world.NextBuildingIdAndAdvance(), city.Id, buildingTypeId: -1, completedAtTick: 0);
         world.AddBuilding(building);
         return (world, city, building);
@@ -98,10 +93,13 @@ public class CityProjectorTests
     [Fact]
     public void Build_does_not_render_an_authored_overflow_building_outside_the_city_grid()
     {
+        // #214: no mapa de antes (15 x 15) o prédio a 9 células do centro já saía do mapa, fora de todo limite; no mapa mínimo de agora
+        // (30 x 30) ele vai à borda, com a planta para fora do mapa (a cidade guarda os prédios dela, mas o grid não passa do mapa)
         var (world, city, _) = MakeWorldWithCity();
+        int x = world.Map.Width - 1;
         var authored = new Building(
             world.NextBuildingIdAndAdvance(), city.Id, buildingTypeId: 2, completedAtTick: 0,
-            position: new CellCoord(city.Location.X + 9, city.Location.Y + 9), orientation: 90);
+            position: new CellCoord(x, world.Map.Height - 1), orientation: 90);
         world.AddBuilding(authored);
 
         var markers = CityProjector.Build(world, city.Id).Value!.Buildings;

@@ -23,7 +23,7 @@ public class FoundingSitePickerTests
         .Value!;
 
     private static WorldState MakeWorld(CityRules rules) => new(
-        ScenarioRunner.DefaultCalendar, seed: 23, ScenarioRunner.DefaultMap(23),
+        ScenarioRunner.DefaultCalendar, seed: 23, ScenarioRunner.InitialMap(23, 0), // #214: o menor lugar em metros (30 células); a folga entre cidades é de 8
         ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
         ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
         cityRules: rules);
@@ -153,15 +153,14 @@ public class FoundingSitePickerTests
     {
         var rules = MakeRules();
         var world = MakeWorld(rules);
-        var mother = MakeCity(world, new CellCoord(5, 5));
-        // Quatro cidades nos cantos do mapa 10x10: com AbsorptionRingCells=3 e bounds mínimos
-        // (side 3, população 0), o halo de cada canto cobre um quadrado de 9x9 células ao seu
-        // redor -- as quatro juntas cobrem o mapa inteiro, então nenhuma célula sobra livre.
+        var mother = MakeCity(world, new CellCoord(15, 15));
+        // #214: quatro cidades no mapa 30x30: com a folga de 8 células e bounds mínimos (side 3, população 0), cada uma veda
+        // as células a até 10 de distância (Chebyshev) -- em 7 e 22 elas cobrem o mapa inteiro, então nenhuma célula sobra livre.
         world.AddCity(mother);
-        world.AddCity(MakeCity(world, new CellCoord(0, 0)));
-        world.AddCity(MakeCity(world, new CellCoord(9, 0)));
-        world.AddCity(MakeCity(world, new CellCoord(0, 9)));
-        world.AddCity(MakeCity(world, new CellCoord(9, 9)));
+        world.AddCity(MakeCity(world, new CellCoord(7, 7)));
+        world.AddCity(MakeCity(world, new CellCoord(22, 7)));
+        world.AddCity(MakeCity(world, new CellCoord(7, 22)));
+        world.AddCity(MakeCity(world, new CellCoord(22, 22)));
 
         var site = FoundingSitePicker.Pick(world, mother.Id);
 

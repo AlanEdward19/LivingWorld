@@ -25,9 +25,11 @@ public class LandHaulWorldTests
     private static Household HomeOf(WorldState world, Npc npc) => world.FindHousehold(npc.Household!.Value)!;
 
     /// <summary>Uma célula seca com caminho por terra (sem água na reta) que não é a porta de casa.</summary>
+    // #214: sem água na rota de verdade (a que a compra usa), não só na reta: no mapa em metros a rota pode vadear o que a reta não cruza
     private static CellCoord LandMarket(WorldState world, Household home) =>
         world.Map.Cells.Where(c => !c.HasWater && c.Coord != home.Location).Select(c => c.Coord).OrderBy(c => c.Y).ThenBy(c => c.X)
-            .First(c => WaterCrossing.CellsBetween(world.Map, home.Location, c) == 0);
+            .First(c => WaterCrossing.CellsBetween(world.Map, home.Location, c) == 0
+                && LivingWorld.Simulation.Cities.Streets.StreetRoutes.WaterCells(world, home.Location, c) == 0);
 
     /// <summary>Um carrinho: tabuleiro de madeira com duas peças redondas presas por eixo nas pontas (só para testar o consumidor).</summary>
     private static Design GiveCart(WorldState world, Npc npc)

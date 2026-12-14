@@ -52,8 +52,16 @@ public sealed class MigrationSystem : ISimulationSystem
     // dynamic-city-growth (Edge Case: mapa sem célula livre em lugar nenhum): footprint
     // representativo de "casa" só pra sondar escassez de terra via CityOccupancy.IsLandScarce —
     // não corresponde a nenhum prédio real, é só uma sonda de tamanho plausível.
-    private static readonly IReadOnlyList<CellCoord> LandScarcityProbeShape =
+    private static readonly IReadOnlyList<CellCoord> LegacyProbeShape =
         BuildingFootprintGenerator.Generate(new BuildingId(1), buildingTypeId: 1).Select(c => c.Cell).ToList();
+
+    /// <summary>#214: com o motor dimensionando os prédios, a sonda é a menor casa comum (a de uma família sem moradores conhecidos).</summary>
+    private static IReadOnlyList<CellCoord> ProbeShapeOf(WorldState world)
+    {
+        if (world.CityRules.EffectiveLayout().Sizes is not { } sizes) return LegacyProbeShape;
+        var shape = BuildingSizing.ShapeFor(new BuildingNeed(BuildingUse.Dwelling, 0), BuildingMaterial.WoodWall, 1, 0, sizes);
+        return BuildingFootprintGenerator.Generate(new BuildingId(1), buildingTypeId: 1, 0, shape).Select(c => c.Cell).ToList();
+    }
 
     public void Tick(WorldState world, TickContext ctx)
     {
@@ -63,11 +71,12 @@ public sealed class MigrationSystem : ISimulationSystem
         // ponytail: cache por CityId dentro do Tick (não por household) — households da mesma
         // cidade não repetem o scan de mapa inteiro; cachear entre ticks só se aparecer no profiling.
         var scarcityCache = new Dictionary<CityId, bool>();
+        IReadOnlyList<CellCoord>? probe = null;
         bool IsLandScarce(CityId cityId)
         {
             if (scarcityCache.TryGetValue(cityId, out var cached)) return cached;
             var city = world.FindActiveCity(cityId);
-            bool scarce = city is not null && CityOccupancy.IsLandScarce(world, city, LandScarcityProbeShape);
+            bool scarce = city is not null && CityOccupancy.IsLandScarce(world, city, probe ??= ProbeShapeOf(world));
             scarcityCache[cityId] = scarce;
             return scarce;
         }

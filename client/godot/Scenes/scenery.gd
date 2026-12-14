@@ -1,12 +1,19 @@
 extends Node3D
 ## Cenário decorativo do mundo: árvores e pedras (a água é do `render/water_renderer.gd`, #451). Determinístico por célula (mesma
-## célula, mesma árvore); nada aqui é dado do servidor, só apresentação sobre o terreno servido.
+## célula, mesma árvore). A altura da árvore é do motor (#214: espécie e idade em metros, `scale.trees` de `GET /world/info`).
 
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const TREE_CHANCE := 0.16 ## #241: o motor (PlayerNature.TreeAt) usa o mesmo sorteio e o mesmo cell_hash: a oferta de cortar lenha só existe onde se desenha árvore
 const TREE_JITTER := 0.6 ## deslocamento do tronco na célula (±0,3)
+const TRUNK_RADIUS := 0.07 ## a malha do tronco (unidades); a árvore a escala até os metros do motor (#214)
+const TRUNK_HEIGHT := 0.5
+const CROWN_RADIUS := 0.34 ## a malha da copa (cone)
+const CROWN_HEIGHT := 0.9
+const BROADLEAF_SPREAD := 0.3 ## raio da copa da folhosa pela altura (copa de ~0,6 da altura de largura)
+const CONIFER_SPREAD := 0.18 ## raio da copa da conífera pela altura (cone estreito)
+const STUMP_METERS := 0.5 ## #243/#214: o toco fica a meio metro do chão, qualquer que seja a árvore
 
 var _crown_colors: Array = [] ## cor de verão de cada copa (a estação recolore a partir dela)
 var _crown_transforms: Array = [] ## AD-189: a copa cheia de cada árvore (a folhagem do motor encolhe a partir dela)
@@ -27,6 +34,63 @@ static func cell_hash(cell: Vector2i, salt: int = 0) -> float:
 	var h: int = (cell.x * 73856093) ^ (cell.y * 19349663) ^ (salt * 83492791)
 	h = (h ^ (h >> 13)) * 1274126177
 	return float(abs(h) % 10000) / 10000.0
+
+
+## #214 (AD-343): a espécie da árvore pelo sorteio `pick` (sal 7 da célula), pelos pesos da tabela do motor (`scale.trees.species`, em
+## ordem): a mesma conta de `TreeGrowthRules.SpeciesFor`. Vazio sem tabela (servidor antigo).
+static func tree_species(pick: float) -> Dictionary:
+	var species: Array = Grid.trees.get("species", []) if Grid.trees.get("species") is Array else []
+	if species.is_empty():
+		return {}
+	var total := 0
+	for s in species:
+		total += maxi(0, int(s.get("weight", 0)))
+	var at := pick * total
+	var sum := 0.0
+	for s in species:
+		sum += maxi(0, int(s.get("weight", 0)))
+		if at < sum:
+			return s
+	return species[species.size() - 1]
+
+
+## #214 (AD-343): a altura em metros da árvore da célula pela espécie e pela idade, a mesma conta de `PlayerNature.HeightMeters` (porte = sal 3,
+## o mesmo sorteio da madeira). -1 sem a tabela do motor. Travada por teste de paridade com o motor.
+static func tree_height_meters(cell: Vector2i) -> float:
+	var s := tree_species(cell_hash(cell, 7))
+	if s.is_empty():
+		return -1.0
+	var size := cell_hash(cell, 3)
+	var young := float(Grid.trees.get("youngShare", 0.2))
+	var old := float(Grid.trees.get("oldYears", 150))
+	var adult := float(s.get("adultYears", 1))
+	var lo := float(s.get("adultMinMeters", 1))
+	var hi := float(s.get("adultMaxMeters", lo))
+	var age := adult * size / young if size < young else adult + (old - adult) * (size - young) / (1.0 - young)
+	if age < adult:
+		return lo * maxf(0.1, age / adult)
+	return lo + (hi - lo) * minf(1.0, (age - adult) / maxf(1.0, old - adult))
+
+
+## O tronco e a copa da árvore da célula, com o pé em `foot`. Com a tabela do motor, em metros: tronco pela fração sem galho da espécie,
+## copa do resto (cone estreito na conífera, larga na folhosa), grossura pela altura. Sem tabela, o desenho de antes (pelo porte).
+static func tree_transforms(cell: Vector2i, foot: Vector3) -> Array:
+	var meters := tree_height_meters(cell)
+	if meters <= 0.0:
+		var scale := 0.8 + cell_hash(cell, 3) * 0.7
+		return [Transform3D(Basis().scaled(Vector3(1, scale, 1)), foot), Transform3D(Basis().scaled(Vector3.ONE * scale), foot + Vector3(0, 0.55 * scale, 0))]
+	var s := tree_species(cell_hash(cell, 7))
+	var trunk_m := meters * clampf(float(s.get("trunkFraction", 0.5)), 0.1, 0.9)
+	var crown_m := meters - trunk_m
+	var conifer := bool(s.get("conifer", false))
+	var trunk_units := Grid.units(trunk_m)
+	var crown_units := Grid.units(crown_m * 1.1) # a copa abraça o alto do tronco
+	var girth := Grid.units(clampf(meters / 40.0, 0.08, 0.6)) / TRUNK_RADIUS # raio do tronco: ~0,5 m de diâmetro numa árvore de 20 m
+	var spread := Grid.units(meters * (CONIFER_SPREAD if conifer else BROADLEAF_SPREAD)) / CROWN_RADIUS
+	var trunk := Transform3D(Basis().scaled(Vector3(girth, trunk_units / TRUNK_HEIGHT, girth)), foot)
+	var crown := Transform3D(Basis().scaled(Vector3(spread, crown_units / CROWN_HEIGHT, spread)),
+		foot + Vector3(0, trunk_units - Grid.units(crown_m * 0.1) + crown_units * 0.5, 0))
+	return [trunk, crown]
 
 
 ## `terrain`: Vector2i -> id; `rivers`: Vector2i -> true; `cities`: Array[Rect2i] (sem árvores dentro).
@@ -52,21 +116,21 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 		var roll := cell_hash(cell)
 		var jitter := Vector3((cell_hash(cell, 1) - 0.5) * TREE_JITTER, 0, (cell_hash(cell, 2) - 0.5) * TREE_JITTER)
 		if roll < TREE_CHANCE:
-			var scale := 0.8 + cell_hash(cell, 3) * 0.7
 			_tree_index[cell] = trunks.size()
-			trunks.append(Transform3D(Basis().scaled(Vector3(1, scale, 1)), Grid.to_world(cell) + jitter))
-			crowns.append([Transform3D(Basis().scaled(Vector3(scale, scale, scale)), Grid.to_world(cell, 0.55 * scale) + jitter),
-				Color.from_hsv(0.28 + cell_hash(cell, 4) * 0.06, 0.55, 0.45 + cell_hash(cell, 5) * 0.2)])
+			var color := Color.from_hsv(0.28 + cell_hash(cell, 4) * 0.06, 0.55, 0.45 + cell_hash(cell, 5) * 0.2)
+			var made := tree_transforms(cell, Grid.to_world(cell) + jitter)
+			trunks.append(made[0])
+			crowns.append([made[1], color])
 		elif roll < 0.2:
 			rocks.append(Transform3D(Basis().scaled(Vector3.ONE * (0.6 + cell_hash(cell, 6))), Grid.to_world(cell, 0.04) + jitter))
 	_trunk_raw = trunks.duplicate()
 	_crown_factor = PackedFloat32Array()
 	_crown_factor.resize(trunks.size())
 	_crown_factor.fill(1.0)
-	_multi("Trunks", _cylinder(0.07, 0.5), Palette.TRUNK, trunks.map(func(t): return t), [], TRUNK_LIFT)
+	_multi("Trunks", _cylinder(TRUNK_RADIUS, TRUNK_HEIGHT), Palette.TRUNK, trunks.map(func(t): return t), [], TRUNK_LIFT)
 	_crown_colors = crowns.map(func(c): return c[1])
 	_crown_transforms = crowns.map(func(c): return c[0])
-	_multi("Crowns", _cone(0.34, 0.9), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
+	_multi("Crowns", _cone(CROWN_RADIUS, CROWN_HEIGHT), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
 	crown_scale = 1.0 # a malha nova nasce cheia
 	_multi("Rocks", _rock(), Palette.ROCK, rocks, [], 0.0)
 	apply_clear(clear_zones) # #258: e a que o motor não aceita (zona limpa) segue escondida
@@ -179,7 +243,8 @@ func _place_trunk(multi: MultiMesh, i: int, stump: bool) -> void:
 	if _hidden.has(i):
 		xf.basis = xf.basis.scaled(Vector3.ONE * 0.0001) # #258: o motor não aceita árvore aqui
 	elif stump:
-		xf.basis = xf.basis.scaled(Vector3(1.0, STUMP_HEIGHT, 1.0))
+		var tall := TRUNK_HEIGHT * xf.basis.y.y # a altura do tronco agora, em unidades
+		xf.basis = xf.basis.scaled(Vector3(1.0, minf(STUMP_HEIGHT, Grid.units(STUMP_METERS) / maxf(tall, 0.001)), 1.0))
 	xf.origin.y += TRUNK_LIFT * xf.basis.y.y
 	multi.set_instance_transform(i, xf)
 

@@ -246,8 +246,8 @@ public static class CityOccupancy
             .ToList();
 
         return SpatialBoundsResolver.ResolveCity(
-            city, population, world.Map.Width, world.Map.Height, boxes, world.CityRules.AbsorptionRingCells, otherCityBounds,
-            chainReachCells: ChainReach(world), anchorLoneBuilding: AnchorLone(world, city), absorbAll: absorbAll);
+            city, population, world.Map.Width, world.Map.Height, boxes, Ring(world), otherCityBounds,
+            chainReachCells: ChainReach(world, population), anchorLoneBuilding: AnchorLone(world, city), absorbAll: absorbAll);
     }
 
     /// <summary>dynamic-city-growth post-ship fix: one non-recursive level of a city's own growth
@@ -261,8 +261,8 @@ public static class CityOccupancy
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
         return SpatialBoundsResolver.ResolveCity(
-            city, population, world.Map.Width, world.Map.Height, boxes, world.CityRules.AbsorptionRingCells,
-            chainReachCells: ChainReach(world), anchorLoneBuilding: AnchorLone(world, city), absorbAll: AbsorbAll(world));
+            city, population, world.Map.Width, world.Map.Height, boxes, Ring(world),
+            chainReachCells: ChainReach(world, population), anchorLoneBuilding: AnchorLone(world, city), absorbAll: AbsorbAll(world));
     }
 
     /// <summary>AD-192: sem regras de cidade (nenhum aglomerado funda filha), o limite da cidade vai até todo prédio dela (a casa de
@@ -374,8 +374,20 @@ public static class CityOccupancy
 
     /// <summary>AD-173: até onde (células da caixa por população) o limite crescido encadeia a absorção; 0 = não encadeia.
     /// Ver <see cref="CityLayoutRules.ChainedBoundsReachCells"/>.</summary>
-    internal static int ChainReach(WorldState world) =>
-        world.CityRules.EffectiveLayout() is { Enabled: true } layout ? Math.Max(0, layout.ChainedBoundsReachCells) : 0;
+    internal static int ChainReach(WorldState world, long population = 0)
+    {
+        if (world.CityRules.EffectiveLayout() is not { Enabled: true } layout) return 0;
+        int chain = Math.Max(0, layout.ChainedBoundsReachCells);
+        // #214: com os prédios em metros, a vila de lotes de verdade se estende pela raiz da população a partir do miolo
+        if (chain > 0 && layout.Sizes is { } sizes)
+            chain = Math.Max(chain, (int)Math.Ceiling(sizes.ChainCellsPerSqrtPerson * Math.Sqrt(Math.Max(0, population))));
+        return chain;
+    }
+
+    /// <summary>#214: a folga em volta do limite da cidade (<see cref="CityRules.AbsorptionRingCells"/>); com os prédios em metros, ao menos
+    /// a rua mais os quintais (<see cref="BuildingSizeRules.CityRingCells"/>).</summary>
+    internal static int Ring(WorldState world) =>
+        world.CityRules.EffectiveLayout().Sizes is { } sizes ? Math.Max(world.CityRules.AbsorptionRingCells, sizes.CityRingCells) : world.CityRules.AbsorptionRingCells;
 
     /// <summary>Alcance da porta até a rua: o maior quintal da frente mais a própria célula de rua.</summary>
     internal static int Reach(WorldState world) => world.CityRules.EffectiveLayout().MaxFrontYardCells() + 1;
@@ -409,19 +421,19 @@ public static class CityOccupancy
     /// (água, mercado, trabalho, foro). Só lê o chão: não marca o passe, então a busca de sempre não muda.</summary>
     internal static List<(CellCoord Origin, int Croft, int Orientation)> CandidateLots(
         WorldState world, City city, CityBounds bounds, BuildingId id, int buildingTypeId, int orientation, LotProfile profile,
-        int level, int max, IReadOnlyList<CellCoord>? anchors = null)
+        int level, int max, IReadOnlyList<CellCoord>? anchors = null, BuildingShape? shape = null)
     {
         var found = new List<(CellCoord Origin, int Croft, int Orientation)>();
         var network = CityStreets.Of(world, city);
         if (network.Count == 0 || level >= PlacementPolicy.StreetLevels) return found;
         var ground = Barred(world, city, network, GroundOfCity(world, city, bounds, id));
-        var options = OptionsOf(id, buildingTypeId, orientation, choose: true);
+        var options = OptionsOf(id, buildingTypeId, orientation, choose: true, shape);
         var layout = world.CityRules.EffectiveLayout();
         // um candidato por trecho da rede, espalhados do largo para fora (o primeiro é o lote de sempre)
         int perStreet = (layout.MaxFrontYardCells() + 1) * options.Length;
         int total = network.Count * perStreet;
         int stride = Math.Max(1, network.Count / Math.Max(1, max)) * perStreet;
-        int ring = world.CityRules.AbsorptionRingCells; // a borda que a cidade absorve ao crescer (não vira aglomerado à parte)
+        int ring = Ring(world); // a borda que a cidade absorve ao crescer (não vira aglomerado à parte)
         bool founds = world.CityRules.Enabled; // só onde aglomerado de fora funda cidade-filha
         void Sample(int[]? order, int limit)
         {
@@ -465,7 +477,7 @@ public static class CityOccupancy
             long population = Queries.CityPopulationQuery.Population(world, city.Id);
             var grown = ResolveGrownBounds(world, city, population).Bounds;
             var core = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height).Bounds;
-            int ring = world.CityRules.AbsorptionRingCells, chain = ChainReach(world);
+            int ring = Ring(world), chain = ChainReach(world, population);
             int x0 = Math.Max(grown.Origin.X - ring, core.Origin.X - chain), y0 = Math.Max(grown.Origin.Y - ring, core.Origin.Y - chain);
             int x1 = Math.Min(grown.Origin.X + grown.Width + ring, core.Origin.X + core.Width + chain);
             int y1 = Math.Min(grown.Origin.Y + grown.Height + ring, core.Origin.Y + core.Height + chain);

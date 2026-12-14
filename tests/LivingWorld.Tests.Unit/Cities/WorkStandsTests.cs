@@ -204,13 +204,15 @@ public class WorkStandsTests
 
     /// <summary>#354 (AD-294): no fim da tarde a turma que segue no lugar de trabalho (conversa, come, descansa, sai a caminho) fica no posto
     /// em que trabalhou, então nenhum quadrado de 3×3 junta a turma inteira na célula única do lugar. Controle: sem ficar no posto
-    /// (<c>LingerAtPostValue</c> false) o quadrado da célula do lugar junta a turma.</summary>
+    /// (<c>LingerAtPostValue</c> false) o quadrado da célula do lugar junta a turma. #214: com a vila em metros (idas mais longas) a turma que
+    /// fica depois do turno num lugar só passou a ser de 5 a 9 por mundo; os picos somam três seeds para o controle seguir grande para medir.</summary>
     [Fact]
     public void After_the_shift_the_crew_that_stays_keeps_its_posts()
     {
-        static int Peak(bool linger)
+        static int Peak(bool linger) => new ulong[] { 1, 2, 3 }.Sum(seed => Peak1(seed, linger));
+        static int Peak1(ulong seed, bool linger)
         {
-            var (world, clock) = MenuWorlds.Load("cidade-media", 2);
+            var (world, clock) = MenuWorlds.Load("cidade-media", seed);
             world.UsePlayers(world.Players with { LingerAtPostValue = linger });
             int peak = 0;
             for (int hour = 0; hour < 24 * 2; hour++)
@@ -232,7 +234,7 @@ public class WorkStandsTests
         }
 
         int stays = Peak(true), leaves = Peak(false);
-        Assert.True(leaves >= 10, $"controle: sem ficar no posto, a turma fora do turno junta {leaves} num quadrado (precisa ser grande para medir)");
+        Assert.True(leaves >= 10, $"controle: sem ficar no posto, a turma fora do turno junta {leaves} num quadrado (somado em três seeds; precisa ser grande para medir; ficando: {stays})");
         Assert.True(stays * 3 <= leaves, $"ficando no posto, o pico por quadrado ({stays}) deveria ser no máximo um terço do controle ({leaves})");
     }
 

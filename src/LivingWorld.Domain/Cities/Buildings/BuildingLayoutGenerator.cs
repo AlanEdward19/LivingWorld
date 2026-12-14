@@ -77,6 +77,10 @@ public static class BuildingLayoutGenerator
         return ([.. walls], [.. doors]);
     }
 
+    /// <summary>Os andares de sempre pelo tipo e pela identidade (a casa inicial tem dois; os outros de 1 a 3): o que o motor grava na forma
+    /// quando dimensiona o prédio (#214), para o número de andares (e de domicílios por casa) não mudar com o tamanho.</summary>
+    public static int DefaultFloors(BuildingId id, int buildingTypeId) => DesiredFloors(id, buildingTypeId);
+
     private static int DesiredFloors(BuildingId id, int buildingTypeId) =>
         buildingTypeId == StartingHouseTypeId
             ? 2

@@ -8,6 +8,7 @@ const BodyBusy := preload("res://Scenes/body_busy.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
@@ -219,6 +220,36 @@ func test_the_tree_the_client_draws_is_the_one_the_engine_offers() -> void:
 	check(absf(Scenery.cell_hash(Vector2i(-4, 7), 2) - 0.3875) < 0.00005, "cell_hash(-4,7,2)")
 	eq(Scenery.TREE_CHANCE, 0.16, "a mesma chance de árvore por célula")
 	eq(Scenery.TREE_JITTER, 0.6, "e o mesmo deslocamento do tronco")
+
+
+## #214 (AD-343): a tabela de árvores do motor (`scale.trees` de `GET /world/info`, a de `TreeGrowthRules.Default`).
+const ENGINE_TREES := {"youngShare": 0.2, "oldYears": 150, "species": [
+	{"id": "oak", "adultMinMeters": 18, "adultMaxMeters": 25, "adultYears": 40, "trunkFraction": 0.45, "conifer": false, "weight": 25},
+	{"id": "beech", "adultMinMeters": 20, "adultMaxMeters": 25, "adultYears": 45, "trunkFraction": 0.5, "conifer": false, "weight": 15},
+	{"id": "ash", "adultMinMeters": 18, "adultMaxMeters": 24, "adultYears": 35, "trunkFraction": 0.5, "conifer": false, "weight": 15},
+	{"id": "birch", "adultMinMeters": 12, "adultMaxMeters": 20, "adultYears": 25, "trunkFraction": 0.5, "conifer": false, "weight": 15},
+	{"id": "pine", "adultMinMeters": 15, "adultMaxMeters": 25, "adultYears": 40, "trunkFraction": 0.6, "conifer": true, "weight": 15},
+	{"id": "alder", "adultMinMeters": 10, "adultMaxMeters": 18, "adultYears": 30, "trunkFraction": 0.45, "conifer": false, "weight": 10},
+	{"id": "maple", "adultMinMeters": 8, "adultMaxMeters": 15, "adultYears": 30, "trunkFraction": 0.4, "conifer": false, "weight": 5}]}
+
+
+func test_the_tree_is_drawn_as_tall_as_the_engine_says() -> void:
+	var before: Dictionary = Grid.trees
+	Grid.use_scale({"cellMeters": 1.5, "trees": ENGINE_TREES})
+	# os valores abaixo são os do teste .NET (WorldScaleTests: PlayerNature.HeightMeters nas mesmas células)
+	eq(String(Scenery.tree_species(Scenery.cell_hash(Vector2i(3, 5), 7)).get("id", "")), "birch", "espécie de (3,5)")
+	check(absf(Scenery.tree_height_meters(Vector2i(3, 5)) - 14.29) < 0.0001, "altura de (3,5): %s" % Scenery.tree_height_meters(Vector2i(3, 5)))
+	check(absf(Scenery.tree_height_meters(Vector2i(12, 40)) - 18.158375) < 0.0001, "altura de (12,40)")
+	check(absf(Scenery.tree_height_meters(Vector2i(-4, 7)) - 20.527) < 0.0001, "altura de (-4,7)")
+	var made: Array = Scenery.tree_transforms(Vector2i(-4, 7), Vector3.ZERO)
+	var trunk: Transform3D = made[0]
+	var crown: Transform3D = made[1]
+	var top := crown.origin.y + Scenery.CROWN_HEIGHT * crown.basis.y.y * 0.5
+	check(absf(top * 1.5 - 20.527) < 0.01, "a copa chega à altura do motor em metros (%s m)" % (top * 1.5))
+	check(Scenery.TRUNK_HEIGHT * trunk.basis.y.y * 1.5 > 9.0, "tronco de carvalho: 45% da altura")
+	Grid.trees = {}
+	check(Scenery.tree_height_meters(Vector2i(3, 5)) < 0.0, "sem a tabela do motor, sem altura (o desenho de antes)")
+	Grid.trees = before
 
 
 func test_the_bar_says_time_is_accelerated_and_follows_the_pace_of_the_world() -> void:

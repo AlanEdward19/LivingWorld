@@ -76,8 +76,12 @@ public class PlayerArrival225Tests(ITestOutputHelper output)
     {
         var (world, clock) = MenuWorlds.Load("cidade-media", 5);
         clock.Run(world, 10);
-        var someone = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 20 && n.Interior is null && n.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Travel
-            && PlayerGround.BuildingIdAt(world, n.CurrentLocation) is null).OrderBy(n => n.Id.Value).First(); // parado na rua (o corpo preso na parede sai dela, #227)
+        // parado na rua (o corpo preso na parede sai dela, #227). #214: com a vila em metros às 10h todos estavam dentro ou andando;
+        // a primeira hora seguinte com alguém parado na rua
+        Npc? Standing() => world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 20 && n.Interior is null && n.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Travel
+            && PlayerGround.BuildingIdAt(world, n.CurrentLocation) is null).OrderBy(n => n.Id.Value).FirstOrDefault();
+        for (int hour = 0; hour < 48 && Standing() is null; hour++) clock.Run(world, 1);
+        var someone = Standing() ?? throw new InvalidOperationException("ninguém parado na rua em dois dias");
         var (location, interior) = (someone.CurrentLocation, someone.Interior);
 
         Assert.True(new PlayerService(new PlayerAbsenceTests.AllEvents()).Incarnate(world, someone.Id, "caio").IsSuccess);

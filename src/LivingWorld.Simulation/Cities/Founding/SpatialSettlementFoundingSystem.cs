@@ -95,7 +95,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         // dentro do alcance de absorção deste cluster, fundar mesmo assim produziria uma cidade
         // nova colada na vizinha (o próprio bug relatado). Mesmo padrão da reverificação de
         // concentração acima: dropa silenciosamente em vez de forçar uma fundação injustificada.
-        if (OverflowClusterFinder.IsWithinAbsorptionRangeOfAnyOtherCity(world, motherCityId, clusterBounds, world.CityRules.AbsorptionRingCells))
+        if (OverflowClusterFinder.IsWithinAbsorptionRangeOfAnyOtherCity(world, motherCityId, clusterBounds, CityOccupancy.Ring(world)))
             return; // absorção por uma cidade vizinha tem precedência sobre fundar uma nova (spec Edge Cases)
 
         var centroid = new CellCoord(
@@ -212,7 +212,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         {
             if (daughter.MergeScheduledAtTick is not null) continue;
             var mother = world.FindActiveCity(daughter.FoundedFromCityId!.Value);
-            if (mother is null || mother.Id == daughter.Id || !AreAdjacent(world, mother, daughter, rules.AbsorptionRingCells))
+            if (mother is null || mother.Id == daughter.Id || !AreAdjacent(world, mother, daughter, CityOccupancy.Ring(world)))
                 continue;
 
             ctx.ScheduleEvent(
@@ -230,7 +230,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
         if (daughter is null || daughter.MergedIntoCityId is not null) return;
 
         var mother = world.FindActiveCity(new CityId(Guid.Parse(parts[2])));
-        if (mother is null || !AreAdjacent(world, mother, daughter, world.CityRules.AbsorptionRingCells))
+        if (mother is null || !AreAdjacent(world, mother, daughter, CityOccupancy.Ring(world)))
         {
             daughter.ClearMergeScheduled();
             return;

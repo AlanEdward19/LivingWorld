@@ -192,12 +192,15 @@ public class InventionWorldTests
     }
 
     /// <summary>Um trajeto do mapa cuja reta atravessa água.</summary>
+    /// <summary>Uma viagem cuja rota de verdade vadeia ao menos um minuto inteiro. #214: no mapa em metros a rota contorna as poças que a
+    /// reta cruzava; procura-se pela rota (a que o NPC anda), e de um canto a outro do mapa.</summary>
     internal static (CellCoord From, CellCoord To) WaterTrip(WorldState world)
     {
         var cells = world.Map.Cells.Where(c => !c.HasWater).Select(c => c.Coord).OrderBy(c => c.Y).ThenBy(c => c.X).ToList();
         foreach (var a in cells.Take(200))
-            foreach (var b in cells.Skip(200).Take(400))
-                if (WaterCrossing.CellsBetween(world.Map, a, b) >= 5) return (a, b);
+            foreach (var b in Enumerable.Reverse(cells).Take(400))
+                if (WaterCrossing.Hours(world, LivingWorld.Simulation.Cities.Streets.StreetRoutes.WaterCells(world, a, b), 0).FootHours * 60 >= 1)
+                    return (a, b);
         throw new InvalidOperationException("mapa sem água no caminho");
     }
 

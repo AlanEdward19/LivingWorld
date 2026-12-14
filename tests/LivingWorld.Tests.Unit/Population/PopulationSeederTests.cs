@@ -56,7 +56,7 @@ public class PopulationSeederTests
                 building.City == household.City && AbsoluteFootprint(building).Contains(household.Location));
             var origin = house.Position!.Value;
             var floorCells = BuildingFootprintGenerator
-                .Generate(house.Id, house.BuildingTypeId, house.Orientation)
+                .Generate(house) // #214: a planta em metros gravada no prédio
                 .Where(cell => cell.Material == BuildingMaterial.Floor)
                 .Select(cell => new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
 
@@ -76,7 +76,7 @@ public class PopulationSeederTests
         Assert.NotEmpty(rendered);
         Assert.All(rendered, building =>
             Assert.All(
-                BuildingFootprintGenerator.Generate(building.Id, building.BuildingTypeId, building.Orientation)
+                building.GroundFootprint! // #214: a planta em metros que o projetor desenha
                     .Select(cell => new CellCoord(
                         building.Location.X + cell.Cell.X,
                         building.Location.Y + cell.Cell.Y)),
@@ -170,7 +170,7 @@ public class PopulationSeederTests
     private static IEnumerable<CellCoord> AbsoluteFootprint(Building building)
     {
         var origin = building.Position!.Value;
-        return BuildingFootprintGenerator.Generate(building.Id, building.BuildingTypeId, building.Orientation)
+        return BuildingFootprintGenerator.Generate(building) // #214: a planta em metros que o motor gravou no prédio
             .Select(cell => new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
     }
 }

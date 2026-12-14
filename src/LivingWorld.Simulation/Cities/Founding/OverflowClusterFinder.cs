@@ -29,7 +29,7 @@ public static class OverflowClusterFinder
 
     public static IReadOnlyList<Cluster> FindClusters(WorldState world, City city)
     {
-        int ring = world.CityRules.AbsorptionRingCells;
+        int ring = CityOccupancy.Ring(world);
 
         long ownPopulation = CityPopulationQuery.Population(world, city.Id);
         var (ownPopulationBounds, _) = SpatialBoundsResolver.ResolveCity(city, ownPopulation, world.Map.Width, world.Map.Height);

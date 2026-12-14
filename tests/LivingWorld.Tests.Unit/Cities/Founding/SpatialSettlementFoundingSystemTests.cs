@@ -206,9 +206,10 @@ public class SpatialSettlementFoundingSystemTests
         var (motherCity, overflow) = SeedOneOverflowBuilding(world); // overflow em (200,200)
         world.AddNpc(MakeNpc(world, 1, overflow.Position!.Value)); // 1/(1+1)=0.5 >= 0.5
 
-        // Lado 3 (pop 0): bounds y193-195, gap=5 pra y=200 (>3, não absorve ainda no agendamento).
-        // Lado 12 (pop alta): bounds y188-199, gap=1 (<=3, absorve depois de crescer).
-        var growingCity = new City(world.NextCityId(), new CellCoord(200, 194), 0, null, AggregatePopulationPool.Empty);
+        // #214: a folga da cidade em metros é 8 células (rua + quintais).
+        // Lado 3 (pop 0): bounds y188-190, gap=10 pra y=200 (>8, não absorve ainda no agendamento).
+        // Lado 12 (pop alta): bounds y183-194, gap=6 (<=8, absorve depois de crescer).
+        var growingCity = new City(world.NextCityId(), new CellCoord(200, 189), 0, null, AggregatePopulationPool.Empty);
         world.AddCity(growingCity);
 
         var system = new SpatialSettlementFoundingSystem();
@@ -454,14 +455,14 @@ public class SpatialSettlementFoundingSystemTests
         var mother = new City(
             world.NextCityId(), new CellCoord(100, 100), 0, null,
             new AggregatePopulationPool(600, 0, 0), poolNpcIds: poolIds);
-        var daughter = new City(world.NextCityId(), new CellCoord(109, 100), 1, mother.Id, AggregatePopulationPool.Empty);
+        var daughter = new City(world.NextCityId(), new CellCoord(113, 100), 1, mother.Id, AggregatePopulationPool.Empty);
         world.AddCity(mother);
-        world.AddCity(daughter); // mãe com lado 12: gap 3, adjacente
+        world.AddCity(daughter); // mãe com lado 12: gap 7, adjacente (#214: folga de 8 células)
         var system = new SpatialSettlementFoundingSystem();
         system.Tick(world, MakeCtx(world));
         var pending = Assert.Single(world.PendingEvents);
 
-        var extracted = mother.ExtractEntirePool(); // mãe volta a lado 3: gap 7, não adjacente
+        var extracted = mother.ExtractEntirePool(); // mãe volta a lado 3: gap 11, não adjacente
         system.HandleEvent(world, MakeCtx(world), pending);
 
         Assert.Null(daughter.MergedIntoCityId);

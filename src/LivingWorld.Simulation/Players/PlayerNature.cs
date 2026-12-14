@@ -65,6 +65,16 @@ internal static class PlayerNature
         return new Tree(coord, x, y);
     }
 
+    /// <summary>#214 (AD-343): a espécie da árvore da célula (sorteio da célula, sal 7, pelos pesos de <see cref="TreeGrowthRules"/>).</summary>
+    public static TreeSpecies SpeciesAt(CellCoord cell) => TreeGrowthRules.Default.SpeciesFor(CellHash(cell, 7));
+
+    /// <summary>#214 (AD-343): a altura em metros da árvore da célula pela espécie e pela idade. O porte (sal 3) é o mesmo sorteio que dá a
+    /// madeira (<see cref="Capacity"/>): a árvore mais velha é mais alta e rende mais.</summary>
+    public static double HeightMeters(CellCoord cell) => TreeGrowthRules.Default.HeightMeters(SpeciesAt(cell), CellHash(cell, 3));
+
+    /// <summary>#214: a árvore da célula já é adulta (passou da idade adulta da espécie).</summary>
+    public static bool IsAdult(CellCoord cell) => TreeGrowthRules.Default.IsAdult(SpeciesAt(cell), CellHash(cell, 3));
+
     /// <summary>#243: a madeira de uma árvore inteira, em unidades: de 30% a 70% da casa de material do cenário
     /// (<c>HouseMaterialUnits</c>, 20 por padrão: 6 a 14), pelo mesmo sorteio que dá o porte da árvore no cliente (<c>cell_hash</c> sal 3):
     /// árvore maior rende mais. Função pura da célula.</summary>

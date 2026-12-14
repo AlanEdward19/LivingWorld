@@ -56,6 +56,23 @@ public static class BuildingPlacementResolver
         return lot is { } found ? (found.Origin, found.Orientation, true, found.Croft) : null;
     }
 
+    /// <summary>#214: o lote e a forma de um prédio dimensionado ainda sem posição. A forma que se quer no chão seco e fora da rua (todos os
+    /// degraus menos o último); sem lugar no mapa, a menor do mesmo uso (<see cref="BuildingSizes.CompactOf"/>) nos mesmos degraus; só então a
+    /// que se quer no último degrau (o que pode cobrir rua e água), como antes. Sem forma (a planta antiga) é o <see cref="ResolveLot"/> de sempre.</summary>
+    internal static ((CellCoord Position, int Orientation, bool IsDerived, int Croft) Lot, BuildingShape? Shape)? ResolveSized(
+        Building candidate, City city, WorldState world, CityBounds bounds, LotProfile? profile = null, bool chooseOrientation = false)
+    {
+        if (candidate.Shape is not { } shape || candidate.Position is not null)
+            return ResolveLot(candidate, city, world, bounds, profile, chooseOrientation: chooseOrientation) is { } plain ? (plain, candidate.Shape) : null;
+        const int lastDry = PlacementPolicy.LevelCount - 2, last = PlacementPolicy.LevelCount - 1;
+        if (ResolveLot(candidate, city, world, bounds, profile, 0, lastDry, chooseOrientation) is { } wanted) return (wanted, shape);
+        if (BuildingSizes.CompactOf(world, candidate.BuildingTypeId, shape) is { } compact
+            && ResolveLot(new Building(candidate.Id, candidate.City, candidate.BuildingTypeId, candidate.CompletedAtTick, shape: compact),
+                city, world, bounds, profile, 0, lastDry, chooseOrientation) is { } small)
+            return (small, compact);
+        return ResolveLot(candidate, city, world, bounds, profile, last, last, chooseOrientation) is { } loose ? (loose, shape) : null;
+    }
+
     /// <summary>Canteiro de obra ainda sem <see cref="BuildingId"/> — estável por índice da fila.
     /// Não é o cell final do prédio concluído; nunca passou pela ocupação
     /// real, só o anel fixo de sempre, por isso não precisa de <see cref="WorldState"/>.</summary>

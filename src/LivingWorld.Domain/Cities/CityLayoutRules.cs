@@ -3,8 +3,8 @@ namespace LivingWorld.Domain.Cities;
 /// <summary>Traçado da cidade (AD-173): a vila cresce ao longo de ruas que saem do ponto de fundação, e cada prédio nasce
 /// num lote voltado para a rua. O tamanho do lote (quintal da frente, recuo, quintal de trás) é escolha de quem constrói,
 /// pela terra (centro caro × borda), pelos meios (relativos à cidade), pelo ofício e pelo tamanho da família; quando falta
-/// terra, desce pelos degraus de <c>PlacementPolicy</c>. Números escolhidos para a escala do modelo (a célula não tem
-/// metragem fixa): ver <c>docs/domain/city-layout.md</c>.</summary>
+/// terra, desce pelos degraus de <c>PlacementPolicy</c>. Medidas em células de 1,5 m (ADR-0052; #214: largo de
+/// 10,5 m, rua e travessa de 4,5 m, viela de 1,5 m, quintal de 3 a 4,5 m): ver <c>docs/domain/city-layout.md</c> e <c>building-size.md</c>.</summary>
 /// <param name="Enabled">Desligado: a colocação de antes (folga de uma célula, varredura dos bounds e anéis), sem ruas.</param>
 /// <param name="SquareRadiusCells">Raio (Chebyshev) do largo no ponto de fundação; não recebe prédio.</param>
 /// <param name="MaxStreetCells">Comprimento máximo de cada rua (principal para cada lado e travessas), em células.</param>
@@ -28,14 +28,14 @@ namespace LivingWorld.Domain.Cities;
 /// <param name="PathCells">Caminho a pé mais longo da soleira até a rua para uma casa fora da frente de rua (beco, trilha).</param>
 public sealed record CityLayoutRules(
     bool Enabled = true,
-    int SquareRadiusCells = 1,
-    int MaxStreetCells = 40,
-    int LaneSpacingCells = 13,
+    int SquareRadiusCells = 3,
+    int MaxStreetCells = 60,
+    int LaneSpacingCells = 22,
     int CentralDepthCells = 5,
     int FrontYardCells = 1,
     int SideSetbackCells = 1,
-    int FarmerCroftCells = 2,
-    int ArtisanCroftCells = 1,
+    int FarmerCroftCells = 3,
+    int ArtisanCroftCells = 2,
     int LargeFamilyMembers = 5,
     double PoorMeansFraction = 0.5,
     double RichMeansFactor = 2.0,
@@ -49,6 +49,14 @@ public sealed record CityLayoutRules(
     /// (a porta pode dar direto na rua).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int SidewalkCells { get; init; }
+
+    /// <summary>#214 (AD-343): o tamanho da planta pelo que o prédio é (casa, oficina, celeiro), em metros reais. Nulo = a planta de antes
+    /// (3 a 4 células por lado, pelo tipo); gravado também nulo, para o mundo salvo voltar com a mesma escolha.</summary>
+    public Buildings.BuildingSizeRules? Sizes { get; init; } = Buildings.BuildingSizeRules.Default;
+
+    /// <summary>#214 (AD-343): largura do largo, da rua principal e das travessas (4 a 6 m: 3 células de 1,5 m) e das vielas de segunda
+    /// ordem (~2 m: 1 célula), em células. 1 = a rua de uma célula de antes.</summary>
+    public int StreetWidthCells { get; init; } = 3;
 
     /// <summary>AD-176: rua de verdade (pisoteio, superfície, rota, calçamento). O traçado acima vira só a reserva de espaço.</summary>
     public StreetRules Streets { get; init; } = StreetRules.Default;

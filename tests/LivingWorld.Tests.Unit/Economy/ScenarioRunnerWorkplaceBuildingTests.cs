@@ -7,9 +7,9 @@ namespace LivingWorld.Tests.Unit.Economy;
 public sealed class ScenarioRunnerWorkplaceBuildingTests
 {
     [Theory]
-    [InlineData(0, 10)]
-    [InlineData(100, 60)]
-    [InlineData(5_000, 390)]
+    [InlineData(0, 30)] // #214: o menor lugarejo ainda tem celeiro, rua e quintal em metros
+    [InlineData(100, 85)]
+    [InlineData(5_000, 595)]
     public void Initial_map_side_reserves_worst_case_building_area_for_population(
         int population, int expectedSide)
     {

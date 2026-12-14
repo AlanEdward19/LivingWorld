@@ -41,5 +41,7 @@ pessoa o dono viu casas quase da altura das pessoas e tudo amontoado.
   - AD-197o2 (feito, #242): viagem dos NPCs em metros (`Base` = `WorldScale.CellBaseHours`) no mundo do menu e na vila de código; o passo
     do jogador e o NPC saem da mesma régua. Os limiares em horas (despensa, espólio, obra de rua, mobilidade) seguem em horas de
     caminhada reais e são testados num mapa de região (`ScenarioRunner.RegionalCostWeights`); ver AD-197o2 no log.
-  - AD-197o3: plantas, ruas (4 a 6 m), vielas, lotes e quintais em metros; o mapa cresce pelo gerador.
-  - AD-197o4: objetos, móveis, árvores e lavoura na mesma escala.
+  - AD-197o3 → AD-343 (feito, #214): plantas pelo uso, por quem usa e pelo material, gravadas no prédio (`Building.Shape`, o motor
+    decide na obra e o cliente só desenha); ruas de 4,5 m, vielas de 1,5 m, lotes e quintais em metros; o mapa gerado cresce para
+    ~70 células por pessoa. Cenários autorados com mapa pequeno declaram o traçado de antes (`Sizes` nulo) até ganharem mapa maior.
+  - AD-197o4: objetos, móveis e lavoura na mesma escala (as árvores, por espécie e idade, entraram na AD-343).

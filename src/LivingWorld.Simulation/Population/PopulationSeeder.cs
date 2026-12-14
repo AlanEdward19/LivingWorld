@@ -139,7 +139,12 @@ public static class PopulationSeeder
         for (int i = 0; i < householdCount; i++)
         {
             var bounds = CityOccupancy.ResolveGrownBounds(world, city, population).Bounds;
-            var shape = world.ObjectCatalog?.Rooms?.ShapeFor(InitialHouseBuildingTypeId); // o tamanho da casa vem do cenário (Rooms.shapes)
+            var profile = composition is not null && i < composition.Count
+                ? LotProfiles.ForHousehold(world, city.Id, composition[i])
+                : LotProfile.UnknownHousehold;
+            // o tamanho da casa vem do cenário (Rooms.shapes); sem ele, o motor a dimensiona pela família (#214)
+            var shape = world.ObjectCatalog?.Rooms?.ShapeFor(InitialHouseBuildingTypeId)
+                ?? BuildingSizes.For(world, new BuildingId(world.NextBuildingId), InitialHouseBuildingTypeId, profile);
             var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, InitialHouseBuildingTypeId, world.CurrentDate.TotalHours, shape: shape);
             // Post-ship fix (real-household-workplace-buildings, map-auto-resize removal): a
             // small authored map can run out of free rectangular room for every household before
@@ -151,19 +156,28 @@ public static class PopulationSeeder
             // and land scarcity should degrade its exact position, never crash world loading.
             // AD-173: a família escolhe o lote pelo ofício, pelo tamanho e pelos meios; primeiro de frente para a rua
             // (degraus da rua), depois um andar livre de casa que já existe, só então os degraus sem rua.
-            var profile = composition is not null && i < composition.Count
-                ? LotProfiles.ForHousehold(world, city.Id, composition[i])
-                : LotProfile.UnknownHousehold;
             // Sem andar livre nem terra seca com porta, a família divide a casa menos cheia (aperto) antes de erguer casa sobre a
             // água ou sem saída (último degrau). Traçado desligado: a ordem de antes (todos os degraus, depois o andar livre).
             bool layout = world.CityRules.EffectiveLayout().Enabled;
             int lastBeforeFloors = layout ? PlacementPolicy.StreetLevels - 1 : PlacementPolicy.LevelCount - 1;
-            var placement = BuildingPlacementResolver.ResolveLot(
-                candidate, city, world, bounds, profile, 0, lastBeforeFloors, chooseOrientation: true);
+            // #214: a casa que a família quer não cabe no chão seco: em cada degrau ela aceita a casa menor antes de descer (dividir a
+            // casa de outra família, erguer sem rua) — a água e a falta de saída ficam para o último degrau, com qualquer planta.
+            var compact = BuildingSizes.CompactOf(world, InitialHouseBuildingTypeId, shape);
+            var small = compact is null ? null : new Building(candidate.Id, city.Id, InitialHouseBuildingTypeId, world.CurrentDate.TotalHours, shape: compact);
+            (CellCoord Position, int Orientation, bool IsDerived, int Croft)? Lot(int from, int to)
+            {
+                var lot = BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, profile, from, to, chooseOrientation: true);
+                if (lot is null && small is not null)
+                {
+                    lot = BuildingPlacementResolver.ResolveLot(small, city, world, bounds, profile, from, to, chooseOrientation: true);
+                    if (lot is not null) { shape = compact; candidate = small; }
+                }
+                return lot;
+            }
+            var placement = Lot(0, lastBeforeFloors);
             var shared = placement is null ? FindDwellingWithFreeFloor(world, city, houseIds) : null;
             if (layout && placement is null && shared is null)
-                placement = BuildingPlacementResolver.ResolveLot(
-                    candidate, city, world, bounds, profile, PlacementPolicy.StreetLevels, PlacementPolicy.LevelCount - 2, chooseOrientation: true);
+                placement = Lot(PlacementPolicy.StreetLevels, PlacementPolicy.LevelCount - 2);
             if (layout && placement is null && shared is null)
                 shared = LeastCrowdedDwelling(world, city, houseIds);
             if (layout && placement is null && shared is null)
