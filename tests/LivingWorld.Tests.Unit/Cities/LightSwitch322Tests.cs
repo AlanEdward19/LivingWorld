@@ -1,4 +1,10 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
@@ -60,6 +66,73 @@ public class LightSwitch322Tests
         bool lit = false;
         for (int i = 0; i < pieces; i++) lit |= world.LightIsOn(home.Id.Value, i);
         return (run.Marina.BodyTask is not null, lit);
+    }
+
+
+    /// <summary>#484: as sementes do controle montado por construção. Nada depende de a semente fazer a Marina ver TV no escuro (a cena é posta à mão); a semente só sorteia o desejo dela na decisão (em
+    /// duas das dezesseis testadas ela vai à TV sem acender a luz, e aí não há gesto a medir). Mede-se nas sementes em que ela acende a luz, com o mesmo limite em cada uma.</summary>
+    private static readonly ulong[] ConstructedSeeds = [280, 11, 1, 2, 4, 5, 6, 7];
+
+    /// <summary>#484: o controle montado por construção, no mundo de hoje: às 20 h (escuro) Rafael dorme na cama do quarto (ninguém mais acordado: quem acenderia a luz é só ela), a Marina está no sofá,
+    /// sem turno, com tudo em dia menos a diversão (só a TV a chama), e o trecho de TV acaba com as luzes da casa apagadas por escolha (a luz do motor respeita a escolha e não as reacende: acesa depois, é
+    /// dela). Anda um passo do laço (5 min). Devolve se ela já está de novo num uso, se a luz da casa ficou acesa e se Rafael seguiu dormindo (a pré-condição).</summary>
+    private static (bool Busy, bool LightOn, bool RafaelAsleep) ByConstruction(Action<JsonObject>? edit, ulong seed)
+    {
+        var run = Couple(body: false, 20, seed, edit);
+        var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
+        run.Host.Cycle(run.Service); // 20:05: a passada horária da ocupação (que tira de casa quem está à toa) fica longe do passo medido
+        var home = HomeLife.HomeOf(world, marina)!;
+        var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+        long now = world.CurrentDate.TotalMilliseconds;
+        Assert.True(HomeTending.IsDark(world), "às 20 h o sandbox já é escuro");
+
+        var bed = pieces.First(p => p.Id == "bed").Spot!.Value;
+        rafael.SetCurrentActionAtMs(ActionType.Sleep, now);
+        rafael.SetSleep(60, now / WorldMillis.PerHour);
+        Assert.True(InteriorEntry.TryEnter(world, rafael, home.Id, new FloorLevel(bed.Floor), bed.Cell).IsSuccess);
+
+        int tv = pieces.ToList().FindIndex(p => p.Id == "tv");
+        var sofa = ObjectUsage.Resolve(world, home.Id.Value, tv, "watch").Value!;
+        Assert.True(InteriorEntry.TryEnter(world, marina, home.Id, new FloorLevel(sofa.Floor), new CellCoord(sofa.Cell.X - home.Position!.Value.X, sofa.Cell.Y - home.Position!.Value.Y)).IsSuccess);
+        world.Careers!.RemoveJob(marina.Id.Value); // sem turno à noite: nada a tira de casa
+        marina.SetCurrentActionAtMs(ActionType.Idle, now);
+        foreach (var (id, need) in marina.ExtraNeeds!.ToList()) marina.SetExtraNeed(id, new LazyNeed(id == "fun" ? 25 : 100, now, need.DecayRatePerHour));
+        foreach (var id in new[] { "hunger", "thirst", "sleep", "social" }) marina.SetBuiltinNeedAtMs(id, 100, now);
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            world.SetLight(home.Id.Value, i, false);
+            world.HoldLight(home.Id.Value, i, now + 2 * WorldMillis.PerHour); // apagada por escolha: a luz automática do motor não a reacende
+        }
+
+        marina.SetBodyTask(new BodyTask(ObjectUsage.Action, now, now + 30 * 60_000L) { Use = "watch", Building = home.Id.Value, Piece = tv, Doing = true, Auto = true, LastMs = now });
+        Assert.True(marina.BodyTask is { Use: "watch", Doing: true, Auto: true });
+        ObjectUsage.Stop(world, new TickContext(world, world.Rng, world.Scheduler), marina); // o trecho acabou: o corpo livre decide no próximo instante
+        run.Host.Cycle(run.Service);
+
+        bool lit = false;
+        for (int i = 0; i < pieces.Count; i++) lit |= world.LightIsOn(home.Id.Value, i);
+        return (marina.BodyTask is not null, lit, rafael.CurrentAction == ActionType.Sleep);
+    }
+
+    /// <summary>As sementes de <see cref="ConstructedSeeds"/> em que a Marina acende a luz ela mesma no mundo de <paramref name="edit"/>; nunca vazio (e a maioria: a cena não depende da semente).</summary>
+    private static List<(bool Busy, bool LightOn, bool RafaelAsleep)> Constructed(Action<JsonObject>? edit)
+    {
+        var all = ConstructedSeeds.Select(seed => ByConstruction(edit, seed)).ToList();
+        Assert.All(all, r => Assert.True(r.RafaelAsleep, "Rafael dorme: não é ele quem acende a luz"));
+        var switched = all.Where(r => r.LightOn).ToList();
+        Assert.True(switched.Count >= ConstructedSeeds.Length / 2, $"a Marina acendeu a luz em {switched.Count} de {all.Count} sementes");
+        return switched;
+    }
+
+    [Fact]
+    public void Constructed_control_dark_room_nobody_else_awake_she_goes_back_only_with_the_data()
+    {
+        // #484: o controle de antes da #289 (sem o dado da luz) montado por construção no mundo de hoje (escuro, Marina no sofá, ninguém mais acordado no cômodo), com o mesmo limite (um passo de 5 min)
+        var with = Constructed(null);
+        Assert.All(with, r => Assert.True(r.Busy, "com o dado, ela acende a luz e segue no mesmo despertar (de volta à TV)"));
+
+        var without = Constructed(root => WithoutGoOn(root));
+        Assert.All(without, r => Assert.False(r.Busy, "sem o dado, o gesto gasta o despertar: de pé ao lado do interruptor até o próximo checkMin")); // é o dado que a faz seguir
     }
 
     [Fact]
