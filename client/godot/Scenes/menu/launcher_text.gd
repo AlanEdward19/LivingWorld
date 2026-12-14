@@ -18,14 +18,23 @@ static func is_file(os_name: String = OS.get_name()) -> bool:
 	return os_name == "Windows" or os_name == "macOS"
 
 
-## Tela "O mundo ainda não está ligado" sem a opção de ligar daqui.
-static func offline_instructions(os_name: String = OS.get_name()) -> String:
+## #432: o jogo baixado (zip) não tem lançador nem repositório: o servidor vem na pasta `server`, ao lado do executável.
+static func packaged() -> bool:
+	return OS.has_feature("template")
+
+
+## Tela "O mundo ainda não está ligado" sem a opção de ligar daqui. No jogo baixado, só falta o servidor se o zip veio pela metade.
+static func offline_instructions(os_name: String = OS.get_name(), is_packaged: bool = packaged()) -> String:
+	if is_packaged:
+		return "Faltam arquivos do jogo (a pasta server, ao lado do executável). Extraia o zip inteiro de novo e abra o jogo."
 	if is_file(os_name):
 		return "Feche esta janela e abra o jogo pelo arquivo %s, na pasta do Living World (dois cliques)." % launcher(os_name)
 	return "Feche esta janela e abra o jogo pelo terminal, na pasta do Living World:\n%s" % launcher(os_name)
 
 
-static func failed_instructions(os_name: String = OS.get_name()) -> String:
+static func failed_instructions(os_name: String = OS.get_name(), is_packaged: bool = packaged()) -> String:
+	if is_packaged:
+		return "Algo impediu o mundo de ligar. Feche o jogo e abra de novo."
 	return "Algo impediu o mundo de ligar. Feche o jogo e abra pelo %s: ele mostra o motivo." % launcher(os_name)
 
 

@@ -7,6 +7,11 @@ const Cost := preload("res://Contract/frame_cost.gd")
 
 var base_url := OS.get_environment("LW_API_URL") if OS.get_environment("LW_API_URL") != "" else "http://localhost:5214" ## LW_API_URL: medida de FPS numa porta própria
 
+## #432: a sonda "o mundo está ligado?" desiste depois disto. No Windows, ligar numa porta sem servidor fica em SYN_SENT e o
+## HTTPRequest nunca vê a recusa: sem limite, o jogo aberto sem a API parava em "Procurando o mundo…" e nunca a ligava.
+const PROBE_PATH := "/simulation/status"
+const PROBE_TIMEOUT_S := 3.0
+
 var _channels: Array = []
 
 
@@ -59,6 +64,8 @@ func build_headers(extra_headers: Dictionary = {}) -> PackedStringArray:
 
 func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
 	var http := HTTPRequest.new()
+	if method == "GET" and path == PROBE_PATH:
+		http.timeout = PROBE_TIMEOUT_S
 	add_child(http)
 	var verbs := {"GET": HTTPClient.METHOD_GET, "POST": HTTPClient.METHOD_POST, "PUT": HTTPClient.METHOD_PUT, "DELETE": HTTPClient.METHOD_DELETE}
 	var headers := build_headers(extra_headers)

@@ -5,6 +5,9 @@ determinismo; este projeto só desenha o que a API projeta. Godot 4.7 (qualquer 
 
 ## Como jogar (primeira vez)
 
+Sem instalar nada: baixe o zip da sua plataforma nas [Releases](https://github.com/AlanEdward19/LivingWorld/releases), extraia e
+abra `LivingWorld.exe` / `LivingWorld.app` / `LivingWorld.x86_64` (ADR-0066). Do repositório, com o código:
+
 1. **Instale** o [.NET SDK 10](https://dotnet.microsoft.com/download) e o [Godot 4](https://godotengine.org/download).
    No Windows, também o Git for Windows (`winget install Git.Git`): o lançador usa o Git Bash.
 2. **Abra o jogo** com dois cliques no lançador da raiz do projeto:
@@ -25,7 +28,7 @@ Só a API (sem o jogo): `bash scripts/play.sh --api-only` (ou `run.cmd` no Windo
 próxima livre; porta e token de admin ficam em `api.state`, no diretório de dados (`LW_DATA_DIR` troca):
 macOS `~/Library/Application Support/LivingWorld`, Windows `%APPDATA%\LivingWorld`, Linux `~/.local/share/LivingWorld`.
 Um cliente aberto à parte (`godot --path client/godot`) acha essa API pelo `api.state`; senão oferece ligar o mundo
-(`Contract/local_server.gd`, só com a API já compilada). `LW_API_URL` e `LW_ADMIN_TOKEN` trocam o endereço e o token.
+(`Contract/local_server.gd`: o servidor `server/<rid>/` ao lado do executável exportado, senão a API já compilada). `LW_API_URL` e `LW_ADMIN_TOKEN` trocam o endereço e o token.
 
 ## Teclas essenciais
 

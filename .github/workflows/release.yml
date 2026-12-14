@@ -1,0 +1,94 @@
+name: release
+
+# #432 (ADR-0066): monta o zip do jogo de cada plataforma (cliente Godot exportado + API self-contained + LICENSE) e, numa
+# tag v*, publica os três numa release do GitHub. Manual (workflow_dispatch) ou num PR que mexe no empacotamento: só monta
+# e guarda os zips como artefatos. Godot e export templates oficiais da mesma versão do job `client` do ci.yml.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/package.sh
+      - client/godot/export_presets.cfg
+      - client/godot/Contract/local_server.gd
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2-stable
+
+jobs:
+  package:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: windows
+            os: ubuntu-latest
+            templates: windows_release_x86_64.exe windows_debug_x86_64.exe
+          - platform: linux
+            os: ubuntu-latest
+            templates: linux_release.x86_64 linux_debug.x86_64
+          - platform: macos
+            os: macos-latest # dotnet publish assina o servidor de osx-arm64; codesign reassina o .app com ele dentro
+            templates: macos.zip
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # git describe dá a versão fora de tag
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Instala o Godot e os export templates
+        env:
+          TEMPLATES: ${{ matrix.templates }}
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          if [ "$RUNNER_OS" = macOS ]; then
+            curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}_macos.universal.zip"
+            unzip -q godot.zip
+            echo "GODOT_BIN=$PWD/Godot.app/Contents/MacOS/Godot" >>"$GITHUB_ENV"
+            dir="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION/-/.}"
+          else
+            curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+            unzip -q godot.zip
+            mkdir -p "$HOME/bin" && mv "Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/bin/godot" && chmod +x "$HOME/bin/godot"
+            echo "GODOT_BIN=$HOME/bin/godot" >>"$GITHUB_ENV"
+            dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}"
+          fi
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p "$dir"
+          for f in version.txt $TEMPLATES; do unzip -q -j templates.tpz "templates/$f" -d "$dir"; done
+          rm -f templates.tpz godot.zip
+      - name: Monta o zip
+        run: |
+          version=()
+          [ "$GITHUB_REF_TYPE" = tag ] && version=(--version "$GITHUB_REF_NAME")
+          bash scripts/package.sh ${{ matrix.platform }} "${version[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LivingWorld-${{ matrix.platform }}
+          path: artifacts/package/LivingWorld-*.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: zips
+          merge-multiple: true
+      - name: Publica a release da tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" zips/*.zip --repo "$GITHUB_REPOSITORY" --title "Living World $TAG" --generate-notes --verify-tag

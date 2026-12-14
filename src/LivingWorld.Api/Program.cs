@@ -156,6 +156,10 @@ builder.Services.AddSingleton(sp => new ObservationHeartbeat(
     TimeProvider.System, TimeSpan.FromSeconds(sp.GetRequiredService<IConfiguration>().GetValue("Observation:HeartbeatTimeoutSeconds", 30))));
 if (builder.Configuration["TICK_LOOP_ENABLED"] == "true")
     builder.Services.AddHostedService(sp => sp.GetRequiredService<TickLoopService>());
+// #432: ligada pelo jogo exportado, a API para sozinha (salvando) se o jogo sumir sem desligá-la
+if (int.TryParse(builder.Configuration["LW_OWNER_PID"], out int ownerPid) && ownerPid > 0)
+    builder.Services.AddHostedService(sp => new LivingWorld.Api.World.OwnerProcessWatch(ownerPid,
+        LivingWorld.Api.World.OwnerProcessWatch.IsAlive, sp.GetRequiredService<IHostApplicationLifetime>(), TimeSpan.FromSeconds(2)));
 
 builder.Services.AddDbContext<WorldDbContext>(worldDatabase.Configure);
 builder.Services.AddScoped<IPeriodTemplateRepository, SqlitePeriodTemplateRepository>();

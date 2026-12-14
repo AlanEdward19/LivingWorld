@@ -50,7 +50,7 @@ seed + mesmos ticks = mesmo mundo, provado por hash — e cada transformação r
 
 ## Começando
 
-Pré-requisitos: [.NET SDK 10](https://dotnet.microsoft.com/download), `bash` (Git Bash no Windows) e, para o cliente, [Godot 4.7](https://godotengine.org/).
+Só jogar: baixe o zip da sua plataforma em [Releases](https://github.com/AlanEdward19/LivingWorld/releases), extraia e abra, sem instalar nada ([ADR-0066](docs/adr/ADR-0066-pacote-distribuivel.md); `bash scripts/package.sh <plataforma>` monta o zip). Desenvolver: [.NET SDK 10](https://dotnet.microsoft.com/download), `bash` (Git Bash no Windows) e, para o cliente, [Godot 4.7](https://godotengine.org/).
 
 ```bash
 git clone https://github.com/AlanEdward19/LivingWorld && cd LivingWorld
@@ -97,4 +97,4 @@ codar e reporte vulnerabilidades em privado ([SECURITY.md](SECURITY.md)). `bash 
 
 ## Licença
 
-Ainda não definida. Até lá, o código está público para leitura e estudo, mas sem licença de reuso.
+Todos os direitos reservados ([LICENSE](LICENSE)): o código é público para leitura, mas copiar, modificar ou distribuir exige permissão escrita do autor.

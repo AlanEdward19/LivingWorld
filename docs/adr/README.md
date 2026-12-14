@@ -70,3 +70,4 @@ conteúdo de ADR para dentro dele.
 | [0062](ADR-0062-astronomia-do-planeta.md) | Astronomia do planeta como dado: corpo, órbita e lua derivam dia, ano, estação e maré | proposto |
 | [0064](ADR-0064-tectonica-do-planeta.md) | Tectônica do planeta como dado: placas derivam relevo de continente, terra e mar, vulcão e sismo | proposto |
 | [0065](ADR-0065-ritmo-pessoal-no-mundo-grande.md) | Ritmo pessoal no mundo grande (estado, turno do lugar, luz do motor), sem tabela global de horas nem janela de saída | proposto |
+| [0066](ADR-0066-pacote-distribuivel.md) | Pacote distribuível: zip por plataforma, servidor self-contained, dados na pasta do usuário, release por tag | aceito |
