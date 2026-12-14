@@ -160,6 +160,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         "doctor" => place is { } name ? $"no {name}" : "no médico",
         "remedy" => "comprando remédio",
         "clothes" => "na loja de roupa",
+        "parts" => "buscando a peça do conserto", // #430
         _ => "fora de casa",
     };
 

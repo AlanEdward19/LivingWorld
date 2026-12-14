@@ -86,6 +86,12 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 3 && parts[2] is "ra" or "rb" && long.TryParse(parts[0], out long fixerId) && long.TryParse(parts[1], out long fetchAt))
+        {
+            if (world.FindNpc(new NpcId(fixerId)) is { } fixer) LivingWorld.Simulation.Objects.HomeRepair.TripEvent(world, ctx, fixer, fetchAt, parts[2]); // #430: a ida à loja da peça do conserto
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] is "oa" or "ob" && long.TryParse(parts[0], out long outingNpc) && long.TryParse(parts[1], out long outingAt))
         {
             if (world.FindNpc(new NpcId(outingNpc)) is { } outer) LivingWorld.Simulation.Objects.PastimeOuting.Event(world, ctx, outer, outingAt, parts[2]); // #297: a caminhada, a loja olhada

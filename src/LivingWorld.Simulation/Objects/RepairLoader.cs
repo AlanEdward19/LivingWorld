@@ -16,7 +16,7 @@ public static class RepairLoader
     public static Result<RepairRules?> Parse(JsonNode? node, NeedCatalog needs, IReadOnlySet<string> repairable, IReadOnlySet<string> known)
     {
         if (node is null) return Result<RepairRules?>.Ok(null);
-        if (node is not JsonObject o) return Fail($"{Root}: {{use, items, fail, hours, slackMin?, practicePerHour?, texts?}}");
+        if (node is not JsonObject o) return Fail($"{Root}: {{use, items, fail, hours, slackMin?, practicePerHour?, shop?, texts?}}");
         if (o["use"] is not JsonObject useNode) return Fail($"{Root}.use: o uso de consertar (id, name, durationMin, effects, pose)");
         var uses = HomeLifeLoader.ParseUses(new JsonArray(useNode.DeepClone()), Root, needs);
         if (!uses.IsSuccess) return Fail(uses.Error!);
@@ -51,6 +51,15 @@ public static class RepairLoader
         double slack = 30, practice = 0;
         if (o["slackMin"] is { } sn && (!Number(sn, out slack) || slack is < 0 or > 600)) return Fail($"{Root}.slackMin: minutos de 0 a 600");
         if (o["practicePerHour"] is { } pn && (!Number(pn, out practice) || practice is < 0 or > 100)) return Fail($"{Root}.practicePerHour: pontos de 0 a 100");
+        RepairShop? shop = null;
+        if (o["shop"] is { } shopNode) // #430: a ida à loja da peça antes do conserto
+        {
+            if (shopNode is not JsonObject so || !Number(so["resource"], out var res) || res < 1 || res != Math.Floor(res) || !Number(so["walkMin"], out var walk) || walk is < 1 or > 240
+                || !Number(so["stayMin"], out var stay) || stay is < 1 or > 240)
+                return Fail($"{Root}.shop: {{resource, walkMin, stayMin}} (o recurso da peça de reposição no estoque da loja; os minutos da ida e do balcão, de 1 a 240)");
+            shop = new RepairShop((int)res, (int)walk, (int)stay);
+        }
+
         Dictionary<string, string>? texts = null;
         if (o["texts"] is { } tnode)
         {
@@ -61,7 +70,7 @@ public static class RepairLoader
                 else texts[key] = text;
         }
 
-        return Result<RepairRules?>.Ok(new RepairRules(use, items, new RepairFail(atMin, atMax), (int)from, (int)to, (int)slack, practice, texts));
+        return Result<RepairRules?>.Ok(new RepairRules(use, items, new RepairFail(atMin, atMax), (int)from, (int)to, (int)slack, practice, texts, shop));
     }
 
     private static Result<RepairRules?> Fail(string error) => Result<RepairRules?>.Fail(error);

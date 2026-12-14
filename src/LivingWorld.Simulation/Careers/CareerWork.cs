@@ -30,6 +30,7 @@ public static class CareerWork
         || world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null // #321: na loja ou no médico
         || npc.Wardrobe is { Trip.Out: true } // #316: na loja de roupa
         || LivingWorld.Simulation.Objects.Groceries.IsAway(world, npc) // #298: no mercado
+        || LivingWorld.Simulation.Objects.HomeRepair.IsAway(world, npc) // #430: na loja buscando a peça do conserto
         || world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.IsAway(world, npc); // #297: caminhando pelo bairro ou olhando a loja
 
     /// <summary>#298 (cliente): a ida fora do mapa que não é o turno, para o HUD do corpo ausente: o tipo (<c>market</c>, <c>doctor</c>, <c>remedy</c>, <c>clothes</c>), a volta e o lugar
@@ -40,6 +41,8 @@ public static class CareerWork
         if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is { } errand)
             return (errand.Kind, errand.BackMs, errand.Kind == LivingWorld.Simulation.Objects.Illness.ErrandDoctor ? LivingWorld.Simulation.Objects.Illness.DoctorOf(world)?.Name : null);
         if (npc.Wardrobe is { Trip: { Out: true } clothes }) return ("clothes", clothes.BackMs, null);
+        if (LivingWorld.Simulation.Objects.HomeRepair.TripOf(world, npc) is { } part) // #430: buscando a peça do conserto (o nome do lugar da loja)
+            return ("parts", part.BackMs, world.FindWorkplace(new WorkplaceId(part.Store)) is { } store ? CatalogOf(world)?.PlaceOf(store.LocationType.Id)?.Name : null);
         if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.Of(world, npc) is { Stage: "away" } outing) // #297: a caminhada (walk) ou a loja olhada (shop)
             return (outing.Place, outing.BackMs, outing.Store > 0 && world.FindWorkplace(new WorkplaceId(outing.Store)) is { } shop ? CatalogOf(world)?.PlaceOf(shop.LocationType.Id)?.Name : null);
         return null;

@@ -1868,7 +1868,8 @@
    {"locationType": 5, "resource": 1, "keep": 300, "everyDays": 2, "unitCost": 1, "hour": 6},
    {"locationType": 5, "resource": 60, "keep": 40, "everyDays": 3, "unitCost": 1, "hour": 6},
    {"locationType": 5, "resource": 47, "keep": 40, "everyDays": 7, "unitCost": 15, "hour": 6},
-   {"locationType": 5, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6}
+   {"locationType": 5, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6},
+   {"locationType": 4, "resource": 61, "keep": 6, "everyDays": 7, "unitCost": 2, "hour": 6}
   ],
   "tap": {"resource": 2, "keepPerMember": 30},
   "shortfall": {"basic": 4, "keepDays": 2, "untilIncome": {"extraDays": 0.5, "waitCovered": true, "lean": true},
@@ -2035,6 +2036,7 @@
   ],
   "fail": {"atMin": 0.3, "atMax": 0.03},
   "hours": [8, 21], "slackMin": 30, "practicePerHour": 2,
+  "shop": {"resource": 61, "walkMin": 10, "stayMin": 15},
   "texts": {
    "self": "{who} consertou {item}: comprou só a peça ({part} moedas).",
    "pro": "{who} veio e consertou {item}: {coins} moedas ({labor} de mão de obra, {part} da peça).",
