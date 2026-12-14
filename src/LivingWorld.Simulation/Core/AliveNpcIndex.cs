@@ -363,14 +363,19 @@ public sealed class AliveNpcIndex
 
     private void RemoveFromBucket(Npc npc, CellCoord cell) => RemoveFrom(_byCell, npc, cell);
 
-    private static void AddTo(Dictionary<CellCoord, List<Npc>> index, Npc npc, CellCoord cell)
+    /// <summary>#469: baldes que esvaziaram, para a próxima célula ocupada (vazio, o balde reaproveitado é igual a um novo): na vila em
+    /// metros a casa e a rua têm muito mais células, e cada passo para uma célula vazia criava uma lista.</summary>
+    private readonly Stack<List<Npc>> _spareBuckets = new();
+    private const int MaxSpareBuckets = 4096;
+
+    private void AddTo(Dictionary<CellCoord, List<Npc>> index, Npc npc, CellCoord cell)
     {
         if (!index.TryGetValue(cell, out var bucket))
-            index[cell] = bucket = new List<Npc>(2);
+            index[cell] = bucket = _spareBuckets.Count > 0 ? _spareBuckets.Pop() : new List<Npc>(2);
         bucket.Add(npc);
     }
 
-    private static void RemoveFrom(Dictionary<CellCoord, List<Npc>> index, Npc npc, CellCoord cell)
+    private void RemoveFrom(Dictionary<CellCoord, List<Npc>> index, Npc npc, CellCoord cell)
     {
         if (!index.TryGetValue(cell, out var bucket)) return;
         int i = bucket.IndexOf(npc);
@@ -381,6 +386,9 @@ public sealed class AliveNpcIndex
         bucket[i] = bucket[last];
         bucket.RemoveAt(last);
         if (bucket.Count == 0)
+        {
             index.Remove(cell);
+            if (_spareBuckets.Count < MaxSpareBuckets) _spareBuckets.Push(bucket);
+        }
     }
 }
