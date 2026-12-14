@@ -78,11 +78,17 @@ public class NightShiftSleep387Tests
     /// satisfeito): as horas até deitar dependem só da regra, não do sono com que a agenda da semente o trouxe. O sono fica abaixo da linha da cama com a noite perdida (line + missedNightPts = 56)
     /// sem contar o cônjuge: a 65 a medida dependia de a esposa estar dormindo nessa hora (+spousePts), o que a agenda da semente decide (#289 a deixou acordada às 06:10). O acordar do dia também é posto
     /// (16 h antes de chegar): se o cochilo antes do turno valia ou não como o acordar do dia era a agenda que decidia, e com 24 h de pé (`awakePts` cheio) o controle deitava em 2,4 h (#297/#427).</summary>
-    private static double AwakeAfterArrival(Action<JsonObject> edit, ulong seed)
+    private static double AwakeAfterArrival(Action<JsonObject> edit, ulong seed, bool player = false)
     {
         var run = Couple(body: false, 7, seed, edit);
         var world = run.World;
         var marcos = world.Npcs.Single(n => n.Name == "Marcos");
+        if (player)
+        {
+            Assert.True(run.Service.Incarnate(world, marcos.Id, "alan", PossessionMode.Full).IsSuccess);
+            CriticalNeeds.SetFreeWill(world, marcos, true);
+        }
+
         bool home = CriticalNeeds.AtHomeNow(world, marcos);
         long leftAtNight = -1, stop = world.CurrentDate.TotalMilliseconds + 5 * 24L * WorldMillis.PerHour;
         while (world.CurrentDate.TotalMilliseconds < stop)
@@ -192,7 +198,12 @@ public class NightShiftSleep387Tests
     [Trait("Speed", "Slow")]
     public void The_player_body_on_free_will_as_the_night_watchman_follows_the_same_rule()
     {
-        var run = Couple(body: false, 7, 275);
+        // #443/#475 (AD-347): o corpo livre agora faz a compra devida pela mesma regra do NPC; na 275 ele vai ao mercado na manhã do dia 1 e, na volta do turno do dia 2, o banho de antes da
+        // cama (25 min), a roupa e a refeição levam 1,58 h. A regra se mede por construção (a chegada no mesmo ponto, como o controle acima), com o mesmo limite; as voltas da agenda de 5 dias,
+        // com o mesmo limite, ficam como controle a mais no mundo de antes da #443
+        double built = AwakeAfterArrival(_ => { }, 275, player: true);
+        Assert.True(built <= 1.5, $"o corpo livre do vigia deita logo depois de chegar do turno da noite: {built:F2} h");
+        var run = Couple(body: false, 7, 275, root => EatBeforeCare443Tests.Pre443(root));
         var marcos = run.World.Npcs.Single(n => n.Name == "Marcos");
         Assert.True(run.Service.Incarnate(run.World, marcos.Id, "alan", PossessionMode.Full).IsSuccess);
         CriticalNeeds.SetFreeWill(run.World, marcos, true);

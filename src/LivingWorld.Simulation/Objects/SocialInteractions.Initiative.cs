@@ -151,6 +151,19 @@ public static partial class SocialInteractions
 
     private const string BedtimeKey = "bedtime:", BedtimeWaitKey = "bedtime-wait:";
 
+    /// <summary>#475: o fim da espera de quem propôs o carinho e espera o outro (<see cref="SocialBedtime.WaitMin"/>): a hora de olhar de novo e deitar sozinho. Sem ela, com o sono já abaixo da linha o
+    /// despertar ia para uma hora depois (como a desistência no largo, #410): a Marina (semente 5, dia 3) esperou de pé das 21:15 às 22:45 com o sono a 28, e o pior sono às 6 h caiu de 94 a 88. <c>long.MaxValue</c>: nada.</summary>
+    public static long BedtimeWaitEndMs(WorldState world, Npc npc, long nowMs)
+    {
+        if (CatalogOf(world) is not { } catalog || npc.CurrentAction == ActionType.Sleep || world.Careers is not { } ledger) return long.MaxValue;
+        long dayMs = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour, night = (nowMs - dayMs / 2) / dayMs, next = long.MaxValue;
+        foreach (var def in catalog.Interactions)
+            if (def.Initiative is { Bedtime: { WaitMin: > 0 } bed } && ledger.HabitDoneOf(npc.Id.Value, BedtimeWaitKey + def.Id) is { } wait && wait.Day == night
+                && ledger.HabitDoneOf(npc.Id.Value, BedtimeKey + def.Id)?.Day != night && wait.AtMs + (long)(bed.WaitMin * 60_000L) is var end && end > nowMs)
+                next = Math.Min(next, end);
+        return next;
+    }
+
     /// <summary>#369: quem vai para a cama em casa (ainda acordado) propõe a interação de <see cref="SocialInitiative.Bedtime"/> (o carinho na cama) a quem dorme com ele, acordado no
     /// mesmo prédio: a vontade é decidida uma vez por noite (base e termos do dado, do ponto de vista de quem propõe, sorteada pelo RNG do mundo com a chave da noite) e o outro aceita ou
     /// recusa pelo mesmo <see cref="Start"/> do jogador (consentimento, humor, sono dele, a briga). Com o outro ocupado em casa (banho, vaso, pijama, louça) a pessoa espera de pé até

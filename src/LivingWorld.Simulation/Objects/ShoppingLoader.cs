@@ -39,6 +39,8 @@ public static class ShoppingLoader
             if (g["retryMin"] is { } rn && (!Number(rn, out retry) || retry is < 1 or > 1440)) return Fail($"{at}.retryMin: minutos de 1 a 1440");
             double hungryBelow = 0; // #404: a fome com a despensa vazia não espera a cama
             if (g["hungryBelow"] is { } hb && (!Number(hb, out hungryBelow) || hungryBelow is < 0 or > 100)) return Fail($"{at}.hungryBelow: fome de 0 a 100");
+            double firstBelow = 0; // #475: a compra devida antes do cuidado que pode esperar
+            if (g["firstBelowDays"] is { } fb && (!Number(fb, out firstBelow) || firstBelow < 0 || firstBelow > big.BelowDays)) return Fail($"{at}.firstBelowDays: dias de 0 até big.belowDays");
             GroceryDelivery? delivery = null;
             if (g["delivery"] is { } dn)
             {
@@ -56,7 +58,7 @@ public static class ShoppingLoader
                 waitRain = new GroceryRainWait(above, freshAbove);
             }
 
-            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow);
+            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow);
         }
 
         var supply = new List<SupplyRule>();

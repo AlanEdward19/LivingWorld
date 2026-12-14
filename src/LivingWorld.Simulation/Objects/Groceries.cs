@@ -131,7 +131,7 @@ public static class Groceries
     /// Verdadeiro se saiu ou pediu.</summary>
     public static bool Shop(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false)
     {
-        if (Of(world) is not { } g || npc.ControllerId is not null || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
+        if (Of(world) is not { } g || !Decides(world, npc) || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return false;
         if (Due(world, g, household, house, nowMs) is not { } run) return false;
         if (Market(world, g, nowMs, open: true) is not { } store) return false;
@@ -171,11 +171,30 @@ public static class Groceries
         g.HungryBelow > 0 && days < 0.25 && (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < g.HungryBelow;
 
     /// <summary>#404: a casa de quem ninguém conduz não tem o que comer (com o dado <c>hungryBelow</c>): a ida ao mercado (ou a entrega) vem antes do cuidado que pode esperar (o banho, a roupa, a TV).
-    /// No mundo de passo de uma hora cada despertar achava um cuidado desses e a compra, no fim da fila, nunca chegava: a despensa vazia por dois dias, a fome a 0 e os desmaios. Verdadeiro se saiu.</summary>
+    /// No mundo de passo de uma hora cada despertar achava um cuidado desses e a compra, no fim da fila, nunca chegava: a despensa vazia por dois dias, a fome a 0 e os desmaios. #475 (<c>firstBelowDays</c>):
+    /// a compra devida entra na decisão já com a casa abaixo dessa linha de dias, não só sem comida: quem come antes do cuidado (#443) gasta a despensa antes, e a ida que só nascia no despertar sem nada a
+    /// fazer caía com o mercado fechado. O corpo do jogador livre decide pelo mesmo caminho. Verdadeiro se saiu.</summary>
     /// <param name="woke">O sono acabou neste despertar (a ação ainda é a cama, mas a pessoa já levantou descansada).</param>
     public static bool ShopsFirst(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false) =>
-        Of(world) is { HungryBelow: > 0 } g && npc.ControllerId is null && npc.Household is { } hid && world.FindHousehold(hid) is { } household
-        && DaysOf(world, g, household, nowMs) < 0.25 && Shop(world, ctx, npc, nowMs, woke) && CareerWork.IsAway(world, npc);
+        Of(world) is { } g && FirstLine(g) > 0 && Decides(world, npc) && npc.Household is { } hid && world.FindHousehold(hid) is { } household
+        && DaysOf(world, g, household, nowMs) < FirstLine(g) && Shop(world, ctx, npc, nowMs, woke) && CareerWork.IsAway(world, npc);
+
+    /// <summary>#475: o crítico que vem antes da compra devida. Com comida em casa, todo crítico (o banho de quem está imundo vem antes de sair). Com a casa sem o que comer (a linha "sem comida" da
+    /// ida), só o vital da lista do dado (<c>NeedCritical.sleepFirst</c>: a bexiga, a sede) segura a ida: a fome é o que a compra atende, a higiene e o tédio esperam e, com a fome abaixo de
+    /// <c>hungryBelow</c>, o sono também (#404: a cama espera a compra). O casal com a fome a 0, imundo e exausto ficava à toa das 18 h às 22 h com o mercado aberto, sem ir.</summary>
+    public static Func<string, bool>? CriticalFirst(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world) is not { FirstBelowDays: > 0 } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || DaysOf(world, g, household, nowMs) is var days && days >= 0.25) return null;
+        var vital = CriticalNeeds.RulesOf(world)?.SleepFirst;
+        bool bedWaits = HungryAndEmpty(world, g, npc, days, nowMs);
+        return id => id != "hunger" && (id == "sleep" ? !bedWaits : vital?.Contains(id) != false);
+    }
+
+    /// <summary>#475: os dias de comida abaixo dos quais a compra vem antes do cuidado que pode esperar: <c>firstBelowDays</c>, e ao menos a casa sem comida (#404, com <c>hungryBelow</c>); 0: nenhuma.</summary>
+    private static double FirstLine(GroceryRules g) => Math.Max(g.HungryBelow > 0 ? 0.25 : 0, g.FirstBelowDays);
+
+    /// <summary>#475: quem decide a compra da casa sozinho: quem ninguém conduz e o corpo do jogador deixado ao livre-arbítrio, sem ordem (o mesmo caminho; a ordem do jogador vai por <see cref="PlayerGo"/>).</summary>
+    private static bool Decides(WorldState world, Npc npc) => npc.ControllerId is null || Of(world) is { FirstBelowDays: > 0 } && CriticalNeeds.FreeBody(world, npc);
 
     /// <summary>#404: alguém da casa está num uso que gasta comida (cozinhando, comendo): a refeição da casa está de fato a caminho, mesmo com a despensa já sem nada.</summary>
     private static bool MealUnderWay(WorldState world, Household household)
@@ -343,7 +362,7 @@ public static class Groceries
     /// <summary>Quando olhar de novo pela lista: com uma ida devida e ninguém no mercado, daqui a <c>retryMin</c> (o mercado abrir, o turno passar, a fome passar). <c>long.MaxValue</c>: nada.</summary>
     public static long NextWakeMs(WorldState world, Npc npc, long nowMs)
     {
-        if (Of(world) is not { } g || npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { Trip: null } house
+        if (Of(world) is not { } g || !Decides(world, npc) || npc.CurrentAction == ActionType.Sleep || npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { Trip: null } house
             || world.FindHousehold(hid) is not { } household || npc.AgeYears(world.CurrentDate) < g.MinAgeYears) return long.MaxValue;
         return Due(world, g, household, house, nowMs) is null ? long.MaxValue : nowMs + g.RetryMin * MinuteMs;
     }

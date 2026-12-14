@@ -11,13 +11,16 @@ public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin
 /// comida da casa; <c>PerMemberPerDay</c>: quanto um morador come por dia (a conta da lista). <c>LocationType</c>: o tipo de lugar que vende (o mercado). <c>Big</c> e <c>TopUp</c>: as duas idas.
 /// <c>WalkMin</c>: a caminhada sem rota; <c>SlackMin</c>: a folga antes do turno; <c>MinAgeYears</c>: quem vai; <c>LeaveHungerAbove</c>: com fome abaixo disso e comida em casa, come antes de sair;
 /// <c>RetryMin</c>: de quanto em quanto tempo a casa que precisa ir olha de novo. <c>WaitRain</c> (#362): com chuva na porta, a casa que ainda tem comida espera a chuva passar.
-/// <c>HungryBelow</c> (#404): com a casa sem comida e a fome de quem vai abaixo disto, a ida (ou a entrega) não espera a cama: ninguém deita com fome e a despensa vazia com o mercado aberto; 0 desliga.</summary>
+/// <c>HungryBelow</c> (#404): com a casa sem comida e a fome de quem vai abaixo disto, a ida (ou a entrega) não espera a cama: ninguém deita com fome e a despensa vazia com o mercado aberto; 0 desliga.
+/// <c>FirstBelowDays</c> (#475): com a casa abaixo destes dias de comida e uma ida devida, a compra entra na decisão antes do cuidado que pode esperar (o banho, a roupa, a TV), e não só no despertar
+/// sem nada a fazer; 0 desliga (só a casa sem comida, a linha de #404).</summary>
 public sealed record GroceryRules(
     int Resource, int MealResource, double PerMemberPerDay, int LocationType, GroceryRun Big, GroceryRun TopUp,
     int WalkMin = 10, int SlackMin = 30, int MinAgeYears = 16, double LeaveHungerAbove = 40, int RetryMin = 30,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryDelivery? Delivery = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroceryRainWait? WaitRain = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double HungryBelow = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double HungryBelow = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double FirstBelowDays = 0);
 
 /// <summary>#362 (AD-299): a ida ao mercado espera a chuva (<c>groceries.waitRain</c>): chovendo na porta, a casa com ao menos <c>AboveDays</c> dias de comida e <c>FreshAboveDays</c> dias de fresco
 /// fora do freezer não sai (olha de novo a cada <c>retryMin</c>); abaixo disso a comida acabou de verdade e vai mesmo na chuva. Vale para o NPC e para a sugestão do jogador, que ainda pode ir.</summary>
