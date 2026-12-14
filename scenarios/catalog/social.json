@@ -1048,6 +1048,33 @@
     "accepted": "{target} se deitou com {actor} ({delta})",
     "refused": "{target} não quis se deitar"
    }
-  ]
+  ],
+  "dialogue": {
+   "max": 9,
+   "lines": [
+    {"id": "greet-morning", "say": "Bom dia, {target}! Como vai?", "fromHour": 5, "toHour": 12},
+    {"id": "greet-afternoon", "say": "Boa tarde, {target}! Como vai?", "fromHour": 12, "toHour": 18},
+    {"id": "greet-night", "say": "Boa noite, {target}! Tudo bem?", "fromHour": 18, "toHour": 5},
+    {"id": "ask-food", "say": "Estou morrendo de fome... vamos comer alguma coisa juntos?", "topic": "hungry", "interaction": "eat-together"},
+    {"id": "ask-work", "say": "Estão precisando de gente no {place}? Eu queria a vaga de {title}.", "topic": "job"},
+    {"id": "pay-debt", "say": "Vim acertar as {coins} moedas que te devo.", "topic": "owe"},
+    {"id": "collect-debt", "say": "Lembra das {coins} moedas que te emprestei? Já dá para acertar?", "topic": "owed"},
+    {"id": "ask-relative", "say": "Você tem visto {relative} por aí?", "topic": "relative"},
+    {"id": "apologize", "say": "Desculpa pelo outro dia. Fiquei mal com aquilo.", "topic": "quarrel", "interaction": "apologize"},
+    {"id": "news", "say": "Tem alguma novidade por aqui?"},
+    {"id": "chat", "say": "Tem um tempinho? Vamos conversar um pouco.", "interaction": "chat"},
+    {"id": "compliment", "say": "Você está com uma cara ótima hoje!", "interaction": "compliment"},
+    {"id": "joke", "say": "Quer ouvir uma boa?", "interaction": "joke", "states": ["acquaintances", "friends", "close", "spouse"]},
+    {"id": "hug", "say": "Vem cá, me dá um abraço!", "interaction": "hug", "states": ["friends", "close", "spouse"]},
+    {"id": "kiss", "say": "Vem cá... me dá um beijo.", "interaction": "kiss", "states": ["close", "spouse"]},
+    {"id": "bye", "say": "Até logo, {target}!", "end": true}
+   ],
+   "texts": {
+    "noMoney": "você não tem dinheiro na carteira",
+    "repaid": "{actor} pagou {coins} moedas a {target}",
+    "collected": "{target} pagou {coins} moedas a {actor}",
+    "cannotPay": "{target} disse que ainda não tem como pagar"
+   }
+  }
  }
 }

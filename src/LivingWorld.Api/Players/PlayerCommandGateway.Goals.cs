@@ -73,6 +73,18 @@ public sealed partial class PlayerCommandGateway
         }
     }
 
+    /// <summary>#455: as falas que o corpo pode dizer a <paramref name="npcId"/> agora, do motor (<see cref="DialogueOffers"/>): só lê, sob a trava, só sob pedido. 404 sem corpo ou sem a pessoa.</summary>
+    public PlayerReply Dialogue(string playerId, long npcId)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
+            if (world.FindNpc(new NpcId(npcId)) is not { } other) return new(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} pessoa desconhecida");
+            return new PlayerReply(StatusCodes.Status200OK, new { playerId, npcId, choices = DialogueOffers.For(world, npc, other) }, null);
+        }
+    }
+
     /// <summary>O diário: o que o mundo registrou sobre a pessoa e o que o jogador fez com o corpo, do mais novo para o mais velho.</summary>
     public PlayerReply Diary(string playerId)
     {
@@ -91,7 +103,7 @@ public sealed partial class PlayerCommandGateway
                 entries = PlayerDiary.Of(world, npc, playerId, players.Log, since).Select(e =>
                 {
                     long hours = e.AtMs / WorldMillis.PerHour;
-                    var other = e.TargetId is { } id && e.Interaction is null or "person" && world.FindNpc(new NpcId(id)) is { } o ? o.Name : ""; // #272: o alvo de um móvel ou de uma vaga não é uma pessoa
+                    var other = e.TargetId is { } id && e.Interaction is null or "person" or DialogueOffers.Kind && world.FindNpc(new NpcId(id)) is { } o ? o.Name : ""; // #272: o alvo de um móvel ou de uma vaga não é uma pessoa
                     var line = new Dictionary<string, object?>
                     {
                         ["atMs"] = e.AtMs,
@@ -180,6 +192,7 @@ public sealed partial class PlayerCommandGateway
         string text = e.Source == "career" && e.Text is { Length: > 0 } said ? said // #272: o livro de emprego diz com as palavras do motor
             : e.Source == "fact" && Enum.TryParse<WorldEventKind>(e.Kind, out var kind)
             ? LivingEventPresentationCatalog.Describe(kind)
+            : e.Interaction == DialogueOffers.Kind ? "Conversou" // #455: a fala escolhida na conversa (o verbo é o id da fala)
             : e.Verb is { } verb && Deeds.TryGetValue(verb, out var did) ? did
             : useName is not null ? $"Usou: {useName}"
             : e.Verb is { } prefixed && DeedByPrefix(prefixed) is { } byPrefix ? byPrefix
