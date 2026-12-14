@@ -28,4 +28,8 @@ public sealed partial record StreetRules
     /// sem catálogo <c>Social</c> (a vila de código): a ida atrás de companhia vai pelo costume lembrado do largo e da casa do conhecido àquela hora, não pela verdade (ele em casa, gente no largo),
     /// e quem chega e não vê ninguém ao alcance desiste e volta. Com o catálogo, vale o bloco dele. Nulo (<c>LW_AD192=nosight</c>): a regra de antes, para o pareado.</summary>
     public LivingWorld.Domain.Objects.OutingRules? SightOuting { get; init; } = new(AloneGiveUpMin: 20, EmptyMemoryHours: 168, EmptyHourSpan: 2, EmptyFactor: 0.15);
+
+    /// <summary>#441 (AD-350): na vila de código o destino da saída que trouxe a pessoa (o passeio curto, a célula guardada no intento <c>Socialize</c>) também é sair para ver gente: quem chega e
+    /// não vê ninguém ao alcance desiste e volta, como no sandbox (#297, AD-327). Desligada (<c>LW_AD192=nowentout</c>): só o largo, o mercado e a casa do conhecido, para o pareado.</summary>
+    public bool SightAtOutingDestination { get; init; } = true;
 }
