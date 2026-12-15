@@ -40,7 +40,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>#488: a volta de quem desistiu do lugar de ver gente não perde o destino com um plano de comida em curso (o intento de comer não dá lugar ao "x,y" da ida, AD-186):
     /// sem isto a ida se desfazia na hora seguinte e a pessoa ficava as horas da conversa sozinha no mercado. A casa é também onde está a comida.</summary>
     private static CellCoord? GaveUpHomeOf(WorldState world, Npc npc) =>
-        world.StreetRules.CompanyLeavingWakes && LivingWorld.Simulation.Objects.SocialOuting.GaveUpHere(world, npc) && npc.Household is { } hh
+        LivingWorld.Simulation.Objects.SocialOuting.LeavingWakes(world) && LivingWorld.Simulation.Objects.SocialOuting.GaveUpHere(world, npc) && npc.Household is { } hh
         && world.FindHousehold(hh) is { IsHomeless: false } home ? home.Location : null;
 
     /// <summary>#406: a utilidade escolheu <c>Travel</c> sem motivo (a base das ações sem necessidade vence a conversa que a solidão desconta). Com a

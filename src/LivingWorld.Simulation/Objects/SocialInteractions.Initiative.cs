@@ -53,17 +53,16 @@ public static partial class SocialInteractions
     internal static bool AnyoneStayingInReachBut(WorldState world, Npc npc, Npc except) => Scan(world, npc, except, null, staying: true);
 
     /// <summary>#488: quem está ao alcance de <paramref name="npc"/> (a janela de <see cref="AnyoneInReach"/>), em <paramref name="into"/> (limpa antes), por id.</summary>
-    /// <remarks>De hora em hora, só quem está fora de prédio: quem espera gente (à toa, conversando) não tem cômodo nesse passo (o prédio é só de quem dorme e trabalha, #354), e a
-    /// varredura dos que estão dentro dos prédios a cada saída custava um terço do NPC-tick. <paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai).</remarks>
+    /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai). Só quem pode estar esperando gente (acordado, fora do turno, parado).</remarks>
     internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into)
     {
         into.Clear();
-        Scan(world, npc, null, into, at, outdoorsOnly: true);
+        Scan(world, npc, null, into, at);
         if (into.Count > 1) into.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
 
     /// <summary>A varredura do alcance: sem <paramref name="into"/>, para no primeiro (fora <paramref name="except"/>); com ela, junta todos.</summary>
-    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, LivingWorld.Domain.Geography.CellCoord? from = null, bool staying = false, bool offShift = false, bool outdoorsOnly = false)
+    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, LivingWorld.Domain.Geography.CellCoord? from = null, bool staying = false, bool offShift = false)
     {
         var at = from ?? PlayerGround.PoseOf(world, npc);
         bool insideKnown = false;
@@ -94,7 +93,6 @@ public static partial class SocialInteractions
                 for (int i = 0; i < bucket.Count; i++)
                     if (bucket[i].Interior is null && Hit(bucket[i], ref insideKnown, ref inside)) return true;
             }
-        if (outdoorsOnly) return into is { Count: > 0 };
         var groups = index.InteriorGroups();
         long stamp = world.BuildingsStamp;
         for (int g = 0; g < groups.Count; g++)

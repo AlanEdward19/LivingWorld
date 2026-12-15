@@ -54,9 +54,8 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Interior is not null) return;
         // #469 (AD-345): em casa (qualquer célula da planta da própria casa), à toa ou conversando, a pessoa não dá o passo da rua: andar pela casa é do interior (a cama,
         // os objetos) e sair é a ida (o passeio de #242). Com a casa em metros o passo caía noutra célula da mesma casa, e deitar virava uma ida de 1,5 m de volta à cama
-        // #493: também no sandbox. Lá se contava com quem está em casa já posto no interior (a regra de cima), mas a passada horária tira do prédio quem está à toa entre um uso e
-        // outro e o passo seguinte atravessava a parede até a soleira: a Helena ficava até 110 min parada sozinha à porta de casa, na rua, sem desistir (não era o destino de uma saída)
-        if (action != ActionType.Work && AtHomeIndoors(world, npc)) return;
+        // Só no mundo sem a vida de casa do sandbox (visitas, objetos): lá quem está em casa já está posto no interior (a regra de cima) e o resto segue como era
+        if (action != ActionType.Work && !DoorbellVisits(world) && AtHomeIndoors(world, npc)) return;
         // ResolveGrownBounds realimenta os boxes de overflow das
         // próprias buildings da cidade, então o passeio ambiente já respeita os bounds crescidos
         // em vez do teto só-população de antes.

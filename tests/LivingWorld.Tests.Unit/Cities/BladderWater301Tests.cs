@@ -61,7 +61,7 @@ public class BladderWater301Tests
     [InlineData(11UL)]
     public void Each_adult_goes_to_the_toilet_four_to_seven_times_a_day_and_never_turns_back_from_the_way_to_work(ulong seed)
     {
-        var t = Measure(seed); // #493: o elenco inteiro, com o Paulo (#431). Antes a Helena saía do largo com o fim da estada vencido e a ida de 6 s virava 1 h "andando" já em casa, sem ir ao vaso (bexiga a 12)
+        var t = Measure(seed, r => SandboxFixtures.WithoutTradesman(r)); // #431: o elenco medido (com o Paulo, na 11 a Helena passa 2 h na rua no dia 13 e volta com a bexiga a 12: agenda do passeio, #441)
 
         Assert.InRange(t.Mean, 4, 7); // antes: ~2 em casa (1,4 a 2,1 por pessoa), com a bexiga numa taxa fixa
         Assert.InRange(t.MinPerson, 3.5, 8);

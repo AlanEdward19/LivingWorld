@@ -26,6 +26,10 @@ public static class SocialOuting
         return !LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.DoorbellVisits(world) && KnownHome(world, npc, cell);
     }
 
+    /// <summary>#488 (AD-354): a partida acorda quem fica (<c>StreetRules.CompanyLeavingWakes</c>), de hora em hora: o achado e a medida são da vila de código; no passo fino o despertar é
+    /// em minutos e o olhar de cada despertar já vê a partida, e a regra lá só mexia em noites e despensas de outras medidas, sem ganho na espera sozinha.</summary>
+    internal static bool LeavingWakes(WorldState world) => world.StreetRules.CompanyLeavingWakes && !world.FineTime;
+
     /// <summary>#398: o instante em que quem espera sem ninguém ao alcance no lugar de ver gente desiste (o começo da espera mais <c>aloneGiveUpMin</c>), para o despertar da hora cheia
     /// (<see cref="LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ComputeNextWakeTick"/>): sem isto, na vila de código a conversa de 3 h começada sozinha só acabava no fim da ação. Nulo: não está
     /// esperando. Só lê (seguro no reagendamento em paralelo).</summary>
@@ -90,7 +94,7 @@ public static class SocialOuting
         if (atPlace)
         {
             // #488: quem está de saída (a caminho de outro lugar) não é companhia para esperar: de hora em hora o colega que sai do posto segue nele na hora da ida, e no passo fino quem só passa
-            if (world.StreetRules.CompanyLeavingWakes)
+            if (LeavingWakes(world))
             {
                 SocialInteractions.StayingCompany(world, npc, out bool offShift, out onShiftOnly);
                 someone = offShift || onShiftOnly;
@@ -115,7 +119,7 @@ public static class SocialOuting
         if (changed && world.Careers?.OutingsSeen is null) world.TrimCareers(); // #398: o livro só de lembranças (a vila de código) que esvaziou volta a nulo, como o snapshot o restaura
         // #441: o olhar de novo na hora seguinte (#353) é de quem espera gente no lugar de ver gente; quem achou companhia no fim do passeio fica com ela até o despertar seguinte.
         // #488: quem sai acorda quem fica (Left), então o olhar de hora em hora sobra só para a companhia que está no turno: ela some para dentro do posto ou sai na troca sem ser a partida de uma ida
-        return someone && !wentOut && (!world.StreetRules.CompanyLeavingWakes || onShiftOnly);
+        return someone && !wentOut && (!LeavingWakes(world) || onShiftOnly);
     }
 
     /// <summary>A pessoa está em <paramref name="here"/> esperando gente: acordada, fora do turno e de casa, num lugar de ver gente ou (#441) no fim do passeio que a trouxe
@@ -139,7 +143,7 @@ public static class SocialOuting
     /// antes de a pessoa mudar de célula. <paramref name="to"/> nulo: o destino da ida da decisão, pedido só se alguém esperava ali.</summary>
     internal static void Left(WorldState world, Npc leaver, CellCoord? to, long nowMs, MarketIndex marketIndex)
     {
-        if (!world.StreetRules.CompanyLeavingWakes || RulesOf(world) is not { } rules || to == leaver.CurrentLocation) return;
+        if (!LeavingWakes(world) || RulesOf(world) is not { } rules || to == leaver.CurrentLocation) return;
         var around = leftBehind ??= [];
         SocialInteractions.InReachOf(world, leaver, leaver.Interior is null ? leaver.CurrentLocation : LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, leaver), around);
         long due = nowMs + rules.AloneGiveUpMin * 60_000L;

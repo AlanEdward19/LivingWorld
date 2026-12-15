@@ -40,7 +40,8 @@ também (#441, AD-350: `StreetRules.SightAtOutingDestination`; `LW_AD192=nowento
 esperava gente ali com ela como a única companhia que fica: a espera sozinha começa na partida e o despertar vem na hora da desistência
 (antes só no despertar seguinte, até 3 h sozinha no fim do passeio). Quem está de saída não é companhia; o olhar de hora em hora (#353)
 fica só para a companhia no turno (some para dentro do posto sem partir). Na vila de código o passeio é na rua (não na planta de um
-prédio) e quem chega fora do prédio na mesma hora já saiu dele. `StreetRules.CompanyLeavingWakes`; `LW_AD192=noleftalone` desliga.
+prédio) e quem chega fora do prédio na mesma hora já saiu dele. Só de hora em hora (no passo fino o despertar é em minutos e já vê a
+partida). `StreetRules.CompanyLeavingWakes`; `LW_AD192=noleftalone` desliga.
 
 **Na vila de código (#398, AD-319)**, sem catálogo `Social`, valem os mesmos números em `StreetRules.SightOuting` (o bloco do catálogo manda
 quando existe). Lá a casa de quem a pessoa gosta também é um lugar de ver gente: a ida atrás de companhia vai à casa do conhecido pelo
@@ -60,7 +61,7 @@ mesma cama a todos e o snapshot do interior empilhava seis moradores numa célul
 ## Sair de casa é sair do prédio (#371, AD-308)
 Quem parte para fora do prédio em que está (o posto, o passeio, a visita, o mercado) sai dele na saída
 (`BehaviorDecisionSystem.StepOutFor`, na perna da viagem e em `GoToWorkNow`); ir a outro cômodo da mesma casa não é sair. Quem está
-dentro de um prédio não dá o passo à toa nem o da lida (`MoveOneAmbientStep`); em casa (a planta da própria casa) também não o à toa (AD-345; no sandbox também desde #493: a passada horária tirava do prédio quem estava à toa em casa e o passo a levava à soleira, sozinha na rua). Antes só a passada horária tirava o viajante, o passo à toa
+dentro de um prédio não dá o passo à toa nem o da lida (`MoveOneAmbientStep`); em casa (a planta da própria casa) também não o à toa, no mundo sem as visitas do catálogo social (AD-345; com elas o passo segue como era). Antes só a passada horária tirava o viajante, o passo à toa
 levava a célula do morador para a rua com o corpo no sofá e o passo da lida soltava o trabalhador do posto. Mesma regra para jogador e NPC:
 o corpo do jogador que devolveu a escolha ao motor também fica no posto depois do turno (#354, `BuildingOccupancySystem`). No passo de
 hora cheia (vila de código) quem sai do posto segue nele durante a hora da ida, como o #354 decidiu para a pose (ver #353).
