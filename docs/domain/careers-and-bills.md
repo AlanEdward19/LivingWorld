@@ -31,7 +31,7 @@ boa e má, faltas, turno em curso), `Bills` (por casa e conta: uso medido, valor
 
 ## Dinheiro (moeda conservada)
 Salário = `wagePerHour × horas trabalhadas`, debitado do `Treasury` do empregador, com a mesma retenção de `EconomyRules.WageTaxRate` da folha (vai ao tesouro da cidade) e o líquido
-na carteira; caixa curto paga o que há, loga `WageUnpaid` e avisa. Conta paga sai das carteiras da casa (a de quem paga primeiro) para o tesouro da cidade. Nunca nasce moeda
+na carteira; caixa curto paga o que há, loga `WageUnpaid` e avisa; `rules.unpaidShiftsToLeave` turnos curtos seguidos e o empregador dispensa (aviso `laid-off`, #423, AD-356): a pessoa procura outra vaga. Conta paga sai das carteiras da casa (a de quem paga primeiro) para o tesouro da cidade. Nunca nasce moeda
 (`Careers263Tests`). O `WagePaymentSystem` mensal e `Npc.Employer` não são tocados: quem tem carreira no livro não entra na folha de ofício.
 
 ## Procurar emprego

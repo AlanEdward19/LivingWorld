@@ -43,6 +43,11 @@ public sealed record CareerRules(
     /// não tira a pessoa de casa uma hora antes). No mundo de hora em hora a saída cai na hora cheia de antes. Dado <c>Careers.rules.commuteMarginMin</c>; 0 = chega no minuto do começo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int CommuteMarginMin { get; init; }
+
+    /// <summary>#423: o empregador sem caixa não segue empregando sem pagar: depois de tantos turnos seguidos pagos a menos (caixa curto), dispensa quem trabalha (aviso <c>laid-off</c>), que volta a procurar
+    /// vaga como qualquer desempregado; o primeiro turno curto já avisa. Mesma regra para jogador e NPC. Dado <c>Careers.rules.unpaidShiftsToLeave</c>; 0 = sem a regra (segue pagando o que há).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int UnpaidShiftsToLeave { get; init; }
 }
 
 /// <summary>#277 (<c>AwayMood</c>, em <see cref="CareerRules"/> e <see cref="CareerDef"/>): o que o turno dá por hora a uma necessidade (<c>AwayEffects</c>) vale mais para quem está de bom humor e menos para quem está de mau: o fator é
