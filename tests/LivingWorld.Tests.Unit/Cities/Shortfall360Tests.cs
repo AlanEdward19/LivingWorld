@@ -271,7 +271,7 @@ public class Shortfall360Tests
     [Fact]
     public void With_only_the_basic_at_home_she_eats_it_and_with_fresh_food_the_basic_waits()
     {
-        var b = Penniless();
+        var b = Penniless(r => SandboxFixtures.WithoutTradesman(r)); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         var (world, lucia) = (b.Run.World, b.Lucia);
         b.Home.Deposit(Basic, 6);
         lucia.CreditWallet(new Money(5000)); // não sai para o aperto: só come
@@ -279,7 +279,7 @@ public class Shortfall360Tests
         Assert.True(b.Home.Stock.GetValueOrDefault(Basic) < 6, "sem outra comida ela não comeu o arroz e feijão");
         Assert.True(world.Food!.Of(b.Home.Id.Value)!.Eaten > 0);
 
-        var c = Penniless();
+        var c = Penniless(r => SandboxFixtures.WithoutTradesman(r));
         c.Home.Deposit(Basic, 6);
         c.Home.Deposit(Fresh, 30);
         c.Lucia.CreditWallet(new Money(5000));

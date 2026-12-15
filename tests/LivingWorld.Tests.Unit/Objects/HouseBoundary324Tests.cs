@@ -25,10 +25,16 @@ public class HouseBoundary324Tests
         return (world, clock);
     }
 
-    /// <summary>Quem não está em visita e cujo corpo está no chão da casa de outra família (o detector do #286, sem a tolerância de 1 célula).</summary>
-    private static bool InNeighbours(WorldState w, Npc n) =>
-        n.IsAlive && Visits.Of(w, n.Id.Value) is null && PlayerGround.InsideBuilding(w, n) is { } b
-        && w.Households.FirstOrDefault(h => h.Dwelling?.Value == b) is { } home && home.Id != n.Household;
+    /// <summary>Quem não está em visita e cujo corpo está no chão da casa de outra família (o detector do #286, sem a tolerância de 1 célula). O ofício chamado para consertar a casa
+    /// (#431) entra como a visita: a casa o deixou entrar, e ele sai dela depois do conserto (<paramref name="calledInto"/>: a casa do chamado de cada um, até ele sair do prédio).</summary>
+    private static bool InNeighbours(WorldState w, Npc n, Dictionary<long, long>? calledInto = null)
+    {
+        if (!n.IsAlive || Visits.Of(w, n.Id.Value) is not null || PlayerGround.InsideBuilding(w, n) is not { } b) { calledInto?.Remove(n.Id.Value); return false; }
+        if (w.Households.FirstOrDefault(h => h.Dwelling?.Value == b) is not { } home || home.Id == n.Household) return false;
+        if (calledInto is null) return true;
+        if (HomeRepair.CallDestinationOf(w, n) == home.Location) calledInto[n.Id.Value] = b;
+        return !(calledInto.TryGetValue(n.Id.Value, out var called) && called == b);
+    }
 
     [Theory]
     [InlineData(11UL)]
@@ -67,10 +73,11 @@ public class HouseBoundary324Tests
         var run = Playtest13Tests.Couple(body: false, 7, seed);
         int seen = 0;
         string first = "";
+        var calledInto = new Dictionary<long, long>();
         Playtest13Tests.Live(run, 7, w =>
         {
             foreach (var n in w.Npcs)
-                if (InNeighbours(w, n) && seen++ == 0) first = $"{n.Name} em {PlayerGround.PoseOf(w, n)} (uso {n.BodyTask?.Use} do prédio {n.BodyTask?.Building})";
+                if (InNeighbours(w, n, calledInto) && seen++ == 0) first = $"{n.Name} em {PlayerGround.PoseOf(w, n)} (uso {n.BodyTask?.Use} do prédio {n.BodyTask?.Building})";
         });
 
         Assert.True(seen == 0, $"{seen} leituras de gente na casa do vizinho sem visita; a primeira: {first}");

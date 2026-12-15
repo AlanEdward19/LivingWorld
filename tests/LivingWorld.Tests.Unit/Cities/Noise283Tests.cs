@@ -158,7 +158,7 @@ public class Noise283Tests
     /// <summary>A visita de verdade (<see cref="Visits"/>): Dona Lúcia toca a campainha da casa do casal; Rafael, acordado, atende; Marina dorme no quarto. Só a campainha faz barulho no dado (os usos e a conversa calados).</summary>
     private static bool VisitorRingWakes(bool doorbell)
     {
-        var root = SandboxFixtures.Parse();
+        var root = SandboxFixtures.WithoutTradesman(SandboxFixtures.Parse()); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         root["Seed"] = 272UL;
         Noise_(nz => { nz["uses"] = new JsonObject(); nz["social"] = new JsonObject(); nz.Remove("continuous"); nz["events"]!["doorbell"]!["db"] = 120; if (!doorbell) nz["events"]!.AsObject().Remove("doorbell"); })(root);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());

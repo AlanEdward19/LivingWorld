@@ -45,6 +45,7 @@ public static class SandboxFixtures
 
     public static JsonObject WithoutFurnitureShop(JsonObject root)
     {
+        WithoutTradesman(root); // #431: o ofício de reparos tem o posto na loja: sai junto com ela
         var workplaces = root["Workplaces"]!.AsArray();
         workplaces.RemoveAt(workplaces.Count - 1); // a loja de móveis é o último local (tipo 4); o mercado, o escritório e a escola (#263) ficam
         var households = root["AuthoredHouseholds"]!.AsArray();
@@ -60,11 +61,28 @@ public static class SandboxFixtures
     /// rodada 10: esta edição tira os vizinhos e o emprego deles, sem mudar mais nada.</summary>
     public static JsonObject WithoutNeighbors(JsonObject root)
     {
+        WithoutTradesman(root); // #431: o Paulo (o ofício de reparos) também é de depois
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 3) households.RemoveAt(households.Count - 1);
         var starts = root["CareerStart"]!.AsArray();
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena").ToList()) starts.Remove(start);
         return DropOrphanTenancies(root);
+    }
+
+    /// <summary>#431: o sandbox de antes do ofício de reparos (Paulo, o filho do Seu Joaquim, na loja de móveis): sem ele, sem o cargo dele e com as 2 vagas de antes na loja. O controle de quem mede
+    /// o ofício, e o mundo dos testes que montam outra coisa (o morador que conserta, o ofício de #427 no Seu Tomás).</summary>
+    public static JsonObject WithoutTradesman(JsonObject root)
+    {
+        foreach (var h in root["AuthoredHouseholds"]!.AsArray())
+        {
+            var members = h!["Members"]!.AsArray();
+            foreach (var paulo in members.Where(m => m!["Name"]!.ToString() == "Paulo").ToList()) members.Remove(paulo);
+        }
+
+        if (root["CareerStart"] is JsonArray starts)
+            foreach (var start in starts.Where(n => n!["Member"]!.ToString() == "Paulo").ToList()) starts.Remove(start);
+        if (root["Workplaces"] is JsonArray { Count: 4 } workplaces) workplaces[3]!["MaxVacancies"] = 2;
+        return root;
     }
 
     /// <summary>#272: tira do <c>CareerStart</c> quem não mora mais nas famílias autoradas (os testes que cortam famílias por posição não precisam saber quem tinha emprego).</summary>

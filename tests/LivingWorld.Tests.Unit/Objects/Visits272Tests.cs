@@ -145,8 +145,9 @@ public class Visits272Tests
     [InlineData(false)]
     public void With_the_house_meal_about_to_start_the_neighbor_eats_before_visiting(bool rule)
     {
-        var (world, clock, _) = Load(rule ? null : root =>
+        var (world, clock, _) = Load(rule ? root => SandboxFixtures.WithoutTradesman(root) : root => // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         {
+            SandboxFixtures.WithoutTradesman(root);
             var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject();
             social["rules"]!["visits"]!["custom"]!.AsObject().Remove("afterMeal");
             root["Social"] = social.DeepClone();

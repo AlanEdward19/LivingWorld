@@ -230,7 +230,7 @@ public class Playtest3Tests
         var looks = world.Npcs.Select(n => (n.Name, n.Appearance)).ToList();
 
         Assert.All(looks, l => Assert.NotNull(l.Appearance));
-        Assert.Equal(4, looks.Take(4).Select(l => l.Appearance!.Outfit).Distinct().Count()); // um traje por pessoa de início (o casal, o comerciante e o marceneiro)
+        Assert.Equal(4, looks.Take(4).Select(l => l.Appearance!.Outfit).Distinct().Count()); // um traje por pessoa de início (o casal, o comerciante e o filho dele, #431)
         Assert.Equal(looks.Count, looks.Select(l => (l.Appearance!.Outfit, l.Appearance.SkinTone, l.Appearance.HairTone, l.Appearance.Build)).Distinct().Count()); // #272: com os vizinhos são mais pessoas que trajes (6), mas nenhuma repete o visual inteiro
         var marina = Marina(world).Appearance!;
         var rafael = Rafael(world).Appearance!;

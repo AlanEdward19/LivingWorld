@@ -27,7 +27,7 @@ public class HungryEmptyPantry404Tests
     /// <summary>Seis dias de hora em hora: as horas dormidas do Seu Joaquim, o maior sono seguido, as horas com a fome a 0, os desmaios dele no livro e as horas com a fome abaixo do crítico (18).</summary>
     internal static Week Measure(Action<JsonObject>? edit, ulong seed = 263)
     {
-        var root = SandboxFixtures.Parse();
+        var root = SandboxFixtures.WithoutTradesman(SandboxFixtures.Parse()); // #431: o comerciante que mora só (o mundo de antes do filho Paulo)
         root["Seed"] = seed;
         edit?.Invoke(root);
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;

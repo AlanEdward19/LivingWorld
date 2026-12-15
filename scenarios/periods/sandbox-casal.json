@@ -326,6 +326,28 @@
             "Impulsivity": 30,
             "RiskAversion": 60
           }
+        },
+        {
+          "Name": "Paulo",
+          "Appearance": { "SkinTone": 68, "HairTone": 40, "HairCurl": 38, "Build": 60, "EyeTone": 50, "FaceShape": 58, "Outfit": 4, "BodyFrame": 62 },
+          "Sex": "Male",
+          "AgeYears": 27,
+          "ProfessionId": 3,
+          "Workplace": 3,
+          "Father": 0,
+          "Skills": { "7": 62 },
+          "Personality": {
+            "Extroversion": 56,
+            "Agreeableness": 64,
+            "Conscientiousness": 74,
+            "EmotionalStability": 62,
+            "Openness": 50,
+            "Ambition": 54,
+            "Loyalty": 66,
+            "Altruism": 58,
+            "Impulsivity": 30,
+            "RiskAversion": 56
+          }
         }
       ]
     },
@@ -566,7 +588,7 @@
       "X": 14,
       "Y": 10,
       "Orientation": 0,
-      "MaxVacancies": 2,
+      "MaxVacancies": 3,
       "Treasury": 300,
       "Stock": { "20": 1, "21": 0, "22": 3, "23": 1, "24": 2, "25": 1, "26": 1, "27": 1, "28": 1, "29": 1, "30": 1, "31": 1, "32": 1, "33": 3, "34": 2, "35": 2, "36": 2, "37": 1, "38": 2, "39": 3, "41": 1, "42": 1, "43": 1, "44": 1, "45": 1, "46": 1, "48": 1, "49": 1, "50": 1, "40": 60, "61": 6 },
       "Prices": {}
@@ -580,7 +602,8 @@
     { "Member": "Marcos", "Career": "vigia", "Level": 0, "Employer": 1 },
     { "Member": "Helena", "Career": "ensino", "Level": 0, "Employer": 2 },
     { "Member": "Seu Joaquim", "Career": "comercio", "Level": 0, "Employer": 0 },
-    { "Member": "Seu Tomás", "Career": "marcenaria", "Level": 0, "Employer": 3 }
+    { "Member": "Seu Tomás", "Career": "marcenaria", "Level": 0, "Employer": 3 },
+    { "Member": "Paulo", "Career": "reparos", "Level": 0, "Employer": 3 }
   ],
   "Cities": [
     {

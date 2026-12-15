@@ -171,6 +171,7 @@ public class Repair430Tests
     {
         var run = Home(fail: 0, edit: root =>
         {
+            SandboxFixtures.WithoutTradesman(root); // #431: sem o ofício (que traz a peça dele), o caminho de antes
             foreach (var w in root["Workplaces"]!.AsArray()) w!["Stock"]!.AsObject().Remove("61");
         });
         var world = run.World;

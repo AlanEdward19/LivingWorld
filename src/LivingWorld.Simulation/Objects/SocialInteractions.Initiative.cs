@@ -95,7 +95,9 @@ public static partial class SocialInteractions
         if (Math.Max(Math.Abs(there.X - at.X), Math.Abs(there.Y - at.Y)) > 3) return false;
         // #259/#336: um anda pela casa por célula (sem Interior no térreo: o corpo do jogador, quem acabou de chegar, quem come ou lava a louça no térreo) e o outro está num cômodo (com
         // Interior): "dentro" é o prédio de cada um (a regra do InSight), para jogador e NPC. Antes, entre dois NPCs valia o campo Interior e o casal na mesma sala não se falava
-        if ((o.Interior is null) != (npc.Interior is null))
+        // #431: e os dois sem Interior quando um deles está no posto (quem trabalha no balcão da loja está no prédio pela célula, sem cômodo): o ofício na loja ao lado do largo não é companhia
+        // de quem espera na rua
+        if ((o.Interior is null) != (npc.Interior is null) || o.Interior is null && (o.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Work))
         {
             if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
             if (PlayerGround.InsideBuilding(world, o) != inside) return false;
