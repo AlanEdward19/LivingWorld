@@ -35,6 +35,8 @@ Cada bloco abaixo só roda se estiver no dado; todos começam um episódio pela 
   chama o posto: `help-called` e a ida ao médico da #321 (`Illness.SeeDoctor`, urgente: larga o turno).
   Posto fechado: `help-closed` e tenta de novo na próxima hora enquanto for grave.
 - O jogador desmaiado ou mal é acudido do mesmo jeito; o corpo do jogador com ordem não é puxado a ajudar.
+- Em perigo (saúde ≤ `EndangeredHealth`, #487): conta como o pior mal (100): vem ver e liga; com a ligação esperando o posto
+  (`CallMs`), ninguém liga de novo. Com `help` no dado, a percepção não foge de quem está em perigo no mesmo prédio e andar.
 
 ## O que muda na decisão (`defs[]`)
 | Campo | Efeito | Onde |

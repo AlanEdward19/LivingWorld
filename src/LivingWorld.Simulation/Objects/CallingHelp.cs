@@ -19,6 +19,9 @@ public static class CallingHelp
         npc.IsAlive && !Fainting.Holds(npc) && npc.CurrentAction != ActionType.Sleep && !CareerWork.IsAway(world, npc)
         && (npc.ControllerId is null || CriticalNeeds.FreeBody(world, npc)); // a ordem do jogador vence: ele vê o aviso e decide
 
+    /// <summary>#487: a saúde no limite (<see cref="AliveNpcIndex.EndangeredHealth"/>), o mesmo perigo que a percepção vê.</summary>
+    internal static bool Endangered(Npc npc) => npc.Health <= AliveNpcIndex.EndangeredHealth;
+
     /// <summary>O sintoma mais forte que a pessoa sente agora (0–100).</summary>
     public static double Worst(WorldState world, SymptomRules rules, Npc npc, long ms)
     {
@@ -42,7 +45,7 @@ public static class CallingHelp
     {
         if (rules.Help is not { } help || !npc.IsAlive || Fainting.Holds(npc)) return;
         var state = npc.Symptoms ?? SymptomState.Empty;
-        double worst = Worst(world, rules, npc, ms);
+        double worst = Endangered(npc) ? 100 : Worst(world, rules, npc, ms); // #487: a saúde no limite (o perigo que a percepção vê) é o pior mal que se vê: quem está no prédio vem ver e liga para o posto
         if (state.CallMs > 0)
         {
             bool serious = worst >= help.UnwellAbove || state.Faints.Count > 0;
@@ -55,7 +58,7 @@ public static class CallingHelp
         Come(world, ctx, helper, npc, ms, ms + help.CheckMin * 60_000L);
         npc.SetSymptoms((npc.Symptoms ?? SymptomState.Empty) with { HelpedMs = ms });
         Tell(world, npc, helper, ms, "help-checked", help.Texts?.GetValueOrDefault("checked"));
-        if (worst >= help.CallAbove) Call(world, ctx, helper, npc, ms);
+        if (worst >= help.CallAbove && state.CallMs == 0) Call(world, ctx, helper, npc, ms); // #487: com a ligação ainda esperando o posto, quem vem ver não liga de novo (a cada visita o diário repetia a ligação)
     }
 
     /// <summary>Quem vem ver: no mesmo prédio (qualquer andar), pode acudir e não está mal ele mesmo; o da casa antes da visita, depois pelo id.</summary>
@@ -66,7 +69,7 @@ public static class CallingHelp
         foreach (var other in world.AliveNpcIndex.Alive)
         {
             if (other.Id == patient.Id || !CanHelp(world, other) || PlayerGround.InsideBuilding(world, other) != building) continue;
-            if (other.ExtraNeeds is not null && Worst(world, rules, other, ms) >= help.UnwellAbove) continue;
+            if (Endangered(other) || other.ExtraNeeds is not null && Worst(world, rules, other, ms) >= help.UnwellAbove) continue; // #487: quem está no limite não acode
             if (best is null || Better(other, best, patient)) best = other;
         }
 
