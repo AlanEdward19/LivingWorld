@@ -125,6 +125,9 @@ public static class PastimeOuting
                 world.CareersChanged();
             }
             else if (npc.CurrentAction != ActionType.Travel && (CriticalNeeds.AtHomeNow(world, npc) ? nowMs >= o.BackMs : true)) Remove(world, o);
+            // a ida que virou outra (a cama, a comida: chegou ao largo e voltou para deitar) também se desfaz. Antes ela seguia "a caminho" e cada volta para casa era de novo a saída
+            // (HeadsOut troca o cuidado pela ida): o Seu Tomás, doente, ia e voltava entre a casa e o largo a cada 10 min por horas
+            else if (npc.CurrentAction == ActionType.Travel && npc.TravelPurpose is not (null or ActionType.Idle or ActionType.Socialize)) Remove(world, o);
             return;
         }
 

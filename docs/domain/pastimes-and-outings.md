@@ -43,6 +43,8 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
   casa depois. Lá vale o que já existe: a conversa com quem está ao alcance e a **desistência** de quem não vê
   ninguém (#378). O fim da estada acorda a pessoa (`NpcWakeScheduler`); o despertar já vencido não empurra a
   chegada da volta para uma hora depois (#493: a ida de segundos virava 1 h "andando" já em casa, sem o vaso).
+  A ida que no caminho virou outra (chegou e voltou para deitar) desfaz a saída (#493; antes cada volta era de novo a
+  saída e o Seu Tomás ia e voltava ao largo a cada 10 min; o resto do vaivém é a #495).
 - **Pela crença**: o peso do largo é multiplicado pelo costume que ela lembra (`SocialOuting.Belief`: o largo que
   achou vazio a essa hora pesa menos); a luz do dia e a chuva são o que ela vê da janela (`daylight`, `dry`).
 - Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.
