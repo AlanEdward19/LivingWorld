@@ -26,12 +26,27 @@ internal static class BuildingGroundIndex
 
     private static readonly ConditionalWeakTable<WorldState, Holder> Holders = new();
 
+    // #496 (custo): o índice do último mundo perguntado nesta thread (a tabela fraca a cada pergunta custava mais que a pergunta); o mesmo da tabela
+    // (fraco: a thread não segura o mundo)
+    [ThreadStatic] private static WeakReference<WorldState>? lastWorld;
+    [ThreadStatic] private static Holder? lastHolder;
+
+    private static Holder HolderOf(WorldState world)
+    {
+        if (lastWorld is not null && lastWorld.TryGetTarget(out var last) && ReferenceEquals(last, world)) return lastHolder!;
+        var holder = Holders.GetOrCreateValue(world);
+        if (lastWorld is null) lastWorld = new WeakReference<WorldState>(world);
+        else lastWorld.SetTarget(world);
+        lastHolder = holder;
+        return holder;
+    }
+
     /// <summary>O primeiro prédio da lista do mundo, posicionado e concluído até agora, cuja planta de agora cobre <paramref name="cell"/> no térreo; nulo na rua.</summary>
     public static Building? Covering(WorldState world, CellCoord cell)
     {
         var buildings = world.Buildings;
         if (buildings.Count == 0) return null;
-        var holder = Holders.GetOrCreateValue(world);
+        var holder = HolderOf(world);
         lock (holder)
         {
             Refresh(world, holder, buildings);

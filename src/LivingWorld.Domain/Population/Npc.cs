@@ -31,13 +31,19 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, CellCoord>? LocationObserver { get; set; }
 
-    /// <summary>#281 (17d): avisa o índice dos vivos (derivado) do prédio em que a pessoa estava quando ela entra, troca de prédio ou sai (quem pergunta "quem está dentro deste prédio?" sem varrer o mundo).</summary>
+    /// <summary>#281 (17d): avisa o índice dos vivos (derivado) do prédio em que a pessoa estava quando ela entra, troca de prédio ou sai (quem pergunta "quem está dentro deste prédio?" sem varrer o mundo).
+    /// #496: também quando ela muda de célula ou de andar dentro do mesmo prédio (o anterior é o próprio prédio): o índice guarda a extensão de quem está dentro de cada prédio.</summary>
     [JsonIgnore]
     public Action<Npc, BuildingId?>? InteriorObserver { get; set; }
 
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
     public Action<Npc>? TravelObserver { get; set; }
+
+    /// <summary>#496: avisa o índice dos vivos (derivado) da ação anterior quando a ação muda (único caminho: <see cref="SetCurrentAction"/>): ele conta, por célula e por
+    /// prédio, quem está acordado, fora do turno e parado, sem varrer quem está lá.</summary>
+    [JsonIgnore]
+    public Action<Npc, ActionType?>? ActionObserver { get; set; }
 
     /// <summary>Notifica <c>(npc, saúdeAnterior)</c> quando <see cref="SetHealth"/> muda a saúde — único
     /// caminho de mutação, o que permite ao índice de vivos contar quem está em perigo sem varrer o mundo.</summary>
@@ -1207,8 +1213,10 @@ public sealed class Npc
     {
         bool wasTravelling = CurrentAction == ActionType.Travel;
         if (SleepRecoverPerHour > 0 && (action == ActionType.Sleep) != (CurrentAction == ActionType.Sleep)) SwitchSleepRate(action == ActionType.Sleep, atMs);
+        var previousAction = CurrentAction;
         CurrentAction = action;
         if (TravelObserver is not null && wasTravelling != (action == ActionType.Travel)) TravelObserver(this);
+        if (previousAction != action) ActionObserver?.Invoke(this, previousAction);
         ActionStartedAtTick = tick;
         ActionPhaseMs = 0;
         TravelLegEndMs = 0;
@@ -1435,7 +1443,7 @@ public sealed class Npc
     {
         var before = Interior?.Building;
         Interior = new InteriorOccupancy(building, floor, localCell);
-        if (before != building) InteriorObserver?.Invoke(this, before);
+        InteriorObserver?.Invoke(this, before); // #496: no mesmo prédio, o anterior é ele (mudou de célula)
         TouchCanonical();
     }
 
@@ -1446,6 +1454,7 @@ public sealed class Npc
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
         Interior = current with { LocalCell = localCell };
+        InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outra célula
         TouchCanonical();
     }
 
@@ -1457,6 +1466,7 @@ public sealed class Npc
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
         Interior = current with { Floor = floor, LocalCell = localCell };
+        InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outro andar
         TouchCanonical();
     }
 

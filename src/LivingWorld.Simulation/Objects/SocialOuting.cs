@@ -127,13 +127,25 @@ public static class SocialOuting
     private static bool WaitingAt(WorldState world, Npc npc, CellCoord here, MarketIndex marketIndex, out bool wentOut)
     {
         wentOut = false;
-        if (npc.CurrentAction is LivingWorld.Domain.Behavior.ActionType.Sleep or LivingWorld.Domain.Behavior.ActionType.Work
-            || npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here) return false;
+        if (npc.CurrentAction is LivingWorld.Domain.Behavior.ActionType.Sleep or LivingWorld.Domain.Behavior.ActionType.Work || AtHomeIn(world, npc, here)) return false;
+        return AtPlace(world, npc, here, marketIndex, out wentOut);
+    }
+
+    /// <summary>A segunda metade de <see cref="WaitingAt"/>: <paramref name="here"/> é lugar de ver gente para ela ou o fim do passeio que a trouxe. Só lê.</summary>
+    private static bool AtPlace(WorldState world, Npc npc, CellCoord here, MarketIndex marketIndex, out bool wentOut)
+    {
+        wentOut = false;
         if (IsGatheringPlace(world, npc, here, marketIndex)) return true;
         // #441: o fim do passeio (o destino da saída que não é lugar de ver gente) também conta, na vila de código por StreetRules.SightAtOutingDestination
         wentOut = (world.ObjectCatalog?.Social is not null || world.StreetRules.SightAtOutingDestination) && WentOutTo(npc, here);
         return wentOut;
     }
+
+    /// <summary>A pessoa está em casa (a célula da casa dela, com casa): quem está em casa não espera gente. Só lê.</summary>
+    internal static bool AtHome(WorldState world, Npc npc) => AtHomeIn(world, npc, npc.CurrentLocation);
+
+    private static bool AtHomeIn(WorldState world, Npc npc, CellCoord here) =>
+        npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == here;
 
     [ThreadStatic] private static List<Npc>? leftBehind;
 
@@ -152,7 +164,8 @@ public static class SocialOuting
         {
             var stays = around[i];
             var here = stays.CurrentLocation;
-            if (stays.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel || !WaitingAt(world, stays, here, marketIndex, out _)) continue;
+            // InReachOf já deixou só quem está acordado, fora do turno, parado e fora de casa (a primeira metade de WaitingAt): falta o lugar (#496: sem perguntar a casa de novo)
+            if (!AtPlace(world, stays, here, marketIndex, out _)) continue;
             // sem destino dado (a saída da decisão), ele se pede só agora: quase sempre ninguém espera ali, e o destino custa o caminho
             if (!resolved) { to = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelDestinationOf(world, leaver, marketIndex); resolved = true; }
             if (to is not { } dest || dest == leaver.CurrentLocation) break;

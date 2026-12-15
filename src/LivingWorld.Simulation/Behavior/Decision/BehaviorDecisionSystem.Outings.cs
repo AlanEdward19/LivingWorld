@@ -197,6 +197,10 @@ public sealed partial class BehaviorDecisionSystem
         // três distâncias (curta, média, longa) e oito direções: poucos destinos por casa, então as rotas guardadas se repetem
         int distance = min + (max - min) * Math.Min(2, (int)(u * 3)) / 2;
         int start = Math.Min(7, (int)(world.Rng.DrawFor("outing-dir", key) * 8));
+        // #488: de hora em hora o passeio é na rua. A célula na planta de um prédio (a própria casa comprida, a oficina) deixava a pessoa "dentro" dele na chegada, com a pose de onde saiu,
+        // vendo a família como companhia: a espera sozinha não contava e ela ficava as horas da ação ali. No passo fino o interior é de verdade (entra pela porta e fica em casa); lá
+        // tirar essas células levava o passeio para a porta de casa, fora do destino guardado, e a Helena ficava 110 min ali sozinha sem desistir (sandbox, semente 5)
+        bool street = rules.CompanyLeavingWakes && !world.FineTime;
         for (int i = 0; i < 8; i++)
         {
             int d = (start + i) % 8;
@@ -204,11 +208,9 @@ public sealed partial class BehaviorDecisionSystem
             int dy = d switch { 1 or 2 or 3 => 1, 5 or 6 or 7 => -1, _ => 0 };
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (!world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
-            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell) || OthersDwelling(world, npc, cell)) continue;
-            // #488: de hora em hora o passeio é na rua. A célula na planta de um prédio (a própria casa comprida, a oficina) deixava a pessoa "dentro" dele na chegada, com a pose de onde saiu,
-            // vendo a família como companhia: a espera sozinha não contava e ela ficava as horas da ação ali. No passo fino o interior é de verdade (entra pela porta e fica em casa); lá
-            // tirar essas células levava o passeio para a porta de casa, fora do destino guardado, e a Helena ficava 110 min ali sozinha sem desistir (sandbox, semente 5)
-            if (rules.CompanyLeavingWakes && !world.FineTime && LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, cell) is not null) continue;
+            // #496 (custo): na rua, a célula de prédio sai antes do resto (a casa dos outros, OthersDwelling, é célula de prédio: não precisa da segunda pergunta)
+            if (street ? LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, cell) is not null : OthersDwelling(world, npc, cell)) continue;
+            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
             return cell;
         }
         return null;

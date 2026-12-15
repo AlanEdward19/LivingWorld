@@ -33,47 +33,55 @@ public static partial class SocialInteractions
     /// <remarks>#398: na vila de código todo despertar num lugar de ver gente pergunta isto; para no primeiro ao alcance, sem montar nem ordenar a lista.</remarks>
     internal static bool AnyoneInReach(WorldState world, Npc npc) => Scan(world, npc, null, null);
 
-    /// <summary>#488: a companhia de quem espera gente, numa varredura só: <paramref name="offShift"/>, há alguém ao alcance que fica e não está no turno; <paramref name="onShiftOnly"/>,
+    /// <summary>#488: a companhia de quem espera gente: <paramref name="offShift"/>, há alguém ao alcance que fica e não está no turno; <paramref name="onShiftOnly"/>,
     /// não há, mas há quem fica no turno (quem trabalha some para dentro do posto ou sai na troca do turno, sem ser a partida de uma ida).</summary>
-    /// <remarks>Quase sempre a primeira pessoa achada decide (para no primeiro ao alcance); só quando ela está no turno a varredura segue atrás de alguém fora dele.</remarks>
+    /// <remarks>#496 (custo): primeiro só quem está fora do turno e parado (a lista de cada célula e prédio, sem o turno inteiro da lavoura); sem ninguém, o primeiro no turno.</remarks>
     internal static void StayingCompany(WorldState world, Npc npc, out bool offShift, out bool onShiftOnly)
     {
-        firstHit = null;
-        if (!Scan(world, npc, null, null, staying: true)) { offShift = onShiftOnly = false; return; }
-        if (firstHit?.CurrentAction != ActionType.Work) { offShift = true; onShiftOnly = false; firstHit = null; return; }
-        firstHit = null;
-        offShift = Scan(world, npc, null, null, staying: true, offShift: true);
-        onShiftOnly = !offShift;
+        offShift = Scan(world, npc, null, null, Mode.OffShift);
+        onShiftOnly = !offShift && Scan(world, npc, null, null, Mode.OnShift);
     }
 
-    /// <summary>A primeira pessoa ao alcance da varredura que para no primeiro (lida logo depois, na mesma thread).</summary>
-    [ThreadStatic] private static Npc? firstHit;
+    /// <summary>Quem a varredura conta: <see cref="Any"/>, todos; <see cref="Staying"/>, quem não está de saída; <see cref="OffShift"/>, quem fica e está fora do turno;
+    /// <see cref="OnShift"/>, quem está no turno; <see cref="Waiting"/>, quem pode estar esperando gente (acordado, fora do turno, parado, fora de casa).
+    /// <see cref="OffShift"/> e <see cref="Waiting"/> olham só quem está fora do turno e parado (<see cref="AliveNpcIndex.IsOffShift"/>) de cada célula e prédio.</summary>
+    private enum Mode { Any, Staying, OffShift, OnShift, Waiting }
 
     /// <summary>#488: há alguém ao alcance que fica, além de <paramref name="except"/> (quem está saindo dali).</summary>
-    internal static bool AnyoneStayingInReachBut(WorldState world, Npc npc, Npc except) => Scan(world, npc, except, null, staying: true);
+    internal static bool AnyoneStayingInReachBut(WorldState world, Npc npc, Npc except) => Scan(world, npc, except, null, Mode.Staying);
 
     /// <summary>#488: quem está ao alcance de <paramref name="npc"/> (a janela de <see cref="AnyoneInReach"/>), em <paramref name="into"/> (limpa antes), por id.</summary>
-    /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai). Só quem pode estar esperando gente (acordado, fora do turno, parado).</remarks>
+    /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai). Só quem pode estar esperando gente (acordado, fora do turno, parado, fora de casa).</remarks>
     internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into)
     {
         into.Clear();
-        Scan(world, npc, null, into, at);
+        Scan(world, npc, null, into, Mode.Waiting, at);
         if (into.Count > 1) into.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
 
     /// <summary>A varredura do alcance: sem <paramref name="into"/>, para no primeiro (fora <paramref name="except"/>); com ela, junta todos.</summary>
-    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, LivingWorld.Domain.Geography.CellCoord? from = null, bool staying = false, bool offShift = false)
+    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, Mode mode = Mode.Any, LivingWorld.Domain.Geography.CellCoord? from = null)
     {
         var at = from ?? PlayerGround.PoseOf(world, npc);
         bool insideKnown = false;
         long? inside = null;
         var index = world.AliveNpcIndex;
-        bool Hit(Npc o, ref bool known, ref long? within)
+        bool offShiftOnly = mode is Mode.OffShift or Mode.Waiting;
+        bool Hit(Npc o, ref bool known, ref long? within, LivingWorld.Domain.Cities.Buildings.Building? placed = null)
         {
-            if (o == except || staying && (o.CurrentAction == ActionType.Travel || offShift && o.CurrentAction == ActionType.Work)
-                || into is not null && o.CurrentAction is ActionType.Sleep or ActionType.Work or ActionType.Travel // quem fica esperando gente está acordado, fora do turno e parado
-                || !InReach(world, npc, at, o, ref known, ref within)) return false;
-            if (into is null) { firstHit = o; return true; }
+            if (o == except) return false;
+            var action = o.CurrentAction;
+            switch (mode)
+            {
+                case Mode.Staying when action == ActionType.Travel:
+                case Mode.OffShift when action is ActionType.Travel or ActionType.Work:
+                case Mode.OnShift when action != ActionType.Work:
+                // quem fica esperando gente está acordado, fora do turno, parado e fora de casa (#496: a casa antes do alcance, a conta barata primeiro)
+                case Mode.Waiting when action is ActionType.Sleep or ActionType.Work or ActionType.Travel || SocialOuting.AtHome(world, o):
+                    return false;
+            }
+            if (placed is null ? !InReach(world, npc, at, o, ref known, ref within) : !InReachInside(world, npc, o, placed, ref known, ref within)) return false;
+            if (into is null) return true;
             into.Add(o);
             return false;
         }
@@ -85,41 +93,91 @@ public static partial class SocialInteractions
             return into is { Count: > 0 };
         }
         // #353 (custo): de hora em hora, quem está fora de prédio está na própria célula (InReach): só as células a até 3 da pose; quem está dentro de um, a pose sai
-        // da planta, pela lista dos que estão dentro. A resposta é a da varredura de todos os vivos (a pergunta é "há alguém", sem ordem)
-        for (int dy = -3; dy <= 3; dy++)
-            for (int dx = -3; dx <= 3; dx++)
+        // da planta, pela lista dos que estão dentro. A resposta é a da varredura de todos os vivos (a pergunta é "há alguém", sem ordem).
+        // #496 (custo): as células com gente vêm dos blocos de 8×8 que a janela toca (até 4), não de 49 perguntas por célula
+        var groups = index.InteriorGroups(); // antes das células: liga o acompanhamento de quem entra e sai de prédio (as listas de fora de cada célula)
+        for (int by = AliveNpcIndex.BlockOf(at.Y - 3), byEnd = AliveNpcIndex.BlockOf(at.Y + 3); by <= byEnd; by++)
+            for (int bx = AliveNpcIndex.BlockOf(at.X - 3), bxEnd = AliveNpcIndex.BlockOf(at.X + 3); bx <= bxEnd; bx++)
             {
-                var bucket = index.LocatedAt(new LivingWorld.Domain.Geography.CellCoord(at.X + dx, at.Y + dy));
-                for (int i = 0; i < bucket.Count; i++)
-                    if (bucket[i].Interior is null && Hit(bucket[i], ref insideKnown, ref inside)) return true;
+                var cells = index.OccupiedInBlock(bx, by);
+                for (int c = 0; c < cells.Count; c++)
+                {
+                    var occupied = cells[c];
+                    var cell = occupied.Cell;
+                    if (Math.Abs(cell.X - at.X) > 3 || Math.Abs(cell.Y - at.Y) > 3) continue;
+                    // #496: só quem está fora de prédio (quem está dentro vem pelo grupo); quem fica fora do turno tem a lista dele (o turno da lavoura inteiro não)
+                    var bucket = offShiftOnly ? occupied.OutsideOffShift : occupied.Outside;
+                    for (int i = 0; i < bucket.Count; i++)
+                        if (Hit(bucket[i], ref insideKnown, ref inside)) return true;
+                }
             }
-        var groups = index.InteriorGroups();
+        var bounds = index.InteriorBounds();
         long stamp = world.BuildingsStamp;
-        for (int g = 0; g < groups.Count; g++)
+        bool Group(int g, ref bool known, ref long? within)
         {
+            // #496 (custo): o prédio em que todos estão longe (pela extensão guardada das poses de quem está dentro, com a origem desta marca) nem se olha um a um
+            ref var extent = ref bounds[g];
+            if (extent.Stamp == stamp && extent.AllFartherThan(at, 3)) return false;
             var group = groups[g];
             var people = group.People;
-            if (people.Count == 0) continue;
-            if (group.OriginStamp != stamp || group.Origin is null)
-            {
-                group.Origin = world.FindBuilding(new BuildingId(group.Building))?.Position;
-                group.OriginStamp = stamp;
-            }
+            if (people.Count == 0) return false;
+            if (group.OriginStamp != stamp || group.Origin is null) group.Refresh(world, stamp);
             if (group.Origin is { } origin)
             {
                 // a pose de quem está dentro (PlayerGround.PoseOf): a origem do prédio mais a célula local; longe disso, InReach diria não
+                if (extent.Stamp != stamp)
+                {
+                    extent = group.BoundsAt(origin, stamp);
+                    if (extent.AllFartherThan(at, 3)) return false;
+                }
+                if (offShiftOnly) people = group.OffShift; // #496: quem fica fora do turno, entre os de dentro
                 for (int i = 0; i < people.Count; i++)
                 {
                     var local = people[i].Interior!.LocalCell;
                     if (Math.Max(Math.Abs(origin.X + local.X - at.X), Math.Abs(origin.Y + local.Y - at.Y)) <= 3
-                        && Hit(people[i], ref insideKnown, ref inside)) return true;
+                        && Hit(people[i], ref known, ref within, group.Structure)) return true;
                 }
             }
             else
+            {
+                if (offShiftOnly) people = group.OffShift;
                 for (int i = 0; i < people.Count; i++)
-                    if (Hit(people[i], ref insideKnown, ref inside)) return true;
+                    if (Hit(people[i], ref known, ref within)) return true;
+            }
+            return false;
         }
+        // #496 (custo): quem pergunta de dentro de um cômodo só alcança quem está no mesmo prédio (InReach); de fora, já sabido o prédio em que está, só quem está nele
+        // (quem tem Interior está, para InReach, no prédio dele ou na rua)
+        long? only = npc.Interior is { } mine ? mine.Building.Value : insideKnown ? inside : null;
+        if (only is { } building)
+        {
+            int slot = index.InteriorSlotOf(building);
+            return slot >= 0 && Group(slot, ref insideKnown, ref inside) || into is { Count: > 0 };
+        }
+        // #496 (custo): os prédios com origem conhecida vêm pela região de quem pergunta (o grupo está em toda região que as poses possíveis de quem está dentro, alargadas em 3,
+        // tocam); os sem origem, todos
+        index.PlaceGroups(world);
+        var unplaced = index.UnplacedGroups();
+        for (int u = 0; u < unplaced.Count; u++)
+            if (Group(unplaced[u].Slot, ref insideKnown, ref inside)) return true;
+        var near = index.GroupsNear(at);
+        for (int p = 0; p < near.Count; p++)
+            if (Group(near[p].Slot, ref insideKnown, ref inside)) return true;
         return into is { Count: > 0 };
+    }
+
+    /// <summary>#496 (custo): <see cref="InReach"/> de quem está dentro de <paramref name="building"/> (com posição: a pose é a origem mais a célula local, já a até 3 de quem
+    /// pergunta), sem reler o prédio: a mesma resposta.</summary>
+    private static bool InReachInside(WorldState world, Npc npc, Npc o, LivingWorld.Domain.Cities.Buildings.Building building, ref bool insideKnown, ref long? inside)
+    {
+        if (o.Id == npc.Id || o.City != npc.City) return false;
+        if (!PlayerGround.SameLevel(npc, o)) return false;
+        var theirs = o.Interior!;
+        if (npc.Interior is { } mine) return theirs.Building == mine.Building;
+        // um com Interior e o outro sem: "dentro" é o prédio de cada um (PlayerGround.InsideBuilding)
+        if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
+        long? theirsInside = theirs.Floor.Value > 0 || LivingWorld.Simulation.Cities.BuildingLayoutCache.Of(building).CoversGround(theirs.LocalCell) ? theirs.Building.Value : null;
+        return theirsInside == inside;
     }
 
     internal static bool InReach(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, Npc o, ref bool insideKnown, ref long? inside)

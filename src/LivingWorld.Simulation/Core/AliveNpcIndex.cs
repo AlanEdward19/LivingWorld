@@ -10,7 +10,7 @@ namespace LivingWorld.Simulation.Core;
 public sealed class AliveNpcIndex
 {
     private readonly List<Npc> _alive;
-    private readonly Dictionary<CellCoord, List<Npc>> _byCell = new();
+    private readonly Dictionary<CellCoord, OccupiedCell> _byCell = new(); // #496: a célula guarda o balde e quem ali está fora do turno
 
     // AD-197h: no passo fino, quem viaja está na célula da rota em que a pose de agora o põe (TravelPose), não na origem: percepção,
     // testemunha e encontro (tudo que pergunta "quem está aqui?") o veem no caminho. Vazio de hora em hora: At é o de sempre.
@@ -61,7 +61,7 @@ public sealed class AliveNpcIndex
     // #353 (custo): quem tem Interior, por prédio (listas sem ordem), ligado na primeira pergunta como o de cima. O alcance da conversa de hora em hora olha só as
     // células perto de quem procura e, dos que estão dentro de prédio (a pose sai da planta: origem do prédio + célula local), estes grupos
     private readonly Dictionary<long, InteriorGroup> _interiorByBuilding = [];
-    private readonly List<InteriorGroup> _interiorGroups = [];
+    private readonly List<InteriorGroup> _interiorGroups = []; // #496: só os grupos com gente (o grupo que esvazia sai, o que ganha gente entra)
     private bool _trackingInterior;
 
     /// <summary>#353: quem está dentro de um prédio, com a origem do prédio guardada por quem pergunta (<see cref="OriginStamp"/>: a origem vale enquanto o
@@ -72,20 +72,203 @@ public sealed class AliveNpcIndex
         public List<Npc> People { get; } = [];
         public long OriginStamp { get; set; } = -1;
         public CellCoord? Origin { get; set; }
+
+        /// <summary>#496: o prédio lido com <see cref="Origin"/> (na mesma marca). Derivado.</summary>
+        internal LivingWorld.Domain.Cities.Buildings.Building? Structure;
+
+        /// <summary>#496: relê o prédio e a origem dele, na marca <paramref name="stamp"/>.</summary>
+        internal void Refresh(WorldState world, long stamp)
+        {
+            Structure = world.FindBuilding(new BuildingId(Building));
+            Origin = Structure?.Position;
+            OriginStamp = stamp;
+        }
+
+        /// <summary>#496: a posição do grupo na lista dos grupos com gente (e na das extensões); -1 fora dela.</summary>
+        internal int Slot = -1;
+
+        // #496: onde o grupo está entre as regiões (Placed: as regiões que a extensão alcança, R0..R1; Unplaced: sem origem; Pending: a localizar) e a extensão das células
+        // locais de quem já esteve dentro (só cresce; Reached: já tem alguma)
+        internal PlaceState Place;
+        internal CellCoord R0, R1;
+        internal int LocalMinX, LocalMinY, LocalMaxX, LocalMaxY;
+        internal bool Reached;
+
+        /// <summary>#496: quem de dentro está fora do turno e parado (<see cref="IsOffShift"/>), sem ordem. Quem pergunta só lê.</summary>
+        public List<Npc> OffShift { get; } = [];
+
+        /// <summary>#496: a extensão das poses de quem está dentro (<see cref="Origin"/> mais a célula local de cada um), com a marca de prédios em que vale.</summary>
+        public GroupBounds BoundsAt(CellCoord origin, long stamp)
+        {
+            int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+            foreach (var npc in People)
+            {
+                var local = npc.Interior!.LocalCell;
+                minX = Math.Min(minX, local.X);
+                maxX = Math.Max(maxX, local.X);
+                minY = Math.Min(minY, local.Y);
+                maxY = Math.Max(maxY, local.Y);
+            }
+            return new GroupBounds(origin.X + minX, origin.Y + minY, origin.X + maxX, origin.Y + maxY, stamp);
+        }
     }
 
-    /// <summary>#353: os vivos dentro de algum prédio (<see cref="Npc.Interior"/>), por prédio, sem ordem (há grupos vazios). Liga o acompanhamento na primeira vez
-    /// (uma varredura dos vivos).</summary>
-    public IReadOnlyList<InteriorGroup> InteriorGroups()
+    /// <summary>#496 (custo): a extensão das poses de quem está dentro de um prédio, guardada por quem pergunta com a marca dos prédios do mundo em que a origem do grupo
+    /// foi lida (<see cref="InteriorGroup.OriginStamp"/>); -1, refazer (alguém entrou, saiu ou andou lá dentro). Derivado, fora do hash.</summary>
+    public readonly record struct GroupBounds(int MinX, int MinY, int MaxX, int MaxY, long Stamp)
+    {
+        public static readonly GroupBounds Stale = new(0, 0, 0, 0, -1);
+
+        /// <summary>Ninguém do grupo está a até <paramref name="radius"/> células de <paramref name="at"/>.</summary>
+        public bool AllFartherThan(CellCoord at, int radius) =>
+            MaxX < at.X - radius || MinX > at.X + radius || MaxY < at.Y - radius || MinY > at.Y + radius;
+    }
+
+    internal enum PlaceState { None, Pending, Placed, Unplaced }
+
+    // #496 (custo): os grupos com gente por região de 16×16 células: cada grupo está em toda região que a extensão das poses possíveis de quem está dentro (a origem do prédio
+    // mais a extensão das células locais que o grupo já teve, que só cresce) alarga em 3 toca. A origem vale enquanto o conjunto de prédios do mundo não muda (e um prédio sem
+    // posição só a ganha uma vez); os sem origem ficam à parte; os que ganharam gente, cresceram ou mudaram de marca, a localizar na próxima pergunta
+    private const int RegionShift = 4;
+    private const int RegionMargin = 3;
+    private readonly ListGrid<InteriorGroup> _groupsByRegion = new();
+    private readonly List<InteriorGroup> _pendingGroups = [];
+    private readonly List<InteriorGroup> _unplacedGroups = [];
+    private long _placedStamp = long.MinValue;
+    private static readonly List<InteriorGroup> NoGroups = [];
+
+    /// <summary>#496: os grupos com gente cujo prédio não tem origem (sem posição ou fora do mundo), depois de <see cref="PlaceGroups"/>. Quem pergunta só lê.</summary>
+    public List<InteriorGroup> UnplacedGroups() => _unplacedGroups;
+
+    /// <summary>#496: os grupos com gente que podem ter alguém a até 3 células de <paramref name="at"/> (os de origem conhecida), depois de <see cref="PlaceGroups"/>, cada um uma vez.
+    /// Quem pergunta só lê.</summary>
+    public List<InteriorGroup> GroupsNear(CellCoord at) =>
+        _groupsByRegion.Get(at.X >> RegionShift, at.Y >> RegionShift) ?? NoGroups;
+
+    /// <summary>#496: localiza os grupos a localizar (a origem lida como na varredura do alcance: <see cref="InteriorGroup.Origin"/> com a marca dos prédios). Uma marca nova
+    /// relocaliza todos; quem está sem origem tenta de novo a cada pergunta (a varredura relia a origem nula a cada vez).</summary>
+    public void PlaceGroups(WorldState world)
+    {
+        long stamp = world.BuildingsStamp;
+        if (_placedStamp != stamp)
+        {
+            foreach (var group in _interiorByBuilding.Values) group.Place = PlaceState.None;
+            _groupsByRegion.ClearLists();
+            _unplacedGroups.Clear();
+            _pendingGroups.Clear();
+            foreach (var group in _interiorGroups) { group.Place = PlaceState.Pending; _pendingGroups.Add(group); }
+            _placedStamp = stamp;
+        }
+        if (_unplacedGroups.Count > 0)
+        {
+            foreach (var group in _unplacedGroups) { group.Place = PlaceState.Pending; _pendingGroups.Add(group); }
+            _unplacedGroups.Clear();
+        }
+        if (_pendingGroups.Count == 0) return;
+        foreach (var group in _pendingGroups)
+        {
+            if (group.Slot < 0) { group.Place = PlaceState.None; continue; }
+            if (group.OriginStamp != stamp || group.Origin is null) group.Refresh(world, stamp);
+            if (group.Origin is not { } origin)
+            {
+                group.Place = PlaceState.Unplaced;
+                _unplacedGroups.Add(group);
+                continue;
+            }
+            group.Place = PlaceState.Placed;
+            group.R0 = new CellCoord((origin.X + group.LocalMinX - RegionMargin) >> RegionShift, (origin.Y + group.LocalMinY - RegionMargin) >> RegionShift);
+            group.R1 = new CellCoord((origin.X + group.LocalMaxX + RegionMargin) >> RegionShift, (origin.Y + group.LocalMaxY + RegionMargin) >> RegionShift);
+            for (int ry = group.R0.Y; ry <= group.R1.Y; ry++)
+                for (int rx = group.R0.X; rx <= group.R1.X; rx++)
+                {
+                    _groupsByRegion.GetOrAdd(rx, ry).Add(group);
+                }
+        }
+        _pendingGroups.Clear();
+    }
+
+    private void Unplace(InteriorGroup group)
+    {
+        switch (group.Place)
+        {
+            case PlaceState.Placed:
+                for (int ry = group.R0.Y; ry <= group.R1.Y; ry++)
+                    for (int rx = group.R0.X; rx <= group.R1.X; rx++)
+                        SwapRemove(_groupsByRegion.Get(rx, ry)!, group);
+                break;
+            case PlaceState.Unplaced:
+                SwapRemove(_unplacedGroups, group);
+                break;
+            case PlaceState.Pending:
+                return; // fica na lista a localizar: sem gente, ela o pula (com gente de novo, já está nela)
+        }
+        group.Place = PlaceState.None;
+    }
+
+    private void Pend(InteriorGroup group)
+    {
+        if (group.Place != PlaceState.None) return;
+        group.Place = PlaceState.Pending;
+        _pendingGroups.Add(group);
+    }
+
+    /// <summary>#496: a célula local de quem está dentro entra na extensão do grupo; se a extensão cresce, o grupo localizado se localiza de novo.</summary>
+    private void Reach(InteriorGroup group, Npc npc)
+    {
+        var local = npc.Interior!.LocalCell;
+        if (group.Reached && local.X >= group.LocalMinX && local.X <= group.LocalMaxX && local.Y >= group.LocalMinY && local.Y <= group.LocalMaxY) return;
+        if (!group.Reached) (group.LocalMinX, group.LocalMaxX, group.LocalMinY, group.LocalMaxY, group.Reached) = (local.X, local.X, local.Y, local.Y, true);
+        group.LocalMinX = Math.Min(group.LocalMinX, local.X);
+        group.LocalMaxX = Math.Max(group.LocalMaxX, local.X);
+        group.LocalMinY = Math.Min(group.LocalMinY, local.Y);
+        group.LocalMaxY = Math.Max(group.LocalMaxY, local.Y);
+        if (group.Place == PlaceState.Placed)
+        {
+            Unplace(group);
+            Pend(group);
+        }
+    }
+
+    /// <summary>#496: a posição do grupo de <paramref name="building"/> em <see cref="InteriorGroups"/> (e em <see cref="InteriorBounds"/>); -1 sem ninguém dentro.</summary>
+    public int InteriorSlotOf(long building) => _interiorByBuilding.TryGetValue(building, out var group) ? group.Slot : -1;
+
+    // #496: a extensão de cada grupo com gente, na posição dele em _interiorGroups
+    private GroupBounds[] _groupBounds = new GroupBounds[16];
+
+    /// <summary>#496: as extensões dos grupos de <see cref="InteriorGroups"/>, na mesma posição (o arranjo pode ser maior que a lista). Quem pergunta grava a extensão
+    /// que calculou; o índice a marca para refazer quando o grupo muda.</summary>
+    public GroupBounds[] InteriorBounds() => _groupBounds;
+
+    private void TouchGroup(InteriorGroup group)
+    {
+        if (group.Slot >= 0) _groupBounds[group.Slot] = GroupBounds.Stale;
+    }
+
+    /// <summary>#353: os vivos dentro de algum prédio (<see cref="Npc.Interior"/>), por prédio, sem ordem; #496: só os prédios com gente dentro. Liga o acompanhamento na
+    /// primeira vez (uma varredura dos vivos). Quem pergunta não muda a lista.</summary>
+    public List<InteriorGroup> InteriorGroups()
     {
         if (!_trackingInterior)
         {
             _trackingInterior = true;
-            foreach (var group in _interiorGroups) group.People.Clear();
+            foreach (var group in _interiorGroups) { group.People.Clear(); group.Slot = -1; group.OffShift.Clear(); }
+            _interiorGroups.Clear();
+            _groupsByRegion.ClearLists();
+            foreach (var group in _interiorByBuilding.Values) group.Place = PlaceState.None;
+            _pendingGroups.Clear();
+            _unplacedGroups.Clear();
+            _placedStamp = long.MinValue;
             foreach (var npc in _alive)
             {
                 npc.InteriorObserver = OnInteriorChanged;
                 if (npc.Interior is { } inside) AddInterior(inside.Building.Value, npc);
+            }
+            // #496: quem está fora de prédio, por célula (o aviso de entrar e sair de prédio vale daqui em diante)
+            foreach (var info in _byCell.Values)
+            {
+                info.Outside.Clear();
+                info.OutsideOffShift.Clear();
+                foreach (var npc in info.Bucket) AddOutside(info, npc);
             }
         }
         return _interiorGroups;
@@ -93,16 +276,26 @@ public sealed class AliveNpcIndex
 
     /// <summary>#353: os vivos cuja <see cref="Npc.CurrentLocation"/> é <paramref name="cell"/>, sem as poses de viagem (o balde de <see cref="At"/> antes da troca pela pose).</summary>
     public IReadOnlyList<Npc> LocatedAt(CellCoord cell) =>
-        _byCell.TryGetValue(cell, out var found) ? found : Array.Empty<Npc>();
+        _byCell.TryGetValue(cell, out var found) ? found.Bucket : Array.Empty<Npc>();
 
     private void AddInterior(long building, Npc npc)
     {
         if (!_interiorByBuilding.TryGetValue(building, out var group))
-        {
             _interiorByBuilding[building] = group = new InteriorGroup(building);
-            _interiorGroups.Add(group);
+        if (!group.People.Contains(npc))
+        {
+            group.People.Add(npc);
+            if (IsOffShift(npc.CurrentAction)) group.OffShift.Add(npc);
+            Reach(group, npc);
         }
-        if (!group.People.Contains(npc)) group.People.Add(npc);
+        if (group.Slot < 0) // #496: o prédio passa a ter gente dentro
+        {
+            group.Slot = _interiorGroups.Count;
+            _interiorGroups.Add(group);
+            if (_groupBounds.Length < _interiorGroups.Count) Array.Resize(ref _groupBounds, _groupBounds.Length * 2);
+            Pend(group);
+        }
+        TouchGroup(group);
     }
 
     private void RemoveInterior(long building, Npc npc)
@@ -111,8 +304,20 @@ public sealed class AliveNpcIndex
         var people = group.People;
         int i = people.IndexOf(npc);
         if (i < 0) return;
+        TouchGroup(group);
+        if (IsOffShift(npc.CurrentAction)) SwapRemove(group.OffShift, npc);
         people[i] = people[^1];
         people.RemoveAt(people.Count - 1);
+        if (people.Count > 0 || group.Slot < 0) return;
+        // #496: o prédio esvaziou: sai da lista dos grupos com gente (troca pelo último, com a extensão dele)
+        int last = _interiorGroups.Count - 1;
+        var lastGroup = _interiorGroups[last];
+        _interiorGroups[group.Slot] = lastGroup;
+        _groupBounds[group.Slot] = _groupBounds[last];
+        lastGroup.Slot = group.Slot;
+        _interiorGroups.RemoveAt(last);
+        group.Slot = -1;
+        Unplace(group);
     }
 
     private void StartTrackingInside()
@@ -155,7 +360,7 @@ public sealed class AliveNpcIndex
     /// quem viaja conta na célula da pose, não na da origem.</summary>
     public IReadOnlyList<Npc> At(CellCoord cell)
     {
-        var bucket = _byCell.TryGetValue(cell, out var found) ? found : (IReadOnlyList<Npc>)Array.Empty<Npc>();
+        var bucket = _byCell.TryGetValue(cell, out var found) ? found.Bucket : (IReadOnlyList<Npc>)Array.Empty<Npc>();
         if (_pose.Count == 0) return bucket;
         bool moved = false;
         for (int i = 0; i < bucket.Count && !moved; i++) moved = _pose.ContainsKey(bucket[i].Id.Value);
@@ -294,6 +499,7 @@ public sealed class AliveNpcIndex
         }
         else npc.TravelObserver = null;
         npc.HealthObserver = OnHealthChanged;
+        npc.ActionObserver = OnActionChanged;
         if (_trackingInside || _trackingInterior)
         {
             npc.InteriorObserver = OnInteriorChanged;
@@ -312,6 +518,7 @@ public sealed class AliveNpcIndex
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);
         npc.HealthObserver = null;
+        npc.ActionObserver = null;
         npc.InteriorObserver = null;
         if (_trackingInside && npc.Interior is { } inside) RemoveInside(inside.Building.Value, npc);
         if (_trackingInterior && npc.Interior is { } left) RemoveInterior(left.Building.Value, npc);
@@ -320,10 +527,29 @@ public sealed class AliveNpcIndex
 
     private void OnInteriorChanged(Npc npc, BuildingId? before)
     {
+        if (before is { } same && npc.Interior?.Building == same) // #496: andou dentro do mesmo prédio (célula ou andar): só a extensão do grupo muda
+        {
+            if (_trackingInterior && _interiorByBuilding.TryGetValue(same.Value, out var moved))
+            {
+                TouchGroup(moved);
+                Reach(moved, npc);
+            }
+            return;
+        }
         if (_trackingInterior)
         {
             if (before is { } was) RemoveInterior(was.Value, npc);
             if (npc.Interior is { } now) AddInterior(now.Building.Value, npc);
+            // #496: entrou da rua ou saiu para ela: a lista de fora da célula muda
+            if (before is null != npc.Interior is null && _byCell.TryGetValue(npc.CurrentLocation, out var info))
+            {
+                if (npc.Interior is null) AddOutside(info, npc);
+                else
+                {
+                    SwapRemove(info.Outside, npc);
+                    if (IsOffShift(npc.CurrentAction)) SwapRemove(info.OutsideOffShift, npc);
+                }
+            }
         }
         if (!_trackingInside) return;
         if (before is { } b) RemoveInside(b.Value, npc);
@@ -348,6 +574,47 @@ public sealed class AliveNpcIndex
         if (was != now) EndangeredCount += now ? 1 : -1;
     }
 
+    /// <summary>#496: fora do turno e parado (nem no trabalho nem de saída): a companhia que fica e quem espera gente (#488) estão entre estes, e a varredura deles olha só a lista
+    /// de cada célula e prédio (a lavoura com o turno inteiro numa célula não se varre a cada partida).</summary>
+    public static bool IsOffShift(LivingWorld.Domain.Behavior.ActionType? action) =>
+        action is not (LivingWorld.Domain.Behavior.ActionType.Work or LivingWorld.Domain.Behavior.ActionType.Travel);
+
+    private void OnActionChanged(Npc npc, LivingWorld.Domain.Behavior.ActionType? previous)
+    {
+        bool free = IsOffShift(npc.CurrentAction);
+        if (free == IsOffShift(previous)) return;
+        if (_trackingInterior && npc.Interior is null && _byCell.TryGetValue(npc.CurrentLocation, out var info)) Flip(info.OutsideOffShift, npc, free);
+        if (_trackingInterior && npc.Interior is { } inside && _interiorByBuilding.TryGetValue(inside.Building.Value, out var group) && group.Slot >= 0) Flip(group.OffShift, npc, free);
+    }
+
+    private static void AddOutside(OccupiedCell info, Npc npc)
+    {
+        if (npc.Interior is not null) return;
+        info.Outside.Add(npc);
+        if (IsOffShift(npc.CurrentAction)) info.OutsideOffShift.Add(npc);
+    }
+
+    private static void RemoveOutside(OccupiedCell info, Npc npc)
+    {
+        if (npc.Interior is not null) return;
+        SwapRemove(info.Outside, npc);
+        if (IsOffShift(npc.CurrentAction)) SwapRemove(info.OutsideOffShift, npc);
+    }
+
+    private static void Flip(List<Npc> free, Npc npc, bool add)
+    {
+        if (add) free.Add(npc);
+        else SwapRemove(free, npc);
+    }
+
+    private static void SwapRemove<T>(List<T> list, T npc) where T : class
+    {
+        int i = list.IndexOf(npc);
+        if (i < 0) return;
+        list[i] = list[^1];
+        list.RemoveAt(list.Count - 1);
+    }
+
     private void OnMoved(Npc npc, CellCoord previous)
     {
         if (_pose.Count > 0 && _pose.Remove(npc.Id.Value, out var posed)) // chegou: a pose acaba
@@ -359,9 +626,119 @@ public sealed class AliveNpcIndex
         AddToBucket(npc, npc.CurrentLocation);
     }
 
-    private void AddToBucket(Npc npc, CellCoord cell) => AddTo(_byCell, npc, cell);
+    private void AddToBucket(Npc npc, CellCoord cell)
+    {
+        if (!_byCell.TryGetValue(cell, out var info))
+        {
+            // #496: a célula passa a ter gente: entra no bloco dela (o balde vem com a célula, reaproveitado como em #469)
+            _byCell[cell] = info = _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
+            info.Cell = cell;
+            var block = new CellCoord(cell.X >> BlockShift, cell.Y >> BlockShift);
+            var cells = _occupiedByBlock.GetOrAdd(block.X, block.Y);
+            info.Block = cells;
+            info.BlockSlot = cells.Count;
+            cells.Add(info);
+        }
+        info.Bucket.Add(npc);
+        if (_trackingInterior) AddOutside(info, npc);
+    }
 
-    private void RemoveFromBucket(Npc npc, CellCoord cell) => RemoveFrom(_byCell, npc, cell);
+    private void RemoveFromBucket(Npc npc, CellCoord cell)
+    {
+        if (!_byCell.TryGetValue(cell, out var info)) return;
+        var bucket = info.Bucket;
+        int i = bucket.IndexOf(npc);
+        if (i < 0) return;
+        int last = bucket.Count - 1; // a ordem do balde não é especificada (RemoveFrom)
+        bucket[i] = bucket[last];
+        bucket.RemoveAt(last);
+        if (_trackingInterior) RemoveOutside(info, npc);
+        if (bucket.Count > 0) return;
+        _byCell.Remove(cell);
+        // #496: a célula esvaziou: sai do bloco (troca pela última do bloco)
+        var cells = info.Block!;
+        var moved = cells[^1];
+        cells[info.BlockSlot] = moved;
+        moved.BlockSlot = info.BlockSlot;
+        cells.RemoveAt(cells.Count - 1);
+        info.Block = null;
+        info.Outside.Clear();
+        info.OutsideOffShift.Clear();
+        if (_spareCells.Count < MaxSpareBuckets) _spareCells.Push(info);
+    }
+
+    /// <summary>#496 (custo): uma célula com gente (<see cref="LocatedAt"/>), o balde dela e, com o acompanhamento de <see cref="InteriorGroups"/> ligado, quem ali está fora de prédio
+    /// (sem <see cref="Npc.Interior"/>: quem está dentro vem pelo grupo do prédio) e, destes, quem está fora do turno e parado (<see cref="IsOffShift"/>), sem ordem. Quem pergunta só lê.</summary>
+    public sealed class OccupiedCell
+    {
+        public CellCoord Cell { get; internal set; }
+        public List<Npc> Bucket { get; } = new(2);
+        public List<Npc> Outside { get; } = [];
+        public List<Npc> OutsideOffShift { get; } = [];
+        internal List<OccupiedCell>? Block;
+        internal int BlockSlot;
+    }
+
+    private readonly Stack<OccupiedCell> _spareCells = new();
+
+    // #496 (custo): as células com gente de _byCell, por bloco de 8×8 células: o alcance da conversa de hora em hora (7×7 células em volta) pergunta até 4 blocos, não 49 células
+    private const int BlockShift = 3;
+    private readonly ListGrid<OccupiedCell> _occupiedByBlock = new();
+    private static readonly List<OccupiedCell> NoCells = [];
+
+    /// <summary>#496: as células com gente (por <see cref="Npc.CurrentLocation"/>, sem as poses de viagem, como <see cref="LocatedAt"/>) do bloco de 8×8 de número
+    /// (<paramref name="bx"/>, <paramref name="by"/>) (a célula dividida por 8, para baixo), sem ordem. Quem pergunta não guarda nem muda a lista.</summary>
+    public List<OccupiedCell> OccupiedInBlock(int bx, int by) =>
+        _occupiedByBlock.Get(bx, by) ?? NoCells;
+
+    /// <summary>#496 (custo): listas por coordenada de bloco ou região (o arranjo cresce com as coordenadas não negativas; as negativas, raras, num dicionário): a pergunta do
+    /// alcance lê o arranjo, sem hash.</summary>
+    private sealed class ListGrid<T>
+    {
+        private const int MaxSide = 1024;
+        private List<T>?[] _cells = [];
+        private int _side;
+        private readonly Dictionary<CellCoord, List<T>> _beyond = new();
+        private readonly List<List<T>> _all = [];
+
+        public List<T>? Get(int x, int y)
+        {
+            if ((uint)x < (uint)_side && (uint)y < (uint)_side) return _cells[y * _side + x];
+            return _beyond.Count > 0 && _beyond.TryGetValue(new CellCoord(x, y), out var list) ? list : null;
+        }
+
+        public List<T> GetOrAdd(int x, int y)
+        {
+            if (Get(x, y) is { } found) return found;
+            var list = new List<T>();
+            _all.Add(list);
+            if (x >= 0 && y >= 0 && x < MaxSide && y < MaxSide)
+            {
+                if (x >= _side || y >= _side) Grow(Math.Max(x, y) + 1);
+                _cells[y * _side + x] = list;
+            }
+            else _beyond[new CellCoord(x, y)] = list;
+            return list;
+        }
+
+        public void ClearLists()
+        {
+            foreach (var list in _all) list.Clear();
+        }
+
+        private void Grow(int need)
+        {
+            int side = Math.Max(16, _side);
+            while (side < need) side *= 2;
+            side = Math.Min(side, MaxSide);
+            var cells = new List<T>?[side * side];
+            for (int y = 0; y < _side; y++) Array.Copy(_cells, y * _side, cells, y * side, _side);
+            (_cells, _side) = (cells, side);
+        }
+    }
+
+    /// <summary>#496: o número do bloco de <see cref="OccupiedInBlock"/> de uma coordenada.</summary>
+    public static int BlockOf(int coordinate) => coordinate >> BlockShift;
 
     /// <summary>#469: baldes que esvaziaram, para a próxima célula ocupada (vazio, o balde reaproveitado é igual a um novo): na vila em
     /// metros a casa e a rua têm muito mais células, e cada passo para uma célula vazia criava uma lista.</summary>

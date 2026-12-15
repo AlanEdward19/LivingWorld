@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
@@ -41,6 +42,7 @@ public class ReachIndex353Tests
                 bool scan = ScanReach(world, npc);
                 Assert.Equal(scan, SocialInteractions.AnyoneInReach(world, npc));
                 if (scan) reached++;
+                AssertCompanyLikeScan(world, npc);
                 var at = PlayerGround.PoseOf(world, npc);
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dx = -1; dx <= 1; dx++)
@@ -54,6 +56,46 @@ public class ReachIndex353Tests
         }
         Assert.True(reached > 0 && inside > 0, $"o teste precisa de gente ao alcance ({reached}) e de células com prédio ({inside})");
     }
+
+    /// <summary>#496 (custo): as perguntas de #488 (a companhia que fica, quem fica além de quem sai, quem pode estar esperando ao alcance) pelos blocos de células e pela extensão
+    /// de quem está dentro de cada prédio respondem como a varredura de todos os vivos.</summary>
+    private static void AssertCompanyLikeScan(WorldState world, LivingWorld.Domain.Population.Npc npc)
+    {
+        var at = PlayerGround.PoseOf(world, npc);
+        bool known = false;
+        long? inside = null;
+        bool offShift = false, onShift = false;
+        var waiting = new List<long>();
+        LivingWorld.Domain.Population.Npc? someone = null;
+        foreach (var other in world.AliveNpcIndex.Alive)
+        {
+            if (!SocialInteractions.InReach(world, npc, at, other, ref known, ref inside)) continue;
+            var action = other.CurrentAction;
+            if (action != ActionType.Travel)
+            {
+                someone ??= other;
+                if (action == ActionType.Work) onShift = true;
+                else offShift = true;
+            }
+            if (action is not (ActionType.Sleep or ActionType.Work or ActionType.Travel) && !AtHome(world, other)) waiting.Add(other.Id.Value);
+        }
+        SocialInteractions.StayingCompany(world, npc, out bool gotOff, out bool gotOnly);
+        Assert.Equal((offShift, !offShift && onShift), (gotOff, gotOnly));
+        var into = new List<LivingWorld.Domain.Population.Npc>();
+        SocialInteractions.InReachOf(world, npc, at, into);
+        Assert.Equal(waiting, into.Select(n => n.Id.Value).ToList());
+        if (someone is not null)
+        {
+            bool others = false;
+            known = false;
+            foreach (var other in world.AliveNpcIndex.Alive)
+                if (other != someone && other.CurrentAction != ActionType.Travel && SocialInteractions.InReach(world, npc, at, other, ref known, ref inside)) { others = true; break; }
+            Assert.Equal(others, SocialInteractions.AnyoneStayingInReachBut(world, npc, someone));
+        }
+    }
+
+    private static bool AtHome(WorldState world, LivingWorld.Domain.Population.Npc npc) =>
+        npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && home.Location == npc.CurrentLocation;
 
     private static bool ScanReach(WorldState world, LivingWorld.Domain.Population.Npc npc)
     {
