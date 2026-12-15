@@ -13,8 +13,8 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 - O que cabe na geladeira é o que a casa come antes de passar; o resto da compra vai ao freezer; o que não cabe fica fora.
 - Ao comer, a geladeira e a despensa saem antes; o congelado só quando elas acabam. O lote que já passa de `useFirstAt`
   (0,45 da validade) vai primeiro e inteiro no prato (a carne que vence amanhã vai no almoço de hoje).
-- A geladeira e o freezer gastam luz (`meterPerHour` na conta `luz`) e quebram (`breakPerDay`, sorteio do dia): parados
-  `repair.hours`, o conserto (`repair.cost`) vai à loja que vende o objeto. Avisos `food-broke` e `food-fixed`.
+- A geladeira e o freezer gastam luz (`meterPerHour` na conta `luz`) e quebram pelas horas ligadas (`Wear.items[].run: on`, #428): parados
+  o `repair` do item de `Wear` (horas e custo), pago à loja que vende o objeto. Avisos `wear-broke` e `wear-fixed`.
 
 ## A lista e a ida (dado `Shopping.groceries`)
 - Dias de comida = o que não estragou (fresco + refeição) ÷ (moradores × `perMemberPerDay` 3).

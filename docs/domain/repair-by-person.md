@@ -7,7 +7,7 @@ uma pessoa que está na casa. Ou o morador que sabe, ou o ofício que a casa cha
 ## O dado: bloco `Repair` do catálogo da casa (`home-life.json`)
 - `use`: o uso de consertar (`repair`, pose `repair` com `poseFallback: work`, o efeito de suar). O motor o põe em cada peça da
   lista, no lugar do primeiro uso dela (`HomeRepair.UseOn`); o servidor serve o catálogo com ele (`HomeRepair.Served`).
-- `items[]`: `object` (precisa quebrar: `Wear.breakPerHour` ou `Spoilage.storage[].breakPerDay`), `skill` (a habilidade, 7 =
+- `items[]`: `object` (precisa quebrar: `Wear.breakPerHour`; #428: `resource`, `fail`, `pose` por item), `skill` (a habilidade, 7 =
   Reparos), `minSkill`, `part` (moedas da peça nova), `workMin` (o tempo do conserto), `name` opcional (o texto do aviso).
 - `fail {atMin, atMax}`: a chance de errar no mínimo da habilidade e em 100 (linear entre os dois).
 - `hours [de, até)`: a janela em que o morador conserta; `slackMin`: a folga até o próximo compromisso do plano.

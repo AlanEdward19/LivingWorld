@@ -21,14 +21,11 @@ public sealed record SpoilItem(int Resource, string Name, double Share, IReadOnl
 
 /// <summary>#322: um lugar de guarda que alonga a validade: a peça da casa (<c>Object</c>, id do catálogo), o tipo (<c>Kind</c>, chave de <c>lifeHours</c>) e o serviço de que ela
 /// depende (<c>Power</c>: o uso ou <c>toggle</c> que a conta cortada bloqueia, a luz). Sem a peça no lugar ou com a luz cortada, a comida fica no ambiente. #298: <c>Capacity</c> (unidades
-/// frescas que cabem; 0 = sem limite), <c>MeterPerHour</c> (horas medidas por hora ligada na conta que corta <c>Power</c>: a geladeira gasta luz), <c>BreakPerDay</c> (chance de quebrar por dia) e
-/// o conserto (<c>RepairHours</c> depois, <c>RepairCost</c> pago pela casa ao caixa da loja que vende a peça).</summary>
+/// frescas que cabem; 0 = sem limite) e <c>MeterPerHour</c> (horas medidas por hora ligada na conta que corta <c>Power</c>: a geladeira gasta luz). #428: a quebra e o conserto saíram daqui
+/// (o sorteio diário fixo): a peça de guarda gasta pelas horas ligada como os móveis (<c>Wear</c>, <c>run: on</c>).</summary>
 public sealed record SpoilStorage(string Object, string Kind, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Power = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Capacity = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double MeterPerHour = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double BreakPerDay = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double RepairHours = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RepairCost = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double MeterPerHour = 0)
 {
     /// <summary>#298: o tipo de guarda que congela (a validade longa; o que vai para lá é o que a casa não come a tempo).</summary>
     public const string Freezer = "freezer";

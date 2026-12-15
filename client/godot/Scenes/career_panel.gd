@@ -201,10 +201,13 @@ static func pantry_lines(view: Variant) -> Array[String]:
 	var wear: Array = account.get("wear") if account.get("wear") is Array else [] # #424: o móvel gasto ou quebrado pelo uso, com o nome da parte
 	for piece in account.get("broken", []) if account.get("broken") is Array else []:
 		var name := String(COLD_NAMES.get(String(piece), String(piece)))
+		var burnt := false
 		for item in wear:
 			if item is Dictionary and String(item.get("object", "")) == String(piece) and bool(item.get("broken", false)):
 				name = String(item.get("name", name))
-		lines.append("⚠ %s quebrou: o técnico vem consertar" % (name.substr(0, 1).to_upper() + name.substr(1)))
+				burnt = String(item.get("run", "")) == "lit" # #428: a lâmpada queima pelas horas acesa e a casa troca, sem técnico
+		var shown := name.substr(0, 1).to_upper() + name.substr(1)
+		lines.append(("⚠ %s queimou: o cômodo fica escuro até trocar a lâmpada" if burnt else "⚠ %s quebrou: o técnico vem consertar") % shown)
 	for item in wear:
 		if item is Dictionary and bool(item.get("worn", false)) and not bool(item.get("broken", false)):
 			var part := String(item.get("name", item.get("object", "")))

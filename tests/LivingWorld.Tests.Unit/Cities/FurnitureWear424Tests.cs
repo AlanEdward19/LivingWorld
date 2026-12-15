@@ -256,10 +256,13 @@ public class FurnitureWear424Tests(ITestOutputHelper output)
     {
         var run = Couple(body: false, 7, seed, use ? null : root =>
         {
-            foreach (var item in Wear(root)["items"]!.AsArray())
+            var items = Wear(root)["items"]!.AsArray();
+            items.Add(JsonNode.Parse("""{"object": "washer", "name": "a máquina de lavar", "uses": [], "lifeHours": 650, "wornAt": 2}""")); // #428: a máquina do catálogo da roupa (o pedaço dele não entra: o cenário já declara)
+            foreach (var item in items)
             {
                 item!["uses"] = new JsonArray();
                 item.AsObject().Remove("sleep");
+                item.AsObject().Remove("run"); // #428: nem o tempo ligado (a lâmpada acesa, a geladeira gelando)
             }
         });
         var world = run.World;

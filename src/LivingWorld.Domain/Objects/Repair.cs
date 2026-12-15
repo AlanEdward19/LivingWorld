@@ -4,8 +4,13 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#427: quem sabe consertar uma peça quebrada da casa (<c>Repair.items</c>): a habilidade (<c>Skill</c>, id do cenário) e o mínimo dela (<c>MinSkill</c>) para tentar, o preço da peça
 /// (<c>Part</c>, a parte do conserto que vai à loja que a vende; o resto é a mão de obra) e o tempo de trabalho na peça (<c>WorkMin</c>). Vale para os móveis gastos (<c>Wear</c>) e para a geladeira e o
-/// freezer (<c>Spoilage.storage</c>): a mesma lista de conserto da casa. <c>Name</c>: o texto dos avisos ("a geladeira"); sem ele, o da parte que gasta (<c>Wear</c>) ou o do objeto.</summary>
-public sealed record RepairItem(string Object, int Skill, double MinSkill, long Part, int WorkMin, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
+/// freezer (<c>Spoilage.storage</c>): a mesma lista de conserto da casa. <c>Name</c>: o texto dos avisos ("a geladeira"); sem ele, o da parte que gasta (<c>Wear</c>) ou o do objeto.
+/// #428 (AD-359): <c>Resource</c>, a peça desta troca é outro recurso, em outra loja (a lâmpada no mercado), no lugar do de <c>Repair.shop</c>; <c>Fail</c>, a chance fixa de não dar certo
+/// (trocar a lâmpada não falha) no lugar da curva da habilidade; <c>Pose</c>, a pose do uso nesta peça (em pé no abajur, não ajoelhado).</summary>
+public sealed record RepairItem(string Object, int Skill, double MinSkill, long Part, int WorkMin, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Resource = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Fail = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Pose = null);
 
 /// <summary>#427: a chance de o conserto não dar certo pela habilidade: <c>AtMin</c> com a habilidade no mínimo da peça, caindo em linha até <c>AtMax</c> com 100.</summary>
 public sealed record RepairFail(double AtMin, double AtMax);
@@ -22,6 +27,9 @@ public sealed record RepairRules(ObjectUseDef Use, IReadOnlyList<RepairItem> Ite
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RepairShop? Shop = null)
 {
     /// <summary>Quem sabe consertar o objeto <paramref name="obj"/>, ou nulo (a peça só tem o conserto pelo prazo, o caminho de antes).</summary>
+    /// <summary>#428: o recurso da peça de reposição de <paramref name="item"/> na loja: o dela, senão o de <c>Shop</c>.</summary>
+    public int? PartResource(RepairItem item) => item.Resource ?? Shop?.Resource;
+
     public RepairItem? Item(string obj)
     {
         for (int i = 0; i < Items.Count; i++)
@@ -32,6 +40,7 @@ public sealed record RepairRules(ObjectUseDef Use, IReadOnlyList<RepairItem> Ite
     /// <summary>A chance de falhar de quem tem <paramref name="skill"/> pontos na peça <paramref name="item"/>.</summary>
     public double FailChance(RepairItem item, double skill)
     {
+        if (item.Fail is { } fixedChance) return fixedChance; // #428: a troca que não depende de saber (a lâmpada)
         double span = Math.Max(1, 100 - item.MinSkill);
         double t = Math.Clamp((skill - item.MinSkill) / span, 0, 1);
         return Fail.AtMin + (Fail.AtMax - Fail.AtMin) * t;

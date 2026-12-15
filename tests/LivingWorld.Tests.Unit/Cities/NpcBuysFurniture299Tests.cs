@@ -48,13 +48,15 @@ public class NpcBuysFurniture299Tests
 
     private static int PlacedOf(WorldState world, Building home, string id) => HomeFurniture.Of(home, world.ObjectCatalog!).Count(p => p.Spot is not null && p.Id == id);
 
-    /// <summary>A geladeira da casa de <paramref name="npc"/> quebra agora (o mesmo registro do sorteio diário de #298: o técnico vem em 30 h e cobra o conserto do dado).</summary>
+    /// <summary>A geladeira da casa de <paramref name="npc"/> quebra agora (o registro da quebra pelo desgaste das horas ligada, #428: o técnico vem em 30 h e cobra o conserto do dado).</summary>
     private static void BreakFridge(WorldState world, Npc npc)
     {
         long now = world.CurrentDate.TotalMilliseconds;
         var house = FoodSpoilage.Open(world, world.FindHousehold(npc.Household!.Value)!, now)!;
-        var rule = FoodSpoilage.RulesOf(world)!.Storage.First(s => s.Object == "fridge");
-        (house.Broken ??= []).Add(new BrokenStorage { Object = "fridge", UntilMs = now + (long)(rule.RepairHours * Hour), Cost = rule.RepairCost });
+        var rule = FurnitureWear.RulesOf(world)!.Item("fridge")!;
+        var home = world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
+        int piece = HomeFurniture.Of(home, world.ObjectCatalog!).ToList().FindIndex(p => p.Spot is not null && p.Id == "fridge");
+        (house.Broken ??= []).Add(new BrokenStorage { Object = "fridge", UntilMs = now + (long)(rule.RepairHours * Hour), Cost = rule.RepairCost, Piece = piece });
     }
 
     private static void Drain(WorldState world, Npc npc)

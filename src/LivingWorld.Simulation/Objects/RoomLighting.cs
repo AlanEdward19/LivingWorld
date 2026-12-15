@@ -52,7 +52,8 @@ public static class RoomLighting
             var occupied = awake[building];
             if (occupied.Anywhere && !occupied.Rooms.Any() && !HasLight(world, building, pieces, catalog)) // quem está em casa sem posição no prédio (passo de uma hora): acende a primeira luz da casa
                 for (int i = 0; i < pieces.Count; i++)
-                    if (pieces[i].Spot is not null && catalog.Find(pieces[i].Id) is { } lamp && HomeTending.LightUse(lamp, true) is { } first && !(world.Lights?.IsHeld(building, i, now) ?? false))
+                    if (pieces[i].Spot is not null && catalog.Find(pieces[i].Id) is { } lamp && HomeTending.LightUse(lamp, true) is { } first && !(world.Lights?.IsHeld(building, i, now) ?? false)
+                        && FurnitureWear.Refusal(world, building, i, first.Id) is null) // #428: a lâmpada queimada não acende: vale a próxima luz da casa
                     {
                         if (CareerWork.BlockedUse(world, household, first) is null) world.SetLight(building, i, true);
                         break;
@@ -63,16 +64,34 @@ public static class RoomLighting
                 int lit = -1, first = -1;
                 for (int i = 0; i < pieces.Count; i++)
                 {
-                    if (pieces[i].Spot is not { } spot || catalog.Find(pieces[i].Id) is not { } descriptor || HomeTending.LightUse(descriptor, true) is null) continue;
+                    if (pieces[i].Spot is not { } spot || catalog.Find(pieces[i].Id) is not { } descriptor || HomeTending.LightUse(descriptor, true) is not { } turnOn) continue;
                     if (HomeFurniture.RoomOf(home, catalog, spot) != room) continue;
                     if (world.LightIsOn(building, i)) lit = i;
-                    else if (first < 0 && !(world.Lights?.IsHeld(building, i, now) ?? false)) first = i;
+                    else if (first < 0 && !(world.Lights?.IsHeld(building, i, now) ?? false) && FurnitureWear.Refusal(world, building, i, turnOn.Id) is null) first = i; // #428: a queimada não acende (outra do cômodo, se houver)
                 }
 
                 if (lit >= 0 || first < 0) continue; // já há luz no cômodo, ou só há luz que o jogador apagou de propósito
                 if (HomeTending.LightUse(catalog.Find(pieces[first].Id)!, true) is { } use && CareerWork.BlockedUse(world, household, use) is null) world.SetLight(building, first, true);
             }
         }
+    }
+
+    /// <summary>#428: o cômodo da peça <paramref name="piece"/> está escuro por luz queimada: é escuro lá fora e o cômodo tem luminária, mas nenhuma acende (todas queimadas). O cômodo sem
+    /// luminária no dado não conta (a luz dele não é modelada).</summary>
+    public static bool DarkByBurntLight(WorldState world, Building home, int piece, ObjectCatalog catalog, int marginMin)
+    {
+        var pieces = HomeFurniture.Of(home, catalog);
+        if (piece < 0 || piece >= pieces.Count || pieces[piece].Spot is not { } at || world.Food is null || !IsDarkIndoors(world, marginMin)) return false;
+        string? room = HomeFurniture.RoomOf(home, catalog, at);
+        bool any = false;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            if (pieces[i].Spot is not { } spot || catalog.Find(pieces[i].Id) is not { } descriptor || HomeTending.LightUse(descriptor, true) is not { } turnOn || HomeFurniture.RoomOf(home, catalog, spot) != room) continue;
+            if (FurnitureWear.Refusal(world, home.Id.Value, i, turnOn.Id) is null) return false; // uma luz do cômodo acende
+            any = true;
+        }
+
+        return any;
     }
 
     /// <summary>Quem está acordado num prédio: os cômodos onde há alguém e se há quem esteja dentro sem posição no prédio (o morador em casa no passo de uma hora, que não usa móvel agora).</summary>
