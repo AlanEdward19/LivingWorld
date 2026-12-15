@@ -32,4 +32,8 @@ public sealed partial record StreetRules
     /// <summary>#441 (AD-350): na vila de código o destino da saída que trouxe a pessoa (o passeio curto, a célula guardada no intento <c>Socialize</c>) também é sair para ver gente: quem chega e
     /// não vê ninguém ao alcance desiste e volta, como no sandbox (#297, AD-327). Desligada (<c>LW_AD192=nowentout</c>): só o largo, o mercado e a casa do conhecido, para o pareado.</summary>
     public bool SightAtOutingDestination { get; init; } = true;
+
+    /// <summary>#488 (AD-354): quem sai de onde está deixa só quem esperava gente ali com ela como a única companhia: a espera sozinha começa na partida e o despertar dele vem na hora da
+    /// desistência (o evento, não um olhar por hora). Vale com o catálogo <c>Social</c> e sem ele. Desligada (<c>LW_AD192=noleftalone</c>): percebe no despertar seguinte, para o pareado.</summary>
+    public bool CompanyLeavingWakes { get; init; } = true;
 }

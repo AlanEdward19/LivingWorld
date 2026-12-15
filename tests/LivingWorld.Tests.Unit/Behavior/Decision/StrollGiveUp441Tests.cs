@@ -71,9 +71,12 @@ public class StrollGiveUp441Tests
 
     /// <summary>A vila de código de verdade (100 pessoas), <paramref name="days"/> dias: as horas de adulto no destino do passeio curto (a célula do intento, que não é casa nem lugar de ver gente)
     /// sem ninguém ao alcance, a maior espera seguida de alguém lá sozinho e as horas no destino.</summary>
-    internal static Wait Measure(ulong seed, bool wentOut, int days)
+    internal static Wait Measure(ulong seed, bool wentOut, int days) => Measure(seed, days, Layout(wentOut));
+
+    /// <summary>A mesma medida com outra regra de ruas (#488).</summary>
+    internal static Wait Measure(ulong seed, int days, CityLayoutRules? layout)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: Layout(wentOut));
+        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: layout);
         var streak = new Dictionary<long, int>();
         double alone = 0, at = 0;
         int longest = 0;

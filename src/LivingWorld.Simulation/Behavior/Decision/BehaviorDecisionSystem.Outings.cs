@@ -23,7 +23,8 @@ public sealed partial class BehaviorDecisionSystem
         if (!world.StreetRules.AfterWorkOutings)
             return candidate == ActionType.Socialize ? CompanyDestinationOf(world, npc) : null; // como antes: só a ida atrás de companhia
         // a ida em curso (ou recém-chegada) de um passeio segue o destino guardado no intento; a viagem por outro motivo que chegou (o posto) decide de novo
-        if (npc.CurrentAction == ActionType.Travel && npc.TravelPurpose is ActionType.Socialize or ActionType.Idle) return CompanyTargetOf(npc);
+        if (npc.CurrentAction == ActionType.Travel && npc.TravelPurpose is ActionType.Socialize or ActionType.Idle)
+            return CompanyTargetOf(npc) ?? GaveUpHomeOf(world, npc);
         if (candidate == ActionType.Socialize && CompanyDestinationOf(world, npc) is { } company) return company;
         // quem quer conversar e já tem gente por perto (os colegas do posto, a família em casa) fica na conversa, na maior parte das vezes: a
         // viagem (de uma hora inteira no passo de hora cheia) comeria a janela da conversa; o resto da gente vai aonde a escolha mandou
@@ -35,6 +36,12 @@ public sealed partial class BehaviorDecisionSystem
             return null;
         return LeisureDestinationOf(world, npc, marketIndex);
     }
+
+    /// <summary>#488: a volta de quem desistiu do lugar de ver gente não perde o destino com um plano de comida em curso (o intento de comer não dá lugar ao "x,y" da ida, AD-186):
+    /// sem isto a ida se desfazia na hora seguinte e a pessoa ficava as horas da conversa sozinha no mercado. A casa é também onde está a comida.</summary>
+    private static CellCoord? GaveUpHomeOf(WorldState world, Npc npc) =>
+        LivingWorld.Simulation.Objects.SocialOuting.LeavingWakes(world) && LivingWorld.Simulation.Objects.SocialOuting.GaveUpHere(world, npc) && npc.Household is { } hh
+        && world.FindHousehold(hh) is { IsHomeless: false } home ? home.Location : null;
 
     /// <summary>#406: a utilidade escolheu <c>Travel</c> sem motivo (a base das ações sem necessidade vence a conversa que a solidão desconta). Com a
     /// companhia crítica (<see cref="SocialCriticalNeed"/>) e sem ida de verdade em curso (a fonte, a mudança, o espólio), a vontade de sair vira o que
@@ -190,6 +197,10 @@ public sealed partial class BehaviorDecisionSystem
         // três distâncias (curta, média, longa) e oito direções: poucos destinos por casa, então as rotas guardadas se repetem
         int distance = min + (max - min) * Math.Min(2, (int)(u * 3)) / 2;
         int start = Math.Min(7, (int)(world.Rng.DrawFor("outing-dir", key) * 8));
+        // #488: de hora em hora o passeio é na rua. A célula na planta de um prédio (a própria casa comprida, a oficina) deixava a pessoa "dentro" dele na chegada, com a pose de onde saiu,
+        // vendo a família como companhia: a espera sozinha não contava e ela ficava as horas da ação ali. No passo fino o interior é de verdade (entra pela porta e fica em casa); lá
+        // tirar essas células levava o passeio para a porta de casa, fora do destino guardado, e a Helena ficava 110 min ali sozinha sem desistir (sandbox, semente 5)
+        bool street = rules.CompanyLeavingWakes && !world.FineTime;
         for (int i = 0; i < 8; i++)
         {
             int d = (start + i) % 8;
@@ -197,7 +208,9 @@ public sealed partial class BehaviorDecisionSystem
             int dy = d switch { 1 or 2 or 3 => 1, 5 or 6 or 7 => -1, _ => 0 };
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (!world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
-            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell) || OthersDwelling(world, npc, cell)) continue;
+            // #496 (custo): na rua, a célula de prédio sai antes do resto (a casa dos outros, OthersDwelling, é célula de prédio: não precisa da segunda pergunta)
+            if (street ? LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) : OthersDwelling(world, npc, cell)) continue;
+            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
             return cell;
         }
         return null;

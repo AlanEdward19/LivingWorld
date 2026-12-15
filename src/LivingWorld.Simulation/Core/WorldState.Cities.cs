@@ -40,6 +40,9 @@ public sealed partial class WorldState
     /// <summary>#353: muda a cada prédio que entra ou sai do mundo (a origem guardada de um prédio vale enquanto ele não muda). Volátil.</summary>
     internal long BuildingsStamp { get; private set; }
 
+    /// <summary>#496 (custo): a foto do índice de células de prédio (<see cref="LivingWorld.Simulation.Cities.BuildingGroundIndex"/>). Derivada, fora do estado canônico; trocada inteira (quem lê em paralelo não trava).</summary>
+    internal LivingWorld.Simulation.Cities.BuildingGroundIndex.Snapshot? GroundCover;
+
     /// <summary>AD-184: o canteiro de uma obra abandonada sai do mundo (o lote volta a ser livre).</summary>
     internal void RemoveBuilding(Building building)
     {

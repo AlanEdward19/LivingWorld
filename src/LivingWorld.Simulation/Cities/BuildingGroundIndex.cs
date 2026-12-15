@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Core;
@@ -9,64 +8,141 @@ namespace LivingWorld.Simulation.Cities;
 /// por vizinho, e cada prédio passava pela planta em cache). Guarda, por célula, os prédios posicionados cuja planta a cobre, na ordem da lista do mundo; quem
 /// pergunta confere cada candidato pela regra de sempre (posição, obra concluída, planta de agora), então a resposta é a da varredura. Refeito quando o conjunto
 /// de prédios muda (<see cref="WorldState.BuildingsStamp"/>) ou a planta de algum muda (<see cref="Building.LayoutVersion"/>: posição gravada, obra concluída,
-/// célula acrescentada pelo morador). Derivado, fora do hash.</summary>
+/// célula acrescentada pelo morador). Derivado, fora do hash.
+/// #496 (custo): a resposta de agora fica pronta por célula (o primeiro prédio da lista, posicionado e concluído até a hora da foto, que cobre a célula) numa foto que não muda
+/// depois de publicada: quem pergunta lê sem trava. A foto vale enquanto a lista, a marca dos prédios e a versão das plantas são as mesmas e a hora está entre a da foto e a
+/// da próxima obra a concluir; a versão das plantas é do processo inteiro (outro mundo a muda), então com só ela diferente a foto se confere prédio a prédio (posição,
+/// conclusão, versão da obra do morador: do que a planta depende) e segue valendo.</summary>
 internal static class BuildingGroundIndex
 {
-    /// <summary>O índice de um mundo. Refeito no lugar (os dicionários guardam a capacidade: refazer não aloca); lido e refeito sob a trava (o reagendamento corre em paralelo).</summary>
-    private sealed class Holder
+    /// <summary>A foto do índice de um mundo (<see cref="WorldState.GroundCover"/>). O dicionário não muda depois de publicado.</summary>
+    internal sealed class Snapshot
     {
-        public IReadOnlyList<Building>? List;
-        public long Stamp = -1, Layout = -1;
-        public int Count = -1;
-        /// <summary>O primeiro prédio (na ordem da lista) cuja planta cobre a célula.</summary>
-        public readonly Dictionary<CellCoord, Building> First = [];
-        /// <summary>Os seguintes, na ordem da lista, só nas células que mais de um prédio cobre.</summary>
-        public readonly Dictionary<CellCoord, List<Building>> More = [];
+        public required IReadOnlyList<Building> List;
+        public long Stamp, Layout;
+        /// <summary>A hora da foto e a primeira hora em que um prédio posicionado ainda por concluir passa a contar (<see cref="long.MaxValue"/>: nenhum).</summary>
+        public long FromHour, UntilHour;
+        public required Building[] Items;
+        public required CellCoord?[] Positions;
+        public required long[] Completed;
+        public required int[] Edits;
+        /// <summary>O primeiro prédio (na ordem da lista), posicionado e concluído até <see cref="FromHour"/>, cuja planta cobre a célula.</summary>
+        public required Dictionary<CellCoord, Building> First;
+        /// <summary>As células de <see cref="First"/> num mapa de bits sobre a caixa que as contém (a pergunta "há prédio aqui?" sem a tabela); nulo se a caixa é grande demais.</summary>
+        public ulong[]? Bits;
+        public int MinX, MinY, Width, Height;
+
+        public bool Covers(CellCoord cell)
+        {
+            if (Bits is not { } bits) return First.ContainsKey(cell);
+            int x = cell.X - MinX, y = cell.Y - MinY;
+            if ((uint)x >= (uint)Width || (uint)y >= (uint)Height) return false;
+            int at = y * Width + x;
+            return (bits[at >> 6] >> (at & 63) & 1UL) != 0;
+        }
     }
 
-    private static readonly ConditionalWeakTable<WorldState, Holder> Holders = new();
+    private const int MaxBitCells = 1 << 24;
 
     /// <summary>O primeiro prédio da lista do mundo, posicionado e concluído até agora, cuja planta de agora cobre <paramref name="cell"/> no térreo; nulo na rua.</summary>
     public static Building? Covering(WorldState world, CellCoord cell)
     {
         var buildings = world.Buildings;
         if (buildings.Count == 0) return null;
-        var holder = Holders.GetOrCreateValue(world);
-        lock (holder)
-        {
-            Refresh(world, holder, buildings);
-            if (!holder.First.TryGetValue(cell, out var first)) return null;
-            long now = world.CurrentDate.TotalHours;
-            if (Covers(first, cell, now)) return first;
-            if (!holder.More.TryGetValue(cell, out var more)) return null;
-            foreach (var building in more)
-                if (Covers(building, cell, now)) return building;
-            return null;
-        }
+        long now = world.CurrentDate.TotalHours;
+        var snapshot = world.GroundCover;
+        if (snapshot is null || !ReferenceEquals(snapshot.List, buildings) || snapshot.Stamp != world.BuildingsStamp || snapshot.Layout != Building.LayoutVersion
+            || now < snapshot.FromHour || now >= snapshot.UntilHour)
+            snapshot = Refresh(world, snapshot, buildings, now);
+        return snapshot.Covers(cell) ? snapshot.First.GetValueOrDefault(cell) : null;
     }
 
-    private static bool Covers(Building building, CellCoord cell, long now) =>
-        building.Position is { } origin && building.CompletedAtTick <= now
-        && BuildingLayoutCache.Of(building).CoversGround(new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
-
-    private static void Refresh(WorldState world, Holder holder, IReadOnlyList<Building> buildings)
+    /// <summary>Há prédio em <paramref name="cell"/> (<see cref="Covering"/> não é nulo), sem dizer qual.</summary>
+    public static bool Covered(WorldState world, CellCoord cell)
     {
-        long stamp = world.BuildingsStamp, layout = Building.LayoutVersion;
-        if (ReferenceEquals(holder.List, buildings) && holder.Stamp == stamp && holder.Layout == layout && holder.Count == buildings.Count) return;
-        holder.First.Clear();
-        holder.More.Clear();
-        for (int i = 0; i < buildings.Count; i++)
+        var buildings = world.Buildings;
+        if (buildings.Count == 0) return false;
+        long now = world.CurrentDate.TotalHours;
+        var snapshot = world.GroundCover;
+        if (snapshot is null || !ReferenceEquals(snapshot.List, buildings) || snapshot.Stamp != world.BuildingsStamp || snapshot.Layout != Building.LayoutVersion
+            || now < snapshot.FromHour || now >= snapshot.UntilHour)
+            snapshot = Refresh(world, snapshot, buildings, now);
+        return snapshot.Covers(cell);
+    }
+
+    private static Snapshot Refresh(WorldState world, Snapshot? old, IReadOnlyList<Building> buildings, long now)
+    {
+        long stamp = world.BuildingsStamp, layout = Building.LayoutVersion; // lidas antes de conferir ou montar: a mudança no meio refaz na próxima pergunta
+        if (old is not null && ReferenceEquals(old.List, buildings) && now >= old.FromHour && now < old.UntilHour && Unchanged(old, buildings))
+        {
+            (old.Stamp, old.Layout) = (stamp, layout);
+            return old;
+        }
+        int count = buildings.Count;
+        var items = new Building[count];
+        var positions = new CellCoord?[count];
+        var completed = new long[count];
+        var edits = new int[count];
+        var first = new Dictionary<CellCoord, Building>(old?.First.Count ?? 0);
+        long until = long.MaxValue;
+        for (int i = 0; i < count; i++)
         {
             var building = buildings[i];
-            if (building.Position is not { } origin) continue;
+            (items[i], positions[i], completed[i], edits[i]) = (building, building.Position, building.CompletedAtTick, building.Edit?.Version ?? -1);
+            if (positions[i] is not { } origin) continue;
+            if (completed[i] > now) { until = Math.Min(until, completed[i]); continue; }
             foreach (var cell in BuildingLayoutCache.Of(building).GroundCells)
+                first.TryAdd(new CellCoord(origin.X + cell.X, origin.Y + cell.Y), building);
+        }
+        var snapshot = new Snapshot
+        {
+            List = buildings,
+            Stamp = stamp,
+            Layout = layout,
+            FromHour = now,
+            UntilHour = until,
+            Items = items,
+            Positions = positions,
+            Completed = completed,
+            Edits = edits,
+            First = first,
+        };
+        if (first.Count > 0)
+        {
+            int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+            foreach (var cell in first.Keys)
             {
-                var at = new CellCoord(origin.X + cell.X, origin.Y + cell.Y);
-                if (holder.First.TryAdd(at, building)) continue;
-                if (!holder.More.TryGetValue(at, out var more)) holder.More[at] = more = new List<Building>(1);
-                more.Add(building);
+                minX = Math.Min(minX, cell.X); maxX = Math.Max(maxX, cell.X);
+                minY = Math.Min(minY, cell.Y); maxY = Math.Max(maxY, cell.Y);
+            }
+            long width = (long)maxX - minX + 1, height = (long)maxY - minY + 1;
+            if (width * height <= MaxBitCells)
+            {
+                var bits = new ulong[(width * height + 63) >> 6];
+                foreach (var cell in first.Keys)
+                {
+                    int at = (cell.Y - minY) * (int)width + (cell.X - minX);
+                    bits[at >> 6] |= 1UL << (at & 63);
+                }
+                (snapshot.Bits, snapshot.MinX, snapshot.MinY, snapshot.Width, snapshot.Height) = (bits, minX, minY, (int)width, (int)height);
             }
         }
-        (holder.List, holder.Stamp, holder.Layout, holder.Count) = (buildings, stamp, layout, buildings.Count);
+        else (snapshot.Bits, snapshot.Width, snapshot.Height) = ([], 0, 0);
+        world.GroundCover = snapshot;
+        return snapshot;
+    }
+
+    /// <summary>Os prédios da lista são os da foto, com a mesma posição, conclusão e versão da obra do morador (a planta é função disso e do que é fixo no prédio).</summary>
+    private static bool Unchanged(Snapshot old, IReadOnlyList<Building> buildings)
+    {
+        var items = old.Items;
+        if (items.Length != buildings.Count) return false;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var building = buildings[i];
+            if (!ReferenceEquals(building, items[i]) || building.Position != old.Positions[i] || building.CompletedAtTick != old.Completed[i]
+                || (building.Edit?.Version ?? -1) != old.Edits[i]) return false;
+        }
+        return true;
     }
 }
