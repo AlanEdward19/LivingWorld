@@ -63,7 +63,25 @@ public sealed record CareerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SkillName = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? AwayMood = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OnSite = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Calls = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Calls = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CareerWorkshop? Workshop = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OutsideCalls? OutsideCalls = null);
+
+/// <summary>#498: a oficina do cargo no local (<c>careers[].workshop</c>, exige <c>onSite</c>). As horas no posto fazem as peças que o empregador vende e que têm <c>craft</c> no catálogo de comprar
+/// (<c>Home.items[]</c>): cada peça leva as horas e o material do dado (o material sai do estoque do empregador ao começar). Primeiro as encomendas de fora (<see cref="Orders"/>), a mais antiga
+/// primeiro; sem elas, a prateleira: a peça com estoque abaixo de <c>Keep</c>. Sem material nem encomenda, a hora passa sem peça (o salário é o mesmo).</summary>
+public sealed record CareerWorkshop(int Keep, WorkshopOrders? Orders = null);
+
+/// <summary>#498: a freguesia de fora do mapa (outros bairros, a cidade): na hora <c>Hour</c> de cada dia em que o empregador abre, chegam encomendas pelo sorteio semeado do mundo (média
+/// <c>PerDay</c>), de uma peça de <c>Items</c> (id do objeto → peso). A oficina faz; pronta, a peça sai do mapa e a economia de fora (o tesouro da cidade, para onde vai o que o fornecedor recebe)
+/// paga o preço do catálogo ao caixa do empregador. Com <c>Backlog</c> encomendas abertas, a próxima não entra (o freguês procura outro); sem caixa na economia de fora, também não.</summary>
+public sealed record WorkshopOrders(double PerDay, int Hour, int Backlog, IReadOnlyDictionary<string, double> Items);
+
+/// <summary>#491: os chamados de fora do mapa do ofício que atende chamados (<c>careers[].outsideCalls</c>, exige <c>calls</c>): no turno, no posto e sem chamado do bairro, a cada hora o sorteio
+/// semeado (média <c>PerDay</c> por turno) traz um chamado de outro bairro. O corpo sai do mapa por <c>MinHours</c>–<c>MaxHours</c> (ida, conserto e volta; o tempo conta como posto), leva uma peça
+/// (<c>PartResource</c>) do estoque do empregador, que a economia de fora paga ao caixa dele (<c>PartCoins</c>), e na volta recebe a mão de obra (<c>LaborPerHour</c> × horas) da economia de fora.
+/// Sem a peça no estoque ou sem tempo antes do fim do turno, não sai.</summary>
+public sealed record OutsideCalls(double PerDay, double MinHours, double MaxHours, double LaborPerHour, int PartResource, long PartCoins);
 
 /// <summary>Um nível da carreira: cargo, salário por hora trabalhada, o horário (<c>StartHour</c> e <c>Hours</c>), os dias da semana, a habilidade mínima para entrar nele,
 /// o desempenho que promove (<c>PromoteAt</c> por <c>PromoteAfter</c> turnos seguidos) ou rebaixa (<c>DemoteBelow</c> por <c>DemoteAfter</c>) e o que o turno dá ao corpo

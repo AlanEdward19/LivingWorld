@@ -26,7 +26,7 @@ public static class CareerWork
     public static CareerCatalog? CatalogOf(WorldState world) => world.ObjectCatalog?.Careers;
 
     public static bool IsAway(WorldState world, Npc npc) =>
-        world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }) // no turno ou na viagem da candidatura
+        world.Careers is { } ledger && (ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } or { CallBackMs: > 0 } || ledger.Searches.Count > 0 && ledger.SearchOf(npc.Id.Value) is { Out: true }) // no turno ou na viagem da candidatura
         || world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null // #321: na loja ou no médico
         || npc.Wardrobe is { Trip.Out: true } // #316: na loja de roupa
         || LivingWorld.Simulation.Objects.Groceries.IsAway(world, npc) // #298: no mercado
@@ -38,6 +38,7 @@ public static class CareerWork
     public static (string Kind, long BackMs, string? Place)? ErrandOf(WorldState world, Npc npc)
     {
         if (npc.Household is { } h && world.Food is { Out: > 0 } food && food.TripOf(h.Value, npc.Id.Value) is { } trip) return ("market", trip.BackMs, null);
+        if (world.Careers?.JobOf(npc.Id.Value) is { CallBackMs: > 0 } call) return ("call", call.CallBackMs, null); // #491: num chamado fora do bairro
         if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is { } errand)
             return (errand.Kind, errand.BackMs, errand.Kind == LivingWorld.Simulation.Objects.Illness.ErrandDoctor ? LivingWorld.Simulation.Objects.Illness.DoctorOf(world)?.Name : null);
         if (npc.Wardrobe is { Trip: { Out: true } clothes }) return ("clothes", clothes.BackMs, null);
@@ -240,7 +241,7 @@ public static class CareerWork
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    private static void Notify(WorldState world, CareerLedger ledger, CareerCatalog catalog, long ms, Npc npc, string kind, string text, long amount, string? verb) =>
+    internal static void Notify(WorldState world, CareerLedger ledger, CareerCatalog catalog, long ms, Npc npc, string kind, string text, long amount, string? verb) =>
         ledger.Notify(ms, npc.Id.Value, npc.Household?.Value ?? 0, kind, text, amount, verb, catalog.Rules.NoticeKeep);
 
     // ---- o turno ----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -387,8 +388,9 @@ public static class CareerWork
     {
         if (job.ArriveMs > 0)
         {
-            AccrueOnSite(world, catalog, npc, job, level, Math.Min(nowMs, job.WorkEndMs), nowMs);
+            AccrueOnSite(world, ctx, catalog, npc, job, def, level, Math.Min(nowMs, job.WorkEndMs), nowMs);
             if (nowMs >= job.WorkEndMs) SettleOnSite(world, ctx, npc, job, def, level, catalog, nowMs);
+            else OutsideCall.Hourly(world, ctx, npc, job, def, level, catalog, nowMs); // #491: no posto e sem chamado do bairro, o chamado de fora pode vir
             return;
         }
 
@@ -438,7 +440,7 @@ public static class CareerWork
             job.AwayAppliedMs = 0;
             job.WorkedMs = 0;
             job.OnPost = true;
-            AccrueOnSite(world, catalog, npc, job, level, nowMs, nowMs);
+            AccrueOnSite(world, ctx, catalog, npc, job, def, level, nowMs, nowMs);
             world.CareersChanged();
             return;
         }
@@ -447,7 +449,7 @@ public static class CareerWork
     }
 
     /// <summary>#285: conta o trecho desde a última passada até <paramref name="upToMs"/> se o corpo estava no posto no começo dele (os efeitos e as pausas do nível vêm junto); fora do posto o trecho não conta.</summary>
-    private static void AccrueOnSite(WorldState world, CareerCatalog catalog, Npc npc, CareerJob job, CareerLevel level, long upToMs, long nowMs)
+    private static void AccrueOnSite(WorldState world, TickContext ctx, CareerCatalog catalog, Npc npc, CareerJob job, CareerDef def, CareerLevel level, long upToMs, long nowMs)
     {
         long from = Math.Max(job.AwayAppliedMs, job.ArriveMs);
         if (upToMs > from)
@@ -456,6 +458,7 @@ public static class CareerWork
             {
                 job.WorkedMs += upToMs - from;
                 ApplyAway(world, npc, job, level, upToMs, nowMs);
+                if (def.Workshop is { } workshop) Workshop.Work(world, ctx, job, workshop, upToMs - from, nowMs); // #498: a hora no posto faz a peça da bancada
             }
             else job.AwayAppliedMs = upToMs;
         }
@@ -1426,6 +1429,18 @@ public static class CareerWork
     }
 
     /// <summary>#298 (#328): a aposentadoria cai no dia dela para quem tem a idade, do tesouro da cidade da casa (a moeda só muda de mão; sem tesouro, o que houver). Aviso <c>pension</c>.</summary>
+    /// <summary>#498/#491: o que a economia de fora (o tesouro da cidade) pode pagar à freguesia de fora do mapa: o caixa menos a próxima aposentadoria de quem tem a idade na cidade (a moeda
+    /// dos aposentados não vira encomenda de móvel nem chamado de fora). Sem aposentadoria no dado, o caixa inteiro.</summary>
+    internal static long OutsideFunds(WorldState world, LivingWorld.Domain.Cities.City city)
+    {
+        long treasury = city.Treasury.Amount;
+        if (treasury <= 0 || CatalogOf(world)?.Pension is not { } p) return Math.Max(0, treasury);
+        long reserve = 0;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.AgeYears(world.CurrentDate) >= p.MinAgeYears && npc.Household is { } hid && world.FindHousehold(hid) is { } household && household.City == city.Id) reserve += p.Amount;
+        return Math.Max(0, treasury - reserve);
+    }
+
     private static void PayPensions(WorldState world, TickContext ctx, CareerCatalog catalog, long day, long nowMs)
     {
         if (catalog.Pension is not { } p || day < p.FirstDay || (day - p.FirstDay) % p.EveryDays != 0) return;

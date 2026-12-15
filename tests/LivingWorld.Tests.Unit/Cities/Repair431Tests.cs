@@ -110,6 +110,7 @@ public class Repair431Tests(ITestOutputHelper output)
         var home = HomeOf(world, paulo);
         var b = Break(world, paulo, "shower");
         long broke = world.CurrentDate.TotalMilliseconds;
+        long away = Math.Max(0, job.CallBackMs - broke); // #491: se está num chamado fora do bairro, a casa espera a volta dele
         long? started = null, fixedAt = null, backAt = null;
         Live(run, 1, w =>
         {
@@ -120,7 +121,7 @@ public class Repair431Tests(ITestOutputHelper output)
         });
 
         Assert.NotNull(started);
-        Assert.True(started!.Value - broke < 2 * Hour, $"começou {(started.Value - broke) / (double)Hour:F1} h depois de quebrar, no turno");
+        Assert.True(started!.Value - broke < 2 * Hour + away, $"começou {(started.Value - broke) / (double)Hour:F1} h depois de quebrar, no turno (fora do bairro mais {away / (double)Hour:F1} h)");
         Assert.True(fixedAt is { } f && f % DayMs < 19 * Hour, "consertado antes do fim do turno");
         Assert.NotNull(backAt); // e voltou ao posto
     }
@@ -166,7 +167,7 @@ public class Repair431Tests(ITestOutputHelper output)
         BrokenStorage? open = null;
         long since = 0, prev = paulo?.Wallet.Amount ?? 0, labor = 0, other = 0;
         int k = 0, minHunger = 100;
-        bool proSeen = false, wasRepairing = false;
+        bool proSeen = false, wasRepairing = false, wasOut = false;
         Live(run, days, world =>
         {
             long now = world.CurrentDate.TotalMilliseconds;
@@ -176,7 +177,7 @@ public class Repair431Tests(ITestOutputHelper output)
                 long delta = paulo.Wallet.Amount - prev;
                 prev = paulo.Wallet.Amount;
                 minHunger = Math.Min(minHunger, paulo.IsAlive ? paulo.HungerAt(world.CurrentDate.TotalHours) : 0);
-                if (delta > 0 && wasRepairing) labor += delta; // o conserto acabado paga a mão de obra (nesta casa ou num chamado de outra)
+                if (delta > 0 && (wasRepairing || wasOut)) labor += delta; // o conserto acabado paga a mão de obra (nesta casa, num chamado de outra ou, #491, num chamado fora do bairro)
                 else if (delta > 0)
                 {
                     other += delta;
@@ -184,6 +185,7 @@ public class Repair431Tests(ITestOutputHelper output)
                 }
 
                 wasRepairing = paulo.BodyTask is { Use: "repair" };
+                wasOut = LivingWorld.Simulation.Careers.OutsideCall.Out(world, paulo);
             }
 
             if (open is not null)
@@ -220,7 +222,7 @@ public class Repair431Tests(ITestOutputHelper output)
             Assert.All(with.Waits, x => Assert.True(x.ByPro, "cada pia quebrada foi consertada pelo ofício, dentro da casa"));
             Assert.True(with.Waits.Average(x => x.WaitH) < deadline, $"a espera média pelo ofício fica abaixo do prazo do dado ({deadline} h)");
             Assert.True(with.Labor > 0);
-            Assert.Equal(0, with.Other); // a renda dele é só o serviço
+            Assert.Equal(0, with.Other); // a renda dele é só o serviço (o do bairro e, #491, o chamado de fora)
             Assert.True(with.Alive && with.MinHunger > 20, "ele come e vive da renda da casa e do serviço");
             Assert.All(control.Waits, x => Assert.False(x.ByPro)); // sem o ofício: o caminho de antes
         }

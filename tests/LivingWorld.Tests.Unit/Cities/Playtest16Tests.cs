@@ -397,7 +397,7 @@ public class Playtest16Tests
         var saving = run.World.Careers!.SavingOf(run.Marina.Household!.Value.Value);
         Assert.NotNull(saving);
         Assert.Equal("bed", saving!.Goal);
-        Assert.Equal(140, saving.Price);
+        Assert.Equal(205, saving.Price); // #498: a cama de luxo custa as 16 h do marceneiro e a madeira, com a margem da loja
         Assert.True(Noted(run, "guardar"), "o diário diz que passou a guardar");
         SetWallet(run.Marina, 2000);
         Measure(run, 2);

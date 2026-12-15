@@ -113,7 +113,7 @@ public class Repair430Tests
     [Fact]
     public void Without_the_part_in_stock_the_repair_waits_with_the_resident_and_goes_when_the_supplier_restocks()
     {
-        var run = Home(fail: 0);
+        var run = Home(fail: 0, edit: Carpentry498Tests.CareerEdit("reparos", c => c.Remove("outsideCalls"))); // #491: sem o chamado de fora, que levaria a única peça reposta antes dela
         Fed(run);
         var world = run.World;
         run.Marina.GainSkill(Repairs, 90, 100);

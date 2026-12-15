@@ -65,6 +65,9 @@ public class LightSwitch322Tests
 
         bool lit = false;
         for (int i = 0; i < pieces; i++) lit |= world.LightIsOn(home.Id.Value, i);
+        // #498: o fim do trecho de TV que cai na hora da janta (semente 280, dia 2 às 19:00, no mundo com a marcenaria de #498) a leva à mesa, noutro cômodo: o gesto medido aqui (a luz da TV e
+        // voltar a sentar) não acontece nesse passo; a pré-condição é a de voltar à sala (a regra sem semente está em Constructed_control_dark_room_nobody_else_awake_she_goes_back_only_with_the_data)
+        if (run.Marina.BodyTask is { Use: { } next } && next != "watch") return null;
         return (run.Marina.BodyTask is not null, lit);
     }
 
