@@ -57,6 +57,9 @@ achado vazio há menos de `emptyHourSpan` horas pesa 0 (o sorteio vale o bloco, 
 necessidade que a casa atende agora chama para casa (`HomeLife.HomeCannotServe`: os usos que a sobem cortados pela conta ou quebrados).
 **Passatempo ao largo (#297, AD-326)**: quem escolhe a praça em casa (`DayPlan.pastimes`, `outing.place: square`) vai pela mesma folga e
 desistência; o destino é o largo até o fim da estada sorteada ([pastimes-and-outings](pastimes-and-outings.md)).
+**A volta para casa não isola quem mora só (#489, AD-358).** Medida por pessoa (`LonelinessTally`, linhas `solidao` do `demography-report` e do
+`MenuWorldsYearsReport` com `LW_MENU_LONELY=1`; pareie com `scripts/paired-loneliness.py`): as regras da desistência (#441, #488) baixam a solidão
+de quem mora só, e mandá-lo pelo costume a outro lugar em vez de para casa não mudou nada; o que sobe a dele é ir pelo costume, não pela verdade.
 
 ## Dentro de casa (item 4)
 `BuildingOccupancySystem.Place` recebe a posição do morador entre os da casa (`SleeperRank`, por id): o r-ésimo fica com a r-ésima
