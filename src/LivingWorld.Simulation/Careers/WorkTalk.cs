@@ -17,9 +17,9 @@ public static class WorkTalk
 
     private static WorkTalkRules? RulesOf(WorldState world) => world.ObjectCatalog?.Social?.Rules.Work;
 
-    /// <summary>O cargo no local de <paramref name="npc"/> com o corpo no posto agora, no empregador <paramref name="employer"/>; nulo fora disso.</summary>
+    /// <summary>O cargo no local de <paramref name="npc"/> com o corpo no posto agora, no empregador <paramref name="employer"/>; nulo fora disso (#491: também no chamado de fora do mapa).</summary>
     private static CareerJob? OnPost(WorldState world, Npc npc, long employer, long atMs) =>
-        CareerWork.OnSiteOf(world, npc) is { Job: { ArriveMs: > 0, OnPost: true } job } && job.Employer == employer && job.ArriveMs <= atMs && atMs < job.WorkEndMs ? job : null;
+        CareerWork.OnSiteOf(world, npc) is { Job: { ArriveMs: > 0, OnPost: true, CallBackMs: 0 } job } && job.Employer == employer && job.ArriveMs <= atMs && atMs < job.WorkEndMs ? job : null;
 
     /// <summary>O freguês <paramref name="customer"/> chegou ao balcão de <paramref name="store"/>: conversa com quem atende ali, no posto (o corpo no lugar do posto, no horário: <see cref="CareerJob.OnPost"/>).</summary>
     public static void AtCounter(WorldState world, Npc customer, Workplace store, long nowMs)

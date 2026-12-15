@@ -501,7 +501,7 @@ public class HomeBuyTests
         Assert.Equal(body.Wallet.Amount, view.Wallet);
         Assert.NotNull(view.Shop);
         var sofa = view.Items.Single(i => i.Object == "sofa");
-        Assert.True(sofa.Stock >= 1 && sofa.Price == 30 && sofa.Beauty == 3);
+        Assert.True(sofa.Stock >= 1 && sofa.Price == 100 && sofa.Beauty == 3); // #498: o preço da peça feita na loja cobre as horas do marceneiro e a madeira
         Assert.Contains(sofa.Effects, e => e.Need == "fun" && e.PerHour > 0 && e.NeedName == "Diversão"); // o nome da necessidade vem do catálogo do cenário
         var armchair = view.Items.Single(i => i.Object == "armchair"); // esgotada: sob encomenda, mais cara
         Assert.Equal(0, armchair.Stock);

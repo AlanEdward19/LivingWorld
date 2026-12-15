@@ -41,7 +41,7 @@
     "categories": [{ "id": "service", "name": "Serviço" }],
     "items": [
       { "object": "washer", "category": "service", "price": 90, "beauty": 0, "resource": 48, "rooms": ["cozinha", "banheiro"] },
-      { "object": "wardrobe", "category": "bed", "price": 45, "beauty": 1, "resource": 49, "rooms": ["quarto"], "craft": { "hours": 10, "materials": { "40": 4 } } }
+      { "object": "wardrobe", "category": "bed", "price": 125, "beauty": 1, "resource": 49, "rooms": ["quarto"], "craft": { "hours": 10, "materials": { "40": 4 } } }
     ],
     "haul": { "heft": { "washer": { "kg": 65, "liters": 360 }, "wardrobe": { "kg": 60, "liters": 900 } } }
   },

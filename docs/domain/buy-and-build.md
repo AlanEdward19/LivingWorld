@@ -13,8 +13,8 @@ móvel, preço, beleza, categoria, tinta e custo da obra vêm de `scenarios/cata
 - Referência quebrada recusa o cenário com o caminho do campo (`Home.items[0].object`); sem o bloco, o mundo não tem modo comprar e o hash não muda.
 
 ## Origem realista e moeda conservada
-- A **loja de móveis** é um local do cenário (`Workplaces[]` do tipo `Home.build.contractor`) com estoque (um recurso por móvel), caixa e quem a abastece: o marceneiro (profissão 3)
-  trabalha pela receita do local (`Recipes["2"]`: madeira vira móvel). Comprar tira 1 do estoque da loja (fica **reservado em nome da casa**, ver abaixo) e leva a moeda da carteira ao caixa; **sem estoque**, o motor encomenda
+- A **loja de móveis** é um local do cenário (`Workplaces[]` do tipo `Home.build.contractor`) com estoque (um recurso por móvel), caixa e quem a abastece: no sandbox, a peça de `craft`
+  sai da bancada do marceneiro (as horas dele e a madeira, #498, [outside-trade](outside-trade.md)) e o resto do fornecedor de fora (`Shopping.supply`). Comprar tira 1 do estoque da loja (fica **reservado em nome da casa**, ver abaixo) e leva a moeda da carteira ao caixa; **sem estoque**, o motor encomenda
   se a loja tem o material (sai do estoque dela), cobra o acréscimo e a loja o faz no prazo (`Parcel.ReadyAtMs`); sem material, "esgotado".
 - Vender devolve `resalePercent` do preço **do caixa da loja** (sem caixa, recusa) e o móvel volta ao estoque; descartar não devolve nada. Nada nasce por regra.
 - A obra (parede, porta, ampliar, pintura) é paga ao mesmo caixa (o marceneiro faz). Falta de dinheiro recusa com o motivo.

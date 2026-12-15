@@ -80,6 +80,6 @@ uma pessoa que está na casa. Ou o morador que sabe, ou o ofício que a casa cha
 - Sandbox de 60 dias, 8 sementes, contra o mesmo mundo sem ele: 9 quebras nos dois; prazo do dado 6 → 1 (a do dia 54, ele já
   demitido); ofício 0 → 3 (13 a 19 h); morador 3 → 5 (o Paulo na casa dele, 3 a 15 h); quebrado por quebra 13,3 → 14,4 h.
   Ele come e dorme (fome mínima 36–46), vivo nas 8; a casa do pai termina com 279–648 moedas (sem ele, 856–991).
-- Pendências: o emprego dele cai no dia ~49 em 7 de 8 sementes, na fuga de quem está perto do Seu Tomás caído (#487, #423);
-  5 casas não dão serviço que pague a vida dele (0 a 9 moedas em 60 dias, #491).
+- Pendências da época: o emprego caía no dia ~49 (#487, resolvida em AD-353); 5 casas não davam serviço que pagasse a vida
+  dele (0 a 9 moedas em 60 dias): #491, resolvida pelos chamados de fora do mapa ([outside-trade](outside-trade.md), AD-357).
 - Teste: `Repair431Tests`; os testes de agenda que medem outro morador usam o elenco medido (`SandboxFixtures.WithoutTradesman`).
