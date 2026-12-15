@@ -496,7 +496,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (departing && IsOutingPurpose(world, travelPurpose)) PinCompanyTarget(world, npc, now); // AD-186: o destino vale a ida toda
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir
             if (departing && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null) // #488: quem esperava gente ali com ela como a única companhia fica só a partir de agora
-                LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, TravelDestinationOf(world, npc, marketIndex), nowMs, marketIndex);
+                LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, null, nowMs, marketIndex); // o destino só se pede se houver quem fica (custo)
             world.WakeCounters.RecordWake(withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
             var leg = fine ? TravelLegNow(world, npc, marketIndex) : null;
             // #361: quem sai de casa a pé se veste na porta (no frio, o agasalho); #375: o caminho até a cama noutra célula da casa não é sair (antes a porta vestia a roupa da rua em quem ia deitar)

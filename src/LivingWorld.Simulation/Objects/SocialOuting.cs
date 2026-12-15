@@ -86,11 +86,16 @@ public static class SocialOuting
             }
         }
 
-        bool someone = false;
+        bool someone = false, onShiftOnly = false;
         if (atPlace)
         {
             // #488: quem está de saída (a caminho de outro lugar) não é companhia para esperar: de hora em hora o colega que sai do posto segue nele na hora da ida, e no passo fino quem só passa
-            someone = world.StreetRules.CompanyLeavingWakes ? SocialInteractions.AnyoneStayingInReach(world, npc) : SocialInteractions.AnyoneInReach(world, npc);
+            if (world.StreetRules.CompanyLeavingWakes)
+            {
+                SocialInteractions.StayingCompany(world, npc, out bool offShift, out onShiftOnly);
+                someone = offShift || onShiftOnly;
+            }
+            else someone = SocialInteractions.AnyoneInReach(world, npc);
             var seen = Find(world.Careers?.OutingsSeen, npc.Id.Value, here);
             if (someone)
             {
@@ -110,7 +115,7 @@ public static class SocialOuting
         if (changed && world.Careers?.OutingsSeen is null) world.TrimCareers(); // #398: o livro só de lembranças (a vila de código) que esvaziou volta a nulo, como o snapshot o restaura
         // #441: o olhar de novo na hora seguinte (#353) é de quem espera gente no lugar de ver gente; quem achou companhia no fim do passeio fica com ela até o despertar seguinte.
         // #488: quem sai acorda quem fica (Left), então o olhar de hora em hora sobra só para a companhia que está no turno: ela some para dentro do posto ou sai na troca sem ser a partida de uma ida
-        return someone && !wentOut && !(world.StreetRules.CompanyLeavingWakes && SocialInteractions.AnyoneOffShiftInReach(world, npc));
+        return someone && !wentOut && (!world.StreetRules.CompanyLeavingWakes || onShiftOnly);
     }
 
     /// <summary>A pessoa está em <paramref name="here"/> esperando gente: acordada, fora do turno e de casa, num lugar de ver gente ou (#441) no fim do passeio que a trouxe
@@ -131,19 +136,24 @@ public static class SocialOuting
     /// <summary>#488 (AD-354): <paramref name="leaver"/> sai de onde está para <paramref name="to"/>. Quem esperava gente ali (<see cref="WaitingAt"/>, parado) e o tinha como a única companhia ao
     /// alcance passa a esperar sozinho a partir de agora, e o despertar dele vem na hora da desistência (<see cref="GiveUpDueMs"/>), não no seguinte de antes: a partida acorda quem fica, um evento,
     /// sem olhar de hora em hora (o olhar de novo de #353, que no fim do passeio subia a catraca de despertares sem efeito, AD-350). Mesma regra para jogador e NPC. Escreve; chame na saída,
-    /// antes de a pessoa mudar de célula.</summary>
+    /// antes de a pessoa mudar de célula. <paramref name="to"/> nulo: o destino da ida da decisão, pedido só se alguém esperava ali.</summary>
     internal static void Left(WorldState world, Npc leaver, CellCoord? to, long nowMs, MarketIndex marketIndex)
     {
-        if (!world.StreetRules.CompanyLeavingWakes || RulesOf(world) is not { } rules || to is not { } dest || dest == leaver.CurrentLocation) return;
+        if (!world.StreetRules.CompanyLeavingWakes || RulesOf(world) is not { } rules || to == leaver.CurrentLocation) return;
         var around = leftBehind ??= [];
         SocialInteractions.InReachOf(world, leaver, leaver.Interior is null ? leaver.CurrentLocation : LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, leaver), around);
         long due = nowMs + rules.AloneGiveUpMin * 60_000L;
+        bool resolved = to is not null;
         for (int i = 0; i < around.Count; i++)
         {
             var stays = around[i];
             var here = stays.CurrentLocation;
-            if (stays.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel || Math.Max(Math.Abs(dest.X - here.X), Math.Abs(dest.Y - here.Y)) <= 3 // vai para perto: segue ao alcance
-                || !WaitingAt(world, stays, here, marketIndex, out _) || SocialInteractions.AnyoneStayingInReachBut(world, stays, leaver)) continue;
+            if (stays.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel || !WaitingAt(world, stays, here, marketIndex, out _)) continue;
+            // sem destino dado (a saída da decisão), ele se pede só agora: quase sempre ninguém espera ali, e o destino custa o caminho
+            if (!resolved) { to = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelDestinationOf(world, leaver, marketIndex); resolved = true; }
+            if (to is not { } dest || dest == leaver.CurrentLocation) break;
+            if (Math.Max(Math.Abs(dest.X - here.X), Math.Abs(dest.Y - here.Y)) <= 3 // vai para perto: segue ao alcance
+                || SocialInteractions.AnyoneStayingInReachBut(world, stays, leaver)) continue;
             var seen = Find(world.Careers?.OutingsSeen, stays.Id.Value, here);
             if (seen is null) Insert(world.CareersLedger(), new OutingSeen { Npc = stays.Id.Value, X = here.X, Y = here.Y, AloneSinceMs = nowMs });
             else if (seen.AloneSinceMs == 0) seen.AloneSinceMs = nowMs;

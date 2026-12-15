@@ -66,7 +66,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>AD-176: para onde a viagem em curso vai (a projeção desenha a rota até lá).</summary>
     internal static CellCoord? TravelDestinationFor(WorldState world, Npc npc, MarketIndex marketIndex) => TravelDestinationOf(world, npc, marketIndex);
 
-    private static CellCoord? TravelDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
+    internal static CellCoord? TravelDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
         // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro
         LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != npc.CurrentLocation
             ? water

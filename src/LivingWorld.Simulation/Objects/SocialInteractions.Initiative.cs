@@ -33,26 +33,37 @@ public static partial class SocialInteractions
     /// <remarks>#398: na vila de código todo despertar num lugar de ver gente pergunta isto; para no primeiro ao alcance, sem montar nem ordenar a lista.</remarks>
     internal static bool AnyoneInReach(WorldState world, Npc npc) => Scan(world, npc, null, null);
 
-    /// <summary>#488: há alguém ao alcance que fica (não está de saída, a caminho de outro lugar): a companhia de quem espera gente.</summary>
-    internal static bool AnyoneStayingInReach(WorldState world, Npc npc) => Scan(world, npc, null, null, staying: true);
+    /// <summary>#488: a companhia de quem espera gente, numa varredura só: <paramref name="offShift"/>, há alguém ao alcance que fica e não está no turno; <paramref name="onShiftOnly"/>,
+    /// não há, mas há quem fica no turno (quem trabalha some para dentro do posto ou sai na troca do turno, sem ser a partida de uma ida).</summary>
+    /// <remarks>Quase sempre a primeira pessoa achada decide (para no primeiro ao alcance); só quando ela está no turno a varredura segue atrás de alguém fora dele.</remarks>
+    internal static void StayingCompany(WorldState world, Npc npc, out bool offShift, out bool onShiftOnly)
+    {
+        firstHit = null;
+        if (!Scan(world, npc, null, null, staying: true)) { offShift = onShiftOnly = false; return; }
+        if (firstHit?.CurrentAction != ActionType.Work) { offShift = true; onShiftOnly = false; firstHit = null; return; }
+        firstHit = null;
+        offShift = Scan(world, npc, null, null, staying: true, offShift: true);
+        onShiftOnly = !offShift;
+    }
 
-    /// <summary>#488: há alguém ao alcance que fica e não está no turno (quem trabalha some para dentro do posto ou sai na troca do turno).</summary>
-    internal static bool AnyoneOffShiftInReach(WorldState world, Npc npc) => Scan(world, npc, null, null, staying: true, offShift: true);
+    /// <summary>A primeira pessoa ao alcance da varredura que para no primeiro (lida logo depois, na mesma thread).</summary>
+    [ThreadStatic] private static Npc? firstHit;
 
     /// <summary>#488: há alguém ao alcance que fica, além de <paramref name="except"/> (quem está saindo dali).</summary>
     internal static bool AnyoneStayingInReachBut(WorldState world, Npc npc, Npc except) => Scan(world, npc, except, null, staying: true);
 
     /// <summary>#488: quem está ao alcance de <paramref name="npc"/> (a janela de <see cref="AnyoneInReach"/>), em <paramref name="into"/> (limpa antes), por id.</summary>
-    /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai).</remarks>
+    /// <remarks>De hora em hora, só quem está fora de prédio: quem espera gente (à toa, conversando) não tem cômodo nesse passo (o prédio é só de quem dorme e trabalha, #354), e a
+    /// varredura dos que estão dentro dos prédios a cada saída custava um terço do NPC-tick. <paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai).</remarks>
     internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into)
     {
         into.Clear();
-        Scan(world, npc, null, into, at);
-        into.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        Scan(world, npc, null, into, at, outdoorsOnly: true);
+        if (into.Count > 1) into.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
 
     /// <summary>A varredura do alcance: sem <paramref name="into"/>, para no primeiro (fora <paramref name="except"/>); com ela, junta todos.</summary>
-    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, LivingWorld.Domain.Geography.CellCoord? from = null, bool staying = false, bool offShift = false)
+    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, LivingWorld.Domain.Geography.CellCoord? from = null, bool staying = false, bool offShift = false, bool outdoorsOnly = false)
     {
         var at = from ?? PlayerGround.PoseOf(world, npc);
         bool insideKnown = false;
@@ -60,8 +71,10 @@ public static partial class SocialInteractions
         var index = world.AliveNpcIndex;
         bool Hit(Npc o, ref bool known, ref long? within)
         {
-            if (o == except || staying && (o.CurrentAction == ActionType.Travel || offShift && o.CurrentAction == ActionType.Work) || !InReach(world, npc, at, o, ref known, ref within)) return false;
-            if (into is null) return true;
+            if (o == except || staying && (o.CurrentAction == ActionType.Travel || offShift && o.CurrentAction == ActionType.Work)
+                || into is not null && o.CurrentAction is ActionType.Sleep or ActionType.Work or ActionType.Travel // quem fica esperando gente está acordado, fora do turno e parado
+                || !InReach(world, npc, at, o, ref known, ref within)) return false;
+            if (into is null) { firstHit = o; return true; }
             into.Add(o);
             return false;
         }
@@ -81,6 +94,7 @@ public static partial class SocialInteractions
                 for (int i = 0; i < bucket.Count; i++)
                     if (bucket[i].Interior is null && Hit(bucket[i], ref insideKnown, ref inside)) return true;
             }
+        if (outdoorsOnly) return into is { Count: > 0 };
         var groups = index.InteriorGroups();
         long stamp = world.BuildingsStamp;
         for (int g = 0; g < groups.Count; g++)
