@@ -483,6 +483,7 @@ public static class CareerWork
         Pay(world, ctx, npc, job, gross, nowMs);
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.Title}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
+        LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
         world.CareersChanged();
     }
 
@@ -630,6 +631,7 @@ public static class CareerWork
         long net = Pay(world, ctx, npc, job, gross, nowMs);
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"Voltou do trabalho. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
+        LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
         world.CareersChanged();
     }
 
@@ -738,9 +740,12 @@ public static class CareerWork
         long pay = Math.Min(gross, employer.Treasury.Amount);
         if (pay < gross)
         {
+            job.Unpaid++; // #423: a sequência de turnos pagos a menos (o turno pago inteiro zera)
+            int left = catalog.Rules.UnpaidShiftsToLeave - job.Unpaid;
             ctx.LogEvent(WorldEventKind.WageUnpaid, $"{npc.Id.Value}|{employer.Id.Value}|{gross - pay}", sourceSystem: SourceSystem);
-            Notify(world, ledger, catalog, nowMs, npc, "wage-short", $"O empregador pagou só {pay} de {gross}: caixa curto.", pay, null);
+            Notify(world, ledger, catalog, nowMs, npc, "wage-short", $"O empregador pagou só {pay} de {gross}: caixa curto." + (left > 0 ? $" Sem caixa por mais {left} turno(s), ele dispensa." : ""), pay, null);
         }
+        else job.Unpaid = 0;
 
         if (pay <= 0 || !employer.TryDebitTreasury(new Money(pay)).IsSuccess) return 0;
         long tax = world.EconomyRules.WageTaxRate > 0 && world.FindCity(employer.City) is { } city ? (long)Math.Floor(pay * world.EconomyRules.WageTaxRate) : 0;
@@ -785,7 +790,16 @@ public static class CareerWork
         }
     }
 
-    private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs)
+    /// <summary>#423: o empregador sem caixa que já pagou a menos <c>unpaidShiftsToLeave</c> turnos seguidos dispensa quem trabalha (o caixa curto não vira trabalho sem salário por semanas); a pessoa
+    /// fica sem emprego e procura outro pelo caminho de sempre (o jornal, a procura ociosa). A vaga só volta a abrir com o caixa que paga três turnos (<see cref="Vacancies"/>).</summary>
+    private static void LayOffIfUnpaid(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, long nowMs)
+    {
+        int limit = catalog.Rules.UnpaidShiftsToLeave;
+        if (limit <= 0 || job.Unpaid < limit || ledger.JobOf(npc.Id.Value) != job) return;
+        Fire(world, ctx, ledger, catalog, npc, job, $"Dispensado: o empregador não tem caixa para o salário ({job.Unpaid} turnos pagos a menos).", nowMs, "laid-off");
+    }
+
+    private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs, string kind = "fired")
     {
         ledger.RemoveJob(npc.Id.Value);
         if (catalog.Find(job.Career) is { OnSite: true } && npc.Employer is { } employer && employer.Value == job.Employer) // #285: demitido do posto no local, sai da equipe do prédio
@@ -795,7 +809,7 @@ public static class CareerWork
             if (npc.ControlledAction == ActionType.Work) npc.SetControlledAction(ActionType.Idle);
         }
 
-        Notify(world, ledger, catalog, nowMs, npc, "fired", text, 0, null);
+        Notify(world, ledger, catalog, nowMs, npc, kind, text, 0, null);
         ctx.LogEvent(WorldEventKind.Fired, $"{npc.Id.Value}|{job.Employer}", sourceSystem: SourceSystem);
     }
 

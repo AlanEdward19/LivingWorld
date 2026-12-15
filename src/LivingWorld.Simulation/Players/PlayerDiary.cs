@@ -18,7 +18,7 @@ public static class PlayerDiary
     public const int Max = 60;
 
     /// <summary>Os avisos do livro de carreira que entram no diário (o resto é recado do momento: vaga lida, entrevista marcada, turno chegando).</summary>
-    private static readonly IReadOnlySet<string> DiaryCareerKinds = new HashSet<string> { "hired", "fired", "rejected", "paid", "returned", "absent", "promoted", "demoted", "bill-cut", "bill-restored", "bill-paid", "wage-short" };
+    private static readonly IReadOnlySet<string> DiaryCareerKinds = new HashSet<string> { "hired", "fired", "laid-off", "rejected", "paid", "returned", "absent", "promoted", "demoted", "bill-cut", "bill-restored", "bill-paid", "wage-short" };
 
     /// <summary>Marcos de vida: o que muda a vida da pessoa (nascer, casar, mudar de teto, de ofício ou de cidade, perder o laço).</summary>
     public static readonly IReadOnlySet<WorldEventKind> Milestones = new HashSet<WorldEventKind>
@@ -56,7 +56,7 @@ public static class PlayerDiary
         // #272: o emprego e as contas são a vida da casa e não eram WorldEvents da pessoa: o diário lia só a biografia e ficava com "Agiu"; o livro de carreira diz contratada, paga, voltou, faltou
         foreach (var n in world.Careers?.Notices ?? [])
             if (n.Npc == npc.Id.Value && DiaryCareerKinds.Contains(n.Kind))
-                entries.Add(new DiaryEntry(n.Ms, "career", n.Kind, 0, n.Kind is "hired" or "fired", n.Ms >= since, Text: n.Text));
+                entries.Add(new DiaryEntry(n.Ms, "career", n.Kind, 0, n.Kind is "hired" or "fired" or "laid-off", n.Ms >= since, Text: n.Text));
         entries = Grouped(world, entries);
         return entries.OrderByDescending(e => e.AtMs).ThenBy(e => e.Source, StringComparer.Ordinal).ThenBy(e => e.Kind, StringComparer.Ordinal)
             .Take(Max).ToList();

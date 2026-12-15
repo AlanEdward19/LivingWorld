@@ -158,8 +158,9 @@ public static class CareerLoader
         int week = Int("weekDays", d.WeekDays, 1, 14, out var e1), lead = Int("noticeLeadHours", d.NoticeLeadHours, 0, 12, out var e2), grace = Int("graceHours", d.GraceHours, 0, 12, out var e3),
             fire = Int("absencesToFire", d.AbsencesToFire, 1, 30, out var e4), billHour = Int("billHour", d.BillHour, 0, 23, out var e5), keep = Int("noticeKeep", d.NoticeKeep, 4, 400, out var e6),
             valid = Int("searchValidHours", d.SearchValidHours, 1, 720, out var e7), interviewLate = Int("interviewLateHours", d.InterviewLateHours, 0, 24, out var e8),
-            margin = Int("commuteMarginMin", d.CommuteMarginMin, 0, 120, out var e9); // #263: a folga de quem vai a pé
-        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7, e8, e9 }) if (error is not null) return Result<CareerRules>.Fail(error);
+            margin = Int("commuteMarginMin", d.CommuteMarginMin, 0, 120, out var e9), // #263: a folga de quem vai a pé
+            unpaid = Int("unpaidShiftsToLeave", d.UnpaidShiftsToLeave, 0, 60, out var e10); // #423: o empregador sem caixa dispensa depois de tantos turnos pagos a menos
+        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7, e8, e9, e10 }) if (error is not null) return Result<CareerRules>.Fail(error);
         double idle = d.IdleSearchPerDay;
         if (o["idleSearchPerDay"] is not null && (!Number(o["idleSearchPerDay"], out idle) || idle is < 0 or > 1)) return Result<CareerRules>.Fail("Careers.rules.idleSearchPerDay: número de 0 a 1");
         List<string>? names = null;
@@ -214,7 +215,7 @@ public static class CareerLoader
         double minWork = d.MinWorkAgeYears, maxWork = d.MaxWorkAgeYears; // #279: a idade de trabalhar é do dado (quem procura vaga, se candidata e é contratado pelo livro)
         if (o["minWorkAgeYears"] is not null && (!Number(o["minWorkAgeYears"], out minWork) || minWork is < 0 or > 100)) return Result<CareerRules>.Fail("Careers.rules.minWorkAgeYears: de 0 a 100");
         if (o["maxWorkAgeYears"] is not null && (!Number(o["maxWorkAgeYears"], out maxWork) || maxWork < minWork || maxWork > 200)) return Result<CareerRules>.Fail("Careers.rules.maxWorkAgeYears: de minWorkAgeYears a 200");
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { InterviewLateHours = interviewLate, CommuteMarginMin = margin });
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { InterviewLateHours = interviewLate, CommuteMarginMin = margin, UnpaidShiftsToLeave = unpaid });
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)
