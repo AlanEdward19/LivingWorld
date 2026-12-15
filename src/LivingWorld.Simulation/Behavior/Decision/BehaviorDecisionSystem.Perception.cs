@@ -26,6 +26,8 @@ public sealed partial class BehaviorDecisionSystem
 
         bool threat = false;
         bool otherNpc = false;
+        long? within = null; // o prédio onde o observador está (lido só se houver alguém em perigo ao alcance)
+        bool withinRead = false;
         var origin = npc.CurrentLocation;
         long window = (2L * radius + 1) * (2L * radius + 1);
         if (window >= index.Alive.Count)
@@ -50,9 +52,23 @@ public sealed partial class BehaviorDecisionSystem
             if (other.Id == npc.Id) return false;
             if (Chebyshev(origin, other.CurrentLocation) > radius) return false;
             otherNpc = true;
-            if (other.Health <= AliveNpcIndex.EndangeredHealth)
+            if (other.Health <= AliveNpcIndex.EndangeredHealth && !SameRoom(other))
                 threat = true;
             return threat || (!anyEndangered && radius > 1);
+        }
+
+        // #487 (AD-353): com o socorro no dado (Symptoms.help, #320), quem está em perigo no mesmo prédio e andar (o colega caído no posto, o da casa) é alguém a acudir, não uma ameaça
+        // de que fugir: quem está no prédio vem ver e liga para o posto de saúde (CallingHelp). A fuga sem destino nem fim levava o colega para casa, a rotina o devolvia ao posto e lá
+        // ele fugia de novo, a cada despertar, até ser demitido pelo desempenho. O perigo na rua (ou noutro prédio), ou sem o socorro no dado, segue sendo de onde se foge.
+        bool SameRoom(Npc other)
+        {
+            if (!withinRead)
+            {
+                within = LivingWorld.Simulation.Objects.BodySymptoms.RulesOf(world) is { Help: not null } ? LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) : null;
+                withinRead = true;
+            }
+
+            return within is { } b && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) == b && LivingWorld.Simulation.Players.PlayerGround.SameLevel(npc, other);
         }
 
         if (threat) return ActionType.Travel;
