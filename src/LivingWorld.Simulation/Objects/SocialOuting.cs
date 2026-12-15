@@ -132,7 +132,7 @@ public static class SocialOuting
     }
 
     /// <summary>A segunda metade de <see cref="WaitingAt"/>: <paramref name="here"/> é lugar de ver gente para ela ou o fim do passeio que a trouxe. Só lê.</summary>
-    private static bool AtPlace(WorldState world, Npc npc, CellCoord here, MarketIndex marketIndex, out bool wentOut)
+    internal static bool AtPlace(WorldState world, Npc npc, CellCoord here, MarketIndex marketIndex, out bool wentOut)
     {
         wentOut = false;
         if (IsGatheringPlace(world, npc, here, marketIndex)) return true;
@@ -157,15 +157,14 @@ public static class SocialOuting
     {
         if (!LeavingWakes(world) || RulesOf(world) is not { } rules || to == leaver.CurrentLocation) return;
         var around = leftBehind ??= [];
-        SocialInteractions.InReachOf(world, leaver, leaver.Interior is null ? leaver.CurrentLocation : LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, leaver), around);
+        SocialInteractions.InReachOf(world, leaver, leaver.Interior is null ? leaver.CurrentLocation : LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, leaver), around, marketIndex);
         long due = nowMs + rules.AloneGiveUpMin * 60_000L;
         bool resolved = to is not null;
         for (int i = 0; i < around.Count; i++)
         {
             var stays = around[i];
             var here = stays.CurrentLocation;
-            // InReachOf já deixou só quem está acordado, fora do turno, parado e fora de casa (a primeira metade de WaitingAt): falta o lugar (#496: sem perguntar a casa de novo)
-            if (!AtPlace(world, stays, here, marketIndex, out _)) continue;
+            // InReachOf já deixou só quem espera gente ali (WaitingAt: acordado, fora do turno, parado, fora de casa, no lugar; #496: o lugar antes do alcance)
             // sem destino dado (a saída da decisão), ele se pede só agora: quase sempre ninguém espera ali, e o destino custa o caminho
             if (!resolved) { to = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelDestinationOf(world, leaver, marketIndex); resolved = true; }
             if (to is not { } dest || dest == leaver.CurrentLocation) break;

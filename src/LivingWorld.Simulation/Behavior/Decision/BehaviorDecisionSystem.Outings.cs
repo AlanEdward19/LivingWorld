@@ -209,7 +209,7 @@ public sealed partial class BehaviorDecisionSystem
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (!world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
             // #496 (custo): na rua, a célula de prédio sai antes do resto (a casa dos outros, OthersDwelling, é célula de prédio: não precisa da segunda pergunta)
-            if (street ? LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, cell) is not null : OthersDwelling(world, npc, cell)) continue;
+            if (street ? LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) : OthersDwelling(world, npc, cell)) continue;
             if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
             return cell;
         }

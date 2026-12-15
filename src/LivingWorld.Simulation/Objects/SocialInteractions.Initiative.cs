@@ -51,22 +51,26 @@ public static partial class SocialInteractions
     internal static bool AnyoneStayingInReachBut(WorldState world, Npc npc, Npc except) => Scan(world, npc, except, null, Mode.Staying);
 
     /// <summary>#488: quem está ao alcance de <paramref name="npc"/> (a janela de <see cref="AnyoneInReach"/>), em <paramref name="into"/> (limpa antes), por id.</summary>
-    /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai). Só quem pode estar esperando gente (acordado, fora do turno, parado, fora de casa).</remarks>
-    internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into)
+    /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai). Só quem pode estar esperando gente (acordado, fora do turno, parado, fora de casa).
+    /// #496 (custo): com <paramref name="places"/>, só quem está num lugar de ver gente ou no fim do passeio (<see cref="SocialOuting.AtPlace"/>), perguntado antes do alcance (poucos estão).</remarks>
+    internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into, LivingWorld.Simulation.Economy.Market.MarketIndex? places = null)
     {
         into.Clear();
-        Scan(world, npc, null, into, Mode.Waiting, at);
+        Scan(world, npc, null, into, Mode.Waiting, at, places);
         if (into.Count > 1) into.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
 
     /// <summary>A varredura do alcance: sem <paramref name="into"/>, para no primeiro (fora <paramref name="except"/>); com ela, junta todos.</summary>
-    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, Mode mode = Mode.Any, LivingWorld.Domain.Geography.CellCoord? from = null)
+    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, Mode mode = Mode.Any, LivingWorld.Domain.Geography.CellCoord? from = null,
+        LivingWorld.Simulation.Economy.Market.MarketIndex? places = null)
     {
         var at = from ?? PlayerGround.PoseOf(world, npc);
         bool insideKnown = false;
         long? inside = null;
         var index = world.AliveNpcIndex;
         bool offShiftOnly = mode is Mode.OffShift or Mode.Waiting;
+        bool placeKnown = false, placeMay = false;
+        LivingWorld.Domain.Geography.CellCoord placeCell = default;
         bool Hit(Npc o, ref bool known, ref long? within, LivingWorld.Domain.Cities.Buildings.Building? placed = null)
         {
             if (o == except) return false;
@@ -77,8 +81,22 @@ public static partial class SocialInteractions
                 case Mode.OffShift when action is ActionType.Travel or ActionType.Work:
                 case Mode.OnShift when action != ActionType.Work:
                 // quem fica esperando gente está acordado, fora do turno, parado e fora de casa (#496: a casa antes do alcance, a conta barata primeiro)
-                case Mode.Waiting when action is ActionType.Sleep or ActionType.Work or ActionType.Travel || SocialOuting.AtHome(world, o):
+                case Mode.Waiting when action is ActionType.Sleep or ActionType.Work or ActionType.Travel:
                     return false;
+            }
+            if (mode == Mode.Waiting)
+            {
+                if (places is not null)
+                {
+                    // #496 (custo): o lugar de ver gente antes da casa e do alcance, e antes dele o que a célula já diz (sem casa de ninguém nem mercado ali, só o largo da cidade
+                    // da pessoa ou o fim do passeio dela serve): a maioria de quem está por perto e fora de casa não espera gente
+                    var here = o.CurrentLocation;
+                    if (!placeKnown || here != placeCell)
+                        (placeCell, placeKnown, placeMay) = (here, true, world.MayBeHomeAt(here) || places.NearestTo(here) is { } market && market.Location == here);
+                    if (!placeMay && !(o.CurrentIntent == ActionType.Socialize && o.IntentTarget is not null) && !(world.FindCity(o.City) is { } city && city.Location == here)) return false;
+                    if (SocialOuting.AtHome(world, o) || !SocialOuting.AtPlace(world, o, here, places, out _)) return false;
+                }
+                else if (SocialOuting.AtHome(world, o)) return false;
             }
             if (placed is null ? !InReach(world, npc, at, o, ref known, ref within) : !InReachInside(world, npc, o, placed, ref known, ref within)) return false;
             if (into is null) return true;
