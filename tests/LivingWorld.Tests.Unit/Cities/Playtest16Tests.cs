@@ -523,13 +523,15 @@ public class Playtest16Tests
         bool Works(Npc n) => run.World.Careers?.JobOf(n.Id.Value) is not null || n.Employer is not null;
         var employed = run.World.Npcs.Where(Works).Select(n => n.Id.Value).ToList();
         Assert.True(employed.Count >= 3, "o casal e os vizinhos trabalham");
-        var m = Measure(run, 30);
+        var laidOff = new HashSet<long>(); // #423: o livro de avisos guarda poucos; a dispensa é lida enquanto anda
+        var m = Measure(run, 30, w => { foreach (var n in w.Careers?.Notices ?? []) if (n.Kind == "laid-off") laidOff.Add(n.Npc); });
         Assert.True(m.AllAlive, "todos vivos");
         Assert.True(m.MinHealth >= 70, $"{m.Worst} chegou a saúde {m.MinHealth}");
         var notices = run.World.Careers?.Notices ?? [];
         Assert.Equal(0, notices.Count(n => n.Kind == "absent"));
         Assert.Equal(0, notices.Count(n => n.Kind == "fired"));
-        foreach (long id in employed) Assert.True(Works(run.World.Npcs.Single(n => n.Id.Value == id)), "segue empregado");
+        foreach (long id in employed) // #423: a loja de móveis sem caixa dispensa o marceneiro (aviso laid-off) e ele procura outra vaga: perder o emprego assim não é falha do corpo nem da agenda
+            Assert.True(Works(run.World.Npcs.Single(n => n.Id.Value == id)) || laidOff.Contains(id), "segue empregado (ou foi dispensado pelo empregador sem caixa)");
     }
 
     // --- determinismo e salvar/carregar do estado novo (guardar para a meta, passatempo em curso, curva de partida, fator do sono) ---

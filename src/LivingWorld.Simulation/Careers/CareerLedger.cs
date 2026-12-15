@@ -18,6 +18,10 @@ public sealed class CareerJob
     public int Shifts { get; set; }
     public long Earned { get; set; }
 
+    /// <summary>#423: turnos seguidos que o empregador pagou a menos (caixa curto); o turno pago inteiro zera. Chega a <c>unpaidShiftsToLeave</c> e o empregador dispensa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Unpaid { get; set; }
+
     /// <summary>Último dia (do calendário do mundo) com turno cumprido ou falta registrada: um turno por dia.</summary>
     public long ShiftDay { get; set; } = -1;
 
