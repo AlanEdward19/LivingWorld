@@ -54,13 +54,17 @@ public class HungryEmptyPantry404Tests
         // crítico): o efeito do dado se mede por construção (o teste abaixo) e, como controle a mais, na semana do mundo de antes da #443, com os mesmos limites
         var today = Measure(null);
         Assert.True(today.HungerZeroHours == 0 && today.Faints == 0, $"hoje: {today}");
-        var now = Measure(EatBeforeCare443Tests.Pre443);
+        // #495 (AD-355): o mercado na escolha do tempo livre de casa vazia mudou a semana da 263 (o controle dela não chega mais a 0; a 265 chega: 7 h a 0, um desmaio, 9 abaixo do crítico); os dois
+        // braços nas quatro sementes, o com o dado sem fome a 0 nem desmaio em nenhuma
+        ulong[] seeds = [263UL, 264UL, 265UL, 266UL];
+        var nows = seeds.Select(seed => Measure(EatBeforeCare443Tests.Pre443, seed)).ToList();
+        var now = nows[0];
         // #380 (soma de sementes, como Layers361 e #297; #416 também mudou a agenda): com a ida custando o caminho real (#353) e a refeição pelo uso (#410), o dado só muda a semana da semente 263
         // (264 a 266: os dois braços iguais). Nela, sem o dado: 3 h com a fome a 0 e 6 h abaixo do crítico; com ele, nenhuma a 0 e 2 abaixo do crítico (o banho e a troca antes da refeição da 1 h)
-        var before = new[] { 263UL, 264UL, 265UL, 266UL }.Select(seed => Measure(root => { NoHungryBelow(root); EatBeforeCare443Tests.Pre443(root); }, seed)).ToList();
-        string table = $"com hungryBelow {now}; sem {string.Join(" / ", before)}";
-        Assert.True(now.HungerZeroHours == 0 && now.Faints == 0 && now.HungerCriticalHours < before[0].HungerCriticalHours, table); // quem levanta descansado com o mercado aberto vai (antes perdia a última hora dele, 21 h, para a conversa)
-        Assert.True(before[0].HungerZeroHours > 0 && before.Sum(w => w.HungerCriticalHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 (e fica horas abaixo do crítico)
+        var before = seeds.Select(seed => Measure(root => { NoHungryBelow(root); EatBeforeCare443Tests.Pre443(root); }, seed)).ToList();
+        string table = $"com hungryBelow {string.Join(" / ", nows)}; sem {string.Join(" / ", before)}";
+        Assert.True(nows.All(w => w.HungerZeroHours == 0 && w.Faints == 0) && nows.Sum(w => w.HungerCriticalHours) < before.Sum(w => w.HungerCriticalHours), table); // quem levanta descansado com o mercado aberto vai
+        Assert.True(before.Any(w => w.HungerZeroHours > 0) && before.Sum(w => w.HungerCriticalHours) >= 6, table); // controle: sem o dado a despensa fica vazia e a fome chega a 0 (e fica horas abaixo do crítico)
     }
 
     /// <summary>O achado por construção, no mundo de hoje: o Seu Joaquim às 19 h, em casa à toa, exausto (o sono a 15: a cama chama), com a fome a 30 e a casa sem nada (nem o arroz e feijão), o mercado

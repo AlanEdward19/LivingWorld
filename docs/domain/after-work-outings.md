@@ -19,8 +19,8 @@ Nada de lugar novo: só o que o motor já tem.
 - **Noite** (#282, ADR-0065): com `Rhythm` no catálogo não há janela de relógio; o fim do dia é o da pessoa (a `HomewardBeforeBedHours`
   da cama dela) e o escuro do motor multiplica largo, mercado, conhecido e passeio por `DarkOutingFactor` (0,15): quase todos vão para casa.
   Sem `Rhythm` (sandbox, `test-*`) vale a janela de antes (`OutingFromHour`/`UntilHour`, 6–20 h).
-- Fica onde está: criança, quem cuida de doente no dia de cuidado,
-  quem está de luto (retraimento social) e **quem tem o trabalho na rotina da hora** (o à toa veio de humor ou corpo: ele não sai).
+- Fica onde está: criança e **quem tem o trabalho na rotina da hora** (o à toa veio de humor ou corpo: ele não sai). Quem cuida de doente
+  no dia de cuidado e quem está de luto (retraimento social) ficam **em casa**: fora dela (a soleira, a rua), a folga é a volta (#493, AD-355).
 - A ida atrás de companhia (AD-186, só para quem conversa e está só em casa) vale primeiro; sem ela, a escolha acima.
 - A viagem guarda o destino no intento `Socialize` (`PinCompanyTarget`, como a de AD-186) e o motivo da viagem passa a poder ser
   `Idle`; a projeção lê o alvo (`CompanyKey`: `household:`, `city:` ou `site:x,y`). Quem chega de uma viagem por outro motivo (o posto)
@@ -51,6 +51,10 @@ alcance, desiste e volta. "Alguém por perto" em casa é o alcance da conversa. 
 (`SocialOuting.GiveUpDueMs` no `NpcWakeScheduler`): no passo de hora cheia a conversa de 3 h começada sozinha só acabava no fim da ação.
 Quem desistiu volta para casa mesmo na hora do turno. O livro de carreiras que só guardava lembranças e esvaziou volta a nulo
 (`WorldState.TrimCareers`, como o snapshot o restaura). `LW_AD192=nosight` volta à verdade, para o pareado.
+**A mesma escolha em casa e fora dela (#495, AD-355).** O mercado perto de casa entra na conta pela casa mesmo vazia
+(`MarketIndex.NearestFrom`; a visão do tick só tinha as células com gente, e a folga do largo sorteava outra coisa que a de casa). O lugar
+achado vazio há menos de `emptyHourSpan` horas pesa 0 (o sorteio vale o bloco, e o peso baixo ainda caía nele a cada volta). Só a
+necessidade que a casa atende agora chama para casa (`HomeLife.HomeCannotServe`: os usos que a sobem cortados pela conta ou quebrados).
 **Passatempo ao largo (#297, AD-326)**: quem escolhe a praça em casa (`DayPlan.pastimes`, `outing.place: square`) vai pela mesma folga e
 desistência; o destino é o largo até o fim da estada sorteada ([pastimes-and-outings](pastimes-and-outings.md)).
 

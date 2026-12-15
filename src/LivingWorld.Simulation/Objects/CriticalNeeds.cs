@@ -602,7 +602,8 @@ public static class CriticalNeeds
         }
 
         // #272: o corpo livre fora de casa (a vaga, a loja) com a necessidade crítica não tinha como atendê-la (o vaso é da casa): ficava horas na rua com a bexiga a 15. Volta para casa pelo "ir até"; ao chegar, a próxima olhada cuida.
-        if (started == 0 && npc.ControllerId is not null && (critical.Count > 0 || BelowSeek(world, npc, rules, nowMs) || npc.Wardrobe is not null && Wardrobe.ColdCallsHome(world, npc, nowMs)) && GoHome(world, ctx, npc)) // #388: o frio sem agasalho também
+        // #495: só a necessidade que a casa atende agora chama para casa (a mesma regra do parceiro, CareCallsHome): com a água cortada a bexiga não leva o corpo de volta a um vaso parado
+        if (started == 0 && npc.ControllerId is not null && (critical.Any(c => !HomeLife.HomeCannotServe(world, npc, c.Id)) || BelowSeek(world, npc, rules, nowMs, served: true) || npc.Wardrobe is not null && Wardrobe.ColdCallsHome(world, npc, nowMs)) && GoHome(world, ctx, npc)) // #388: o frio sem agasalho também
         {
             if (tell) AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} voltou para casa: precisa cuidar de si.");
             world.CareersChanged();
@@ -706,8 +707,8 @@ public static class CriticalNeeds
             || use.Action is { } action && serves.TryGetValue(((ActionType)action).ToString(), out var byAction) && byAction.Contains(need);
     }
 
-    private static bool BelowSeek(WorldState world, Npc npc, NeedCritical rules, long nowMs) =>
-        rules.Seek is { } seek && seek.Any(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) < kv.Value);
+    private static bool BelowSeek(WorldState world, Npc npc, NeedCritical rules, long nowMs, bool served = false) =>
+        rules.Seek is { } seek && seek.Any(kv => (HomeLife.Value(world, npc, kv.Key, nowMs) ?? 100) < kv.Value && (!served || !HomeLife.HomeCannotServe(world, npc, kv.Key)));
 
     /// <summary>Põe o corpo a caminho da própria casa se ele está fora dela e a rota existe; a própria soleira vira entrada ao chegar (<c>OwnDoorBuilding</c>).</summary>
     private static bool GoHome(WorldState world, TickContext ctx, Npc npc)

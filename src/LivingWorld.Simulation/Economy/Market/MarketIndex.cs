@@ -84,6 +84,26 @@ public sealed class MarketIndex
         return memo.OriginMark[i] == memo.Mark && memo.Known[i] == memo.Valid ? memo.Nearest[i] : null;
     }
 
+    /// <summary>#495: o mais perto de qualquer célula, na visão do tick ou fora dela (a casa de quem está fora, sem ninguém nela). <see cref="NearestTo"/> só responde pelas origens do tick e dava nulo
+    /// para a casa vazia: a folga de quem estava no largo perdia a opção do mercado e sorteava outra coisa que em casa, e o Seu Tomás ia e voltava a cada 10 min. É a mesma função pura de (mapa, rotas,
+    /// mercados) da visão, guardada no mesmo memo: a resposta não depende de quem perguntou antes.</summary>
+    public Workplace? NearestFrom(CellCoord origin)
+    {
+        var memo = _memo;
+        int i = memo.CellOf(origin);
+        if (i < 0)
+        {
+            if (!memo.OffNearest.TryGetValue(origin, out var off)) memo.OffNearest[origin] = off = NearestMarket(_world, origin, memo.Markets);
+            return off;
+        }
+        if (memo.Known[i] != memo.Valid)
+        {
+            memo.Nearest[i] = NearestMarket(_world, origin, memo.Markets);
+            memo.Known[i] = memo.Valid;
+        }
+        return memo.Nearest[i];
+    }
+
     /// <summary>AD-187: a visão do tick e o mais perto por célula em vetores do tamanho do mapa (marca do tick por célula, sem hash:
     /// eram duas consultas de tabela por pessoa viva a cada hora); célula fora do mapa (não deveria haver) no conjunto de antes.</summary>
     private sealed class Memo

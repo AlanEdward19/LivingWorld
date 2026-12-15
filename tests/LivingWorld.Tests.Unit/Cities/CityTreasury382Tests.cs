@@ -97,7 +97,9 @@ public class CityTreasury382Tests
     {
         // #410 (#380: soma de sementes, como Layers361): o controle das sementes do teste acima juntas, com o mesmo limite (mais de 6 idas em 14 dias, em média). Sem a refeição dobrada da despensa a
         // comida dura mais e o controle da semente 11 caiu de 7 para 6 idas; nas três, 6/5/8 sem a espera e 5/5/5 com ela
-        ulong[] seeds = [11, 275, 280];
+        // #495 (AD-355): com o mercado na escolha do tempo livre de casa vazia o controle das três ficou 5/6/6 (nenhuma passa de 6) e a espera 5/5/5; a semente 7 (a das medidas do sandbox) entra na
+        // soma: 7 sem a espera, 5 com ela. Mais uma semente é mais um braço "com a espera" entre 2 e 6 idas
+        ulong[] seeds = [11, 275, 280, 7];
         var before = seeds.Select(s => Trips(s, gap: false)).ToList();
         var after = seeds.Select(s => Trips(s, gap: true)).ToList();
         string table = string.Join(", ", seeds.Select((s, i) => $"{s}: {before[i].Runs} -> {after[i].Runs} idas, fome mínima {before[i].MinHunger:F0} -> {after[i].MinHunger:F0}"));

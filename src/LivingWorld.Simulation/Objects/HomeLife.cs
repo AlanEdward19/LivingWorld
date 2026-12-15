@@ -189,6 +189,43 @@ public static class HomeLife
         return worst;
     }
 
+    /// <summary>#495: uma necessidade do catálogo abaixo do limite que a casa atende agora (<see cref="HomeCannotServe"/>): a que chama quem está fora para casa.</summary>
+    public static bool UrgentHomeServes(WorldState world, Npc npc, long ms)
+    {
+        if (Catalog(world) is not { } catalog) return false;
+        foreach (var def in catalog.Needs)
+            if ((Value(world, npc, def.Id, ms) ?? def.Start) < def.UrgentBelow && !HomeCannotServe(world, npc, def.Id)) return true;
+        return false;
+    }
+
+    /// <summary>#495: os usos da casa que sobem <paramref name="need"/> estão todos parados: o serviço cortado pela conta atrasada (#263) ou a peça quebrada (#424). Ir para casa por ela não atende nada
+    /// (o Seu Tomás, com a água cortada e a higiene em zero, ia do largo para casa e de casa ao largo a cada 10 min). Sem uso que a atenda na casa, falso: a regra de antes vale. A peça ocupada, o banheiro
+    /// trancado e a despensa vazia esperam a vez em casa (a compra sai de lá).</summary>
+    public static bool HomeCannotServe(WorldState world, Npc npc, string need)
+    {
+        if (world.ObjectCatalog is not { } catalog || HomeOf(world, npc) is not { } home) return false;
+        var pieces = HomeFurniture.Of(home, catalog);
+        bool any = false;
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
+            foreach (var use in uses)
+            {
+                if (use is not { Action: null, Hidden: false } || !Raises(use, need)) continue;
+                any = true;
+                if (LivingWorld.Simulation.Careers.CareerWork.BlockedUse(world, npc, use) is null && FurnitureWear.Refusal(world, home.Id.Value, i, use.Id) is null) return false;
+            }
+        }
+        return any;
+    }
+
+    private static bool Raises(ObjectUseDef use, string need)
+    {
+        foreach (var e in use.Effects)
+            if (e.Need == need && e.PerHour > 0) return true;
+        return false;
+    }
+
     /// <summary>"Você está com a bexiga cheia → Vaso": o alerta do cenário e o primeiro objeto da casa que atende à necessidade.</summary>
     public static NeedHint? Hint(WorldState world, Npc npc, long ms)
     {

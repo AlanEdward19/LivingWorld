@@ -202,6 +202,9 @@ public static class SocialOuting
     {
         if (RulesOf(world) is not { } rules || Find(world.Careers?.OutingsSeen, npc.Id.Value, cell) is not { GaveUpMs: > 0 } seen) return 1;
         if (nowMs - seen.GaveUpMs >= rules.EmptyMemoryHours * (long)WorldMillis.PerHour) return 1;
+        // #495: o lugar que ela acabou de achar vazio (há menos de emptyHourSpan horas) ela não procura de novo: o sorteio da folga vale o bloco todo, e o peso baixo ainda caía no mesmo lugar a cada volta
+        // para casa (o Seu Tomás ia ao largo vazio, esperava a desistência, voltava e ia de novo, das 6 h às 8 h)
+        if (nowMs - seen.GaveUpMs < rules.EmptyHourSpan * (long)WorldMillis.PerHour) return 0;
         long day = world.Calendar.HoursPerDay;
         long a = nowMs / WorldMillis.PerHour % day, b = seen.GaveUpMs / WorldMillis.PerHour % day;
         long gap = Math.Abs(a - b);

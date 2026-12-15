@@ -175,10 +175,10 @@ public class EatBeforeCare443Tests
 
     /// <summary>Seis dias de hora em hora na seed 263, o Seu Joaquim com comida em casa: as horas na TV ou no banho com a fome abaixo da procura (45), as horas se vestindo ou lavando roupa com a fome
     /// abaixo da crítica (18) e as horas de fome crítica.</summary>
-    internal static Week Joaquim(Action<JsonObject>? edit)
+    internal static Week Joaquim(Action<JsonObject>? edit, ulong seed = 263)
     {
         var root = SandboxFixtures.WithoutTradesman(SandboxFixtures.Parse()); // #431: o comerciante que mora só (o caso da issue; o mundo de antes do filho Paulo)
-        root["Seed"] = 263;
+        root["Seed"] = seed;
         edit?.Invoke(root);
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var joaquim = world.Npcs.Single(n => n.Name == "Seu Joaquim");
@@ -199,7 +199,7 @@ public class EatBeforeCare443Tests
     }
 
     /// <summary>O caso da issue, causal: sem o dado, o Seu Joaquim vê TV (fome 27) e toma banho (20,8) com comida em casa e se veste com a fome a 14 (a roupa da fila); com o dado, nenhuma dessas horas.
-    /// As horas de fome crítica da seed sozinha seguem perto (3 contra 2: a semana diverge no primeiro dia; a medida de 200 seeds, AD-347, é a do agregado).</summary>
+    /// Desde a #495 (AD-355) a semana da seed não chega mais ao caso sem o dado: o controle causal é o pareado por construção (a medida de 200 seeds, AD-347, é a do agregado).</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Seed_263_Seu_Joaquim_eats_before_tv_shower_and_dressing()
@@ -207,8 +207,10 @@ public class EatBeforeCare443Tests
         var now = Joaquim(null);
         var before = Joaquim(NoVitalFirst);
         string table = $"com vitalFirst {now}; sem {before}";
-        Assert.True(before.WaitingCareHungry > 0 && before.DressedCritical > 0, table); // controle: o defeito aparece sem o dado
-        Assert.True(now.WaitingCareHungry == 0 && now.DressedCritical == 0, table);
+        // #495 (AD-355): com o mercado na escolha do tempo livre também de casa vazia, o Seu Joaquim passa a hora depois do turno do 1º dia no mercado e a semana da 263 não chega mais à TV e ao
+        // banho com fome nem sem o dado (o controle de antes: o defeito sem o dado). O efeito causal do dado segue pareado, com e sem ele, por construção (Hungry_with_food_at_home_eats_before_the_care_that_can_wait
+        // e Critical_hunger_jumps_ahead_of_the_queued_dressing); aqui fica a semana da seed com o dado, agora também sem nenhuma hora de fome crítica (antes 2)
+        Assert.True(now.WaitingCareHungry == 0 && now.DressedCritical == 0 && now.HungerCritical == 0, table);
     }
 
     internal sealed record Tally(int People, int HungerCritical, int ThirstCritical, int HungerZero, int CareWhileHungry, int Sleep, int Faints, int Meals, int EmptyHours, int Trips, int NoFoodHours);
