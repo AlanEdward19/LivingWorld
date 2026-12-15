@@ -38,7 +38,7 @@ public class LonelyCompany357Tests
     /// o tempo que os casais passam numa atividade a dois (a TV junto, a conversa, a cama).</summary>
     private static Week Measure(ulong seed, Action<JsonObject>? edit)
     {
-        var run = Couple(body: false, 7, seed, edit);
+        var run = Couple(body: false, 7, seed, root => { SandboxFixtures.WithoutTradesman(root); edit?.Invoke(root); }); // #431: quem mora só é o Seu Joaquim; com o filho (Paulo) ele não mora mais só
         var world = run.World;
         var lone = world.Npcs.Where(n => n.Household is { } h && world.FindHousehold(h)!.Members.Count == 1 && world.Careers?.JobOf(n.Id.Value) is not null).ToList();
         Assert.Equal(2, lone.Count); // o comerciante e o marceneiro

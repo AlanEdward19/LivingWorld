@@ -23,9 +23,10 @@ public class BladderInterrupts368Tests
 
     private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
 
-    private static (WorldState World, WorldClock Clock, PlayerService Service) Load(ulong seed, int startHour = 7)
+    private static (WorldState World, WorldClock Clock, PlayerService Service) Load(ulong seed, int startHour = 7, bool measuredCast = false)
     {
         var root = SandboxFixtures.Parse();
+        if (measuredCast) SandboxFixtures.WithoutTradesman(root); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         root["Seed"] = seed;
         root["StartHour"] = startHour;
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
@@ -83,7 +84,7 @@ public class BladderInterrupts368Tests
     {
         foreach (var (level, interrupts) in new[] { (20.0, true), (30.0, false) })
         {
-            var (world, clock, service) = Load(272);
+            var (world, clock, service) = Load(272, measuredCast: true);
             var marina = Who(world, "Marina");
             var lucia = Who(world, "Dona Lúcia");
             while (Now(world) / WorldMillis.PerHour % 24 != 11) clock.Tick(world, 1000);

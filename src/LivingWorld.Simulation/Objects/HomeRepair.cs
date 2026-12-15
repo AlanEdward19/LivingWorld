@@ -105,6 +105,7 @@ public static class HomeRepair
     public static void Hourly(WorldState world, TickContext ctx, long nowMs)
     {
         if (RulesOf(world) is not { } rules || world.Food?.Houses is not { Count: > 0 } houses) return;
+        HashSet<long>? waiting = null;
         foreach (var house in houses.ToList())
         {
             if (house.PartTrip is { } stale && nowMs > stale.BackMs) // #430: a volta que não chegou (quem foi morreu ou mudou de casa no caminho): a ida acaba, a casa volta a poder buscar a peça
@@ -121,17 +122,29 @@ public static class HomeRepair
                 if (b.By is { } by && !Valid(world, household, b, item, by)) { b.By = null; b.Pro = false; world.FoodChanged(); }
                 if (b.By is null) Assign(world, rules, household, b, item, nowMs);
                 if (b.By is not { } who || world.FindNpc(new NpcId(who)) is not { } npc) continue;
-                if (b.Pro) Dispatch(world, ctx, npc, nowMs);
+                if (b.Pro)
+                {
+                    Dispatch(world, ctx, npc, nowMs);
+                    if (!Repairing(npc, rules) && CallFor(world, npc, nowMs) is null && OnShift(world, npc, nowMs) && (waiting ??= []).Add(npc.Id.Value))
+                        for (long at = nowMs + DoorCheckMs; at < nowMs + WorldMillis.PerHour; at += DoorCheckMs) PollAt(ctx, npc, at); // #431: a porta
+                }
+                else if (Calls(world, npc, item) && OnShift(world, npc, nowMs)) Dispatch(world, ctx, npc, nowMs); // #431: o ofício conserta a casa dele no turno, como um chamado
                 else TryStart(world, ctx, rules, household, house, b, item, npc, nowMs);
             }
         }
     }
 
+    /// <summary>#431: no turno, com o chamado e ninguém em casa na hora cheia, o ofício confere a porta de novo de tempos em tempos dentro da hora (quem chega do trabalho às 18h15 o recebe às 18h15,
+    /// não na hora cheia seguinte, já fora do turno). Sem isso, a casa de quem trabalha no mesmo horário que ele não era atendida nunca.</summary>
+    private const long DoorCheckMs = 15 * MinuteMs;
+
+    private static bool OnShift(WorldState world, Npc pro, long nowMs) => world.Careers?.JobOf(pro.Id.Value) is { ArriveMs: > 0 } job && nowMs < job.WorkEndMs;
+
     /// <summary>Quem foi escolhido ainda pode: vivo; o morador ainda mora na casa e sabe; o ofício ainda tem o emprego que atende chamados e não está nas mãos do jogador sem livre-arbítrio.</summary>
     private static bool Valid(WorldState world, Household household, BrokenStorage b, RepairItem item, long by)
     {
         if (world.FindNpc(new NpcId(by)) is not { IsAlive: true } npc || SkillOf(npc, item) < item.MinSkill) return false;
-        if (!b.Pro) return household.Members.Contains(npc.Id) && (!NeedsTrip(world, b, item) || Carries(world)); // #430: sem loja que venda a peça, o morador não tem como consertar
+        if (!b.Pro) return household.Members.Contains(npc.Id) && (!NeedsTrip(world, b, item, npc) || Carries(world)); // #430: sem loja que venda a peça, o morador não tem como consertar
         return Calls(world, npc, item) && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc));
     }
 
@@ -142,9 +155,9 @@ public static class HomeRepair
     private static void Assign(WorldState world, RepairRules rules, Household household, BrokenStorage b, RepairItem item, long nowMs)
     {
         Npc? best = null;
-        if (!b.SelfFailed && (!NeedsTrip(world, b, item) || Carries(world))) // #430: sem loja que venda a peça na cidade, quem sabe não tem com que consertar (o ofício traz a dele)
+        if (!b.SelfFailed) // #430: sem loja que venda a peça na cidade, quem sabe não tem com que consertar (o ofício traz a dele)
             foreach (var m in household.Members)
-                if (world.FindNpc(m) is { IsAlive: true } n && Adult(world, n) && (n.ControllerId is null || CriticalNeeds.FreeWill(world, n)) && SkillOf(n, item) >= item.MinSkill
+                if (world.FindNpc(m) is { IsAlive: true } n && Adult(world, n) && (!NeedsTrip(world, b, item, n) || Carries(world)) && (n.ControllerId is null || CriticalNeeds.FreeWill(world, n)) && SkillOf(n, item) >= item.MinSkill
                     && (best is null || SkillOf(n, item) > SkillOf(best, item) || SkillOf(n, item) == SkillOf(best, item) && n.Id.Value < best.Id.Value)) best = n;
         if (best is not null)
         {
@@ -157,7 +170,7 @@ public static class HomeRepair
 
         if (world.Careers is not { Jobs.Count: > 0 } ledger || Wallets(world, household) < Due(b)) return; // sem com que pagar, a casa não chama (espera, como o conserto de antes)
         foreach (var job in ledger.Jobs)
-            if (world.FindNpc(new NpcId(job.Npc)) is { IsAlive: true } n && n.City == household.City && Calls(world, n, item) && SkillOf(n, item) >= item.MinSkill && (n.ControllerId is null || CriticalNeeds.FreeWill(world, n))
+            if (world.FindNpc(new NpcId(job.Npc)) is { IsAlive: true } n && n.City == household.City && n.Household != household.Id && Calls(world, n, item) && SkillOf(n, item) >= item.MinSkill && (n.ControllerId is null || CriticalNeeds.FreeWill(world, n))
                 && (best is null || SkillOf(n, item) > SkillOf(best, item) || SkillOf(n, item) == SkillOf(best, item) && n.Id.Value < best.Id.Value)) best = n;
         if (best is null) return; // ninguém do ofício: o caminho de antes (o prazo do dado)
         b.By = best.Id.Value;
@@ -177,14 +190,16 @@ public static class HomeRepair
         int hour = (int)(nowMs % ((long)world.Calendar.HoursPerDay * WorldMillis.PerHour) / WorldMillis.PerHour);
         if (hour < rules.FromHour || hour >= rules.ToHour || !Free(world, npc, household, nowMs)) return;
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave <= nowMs + (item.WorkMin + rules.SlackMin) * MinuteMs) return;
-        if (NeedsTrip(world, b, item)) Fetch(world, ctx, rules, household, house, b, item, npc, nowMs, ordered: false); // #430: primeiro a ida à loja da peça; o conserto, na volta
+        if (NeedsTrip(world, b, item, npc)) Fetch(world, ctx, rules, household, house, b, item, npc, nowMs, ordered: false); // #430: primeiro a ida à loja da peça; o conserto, na volta
         else Begin(world, ctx, rules, household, house, b, item, npc, nowMs);
     }
 
     // ------------------------------------------------------------------------------------------------ #430: a ida à loja da peça
 
-    /// <summary>A peça ainda precisa ser buscada na loja: com <c>Repair.shop</c>, o morador (não o ofício, que traz a dele) sem a peça comprada e com peça a pagar.</summary>
-    private static bool NeedsTrip(WorldState world, BrokenStorage b, RepairItem item) => RulesOf(world)?.Shop is not null && !b.Pro && b.PartCoins == 0 && Math.Min(item.Part, b.Cost) > 0;
+    /// <summary>A peça ainda precisa ser buscada na loja: com <c>Repair.shop</c>, o morador sem a peça comprada e com peça a pagar. O ofício traz a dele (#431: também na própria casa: quem é do
+    /// ofício que atende chamados da habilidade conserta a casa dele com a peça que leva, como na casa do freguês; a peça é paga à loja ao começar).</summary>
+    private static bool NeedsTrip(WorldState world, BrokenStorage b, RepairItem item, Npc npc) =>
+        RulesOf(world)?.Shop is not null && !b.Pro && b.PartCoins == 0 && Math.Min(item.Part, b.Cost) > 0 && !Calls(world, npc, item);
 
     /// <summary>Alguma loja em funcionamento trabalha com a peça de reposição, mesmo sem ela no estoque agora (o fornecedor repõe): sem nenhuma, o morador não tem onde buscar a peça.</summary>
     private static bool Carries(WorldState world)
@@ -313,9 +328,11 @@ public static class HomeRepair
             if (house.Broken is not { Count: > 0 } broken) continue;
             foreach (var b in broken)
             {
-                if (!b.Pro || b.By != pro.Id.Value || b.CalledMs >= bestAt || rules.Item(b.Object) is not { } item) continue;
-                if (world.FindHousehold(new HouseholdId(house.Household)) is not { Dwelling: { } d } household || Wallets(world, household) < Due(b)) continue;
-                if (!Repairing(pro, rules) && !SomeoneHome(world, household, d.Value)) continue;
+                if (b.By != pro.Id.Value || b.CalledMs >= bestAt || rules.Item(b.Object) is not { } item) continue;
+                bool own = !b.Pro && pro.Household?.Value == house.Household && Calls(world, pro, item); // #431: a casa dele, pelo turno (a peça que ele leva; a porta é dele)
+                if (!b.Pro && !own) continue;
+                if (world.FindHousehold(new HouseholdId(house.Household)) is not { Dwelling: { } d } household || Wallets(world, household) < (own ? Math.Min(item.Part, b.Cost) : Due(b))) continue;
+                if (!own && !Repairing(pro, rules) && !SomeoneHome(world, household, d.Value)) continue;
                 best = (household, house, b, item);
                 bestAt = b.CalledMs;
             }
@@ -350,8 +367,9 @@ public static class HomeRepair
     /// <summary>O ofício e o chamado: chegou à casa, conserta; no posto (ou à toa no turno), vai até ela; a caminho, confere de novo daqui a pouco.</summary>
     private static void Dispatch(WorldState world, TickContext ctx, Npc pro, long nowMs)
     {
-        if (RulesOf(world) is not { } rules || Repairing(pro, rules) || pro.BodyTask is not null || Fainting.Holds(pro)) return;
+        if (RulesOf(world) is not { } rules || Repairing(pro, rules) || pro.BodyTask is not (null or { Action: ObjectUsage.Action, Auto: true }) || Fainting.Holds(pro)) return;
         if (CallFor(world, pro, nowMs) is not { } call) return;
+        ObjectUsage.YieldAuto(world, ctx, pro); // #431: o passatempo cede ao chamado no turno (a TV não segura quem está de serviço), como cede ao conserto do morador
         if (AtHouse(world, pro, call.Household))
         {
             if (!Begin(world, ctx, rules, call.Household, call.House, call.Broken, call.Item, pro, nowMs)) Poll(ctx, pro, nowMs);
@@ -363,7 +381,9 @@ public static class HomeRepair
         Poll(ctx, pro, nowMs);
     }
 
-    private static void Poll(TickContext ctx, Npc pro, long nowMs) => ctx.ScheduleEventAtMs(nowMs + PollMs, CareerSystem.SystemName, $"{PollEvent}|{pro.Id.Value}|{nowMs + PollMs}");
+    private static void Poll(TickContext ctx, Npc pro, long nowMs) => PollAt(ctx, pro, nowMs + PollMs);
+
+    private static void PollAt(TickContext ctx, Npc pro, long atMs) => ctx.ScheduleEventAtMs(atMs, CareerSystem.SystemName, $"{PollEvent}|{pro.Id.Value}|{atMs}");
 
     /// <summary>O evento <c>rp</c>: o ofício a caminho do chamado chegou? Conserta; ainda andando, confere de novo.</summary>
     internal static void OnPoll(WorldState world, TickContext ctx, Npc pro)
@@ -401,6 +421,7 @@ public static class HomeRepair
                 world.FoodChanged();
                 Tell(world, rules, household, "failed", nowMs, 0, ("{who}", npc.Name), ("{item}", name));
                 if (b.Pro) Poll(ctx, npc, nowMs);
+                else if (Calls(world, npc, item) && OnShift(world, npc, nowMs)) BackToPost(world, ctx, npc, nowMs); // #431: o ofício volta ao turno
                 return;
             }
 
@@ -417,6 +438,7 @@ public static class HomeRepair
             {
                 long part = b.PartCoins;
                 FoodSpoilage.Repaired(world, household, house, b, part, Text(rules, "self", ("{who}", npc.Name), ("{item}", name), ("{coins}", N(part)), ("{part}", N(part)), ("{labor}", "0")), nowMs);
+                if (Calls(world, npc, item) && OnShift(world, npc, nowMs)) BackToPost(world, ctx, npc, nowMs); // #431: consertou a casa dele no turno: outro chamado ou o posto
             }
 
             return;
@@ -458,7 +480,7 @@ public static class HomeRepair
         long? before = b.By;
         b.By = npc.Id.Value;
         b.Pro = false;
-        if (NeedsTrip(world, b, item)) // #430: a mesma regra do NPC: primeiro a peça na loja (a hora é do jogador; a loja aberta na chegada e o turno continuam valendo)
+        if (NeedsTrip(world, b, item, npc)) // #430: a mesma regra do NPC: primeiro a peça na loja (a hora é do jogador; a loja aberta na chegada e o turno continuam valendo)
         {
             string? why = house.PartTrip is not null ? "alguém da casa já foi buscar a peça" : CareerWork.IsAway(world, npc) ? "já está fora de casa"
                 : !CriticalNeeds.AtHomeNow(world, npc) ? "precisa estar em casa (a ida sai da porta de casa)" : Fetch(world, ctx, rules, household, house, b, item, npc, world.CurrentDate.TotalMilliseconds, ordered: true);

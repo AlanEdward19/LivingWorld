@@ -177,7 +177,7 @@ public class EatBeforeCare443Tests
     /// abaixo da crítica (18) e as horas de fome crítica.</summary>
     internal static Week Joaquim(Action<JsonObject>? edit)
     {
-        var root = SandboxFixtures.Parse();
+        var root = SandboxFixtures.WithoutTradesman(SandboxFixtures.Parse()); // #431: o comerciante que mora só (o caso da issue; o mundo de antes do filho Paulo)
         root["Seed"] = 263;
         edit?.Invoke(root);
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;

@@ -61,7 +61,7 @@ public class SoloCook358Tests
     [InlineData(2, false, 2L, 2L)]
     public void Who_lives_alone_cooks_one_portion(int made, bool data, long raw, long portions)
     {
-        var run = Couple(false, 20, 275, Both(Stove(made), data ? _ => { } : Without("perEater")));
+        var run = Couple(false, 20, 275, Both(r => SandboxFixtures.WithoutTradesman(r), Stove(made), data ? _ => { } : Without("perEater"))); // #431: quem mora só (o Seu Joaquim antes do filho Paulo)
         Open(run);
         var joaquim = run.World.Npcs.Single(n => n.Name == "Seu Joaquim");
         Assert.Single(run.World.FindHousehold(joaquim.Household!.Value)!.Members);

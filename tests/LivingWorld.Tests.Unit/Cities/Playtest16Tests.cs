@@ -174,7 +174,7 @@ public class Playtest16Tests
     [InlineData(22)]
     public void The_start_levels_follow_the_hour_of_the_day_not_full_bars(int hour)
     {
-        var run = Couple(body: false, hour, 275);
+        var run = Couple(body: false, hour, 275, r => SandboxFixtures.WithoutTradesman(r)); // #431: o elenco medido (o Paulo renumera as ids e o sorteio de partida de cada um é pela id)
         long now = run.World.CurrentDate.TotalMilliseconds;
         foreach (var npc in run.World.Npcs.Where(n => n.ExtraNeeds is not null))
         {

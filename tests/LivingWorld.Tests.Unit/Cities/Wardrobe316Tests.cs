@@ -64,7 +64,7 @@ public class Wardrobe316Tests
     {
         var w = Measure(seed);
 
-        Assert.Equal(7, w.Adults);
+        Assert.Equal(8, w.Adults); // #431: com o Paulo (o ofício de reparos), oito adultos
         foreach (var (id, n) in w.Dresses)
         {
             double perDay = n / (double)w.Days;
@@ -75,7 +75,7 @@ public class Wardrobe316Tests
 
         var world = w.Run.World;
         bool Employed(long id) => world.Careers?.JobOf(id) is not null || world.FindNpc(new NpcId(id))?.Employer is not null;
-        Assert.Equal(6, w.Kinds.Count(p => Employed(p.Key) && (p.Value.Contains("work") || p.Value.Contains("uniform")))); // os seis empregados se vestem para o turno (o vigia de uniforme)
+        Assert.Equal(7, w.Kinds.Count(p => Employed(p.Key) && (p.Value.Contains("work") || p.Value.Contains("uniform")))); // os sete empregados se vestem para o turno (o vigia de uniforme; #431: o Paulo)
         // #298: a aposentada não se veste para turno nenhum (nunca o uniforme). Com a ida ao mercado ela sai mais e pode, num dia de varal cheio (a roupa de casa e a de sair secando), pôr a de
         // trabalho como a substituta do dado (fallback home → out → work): por isso a conta acima é só dos empregados
         Assert.DoesNotContain(w.Kinds, p => !Employed(p.Key) && p.Value.Contains("uniform"));

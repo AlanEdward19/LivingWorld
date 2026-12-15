@@ -33,7 +33,8 @@ uma pessoa que está na casa. Ou o morador que sabe, ou o ofício que a casa cha
   no HUD, a ida `parts`. No balcão (`ra`) a peça sai do estoque e as moedas vão ao caixa; na volta (`rb`) começa o conserto.
 - A loja fechada na chegada (antes das 9h, domingo) ou sem a peça no estoque: o conserto espera com o morador (não vira o
   prazo do dado) e a hora seguinte confere de novo. Sem nenhuma loja que trabalhe com a peça, ninguém da casa pega o conserto.
-- O ofício chamado traz a peça dele (a parte da peça vai à loja, como antes).
+- O ofício chamado traz a peça dele (a parte da peça vai à loja, como antes). #431: também na casa dele: quem é do ofício
+  que atende a habilidade conserta a própria casa com a peça que leva, sem a ida (a peça é paga à loja ao começar).
 
 ## O ofício chamado
 - Sem morador que saiba, a casa chama quem tem um cargo `calls` com a mesma habilidade na cidade, com o mínimo, se a casa tem
@@ -64,5 +65,21 @@ uma pessoa que está na casa. Ou o morador que sabe, ou o ofício que a casa cha
   Controle (ninguém sabe): igual nos dois (10 consertos, 23,2 h, 6983). Teste: `Repair430Tests`.
 - Teste: `Repair427Tests` (motor) e `test_use_motion::test_who_repairs_kneels_before_the_piece_with_hands_working` (cliente).
 
-## Pendências
-- #431: o sandbox padrão não tem ninguém com o ofício `reparos` (o braço do ofício edita o cenário no teste).
+## O ofício no sandbox (#431, AD-352)
+- Paulo (27, filho do Seu Joaquim, mora com ele) é do `reparos` com o posto na loja de móveis (`MaxVacancies` 3), Reparos 62
+  (acima do `minSkill` de toda peça do dado). A renda é só o serviço (`wagePerHour` 0): a casa paga o custo, a peça vai à loja.
+- A porta: no turno, com o chamado e ninguém em casa na hora cheia, ele confere de novo a cada 15 min dentro da hora
+  (`DoorCheckMs`). Sem isso, a casa do Seu Tomás (9h–17h, na mesma loja, em casa depois das 17h) nunca era atendida (660 h).
+- A casa dele: sem chamado de freguês, no turno, ele vai em casa consertar com a peça que leva e volta ao posto (o chamado da
+  própria casa: sem cobrar mão de obra, sem quem abra a porta). Ninguém chama a si mesmo.
+- O passatempo automático cede ao chamado no turno (`ObjectUsage.YieldAuto`); quem trabalha no balcão (no prédio pela célula,
+  sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`).
+- Medido, pia quebrada a cada 2 dias em horas espalhadas, 40 dias, sementes 275/11/280: 20/20 pelo ofício em cada uma, espera
+  11,8/11,9/12,0 h (máx 38,8 h: a quebra de sábado à noite espera o turno de segunda), contra 24 h do prazo do dado (controle
+  sem ele, 0/20). A espera longa é a manhã de dia útil sem ninguém em casa até a volta do turno: a porta de verdade.
+- Sandbox de 60 dias, 8 sementes, contra o mesmo mundo sem ele: 9 quebras nos dois; prazo do dado 6 → 1 (a do dia 54, ele já
+  demitido); ofício 0 → 3 (13 a 19 h); morador 3 → 5 (o Paulo na casa dele, 3 a 15 h); quebrado por quebra 13,3 → 14,4 h.
+  Ele come e dorme (fome mínima 36–46), vivo nas 8; a casa do pai termina com 279–648 moedas (sem ele, 856–991).
+- Pendências: o emprego dele cai no dia ~49 em 7 de 8 sementes, na fuga de quem está perto do Seu Tomás caído (#487, #423);
+  5 casas não dão serviço que pague a vida dele (0 a 9 moedas em 60 dias, #491).
+- Teste: `Repair431Tests`; os testes de agenda que medem outro morador usam o elenco medido (`SandboxFixtures.WithoutTradesman`).

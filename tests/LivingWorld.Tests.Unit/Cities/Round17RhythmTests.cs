@@ -62,6 +62,7 @@ public class Round17RhythmTests
         {
             var run = Couple(body: false, startHour: 6, seed: 277, edit: root =>
             {
+                SandboxFixtures.WithoutTradesman(root); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
                 if (!watchman) foreach (var start in root["CareerStart"]!.AsArray()) if (start!["Member"]!.GetValue<string>() == "Marcos") start["Career"] = "escritorio";
                 if (!backToBed || wallDb is not null) // controle: sem o caminho de volta à cama; #314: e as paredes abertas
                 {

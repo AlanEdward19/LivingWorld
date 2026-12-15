@@ -65,7 +65,7 @@ public class LongLeisure295Tests
     [Fact]
     public void Control_without_session_in_the_plan_the_same_days_are_zapped_in_short_pieces()
     {
-        var (median, zaps, _) = Measure(275, 7, root => SandboxFixtures.WithoutPastimeSessions(root));
+        var (median, zaps, _) = Measure(275, 7, root => { SandboxFixtures.WithoutTradesman(root); SandboxFixtures.WithoutPastimeSessions(root); }); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
 
         Assert.True(median < 25, $"sem sessão a mediana foi {median:F0} min"); // é o sessionMin do dado que segura a pessoa no programa
         Assert.True(zaps > 4, $"sem sessão, {zaps:F1} trocas por pessoa e dia");

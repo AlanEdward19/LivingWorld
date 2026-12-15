@@ -116,7 +116,7 @@ public class Repair427Tests(ITestOutputHelper output)
     [Fact]
     public void A_resident_who_fails_keeps_the_part_bought_and_the_old_repair_charges_only_the_rest()
     {
-        var run = Home(fail: 1);
+        var run = Home(fail: 1, edit: r => SandboxFixtures.WithoutTradesman(r)); // #431: sem o ofício na cidade, quem errou deixa a peça para o caminho de antes (com ele, o chamado: Repair431Tests)
         Fed(run); // #430: a ida à loja da peça sai já, sem esperar o almoço
         var world = run.World;
         run.Marina.GainSkill(Repairs, 30, 100);
@@ -216,6 +216,7 @@ public class Repair427Tests(ITestOutputHelper output)
     /// <summary>Seu Tomás vira o eletricista e encanador da vila (a carreira com <c>calls</c>), com a habilidade de reparos.</summary>
     internal static void Tomas(JsonObject root)
     {
+        SandboxFixtures.WithoutTradesman(root); // #431: o braço do ofício de #427 é o Seu Tomás (o mundo de antes do Paulo)
         foreach (var start in root["CareerStart"]!.AsArray())
             if ((string)start!["Member"]! == "Seu Tomás") start["Career"] = "reparos";
         foreach (var h in root["AuthoredHouseholds"]!.AsArray())
@@ -223,9 +224,10 @@ public class Repair427Tests(ITestOutputHelper output)
                 if ((string)m!["Name"]! == "Seu Tomás") (m["Skills"] ??= new JsonObject())["7"] = 55;
     }
 
-    /// <summary>Sem ninguém que saiba (o controle): tira a habilidade de reparos de todos.</summary>
+    /// <summary>Sem ninguém que saiba (o controle): tira a habilidade de reparos de todos e, #431, o ofício de reparos do sandbox.</summary>
     internal static void Nobody(JsonObject root)
     {
+        SandboxFixtures.WithoutTradesman(root);
         foreach (var h in root["AuthoredHouseholds"]!.AsArray())
             foreach (var m in h!["Members"]!.AsArray())
                 m!["Skills"]?.AsObject().Remove("7");
