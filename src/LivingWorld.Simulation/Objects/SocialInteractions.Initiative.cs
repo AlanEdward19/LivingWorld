@@ -188,7 +188,7 @@ public static partial class SocialInteractions
     /// pergunta), sem reler o prédio: a mesma resposta.</summary>
     private static bool InReachInside(WorldState world, Npc npc, Npc o, LivingWorld.Domain.Cities.Buildings.Building building, ref bool insideKnown, ref long? inside)
     {
-        if (o.Id == npc.Id || o.City != npc.City) return false;
+        if (o.Id == npc.Id || o.City != npc.City || AwayOnCall(world, o)) return false;
         if (!PlayerGround.SameLevel(npc, o)) return false;
         var theirs = o.Interior!;
         if (npc.Interior is { } mine) return theirs.Building == mine.Building;
@@ -198,9 +198,12 @@ public static partial class SocialInteractions
         return theirsInside == inside;
     }
 
+    /// <summary>#491: quem trabalha e está fora do mapa num chamado de fora (o corpo segue na célula do posto) não é companhia de ninguém. Só quem está na ação de trabalho paga a consulta.</summary>
+    private static bool AwayOnCall(WorldState world, Npc o) => o.CurrentAction == ActionType.Work && world.Careers is not null && LivingWorld.Simulation.Careers.OutsideCall.Out(world, o);
+
     internal static bool InReach(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, Npc o, ref bool insideKnown, ref long? inside)
     {
-        if (o.Id == npc.Id || o.City != npc.City) return false;
+        if (o.Id == npc.Id || o.City != npc.City || AwayOnCall(world, o)) return false;
         // #353: quem está fora de prédio e não anda no passo fino está na própria célula (a pose de PlayerGround.PoseOf): a distância decide antes
         // do resto, a mesma resposta sem as contas de andar e de pose de quem está longe
         if (o.Interior is null && !(world.FineTime && o.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel)

@@ -349,7 +349,42 @@ public static class CareerLoader
         bool calls = false; // #427: o ofício que atende chamados de conserto (vai à casa no horário do posto)
         if (o["calls"] is not null && (o["calls"] is not JsonValue callsValue || !callsValue.TryGetValue(out calls))) return Result<CareerDef>.Fail($"{at}.calls: true ou false");
         if (calls && (!onSite || skill is null)) return Result<CareerDef>.Fail($"{at}.calls: o ofício que atende chamados é no local (onSite) e tem skillId (a habilidade das peças que conserta)");
-        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite, calls));
+        CareerWorkshop? workshop = null; // #498: a oficina do posto (as horas fazem as peças do catálogo de comprar) e a freguesia de fora
+        if (o["workshop"] is not null)
+        {
+            if (!onSite || o["workshop"] is not JsonObject w || !Number(w["keep"], out var keep) || keep < 0 || keep != Math.Floor(keep))
+                return Result<CareerDef>.Fail($"{at}.workshop: {{keep (peças inteiras, 0 ou mais), orders?}}, só no cargo no local (onSite)");
+            WorkshopOrders? orders = null;
+            if (w["orders"] is not null)
+            {
+                if (w["orders"] is not JsonObject ord || !Number(ord["perDay"], out var perDay) || perDay < 0 || !Number(ord["hour"], out var hour) || hour < 0 || hour > 23 || hour != Math.Floor(hour)
+                    || !Number(ord["backlog"], out var backlog) || backlog < 1 || backlog != Math.Floor(backlog) || ord["items"] is not JsonObject itemsNode || itemsNode.Count == 0)
+                    return Result<CareerDef>.Fail($"{at}.workshop.orders: {{perDay (0 ou mais), hour (0–23), backlog (1 ou mais), items {{objeto: peso}}}}");
+                var items = new Dictionary<string, double>();
+                foreach (var (key, value) in itemsNode)
+                {
+                    if (key.Length == 0 || !Number(value, out var weight) || weight <= 0) return Result<CareerDef>.Fail($"{at}.workshop.orders.items.{key}: peso maior que 0");
+                    items[key] = weight;
+                }
+
+                orders = new WorkshopOrders(perDay, (int)hour, (int)backlog, items);
+            }
+
+            workshop = new CareerWorkshop((int)keep, orders);
+        }
+
+        OutsideCalls? outside = null; // #491: os chamados de fora do mapa do ofício que atende chamados
+        if (o["outsideCalls"] is not null)
+        {
+            if (!calls || o["outsideCalls"] is not JsonObject c || !Number(c["perDay"], out var perDay) || perDay < 0 || !Number(c["minHours"], out var minH) || minH <= 0 || !Number(c["maxHours"], out var maxH) || maxH < minH
+                || !Number(c["laborPerHour"], out var labor) || labor < 0 || !Number(c["partResource"], out var partRes) || partRes < 0 || partRes != Math.Floor(partRes)
+                || !Number(c["partCoins"], out var partCoins) || partCoins < 0 || partCoins != Math.Floor(partCoins))
+                return Result<CareerDef>.Fail($"{at}.outsideCalls: {{perDay, minHours, maxHours, laborPerHour, partResource, partCoins}}, só no ofício que atende chamados (calls)");
+            outside = new OutsideCalls(perDay, minH, maxH, labor, (int)partRes, (long)partCoins);
+        }
+
+        return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite, calls,
+            workshop, outside));
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)

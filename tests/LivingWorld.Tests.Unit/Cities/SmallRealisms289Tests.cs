@@ -76,10 +76,19 @@ public class SmallRealisms289Tests
         var goalBuy = HomePlan.Of(world)!.Goals!.Items.ToDictionary(g => g.Id, g => g.Buy);
         var saved = new Dictionary<long, string>();
         var nightShift = new Dictionary<long, bool>();
+        var eating = new HashSet<long>();
+        var fedFull = new Dictionary<long, bool>();
         while (world.CurrentDate.TotalMilliseconds < stop)
         {
             run.Host.Cycle(run.Service);
             long now = world.CurrentDate.TotalMilliseconds;
+            foreach (var n in world.Npcs) // #498: o quanto a refeição de antes encheu (a janta que deixou a fome em 80, a porção do bolo assado às 18:45, não é a janta cheia de que a regra fala)
+            {
+                bool eatingNow = n.IsAlive && n.BodyTask is { Use: "meal" };
+                if (eating.Remove(n.Id.Value) && !eatingNow) fedFull[n.Id.Value] = (HomeLife.Value(world, n, "hunger", now) ?? 100) >= 90;
+                if (eatingNow) eating.Add(n.Id.Value);
+            }
+
             foreach (var n in world.Npcs)
             {
                 if (!n.IsAlive || n.BodyTask is not { } t || lastTask.TryGetValue(n.Id.Value, out var s) && s == t.StartedAtMs) continue;
@@ -89,7 +98,7 @@ public class SmallRealisms289Tests
                 if (t.Use != "meal") continue;
                 dishesBefore += pendingDishes.Count(d => d.Building == t.Building && now - d.At <= 30 * 60_000L); // a louça lavada entre o fogão e a mesa, com a mesa a meia hora
                 pendingDishes.RemoveAll(d => d.Building == t.Building);
-                if (LateInOwnDay(world, n, now, nightShift) && lastMeal.TryGetValue(n.Id.Value, out var prev) && now - prev < 4 * WorldMillis.PerHour) second++; // a segunda janta
+                if (LateInOwnDay(world, n, now, nightShift) && lastMeal.TryGetValue(n.Id.Value, out var prev) && now - prev < 4 * WorldMillis.PerHour && fedFull.GetValueOrDefault(n.Id.Value, true)) second++; // a segunda janta (depois de uma janta que encheu)
                 lastMeal[n.Id.Value] = now;
             }
 

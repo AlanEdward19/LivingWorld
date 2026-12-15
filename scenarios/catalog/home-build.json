@@ -688,7 +688,7 @@
    {
     "object": "sofa",
     "category": "seat",
-    "price": 30,
+    "price": 100,
     "beauty": 3,
     "resource": 20,
     "craft": {
@@ -701,7 +701,7 @@
    {
     "object": "armchair",
     "category": "seat",
-    "price": 18,
+    "price": 75,
     "beauty": 2,
     "resource": 21,
     "craft": {
@@ -714,7 +714,7 @@
    {
     "object": "chair",
     "category": "seat",
-    "price": 5,
+    "price": 30,
     "beauty": 0.5,
     "resource": 22,
     "craft": {
@@ -727,7 +727,7 @@
    {
     "object": "bed",
     "category": "bed",
-    "price": 30,
+    "price": 125,
     "beauty": 2,
     "resource": 23,
     "craft": {
@@ -740,7 +740,7 @@
    {
     "object": "bedside",
     "category": "light",
-    "price": 7,
+    "price": 30,
     "beauty": 1,
     "resource": 24,
     "craft": {
@@ -774,7 +774,7 @@
    {
     "object": "table",
     "category": "cook",
-    "price": 12,
+    "price": 55,
     "beauty": 1,
     "resource": 27,
     "craft": {
@@ -824,7 +824,7 @@
    {
     "object": "bookshelf",
     "category": "fun",
-    "price": 20,
+    "price": 80,
     "beauty": 3,
     "resource": 32,
     "wall": true,
@@ -860,7 +860,7 @@
    {
     "object": "lamp",
     "category": "light",
-    "price": 6,
+    "price": 30,
     "beauty": 1,
     "resource": 36,
     "craft": {
@@ -880,7 +880,7 @@
    {
     "object": "pouf",
     "category": "seat",
-    "price": 9,
+    "price": 40,
     "beauty": 1,
     "resource": 38,
     "craft": {
@@ -932,7 +932,7 @@
    {
     "object": "bed-deluxe",
     "category": "bed",
-    "price": 140,
+    "price": 205,
     "beauty": 4,
     "resource": 45,
     "craft": {
@@ -945,7 +945,7 @@
    {
     "object": "stove-pro",
     "category": "cook",
-    "price": 110,
+    "price": 155,
     "beauty": 2,
     "resource": 46,
     "craft": {

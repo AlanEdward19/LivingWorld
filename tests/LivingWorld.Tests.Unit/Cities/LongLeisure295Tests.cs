@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
@@ -89,7 +88,7 @@ public class LongLeisure295Tests
             foreach (var n in couple)
             {
                 long id = n.Id.Value;
-                if (CareerWork.IsAway(w, n)) awayMs[(id, now / DayMs)] = awayMs.GetValueOrDefault((id, now / DayMs)) + (now - prev);
+                if (w.Careers?.JobOf(id) is { ReturnMs: > 0 }) awayMs[(id, now / DayMs)] = awayMs.GetValueOrDefault((id, now / DayMs)) + (now - prev); // #498: fora no turno (a régua do resumo); a ida ao mercado de uma hora num domingo em casa não faz dele dia de trabalho
                 string? use = n.BodyTask is { Use: { } u, Doing: true, Partner: 0, Auto: true } && Leisure.Contains(u) ? u : null;
                 if (open.TryGetValue(id, out var o))
                 {

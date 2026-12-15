@@ -354,6 +354,18 @@ public static class HomeRepair
     internal static CellCoord? CallDestinationOf(WorldState world, Npc npc) =>
         RulesOf(world) is null || world.Careers is null ? null : CallFor(world, npc, world.CurrentDate.TotalMilliseconds) is { } call ? call.Household.Location : null;
 
+    /// <summary>#491: o bairro tem serviço para <paramref name="pro"/>: um chamado já dele (esperando a porta ou o dinheiro) ou uma quebra na casa dele que o ofício conserta. Com isso, ele não sai
+    /// para um chamado de fora do mapa (o bairro primeiro).</summary>
+    internal static bool Pending(WorldState world, Npc pro)
+    {
+        if (RulesOf(world) is not { } rules || world.Food?.Houses is not { Count: > 0 } houses) return false;
+        foreach (var house in houses)
+            if (house.Broken is { Count: > 0 } broken)
+                foreach (var b in broken)
+                    if (b.By == pro.Id.Value || pro.Household is { } own && house.Household == own.Value && rules.Item(b.Object) is { } item && Calls(world, pro, item)) return true;
+        return false;
+    }
+
     /// <summary>O corpo do ofício está no chamado (a caminho, na casa ou consertando) dentro do turno: o tempo conta como posto (é trabalho, pago pelo horário do cargo).</summary>
     internal static bool OnCall(WorldState world, Npc npc)
     {
@@ -367,7 +379,7 @@ public static class HomeRepair
     /// <summary>O ofício e o chamado: chegou à casa, conserta; no posto (ou à toa no turno), vai até ela; a caminho, confere de novo daqui a pouco.</summary>
     private static void Dispatch(WorldState world, TickContext ctx, Npc pro, long nowMs)
     {
-        if (RulesOf(world) is not { } rules || Repairing(pro, rules) || pro.BodyTask is not (null or { Action: ObjectUsage.Action, Auto: true }) || Fainting.Holds(pro)) return;
+        if (RulesOf(world) is not { } rules || Repairing(pro, rules) || pro.BodyTask is not (null or { Action: ObjectUsage.Action, Auto: true }) || Fainting.Holds(pro) || OutsideCall.Out(world, pro)) return; // #491: fora do bairro num chamado, atende na volta
         if (CallFor(world, pro, nowMs) is not { } call) return;
         ObjectUsage.YieldAuto(world, ctx, pro); // #431: o passatempo cede ao chamado no turno (a TV não segura quem está de serviço), como cede ao conserto do morador
         if (AtHouse(world, pro, call.Household))
@@ -389,7 +401,7 @@ public static class HomeRepair
     internal static void OnPoll(WorldState world, TickContext ctx, Npc pro)
     {
         long nowMs = world.CurrentDate.TotalMilliseconds;
-        if (RulesOf(world) is not { } rules || Repairing(pro, rules) || CallFor(world, pro, nowMs) is not { } call) return;
+        if (RulesOf(world) is not { } rules || Repairing(pro, rules) || OutsideCall.Out(world, pro) || CallFor(world, pro, nowMs) is not { } call) return;
         if (AtHouse(world, pro, call.Household) && pro.BodyTask is null) { if (!Begin(world, ctx, rules, call.Household, call.House, call.Broken, call.Item, pro, nowMs)) Poll(ctx, pro, nowMs); }
         else if (pro.CurrentAction == ActionType.Travel) Poll(ctx, pro, nowMs);
         else if (pro.BodyTask is null) Dispatch(world, ctx, pro, nowMs);

@@ -32,6 +32,7 @@ public sealed class CareerSystem : ISimulationSystem
         if (hod == 0 && ledger.Rhythms is { Count: > 0 } rhythms && rhythms.RemoveAll(x => world.FindNpc(new NpcId(x.Npc)) is not { IsAlive: true }) > 0) world.CareersChanged(); // #281: o livro de ritmo de quem morreu (ou saiu do mundo) não fica para sempre
 
         foreach (var job in ledger.Jobs.ToList()) TickJob(world, ctx, ledger, catalog, job, nowMs);
+        Workshop.Hourly(world, ledger, catalog, nowMs); // #498: as encomendas da freguesia de fora chegam à oficina
 
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
         if (hod == catalog.Rules.BillHour) { LivingWorld.Simulation.Objects.Visits.Prune(world); LivingWorld.Simulation.Objects.HomePlan.Prune(world); } // #278: a intenção de quem morreu ou se mudou, o hábito de quem morreu e a compra de casa sem moradores saem do livro
@@ -126,6 +127,12 @@ public sealed class CareerSystem : ISimulationSystem
         if (parts is { Length: 3 } && parts[0] == "w" && long.TryParse(parts[1], out long goer) && world.Careers is { } careers && careers.JobOf(goer) is { ReturnMs: 0, ArriveMs: 0 } shift && CareerWork.CatalogOf(world) is { } cat)
         {
             TickJob(world, ctx, careers, cat, shift, world.CurrentDate.TotalMilliseconds); // #263: a hora de sair a pé chegou (no minuto)
+            return;
+        }
+
+        if (parts is { Length: 3 } && parts[0] == OutsideCall.Event && long.TryParse(parts[1], out long caller) && long.TryParse(parts[2], out long callBack) && world.FindNpc(new NpcId(caller)) is { IsAlive: true } tradesman)
+        {
+            OutsideCall.Return(world, ctx, tradesman, callBack); // #491: a volta do chamado de fora
             return;
         }
 

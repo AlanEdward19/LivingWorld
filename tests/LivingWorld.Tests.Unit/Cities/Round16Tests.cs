@@ -159,6 +159,9 @@ public class Round16Tests
         // #361: a companhia baixa é a premissa, por construção (18, a da trajetória antes das camadas): com o agasalho seguindo a porta, Dona Lúcia passa perto no dia 0 e ele conversa com ela no dia 5
         HomeLife.Add(world, joaquim, "social", 18 - (HomeLife.Value(world, joaquim, "social", now) ?? 18), now);
         Assert.True(HomeLife.Value(world, joaquim, "social", now) < 30, "a companhia dele deveria estar baixa");
+        // #498: o descanso também é premissa por construção: no mundo com a marcenaria e o chamado de fora a noite dele mudou e às 01:45 do dia 6 ele dormia com o sono em 42 (não acorda descansado);
+        // a premissa da cena é a de acordar descansado no escuro, então o sono vem cheio, como a companhia vem baixa
+        joaquim.SetSleep(100, now / WorldMillis.PerHour);
         if (hourCame) world.Careers!.RhythmOf(joaquim.Id.Value)!.WakeShiftMin -= 4 * 60;
         int talks = 0;
         while (world.CurrentDate.TotalMilliseconds < 6 * day + 4 * WorldMillis.PerHour)

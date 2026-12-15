@@ -52,6 +52,28 @@ public sealed class CareerJob
     public long WorkedMs { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool OnPost { get; set; }
+
+    /// <summary>#491: o chamado de fora do mapa em curso (o ofício fora do bairro): a volta (0 = nenhum; o corpo está fora do mapa até lá) e a mão de obra que a economia de fora paga na volta.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CallBackMs { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CallLabor { get; set; }
+}
+
+/// <summary>#498: uma peça na bancada da oficina de um empregador (<see cref="Employer"/>): o objeto do catálogo de comprar e o recurso em que a loja o guarda, a encomenda de fora (<see cref="Price"/>
+/// &gt; 0: o preço que a economia de fora paga quando a peça sai; 0 = para a prateleira), se o material já saiu do estoque (<see cref="Started"/>), o tempo de trabalho já feito e o que a peça pede.
+/// Canônico: a próxima hora do marceneiro, o caixa da loja e o estoque dependem dela.</summary>
+public sealed class CraftOrder
+{
+    public long Seq { get; set; }
+    public long Employer { get; set; }
+    public string Object { get; set; } = "";
+    public int Resource { get; set; }
+    public long Price { get; set; }
+    public long AtMs { get; set; }
+    public bool Started { get; set; }
+    public long DoneMs { get; set; }
+    public long NeedMs { get; set; }
 }
 
 /// <summary>#263: a conta de uma casa (<c>Household</c>) para um tipo de conta do catálogo: o uso medido desde a última emissão, a conta aberta (valor, multa, vencimento),
@@ -307,6 +329,13 @@ public sealed class CareerLedger
     /// <summary>#281: o ritmo aprendido de cada pessoa (em ordem de pessoa). Nulo até a primeira. Canônico: o acordar de hoje e a hora que ela costuma deitar alimentam a decisão.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<PersonRhythm>? Rhythms { get; set; }
+
+    /// <summary>#498: as peças nas bancadas das oficinas (encomendas de fora e a da prateleira), em ordem de chegada. Nulo até a primeira (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<CraftOrder>? Crafts { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long NextCraft { get; set; }
 
     public PersonRhythm? RhythmOf(long npc)
     {
