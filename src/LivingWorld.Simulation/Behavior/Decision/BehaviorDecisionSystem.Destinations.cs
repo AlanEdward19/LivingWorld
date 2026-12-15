@@ -30,11 +30,12 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>#258: fora de casa, com uma necessidade do catálogo (bexiga, higiene) abaixo do limite e a casa por perto (a cama dela é o destino de sempre): a
-    /// pessoa volta para casa, onde os objetos estão; lá o cuidado é o de sempre (<see cref="LivingWorld.Simulation.Objects.ObjectUsage.TryCare"/>).</summary>
+    /// pessoa volta para casa, onde os objetos estão; lá o cuidado é o de sempre (<see cref="LivingWorld.Simulation.Objects.ObjectUsage.TryCare"/>). #495: só a necessidade que a casa atende agora
+    /// chama (<see cref="LivingWorld.Simulation.Objects.HomeLife.HomeCannotServe"/>): com a água cortada, a higiene no zero não leva ninguém do largo para casa a cada despertar.</summary>
     internal static bool CareCallsHome(WorldState world, Npc npc, long nowMs)
     {
         if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation == home.Location) return false;
-        return (LivingWorld.Simulation.Objects.HomeLife.MostUrgent(world, npc, nowMs) is not null || LivingWorld.Simulation.Objects.HomePlan.CallsHome(world, npc, nowMs) // #277: a hora do hábito e a de antes do turno também chamam para casa
+        return (LivingWorld.Simulation.Objects.HomeLife.UrgentHomeServes(world, npc, nowMs) || LivingWorld.Simulation.Objects.HomePlan.CallsHome(world, npc, nowMs) // #277: a hora do hábito e a de antes do turno também chamam para casa
                 || npc.Wardrobe is not null && LivingWorld.Simulation.Objects.Wardrobe.ColdCallsHome(world, npc, nowMs)) // #388: na rua sem agasalho, esfriando: volta para casa
             && SleepDestinationOf(world, npc) is { } bed && bed == home.Location;
     }

@@ -90,7 +90,9 @@ public class CompanyByBelief398Tests
         var (world, her, _, home, friendHome, square) = Lonely();
         ArriveAndWait(world, her, friendHome, minutes: 21);
         her.MoveTo(home, world.CurrentDate.TotalHours);
-        Assert.Equal(0.15, SocialOuting.Belief(world, her, friendHome, world.CurrentDate.TotalMilliseconds), 3);
+        // #495 (AD-355): achado vazio agora mesmo (dentro de emptyHourSpan), o lugar não pesa nada (antes 0,15 já na volta); no dia seguinte à mesma hora, a lembrança pesa 0,15
+        Assert.Equal(0, SocialOuting.Belief(world, her, friendHome, world.CurrentDate.TotalMilliseconds), 3);
+        Assert.Equal(0.15, SocialOuting.Belief(world, her, friendHome, world.CurrentDate.TotalMilliseconds + 24 * WorldMillis.PerHour), 3);
         Assert.Equal(square, BehaviorDecisionSystem.CompanyDestinationOf(world, her));
     }
 

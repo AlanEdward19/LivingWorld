@@ -100,11 +100,13 @@ public sealed partial class BehaviorDecisionSystem
         // criança (e quem ainda não anda) não sai sozinha; quem está de luto e quem cuida de doente no dia de cuidado fica em casa
         if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) return null;
         if (!world.OntogenyRules.IsEligible(npc.Development, ActionType.Travel)) return null;
-        if (world.IsCaregiver(npc.Id) && LivingWorld.Simulation.Health.SickBehavior.IsCareDay(world, npc.Id, now)) return null;
-        if (npc.Psyche is { } psyche && now < psyche.CalmFromTick
-            && LivingWorld.Simulation.Cognition.PsycheMechanic.SocialWithdrawal(world, npc, now) > 0) return null;
-
         var home = npc.Household is { } hh ? world.FindHousehold(hh) : null;
+        // #493: "fica em casa" é a casa, não onde a pessoa está: fora dela (a soleira, a rua, o largo) a folga é a volta. Antes a Helena, recolhida (luto, AD-138), saía pela parede para a rua
+        // na passada de hora em hora e ficava lá em pé, a 2 células de casa, até 105 min (nada a mandava de volta: a folga dela era "ficar onde está")
+        if (world.IsCaregiver(npc.Id) && LivingWorld.Simulation.Health.SickBehavior.IsCareDay(world, npc.Id, now)) return HomeIfAway(world, npc, home);
+        if (npc.Psyche is { } psyche && now < psyche.CalmFromTick
+            && LivingWorld.Simulation.Cognition.PsycheMechanic.SocialWithdrawal(world, npc, now) > 0) return HomeIfAway(world, npc, home);
+
         CellCoord anchor = home is { IsHomeless: false } ? home.Location : npc.CurrentLocation;
         int maxCells = world.NeedsRules.Psyche.SeekCompanyMaxCells;
         double tired = 100 - npc.SleepAt(now);
@@ -122,7 +124,7 @@ public sealed partial class BehaviorDecisionSystem
         if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, maxCells))
             options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0)) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds)); // #378: o largo que ela achou vazio a essa hora pesa menos
 
-        if (marketIndex.NearestTo(anchor) is { } market && Near(market.Location, anchor, maxCells)
+        if (marketIndex.NearestFrom(anchor) is { } market && Near(market.Location, anchor, maxCells) // #495: a casa vazia também (fora da visão do tick)
             && (world.FindCity(npc.City) is not { } c2 || market.Location != c2.Location))
             options[count++] = (LeisureKind.Market, market.Location, (evening ? 3 : 6 + lonely / 4) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, market.Location, world.CurrentDate.TotalMilliseconds));
 
@@ -149,6 +151,10 @@ public sealed partial class BehaviorDecisionSystem
         }
         return null;
     }
+
+    /// <summary>#493: a casa, para quem está fora dela (nem na célula nem na planta da casa); nulo para quem já está em casa ou não tem casa.</summary>
+    private static CellCoord? HomeIfAway(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household? home) =>
+        home is { IsHomeless: false } && npc.CurrentLocation != home.Location && !AtHomeIndoors(world, npc) ? home.Location : null;
 
     /// <summary>#286: o mundo tem visitas de verdade (<c>Social.rules.visits</c>): ir à casa de outra família é andar até a porta e tocar a campainha (<see cref="LivingWorld.Simulation.Objects.Visits"/>), e quem
     /// mora decide se recebe. Sem isto a folga e a ida atrás de companhia levavam a pessoa à casa do conhecido e a deixavam lá, usando a pia e a TV dos outros por horas (Dona Lúcia, 4,5 h no teste de jogo 15).</summary>

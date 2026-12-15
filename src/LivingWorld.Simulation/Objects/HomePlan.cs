@@ -420,7 +420,7 @@ public static class HomePlan
     {
         var list = Pressures(world, npc, nowMs);
         for (int i = 0; i < list.Count; i++)
-            if ((HomeLife.Value(world, npc, list[i].Need, nowMs) ?? 100) < list[i].Line) return true;
+            if ((HomeLife.Value(world, npc, list[i].Need, nowMs) ?? 100) < list[i].Line && !HomeLife.HomeCannotServe(world, npc, list[i].Need)) return true; // #495: só o que a casa atende agora
         return false;
     }
 

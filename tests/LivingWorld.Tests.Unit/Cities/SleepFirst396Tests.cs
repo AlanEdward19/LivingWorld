@@ -43,7 +43,8 @@ public class SleepFirst396Tests
             else
             {
                 longest = Math.Max(longest, ++awake);
-                if (LivingWorld.Simulation.Objects.HomeLife.Value(world, joaquim, "sleep", world.CurrentDate.TotalMilliseconds) < 12) exhausted++;
+                // #495: a hora do vital da lista (o vaso, a comida, a água) é a própria regra (só o crítico da lista reabre a vigília), não exaustão de pé
+                if (LivingWorld.Simulation.Objects.HomeLife.Value(world, joaquim, "sleep", world.CurrentDate.TotalMilliseconds) < 12 && joaquim.BodyTask?.Use is not ("toilet" or "drink" or "snack" or "meal" or "cook")) exhausted++;
             }
             fired |= world.Careers!.Notices.Any(n => n.Npc == joaquim.Id.Value && n.Kind == "fired");
         }
@@ -63,6 +64,8 @@ public class SleepFirst396Tests
         // sem a ida fantasma de uma hora, as três primeiras noites dele são as mesmas da regra e a lavagem da meia-noite só começa no 4º dia (20 h de sono, todas antes dela): por isso a
         // medida é a vigília e a exaustão, não o total de sono. Antes de AD-322 (#403) as faltas o demitiam.
         Assert.True(before.LongestAwake > 24 && before.ExhaustedAwake >= 24, table);
+        // #495 (AD-355): com o mercado na escolha do tempo livre também de casa vazia, a semana diverge no 1º dia (ele fica a hora depois do turno no mercado) e numa madrugada a fome crítica e o
+        // vaso (bexiga 19) o levantam às 2 h e às 4 h com o sono abaixo de 12: horas da regra, que não contam como exaustão de pé (sem o filtro, 3 horas; com ele, 2)
         // os avisos da conta no livro no fim do mesmo mundo: o Careers263Tests
     }
 }
