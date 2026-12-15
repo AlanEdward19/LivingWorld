@@ -235,6 +235,9 @@ public static class NpcWakeScheduler
             // #410 (achado na fusão com #297/#398): a necessidade já urgente (o sono abaixo da linha) não empurra para uma hora depois a desistência de quem espera sozinho no largo nem o fim da
             // estada: a Helena, com sono 28, ficou 70 min sozinha no largo (a desistência era às 17:00, o despertar foi às 17:50)
             if (outing > nowMs && outing < next) { next = outing; cause = WakeCause.Attention; }
+            // #493: nem a chegada de quem está a caminho. A Helena saiu do largo às 18:35 com o fim da estada já vencido (18:31, só apagado no despertar seguinte) e a ida de 6 s
+            // virou uma hora "andando" com o corpo já em casa (a pose é o destino), sem poder ir ao vaso: a bexiga desceu de 26 a 12
+            if (arrivalPending && travelArrivalMs!.Value < next) { next = travelArrivalMs.Value; cause = WakeCause.TravelArrival; }
         }
         world.WakeCounters.RecordScheduled(cause, npc.CurrentAction);
 

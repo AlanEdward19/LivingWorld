@@ -52,4 +52,20 @@ public class NpcWakeSecondsTests
             ("{\"NpcId\":1,\"TargetTick\":5,\"Sequence\":9}", "{\"NpcId\":1,\"TargetTick\":\"18000030ms\",\"Sequence\":9}"),
             (full, inside));
     }
+
+    [Fact]
+    public void An_overdue_need_does_not_push_a_pending_arrival_an_hour_away()
+    {
+        // #493: a Helena saiu do largo com algo já vencido e a ida de 6 s virou 1 h "andando" com o corpo já em casa, sem ir ao vaso
+        var world = Build(1);
+        var npc = world.FindNpc(new NpcId(1))!;
+        npc.SetThirstDecayRate(4, 0);
+        npc.SetThirst(5);
+        npc.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Travel, 0);
+        long now = 1_000, arrival = now + 6_000;
+
+        long next = NpcWakeScheduler.ComputeNextWakeMs(npc, world.NeedsRules, world.ActionCatalog, now, world, travelArrivalMs: arrival);
+
+        Assert.Equal(arrival, next);
+    }
 }

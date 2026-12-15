@@ -472,11 +472,13 @@ public sealed partial class BehaviorDecisionSystem
         bool fine = world.FineTime;
         var destination = WorkDestinationOf(world, npc);
         var chosen = destination is { } dest && dest != npc.CurrentLocation ? ActionType.Travel : ActionType.Work;
+        var index = MarketIndex.BuildForTick(world);
+        if (chosen == ActionType.Travel && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null)
+            LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, destination, nowMs, index); // #488: a ida ao posto também deixa só quem esperava com ela
         StartAction(world, ctx, npc, chosen, now, nowMs, fine);
         npc.SetTravelPurpose(chosen == ActionType.Travel ? ActionType.Work : null);
         if (chosen == ActionType.Travel) StepOutFor(world, npc, destination!.Value); // #371: saiu de casa para o posto: não está mais dentro dela
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
-        var index = MarketIndex.BuildForTick(world);
         if (fine)
         {
             var leg = TravelLegNow(world, npc, index);

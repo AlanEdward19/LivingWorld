@@ -31,18 +31,46 @@ public static partial class SocialInteractions
 
     /// <summary>#378: há alguém ao alcance de uma conversa (a mesma janela de <see cref="Around"/>: mesmo andar, mesmo prédio ou os dois fora, a até 3 células). É o que a pessoa vê de onde está.</summary>
     /// <remarks>#398: na vila de código todo despertar num lugar de ver gente pergunta isto; para no primeiro ao alcance, sem montar nem ordenar a lista.</remarks>
-    internal static bool AnyoneInReach(WorldState world, Npc npc)
+    internal static bool AnyoneInReach(WorldState world, Npc npc) => Scan(world, npc, null, null);
+
+    /// <summary>#488: há alguém ao alcance que fica (não está de saída, a caminho de outro lugar): a companhia de quem espera gente.</summary>
+    internal static bool AnyoneStayingInReach(WorldState world, Npc npc) => Scan(world, npc, null, null, staying: true);
+
+    /// <summary>#488: há alguém ao alcance que fica e não está no turno (quem trabalha some para dentro do posto ou sai na troca do turno).</summary>
+    internal static bool AnyoneOffShiftInReach(WorldState world, Npc npc) => Scan(world, npc, null, null, staying: true, offShift: true);
+
+    /// <summary>#488: há alguém ao alcance que fica, além de <paramref name="except"/> (quem está saindo dali).</summary>
+    internal static bool AnyoneStayingInReachBut(WorldState world, Npc npc, Npc except) => Scan(world, npc, except, null, staying: true);
+
+    /// <summary>#488: quem está ao alcance de <paramref name="npc"/> (a janela de <see cref="AnyoneInReach"/>), em <paramref name="into"/> (limpa antes), por id.</summary>
+    /// <remarks><paramref name="at"/>: a célula de onde ela olha (quem acabou de pôr o pé na estrada ainda olha da célula de onde sai).</remarks>
+    internal static void InReachOf(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, List<Npc> into)
     {
-        var at = PlayerGround.PoseOf(world, npc);
+        into.Clear();
+        Scan(world, npc, null, into, at);
+        into.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+    }
+
+    /// <summary>A varredura do alcance: sem <paramref name="into"/>, para no primeiro (fora <paramref name="except"/>); com ela, junta todos.</summary>
+    private static bool Scan(WorldState world, Npc npc, Npc? except, List<Npc>? into, LivingWorld.Domain.Geography.CellCoord? from = null, bool staying = false, bool offShift = false)
+    {
+        var at = from ?? PlayerGround.PoseOf(world, npc);
         bool insideKnown = false;
         long? inside = null;
         var index = world.AliveNpcIndex;
+        bool Hit(Npc o, ref bool known, ref long? within)
+        {
+            if (o == except || staying && (o.CurrentAction == ActionType.Travel || offShift && o.CurrentAction == ActionType.Work) || !InReach(world, npc, at, o, ref known, ref within)) return false;
+            if (into is null) return true;
+            into.Add(o);
+            return false;
+        }
         if (world.FineTime)
         {
             var alive = index.Alive;
             for (int i = 0; i < alive.Count; i++)
-                if (InReach(world, npc, at, alive[i], ref insideKnown, ref inside)) return true;
-            return false;
+                if (Hit(alive[i], ref insideKnown, ref inside)) return true;
+            return into is { Count: > 0 };
         }
         // #353 (custo): de hora em hora, quem está fora de prédio está na própria célula (InReach): só as células a até 3 da pose; quem está dentro de um, a pose sai
         // da planta, pela lista dos que estão dentro. A resposta é a da varredura de todos os vivos (a pergunta é "há alguém", sem ordem)
@@ -51,7 +79,7 @@ public static partial class SocialInteractions
             {
                 var bucket = index.LocatedAt(new LivingWorld.Domain.Geography.CellCoord(at.X + dx, at.Y + dy));
                 for (int i = 0; i < bucket.Count; i++)
-                    if (bucket[i].Interior is null && InReach(world, npc, at, bucket[i], ref insideKnown, ref inside)) return true;
+                    if (bucket[i].Interior is null && Hit(bucket[i], ref insideKnown, ref inside)) return true;
             }
         var groups = index.InteriorGroups();
         long stamp = world.BuildingsStamp;
@@ -72,14 +100,14 @@ public static partial class SocialInteractions
                 {
                     var local = people[i].Interior!.LocalCell;
                     if (Math.Max(Math.Abs(origin.X + local.X - at.X), Math.Abs(origin.Y + local.Y - at.Y)) <= 3
-                        && InReach(world, npc, at, people[i], ref insideKnown, ref inside)) return true;
+                        && Hit(people[i], ref insideKnown, ref inside)) return true;
                 }
             }
             else
                 for (int i = 0; i < people.Count; i++)
-                    if (InReach(world, npc, at, people[i], ref insideKnown, ref inside)) return true;
+                    if (Hit(people[i], ref insideKnown, ref inside)) return true;
         }
-        return false;
+        return into is { Count: > 0 };
     }
 
     internal static bool InReach(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord at, Npc o, ref bool insideKnown, ref long? inside)
