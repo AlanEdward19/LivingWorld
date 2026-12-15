@@ -41,9 +41,11 @@ public class OptimizationEquivalenceTests
     // #398 (AD-319): regravados de propósito: a ida atrás de companhia vai pelo que a pessoa sabe (a casa do conhecido e o largo pelo costume lembrado) e quem chega sem ninguém ao alcance desiste e volta
     // #449 (AD-348): regravados de propósito só pelo estado novo (`Npc.PreviousProfession`/`ProfessionSinceTick`): com os dois campos fora do JSON os hashes das sementes 1 e 2 são os de antes, byte a byte
     // #441 (AD-350): regravados de propósito: na vila de código quem chega ao fim do passeio curto sem ninguém ao alcance desiste e volta (o destino da saída, como no sandbox)
-    [InlineData(1UL, "5ff6140b352f333e5d5a218afd72fe562bb76ed8823ae6a34bc207d240f25ccf", "977f294617374e140c6566d4ffcc1614cdb7d03ec85c218496b403508704cd65")]
+    // #431 (AD-352): regravados de propósito: quem está no posto (no prédio pela célula, sem cômodo) não é companhia de quem está na rua (`SocialInteractions.InReach`); com a regra antiga os hashes são os de antes, byte a byte;
+    // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
+    [InlineData(1UL, "e48aaa5b31e1e52575fd6e428e98e5371de0dcc21bccd3c683703ae55952facc", "2ea8889477246b32bc690693a4d91c871b1e6520a73b1b3a0697edea89d8ea33")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "52e9a7877facea64e7b4395c4b5c72d1b09e53c8077156d47206aff44d17e1eb", "e1a4683618d42acc6ca15eaa6e9e15509f810fdd9d29f9c2d9b96bad87ea10e6")]
+    [InlineData(2UL, "5c9a43652a6f655e519b7e2ba02eb73e715d3eb0f7a6726b642131845d3ea868", "4fd4d62dd30ac662cb6be1fd76f0797e8c0bc4e3ce6da6e47575fe8997508fd5")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
