@@ -59,7 +59,7 @@ necessidade que a casa atende agora chama para casa (`HomeLife.HomeCannotServe`:
 desistência; o destino é o largo até o fim da estada sorteada ([pastimes-and-outings](pastimes-and-outings.md)).
 **A volta para casa não isola quem mora só (#489, AD-358).** Medida por pessoa (`LonelinessTally`, linhas `solidao` do `demography-report` e do
 `MenuWorldsYearsReport` com `LW_MENU_LONELY=1`; pareie com `scripts/paired-loneliness.py`): as regras da desistência (#441, #488) baixam a solidão
-de quem mora só, e mandá-lo pelo costume a outro lugar em vez de para casa não mudou nada; o que sobe a dele é ir pelo costume, não pela verdade.
+de quem mora só, e mandá-lo pelo costume a outro lugar em vez de para casa não mudou nada; na vila de código o que sobe a dele é ir pelo costume, não pela verdade (nos mundos do menu nem isso).
 
 ## Dentro de casa (item 4)
 `BuildingOccupancySystem.Place` recebe a posição do morador entre os da casa (`SleeperRank`, por id): o r-ésimo fica com a r-ésima
