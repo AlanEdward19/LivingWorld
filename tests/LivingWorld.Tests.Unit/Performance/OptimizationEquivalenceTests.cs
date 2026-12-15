@@ -40,9 +40,10 @@ public class OptimizationEquivalenceTests
     // vila 90 d: vivos e mortes iguais, fome média 75,0 → 74,9 e 74,4 → 74,8, parte de cada ação a até 1,3 ponto (trabalho 23,7 → 24,1% e 20,2 → 21,5%: ninguém mais é solto do posto pelo passo da lida)
     // #398 (AD-319): regravados de propósito: a ida atrás de companhia vai pelo que a pessoa sabe (a casa do conhecido e o largo pelo costume lembrado) e quem chega sem ninguém ao alcance desiste e volta
     // #449 (AD-348): regravados de propósito só pelo estado novo (`Npc.PreviousProfession`/`ProfessionSinceTick`): com os dois campos fora do JSON os hashes das sementes 1 e 2 são os de antes, byte a byte
-    [InlineData(1UL, "ccbf45ca0f638e502eacdc6db4928787a32a0b7c613a948b60495f4b35df8220", "8aa80b340ab26c05183efa246c489a2f3686fc88eb76fb2f5d3971914f31c09b")]
+    // #441 (AD-350): regravados de propósito: na vila de código quem chega ao fim do passeio curto sem ninguém ao alcance desiste e volta (o destino da saída, como no sandbox)
+    [InlineData(1UL, "5ff6140b352f333e5d5a218afd72fe562bb76ed8823ae6a34bc207d240f25ccf", "977f294617374e140c6566d4ffcc1614cdb7d03ec85c218496b403508704cd65")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "d7aca147dcf1805eb4c14c1bfc8ee6e53808546a82f225df820f5364b28467e1", "bb17a7bc358f98dc77b2d471e1354b86017e54e2bbeacace1b252dc034ac2c79")]
+    [InlineData(2UL, "52e9a7877facea64e7b4395c4b5c72d1b09e53c8077156d47206aff44d17e1eb", "e1a4683618d42acc6ca15eaa6e9e15509f810fdd9d29f9c2d9b96bad87ea10e6")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
