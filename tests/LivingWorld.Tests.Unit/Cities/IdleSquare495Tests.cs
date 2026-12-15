@@ -85,24 +85,24 @@ public class IdleSquare495Tests
     {
         var differ = new List<string>();
         foreach (ulong seed in Enumerable.Range(1, 10).Select(x => (ulong)x)) // vários sorteios de bloco (a pessoa e o bloco de 6 h são a chave)
-        for (int hour = 6; hour <= 15; hour += 3)
-        {
-            var run = Couple(body: false, hour, seed);
-            var world = run.World;
-            var tomas = world.Npcs.Single(n => n.Name == "Seu Tomás");
-            tomas.SetHealth(health);
-            var square = world.FindCity(tomas.City)!.Location;
-            var home = world.FindHousehold(tomas.Household!.Value)!.Location;
-            long at = world.CurrentDate.TotalHours;
-            foreach (var n in world.Npcs) if (n.IsAlive && n.CurrentLocation == home && n != tomas) n.MoveTo(new CellCoord(1, 1), at); // longe dele (no largo seriam companhia)
-            tomas.MoveTo(square, at);
-            Assert.DoesNotContain(world.Npcs, n => n.IsAlive && n.CurrentLocation == home); // a pré-condição: ninguém em casa
+            for (int hour = 6; hour <= 15; hour += 3)
+            {
+                var run = Couple(body: false, hour, seed);
+                var world = run.World;
+                var tomas = world.Npcs.Single(n => n.Name == "Seu Tomás");
+                tomas.SetHealth(health);
+                var square = world.FindCity(tomas.City)!.Location;
+                var home = world.FindHousehold(tomas.Household!.Value)!.Location;
+                long at = world.CurrentDate.TotalHours;
+                foreach (var n in world.Npcs) if (n.IsAlive && n.CurrentLocation == home && n != tomas) n.MoveTo(new CellCoord(1, 1), at); // longe dele (no largo seriam companhia)
+                tomas.MoveTo(square, at);
+                Assert.DoesNotContain(world.Npcs, n => n.IsAlive && n.CurrentLocation == home); // a pré-condição: ninguém em casa
 
-            var there = BehaviorDecisionSystem.OutingDestinationOf(world, tomas, ActionType.Idle, MarketIndex.BuildForTick(world));
-            tomas.MoveTo(home, at);
-            var fromHome = BehaviorDecisionSystem.OutingDestinationOf(world, tomas, ActionType.Idle, MarketIndex.BuildForTick(world));
-            if (there is not null && there != fromHome) differ.Add($"{seed}/{hour} h: no largo {there}, em casa {fromHome}");
-        }
+                var there = BehaviorDecisionSystem.OutingDestinationOf(world, tomas, ActionType.Idle, MarketIndex.BuildForTick(world));
+                tomas.MoveTo(home, at);
+                var fromHome = BehaviorDecisionSystem.OutingDestinationOf(world, tomas, ActionType.Idle, MarketIndex.BuildForTick(world));
+                if (there is not null && there != fromHome) differ.Add($"{seed}/{hour} h: no largo {there}, em casa {fromHome}");
+            }
 
         Assert.True(differ.Count == 0, string.Join("; ", differ)); // o achado (semente 11, dia 9, 06:05): no largo, a casa; em casa, o largo. Sem a regra, 8 dos 40 diferem (2/12, 3/12, 3/15, 5/6, 6/12, 6/15, 9/6, 9/9)
     }
@@ -147,8 +147,10 @@ public class IdleSquare495Tests
     [Trait("Speed", "Slow")]
     public void Helena_withdrawn_does_not_stand_alone_in_the_street_by_her_door()
     {
-        long longest = LongestAloneMin(99, 40);
-        Assert.True(longest <= 30, $"maior espera sozinha na rua: {longest} min"); // antes 105 (dia 32, 13,17, recolhida pelo luto); a desistência no largo é aos 20 min
+        // antes 105 na 99 (dia 32, 13,17, recolhida pelo luto); com a #499 (o Seu Tomás dispensado da loja sem caixa) a 99 não chega mais lá e a 11 chega a 150 (dia 46, 13,17): as duas.
+        // A desistência no largo é aos 20 min
+        long longest = Math.Max(LongestAloneMin(99, 40), LongestAloneMin(11, 50));
+        Assert.True(longest <= 30, $"maior espera sozinha na rua: {longest} min");
     }
 
     internal sealed record Sixty(int SquareTrips, int SquareWorstDay, long WorstDay, long HelenaMaxMin, long HelenaSumMin, string HelenaWorstAt);
