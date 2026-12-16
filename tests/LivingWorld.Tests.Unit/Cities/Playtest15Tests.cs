@@ -239,6 +239,7 @@ public class Playtest15Tests
             Assert.True(service.Incarnate(world, world.Npcs.Single(n => n.Name == "Marina").Id, "alan", PossessionMode.Full).IsSuccess); // o jogador não atende a campainha
             var max = new Dictionary<(long, long), int>();
             var asked = new Dictionary<(long, long), List<long>>();
+            var doors = new Dictionary<(long, long), HashSet<long>>(); // (quem, a casa de quem atende) → as idas
             while (world.CurrentDate.TotalMilliseconds < 3 * 24 * WorldMillis.PerHour)
             {
                 clock.Tick(world, 1000);
@@ -254,10 +255,16 @@ public class Playtest15Tests
                         var key = (npc.Id.Value, v.Host);
                         if (!asked.TryGetValue(key, out var list)) asked[key] = list = [];
                         if (!list.Contains(v.StartedMs)) list.Add(v.StartedMs);
+                        if (world.FindNpc(new NpcId(v.Host))?.Household is { } hostHome)
+                        {
+                            if (!doors.TryGetValue((npc.Id.Value, hostHome.Value), out var went)) doors[(npc.Id.Value, hostHome.Value)] = went = [];
+                            went.Add(v.StartedMs);
+                        }
                     }
             }
 
-            retried += max.Values.Count(t => t >= 2);
+            // #422: tentar de novo é voltar à mesma porta depois de não ser atendido (a segunda pode ser atendida: antes só contava a que falhava de novo)
+            retried += max.Count(kv => kv.Value >= 2 || kv.Value >= 1 && doors.TryGetValue(kv.Key, out var walks) && walks.Count >= 2);
             foreach (var (_, list) in asked)
                 foreach (var d in list.GroupBy(ms => ms / (24L * WorldMillis.PerHour)))
                     Assert.True(d.Count() <= 4, "no máximo as tentativas do dado (3) mais a primeira vontade do dia");

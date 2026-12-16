@@ -242,7 +242,7 @@ public class Pregnancy323Tests
     {
         static int Cooked(Action<JsonObject>? edit)
         {
-            var run = Couple(body: false, 18, 275, edit);
+            var run = Couple(body: false, 18, 275, root => { SandboxFixtures.WithoutHaulChoice(root); edit?.Invoke(root); }); // #422: as duas pontas sem a busca do móvel (a ida dela à loja no dia 0 muda a refeição pronta da casa)
             Pregnant(run, 20, prenatalWeek: 20);
             var told = new List<CareerNotice>();
             For(run, 7 * 24, w => Symptoms320Tests.Collect(w, told));
