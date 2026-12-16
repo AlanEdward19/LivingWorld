@@ -133,7 +133,7 @@ public static class Groceries
     {
         if (Of(world) is not { } g || !Decides(world, npc) || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return false;
-        if (Due(world, g, household, house, nowMs) is not { } run) return false;
+        if (Due(world, g, household, house, nowMs) is not { } run) return Craving(world, ctx, g, npc, household, house, nowMs, woke);
         if (Market(world, g, nowMs, open: true) is not { } store) return false;
         long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource));
         double days = DaysOf(world, g, household, nowMs);
@@ -163,6 +163,58 @@ public static class Groceries
         if (ListOf(world, g, g.Big, household, house, nowMs) <= 0 || Spendable(world, g, npc, household, nowMs) < price + d.Fee) return false;
         Begin(world, ctx, npc, house, store, big: true, freshOnly: false, 0, (nowMs, nowMs + (long)(d.Hours * WorldMillis.PerHour)), delivery: true, nowMs);
         return true;
+    }
+
+    /// <summary>#420 (AD-361): sem ida da lista devida, a ida só pelo desejo da gestante (<see cref="Cravings.Errand"/>): a ida rápida (<c>topUp.stayMin</c>) pelo caminho comum, o mercado aberto na
+    /// chegada, com dinheiro para uma unidade do tipo. Verdadeiro se saiu.</summary>
+    private static bool Craving(WorldState world, TickContext ctx, GroceryRules g, Npc npc, Household household, HouseFood house, long nowMs, bool woke)
+    {
+        if (Cravings.RulesOf(world) is not { Buy: > 0 } c || Cravings.Errand(world, npc, household, house, g.MinAgeYears, nowMs) is not { } want) return false;
+        if (Market(world, g, nowMs, open: true) is not { } store || BodySymptoms.WantsRest(world, npc, nowMs)) return false; // o desejo não espera a chuva (a ida é curta e é por ela)
+        if (Cravings.PriceOf(want.Kind, store.Prices.GetValueOrDefault(new ResourceType(g.Resource))) is var each && (each <= 0 || HomePlan.AboveReserve(world, npc, 0) < each)) return false;
+        if ((HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < g.LeaveHungerAbove) return false; // com fome, come antes de sair
+        if (ShopTrip.Plan(world, npc, store, g.WalkMin, g.TopUp.StayMin, g.SlackMin, nowMs, woke: woke) is not { } plan) return false;
+        BeginCraving(world, ctx, npc, house, store, want.Her, want.Kind, c.Buy, plan, nowMs);
+        return true;
+    }
+
+    /// <summary>#420: a casa reage ao desejo (pelo cuidado da casa, <see cref="HomeTending"/>: quem está à toa em casa, entre um passatempo e outro): a ida só pelo desejo, se cabe agora.</summary>
+    public static bool CravingRun(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (Cravings.RulesOf(world) is not { Buy: > 0 } || Of(world) is not { } g || !Decides(world, npc) || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc)
+            || CareerWork.IsAway(world, npc) || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return false;
+        return Craving(world, ctx, g, npc, household, house, nowMs, woke: false);
+    }
+
+    private static void BeginCraving(WorldState world, TickContext ctx, Npc npc, HouseFood house, Workplace store, Npc her, FoodKind kind, long units, (long AtMs, long BackMs) plan, long nowMs)
+    {
+        house.Trip = new GroceryTrip { Npc = npc.Id.Value, Store = store.Id.Value, AtMs = plan.AtMs, BackMs = plan.BackMs, FreshOnly = true, Kind = kind.Id, KindUnits = units, KindOnly = true };
+        world.FoodChanged();
+        world.FoodLedger().Out++;
+        Wardrobe.Outing(world, npc, nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, store.Location);
+        Cravings.Went(world, npc, house, her, kind, nowMs);
+    }
+
+    /// <summary>#420: o desejo da gestante que o corpo do jogador pode ir comprar agora (a oferta "Sair ▸ Comprar …"): a gestante e o tipo, ou nulo. A mesma regra do NPC (<see cref="Cravings.Errand"/>).</summary>
+    public static (Npc Her, FoodKind Kind)? CravingOffer(WorldState world, Npc npc, long nowMs)
+    {
+        if (Of(world) is not { } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return null;
+        return Cravings.Errand(world, npc, household, house, g.MinAgeYears, nowMs);
+    }
+
+    /// <summary>#420: a ordem do jogador "comprar o desejo dela": o corpo conduzido sai pela mesma ida do NPC. Devolve o motivo da recusa ou nulo.</summary>
+    public static string? PlayerCraving(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (Of(world) is not { } g || Cravings.RulesOf(world) is not { Buy: > 0 } c) return "o cenário não tem desejos de gravidez";
+        if (CareerWork.IsAway(world, npc)) return "já está fora de casa";
+        if (!CriticalNeeds.AtHomeNow(world, npc)) return "precisa estar em casa (a ida sai da porta de casa)";
+        if (CravingOffer(world, npc, nowMs) is not { } want) return "não há desejo a comprar agora";
+        if (Market(world, g, nowMs, open: false) is not { } store) return "o mercado não tem o que vender";
+        if (ShopTrip.Plan(world, npc, store, g.WalkMin, g.TopUp.StayMin, g.SlackMin, nowMs, ordered: true) is not { } plan)
+            return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, nowMs + ShopTrip.WalkMs(world, npc, store, g.WalkMin)) ? "o mercado está fechado na chegada" : "não dá tempo antes do turno";
+        BeginCraving(world, ctx, npc, world.Food!.Of(npc.Household!.Value.Value)!, store, want.Her, want.Kind, c.Buy, plan, nowMs);
+        return null;
     }
 
     /// <summary>#404 (<c>groceries.hungryBelow</c>): a casa não tem o que comer (menos de um quarto de dia de comida, a linha de "sem comida" da ida) e a fome de quem vai está abaixo da linha do dado:
@@ -213,6 +265,13 @@ public static class Groceries
     {
         house.Trip = new GroceryTrip { Npc = npc.Id.Value, Store = store.Id.Value, AtMs = plan.AtMs, BackMs = plan.BackMs, Big = big, FreshOnly = freshOnly, Units = units, Delivery = delivery };
         world.FoodChanged();
+        if (Cravings.RulesOf(world) is { Buy: > 0 } c && world.FindHousehold(npc.Household!.Value) is { } home && Cravings.Errand(world, npc, home, house, Of(world)!.MinAgeYears, nowMs, alongside: true) is { } want) // #420: a compra de sempre traz também o desejo da gestante
+        {
+            house.Trip.Kind = want.Kind.Id;
+            house.Trip.KindUnits = c.Buy;
+            Cravings.Went(world, npc, house, want.Her, want.Kind, nowMs, tell: false);
+        }
+
         if (delivery) // a entrega: compra agora pelo telefone (a lista, a taxa), chega em casa depois
         {
             Counter(world, ctx, Of(world)!, npc, world.FindHousehold(npc.Household!.Value)!, house, house.Trip, nowMs);
@@ -289,7 +348,7 @@ public static class Groceries
 
         if (stage != "gb" || trip.BackMs != atMs) return;
         house.Trip = null;
-        house.LastRunMs = nowMs;
+        if (!trip.KindOnly) house.LastRunMs = nowMs; // #420: a ida só pelo desejo não conta como a da lista
         if (!trip.Delivery) world.FoodLedger().Out--;
         if (trip.Carried + trip.Basic > 0)
         {
@@ -298,7 +357,12 @@ public static class Groceries
             if (trip.Delivery) house.Deliveries++;
             else if (trip.Big) { house.BigRuns++; house.LastBigMs = nowMs; }
             else house.TopUps++;
-            if (npc.IsAlive) Say(world, npc, nowMs, trip.Delivery ? "delivered" : "stored", trip.Carried + trip.Basic, trip.CarriedCoins + trip.BasicCoins);
+        }
+
+        if (trip.KindCarried > 0) FoodSpoilage.Stash(world, household, g.Resource, trip.KindCarried, trip.KindCoins, freshOnly: true, PerDay(g, household) * FreshShare(world, g), nowMs, trip.Kind); // #420: o desejo, como veio
+        if (trip.Carried + trip.Basic > 0)
+        {
+            if (npc.IsAlive && !trip.KindOnly) Say(world, npc, nowMs, trip.Delivery ? "delivered" : "stored", trip.Carried + trip.Basic, trip.CarriedCoins + trip.BasicCoins);
             if (npc.IsAlive && trip.Basic > 0) Shortfall.Say(world, npc, null, nowMs, trip.OnTab > 0 ? "tab" : "basic", trip.OnTab > 0 ? trip.OnTab : trip.BasicCoins);
         }
 
@@ -316,6 +380,38 @@ public static class Groceries
                 Illness.OnContact(world, ctx, npc, clerk, "shop", nowMs);
         LivingWorld.Simulation.Careers.WorkTalk.AtCounter(world, npc, store, nowMs); // #357: o freguês e quem atende trocam umas palavras no balcão
         long price = store.Prices.GetValueOrDefault(resource);
+        if (trip.KindOnly) // #420: a ida só pelo desejo: o tipo no balcão (a prateleira do dado), pelo preço dele
+        {
+            if (CounterKind(world, g, npc, household, store, trip, price, nowMs) <= 0) Cravings.Missed(world, npc, trip.Kind, nowMs);
+            return;
+        }
+
+        CounterList(world, ctx, g, npc, household, house, trip, store, resource, price, nowMs);
+        if (trip.Kind is not null) CounterKind(world, g, npc, household, store, trip, price, nowMs); // #420: o desejo, depois da lista, com o que sobrou
+    }
+
+    /// <summary>#420: o tipo de comida da ida (<c>trip.Kind</c>) no balcão: o que a prateleira tem dele (a fração do dado no estoque), pelo preço dele, até o que se pode gastar. Devolve as unidades.</summary>
+    private static long CounterKind(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, GroceryTrip trip, long price, long nowMs)
+    {
+        var resource = new ResourceType(g.Resource);
+        if (Cravings.KindOf(world, trip.Kind) is not { } kind || trip.KindUnits <= 0) return 0;
+        long each = Cravings.PriceOf(kind, price);
+        long spend = npc.ControllerId is not null ? npc.Wallet.Amount : HomePlan.AboveReserve(world, npc, 0); // o desejo da gestante passa pela reserva da casa (é pouco e é para ela)
+        long units = each <= 0 ? 0 : Math.Min(trip.KindUnits, Math.Min(Cravings.ShelfOf(kind, store.Stock.GetValueOrDefault(resource)), spend / each));
+        if (units <= 0) return 0;
+        var cost = new Money(each * units);
+        if (!npc.TryDebitWallet(cost).IsSuccess) return 0;
+        if (!store.Withdraw(resource, units).IsSuccess) { npc.CreditWallet(cost); return 0; }
+        store.CreditTreasury(cost);
+        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, units, cost.Amount);
+        trip.KindCarried = units;
+        trip.KindCoins = cost.Amount;
+        return units;
+    }
+
+    /// <summary>A lista da casa no balcão (a parte de sempre da ida).</summary>
+    private static void CounterList(WorldState world, TickContext ctx, GroceryRules g, Npc npc, Household household, HouseFood house, GroceryTrip trip, Workplace store, ResourceType resource, long price, long nowMs)
+    {
         long want = trip.Units > 0 ? trip.Units : ListOf(world, g, trip.Big ? g.Big : g.TopUp, household, house, nowMs);
         long spend = npc.ControllerId is not null ? npc.Wallet.Amount : Spendable(world, g, npc, household, nowMs);
         long fee = trip.Delivery ? g.Delivery?.Fee ?? 0 : 0;
@@ -364,7 +460,7 @@ public static class Groceries
     {
         if (Of(world) is not { } g || !Decides(world, npc) || npc.CurrentAction == ActionType.Sleep || npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { Trip: null } house
             || world.FindHousehold(hid) is not { } household || npc.AgeYears(world.CurrentDate) < g.MinAgeYears) return long.MaxValue;
-        return Due(world, g, household, house, nowMs) is null ? long.MaxValue : nowMs + g.RetryMin * MinuteMs;
+        return Due(world, g, household, house, nowMs) is null && Cravings.Errand(world, npc, household, house, g.MinAgeYears, nowMs) is null ? long.MaxValue : nowMs + g.RetryMin * MinuteMs; // #420: o desejo também
     }
 
     // ------------------------------------------------------------------------------------------------ a torneira e o fornecedor

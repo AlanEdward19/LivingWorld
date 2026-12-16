@@ -16,6 +16,9 @@ public sealed class FoodLot
     /// <summary>#298: onde o lote foi guardado: nulo = o lugar da casa (a geladeira, ou o ambiente sem ela), <c>freezer</c> (congelado: a validade longa enquanto o freezer gela) ou <c>room</c> (não coube na
     /// geladeira: fica fora).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Place { get; set; }
+
+    /// <summary>#420: o tipo de comida do lote (<c>Spoilage.items[].kinds</c>: a carne, o peixe, a fruta); nulo sem tipos no dado. A refeição do fogão herda o do que foi cozido.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Kind { get; set; }
 }
 
 /// <summary>#298: a ida ao mercado de alguém da casa: quem foi, a loja, a chegada e a volta, se é a compra grande da semana, se só traz o perecível (a ida rápida) e o que traz na volta
@@ -40,6 +43,13 @@ public sealed class GroceryTrip
 
     /// <summary>A entrega do mercado (pedida de casa por quem não pode ir): ninguém sai; <c>BackMs</c> é a chegada.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Delivery { get; set; }
+
+    /// <summary>#420: o tipo de comida que a ida traz além da lista (o desejo da gestante): quantas unidades quer, quantas trouxe e o que custaram. <c>KindOnly</c>: a ida é só por ele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Kind { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long KindUnits { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long KindCarried { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long KindCoins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool KindOnly { get; set; }
 }
 
 /// <summary>#430 (AD-351): a ida de um morador à loja buscar a peça de reposição antes do conserto: quem foi, a peça quebrada (<c>Object</c>), a loja, a chegada e a volta, e se o balcão já
@@ -154,6 +164,14 @@ public sealed class HouseFood
 
     /// <summary>#424: o desgaste dos móveis da casa já usados (ordenados por prédio e peça). Nulo enquanto nenhum móvel que gasta foi usado: fora do snapshot e do hash.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PieceWear>? Wear { get; set; }
+
+    /// <summary>#420: o dia (+1) da última ida pelo desejo da gestante (uma por dia: o mercado sem o tipo não manda voltar) e quantas idas e desejos atendidos a casa já teve.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long CravingTripDay { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long CravingRuns { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long CravingsMet { get; set; }
+
+    /// <summary>#420: o tipo do que o fogão em uso está cozinhando (a refeição que sair dele é dele).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PendingKind { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? PendingBy { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double PendingWear { get; set; }

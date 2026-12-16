@@ -46,6 +46,18 @@ public sealed record PregnancyPartner(double CookBelow, double ChoresFromWeek);
 /// <summary>#323: a pose da gestante parada em pé com o sintoma do dado (a dor nas costas) a partir de <c>Above</c>: o cliente desenha <c>Id</c> (as mãos nas costas) com o rótulo <c>Label</c>.</summary>
 public sealed record PregnancyPose(string Id, string Symptom, double Above, string Label);
 
+/// <summary>#420 (AD-361): as aversões da gravidez: <c>Count</c> tipos de comida (sorteados pela semente uma vez por gravidez, pelo peso de <c>Kinds</c>) que ela recusa nas semanas de
+/// <c>Weeks</c> (a curva acima de zero): no prato vai outra coisa; só come o que enjoa sem nada mais em casa e com fome apertando (a regra do estragado).</summary>
+public sealed record PregnancyAversions(PregnancyWeeks Weeks, int Count, IReadOnlyDictionary<string, double> Kinds);
+
+/// <summary>#420 (AD-361): o desejo de comida da gravidez. A cada dia, com a chance <c>Chance</c> × a curva de <c>Weeks</c> (sorteada pela semente por pessoa e dia), ela quer um tipo de comida
+/// (<c>Kinds</c>, pelo peso). Sem ele em casa, o parceiro sai para comprar <c>Buy</c> unidades (a ida rápida do mercado) e, se vai ao fogão, faz a refeição dele; ela come o desejado antes
+/// (o uso que o serve pesa <c>Weight</c> na escolha) e o desejo atendido soma <c>Fun</c> à diversão. <c>EatBelow</c>: com o desejado que não vai ao fogão em casa (o sorvete, a fruta) e a fome
+/// abaixo disso, ela vai comê-lo (o lanche da geladeira), com fome de refeição ou não; 0 = só quando come. <c>Aversions</c>: o que enjoa.</summary>
+public sealed record PregnancyCravings(PregnancyWeeks Weeks, double Chance, IReadOnlyDictionary<string, double> Kinds, int Buy, double Fun, double Weight,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyAversions? Aversions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double EatBelow = 0);
+
 /// <summary>#323: o bloco <c>Pregnancy</c> do catálogo da casa: a gravidez do motor (<c>ReproductiveState</c>) vivida no corpo, a mesma regra para o jogador e o NPC. <c>WeekOffset</c>: semanas
 /// somadas à idade da concepção (a idade gestacional conta da última menstruação). A barriga é a do contrato de sempre (<c>pregnancy</c> do NPC observável). <c>Texts</c>: <c>leave</c>,
 /// <c>prenatal</c>, <c>cooked</c>.</summary>
@@ -56,4 +68,5 @@ public sealed record PregnancyRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyPartner? Partner = null,
     double WeekOffset = 2,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyPose? Pose = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PregnancyCravings? Cravings = null);

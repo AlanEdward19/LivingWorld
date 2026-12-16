@@ -13,11 +13,36 @@ public sealed record SpoilItem(int Resource, string Name, double Share, IReadOnl
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SeedPerMember = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Ready = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Serves = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerEater = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerEater = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FoodKind>? Kinds = null)
 {
+    /// <summary>#420: o tipo de comida <paramref name="id"/> deste alimento, ou nulo.</summary>
+    public FoodKind? Kind(string? id)
+    {
+        if (id is null || Kinds is null) return null;
+        for (int i = 0; i < Kinds.Count; i++)
+            if (Kinds[i].Id == id) return Kinds[i];
+        return null;
+    }
+
+    /// <summary>#420: o fator médio do preço da compra comum (a média dos <see cref="FoodKind.Price"/> pesada pela <see cref="FoodKind.Share"/>); 1 sem tipos.</summary>
+    public double MixPrice()
+    {
+        if (Kinds is null) return 1;
+        double sum = 0, weight = 0;
+        foreach (var k in Kinds) { sum += k.Share * k.Price; weight += k.Share; }
+        return weight > 0 ? sum / weight : 1;
+    }
+
     /// <summary>A validade (h) no lugar de guarda <paramref name="storage"/>; sem o lugar no dado, a do ambiente.</summary>
     public double LifeIn(string storage) => LifeHours.TryGetValue(storage, out var h) ? h : LifeHours[SpoilageRules.Room];
 }
+
+/// <summary>#420 (AD-361): um tipo de comida dentro do alimento fresco do dado (a carne, o frango, o peixe, a verdura, a fruta, o sorvete). <c>Share</c>: a parte da compra da casa (a compra da
+/// semana e a ida rápida se dividem pelos tipos nessa proporção; 0 = só a compra avulsa, o desejo da gestante). <c>Price</c>: o fator sobre o preço do alimento no mercado (a média da compra comum é a do
+/// mercado: a compra da semana custa o mesmo; a avulsa paga o fator do tipo). <c>Cook</c>: vai ao fogão (o parceiro faz a refeição dele; o que não vai, a fruta e o sorvete, o fogão não gasta e
+/// come-se como está). <c>Shelf</c>: a fração do estoque do alimento no balcão que é deste tipo (o mercado sem comida não tem sorvete).</summary>
+public sealed record FoodKind(string Id, string Name, double Share, double Price, bool Cook, double Shelf);
 
 /// <summary>#322: um lugar de guarda que alonga a validade: a peça da casa (<c>Object</c>, id do catálogo), o tipo (<c>Kind</c>, chave de <c>lifeHours</c>) e o serviço de que ela
 /// depende (<c>Power</c>: o uso ou <c>toggle</c> que a conta cortada bloqueia, a luz). Sem a peça no lugar ou com a luz cortada, a comida fica no ambiente. #298: <c>Capacity</c> (unidades

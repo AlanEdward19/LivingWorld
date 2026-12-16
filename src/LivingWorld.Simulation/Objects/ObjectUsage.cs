@@ -124,7 +124,8 @@ public static class ObjectUsage
         {
             if (household is null || household.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity)
                 return "falta o que gastar na despensa";
-            if (FoodSpoilage.Usable(world, npc, household, c.Resource, now) < c.Quantity) return "a comida da despensa estragou"; // #322: o que ela viu estragado não conta
+            if (FoodSpoilage.Usable(world, npc, household, c.Resource, now) < c.Quantity) // #322: o que ela viu estragado não conta; #420: nem o que enjoa a gestante
+                return FoodSpoilage.Shunning(world, npc, household, c.Resource, now) ?? "a comida da despensa estragou";
         }
 
         return null;
