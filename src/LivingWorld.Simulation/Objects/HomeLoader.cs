@@ -33,6 +33,7 @@ public static class HomeLoader
         if (own["haul"] is not JsonObject haul) { own["haul"] = baseHaul.DeepClone(); return; }
         foreach (var key in new[] { "hands", "delivery", "reachM", "fleet" })
             if (haul[key] is null && baseHaul[key] is { } value) haul[key] = value.DeepClone();
+        if (!haul.ContainsKey("choice") && baseHaul["choice"] is { } choice) haul["choice"] = choice.DeepClone(); // #422: "choice": null no cenário desliga a escolha (o plano sempre pede a entrega)
         MergeList(haul, baseHaul, "vehicles", "id");
         if (baseHaul["heft"] is JsonObject baseHeft)
         {
@@ -116,6 +117,8 @@ public static class HomeLoader
                 return $"Home.haul.vehicles[{i}].style: cor de 6 dígitos hexadecimais por papel";
         }
 
+        if (haul.Choice is { } c && (c.WalkMaxMin is < 0 or > 240 || !double.IsFinite(c.IdleCoinsPerHour) || c.IdleCoinsPerHour < 0 || c.StayMin is < 0 or > 120 || c.WaitHours is < 0 or > 24 * 14))
+            return "Home.haul.choice: {walkMaxMin 0 a 240, idleCoinsPerHour >= 0, stayMin 0 a 120, waitHours 0 a 336}";
         for (int i = 0; i < haul.Fleet.Count; i++)
             if (haul.Vehicle(haul.Fleet[i]) is null) return $"Home.haul.fleet[{i}]: veículo '{haul.Fleet[i]}' não existe em Home.haul.vehicles";
         for (int i = 0; i < catalog.Items.Count; i++)

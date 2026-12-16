@@ -119,6 +119,12 @@ public static class HomeRepair
             foreach (var b in broken.ToList())
             {
                 if (rules.Item(b.Object) is not { } item) continue;
+                if (HomePlan.ReplacementOrdered(world, household, b.Object)) // #422: a casa já comprou a nova pelo plano (a caminho ou no depósito): ninguém conserta a velha, o chamado sai
+                {
+                    if (b.By is { } doing && !(world.FindNpc(new NpcId(doing)) is { } fixer && Repairing(fixer, rules))) { b.By = null; b.Pro = false; world.FoodChanged(); }
+                    continue;
+                }
+
                 if (b.By is { } by && !Valid(world, household, b, item, by)) { b.By = null; b.Pro = false; world.FoodChanged(); }
                 if (b.By is null) Assign(world, rules, household, b, item, nowMs);
                 if (b.By is not { } who || world.FindNpc(new NpcId(who)) is not { } npc) continue;
@@ -297,6 +303,7 @@ public static class HomeRepair
     /// <summary>Começa o uso de consertar na peça; o morador compra a peça agora (as moedas vão à loja que a vende). Falso se não deu para começar.</summary>
     private static bool Begin(WorldState world, TickContext ctx, RepairRules rules, Household household, HouseFood house, BrokenStorage b, RepairItem item, Npc npc, long nowMs)
     {
+        if (HomePlan.ReplacementOrdered(world, household, b.Object)) return false; // #422: a nova já foi comprada: não começa o conserto da velha
         long part = b.PartCoins > 0 || b.Pro ? 0 : Math.Min(item.Part, b.Cost);
         if (part > 0 && Wallets(world, household) < part) return false;
         int piece = PieceOf(world, household, b);

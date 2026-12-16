@@ -66,7 +66,7 @@ Pagar não põe o móvel em casa: ele fica **reservado na loja em nome da casa**
 - **Depósito**: `place` (lugar validado como antes), `stash:peça` (guarda de volta), `sellp:seq` (a loja recompra), `cancel:seq` (desfaz a compra do que está pronto na loja: devolve tudo).
 - Contrato aditivo: `haul` em `GET /players/{id}/home` (pedidos com `actions` já respondidas pelo motor, carro, entregadores com rota e tempos, peso de cada móvel) e `home` na ficha do corpo (`carry`, `arrived`, `coming`).
 - Cliente: `home_freight_layer.gd` desenha o móvel nas mãos, o carro e o entregador só do que o motor diz e avisa "Seu pedido chegou". Limites: o corpo do entregador no mapa segue a rotina dele e o ajudante não anda sozinho com quem carrega. A casa que o motor conduz compra pelos desejos do plano do dia
-  (#279; #299: a falta clara, peça quebrada, quarto sem o básico, aspiração, ver [day-plan](day-plan.md)) e sempre pede a entrega (buscar a pé ou de carro: #422).
+  (#279; #299: a falta clara, peça quebrada, quarto sem o básico, aspiração, ver [day-plan](day-plan.md)) e traz pela mesma escolha do jogador (#422, abaixo).
 
 ## #268: entrega com hora
 A entrega diz a hora do jogo calculada pelo motor ("Seu Tomás entrega Sofá por 30: chega amanhã às 08:12", `CareerWork.When`), no preview do botão, no `parcel.dueText` e no preparo da loja (`readyText`), em vez de "em 788 min".
@@ -91,3 +91,8 @@ Móvel que não cabe: `HomeFit.WhyNot` diz qual peça ocupa o cômodo permitido 
 
 ## Para que lado ampliar (#274, AD-246)
 `HomeView.Build.Extend`: um item por lado (`n`, `s`, `l`, `o`; eixo do mundo, y para baixo) com as células de fora encostadas na casa que `Extend` aceitaria (mesma regra, `HomeCommands.ExtendCellRefusal`: lote, frente da porta, tamanho, rua, outro prédio) e, sem nenhuma, o motivo ("a rua está aí"). O modo construção marca as células em verde com a ferramenta Ampliar e lista "Oeste: dá para ampliar (4 células)" / "Sul: a rua está aí"; nada é adivinhado no cliente.
+
+## A casa do motor busca o móvel (#422, AD-360)
+`HomeHaulTrip`, dado `Home.haul.choice` (`walkMaxMin`, `idleCoinsPerHour`, `stayMin`, `waitHours`; `"choice": null` desliga): o pedido do plano pronto na loja vem **nas mãos** se cabe nelas e a volta carregada cabe em `walkMaxMin`, **de carro** se a casa tem um no `fleet` e o porta-malas o leva, e só vence a **entrega** se o tempo de quem iria (o salário da hora; sem emprego, `idleCoinsPerHour`) custa mais que a taxa. Quem da casa trabalha na loja leva a peça pequena na volta do turno.
+A ida é o corpo no mapa (tarefa `haul-walk`, ou `haul-drive` com o carro): sai pela porta, anda a rota do chão célula a célula até a soleira da loja (a vaga, de carro), usa os verbos do jogador (`fetch`, `load`), volta mais devagar com a carga (`LoadFactor`), `drop`/`unload` no depósito, entra e põe no lugar (`autoplace`). Sem dar para ir agora (a loja fechada na chegada, o turno), espera até `waitHours` e pede a entrega; na loja sem poder levar, pede no balcão. O balão diz "Buscar Tapete na loja".
+A peça nova comprada para trocar a quebrada cancela o conserto da velha (`HomePlan.ReplacementOrdered`). Teste: `NpcFetchesFurniture422Tests`.

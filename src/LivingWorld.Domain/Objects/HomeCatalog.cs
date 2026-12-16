@@ -60,11 +60,18 @@ public sealed record HomeBuild(int Contractor, long Wall = 0, long Door = 0, lon
 /// quanto isso o atrasa; <c>ParkSearchCells</c> e <c>ParkMinOverlap</c> (#279): o carro só para onde a pegada dele (<c>sizeM</c>, paralelo à calçada) cabe em células livres da rua, procurando até tantas células da porta; uma célula só conta se o carro cobre ao menos essa fração dela; <c>Vehicles</c> e <c>Fleet</c> os veículos (capacidade do porta-malas, velocidade) e quais a casa própria tem estacionados; <c>Delivery</c> o preço e o prazo de quem entrega;
 /// <c>ReachM</c> a distância (m) da porta da loja ou da casa em que se pega e se deixa a carga. Sem o bloco, comprar põe o móvel na casa de uma vez (o mundo de antes).</summary>
 public sealed record HomeHaul(
-    HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5, int ParkSearchCells = 4, double ParkMinOverlap = 0.25)
+    HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5, int ParkSearchCells = 4, double ParkMinOverlap = 0.25,
+    HomeHaulChoice? Choice = null)
 {
     public HomeHeft? HeftOf(string objectId) => Heft.GetValueOrDefault(objectId);
     public HomeVehicle? Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id);
 }
+
+/// <summary>#422: como a casa que o motor conduz traz o pedido do plano, a mesma escolha do jogador (buscar nas mãos, de carro ou pedir a entrega) pesada por dado: a ida a pé só se a volta carregada
+/// cabe em <c>WalkMaxMin</c> minutos; o tempo de quem vai vale o salário da hora dele (sem emprego, <c>IdleCoinsPerHour</c>) e a ida própria só vence se custa menos que a taxa da entrega;
+/// <c>StayMin</c> no balcão (e, de carro, para pôr e tirar do porta-malas); sem dar para ir agora, o pedido espera até <c>WaitHours</c> antes de virar entrega (também o prazo do morador que trabalha na
+/// loja e leva a peça pequena na volta do turno). Sem o bloco, o plano sempre pede a entrega (o mundo de antes).</summary>
+public sealed record HomeHaulChoice(int WalkMaxMin = 20, double IdleCoinsPerHour = 4, int StayMin = 5, int WaitHours = 30);
 
 /// <summary>Peso (kg) e volume (litros) de um móvel.</summary>
 public sealed record HomeHeft(double Kg, double Liters);

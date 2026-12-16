@@ -1042,7 +1042,7 @@ public static class HomePlan
             Retag(world, home, at, npc.Id.Value); // o pedido é do plano: só ele o entrega e o põe no lugar
             world.CareersLedger().MarkGoalBought(hid.Value, day);
             world.CareersChanged();
-            if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{parcels[at].Seq}") is { IsSuccess: false }) { } // sem entrega agora: fica na loja e a próxima olhada tenta de novo
+            HomeHaulTrip.Dispatch(world, ctx, npc, home, parcels[at], nowMs); // #422: buscar a pé, de carro, com quem trabalha na loja ou a entrega, pela regra do dado; sem dar agora, fica na loja e a próxima olhada tenta de novo
             string name = catalog.Find(goal.Buy)?.Name ?? goal.Buy;
             string spouse = npc.Spouse is { } sp && world.FindNpc(sp) is { } mate ? mate.GivenName : "";
             string why = goal.Reason.Replace("{who}", npc.GivenName).Replace("{item}", name).Replace("{spouse}", spouse);
@@ -1111,19 +1111,30 @@ public static class HomePlan
         var parcels = home.Edit!.Parcels;
         List<int>? stuck = null;
         List<Parcel>? depot = null;
+        List<int>? held = null;
         for (int i = 0; i < parcels.Count; i++)
         {
             var p = parcels[i];
             if (!Mine(p)) continue;
+            if (p.Fetcher != 0) HomeHaulTrip.Heal(world, home, p); // #422: a ida que se perdeu solta o pedido
             if (p.Where == "shop" && p.ReadyAtMs <= nowMs) (stuck ??= []).Add(p.Seq);
             else if (p.Where == "depot") (depot ??= []).Add(p);
+            else if (p.Where == "hands" && p.Carrier == npc.Id.Value) (held ??= []).Add(p.Seq); // #422: chegou em casa com o móvel nas mãos (a ida que não terminou no evento)
         }
+
+        if (held is not null)
+            foreach (int seq in held)
+                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"drop:{seq}") is { IsSuccess: true } && HomeFreight.Find(home, seq) is { } dropped) { (depot ??= []).Add(dropped); did = true; }
 
         if (stuck is not null)
         {
             stuck.Sort();
             foreach (int seq in stuck)
-                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{seq}") is { IsSuccess: true }) did = true; // a entrega que não coube no dia segue no dia seguinte
+            {
+                if (HomeFreight.Find(home, seq) is not { } p) continue;
+                if (HomeHaulTrip.Dispatch(world, ctx, npc, home, p, nowMs)) did = true; // #422: buscar ou pedir a entrega; a entrega que não coube no dia segue no dia seguinte
+                if (HomeHaulTrip.IsAway(npc)) return did; // saiu para a loja: o resto espera a volta
+            }
         }
 
         if (depot is null) return did;
@@ -1165,6 +1176,23 @@ public static class HomePlan
         }
 
         return did;
+    }
+
+    /// <summary>#422: a casa já comprou pelo plano a peça que substitui <paramref name="obj"/> (na loja, a caminho ou no depósito): o conserto da velha não começa (quem troca a geladeira
+    /// quebrada por uma nova não espera o técnico consertar a velha). Antes, só a entrega que chegava antes do técnico evitava pagar os dois.</summary>
+    internal static bool ReplacementOrdered(WorldState world, LivingWorld.Domain.Population.Family.Household household, string obj)
+    {
+        if (Of(world) is not { Goals: { } goals } || household.Dwelling is not { } dwelling || world.FindBuilding(dwelling)?.Edit is not { Parcels.Count: > 0 } edit) return false;
+        foreach (var p in edit.Parcels)
+            if (Mine(p) && GoalFor(goals, p.Id)?.Replaces == obj) return true;
+        return false;
+    }
+
+    /// <summary>#422: de volta da loja com o móvel (a pé ou de carro), quem o trouxe o põe no lugar agora, pela mesma regra do plano.</summary>
+    internal static void PlaceNow(WorldState world, TickContext ctx, Npc npc, long nowMs)
+    {
+        if (Of(world) is not { } plan || npc.ControllerId is not null || world.ObjectCatalog is not { Home: { } homeCatalog } catalog || HomeLife.HomeOf(world, npc) is not { } home) return;
+        PlaceArrived(world, ctx, npc, home, catalog, homeCatalog, plan, nowMs);
     }
 
     /// <summary>Não coube: fica no depósito para quem o puser (o jogador), e o plano não o tenta mais a cada despertar (a marca do comprador sai).</summary>
@@ -1221,6 +1249,8 @@ public static class HomePlan
             long at = p.Where switch
             {
                 "courier" => Math.Max(p.DueMs + 60_000L, nowMs + 60_000L),
+                "shop" when p.Fetcher != 0 => long.MaxValue, // #422: alguém da casa já foi buscar
+                "hands" when p.Carrier == npc.Id.Value => Math.Max(homeAt, nowMs + 60_000L), // #422: quem traz nas mãos o deixa ao chegar
                 "depot" => Math.Max(homeAt, nowMs) + (homeAt <= nowMs ? Min(DepotWait(world, home, goals, p)) : 0),
                 "shop" => Math.Max(Math.Max(p.ReadyAtMs, nowMs) + Min(goals.ShopRecheckMin), homeAt),
                 _ => long.MaxValue,
