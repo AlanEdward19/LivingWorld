@@ -1081,6 +1081,7 @@
    "fleet": [
     "car"
    ],
+   "choice": {"walkMaxMin": 20, "idleCoinsPerHour": 4, "stayMin": 5, "waitHours": 30},
    "heft": {
     "freezer": {"kg": 40, "liters": 450},
     "sofa": {

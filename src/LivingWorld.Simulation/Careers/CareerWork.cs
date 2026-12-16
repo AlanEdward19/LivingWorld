@@ -138,6 +138,10 @@ public static class CareerWork
         return end > nowMs ? end : 0;
     }
 
+    /// <summary>#422: o salário da hora do cargo de <paramref name="npc"/>, ou nulo sem emprego (o quanto vale uma hora do tempo dela, na escolha de buscar o móvel ou pedir a entrega).</summary>
+    internal static long? WagePerHourOf(WorldState world, Npc npc) =>
+        CatalogOf(world) is { } catalog && world.Careers?.JobOf(npc.Id.Value) is { } job && Resolve(catalog, job) is { } r ? r.Level.WagePerHour : null;
+
     private static (CareerDef Def, CareerLevel Level)? Resolve(CareerCatalog catalog, CareerJob job) =>
         catalog.Find(job.Career) is { } def ? (def, def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)]) : null;
 
@@ -483,10 +487,12 @@ public static class CareerWork
         job.Shifts++;
         job.Absences = 0;
         if (npc.ControlledAction == ActionType.Work) npc.SetControlledAction(ActionType.Idle);
+        long employer = job.Employer;
         Pay(world, ctx, npc, job, gross, nowMs);
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.Title}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
+        HomeHaulTrip.AfterShift(world, ctx, npc, employer, nowMs); // #422: quem trabalha na loja de móveis leva a peça pequena da casa na volta
         world.CareersChanged();
     }
 

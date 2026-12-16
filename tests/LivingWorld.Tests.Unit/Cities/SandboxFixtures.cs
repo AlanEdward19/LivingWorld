@@ -154,6 +154,16 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#422: o mundo de antes da busca do móvel: o pedido do plano sempre vem pela entrega (<c>Home.haul.choice</c> nulo). A medida que é de outra coisa e cujo controle foi achado
+    /// nesse mundo corre nele (a taxa de entrega poupada muda o dinheiro da casa); o efeito da busca é medido em <c>NpcFetchesFurniture422Tests</c>.</summary>
+    public static JsonObject WithoutHaulChoice(JsonObject root)
+    {
+        var home = root["Home"]?.AsObject() ?? JsonNode.Parse(JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-build.json")))!["Home"]!.ToJsonString())!.AsObject();
+        home["haul"]!["choice"] = null;
+        root["Home"] = home;
+        return root;
+    }
+
     /// <summary>#382: sem a espera entre idas da rápida pelo fresco (<c>topUp.minGapDays</c>): a casa volta ao mercado assim que o fresco passa da linha. Mantém o resto do bloco <c>Shopping</c> que
     /// <paramref name="root"/> já tenha (o de outro fixture).</summary>
     public static JsonObject WithoutFreshRunGap(JsonObject root)
