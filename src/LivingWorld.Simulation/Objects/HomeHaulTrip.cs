@@ -6,6 +6,7 @@ using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -49,7 +50,7 @@ public static class HomeHaulTrip
 
     // ---------------- a escolha ----------------
 
-    /// <summary>A escolha de quem pesa trazer o pedido <paramref name="parcel"/> agora, pela regra do dado. Pura: só lê o mundo.</summary>
+    /// <summary>A escolha de quem pesa trazer o pedido <paramref name="parcel"/> agora, pela regra do dado (chovendo, o carro antes da caminhada). Pura: só lê o mundo.</summary>
     public static Choice Choose(WorldState world, Npc npc, Building home, Parcel parcel, long nowMs)
     {
         var haul = HomeFreight.HaulOf(world);
@@ -61,23 +62,25 @@ public static class HomeHaulTrip
         if (hands && waiting && WorkerFor(world, npc, shop) is not null) return new Choice(Way.Worker, 0, fee, 0); // vem na volta do turno: não custa ida nenhuma
 
         double perHour = Math.Max(rule.IdleCoinsPerHour, CareerWork.WagePerHourOf(world, npc) ?? 0);
+        Choice? walk = null;
         if (hands)
         {
             double go = ShopTrip.WalkMs(world, npc, shop, rule.WalkMaxMin) / (double)MinuteMs;
             double loaded = 1.0 + haul.Hands.SlowPercent / 100.0 * Math.Min(1.0, heft.Kg / haul.Hands.MaxKg); // a volta com a carga (a mesma conta do passo, HomeFreight.LoadFactor)
             double minutes = go + rule.StayMin + go * loaded;
             double cost = minutes / 60.0 * perHour;
-            if (minutes <= rule.WalkMaxMin && cost < fee) return new Choice(Way.Hands, minutes, fee, cost);
+            if (minutes <= rule.WalkMaxMin && cost < fee) walk = new Choice(Way.Hands, minutes, fee, cost);
+            if (walk is { } dry && !Wet(world, npc)) return dry;
         }
 
         if (HomeFreight.VehicleOf(haul) is { } car && heft.Kg <= car.TrunkKg && heft.Liters <= car.TrunkLiters && DriveMs(world, home, shop, car) is { } drive)
         {
             double minutes = 2 * drive / (double)MinuteMs + 2 * rule.StayMin; // ida, volta, o balcão e pôr/tirar do porta-malas
             double cost = minutes / 60.0 * perHour;
-            if (cost < fee) return new Choice(Way.Car, minutes, fee, cost);
+            if (cost < fee) return new Choice(Way.Car, minutes, fee, cost); // na chuva, o carro antes da caminhada
         }
 
-        return new Choice(Way.Delivery, 0, fee, 0);
+        return walk ?? new Choice(Way.Delivery, 0, fee, 0); // a pé na chuva, sem carro: a ida espera estiar (Begin), até WaitHours
     }
 
     private static long? DriveMs(WorldState world, Building home, Workplace shop, HomeVehicle car)
@@ -104,7 +107,7 @@ public static class HomeHaulTrip
     /// <c>WaitHours</c> e então pede a entrega. Sem <c>choice</c> no dado, a entrega de sempre.</summary>
     public static bool Dispatch(WorldState world, TickContext ctx, Npc npc, Building home, Parcel parcel, long nowMs)
     {
-        if (parcel.Where != "shop" || parcel.ReadyAtMs > nowMs || parcel.Fetcher != 0) return false;
+        if (parcel.Where != "shop" || parcel.ReadyAtMs > nowMs || parcel.Fetcher is not null) return false;
         if (ChoiceOf(world) is { } rule)
         {
             if (parcel.SinceMs == 0) { HomeFreight.Update(world, home, parcel, parcel = parcel with { SinceMs = nowMs }); }
@@ -125,10 +128,14 @@ public static class HomeHaulTrip
     private static bool Begin(WorldState world, TickContext ctx, Npc npc, Building home, Parcel parcel, Way way, HomeHaulChoice rule, long nowMs)
     {
         if (npc.ControllerId is not null || world.ObjectCatalog?.Home is not { Haul: { } haul } catalog || HomeCommands.Shop(world, catalog) is not { } shop || HomeFreight.FrontOf(world, home) is not { } front) return false;
+        if (ObjectUsage.HasCriticalNeed(world, npc, nowMs) || Fainting.Holds(npc)) return false; // com sede, fome ou bexiga no limite (ou no chão), o móvel espera: primeiro o corpo
+        if (PregnancyBody.Spared(world, npc, nowMs)) return false; // a gestante poupada dos afazeres não carrega móvel: fica para quem mais da casa olhar o pedido
+        if (way == Way.Hands && Wet(world, npc)) return false; // ninguém leva o tapete a pé na chuva (nem volta com o agasalho encharcado): espera estiar; de carro, vai
         if (HomeFreight.ShopBuilding(world, shop) is not { } shopBuilding || PlayerGround.DoorOf(shopBuilding) is not { } shopDoor) return false;
         var car = HomeFreight.VehicleOf(haul);
         long goMs = way == Way.Car && car is not null ? DriveMs(world, home, shop, car) ?? 0 : ShopTrip.WalkMs(world, npc, shop, rule.WalkMaxMin);
-        if (ShopTrip.Plan(world, npc, goMs, rule.StayMin * (way == Way.Car ? 2 : 1), rule.StayMin, nowMs, shop.LocationType.Id) is null) return false;
+        if (ShopTrip.Plan(world, npc, goMs, rule.StayMin * (way == Way.Car ? 2 : 1), rule.StayMin, nowMs, shop.LocationType.Id) is not { } plan) return false;
+        if (HomePlan.MealAtHand(world, npc, plan.BackMs)) return false; // o móvel não é urgente: quem voltaria com a refeição da casa já na mesa vai depois dela
         if (way == Way.Car && HomeFreight.CarCell(world, home) != front.Park) return false; // o carro não está em frente de casa
 
         HomeFreight.Update(world, home, parcel, parcel with { Fetcher = npc.Id.Value });
@@ -157,8 +164,8 @@ public static class HomeHaulTrip
             || HomeFreight.FrontOf(world, home) is not { } front) return;
         Parcel? pick = null;
         foreach (var p in home.Edit!.Parcels)
-            if (p.Buyer is not null && p.Where == "shop" && p.Fetcher == 0 && p.ReadyAtMs <= nowMs && Choose(world, npc, home, p, nowMs).Way == Way.Worker && (pick is null || p.Seq < pick.Seq)) pick = p;
-        if (pick is null) return;
+            if (p.Buyer is not null && p.Where == "shop" && p.Fetcher is null && p.ReadyAtMs <= nowMs && Choose(world, npc, home, p, nowMs).Way == Way.Worker && (pick is null || p.Seq < pick.Seq)) pick = p;
+        if (pick is null || Wet(world, npc) || PregnancyBody.Spared(world, npc, nowMs)) return; // na chuva, a peça fica na loja (a casa ainda pode buscar de carro ou pedir a entrega)
         var pose = PlayerGround.PoseOf(world, npc);
         bool atPost = npc.CurrentLocation == shop.Location || PlayerGround.InsideBuilding(world, npc) == shopBuilding.Id.Value
             || Math.Max(Math.Abs(pose.X - shopDoor.Doorstep.X), Math.Abs(pose.Y - shopDoor.Doorstep.Y)) <= HomeFreight.ReachCells(world, HomeFreight.HaulOf(world)!);
@@ -171,6 +178,9 @@ public static class HomeHaulTrip
         npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         Hold(world, ctx, npc, new BodyTask(WalkAction, nowMs, nowMs + 30 * MinuteMs) { Use = Back, Building = home.Id.Value, Units = pick.Seq, CellX = front.Front.X, CellY = front.Front.Y, LastMs = nowMs });
     }
+
+    /// <summary>Chove ou neva onde a pessoa está (o tempo do lugar, <see cref="WeatherNow"/>).</summary>
+    private static bool Wet(WorldState world, Npc npc) => WeatherNow.RowAt(world, npc.CurrentLocation) is { Kind: not Precipitation.None };
 
     // ---------------- o passo ----------------
 
@@ -241,7 +251,7 @@ public static class HomeHaulTrip
     /// <summary>Na loja sem poder levar: pede a entrega ali mesmo (a mesma taxa) e volta para casa de mãos vazias.</summary>
     private static void Counter(WorldState world, TickContext ctx, Npc npc, Building home, int seq)
     {
-        if (HomeFreight.Find(home, seq) is { Where: "shop" } p) HomeFreight.Update(world, home, p, p with { Fetcher = 0 });
+        if (HomeFreight.Find(home, seq) is { Where: "shop" } p) HomeFreight.Update(world, home, p, p with { Fetcher = null });
         HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{seq}");
     }
 
@@ -269,14 +279,14 @@ public static class HomeHaulTrip
     private static void Drop(WorldState world, Npc npc, Building home, int seq)
     {
         if (npc.BodyTask is not null && IsAway(npc)) npc.SetBodyTask(null);
-        if (HomeFreight.Find(home, seq) is { Fetcher: not 0 } p) HomeFreight.Update(world, home, p, p with { Fetcher = 0 });
+        if (HomeFreight.Find(home, seq) is { Fetcher: not null } p) HomeFreight.Update(world, home, p, p with { Fetcher = null });
     }
 
     /// <summary>O pedido marcado com quem foi buscá-lo, mas ninguém está mais na ida (o evento se perdeu: morreu, mudou de casa, o jogador assumiu): a marca sai e o pedido volta a esperar.</summary>
     internal static void Heal(WorldState world, Building home, Parcel parcel)
     {
-        if (parcel.Fetcher == 0) return;
-        if (world.FindNpc(new NpcId(parcel.Fetcher)) is { IsAlive: true } who && IsAway(who) && who.BodyTask!.Units == parcel.Seq) return;
-        HomeFreight.Update(world, home, parcel, parcel with { Fetcher = 0 });
+        if (parcel.Fetcher is not { } fetcher) return;
+        if (world.FindNpc(new NpcId(fetcher)) is { IsAlive: true } who && IsAway(who) && who.BodyTask!.Units == parcel.Seq) return;
+        HomeFreight.Update(world, home, parcel, parcel with { Fetcher = null });
     }
 }

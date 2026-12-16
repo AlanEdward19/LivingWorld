@@ -25,7 +25,7 @@ public sealed record PaintMark(string Kind, int Floor, int X, int Y, int BX, int
 /// #422: <c>Fetcher</c>, o morador a caminho da loja (a pé ou de carro) para buscar o pedido do plano; <c>SinceMs</c>, desde quando o pedido do plano espera quem o busque (o prazo da espera antes da entrega).</summary>
 public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string Where, long ReadyAtMs = 0, long Carrier = 0, long Helper = 0, long Courier = 0, long DepartMs = 0, long DueMs = 0, long Fee = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Buyer = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long Fetcher = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Fetcher = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long SinceMs = 0);
 
 /// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado. Nulo = no lugar de partida, em frente à porta.</summary>

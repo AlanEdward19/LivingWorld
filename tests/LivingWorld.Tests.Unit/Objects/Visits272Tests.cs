@@ -74,6 +74,7 @@ public class Visits272Tests
     private static void Home(WorldState world, Npc npc)
     {
         var home = world.FindHousehold(npc.Household!.Value)!;
+        if (HomeHaulTrip.IsAway(npc)) npc.SetBodyTask(null); // #422: a cena a põe em casa: a ida à loja buscar o móvel (que a teleportada nunca termina) acaba; o pedido volta a esperar
         if (npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Idle) npc.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         if (npc.CurrentLocation != home.Location) npc.MoveTo(home.Location, 0);
     }

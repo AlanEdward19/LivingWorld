@@ -1122,7 +1122,7 @@ public static class HomePlan
         {
             var p = parcels[i];
             if (!Mine(p)) continue;
-            if (p.Fetcher != 0) HomeHaulTrip.Heal(world, home, p); // #422: a ida que se perdeu solta o pedido
+            if (p.Fetcher is not null) HomeHaulTrip.Heal(world, home, p); // #422: a ida que se perdeu solta o pedido
             if (p.Where == "shop" && p.ReadyAtMs <= nowMs) (stuck ??= []).Add(p.Seq);
             else if (p.Where == "depot") (depot ??= []).Add(p);
             else if (p.Where == "hands" && p.Carrier == npc.Id.Value) (held ??= []).Add(p.Seq); // #422: chegou em casa com o móvel nas mãos (a ida que não terminou no evento)
@@ -1255,7 +1255,7 @@ public static class HomePlan
             long at = p.Where switch
             {
                 "courier" => Math.Max(p.DueMs + 60_000L, nowMs + 60_000L),
-                "shop" when p.Fetcher != 0 => long.MaxValue, // #422: alguém da casa já foi buscar
+                "shop" when p.Fetcher is not null => long.MaxValue, // #422: alguém da casa já foi buscar
                 "hands" when p.Carrier == npc.Id.Value => Math.Max(homeAt, nowMs + 60_000L), // #422: quem traz nas mãos o deixa ao chegar
                 "depot" => Math.Max(homeAt, nowMs) + (homeAt <= nowMs ? Min(DepotWait(world, home, goals, p)) : 0),
                 "shop" => Math.Max(Math.Max(p.ReadyAtMs, nowMs) + Min(goals.ShopRecheckMin), homeAt),

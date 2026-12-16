@@ -74,13 +74,16 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Sementes do casal às 16 h: <see cref="Dry"/> num dia seco; <see cref="Rainy"/> num dia de chuva até a meia-noite do dia seguinte.</summary>
+    private const ulong Dry = 4226, Rainy = 4222;
+
     internal sealed record Trip(string Way, long Fee, long AwayMs, bool Placed, int ClosestToShop, long Wallet);
 
     /// <summary>Compra <paramref name="objectId"/> pelo plano na casa de Marina (às 16 h, a escola já fechou e a loja está aberta) e anda o mundo até o pedido sumir (posto no lugar) ou 2 dias: quem da casa
     /// olha os pedidos primeiro o traz, pela regra do dado.</summary>
-    private static Trip Follow(string objectId, Action<JsonObject>? edit = null)
+    private static Trip Follow(string objectId, Action<JsonObject>? edit = null, ulong seed = Dry)
     {
-        var run = Couple(body: false, startHour: 16, seed: 4222, edit: edit);
+        var run = Couple(body: false, startHour: 16, seed: seed, edit: edit);
         var (world, marina) = (run.World, run.Marina);
         var home = HomeOf(world, marina);
         var parcel = BuyAsPlan(world, marina, objectId);
@@ -130,6 +133,23 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         Assert.Equal("courier", before.Way);
         Assert.True(before.Fee > 0);
         Assert.True(before.Placed);
+    }
+
+    /// <summary>Ninguém leva o tapete a pé na chuva (nem volta com o agasalho encharcado): com carro, vai de carro; sem carro, a ida espera estiar até <c>waitHours</c> e então vem a entrega.</summary>
+    [Fact]
+    public void In_the_rain_the_small_piece_goes_by_car_and_without_a_car_nobody_walks_and_after_the_wait_it_is_delivered()
+    {
+        var car = Follow("rug", seed: Rainy);
+        output.WriteLine($"chuva, com carro: {car}");
+        Assert.Equal("car", car.Way);
+        Assert.True(car.Placed);
+        Assert.Equal(0, car.Fee);
+
+        var none = Follow("rug", Haul(h => h["fleet"] = new JsonArray()), seed: Rainy);
+        output.WriteLine($"chuva, sem carro: {none}");
+        Assert.Equal("courier", none.Way); // choveu as 30 h de espera
+        Assert.Equal(0, none.AwayMs); // ninguém saiu a pé na chuva
+        Assert.True(none.Placed);
     }
 
     [Fact]

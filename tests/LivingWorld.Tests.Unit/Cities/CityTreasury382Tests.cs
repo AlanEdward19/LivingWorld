@@ -77,6 +77,7 @@ public class CityTreasury382Tests
         var run = Couple(body: false, 7, seed, root =>
         {
             root.Remove("Tenancies");
+            SandboxFixtures.WithoutHaulChoice(root); // #422: as duas pontas na agenda em que a cadência foi achada (a ida à loja de móveis muda o dia de quem compra); a busca é medida na NpcFetchesFurniture422Tests
             if (!gap) SandboxFixtures.WithoutFreshRunGap(root);
         });
         var world = run.World;
