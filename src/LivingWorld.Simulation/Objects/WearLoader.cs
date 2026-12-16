@@ -14,7 +14,8 @@ public static class WearLoader
 
     /// <param name="objects">Os objetos do catálogo (a peça e os usos precisam existir).</param>
     /// <param name="knownMoment">O momento do humor existe com o gatilho <c>wear</c>.</param>
-    public static Result<WearRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, Func<string, bool> knownMoment)
+    /// <param name="storage">#428: o objeto é peça de guarda de <c>Spoilage.storage</c> (pode gastar pelas horas ligada, <c>run: on</c>).</param>
+    public static Result<WearRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, Func<string, bool> knownMoment, Func<string, bool>? storage = null)
     {
         if (node is null) return Result<WearRules?>.Ok(null);
         if (node is not JsonObject o || o["items"] is not JsonArray list || list.Count == 0) return Fail($"{Root}.items: lista de objetos que gastam pelo uso");
@@ -48,7 +49,26 @@ public static class WearLoader
                 if (r["to"] is { } tn && (!Number(tn, out repairTo) || repairTo is < 0 or > 2)) return Fail($"{at}.repair.to: o desgaste depois do conserto, de 0 a 2");
             }
 
-            items.Add(new WearItem(obj, name, uses, life, wornAt, breaks, start, worn, broken, repairHours, (long)cost, repairTo, sleep));
+            string? run = null; // #428: o tempo ligado também gasta
+            if (it["run"] is { } rnode)
+            {
+                if (!Text(rnode, out var r) || r is not (WearItem.Lit or WearItem.On)) return Fail($"{at}.run: {WearItem.Lit} (horas com a luz acesa) ou {WearItem.On} (horas da guarda gelando)");
+                if (r == WearItem.Lit && descriptor.Light is null) return Fail($"{at}.run: {obj} não tem luz");
+                if (r == WearItem.On && storage?.Invoke(obj) != true) return Fail($"{at}.run: {obj} não é peça de guarda de Spoilage.storage");
+                run = r;
+            }
+
+            Dictionary<string, string>? own = null;
+            if (it["texts"] is { } itn)
+            {
+                if (itn is not JsonObject ito) return Fail($"{at}.texts: {{broke?, fixed?, blocked?}}");
+                own = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var (key, v) in ito.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                    if (!TextKeys.Contains(key) || !Text(v, out var text) || text.Length is 0 or > 160) return Fail($"{at}.texts.{key}: chave {string.Join("|", TextKeys)} com texto de 1 a 160");
+                    else own[key] = text;
+            }
+
+            items.Add(new WearItem(obj, name, uses, life, wornAt, breaks, start, worn, broken, repairHours, (long)cost, repairTo, sleep, run, own));
         }
 
         Dictionary<string, string>? texts = null;

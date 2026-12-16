@@ -56,14 +56,11 @@ public static class SpoilageLoader
                 if (!Text(s["kind"], out var kind) || kind.Length is 0 or > 16 || kind == SpoilageRules.Room) return Fail($"{at}.kind: tipo de guarda (chave de lifeHours, não room)");
                 string? power = null;
                 if (s["power"] is { } pn && (!Text(pn, out power) || power.Length == 0)) return Fail($"{at}.power: o uso ou toggle que a conta cortada bloqueia");
-                double capacity = 0, meter = 0, breaks = 0, repairHours = 0, repairCost = 0; // #298: capacidade, consumo de luz, quebra e conserto
+                double capacity = 0, meter = 0; // #298: capacidade e consumo de luz
                 if (s["capacity"] is { } cap && (!Number(cap, out capacity) || capacity is < 0 or > 100000)) return Fail($"{at}.capacity: unidades frescas de 0 (sem limite) a 100000");
                 if (s["meterPerHour"] is { } mp && (!Number(mp, out meter) || meter is < 0 or > 100)) return Fail($"{at}.meterPerHour: horas medidas por hora ligada, de 0 a 100");
-                if (s["breakPerDay"] is { } bp && (!Number(bp, out breaks) || breaks is < 0 or > 1)) return Fail($"{at}.breakPerDay: chance de 0 a 1 de quebrar por dia");
-                if (s["repair"] is { } rp && (rp is not JsonObject ro || !Number(ro["hours"], out repairHours) || !Number(ro["cost"], out repairCost) || repairHours is < 1 or > 720 || repairCost is < 0 or > 100000))
-                    return Fail($"{at}.repair: {{hours: 1 a 720, cost: 0 a 100000}}");
-                if (breaks > 0 && repairHours <= 0) return Fail($"{at}.repair: a peça que quebra precisa do conserto");
-                storage.Add(new SpoilStorage(obj, kind, power, (long)capacity, meter, breaks, repairHours, (long)repairCost));
+                if (s["breakPerDay"] is not null || s["repair"] is not null) return Fail($"{at}.breakPerDay: saiu (#428): a peça de guarda quebra pelo desgaste das horas ligada (Wear.items com run: on), com o conserto de lá");
+                storage.Add(new SpoilStorage(obj, kind, power, (long)capacity, meter));
             }
         }
 

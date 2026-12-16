@@ -563,7 +563,12 @@ public static class HomePlan
                 continue;
             }
 
-            if (FreePiece(world, npc, home, catalog, pieces, item.Use) is { } free) options.Add(new PastimeOption(hi, free.Piece, weight));
+            if (FreePiece(world, npc, home, catalog, pieces, item.Use) is { } free)
+            {
+                if (catalog.Needs?.AutoLight is { Dark: { } dark } light && item.Use is { } lightUse && dark.Uses.Contains(lightUse) && RoomLighting.DarkByBurntLight(world, home, free.Piece, catalog, light.DarkMarginMin))
+                    weight *= dark.Weight; // #428: a luz do cômodo queimou: ler no escuro quase ninguém lê (vai para outro lazer, ou troca a lâmpada)
+                if (weight > 0) options.Add(new PastimeOption(hi, free.Piece, weight));
+            }
         }
 
         var rng = world.Rng.OneShot($"pastime-{npc.Id.Value}-{nowMs / Min(pt.CheckMin)}");
@@ -731,6 +736,7 @@ public static class HomePlan
         {
             if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, use)) continue;
             if (ObjectUsage.Resolve(world, home.Id.Value, i, use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
+            if (FurnitureWear.Refusal(world, home.Id.Value, i, use) is not null) continue; // #428: a peça quebrada que recusa o uso (a máquina parada: lava-se à mão; a TV queimada) não é oferecida
             return (i, target);
         }
 

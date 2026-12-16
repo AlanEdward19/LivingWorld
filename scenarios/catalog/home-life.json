@@ -1673,7 +1673,7 @@
   "thirst": [[0, 70], [7, 52], [10, 80], [14, 64], [18, 60], [21, 78], [23, 72]],
   "sleep": [[0, 45], [3, 72], [6, 96], [7, 100], [12, 78], [18, 50], [22, 30], [23, 28]]
  },
- "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120, "goOnAfterSwitch": true},
+ "AutoLight": {"darkMarginMin": 30, "checkEveryMin": 5, "holdMin": 120, "goOnAfterSwitch": true, "dark": {"uses": ["read", "study", "search-job", "relax"], "weight": 0.25}},
  "DayPlan": {
   "jitterMin": 25, "habitRetryMin": 20, "dayJitterShare": 0.3333, "togetherWindowMin": 15,
   "careDuring": ["Work"],
@@ -1841,9 +1841,9 @@
    {"resource": 4, "name": "arroz e feijão", "share": 0, "lifeHours": {"room": 4320}, "serves": 1}
   ],
   "storage": [
-   {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}},
+   {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1},
    {"object": "fridge", "kind": "freezer", "power": "light:on", "capacity": 10},
-   {"object": "freezer", "kind": "freezer", "power": "light:on", "capacity": 60, "meterPerHour": 0.12, "breakPerDay": 0.0003, "repair": {"hours": 30, "cost": 60}}
+   {"object": "freezer", "kind": "freezer", "power": "light:on", "capacity": 60, "meterPerHour": 0.12}
   ],
   "states": {"passingAt": 0.75, "spoiledAt": 1.0, "obviousAt": 1.6, "useFirstAt": 0.45},
   "notice": {"base": 0.35, "traits": {"conscientiousness": 0.3}},
@@ -1870,6 +1870,7 @@
    {"locationType": 5, "resource": 47, "keep": 40, "everyDays": 7, "unitCost": 15, "hour": 6},
    {"locationType": 5, "resource": 4, "keep": 120, "everyDays": 2, "unitCost": 1, "hour": 6},
    {"locationType": 4, "resource": 61, "keep": 12, "everyDays": 7, "unitCost": 2, "hour": 6},
+   {"locationType": 5, "resource": 62, "keep": 12, "everyDays": 7, "unitCost": 1, "hour": 6},
    {"locationType": 4, "resource": 40, "keep": 40, "everyDays": 7, "unitCost": 3, "hour": 6},
    {"locationType": 4, "resource": 25, "keep": 1, "everyDays": 7, "unitCost": 24, "hour": 6},
    {"locationType": 4, "resource": 50, "keep": 1, "everyDays": 7, "unitCost": 36, "hour": 6},
@@ -2033,7 +2034,19 @@
    {"object": "bed", "name": "o colchão", "uses": ["cuddle-left", "cuddle-right"], "sleep": true, "lifeHours": 50000, "wornAt": 0.6, "startAge": 0.5,
     "worn": {"rate": 0.9}},
    {"object": "bed-deluxe", "name": "o colchão", "uses": ["cuddle-left", "cuddle-right"], "sleep": true, "lifeHours": 60000, "wornAt": 0.6,
-    "worn": {"rate": 0.9}}
+    "worn": {"rate": 0.9}},
+   {"object": "lamp", "name": "a lâmpada do abajur", "uses": ["on"], "run": "lit", "lifeHours": 750, "wornAt": 2, "breakPerHour": 0.0028, "startAge": 1.2,
+    "broken": {"block": true}, "repair": {"hours": 24, "cost": 2, "to": 0},
+    "texts": {"broke": "{who}: {item} queimou. O cômodo fica escuro até trocar.", "blocked": "{item}: a lâmpada queimou, troque a lâmpada"}},
+   {"object": "bedside", "name": "a lâmpada da luminária", "uses": ["on"], "run": "lit", "lifeHours": 750, "wornAt": 2, "breakPerHour": 0.0028, "startAge": 1.2,
+    "broken": {"block": true}, "repair": {"hours": 24, "cost": 2, "to": 0},
+    "texts": {"broke": "{who}: {item} queimou. O quarto fica escuro até trocar.", "blocked": "{item}: a lâmpada queimou, troque a lâmpada"}},
+   {"object": "fridge", "name": "a geladeira", "uses": [], "run": "on", "lifeHours": 120000, "wornAt": 2, "breakPerHour": 0.0000375, "startAge": 1,
+    "repair": {"hours": 30, "cost": 60, "to": 0.5}},
+   {"object": "freezer", "name": "o freezer", "uses": [], "run": "on", "lifeHours": 120000, "wornAt": 2, "breakPerHour": 0.0000375, "startAge": 1,
+    "repair": {"hours": 30, "cost": 60, "to": 0.5}},
+   {"object": "tv", "name": "a televisão", "uses": ["watch"], "lifeHours": 20000, "wornAt": 2, "breakPerHour": 0.000104, "startAge": 0.6,
+    "broken": {"block": true}, "repair": {"hours": 72, "cost": 40, "to": 0.3}}
   ],
   "texts": {
    "broke": "{who}: {item} deu defeito. O conserto vem ({coins} moedas).",
@@ -2050,7 +2063,10 @@
    {"object": "stove", "skill": 7, "minSkill": 50, "part": 12, "workMin": 120},
    {"object": "stove-pro", "skill": 7, "minSkill": 60, "part": 25, "workMin": 150},
    {"object": "fridge", "name": "a geladeira", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120},
-   {"object": "freezer", "name": "o freezer", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120}
+   {"object": "freezer", "name": "o freezer", "skill": 7, "minSkill": 60, "part": 25, "workMin": 120},
+   {"object": "tv", "skill": 7, "minSkill": 50, "part": 15, "workMin": 60},
+   {"object": "lamp", "skill": 7, "minSkill": 0, "part": 2, "workMin": 5, "resource": 62, "fail": 0, "pose": "switch"},
+   {"object": "bedside", "skill": 7, "minSkill": 0, "part": 2, "workMin": 5, "resource": 62, "fail": 0, "pose": "switch"}
   ],
   "fail": {"atMin": 0.3, "atMax": 0.03},
   "hours": [8, 21], "slackMin": 30, "practicePerHour": 2,

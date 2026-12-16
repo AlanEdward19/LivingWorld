@@ -12,7 +12,8 @@ namespace LivingWorld.Tests.Integration.Cities;
 /// sem asserção. <c>LW_MENU_YEARS_OUT=arquivo bash scripts/test.sh --project integration --filter MenuWorldsYearsReport</c>;
 /// <c>LW_MENU_YEARS</c> (padrão 20), <c>LW_MENU_SEEDS</c> (1,2,7), <c>LW_MENU_PERIODS</c> (os três do menu), <c>LW_MENU_PAR</c>
 /// (mundos em paralelo, padrão 2) e <c>LW_MENU_PATCH</c> (objeto JSON fundido no payload, para ablação: ex.
-/// <c>{"Climate":{"Weather":{"Enabled":false}}}</c>).</summary>
+/// <c>{"Climate":{"Weather":{"Enabled":false}}}</c>). #489: <c>LW_MENU_LONELY=1</c> anda de hora em hora e escreve as linhas <c>solidao</c>
+/// (<see cref="LonelinessTally"/>); <c>LW_AD192</c> como na vila de código (<c>StreetRules.WithAd192Mode</c>), para o pareado.</summary>
 [Trait("Category", "Report")]
 public class MenuWorldsYearsReport
 {
@@ -44,6 +45,7 @@ public class MenuWorldsYearsReport
         var inv = CultureInfo.InvariantCulture;
         var (world, baseClock) = Load(period, seed, patch);
         var tally = new FoodTally(world);
+        var lonely = Environment.GetEnvironmentVariable("LW_MENU_LONELY") == "1" ? new LonelinessTally(world) { HoursPerDay = world.Calendar.HoursPerDay } : null;
         var deaths = new DeathCount { World = world, CountKinds = Environment.GetEnvironmentVariable("LW_MENU_EVENTS") == "1" };
         var traced = new List<string>();
         IWorldEventSink[] sinks = Environment.GetEnvironmentVariable("LW_MENU_TRACE") == "1"
@@ -110,6 +112,8 @@ public class MenuWorldsYearsReport
                             lines.AddRange(LivingWorld.Simulation.Observation.HouseProbe.Lines(world, pr.Houses, explain: true).Select(l => $"SONDA {period} seed={seed} {l}"));
                     }
                 }
+                else if (lonely is not null)
+                    for (int h = 0; h < world.Calendar.HoursPerMonth; h++) { clock.Run(world, 1); lonely.SampleHour(); } // #489
                 else clock.Run(world, world.Calendar.HoursPerMonth);
                 tally.SampleMonth();
                 starv += tally.StarvationByMonth[^1];
@@ -155,6 +159,7 @@ public class MenuWorldsYearsReport
             if (alive == 0) break;
         }
         int popEnd = world.AliveNpcIndex.Alive.Count;
+        if (lonely is not null) lines.AddRange(lonely.Lines($"periodo={period} seed={seed}").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         lines.Add(string.Create(inv,
             $"RESUMO {period} seed={seed} anos={years} pop0={pop0} popFim={popEnd} razao={popEnd / (double)Math.Max(1, pop0):F2} " +
             $"fome={starvTotal} sede={thirstTotal} fomePorMilPessoaAno={starvTotal * 1000.0 / Math.Max(1, personYears):F2} " +
@@ -189,6 +194,9 @@ public class MenuWorldsYearsReport
         if (Environment.GetEnvironmentVariable("LW_AD195") is { } ad195) // AD-195: off|nowalk|nohome
             root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Domain.Cities.CityLayoutRules.Default with
             { Streets = LivingWorld.Domain.Cities.StreetRules.Default.WithAd195Mode(ad195) });
+        if (Environment.GetEnvironmentVariable("LW_AD192") is { Length: > 0 } ad192) // #489: o pareado das regras da saída (nowentout, noleftalone...)
+            root["CityLayout"] = System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Domain.Cities.CityLayoutRules.Default with
+            { Streets = LivingWorld.Domain.Cities.StreetRules.Default.WithAd192Mode(ad192) });
         if (!string.IsNullOrEmpty(patch)) Merge(root, JsonNode.Parse(patch)!.AsObject());
         var loaded = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");

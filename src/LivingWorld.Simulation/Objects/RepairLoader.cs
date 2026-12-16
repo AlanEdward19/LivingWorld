@@ -41,7 +41,23 @@ public static class RepairLoader
                 name = nameText;
             }
 
-            if (repairable.Contains(obj)) items.Add(new RepairItem(obj, (int)skill, min, (long)part, (int)work, name)); // a peça que não quebra neste cenário (sem Wear.breakPerHour nem Spoilage.breakPerDay) não tem o que consertar
+            int? resource = null; // #428: a peça desta troca é outro recurso (a lâmpada, no mercado)
+            if (it["resource"] is { } rn)
+            {
+                if (!Number(rn, out var r) || r < 1 || r != Math.Floor(r)) return Fail($"{at}.resource: id do recurso da peça de reposição");
+                resource = (int)r;
+            }
+
+            double? failChance = null; // #428: a troca que não depende de saber
+            if (it["fail"] is { } fnode)
+            {
+                if (!Number(fnode, out var fc) || fc is < 0 or > 1) return Fail($"{at}.fail: chance fixa de 0 a 1 de não dar certo");
+                failChance = fc;
+            }
+
+            string? pose = null;
+            if (it["pose"] is { } pnode && (!Text(pnode, out var poseText) || poseText.Length is 0 or > 24 || (pose = poseText) is null)) return Fail($"{at}.pose: a pose do uso nesta peça");
+            if (repairable.Contains(obj)) items.Add(new RepairItem(obj, (int)skill, min, (long)part, (int)work, name, resource, failChance, pose)); // a peça que não quebra neste cenário (sem Wear.breakPerHour nem Spoilage.breakPerDay) não tem o que consertar
         }
 
         if (o["fail"] is not JsonObject f || !Number(f["atMin"], out var atMin) || atMin is < 0 or > 1 || !Number(f["atMax"], out var atMax) || atMax is < 0 or > 1)
@@ -60,6 +76,7 @@ public static class RepairLoader
             shop = new RepairShop((int)res, (int)walk, (int)stay);
         }
 
+        if (shop is null && items.Any(x => x.Resource is not null)) return Fail($"{Root}.shop: a peça com resource própria é buscada na loja (os minutos da ida e do balcão vêm de shop)");
         Dictionary<string, string>? texts = null;
         if (o["texts"] is { } tnode)
         {

@@ -36,6 +36,19 @@
     }
   ],
   "BillUses": { "agua": ["laundry"], "luz": ["laundry"] },
+  "Wear": {
+    "fragment": true,
+    "items": [
+      { "object": "washer", "name": "a máquina de lavar", "uses": ["laundry"], "lifeHours": 650, "wornAt": 2, "breakPerHour": 0.0032, "startAge": 0.6,
+        "broken": { "block": true }, "repair": { "hours": 48, "cost": 35, "to": 0.4 } }
+    ]
+  },
+  "Repair": {
+    "fragment": true,
+    "items": [
+      { "object": "washer", "skill": 7, "minSkill": 40, "part": 12, "workMin": 90 }
+    ]
+  },
   "Home": {
     "fragment": true,
     "categories": [{ "id": "service", "name": "Serviço" }],

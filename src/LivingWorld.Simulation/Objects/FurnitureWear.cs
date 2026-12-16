@@ -11,14 +11,16 @@ using LivingWorld.Simulation.Players;
 namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#424: um móvel gasto ou quebrado da casa, para o cliente (a etiqueta do conserto, a marca do gasto) e para o painel: o índice da peça, o objeto, a parte que gasta, a fração da vida já
-/// usada e o estado.</summary>
-public sealed record PieceWearView(int Piece, string Object, string Name, double Wear, bool Worn, bool Broken);
+/// usada e o estado. #428: <c>Run</c>, o que gasta pelo tempo ligado (<c>lit</c>: a lâmpada, que queima e a casa troca; <c>on</c>: a geladeira); nulo no móvel que gasta só pelo uso.</summary>
+public sealed record PieceWearView(int Piece, string Object, string Name, double Wear, bool Worn, bool Broken,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Run = null);
 
 /// <summary>#424 (AD-331): os móveis gastam pelo uso, em dado (<c>Wear</c> do catálogo). Cada hora de uso de uma peça que gasta (a fatia do uso, <see cref="ObjectUsage"/>; a noite na cama, de hora em
 /// hora) soma à vida gasta dela, e a chance de quebrar sobe com o quadrado do desgaste (sorteio semeado por peça e instante). A peça gasta e a quebrada mudam o uso de verdade (<see cref="WearEffect"/>:
 /// o que ele sobe, quanto dura, se é recusado, o momento do humor, o vazamento na conta de água); quebrada, entra na lista de conserto da casa (a mesma da geladeira, #298: o técnico vem, a casa
 /// paga a quem conserta; a troca é a cláusula <c>broken</c> dos desejos, #299) e o conserto devolve o desgaste do dado. A peça de partida já veio usada (um sorteio fixo por peça); a comprada
-/// chega nova. A mesma regra para o jogador e para o NPC: o uso é o mesmo caminho. Sem o bloco, nada muda.</summary>
+/// chega nova. A mesma regra para o jogador e para o NPC: o uso é o mesmo caminho. Sem o bloco, nada muda. #428 (AD-359): o tempo ligado também gasta (<c>run</c>): a lâmpada pelas horas acesa
+/// (queimada, o cômodo fica escuro até a troca) e a geladeira e o freezer pelas horas gelando (no lugar do sorteio diário fixo da #298).</summary>
 public static class FurnitureWear
 {
     public static WearRules? RulesOf(WorldState world) => HomeLife.Catalog(world)?.Wear;
@@ -81,8 +83,9 @@ public static class FurnitureWear
     public static string? Refusal(WorldState world, long buildingId, int piece, string useId)
     {
         if (RulesOf(world) is not { } rules || !EffectOf(world, buildingId, piece, useId).Block) return null;
-        string name = world.ObjectCatalog?.Find(HomeFurniture.Of(world.FindBuilding(new BuildingId(buildingId))!, world.ObjectCatalog).ElementAtOrDefault(piece)?.Id ?? "")?.Name ?? "a peça";
-        return rules.Texts?.GetValueOrDefault("blocked")?.Replace("{item}", name) ?? $"{name} quebrou: espera o conserto";
+        string obj = HomeFurniture.Of(world.FindBuilding(new BuildingId(buildingId))!, world.ObjectCatalog!).ElementAtOrDefault(piece)?.Id ?? "";
+        string name = world.ObjectCatalog?.Find(obj)?.Name ?? "a peça";
+        return (rules.Item(obj) is { } item ? rules.Text(item, "blocked") : rules.Texts?.GetValueOrDefault("blocked"))?.Replace("{item}", name) ?? $"{name} quebrou: espera o conserto";
     }
 
     /// <summary>A fatia de uso de <paramref name="fromMs"/> a <paramref name="toMs"/> na peça: soma as horas à vida gasta dela e sorteia a quebra (a chance da hora no fim da vida vezes o desgaste ao
@@ -114,6 +117,7 @@ public static class FurnitureWear
         double chance = item.BreakPerHour * wear * wear * hours;
         if (chance <= 0 || world.Rng.OneShot($"wear-break-{building.Id.Value}-{piece}-{nowMs}").NextDouble() >= chance) return;
         (house.Broken ??= []).Add(new BrokenStorage { Object = item.Object, UntilMs = nowMs + (long)(item.RepairHours * WorldMillis.PerHour), Cost = item.RepairCost, Piece = piece });
+        if (item.Run == WearItem.Lit) world.SetLight(building.Id.Value, piece, false); // #428: a lâmpada queimou acesa: o cômodo fica escuro até a troca
         Tell(world, rules, owner, nowMs, "broke", item, item.RepairCost);
     }
 
@@ -137,6 +141,13 @@ public static class FurnitureWear
         {
             if (list.Count == 0) house.Wear = null;
             world.FoodChanged();
+        }
+
+        for (int i = 0; i < pieces.Count; i++) // #428: o tempo ligado gasta (a lâmpada acesa, a geladeira gelando), uma hora por hora cheia
+        {
+            if (pieces[i].Spot is null || rules.Item(pieces[i].Id) is not { Run: { } run } runner) continue;
+            if (run == WearItem.Lit ? world.LightIsOn(dwelling.Value, i) : FoodSpoilage.Running(world, household, house, runner.Object))
+                Accrue(world, rules, household, house, home, i, runner, catalog, 1, nowMs);
         }
 
         int bed = BedQuality.BestBed(world, home, catalog);
@@ -187,7 +198,7 @@ public static class FurnitureWear
             if (pieces[i].Spot is null || rules.Item(pieces[i].Id) is not { } item) continue;
             double wear = WearOf(world, home, i, item, house, catalog);
             bool broken = IsBroken(house, i, item.Object);
-            if (broken || wear >= item.WornAt) (views ??= []).Add(new PieceWearView(i, item.Object, item.Name, Math.Round(wear, 3), wear >= item.WornAt, broken));
+            if (broken || wear >= item.WornAt) (views ??= []).Add(new PieceWearView(i, item.Object, item.Name, Math.Round(wear, 3), wear >= item.WornAt, broken, item.Run));
         }
 
         return views;
@@ -195,7 +206,7 @@ public static class FurnitureWear
 
     private static void Tell(WorldState world, WearRules rules, Household household, long nowMs, string kind, WearItem item, long coins, string? ready = null)
     {
-        if ((ready ?? rules.Texts?.GetValueOrDefault(kind)) is not { } text || CareerWork.CatalogOf(world) is not { } careers) return;
+        if ((ready ?? rules.Text(item, kind)) is not { } text || CareerWork.CatalogOf(world) is not { } careers) return;
         var who = household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().FirstOrDefault(n => n.IsAlive);
         if (who is null) return;
         world.CareersLedger().Notify(nowMs, who.Id.Value, household.Id.Value, "wear-" + kind,
