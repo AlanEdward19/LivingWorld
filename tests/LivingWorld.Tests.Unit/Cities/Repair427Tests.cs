@@ -36,14 +36,13 @@ public class Repair427Tests(ITestOutputHelper output)
     internal static BrokenStorage Break(WorldState world, Npc npc, string id)
     {
         long now = world.CurrentDate.TotalMilliseconds;
-        var wear = FurnitureWear.RulesOf(world)!.Item(id);
-        var storage = FoodSpoilage.RulesOf(world)!.Storage.FirstOrDefault(s => s.Object == id);
+        var wear = FurnitureWear.RulesOf(world)!.Item(id)!; // #428: a geladeira e o freezer também gastam (pelas horas ligada): o registro da quebra é o do desgaste
         var b = new BrokenStorage
         {
             Object = id,
-            UntilMs = now + (long)((wear?.RepairHours ?? storage!.RepairHours) * Hour),
-            Cost = wear?.RepairCost ?? storage!.RepairCost,
-            Piece = wear is null ? null : PieceOf(world, HomeOf(world, npc), id),
+            UntilMs = now + (long)(wear.RepairHours * Hour),
+            Cost = wear.RepairCost,
+            Piece = PieceOf(world, HomeOf(world, npc), id),
         };
         (HouseOf(world, npc).Broken ??= []).Add(b);
         return b;
@@ -252,12 +251,13 @@ public class Repair427Tests(ITestOutputHelper output)
                 if (n.BodyTask is { Use: "repair", Doing: true } t && PlayerGround.InsideBuilding(w, n) == t.Building) inside.Add((n.Id.Value, t.Building));
             foreach (var house in w.Food?.Houses ?? [])
                 foreach (var b in house.Broken ?? [])
-                    open[b] = (house.Household, b.By ?? (open.TryGetValue(b, out var was) ? was.By : null), b.Pro || open.TryGetValue(b, out var p) && p.Pro);
+                    if (b.Object is not ("lamp" or "bedside")) // #428: trocar a lâmpada não pede saber consertar (minSkill 0): fica fora desta medida de quem sabe
+                        open[b] = (house.Household, b.By ?? (open.TryGetValue(b, out var was) ? was.By : null), b.Pro || open.TryGetValue(b, out var p) && p.Pro);
             foreach (var n in w.Careers!.Notices)
             {
                 if (n.Id <= lastNotice) continue;
                 lastNotice = n.Id;
-                if (n.Kind is "wear-broke" or "food-broke") broke++;
+                if (n.Kind is "wear-broke" or "food-broke" && !n.Text.Contains("lâmpada")) broke++;
             }
 
             foreach (var (b, info) in open.ToList())

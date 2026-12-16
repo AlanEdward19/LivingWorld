@@ -78,3 +78,26 @@ func test_the_panel_names_the_broken_part_and_says_how_worn_a_piece_is() -> void
 	var pantry := CareerPanel.pantry_lines(view)
 	check("⚠ A resistência do chuveiro quebrou: o técnico vem consertar" in pantry, "a parte quebrada pelo nome do dado")
 	check("O fogão: gasto, 72% da vida já usada" in pantry, "o fogão gasto e quanto")
+	var lamp := CareerPanel.pantry_lines({"food": _food([{"piece": 3, "object": "lamp", "name": "a lâmpada do abajur", "wear": 1.0, "worn": false, "broken": true, "run": "lit"}])})
+	check("⚠ A lâmpada do abajur queimou: o cômodo fica escuro até trocar a lâmpada" in lamp, "#428: a lâmpada queima e a casa troca, sem técnico")
+
+
+func test_the_marks_follow_the_model_torn_sofa_sunken_mattress_cold_stove_and_burnt_lamp() -> void:
+	var home := _descriptors()
+	var view := _home([[home.sofa, Vector2i(1, 1)], [home.bed, Vector2i(4, 1)], [home.stove, Vector2i(1, 4)], [home.lamp, Vector2i(6, 4)]])
+	view.set_food(_food([{"piece": 0, "object": "sofa", "name": "o sofá", "wear": 0.9, "worn": true, "broken": false},
+		{"piece": 1, "object": "bed", "name": "o colchão", "wear": 0.7, "worn": true, "broken": false},
+		{"piece": 2, "object": "stove", "name": "o fogão", "wear": 1.1, "worn": true, "broken": true},
+		{"piece": 3, "object": "lamp", "name": "a lâmpada do abajur", "wear": 1.0, "worn": false, "broken": true, "run": "lit"}]), [], 1.0)
+	var marks: Dictionary = view.wear_marks()
+	var nodes: Dictionary = view._wear_nodes
+	eq(String(nodes["0:worn"].name), "WearTorn", "o sofá gasto rasga (a espuma no assento), não a mancha genérica")
+	eq(String(nodes["1:worn"].name), "WearSag", "o colchão gasto afunda no meio")
+	check(marks.get("2:broken", false) and marks.get("2:tag", false), "o fogão quebrado: as bocas sem chama e a etiqueta do conserto")
+	check(marks.get("3:broken", false) and marks.get("3:tag", false), "a lâmpada queimada: a cúpula escura e a etiqueta")
+	check(not marks.has("3:worn"), "a lâmpada não ganha manchas de uso: só queima")
+	view.set_food(_food([{"piece": 2, "object": "stove", "name": "o fogão", "wear": 0.6, "worn": true, "broken": false}]), [], 2.0)
+	marks = view.wear_marks()
+	check(not marks.get("2:broken", true) and marks.get("2:worn", false), "consertado e ainda velho: volta a ter chama, segue gasto")
+	check(not marks.get("3:broken", true) and not marks.get("0:worn", true) and not marks.get("1:worn", true), "a lâmpada trocada e os móveis novos: as marcas somem")
+	view.free()

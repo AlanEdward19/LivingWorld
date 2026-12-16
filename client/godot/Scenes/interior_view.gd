@@ -298,6 +298,8 @@ func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, pare
 	_register_point(piece_id, cell, parent, center)
 	_register_piece(node)
 	var model: Variant = factory.descriptor_of(piece_id).get("model")
+	if model is Dictionary:
+		node.set_meta("model_kind", String(model.get("kind", ""))) # #428: a marca do desgaste é do modelo (sofá rasgado, colchão afundado, fogão sem chama)
 	if model is Dictionary and not _kind_nodes.has(String(model.get("kind", ""))):
 		_kind_nodes[String(model.get("kind", ""))] = node
 	var fx := UseFx.attach(node, factory.descriptor_of(piece_id)) # #306: o efeito do uso (apagado até o motor dizer que alguém usa a peça)

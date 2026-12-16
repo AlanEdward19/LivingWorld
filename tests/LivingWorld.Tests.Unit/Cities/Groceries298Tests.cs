@@ -22,10 +22,15 @@ public class Groceries298Tests
 
     private static Action<JsonObject> NoFreezer => root =>
     {
-        var spoilage = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Spoilage"]!.DeepClone();
+        var catalog = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!;
+        var spoilage = catalog["Spoilage"]!.DeepClone();
         var storage = spoilage["storage"]!.AsArray();
         for (int i = storage.Count - 1; i >= 0; i--) if ((string)storage[i]!["kind"]! == "freezer") storage.RemoveAt(i);
         root["Spoilage"] = spoilage;
+        var wear = catalog["Wear"]!.DeepClone(); // #428: o freezer gasta pelas horas gelando; sem a guarda dele, o desgaste dele sai junto
+        var items = wear["items"]!.AsArray();
+        foreach (var item in items.Where(i => (string)i!["object"]! == "freezer").ToList()) items.Remove(item);
+        root["Wear"] = wear;
     };
 
     /// <summary>O mundo da base: sem o bloco de compras (sem lista, sem torneira, sem fornecedor), só a despensa pequena de partida.</summary>

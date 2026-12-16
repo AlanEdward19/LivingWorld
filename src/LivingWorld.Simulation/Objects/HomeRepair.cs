@@ -37,9 +37,10 @@ public static class HomeRepair
     /// <summary>O uso de consertar na peça <paramref name="descriptor"/> (a pose e o efeito do dado, o lugar do primeiro uso dela), ou nulo se não é o uso de consertar ou a peça não se conserta.</summary>
     internal static ObjectUseDef? UseOn(WorldState world, ObjectDescriptor descriptor, string useId)
     {
-        if (RulesOf(world) is not { } rules || rules.Use.Id != useId || rules.Item(descriptor.Id) is null) return null;
+        if (RulesOf(world) is not { } rules || rules.Use.Id != useId || rules.Item(descriptor.Id) is not { } item) return null;
         var anchor = descriptor.Uses?.FirstOrDefault(u => !u.Hidden && u.Slot is not null) ?? descriptor.Uses?.FirstOrDefault();
-        return anchor is null ? rules.Use : rules.Use with { Slot = anchor.Slot, Facing = anchor.Facing };
+        var use = item.Pose is { } pose ? rules.Use with { Pose = pose } : rules.Use; // #428: a lâmpada se troca em pé
+        return anchor is null ? use : use with { Slot = anchor.Slot, Facing = anchor.Facing };
     }
 
     /// <summary>O catálogo que o cliente vê: cada peça que se conserta ganha o uso de consertar (a pose e o lugar), para quem a conserta aparecer na peça.</summary>
@@ -81,9 +82,8 @@ public static class HomeRepair
     /// <summary>O que a casa ainda paga pelo conserto de <paramref name="b"/> (a peça já comprada pelo morador que tentou saiu do custo).</summary>
     private static long Due(BrokenStorage b) => Math.Max(0, b.Cost);
 
-    /// <summary>As horas do conserto pelo prazo do dado (o caminho de antes) da peça <paramref name="obj"/>: o do desgaste ou o da guarda.</summary>
-    private static double RepairHoursOf(WorldState world, string obj) =>
-        FurnitureWear.RulesOf(world)?.Item(obj)?.RepairHours ?? FoodSpoilage.RulesOf(world)?.Storage.FirstOrDefault(s => s.Object == obj && s.BreakPerDay > 0)?.RepairHours ?? 0;
+    /// <summary>As horas do conserto pelo prazo do dado (o caminho de antes) da peça <paramref name="obj"/>: o do desgaste (#428: também a geladeira).</summary>
+    private static double RepairHoursOf(WorldState world, string obj) => FurnitureWear.RulesOf(world)?.Item(obj)?.RepairHours ?? 0;
 
     /// <summary>O índice da peça quebrada na mobília da casa: o do móvel gasto, ou a primeira peça posta do objeto (a geladeira, o freezer).</summary>
     private static int PieceOf(WorldState world, Household household, BrokenStorage b)
@@ -144,7 +144,7 @@ public static class HomeRepair
     private static bool Valid(WorldState world, Household household, BrokenStorage b, RepairItem item, long by)
     {
         if (world.FindNpc(new NpcId(by)) is not { IsAlive: true } npc || SkillOf(npc, item) < item.MinSkill) return false;
-        if (!b.Pro) return household.Members.Contains(npc.Id) && (!NeedsTrip(world, b, item, npc) || Carries(world)); // #430: sem loja que venda a peça, o morador não tem como consertar
+        if (!b.Pro) return household.Members.Contains(npc.Id) && (!NeedsTrip(world, b, item, npc) || Carries(world, item)); // #430: sem loja que venda a peça, o morador não tem como consertar
         return Calls(world, npc, item) && (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc));
     }
 
@@ -157,7 +157,7 @@ public static class HomeRepair
         Npc? best = null;
         if (!b.SelfFailed) // #430: sem loja que venda a peça na cidade, quem sabe não tem com que consertar (o ofício traz a dele)
             foreach (var m in household.Members)
-                if (world.FindNpc(m) is { IsAlive: true } n && Adult(world, n) && (!NeedsTrip(world, b, item, n) || Carries(world)) && (n.ControllerId is null || CriticalNeeds.FreeWill(world, n)) && SkillOf(n, item) >= item.MinSkill
+                if (world.FindNpc(m) is { IsAlive: true } n && Adult(world, n) && (!NeedsTrip(world, b, item, n) || Carries(world, item)) && (n.ControllerId is null || CriticalNeeds.FreeWill(world, n)) && SkillOf(n, item) >= item.MinSkill
                     && (best is null || SkillOf(n, item) > SkillOf(best, item) || SkillOf(n, item) == SkillOf(best, item) && n.Id.Value < best.Id.Value)) best = n;
         if (best is not null)
         {
@@ -201,20 +201,21 @@ public static class HomeRepair
     private static bool NeedsTrip(WorldState world, BrokenStorage b, RepairItem item, Npc npc) =>
         RulesOf(world)?.Shop is not null && !b.Pro && b.PartCoins == 0 && Math.Min(item.Part, b.Cost) > 0 && !Calls(world, npc, item);
 
-    /// <summary>Alguma loja em funcionamento trabalha com a peça de reposição, mesmo sem ela no estoque agora (o fornecedor repõe): sem nenhuma, o morador não tem onde buscar a peça.</summary>
-    private static bool Carries(WorldState world)
+    /// <summary>Alguma loja em funcionamento trabalha com a peça de reposição, mesmo sem ela no estoque agora (o fornecedor repõe): sem nenhuma, o morador não tem onde buscar a peça.
+    /// #428: a peça da troca é a do item (a lâmpada, no mercado), senão a de <c>Repair.shop</c>.</summary>
+    private static bool Carries(WorldState world, RepairItem item)
     {
-        if (RulesOf(world)?.Shop is not { } shop) return false;
-        var resource = new ResourceType(shop.Resource);
+        if (RulesOf(world) is not { Shop: not null } rules || rules.PartResource(item) is not { } part) return false;
+        var resource = new ResourceType(part);
         foreach (var w in world.Workplaces)
             if (!w.Closed && w.Stock.ContainsKey(resource)) return true;
         return false;
     }
 
     /// <summary>A loja com a peça de reposição no estoque (a de menor id), ou nula: falta a peça.</summary>
-    private static Workplace? PartStore(WorldState world, RepairShop shop)
+    private static Workplace? PartStore(WorldState world, int part)
     {
-        var resource = new ResourceType(shop.Resource);
+        var resource = new ResourceType(part);
         Workplace? best = null;
         foreach (var w in world.Workplaces)
             if (!w.Closed && w.Stock.GetValueOrDefault(resource) >= 1 && (best is null || w.Id.Value < best.Id.Value)) best = w;
@@ -233,7 +234,7 @@ public static class HomeRepair
     private static string? Fetch(WorldState world, TickContext ctx, RepairRules rules, Household household, HouseFood house, BrokenStorage b, RepairItem item, Npc npc, long nowMs, bool ordered)
     {
         if (rules.Shop is not { } shop) return "sem loja da peça";
-        if (PartStore(world, shop) is not { } store) return "a loja não tem a peça";
+        if (PartStore(world, rules.PartResource(item) ?? shop.Resource) is not { } store) return "a loja não tem a peça";
         if (Wallets(world, household) < Math.Min(item.Part, b.Cost)) return "sem dinheiro para a peça";
         if (ShopTrip.Plan(world, npc, store, shop.WalkMin, shop.StayMin, rules.SlackMin + item.WorkMin, nowMs, ordered) is not { } plan)
             return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, store.LocationType.Id, nowMs + ShopTrip.WalkMs(world, npc, store, shop.WalkMin))
@@ -277,8 +278,9 @@ public static class HomeRepair
         if (RulesOf(world) is not { Shop: { } shop } rules || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { Closed: false } store) return;
         WorkTalk.AtCounter(world, npc, store, nowMs); // #357: o freguês e quem atende trocam umas palavras no balcão
         var b = house.Broken?.FirstOrDefault(x => x.Object == trip.Object && !x.Pro && x.PartCoins == 0);
-        var resource = new ResourceType(shop.Resource);
-        if (b is null || rules.Item(b.Object) is not { } item || store.Stock.GetValueOrDefault(resource) < 1) return;
+        if (b is null || rules.Item(b.Object) is not { } item) return;
+        var resource = new ResourceType(rules.PartResource(item) ?? shop.Resource); // #428: a lâmpada é do mercado
+        if (store.Stock.GetValueOrDefault(resource) < 1) return;
         long part = Math.Min(item.Part, b.Cost);
         if (part <= 0 || Wallets(world, household) < part || !store.Withdraw(resource, 1).IsSuccess) return;
         long paid = Charge(world, household, part);

@@ -56,6 +56,15 @@ public static class FoodSpoilage
         return false;
     }
 
+    /// <summary>#428: a peça de guarda <paramref name="obj"/> da casa está gelando agora (no lugar, inteira e com a luz): as horas dela contam no desgaste (<c>Wear</c>, <c>run: on</c>).</summary>
+    internal static bool Running(WorldState world, Household household, HouseFood? house, string obj)
+    {
+        if (RulesOf(world) is not { } rules || PiecesOf(world, household) is not { } pieces) return false;
+        foreach (var s in rules.Storage)
+            if (s.Object == obj && Works(world, s, household, house, pieces)) return true;
+        return false;
+    }
+
     private static IReadOnlyList<HomePiece>? PiecesOf(WorldState world, Household household) =>
         world.ObjectCatalog is { } catalog && household.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } home ? HomeFurniture.Of(home, catalog) : null;
 
@@ -614,14 +623,11 @@ public static class FoodSpoilage
         return fresh;
     }
 
-    /// <summary>#298: a geladeira e o freezer gastam luz (horas medidas por hora na conta que corta o serviço deles) e às vezes quebram (sorteio do dia): até o conserto, a comida fica sem eles; o
-    /// conserto chega <c>repair.hours</c> depois e é pago pela casa à loja que vende a peça. Uma vez por hora.</summary>
+    /// <summary>#298: a geladeira e o freezer gastam luz (horas medidas por hora na conta que corta o serviço deles); o conserto que chegou (o prazo do dado, pago pela casa à loja que vende a peça)
+    /// tira a peça da lista. #428: a quebra é a do desgaste pelas horas ligada (<see cref="FurnitureWear"/>, <c>run: on</c>), não mais um sorteio do dia. Uma vez por hora.</summary>
     private static void Appliances(WorldState world, SpoilageRules rules, Household household, HouseFood house, long nowMs)
     {
         if (PiecesOf(world, household) is not { } pieces) return;
-        long dayMs = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
-        long day = nowMs / dayMs;
-        bool newDay = nowMs % dayMs < WorldMillis.PerHour;
         bool changed = false;
         if (house.Broken is { Count: > 0 } broken)
             for (int i = broken.Count - 1; i >= 0; i--)
@@ -640,12 +646,6 @@ public static class FoodSpoilage
             if (s.MeterPerHour > 0 && s.Power is { } power && world.Careers is { Bills.Count: > 0 } books && CareerWork.CatalogOf(world) is { } careers)
                 foreach (var bill in books.Bills)
                     if (bill.Household == household.Id.Value && careers.FindBill(bill.Bill) is { } def && def.Blocks.Contains(power)) { bill.Usage += s.MeterPerHour; world.CareersChanged(); }
-            if (s.BreakPerDay > 0 && newDay && world.Rng.OneShot($"storage-break-{household.Id.Value}-{s.Object}-{s.Kind}-{day}").NextDouble() < s.BreakPerDay)
-            {
-                (house.Broken ??= []).Add(new BrokenStorage { Object = s.Object, UntilMs = nowMs + (long)(s.RepairHours * WorldMillis.PerHour), Cost = s.RepairCost });
-                Notice(world, household, nowMs, "broke", s.Object, s.RepairCost);
-                changed = true;
-            }
         }
 
         if (changed) { world.FoodChanged(); Restorage(world, household.Id.Value, nowMs); }

@@ -153,15 +153,17 @@ public static class ObjectCatalogScenarioLoader
         {
             if (needCatalog?.Spoilage is null) return Fail("Wear: precisa do bloco Spoilage (a peça quebrada e o conserto vivem na conta da casa, como a geladeira)");
             var moodCatalog = moods.Value;
-            var wear = WearLoader.Parse(wearNode, objects, id => moodCatalog is null || moodCatalog.Moments.Any(m => m.Id == id && m.Trigger is { Kind: "wear" })); // sem o bloco Moods não há humor: o momento fica sem efeito (`MoodMechanic.OnWear` não acha catálogo)
+            var storage = needCatalog.Spoilage.Storage;
+            var wear = WearLoader.Parse(wearNode, objects, id => moodCatalog is null || moodCatalog.Moments.Any(m => m.Id == id && m.Trigger is { Kind: "wear" }), // sem o bloco Moods não há humor: o momento fica sem efeito (`MoodMechanic.OnWear` não acha catálogo)
+                id => storage.Any(s => s.Object == id)); // #428: a geladeira gasta pelas horas ligada
             if (!wear.IsSuccess) return Fail(wear.Error!);
             needCatalog = needCatalog with { Wear = wear.Value };
         }
 
         if (root["Repair"] is { } repairNode) // #427: quem conserta é uma pessoa (depois do desgaste e da validade: as peças que quebram são deles)
         {
-            if (needCatalog?.Spoilage is not { } spoil) return Fail("Repair: precisa do bloco Spoilage (a peça quebrada e o conserto vivem na conta da casa)");
-            var repairable = new HashSet<string>(spoil.Storage.Where(s => s.BreakPerDay > 0).Select(s => s.Object), StringComparer.Ordinal);
+            if (needCatalog?.Spoilage is null) return Fail("Repair: precisa do bloco Spoilage (a peça quebrada e o conserto vivem na conta da casa)");
+            var repairable = new HashSet<string>(StringComparer.Ordinal); // #428: o que quebra é o que gasta (a geladeira também, pelas horas ligada)
             foreach (var item in needCatalog.Wear?.Items ?? []) if (item.BreakPerHour > 0) repairable.Add(item.Object);
             var repair = RepairLoader.Parse(repairNode, needCatalog, repairable, new HashSet<string>(objects.Select(d => d.Id), StringComparer.Ordinal));
             if (!repair.IsSuccess) return Fail(repair.Error!);

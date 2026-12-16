@@ -25,17 +25,33 @@ public static class HomeLifeLoader
         if (root["CatalogExtends"] is null) return Result<Unit>.Ok(Unit.Value);
         if (root["CatalogExtends"] is not JsonArray names) return Result<Unit>.Fail("CatalogExtends: precisa ser uma lista de nomes");
         var pending = new List<JsonObject>();
+        var fragments = new List<(string Block, JsonObject Piece)>();
         foreach (var node in names)
         {
             if (node is not JsonValue v || !v.TryGetValue(out string? name) || Embedded(name) is not { } catalog)
                 return Result<Unit>.Fail($"CatalogExtends: catálogo '{node}' não existe");
             Merge(root, catalog);
             if (catalog["BillUses"] is JsonObject billUses) pending.Add(billUses); // #316: a máquina de lavar entra na conta de água e de luz
+            foreach (var block in FragmentBlocks)
+                if (catalog[block] is JsonObject piece && piece["fragment"] is not null) fragments.Add((block, piece)); // #428: o desgaste e o conserto da máquina de lavar vêm com ela
         }
 
         root.Remove("CatalogExtends");
         foreach (var billUses in pending) AddBillUses(root, billUses);
+        foreach (var (block, piece) in fragments) AddItems(root, block, piece);
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>#428: os blocos que um catálogo pode só completar (<c>"fragment": true</c>): os itens dele entram no bloco do cenário, depois de todos os catálogos.</summary>
+    private static readonly string[] FragmentBlocks = ["Wear", "Repair"];
+
+    /// <summary>#428: os <c>items</c> do pedaço de bloco (<c>Wear</c>, <c>Repair</c>) de outro catálogo entram no bloco que o cenário tem, pelo objeto (o que o cenário já declara vence); sem o bloco,
+    /// nada (o mundo sem desgaste não ganha desgaste por causa da máquina de lavar).</summary>
+    private static void AddItems(JsonObject root, string block, JsonObject piece)
+    {
+        if (root[block] is not JsonObject own || own["items"] is not JsonArray items || piece["items"] is not JsonArray extra) return;
+        foreach (var item in extra)
+            if (item is JsonObject o && items.All(i => i?["object"]?.ToString() != o["object"]?.ToString())) items.Add(o.DeepClone());
     }
 
     /// <summary>#316: <c>BillUses</c> de um catálogo (conta → usos) acrescenta os usos dele à medição e ao corte da conta de mesmo id, depois de todos os catálogos
@@ -96,8 +112,8 @@ public static class HomeLifeLoader
         if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
         if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
         if (catalog["Pregnancy"] is { } pregnancy && root["Pregnancy"] is null) root["Pregnancy"] = pregnancy.DeepClone(); // #323: a gravidez vivida no corpo
-        if (catalog["Wear"] is { } wear && root["Wear"] is null) root["Wear"] = wear.DeepClone(); // #424: os móveis que gastam pelo uso
-        if (catalog["Repair"] is { } repair && root["Repair"] is null) root["Repair"] = repair.DeepClone(); // #427: quem conserta é uma pessoa
+        if (catalog["Wear"] is { } wear && wear["fragment"] is null && root["Wear"] is null) root["Wear"] = wear.DeepClone(); // #424: os móveis que gastam pelo uso (#428: o pedaço de outro catálogo só completa, em Extend)
+        if (catalog["Repair"] is { } repair && repair["fragment"] is null && root["Repair"] is null) root["Repair"] = repair.DeepClone(); // #427: quem conserta é uma pessoa
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -438,9 +454,21 @@ public static class HomeLifeLoader
             if (!Number(lo["holdMin"] ?? 120, out var hold) || hold is < 0 or > 1440) return Result<NeedCatalog?>.Fail("AutoLight.holdMin: minutos de 0 a 1440");
             bool goOn = false;
             if (lo["goOnAfterSwitch"] is { } goNode && (goNode is not JsonValue gv || !gv.TryGetValue(out goOn))) return Result<NeedCatalog?>.Fail("AutoLight.goOnAfterSwitch: verdadeiro ou falso"); // AD-322
-            autoLight = new AutoLightRules((int)margin, (int)every, (int)hold, goOn);
+            DarkRoomRules? darkRoom = null; // #428: o cômodo escuro pela luz queimada
+            if (lo["dark"] is { } dn)
+            {
+                if (dn is not JsonObject dobj || dobj["uses"] is not JsonArray du || du.Count == 0 || !Number(dobj["weight"], out var dw) || dw is < 0 or > 1)
+                    return Result<NeedCatalog?>.Fail("AutoLight.dark: {uses: [usos que pedem luz], weight: o peso deles no cômodo escuro, de 0 a 1}");
+                var darkUses = new List<string>();
+                foreach (var u in du)
+                    if (u is JsonValue uv && uv.TryGetValue(out string? us) && !string.IsNullOrEmpty(us)) darkUses.Add(us);
+                    else return Result<NeedCatalog?>.Fail("AutoLight.dark.uses: ids de uso");
+                darkRoom = new DarkRoomRules(darkUses, dw);
+            }
+
+            autoLight = new AutoLightRules((int)margin, (int)every, (int)hold, goOn, darkRoom);
         }
-        else if (lightNode is not null) return Result<NeedCatalog?>.Fail("AutoLight: precisa ser um objeto {darkMarginMin, checkEveryMin, holdMin, goOnAfterSwitch}");
+        else if (lightNode is not null) return Result<NeedCatalog?>.Fail("AutoLight: precisa ser um objeto {darkMarginMin, checkEveryMin, holdMin, goOnAfterSwitch, dark?}");
 
         NeedPlan? dayPlan = null; // #277/#278: o plano do dia (hábitos, antecipação, metas de gasto), bloco próprio do catálogo
         if (planNode is not null)
