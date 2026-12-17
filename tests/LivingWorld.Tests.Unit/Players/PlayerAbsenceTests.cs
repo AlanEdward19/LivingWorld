@@ -75,12 +75,42 @@ public class PlayerAbsenceTests
         return (Yearly(engine, years), Yearly(player, years));
     }
 
-    [Fact]
-    [Trait("Category", "Scenario")]
-    public void A_player_going_offline_is_just_a_disappearance_byte_identical_for_ten_years()
+    /// <summary>#63 (AD-366): o que os outros guardam de <paramref name="gone"/> no instante do sumiço: as lembranças (canônicas e
+    /// voláteis) e a psique de cada um, os eventos e o que ficou agendado para a procura e o abandono.</summary>
+    private static string Reaction(Arm arm, Npc gone)
     {
-        var (engine, player) = OfflinePair(11, rules: null, years: 10);
-        Assert.Equal(engine, player);
+        var w = arm.World;
+        var json = LivingWorld.Simulation.Core.WorldSnapshot.SnapshotJsonOptions;
+        var others = w.Npcs.Where(n => n.Id != gone.Id).OrderBy(n => n.Id.Value)
+            .Select(n => System.Text.Json.JsonSerializer.Serialize(n.Psyche, json));
+        var memories = w.CanonicalMemories.Concat(w.VolatileMemories).Where(m => m.Participants.Contains(gone.Id))
+            .Select(m => $"{m.OwnerId.Value}|{m.Content}|{m.Importance}");
+        var events = arm.Sink.Events.Where(e => e.Kind is not WorldEventKind.Fired).Select(e => $"{e.Kind}|{e.Payload}");
+        var scheduled = w.Scheduler.Snapshot().Where(e => e.SystemName == PlayerSearchSystem.SystemName)
+            .Select(e => $"{e.TargetTick}|{e.Payload}");
+        return string.Join('\n', others.Concat(memories).Concat(events).Concat(scheduled));
+    }
+
+    /// <summary>#63 (AD-366): o critério de antes ("o motor conduz X e X some" igual byte a byte a "o jogador sai") contradiz a
+    /// decisão do dono (o personagem próprio sai do mundo, congelado, e a pessoa possuída retoma a vida). Reescrito: no instante em que
+    /// o jogador sai do personagem próprio, a reação dos outros (lembranças, psique, eventos, procura e abandono agendados) é byte a
+    /// byte a do sumiço do motor; o mundo dele não (ele não vive fora, o do motor vive).</summary>
+    [Fact]
+    public void Leaving_with_the_own_character_gives_the_others_the_reaction_of_a_disappearance_byte_for_byte()
+    {
+        var engine = Village(11);
+        var x = Pick(engine.World);
+        Disappearance.Apply(engine.World, engine.Ctx, x);
+
+        var player = Village(11);
+        var own = Pick(player.World);
+        own.MarkPlayerCharacter("alan");
+        Assert.True(PlayerCommands.Incarnate(player.World, player.Ctx, own.Id, "alan").IsSuccess);
+        Assert.True(PlayerCommands.Logout(player.World, player.Ctx, "alan").IsSuccess);
+
+        Assert.True(own.IsAway);
+        Assert.False(x.IsAway);
+        Assert.Equal(Reaction(engine, x), Reaction(player, own));
     }
 
     [Fact]
@@ -97,6 +127,7 @@ public class PlayerAbsenceTests
         {
             var arm = Village(4, rules);
             var npc = Pick(arm.World);
+            if (rules is not { Enabled: false }) npc.MarkPlayerCharacter("alan"); // #63: o personagem próprio sai do mundo; o possuído só retoma a vida
             Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, npc.Id, "alan").IsSuccess);
             Assert.True(PlayerCommands.Logout(arm.World, arm.Ctx, "alan").IsSuccess);
             Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, npc.Id, "alan").IsSuccess); // volta logo
@@ -166,6 +197,7 @@ public class PlayerAbsenceTests
             var arm = Village(seed);
             var npc = Pick(arm.World);
             var workplace = arm.World.FindWorkplace(npc.Employer!.Value)!;
+            npc.MarkPlayerCharacter("alan"); // #63: quem sai do mundo larga a vaga
             Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, npc.Id, "alan").IsSuccess);
             Assert.True(PlayerCommands.Logout(arm.World, arm.Ctx, "alan").IsSuccess);
             tried++;

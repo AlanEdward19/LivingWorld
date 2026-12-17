@@ -310,10 +310,12 @@ public static class CharacterBuilder
         MortalitySystem.CoverUntilNextSweep(world, ctx, npc);
         NpcWakeScheduler.ScheduleWake(world, ctx, npc.Id.Value, world.CurrentDate.TotalHours + 1);
 
+        // #63 (AD-366): criada pelo jogador, é o personagem próprio dele: ao sair do jogo sai do mundo e volta no mesmo lugar
+        if (world.Players.Enabled) npc.MarkPlayerCharacter(playerId);
         // encarna em posse comum: a vontade já foi medida ao validar (antes de mexer no mundo), então aqui não se recusa de novo
         var incarnated = npc.Incarnate(playerId);
         if (!incarnated.IsSuccess) throw new InvalidOperationException($"criador de personagem: encarnar falhou depois de criar ({incarnated.Error})");
-        PossessionContest.Begin(world, ctx, npc);
+        if (npc.PlayerCharacterOf is null) PossessionContest.Begin(world, ctx, npc); // #63: o personagem próprio não disputa vontade com quem o criou
         if (!world.Players.Enabled) ctx.LogEvent(WorldEventKind.PlayerIncarnated, $"{npc.Id.Value}|{playerId}", sourceSystem: "CharacterBuilder");
         return Result<Npc>.Ok(npc);
     }

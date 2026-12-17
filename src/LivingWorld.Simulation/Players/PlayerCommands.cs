@@ -36,18 +36,26 @@ public static class PlayerCommands
     {
         if (string.IsNullOrWhiteSpace(playerId)) return Result<Unit>.Fail("playerId: obrigatório");
         var npc = world.FindNpc(npcId);
+        bool own = npc is not null && PlayerAway.IsOwnCharacter(world, npc, playerId);
+        if (npc is { IsAway: true }) // #63 (AD-366): fora do mundo só o dono o traz de volta, no mesmo lugar
+        {
+            if (!own) return Result<Unit>.Fail($"{NotFound} NPC fora do mundo");
+            if (ControlledBy(world, playerId) is not null) return Result<Unit>.Fail($"{Conflict} jogador já controla outro NPC");
+            PlayerAway.Return(world, ctx, npc);
+        }
         if (npc is null || !npc.IsAlive) return Result<Unit>.Fail($"{NotFound} NPC ausente ou morto");
         if (npc.ControllerId == playerId) return Result<Unit>.Ok(Unit.Value); // #271: reconectar com a mesma identidade recupera o corpo (a sessão caiu sem sair)
         if (npc.ControllerId is not null) return Result<Unit>.Fail($"{Conflict} NPC já tem controlador");
         if (ControlledBy(world, playerId) is not null) return Result<Unit>.Fail($"{Conflict} jogador já controla outro NPC");
 
-        if (mode == PossessionMode.Common && PossessionContest.Prevents(world, npc, ctx.CurrentTick)) // AD-197f: vontade forte não deixa entrar
+        if (mode == PossessionMode.Common && !own && PossessionContest.Prevents(world, npc, ctx.CurrentTick)) // AD-197f: vontade forte não deixa entrar (#63: no próprio personagem não há outra vontade a vencer)
             return Result<Unit>.Fail($"{Refused} a vontade de {npc.Name} impede a posse");
         if (npc.DisappearedAtTick is not null) LateReturn.Apply(world, ctx, npc, LateReturn.ByPlayer); // voltar depois de sumido
         var result = npc.Incarnate(playerId);
         if (!result.IsSuccess) return result;
-        if (mode == PossessionMode.Full) npc.SetPossession(PossessionMode.Full, ctx.CurrentTick); // AD-197e: a pessoa fica presa
-        else PossessionContest.Begin(world, ctx, npc); // AD-197f: a disputa de vontade começa
+        // #63 (AD-366): o personagem próprio não é possuído: não há outra pessoa presa nem vontade a disputar
+        if (!own && mode == PossessionMode.Full) npc.SetPossession(PossessionMode.Full, ctx.CurrentTick); // AD-197e: a pessoa fica presa
+        else if (!own) PossessionContest.Begin(world, ctx, npc); // AD-197f: a disputa de vontade começa
         StopOnPossession(world, npc);
         PlayerSettle.OutOfTheWall(world, ctx, npc); // #227: nunca preso na parede de um prédio (só o corpo conduzido; o sumiço não passa por aqui)
         PlayerSettle.FineToBody(world, npc); // #225: a pose fina de quando foi solto não vale mais: o corpo está onde o motor o pôs
@@ -268,10 +276,27 @@ public static class PlayerCommands
     {
         var npc = ControlledBy(world, playerId);
         if (npc is null) return Result<Npc>.Fail($"{NotFound} jogador não controla nenhum NPC");
-        PossessionWill.Release(world, npc, ctx.CurrentTick);
-        PossessionContest.End(world, npc, ctx.CurrentTick);
-        ReleaseBody(world, npc);
+        Leave(world, ctx, npc, playerId); // #63: a sessão morta é o jogador fora do jogo: a mesma regra do sair
         return Result<Npc>.Ok(npc);
+    }
+
+    /// <summary>#63 (AD-366): o jogador saiu do jogo (sair ou sessão morta). O personagem próprio sai do mundo
+    /// (<see cref="PlayerAway"/>); a pessoa possuída retoma a própria vida pela regra da posse: com vontade, já; esgotada pela
+    /// posse, atordoada até a vontade voltar (<see cref="PossessionContest.LeftDazed"/>). A posse plena (admin) só solta.
+    /// Devolve falso se o subsistema do jogador está desligado (quem chama segue o caminho de antes).</summary>
+    private static bool Leave(WorldState world, TickContext ctx, Npc npc, string playerId)
+    {
+        PossessionWill.Release(world, npc, ctx.CurrentTick);
+        if (PlayerAway.IsOwnCharacter(world, npc, playerId))
+        {
+            PlayerAway.Leave(world, ctx, npc);
+            return true;
+        }
+        PossessionContest.End(world, npc, ctx.CurrentTick); // AD-197f: o cansaço fica e recupera
+        ReleaseBody(world, npc);
+        if (!world.Players.Enabled) return false;
+        PossessionContest.LeftDazed(world, npc, ctx.CurrentTick);
+        return true;
     }
 
     /// <summary>#273: o corpo solto volta ao motor. Quem dormia segue dormindo (soltá-lo no meio da noite o acordava e ele ficava com sono 14); o resto recomeça a escolha do zero. O motor o acorda já.</summary>
@@ -282,15 +307,22 @@ public static class PlayerCommands
         WakeNow(world, npc);
     }
 
-    /// <summary>Logout: o NPC some pelo mesmo caminho do NPC do motor que some (<see cref="Disappearance"/>). Quem estava preso na
-    /// posse plena é solto antes e vive a posse (AD-197e).</summary>
+    /// <summary>Logout (#63, AD-366): o personagem próprio sai do mundo e a pessoa possuída retoma a vida (<see cref="Leave"/>).
+    /// Quem estava preso na posse plena é solto antes e vive a posse (AD-197e). Sem o subsistema do jogador (<c>LW_AD196=off</c>)
+    /// vale o AD-111: o NPC some pelo mesmo caminho do NPC do motor que some (<see cref="Disappearance"/>), ou só solta o corpo se
+    /// o cenário diz que sair não desfaz a vida (#246, AD-237).</summary>
     public static Result<Npc> Logout(WorldState world, TickContext ctx, string playerId)
     {
         var npc = ControlledBy(world, playerId);
         if (npc is null) return Result<Npc>.Fail($"{NotFound} jogador não controla nenhum NPC");
+        if (world.Players.Enabled)
+        {
+            Leave(world, ctx, npc, playerId);
+            return Result<Npc>.Ok(npc);
+        }
         PossessionWill.Release(world, npc, ctx.CurrentTick);
-        PossessionContest.End(world, npc, ctx.CurrentTick); // AD-197f: o cansaço fica e recupera
-        if (world.Players.KeepsLifeOnLogout) // #246 (AD-237): o cenário diz que sair não desfaz a vida: solta o corpo como na troca (casa e emprego ficam)
+        PossessionContest.End(world, npc, ctx.CurrentTick);
+        if (world.Players.KeepsLifeOnLogout)
         {
             ReleaseBody(world, npc);
             return Result<Npc>.Ok(npc);

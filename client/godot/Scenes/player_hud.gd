@@ -12,6 +12,8 @@ const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
 signal released()
+signal return_requested(id: int) ## #63: o jogador pediu para voltar ao personagem próprio que saiu do mundo (o app encarna e a câmera segue)
+signal came_back(report: Dictionary) ## #63 (AD-366): o personagem próprio voltou; `report` é o `returned` do motor (o que mudou enquanto esteve fora)
 signal body_away(away: bool, id: int) ## #263: o corpo conduzido saiu para o turno de trabalho (fora do mapa) ou voltou: o app esconde ou mostra a figura
 signal switched(old_id: int, new_id: int) ## #252: trocou de corpo (o motor soltou o de antes sem sumir): o app solta a figura e a câmera desliza
 signal warning(text: String)
@@ -66,6 +68,10 @@ var power_buttons: Dictionary = {} ## powerId -> Button (AD-196: os poderes que 
 var _powers_row: HFlowContainer
 var auto_button: Button
 var logout_button: Button
+var return_button: Button ## #63: "Voltar como Ana": o personagem próprio saiu do mundo e espera o jogador onde estava
+var away_body: Dictionary = {} ## #63: {id, name} do personagem próprio fora do mundo (vazio: nenhum)
+var last_return: Dictionary = {} ## #63: o último relatório de volta (o painel e os testes leem)
+var days_per_year := 365 ## #63: o ano do calendário do mundo (o app lê do motor)
 var switch_button: Button ## #252: "Trocar para Rafael (G)": só com outra pessoa na casa de quem se conduz
 var housemates: Array = [] ## #252: [{id, name}] as outras pessoas da casa do corpo, para onde a troca pode ir
 var _switching := false
@@ -175,6 +181,12 @@ func _init() -> void:
 	logout_button.text = "Sair do personagem"
 	logout_button.pressed.connect(func(): logout())
 	header.add_child(logout_button)
+	return_button = Button.new()
+	return_button.visible = false
+	return_button.pressed.connect(func():
+		if not away_body.is_empty() and not is_active:
+			return_requested.emit(int(away_body.id)))
+	header.add_child(return_button)
 	switch_button = Button.new()
 	switch_button.visible = false
 	switch_button.pressed.connect(func(): switch_body())
@@ -522,7 +534,10 @@ func incarnate(id: int, name: String) -> bool:
 		response = await api.incarnate(id, player_id)
 	_busy = false
 	if response.ok:
-		_became(id, name)
+		var report = response.body.get("returned") if response.body is Dictionary else null
+		_became(id, String(report.get("name", name)) if report is Dictionary else name)
+		if report is Dictionary:
+			_came_back(report)
 		return true
 	var message := _incarnate_error(response)
 	if response.status == 409 and "outro NPC" in message:
@@ -2586,14 +2601,39 @@ func logout() -> void:
 		else:
 			warning.emit("Não foi possível sair do personagem anterior (erro %d)." % response.status)
 		return
-	if response.ok and response.body is Dictionary and response.body.get("disappearedAtMs", response.body.get("disappearedAtTick")) == null:
-		_lost("Você saiu. %s volta à rotina, em casa e no trabalho." % npc_name) # #246 (AD-237): o cenário diz que sair não faz sumir
-	elif response.ok and response.body is Dictionary:
-		_lost("%s desapareceu do mundo no tick %d. Não ficou congelado: o mundo seguiu." % [npc_name, WorldTime.hours_of(response.body, "disappearedAtMs")])
+	if response.ok and response.body is Dictionary:
+		var away := bool(response.body.get("away", false))
+		_lost(logout_text(npc_name, response.body))
+		if away: # #63: o personagem próprio espera o jogador fora do mundo; o botão o traz de volta
+			away_body = {"id": npc_id, "name": npc_name}
+			return_button.text = "Voltar como %s" % npc_name
+			return_button.visible = true
 	elif response.status == 404:
 		_lost("Você não controla mais %s." % npc_name)
 	else:
 		warning.emit("Não foi possível sair (erro %d)." % response.status)
+
+
+## #63 (AD-366): o personagem próprio voltou ao mundo: o botão de volta some e o painel diz o que mudou enquanto ele esteve fora.
+func _came_back(report: Dictionary) -> void:
+	away_body = {}
+	return_button.visible = false
+	last_return = report
+	if frame != null and frame.get("return_panel") != null:
+		frame.return_panel.open(report, days_per_year)
+	came_back.emit(report)
+
+
+## #63: o texto da saída pelo que o motor fez com o corpo: o personagem próprio sai do mundo (o tempo para para ele); a pessoa possuída
+## retoma a própria vida, ou fica atordoada até a vontade voltar; fora do subsistema, o desaparecimento de antes.
+static func logout_text(name: String, body: Dictionary) -> String:
+	if bool(body.get("away", false)):
+		return "%s saiu do mundo. Para ele o tempo parou; para os outros, ele sumiu: quem gosta dele vai dar falta e procurar. Volte quando quiser: ele reaparece onde estava." % name
+	if body.get("disappearedAtMs", body.get("disappearedAtTick")) == null:
+		if bool(body.get("dazed", false)):
+			return "Você saiu. %s fica atordoado, sem rumo, até a própria vontade voltar." % name
+		return "Você saiu. %s volta à rotina, em casa e no trabalho." % name # #246 (AD-237): sair não faz sumir
+	return "%s desapareceu do mundo no tick %d. Não ficou congelado: o mundo seguiu." % [name, WorldTime.hours_of(body, "disappearedAtMs")]
 
 
 ## O servidor lembra deste `playerId` num NPC (o cliente reiniciou sem sair): oferece só "Sair do personagem anterior".
@@ -2614,8 +2654,10 @@ func _set_actions_enabled(enabled: bool) -> void:
 	auto_button.disabled = not enabled
 
 
-func set_paused(value: bool) -> void:
+## `why`: quem pausou e por quê (a pausa do admin, ADR-0015); vazio diz só que o mundo parou.
+func set_paused(value: bool, why: String = "") -> void:
 	paused = value
+	_pause.text = PAUSED_NOTE if why == "" else "%s. Suas ações só andam quando o tempo voltar." % why.trim_suffix(".")
 	_pause.visible = value and is_active
 	_show_in_rpg()
 

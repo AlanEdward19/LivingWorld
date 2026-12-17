@@ -37,8 +37,12 @@ public sealed record WillContest(
     bool Controlled,
     int Struggle = 0,
     [property: JsonPropertyName("LastPersuadedTick"), JsonConverter(typeof(HourCompatibleMillisJsonConverter))] long LastPersuadedMs = WillContest.Never,
-    [property: JsonPropertyName("LastCheckTick"), JsonConverter(typeof(HourCompatibleMillisJsonConverter))] long LastCheckMs = WillContest.Never)
+    [property: JsonPropertyName("LastCheckTick"), JsonConverter(typeof(HourCompatibleMillisJsonConverter))] long LastCheckMs = WillContest.Never,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Dazed = false)
 {
+    // #63 (AD-366): Dazed = o jogador saiu e a pessoa ficou sem vontade para retomar o corpo (resistência 0): o corpo fica à toa,
+    // sem a escolha do motor, até a vontade voltar na checagem da posse (PossessionContest.OnWake).
+
     /// <summary>"Nunca": a hora -1 em ms (no save, -1 como antes).</summary>
     public const long Never = -WorldMillis.PerHour;
 

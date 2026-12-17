@@ -32,7 +32,7 @@ func _transport() -> Object:
 	var transport := FakeTransport.new()
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("POST /players/p-1/action", {"status": 200, "body": {"playerId": "p-1", "action": "Eat"}})
-	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "disappearedAtMs": 321 * 3600000}})
+	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": false, "dazed": false, "disappearedAtMs": 321 * 3600000}})
 	return transport
 
 
@@ -169,7 +169,7 @@ func test_logout_posts_and_shows_that_the_character_disappeared_at_the_tick() ->
 
 func test_logout_in_a_scenario_where_leaving_keeps_the_life_says_so_instead_of_disappeared() -> void: # #246 (AD-237)
 	var transport := _transport()
-	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "disappearedAtMs": null}})
+	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": false, "dazed": false, "disappearedAtMs": null}})
 	var hud := _hud(transport)
 	await hud.incarnate(7, "Ana")
 
@@ -414,7 +414,7 @@ func test_a_second_click_while_waiting_does_not_send_another_request() -> void:
 	var transport := SlowTransport.new()
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("POST /players/p-1/action", {"status": 200, "body": {"playerId": "p-1", "action": "Eat"}})
-	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "disappearedAtMs": 9 * 3600000}})
+	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": false, "dazed": false, "disappearedAtMs": 9 * 3600000}})
 	var hud := _hud(transport)
 	await hud.incarnate(7, "Ana")
 

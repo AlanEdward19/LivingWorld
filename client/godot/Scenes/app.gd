@@ -72,6 +72,10 @@ var narrative
 var player_hud
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
+var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
+var spectate_button: Button
+var spectator_banner: Label
+const SPECTATOR_TEXT := "Modo espectador: você vê o mundo como ele é (a verdade, não o que alguém acredita). Nada aqui age no mundo."
 var admin_window
 var family_builder
 var economy
@@ -229,6 +233,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if calendar.ok:
 		day_cycle.set_calendar(calendar.body)
 		player_hud.hours_per_day = int(day_cycle.hours_per_day) # AD-197c: a hora de acordar vai até o fim do dia do mundo
+		player_hud.days_per_year = int(day_cycle.days_per_month) * int(day_cycle.months_per_year) # #63: "fora por 2 anos" no ano do mundo
 	await clock_panel.refresh()
 	if mine != _starts:
 		return
@@ -269,7 +274,7 @@ func _on_clock_status(status: Dictionary) -> void:
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
 	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
-	player_hud.set_paused(bool(status.isPaused))
+	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador
 	player_hud.set_world_rate(hours_per_second(status)) # #241: a barra da ação em andamento segue o ritmo (acelerado até acabar)
 	if player_hud.is_active: # AD-197c: o ritmo e os controles de dormir e acelerar, como o motor os diz
 		player_hud.refresh_time()
@@ -827,6 +832,9 @@ func _toggle_brain() -> void:
 
 ## Encarna o NPC (atalho I): o servidor decide se pode; a câmera passa a segui-lo.
 func incarnate(id: int) -> void:
+	if spectating:
+		toasts.push("Você está só assistindo. Desligue o modo espectador para jogar.")
+		return
 	await resume_for_play()
 	if await player_hud.incarnate(id, registry.person_name(id)):
 		await clock_panel.refresh() # #256: com jogador o ritmo muda; o relógio da tela relê já, não extrapola o ritmo velho até o próximo ciclo
@@ -884,6 +892,9 @@ func resume_for_play() -> void:
 
 ## AD-197q: abre o criador de personagem (a pessoa nova sai do agregado de uma cidade, pelo motor).
 func open_creator() -> void:
+	if spectating:
+		toasts.push("Você está só assistindo. Desligue o modo espectador para entrar como pessoa nova.")
+		return
 	if player_hud.is_active:
 		toasts.push("Você já controla alguém: saia do personagem antes de entrar como pessoa nova.")
 		return
@@ -892,6 +903,25 @@ func open_creator() -> void:
 	router.opened(creator) # #222: janela central sobre a tela toda (fora do encaixe); Esc a fecha como as demais
 	hold_for_creator()
 	await creator.open()
+
+
+## #63 (Fase 25 task 6): liga ou desliga o modo espectador. Ligado, não há como encarnar nem criar pessoa (nada vai a /players/*) e a
+## faixa diz que se vê a verdade do mundo. Quem controla alguém sai antes: assistir não pode deixar um corpo preso.
+func set_spectating(on: bool) -> bool:
+	if on and player_hud.is_active:
+		toasts.push("Saia do personagem antes de só assistir.")
+		if spectate_button != null:
+			spectate_button.set_pressed_no_signal(false)
+		return false
+	spectating = on
+	if spectate_button != null:
+		spectate_button.set_pressed_no_signal(on)
+	if spectator_banner != null:
+		spectator_banner.visible = on
+	if npc_panel != null and npc_panel.get("incarnate_button") != null:
+		npc_panel.incarnate_button.disabled = on
+		npc_panel.incarnate_button.tooltip_text = "Modo espectador: só assistir" if on else ""
+	return true
 
 
 ## #225: enquanto a pessoa é montada o mundo espera (no reteste o criador aberto deixou correr do Dia 5 16:23 ao Dia 8 06:00). A pausa de

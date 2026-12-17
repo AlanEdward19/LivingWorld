@@ -39,7 +39,7 @@ public class PlayerEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, badAct.StatusCode);
         Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
-        Assert.NotNull(npc.DisappearedAtTick);
+        Assert.Equal((null, null, true), (npc.DisappearedAtTick, npc.ControllerId, npc.IsAlive)); // #63 (AD-366): a vida tomada volta à pessoa, ela não some
     }
 
     [Fact]
