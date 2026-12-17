@@ -296,12 +296,13 @@ public class Repair427Tests(ITestOutputHelper output)
             Break(run.World, run.Marina, "shower");
         })).ToArray();
         var pro = seeds.Select(s => Measure(s, root => { Nobody(root); Tomas(root); })).ToArray();
-        var control = seeds.Select(s => Measure(s, Nobody)).ToArray();
+        // #420: o controle também quebra o chuveiro por construção (como o braço dos moradores): as quebras soltas de 60 dias são poucas (0–3 por mundo) e mudam de semente
+        // pela trajetória (8 sementes: 7 com os tipos de comida, 11 sem, nos dois sentidos por semente); o que o controle mede é o caminho de antes sem quem saiba
+        var control = seeds.Select(s => Measure(s, Nobody, setup: run => Break(run.World, run.Marina, "shower"))).ToArray();
         for (int i = 0; i < seeds.Length; i++) output.WriteLine($"seed {seeds[i]}: moradores {after[i]} | ofício {pro[i]} | controle {control[i]}");
         Assert.All(after, m => Assert.True(m.ByResident >= 1, "um morador que sabe consertou dentro de casa"));
         Assert.True(pro.Sum(m => m.ByPro) >= 1 && pro.Sum(m => m.ProEarned) > 0, "o ofício foi até a casa, consertou e levou a mão de obra");
-        Assert.True(control.Sum(m => m.Broke) >= 1);
         Assert.Equal(0, control.Sum(m => m.ByResident + m.ByPro)); // sem ninguém que saiba: o caminho de antes
-        Assert.True(control.Sum(m => m.Old) >= 1);
+        Assert.All(control, m => Assert.True(m.Old >= 1, "o chuveiro quebrado voltou pelo caminho de antes"));
     }
 }
