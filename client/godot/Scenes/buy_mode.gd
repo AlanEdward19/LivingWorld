@@ -589,7 +589,8 @@ func _card(item: Dictionary) -> Control:
 
 ## "12 kg · 120 L · cabe nas mãos" / "45 kg · 900 L · precisa de carro ou entrega": do peso e do volume que o motor diz (dado do cenário).
 static func heft_text(heft: Dictionary) -> String:
-	var how: String = {"hands": "cabe nas mãos", "helper": "precisa de duas pessoas, carro ou entrega", "vehicle": "precisa de carro ou entrega"}.get(String(heft.get("carry", "")), "")
+	var how: String = {"hands": "cabe nas mãos", "helper": "precisa de duas pessoas, carro ou entrega", "vehicle": "precisa de carro ou entrega",
+		"vehicle-helper": "precisa de carro com duas pessoas ou entrega", "delivery": "pesado demais: só pela entrega"}.get(String(heft.get("carry", "")), "")
 	return "%s kg · %s L · %s" % [_num(float(heft.get("kg", 0))), _num(float(heft.get("liters", 0))), how]
 
 
@@ -664,8 +665,8 @@ static func parcel_status(data: Dictionary) -> String:
 
 
 static func action_title(kind: String, action: Dictionary) -> String:
-	return {"fetch": "Levar nas mãos", "fetchhelp": "Levar com ajuda", "load": "Carregar no carro", "deliver": "Pedir entrega (%d)" % int(action.get("price", 0)),
-		"cancel": "Cancelar compra", "drop": "Deixar no depósito", "unload": "Descarregar", "sellp": "Vender", "autoplace": "Pôr onde cabe"}.get(kind, kind)
+	return {"fetch": "Levar nas mãos", "fetchhelp": "Levar com ajuda", "load": "Carregar no carro", "loadhelp": "Carregar com ajuda", "deliver": "Pedir entrega (%d)" % int(action.get("price", 0)),
+		"cancel": "Cancelar compra", "drop": "Deixar no depósito", "unload": "Descarregar", "unloadhelp": "Descarregar com ajuda", "sellp": "Vender", "autoplace": "Pôr onde cabe"}.get(kind, kind)
 
 
 func _piece_row(data: Dictionary) -> Control:

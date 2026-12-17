@@ -25,6 +25,7 @@ public sealed partial class BehaviorDecisionSystem
         // a ida em curso (ou recém-chegada) de um passeio segue o destino guardado no intento; a viagem por outro motivo que chegou (o posto) decide de novo
         if (npc.CurrentAction == ActionType.Travel && npc.TravelPurpose is ActionType.Socialize or ActionType.Idle)
             return CompanyTargetOf(npc) ?? GaveUpHomeOf(world, npc);
+        if (LivingWorld.Simulation.Objects.SocialOuting.CalledBackSoon(world, npc, world.CurrentDate.TotalMilliseconds)) return null; // #508: a casa o chamaria de volta antes de a saída valer a pena: fica
         if (candidate == ActionType.Socialize && CompanyDestinationOf(world, npc) is { } company) return company;
         // quem quer conversar e já tem gente por perto (os colegas do posto, a família em casa) fica na conversa, na maior parte das vezes: a
         // viagem (de uma hora inteira no passo de hora cheia) comeria a janela da conversa; o resto da gente vai aonde a escolha mandou

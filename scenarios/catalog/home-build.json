@@ -1046,7 +1046,8 @@
     "maxKg": 12,
     "maxLiters": 120,
     "slowPercent": 45,
-    "helperFactor": 2
+    "helperFactor": 2,
+    "liftKg": 25
    },
    "delivery": {
     "fee": 3,

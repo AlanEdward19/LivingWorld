@@ -37,11 +37,12 @@ const HOME := {"building": 4, "wallet": 50, "shop": "Loja de móveis 1", "shopNo
 			{"side": "l", "label": "leste", "cells": [{"x": 4, "y": 1}, {"x": 4, "y": 2}], "why": null},
 			{"side": "o", "label": "oeste", "cells": [{"x": -1, "y": 1}, {"x": -1, "y": 2}], "why": null}]}, "orders": [],
 	"haul": {"reachM": 4.5, "handsKg": 12.0, "handsLiters": 120.0, "deliveryFee": 3, "deliveryOpen": 8, "deliveryClose": 18, "car": null, "shopFront": {"x": 8, "y": 4}, "homeFront": {"x": 5, "y": 5},
-		"couriers": [], "items": {"sofa": {"kg": 45.0, "liters": 900.0, "carry": "vehicle"}, "plant": {"kg": 3.0, "liters": 20.0, "carry": "hands"}},
+		"couriers": [], "items": {"sofa": {"kg": 45.0, "liters": 900.0, "carry": "vehicle-helper"}, "plant": {"kg": 3.0, "liters": 20.0, "carry": "hands"}},
 		"parcels": [
-			{"seq": 1, "id": "sofa", "name": "Sofá", "where": "shop", "kg": 45.0, "liters": 900.0, "paid": 30, "readyInMs": 0, "dueInMs": 0, "carrier": null, "helper": null, "courier": null, "carry": "vehicle",
+			{"seq": 1, "id": "sofa", "name": "Sofá", "where": "shop", "kg": 45.0, "liters": 900.0, "paid": 30, "readyInMs": 0, "dueInMs": 0, "carrier": null, "helper": null, "courier": null, "carry": "vehicle-helper",
 				"actions": [{"verb": "fetch:1", "label": "", "ok": false, "reason": "Sofá pesa 45 kg e ocupa 900 L: leve de carro, com ajuda ou peça a entrega", "price": 0},
 					{"verb": "load:1", "label": "", "ok": false, "reason": "o carro não está na loja: dirija até lá", "price": 0},
+					{"verb": "loadhelp:1", "label": "", "ok": false, "reason": "ninguém da casa nem da loja está aqui para ajudar a carregar", "price": 0},
 					{"verb": "deliver:1", "label": "Seu Tomás entrega Sofá por 3", "ok": true, "reason": "", "price": 3},
 					{"verb": "cancel:1", "label": "Cancelar a compra de Sofá", "ok": true, "reason": "", "price": 0}]},
 			{"seq": 2, "id": "plant", "name": "Planta", "where": "depot", "kg": 3.0, "liters": 20.0, "paid": 8, "readyInMs": 0, "dueInMs": 0, "carrier": null, "helper": null, "courier": null, "carry": "hands",
@@ -347,7 +348,7 @@ func test_the_shop_tab_buys_by_button_and_lists_what_is_paid_with_where_it_is_an
 	eq(mode.tab, "buy", "abre na loja")
 	eq(String(made[0]._tab_buttons.buy.text), "Loja", "a aba chama Loja")
 	eq(String(made[0]._tab_buttons.mine.text), "Na casa", "e a outra, Na casa")
-	eq(String(_find(mode.cards.sofa, "heft").text), "45 kg · 900 L · precisa de carro ou entrega", "peso, volume e como trazer vêm do motor")
+	eq(String(_find(mode.cards.sofa, "heft").text), "45 kg · 900 L · precisa de carro com duas pessoas ou entrega", "peso, volume e como trazer vêm do motor (#503: o sofá não se ergue sozinho)")
 	eq(String(_find(mode.cards.plant, "heft").text), "3 kg · 20 L · cabe nas mãos", "a planta cabe nas mãos")
 	check(mode.ghost == null or not mode.ghost.visible, "escolher o cartão não põe fantasma: comprar não põe o móvel em casa")
 	var row: Node = _find(made[2], "parcel_1")
@@ -359,6 +360,8 @@ func test_the_shop_tab_buys_by_button_and_lists_what_is_paid_with_where_it_is_an
 	var deliver: Button = _find(row, "act_deliver")
 	check(not deliver.disabled and deliver.text == "Pedir entrega (3)", "pedir entrega vale e mostra o preço do motor")
 	check(_find(row, "act_load").disabled, "carregar no carro: o motor diz que o carro não está na loja")
+	var help: Button = _find(row, "act_loadhelp")
+	check(help != null and help.text == "Carregar com ajuda" and help.disabled and "ninguém" in help.tooltip_text, "#503: carregar com ajuda aparece com o motivo do motor")
 	deliver.pressed.emit()
 	await tree.process_frame
 	var sent: Array = transport.bodies.get("POST /players/p-1/interact", [])
@@ -436,6 +439,8 @@ func test_a_red_spot_with_no_fit_only_warns_and_the_depot_row_offers_autoplace()
 	await mode.click()
 	eq(transport.bodies.get("POST /players/p-1/interact", []).size(), posted_before, "sem lugar nem sugestão, não manda nada")
 	eq(BuyMode.action_title("autoplace", {}), "Pôr onde cabe", "o botão do depósito")
+	eq(BuyMode.action_title("unloadhelp", {}), "Descarregar com ajuda", "#503: descarregar a dois, com quem da casa")
+	eq(BuyMode.heft_text({"kg": 60.0, "liters": 1200.0, "carry": "delivery"}), "60 kg · 1200 L · pesado demais: só pela entrega", "#503: nem duas pessoas erguem")
 	mode.close()
 	_free(made)
 

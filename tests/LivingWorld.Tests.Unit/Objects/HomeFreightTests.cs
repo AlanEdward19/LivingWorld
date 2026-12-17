@@ -110,10 +110,12 @@ public class HomeFreightTests
         Assert.False(Check(world, body, house, FirstPlaceOrNone(seq)).IsSuccess); // o móvel não está no depósito: não se põe
 
         var view = HomeView.Of(world, body)!;
-        Assert.Contains(view.Haul!.Parcels, p => p.Seq == seq && p.Where == "shop" && p.Kg == 45 && p.Carry == "vehicle");
+        Assert.Contains(view.Haul!.Parcels, p => p.Seq == seq && p.Where == "shop" && p.Kg == 45 && p.Carry == "vehicle-helper"); // #503: 45 kg passa do que uma pessoa ergue (liftKg 25): de carro, a dois
         Assert.Equal("hands", view.Haul.Items["plant"].Carry);
         Assert.Equal("helper", view.Haul.Items["tv"].Carry);
-        Assert.Equal("vehicle", view.Haul.Items["sofa"].Carry);
+        Assert.Equal("vehicle-helper", view.Haul.Items["sofa"].Carry);
+        Assert.Equal("vehicle", view.Haul.Items["armchair"].Carry); // 18 kg: uma pessoa ergue para o porta-malas
+        Assert.Equal("delivery", view.Haul.Items["bed"].Carry); // 60 kg: nem duas pessoas erguem (50)
     }
 
     [Fact]
@@ -221,7 +223,7 @@ public class HomeFreightTests
     [Fact]
     public void A_big_piece_goes_by_the_house_car_only_if_the_trunk_holds_it_and_the_car_is_where_the_work_is()
     {
-        var (world, clock, service, body, _, house) = Playing();
+        var (world, clock, service, body, partner, house) = Playing();
         int sofa = Buy(service, world, house, "sofa");
         int bed = Buy(service, world, house, "bed");
         var home = world.ObjectCatalog!.Home!;
@@ -259,7 +261,9 @@ public class HomeFreightTests
         Assert.True(drive < cells * world.Players.CellM / world.Players.WalkMps * 1000, $"{drive} ms: o carro é mais rápido que andar");
         Assert.Equal(wallet, body.Wallet.Amount);
 
-        Assert.True(Do(service, world, house, $"load:{sofa}").IsSuccess);
+        Assert.Contains("sozinho", Check(world, body, house, $"load:{sofa}").Error); // #503: 45 kg não se ergue sozinho (liftKg 25)
+        Stand(world, partner, park); // quem da casa veio junto ajuda a pôr no porta-malas
+        Assert.True(Do(service, world, house, $"loadhelp:{sofa}").IsSuccess);
         Assert.Equal("car", HomeFreight.Find(house, sofa)!.Where);
         var full = Check(world, body, house, $"load:{bed}");
         Assert.False(full.IsSuccess);
@@ -268,7 +272,8 @@ public class HomeFreightTests
         Assert.False(Check(world, body, house, $"unload:{sofa}").IsSuccess); // o carro está na loja, não em casa
         Assert.True(Do(service, world, house, "drive:home").IsSuccess);
         for (int i = 0; i < 4000 && body.BodyTask is not null; i++) clock.Tick(world, Fine);
-        Assert.True(Do(service, world, house, $"unload:{sofa}").IsSuccess);
+        Stand(world, partner, HomeFront(world, house)); // #503: e ajuda a tirar em casa
+        Assert.True(Do(service, world, house, $"unloadhelp:{sofa}").IsSuccess);
         Assert.Equal("depot", HomeFreight.Find(house, sofa)!.Where);
         Assert.Equal("shop", HomeFreight.Find(house, bed)!.Where);
         Assert.Null(house.Edit!.Car); // voltou ao lugar de partida: nada a gravar
@@ -492,5 +497,51 @@ public class HomeFreightTests
         var done = service.Interact(world, "alan", PlayerInteractions.FreightKind, house.Id.Value, $"fetch:{seq}");
         Assert.True(done.IsSuccess, done.Error);
         Assert.Equal("hands", HomeFreight.Find(house, seq)!.Where);
+    }
+
+    /// <summary>#503 (AD-362): uma pessoa ergue sozinha até <c>Home.haul.hands.liftKg</c> (25 kg) para pôr ou tirar do porta-malas; acima, só com ajudante (duas pessoas, o dobro). Na loja ajuda quem da casa está ali ou o
+    /// vendedor; em casa só alguém da casa: o vendedor não sai da loja para descarregar na casa do freguês. A recusa diz o porquê e o que fazer.</summary>
+    [Fact]
+    public void Lifting_a_heavy_piece_needs_a_helper_the_seller_helps_load_at_the_shop_but_only_someone_from_home_unloads()
+    {
+        var (world, clock, service, body, partner, house) = Playing();
+        int sofa = Buy(service, world, house, "sofa");
+        int rug = Buy(service, world, house, "rug");
+        int bed = Buy(service, world, house, "bed");
+        var tomas = world.Npcs.Single(n => n.Name == "Seu Tomás");
+        Assert.Contains(tomas.Id, Shop(world).Employees);
+        Stand(world, body, HomeFreight.CarCell(world, house));
+        Assert.True(Do(service, world, house, "drive:shop").IsSuccess);
+        for (int i = 0; i < 4000 && body.BodyTask is not null; i++) clock.Tick(world, Fine);
+        Stand(world, partner, HomeFront(world, house));
+        Stand(world, tomas, HomeFront(world, house)); // ninguém na loja ainda
+
+        var alone = Check(world, body, house, $"load:{sofa}");
+        Assert.False(alone.IsSuccess);
+        Assert.Contains("sozinho", alone.Error);
+        Assert.Contains("entrega", alone.Error);
+        Assert.Contains("ninguém", Check(world, body, house, $"loadhelp:{sofa}").Error);
+        Assert.True(Check(world, body, house, $"load:{rug}").IsSuccess); // 6 kg: a peça leve vai sozinha
+
+        Stand(world, tomas, ShopFront(world)); // o vendedor na loja
+        Assert.Contains("nem duas", Check(world, body, house, $"loadhelp:{bed}").Error); // 60 kg: só pela entrega
+        var helped = Check(world, body, house, $"loadhelp:{sofa}");
+        Assert.True(helped.IsSuccess, helped.Error);
+        Assert.Contains("Seu Tomás", helped.Value!.Note);
+        Assert.True(Do(service, world, house, $"loadhelp:{sofa}").IsSuccess);
+        Assert.Equal("car", HomeFreight.Find(house, sofa)!.Where);
+
+        Assert.True(Do(service, world, house, "drive:home").IsSuccess);
+        for (int i = 0; i < 4000 && body.BodyTask is not null; i++) clock.Tick(world, Fine);
+        Stand(world, partner, ShopFront(world)); // quem da casa está fora
+        Stand(world, tomas, HomeFront(world, house)); // o vendedor na porta não conta
+        Assert.Contains("sozinho", Check(world, body, house, $"unload:{sofa}").Error);
+        Assert.Contains("ninguém da casa", Check(world, body, house, $"unloadhelp:{sofa}").Error);
+        var view = HomeFreightViews.Of(world, body, house, world.ObjectCatalog!, world.ObjectCatalog!.Home!)!;
+        Assert.Contains(view.Parcels.Single(p => p.Seq == sofa).Actions, a => a.Verb == $"unloadhelp:{sofa}" && !a.Ok && a.Reason.Contains("ninguém da casa")); // o cliente mostra o motivo
+
+        Stand(world, partner, HomeFront(world, house)); // chamou quem estava em casa
+        Assert.True(Do(service, world, house, $"unloadhelp:{sofa}").IsSuccess);
+        Assert.Equal("depot", HomeFreight.Find(house, sofa)!.Where);
     }
 }
