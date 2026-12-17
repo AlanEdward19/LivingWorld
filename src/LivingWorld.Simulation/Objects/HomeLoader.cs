@@ -101,7 +101,7 @@ public static class HomeLoader
     {
         if (haul.Hands is null || haul.Delivery is null || haul.Vehicles is null || haul.Fleet is null || haul.Heft is null) return "Home.haul: precisa de hands, delivery, vehicles, fleet e heft";
         var hands = haul.Hands;
-        if (!double.IsFinite(hands.MaxKg) || hands.MaxKg <= 0 || !double.IsFinite(hands.MaxLiters) || hands.MaxLiters <= 0 || hands.SlowPercent is < 0 or > 90 || hands.HelperFactor < 1) return "Home.haul.hands: {maxKg, maxLiters > 0, slowPercent 0 a 90, helperFactor >= 1}";
+        if (!double.IsFinite(hands.MaxKg) || hands.MaxKg <= 0 || !double.IsFinite(hands.MaxLiters) || hands.MaxLiters <= 0 || hands.SlowPercent is < 0 or > 90 || hands.HelperFactor < 1 || !double.IsFinite(hands.LiftKg) || hands.LiftKg < 0) return "Home.haul.hands: {maxKg, maxLiters > 0, slowPercent 0 a 90, helperFactor >= 1, liftKg >= 0}";
         var d = haul.Delivery;
         if (d.Fee < 0 || d.PerKg < 0 || d.PrepMin < 0 || !double.IsFinite(d.Mps) || d.Mps <= 0) return "Home.haul.delivery: {fee, perKg >= 0, prepMin >= 0, mps > 0}";
         if (!double.IsFinite(haul.ReachM) || haul.ReachM <= 0 || haul.ReachM > 30) return "Home.haul.reachM: de 0 a 30 m";

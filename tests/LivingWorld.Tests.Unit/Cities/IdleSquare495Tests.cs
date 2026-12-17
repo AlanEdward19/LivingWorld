@@ -91,6 +91,9 @@ public class IdleSquare495Tests
                 var world = run.World;
                 var tomas = world.Npcs.Single(n => n.Name == "Seu Tomás");
                 tomas.SetHealth(health);
+                long nowMs = world.CurrentDate.TotalMilliseconds;
+                foreach (var builtin in new[] { "hunger", "thirst" }) tomas.SetBuiltinNeedAtMs(builtin, 100, nowMs);
+                foreach (var need in tomas.ExtraNeeds!.Keys.ToList()) tomas.SetExtraNeed(need, new LazyNeed(100, nowMs, tomas.ExtraNeeds[need].DecayRatePerHour)); // #508: tudo em dia: a casa não o chamaria de volta (o teste compara o sorteio da folga)
                 var square = world.FindCity(tomas.City)!.Location;
                 var home = world.FindHousehold(tomas.Household!.Value)!.Location;
                 long at = world.CurrentDate.TotalHours;
@@ -100,6 +103,7 @@ public class IdleSquare495Tests
 
                 var there = BehaviorDecisionSystem.OutingDestinationOf(world, tomas, ActionType.Idle, MarketIndex.BuildForTick(world));
                 tomas.MoveTo(home, at);
+                Assert.False(LivingWorld.Simulation.Objects.SocialOuting.CalledBackSoon(world, tomas, nowMs), $"{seed}/{hour} h: a casa o chamaria de volta"); // a pré-condição (#508)
                 var fromHome = BehaviorDecisionSystem.OutingDestinationOf(world, tomas, ActionType.Idle, MarketIndex.BuildForTick(world));
                 if (there is not null && there != fromHome) differ.Add($"{seed}/{hour} h: no largo {there}, em casa {fromHome}");
             }

@@ -22,9 +22,9 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
 
     private static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler, new AllEvents());
 
-    private static Building HomeOf(WorldState world, Npc npc) => world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
+    internal static Building HomeOf(WorldState world, Npc npc) => world.FindBuilding(world.FindHousehold(npc.Household!.Value)!.Dwelling!.Value)!;
 
-    private static Action<JsonObject> Haul(Action<JsonObject> change) => root =>
+    internal static Action<JsonObject> Haul(Action<JsonObject> change) => root =>
     {
         var all = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-build.json")))!;
         var home = JsonNode.Parse(all["Home"]!.ToJsonString())!.AsObject();
@@ -35,7 +35,7 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
     private static Action<JsonObject> Both(params Action<JsonObject>?[] edits) => root => { foreach (var e in edits) e?.Invoke(root); };
 
     /// <summary>Compra <paramref name="objectId"/> pela casa de <paramref name="npc"/> como o plano compra (a marca do comprador) e devolve o pedido.</summary>
-    private static Parcel BuyAsPlan(WorldState world, Npc npc, string objectId)
+    internal static Parcel BuyAsPlan(WorldState world, Npc npc, string objectId)
     {
         npc.CreditWallet(new Money(1000));
         var home = HomeOf(world, npc);
@@ -195,7 +195,7 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         Assert.True(back - atShop > atShop - left, "a volta com a palmeira nas mãos leva mais que a ida");
     }
 
-    internal sealed record Long(int Bought, int Hands, int Worker, int Car, int Delivered, int PlacedHands, long Fees, long AwayMs);
+    internal sealed record Long(int Bought, int Hands, int Worker, int Car, int Delivered, int PlacedHands, long Fees, long AwayMs, int CarHelped = 0, int HeavyCar = 0);
 
     /// <summary>30 dias do sandbox: os pedidos do plano e como vieram (nas mãos, com o colega da loja, de carro, a entrega), a taxa paga e o tempo fora buscando.</summary>
     internal static Long Measure(ulong seed, int days = 30, Action<JsonObject>? edit = null)
@@ -206,12 +206,17 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         var ways = new Dictionary<(long Home, int Seq), string>();
         var fees = new Dictionary<(long, int), long>();
         var placed = new HashSet<(long, int)>();
+        var helped = new HashSet<(long, int)>(); // #503: de carro, com alguém da casa junto para erguer
+        var heavy = new HashSet<(long, int)>(); // #503: as peças acima de 25 kg (o que uma pessoa ergue sozinha no sandbox)
         long away = 0, last = world.CurrentDate.TotalMilliseconds;
         Live(run, days, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
             foreach (var n in w.AliveNpcIndex.Alive)
+            {
                 if (HomeHaulTrip.IsAway(n)) away += now - last;
+                if (n.BodyTask is { Action: HomeHaulTrip.RideAction } ride) helped.Add((ride.Building, (int)ride.Units));
+            }
             last = now;
             foreach (var h in w.Households)
             {
@@ -222,6 +227,7 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
                     if (p.Buyer is null) continue;
                     var key = (b.Id.Value, p.Seq);
                     ways.TryAdd(key, "shop");
+                    if ((w.ObjectCatalog!.Home!.Haul!.HeftOf(p.Id)?.Kg ?? 0) > 25) heavy.Add(key);
                     if (p.Where == "hands") ways[key] = shop is not null && shop.Employees.Contains(new NpcId(p.Carrier)) ? "worker" : "hands";
                     else if (p.Where is "car" or "courier") ways[key] = p.Where;
                     if (p.Where == "courier") fees[key] = p.Fee;
@@ -232,7 +238,8 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
             }
         });
         int Count(string way) => ways.Values.Count(v => v == way);
-        return new Long(ways.Count, Count("hands"), Count("worker"), Count("car"), Count("courier"), ways.Count(kv => kv.Value is "hands" or "worker" && placed.Contains(kv.Key)), fees.Values.Sum(), away);
+        return new Long(ways.Count, Count("hands"), Count("worker"), Count("car"), Count("courier"), ways.Count(kv => kv.Value is "hands" or "worker" && placed.Contains(kv.Key)), fees.Values.Sum(), away, helped.Count,
+            ways.Count(kv => kv.Value == "car" && heavy.Contains(kv.Key)));
     }
 
     [Trait("Speed", "Slow")]

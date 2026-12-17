@@ -63,8 +63,12 @@ public class LightSwitch322Tests
         ObjectUsage.Stop(world, new TickContext(world, world.Rng, world.Scheduler), run.Marina); // o trecho acabou: o corpo livre decide no próximo instante
         run.Host.Cycle(run.Service);
 
-        bool lit = false;
-        for (int i = 0; i < pieces; i++) lit |= world.LightIsOn(home.Id.Value, i);
+        int on = 0;
+        for (int i = 0; i < pieces; i++) if (world.LightIsOn(home.Id.Value, i)) on++;
+        bool lit = on > 0;
+        // #503: a pré-condição é o gesto ser só dela: um gesto acende uma luz. Mais de uma acesa no passo é outro também ao interruptor (semente 275, com a tarde nova do casal: Rafael arrumando a casa
+        // acende a sala e o quarto antes da decisão dela, e ela volta à TV sem gesto a medir), como a luz já acesa pela casa na 11 do mundo de antes de #289
+        if (on > 1) return null;
         // #498: o fim do trecho de TV que cai na hora da janta (semente 280, dia 2 às 19:00, no mundo com a marcenaria de #498) a leva à mesa, noutro cômodo: o gesto medido aqui (a luz da TV e
         // voltar a sentar) não acontece nesse passo; a pré-condição é a de voltar à sala (a regra sem semente está em Constructed_control_dark_room_nobody_else_awake_she_goes_back_only_with_the_data)
         if (run.Marina.BodyTask is { Use: { } next } && next != "watch") return null;

@@ -170,13 +170,23 @@ public class Cravings420Tests(ITestOutputHelper output)
         var home = world.FindHousehold(rafael.Household!.Value)!;
         bool AtHome() => world.Food?.Of(home.Id.Value) is not null && CriticalNeeds.AtHomeNow(world, rafael) && PlayerGround.InsideBuilding(world, rafael) == home.Dwelling!.Value.Value;
         OfferUse? Use() => PlayerInteractions.Offers(world, rafael).SingleOrDefault(o => o.Kind == PlayerInteractions.ErrandsKind)?.Uses?.SingleOrDefault(u => u.Id == PlayerInteractions.CravingVerb);
-        for (int i = 0; i < 600 && !(AtHome() && Use() is not null); i++) run.Host.Cycle(run.Service);
         if (!data)
         {
-            Assert.True(AtHome());
-            Assert.Null(Use()); // sem o dado não há desejo nem a ida
+            // #503: o controle olha a ida em todo momento em casa das mesmas 600 voltas (antes só no último, que com a trajetória da #503 cai no Rafael saindo para o turno)
+            int atHome = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                run.Host.Cycle(run.Service);
+                if (!AtHome()) continue;
+                atHome++;
+                Assert.Null(Use()); // sem o dado não há desejo nem a ida
+            }
+
+            Assert.True(atHome > 0);
             return;
         }
+
+        for (int i = 0; i < 600 && !(AtHome() && Use() is not null); i++) run.Host.Cycle(run.Service);
 
         var use = Use();
         Assert.NotNull(use);
