@@ -19,7 +19,7 @@ namespace LivingWorld.Simulation.Players;
 /// ao pool. O desaparecido vive pelas regras de sempre o tempo todo; se morrer no meio, a busca acaba e a herança corre por
 /// <c>NpcDeath</c>.</summary>
 [LivingCapability("PLAYER_SEARCH",
-    Events = [WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.PresumedDead, WorldEventKind.Returned],
+    Events = [WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.PresumedDead, WorldEventKind.Returned, WorldEventKind.LearnedAlive],
     Consumers = ["timeline.knowledge"])]
 public sealed class PlayerSearchSystem : ISimulationSystem
 {

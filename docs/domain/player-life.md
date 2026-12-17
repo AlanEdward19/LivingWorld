@@ -65,5 +65,10 @@ Ao sair com o próprio personagem: o texto diz que o tempo parou para ele e o bo
 Ao voltar: o painel da volta (popup, o mundo espera), montado só com o que o motor devolveu. A pausa
 no modo jogador diz quem pausou. Testes: `client/godot/tests/test_player_life.gd`.
 
+## Custo
+Sem jogador nada roda (o ledger é nulo; o evento `news` só existe depois de uma volta). `compare-simulation-cost.sh`
+contra a `feat/gameplay` (831420dd), 3 rodadas alternadas: CPU 2,167 → 2,092 µs/NPC-tick (0,97), alocação
+60 668 → 60 669 B/tick (1,00002). Controle A/A da base: CPU 1,13 (ruído da máquina dividida), alocação 1,0.
+
 ## Fora do escopo
 Autenticação e multiplayer: #511.

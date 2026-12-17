@@ -140,7 +140,7 @@ public sealed partial class PlayerCommandGateway(
             var before = players.Log.Last;
             // #63 (AD-366): o personagem próprio que volta ao mundo recebe o relatório do que mudou enquanto esteve fora
             var away = command.Kind == PlayerCommandKind.Incarnate && world.FindNpc(new NpcId(command.NpcId ?? -1)) is
-                { IsAway: true, AwaySinceMs: { } since, DisappearedAtTick: { } gone } back && back.PlayerCharacterOf == playerId
+            { IsAway: true, AwaySinceMs: { } since, DisappearedAtTick: { } gone } back && back.PlayerCharacterOf == playerId
                 ? (Since: since, Gone: gone) : ((long Since, long Gone)?)null;
             var reply = command.Kind switch
             {

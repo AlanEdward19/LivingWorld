@@ -1,9 +1,5 @@
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
-using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;

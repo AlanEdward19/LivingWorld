@@ -4,8 +4,6 @@
 
 
 Piso do ADR-0047 e histórico das medidas: [docs/desempenho.md](desempenho.md) (AD-189: mundo rodando 63 FPS, p95 ≤ 22 ms).
-AD-197j (passo no tempo do corpo, escada, golpe animado, mira, cursor preso), contra `8ea77bfb` (medianas): `stress` 116,0 → 115,7,
-`bench` 169,2 → 169,1, `benchbig` 138,1 → 138,1, `benchrun` 59,2 → 58,5 FPS (ruído); 3ª pessoa 64,2.
 AD-197k (passo solto, olhar sem botão), contra `21c793fe` (medianas): `stress` 115,6 → 115,9, `bench` 176,7 → 176,1,
 `benchbig` 138,7 → 138,8, `benchrun` 60,2 → 59,8 FPS; 3ª pessoa 67,5. Passo solto: mediana 0,575 m/s; `walk` 0,086 ms no canal.
 AD-197r (câmera em passagem estreita, olhos pelo corpo, pessoas sem se sobrepor só no desenho), contra `e7727571` (medianas de 3): `stress` 115,5 → 115,6,
@@ -98,3 +96,4 @@ Medidas contra `9a6774f6` (alternando, mesma máquina e mesma API, monitor 120 H
 #432 (jogo exportado num zip, ADR-0066): 2026-12-14 (windows, 5 pares alternados, mesma API self-contained) editor `godot --path client/godot` × o .pck exportado (`package.sh` com `LW_PACKAGE_RUNTIME`, sem os export templates na máquina): stress:500 mediana 58,2 → 58,3 FPS (pior quadro 140,2/146,8/136,3/136,1/143,9 → 132,7/137,2/139,1/134,1/148,0 ms); sem regressão. O executável de release (template) é medido em #472. Por quadro nada muda: a sonda `/simulation/status` só ganhou limite de 3 s.
 #448 (povoado sem prédio: o mundo chega antes da cidade; a copa que tapa o foco da vista isométrica é recortada, refeita só quando o foco muda de célula, o giro de grau ou o zoom de meia unidade): 2026-12-14 (windows, pareado, 5 pares alternados, tolerância 3%) contra `84e72496` (origin/main): stress:500 53,9 → 57,7 FPS (7,1%, pior quadro 145.8 → 149.7 ms; sem regressão); casa aberta `fps:5` 59,9 → 60,0 FPS (0,2%, pior quadro 30.2 → 28.5 ms; sem regressão).
 #428 (marcas por modelo: sofá rasgado, cama afundada, fogão de bocas frias, lâmpada queimada): 2026-12-15 (windows, pareado, 5 pares alternados, tolerância 3%) contra `734a436f` (origin/main): stress:500 58,0 → 57,3 FPS (-1,2%, pior quadro 144.4 → 145.5 ms; sem regressao); casa aberta `fps:5` 60,0 → 60,0 FPS (0,0%, pior quadro 16.7 → 17.3 ms; sem regressao).
+#63 (painel da volta, "Voltar como", "Só assistir", a pausa diz quem; nada por quadro: o painel só abre na volta): 2026-12-17 (windows, pareado, 5 pares alternados, mesma API, `stress` entrando pelo sandbox `menu;sandbox;wait:3;stress:500` porque o `--compare` desta máquina caía no título) contra `90c5804b` (origin/feat/gameplay): stress:500 57,9 → 57,7 FPS (-0,3%, 1/5 pares abaixo de -3%, pior quadro 142,8 → 144,1 ms); casa aberta `fps:5` 60,0 → 60,0 FPS (pior quadro 16,7 → 16,7 ms). Sem regressão.
