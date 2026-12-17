@@ -111,7 +111,7 @@ func _hud_transport() -> RefCounted:
 	var transport := FakeTransport.new()
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("POST /players/p-1/switch", {"status": 200, "body": {"npcId": 8, "playerId": "p-1"}})
-	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "disappearedAtMs": 0}})
+	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": false, "dazed": false, "disappearedAtMs": 0}})
 	transport.on("GET /entities/npc/7", {"status": 200, "body": {"kind": "npc", "id": "7", "name": "Marina", "links": [], "recentEvents": [],
 		"state": {"npc": {"household": {"value": 3}}}}})
 	transport.on("GET /entities/npc/8", {"status": 200, "body": {"kind": "npc", "id": "8", "name": "Rafael", "links": [], "recentEvents": [],

@@ -113,6 +113,7 @@ public static class PossessionContest
     {
         var rules = world.Players;
         if (!rules.Enabled || npc.ControlMode == PossessionMode.Full) return false;
+        if (npc.PlayerCharacterOf is { } owner && npc.ControllerId == owner) return false; // #63: no próprio personagem a vontade é a do jogador
         if (!rules.Possession.WillContest) // AD-197e: só o vínculo
             return harm.Harmed.Any(h => PossessionWill.CareFor(world, npc, h.Person) * h.Severity >= rules.RefuseHarmCare);
         double weight = OrderWeight(world, npc, harm);
@@ -149,6 +150,34 @@ public static class PossessionContest
         npc.SetWill(left >= Willpower(world, npc, tick) && npc.Will.LastPersuadedTick < 0
             ? null
             : new WillContest(npc.Will.SinceMs, left, WorldMillis.FromHours(tick), Controlled: false));
+    }
+
+    /// <summary>#63 (AD-366, decisão do dono 2): o jogador saiu da pessoa possuída. Com vontade própria (resistência a partir de
+    /// <see cref="PossessionRules.ResumeWill"/>) ela retoma a vida já; sem, o corpo fica à toa e atordoado
+    /// (<see cref="WillContest.Dazed"/>) até a vontade voltar, checada quando ela desperta (<see cref="OnWake"/>). Verdadeiro se
+    /// ficou atordoada. Quem chama já encerrou a disputa (<see cref="End"/>).</summary>
+    internal static bool LeftDazed(WorldState world, Npc npc, long tick)
+    {
+        if (!On(world) || npc.Will is not { Controlled: false } contest) return false;
+        if (Resistance(world, npc, tick) >= Rules(world).ResumeWill) return false;
+        npc.SetWill(contest with { Dazed = true, LastCheckMs = WorldMillis.FromHours(tick) });
+        npc.SetControlledAction(LivingWorld.Domain.Behavior.ActionType.Idle);
+        return true;
+    }
+
+    /// <summary>#63: a pessoa atordoada retoma o corpo quando a vontade chega a <see cref="PossessionRules.ResumeWill"/>, checada a
+    /// cada <see cref="PossessionRules.CheckEveryHours"/>.</summary>
+    internal static void OnWakeDazed(WorldState world, Npc npc, long now)
+    {
+        if (npc.Will is not { Dazed: true } contest || npc.ControllerId is not null) return;
+        if (now - contest.LastCheckTick < Math.Max(1, Rules(world).CheckEveryHours)) return;
+        if (Resistance(world, npc, now) < Rules(world).ResumeWill)
+        {
+            npc.SetWill(contest with { LastCheckMs = WorldMillis.FromHours(now) });
+            return;
+        }
+        npc.SetWill(contest with { Dazed = false, LastCheckMs = WorldMillis.FromHours(now) });
+        npc.SetControlledAction(null);
     }
 
     internal static void Shift(WorldState world, Npc npc, long tick, double delta, bool persuaded = false)

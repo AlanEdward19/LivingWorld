@@ -20,6 +20,7 @@ const DEFAULT_SPEEDS := [1, 2, 3] ## #260: sem lista do motor (cenário antigo):
 const BAR_WIDTH := 112.0 ## #260: a barra encolhe para caber o ícone, o número e a seta de tendência na mesma linha
 const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
 const PlayerGuide := preload("res://Scenes/player_guide.gd")
+const ReturnPanel := preload("res://Scenes/return_panel.gd")
 const RelationPanel := preload("res://Scenes/relation_panel.gd")
 const COMBAT_HINTS := "   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado; já está nas dicas)
 const COOLDOWN_MAX_MS := 2000.0 ## a barra de recarga enche em até isto
@@ -143,6 +144,7 @@ var blocked := false: ## #240: popup aberto: a dica do E some (volta ao fechar, 
 var _engine_action := ""
 var _doing := "" ## #246: a ação do corpo (uso, interação) como a barra a diz; vence o "Parado" do motor no cartão
 var guide: PanelContainer ## #238: o guia da primeira posse
+var return_panel: PanelContainer ## #63 (AD-366): o que mudou enquanto o personagem próprio esteve fora
 var _goal_body: Dictionary = {}
 var _goal_where := "" ## #238: para que lado fica o passo da meta mais urgente ("a 12 m, à frente e à direita")
 var _ground := "" ## #238: o chão sob o corpo e o quanto atrasa, dito pelo motor ("Chão pesado −40%")
@@ -316,6 +318,8 @@ func _init() -> void:
 	add_child(career_panel)
 	guide = PlayerGuide.new()
 	add_child(guide)
+	return_panel = ReturnPanel.new() # #63: a volta do personagem próprio (o que mudou enquanto esteve fora)
+	add_child(return_panel)
 	prompt = _label(17, Color.WHITE)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	prompt.offset_top = 34

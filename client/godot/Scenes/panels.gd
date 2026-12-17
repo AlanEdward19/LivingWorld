@@ -179,6 +179,7 @@ class NpcDetailPanel extends PanelContainer:
 	signal technologies_requested(culture_id: int)
 	signal warning(text: String)
 	var lod := 0
+	var incarnate_button: Button ## #63: o modo espectador o desliga (só assistir não escreve no mundo)
 	var _sheet_only: Array = [] ## botões e blocos que só fazem sentido para NPC detalhado (somem no morador anônimo)
 	var pooled_note: Label
 	var materialize_button: Button
@@ -271,6 +272,7 @@ class NpcDetailPanel extends PanelContainer:
 		incarnate.add_theme_stylebox_override("hover", _flat(Color("4a82c8"), 7))
 		incarnate.pressed.connect(func(): incarnate_requested.emit(npc_id))
 		box.add_child(incarnate)
+		incarnate_button = incarnate
 		_sheet_only.append(incarnate)
 		var actions := GridContainer.new()
 		actions.columns = 2

@@ -18,6 +18,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SearchGaveUp] = "A procura por um desaparecido chegou ao fim",
             [WorldEventKind.PresumedDead] = "Um desaparecido foi dado como morto",
             [WorldEventKind.Returned] = "Um desaparecido voltou para casa",
+            [WorldEventKind.LearnedAlive] = "Alguém soube que um desaparecido está vivo",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",

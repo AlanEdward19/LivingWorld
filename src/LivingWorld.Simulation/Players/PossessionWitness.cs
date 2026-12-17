@@ -60,6 +60,7 @@ public static class PossessionWitness
     private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation)
     {
         if (deviation <= 0) return;
+        if (body.PlayerCharacterOf is { } owner && body.ControllerId == owner) return; // #63: o personagem próprio não é possuído: o que ele faz é dele
         var book = world.PossessionBook();
         var home = body.Household;
         foreach (var other in world.AliveNpcIndex.Alive)

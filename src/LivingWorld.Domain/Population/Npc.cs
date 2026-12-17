@@ -73,7 +73,9 @@ public sealed class Npc
         TouchCanonical();
     }
     public Sex Sex { get; }
-    public WorldDate BirthDate { get; }
+    /// <summary>#63 (AD-366): anda para frente só na volta do personagem próprio que ficou fora do mundo (<see cref="ReturnToWorld"/>): a
+    /// idade biológica não conta o tempo fora.</summary>
+    public WorldDate BirthDate { get; private set; }
     public CultureId Culture { get; }
     public CellCoord BirthLocation { get; }
     public NpcId? MotherId { get; private set; }
@@ -237,6 +239,69 @@ public sealed class Npc
     /// viuvez e luto já correram; voltar não os desfaz. Omitido enquanto nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? PresumedDeadAtTick { get; private set; }
+
+    /// <summary>#63 (AD-366): o jogador que criou esta pessoa (personagem próprio, não possuído). Ao sair, ela sai do mundo
+    /// (<see cref="AwaySinceMs"/>); a pessoa possuída retoma a própria vida. Omitido enquanto nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlayerCharacterOf { get; private set; }
+
+    /// <summary>#63 (AD-366): desde quando (ms) o personagem próprio está fora do mundo: nenhum sistema o vê (<see cref="IsAlive"/> é
+    /// falso), ele não envelhece e as necessidades não andam; volta no mesmo lugar. Omitido enquanto nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? AwaySinceMs { get; private set; }
+
+    /// <summary>#63 (AD-366): fora do mundo (personagem próprio cujo jogador saiu). Não é morte: <see cref="DeathDate"/> segue nulo.</summary>
+    [JsonIgnore]
+    public bool IsAway => AwaySinceMs is not null;
+
+    /// <summary>#63: marca a pessoa como personagem próprio de <paramref name="playerId"/> (criada por ele).</summary>
+    public void MarkPlayerCharacter(string playerId)
+    {
+        PlayerCharacterOf = playerId;
+        TouchCanonical();
+    }
+
+    /// <summary>#63 (AD-366): o personagem próprio sai do mundo em <paramref name="nowMs"/>: solta o controlador (como o sumiço) e fica
+    /// fora de toda simulação até <see cref="ReturnToWorld"/>.</summary>
+    public void LeaveWorld(long nowMs, long tick)
+    {
+        Disappear(tick);
+        AwaySinceMs = nowMs;
+        TouchCanonical();
+    }
+
+    /// <summary>#63 (AD-366): volta ao mundo em <paramref name="nowMs"/>, no mesmo lugar. O relógio do corpo não andou fora: a data de
+    /// nascimento, as necessidades e a gravidez andam o tempo que ele passou fora, então idade, fome, sede, sono, companhia e
+    /// semanas de gestação são as da saída. Devolve quanto tempo ficou fora (ms).</summary>
+    public long ReturnToWorld(long nowMs)
+    {
+        if (AwaySinceMs is not { } since) return 0;
+        long away = Math.Max(0, nowMs - since);
+        AwaySinceMs = null;
+        if (away > 0)
+        {
+            BirthDate = BirthDate.AddMilliseconds(away);
+            HungerNeed = Frozen(HungerNeed, since, nowMs);
+            ThirstNeed = Frozen(ThirstNeed, since, nowMs);
+            SleepNeed = Frozen(SleepNeed, since, nowMs);
+            SocialNeed = Frozen(SocialNeed, since, nowMs);
+            if (ExtraNeeds is { } extra)
+                foreach (var key in extra.Keys.ToList()) extra[key] = Frozen(extra[key], since, nowMs);
+            if (PregnantUntil is { } due) PregnantUntil = due.AddMilliseconds(away);
+            long hours = away / LivingWorld.Domain.Shared.WorldMillis.PerHour;
+            if (hours > 0 && Reproduction?.Pregnancy is { } pregnancy)
+                Reproduction = Reproduction with { Pregnancy = pregnancy with { ConceivedTick = pregnancy.ConceivedTick + hours, EndTick = pregnancy.EndTick + hours } };
+            if (HungerZeroSinceTick is { } zero) HungerZeroSinceTick = zero + hours;
+            StepReadyAtMs = 0;
+            JumpUntilMs = 0;
+        }
+        TouchCanonical();
+        return away;
+    }
+
+    /// <summary>A necessidade com o valor que tinha em <paramref name="since"/>, ancorada em <paramref name="nowMs"/>, na mesma taxa.</summary>
+    private static LazyNeed Frozen(LazyNeed need, long since, long nowMs) =>
+        new(need.ValueAtMs(since), nowMs, need.DecayRatePerHour);
 
     /// <summary>AD-197e: modo da posse pelo controlador; nulo = comum (o de antes). Omitido enquanto nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -643,7 +708,7 @@ public sealed class Npc
     /// mesmo motivo de <see cref="Household.IsEmpty"/>: computado, e um bool solto no snapshot
     /// quebraria o mutador genérico de teste.</summary>
     [JsonIgnore]
-    public bool IsAlive => DeathDate is null;
+    public bool IsAlive => DeathDate is null && AwaySinceMs is null; // #63: quem está fora do mundo não é simulado
 
     [JsonConstructor]
     public Npc(
@@ -680,8 +745,11 @@ public sealed class Npc
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
-        LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null)
+        LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
+        string? playerCharacterOf = null, long? awaySinceMs = null)
     {
+        PlayerCharacterOf = playerCharacterOf;
+        AwaySinceMs = awaySinceMs;
         Symptoms = symptoms;
         Wardrobe = wardrobe;
         SleepRecoverPerHour = sleepRecoverPerHour;

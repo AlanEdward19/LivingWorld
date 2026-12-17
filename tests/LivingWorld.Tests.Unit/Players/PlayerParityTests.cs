@@ -188,6 +188,7 @@ public class PlayerParityTests
             var systems = ScenarioRunner.DefaultSystems().Where(s => withSubsystem || s is not PlayerSearchSystem).ToList();
             var arm = Village(17, systems: systems);
             var npc = Pick(arm.World);
+            npc.MarkPlayerCharacter("alan"); // #63: o personagem próprio sai do mundo e a família o procura
             Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, npc.Id, "alan").IsSuccess);
             Assert.True(PlayerCommands.Act(arm.World, npc.Id, "alan", ActionType.Idle).IsSuccess);
             arm.Clock.Run(arm.World, 48);

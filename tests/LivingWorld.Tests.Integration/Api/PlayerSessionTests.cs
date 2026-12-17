@@ -129,7 +129,8 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal((3L, false, 400), (refused["seq"]!.GetValue<long>(), refused["ok"]!.GetValue<bool>(), refused["status"]!.GetValue<int>()));
         Assert.Equal("pong", ping["body"]!.GetValue<string>());
         Assert.Equal(200, logout["status"]!.GetValue<int>());
-        Assert.NotNull(World().FindNpc(new LivingWorld.Domain.Shared.NpcId(npc))!.DisappearedAtTick);
+        var body = World().FindNpc(new LivingWorld.Domain.Shared.NpcId(npc))!;
+        Assert.Equal((null, null, true), (body.DisappearedAtTick, body.ControllerId, body.IsAlive)); // #63 (AD-366): a vida tomada volta à pessoa, ela não some
     }
 
     [Fact]
