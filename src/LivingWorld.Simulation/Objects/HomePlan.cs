@@ -1117,7 +1117,7 @@ public static class HomePlan
         var parcels = home.Edit!.Parcels;
         List<int>? stuck = null;
         List<Parcel>? depot = null;
-        List<int>? held = null;
+        List<int>? held = null, trunk = null;
         for (int i = 0; i < parcels.Count; i++)
         {
             var p = parcels[i];
@@ -1126,11 +1126,16 @@ public static class HomePlan
             if (p.Where == "shop" && p.ReadyAtMs <= nowMs) (stuck ??= []).Add(p.Seq);
             else if (p.Where == "depot") (depot ??= []).Add(p);
             else if (p.Where == "hands" && p.Carrier == npc.Id.Value) (held ??= []).Add(p.Seq); // #422: chegou em casa com o móvel nas mãos (a ida que não terminou no evento)
+            else if (parcels[i] is { Where: "car", Fetcher: null }) (trunk ??= []).Add(p.Seq); // #503: ficou no porta-malas em casa (quem ajudava a tirar se perdeu na ida)
         }
 
         if (held is not null)
             foreach (int seq in held)
                 if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"drop:{seq}") is { IsSuccess: true } && HomeFreight.Find(home, seq) is { } dropped) { (depot ??= []).Add(dropped); did = true; }
+
+        if (trunk is not null)
+            foreach (int seq in trunk)
+                if (HomeHaulTrip.UnloadAtHome(world, ctx, npc, home, seq) && HomeFreight.Find(home, seq) is { } unloaded) { (depot ??= []).Add(unloaded); did = true; }
 
         if (stuck is not null)
         {

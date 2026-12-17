@@ -179,7 +179,7 @@ public sealed partial class PlayerCommandGateway
             "buy" => "Comprou um móvel",
             "deliver" => "Pediu a entrega",
             "place" or "autoplace" => "Pôs um móvel na casa",
-            "fetch" or "fetchhelp" or "load" => "Foi buscar um móvel",
+            "fetch" or "fetchhelp" or "load" or "loadhelp" => "Foi buscar um móvel",
             "social" => "Conversou com alguém",
             _ => null,
         };

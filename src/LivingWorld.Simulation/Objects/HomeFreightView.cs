@@ -27,7 +27,7 @@ public sealed record HomeCarView(string Id, string Name, string Color, double X,
 
 public sealed record HomeSpotView(int X, int Y);
 
-/// <summary>Peso, volume e jeito mais simples de trazer cada móvel à venda (<c>hands</c>, <c>helper</c> ou <c>vehicle</c>), tudo do dado.</summary>
+/// <summary>Peso, volume e jeito mais simples de trazer cada móvel à venda (<c>hands</c>, <c>helper</c>, <c>vehicle</c>; #503: <c>vehicle-helper</c> ou <c>delivery</c>), tudo do dado.</summary>
 public sealed record HomeHeftView(double Kg, double Liters, string Carry);
 
 /// <summary>#265: a logística do modo comprar: o que está pago e onde, o carro, os entregadores a caminho, os pontos da loja e da casa, e as regras de mãos e de entrega.</summary>
@@ -45,11 +45,16 @@ public sealed record HomeFreightSheet(HomeFreightCarry? Carry, IReadOnlyList<Hom
 
 public static class HomeFreightViews
 {
-    public static string CarryOf(HomeHaul haul, HomeHeft heft) =>
-        heft.Kg <= haul.Hands.MaxKg && heft.Liters <= haul.Hands.MaxLiters ? "hands"
-        : heft.Kg <= haul.Hands.MaxKg * haul.Hands.HelperFactor && heft.Liters <= haul.Hands.MaxLiters * haul.Hands.HelperFactor ? "helper" : "vehicle";
+    /// <summary>#503: além de <c>hands</c>, <c>helper</c> e <c>vehicle</c>, a peça que uma pessoa não ergue sozinha (<c>liftKg</c>): <c>vehicle-helper</c> (de carro a dois) ou <c>delivery</c> (nem dois erguem).</summary>
+    public static string CarryOf(HomeHaul haul, HomeHeft heft)
+    {
+        if (heft.Kg <= haul.Hands.MaxKg && heft.Liters <= haul.Hands.MaxLiters) return "hands";
+        if (heft.Kg <= haul.Hands.MaxKg * haul.Hands.HelperFactor && heft.Liters <= haul.Hands.MaxLiters * haul.Hands.HelperFactor) return "helper";
+        double lift = haul.Hands.LiftKg;
+        return lift <= 0 || heft.Kg <= lift ? "vehicle" : heft.Kg <= lift * haul.Hands.HelperFactor ? "vehicle-helper" : "delivery";
+    }
 
-    private static readonly string[] AtShop = ["fetch", "fetchhelp", "load", "deliver", "cancel"];
+    private static readonly string[] AtShop = ["fetch", "fetchhelp", "load", "loadhelp", "deliver", "cancel"];
 
     internal static HomeHaulView? Of(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home)
     {
@@ -69,7 +74,7 @@ public static class HomeFreightViews
         {
             var heft = haul.HeftOf(p.Id) ?? new HomeHeft(0, 0);
             var actions = new List<HomeActionView>();
-            string[] verbs = p.Where switch { "shop" => AtShop, "hands" => ["drop"], "car" => ["unload"], "depot" => ["autoplace", "sellp"], _ => [] };
+            string[] verbs = p.Where switch { "shop" => AtShop, "hands" => ["drop"], "car" => ["unload", "unloadhelp"], "depot" => ["autoplace", "sellp"], _ => [] };
             foreach (var verb in verbs)
             {
                 var check = HomeCommands.Check(world, npc, building.Id.Value, $"{verb}:{p.Seq}");

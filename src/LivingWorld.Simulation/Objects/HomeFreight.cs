@@ -188,14 +188,16 @@ public static class HomeFreight
             case "sellp" or "cancel" when parts.Length == 2: return Return(world, npc, building, catalog, home, Int(1), parts[0] == "sellp", commit);
         }
 
-        if (haul is null) return parts[0] is "fetch" or "fetchhelp" or "load" or "unload" or "drop" or "deliver" or "drive" ? HomeCommands.Refuse("este mundo não tem transporte de móveis") : null;
+        if (haul is null) return parts[0] is "fetch" or "fetchhelp" or "load" or "loadhelp" or "unload" or "unloadhelp" or "drop" or "deliver" or "drive" ? HomeCommands.Refuse("este mundo não tem transporte de móveis") : null;
         return parts[0] switch
         {
             "fetch" when parts.Length == 2 => Fetch(world, npc, building, catalog, home, haul, Int(1), helped: false, commit),
             "fetchhelp" when parts.Length == 2 => Fetch(world, npc, building, catalog, home, haul, Int(1), helped: true, commit),
             "drop" when parts.Length == 2 => Drop(world, npc, building, catalog, haul, Int(1), commit),
-            "load" when parts.Length == 2 => Load(world, npc, building, catalog, home, haul, Int(1), commit),
-            "unload" when parts.Length == 2 => Unload(world, npc, building, catalog, haul, Int(1), commit),
+            "load" when parts.Length == 2 => Load(world, npc, building, catalog, home, haul, Int(1), helped: false, commit),
+            "loadhelp" when parts.Length == 2 => Load(world, npc, building, catalog, home, haul, Int(1), helped: true, commit),
+            "unload" when parts.Length == 2 => Unload(world, npc, building, catalog, haul, Int(1), helped: false, commit),
+            "unloadhelp" when parts.Length == 2 => Unload(world, npc, building, catalog, haul, Int(1), helped: true, commit),
             "deliver" when parts.Length == 2 => Deliver(world, ctx, npc, building, catalog, home, haul, Int(1), commit),
             "drive" when parts.Length == 2 => Drive(world, ctx, npc, building, home, haul, parts[1], commit),
             _ => null,
@@ -217,7 +219,7 @@ public static class HomeFreight
             Npc? helper = null;
             if (helped)
             {
-                helper = world.AliveNpcIndex.Alive.Where(o => o.Id != npc.Id && o.Household == npc.Household && o.AgeYears(world.CurrentDate) >= 16 && AtShop(world, o, shop, haul)
+                helper = world.AliveNpcIndex.Alive.Where(o => o.Id != npc.Id && o.Household == npc.Household && o.AgeYears(world.CurrentDate) >= HelperMinAge && AtShop(world, o, shop, haul)
                     && !building.Edit.Parcels.Any(x => x.Where == "hands" && (x.Carrier == o.Id.Value || x.Helper == o.Id.Value))).OrderBy(o => o.Id.Value).FirstOrDefault();
                 if (helper is null) return HomeCommands.Refuse("ninguém da casa está na loja para ajudar a carregar");
             }
@@ -251,7 +253,48 @@ public static class HomeFreight
 
     public static (double Kg, double Liters) CarLoadOf(HomeHaul haul, Building building) => CarLoad(haul, building);
 
-    private static Result<HomeOutcome> Load(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home, HomeHaul haul, int seq, bool commit) =>
+    /// <summary>#503: a idade de quem ajuda a erguer (a mesma de quem ajuda a levar nas mãos, <c>fetchhelp</c>).</summary>
+    internal const int HelperMinAge = 16;
+
+    /// <summary>#503 (AD-362): erguer a peça para o porta-malas ou tirá-la dele (<c>Home.haul.hands.liftKg</c>). Sozinho, até <c>LiftKg</c>; com ajudante, <c>HelperFactor</c> vezes. Nulo se pode; senão, o motivo.</summary>
+    private static string? LiftRefusal(HomeHaul haul, string name, double kg, bool helped, bool loading)
+    {
+        double lift = haul.Hands.LiftKg;
+        if (lift <= 0) return null;
+        if (helped && kg > lift * haul.Hands.HelperFactor)
+            return string.Create(CultureInfo.InvariantCulture, $"{name} pesa {kg:0.#} kg: nem duas pessoas erguem mais de {lift * haul.Hands.HelperFactor:0.#} kg; {(loading ? "peça a entrega" : "só a loja traz")}");
+        if (!helped && kg > lift)
+            return string.Create(CultureInfo.InvariantCulture, $"{name} pesa {kg:0.#} kg: sozinho se ergue até {lift:0.#} kg; {(loading ? "carregue com ajuda (alguém da casa ou o vendedor) ou peça a entrega" : "descarregue com ajuda de alguém da casa")}");
+        return null;
+    }
+
+    /// <summary>#503: quem pode ajudar a erguer agora: vivo, com idade, acordado, sem outro dono no corpo, de mãos livres e sem tarefa que não seja por vontade (ou a carona da mesma ida desta casa).</summary>
+    private static bool CanLift(WorldState world, Npc o, Npc npc, Building building) =>
+        o.Id != npc.Id && o.IsAlive && o.ControllerId is null && o.AgeYears(world.CurrentDate) >= HelperMinAge && o.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && !Fainting.Holds(o)
+        && (o.BodyTask is null or { Auto: true } || o.BodyTask is { Action: HomeHaulTrip.RideAction } ride && ride.Building == building.Id.Value)
+        && !building.Edit!.Parcels.Any(x => x.Where == "hands" && (x.Carrier == o.Id.Value || x.Helper == o.Id.Value));
+
+    /// <summary>#503: o ajudante de quem carrega o carro na loja: alguém da casa ali (primeiro a carona desta ida), senão um empregado da loja ali (o vendedor). Em casa (<paramref name="shop"/> nulo), só alguém da casa:
+    /// o vendedor não sai da loja para descarregar na casa do freguês.</summary>
+    private static Npc? LiftHelper(WorldState world, Npc npc, Building building, HomeHaul haul, Workplace? shop)
+    {
+        Npc? best = null;
+        foreach (var o in world.AliveNpcIndex.Alive)
+        {
+            if (o.Household != npc.Household || npc.Household is null || !CanLift(world, o, npc, building)) continue;
+            bool there = shop is not null ? AtShop(world, o, shop, haul) : AtHome(world, o, building, haul);
+            if (!there) continue;
+            bool riding = o.BodyTask is { Action: HomeHaulTrip.RideAction };
+            if (best is null || riding && best.BodyTask is not { Action: HomeHaulTrip.RideAction } || riding == best.BodyTask is { Action: HomeHaulTrip.RideAction } && o.Id.Value < best.Id.Value) best = o;
+        }
+
+        if (best is not null || shop is null) return best;
+        foreach (var id in shop.Employees.OrderBy(e => e.Value))
+            if (world.FindNpc(id) is { } seller && CanLift(world, seller, npc, building) && AtShop(world, seller, shop, haul)) return seller;
+        return null;
+    }
+
+    private static Result<HomeOutcome> Load(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home, HomeHaul haul, int seq, bool helped, bool commit) =>
         WithParcel(building, seq, p =>
         {
             if (p.Where != "shop" || p.ReadyAtMs > world.CurrentDate.TotalMilliseconds) return HomeCommands.Refuse(p.Where == "shop" ? "a loja ainda está fazendo esse móvel" : "esse móvel não está na loja");
@@ -265,21 +308,29 @@ public static class HomeFreight
             var (usedKg, usedL) = CarLoad(haul, building);
             if (usedKg + kg > car.TrunkKg || usedL + liters > car.TrunkLiters)
                 return HomeCommands.Refuse(string.Create(CultureInfo.InvariantCulture, $"não cabe no porta-malas: {usedKg + kg:0.#} de {car.TrunkKg:0.#} kg e {usedL + liters:0} de {car.TrunkLiters:0} L"));
-            if (!commit) return HomeCommands.Ok(0, 0, $"Carregar {Name(catalog, p.Id)} no {car.Name.ToLowerInvariant()}");
+            var name = Name(catalog, p.Id);
+            if (LiftRefusal(haul, name, kg, helped, loading: true) is { } heavy) return HomeCommands.Refuse(heavy);
+            Npc? helper = null;
+            if (helped && (helper = LiftHelper(world, npc, building, haul, shop)) is null) return HomeCommands.Refuse("ninguém da casa nem da loja está aqui para ajudar a carregar");
+            if (!commit) return HomeCommands.Ok(0, 0, helper is null ? $"Carregar {name} no {car.Name.ToLowerInvariant()}" : $"Carregar {name} com {helper.Name}");
             Update(world, building, p, p with { Where = "car" });
-            return HomeCommands.Ok(0, 0, $"{Name(catalog, p.Id)} no porta-malas");
+            return HomeCommands.Ok(0, 0, helper is null ? $"{name} no porta-malas" : $"{name} no porta-malas, com a ajuda de {helper.Name}");
         });
 
-    private static Result<HomeOutcome> Unload(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeHaul haul, int seq, bool commit) =>
+    private static Result<HomeOutcome> Unload(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeHaul haul, int seq, bool helped, bool commit) =>
         WithParcel(building, seq, p =>
         {
             if (p.Where != "car") return HomeCommands.Refuse("esse móvel não está no carro");
             if (PlayerTasks.Of(world, npc) is not null) return HomeCommands.Refuse("o corpo está ocupado");
             if (FrontOf(world, building) is not { } front || Cheb(CarCell(world, building), front.Front) > ReachCells(world, haul)) return HomeCommands.Refuse("o carro não está em casa: dirija até aqui");
             if (Cheb(PlayerGround.PoseOf(world, npc), CarCell(world, building)) > ReachCells(world, haul)) return HomeCommands.Refuse("o carro está longe de você");
-            if (!commit) return HomeCommands.Ok(0, 0, $"Descarregar {Name(catalog, p.Id)} no depósito");
+            var name = Name(catalog, p.Id);
+            if (LiftRefusal(haul, name, Heft(haul, p).Kg, helped, loading: false) is { } heavy) return HomeCommands.Refuse(heavy);
+            Npc? helper = null;
+            if (helped && (helper = LiftHelper(world, npc, building, haul, shop: null)) is null) return HomeCommands.Refuse("ninguém da casa está aqui para ajudar a descarregar");
+            if (!commit) return HomeCommands.Ok(0, 0, helper is null ? $"Descarregar {name} no depósito" : $"Descarregar {name} com {helper.Name}");
             Update(world, building, p, p with { Where = "depot" });
-            return HomeCommands.Ok(0, 0, $"{Name(catalog, p.Id)} no depósito da casa");
+            return HomeCommands.Ok(0, 0, helper is null ? $"{name} no depósito da casa" : $"{name} no depósito da casa, com a ajuda de {helper.Name}");
         });
 
     // ---------------- carro ----------------
