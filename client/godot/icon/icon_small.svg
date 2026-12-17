@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- #510: o ícone de icon.svg para 16 a 32 px. Só o que se lê num punhado de pixels: o planeta com borda escura, o
+       morro verde e a casa grande de telhado vermelho e uma janela acesa (a porta e os detalhes somem nesse tamanho).
+       Tamanhos: bash scripts/make-icon.sh. -->
+  <defs>
+    <clipPath id="globe">
+      <circle cx="512" cy="512" r="456"/>
+    </clipPath>
+  </defs>
+  <circle cx="512" cy="512" r="456" fill="#2f8fd0"/>
+  <g clip-path="url(#globe)">
+    <path d="M0 700 C200 590 820 590 1024 700 L1024 1024 L0 1024 Z" fill="#4fa548"/>
+  </g>
+  <g stroke="#3a2416" stroke-width="32" stroke-linejoin="round">
+    <rect x="300" y="500" width="424" height="330" fill="#f6e6c4"/>
+    <path d="M230 530 L512 250 L794 530 Z" fill="#d6492f"/>
+    <rect x="422" y="590" width="180" height="160" fill="#ffd65a"/>
+  </g>
+  <circle cx="512" cy="512" r="456" fill="none" stroke="#12304f" stroke-width="72"/>
+</svg>
