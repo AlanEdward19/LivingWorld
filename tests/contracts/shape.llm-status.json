@@ -8,6 +8,24 @@
   "organization": "string",
   "profile": "string",
   "provider": "string",
+  "retryInSeconds": "number",
   "state": "string",
+  "usage": {
+    "answered": "number",
+    "cachedTokens": "number",
+    "calls": "number",
+    "fallbacks": "number",
+    "inputTokens": "number",
+    "latencyP50Ms": "number",
+    "latencyP95Ms": "number",
+    "noCredit": "number",
+    "offline": "number",
+    "outputTokens": "number",
+    "rateLimited": "number",
+    "rejected": "number",
+    "timeouts": "number",
+    "tokens": "number",
+    "turns": "number"
+  },
   "workspace": "string"
 }

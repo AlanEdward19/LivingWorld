@@ -127,6 +127,9 @@ func test_shapes_are_frozen_and_checked() -> void:
 	check(not ApiClient.ShapeValidator.validate({"sessionId": 1}, start_shape).is_empty(), "sem decision reprova")
 	check(not ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": 3, "proposedActions": []}, send_shape).is_empty(), "intent não-string reprova")
 	eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false}, send_shape), [], "#303: fonte, reserva e fim")
+	var spent := {"latencyMs": 800, "tokens": 1660, "conversationTurns": 1, "conversationTokens": 1660, "conversationLatencyMs": 800, "sessionTokens": 1660, "retryInSeconds": 0}
+	eq(ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false, "usage": spent}, send_shape), [], "#60: o gasto da conta")
+	check(not ApiClient.ShapeValidator.validate({"dialogue": "x", "emotion": "happy", "intent": "greet", "proposedActions": [], "source": "claude", "fallback": "none", "ended": false, "usage": {"tokens": "muitos"}}, send_shape).is_empty(), "#60: gasto mal formado reprova")
 
 
 ## #303: a resposta que veio das regras (sem chave, tempo, orçamento) mostra o porquê; a do Claude não mostra nada.
@@ -466,3 +469,60 @@ func test_the_dialogue_shape_is_frozen_and_checked() -> void:
 	check(shape != null, "a forma está gravada")
 	eq(ApiClient.ShapeValidator.validate(OFFER, shape), [])
 	check(not ApiClient.ShapeValidator.validate({"playerId": "p1", "npcId": 7, "choices": [{"id": "x", "text": "y"}]}, shape).is_empty(), "sem available reprova")
+
+
+static func _send_body(fallback: String, usage: Variant = null) -> Dictionary:
+	var body := {"dialogue": "Bom dia!", "emotion": "friendly", "intent": "greet", "proposedActions": [], "source": "claude" if fallback == "none" else "rules",
+		"fallback": fallback, "ended": false}
+	if usage != null:
+		body["usage"] = usage
+	return {"status": 200, "body": body}
+
+
+static func _spent(latency: int, tokens: int, conversation: int, session: int, retry := 0) -> Dictionary:
+	return {"latencyMs": latency, "tokens": tokens, "conversationTurns": 1, "conversationTokens": conversation, "conversationLatencyMs": latency,
+		"sessionTokens": session, "retryInSeconds": retry}
+
+
+## #60: a conta é do jogador: cada erro dela diz o porquê, quando o Claude volta e o que fazer, e a conversa segue (as regras respondem).
+func test_each_account_error_says_why_when_it_comes_back_and_what_to_do() -> void:
+	var transport := _accepting()
+	var window := _window(transport)
+	await window.start(7, "Ana")
+	var cases := [
+		["rate-limited", 20, "limite de pedidos", "volta em 20 s"],
+		["no-credit", 120, "sem crédito", "adicione crédito"],
+		["auth-expired", 60, "login da conta Claude venceu", "ant auth login"],
+		["offline", 10, "sem conexão", "internet"],
+		["overloaded", 4, "sobrecarregado", "volta em 4 s"],
+		["timeout", 0, "demorou demais", "Resposta sem o Claude"],
+		["invalid", 0, "não aceita", "Resposta sem o Claude"],
+	]
+	for case in cases:
+		transport.on("POST /conversations/send", _send_body(case[0], _spent(0, 0, 0, 1660, case[1])))
+		await window.send("Oi")
+		check(case[2] in window.status_text and case[3] in window.status_text, "%s: %s" % [case[0], window.status_text])
+		eq(window.is_open, true, "%s: a janela segue usável" % case[0])
+		eq(window.waiting, false, "%s: nada fica esperando" % case[0])
+	check("10 min" in ConversationWindow.fallback_message("rate-limited", 600), "minutos acima de 1 min")
+	window.free()
+
+
+## #60: o gasto da conta, discreto: latência e tokens do turno, da conversa e da sessão; some num servidor sem o Claude.
+func test_the_spend_line_shows_latency_and_tokens_and_hides_without_claude() -> void:
+	var transport := _accepting()
+	transport.on("POST /conversations/send", _send_body("none", _spent(820, 1660, 3320, 21300)))
+	var window := _window(transport)
+	await window.start(7, "Ana")
+	await window.send("Oi")
+	eq(window.usage_text, "Claude 0,8 s · 1.660 tokens · conversa 3.320 · sessão 21.300", "a linha do gasto")
+	eq(window._usage.visible, true, "visível")
+	eq(window.status_text, "", "pelo Claude: sem aviso")
+
+	transport.on("POST /conversations/send", _send_body("none"))
+	await window.send("E aí?")
+	eq(window.usage_text, "", "servidor sem o Claude: sem linha de gasto")
+	eq(window._usage.visible, false, "escondida")
+	eq(ConversationWindow.tokens(1234567), "1.234.567", "milhar com ponto")
+	eq(ConversationWindow.tokens(12), "12", "número pequeno")
+	window.free()

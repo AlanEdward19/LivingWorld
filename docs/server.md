@@ -43,6 +43,9 @@ repassa credencial de ninguém, e o jogo (cliente) nunca vê token. Quem entra n
 - **Uma variável vence o perfil**: `ANTHROPIC_API_KEY` ou `ANTHROPIC_AUTH_TOKEN` no ambiente passam na frente da conta
   (no `ant`, até vazias). Para usar a conta, remova-as do ambiente do servidor; `ant auth status` diz qual venceu.
 - **Workspace errado**: o login fica preso a uma organização e um workspace; `ant auth login` de novo escolhe outro.
+- **Limite, crédito, rede** (#60): a conversa diz "limite de pedidos", "sem crédito" ou "sem conexão" e segue pelas regras;
+  o servidor espera o `retry-after` da API sem insistir. O gasto da conta aparece na conversa e em **Conta Claude**; para
+  medir a sua conta: `bash scripts/llm-benchmark.sh` ([llm-claude.md](domain/llm-claude.md)).
 
 ### Alternativa: chave de API
 
@@ -54,5 +57,6 @@ Nunca coloque chave em arquivo versionado nem no `.env` do repositório.
 
 `GET /llm/status`: `provider`, `state` (`linked`, `not-linked`, `expired`, `off`), `credential` (`profile`, `token`,
 `key`, `federation`, `none`), `profile`, `organization`, `workspace`, `model`, `budgetLeftToday`, `budgetPerDay`,
-`lastFallback` e `help`. Nunca o token nem a chave; o log diz só o tipo da credencial.
+`lastFallback`, `help`, `retryInSeconds` e `usage` (#60: o gasto da sessão). Nunca o token nem a chave; o log diz só o tipo
+da credencial.
 Contrato: [llm-contract.md](domain/llm-contract.md).

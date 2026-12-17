@@ -12,11 +12,19 @@ const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de
 const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
 ## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`). #329: `no-credential` e
 ## `auth-expired` dizem que a conta Claude do servidor não está ligada ou expirou ("no-key" é o código dos servidores antigos).
+## #60: a conta é do jogador: limite de pedidos, sem crédito, sem conexão e API sobrecarregada têm nome; `HINTS` diz o que fazer.
 const FALLBACKS := {
-	"no-credential": "o servidor não tem conta Claude ligada", "auth-expired": "a conta Claude do servidor expirou",
-	"no-key": "sem chave do Claude", "budget": "orçamento da LLM esgotado", "timeout": "a LLM demorou",
-	"error": "a LLM falhou", "invalid": "a LLM propôs algo que o mundo não aceita", "unconscious": "desacordado",
+	"no-credential": "o servidor não tem conta Claude ligada", "auth-expired": "o login da conta Claude venceu",
+	"no-key": "sem chave do Claude", "budget": "o teto de tokens do dia acabou", "timeout": "o Claude demorou demais",
+	"error": "o Claude falhou", "invalid": "o Claude propôs algo que o mundo não aceita", "unconscious": "desacordado",
+	"rate-limited": "a conta Claude bateu o limite de pedidos", "no-credit": "a conta Claude está sem crédito",
+	"offline": "sem conexão com o Claude", "overloaded": "o Claude está sobrecarregado",
 }
+const HINTS := {
+	"no-credential": "rode `ant auth login` no computador do servidor", "auth-expired": "rode `ant auth login` de novo; não precisa reiniciar",
+	"no-credit": "adicione crédito à organização no Console da Anthropic", "offline": "confira a internet do computador do servidor",
+}
+const WARN := Color(0.95, 0.78, 0.42) ## #60: o aviso da reserva em âmbar: visível sem gritar
 const REFUSALS := {
 	"RejectedBusy": "%s está ocupado e não pode conversar agora.",
 	"RejectedHostile": "%s não quer falar com você.",
@@ -41,6 +49,7 @@ var waiting := false
 var lines: Array = [] ## [{who, text, emotion}] em ordem
 var status_text := ""
 var fallback_text := "" ## #303: o aviso da última resposta que veio das regras ("" quando veio de quem foi pedido)
+var usage_text := "" ## #60: o que a conta Claude do jogador gastou (turno, conversa, sessão); "" quando o servidor conversa sem o Claude
 var input: LineEdit
 var game_style := false ## #233: modo jogador: a fala do NPC em destaque, escolhas numeradas (1–9) e texto livre com Enter
 var player_id := "" ## #455: quem joga (as falas são do corpo dele); vazio = sem falas prontas, só o texto livre
@@ -50,6 +59,7 @@ var spoken: Label ## a última fala do NPC, grande
 var _title: Label
 var _history: VBoxContainer
 var _status: Label
+var _usage: Label
 var _send_button: Button
 var _scroll: ScrollContainer
 var _deadline: Timer
@@ -86,7 +96,14 @@ func _init() -> void:
 	box.add_child(spoken)
 	_status = Label.new()
 	_status.modulate = Color(1, 1, 1, 0.7)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)
+	_usage = Label.new() # #60: discreto: pequeno, apagado, numa linha só
+	_usage.add_theme_font_size_override("font_size", 12)
+	_usage.modulate = Color(1, 1, 1, 0.45)
+	_usage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_usage.visible = false
+	box.add_child(_usage)
 	choices_row = HFlowContainer.new()
 	choices_row.visible = false
 	box.add_child(choices_row)
@@ -144,7 +161,9 @@ func _open(id: int, name: String, session: int) -> void:
 	visible = true
 	_title.text = "Conversando com %s" % name
 	_rebuild()
+	fallback_text = ""
 	_set_status("")
+	_show_usage(null)
 	choices = []
 	_show_choices()
 	choices_row.visible = game_style
@@ -209,8 +228,10 @@ func send(text: String) -> void:
 	if response.ok and response.body is Dictionary:
 		_add_line(npc_name, String(response.body.get("dialogue", "")), String(response.body.get("emotion", "")))
 		var reason := String(response.body.get("fallback", "none"))
-		fallback_text = "" if reason == "none" or reason == "" else "(resposta sem LLM: %s)" % FALLBACKS.get(reason, reason)
+		var usage: Variant = response.body.get("usage")
+		fallback_text = fallback_message(reason, int(usage.get("retryInSeconds", 0)) if usage is Dictionary else 0)
 		_set_status(fallback_text)
+		_show_usage(usage)
 		if response.body.get("ended", false) == true:
 			_finish("%s: %s (encerrou a conversa)" % [npc_name, String(response.body.get("dialogue", ""))]) # a última fala não some com a janela
 		elif game_style:
@@ -343,3 +364,49 @@ func _line_node(line: Dictionary) -> Control:
 func _set_status(text: String) -> void:
 	status_text = text
 	_status.text = text
+	_status.add_theme_color_override("font_color", WARN if text != "" and text == fallback_text else Color.WHITE)
+
+
+## #60: o aviso da reserva: o porquê, quando o Claude volta a ser chamado e o que fazer. "" quando respondeu quem foi pedido.
+static func fallback_message(reason: String, retry_in: int) -> String:
+	if reason == "none" or reason == "":
+		return ""
+	var text := "Resposta sem o Claude: %s" % FALLBACKS.get(reason, reason)
+	if retry_in > 0:
+		text += " · volta em %s" % _duration(retry_in)
+	if HINTS.has(reason):
+		text += " · %s" % HINTS[reason]
+	return text + "."
+
+
+## #60: o gasto da conta do jogador, discreto: latência e tokens deste turno, da conversa e da sessão. Sem `usage` (servidor sem o
+## Claude) ou sem nada gasto ainda, some.
+func _show_usage(usage: Variant) -> void:
+	usage_text = usage_line(usage)
+	_usage.text = usage_text
+	_usage.visible = usage_text != ""
+
+
+static func usage_line(usage: Variant) -> String:
+	if not (usage is Dictionary) or (int(usage.get("sessionTokens", 0)) == 0 and int(usage.get("latencyMs", 0)) == 0):
+		return ""
+	var turn := "Claude %s · %s tokens" % [_seconds(int(usage.get("latencyMs", 0))), tokens(int(usage.get("tokens", 0)))]
+	return "%s · conversa %s · sessão %s" % [turn, tokens(int(usage.get("conversationTokens", 0))), tokens(int(usage.get("sessionTokens", 0)))]
+
+
+## 12345 -> "12.345" (milhar com ponto, como se lê no Brasil).
+static func tokens(value: int) -> String:
+	var digits := str(absi(value))
+	var out := ""
+	while digits.length() > 3:
+		out = "." + digits.substr(digits.length() - 3) + out
+		digits = digits.substr(0, digits.length() - 3)
+	return ("-" if value < 0 else "") + digits + out
+
+
+static func _seconds(ms: int) -> String:
+	return ("%.1f s" % (ms / 1000.0)).replace(".", ",")
+
+
+static func _duration(seconds: int) -> String:
+	return "%d s" % seconds if seconds < 60 else "%d min" % ceili(seconds / 60.0)

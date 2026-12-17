@@ -288,7 +288,7 @@ var orchestrator = new ConversationOrchestrator(
     // por causa de um vocabulário pensado só para o fake.
     knownEmotions: LlmProviderFactory.KnownEmotions,
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
-app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name);
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude);
 app.MapLlmStatusEndpoints(llm);
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);

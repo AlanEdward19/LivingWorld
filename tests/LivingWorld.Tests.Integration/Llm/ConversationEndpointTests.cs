@@ -175,4 +175,35 @@ public class ConversationEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.False(body.Ended);
         Assert.False(string.IsNullOrWhiteSpace(body.Dialogue));
     }
+
+    /// <summary>#60: com o Claude ligado e a rede bloqueada (o gate), a conversa segue pelas regras com o motivo <c>offline</c>, a resposta
+    /// traz o gasto da conta do jogador (nada: nenhum token) e a espera até a próxima tentativa; durante a espera nada vai à rede, e
+    /// <c>GET /llm/status</c> mostra o mesmo, na mesma rota de sempre.</summary>
+    [Fact]
+    public async Task Claude_with_the_network_down_answers_by_the_rules_says_offline_and_shows_the_spend()
+    {
+        Environment.SetEnvironmentVariable(LivingWorld.AI.EgressGuard.EnvVar, "1"); // o que o gate já faz; idempotente
+        using var factory = LlmStatusEndpointTests.ClaudeServer(LivingWorld.AI.LlmCredentialInfo.None, key: "sk-ant-test-falsa-60");
+        var client = factory.CreateClient();
+        var world = factory.Services.GetRequiredService<WorldState>();
+        long id = world.Npcs.First(n => n.IsAlive && n.CurrentAction != ActionType.Sleep).Id.Value;
+        var start = await client.PostAsJsonAsync("/conversations/start", new ConversationStartRequest(id));
+        var session = (await start.Content.ReadFromJsonAsync<ConversationStartResponse>())!;
+
+        var first = (await (await client.PostAsJsonAsync("/conversations/send", new ConversationSendRequest(session.SessionId!.Value, "Bom dia!")))
+            .Content.ReadFromJsonAsync<ConversationSendResponse>())!;
+        var second = (await (await client.PostAsJsonAsync("/conversations/send", new ConversationSendRequest(session.SessionId.Value, "Tudo bem?")))
+            .Content.ReadFromJsonAsync<ConversationSendResponse>())!;
+        var status = (await client.GetFromJsonAsync<LlmStatusResponse>("/llm/status"))!;
+
+        Assert.Equal(("rules", "offline"), (first.Source, first.Fallback));
+        Assert.False(string.IsNullOrWhiteSpace(first.Dialogue));
+        Assert.NotNull(first.Usage);
+        Assert.Equal((0L, 1, 0L), (first.Usage!.Tokens, first.Usage.ConversationTurns, first.Usage.SessionTokens));
+        Assert.InRange(first.Usage.RetryInSeconds, 1, 10);
+        Assert.Equal("offline", second.Fallback);
+        Assert.Equal((0L, 2), (second.Usage!.LatencyMs, second.Usage.ConversationTurns)); // a segunda nem foi à rede
+        Assert.Equal(("offline", 1, 2, 2), (status.LastFallback, status.Usage.Calls, status.Usage.Turns, status.Usage.Offline));
+        Assert.InRange(status.RetryInSeconds, 1, 10);
+    }
 }
