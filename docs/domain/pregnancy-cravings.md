@@ -11,7 +11,7 @@
   **cook**: vai ao fogão (carne, peixe...) ou se come como está (fruta, pão, doce). **shelf**: parte do estoque do mercado.
 - A compra e a despensa de partida se dividem em lotes por tipo (maior resto; empate roda pelo número do lote).
 - O fogão gasta só tipos que vão ao fogão; a refeição pronta herda o tipo que foi para a panela (`PendingKind`).
-- A fome não muda por tipo (cada unidade sacia igual): nutrição e validade por tipo ficaram na #505.
+- #505 (AD-365): a validade, a saciedade, a diversão, a dieta e o gosto por tipo: [food-nutrition](food-nutrition.md).
 
 ## Desejo do dia
 - `cravings {weeks, chance, kinds, buy, fun, weight, eatBelow, aversions}`. Por dia, sorteio do RNG do mundo

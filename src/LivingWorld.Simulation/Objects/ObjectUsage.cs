@@ -350,6 +350,7 @@ public static class ObjectUsage
         long max = use.DurationMin * MinuteMs;
         if (use.UntilFull is not { } need || HomeLife.Value(world, npc, need, now) is not { } value) return max;
         double rate = use.Effects.Where(e => e.Need == need).Sum(e => e.PerHour);
+        if (need == "hunger") rate *= FoodNutrition.HungerFactor(world, npc, use); // #505: o prato que enche menos (o doce) leva mais tempo para encher, até o teto do catálogo
         if (rate <= 0) return max;
         return Math.Clamp((long)Math.Ceiling((100.0 - value) / rate * WorldMillis.PerHour), MinuteMs, max);
     }
@@ -369,6 +370,7 @@ public static class ObjectUsage
         if (now >= task.UntilMs)
         {
             if (FurnitureWear.EffectOf(world, task.Building, task.Piece, target.Use.Id).Moment is { } cold) MoodMechanic.OnWear(world, npc, cold, now); // #424: o banho frio do chuveiro queimado
+            if (target.Use.Consumes is { Count: > 0 }) FoodNutrition.Finished(world, npc); // #505: a saciedade do prato acabou com ele
             Produce(world, npc, FoodSpoilage.Portioned(world, npc, target.Use)); // #258: o preparo terminou de verdade: o que o fogão fez chega à despensa; #358: as porções de quantos comem
             HomePlan.OnUseDone(world, npc, target.Use.Id); // #279 (15c): a louça é da pia da casa (marca em dado), não um humor de cada um
             Wardrobe.OnUseDone(world, ctx, npc, target.Use.Id, now); // #316: trocar de roupa veste, lavar leva o cesto ao varal, o banho pede roupa limpa
@@ -409,7 +411,9 @@ public static class ObjectUsage
         double rate = MoodMechanic.UseRate(world, npc, toMs) * wear; // #262: o humor muda o rendimento (só do que sobe)
         foreach (var effect in use.Effects)
         {
-            HomeLife.Add(world, npc, effect.Need, effect.PerHour * hours * (effect.PerHour > 0 ? rate : 1), toMs);
+            double delta = effect.PerHour * hours * (effect.PerHour > 0 ? rate : 1);
+            if (effect.Need == "hunger" && delta > 0) delta = FoodNutrition.Sating(world, npc, use, delta); // #505: a saciedade do que ela come (o doce enche menos; a carne guarda a reserva)
+            HomeLife.Add(world, npc, effect.Need, delta, toMs);
             if (effect.PerHour > 0 && npc.ExtraNeeds is not null) HomePlan.NoteServed(world, npc, effect.Need, toMs); // #278: o ponto onde a necessidade é de fato servida (a ordem do jogador, o cuidado do motor e o do parceiro passam por aqui)
         }
 
