@@ -50,6 +50,9 @@ public sealed class GroceryTrip
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long KindCarried { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long KindCoins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool KindOnly { get; set; }
+
+    /// <summary>#505: o aperto do dinheiro no balcão (0 a 1, <c>Spoilage.thrift</c>): a cesta da sacola pesou o preço nessa medida (guardada na volta pela mesma cesta).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Tight { get; set; }
 }
 
 /// <summary>#430 (AD-351): a ida de um morador à loja buscar a peça de reposição antes do conserto: quem foi, a peça quebrada (<c>Object</c>), a loja, a chegada e a volta, e se o balcão já
@@ -178,6 +181,20 @@ public sealed class HouseFood
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long PendingCostMilli { get; set; }
 }
 
+/// <summary>#505 (AD-365): a dieta de uma pessoa: a qualidade (a média móvel diária do que comeu, 0 a 1), o que comeu no dia em curso (<c>Day</c> = dia + 1; a soma do valor na dieta e as
+/// unidades), a reserva da saciedade (pontos de fome que voltam aos poucos: a carne segura a fome) e a saciedade do prato em curso (<c>Sate</c>, do uso <c>SateUse</c>: o doce enche menos).</summary>
+public sealed class DietState
+{
+    public long Npc { get; set; }
+    public double Quality { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Day { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double DaySum { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double DayUnits { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Bank { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Sate { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SateUse { get; set; }
+}
+
 /// <summary>#322: a comida que estraga no mundo, por casa (ordenadas por id). Nulo no mundo sem o bloco <c>Spoilage</c>: fora do snapshot e do hash.</summary>
 public sealed class FoodLedger
 {
@@ -189,6 +206,36 @@ public sealed class FoodLedger
 
     /// <summary>#360: os pedidos de ajuda ao corpo de um jogador esperando a resposta. Nulo sem nenhum: fora do snapshot e do hash.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<FoodLoanRequest>? Requests { get; set; }
+
+    /// <summary>#505 (AD-365): a dieta de quem já comeu com o dado da nutrição (ordenadas por pessoa). Nulo sem ele: fora do snapshot e do hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<DietState>? Diets { get; set; }
+
+    /// <summary>#505: a dieta da pessoa, ou nula.</summary>
+    public DietState? DietOf(long npc)
+    {
+        if (Diets is not { } diets) return null;
+        int lo = 0, hi = diets.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            long id = diets[mid].Npc;
+            if (id == npc) return diets[mid];
+            if (id < npc) lo = mid + 1;
+            else hi = mid - 1;
+        }
+
+        return null;
+    }
+
+    internal DietState AddDiet(long npc, double quality)
+    {
+        var diet = new DietState { Npc = npc, Quality = quality };
+        Diets ??= [];
+        int at = Diets.FindIndex(d => d.Npc > npc);
+        if (at < 0) Diets.Add(diet);
+        else Diets.Insert(at, diet);
+        return diet;
+    }
 
     /// <summary>#298: quantas casas têm alguém no mercado agora (a leitura rápida de quem está fora do mapa).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Out { get; set; }

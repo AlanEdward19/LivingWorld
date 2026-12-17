@@ -69,7 +69,9 @@ public class FoodSpoilage322Tests
     [Fact]
     public void Fourteen_normal_days_with_the_fridge_on_the_third_seed_have_almost_no_food_poisoning()
     {
-        var normal = Measure(280, 14, cut: false);
+        // #505 (AD-365): sem a validade por tipo: com ela o peixe e o frango passam em 2 a 3 dias na geladeira e parte vai ao lixo (5 unidades em 14 dias nesta semente), o que
+        // FoodKinds505Tests mede; aqui, a geladeira ligada contra a desligada com o fresco de 7 dias
+        var normal = Measure(280, 14, cut: false, root => SandboxFixtures.WithoutKindLife505(root));
 
         Assert.True(normal.Sick <= 1, $"{normal.Sick} intoxicações em 14 dias com a geladeira ligada");
         Assert.Equal(0, normal.Wasted);

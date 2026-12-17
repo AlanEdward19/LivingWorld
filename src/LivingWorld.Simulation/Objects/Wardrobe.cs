@@ -491,7 +491,7 @@ public static class Wardrobe
         if (!due && (Needed(world, npc, nowMs) == 0 || Exhausted(world, npc, nowMs))) return; // #389: ou a peça de que alguém da casa precisa, secando a tempo (exausto, deita: lava de manhã)
         if (!due && CriticalNeeds.RulesOf(world) is { SleepFirst: not null } && Rhythm.WakeTargetMs(world, npc, nowMs) is var wake && wake > nowMs && Needed(world, npc, nowMs, wake) >= Needed(world, npc, nowMs))
             return; // #396: a hora da cama não é de lavar o que, lavado ao acordar, ainda seca a tempo: deita, e a lavagem fica para a manhã (a peça do turno de cedo, o frio da manhã, essa não espera)
-        if (HomeLife.HomeOf(world, npc) is not { } home || world.ObjectCatalog is not { } catalog) return;
+        if (HomeLife.HomeOf(world, npc) is not { } home || world.ObjectCatalog is not { } catalog || HomePlan.MealAtHand(world, npc, nowMs)) return; // #505: a regra da #316 também aqui: com a refeição da casa para começar, a lavagem espera
         if (HomePlan.LaundryPiece(world, npc, home, catalog, HomeFurniture.Of(home, catalog)) is not { } wash || !ObjectUsage.Resolve(world, home.Id.Value, wash.Piece, wash.Use).IsSuccess) return;
         npc.SetUseQueue([new QueuedUse(home.Id.Value, wash.Piece, wash.Use), .. npc.UseQueue ?? []]); // lava o agasalho antes da cama: seca enquanto dorme
     }

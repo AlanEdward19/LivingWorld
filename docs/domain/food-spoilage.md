@@ -68,6 +68,7 @@ O custo é o preço do mercado mais barato no momento do lote.
 
 ## Pendências
 - #420 (AD-361): a comida fresca tem tipos por dado (lotes por tipo, o fogão só gasta o que vai ao fogão, a recusa do que enjoa): [pregnancy-cravings](pregnancy-cravings.md).
+- #505 (AD-365): a validade por tipo (`kinds[].life`: o peixe estraga antes da carne), a saciedade e a dieta: [food-nutrition](food-nutrition.md).
 - Fora do mapa num recado (posto, loja, mercado) o vômito não muda o caminho: só gasta o corpo e alivia.
 - Fechadas pela #298 ([groceries](groceries.md)): o freezer está à venda, geladeira e freezer gastam luz e quebram; a casa compra (`bought` > 0).
 - #299 (AD-330): com o conserto mais caro que uma nova (`broken` nos desejos, [day-plan](day-plan.md)), a casa com dinheiro acima da reserva compra outra; a quebrada vai para o lixo (a loja não a recompra) e o conserto não vem mais (`FoodSpoilage.Retired`, também quando o jogador a descarta).
