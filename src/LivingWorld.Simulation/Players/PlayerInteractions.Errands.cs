@@ -15,6 +15,7 @@ public static partial class PlayerInteractions
     public const string MarketVerb = "market";
     public const string DoctorVerb = "doctor";
     public const string HelpVerb = "help";
+    public const string CravingVerb = "craving";
 
     private static void ErrandOffers(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household? household, List<InteractionOffer> offers)
     {
@@ -35,6 +36,8 @@ public static partial class PlayerInteractions
             };
             uses.Add(new OfferUse(MarketVerb, label, 0, null, false, list));
             if (Objects.Groceries.Shelf(world) is { } stock) shelf = [stock]; // #298 (cliente): o que o mercado tem e a que preço, para a lista do jogador
+            if (Objects.Groceries.CravingOffer(world, npc, nowMs) is { } want) // #420: o desejo da gestante sem nada dele em casa: a mesma ida do NPC, oferecida ao jogador
+                uses.Add(new OfferUse(CravingVerb, want.Her.Id == npc.Id ? $"Comprar {want.Kind.Name} (desejo)" : $"Comprar {want.Kind.Name} para {want.Her.GivenName} (desejo)", 0, null, false));
         }
 
         if (Objects.Illness.DoctorOf(world) is { } doctor) uses.Add(new OfferUse(DoctorVerb, $"Ir ao {doctor.Name} (consulta: {doctor.Fee})", 0, null, false));
@@ -56,9 +59,15 @@ public static partial class PlayerInteractions
             return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, 0, 0, waiting ? "waiting" : "lent", waiting ? "Pediu ajuda; espera a resposta" : "Conseguiu ajuda"));
         }
 
-        string? refused = verb == MarketVerb ? Objects.Groceries.PlayerGo(world, ctx, npc, quantity ?? 0, nowMs) : Objects.Illness.PlayerDoctor(world, ctx, npc, nowMs);
-        if (refused is not null) return Fail($"{PlayerCommands.Conflict} {(verb == MarketVerb ? "mercado" : "posto")}: {refused}");
-        return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, quantity ?? 0, 0, "going", verb == MarketVerb ? "Saiu para o mercado" : "Saiu para o posto de saúde"));
+        bool market = verb is MarketVerb or CravingVerb;
+        string? refused = verb switch
+        {
+            MarketVerb => Objects.Groceries.PlayerGo(world, ctx, npc, quantity ?? 0, nowMs),
+            CravingVerb => Objects.Groceries.PlayerCraving(world, ctx, npc, nowMs), // #420
+            _ => Objects.Illness.PlayerDoctor(world, ctx, npc, nowMs),
+        };
+        if (refused is not null) return Fail($"{PlayerCommands.Conflict} {(market ? "mercado" : "posto")}: {refused}");
+        return Result<InteractionResult>.Ok(new InteractionResult(ErrandsKind, id, verb, quantity ?? 0, 0, "going", market ? "Saiu para o mercado" : "Saiu para o posto de saúde"));
     }
 
     public const string LoanKind = "loan";

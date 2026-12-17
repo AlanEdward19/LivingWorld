@@ -55,9 +55,12 @@ public static class HomeTending
         if (npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
         if (HomeLife.HomeOf(world, npc) is not { } home || npc.CurrentLocation != household.Location) return false;
         if (candidate == ActionType.Sleep && npc.CurrentAction == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return false; // playtest 7: quem já dorme não levanta para apagar a luz (a noite inteira)
+        if (candidate != ActionType.Sleep && !leaving && npc.BodyTask is null && (Cravings.TryIndulge(world, ctx, npc, world.CurrentDate.TotalMilliseconds) // #420: o desejo em casa
+            || Groceries.CravingRun(world, ctx, npc, world.CurrentDate.TotalMilliseconds))) return true; // #420: o parceiro sai pelo desejo dela
         bool lights = IsDark(world) && candidate != ActionType.Sleep && !leaving; // #274: apagar é do motor (RoomLighting: de dia, sem ninguém acordado no cômodo); aqui só se acende, vendo-se o gesto
         bool cooks = candidate == ActionType.Eat;
-        var forHer = !cooks && candidate != ActionType.Sleep && !leaving ? PregnancyBody.CooksFor(world, npc, world.CurrentDate.TotalMilliseconds) : null; // #323: o parceiro cozinha para a gestante com fome
+        bool craving = false;
+        var forHer = !cooks && candidate != ActionType.Sleep && !leaving ? PregnancyBody.CooksFor(world, npc, world.CurrentDate.TotalMilliseconds, out craving) : null; // #323: o parceiro cozinha para a gestante com fome; #420: ou o desejo dela
         cooks |= forHer is not null;
         if (!lights && !cooks) return false;
         ObjectUsage.SettleDue(world, ctx, npc);
@@ -75,10 +78,10 @@ public static class HomeTending
             if (lights && wantOn && !lit && LightUse(descriptor, true) is { } turnOn && (here is null || HomeFurniture.RoomOf(home, catalog, spot) == here)
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOn.Id).IsSuccess) return true;
             if (cooks && i == bestCook && descriptor.Uses!.FirstOrDefault(u => u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource)
-                    && FoodSpoilage.UsableStock(world, household, u.Produces[0].Resource, world.CurrentDate.TotalMilliseconds) < 1) is { } cook // #322: a sobra estragada não conta: cozinha de novo
+                    && (craving || FoodSpoilage.UsableStock(world, household, u.Produces[0].Resource, world.CurrentDate.TotalMilliseconds) < 1)) is { } cook // #322: a sobra estragada não conta: cozinha de novo; #420: o desejo dela se cozinha mesmo com outra pronta
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, cook.Id).IsSuccess)
             {
-                if (forHer is not null) PregnancyBody.Cooked(world, npc, forHer, world.CurrentDate.TotalMilliseconds);
+                if (forHer is not null) PregnancyBody.Cooked(world, npc, forHer, world.CurrentDate.TotalMilliseconds, craving);
                 return true;
             }
         }

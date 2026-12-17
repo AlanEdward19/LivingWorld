@@ -159,6 +159,17 @@ func test_ordering_the_market_sends_the_list_and_the_refusal_shows_the_engine_re
 	_free(made)
 
 
+## #420: o desejo da gestante vira uma ida do "Sair ▸" com o texto do motor; vai direto (sem a lista) e a recusa fala do mercado.
+func test_the_craving_errand_goes_straight_to_the_market_and_its_refusal_names_the_market() -> void:
+	var leave: Dictionary = PlayerHud.menu_entries([ERRANDS]).back()
+	var craving := leave.merged({"uses": leave.uses + [{"id": "craving", "name": "Comprar sorvete para Marina (desejo)"}]}, true)
+	var errands := PlayerHud.errand_entries(craving)
+	var line: Dictionary = errands.filter(func(e): return e.verb == "craving")[0]
+	eq(line.text, "Comprar sorvete para Marina (desejo)", "o texto do motor, sem a seta da lista")
+	eq(line.kind, "errands", "a ida vai ao motor como as outras")
+	eq(PlayerHud.errand_refusal("craving", "conflict: mercado: o mercado está fechado na chegada"), "Não deu para ir ao mercado: o mercado está fechado na chegada.", "o desejo é ida ao mercado")
+
+
 func test_away_on_an_errand_hides_the_figure_shows_where_and_when_and_skips_to_the_return() -> void:
 	var hud := PlayerHud.new()
 	hud.npc_id = 7

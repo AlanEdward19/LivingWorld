@@ -120,8 +120,19 @@ public class Groceries298Tests
         long Wasted(Measure m) => m.World.Food!.Houses.Sum(h => h.Wasted);
         long Sick(Measure m) => m.World.Food!.Houses.Sum(h => h.Sick);
         ulong[] seeds = [275, 11, 280];
-        var withRuns = seeds.Select(seed => Run(seed, 14)).ToList();
-        var withoutRuns = seeds.Select(seed => Run(seed, 14, NoFreezer)).ToList();
+        // #420: o teste mede o freezer, então os dois braços vêm sem os tipos de comida (o desejo e a aversão da gestante dependem deles): com os tipos, a única
+        // intoxicação de 3 casas × 14 dias muda de braço pela trajetória (280: 1 com freezer, 0 sem; sem os tipos, 0 e 1). Os tipos medidos à parte: 60 dias × 8 sementes,
+        // intoxicações 3 → 3 e lixo 65 → 63 (Cravings420Tests.Measure_sixty_days_eight_seeds, AD-361).
+        static Action<JsonObject> Plain(Action<JsonObject>? edit) => root =>
+        {
+            root["Spoilage"] = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Spoilage"]!.DeepClone();
+            edit?.Invoke(root);
+            Cravings420Tests.Before420(root);
+            foreach (var store in root["Spoilage"]!["storage"]!.AsArray().ToList())
+                if (edit is not null && (string)store!["kind"]! == "freezer") root["Spoilage"]!["storage"]!.AsArray().Remove(store);
+        };
+        var withRuns = seeds.Select(seed => Run(seed, 14, Plain(null))).ToList();
+        var withoutRuns = seeds.Select(seed => Run(seed, 14, Plain(NoFreezer))).ToList();
         Assert.True(withRuns.All(m => m.World.Food!.Houses.All(h => h.Freezer)));
         Assert.True(withoutRuns.All(m => m.World.Food!.Houses.All(h => !h.Freezer)));
         var with = withRuns.Sum(Wasted);

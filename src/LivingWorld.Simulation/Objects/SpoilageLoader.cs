@@ -42,7 +42,29 @@ public static class SpoilageLoader
             if (it["serves"] is { } sv && (!Number(sv, out serves) || serves == res || objects.All(x => x.ResourceId != (int)serves))) return Fail($"{at}.serves: outro recurso com descritor em Objects, que este alimento substitui no prato");
             double perEater = 0; // #358: o fogão cozinha para quantos comem
             if (it["perEater"] is { } pe && (!Number(pe, out perEater) || perEater is <= 0 or > 10)) return Fail($"{at}.perEater: porções por morador, acima de 0 até 10, que o uso que produz este alimento faz (até o que rende)");
-            items.Add(new SpoilItem((int)res, name, share, life, (int)seed, ready, (int)serves, perEater));
+            List<FoodKind>? kinds = null; // #420: os tipos de comida do alimento (a compra comum, o preço, o fogão, a prateleira)
+            if (it["kinds"] is { } kn)
+            {
+                if (kn is not JsonArray ka || ka.Count == 0) return Fail($"{at}.kinds: lista de {{id, name, share, price, cook, shelf}}");
+                kinds = [];
+                for (int k = 0; k < ka.Count; k++)
+                {
+                    string kat = $"{at}.kinds[{k}]";
+                    if (ka[k] is not JsonObject ko || !Text(ko["id"], out var kid) || kid.Length is 0 or > 24 || kinds.Any(x => x.Id == kid)) return Fail($"{kat}.id: texto de 1 a 24, sem repetir");
+                    if (!Text(ko["name"], out var kname) || kname.Length is 0 or > 32) return Fail($"{kat}.name: texto de 1 a 32");
+                    if (!Number(ko["share"], out var kshare) || kshare is < 0 or > 1) return Fail($"{kat}.share: parte da compra comum de 0 (só a compra avulsa) a 1");
+                    if (!Number(ko["price"], out var kprice) || kprice is < 0.1 or > 10) return Fail($"{kat}.price: fator do preço do mercado de 0,1 a 10");
+                    if (ko["cook"] is not JsonValue kc || !kc.TryGetValue(out bool kcook)) return Fail($"{kat}.cook: verdadeiro (vai ao fogão) ou falso (come-se como está)");
+                    if (!Number(ko["shelf"], out var kshelf) || kshelf is < 0 or > 1) return Fail($"{kat}.shelf: fração do estoque do balcão de 0 a 1");
+                    kinds.Add(new FoodKind(kid, kname, kshare, kprice, kcook, kshelf));
+                }
+
+                if (kinds.Sum(x => x.Share) <= 0) return Fail($"{at}.kinds: ao menos um tipo com share > 0 (a compra comum da casa)");
+                if (share is <= 0 or >= 1) return Fail($"{at}.kinds: só no alimento que a compra traz em parte fresco (share entre 0 e 1)");
+                if (items.Any(x => x.Kinds is not null)) return Fail($"{at}.kinds: só um alimento com tipos");
+            }
+
+            items.Add(new SpoilItem((int)res, name, share, life, (int)seed, ready, (int)serves, perEater, kinds));
         }
 
         var storage = new List<SpoilStorage>();

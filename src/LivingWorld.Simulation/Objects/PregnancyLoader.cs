@@ -9,14 +9,15 @@ namespace LivingWorld.Simulation.Objects;
 public static class PregnancyLoader
 {
     private const string Root = "Pregnancy";
-    private static readonly string[] TextKeys = ["leave", "prenatal", "cooked", "chores"];
+    private static readonly string[] TextKeys = ["leave", "prenatal", "cooked", "chores", "craving", "craved", "cravingGo", "cravingSelf", "cravingNone", "cookedCraving"];
     private static readonly string[] Targets = ["hunger", "sleep", "walk", "rest"];
 
     /// <param name="symptoms">Os sintomas do bloco <c>Symptoms</c> (o mal da gravidez é sentido por eles).</param>
     /// <param name="catalogNeed">Uma necessidade do catálogo é um alvo válido (a bexiga: o fator vale onde ela enche com a água do corpo, <c>HomeLife.Kidney</c>).</param>
     /// <param name="knownUse">O uso do cheiro existe em algum objeto.</param>
     /// <param name="hasDoctor">O bloco <c>Illness</c> tem o posto de saúde (o pré-natal é lá; sem posto no dado, o pré-natal é validado e fica de fora, o resto da gravidez vale).</param>
-    public static Result<PregnancyRules?> Parse(JsonNode? node, SymptomRules? symptoms, Func<string, bool> catalogNeed, Func<string, bool> knownUse, bool hasDoctor)
+    /// <param name="knownKind">#420: o tipo de comida existe em <c>Spoilage.items[].kinds</c> (o desejo e a aversão são deles); nulo: o bloco <c>cravings</c> é recusado.</param>
+    public static Result<PregnancyRules?> Parse(JsonNode? node, SymptomRules? symptoms, Func<string, bool> catalogNeed, Func<string, bool> knownUse, bool hasDoctor, Func<string, bool>? knownKind = null)
     {
         if (node is null) return Result<PregnancyRules?>.Ok(null);
         if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{effects, factors, leave?, prenatal?, partner?, texts?}}");
@@ -119,7 +120,43 @@ public static class PregnancyLoader
                 else texts[key] = text;
         }
 
-        return Result<PregnancyRules?>.Ok(new PregnancyRules(effects, factors, leave, prenatal, partner, offset, pose, texts));
+        PregnancyCravings? cravings = null;
+        if (o["cravings"] is { } cn)
+        {
+            string at = $"{Root}.cravings";
+            if (knownKind is null) return Fail($"{at}: precisa dos tipos de comida (Spoilage.items[].kinds)");
+            if (cn is not JsonObject co || Weeks(co["weeks"]) is not { } cw) return Fail($"{at}.weeks: [começa, pico, fica até, acaba] em semanas crescentes de 0 a 45");
+            if (!Number(co["chance"], out var chance) || chance is < 0 or > 1) return Fail($"{at}.chance: chance de 0 a 1 de um desejo no dia, no pico");
+            if (KindWeights(co["kinds"], knownKind) is not { } ck) return Fail($"{at}.kinds: {{tipo de Spoilage.items[].kinds: peso > 0}}");
+            if (!Number(co["buy"], out var buy) || buy != Math.Floor(buy) || buy is < 0 or > 20) return Fail($"{at}.buy: unidades de 0 a 20 que o parceiro compra");
+            double fun = 0, weight = 1;
+            if (co["fun"] is { } fn2 && (!Number(fn2, out fun) || fun is < 0 or > 100)) return Fail($"{at}.fun: diversão de 0 a 100 do desejo atendido");
+            if (co["weight"] is { } wn && (!Number(wn, out weight) || weight is < 1 or > 10)) return Fail($"{at}.weight: peso de 1 a 10 do uso que serve o desejado");
+            double eatBelow = 0;
+            if (co["eatBelow"] is { } eb && (!Number(eb, out eatBelow) || eatBelow is < 0 or > 100)) return Fail($"{at}.eatBelow: fome de 0 a 100 abaixo da qual ela come o desejado que está em casa");
+            PregnancyAversions? aversions = null;
+            if (co["aversions"] is { } an)
+            {
+                if (an is not JsonObject ao || Weeks(ao["weeks"]) is not { } aw) return Fail($"{at}.aversions.weeks: [começa, pico, fica até, acaba] em semanas crescentes de 0 a 45");
+                if (KindWeights(ao["kinds"], knownKind) is not { } ak) return Fail($"{at}.aversions.kinds: {{tipo de Spoilage.items[].kinds: peso > 0}}");
+                if (!Number(ao["count"], out var count) || count != Math.Floor(count) || count < 1 || count > ak.Count) return Fail($"{at}.aversions.count: de 1 ao número de tipos");
+                aversions = new PregnancyAversions(aw, (int)count, ak);
+            }
+
+            cravings = new PregnancyCravings(cw, chance, ck, (int)buy, fun, weight, aversions, eatBelow);
+        }
+
+        return Result<PregnancyRules?>.Ok(new PregnancyRules(effects, factors, leave, prenatal, partner, offset, pose, texts, cravings));
+    }
+
+    private static SortedDictionary<string, double>? KindWeights(JsonNode? node, Func<string, bool> knownKind)
+    {
+        if (node is not JsonObject o || o.Count == 0) return null;
+        var weights = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (id, v) in o)
+            if (!knownKind(id) || !Number(v, out var w) || w is <= 0 or > 100) return null;
+            else weights[id] = w;
+        return weights;
     }
 
     private static PregnancyWeeks? Weeks(JsonNode? node)
