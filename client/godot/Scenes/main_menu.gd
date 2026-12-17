@@ -83,6 +83,7 @@ func _ready() -> void:
 	offline = OfflineScreen.new()
 	add_child(offline)
 	offline.retry_pressed.connect(refresh_server)
+	offline.auto_retry.connect(refresh_server.bind(true))
 	offline.start_pressed.connect(start_local_server)
 	offline.quit_pressed.connect(func(): quit_requested.emit())
 	wizard = Wizard.new()
@@ -157,8 +158,30 @@ func _wizard_api() -> void:
 
 
 ## Chamado depois de `api` ser definido: consulta o servidor; sem ele, procura o do lançador ou liga um.
-func refresh_server() -> void:
+## #530: com a máquina ocupada a API demora (ou o fio principal fica preso e o relógio da sonda expira antes de conectar).
+## Só declara o mundo desligado depois de esperar o 1º quadro e de tentar de novo com espera crescente (`probe_delays`);
+## `quiet` é a tentativa automática da tela offline: uma só sonda, sem piscar a tela.
+var probe_delays: Array = [1.0, 2.0, 4.0]
+var _probing := false
+
+
+func refresh_server(quiet := false) -> void:
+	if _probing:
+		return
+	_probing = true
+	if not quiet and is_inside_tree():
+		await get_tree().process_frame
 	var status: Dictionary = await api.clock_status()
+	if not status.ok and not quiet:
+		title.set_status("Procurando o mundo…", false)
+		if current == offline:
+			offline.show_searching()
+		for delay in probe_delays:
+			await get_tree().create_timer(float(delay)).timeout
+			status = await api.clock_status()
+			if status.ok:
+				break
+	_probing = false
 	server_online = status.ok
 	if server_online:
 		title.set_status("Mundo ligado", true)
@@ -173,7 +196,8 @@ func refresh_server() -> void:
 	title.set_status("O mundo está desligado", false)
 	var can_start: bool = local_server != null and LocalServer.can_start()
 	offline.set_can_start(can_start)
-	_switch(offline)
+	if current != offline:
+		_switch(offline)
 	if can_start and not local_server.running():
 		await start_local_server()
 
