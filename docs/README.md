@@ -17,7 +17,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Necessidades e objetos da casa como dado: catálogo embutido, usos que andam até a peça, fila, parceiro que se cuida (#255) | [needs-and-objects.md](domain/needs-and-objects.md) |
 | Interações sociais como catálogo em dados: aceitação por termos, efeitos, par que lembra, iniciativa dos NPCs, relação visível (#259) | [social-interactions.md](domain/social-interactions.md) |
 | Humor: momentos com causa e duração, emoção dominante, aspirações e desejos como catálogo; efeitos na aceitação, nos usos e na iniciativa (#262) | [moods-and-aspirations.md](domain/moods-and-aspirations.md) |
-| Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264) | [buy-and-build.md](domain/buy-and-build.md) |
+| Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264); erguer a peça pesada com ajudante (#503) | [buy-and-build.md](domain/buy-and-build.md), [lift-helper.md](domain/lift-helper.md) |
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
 | O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376) | [clothes-layers.md](domain/clothes-layers.md) |
