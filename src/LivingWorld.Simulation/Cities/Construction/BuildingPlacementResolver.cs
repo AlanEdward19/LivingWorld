@@ -39,10 +39,11 @@ public static class BuildingPlacementResolver
     /// <summary>AD-173: a posição, a orientação e o quintal (croft) do lote. <paramref name="chooseOrientation"/>: quem
     /// constrói e grava a posição vira a porta para a rua (sem ele, a orientação da identidade, a de um prédio derivado). <paramref name="profile"/> é quem constrói (sem ele, o
     /// lote que o motor escolhe pelo tipo do prédio); os degraus vão de <paramref name="firstLevel"/> a
-    /// <paramref name="lastLevel"/> (ver <see cref="PlacementPolicy.LevelCount"/>). Prédio autorado devolve o que tem.</summary>
+    /// <paramref name="lastLevel"/> (ver <see cref="PlacementPolicy.LevelCount"/>). Prédio autorado devolve o que tem. <paramref name="seedingPopulation"/>
+    /// (#251): a população que está nascendo, para o alcance dos lotes na semeadura (0 = a da cidade agora).</summary>
     internal static (CellCoord Position, int Orientation, bool IsDerived, int Croft)? ResolveLot(
         Building building, City city, WorldState world, CityBounds bounds, LotProfile? profile = null,
-        int firstLevel = 0, int lastLevel = PlacementPolicy.LevelCount - 1, bool chooseOrientation = false)
+        int firstLevel = 0, int lastLevel = PlacementPolicy.LevelCount - 1, bool chooseOrientation = false, long seedingPopulation = 0)
     {
         if (building.Position is { } position)
             return (position, building.Orientation ?? 0, false, building.CroftCells ?? 0);
@@ -52,7 +53,8 @@ public static class BuildingPlacementResolver
         // degraus antigos sem rua. Desce só quando o degrau anterior não achou terra em nenhum lugar do mapa.
         var lot = CityOccupancy.FindPlacement(
             world, city, bounds, building.Id, building.BuildingTypeId, orientation,
-            profile ?? CityOccupancy.DerivedProfile(world, building.BuildingTypeId), firstLevel, lastLevel, chooseOrientation, building.Shape);
+            profile ?? CityOccupancy.DerivedProfile(world, building.BuildingTypeId), firstLevel, lastLevel, chooseOrientation, building.Shape,
+            seedingPopulation);
         return lot is { } found ? (found.Origin, found.Orientation, true, found.Croft) : null;
     }
 
