@@ -91,8 +91,9 @@ public class Round17PlacesTests
         {
             clock.Tick(world, 300_000);
             long now = world.CurrentDate.TotalMilliseconds;
-            foreach (var who in new[] { marcos, helena })
-                if (CareerWork.IsAway(world, who) && !LivingWorld.Simulation.Objects.Groceries.IsAway(world, who) && !LivingWorld.Simulation.Objects.PastimeOuting.IsAway(world, who)) (awayByDay.TryGetValue((who.Name, now / day), out var l) ? l : awayByDay[(who.Name, now / day)] = []).Add((int)(now % day / WorldMillis.PerHour));
+            foreach (var who in new[] { marcos, helena }) // #503/#508: só o turno (a loja de roupa às 20 h, o médico e a peça do conserto também não contam)
+                if (CareerWork.IsAway(world, who) && !LivingWorld.Simulation.Objects.Groceries.IsAway(world, who) && !LivingWorld.Simulation.Objects.PastimeOuting.IsAway(world, who)
+                    && CareerWork.ErrandOf(world, who) is null && !LivingWorld.Simulation.Objects.HomeRepair.IsAway(world, who)) (awayByDay.TryGetValue((who.Name, now / day), out var l) ? l : awayByDay[(who.Name, now / day)] = []).Add((int)(now % day / WorldMillis.PerHour));
         }
 
         var nightHours = awayByDay.Where(kv => kv.Key.Item1 == "Marcos").SelectMany(kv => kv.Value).ToList();

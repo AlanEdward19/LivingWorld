@@ -76,8 +76,9 @@ public sealed record HomeHaulChoice(int WalkMaxMin = 20, double IdleCoinsPerHour
 /// <summary>Peso (kg) e volume (litros) de um móvel.</summary>
 public sealed record HomeHeft(double Kg, double Liters);
 
-/// <summary>O que cabe nas mãos de um corpo (<c>MaxKg</c>, <c>MaxLiters</c>; com ajuda de outra pessoa, <c>HelperFactor</c> vezes) e quanto atrasa o passo com a carga cheia (<c>SlowPercent</c>, proporcional ao peso).</summary>
-public sealed record HomeHands(double MaxKg, double MaxLiters, int SlowPercent, double HelperFactor = 2.0);
+/// <summary>O que cabe nas mãos de um corpo (<c>MaxKg</c>, <c>MaxLiters</c>; com ajuda de outra pessoa, <c>HelperFactor</c> vezes) e quanto atrasa o passo com a carga cheia (<c>SlowPercent</c>, proporcional ao peso).
+/// #503: <c>LiftKg</c>, o que uma pessoa ergue sozinha para pôr e tirar do porta-malas (<c>load</c>/<c>unload</c>); acima disso, só com um ajudante (duas pessoas erguem <c>HelperFactor</c> vezes); 0 = sem limite (o mundo de antes).</summary>
+public sealed record HomeHands(double MaxKg, double MaxLiters, int SlowPercent, double HelperFactor = 2.0, double LiftKg = 0);
 
 /// <summary>Veículo em dado: o porta-malas (<c>TrunkKg</c>, <c>TrunkLiters</c>), a velocidade (m/s) e a cor com que o cliente o desenha. #276: <c>SizeM</c> [comprimento, largura, altura] em metros e
 /// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) são só do desenho; o cliente cabe o modelo nessa pegada e o motor não a lê.</summary>

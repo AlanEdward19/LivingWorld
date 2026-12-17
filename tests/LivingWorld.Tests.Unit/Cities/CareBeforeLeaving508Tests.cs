@@ -1,0 +1,55 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Objects;
+using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#508 (AD-363): quem está em casa não sai se uma necessidade que a casa atende ou a hora do hábito o chamaria de volta antes de a saída valer a pena (<c>Social.rules.outing.worthMin</c>):
+/// passa no vaso, toma o café e então sai. Antes o Seu Tomás ia ao largo com a bexiga a 42 e voltava dez minutos depois para o vaso, e de novo para o desjejum (semente 99, dia 38). Controle: o dado sem <c>worthMin</c>.</summary>
+public class CareBeforeLeaving508Tests
+{
+    private static string Catalog(string name) => File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", $"{name}.json"));
+
+    /// <summary>O controle: o catálogo social sem <c>worthMin</c> (a saída de antes).</summary>
+    internal static void WithoutWorth(JsonObject root)
+    {
+        bool own = root["Social"] is null;
+        var social = root["Social"] ?? JsonNode.Parse(Catalog("social"))!["Social"]!.DeepClone();
+        social["rules"]!["outing"]!.AsObject().Remove("worthMin");
+        if (own) root["Social"] = social;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void At_home_with_the_bladder_about_to_call_him_back_he_does_not_go_out(bool data)
+    {
+        var run = Couple(body: false, 7, 99, data ? null : WithoutWorth);
+        var world = run.World;
+        var tomas = world.Npcs.Single(n => n.Name == "Seu Tomás");
+        var home = world.FindHousehold(tomas.Household!.Value)!.Location;
+        for (int i = 0; i < 2000 && !(tomas.CurrentLocation == home && CriticalNeeds.AtHomeNow(world, tomas)); i++) run.Host.Cycle(run.Service);
+        Assert.Equal(home, tomas.CurrentLocation);
+        long now = world.CurrentDate.TotalMilliseconds;
+        var bladder = HomeLife.Catalog(world)!.Needs.Single(d => d.Id == "bladder");
+        var rate = tomas.ExtraNeeds!["bladder"].DecayRatePerHour;
+        Assert.True(rate > 2, $"a bexiga desce {rate}/h");
+
+        tomas.SetExtraNeed("bladder", new LazyNeed(bladder.UrgentBelow + 2, now, rate)); // a 2 pontos da linha que chama para casa: cruza dentro da saída
+        Assert.Equal(data, SocialOuting.CalledBackSoon(world, tomas, now));
+
+        tomas.SetExtraNeed("bladder", new LazyNeed(bladder.UrgentBelow + 2 + rate * 2, now, rate)); // folga de duas horas: a saída vale a pena (a bexiga não o chama de volta)
+        Assert.False(HomeLife.UrgentHomeServes(world, tomas, now + (SocialOuting.RulesOf(world)!.WorthMin is > 0 and var w ? w : 60) * 60_000L));
+    }
+
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Without_the_data_the_square_morning_goes_back_and_forth_for_the_toilet_and_breakfast()
+    {
+        int with = SquareOutingTurnedBack493Tests.WorstDay(99, 56);
+        int without = SquareOutingTurnedBack493Tests.WorstDay(99, 56, WithoutWorth);
+        Assert.True(with <= 4, $"com o dado, pior dia: {with} idas e voltas ao largo");
+        Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
+    }
+}

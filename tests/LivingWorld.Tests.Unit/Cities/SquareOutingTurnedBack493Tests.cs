@@ -10,9 +10,9 @@ namespace LivingWorld.Tests.Unit.Cities;
 public class SquareOutingTurnedBack493Tests
 {
     /// <summary>O pior dia (chegadas e saídas do largo) do Seu Tomás em <paramref name="days"/> dias do sandbox.</summary>
-    internal static int WorstDay(ulong seed, int days)
+    internal static int WorstDay(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
         var square = new CellCoord(12, 12);
         var perDay = new Dictionary<long, int>();

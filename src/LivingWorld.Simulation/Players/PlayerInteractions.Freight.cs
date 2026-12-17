@@ -38,7 +38,7 @@ public static partial class PlayerInteractions
         }
 
         foreach (var p in building.Edit?.Parcels ?? [])
-            foreach (var verb in p.Where switch { "shop" => new[] { "fetch", "fetchhelp", "load", "deliver" }, "hands" => ["drop"], "car" => ["unload"], _ => [] })
+            foreach (var verb in p.Where switch { "shop" => new[] { "fetch", "fetchhelp", "load", "loadhelp", "deliver" }, "hands" => ["drop"], "car" => ["unload", "unloadhelp"], _ => [] })
                 Try($"{verb}:{p.Seq}");
         Try("drive:shop");
         Try("drive:home");
