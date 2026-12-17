@@ -171,7 +171,7 @@
     "day": "number",
     "month": "number",
     "previousProfessionId": "number",
-    "sinceTick": "number",
+    "sinceAtMs": "number",
     "summary?": "string",
     "year": "number"
   }

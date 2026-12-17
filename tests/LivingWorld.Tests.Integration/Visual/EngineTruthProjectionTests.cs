@@ -94,15 +94,18 @@ public sealed class EngineTruthProjectionTests
         Assert.DoesNotContain(LivingScopeProjector.Build(world, scope).BuildingStates, b => b.Lit);
     }
 
+    /// <summary>#515: desde a viagem de hora em hora (#353, AD-323) a ida de segundos ocupa 0 h e quase ninguém está na estrada na hora
+    /// cheia (a vila de 40 não tinha nenhum viajante em 72 h e o teste passava a conferir 0). A amostra vem do passo fino (Δ de um
+    /// minuto, o do jogo com jogador, AD-197c), onde a ida de segundos se vê na estrada; a mesma projeção serve os dois passos.</summary>
     [Fact]
     public void Every_traveller_carries_an_intent_target_that_is_where_its_route_ends()
     {
         var (world, clock, scope) = Running(8, 40, 3);
         int checkedTravellers = 0;
         var kinds = new HashSet<string>();
-        for (int hour = 0; hour < 72; hour++)
+        for (int minute = 0; minute < 24 * 60; minute++)
         {
-            clock.Run(world, 1);
+            clock.Tick(world, 60_000);
             var state = LivingScopeProjector.Build(world, scope);
             var markets = MarketIndex.BuildForTick(world);
             foreach (var visual in state.Npcs.Where(n => n.Route is { Count: > 0 }))

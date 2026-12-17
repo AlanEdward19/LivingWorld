@@ -55,3 +55,10 @@ duas coleções são seriais (`CosmeticEquivalence`, `Population baseline`), e s
   classes, ~0,4 s cada depois do JIT (~18 s de teste somados). Um cache com observadores compartilhados pouparia ~3 s
   de parede e exigiria reescrever o observador por tick de cada classe: não feito.
 - Build com mudança no motor: ~15–50 s antes dos testes (o projeto inteiro, inclusive Integration e LongRunning).
+
+## A integração fora do verify de rotina (#515, AD-370)
+`test.sh --project integration` (636 testes, 2026-12-17, 4 núcleos, máquina dividida com outros agentes): 137 s de relógio e
+762 s de CPU; 26 testes passam de 5 s e somam 545 s (cenário de economia 90 s, contrato do `world-subscribe` 79 s, mundo rodando
+63 s). O verify de rotina na mesma máquina: 372 s (lint 113 s, Unit 298 s). Somar a integração ao Unit no mesmo gate estoura os
+~3 min de #330, então ela roda no CI em job próprio (`integration`), em paralelo ao gate (~8 min no CI): um vermelho dela deixa o
+PR vermelho sem alongar a espera. Localmente: `bash scripts/test.sh --project integration` antes do PR que mexe em API, contrato ou cenário.
