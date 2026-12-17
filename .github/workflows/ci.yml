@@ -35,12 +35,56 @@ jobs:
       - run: GODOT_BIN="$HOME/bin/godot" bash scripts/client-test.sh
 
   nightly:
+    # #521 (AD-371): uma suíte do `verify.sh --nightly` por runner, em paralelo. Num runner só (4 núcleos) a noite somava
+    # ~57 min e passou dos 60 min de limite desde 12/12. O limite de cada job é a suíte medida (docs/harness-speed.md) com folga.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: nightly (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: century, timeout: 120 }
+          - { suite: longrunning, timeout: 120 }
+          - { suite: unit, timeout: 120 }
+          - { suite: integration, timeout: 120 }
+          - { suite: lint, timeout: 120 }
+          - { suite: longrunning-performance, timeout: 120 }
+          - { suite: heavy, timeout: 120 }
+          - { suite: report, timeout: 120 }
+    env:
+      LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: bash scripts/verify.sh --nightly
+      - run: bash scripts/verify.sh --nightly --only ${{ matrix.suite }}
+      - name: Guarda o log e o .trx (duração de cada teste)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-${{ matrix.suite }}
+          path: nightly-out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  nightly-alert:
+    # Noite vermelha (falha ou cancelada por tempo) abre/comenta a issue `nightly-red`; verde fecha a aberta (#521).
+    # Fora da main (dispatch numa branch) só lê e imprime o que faria.
+    needs: nightly
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/nightly-alert.sh "${{ needs.nightly.result }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LW_ALERT_DRY_RUN: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
