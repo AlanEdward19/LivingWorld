@@ -240,6 +240,17 @@ func test_the_o_panel_shows_the_pantry_the_trips_and_the_house_notices_of_everyo
 	panel.free()
 
 
+func test_the_o_panel_shows_the_diet_the_engine_reports_and_warns_when_it_is_poor() -> void:
+	var food := {"items": [], "account": {"storage": "fridge"}}
+	check(CareerPanel.pantry_lines({"food": food}).filter(func(l): return String(l).contains("Dieta")).is_empty(), "sem a dieta no motor, nada")
+	food["diet"] = {"quality": 82, "poor": false}
+	check("Dieta: variada (82%)" in CareerPanel.pantry_lines({"food": food}), "a dieta boa")
+	food["diet"] = {"quality": 61, "poor": false}
+	check("Dieta: razoável (61%)" in CareerPanel.pantry_lines({"food": food}), "a dieta razoável")
+	food["diet"] = {"quality": 38, "poor": true}
+	check("⚠ Dieta pobre (38%): menos energia, a saúde cai devagar" in CareerPanel.pantry_lines({"food": food}), "a dieta pobre avisa o que custa ao corpo")
+
+
 func test_a_housemate_notice_warns_once_in_the_order_of_the_engine() -> void:
 	var hud := PlayerHud.new()
 	var said: Array = []

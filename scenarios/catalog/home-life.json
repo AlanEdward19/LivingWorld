@@ -1838,18 +1838,18 @@
   "items": [
    {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5,
     "kinds": [
-     {"id": "carne", "name": "carne", "share": 0.18, "price": 1.5, "cook": true, "shelf": 0.18},
-     {"id": "frango", "name": "frango", "share": 0.2, "price": 1.0, "cook": true, "shelf": 0.2},
-     {"id": "peixe", "name": "peixe", "share": 0.07, "price": 1.6, "cook": true, "shelf": 0.06},
-     {"id": "ovos", "name": "ovos", "share": 0.1, "price": 0.7, "cook": true, "shelf": 0.1},
-     {"id": "legumes", "name": "legumes", "share": 0.22, "price": 0.6, "cook": true, "shelf": 0.2},
-     {"id": "fruta", "name": "fruta", "share": 0.15, "price": 0.8, "cook": false, "shelf": 0.14},
-     {"id": "pao", "name": "pão", "share": 0.08, "price": 0.9, "cook": false, "shelf": 0.07},
-     {"id": "sorvete", "name": "sorvete", "share": 0, "price": 2.5, "cook": false, "shelf": 0.025},
-     {"id": "chocolate", "name": "chocolate", "share": 0, "price": 2.0, "cook": false, "shelf": 0.025}
+     {"id": "carne", "name": "carne", "share": 0.18, "price": 1.5, "cook": true, "shelf": 0.18, "life": 0.6, "sate": 1.25, "diet": 0.85, "taste": 0.4},
+     {"id": "frango", "name": "frango", "share": 0.2, "price": 1.0, "cook": true, "shelf": 0.2, "life": 0.45, "sate": 1.2, "diet": 0.9, "taste": 0.3},
+     {"id": "peixe", "name": "peixe", "share": 0.07, "price": 1.6, "cook": true, "shelf": 0.06, "life": 0.3, "sate": 1.15, "diet": 1.0, "taste": 0.6},
+     {"id": "ovos", "name": "ovos", "share": 0.1, "price": 0.7, "cook": true, "shelf": 0.1, "life": 3, "sate": 1.15, "diet": 0.85, "taste": 0.3},
+     {"id": "legumes", "name": "legumes", "share": 0.22, "price": 0.6, "cook": true, "shelf": 0.2, "life": 1, "sate": 0.9, "diet": 1.0, "taste": 0.5},
+     {"id": "fruta", "name": "fruta", "share": 0.15, "price": 0.8, "cook": false, "shelf": 0.14, "life": 0.8, "sate": 0.75, "diet": 0.95, "fun": 2, "taste": 0.4},
+     {"id": "pao", "name": "pão", "share": 0.08, "price": 0.9, "cook": false, "shelf": 0.07, "life": 1.5, "sate": 0.9, "diet": 0.5, "taste": 0.3},
+     {"id": "sorvete", "name": "sorvete", "share": 0, "price": 2.5, "cook": false, "shelf": 0.025, "life": 1, "sate": 0.4, "diet": 0.1, "fun": 8, "taste": 0.5},
+     {"id": "chocolate", "name": "chocolate", "share": 0, "price": 2.0, "cook": false, "shelf": 0.025, "life": 20, "sate": 0.5, "diet": 0.15, "fun": 6, "taste": 0.5}
     ]},
    {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2, "serves": 1, "perEater": 1},
-   {"resource": 4, "name": "arroz e feijão", "share": 0, "lifeHours": {"room": 4320}, "serves": 1}
+   {"resource": 4, "name": "arroz e feijão", "share": 0, "lifeHours": {"room": 4320}, "serves": 1, "diet": 0.5}
   ],
   "storage": [
    {"object": "fridge", "kind": "fridge", "power": "light:on", "capacity": 30, "meterPerHour": 0.1},
@@ -1862,6 +1862,8 @@
   "desperate": {"hungerBelow": 12, "poorHungerBelow": 35},
   "taintWear": 1.0,
   "eatFirst": 3, "nightServes": true,
+  "diet": {"days": 21, "base": 0.6, "start": 0.75, "poorBelow": 0.5, "health": 12, "tired": 0.6, "bankMax": 40, "release": 0.5},
+  "thrift": {"comfort": 3},
   "texts": {
    "threw": "{who} jogou fora {n} de {item}: estragou.",
    "sick": "{who} comeu {item} estragada sem perceber e vai passar mal.",

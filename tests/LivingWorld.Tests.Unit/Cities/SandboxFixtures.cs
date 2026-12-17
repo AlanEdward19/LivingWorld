@@ -146,6 +146,32 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#505 (AD-365): o mundo de antes da comida por tipo (sem <c>life</c>, <c>sate</c>, <c>fun</c>, <c>diet</c>, <c>taste</c> nem os blocos <c>Spoilage.diet</c>/<c>thrift</c>). A medida que é
+    /// de outra coisa e cujo controle foi achado nesse mundo corre nele; o efeito é medido em <c>FoodKinds505Tests</c>.</summary>
+    public static JsonObject WithoutFoodKinds505(JsonObject root)
+    {
+        FoodKinds505Tests.Before505(root);
+        return root;
+    }
+
+    /// <summary>#505: só sem a validade por tipo (<c>kinds[].life</c>): o fresco dura o tempo do alimento, o resto do dado fica.</summary>
+    public static JsonObject WithoutKindLife505(JsonObject root) => EditSpoilage505(root, kind => kind.Remove("life"), null);
+
+    /// <summary>#505: só sem o aperto da lista (<c>Spoilage.thrift</c>): no balcão a cesta não fica barata com o dinheiro curto, o resto do dado fica.</summary>
+    public static JsonObject WithoutThrift505(JsonObject root) => EditSpoilage505(root, null, spoil => spoil.Remove("thrift"));
+
+    private static JsonObject EditSpoilage505(JsonObject root, Action<JsonObject>? kind, Action<JsonObject>? block)
+    {
+        var spoil = (root["Spoilage"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Spoilage"])!.DeepClone().AsObject();
+        if (kind is not null)
+            foreach (var item in spoil["items"]!.AsArray())
+                if (item!["kinds"] is JsonArray kinds)
+                    foreach (var k in kinds) kind(k!.AsObject());
+        block?.Invoke(spoil);
+        root["Spoilage"] = spoil;
+        return root;
+    }
+
     /// <summary>#382: a cidade do sandbox sem caixa no dia 0 (o mundo de antes: a aposentadoria do dia 1 não cai e a primeira vem no dia 8). A medida que é de outra coisa e cujo controle foi achado
     /// nesse mundo corre nele; o efeito do caixa é medido em <c>CityTreasury382Tests</c>.</summary>
     public static JsonObject WithoutCityTreasury(JsonObject root)

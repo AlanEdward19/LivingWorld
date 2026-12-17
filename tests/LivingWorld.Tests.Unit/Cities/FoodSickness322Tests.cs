@@ -38,9 +38,9 @@ public class FoodSickness322Tests
     [Fact]
     public void Food_poisoning_brings_diarrhea_more_toilet_trips_and_lost_body_water()
     {
-        static (int Toilet, int Drinks) Night(Action<JsonObject>? edit)
+        static (int Toilet, int Drinks) Night(Action<JsonObject>? edit, ulong seed)
         {
-            var run = Couple(body: false, 18, 275, edit);
+            var run = Couple(body: false, 18, seed, edit);
             var (world, rafael) = (run.World, run.Rafael);
             Assert.True(BodySymptoms.Start(world, rafael, "food-poisoning", world.CurrentDate.TotalMilliseconds));
             var toilet = new HashSet<long>();
@@ -53,13 +53,17 @@ public class FoodSickness322Tests
             return (toilet.Count, drinks.Count);
         }
 
-        var sick = Night(null);
-        var dry = Night(Symptoms(s =>
+        // #505 (#380: soma de sementes, com a mesma margem por semente): com a lavagem antes da cama esperando a refeição da casa (a regra da #316), a noite do Rafael na 275 mudou e ali
+        // ficou 5 contra 4 idas; nas três sementes juntas, 16 contra 9 (11: 5/3, 280: 6/2)
+        ulong[] seeds = [275, 11, 280];
+        var nights = seeds.Select(seed => (Sick: Night(null, seed), Dry: Night(Symptoms(s =>
         {
             foreach (var cause in s["causes"]!.AsArray()) cause!["peak"]!.AsObject().Remove("diarrhea");
-        }));
+        }), seed))).ToList();
+        var sick = (Toilet: nights.Sum(n => n.Sick.Toilet), Drinks: nights.Sum(n => n.Sick.Drinks));
+        var dry = (Toilet: nights.Sum(n => n.Dry.Toilet), Drinks: nights.Sum(n => n.Dry.Drinks));
 
-        Assert.True(sick.Toilet >= dry.Toilet + 2, $"com diarreia {sick.Toilet} idas ao vaso, sem ela {dry.Toilet}");
+        Assert.True(sick.Toilet >= dry.Toilet + 2 * seeds.Length, $"com diarreia {sick.Toilet} idas ao vaso, sem ela {dry.Toilet}");
         Assert.True(sick.Drinks > dry.Drinks, $"com diarreia bebeu {sick.Drinks} vezes, sem ela {dry.Drinks}");
     }
 

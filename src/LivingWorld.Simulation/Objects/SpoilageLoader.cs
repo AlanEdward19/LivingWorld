@@ -56,7 +56,15 @@ public static class SpoilageLoader
                     if (!Number(ko["price"], out var kprice) || kprice is < 0.1 or > 10) return Fail($"{kat}.price: fator do preço do mercado de 0,1 a 10");
                     if (ko["cook"] is not JsonValue kc || !kc.TryGetValue(out bool kcook)) return Fail($"{kat}.cook: verdadeiro (vai ao fogão) ou falso (come-se como está)");
                     if (!Number(ko["shelf"], out var kshelf) || kshelf is < 0 or > 1) return Fail($"{kat}.shelf: fração do estoque do balcão de 0 a 1");
-                    kinds.Add(new FoodKind(kid, kname, kshare, kprice, kcook, kshelf));
+                    // #505 (AD-365): a validade, a saciedade, a diversão, a dieta e o gosto pelo tipo, todos opcionais
+                    double? klife = null, ksate = null, kdiet = null;
+                    double kfun = 0, ktaste = 0;
+                    if (ko["life"] is { } kl) { if (!Number(kl, out var v) || v is < 0.05 or > 100) return Fail($"{kat}.life: fator da validade de 0,05 a 100"); klife = v; }
+                    if (ko["sate"] is { } ks) { if (!Number(ks, out var v) || v is < 0.1 or > 3) return Fail($"{kat}.sate: saciedade de 0,1 a 3"); ksate = v; }
+                    if (ko["diet"] is { } kd) { if (!Number(kd, out var v) || v is < 0 or > 1) return Fail($"{kat}.diet: valor na dieta de 0 a 1"); kdiet = v; }
+                    if (ko["fun"] is { } kf && (!Number(kf, out kfun) || kfun is < 0 or > 50)) return Fail($"{kat}.fun: diversão por unidade de 0 a 50");
+                    if (ko["taste"] is { } kt && (!Number(kt, out ktaste) || ktaste is < 0 or > 1)) return Fail($"{kat}.taste: variação do gosto de pessoa para pessoa de 0 a 1");
+                    kinds.Add(new FoodKind(kid, kname, kshare, kprice, kcook, kshelf, klife, ksate, kfun, kdiet, ktaste));
                 }
 
                 if (kinds.Sum(x => x.Share) <= 0) return Fail($"{at}.kinds: ao menos um tipo com share > 0 (a compra comum da casa)");
@@ -64,7 +72,9 @@ public static class SpoilageLoader
                 if (items.Any(x => x.Kinds is not null)) return Fail($"{at}.kinds: só um alimento com tipos");
             }
 
-            items.Add(new SpoilItem((int)res, name, share, life, (int)seed, ready, (int)serves, perEater, kinds));
+            double? diet = null; // #505: o valor na dieta do que não tem tipo (o básico seco)
+            if (it["diet"] is { } dn) { if (!Number(dn, out var v) || v is < 0 or > 1) return Fail($"{at}.diet: valor na dieta de 0 a 1"); diet = v; }
+            items.Add(new SpoilItem((int)res, name, share, life, (int)seed, ready, (int)serves, perEater, kinds, diet));
         }
 
         var storage = new List<SpoilStorage>();
@@ -119,6 +129,28 @@ public static class SpoilageLoader
         if (o["eatFirst"] is { } ef && (!Number(ef, out eatFirst) || eatFirst is < 1 or > 10)) return Fail($"{Root}.eatFirst: peso de 1 a 10 do que está passando na escolha do que comer");
         bool nightServes = false;
         if (o["nightServes"] is { } ns && (ns is not JsonValue nv || !nv.TryGetValue(out nightServes))) return Fail($"{Root}.nightServes: verdadeiro ou falso");
+        DietRules? dietRules = null; // #505 (AD-365): a dieta pesa no corpo
+        if (o["diet"] is { } dietNode)
+        {
+            const string shape = "{days, base, start, poorBelow, health, tired, bankMax, release}";
+            if (dietNode is not JsonObject dg) return Fail($"{Root}.diet: {shape}");
+            double D(string key, double fallback) => dg[key] is { } n && Number(n, out var v) ? v : dg[key] is null ? fallback : double.NaN;
+            double days = D("days", 21), bas = D("base", 0.6), start = D("start", 0.7), poorBelow = D("poorBelow", 0.5), health = D("health", 0), tired = D("tired", 0), bankMax = D("bankMax", 0), release = D("release", 0.5);
+            if (days is not (>= 1 and <= 365)) return Fail($"{Root}.diet.days: dias de 1 a 365 (a média móvel da dieta)");
+            if (bas is not (>= 0 and <= 1) || start is not (>= 0 and <= 1) || poorBelow is not (>= 0 and <= 1)) return Fail($"{Root}.diet: base, start e poorBelow de 0 a 1");
+            if (health is not (>= 0 and <= 50)) return Fail($"{Root}.diet.health: pontos do teto da saúde de 0 a 50");
+            if (tired is not (>= 0 and <= 10)) return Fail($"{Root}.diet.tired: sono por hora de 0 a 10");
+            if (bankMax is not (>= 0 and <= 100) || release is not (> 0 and <= 1)) return Fail($"{Root}.diet: bankMax de 0 a 100 e release acima de 0 até 1");
+            dietRules = new DietRules(days, bas, start, poorBelow, health, tired, bankMax, release);
+        }
+
+        ThriftRules? thrift = null; // #505: a lista pelo gosto e pelo preço
+        if (o["thrift"] is { } thriftNode)
+        {
+            if (thriftNode is not JsonObject bo || !Number(bo["comfort"], out var comfort) || comfort is < 1 or > 100) return Fail($"{Root}.thrift.comfort: vezes o custo da lista de 1 a 100 (acima, a casa compra pelo gosto)");
+            thrift = new ThriftRules(comfort);
+        }
+
         IReadOnlyDictionary<string, string>? texts = null;
         if (o["texts"] is { } textsNode)
         {
@@ -134,7 +166,7 @@ public static class SpoilageLoader
         }
 
         return Result<SpoilageRules?>.Ok(new SpoilageRules(items, storage, passing, spoiled, obvious, noticeBase, traits, sickPassing, sickSpoiled, cause,
-            (int)Math.Round(onMin), (int)Math.Round(onMax), desperate, poor, taint, texts, eatFirst, useFirst, nightServes));
+            (int)Math.Round(onMin), (int)Math.Round(onMax), desperate, poor, taint, texts, eatFirst, useFirst, nightServes, dietRules, thrift));
     }
 
     private static Result<SpoilageRules?> Fail(string error) => Result<SpoilageRules?>.Fail(error);

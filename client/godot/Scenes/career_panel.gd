@@ -198,6 +198,13 @@ static func pantry_lines(view: Variant) -> Array[String]:
 	var tops := int(account.get("topUps", 0))
 	if runs + tops > 0 or int(account.get("bought", 0)) > 0:
 		lines.append("Compras: %d da semana, %d rápidas · %d un. por %d moedas" % [runs, tops, int(account.get("bought", 0)), int(account.get("boughtCoins", 0))])
+	var diet: Variant = food.get("diet") # #505: a dieta de quem joga (o motor diz a qualidade e se está pobre: menos energia, a saúde desce devagar)
+	if diet is Dictionary:
+		var quality := int(diet.get("quality", 0))
+		if bool(diet.get("poor", false)):
+			lines.append("⚠ Dieta pobre (%d%%): menos energia, a saúde cai devagar" % quality)
+		else:
+			lines.append("Dieta: %s (%d%%)" % ["variada" if quality >= 70 else "razoável", quality])
 	var wear: Array = account.get("wear") if account.get("wear") is Array else [] # #424: o móvel gasto ou quebrado pelo uso, com o nome da parte
 	for piece in account.get("broken", []) if account.get("broken") is Array else []:
 		var name := String(COLD_NAMES.get(String(piece), String(piece)))

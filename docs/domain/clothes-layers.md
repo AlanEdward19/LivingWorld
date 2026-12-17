@@ -11,7 +11,7 @@ Regras iguais para NPC e corpo do jogador (sem a flag `outer`, o comportamento a
   do turno (dormindo, de pijama ou trabalhando não conta). Lava num dia ameno, ou imundo (`outerWashAnywayAt`).
 - **Lavar por ele**: sujo (`outerWashAt`) e cabendo a janela, a casa lava sem esperar o cesto encher (cláusula
   `outerDue` do passatempo `laundry-coat`); quem veste o pijama (`laundry.outerOnDress`) com o agasalho no cesto lava
-  antes de deitar (seca à noite), se cabe ou se está imundo. Na lavagem o agasalho sujo entra primeiro.
+  antes de deitar (seca à noite), se cabe ou se está imundo, e não com a refeição da casa para começar (#505). Na lavagem o agasalho sujo entra primeiro.
 - **Frio**: sem agasalho guardado, veste o do cesto (o menos usado), sujo; a sujeira cobra o que o dado já cobra
   (higiene, humor). Com o único agasalho no corpo no frio, não o troca pela roupa de casa; só a chuva o tira (vai
   secar). A noite ao relento (`BestWarmthC`) conta o agasalho do cesto. Na entrevista o agasalho fica no cabide da

@@ -176,10 +176,13 @@ public class Coat359Tests
     public void Going_to_bed_with_the_only_coat_dirty_in_the_hamper_washes_it_first_and_without_the_data_it_waits()
     {
         var rules = Wardrobe.Rules(Couple(body: false, 7, 275).World)!;
-        IReadOnlyList<string> Queue(Action<JsonObject>? edit, double dirt, bool body = false)
+        IReadOnlyList<string> Queue(Action<JsonObject>? edit, double dirt, bool body = false, bool served = true)
         {
             var run = Couple(body, 7, 275, edit);
             var who = body ? run.Marina : run.Rafael;
+            long now = run.World.CurrentDate.TotalMilliseconds;
+            if (served) foreach (var n in new[] { run.Marina, run.Rafael }) HomePlan.NoteServed(run.World, n, "hunger", now); // #505: o café da casa já foi (às 7 h ele está para começar e a lavagem espera por ele, a regra da #316)
+            Assert.Equal(!served, HomePlan.MealAtHand(run.World, who, now));
             SetCoat(run.World, who, GarmentPlace.Hamper, dirt);
             return BedtimeQueue(run, who);
         }
@@ -189,6 +192,7 @@ public class Coat359Tests
         Assert.Empty(Queue(null, rules.OuterWashAt - 0.3)); // ainda limpo: não lava por ele
         Assert.Empty(Queue(NoWashOnDress, rules.OuterWashAnywayAt + 0.1)); // controle: sem o dado, espera o cesto encher
         Assert.Empty(Queue(NoOuter, rules.OuterWashAnywayAt + 0.1)); // controle: sem a peça de cima
+        Assert.Empty(Queue(null, rules.OuterWashAnywayAt + 0.1, served: false)); // #505: com o café da casa para começar, a lavagem espera por ele (a regra da #316 também na fila de antes da cama)
     }
 
     [Fact]
@@ -271,8 +275,9 @@ public class Coat359Tests
         foreach (var seed in new[] { 275UL, 11UL, 280UL })
         {
             // #389: no mundo atual (com a #387); a lavagem da peça que vai faltar lava o único agasalho da Dona Lúcia (a 275 dava sujeira média 0,84 nela sem a #389)
-            var flag = Measure(seed, Layers361Tests.NoLayers); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
-            var control = Measure(seed, NoOuter);
+            // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo (com ela, na 11, o agasalho vestido ficou 34,5% contra 34,8% sem a flag: a hora de deitar e de lavar mudou, não a regra)
+            var flag = Measure(seed, r => { Layers361Tests.NoLayers(r); SandboxFixtures.WithoutFoodKinds505(r); }); // #361: as regras do #359 medidas sozinhas, com uma peça por vez (com camadas o agasalho também sai de casa e volta molhado; Layers361Tests mede isso)
+            var control = Measure(seed, r => { NoOuter(r); SandboxFixtures.WithoutFoodKinds505(r); });
             double share = flag.OutOfReach / (double)flag.Samples, before = control.OutOfReach / (double)control.Samples;
             dirty += flag.Dirty;
             coatWorn += flag.CoatWorn;

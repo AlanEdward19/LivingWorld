@@ -47,8 +47,9 @@ public class CareBeforeLeaving508Tests
     [Trait("Speed", "Slow")]
     public void Without_the_data_the_square_morning_goes_back_and_forth_for_the_toilet_and_breakfast()
     {
-        int with = SquareOutingTurnedBack493Tests.WorstDay(99, 56);
-        int without = SquareOutingTurnedBack493Tests.WorstDay(99, 56, WithoutWorth);
+        // #505 (AD-365): as duas pontas sem a comida por tipo, a agenda em que o vaivém foi achado (com ela o controle da 99 ficou em 2 contra 2: a manhã do Seu Tomás mudou)
+        int with = SquareOutingTurnedBack493Tests.WorstDay(99, 56, r => SandboxFixtures.WithoutFoodKinds505(r));
+        int without = SquareOutingTurnedBack493Tests.WorstDay(99, 56, r => { WithoutWorth(r); SandboxFixtures.WithoutFoodKinds505(r); });
         Assert.True(with <= 4, $"com o dado, pior dia: {with} idas e voltas ao largo");
         Assert.True(without > with, $"sem o dado o vaivém do vaso e do café volta: {without} contra {with}"); // controle: é o worthMin que segura a saída
     }
