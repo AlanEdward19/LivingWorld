@@ -8,6 +8,8 @@ const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const App := preload("res://Scenes/app.gd")
 const Fx := preload("res://tests/fixtures.gd")
+const Designer := preload("res://Scenes/character_designer.gd")
+const GrowthRow := preload("res://Scenes/growth_row.gd")
 
 const CITY := "11111111-1111-1111-1111-111111111111"
 const OTHER := "22222222-2222-2222-2222-222222222222"
@@ -17,10 +19,13 @@ const CREATE := "POST /players/p-1/character"
 
 func _roles(child: bool, sibling: bool, spouse: bool) -> Dictionary:
 	var role := func(on: bool, vias: Array = []) -> Dictionary:
-		return {"available": on, "minAge": (6 if on else 0), "maxAge": (24 if on else 0), "reason": "" if on else "sem pais registrados", "vias": vias}
+		return {"available": on, "minAge": (6 if on else 0), "maxAge": (24 if on else 0), "reason": "" if on else "sem pais registrados", "vias": vias,
+			"ancestors": false}
 	var via := [{"npcId": 12, "name": "Davi Souza", "ageYears": 44, "minAge": 6, "maxAge": 20}]
 	return {"child": role.call(child), "grandchild": role.call(child, via), "sibling": role.call(sibling), "nephew": role.call(sibling, via),
-		"uncle": role.call(false), "cousin": role.call(sibling, via), "spouse": role.call(spouse), "relative": role.call(true)}
+		"uncle": role.call(false), "cousin": role.call(sibling, via), "spouse": role.call(spouse), "relative": role.call(true),
+		"sibling-in-law": role.call(false), "parent-in-law": role.call(false), "child-in-law": role.call(false), "step-child": role.call(false),
+		"step-parent": role.call(false)}
 
 
 func _options() -> Dictionary:
@@ -29,7 +34,7 @@ func _options() -> Dictionary:
 		"heightM": {"female": range_of.call(1.4, 1.9, 1.62), "male": range_of.call(1.5, 2.0, 1.75)},
 		"outfits": ["Camponês", "Artesão", "Burguês", "Nobre", "Clérigo", "Viajante"],
 		"professions": [{"id": 1, "name": "Lavrador"}, {"id": 2, "name": "Ferreiro"}],
-		"ageMinMinor": 6, "roles": ["newcomer", "child", "grandchild", "sibling", "nephew", "uncle", "cousin", "spouse", "relative"],
+		"ageMinMinor": 6, "playableAge": 6, "roles": ["newcomer", "child", "grandchild", "sibling", "nephew", "uncle", "cousin", "spouse", "relative"],
 		"origins": [{"cityId": OTHER, "name": "Beta"}],
 		"families": [{"householdId": 7, "head": "Ana Souza", "members": [
 			{"npcId": 11, "name": "Ana Souza", "sex": "Female", "ageYears": 41, "spouseId": 12, "roles": _roles(true, false, false)},
@@ -51,12 +56,13 @@ func _character(spec: Dictionary, look: Dictionary = {}) -> Dictionary:
 		"money": int(spec.get("money", 60)), "personality": {"extroversion": 50, "agreeableness": 50, "conscientiousness": 50,
 			"emotionalStability": 50, "openness": 50, "ambition": 50, "loyalty": 50, "altruism": 50, "impulsivity": 50, "riskAversion": 50},
 		"role": {"kind": String(role.kind), "viaId": int(role.get("viaId", 0)), "relativeId": int(role.get("relativeId", 0)), "relativeName": "Ana Souza" if role.has("relativeId") else "",
-			"fromCityId": String(role.get("fromCityId", ""))}, "look": made, "outfitName": "Nobre", "household": 0}
+			"fromCityId": String(role.get("fromCityId", ""))}, "look": made, "outfitName": "Nobre", "household": 0,
+		"ancestors": [], "nurse": null, "playableAge": 6, "smallChild": int(spec.get("ageYears", 31)) < 6}
 
 
-func _transport() -> Object:
+func _transport(options: Dictionary = {}) -> Object:
 	var transport := FakeTransport.new()
-	transport.on("GET /players/origins/" + CITY, {"status": 200, "body": _options()})
+	transport.on("GET /players/origins/" + CITY, {"status": 200, "body": options if not options.is_empty() else _options()})
 	transport.on("GET /players/origins", {"status": 200, "body": {"cities": [{"cityId": CITY, "name": "Alfa", "aggregateCount": 40, "detailedCount": 12}]}})
 	transport.on(PREVIEW, func(_path):
 		var spec: Dictionary = transport.bodies[PREVIEW].back()
@@ -511,3 +517,90 @@ func test_a_family_error_is_shown_on_the_origin_step_even_from_a_later_one() -> 
 	check("etapa 1" in designer._message.text and "Origem" in designer._message.text, designer._message.text)
 	eq(designer.next_button.disabled, true, "volte à etapa que o motor apontou")
 	_free(creator)
+
+
+## #220: as opções com os laços por casamento e de criação, o bebê e os pais já falecidos que o motor registra.
+func _kin_options() -> Dictionary:
+	var options := _options()
+	options["ageMinMinor"] = 0
+	options["playableAge"] = 6
+	var ana: Dictionary = options.families[0].members[0]
+	ana.roles["child"] = {"available": true, "minAge": 0, "maxAge": 24, "reason": "", "vias": [], "ancestors": false}
+	ana.roles["sibling-in-law"] = {"available": true, "minAge": 20, "maxAge": 60, "reason": "", "ancestors": false,
+		"vias": [{"npcId": 12, "name": "Davi Souza", "ageYears": 44, "minAge": 25, "maxAge": 60, "relation": "spouse", "ancestors": true}]}
+	ana.roles["parent-in-law"] = {"available": true, "minAge": 60, "maxAge": 89, "reason": "", "vias": [], "ancestors": false}
+	return options
+
+
+func test_in_law_ties_are_offered_by_name_and_say_who_the_link_passes_through_and_the_registered_dead_parents() -> void:
+	var transport := _transport(_kin_options())
+	var creator = _creator(transport)
+	await creator.open()
+	var designer = creator.designer
+	var index := -1
+	for i in designer.ROLES.size():
+		if designer.ROLES[i][0] == "sibling-in-law":
+			index = i
+	check(index > 0, "cunhado está na lista de laços")
+	eq(designer.role_select.get_item_text(index), "Cunhado(a) de alguém da cidade")
+
+	designer.role_select.select(index)
+	designer._refill_families()
+	await designer.refresh()
+
+	eq(designer.family_select.item_count, 1, "só quem o motor deixa")
+	check("(cônjuge)" in designer.via_select.get_item_text(0), designer.via_select.get_item_text(0))
+	check("pais já falecidos" in designer.via_select.get_item_text(0), designer.via_select.get_item_text(0))
+	check("pais já falecidos" in designer._hint.text and "genealogia" in designer._hint.text, designer._hint.text)
+	eq(designer.fields.age.input.min_value, 25.0, "a faixa do parente de passagem")
+	eq(transport.bodies[PREVIEW].back().role, {"kind": "sibling-in-law", "relativeId": 11, "viaId": 12})
+	_free(creator)
+
+
+func test_a_baby_can_be_chosen_and_the_hint_says_what_a_small_child_can_do() -> void:
+	var transport := _transport(_kin_options())
+	var creator = _creator(transport)
+	await creator.open()
+	var designer = creator.designer
+
+	designer.role_select.select(1) # filho
+	designer._refill_families()
+	await designer.refresh()
+
+	eq(designer.fields.age.input.min_value, 0.0, "o bebê entra com quem cuida")
+	check("criança pequena" in designer._hint.text and "Crescer" in designer._hint.text, designer._hint.text)
+	check("amamente" in designer._hint.text, designer._hint.text)
+	_free(creator)
+
+
+func test_the_review_names_the_new_ties() -> void:
+	var made := {"role": {"kind": "step-parent", "relativeName": "Kai"}, "cityName": "Alfa"}
+	eq(Designer._role_text(made), "Padrasto ou madrasta de Kai")
+	made.role.kind = "parent-in-law"
+	eq(Designer._role_text(made), "Sogro(a) de Kai")
+	check("pais já falecidos" not in Designer.tie_hint("step-child", {"min": 6, "max": 30}, false, 6))
+	check("Menor de idade" in Designer.tie_hint("step-child", {"min": 8, "max": 30}, false, 6))
+
+
+func test_the_growth_row_shows_what_the_small_body_does_and_asks_the_engine_to_grow() -> void:
+	var row := GrowthRow.new()
+	tree.root.add_child(row)
+	var growth := {"ageYears": 0, "walks": false, "talks": false, "hands": false, "nursling": true, "canGrow": true,
+		"nextBirthdayMs": 1000, "playableAtMs": 6000, "playableAge": 6}
+	var asked: Array = []
+	row.grow_requested.connect(func(until): asked.append(until))
+
+	row.apply({"growth": growth}, true)
+	row.playable_button.pressed.emit()
+
+	eq(row.visible, true)
+	check("mama" in row.info.text and "não anda" in row.info.text and "chorando" in row.info.text, row.info.text)
+	eq(row.playable_button.text, "Crescer até os 6 anos")
+	eq(asked, ["playable"])
+	row.apply({}, true)
+	eq(row.visible, false, "sem growth (passou da idade): some")
+	growth.canGrow = false
+	row.apply({"growth": growth, "growing": false}, true)
+	eq(row.birthday_button.visible, false, "com outro jogador no mundo não há pulo")
+	check("ritmo de todos" in row.info.text, row.info.text)
+	row.queue_free()

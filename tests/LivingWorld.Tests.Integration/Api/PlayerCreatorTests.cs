@@ -104,7 +104,7 @@ public class PlayerCreatorTests : IClassFixture<LivingWorldApiFactory>
         ApiContractTests.AssertMatchesContract("shape.player-city-options.json", ApiContractTests.ShapeOf(offered));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/players/origins/{Guid.NewGuid()}")).StatusCode);
         var parent = offered["families"]!.AsArray().SelectMany(f => f!["members"]!.AsArray())
-            .First(m => m!["roles"]!["child"]!["available"]!.GetValue<bool>())!;
+            .First(m => m!["roles"]!["child"]!["available"]!.GetValue<bool>() && m["roles"]!["child"]!["maxAge"]!.GetValue<int>() >= 18)!; // #220: filho adulto (o bebê também se oferece)
 
         string hash = WorldSnapshot.CanonicalHash(world);
         int logged = _factory.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>().Log.Records.Count;

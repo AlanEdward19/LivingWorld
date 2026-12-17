@@ -6,6 +6,7 @@ const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayerBody := preload("res://Scenes/player_body.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
+const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
 const CareerPanel := preload("res://Scenes/career_panel.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
@@ -90,6 +91,7 @@ var sleep_hour: SpinBox
 var sleep_until_button: Button
 var sleep_fast_button: Button
 var accelerate_button: Button
+var growth_row: GrowthRowScript ## #220
 var wake_button: Button
 var _last_wake := ""
 ## AD-197p: no modo jogador (3ª/1ª pessoa) o topo é compacto: nome, ritmo, menu e sair. As ordens (ações, poderes, dormir e
@@ -207,6 +209,9 @@ func _build_time_row(box: VBoxContainer) -> void:
 	sleep_fast_button = _time_button(row, "Dormir acelerando", func(): sleep(-1))
 	accelerate_button = _time_button(row, "Acelerar o tempo", func(): accelerate())
 	wake_button = _time_button(row, "Acordar", func(): wake())
+	growth_row = GrowthRowScript.new() # #220: a criança pequena cresce com o tempo acelerado
+	growth_row.grow_requested.connect(func(until: String): grow(until))
+	box.add_child(growth_row)
 	apply_time({})
 
 
@@ -239,7 +244,8 @@ func apply_time(view: Dictionary) -> void:
 	sleep_fast_button.visible = can_skip
 	accelerate_button.visible = can_skip
 	wake_button.visible = skipping and is_active
-	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else "Parar de acelerar"
+	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else ("Parar de crescer" if bool(view.get("growing", false)) else "Parar de acelerar")
+	growth_row.apply(view, is_active)
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -314,6 +320,11 @@ func speed_now() -> int:
 
 func accelerate() -> void:
 	await _time_command(func(): return await api.player_accelerate(player_id), "Tempo acelerado: você fica parado vendo o mundo.")
+
+
+## #220: a criança pequena cresce com o tempo acelerado até o aniversário ("birthday") ou até a idade jogável ("playable").
+func grow(until: String) -> void:
+	await _time_command(func(): return await api.player_grow(player_id, until), "Crescendo: o tempo corre e a casa cuida de você.")
 
 
 func wake() -> void:

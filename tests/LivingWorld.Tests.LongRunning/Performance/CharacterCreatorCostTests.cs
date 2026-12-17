@@ -16,7 +16,7 @@ namespace LivingWorld.Tests.LongRunning.Performance;
 public class CharacterCreatorCostTests
 {
     public const int Population = 10_000;
-    public const double OptionsCeilingMs = 250; // medido: 10 ms
+    public const double OptionsCeilingMs = 250; // medido: 10 ms; com os laços da #220, 17 ms (8,6 antes na mesma máquina)
     public const double PreviewCeilingMs = 50; // medido: 2 ms
 
     private static double MedianMs(Action action)
