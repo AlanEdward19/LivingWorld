@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
@@ -12,8 +13,10 @@ public class HouseUses300Tests
 {
     /// <summary>Os usos vistos em 14 dias (amostra a cada passo do laço, só o uso em curso), quantos goles na pia (cada copo é uma tarefa do corpo com seu início) e quantas vezes o banho de banheira foi por vontade.
     /// Também diz que móveis de lazer as casas tiveram (o computador e a estante vêm das compras do plano).
+    /// <paramref name="heldDays"/> (#503): a peça de lazer do plano (o computador, a estante) que chegou tarde ganha <paramref name="heldDays"/> dias em casa antes do fim da medida: o uso se mede pela posse, não pelo
+    /// relógio das compras. A regra do mundo segue ligada (a entrega realista da peça pesada é que atrasa as compras seguintes).
     /// <paramref name="badDays"/>: o casal briga (três vezes) nas três primeiras noites em que os dois estão em casa depois do turno dele: o dia ruim vem por construção, não do acaso do humor do mundo.</summary>
-    private static (HashSet<string> Uses, int Drinks, HashSet<string> Owned, int AutoBaths) Measure(ulong seed, Action<JsonObject>? edit = null, bool badDays = false)
+    private static (HashSet<string> Uses, int Drinks, HashSet<string> Owned, int AutoBaths) Measure(ulong seed, Action<JsonObject>? edit = null, bool badDays = false, int heldDays = 0)
     {
         var run = Couple(body: false, 7, seed, edit);
         var uses = new HashSet<string>();
@@ -23,8 +26,19 @@ public class HouseUses300Tests
         long start = run.World.CurrentDate.TotalMilliseconds;
         var fought = new HashSet<long>();
         bool worked = false;
-        Live(run, 14, w =>
+        var arrived = new Dictionary<string, long>();
+        long lastLook = -1;
+        void Each(WorldState w)
         {
+            if (heldDays > 0 && w.CurrentDate.TotalHours != lastLook)
+            {
+                lastLook = w.CurrentDate.TotalHours;
+                foreach (var n in w.Npcs.Where(n => n.IsAlive))
+                    if (HomeLife.HomeOf(w, n) is { } at)
+                        foreach (var p in HomeFurniture.Of(at, w.ObjectCatalog!).Where(p => p.Spot is not null && p.Id is "computer" or "bookshelf"))
+                            arrived.TryAdd(p.Id, w.CurrentDate.TotalMilliseconds);
+            }
+
             if (badDays)
             {
                 long now = w.CurrentDate.TotalMilliseconds;
@@ -43,7 +57,11 @@ public class HouseUses300Tests
                 if (use == "drink") drinks.Add((n.Id.Value, task.StartedAtMs));
                 if (use == "bath" && task.Auto) autoBaths.Add((n.Id.Value, task.StartedAtMs));
             }
-        });
+        }
+
+        Live(run, 14, Each);
+        if (arrived.Count > 0 && arrived.Values.Max() + heldDays * 24 * WorldMillis.PerHour - run.World.CurrentDate.TotalMilliseconds is var more and > 0)
+            Live(run, (int)Math.Ceiling(more / (24.0 * WorldMillis.PerHour)), Each);
         var owned = new HashSet<string>();
         foreach (var n in run.World.Npcs.Where(n => n.IsAlive))
             if (HomeLife.HomeOf(run.World, n) is { } home)
@@ -59,9 +77,9 @@ public class HouseUses300Tests
         // #316: medido sem a roupa como estado (o sandbox de antes, byte a byte). Os minutos de trocar de roupa e lavar mudam a hora em que a pessoa revê os desejos, e a compra da estante é um
         // sorteio (chance 30, diversão abaixo de 80) que na semente 11 cai depois de outra meta de poupança (o fogão) com maxPending 1: acaso de horário, não efeito da roupa. O teste mede os usos da mobília.
         // #289 (AD-321): e com o ritmo de compras de antes (o computador sem falta sentida espera 7 dias depois da última compra, chega mais tarde e a semente 11 não navega nele nos 14 dias)
-        // #503 (AD-362): e sem o limite do que uma pessoa ergue: na semente 11 a estante de Joaquim e Paulo (40 kg, os turnos deles não se cruzam) vai pela entrega, as metas seguintes da casa saem em
-        // outra ordem e o computador só chega no dia 13 (antes, no 4º): acaso do ritmo de compras, não dos usos. O teste mede os usos da mobília; a ajuda para erguer é medida em LiftHelper503Tests
-        var (uses, drinks, owned, _) = Measure(seed, root => { Wardrobe316Tests.NoClothes(root); SmallRealisms289Tests.NoWishGap(root); NpcFetchesFurniture422Tests.Haul(h => h["hands"]!["liftKg"] = 0)(root); });
+        // #503 (AD-362): com o limite do que uma pessoa ergue, na semente 11 a estante de Joaquim e Paulo (40 kg; os turnos não se cruzam) vai pela entrega, as metas seguintes da casa saem em outra
+        // ordem e o computador só chega no dia 13 (antes no 4º). A regra fica ligada; o teste mede o uso pela posse: cada peça de lazer do plano tem ao menos 4 dias em casa (heldDays)
+        var (uses, drinks, owned, _) = Measure(seed, root => { Wardrobe316Tests.NoClothes(root); SmallRealisms289Tests.NoWishGap(root); }, heldDays: 4);
 
         foreach (var use in new[] { "watch", "relax", "meal", "cook", "shower", "dishes" }) Assert.Contains(use, uses);
         Assert.True(drinks >= 100, $"só {drinks} goles na pia em 14 dias"); // antes: 0 ou 1 (a sede só era atendida na refeição)

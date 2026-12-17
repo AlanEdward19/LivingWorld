@@ -114,7 +114,9 @@ public static partial class SocialLoader
         if (!Number(o["emptyMemoryHours"], out var memory) || memory is < 0 or > 24 * 60) return Result<OutingRules>.Fail($"{at}.emptyMemoryHours: de 0 a 1440 (horas que a pessoa lembra o lugar vazio)");
         if (!Number(o["emptyHourSpan"], out var span) || span is < 0 or > 12) return Result<OutingRules>.Fail($"{at}.emptyHourSpan: de 0 a 12 (horas para cada lado da hora em que achou o lugar vazio)");
         if (!Number(o["emptyFactor"], out var factor) || factor is < 0 or > 1) return Result<OutingRules>.Fail($"{at}.emptyFactor: de 0 a 1 (o quanto vale a vontade de ir ao lugar lembrado vazio)");
-        return Result<OutingRules>.Ok(new OutingRules((int)giveUp, (int)memory, (int)span, factor));
+        double worth = 0;
+        if (o["worthMin"] is { } worthNode && (!Number(worthNode, out worth) || worth is < 0 or > 240)) return Result<OutingRules>.Fail($"{at}.worthMin: de 0 a 240 (minutos que a saída precisa durar para valer a pena; 0 sem a regra)"); // #508
+        return Result<OutingRules>.Ok(new OutingRules((int)giveUp, (int)memory, (int)span, factor, (int)worth));
     }
 
     private static Result<WorkTalkRules> ParseWork(JsonNode node, List<SocialCategory> categories, Func<string, bool> knownNeed, List<SocialInteractionDef> interactions)
