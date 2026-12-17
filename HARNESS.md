@@ -70,7 +70,7 @@ Tabelas de manutenibilidade, fitness de arquitetura e comportamento (controle, d
 sinal para a LLM): [docs/harness-controls.md](docs/harness-controls.md).
 
 ## 4. Posicionamento no ciclo de vida ("keep quality left")
-- **Antes de "pronto"**: `bash scripts/verify.sh` (exclui `Category=Scenario`). Antes de fechar fase: `verify.sh --full` (+ cenários, Integration, LongRunning); noturno: `--nightly` (+ `Category=Heavy`). CI em `.github/workflows/ci.yml`. Junção de fatias: `verify.sh --lote` (o `--full` sem os séculos `Category=Century`; estes rodam no `--full` diário).
+- **Antes de "pronto"**: `bash scripts/verify.sh` (exclui `Category=Scenario`). Antes de fechar fase: `verify.sh --full` (+ cenários, Integration, LongRunning); noturno: `--nightly` (+ `Category=Heavy`), na CI uma suíte por runner (`verify.sh --nightly --only <suíte>`, o século em 4 runners; noite vermelha abre/comenta a issue `nightly-red`, #521/AD-371). CI em `.github/workflows/ci.yml`. Junção de fatias: `verify.sh --lote` (o `--full` sem os séculos `Category=Century`; estes rodam no `--full` diário).
 - **Tempo do gate** (#330, 4 núcleos): `verify.sh` 223 s → ~146 s (lint só dos `.cs` mudados, JIT sem espera,
   corrida em etapas). Laço do dia a dia: `test.sh --fast` (~95 s, sem os `Speed=Slow`). Medidas: [docs/harness-speed.md](docs/harness-speed.md).
 - **Manual/caro**: `scripts/verify-mutation.sh`; `scripts/test.sh --filter Category=Scenario`.
@@ -93,3 +93,4 @@ sinal para a LLM): [docs/harness-controls.md](docs/harness-controls.md).
 | Data | Problema recorrente | Controle criado/ajustado |
 |---|---|---|
 | 2026-12-07 | `verify.sh` de 4–8 min, rodado 2–3 vezes por feature (#330) | lint incremental, `DOTNET_TC_CallCountingDelayMs=0`, `StagedRun`, `Speed=Slow` + `test.sh --fast` (AD-277) |
+| 2026-12-17 | noite cancelada aos 60 min desde 12/12 e vermelha sem ninguém ver (#521) | matriz `--only` por suíte, século em shards, issue `nightly-red` automática (AD-371) |
