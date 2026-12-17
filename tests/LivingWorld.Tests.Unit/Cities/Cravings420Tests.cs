@@ -207,7 +207,7 @@ public class Cravings420Tests(ITestOutputHelper output)
         Assert.Contains(Days(275).Split(','), d => d != "-");
     }
 
-    internal sealed record Sixty(double MeanHunger, double MinHunger, double HungryHours, long FoodCoins, long Trips, long CravingTrips, int CravingDays, long Met, long Wasted, long Eaten);
+    internal sealed record Sixty(double MeanHunger, double MinHunger, double HungryHours, long FoodCoins, long Trips, long CravingTrips, int CravingDays, long Met, long Wasted, long Eaten, long Sick = 0);
 
     /// <summary>O sandbox por <paramref name="days"/> dias: a fome dos adultos com o corpo do catálogo (média e mínima a cada hora, horas abaixo de 18), o gasto com comida e as idas ao mercado
     /// das casas, os dias de desejo de Marina (<paramref name="week"/>: grávida no começo; nulo: como o mundo vier) e os atendidos.</summary>
@@ -237,11 +237,11 @@ public class Cravings420Tests(ITestOutputHelper output)
         });
         var houses = world.Food?.Houses ?? [];
         return new Sixty(count == 0 ? 0 : sum / count, min, hungry, houses.Sum(h => h.BoughtCoins), houses.Sum(h => h.BigRuns + h.TopUps + h.Deliveries + h.CravingRuns),
-            houses.Sum(h => h.CravingRuns), cravingDays.Count, houses.Sum(h => h.CravingsMet), houses.Sum(h => h.Wasted), houses.Sum(h => h.Eaten));
+            houses.Sum(h => h.CravingRuns), cravingDays.Count, houses.Sum(h => h.CravingsMet), houses.Sum(h => h.Wasted), houses.Sum(h => h.Eaten), houses.Sum(h => h.Sick));
     }
 
     private static string Show(Sixty s) => string.Create(CultureInfo.InvariantCulture,
-        $"fome média {s.MeanHunger:F1} mín {s.MinHunger:F0} horas<18 {s.HungryHours} | comida {s.FoodCoins} moedas, comido {s.Eaten}, jogado fora {s.Wasted} | idas {s.Trips} (desejo {s.CravingTrips}) | dias de desejo {s.CravingDays}, atendidos {s.Met}");
+        $"fome média {s.MeanHunger:F1} mín {s.MinHunger:F0} horas<18 {s.HungryHours} | comida {s.FoodCoins} moedas, comido {s.Eaten}, jogado fora {s.Wasted}, intoxicações {s.Sick} | idas {s.Trips} (desejo {s.CravingTrips}) | dias de desejo {s.CravingDays}, atendidos {s.Met}");
 
     /// <summary>A medida da issue (sem asserção): 60 dias × 8 sementes. Só roda com <c>LW_420_MEASURE=1</c> (saída em <c>LW_420_OUT</c>; <c>LW_420_CONTROL=1</c>: o mundo de antes, sem tipos
     /// nem desejo; <c>LW_420_WEEK</c>: Marina grávida nessa semana no começo).</summary>
