@@ -9,7 +9,8 @@ const SVG_SMALL := DIR + "/icon_small.svg" ## o mesmo desenho sem os detalhes fi
 const ICO := DIR + "/icon.ico"
 const ICNS := DIR + "/icon.icns"
 const SMALL_MAX := 32 ## até este lado vale o SVG simplificado
-## Os tamanhos do ícone padrão do Godot (a doc do export do Windows pede todos) e o 24 da barra de tarefas com 150%.
+## Os tamanhos do ícone padrão do Godot (o export do Windows troca só esses no .exe) e o 24 da janela e da barra de
+## tarefas com 150% de escala, que o jogo lê do .ico (config/windows_native_icon).
 const ICO_SIZES: Array[int] = [16, 24, 32, 48, 64, 128, 256]
 ## Tipos do .icns com PNG dentro (macOS 10.7+): lado em pixels de cada um.
 const ICNS_TYPES := {

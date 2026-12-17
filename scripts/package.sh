@@ -68,8 +68,9 @@ fi
 [ -e "$STAGE/$EXE" ] || { echo "a exportação não gerou $EXE: veja o erro do Godot acima (sem os export templates do Godot $("$GODOT" --version | tail -n 1)? Editor > Gerenciar modelos de exportação; o CI os instala sozinho)" >&2; exit 1; }
 
 # #510: o ícone do jogo entrou no executável (o Godot exporta com o padrão, sem erro, se o caminho do preset estiver errado).
-# Windows: cada PNG do icon.ico está dentro do .exe (recurso RT_ICON); macOS: o .app traz o icon.icns igual. O teste local
-# com LW_PACKAGE_RUNTIME usa o editor como executável e não tem o ícone.
+# Windows: os PNGs do icon.ico nos tamanhos que o template do Godot tem (16, 32, 48, 64, 128, 256: o Godot só troca esses;
+# o de 24 px fica para a janela, pelo config/windows_native_icon) estão dentro do .exe (RT_ICON); macOS: o .app traz o
+# icon.icns igual. O teste local com LW_PACKAGE_RUNTIME usa o editor como executável e não tem o ícone.
 if [ -z "${LW_PACKAGE_RUNTIME:-}" ]; then
   case "$PLATFORM" in
     windows)
@@ -77,13 +78,14 @@ if [ -z "${LW_PACKAGE_RUNTIME:-}" ]; then
       PYTHONIOENCODING=utf-8 "$PY" - "$(native client/godot/icon/icon.ico)" "$(native "$STAGE/$EXE")" <<'PYEOF'
 import struct, sys
 ico, exe = open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read()
-sides = []
+pngs = {}
 for i in range(struct.unpack_from("<H", ico, 4)[0]):
     side, _, _, _, _, _, size, offset = struct.unpack_from("<BBBBHHII", ico, 6 + 16 * i)
-    if ico[offset:offset + size] not in exe:
-        sys.exit("ícone: o PNG de %d px do icon.ico não está no .exe (application/modify_resources?)" % (side or 256))
-    sides.append(side or 256)
-print("== ícone no .exe: %s px" % " ".join(map(str, sides)))
+    pngs[side or 256] = ico[offset:offset + size]
+for side in (16, 32, 48, 64, 128, 256):
+    if side not in pngs or pngs[side] not in exe:
+        sys.exit("ícone: o PNG de %d px do icon.ico não está no .exe (application/modify_resources?)" % side)
+print("== ícone no .exe: %s px" % " ".join(str(s) for s in pngs if pngs[s] in exe))
 PYEOF
       ;;
     macos)
