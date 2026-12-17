@@ -346,7 +346,19 @@ public class ApiContractTests
 
         var send = await client.PostAsJsonAsync("/conversations/send", new { sessionId, message = "olá" });
         Assert.Equal(HttpStatusCode.OK, send.StatusCode);
-        AssertMatchesContract("shape.conversation-send.json", ShapeOf(JsonNode.Parse(await send.Content.ReadAsStringAsync())));
+        var sent = ShapeOf(JsonNode.Parse(await send.Content.ReadAsStringAsync()))!;
+        // #60: o gasto da conta Claude do jogador; nulo quando o servidor conversa sem o Claude (o deste teste).
+        Optional(sent, "usage", new JsonObject
+        {
+            ["conversationLatencyMs"] = "number",
+            ["conversationTokens"] = "number",
+            ["conversationTurns"] = "number",
+            ["latencyMs"] = "number",
+            ["retryInSeconds"] = "number",
+            ["sessionTokens"] = "number",
+            ["tokens"] = "number",
+        });
+        AssertMatchesContract("shape.conversation-send.json", sent);
 
         await client.PostAsJsonAsync("/conversations/end", new { sessionId });
     }

@@ -27,7 +27,7 @@ Não duplique conteúdo de `ROADMAP.md`, `AGENTS.md` ou `docs/` aqui — aponte.
   história e narrativa fechadas (Fases 10/12), primeira fatia de emergência (AD-110), encarnação de jogador (AD-111),
   console de admin com pausa de teto (AD-112), poço (AD-113), custo medido sem regressão (AD-114).
   Fase 28 fechada (motor e painel visual). Cliente web removido (ADR-0022).
-- **Abertas**: #60 provider de LLM de produção + custo (ADR-0016) · #61 Fase 24 resto · #62 Fase 26 resto (reescrita exige Fase 18) ·
+- **Abertas**: #61 Fase 24 resto · #62 Fase 26 resto (reescrita exige Fase 18) ·
   #63 Fase 25 resto · #64 Fase 16 efeitos/custos em switch fechado ·
   #68 interações presenciais · #46 criador de mundo · #47 criador procedural de objetos. Fechadas por este PR: #57, #66, #70–#72, #93.
 - **Decisão de escopo (2026-10-14, #66)**: ordem das fases `spec` = **21 → 22 → 23**, depois 18, 27 e 17/19/20.
@@ -76,11 +76,11 @@ depois. Onde o mecanismo já virou task, a fase está nomeada.
 | Estado órfão entre subsistemas | Sweep de integridade referencial genérico, dirigido por reflexão sobre todos os tipos de ID — ganha cobertura sozinho a cada fase nova | 3 |
 | Verdade histórica vazar para o mundo do jogo | Consultas separadas (verdade vs crença) com teste de mutação: desligar a checagem tem de reprovar o critério | 10, 11 |
 | Admin distraído congela todos | Pausa de admin com teto (`maxTicks`) e retomada automática, auditada append-only (AD-112, ADR-0015) | 26 |
+| Custo e latência de LLM em escala | Mitigação aplicada (#60, ADR-0057 emendado, AD-367): a LLM roda pela conta Claude do jogador, não do projeto; teto de tokens e de tempo por conversa, erro da conta (429, sem crédito, login, rede) cai nas regras e espera o `retry-after`; gasto medido e visível ao jogador; `scripts/llm-benchmark.sh` mede latência, reserva e rejeitadas com a conta dele | 11 |
 
 ## Riscos ainda sem mecanismo
 | Risco | Por que segue aberto |
 |---|---|
-| Custo e latência de LLM em escala | Só dimensionável com provider real; decisão em ADR-0016; sem provider de produção (#60) |
 | Balanceamento do mundo (economia estável, demografia plausível) | Nenhum gate prova que o mundo é *interessante*, só que é *coerente*. Exige julgamento humano |
 | **Escopo extra canibalizar o caminho crítico** | Mitigado por AD-010 (fases 16–19 bloqueadas até a 8), mas o risco é de disciplina, não de mecanismo. Nenhum gate impede alguém de começar a Fase 18 antes da hora |
 | Ramificação pura não entregar payoff narrativo | Mudar o passado não afeta a linha de origem (ADR-0008). O valor tem de vir de conhecimento atravessando linhas, perda permanente e comparação — nada disso está provado ainda |
