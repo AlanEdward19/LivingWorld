@@ -60,6 +60,14 @@ public sealed record BuildingSizeRules(
     double ChainCellsPerSqrtPerson = 2.5)
 {
     public static BuildingSizeRules Default { get; } = new();
+
+    /// <summary>#251 (AD-368): quantas famílias (domicílios) a casa abriga, com todos os andares dela. 0 = a regra de antes (um domicílio por
+    /// andar: a casa de dois andares é de duas famílias); 1 = a casa é de uma família só, e a família que sobra abre lote novo (obra, casa
+    /// vazia) em vez de morar no andar de cima de outra. Vale para a casa semeada e a receita só de moradia sem vagas declaradas; a receita
+    /// com <c>HousingCapacityProvided</c> (cortiço, estalagem) segue a dela. Com a regra, a semeadura reserva o lote de cada família pelo
+    /// alcance da população que está nascendo (antes o alcance era o de uma cidade vazia e só a primeira casa achava lote na rua).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int HouseholdsPerHouse { get; init; }
 }
 
 /// <summary>#214 (AD-343): o tamanho da planta de um prédio pelo que ele é. Função pura de (uso, quem usa, material, andares, sorteio):

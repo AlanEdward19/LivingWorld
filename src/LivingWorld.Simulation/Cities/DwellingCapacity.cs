@@ -14,10 +14,26 @@ public static class DwellingCapacity
     {
         if (world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.HousingCapacityProvided > 0)
             return (int)Math.Min(recipe.HousingCapacityProvided, int.MaxValue);
-        // #469: os andares da planta guardada por prédio (a mesma planta, com a obra do morador): gerar a planta inteira a cada pergunta
-        // (paredes, conjunto de células) custava mais que o resto da conta, e a casa em metros tem muito mais arestas
-        return BuildingLayoutCache.Of(building).Layout.Floors;
+        // #251 (AD-368): com a regra do cenário, a casa de família é de uma família só, com todos os andares
+        return IsFamilyHouse(world, building) ? FamiliesPerHouse(world) : FloorsOf(building);
     }
+
+    /// <summary>Por quantas partes a gente do prédio se divide no aperto (<c>Quarter.HomeSqualor</c>, gente por andar): as vagas de domicílio
+    /// (um por andar, na regra de antes), salvo na casa de uma família só (#251, AD-368), em que são os andares dela.</summary>
+    public static int CrowdUnits(WorldState world, Building building) =>
+        IsFamilyHouse(world, building) ? FloorsOf(building) : Of(world, building);
+
+    /// <summary>#251: a casa segue a regra de famílias por casa do cenário (casa de família, sem vagas declaradas na receita).</summary>
+    private static bool IsFamilyHouse(WorldState world, Building building) =>
+        FamiliesPerHouse(world) > 0 && CityOccupancy.IsDwelling(world, building.BuildingTypeId)
+        && !(world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.HousingCapacityProvided > 0);
+
+    /// <summary>#251: famílias por casa do cenário (<see cref="BuildingSizeRules.HouseholdsPerHouse"/>); 0 = uma por andar, a regra de antes.</summary>
+    public static int FamiliesPerHouse(WorldState world) => world.CityRules.EffectiveLayout().Sizes?.HouseholdsPerHouse ?? 0;
+
+    /// <summary>Os andares do prédio. #469: da planta guardada por prédio (a mesma planta, com a obra do morador): gerar a planta inteira a
+    /// cada pergunta (paredes, conjunto de células) custava mais que o resto da conta, e a casa em metros tem muito mais arestas.</summary>
+    public static int FloorsOf(Building building) => BuildingLayoutCache.Of(building).Layout.Floors;
 
     /// <summary>Domicílios por prédio em que moram agora, de uma só passada (O(domicílios)).</summary>
     public static Dictionary<BuildingId, int> TenantsByBuilding(WorldState world)

@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -82,6 +83,7 @@ public sealed class MigrationSystem : ISimulationSystem
         }
 
         SafetyCache? safetyCache = null;
+        var grownBounds = new Dictionary<CityId, (long Population, CityBounds Bounds)>();
         foreach (var household in world.Households.OrderBy(h => h.Id.Value).ToList())
         {
             if (household.PendingRelocationCity is not null) continue;
@@ -90,7 +92,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
             var currentCity = head.City;
             bool landScarce = IsLandScarce(currentCity);
-            if (!NeedsMigration(world, rules, household, head, landScarce, activeCities)) continue;
+            if (!NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds)) continue;
 
             City? bestCity = null;
             // Edge case (dynamic-city-growth): mapa sem célula livre em lugar nenhum força o score de
@@ -129,7 +131,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
     private static bool NeedsMigration(
         WorldState world, CityRules rules, Household household, Npc head, bool landScarce,
-        IReadOnlyList<City> activeCities)
+        IReadOnlyList<City> activeCities, Dictionary<CityId, (long Population, CityBounds Bounds)> grownBounds)
     {
         if (landScarce || household.IsHomeless)
             return true;
@@ -150,8 +152,12 @@ public sealed class MigrationSystem : ISimulationSystem
         if (city is null)
             return true;
 
+        // #251 (custo): o limite crescido é da cidade (prédios e população), não da casa: um por cidade e população no tick,
+        // não um por casa (com o dobro de casas, refazer as caixas dos prédios por família dobrava a alocação do sistema).
         long population = CityPopulationQuery.Population(world, city.Id);
-        var (bounds, _) = CityOccupancy.ResolveGrownBounds(world, city, population);
+        if (!grownBounds.TryGetValue(city.Id, out var known) || known.Population != population)
+            grownBounds[city.Id] = known = (population, CityOccupancy.ResolveGrownBounds(world, city, population).Bounds);
+        var bounds = known.Bounds;
         // A posição corrente pode estar fora da cidade por trabalho, visita ou deslocamento.
         // Só a residência estável fora dos bounds representa falta real de moradia local.
         return !bounds.Contains(household.Location);

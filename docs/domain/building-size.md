@@ -9,12 +9,16 @@ pessoa. Vista de dentro (1ª e 3ª pessoa), a vila parecia de brinquedo. Agora o
   parede e pelo sorteio do mundo (semente e id: nenhuma casa igual à outra). `Rooms.shapes` do cenário continua valendo e vence.
 - **Casa**: vão de madeira 6 m (pedra 7,5 m, metade das casas de pedra), comprimento 7,5 m + 1,2 m por morador além de dois, menos um
   vão (3 m) se pobre, mais um se remediado, ±1 célula, entre 7,5 e 12 m: **4–5 × 5–8 células**. Os andares seguem a regra de sempre
-  (a casa de 2 andares abriga 2 domicílios).
+  (a casa de 2 andares abriga 2 domicílios, salvo a casa de uma família abaixo).
 - **Oficina** 7,5 × 9 m, **celeiro** 9 × 12 m (até 18 m); um vão a mais a cada 20 vagas. Sem chão seco para o que se quer, o menor do
   mesmo uso (`BuildingSizing.Compact`: casa 6 × 6 m, oficina 7,5 × 9 m, celeiro 9 × 12 m) antes do último degrau, o que cobre rua e
   água (`BuildingPlacementResolver.ResolveSized`); a casa menor vem antes de dividir a casa de outra família. Com a água espalhada
   célula a célula de hoje (~10%; a hidrologia é a #215) não há 12 × 18 m secos: o celeiro grande espera a #215.
 - Regras em `CityLayout.Sizes` (`BuildingSizeRules`); nulo = a planta de antes pelo tipo (cenários e testes antigos).
+- **Casa de uma família** (#251, AD-368): `Sizes.HouseholdsPerHouse` = 1 (os mundos do menu) faz o sobrado ser de uma família só
+  (`DwellingCapacity`; o aperto de `Quarter` segue contando por andar). Na semeadura o lote é reservado no alcance da vila que está
+  nascendo (`seedingPopulation` em `CityOccupancy.FindPlacement`): cada família ganha o lote dela na rua; depois, quem sobra pede casa
+  e abre lote novo (`BuildWorks`), sem morar no andar de outra. 0 ou ausente = um domicílio por andar (o de antes, a vila de código).
 
 ## Rua, lote e alcance da cidade (`CityLayoutRules`, `StreetNetwork`, `CityOccupancy`)
 - Principal e travessas com `StreetWidthCells` = 3 (4,5 m; o eixo mais as faixas dos lados, em terra seca livre); a viela segue com

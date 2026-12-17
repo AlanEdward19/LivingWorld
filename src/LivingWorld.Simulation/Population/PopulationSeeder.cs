@@ -164,12 +164,15 @@ public static class PopulationSeeder
             // casa de outra família, erguer sem rua) — a água e a falta de saída ficam para o último degrau, com qualquer planta.
             var compact = BuildingSizes.CompactOf(world, InitialHouseBuildingTypeId, shape);
             var small = compact is null ? null : new Building(candidate.Id, city.Id, InitialHouseBuildingTypeId, world.CurrentDate.TotalHours, shape: compact);
+            // #251 (AD-368): com a casa de uma família só, o lote de cada família é reservado no alcance da vila que está nascendo (a gente
+            // ainda não está no mundo); sem a regra, o alcance de antes (o de uma cidade vazia)
+            long reach = DwellingCapacity.FamiliesPerHouse(world) > 0 ? population : 0;
             (CellCoord Position, int Orientation, bool IsDerived, int Croft)? Lot(int from, int to)
             {
-                var lot = BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, profile, from, to, chooseOrientation: true);
+                var lot = BuildingPlacementResolver.ResolveLot(candidate, city, world, bounds, profile, from, to, chooseOrientation: true, seedingPopulation: reach);
                 if (lot is null && small is not null)
                 {
-                    lot = BuildingPlacementResolver.ResolveLot(small, city, world, bounds, profile, from, to, chooseOrientation: true);
+                    lot = BuildingPlacementResolver.ResolveLot(small, city, world, bounds, profile, from, to, chooseOrientation: true, seedingPopulation: reach);
                     if (lot is not null) { shape = compact; candidate = small; }
                 }
                 return lot;
@@ -182,7 +185,8 @@ public static class PopulationSeeder
                 shared = LeastCrowdedDwelling(world, city, houseIds);
             if (layout && placement is null && shared is null)
                 placement = BuildingPlacementResolver.ResolveLot(
-                    candidate, city, world, bounds, profile, PlacementPolicy.LevelCount - 1, PlacementPolicy.LevelCount - 1, chooseOrientation: true);
+                    candidate, city, world, bounds, profile, PlacementPolicy.LevelCount - 1, PlacementPolicy.LevelCount - 1, chooseOrientation: true,
+                    seedingPopulation: reach);
 
             // city-building-separation: sem terra livre a casa não vira um prédio empilhado sobre outro;
             // ela se estende para cima — o domicílio passa a morar num andar livre de uma casa que já existe
