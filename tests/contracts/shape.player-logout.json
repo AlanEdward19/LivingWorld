@@ -1,5 +1,7 @@
 {
-  "disappearedAtMs": "number",
+  "away": "boolean",
+  "dazed": "boolean",
+  "disappearedAtMs?": "number",
   "npcId": "number",
   "playerId": "string"
 }

@@ -126,7 +126,7 @@ public class PlayerIncarnationTests
     }
 
     [Fact]
-    public void Logout_emits_the_disappearance_frees_the_job_and_the_home_and_the_family_misses_the_npc()
+    public void Logout_of_the_own_character_takes_it_out_of_the_world_frees_the_job_keeps_the_home_and_the_family_misses_it()
     {
         var (world, clock, sink, ctx) = Village(5);
         var npc = Pick(world);
@@ -134,6 +134,7 @@ public class PlayerIncarnationTests
         var household = world.FindHousehold(npc.Household!.Value)!;
         var family = household.Members.Where(m => m != npc.Id).ToList();
         Assert.NotEmpty(family);
+        npc.MarkPlayerCharacter("alan"); // #63: o personagem próprio (o criado pelo jogador)
         Assert.True(PlayerCommands.Incarnate(world, ctx, npc.Id, "alan").IsSuccess);
         sink.DrainAll();
 
@@ -144,21 +145,40 @@ public class PlayerIncarnationTests
         Assert.Contains(events, e => e.Kind == WorldEventKind.PlayerDisappeared);
         Assert.Null(npc.ControllerId);
         Assert.NotNull(npc.DisappearedAtTick);
-        Assert.DoesNotContain(npc.Id, workplace.Employees);
+        Assert.True(npc.IsAway);
+        Assert.DoesNotContain(npc.Id, workplace.Employees); // não aparece: perde a vaga
         Assert.Null(npc.Employer);
-        Assert.DoesNotContain(npc.Id, household.Members);
-        Assert.NotNull(npc.Household); // vive sozinho em outro domicílio
-        Assert.NotEqual(household.Id, npc.Household);
+        Assert.Contains(npc.Id, household.Members); // segue morador até ser dado por morto
+        Assert.Equal(household.Id, npc.Household);
         Assert.All(family, id => Assert.Contains(
             world.CanonicalMemories.Concat(world.VolatileMemories),
             m => m.OwnerId == id && m.Participants.Contains(npc.Id) && m.Content.Contains("desapareceu", StringComparison.Ordinal)));
 
         long startedBefore = npc.ActionStartedAtTick;
-        clock.Run(world, world.Calendar.HoursPerYear); // um ano depois: o NPC não congelou
+        long age = world.CurrentDate.TotalHours - npc.BirthDate.TotalHours;
+        clock.Run(world, world.Calendar.HoursPerYear); // um ano depois: fora do mundo, nada andou para ele
+        Assert.Equal(startedBefore, npc.ActionStartedAtTick);
+        Assert.Null(npc.DeathDate);
+        Assert.True(PlayerCommands.Incarnate(world, ctx, npc.Id, "alan").IsSuccess);
+        Assert.Equal(age, world.CurrentDate.TotalHours - npc.BirthDate.TotalHours);
+    }
+
+    [Fact]
+    public void Logout_of_a_possessed_npc_hands_the_life_back_and_the_npc_does_not_freeze()
+    {
+        var (world, clock, sink, ctx) = Village(5);
+        var npc = Pick(world);
+        Assert.True(PlayerCommands.Incarnate(world, ctx, npc.Id, "alan").IsSuccess);
+        sink.DrainAll();
+
+        Assert.True(PlayerCommands.Logout(world, ctx, "alan").IsSuccess);
+
+        Assert.DoesNotContain(sink.DrainAll(), e => e.Kind == WorldEventKind.PlayerDisappeared);
+        Assert.Null(npc.DisappearedAtTick);
+        long startedBefore = npc.ActionStartedAtTick;
+        clock.Run(world, world.Calendar.HoursPerYear);
         Assert.Null(npc.ControllerId);
-        // AD-157b: antes olhava a fome diferente de 100; com a refeição de rotina ele pode ter acabado de comer nessa hora. Não
-        // congelar é seguir escolhendo ações: a última começou depois do logout (ou morreu pelas regras de sempre)
-        Assert.True(npc.ActionStartedAtTick > startedBefore || !npc.IsAlive);
+        Assert.True(npc.ActionStartedAtTick > startedBefore || !npc.IsAlive); // segue escolhendo ações (ou morreu pelas regras de sempre)
     }
 
     [Fact]
@@ -204,8 +224,7 @@ public class PlayerIncarnationTests
             && n.AgeYears(world.CurrentDate) is >= 22 and <= 35);
         var family = world.FindHousehold(npc.Household!.Value)!.Members.Where(m => m != npc.Id).Select(m => world.FindNpc(m)!).ToList();
         npc.CreditWallet(new LivingWorld.Domain.Shared.Money(5000)); // sem casa nem emprego, só quem tem moeda come durante a procura
-        Assert.True(PlayerCommands.Incarnate(world, ctx, npc.Id, "alan").IsSuccess);
-        Assert.True(PlayerCommands.Logout(world, ctx, "alan").IsSuccess);
+        Disappearance.Apply(world, ctx, npc); // o sumiço do NPC (#63: sair do jogo não é mais sumir; o motor ainda some assim)
         sink.Events.Clear();
         return (world, clock, sink, npc, family);
     }

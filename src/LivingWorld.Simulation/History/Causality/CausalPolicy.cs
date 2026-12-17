@@ -60,6 +60,7 @@ public static class CausalPolicy
         WorldEventKind.IdentityChanged, WorldEventKind.PossessionResisted, WorldEventKind.PowerInvoked,
         // Jogador e histórico (derivados de um evento anterior)
         WorldEventKind.DisappearedFound, WorldEventKind.SearchGaveUp, WorldEventKind.FactRecorded,
+        WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
     ];

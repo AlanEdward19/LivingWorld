@@ -473,7 +473,7 @@ public sealed class CourtshipSystem : ISimulationSystem
             return true;
 
         var spouse = world.FindNpc(spouseId);
-        if (spouse is { IsAlive: true }) return false;
+        if (spouse is { IsAlive: true } or { IsAway: true }) return false; // #63: o cônjuge fora do mundo segue casado até ser dado por morto
         if (spouse?.DeathDate is not { } widowed) return true;
         int mourning = npc.Sex == Sex.Female ? rules.WidowMourningMonths : rules.WidowerMourningMonths;
         return now.TotalHours - widowed.TotalHours >= (long)mourning * now.Calendar.HoursPerMonth;

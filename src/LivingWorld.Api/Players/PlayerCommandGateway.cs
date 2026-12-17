@@ -138,10 +138,16 @@ public sealed partial class PlayerCommandGateway(
             var world = host.Current;
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
             var before = players.Log.Last;
+            // #63 (AD-366): o personagem próprio que volta ao mundo recebe o relatório do que mudou enquanto esteve fora
+            var away = command.Kind == PlayerCommandKind.Incarnate && world.FindNpc(new NpcId(command.NpcId ?? -1)) is
+                { IsAway: true, AwaySinceMs: { } since, DisappearedAtTick: { } gone } back && back.PlayerCharacterOf == playerId
+                ? (Since: since, Gone: gone) : ((long Since, long Gone)?)null;
             var reply = command.Kind switch
             {
                 PlayerCommandKind.Incarnate => Map(players.Incarnate(world, new NpcId(command.NpcId ?? -1), playerId, command.Mode),
-                    _ => new { npcId = command.NpcId, playerId }),
+                    _ => away is { } a && world.FindNpc(new NpcId(command.NpcId!.Value)) is { } npc
+                        ? new { npcId = command.NpcId, playerId, returned = ReturnReport.Of(world, npc, world.CurrentDate.TotalMilliseconds - a.Since, a.Gone) }
+                        : (object)new { npcId = command.NpcId, playerId }),
                 PlayerCommandKind.Switch => Map(players.Switch(world, new NpcId(command.NpcId ?? -1), playerId),
                     _ => new { npcId = command.NpcId, playerId }), // #252: troca de corpo sem sumir
                 PlayerCommandKind.Move => Map(players.Move(world, playerId, command.Dx, command.Dy),
@@ -190,7 +196,7 @@ public sealed partial class PlayerCommandGateway(
                             command.Spec.Role?.RelativeId is { } relative ? world.FindNpc(new NpcId(relative)) : null),
                     }),
                 PlayerCommandKind.Logout => Map(players.Logout(world, playerId),
-                    npc => new { npcId = npc.Id.Value, playerId, disappearedAtTick = npc.DisappearedAtTick }),
+                    npc => new { npcId = npc.Id.Value, playerId, disappearedAtTick = npc.DisappearedAtTick, away = npc.IsAway, dazed = npc.Will is { Dazed: true } }),
                 _ => new PlayerReply(StatusCodes.Status400BadRequest, null, "comando: não é de jogador"),
             };
             if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);

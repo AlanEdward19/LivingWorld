@@ -42,7 +42,7 @@ internal static class Debts
     /// ao primeiro); sem herdeiro, ao tesouro da cidade dele.</summary>
     public static void ReassignClaim(WorldState world, Loan loan)
     {
-        if (loan.FromCity || world.FindNpc(new NpcId(loan.Lender)) is not { IsAlive: false } gone) return;
+        if (loan.FromCity || world.FindNpc(new NpcId(loan.Lender)) is not { IsAlive: false, IsAway: false } gone) return; // #63: fora do mundo não é morto
         var heirs = (world.CrimeOn ? EstateSystem.NormHeirs(world, gone) : EstateSystem.HeirsOf(world, gone))
             .Where(h => h.IsAlive && h.Id.Value != loan.Borrower).ToList();
         if (heirs.Count == 0)

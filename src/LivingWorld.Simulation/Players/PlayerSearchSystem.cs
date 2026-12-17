@@ -69,6 +69,11 @@ public sealed class PlayerSearchSystem : ISimulationSystem
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
         var parts = evt.Payload?.Split('|');
+        if (parts is { Length: 2 } && parts[0] == ReturnNews.Prefix) // #63: a notícia da volta corre
+        {
+            ReturnNews.Hour(world, ctx, long.Parse(parts[1], CultureInfo.InvariantCulture));
+            return;
+        }
         if (parts is { Length: 3 } && parts[0] is Presume or Pool)
         {
             Abandon(world, ctx, parts[0], new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)),
@@ -83,13 +88,14 @@ public sealed class PlayerSearchSystem : ISimulationSystem
             .Select(pair => pair.Split(':'))
             .Select(pair => (Id: new NpcId(long.Parse(pair[0], CultureInfo.InvariantCulture)), Strength: double.Parse(pair[1], CultureInfo.InvariantCulture)))
             .ToList();
-        if (missing is not { IsAlive: true, DisappearedAtTick: not null }) return; // morreu ou já foi achado
+        if (missing is not ({ IsAlive: true } or { IsAway: true }) || missing.DisappearedAtTick is null) return; // morreu ou já foi achado
+        bool away = missing.IsAway; // #63: o personagem próprio fora do mundo é procurado do mesmo jeito, mas não há onde achá-lo
 
         var rules = world.Players;
         foreach (var (searcherId, strength) in bonds)
         {
             if (SearchHorizon(rules, strength) < day) continue; // já parou de procurar
-            if (world.FindNpc(searcherId) is not { IsAlive: true } searcher || searcher.City != missing.City) continue;
+            if (away || world.FindNpc(searcherId) is not { IsAlive: true } searcher || searcher.City != missing.City) continue;
 
             double roll = ctx.OneShot($"player-search-{missing.Id.Value}-{searcherId.Value}-{day}").NextDouble();
             if (roll >= DailyFindChanceAtFullBond * strength / 100.0) continue;
@@ -110,7 +116,7 @@ public sealed class PlayerSearchSystem : ISimulationSystem
 
     private static void Found(WorldState world, TickContext ctx, Npc missing, Npc searcher, int day)
     {
-        if (world.Players.Enabled) LateReturn.Apply(world, ctx, missing, LateReturn.BySearch); // AD-196: achado, volta para casa
+        if (world.Players.Enabled) LateReturn.Apply(world, ctx, missing, LateReturn.BySearch, searcher); // AD-196: achado, volta para casa (quem achou sabe já, #63)
         missing.Reappear();
         long now = ctx.CurrentTick;
         foreach (var key in new[] { new RelationshipKey(searcher.Id, missing.Id), new RelationshipKey(missing.Id, searcher.Id) })
@@ -139,9 +145,11 @@ public sealed class PlayerSearchSystem : ISimulationSystem
     /// <summary>A janela do cenário venceu e ele segue sumido do mesmo sumiço: morte presumida ou volta ao pool.</summary>
     private static void Abandon(WorldState world, TickContext ctx, string kind, NpcId id, long disappearedAt)
     {
-        if (world.FindNpc(id) is not { IsAlive: true } npc || npc.DisappearedAtTick != disappearedAt || npc.ControllerId is not null)
+        var npc = world.FindNpc(id);
+        if (npc is not ({ IsAlive: true } or { IsAway: true }) || npc.DisappearedAtTick != disappearedAt || npc.ControllerId is not null)
             return;
         int days = (int)((ctx.CurrentTick - disappearedAt) / world.Calendar.HoursPerDay);
+        if (kind == Pool && npc.IsAway) return; // #63: o motor nunca toma o personagem próprio: segue sumido
         if (kind == Pool)
         {
             LateReturn.Apply(world, ctx, npc, LateReturn.ByPool);
@@ -150,7 +158,7 @@ public sealed class PlayerSearchSystem : ISimulationSystem
         }
         if (npc.PresumedDeadAtTick is not null) return;
 
-        if (!world.Players.PresumedDeadMayReturn)
+        if (!world.Players.PresumedDeadMayReturn && !npc.IsAway) // #63: o personagem próprio dado por morto ainda pode voltar (decisão do dono)
         {
             // a declaração é a morte do personagem: herança, dívida, viuvez, luto e espólio pelo caminho de qualquer morte
             NpcDeath.Apply(world, ctx, npc, WorldEventKind.PresumedDead, string.Create(CultureInfo.InvariantCulture, $"{days}|0"));
@@ -164,6 +172,7 @@ public sealed class PlayerSearchSystem : ISimulationSystem
         if (npc.Spouse is { } spouseId && world.FindNpc(spouseId) is { } spouse && spouse.Spouse == npc.Id) spouse.EndMarriage();
         npc.EndMarriage();
         npc.MarkPresumedDead(ctx.CurrentTick);
+        if (npc.IsAway) PlayerAway.LeaveHome(world, ctx, npc); // #63: dado por morto, deixa de contar na casa (como a morte)
     }
 
     private static string Payload(NpcId missing, int day, IReadOnlyList<(NpcId Id, double Strength)> bonds) =>
