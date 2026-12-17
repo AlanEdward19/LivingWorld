@@ -135,7 +135,7 @@ public class CharacterBuilderTests
 
     [Trait("Speed", "Slow")]
     [Fact]
-    public void A_sibling_shares_the_parents_and_the_house_and_needs_parents_on_record()
+    public void A_sibling_shares_the_parents_and_the_house_and_a_founder_sibling_gets_registered_dead_parents()
     {
         var arm = Village(7);
         var w = arm.World;
@@ -155,9 +155,9 @@ public class CharacterBuilderTests
         Assert.Equal((sibling!.MotherId, sibling.FatherId), (made.Value!.MotherId, made.Value.FatherId));
         Assert.Equal(sibling.Household, made.Value.Household);
         var founder = w.Npcs.First(n => n.IsAlive && n.MotherId is null && n.FatherId is null && n.City == city.Id);
-        var refused = service.Character(w, "fia", new CharacterSpec(city.Id.Value, Role: Relative(CharacterRole.Sibling, founder)));
-        Assert.StartsWith(PlayerCommands.Conflict, refused.Error);
-        Assert.Contains("pais", refused.Error);
+        var withAncestors = CharacterBuilder.Resolve(w, "fia", new CharacterSpec(city.Id.Value, Role: Relative(CharacterRole.Sibling, founder)));
+        Assert.True(withAncestors.IsSuccess, withAncestors.Error); // #220: o motor registra pais já falecidos (decisão do dono)
+        Assert.False(withAncestors.Value!.Ancestors!.Mother.IsAlive);
     }
 
     [Fact]

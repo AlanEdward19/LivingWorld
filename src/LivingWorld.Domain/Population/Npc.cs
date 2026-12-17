@@ -78,8 +78,29 @@ public sealed class Npc
     public WorldDate BirthDate { get; private set; }
     public CultureId Culture { get; }
     public CellCoord BirthLocation { get; }
-    public NpcId? MotherId { get; }
-    public NpcId? FatherId { get; }
+    public NpcId? MotherId { get; private set; }
+    public NpcId? FatherId { get; private set; }
+
+    /// <summary>#220 (AD-369): registra os pais de quem não tinha nenhum no registro (o fundador cujos pais o criador de personagem
+    /// registra já falecidos). Só preenche o vazio: quem já tem pai ou mãe registrados não troca de genealogia.</summary>
+    public void RecordParents(NpcId? motherId, NpcId? fatherId)
+    {
+        if (MotherId is not null || FatherId is not null)
+            throw new InvalidOperationException($"NPC {Id} já tem pais registrados");
+        MotherId = motherId;
+        FatherId = fatherId;
+        TouchCanonical();
+    }
+
+    /// <summary>#220 (AD-369): registra o pai ou a mãe que faltava (o sogro ou a sogra que o criador traz); o outro fica como está.</summary>
+    public void RecordParent(Sex sex, NpcId parentId)
+    {
+        if ((sex == Sex.Female ? MotherId : FatherId) is not null)
+            throw new InvalidOperationException($"NPC {Id} já tem {(sex == Sex.Female ? "mãe" : "pai")} registrado");
+        if (sex == Sex.Female) MotherId = parentId;
+        else FatherId = parentId;
+        TouchCanonical();
+    }
 
     public HouseholdId? Household { get; private set; }
     public int Health { get; private set; }
@@ -356,6 +377,14 @@ public sealed class Npc
     /// mortalidade do 1º ano (prematuridade).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? GestationAtBirthDays { get; private set; }
+
+    /// <summary>#220 (AD-369): o bebê de colo montado no criador de personagem conta como nascido no mundo, a termo, para mamar
+    /// pela regra de qualquer lactente (a mãe registrada passa a ter o parto). Só antes de entrar no mundo.</summary>
+    public void RecordGestation(int days)
+    {
+        GestationAtBirthDays = days;
+        TouchCanonical();
+    }
 
     /// <summary>Horas somadas à idade biológica na mortalidade (transferência de anos de vida por poder); 0 = nenhuma.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

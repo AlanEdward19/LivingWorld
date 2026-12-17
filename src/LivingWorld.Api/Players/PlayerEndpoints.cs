@@ -27,6 +27,9 @@ public sealed record PlayerSleepRequest(int? UntilHour = null);
 /// <summary>#267: <c>UntilReturn</c> acelera até a volta do turno de quem da casa está no trabalho.</summary>
 public sealed record PlayerAccelerateRequest(bool UntilReturn = false);
 
+/// <summary>#220: até onde a criança pequena cresce com o tempo acelerado: <c>birthday</c> (o próximo aniversário) ou <c>playable</c>.</summary>
+public sealed record PlayerGrowRequest(string? Until = null);
+
 /// <summary>#267: "ir até": uma célula (<c>X</c>, <c>Y</c>), uma pessoa (<c>NpcId</c>) ou um prédio (<c>BuildingId</c>, a soleira dele); <c>Label</c> é só o nome que o cliente mostra.</summary>
 public sealed record PlayerGoRequest(int? X = null, int? Y = null, long? NpcId = null, long? BuildingId = null, string? Label = null);
 /// <summary>AD-197q: pedir uma amostra do agregado de <c>CityId</c> ao criador de personagem. Filtro opcional (<c>Sex</c>: Female/Male,
@@ -172,6 +175,9 @@ public static class PlayerEndpoints
             Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Sleep, UntilHour: request?.UntilHour)));
         app.MapPost("/players/{playerId}/accelerate", (HttpContext http, string playerId, PlayerAccelerateRequest? request) =>
             Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Accelerate, UntilReturn: request?.UntilReturn == true)));
+        // #220: a criança pequena cresce com o tempo acelerado (até o próximo aniversário ou a idade jogável), só quem joga sozinho
+        app.MapPost("/players/{playerId}/grow", (HttpContext http, string playerId, PlayerGrowRequest? request) =>
+            Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Grow, Label: request?.Until ?? PlayerBody.GrowToBirthday)));
         // #260: a velocidade do tempo do jogador (0 pausa, 1, 2, 3), só quem joga sozinho
         app.MapPost("/players/{playerId}/speed", (HttpContext http, string playerId, PlayerSpeedRequest request) =>
             Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: request.Speed)));

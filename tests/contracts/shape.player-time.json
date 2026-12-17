@@ -1,5 +1,17 @@
 {
   "canSkip": "boolean",
+  "growing?": "boolean",
+  "growth?": {
+    "ageYears": "number",
+    "canGrow": "boolean",
+    "hands": "boolean",
+    "nextBirthdayMs": "number",
+    "nursling": "boolean",
+    "playableAge": "number",
+    "playableAtMs": "number",
+    "talks": "boolean",
+    "walks": "boolean"
+  },
   "lastWakeReason?": "string",
   "playersPresent": "number",
   "rhythm": "string",

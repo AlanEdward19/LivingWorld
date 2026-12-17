@@ -107,7 +107,9 @@ public static class PlayerCommands
         var npc = world.FindNpc(npcId);
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (PossessedByPower(world, npc) is { } taken) return taken;
-        if (action is { } chosen && !Choosable.Contains(chosen)) return Result<Unit>.Fail("action: fora do que o jogador pode escolher");
+        // #220: chorar é a voz da criança pequena (chama quem cuida, como a de todo bebê); para os demais, fora do que se escolhe
+        if (action is { } chosen && !Choosable.Contains(chosen) && !(chosen == ActionType.Cry && PlayerBody.IsSmallChild(world, npc)))
+            return Result<Unit>.Fail("action: fora do que o jogador pode escolher");
         if (action == ActionType.UsePower && !world.Players.Enabled) return Result<Unit>.Fail("action: fora do que o jogador pode escolher");
         if (action == ActionType.UsePower && !Carries(world, npc, powerId))
             return Result<Unit>.Fail("powerId: o NPC não porta esse poder");

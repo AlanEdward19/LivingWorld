@@ -439,6 +439,13 @@ func player_speed(player_id: String, speed: int) -> Dictionary:
 
 
 ## AD-197c: encerrar o pulo de tempo (acordar).
+## #220: a criança pequena cresce com o tempo acelerado até `until` ("birthday", o próximo aniversário, ou "playable", a idade em que o
+## jogador conduz o dia). Só quem joga sozinho; o motor recusa (409) com o motivo.
+func player_grow(player_id: String, until: String = "birthday") -> Dictionary:
+	var response: Dictionary = await _player_command({"command": "grow", "until": until}, "POST", "/players/%s/grow" % player_id.uri_encode(), {"until": until})
+	return _checked("/players/grow", {"status": response.status, "body": response.body}, "player-time")
+
+
 func player_wake(player_id: String) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "wake"}, "POST", "/players/%s/wake" % player_id.uri_encode(), null)
 	return _checked("/players/wake", {"status": response.status, "body": response.body}, "player-time")
