@@ -113,6 +113,7 @@ public static class PlayerChannelEndpoints
                 "sleep" => new PlayerCommandRequest(PlayerCommandKind.Sleep, UntilHour: node?["untilHour"]?.GetValue<int>()),
                 "accelerate" => new PlayerCommandRequest(PlayerCommandKind.Accelerate, UntilReturn: node?["untilReturn"]?.GetValue<bool>() ?? false), // #267: até a volta do turno
                 "wake" => new PlayerCommandRequest(PlayerCommandKind.Wake),
+                "grow" => new PlayerCommandRequest(PlayerCommandKind.Grow, Label: node?["until"]?.GetValue<string>() ?? PlayerBody.GrowToBirthday), // #220
                 "speed" => new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: node?["speed"]?.GetValue<int>()), // #260: 0 pausa, 1, 2, 3
                 // AD-197d: interagir com o que está perto, pela oferta do motor ("reach" lista o que se alcança)
                 "interact" when node?["kind"] is { } kind && node?["id"] is { } id && node?["verb"] is { } verb =>
