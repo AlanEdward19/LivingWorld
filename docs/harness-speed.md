@@ -78,7 +78,8 @@ O limite de 60 min por job é ~3x o pior medido (folga para runner lento sem esc
 arquivo, por isso 30. O custo por NPC-tick do século não regrediu (20 anos, seeds 1–3, máquina local com outros agentes:
 96b892b1 2,31–2,58; 978f8da3 2,15–2,80; main 2,00–2,73 us): ele não cabia por ser 20 seeds de 100 anos em 4 núcleos. A
 corrida lida do arquivo é a simulada: o ano 10 da seed 1 bate com uma corrida isolada e a natalidade sai o mesmo 61,295…
-do runner único. Vermelhos que ficam são bugs com issue (ver AD-371). Noite vermelha abre/comenta a issue `nightly-red`.
+do runner único. Mais duas noites: 23,7 min (cca1da3f) e 24,6 min (5e86c067, com a main da #524). Vermelhos que ficam são
+bugs com issue (ver AD-371). Noite vermelha abre/comenta a issue `nightly-red`.
 
 ## A integração fora do verify de rotina (#515, AD-370)
 `test.sh --project integration` (636 testes, 2026-12-17, 4 núcleos, máquina dividida com outros agentes): 137 s de relógio e
