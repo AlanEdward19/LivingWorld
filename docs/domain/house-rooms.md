@@ -19,7 +19,7 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
 - `RoomPlanner` (puro, sem RNG nem tick) divide o andar por cortes retos proporcionais ao peso, cada lado conexo, e liga
   os cômodos por **uma porta por ligação** de uma árvore que parte da entrada (a aresta de menor hash entre dois cômodos).
   Andar pequeno demais perde cômodos do fim do plano; com menos de dois fica um cômodo só. Sem `Rooms`, um cômodo só.
-  Com `minSide` 2 o corte não deixa faixa de 1,5 m: todo cômodo cabe 3 × 3 m (o catálogo do menu; 1 = sem exigência).
+  Com `minSide` 2 o corte não deixa faixa de 1,5 m: todo cômodo cabe 3 × 3 m (o catálogo do menu; ausente ou 1 = sem exigência, e o mundo gravado antes reabre com o mesmo hash).
 - Mobília: cada peça vai às células dos cômodos cujo `uses` casa com um `Action` dos pontos de uso do objeto (a cama no cômodo
   de dormir, a mesa no de comer); `rooms` da peça vence (a mesa na cozinha) e, sem esse cômodo no andar, vale o uso; sem uso
   declarado ou sem cômodo que atenda, em qualquer um. Sempre mantém o caminho:

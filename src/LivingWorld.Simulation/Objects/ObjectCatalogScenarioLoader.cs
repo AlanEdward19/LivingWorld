@@ -204,7 +204,7 @@ public static class ObjectCatalogScenarioLoader
             int minCells = 1;
             if (o["minCells"] is not null && !(o["minCells"] is JsonValue mv && mv.TryGetValue(out minCells) && minCells >= 1))
                 return Result<RoomCatalog?>.Fail($"{at}.minCells: inteiro maior ou igual a 1");
-            int minSide = 1;
+            int minSide = 0;
             if (o["minSide"] is not null && !(o["minSide"] is JsonValue sv && sv.TryGetValue(out minSide) && minSide >= 1))
                 return Result<RoomCatalog?>.Fail($"{at}.minSide: inteiro maior ou igual a 1");
             kinds.Add(new RoomKind(id, uses, weight, minCells, minSide));

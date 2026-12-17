@@ -118,4 +118,32 @@ public class HouseLotsTests
         Assert.False(BuildWorks.NeedsHouse(world, owner, tenants, host)); // a dona fica
         Assert.True(BuildWorks.NeedsHouse(world, guest, tenants, host)); // a outra abre lote (obra) ou muda para uma vazia
     }
+
+    /// <summary>O mundo gravado antes do <c>minSide</c> (sem o campo no JSON) volta igual: o padrão fica fora do JSON, então a reabertura
+    /// reconstrói o hash canônico gravado (com padrão 1 escrito, o jogo salvo antes da #251 não abria: "não reconstrói o hash").</summary>
+    [Fact]
+    public void A_world_saved_before_min_side_reloads_to_the_same_canonical_json()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 7);
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(LivingWorld.Simulation.Core.WorldSnapshot.Serialize(world))!;
+        Assert.True(StripMinSide(saved) > 0); // o mundo do menu tem cômodo com lado mínimo
+
+        var reloaded = System.Text.Json.Nodes.JsonNode.Parse(
+            LivingWorld.Simulation.Core.WorldSnapshot.Serialize(LivingWorld.Simulation.Core.WorldSnapshot.Deserialize(saved.ToJsonString())));
+
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(saved, reloaded));
+    }
+
+    private static int StripMinSide(System.Text.Json.Nodes.JsonNode? node)
+    {
+        int removed = 0;
+        if (node is System.Text.Json.Nodes.JsonObject o)
+        {
+            if (o.Remove("MinSide")) removed++;
+            foreach (var (_, child) in o.ToList()) removed += StripMinSide(child);
+        }
+        else if (node is System.Text.Json.Nodes.JsonArray a)
+            foreach (var child in a) removed += StripMinSide(child);
+        return removed;
+    }
 }
