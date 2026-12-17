@@ -36,6 +36,12 @@ namespace LivingWorld.Tests.LongRunning.Cities;
 public class LodConservationScenarioTests
 {
     private const int DaysPerYear = 360;
+
+    /// <summary>Os pools das duas cidades (20 + 15) mais os dois moradores fixos. #521: o mapa é o de uma vila deste tamanho
+    /// (<see cref="ScenarioRunner.InitialMap"/>), não o 10x10 de antes da escala real (#214): com prédios em metros a folga em
+    /// volta de uma cidade é de 8 células (<c>BuildingSizeRules.CityRingCells</c>), e no 10x10 nenhuma célula fica a essa
+    /// distância da cidade B, então a fundação recusava honestamente (sem sítio) e o cenário nunca exercitava o terceiro mecanismo.</summary>
+    private const int ScenarioPopulation = 20 + 15 + 2;
     private static readonly ResourceType Food = new(1);
     private static readonly Personality NeutralPersonality =
         Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!;
@@ -81,7 +87,7 @@ public class LodConservationScenarioTests
     {
         var rules = MakeRules();
         var world = new WorldState(
-            ScenarioRunner.DefaultCalendar, seed, ScenarioRunner.DefaultMap(seed),
+            ScenarioRunner.DefaultCalendar, seed, ScenarioRunner.InitialMap(seed, ScenarioPopulation),
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
             economyRules: MakeEconomyRules(), cityRules: rules);
