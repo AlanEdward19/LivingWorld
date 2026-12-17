@@ -11,6 +11,8 @@ on:
       - .github/workflows/release.yml
       - scripts/package.sh
       - client/godot/export_presets.cfg
+      - client/godot/project.godot
+      - client/godot/icon/**
       - client/godot/Contract/local_server.gd
   workflow_dispatch:
 

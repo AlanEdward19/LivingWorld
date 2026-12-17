@@ -49,6 +49,9 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Histórico de desempenho até 2026-11-09 | [docs/desempenho-historico.md](docs/desempenho-historico.md) |
 | Servidor, API e conta Claude | [docs/server.md](../../docs/server.md) |
 
+Ícone do jogo (#510): desenhado em `icon/icon.svg` (e `icon/icon_small.svg` para 16–32 px); `bash scripts/make-icon.sh` gera o `.ico` e o `.icns`
+que os presets de exportação usam. A janela usa o mesmo ícone (`config/icon`, e o `.ico` no Windows); não roda nada por quadro.
+
 Testes do cliente: `bash scripts/client-test.sh [--filter arquivo::teste]` (com `GODOT_BIN` definido se o Godot não estiver no
 lugar padrão). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes e depois (`--steps "stress:500"`) e registre em
 [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md).

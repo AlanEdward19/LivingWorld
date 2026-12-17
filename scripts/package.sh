@@ -67,6 +67,34 @@ else
 fi
 [ -e "$STAGE/$EXE" ] || { echo "a exportação não gerou $EXE: veja o erro do Godot acima (sem os export templates do Godot $("$GODOT" --version | tail -n 1)? Editor > Gerenciar modelos de exportação; o CI os instala sozinho)" >&2; exit 1; }
 
+# #510: o ícone do jogo entrou no executável (o Godot exporta com o padrão, sem erro, se o caminho do preset estiver errado).
+# Windows: cada PNG do icon.ico está dentro do .exe (recurso RT_ICON); macOS: o .app traz o icon.icns igual. O teste local
+# com LW_PACKAGE_RUNTIME usa o editor como executável e não tem o ícone.
+if [ -z "${LW_PACKAGE_RUNTIME:-}" ]; then
+  case "$PLATFORM" in
+    windows)
+      PY="$(command -v python3 || command -v python)"
+      PYTHONIOENCODING=utf-8 "$PY" - "$(native client/godot/icon/icon.ico)" "$(native "$STAGE/$EXE")" <<'PYEOF'
+import struct, sys
+ico, exe = open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read()
+sides = []
+for i in range(struct.unpack_from("<H", ico, 4)[0]):
+    side, _, _, _, _, _, size, offset = struct.unpack_from("<BBBBHHII", ico, 6 + 16 * i)
+    if ico[offset:offset + size] not in exe:
+        sys.exit("ícone: o PNG de %d px do icon.ico não está no .exe (application/modify_resources?)" % (side or 256))
+    sides.append(side or 256)
+print("== ícone no .exe: %s px" % " ".join(map(str, sides)))
+PYEOF
+      ;;
+    macos)
+      found=""
+      for f in "$STAGE/$EXE"/Contents/Resources/*.icns; do cmp -s "$f" client/godot/icon/icon.icns && found="$f"; done
+      [ -n "$found" ] || { echo "ícone: o .app não traz o client/godot/icon/icon.icns" >&2; ls "$STAGE/$EXE/Contents/Resources" >&2; exit 1; }
+      echo "== ícone no .app: ${found#"$STAGE/"}"
+      ;;
+  esac
+fi
+
 for rid in $(pkg_rids "$PLATFORM"); do
   echo "== servidor ($rid, self-contained)"
   dest="$STAGE/$(pkg_server_dir "$PLATFORM")/$rid"

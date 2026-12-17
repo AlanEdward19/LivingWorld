@@ -37,5 +37,6 @@ do repositório e não havia licença nem release. Quem não é desenvolvedor pr
 - **Positivas**: jogar sem SDK, Git nem Godot; o mesmo contrato cliente↔API do desenvolvimento; nenhum processo órfão.
 - **Negativas / trade-offs**: zip de ~60 MB (Windows/Linux) e o dobro do servidor no macOS; sem assinatura de código o
   Windows (SmartScreen) e o macOS (Gatekeeper) avisam na primeira abertura (o `LEIA-ME.txt` explica).
-- **Follow-ups**: assinatura e notarização (macOS), Authenticode (Windows) e ícone (#471); validar os zips do CI nas três
+- **Follow-ups**: assinatura e notarização (macOS) e Authenticode (Windows) (#471); o ícone saiu na #510
+  (`client/godot/icon/`, `scripts/make-icon.sh`, gravado no `.exe` pelo próprio Godot, sem rcedit); validar os zips do CI nas três
   plataformas e o FPS do executável de release (#472). Atualizar é baixar o zip novo (sem atualização automática).
