@@ -10,8 +10,8 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Tests.Unit.Players;
 
-/// <summary>AD-197t2: parentes genealógicos (neto, sobrinho, tio, primo) com laço real pelos pais, o irmão sem pais registrados recusado
-/// com motivo, e o menor de idade que entra na casa de quem cuida.</summary>
+/// <summary>AD-197t2: parentes genealógicos (neto, sobrinho, tio, primo) com laço real pelos pais e o menor de idade que entra na casa de
+/// quem cuida. O irmão de fundador (pais já falecidos que o motor registra, #220) está em <see cref="CharacterAncestryTests"/>.</summary>
 public class CharacterKinTests
 {
     // avós (0, 1); filha Ana (2) casada com Davi (3); filho Bruno (4); filhos de Ana e Davi: Kai (5) e Lia (6)
@@ -103,21 +103,6 @@ public class CharacterKinTests
     }
 
     [Fact]
-    public void A_sibling_of_a_founder_without_recorded_parents_is_refused_with_the_reason_and_the_world_is_untouched()
-    {
-        var arm = Village();
-        var service = new PlayerService(arm.Sink);
-        string before = WorldSnapshot.CanonicalHash(arm.World);
-
-        var refused = service.Character(arm.World, "irma", Spec(arm, Role(CharacterRole.Sibling, arm.Clan[0])));
-
-        Assert.StartsWith(PlayerCommands.Conflict, refused.Error);
-        Assert.Contains("antepassados", refused.Error);
-        Assert.Empty(service.Log.Records);
-        Assert.Equal(before, WorldSnapshot.CanonicalHash(arm.World));
-    }
-
-    [Fact]
     public void An_unrelated_or_missing_via_is_refused_with_a_reason_and_nothing_changes()
     {
         var arm = Village();
@@ -186,7 +171,7 @@ public class CharacterKinTests
             new CharacterSpec(arm.City.Id.Value, AgeYears: 10, Look: new CharacterLook(HeightM: 1.80), Role: child), // altura de adulto aos 10
             new CharacterSpec(arm.City.Id.Value, AgeYears: 10), // recém-chegado sozinho: só adulto
             new CharacterSpec(arm.City.Id.Value, AgeYears: 10, Role: Role(CharacterRole.Spouse, arm.Clan[4])),
-            new CharacterSpec(arm.City.Id.Value, AgeYears: 3, Role: child), // abaixo da menor idade do criador
+            new CharacterSpec(arm.City.Id.Value, AgeYears: 3), // #220: criança pequena sozinha (só entra com quem cuide)
         };
         foreach (var spec in refusals)
         {

@@ -9,8 +9,10 @@ namespace LivingWorld.Simulation.Players;
 /// <summary>Pulo de tempo de quem joga sozinho (AD-197c, ADR-0050 decisão 3): dormindo (até <see cref="UntilMs"/>, ou acelerando até
 /// descansar) ou parado, vendo o mundo andar e perdendo necessidades. Estado do hospedeiro, fora do snapshot: o que muda o mundo
 /// (deitar, acordar) e a troca de Δ vão para o registro do jogador. <c>Task</c> (#241): o pulo acompanha uma ação longa do corpo
-/// (<see cref="PlayerTasks"/>) e acaba com ela.</summary>
-public sealed record TimeSkip(string PlayerId, long NpcId, bool Sleeping, long? UntilMs, long StartedTick, int HealthAtStart, bool Task = false);
+/// (<see cref="PlayerTasks"/>) e acaba com ela. <c>Grow</c> (#220): a criança pequena cresce com o tempo acelerado, levada pela própria
+/// vontade como qualquer criança (quem cuida a chamar não interrompe: é a vida dela).</summary>
+public sealed record TimeSkip(string PlayerId, long NpcId, bool Sleeping, long? UntilMs, long StartedTick, int HealthAtStart, bool Task = false,
+    bool Grow = false);
 
 // Parte de PlayerService — dormir e acelerar (AD-197c).
 public sealed partial class PlayerService
@@ -119,7 +121,7 @@ public sealed partial class PlayerService
         Skip = null;
         LastWakeReason = reason;
         var npc = world.FindNpc(new NpcId(skip.NpcId));
-        if (skip.Sleeping && npc is { IsAlive: true } && npc.ControllerId == skip.PlayerId)
+        if ((skip.Sleeping || skip.Grow) && npc is { IsAlive: true } && npc.ControllerId == skip.PlayerId) // #220: cresceu, volta à mão do jogador
             PlayerCommands.Act(world, npc.Id, skip.PlayerId, ActionType.Idle);
         Record(world, skip.PlayerId, PlayerCommandKind.Wake, skip.NpcId,
             new PlayerCommandRecord(0, 0, skip.PlayerId, PlayerCommandKind.Wake, Reason: reason));
@@ -193,7 +195,7 @@ public static class SkipWatch
             >= rules.BurnTemperatureC) return "fogo";
         if (100 - npc.HungerAt(now) >= rules.CriticalNeedDeficit) return "fome";
         if (100 - npc.ThirstAt(now) >= rules.CriticalNeedDeficit) return "sede";
-        if (Caller(world, npc, rules.CallerAffection) is not null) return "chamado";
+        if (!skip.Grow && Caller(world, npc, rules.CallerAffection) is not null) return "chamado"; // #220: falarem com a criança não acaba o crescer
         return null;
     }
 

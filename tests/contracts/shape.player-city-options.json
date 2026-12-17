@@ -15,6 +15,15 @@
           "npcId": "number",
           "roles": {
             "child": {
+              "ancestors": "boolean",
+              "available": "boolean",
+              "maxAge": "number",
+              "minAge": "number",
+              "reason": "string",
+              "vias": "[]"
+            },
+            "child-in-law": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -22,6 +31,7 @@
               "vias": "[]"
             },
             "cousin": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -29,6 +39,7 @@
               "vias": "[]"
             },
             "grandchild": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -36,6 +47,15 @@
               "vias": "[]"
             },
             "nephew": {
+              "ancestors": "boolean",
+              "available": "boolean",
+              "maxAge": "number",
+              "minAge": "number",
+              "reason": "string",
+              "vias": "[]"
+            },
+            "parent-in-law": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -43,6 +63,7 @@
               "vias": "[]"
             },
             "relative": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -50,6 +71,15 @@
               "vias": "[]"
             },
             "sibling": {
+              "ancestors": "boolean",
+              "available": "boolean",
+              "maxAge": "number",
+              "minAge": "number",
+              "reason": "string",
+              "vias": "[]"
+            },
+            "sibling-in-law": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -57,6 +87,23 @@
               "vias": "[]"
             },
             "spouse": {
+              "ancestors": "boolean",
+              "available": "boolean",
+              "maxAge": "number",
+              "minAge": "number",
+              "reason": "string",
+              "vias": "[]"
+            },
+            "step-child": {
+              "ancestors": "boolean",
+              "available": "boolean",
+              "maxAge": "number",
+              "minAge": "number",
+              "reason": "string",
+              "vias": "[]"
+            },
+            "step-parent": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -64,6 +111,7 @@
               "vias": "[]"
             },
             "uncle": {
+              "ancestors": "boolean",
               "available": "boolean",
               "maxAge": "number",
               "minAge": "number",
@@ -95,6 +143,7 @@
   "outfits": [
     "string"
   ],
+  "playableAge": "number",
   "professions": [
     {
       "id": "number",

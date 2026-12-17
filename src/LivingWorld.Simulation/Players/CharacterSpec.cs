@@ -31,15 +31,21 @@ public sealed record CharacterLook(
 /// mesmos pais), <see cref="Spouse"/> (cônjuge: ele tem de estar livre e aceitar) ou <see cref="Relative"/> (parente agregado à casa,
 /// com vínculo, sem laço genealógico). AD-197t2, laços de sangue que passam por <see cref="ViaId"/>: <see cref="Grandchild"/> (filho
 /// de um filho do parente), <see cref="Nephew"/> (filho de um irmão dele), <see cref="Uncle"/> (irmão do pai ou da mãe dele: via = o pai
-/// ou a mãe) e <see cref="Cousin"/> (filho de um irmão do pai ou da mãe dele: via = esse tio).</summary>
+/// ou a mãe) e <see cref="Cousin"/> (filho de um irmão do pai ou da mãe dele: via = esse tio). #220 (AD-369), laços pelo casamento
+/// registrado: <see cref="SiblingInLaw"/> (cunhado: irmão do cônjuge dele, via = o cônjuge; ou cônjuge de um irmão dele, via = o irmão),
+/// <see cref="ParentInLaw"/> (sogro: pai ou mãe do cônjuge dele, no lugar vazio do registro), <see cref="ChildInLaw"/> (genro ou nora:
+/// casa com um filho dele, via = o filho), <see cref="StepChild"/> (enteado: filho só do cônjuge dele) e <see cref="StepParent"/>
+/// (padrasto ou madrasta: casa com o pai ou a mãe dele, via = quem casa).</summary>
 public sealed record CharacterRole(string Kind = CharacterRole.Newcomer, long? RelativeId = null, Guid? FromCityId = null, long? ViaId = null)
 {
     public const string Newcomer = "newcomer", Child = "child", Grandchild = "grandchild", Sibling = "sibling", Nephew = "nephew",
-        Uncle = "uncle", Cousin = "cousin", Spouse = "spouse", Relative = "relative";
-    public static readonly IReadOnlyList<string> Kinds = [Newcomer, Child, Grandchild, Sibling, Nephew, Uncle, Cousin, Spouse, Relative];
+        Uncle = "uncle", Cousin = "cousin", Spouse = "spouse", Relative = "relative", SiblingInLaw = "sibling-in-law",
+        ParentInLaw = "parent-in-law", ChildInLaw = "child-in-law", StepChild = "step-child", StepParent = "step-parent";
+    public static readonly IReadOnlyList<string> Kinds =
+        [Newcomer, Child, Grandchild, Sibling, Nephew, Uncle, Cousin, Spouse, Relative, SiblingInLaw, ParentInLaw, ChildInLaw, StepChild, StepParent];
 
     /// <summary>Papéis em que o laço passa por um parente intermediário (<see cref="ViaId"/>).</summary>
-    public static bool NeedsVia(string kind) => kind is Grandchild or Nephew or Uncle or Cousin;
+    public static bool NeedsVia(string kind) => kind is Grandchild or Nephew or Uncle or Cousin or SiblingInLaw or ChildInLaw or StepParent;
 }
 
 /// <summary>Tudo o que o jogador escolhe ao criar a pessoa (AD-197t): cidade e o resto opcional. O que não vier o motor sorteia pelo
