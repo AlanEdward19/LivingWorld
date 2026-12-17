@@ -7,7 +7,7 @@ logout **não congela o personagem**: emite um evento de **desaparecimento**. O 
 e quem convivia com ele dá falta, procura, chora, herda e ocupa a vaga que ele deixou.
 
 > **Status: parcial.** Entregue: encarnar, agir e logout como desaparecimento com procura (plano `.specs/features/player-incarnation`, AD-111).
-> AD-196: offline = desaparecimento provado, abandono no cenário, volta tardia, poder, espectador, replay. Resto: #63. As tasks não entregues continuam com critério de intenção; o critério final é escrito ao ativar a fatia (`rules/eval-criteria.md`).
+> AD-196: offline = desaparecimento provado, abandono no cenário, volta tardia, poder, espectador, replay. #63 (AD-366, [player-life](../domain/player-life.md)): o personagem próprio sai do mundo e volta sem envelhecer, a vida tomada retoma a vida, volta com relatório e notícia por crença, espectador e pausa no cliente; o critério de logout de 10 anos foi reescrito lá. Resto: multiplayer e autenticação (#511). As tasks não entregues continuam com critério de intenção; o critério final é escrito ao ativar a fatia (`rules/eval-criteria.md`).
 
 ## Tasks
 1. *(entregue: AD-111 encarnar; AD-197q personagem novo e AD-197t criador completo (nome, idade, família ou chegada, dinheiro, aparência), [ADR-0053](../adr/ADR-0053-criador-de-personagem-pelo-motor.md))* **Encarnação**: assumir um NPC existente **ou** entrar como personagem novo. Nos dois
@@ -23,10 +23,10 @@ e quem convivia com ele dá falta, procura, chora, herda e ocupa a vaga que ele 
 4. *(parcial, AD-111)* **Reação ao sumiço, por proximidade**: quem tinha vínculo procura, sofre, e depois
    segue — herança pela Fase 7, vaga de trabalho reaberta pela Fase 5, relato do
    desaparecimento entrando no cânone da Fase 10. A intensidade sai da força do vínculo.
-5. **Retorno tardio**: voltar depois de anos significa que você esteve desaparecido esse
+5. *(entregue: #63, AD-366)* **Retorno tardio**: voltar depois de anos significa que você esteve desaparecido esse
    tempo todo. A memória social registra: o luto já foi feito, a herança já foi dividida, o
    cônjuge pode ter recasado, e a reação ao reaparecido é calculada, não roteirizada.
-6. **Modo espectador**: sessão somente-leitura, sem superfície de escrita — acompanha sem
+6. *(entregue: AD-196; cliente "Só assistir" #63)* **Modo espectador**: sessão somente-leitura, sem superfície de escrita — acompanha sem
    encarnar ninguém e sem poder agir.
 7. **Multiplayer**: vários jogadores no **mesmo** branch compartilham um único scheduler e
    uma única ordem de aplicação; jogadores em branches diferentes vivem linhas separadas que
@@ -86,7 +86,7 @@ infraestrutura de sessão não são arquitetura de motor e ficam fora desta spec
   multiplayer entre linhas só pode ser assíncrono — objeto e relato atravessando, nunca
   presença.
 - Espectador observa a **verdade** ou a **crença** de alguém? Se observa a verdade, ele é
-  admin da Fase 26 com outro nome, e o critério de vazamento da Fase 10 passa a valer aqui.
+  admin da Fase 26 com outro nome, e o critério de vazamento da Fase 10 passa a valer aqui. *(Dono, #63: a verdade.)*
 
 ## Ver também
 [npc.md](../domain/npc.md) · [simulation-lod.md](../domain/simulation-lod.md) ·

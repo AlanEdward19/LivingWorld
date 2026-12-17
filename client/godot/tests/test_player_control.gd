@@ -187,7 +187,7 @@ func _app_transport() -> Object:
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("POST /players/p-1/strike", {"status": 200, "body": {"playerId": "p-1", "targetId": 9}})
 	transport.on("POST /players/p-1/move", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "x": 2, "y": 1, "readyInMs": 1800}})
-	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "disappearedAtMs": 3600000}})
+	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": false, "dazed": false, "disappearedAtMs": 3600000}})
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 5 * 3600000, "tickDeltaMs": 3600000, "year": 0}})
 	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {

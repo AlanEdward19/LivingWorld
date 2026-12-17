@@ -34,6 +34,39 @@ public class PlayerContractTests : IClassFixture<LivingWorldApiFactory>
 
         var logout = await client.PostAsync("/players/contrato/logout", null);
         Assert.Equal(HttpStatusCode.OK, logout.StatusCode);
-        ApiContractTests.AssertMatchesContract("shape.player-logout.json", ApiContractTests.ShapeOf(JsonNode.Parse(await logout.Content.ReadAsStringAsync())));
+        var logoutShape = ApiContractTests.ShapeOf(JsonNode.Parse(await logout.Content.ReadAsStringAsync()))!;
+        ApiContractTests.Optional(logoutShape, "disappearedAtMs", "number"); // #63: a pessoa possuída retoma a vida (não some); o personagem próprio sai do mundo
+        ApiContractTests.AssertMatchesContract("shape.player-logout.json", logoutShape);
+    }
+
+    /// <summary>#63 (AD-366): o personagem próprio sai do mundo e, ao voltar, a resposta de encarnar traz o relatório da volta.</summary>
+    [Fact]
+    public async Task The_own_character_leaves_the_world_and_comes_back_with_the_return_report()
+    {
+        _factory.Services.GetRequiredService<SimulationHost>().Resume();
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        var city = world.ActiveCities().First();
+        var client = _factory.CreateClient();
+        var created = await client.PostAsJsonAsync("/players/viajante/character", new { cityId = city.Id.Value, name = "Rui Viajante", seed = 2, money = 10 });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        long npcId = JsonNode.Parse(await created.Content.ReadAsStringAsync())!["npcId"]!.GetValue<long>();
+
+        var logout = JsonNode.Parse(await (await client.PostAsync("/players/viajante/logout", null)).Content.ReadAsStringAsync())!;
+        Assert.True(logout["away"]!.GetValue<bool>());
+        Assert.True(world.FindNpc(new LivingWorld.Domain.Shared.NpcId(npcId))!.IsAway);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/players/{npcId}/incarnate", new { playerId = "outro" })).StatusCode);
+
+        var back = await client.PostAsJsonAsync($"/players/{npcId}/incarnate", new { playerId = "viajante" });
+        Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+        var report = JsonNode.Parse(await back.Content.ReadAsStringAsync())!["returned"]!;
+        Assert.Equal(npcId, report["npcId"]!.GetValue<long>());
+        var shape = ApiContractTests.ShapeOf(report)!;
+        var person = new JsonObject { ["id"] = "number", ["name"] = "string", ["tie"] = "string" };
+        foreach (string list in new[] { "know", "mourned", "remarried", "stillUnaware" })
+            if (shape[list] is JsonValue) shape[list] = new JsonArray(person.DeepClone()); // lista vazia: a forma do item é a declarada
+        ApiContractTests.Optional(shape, "declaredDeadDaysAfter", "number");
+        ApiContractTests.Optional(shape, "declaredDeadBy", "string");
+        ApiContractTests.AssertMatchesContract("shape.player-return.json", shape);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/players/viajante/logout", null)).StatusCode);
     }
 }

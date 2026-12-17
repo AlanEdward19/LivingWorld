@@ -30,8 +30,7 @@ public class PlayerAbandonmentTests
             lender.CreditWallet(new Money(10_000));
             npc.CreditWallet(new Money(3_000));
             Lending.Grant(w, arm.Ctx, new LoanOffer(lender, null, 1_000, 0.1, 12, 1_000), npc, LoanPurpose.Working, 0);
-            Assert.True(PlayerCommands.Incarnate(w, arm.Ctx, npc.Id, "alan").IsSuccess);
-            Assert.True(PlayerCommands.Logout(w, arm.Ctx, "alan").IsSuccess);
+            Disappearance.Apply(w, arm.Ctx, npc); // o NPC some (#63: o personagem próprio que sai tem os testes em PlayerLifeTests)
             var elsewhere = new LivingWorld.Domain.Cities.City(w.NextCityId(), new LivingWorld.Domain.Geography.CellCoord(7, 7), 0, null,
                 LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
             w.AddCity(elsewhere);
@@ -171,6 +170,13 @@ public class PlayerAbandonmentTests
         if (!missing.IsAlive || !spouse.IsAlive) return -1;
         arm.World.GetOrCreateRelationship(new RelationshipKey(spouse.Id, missing.Id), arm.World.CurrentDate.TotalHours)
             .CopyAxesFrom(Relationship.FromAxes(bond, bond, 50, 0, now));
+        // #63 (AD-366): a volta é crença: a esposa o vê (acordada, ao lado dele) quando ele volta
+        Beside(spouse, missing, arm.World.CurrentDate.TotalHours);
+        if (missing.Interior is null && spouse.Interior is not null) spouse.ExitBuilding();
+        if (spouse.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep)
+            spouse.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, arm.World.CurrentDate.TotalMilliseconds);
+        if (missing.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Sleep)
+            missing.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, arm.World.CurrentDate.TotalMilliseconds);
         Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, missing.Id, "alan").IsSuccess);
         return spouse.Psyche?.Memories.Where(m => m.Kind == LifeEventKind.Reunited && m.Other == missing.Id.Value).Sum(m => m.Salience) ?? 0;
     }

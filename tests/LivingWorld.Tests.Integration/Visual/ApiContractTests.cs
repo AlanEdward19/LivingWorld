@@ -318,7 +318,7 @@ public class ApiContractTests
         });
         Optional(shape, "employment", new JsonObject { ["buildingId?"] = Id(), ["id"] = Id(), ["locationTypeId"] = "number", ["name?"] = "string", ["ownerId?"] = Id() });
         // #449 (AD-348): o ofício de antes e desde quando, só em quem trocou de ofício; o texto pronto pelos nomes do período
-        Optional(shape, "tradeHistory", new JsonObject { ["day"] = "number", ["month"] = "number", ["previousProfessionId"] = "number", ["sinceTick"] = "number", ["summary?"] = "string", ["year"] = "number" });
+        Optional(shape, "tradeHistory", new JsonObject { ["day"] = "number", ["month"] = "number", ["previousProfessionId"] = "number", ["sinceAtMs"] = "number", ["summary?"] = "string", ["year"] = "number" });
         Optional(shape, "actionTarget", new JsonObject { ["id"] = "string", ["kind"] = "string" });
         Optional(shape, "rest", new JsonObject { ["blocked"] = "boolean", ["kind"] = "number", ["location"] = new JsonObject { ["x"] = "number", ["y"] = "number" }, ["quality"] = "number", ["remainingHours"] = "number" });
         Optional(shape, "food", new JsonObject { ["blocked"] = "boolean", ["preparation"] = "number", ["remainingHours"] = "number", ["resourceId"] = "number" });
@@ -346,7 +346,19 @@ public class ApiContractTests
 
         var send = await client.PostAsJsonAsync("/conversations/send", new { sessionId, message = "olá" });
         Assert.Equal(HttpStatusCode.OK, send.StatusCode);
-        AssertMatchesContract("shape.conversation-send.json", ShapeOf(JsonNode.Parse(await send.Content.ReadAsStringAsync())));
+        var sent = ShapeOf(JsonNode.Parse(await send.Content.ReadAsStringAsync()))!;
+        // #60: o gasto da conta Claude do jogador; nulo quando o servidor conversa sem o Claude (o deste teste).
+        Optional(sent, "usage", new JsonObject
+        {
+            ["conversationLatencyMs"] = "number",
+            ["conversationTokens"] = "number",
+            ["conversationTurns"] = "number",
+            ["latencyMs"] = "number",
+            ["retryInSeconds"] = "number",
+            ["sessionTokens"] = "number",
+            ["tokens"] = "number",
+        });
+        AssertMatchesContract("shape.conversation-send.json", sent);
 
         await client.PostAsJsonAsync("/conversations/end", new { sessionId });
     }

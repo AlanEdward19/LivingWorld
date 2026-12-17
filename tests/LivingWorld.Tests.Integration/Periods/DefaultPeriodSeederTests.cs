@@ -170,6 +170,43 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#251 (AD-368): o preset gravado antes (duas famílias por casa, cômodos sem cozinha) ganha uma versão nova com a casa de uma
+    /// família (<c>CityLayout</c>) e o catálogo de cômodos e mobília de agora; o resto do payload fica intacto.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_a_preset_stored_with_shared_houses_the_family_house_as_a_new_version()
+    {
+        var (repository, _) = EmptyRepository();
+        var current = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        var old = current.DeepClone().AsObject();
+        old.Remove("CityLayout");
+        old["Rooms"]!["plans"]!["-1"] = new JsonArray("sala", "quarto"); // o plano de antes, sem cozinha
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.True(JsonNode.DeepEquals(current["CityLayout"], upgraded["CityLayout"]), "a casa de uma família");
+        Assert.True(JsonNode.DeepEquals(current["Rooms"], upgraded["Rooms"]), "o catálogo de cômodos de agora");
+        foreach (var key in new[] { "CityLayout", "Rooms", "Objects", "Furnishings", "objectsFormat" })
+        {
+            upgraded.Remove(key);
+            old.Remove(key);
+        }
+
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
     [Fact]
     public void SeedIfEmpty_names_every_workplace_type_of_every_builtin_preset_and_upgrades_a_stored_one_without_names()
     {
@@ -318,7 +355,7 @@ public class DefaultPeriodSeederTests
         var card = PeriodCards.From(template.PeriodId, template.Source, template.PayloadJson);
         Assert.Equal("Sandbox: casal", card.Name);
         Assert.True(card.QuickStart);
-        Assert.Equal(7, card.InitialPopulation); // o casal, o comerciante do mercado (#258), o marceneiro da loja de móveis (#264) e os três vizinhos (#272)
+        Assert.Equal(8, card.InitialPopulation); // o casal, o comerciante do mercado (#258), o marceneiro da loja de móveis (#264), os três vizinhos (#272) e Paulo, o ofício de reparos (#431, AD-352)
         Assert.Equal(1, card.SettlementCount);
         Assert.All(DefaultPeriodSeeder.PresetIds, id => Assert.False(PeriodCards.From(id, "", DefaultPeriodSeeder.PayloadFor(id)).QuickStart));
         Assert.True(PeriodDefinitionValidator.Validate(template.PayloadJson).IsSuccess);

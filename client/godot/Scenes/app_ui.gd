@@ -148,6 +148,12 @@ static func _top_bar(app, ui: Control) -> void:
 	creator_button.tooltip_text = "Entrar no mundo como alguém da população de uma cidade"
 	creator_button.pressed.connect(func(): app.open_creator())
 	bar.add_child(creator_button)
+	app.spectate_button = Button.new() # #63 (Fase 25 task 6): só assistir, sem superfície de escrita
+	app.spectate_button.text = "Só assistir"
+	app.spectate_button.toggle_mode = true
+	app.spectate_button.tooltip_text = "Modo espectador: vê o mundo como ele é, sem encarnar nem criar ninguém"
+	app.spectate_button.toggled.connect(func(on: bool): app.set_spectating(on))
+	bar.add_child(app.spectate_button)
 	app.help_button = Button.new()
 	app.help_button.text = " ? "
 	app.help_button.tooltip_text = "Dicas e atalhos"
@@ -165,6 +171,18 @@ static func _top_bar(app, ui: Control) -> void:
 	app.banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	app.banner.position = Vector2(-220, 80)
 	ui.add_child(app.banner)
+	app.spectator_banner = Label.new() # #63: a faixa do modo espectador (abaixo da barra do topo)
+	app.spectator_banner.visible = false
+	app.spectator_banner.text = app.SPECTATOR_TEXT
+	app.spectator_banner.add_theme_color_override("font_color", Color("9fd4ff"))
+	app.spectator_banner.add_theme_font_size_override("font_size", 15)
+	app.spectator_banner.add_theme_constant_override("outline_size", 5)
+	app.spectator_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	app.spectator_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	app.spectator_banner.offset_top = 52
+	app.spectator_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	app.spectator_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(app.spectator_banner)
 
 
 static func _side(app, ui: Control) -> void:
@@ -255,6 +273,7 @@ static func _side(app, ui: Control) -> void:
 	app.player_hud.held_warning.connect(func(text: String): app.toasts.push(text, false, 10.0)) # #270
 	app.player_hud.warning_gone.connect(func(prefix: String): app.toasts.dismiss(prefix))
 	app.player_hud.released.connect(func(): app.player_released())
+	app.player_hud.return_requested.connect(func(id: int): app.incarnate(id)) # #63: "Voltar como Ana" (o personagem próprio volta onde estava)
 	app.player_hud.switched.connect(app._on_player_switched)
 	app.player_hud.body_away.connect(app._on_player_away) # #263: o corpo no turno de trabalho some do mapa
 	app.player_hud.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -515,7 +534,7 @@ static func _popups(app) -> void:
 		if popup != null:
 			app.modal.watch(popup)
 	if app.player_frame != null:
-		for popup in [app.player_frame.inventory, app.player_frame.goals, app.player_frame.menu_panel, app.player_frame.guide]:
+		for popup in [app.player_frame.inventory, app.player_frame.goals, app.player_frame.menu_panel, app.player_frame.guide, app.player_frame.return_panel]:
 			app.modal.watch(popup)
 	app.modal.changed.connect(app._on_modal)
 	app.popup_hold = PopupHold.new()

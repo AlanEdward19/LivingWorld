@@ -73,12 +73,27 @@ passa a **montar** a pessoa. Vale o que está acima, mais:
   (`ViaId`). Neto = filho de um filho do parente; sobrinho = filho de um irmão dele; primo = filho de um irmão do pai ou da mãe dele;
   tio = irmão do pai ou da mãe dele (divide os pais dessa pessoa). Quem faz de pai/mãe tem de viver na cidade e ter podido gerar a pessoa
   (janela fértil, vivo ao nascimento); a pessoa entra na casa dele e herda nome de família, aparência e estatura dos pais.
-- **Irmão ou tio de quem não tem pais registrados: recusa com motivo**, a opção mais realista. Criar pais mortos exigiria Npcs fantasma
+- **Irmão ou tio de quem não tem pais registrados: recusa com motivo** (trocada na emenda t3 pela decisão do dono). Criar pais mortos exigiria Npcs fantasma
   (herança, linhagem, nomes, hash) e editar o registro do fundador: seria inventar antepassados, contra "materializar move, nunca cria". A
   tela mostra o motivo; com gerações no mundo o laço passa a existir.
 - **Menor de idade** (de 6 a 17 anos) como filho, neto, sobrinho, primo ou irmão, só em casa com adulto vivo que cuide; sem ofício nem
   dinheiro próprios; altura na faixa de quem cresce. Vive pelas regras de qualquer criança (ontogenia, crescimento, dependência da casa).
-  Fora: menor de 6 (lactente), tio, cônjuge e recém-chegado menores.
+  Fora: tio, cônjuge e recém-chegado menores (o menor de 6 entra na t3).
 - **Custo** (`CharacterCreatorCostTests`, cidade de 10.000): `GET /players/origins/{cityId}` 10 ms e prévia 2 ms (medianas de 3); teto
   declarado 250 ms e 50 ms; a lista tem no máximo 120 famílias e 8 parentes de passagem por laço.
+
+## Emenda t3 (AD-369, #220): laços por casamento e de criação, bebê e antepassados de fundador
+- **Cunhado** (irmão do cônjuge, ou casado com um irmão livre), **sogro** (no lugar vazio de pai ou mãe do cônjuge), **genro/nora** (casado
+  com um filho livre), **enteado** (filho só do cônjuge) e **padrasto/madrasta** (casado com o pai ou a mãe livre): o laço é o casamento
+  registrado (`MarriageSystem.Marry`, aceite pela regra do cortejo) ou o registro de pais; nada é laço só de tela.
+- **Antepassados** (decisão do dono, 2026-12-17): irmão, tio ou cunhado de quem não tem pais no registro faz o motor registrar pais **já
+  falecidos e coerentes** (`CharacterAncestry`): a mãe teve os dois filhos na janela fértil, mortes pela tábua de vida entre o caçula e
+  agora, o nome da linhagem de nascença, casados entre si; os filhos vivos guardam a lembrança da perda (`ParentDied`). Entram na
+  genealogia, no parentesco, no tabu de união e na herança entre irmãos. Prévia, criação e replay dão os mesmos pais (`OneShot`).
+- **Bebê e criança pequena** (0 a 5 anos) só com adulto vivo na casa; o bebê de colo precisa de quem amamente (a mãe, com o parto
+  registrado e o resguardo, ou outra que esteja amamentando), senão recusa. O corpo conduzido obedece à ontogenia como o de todo NPC
+  (`PlayerBody`: não anda, não conversa, chora para chamar) e **Crescer** (`PlayerCommandKind.Grow`, só quem joga sozinho) acelera o
+  tempo até o próximo aniversário ou os 6 anos com a vontade da própria criança levando o corpo; quem cuida a chamar não interrompe.
+- **Contrato** (só acréscimos): `playableAge`, `ancestors` e `relation` nas opções; `ancestors`, `nurse`, `smallChild` na prévia;
+  `growth`/`growing` no tempo do jogador; `POST /players/{id}/grow` e o comando `grow` no canal.
 

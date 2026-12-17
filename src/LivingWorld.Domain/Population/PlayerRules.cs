@@ -82,8 +82,8 @@ public sealed record PlayerRules
     public bool? BodyPace { get; init; }
 
     /// <summary>#246 (5º teste, AD-237): sair do personagem devolve a pessoa à vontade do motor, na casa e no trabalho dela, em vez de
-    /// fazê-la desaparecer (largar casa e emprego e abrir procura). Dado do cenário; ausente = o sumiço de sempre (AD-196). O sandbox liga:
-    /// fechar o jogo e "Continuar" não pode desfazer a vida do casal.</summary>
+    /// fazê-la desaparecer. #63 (AD-366, decisão do dono): com <see cref="Enabled"/> isso vale para toda pessoa possuída (ela retoma a
+    /// própria vida pela regra da posse) e o personagem próprio sai do mundo; o dado só pesa com <c>LW_AD196=off</c>.</summary>
     public bool? LogoutKeepsLife { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore] public bool KeepsLifeOnLogout => LogoutKeepsLife ?? false;
@@ -273,6 +273,30 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore] public double DodgeChance => DodgeChanceValue ?? 0.7;
     [System.Text.Json.Serialization.JsonIgnore] public double BlockPasses => BlockPassesValue ?? 0.3;
     [System.Text.Json.Serialization.JsonIgnore] public int RetaliateWindupMs => RetaliateWindupMsValue ?? 600;
+
+    // --- #63 (AD-366): a volta de quem estava sumido é crença: sabe quem o vê ou ouve de quem viu. Nulos = o padrão (os bytes de antes). ---
+
+    /// <summary>Até quantas células (Chebyshev) alguém reconhece quem voltou na rua (12 m na célula de 1,5 m: um rosto do outro lado
+    /// da rua); dentro de um prédio, quem está no mesmo prédio.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? SightCellsValue { get; init; }
+
+    /// <summary>Chance por dia de cada um que sabe da volta contar a um conhecido (a mesma do boato da justiça, AD-150).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? NewsTellsPerDayValue { get; init; }
+
+    /// <summary>Dias em que a notícia da volta ainda corre e quem procurava ainda pode dar com ele (dois anos).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? NewsDaysValue { get; init; }
+
+    /// <summary>Ouvir que ele está vivo pesa esta fração de vê-lo (a alegria e a lembrança): há dúvida até ver.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? HeardScaleValue { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public int SightCells => Math.Max(0, SightCellsValue ?? 8);
+    [System.Text.Json.Serialization.JsonIgnore] public double NewsTellsPerDay => Math.Clamp(NewsTellsPerDayValue ?? 0.5, 0, 1);
+    [System.Text.Json.Serialization.JsonIgnore] public int NewsDays => Math.Max(1, NewsDaysValue ?? 730);
+    [System.Text.Json.Serialization.JsonIgnore] public double HeardScale => Math.Clamp(HeardScaleValue ?? 0.5, 0, 1);
 
     public static readonly PlayerRules Default = new();
 

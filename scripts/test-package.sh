@@ -28,5 +28,23 @@ for pair in "windows:win-x64" "macos:osx-arm64" "macos:osx-x64" "linux:linux-x64
   grep -q "\"${pair#*:}\"" client/godot/Contract/local_server.gd || { echo "test-package: local_server.gd não conhece ${pair#*:}" >&2; fail=1; }
 done
 
+# #510: o ícone de cada preset (e o da janela no project.godot) aponta para um arquivo que existe; senão o Godot exporta
+# com o ícone padrão sem reclamar. res://x é client/godot/x.
+icon_of() { # icon_of <arquivo> <chave> [nome do preset]: valor res:// da chave (no preset dado, se houver)
+  awk -v key="$2" -v preset="${3:-}" '
+    /^\[preset\.[0-9]+\]$/ { inpreset = 0 } /^name=/ { inpreset = ($0 == "name=\"" preset "\"") }
+    index($0, key "=") == 1 && (preset == "" || inpreset) { v = substr($0, length(key) + 2); gsub(/"/, "", v); print v; exit }
+  ' "client/godot/$1"
+}
+expect_icon() { # expect_icon <o que> <valor res://> <extensão>
+  case "$2" in res://*."$3") ;; *) echo "test-package: $1: esperado res://….$3, veio '$2'" >&2; fail=1; return ;; esac
+  [ -s "client/godot/${2#res://}" ] || { echo "test-package: $1: $2 não existe (bash scripts/make-icon.sh)" >&2; fail=1; }
+}
+expect_icon "ícone do Windows" "$(icon_of export_presets.cfg application/icon "$(pkg_preset windows)")" ico
+expect_icon "ícone do macOS" "$(icon_of export_presets.cfg application/icon "$(pkg_preset macos)")" icns
+expect_icon "ícone da janela" "$(icon_of project.godot config/icon)" svg
+expect_icon "ícone nativo da janela no Windows" "$(icon_of project.godot config/windows_native_icon)" ico
+expect "ícone gravado no .exe" "$(icon_of export_presets.cfg application/modify_resources "$(pkg_preset windows)")" "true"
+
 [ "$fail" = 0 ] && echo "test-package: ok"
 exit "$fail"

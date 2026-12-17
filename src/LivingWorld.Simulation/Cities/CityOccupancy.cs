@@ -71,13 +71,34 @@ public static class CityOccupancy
     /// prédio específico aqui, é uma pergunta ambiental sobre o mapa) — usa o anel-hash legado
     /// pra vizinhos sem posição autorada, uma aproximação aceitável pra um sinal booleano de
     /// escassez (ao contrário de <see cref="IsFree"/>/<see cref="FindFreeCellInBounds"/>, que
-    /// decidem a posição real de um prédio e por isso precisam de precisão).</summary>
+    /// decidem a posição real de um prédio e por isso precisam de precisão).
+    /// #251 (custo): a resposta é do mapa inteiro (não da cidade) e só muda quando muda o conjunto de prédios
+    /// (<see cref="WorldState.BuildingsStamp"/>), a planta de algum (<see cref="Building.LayoutVersion"/>), as cidades ou a forma
+    /// sondada; então vale de um dia para o outro e entre as cidades do mesmo dia. Derivada, fora do hash.</summary>
     public static bool IsLandScarce(WorldState world, City city, IReadOnlyList<CellCoord> footprintShape)
     {
+        var known = Scarcity.GetOrCreateValue(world);
+        long stamp = world.BuildingsStamp, layout = Building.LayoutVersion;
+        if (known.Shape is { } shape && ReferenceEquals(known.Buildings, world.Buildings) && known.Stamp == stamp && known.Layout == layout
+            && known.Cities == world.Cities.Count && shape.SequenceEqual(footprintShape))
+            return known.Scarce;
         var mapBounds = new CityBounds(new CellCoord(0, 0), world.Map.Width, world.Map.Height);
         var occupied = OccupiedCellsLegacy(world.Buildings, world);
-        return ScanForFreeOrigin(occupied, mapBounds, footprintShape, PlacementPolicy.For(world.Map, PlacementPolicy.LevelCount - PlacementPolicy.StreetLevels - 1)) is null;
+        bool scarce = ScanForFreeOrigin(occupied, mapBounds, footprintShape, PlacementPolicy.For(world.Map, PlacementPolicy.LevelCount - PlacementPolicy.StreetLevels - 1)) is null;
+        (known.Shape, known.Buildings, known.Stamp, known.Layout, known.Cities, known.Scarce) = (footprintShape.ToArray(), world.Buildings, stamp, layout, world.Cities.Count, scarce);
+        return scarce;
     }
+
+    private sealed class ScarcityMemo
+    {
+        public CellCoord[]? Shape;
+        public IReadOnlyList<Building>? Buildings;
+        public long Stamp, Layout;
+        public int Cities;
+        public bool Scarce;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, ScarcityMemo> Scarcity = new();
 
     // ponytail: varredura O(área dos bounds), sem otimização de grid espacial — bounds de cidade
     // hoje são no máximo ~map/2 de lado (CityBoundsResolver), e IsLandScarce só roda quando a
@@ -405,7 +426,7 @@ public static class CityOccupancy
     /// contra o chão de quem tem Id menor (e os autorados). Devolve a origem e o quintal escolhido.</summary>
     internal static (CellCoord Origin, int Croft, int Orientation)? FindPlacement(
         WorldState world, City city, CityBounds bounds, BuildingId id, int buildingTypeId, int orientation, LotProfile profile,
-        int firstLevel, int lastLevel, bool chooseOrientation = false, BuildingShape? shape = null)
+        int firstLevel, int lastLevel, bool chooseOrientation = false, BuildingShape? shape = null, long seedingPopulation = 0)
     {
         var ground = GroundOfCity(world, city, bounds, id);
         PlacementPlan? plan = null;
@@ -413,7 +434,7 @@ public static class CityOccupancy
             && cached.Bounds == bounds && cached.MapWidth == world.Map.Width && cached.MapHeight == world.Map.Height)
             plan = cached;
         return PlaceAcrossLevels(world, city, bounds, ground, plan, id, buildingTypeId, orientation, profile, firstLevel, lastLevel,
-            writeScanMarks: false, chooseOrientation, shape);
+            writeScanMarks: false, chooseOrientation, shape, seedingPopulation);
     }
 
     /// <summary>AD-184: até <paramref name="max"/> lotes de rua possíveis no degrau <paramref name="level"/>, do mais perto do largo
@@ -460,7 +481,7 @@ public static class CityOccupancy
     /// <summary>AD-192 (08d 166, 182): o chão de quem grava a posição de um prédio novo, com o que ele não pode cobrir: o caminho
     /// pisado (trilha ou mais, passagem de todos) e o chão de outra cidade (o limite dela; a rua do traçado que cai ali fica cortada).
     /// O mesmo chão de sempre sem as chaves ou sem nada a barrar.</summary>
-    internal static CityGround Barred(WorldState world, City city, StreetNetwork network, CityGround ground)
+    internal static CityGround Barred(WorldState world, City city, StreetNetwork network, CityGround ground, long seedingPopulation = 0)
     {
         _ = network;
         var rules = world.StreetRules;
@@ -474,7 +495,8 @@ public static class CityOccupancy
         CityBounds? reach = null;
         if (rules.CityHoldsItsBuildings && world.CityRules.Enabled && ChainReach(world) > 0)
         {
-            long population = Queries.CityPopulationQuery.Population(world, city.Id);
+            // #251 (AD-368): na semeadura a gente ainda não está no mundo; o alcance é o da população que está nascendo
+            long population = Math.Max(Queries.CityPopulationQuery.Population(world, city.Id), seedingPopulation);
             var grown = ResolveGrownBounds(world, city, population).Bounds;
             var core = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height).Bounds;
             int ring = Ring(world), chain = ChainReach(world, population);
@@ -527,7 +549,8 @@ public static class CityOccupancy
 
     private static (CellCoord Origin, int Croft, int Orientation)? PlaceAcrossLevels(
         WorldState world, City city, CityBounds bounds, CityGround ground, PlacementPlan? plan, BuildingId id, int buildingTypeId,
-        int orientation, LotProfile profile, int firstLevel, int lastLevel, bool writeScanMarks, bool chooseOrientation = false, BuildingShape? declared = null)
+        int orientation, LotProfile profile, int firstLevel, int lastLevel, bool writeScanMarks, bool chooseOrientation = false, BuildingShape? declared = null,
+        long seedingPopulation = 0)
     {
         var options = OptionsOf(id, buildingTypeId, orientation, chooseOrientation, declared);
         var footprint = options[0].Footprint;
@@ -537,7 +560,7 @@ public static class CityOccupancy
         {
             // AD-192: quem grava a posição não cobre caminho pisado nem chão de outra cidade; essa busca não marca o passe (os marcos
             // valem só para o chão que só cresce, o das posições derivadas)
-            var barred = Barred(world, city, network, ground);
+            var barred = Barred(world, city, network, ground, seedingPopulation);
             if (!ReferenceEquals(barred, ground)) { ground = barred; plan = null; }
         }
         List<CellCoord>? shape = null;

@@ -281,11 +281,15 @@ public class ObjectResourceTests
         return NpcDigest(world);
     }
 
+    /// <summary>O descritor de recurso (comida, água) com o efeito de sempre não muda o mundo. A mobília das casas fica de fora: ela é o outro
+    /// efeito do catálogo, de verdade (onde quem dorme está deitado dentro de casa move com quem se conversa: já na feat/gameplay trocar a ordem
+    /// dos cômodos da casa -1 mudava a semente 24, e a casa de família da #251 muda a 11). Sem a mobília, as sementes 11 a 26 dão igual.</summary>
     [Fact]
     public void Equivalent_descriptors_leave_the_npc_world_exactly_as_without_a_catalog()
     {
-        Assert.Equal(Run(11, null, 24 * 8), Run(11, Catalog(foodEffect: "hunger:100", waterEffect: "thirst:100"), 24 * 8));
-        Assert.Equal(Run(12, null, 24 * 8), Run(12, Catalog(), 24 * 8));
+        static void Unfurnished(JsonObject root) => root.Remove("Furnishings");
+        Assert.Equal(Run(11, null, 24 * 8), Run(11, Catalog(foodEffect: "hunger:100", waterEffect: "thirst:100", tweak: Unfurnished), 24 * 8));
+        Assert.Equal(Run(12, null, 24 * 8), Run(12, Catalog(tweak: Unfurnished), 24 * 8));
     }
 
     [Fact]

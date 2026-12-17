@@ -1,6 +1,7 @@
 # ADR-0057: Conversa com NPC pelo Claude (SDK oficial, chave local, orçamento e reserva nas regras)
 
-- **Status**: aceito; emendado em 2026-12-07 (#329: a conta Claude do servidor substitui a chave como caminho principal)
+- **Status**: aceito; emendado em 2026-12-07 (#329: a conta Claude do servidor substitui a chave como caminho principal) e em
+  2026-12-17 (#60: a conta é do jogador; erros da conta, gasto visível e benchmark)
 - **Data**: 2026-12-07
 - **Decisores**: dono (pedido em #303), agente de implementação
 
@@ -55,3 +56,21 @@ travar a conversa quando a rede falha.
   perfil, organização e workspace (da configuração, nunca do arquivo de credenciais), modelo, orçamento e a última reserva.
 - O uso é cobrado na organização do Console; a assinatura do claude.ai não paga API, mas Max/Ultra/Team trazem crédito
   mensal de API que o dono vincula à organização. Passo a passo: [server.md](../server.md).
+
+## Emenda (#60, 2026-12-17): a conta é do jogador
+- **Decisão do dono**: a LLM do jogo roda pela conta Claude do próprio jogador (quem liga o servidor), nunca por uma conta do
+  projeto. Sem provider hospedado nosso, sem orçamento de custo do projeto e sem limite por minuto do nosso lado: quem limita é
+  a conta do jogador. O teto de tokens por dia segue como proteção do próprio jogador.
+- **Erros da conta com nome** (`LlmFallbackReason`): `rate-limited` (429), `no-credit` (402, teto de gasto, organização suspensa,
+  "credit balance"), `auth-expired` (401 ou renovação recusada), `offline` (rede caída ou o `EgressGuard`), `overloaded` (529/503),
+  `timeout`, `invalid`. Todos caem nas regras pelo mesmo funil, sem criar fato. O provedor respeita o `retry-after` (ou
+  `retry-after-ms`; teto de 10 min) e, sem ele, espera 30 s (limite), 2 min (crédito), 10 s (rede, sobrecarga) ou até um novo
+  login (1 min no máximo): nesse tempo responde a reserva na hora, sem ir à rede. O cabeçalho é lido por um `DelegatingHandler`
+  em volta do transporte (o SDK não o expõe na exceção); o provedor recebe o `HttpMessageHandler`, não o `HttpClient`.
+- **Gasto visível** (`LlmUsageMeter`, só medida): latência e tokens de cada chamada, inclusive a rejeitada depois. Nas rotas que já
+  existiam, campos novos opcionais: `usage` em `POST /conversations/send` (turno, conversa, sessão, espera) e `retryInSeconds` e
+  `usage` (chamadas, tokens, p50/p95, reservas por motivo) em `GET /llm/status`. Nenhuma rota nova. O cliente mostra uma linha
+  discreta na conversa e o resumo na tela **Conta Claude**.
+- **Benchmark fora do gate**: `scripts/llm-benchmark.sh` (comando `llm-benchmark` dos Workers) roda 5 conversas fixas de 4 turnos
+  com a conta de quem o roda e reporta latência p50/p95/máx, taxa de reserva, de rejeitadas e tokens. O gate o testa contra um
+  servidor falso local (`scripts/test-llm-benchmark.sh`); a medida com a conta real é do jogador: o projeto não tem conta.

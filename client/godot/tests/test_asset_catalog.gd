@@ -13,12 +13,12 @@ func _catalog() -> RefCounted:
 	return AssetCatalog.load_default()
 
 
-func _room() -> Dictionary:
+func _room(side: int = 5) -> Dictionary:
 	var cells: Array = []
-	for y in 5:
-		for x in 5:
+	for y in side:
+		for x in side:
 			var material := 3
-			if x == 0 or y == 0 or x == 4 or y == 4:
+			if x == 0 or y == 0 or x == side - 1 or y == side - 1:
 				material = 1
 			cells.append({"cell": {"x": x, "y": y}, "material": material})
 	return {"building": 1, "floors": 1, "layout": [{"level": 0, "cells": cells}], "occupants": []}
@@ -139,9 +139,11 @@ func test_lodging_building_shows_one_bed_per_unit() -> void:
 	var view := InteriorView.new()
 	view.catalog = _catalog()
 	tree.root.add_child(view)
-	view.show_interior(_room(), Vector2i(10, 10), ActionLabels.new(), -1, 0)
+	# #251: a casa -1 tem 6 peças (cozinha com barril e prateleira); o salão de 7 × 7 (25 células livres) cabe as 6 e os 4 leitos.
+	# Sem piso, o leito entra antes da peça (o teto de piso é o teste de baixo)
+	view.show_interior(_room(7), Vector2i(10, 10), ActionLabels.new(), -1, 0)
 	var plain: int = view.furniture.get_child_count()
-	view.show_interior(_room(), Vector2i(10, 10), ActionLabels.new(), -1, 4)
+	view.show_interior(_room(7), Vector2i(10, 10), ActionLabels.new(), -1, 4)
 	eq(view.furniture.get_child_count(), plain + 4, "mais um leito por vaga de hospedagem")
 	view.free()
 

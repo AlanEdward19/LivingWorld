@@ -106,9 +106,8 @@ public class ClaudeConversationTests
     {
         var log = new List<string>();
         var o = (options ?? new AnthropicOptions()) with { ApiKey = key, BaseUrl = "http://fake.anthropic.local", Emotions = Emotions };
-        // #342: sem o limite de 100 s do HttpClient: nenhum temporizador de parede corre no caminho do teste; quem corta é o provedor.
-        var http = new HttpClient(api) { Timeout = Timeout.InfiniteTimeSpan };
-        return (new AnthropicLlmProvider(o, http, budget, log.Add, credentials ?? new FakeCredentials(LlmCredentialInfo.None), time), log);
+        // #342: o provedor monta o HttpClient sem o limite de 100 s: nenhum temporizador de parede corre no caminho do teste.
+        return (new AnthropicLlmProvider(o, api, budget, log.Add, credentials ?? new FakeCredentials(LlmCredentialInfo.None), time), log);
     }
 
     internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);

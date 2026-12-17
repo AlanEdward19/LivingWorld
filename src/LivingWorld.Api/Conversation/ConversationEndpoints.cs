@@ -1,3 +1,4 @@
+using LivingWorld.AI;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
@@ -17,9 +18,13 @@ public sealed record ConversationStartResponse(string Decision, long? SessionId)
 public sealed record ConversationSendRequest(long SessionId, string Message);
 
 /// <summary>#303: <c>source</c> diz quem respondeu (<c>claude</c>, <c>rules</c>...), <c>fallback</c> por que caiu na reserva (<c>none</c>,
-/// <c>no-credential</c>, <c>auth-expired</c>, <c>budget</c>, <c>timeout</c>, <c>error</c>, <c>invalid</c>) e <c>ended</c> se o motor fechou a conversa pela proposta validada.</summary>
+/// <c>no-credential</c>, <c>auth-expired</c>, <c>budget</c>, <c>timeout</c>, <c>error</c>, <c>invalid</c>; #60: <c>rate-limited</c>, <c>no-credit</c>,
+/// <c>offline</c>, <c>overloaded</c>) e <c>ended</c> se o motor fechou a conversa pela proposta validada. #60: <c>usage</c> é o que a conta Claude do
+/// jogador gastou (latência e tokens do turno, da conversa e da sessão, e quanto falta para voltar a chamar a API); nulo quando o
+/// servidor conversa sem o Claude. Campo novo opcional: o cliente antigo o ignora.</summary>
 public sealed record ConversationSendResponse(
-    string Dialogue, string Emotion, string Intent, IReadOnlyList<string> ProposedActions, string Source, string Fallback, bool Ended);
+    string Dialogue, string Emotion, string Intent, IReadOnlyList<string> ProposedActions, string Source, string Fallback, bool Ended,
+    LlmTurnUsage? Usage = null);
 
 public sealed record ConversationEndRequest(long SessionId);
 
@@ -40,7 +45,7 @@ public static class ConversationEndpoints
 
     public static void MapConversationEndpoints(
         this WebApplication app, WorldHost host, ConversationSessionStore sessions, ConversationOrchestrator orchestrator,
-        object? worldGate = null, string providerName = "rules")
+        object? worldGate = null, string providerName = "rules", AnthropicLlmProvider? claude = null)
     {
         app.MapPost("/conversations/start", (ConversationStartRequest request) =>
         {
@@ -81,9 +86,11 @@ public static class ConversationEndpoints
             string source = turn.Fallback == LlmFallbackReason.None ? providerName : "rules";
             if (turn.Fallback != LlmFallbackReason.None)
                 app.Logger.LogInformation("LLM: conversa {Session} caiu nas regras ({Reason})", session.SessionId, turn.Fallback);
+            // #60: o gasto do turno na conta do jogador (só medida: nada disto entra no mundo).
+            var usage = claude?.Meter.EndTurn(session.SessionId, turn.Fallback, claude.RetryIn);
 
             return Results.Ok(new ConversationSendResponse(
-                turn.Dialogue, turn.Emotion, turn.Intent, turn.ProposedActions, source, FallbackCode(turn.Fallback), turn.Ended));
+                turn.Dialogue, turn.Emotion, turn.Intent, turn.ProposedActions, source, FallbackCode(turn.Fallback), turn.Ended, usage));
         });
 
         app.MapPost("/conversations/end", (ConversationEndRequest request) =>
@@ -94,17 +101,7 @@ public static class ConversationEndpoints
     }
 
     /// <summary>O motivo da reserva em código curto para o cliente (nunca a mensagem da exceção).</summary>
-    internal static string FallbackCode(LlmFallbackReason reason) => reason switch
-    {
-        LlmFallbackReason.None => "none",
-        LlmFallbackReason.NoCredential => "no-credential",
-        LlmFallbackReason.AuthExpired => "auth-expired",
-        LlmFallbackReason.Budget => "budget",
-        LlmFallbackReason.Timeout => "timeout",
-        LlmFallbackReason.Invalid => "invalid",
-        LlmFallbackReason.Unconscious => "unconscious",
-        _ => "error",
-    };
+    internal static string FallbackCode(LlmFallbackReason reason) => LlmFallbackCodes.Of(reason);
 
     private static Npc? FindNpc(WorldState world, long id)
     {

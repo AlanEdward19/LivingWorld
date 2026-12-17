@@ -15,8 +15,13 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>A pessoa como o motor a validou: a linha de <see cref="Npc"/> ainda fora do mundo (a prévia a mostra; criar a adiciona),
-/// o papel, o dinheiro e quem a aceita. <see cref="Money"/> é o que entra na carteira (cunhado: vem de fora).</summary>
-public sealed record ResolvedCharacter(Npc Npc, CharacterRole Role, long Money, Npc? Anchor, string CityName);
+/// o papel, o dinheiro e quem a aceita. <see cref="Money"/> é o que entra na carteira (cunhado: vem de fora). #220 (AD-369):
+/// <see cref="Ancestors"/> são os pais já falecidos que o motor registra para <see cref="AncestorsOf"/> (o fundador sem pais);
+/// <see cref="Partner"/> é com quem a pessoa casa; <see cref="ChildOf"/>, de quem ela passa a ser pai ou mãe (o sogro);
+/// <see cref="Nurse"/>, quem amamenta o bebê de colo; <see cref="Via"/>, por quem o laço passa.</summary>
+public sealed record ResolvedCharacter(Npc Npc, CharacterRole Role, long Money, Npc? Anchor, string CityName,
+    Ancestors? Ancestors = null, Npc? AncestorsOf = null, Npc? Partner = null, Npc? ChildOf = null, CharacterNurse? Nurse = null,
+    Npc? Via = null);
 
 /// <summary>Criador de personagem de verdade (AD-197t, emenda do ADR-0053): o jogador escolhe nome, idade, sexo, traços, cidade, lugar
 /// na família ou chegada de fora, dinheiro e aparência; o motor valida tudo antes de mexer no mundo, sorteia o que ficou em branco
@@ -50,10 +55,23 @@ public static class CharacterBuilder
         var (anchor, parents, ages, home) = (plan.Value!.Anchor, plan.Value.Parents, plan.Value.Ages, plan.Value.Home);
         if (ages.Count == 0) return Refuse("este mundo não tem idade adulta possível para criar uma pessoa");
 
-        string salt = $"character|{playerId}|{spec.Seed}";
+        string salt = Salt(playerId, spec);
         var prior = MaterializationPrior.Of(world, city);
         var drawn = prior.Profile(new NpcId(0), salt);
         var now = world.CurrentDate;
+
+        var sex = spec.Sex ?? drawn.Sex;
+        if (!Enum.IsDefined(sex)) return Refuse("sexo desconhecido");
+        if (plan.Value.ChildOf is { } child) // #220: o sogro ocupa o lugar de pai ou de mãe que falta no registro do cônjuge
+        {
+            var free = CharacterRoles.FreeParentSexes(child);
+            if (spec.Sex is null && !free.Contains(sex)) sex = free[0];
+            if (!free.Contains(sex))
+                return Refuse($"{child.Name} já tem {(sex == Sex.Female ? "mãe" : "pai")} registrado: só cabe {(free[0] == Sex.Female ? "a sogra" : "o sogro")}");
+            int childAge = CharacterRoles.YearsSince(child.BirthDate, now);
+            ages = ages.Where(a => CharacterRoles.CouldBeParentAt(world, sex, a, childAge)).ToList();
+            if (ages.Count == 0) return Refuse($"com esse sexo ninguém teria idade para ser {(sex == Sex.Female ? "mãe" : "pai")} de {child.Name}");
+        }
 
         // idade: a escolhida tem de caber na longevidade e no laço; em branco, o motor sorteia entre as que servem
         int minAge = ages.Count > 0 ? ages[0] : MaterializationPrior.AdultYears, maxAge = ages.Count > 0 ? ages[^1] : minAge;
@@ -81,8 +99,23 @@ public static class CharacterBuilder
         if (minor && spec.ProfessionId is not null) return Refuse("menor de idade não tem ofício");
         if (minor && spec.Money is > 0) return Refuse("menor de idade não tem dinheiro próprio");
 
-        var sex = spec.Sex ?? drawn.Sex;
-        if (!Enum.IsDefined(sex)) return Refuse("sexo desconhecido");
+        var birth = now.AddYears(-age).AddHours(-drawn.BirthdayOffsetHours);
+        Ancestors? ancestors = null;
+        if (plan.Value.AncestorsOf is { } orphan) // #220: os pais já falecidos de quem não tem pais no registro
+        {
+            var drawnAncestors = CharacterAncestry.Draw(world, prior, salt, orphan, birth, new NpcId(world.NextNpcId + 1), new NpcId(world.NextNpcId + 2));
+            if (!drawnAncestors.IsSuccess) return Result<ResolvedCharacter>.Fail(drawnAncestors.Error!);
+            ancestors = drawnAncestors.Value!;
+            parents = [ancestors.Mother, ancestors.Father];
+        }
+        CharacterNurse? nurse = null;
+        if (CharacterNursing.IsNursling(world, birth)) // #220: o bebê de colo precisa de quem o amamente, como qualquer lactente
+        {
+            var found = CharacterNursing.NurseFor(world, home, parents, birth);
+            if (!found.IsSuccess) return Result<ResolvedCharacter>.Fail(found.Error!);
+            nurse = found.Value!;
+        }
+
         if (spec.ProfessionId is { } professionId && (professionId < 0 || !world.PopulationCatalog.IsValidProfession(new ProfessionType(professionId))))
             return Refuse("o ofício escolhido não existe neste período");
         var profession = minor ? ProfessionType.None // ninguém nasce com ofício: escolhe na juventude (AD-136)
@@ -93,7 +126,7 @@ public static class CharacterBuilder
                 if (value is < 0 or > 100) return Refuse($"traço {name}: de 0 a 100");
         var personality = spec.Traits?.Over(drawn.Personality) ?? drawn.Personality;
 
-        var culture = anchor?.Culture ?? OriginCulture(world, role, drawn);
+        var culture = plan.Value.ChildOf?.Culture ?? anchor?.Culture ?? OriginCulture(world, role, drawn);
         string name2 = spec.Name?.Trim() ?? "";
         if (spec.Name is not null && (name2.Length < MinName || name2.Length > MaxName)) return Refuse($"nome: de {MinName} a {MaxName} letras");
         if (name2.Length == 0) name2 = DrawName(world, salt, culture, sex, parents);
@@ -104,7 +137,6 @@ public static class CharacterBuilder
         var look = Look(world, salt, sex, age, spec.Look, role, parents);
         if (!look.IsSuccess) return Result<ResolvedCharacter>.Fail(look.Error!);
 
-        var birth = now.AddYears(-age).AddHours(-drawn.BirthdayOffsetHours);
         var born = role.FromCityId is { } fromCity && world.FindCity(new LivingWorld.Domain.Shared.CityId(fromCity)) is { } origin ? origin.Location : city.Location;
         var mother = parents.FirstOrDefault(p => p.Sex == Sex.Female);
         var father = parents.FirstOrDefault(p => p.Sex == Sex.Male);
@@ -114,16 +146,20 @@ public static class CharacterBuilder
             home?.Location ?? city.Location, wallet: new Money(money.Value), city: city.Id,
             height: look.Value!.Height, weight: look.Value.Weight, muscleMass: look.Value.Muscle, appearance: look.Value.Appearance);
         npc.SetStature(look.Value.StatureGene, look.Value.AdultHeight);
+        if (nurse is not null) npc.RecordGestation(world.PopulationRules.Fertility.TermMeanDays); // nasceu a termo: mama como qualquer lactente
         PopulationSeeder.SeedPracticedSkill(world, npc); // o ofício que pratica desde moço: pesa na preferência de quem o aceita
         if (PossessionContest.Prevents(world, npc, now.TotalHours)) // a mesma regra de encarnar: sem exceção por ser personagem novo
             return Result<ResolvedCharacter>.Fail($"{PlayerCommands.Refused} a vontade de {npc.Name} impede a posse: mude os traços");
-        if (role.Kind == CharacterRole.Spouse)
+        if (plan.Value.Partner is { } partner) // cônjuge, genro/nora, padrasto/madrasta, cunhado pelo irmão: a regra do cortejo
         {
-            var accepted = CharacterRoles.SpouseAccepts(world, anchor!, npc);
+            var accepted = CharacterRoles.SpouseAccepts(world, partner, npc);
             if (!accepted.IsSuccess) return Result<ResolvedCharacter>.Fail(accepted.Error!);
         }
-        return Result<ResolvedCharacter>.Ok(new ResolvedCharacter(npc, role, money.Value, anchor, city.Name));
+        return Result<ResolvedCharacter>.Ok(new ResolvedCharacter(npc, role, money.Value, anchor, city.Name, ancestors, plan.Value.AncestorsOf,
+            plan.Value.Partner, plan.Value.ChildOf, nurse, plan.Value.Via));
     }
+
+    private static string Salt(string playerId, CharacterSpec spec) => $"character|{playerId}|{spec.Seed}";
 
     private static CultureId OriginCulture(WorldState world, CharacterRole role, MaterializationProfile drawn)
     {
@@ -136,7 +172,13 @@ public static class CharacterBuilder
         var naming = CultureNaming.Of(world, culture);
         var rng = world.Rng.OneShot($"{salt}-name");
         string given = naming.NewGivenName(sex, rng);
-        string? family = parents.FirstOrDefault(p => p.Sex == Sex.Male)?.FamilyName ?? parents.FirstOrDefault()?.FamilyName;
+        // o nome de família como o de qualquer recém-nascido: filho de casal casado leva o da linhagem da cultura, senão o da mãe (#220)
+        var mother = parents.FirstOrDefault(p => p.Sex == Sex.Female);
+        var father = parents.FirstOrDefault(p => p.Sex == Sex.Male);
+        var holder = mother is not null && father is not null && mother.Spouse == father.Id
+            ? (naming.Lineage == LivingWorld.Simulation.Population.Naming.Lineage.Patrilineal ? father : mother)
+            : mother ?? father;
+        string? family = holder?.FamilyName;
         return PersonNaming.Full(given, family ?? naming.NewFamilyName(rng));
     }
 
@@ -235,8 +277,11 @@ public static class CharacterBuilder
     {
         var resolved = Resolve(world, playerId, spec);
         if (!resolved.IsSuccess) return Result<Npc>.Fail(resolved.Error!);
-        var (npc, role, money, anchor) = (resolved.Value!.Npc, resolved.Value.Role, resolved.Value.Money, resolved.Value.Anchor);
+        var made = resolved.Value!;
+        var (npc, role, money, anchor) = (made.Npc, made.Role, made.Money, made.Anchor);
         if (world.NextNpcIdAndAdvance() != npc.Id) throw new InvalidOperationException("criador de personagem: id do próximo NPC mudou entre validar e criar");
+        if (made.Ancestors is { } reserved && (world.NextNpcIdAndAdvance() != reserved.Mother.Id || world.NextNpcIdAndAdvance() != reserved.Father.Id))
+            throw new InvalidOperationException("criador de personagem: ids dos pais registrados mudaram entre validar e criar");
 
         // #225 (AD-333): quem chega aparece na rua, à soleira da casa ou da pensão, numa célula livre (antes no centro da cidade, que podia ser dentro de uma oficina, sobre quem trabalhava)
         npc.MoveTo(LivingWorld.Simulation.Cities.ArrivalSpot.For(world, npc).Cell, ctx.CurrentTick);
@@ -246,6 +291,9 @@ public static class CharacterBuilder
         LivingWorld.Simulation.Ontogeny.OntogenyMechanic.Initialize(world, npc);
         if (money > 0) world.Mint(ctx, new Money(money), "player-character"); // o dinheiro inicial entra de fora e fica contado
         if (npc.Household is { } homeId) world.FindHousehold(homeId)!.AddMember(npc.Id);
+        if (made.Ancestors is { } ancestors) CharacterAncestry.Record(world, ancestors, made.AncestorsOf!, npc); // #220: pais já falecidos
+        if (made.ChildOf is { } child) child.RecordParent(npc.Sex, npc.Id); // #220: o sogro no lugar vazio do registro do cônjuge
+        if (made.Nurse is { } nurse) CharacterNursing.Record(world, Salt(playerId, spec), nurse, npc); // #220: o bebê de colo mama
 
         if (role.Kind == CharacterRole.Newcomer)
         {
@@ -254,16 +302,20 @@ public static class CharacterBuilder
         }
         else
         {
-            ctx.LogEvent(WorldEventKind.CharacterJoinedFamily, $"{npc.Id.Value}|{npc.City.Value}|{role.Kind}|{anchor!.Id.Value}|{money}", sourceSystem: "CharacterBuilder");
-            if (role.Kind == CharacterRole.Spouse) MarriageSystem.Marry(world, ctx, anchor, npc);
+            // payload: pessoa|cidade|papel|parente|dinheiro, e (#220) a mãe e o pai já falecidos que o motor registrou, se houve
+            string recorded = made.Ancestors is { } dead ? $"|{dead.Mother.Id.Value}|{dead.Father.Id.Value}" : "";
+            ctx.LogEvent(WorldEventKind.CharacterJoinedFamily, $"{npc.Id.Value}|{npc.City.Value}|{role.Kind}|{anchor!.Id.Value}|{money}{recorded}", sourceSystem: "CharacterBuilder");
+            if (made.Partner is { } partner) MarriageSystem.Marry(world, ctx, partner, npc);
         }
         MortalitySystem.CoverUntilNextSweep(world, ctx, npc);
         NpcWakeScheduler.ScheduleWake(world, ctx, npc.Id.Value, world.CurrentDate.TotalHours + 1);
 
+        // #63 (AD-366): criada pelo jogador, é o personagem próprio dele: ao sair do jogo sai do mundo e volta no mesmo lugar
+        if (world.Players.Enabled) npc.MarkPlayerCharacter(playerId);
         // encarna em posse comum: a vontade já foi medida ao validar (antes de mexer no mundo), então aqui não se recusa de novo
         var incarnated = npc.Incarnate(playerId);
         if (!incarnated.IsSuccess) throw new InvalidOperationException($"criador de personagem: encarnar falhou depois de criar ({incarnated.Error})");
-        PossessionContest.Begin(world, ctx, npc);
+        if (npc.PlayerCharacterOf is null) PossessionContest.Begin(world, ctx, npc); // #63: o personagem próprio não disputa vontade com quem o criou
         if (!world.Players.Enabled) ctx.LogEvent(WorldEventKind.PlayerIncarnated, $"{npc.Id.Value}|{playerId}", sourceSystem: "CharacterBuilder");
         return Result<Npc>.Ok(npc);
     }

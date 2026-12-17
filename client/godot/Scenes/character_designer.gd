@@ -15,9 +15,17 @@ const STEPS := ["Origem", "Identidade", "Aparência", "Atributos", "Revisar"]
 const SEXES := [["", "Sortear"], ["Female", "Mulher"], ["Male", "Homem"]]
 const ROLES := [["newcomer", "Recém-chegado de fora"], ["child", "Filho(a) de alguém da cidade"], ["grandchild", "Neto(a) de alguém da cidade"],
 	["sibling", "Irmão(ã) de alguém da cidade"], ["nephew", "Sobrinho(a) de alguém da cidade"], ["uncle", "Tio(a) de alguém da cidade"],
-	["cousin", "Primo(a) de alguém da cidade"], ["spouse", "Cônjuge de alguém da cidade"], ["relative", "Parente agregado a uma casa"]]
+	["cousin", "Primo(a) de alguém da cidade"], ["spouse", "Cônjuge de alguém da cidade"], ["sibling-in-law", "Cunhado(a) de alguém da cidade"],
+	["parent-in-law", "Sogro(a) de alguém da cidade"], ["child-in-law", "Genro ou nora de alguém da cidade"],
+	["step-child", "Enteado(a) de alguém da cidade"], ["step-parent", "Padrasto ou madrasta de alguém da cidade"],
+	["relative", "Parente agregado a uma casa"]]
 const BLOOD := ["child", "grandchild", "sibling", "nephew", "uncle", "cousin"] ## laços de sangue: a idade vem dos pais
-const VIA_LABELS := {"grandchild": "Filho(a) de", "nephew": "Filho(a) do irmão", "uncle": "Irmão(ã) do pai/mãe", "cousin": "Filho(a) do tio(a)"}
+## #220: laços por casamento e de criação; a faixa de idade também vem do motor (do casamento, dos pais do cônjuge, de quem cuida)
+const IN_LAW := ["sibling-in-law", "parent-in-law", "child-in-law", "step-child", "step-parent"]
+const VIA_LABELS := {"grandchild": "Filho(a) de", "nephew": "Filho(a) do irmão", "uncle": "Irmão(ã) do pai/mãe", "cousin": "Filho(a) do tio(a)",
+	"sibling-in-law": "Pelo cônjuge ou por um irmão(ã)", "child-in-law": "Casa com o filho(a)", "step-parent": "Casa com o pai/mãe"}
+## #220: o que o parente de passagem é de quem se escolheu (o motor manda em `relation`)
+const RELATION_LABELS := {"spouse": "cônjuge", "sibling": "irmão(ã)", "child": "filho(a)", "parent": "pai/mãe", "uncle": "tio(a)"}
 const TRAITS := [["extroversion", "expansividade"], ["agreeableness", "amabilidade"], ["conscientiousness", "cuidado"],
 	["emotionalStability", "serenidade"], ["openness", "curiosidade"], ["ambition", "ambição"], ["loyalty", "lealdade"],
 	["altruism", "generosidade"], ["impulsivity", "impulsividade"], ["riskAversion", "cautela"]]
@@ -682,7 +690,7 @@ func _refill_families() -> void:
 				family_select.add_item(label)
 				family_select.set_item_metadata(family_select.item_count - 1, int(member.npcId))
 				_families.append({"npc_id": int(member.npcId), "label": label, "min": int(role.minAge), "max": int(role.maxAge),
-					"vias": role.get("vias", [])})
+					"vias": role.get("vias", []), "ancestors": bool(role.get("ancestors", false))})
 	_mark_roles()
 	_no_one_reason = first_reason
 	_refill_vias()
@@ -710,7 +718,7 @@ func _refill_vias() -> void:
 	family_select.get_parent().visible = kind != "newcomer"
 	if kind in VIA_LABELS:
 		for via in _anchor().get("vias", []):
-			via_select.add_item("%s, %d anos" % [via.name, int(via.ageYears)])
+			via_select.add_item(via_text(via))
 			via_select.set_item_metadata(via_select.item_count - 1, int(via.npcId))
 	_update_hint()
 	_changed()
@@ -722,17 +730,17 @@ func _update_hint() -> void:
 		_hint.text = "Você chega sem casa e sem família na cidade, como um migrante."
 	elif _families.is_empty():
 		_hint.text = "Ninguém na cidade permite esse laço agora: %s" % (_no_one_reason if _no_one_reason != "" else "o motor não lista quem não pode.")
-	elif kind in BLOOD:
+	elif kind in BLOOD or kind in IN_LAW:
 		var window := _window()
 		var age: Range = fields.age.input
-		age.min_value = maxi(int(options.get("ageMinMinor", 6)), int(window.min))
+		age.min_value = maxi(int(options.get("ageMinMinor", 0)), int(window.min))
 		age.max_value = mini(int(options.get("ageMax", 90)), int(window.max))
-		_hint.text = "Com esse laço a idade vai de %d a %d anos (os pais precisam poder ter gerado você). Menor de idade mora com quem cuida, sem ofício nem dinheiro." % [window.min, window.max]
+		_hint.text = tie_hint(kind, window, _ancestors(), int(options.get("playableAge", 6)))
 	elif kind == "spouse":
 		_hint.text = "O parente precisa estar livre e aceitar: o motor recusa se não aceitar."
 	else:
 		_hint.text = "Você entra na casa dele como agregado, sem laço de sangue."
-	if kind not in BLOOD:
+	if kind not in BLOOD and kind not in IN_LAW:
 		var age_range: Range = fields.age.input
 		age_range.min_value = int(options.get("ageMin", 18))
 		age_range.max_value = int(options.get("ageMax", 90))
@@ -740,6 +748,46 @@ func _update_hint() -> void:
 	var hi := int(fields.age.input.max_value)
 	_age_range.text = "Faixa permitida: de %d a %d anos." % [lo, hi]
 	_refresh_row("age")
+
+
+## #220: a frase do laço: a faixa de idade e o porquê, os pais já falecidos que o motor registra e o que vale para a criança pequena.
+static func tie_hint(kind: String, window: Dictionary, ancestors: bool, playable_age: int) -> String:
+	var why: String = {
+		"sibling-in-law": "irmão(ã) do cônjuge ou casado(a) com um irmão(ã): o motor recusa se não aceitar",
+		"parent-in-law": "pai ou mãe do cônjuge: entra no lugar vazio do registro dele",
+		"child-in-law": "casado(a) com um filho(a) livre: o motor recusa se não aceitar",
+		"step-child": "filho(a) só do cônjuge: mora com quem cuida",
+		"step-parent": "casado(a) com o pai ou a mãe livre: o motor recusa se não aceitar",
+	}.get(kind, "os pais precisam poder ter gerado você")
+	var lines: Array[String] = ["Com esse laço a idade vai de %d a %d anos (%s)." % [int(window.min), int(window.max), why]]
+	if ancestors:
+		lines.append("Sem pais no registro: o motor registra pais já falecidos, com nome e datas coerentes; entram na genealogia e na herança.")
+	if int(window.min) < playable_age:
+		lines.append("Abaixo de %d anos você é criança pequena: não anda nem fala no começo, e \"Crescer\" faz o tempo correr até lá. Bebê de colo precisa de quem amamente." % playable_age)
+	elif int(window.min) < 18:
+		lines.append("Menor de idade mora com quem cuida, sem ofício nem dinheiro.")
+	return " ".join(lines)
+
+
+## #220: o parente de passagem na lista: nome, idade, o que é do parente escolhido e se o motor registra pais já falecidos por ele.
+static func via_text(via: Dictionary) -> String:
+	var text := "%s, %d anos" % [via.name, int(via.ageYears)]
+	var relation := String(via.get("relation", ""))
+	if RELATION_LABELS.has(relation):
+		text += " (%s)" % RELATION_LABELS[relation]
+	if bool(via.get("ancestors", false)):
+		text += " · pais já falecidos registrados"
+	return text
+
+
+## O motor registra pais já falecidos para o laço escolhido (pelo parente, ou pelo parente de passagem)?
+func _ancestors() -> bool:
+	var picked := _anchor()
+	var index := via_select.selected
+	var vias: Array = picked.get("vias", [])
+	if _role_kind() in VIA_LABELS and index >= 0 and index < vias.size():
+		return bool(vias[index].get("ancestors", false))
+	return bool(picked.get("ancestors", false))
 
 
 ## A faixa de idade do laço: a do parente de passagem escolhido, ou a do parente.
@@ -1045,6 +1093,16 @@ static func _role_text(c: Dictionary) -> String:
 			return "Primo(a) de %s" % who
 		"spouse":
 			return "Casa com %s" % who
+		"sibling-in-law":
+			return "Cunhado(a) de %s" % who
+		"parent-in-law":
+			return "Sogro(a) de %s" % who
+		"child-in-law":
+			return "Genro ou nora de %s" % who
+		"step-child":
+			return "Enteado(a) de %s" % who
+		"step-parent":
+			return "Padrasto ou madrasta de %s" % who
 		"relative":
 			return "Agregado à casa de %s" % who
 	return "Recém-chegado a %s" % String(c.cityName)

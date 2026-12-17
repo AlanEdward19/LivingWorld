@@ -1,0 +1,74 @@
+# Vida do jogador: personagem próprio × vida tomada (#63, AD-366)
+
+Fase 25 ([phase-25-players.md](../roadmap/phase-25-players.md)). Há dois jeitos de entrar no mundo, e sair
+tem consequência diferente em cada um. O motor é o mesmo para jogador e NPC: nenhuma regra nova de
+fome, morte, herança ou luto; só o que acontece com o corpo quando ninguém o conduz.
+
+## Os dois jeitos de entrar
+| | Personagem próprio | Vida tomada (possessão) |
+|---|---|---|
+| Como | Criador (`/players/{id}/character`, ADR-0053) | Encarnar alguém que já vivia (`/incarnate`) |
+| Marca | `Npc.PlayerCharacterOf = playerId` | nenhuma |
+| Vontade | é a do jogador: sem disputa (AD-197f) nem estranheza | disputa de vontade e testemunhas, como antes |
+| Ao sair | **sai do mundo** (`AwaySinceMs`) | a pessoa **retoma a própria vida** |
+| Quem volta | só o mesmo jogador (outro recebe 404) | qualquer um, pelas regras de posse |
+
+Entrar numa vida do agregado pelo criador (`CharacterCreation.Enter`) é vida tomada: a pessoa já existia.
+
+## Personagem próprio fora do mundo
+- **Some do mundo, não do estado.** `IsAlive` é falso enquanto `AwaySinceMs` existe: nenhum sistema o vê
+  (mercado, namoro, prédios, testemunhas); sai do índice dos vivos e volta ao reaparecer.
+- **O tempo para para ele.** Na volta, `ReturnToWorld` desloca o relógio do corpo pelo tempo fora:
+  nascimento (idade), necessidades preguiçosas (fome, sede, sono, social e extras), gravidez e o
+  relógio da fome zerada. Ele reaparece **exatamente** onde estava (prédio, andar, célula).
+- **Os outros sentem pela força do laço.** A saída é a reação de um desaparecimento, byte a byte:
+  procura (`PlayerSearchSystem`), memória, rotina; o emprego é liberado, a casa fica.
+- **A política do cenário vale.** `Abandonment = DeclareDead` depois de `DeclareDeadAfterDays`: espólio
+  (a dívida sai dele), viuvez, luto, a casa deixa de contá-lo. Ele segue fora, à espera.
+  `ReturnToPool` não o devolve ao agregado: ele segue sumido (o jogador pode voltar).
+- **Voltar não desfaz nada.** Herança dividida e casamento novo ficam; a volta é um `Returned` com os dias.
+- **Saber que voltou é crença.** Ledger canônico `ReturnNews`: a cada hora quem está acordado no mesmo
+  prédio, ou na rua a até `SightCells` (8), **vê**; uma vez por dia cada um que sabe conta a um contato com
+  chance `NewsTellsPerDay` (0,5), até `NewsDays` (730). Quem ouve tem a reação × `HeardScale` (0,5); só
+  quem viu ganha o evento de ajuda no laço. Cada um gera `LearnedAlive` (`viu`/`ouviu`, de quem).
+
+## Vida tomada: a pessoa retoma a vida
+Ao sair, o corpo é solto ao motor. Se a resistência da pessoa é `>= Possession.ResumeWill` (10), ela segue
+a própria rotina já; abaixo disso fica **atordoada** (`WillContest.Dazed`, parada) e volta a si quando a
+vontade se recupera (checada a cada `CheckEveryHours`). Posse plena de admin fica fora desta regra (é
+outra coisa, AD-197e). Trocar de corpo (`/switch`) segue como era: o jogador não saiu do jogo.
+
+## Espectador e pausa
+O espectador não tem superfície de escrita: o cliente desliga encarnar e criar ("Só assistir") e vê a
+verdade do mundo (não a crença de ninguém). Com a pausa de admin todas as rotas `/players/*` de escrita
+respondem 409 (teste de reflexão sobre as rotas e teste de mutação).
+
+## Sem o subsistema
+`Players.Enabled = false` (`LW_AD196=off`): ninguém é marcado e o logout é o de antes
+(`LogoutKeepsLife` ou `Disappearance`). Mundo sem jogador: os mesmos bytes de antes (teste).
+
+## O critério reescrito (contradizia a decisão 1)
+O antigo "logout idêntico ao desaparecimento do motor por 10 anos" não vale para quem **não envelhece**.
+Passou a ser: (1) a reação dos outros no instante da saída é byte a byte a do desaparecimento; (2) após
+10 anos fora, idade, necessidades e lugar são os do instante da saída enquanto o mundo envelheceu;
+(3) o replay de sair e voltar reproduz o hash; (4) a pessoa possuída retoma a vida (não congela).
+Testes: `PlayerLifeTests`, `PlayerAbsenceTests`, `PlayerIncarnationTests`.
+
+## Respostas da API
+- Logout: `{npcId, playerId, disappearedAtMs?, away, dazed}` (`shape.player-logout.json`).
+- Encarnar o próprio personagem fora: `returned` (`shape.player-return.json`): `daysAway`, `ageYears`,
+  `declaredDeadDaysAfter?`, `declaredDeadBy?` (a comunidade da cidade, pela lei do cenário), `employed`,
+  `mourned`, `remarried` (com quem), `know`, `stillUnaware`. Só leitura (`ReturnReport`).
+
+## Cliente (Godot)
+Ao sair com o próprio personagem: o texto diz que o tempo parou para ele e o botão "Voltar como Ana".
+Ao voltar: o painel da volta (popup, o mundo espera), montado só com o que o motor devolveu. A pausa
+no modo jogador diz quem pausou. Testes: `client/godot/tests/test_player_life.gd`.
+
+## Custo
+Sem jogador nada roda (o ledger é nulo; o evento `news` só existe depois de uma volta). `compare-simulation-cost.sh`
+contra a `feat/gameplay` (831420dd), 3 rodadas alternadas: CPU 2,167 → 2,092 µs/NPC-tick (0,97), alocação
+60 668 → 60 669 B/tick (1,00002). Controle A/A da base: CPU 1,13 (ruído da máquina dividida), alocação 1,0.
+
+## Fora do escopo
+Autenticação e multiplayer: #511.

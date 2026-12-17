@@ -6,6 +6,8 @@ config_version=5
 config/name="Living World"
 run/main_scene="res://Scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
+config/icon="res://icon/icon.svg"
+config/windows_native_icon="res://icon/icon.ico"
 
 [display]
 
