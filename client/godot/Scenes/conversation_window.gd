@@ -323,10 +323,14 @@ func _add_line(who: String, text: String, emotion: String) -> void:
 	_scroll_down.call_deferred()
 
 
+## O rótulo novo só ganha altura depois do layout; sem esperar um quadro a rolagem pára na penúltima linha. Sem `await`: a
+## ligação de uma vez some com a janela, então fechar a conversa antes do quadro não deixa função retomada em nó liberado.
 func _scroll_down() -> void:
-	if not is_inside_tree():
-		return
-	await get_tree().process_frame # o rótulo novo só ganha altura depois do layout; sem isto a rolagem pára na penúltima linha
+	if is_inside_tree() and not get_tree().process_frame.is_connected(_scroll_to_end):
+		get_tree().process_frame.connect(_scroll_to_end, CONNECT_ONE_SHOT)
+
+
+func _scroll_to_end() -> void:
 	if is_inside_tree():
 		_scroll.scroll_vertical = int(_scroll.get_v_scroll_bar().max_value)
 
@@ -404,8 +408,10 @@ static func tokens(value: int) -> String:
 	return ("-" if value < 0 else "") + digits + out
 
 
+## Décimos de segundo por conta inteira (meio para cima): "%.1f" num float arredonda 1450 ms diferente no Windows e no Linux.
 static func _seconds(ms: int) -> String:
-	return ("%.1f s" % (ms / 1000.0)).replace(".", ",")
+	var tenths := (maxi(ms, 0) + 50) / 100
+	return "%d,%d s" % [tenths / 10, tenths % 10]
 
 
 static func _duration(seconds: int) -> String:

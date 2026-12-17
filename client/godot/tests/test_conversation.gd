@@ -525,4 +525,8 @@ func test_the_spend_line_shows_latency_and_tokens_and_hides_without_claude() -> 
 	eq(window._usage.visible, false, "escondida")
 	eq(ConversationWindow.tokens(1234567), "1.234.567", "milhar com ponto")
 	eq(ConversationWindow.tokens(12), "12", "número pequeno")
+	eq(ConversationWindow._seconds(1450), "1,5 s", "meio para cima, igual em todo sistema")
+	eq(ConversationWindow._seconds(1449), "1,4 s", "abaixo do meio")
+	eq(ConversationWindow._seconds(12345), "12,3 s", "acima de 10 s")
+	eq(ConversationWindow._seconds(0), "0,0 s", "zero")
 	window.free()
