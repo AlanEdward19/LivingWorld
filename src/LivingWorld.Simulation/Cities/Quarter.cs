@@ -139,7 +139,7 @@ internal static class Quarter
         int people = 0;
         foreach (var other in world.Households)
             if (other.Dwelling == id) people += other.Members.Count;
-        double perFloor = people / (double)Math.Max(1, DwellingCapacity.Of(world, house));
+        double perFloor = people / (double)Math.Max(1, DwellingCapacity.CrowdUnits(world, house));
         double crowd = rules.CrowdPersonsPerFloor <= 0 ? 0 : Math.Clamp((perFloor - rules.CrowdPersonsPerFloor) / rules.CrowdPersonsPerFloor, 0, 1);
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
         return PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);

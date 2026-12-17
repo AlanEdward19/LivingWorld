@@ -41,7 +41,7 @@ public sealed class CreditSystem : ISimulationSystem
                 {
                     if (ctx.CurrentTick >= loan.FirstDueTick) Collect(world, ctx, rules, loan, borrower); // na carência não se cobra
                 }
-                else BorrowerGone(world, ctx, loan);
+                else if (world.FindNpc(new NpcId(loan.Borrower)) is not { IsAway: true }) BorrowerGone(world, ctx, loan); // #63: quem está fora do mundo não paga nem é espólio: a dívida espera a volta ou a morte presumida
             }
         }
 

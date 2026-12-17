@@ -19,10 +19,13 @@ public sealed record PlayerCommandRequest(PlayerCommandKind Kind, long? NpcId = 
 
 /// <summary>AD-197c: o tempo visto pelo jogador. <c>Rhythm</c>: Fast, RealTime, Accelerated ou Manual; <c>CanSkip</c>: pode dormir
 /// acelerado ou acelerar (só quem joga sozinho); <c>Skipping</c>/<c>Sleeping</c>/<c>UntilMs</c>: o pulo em curso;
-/// <c>LastWakeReason</c>: o que encerrou o último (golpe, fogo, fome, sede, chamado, hora, descansado, outro jogador, comando).</summary>
+/// <c>LastWakeReason</c>: o que encerrou o último (golpe, fogo, fome, sede, chamado, hora, descansado, outro jogador, comando).
+/// #220: <c>Growth</c>, só para a criança pequena (o que o corpo já faz e os alvos de crescer); <c>Growing</c>, o pulo em curso é crescer.</summary>
 public sealed record PlayerTimeView(
     string Rhythm, int TickDeltaMs, double TimeScale, int PlayersPresent, bool CanSkip, bool Skipping, bool Sleeping, long? UntilMs,
-    string? LastWakeReason, int Speed = 1, int MaxSpeed = 3, IReadOnlyList<int>? Speeds = null, int WalkMaxSpeed = 10);
+    string? LastWakeReason, int Speed = 1, int MaxSpeed = 3, IReadOnlyList<int>? Speeds = null, int WalkMaxSpeed = 10,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PlayerGrowthView? Growth = null,
+    bool Growing = false);
 
 /// <summary>A pose do corpo do jogador na resposta de um comando. <c>AirMs</c> (ms no ar) só na resposta do pulo (AD-197u). #248: <c>Seq</c> é o
 /// último número de comando de andar aplicado e <c>AtMs</c> o instante de mundo da pose.</summary>
@@ -138,10 +141,16 @@ public sealed partial class PlayerCommandGateway(
             var world = host.Current;
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
             var before = players.Log.Last;
+            // #63 (AD-366): o personagem próprio que volta ao mundo recebe o relatório do que mudou enquanto esteve fora
+            var away = command.Kind == PlayerCommandKind.Incarnate && world.FindNpc(new NpcId(command.NpcId ?? -1)) is
+            { IsAway: true, AwaySinceMs: { } since, DisappearedAtTick: { } gone } back && back.PlayerCharacterOf == playerId
+                ? (Since: since, Gone: gone) : ((long Since, long Gone)?)null;
             var reply = command.Kind switch
             {
                 PlayerCommandKind.Incarnate => Map(players.Incarnate(world, new NpcId(command.NpcId ?? -1), playerId, command.Mode),
-                    _ => new { npcId = command.NpcId, playerId }),
+                    _ => away is { } a && world.FindNpc(new NpcId(command.NpcId!.Value)) is { } npc
+                        ? new { npcId = command.NpcId, playerId, returned = ReturnReport.Of(world, npc, world.CurrentDate.TotalMilliseconds - a.Since, a.Gone) }
+                        : (object)new { npcId = command.NpcId, playerId }),
                 PlayerCommandKind.Switch => Map(players.Switch(world, new NpcId(command.NpcId ?? -1), playerId),
                     _ => new { npcId = command.NpcId, playerId }), // #252: troca de corpo sem sumir
                 PlayerCommandKind.Move => Map(players.Move(world, playerId, command.Dx, command.Dy),
@@ -189,8 +198,10 @@ public sealed partial class PlayerCommandGateway(
                         character = CharacterView(world, npc, command.Spec!.Role ?? new CharacterRole(), npc.Wallet.Amount,
                             command.Spec.Role?.RelativeId is { } relative ? world.FindNpc(new NpcId(relative)) : null),
                     }),
+                PlayerCommandKind.Grow => Map(players.Grow(world, playerId, PlayerCommands.ControlledBy(world, playerId) is { } young
+                        ? PlayerBody.TargetMs(world, young, command.Label) : null), _ => TimeOf(world, playerId)), // #220: label birthday|playable
                 PlayerCommandKind.Logout => Map(players.Logout(world, playerId),
-                    npc => new { npcId = npc.Id.Value, playerId, disappearedAtTick = npc.DisappearedAtTick }),
+                    npc => new { npcId = npc.Id.Value, playerId, disappearedAtTick = npc.DisappearedAtTick, away = npc.IsAway, dazed = npc.Will is { Dazed: true } }),
                 _ => new PlayerReply(StatusCodes.Status400BadRequest, null, "comando: não é de jogador"),
             };
             if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
@@ -269,11 +280,13 @@ public sealed partial class PlayerCommandGateway(
     {
         var plan = simulation.LastPlan;
         var skip = players.Skip?.PlayerId == playerId ? players.Skip : null;
+        bool canSkip = simulation.AutoRhythm && PlayerService.CanSkip(world, playerId) && !simulation.IsPaused;
+        var body = PlayerCommands.ControlledBy(world, playerId);
         return new PlayerTimeView(
             plan.Mode.ToString(), plan.DeltaMs, world.Players.Time.TimeScale, PlayerService.PlayersPresent(world),
-            simulation.AutoRhythm && PlayerService.CanSkip(world, playerId) && !simulation.IsPaused,
-            skip is not null, skip?.Sleeping == true, skip?.UntilMs, players.LastWakeReason,
-            simulation.EffectiveSpeed(world), world.Players.Time.MaxPlayerSpeed, world.Players.Time.SpeedList, world.Players.Time.WalkMaxSpeed);
+            canSkip, skip is not null, skip?.Sleeping == true, skip?.UntilMs, players.LastWakeReason,
+            simulation.EffectiveSpeed(world), world.Players.Time.MaxPlayerSpeed, world.Players.Time.SpeedList, world.Players.Time.WalkMaxSpeed,
+            body is null ? null : PlayerBody.GrowthOf(world, body, canSkip, skip is not null), skip?.Grow == true);
     }
 
     /// <summary>Avanço do admin (<c>step</c>, <c>advance-year</c>) pelo registro do jogador (AD-197c): o replay roda os mesmos ticks.</summary>

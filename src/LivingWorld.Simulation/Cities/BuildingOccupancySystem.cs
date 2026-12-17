@@ -42,6 +42,7 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
             var npc = npcs[i];
             // Só dormir e trabalhar põem alguém dentro: quem está fora fazendo outra coisa não tem o que resolver.
             if (npc.Interior is null && npc.CurrentAction is not (ActionType.Sleep or ActionType.Work)) continue;
+            if (npc.IsAway) continue; // #63: fora do mundo, fica onde estava (volta ali)
             // AD-197j: o jogador que subiu a escada fica no andar em que andou (só sai pelos próprios pés)
             if (npc.ControllerId is not null && npc.ControlledAction == ActionType.Idle && npc.Interior is { Floor.Value: > 0 }) continue;
 

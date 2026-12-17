@@ -17,7 +17,7 @@ public sealed partial class PlayerCommandGateway
         {
             var world = host.Current;
             return Map(CharacterBuilder.Resolve(world, playerId, spec),
-                r => new { character = CharacterView(world, r.Npc, r.Role, r.Money, r.Anchor) });
+                r => new { character = CharacterView(world, r.Npc, r.Role, r.Money, r.Anchor, r.Ancestors, r.Nurse) });
         }
     }
 
@@ -56,6 +56,7 @@ public sealed partial class PlayerCommandGateway
                 origins = world.ActiveCities().Where(c => c.Id != city.Id).OrderBy(c => c.Name, StringComparer.Ordinal)
                     .Select(c => new { cityId = c.Id.Value, name = c.Name }).ToList(),
                 ageMinMinor = CharacterFamilies.MinMinorAge,
+                playableAge = CharacterFamilies.PlayableAge, // #220: abaixo disso, a criança pequena cresce com o tempo acelerado
                 families = CharacterFamilies.List(world, city).Select(f => new
                 {
                     householdId = f.HouseholdId,
@@ -73,7 +74,17 @@ public sealed partial class PlayerCommandGateway
                             minAge = r.Value.MinAge,
                             maxAge = r.Value.MaxAge,
                             reason = r.Value.Reason,
-                            vias = r.Value.Vias.Select(v => new { npcId = v.NpcId, name = v.Name, ageYears = v.AgeYears, minAge = v.MinAge, maxAge = v.MaxAge }).ToList(),
+                            ancestors = r.Value.Ancestors, // #220: o motor registra pais já falecidos para o laço
+                            vias = r.Value.Vias.Select(v => new
+                            {
+                                npcId = v.NpcId,
+                                name = v.Name,
+                                ageYears = v.AgeYears,
+                                minAge = v.MinAge,
+                                maxAge = v.MaxAge,
+                                relation = v.Relation,
+                                ancestors = v.Ancestors,
+                            }).ToList(),
                         }),
                     }).ToList(),
                 }).ToList(),
@@ -82,7 +93,8 @@ public sealed partial class PlayerCommandGateway
     }
 
     /// <summary>A pessoa como o motor a tem (ou a teria): o que o cliente desenha e mostra vem daqui, nunca da escolha local.</summary>
-    internal object CharacterView(WorldState world, Npc npc, CharacterRole role, long money, Npc? relative)
+    internal object CharacterView(WorldState world, Npc npc, CharacterRole role, long money, Npc? relative, Ancestors? ancestors = null,
+        CharacterNurse? nurse = null)
     {
         var names = Names?.For(world.PeriodId);
         var look = npc.Appearance;
@@ -120,6 +132,20 @@ public sealed partial class PlayerCommandGateway
             },
             outfitName = look?.Outfit is { } o && o >= 0 && o < Appearance.OutfitNames.Count ? Appearance.OutfitNames[o] : "",
             household = npc.Household?.Value ?? 0,
+            // #220: os pais já falecidos que o motor registra (nome, nascimento e morte, em anos de mundo), quem amamenta o bebê de colo
+            // e, para a criança pequena, a idade a partir da qual o jogador conduz o dia
+            ancestors = (ancestors is null ? Array.Empty<Npc>() : new[] { ancestors.Mother, ancestors.Father }).Select(p => new
+            {
+                npcId = p.Id.Value,
+                name = p.Name,
+                sex = p.Sex.ToString(),
+                bornYear = p.BirthDate.Year,
+                diedYear = p.DeathDate?.Year ?? 0,
+                diedAge = p.DeathDate is { } died ? CharacterRoles.YearsSince(p.BirthDate, died) : 0,
+            }).ToList(),
+            nurse = nurse is null ? null : new { npcId = nurse.Nurse.Id.Value, name = nurse.Nurse.Name, mother = nurse.RecordBirth },
+            playableAge = CharacterFamilies.PlayableAge,
+            smallChild = age < CharacterFamilies.PlayableAge,
         };
     }
 }

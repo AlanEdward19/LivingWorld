@@ -439,6 +439,13 @@ func player_speed(player_id: String, speed: int) -> Dictionary:
 
 
 ## AD-197c: encerrar o pulo de tempo (acordar).
+## #220: a criança pequena cresce com o tempo acelerado até `until` ("birthday", o próximo aniversário, ou "playable", a idade em que o
+## jogador conduz o dia). Só quem joga sozinho; o motor recusa (409) com o motivo.
+func player_grow(player_id: String, until: String = "birthday") -> Dictionary:
+	var response: Dictionary = await _player_command({"command": "grow", "until": until}, "POST", "/players/%s/grow" % player_id.uri_encode(), {"until": until})
+	return _checked("/players/grow", {"status": response.status, "body": response.body}, "player-time")
+
+
 func player_wake(player_id: String) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "wake"}, "POST", "/players/%s/wake" % player_id.uri_encode(), null)
 	return _checked("/players/wake", {"status": response.status, "body": response.body}, "player-time")
@@ -446,10 +453,8 @@ func player_wake(player_id: String) -> Dictionary:
 
 func player_logout(player_id: String) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "logout"}, "POST", "/players/%s/logout" % player_id.uri_encode(), null)
-	# #246 (AD-237): num cenário em que sair não faz a pessoa sumir (`LogoutKeepsLife`) o carimbo do sumiço vem nulo; o formato aceita os dois, então
-	# a resposta é conferida só quando traz o carimbo (o teste de contrato do servidor segue cobrindo o sumiço de sempre)
-	var kept: bool = response.body is Dictionary and response.body.has("npcId") and response.body.get("disappearedAtMs", "x") == null
-	return _checked("/players/logout", {"status": response.status, "body": response.body}, "" if kept else "player-logout")
+	# #63 (AD-366): o carimbo do sumiço é opcional na forma (a pessoa possuída retoma a vida e não some); `away` e `dazed` dizem o que houve
+	return _checked("/players/logout", {"status": response.status, "body": response.body}, "player-logout")
 
 
 # --- console de admin (ADR-0015): o token vem de LW_ADMIN_TOKEN no transporte; o ator vai no cabeçalho -------

@@ -21,7 +21,8 @@ namespace LivingWorld.Simulation.Players;
 /// <see cref="PlayerCommandRecord.SampleNumber"/>, <see cref="PlayerCommandRecord.Filter"/>, <see cref="PlayerCommandRecord.Count"/>);
 /// <see cref="Create"/> é entrar como um dos candidatos dela (<see cref="PlayerCommandRecord.NpcId"/>).
 /// AD-197t: <see cref="Character"/> é montar a pessoa no criador (<see cref="PlayerCommandRecord.Spec"/>: tudo o que o jogador escolheu).
-public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release }
+/// #220: <see cref="Grow"/> é a criança pequena crescer com o tempo acelerado até <see cref="PlayerCommandRecord.UntilMs"/>.
+public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow }
 
 
 /// <summary>Um comando de jogador, no instante do mundo em que foi aplicado (antes do tick seguinte rodar), em milissegundos
@@ -132,7 +133,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, action ?? ActionType.Idle) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
         var result = PlayerCommands.Act(world, npc.Id, playerId, action, powerId);
         if (result.IsSuccess) PlayerCommands.Witness(world, Context(world), npc.Id, action); // AD-197f: quem convive compara com o costume
@@ -142,8 +143,11 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         return result;
     }
 
-    private static string? AwayRefusal(WorldState world, Npc npc)
+    /// <summary>#263: fora (no trabalho, no mercado) o corpo não responde. #220 (AD-369): e o que o desenvolvimento do corpo ainda não
+    /// alcança (<paramref name="needs"/>: andar, conversar, trabalhar...) é recusado pela regra de todo NPC (<see cref="PlayerBody"/>).</summary>
+    private static string? AwayRefusal(WorldState world, Npc npc, ActionType? needs = null)
     {
+        if (needs is { } action && PlayerBody.Refusal(world, npc, action) is { } young) return young;
         if (!LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) return null;
         if (world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job)
             return $"{PlayerCommands.Conflict} você está no trabalho até {LivingWorld.Simulation.Careers.CareerWork.Clock(world, job.ReturnMs)}";
@@ -169,7 +173,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
         var result = PlayerCommands.Move(world, Context(world), npc.Id, playerId, dx, dy);
         if (result.IsSuccess)
@@ -181,7 +185,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<StrikeResult>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<StrikeResult>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<StrikeResult>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
         var result = PlayerCommands.StrikeWithResult(world, Context(world), npc.Id, playerId, target);
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal);
@@ -197,7 +201,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
         var result = PlayerCommands.Guard(world, npc.Id, playerId, guard);
         if (result.IsSuccess) Record(world, playerId, guard == CombatGuard.Dodge ? PlayerCommandKind.Dodge : PlayerCommandKind.Block, npc.Id.Value);
@@ -211,7 +215,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<InteractionResult>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<InteractionResult>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, PlayerBody.ForInteraction(kind, verb)) is { } away) return Result<InteractionResult>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
         var result = PlayerInteractions.Interact(world, Context(world), npc, kind, id, verb, resourceId, quantity);
         if (result.IsSuccess) BeginTaskSkip(world, npc, playerId); // #241: ação longa com o mundo só dele: o tempo acelera até acabar
@@ -228,7 +232,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<Unit>.Fail(away);
+        if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<Unit>.Fail(away);
         var target = PlayerGo.Resolve(world, npc, x, y, person, building);
         if (!target.IsSuccess) return Result<Unit>.Fail(target.Error!);
         EndSkipOnCommand(world, playerId);
@@ -244,7 +248,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, dx != 0 || dy != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         EndSkipOnCommand(world, playerId);
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq);
         if (result.IsSuccess)
@@ -258,7 +262,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<int>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc) is { } away) return Result<int>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, ActionType.Travel) is { } away) return Result<int>.Fail(away); // #263: no turno de trabalho o corpo não responde
         if (PlayerJump.Refusal(world, npc) is { } refused) return Result<int>.Fail(refused); // recusado: nada muda, nem o pulo de tempo
         EndSkipOnCommand(world, playerId);
         var result = PlayerJump.Jump(world, npc);
@@ -414,6 +418,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
                 PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271
+                PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ
                 PlayerCommandKind.Dodge => service.Guard(world, record.PlayerId, CombatGuard.Dodge).IsSuccess,
                 PlayerCommandKind.Block => service.Guard(world, record.PlayerId, CombatGuard.Block).IsSuccess,

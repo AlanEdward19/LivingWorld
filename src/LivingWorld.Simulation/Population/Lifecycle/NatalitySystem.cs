@@ -271,6 +271,13 @@ public sealed class NatalitySystem : ISimulationSystem
         long conceptionStock = long.Parse(parts[3]);
 
         var mother = world.FindNpc(motherId);
+        // #63 (AD-366): a gestação da personagem própria não anda enquanto ela está fora do mundo: o parto espera a volta (dia a dia) e,
+        // de volta, a data do parto andou o tempo fora (Npc.ReturnToWorld): o evento vai para lá
+        if (mother is { PlayerCharacterOf: not null, Reproduction.Pregnancy: { } carried } && carried.FatherId == fatherId.Value)
+        {
+            if (mother.IsAway) { ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerDay, SystemName, evt.Payload); return; }
+            if (carried.EndTick > ctx.CurrentTick) { ctx.ScheduleEvent(carried.EndTick, SystemName, evt.Payload); return; }
+        }
         // o bebê nasce onde a mãe mora agora (ela pode ter casado, ou se separado, durante a gravidez)
         var household = mother?.Household is { } currentHome && world.FindHousehold(currentHome) is { } home
             ? home : world.FindHousehold(householdId);

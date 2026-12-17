@@ -174,7 +174,7 @@ public static class ObjectCatalogScenarioLoader
         return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut));
     }
 
-    /// <summary>#226: o bloco opcional <c>Rooms</c> ({kinds:[{id,uses:[ActionType],weight,minCells}], plans:{"default"|id[@up]:[ids]}}): os tipos de cômodo e o
+    /// <summary>#226: o bloco opcional <c>Rooms</c> ({kinds:[{id,uses:[ActionType],weight,minCells,minSide}], plans:{"default"|id[@up]:[ids]}}): os tipos de cômodo e o
     /// plano de cada tipo de prédio. Ausente = sem cômodos (um cômodo só por andar).</summary>
     private static Result<RoomCatalog?> ParseRooms(JsonNode? node)
     {
@@ -204,7 +204,10 @@ public static class ObjectCatalogScenarioLoader
             int minCells = 1;
             if (o["minCells"] is not null && !(o["minCells"] is JsonValue mv && mv.TryGetValue(out minCells) && minCells >= 1))
                 return Result<RoomCatalog?>.Fail($"{at}.minCells: inteiro maior ou igual a 1");
-            kinds.Add(new RoomKind(id, uses, weight, minCells));
+            int minSide = 0;
+            if (o["minSide"] is not null && !(o["minSide"] is JsonValue sv && sv.TryGetValue(out minSide) && minSide >= 1))
+                return Result<RoomCatalog?>.Fail($"{at}.minSide: inteiro maior ou igual a 1");
+            kinds.Add(new RoomKind(id, uses, weight, minCells, minSide));
         }
 
         var plans = new Dictionary<string, IReadOnlyList<string>>();

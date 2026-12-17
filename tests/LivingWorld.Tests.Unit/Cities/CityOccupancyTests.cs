@@ -205,6 +205,20 @@ public class CityOccupancyTests
         Assert.False(scarce);
     }
 
+    [Fact]
+    public void IsLandScarce_answers_again_when_a_building_enters_the_map_after_an_earlier_question()
+    {
+        var (rectId, _, w, h) = FindRectangularFootprint(typeId: 5);
+        var world = BuildWorldWithMap(w, h, seed: 608);
+        var city = new City(world.NextCityId(), new CellCoord(0, 0), 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(city);
+        Assert.False(CityOccupancy.IsLandScarce(world, city, [new CellCoord(0, 0)]));
+
+        world.AddBuilding(new Building(rectId, city.Id, buildingTypeId: 5, completedAtTick: 0, position: new CellCoord(0, 0), orientation: 0));
+
+        Assert.True(CityOccupancy.IsLandScarce(world, city, [new CellCoord(0, 0)]));
+    }
+
     // --- performance regression (dynamic-city-growth, fix/blocker) ---
 
     /// <summary>Antes do fix, cada vizinho sem posição autorada reentrava em

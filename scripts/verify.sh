@@ -37,6 +37,7 @@ bash test-find-godot.sh
 bash test-client-stress.sh
 bash test-package.sh
 bash build.sh
+bash test-llm-benchmark.sh # #60: o benchmark da conta do jogador contra um servidor falso local (sem rede, sem credencial)
 
 PIDS=(); NAMES=()
 trap 'for p in "${PIDS[@]:-}"; do [ -n "$p" ] && pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; done' INT TERM

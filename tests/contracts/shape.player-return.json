@@ -1,0 +1,38 @@
+{
+  "ageYears": "number",
+  "awayMs": "number",
+  "daysAway": "number",
+  "declaredDeadBy?": "string",
+  "declaredDeadDaysAfter?": "number",
+  "employed": "boolean",
+  "know": [
+    {
+      "id": "number",
+      "name": "string",
+      "tie": "string"
+    }
+  ],
+  "mourned": [
+    {
+      "id": "number",
+      "name": "string",
+      "tie": "string"
+    }
+  ],
+  "name": "string",
+  "npcId": "number",
+  "remarried": [
+    {
+      "id": "number",
+      "name": "string",
+      "tie": "string"
+    }
+  ],
+  "stillUnaware": [
+    {
+      "id": "number",
+      "name": "string",
+      "tie": "string"
+    }
+  ]
+}

@@ -414,4 +414,8 @@ public enum WorldEventKind
     /// <summary>Uma pessoa montada no criador de personagem (AD-197t) entrou numa família da cidade — payload:
     /// <c>npcId|cidadeId|papel (child, sibling, spouse, relative)|parenteId|dinheiro</c>.</summary>
     CharacterJoinedFamily,
+
+    /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
+    /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
+    LearnedAlive,
 }

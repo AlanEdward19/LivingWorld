@@ -47,7 +47,8 @@ public class PlayerSwitchTests
     {
         foreach (bool keeps in new[] { true, false })
         {
-            var arm = Village(21, new PlayerRules { LogoutKeepsLife = keeps });
+            // #63 (AD-366): com o subsistema do jogador, sair sempre devolve a vida à pessoa possuída; o dado só pesa com LW_AD196=off
+            var arm = Village(21, new PlayerRules { Enabled = false, LogoutKeepsLife = keeps });
             var npc = Pick(arm.World);
             var household = npc.Household;
             var employer = npc.Employer;

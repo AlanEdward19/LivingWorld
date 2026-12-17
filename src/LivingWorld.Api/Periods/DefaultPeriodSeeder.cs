@@ -102,7 +102,16 @@ public static class DefaultPeriodSeeder
             bool unnamedPlaces = stored["Descriptors"] is JsonObject known && !known.ContainsKey("LocationType");
             if (unnamedPlaces)
                 ((JsonObject)stored["Descriptors"]!)["LocationType"] = LocationTypesOf();
-            if (!oldScale && !oldRoutine && !unnamedPlaces && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #251: o preset gravado com duas famílias por casa ganha a casa de uma família só (versão nova)
+            bool sharedHouses = !stored.ContainsKey("CityLayout");
+            if (sharedHouses)
+            {
+                stored["CityLayout"] = CityLayoutOf();
+                // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo)
+                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms" }) stored.Remove(key);
+                LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
+            }
+            if (!oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -176,6 +185,20 @@ public static class DefaultPeriodSeeder
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
+
+    /// <summary>#251 (AD-368): o traçado dos mundos do menu é o padrão (ruas, lotes e casas em metros, #214), com a casa de uma família só:
+    /// a família que sobra abre lote novo na rua (obra ou casa vazia) em vez de morar no andar de cima de outra, e a semeadura reserva o
+    /// lote de cada família no alcance da vila que nasce. Antes a casa de dois andares abrigava duas famílias e só a primeira casa achava
+    /// lote na rua (as outras nasciam soltas, fora do traçado). Com uma família por casa, a vila tem o dobro de casas para a mesma gente:
+    /// o alcance dos lotes a partir do miolo (2,5 × √população, calibrado com duas famílias por casa) vai a 2,5 × √2 ≈ 3,5, a mesma área
+    /// por casa; é ele que abre os lotes da borda quando a gente cresce (sem ele, a semeadura ocupava todos e ninguém mais achava lote).</summary>
+    private static JsonObject CityLayoutOf() => new()
+    {
+        ["Sizes"] = new JsonObject { ["HouseholdsPerHouse"] = 1, ["ChainCellsPerSqrtPerson"] = FamilyHouseChain },
+    };
+
+    /// <summary>#251: o alcance dos lotes por raiz da população com uma família por casa (ver <see cref="CityLayoutOf"/>).</summary>
+    public const double FamilyHouseChain = 3.5;
 
     private static JsonObject PresentationOf(Preset preset) => new()
     {
@@ -368,6 +391,7 @@ public static class DefaultPeriodSeeder
             ["Emergence"] = new JsonObject { ["Enabled"] = true },
 
             ["CitiesEnabled"] = true,
+            ["CityLayout"] = CityLayoutOf(), // #251 (AD-368): casa de uma família só, lote de cada família no traçado
             ["FoodShortageThreshold"] = 0.1,
             ["HousingShortageThreshold"] = 0.1,
             ["SecurityShortageThreshold"] = 0.1,

@@ -1,0 +1,21 @@
+{
+  "id": "msg_01Fixture60ForaDoSchema",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    {
+      "type": "text",
+      "text": "Claro! Aqui está a fala do morador: Bom dia, viajante."
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 312,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1180,
+    "output_tokens": 18,
+    "service_tier": "standard"
+  }
+}

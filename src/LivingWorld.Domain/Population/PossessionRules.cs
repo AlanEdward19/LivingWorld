@@ -41,6 +41,14 @@ public sealed record PossessionRules
     public int ExpelChecks { get; init; } = 3;
     public int CheckEveryHours { get; init; } = 6;
 
+    /// <summary>#63 (AD-366): resistência mínima para a pessoa retomar o próprio corpo quando o jogador sai. Abaixo dela a posse a
+    /// esgotou: o corpo fica à toa, sem escolha (atordoada), até a vontade voltar a isso na checagem da posse. Um décimo da escala:
+    /// escolha do modelo; o cenário troca.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? ResumeWillValue { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public double ResumeWill => Math.Clamp(ResumeWillValue ?? 10, 0, 100);
+
     /// <summary>Resistência que uma persuasão tira (na escala da amabilidade da pessoa), no máximo uma por hora.</summary>
     public double PersuadeAmount { get; init; } = 8;
 

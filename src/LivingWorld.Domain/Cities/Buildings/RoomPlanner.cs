@@ -27,7 +27,7 @@ public static class RoomPlanner
         int usable = 0, needed = 0;
         for (; usable < kinds.Count; usable++)
         {
-            needed += Math.Max(kinds[usable].MinCells, 1);
+            needed += MinArea(kinds[usable]);
             if (needed > all.Count) break;
         }
 
@@ -47,11 +47,11 @@ public static class RoomPlanner
     /// corte serve.</summary>
     private static List<(RoomKind, List<CellCoord>)>? Split(List<CellCoord> cells, CellCoord entry, List<RoomKind> kinds, long seed, int depth)
     {
-        if (kinds.Count == 1) return [(kinds[0], cells)];
+        if (kinds.Count == 1) return Fits(cells, kinds[0].MinSide) ? [(kinds[0], cells)] : null;
         int p = (kinds.Count + 1) / 2;
         var first = kinds.Take(p).ToList();
         var rest = kinds.Skip(p).ToList();
-        int minFirst = first.Sum(k => Math.Max(k.MinCells, 1)), minRest = rest.Sum(k => Math.Max(k.MinCells, 1));
+        int minFirst = first.Sum(MinArea), minRest = rest.Sum(MinArea);
         double wFirst = first.Sum(k => Math.Max(k.Weight, 0.01)), wRest = rest.Sum(k => Math.Max(k.Weight, 0.01));
         int target = (int)Math.Round(cells.Count * wFirst / (wFirst + wRest));
 
@@ -69,6 +69,8 @@ public static class RoomPlanner
                 var withEntry = entryLow ? side : other;
                 var away = entryLow ? other : side;
                 if (withEntry.Count < minFirst || away.Count < minRest || !Connected(side) || !Connected(other)) continue;
+                // #251: o lado que fica com um cômodo só tem de caber o quadrado dele (sem exigência, sempre cabe: o corte de antes)
+                if ((first.Count == 1 && !Fits(withEntry, first[0].MinSide)) || (rest.Count == 1 && !Fits(away, rest[0].MinSide))) continue;
                 int score = Math.Abs(withEntry.Count - target);
                 if (best is null || score < best.Value.Score) best = (cut, score);
             }
@@ -88,6 +90,26 @@ public static class RoomPlanner
         }
 
         return null;
+    }
+
+    private static int MinArea(RoomKind kind) => Math.Max(Math.Max(kind.MinCells, 1), kind.MinSide * kind.MinSide);
+
+    /// <summary>#251 (AD-368): as células contêm um quadrado de <paramref name="side"/> × <paramref name="side"/> (o cômodo onde se anda e se
+    /// mobília, não uma faixa). Lado 1 (ou menos): sempre.</summary>
+    public static bool Fits(IReadOnlyCollection<CellCoord> cells, int side)
+    {
+        if (side <= 1) return cells.Count > 0;
+        var set = cells as IReadOnlySet<CellCoord> ?? cells.ToHashSet();
+        foreach (var corner in cells)
+        {
+            bool all = true;
+            for (int dy = 0; dy < side && all; dy++)
+                for (int dx = 0; dx < side && all; dx++)
+                    all = set.Contains(new CellCoord(corner.X + dx, corner.Y + dy));
+            if (all) return true;
+        }
+
+        return false;
     }
 
     private static bool Connected(List<CellCoord> cells)

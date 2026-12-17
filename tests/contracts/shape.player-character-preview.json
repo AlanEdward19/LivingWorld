@@ -1,6 +1,7 @@
 {
   "character": {
     "ageYears": "number",
+    "ancestors": "[]",
     "cityId": "string",
     "cityName": "string",
     "cultureId": "number",
@@ -25,6 +26,7 @@
       "ownCulture": "boolean",
       "sex": "string"
     },
+    "nurse": "null",
     "outfitName": "string",
     "personality": {
       "agreeableness": "number",
@@ -38,6 +40,7 @@
       "openness": "number",
       "riskAversion": "number"
     },
+    "playableAge": "number",
     "profession": "string",
     "professionId": "number",
     "role": {
@@ -47,6 +50,7 @@
       "relativeName": "string",
       "viaId": "number"
     },
-    "sex": "string"
+    "sex": "string",
+    "smallChild": "boolean"
   }
 }

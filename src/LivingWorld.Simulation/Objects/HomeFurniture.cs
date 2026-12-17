@@ -112,7 +112,8 @@ public static class HomeFurniture
     public static int BaseCount(Building building, ObjectCatalog catalog) => catalog.FurnishingFor(building.BuildingTypeId).Count;
 
     /// <summary>As células dos cômodos do andar que atendem a algum uso do objeto (pontos de uso com ação, no catálogo, contra os usos do cômodo); nulo = sem
-    /// restrição (objeto sem uso declarado, andar sem divisão ou nenhum cômodo que o atenda).</summary>
+    /// restrição (objeto sem uso declarado, andar sem divisão ou nenhum cômodo que o atenda). Os cômodos nomeados da peça (<c>rooms</c>) vêm antes; sem
+    /// nenhum deles no andar, a regra do uso.</summary>
     private static IReadOnlySet<CellCoord>? RoomCells(FloorRooms floor, ObjectCatalog catalog, string objectId)
     {
         if (floor.Rooms.Count < 2 || catalog.Rooms is not { } roomCatalog || catalog.Find(objectId) is not { } descriptor) return null;
@@ -122,7 +123,8 @@ public static class HomeFurniture
             foreach (var room in floor.Rooms)
                 if (named.Contains(room.Kind))
                     foreach (var cell in room.Cells) byName.Add(cell);
-            return byName.Count > 0 ? byName : null;
+            if (byName.Count > 0) return byName;
+            // #251: o prédio não tem o cômodo nomeado (a oficina sem cozinha): vale a regra do uso, não peça solta em qualquer cômodo
         }
 
         var uses = descriptor.UsePoints.Where(p => p.Action is not null).Select(p => p.Action!.Value).ToHashSet();

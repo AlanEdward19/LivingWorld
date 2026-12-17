@@ -30,7 +30,21 @@ public static class Disappearance
         npc.Disappear(ctx.CurrentTick);
         ReleaseJob(world, ctx, npc);
         ReleaseHome(world, ctx, npc);
+        Notice(world, ctx, npc, bonds);
 
+        PlayerSearchSystem.Begin(ctx, world, npc, bonds);
+        PlayerSearchSystem.ScheduleAbandonment(ctx, world, npc);
+        // AD-196: o mundo não sabe quem conduzia; o jogador fica no registro de sessões do hospedeiro (PlayerSessionLog)
+        string who = rules.Enabled ? "" : playerId ?? "";
+        ctx.LogEvent(
+            WorldEventKind.PlayerDisappeared, $"{npc.Id.Value}|{who}|{npc.City.Value}|{bonds.Count}", sourceSystem: SourceSystem);
+    }
+
+    /// <summary>Quem tinha vínculo dá pela falta: a lembrança do sumiço e (AD-196) luto e medo na psique na medida do vínculo. O
+    /// mesmo para o sumiço do motor e para o personagem próprio que sai do mundo (#63).</summary>
+    internal static void Notice(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<(NpcId Id, double Strength)> bonds)
+    {
+        var rules = world.Players;
         foreach (var (otherId, strength) in bonds)
         {
             var other = world.FindNpc(otherId);
@@ -42,16 +56,9 @@ public static class Disappearance
                 PsycheMechanic.Experience(world, other, LifeEventKind.KinDisappeared, npc.Id.Value, ctx.CurrentTick, strength / 100.0,
                     rules.KinDisappeared);
         }
-
-        PlayerSearchSystem.Begin(ctx, world, npc, bonds);
-        PlayerSearchSystem.ScheduleAbandonment(ctx, world, npc);
-        // AD-196: o mundo não sabe quem conduzia; o jogador fica no registro de sessões do hospedeiro (PlayerSessionLog)
-        string who = rules.Enabled ? "" : playerId ?? "";
-        ctx.LogEvent(
-            WorldEventKind.PlayerDisappeared, $"{npc.Id.Value}|{who}|{npc.City.Value}|{bonds.Count}", sourceSystem: SourceSystem);
     }
 
-    private static void ReleaseJob(WorldState world, TickContext ctx, Npc npc)
+    internal static void ReleaseJob(WorldState world, TickContext ctx, Npc npc)
     {
         if (npc.Employer is not { } workplaceId) return;
         world.FindWorkplace(workplaceId)?.Fire(npc.Id);

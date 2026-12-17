@@ -70,11 +70,11 @@ Tabelas de manutenibilidade, fitness de arquitetura e comportamento (controle, d
 sinal para a LLM): [docs/harness-controls.md](docs/harness-controls.md).
 
 ## 4. Posicionamento no ciclo de vida ("keep quality left")
-- **Antes de "pronto"**: `bash scripts/verify.sh` (exclui `Category=Scenario`). Antes de fechar fase: `verify.sh --full` (+ cenários, Integration, LongRunning); noturno: `--nightly` (+ `Category=Heavy`), na CI uma suíte por runner (`verify.sh --nightly --only <suíte>`, o século em 4 runners; noite vermelha abre/comenta a issue `nightly-red`, #521/AD-371). CI em `.github/workflows/ci.yml`. Junção de fatias: `verify.sh --lote` (o `--full` sem os séculos `Category=Century`; estes rodam no `--full` diário).
+- **Antes de "pronto"**: `bash scripts/verify.sh` (exclui `Category=Scenario`). Antes de fechar fase: `verify.sh --full` (+ cenários, Integration, LongRunning); noturno: `--nightly` (+ `Category=Heavy`), na CI uma suíte por runner (`verify.sh --nightly --only <suíte>`, o século em 4 runners; noite vermelha abre/comenta a issue `nightly-red`, #521/AD-371). CI em `.github/workflows/ci.yml`: o gate e, em job próprio e paralelo, a integração inteira (#515, AD-370). Junção de fatias: `verify.sh --lote` (o `--full` sem os séculos `Category=Century`; estes rodam no `--full` diário).
 - **Tempo do gate** (#330, 4 núcleos): `verify.sh` 223 s → ~146 s (lint só dos `.cs` mudados, JIT sem espera,
   corrida em etapas). Laço do dia a dia: `test.sh --fast` (~95 s, sem os `Speed=Slow`). Medidas: [docs/harness-speed.md](docs/harness-speed.md).
 - **Manual/caro**: `scripts/verify-mutation.sh`; `scripts/test.sh --filter Category=Scenario`.
-- **Cenários por projeto** (medido, 4 núcleos): Unit `--scenarios` ~55 s; Integration `--project integration` ~50 s; LongRunning `--project longrunning` ~3 min (pula `Category=Heavy`); `--heavy` soma 10 mil NPCs / 100x / sensor de 5 mil (~50 s).
+- **Cenários por projeto** (medido, 4 núcleos): Unit `--scenarios` ~55 s; Integration `--project integration` ~2 min 20 s (762 s de CPU, 636 testes, #515); LongRunning `--project longrunning` ~3 min (pula `Category=Heavy`); `--heavy` soma 10 mil NPCs / 100x / sensor de 5 mil (~50 s).
 - **Contínuo/drift**: `.specs/lessons.py` entre features; revisão de performance agendada ao
   fechar a Fase 8 (`ROADMAP.md`).
 
