@@ -318,7 +318,7 @@ public class DefaultPeriodSeederTests
         var card = PeriodCards.From(template.PeriodId, template.Source, template.PayloadJson);
         Assert.Equal("Sandbox: casal", card.Name);
         Assert.True(card.QuickStart);
-        Assert.Equal(7, card.InitialPopulation); // o casal, o comerciante do mercado (#258), o marceneiro da loja de móveis (#264) e os três vizinhos (#272)
+        Assert.Equal(8, card.InitialPopulation); // o casal, o comerciante do mercado (#258), o marceneiro da loja de móveis (#264), os três vizinhos (#272) e Paulo, o ofício de reparos (#431, AD-352)
         Assert.Equal(1, card.SettlementCount);
         Assert.All(DefaultPeriodSeeder.PresetIds, id => Assert.False(PeriodCards.From(id, "", DefaultPeriodSeeder.PayloadFor(id)).QuickStart));
         Assert.True(PeriodDefinitionValidator.Validate(template.PayloadJson).IsSuccess);

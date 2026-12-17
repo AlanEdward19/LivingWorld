@@ -1,10 +1,9 @@
 using System.Text.Json;
 using LivingWorld.Api.Visual.Projection;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Scenarios;
@@ -49,21 +48,20 @@ public class CityBuildingMarkerContractTests
     [Fact]
     public void Projector_marker_location_matches_BuildingPlacementResolver()
     {
-        // AD-173: cidade nova longe da vila (com o largo e a rua, a casa não cabe nos 3x3 de uma cidade sem gente colada a outra)
+        // #515: a casa nova, sem posição autorada, na própria vila. Antes era uma cidade nova "longe da vila" (AD-173), mas com os
+        // prédios em metros (#214, AD-343) a vila de 80 ocupa o mapa (que tem o tamanho da população) e a cidade nova ficava colada
+        // nela: o limite dela não absorve a casa (a folga até a vila) e o projetor, com razão, não a desenha.
         var world = ScenarioRunner.Create(seed: 18, initialPopulation: 80).World;
-        var dry = Enumerable.Range(4, world.Map.Width - 8).Reverse()
-            .SelectMany(x => Enumerable.Range(4, world.Map.Height - 8).Reverse().Select(y => new CellCoord(x, y)))
-            .First(c => !world.Map.Cells.Any(cell => cell.HasWater && Math.Abs(cell.Coord.X - c.X) <= 3 && Math.Abs(cell.Coord.Y - c.Y) <= 3));
-        var city = new City(world.NextCityId(), dry, 0, null, AggregatePopulationPool.Empty);
-        world.AddCity(city);
+        var city = world.Cities.First();
         var building = new Building(world.NextBuildingIdAndAdvance(), city.Id, -1, 0);
         world.AddBuilding(building);
 
-        var marker = Assert.Single(CityProjector.Build(world, city.Id).Value!.Buildings);
-        // dynamic-city-growth, T3: mesmos bounds que CityProjector.Build resolve internamente,
+        var marker = Assert.Single(CityProjector.Build(world, city.Id).Value!.Buildings, m => m.Id == building.Id);
+        Assert.True(marker.LocationIsDerived); // premissa: o lote é o que o motor escolhe, não a posição gravada
+        // dynamic-city-growth, T3: mesmos bounds que CityProjector.Build resolve internamente (o limite crescido),
         // pra comparar com o mesmo contexto de ocupação.
         long population = CityPopulationQuery.Population(world, city.Id);
-        var bounds = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height).Bounds;
+        var bounds = CityOccupancy.ResolveGrownBounds(world, city, population).Bounds;
         var resolved = BuildingPlacementResolver.Resolve(building, city, world, bounds);
 
         Assert.NotNull(resolved);

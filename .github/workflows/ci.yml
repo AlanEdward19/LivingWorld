@@ -1,6 +1,6 @@
 name: ci
 
-# Gate de rotina em todo push/PR; completo toda noite (cenários, integração, LongRunning e Heavy).
+# Gate de rotina e integração (job próprio, #515) em todo push/PR; completo toda noite (cenários, integração, LongRunning e Heavy).
 on:
   push:
   pull_request:
@@ -18,6 +18,20 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: bash scripts/verify.sh
+
+  integration:
+    # #515 (AD-370): a integração (host, banco, contratos do fio) reprova o PR. Job próprio, em paralelo ao gate: o verify.sh
+    # de rotina fica em lint + Unit (#330, ~3 min) e o noturno, que rodava a integração, estourava o tempo e era cancelado.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: bash scripts/build.sh
+      - run: bash scripts/test.sh --project integration --no-build
 
   client:
     # Cliente Godot (ADR-0022): fora do gate .NET; roda os testes headless do GDScript.
