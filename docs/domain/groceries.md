@@ -78,6 +78,7 @@ a mesma regra para o NPC e para o corpo do jogador (pela ordem).
 O mercado vende e recebe do fornecedor (300 → 319–329); a fome mais baixa é igual à da base, sempre com comida em casa.
 
 ## Pendências
+- #420 (AD-361): a ida só pelo desejo da gestante e o tipo desejado na lista comum: [pregnancy-cravings](pregnancy-cravings.md).
 - Sem dinheiro para a lista: o básico barato, o fiado e o pedido de ajuda (#360) em [money-shortfall](money-shortfall.md).
 - O dinheiro até a próxima renda (a comida até lá, a mistura de fresco e básico, a poupança da renda fixa, #350) em [income-budget](income-budget.md).
 - A aposentada gasta a sobra nas metas da casa (#279) e termina a quinzena com pouco (14–97): #350.

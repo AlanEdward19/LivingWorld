@@ -1836,7 +1836,18 @@
  },
  "Spoilage": {
   "items": [
-   {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5},
+   {"resource": 1, "name": "comida fresca", "share": 0.5, "lifeHours": {"room": 48, "fridge": 168, "freezer": 2160}, "seedPerMember": 5,
+    "kinds": [
+     {"id": "carne", "name": "carne", "share": 0.18, "price": 1.5, "cook": true, "shelf": 0.18},
+     {"id": "frango", "name": "frango", "share": 0.2, "price": 1.0, "cook": true, "shelf": 0.2},
+     {"id": "peixe", "name": "peixe", "share": 0.07, "price": 1.6, "cook": true, "shelf": 0.06},
+     {"id": "ovos", "name": "ovos", "share": 0.1, "price": 0.7, "cook": true, "shelf": 0.1},
+     {"id": "legumes", "name": "legumes", "share": 0.22, "price": 0.6, "cook": true, "shelf": 0.2},
+     {"id": "fruta", "name": "fruta", "share": 0.15, "price": 0.8, "cook": false, "shelf": 0.14},
+     {"id": "pao", "name": "pão", "share": 0.08, "price": 0.9, "cook": false, "shelf": 0.07},
+     {"id": "sorvete", "name": "sorvete", "share": 0, "price": 2.5, "cook": false, "shelf": 0.025},
+     {"id": "chocolate", "name": "chocolate", "share": 0, "price": 2.0, "cook": false, "shelf": 0.025}
+    ]},
    {"resource": 3, "name": "refeição", "share": 1, "lifeHours": {"room": 10, "fridge": 96, "freezer": 2160}, "ready": 2, "serves": 1, "perEater": 1},
    {"resource": 4, "name": "arroz e feijão", "share": 0, "lifeHours": {"room": 4320}, "serves": 1}
   ],
@@ -1969,10 +1980,18 @@
   "leave": {"fromWeek": 36, "pay": 1.0},
   "prenatal": {"weeks": [8, 12, 16, 20, 24, 28, 32, 34, 36, 38, 40], "fee": 0, "consultMin": 40},
   "partner": {"cookBelow": 55, "choresFromWeek": 30},
+  "cravings": {"weeks": [4, 9, 24, 32], "chance": 0.55, "kinds": {"sorvete": 3, "chocolate": 3, "fruta": 3, "carne": 1.5, "peixe": 1, "pao": 1}, "buy": 2, "fun": 15, "weight": 3, "eatBelow": 85,
+   "aversions": {"weeks": [5, 7, 13, 16], "count": 1, "kinds": {"carne": 3, "peixe": 3, "ovos": 2, "frango": 1.5}}},
   "texts": {
    "leave": "{who} entrou de licença: o bebê está para chegar e ela não vai mais ao trabalho até o parto.",
    "prenatal": "{who} foi à consulta de pré-natal no posto de saúde (semana {week}): está tudo bem com o bebê.",
-   "cooked": "{who} foi cozinhar para {her}: a gravidez abre o apetite."
+   "cooked": "{who} foi cozinhar para {her}: a gravidez abre o apetite.",
+   "craving": "{who} está com desejo de {food}.",
+   "craved": "{who} matou o desejo de {food}.",
+   "cravingGo": "{who} saiu para comprar {food}: {her} está com desejo.",
+   "cravingSelf": "{who} saiu para comprar {food}: está com desejo.",
+   "cravingNone": "{who} não achou {food} no mercado.",
+   "cookedCraving": "{who} foi cozinhar {food} para {her}: era o desejo dela."
   }
  },
  "NeedCritical": {

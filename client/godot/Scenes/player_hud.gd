@@ -2162,6 +2162,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
+const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
 const MARKET_STEPS := [6, 12, 24] ## #298: quantidades prontas na lista do jogador, além da lista da casa (unidades de comida)
 
 
@@ -2228,7 +2229,7 @@ static func errand_refusal(verb: String, error: String) -> String:
 	for prefix in ["Mercado:", "Posto:"]:
 		if text.begins_with(prefix):
 			text = text.substr(prefix.length()).strip_edges()
-	return "Não deu para %s: %s" % ["ir ao mercado" if verb == MARKET_VERB else "ir ao posto de saúde", text]
+	return "Não deu para %s: %s" % ["ir ao mercado" if verb in [MARKET_VERB, CRAVING_VERB] else "ir ao posto de saúde", text]
 
 
 ## #255: os usos de um objeto como linhas da roda: "Tomar banho · 15 min" (ou "Fila: …" com o corpo ocupado); o ocupado por outra pessoa vem marcado.

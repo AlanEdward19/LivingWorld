@@ -144,7 +144,8 @@ public static class ObjectCatalogScenarioLoader
             if (needCatalog is null) return Fail("Pregnancy: precisa do bloco Needs (a gravidez vive no corpo do sandbox)");
             var known = needCatalog;
             var pregnancy = PregnancyLoader.Parse(pregnancyNode, known.Symptoms, id => known.Find(id) is not null,
-                use => objects.Any(o => o.Uses?.Any(u => u.Id == use) == true), known.Illness?.Doctor is not null);
+                use => objects.Any(o => o.Uses?.Any(u => u.Id == use) == true), known.Illness?.Doctor is not null,
+                known.Spoilage?.Items.FirstOrDefault(i => i.Kinds is not null) is { } withKinds ? id => withKinds.Kind(id) is not null : null); // #420: o desejo é de um tipo de comida
             if (!pregnancy.IsSuccess) return Fail(pregnancy.Error!);
             needCatalog = needCatalog with { Pregnancy = pregnancy.Value };
         }

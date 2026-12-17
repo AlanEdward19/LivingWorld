@@ -90,6 +90,7 @@ public static class PregnancyBody
         Rate(npc, "hunger", world.NeedsRules.HungerDecayPerHour * Factor(world, npc, "hunger", ms), npc.HungerNeed.DecayRatePerHour, ms);
         Rate(npc, "sleep", world.NeedsRules.SleepDecayPerHour * Factor(world, npc, "sleep", ms), npc.SleepNeed.DecayRatePerHour, ms);
         if (npc.ControllerId is null && PrenatalDue(world, npc, ms) is { } prenatal) Illness.Prenatal(world, ctx, npc, ms, prenatal); // o jogador vai pela ordem "ir ao posto de saúde"
+        Cravings.Hourly(world, npc, ms); // #420: o desejo do dia sai no livro da casa
     }
 
     /// <summary>A consulta de pré-natal do dado que já venceu (a primeira semana do dado depois da última feita), ou nulo.</summary>
@@ -150,25 +151,44 @@ public static class PregnancyBody
     public static bool LeavesToPartner(WorldState world, Npc npc, long ms) =>
         npc.Spouse is { } sid && world.FindNpc(sid) is { IsAlive: true } mate && mate.Household == npc.Household && Spared(world, npc, ms) && CriticalNeeds.AtHomeNow(world, mate);
 
-    /// <summary>A gestante desta casa por quem <paramref name="npc"/> cozinha agora: a esposa grávida no mesmo prédio, com fome abaixo do dado e sem o enjoo que recusa a comida. Nulo se não há.</summary>
-    public static Npc? CooksFor(WorldState world, Npc npc, long ms)
+    /// <summary>A gestante desta casa por quem <paramref name="npc"/> cozinha agora: a esposa grávida no mesmo prédio, com fome abaixo do dado e sem o enjoo que recusa a comida. #420: ou com o
+    /// desejo de hoje (um tipo que vai ao fogão) cru em casa e ainda sem a refeição dele pronta (<paramref name="craving"/>: ele cozinha o desejado mesmo com outra refeição pronta). Nulo se não há.</summary>
+    public static Npc? CooksFor(WorldState world, Npc npc, long ms) => CooksFor(world, npc, ms, out _);
+
+    public static Npc? CooksFor(WorldState world, Npc npc, long ms, out bool craving)
     {
+        craving = false;
         if (RulesOf(world) is not { Partner: { } partner } || npc.Spouse is not { } sid || world.FindNpc(sid) is not { IsAlive: true, Reproduction.Pregnancy: not null } wife || wife.Household != npc.Household) return null;
         if (PlayerGround.InsideBuilding(world, wife) is not { } building || PlayerGround.InsideBuilding(world, npc) != building) return null;
-        if ((HomeLife.Value(world, wife, "hunger", ms) ?? 100) >= partner.CookBelow || BodySymptoms.Refusing(world, wife, "hunger", ms) is not null) return null;
-        return wife;
+        if (BodySymptoms.Refusing(world, wife, "hunger", ms) is not null) return null;
+        if (Cravings.Wanted(world, wife, ms) is { Cook: true } kind && world.FindHousehold(npc.Household!.Value) is { } home && RawOnly(world, home, kind.Id, ms))
+        {
+            craving = true;
+            return wife;
+        }
+
+        return (HomeLife.Value(world, wife, "hunger", ms) ?? 100) >= partner.CookBelow ? null : wife;
+    }
+
+    /// <summary>#420: o tipo está em casa só cru (o alimento com os tipos), sem a refeição dele pronta.</summary>
+    private static bool RawOnly(WorldState world, LivingWorld.Domain.Population.Family.Household home, string kind, long ms)
+    {
+        long all = FoodSpoilage.KindStock(world, home, kind, ms);
+        return all > 0 && Cravings.KindsItem(world) is { } raw && FoodSpoilage.KindStock(world, home, kind, ms, raw.Resource) == all;
     }
 
     /// <summary>O parceiro começou a cozinhar para ela: o aviso no livro da casa.</summary>
-    internal static void Cooked(WorldState world, Npc cook, Npc wife, long ms)
+    internal static void Cooked(WorldState world, Npc cook, Npc wife, long ms, bool craving = false)
     {
-        if (RulesOf(world) is { } rules) Tell(world, rules, cook, ms, "cooked", 0, 0, wife.GivenName);
+        if (RulesOf(world) is not { } rules) return;
+        if (Cravings.Wanted(world, wife, ms) is { Cook: true } kind && (craving || world.FindHousehold(cook.Household!.Value) is { } home && RawOnly(world, home, kind.Id, ms))) Tell(world, rules, cook, ms, "cookedCraving", 0, 0, wife.GivenName, kind.Name);
+        else Tell(world, rules, cook, ms, "cooked", 0, 0, wife.GivenName);
     }
 
-    private static void Tell(WorldState world, PregnancyRules rules, Npc npc, long ms, string key, int week, long coins, string other = "")
+    internal static void Tell(WorldState world, PregnancyRules rules, Npc npc, long ms, string key, int week, long coins, string other = "", string food = "")
     {
         if (rules.Texts?.GetValueOrDefault(key) is not { } text || CareerWork.CatalogOf(world) is not { } careers) return;
-        text = text.Replace("{who}", npc.GivenName).Replace("{her}", other).Replace("{week}", week.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        text = text.Replace("{who}", npc.GivenName).Replace("{her}", other).Replace("{food}", food).Replace("{week}", week.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .Replace("{coins}", coins.ToString(System.Globalization.CultureInfo.InvariantCulture));
         world.CareersLedger().Notify(ms, npc.Id.Value, npc.Household?.Value ?? 0, "pregnancy-" + key, text, coins, null, careers.Rules.NoticeKeep);
         world.CareersChanged();
