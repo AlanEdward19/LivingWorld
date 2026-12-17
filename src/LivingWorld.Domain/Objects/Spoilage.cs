@@ -14,8 +14,17 @@ public sealed record SpoilItem(int Resource, string Name, double Share, IReadOnl
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Ready = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Serves = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerEater = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FoodKind>? Kinds = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FoodKind>? Kinds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Diet = null)
 {
+    /// <summary>#505: algum tipo do alimento tem a validade própria (<see cref="FoodKind.Life"/>)? Sem nenhum, o desgaste nem procura o tipo do lote.</summary>
+    [JsonIgnore] public bool KindLives { get; } = Kinds?.Any(k => k.Life is { } l && l != 1) == true;
+
+    /// <summary>#505: a validade (h) do lote do tipo <paramref name="kind"/> no lugar <paramref name="storage"/>: a do alimento vezes o fator do tipo (o peixe dura menos que a carne na mesma
+    /// geladeira); no freezer, a do alimento (o congelado guarda todos pelo tempo longo do dado).</summary>
+    public double LifeIn(string storage, string? kind) =>
+        KindLives && storage != SpoilStorage.Freezer && Kind(kind)?.Life is { } f ? LifeIn(storage) * f : LifeIn(storage);
+
     /// <summary>#420: o tipo de comida <paramref name="id"/> deste alimento, ou nulo.</summary>
     public FoodKind? Kind(string? id)
     {
@@ -41,8 +50,35 @@ public sealed record SpoilItem(int Resource, string Name, double Share, IReadOnl
 /// <summary>#420 (AD-361): um tipo de comida dentro do alimento fresco do dado (a carne, o frango, o peixe, a verdura, a fruta, o sorvete). <c>Share</c>: a parte da compra da casa (a compra da
 /// semana e a ida rápida se dividem pelos tipos nessa proporção; 0 = só a compra avulsa, o desejo da gestante). <c>Price</c>: o fator sobre o preço do alimento no mercado (a média da compra comum é a do
 /// mercado: a compra da semana custa o mesmo; a avulsa paga o fator do tipo). <c>Cook</c>: vai ao fogão (o parceiro faz a refeição dele; o que não vai, a fruta e o sorvete, o fogão não gasta e
-/// come-se como está). <c>Shelf</c>: a fração do estoque do alimento no balcão que é deste tipo (o mercado sem comida não tem sorvete).</summary>
-public sealed record FoodKind(string Id, string Name, double Share, double Price, bool Cook, double Shelf);
+/// come-se como está). <c>Shelf</c>: a fração do estoque do alimento no balcão que é deste tipo (o mercado sem comida não tem sorvete).
+/// <para>#505 (AD-365), todos opcionais: <c>Life</c> o fator da validade (fora do freezer: o peixe estraga antes da carne, a fruta antes do pão; nulo = 1). <c>Sate</c> a saciedade de cada unidade
+/// (abaixo de 1 o prato enche menos, o doce; acima, a proteína segura a fome por mais horas; nulo = 1). <c>Fun</c> a diversão de comer uma unidade (o doce). <c>Diet</c> o quanto o tipo vale na
+/// dieta, de 0 a 1 (nulo: a base do bloco <c>diet</c>). <c>Taste</c> o quanto o gosto pelo tipo varia de pessoa para pessoa (0 = todo mundo igual): a lista de compras da casa pesa o gosto de
+/// quem mora nela.</para></summary>
+public sealed record FoodKind(string Id, string Name, double Share, double Price, bool Cook, double Shelf,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Life = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Sate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Fun = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Diet = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Taste = 0);
+
+/// <summary>#505 (AD-365): a dieta pesa no corpo, em dado (<c>Spoilage.diet</c>). Cada pessoa tem a qualidade da dieta (0 a 1), a média móvel diária do que comeu (<c>Days</c>: a constante, em
+/// dias); o que não tem tipo (o mantimento seco, a refeição sem tipo) vale <c>Base</c>, e quem ainda não comeu nada começa em <c>Start</c>. Abaixo de <c>PoorBelow</c>, pela fração do que falta: o teto
+/// da saúde cai até <c>Health</c> pontos (a saúde desce devagar até ele, como na desnutrição) e o sono cai até <c>Tired</c> por hora acordado (menos energia). A saciedade acima de 1 vai para a reserva
+/// da pessoa (até <c>BankMax</c> pontos de fome) e volta à fome a cada hora, até <c>Release</c> da queda dela (a fome cai mais devagar depois da carne).</summary>
+public sealed record DietRules(double Days, double Base, double Start, double PoorBelow, double Health, double Tired, double BankMax, double Release)
+{
+    /// <summary>A fração da dieta pobre: 0 na linha <c>PoorBelow</c> e acima, 1 na dieta 0.</summary>
+    public double Poor(double quality) => PoorBelow <= 0 ? 0 : Math.Clamp((PoorBelow - quality) / PoorBelow, 0, 1);
+}
+
+/// <summary>#505 (AD-365): a lista de compras pelo tipo (<c>Spoilage.thrift</c>). Com o dinheiro para gastar acima de <c>Comfort</c> vezes o custo da lista, a casa compra pelo gosto; daí até 1 vez,
+/// pesa cada vez mais o preço (o tipo barato entra mais na cesta); abaixo de 1 vez, só o preço.</summary>
+public sealed record ThriftRules(double Comfort)
+{
+    /// <summary>O aperto: 0 com o dinheiro acima de <c>Comfort</c> vezes o custo, 1 até o custo.</summary>
+    public double Tight(double ratio) => Comfort <= 1 ? (ratio < 1 ? 1 : 0) : Math.Clamp((Comfort - ratio) / (Comfort - 1), 0, 1);
+}
 
 /// <summary>#322: um lugar de guarda que alonga a validade: a peça da casa (<c>Object</c>, id do catálogo), o tipo (<c>Kind</c>, chave de <c>lifeHours</c>) e o serviço de que ela
 /// depende (<c>Power</c>: o uso ou <c>toggle</c> que a conta cortada bloqueia, a luz). Sem a peça no lugar ou com a luz cortada, a comida fica no ambiente. #298: <c>Capacity</c> (unidades
@@ -75,8 +111,13 @@ public sealed record SpoilageRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
     double EatFirst = 1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double UseFirstAt = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NightServes = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NightServes = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DietRules? Diet = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ThriftRules? Thrift = null)
 {
+    /// <summary>#505: o que a pessoa come mexe com o corpo pelo tipo (a saciedade, a diversão ou a dieta)? Sem nada disso, o prato é o de antes.</summary>
+    [JsonIgnore] public bool Nourishes { get; } = Diet is not null || Items.Any(i => i.Kinds?.Any(k => k.Sate is not null || k.Fun != 0) == true);
+
     /// <summary>O lugar de guarda de sempre (sem geladeira, ou com ela sem luz).</summary>
     public const string Room = "room";
 

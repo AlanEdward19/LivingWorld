@@ -134,9 +134,11 @@ public class IncomeBudget350Tests
     private sealed record Counter(WorldState World, Npc Lucia, Household Home, LivingWorld.Domain.Economy.Workplace Store, long Now, long Need, long Price, long BasicPrice);
 
     /// <summary>A Dona Lúcia às 10h do dia 0, sem comida em casa e com <paramref name="money"/> na carteira; a aposentadoria cai no dia seguinte. <c>Need</c>: a comida até ela (mais a linha da compra grande).</summary>
-    private static Counter AtTheCounter(long money, bool budget = true, bool lean = true)
+    private static Counter AtTheCounter(long money, bool budget = true, bool lean = true, bool thrift = true)
     {
-        var b = Shortfall360Tests.Penniless(!budget ? root => SandboxFixtures.WithoutIncomeBudget(root) : lean ? null : root => SandboxFixtures.WithoutLeanBag(root));
+        Action<JsonObject>? edit = !budget ? root => SandboxFixtures.WithoutIncomeBudget(root) : lean ? null : root => SandboxFixtures.WithoutLeanBag(root);
+        if (!thrift) edit = edit is { } inner ? root => { inner(root); SandboxFixtures.WithoutThrift505(root); } : root => SandboxFixtures.WithoutThrift505(root);
+        var b = Shortfall360Tests.Penniless(edit);
         var world = b.Run.World;
         if (money > 0) b.Lucia.CreditWallet(new Money(money));
         long now = world.CurrentDate.TotalMilliseconds;
@@ -204,7 +206,8 @@ public class IncomeBudget350Tests
     [Fact]
     public void The_trip_brings_home_the_fresh_and_the_basic_the_money_pays()
     {
-        var c = AtTheCounter(0, lean: false); // #297: a mistura sem `lean` (ver acima); a ida leva o que o balcão decide, com ou sem ele
+        // #505 (AD-365): sem a cesta barata do aperto: com ela as 3 unidades frescas custam menos que o preço do balcão e sobra 1 moeda (o fator é medido em FoodKinds505Tests); aqui a conta exata do balcão
+        var c = AtTheCounter(0, lean: false, thrift: false); // #297: a mistura sem `lean` (ver acima); a ida leva o que o balcão decide, com ou sem ele
         long money = c.Need * c.BasicPrice + 3 * (c.Price - c.BasicPrice);
         c.Lucia.CreditWallet(new Money(money));
         c.Lucia.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, c.Now);

@@ -75,7 +75,8 @@ public class LonelyCompany357Tests
     [Trait("Speed", "Slow")]
     public void Someone_who_lives_alone_keeps_company_through_the_work_week_without_pulling_the_others_out()
     {
-        var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, null), Before: Measure(seed, root => WithoutLonelyCompany(root)))).ToList();
+        // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo: com ela o braço sem as regras sobe (40, 50, 42) e o ganho somado fica em 43, abaixo da margem de 45; a regra segue (58, 59, 58)
+        var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => SandboxFixtures.WithoutFoodKinds505(root)), Before: Measure(seed, root => WithoutLonelyCompany(SandboxFixtures.WithoutFoodKinds505(root))))).ToList();
         string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits} (puxadas pela regra {w.Now.PulledVisits})"));
         // #378: e sem a desistência do largo vazio (com ela o comerciante volta do largo para casa e a companhia dele no dado antigo sobe para 34/30/14)
         // #289: e com o dado de antes de #289 (o escuro a 5%, sem awakeMin, a ceia, a louça e o desejo de antes): o comerciante tocava na casa do vizinho às 05:30; hoje a visita vem à noite

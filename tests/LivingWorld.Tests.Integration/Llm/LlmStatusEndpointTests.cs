@@ -19,14 +19,15 @@ public class LlmStatusEndpointTests
         public LlmCredentialInfo Describe() => info;
     }
 
-    /// <summary>Servidor com <c>LLM_PROVIDER=claude</c>, sem chave configurada e com a credencial que o teste diz.</summary>
-    internal static WebApplicationFactory<Program> ClaudeServer(LlmCredentialInfo credential) =>
+    /// <summary>Servidor com <c>LLM_PROVIDER=claude</c>, sem chave configurada e com a credencial que o teste diz. #60: <paramref name="key"/>
+    /// é uma chave de mentira (o pedido vai ao guarda de rede do gate, nunca à API).</summary>
+    internal static WebApplicationFactory<Program> ClaudeServer(LlmCredentialInfo credential, string key = "") =>
         new LivingWorldApiFactory().WithWebHostBuilder(b =>
         {
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["LLM_PROVIDER"] = "claude",
-                ["ANTHROPIC_API_KEY"] = "",
+                ["ANTHROPIC_API_KEY"] = key,
                 ["Anthropic:ApiKey"] = "",
             }));
             b.ConfigureServices(s => s.AddSingleton<ILlmCredentialSource>(new FixedCredentials(credential)));
@@ -47,7 +48,7 @@ public class LlmStatusEndpointTests
         var status = await Status(factory);
 
         Assert.Equal(new LlmStatusResponse("claude", "linked", "profile", "default", "org-teste", "wrkspc_teste", AnthropicOptions.DefaultModel,
-            300_000, 300_000, "none", LlmStatusEndpoints.Help), status);
+            300_000, 300_000, "none", LlmStatusEndpoints.Help, 0, new LlmUsageMeter().Session()), status); // #60: nada gasto ainda
         Assert.Contains("ant auth login", status.Help);
     }
 

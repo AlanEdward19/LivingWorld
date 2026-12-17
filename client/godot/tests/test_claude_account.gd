@@ -12,11 +12,15 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const SETTINGS_PATH := "user://test-account-settings.cfg"
 
 
-static func status(state: String, credential := "profile", fallback := "none") -> Dictionary:
+## #60: `usage` é o gasto da sessão do servidor (zerado por padrão) e `retry` quanto falta para o Claude voltar a ser chamado.
+static func status(state: String, credential := "profile", fallback := "none", usage := {}, retry := 0) -> Dictionary:
+	var spent := {"calls": 0, "answered": 0, "inputTokens": 0, "outputTokens": 0, "cachedTokens": 0, "tokens": 0, "latencyP50Ms": 0,
+		"latencyP95Ms": 0, "turns": 0, "fallbacks": 0, "rateLimited": 0, "noCredit": 0, "offline": 0, "timeouts": 0, "rejected": 0}
+	spent.merge(usage, true)
 	return {"status": 200, "body": {"provider": "claude", "state": state, "credential": credential, "profile": "default",
 		"organization": "org-teste" if state != "not-linked" else "", "workspace": "wrkspc_teste" if state != "not-linked" else "",
 		"model": "claude-haiku-5-5", "budgetLeftToday": 299000, "budgetPerDay": 300000, "lastFallback": fallback,
-		"help": "No computador do servidor, rode `ant auth login`."}}
+		"help": "No computador do servidor, rode `ant auth login`.", "retryInSeconds": retry, "usage": spent}}
 
 
 func _screen(transport: RefCounted) -> Control:
@@ -107,3 +111,31 @@ func test_the_title_opens_the_account_screen_and_back_returns() -> void:
 	eq(menu.current, menu.title, "Voltar volta ao título")
 	menu.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_PATH))
+
+
+## #60: a conta é do jogador: a tela mostra o que ela gastou nesta sessão e, depois de um limite (429), quando o Claude volta.
+func test_the_session_spend_and_the_wait_after_a_limit_are_shown() -> void:
+	var transport := FakeTransport.new()
+	transport.on("GET /llm/status", status("linked", "profile", "rate-limited", {"calls": 12, "answered": 10, "inputTokens": 9000,
+		"outputTokens": 800, "cachedTokens": 11500, "tokens": 21300, "latencyP50Ms": 820, "latencyP95Ms": 1450, "turns": 14, "fallbacks": 3,
+		"rateLimited": 2, "rejected": 1}, 20))
+	var screen := _screen(transport)
+	await screen.refresh()
+	eq(screen.state, "linked", "ligada (o contrato da forma nova passou)")
+	check("14 falas" in screen.details.text and "21.300 tokens" in screen.details.text, "o gasto da sessão: " + screen.details.text)
+	check("entrada 9.000, saída 800, cache 11.500" in screen.details.text, "entrada, saída e cache: " + screen.details.text)
+	check("0,8 s" in screen.details.text and "1,5 s" in screen.details.text, "latência típica e p95: " + screen.details.text)
+	check("Pelas regras: 3 (limite 2, rejeitadas 1)" in screen.details.text, "reservas por motivo: " + screen.details.text)
+	check("volta a ser chamado em 20 s" in screen.details.text, "a espera do limite: " + screen.details.text)
+	check("limite de pedidos" in screen.details.text, "a última conversa foi pelas regras pelo limite: " + screen.details.text)
+	screen.free()
+
+
+func test_nothing_spent_shows_no_session_line() -> void:
+	var transport := FakeTransport.new()
+	transport.on("GET /llm/status", status("linked"))
+	var screen := _screen(transport)
+	await screen.refresh()
+	check(not ("Nesta sessão" in screen.details.text), "sem chamada, sem linha de gasto: " + screen.details.text)
+	check(not ("volta a ser chamado" in screen.details.text), "sem espera: " + screen.details.text)
+	screen.free()

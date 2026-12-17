@@ -85,14 +85,40 @@ public sealed record LlmUsage(
 
 /// <summary>#303: por que a conversa caiu no provedor de reserva (regras). <see cref="None"/> = respondeu quem foi pedido;
 /// <see cref="Unconscious"/> = o NPC desmaiou: o motor encerra sem chamar provedor nenhum (#320). #329: <see cref="NoCredential"/> = nenhuma
-/// conta ligada nem chave no servidor; <see cref="AuthExpired"/> = a API recusou a credencial (401): o dono roda <c>ant auth login</c> de novo.</summary>
-public enum LlmFallbackReason { None, NoCredential, Budget, Timeout, Error, Invalid, Unconscious, AuthExpired }
+/// conta ligada nem chave no servidor; <see cref="AuthExpired"/> = a API recusou a credencial (401): o dono roda <c>ant auth login</c> de novo.
+/// #60 (a conta é do jogador): <see cref="RateLimited"/> = a conta bateu o limite de pedidos (429; espera o <c>retry-after</c>);
+/// <see cref="NoCredit"/> = a conta está sem crédito ou cota (402, teto de gasto, organização suspensa); <see cref="Offline"/> = sem
+/// conexão com a API (rede caída ou bloqueada); <see cref="Overloaded"/> = a API está sobrecarregada (529/503).</summary>
+public enum LlmFallbackReason { None, NoCredential, Budget, Timeout, Error, Invalid, Unconscious, AuthExpired, RateLimited, NoCredit, Offline, Overloaded }
+
+/// <summary>#303/#60: o motivo da reserva em código curto, o mesmo na API, no log e no cliente (nunca a mensagem da exceção).</summary>
+public static class LlmFallbackCodes
+{
+    public static string Of(LlmFallbackReason reason) => reason switch
+    {
+        LlmFallbackReason.None => "none",
+        LlmFallbackReason.NoCredential => "no-credential",
+        LlmFallbackReason.AuthExpired => "auth-expired",
+        LlmFallbackReason.Budget => "budget",
+        LlmFallbackReason.Timeout => "timeout",
+        LlmFallbackReason.Invalid => "invalid",
+        LlmFallbackReason.Unconscious => "unconscious",
+        LlmFallbackReason.RateLimited => "rate-limited",
+        LlmFallbackReason.NoCredit => "no-credit",
+        LlmFallbackReason.Offline => "offline",
+        LlmFallbackReason.Overloaded => "overloaded",
+        _ => "error",
+    };
+}
 
 /// <summary>#303: o provedor não pode responder agora (sem chave, orçamento, erro, resposta fora do contrato). A mensagem nunca
-/// carrega segredo nem o corpo da resposta remota: só o motivo.</summary>
-public sealed class LlmUnavailableException(LlmFallbackReason reason, string message) : Exception(message)
+/// carrega segredo nem o corpo da resposta remota: só o motivo. #60: <paramref name="retryAfter"/> = quanto falta para o provedor
+/// voltar a tentar (o <c>retry-after</c> da API ou a espera do próprio provedor); nulo quando não há espera.</summary>
+public sealed class LlmUnavailableException(LlmFallbackReason reason, string message, TimeSpan? retryAfter = null) : Exception(message)
 {
     public LlmFallbackReason Reason { get; } = reason;
+
+    public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
 /// <summary>#303: o vocabulário fechado do que a LLM pode propor numa conversa. O motor escolhe, por estado, o subconjunto

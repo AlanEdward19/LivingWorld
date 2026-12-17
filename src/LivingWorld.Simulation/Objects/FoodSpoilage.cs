@@ -18,7 +18,8 @@ public sealed record FoodAccountView(long SinceMs, long Bought, long BoughtCoins
     long BigRuns = 0, long TopUps = 0, bool Freezer = false, IReadOnlyList<string>? Broken = null, long? ShopperOut = null, IReadOnlyList<PieceWearView>? Wear = null);
 
 /// <summary>#322: a despensa e a conta da comida, para o painel das contas e para desenhar a comida estragada.</summary>
-public sealed record FoodView(IReadOnlyList<FoodItemView> Items, FoodAccountView Account);
+/// <param name="Diet">#505: a dieta de quem olha (nula sem o dado da dieta ou antes de comer).</param>
+public sealed record FoodView(IReadOnlyList<FoodItemView> Items, FoodAccountView Account, DietView? Diet = null);
 
 /// <summary>#322 (AD-270): a comida que estraga, tudo em dado (<c>Spoilage</c> do catálogo). Cada compra traz uma parte fresca (um lote com validade) e a refeição pronta é toda fresca; o
 /// desgaste do lote (fração da validade vivida) corre pelo lugar de guarda da casa — a geladeira com luz alonga, sem luz a comida fica no ambiente — e é calculado na leitura (preguiçoso):
@@ -35,7 +36,7 @@ public static class FoodSpoilage
 
     /// <summary>O desgaste do lote em <paramref name="ms"/>: o assentado mais o vivido desde então no lugar de guarda da casa.</summary>
     internal static double WearAt(SpoilageRules rules, HouseFood house, FoodLot lot, long ms) =>
-        rules.Item(lot.Resource) is { } item ? lot.Wear + Math.Max(0, ms - lot.AtMs) / HourMs / item.LifeIn(PlaceOf(house, lot)) : lot.Wear;
+        rules.Item(lot.Resource) is { } item ? lot.Wear + Math.Max(0, ms - lot.AtMs) / HourMs / item.LifeIn(PlaceOf(house, lot), lot.Kind) : lot.Wear; // #505: o tipo tem a validade dele
 
     /// <summary>#298: o lugar de guarda de fato do lote: o congelado só dura no freezer que gela (sem ele, vai para a geladeira, ou fica no ambiente); o que não coube fica fora; o resto, o lugar da casa.</summary>
     internal static string PlaceOf(HouseFood house, FoodLot lot) => lot.Place switch
@@ -134,7 +135,7 @@ public static class FoodSpoilage
         {
             long stock = household.Stock.GetValueOrDefault(new ResourceType(item.Resource));
             long units = item.Share >= 1 ? stock : Math.Min(stock, (long)household.Members.Count * item.SeedPerMember);
-            if (units > 0) AddSplit(ledger, house, item, units, nowMs, PriceMilli(world, item.Resource), null);
+            if (units > 0) AddSplit(ledger, house, item, units, nowMs, PriceMilli(world, item.Resource), null, FoodBasket.Weights(world, household, item, 0)); // #505: a despensa de partida pelo gosto da casa
         }
 
         world.FoodChanged();
@@ -148,27 +149,37 @@ public static class FoodSpoilage
         house.Lots.Add(new FoodLot { Seq = ledger.NextSeq++, Resource = resource, Units = units, Wear = wear, AtMs = nowMs, UnitCostMilli = unitCostMilli, Place = place, Kind = kind });
 
     /// <summary>#420: a parte fresca que entra (a compra, a despensa de partida) dividida pelos tipos de comida do dado na proporção da compra comum (<c>share</c>; a maior sobra leva a unidade, o
-    /// empate roda pelo número do lote: a compra pequena não é sempre carne), um lote por tipo, com o custo pelo fator do tipo (a média da compra comum é o custo da compra). Sem tipos, um lote só.</summary>
-    private static void AddSplit(FoodLedger ledger, HouseFood house, SpoilItem item, long units, long nowMs, long unitCostMilli, string? place)
+    /// empate roda pelo número do lote: a compra pequena não é sempre carne), um lote por tipo, com o custo pelo fator do tipo (a média da compra comum é o custo da compra). Sem tipos, um lote só.
+    /// #505: <paramref name="weights"/> é a cesta da casa (<see cref="FoodBasket.Weights"/>: o gosto de quem mora e o preço no aperto), no lugar da <c>share</c> do dado; nula: a do dado.</summary>
+    private static void AddSplit(FoodLedger ledger, HouseFood house, SpoilItem item, long units, long nowMs, long unitCostMilli, string? place, double[]? weights = null)
     {
-        if (item.Kinds is not { Count: > 0 } kinds)
+        if (Split(ledger, item, units, weights) is not { } got)
         {
             AddLot(ledger, house, item.Resource, units, 0, nowMs, unitCostMilli, place);
             return;
         }
 
+        double mix = item.MixPrice();
+        for (int i = 0; i < got.Length; i++)
+            if (got[i] > 0) AddLot(ledger, house, item.Resource, got[i], 0, nowMs, (long)Math.Round(unitCostMilli * item.Kinds![i].Price / mix), place, item.Kinds[i].Id);
+    }
+
+    /// <summary>As <paramref name="units"/> divididas pelos tipos do alimento na proporção da cesta (<paramref name="weights"/>; nula: a <c>share</c> do dado). Nulo sem tipos.</summary>
+    private static long[]? Split(FoodLedger ledger, SpoilItem item, long units, double[]? weights)
+    {
+        if (item.Kinds is not { Count: > 0 } kinds) return null;
         double weight = 0;
-        foreach (var k in kinds) weight += k.Share;
-        if (weight <= 0) { AddLot(ledger, house, item.Resource, units, 0, nowMs, unitCostMilli, place); return; }
+        for (int i = 0; i < kinds.Count; i++) weight += Share(i);
+        if (weight <= 0) return null;
         int n = kinds.Count;
-        Span<long> got = stackalloc long[n];
+        var got = new long[n];
         Span<double> rest = stackalloc double[n];
         long given = 0;
         for (int i = 0; i < n; i++)
         {
-            double exact = units * kinds[i].Share / weight;
+            double exact = units * Share(i) / weight;
             got[i] = (long)Math.Floor(exact + 1e-9);
-            rest[i] = kinds[i].Share > 0 ? exact - got[i] : -1;
+            rest[i] = Share(i) > 0 ? exact - got[i] : -1;
             given += got[i];
         }
 
@@ -187,9 +198,8 @@ public static class FoodSpoilage
             given++;
         }
 
-        double mix = item.MixPrice();
-        for (int i = 0; i < n; i++)
-            if (got[i] > 0) AddLot(ledger, house, item.Resource, got[i], 0, nowMs, (long)Math.Round(unitCostMilli * kinds[i].Price / mix), place, kinds[i].Id);
+        return got;
+        double Share(int i) => weights is not null && i < weights.Length ? weights[i] : kinds[i].Share;
     }
 
     /// <summary>#420: as unidades boas (não estragadas) do tipo de comida <paramref name="kind"/> em casa, de qualquer alimento (o cru e a refeição feita dele). Só lê o mundo.</summary>
@@ -526,6 +536,8 @@ public static class FoodSpoilage
         }
 
         string? ateKind = null, cookedKind = null;
+        // #505 (AD-365): o que ela come pelo tipo: a saciedade, o valor na dieta e a diversão de cada unidade (o que não tem tipo, pela base do dado)
+        var nourish = eating && rules.Nourishes ? new FoodNutrition.Plate(world, rules) : null;
         bool Off(FoodLot lot) => Shuns(shun, lot) || cooking && lot.Kind is { } kid && rules.Item(lot.Resource)?.Kind(kid) is { Cook: false };
         foreach (var c in consumes)
         {
@@ -559,6 +571,7 @@ public static class FoodSpoilage
                         freshTaken += take;
                         costMilli += take * lot.UnitCostMilli;
                         if (eating) ateKind = prefer.Id;
+                        nourish?.Add(item, lot.Kind, take);
                         cookedKind ??= lot.Kind;
                         if (look > worst) { worst = look; worstName = item.Name; }
                         if (look != Look.Fresh && wear > worstWear) worstWear = wear;
@@ -579,6 +592,7 @@ public static class FoodSpoilage
                         limit = Math.Max(0, Math.Min(limit - take, left));
                         freshTaken += take;
                         costMilli += take * lot.UnitCostMilli;
+                        nourish?.Add(item, lot.Kind, take);
                         cookedKind ??= lot.Kind;
                         if (look > worst) { worst = look; worstName = item.Name; }
                         if (look != Look.Fresh && wear > worstWear) worstWear = wear;
@@ -598,6 +612,7 @@ public static class FoodSpoilage
                         limit -= take;
                         freshTaken += take;
                         costMilli += take * lot.UnitCostMilli;
+                        nourish?.Add(item, lot.Kind, take);
                         cookedKind ??= lot.Kind;
                         if (look > worst) { worst = look; worstName = item.Name; }
                         if (look != Look.Fresh && wear > worstWear) worstWear = wear;
@@ -607,6 +622,7 @@ public static class FoodSpoilage
                 {
                     long fromStaples = Math.Min(left, staples);
                     left -= fromStaples;
+                    nourish?.Add(item, null, fromStaples); // o mantimento seco (o arroz, o feijão, a massa): a base da dieta
                     costMilli += fromStaples * PriceMilli(world, item.Resource);
                 }
             }
@@ -632,6 +648,7 @@ public static class FoodSpoilage
         }
 
         if (ateKind is not null) Cravings.Ate(world, npc, house, ateKind, nowMs);
+        nourish?.Done(npc, use, nowMs);
 
         house.EatenMilli += costMilli; // o custo do que se comeu: o lote pelo preço que custou (a refeição, pelo dos ingredientes), os mantimentos pelo da banca
         if (worst == Look.Refused) Tell(world, rules, npc, nowMs, "ateAnyway", worstName!, 0);
@@ -680,7 +697,7 @@ public static class FoodSpoilage
         house.Bought += quantity;
         house.BoughtCoins += value;
         long units = item.Share >= 1 ? quantity : (long)Math.Round(quantity * item.Share, MidpointRounding.AwayFromZero);
-        if (existed && units > 0) AddSplit(world.FoodLedger(), house, item, units, now, value * 1000 / quantity, null);
+        if (existed && units > 0) AddSplit(world.FoodLedger(), house, item, units, now, value * 1000 / quantity, null, FoodBasket.Weights(world, household, item, 0));
         world.FoodChanged();
     }
 
@@ -688,7 +705,8 @@ public static class FoodSpoilage
     /// (os dias de <c>passingAt</c> da validade na geladeira, pelo que a casa come por dia, descontado o que já está nela); o resto vai ao freezer (se gela e cabe), depois ao que sobra da geladeira e,
     /// sem lugar, fica fora. <paramref name="freshOnly"/>: a ida rápida trouxe só o perecível. Só dentro do tick.</summary>
     /// <param name="kind">#420: a compra é toda deste tipo de comida (o desejo); nulo: a compra comum, dividida pelos tipos do dado.</param>
-    internal static void Stash(WorldState world, Household household, int resource, long units, long coins, bool freshOnly, double freshPerDay, long nowMs, string? kind = null)
+    /// <param name="tight">#505: o aperto do balcão (<see cref="GroceryTrip.Tight"/>): a cesta guardada é a que foi comprada (o gosto da casa e, no aperto, o barato).</param>
+    internal static void Stash(WorldState world, Household household, int resource, long units, long coins, bool freshOnly, double freshPerDay, long nowMs, string? kind = null, double tight = 0)
     {
         if (units <= 0) return;
         if (RulesOf(world) is not { } rules || rules.Item(resource) is not { } item)
@@ -705,10 +723,12 @@ public static class FoodSpoilage
         long fresh = freshOnly || item.Share >= 1 ? units : (long)Math.Round(units * item.Share, MidpointRounding.AwayFromZero);
         if (fresh <= 0) { world.FoodChanged(); return; }
         var ledger = world.FoodLedger();
+        var weights = kind is null ? FoodBasket.Weights(world, household, item, tight) : null; // #505: a cesta da casa (o gosto e, no aperto, o preço)
+        long mixCost = weights is null ? cost : (long)Math.Round(cost / FoodBasket.PriceFactor(item, weights)); // o custo da unidade na média do dado (o lote leva o fator do tipo)
         void Put(long n, string? place)
         {
             if (kind is not null) AddLot(ledger, house, resource, n, 0, nowMs, cost, place, kind);
-            else AddSplit(ledger, house, item, n, nowMs, cost, place);
+            else AddSplit(ledger, house, item, n, nowMs, mixCost, place, weights);
         }
 
         if (house.Storage == SpoilageRules.Room) { Put(fresh, null); world.FoodChanged(); return; }
@@ -721,6 +741,13 @@ public static class FoodSpoilage
 
         long fridgeFree = Math.Max(0, Sat(CapacityOf(world, rules, household, house, house.Storage)) - inFridge);
         long freezerFree = house.Freezer ? Math.Max(0, Sat(CapacityOf(world, rules, household, house, SpoilStorage.Freezer)) - inFreezer) : 0;
+        if (kind is null && item.KindLives && house.Freezer && Split(ledger, item, fresh, weights) is { } byKind)
+        {
+            StashByKind(world, rules, house, item, byKind, weights, freshPerDay, fridgeFree, freezerFree, mixCost, nowMs);
+            world.FoodChanged();
+            return;
+        }
+
         long window = Math.Max(0, (long)Math.Ceiling(freshPerDay * rules.PassingAt * item.LifeIn(house.Storage) / 24.0) - mineInFridge);
         long toFridge = Math.Min(fresh, Math.Min(window, fridgeFree));
         long rest = fresh - toFridge;
@@ -733,6 +760,53 @@ public static class FoodSpoilage
         if (toFreezer > 0) Put(toFreezer, SpoilStorage.Freezer);
         if (rest > 0) Put(rest, SpoilageRules.Room);
         world.FoodChanged();
+    }
+
+    /// <summary>#505 (AD-365): com validade por tipo e freezer, cada tipo vai à geladeira só o que se come dele antes de passar (a janela pela validade dele) e o resto ao freezer, o que passa antes
+    /// primeiro (o peixe e o frango da compra da semana congelam; o ovo e o pão ficam). O que não cabe vai à geladeira mesmo assim e, sem lugar, fica fora.</summary>
+    private static void StashByKind(WorldState world, SpoilageRules rules, HouseFood house, SpoilItem item, long[] byKind, double[]? weights, double freshPerDay, long fridgeFree, long freezerFree, long mixCost, long nowMs)
+    {
+        var kinds = item.Kinds!;
+        int n = kinds.Count;
+        var ledger = world.FoodLedger();
+        double total = 0;
+        for (int i = 0; i < n; i++) total += Share(i);
+        var fridge = new long[n];
+        var rest = new long[n];
+        for (int i = 0; i < n; i++)
+        {
+            long mine = 0;
+            foreach (var lot in house.Lots) if (lot.Place is null && lot.Resource == item.Resource && lot.Kind == kinds[i].Id) mine += lot.Units;
+            double perDay = total > 0 ? freshPerDay * Share(i) / total : 0;
+            long window = Math.Max(0, (long)Math.Ceiling(perDay * rules.PassingAt * item.LifeIn(house.Storage, kinds[i].Id) / 24.0) - mine);
+            fridge[i] = Math.Min(byKind[i], Math.Min(window, fridgeFree));
+            fridgeFree -= fridge[i];
+            rest[i] = byKind[i] - fridge[i];
+        }
+
+        var frozen = new long[n];
+        var order = Enumerable.Range(0, n).OrderBy(i => kinds[i].Life ?? 1).ThenBy(i => i).ToArray(); // o que passa antes congela primeiro
+        foreach (int i in order)
+        {
+            frozen[i] = Math.Min(rest[i], freezerFree);
+            freezerFree -= frozen[i];
+            rest[i] -= frozen[i];
+            long more = Math.Min(rest[i], fridgeFree);
+            fridge[i] += more;
+            fridgeFree -= more;
+            rest[i] -= more;
+        }
+
+        double mix = item.MixPrice();
+        for (int i = 0; i < n; i++)
+        {
+            long cost = (long)Math.Round(mixCost * kinds[i].Price / mix);
+            if (fridge[i] > 0) AddLot(ledger, house, item.Resource, fridge[i], 0, nowMs, cost, null, kinds[i].Id);
+            if (frozen[i] > 0) AddLot(ledger, house, item.Resource, frozen[i], 0, nowMs, cost, SpoilStorage.Freezer, kinds[i].Id);
+            if (rest[i] > 0) AddLot(ledger, house, item.Resource, rest[i], 0, nowMs, cost, SpoilageRules.Room, kinds[i].Id);
+        }
+
+        double Share(int i) => weights is not null && i < weights.Length ? weights[i] : kinds[i].Share;
     }
 
     private static long Sat(long capacity) => capacity == long.MaxValue ? long.MaxValue / 4 : capacity;
@@ -857,6 +931,7 @@ public static class FoodSpoilage
     public static void Hourly(WorldState world, long nowMs)
     {
         if (RulesOf(world) is not { } rules) return;
+        if (rules.Nourishes) FoodNutrition.Hourly(world, rules, nowMs); // #505: a reserva da saciedade, o dia da dieta e o cansaço da dieta pobre
         foreach (var household in world.Households)
         {
             if (household.IsEmpty || household.Dwelling is not { } dwelling) continue;
@@ -910,7 +985,7 @@ public static class FoodSpoilage
                 else spoiled += units;
                 if (wear < rules.SpoiledAt)
                 {
-                    long at = now + (long)((rules.SpoiledAt - wear) * item.LifeIn(PlaceOf(house, lot)) * HourMs);
+                    long at = now + (long)((rules.SpoiledAt - wear) * item.LifeIn(PlaceOf(house, lot), lot.Kind) * HourMs);
                     if (next is null || at < next) next = at;
                 }
             }
@@ -919,7 +994,7 @@ public static class FoodSpoilage
         }
 
         return new FoodView(items, new FoodAccountView(house.SinceMs, house.Bought, house.BoughtCoins, house.Eaten, house.EatenMilli / 1000, house.Wasted, house.WastedMilli / 1000, house.Sick, house.Storage,
-            house.BigRuns, house.TopUps, house.Freezer, house.Broken?.Select(b => b.Object).ToList(), house.Trip?.Npc, FurnitureWear.ViewOf(world, household, house)));
+            house.BigRuns, house.TopUps, house.Freezer, house.Broken?.Select(b => b.Object).ToList(), house.Trip?.Npc, FurnitureWear.ViewOf(world, household, house)), FoodNutrition.ViewOf(world, npc));
     }
 
     /// <summary>O aviso no livro da casa (o diário do jogador), com o texto do dado; sem texto, nada.</summary>

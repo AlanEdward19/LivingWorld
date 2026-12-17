@@ -43,7 +43,7 @@ public sealed class PhysiologySystem : ISimulationSystem
 
         int previous = npc.Health;
         double ceiling = rules.HealthCeilingByAge.At(age) * (1 - rules.UndernutritionHealthPenalty * npc.Undernutrition)
-            - InfectionHealthPenalty(world, npc, age);
+            - InfectionHealthPenalty(world, npc, age) - LivingWorld.Simulation.Objects.FoodNutrition.HealthPenalty(world, npc); // #505: a dieta pobre por semanas baixa o teto
         int target = (int)Math.Round(Math.Clamp(ceiling, 0, 100));
         int health = previous;
         if (starving) health -= rules.StarvationHealthLossPerDay;

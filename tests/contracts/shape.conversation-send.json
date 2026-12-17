@@ -5,5 +5,14 @@
   "fallback": "string",
   "intent": "string",
   "proposedActions": "[]",
-  "source": "string"
+  "source": "string",
+  "usage?": {
+    "conversationLatencyMs": "number",
+    "conversationTokens": "number",
+    "conversationTurns": "number",
+    "latencyMs": "number",
+    "retryInSeconds": "number",
+    "sessionTokens": "number",
+    "tokens": "number"
+  }
 }

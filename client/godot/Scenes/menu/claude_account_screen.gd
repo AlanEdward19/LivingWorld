@@ -2,7 +2,8 @@ extends Control
 ## #329: "Conta Claude": mostra se o servidor tem a conta Claude do dono ligada (para conversar com os NPCs pelo Claude), o único
 ## passo para ligar (`ant auth login` no computador do servidor, que abre o navegador) e "Verificar de novo". Lê só `GET /llm/status`:
 ## o jogo nunca vê, pede nem guarda token ou chave. Cada servidor usa a conta de quem o liga; quem entra no servidor de outra pessoa
-## não precisa de conta.
+## não precisa de conta. #60: a conta é do jogador: a tela mostra também o que ela gastou nesta sessão (falas, tokens, latência,
+## reservas por motivo) e quanto falta para o Claude voltar a ser chamado depois de um limite, falta de crédito ou queda de rede.
 
 signal closed()
 
@@ -80,9 +81,31 @@ func show_status(body: Variant, ok: bool) -> void:
 	if state in ["linked", "expired"]:
 		lines.append("Modelo %s · orçamento de hoje: %d de %d tokens" % [String(status.get("model", "")),
 			int(status.get("budgetLeftToday", 0)), int(status.get("budgetPerDay", 0))])
+		var wait := int(status.get("retryInSeconds", 0))
+		if wait > 0:
+			lines.append("O Claude volta a ser chamado em %s; até lá, as regras respondem." % ConversationWindow._duration(wait))
+		lines.append_array(session_lines(status.get("usage")))
 	headline.add_theme_color_override("font_color", color)
 	details.text = "\n".join(lines)
 	step_label.visible = step_label.text != ""
+
+
+## #60: o gasto da conta nesta sessão do servidor: falas, tokens, latência típica e as reservas por motivo. Nada antes da 1ª chamada.
+static func session_lines(usage: Variant) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if not (usage is Dictionary) or int(usage.get("calls", 0)) == 0:
+		return out
+	out.append("Nesta sessão: %d falas · %s tokens (entrada %s, saída %s, cache %s)" % [int(usage.get("turns", 0)), ConversationWindow.tokens(int(usage.get("tokens", 0))),
+		ConversationWindow.tokens(int(usage.get("inputTokens", 0))), ConversationWindow.tokens(int(usage.get("outputTokens", 0))), ConversationWindow.tokens(int(usage.get("cachedTokens", 0)))])
+	out.append("Resposta do Claude em %s (95%% em até %s)" % [ConversationWindow._seconds(int(usage.get("latencyP50Ms", 0))),
+		ConversationWindow._seconds(int(usage.get("latencyP95Ms", 0)))])
+	var why: PackedStringArray = []
+	for pair in [["rateLimited", "limite"], ["noCredit", "sem crédito"], ["offline", "sem conexão"], ["timeouts", "demora"], ["rejected", "rejeitadas"]]:
+		if int(usage.get(pair[0], 0)) > 0:
+			why.append("%s %d" % [pair[1], int(usage[pair[0]])])
+	if int(usage.get("fallbacks", 0)) > 0:
+		out.append("Pelas regras: %d%s" % [int(usage.fallbacks), " (%s)" % ", ".join(why) if not why.is_empty() else ""])
+	return out
 
 
 ## De onde vem a credencial, por nome (organização e workspace do perfil, nunca o token).

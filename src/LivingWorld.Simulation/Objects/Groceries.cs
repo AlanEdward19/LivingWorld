@@ -352,7 +352,7 @@ public static class Groceries
         if (!trip.Delivery) world.FoodLedger().Out--;
         if (trip.Carried + trip.Basic > 0)
         {
-            if (trip.Carried > 0) FoodSpoilage.Stash(world, household, g.Resource, trip.Carried, trip.CarriedCoins, trip.FreshOnly, PerDay(g, household) * FreshShare(world, g), nowMs);
+            if (trip.Carried > 0) FoodSpoilage.Stash(world, household, g.Resource, trip.Carried, trip.CarriedCoins, trip.FreshOnly, PerDay(g, household) * FreshShare(world, g), nowMs, tight: trip.Tight); // #505: a cesta que foi comprada
             if (trip.Basic > 0 && RulesOf(world)?.Shortfall is { } sf) FoodSpoilage.Stash(world, household, sf.Basic, trip.Basic, trip.BasicCoins, freshOnly: false, 0, nowMs); // #360: o básico seco vai à despensa
             if (trip.Delivery) house.Deliveries++;
             else if (trip.Big) { house.BigRuns++; house.LastBigMs = nowMs; }
@@ -415,12 +415,21 @@ public static class Groceries
         long want = trip.Units > 0 ? trip.Units : ListOf(world, g, trip.Big ? g.Big : g.TopUp, household, house, nowMs);
         long spend = npc.ControllerId is not null ? npc.Wallet.Amount : Spendable(world, g, npc, household, nowMs);
         long fee = trip.Delivery ? g.Delivery?.Fee ?? 0 : 0;
+        // #505 (AD-365): a cesta da casa pelo gosto de quem mora e, com o dinheiro apertado, pelo preço; a sacola paga a cesta que leva (sem o dado, o fator é 1: o preço do balcão)
+        double factor = 1;
+        if (FoodSpoilage.RulesOf(world) is { } spoil && spoil.Item(g.Resource) is { Kinds: not null } kinds)
+        {
+            trip.Tight = FoodBasket.Tight(world, spend - fee, want * price);
+            factor = FoodBasket.PriceFactor(kinds, FoodBasket.Weights(world, household, kinds, trip.Tight));
+        }
+
         if (Shortfall.AtCounter(world, g, npc, household, store, want, price, spend - fee, trip.Delivery, listed: trip.Units <= 0, nowMs) is { } tight) // #360: o dinheiro da casa não paga o fresco: o básico e o fiado; #350: o fresco até onde o dinheiro dá
         {
             if (tight.Fresh + tight.Paid + tight.OnTab <= 0) { Say(world, npc, nowMs, "noBuy", 0, 0); return; }
             var basic = new ResourceType(RulesOf(world)!.Shortfall!.Basic);
             long bp = store.Prices.GetValueOrDefault(basic);
-            var paid = new Money(tight.Coins + fee);
+            long freshCoins = FoodBasket.Coins(tight.Fresh, price, Math.Min(1, factor)); // no aperto a cesta é a barata (nunca acima do que o aperto contou)
+            var paid = new Money(tight.Coins - tight.Fresh * price + freshCoins + fee);
             if (!npc.TryDebitWallet(paid).IsSuccess) return;
             if (tight.Fresh > 0 && !store.Withdraw(resource, tight.Fresh).IsSuccess) { npc.CreditWallet(paid); return; }
             if (tight.Paid + tight.OnTab > 0 && !store.Withdraw(basic, tight.Paid + tight.OnTab).IsSuccess)
@@ -432,19 +441,19 @@ public static class Groceries
 
             store.CreditTreasury(paid);
             if (tight.OnTab > 0) Shortfall.ChargeTab(world, npc, store, tight.OnTab * bp, nowMs);
-            if (tight.Fresh > 0) LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, tight.Fresh, tight.Fresh * price);
+            if (tight.Fresh > 0) LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, tight.Fresh, freshCoins);
             if (tight.Paid + tight.OnTab > 0) LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, basic, tight.Paid + tight.OnTab, tight.Paid * bp + tight.OnTab * bp);
             trip.Carried = tight.Fresh;
-            trip.CarriedCoins = tight.Fresh * price + (tight.Paid + tight.OnTab > 0 ? 0 : fee);
+            trip.CarriedCoins = freshCoins + (tight.Paid + tight.OnTab > 0 ? 0 : fee);
             trip.Basic = tight.Paid + tight.OnTab;
             trip.BasicCoins = trip.Basic > 0 ? tight.Paid * bp + tight.OnTab * bp + fee : 0;
             trip.OnTab = tight.OnTab * bp;
             return;
         }
 
-        long units = price <= 0 ? 0 : Math.Min(want, Math.Min(store.Stock.GetValueOrDefault(resource), Math.Max(0, spend - fee) / price));
+        long units = price <= 0 ? 0 : Math.Min(want, Math.Min(store.Stock.GetValueOrDefault(resource), FoodBasket.Afford(Math.Max(0, spend - fee), price, factor)));
         if (units <= 0) { Say(world, npc, nowMs, "noBuy", 0, 0); return; }
-        var cost = new Money(price * units + fee);
+        var cost = new Money(FoodBasket.Coins(units, price, factor) + fee);
         if (!npc.TryDebitWallet(cost).IsSuccess) return;
         if (!store.Withdraw(resource, units).IsSuccess) { npc.CreditWallet(cost); return; }
         store.CreditTreasury(cost);

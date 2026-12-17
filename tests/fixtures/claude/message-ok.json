@@ -1,0 +1,21 @@
+{
+  "id": "msg_01Fixture60OkResposta",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"dialogue\":\"Bom dia! Estou com uma fome danada, mas já vou almoçar. E você, tudo certo?\",\"emotion\":\"friendly\",\"intent\":\"greet\",\"proposedActions\":[]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 312,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 1180,
+    "output_tokens": 41,
+    "service_tier": "standard"
+  }
+}

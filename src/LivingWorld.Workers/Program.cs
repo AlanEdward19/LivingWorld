@@ -14,6 +14,14 @@ using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Workers;
 using Microsoft.EntityFrameworkCore;
 
+// #60: benchmark da conversa pela conta Claude do jogador, fora do gate (scripts/llm-benchmark.sh):
+// `dotnet <dll> llm-benchmark [--base-url URL] [--model ID] [--rounds N] [--json saida.json]`.
+if (args.Length >= 1 && args[0] == "llm-benchmark")
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8; // o relatório tem acento e "·" também no console do Windows
+    return LlmBenchmarkCommand.Run(args, Console.Out);
+}
+
 // Observatório de civilização (issue #112): série anual por seed, sem persistência.
 // `dotnet <dll> civ-report <scenario-path> <seed-inicial> <seeds> <anos> <saida.json>`.
 if (args.Length == 6 && args[0] == "civ-report")

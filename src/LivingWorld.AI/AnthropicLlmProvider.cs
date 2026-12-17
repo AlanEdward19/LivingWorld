@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Anthropic;
@@ -27,6 +28,18 @@ public sealed record AnthropicOptions
     public string BaseUrl { get; init; } = "https://api.anthropic.com";
     public IReadOnlyList<string> Emotions { get; init; } = ["neutral", "friendly", "happy", "concerned", "annoyed", "curious", "afraid", "angry", "sad", "suspicious"];
 
+    /// <summary>#60: quanto o provedor espera antes de chamar a API de novo quando ela não diz (<c>retry-after</c>): limite de pedidos
+    /// da conta (429), conta sem crédito ou cota, rede caída, API sobrecarregada e credencial recusada (até um novo login). Nesse
+    /// tempo a conversa cai nas regras na hora, sem ir à rede: não se martela a conta do jogador.</summary>
+    public TimeSpan RateLimitWait { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan NoCreditWait { get; init; } = TimeSpan.FromMinutes(2);
+    public TimeSpan OfflineWait { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan OverloadedWait { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan AuthExpiredWait { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>#60: teto do <c>retry-after</c> aceito da API (um valor absurdo não cala o Claude pela sessão inteira).</summary>
+    public TimeSpan MaxRetryAfter { get; init; } = TimeSpan.FromMinutes(10);
+
     public override string ToString() =>
         $"AnthropicOptions {{ Model = {Model}, ApiKey = {(string.IsNullOrEmpty(ApiKey) ? "(ausente)" : "(definida)")}, MaxTokensPerReply = {MaxTokensPerReply} }}";
 }
@@ -39,14 +52,22 @@ public sealed record AnthropicOptions
 /// credencial chega a log ou resposta.
 /// #329: a credencial é a conta Claude do dono do servidor (<c>ant auth login</c>, perfil OAuth do Console), lida pela cadeia
 /// padrão do SDK; uma chave configurada (<see cref="AnthropicOptions.ApiKey"/>) ainda vale como alternativa. O cliente nasce na
-/// primeira conversa com credencial e é refeito depois de um 401, então ligar a conta não pede reiniciar o servidor.</summary>
+/// primeira conversa com credencial e é refeito depois de um 401, então ligar a conta não pede reiniciar o servidor.
+/// #60: a conta é do jogador (decisão do dono, 2026-12-17): cada erro dela tem nome (limite 429, sem crédito ou cota, credencial
+/// recusada, rede caída, API sobrecarregada, tempo, resposta fora do contrato), a conversa cai nas regras e o provedor espera o
+/// <c>retry-after</c> (ou a espera do caso) sem ir à rede. Cada chamada entra no <see cref="Meter"/> (latência e tokens) para o jogador
+/// ver o que gasta da conta dele.</summary>
 public sealed class AnthropicLlmProvider : ILlmProvider
 {
     public const string ProviderName = "claude";
     public const string LoginHint = "no computador do servidor, rode `ant auth login`";
 
+    /// <summary>#60: o <c>retry-after</c> da última resposta de erro do pedido em curso (o SDK não expõe os cabeçalhos na exceção).</summary>
+    private static readonly AsyncLocal<StrongBox<TimeSpan?>?> RetryHint = new();
+
     private readonly AnthropicOptions _options;
     private readonly LlmTokenBudget _budget;
+    private readonly LlmUsageMeter _meter;
     private readonly Action<string> _log;
     private readonly HttpClient _http;
     private readonly ILlmCredentialSource _credentials;
@@ -55,21 +76,57 @@ public sealed class AnthropicLlmProvider : ILlmProvider
     private AnthropicClient? _client;
     private int _lastFallback; // LlmFallbackReason; lido pelo estado (/llm/status) de outra thread
     private long? _expiredStamp; // a data do perfil quando a API o recusou (sob _clientGate)
+    private DateTimeOffset _waitUntil; // #60: até quando não se chama a API (sob _clientGate)
+    private LlmFallbackReason _waitReason;
 
-    public AnthropicLlmProvider(AnthropicOptions options, HttpClient? httpClient = null, LlmTokenBudget? budget = null, Action<string>? log = null,
-        ILlmCredentialSource? credentials = null, TimeProvider? time = null)
+    /// <param name="handler">O transporte (o <see cref="EgressGuard"/> por padrão; os testes passam a API falsa). O provedor monta o
+    /// <see cref="HttpClient"/> em volta dele para ler o <c>retry-after</c> das respostas de erro.</param>
+    public AnthropicLlmProvider(AnthropicOptions options, HttpMessageHandler? handler = null, LlmTokenBudget? budget = null, Action<string>? log = null,
+        ILlmCredentialSource? credentials = null, TimeProvider? time = null, LlmUsageMeter? meter = null)
     {
         _options = options;
         _budget = budget ?? new LlmTokenBudget(options.MaxTokensPerSession, options.MaxTokensPerDay);
+        _meter = meter ?? new LlmUsageMeter();
         _log = log ?? (_ => { });
-        _http = httpClient ?? new HttpClient(EgressGuard.Handler());
-        _credentials = credentials ?? new SdkCredentialSource(options.BaseUrl);
         _time = time ?? TimeProvider.System;
+        // #342: sem Timeout do HttpClient: quem corta é o relógio do provedor (RespondAsync).
+        _http = new HttpClient(new RetryAfterProbe(handler ?? EgressGuard.Handler(), _time)) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        _credentials = credentials ?? new SdkCredentialSource(options.BaseUrl);
     }
 
     public LlmTokenBudget Budget => _budget;
 
+    /// <summary>#60: o que a conta do jogador gastou nesta sessão (latência e tokens por chamada e por conversa).</summary>
+    public LlmUsageMeter Meter => _meter;
+
     public AnthropicOptions Options => _options;
+
+    /// <summary>#60: quanto falta para o provedor voltar a chamar a API (zero quando não espera nada).</summary>
+    public TimeSpan RetryIn => Waiting().Left;
+
+    /// <summary>#60: a espera em curso e por quê. A da credencial recusada acaba antes com um novo <c>ant auth login</c>.</summary>
+    private (LlmFallbackReason Reason, TimeSpan Left) Waiting()
+    {
+        LlmFallbackReason reason;
+        TimeSpan left;
+        lock (_clientGate)
+        {
+            reason = _waitReason;
+            left = _waitUntil - _time.GetUtcNow();
+        }
+
+        if (left <= TimeSpan.Zero) return (LlmFallbackReason.None, TimeSpan.Zero);
+        if (reason == LlmFallbackReason.AuthExpired && !IsExpired(Credential)) return (LlmFallbackReason.None, TimeSpan.Zero);
+        return (reason, left);
+    }
+
+    private TimeSpan Wait(LlmFallbackReason reason, TimeSpan? retryAfter, TimeSpan fallback)
+    {
+        var wait = retryAfter ?? fallback;
+        wait = wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > _options.MaxRetryAfter ? _options.MaxRetryAfter : wait;
+        lock (_clientGate) (_waitUntil, _waitReason) = (_time.GetUtcNow() + wait, reason); // a última resposta da API é o estado da conta
+        return wait;
+    }
 
     /// <summary>O motivo da última reserva (<see cref="LlmFallbackReason.None"/> se a última conversa foi pelo Claude).</summary>
     public LlmFallbackReason LastFallback => (LlmFallbackReason)Volatile.Read(ref _lastFallback);
@@ -131,6 +188,9 @@ public sealed class AnthropicLlmProvider : ILlmProvider
     {
         var client = Client() ?? throw new LlmUnavailableException(LlmFallbackReason.NoCredential,
             "nenhuma conta Claude ligada nem chave no servidor: " + LoginHint);
+        if (Waiting() is { Reason: not LlmFallbackReason.None } waiting)
+            throw new LlmUnavailableException(waiting.Reason, WhyText(waiting.Reason) + $"; nova tentativa em {Math.Ceiling(waiting.Left.TotalSeconds)} s",
+                waiting.Left);
         if (!_budget.HasRoom(context.SessionId))
             throw new LlmUnavailableException(LlmFallbackReason.Budget, "orçamento de tokens da conversa ou do dia esgotado");
 
@@ -140,6 +200,8 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         // interno do SDK: o teste controla o relógio e prova o corte sem depender da carga da máquina.
         using var timeout = new CancellationTokenSource(_options.Timeout, _time);
         using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var hint = new StrongBox<TimeSpan?>();
+        RetryHint.Value = hint;
         Message message;
         try
         {
@@ -147,30 +209,40 @@ public sealed class AnthropicLlmProvider : ILlmProvider
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            _meter.RecordCall(context.SessionId, ElapsedMs(started), null); // quem desistiu foi o orçamento da interação: o jogador esperou
             throw;
         }
         catch (Exception error) when (error is OperationCanceledException or TimeoutException)
         {
+            _meter.RecordCall(context.SessionId, ElapsedMs(started), null);
             _log($"claude: tempo esgotado em {ElapsedMs(started)} ms");
             throw new LlmUnavailableException(LlmFallbackReason.Timeout, "a LLM não respondeu a tempo");
         }
         catch (Exception error) when (error is AnthropicUnauthorizedException || error is WorkloadIdentityException { StatusCode: null or < System.Net.HttpStatusCode.InternalServerError })
         {
             // 401, ou o perfil não conseguiu renovar o token (o de renovação também vence): a conta precisa ser ligada de novo.
+            _meter.RecordCall(context.SessionId, ElapsedMs(started), null);
             DropClient(client);
             long? stamp = Credential.Stamp;
             lock (_clientGate) _expiredStamp = stamp;
+            var wait = Wait(LlmFallbackReason.AuthExpired, null, _options.AuthExpiredWait); // até um novo login, sem martelar a API
             _log($"claude: credencial recusada ({error.GetType().Name}); {LoginHint}");
-            throw new LlmUnavailableException(LlmFallbackReason.AuthExpired, "a conta Claude do servidor expirou: " + LoginHint);
+            throw new LlmUnavailableException(LlmFallbackReason.AuthExpired, "a conta Claude do servidor expirou: " + LoginHint, wait);
         }
         catch (Exception error)
         {
+            _meter.RecordCall(context.SessionId, ElapsedMs(started), null);
+            var (reason, fallbackWait) = Classify(error);
+            TimeSpan? wait = fallbackWait is { } w ? Wait(reason, hint.Value, w) : hint.Value is { } after ? Wait(reason, after, after) : null;
             // Só o tipo: a mensagem de erro remota pode ecoar cabeçalhos ou o corpo do pedido.
-            _log($"claude: falha {error.GetType().Name} em {ElapsedMs(started)} ms");
-            throw new LlmUnavailableException(LlmFallbackReason.Error, "a LLM falhou: " + error.GetType().Name);
+            _log($"claude: {ReasonCode(reason)} ({error.GetType().Name}) em {ElapsedMs(started)} ms"
+                 + (BlockedByGuard(error) ? "; rede bloqueada pelo guarda" : "")
+                 + (wait is { } t ? $"; nova tentativa em {Math.Ceiling(t.TotalSeconds)} s" : ""));
+            throw new LlmUnavailableException(reason, WhyText(reason) + ": " + error.GetType().Name, wait);
         }
 
         var usage = UsageOf(message, ElapsedMs(started));
+        _meter.RecordCall(context.SessionId, usage.LatencyMs, usage);
         _budget.Record(context.SessionId, usage.TotalTokens);
         _log(string.Create(CultureInfo.InvariantCulture,
             $"claude: {usage.Model} {usage.LatencyMs} ms, entrada {usage.InputTokens} (+cache lido {usage.CacheReadTokens}, gravado {usage.CacheWriteTokens}), saída {usage.OutputTokens}"));
@@ -183,6 +255,81 @@ public sealed class AnthropicLlmProvider : ILlmProvider
     }
 
     private long ElapsedMs(long started) => (long)_time.GetElapsedTime(started).TotalMilliseconds;
+
+    private static string ReasonCode(LlmFallbackReason reason) => LlmFallbackCodes.Of(reason);
+
+    /// <summary>#60: o erro da conta do jogador pelo nome, e a espera própria do caso (nula: não espera, salvo um <c>retry-after</c>).
+    /// O teto de gasto e a organização suspensa vêm como 429/400 no SDK, mas são falta de crédito, não excesso de pedidos.</summary>
+    private (LlmFallbackReason Reason, TimeSpan? Wait) Classify(Exception error)
+    {
+        if (IsNoCredit(error)) return (LlmFallbackReason.NoCredit, _options.NoCreditWait);
+        if (error is AnthropicRateLimitException) return (LlmFallbackReason.RateLimited, _options.RateLimitWait);
+        if (error is AnthropicOverloadedException or AnthropicServiceUnavailableException) return (LlmFallbackReason.Overloaded, _options.OverloadedWait);
+        if (IsOffline(error)) return (LlmFallbackReason.Offline, _options.OfflineWait);
+        return (LlmFallbackReason.Error, null);
+    }
+
+    private static bool IsNoCredit(Exception error) => error switch
+    {
+        AnthropicPaymentRequiredException => true, // 402, inclusive o teto da organização vinculada
+        AnthropicServiceException service when Mentions(service.ErrorCode, "spend_limit", "billing", "billable", "on_hold", "credit") => true,
+        AnthropicServiceException service when Mentions(service.ApiMessage, "credit balance", "billing", "spend limit") => true,
+        _ => false,
+    };
+
+    private static bool Mentions(string? text, params string[] words) =>
+        text is { Length: > 0 } && words.Any(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Sem conexão: o guarda de rede, a rede caída (DNS, recusa, reset) ou o erro de E/S do SDK, em qualquer ponto da cadeia.</summary>
+    private static bool IsOffline(Exception error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+            if (e is EgressBlockedException or HttpRequestException or System.Net.Sockets.SocketException or IOException or AnthropicIOException)
+                return true;
+        return false;
+    }
+
+    private static bool BlockedByGuard(Exception error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+            if (e is EgressBlockedException) return true;
+        return false;
+    }
+
+    /// <summary>A frase do motivo para o log e a exceção (o cliente usa o código, nunca esta frase).</summary>
+    private static string WhyText(LlmFallbackReason reason) => reason switch
+    {
+        LlmFallbackReason.RateLimited => "a conta Claude atingiu o limite de pedidos",
+        LlmFallbackReason.NoCredit => "a conta Claude está sem crédito ou cota",
+        LlmFallbackReason.Offline => "sem conexão com a API do Claude",
+        LlmFallbackReason.Overloaded => "a API do Claude está sobrecarregada",
+        LlmFallbackReason.AuthExpired => "a conta Claude do servidor expirou: " + LoginHint,
+        _ => "a LLM falhou",
+    };
+
+    /// <summary>#60: lê o <c>retry-after</c> (ou <c>retry-after-ms</c>) da resposta de erro para o pedido em curso; não muda nada nela.</summary>
+    private sealed class RetryAfterProbe(HttpMessageHandler inner, TimeProvider time) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode && RetryHint.Value is { } hint) hint.Value = RetryAfterOf(response, time.GetUtcNow());
+            return response;
+        }
+    }
+
+    internal static TimeSpan? RetryAfterOf(HttpResponseMessage response, DateTimeOffset now)
+    {
+        if (response.Headers.TryGetValues("retry-after-ms", out var ms)
+            && double.TryParse(ms.FirstOrDefault(), NumberStyles.Float, CultureInfo.InvariantCulture, out double millis) && millis >= 0)
+            return TimeSpan.FromMilliseconds(millis);
+        return response.Headers.RetryAfter switch
+        {
+            { Delta: { } delta } => delta,
+            { Date: { } date } => date - now,
+            _ => null,
+        };
+    }
 
     private MessageCreateParams BuildRequest(LlmContext context)
     {

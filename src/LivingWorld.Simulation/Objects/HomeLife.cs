@@ -170,7 +170,7 @@ public static class HomeLife
         if (npc.BodyTask is { Action: ObjectUsage.Action, Use: { } useId, Doing: true } task
             && ObjectUsage.Resolve(world, task.Building, task.Piece, useId) is { IsSuccess: true, Value: { } target })
             foreach (var effect in target.Use.Effects)
-                if (rates.ContainsKey(effect.Need)) rates[effect.Need] += effect.PerHour;
+                if (rates.ContainsKey(effect.Need)) rates[effect.Need] += effect.PerHour * (effect.Need == "hunger" && effect.PerHour > 0 ? FoodNutrition.HungerFactor(world, npc, target.Use) : 1); // #505: o doce enche menos
         return rates;
     }
 

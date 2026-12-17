@@ -22,7 +22,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
 | O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376) | [clothes-layers.md](domain/clothes-layers.md) |
 | Deitar de pijama (o do cesto, a vez no guarda-roupa), o frio do destino em toda saída, lavar a peça que vai faltar (#384, #388, #389) | [clothes-bed-and-exits.md](domain/clothes-bed-and-exits.md) |
-| Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322); tipos de comida e desejos/aversões da gestante (#420): [pregnancy-cravings.md](domain/pregnancy-cravings.md) | [food-spoilage.md](domain/food-spoilage.md) |
+| Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322); tipos de comida e desejos/aversões da gestante (#420): [pregnancy-cravings.md](domain/pregnancy-cravings.md); validade, saciedade, dieta e a lista pelo gosto (#505): [food-nutrition.md](domain/food-nutrition.md) | [food-spoilage.md](domain/food-spoilage.md) |
 | Móveis que gastam e quebram pelo uso: vida em horas, efeito no uso, conserto pago e troca (#424) | [furniture-wear.md](domain/furniture-wear.md) |
 | Quem conserta é uma pessoa: o morador que sabe compra só a peça; sem ele, o ofício chamado vai até a casa (#427) | [repair-by-person.md](domain/repair-by-person.md) |
 | A freguesia de fora do mapa: a oficina do marceneiro faz as encomendas de outros bairros e o eletricista atende chamados de fora, pagos pela economia de fora (#498, #491) | [outside-trade.md](domain/outside-trade.md) |
@@ -65,7 +65,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Estações, temperatura, tempo do dia (chuva, neve, lama, seca, luz) e o que ele muda | [climate.md](domain/climate.md) |
 | Event log, linha do tempo, dinastias, crônicas | [history.md](domain/history.md) |
 | Degradação do passado, relatos, livros, mito, cânone limitado | [historical-memory.md](domain/historical-memory.md) |
-| Montagem de contexto, prompt, DTO de saída, validação | [llm-contract.md](domain/llm-contract.md) |
+| Montagem de contexto, prompt, DTO de saída, validação; o Claude pela conta do jogador (erros, gasto, benchmark) | [llm-contract.md](domain/llm-contract.md), [llm-claude.md](domain/llm-claude.md) |
 | Subir um servidor e ligar a conta Claude dele (`ant auth login`, crédito de API) | [server.md](server.md) |
 | Cultura, conhecimento, tecnologia, política | [society.md](domain/society.md) |
 | Invenção por composição física: materiais, design, avaliador, difusão | [invention.md](domain/invention.md) |
