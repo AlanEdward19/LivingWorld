@@ -59,7 +59,9 @@ public class HouseUses300Tests
         // #316: medido sem a roupa como estado (o sandbox de antes, byte a byte). Os minutos de trocar de roupa e lavar mudam a hora em que a pessoa revê os desejos, e a compra da estante é um
         // sorteio (chance 30, diversão abaixo de 80) que na semente 11 cai depois de outra meta de poupança (o fogão) com maxPending 1: acaso de horário, não efeito da roupa. O teste mede os usos da mobília.
         // #289 (AD-321): e com o ritmo de compras de antes (o computador sem falta sentida espera 7 dias depois da última compra, chega mais tarde e a semente 11 não navega nele nos 14 dias)
-        var (uses, drinks, owned, _) = Measure(seed, root => { Wardrobe316Tests.NoClothes(root); SmallRealisms289Tests.NoWishGap(root); });
+        // #503 (AD-362): e sem o limite do que uma pessoa ergue: na semente 11 a estante de Joaquim e Paulo (40 kg, os turnos deles não se cruzam) vai pela entrega, as metas seguintes da casa saem em
+        // outra ordem e o computador só chega no dia 13 (antes, no 4º): acaso do ritmo de compras, não dos usos. O teste mede os usos da mobília; a ajuda para erguer é medida em LiftHelper503Tests
+        var (uses, drinks, owned, _) = Measure(seed, root => { Wardrobe316Tests.NoClothes(root); SmallRealisms289Tests.NoWishGap(root); NpcFetchesFurniture422Tests.Haul(h => h["hands"]!["liftKg"] = 0)(root); });
 
         foreach (var use in new[] { "watch", "relax", "meal", "cook", "shower", "dishes" }) Assert.Contains(use, uses);
         Assert.True(drinks >= 100, $"só {drinks} goles na pia em 14 dias"); // antes: 0 ou 1 (a sede só era atendida na refeição)

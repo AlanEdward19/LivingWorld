@@ -203,6 +203,7 @@ public class LongLeisure295Tests
         var run = InTheShow(275);
         long now = run.World.CurrentDate.TotalMilliseconds;
         if (bursting) run.Marina.SetExtraNeed("bladder", new LazyNeed(5, now, run.Marina.ExtraNeeds!["bladder"].DecayRatePerHour)); // abaixo da linha crítica do dado (interrupt.below 12)
+        else run.Marina.SetExtraNeed("bladder", new LazyNeed(100, now, run.Marina.ExtraNeeds!["bladder"].DecayRatePerHour)); // #503: o controle fixa a bexiga cheia (só ela muda entre os dois; antes dependia da tarde da semente)
 
         var after = Next(run, 15);
 

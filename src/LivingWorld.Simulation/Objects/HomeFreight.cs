@@ -302,7 +302,8 @@ public static class HomeFreight
             if (HomeCommands.Shop(world, home) is not { } shop || !AtShop(world, npc, shop, haul)) return HomeCommands.Refuse("chegue até a loja com o carro para carregar");
             var carCell = CarCell(world, building);
             int reach = ReachCells(world, haul);
-            if (Cheb(carCell, ShopFront(world, shop).Front) > reach) return HomeCommands.Refuse("o carro não está na loja: dirija até lá");
+            var shopSpot = ShopFront(world, shop);
+            if (carCell != shopSpot.Park && Cheb(carCell, shopSpot.Front) > reach) return HomeCommands.Refuse("o carro não está na loja: dirija até lá"); // #503: na vaga da loja conta, mesmo longe da porta
             if (Cheb(PlayerGround.PoseOf(world, npc), carCell) > reach) return HomeCommands.Refuse("o carro está longe de você");
             var (kg, liters) = Heft(haul, p);
             var (usedKg, usedL) = CarLoad(haul, building);
@@ -322,7 +323,8 @@ public static class HomeFreight
         {
             if (p.Where != "car") return HomeCommands.Refuse("esse móvel não está no carro");
             if (PlayerTasks.Of(world, npc) is not null) return HomeCommands.Refuse("o corpo está ocupado");
-            if (FrontOf(world, building) is not { } front || Cheb(CarCell(world, building), front.Front) > ReachCells(world, haul)) return HomeCommands.Refuse("o carro não está em casa: dirija até aqui");
+            if (FrontOf(world, building) is not { } front || CarCell(world, building) != front.Park && Cheb(CarCell(world, building), front.Front) > ReachCells(world, haul))
+                return HomeCommands.Refuse("o carro não está em casa: dirija até aqui"); // #503: na vaga de casa conta, mesmo longe da porta (a casa de Helena: o pedido ficava no porta-malas)
             if (Cheb(PlayerGround.PoseOf(world, npc), CarCell(world, building)) > ReachCells(world, haul)) return HomeCommands.Refuse("o carro está longe de você");
             var name = Name(catalog, p.Id);
             if (LiftRefusal(haul, name, Heft(haul, p).Kg, helped, loading: false) is { } heavy) return HomeCommands.Refuse(heavy);
