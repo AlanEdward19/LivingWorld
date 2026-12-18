@@ -47,3 +47,6 @@ lote refeito só quando um prédio muda (3 ms por quadro no máximo). Motor sem 
 Testes: `test_city_batches.gd` (7) e `test_npc_far_merge.gd` (3) falham sem a mudança (contam geometrias desenhadas).
 Diagnóstico novo nos `--steps`: `perf:S[,rótulo]` (média, p1, p5, pior quadro, draw calls, CPU/GPU de render), `drawstat`
 (geometrias por camada, lotes), `layer:Nome=0|1` (esconde uma camada para medir o custo dela), `merge:0|1` (prédios peça a peça).
+
+## #529 (AD-373): Criar e entrar no corpo
+#529 (Criar e entrar: cortina até o corpo novo estar desenhado, cidade reassinada sob ela, 3ª pessoa que gira até caber atrás do corpo; nada por quadro fora da entrada): 2026-12-17 (windows, pareado, 5 pares alternados, tolerância 3%) contra `c7a1dfbf` (origin/main): stress:500 55,7 → 58,0 FPS (4,1%, pior quadro 149.7 → 144.6 ms; sem regressao); casa aberta `fps:5` 60,0 → 60,0 FPS (0,0%, pior quadro 26.5 → 17.6 ms; sem regressao). Entrada (Vila pequena, noite): médio 17,8 ms, pior 73,8 ms; andando 17,6 ms.
