@@ -23,11 +23,13 @@ public static class SavedWorldEndpoints
         app.MapGet("/worlds", (IPeriodTemplateRepository periods) => Results.Ok(library.Summaries(PeriodNames(periods))));
 
         app.MapPost("/worlds/{worldId:guid}/load", (Guid worldId, bool? startRunning, HttpContext http, IConfiguration config,
-            AdminAuditStore audit) =>
+            AdminAuditStore audit, LivingWorld.Api.Players.PlayerCommandGateway players) =>
         {
             if (!WorldCreation.MayStart(startRunning, http, config, out var access))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
+            bool fromDisk = worldId != library.CurrentId; // o mundo aberto agora segue em memória, com quem já o joga
             if (!library.Load(worldId, host, simulation, clockFor)) return Results.NotFound();
+            if (fromDisk) players.ReleaseBodiesOnOpen(); // #542 (AD-382): o corpo conduzido que o save trouxe sai pela regra da saída
             if (access is not null) WorldCreation.Start(access, simulation, host, audit);
             return Results.Ok();
         });
