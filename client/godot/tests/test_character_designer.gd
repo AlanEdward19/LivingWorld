@@ -10,6 +10,7 @@ const App := preload("res://Scenes/app.gd")
 const Fx := preload("res://tests/fixtures.gd")
 const Designer := preload("res://Scenes/character_designer.gd")
 const GrowthRow := preload("res://Scenes/growth_row.gd")
+const Grid := preload("res://Scenes/grid.gd")
 
 const CITY := "11111111-1111-1111-1111-111111111111"
 const OTHER := "22222222-2222-2222-2222-222222222222"
@@ -337,6 +338,12 @@ func test_the_old_draw_from_the_city_stays_as_an_option() -> void:
 	_free(creator)
 
 
+## A pessoa criada como o snapshot da cidade a projeta (o motor a materializou: está no estado de agora).
+func _created_body(cell: Vector2i = Vector2i(1, 1)) -> Dictionary:
+	return {"id": {"value": 501}, "location": {"x": cell.x, "y": cell.y}, "currentAction": 0, "observable": {"name": "Sorteada Dias", "sex": "Female",
+		"ageYears": 31, "lifeStage": "Adult", "professionId": 1, "heightCm": 170, "growthFraction": 1.0, "emotions": {}, "mourning": false, "carried": []}}
+
+
 func test_in_the_app_the_created_person_enters_the_city_and_goes_straight_to_third_person() -> void:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
@@ -348,7 +355,7 @@ func test_in_the_app_the_created_person_enters_the_city_and_goes_straight_to_thi
 		"id": {"value": CITY}, "name": "Alfa", "location": {"x": 1, "y": 1}, "aggregatePool": {}, "residents": [],
 		"pendingResidentIds": [], "buildings": [], "layers": {}, "portals": [],
 		"indicators": {"population": 3, "wealth": 1, "health": 1, "inequality": 0, "economy": 1, "housing": 0},
-		"livingState": {"npcs": []}, "bounds": {"x": 0, "y": 0, "width": 2, "height": 2}, "boundsAreDerived": true}, "City")
+		"livingState": {"npcs": [_created_body()]}, "bounds": {"x": 0, "y": 0, "width": 2, "height": 2}, "boundsAreDerived": true}, "City")
 	city.scope.kind = 1
 	transport.on("GET /visual/subscribe?scope=City", {"status": 200, "body": city})
 	transport.on("GET /npcs/501", Fx.npc_inspect([]))
@@ -367,6 +374,65 @@ func test_in_the_app_the_created_person_enters_the_city_and_goes_straight_to_thi
 	eq(app.rig.mode, app.rig.THIRD, "entrou: 3ª pessoa do modo jogador")
 	eq(app.selected_npc, 501)
 	eq(app.player_hud.is_active, true)
+	app.queue_free()
+
+
+## #529: a pessoa é criada na cidade que já está na tela. O delta que a traria só vem no próximo tick, e o guia da primeira posse pausa o
+## mundo logo depois (#240): o corpo não chegava nunca (câmera de 3ª pessoa no alto, `sem_figura` em 100% dos quadros). A cortina cobre
+## a cidade até o corpo estar desenhado; no 1º quadro descoberto ele está visível e a câmera de 3ª pessoa já está atrás dele, como no Continuar.
+func test_create_and_enter_shows_the_body_framed_on_the_first_uncovered_frame() -> void:
+	await _create_and_enter(true)
+
+
+func test_create_and_enter_from_the_world_map_draws_the_city_and_the_body_before_the_curtain_opens() -> void:
+	await _create_and_enter(false) # #529: o criador aberto sobre o mapa-múndi (cidade média, metrópole): a cidade chega sob a cortina
+
+
+func _create_and_enter(in_city: bool) -> void:
+	var transport := _transport()
+	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
+	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 5 * 3600000, "tickDeltaMs": 3600000, "year": 0}})
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
+		"width": 8, "height": 8, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")})
+	transport.on("GET /visual/subscribe?scope=City", func(_path): # o snapshot é projetado do estado de agora: com a pessoa só depois de criada
+		var npcs: Array = []
+		if transport.bodies.has(CREATE):
+			npcs.append(_created_body(Vector2i(3, 3)))
+		var city := Fx.snapshot(0, {
+			"id": {"value": CITY}, "name": "Alfa", "location": {"x": 3, "y": 3}, "aggregatePool": {}, "residents": [],
+			"pendingResidentIds": [], "buildings": [], "layers": {}, "portals": [],
+			"indicators": {"population": 3, "wealth": 1, "health": 1, "inequality": 0, "economy": 1, "housing": 0},
+			"livingState": {"npcs": npcs}, "bounds": {"x": 0, "y": 0, "width": 8, "height": 8}, "boundsAreDerived": true}, "City")
+		city.scope.kind = 1
+		return {"status": 200, "body": city})
+	transport.on("GET /npcs/501", Fx.npc_inspect([]))
+	var app := App.new()
+	app.player_id = "p-1"
+	tree.root.add_child(app)
+	await app.start(transport, false)
+	app.player_hud.session_enabled = false
+	if in_city:
+		await app.enter_scope("City", CITY) # o jogador já olha a cidade em que a pessoa nasce: nenhuma troca de escopo traria o corpo
+	eq(app.world_view.npc_nodes.has(501), false, "antes de criar, ninguém com esse id")
+
+	await app.open_creator()
+	await app.creator.designer.create()
+	var covered := 0
+	while app.curtain.visible and app.curtain.modulate.a >= 1.0 and covered < 120: # nenhum tick chega: o mundo está pausado pelo guia
+		covered += 1
+		await tree.process_frame
+
+	eq(app.store.kind, "City", "a cidade da pessoa está desenhada")
+	var body = app.player_actor()
+	check(body != null and body.is_visible_in_tree(), "no 1º quadro descoberto o corpo novo está desenhado e visível")
+	check(app.rig.following == body, "e a câmera o segue")
+	eq(app.rig.mode, app.rig.THIRD, "em 3ª pessoa")
+	if body != null:
+		var behind: Vector3 = app.rig.camera.global_position - body.global_position
+		var meters := Vector2(behind.x, behind.z).length() * Grid.cell_meters
+		check(meters <= app.rig.THIRD_DISTANCE_M, "a câmera está atrás do corpo, no braço da 3ª pessoa (%.2f m), não no alto da cidade" % meters)
+		check(behind.y * Grid.cell_meters < app.rig.AWAIT_LIFT_M / 2.0, "e na altura do ombro, não a %.1f m de altura esperando o corpo" % (behind.y * Grid.cell_meters))
 	app.queue_free()
 
 
