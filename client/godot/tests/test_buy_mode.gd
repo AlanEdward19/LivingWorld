@@ -135,6 +135,35 @@ func test_the_panel_lists_the_engine_catalog_with_price_beauty_effect_stock_and_
 	_free(made)
 
 
+## #561: os cartões esperam a câmera chegar à vista de comprar; montados durante a subida, cada fatia era um quadro de 20–40 ms e a
+## câmera andava 0,4–0,5 m num quadro só.
+class _RisingRig extends CameraRig:
+	var rising := true
+
+	func blending() -> bool:
+		return rising
+
+
+func test_the_shop_cards_wait_for_the_camera_to_finish_rising() -> void:
+	const FrameCost := preload("res://Contract/frame_cost.gd")
+	var made := await _mode({}, false)
+	var mode = made[0]
+	var rig := _RisingRig.new()
+	made[2].add_child(rig)
+	mode.rig = rig
+	var was := FrameCost.unbounded_slices
+	FrameCost.unbounded_slices = false
+	check(await mode.open(), "abriu")
+	await tree.process_frame
+	await tree.process_frame
+	eq(mode.cards.size(), 0, "nenhum cartão enquanto a câmera sobe")
+	rig.rising = false
+	check(await wait_until(func(): return mode.cards.size() == 2, 30), "a câmera chegou: os cartões entram")
+	FrameCost.unbounded_slices = was
+	mode.close()
+	_free(made)
+
+
 func test_the_thumbnail_frames_the_object_parts_and_is_a_viewport_texture() -> void:
 	var box := FurnitureThumb.bounds_of(SOFA)
 	check(absf(box.size.x - 1.3) < 0.001 and box.size.y > 0.8, "a caixa cobre as duas partes do sofá: %s" % str(box))

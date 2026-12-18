@@ -43,7 +43,7 @@ Sandbox: entrar 681 → 348 (à vista 370 → 348); comprar (B) 459 com salto de
 subida num quadro lento, não um salto); inventário (I) 31/93 → 28/24, diário (J) 32/19 → 29/19, objetivos (O) 26/26 → 24/19
 (abrir/fechar); 300× 50 → 26. Na entrada, os quadros de 100–400 ms são do nascimento do jogo, todos atrás da tela de entrada.
 
-**Sobra** (#561): na cidade, 2–3 quadros de 50–100 ms, cada um uma unidade só (o 1º prédio grande `building_make` ~45 ms, a 1ª
+**Sobra** (#561, resolvida em [desempenho-quadros-residuais.md](desempenho-quadros-residuais.md)): na cidade, 2–3 quadros de 50–100 ms, cada um uma unidade só (o 1º prédio grande `building_make` ~45 ms, a 1ª
 pessoa `npcs` ~40 ms, a seleção do chão `reload.ground` 20–35 ms); o 1º quadro do modo comprar (~65 ms fora do `FrameCost`: a
 primeira exibição do painel/overlay); a entrada do Sandbox (348 ms à vista).
 

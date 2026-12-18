@@ -137,6 +137,11 @@ func setup(id: int, p_cell: Vector2i, p_action: int, labels, p_look: Dictionary 
 
 
 func _mat(color: Color) -> StandardMaterial3D:
+	return _rim_material(color)
+
+
+## #561: estático para o pré-aquecimento criar o mesmo tipo de material sem montar uma pessoa.
+static func _rim_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.85
