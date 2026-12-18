@@ -3,7 +3,9 @@ using LivingWorld.Domain.History;
 namespace LivingWorld.Api.Visual.Catalogs;
 
 /// <summary>Fronteira pública do log: converte kinds canônicos em linguagem segura e nunca
-/// encaminha o payload técnico, que pode conter ids, causas ou texto de verdade histórica.</summary>
+/// encaminha o payload técnico, que pode conter ids, causas ou texto de verdade histórica. #570 (AD-393): o rótulo não sabe quem é a
+/// pessoa, então não concorda com ela: "uma pessoa desaparecida", "Houve um sequestro", nunca "foi morto" (o nome e o gênero vêm do
+/// <see cref="CrimeEventNarrator"/>).</summary>
 public static class LivingEventPresentationCatalog
 {
     private static readonly IReadOnlyDictionary<WorldEventKind, string> Labels =
@@ -14,11 +16,11 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.CharacterArrived] = "Um recém-chegado se instalou na cidade",
             [WorldEventKind.CharacterJoinedFamily] = "Alguém passou a fazer parte de uma família da cidade",
             [WorldEventKind.PlayerDisappeared] = "Um habitante desapareceu sem deixar rastro",
-            [WorldEventKind.DisappearedFound] = "Alguém reencontrou um desaparecido",
-            [WorldEventKind.SearchGaveUp] = "A procura por um desaparecido chegou ao fim",
-            [WorldEventKind.PresumedDead] = "Um desaparecido foi dado como morto",
-            [WorldEventKind.Returned] = "Um desaparecido voltou para casa",
-            [WorldEventKind.LearnedAlive] = "Alguém soube que um desaparecido está vivo",
+            [WorldEventKind.DisappearedFound] = "Alguém reencontrou uma pessoa desaparecida",
+            [WorldEventKind.SearchGaveUp] = "A procura por uma pessoa desaparecida chegou ao fim",
+            [WorldEventKind.PresumedDead] = "Uma pessoa desaparecida foi dada como morta",
+            [WorldEventKind.Returned] = "Uma pessoa desaparecida voltou para casa",
+            [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",
@@ -30,7 +32,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Dehydration] = "A sede causou uma morte",
             [WorldEventKind.Exhaustion] = "A exaustão causou uma morte",
             [WorldEventKind.Trade] = "Dois habitantes passaram a fazer negócio",
-            [WorldEventKind.EstateSettled] = "Os bens de um morto foram repartidos entre herdeiros",
+            [WorldEventKind.EstateSettled] = "Os bens de quem morreu foram repartidos entre herdeiros",
             [WorldEventKind.Disease] = "Uma doença causou uma morte",
             [WorldEventKind.OutbreakStarted] = "Um surto de doença começou na cidade",
             [WorldEventKind.OutbreakEnded] = "Um surto de doença acabou na cidade",
@@ -39,14 +41,14 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.TheftDiscovered] = "Um furto foi descoberto",
             [WorldEventKind.TheftCommitted] = "Houve um furto",
             [WorldEventKind.Assault] = "Houve uma agressão",
-            [WorldEventKind.Homicide] = "Alguém foi morto numa agressão",
+            [WorldEventKind.Homicide] = "Uma agressão terminou em morte",
             [WorldEventKind.CrimeReported] = "Alguém denunciou um crime",
             [WorldEventKind.Verdict] = "Houve um julgamento",
-            [WorldEventKind.Executed] = "Alguém foi enforcado por sentença",
+            [WorldEventKind.Executed] = "Houve um enforcamento por sentença",
             [WorldEventKind.Banished] = "Alguém deixou a vila pela justiça",
             [WorldEventKind.InheritanceDisputed] = "Herdeiros brigaram pela herança",
             [WorldEventKind.DomesticViolence] = "Houve uma agressão dentro de casa",
-            [WorldEventKind.Kidnapped] = "Alguém foi sequestrado",
+            [WorldEventKind.Kidnapped] = "Houve um sequestro",
             [WorldEventKind.KidnappingEnded] = "Um sequestro terminou",
             [WorldEventKind.SexualAssault] = "Houve um estupro",
             [WorldEventKind.TechnologyDiscovered] = "Um povo descobriu um novo jeito de se deslocar",
@@ -54,7 +56,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.AuthoredWorkplaceFounded] = "Um novo local de trabalho foi fundado",
             [WorldEventKind.OrphanTakenIn] = "Uma criança sem família foi acolhida por um adulto",
             [WorldEventKind.UnionEnded] = "Um casal se separou",
-            [WorldEventKind.AffairStarted] = "Um casado começou um caso",
+            [WorldEventKind.AffairStarted] = "Uma pessoa casada começou um caso",
             [WorldEventKind.AffairDiscovered] = "Uma traição foi descoberta",
             [WorldEventKind.VocationChosen] = "Um jovem escolheu o seu ofício",
             [WorldEventKind.DesignPrototyped] = "Alguém fez funcionar uma coisa nova",
@@ -82,8 +84,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Marriage] = "Um casamento foi celebrado",
             [WorldEventKind.AidGiven] = "Alguém ajudou uma família em necessidade",
             [WorldEventKind.SupportPaid] = "Um pai ou mãe separado mandou sustento para a casa do filho",
-            [WorldEventKind.LeavingsLeft] = "O que um morto levava ficou onde ele caiu",
-            [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que um morto deixou no caminho",
+            [WorldEventKind.LeavingsLeft] = "O que alguém levava ao morrer ficou onde caiu",
+            [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
             [WorldEventKind.StreetWorkStarted] = "Começou uma obra de calçamento na rua",
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
             [WorldEventKind.SiteWorkJoined] = "Alguém foi trabalhar de diarista numa obra",
