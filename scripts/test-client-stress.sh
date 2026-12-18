@@ -61,5 +61,11 @@ ok "ruído de 5 pares é diluído na confirmação" "$(verdict '115.2 150.0 144.
 ok "queda real de 10% sobrevive à confirmação" "$(verdict '130 140 120 135 125 128 140 119 135 131' '117 126 108 121 112 115 126 107 121 118' 5)" "regressao"
 ok "mediana ignora rodada falha" "$(median_of '60 - 58 59')" "59.0"
 ok "mediana sem rodada válida" "$(median_of '- -')" "-"
+# #564: a praça (Cidade de 400, câmera de gente perto da multidão) tem piso próprio (média 60, p1 45), confere o escopo e o p1 reprova.
+ok "piso da praça" "$(floor_spec praca)" "60:45:-"
+ok "praça a 30 FPS fura o piso" "$(floor_verdict 30.0 22.0 "$(floor_spec praca)")" "abaixo (média 30.0 < 60, p1 22.0 < 45)"
+ok "praça que ficou no mapa do mundo falha" "$(parse_measure praca "${PERF/scope=City/scope=World}")" "- - - - -"
+ok "praça na cidade mede" "$(parse_measure praca "$PERF")" "178.2 103.1 140.6 31.0 882"
+ok "p1 da praça reprova" "$(p1_gated praca && echo sim || echo nao)" "sim"
 if [ "$fails" = 0 ]; then echo "test-client-stress: OK"; else echo "test-client-stress: $fails falha(s)" >&2; fi
 exit "$fails"

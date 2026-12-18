@@ -14,6 +14,7 @@ const RouteClock := preload("res://Scenes/route_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
+const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -33,6 +34,10 @@ var selected := -1
 var detail_zoom := false ## LOD "perto": o app liga quando a câmera está bem próxima
 var _frame := 0
 var far_merge := FarMerge.new() ## #527: de longe, na multidão, cada pessoa é uma malha só
+var pose_lod := PoseLod.new() ## #564: quem posa em cada quadro, pelo tamanho na tela
+var full_posed := 0 ## testável: poses completas (perto da câmera) no último quadro
+var lod_posed := 0 ## testável: poses de quem não está perto no último quadro (no máximo PoseLod.BUDGET)
+var _lod_cursor := 0
 var _hovered := -1
 var _links: MultiMeshInstance3D
 var _link_clock := 0.0
@@ -577,7 +582,15 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	_frame += 1
 	spawn_step()
 	_reap()
-	if not bubble_zoom and not (far_zoom and nodes.size() > 150):
+	# #564 (AD-394): o LOD da pose é pelo tamanho na tela (PoseLod). Na isométrica a figura de longe segue o zoom (AD-189); na vista de
+	# gente (3ª/1ª pessoa, perspectiva) é por pessoa: o zoom da isométrica não vale ali (antes tirava braços e pernas de quem estava colado).
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var view_size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+	pose_lod.begin(camera, view_size.x / view_size.y if view_size.y > 0.0 else 0.0)
+	var person_view := pose_lod.active and not pose_lod.ortho
+	var crowded := nodes.size() > 150
+	var far_iso := far_zoom and crowded and not person_view
+	if not bubble_zoom and not far_iso:
 		var steered := Time.get_ticks_usec()
 		_separate()
 		FrameCost.add("npc_avoid", steered)
@@ -585,41 +598,58 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
 	NpcActor.world_tick = clock.tick
-	var crowded := nodes.size() > 150
-	var far_now := far_zoom and crowded
+	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius
-	var half_sq := radius_sq * 0.25
 	var detail_sq := detail_radius * detail_radius
+	var waiting: Array = [] ## quem não está perto e já deu o intervalo da pose: o orçamento escolhe quem posa neste quadro
+	full_posed = 0
 	for id in nodes:
 		var actor = nodes[id]
+		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
+		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(actor.position, actor.scale.y)
+		var far_now := far_iso
+		if person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
+			far_now = actor.far_lod if frac <= 0.0 else (crowded and not actor.driven and PoseLod.far_for(frac, actor.far_lod))
 		# AD-189: os setters só quando o estado muda (500 chamadas a menos de cada por quadro)
 		if actor.far_lod != far_now:
 			actor.set_far(far_now)
+			if not far_now:
+				far_merge.release(id, actor) # a malha juntada some no mesmo quadro em que braços e pernas voltam
+		any_far = any_far or far_now
 		if actor.bubble != bubble_zoom:
 			actor.set_bubble(bubble_zoom)
 		var distance_sq: float = actor.position.distance_squared_to(view_center)
-		var near: bool = not bubble_zoom and distance_sq <= radius_sq
+		# fora da tela (ou pequeno demais para ver o gesto) não posa; sem câmera, o raio da vista de antes
+		var near: bool = not bubble_zoom and (frac >= PoseLod.MIN_FRAC if pose_lod.active else distance_sq <= radius_sq)
 		var detail: bool = detail_zoom and distance_sq <= detail_sq
 		if actor.near_detail != detail:
 			actor.set_detail(detail)
-		# multidão: pose a cada 2 quadros perto do centro da vista e a cada 4 na borda (o tempo pulado se acumula: o passo não
-		# muda, só a frequência com que a pose é refeita); a posição continua todo quadro (AD-188, medida com o mundo rodando).
-		# AD-189: parado (sem passo nem rota em curso; rota que já chegou não conta), a pose é a respiração lenta: a cada 8 quadros
-		var stride := 1
-		if crowded and not actor.driven: # #222: o corpo do jogador se anima todo quadro (na multidão a pose era a cada 3)
-			var moving: bool = actor._t < 1.0 or (actor.walk != null and not actor.walk.done)
-			# com o mundo rodando a 40 ticks/s quase todo mundo está no passo (cada tick muda a célula): o passo perto do centro
-			# a cada 3 quadros, na borda a cada 6 (o selecionado a cada 2)
-			stride = 2 if id == selected else (3 if moving and distance_sq <= half_sq else (6 if moving else 8))
-		var due: bool = (id + _frame) % stride == 0
-		if due and near:
+		if not near or actor.far_lod: # a figura de longe não posa (AD-189): só anda
+			actor.tick(delta, false, false)
+			continue
+		# perto da câmera, o corpo do jogador (#222), o selecionado e quem tem esqueleto: pose e animação completas todo quadro
+		if actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
 			var posed := Time.get_ticks_usec()
-			actor.tick(delta, near, due)
+			actor.tick(delta, true, true)
+			actor.posed_frame = _frame
+			full_posed += 1
 			FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
-		else:
-			actor.tick(delta, near, due)
-	far_merge.step(nodes, far_now and not bubble_zoom)
+			continue
+		actor.tick(delta, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
+		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, actor.is_moving()):
+			waiting.append(actor)
+	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
+	if lod_posed > 0: # a fila gira: quem ficou de fora deste quadro entra primeiro no próximo
+		var start := _lod_cursor % waiting.size()
+		for k in lod_posed:
+			var actor = waiting[(start + k) % waiting.size()]
+			var posed := Time.get_ticks_usec()
+			actor.pose_now()
+			actor.posed_frame = _frame
+			FrameCost.add("npc_pose", posed)
+		_lod_cursor = start + lod_posed
+	far_merge.step(nodes, any_far and not bubble_zoom)
 	_link_clock += delta
 	if _link_clock >= LINK_SECONDS:
 		_link_clock = 0.0
