@@ -495,6 +495,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
             if (npc.CurrentAction == ActionType.Travel)
                 npc.SetTravelPurpose(travelPurpose);
+            if (departing && travelPurpose == ActionType.Idle && fine && OutdoorsRulesFor(world, npc) is not null) StoppedOutdoors(world, npc, now, ctx); // #594: a parada na rua acabou ali
             if (departing && IsOutingPurpose(world, travelPurpose)) PinCompanyTarget(world, npc, now); // AD-186: o destino vale a ida toda
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir
             if (departing && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null) // #488: quem esperava gente ali com ela como a única companhia fica só a partir de agora

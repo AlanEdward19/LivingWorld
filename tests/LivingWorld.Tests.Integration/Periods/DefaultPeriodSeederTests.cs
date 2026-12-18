@@ -322,6 +322,34 @@ public class DefaultPeriodSeederTests
     }
 
     [Fact]
+    public void SeedIfEmpty_gives_a_stored_rhythm_without_the_street_near_home_the_outdoors_rules_as_a_new_version()
+    {
+        // #594 (AD-403): o mundo gravado antes da rua perto de casa ganha Rhythm.Outdoors do dado; o resto do payload fica intacto
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        Assert.True(old["Rhythm"]!.AsObject().Remove("Outdoors"), "o preset de hoje traz a rua perto de casa");
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente: não cria uma terceira versão
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        Assert.True(upgraded["Rhythm"]?["Outdoors"] is JsonArray { Count: 3 });
+        upgraded["Rhythm"]!.AsObject().Remove("Outdoors");
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
+    [Fact]
     public void SeedIfEmpty_never_touches_a_period_registered_by_an_operator_with_a_preset_id()
     {
         var (repository, _) = EmptyRepository();

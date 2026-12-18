@@ -397,6 +397,7 @@ public sealed partial class BehaviorDecisionSystem
     /// começa — senão cada trajeto empurra o dia para a frente e o ciclo deixa de ser de 24 h.</summary>
     private static ActionType RoutineWithCommuteLead(WorldState world, Npc npc, ActionCatalog catalog, LifeStage stage)
     {
+        if (MinuteRoutine(world, npc, catalog)) return RoutineWithCommuteLeadMs(world, npc, catalog, stage);
         var profession = NoneIfSentinel(npc.Profession);
         var date = world.CurrentDate;
         long hour = date.TotalHours;
@@ -419,6 +420,85 @@ public sealed partial class BehaviorDecisionSystem
             return ActionType.Sleep;
 
         return routine;
+    }
+
+    /// <summary>#594 (AD-403): a rotina tem minutos (o ritmo pessoal no passo fino, sem cargo no local).</summary>
+    internal static bool MinuteRoutine(WorldState world, Npc npc, ActionCatalog catalog) =>
+        world.FineTime && catalog.Rhythm is not null && LivingWorld.Simulation.Careers.CareerWork.OnSiteOf(world, npc) is null;
+
+    /// <summary>#594 (AD-403): <see cref="RoutineWithCommuteLead"/> no passo fino, em ms: quem tem de estar no posto às 7h23 sai de casa o
+    /// tempo do caminho antes (o caminho real em ms, <see cref="Mobility.TravelMs"/>) e chega na hora, em vez de sair na hora cheia de
+    /// antes (a ida contava em horas inteiras: saía uma hora antes e esperava no posto, ou saía na virada e chegava atrasado). O mesmo
+    /// para a cama noutro lugar.</summary>
+    private static ActionType RoutineWithCommuteLeadMs(WorldState world, Npc npc, ActionCatalog catalog, LifeStage stage)
+    {
+        var profession = NoneIfSentinel(npc.Profession);
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        var routine = LivingWorld.Simulation.Careers.CareerRoutine.AtMs(world, npc, catalog, profession, stage, nowMs);
+        if (routine != ActionType.Work && WorkDestinationOf(world, npc) is { } workplace)
+        {
+            if (StartsWithinLead(world, npc, catalog, profession, stage, nowMs, workplace, ActionType.Work)) return ActionType.Work;
+            if (WaitsAtPostMs(world, npc, catalog, profession, stage, nowMs, workplace)) return ActionType.Work;
+        }
+        if (routine != ActionType.Sleep && routine != ActionType.Work && SleepDestinationOf(world, npc) is { } bed
+            && StartsWithinLead(world, npc, catalog, profession, stage, nowMs, bed, ActionType.Sleep))
+            return ActionType.Sleep;
+        return routine;
+    }
+
+    /// <summary>#594: a rotina passa a <paramref name="target"/> antes de a ida até <paramref name="destination"/> acabar, saindo agora? O
+    /// teto barato da ida (<see cref="Mobility.TravelTicksCeiling"/>, sem rota) corta quem nem chega perto; só então o caminho real.</summary>
+    private static bool StartsWithinLead(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long nowMs,
+        CellCoord destination, ActionType target)
+    {
+        if (destination == npc.CurrentLocation) return false;
+        double body = BodyMechanic.MovementCostMultiplier(world, npc);
+        long horizon = (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, body) ?? world.Calendar.HoursPerDay)
+            * LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        long startMs = NextStartMs(world, npc, catalog, profession, stage, nowMs, target, horizon);
+        return startMs != long.MaxValue && startMs - nowMs <= Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, body);
+    }
+
+    /// <summary>#594: o próximo instante em que a rotina passa a <paramref name="target"/>, até <paramref name="horizonMs"/> à frente
+    /// (algumas trocas: o acordar antes do turno); <c>long.MaxValue</c> sem nenhum.</summary>
+    internal static long NextStartMs(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long nowMs,
+        ActionType target, long horizonMs)
+    {
+        long at = nowMs;
+        for (int i = 0; i < 4; i++)
+        {
+            var (changeMs, next) = LivingWorld.Simulation.Careers.CareerRoutine.NextChangeMs(world, npc, catalog, profession, stage, at);
+            if (changeMs == long.MaxValue || changeMs - nowMs > horizonMs) return long.MaxValue;
+            if (next == target) return changeMs;
+            at = changeMs;
+        }
+        return long.MaxValue;
+    }
+
+    /// <summary>#594: <see cref="WaitsAtPost"/> em ms: no posto antes do turno, espera lá quando o turno começa dentro de uma hora ou antes
+    /// do que a volta para casa e a nova ida custariam (as horas da ida de casa, a mesma conta de antes).</summary>
+    private static bool WaitsAtPostMs(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long nowMs, CellCoord workplace)
+    {
+        if (workplace != npc.CurrentLocation || !(npc.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work)) return false;
+        const long H = LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        var (changeMs, next) = LivingWorld.Simulation.Careers.CareerRoutine.NextChangeMs(world, npc, catalog, profession, stage, nowMs);
+        if (next != ActionType.Work || changeMs == long.MaxValue) return false;
+        if (changeMs - nowMs <= H) return true;
+        var home = RestPlaceResolver.Resolve(world, npc).Location;
+        return home != workplace && changeMs - nowMs <= Mobility.TravelTicks(world, npc, home, workplace, BodyMechanic.MovementCostMultiplier(world, npc)) * H;
+    }
+
+    /// <summary>#594: o caminho (ms) até onde <paramref name="action"/> acontece (trabalho ou cama); 0 para as demais ou já lá.</summary>
+    internal static long CommuteLeadMs(WorldState world, Npc npc, ActionType action)
+    {
+        CellCoord? to = action switch
+        {
+            ActionType.Work => WorkDestinationOf(world, npc),
+            ActionType.Sleep => SleepDestinationOf(world, npc),
+            _ => null,
+        };
+        return to is { } cell && cell != npc.CurrentLocation
+            ? Mobility.TravelMs(world, npc, npc.CurrentLocation, cell, BodyMechanic.MovementCostMultiplier(world, npc)) : 0;
     }
 
     /// <summary>#302: quem saiu cedo para o turno (a ida conta em horas inteiras: o trajeto de minutos sai uma hora antes, duas na chuva) e já está no posto espera o turno lá. Sem isto a rotina da hora
