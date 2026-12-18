@@ -57,3 +57,6 @@ Vila 60/60, casa 55/50, stress 50. RTX 3050 dividida com outros agentes; queda v
 - Prova: cópia 10% mais lenta por quadro contra o ramo reprova Vila (média −23,4%, p1 −15,7%, 9/10 pares) e Cidade (−6,4%, p1 −14,8%,
   9/10); `merge:0` (otimização da #527 desligada) dá Cidade 28,3 FPS / p1 21,4 / 2.037 draws e o piso reprova (exit 1).
 Custo: só cliente e só nos `--steps` (`perf` ganhou hitch50/100 e memória; `stress` imprime linha `perf[stress]`); motor sem mudança.
+
+## #529 (AD-373): Criar e entrar no corpo
+#529 (Criar e entrar: cortina até o corpo novo estar desenhado, cidade reassinada sob ela, 3ª pessoa que gira até caber atrás do corpo; nada por quadro fora da entrada): 2026-12-17 (windows, pareado, 5 pares alternados, tolerância 3%) contra `c7a1dfbf` (origin/main): stress:500 55,7 → 58,0 FPS (4,1%, pior quadro 149.7 → 144.6 ms; sem regressao); casa aberta `fps:5` 60,0 → 60,0 FPS (0,0%, pior quadro 26.5 → 17.6 ms; sem regressao). Entrada (Vila pequena, noite): médio 17,8 ms, pior 73,8 ms; andando 17,6 ms.

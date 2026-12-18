@@ -231,6 +231,21 @@ func test_yaw_toward_the_room_turns_the_camera_to_face_the_direction() -> void:
 		check(Vector2(forward.x, forward.z).distance_to(direction) < 0.001, "o olhar aponta para %s" % [direction])
 
 
+func test_who_arrives_at_a_doorstep_turns_the_least_until_the_third_person_fits_behind_the_body() -> void:
+	# #529: à soleira, de costas para a fachada (a casca vai de z=1 a z=5 atrás do corpo): reto atrás a câmera bate nela e subiria a prumo
+	var eye := Vector3(0, 1.4, 0)
+	var length := 3.0
+	var facade := [[7, AABB(Vector3(-3, 0, 1), Vector3(6, 5, 4))]]
+	var blocked: Dictionary = App.CameraRig.plan_third(eye, 0.0, deg_to_rad(-15.0), length, facade)
+	check(float(blocked.arm) < length * App.CameraRig.COMFORT or float(blocked.lift) > 0.0, "olhando para a rua, a 3ª pessoa não cabe atrás (%s)" % [blocked])
+	var yaw := App.free_yaw(eye, 0.0, deg_to_rad(-15.0), length, facade)
+	eq(absf(snappedf(rad_to_deg(yaw), 1.0)), 45.0, "gira o mínimo: 45° já tira a câmera da fachada")
+	var plan: Dictionary = App.CameraRig.plan_third(eye, yaw, deg_to_rad(-15.0), length, facade)
+	eq(float(plan.lift), 0.0, "e a câmera fica na altura do ombro, atrás do corpo")
+	check(float(plan.arm) >= length * App.CameraRig.COMFORT, "com o braço da 3ª pessoa (%s)" % [plan])
+	eq(App.free_yaw(eye, 0.3, deg_to_rad(-15.0), length, []), 0.3, "na rua livre o olhar de quem chega não muda")
+
+
 # --- luz de objeto à noite -----------------------------------------------------------------------------------------------------------------
 
 func test_an_object_with_a_light_in_the_catalog_gives_a_lamp_that_turns_on_at_night() -> void:
