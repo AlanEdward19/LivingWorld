@@ -135,7 +135,7 @@ public static class Fainting
         if (task.Action == RetchAction) return new BodyView("retching", BodySymptoms.RulesOf(world)?.Vomit?.Texts?.GetValueOrDefault("label") ?? "Vomitando", "retch", null);
         var faint = BodySymptoms.RulesOf(world)?.Faint;
         string state = task.Action == FaintAction ? "fainted" : "aiding";
-        string label = faint?.Labels?.GetValueOrDefault(state) ?? (task.Action == FaintAction ? "Desmaiado" : "Acudindo");
+        string label = faint?.Labels?.GetValueOrDefault(state) ?? (task.Action == FaintAction ? "Sem sentidos" : "Acudindo"); // #593: sem gênero (o rótulo vale para quem cai)
         if (task.Action == AidAction && world.FindNpc(new NpcId(task.Partner)) is { } partner) label = label.Replace("{who}", partner.GivenName);
         return new BodyView(state, label, faint?.Poses?.GetValueOrDefault(state) ?? state, task.Action == AidAction ? task.Partner : null);
     }

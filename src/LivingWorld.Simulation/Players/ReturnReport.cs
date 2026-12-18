@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -26,7 +27,7 @@ public sealed record ReturnReport(
             if (other.Psyche?.Memories is not { } memories) continue;
             foreach (var m in memories)
             {
-                if (m.Other != id || Mourning(m.Kind) is not { } tie) continue;
+                if (m.Other != id || Mourning(m.Kind, other.Sex) is not { } tie) continue;
                 mourned.Add(new ReturnPerson(other.Id.Value, other.Name, tie));
                 if (m.Kind == LifeEventKind.SpouseDied && other.Spouse is { } now && now != npc.Id && world.FindNpc(now) is { } partner)
                     remarried.Add(new ReturnPerson(other.Id.Value, other.Name, partner.Name));
@@ -49,23 +50,24 @@ public sealed record ReturnReport(
             declared, declaredBy, npc.Employer is not null, mourned, remarried, know, still);
     }
 
-    /// <summary>O laço de quem chorou, pela forma do luto (o pai chora o filho: "pai/mãe").</summary>
-    private static string? Mourning(LifeEventKind kind) => kind switch
+    /// <summary>O laço de quem chorou, pela forma do luto (o pai chora o filho: "pai"/"mãe"). #593: no sexo de quem chorou (<paramref name="sex"/>), pelas duas formas escritas.</summary>
+    private static string? Mourning(LifeEventKind kind, Sex sex) => kind switch
     {
         LifeEventKind.SpouseDied => "cônjuge",
-        LifeEventKind.ChildDied => "pai ou mãe",
-        LifeEventKind.ParentDied => "filho ou filha",
-        LifeEventKind.SiblingDied => "irmão ou irmã",
-        LifeEventKind.FriendDied => "amigo",
+        LifeEventKind.ChildDied => Gendered.Pick("pai", "mãe", sex),
+        LifeEventKind.ParentDied => Gendered.Pick("filho", "filha", sex),
+        LifeEventKind.SiblingDied => Gendered.Pick("irmão", "irmã", sex),
+        LifeEventKind.FriendDied => Gendered.Pick("amigo", "amiga", sex),
         _ => null,
     };
 
+    /// <summary>O laço de <paramref name="other"/> com quem voltou; #593: no sexo dele ou dela.</summary>
     private static string TieOf(WorldState world, Npc npc, Npc other)
     {
         if (npc.Spouse == other.Id || other.Spouse == npc.Id) return "cônjuge";
-        if (npc.MotherId == other.Id || npc.FatherId == other.Id) return "pai ou mãe";
-        if (other.MotherId == npc.Id || other.FatherId == npc.Id) return "filho ou filha";
+        if (npc.MotherId == other.Id || npc.FatherId == other.Id) return Gendered.Pick("pai", "mãe", other.Sex);
+        if (other.MotherId == npc.Id || other.FatherId == npc.Id) return Gendered.Pick("filho", "filha", other.Sex);
         if (npc.Household is { } home && other.Household == home) return "da casa";
-        return "amigo";
+        return Gendered.Pick("amigo", "amiga", other.Sex);
     }
 }

@@ -149,7 +149,7 @@ func test_a_refused_action_warns_and_losing_control_ends_the_hud() -> void:
 	hud.free()
 
 
-func test_logout_posts_and_shows_that_the_character_disappeared_at_the_tick() -> void:
+func test_logout_posts_and_shows_that_the_character_disappeared_without_an_internal_tick() -> void:
 	var transport := _transport()
 	var hud := _hud(transport)
 	var released: Array = []
@@ -160,7 +160,7 @@ func test_logout_posts_and_shows_that_the_character_disappeared_at_the_tick() ->
 
 	eq(transport.count_calls("POST /players/p-1/logout"), 1)
 	eq(hud.is_active, false)
-	check("desapareceu do mundo no tick 321" in hud.status_text and "Não ficou congelado" in hud.status_text, hud.status_text)
+	check("Ana desapareceu do mundo." in hud.status_text and "Não ficou congelad" in hud.status_text and not "tick" in hud.status_text, hud.status_text) # #602: sem o número interno
 	eq(released, [true])
 	await hud.logout()
 	eq(transport.count_calls("POST /players/p-1/logout"), 1, "inativo não repete")

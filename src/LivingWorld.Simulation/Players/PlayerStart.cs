@@ -7,7 +7,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>Quem mora com o corpo e o laço dele: <c>spouse</c>, <c>child</c> (dependente), <c>parent</c> ou <c>housemate</c>.</summary>
-public sealed record StartMember(long Id, string Name, string Relation);
+public sealed record StartMember(long Id, string Name, string Relation, Sex Sex); // #593, só acréscimo: o sexo, para o laço concordar ("filha", "mãe")
 
 /// <summary>A casa do corpo (#238): onde fica, quem mora nela e o que a despensa tem (recurso e quantidade). #260: <c>Inside</c> diz que o corpo já está dentro dela (o guia não manda entrar).</summary>
 public sealed record StartHome(int X, int Y, int Distance, bool Alone, IReadOnlyList<StartMember> Members, IReadOnlyList<InteractionResource> Pantry,
@@ -51,7 +51,7 @@ public static class PlayerStartQuery
         if (household is { IsHomeless: false })
         {
             var members = household.Members.Where(m => m != npc.Id).OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(m => m.IsAlive)
-                .Select(m => new StartMember(m.Id.Value, m.Name, RelationOf(world, npc, m))).ToList();
+                .Select(m => new StartMember(m.Id.Value, m.Name, RelationOf(world, npc, m), m.Sex)).ToList();
             var pantry = household.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id)
                 .Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             home = new StartHome(household.Location.X, household.Location.Y, Dist(household.Location), members.Count == 0, members, pantry,

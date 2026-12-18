@@ -32,3 +32,7 @@ até o servidor responder). O botão do sandbox retoma o mundo do jogador daquel
 ("Sandbox: casal 2"). Meus mundos esconde o mundo `automatic` até o jogador entrar nele. A planta desenha os locais de trabalho
 onde a criação os põe (`workplaces` de `/worlds/preview`: lote e células de cada prédio) e a água do mapa; lugares do menor ao
 maior; Personalizar rola por dentro e cabe em 1280, 1600 e 1920. Passos de teste: `quick` (o botão) e `sandbox` (sempre novo).
+
+**#537 (AD-401)**: Criar mundo (assistente) pede 1× ao servidor logo depois de criar (só com o token da sessão; sem isso o mundo
+corria no ritmo ocioso durante a entrada e abria de madrugada) e a primeira tela já é a vila por dentro, enquadrada inteira, sob a
+cortina "Chegando a <vila>…" (`App.enter_fresh_city`, como o duplo clique). Início rápido, Continuar e Meus mundos seguem iguais.

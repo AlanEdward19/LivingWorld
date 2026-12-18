@@ -5,6 +5,7 @@ extends PanelContainer
 
 signal closed()
 
+const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o laço no sexo de quem mora com você
 const WIDTH := 380.0 ## #541: estreito, para ficar no canto
 const MARGIN := 16.0
 const TOP := 64.0 ## abaixo dos botões de velocidade (canto superior direito)
@@ -178,21 +179,22 @@ static func _who(start: Dictionary, home: Variant, name: String, fine: Vector2, 
 			return "%s Você mora só: ninguém vai cuidar de você, então comer, beber e dormir ficam por sua conta. %s" % [who, place]
 		var names: Array[String] = []
 		for member in members.slice(0, 4):
-			names.append("%s (%s)" % [member.get("name", ""), _relation(String(member.get("relation", "")))])
+			names.append("%s (%s)" % [member.get("name", ""), _relation(String(member.get("relation", "")), member.get("sex"))])
 		return "%s Você mora com %s. %s" % [who, ", ".join(names), place]
 	if bool(start.get("homeless", false)):
 		return "%s Você está sem teto: não há casa nem despensa para você. Arrume trabalho e dinheiro, e durma onde der." % who
 	return who
 
 
-static func _relation(kind: String) -> String:
+## #593: o laço no sexo de quem mora com você (o motor manda `sex`); sem ele (servidor antigo), as duas formas.
+static func _relation(kind: String, sex: Variant = null) -> String:
 	match kind:
 		"spouse":
 			return "cônjuge"
 		"child":
-			return "filho"
+			return "filho ou filha" if sex == null else GenderText.pick(sex, "filho", "filha")
 		"parent":
-			return "pai ou mãe"
+			return "pai ou mãe" if sex == null else GenderText.pick(sex, "pai", "mãe")
 	return "mora com você"
 
 

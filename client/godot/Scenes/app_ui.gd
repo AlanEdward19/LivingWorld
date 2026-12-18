@@ -377,6 +377,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.settled.connect(app._on_player_fine)
 	app.player_hud.menu_toggled.connect(app._on_player_menu)
 	app.player_hud.resource_name_of = func(id: int) -> String: return String(app.registry.resources.get(id, "recurso %d" % id))
+	app.player_hud.place_name_of = func(id: int) -> String: return preload("res://Scenes/render/building_labels.gd").place_name(id, app.store, app.registry) # #602
+	app.player_hud.sex_of = func(id: int) -> Variant: return app.store.npcs[id].obs.get("sex") if app.store != null and app.store.npcs.has(id) and app.store.npcs[id].get("obs") is Dictionary else null # #593
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
 	await _breathe(app)
 	started = Time.get_ticks_usec()

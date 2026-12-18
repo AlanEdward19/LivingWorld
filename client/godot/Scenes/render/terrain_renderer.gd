@@ -27,6 +27,16 @@ var tint: Array = [Vector3.ONE, Vector3.ZERO] ## testável: a estação de agora
 var _season_key := "-"
 
 
+var water_far := false ## #537: no mapa-múndi as fontes pequenas somem (vale também para o terreno que ainda está montando)
+
+
+## #537: o mapa-múndi esconde as fontes (detalhe sem leitura de longe); a cidade e a vista de gente as mostram.
+func set_far(on: bool) -> void:
+	water_far = on
+	if water != null:
+		water.set_far(on)
+
+
 var _drawn_signature := "" ## #249: o que o chão desenhado representa (terreno, rios, tamanho, cidades); igual = nada a refazer
 
 
@@ -102,7 +112,8 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 	return func() -> Dictionary:
 		var root := Node3D.new()
 		root.name = "Terrain"
-		var data := Surface.build(cells, rivers, TERRAIN_COLORS)
+		var parts := Water.split(rivers) # #537: só lago e rio cavam leito e molham a margem; a fonte fica rente ao chão, sem mancha
+		var data := Surface.build(cells, parts.bodies, TERRAIN_COLORS)
 		var made_material := Surface.material()
 		var ground := MeshInstance3D.new()
 		ground.name = "Ground"
@@ -112,7 +123,7 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		var made_water = Water.new()
 		made_water.name = "WaterRenderer"
 		root.add_child(made_water)
-		made_water.rebuild(rivers)
+		made_water.rebuild(rivers, parts)
 		var made_scenery = Scenery.new()
 		made_scenery.name = "Scenery"
 		root.add_child(made_scenery)
@@ -144,6 +155,7 @@ func _attach(made: Dictionary) -> void:
 	ground_mesh = made.ground
 	ground_material = made.material
 	water = made.water
+	water.set_far(water_far)
 	scenery = made.scenery
 	_surface = made.data
 	_fill_relief()

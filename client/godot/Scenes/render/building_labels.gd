@@ -123,6 +123,18 @@ func rebuild(store, registry, building_nodes: Dictionary) -> void:
 		labels[id] = label
 
 
+## #602: o nome do lugar para o texto ao jogador ("Indo: Lavoura"), o mesmo do clique no prédio: o vínculo que o servidor nomeou,
+## senão o rótulo do prédio. Nunca um id. O "ir até" sem rótulo e o modo de passos usam este.
+static func place_name(id: int, store, registry) -> String:
+	if registry != null:
+		var known := String(registry.entity_names.get("building:%d" % id, ""))
+		if known != "":
+			return known
+	if store == null:
+		return "o prédio"
+	return text_for(store.buildings.get(id, {"id": id}), store.building_states.get(id, {}), registry)
+
+
 ## Nome que o servidor deu (ficha já lida) > tipo de local > tipo de prédio > função.
 static func text_for(building: Dictionary, state: Dictionary, registry) -> String:
 	var id := int(building.id)
@@ -145,7 +157,7 @@ static func text_for(building: Dictionary, state: Dictionary, registry) -> Strin
 	if not functions.is_empty():
 		var first := String(functions[0])
 		return String(Describe.FUNCTION_NAMES.get(first, first)).capitalize()
-	return "Casa" if int(building.get("type", -1)) == -1 else "Prédio %d" % id
+	return "Casa" if int(building.get("type", -1)) == -1 else "Prédio" # #602: nunca o id interno
 
 
 ## Mostra os rótulos só de perto (e só na cidade).

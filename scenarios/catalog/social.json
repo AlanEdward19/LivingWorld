@@ -49,14 +49,14 @@
      "base": 78,
      "terms": [
       {"of": "target.mood", "weight": 0.5, "from": 50, "reason": "{target} não está de humor para visitas"},
-      {"of": "target.need.sleep", "weight": 0.35, "from": 45, "reason": "{target} está cansado demais para visitas"},
+      {"of": "target.need.sleep", "weight": 0.35, "from": 45, "reason": "{target} está sem forças para visitas"},
       {"of": "target.need.social", "weight": -0.2, "from": 50},
       {"of": "actor.need.hygiene", "weight": 0.3, "from": 40, "reason": "{actor} chegou precisando de um banho"},
       {"of": "relation.affection", "weight": 0.2, "from": 0},
       {"of": "relation.trust", "weight": 0.1, "from": 0},
       {"of": "target.trait.agreeableness", "weight": 0.15, "from": 50},
       {"of": "actor.trait.agreeableness", "weight": 0.1, "from": 50},
-      {"of": "target.moment.quarrel", "weight": -60, "from": 0, "reason": "{target} ainda está magoado com a briga"}
+      {"of": "target.moment.quarrel", "weight": -60, "from": 0, "reason": "{target} ainda guarda mágoa da briga"}
      ],
      "refuseReason": "{target} não está recebendo visitas agora"
     },
@@ -86,7 +86,7 @@
      "ring": "Tocar a campainha",
      "received": "{actor} entrou",
      "sentAway": "{actor} foi embora sem entrar",
-     "dismissed": "{actor} foi mandado embora",
+     "dismissed": "Pediram que {actor} fosse embora",
      "entered": "{actor} entrou",
      "enteredFirst": "{actor} entrou: vocês se conheceram agora",
      "left": "{actor} foi embora",
@@ -129,7 +129,7 @@
       "of": "target.moment.quarrel",
       "weight": -60,
       "from": 0,
-      "reason": "{target} ainda está magoado com a briga"
+      "reason": "{target} ainda guarda mágoa da briga"
      }
     ],
     "refuseReason": "{target} prefere terminar o que está fazendo"
@@ -285,7 +285,7 @@
        "of": "target.moment.quarrel",
        "weight": -50,
        "from": 0,
-       "reason": "{target} ainda está magoado com a briga"
+       "reason": "{target} ainda guarda mágoa da briga"
       }
      ],
      "refuseReason": "{target} não está com vontade de conversar"
@@ -358,7 +358,7 @@
        "of": "target.moment.quarrel",
        "weight": -60,
        "from": 0,
-       "reason": "{target} ainda está magoado com a briga"
+       "reason": "{target} ainda guarda mágoa da briga"
       }
      ]
     },
@@ -443,7 +443,7 @@
        "of": "target.moment.quarrel",
        "weight": -80,
        "from": 0,
-       "reason": "{target} ainda está magoado com a briga"
+       "reason": "{target} ainda guarda mágoa da briga"
       }
      ],
      "refuseReason": "{target} não quis o abraço agora"
@@ -527,13 +527,13 @@
        "of": "target.need.bladder",
        "weight": 0.15,
        "from": 50,
-       "reason": "{target} está apertado para ir ao banheiro"
+       "reason": "{target} precisa ir ao banheiro com urgência"
       },
       {
        "of": "target.need.sleep",
        "weight": 0.15,
        "from": 50,
-       "reason": "{target} está cansado demais"
+       "reason": "{target} está sem forças"
       },
       {
        "of": "recent.mean",
@@ -551,7 +551,7 @@
        "of": "target.moment.quarrel",
        "weight": -90,
        "from": 0,
-       "reason": "{target} ainda está magoado com a briga"
+       "reason": "{target} ainda guarda mágoa da briga"
       }
      ],
      "refuseReason": "{target} não está no clima"
@@ -631,7 +631,7 @@
        "of": "target.moment.quarrel",
        "weight": -50,
        "from": 0,
-       "reason": "{target} ainda está magoado com a briga"
+       "reason": "{target} ainda guarda mágoa da briga"
       }
      ]
     },
@@ -774,7 +774,7 @@
        "of": "target.trait.agreeableness",
        "weight": 0.4,
        "from": 50,
-       "reason": "{target} não está disposto a perdoar"
+       "reason": "{target} não quer perdoar"
       },
       {
        "of": "relation.affection",
@@ -788,7 +788,7 @@
        "reason": "{target} lembra que você já pediu desculpa agora há pouco"
       }
      ],
-     "refuseReason": "{target} não vê motivo para desculpas ou ainda está magoado"
+     "refuseReason": "{target} não vê motivo para desculpas ou ainda guarda mágoa"
     },
     "effects": {
      "actor": {
@@ -979,7 +979,7 @@
        "of": "target.moment.quarrel",
        "weight": -60,
        "from": 0,
-       "reason": "{target} ainda está magoado com a briga"
+       "reason": "{target} ainda guarda mágoa da briga"
       },
       {
        "of": "target.slack",

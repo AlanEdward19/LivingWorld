@@ -14,12 +14,12 @@ signal warning(text: String)
 
 const STEPS := ["Origem", "Identidade", "Aparência", "Atributos", "Revisar"]
 const SEXES := [["", "Sortear"], ["Female", "Mulher"], ["Male", "Homem"]]
-const ROLES := [["newcomer", "Recém-chegado de fora"], ["child", "Filho(a) de alguém da cidade"], ["grandchild", "Neto(a) de alguém da cidade"],
+const ROLES := [["newcomer", "Recém-chegado(a) de fora"], ["child", "Filho(a) de alguém da cidade"], ["grandchild", "Neto(a) de alguém da cidade"],
 	["sibling", "Irmão(ã) de alguém da cidade"], ["nephew", "Sobrinho(a) de alguém da cidade"], ["uncle", "Tio(a) de alguém da cidade"],
 	["cousin", "Primo(a) de alguém da cidade"], ["spouse", "Cônjuge de alguém da cidade"], ["sibling-in-law", "Cunhado(a) de alguém da cidade"],
 	["parent-in-law", "Sogro(a) de alguém da cidade"], ["child-in-law", "Genro ou nora de alguém da cidade"],
 	["step-child", "Enteado(a) de alguém da cidade"], ["step-parent", "Padrasto ou madrasta de alguém da cidade"],
-	["relative", "Parente agregado a uma casa"]]
+	["relative", "Parente agregado(a) a uma casa"]]
 const BLOOD := ["child", "grandchild", "sibling", "nephew", "uncle", "cousin"] ## laços de sangue: a idade vem dos pais
 ## #220: laços por casamento e de criação; a faixa de idade também vem do motor (do casamento, dos pais do cônjuge, de quem cuida)
 const IN_LAW := ["sibling-in-law", "parent-in-law", "child-in-law", "step-child", "step-parent"]
@@ -261,15 +261,15 @@ func _select(parent: Control, label: String, items: Array) -> OptionButton:
 
 
 func _build_origin(box: VBoxContainer) -> void:
-	_heading(box, "De onde você vem?", "Escolha a cidade e como chega a ela: sozinho, de fora, ou como parte de uma família que já vive lá.")
+	_heading(box, "De onde você vem?", "Escolha a cidade e como chega a ela: de fora, sem família, ou como parte de uma família que já vive lá.")
 	city_slot = VBoxContainer.new()
 	box.add_child(city_slot)
 	_section(box, "Como você chega?")
 	var how := HBoxContainer.new()
 	how.add_theme_constant_override("separation", 10)
 	box.add_child(how)
-	for pair in [["Recém-chegado", "Chega de fora, sem casa e sem família na cidade, como um migrante."],
-			["Parte de uma família", "Entra numa casa que já existe: como filho, irmão, cônjuge ou agregado."]]:
+	for pair in [["Recém-chegado(a)", "Chega de fora, sem casa e sem família na cidade, como quem migra."],
+			["Parte de uma família", "Entra numa casa que já existe: como filho(a), irmão(ã), cônjuge ou agregado(a)."]]:
 		var card := Button.new()
 		card.toggle_mode = true
 		card.text = "%s\n%s" % [pair[0], pair[1]]
@@ -771,7 +771,7 @@ func _update_hint() -> void:
 	elif kind == "spouse":
 		_hint.text = "O parente precisa estar livre e aceitar: o motor recusa se não aceitar."
 	else:
-		_hint.text = "Você entra na casa dele como agregado, sem laço de sangue."
+		_hint.text = "Você entra na casa desse parente como agregado(a), sem laço de sangue."
 	if kind not in BLOOD and kind not in IN_LAW:
 		var age_range: Range = fields.age.input
 		age_range.min_value = int(options.get("ageMin", 18))
@@ -1136,8 +1136,8 @@ static func _role_text(c: Dictionary) -> String:
 		"step-parent":
 			return "Padrasto ou madrasta de %s" % who
 		"relative":
-			return "Agregado à casa de %s" % who
-	return "Recém-chegado a %s" % String(c.cityName)
+			return "%s à casa de %s" % [preload("res://Scenes/gender_text.gd").pick(c.get("sex"), "Agregado", "Agregada"), who] # #593: no sexo escolhido
+	return "%s a %s" % [preload("res://Scenes/gender_text.gd").pick(c.get("sex"), "Recém-chegado", "Recém-chegada"), String(c.cityName)]
 
 
 func reroll() -> void:
@@ -1184,10 +1184,7 @@ func _reason(response: Dictionary) -> String:
 
 
 static func _strip(error: String) -> String:
-	for prefix in ["conflict: recusa: ", "conflict: ", "not_found: "]:
-		if error.begins_with(prefix):
-			return error.substr(prefix.length())
-	return error
+	return preload("res://Scenes/body_busy.gd").strip_command(error) # #599: todo prefixo de comando, não só os de uma lista
 
 
 ## O aviso: na página da etapa que o causou (em vermelho) e no rodapé, que diz onde corrigir se não for a etapa de agora.

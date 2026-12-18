@@ -19,6 +19,7 @@ const ACTIONS := {
 
 const BODY_LABELED := ["faint", "aid", "retch"] ## #320/#322: tarefas do corpo (caído, acudindo, vomitando na rua) cujo nome é o rótulo do motor (`busy.label`), não "Ocupado"
 
+var sex: Variant = null ## #593: o sexo do corpo (a ficha do motor; o HUD põe): "Ocupada" para a mulher
 var action := ""
 var use := "" ## #255: o uso do catálogo em curso (`busy.use`), o nome que o jogador lê (`label`), a fase (`walk`: o motor leva o corpo até a peça; `do`: a ação corre) e a pose declarada
 var label := ""
@@ -155,7 +156,7 @@ func fraction(now_msec: float) -> float:
 
 
 static func doing(kind: String) -> String:
-	return String(ACTIONS.get(kind, {}).get("doing", "Ocupado"))
+	return String(ACTIONS.get(kind, {}).get("doing", "Em atividade")) # #593: sem gênero (não sabe de quem é)
 
 
 static func gesture_for(kind: String) -> String:
@@ -201,7 +202,8 @@ static func left_text(world_ms: float) -> String:
 
 ## O que se diz quando o jogador tenta andar ocupado: nunca o erro cru do servidor.
 func blocked_note() -> String:
-	return "Ocupado: %s (%s para parar)" % [name_now().to_lower(), preload("res://Scenes/play_prefs.gd").label("jump")] # #574: a tecla das Opções
+	var word := preload("res://Scenes/gender_text.gd").pick(sex, "Ocupado", "Ocupada") # #593: no gênero do corpo
+	return "%s: %s (%s para parar)" % [word, name_now().to_lower(), preload("res://Scenes/play_prefs.gd").label("jump")] # #574: a tecla das Opções
 
 
 ## #255: a frase de quando o jogador para o uso (o nome vem do catálogo do motor).
@@ -209,17 +211,11 @@ func stopped_text() -> String:
 	return "Parou: %s." % label if action in ["use", "social"] and label != "" else stopped(action)
 
 
-## O erro do servidor em frase humana: sem prefixo técnico (`walk:`, `conflict:`, `move:`...), sem número de ms, com inicial maiúscula
-## e ponto final. O jogador nunca vê o texto cru.
+## O erro do servidor em frase humana: sem prefixo técnico (`walk:`, `conflict:`, `go:`, `use:`...), sem número de ms, com inicial maiúscula
+## e ponto final. O jogador nunca vê o texto cru. #599: todo prefixo de comando sai (palavra minúscula sem acento seguida de ":" no começo,
+## como o motor escreve `"{Conflict} go: ..."`), não só os de uma lista: o "Go: o corpo está ocupado" de antes vinha de um que faltava.
 static func human_error(raw: String) -> String:
-	var text := raw.strip_edges()
-	var cut := true
-	while cut:
-		cut = false
-		for prefix in ["conflict:", "recusa:", "walk:", "move:", "jump:", "gather:", "interact:", "interrupt:", "not_found:", "bad_request:", "error:"]:
-			if text.begins_with(prefix):
-				text = text.substr(prefix.length()).strip_edges()
-				cut = true
+	var text := strip_command(raw)
 	var open := text.find(" (faltam")
 	if open >= 0:
 		var close := text.find(")", open)
@@ -229,3 +225,19 @@ static func human_error(raw: String) -> String:
 		return "O motor recusou."
 	text = text.substr(0, 1).to_upper() + text.substr(1)
 	return text if text.ends_with(".") or text.ends_with("!") else text + "."
+
+
+static var _command_prefix: RegEx = null
+
+
+## #599: o texto do motor sem os prefixos de comando em cadeia ("conflict: recusa: ...", "conflict: go: ...", "bad request: ..."),
+## sem mais nada mudado. Quem mostra a recusa do motor passa por aqui (ou por `human_error`).
+static func strip_command(raw: String) -> String:
+	if _command_prefix == null:
+		_command_prefix = RegEx.create_from_string("^(?:bad request|[a-z_]+):")
+	var text := raw.strip_edges()
+	var found := _command_prefix.search(text)
+	while found != null:
+		text = text.substr(found.get_end()).strip_edges()
+		found = _command_prefix.search(text)
+	return text

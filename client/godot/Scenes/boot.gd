@@ -74,6 +74,7 @@ func _show_menu() -> void:
 func _play() -> void:
 	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
 	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
+	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
 	if menu != null:
 		menu.queue_free()
 		menu = null
@@ -81,6 +82,7 @@ func _play() -> void:
 	app.settings = settings
 	app.quick_start = quick
 	app.resume_body = continued
+	app.fresh_world = fresh
 	app.menu_requested.connect(_show_menu)
 	app.quit_requested.connect(quit_gracefully)
 	if prefs_applied: # #574: o sol do mundo nasce durante a montagem da cena; recebe o nível de sombras escolhido ao entrar

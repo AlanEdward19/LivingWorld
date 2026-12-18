@@ -42,13 +42,14 @@ public static class PlayerGo
         return world.Map.TryGetCell(cell, out _) ? Result<Target>.Ok(new Target(cell, null)) : Result<Target>.Fail("go: fora do mapa");
     }
 
-    /// <summary>Põe o corpo a caminho. Recusa (409) com o corpo ocupado, em outro andar ou sem passo fino; o mundo não muda.</summary>
+    /// <summary>Põe o corpo a caminho. Recusa (409) com o corpo ocupado, em outro andar ou sem passo fino; o mundo não muda. #599: o passo curto em curso (sair pela porta,
+    /// o passo de um segundo, a regra do andar: até <see cref="PlayerInteractions.LongTaskMs"/>) não recusa: o "ir até" começa quando ele acaba, como o andar (WASD) já fazia.</summary>
     public static Result<Unit> Begin(WorldState world, TickContext ctx, Npc npc, Target target, string? label)
     {
         long now = world.CurrentDate.TotalMilliseconds;
         if (!world.FineTime) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: só no passo fino");
         bool yielding = npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }; // #279: o passatempo por vontade cede, mas só a um comando que vale
-        if (!yielding && (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
+        if (!yielding && (PlayerTasks.Of(world, npc) is not null || npc.StepReadyAtMs - now > PlayerInteractions.LongTaskMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) > 0) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: use a escada primeiro");
         if (yielding) LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
@@ -56,18 +57,19 @@ public static class PlayerGo
         long cells = Math.Max(Math.Abs(from.X - target.Cell.X), Math.Abs(from.Y - target.Cell.Y));
         double mps = Math.Max(0.3, world.Players.WalkMps);
         long estimate = Math.Max(4000, (long)(cells * 1.4 * world.Players.CellM / mps * 1000) * 2 + 3000);
+        long start = Math.Max(now, npc.StepReadyAtMs); // #599: o passo em curso acaba primeiro (o corpo já está na célula dele); a andada conta dali
         PlayerCommands.TakeTheWheel(world, npc);
-        var task = new BodyTask(Action, now, now + estimate)
+        var task = new BodyTask(Action, now, start + estimate)
         {
             CellX = target.Cell.X,
             CellY = target.Cell.Y,
             Use = Clean(label),
-            LastMs = now,
+            LastMs = start,
             Units = target.Person is { } p ? p + 1 : 0,
             ThenEnter = target.EnterBuilding,
         };
         npc.SetBodyTask(task);
-        ctx.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, Payload(npc, now));
+        ctx.ScheduleEventAtMs(Math.Max(now + 1, start), BodyTaskSystem.SystemName, Payload(npc, now));
         return Result<Unit>.Ok(Unit.Value);
     }
 
