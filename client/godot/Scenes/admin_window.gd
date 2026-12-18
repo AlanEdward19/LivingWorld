@@ -283,12 +283,13 @@ func create_households(families: Array) -> void:
 	for family in families:
 		var response: Dictionary = await api.admin_create_household(actor, WorldEditor.household_body(family))
 		if not response.ok:
-			_say_create(_failure(response) + (" (%d família(s) já tinham chegado)" % arrived if arrived > 0 else ""))
+			_say_create(_failure(response) + (" (%s já tinham chegado)" % preload("res://Scenes/num_text.gd").count(arrived, "família", "famílias") if arrived > 0 else ""))
 			warning.emit(create_state)
 			return
 		arrived += 1
 		people += response.body.npcIds.size()
-	_say_create("%d família(s) chegaram (%d pessoa(s))." % [arrived, people] if arrived > 0 else "Nenhuma família para criar.")
+	var num := preload("res://Scenes/num_text.gd") # #534: plural pela contagem
+	_say_create("%s %s (%s)." % [num.count(arrived, "família", "famílias"), "chegou" if arrived == 1 else "chegaram", num.count(people, "pessoa", "pessoas")] if arrived > 0 else "Nenhuma família para criar.")
 
 
 func create_workplace() -> void:

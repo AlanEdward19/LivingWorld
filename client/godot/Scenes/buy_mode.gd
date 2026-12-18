@@ -9,6 +9,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const FurnitureThumb := preload("res://Scenes/furniture_thumb.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal opened()
 signal closed()
@@ -470,7 +471,7 @@ static func _text(value: Variant) -> String:
 
 
 static func _num(value: float) -> String:
-	return str(int(value)) if is_equal_approx(value, roundf(value)) else "%.1f" % value
+	return NumText.decimal(value)
 
 
 ## #268: a cor da linha do cômodo: feio (vermelho) só abaixo do esperado para o tipo dele; bonito (verde) bem acima.
@@ -480,7 +481,7 @@ static func room_color(beauty: float, expected: float) -> Color:
 
 
 static func beauty_text(beauty: float) -> String:
-	return "Beleza %s%s" % ["+" if beauty > 0 else "", _num(beauty)]
+	return "Beleza %s" % NumText.signed(beauty)
 
 
 ## "Em estoque: 2" / "Esgotado: sob encomenda por 22, pronto em 8 h" / "Esgotado".
@@ -879,7 +880,7 @@ func _rebuild_rooms() -> void:
 		var beauty := float(room.beauty)
 		var expected := float(room.get("expected", 0.0)) if room.get("expected") != null else 0.0 # #268: o que se espera do tipo de cômodo (dado do motor): feio é abaixo disso
 		var color := room_color(beauty, expected)
-		var line := _label("%s · %s%s" % [_text(room.get("kind")).capitalize(), beauty_text(beauty), (" (esperado %s)" % _num(expected)) if expected != 0.0 else ""], 14, color)
+		var line := _label("%s · %s%s" % [_text(room.get("kind")).capitalize(), beauty_text(beauty), (" (esperado %s)" % NumText.signed(expected)) if expected != 0.0 else ""], 14, color)
 		_rooms_box.add_child(line)
 	_rooms_panel.visible = any
 

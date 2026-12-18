@@ -42,7 +42,7 @@ func test_each_belief_shows_text_magnitude_date_and_distance_bar() -> void:
 
 	eq(window.belief_rows.size(), 2)
 	eq(window.belief_rows[0].text, "A praga levou muitos")
-	eq(window.belief_rows[0].detail, "magnitude 0.81 · dia 12", "magnitude distorcida e data do calendário")
+	eq(window.belief_rows[0].detail, "magnitude 0,81 · dia 12", "magnitude distorcida e data do calendário")
 	eq(window.belief_rows[0].bar.value, 35.0, "distância do fato proporcional")
 	eq(window.belief_rows[1].bar.value, 100.0, "distância acima de 1 é limitada")
 	window.free()

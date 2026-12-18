@@ -387,7 +387,7 @@ func _describe_process(id: int) -> Dictionary:
 
 func _hours_text(hours: float) -> String:
 	var per_day: float = maxf(hours_per_day.call(), 1.0)
-	return "%d h" % int(hours) if hours < per_day else "%.1f dias" % (hours / per_day)
+	return "%d h" % int(hours) if hours < per_day else preload("res://Scenes/num_text.gd").measure(hours / per_day, "dias") # #534: vírgula
 
 
 func _describe_object(object_id: String) -> Dictionary:

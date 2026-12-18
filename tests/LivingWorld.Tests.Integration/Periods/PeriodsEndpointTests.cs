@@ -261,7 +261,30 @@ public class PeriodsEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.NotNull(body);
         Assert.Equal("Ferreiro", body!.ProfessionNames[1]);
         Assert.False(body.ProfessionNames.ContainsKey(2)); // ProfessionId 2 existe no catálogo mas não tem Name declarado
+        Assert.Equal("Ferreira", body.ProfessionNamesFemale![1]); // #534: sem NameFemale no período do operador, a concordância cobre
+        Assert.False(body.ProfessionNamesFemale.ContainsKey(2));
         Assert.Equal("Culinaria", body.SkillNames[7]);
+    }
+
+    /// <summary>#534: o período que escreve a forma feminina do ofício a entrega no catálogo (aditivo: o resto do contrato igual) e a ficha a usa.</summary>
+    [Fact]
+    public async Task Get_periods_catalog_returns_the_feminine_trade_name_the_period_declares()
+    {
+        var client = _factory.CreateClient();
+        var definition = FullValidPeriodDefinition();
+        definition["Dynamics"] = new JsonObject
+        {
+            ["ProfessionBiases"] = new JsonArray(new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora" }),
+        };
+        await client.PostAsync("/periods", JsonBody(Envelope("catalog-female-period", 1, definition)));
+
+        var json = System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync("/periods/catalog-female-period/catalog"))!;
+
+        Assert.Equal("Lavrador", (string?)json["professionNames"]!["1"]);
+        Assert.Equal("Lavradora", (string?)json["professionNamesFemale"]!["1"]);
+        var resolver = _factory.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>();
+        Assert.Equal("Lavradora", resolver.For("catalog-female-period").Profession(1, LivingWorld.Domain.Population.Sex.Female));
+        Assert.Equal("Lavrador", resolver.For("catalog-female-period").Profession(1, LivingWorld.Domain.Population.Sex.Male));
     }
 
     // Fase 15.1, T48 (backend-gaps.md G8): descritores legíveis por categoria no catálogo.

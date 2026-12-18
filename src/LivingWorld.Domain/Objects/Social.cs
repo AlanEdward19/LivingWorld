@@ -85,9 +85,15 @@ public sealed record VisitRetry(int AfterMin, int MaxTries, int MemoryHours, int
 public sealed record SocialCategory(string Id, string Name);
 
 /// <summary>O estado da relação do par, em ordem (a primeira que casa vence): <c>Spouse</c> exige o casamento; os mínimos olham
-/// o que a outra pessoa sente por quem pergunta (afeto e confiança, 0–100); <c>AffectionMax</c> limita por cima (inimizade).</summary>
+/// o que a outra pessoa sente por quem pergunta (afeto e confiança, 0–100); <c>AffectionMax</c> limita por cima (inimizade). #534: <c>LabelFemale</c> é o rótulo
+/// do par de duas mulheres ("Amigas"); o par com um homem fica no masculino plural do português ("Amigos").</summary>
 public sealed record RelationStateDef(
-    string Id, string Label, bool Spouse = false, double AffectionMin = 0, double TrustMin = 0, double? AffectionMax = null);
+    string Id, string Label, bool Spouse = false, double AffectionMin = 0, double TrustMin = 0, double? AffectionMax = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LabelFemale = null)
+{
+    public string LabelFor(LivingWorld.Domain.Population.Sex a, LivingWorld.Domain.Population.Sex b) =>
+        Gendered.Pick(Label, LabelFemale, a == b ? a : LivingWorld.Domain.Population.Sex.Male);
+}
 
 /// <summary>Humor da pessoa: nota 0–100 = 50 + <c>ValenceWeight</c> × emoção líquida (−1..1) + soma dos <c>Needs</c> (peso × (nível − 50) / 50); o
 /// rótulo é o primeiro de <c>Labels</c> cujo <c>Below</c> a nota não passa.</summary>
@@ -95,7 +101,11 @@ public sealed record MoodDef(double ValenceWeight, IReadOnlyList<MoodNeedTerm> N
 
 public sealed record MoodNeedTerm(string Need, double Weight);
 
-public sealed record MoodLabel(double Below, string Label);
+/// <summary>#534: <c>LabelFemale</c> é o rótulo da mulher ("Tranquila", "Chateada"); nulo = o mesmo ("Bem", "Radiante").</summary>
+public sealed record MoodLabel(double Below, string Label, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LabelFemale = null)
+{
+    public string LabelFor(LivingWorld.Domain.Population.Sex sex) => Gendered.Pick(Label, LabelFemale, sex);
+}
 
 /// <summary>Quando a interação vale: mínimos de afeto e confiança (do alvo por quem começa), estados da relação que a permitem (qualquer um da lista),
 /// só entre adultos, e o que o alvo precisa não estar fazendo (ocupado, dormindo).</summary>

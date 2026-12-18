@@ -73,7 +73,7 @@ static func text_for(value: Dictionary, days_per_year: int = 365) -> Dictionary:
 		duration_text(days, days_per_year), int(value.get("ageYears", 0))])
 	if value.get("declaredDeadDaysAfter") != null:
 		var by := String(value.get("declaredDeadBy")) if value.get("declaredDeadBy") != null else "a comunidade"
-		out.append("%s o deu por morto %s depois que você sumiu. O que era seu já foi dividido e não volta." % [
+		out.append("%s declarou sua morte %s depois que você sumiu. O que era seu já foi dividido e não volta." % [ # #534: sem gênero na frase
 			by.left(1).to_upper() + by.substr(1), duration_text(int(value.declaredDeadDaysAfter), days_per_year)])
 	var mourned: Array = value.get("mourned", [])
 	if not mourned.is_empty():
@@ -87,7 +87,7 @@ static func text_for(value: Dictionary, days_per_year: int = 365) -> Dictionary:
 		out.append("Já sabem que você voltou: %s." % names_of(know, true))
 	var unaware: Array = value.get("stillUnaware", [])
 	if not unaware.is_empty():
-		out.append("Ainda o creem sumido ou morto: %s. Só vão saber ao vê-lo, ou por quem o viu." % names_of(unaware, true))
+		out.append("Ainda acham que você sumiu ou morreu: %s. Só vão saber quando virem você, ou por quem viu." % names_of(unaware, true))
 	return {"title": "%s voltou" % name if name != "" else "Você voltou", "lines": out}
 
 

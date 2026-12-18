@@ -111,7 +111,7 @@ public class MoodTests
         Assert.Equal("angry", MoodMechanic.EmotionOf(world, other, Now(world))!.Id);
         Assert.Equal("anger", MoodMechanic.FaceOf(world, body, Now(world))); // o rosto que o boneco já sabe desenhar
         var view = MoodMechanic.ViewOf(world, body, Now(world))!;
-        Assert.Equal("Irritado", view.EmotionName);
+        Assert.Equal("Irritada", view.EmotionName); // #534: a Marina diz a emoção no gênero dela
         Assert.True(view.Score <= 34, $"nota {view.Score}"); // #267: a nota acompanha a emoção (irritado)
     }
 

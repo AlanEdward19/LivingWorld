@@ -57,7 +57,7 @@ func test_creating_families_posts_each_one_and_summarises() -> void:
 
 	eq(transport.bodies["POST /authoring/households"].size(), 2, "uma chamada por família")
 	eq(transport.headers_of["POST /authoring/households"][0], {"X-Admin-Actor": "alan"}, "operador no cabeçalho")
-	check("2 família(s) chegaram (4 pessoa(s))" in window.create_state, window.create_state)
+	check("2 famílias chegaram (4 pessoas)" in window.create_state, window.create_state)
 	window.free()
 
 

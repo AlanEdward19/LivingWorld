@@ -278,7 +278,7 @@ public sealed partial class PlayerCommandGateway(
                 sex = c.Sex.ToString(),
                 ageYears = c.AgeYears,
                 professionId = c.ProfessionId,
-                profession = names?.Profession(c.ProfessionId) ?? "",
+                profession = names?.Profession(c.ProfessionId, c.Sex) ?? "",
                 cultureId = c.CultureId,
                 wealth = c.Wealth,
                 health = c.Health,

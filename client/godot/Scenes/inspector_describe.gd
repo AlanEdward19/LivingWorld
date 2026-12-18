@@ -6,6 +6,7 @@ extends RefCounted
 const Registry := preload("res://Store/entity_registry.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Look := preload("res://Scenes/npc_look.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
 const Style := preload("res://Scenes/render/street_style.gd")
@@ -62,7 +63,7 @@ static func crop(store, registry, id: int) -> Dictionary:
 		(" %d%%" % roundi(float(crop.fraction) * 100.0)) if String(crop.stage) in ["planted", "growing"] else ""]]
 	if bool(crop.thirsty):
 		lines.append("Com sede (água entregue abaixo do que precisa)")
-	lines.append("Semeado %.2f de %.2f ha aráveis" % [float(crop.sown), float(crop.arable)])
+	lines.append("Semeado %s de %s ha aráveis" % [NumText.decimal(float(crop.sown), 2, false), NumText.decimal(float(crop.arable), 2, false)])
 	if String(crop.stage) == "mature":
 		lines.append("Grão em pé: %d" % int(crop.standing))
 	lines.append("Colheita esperada: %d" % int(crop.expected))

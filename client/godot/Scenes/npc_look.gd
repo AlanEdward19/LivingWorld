@@ -217,7 +217,8 @@ static func hint_of(obs: Dictionary) -> String:
 		return ""
 	var parts: Array[String] = []
 	var stage := body_stage(obs)
-	parts.append({"baby": "bebê", "child": "criança", "adult": "", "elder": "idoso(a)"}.get(stage, ""))
+	var female := String(obs.get("sex", "")) == "Female" # #534: "idosa", "sozinha", "envergonhada" no gênero da pessoa
+	parts.append({"baby": "bebê", "child": "criança", "adult": "", "elder": "idosa" if female else "idoso"}.get(stage, ""))
 	if String(obs.get("profession_name", "")) != "" and stage != "baby" and stage != "child":
 		parts.append(String(obs.profession_name))
 	if float(obs.get("pregnancy", 0.0)) > 0.0:
@@ -228,8 +229,8 @@ static func hint_of(obs: Dictionary) -> String:
 		parts.append("doente")
 	if bool(obs.get("mourning", false)):
 		parts.append("de luto")
-	var feeling: String = {"joy": "alegre", "fear": "com medo", "anger": "com raiva", "shame": "envergonhado(a)",
-		"loneliness": "sozinho(a)", "grief": "triste"}.get(String(obs.get("dominant", "")), "")
+	var feeling: String = {"joy": "alegre", "fear": "com medo", "anger": "com raiva", "shame": "envergonhada" if female else "envergonhado",
+		"loneliness": "sozinha" if female else "sozinho", "grief": "triste"}.get(String(obs.get("dominant", "")), "")
 	if feeling != "" and not (feeling == "triste" and bool(obs.get("mourning", false))):
 		parts.append(feeling)
 	var sack := sack_of(obs.get("carried", []))

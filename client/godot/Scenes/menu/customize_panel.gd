@@ -9,6 +9,7 @@ signal family_requested()
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 var wizard ## NewWorldWizard: dono do rascunho (draft, edit, refresh_preview)
 var selected_settlement := 0 ## linha cujo ponto o clique na prévia move
@@ -37,7 +38,7 @@ func _ready() -> void:
 	width_spin = _meters_spin(_spin("Largura do mapa", left, 0, 1, 1, func(_v): _apply_size()), WorldEditor.MIN_SIDE, WorldEditor.MAX_SIDE)
 	height_spin = _meters_spin(_spin("Altura do mapa", left, 0, 1, 1, func(_v): _apply_size()), WorldEditor.MIN_SIDE, WorldEditor.MAX_SIDE)
 	population_spin = _spin("Pessoas no começo", left, 1, WorldEditor.MAX_POPULATION, 1, func(v): wizard.edit(WorldEditor.with_population(wizard.draft, int(v))))
-	conception_spin = _spin("Chance de bebê por ano", left, 0.0, 1.0, 0.05, func(v): wizard.edit(WorldEditor.with_conception(wizard.draft, v)))
+	conception_spin = NumText.localize_spin(_spin("Chance de bebê por ano", left, 0.0, 1.0, 0.05, func(v): wizard.edit(WorldEditor.with_conception(wizard.draft, v)))) # #534: "0,25"
 	longevity_spin = _spin("Idade máxima", left, 30, 150, 1, func(v): wizard.edit(WorldEditor.with_longevity(wizard.draft, int(v))))
 	Kit.text("Vilas e cidades: nome, metros do lado oeste e do lado norte (◎ marca a que o clique no mapa move)", left, 14)
 	settlement_rows = VBoxContainer.new()
@@ -89,7 +90,7 @@ func _meters_spin(spin: SpinBox, low_cells: int, high_cells: int) -> SpinBox:
 	spin.max_value = high_cells * spin.step
 	spin.suffix = "m"
 	spin.custom_arrow_step = spin.step
-	return spin
+	return NumText.localize_spin(spin) # #534: "105,0 m", não "105.0 m"
 
 
 static func cells_of(meters: float) -> int:
@@ -121,7 +122,7 @@ func sync() -> void:
 		_settlement_row(i, values.settlements[i], values)
 	_sync_buildings(values)
 	var family_count: int = WorldEditor.read_households(wizard.draft).size()
-	family_label.text = "%d família(s) criada(s) por você; as sorteadas continuam (zere as pessoas do começo para ficar só com as suas)." % family_count if family_count > 0 else ""
+	family_label.text = "%s por você; as sorteadas continuam (zere as pessoas do começo para ficar só com as suas)." % NumText.count(family_count, "família criada", "famílias criadas") if family_count > 0 else ""
 	touchup_check.set_pressed_no_signal(wizard.touchup_after)
 
 
