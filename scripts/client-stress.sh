@@ -257,7 +257,7 @@ if [ "$COMPARE" = 0 ]; then
   case "$status" in 0) echo "PISO: ok (pendências não bloqueiam; regressão: use --compare)" ;; *) echo "PISO: FURADO" ;; esac
   exit "$status"
 fi
-line="$(date +%F) ($(lw_os), pareado, $ROUNDS pares alternados, tolerância ${TOL}% na média e ${P1TOL}% no p1) contra \`$REFSHA\` ($REF):"
+line="$(date +%F) ($(lw_os), pareado, $ROUNDS pares alternados (+$ROUNDS de confirmação no cenário com queda), tolerância ${TOL}% na média e ${P1TOL}% no p1) contra \`$REFSHA\` ($REF):"
 for sc in "${scenarios[@]}"; do
   read -r mb mc d below n verdict < <(stress_verdict "$(val "B_$sc")" "$(val "C_$sc")" "$TOL")
   if [ "$verdict" = insuficiente ] || [ "$n" -lt 3 ]; then verdict=insuficiente; [ "$status" = 0 ] && status=4; fi

@@ -63,8 +63,8 @@ worktree temporário da ref, acha o Godot por `scripts/find-godot.sh` e roda N p
 `stress:500` (sintético), a casa do sandbox aberta (`menu;sandbox;wait:3;perf:5`) e a **vista da cidade sem vsync** nos mundos do menu
 **Vila (150)** e **Cidade (400)** (`city;novsync;perf:8`; mundo pausado, a mesma cena em toda rodada). Lê a linha do passo `perf` (#527):
 média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória. Regressão = mediana
-mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`) **e** mais da metade dos pares abaixo disso (exit 1; 4 com menos de 3 pares
-válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
+mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`; não no `stress`, cujo p1 sintético é só informativo) **e** mais da metade dos
+pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai dos 2N (exit 1; 4 com menos de 3 pares válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
 média ≥ 55 e p1 ≥ 50; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
 `--only city,village` escolhe cenários, `--no-house` pula a casa; limite por rodada `LW_GODOT_LIMIT_S` (180 s). Veredito, piso e leitura
 da linha testados em `scripts/test-client-stress.sh`.
