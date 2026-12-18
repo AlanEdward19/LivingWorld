@@ -122,6 +122,13 @@ func release_all() -> void:
 	active = false
 
 
+## #564: uma pessoa só volta para perto (na vista de gente a figura de longe é por pessoa): as peças voltam no mesmo quadro.
+func release(id: int, actor) -> void:
+	if is_instance_valid(actor) and actor._body != null:
+		_restore(actor._body)
+	_merged.erase(id)
+
+
 func merged_count() -> int:
 	return _merged.size()
 
