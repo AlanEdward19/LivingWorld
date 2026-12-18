@@ -13,6 +13,7 @@ var scale_pick: OptionButton
 var volume_slider: HSlider
 var volume_label: Label
 var sfx_slider: HSlider
+var sfx_label: Label ## #539: o efeito diz a porcentagem como o volume
 var shake_check: CheckButton
 var fullscreen_check: CheckButton
 var vsync_check: CheckButton
@@ -48,14 +49,20 @@ func _ready() -> void:
 	volume_label.custom_minimum_size.x = 56
 	volume_row.add_child(volume_label)
 	_line(box, "Volume", volume_row)
+	var sfx_row := HBoxContainer.new()
 	sfx_slider = HSlider.new()
 	sfx_slider.min_value = 0
 	sfx_slider.max_value = 100
 	sfx_slider.step = 5
 	sfx_slider.value = round(settings.sfx_volume * 100)
 	sfx_slider.focus_mode = Control.FOCUS_ALL
+	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sfx_slider.value_changed.connect(func(v: float): settings.sfx_volume = v / 100.0; _changed())
-	_line(box, "Efeitos (passos, golpes)", sfx_slider)
+	sfx_row.add_child(sfx_slider)
+	sfx_label = Label.new()
+	sfx_label.custom_minimum_size.x = 56
+	sfx_row.add_child(sfx_label)
+	_line(box, "Efeitos (passos, golpes)", sfx_row)
 	shake_check = _check(settings.shake, func(on: bool): settings.shake = on; _changed())
 	_line(box, "Tremor da câmera", shake_check)
 	fullscreen_check = _check(settings.fullscreen, func(on: bool): settings.fullscreen = on; _changed())
@@ -112,6 +119,7 @@ func _changed() -> void:
 
 func _refresh_labels() -> void:
 	volume_label.text = "%d%%" % int(round(settings.volume * 100))
+	sfx_label.text = "%d%%" % int(round(settings.sfx_volume * 100))
 
 
 func focus_default() -> void:

@@ -216,7 +216,7 @@ public static class PlayerCombat
                         world.AddNpcMemory(helper.Id, MemoryCategory.Episodic, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
                             70, ctx.CurrentTick, [victim.Id, aggressor.Id], helper.CurrentLocation, threshold);
                     }
-                    world.AddNpcMemory(victim.Id, MemoryCategory.Episodic, $"{victim.Name} pediu ajuda: {aggressor.Name} o atacou",
+                    world.AddNpcMemory(victim.Id, MemoryCategory.Episodic, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
                         70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold);
                 }
                 break;

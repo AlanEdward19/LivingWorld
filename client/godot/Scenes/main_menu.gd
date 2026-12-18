@@ -79,6 +79,7 @@ func _ready() -> void:
 	title.options_pressed.connect(show_options)
 	title.account_pressed.connect(show_account)
 	title.quick_start_pressed.connect(quick_start)
+	title.quick_new_pressed.connect(func(id: String): quick_start(id, true))
 	title.quit_pressed.connect(func(): quit_requested.emit())
 	offline = OfflineScreen.new()
 	add_child(offline)
@@ -110,6 +111,7 @@ func _ready() -> void:
 
 
 var _quick_start := false ## a criação em andamento veio de um botão do título (#252), não do assistente
+var _quick_busy := false ## #539: um início rápido está a caminho do servidor (outro clique não cria outro mundo)
 
 
 ## #256: o mundo que se abre agora veio de um início rápido (o jogo entra no corpo de uma pessoa da casa).
@@ -118,8 +120,19 @@ func is_quick_start() -> bool:
 
 
 ## #252: um período de início rápido do título: cria o mundo com o cenário do servidor e já entra nele.
-func quick_start(period_id: String) -> void:
+## #539 (AD-390): o botão RETOMA o mundo salvo desse período (o do jogador jogado por último) em vez de criar outro a cada clique
+## ("Sandbox: casal" três vezes eram três mundos iguais em Meus mundos); `fresh` (o "Novo" ao lado) cria um do zero, com nome
+## numerado. Enquanto o pedido está no servidor os botões de início rápido ficam desligados e outra chamada não faz nada.
+func quick_start(period_id: String, fresh := false) -> void:
+	if _quick_busy:
+		return
+	_quick_busy = true
+	title.set_quick_busy(true)
 	_wizard_api()
+	var saved: Array = []
+	var list: Dictionary = await api.saved_worlds()
+	if list.ok and list.body is Array:
+		saved = list.body
 	var display := ""
 	for button in title.quick_buttons:
 		if button.name == "quick_" + period_id:
@@ -129,9 +142,61 @@ func quick_start(period_id: String) -> void:
 		for item in response.body if response.ok and response.body is Array else []:
 			if String(item.periodId) == period_id:
 				display = String(item.get("card", {}).get("name", ""))
-	_quick_start = true
-	await wizard.quick_create(period_id, display if display != "" else period_id)
+	if display == "":
+		display = period_id
+	var resumable := {} if fresh else saved_world_of(saved, period_id)
+	if not resumable.is_empty():
+		await _resume_quick(resumable)
+	else:
+		_quick_start = true
+		await wizard.quick_create(period_id, fresh_name(saved, display) if fresh else display)
+		_quick_start = false
+	_quick_busy = false
+	if is_instance_valid(title):
+		title.set_quick_busy(false)
+
+
+## #539: o mundo salvo do jogador para um período de início rápido: o mais recente que ele criou desse período (a lista vem do
+## servidor da mais nova gravação para a mais velha). Vazio se não há.
+static func saved_world_of(saved: Array, period_id: String) -> Dictionary:
+	for world in saved:
+		if world is Dictionary and String(world.get("periodId", "")) == period_id and String(world.get("origin", "")) == "player":
+			return world
+	return {}
+
+
+## #539: nome do mundo novo de um período que já tem mundos salvos com o nome do cartão: "Sandbox: casal 2", "… 3".
+static func fresh_name(saved: Array, display: String) -> String:
+	var taken := {}
+	for world in saved:
+		if world is Dictionary:
+			taken[String(world.get("name", "")).strip_edges().to_lower()] = true
+	if not taken.has(display.to_lower()):
+		return display
+	var n := 2
+	while taken.has(("%s %d" % [display, n]).to_lower()):
+		n += 1
+	return "%s %d" % [display, n]
+
+
+## #539: abre o mundo salvo (se não é o aberto) e entra: com o corpo da última sessão nele, volta a ele (como o Continuar);
+## sem corpo lembrado, entra na primeira pessoa da casa (como o início rápido).
+func _resume_quick(world: Dictionary) -> void:
+	var id := String(world.get("worldId", ""))
+	if not bool(world.get("isCurrent", false)):
+		_show_loading("Abrindo " + SavedWorldsMenu.display_name(world), 2)
+		var response: Dictionary = await api.load_saved_world(id, can_run_clock)
+		if not response.ok:
+			show_title()
+			title.set_status("Não deu para abrir %s. Tente em Meus mundos." % SavedWorldsMenu.display_name(world), false)
+			return
+	_open_world_id = id
+	var has_body: bool = settings != null and settings.has_method("body_of") and settings.body_of(String(world.get("name", ""))) >= 0
+	_continued = has_body
+	_quick_start = not has_body
+	_enter_world()
 	_quick_start = false
+	_continued = false
 
 
 func _on_create_failed() -> void:
@@ -320,6 +385,7 @@ func show_saved_worlds() -> void:
 	saved_worlds_screen = SavedWorldsMenu.new()
 	saved_worlds_screen.api = api
 	saved_worlds_screen.start_running = can_run_clock
+	saved_worlds_screen.settings = settings # #539: o mundo inicial que a API cria sozinha só aparece depois que o jogador entra nele
 	saved_worlds_screen.back.connect(show_title)
 	saved_worlds_screen.loaded.connect(func():
 		_open_world_id = saved_worlds_screen.loaded_id

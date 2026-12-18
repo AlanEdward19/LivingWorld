@@ -364,11 +364,10 @@ func test_plan_image_draws_the_village_and_the_workplaces_on_plain_ground() -> v
 	var at := func(x: int, y: int) -> String: return image.get_pixel(x * scale + scale / 2, y * scale + scale / 2).to_html(false)
 	eq(at.call(10, 10), Pages.SETTLEMENT_COLOR.to_html(false), "a vila em dourado")
 	eq(at.call(30, 5), Pages.work_color(2).to_html(false), "o local de trabalho na cor do tipo")
-	var ground := {}
 	for x in range(2, 8):
 		for y in range(14, 19):
-			ground[at.call(x, y)] = true
-	eq(ground.keys(), [Pages.LAND_COLOR.to_html(false)], "chão liso: terreno e água sorteados por célula não viram ruído")
+			eq(at.call(x, y), Pages.WATER_COLOR.to_html(false) if (x + y) % 5 == 0 else Pages.LAND_COLOR.to_html(false),
+				"chão liso (o terreno sorteado por célula não vira ruído); #539: a água do mapa sim, é onde não se constrói (%d,%d)" % [x, y])
 	var crowded: Image = Pages.plan_image(body, [{"LocationTypeId": 2, "X": 31, "Y": 5}, {"LocationTypeId": 1, "X": 30, "Y": 5}, {"LocationTypeId": 1, "X": 5, "Y": 5}])
 	eq(crowded.get_pixel(31 * scale + scale / 2, 5 * scale + scale / 2).to_html(false), Pages.work_color(2).to_html(false),
 		"a ferraria ao lado da lavoura fica por cima (o tipo raro não some sob o comum)")
