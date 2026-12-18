@@ -16,6 +16,7 @@ const Scenery := preload("res://Scenes/scenery.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
 const HomeWearMarks := preload("res://Scenes/render/home_wear_marks.gd")
@@ -28,7 +29,7 @@ const BASEBOARD := Color("5e4630")
 const LAMP_SHADOW_LAYER := 1 << 10
 const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
 const BED_SIDE_M := 0.27 ## #315: dois na mesma cama de casal: cada um deita no seu lado (o de menor id à esquerda), a esta distância do meio
-const LIE_BACK := 0.14 ## #315: do colchão ao meio do corpo deitado da pose de dormir (unidades do boneco): as costas no lençol, a coberta por cima
+const ANCHOR_REACH := 1.2 ## #589: unidades além da meia diagonal da peça: até onde as peças contam para o corpo em uso (a mesa da cadeira, o vaso ao lado)
 const USE_ARRIVE_S := 0.5 ## #315: o corpo chega ao lugar do uso andando neste tempo (antes aparecia nele)
 const USE_EDGE := 0.04 ## células: o lugar do uso fica dentro da pegada da peça com esta folga (a mesma conta do motor, ObjectUsage)
 const SOCIAL_SIDE := 0.6 ## células: quanto o corpo que ninguém conduz fica ao lado do outro quando os dois caem na mesma célula (0,9 m)
@@ -752,6 +753,27 @@ func obstacles_near(center: Vector2, reach: float, level: int = -1) -> Array:
 	return out
 
 
+## #538: a planta (células, absolutas) das peças do andar `level` em que o corpo do jogador bate: a mesa, a escrivaninha, a cama. Só as
+## que ocupam a altura do corpo (do tornozelo, `STEP_M`, até `top` unidades acima do piso: a altura de quem anda): o tapete se pisa e a
+## prateleira alta passa por cima da cabeça. A caixa é a da peça desenhada (os mesmos `_pieces` de `anchor_boxes`), não um tamanho solto.
+const STEP_M := 0.12
+func furniture_near(center: Vector2, reach: float, top: float, level: int = -1) -> Array:
+	var out: Array = []
+	var base := Grid.floor_height() * float(current_floor if level < 0 else level)
+	var area := Rect2(center - Vector2(reach, reach), Vector2(reach, reach) * 2.0)
+	for piece in _pieces:
+		var node: Node3D = piece.node
+		if not is_instance_valid(node) or not node.is_visible_in_tree():
+			continue
+		var box: AABB = piece.xf * piece.bounds
+		if box.end.y < base + Grid.units(STEP_M) or box.position.y > base + top or box.position.y < base - Grid.units(0.5):
+			continue
+		var rect := Rect2(box.position.x / Grid.CELL, box.position.z / Grid.CELL, box.size.x / Grid.CELL, box.size.z / Grid.CELL)
+		if area.intersects(rect):
+			out.append(rect)
+	return out
+
+
 const FACE_NEAR := 1.6 ## #260: se o olhar bate numa parede a menos disto (células), o corpo está "de nariz na parede"
 const FACE_MAX := 8.0
 const FACE_STEP := 0.1
@@ -1264,7 +1286,7 @@ func set_occupants(occupants: Array) -> void:
 		if actor.action != action or actor.use_pose != String(use.pose):
 			actor.set_action(action, _labels, String(use.pose))
 		actor.enable_bed(not use.active) # a cama do catálogo substitui a do NPC
-		actor.lie_lift = Grid.units(FurnitureModels.MATTRESS_TOP_M) / maxf(actor.scale.y, 0.01) - LIE_BACK if use.active and _beds.has(String(use.object)) else 0.0
+		actor.use_boxes = anchor_boxes(use.position, use.facing) if use.active else [] # #589: senta, deita e se apoia no que a peça mede
 		_apply_thought(actor, occupant)
 		if actor.driven: # #226: o corpo do jogador anda pela posição fina (colisão nos painéis); a célula do motor só corrige o andar
 			actor.position.y = level * Grid.floor_height()
@@ -1288,6 +1310,23 @@ func set_occupants(occupants: Array) -> void:
 			occupant_nodes[id].free()
 			occupant_nodes.erase(id)
 	_apply_occupant_visibility()
+
+
+## #589: as peças perto do lugar do uso `at` (local da casa, no chão do andar) medidas no referencial dele (giro `yaw`, +z à frente de quem
+## usa), em metros (use_anchor.gd): a altura do assento, o topo da cama, a face do fogão vêm do modelo desenhado, não de constante solta.
+func anchor_boxes(at: Vector3, yaw: float) -> Array:
+	var near: Array = []
+	for piece in _pieces:
+		var node: Node3D = piece.node
+		if not is_instance_valid(node) or not node.is_visible_in_tree():
+			continue
+		var box: AABB = piece.xf * piece.bounds
+		if absf(box.position.y - at.y) > 0.5:
+			continue # outro andar
+		var center := box.get_center()
+		if Vector2(center.x - at.x, center.z - at.z).length() <= Vector2(box.size.x, box.size.z).length() * 0.5 + ANCHOR_REACH:
+			near.append(node)
+	return UseAnchor.measure(near, global_transform * Transform3D(Basis(Vector3.UP, yaw), at), Grid.cell_meters)
 
 
 ## #306: as peças em uso agora, como o motor diz (`inUse`: [{piece, use}], o índice da peça na mobília, como em `lights`; só a fase de fazer). O

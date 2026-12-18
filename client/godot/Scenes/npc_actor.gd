@@ -3,6 +3,7 @@ extends Node3D
 ## Movimento e pose seguem o que o servidor projeta; nada aqui decide comportamento.
 
 const Grid := preload("res://Scenes/grid.gd")
+const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const Anim := preload("res://Scenes/animation_catalog.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
@@ -54,6 +55,9 @@ var _beard: MeshInstance3D
 var _blink := 1.0 ## abertura dos olhos (1 aberto, ~0,1 piscando)
 var _blend := 1.0 ## #254: mistura da pose anterior com a nova (0 = pose velha, 1 = nova): troca suave
 var _blend_from: Array = []
+var _blend_rig := false ## #589: o desenho guardado para a mistura era o do rig (ou o simples)
+var _drawn_rig := false ## #589: o último quadro foi desenhado com o rig
+var _blend_lying := false ## #589: a mistura em curso entra ou sai do deitado (o corpo gira 90°: a meio caminho a perna varre o chão)
 var _last_effective := ""
 var _rig = null ## #230: esqueleto articulado (npc_rig.gd), só de perto; longe é null e não custa nada
 var full_rig := false: ## prévia do criador: sempre articulado e com rosto
@@ -100,7 +104,7 @@ var _aura: MeshInstance3D
 var _shirt: StandardMaterial3D
 var use_pose := "" ## pose declarada pelo objeto em uso (vazio = pose da ação)
 var use_motion := "" ## #315: a animação do uso que o corpo do jogador faz agora (`use:<pose>` do motor); vence a pose da ação
-var lie_lift := 0.0 ## #315: quanto o corpo deitado sobe (unidades do boneco) para ficar sobre o colchão da cama do catálogo (o interior diz)
+var use_boxes: Array = [] ## #589: as peças perto do lugar do uso, medidas no referencial dele (use_anchor.gd; o interior e o app dizem): o corpo senta, deita e se apoia nelas
 var rest_yaw := NAN ## #315: para onde o corpo se vira quando para no lugar do uso (NAN = sem lugar)
 var _use_w := 0.0 ## #315: peso das mãos no alvo do uso (sobe ao chegar, sem estalo)
 var use_bed := false ## o interior liga: cama só dentro de casa
@@ -391,14 +395,31 @@ func _get_bed() -> Node3D:
 		add_child(_bed)
 		var mattress := BoxMesh.new()
 		mattress.size = Vector3(0.7, 0.14, 1.15)
-		_part(_bed, mattress, _mat(Color("e9e2d0")), Vector3(0, 0.07, 0.0))
+		_part(_bed, mattress, _mat(Color("e9e2d0")), Vector3(0, 0.07, 0.0)).set_meta("kind", "fabric") # #589: colchão e travesseiro cedem
 		var frame := BoxMesh.new()
 		frame.size = Vector3(0.76, 0.06, 1.2)
 		_part(_bed, frame, _mat(Color("6b4a2b")), Vector3(0, 0.03, 0.0))
 		var pillow := BoxMesh.new()
 		pillow.size = Vector3(0.3, 0.07, 0.2)
-		_part(_bed, pillow, _mat(Color("ffffff")), Vector3(0, 0.17, -0.38))
+		_part(_bed, pillow, _mat(Color("ffffff")), Vector3(0, 0.17, -0.38)).set_meta("kind", "fabric")
 	return _bed
+
+
+## #589: a cama própria (ou a de doente) desenhada sob o corpo, medida no referencial do uso dele (metros), para deitar nela como na da
+## casa; vazio com peça do catálogo em uso ou sem cama à vista. Guardada até a escala ou a cama mudar.
+var _bed_boxes: Array = []
+var _bed_key := ""
+func _own_bed_boxes() -> Array:
+	if not use_boxes.is_empty():
+		return []
+	var bed: Node3D = _sickbed if _sickbed != null and _sickbed.visible else (_bed if _bed != null and _bed.visible else null)
+	if bed == null:
+		return []
+	var key := "%d|%f" % [bed.get_instance_id(), scale.y]
+	if key != _bed_key:
+		_bed_key = key
+		_bed_boxes = UseAnchor.measure_own(bed, Grid.cell_meters * maxf(scale.y, 0.01))
+	return _bed_boxes
 
 
 func _get_ring() -> MeshInstance3D:
@@ -578,6 +599,12 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	spec = next
 	if spec.is_empty():
 		return
+	_apply_look(before)
+	if _first_person: # #538: o chapéu, o rosto e a barba refeitos agora também ficam fora da 1ª pessoa
+		_own_head_layers()
+
+
+func _apply_look(before: Dictionary) -> void:
 	scale = Vector3.ONE * float(spec.scale)
 	_set_cloth(_outfit_color if _outfit_color != null else spec.cloth)
 	if before.get("hat", "") != spec.hat:
@@ -811,16 +838,24 @@ func _sync_rig() -> void:
 		_rig.activate(self)
 	else:
 		_rig.deactivate(self, false)
+	_reset_pose() # #589: o desenho do outro esqueleto (a pelve baixa do rig sobre as pernas simples) não fica até o LOD posar de novo
 
 
-## Altura do chão sob o pé que vai `ahead` à frente, relativa ao corpo (unidades do boneco): o pé sobe o degrau e desce a rampa.
+## Altura do chão sob o pé que vai `ahead` à frente, relativa ao corpo (unidades do boneco): o pé sobe o degrau e desce a rampa. Com o
+## chão medido, o mais alto do calcanhar à ponta (#589: a ponta do pé que chega ao degrau já pisa nele, não entra nele).
+const HEEL := 0.04
+const TOE := 0.12
 func foot_ground(ahead: float) -> float:
 	var raw := 0.0
 	if ground_probe.is_valid():
 		var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-		var y: Variant = ground_probe.call(position + fwd * ahead * scale.x)
-		if y is float and not is_nan(y):
-			raw = float(y) - position.y
+		var high := -INF
+		for along in [ahead - HEEL, ahead, ahead + TOE]:
+			var y: Variant = ground_probe.call(position + fwd * along * scale.x)
+			if y is float and not is_nan(y):
+				high = maxf(high, float(y))
+		if high > -INF:
+			raw = high - position.y
 	elif walk != null and not walk.done:
 		var d: float = walk.fraction(world_tick) * walk.total
 		raw = BodyPose.route_height(walk.points, walk.along, d + ahead * scale.x) - BodyPose.route_height(walk.points, walk.along, d)
@@ -864,11 +899,25 @@ func _refresh_label() -> void:
 var is_self := false
 
 
-## AD-197r: na 1ª pessoa a câmera fica na altura dos olhos, dentro da cabeça: a própria cabeça (e o chapéu) não se desenha.
+## #538: o alto do corpo (unidades do mundo, do piso ao topo da cabeça): o móvel até essa altura barra quem anda.
+func body_top() -> float:
+	return (_head.position.y + 0.2) * scale.y
+
+
+## AD-197r: na 1ª pessoa a câmera fica na altura dos olhos: a própria cabeça (o cabelo, o chapéu, o rosto, a barba) não se desenha.
+## #538: em vez de sumir (e levar a sombra junto), a cabeça vai para a camada OWN_HEAD_LAYER, que só a câmera da 1ª pessoa não vê: a
+## sombra dela fica no chão, e nada da cabeça entra na tela, nem a peça trocada depois (chapéu novo, barba: `apply_observable`).
+const OWN_HEAD_LAYER := 1 << 19
 func set_first_person(on: bool) -> void:
-	_head.visible = not on
+	_head.visible = true
 	_first_person = on
+	_own_head_layers()
 	_refresh_thought()
+
+
+func _own_head_layers() -> void:
+	for node in _head.find_children("*", "GeometryInstance3D", true, false):
+		(node as VisualInstance3D).layers = OWN_HEAD_LAYER if _first_person else 1
 
 
 ## #271: o balão sobre a cabeça. O motor diz o que a pessoa faz ou vai fazer (`thought`: o uso do catálogo, a conversa, o "ir até") e o humor (emoção dominante do catálogo:
@@ -1104,6 +1153,7 @@ func advance_motion(dt: float) -> void:
 		position = walk.position + avoid * walk.taper
 		if not far_lod and walk.heading.length_squared() > 0.0001:
 			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
+		_on_ground()
 		return
 	if _t < 1.0:
 		_t = minf(1.0, _t + dt / _duration)
@@ -1113,6 +1163,25 @@ func advance_motion(dt: float) -> void:
 			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
 		if heading.length() > 0.01 and not far_lod:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
+	_on_ground()
+
+
+## #589: com o chão medido (`ground_probe`: a rampa, o degrau, a soleira), o corpo vai na altura média do chão entre os pés (meia passada
+## atrás e à frente; o rig ainda desce o quadril o que o pé de apoio mais baixo pede); os pés acham o deles (`foot_ground`). Sem a sonda, a altura é a da rota do motor.
+const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
+func _on_ground() -> void:
+	if not ground_probe.is_valid():
+		return
+	var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * GROUND_SPAN * scale.x
+	var sum := 0.0
+	var n := 0
+	for at in [position - fwd, position, position + fwd]: # o quadril sobe o degrau aos poucos, entre o pé de trás e o da frente
+		var y: Variant = ground_probe.call(at)
+		if y is float and not is_nan(y):
+			sum += float(y)
+			n += 1
+	if n > 0:
+		position.y = sum / float(n)
 
 
 ## Pose: só quando o NPC está à vista; `dt` pode ser o tempo acumulado de quadros pulados.
@@ -1440,6 +1509,10 @@ const JUMP_HEIGHT := 0.22 ## altura do salto em unidades do boneco (~0,4 m num a
 var _strike_until := -1.0
 
 
+static func _lies(key: String) -> bool:
+	return key == "sleep" or UseMotion.lying(key)
+
+
 ## #254: nós que a pose mexe; a troca de pose mistura o último desenho com a pose nova (sem estalo).
 func _pose_nodes() -> Array[Node3D]:
 	return [_body, _head, _arms[0], _arms[1], _legs[0], _legs[1]]
@@ -1464,6 +1537,8 @@ func _animate(dt: float) -> void:
 	var key := "idle" if (rig_on and effective == "walk") else effective
 	if key != _last_effective:
 		if _last_effective != "": # guarda o desenho do quadro anterior (ainda não zerado) para misturar com a pose nova
+			_blend_rig = _drawn_rig
+			_blend_lying = _lies(_last_effective) or _lies(key)
 			_blend_from.clear()
 			for node in _pose_nodes():
 				_blend_from.append([node.rotation, node.position])
@@ -1483,12 +1558,7 @@ func _animate(dt: float) -> void:
 			_body.position.y = absf(sin(phase * 1.3)) * 0.04
 			_body.rotation.x = 0.08
 		"sleep":
-			_body.rotation.x = -PI / 2.0
-			_body.position = Vector3(0, 0.27 + lie_lift, LYING_SHIFT - 0.28)
-			_head.rotation.x = 0.2
-			for i in _legs.size(): # deitadas junto ao quadril do corpo, em vez de em pé no chão
-				_legs[i].position = Vector3(LEG_X * (-1 if i == 0 else 1), 0.27 + lie_lift, LYING_SHIFT - 0.64)
-				_legs[i].rotation.x = -PI / 2.0
+			UseMotion.lie(self, _own_bed_boxes()) # #589: deitado no topo medido da cama em uso ou da própria (colchão, travesseiro); as pernas junto ao quadril
 			var zzz := _get_zzz()
 			zzz.position = Vector3(0.1 + sin(_clock) * 0.05, 0.9 + fmod(_clock * 0.3, 0.6), 0)
 			zzz.modulate.a = 1.0 - fmod(_clock * 0.3, 0.6) / 0.6
@@ -1543,6 +1613,10 @@ func _animate(dt: float) -> void:
 			_arms[1].rotation.x = -sin(phase * 0.4) * 0.05
 	if own:
 		UseMotion.apply(self, key, rig_on, _use_w)
+	elif not use_boxes.is_empty() and key != "sleep": # #589: a pose base no lugar do uso (comer em pé à mesa) recua da peça como as do uso
+		UseMotion.settle(self, rig_on)
+	if _rig != null and (use_boxes.is_empty() or not own):
+		_rig.side_x = 0.0 # o passo de lado do uso (UseMotion._clear_sides) acaba com ele
 	if not UseMotion.lying(effective):
 		_apply_posture(effective)
 	var breath := sin(_clock * 1.7 + float(npc_id))
@@ -1584,6 +1658,8 @@ func _animate(dt: float) -> void:
 		var k := 1.0 - (_strike_until - _clock) / STRIKE_TIME
 		_arms[1].rotation.x = strike_arm(k)
 		_body.rotation.x = lerpf(-0.1, 0.25, clampf(k / STRIKE_IMPACT, 0.0, 1.0)) * (1.0 - maxf(0.0, (k - STRIKE_IMPACT) / (1.0 - STRIKE_IMPACT)))
+	if _blend < 1.0 and _blend_rig != rig_on: # #589: o rig ligou ou desligou no meio da mistura (a câmera passou): as pernas do outro
+		_blend = 1.0 # esqueleto (na altura do quadril do rig) não entram nas simples, que nasciam dentro do chão; a troca de esqueleto não mistura
 	if _blend < 1.0 and not _blend_from.is_empty():
 		_blend = minf(1.0, _blend + dt / POSE_BLEND_S)
 		var w := smoothstep(0.0, 1.0, _blend)
@@ -1591,7 +1667,15 @@ func _animate(dt: float) -> void:
 		for i in nodes.size():
 			nodes[i].rotation = Vector3(_blend_from[i][0]).lerp(nodes[i].rotation, w)
 			nodes[i].position = Vector3(_blend_from[i][1]).lerp(nodes[i].position, w)
+		if _blend_lying: # #589: deitar e levantar: a meio da mistura nada do corpo fica abaixo do chão (sobe o que a malha pede)
+			var low := UseMotion._lowest(global_transform.affine_inverse(), [_torso] + _legs[0].find_children("*", "MeshInstance3D", true, false)
+				+ _legs[1].find_children("*", "MeshInstance3D", true, false))
+			if low < 0.0:
+				_body.position.y -= low
+				for leg in _legs:
+					leg.position.y -= low
 	_blink_eyes(effective == "sleep" or UseMotion.eyes_closed(effective)) # #320: o desmaiado também (sem o "z")
+	_drawn_rig = rig_on
 	if rig_on:
 		_rig.finalize(self, effective == "sleep" or UseMotion.lying(effective))
 	if _ring != null and (_selected or _hovered):

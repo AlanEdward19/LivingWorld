@@ -5,6 +5,7 @@ extends RefCounted
 
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const NumText := preload("res://Scenes/num_text.gd")
 
 var frames := 0 ## quadros conferidos
 var clipped_frames := 0 ## quadros com ao menos um corpo penetrando
@@ -37,6 +38,12 @@ func _scene(app: Node) -> Array:
 		var actors: Array = view.occupant_nodes.values()
 		if view._adopted != null and is_instance_valid(view._adopted):
 			actors.append(view._adopted)
+		var world_view = app.get("world_view") # no modo jogador os moradores da casa são as figuras do mundo (o interior não as refaz)
+		if world_view != null:
+			var focus: Vector3 = app.rig.target if app.get("rig") != null else Vector3.ZERO
+			for actor in world_view.npc_nodes.values():
+				if not actor in actors and is_instance_valid(actor) and actor.position.distance_to(focus) <= 12.0 and not actor.far_lod:
+					actors.append(actor)
 		for actor in actors:
 			if is_instance_valid(actor) and actor.is_visible_in_tree():
 				out.append([actor, floor_y, _boxes + _own_bed(actor)])
@@ -103,5 +110,5 @@ func report(label: String) -> String:
 	keys.sort_custom(func(a, b): return int(cases[a].count) > int(cases[b].count))
 	for key in keys:
 		var c: Dictionary = cases[key]
-		lines.append("  %s: %d quadros, pior %.1f cm (%s)%s" % [key, int(c.count), float(c.worst_m) * 100.0, c.example, (" " + String(c.shot)) if c.has("shot") else ""])
+		lines.append("  %s: %d quadros, pior %s cm (%s)%s" % [key, int(c.count), NumText.decimal(float(c.worst_m) * 100.0, 1), c.example, (" " + String(c.shot)) if c.has("shot") else ""])
 	return "\n".join(lines)

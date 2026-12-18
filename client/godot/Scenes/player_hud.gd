@@ -1371,6 +1371,7 @@ var _last_server := Vector2.INF
 var _last_server_at := 0
 var body := PlayerBody.new() ## #229: o controlador cinemático local (aceleração, colisão, reconciliação com o motor)
 var neighborhood: Callable = Callable() ## #229: o app liga: (centro: Vector2) -> [obstáculos [[Rect2, topo]], pessoas [Vector2]], só ao redor do corpo
+const STEER_LEAD := 0.15 ## #538: s de passo à frente que o rumo já desvia do móvel (o rumo novo leva até uma resposta para valer no motor)
 const NEIGHBORHOOD_EVERY := 0.25 ## s entre leituras da vizinhança (e ao mudar de célula)
 var _near_clock := 0.0
 var _near_cell := Vector2i(1 << 30, 1 << 30)
@@ -1416,6 +1417,8 @@ func glide(direction: Vector2, delta: float) -> void:
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte 1 para continuar.")
+	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
+		direction = body.steer(direction, speed_cells * STEER_LEAD)
 	var run_now := PlayPrefs.held("run") and running
 	if direction != _walk_dir:
 		_blocked = false # #222: outro rumo: volta a prever
@@ -1515,6 +1518,7 @@ func _refresh_neighborhood(delta: float) -> void:
 	_near_clock = 0.0
 	var near: Array = neighborhood.call(body.pos)
 	body.set_neighborhood(near[0], near[1])
+	body.furniture.assign(near[2] if near.size() > 2 else [])
 
 
 var _walk_run := false

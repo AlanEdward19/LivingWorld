@@ -1,31 +1,48 @@
 extends RefCounted
-## #589: a âncora do corpo na peça em uso, MEDIDA da peça desenhada (o modelo do catálogo: `kind`, `sizeM`, `align`, pelo gerador de
+## #589: a âncora do corpo na peça em uso, MEDIDA das peças desenhadas (o modelo do catálogo: `kind`, `sizeM`, `align`, pelo gerador de
 ## `furniture_models.gd`). Nada de altura de assento ou de colchão em constante solta: o corpo senta no topo do assento que está sob o
-## quadril, deita no topo da cama que está sob ele, fica em pé à frente da face da peça e põe a mão na superfície dela. A mesma medida
-## serve ao NPC (interior_view) e ao corpo do jogador (app), no mesmo referencial: o lugar do uso, com +z à frente de quem usa (metros).
+## quadril, deita no topo da cama que está sob ele, fica em pé atrás da face da peça e põe a mão na superfície dela. A mesma medida serve
+## ao NPC (interior_view) e ao corpo do jogador (app), no mesmo referencial: o lugar do uso, +z à frente de quem usa, em metros.
+## Ver docs/domain/body-clipping.md.
 
-const Grid := preload("res://Scenes/grid.gd")
-
-const SINK_M := 0.03 ## o tecido (assento, colchão, travesseiro, coberta) afunda sob o peso do corpo
+const SINK_M := 0.03 ## o macio (assento, colchão, travesseiro, coberta, folhagem) afunda sob o peso do corpo
 const CLEAR_M := 0.025 ## folga entre a pele e a face dura da peça (o contato não é penetração)
+const SOFT_KINDS := ["fabric", "leaf"] ## materiais que cedem ao corpo (tecido e folhagem)
 
 
-## As caixas das partes da peça no referencial do lugar do uso (`at`, giro `yaw`), em metros: [{box: AABB, soft: bool}]. A água (banheira,
-## vaso) não conta: o corpo entra nela.
-static func measure(piece: Node3D, at: Vector3, yaw: float) -> Array:
+## As caixas das partes das peças `pieces` (Node3D) no referencial `frame` (global: o lugar do uso e o giro de quem usa), em metros:
+## [{box: AABB, soft: bool}]. A água (banheira, vaso) não conta: o corpo entra nela.
+static func measure(pieces: Array, frame: Transform3D, cell_m: float) -> Array:
 	var out: Array = []
-	if piece == null or not is_instance_valid(piece) or not piece.is_inside_tree():
-		return out
-	var inv := Transform3D(Basis(Vector3.UP, yaw), at).affine_inverse()
-	var m := Grid.cell_meters
-	var parts: Array = piece.find_children("*", "MeshInstance3D", true, false)
-	for found in parts:
-		var part := found as MeshInstance3D
-		if part.mesh == null or bool(part.get_meta("liquid", false)):
+	var inv := frame.affine_inverse()
+	for piece in pieces:
+		if piece == null or not is_instance_valid(piece) or not (piece as Node3D).is_inside_tree():
 			continue
-		var box: AABB = (inv * part.global_transform) * part.mesh.get_aabb()
-		var material: Material = part.material_override
-		out.append({"box": AABB(box.position * m, box.size * m), "soft": material != null and String(material.get_meta("kind", "")) == "fabric"})
+		for found in (piece as Node3D).find_children("*", "MeshInstance3D", true, false):
+			var part := found as MeshInstance3D
+			if part.mesh == null or bool(part.get_meta("liquid", false)) or not part.is_visible_in_tree():
+				continue
+			var box: AABB = (inv * part.global_transform) * part.mesh.get_aabb()
+			out.append({"box": AABB(box.position * cell_m, box.size * cell_m), "soft": soft_part(part)})
+	return out
+
+
+## O material da parte (ou a própria parte: o colchão da cama do NPC) cede ao corpo?
+static func soft_part(part: MeshInstance3D) -> bool:
+	var material: Material = part.material_override
+	var kind := String(part.get_meta("kind", "")) if part.has_meta("kind") else (String(material.get_meta("kind", "")) if material != null else "")
+	return kind in SOFT_KINDS
+
+
+## #589: as partes de `root` (filho do ator) no referencial do uso do próprio ator (metros; +z à frente dele): a cama própria do NPC.
+static func measure_own(root: Node3D, k: float) -> Array:
+	var out: Array = []
+	for found in root.find_children("*", "MeshInstance3D", true, false):
+		var part := found as MeshInstance3D
+		if part.mesh == null or not part.visible or bool(part.get_meta("cover", false)):
+			continue # a coberta por cima do corpo não é onde ele deita
+		var box: AABB = (root.transform * part.transform) * part.mesh.get_aabb()
+		out.append({"box": AABB(box.position * k, box.size * k), "soft": soft_part(part)})
 	return out
 
 
@@ -34,51 +51,92 @@ static func _overlaps(box: AABB, x0: float, x1: float, z0: float, z1: float) -> 
 
 
 ## O topo (m) mais alto das partes sob o retângulo [x0,x1]×[z0,z1] que não passam de `ceiling` (o encosto acima do assento não conta),
-## com o afundar do tecido. {top: -1 sem nada, front: a face da frente (z máx) e back (z mín) da parte que dá o topo}.
+## já com o afundar do macio. {top: -1 sem nada; front: a face da frente (z máx) da parte que dá o topo}.
 static func top_under(boxes: Array, x0: float, x1: float, z0: float, z1: float, ceiling: float) -> Dictionary:
-	var out := {"top": -1.0, "front": 0.0, "back": 0.0}
+	var out := {"top": -1.0, "front": 0.0}
 	for entry in boxes:
 		var box: AABB = entry.box
 		if box.end.y > ceiling or not _overlaps(box, x0, x1, z0, z1):
 			continue
 		var top: float = box.end.y - (SINK_M if bool(entry.soft) else 0.0)
 		if top > float(out.top):
-			out = {"top": top, "front": box.end.z, "back": box.position.z}
+			out = {"top": top, "front": box.end.z}
 	return out
 
 
-## A face mais perto à frente (m, z) entre as alturas y0..y1 na faixa |x| < half: a peça que o corpo encara. INF sem peça.
-static func face_ahead(boxes: Array, half: float, y0: float, y1: float, from_z: float = -0.2) -> float:
+## A face mais perto à frente (m, z) do ponto do corpo em (`y`, `z`), na faixa |x| < `half`, das partes que vão além de `behind` (z) e
+## ficam mais à frente que ele: onde o ponto tem de parar. INF sem peça.
+static func face_at(boxes: Array, y: float, z: float, half: float, behind: float, support: float = -INF) -> float:
 	var out := INF
 	for entry in boxes:
 		var box: AABB = entry.box
-		if box.position.y >= y1 or box.end.y <= y0 or box.position.x >= half or box.end.x <= -half or box.end.z <= from_z:
+		if y <= box.position.y or y >= box.end.y or box.position.x >= half or box.end.x <= -half or box.end.z <= behind:
 			continue
-		out = minf(out, box.position.z - (SINK_M if bool(entry.soft) else 0.0))
+		if box.end.y <= support or box.end.z <= z:
+			continue # o que apoia o corpo (o assento sob ele) e o que fica mais atrás dele (o encosto) não é peça à frente
+		out = minf(out, box.position.z + (SINK_M if bool(entry.soft) else 0.0))
 	return out
 
 
-## A face mais perto atrás (m, z) entre as alturas y0..y1 na faixa |x| < half, só das partes que começam antes de `before_z`: o encosto.
-static func face_behind(boxes: Array, half: float, y0: float, y1: float, before_z: float) -> float:
+## O alvo da mão visto do ombro: se o caminho cruza uma peça dura (com a pele `skin`), a mão para onde o braço a encontra. Metros.
+static func reach(boxes: Array, shoulder: Vector3, target: Vector3, skin: float) -> Vector3:
+	var steps := 10
+	for n in range(1, steps + 1):
+		var at := shoulder.lerp(target, float(n) / steps)
+		for entry in boxes:
+			if (entry.box as AABB).grow(skin - (SINK_M if bool(entry.soft) else 0.0)).has_point(at):
+				return shoulder.lerp(target, float(n - 1) / steps)
+	return target
+
+
+## A mão sobre um tampo duro (a panela no fogão, o prato na mesa) paira `lift` acima dele: o antebraço que desce até a mão não raspa a borda.
+static func above_tops(boxes: Array, target: Vector3, lift: float) -> Vector3:
+	var at := target
+	for entry in boxes:
+		var box: AABB = entry.box
+		if bool(entry.soft) or at.x < box.position.x or at.x > box.end.x or at.z < box.position.z or at.z > box.end.z:
+			continue
+		if at.y > box.end.y - 0.02 and at.y < box.end.y + lift:
+			at.y = box.end.y + lift
+	return at
+
+
+## A mão no alvo sem entrar na peça: o alvo dentro dela (com a pele `skin`; no macio a mão afunda SINK_M) sai pela face mais rasa e fica
+## encostado; repete enquanto sair de uma parte a põe em outra (a porta e o puxador da geladeira). Metros.
+static func onto_surface(boxes: Array, target: Vector3, skin: float) -> Vector3:
+	var at := target
+	for _pass in 3:
+		var moved := false
+		for entry in boxes:
+			var box: AABB = (entry.box as AABB).grow(skin)
+			if box.size.x <= 0.0 or box.size.y <= 0.0 or box.size.z <= 0.0 or not box.has_point(at):
+				continue
+			var exits := [[at.y - box.position.y, Vector3(at.x, box.position.y, at.z)], [box.end.y - at.y, Vector3(at.x, box.end.y, at.z)],
+				[at.x - box.position.x, Vector3(box.position.x, at.y, at.z)], [box.end.x - at.x, Vector3(box.end.x, at.y, at.z)],
+				[at.z - box.position.z, Vector3(at.x, at.y, box.position.z)], [box.end.z - at.z, Vector3(at.x, at.y, box.end.z)]]
+			exits.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+			at = exits[0][1]
+			moved = true
+		if not moved:
+			break
+	return at
+
+
+## A face mais perto atrás (m, z) na altura `y` e na faixa |x| < `half`, das partes que começam antes de `ahead` (z): o encosto, o braço da
+## poltrona atrás do ponto. -INF sem peça.
+static func face_behind(boxes: Array, y: float, x0: float, x1: float, ahead: float) -> float:
 	var out := -INF
 	for entry in boxes:
 		var box: AABB = entry.box
-		if box.position.y >= y1 or box.end.y <= y0 or box.position.x >= half or box.end.x <= -half or box.position.z >= before_z:
+		if y <= box.position.y or y >= box.end.y or box.position.x >= x1 or box.end.x <= x0 or box.position.z >= ahead or box.get_center().z >= ahead - 0.05:
 			continue
-		out = maxf(out, box.end.z + (SINK_M if bool(entry.soft) else 0.0))
+		out = maxf(out, box.end.z - (SINK_M if bool(entry.soft) else 0.0))
 	return out
 
 
-## A mão no alvo sem entrar na peça: o alvo dentro de uma parte dura sai pela face mais rasa (fica encostado nela). Metros, referencial do uso.
-static func onto_surface(boxes: Array, target: Vector3, skin: float) -> Vector3:
-	var at := target
+## O ponto `p` (m) dentro de alguma parte dura (com a pele `skin`)?
+static func inside_hard(boxes: Array, p: Vector3, skin: float) -> bool:
 	for entry in boxes:
-		var box: AABB = (entry.box as AABB).grow(skin)
-		if not box.has_point(at):
-			continue
-		var exits := [[at.y - box.position.y, Vector3(at.x, box.position.y, at.z)], [box.end.y - at.y, Vector3(at.x, box.end.y, at.z)],
-			[at.x - box.position.x, Vector3(box.position.x, at.y, at.z)], [box.end.x - at.x, Vector3(box.end.x, at.y, at.z)],
-			[at.z - box.position.z, Vector3(at.x, at.y, box.position.z)], [box.end.z - at.z, Vector3(at.x, at.y, box.end.z)]]
-		exits.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
-		at = exits[0][1]
-	return at
+		if not bool(entry.soft) and (entry.box as AABB).grow(skin).has_point(p):
+			return true
+	return false

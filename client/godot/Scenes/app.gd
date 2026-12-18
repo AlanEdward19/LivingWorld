@@ -1460,8 +1460,11 @@ const NEAR_REACH := 4.0 ## células ao redor do corpo
 func player_neighborhood(center: Vector2) -> Array:
 	var obstacles: Array = []
 	var people: Array = []
-	if stage != null and stage.active: # #226/#227: dentro da casa, os painéis finos da planta do motor e quem está no andar
-		return [stage.interior_view.obstacles_near(center, NEAR_REACH), stage.interior_view.people_near(center, 2.0, player_hud.npc_id)]
+	if stage != null and stage.active: # #226/#227: dentro da casa, os painéis finos da planta do motor e quem está no andar; #538: e os móveis
+		var own = player_actor()
+		var top: float = own.body_top() if own != null and own.has_method("body_top") else Grid.units(1.8)
+		return [stage.interior_view.obstacles_near(center, NEAR_REACH), stage.interior_view.people_near(center, 2.0, player_hud.npc_id),
+			stage.interior_view.furniture_near(center, NEAR_REACH, top)]
 	if world_view == null or world_view.buildings == null:
 		return [obstacles, people]
 	for id in world_view.buildings.nodes:
@@ -1492,6 +1495,8 @@ func _on_player_fine(at: Vector2) -> void:
 			node.set_first_person(rig.mode == rig.FIRST) # AD-197s: e a própria cabeça some se já está na 1ª pessoa
 		node.driven = true
 		node.set_fine(at)
+		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
+			_anchor_player(node, true) # #589: o corpo chegou ao lugar do uso depois do começo: mede de novo de lá
 
 
 ## AD-197k: menu de interações ou conversa abertos soltam o cursor; fechados (ainda no modo jogador), prendem de novo.
@@ -1592,8 +1597,20 @@ func _on_player_busy(action: String, seconds: float) -> void:
 		node.play_loop(BodyBusy.gesture_for(action), seconds)
 	if action.begins_with("use:") and action != "use:walk": # #255: no lugar de uso o corpo olha para onde o catálogo manda (sem tocar no rig)
 		node.rotation.y = deg_to_rad(player_hud.busy.facing)
+	_anchor_player(node, motion != "" and action.begins_with("use:") and action != "use:walk")
 	if action.begins_with("social:") and action != "social:walk": # #259: os dois se viram um para o outro e cada um faz o gesto do papel dele
 		_face_each_other(node, player_hud.busy.partner, player_hud.busy.partner_pose, seconds)
+
+
+## #589: o corpo do jogador no uso da casa se ancora nas peças medidas como o de qualquer morador (UseMotion: o assento, o tampo, a cama
+## pela malha desenhada): as peças perto do lugar dele, no referencial do uso (a posição do corpo e o rumo do catálogo). Fora de uso, nada.
+func _anchor_player(node, using: bool) -> void:
+	if not using or stage == null or not stage.active:
+		node.use_boxes = []
+		return
+	var at: Vector3 = stage.interior_view.to_local(node.global_position)
+	node.use_boxes = stage.interior_view.anchor_boxes(at, deg_to_rad(player_hud.busy.facing))
+	node.set_meta("anchor_at", node.global_position)
 
 
 ## #259: a figura do outro corpo da interação (na rua ou dentro da casa em foco).

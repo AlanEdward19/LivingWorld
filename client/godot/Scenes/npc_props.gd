@@ -292,6 +292,8 @@ static func sickbed(owner: Node3D) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Sickbed"
 	owner.add_child(root)
-	part(root, _box(Vector3(0.6, 0.05, 1.1)), Color("cbbf9e"), Vector3(0, 0.025, -0.2))
-	part(root, _box(Vector3(0.56, 0.06, 0.6)), Color("8a6a9a"), Vector3(0, 0.33, -0.05))
+	part(root, _box(Vector3(0.6, 0.05, 1.1)), Color("cbbf9e"), Vector3(0, 0.025, -0.2)).set_meta("kind", "fabric") # #589: a esteira cede
+	var cover := part(root, _box(Vector3(0.56, 0.06, 0.6)), Color("8a6a9a"), Vector3(0, 0.33, -0.05))
+	cover.set_meta("kind", "fabric") # a coberta por cima do corpo: tecido, e não é onde ele deita
+	cover.set_meta("cover", true)
 	return root

@@ -6,9 +6,10 @@ extends RefCounted
 ## `SOFT_M`. Ver docs/domain/body-clipping.md.
 
 const Grid := preload("res://Scenes/grid.gd")
+const UseAnchor := preload("res://Scenes/use_anchor.gd")
 
 const CONTACT_M := 0.02 ## contato: a malha pode encostar até 2 cm dentro da superfície (pele na almofada, sola no chão)
-const SOFT_M := 0.05 ## tecido (material `fabric` do móvel: assento, colchão, coberta) cede até 5 cm sob o corpo
+const SOFT_M := 0.05 ## o macio (material `fabric` ou `leaf` do móvel: assento, colchão, coberta, folhagem) cede até 5 cm sob o corpo
 const EDGE_STEP := 0.04 ## unidades do boneco: aresta mais longa que isto ganha pontos no meio (a canela fina atravessando uma tábua)
 
 static var _probe: Dictionary = {} ## Mesh -> PackedVector3Array (vértices únicos e pontos das arestas longas)
@@ -66,12 +67,11 @@ static func boxes_of(node: Node3D, name: String) -> Array:
 		parts.append(node)
 	for found in parts:
 		var part := found as MeshInstance3D
-		if part.mesh == null or not part.is_visible_in_tree():
-			continue
+		if part.mesh == null or not part.is_visible_in_tree() or bool(part.get_meta("liquid", false)):
+			continue # a água (banheira, vaso) não é sólida: o corpo entra nela
 		var box := part.mesh.get_aabb()
 		var xf := part.global_transform * Transform3D(Basis(), box.get_center())
-		var material: Material = part.material_override
-		var soft := material != null and String(material.get_meta("kind", "")) == "fabric"
+		var soft := UseAnchor.soft_part(part)
 		out.append({"inv": xf.affine_inverse(), "half": box.size / 2.0, "scale": xf.basis.get_scale(), "soft": soft, "name": name,
 			"world": part.global_transform * box})
 	return out

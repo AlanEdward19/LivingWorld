@@ -27,7 +27,10 @@ const MIN_PITCH := deg_to_rad(-70.0)
 const MAX_PITCH := deg_to_rad(35.0)
 const LOOK_SPEED := 0.004 ## rad por pixel do mouse
 const NEAR_THIRD_M := 0.075
-const NEAR_FIRST_M := 0.15 ## AD-197s: ~ raio da cabeça: nada mais perto que isto atravessa o olho
+const NEAR_FIRST_M := 0.05 ## #538: a própria cabeça não se desenha para a 1ª pessoa (camada): o plano perto é o de um olho (a mesa colada não some)
+const OWN_HEAD_LAYER := 1 << 19 ## #538: a camada da própria cabeça na 1ª pessoa (npc_actor.gd): a câmera da 1ª pessoa não a vê
+const ALL_LAYERS := (1 << 20) - 1
+const HEAD_FRONT_M := 0.1 ## #538: o olho fica na frente da cabeça (do centro dela à face), não no meio: olhar para baixo vê o peito
 const EYE_CLEAR_M := 0.18 ## e o olho não chega mais perto que isto de uma parede por fora
 const AWAIT_LIFT_M := 12.0 ## sem corpo para seguir (a pessoa nova chega no próximo delta) a 3ª pessoa fica no alto, nunca dentro de um prédio
 const ROOM_ARM_M := 1.0 ## AD-197s2: dentro de casa a câmera fica no cômodo se couber isto atrás do corpo; senão sobe acima do telhado. #222: 1 m (de ombro, como em RPG); com 2 m quase nenhum cômodo cabia e a câmera ia a prumo
@@ -196,7 +199,7 @@ func _apply() -> void:
 		camera.position = Vector3(shoulder, 0, arm)
 		camera.rotation = Vector3(maxf(-atan2(up, maxf(arm, 0.01)), MAX_DOWN - view_pitch), atan2(shoulder, maxf(arm, 0.01)), 0) # AD-197s4: a ombro, gira para mirar o corpo # sobe olhando para o corpo, sem passar da vertical
 	else:
-		_pivot.position = Vector3(0, eye_height(), 0)
+		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
 		camera.rotation = Vector3.ZERO
 	camera.fov = BASE_FOV + _run_fov + _indoor_fov
@@ -307,6 +310,11 @@ func body_scale() -> float:
 	return following.scale.y if following != null and is_instance_valid(following) and following.scale.y > 0.0 else 1.0
 
 
+## #538: do centro da cabeça aos olhos, em unidades da grade, pelo corpo.
+func eye_front() -> float:
+	return Grid.units(HEAD_FRONT_M) * body_scale()
+
+
 ## Altura dos olhos em unidades da grade, pelo corpo (AD-197r).
 func eye_height() -> float:
 	return eye_height_for(body_scale() * ADULT_HEIGHT_CM)
@@ -405,6 +413,7 @@ func set_mode(value: String) -> void:
 		if following != null and is_instance_valid(following):
 			target = following.position
 			_settle()
+	camera.cull_mask = ALL_LAYERS & ~OWN_HEAD_LAYER if mode == FIRST else ALL_LAYERS
 	_apply()
 	mode_changed.emit(mode)
 
@@ -599,7 +608,7 @@ func _settle(delta: float = 0.0) -> void:
 	if mode == THIRD:
 		_spring_arm(delta)
 	elif mode == FIRST and blockers.is_valid():
-		var eye := target + Vector3(0, eye_height(), 0)
+		var eye := target + Basis(Vector3.UP, view_yaw) * Vector3(0, eye_height(), -eye_front())
 		var pushed := push_out(eye, blockers.call())
 		eye_push = (Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch)).inverse() * (pushed - eye)
 
