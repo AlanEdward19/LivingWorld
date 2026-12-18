@@ -57,10 +57,14 @@ Testes do cliente: `bash scripts/client-test.sh [--filter arquivo::teste]` (com 
 lugar padrão). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes e depois (`--steps "stress:500"`) e registre em
 [docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md).
 
-**FPS pareado contra a main (#457)**: com uma API no ar (`LW_API_URL`, padrão `http://localhost:5000`), `bash scripts/client-stress.sh --compare`
-(ou `--compare <ref>`; padrão `origin/main`) cria um worktree temporário da ref, acha o Godot por `scripts/find-godot.sh` (Windows, macOS, Linux),
-roda N pares alternados (`--rounds`, padrão 5; cada par inverte quem vai primeiro) de `stress:500` e da casa aberta (`menu;sandbox;wait:3;fps:5`,
-que cria um mundo sandbox na API) e imprime medianas, pior quadro, a linha pronta para `desempenho-por-pr.md` e o veredito. Regressão = mediana
-do ramo atual mais de 3% abaixo (`--tol` ou `LW_STRESS_TOL`) **e** mais da metade dos pares acima dessa queda: um par ruim da máquina dividida
-não reprova, queda real e constante sim (exit 1; 4 se sobrarem menos de 3 pares válidos). `--no-house` pula a casa. O pior quadro do `stress`
-inclui o quadro de montagem dos 500 NPCs. Rodada tem limite de tempo (`LW_GODOT_LIMIT_S`, 180 s). O veredito é testado em `scripts/test-client-stress.sh`.
+**FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma
+API própria (build Release do ramo, porta `LW_STRESS_PORT` 5293, banco temporário: a API e o `api.state` do jogador não são tocados), cria um
+worktree temporário da ref, acha o Godot por `scripts/find-godot.sh` e roda N pares alternados (`--rounds`, padrão 5) de quatro cenários:
+`stress:500` (sintético), a casa do sandbox aberta (`menu;sandbox;wait:3;perf:5`) e a **vista da cidade sem vsync** nos mundos do menu
+**Vila (150)** e **Cidade (400)** (`city;novsync;perf:8`; mundo pausado, a mesma cena em toda rodada). Lê a linha do passo `perf` (#527):
+média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória. Regressão = mediana
+mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`; não no `stress`, cujo p1 sintético é só informativo) **e** mais da metade dos
+pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai dos 2N (exit 1; 4 com menos de 3 pares válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
+média ≥ 55 e p1 ≥ 50; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
+`--only city,village` escolhe cenários, `--no-house` pula a casa; limite por rodada `LW_GODOT_LIMIT_S` (180 s). Veredito, piso e leitura
+da linha testados em `scripts/test-client-stress.sh`.
