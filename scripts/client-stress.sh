@@ -168,10 +168,19 @@ export LW_API_URL="$API"
 unset LW_ADMIN_TOKEN # mundo pausado: a mesma cena em toda rodada
 
 # Mundo do menu (o período do cartão com a semente dele), pausado. WORLD guarda qual está aberto (a casa cria o seu).
-# `open_world <período> [horas]`: o mundo novo anda N horas inteiras (o passo do admin, determinístico) e segue pausado.
+# `open_world <período> [horas]`: o mundo anda até N horas inteiras (o passo do admin, determinístico) e segue pausado. O mesmo
+# período já aberto com menos horas só avança o que falta (a API recusa outro mundo com a mesma seed: a praça vem depois da cidade).
 WORLD=""
 open_world() {
-  [ "$WORLD" = "$1@${2:-0}" ] && return 0
+  local want="${2:-0}" from=0
+  [ "$WORLD" = "$1@$want" ] && return 0
+  if [ "${WORLD%@*}" = "$1" ] && [ "${WORLD#*@}" -le "$want" ]; then from="${WORLD#*@}"; else create_world "$1"; fi
+  for _ in $(seq $((from + 1)) "$want"); do
+    admin_post simulation/step || { echo "não consegui avançar o mundo $1 na API própria" >&2; exit 3; }
+  done
+  WORLD="$1@$want"
+}
+create_world() {
   curl -fs "$API/periods/$1" | python3 -c '
 import json, sys
 body = json.loads(sys.stdin.buffer.read().decode("utf-8")) # UTF-8 também no Windows (cp1252 por padrão)
@@ -180,10 +189,6 @@ if isinstance(scenario, str): scenario = json.loads(scenario)
 print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "stress " + sys.argv[1], "periodId": sys.argv[1]}))' "$1" |
     curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$API/worlds/create" >/dev/null ||
     { echo "não consegui criar o mundo $1 na API própria" >&2; exit 3; }
-  for _ in $(seq 1 "${2:-0}"); do
-    admin_post simulation/step || { echo "não consegui avançar o mundo $1 na API própria" >&2; exit 3; }
-  done
-  WORLD="$1@${2:-0}"
 }
 admin_post() { curl -fs -X POST -H "X-Admin-Token: $STRESS_ADMIN" -H "X-Admin-Actor: client-stress" -H 'Content-Type: application/json' \
   ${2:+--data "$2"} "$API/$1" >/dev/null; }
