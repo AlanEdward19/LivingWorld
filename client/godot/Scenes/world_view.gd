@@ -146,7 +146,7 @@ func bind(p_store, p_labels) -> void:
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
 	store.cities_changed.connect(func(): # #536: o retrato do mundo já refez as cidades no redesenho; só o que mudou de lá para cá
-		if _layer_changed("cities", [store.kind, store.cities]):
+		if not staging and _layer_changed("cities", [store.kind, store.cities]): # na troca de escopo, a etapa das cidades refaz
 			_rebuild_cities())
 	store.buildings_changed.connect(_on_buildings_changed)
 	store.building_removed.connect(buildings.remove)
@@ -162,7 +162,12 @@ var _layer_signatures: Dictionary = {}
 
 
 ## true quando `value` (o que a camada vai desenhar) difere do último desenhado; guarda a assinatura nova.
-func _layer_changed(layer: String, value: Variant) -> bool:
+## `fresh`: a troca de escopo redesenha a camada de qualquer jeito: sem a assinatura (o hash fundo das ruas e prédios da metrópole custava
+## 30–40 ms no quadro), que fica "desconhecida" até o próximo retrato do mesmo escopo (#536).
+func _layer_changed(layer: String, value: Variant, fresh := false) -> bool:
+	if fresh:
+		_layer_signatures[layer] = null
+		return true
 	var signature: int = hash(value)
 	if _layer_signatures.get(layer, -1) == signature:
 		return false
@@ -192,7 +197,7 @@ func _on_reloaded(kind: String) -> void:
 	if staged and not await _next_stage(generation): # o quadro do retrato já tem a adoção do Store: as cidades vão no seguinte
 		return
 	started = Time.get_ticks_usec()
-	if _layer_changed("cities", [kind, store.cities]):
+	if _layer_changed("cities", [kind, store.cities], scope_changed):
 		_rebuild_cities()
 	FrameCost.add("reload.cities", started)
 	if staged and not await _next_stage(generation):
@@ -208,13 +213,13 @@ func _on_reloaded(kind: String) -> void:
 	if staged and not await _next_stage(generation):
 		return
 	started = Time.get_ticks_usec()
-	if _layer_changed("crops", [scope_key, store.crops, bounds]):
+	if _layer_changed("crops", [scope_key, store.crops, bounds], scope_changed):
 		_rebuild_crops()
-	if _layer_changed("processes", [scope_key, store.processes, store.crops, bounds]):
+	if _layer_changed("processes", [scope_key, store.processes, store.crops, bounds], scope_changed):
 		_rebuild_processes()
-	if _layer_changed("fauna", [scope_key, store.animals, store.fauna_groups, bounds]):
+	if _layer_changed("fauna", [scope_key, store.animals, store.fauna_groups, bounds], scope_changed):
 		_rebuild_fauna()
-	if _layer_changed("items", [scope_key, store.leavings, store.objects, bounds]):
+	if _layer_changed("items", [scope_key, store.leavings, store.objects, bounds], scope_changed):
 		_rebuild_items()
 	FrameCost.add("reload.layers", started)
 	started = Time.get_ticks_usec()
@@ -223,7 +228,7 @@ func _on_reloaded(kind: String) -> void:
 	if staged and not await _next_stage(generation):
 		return
 	started = Time.get_ticks_usec()
-	if _layer_changed("ground", [scope_key, store.roads, store.buildings, store.rivers]):
+	if _layer_changed("ground", [scope_key, store.roads, store.buildings, store.rivers], scope_changed):
 		ground.rebuild()
 		_ground_dirty = false
 	FrameCost.add("reload.ground", started)

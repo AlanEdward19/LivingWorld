@@ -232,7 +232,9 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 		actor.visible = not interior_hidden.has(id)
 	if center != Vector3.INF:
 		_spawn_queue = Grid.nearest_first(_spawn_queue, store.npcs, Vector2(center.x, center.z))
-	spawn_step(SPAWN_SLICE_MS * 1.5)
+	if FrameCost.unbounded_slices:
+		spawn_step(SPAWN_SLICE_MS * 1.5)
+	# #536: no jogo, a fila começa no `advance` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
 
 
 

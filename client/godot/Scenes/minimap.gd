@@ -49,10 +49,10 @@ func bind(p_store) -> void:
 	store.cities_changed.connect(func(): queue_redraw())
 
 
-## #536: o mapa só é repintado quando o terreno ou os rios são outros (o Store troca o dicionário inteiro, nunca mexe nele): antes, cada
-## retrato (mundo ou cidade) repintava célula a célula, 30–80 ms no quadro da troca de vista na metrópole. No jogo a pintura vai numa
-## tarefa em segundo plano; nos testes, na hora.
-var _painted: Array = [null, null, Vector2i.ZERO]
+## #536: o mapa só é repintado quando o terreno ou os rios mudam (`terrain_rev`; o Store troca o dicionário inteiro, nunca mexe nele):
+## antes, cada retrato (mundo ou cidade) repintava célula a célula, 30–80 ms no quadro da troca de vista na metrópole. No jogo a pintura
+## vai numa tarefa em segundo plano; nos testes, na hora.
+var _painted: Array = [-1, Vector2i.ZERO, 0]
 var _painting := 0
 
 
@@ -60,10 +60,11 @@ func rebuild() -> void:
 	if store == null or store.terrain.is_empty():
 		return
 	var map: Vector2i = store.map_size
-	if is_same(store.terrain, _painted[0]) and is_same(store.rivers, _painted[1]) and map == _painted[2]:
+	var painted := [int(store.terrain_rev), map, store.terrain.size()]
+	if painted == _painted:
 		queue_redraw()
 		return
-	_painted = [store.terrain, store.rivers, map]
+	_painted = painted
 	var terrain: Dictionary = store.terrain
 	var rivers: Dictionary = store.rivers
 	if FrameCost.unbounded_slices or not is_inside_tree():
