@@ -402,6 +402,12 @@ func _show_loading(heading: String, stage: int) -> void:
 
 
 var _continued := false ## #273: a entrada veio do botão Continuar (o jogo devolve o corpo da última sessão)
+var _fresh := false ## #537: a entrada veio do assistente (Criar mundo): a primeira tela é a vila, não o mapa-múndi
+
+
+## #537: o mundo que se abre agora acabou de ser criado pelo assistente (não é início rápido, Continuar nem Meus mundos).
+func is_fresh_world() -> bool:
+	return _fresh
 
 
 func is_continue() -> bool:
@@ -425,6 +431,12 @@ func _enter_world() -> void:
 
 func _on_created(with_touchup: bool) -> void:
 	loading.set_stage(2)
+	if not _quick_start:
+		_fresh = true
+		if can_run_clock:
+			# #537 (AD-401): o mundo novo nasce de manhã (AD-333) e anda no ritmo rápido ocioso enquanto ninguém olha: entre criar e a
+			# primeira tela (~20 s) ele pulava um dia inteiro e abria de madrugada. Em 1× (tempo real) a primeira tela é a manhã dele.
+			await api.observer_speed(1)
 	if with_touchup:
 		await show_touchup()
 	else:

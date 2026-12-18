@@ -1,44 +1,26 @@
 extends Node3D
-## Regiões das cidades no mapa-múndi: chão translúcido, nome e população, e o corpo clicável (meta `city_id`). Com a
-## densidade do AD-170 a cidade deixa de ser vazia: um ponto por morador na rua (até MAX_DOTS por cidade, um único
-## MultiMesh para todas), na cor da ação mais comum; a placa diz o nome e a população e a dica, o que fazem.
+## Regiões das cidades no mapa-múndi: chão translúcido com contorno, marco (casinha) e placa com nome e população, e o corpo
+## clicável (meta `city_id`). A dica do mouse diz o que a gente faz (densidade do AD-170).
+## #537: o marco é forte na escala do mundo: contorno claro em volta dos limites, a casinha e a placa com tamanho fixo na tela
+## (crescem com o zoom da isométrica). Os "pontos da multidão" (cápsulas brancas em lugares inventados, sem posição do motor)
+## saíram: eram ruído sem leitura e a contagem já está na dica.
 
 const Grid := preload("res://Scenes/grid.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 
-const MAX_DOTS := 48
 const LABEL_PRIORITY := 40 ## a placa da cidade é desenhada depois de tudo o que é transparente
 const LABEL_HEIGHT := 4.0 ## acima dos marcadores de evento (≈3 de altura)
-const ACTION_COLORS := {0: Color("e0a24f"), 1: Color("7fa8e0"), 2: Color("c9a36b"), 3: Color("ffd84a"), 4: Color("d8d8d8"),
-	5: Color("b0b0b0"), 6: Color("7be08a"), 7: Color("9f7fe0"), 8: Color("ff6b5a"), 9: Color("8fc8ff"), -1: Color("a0a0a0")}
+const MARK_COLOR := Color(0.98, 0.84, 0.48) ## #537: contorno e marco da cidade (claro e quente: lê sobre chão, neve e de noite)
+const LABEL_SCREEN := 0.0009 ## #537: tamanho do pixel da placa por unidade de zoom (≈32 px por linha em 900 px de altura)
+const EDGE_SCREEN := 0.009 ## #537: espessura do contorno por unidade de zoom (≈8 px)
+const MARK_SCREEN := 0.05 ## #537: lado da casinha do marco por unidade de zoom (≈40 px)
 
 var nodes: Dictionary = {} ## id -> Node3D
 var labels ## ActionLabels (rótulo da ação na placa); nulo = número
-var dot_count := 0
 var labels_visible := true ## #246: no modo jogador a placa gigante some (o nome do bairro vira um aviso discreto do HUD)
-var _dots: MultiMeshInstance3D
+var zoom := 22.0 ## #537: o zoom da isométrica (altura da vista em células) a que placa, contorno e marco se ajustam
 var _drawn := 0 ## as cidades desenhadas (hash): o mesmo mundo não refaz nada
-
-
-func _init() -> void:
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.16
-	mesh.height = 0.6
-	mesh.radial_segments = 6
-	mesh.rings = 2
-	multi.mesh = mesh
-	_dots = MultiMeshInstance3D.new()
-	_dots.name = "CityDensity"
-	_dots.multimesh = multi
-	_dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_dots.material_override = material
-	add_child(_dots)
+var _mark_material: StandardMaterial3D
 
 
 ## #225: a placa da cidade é o que o jogador lê de longe: nome e população, em duas linhas. O detalhe (quem está na rua, o que
@@ -64,34 +46,6 @@ func detail_text(info: Dictionary) -> String:
 	if not doing.is_empty():
 		lines.append(" · ".join(doing))
 	return "\n".join(lines)
-
-
-## Pontos da multidão de uma cidade: cor por ação na proporção das contagens, lugar estável por cidade e índice.
-static func dots_of(info: Dictionary) -> Array:
-	var density: Dictionary = info.get("density", {})
-	var inside := int(density.get("inside", 0))
-	if inside <= 0:
-		return []
-	var shown := mini(inside, MAX_DOTS)
-	var colors: Array = []
-	var counted := 0
-	for entry in density.get("actions", []):
-		counted += int(entry.count)
-	for entry in density.get("actions", []):
-		var share := roundi(float(entry.count) / maxf(counted, 1) * shown)
-		for i in share:
-			colors.append(ACTION_COLORS.get(int(entry.action), ACTION_COLORS[-1]))
-	while colors.size() < shown:
-		colors.append(ACTION_COLORS[-1])
-	var bounds: Rect2i = info.bounds
-	var out: Array = []
-	var seed_value := absi(hash(String(info.id)))
-	for i in shown:
-		var fx := fmod(float(seed_value % 997) * 0.013 + i * 0.6180339, 1.0)
-		var fy := fmod(float(seed_value % 991) * 0.017 + i * 0.7548776, 1.0)
-		var at := Vector3(bounds.position.x + 0.5 + fx * maxf(bounds.size.x - 1, 0.1), 0.3, bounds.position.y + 0.5 + fy * maxf(bounds.size.y - 1, 0.1))
-		out.append([at, colors[i]])
-	return out
 
 
 ## #246: liga/desliga a placa 3D de todas as cidades já desenhadas (e das que vierem no próximo `rebuild`).
@@ -121,7 +75,6 @@ func rebuild(store) -> void:
 		else:
 			node.free()
 	nodes.clear()
-	var dots: Array = []
 	for id in store.cities:
 		var info: Dictionary = store.cities[id]
 		var root := Node3D.new()
@@ -138,6 +91,8 @@ func rebuild(store) -> void:
 		plane.material_override = material
 		plane.position = Vector3(bounds.position.x + bounds.size.x / 2.0, 0.03, bounds.position.y + bounds.size.y / 2.0)
 		root.add_child(plane)
+		root.add_child(_outline(bounds))
+		root.add_child(_mark(Vector3(info.location.x + 0.5, 0.0, info.location.y + 0.5)))
 		var label := Label3D.new()
 		label.name = "CityLabel"
 		label.text = label_text(info)
@@ -151,6 +106,7 @@ func rebuild(store) -> void:
 		label.outline_render_priority = LABEL_PRIORITY - 1
 		label.position = Vector3(info.location.x + 0.5, LABEL_HEIGHT, info.location.y + 0.5)
 		label.visible = labels_visible
+		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM # #537: a placa nasce acima do marco, não em cima dele
 		root.add_child(label)
 		var body := StaticBody3D.new()
 		body.set_meta("city_id", id)
@@ -163,15 +119,82 @@ func rebuild(store) -> void:
 		root.add_child(body)
 		add_child(root)
 		nodes[id] = root
-		dots.append_array(dots_of(info))
-	_set_dots(dots)
+	_fit(true)
 
 
-func _set_dots(dots: Array) -> void:
-	var multi: MultiMesh = _dots.multimesh
-	multi.instance_count = dots.size()
-	for i in dots.size():
-		multi.set_instance_transform(i, Transform3D(Basis(), dots[i][0]))
-		multi.set_instance_color(i, dots[i][1])
-	dot_count = dots.size()
-	_dots.visible = dot_count > 0
+## #537: placa, contorno e marco no tamanho de tela de sempre a qualquer zoom (a isométrica é ortogonal: o mundo encolhe com o zoom).
+func set_zoom(size: float) -> void:
+	if absf(size - zoom) < zoom * 0.02:
+		return
+	zoom = size
+	_fit(false)
+
+
+func _fit(_fresh: bool) -> void:
+	for root: Node3D in nodes.values():
+		var label: Label3D = root.get_node_or_null("CityLabel")
+		if label != null:
+			label.pixel_size = LABEL_SCREEN * zoom
+		var mark: Node3D = root.get_node_or_null("CityMark")
+		if mark != null:
+			mark.scale = Vector3.ONE * MARK_SCREEN * zoom
+			if label != null:
+				label.position.y = maxf(LABEL_HEIGHT, MARK_SCREEN * zoom * 1.15) # a placa logo acima da casinha
+		var edge: Node3D = root.get_node_or_null("CityOutline")
+		if edge != null:
+			var width := EDGE_SCREEN * zoom
+			for bar: MeshInstance3D in edge.get_children():
+				var long: bool = bar.get_meta("along_x")
+				bar.scale = Vector3(1.0, 1.0, width) if long else Vector3(width, 1.0, 1.0)
+
+
+func _material() -> StandardMaterial3D:
+	if _mark_material == null:
+		_mark_material = StandardMaterial3D.new()
+		_mark_material.albedo_color = MARK_COLOR
+		_mark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # lê igual de dia e de noite
+	return _mark_material
+
+
+## #537: o contorno dos limites da cidade: quatro barras finas (a espessura acompanha o zoom em `_fit`).
+func _outline(bounds: Rect2i) -> Node3D:
+	var edge := Node3D.new()
+	edge.name = "CityOutline"
+	var x0 := float(bounds.position.x)
+	var z0 := float(bounds.position.y)
+	var x1 := float(bounds.end.x)
+	var z1 := float(bounds.end.y)
+	for side in [[Vector3((x0 + x1) / 2.0, 0.08, z0), x1 - x0, true], [Vector3((x0 + x1) / 2.0, 0.08, z1), x1 - x0, true],
+			[Vector3(x0, 0.08, (z0 + z1) / 2.0), z1 - z0, false], [Vector3(x1, 0.08, (z0 + z1) / 2.0), z1 - z0, false]]:
+		var bar := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(float(side[1]), 0.06, 1.0) if side[2] else Vector3(1.0, 0.06, float(side[1]))
+		bar.mesh = box
+		bar.material_override = _material()
+		bar.position = side[0]
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bar.set_meta("along_x", side[2])
+		edge.add_child(bar)
+	return edge
+
+
+## #537: o marco da cidade: uma casinha (parede e telhado) em pé no lugar dela, lida de longe como "aqui tem gente morando".
+func _mark(at: Vector3) -> Node3D:
+	var mark := Node3D.new()
+	mark.name = "CityMark"
+	mark.position = at
+	var wall := MeshInstance3D.new()
+	var body := BoxMesh.new()
+	body.size = Vector3(0.7, 0.55, 0.7)
+	wall.mesh = body
+	wall.position.y = 0.275
+	var roof := MeshInstance3D.new()
+	var prism := PrismMesh.new()
+	prism.size = Vector3(0.9, 0.4, 0.8)
+	roof.mesh = prism
+	roof.position.y = 0.75
+	for part: MeshInstance3D in [wall, roof]:
+		part.material_override = _material()
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.add_child(part)
+	return mark

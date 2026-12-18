@@ -162,7 +162,8 @@ func test_world_map_shows_density_fauna_groups_and_lod_levels() -> void:
 	var fake = O.transport()
 	fake.on("GET /visual/subscribe?scope=World", {"status": 200, "body": O.world_with_density()})
 	var app = await T.make_app(tree, fake)
-	eq(app.world_view.cities.dot_count, 12, "um ponto por morador na rua")
+	eq(app.world_view.cities.find_children("*", "MultiMeshInstance3D", true, false).size(), 0,
+		"#537: sem pontos da multidão em lugar inventado (a contagem vai na dica)")
 	var plate: String = app.world_view.cities.label_text(app.store.cities["city-a"])
 	check(not "pool" in plate and not "na rua" in plate and "habitantes" in plate, "#225: a placa é nome e população: " + plate)
 	var text: String = app.world_view.cities.detail_text(app.store.cities["city-a"])
@@ -214,6 +215,4 @@ func test_city_renderer_label_without_density_stays_simple() -> void:
 	eq(renderer.label_text({"name": "Alfa", "population": 3}), "Alfa
 3 habitantes")
 	eq(renderer.detail_text({"name": "Alfa", "population": 3}), "", "sem densidade não há detalhe")
-	eq(CityRenderer.dots_of({"id": "x", "bounds": Rect2i(0, 0, 4, 4), "density": {"inside": 100, "actions": []}}).size(),
-		CityRenderer.MAX_DOTS, "no máximo MAX_DOTS por cidade")
 	renderer.free()
