@@ -47,6 +47,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |
 | Medições por entrega (antes/depois, FPS) | [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md) |
 | Medições por entrega, continuação (#527 em diante) | [docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md) |
+| Medições por entrega, continuação (#574 em diante; FPS por opção de Gráficos) | [docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md) |
 | Troca de vista e painéis sem quadro parado (#536) | [docs/desempenho-troca-de-vista.md](docs/desempenho-troca-de-vista.md) |
 | Histórico de desempenho até 2026-11-09 | [docs/desempenho-historico.md](docs/desempenho-historico.md) |
 | Servidor, API e conta Claude | [docs/server.md](../../docs/server.md) |
@@ -56,7 +57,7 @@ que os presets de exportação usam. A janela usa o mesmo ícone (`config/icon`,
 
 Testes do cliente: `bash scripts/client-test.sh [--filter arquivo::teste]` (com `GODOT_BIN` definido se o Godot não estiver no
 lugar padrão). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes e depois (`--steps "stress:500"`) e registre em
-[docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md).
+[docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md).
 
 **FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma
 API própria (build Release do ramo, porta `LW_STRESS_PORT` 5293, banco temporário: a API e o `api.state` do jogador não são tocados), cria um

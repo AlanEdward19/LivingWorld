@@ -1,14 +1,30 @@
 extends Control
-## Opções: tamanho da interface, volume, tela cheia, vsync e idioma (só português por ora). Cada mudança vale na hora
-## e fica guardada nesta máquina (GameSettings). Esc ou "Voltar" fecha. Usada no título e no menu de pausa.
+## Opções em três abas: Geral (tamanho da interface, volume, efeitos, tremor, idioma), Gráficos (tela cheia, vsync, resolução,
+## sombras, escala 3D) e Controles (sensibilidade e inversão do mouse, tamanho das legendas, teclas remapeáveis). Cada mudança
+## vale na hora e fica guardada nesta máquina (GameSettings). Esc ou "Voltar" fecha. Usada no título e no menu de pausa.
+## #574 (AD-395): a página rola dentro da janela (cabe em 1280, 1600 e 1920 como o Personalizar da #539).
 
 signal closed()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const SCALE_NAMES: Array[String] = ["Pequena", "Normal", "Grande", "Maior", "Enorme"]
+const TAB_NAMES: Array[String] = ["Geral", "Gráficos", "Controles"]
+const GENERAL := 0
+const GRAPHICS := 1
+const CONTROLS := 2
+const SUBTITLE_NAMES: Array[String] = ["Pequenas", "Normais", "Grandes", "Enormes"]
+const SUBTITLE_SAMPLE := "Marina: Bom dia! O pão da padaria acabou de sair do forno."
+const GRAPHICS_NOTE := "Sombras mais simples e escala 3D menor deixam cada quadro mais leve: mais FPS em placas de vídeo modestas."
+const FULLSCREEN_NOTE := "Em tela cheia o jogo usa a resolução do monitor; para mais FPS, baixe a escala 3D."
+const LISTEN_TEXT := "Aperte uma tecla… (Esc cancela)"
 
 var settings
+var tab_buttons: Array[Button] = []
+var pages: Array[VBoxContainer] = []
+var current_tab := GENERAL
+var scroll: ScrollContainer
 var scale_pick: OptionButton
 var volume_slider: HSlider
 var volume_label: Label
@@ -20,76 +36,178 @@ var vsync_check: CheckButton
 var language_pick: OptionButton
 var language_note: Label
 const LANGUAGE_NOTE := "Por enquanto o jogo só existe em português; outros idiomas virão depois."
+var resolution_pick: OptionButton
+var resolution_note: Label
+var shadows_pick: OptionButton
+var render_scale_pick: OptionButton
+var sensitivity_slider: HSlider
+var sensitivity_label: Label
+var invert_check: CheckButton
+var subtitle_pick: OptionButton
+var subtitle_sample: Label
+var key_buttons := {} ## id da ação -> botão com a tecla
+var key_notice: Label
+var restore_keys_button: Button
+var listening := "" ## a ação esperando a tecla nova ("" = nenhuma)
 var back_button: Button
+var _resolutions: Array[Vector2i] = []
+var _title: Label
+var _tabs_row: HBoxContainer
+var _footer: Control
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if settings == null:
 		settings = GameSettings.load_from()
-	var box := Kit.screen(self, 560)
-	Kit.title("Opções", 36, box, Kit.GOLD)
+	var box := Kit.screen(self, 620)
+	_title = Kit.title("Opções", 36, box, Kit.GOLD)
+	_tabs_row = Kit.row(box, 8)
+	_tabs_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var group := ButtonGroup.new()
+	for i in TAB_NAMES.size():
+		var tab := Kit.button(TAB_NAMES[i], _tabs_row, show_tab.bind(i))
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.custom_minimum_size.x = 150
+		tab_buttons.append(tab)
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var holder := VBoxContainer.new()
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(holder)
+	for i in TAB_NAMES.size():
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 12)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		page.minimum_size_changed.connect(fit)
+		holder.add_child(page)
+		pages.append(page)
+	_build_general(pages[GENERAL])
+	_build_graphics(pages[GRAPHICS])
+	_build_controls(pages[CONTROLS])
+	_footer = Kit.row(box)
+	back_button = Kit.big_button("Voltar", _footer, close)
+	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	get_viewport().size_changed.connect(fit)
+	show_tab(GENERAL)
+	_refresh_labels()
+
+
+func _build_general(page: VBoxContainer) -> void:
 	scale_pick = OptionButton.new()
 	for i in GameSettings.UI_SCALES.size():
 		scale_pick.add_item("%s (%d%%)" % [SCALE_NAMES[i], int(round(GameSettings.UI_SCALES[i] * 100))], i)
-	scale_pick.select(_nearest_scale(settings.ui_scale))
+	scale_pick.select(_nearest(GameSettings.UI_SCALES, settings.ui_scale))
 	scale_pick.item_selected.connect(func(i: int): settings.ui_scale = GameSettings.UI_SCALES[i]; _changed())
-	_line(box, "Tamanho dos textos e botões", scale_pick)
-	var volume_row := HBoxContainer.new()
-	volume_slider = HSlider.new()
-	volume_slider.min_value = 0
-	volume_slider.max_value = 100
-	volume_slider.step = 5
-	volume_slider.value = round(settings.volume * 100)
-	volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	volume_slider.focus_mode = Control.FOCUS_ALL
-	volume_slider.value_changed.connect(func(v: float): settings.volume = v / 100.0; _changed())
-	volume_row.add_child(volume_slider)
-	volume_label = Label.new()
-	volume_label.custom_minimum_size.x = 56
-	volume_row.add_child(volume_label)
-	_line(box, "Volume", volume_row)
-	var sfx_row := HBoxContainer.new()
-	sfx_slider = HSlider.new()
-	sfx_slider.min_value = 0
-	sfx_slider.max_value = 100
-	sfx_slider.step = 5
-	sfx_slider.value = round(settings.sfx_volume * 100)
-	sfx_slider.focus_mode = Control.FOCUS_ALL
-	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sfx_slider.value_changed.connect(func(v: float): settings.sfx_volume = v / 100.0; _changed())
-	sfx_row.add_child(sfx_slider)
-	sfx_label = Label.new()
-	sfx_label.custom_minimum_size.x = 56
-	sfx_row.add_child(sfx_label)
-	_line(box, "Efeitos (passos, golpes)", sfx_row)
+	_line(page, "Tamanho dos textos e botões", scale_pick)
+	var volume := _slider(round(settings.volume * 100), 0, 100, func(v: float): settings.volume = v / 100.0; _changed())
+	volume_slider = volume[0]
+	volume_label = volume[1]
+	_line(page, "Volume", volume[2])
+	var sfx := _slider(round(settings.sfx_volume * 100), 0, 100, func(v: float): settings.sfx_volume = v / 100.0; _changed())
+	sfx_slider = sfx[0]
+	sfx_label = sfx[1]
+	_line(page, "Efeitos (passos, golpes)", sfx[2])
 	shake_check = _check(settings.shake, func(on: bool): settings.shake = on; _changed())
-	_line(box, "Tremor da câmera", shake_check)
-	fullscreen_check = _check(settings.fullscreen, func(on: bool): settings.fullscreen = on; _changed())
-	_line(box, "Tela cheia", fullscreen_check)
-	vsync_check = _check(settings.vsync, func(on: bool): settings.vsync = on; _changed())
-	_line(box, "Sincronia vertical", vsync_check)
+	_line(page, "Tremor da câmera", shake_check)
 	language_pick = OptionButton.new()
 	language_pick.add_item("Português (Brasil)")
 	language_pick.disabled = true
 	language_pick.tooltip_text = LANGUAGE_NOTE
-	_line(box, "Idioma", language_pick)
-	language_note = Kit.text(LANGUAGE_NOTE, box, 14, Kit.GOLD) # #225: por que está cinza, à vista (antes só numa dica de mouse)
+	_line(page, "Idioma", language_pick)
+	language_note = Kit.text(LANGUAGE_NOTE, page, 14, Kit.GOLD) # #225: por que está cinza, à vista (antes só numa dica de mouse)
 	language_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	Kit.spacer(box, 8)
-	back_button = Kit.big_button("Voltar", box, close)
-	_refresh_labels()
+
+
+func _build_graphics(page: VBoxContainer) -> void:
+	fullscreen_check = _check(settings.fullscreen, func(on: bool): settings.fullscreen = on; _changed())
+	_line(page, "Tela cheia", fullscreen_check)
+	vsync_check = _check(settings.vsync, func(on: bool): settings.vsync = on; _changed())
+	_line(page, "Sincronia vertical", vsync_check)
+	resolution_pick = OptionButton.new()
+	_resolutions = settings.resolutions_for(DisplayServer.screen_get_size() if DisplayServer.get_name() != "headless" else Vector2i.ZERO)
+	for size in _resolutions:
+		resolution_pick.add_item("%d × %d" % [size.x, size.y])
+	resolution_pick.select(maxi(_resolutions.find(settings.resolution), 0))
+	resolution_pick.item_selected.connect(func(i: int): settings.resolution = _resolutions[i]; _changed())
+	_line(page, "Resolução da janela", resolution_pick)
+	resolution_note = Kit.text(FULLSCREEN_NOTE, page, 14, Kit.GOLD)
+	resolution_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	shadows_pick = OptionButton.new()
+	for name in GameSettings.SHADOW_NAMES:
+		shadows_pick.add_item(name)
+	shadows_pick.select(clampi(settings.shadows, 0, GameSettings.SHADOW_HIGH))
+	shadows_pick.item_selected.connect(func(i: int): settings.shadows = i; _changed())
+	_line(page, "Sombras", shadows_pick)
+	render_scale_pick = OptionButton.new()
+	for value in GameSettings.RENDER_SCALES:
+		var tag := " (nítida)" if value >= 1.0 else " (mais leve)" if value <= 0.5 else ""
+		render_scale_pick.add_item("%d%%%s" % [int(round(value * 100)), tag])
+	render_scale_pick.select(_nearest(GameSettings.RENDER_SCALES, settings.render_scale))
+	render_scale_pick.item_selected.connect(func(i: int): settings.render_scale = GameSettings.RENDER_SCALES[i]; _changed())
+	_line(page, "Escala da imagem 3D", render_scale_pick)
+	Kit.text(GRAPHICS_NOTE, page, 14)
+
+
+func _build_controls(page: VBoxContainer) -> void:
+	var sensitivity := _slider(round(settings.mouse_sensitivity * 100), GameSettings.SENSITIVITY_MIN * 100, GameSettings.SENSITIVITY_MAX * 100,
+		func(v: float): settings.mouse_sensitivity = v / 100.0; _changed())
+	sensitivity_slider = sensitivity[0]
+	sensitivity_label = sensitivity[1]
+	_line(page, "Sensibilidade do mouse", sensitivity[2])
+	invert_check = _check(settings.invert_y, func(on: bool): settings.invert_y = on; _changed())
+	_line(page, "Inverter o eixo vertical", invert_check)
+	subtitle_pick = OptionButton.new()
+	for i in GameSettings.SUBTITLE_SCALES.size():
+		subtitle_pick.add_item("%s (%d%%)" % [SUBTITLE_NAMES[i], int(round(GameSettings.SUBTITLE_SCALES[i] * 100))])
+	subtitle_pick.select(_nearest(GameSettings.SUBTITLE_SCALES, settings.subtitle_scale))
+	subtitle_pick.item_selected.connect(func(i: int): settings.subtitle_scale = GameSettings.SUBTITLE_SCALES[i]; _changed())
+	_line(page, "Tamanho das legendas", subtitle_pick)
+	subtitle_sample = Kit.text(SUBTITLE_SAMPLE, page, 15, Color.WHITE) # a fala de exemplo no tamanho escolhido
+	Kit.title("Teclas", 20, page, Kit.GOLD)
+	for action in PlayPrefs.ACTIONS:
+		var id: String = action[0]
+		var key := Button.new()
+		key.custom_minimum_size = Vector2(0, 34)
+		key.focus_mode = Control.FOCUS_ALL
+		key.pressed.connect(listen.bind(id))
+		key_buttons[id] = key
+		_line(page, String(action[1]), key)
+	Kit.text("As setas também andam e o Tab também abre a mochila. Esc, F1, os números e o zoom (+ −) não mudam.", page, 14)
+	key_notice = Kit.text("", page, 15, Kit.GOLD)
+	key_notice.visible = false
+	restore_keys_button = Kit.button("Restaurar teclas padrão", page, restore_keys)
 
 
 func _line(parent: Control, caption: String, control: Control) -> void:
 	var row := Kit.row(parent)
 	var label := Label.new()
 	label.text = caption
-	label.custom_minimum_size.x = 210
+	label.custom_minimum_size.x = 250
 	label.add_theme_font_size_override("font_size", 17)
 	row.add_child(label)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
+
+
+## Controle deslizante com a porcentagem ao lado: [slider, rótulo, linha].
+func _slider(value: float, low: float, high: float, action: Callable) -> Array:
+	var line := HBoxContainer.new()
+	var slider := HSlider.new()
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = 5
+	slider.value = value
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.focus_mode = Control.FOCUS_ALL
+	slider.value_changed.connect(action)
+	line.add_child(slider)
+	var label := Label.new()
+	label.custom_minimum_size.x = 56
+	line.add_child(label)
+	return [slider, label, line]
 
 
 ## Interruptor que diz o próprio estado ("Ligada"/"Desligada").
@@ -103,12 +221,36 @@ func _check(on: bool, action: Callable) -> CheckButton:
 	return check
 
 
-func _nearest_scale(value: float) -> int:
-	var best := 1
-	for i in GameSettings.UI_SCALES.size():
-		if absf(GameSettings.UI_SCALES[i] - value) < absf(GameSettings.UI_SCALES[best] - value):
+func _nearest(values: Array[float], value: float) -> int:
+	var best := 0
+	for i in values.size():
+		if absf(values[i] - value) < absf(values[best] - value):
 			best = i
 	return best
+
+
+func show_tab(index: int) -> void:
+	current_tab = clampi(index, 0, pages.size() - 1)
+	_cancel_listen()
+	for i in pages.size():
+		pages[i].visible = i == current_tab
+		tab_buttons[i].set_pressed_no_signal(i == current_tab)
+	scroll.scroll_vertical = 0
+	fit()
+
+
+## A página rola num quadro da altura que sobra depois do título, das abas, do Voltar e das margens (cabe em qualquer janela).
+func fit() -> void:
+	if scroll == null or not is_inside_tree():
+		return
+	var box := scroll.get_parent() as VBoxContainer
+	var frame := box.get_parent() as Control
+	var panel: StyleBox = frame.get_theme_stylebox("panel")
+	var gap := float(box.get_theme_constant("separation"))
+	var chrome: float = panel.get_margin(SIDE_TOP) + panel.get_margin(SIDE_BOTTOM) + _title.get_combined_minimum_size().y \
+		+ _tabs_row.get_combined_minimum_size().y + _footer.get_combined_minimum_size().y + gap * 3
+	var room: float = get_viewport_rect().size.y - Kit.SCREEN_MARGIN * 2 - chrome
+	scroll.custom_minimum_size.y = clampf(pages[current_tab].get_combined_minimum_size().y, 120.0, maxf(room, 120.0))
 
 
 func _changed() -> void:
@@ -120,14 +262,76 @@ func _changed() -> void:
 func _refresh_labels() -> void:
 	volume_label.text = "%d%%" % int(round(settings.volume * 100))
 	sfx_label.text = "%d%%" % int(round(settings.sfx_volume * 100))
+	sensitivity_label.text = "%d%%" % int(round(settings.mouse_sensitivity * 100))
+	resolution_pick.disabled = settings.fullscreen
+	resolution_note.visible = settings.fullscreen
+	subtitle_sample.add_theme_font_size_override("font_size", roundi(get_theme_default_font_size() * settings.subtitle_scale)) # a base é a da conversa
+	for id in key_buttons:
+		if id != listening:
+			key_buttons[id].text = PlayPrefs.key_name(int(settings.bindings.get(id, PlayPrefs.defaults()[id])))
+
+
+## Espera a próxima tecla para a ação `id` (apertar de novo o mesmo botão cancela).
+func listen(id: String) -> void:
+	if listening == id:
+		_cancel_listen()
+		return
+	_cancel_listen()
+	listening = id
+	key_buttons[id].text = LISTEN_TEXT
+
+
+func _cancel_listen() -> void:
+	if listening != "":
+		listening = ""
+		_refresh_labels()
+
+
+## Tenta pôr `keycode` na ação que espera: reservada é recusada; a de outra ação troca as duas. A frase diz o que houve.
+func bind_key(keycode: int) -> void:
+	var id := listening
+	listening = ""
+	var result := PlayPrefs.assign(settings.bindings, id, keycode)
+	_notice(String(result.message))
+	if bool(result.ok):
+		settings.bindings = result.bindings
+		_changed()
+	else:
+		_refresh_labels()
+
+
+func restore_keys() -> void:
+	_cancel_listen()
+	settings.bindings = {}
+	_changed()
+	_notice("Teclas de volta ao padrão.")
+
+
+func _notice(text: String) -> void:
+	key_notice.text = text
+	key_notice.visible = text != ""
 
 
 func focus_default() -> void:
-	scale_pick.grab_focus()
+	tab_buttons[current_tab].grab_focus()
 
 
 func close() -> void:
+	_cancel_listen()
 	closed.emit()
+
+
+func _input(event: InputEvent) -> void:
+	if listening == "" or not visible or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	get_viewport().set_input_as_handled() # a tecla é a escolha, não um atalho (nem o Esc fecha as Opções)
+	var key := event as InputEventKey
+	if key.keycode == KEY_ESCAPE:
+		_cancel_listen()
+		_notice("Troca cancelada.")
+		return
+	var code := key.keycode if key.keycode != KEY_NONE else DisplayServer.keyboard_get_keycode_from_physical(key.physical_keycode)
+	bind_key(code)
 
 
 func _unhandled_input(event: InputEvent) -> void:

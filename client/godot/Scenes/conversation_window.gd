@@ -58,6 +58,7 @@ var choices: Array = [] ## #455: [{id, text, interaction, available, reason, eff
 var choices_row: HFlowContainer
 var _said: Label ## #543: a última fala do NPC no histórico, em destaque (antes uma segunda cópia dela ficava embaixo: a fala aparecia duas vezes)
 const SAID_SIZE := 17 ## px da fala em destaque
+const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: o tamanho das legendas (as falas) das Opções
 var _title: Label
 var _history: VBoxContainer
 var _status: Label
@@ -315,9 +316,9 @@ func _add_line(who: String, text: String, emotion: String) -> void:
 	var node := _line_node(lines.back())
 	if game_style and who != "Você" and who != "": # #543: a fala do NPC em destaque no próprio histórico, uma vez só
 		if _said != null and is_instance_valid(_said):
-			_said.remove_theme_font_size_override("font_size")
+			_size_line(_said, false)
 		_said = node
-		_said.add_theme_font_size_override("font_size", SAID_SIZE)
+		_size_line(_said, true)
 	_history.add_child(node)
 	_scroll_down.call_deferred()
 
@@ -346,10 +347,20 @@ func _rebuild() -> void:
 		child.queue_free()
 
 
+## #574: a fala no tamanho de legenda das Opções (a em destaque, SAID_SIZE; as outras, a do tema), ambas multiplicadas.
+func _size_line(label: Label, highlight: bool) -> void:
+	if highlight or PlayPrefs.subtitle_scale != 1.0:
+		var base := SAID_SIZE if highlight else get_theme_default_font_size()
+		label.add_theme_font_size_override("font_size", roundi(base * PlayPrefs.subtitle_scale))
+	else:
+		label.remove_theme_font_size_override("font_size")
+
+
 func _line_node(line: Dictionary) -> Control:
 	var label := Label.new()
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = 380
+	_size_line(label, false)
 	if String(line.who) == "": # #455: o fato do motor (a interação aceita ou recusada), sem falante
 		label.text = "· %s" % line.text
 		label.modulate = Color(1, 1, 1, 0.75)

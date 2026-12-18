@@ -26,6 +26,7 @@ var settings
 var _transport
 var _released := false
 var _quitting := false
+var prefs_applied := false ## #574: as preferências locais valem nesta sessão (fora das medidas e capturas `--steps`)
 
 
 func _ready() -> void:
@@ -45,6 +46,7 @@ func _ready() -> void:
 		_play() # medidas e capturas do jogo: sem preferências locais (vsync, escala) para não mudar o número
 		return
 	settings.apply(get_tree())
+	prefs_applied = true
 	_show_menu()
 
 
@@ -60,6 +62,8 @@ func _show_menu() -> void:
 	menu.world_ready.connect(_play)
 	menu.quit_requested.connect(quit_gracefully)
 	add_child(menu)
+	if prefs_applied:
+		settings.apply_shadows(get_viewport()) # #574: o sol do fundo do título no nível de sombras escolhido
 	menu.refresh_server()
 
 
@@ -75,6 +79,8 @@ func _play() -> void:
 	app.resume_body = continued
 	app.menu_requested.connect(_show_menu)
 	app.quit_requested.connect(quit_gracefully)
+	if prefs_applied: # #574: o sol do mundo nasce durante a montagem da cena; recebe o nível de sombras escolhido ao entrar
+		app.child_entered_tree.connect(func(node: Node): if node is DirectionalLight3D: settings.apply_light(node))
 	add_child(app)
 
 

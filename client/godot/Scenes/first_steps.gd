@@ -51,6 +51,7 @@ var _guide_button: Button
 var _title_label: Label
 var speed_cell: Label ## #436: a linha das velocidades da ajuda: vem de `speeds` do tempo do jogador, nunca fixa
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: a ajuda diz as teclas trocadas nas Opções
 const SPEED_ROW := 2 ## a linha "Velocidade do tempo" em PLAYER_SHORTCUTS
 const SHORTCUTS: Array[Array] = [
 	["Andar pelo mundo", "botão direito e arrastar · W A S D ou setas"],
@@ -227,6 +228,7 @@ func open_help() -> void:
 	var playing: bool = app != null and bool(app.get("player_mode"))
 	_showing_actions = false
 	refresh_speeds()
+	refresh_keys()
 	_show_player_page()
 	spectator_grid.visible = not playing
 	_actions_button.visible = playing
@@ -243,6 +245,22 @@ func refresh_speeds() -> void:
 	var hud = app.get("player_hud") if app != null else null
 	var view: Dictionary = hud.time_view if hud != null and hud.get("time_view") is Dictionary else {}
 	speed_cell.text = PlayerFrame.speed_keys_text(view)
+
+
+## #574: as teclas do jogador como estão nas Opções (as linhas fixas trazem as padrão: sem troca, o texto é o mesmo).
+func refresh_keys() -> void:
+	var spaced := " ".join(PackedStringArray([PlayPrefs.label("forward"), PlayPrefs.label("left"), PlayPrefs.label("back"), PlayPrefs.label("right")]))
+	var cells := {0: "%s · mexer o mouse (%s corre, %s pula)" % [spaced, PlayPrefs.label("run"), PlayPrefs.label("jump")],
+		1: "%s (segure %s para a roda de ações)" % [PlayPrefs.label("interact"), PlayPrefs.label("interact")],
+		3: PlayPrefs.label("walls"), 4: "%s · + e −" % PlayPrefs.label("camera")}
+	for row in cells:
+		(player_grid.get_child(row * 2 + 1) as Label).text = cells[row]
+	var key := RegEx.create_from_string("\\bE\\b")
+	for row in PLAYER_ACTIONS.size():
+		var text: String = key.sub(String(PLAYER_ACTIONS[row][1]), PlayPrefs.label("interact"), true)
+		text = text.replace("WASD ou Espaço", "%s ou %s" % [PlayPrefs.move_label(), PlayPrefs.label("jump")])
+		text = text.replace("R (ou Shift", "%s (ou Shift" % PlayPrefs.label("strike")).replace("ou F bloqueia", "ou %s bloqueia" % PlayPrefs.label("block"))
+		(actions_grid.get_child(row * 2 + 1) as Label).text = text
 
 
 ## #238: alterna entre os atalhos e a lista "O que dá para fazer" (só no modo jogador).

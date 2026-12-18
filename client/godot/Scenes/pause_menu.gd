@@ -187,6 +187,8 @@ func show_options() -> void:
 		options.queue_free()
 		options = null
 		_column_root.visible = true
+		if app != null and app.player_hud != null and app.player_hud.frame != null:
+			app.player_hud.frame.refresh_keys() # #574: a faixa de teclas diz as teclas trocadas nas Opções
 		continue_button.grab_focus())
 
 

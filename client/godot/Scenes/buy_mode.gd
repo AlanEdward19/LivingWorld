@@ -1071,13 +1071,15 @@ func _input(event: InputEvent) -> void:
 	if not is_open:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if preload("res://Scenes/play_prefs.gd").is_key(event, "buy"): # #574: a tecla que abriu (a das Opções) fecha
+			close()
+			get_viewport().set_input_as_handled()
+			return
 		match event.keycode:
 			KEY_Q:
 				rotate_by(-1)
 			KEY_E, KEY_R:
 				rotate_by(1)
-			KEY_B:
-				close()
 			KEY_ESCAPE:
 				cancel()
 			_:
