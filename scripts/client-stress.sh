@@ -81,6 +81,13 @@ parse_measure() {
   echo "$fps ${p1:--} ${p5:--} ${worst:--} ${draws:--}"
 }
 
+# O p1 reprova só nos cenários de cena real: o `stress` sintético move os 500 NPCs em lote a cada 30 quadros e o p1 dele pula de
+# 30 a 58 FPS entre rodadas iguais (medido na #528).
+P1_GATED="house village city"
+p1_gated() { case " $P1_GATED " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+# A saída do stress_verdict reprova? ("... regressao" sim; "... sem regressao" e "... insuficiente" não)
+is_regression() { case "$1" in *"sem regressao") return 1 ;; *" regressao") return 0 ;; *) return 1 ;; esac; }
+
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0   # `source` só carrega as funções (testes)
 
 cd "$(dirname "$0")/.."
@@ -202,23 +209,39 @@ val() { eval "printf '%s' \"\${$1:-}\""; }
 record() { # record <B|C> <cenário> <fps p1 p5 pior draws>
   add "$1_$2" "$3"; add "$1P_$2" "$4"; add "$1F_$2" "$5"; add "$1W_$2" "$6"; add "$1D_$2" "$7"
 }
-for sc in "${scenarios[@]}"; do
-  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; house) WORLD="" ;; esac
-  for r in $(seq 1 "$ROUNDS"); do
+# run_pairs <cenário> <de> <até>: as rodadas (ou pares alternados) de <de> a <até>; cada par inverte quem vai primeiro.
+run_pairs() {
+  local sc="$1" r first arm proj f p p5 w d
+  for r in $(seq "$2" "$3"); do
     if [ "$COMPARE" = 1 ]; then
       if [ $((r % 2)) -eq 1 ]; then first=base; else first=cur; fi
       for arm in "$first" $([ "$first" = base ] && echo cur || echo base); do
         proj="$CUR"; [ "$arm" = base ] && proj="$BASE"
         read -r f p p5 w d < <(run_one "$proj" "$sc")
         if [ "$arm" = base ]; then record B "$sc" "$f" "$p" "$p5" "$w" "$d"; else record C "$sc" "$f" "$p" "$p5" "$w" "$d"; fi
-        echo "$sc par $r/$ROUNDS $arm: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
+        echo "$sc par $r/$3 $arm: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
       done
     else
       read -r f p p5 w d < <(run_one "$CUR" "$sc")
       record C "$sc" "$f" "$p" "$p5" "$w" "$d"
-      echo "$sc rodada $r/$ROUNDS: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
+      echo "$sc rodada $r/$3: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
     fi
   done
+}
+# A queda na média ou no p1 do cenário (o p1 do stress é só informativo: P1_GATED).
+regressed() {
+  is_regression "$(stress_verdict "$(val "B_$1")" "$(val "C_$1")" "$TOL")" && return 0
+  p1_gated "$1" && is_regression "$(stress_verdict "$(val "BP_$1")" "$(val "CP_$1")" "$P1TOL")"
+}
+for sc in "${scenarios[@]}"; do
+  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; house) WORLD="" ;; esac
+  run_pairs "$sc" 1 "$ROUNDS"
+  # Máquina dividida: um processo alheio derruba 3 de 5 pares de um lado só. Queda vista é confirmada com outros N pares e o
+  # veredito sai dos 2N; a queda real fica, o ruído se dilui.
+  if [ "$COMPARE" = 1 ] && regressed "$sc"; then
+    echo "$sc: queda nos $ROUNDS pares; confirmando com mais $ROUNDS"
+    run_pairs "$sc" $((ROUNDS + 1)) $((ROUNDS * 2))
+  fi
 done
 
 worst_of() { printf '%s\n' $1 | grep -v '^-$' | sort -g | tail -n 1; }
@@ -240,7 +263,9 @@ for sc in "${scenarios[@]}"; do
   if [ "$verdict" = insuficiente ] || [ "$n" -lt 3 ]; then verdict=insuficiente; [ "$status" = 0 ] && status=4; fi
   [ "$verdict" = regressao ] && status=1
   p1="sem p1 na base"
-  if [ "$(median_of "$(val "BP_$sc")")" != - ]; then
+  if ! p1_gated "$sc"; then
+    p1="p1 $(median_of "$(val "BP_$sc")") -> $(median_of "$(val "CP_$sc")") (informativo)"
+  elif [ "$(median_of "$(val "BP_$sc")")" != - ]; then
     read -r pb pc pd pbelow pn pverdict < <(stress_verdict "$(val "BP_$sc")" "$(val "CP_$sc")" "$P1TOL")
     if [ "$pverdict" = insuficiente ] || [ "$pn" -lt 3 ]; then pverdict=insuficiente; [ "$status" = 0 ] && status=4; fi
     [ "$pverdict" = regressao ] && status=1

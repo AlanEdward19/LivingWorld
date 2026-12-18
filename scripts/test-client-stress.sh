@@ -50,6 +50,15 @@ ok "a casa não confere o escopo" "$(parse_measure house "${PERF/scope=City/scop
 ok "linha do stress" "$(parse_measure stress 'stress: npcs=500 fps=57.9 pior_quadro_ms=136.2 (monitor 60)')" "57.9 - - 136.2 -"
 ok "fps de antes (base sem perf)" "$(parse_measure city 'fps: 14.6 pior_quadro_ms=146.6 nos=21755 objetos_desenhados=31708')" "14.6 - - 146.6 -"
 ok "rodada sem linha falha" "$(parse_measure city '')" "- - - - -"
+# Queda vista pede confirmação (mais N pares); o p1 do stress sintético é só informativo.
+ok "regressão reconhecida" "$(is_regression "$(stress_verdict '100 100 100' '80 80 80' 3)" && echo sim || echo nao)" "sim"
+ok "sem regressão não é regressão" "$(is_regression "$(stress_verdict '100 100 100' '100 100 100' 3)" && echo sim || echo nao)" "nao"
+ok "insuficiente não é regressão" "$(is_regression "$(stress_verdict '- -' '- -' 3)" && echo sim || echo nao)" "nao"
+ok "p1 reprova na cena real, não no stress" "$(for s in city village house stress; do p1_gated $s && printf '%s ' $s; done)" "city village house "
+# Vila do PR da #528 contra a main (mesmo desenho dos dois lados): 3 de 5 pares caíram por carga alheia; os 5 pares de
+# confirmação (aqui ilustrativos, sem a carga alheia) diluem o ruído. Uma queda real de 10% em todos os pares fica.
+ok "ruído de 5 pares é diluído na confirmação" "$(verdict '115.2 150.0 144.9 132.0 124.5 128.0 140.2 119.9 135.1 131.0' '117.2 132.0 110.0 171.2 90.0 133.5 141.0 125.2 136.0 128.4' 5)" "sem regressao"
+ok "queda real de 10% sobrevive à confirmação" "$(verdict '130 140 120 135 125 128 140 119 135 131' '117 126 108 121 112 115 126 107 121 118' 5)" "regressao"
 ok "mediana ignora rodada falha" "$(median_of '60 - 58 59')" "59.0"
 ok "mediana sem rodada válida" "$(median_of '- -')" "-"
 if [ "$fails" = 0 ]; then echo "test-client-stress: OK"; else echo "test-client-stress: $fails falha(s)" >&2; fi
