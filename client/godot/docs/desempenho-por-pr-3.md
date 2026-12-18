@@ -1,0 +1,42 @@
+# Cliente Godot: medições de desempenho por entrega (3)
+
+> Parte do [README](../README.md). Continuação de [desempenho-por-pr-2.md](desempenho-por-pr-2.md) (cheio, 100 linhas).
+> Piso e método: [desempenho.md](desempenho.md).
+
+## #574 (AD-395): Opções de Gráficos, FPS por opção
+
+Máquina de referência (RTX 3050, monitor 5120×1440, 59 Hz), Cidade (400, `grande-metropole`) na vista da cidade, sem vsync, API
+própria. Medida **intercalada na mesma sessão** (passo `gfx:` do `--steps`): 5 ciclos, cada ciclo mede todas as opções por 3 s
+em ordem girada; a tabela traz a mediana das 5 amostras (FPS médio, p1 e tempo de GPU por quadro). A máquina é dividida com
+outros agentes: medir uma opção por rodada separada (o `client-stress.sh` com `LW_STRESS_CITY_STEPS`) deu 70–190 FPS na mesma
+opção; intercalada, o ruído cai em todas as opções por igual.
+
+**Janela 1600×900 (o padrão do projeto).** A cena fica limitada pela CPU (~5 ms por quadro) e a GPU sobra (3,6 ms): as
+opções baixam o tempo de GPU, mas quase não mexem no FPS.
+
+| Opção | FPS | p1 | GPU ms/quadro |
+| --- | --- | --- | --- |
+| Padrão (sombras altas, escala 100%) | 209,0 | 144,0 | 3,57 |
+| Sombras desligadas / baixas / médias | 212,6 / 194,6 / 190,6 | 143,7 / 141,4 / 133,7 | 2,53 / 3,19 / 3,53 |
+| Escala 3D 85% / 75% / 50% | 187,1 / 189,9 / 200,7 | 120,0 / 132,5 / 135,0 | 3,48 / 3,31 / 2,97 |
+| Janela 1280×720 / 1920×1080 | 184,0 / 193,9 | 120,0 / 119,5 | 3,16 / 4,00 |
+
+**Tela cheia (5120×1440, a resolução do monitor).** Aqui a GPU manda e as opções sobem o FPS de verdade:
+
+| Opção | FPS | p1 | GPU ms/quadro |
+| --- | --- | --- | --- |
+| Janela 1600×900 (referência) | 186,2 | 152,6 | 4,34 |
+| Tela cheia, padrão | 92,8 | 65,8 | 9,45 |
+| Sombras desligadas / baixas / médias | 124,6 / 116,2 / 105,3 | 85,0 / 90,0 / 92,1 | 6,75 / 7,21 / 8,12 |
+| Escala 3D 85% / 75% / 67% / 50% | 77,2 / 112,3 / 139,3 / 146,4 | 66,0 / 75,3 / 110,0 / 120,0 | 10,99 / 7,55 / 6,15 / 5,67 |
+
+Escala 3D menor sobe o FPS medido: 67% dá +50% e 50% dá +58% em tela cheia. A 85% o FSR 1 (duas passadas na resolução de
+saída) custa quase o que poupa; a amostra mediana ficou abaixo do padrão (um ciclo de 15 ms de GPU por carga alheia).
+**Padrão escolhido**: sombras altas e escala 100% (o que o jogo sempre teve), janela 1600×900: o piso da Cidade (média ≥ 90,
+p1 ≥ 50) passa na janela (209) e em tela cheia (92,8; p1 65,8); quem tem placa modesta ou monitor grande baixa a escala.
+
+Sem regressão com o padrão (`client-stress.sh --compare`, 5 pares + 5 de confirmação, contra `b5a4fc2c`): stress:500 58,6 → 58,6;
+Vila (150) 170,9 → 185,1 (p1 107,2 → 112,7); casa aberta 59,3 → 59,6 (p1 40,8 → 55,1); Cidade (400) 124,0 → 144,8 (p1 75,0 → 80,0);
+draws iguais (stress 75, Vila 1523, casa 142); veredito "sem regressão". O padrão não muda nada no quadro (as medidas `--steps`
+nem leem as preferências); a diferença é ruído da máquina dividida. Por quadro, o jogador lê as teclas de um dicionário em cache
+(`PlayPrefs.step_keys`), sem alocar.

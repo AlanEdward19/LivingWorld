@@ -1,6 +1,8 @@
 extends RefCounted
 ## Atalhos de teclado e clique do App (ver a linha de ajuda em AppUi.HELP). Só traduz a tecla em ação do App.
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: o golpe do jogador tem a tecla das Opções
+
 ## Esc pula as dicas ou fecha a ajuda; depois fecha a janela da frente, a conversa e sai do prédio; sem nada aberto,
 ## abre (ou fecha) o menu de pausa. Sair da cidade: botão "◀ Mapa do mundo" ou afastar a câmera.
 ## Playtest 11 (o dono): com o jogador no corpo, Esc dentro de casa NÃO sai do foco da casa (desmontava o interior e o corpo parecia saltar para outro
@@ -39,10 +41,14 @@ static func escape(app) -> void:
 
 ## #222: no modo jogador só valem as teclas do jogador (Esc e F1 aqui; o resto é do player_hud e da câmera): os atalhos do
 ## espectador (B, R, T, M, N, V, L, F, X, P, H, Tab...) não disparam no meio do jogo.
-const PLAYER_KEYS := [KEY_ESCAPE, KEY_F1, KEY_F10, KEY_QUESTION, KEY_SLASH, KEY_R] ## #267: R é o golpe do jogador (o clique agora vai até / interage)
+const PLAYER_KEYS := [KEY_ESCAPE, KEY_F1, KEY_F10, KEY_QUESTION, KEY_SLASH] ## #267: e o golpe do jogador (R por padrão; #574: a tecla das Opções)
 
 
 static func handle(app, event: InputEvent) -> void:
+	if app.player_mode and event is InputEventKey and event.pressed and PlayPrefs.is_key(event, "strike"):
+		if app.player_hud.is_active and not app.modal.active and not app.conversation.input.has_focus():
+			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
+		return
 	if app.player_mode and event is InputEventKey and event.pressed and not event.keycode in PLAYER_KEYS:
 		return
 	if event is InputEventKey and event.pressed:
@@ -61,11 +67,7 @@ static func handle(app, event: InputEvent) -> void:
 			KEY_F8:
 				app._toggle_admin()
 			KEY_R:
-				if app.player_mode:
-					if app.player_hud.is_active and not app.modal.active and not app.conversation.input.has_focus():
-						app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
-				else:
-					app._toggle_reports()
+				app._toggle_reports() # o espectador (o golpe do jogador sai acima)
 			KEY_I:
 				if app.selected_npc >= 0 and not app.player_hud.is_active:
 					app.incarnate(app.selected_npc)
