@@ -148,6 +148,7 @@ var _starts := 0
 
 
 func _ready() -> void:
+	entry_t0 = Time.get_ticks_msec()
 	var real := HttpTransport.new()
 	add_child(real)
 	var mine := _starts + 1
@@ -245,7 +246,9 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	await _load_world_info()
 	if mine != _starts:
 		return
+	mark_entry("info")
 	await stream.subscribe("World")
+	mark_entry("mundo")
 
 
 ## Identidade do mundo (`GET /world/info`) e catálogo do período: nomes de ofício, habilidade, recurso e tipo de prédio.
@@ -900,6 +903,7 @@ func incarnate(id: int) -> void:
 		return
 	await resume_for_play()
 	if await player_hud.incarnate(id, registry.person_name(id)):
+		mark_entry("incarnate")
 		if player_actor() != null:
 			await clock_panel.refresh() # #256: com jogador o ritmo muda; o relógio da tela relê já, não extrapola o ritmo velho até o próximo ciclo
 			await _drive(id)
@@ -909,7 +913,9 @@ func incarnate(id: int) -> void:
 		cover_entry(true, 0.35, "Voltando a %s…" % player_hud.npc_name)
 		_seeking_body = true
 		clock_panel.refresh() # #256
-		await _arrive(id, await _body_city(id))
+		var city_id := await _body_city(id)
+		mark_entry("cidade_do_corpo")
+		await _arrive(id, city_id)
 		await _load_powers(id)
 
 
@@ -939,11 +945,13 @@ func _enter_last_body() -> bool:
 	if id < 0:
 		return false
 	var page: Dictionary = await api.npc_page("", 0, 200, "")
+	mark_entry("npc_page")
 	if page.ok and page.body is Dictionary:
 		for item in page.body.get("items", []):
 			if int(item.id.value) == id:
 				store.names[id] = String(item.name)
 	await select_npc(id)
+	mark_entry("select")
 	await incarnate(id)
 	return player_hud.is_active
 
@@ -1058,7 +1066,9 @@ func _arrive(id: int, city_id: String) -> void:
 			enter_scope("City", city_id) # sem await: a assinatura (com reconexão) não tem limite; a espera abaixo tem
 		while not _city_drawn(city_id) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
+		mark_entry("cidade")
 	await materialize_body(id, city_id, deadline)
+	mark_entry("corpo")
 	_seeking_body = false
 	_body_missing_since = -1
 	_take_body(id)
@@ -1069,6 +1079,32 @@ func _arrive(id: int, city_id: String) -> void:
 		rig.yaw = arrival_yaw(arrival_direction) if arrival_direction != Vector2.INF else behind_body_yaw(rig.yaw, ANY_TURNS)
 		rig.follow(own)
 	cover_entry(false)
+	mark_entry("aberta")
+	report_entry()
+
+
+## #563: medida da entrada (só diagnóstico, impressa com `--steps`): segundos desde o `_ready` até cada etapa, e o custo dos quadros
+## que aplicam os snapshots (FrameCost). A cortina abre em `aberta`; o 1º quadro descoberto é o seguinte.
+var entry_t0 := -1
+var entry_marks := PackedStringArray()
+
+
+func mark_entry(step: String) -> void:
+	if entry_t0 >= 0:
+		entry_marks.append("%s=%.2f" % [step, (Time.get_ticks_msec() - entry_t0) / 1000.0])
+
+
+func report_entry() -> void:
+	if entry_t0 < 0:
+		return
+	entry_t0 = -1
+	if DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
+		return
+	var applied := PackedStringArray()
+	for stage in ["snapshot.World", "snapshot.City", "snapshot.after"]:
+		if FrameCost.usec.has(stage):
+			applied.append("%s=%.0fms/%d" % [stage, FrameCost.usec[stage] / 1000.0, FrameCost.count[stage]])
+	print("entrada: %s | %s" % [" ".join(entry_marks), " ".join(applied)])
 
 
 const ENTRY_WAIT_S := 15.0 ## #529: o máximo que a cortina espera a cidade e o corpo (servidor lento ou fora); depois abre e o `follow_director` prende o corpo quando chegar
