@@ -184,6 +184,7 @@ func _continue_pass() -> void:
 	var count: int = _pass.count
 	var i: int = _pass.i
 	var started := Time.get_ticks_usec()
+	var budget_us := FrameCost.slice_ms(ROAD_SLICE_MS) * 1000.0 # #561: com o que as outras fatias já gastaram no quadro
 	while i < cells.size():
 		var cell: Vector2i = cells[i]
 		i += 1
@@ -207,7 +208,7 @@ func _continue_pass() -> void:
 				_cell_cache[cell] = entry
 		buffer.append_array(entry.data)
 		count += int(entry.n)
-		if not FrameCost.unbounded_slices and (i & 63) == 0 and Time.get_ticks_usec() - started >= ROAD_SLICE_MS * 1000.0 and i < cells.size():
+		if not FrameCost.unbounded_slices and (i & 63) == 0 and Time.get_ticks_usec() - started >= budget_us and i < cells.size():
 			_pass.i = i
 			_pass.buffer = buffer
 			_pass.count = count
@@ -316,12 +317,13 @@ func _continue_lots() -> void:
 	var saved := _pieces # a malha de ruas tem a sua lista: os quintais montam na deles
 	_pieces = _lots_pass.pieces
 	var started := Time.get_ticks_usec()
+	var budget_us := FrameCost.slice_ms(ROAD_SLICE_MS) * 1000.0 # #561: com o que as outras fatias já gastaram no quadro
 	while i < ids.size():
 		var building = store.buildings.get(ids[i]) if store != null else null
 		i += 1
 		if building != null:
 			_lot(building)
-		if not FrameCost.unbounded_slices and (i & 7) == 0 and Time.get_ticks_usec() - started >= ROAD_SLICE_MS * 1000.0 and i < ids.size():
+		if not FrameCost.unbounded_slices and (i & 7) == 0 and Time.get_ticks_usec() - started >= budget_us and i < ids.size():
 			_lots_pass.i = i
 			_lots_pass.pieces = _pieces
 			_pieces = saved

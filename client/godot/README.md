@@ -49,6 +49,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Medições por entrega, continuação (#527 em diante) | [docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md) |
 | Medições por entrega, continuação (#574 em diante; FPS por opção de Gráficos) | [docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md) |
 | Troca de vista e painéis sem quadro parado (#536) | [docs/desempenho-troca-de-vista.md](docs/desempenho-troca-de-vista.md) |
+| Quadros residuais da troca de vista e da entrada (#561) | [docs/desempenho-quadros-residuais.md](docs/desempenho-quadros-residuais.md) |
 | Multidão de perto: pose pelo tamanho na tela (#564) | [docs/desempenho-multidao.md](docs/desempenho-multidao.md) |
 | Histórico de desempenho até 2026-11-09 | [docs/desempenho-historico.md](docs/desempenho-historico.md) |
 | Servidor, API e conta Claude | [docs/server.md](../../docs/server.md) |

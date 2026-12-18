@@ -252,6 +252,7 @@ func spawn_step(budget_ms: float = SPAWN_SLICE_MS) -> void:
 	if _spawn_queue.is_empty():
 		return
 	var started := Time.get_ticks_usec()
+	budget_ms = FrameCost.slice_ms(budget_ms) # #561: com o que as outras fatias já gastaram no quadro
 	while not _spawn_queue.is_empty():
 		var id = _spawn_queue.pop_front()
 		if store.npcs.has(id) and not nodes.has(id):

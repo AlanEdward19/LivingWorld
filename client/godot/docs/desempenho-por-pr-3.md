@@ -43,3 +43,7 @@ nem leem as preferências); a diferença é ruído da máquina dividida. Por qua
 
 **#557 (AD-396, ano a partir de 1):** `client-stress.sh --compare --rounds 3` contra a main: stress:500 58,2 → 58,1; Vila (150) 92,7 → 91,6 (6 pares, 3 abaixo: ruído); casa 60 → 60;
 Cidade (400) 73,8 → 79,7 (abaixo do piso 90 nos dois lados: máquina dividida). Sem regressão; a mudança só formata texto ao chegar um status.
+
+**#561 (AD-399, quadros residuais):** `client-stress.sh --compare` (5 pares) contra `70f04918`: Vila (150) 213,8 → 218,1; Cidade (400)
+214,0 → 216,0; praça 158,5 → 154,3 (−2,6%, dentro dos 3%); stress:500 13,3 → 13,1 e casa 12,8 → 13,1 (os dois lados presos a ~13 FPS
+com vsync na máquina dividida: piso abaixo igual na base). Sem regressão; motor intocado (custo por NPC-tick igual).
