@@ -90,11 +90,11 @@ func test_the_turn_buttons_show_go_now_in_the_window_and_skip_only_when_alone_an
 func test_the_relation_panel_stacks_above_the_card_and_never_covers_it() -> void:
 	var card_h := 480.0
 	var top := PlayerFrame.stack_offset(card_h, 0.0)
-	check(top <= -(44.0 + card_h), "acima do topo do cartão (%s)" % top)
+	check(top <= -(PlayerFrame.EDGE + card_h), "acima do topo do cartão (%s)" % top) # #543: o cartão senta a EDGE da base (antes 44)
 	var with_bar := PlayerFrame.stack_offset(card_h, 36.0)
 	check(with_bar < top, "e acima da barra de ação quando ela aparece")
 	var screen := Rect2(0, 0, 1600, 900)
-	var card := Rect2(16, screen.size.y - 44.0 - card_h, 260, card_h)
+	var card := Rect2(16, screen.size.y - PlayerFrame.EDGE - card_h, PlayerFrame.CARD_W, card_h)
 	var relation := Rect2(16, screen.size.y + with_bar - 170.0, 250, 170.0)
 	check(not relation.intersects(card), "os retângulos não se tocam")
 	check(screen.encloses(relation), "e o painel cabe na tela")
