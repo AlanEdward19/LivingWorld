@@ -255,3 +255,49 @@ func test_the_buy_footer_grows_up_and_stays_on_screen() -> void:
 		var foot: Rect2 = mode._foot.get_global_rect()
 		check(foot.end.y <= float(size.y) + 0.5, "%dx%d: o rodapé %s termina na tela" % [size.x, size.y, foot])
 		host.queue_free()
+
+
+## #573: contraste WCAG do texto da faixa de teclas, composto como o motor desenha: fundo da faixa e texto, os dois vezes o alfa do nó, sobre o chão.
+static func _lin(c: float) -> float:
+	return c / 12.92 if c <= 0.04045 else pow((c + 0.055) / 1.055, 2.4)
+
+
+static func _lum(c: Color) -> float:
+	return 0.2126 * _lin(c.r) + 0.7152 * _lin(c.g) + 0.0722 * _lin(c.b)
+
+
+func _strip_contrast(label: Label, ground: Color) -> float:
+	var a := label.modulate.a
+	var bg := ground
+	var back = label.get_theme_stylebox("normal")
+	if back is StyleBoxFlat:
+		bg = ground.lerp(Color(back.bg_color, 1.0), back.bg_color.a * a)
+	var fg: Color = label.get_theme_color("font_color")
+	var text := bg.lerp(Color(fg, 1.0), fg.a * a)
+	var hi := maxf(_lum(text), _lum(bg))
+	var lo := minf(_lum(text), _lum(bg))
+	return (hi + 0.05) / (lo + 0.05)
+
+
+func test_the_key_strip_stays_readable_by_day_and_night_after_the_fade() -> void:
+	var night := Color(0.05, 0.07, 0.15) # o piso azul-escuro da captura das 22:00
+	var day := Color(0.75, 0.78, 0.70) # o chão claro do dia
+	var made: Array = await _screen(SIZES[1])
+	var frame = made[1]
+	frame.rest_hints(0.05, 0.1)
+	await wait_until(func(): return frame.hints.modulate.a < 0.85)
+	await wait_until(func(): return frame.hints.modulate.a <= PlayerFrame.HINTS_DIM_ALPHA + 0.001 or frame.hints.modulate.a < 0.5)
+	var dim: float = frame.hints.modulate.a
+	check(dim > 0.5 and dim < 1.0, "discreta, mas não some: alfa %s" % dim)
+	for ground in [night, day]:
+		var ratio := _strip_contrast(frame.hints, ground)
+		check(ratio >= 4.5, "contraste da faixa depois do fade >= 4,5:1 sobre %s: %.2f" % [ground, ratio])
+	frame.set_hint_context(false, true) # muda o contexto: volta a 100%
+	eq(frame.hints.modulate.a, 1.0, "mudou o contexto: a faixa volta a 100%")
+	await wait_until(func(): return frame.hints.modulate.a < 0.85)
+	var key := InputEventKey.new()
+	key.keycode = KEY_W
+	key.pressed = true
+	frame._input(key)
+	eq(frame.hints.modulate.a, 1.0, "uma tecla usada: a faixa volta a 100%")
+	made[0].queue_free()
