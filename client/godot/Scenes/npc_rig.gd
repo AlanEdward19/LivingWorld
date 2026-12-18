@@ -10,6 +10,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
+const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const SHOE := Color("4a3524")
 const BELT := Color("3a2a1c")
 const LEG_X := 0.08
@@ -515,8 +516,26 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 	if lying:
 		var torso_back: float = -(a._torso.transform * a._torso.mesh.get_aabb()).position.z
 		_hem.scale.z = minf(a._torso_base.z, torso_back / (_hem_r * 0.8))
+		var side_down := absf(a._body.transform.basis.x.y)
+		if side_down > 0.01: # #612: de lado (caído) a roda desce pela lateral: o pano assenta no apoio do tronco, não abaixo dele
+			var inv: Transform3D = a.global_transform.affine_inverse()
+			var support := _low_of(inv, a._torso)
+			for i in 3:
+				var below := support - _low_of(inv, _hem)
+				if below <= 0.0:
+					break
+				_hem.scale.x = maxf(0.05, _hem.scale.x - below / (_hem_r * side_down))
 	else:
 		_hem.scale.z = a._torso_base.z * fold
+
+
+## O ponto mais baixo (referencial do ator) dos vértices da malha `part` (cache por malha em `ClipProbe`).
+static func _low_of(inv: Transform3D, part: MeshInstance3D) -> float:
+	var xf: Transform3D = inv * part.global_transform
+	var low := INF
+	for p in ClipProbe.mesh_points(part.mesh):
+		low = minf(low, (xf * p).y)
+	return low
 
 
 ## O passo de lado do corpo no lugar do uso (unidades): o do uso e o que afasta o braço das peças dos lados.

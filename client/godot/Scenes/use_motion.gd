@@ -304,11 +304,20 @@ const REST_TURNS := [0.15, 0.3, 0.45, 0.6, 0.8]
 static func _rest_on_floor(a) -> void:
 	var inv: Transform3D = a.global_transform.affine_inverse()
 	a._body.position.y -= _lowest(inv, [a._torso])
+	var rest := rest_head(a, inv)
+	a._head.rotation = rest[0]
+	a._body.position.y += float(rest[1])
+
+
+## #589/#612: a cabeça deitada no chão (o plano y = 0 do ator) pousa nele pela malha de cada um (a nuca, o cabelo volumoso, o coque, o
+## chapéu): se ainda entra, gira o mínimo no pescoço; devolve [a rotação da cabeça, o quanto o corpo ainda sobe]. Mede vértices: quem chama
+## e repete a pose a cada quadro guarda o resultado (`npc_actor.lying_rest`).
+static func rest_head(a, inv: Transform3D) -> Array:
 	var heads: Array = a._head.find_children("*", "MeshInstance3D", true, false)
 	var low := _lowest(inv, heads)
-	if low >= 0.0:
-		return
 	var base: Vector3 = a._head.rotation
+	if low >= 0.0:
+		return [base, 0.0]
 	var best := base
 	for turn in REST_TURNS:
 		for axis in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
@@ -319,9 +328,8 @@ static func _rest_on_floor(a) -> void:
 				best = a._head.rotation
 		if low >= 0.0:
 			break
-	a._head.rotation = best
-	if low < 0.0:
-		a._body.position.y -= low
+	a._head.rotation = base
+	return [best, maxf(0.0, -low)]
 
 
 ## O ponto mais baixo (unidades do boneco, referencial do ator) das malhas visíveis `parts`.
@@ -431,6 +439,12 @@ static func lie(a, own: Array = []) -> void:
 	for i in a._legs.size():
 		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), axis, hip_z)
 		a._legs[i].rotation.x = -PI / 2.0
+	if boxes.is_empty(): # #612: no chão, o corpo e a cabeça de cada um (o porte, o cabelo, o chapéu) pousam nele, não abaixo dele
+		var rest: Array = a.lying_rest()
+		a._head.rotation = rest[0]
+		a._body.position.y += float(rest[1])
+		for leg in a._legs:
+			leg.position.y += float(rest[1])
 
 
 ## Da junta da cabeça à nuca (unidades, com o cabelo): o quanto a cabeça deitada desce abaixo do eixo do pescoço.

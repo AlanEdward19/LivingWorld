@@ -1563,6 +1563,24 @@ const JUMP_HEIGHT := 0.22 ## altura do salto em unidades do boneco (~0,4 m num a
 var _strike_until := -1.0
 
 
+## #612: deitado no chão sem cama, a cabeça e o quanto o corpo sobe para nada da malha ficar abaixo do chão (`UseMotion.rest_head` e o
+## tronco). Mede vértices só quando muda o que dá a forma (o cabelo, a cabeça, o chapéu, a barba, o porte); senão devolve o guardado.
+var _rest_key: Array = []
+var _rest: Array = []
+func lying_rest() -> Array:
+	if not is_inside_tree(): # fora da cena não há chão nem desenho a medir
+		return [_head.rotation, 0.0]
+	var key := [_hair_mesh.mesh, _hair_mesh.scale, _hair_mesh.visible, _head.scale, _head.rotation, _head.get_child_count(), _torso.scale,
+		_body.transform, is_visible_in_tree(), _hat.get_instance_id() if is_instance_valid(_hat) else 0]
+	if key != _rest_key:
+		_rest_key = key
+		var inv := global_transform.affine_inverse()
+		var torso := UseMotion._lowest(inv, [_torso])
+		var rest := UseMotion.rest_head(self, inv)
+		_rest = [rest[0], maxf(float(rest[1]), -torso)]
+	return _rest
+
+
 static func _lies(key: String) -> bool:
 	return key == "sleep" or UseMotion.lying(key)
 
@@ -1724,7 +1742,7 @@ func _animate(dt: float) -> void:
 			nodes[i].position = Vector3(_blend_from[i][1]).lerp(nodes[i].position, w)
 		if _blend_lying: # #589: deitar e levantar: a meio da mistura nada do corpo fica abaixo do chão (sobe o que a malha pede)
 			var low := UseMotion._lowest(global_transform.affine_inverse(), [_torso] + _legs[0].find_children("*", "MeshInstance3D", true, false)
-				+ _legs[1].find_children("*", "MeshInstance3D", true, false))
+				+ _legs[1].find_children("*", "MeshInstance3D", true, false) + _head.find_children("*", "MeshInstance3D", true, false)) # #612: e a cabeça
 			if low < 0.0:
 				_body.position.y -= low
 				for leg in _legs:

@@ -18,6 +18,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   - rampa, degrau e soleira (o pé de apoio a ≤ 2 cm do chão, nada dentro dele);
   - o jogador andando 2 s contra mesa, escrivaninha e cama (de frente, de lado, na diagonal, andando e correndo);
   - cama própria, cama de doente, caído, ajoelhado, vomitando e as posturas da emoção, com e sem rig.
+- `tests/test_head_above_ground.gd` (#612): dormir na rua, levantar andando e cair, com cada cabelo, chapéu e os genes do motor
+  (cabelo volumoso, porte largo), em 4 corpos, com e sem rig.
 - `tests/test_camera_rig.gd::test_first_person_draws_no_part_of_the_own_head`.
 
 ## Ancoragem pela peça medida
@@ -31,7 +33,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   própria do NPC e a de doente são medidas do mesmo jeito (`UseAnchor.measure_own`; colchão e travesseiro são tecido, a coberta
   por cima do corpo não é onde ele deita).
 - **Caído** (`_rest_on_floor`): o tronco girado encosta no piso pela malha; a nuca e o cabelo (maiores que as costas na criança)
-  giram o mínimo no pescoço até pousar. **Ajoelhado**: o pé que gira ao ajoelhar sobe o que a malha do sapato pede já na transição.
+  giram o mínimo no pescoço até pousar; de lado, a roda da saia assenta no apoio do tronco. **Dormir no chão** (#612): a mesma
+  regra da cabeça (`UseMotion.rest_head`) e do tronco, guardada por ator até mudar a forma (`npc_actor.lying_rest`). **Ajoelhado**: o pé que gira ao ajoelhar sobe o que a malha do sapato pede já na transição.
 - **Banheira** (`_tub_fit`): dobra os joelhos e escorrega ao comprido até pés, canela, costas e nuca caberem nas paredes.
 - **Em pé** (`_settle`, `_clear_back`, `_clear_sides`): recua da frente da peça, avança do que fica atrás (o vidro do box) e dá um
   passo de lado (`side_x` do rig, medido no braço de cima já no passo; no máximo `SIDE_MAX`) se o braço chegaria à parede do lado.
@@ -78,5 +81,4 @@ multidão custa o de antes. Medida em `client-stress.sh --compare` (praça, Vila
 - A sonda ainda não está ligada aos bonecos do jogo: no jogo eles andam no plano da rota e flutuam sobre a margem que desce (até
   ~17 cm na beira da água; não entram no chão). Ligada, a varredura da Vila achou o corpo entrando no chão onde a rua/lote plano
   encosta na margem rebaixada (um degrau desenhado): #611.
-- A Vila adiantada (mês 11) tem cabeça 0,5–1,6 cm abaixo do chão (andando com carga, dormindo fora): #612.
 - A perna curta do boneco não alcança o chão sentada em cadeira de altura real (o pé pende; não atravessa): #592.
