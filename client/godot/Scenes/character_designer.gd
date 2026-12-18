@@ -53,7 +53,10 @@ var message := ""
 var error_step := -1 ## a etapa que causou o erro do motor (-1 = nenhum)
 var step := 0
 var reached := 0 ## a etapa mais avançada já visitada (as anteriores a ela se abrem pelo topo)
-var seed_number := 1
+const DEFAULT_AGE_MIN := 18 ## #541: faixa do padrão sorteado (adulto jovem)
+const DEFAULT_AGE_MAX := 30
+const DEFAULT_HEALTH_MIN := 90
+var seed_number := 1 ## #566: a 1ª pessoa sugerida parte de `startSeed` do motor (o mundo); 1 só se o motor não o diz
 var fields: Dictionary = {} ## chave -> {check, input, label, swatch, known}
 var name_edit: LineEdit
 var sex_select: OptionButton
@@ -438,13 +441,17 @@ func _opt(parent: Control, key: String, label: String, lo: float, hi: float, val
 	value_label.custom_minimum_size = Vector2(150, 0)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value_label)
-	fields[key] = {"check": check, "input": input, "label": value_label, "swatch": swatch, "known": false}
+	fields[key] = {"check": check, "input": input, "label": value_label, "swatch": swatch, "known": false, "user": false}
 	input.drag_started.connect(func(): check.button_pressed = true) # mexer na barra é escolher
 	check.toggled.connect(func(_on: bool):
+		if not _syncing:
+			fields[key].user = true # #541: o jogador mexeu: o padrão sorteado não sobrescreve
 		_refresh_row(key)
 		if not _syncing:
 			_changed())
 	input.value_changed.connect(func(_v: float):
+		if not _syncing and not _loading:
+			fields[key].user = true
 		_refresh_row(key)
 		if check.button_pressed and not _syncing:
 			_changed())
@@ -470,6 +477,11 @@ static func _gene_index(gene: String) -> int:
 	return 0
 
 
+## #541: metros com vírgula ("1,54 m"), como se escreve em português.
+static func meters_text(v: float) -> String:
+	return ("%.2f m" % v).replace(".", ",")
+
+
 ## O texto da barra: o valor em palavras de gente (nunca o número cru do motor).
 func format_value(key: String, v: float) -> String:
 	if key == "age":
@@ -477,7 +489,7 @@ func format_value(key: String, v: float) -> String:
 	if key == "money":
 		return "%d moedas" % int(v)
 	if key == "heightM":
-		return "%.2f m" % v
+		return meters_text(v)
 	if key == "health":
 		return "%d de 100" % int(v)
 	var bucket := mini(4, int(v / 20.0))
@@ -597,7 +609,9 @@ func open_city(id: String) -> void:
 		return
 	_loading = true
 	options = response.body
+	seed_number = int(options.get("startSeed", 1)) # #566: semente do estado do mundo (seed, cidade, hora, contador de ids)
 	_fill_options()
+	apply_defaults()
 	_loading = false
 	await refresh()
 
@@ -954,7 +968,7 @@ func _update_review() -> void:
 	lines.append("2 · Identidade: %s, %d anos, %s. Começa com %d moedas." % [state.name, int(state.ageYears),
 		_profession_text(state), int(state.money)])
 	var look: Dictionary = state.look
-	lines.append("3 · Aparência: %s, %.2f m, %.0f kg." % [String(state.get("outfitName", "")), float(look.heightM), float(look.weightKg)])
+	lines.append("3 · Aparência: %s, %s, %.0f kg." % [String(state.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("4 · Atributos: %s" % _attrs_note.text.trim_prefix("O motor sorteou: ").trim_suffix("."))
 	_review.text = "\n\n".join(lines)
 	if String(role.kind) == "newcomer" and String(role.get("fromCityId", "")) != "":
@@ -1064,7 +1078,7 @@ static func describe(c: Dictionary) -> String:
 	var look: Dictionary = c.look
 	var lines: Array[String] = ["%s · %s, %d anos" % [c.name, sex, int(c.ageYears)]]
 	lines.append("Ofício: %s" % _profession_text(c).trim_prefix("ofício "))
-	lines.append("%s · %.2f m · %.0f kg" % [String(c.get("outfitName", "")), float(look.heightM), float(look.weightKg)])
+	lines.append("%s · %s · %.0f kg" % [String(c.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("Saúde %d · Dinheiro %d" % [int(c.health), int(c.money)])
 	lines.append(_role_text(c))
 	return "\n".join(lines)
@@ -1110,7 +1124,27 @@ static func _role_text(c: Dictionary) -> String:
 
 func reroll() -> void:
 	seed_number += 1
+	apply_defaults()
 	await refresh()
+
+
+## #541: o padrão de quem não mexe em nada é uma pessoa jogável: adulta jovem e com saúde plena. Sorteado por RNG semeado
+## (cidade + semente da pessoa: a mesma escolha dá a mesma pessoa; "Outra pessoa" muda a semente). O motor escolhe o ofício
+## coerente com a idade e o período (`TradeMinAgeYears`). Só vale para o que o jogador ainda não escolheu.
+func apply_defaults() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([city_id, seed_number])
+	var age_in := rng.randi_range(DEFAULT_AGE_MIN, DEFAULT_AGE_MAX)
+	var health_in := rng.randi_range(DEFAULT_HEALTH_MIN, 100)
+	_syncing = true
+	for pair in [["age", age_in], ["health", health_in]]:
+		var field: Dictionary = fields[pair[0]]
+		if field.user:
+			continue
+		field.input.value = clampf(float(pair[1]), field.input.min_value, field.input.max_value)
+		field.check.button_pressed = true
+		_refresh_row(pair[0])
+	_syncing = false
 
 
 ## Cria e entra. Recusa do motor vira aviso e a tela continua aberta.

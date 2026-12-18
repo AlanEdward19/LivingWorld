@@ -31,7 +31,7 @@ func _roles(child: bool, sibling: bool, spouse: bool) -> Dictionary:
 
 func _options() -> Dictionary:
 	var range_of := func(lo: float, hi: float, typical: float) -> Dictionary: return {"min": lo, "max": hi, "typical": typical}
-	return {"cityId": CITY, "name": "Alfa", "ageMin": 18, "ageMax": 89, "economy": true, "typicalMoney": 60, "moneyCap": 500,
+	return {"cityId": CITY, "startSeed": 1, "name": "Alfa", "ageMin": 18, "ageMax": 89, "economy": true, "typicalMoney": 60, "moneyCap": 500,
 		"heightM": {"female": range_of.call(1.4, 1.9, 1.62), "male": range_of.call(1.5, 2.0, 1.75)},
 		"outfits": ["Camponês", "Artesão", "Burguês", "Nobre", "Clérigo", "Viajante"],
 		"professions": [{"id": 1, "name": "Lavrador"}, {"id": 2, "name": "Ferreiro"}],
@@ -105,7 +105,9 @@ func test_opening_loads_what_the_engine_offers_and_the_first_preview_sends_only_
 	eq(designer.outfit_select.get_item_text(4), "Nobre", "os trajes são os do motor")
 	eq(designer.fields.money.input.max_value, 500.0, "o teto de dinheiro é o do motor")
 	eq(designer.fields.money.input.value, 60.0, "o dinheiro típico da cidade")
-	eq(transport.bodies[PREVIEW][0], {"cityId": CITY, "seed": 1, "role": {"kind": "newcomer"}}, "nada escolhido, nada enviado")
+	var first: Dictionary = transport.bodies[PREVIEW][0]
+	eq(first.keys().filter(func(k): return not k in ["ageYears", "health"]).size(), 3, "só cidade, semente e papel além do padrão jogável (#541)")
+	check(int(first.ageYears) >= 18 and int(first.ageYears) <= 30 and int(first.health) >= 90, "padrão jogável: %d anos, saúde %d" % [first.ageYears, first.health])
 	eq(designer.create_button.disabled, false)
 	eq(designer.state.name, "Sorteada Dias")
 	_free(creator)
@@ -154,7 +156,7 @@ func test_the_preview_is_drawn_from_the_state_the_engine_returned_not_from_the_l
 	eq(designer.figure.last_look.outfit, 5)
 	eq(designer.figure.last_height_m, 1.58)
 	check(designer.figure.actor != null and designer.figure.actor.look.has("eye_tone"), "o corpo do mundo recebe olhos e rosto do motor")
-	check("1.58 m" in designer.summary.text, designer.summary.text)
+	check("1,58 m" in designer.summary.text, designer.summary.text)
 	_free(creator)
 
 
@@ -301,7 +303,8 @@ func test_creating_uses_the_validated_choice_and_enters_the_world_as_that_person
 
 	await creator.designer.create()
 
-	eq(transport.bodies[CREATE], [{"cityId": CITY, "seed": 1, "name": "Marina Teixeira", "role": {"kind": "newcomer"}}])
+	var drawn: Dictionary = creator.designer.spec() # #541: o padrão jogável (idade e saúde sorteadas) vai junto
+	eq(transport.bodies[CREATE], [{"cityId": CITY, "seed": 1, "name": "Marina Teixeira", "ageYears": int(drawn.ageYears), "health": int(drawn.health), "role": {"kind": "newcomer"}}])
 	eq(entered, [[501, "Marina Teixeira", CITY]])
 	eq(creator.is_open, false)
 	eq(creator.hud.is_active, true)
@@ -670,3 +673,74 @@ func test_the_growth_row_shows_what_the_small_body_does_and_asks_the_engine_to_g
 	eq(row.birthday_button.visible, false, "com outro jogador no mundo não há pulo")
 	check("ritmo de todos" in row.info.text, row.info.text)
 	row.queue_free()
+
+
+## #541: quem não mexe em nada recebia "89 anos, Saúde 50". O padrão é adulto jovem (18–30) e saúde plena (≥ 90), sorteado por
+## semente (a mesma semente dá a mesma pessoa; "Outra pessoa" muda a semente).
+func test_the_default_person_is_a_young_adult_in_full_health_and_the_draw_is_seeded() -> void:
+	var transport := _transport()
+	var creator = _creator(transport)
+	await creator.open()
+	var designer = creator.designer
+	var seen := {}
+	for i in 20:
+		var spec: Dictionary = designer.spec()
+		check(int(spec.ageYears) >= 18 and int(spec.ageYears) <= 30, "criação %d: idade %d" % [i + 1, int(spec.get("ageYears", -1))])
+		check(int(spec.health) >= 90 and int(spec.health) <= 100, "criação %d: saúde %d" % [i + 1, int(spec.get("health", -1))])
+		seen[int(spec.ageYears)] = true
+		await designer.reroll()
+	check(seen.size() > 3, "ainda aleatório: %d idades diferentes em 20 sorteios" % seen.size())
+	designer.seed_number = 7
+	designer.apply_defaults()
+	var a: Dictionary = designer.spec()
+	designer.seed_number = 7
+	designer.apply_defaults()
+	eq(designer.spec().ageYears, a.ageYears, "mesma semente, mesma idade")
+	eq(designer.fields.age.check.button_pressed, true, "a barra mostra a idade escolhida, não 'o motor decide'")
+	_free(creator)
+
+
+## #566: a 1ª pessoa sugerida parte da semente que o motor deu (estado do mundo), não de um 1 fixo: cidades ou momentos diferentes
+## começam com pessoas diferentes; o mesmo estado repete a mesma pessoa; "Outra pessoa" soma a partir dela.
+func test_the_first_suggested_person_starts_from_the_worlds_seed_not_a_fixed_one() -> void:
+	var people := []
+	for start in [1, 412907, 912345678, 77]:
+		var opts := _options()
+		opts["startSeed"] = start
+		var creator = _creator(_transport(opts))
+		await creator.open()
+		var designer = creator.designer
+		eq(designer.seed_number, start, "a semente inicial é a do motor")
+		eq(designer.spec().seed, start, "e vai na escolha")
+		people.append([int(designer.spec().ageYears), int(designer.spec().health)])
+		await designer.reroll()
+		eq(designer.seed_number, start + 1, "Outra pessoa soma 1 à semente do mundo")
+		_free(creator)
+	var distinct := {}
+	for p in people:
+		distinct[str(p)] = true
+	check(distinct.size() >= 3, "4 mundos/momentos: %d pessoas iniciais diferentes (%s)" % [distinct.size(), str(people)])
+	var again := _options()
+	again["startSeed"] = 412907
+	var a = _creator(_transport(again))
+	await a.open()
+	var b = _creator(_transport(again))
+	await b.open()
+	eq(a.designer.spec().ageYears, b.designer.spec().ageYears, "mesmo estado do mundo, mesma pessoa")
+	eq(a.designer.spec().health, b.designer.spec().health)
+	_free(a)
+	_free(b)
+
+
+func test_what_the_player_chose_survives_a_new_draw_and_heights_use_the_comma() -> void:
+	var transport := _transport()
+	var creator = _creator(transport)
+	await creator.open()
+	var designer = creator.designer
+	designer.set_field("age", 52)
+	await designer.reroll()
+	eq(int(designer.spec().ageYears), 52, "o jogador escolheu 52: o sorteio não sobrescreve")
+	check(int(designer.spec().health) >= 90, "o que ele não tocou continua no padrão")
+	eq(Designer.meters_text(1.54), "1,54 m", "decimais com vírgula")
+	eq(designer.format_value("heightM", 1.7), "1,70 m")
+	_free(creator)
