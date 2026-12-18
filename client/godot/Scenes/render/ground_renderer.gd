@@ -7,6 +7,7 @@ extends Node3D
 ## (só nesses quadros a malha de ruas é refeita). H: mapa de calor do pisoteio (`wear`).
 
 const Grid := preload("res://Scenes/grid.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Style := preload("res://Scenes/render/street_style.gd")
 const Pieces := preload("res://Scenes/render/street_pieces.gd")
@@ -75,7 +76,7 @@ func rebuild(animate := false) -> void:
 		anims = {}
 		_shown = {}
 	rebuild_lots()
-	_draw_roads()
+	_draw_roads(_lots_pass.is_empty()) # #536: com os quintais ainda montando, as ruas começam depois deles (uma fatia por quadro)
 
 
 ## Ruas do escopo: na cidade, as dela (pelo id ou dentro dos limites); no mapa-múndi, todas. Reserva sem uso fica de fora.
@@ -115,6 +116,12 @@ var _anim_clock := 0.0
 
 
 func step(delta: float) -> void:
+	if not _lots_pass.is_empty():
+		_continue_lots() # #536: os quintais da cidade nova montando, uma fatia por quadro
+		return
+	if not _pass.is_empty():
+		_continue_pass() # #536: a malha nova ainda montando, uma fatia por quadro; a transição espera ela terminar
+		return
 	if anims.is_empty():
 		_anim_clock = 0.0
 		return
@@ -138,14 +145,100 @@ func set_heat(on: bool) -> void:
 	_draw_roads()
 
 
-func _draw_roads() -> void:
+## #536: as peças de cada célula de rua ficam guardadas (já no formato do buffer da MultiMesh) e só são refeitas quando o que a célula
+## desenha muda: a rua dela (comparada por valor: o retrato novo traz dicionários novos iguais), o chão do tempo/estação, o mapa de calor
+## ou, na rua estreita (braços até a vizinha), o que há nas quatro vizinhas. Trocar de escopo (mundo ↔ cidade) e a transição de uma
+## rua (20×/s, AD-189) deixam de refazer a malha inteira célula a célula (100–160 ms na metrópole, num quadro); a malha sobe com UM
+## `buffer` em vez de duas chamadas por peça. Célula em transição não é guardada (muda a cada passo).
+var _cell_cache: Dictionary = {} ## célula -> {road, w, near, shown, data: PackedFloat32Array, n}
+var _cache_key := ""
+var cache_hits := 0 ## testável: células reaproveitadas no último desenho
+
+
+## #536: a malha de ruas é montada em fatias de ROAD_SLICE_MS por quadro (a metrópole tem milhares de células: 100–180 ms de uma vez),
+## na MESMA ordem (a rua estreita lê o que a vizinha já desenhou); a malha antiga fica à vista até a nova estar completa e a transição
+## das ruas espera a montagem. Nos testes (fatias sem limite), tudo num quadro.
+const ROAD_SLICE_MS := 8.0
+var _pass: Dictionary = {} ## a malha em montagem: {cells, i, buffer, count}
+
+
+func _draw_roads(start := true) -> void:
+	var key := "%s|%d|%s" % [heat, top_wear if heat else 0, _ground_key()]
+	if key != _cache_key:
+		_cache_key = key
+		_cell_cache = {}
+	cache_hits = 0
+	_pass = {"cells": drawn_roads.keys(), "i": 0, "buffer": PackedFloat32Array(), "count": 0}
+	if start:
+		_continue_pass()
+
+
+## A malha de ruas (ou a dos quintais) ainda montando em fatias (testável).
+func drawing() -> bool:
+	return not _pass.is_empty() or not _lots_pass.is_empty()
+
+
+func _continue_pass() -> void:
+	var cells: Array = _pass.cells
+	var buffer: PackedFloat32Array = _pass.buffer
+	var count: int = _pass.count
+	var i: int = _pass.i
+	var started := Time.get_ticks_usec()
+	while i < cells.size():
+		var cell: Vector2i = cells[i]
+		i += 1
+		if not drawn_roads.has(cell):
+			continue
+		var road: Dictionary = drawn_roads[cell]
+		var entry = _cell_cache.get(cell)
+		if entry != null and not anims.has(cell) and entry.road == road and (float(entry.w) >= 1.0 or entry.near == _near(cell)):
+			cache_hits += 1
+			_shown[cell] = entry.shown
+		else:
+			_pieces = []
+			var style := _animated(cell, Style.style_of(road))
+			_road_cell(cell, style)
+			# cópia: a célula da rua pode mudar no lugar (chão, umidade) e o mesmo dicionário não diria que mudou
+			entry = {"road": road.duplicate(), "w": float(style.width), "near": _near(cell) if float(style.width) < 1.0 else null,
+				"shown": _shown[cell], "data": _packed(_pieces), "n": _pieces.size()}
+			if anims.has(cell):
+				_cell_cache.erase(cell)
+			else:
+				_cell_cache[cell] = entry
+		buffer.append_array(entry.data)
+		count += int(entry.n)
+		if not FrameCost.unbounded_slices and (i & 63) == 0 and Time.get_ticks_usec() - started >= ROAD_SLICE_MS * 1000.0 and i < cells.size():
+			_pass.i = i
+			_pass.buffer = buffer
+			_pass.count = count
+			return
+	_pass = {}
 	_pieces = []
-	for cell in drawn_roads:
-		_road_cell(cell, _animated(cell, Style.style_of(drawn_roads[cell])))
 	for cell in anims:
 		if bool(anims[cell].leaving):
 			_road_cell(cell, _animated(cell, Style.style_of(anims[cell].road)))
-	road_pieces = _flush(roads_instance)
+	buffer.append_array(_packed(_pieces))
+	count += _pieces.size()
+	_pieces = []
+	road_pieces = _upload(roads_instance, buffer, count)
+
+
+## O que a rua estreita lê das quatro vizinhas para desenhar os braços: rua (e a largura mostrada) ou caminho de lote.
+func _near(cell: Vector2i) -> Array:
+	var out := []
+	for dir in DIRS:
+		var next := cell + dir
+		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
+	return out
+
+
+## O chão do tempo e a estação que `Season.ground` lê (cor da rua, do caminho e do quintal).
+func _ground_key() -> String:
+	if store == null or store.climate.is_empty():
+		return ""
+	var weather: Dictionary = Season.weather_of(store.climate)
+	return "%s|%s|%s|%s|%s" % [Season.season_key(store.climate), Season.drought(store.climate), weather.get("ground", "dry"),
+		weather.get("snow_cm", 0.0), weather.get("frost", false)]
 
 
 ## Estilo no ponto da transição (largura e cor entre o desenhado antes e o novo; quem some encolhe até nada).
@@ -203,14 +296,39 @@ func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: C
 
 
 ## Lotes do escopo cidade: quintal (chão + cerca em volta, com a porteira para o caminho), caminho da porta à rua e o acesso.
+## #536: os quintais (canteiro, cerca, caminho e acesso de cada lote: 600 prédios na metrópole, 20–30 ms) montam em fatias de
+## ROAD_SLICE_MS, com os de antes à vista até os novos estarem completos. Nos testes (fatias sem limite), na hora.
+var _lots_pass: Dictionary = {} ## {ids, i, pieces}
+
+
 func rebuild_lots() -> void:
 	lot_cells = {}
-	_pieces = []
+	_lots_pass = {"ids": [], "i": 0, "pieces": []}
 	if store != null and store.kind == "City":
 		lot_cells = Ground.lot_cells(store.buildings)
-		for id in store.buildings:
-			_lot(store.buildings[id])
+		_lots_pass.ids = store.buildings.keys()
+	_continue_lots()
+
+
+func _continue_lots() -> void:
+	var ids: Array = _lots_pass.ids
+	var i: int = _lots_pass.i
+	var saved := _pieces # a malha de ruas tem a sua lista: os quintais montam na deles
+	_pieces = _lots_pass.pieces
+	var started := Time.get_ticks_usec()
+	while i < ids.size():
+		var building = store.buildings.get(ids[i]) if store != null else null
+		i += 1
+		if building != null:
+			_lot(building)
+		if not FrameCost.unbounded_slices and (i & 7) == 0 and Time.get_ticks_usec() - started >= ROAD_SLICE_MS * 1000.0 and i < ids.size():
+			_lots_pass.i = i
+			_lots_pass.pieces = _pieces
+			_pieces = saved
+			return
+	_lots_pass = {}
 	lot_pieces = _flush(lots_instance)
+	_pieces = saved
 
 
 func _lot(building: Dictionary) -> void:
@@ -268,13 +386,34 @@ func _piece_flat(at: Vector3, size: Vector3, color: Color) -> void:
 
 
 func _flush(node: MultiMeshInstance3D) -> int:
-	var multi := node.multimesh
-	multi.instance_count = _pieces.size()
-	for i in _pieces.size():
-		multi.set_instance_transform(i, _pieces[i][0])
-		multi.set_instance_color(i, _pieces[i][1])
 	var count := _pieces.size()
+	var buffer := _packed(_pieces)
 	_pieces = []
+	return _upload(node, buffer, count)
+
+
+## #536: as peças [Transform3D, Color] no formato do `MultiMesh.buffer` (12 floats da base e da origem por linha, depois a cor).
+static func _packed(pieces: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(pieces.size() * 16)
+	var i := 0
+	for piece in pieces:
+		var xf: Transform3D = piece[0]
+		var color: Color = piece[1]
+		var b := xf.basis
+		out[i] = b.x.x; out[i + 1] = b.y.x; out[i + 2] = b.z.x; out[i + 3] = xf.origin.x
+		out[i + 4] = b.x.y; out[i + 5] = b.y.y; out[i + 6] = b.z.y; out[i + 7] = xf.origin.y
+		out[i + 8] = b.x.z; out[i + 9] = b.y.z; out[i + 10] = b.z.z; out[i + 11] = xf.origin.z
+		out[i + 12] = color.r; out[i + 13] = color.g; out[i + 14] = color.b; out[i + 15] = color.a
+		i += 16
+	return out
+
+
+func _upload(node: MultiMeshInstance3D, buffer: PackedFloat32Array, count: int) -> int:
+	var multi := node.multimesh
+	multi.instance_count = count
+	if count > 0:
+		multi.buffer = buffer
 	node.visible = count > 0
 	return count
 

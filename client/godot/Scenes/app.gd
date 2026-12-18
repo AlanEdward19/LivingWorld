@@ -195,6 +195,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	director = FollowDirector.new(self)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
+	stream.prepare = store.prepare_snapshot # #536: o retrato do mundo/cidade é lido fora do quadro
 	stream.delta_check_every = 30 if validate_shapes else 1 # AD-189: no jogo, amostra (os testes conferem tudo)
 	if sleeper.is_valid():
 		stream.sleeper = sleeper
@@ -208,10 +209,17 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	stream.contract_error.connect(_on_contract_error)
 	stream.scope_gone.connect(session.on_scope_gone)
 	# #563: o snapshot do mundo (o maior pedido da entrada) começa a baixar já, numa thread, enquanto a cena e a interface são
-	# montadas aqui no quadro (~0,3 s) e o catálogo, o calendário com o relógio e a identidade do mundo chegam
+	# montadas (#536: em vários quadros, atrás da tela de entrada) e o catálogo, o calendário com o relógio e a identidade do mundo chegam
 	stream.prefetch("World")
-	AppUi.build_scene(self)
-	AppUi.build(self)
+	set_process(false) # #536: o jogo nasce em vários quadros; o quadro do app só roda com a interface inteira
+	set_process_unhandled_input(false)
+	AppUi.cover(self)
+	await AppUi.build_scene(self)
+	await AppUi.build(self) # #536: em vários quadros no jogo (atrás da tela de entrada); nos testes, de uma vez
+	if mine != _starts:
+		return
+	set_process(true)
+	set_process_unhandled_input(true)
 	world_view.registry = registry
 	reading = CityReading.new(self)
 	reading.build(_ui)
@@ -241,6 +249,9 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		return
 	mark_entry("info")
 	await _hold_world_for_body()
+	if mine != _starts:
+		return
+	loading.set_stage(AppUi.LoadingScreen.RECEIVING) # #536: a barra anda com o trabalho de verdade
 	await stream.subscribe("World")
 	mark_entry("mundo")
 

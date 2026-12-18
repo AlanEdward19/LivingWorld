@@ -4,6 +4,7 @@ extends Control
 ## pintar). O fantasma do móvel segue o mouse em grade, gira com Q/E (ou R) e fica verde ou vermelho pelo que o MOTOR responde (`/home/check`), com o motivo
 ## quando não pode. Nada daqui decide: o cliente pergunta, mostra a resposta e manda o comando `interact {kind:"home"}`; o motor valida e aplica.
 
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
@@ -221,17 +222,27 @@ func open() -> bool:
 		warning.emit("O modo comprar abre dentro da sua casa.")
 		home = {}
 		return false
+	var started := Time.get_ticks_usec() # #536: o quadro em que o modo comprar abre, por etapa (diagnóstico do `meter`)
 	_prepare()
+	FrameCost.add("buy.prepare", started)
 	is_open = true
 	visible = true
+	started = Time.get_ticks_usec()
 	if stage != null and stage.interior_view != null:
 		floor_level = stage.interior_view.current_floor
 		_raise_camera()
 		stage.interior_view.wall_mode = stage.interior_view.WALLS_DOWN # de cima: todas as paredes baixas, a casa se vê inteira
 		stage.interior_view._last_fade_at = Vector3(INF, INF, INF)
+	FrameCost.add("buy.camera", started)
+	started = Time.get_ticks_usec()
 	set_tab("buy")
+	FrameCost.add("buy.tab", started)
+	started = Time.get_ticks_usec()
 	_rebuild_overlay()
+	FrameCost.add("buy.overlay", started)
+	started = Time.get_ticks_usec()
 	opened.emit()
+	FrameCost.add("buy.opened", started)
 	return true
 
 
@@ -494,6 +505,7 @@ static func effect_text(item: Dictionary) -> String:
 
 
 func _rebuild() -> void:
+	_cards_generation += 1 # #536: cartões ainda entrando do redesenho anterior param aqui
 	_money.text = "Dinheiro: %d" % int(home.get("wallet", 0))
 	for child in _category_row.get_children():
 		child.queue_free()
@@ -515,9 +527,7 @@ func _rebuild() -> void:
 					_list.add_child(_label("Seus pedidos (pagos, ainda não estão em casa)", 15, Color("f2d36b")))
 					coming = true
 				_list.add_child(_parcel_row(data))
-		for item in home.get("items", []):
-			if category == "" or String(item.category) == category:
-				_list.add_child(_card(item))
+		_add_cards(home.get("items", []).filter(func(item): return category == "" or String(item.category) == category), _cards_generation)
 	elif tab == "mine":
 		var depot := parcels().filter(func(p): return String(p.where) == "depot")
 		if not depot.is_empty():
@@ -531,6 +541,24 @@ func _rebuild() -> void:
 		_build_tools()
 	_rebuild_rooms()
 	_show_verdict()
+
+
+## #536: os cartões da loja entram em fatias de CARD_SLICE_MS por quadro (o catálogo inteiro, com as miniaturas, parava a tela 80–180 ms
+## ao abrir o modo comprar ou trocar de categoria). Outro redesenho no meio (categoria, aba, compra) abandona o resto deste. Nos testes
+## (fatias sem limite), todos na hora.
+const CARD_SLICE_MS := 6.0
+var _cards_generation := 0
+
+
+func _add_cards(items: Array, generation: int) -> void:
+	var started := Time.get_ticks_usec()
+	for i in items.size():
+		if generation != _cards_generation or not is_instance_valid(_list):
+			return
+		_list.add_child(_card(items[i]))
+		if not FrameCost.unbounded_slices and is_inside_tree() and i + 1 < items.size() 				and (Time.get_ticks_usec() - started) / 1000.0 >= CARD_SLICE_MS:
+			await get_tree().process_frame
+			started = Time.get_ticks_usec()
 
 
 func _add_category(id: String, title: String) -> void:

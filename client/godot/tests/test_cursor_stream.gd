@@ -130,6 +130,29 @@ func test_offline_backoff_is_capped() -> void:
 
 ## #563: o snapshot pedido antes (a cidade do corpo enquanto o mundo baixa) é o que a assinatura usa: um pedido só, o mesmo snapshot e o
 ## canal aberto como sempre. Pedido antes de outro escopo não serve a este; o que falhou é a 1ª tentativa (espera de reconexão e de novo).
+## #563/#536: a conferência do snapshot pedido antes é uma leitura em segundo plano como as outras: entra no recolhedor (o transporte
+## une as que restam ao sair; a não unida derrubava o processo na saída) e, unida, o que ela achou ainda vale na assinatura.
+func test_the_prefetch_check_is_a_background_read_joined_like_the_others() -> void:
+	var transport := FakeTransport.new()
+	var big := "x".repeat(CursorStream.THREAD_SHAPE_CHARS)
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot(), "text": big}) # fora do contrato do mundo
+	var stream = CursorStream.new(transport, tree)
+	stream.delta_check_every = 30 # o jogo (conferência por amostra)
+	var errors: Array = []
+	stream.contract_error.connect(func(e): errors.append(e))
+	var snapshots: Array = []
+	stream.snapshot_received.connect(func(e): snapshots.append(e))
+	var before: int = CursorStream._reads.size()
+	stream.prefetch("World")
+	eq(CursorStream._reads.size(), before + 1, "a conferência do pedido adiantado está no recolhedor")
+	CursorStream.join_reads() # o que o transporte faz ao sair da árvore
+	eq(CursorStream._reads.size(), 0, "unida")
+	await stream.subscribe("World")
+	eq(transport.count_calls("GET /visual/subscribe?scope=World"), 1, "a assinatura usa o pedido de antes")
+	eq(errors.size(), 1, "a divergência achada no pedido adiantado é a da assinatura (sem conferir de novo)")
+	eq(snapshots.size(), 0, "e o snapshot fora do contrato não entra")
+
+
 func test_a_prefetched_snapshot_serves_the_next_subscription_of_that_scope_only() -> void:
 	var setup := _online()
 	var transport = setup[0]

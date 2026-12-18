@@ -5,12 +5,19 @@ extends Control
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 
-const STAGES: Array[String] = [ ## etapas do cliente ao entrar num mundo pronto (as da criação vêm do servidor)
+## etapas do cliente ao entrar num mundo pronto (as da criação vêm do servidor). #536: a barra só enche quando o mapa já está desenhado
+## (antes ficava em 100% por segundos esperando o retrato do mundo chegar).
+const STAGES: Array[String] = [
 	"Pedindo o mundo…",
 	"Esperando o mundo responder…",
 	"Acordando os moradores…",
+	"Recebendo o retrato do mundo…",
+	"Desenhando o mapa…",
 	"Abrindo os olhos no mundo…",
 ]
+const RECEIVING := 3 ## o retrato do mundo foi pedido (chega e é lido fora do quadro)
+const DRAWING := 4 ## o chão, a água e as árvores do mapa montam em segundo plano
+const OPENING := 5
 
 var heading: Label
 var stage_label: Label

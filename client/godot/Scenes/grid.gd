@@ -42,3 +42,18 @@ static func to_world(cell: Vector2i, height: float = 0.0) -> Vector3:
 
 static func to_cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x / CELL), floori(point.z / CELL))
+
+
+## #536: do mais perto do centro para o mais longe (empate: a ordem de antes). A ordenação nativa de pares [distância², posição] em vez
+## de `sort_custom` com duas consultas por comparação (centenas de pessoas ou prédios na cidade grande: 10–20 ms no quadro da troca de vista).
+static func nearest_first(ids: Array, by_id: Dictionary, center: Vector2) -> Array: ## `by_id[id].cell`
+	var keyed: Array = []
+	keyed.resize(ids.size())
+	for i in ids.size():
+		keyed[i] = Vector2(Vector2(by_id[ids[i]].cell).distance_squared_to(center), i)
+	keyed.sort()
+	var out: Array = []
+	out.resize(ids.size())
+	for i in keyed.size():
+		out[i] = ids[int((keyed[i] as Vector2).y)]
+	return out
