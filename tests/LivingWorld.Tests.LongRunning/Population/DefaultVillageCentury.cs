@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
@@ -47,23 +49,70 @@ public static class DefaultVillageCentury
             new Thread(() => { try { _ = All.Value; } catch { /* o leitor relança pelo Lazy */ } }) { IsBackground = true }.Start();
     }
 
-    /// <summary>Uma thread dedicada por seed, as 20 juntas: cada seed é uma corrida longa e sequencial de 100 anos, então
-    /// ondas de 8 (o grau de <see cref="ParallelSeeds"/>) deixariam a última onda sozinha no fim do gate. A falha cita a seed.</summary>
+    /// <summary>#521 (AD-371): a noite da CI divide as seeds entre runners. Com <c>LW_CENTURY_SHARD=k/n</c> um runner simula só
+    /// as seeds com <c>(seed - 1) % n == k</c> e grava cada corrida em <c>LW_CENTURY_DIR</c> (<see cref="SimulateShardTo"/>);
+    /// sem o shard e com <c>LW_CENTURY_DIR</c>, o job final lê as 20 de lá em vez de simular. O valor lido é o simulado (JSON de
+    /// double ida e volta é exato) e <see cref="DefaultVillageCenturyTests"/> confere a seed 1 contra uma corrida isolada.</summary>
+    public static string? ShardSpec => Environment.GetEnvironmentVariable("LW_CENTURY_SHARD");
+
+    public static string? RunsDir => Environment.GetEnvironmentVariable("LW_CENTURY_DIR");
+
+    private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+
+    public static string FileOf(string dir, ulong seed) => Path.Combine(dir, $"century-seed-{seed:D2}.json");
+
+    public static string Serialize(Run run) => JsonSerializer.Serialize(run, Json);
+
+    public static Run Deserialize(string json) =>
+        JsonSerializer.Deserialize<Run>(json, Json) ?? throw new InvalidOperationException("corrida do século vazia");
+
+    /// <summary>As seeds do shard <c>k/n</c>: <c>(seed - 1) % n == k</c> (com n = 4, cinco seeds espalhadas por runner).</summary>
+    public static ulong[] SeedsOf(string shard)
+    {
+        var parts = shard.Split('/');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int k) || !int.TryParse(parts[1], out int n) || n < 1 || k < 0 || k >= n)
+            throw new ArgumentException($"LW_CENTURY_SHARD inválido: '{shard}' (esperado k/n, 0 <= k < n)");
+        return Enumerable.Range(1, Seeds).Where(seed => (seed - 1) % n == k).Select(seed => (ulong)seed).ToArray();
+    }
+
+    /// <summary>Simula as seeds do shard <c>k/n</c> e grava uma corrida por arquivo em <paramref name="dir"/>.</summary>
+    public static IReadOnlyList<ulong> SimulateShardTo(string shard, string dir)
+    {
+        var seeds = SeedsOf(shard);
+        var runs = SimulateSeeds(seeds);
+        Directory.CreateDirectory(dir);
+        foreach (var run in runs) File.WriteAllText(FileOf(dir, run.Seed), Serialize(run));
+        return seeds;
+    }
+
     private static Run[] SimulateAll()
     {
-        var runs = new Run[Seeds];
-        var failures = new Exception?[Seeds];
-        var threads = Enumerable.Range(0, Seeds).Select(index => new Thread(() =>
+        if (ShardSpec is null && RunsDir is { } dir)
         {
-            try { runs[index] = Simulate((ulong)index + 1); }
+            return Enumerable.Range(1, Seeds).Select(seed => FileOf(dir, (ulong)seed)).Select(file => File.Exists(file)
+                ? Deserialize(File.ReadAllText(file))
+                : throw new InvalidOperationException($"LW_CENTURY_DIR sem {Path.GetFileName(file)}: rode os shards do século antes")).ToArray();
+        }
+        return SimulateSeeds(Enumerable.Range(1, Seeds).Select(seed => (ulong)seed).ToArray());
+    }
+
+    /// <summary>Uma thread dedicada por seed, todas juntas: cada seed é uma corrida longa e sequencial de 100 anos, então
+    /// ondas de 8 (o grau de <see cref="ParallelSeeds"/>) deixariam a última onda sozinha no fim do gate. A falha cita a seed.</summary>
+    private static Run[] SimulateSeeds(ulong[] seeds)
+    {
+        var runs = new Run[seeds.Length];
+        var failures = new Exception?[seeds.Length];
+        var threads = Enumerable.Range(0, seeds.Length).Select(index => new Thread(() =>
+        {
+            try { runs[index] = Simulate(seeds[index]); }
             catch (Exception ex) { failures[index] = ex; }
         })).ToArray();
         foreach (var thread in threads) thread.Start();
         foreach (var thread in threads) thread.Join();
-        for (int index = 0; index < Seeds; index++)
+        for (int index = 0; index < seeds.Length; index++)
         {
             if (failures[index] is { } ex)
-                throw new InvalidOperationException($"seed {index + 1} falhou: {ex.Message}", ex);
+                throw new InvalidOperationException($"seed {seeds[index]} falhou: {ex.Message}", ex);
         }
         return runs;
     }

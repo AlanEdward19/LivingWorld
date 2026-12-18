@@ -88,6 +88,8 @@ public class DeterminismTwoProcessTests
         Assert.True(int.Parse(a.Split(';')[1]) > 0, "nenhum ano de safra sorteado: o teste não mediu nada");
     }
 
+    /// <summary>#544: as duas saídas da #63 (AD-366) no mesmo mundo. A vida tomada retoma a vida pela regra da posse (não some); o
+    /// personagem próprio sai do mundo (o desaparecimento de agora). Os dois processos reproduzem o mesmo hash.</summary>
     [Fact]
     public void Same_seed_replays_an_incarnation_and_a_disappearance_across_two_separate_processes()
     {
@@ -95,7 +97,12 @@ public class DeterminismTwoProcessTests
         string b = RunCommand("player-hash 5 2000");
 
         Assert.Equal(a, b);
-        Assert.NotEqual("", a.Split(';')[1]);
+        var f = a.Split(';');
+        Assert.NotEqual("", f[1]); // o personagem próprio desapareceu ao sair...
+        Assert.NotEqual("", f[2]); // ...e está fora do mundo (não envelhece até voltar)
+        Assert.Equal("", f[3]); // a vida tomada não desaparece: a pessoa retoma a própria vida
+        Assert.Equal("False", f[4]);
+        Assert.Equal("False", f[6]); // com vontade assume já; sem ela, fica atordoada só até a vontade voltar
     }
 
     [Fact]

@@ -141,24 +141,38 @@ if (args.Length == 3 && args[0] == "eventlog-digest")
     return 0;
 }
 
-// Hash canônico de uma vila em que um jogador encarna um NPC, pede ação e sai (desaparecimento): o teste de dois processos exige o
-// mesmo hash. `dotnet <dll> player-hash <seed> <ticks>`.
+// Hash canônico de uma vila em que o jogador vive as duas saídas da #63 (AD-366): toma a vida de um NPC da vila e sai (a pessoa
+// retoma a vida pela regra da posse: segue a rotina ou fica atordoada até a vontade voltar), depois cria o personagem próprio e
+// sai com ele (desaparecimento: sai do mundo). O teste de dois processos exige o mesmo hash. `dotnet <dll> player-hash <seed> <ticks>`
+// imprime `hash;saída do próprio (tick);fora desde (ms);saída da vida tomada (tick, vazio);vida tomada fora;atordoada ao sair;
+// atordoada no fim` (quem fica atordoada volta a si quando a vontade se recupera).
 if (args.Length == 3 && args[0] == "player-hash")
 {
     var (world, _) = ScenarioRunner.Create(ulong.Parse(args[1]));
-    world.UsePlayers(LivingWorld.Workers.Ad196.Rules); // LW_AD196=off: o desaparecimento do AD-111
+    world.UsePlayers(LivingWorld.Workers.Ad196.Rules); // LW_AD196=off: o desaparecimento do AD-111 nas duas saídas
     var sink = new BufferingWorldEventSink();
     var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
     clock.Run(world, 96);
-    var npc = world.Npcs.First(n => n.IsAlive && n.Employer is not null && n.Household is not null);
     var players = new LivingWorld.Simulation.Players.PlayerService(sink);
-    players.Incarnate(world, npc.Id, "alan");
+
+    var taken = world.Npcs.First(n => n.IsAlive && n.Employer is not null && n.Household is not null);
+    players.Incarnate(world, taken.Id, "alan");
     players.Act(world, "alan", LivingWorld.Domain.Behavior.ActionType.Idle);
     clock.Run(world, 48);
     players.Logout(world, "alan");
-    long? disappeared = npc.DisappearedAtTick; // depois alguém pode reencontrá-lo (PlayerSearchSystem): o tick fica o da saída
+    var (takenDisappeared, takenAway, takenDazed) = (taken.DisappearedAtTick, taken.IsAway, taken.Will is { Dazed: true });
+
+    var city = world.ActiveCities().First();
+    var own = players.Character(world, "alan", new LivingWorld.Simulation.Players.CharacterSpec(city.Id.Value, "Alan Viajante", Seed: 0));
+    if (!own.IsSuccess) throw new InvalidOperationException($"player-hash: o personagem próprio não foi criado: {own.Error}");
+    players.Act(world, "alan", LivingWorld.Domain.Behavior.ActionType.Idle);
+    clock.Run(world, 48);
+    players.Logout(world, "alan");
+    var me = own.Value!;
+    long? disappeared = me.DisappearedAtTick; // o tick fica o da saída
+    long? awaySince = me.AwaySinceMs;
     clock.Run(world, long.Parse(args[2]));
-    Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{disappeared}");
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{disappeared};{awaySince};{takenDisappeared};{takenAway};{takenDazed};{taken.Will is { Dazed: true }}");
     return 0;
 }
 
