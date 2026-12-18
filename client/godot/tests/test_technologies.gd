@@ -253,7 +253,7 @@ func test_the_app_formats_technology_dates_with_the_server_calendar() -> void:
 
 	await app.technology.show_culture(1)
 
-	check("Ano 0 · Mês 1 · Dia 3" in app.technology.rows[0].detail, "tick 50 em data do calendário: " + app.technology.rows[0].detail)
+	check("Ano 1 · Mês 1 · Dia 3" in app.technology.rows[0].detail, "tick 50 em data do calendário: " + app.technology.rows[0].detail)
 	app.queue_free()
 
 

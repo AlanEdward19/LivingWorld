@@ -254,7 +254,7 @@ func test_open_brain_panel_refreshes_on_clock_tick_and_dates_use_the_server_cale
 
 	eq(transport.count_calls("GET /npcs/7"), before + 1, "a hora nova do relógio atualiza o painel aberto")
 	app.day_cycle.set_calendar({"hoursPerDay": 10, "daysPerMonth": 5, "monthsPerYear": 2})
-	eq(app._date_text(123), "Ano 1 · Mês 1 · Dia 3 · 07:00", "data pelo calendário do servidor, não 24 h/30 dias")
+	eq(app._date_text(123), "Ano 2 · Mês 1 · Dia 3 · 07:00", "data pelo calendário do servidor, não 24 h/30 dias (o ano 1 do motor é o 2º, #557)")
 	app.queue_free()
 
 
@@ -278,7 +278,7 @@ func test_brain_button_and_b_key_open_and_close_the_panel_with_dated_timeline() 
 	_find_button(app.npc_panel, "Cérebro (B)").pressed.emit()
 	await app.get_tree().process_frame
 	eq(app.brain_panel.is_open, true, "o botão Cérebro abre o painel")
-	check("Ano 0 · Mês 2 · Dia 1 · 12:00" in app.brain_panel.timeline.get_item_text(0), "a linha do tempo usa a data do calendário: " + app.brain_panel.timeline.get_item_text(0))
+	check("Ano 1 · Mês 2 · Dia 1 · 12:00" in app.brain_panel.timeline.get_item_text(0), "a linha do tempo usa a data do calendário: " + app.brain_panel.timeline.get_item_text(0))
 
 	var key := InputEventKey.new()
 	key.keycode = KEY_B

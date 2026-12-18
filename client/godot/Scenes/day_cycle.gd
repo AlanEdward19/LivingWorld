@@ -12,6 +12,7 @@ var window_material: StandardMaterial3D
 var lamp_material: StandardMaterial3D
 
 const Look := preload("res://Scenes/render/weather_look.gd")
+const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 const DEFAULT_SUNRISE := 5.0
 const DEFAULT_SUNSET := 19.0
 const DAWN_HOURS := 2.0 ## quanto dura o rótulo "Amanhecer" depois do nascer do motor (simétrico ao "Entardecer")
@@ -102,12 +103,13 @@ func _hour_of(tick: float) -> float:
 	return fmod(tick, hours_per_day) / hours_per_day * CLOCK_HOURS
 
 
-## Ano, mês e dia (a partir de 1) do tick, pelo calendário que o servidor informou.
+## Ano, mês e dia do tick como a tela os mostra (todos a partir de 1; o ano pela regra única de `calendar_text.gd`, #557), pelo
+## calendário que o servidor informou.
 func date_parts(tick: float) -> Dictionary:
 	var day_index := int(tick / hours_per_day)
 	var days_per_year := days_per_month * months_per_year
 	return {
-		"year": day_index / days_per_year,
+		"year": CalendarText.year(day_index / days_per_year),
 		"month": (day_index % days_per_year) / days_per_month + 1,
 		"day": day_index % days_per_month + 1,
 	}

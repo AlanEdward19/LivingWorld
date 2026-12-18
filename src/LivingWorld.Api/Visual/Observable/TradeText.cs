@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Cities.Queries;
 namespace LivingWorld.Api.Visual.Observable;
 
 /// <summary>#449 (AD-348): o ofício como se diz da pessoa, com a concordância de gênero do português ("lavradora", "artesã",
-/// "ferreira", "camponesa"), e a linha da troca guardada pelo motor: "ex-artesão, lavrador desde o dia 3 do mês 2 do ano 5". Só
+/// "ferreira", "camponesa"), e a linha da troca guardada pelo motor: "ex-artesão, lavrador desde o dia 3 do mês 2 do ano 6" (o ano 5 do motor: o 6º ano, #557). Só
 /// apresentação: o motor guarda ids e o tick; os nomes vêm do período.</summary>
 public static class TradeText
 {
@@ -47,10 +47,10 @@ public static class TradeText
         return (char.IsUpper(head[0]) ? char.ToUpperInvariant(female[0]) + female[1..] : female) + tail;
     }
 
-    /// <summary>"ex-artesã, lavradora desde o dia 3 do mês 2 do ano 5"; ofício sem nome no período vira "ofício nº N".</summary>
+    /// <summary>"ex-artesã, lavradora desde o dia 3 do mês 2 do ano 6"; ofício sem nome no período vira "ofício nº N".</summary>
     public static string Summary(Sex sex, string? previous, string? current, int currentId, NpcTradeHistoryDto trade) =>
         $"ex-{For(previous ?? $"ofício nº {trade.PreviousProfessionId}", sex)}, {For(current ?? $"ofício nº {currentId}", sex)} "
-        + $"desde o dia {trade.Day} do mês {trade.Month} do ano {trade.Year}";
+        + $"desde o dia {trade.Day} do mês {trade.Month} do ano {CalendarText.ShownYear(trade.Year)}"; // #557: o ano a partir de 1
 
     private static string Feminine(string word)
     {

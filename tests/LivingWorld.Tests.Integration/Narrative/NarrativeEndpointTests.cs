@@ -95,7 +95,7 @@ public class NarrativeEndpointTests : IClassFixture<LivingWorldApiFactory>
         var npc = world.Npcs.Last(n => n.IsAlive && n.Profession != Domain.Population.ProfessionType.None);
         int before = npc.Profession.Id;
         var cal = world.CurrentDate.Calendar;
-        npc.ChangeTrade(new Domain.Population.ProfessionType(before == 1 ? 2 : 1), 5 * cal.HoursPerYear + 1 * cal.HoursPerMonth + 2 * cal.HoursPerDay); // ano 5, mês 2, dia 3
+        npc.ChangeTrade(new Domain.Population.ProfessionType(before == 1 ? 2 : 1), 5 * cal.HoursPerYear + 1 * cal.HoursPerMonth + 2 * cal.HoursPerDay); // ano 5 do motor (o 6º ano, #557), mês 2, dia 3
         var client = _factory.CreateClient();
 
         var biography = await client.GetFromJsonAsync<BiographyResponse>($"/narratives/biographies/{npc.Id.Value}");
@@ -103,7 +103,7 @@ public class NarrativeEndpointTests : IClassFixture<LivingWorldApiFactory>
 
         Assert.NotNull(biography!.Trade);
         Assert.StartsWith("ex-", biography.Trade);
-        Assert.EndsWith("desde o dia 3 do mês 2 do ano 5", biography.Trade);
+        Assert.EndsWith("desde o dia 3 do mês 2 do ano 6", biography.Trade);
         Assert.Equal(biography.Trade, (string?)sheet!["tradeHistory"]!["summary"]);
         Assert.Equal(before, (int)sheet["tradeHistory"]!["previousProfessionId"]!);
     }
