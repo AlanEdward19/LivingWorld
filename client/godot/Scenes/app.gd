@@ -113,6 +113,7 @@ var first_steps ## FirstSteps: dicas da primeira vez e ajuda
 var help_button: Button
 var world_button: Button ## "◀ Mapa do mundo", só dentro de uma cidade
 var curtain: ColorRect ## cortina que se abre ao chegar o primeiro retrato
+var curtain_label: Label ## #552: o que a cortina espera (vazio na abertura do mundo)
 
 var professions: Dictionary:
 	get:
@@ -346,24 +347,43 @@ static func yaw_toward(direction: Vector2) -> float:
 ## (o corpo visto de cima). O olhar gira o mínimo (de 45 em 45°, até 90°) até a 3ª pessoa caber atrás do corpo na altura do ombro.
 func arrival_yaw(direction: Vector2) -> float:
 	arrival_direction = direction
-	var yaw := yaw_toward(direction)
+	return behind_body_yaw(yaw_toward(direction))
+
+
+## #529/#552: `yaw` girado o mínimo (pelos giros de `turns`) até a 3ª pessoa caber atrás do corpo seguido; sem ele, o próprio `yaw`.
+func behind_body_yaw(yaw: float, turns: Array = ARRIVAL_TURNS) -> float:
 	var body = world_view.npc_nodes.get(player_hud.npc_id) if world_view != null and player_hud != null else null
 	if body == null or not is_instance_valid(body) or rig == null or rig.following != body:
-		return yaw # a câmera ainda não segue o corpo (as caixas são as de perto dela): `_on_created` refaz com ele
+		return yaw # a câmera ainda não segue o corpo (as caixas são as de perto dela): `_arrive` refaz com ele
 	var eye: Vector3 = body.position + Vector3(0, rig.eye_height() + rig.shoulder_height(), 0)
-	return free_yaw(eye, yaw, rig.pitch, rig.third_distance() * rig.third_scale, camera_blockers())
+	return free_yaw(eye, yaw, rig.pitch, rig.third_distance() * rig.third_scale, camera_blockers(), turns)
 
 
 var arrival_direction := Vector2.INF ## #529: o rumo de quem chegou (o guia pode dizê-lo antes de o corpo estar desenhado; vale de novo quando ele estiver)
 
 
-## O rumo mais perto de `yaw` em que a 3ª pessoa tem o braço livre na altura do olho (sem subir); nenhum: o próprio `yaw`.
-static func free_yaw(eye: Vector3, yaw: float, pitch: float, length: float, boxes: Array) -> float:
-	for turn in [0.0, 45.0, -45.0, 90.0, -90.0]: # nunca de frente para a porta: o W leva para a rua ou ao longo dela, não de volta para dentro
+## O rumo mais perto de `yaw` em que a 3ª pessoa tem o braço livre na altura do olho (sem subir). #552: nenhum livre (beco, viela
+## entre casas): o de menos subida e mais braço, não o próprio `yaw` (que podia ser o pior, a câmera a prumo sobre a cabeça).
+static func free_yaw(eye: Vector3, yaw: float, pitch: float, length: float, boxes: Array, turns: Array = ARRIVAL_TURNS) -> float:
+	var best := yaw
+	var best_score := -INF
+	for turn in turns:
 		var plan: Dictionary = CameraRig.plan_third(eye, yaw + deg_to_rad(turn), pitch, length, boxes)
-		if float(plan.get("lift", 0.0)) <= 0.0 and float(plan.get("arm", 0.0)) >= length * CameraRig.COMFORT and not plan.get("room", false):
+		var lift := float(plan.get("lift", 0.0))
+		var arm := float(plan.get("arm", 0.0))
+		if lift <= 0.0 and arm >= length * CameraRig.COMFORT and not plan.get("room", false):
 			return yaw + deg_to_rad(turn)
-	return yaw
+		var score := arm - 2.0 * lift - (length if plan.get("room", false) else 0.0)
+		if score > best_score + 0.001:
+			best_score = score
+			best = yaw + deg_to_rad(turn)
+	return best
+
+
+## Quem chega pela porta (#529): nunca de frente para ela (o W leva para a rua ou ao longo dela, não de volta para dentro).
+const ARRIVAL_TURNS := [0.0, 45.0, -45.0, 90.0, -90.0]
+## #552: quem volta ao corpo parado onde estava (Continuar, "Voltar como") não tem porta atrás: o círculo todo, de 22,5 em 22,5°.
+const ANY_TURNS := [0.0, 22.5, -22.5, 45.0, -45.0, 67.5, -67.5, 90.0, -90.0, 112.5, -112.5, 135.0, -135.0, 157.5, -157.5, 180.0]
 
 
 func face_into_room() -> void:
@@ -587,13 +607,11 @@ func request_design(id: int) -> void:
 
 
 ## Primeiro retrato na tela: a cortina abre devagar e, num jogo de verdade, as dicas da primeira vez começam.
+## #552: quem entra num corpo (Continuar, início rápido) não vê o mapa do alto antes: a cortina fica até a chegada ao corpo a abrir.
 func on_world_shown() -> void:
-	if curtain != null:
-		curtain.visible = true
-		curtain.modulate.a = 1.0
-		var tween := curtain.create_tween()
-		tween.tween_property(curtain, "modulate:a", 0.0, 0.6)
-		tween.tween_callback(func(): curtain.visible = false)
+	cover_entry(true, 0.35, "Voltando ao seu personagem…" if resume_body else "")
+	if not (resume_body or quick_start):
+		cover_entry(false, 0.6)
 	if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
 		first_steps.start()
 
@@ -862,13 +880,41 @@ func incarnate(id: int) -> void:
 		return
 	await resume_for_play()
 	if await player_hud.incarnate(id, registry.person_name(id)):
-		await clock_panel.refresh() # #256: com jogador o ritmo muda; o relógio da tela relê já, não extrapola o ritmo velho até o próximo ciclo
-		await _drive(id)
+		if player_actor() != null:
+			await clock_panel.refresh() # #256: com jogador o ritmo muda; o relógio da tela relê já, não extrapola o ritmo velho até o próximo ciclo
+			await _drive(id)
+			return
+		# #552: o corpo não está desenhado (Continuar, "Voltar como": o personagem próprio volta ao mundo agora; ou está em outra cidade).
+		# O painel da volta (#63) abre e pausa o mundo: o delta que o traria não chega. Mesma chegada do Criar e entrar, no mesmo quadro.
+		cover_entry(true, 0.35, "Voltando a %s…" % player_hud.npc_name)
+		_seeking_body = true
+		clock_panel.refresh() # #256
+		await _arrive(id, await _body_city(id))
+		await _load_powers(id)
+
+
+## #552: a cidade em que o corpo está agora (o motor o devolveu ao mundo onde estava); "" fora de cidade ou sem resposta.
+func _body_city(id: int) -> String:
+	api.invalidate_npc(id)
+	var detail: Dictionary = await api.npc_detail(id)
+	if not detail.ok or not detail.body is Dictionary or not detail.body.get("currentScope") is Dictionary:
+		return ""
+	var scope: Dictionary = detail.body.currentScope
+	if int(scope.get("kind", 0)) != 1 or not scope.get("cityId") is Dictionary:
+		return ""
+	return String(scope.cityId.get("value", ""))
 
 
 ## #273: Continuar devolve o corpo: a identidade local (sessão do servidor, #271) já volta ao mesmo jogador; aqui se reencarna o NPC da última sessão neste mundo. Se ele não existe mais ou não aceita, segue sem corpo (o jogador escolhe).
+## #552: a cortina da abertura do mundo segue fechada até o corpo estar enquadrado (ou abre aqui, se não houver corpo a devolver).
 func enter_last_body() -> bool:
 	resume_body = false
+	var entered := await _enter_last_body()
+	cover_entry(false)
+	return entered
+
+
+func _enter_last_body() -> bool:
 	var id: int = settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
 	if id < 0:
 		return false
@@ -899,6 +945,7 @@ func enter_first_of_family() -> bool:
 		await select_npc(first)
 		await incarnate(first)
 	quick_start = false
+	cover_entry(false) # #552: a cortina da abertura esperou o corpo (ou não há ninguém a encarnar)
 	quick_entered = true
 	quick_entry_done.emit()
 	return first >= 0 and player_hud.is_active
@@ -972,14 +1019,21 @@ func _on_creator_closed() -> void:
 ## do Continuar). Enquanto isso a busca do corpo sumido (`_seek_body`, `_follow_body_scope`) espera: ela pedia outro escopo no meio da
 ## assinatura da cidade (que então nunca chegava: corpo invisível nas cidades de mapa grande). A espera tem teto (servidor lento).
 func _on_created(id: int, name: String, city_id: String) -> void:
-	cover_entry(true) # no mesmo quadro em que o criador fecha: nenhum quadro da câmera sem corpo
+	cover_entry(true, 0.35, "Entrando como %s…" % name) # no mesmo quadro em que o criador fecha: nenhum quadro da câmera sem corpo
 	_seeking_body = true
 	arrival_direction = Vector2.INF # o rumo é o desta chegada (o guia o diz já)
 	_on_creator_closed() # #225: entrou: o mundo volta a andar (agora em tempo real)
 	store.names[id] = name
 	clock_panel.refresh() # #256
+	await _arrive(id, city_id)
+	await _load_powers(id)
+
+
+## #529/#552: a chegada ao corpo sob a cortina (Criar e entrar, Continuar, "Voltar como"): a cidade dele desenhada, o corpo no desenho e a
+## 3ª pessoa atrás dele, e só então a cortina abre. Quem chama já cobriu a tela e segurou a busca do corpo sumido (`_seeking_body`).
+func _arrive(id: int, city_id: String) -> void:
 	var deadline := Time.get_ticks_msec() + int(ENTRY_WAIT_S * 1000.0)
-	if not _city_drawn(city_id):
+	if city_id != "" and not _city_drawn(city_id):
 		if session.world_ref != ["City", city_id]:
 			enter_scope("City", city_id) # sem await: a assinatura (com reconexão) não tem limite; a espera abaixo tem
 		while not _city_drawn(city_id) and Time.get_ticks_msec() < deadline:
@@ -989,11 +1043,12 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 	_body_missing_since = -1
 	_take_body(id)
 	var own := player_actor()
-	if arrival_direction != Vector2.INF and own != null:
-		rig.yaw = arrival_yaw(arrival_direction) # o guia chegou antes do corpo: com ele desenhado (e as caixas em volta dele), o olhar acha a rua livre
-		rig.follow(own) # ainda sob a cortina: a vista nasce já nesse rumo
+	if own != null:
+		# o guia chegou antes do corpo (Criar e entrar): o rumo dele; senão o olhar de agora. Com o corpo desenhado (e as caixas em volta
+		# dele), o olhar acha o braço livre atrás do corpo, ainda sob a cortina: a vista nasce já nesse rumo
+		rig.yaw = arrival_yaw(arrival_direction) if arrival_direction != Vector2.INF else behind_body_yaw(rig.yaw, ANY_TURNS)
+		rig.follow(own)
 	cover_entry(false)
-	await _load_powers(id)
 
 
 const ENTRY_WAIT_S := 15.0 ## #529: o máximo que a cortina espera a cidade e o corpo (servidor lento ou fora); depois abre e o `follow_director` prende o corpo quando chegar
@@ -1020,17 +1075,28 @@ func materialize_body(id: int, city_id: String, deadline: int) -> void:
 		world_view.npcs.spawn(store.npcs[id])
 
 
-## #529: a cortina da entrada (a mesma que abre o mundo) cobre já e abre suave.
-func cover_entry(on: bool) -> void:
+## #529: a cortina da entrada (a mesma que abre o mundo) cobre já e abre suave. #552: abrir a que já está aberta (ou abrindo) não faz
+## nada; cobrir interrompe a abertura em curso (a do mundo, ao chegar o 1º retrato), senão ela abria por cima da chegada ao corpo.
+func cover_entry(on: bool, seconds: float = 0.35, text: String = "") -> void:
 	if curtain == null:
 		return
+	if on and curtain_label != null:
+		curtain_label.text = text
+	var opening := _curtain_tween != null and _curtain_tween.is_valid()
+	if not on and (opening or not curtain.visible):
+		return
+	if opening:
+		_curtain_tween.kill()
 	if on:
 		curtain.visible = true
 		curtain.modulate.a = 1.0
 		return
-	var tween := curtain.create_tween()
-	tween.tween_property(curtain, "modulate:a", 0.0, 0.35)
-	tween.tween_callback(func(): curtain.visible = false)
+	_curtain_tween = curtain.create_tween()
+	_curtain_tween.tween_property(curtain, "modulate:a", 0.0, seconds)
+	_curtain_tween.tween_callback(func(): curtain.visible = false)
+
+
+var _curtain_tween: Tween
 
 
 ## O corpo encarnado: a câmera o segue em 3ª pessoa e o HUD mostra os poderes que ele porta.
