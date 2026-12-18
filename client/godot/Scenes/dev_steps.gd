@@ -11,6 +11,7 @@ const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
+const FrameStats := preload("res://Scenes/frame_stats.gd")
 
 
 static func parse(args: PackedStringArray) -> Array:
@@ -1113,12 +1114,14 @@ static func run(app: Node, steps: Array) -> void:
 				app.world_view._rebuild_npcs()
 				var frames := 0
 				var elapsed := 0.0
-				var worst := 0.0
+				var stress_ms: Array = [] # #528: cada quadro, para o p1/p5 e as travadas
+				var stress_draws := 0.0
 				while elapsed < 4.0:
 					await app.get_tree().process_frame
 					var dt: float = app.get_process_delta_time()
 					elapsed += dt
-					worst = maxf(worst, dt)
+					stress_ms.append(dt * 1000.0)
+					stress_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 					frames += 1
 					if frames % 30 == 0:
 						for i in count:
@@ -1127,21 +1130,24 @@ static func run(app: Node, steps: Array) -> void:
 							var to_cell := Vector2i(clampi(from_cell.x + rng.randi_range(-1, 1), 0, 29), clampi(from_cell.y + rng.randi_range(-1, 1), 0, 29))
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
-				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " ", _frame_fields(stress_ms, stress_draws), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0
 			"fps": # #266: `fps:S` mede os quadros por segundo da cena de agora durante S segundos (a casa do sandbox com a mobília inteira); imprime a média e os nós
+				# #528: e o p1/p5, as travadas > 33/50/100 ms, as chamadas de desenho e a memória (FrameStats), lidos pelo client-stress.sh
 				var fps_frames := 0
 				var fps_elapsed := 0.0
-				var fps_worst := 0.0
+				var fps_ms: Array = []
+				var fps_draws := 0.0
 				while fps_elapsed < float(arg if arg != "" else "4"):
 					await app.get_tree().process_frame
 					var fps_dt: float = app.get_process_delta_time()
 					fps_elapsed += fps_dt
-					fps_worst = maxf(fps_worst, fps_dt)
+					fps_ms.append(fps_dt * 1000.0)
+					fps_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 					fps_frames += 1
-				print("fps: ", snappedf(fps_frames / fps_elapsed, 0.1), " pior_quadro_ms=", snappedf(fps_worst * 1000.0, 0.1), " nos=", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " objetos_desenhados=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+				print("fps: ", snappedf(fps_frames / fps_elapsed, 0.1), " ", _frame_fields(fps_ms, fps_draws), " nos=", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " objetos_desenhados=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), " escopo=", app.store.kind)
 			"bench", "benchbig":
 				# quem olha a janela durante a medida precisa saber que isto não é o mundo: é carga sintética local
 				if app.banner != null:
@@ -1675,6 +1681,12 @@ static func run(app: Node, steps: Array) -> void:
 ## primeiro morador aberta e a multidão completada até `total` NPCs andando dentro da cidade. Imprime FPS médio e o
 ## tempo de quadro p95 de 6 s, depois de 1 s de aquecimento. Uso: `--steps "wait:3;city;wait:3;bench:500;quit"`.
 ## Morador na rua (fora da planta dos prédios), de preferência trabalhando ou conversando; -1 se não há.
+## #528: os campos do tempo de quadro de uma medida (`frame_ms` de cada quadro, `draws` somado) e a memória de agora.
+static func _frame_fields(frame_ms: Array, draws: float) -> String:
+	return FrameStats.fields(FrameStats.summarize(frame_ms), draws / maxf(frame_ms.size(), 1.0),
+		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)
+
+
 static func stacks_report(nodes: Dictionary, limit: float = 0.25) -> String:
 	var cells := {}
 	for id in nodes:

@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# FPS do cliente Godot, PAREADO contra a main (#457). Mede `stress:500` e a casa aberta (`fps:5`) do ramo atual e de <ref>
-# em rodadas alternadas (cada rodada inverte quem vai primeiro) na mesma máquina e na mesma API, e dá o veredito.
-# Uso: bash scripts/client-stress.sh [--compare [ref]] [--rounds N] [--tol PCT] [--no-house] [caminho-do-cliente]
-#   sem --compare: só mede o ramo atual (N rodadas, padrão 3) e imprime a mediana, sem veredito.
-#   --compare [ref]: ref padrão origin/main; cria um worktree temporário da ref e o remove ao sair; N padrão 5 pares.
-# Saída: 0 sem regressão · 1 regressão · 2 sem Godot · 3 sem API · 4 amostras insuficientes (menos de 3 pares válidos).
-# Veredito (cenário a cenário): regressão só se a MEDIANA do atual cair mais que a tolerância (LW_STRESS_TOL, padrão 3%) E mais da
-# metade dos pares cair acima dela. Ruído da máquina dividida (um par ruim, uma ponta isolada) não reprova; queda real e constante sim.
-# Ambiente: GODOT_BIN (senão scripts/find-godot.sh), LW_API_URL (padrão http://localhost:5000), LW_GODOT_LIMIT_S (limite por rodada,
-# padrão 180 s; estourou = rodada falha, par descartado), LW_STRESS_STEPS e LW_STRESS_HOUSE_STEPS (passos de cada cenário).
+# FPS do cliente Godot na cena que o jogador vê, PAREADO contra a main (#457, #528). Cenários (média, p1/p5 = FPS no percentil
+# 99/95 do tempo de quadro, pior quadro e draw calls de cada um):
+#   stress  `stress:500`, 500 NPCs sintéticos (vsync)        house  casa do sandbox aberta, `menu;sandbox;wait:3;fps:5` (vsync)
+#   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
+# API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
+# Uso: bash scripts/client-stress.sh [--compare [ref]] [--rounds N] [--tol PCT] [--p1-tol PCT] [--only a,b] [--no-house] [cliente]
+#   sem --compare: mede o ramo atual (N rodadas, padrão 3), imprime as medianas e confere o piso.
+#   --compare [ref]: ref padrão origin/main; worktree temporário da ref (removido ao sair); N padrão 5 pares alternados.
+# Saída: 0 ok · 1 regressão ou piso furado (não pendente) · 2 sem Godot · 3 API própria não subiu · 4 menos de 3 pares válidos.
+# Regressão (por cenário, na média E no p1): a MEDIANA do atual cai mais que a tolerância (média LW_STRESS_TOL 3%, p1
+# LW_STRESS_P1_TOL 5%) E mais da metade dos pares cai acima dela; ruído da máquina dividida (um par ruim) não reprova.
+# Piso AAA (FLOORS abaixo, referência RTX 3050): "pendente #N" mede e imprime, mas só reprova quando a PR da #N tirar a pendência.
+# Ambiente: GODOT_BIN (senão find-godot.sh), LW_STRESS_PORT (5293), LW_STRESS_API_DIR (pasta com a API já compilada),
+# LW_GODOT_LIMIT_S (180 s por rodada), LW_STRESS_STEPS, LW_STRESS_HOUSE_STEPS, LW_STRESS_VILLAGE_STEPS, LW_STRESS_CITY_STEPS.
 set -uo pipefail
+
+# Piso por cenário, "cenário:média_mín:p1_mín:pendência" ("-" = sem piso nesse número ou sem pendência). Meta AAA da auditoria
+# (#527/#528): Cidade (400) média ≥ 90 e p1 ≥ 50 sem vsync; Vila (150) p1 ≥ 60; casa com vsync travada em ~60; stress o piso do
+# ADR-0047 (50). A Cidade e a Vila estão a 15 e 40 FPS até a #527 entrar: a PR da #527 troca "#527" por "-" (vira bloqueante).
+FLOORS="stress:50:-:- house:55:50:- village:60:60:#527 city:90:50:#527"
 
 # Veredito: stress_verdict "<amostras base>" "<amostras atual>" <tol%> -> "medBase medAtual delta% paresAbaixo pares veredito".
 # As listas são pareadas pela posição; entradas "-" (rodada falha) descartam o par.
@@ -34,43 +43,118 @@ stress_verdict() {
     }'
 }
 
+# Piso: floor_verdict <média> <p1> "<média_mín:p1_mín:pendência>" -> "ok" | "abaixo (…)" | "pendente #N (…)". "-" = sem medida.
+floor_verdict() {
+  awk -v a="$1" -v p="$2" -v spec="$3" 'BEGIN {
+    split(spec, f, ":"); msg = ""
+    if (f[1] != "-" && (a == "-" || a + 0 < f[1] + 0)) msg = sprintf("média %s < %s", a, f[1])
+    if (f[2] != "-" && (p == "-" || p + 0 < f[2] + 0)) msg = msg (msg != "" ? ", " : "") sprintf("p1 %s < %s", p, f[2])
+    if (msg == "") print "ok"
+    else if (f[3] != "-" && f[3] != "") print "pendente " f[3] " (" msg ")"
+    else print "abaixo (" msg ")"
+  }'
+}
+
+# O piso do cenário em FLOORS, sem o nome ("50:-:-"); "-:-:-" se não tem.
+floor_spec() {
+  local entry
+  for entry in $FLOORS; do [ "${entry%%:*}" = "$1" ] && { printf '%s' "${entry#*:}"; return; }; done
+  printf -- '-:-:-'
+}
+
+# Mediana de uma lista com "-" (rodadas falhas); "-" se não sobra nada.
+median_of() { local r; r="$(stress_verdict "$1" "$1" 0)"; case "$r" in *insuficiente) echo - ;; *) echo "${r%% *}" ;; esac; }
+
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0   # `source` só carrega as funções (testes)
 
 cd "$(dirname "$0")/.."
 . scripts/find-godot.sh
-COMPARE=0; REF=origin/main; ROUNDS=""; TOL="${LW_STRESS_TOL:-3}"; HOUSE=1; PROJECT=client/godot
+COMPARE=0; REF=origin/main; ROUNDS=""; TOL="${LW_STRESS_TOL:-3}"; P1TOL="${LW_STRESS_P1_TOL:-5}"; ONLY="stress,village,house,city"
+PROJECT=client/godot
 while [ $# -gt 0 ]; do
   case "$1" in
     --compare) COMPARE=1; if [ $# -gt 1 ] && [ "${2#-}" = "$2" ] && git rev-parse -q --verify "$2^{commit}" >/dev/null 2>&1; then REF="$2"; shift; fi ;;
     --rounds) ROUNDS="$2"; shift ;;
     --tol) TOL="$2"; shift ;;
-    --no-house) HOUSE=0 ;;
-    -h | --help) sed -n 2,11p "$0"; exit 0 ;;
+    --p1-tol) P1TOL="$2"; shift ;;
+    --only) ONLY="$2"; shift ;;
+    --no-house) ONLY="$(printf '%s' "$ONLY" | tr ',' '\n' | grep -vx house | paste -sd, -)" ;;
+    -h | --help) sed -n 2,16p "$0"; exit 0 ;;
     *) PROJECT="$1" ;;
   esac
   shift
 done
 [ -n "$ROUNDS" ] || { [ "$COMPARE" = 1 ] && ROUNDS=5 || ROUNDS=3; }
-API="${LW_API_URL:-http://localhost:5000}"
+scenarios=()
+for sc in stress village house city; do case ",$ONLY," in *",$sc,"*) scenarios+=("$sc") ;; esac; done
+[ "${#scenarios[@]}" -gt 0 ] || { echo "--only sem cenário conhecido (stress, village, house, city): $ONLY" >&2; exit 2; }
 LIMIT="${LW_GODOT_LIMIT_S:-180}"
-STRESS_STEPS="${LW_STRESS_STEPS:-wait:2;stress:500;quit}"
-HOUSE_STEPS="${LW_STRESS_HOUSE_STEPS:-menu;sandbox;wait:3;fps:5;quit}"
+CITY_VIEW="wait:5;city;wait:4;novsync;wait:1;fps:8;quit"
+steps_of() {
+  case "$1" in
+    stress) printf '%s' "${LW_STRESS_STEPS:-wait:2;stress:500;quit}" ;;
+    house) printf '%s' "${LW_STRESS_HOUSE_STEPS:-menu;sandbox;wait:3;fps:5;quit}" ;;
+    village) printf '%s' "${LW_STRESS_VILLAGE_STEPS:-$CITY_VIEW}" ;;
+    city) printf '%s' "${LW_STRESS_CITY_STEPS:-$CITY_VIEW}" ;;
+  esac
+}
+label_of() {
+  case "$1" in
+    stress) printf 'stress:500' ;; house) printf 'casa aberta `fps:5`' ;;
+    village) printf 'Vila (150) vista da cidade' ;; city) printf 'Cidade (400) vista da cidade' ;;
+  esac
+}
 GODOT="$(find_godot)"; rc=$?
 if [ "$rc" -ne 0 ]; then echo "$(lw_godot_missing_message)" >&2; exit 2; fi
-curl -fs "$API/simulation/status" >/dev/null 2>&1 || { echo "API fora do ar em $API (suba uma e exporte LW_API_URL)" >&2; exit 3; }
 
-# Caminho que o Godot do Windows entende (C:/...); no resto, o próprio.
+# Caminho que o Godot e o dotnet do Windows entendem (C:/...); no resto, o próprio.
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-WORK=""; BASE_WT=""
+WORK="$(mktemp -d)"; BASE_WT=""; API_PID=""
 cleanup() {
+  if [ -n "$API_PID" ]; then # espera a API soltar o banco antes de apagar a pasta
+    kill "$API_PID" >/dev/null 2>&1
+    for _ in $(seq 1 20); do kill -0 "$API_PID" >/dev/null 2>&1 || break; sleep 0.5; done
+  fi
   [ -n "$BASE_WT" ] && git worktree remove --force "$BASE_WT" >/dev/null 2>&1
-  [ -n "$WORK" ] && rm -rf "$WORK"
+  rm -rf "$WORK"
 }
 trap cleanup EXIT
+
+# API própria: a cidade e a casa criam mundos, e a API do jogador (api.state, LW_API_URL) nunca é tocada.
+PORT="${LW_STRESS_PORT:-5293}"; API="http://localhost:$PORT"
+curl -fs "$API/simulation/status" >/dev/null 2>&1 && { echo "porta $PORT já tem uma API: escolha outra em LW_STRESS_PORT" >&2; exit 3; }
+API_DIR="${LW_STRESS_API_DIR:-}"
+if [ -z "$API_DIR" ]; then
+  API_DIR="$WORK/api"
+  dotnet build src/LivingWorld.Api -c Release -o "$API_DIR" -v q -nologo >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "build da API falhou" >&2; exit 3; }
+fi
+ConnectionStrings__World="Data Source=$(native "$WORK/stress.db")" TICK_LOOP_ENABLED=true \
+  dotnet "$API_DIR/LivingWorld.Api.dll" --urls "$API" >"$WORK/api.log" 2>&1 &
+API_PID=$!
+for _ in $(seq 1 90); do curl -fs "$API/simulation/status" >/dev/null 2>&1 && break; sleep 1; done
+curl -fs "$API/simulation/status" >/dev/null 2>&1 || { tail -n 20 "$WORK/api.log" >&2; echo "API própria fora do ar em $API" >&2; exit 3; }
+export LW_API_URL="$API"
+unset LW_ADMIN_TOKEN # mundo pausado: a mesma cena em toda rodada
+
+# Mundo do menu (o período do cartão com a semente dele), pausado. WORLD guarda qual está aberto (a casa cria o seu).
+WORLD=""
+open_world() {
+  [ "$WORLD" = "$1" ] && return 0
+  curl -fs "$API/periods/$1" | python3 -c '
+import json, sys
+body = json.loads(sys.stdin.buffer.read().decode("utf-8")) # UTF-8 também no Windows (cp1252 por padrão)
+scenario = body["periodDefinition"]
+if isinstance(scenario, str): scenario = json.loads(scenario)
+print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "stress " + sys.argv[1], "periodId": sys.argv[1]}))' "$1" |
+    curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$API/worlds/create" >/dev/null ||
+    { echo "não consegui criar o mundo $1 na API própria" >&2; exit 3; }
+  WORLD="$1"
+}
+
 CUR="$(native "$(cd "$PROJECT" && pwd)")"
 BASE=""
 if [ "$COMPARE" = 1 ]; then
-  WORK="$(mktemp -d)"; BASE_WT="$WORK/base"
+  BASE_WT="$WORK/base"
   git worktree add --detach "$BASE_WT" "$REF" >/dev/null 2>&1 || { echo "não consegui criar o worktree de $REF" >&2; BASE_WT=""; exit 2; }
   BASE="$(native "$BASE_WT/$PROJECT")"
   REFSHA="$(git rev-parse --short "$REF")"
@@ -84,58 +168,79 @@ limited() {
 }
 for p in "$CUR" ${BASE:+"$BASE"}; do "$GODOT" --headless --path "$p" --editor --import --quit >/dev/null 2>&1 || true; done
 
-# run_one <projeto> <passos> <regex do número> -> imprime "fps pior_ms" ("-" nas falhas)
+# run_one <projeto> <cenário> -> "fps p1 p5 pior_ms draws" ("-" no que falta; cliente antigo não imprime p1/draws).
+# A vista da cidade que não entrou na cidade (escopo impresso diferente de City) é rodada falha.
 run_one() {
-  local out
-  out="$(limited "$GODOT" --path "$1" -- --steps "$2" 2>&1)"; local code=$?
-  local fps worst
-  fps="$(printf '%s\n' "$out" | sed -n "s/^$3.*fps=\\([0-9.]*\\).*/\\1/p;s/^fps: \\([0-9.]*\\).*/\\1/p" | tail -n 1)"
-  worst="$(printf '%s\n' "$out" | sed -n 's/.*pior_quadro_ms=\([0-9.]*\).*/\1/p' | tail -n 1)"
-  if [ -z "$fps" ]; then echo "rodada FALHOU (código $code, limite ${LIMIT}s)" >&2; echo "- -"; else echo "$fps ${worst:--}"; fi
+  local out code line fps
+  out="$(limited "$GODOT" --path "$1" -- --steps "$(steps_of "$2")" 2>&1)"; code=$?
+  line="$(printf '%s\n' "$out" | grep -E '^(stress|fps): ' | tail -n 1)"
+  fps="$(printf '%s\n' "$line" | sed -n 's/.* fps=\([0-9.]*\).*/\1/p;s/^fps: \([0-9.]*\).*/\1/p' | head -n 1)"
+  case "$2" in village | city) case "$line" in *" escopo="* ) [[ "$line" == *" escopo=City"* ]] || fps="" ;; esac ;; esac
+  if [ -z "$fps" ]; then echo "rodada FALHOU (código $code, limite ${LIMIT}s)" >&2; echo "- - - - -"; return; fi
+  field() { local v; v="$(printf '%s\n' "$line" | sed -n "s/.* $1=\\([0-9.]*\\).*/\\1/p")"; printf '%s' "${v:--}"; }
+  echo "$fps $(field p1_fps) $(field p5_fps) $(field pior_quadro_ms) $(field draws)"
 }
 
-# bash 3.2 (macOS) não tem array associativo: uma variável por cenário e braço (B_stress, CW_house...).
+# bash 3.2 (macOS) não tem array associativo: uma variável por cenário, braço e número (B_city, CP_city, BD_house...).
 add() { eval "$1=\"\${$1:-}\$2 \""; }
 val() { eval "printf '%s' \"\${$1:-}\""; }
-scenarios=(stress); [ "$HOUSE" = 1 ] && scenarios+=(house)
+record() { # record <B|C> <cenário> <fps p1 p5 pior draws>
+  add "$1_$2" "$3"; add "$1P_$2" "$4"; add "$1F_$2" "$5"; add "$1W_$2" "$6"; add "$1D_$2" "$7"
+}
 for sc in "${scenarios[@]}"; do
-  steps="$STRESS_STEPS"; rx="stress:"; [ "$sc" = house ] && { steps="$HOUSE_STEPS"; rx="fps:"; }
+  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; house) WORLD="" ;; esac
   for r in $(seq 1 "$ROUNDS"); do
     if [ "$COMPARE" = 1 ]; then
       if [ $((r % 2)) -eq 1 ]; then first=base; else first=cur; fi
       for arm in "$first" $([ "$first" = base ] && echo cur || echo base); do
         proj="$CUR"; [ "$arm" = base ] && proj="$BASE"
-        read -r f w < <(run_one "$proj" "$steps" "$rx")
-        if [ "$arm" = base ]; then add "B_$sc" "$f"; add "BW_$sc" "$w"; else add "C_$sc" "$f"; add "CW_$sc" "$w"; fi
-        echo "$sc par $r/$ROUNDS $arm: fps=$f pior_quadro_ms=$w"
+        read -r f p p5 w d < <(run_one "$proj" "$sc")
+        if [ "$arm" = base ]; then record B "$sc" "$f" "$p" "$p5" "$w" "$d"; else record C "$sc" "$f" "$p" "$p5" "$w" "$d"; fi
+        echo "$sc par $r/$ROUNDS $arm: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
       done
     else
-      read -r f w < <(run_one "$CUR" "$steps" "$rx")
-      add "C_$sc" "$f"; add "CW_$sc" "$w"
-      echo "$sc rodada $r/$ROUNDS: fps=$f pior_quadro_ms=$w"
+      read -r f p p5 w d < <(run_one "$CUR" "$sc")
+      record C "$sc" "$f" "$p" "$p5" "$w" "$d"
+      echo "$sc rodada $r/$ROUNDS: fps=$f p1=$p p5=$p5 pior_quadro_ms=$w draws=$d"
     fi
   done
 done
 
-median_of() { stress_verdict "$1" "$1" 0 | awk '{print $1}'; }
 worst_of() { printf '%s\n' $1 | grep -v '^-$' | sort -g | tail -n 1; }
-status=0; line="$(date +%F) ($(lw_os), pareado"
+int_of() { [ "$1" = - ] && echo - || printf '%.0f' "$1"; }
+comma() { printf '%s' "${1//./,}"; }
+status=0
+floor_of() { floor_verdict "$(median_of "$(val "C_$1")")" "$(median_of "$(val "CP_$1")")" "$(floor_spec "$1")"; }
 if [ "$COMPARE" = 0 ]; then
-  for sc in "${scenarios[@]}"; do echo "$sc: mediana $(median_of "$(val "C_$sc")") FPS (${ROUNDS} rodadas, sem veredito: use --compare)"; done
-  exit 0
+  for sc in "${scenarios[@]}"; do
+    fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac
+    echo "$(label_of "$sc"): mediana $(median_of "$(val "C_$sc")") FPS, p1 $(median_of "$(val "CP_$sc")"), p5 $(median_of "$(val "CF_$sc")"), pior quadro $(worst_of "$(val "CW_$sc")") ms, draws $(int_of "$(median_of "$(val "CD_$sc")")") (${ROUNDS} rodadas; piso: $fl)"
+  done
+  case "$status" in 0) echo "PISO: ok (pendências não bloqueiam; regressão: use --compare)" ;; *) echo "PISO: FURADO" ;; esac
+  exit "$status"
 fi
-line="$line, $ROUNDS pares alternados, tolerância ${TOL}%) contra \`$REFSHA\` ($REF):"
+line="$(date +%F) ($(lw_os), pareado, $ROUNDS pares alternados, tolerância ${TOL}% na média e ${P1TOL}% no p1) contra \`$REFSHA\` ($REF):"
 for sc in "${scenarios[@]}"; do
   read -r mb mc d below n verdict < <(stress_verdict "$(val "B_$sc")" "$(val "C_$sc")" "$TOL")
-  label="stress:500"; [ "$sc" = house ] && label='casa aberta `fps:5`'
   if [ "$verdict" = insuficiente ] || [ "$n" -lt 3 ]; then verdict=insuficiente; [ "$status" = 0 ] && status=4; fi
   [ "$verdict" = regressao ] && status=1
+  p1="sem p1 na base"
+  if [ "$(median_of "$(val "BP_$sc")")" != - ]; then
+    read -r pb pc pd pbelow pn pverdict < <(stress_verdict "$(val "BP_$sc")" "$(val "CP_$sc")" "$P1TOL")
+    if [ "$pverdict" = insuficiente ] || [ "$pn" -lt 3 ]; then pverdict=insuficiente; [ "$status" = 0 ] && status=4; fi
+    [ "$pverdict" = regressao ] && status=1
+    p1="p1 $pb -> $pc ($pd%, $pbelow/$pn pares abaixo: $pverdict)"
+  else
+    p1="$p1, atual $(median_of "$(val "CP_$sc")")"
+  fi
   wb="$(worst_of "$(val "BW_$sc")")"; wc="$(worst_of "$(val "CW_$sc")")"
-  echo "== $label: mediana $mb -> $mc FPS (Δ ${d}%), pares abaixo da tolerância $below/$n, pior quadro ${wb:--} -> ${wc:--} ms: $verdict"
-  line="$line $label ${mb//./,} → ${mc//./,} FPS (${d//./,}%, pior quadro ${wb:--} → ${wc:--} ms; $verdict);"
+  db="$(int_of "$(median_of "$(val "BD_$sc")")")"; dc="$(int_of "$(median_of "$(val "CD_$sc")")")"
+  fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac
+  echo "== $(label_of "$sc"): média $mb -> $mc FPS (Δ ${d}%, $below/$n pares abaixo: $verdict); $p1; p5 $(median_of "$(val "CF_$sc")"); pior quadro ${wb:--} -> ${wc:--} ms; draws $db -> $dc; piso: $fl"
+  line="$line $(label_of "$sc") média $(comma "$mb") → $(comma "$mc") FPS ($(comma "$d")%; $verdict), $(comma "$p1"), draws $db → $dc, pior quadro $(comma "${wb:--}") → $(comma "${wc:--}") ms, piso $fl;"
 done
 echo
 echo "Linha para client/godot/docs/desempenho-por-pr.md:"
 echo "${line%;}."
-case "$status" in 0) echo "VEREDITO: sem regressão" ;; 1) echo "VEREDITO: REGRESSÃO" ;; *) echo "VEREDITO: inconclusivo (menos de 3 pares válidos)" ;; esac
+case "$status" in 0) echo "VEREDITO: sem regressão (piso pendente não bloqueia)" ;; 1) echo "VEREDITO: REGRESSÃO OU PISO FURADO" ;; *) echo "VEREDITO: inconclusivo (menos de 3 pares válidos)" ;; esac
 exit "$status"
