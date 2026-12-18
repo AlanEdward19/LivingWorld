@@ -37,6 +37,7 @@ bash test-find-godot.sh
 bash test-client-stress.sh
 bash test-package.sh
 bash build.sh
+bash test-python-utf8.sh # #581: todo Python dos scripts declara UTF-8 e escreve LF (sem PYTHONUTF8 no Windows)
 bash test-llm-benchmark.sh # #60: o benchmark da conta do jogador contra um servidor falso local (sem rede, sem credencial)
 
 PIDS=(); NAMES=()
