@@ -350,10 +350,11 @@ func locomotion(a, dt: float, moving: bool) -> void:
 	a._head.rotation.y -= twist * 0.6
 	a._head.rotation.x -= lean * 0.6
 	var reach_need := 0.0 # #256: o quadril desce o que a abertura das pernas pede (o pé de apoio alcança o chão, sem escorregar)
+	var flat: bool = a.ground_flat()
 	for i in 2:
 		var fp_need := Pose.foot_path(fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0), _stride, _lift, _duty)
 		reach_need = maxf(reach_need, Pose.drop_for_reach(fp_need.x * gait, fp_need.y * gait))
-		if fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0) < _duty: # #589: o pé de apoio no chão mais baixo (o de trás no degrau)
+		if not flat and fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0) < _duty: # #589: o pé de apoio no chão mais baixo (o de trás no degrau)
 			reach_need = maxf(reach_need, -a.foot_ground(fp_need.x * gait) * gait)
 	_drop += (lerpf(0.012, 0.035, run) * gait + reach_need)
 
@@ -448,24 +449,9 @@ func finalize(a, lying: bool) -> void:
 		a._body.position += pivot - lean * pivot
 	_pelvis.position = Vector3(side_x, hip_y, hip_z)
 	_hem.position.y = 0.43
-	# #589: a barra cai até o apoio (o chão em pé; o assento sob a pelve sentado) e o pano dobra sobre o colo em vez de atravessá-lo
-	# (o ponto mais baixo da barra com o tronco inclinado: a roda da frente desce quando o corpo se curva)
-	if _hem.visible and (not lying or not is_nan(drape_floor)):
-		var b: Basis = a._body.transform.basis
-		var ring: float = _hem_r * sqrt(pow(b.x.y * _hem.scale.x, 2.0) + pow(0.8 * b.z.y * _hem.scale.z, 2.0))
-		var support: float = drape_floor if not is_nan(drape_floor) else floor_lift
-		if is_nan(drape_floor) and not lying: # o chão medido sob a roda da barra (o degrau à frente): a barra sobe com ele
-			var reach_r := _hem_r * maxf(_hem.scale.x, _hem.scale.z)
-			support = maxf(support, maxf(a.foot_ground(reach_r), a.foot_ground(-reach_r)))
-		var room: float = (a._body.position.y + b.y.y * 0.43 - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
-		_hem.scale.y = clampf(room, 0.05, 1.0)
-	else:
-		_hem.scale.y = 1.0
-	# dobrada, a roda também fecha (o pano cai rente ao colo, não fica armado sobre o braço da poltrona); deitada, assenta rente às costas
-	var fold := lerpf(_hem_waist / _hem_r, 1.0, _hem.scale.y)
-	var torso_back: float = -(a._torso.transform * a._torso.mesh.get_aabb()).position.z
-	_hem.scale.x = minf(a._torso_base.x * fold, maxf(hem_room, _hem_waist) / _hem_r)
-	_hem.scale.z = minf(a._torso_base.z, torso_back / (_hem_r * 0.8)) if lying else a._torso_base.z * fold
+	var flat: bool = a.ground_flat()
+	if _hem.visible: # sem saia (a calça) nada a assentar
+		_drape_hem(a, lying, flat)
 	_finalize_arms(a)
 	if lying:
 		return
@@ -477,8 +463,8 @@ func finalize(a, lying: bool) -> void:
 			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
 			_foot_dz[i] += _sit_foot.y * sit_w
 		var tz := fp.x * g + _foot_dz[i]
-		var ground: float = a.foot_ground(tz)
-		if u >= _duty: # #589: no balanço o pé já vai na altura de onde vai pisar (o degrau à frente): a canela não raspa a quina
+		var ground: float = 0.0 if flat else a.foot_ground(tz)
+		if u >= _duty and not flat: # #589: no balanço o pé já vai na altura de onde vai pisar (o degrau à frente): a canela não raspa a quina
 			ground = maxf(ground, a.foot_ground(_stride * 0.5))
 		ground *= g
 		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
@@ -492,6 +478,30 @@ func finalize(a, lying: bool) -> void:
 		a._legs[i].basis = sol.basis
 		_knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
 		_ankles[i].basis = (sol.basis * _knees[i].basis).inverse() * Basis(Vector3.RIGHT, foot_pitch)
+
+
+## #589: a barra cai até o apoio (o chão em pé; o assento sob a pelve sentado) e o pano dobra sobre o colo em vez de atravessá-lo
+## (o ponto mais baixo da barra com o tronco inclinado: a roda da frente desce quando o corpo se curva).
+func _drape_hem(a, lying: bool, flat: bool) -> void:
+	if not lying or not is_nan(drape_floor):
+		var b: Basis = a._body.transform.basis
+		var ring: float = _hem_r * sqrt(pow(b.x.y * _hem.scale.x, 2.0) + pow(0.8 * b.z.y * _hem.scale.z, 2.0))
+		var support: float = drape_floor if not is_nan(drape_floor) else floor_lift
+		if is_nan(drape_floor) and not lying and not flat: # o chão medido sob a roda da barra (o degrau à frente): a barra sobe com ele
+			var reach_r := _hem_r * maxf(_hem.scale.x, _hem.scale.z)
+			support = maxf(support, maxf(a.foot_ground(reach_r), a.foot_ground(-reach_r)))
+		var room: float = (a._body.position.y + b.y.y * 0.43 - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
+		_hem.scale.y = clampf(room, 0.05, 1.0)
+	else:
+		_hem.scale.y = 1.0
+	# dobrada, a roda também fecha (o pano cai rente ao colo, não fica armado sobre o braço da poltrona); deitada, assenta rente às costas
+	var fold := lerpf(_hem_waist / _hem_r, 1.0, _hem.scale.y)
+	_hem.scale.x = minf(a._torso_base.x * fold, maxf(hem_room, _hem_waist) / _hem_r)
+	if lying:
+		var torso_back: float = -(a._torso.transform * a._torso.mesh.get_aabb()).position.z
+		_hem.scale.z = minf(a._torso_base.z, torso_back / (_hem_r * 0.8))
+	else:
+		_hem.scale.z = a._torso_base.z * fold
 
 
 ## #589: a altura do tornozelo (unidades) para o pé girado `pitch` (referencial do ator) encostar a parte mais baixa do sapato no chão.

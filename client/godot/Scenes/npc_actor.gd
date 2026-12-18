@@ -845,6 +845,25 @@ func _sync_rig() -> void:
 ## chão medido, o mais alto do calcanhar à ponta (#589: a ponta do pé que chega ao degrau já pisa nele, não entra nele).
 const HEEL := 0.04
 const TOE := 0.12
+## #589: chão plano sob o corpo (sem a sonda e com a rota do motor sem desnível, ou parado): `foot_ground` dá 0 em todo ponto, e o rig
+## pula as consultas extras do pé e da barra (o custo por pose fica o de antes do #589 na rua plana).
+var _flat_walk: RefCounted = null
+var _flat_route := true
+func ground_flat() -> bool:
+	if ground_probe.is_valid():
+		return false
+	if walk == null or walk.done:
+		return true
+	if walk != _flat_walk:
+		_flat_walk = walk
+		_flat_route = true
+		for point in walk.points:
+			if absf(point.y - walk.points[0].y) > 0.0001:
+				_flat_route = false
+				break
+	return _flat_route
+
+
 func foot_ground(ahead: float) -> float:
 	var raw := 0.0
 	if ground_probe.is_valid():

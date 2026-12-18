@@ -61,8 +61,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 
 ## Custo
 
-Tudo é por corpo em uso ou por corpo andando com sonda: nada por NPC da cidade. Medida em `client/godot/README.md`
-(`client-stress.sh --compare`) e no PR do #589.
+Tudo é por corpo em uso ou por corpo andando com sonda: nada por NPC da cidade. Na rua plana (`NpcActor.ground_flat`: sem sonda e
+rota sem desnível) o rig pula as consultas extras de chão do pé e da barra, e a saia só se assenta em quem a veste: a pose da
+multidão custa o de antes. Medida em `client-stress.sh --compare` (praça, Vila, Cidade, casa, stress) e no PR do #589.
 
 ## Limites conhecidos
 
