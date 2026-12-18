@@ -52,7 +52,8 @@ O antigo "logout idêntico ao desaparecimento do motor por 10 anos" não vale pa
 Passou a ser: (1) a reação dos outros no instante da saída é byte a byte a do desaparecimento; (2) após
 10 anos fora, idade, necessidades e lugar são os do instante da saída enquanto o mundo envelheceu;
 (3) o replay de sair e voltar reproduz o hash; (4) a pessoa possuída retoma a vida (não congela).
-Testes: `PlayerLifeTests`, `PlayerAbsenceTests`, `PlayerIncarnationTests`.
+Testes: `PlayerLifeTests`, `PlayerAbsenceTests`, `PlayerIncarnationTests`. Entre dois processos (#544, AD-376): o
+`player-hash` toma uma vida e sai (ela retoma a vida) e cria o próprio e sai (ele some); os dois dão o mesmo hash.
 
 ## Respostas da API
 - Logout: `{npcId, playerId, disappearedAtMs?, away, dazed}` (`shape.player-logout.json`).
