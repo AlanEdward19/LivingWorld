@@ -36,7 +36,7 @@ public static partial class PlayerInteractions
         string label = "";
         if (ledger.JobOf(npc.Id.Value) is { } job && catalog.Find(job.Career) is { } def)
         {
-            label = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)].Title;
+            label = def.Levels[Math.Clamp(job.Level, 0, def.Levels.Count - 1)].TitleFor(npc.Sex);
             if (CareerWork.CannotGo(world, npc, nowMs) is null) { verbs.Add("go"); uses.Add(new OfferUse("go", $"Ir ao trabalho · {label}", 0, null, false)); }
         }
         else if (CareerWork.SearchIsValid(world, catalog, npc, nowMs))
@@ -45,7 +45,7 @@ public static partial class PlayerInteractions
             {
                 string verb = $"apply:{vacancy.Career.Id}@{vacancy.Employer.Id.Value}";
                 verbs.Add(verb);
-                uses.Add(new OfferUse(verb, $"Candidatar-se: {vacancy.Entry.Title} ({vacancy.Career.Name}, {vacancy.Entry.WagePerHour}/h)", 0, null, false));
+                uses.Add(new OfferUse(verb, $"Candidatar-se: {vacancy.Entry.TitleFor(npc.Sex)} ({vacancy.Career.Name}, {vacancy.Entry.WagePerHour}/h)", 0, null, false));
             }
 
             label = "Vagas";

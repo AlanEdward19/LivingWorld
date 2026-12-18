@@ -246,6 +246,37 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#534: o preset gravado antes da forma feminina do ofício ganha "Lavradora"/"Artesã" numa versão nova; o resto do payload fica intacto
+    /// e a segunda partida não cria outra versão.</summary>
+    [Fact]
+    public void SeedIfEmpty_gives_a_preset_stored_without_the_feminine_trade_names_a_new_version_with_them()
+    {
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        foreach (var bias in old["Dynamics"]!["ProfessionBiases"]!.AsArray().OfType<JsonObject>()) bias.Remove("NameFemale");
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        var catalog = PeriodCatalog.From(PeriodDefinitionValidator.Validate(latest.PayloadJson).Value!);
+        Assert.Equal("Lavradora", catalog.ProfessionNamesFemale![1]);
+        Assert.Equal("Artesã", catalog.ProfessionNamesFemale[2]);
+        var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        foreach (var bias in upgraded["Dynamics"]!["ProfessionBiases"]!.AsArray().OfType<JsonObject>()) bias.Remove("NameFemale");
+        Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
+    }
+
     [Fact]
     public void Workplace_type_names_do_not_change_the_world_hash()
     {

@@ -11,6 +11,7 @@ Decisão: AD-228. Sandbox: [sandbox.md](sandbox.md).
   loneliness); `psyche` liga a emoção da psique a esta (a força dela entra na disputa pela emoção dominante); `icon` é o nome do rosto desenhado pelo cliente.
 - `moments[]`: `{id, name, emotion, weight, durationMin, stack?, maxStack?, trigger, effects?}`; `name` pode citar `{other}` (quem causou).
 - `aspirations[]`: `{id, name, text, affinity:{traço: peso}, milestones:[{points, name, moment?}]}`. `wishes[]`: `{id, text, fulfill, when?, target?, weight, points?, aspirations?, reward?}`.
+- #534 (AD-385): `nameFemale` (emoção, momento, marco) e `textFemale` (desejo) são a forma da mulher ("Tranquila", "Elogiada por {other}"); sem ela vale `name`.
 - Referência a uso, interação, categoria ou necessidade que o cenário não tem fica inerte (um cenário que troca o chuveiro não perde o catálogo); emoção, momento,
   aspiração e o vocabulário do motor (ação, fato da vida) são validados com o caminho do campo.
 

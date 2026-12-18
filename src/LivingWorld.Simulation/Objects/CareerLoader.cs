@@ -315,7 +315,10 @@ public static class CareerLoader
                 }
             }
 
-            levels.Add(new CareerLevel(lid, title, (long)wage, (int)start, (int)hours, days, minSkill, promoteAt, promoteAfter, demoteBelow, demoteAfter, away, breaks));
+            string? titleFemale = null; // #534: o cargo no feminino é dado ("Professora"), não regra de texto
+            if (l["titleFemale"] is not null && (!Text(l["titleFemale"], out var tf) || (titleFemale = tf).Length is 0 or > 40))
+                return Result<CareerDef>.Fail($"{path}.titleFemale: texto de 1 a 40 caracteres");
+            levels.Add(new CareerLevel(lid, title, (long)wage, (int)start, (int)hours, days, minSkill, promoteAt, promoteAfter, demoteBelow, demoteAfter, away, breaks, titleFemale));
         }
 
         var needs = new Dictionary<string, double>();

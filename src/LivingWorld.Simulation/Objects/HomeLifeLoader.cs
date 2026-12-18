@@ -425,7 +425,11 @@ public static class HomeLifeLoader
                 {
                     if (!below.ContainsKey(key) || value is not JsonObject words || !Text(words["mild"], out var mild) || !Text(words["critical"], out var crit) || mild.Length is 0 or > 60 || crit.Length is 0 or > 60)
                         return Result<NeedCatalog?>.Fail($"NeedCritical.goalTexts.{key}: {{mild, critical}} com textos de até 60 caracteres, de uma necessidade de below");
-                    goalTexts[key] = new NeedGoalWords(mild, crit);
+                    string? mildFemale = null, critFemale = null; // #534: a forma da mulher, opcional
+                    if ((words["mildFemale"] is not null && (!Text(words["mildFemale"], out var mf) || (mildFemale = mf).Length is 0 or > 60))
+                        || (words["criticalFemale"] is not null && (!Text(words["criticalFemale"], out var cf) || (critFemale = cf).Length is 0 or > 60)))
+                        return Result<NeedCatalog?>.Fail($"NeedCritical.goalTexts.{key}: mildFemale/criticalFemale com textos de 1 a 60 caracteres");
+                    goalTexts[key] = new NeedGoalWords(mild, crit, mildFemale, critFemale);
                 }
             }
 

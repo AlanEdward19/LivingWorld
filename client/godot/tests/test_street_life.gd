@@ -136,7 +136,7 @@ func test_street_work_shows_progress_sheet_and_becomes_marker_and_timeline_entry
 	await app.inspect(Registry.ref(Registry.STREET, "5,4"))
 	var text: String = app.inspector.text
 	check("Em obra: obra nova para pedra · 40% feito" in text, text)
-	check("as casas de frente" in text and "1 pessoa(s)" in text, text)
+	check("as casas de frente" in text and "1 pessoa (links" in text, text)
 	var hover: String = app.selection.describe(Registry.ref(Registry.STREET, "5,4"))
 	check("em obra: pedra · 40%" in hover and "passagens no último mês" in hover, hover)
 	var pile_40 := _pile_height(Style.style_of(app.store.roads[Vector2i(5, 4)]))
@@ -146,7 +146,7 @@ func test_street_work_shows_progress_sheet_and_becomes_marker_and_timeline_entry
 			"involved": {"recordOnly": false, "cityId": "city-a"}}]}))
 	await app.inspect(Registry.ref(Registry.STREET, "5,4"))
 	text = app.inspector.text
-	check("conserto para pedra · 80%" in text and "o tesouro da cidade" in text and "2 pessoa(s)" in text, text)
+	check("conserto para pedra · 80%" in text and "o tesouro da cidade" in text and "2 pessoas" in text, text)
 	eq(app.inspector.link_refs.filter(func(r): return r.kind == Registry.PERSON).map(func(r): return int(r.id)), [7, 8],
 		"gancho: quem trabalha na obra vira link quando o motor mandar")
 	check(app.world_view.events.positions.has(900), "evento de obra sem lugar vira marcador na obra")

@@ -36,6 +36,17 @@ public static class TradeText
         return Feminine(head) + tail;
     }
 
+    /// <summary>#534: o nome como o período o escreve, na forma feminina pela concordância (a inicial fica): só para o período que não
+    /// declara <c>NameFemale</c> (cadastro antigo do operador); os períodos do jogo escrevem a forma no dado.</summary>
+    public static string FeminineName(string name)
+    {
+        if (name.Length == 0) return name;
+        int cut = name.IndexOf(' ');
+        string head = cut < 0 ? name : name[..cut], tail = cut < 0 ? "" : name[cut..];
+        string female = Feminine(char.ToLowerInvariant(head[0]) + head[1..]);
+        return (char.IsUpper(head[0]) ? char.ToUpperInvariant(female[0]) + female[1..] : female) + tail;
+    }
+
     /// <summary>"ex-artesã, lavradora desde o dia 3 do mês 2 do ano 5"; ofício sem nome no período vira "ofício nº N".</summary>
     public static string Summary(Sex sex, string? previous, string? current, int currentId, NpcTradeHistoryDto trade) =>
         $"ex-{For(previous ?? $"ofício nº {trade.PreviousProfessionId}", sex)}, {For(current ?? $"ofício nº {currentId}", sex)} "

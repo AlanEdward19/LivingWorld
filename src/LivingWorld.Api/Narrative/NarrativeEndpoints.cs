@@ -74,7 +74,7 @@ public static class NarrativeEndpoints
         if (world.FindNpc(id) is not { } npc || LivingWorld.Simulation.Cities.Queries.NpcTradeHistoryDto.Of(world, npc) is not { } trade) return null;
         var names = resolver.For(world.PeriodId);
         return LivingWorld.Api.Visual.Observable.TradeText.Summary(
-            npc.Sex, names.Profession(trade.PreviousProfessionId), names.Profession(npc.Profession.Id), npc.Profession.Id, trade);
+            npc.Sex, names.Profession(trade.PreviousProfessionId, npc.Sex), names.Profession(npc.Profession.Id, npc.Sex), npc.Profession.Id, trade);
     }
 
     private static ChronicleResponse ToChronicleResponse(NarrativeDocument document) =>

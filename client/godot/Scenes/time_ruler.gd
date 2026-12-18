@@ -4,6 +4,7 @@ extends RefCounted
 ## e o último, "Pular", é o pulo (`skipHoursPerSecond` horas por segundo). As teclas são a ordem: 0 pausa, 1..N as velocidades, N+1 o pulo.
 
 const SKIP := -1 ## o degrau do pulo (o motor usa o mesmo número)
+const NumText := preload("res://Scenes/num_text.gd") ## #534: a vírgula decimal do pt-BR
 
 
 ## As velocidades que o motor declara (`speeds`; o servidor da #260 mandava só `maxSpeed`: 1..máximo, padrão 3).
@@ -47,7 +48,7 @@ static func _amount(seconds: float) -> String:
 
 
 static func _short(value: float) -> String:
-	return str(roundi(value)) if absf(value - roundf(value)) < 0.05 or value >= 10.0 else ("%.1f" % value).replace(".", ",")
+	return str(roundi(value)) if absf(value - roundf(value)) < 0.05 or value >= 10.0 else NumText.decimal(value)
 
 
 ## A dica do degrau com a tecla e o que ele quer dizer em tempo de jogo por segundo.

@@ -154,7 +154,7 @@ static func lines_of(road: Dictionary) -> Array[String]:
 		lines.append("Em obra: %s para %s · %d%% feito" % ["conserto" if bool(work.repair) else "obra nova",
 			surface_name(int(work.surface)), int(work.progress)])
 		lines.append("Quem paga: %s" % PAYERS.get(String(work.payer), String(work.payer) if String(work.payer) != "" else "não informado"))
-		lines.append("Quem trabalha nela: %s" % ("%d pessoa(s) (links abaixo)" % workers_of(road).size() if not workers_of(road).is_empty()
+		lines.append("Quem trabalha nela: %s" % ("%s (links abaixo)" % preload("res://Scenes/num_text.gd").count(workers_of(road).size(), "pessoa", "pessoas") if not workers_of(road).is_empty()
 			else "ninguém no momento (obra parada)"))
 		if work.get("extra", {}).get("workId") != null:
 			lines.append("Obra nº %d" % int(work.extra.workId))

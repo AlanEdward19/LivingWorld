@@ -7,6 +7,7 @@ extends VBoxContainer
 const Preview := preload("res://Scenes/character_preview.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const MenuKit := preload("res://Scenes/menu/menu_kit.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal created(npc_id: int, name: String, city_id: String)
 signal warning(text: String)
@@ -307,6 +308,7 @@ func _build_identity(box: VBoxContainer) -> void:
 	name_edit.text_changed.connect(func(_t: String): _changed())
 	name_row.add_child(name_edit)
 	sex_select = _select(box, "Sexo", SEXES.map(func(p): return p[1]))
+	sex_select.item_selected.connect(func(_i: int): _name_professions()) # #534: "Lavradora" ao escolher mulher
 	name_warning = Label.new()
 	name_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_warning.add_theme_color_override("font_color", Color("ffcf4a"))
@@ -477,9 +479,9 @@ static func _gene_index(gene: String) -> int:
 	return 0
 
 
-## #541: metros com vírgula ("1,54 m"), como se escreve em português.
+## #541: metros com vírgula ("1,54 m"), como se escreve em português; #534: pelo formatador único (`num_text.gd`).
 static func meters_text(v: float) -> String:
-	return ("%.2f m" % v).replace(".", ",")
+	return NumText.measure(v, "m", 2, false)
 
 
 ## O texto da barra: o valor em palavras de gente (nunca o número cru do motor).
@@ -487,7 +489,7 @@ func format_value(key: String, v: float) -> String:
 	if key == "age":
 		return "%d anos" % int(v)
 	if key == "money":
-		return "%d moedas" % int(v)
+		return "%s moedas" % NumText.integer(int(v))
 	if key == "heightM":
 		return meters_text(v)
 	if key == "health":
@@ -626,13 +628,29 @@ func restart() -> void:
 	_show_step()
 
 
+## #534: o nome de cada ofício no gênero escolhido (a API manda `nameFemale` ao lado de `name`); sem sexo escolhido, o de sempre.
+func _name_professions() -> void:
+	var list: Array = options.get("professions", [])
+	for i in list.size():
+		if i + 1 < profession_select.item_count:
+			profession_select.set_item_text(i + 1, profession_label(list[i], sex_select.selected == 1))
+
+
+static func profession_label(p: Dictionary, female: bool) -> String:
+	var name := String(p.get("nameFemale", "")) if female else ""
+	if name == "":
+		name = String(p.get("name", ""))
+	return name if name != "" else "ofício nº %d" % int(p.get("id", 0))
+
+
 func _fill_options() -> void:
 	profession_select.clear()
 	profession_select.add_item("Sortear")
 	profession_select.set_item_metadata(0, -1)
 	for p in options.get("professions", []):
-		profession_select.add_item(String(p.name) if String(p.name) != "" else "ofício nº %d" % int(p.id))
+		profession_select.add_item("")
 		profession_select.set_item_metadata(profession_select.item_count - 1, int(p.id))
+	_name_professions()
 	outfit_select.clear()
 	outfit_select.add_item("Sortear")
 	for name in options.get("outfits", []):
@@ -650,7 +668,7 @@ func _fill_options() -> void:
 	money.max_value = int(options.get("moneyCap", 0))
 	money.value = int(options.get("typicalMoney", 0))
 	fields.money.check.disabled = not bool(options.get("economy", true))
-	_money_range.text = "O motor deixa começar com até %d moedas; o típico da cidade é %d." % [int(options.get("moneyCap", 0)), int(options.get("typicalMoney", 0))]
+	_money_range.text = "O motor deixa começar com até %s moedas; o típico da cidade é %s." % [NumText.integer(int(options.get("moneyCap", 0))), NumText.integer(int(options.get("typicalMoney", 0)))]
 	_set_height_range()
 	_refill_families()
 	for key in fields:
@@ -965,8 +983,8 @@ func _update_review() -> void:
 	var role: Dictionary = state.role
 	var lines: Array[String] = []
 	lines.append("1 · Origem: %s" % _role_text(state))
-	lines.append("2 · Identidade: %s, %d anos, %s. Começa com %d moedas." % [state.name, int(state.ageYears),
-		_profession_text(state), int(state.money)])
+	lines.append("2 · Identidade: %s, %d anos, %s. Começa com %s moedas." % [state.name, int(state.ageYears),
+		_profession_text(state), NumText.integer(int(state.money))])
 	var look: Dictionary = state.look
 	lines.append("3 · Aparência: %s, %s, %.0f kg." % [String(state.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("4 · Atributos: %s" % _attrs_note.text.trim_prefix("O motor sorteou: ").trim_suffix("."))
@@ -1079,7 +1097,7 @@ static func describe(c: Dictionary) -> String:
 	var lines: Array[String] = ["%s · %s, %d anos" % [c.name, sex, int(c.ageYears)]]
 	lines.append("Ofício: %s" % _profession_text(c).trim_prefix("ofício "))
 	lines.append("%s · %s · %.0f kg" % [String(c.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
-	lines.append("Saúde %d · Dinheiro %d" % [int(c.health), int(c.money)])
+	lines.append("Saúde %d · Dinheiro %s" % [int(c.health), NumText.integer(int(c.money))])
 	lines.append(_role_text(c))
 	return "\n".join(lines)
 

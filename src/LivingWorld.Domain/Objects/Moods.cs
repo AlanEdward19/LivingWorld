@@ -44,8 +44,21 @@ public sealed record MoodRules(
     string? NeedReasonLowest = null, IReadOnlyDictionary<string, string>? NeedNames = null, string? PsycheReason = null);
 
 /// <summary>Emoção do humor: <c>Face</c> é a emoção da psique que o rosto do boneco já sabe desenhar (joy, grief, fear, anger, shame, loneliness); <c>Psyche</c> liga a emoção
-/// da psique a esta (a mais forte entra no humor); <c>Icon</c> é o nome do ícone do cliente.</summary>
-public sealed record MoodEmotion(string Id, string Name, string Icon, string? Face = null, string? Psyche = null, string? Color = null, int? ScoreMin = null, int? ScoreMax = null);
+/// da psique a esta (a mais forte entra no humor); <c>Icon</c> é o nome do ícone do cliente. #534: <c>NameFemale</c> é a forma do nome para a mulher ("Tranquila"; nula = a mesma).</summary>
+public sealed record MoodEmotion(string Id, string Name, string Icon, string? Face = null, string? Psyche = null, string? Color = null, int? ScoreMin = null, int? ScoreMax = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NameFemale = null)
+{
+    /// <summary>#534: o nome no gênero da pessoa, pelo dado (nunca por regra de terminação).</summary>
+    public string NameFor(LivingWorld.Domain.Population.Sex sex) => Gendered.Pick(Name, NameFemale, sex);
+}
+
+/// <summary>#534: a forma de um texto que concorda com o gênero da pessoa vem do dado (<c>nameFemale</c>, <c>textFemale</c>, <c>titleFemale</c>); sem a forma feminina, a
+/// mesma para os dois ("Triste", "Com frio"). Só apresentação: o motor decide por id.</summary>
+public static class Gendered
+{
+    public static string Pick(string text, string? female, LivingWorld.Domain.Population.Sex sex) =>
+        sex == LivingWorld.Domain.Population.Sex.Female && !string.IsNullOrEmpty(female) ? female : text;
+}
 
 /// <summary>Quando o momento surge (#268: <c>MinBed</c> (#275, só em <c>action</c> Sleep): o extra mínimo da melhor cama da casa (o <c>sleep</c> do descritor) para o momento nascer: a cama melhor não encurta a noite, paga em humor; <c>Needs</c> = o id de um momento que quem o recebe precisa estar vivendo: "fez as pazes" só de quem brigou). <c>Kind</c>: <c>use</c> (fim natural do uso do catálogo), <c>action</c> (ação do motor concluída), <c>social</c> (interação aceita ou
 /// recusada), <c>life</c> (fato da vida, <c>LifeEventKind</c>), <c>reward</c> (só o motor o dá: desejo cumprido, marco) ou <c>state</c> (enquanto a condição vale, sem estado guardado: necessidade abaixo ou acima de um nível, ou, #264, <c>Ambient</c>: uma medida do cômodo onde a pessoa está, hoje <c>beauty</c>; #316, <c>Clothes</c>: a roupa vestida, <c>dirt</c> (0–100 = limpa até suja) ou <c>condition</c> (conservação)).</summary>
@@ -64,9 +77,18 @@ public sealed record MomentEffects(double UseRate = 1, IReadOnlyDictionary<strin
 /// <c>Stack</c> soma até <c>MaxStack</c> ocorrências (senão renova).</summary>
 public sealed record MomentDef(
     string Id, string Name, string Emotion, double Weight, MomentTrigger Trigger, int DurationMin = 0, bool Stack = false, int MaxStack = 1,
-    MomentEffects? Effects = null, double Falloff = 1);
+    MomentEffects? Effects = null, double Falloff = 1,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NameFemale = null)
+{
+    /// <summary>#534: "Aliviada", "Elogiada por {other}" para a mulher, pelo dado.</summary>
+    public string NameFor(LivingWorld.Domain.Population.Sex sex) => Gendered.Pick(Name, NameFemale, sex);
+}
 
-public sealed record AspirationMilestone(int Points, string Name, string? Moment = null);
+public sealed record AspirationMilestone(int Points, string Name, string? Moment = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NameFemale = null)
+{
+    public string NameFor(LivingWorld.Domain.Population.Sex sex) => Gendered.Pick(Name, NameFemale, sex);
+}
 
 /// <summary>Aspiração de vida: escolhida pela personalidade (<c>Affinity</c>: traço → peso, a soma de peso × (traço − 50)/50 mais alta vence); <c>Wishes</c> amplia o peso dos desejos
 /// ligados a ela; <c>Milestones</c> são os marcos em pontos de satisfação.</summary>
@@ -84,7 +106,12 @@ public sealed record WishFulfill(
 /// só vive enquanto o <c>When</c> vale ("dormir abraçado" com sono: descansado de manhã, o desejo da noite some).</summary>
 public sealed record WishDef(
     string Id, string Text, WishFulfill Fulfill, double Weight = 1, WishWhen? When = null, string? Target = null, int Points = 0,
-    IReadOnlyList<string>? Aspirations = null, string? Reward = null, bool OnlyWhile = false);
+    IReadOnlyList<string>? Aspirations = null, string? Reward = null, bool OnlyWhile = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? TextFemale = null)
+{
+    /// <summary>#534: "Dormir abraçada com {other}" para a mulher, pelo dado.</summary>
+    public string TextFor(LivingWorld.Domain.Population.Sex sex) => Gendered.Pick(Text, TextFemale, sex);
+}
 
 /// <summary>Um momento vivo na pessoa: o id do catálogo, quando acaba (ms de mundo), quantas vezes empilhou e quem causou (id do NPC + 1; 0 = ninguém, porque o primeiro NPC tem id 0).</summary>
 public readonly record struct MomentInstance(string Id, long UntilMs, int Count, long Other);

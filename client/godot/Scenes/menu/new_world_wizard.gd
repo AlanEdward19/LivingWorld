@@ -373,7 +373,7 @@ func _sync_size() -> void:
 		return
 	var values: Dictionary = WorldEditor.read(draft)
 	population_slider.set_value_no_signal(int(values.population))
-	population_label.text = "%d pessoas (%s)" % [int(values.population), PeriodArt.crowd_label(int(values.population))]
+	population_label.text = "%s pessoas (%s)" % [preload("res://Scenes/num_text.gd").integer(int(values.population)), PeriodArt.crowd_label(int(values.population))] # #534: "1.200 pessoas"
 	var place: Dictionary = periods[period_ids.find(selected_period)] if selected_period in period_ids else {}
 	size_note.text = "Mapa de %s, o do lugar escolhido (%s). Dá para mudar em Personalizar, no passo da planta." % [
 		PeriodArt.map_text(int(values.width), int(values.height)), PeriodArt.name_for(place)]

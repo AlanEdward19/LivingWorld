@@ -83,7 +83,14 @@ public sealed record NeedCritical(IReadOnlyDictionary<string, double> Below, int
 /// ou telefona antes de chegar ao fundo); a noite não acorda por isso (não entra em <c>Seek</c>).</summary>
 /// <summary>#274: o texto da meta de uma necessidade (<c>GoalTexts</c> em <see cref="NeedCritical"/>): <c>Mild</c> enquanto a necessidade está só baixa, <c>Critical</c> quando passa do limiar crítico do mesmo bloco (a dica "exausto" só nasce
 /// onde a crítica nasce, não com o sono em 43%).</summary>
-public sealed record NeedGoalWords(string Mild, string Critical);
+public sealed record NeedGoalWords(string Mild, string Critical,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MildFemale = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CriticalFemale = null)
+{
+    /// <summary>#534: o texto no gênero de quem joga ("Você está cansada"): a forma do dado; sem ela, a mesma.</summary>
+    public string For(bool critical, LivingWorld.Domain.Population.Sex sex) =>
+        critical ? Gendered.Pick(Critical, CriticalFemale, sex) : Gendered.Pick(Mild, MildFemale, sex);
+}
 
 /// <summary>#273 (rodada 9): a necessidade que cai a nível crítico interrompe a ação longa em curso. <c>Below</c>: o nível de cada necessidade abaixo do qual interrompe; <c>Actions</c>: as ações do motor que cedem
 /// (nome de <c>ActionType</c>: Eat, Travel, Socialize); <c>Tasks</c>: as tarefas do corpo que cedem (<c>use</c>, <c>social</c>, <c>go</c>); <c>Serves</c>: o que cada ação já atende (Eat atende fome e sede: não é interrompida por elas);

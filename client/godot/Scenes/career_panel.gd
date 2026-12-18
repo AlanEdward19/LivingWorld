@@ -186,18 +186,26 @@ static func pantry_lines(view: Variant) -> Array[String]:
 	var food: Variant = view.get("food") if view is Dictionary else null
 	if not food is Dictionary:
 		return lines
+	# #534: "comida fresca 22, refeição 2" (o nome e quanto há: "20 comida fresca", "0 refeição" quebravam o número); o que acabou não entra
 	var parts: Array[String] = []
+	var listed := false
 	for item in food.get("items", []) if food.get("items") is Array else []:
 		if item is Dictionary:
+			listed = true
+			var units := int(item.get("units", 0))
+			if units <= 0:
+				continue
 			var frozen := int(item.get("frozen", 0))
-			parts.append("%d %s" % [int(item.get("units", 0)), String(item.get("name", ""))] + (" (%d no freezer)" % frozen if frozen > 0 else ""))
+			parts.append("%s %d" % [String(item.get("name", "")), units] + (" (%d no freezer)" % frozen if frozen > 0 else ""))
 	if not parts.is_empty():
 		lines.append("Despensa: " + ", ".join(parts))
+	elif listed:
+		lines.append("Despensa vazia")
 	var account: Dictionary = food.get("account") if food.get("account") is Dictionary else {}
 	var runs := int(account.get("bigRuns", 0))
 	var tops := int(account.get("topUps", 0))
 	if runs + tops > 0 or int(account.get("bought", 0)) > 0:
-		lines.append("Compras: %d da semana, %d rápidas · %d un. por %d moedas" % [runs, tops, int(account.get("bought", 0)), int(account.get("boughtCoins", 0))])
+		lines.append("Compras: %d da semana, %s · %d un. por %d moedas" % [runs, preload("res://Scenes/num_text.gd").count(tops, "rápida", "rápidas"), int(account.get("bought", 0)), int(account.get("boughtCoins", 0))])
 	var diet: Variant = food.get("diet") # #505: a dieta de quem joga (o motor diz a qualidade e se está pobre: menos energia, a saúde desce devagar)
 	if diet is Dictionary:
 		var quality := int(diet.get("quality", 0))

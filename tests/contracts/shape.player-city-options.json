@@ -147,7 +147,8 @@
   "professions": [
     {
       "id": "number",
-      "name": "string"
+      "name": "string",
+      "nameFemale": "string"
     }
   ],
   "roles": [
