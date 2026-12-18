@@ -130,4 +130,49 @@ public class WorldPreviewEndpointsTests : IClassFixture<LivingWorldApiFactory>
 
         Assert.Equal(createdMapHash, previewBody!.SpatialHash);
     }
+    /// <summary>#539 (AD-390): a planta do Novo mundo desenhava o ponto AUTORADO de cada local de trabalho, e a Vila (150) pede as
+    /// duas forjas no miolo: duas Ferrarias na mesma célula, "5 locais" com 4 à vista. A prévia agora devolve o lote que a criação dá
+    /// (o mesmo <c>WorkplacePlacer</c>): nenhum prédio cobre a célula de outro, e cada um está onde o mundo criado o põe.</summary>
+    [Theory]
+    [InlineData("vila-pequena")]
+    [InlineData("cidade-media")]
+    [InlineData("grande-metropole")]
+    public async Task Preview_places_each_workplace_on_its_own_lot_exactly_where_creation_puts_it(string periodId)
+    {
+        var client = _factory.CreateClient();
+        string payload = LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor(periodId);
+        int authored = JsonNode.Parse(payload)!["Workplaces"]!.AsArray().Count;
+
+        var response = await client.PostAsJsonAsync("/worlds/preview", new PreviewWorldRequest(payload));
+        var body = await response.Content.ReadFromJsonAsync<PreviewWorldResponse>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(authored, body!.Workplaces.Count);
+        var owner = new Dictionary<PreviewSpot, int>();
+        for (int i = 0; i < body.Workplaces.Count; i++)
+            foreach (var spot in body.Workplaces[i].Footprint)
+                Assert.True(owner.TryAdd(spot, i), $"{periodId}: locais {owner.GetValueOrDefault(spot)} e {i} na mesma célula ({spot.X},{spot.Y})");
+        var created = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(payload).Value.World;
+        Assert.Equal(
+            created.Workplaces.OrderBy(w => w.Id.Value).Select(w => (w.LocationType.Id, w.Location.X, w.Location.Y)),
+            body.Workplaces.Select(w => (w.LocationTypeId, w.X, w.Y)));
+    }
+
+    /// <summary>#539: um rascunho que o mapa aceita mas o cenário inteiro não lê (texto com escape inválido) continua com a prévia do
+    /// mapa; só os locais de trabalho ficam de fora (antes da #539 a prévia nem tentava; depois, não pode virar 500).</summary>
+    [Fact]
+    public async Task Preview_keeps_the_map_when_the_full_scenario_cannot_be_read()
+    {
+        var client = _factory.CreateClient();
+        var scenario = JsonNode.Parse(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
+        scenario["Descriptors"]!["LocationType"]![1]!["Name"] = "QUEBRADO";
+        string broken = scenario.ToJsonString().Replace("QUEBRADO", @"\udc81"); // escape de meio par de surrogate: o leitor do período lança
+
+        var response = await client.PostAsJsonAsync("/worlds/preview", new PreviewWorldRequest(broken));
+        var body = await response.Content.ReadFromJsonAsync<PreviewWorldResponse>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEmpty(body!.Cells);
+        Assert.Empty(body.Workplaces);
+    }
 }

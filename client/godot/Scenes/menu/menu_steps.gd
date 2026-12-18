@@ -7,7 +7,8 @@ extends RefCounted
 ## AD-175 (teste de verdade pelo play.sh): create (cria o mundo do assistente sem esperar, para fotografar o carregamento) ·
 ##         rename:Nome (renomeia o mundo aberto em Meus mundos) · title (volta ao título e relê o servidor) ·
 ##         meter (#536: começa a medida de quadros já no menu, para pegar a entrada no mundo; `meter:rótulo` no jogo imprime) ·
-##         sandbox[:periodo] (#252: o botão de início rápido do título; segue com passos do jogo) · continue (Continuar) · resume (#246: Continuar o mundo atual, sem recriar, e segue com passos do jogo; a API fica ligada entre rodadas) · savenow (no jogo: abre a pausa e aperta Salvar agora).
+##         sandbox[:periodo] (#252: um mundo NOVO do período de início rápido, o "Novo" ao lado do botão; segue com passos do jogo) ·
+##         quick[:periodo] (#539: o botão de início rápido do título: retoma o mundo salvo do período, ou cria; segue com passos do jogo) · continue (Continuar) · resume (#246: Continuar o mundo atual, sem recriar, e segue com passos do jogo; a API fica ligada entre rodadas) · savenow (no jogo: abre a pausa e aperta Salvar agora).
 
 const DevSteps := preload("res://Scenes/dev_steps.gd")
 
@@ -27,7 +28,7 @@ static func run(boot: Node, steps: Array) -> void:
 	for i in steps.size():
 		var step: String = steps[i]
 		var name: String = step.get_slice(":", 0)
-		var arg: String = step.get_slice(":", 1) if ":" in step else ""
+		var arg: String = step.substr(name.length() + 1) if ":" in step else "" # #539: tudo depois do 1º ":" (shot:C:/… no Windows)
 		var menu = boot.menu
 		match name:
 			"wait":
@@ -70,12 +71,13 @@ static func run(boot: Node, steps: Array) -> void:
 				_hand_meter(boot)
 				await DevSteps.run(boot.app, steps.slice(i + 1))
 				return
-			"sandbox": # #252: o botão "Sandbox: casal" do título: cria o mundo do período de início rápido e entra nele; o resto são passos do jogo
-				await menu.quick_start(arg if arg != "" else "sandbox-casal")
+			"sandbox", "quick": # #252: "Sandbox: casal" do título e entra no mundo; o resto são passos do jogo. #539: `sandbox` cria sempre um
+				# do zero (o "Novo"; o client-stress mede a mesma casa nova a cada rodada), `quick` é o botão principal (retoma o salvo)
+				await menu.quick_start(arg if arg != "" else "sandbox-casal", name == "sandbox")
 				await boot.get_tree().create_timer(0.5).timeout
 				for _i in 400: # #256: o início rápido entra sozinho no corpo da primeira pessoa da casa; espera isso terminar (até ~40 s)
-					if boot.app == null or boot.app.quick_entered:
-						break
+					if boot.app == null or boot.app.quick_entered or (boot.app.player_hud != null and boot.app.player_hud.is_active):
+						break # #539: o `quick` que retoma um mundo com corpo lembrado entra como o Continuar (sem quick_entered)
 					await boot.get_tree().create_timer(0.1).timeout
 				_hand_meter(boot)
 				await DevSteps.run(boot.app, steps.slice(i + 1))
