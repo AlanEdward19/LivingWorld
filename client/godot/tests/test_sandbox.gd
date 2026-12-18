@@ -60,7 +60,8 @@ func test_the_title_offers_a_button_for_the_period_the_server_marks_quick_start(
 
 	eq(menu.title.quick_buttons.size(), 1, "um botão para o único período de início rápido")
 	eq(menu.title.quick_buttons[0].text, "Sandbox: casal", "o nome vem do cartão do servidor")
-	check(menu.title.quick_buttons[0].get_index() == menu.title.new_world_button.get_index() + 1, "logo abaixo de Novo mundo")
+	check(menu.title.quick_rows[0].get_index() == menu.title.new_world_button.get_index() + 1, "logo abaixo de Novo mundo")
+	check(not menu.title.quick_buttons[0].disabled, "#539: a vaga reservada desde o 1º quadro ganhou nome e vale")
 	_done(menu)
 
 

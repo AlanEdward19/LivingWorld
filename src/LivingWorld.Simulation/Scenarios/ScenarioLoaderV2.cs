@@ -31,7 +31,21 @@ public static class ScenarioLoaderV2
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
-        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null)
+        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false);
+
+    /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
+    /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
+    /// autorado é só o pedido: duas forjas pedidas no mesmo ponto saem em lotes diferentes, e a planta mostra onde ficam de verdade.
+    /// Só leitura (o mundo devolvido é descartável: não vai ao <c>WorldHost</c>).</summary>
+    public static Result<WorldState> LoadPlan(string json)
+    {
+        var loaded = Load(json, 1000, null, stopAfterWorkplaces: true);
+        return loaded.IsSuccess ? Result<WorldState>.Ok(loaded.Value.World) : Result<WorldState>.Fail(loaded.Error!);
+    }
+
+    private static Result<(WorldState World, WorldClock Clock)> Load(
+        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         var definitionResult = PeriodDefinitionValidator.Validate(json);
@@ -200,6 +214,7 @@ public static class ScenarioLoaderV2
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
         }
+        if (stopAfterWorkplaces) return Result<(WorldState, WorldClock)>.Ok((world, null!)); // LoadPlan: só o mundo, sem relógio
 
         progress?.Invoke(ScenarioLoadStages.Families);
         if (population.InitialPopulation > 0)

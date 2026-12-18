@@ -18,6 +18,7 @@ var pending_delete := ""
 var pending_name := ""
 var busy := false
 var start_running := false ## abrir já rodando (o menu só liga com o token de admin da sessão)
+var settings ## #539: preferências do jogador (os mundos em que ele já entrou); nulo = lista tudo (testes antigos)
 var rename_dialog: ConfirmationDialog
 var rename_edit: LineEdit
 var rename_error: Label
@@ -74,8 +75,9 @@ func refresh_worlds() -> void:
 	if not response.ok:
 		message.text = "Não deu para ver a lista de mundos. Tente de novo daqui a pouco."
 		return
-	message.text = "Nenhum mundo salvo ainda. Crie um em Novo mundo!" if response.body.is_empty() else "Escolha um mundo para jogar."
-	for world in response.body:
+	var shown: Array = response.body.filter(func(world): return is_listed(world, settings))
+	message.text = "Nenhum mundo salvo ainda. Crie um em Novo mundo!" if shown.is_empty() else "Escolha um mundo para jogar."
+	for world in shown:
 		_card(world, bool(world.get("isCurrent", false)))
 	focus_default()
 
@@ -103,6 +105,14 @@ func _card(world: Dictionary, is_current: bool) -> void:
 
 
 const OPEN_CANT_DELETE := "Apagar: este mundo está aberto agora. Jogue outro mundo antes (ou crie um novo) e volte aqui para apagar este."
+
+
+## #539: o mundo inicial que a API cria sozinha ("Isquarast" num jogo novo) não aparece em Meus mundos até o jogador entrar nele;
+## ele nunca o criou. Todo outro mundo aparece (o criado aqui, o de fora do jogo, o inicial em que ele já entrou).
+static func is_listed(world: Dictionary, prefs) -> bool:
+	if String(world.get("origin", "")) != "automatic" or prefs == null:
+		return true
+	return String(world.get("worldId", "")) in prefs.played_worlds
 
 
 ## #225: o servidor dá nome a todo mundo que nasce sem (a cidade e o dia). Um servidor antigo ainda manda vazio: o da API aparece

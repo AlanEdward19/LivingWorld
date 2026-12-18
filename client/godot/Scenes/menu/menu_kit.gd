@@ -8,6 +8,7 @@ const ERROR := Color("ff9b8a")
 const OK := Color("9fe0a8")
 const PANEL := Color(0.06, 0.08, 0.12, 0.86)
 const FADE := 0.18 ## segundos das transições entre telas
+const SCREEN_MARGIN := 24 ## margem de cada lado da tela cheia (`screen`)
 
 
 ## Tela cheia que centraliza uma coluna de largura máxima `width`; devolve a coluna (VBox).
@@ -18,7 +19,7 @@ static func screen(parent: Control, width: float, panel: bool = true) -> VBoxCon
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 24)
+		margin.add_theme_constant_override("margin_" + side, SCREEN_MARGIN)
 	root.add_child(margin)
 	var center := CenterContainer.new()
 	margin.add_child(center)
