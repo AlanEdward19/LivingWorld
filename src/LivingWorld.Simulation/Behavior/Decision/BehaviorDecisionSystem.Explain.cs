@@ -21,7 +21,7 @@ public sealed partial class BehaviorDecisionSystem
         bool urgent = HasUrgentNeedForDecision(npc, rules, now);
         var routine = RoutineWithCommuteLead(world, npc, world.ActionCatalog, stage);
         bool restock = NeedsRestocking(world, npc, index);
-        var eligibility = LivingWorld.Simulation.Ontogeny.OntogenyMechanic.EligibilityFor(world.OntogenyRules, npc.Development);
+        var eligibility = EligibilityOf(world, npc);
         string elig = string.Join(",", new[] { ActionType.Buy, ActionType.Work, ActionType.Eat, ActionType.Travel, ActionType.Socialize }
             .Select(a => $"{a}:{(ConstrainByDevelopment(world, npc, a) == a ? 1 : 0)}"));
         string line = $"DEC urgent={urgent} routine={routine} restock={restock} elig={elig} social={npc.SocialAt(now)}";

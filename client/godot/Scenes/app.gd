@@ -31,6 +31,7 @@ const WindowRouter := preload("res://Scenes/window_router.gd")
 const FollowDirector := preload("res://Scenes/follow_director.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -348,6 +349,30 @@ func _update_house_lights() -> void:
 
 static func yaw_toward(direction: Vector2) -> float:
 	return atan2(-direction.x, -direction.y)
+
+
+## #225/#529: quem chega olha da porta para a rua; com a câmera atrás do corpo, à soleira ela fica colada à fachada e sobe a prumo
+## (o corpo visto de cima). O olhar gira o mínimo (de 45 em 45°, até 90°) até a 3ª pessoa caber atrás do corpo na altura do ombro.
+func arrival_yaw(direction: Vector2) -> float:
+	arrival_direction = direction
+	var yaw := yaw_toward(direction)
+	var body = world_view.npc_nodes.get(player_hud.npc_id) if world_view != null and player_hud != null else null
+	if body == null or not is_instance_valid(body) or rig == null or rig.following != body:
+		return yaw # a câmera ainda não segue o corpo (as caixas são as de perto dela): `_on_created` refaz com ele
+	var eye: Vector3 = body.position + Vector3(0, rig.eye_height() + rig.shoulder_height(), 0)
+	return free_yaw(eye, yaw, rig.pitch, rig.third_distance() * rig.third_scale, camera_blockers())
+
+
+var arrival_direction := Vector2.INF ## #529: o rumo de quem chegou (o guia pode dizê-lo antes de o corpo estar desenhado; vale de novo quando ele estiver)
+
+
+## O rumo mais perto de `yaw` em que a 3ª pessoa tem o braço livre na altura do olho (sem subir); nenhum: o próprio `yaw`.
+static func free_yaw(eye: Vector3, yaw: float, pitch: float, length: float, boxes: Array) -> float:
+	for turn in [0.0, 45.0, -45.0, 90.0, -90.0]: # nunca de frente para a porta: o W leva para a rua ou ao longo dela, não de volta para dentro
+		var plan: Dictionary = CameraRig.plan_third(eye, yaw + deg_to_rad(turn), pitch, length, boxes)
+		if float(plan.get("lift", 0.0)) <= 0.0 and float(plan.get("arm", 0.0)) >= length * CameraRig.COMFORT and not plan.get("room", false):
+			return yaw + deg_to_rad(turn)
+	return yaw
 
 
 func face_into_room() -> void:
@@ -952,29 +977,96 @@ func _on_creator_closed() -> void:
 
 
 ## AD-197q: entrou como pessoa nova: a cidade dela, o corpo que o motor materializou e a 3ª pessoa, como ao encarnar.
+## #529: a cortina cobre a cidade do fechar do criador até o corpo novo estar desenhado e a 3ª pessoa enquadrada nele (o 1º quadro já é o
+## do Continuar). Enquanto isso a busca do corpo sumido (`_seek_body`, `_follow_body_scope`) espera: ela pedia outro escopo no meio da
+## assinatura da cidade (que então nunca chegava: corpo invisível nas cidades de mapa grande). A espera tem teto (servidor lento).
 func _on_created(id: int, name: String, city_id: String) -> void:
+	cover_entry(true) # no mesmo quadro em que o criador fecha: nenhum quadro da câmera sem corpo
+	_seeking_body = true
+	arrival_direction = Vector2.INF # o rumo é o desta chegada (o guia o diz já)
 	_on_creator_closed() # #225: entrou: o mundo volta a andar (agora em tempo real)
 	store.names[id] = name
 	clock_panel.refresh() # #256
-	if session.world_ref != ["City", city_id]:
-		await enter_scope("City", city_id)
-	await _drive(id)
+	var deadline := Time.get_ticks_msec() + int(ENTRY_WAIT_S * 1000.0)
+	if not _city_drawn(city_id):
+		if session.world_ref != ["City", city_id]:
+			enter_scope("City", city_id) # sem await: a assinatura (com reconexão) não tem limite; a espera abaixo tem
+		while not _city_drawn(city_id) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+	await materialize_body(id, city_id, deadline)
+	_seeking_body = false
+	_body_missing_since = -1
+	_take_body(id)
+	var own := player_actor()
+	if arrival_direction != Vector2.INF and own != null:
+		rig.yaw = arrival_yaw(arrival_direction) # o guia chegou antes do corpo: com ele desenhado (e as caixas em volta dele), o olhar acha a rua livre
+		rig.follow(own) # ainda sob a cortina: a vista nasce já nesse rumo
+	cover_entry(false)
+	await _load_powers(id)
+
+
+const ENTRY_WAIT_S := 15.0 ## #529: o máximo que a cortina espera a cidade e o corpo (servidor lento ou fora); depois abre e o `follow_director` prende o corpo quando chegar
+
+
+func _city_drawn(city_id: String) -> bool:
+	return store.kind == "City" and String(store.city.get("id", "")) == city_id
+
+
+## #529: a pessoa recém-criada só viria no próximo delta da cidade, mas o guia da primeira posse abre logo e pausa o mundo (#240): sem
+## tick não há delta e o corpo não chegava (câmera no alto, `sem_figura` em 100% dos quadros). O snapshot é projetado do estado de agora
+## (já com a pessoa): reassinar a cidade desenhada a traz já, e a espera acaba no snapshot ou no prazo. O boneco nasce na hora, fora da
+## fila de nascer por fatias.
+func materialize_body(id: int, city_id: String, deadline: int) -> void:
+	if world_view.npc_nodes.get(id) != null:
+		return
+	if not store.npcs.has(id) and city_id != "" and _city_drawn(city_id) and Time.get_ticks_msec() < deadline:
+		var arrived := [false]
+		stream.snapshot_received.connect(func(_envelope): arrived[0] = true, CONNECT_ONE_SHOT)
+		stream.subscribe("City", city_id) # sem await: a espera abaixo tem limite, a assinatura (com reconexão) não
+		while not arrived[0] and not store.npcs.has(id) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+	if world_view.npc_nodes.get(id) == null and store.npcs.has(id):
+		world_view.npcs.spawn(store.npcs[id])
+
+
+## #529: a cortina da entrada (a mesma que abre o mundo) cobre já e abre suave.
+func cover_entry(on: bool) -> void:
+	if curtain == null:
+		return
+	if on:
+		curtain.visible = true
+		curtain.modulate.a = 1.0
+		return
+	var tween := curtain.create_tween()
+	tween.tween_property(curtain, "modulate:a", 0.0, 0.35)
+	tween.tween_callback(func(): curtain.visible = false)
 
 
 ## O corpo encarnado: a câmera o segue em 3ª pessoa e o HUD mostra os poderes que ele porta.
 func _drive(id: int) -> void:
+	_take_body(id)
+	await _load_powers(id)
+
+
+func _take_body(id: int) -> void:
 	selected_npc = id
 	if toasts != null and clock_panel != null:
 		toasts.push(realtime_notice(clock_panel.status)) # #225: a troca do ritmo do observador para o tempo real, dita na hora
+	# AD-197d: encarnado, 3ª pessoa (C troca para a 1ª); espectador e admin seguem na isométrica. #529: o modo vem ANTES de seguir o corpo:
+	# na isométrica o `follow` do rig não enquadra, e a troca de modo depois partia a vista do ponto do observador (a câmera deslizava da
+	# cidade até o corpo nos primeiros quadros). Com o modo já posto, o `follow` vai direto ao braço da 3ª pessoa atrás do corpo.
+	rig.set_mode(rig.THIRD)
 	follow(Registry.ref(Registry.PERSON, id))
-	# AD-197s: a pessoa recém-materializada só chega ao desenho no próximo delta: até lá a câmera do jogador fica no alto (sem corpo não
-	# há enquadramento), e `follow_director` a prende ao corpo, já no enquadramento certo, no quadro em que ele chegar
+	# AD-197s: sem corpo desenhado (só se `materialize_body` esgotou a espera) a câmera do jogador fica no alto e `follow_director` a
+	# prende ao corpo, já no enquadramento certo, no quadro em que ele chegar
 	var body = world_view.npc_nodes.get(id)
 	if body != null:
 		body.driven = true
 		body.set_self(true) # AD-197p: sem nome, ação nem anel sobre o próprio corpo
 		rig.follow(body) # já com o corpo na mão: o enquadramento nasce nele
-	rig.set_mode(rig.THIRD) # AD-197d: encarnado, 3ª pessoa (C troca para a 1ª); espectador e admin seguem na isométrica
+
+
+func _load_powers(id: int) -> void:
 	var detail: Dictionary = await api.npc_detail(id) # AD-196: os poderes que o NPC porta viram botões do HUD
 	if detail.ok and detail.body is Dictionary:
 		player_hud.set_powers(detail.body.get("powerIds", []))

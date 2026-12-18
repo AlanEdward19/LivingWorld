@@ -1,7 +1,8 @@
 extends Node
 ## #249: medida de continuidade da troca de escopo (só diagnóstico, ligada pelo passo `meter:`). Por trecho: quadros, tempo médio,
 ## pior quadro, quantos passaram de 100 ms, o maior salto da câmera entre quadros (metros) e quantos quadros o corpo do jogador
-## ficou sem figura visível.
+## ficou sem figura visível. #529: quadro com a cortina fechada (nada do mundo na tela) não conta salto nem corpo sumido; e a primeira
+## distância da câmera ao corpo (no chão, metros) num quadro descoberto, para provar a 3ª pessoa já atrás dele.
 
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -19,6 +20,8 @@ var rel_worst := 0.0 ## maior salto da câmera RELATIVO ao corpo seguido e ao gi
 var rel_at := 0.0
 var _last_rel := Vector3.INF
 var body_missing := 0
+var first_reach := -1.0 ## #529: metros (no chão) da câmera ao corpo no 1º quadro descoberto com corpo; -1 = nenhum
+var first_height := -1.0 ## e a altura da câmera sobre os pés do corpo nesse quadro (metros)
 var slow: Array = [] ## [{ms, t, onde}] de cada quadro > 100 ms no trecho (#536: `onde` = etapas do FrameCost que pesaram no quadro)
 var _cost_before: Dictionary = {}
 var _count_before: Dictionary = {}
@@ -46,6 +49,8 @@ func reset() -> void:
 	rel_worst = 0.0
 	_last_rel = Vector3.INF
 	body_missing = 0
+	first_reach = -1.0
+	first_height = -1.0
 	slow = []
 	_clock = 0.0
 	_last_cam = Vector3.INF
@@ -88,7 +93,10 @@ func _process(_delta: float) -> void:
 	if app == null or not is_instance_valid(app) or app.get("rig") == null:
 		return
 	var cam: Camera3D = app.rig.camera
-	if cam != null and cam.is_inside_tree():
+	if _covered(): # #529: sob a cortina nada se vê: o corte da câmera para o corpo não é salto visível
+		_last_cam = Vector3.INF
+		_last_rel = Vector3.INF
+	elif cam != null and cam.is_inside_tree():
 		if _last_cam != Vector3.INF:
 			var jump := cam.global_position.distance_to(_last_cam) * Grid.cell_meters
 			if jump > jump_worst:
@@ -104,10 +112,16 @@ func _process(_delta: float) -> void:
 			_last_rel = rel
 		else:
 			_last_rel = Vector3.INF
-	if app.player_hud != null and app.player_hud.is_active:
+	if app.player_hud != null and app.player_hud.is_active and not _covered():
 		var own = app.player_actor()
 		if own == null or not is_instance_valid(own) or not own.is_visible_in_tree():
 			body_missing += 1
+		elif first_reach < 0.0 and cam != null and cam.is_inside_tree():
+			var gap: Vector3 = cam.global_position - own.global_position
+			first_reach = Vector2(gap.x, gap.z).length() * Grid.cell_meters
+			first_height = gap.y * Grid.cell_meters
+
+
 
 
 ## #536: as etapas medidas (FrameCost) que somaram mais de 4 ms desde o quadro anterior: diz o que pesou num quadro lento.
@@ -123,14 +137,17 @@ func _costly_stages() -> String:
 	return " ".join(parts)
 
 
-## O menu ainda na tela ou a tela de entrada do jogo à vista.
+## Nada do mundo na tela: o menu (sem jogo ainda), a tela de entrada do jogo (#536) ou a cortina da entrada fechada (#529).
 func _covered() -> bool:
 	if app == null or not is_instance_valid(app):
 		return true
 	var loading = app.get("loading")
-	return loading != null and is_instance_valid(loading) and loading.is_visible_in_tree()
+	if loading != null and is_instance_valid(loading) and loading.is_visible_in_tree():
+		return true
+	var curtain = app.get("curtain")
+	return curtain != null and curtain.visible and curtain.modulate.a >= 0.99
 
 
 func report(label: String) -> String:
-	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms pior_a_vista=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d lentos=%s" % [
-		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, worst_shown_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, slow]
+	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms pior_a_vista=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d camera_corpo_1o=%.2fm(alto %.2fm) lentos=%s" % [
+		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, worst_shown_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, first_reach, first_height, slow]

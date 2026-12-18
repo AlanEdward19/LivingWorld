@@ -2,6 +2,7 @@ extends RefCounted
 ## Painéis de consulta (UI de espectador): lista de NPCs, ficha de NPC, ficha de cidade e relógio.
 ## Cada painel é um Control com API pública simples; todos os dados vêm do servidor pelo `api` (ApiClient).
 
+const AgeText := preload("res://Scenes/age_text.gd")
 const PAGE_SIZE := 50
 
 
@@ -131,9 +132,10 @@ class NpcListPanel extends PanelContainer:
 	static func row_text(item: Dictionary) -> String:
 		var parts: Array[String] = [String(item.name)]
 		if item.get("ageYears") != null:
-			parts.append("%d anos" % int(item.ageYears))
-		if String(item.get("profession", "")) != "":
-			parts.append(String(item.profession))
+			parts.append(AgeText.years(int(item.ageYears)))
+		var profession = item.get("profession")  ## #531: criança vem com profession null (a chave existe) e String(null) quebra.
+		if profession != null and String(profession) != "":
+			parts.append(String(profession))
 		return " · ".join(parts)
 
 	func row_tooltip(item: Dictionary) -> String:
@@ -375,8 +377,15 @@ class NpcDetailPanel extends PanelContainer:
 		# gênero da pessoa, vem pronto da API): é o que explica "Artesanato 90" no lavrador
 		var trade = npc.get("tradeHistory")
 		var trade_text := String(trade.get("summary", "")) if trade is Dictionary else ""
-		lines.append("%s · %s" % ["Mulher" if int(npc.get("sex", 0)) == 0 else "Homem",
-			trade_text if trade_text != "" else (profession_name_of.call(int(profession.id)) if profession is Dictionary else "sem ofício")])
+		# #532 (AD-375): quem não tem ofício (a criança abaixo da idade de ofício, id -1) não ganha linha de ofício: "Mulher", não "Mulher · Lavrador"
+		var sex_text := "Mulher" if int(npc.get("sex", 0)) == 0 else "Homem"
+		var has_trade: bool = profession is Dictionary and int(profession.get("id", -1)) >= 0
+		if trade_text != "":
+			lines.append("%s · %s" % [sex_text, trade_text])
+		elif has_trade:
+			lines.append("%s · %s" % [sex_text, profession_name_of.call(int(profession.id))])
+		else:
+			lines.append(sex_text)
 		var skills: Dictionary = npc.get("skills", {}).get("values", {})
 		if not skills.is_empty():
 			var parts: Array[String] = []
