@@ -718,6 +718,24 @@ func _process(delta: float) -> void:
 	bar.modulate = Color(1.0, 0.55 + 0.4 * wave, 0.55 + 0.4 * wave)
 
 
+var floor_label: Label = null ## #595: o "Andar 1 de 2" da casa (é da cena da casa; o HUD só o põe na pilha, acima da faixa de teclas)
+
+
+## #595: onde o rótulo do andar fica: centrado sobre a faixa de teclas, logo acima dela (offsets da base da tela). Os avisos terminam acima dele.
+func floor_slot() -> Dictionary:
+	return {"left": EDGE + CARD_W + EDGE, "right": -EDGE, "bottom": -(HINTS_BOTTOM + _hints_height() + GAP)}
+
+
+func _hints_height() -> float:
+	return maxf(hints.size.y, hints.get_combined_minimum_size().y)
+
+
+func _floor_band() -> float:
+	if floor_label == null or not is_instance_valid(floor_label) or not floor_label.visible:
+		return 0.0
+	return maxf(floor_label.size.y, floor_label.get_combined_minimum_size().y) + GAP
+
+
 var toasts: Control = null ## #543: os avisos do app (toasts.gd); no modo jogador moram à direita do cartão, logo acima da faixa de teclas
 var _toast_view := Vector2.ZERO
 
@@ -728,10 +746,10 @@ func place_toasts() -> void:
 	if toasts == null or not is_instance_valid(toasts):
 		return
 	var view := size
-	var hints_h := maxf(hints.size.y, hints.get_combined_minimum_size().y)
+	var hints_h := _hints_height()
 	var left := EDGE + CARD_W + EDGE
 	var right := view.x - EDGE
-	var bottom := view.y - HINTS_BOTTOM - hints_h - GAP
+	var bottom := view.y - HINTS_BOTTOM - hints_h - GAP - _floor_band() # #595: e acima do rótulo do andar, quando a casa tem mais de um
 	var top := view.y * BELOW_MIDDLE + PROMPT_BAND
 	if return_panel != null and return_panel.visible: # o painel da volta (no alto, centrado) desce até a faixa: os avisos vão para o lado mais largo dele
 		var panel := return_panel.get_global_rect()
@@ -761,7 +779,8 @@ func place_toasts() -> void:
 func hud_layout() -> Dictionary:
 	var out := {}
 	var named := {"card": card, "busy": busy_panel, "relation": relation, "hints": hints, "prompt": prompt, "guard": guard_label,
-		"cooldown": cooldown, "clock": clock_label, "goal": goal_label, "speed": speed_box, "turn": turn_box, "away": away_panel}
+		"cooldown": cooldown, "clock": clock_label, "goal": goal_label, "speed": speed_box, "turn": turn_box, "away": away_panel,
+		"floor": floor_label}
 	for key in named:
 		var node: Control = named[key]
 		if node != null and node.is_visible_in_tree() and node.size.x > 0.0 and String(node.get("text") if "text" in node else "x") != "":
