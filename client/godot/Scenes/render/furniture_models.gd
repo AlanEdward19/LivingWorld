@@ -233,6 +233,7 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 		return _materials[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
+	m.set_meta("kind", kind) # #589: o detector de penetração lê o tecido (cede sob o corpo) pelo material da parte
 	match kind:
 		"wood":
 			m.roughness = 0.62

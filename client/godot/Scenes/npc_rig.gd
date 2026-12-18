@@ -39,6 +39,12 @@ var _leg_x := LEG_X ## #454: meia distância entre as pernas (o quadril da mulhe
 var _extras: Array[Node3D] = []
 # camadas do quadro (zeradas a cada pose): o gesto e o pulo pedem, a finalização aplica
 var _drop := 0.0 ## quanto o quadril desce (agachar, passada, gesto)
+var _squat_floor := -INF ## #589: o quadril mais baixo que o gesto deste quadro admite (o agachar fundo; -INF sem gesto)
+var _hem_len := 0.19 ## #589: o comprimento da saia/túnica (a barra dobra sobre o colo quando o quadril desce)
+var _hem_r := 0.2 ## #589: o raio da barra (cós + roda)
+## #589: o agachar mais fundo: a coxa na altura do joelho (canela em pé + a grossura da coxa); abaixo disso a coxa, a canela e a saia
+## entravam no chão (o gesto `reach` descia o quadril a 0,11)
+const SQUAT_HIP := Pose.ANKLE_H + Pose.SHIN + 0.03
 var _foot_dy: Array[float] = [0.0, 0.0]
 var _foot_dz: Array[float] = [0.0, 0.0]
 var _ik_w: Array[float] = [0.0, 0.0]
@@ -140,8 +146,10 @@ func refit(a) -> void:
 	var skirt: bool = bool(style.get("skirt", female)) and stage != "baby"
 	_hem.visible = active and skirt
 	if skirt:
-		_hem.mesh = NpcMesh.skirt(hem_length(String(style.get("outfit", "tunic")), stage, female), 0.07 if female else 0.05,
-			0.168 if female and stage != "child" else 0.15)
+		_hem_len = hem_length(String(style.get("outfit", "tunic")), stage, female)
+		var waist := 0.168 if female and stage != "child" else 0.15
+		_hem_r = waist + (0.07 if female else 0.05)
+		_hem.mesh = NpcMesh.skirt(_hem_len, 0.07 if female else 0.05, waist)
 		_hem.scale = Vector3(a._torso_base.x, 1.0, a._torso_base.z) # o porte (largura do tronco) alarga a saia junto
 	_pelvis.scale = Vector3(float(shape.hip), 1.0, 1.0)
 	_leg_x = float(shape.leg_x)
@@ -199,6 +207,7 @@ func reset_joints() -> void:
 	_pelvis.rotation = Vector3.ZERO
 	_sit_on = false
 	_drop = 0.0
+	_squat_floor = -INF
 	_air = 0.0
 	_tuck = 0.0
 
@@ -355,6 +364,8 @@ func gesture(a) -> void:
 	for node in nodes:
 		rot.append(node.rotation)
 		pos.append(node.position)
+	# andando, o agachar é raso (ninguém anda de cócoras): o joelho dobrado com o pé atrás levava a canela ao chão
+	_squat_floor = minf(Pose.HIP_Y + a._body.position.y, lerpf(SQUAT_HIP, Pose.HIP_Y - 0.08, clampf(gait, 0.0, 1.0)))
 	a._apply_gesture(1.0)
 	for i in nodes.size():
 		nodes[i].rotation = rot[i].lerp(nodes[i].rotation, w)
@@ -410,6 +421,8 @@ func finalize(a, lying: bool) -> void:
 		_drop = 0.0
 	_pelvis.visible = not lying
 	a._body.position.y -= _drop
+	if not lying and Pose.HIP_Y + a._body.position.y < _squat_floor:
+		a._body.position.y = _squat_floor - Pose.HIP_Y
 	var hip_y: float = Pose.HIP_Y + a._body.position.y
 	# a coluna gira em torno do quadril, não do chão: a inclinação (passada, reverência, agachar) mantém o tronco sobre as pernas
 	if not lying:
@@ -418,6 +431,16 @@ func finalize(a, lying: bool) -> void:
 		a._body.position += pivot - lean * pivot
 	_pelvis.position.y = hip_y
 	_hem.position.y = 0.43
+	# #589: a barra cai até o apoio (o chão em pé; o assento sob a pelve sentado) e o pano dobra sobre o colo em vez de atravessá-lo
+	# (o ponto mais baixo da barra com o tronco inclinado: a roda da frente desce quando o corpo se curva)
+	if _hem.visible and not lying:
+		var b: Basis = a._body.transform.basis
+		var ring: float = _hem_r * sqrt(pow(b.x.y * _hem.scale.x, 2.0) + pow(0.8 * b.z.y * _hem.scale.z, 2.0))
+		var support: float = sit_w * (hip_y - 0.075)
+		var room: float = (a._body.position.y + b.y.y * 0.43 - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
+		_hem.scale.y = clampf(room, 0.3, 1.0)
+	else:
+		_hem.scale.y = 1.0
 	_finalize_arms(a)
 	if lying:
 		return

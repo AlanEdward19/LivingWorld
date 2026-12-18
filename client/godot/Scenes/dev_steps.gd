@@ -1256,6 +1256,16 @@ static func run(app: Node, steps: Array) -> void:
 					perf_line(perf_times, perf_draws, perf_objs, app), perf_cost.process / perf_times.size(), perf_cost.physics / perf_times.size(),
 					perf_cost.render_cpu / perf_times.size(), perf_cost.gpu / perf_times.size()])
 				print("perf-cost: ", FrameCost.report())
+			"clipwatch": # #589: `clipwatch:S[,rótulo[,pasta]]` confere a cada quadro, por S s, todo corpo de perto contra o chão, os móveis e as paredes (clip_probe.gd); imprime os casos (e captura o 1º quadro de cada um na pasta)
+				var watch = preload("res://Scenes/clip_watch.gd").new()
+				var clip_parts := arg.split(",")
+				watch.shot_dir = clip_parts[2] if clip_parts.size() > 2 else ""
+				var clip_elapsed := 0.0
+				while clip_elapsed < float(clip_parts[0]):
+					await RenderingServer.frame_post_draw
+					clip_elapsed += app.get_process_delta_time()
+					watch.sample(app)
+				print(watch.report(clip_parts[1] if clip_parts.size() > 1 else ""))
 			"drawstat": # #527: o que cada camada do mundo põe no quadro (geometrias visíveis, superfícies, com sombra)
 				print(draw_report(app.world_view))
 				var kinds := {}
