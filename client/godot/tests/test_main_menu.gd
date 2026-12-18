@@ -181,8 +181,7 @@ func test_first_launch_does_not_offer_continue_for_an_unnamed_world() -> void:
 	var played := _menu(_transport(true, [world_item("u", "", true, "automatic", 2)], ""), true, PackedStringArray(["u"]))
 	await played.refresh_server()
 	eq(played.title.continue_button.visible, true, "quem já jogou o mundo inicial volta a ele")
-	eq(played.title.continue_button.text, "Continuar
-ano 2 · 20 pessoas · Vila do vale", "sem anunciar 'Mundo inicial' como se fosse do jogador")
+	eq(played.title.continue_button.text, "Continuar\nano 2 · 20 pessoas · Vila do vale", "sem anunciar 'Mundo inicial' como se fosse do jogador")
 	_done(played)
 	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "automatic")), "Mundo inicial", "o da API tem nome decente na lista")
 	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "player")), "Mundo de Vila do vale · 15/10/2026", "#225: o de fora do jogo ganha lugar e dia, nunca Mundo sem nome")
