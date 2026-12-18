@@ -1114,12 +1114,16 @@ static func run(app: Node, steps: Array) -> void:
 				var frames := 0
 				var elapsed := 0.0
 				var worst := 0.0
+				var stress_times: Array[float] = [] # #528: cada quadro, para o p1/p5 do `perf_line`
+				var stress_draws := 0.0
 				while elapsed < 4.0:
 					await app.get_tree().process_frame
 					var dt: float = app.get_process_delta_time()
 					elapsed += dt
 					worst = maxf(worst, dt)
 					frames += 1
+					stress_times.append(dt)
+					stress_draws = maxf(stress_draws, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 					if frames % 30 == 0:
 						for i in count:
 							var id := 100000 + i
@@ -1128,6 +1132,7 @@ static func run(app: Node, steps: Array) -> void:
 							app.store.npcs[id].cell = to_cell
 							app.store.npc_changed.emit(id, from_cell, to_cell, app.store.npcs[id].action)
 				print("stress: npcs=", count, " fps=", snappedf(frames / elapsed, 0.1), " pior_quadro_ms=", snappedf(worst * 1000.0, 0.1), " (monitor ", Performance.get_monitor(Performance.TIME_FPS), ")")
+				print("perf[stress]: ", perf_line(stress_times, stress_draws, 0.0, app)) # #528: média, p1/p5 e draw calls para o client-stress.sh
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0

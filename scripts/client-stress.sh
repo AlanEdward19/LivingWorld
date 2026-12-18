@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # FPS do cliente Godot na cena que o jogador vê, PAREADO contra a main (#457, #528). Cenários (média, p1/p5 = FPS no percentil
-# 99/95 do tempo de quadro, pior quadro e draw calls de cada um):
+# 99/95 do tempo de quadro, pior quadro e draw calls de cada um, pela linha do passo `perf` da #527):
 #   stress  `stress:500`, 500 NPCs sintéticos (vsync)        house  casa do sandbox aberta, `menu;sandbox;wait:3;perf:5` (vsync)
 #   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
 # API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
@@ -10,14 +10,15 @@
 # Saída: 0 ok · 1 regressão ou piso furado (não pendente) · 2 sem Godot · 3 API própria não subiu · 4 menos de 3 pares válidos.
 # Regressão (por cenário, na média E no p1): a MEDIANA do atual cai mais que a tolerância (média LW_STRESS_TOL 3%, p1
 # LW_STRESS_P1_TOL 5%) E mais da metade dos pares cai acima dela; ruído da máquina dividida (um par ruim) não reprova.
-# Piso AAA (FLOORS abaixo, referência RTX 3050): "pendente #N" mede e imprime, mas só reprova quando a PR da #N tirar a pendência.
+# Piso AAA (FLOORS abaixo, referência RTX 3050): furou = exit 1. Um piso "pendente #N" (meta que uma issue aberta ainda vai
+# cumprir) mede e imprime, mas só reprova quando a PR da #N tirar a pendência; hoje nenhum está pendente.
 # Ambiente: GODOT_BIN (senão find-godot.sh), LW_STRESS_PORT (5293), LW_STRESS_API_DIR (pasta com a API já compilada),
 # LW_GODOT_LIMIT_S (180 s por rodada), LW_STRESS_STEPS, LW_STRESS_HOUSE_STEPS, LW_STRESS_VILLAGE_STEPS, LW_STRESS_CITY_STEPS.
 set -uo pipefail
 
 # Piso por cenário, "cenário:média_mín:p1_mín:pendência" ("-" = sem piso nesse número ou sem pendência). Meta AAA da auditoria
-# (#527/#528): Cidade (400) média ≥ 90 e p1 ≥ 50 sem vsync; Vila (150) p1 ≥ 60; casa com vsync travada em ~60; stress o piso do
-# ADR-0047 (50). A Cidade e a Vila estão a 15 e 40 FPS até a #527 entrar: a PR da #527 troca "#527" por "-" (vira bloqueante).
+# (#527/#528): Cidade (400) média ≥ 90 e p1 ≥ 50 sem vsync; Vila (150) média e p1 ≥ 60; casa com vsync travada em ~60; stress o
+# piso do ADR-0047 (50). Antes da #527 a Cidade e a Vila davam 15 e 40 FPS (o piso as reprova: `merge:0` prova); com ela, ~100 e ~160.
 FLOORS="stress:50:-:- house:55:50:- village:60:60:- city:90:50:-"
 
 # Veredito: stress_verdict "<amostras base>" "<amostras atual>" <tol%> -> "medBase medAtual delta% paresAbaixo pares veredito".

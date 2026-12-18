@@ -60,11 +60,11 @@ lugar padrão). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes 
 **FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma
 API própria (build Release do ramo, porta `LW_STRESS_PORT` 5293, banco temporário: a API e o `api.state` do jogador não são tocados), cria um
 worktree temporário da ref, acha o Godot por `scripts/find-godot.sh` e roda N pares alternados (`--rounds`, padrão 5) de quatro cenários:
-`stress:500` (sintético), a casa do sandbox aberta (`menu;sandbox;wait:3;fps:5`) e a **vista da cidade sem vsync** nos mundos do menu
-**Vila (150)** e **Cidade (400)** (`city;novsync;fps:8`; mundo pausado, a mesma cena em toda rodada). Cada rodada imprime média, p1/p5 (FPS no
-percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória (`Scenes/frame_stats.gd`). Regressão = mediana
+`stress:500` (sintético), a casa do sandbox aberta (`menu;sandbox;wait:3;perf:5`) e a **vista da cidade sem vsync** nos mundos do menu
+**Vila (150)** e **Cidade (400)** (`city;novsync;perf:8`; mundo pausado, a mesma cena em toda rodada). Lê a linha do passo `perf` (#527):
+média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória. Regressão = mediana
 mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`) **e** mais da metade dos pares abaixo disso (exit 1; 4 com menos de 3 pares
-válidos). Piso AAA (`FLOORS` no script, RTX 3050): Cidade média ≥ 90 e p1 ≥ 50; Vila p1 ≥ 60; casa média ≥ 55 e p1 ≥ 50; `stress` ≥ 50.
-Furou = exit 1, salvo piso **pendente** (Cidade e Vila até a #527 entrar: medido e impresso como `pendente #527`, a PR da #527 tira a
-pendência). `--only city,village` escolhe cenários, `--no-house` pula a casa; limite por rodada `LW_GODOT_LIMIT_S` (180 s). Veredito e piso
-testados em `scripts/test-client-stress.sh`.
+válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
+média ≥ 55 e p1 ≥ 50; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
+`--only city,village` escolhe cenários, `--no-house` pula a casa; limite por rodada `LW_GODOT_LIMIT_S` (180 s). Veredito, piso e leitura
+da linha testados em `scripts/test-client-stress.sh`.
