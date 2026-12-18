@@ -140,6 +140,7 @@ var quick_start := false
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
+var fresh_world := false ## #537: veio do Criar mundo do assistente: a primeira tela é a vila por dentro (`enter_fresh_city`)
 
 
 ## #447/#463: quantas vezes `start` foi chamado. Os testes montam o app e chamam `start(fake)` por cima do `start(real)` do `_ready`;
@@ -685,12 +686,36 @@ func request_design(id: int) -> void:
 ## Primeiro retrato na tela: a cortina abre devagar e, num jogo de verdade, as dicas da primeira vez começam.
 ## #552: quem entra num corpo (Continuar, início rápido) não vê o mapa do alto antes: a cortina fica até a chegada ao corpo a abrir.
 func on_world_shown() -> void:
-	var back := "Voltando a %s…" % player_hud.npc_name if player_hud != null and player_hud.is_active else "Voltando ao seu personagem…"
+	if fresh_world:
+		await enter_fresh_city()
+		if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
+			first_steps.start()
+		return
+	var back :="Voltando a %s…" % player_hud.npc_name if player_hud != null and player_hud.is_active else "Voltando ao seu personagem…"
 	cover_entry(true, 0.35, back if resume_body else "") # #563: o corpo pode já ter voltado enquanto o mundo baixava
 	if not (resume_body or quick_start):
 		cover_entry(false, 0.6)
 	if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
 		first_steps.start()
+
+
+## #537 (AD-401): o mundo recém-criado (Criar mundo do assistente) abre DENTRO da primeira vila, como o duplo clique, sob a cortina:
+## a primeira tela é a vila inteira enquadrada, não o mapa-múndi onde ela era um quadrado claro quase invisível. Sem cidade (ou
+## servidor lento além do prazo), a cortina abre onde estiver.
+func enter_fresh_city() -> void:
+	fresh_world = false
+	var city_id: String = session.first_city_id()
+	if city_id == "":
+		cover_entry(false, 0.6)
+		return
+	var city_name := String(store.cities[city_id].get("name", ""))
+	cover_entry(true, 0.35, "Chegando a %s…" % city_name if city_name != "" else "")
+	var deadline := Time.get_ticks_msec() + int(ENTRY_WAIT_S * 1000.0)
+	enter_scope("City", city_id) # sem await: a assinatura (com reconexão) não tem limite; a espera abaixo tem
+	while (not _city_drawn(city_id) or world_view.staging) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	mark_entry("cidade")
+	cover_entry(false, 0.6)
 
 
 # --- escopos (Session) ------------------------------------------------------

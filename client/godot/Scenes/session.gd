@@ -150,13 +150,19 @@ func _driving() -> bool:
 
 
 func first_city_bounds() -> Rect2i:
+	var id := first_city_id()
+	return app.store.cities[id].bounds if id != "" else Rect2i()
+
+
+## #537: a primeira cidade com limites (a mesma ordem de sempre: id), a que o mundo novo abre por dentro; "" sem cidade.
+func first_city_id() -> String:
 	var ids: Array = app.store.cities.keys()
 	ids.sort()
 	for id in ids:
 		var bounds = app.store.cities[id].get("bounds")
 		if bounds is Rect2i and bounds.size != Vector2i.ZERO:
-			return bounds
-	return Rect2i()
+			return String(id)
+	return ""
 
 
 ## Conta ao servidor o que a câmera observa: só assim o rastro de cognição do NPC é gravado.

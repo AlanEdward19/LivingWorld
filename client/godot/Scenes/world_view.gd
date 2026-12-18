@@ -411,6 +411,8 @@ static func lod_for(scope_kind: String, zoom_size: float, player_view: bool = fa
 func set_lod(level: String) -> void:
 	lod = level
 	npcs.detail_zoom = level == "near"
+	if terrain.water_far != (level == "world"):
+		terrain.set_far(level == "world") # #537: a fonte de 1,5 m some no mapa-múndi (de perto, também no mundo, ela aparece)
 
 
 func _process(delta: float) -> void:
@@ -426,6 +428,8 @@ func _process(delta: float) -> void:
 	FrameCost.add("ground", started)
 	fauna.step(delta) # animais deslizam entre os deltas (AD-188)
 	building_labels.set_zoom(zoom_size, lod != "world")
+	if cities.visible:
+		cities.set_zoom(zoom_size) # #537: o marco da cidade no mesmo tamanho de tela a qualquer zoom
 	events.advance(delta)
 	_weather_poll -= delta
 	if _weather_poll <= 0.0 and store != null and store.kind == "World": # no mapa-múndi, o tempo é o da região sob a câmera
