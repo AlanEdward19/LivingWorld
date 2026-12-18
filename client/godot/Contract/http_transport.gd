@@ -11,6 +11,7 @@ var base_url := OS.get_environment("LW_API_URL") if OS.get_environment("LW_API_U
 ## HTTPRequest nunca vê a recusa: sem limite, o jogo aberto sem a API parava em "Procurando o mundo…" e nunca a ligava.
 const PROBE_PATH := "/simulation/status"
 const PROBE_TIMEOUT_S := 3.0
+var probe_timeout_s := PROBE_TIMEOUT_S ## #530: as tentativas seguintes são mais curtas para a espera total caber em 10 s
 
 var _channels: Array = []
 
@@ -65,7 +66,7 @@ func build_headers(extra_headers: Dictionary = {}) -> PackedStringArray:
 func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
 	var http := HTTPRequest.new()
 	if method == "GET" and path == PROBE_PATH:
-		http.timeout = PROBE_TIMEOUT_S
+		http.timeout = probe_timeout_s
 	add_child(http)
 	var verbs := {"GET": HTTPClient.METHOD_GET, "POST": HTTPClient.METHOD_POST, "PUT": HTTPClient.METHOD_PUT, "DELETE": HTTPClient.METHOD_DELETE}
 	var headers := build_headers(extra_headers)
