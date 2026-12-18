@@ -77,5 +77,6 @@ multidão custa o de antes. Medida em `client-stress.sh --compare` (praça, Vila
 
 - A sonda ainda não está ligada aos bonecos do jogo: no jogo eles andam no plano da rota e flutuam sobre a margem que desce (até
   ~17 cm na beira da água; não entram no chão). Ligada, a varredura da Vila achou o corpo entrando no chão onde a rua/lote plano
-  encosta na margem rebaixada (um degrau desenhado) e em quem dorme fora: issue própria (ver o PR do #589).
+  encosta na margem rebaixada (um degrau desenhado): #611.
+- A Vila adiantada (mês 11) tem cabeça 0,5–1,6 cm abaixo do chão (andando com carga, dormindo fora): #612.
 - A perna curta do boneco não alcança o chão sentada em cadeira de altura real (o pé pende; não atravessa): #592.
