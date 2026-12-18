@@ -5,6 +5,8 @@ extends RefCounted
 ## dos postes. A geometria é a mesma; só o número de nós e de draw calls cai. Quem desenha peças novas (#540) continua criando nós:
 ## `collapse` mescla qualquer MeshInstance3D que achar. Partículas, rótulos e colisão ficam como estão.
 
+const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
+
 const BODY := "Body"
 const ROOF := "Roof"
 const WINDOWS := "Windows"
@@ -131,21 +133,7 @@ static func _shape(mesh: Mesh) -> Array:
 		if mesh.has_meta(SHARED):
 			_by_mesh[mesh] = _arrays[key]
 		return _arrays[key]
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	for surface in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(surface)
-		var source: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var source_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		var indices = arrays[Mesh.ARRAY_INDEX]
-		if indices == null or (indices as PackedInt32Array).is_empty():
-			vertices.append_array(source)
-			normals.append_array(source_normals)
-			continue
-		for i in (indices as PackedInt32Array):
-			vertices.append(source[i])
-			normals.append(source_normals[i])
-	var out := [vertices, normals]
+	var out := MeshArrays.loose(mesh) # #561: sem ler da placa (caixa e prisma pelo molde; o resto uma vez por forma)
 	if key != "":
 		_arrays[key] = out
 	if mesh.has_meta(SHARED):
@@ -155,17 +143,4 @@ static func _shape(mesh: Mesh) -> Array:
 
 ## Chave da forma primitiva pelos parâmetros (cada peça cria a sua BoxMesh; o tamanho é o que importa). "" = não guarda.
 static func shape_key(mesh: Mesh) -> String:
-	if mesh is BoxMesh:
-		var box := mesh as BoxMesh
-		return "box%s" % box.size
-	if mesh is PrismMesh:
-		var prism := mesh as PrismMesh
-		return "prism%s|%s" % [prism.size, prism.left_to_right]
-	if mesh is CylinderMesh:
-		var cylinder := mesh as CylinderMesh
-		return "cyl%s|%s|%s|%d|%d|%s|%s" % [cylinder.top_radius, cylinder.bottom_radius, cylinder.height, cylinder.radial_segments,
-			cylinder.rings, cylinder.cap_top, cylinder.cap_bottom]
-	if mesh is SphereMesh:
-		var sphere := mesh as SphereMesh
-		return "sph%s|%s|%d|%d|%s" % [sphere.radius, sphere.height, sphere.radial_segments, sphere.rings, sphere.is_hemisphere]
-	return ""
+	return MeshArrays.shape_key(mesh)

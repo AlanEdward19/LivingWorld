@@ -552,6 +552,12 @@ var _cards_generation := 0
 
 
 func _add_cards(items: Array, generation: int) -> void:
+	# #561: os cartões esperam a câmera chegar à vista de comprar (0,4 s): cada fatia com a montagem do painel fazia um quadro de
+	# 20–40 ms no meio da subida, um passo de 0,4–0,5 m da câmera num quadro só.
+	while not FrameCost.unbounded_slices and is_inside_tree() and rig != null and rig.blending():
+		await get_tree().process_frame
+		if generation != _cards_generation:
+			return
 	var started := Time.get_ticks_usec()
 	for i in items.size():
 		if generation != _cards_generation or not is_instance_valid(_list):

@@ -470,12 +470,14 @@ func on_speed_changed() -> void:
 	await clock_panel.refresh()
 
 
+## #591: na gravação (`gameplay-reel.sh`) o motor anda k× o tempo real e o quadro do vídeo leva 1/k do tempo real: o relógio do cliente,
+## que anda no tempo do jogo, divide o ritmo por k (`ReelSteps.pace`, 1 fora da gravação) e o mundo fica no tempo do vídeo.
 static func hours_per_second(status: Dictionary) -> float:
 	if status.get("playerSpeed") != null and int(status.playerSpeed) == 0:
 		return 0.0 # #260: o jogador pausou: o relógio não corre
 	if status.get("tickDeltaMs") != null and status.get("loopTicksPerSecond") != null:
-		return float(status.tickDeltaMs) / 3600000.0 * float(status.loopTicksPerSecond)
-	return float(status.get("ticksPerSecond", 1.0))
+		return float(status.tickDeltaMs) / 3600000.0 * float(status.loopTicksPerSecond) / DevSteps.ReelSteps.pace
+	return float(status.get("ticksPerSecond", 1.0)) / DevSteps.ReelSteps.pace
 
 
 func _update_time_label(status: Dictionary = {}) -> void:
