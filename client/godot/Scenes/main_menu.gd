@@ -161,7 +161,9 @@ func _wizard_api() -> void:
 ## #530: com a máquina ocupada a API demora (ou o fio principal fica preso e o relógio da sonda expira antes de conectar).
 ## Só declara o mundo desligado depois de esperar o 1º quadro e de tentar de novo com espera crescente (`probe_delays`);
 ## `quiet` é a tentativa automática da tela offline: uma só sonda, sem piscar a tela.
-var probe_delays: Array = [1.0, 2.0, 4.0]
+## Pior caso: 3 s + 0,5 + 2,5 + 1 + 2,5 = 9,5 s até declarar desligado; se a API responder em qualquer sonda, entra na hora.
+var probe_delays: Array = [0.5, 1.0]
+const RETRY_PROBE_TIMEOUT_S := 2.5
 var _probing := false
 
 
@@ -169,6 +171,7 @@ func refresh_server(quiet := false) -> void:
 	if _probing:
 		return
 	_probing = true
+	var probe_started := Time.get_ticks_msec()
 	if not quiet and is_inside_tree():
 		await get_tree().process_frame
 	var status: Dictionary = await api.clock_status()
@@ -176,14 +179,19 @@ func refresh_server(quiet := false) -> void:
 		title.set_status("Procurando o mundo…", false)
 		if current == offline:
 			offline.show_searching()
+		if "probe_timeout_s" in api.transport:
+			api.transport.probe_timeout_s = RETRY_PROBE_TIMEOUT_S
 		for delay in probe_delays:
 			await get_tree().create_timer(float(delay)).timeout
 			status = await api.clock_status()
 			if status.ok:
 				break
+		if "probe_timeout_s" in api.transport:
+			api.transport.probe_timeout_s = api.transport.PROBE_TIMEOUT_S
 	_probing = false
 	server_online = status.ok
 	if server_online:
+		print("[menu] Mundo ligado aos %d ms do motor, sonda levou %d ms" % [Time.get_ticks_msec(), Time.get_ticks_msec() - probe_started])
 		title.set_status("Mundo ligado", true)
 		title.set_continue(await continue_info(status.body))
 		await _load_quick_starts()
