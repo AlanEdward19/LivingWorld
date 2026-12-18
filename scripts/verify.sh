@@ -1,18 +1,30 @@
 #!/usr/bin/env bash
-# Eval gate: docs + build + lint + testes. Saída 0 = pode concluir. Uso: bash scripts/verify.sh [--lote|--full|--nightly]
+# Eval gate: docs + build + lint + testes. Saída 0 = pode concluir. Uso: bash scripts/verify.sh [--lote|--full|--nightly] [--only <suíte>]
 #   (padrão)   gate de rotina: Unit sem `Category=Scenario`, em paralelo com o lint dos .cs mudados na branch (lint.sh).
 #              Em CI ou sem base no git, o lint é o da solution inteira, como nos outros modos.
 #   --lote     --full sem `Category=Century` (os séculos de 20 seeds): gate de cada junção de fatias. O --full roda 1x por dia.
 #   --full     Unit inteiro (rápidos + `Category=Scenario`) + Integration + LongRunning sem `Category=Heavy`.
 #              Antes de fechar fase / abrir PR grande.
 #   --nightly  --full + `Category=Heavy` (10 mil NPCs, 100x, sensor de 5 mil).
+#   --only <suíte>  roda só uma suíte do modo (docs e build continuam): é o que cada job da matriz noturna da CI chama, um
+#              runner por suíte (#521). Suítes: lint unit unit-scenarios integration longrunning
+#              century longrunning-performance heavy report heavy-timing.
 # Um build só (build.sh); os `dotnet test` rodam com --no-build. As suítes independentes rodam em paralelo, cada uma
 # com o seu log; os testes `Category=Timing` (asserts e medidas de tempo de relógio) rodam depois, sozinhos na máquina. Qualquer suíte reprovada derruba o gate e tem o log impresso. Logs: $LW_VERIFY_LOGS (padrão: dir temporário).
 # O cliente web foi aposentado do gate (migração para Godot): build/test/tipos TS não rodam mais aqui.
 set -euo pipefail
 cd "$(dirname "$0")"
-MODE="${1:-}"
-case "$MODE" in ""|--lote|--full|--nightly) ;; *) echo "uso: verify.sh [--lote|--full|--nightly]" >&2; exit 2;; esac
+MODE=""; ONLY=""
+while [ $# -gt 0 ]; do case "$1" in
+  --lote|--full|--nightly) MODE="$1";;
+  --only) ONLY="${2:?--only exige o nome da suíte}"; shift;;
+  *) echo "uso: verify.sh [--lote|--full|--nightly] [--only <suíte>]" >&2; exit 2;;
+esac; shift; done
+SUITES="lint unit"
+[ -n "$MODE" ] && SUITES="$SUITES unit-scenarios integration longrunning longrunning-performance"
+[ -n "$MODE" ] && [ "$MODE" != "--lote" ] && SUITES="$SUITES century"
+[ "$MODE" = "--nightly" ] && SUITES="$SUITES heavy report heavy-timing"
+case " $SUITES " in *" ${ONLY:-lint} "*) ;; *) echo "verify: suíte '$ONLY' não existe em '${MODE:-padrão}' ($SUITES)" >&2; exit 2;; esac
 # AD-167: coletor de servidor nas suítes do gate (um heap por núcleo, coleta em paralelo). Só o coletor muda, nunca o mundo
 # (hashes e goldens iguais). Medido no --full: 17 min 44 s → 15 min 02 s, pico de ~6 GB de RSS somando os processos, sem swap.
 # Perfil e medidas de custo (profile.sh, compare-simulation-cost.sh) seguem com o coletor padrão. Quem já definiu a variável manda.
@@ -29,8 +41,9 @@ bash test-llm-benchmark.sh # #60: o benchmark da conta do jogador contra um serv
 
 PIDS=(); NAMES=()
 trap 'for p in "${PIDS[@]:-}"; do [ -n "$p" ] && pkill -P "$p" 2>/dev/null; kill "$p" 2>/dev/null; done' INT TERM
-start() { # start <nome> <script> [args...]: roda em segundo plano, saída em $LOGS/<nome>.log
+start() { # start <nome> <script> [args...]: roda em segundo plano, saída em $LOGS/<nome>.log (com --only, só a suíte pedida)
   local name="$1"; shift
+  [ -n "$ONLY" ] && [ "$name" != "$ONLY" ] && return 0
   ( t=$SECONDS; bash "$@"; rc=$?; echo "verify-tempo: $name $((SECONDS - t))s"; exit $rc ) > "$LOGS/$name.log" 2>&1 &
   PIDS+=($!); NAMES+=("$name")
 }
@@ -58,17 +71,24 @@ if [ -z "$MODE" ]; then
   start unit test.sh --no-build
   wait_all
 else
-  # O LongRunning é o mais longo: entra primeiro; Unit, Integration e lint enchem os núcleos em volta dele.
-  # LW_PREWARM_SHARED_RUNS: o século compartilhado (ADR-0044) começa no carregamento do assembly. Só nesta suíte: no
-  # LongRunning.Performance ele competiria com os asserts de tempo.
-  if [ "$MODE" = "--lote" ]; then
-    start longrunning test.sh --project longrunning --no-build --no-century --filter "$NOT_PERF"
-  else
+  # O LongRunning é o mais longo: entra primeiro; Unit, Integration e lint enchem os núcleos em volta dele. #521: o século
+  # (`Category=Century`, 20 seeds × 100 anos, ADR-0044) é o caminho crítico e vira suíte própria (na CI, um runner só para
+  # ele); os outros leitores do século (SkillByAge, VillageSurvives seed 7) simulam o próprio mundo, como no --lote.
+  # LW_PREWARM_SHARED_RUNS: o século começa no carregamento do assembly. Só nesta suíte: no LongRunning.Performance ele
+  # competiria com os asserts de tempo.
+  start longrunning test.sh --project longrunning --no-build --no-century --filter "$NOT_PERF"
+  if [ "$MODE" != "--lote" ] && [ -n "${LW_CENTURY_SHARD:-}" ]; then
+    # Na CI o século se divide em runners: LW_CENTURY_SHARD=k/n simula só as seeds do shard e grava em LW_CENTURY_DIR; o
+    # job final (sem o shard, com LW_CENTURY_DIR) lê as 20 e roda os `Category=Century` (DefaultVillageCentury, AD-371).
+    start century test.sh --project longrunning --no-build --filter "Category=CenturyShard"
+  elif [ "$MODE" != "--lote" ]; then
     export LW_PREWARM_SHARED_RUNS=1
-    start longrunning test.sh --project longrunning --no-build --filter "$NOT_PERF"
+    start century test.sh --project longrunning --no-build --filter "Category=Century"
     unset LW_PREWARM_SHARED_RUNS
   fi
-  start unit test.sh --all --no-build
+  # #521: o Unit em duas suítes (as do gate e os `Category=Scenario`), cada uma num runner na noite da CI.
+  start unit test.sh --no-build
+  start unit-scenarios test.sh --scenarios --no-build
   start integration test.sh --project integration --no-build
   start lint lint.sh --full
   wait_all
@@ -76,8 +96,11 @@ else
   wait_all
 fi
 if [ "$MODE" = "--nightly" ]; then
-  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy"
+  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&$NOT_PERF"
   start report test.sh --project longrunning --no-build --filter "Category=Report"
   wait_all
+  # #521: os pesados que medem relógio (sensor de 5 mil, razão 10 mil/5 mil) na fase quieta, sem outro pesado ao lado.
+  start heavy-timing test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&$PERF"
+  wait_all
 fi
-echo "verify: OK"
+echo "verify: OK${ONLY:+ (só $ONLY)}"

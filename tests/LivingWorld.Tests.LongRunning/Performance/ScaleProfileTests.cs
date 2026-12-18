@@ -84,8 +84,10 @@ public class ScaleProfileTests
 
     /// <summary>tick-cost-scaling AC 1-2 (como medido, AD-096): a alocação por NPC-tick a 10.000 fica em no máximo 110% da
     /// de 1.000, e o custo por NPC-tick tem um joelho de cache entre 1.000 e 3.000 NPCs (a 10.000, cerca de 1,8x o de 1.000)
-    /// mas é plano depois dele: 10.000 em no máximo 125% do de 5.000. Só gate de pesados (<c>--heavy</c>).</summary>
+    /// mas é plano depois dele: 10.000 em no máximo 125% do de 5.000. Só gate de pesados (<c>--heavy</c>). #521: a razão é de
+    /// tempo de relógio, então é <c>Timing</c>: roda na fase quieta dos pesados (<c>heavy-timing</c>), não ao lado dos outros.</summary>
     [Fact]
+    [Trait("Category", "Timing")]
     public void Allocation_is_flat_across_scale_and_time_is_flat_beyond_the_cache_knee()
     {
         for (int warm = 0; warm < 3; warm++) _ = Profile(1_000, days: 10);
