@@ -53,7 +53,7 @@ public static class BrainReadout
         var npc = world.FindNpc(id);
         if (npc is null || !npc.IsAlive) return Result<BrainReading>.Fail("NpcId: NPC ausente, morto ou ainda não materializado");
         var ctx = NpcDecisionSandbox.BuildContext(world, npc);
-        var eligibility = LivingWorld.Simulation.Ontogeny.OntogenyMechanic.EligibilityFor(world.OntogenyRules, npc.Development);
+        var eligibility = BehaviorDecisionSystem.EligibilityOf(world, npc); // #532: a mesma escolha que o motor faz (sem trabalho abaixo da idade de ofício)
         var gains = world.BrainOn ? LivingWorld.Simulation.Cognition.BrainMechanic.GainsOf(npc) : null;
         var reading = Read(ctx, world.NeedsRules, world.EconomyRules, gains, npc.CurrentAction, eligibility);
         return Result<BrainReading>.Ok(world.BrainOn

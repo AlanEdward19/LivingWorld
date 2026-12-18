@@ -111,6 +111,14 @@ public static class PopulationScenarioLoader
             rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { Reproduction = valid.Value });
         }
 
+        // Opcional (#532, AD-375): idade mínima de ofício do período; sem o campo, PopulationRules.DefaultTradeMinAgeYears.
+        if (root["TradeMinAgeYears"] is not null)
+        {
+            if (root["TradeMinAgeYears"] is not JsonValue tradeNode || !tradeNode.TryGetValue<int>(out var tradeAge) || tradeAge is < 0 or > 100)
+                return Result<PopulationScenarioData>.Fail("TradeMinAgeYears: de 0 a 100");
+            rulesResult = Result<PopulationRules>.Ok(rulesResult.Value! with { TradeMinAgeYears = tradeAge });
+        }
+
         if (root["MaxBytesPerNpcPerYear"] is not JsonValue maxBytesNode || !maxBytesNode.TryGetValue<long>(out var maxBytesPerNpcPerYear))
             return Result<PopulationScenarioData>.Fail("MaxBytesPerNpcPerYear: campo obrigatório ausente ou inválido");
 

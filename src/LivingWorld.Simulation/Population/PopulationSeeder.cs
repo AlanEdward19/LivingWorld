@@ -38,7 +38,8 @@ public static class PopulationSeeder
             {
                 composition = groups;
                 Naming.PersonNaming.NameFounders(world, culture, groups); // AD-178: nome próprio e de família por casa
-            });
+            },
+            tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375): a criança fundadora não tem ofício
 
         Register(world, generated, houseIds);
     }
@@ -56,7 +57,7 @@ public static class PopulationSeeder
             householdLocationsFactory: householdCount => PlaceHouseholdBuildings(
                 world, city, household.Members.Count, householdCount, houseIds, composition),
             bodyRules: world.BodyRules, appearanceRules: world.AppearanceRules,
-            householdsComposed: groups => composition = groups);
+            householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
         Register(world, generated, houseIds);
         if (houseIds.Count > 0 && world.FindBuilding(houseIds[0]) is { } home)
             HouseholdStart.Spread(world, generated.Npcs.Where(n => n.Household == generated.Households[0].Id).ToList(), home); // #260

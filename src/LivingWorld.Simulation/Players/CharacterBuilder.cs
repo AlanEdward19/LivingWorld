@@ -96,7 +96,8 @@ public static class CharacterBuilder
                 ? drawn.AgeYears : pool[(int)(world.Rng.OneShot($"{salt}-age").NextDouble() * pool.Count)];
         }
         bool minor = age < MaterializationPrior.AdultYears;
-        if (minor && spec.ProfessionId is not null) return Refuse("menor de idade não tem ofício");
+        bool noTrade = minor || !world.PopulationRules.IsTradeAge(age); // #532 (AD-375): a mesma idade de ofício do NPC
+        if (noTrade && spec.ProfessionId is not null) return Refuse(minor ? "menor de idade não tem ofício" : $"antes dos {world.PopulationRules.TradeAge} anos ninguém tem ofício");
         if (minor && spec.Money is > 0) return Refuse("menor de idade não tem dinheiro próprio");
 
         var birth = now.AddYears(-age).AddHours(-drawn.BirthdayOffsetHours);
@@ -118,7 +119,7 @@ public static class CharacterBuilder
 
         if (spec.ProfessionId is { } professionId && (professionId < 0 || !world.PopulationCatalog.IsValidProfession(new ProfessionType(professionId))))
             return Refuse("o ofício escolhido não existe neste período");
-        var profession = minor ? ProfessionType.None // ninguém nasce com ofício: escolhe na juventude (AD-136)
+        var profession = noTrade ? ProfessionType.None // ninguém nasce com ofício: escolhe na juventude (AD-136)
             : spec.ProfessionId is { } chosenProfession ? new ProfessionType(chosenProfession) : drawn.Profession;
         if (spec.Health is { } chosenHealth && chosenHealth is < 1 or > 100) return Refuse("saúde: de 1 a 100");
         if (spec.Traits is { } traits)

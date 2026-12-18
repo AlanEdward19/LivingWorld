@@ -375,8 +375,15 @@ class NpcDetailPanel extends PanelContainer:
 		# gênero da pessoa, vem pronto da API): é o que explica "Artesanato 90" no lavrador
 		var trade = npc.get("tradeHistory")
 		var trade_text := String(trade.get("summary", "")) if trade is Dictionary else ""
-		lines.append("%s · %s" % ["Mulher" if int(npc.get("sex", 0)) == 0 else "Homem",
-			trade_text if trade_text != "" else (profession_name_of.call(int(profession.id)) if profession is Dictionary else "sem ofício")])
+		# #532 (AD-375): quem não tem ofício (a criança abaixo da idade de ofício, id -1) não ganha linha de ofício: "Mulher", não "Mulher · Lavrador"
+		var sex_text := "Mulher" if int(npc.get("sex", 0)) == 0 else "Homem"
+		var has_trade: bool = profession is Dictionary and int(profession.get("id", -1)) >= 0
+		if trade_text != "":
+			lines.append("%s · %s" % [sex_text, trade_text])
+		elif has_trade:
+			lines.append("%s · %s" % [sex_text, profession_name_of.call(int(profession.id))])
+		else:
+			lines.append(sex_text)
 		var skills: Dictionary = npc.get("skills", {}).get("values", {})
 		if not skills.is_empty():
 			var parts: Array[String] = []

@@ -15,7 +15,7 @@ public static class AuthoredHouseholdsLoader
 
     public static Result<IReadOnlyList<AuthoredHousehold>> Load(
         JsonObject root, PopulationCatalog catalog, int maxLongevityYears, IReadOnlyCollection<string> settlementNames,
-        bool appearanceEnabled = false)
+        bool appearanceEnabled = false, int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears)
     {
         if (root["AuthoredHouseholds"] is null) return Result<IReadOnlyList<AuthoredHousehold>>.Ok([]);
         if (root["AuthoredHouseholds"] is not JsonArray familiesNode)
@@ -35,7 +35,7 @@ public static class AuthoredHouseholdsLoader
             var members = new List<AuthoredPerson>();
             for (int m = 0; m < membersNode.Count; m++)
             {
-                var person = ReadPerson(membersNode[m], $"{at}.Members[{m}]", membersNode.Count, catalog, maxLongevityYears, appearanceEnabled);
+                var person = ReadPerson(membersNode[m], $"{at}.Members[{m}]", membersNode.Count, catalog, maxLongevityYears, appearanceEnabled, tradeMinAgeYears);
                 if (!person.IsSuccess) return Fail(person.Error!);
                 members.Add(person.Value!);
             }
@@ -48,7 +48,7 @@ public static class AuthoredHouseholdsLoader
     }
 
     private static Result<AuthoredPerson> ReadPerson(
-        JsonNode? node, string at, int memberCount, PopulationCatalog catalog, int maxLongevityYears, bool appearanceEnabled)
+        JsonNode? node, string at, int memberCount, PopulationCatalog catalog, int maxLongevityYears, bool appearanceEnabled, int tradeMinAgeYears)
     {
         if (node is not JsonObject o) return Result<AuthoredPerson>.Fail($"{at}: precisa ser um objeto");
         string name = o["Name"]?.GetValue<string>() ?? "";
@@ -57,8 +57,14 @@ public static class AuthoredHouseholdsLoader
             return Result<AuthoredPerson>.Fail($"{at}.Sex: use Female ou Male");
         if (o["AgeYears"]?.GetValue<int>() is not { } age || age < 0 || age >= maxLongevityYears)
             return Result<AuthoredPerson>.Fail($"{at}.AgeYears: fora de [0,{maxLongevityYears - 1}]");
-        if (o["ProfessionId"]?.GetValue<int>() is not { } profession || !catalog.ProfessionIds.Contains(profession))
-            return Result<AuthoredPerson>.Fail($"{at}.ProfessionId: fora do catálogo do período");
+        // #532 (AD-375): abaixo da idade de ofício o campo é opcional e não vale (a criança não tem ofício, como a nascida no mundo)
+        int profession = ProfessionType.None.Id;
+        if (o["ProfessionId"] is not null || age >= tradeMinAgeYears)
+        {
+            if (o["ProfessionId"]?.GetValue<int>() is not { } declared || !catalog.ProfessionIds.Contains(declared))
+                return Result<AuthoredPerson>.Fail($"{at}.ProfessionId: fora do catálogo do período");
+            if (age >= tradeMinAgeYears) profession = declared;
+        }
 
         Personality? personality = null;
         if (o["Personality"] is JsonObject traits)

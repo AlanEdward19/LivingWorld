@@ -31,7 +31,7 @@ public sealed partial class BehaviorDecisionSystem
         WorldState world, TickContext ctx, Npc npc, LaborValueIndex labor, LifeStage stage)
     {
         if (_skillsRules is not { } rules) return;
-        if (stage != LifeStage.Adult) return;
+        if (stage != LifeStage.Adult || !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return; // #532 (AD-375): nem antes da idade de ofício
         if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
         long now = ctx.CurrentTick;
