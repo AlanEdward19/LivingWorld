@@ -64,7 +64,7 @@ public static class PlayerOrders
     /// vive o abandono e o laço com quem saiu sofre a traição.</summary>
     public static Result<Unit> AbandonChild(WorldState world, TickContext ctx, Npc parent, Npc child)
     {
-        if (!DependentChild(world, parent, child)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} não é filho dependente dela");
+        if (!DependentChild(world, parent, child)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} {child.Name} não {LivingWorld.Domain.Objects.Gendered.Pick("é filho dependente", "é filha dependente", child.Sex)} de {parent.Name}"); // #593: no gênero de cada um
         var harm = AbandonHarm(child);
         if (Refusal(world, ctx, parent, harm, $"não abandona {child.Name}") is { } no) return Result<Unit>.Fail(no);
 

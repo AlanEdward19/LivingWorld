@@ -172,7 +172,7 @@ func describe(hit: Dictionary) -> String:
 				text = "Obra: %s · %d%% feita · %d no lote agora%s" % [Works.what(site), int(round(float(site.progress) * 100.0)),
 					site.get("on_site", []).size(), (" · parada (%s)" % String(site.halt)) if String(site.get("halt", "")) != "" else ""]
 			if int(state.get("owner_id", -1)) >= 0:
-				text += "\ndono: %s" % app.registry.person_name(int(state.owner_id))
+				text += "\npertence a %s" % app.registry.person_name(int(state.owner_id)) # #593: sem supor o gênero de quem é dono
 			if not state.get("residents", []).is_empty():
 				text += " · %d morador(es)" % state.residents.size()
 			return text + _price_lines(building) + _lot_hint(building) + "\nclique: ficha · duplo clique: entrar · Tab: o de trás"

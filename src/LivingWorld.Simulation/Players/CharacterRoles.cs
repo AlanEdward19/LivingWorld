@@ -100,7 +100,7 @@ internal static class CharacterRoles
         if (role.Kind == CharacterRole.Newcomer)
         {
             if (role.FromCityId is { } from && (from == city.Id.Value || world.FindCity(new CityId(from)) is null))
-                return Refuse("a cidade de origem do recém-chegado não existe ou é a própria cidade de destino");
+                return Refuse("a cidade de origem de quem chega não existe ou é a própria cidade de destino");
             return Result<RolePlan>.Ok(new RolePlan(null, [], adults, null));
         }
 

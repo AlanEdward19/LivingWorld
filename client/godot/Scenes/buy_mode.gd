@@ -1011,7 +1011,7 @@ func command(verb: String) -> bool:
 		var text := ""
 		if response.body is Dictionary:
 			text = String(response.body.get("error", ""))
-		warning.emit(text.trim_prefix("conflict:").strip_edges() if text != "" else "O motor recusou (%d)." % int(response.status))
+		warning.emit(preload("res://Scenes/body_busy.gd").strip_command(text) if text != "" else "O motor recusou (%d)." % int(response.status)) # #599: sem prefixo de comando
 		return false
 	var note := ""
 	if response.body is Dictionary:

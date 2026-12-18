@@ -230,7 +230,7 @@ class NpcDetailPanel extends PanelContainer:
 		_subtitle.modulate = Color(1, 1, 1, 0.75)
 		box.add_child(_subtitle)
 		pooled_note = Label.new()
-		pooled_note.text = "Este morador ainda é anônimo: faz parte da multidão da cidade."
+		pooled_note.text = "Esta pessoa ainda é anônima: faz parte da multidão da cidade."
 		pooled_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pooled_note.custom_minimum_size.x = 270
 		pooled_note.add_theme_color_override("font_color", Color("ffcf4a"))
@@ -323,9 +323,9 @@ class NpcDetailPanel extends PanelContainer:
 		if response.ok and response.body is Dictionary:
 			_present(id, response.body)
 		elif response.status == 404:
-			warning.emit("Este morador não pode ser detalhado: não existe mais.")
+			warning.emit("Esta pessoa não pode ser detalhada: não existe mais.")
 		else:
-			warning.emit("Não foi possível detalhar este morador (erro %d)." % response.status)
+			warning.emit("Não foi possível detalhar esta pessoa (erro %d)." % response.status)
 
 
 	## `quiet`: atualização automática da mesma pessoa (inspetor aberto) — não repete a checagem de tecnologias nem
@@ -350,7 +350,7 @@ class NpcDetailPanel extends PanelContainer:
 		employer_id = int(npc.employer.value) if npc.get("employer") is Dictionary else -1
 		trades_button.visible = employer_id >= 0 and not anonymous
 		var named := String(npc.get("name", "")) != ""
-		_title.text = npc.name if named and not anonymous else "Morador anônimo #%d" % id
+		_title.text = npc.name if named and not anonymous else "Pessoa anônima" # #593/#602: sem gênero suposto e sem o id interno
 		_subtitle.text = "faz parte da multidão da cidade" if anonymous else "%d anos%s" % [int(npc.ageYears), (" · " + action_text) if action_text != "" else ""]
 		var values := {"Saúde": npc.health, "Fome": npc.hunger, "Sede": npc.thirst, "Sono": npc.sleep, "Social": npc.social}
 		for key in values:

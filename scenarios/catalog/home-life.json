@@ -37,7 +37,7 @@
    "decayPerHour": 2.0,
    "urgentBelow": 30,
    "color": "e07fb4",
-   "alert": "Você está entediado",
+   "alert": "Você está com tédio",
    "effects": [
     {
      "below": 15,
@@ -1764,7 +1764,7 @@
      "reason": "quer render mais no trabalho e sobrou dinheiro", "when": [{"kind": "trait", "id": "ambition", "above": 50}, {"kind": "owns", "id": "computer", "max": 0}]},
     {"id": "better-bed", "save": true, "buy": "bed-deluxe", "replaces": "bed", "chance": 25, "traits": {"conscientiousness": 0.3},
      "reason": "a cama é o que mais usa e o dinheiro sobrou", "when": [{"kind": "need", "id": "sleep", "below": 70}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]},
-   {"id": "better-bed-tired", "buy": "bed-deluxe", "replaces": "bed", "save": true, "chance": 40, "traits": {"conscientiousness": 0.3}, "reason": "acordou exausto de novo: a cama que tem não descansa", "when": [{"kind": "moment", "id": "exhausted", "min": 1}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]},
+   {"id": "better-bed-tired", "buy": "bed-deluxe", "replaces": "bed", "save": true, "chance": 40, "traits": {"conscientiousness": 0.3}, "reason": "acordou sem descanso de novo: a cama que tem não descansa", "when": [{"kind": "moment", "id": "exhausted", "min": 1}, {"kind": "owns", "id": "bed-deluxe", "max": 0}]},
    {"id": "more-plants", "buy": "plant", "room": "sala", "chance": 18, "traits": {"openness": 0.2}, "reason": "a sala ainda pede mais verde", "when": [{"kind": "owns", "id": "plant", "min": 1, "max": 2}]},
    {"id": "cozy-armchair", "buy": "armchair", "chance": 18, "reason": "uma poltrona a mais para sentar com {spouse}", "when": [{"kind": "spouse"}, {"kind": "owns", "id": "armchair", "max": 1}]},
    {"id": "rug-for-ugly-room", "buy": "rug", "chance": 35, "reason": "o cômodo estava feio e um tapete resolve", "when": [{"kind": "moment", "id": "ugly-room", "min": 1}, {"kind": "owns", "id": "rug", "max": 1}]},
@@ -1772,7 +1772,7 @@
    {"id": "better-stove", "buy": "stove-pro", "replaces": "stove", "save": true, "chance": 22, "traits": {"conscientiousness": 0.3}, "reason": "cozinha todo dia e o fogão já cansou", "when": [{"kind": "owns", "id": "stove-pro", "max": 0}, {"kind": "worn", "id": "stove", "above": 0.6}]},
    {"id": "broken-stove", "buy": "stove", "replaces": "stove", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o fogão quebrou e o conserto sai quase o preço de um novo", "when": [{"kind": "broken", "id": "stove", "above": 0.75}]},
    {"id": "torn-sofa", "buy": "sofa", "replaces": "sofa", "room": "sala", "save": true, "chance": 25, "traits": {"conscientiousness": 0.2}, "reason": "o sofá rasgou e afundou: já não dá para descansar nele", "when": [{"kind": "worn", "id": "sofa", "above": 0.85}]},
-   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava entediado e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]},
+   {"id": "something-to-do", "buy": "tv", "chance": 40, "reason": "{who} andava com tédio e a segunda TV resolve", "when": [{"kind": "moment", "id": "bored", "min": 1}, {"kind": "owns", "id": "tv", "max": 1}]},
    {"id": "broken-fridge", "buy": "fridge", "replaces": "fridge", "room": "cozinha", "chance": 85, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "a geladeira quebrou e o conserto sai mais caro que uma nova", "when": [{"kind": "broken", "id": "fridge", "above": 0.75}]},
    {"id": "broken-freezer", "buy": "freezer", "replaces": "freezer", "room": "cozinha", "chance": 70, "traits": {"conscientiousness": -0.2, "impulsivity": 0.2}, "reason": "o freezer quebrou e o conserto custa quase o de um novo", "when": [{"kind": "broken", "id": "freezer", "above": 0.75}]},
    {"id": "bare-bedroom", "buy": "rug", "room": "quarto", "chance": 15, "traits": {"openness": 0.3}, "reason": "o quarto ficou sem o básico e estava sem graça", "when": [{"kind": "beauty", "id": "quarto", "below": 0.5}, {"kind": "owns", "id": "rug", "max": 1}]},
@@ -1829,7 +1829,7 @@
   "faint": {
    "from": {"dizziness": 1, "weakness": 0.5}, "above": 60, "perHour": 0.8, "downMin": [1, 4], "after": "after-faint", "aidMin": 3, "repeatHours": 24, "repeatCount": 2,
    "texts": {"fainted": "{who} desmaiou.", "aided": "{by} correu para acudir {who}.", "again": "{who} desmaiou de novo hoje: precisa ver um médico."},
-   "labels": {"fainted": "Desmaiado", "aiding": "Acudindo {who}"},
+   "labels": {"fainted": "Sem sentidos", "aiding": "Acudindo {who}"},
    "poses": {"fainted": "fallen", "aiding": "kneel"}
   },
   "texts": {"sickCall": "{who} avisou o trabalho que está doente e não vai hoje.", "rest": "{who} foi se deitar, não está bem: {use}.", "refuse": "{symptom}: sem vontade agora"}
@@ -2035,7 +2035,7 @@
    "hunger": "Você está com muita fome",
    "thirst": "Você está com muita sede",
    "sleep": "Você mal se aguenta de sono",
-   "social": "Você está se sentindo muito sozinho"
+   "social": "Você está sentindo muita solidão"
   }
  },
  "Wear": {

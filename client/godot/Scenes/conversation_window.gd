@@ -16,7 +16,7 @@ const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + 
 const FALLBACKS := {
 	"no-credential": "o servidor não tem conta Claude ligada", "auth-expired": "o login da conta Claude venceu",
 	"no-key": "sem chave do Claude", "budget": "o teto de tokens do dia acabou", "timeout": "o Claude demorou demais",
-	"error": "o Claude falhou", "invalid": "o Claude propôs algo que o mundo não aceita", "unconscious": "desacordado",
+	"error": "o Claude falhou", "invalid": "o Claude propôs algo que o mundo não aceita", "unconscious": "a pessoa está sem sentidos",
 	"rate-limited": "a conta Claude bateu o limite de pedidos", "no-credit": "a conta Claude está sem crédito",
 	"offline": "sem conexão com o Claude", "overloaded": "o Claude está sobrecarregado",
 }

@@ -1,13 +1,13 @@
 extends PanelContainer
 ## HUD do jogador encarnado (`/players/*`): o NPC controlado, a barra de ações que o motor aceita e a saída.
 ## O motor decide se a ação cabe: aqui só se pede. Sair não congela o personagem: ele desaparece do mundo.
-const WorldTime := preload("res://Contract/world_time.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas do jogador (Opções > Controles)
 const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a régua do tempo (o −1 é o pulo)
 const PlayerBody := preload("res://Scenes/player_body.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
+const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao jogador no gênero do corpo conduzido (AD-402)
 const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
 const CareerPanel := preload("res://Scenes/career_panel.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
@@ -85,12 +85,15 @@ var _busy := false
 ## AD-197c: o tempo como o motor o diz (`GET /players/{id}/time`) e os controles de dormir e acelerar, que só aparecem quando o motor
 ## diz que valem (quem joga sozinho, mundo andando). O que acorda (golpe, fogo, fome, sede, chamado) vem do motor.
 const RHYTHM_TEXT := {"Fast": "Tempo rápido", "Accelerated": "Tempo acelerado", "Manual": "Tempo fixado pelo admin"}
-const WAKE_TEXT := {"golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome o acordou.",
-	"sede": "A sede o acordou.", "chamado": "Alguém o chamou.", "hora": "Chegou a hora marcada.", "descansado": "Você acordou descansado.",
-	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal."}
+## #593: sem pronome que suponha o gênero ("A fome acordou você"); a única palavra que concorda tem as duas formas ([homem, mulher]).
+const WAKE_TEXT := {"golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
+	"sede": "A sede acordou você.", "chamado": "Alguém chamou você.", "hora": "Chegou a hora marcada.",
+	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal."}
 const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
-	"fome": "A fome trouxe o tempo ao normal.", "sede": "A sede trouxe o tempo ao normal.", "chamado": "Alguém o chamou: o tempo voltou ao normal.",
+	"fome": "A fome trouxe o tempo ao normal.", "sede": "A sede trouxe o tempo ao normal.", "chamado": "Alguém chamou você: o tempo voltou ao normal.",
 	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal."}
+var body_sex: Variant = null ## #593: o sexo do corpo conduzido, como a ficha do motor o diz (0 mulher, 1 homem); nulo até a primeira leitura
+var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
 var world_rate := 0.0 ## #241: ms de mundo por ms real do ritmo em vigor, como o motor o diz no relógio (0 = ainda não sei)
 var hours_per_day := 24
@@ -263,14 +266,20 @@ func apply_time(view: Dictionary) -> void:
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
-		if status_text in WAKE_TEXT.values() or status_text in TASK_WAKE_TEXT.values():
+		if status_text == _wake_shown:
 			_set_status("")
 	if reason != _last_wake:
 		_last_wake = reason
-		if busy.active() and TASK_WAKE_TEXT.has(reason): # #241: o salto era de uma ação longa, não de sono
-			_set_status_for_a_while(TASK_WAKE_TEXT[reason])
-		elif WAKE_TEXT.has(reason):
-			_set_status_for_a_while(WAKE_TEXT[reason])
+		var said := wake_text(reason, busy.active(), body_sex_now())
+		if said != "":
+			_wake_shown = said
+			_set_status_for_a_while(said)
+
+
+## #593: o que acordou o corpo (o motivo do motor), no gênero dele; "" para motivo sem texto. `task`: o salto era de uma ação longa (#241).
+static func wake_text(reason: String, task: bool, sex: Variant) -> String:
+	var said: Variant = TASK_WAKE_TEXT.get(reason) if task and TASK_WAKE_TEXT.has(reason) else WAKE_TEXT.get(reason, "")
+	return GenderText.pick(sex, String(said[0]), String(said[1])) if said is Array else String(said)
 
 
 func _scale_text(scale: float) -> String:
@@ -375,7 +384,7 @@ func speed_now() -> int:
 
 
 func accelerate() -> void:
-	await _time_command(func(): return await api.player_accelerate(player_id), "Tempo acelerado: você fica parado vendo o mundo.")
+	await _time_command(func(): return await api.player_accelerate(player_id), GenderText.pick(body_sex_now(), "Tempo acelerado: você fica parado vendo o mundo.", "Tempo acelerado: você fica parada vendo o mundo."))
 
 
 ## #220: a criança pequena cresce com o tempo acelerado até o aniversário ("birthday") ou até a idade jogável ("playable").
@@ -602,6 +611,7 @@ func _became(id: int, name: String) -> void:
 	_set_actions_enabled(true)
 	npc_id = id
 	npc_name = name
+	_set_body_sex(null) # #593: o corpo novo tem o sexo dele (o observável ou a ficha dizem)
 	_career_seen = 0 # #263: o corpo novo tem os avisos dele
 	_career_primed = false
 	if settings != null and settings.has_method("remember_body"):
@@ -623,6 +633,21 @@ func _became(id: int, name: String) -> void:
 	housemates = []
 	_sync_switch()
 	refresh_housemates.call_deferred()
+
+
+## #593: o sexo do corpo conduzido para os textos ao jogador (acordar, sair, ocupado): o da ficha do motor (a leitura do modo jogador)
+## ou, antes dela, o do observável que o cliente já tem (`sex_of`, o app liga; sem pedido novo). Nulo se nenhum dos dois sabe.
+func body_sex_now() -> Variant:
+	if body_sex == null and npc_id >= 0:
+		var seen: Variant = sex_of.call(npc_id)
+		if seen != null and String(seen) != "":
+			_set_body_sex(seen)
+	return body_sex
+
+
+func _set_body_sex(sex: Variant) -> void:
+	body_sex = sex
+	busy.sex = sex
 
 
 ## #252: as outras pessoas da casa de quem se conduz (vivas, lidas do motor: o domicílio do corpo); alimentam a troca de corpo.
@@ -741,7 +766,7 @@ func enter_as_new(city_id: String, id: int, sample: int, name: String) -> String
 		_became(id, name)
 		return ""
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
-	return error if error != "" else "Não foi possível entrar (erro %d)." % response.status
+	return BodyBusy.strip_command(error) if error != "" else "Não foi possível entrar (erro %d)." % response.status # #599
 
 
 ## ADR-0048: a identidade vem da sessão do servidor (token), não do id local; depois de conectado os comandos vão pelo canal
@@ -807,6 +832,8 @@ const STEP_INTERVAL := 0.35 ## s entre passos com a tecla segurada (andar; o mot
 var aim_look: Callable = func() -> Vector2: return Vector2.ZERO ## #243: para onde a câmera olha no chão (x, z): a ação principal do E é a do alvo à frente; sem câmera ligada, sem mira (a ordem de sempre)
 var heading: Callable = func() -> Vector2: return Vector2(0, -1) ## para onde a câmera olha no chão (x, z); o app liga o rig
 var resource_name_of: Callable = func(id: int) -> String: return "recurso %d" % id ## AD-197j: o app liga o catálogo de recursos
+var place_name_of: Callable = func(_id: int) -> String: return "o prédio" ## #602: o nome do lugar (o mesmo do clique); o app liga. Nunca o id
+var sex_of: Callable = func(_id: int) -> Variant: return null ## #593: o sexo de uma pessoa no observável do cliente ("Female"/"Male"); o app liga
 var step_seconds := STEP_INTERVAL ## AD-197j: quanto o último passo durou no corpo (o motor diz `readyInMs`), em segundos reais
 var _stepping := false
 var _cooldown := 0.0
@@ -1070,6 +1097,8 @@ func _refresh_body(delta: float) -> void:
 	_body_pending = false
 	if rpg and response.ok and response.body is Dictionary:
 		var body: Dictionary = response.body
+		if body.get("sex") != null:
+			_set_body_sex(body.sex) # #593
 		var action := ""
 		if labels != null and body.get("currentAction") != null:
 			action = labels.label_for(int(body.currentAction))
@@ -1718,6 +1747,7 @@ func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 			sync_pose()
 	if wants_to_walk and _busy_note_clock <= 0.0:
 		_busy_note_clock = 2.5
+		body_sex_now() # #593: "Ocupada" para ela
 		warning.emit(busy.blocked_note())
 
 
@@ -2057,6 +2087,8 @@ func click_target(hit: Dictionary, label: String = "", arrived: bool = false) ->
 	if kind not in ["person", "object", "building"]:
 		return
 	if kind == "building":
+		if label == "":
+			label = String(place_name_of.call(int(hit.id))) # #602: "Indo: Lavoura", nunca "prédio 0"
 		await _go({"buildingId": int(hit.id)}, label, hit)
 		return
 	_busy = true
@@ -2329,10 +2361,8 @@ static func market_entries(entry: Dictionary, wallet: int) -> Array:
 
 ## #298: a recusa da ida, com o motivo do motor ("conflict: mercado: o mercado está fechado na chegada" → "Não deu para ir ao mercado: o mercado está fechado na chegada.").
 static func errand_refusal(verb: String, error: String) -> String:
-	var text := BodyBusy.human_error(error)
-	for prefix in ["Mercado:", "Posto:"]:
-		if text.begins_with(prefix):
-			text = text.substr(prefix.length()).strip_edges()
+	var text := BodyBusy.strip_command(error) # #599: "mercado:", "posto:" e qualquer outro prefixo de comando saem
+	text = text if text.ends_with(".") or text == "" else text + "."
 	return "Não deu para %s: %s" % ["ir ao mercado" if verb in [MARKET_VERB, CRAVING_VERB] else "ir ao posto de saúde", text]
 
 
@@ -2681,7 +2711,7 @@ func logout() -> void:
 		return
 	if response.ok and response.body is Dictionary:
 		var away := bool(response.body.get("away", false))
-		_lost(logout_text(npc_name, response.body))
+		_lost(logout_text(npc_name, response.body, body_sex_now()))
 		if away: # #63: o personagem próprio espera o jogador fora do mundo; o botão o traz de volta
 			away_body = {"id": npc_id, "name": npc_name}
 			return_button.text = "Voltar como %s" % npc_name
@@ -2704,14 +2734,16 @@ func _came_back(report: Dictionary) -> void:
 
 ## #63: o texto da saída pelo que o motor fez com o corpo: o personagem próprio sai do mundo (o tempo para para ele); a pessoa possuída
 ## retoma a própria vida, ou fica atordoada até a vontade voltar; fora do subsistema, o desaparecimento de antes.
-static func logout_text(name: String, body: Dictionary) -> String:
+## #593: no gênero de quem sai (`sex`, da ficha do motor); sem número interno (o "tick" de antes).
+static func logout_text(name: String, body: Dictionary, sex: Variant = null) -> String:
 	if bool(body.get("away", false)):
-		return "%s saiu do mundo. Para ele o tempo parou; para os outros, ele sumiu: quem gosta dele vai dar falta e procurar. Volte quando quiser: ele reaparece onde estava." % name
+		var p := GenderText.pick(sex, "ele", "ela")
+		return "%s saiu do mundo. Para %s o tempo parou; para os outros, %s sumiu: quem gosta d%s vai dar falta e procurar. Volte quando quiser: %s reaparece onde estava." % [name, p, p, p, p]
 	if body.get("disappearedAtMs", body.get("disappearedAtTick")) == null:
 		if bool(body.get("dazed", false)):
-			return "Você saiu. %s fica atordoado, sem rumo, até a própria vontade voltar." % name
+			return "Você saiu. %s fica %s, sem rumo, até a própria vontade voltar." % [name, GenderText.pick(sex, "atordoado", "atordoada")]
 		return "Você saiu. %s volta à rotina, em casa e no trabalho." % name # #246 (AD-237): sair não faz sumir
-	return "%s desapareceu do mundo no tick %d. Não ficou congelado: o mundo seguiu." % [name, WorldTime.hours_of(body, "disappearedAtMs")]
+	return "%s desapareceu do mundo. Não %s: o mundo seguiu." % [name, GenderText.pick(sex, "ficou congelado", "ficou congelada")]
 
 
 ## O servidor lembra deste `playerId` num NPC (o cliente reiniciou sem sair): oferece só "Sair do personagem anterior".
@@ -2798,5 +2830,5 @@ func _incarnate_error(response: Dictionary) -> String:
 				return "O mundo está pausado: aperte ▶ na barra do topo para o tempo correr e encarne de novo."
 			if "controlador" in error:
 				return "Este NPC já é controlado por outro jogador."
-			return error.trim_prefix("conflict: recusa: ").trim_prefix("conflict: ") if error != "" else "O motor recusou a posse."
+			return BodyBusy.strip_command(error) if error != "" else "O motor recusou a posse." # #599
 	return "Não foi possível encarnar (erro %d)." % response.status

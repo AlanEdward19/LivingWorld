@@ -264,7 +264,7 @@ public static class HomeFreight
         if (helped && kg > lift * haul.Hands.HelperFactor)
             return string.Create(CultureInfo.InvariantCulture, $"{name} pesa {kg:0.#} kg: nem duas pessoas erguem mais de {lift * haul.Hands.HelperFactor:0.#} kg; {(loading ? "peça a entrega" : "só a loja traz")}");
         if (!helped && kg > lift)
-            return string.Create(CultureInfo.InvariantCulture, $"{name} pesa {kg:0.#} kg: sozinho se ergue até {lift:0.#} kg; {(loading ? "carregue com ajuda (alguém da casa ou o vendedor) ou peça a entrega" : "descarregue com ajuda de alguém da casa")}");
+            return string.Create(CultureInfo.InvariantCulture, $"{name} pesa {kg:0.#} kg: sem ajuda, uma pessoa ergue até {lift:0.#} kg; {(loading ? "carregue com ajuda (alguém da casa ou o vendedor) ou peça a entrega" : "descarregue com ajuda de alguém da casa")}");
         return null;
     }
 

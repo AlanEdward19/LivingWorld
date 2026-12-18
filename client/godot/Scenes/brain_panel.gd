@@ -178,7 +178,7 @@ func brain_summary(body: Dictionary) -> String:
 	var text := ""
 	var value = body.get("value")
 	if value is Dictionary:
-		text = "Vale para ele agora: corpo %d · despensa %d · moeda %d · humor %d" % [
+		text = "Vale para %s agora: corpo %d · despensa %d · moeda %d · humor %d" % [preload("res://Scenes/gender_text.gd").pick(body.get("sex"), "ele", "ela"), # #593
 			int(value.get("body", 0)), int(value.get("pantry", 0)), int(value.get("money", 0)), int(value.get("mood", 0))]
 	var seen := {}
 	var gains: Array = []

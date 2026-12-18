@@ -377,6 +377,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.settled.connect(app._on_player_fine)
 	app.player_hud.menu_toggled.connect(app._on_player_menu)
 	app.player_hud.resource_name_of = func(id: int) -> String: return String(app.registry.resources.get(id, "recurso %d" % id))
+	app.player_hud.place_name_of = func(id: int) -> String: return preload("res://Scenes/render/building_labels.gd").place_name(id, app.store, app.registry) # #602
+	app.player_hud.sex_of = func(id: int) -> Variant: return app.store.npcs[id].obs.get("sex") if app.store != null and app.store.npcs.has(id) and app.store.npcs[id].get("obs") is Dictionary else null # #593
 	app.player_frame = PlayerFrame.new() # #222: a moldura de jogo do modo jogador (barras, dica do E, teclas, menu do E)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame

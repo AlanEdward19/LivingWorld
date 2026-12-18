@@ -103,7 +103,8 @@ public sealed partial class PlayerCommandGateway
                 entries = PlayerDiary.Of(world, npc, playerId, players.Log, since).Select(e =>
                 {
                     long hours = e.AtMs / WorldMillis.PerHour;
-                    var other = e.TargetId is { } id && e.Interaction is null or "person" or DialogueOffers.Kind && world.FindNpc(new NpcId(id)) is { } o ? o.Name : ""; // #272: o alvo de um móvel ou de uma vaga não é uma pessoa
+                    var otherNpc = e.TargetId is { } id && e.Interaction is null or "person" or DialogueOffers.Kind ? world.FindNpc(new NpcId(id)) : null; // #272: o alvo de um móvel ou de uma vaga não é uma pessoa
+                    var other = otherNpc?.Name ?? "";
                     var line = new Dictionary<string, object?>
                     {
                         ["atMs"] = e.AtMs,
@@ -113,7 +114,7 @@ public sealed partial class PlayerCommandGateway
                         ["hour"] = (int)(hours % calendar.HoursPerDay),
                         ["source"] = e.Source,
                         ["kind"] = e.Kind,
-                        ["text"] = DiaryText(e, other, UseName(world, e.Verb)),
+                        ["text"] = DiaryText(e, other, UseName(world, e.Verb), otherNpc?.Sex, npc.Sex),
                         ["significance"] = e.Significance,
                         ["milestone"] = e.Milestone,
                         ["whileControlled"] = e.WhileControlled,
@@ -145,7 +146,6 @@ public sealed partial class PlayerCommandGateway
         ["sell"] = "Vendeu",
         ["talk"] = "Conversou",
         ["strike"] = "Golpeou",
-        ["abandon"] = "Abandonou o filho",
         ["drink"] = "Bebeu",
         ["fill"] = "Encheu o cântaro",
         ["enter"] = "Entrou num prédio",
@@ -186,17 +186,19 @@ public sealed partial class PlayerCommandGateway
     }
 
     /// <summary>Texto de uma linha do diário, em português: o catálogo seguro do log para o que o mundo registrou (nada de payload
-    /// técnico), a tabela de verbos para o que o jogador fez; "com X" quando há outra pessoa.</summary>
-    private static string DiaryText(DiaryEntry e, string other, string? useName = null)
+    /// técnico), a tabela de verbos para o que o jogador fez; "com X" quando há outra pessoa. #593: o que cita alguém concorda com o sexo dele ou
+    /// dela (<paramref name="otherSex"/>; <paramref name="selfSex"/> é o do corpo do diário).</summary>
+    private static string DiaryText(DiaryEntry e, string other, string? useName = null, LivingWorld.Domain.Population.Sex? otherSex = null, LivingWorld.Domain.Population.Sex selfSex = LivingWorld.Domain.Population.Sex.Male)
     {
         string text = e.Source == "career" && e.Text is { Length: > 0 } said ? said // #272: o livro de emprego diz com as palavras do motor
             : e.Source == "fact" && Enum.TryParse<WorldEventKind>(e.Kind, out var kind)
             ? LivingEventPresentationCatalog.Describe(kind)
             : e.Interaction == DialogueOffers.Kind ? "Conversou" // #455: a fala escolhida na conversa (o verbo é o id da fala)
+            : e.Verb == "abandon" ? otherSex is { } child ? LivingWorld.Domain.Objects.Gendered.Pick("Abandonou o filho", "Abandonou a filha", child) : "Abandonou o filho ou a filha"
             : e.Verb is { } verb && Deeds.TryGetValue(verb, out var did) ? did
             : useName is not null ? $"Usou: {useName}"
             : e.Verb is { } prefixed && DeedByPrefix(prefixed) is { } byPrefix ? byPrefix
-            : e.Kind switch { "Persuade" => "Tentou convencer quem o possui", "Strike" => "Golpeou", "Sleep" => "Dormiu", _ => "Agiu" };
+            : e.Kind switch { "Persuade" => LivingWorld.Domain.Objects.Gendered.Pick("Tentou convencer quem o possui", "Tentou convencer quem a possui", selfSex), "Strike" => "Golpeou", "Sleep" => "Dormiu", _ => "Agiu" };
         if (e.Count > 1) text += $" (×{e.Count})"; // #271: fatos iguais do mesmo dia numa linha só
         return other.Length > 0 ? $"{text} (com {other})" : text;
     }

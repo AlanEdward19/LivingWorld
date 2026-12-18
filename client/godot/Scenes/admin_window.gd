@@ -359,7 +359,7 @@ func search() -> void:
 		return
 	_search_say("%d encontrados. Clique para abrir a ficha." % hits.size())
 	for hit in hits:
-		result_list.add_item("#%d · %s · %s · ofício %d%s" % [int(hit.id), hit.name, hit.city if hit.city != "" else "sem cidade", int(hit.professionId), "" if hit.alive else " · morto"])
+		result_list.add_item("#%d · %s · %s · ofício %d%s" % [int(hit.id), hit.name, hit.city if hit.city != "" else "sem cidade", int(hit.professionId), "" if hit.alive else " · já morreu"]) # #593: sem gênero
 
 
 func _search_say(text: String) -> void:

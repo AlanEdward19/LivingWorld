@@ -20,7 +20,7 @@ const TIPS: Array[Dictionary] = [
 const PLAYER_SHORTCUTS: Array[Array] = [
 	["Andar e olhar", "W A S D · mexer o mouse (Shift corre, Espaço pula)"],
 	["Interagir com o que está na mira", "E (segure E para a roda de ações)"],
-	["Velocidade do tempo (só sozinho no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
+	["Velocidade do tempo (só com um jogador no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
 	["Paredes: cortadas, inteiras ou baixas", "V"],
 	["Câmera: 1ª ou 3ª pessoa, zoom", "C · + e −"],
 	["Menu", "Esc"],
@@ -40,7 +40,7 @@ const PLAYER_ACTIONS: Array[Array] = [
 	["Recolher espólio", "onde alguém deixou coisas no chão: E"],
 	["Furtar", "banca ou casa alheia: segure E e escolha Furtar (tem consequência)"],
 	["Ir até", "clique numa pessoa, móvel ou prédio vai até lá e abre a roda dele (WASD ou Espaço param)"],
-	["Bater e se defender", "R (ou Shift+clique parado) bate; botão direito ou F bloqueia; Ctrl ou Alt esquiva"],
+	["Bater e se defender", "R (ou Shift+clique sem andar) bate; botão direito ou F bloqueia; Ctrl ou Alt esquiva"],
 ]
 var spectator_grid: GridContainer
 var player_grid: GridContainer

@@ -359,10 +359,7 @@ func _reason(response: Dictionary) -> String:
 
 
 static func _strip(error: String) -> String:
-	for prefix in ["conflict: recusa: ", "conflict: ", "not_found: "]:
-		if error.begins_with(prefix):
-			return error.substr(prefix.length())
-	return error
+	return preload("res://Scenes/body_busy.gd").strip_command(error) # #599: todo prefixo de comando, não só os de uma lista
 
 
 func _show_message(text: String) -> void:
