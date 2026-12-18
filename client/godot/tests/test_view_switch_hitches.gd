@@ -14,6 +14,27 @@ const CityBatches := preload("res://tests/test_city_batches.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
 const CityRenderer := preload("res://Scenes/render/city_renderer.gd")
+const CursorStream := preload("res://Contract/cursor_stream.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
+
+
+## A leitura do retrato em segundo plano é unida mesmo se o stream que a esperava some no meio (o jogo fechou): tarefa nunca unida
+## era solta depois de o Godot desligar a linguagem e o processo caía ao sair (CI: exit 134).
+func test_a_snapshot_read_in_flight_is_joined_even_if_its_stream_is_dropped() -> void:
+	FrameCost.unbounded_slices = false
+	var transport := FakeTransport.new()
+	transport.on("GET /visual/subscribe", {"status": 200, "body": CityGround.world_with_roads()})
+	var stream = CursorStream.new(transport, tree)
+	stream.validate_shapes = false
+	stream.prepare = func(_envelope: Dictionary) -> Callable:
+		return func() -> Variant:
+			OS.delay_msec(300) # a leitura do retrato grande
+			return null
+	stream.subscribe("World") # sem esperar: quem a pediu solta o stream logo depois
+	check(await wait_until(func(): return not CursorStream._reads.is_empty(), 30), "a leitura está em segundo plano")
+	stream = null
+	check(await wait_until(func(): return CursorStream._reads.is_empty()), "e é unida sem ninguém esperar por ela")
+	FrameCost.unbounded_slices = true
 
 
 ## O retrato lido fora do quadro (o download em thread é da #548: test_snapshot_download.gd).

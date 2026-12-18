@@ -4,6 +4,8 @@ extends Node
 
 const Channel := preload("res://Contract/channel.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
+const LateFree := preload("res://Contract/late_free.gd")
+const CursorStream := preload("res://Contract/cursor_stream.gd")
 
 var base_url := OS.get_environment("LW_API_URL") if OS.get_environment("LW_API_URL") != "" else "http://localhost:5214" ## LW_API_URL: medida de FPS numa porta própria
 
@@ -167,6 +169,8 @@ func _exit_tree() -> void:
 	for task in _tasks:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_tasks.clear()
+	LateFree.join() # #536: e as solturas de retratos grandes em andamento
+	CursorStream.join_reads() # e as leituras de retrato em segundo plano
 	for channel in _channels.duplicate():
 		channel.drop()
 	_channels.clear()

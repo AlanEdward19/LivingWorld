@@ -752,12 +752,16 @@ static func _smoke_at(points: PackedVector3Array) -> GPUParticles3D:
 
 ## #536: a fumaça é a mesma em toda chaminé: o material das partículas (com a curva e a rampa) e a bolinha desenhada nascem uma vez
 ## para a cidade. Antes cada lote e cada chaminé criava os seus (15–20 ms por lote ao entrar na cidade: texturas da curva e da rampa).
-static var _smoke_shared: ParticleProcessMaterial
-static var _puff: SphereMesh
+## O material das partículas fica por referência fraca: quem o mantém vivo são as fumaças e o desenho dos prédios (`_smoke_keep`). Preso
+## num `static` forte ele sobrevivia ao fim do jogo e era solto depois de o Godot desligar os materiais de partícula (o Linux abortava).
+static var _smoke_shared: WeakRef
+static var _puff: WeakRef
+var _smoke_keep: Array = [_smoke_process(), _smoke_puff()] ## entrar na cidade não refaz material nem bolinha (enquanto o desenho existe)
 
 
 static func _smoke_process() -> ParticleProcessMaterial:
-	if _smoke_shared == null:
+	var shared: ParticleProcessMaterial = _smoke_shared.get_ref() if _smoke_shared != null else null
+	if shared == null:
 		var process := ParticleProcessMaterial.new()
 		process.direction = Vector3(0.3, 1, 0.1)
 		process.spread = 12.0
@@ -778,23 +782,26 @@ static func _smoke_process() -> ParticleProcessMaterial:
 		var ramp := GradientTexture1D.new()
 		ramp.gradient = fade
 		process.color_ramp = ramp
-		_smoke_shared = process
-	return _smoke_shared
+		_smoke_shared = weakref(process)
+		shared = process
+	return shared
 
 
 static func _smoke_puff() -> SphereMesh:
-	if _puff == null:
-		_puff = SphereMesh.new()
-		_puff.radius = 0.12
-		_puff.height = 0.24
-		_puff.radial_segments = 8
-		_puff.rings = 4
+	var puff: SphereMesh = _puff.get_ref() if _puff != null else null
+	if puff == null:
+		puff = SphereMesh.new()
+		puff.radius = 0.12
+		puff.height = 0.24
+		puff.radial_segments = 8
+		puff.rings = 4
 		var puff_material := StandardMaterial3D.new()
 		puff_material.vertex_color_use_as_albedo = true
 		puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_puff.material = puff_material
-	return _puff
+		puff.material = puff_material
+		_puff = weakref(puff)
+	return puff
 
 
 static func _smoke(at: Vector3) -> GPUParticles3D:

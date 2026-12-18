@@ -176,10 +176,14 @@ func _start(key: Vector2i, what: String) -> void:
 	var box: Array = [null, null]
 	var body := Merge.body_material()
 	var glass := [window_material, dark_window_material, lamp_material]
+	var meshes := FrameCost.render_off_thread() # sem placa (testes, CI) a tarefa só junta os dados; a malha nasce em `_finish`
 	var task := WorkerThreadPool.add_task(func() -> void:
 		if what == "all":
-			box[0] = _mesh([[_joined(solid), body]])
-		box[1] = _mesh([[_joined(lit), glass[0]], [_joined(dark), glass[1]], [_joined(lamps), glass[2]]]))
+			box[0] = [[_joined(solid), body]]
+		box[1] = [[_joined(lit), glass[0]], [_joined(dark), glass[1]], [_joined(lamps), glass[2]]]
+		if meshes:
+			box[0] = _mesh(box[0]) if box[0] != null else null
+			box[1] = _mesh(box[1]))
 	_jobs[key] = {"task": task, "box": box, "what": what, "used": used, "chimneys": chimneys, "gen": gen}
 	FrameCost.add("batch_start", started)
 
@@ -198,7 +202,13 @@ func _finish(key: Vector2i) -> void:
 			_dirty[key] = "all"
 			return
 	rebuilds += 1
-	_apply(key, String(job.what), job.box[0], job.box[1], job.chimneys, job.used)
+	var solid_mesh = job.box[0]
+	var glass_mesh = job.box[1]
+	if solid_mesh is Array:
+		solid_mesh = _mesh(solid_mesh)
+	if glass_mesh is Array:
+		glass_mesh = _mesh(glass_mesh)
+	_apply(key, String(job.what), solid_mesh, glass_mesh, job.chimneys, job.used)
 	FrameCost.add("batch_place", started)
 
 

@@ -41,37 +41,54 @@ func rebuild(p_store) -> void:
 		_drop_root()
 		return
 	var job := _job(store.terrain, store.rivers, rects_now)
-	if FrameCost.unbounded_slices or not is_inside_tree():
+	if FrameCost.unbounded_slices or not is_inside_tree() or not FrameCost.render_off_thread(): # sem placa: nós e malhas só no fio principal
 		_attach(job.call())
 		return
 	# #536: o chão, a água e as árvores do mapa inteiro (170×170 na metrópole: ~600 ms) montam numa tarefa em segundo plano, fora da
 	# árvore de cena; o quadro segue e o terreno de antes (se havia) fica até o novo entrar inteiro, num quadro só (`_process`).
-	var mine := _building
 	var box: Array = [null]
-	_task = WorkerThreadPool.add_task(func() -> void: box[0] = job.call())
-	_task_done = func() -> void:
-		if mine == _building:
-			_attach(box[0])
+	_tasks.append({"task": WorkerThreadPool.add_task(func() -> void: box[0] = job.call()), "box": box, "mine": _building})
 
 
-## O terreno ainda está sendo montado em segundo plano (a tela de entrada espera por ele).
+## O terreno ainda está sendo montado em segundo plano (a tela de entrada espera por ele): só o mais novo conta.
 func building() -> bool:
-	return _task >= 0
+	return not _tasks.is_empty() and int(_tasks.back().mine) == _building
 
 
 var _building := 0
-var _task := -1
-var _task_done: Callable
+var _tasks: Array = [] ## [{task, box, mine}]: toda tarefa é unida (nenhuma fica solta no WorkerThreadPool)
 
 
 func _process(_delta: float) -> void:
-	if _task < 0 or not WorkerThreadPool.is_task_completed(_task):
-		return
-	WorkerThreadPool.wait_for_task_completion(_task)
-	_task = -1
-	var started := Time.get_ticks_usec()
-	_task_done.call()
-	FrameCost.add("terrain_attach", started)
+	var i := 0
+	while i < _tasks.size():
+		var entry: Dictionary = _tasks[i]
+		if not WorkerThreadPool.is_task_completed(entry.task):
+			i += 1
+			continue
+		WorkerThreadPool.wait_for_task_completion(entry.task)
+		_tasks.remove_at(i)
+		var started := Time.get_ticks_usec()
+		if int(entry.mine) == _building:
+			_attach(entry.box[0])
+			FrameCost.add("terrain_attach", started)
+		else:
+			_discard(entry.box[0]) # um terreno mais novo foi pedido enquanto este montava
+
+
+## #536: o terreno montado que não vai entrar (superado, ou o desenho saiu da cena) é solto: os nós dele nunca entraram na árvore.
+static func _discard(made: Variant) -> void:
+	if made is Dictionary and made.get("root") is Node and is_instance_valid(made.root):
+		(made.root as Node).free()
+
+
+## #536: ao sair (troca de cena, fim do jogo) espera as montagens em andamento e solta o que montaram: nenhum fio segue criando nós
+## depois que o desenho saiu, e nada fica órfão (vazava malhas e instâncias de desenho no fim do processo).
+func _exit_tree() -> void:
+	for entry in _tasks:
+		WorkerThreadPool.wait_for_task_completion(entry.task)
+		_discard(entry.box[0])
+	_tasks.clear()
 
 
 ## O trabalho do terreno (qualquer fio): só lê o que recebe (o motor troca o dicionário do terreno inteiro, nunca o muda no lugar) e

@@ -172,12 +172,47 @@ func _read_off_frame(envelope: Dictionary, big: bool) -> Array:
 		work.call() # nos testes, a leitura do retrato sem conferência grande entra no mesmo quadro (como antes)
 	else:
 		var task := WorkerThreadPool.add_task(work)
-		while not WorkerThreadPool.is_task_completed(task):
+		_track(_tree, task)
+		while _reads.has(task) and not WorkerThreadPool.is_task_completed(task):
 			await _tree.process_frame
-		WorkerThreadPool.wait_for_task_completion(task)
+		if _reads.has(task): # senão já foi unida (o recolhedor ou a saída do transporte)
+			_reads.erase(task)
+			WorkerThreadPool.wait_for_task_completion(task)
+		if transport != null and transport.get("closing") == true:
+			return [false, null, checked] # o jogo fechou no meio da leitura: o retrato não entra mais
 	if not _shape_verdict(box[0], "snapshot_off_frame_wait", started): # tempo de parede da tarefa (não é custo do quadro)
 		return [false, null, checked]
 	return [true, box[1], checked]
+
+
+## #536/#542: toda leitura em segundo plano é unida, mesmo se quem a esperava sumiu (o stream de um jogo que fechou no meio da leitura):
+## um recolhedor estático une as que terminaram a cada quadro, e o transporte une as que restam ao sair da árvore. Tarefa nunca unida
+## (com o trabalho preso nela) era solta depois de o Godot desligar a linguagem, e o processo caía ao sair.
+static var _reads: Array[int] = []
+static var _reaping := false
+
+
+static func _track(tree: SceneTree, task: int) -> void:
+	_reads.append(task)
+	if not _reaping:
+		_reaping = true
+		tree.process_frame.connect(_reap)
+
+
+static func _reap() -> void:
+	for task in _reads.duplicate():
+		if WorkerThreadPool.is_task_completed(task):
+			_reads.erase(task)
+			WorkerThreadPool.wait_for_task_completion(task)
+	if _reads.is_empty():
+		_reaping = false
+		(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_reap)
+
+
+static func join_reads() -> void:
+	for task in _reads:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_reads.clear()
 
 
 var _snapshot_checked: Dictionary = {} ## escopo -> já conferido (no jogo, a conferência do snapshot custava 20–60 ms num quadro: só o primeiro de cada escopo)

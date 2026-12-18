@@ -24,6 +24,9 @@ a leitura do JSON e a conferência do contrato; sobrava aplicar e desenhar o ret
   mapa desenhado. Fumaça com material único (antes, um `ParticleProcessMaterial` por quadrado: 15–20 ms cada).
 - Modo comprar: a câmera sobe em perspectiva até `build_reach()` (0,4 s) e só então vira ortogonal (antes: ortogonal a 80, o salto
   de 109 m); cartões do catálogo em fatias de 6 ms e miniaturas 2 por quadro.
+- Saída limpa: toda tarefa em segundo plano é unida (leitura do retrato por um recolhedor e pelo transporte ao sair; terreno,
+  minimapa e lote no `_exit_tree`); sem placa (`--headless`, CI) a malha nasce no fio principal (o servidor vazio não é seguro
+  entre fios) e a tarefa só junta os dados.
 - `meter` (diagnóstico): `pior_a_vista` ignora quadros inteiros atrás da tela de entrada ou da cortina; `onde` diz as etapas do
   `FrameCost` que pesaram em cada quadro lento.
 

@@ -40,3 +40,10 @@ static func _flush() -> void:
 		_tasks.append(WorkerThreadPool.add_task(func(): bag.clear()))
 	if not _tasks.is_empty():
 		_arm(Engine.get_main_loop() as SceneTree) # volta no próximo quadro para recolher a tarefa
+
+
+## #536/#542: ao fechar (o transporte sai da árvore), une as solturas em andamento: nenhum fio segue soltando enquanto o Godot desliga.
+static func join() -> void:
+	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()

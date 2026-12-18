@@ -74,11 +74,25 @@ func rebuild() -> void:
 	var mine := _painting
 	var box: Array = [null]
 	var task := WorkerThreadPool.add_task(func() -> void: box[0] = _paint(map, terrain, rivers))
-	while not WorkerThreadPool.is_task_completed(task):
+	_paint_tasks.append(task)
+	while not WorkerThreadPool.is_task_completed(task) and is_inside_tree():
 		await get_tree().process_frame
+	if not _paint_tasks.has(task):
+		return # o minimapa saiu da cena: `_exit_tree` já uniu a tarefa
+	_paint_tasks.erase(task)
 	WorkerThreadPool.wait_for_task_completion(task)
 	if mine == _painting and is_inside_tree():
 		_show(box[0], map)
+
+
+var _paint_tasks: Array[int] = []
+
+
+## #536: ao sair, une as pinturas em andamento (nenhuma tarefa fica solta no WorkerThreadPool no fim do processo).
+func _exit_tree() -> void:
+	for task in _paint_tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_paint_tasks.clear()
 
 
 static func _paint(map: Vector2i, terrain: Dictionary, rivers: Dictionary) -> Image:
