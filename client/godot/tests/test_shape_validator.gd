@@ -216,3 +216,34 @@ func test_world_info_and_pause_status_shapes_are_frozen() -> void:
 	eq((await api.clock_status()).ok, false, "pausedBy com tipo errado reprova (opcional tipado)")
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 3 * 3600000, "tickDeltaMs": 3600000, "year": 0, "playerSpeed": 1, "pausedBy": null}})
 	eq((await api.clock_status()).ok, true, "nulo passa")
+
+
+## #563: no jogo o snapshot é conferido por amostra de cada lista (o primeiro, o último e os do meio a passo igual; nos testes, tudo):
+## o mundo da metrópole (4 MB) levava 1,1 s conferido inteiro antes de poder ser desenhado. A amostra ainda pega lista e campo errados.
+func test_the_game_samples_each_list_and_still_catches_a_wrong_shape() -> void:
+	var shape := {"items": [{"id": "number", "tags": [{"name": "string"}]}]}
+	var items: Array = []
+	for i in 2000:
+		items.append({"id": i, "tags": [{"name": "a"}, {"name": "b"}]})
+	eq(ShapeValidator.validate({"items": items}, shape, "$", 48), [], "fiel ao contrato, com amostra")
+	var bad := items.duplicate(true)
+	bad[1999] = {"id": "x", "tags": []}
+	eq(ShapeValidator.validate({"items": bad}, shape, "$", 48).size(), 1, "o último entra na amostra")
+	bad = items.duplicate(true)
+	bad[0] = {"tags": [{"name": 3}]}
+	eq(ShapeValidator.validate({"items": bad}, shape, "$", 48).size(), 2, "o primeiro também (campo ausente e tipo errado dentro dele)")
+	bad = items.duplicate(true)
+	bad[1001] = {"tags": []}
+	eq(ShapeValidator.validate({"items": bad}, shape, "$", 0).size(), 1, "sem amostra (os testes), todo elemento é conferido")
+	var probe := {"items": items}
+	var started := Time.get_ticks_usec()
+	ShapeValidator.validate(probe, shape, "$", 48)
+	var sampled := Time.get_ticks_usec() - started
+	started = Time.get_ticks_usec()
+	ShapeValidator.validate(probe, shape, "$", 0)
+	var whole := Time.get_ticks_usec() - started
+	check(sampled * 5 < whole, "a amostra custa uma fração da conferência inteira (%d µs x %d µs)" % [sampled, whole])
+	var stream = CursorStream.new(FakeTransport.new(), tree)
+	eq(stream._snapshot_sample(), 0, "o stream dos testes confere o snapshot inteiro")
+	stream.delta_check_every = 30 # o do jogo (AD-189)
+	eq(stream._snapshot_sample(), CursorStream.SNAPSHOT_SAMPLE, "o do jogo, por amostra")
