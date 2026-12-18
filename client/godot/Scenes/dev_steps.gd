@@ -11,6 +11,7 @@ const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
+const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
 
 
 static func parse(args: PackedStringArray) -> Array:
@@ -1850,6 +1851,8 @@ static func run(app: Node, steps: Array) -> void:
 					await boot.get_tree().create_timer(0.1).timeout
 				await boot.MenuSteps.run(boot, rest)
 				return
+			_: # #591: os passos da gravação (scripts/gameplay-reel.sh) moram em Scenes/dev/reel_steps.gd
+				await ReelSteps.run_step(app, name, arg)
 
 
 

@@ -36,6 +36,9 @@ var _covered_before := true
 
 func _ready() -> void:
 	_last_us = Time.get_ticks_usec()
+	get_tree().process_frame.connect(_mark.bind(0)) # #561: o quadro lento diz se foi script, desenho ou o resto (física, espera da placa)
+	RenderingServer.frame_pre_draw.connect(_mark.bind(1))
+	RenderingServer.frame_post_draw.connect(_mark.bind(2))
 	reset()
 
 
@@ -64,18 +67,21 @@ func ignore(count: int) -> void:
 	_ignore = count
 
 
-func _process(_delta: float) -> void:
+## #561: o quadro é medido na virada (início do processo): o intervalo de uma virada à outra é o processo, o desenho e o resto do mesmo
+## quadro, e as etapas do FrameCost somadas nele são as dele (antes, medido no `_process` do medidor, no meio do quadro).
+func _tick() -> void:
 	var now := Time.get_ticks_usec()
 	var ms := (now - _last_us) / 1000.0
 	_last_us = now
 	if _ignore > 0:
 		_ignore -= 1
+		_costly_stages()
 		return
 	frames += 1
 	total_ms += ms
 	_clock += ms / 1000.0
 	worst_ms = maxf(worst_ms, ms)
-	var where := _costly_stages()
+	var where := _costly_stages() + _split()
 	if app == null and boot != null and boot.get("app") != null:
 		app = boot.app
 	var covered := _covered()
@@ -92,6 +98,11 @@ func _process(_delta: float) -> void:
 		over_50 += 1
 		if ms <= 100.0 and slow.size() < 40:
 			slow.append({"ms": snappedf(ms, 0.1), "t": snappedf(_clock, 0.01), "onde": where})
+
+
+func _process(_delta: float) -> void:
+	if app == null and boot != null and boot.get("app") != null:
+		app = boot.app
 	if app == null or not is_instance_valid(app) or app.get("rig") == null:
 		return
 	var cam: Camera3D = app.rig.camera
@@ -138,6 +149,24 @@ func _costly_stages() -> String:
 	_cost_before = FrameCost.usec.duplicate()
 	_count_before = FrameCost.count.duplicate()
 	return " ".join(parts)
+
+
+var _marks := [0, 0, 0] ## #561: início do processo, antes do desenho e depois do desenho (µs) do quadro corrente
+var _phases := [0.0, 0.0, 0.0] ## ms do último quadro inteiro: processo (script), desenho, resto (de depois do desenho ao processo seguinte)
+
+
+func _mark(phase: int) -> void:
+	var now := Time.get_ticks_usec()
+	if phase == 0:
+		var whole: bool = _marks[0] < _marks[1] and _marks[1] < _marks[2]
+		_phases = [(_marks[1] - _marks[0]) / 1000.0, (_marks[2] - _marks[1]) / 1000.0, (now - _marks[2]) / 1000.0] if whole else [0.0, 0.0, 0.0]
+		_tick()
+	_marks[phase] = now
+
+
+## #561: as fases do último quadro inteiro (ms): separa o quadro lento de script do de desenho (shader compilado, malha enviada à placa).
+func _split() -> String:
+	return " (processo=%.0f desenho=%.0f resto=%.0f)" % _phases
 
 
 ## Nada do mundo na tela: o menu (sem jogo ainda), a tela de entrada do jogo (#536) ou a cortina da entrada fechada (#529).

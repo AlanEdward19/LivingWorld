@@ -11,6 +11,7 @@ extends RefCounted
 ##         quick[:periodo] (#539: o botão de início rápido do título: retoma o mundo salvo do período, ou cria; segue com passos do jogo) · continue (Continuar) · resume (#246: Continuar o mundo atual, sem recriar, e segue com passos do jogo; a API fica ligada entre rodadas) · savenow (no jogo: abre a pausa e aperta Salvar agora).
 
 const DevSteps := preload("res://Scenes/dev_steps.gd")
+const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: rec, cut, snap e createplay da gravação de gameplay
 
 
 ## #536: a medida começada no menu vai para o app (o passo `meter:rótulo` do jogo procura nele).
@@ -128,3 +129,8 @@ static func run(boot: Node, steps: Array) -> void:
 				print("save: ", boot.app.pause_menu.save_button.text, " ", boot.app.pause_menu.save_line.text.replace("\n", " | "))
 			"quit":
 				boot.quit_gracefully() # #542: o botão Sair do menu (desliga a API só se este cliente a ligou)
+			_: # #591: os passos da gravação; `createplay` abre o jogo e o resto do roteiro segue nele
+				if await ReelSteps.run_menu_step(boot, name, arg):
+					_hand_meter(boot)
+					await DevSteps.run(boot.app, steps.slice(i + 1))
+					return

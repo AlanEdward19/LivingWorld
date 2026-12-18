@@ -3,6 +3,8 @@ extends RefCounted
 ## ovo com pescoço, tronco com cintura e ombros, cabelos por estilo e barba. Cada forma é gerada uma vez e compartilhada entre todos os NPCs
 ## (cache por chave): o custo por NPC é só o nó, nunca a malha. Longe usa as mesmas malhas (poucas dezenas de vértices por peça).
 
+const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
+
 static var _cache: Dictionary = {}
 const SEGMENTS := 10
 
@@ -44,9 +46,7 @@ static func lathe(profile: Array, segments: int = SEGMENTS, ellipse: Vector2 = V
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return MeshArrays.mesh_from(arrays) # #561: as listas ficam na malha (juntar e mesclar sem ler da placa)
 
 
 static func _cached(key: String, factory: Callable) -> Mesh:
@@ -55,13 +55,9 @@ static func _cached(key: String, factory: Callable) -> Mesh:
 	return _cache[key]
 
 
-## Junta várias peças (mesma cor) numa malha só: [[malha, Transform3D], ...].
+## Junta várias peças (mesma cor) numa malha só: [[malha, Transform3D], ...]. #561: pelas listas guardadas (o `append_from` lia da placa).
 static func merged(parts: Array) -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for entry in parts:
-		tool.append_from(entry[0], 0, entry[1])
-	return tool.commit()
+	return MeshArrays.merge(parts)
 
 
 static func _ellipsoid(rx: float, ry: float, rz: float, segments: int = 8) -> ArrayMesh:
@@ -106,8 +102,8 @@ static func torso(kind: String) -> Mesh:
 ## #454: empurra para a frente (+z) a faixa em torno de `center_y` (meia altura `half`), mais no meio da frente e nada dos lados para trás;
 ## normais refeitas (sombra lisa). Uma vez por forma (cache de quem chama).
 static func swell_front(mesh: ArrayMesh, center_y: float, half: float, amount: float) -> ArrayMesh:
-	var arrays := mesh.surface_get_arrays(0)
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var arrays := MeshArrays.indexed(mesh) # #561: as listas guardadas, sem ler da placa
+	var verts: PackedVector3Array = (arrays[0] as PackedVector3Array).duplicate()
 	for i in verts.size():
 		var v := verts[i]
 		var across := v.z / maxf(Vector2(v.x, v.z).length(), 0.0001) # 1 no meio da frente, 0 do lado
@@ -117,12 +113,12 @@ static func swell_front(mesh: ArrayMesh, center_y: float, half: float, amount: f
 		verts[i] = v + Vector3(0, 0, amount * band * across * across)
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var indices: PackedInt32Array = arrays[2]
 	for index in indices:
 		tool.add_vertex(verts[index])
 	tool.index()
 	tool.generate_normals()
-	return tool.commit()
+	return MeshArrays.mesh_from(tool.commit_to_arrays())
 
 
 ## #361: o agasalho por cima da camisa: casca do tronco um pouco maior que o maior tronco (cabe em todos os `kind`), aberta na gola e na barra,
@@ -257,9 +253,7 @@ static func curve_tube(points: Array, radius: float, sides: int = 5) -> ArrayMes
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return MeshArrays.mesh_from(arrays)
 
 
 ## Arco de `width` (metade) com `bend` (>0 as pontas sobem: sorriso/sobrancelha caída; <0 desce): a boca e a sobrancelha.

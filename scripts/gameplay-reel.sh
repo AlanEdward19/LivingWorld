@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# #591 (AD-400): grava, do jogo real (janela e GPU, não headless), o vídeo de gameplay e as fotos para avaliação. Sobe a própria API
+# (build Release deste ramo, porta livre, banco e dados num temporário) e roda o Godot por scripts/godot-dev.sh (`user://` isolado,
+# #587) com `--write-movie` (AVI MJPEG nativo, sem dependência nova) em 1600x900 a 30 qps fixos e o roteiro `--steps` de cada rodada.
+# Os passos `rec:`/`cut` (Scenes/dev/reel_steps.gd) marcam no vídeo onde cada cena começa e acaba: menu, criação do mundo e de quem
+# joga, carregamentos e o preparo da câmera ficam fora; scripts/reel_avi.py corta um AVI por cena e junta todas num só.
+# O mundo anda no tempo do vídeo (`pace`): o quadro gravado leva um tempo real fixo e o motor anda o mesmo k do tempo real.
+# Uso: bash scripts/gameplay-reel.sh [--out DIR] [--only cena,cena] [--list]
+#   --out   pasta da saída (padrão artifacts/gameplay-reel): NN-cena.avi, reel.avi (tudo junto), fotos/*.png, index.md (uma linha
+#           por arquivo) e relatorio.md (defeitos que a gravação viu: relógio que pula, gente que teleporta, câmera que salta)
+#   --only  só as cenas pedidas (e as rodadas que as gravam)   --list  as cenas e as rodadas, sem gravar
+# Mesma semente e mesmo roteiro: o mesmo mundo e as mesmas cenas. Saída: 0 ok · 1 cena sem vídeo · 2 sem Godot/uso · 3 API fora.
+set -uo pipefail
+
+# As cenas na ordem do vídeo, "cena:rodada". A rodada é um processo do Godot (um mundo): `vila` cria a Vila pelo menu e joga nela;
+# `cidade` abre a Cidade (400) às 17 h, como a praça do client-stress.sh (#564).
+REEL_SCENES="menu:vila criacao:vila chegada:vila casa:vila conversa:vila andar:vila pular:vila trabalho:vila vila-dia:vila vila-noite:vila paineis:vila praca:cidade"
+REEL_SEED=4242 # a semente da Vila do menu (a Cidade usa a do período)
+
+# O roteiro de cada rodada (`;` separa os passos; `snap:arquivo|descrição` vira uma linha do index.md).
+reel_steps_of() {
+  case "$1" in
+    vila) printf '%s' "menu;rec:menu,1.5;snap:menu-titulo|Tela de título;wait:3;new;wait:2;period:cidade-media;wait:2;snap:menu-periodo|Novo mundo: a escolha do lugar e da época;step:1;worldseed:$REEL_SEED,Vale do Reel;wait:2;snap:menu-semente|Novo mundo: nome e semente;step:2;wait:2;snap:menu-gente|Novo mundo: a gente que vai morar lá;step:3;wait:3;snap:menu-planta|Novo mundo: a planta antes de criar;step:4;wait:2.5;snap:menu-resumo|Novo mundo: o resumo;cut;createplay;wait:2;pace:1;creator;rec:criacao,1.5;creatorset:name=Helena,sex=1,age=27,role=relative,family=0;wait:2;snap:criacao-origem|Criador: de onde você vem (agregada a uma família);creatorstep:2;wait:2.5;snap:criacao-identidade|Criador: identidade;creatorstep:3;creatorlook:$REEL_SEED;wait:3;snap:criacao-aparencia|Criador: aparência com a prévia do motor;creatorstep:4;wait:2;creatorstep:5;wait:2.5;snap:criacao-revisar|Criador: revisar antes de entrar;cut;creatorcreate;rec:chegada,1;snap:chegada-guia|Chegada: o guia dos primeiros passos;wait:3;guide:close;wait:1;orbit:70,5;snap:chegada-rua|Chegada: a rua em volta da casa;cut;use:Entrar;rec:casa,1.5;snap:casa-dentro|Dentro de casa: o telhado some e a família está lá;orbit:90,6;cam:first;wait:1;orbit:-120,5;snap:casa-primeira|Dentro de casa em 1ª pessoa;orbit:30,2;cam:third;wait:1;cut;pace:off;talkhome;rec:conversa,1;snap:conversa-abre|Conversa com quem mora junto;wait:2;pick:1;wait:4;snap:conversa-fala|Conversa: a resposta;wait:2;cut;key:Escape;wait:1;pace:1;use:Sair;wait:3;rec:andar,1;gobuilding:0,6;snap:andar-terceira|Clique num prédio: o corpo segue a rota pela rua (3ª pessoa);orbit:60,3;cam:first;wait:4;snap:andar-primeira|A mesma caminhada em 1ª pessoa;cam:third;orbit:-60,3;snap:andar-volta|A rua de outro ângulo;cut;pace:off;rec:pular,0.5;key:6;wait:3;snap:pular|Pular: o tempo corre com o corpo parado;wait:2;key:1;wait:1.5;snap:pular-volta|De volta ao 1×;cut;unplayer;wait:2;pace:1;workfollow;cam:third;rec:trabalho,1.5;snap:trabalho|Um morador trabalhando agora (quem o motor diz);orbit:90,8;snap:trabalho-orbita|O trabalho de outro ângulo;cut;closeall;cam:iso;pace:60;tohour:3;rec:vila-dia,0.5;dolly:0.8,4;snap:vila-dia|A Vila de dia a 60×, vista de cima: a virada da hora põe a gente a andar;orbit:120,12;snap:vila-dia-orbita|A Vila de dia a 60×, de outro ângulo;cut;pace:60;tohour:20h3;rec:vila-noite,1;snap:vila-noite|A Vila às 20 h a 60×: lampiões e janelas;orbit:120,10;snap:vila-noite-orbita|A Vila à noite de outro ângulo;cut;economy;rec:paineis,1;wait:3;snap:paineis-tesouro|Observador: o Tesouro da cidade;closeall;audit;wait:3;snap:paineis-auditoria|Observador: a auditoria do admin;closeall;wait:1;cut;quit" ;;
+    cidade) printf '%s' "wait:3;city;wait:3;praca:20,30;pace:60;tohour:18h3;rec:praca,1;snap:praca|Praça da Cidade perto das 18 h a 60×, câmera de gente;orbit:120,10;snap:praca-orbita|Praça da Cidade: a multidão de outro ângulo;cut;quit" ;;
+  esac
+}
+
+reel_runs() { local e r out=""; for e in $REEL_SCENES; do r="${e#*:}"; case " $out " in *" $r "*) ;; *) out="$out $r" ;; esac; done; echo $out; }
+reel_scenes_of() { local e out=""; for e in $REEL_SCENES; do [ "${e#*:}" = "$1" ] && out="$out ${e%%:*}"; done; echo $out; }
+
+# As marcas do log de uma rodada -> "rodada cena início fim" (quadros do vídeo, fim exclusivo), com 1 quadro de folga em cada ponta.
+reel_marks() { awk -v run="$1" '/^reel-mark: start /{s[$3]=$4} /^reel-mark: end /{if ($3 in s) print run, $3, s[$3] + 1, $4 - 1}' "$2"; }
+
+[ "${BASH_SOURCE[0]}" != "$0" ] && return 0 # `source` só carrega o roteiro (test-gameplay-reel.sh)
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+. scripts/find-godot.sh
+OUT="artifacts/gameplay-reel"; ONLY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --out) OUT="${2:?--out exige a pasta}"; shift ;;
+    --only) ONLY="${2:?--only exige cenas}"; shift ;;
+    --list) for r in $(reel_runs); do echo "$r: $(reel_scenes_of "$r")"; done; exit 0 ;;
+    -h | --help) sed -n 2,12p "$0"; exit 0 ;;
+    *) echo "argumento desconhecido: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+wanted() { [ -z "$ONLY" ] || case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+for s in ${ONLY//,/ }; do case " $REEL_SCENES " in *" $s:"*) ;; *) echo "cena desconhecida: $s (bash scripts/gameplay-reel.sh --list)" >&2; exit 2 ;; esac; done
+GODOT="$(find_godot)" || { echo "$(lw_godot_missing_message)" >&2; exit 2; }
+PY="$(command -v python3 || command -v python)" || { echo "falta python3" >&2; exit 2; }
+native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
+mkdir -p "$OUT/fotos"
+OUT="$(cd "$OUT" && pwd)"
+rm -f "$OUT"/*.avi "$OUT"/fotos/*.png "$OUT/index.md" "$OUT/relatorio.md"
+WORK="$(mktemp -d)"; API_PID=""
+stop_api() {
+  [ -n "$API_PID" ] || return 0
+  kill "$API_PID" >/dev/null 2>&1
+  for _ in $(seq 1 20); do kill -0 "$API_PID" >/dev/null 2>&1 || break; sleep 0.5; done
+  API_PID=""
+}
+cleanup() { stop_api; rm -rf "$WORK"; }
+trap cleanup EXIT
+
+# API própria: porta livre, banco e dados (mundos, api.state) no temporário; a do jogador nunca é tocada.
+PORT="${LW_REEL_PORT:-5390}"
+while curl -fs "http://localhost:$PORT/simulation/status" >/dev/null 2>&1; do PORT=$((PORT + 1)); done
+API="http://localhost:$PORT"
+API_DIR="${LW_REEL_API_DIR:-}"
+if [ -z "$API_DIR" ]; then
+  API_DIR="$WORK/api"
+  echo "compilando a API (Release)…"
+  dotnet build src/LivingWorld.Api -c Release -o "$API_DIR" -v q -nologo >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "build da API falhou" >&2; exit 3; }
+fi
+ADMIN="reel-$$-$RANDOM"
+# Cada rodada tem a sua API zerada (banco e dados novos): um mundo não herda o relógio nem o estado do outro.
+start_api() {
+  local d="$WORK/data-$1"
+  mkdir -p "$d"
+  ADMIN_TOKEN="$ADMIN" LW_DATA_DIR="$(native "$d")" ConnectionStrings__World="Data Source=$(native "$d/reel.db")" TICK_LOOP_ENABLED=true     dotnet "$API_DIR/LivingWorld.Api.dll" --urls "$API" >"$WORK/api-$1.log" 2>&1 &
+  API_PID=$!
+  for _ in $(seq 1 90); do curl -fs "$API/simulation/status" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fs "$API/simulation/status" >/dev/null 2>&1 || { tail -n 20 "$WORK/api-$1.log" >&2; echo "API própria fora do ar em $API" >&2; exit 3; }
+}
+admin_post() { curl -fs -X POST -H "X-Admin-Token: $ADMIN" -H "X-Admin-Actor: gameplay-reel" -H 'Content-Type: application/json' ${2:+--data "$2"} "$API/$1" >/dev/null; }
+
+# A Cidade (400) do menu às 17 h: o mundo do período nasce pausado às 9 h e o admin anda 8 horas inteiras (passo determinístico).
+open_city() {
+  curl -fs "$API/periods/grande-metropole" | "$PY" -c '
+import json, sys
+body = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+scenario = body["periodDefinition"]
+if isinstance(scenario, str): scenario = json.loads(scenario)
+print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "Cidade do reel", "periodId": "grande-metropole"}))' |
+    curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$API/worlds/create" >/dev/null || return 1
+  admin_post simulation/pause
+  for _ in $(seq 1 8); do admin_post simulation/step || return 1; done
+}
+
+LIMIT="${LW_REEL_LIMIT_S:-2400}"
+limited() { if command -v timeout >/dev/null 2>&1; then timeout "$LIMIT" "$@"; else perl -e 'alarm shift; exec @ARGV' "$LIMIT" "$@"; fi; }
+export LW_API_URL="$API" LW_ADMIN_TOKEN="$ADMIN" LW_REEL_DIR="$(native "$OUT/fotos")" LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT"
+bash scripts/godot-dev.sh --headless --path client/godot --editor --import --quit >/dev/null 2>&1 || true
+: >"$WORK/marks.txt"; : >"$WORK/snaps.txt"; : >"$WORK/checks.txt"
+for run in $(reel_runs); do
+  need=0; for s in $(reel_scenes_of "$run"); do wanted "$s" && need=1; done
+  [ "$need" = 1 ] || continue
+  stop_api; start_api "$run"
+  if [ "$run" = cidade ]; then open_city || { echo "não consegui abrir a Cidade na API própria" >&2; exit 3; }; fi
+  echo "rodada $run: $(reel_scenes_of "$run")"
+  t=$SECONDS
+  limited bash scripts/godot-dev.sh --path client/godot --resolution 1600x900 --fixed-fps 30 --write-movie "$(native "$WORK/$run.avi")" \
+    -- --steps "$(reel_steps_of "$run")" >"$WORK/$run.log" 2>&1
+  echo "  código $? em $((SECONDS - t)) s; $(grep -c '^reel-mark: start' "$WORK/$run.log") cenas marcadas"
+  grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
+  reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
+  grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
+  grep -E '^reel-(check|ritmo|motor): ' "$WORK/$run.log" >>"$WORK/checks.txt"
+  cp "$WORK/$run.log" "$OUT/$run.log"
+done
+
+# Um AVI por cena (na ordem do vídeo) e o arquivo único com todas.
+n=0; status=0; made=()
+for e in $REEL_SCENES; do
+  s="${e%%:*}"; run="${e#*:}"
+  wanted "$s" || continue
+  n=$((n + 1)); file="$(printf '%02d-%s.avi' "$n" "$s")"
+  line="$(awk -v r="$run" -v s="$s" '$1 == r && $2 == s' "$WORK/marks.txt" | tail -n 1)"
+  if [ -z "$line" ] || [ ! -f "$WORK/$run.avi" ]; then echo "cena $s: sem marca no vídeo da rodada $run" >&2; status=1; continue; fi
+  echo "$file $(echo "$line" | cut -d' ' -f3,4)" >"$WORK/one.txt"
+  "$PY" scripts/reel_avi.py split "$(native "$WORK/$run.avi")" "$(native "$WORK/one.txt")" "$(native "$OUT")" && [ -f "$OUT/$file" ] && made+=("$file") || status=1
+done
+[ "${#made[@]}" -gt 1 ] && (cd "$OUT" && "$PY" "$ROOT/scripts/reel_avi.py" join reel.avi "${made[@]}") || true
+
+# index.md: uma linha por arquivo; relatorio.md: o que a gravação viu de defeito, por cena, sem filtro.
+{
+  echo "# Gameplay reel ($(date +%F), semente $REEL_SEED, $(git rev-parse --short HEAD))"
+  echo
+  [ -f "$OUT/reel.avi" ] && echo "- \`reel.avi\` — todas as cenas juntas, na ordem abaixo ($("$PY" scripts/reel_avi.py info "$(native "$OUT/reel.avi")" | cut -d' ' -f3) s)"
+  for f in "${made[@]}"; do
+    s="${f#*-}"; s="${s%.avi}"
+    echo "- \`$f\` — cena $s ($("$PY" scripts/reel_avi.py info "$(native "$OUT/$f")" | cut -d' ' -f3) s)"
+    awk -F' [|] ' -v s="$s" '$1 == s { print "  - `fotos/" $2 "` — " $3 }' "$WORK/snaps.txt"
+  done
+  echo "- \`relatorio.md\` — defeitos medidos em cada cena (relógio, teleporte, câmera) e o ritmo da gravação"
+  for r in $(reel_runs); do [ -f "$OUT/$r.log" ] && echo "- \`$r.log\` — o log do jogo na rodada $r (passos, marcas, erros)"; done
+} >"$OUT/index.md"
+{
+  echo "# Relatório da gravação"
+  echo
+  echo "Por cena: \`saltos_relogio\` (o relógio do mundo pulou mais de 0,5 s num quadro), \`teleportes\` (alguém andou mais de 1 m num"
+  echo "quadro), \`saltos_camera\` (> 3 m num quadro) e o ritmo (\`k\`: tempo de vídeo por tempo real; o motor andou o mesmo k)."
+  echo "Em \`pular\` o motor corre minutos de mundo por tick (é o pulo do tempo): ali o salto de quem anda é o que o jogo mostra ao pular."
+  echo
+  sed 's/^/- /' "$WORK/checks.txt"
+} >"$OUT/relatorio.md"
+echo "saída em $OUT ($(ls "$OUT"/fotos/*.png 2>/dev/null | wc -l | tr -d ' ') fotos, ${#made[@]} cenas)"
+exit "$status"

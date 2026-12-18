@@ -6,6 +6,7 @@ extends Node
 
 const Synth := preload("res://Scenes/feedback_synth.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const VOICES := 6
 const PUFFS := 4 ## partículas de poeira/impacto: o pool nunca cresce
@@ -48,6 +49,8 @@ var _dmg_ages: Array[float] = []
 var _dmg_base: Array[float] = []
 var _dmg_next := 0
 var _streams: Dictionary = {}
+static var _synth_frame := -1
+static var _synthesized: Dictionary = {} ## tipo -> AudioStreamWAV, da sessão (os sons são sempre os mesmos)
 var _voices: Array[AudioStreamPlayer] = []
 var _next_voice := 0
 var _puffs: Array[CPUParticles3D] = []
@@ -73,8 +76,10 @@ func _ready() -> void:
 		AudioServer.set_bus_send(index, "Master")
 	if settings != null:
 		settings.apply_sfx()
-	for kind in Synth.KINDS:
-		_streams[kind] = Synth.stream(kind)
+	_streams = _synthesized # #561: um som por quadro (os 15 juntos eram ~70 ms num quadro só da tela de entrada); guardados na sessão
+	if FrameCost.unbounded_slices:
+		for kind in Synth.KINDS:
+			_synthesize_next()
 	for i in VOICES:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = "SFX"
@@ -134,7 +139,18 @@ func _ready() -> void:
 		_lanes.append(0)
 
 
+## #561: gera o próximo som que falta (cada um ~5 ms de amostras calculadas): um por quadro, os que faltam ainda não tocam.
+static func _synthesize_next() -> void:
+	for kind in Synth.KINDS:
+		if not _synthesized.has(kind):
+			_synthesized[kind] = Synth.stream(kind)
+			return
+
+
 func _process(delta: float) -> void:
+	if _synthesized.size() < Synth.KINDS.size() and _synth_frame != Engine.get_process_frames(): # um por quadro, mesmo com dois retornos vivos
+		_synth_frame = Engine.get_process_frames()
+		_synthesize_next()
 	_armed = maxf(_armed - delta, 0.0)
 	var body = body_node.call()
 	if body != null and is_instance_valid(body) and body.has_method("step_state"):
