@@ -205,7 +205,7 @@ func test_season_recolors_ground_snow_falls_and_hud_shows_temperature() -> void:
 		"regionId": 0, "cropYearFactorMilli": 1000, "drought": false, "weather": WEATHER_SNOW}}))
 	eq(app.world_view.snow.emitting, true, "o clima diz neve")
 	app._update_time_label({"atMs": 5 * 3600000, "year": 1, "isPaused": false})
-	check("-4 °C" in app.time_label.text, app.time_label.text)
+	check("-4 °C" in app.weather_label.text, app.weather_label.text) # #533: a temperatura mora no clima da barra
 	app.queue_free()
 
 
