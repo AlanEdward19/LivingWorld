@@ -13,6 +13,7 @@ const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const CityBatches := preload("res://tests/test_city_batches.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
+const CityRenderer := preload("res://Scenes/render/city_renderer.gd")
 
 
 ## O retrato lido fora do quadro (o download em thread é da #548: test_snapshot_download.gd).
@@ -130,6 +131,28 @@ func test_the_buy_catalog_thumbnails_enter_a_few_per_frame() -> void:
 	eq(FurnitureThumb.pending(), 0, "nada fica na fila")
 	FrameCost.unbounded_slices = true
 	panel.queue_free()
+
+
+## As regiões das cidades do mapa-múndi ficam guardadas na vista da cidade (escondidas e sem clique) e voltam sem ser refeitas.
+func test_the_world_city_regions_are_kept_while_inside_a_city_and_come_back_unchanged() -> void:
+	var cities := CityRenderer.new()
+	tree.root.add_child(cities)
+	var store := Store.new()
+	store.kind = "World"
+	store.cities = {"city-a": {"id": "city-a", "name": "Acácias", "population": 2, "bounds": Rect2i(10, 14, 3, 3), "location": Vector2i(11, 15),
+		"density": {"inside": 1, "outdoors": 0, "pooled": 0, "temperature": 12, "actions": [{"action": -1, "count": 1}]}}}
+	cities.rebuild(store)
+	var region: Node3D = cities.nodes["city-a"]
+	store.kind = "City"
+	cities.rebuild(store)
+	eq([cities.visible, cities.process_mode], [false, Node.PROCESS_MODE_DISABLED], "na cidade: escondidas e fora da física (sem clique)")
+	store.kind = "World"
+	cities.rebuild(store)
+	check(is_same(cities.nodes["city-a"], region) and cities.visible, "de volta ao mundo: as mesmas, sem refazer")
+	store.cities["city-a"].population = 3
+	cities.rebuild(store)
+	check(not is_same(cities.nodes["city-a"], region), "a cidade mudou: redesenhada")
+	cities.queue_free()
 
 
 ## O lote de prédios de um quadrado (juntar vértices e empacotar a malha: 20–40 ms num quadro ao entrar na cidade) é montado numa
