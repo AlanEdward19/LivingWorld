@@ -114,7 +114,7 @@ var will_label: Label ## #268: "U · Livre-arbítrio: ligado" (some sem necessid
 func set_free_will(on: Variant) -> void:
 	will_label.visible = on is bool
 	if on is bool:
-		will_label.text = "U · Livre-arbítrio: %s" % ("ligado (se cuida sozinho sem ordem)" if on else "desligado (só o que você manda)")
+		will_label.text = "U · Livre-arbítrio: %s" % ("ligado (cuida de si sem precisar de ordem)" if on else "desligado (só o que você manda)")
 
 
 ## #268: a faixa de pausa: "⏸ Tempo pausado (menu aberto)" com a roda do E; "(janela aberta)" com qualquer outro popup.

@@ -261,7 +261,7 @@ public class HomeFreightTests
         Assert.True(drive < cells * world.Players.CellM / world.Players.WalkMps * 1000, $"{drive} ms: o carro é mais rápido que andar");
         Assert.Equal(wallet, body.Wallet.Amount);
 
-        Assert.Contains("sozinho", Check(world, body, house, $"load:{sofa}").Error); // #503: 45 kg não se ergue sozinho (liftKg 25)
+        Assert.Contains("sem ajuda", Check(world, body, house, $"load:{sofa}").Error); // #503: 45 kg não se ergue sozinho (liftKg 25)
         Stand(world, partner, park); // quem da casa veio junto ajuda a pôr no porta-malas
         Assert.True(Do(service, world, house, $"loadhelp:{sofa}").IsSuccess);
         Assert.Equal("car", HomeFreight.Find(house, sofa)!.Where);
@@ -518,7 +518,7 @@ public class HomeFreightTests
 
         var alone = Check(world, body, house, $"load:{sofa}");
         Assert.False(alone.IsSuccess);
-        Assert.Contains("sozinho", alone.Error);
+        Assert.Contains("sem ajuda", alone.Error);
         Assert.Contains("entrega", alone.Error);
         Assert.Contains("ninguém", Check(world, body, house, $"loadhelp:{sofa}").Error);
         Assert.True(Check(world, body, house, $"load:{rug}").IsSuccess); // 6 kg: a peça leve vai sozinha
@@ -535,7 +535,7 @@ public class HomeFreightTests
         for (int i = 0; i < 4000 && body.BodyTask is not null; i++) clock.Tick(world, Fine);
         Stand(world, partner, ShopFront(world)); // quem da casa está fora
         Stand(world, tomas, HomeFront(world, house)); // o vendedor na porta não conta
-        Assert.Contains("sozinho", Check(world, body, house, $"unload:{sofa}").Error);
+        Assert.Contains("sem ajuda", Check(world, body, house, $"unload:{sofa}").Error);
         Assert.Contains("ninguém da casa", Check(world, body, house, $"unloadhelp:{sofa}").Error);
         var view = HomeFreightViews.Of(world, body, house, world.ObjectCatalog!, world.ObjectCatalog!.Home!)!;
         Assert.Contains(view.Parcels.Single(p => p.Seq == sofa).Actions, a => a.Verb == $"unloadhelp:{sofa}" && !a.Ok && a.Reason.Contains("ninguém da casa")); // o cliente mostra o motivo

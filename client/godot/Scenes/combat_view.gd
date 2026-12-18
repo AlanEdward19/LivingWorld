@@ -91,6 +91,4 @@ static func refusal_text(status: int, body: Variant, fallback: String) -> String
 	var error := String(body.get("error", "")) if body is Dictionary else ""
 	if error == "":
 		return "%s (erro %d)." % [fallback, status] if status > 0 else fallback
-	for prefix in ["conflict: recusa: ", "conflict: ", "bad request: ", "strike: ", "dodge: ", "block: "]:
-		error = error.trim_prefix(prefix)
-	return error
+	return preload("res://Scenes/body_busy.gd").strip_command(error) # #599: todo prefixo de comando, não só os de uma lista

@@ -346,7 +346,7 @@ public static partial class SocialInteractions
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, target);
         if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id || !InSight(world, catalog, actor, target)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "far", actor, target, "longe demais")}");
-        if (Occupied(world, actor, now)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "actorBusy", actor, target, "você está ocupado")}");
+        if (Occupied(world, actor, now)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa")}"); // #593: sem gênero, como o texto do catálogo
         if (!Sitting(world, target, now)) return Result<SocialStart>.Fail($"{PlayerCommands.Conflict} social: {target.Name} não está num móvel agora");
         var (chance, reason) = Evaluate(world, catalog, call, null, actor, target, now);
         bool accepted = target.ControllerId is not null || chance >= 100 || (chance > 0 && ctx.OneShot($"call-{actor.Id.Value}-{target.Id.Value}-{now}").NextDouble() * 100.0 < chance);

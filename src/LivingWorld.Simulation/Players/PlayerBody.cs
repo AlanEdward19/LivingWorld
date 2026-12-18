@@ -26,12 +26,12 @@ public static class PlayerBody
     {
         var rules = world.OntogenyRules;
         if (!rules.Enabled || rules.IsEligible(OntogenyMechanic.StateFor(world, npc), action)) return null;
-        return $"{PlayerCommands.Conflict} {npc.Name} ainda {Missing(action)}";
+        return $"{PlayerCommands.Conflict} {npc.Name} ainda {Missing(action, npc.Sex)}";
     }
 
-    private static string Missing(ActionType action) => action switch
+    private static string Missing(ActionType action, Sex sex) => action switch
     {
-        ActionType.Travel => "não anda sozinho: vai no colo de quem cuida",
+        ActionType.Travel => LivingWorld.Domain.Objects.Gendered.Pick("não anda sozinho: vai no colo de quem cuida", "não anda sozinha: vai no colo de quem cuida", sex), // #593
         ActionType.Socialize => "não conversa: chama chorando",
         ActionType.Work => "não usa ferramentas para trabalhar",
         ActionType.Buy => "não entende de compra e troca",

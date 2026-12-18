@@ -225,7 +225,7 @@ public class SocialTogetherTests
         var refused = service.Interact(world, "alan", "person", other.Id.Value, "call");
         Assert.True(refused.IsSuccess, refused.Error);
         Assert.Equal("refused", refused.Value!.Outcome);
-        Assert.Contains("magoado", refused.Value.Note);
+        Assert.Contains("mágoa", refused.Value.Note);
         Assert.True(other.BodyTask is { Action: ObjectUsage.Action }, "segue no móvel");
 
         other.SetMoods(null);

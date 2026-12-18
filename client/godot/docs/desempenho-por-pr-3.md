@@ -51,3 +51,8 @@ agentes, 13 FPS na main também: exit 1 só pelo piso). No jogo a mudança é um
 **#561 (AD-399, quadros residuais):** `client-stress.sh --compare` (5 pares) contra `70f04918`: Vila (150) 213,8 → 218,1; Cidade (400)
 214,0 → 216,0; praça 158,5 → 154,3 (−2,6%, dentro dos 3%); stress:500 13,3 → 13,1 e casa 12,8 → 13,1 (os dois lados presos a ~13 FPS
 com vsync na máquina dividida: piso abaixo igual na base). Sem regressão; motor intocado (custo por NPC-tick igual).
+
+**#593/#599/#602 (AD-402, textos ao jogador):** `client-stress.sh --compare --only village,praca --rounds 3` contra `99a1d605` (máquina dividida, pares
+alternados): Vila (150) 229,1 → 224,7 (−1,9%; p1 180,0 → 180,0); praça 157,4 → 150,5 (−4,4%, 1 de 3 pares abaixo; p1 108,0 → 110,0; pior quadro
+18,1 → 13,3 ms); draws 1513 → 1515 e 597 → 597; pisos ok. Sem regressão. Por quadro nada mudou: o aviso de ocupado sai no máximo a cada 2,5 s;
+o motor só muda no comando `go` do jogador, fora do caminho por NPC-tick.

@@ -301,7 +301,7 @@ public class Visits272Tests
         var sent = service.Interact(world, "alan", "visit", lucia.Id.Value, "dismiss");
         Assert.True(sent.IsSuccess, sent.Error);
         Assert.Equal("refused", sent.Value!.Outcome);
-        Assert.Contains("mandado embora", sent.Value.Note);
+        Assert.Contains("fosse embora", sent.Value.Note);
         Assert.Equal("leave", Visit(world, lucia)!.Stage);
         Assert.Null(lucia.Interior);
         Assert.False(SocialInteractions.Active(lucia));

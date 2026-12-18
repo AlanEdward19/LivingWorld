@@ -84,12 +84,12 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
             (true, Part.Morning) => Pick(v, ["Bom dia, meu bem. Dormiu bem?", "Bom dia! Que bom começar o dia com você."]),
             (true, Part.Afternoon) => Pick(v, ["Oi, meu bem. A tarde passa rápido, não é?", "Oi! Que bom que você apareceu."]),
             (true, Part.Evening) => Pick(v, ["Oi, meu bem. Já está anoitecendo.", "Oi! Vamos aproveitar a noite juntos?"]),
-            (true, Part.Night) => Pick(v, ["Já é tarde, meu bem. Vamos descansar?", "Oi, meu bem. Ainda acordado a essa hora?"]),
+            (true, Part.Night) => Pick(v, ["Já é tarde, meu bem. Vamos descansar?", "Oi, meu bem. Ainda de pé a essa hora?"]),
             (true, null) => Pick(v, ["Oi, meu bem.", "Oi! Que bom estar com você."]),
             (false, Part.Morning) => Pick(v, warm ? ["Bom dia! Que bom te ver por aqui.", "Bom dia! Fico contente em te encontrar."] : ["Bom dia.", "Bom dia. Em que posso ajudar?"]),
             (false, Part.Afternoon) => Pick(v, warm ? ["Boa tarde! Que bom te ver por aqui.", "Boa tarde! Fico contente em te encontrar."] : ["Boa tarde.", "Boa tarde. Em que posso ajudar?"]),
             (false, Part.Evening) => Pick(v, warm ? ["Boa noite! Que bom te ver por aqui.", "Boa noite! Fico contente em te encontrar."] : ["Boa noite.", "Boa noite. Em que posso ajudar?"]),
-            (false, Part.Night) => Pick(v, warm ? ["Boa noite! Já é tarde, mas que bom te ver.", "Olá! Tão tarde e ainda de pé?"] : ["Boa noite. Já é tarde.", "Boa noite. Estranho ver alguém acordado a esta hora."]),
+            (false, Part.Night) => Pick(v, warm ? ["Boa noite! Já é tarde, mas que bom te ver.", "Olá! Tão tarde e ainda de pé?"] : ["Boa noite. Já é tarde.", "Boa noite. Estranho ver alguém de pé a esta hora."]),
             _ => Pick(v, warm
                 ? ["Olá! Fico contente em te encontrar.", "Olá! Que bom te ver por aqui."]
                 : ["Olá.", "Olá. Em que posso ajudar?"]),
@@ -98,7 +98,7 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
         return hello + " " + (NeedLine(need) ?? (unwell ? "Não ando me sentindo bem, mas vou levando." : Pick(v >> 7, spouse
             ? ["Aqui em casa está tudo em ordem.", "Estou bem, e você?"]
             : warm
-                ? ["Por aqui está tudo em ordem.", "Vou bem, obrigado por perguntar."]
+                ? ["Por aqui está tudo em ordem.", "Vou bem, agradeço por perguntar."]
                 : ["Vou levando.", "Tudo em ordem."])));
     }
 
@@ -142,7 +142,7 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
     private static string HelpReply(ulong v, string? need, bool unwell, bool warm, int altruism)
     {
         if (need is not null || unwell)
-            return (unwell ? "Eu mesmo não ando bem" : "Eu mesmo ando apertado") + ", mas conte o que houve."
+            return (unwell ? "Eu também não ando bem" : "Eu também ando em aperto") + ", mas conte o que houve."
                 + (NeedLine(need) is { } line ? " " + line : "");
         return warm || altruism >= 60
             ? Pick(v, ["Claro, conte comigo. O que você precisa?", "Pode falar, vou ver o que posso fazer."])
@@ -157,8 +157,8 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
         "social" => "Agradeço! Na verdade, só a companhia já ajuda.",
         _ when unwell => "Agradeço. Não ando bem, qualquer ajuda vale.",
         _ => warm
-            ? Pick(v, ["Que gentileza! Por ora estou bem, mas lembro de você.", "Obrigado por perguntar. Por enquanto dou conta."])
-            : Pick(v, ["Obrigado, mas por ora dou conta.", "Agradeço. Se precisar, eu aviso."]),
+            ? Pick(v, ["Que gentileza! Por ora estou bem, mas lembro de você.", "Agradeço a pergunta. Por enquanto dou conta."])
+            : Pick(v, ["Agradeço, mas por ora dou conta.", "Agradeço. Se precisar, eu aviso."]),
     };
 
     /// <summary>A fala da necessidade que aperta, ou null se nenhuma.</summary>

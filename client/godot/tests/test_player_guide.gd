@@ -17,7 +17,7 @@ const FORWARD := Vector2(0, -1) ## a câmera olha para -z: a frente é "para cim
 
 const FAMILY := {"child": false, "homeless": false, "pressing": "hunger", "money": 12,
 	"home": {"x": 10, "y": 0, "distance": 10, "alone": false,
-		"members": [{"id": 8, "name": "Ana", "relation": "spouse"}, {"id": 9, "name": "Caio", "relation": "child"}],
+		"members": [{"id": 8, "name": "Ana", "relation": "spouse", "sex": 0}, {"id": 9, "name": "Caio", "relation": "child", "sex": 1}],
 		"pantry": [{"resourceId": 1, "quantity": 4, "price": 0}]},
 	"job": {"x": 0, "y": -20, "distance": 20, "locationType": 2}, "vacancy": null, "wild": {"x": -30, "y": 0, "distance": 30}}
 const ALONE := {"child": false, "homeless": false, "pressing": "none", "money": 0,

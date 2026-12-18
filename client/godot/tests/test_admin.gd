@@ -143,7 +143,7 @@ func test_search_sends_query_kind_and_header_and_lists_hits() -> void:
 	eq(transport.headers_of.get("GET /admin/search?q=Ana%20Maria&kind=city", []), [{"X-Admin-Actor": "alan"}])
 	eq(window.result_list.item_count, 2)
 	check("#4 · Ana · Alfa · ofício 2" in window.result_list.get_item_text(0), window.result_list.get_item_text(0))
-	check("sem cidade" in window.result_list.get_item_text(1) and "morto" in window.result_list.get_item_text(1), window.result_list.get_item_text(1))
+	check("sem cidade" in window.result_list.get_item_text(1) and "já morreu" in window.result_list.get_item_text(1), window.result_list.get_item_text(1))
 	window.free()
 
 

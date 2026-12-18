@@ -38,7 +38,7 @@ func test_an_anonymous_pool_member_offers_to_be_detailed_and_get_never_materiali
 
 	eq(panel.materialize_button.visible, true, "lod 2 oferece 'Ver em detalhe'")
 	eq(panel.pooled_note.visible, true)
-	check("anônimo" in panel.pooled_note.text, panel.pooled_note.text)
+	check("anônima" in panel.pooled_note.text, panel.pooled_note.text) # #593: "Esta pessoa ainda é anônima"
 	eq(transport.calls, ["GET /npcs/9"], "só o GET, que nunca materializa")
 	panel.free()
 
@@ -90,7 +90,7 @@ func test_materialize_errors_warn_and_keep_the_anonymous_sheet() -> void:
 	check("não existe mais" in warnings[0], warnings[0])
 	check("erro 500" in warnings[1], warnings[1])
 	eq(panel.materialize_button.visible, true, "segue podendo tentar de novo")
-	eq(panel._title.text, "Morador anônimo #9")
+	eq(panel._title.text, "Pessoa anônima")
 	panel.free()
 
 
@@ -108,7 +108,7 @@ func test_the_materialize_reply_is_checked_against_the_frozen_npc_shape() -> voi
 	await panel.materialize()
 
 	eq(warnings.size(), 1, "resposta fora do contrato vira aviso")
-	eq(panel._title.text, "Morador anônimo #9", "e não troca a ficha")
+	eq(panel._title.text, "Pessoa anônima", "e não troca a ficha")
 	panel.free()
 
 
@@ -180,7 +180,7 @@ func test_an_anonymous_sheet_hides_the_meaningless_blocks_and_names_it_anonymous
 	var panel := _panel(transport)
 	await panel.show_npc(9)
 
-	eq(panel._title.text, "Morador anônimo #9", "sem nome real: título anônimo")
+	eq(panel._title.text, "Pessoa anônima", "sem nome real: título anônimo")
 	eq(panel._subtitle.text, "faz parte da multidão da cidade")
 	eq(panel._grid.visible, false, "sem barras de necessidades inventadas")
 	eq(panel._details.visible, false)

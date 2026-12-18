@@ -1651,7 +1651,7 @@ static func run(app: Node, steps: Array) -> void:
 					" | relógio=", app.player_frame.clock_label.text)
 			"gobuilding": # playtest 9: `gobuilding:8[,s]` o clique no prédio 8: o motor leva o corpo até a porta (rota do chão) e a roda abre sozinha; espera até s s reais (padrão 120)
 				var gb_limit := float(arg.get_slice(",", 1)) if "," in arg else 120.0
-				await app.player_hud.click_target({"kind": "building", "id": int(arg.get_slice(",", 0))}, "prédio %s" % arg.get_slice(",", 0))
+				await app.player_hud.click_target({"kind": "building", "id": int(arg.get_slice(",", 0))}) # #602: o nome do lugar, como o clique (não "prédio 0")
 				var gb_waited := 0.0
 				while not app.player_hud._go_then.is_empty() and gb_waited < gb_limit:
 					await app.get_tree().create_timer(0.5).timeout
