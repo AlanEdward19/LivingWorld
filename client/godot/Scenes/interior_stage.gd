@@ -12,6 +12,10 @@ var floor_label: Label
 var world: Node3D ## o mundo desenhado (WorldView): segue visível e vivo; só o prédio em foco sai do desenho
 var covered_building := -1 ## #249: prédio do mundo que a casa em foco substitui (some do desenho enquanto ela está)
 
+var slot_sources: Array = [] ## #595: quem empilha a base da tela (o HUD do jogador, o modo comprar): o primeiro visível diz onde o rótulo do andar fica (`floor_slot()`), acima do que ele ocupa
+
+const HELP_BAND := 40.0 ## #595: px da base ocupados pela linha de ajuda do observador (o rótulo do andar fica acima, nunca sobre ela)
+
 var _source: Camera3D
 
 
@@ -22,10 +26,13 @@ func _init() -> void:
 	add_child(interior_view)
 	floor_label = Label.new()
 	floor_label.visible = false
-	floor_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	floor_label.position = Vector2(-120, -70)
+	floor_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	floor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	floor_label.add_theme_font_size_override("font_size", 22)
+	floor_label.add_theme_constant_override("outline_size", 6) # #595: legível sobre o chão claro, como as outras dicas
+	floor_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	add_child(floor_label)
+	dock_floor_label(null)
 
 
 func enter(info: Dictionary, origin: Vector2i, labels, source_camera: Camera3D, building_type: int = -1, lodging_units: int = 0, building_id: int = -1) -> void:
@@ -91,6 +98,38 @@ func set_floor(level: int) -> void:
 	_update_floor_label()
 
 
+## #595: o lugar do rótulo do andar. Sem `slot` (observador): centrado, logo acima da linha de ajuda. Com `slot` (`left`, `right`, `bottom`:
+## offsets do HUD do jogador): na pilha dele, acima da faixa de teclas. A mesma regra para qualquer tamanho de janela: nada de número solto.
+func dock_floor_label(slot) -> void:
+	var left := -140.0
+	var right := 140.0
+	var anchor := 0.5
+	var anchor_right := 0.5
+	var bottom := -HELP_BAND
+	if slot is Dictionary and not slot.is_empty():
+		anchor = 0.0
+		anchor_right = 1.0
+		left = slot.left
+		right = slot.right
+		bottom = slot.bottom
+	floor_label.anchor_left = anchor
+	floor_label.anchor_right = anchor_right
+	floor_label.anchor_top = 1.0
+	floor_label.anchor_bottom = 1.0
+	floor_label.offset_left = left
+	floor_label.offset_right = right
+	floor_label.offset_bottom = bottom
+	floor_label.offset_top = bottom
+	floor_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+func _slot() -> Dictionary:
+	for source in slot_sources:
+		if is_instance_valid(source) and source.visible:
+			return source.floor_slot()
+	return {}
+
+
 func _update_floor_label() -> void:
 	floor_label.visible = active and interior_view.floor_count > 1 # #246: casa de um andar não ganha "Andar 1 de 1" (cobria as dicas de teclas)
 	floor_label.text = "Andar %d de %d  (PgUp/PgDn)" % [interior_view.current_floor + 1, interior_view.floor_count]
@@ -98,6 +137,7 @@ func _update_floor_label() -> void:
 
 func _process(_delta: float) -> void:
 	if active:
+		dock_floor_label(_slot())
 		_cover_building()
 		_sync_camera()
 
