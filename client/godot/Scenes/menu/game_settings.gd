@@ -1,10 +1,12 @@
 extends RefCounted
 ## Preferências locais do jogador (só desta máquina, nada vai ao servidor): tamanho da interface, volume, tela cheia,
-## vsync, idioma, dicas já vistas e se já entrou em algum mundo. Guardadas em `user://settings.cfg`.
+## vsync, idioma, dicas já vistas e se já entrou em algum mundo. Guardadas em `user://settings.cfg` (#587: `--steps` e os
+## scripts de desenvolvimento gravam numa pasta isolada, ver `Contract/user_dir.gd`).
 ## #574 (AD-395): gráficos (resolução da janela, sombras, escala 3D) e controles (sensibilidade e inversão do mouse, teclas,
 ## tamanho das legendas). Tudo vale na hora (`apply`) e volta igual ao reabrir o jogo.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const UserDir := preload("res://Contract/user_dir.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
 ## Janela (fora da tela cheia): só as que cabem no monitor aparecem nas Opções. A do projeto (1600×900) é o padrão.
@@ -51,7 +53,10 @@ var _applied_resolution := Vector2i.ZERO ## a janela só muda de tamanho quando 
 var _applied_shadows := -1 ## idem: as luzes só são revistas quando o nível muda
 
 
-static func load_from(p_path: String = DEFAULT_PATH):
+## Sem caminho: o do jogador (`user://settings.cfg`) ou, em execução de desenvolvimento, o da pasta isolada (#587).
+static func load_from(p_path: String = ""):
+	if p_path == "":
+		p_path = UserDir.file("settings.cfg")
 	var settings = load("res://Scenes/menu/game_settings.gd").new()
 	settings.path = p_path
 	var file := ConfigFile.new()

@@ -2,7 +2,7 @@ extends RefCounted
 ## Roteiro de capturas do MENU (o `--steps` comum pula o menu e vai ao mundo). Começa com `menu`:
 ##   godot --path client/godot -- --steps "menu;wait:2;shot:/tmp/titulo.png;new;wait:2;step:3;wait:2;shot:/tmp/mapa.png;quit"
 ## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) ·
-##         custom (Personalizar) · worlds (Meus mundos) · options[:aba] · offline (tela sem mundo ligado) · loading ·
+##         custom (Personalizar) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
 ##         play (entra no mundo; os passos seguintes são do jogo, ver dev_steps.gd) · quit.
 ## AD-175 (teste de verdade pelo play.sh): create (cria o mundo do assistente sem esperar, para fotografar o carregamento) ·
 ##         rename:Nome (renomeia o mundo aberto em Meus mundos) · title (volta ao título e relê o servidor) ·
@@ -62,6 +62,11 @@ static func run(boot: Node, steps: Array) -> void:
 				menu.show_options()
 				if arg != "":
 					menu.options.show_tab(int(arg))
+			"volume": # #587: `volume:N` move o controle de volume das Opções abertas (grava como o jogador, na pasta isolada)
+				menu.options.volume_slider.value = float(arg)
+			"prefs": # #587: onde as preferências desta execução foram gravadas, e o que ficou
+				var prefs = boot.settings
+				print("prefs: ", prefs.path, " existe=", FileAccess.file_exists(prefs.path), " volume=", prefs.volume, " has_played=", prefs.has_played)
 			"offline":
 				menu.offline.set_can_start(false)
 				menu._switch(menu.offline)
