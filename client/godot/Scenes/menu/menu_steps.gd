@@ -6,9 +6,17 @@ extends RefCounted
 ##         play (entra no mundo; os passos seguintes são do jogo, ver dev_steps.gd) · quit.
 ## AD-175 (teste de verdade pelo play.sh): create (cria o mundo do assistente sem esperar, para fotografar o carregamento) ·
 ##         rename:Nome (renomeia o mundo aberto em Meus mundos) · title (volta ao título e relê o servidor) ·
+##         meter (#536: começa a medida de quadros já no menu, para pegar a entrada no mundo; `meter:rótulo` no jogo imprime) ·
 ##         sandbox[:periodo] (#252: o botão de início rápido do título; segue com passos do jogo) · continue (Continuar) · resume (#246: Continuar o mundo atual, sem recriar, e segue com passos do jogo; a API fica ligada entre rodadas) · savenow (no jogo: abre a pausa e aperta Salvar agora).
 
 const DevSteps := preload("res://Scenes/dev_steps.gd")
+
+
+## #536: a medida começada no menu vai para o app (o passo `meter:rótulo` do jogo procura nele).
+static func _hand_meter(boot: Node) -> void:
+	var meter = boot.get_node_or_null("FrameMeter")
+	if meter != null and boot.app != null:
+		meter.reparent(boot.app)
 
 
 static func is_menu(steps: Array) -> bool:
@@ -24,6 +32,11 @@ static func run(boot: Node, steps: Array) -> void:
 		match name:
 			"wait":
 				await boot.get_tree().create_timer(float(arg)).timeout
+			"meter": # #536: a medida nasce no menu (Continuar → mundo inteiro); passa ao app quando ele existe (o `meter:` do jogo a acha)
+				var meter = preload("res://Scenes/frame_meter.gd").new()
+				meter.name = "FrameMeter"
+				meter.boot = boot
+				boot.add_child(meter)
 			"shot":
 				await RenderingServer.frame_post_draw
 				boot.get_viewport().get_texture().get_image().save_png(arg)
@@ -54,6 +67,7 @@ static func run(boot: Node, steps: Array) -> void:
 			"play":
 				boot._play()
 				await boot.get_tree().create_timer(0.2).timeout
+				_hand_meter(boot)
 				await DevSteps.run(boot.app, steps.slice(i + 1))
 				return
 			"sandbox": # #252: o botão "Sandbox: casal" do título: cria o mundo do período de início rápido e entra nele; o resto são passos do jogo
@@ -63,6 +77,7 @@ static func run(boot: Node, steps: Array) -> void:
 					if boot.app == null or boot.app.quick_entered:
 						break
 					await boot.get_tree().create_timer(0.1).timeout
+				_hand_meter(boot)
 				await DevSteps.run(boot.app, steps.slice(i + 1))
 				return
 			"create":
@@ -95,6 +110,7 @@ static func run(boot: Node, steps: Array) -> void:
 						break
 					await boot.get_tree().create_timer(0.1).timeout
 				await boot.get_tree().create_timer(1.5).timeout
+				_hand_meter(boot)
 				await DevSteps.run(boot.app, steps.slice(i + 1))
 				return
 			"savenow":

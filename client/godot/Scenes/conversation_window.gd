@@ -56,7 +56,8 @@ var game_style := false ## #233: modo jogador: a fala do NPC em destaque, escolh
 var player_id := "" ## #455: quem joga (as falas são do corpo dele); vazio = sem falas prontas, só o texto livre
 var choices: Array = [] ## #455: [{id, text, interaction, available, reason, effect, end}] na ordem do motor
 var choices_row: HFlowContainer
-var spoken: Label ## a última fala do NPC, grande
+var _said: Label ## #543: a última fala do NPC no histórico, em destaque (antes uma segunda cópia dela ficava embaixo: a fala aparecia duas vezes)
+const SAID_SIZE := 17 ## px da fala em destaque
 var _title: Label
 var _history: VBoxContainer
 var _status: Label
@@ -90,11 +91,6 @@ func _init() -> void:
 	_history = VBoxContainer.new()
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_history)
-	spoken = Label.new()
-	spoken.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	spoken.add_theme_font_size_override("font_size", 17)
-	spoken.visible = false
-	box.add_child(spoken)
 	_status = Label.new()
 	_status.modulate = Color(1, 1, 1, 0.7)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -168,8 +164,7 @@ func _open(id: int, name: String, session: int) -> void:
 	choices = []
 	_show_choices()
 	choices_row.visible = game_style
-	spoken.visible = false
-	spoken.text = ""
+	_said = null
 	input.placeholder_text = "Enter para escrever…" if game_style else "diga algo…"
 	if is_inside_tree() and not game_style:
 		input.grab_focus()
@@ -317,10 +312,13 @@ func _close() -> void:
 
 func _add_line(who: String, text: String, emotion: String) -> void:
 	lines.append({"who": who, "text": text, "emotion": emotion})
-	if game_style and who != "Você" and who != "":
-		spoken.text = "%s: %s" % [who, text]
-		spoken.visible = true
-	_history.add_child(_line_node(lines.back()))
+	var node := _line_node(lines.back())
+	if game_style and who != "Você" and who != "": # #543: a fala do NPC em destaque no próprio histórico, uma vez só
+		if _said != null and is_instance_valid(_said):
+			_said.remove_theme_font_size_override("font_size")
+		_said = node
+		_said.add_theme_font_size_override("font_size", SAID_SIZE)
+	_history.add_child(node)
 	_scroll_down.call_deferred()
 
 

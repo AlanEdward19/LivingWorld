@@ -139,6 +139,58 @@ static func run(app: Node, steps: Array) -> void:
 				print("shot ", arg)
 				if app.get_node_or_null("FrameMeter") != null:
 					app.get_node("FrameMeter").ignore(3) # o PNG custa ~130 ms: não é quadro do jogo
+			"hudrects": # #543: `hudrects[:rótulo]` conta, no HUD do jogador de agora, as sobreposições entre os elementos, com os popups e com o miolo (40% x 40%)
+				var frame = app.player_frame
+				var view: Vector2 = app.get_viewport().get_visible_rect().size
+				var rects: Dictionary = {}
+				var named := {"card": frame.card, "busy": frame.busy_panel, "relation": frame.relation, "hints": frame.hints, "prompt": frame.prompt,
+					"guard": frame.guard_label, "cooldown": frame.cooldown, "clock": frame.clock_label, "goal": frame.goal_label, "speed": frame.speed_box}
+				for key in named:
+					if named[key] != null and named[key].is_visible_in_tree() and named[key].size.x > 0.0:
+						rects[key] = named[key].get_global_rect()
+				var toast_i := 0
+				for child in app.toasts.get_children():
+					if child is Control and child.visible and not child.is_queued_for_deletion():
+						rects["toast%d" % toast_i] = child.get_global_rect()
+						toast_i += 1
+				var popups := {}
+				for key in ["guide", "return_panel"]:
+					var node = frame.get(key)
+					if node != null and node.is_visible_in_tree():
+						popups[key] = node.get_global_rect()
+				var middle := Rect2(view * 0.3, view * 0.4)
+				var hits: Array = []
+				var keys := rects.keys()
+				for i in keys.size():
+					if (rects[keys[i]] as Rect2).intersects(middle):
+						hits.append("%s/miolo" % keys[i])
+					for other in popups:
+						if (rects[keys[i]] as Rect2).intersects(popups[other]):
+							hits.append("%s/%s" % [keys[i], other])
+					for j in range(i + 1, keys.size()):
+						if (rects[keys[i]] as Rect2).intersects(rects[keys[j]]):
+							hits.append("%s/%s" % [keys[i], keys[j]])
+				print("hudrects %s: %d sobreposições %s · %s" % [arg, hits.size(), hits, keys])
+			"busybar": # #543: `busybar[:rótulo]` imprime o valor da barra da ação (o teste da pausa: 5 s parado, 0% de variação)
+				print("busybar %s: %.4f %s visível=%s" % [arg, float(app.player_frame.busy_bar.value), app.player_frame.busy_label.text, app.player_frame.busy_panel.is_visible_in_tree()])
+			"talkhome": # #543: só medição: abre a conversa de jogo com a outra pessoa da casa (a do cartão de relação), como o gametalk
+				var mate := int(app.player_hud.next_housemate().get("id", -1))
+				app._on_player_menu(true)
+				app.conversation.game_style = app.player_mode
+				app.conversation.player_id = app.player_hud.player_id
+				await app.conversation.start(mate, app.registry.person_name(mate))
+				print("talkhome: ", mate, " ", app.registry.person_name(mate))
+			"talklines": # #543: as falas da conversa e quantas vezes cada resposta aparece na janela
+				var shown: Array = []
+				for label in app.conversation.find_children("*", "Label", true, false):
+					if (label as Label).is_visible_in_tree() and (label as Label).text != "":
+						shown.append((label as Label).text)
+				var dup := 0
+				for line in app.conversation.lines:
+					if line.who != "Você" and shown.filter(func(t): return String(line.text) in t).size() > 1:
+						dup += 1
+				print("talklines: jogador=%d respostas=%d repetidas=%d %s" % [app.conversation.lines.filter(func(l): return l.who == "Você").size(),
+					app.conversation.lines.filter(func(l): return l.who != "Você").size(), dup, app.conversation.lines.map(func(l): return "%s: %s" % [l.who, l.text])])
 			"city": # `city:<id>` entra nessa cidade (AD-193: a fumaça escolhe a que tem obra); sem id, a primeira
 				var ids: Array = app.store.cities.keys()
 				if arg != "":

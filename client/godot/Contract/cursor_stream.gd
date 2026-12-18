@@ -3,6 +3,7 @@ extends RefCounted
 ## `sequence`, `replay` em lacuna, reconexão com espera crescente. Cenas e UI só falam com esta
 ## classe; nenhum deles interpreta HTTP/WS. O cliente nunca palpita estado: lacuna => replay.
 
+const LateFree := preload("res://Contract/late_free.gd")
 const ShapeValidator := preload("res://Contract/shape_validator.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
 
@@ -33,6 +34,11 @@ var validate_shapes := true
 var delta_check_every := 1
 const DELTA_CHECK_FIRST := 20
 var _deltas_seen := 0
+
+## #536: leitura do retrato fora do quadro, dada pelo dono do estado: `prepare.call(envelope)` (fio principal) devolve um Callable que roda
+## numa tarefa em segundo plano; o resultado vai no envelope em `PREPARED_KEY` (o `WorldStore` o adota em vez de ler na hora).
+var prepare: Callable = Callable()
+const PREPARED_KEY := "_prepared"
 
 var _channel
 var _generation := 0
@@ -99,12 +105,14 @@ func _connect(generation: int) -> void:
 			return
 		if response.status == 200 and response.body is Dictionary:
 			var envelope: Dictionary = response.body
-			var checked := false
-			if validate_shapes and envelope.get("payload") != null and String(response.get("text", "")).length() >= THREAD_SHAPE_CHARS:
-				checked = true # #548: o snapshot grande é conferido fora do quadro
-				if not await _shape_ok_off_frame(envelope) or generation != _generation:
-					return
-			if not _accept_snapshot(envelope, checked):
+			var big := String(response.get("text", "")).length() >= THREAD_SHAPE_CHARS
+			var ready: Array = await _read_off_frame(envelope, big)
+			if not ready[0] or generation != _generation:
+				return
+			var accepted := _accept_snapshot(envelope, ready[2], ready[1])
+			envelope.erase(PREPARED_KEY) # o rascunho (um Object) fica no fio principal
+			LateFree.drop(response) # #536: o JSON do retrato é solto fora do fio principal
+			if not accepted:
 				return
 			_open_channel(generation)
 			_set_state("online")
@@ -128,16 +136,83 @@ func _on_channel_message(data: Variant, generation: int) -> void:
 	_on_message(generation, data)
 
 
-## `checked`: o contrato já foi conferido (fora do quadro, #548).
-func _accept_snapshot(envelope: Dictionary, checked := false) -> bool:
+## `checked`: o contrato já foi conferido (fora do quadro, #548). `prepared`: o que o dono do estado já leu fora do quadro (#536).
+func _accept_snapshot(envelope: Dictionary, checked := false, prepared: Variant = null) -> bool:
 	if envelope.get("payload") == null:
 		return false # #237: sem projeção não há snapshot (nunca vira "fora do contrato"): o canal segue com o que já tem
 	if validate_shapes and not checked and not _shape_ok(envelope):
 		return false
 	_deltas_seen = 0 # snapshot novo: os primeiros deltas voltam a ser todos conferidos
 	cursor = envelope.cursor
+	if prepared != null:
+		envelope[PREPARED_KEY] = prepared # depois da conferência: o contrato não vê a chave do cliente
 	snapshot_received.emit(envelope)
 	return true
+
+
+## #536/#548: o que o retrato pede antes de entrar, feito numa tarefa em segundo plano (o quadro segue): (1) a conferência do retrato
+## grande (`big`) contra o contrato (1,4–1,6 s no mundo da metrópole, 0,7 s na cidade, no fio principal); (2) a leitura do retrato
+## (`prepare`, do dono do estado: no fio principal devolve o trabalho, que roda na tarefa). Só lê o envelope, que ninguém mexe até ele
+## entrar. Devolve [cumpre o contrato, o que `prepare` leu (ou null), já conferido]; fora do contrato o erro já foi emitido.
+func _read_off_frame(envelope: Dictionary, big: bool) -> Array:
+	var has_payload: bool = envelope.get("payload") != null
+	var checked: bool = validate_shapes and has_payload and big
+	var shape = _snapshot_shape() if checked else null
+	var job: Callable = prepare.call(envelope) if prepare.is_valid() and has_payload else Callable()
+	if shape == null and not job.is_valid():
+		return [true, null, checked]
+	var started := Time.get_ticks_usec()
+	var box: Array = [[], null]
+	var work := func() -> void:
+		if shape != null:
+			box[0] = ShapeValidator.validate(envelope, shape)
+		if job.is_valid():
+			box[1] = job.call()
+	if _tree == null or (shape == null and Cost.unbounded_slices):
+		work.call() # nos testes, a leitura do retrato sem conferência grande entra no mesmo quadro (como antes)
+	else:
+		var task := WorkerThreadPool.add_task(work)
+		_track(_tree, task)
+		while _reads.has(task) and not WorkerThreadPool.is_task_completed(task):
+			await _tree.process_frame
+		if _reads.has(task): # senão já foi unida (o recolhedor ou a saída do transporte)
+			_reads.erase(task)
+			WorkerThreadPool.wait_for_task_completion(task)
+		if transport != null and transport.get("closing") == true:
+			return [false, null, checked] # o jogo fechou no meio da leitura: o retrato não entra mais
+	if not _shape_verdict(box[0], "snapshot_off_frame_wait", started): # tempo de parede da tarefa (não é custo do quadro)
+		return [false, null, checked]
+	return [true, box[1], checked]
+
+
+## #536/#542: toda leitura em segundo plano é unida, mesmo se quem a esperava sumiu (o stream de um jogo que fechou no meio da leitura):
+## um recolhedor estático une as que terminaram a cada quadro, e o transporte une as que restam ao sair da árvore. Tarefa nunca unida
+## (com o trabalho preso nela) era solta depois de o Godot desligar a linguagem, e o processo caía ao sair.
+static var _reads: Array[int] = []
+static var _reaping := false
+
+
+static func _track(tree: SceneTree, task: int) -> void:
+	_reads.append(task)
+	if not _reaping:
+		_reaping = true
+		tree.process_frame.connect(_reap)
+
+
+static func _reap() -> void:
+	for task in _reads.duplicate():
+		if WorkerThreadPool.is_task_completed(task):
+			_reads.erase(task)
+			WorkerThreadPool.wait_for_task_completion(task)
+	if _reads.is_empty():
+		_reaping = false
+		(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_reap)
+
+
+static func join_reads() -> void:
+	for task in _reads:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_reads.clear()
 
 
 var _snapshot_checked: Dictionary = {} ## escopo -> já conferido (no jogo, a conferência do snapshot custava 20–60 ms num quadro: só o primeiro de cada escopo)
@@ -160,21 +235,6 @@ func _shape_ok(envelope: Dictionary) -> bool:
 
 
 const THREAD_SHAPE_CHARS := 120000 ## #548: snapshot maior que isto (texto da resposta) é conferido fora do quadro
-
-
-## #548: conferir o snapshot grande contra o contrato custava 1,4 s num quadro (mundo da metrópole, 4 MB; a cidade dela 0,7 s). A
-## conferência só lê o dicionário recém-chegado, que ninguém mais tem ainda: vai para uma tarefa em segundo plano e o quadro segue.
-func _shape_ok_off_frame(envelope: Dictionary) -> bool:
-	var shape = _snapshot_shape()
-	if shape == null:
-		return true
-	var started := Time.get_ticks_usec()
-	var errors: Array = []
-	var task := WorkerThreadPool.add_task(func() -> void: errors.append_array(ShapeValidator.validate(envelope, shape)))
-	while not WorkerThreadPool.is_task_completed(task):
-		await _tree.process_frame
-	WorkerThreadPool.wait_for_task_completion(task)
-	return _shape_verdict(errors, "shape_snapshot_off_frame", started)
 
 
 func _shape_verdict(errors: Array, stage: String, started: int) -> bool:

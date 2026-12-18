@@ -446,10 +446,16 @@ static func hint_line(entry: Dictionary, busy_now: bool) -> String:
 	return "Na fila · " + text if busy_now and String(entry.get("kind", "")) == "object" else text
 
 
+## #543: a dica do E nomeia o que está ao alcance, sob a mira; ir a outro lugar ("Ir à loja de móveis", que o motor oferece de qualquer
+## ponto da cidade) é escolha da roda, nunca a dica de quem não mira nada.
+static func aimed_only(entries: Array) -> Array:
+	return entries.filter(func(e): return not String(e.get("verb", "")).begins_with("goto:"))
+
+
 func set_reach_hint(from: Array) -> void:
 	_hint_from = from
 	_hint_look = aim_look.call()
-	var entries := [] if body_asleep else without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id) # #289: quem dorme não tem o que o E alcance
+	var entries := [] if body_asleep else aimed_only(without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)) # #289: quem dorme não tem o que o E alcance
 	reach_hint.text = hint_line(entries[0], busy.active() or (frame != null and frame.queue_size() > 0)) if not entries.is_empty() else ""
 	_hint_offer = {}
 	if not entries.is_empty():
@@ -827,6 +833,8 @@ func _process(delta: float) -> void:
 	_refresh_goal_where(delta)
 	_hold_guard()
 	_paused_note_clock = maxf(0.0, _paused_note_clock - delta)
+	if frame != null and rpg: # #543: a faixa de teclas diz só o que vale agora: casa (comprar, paredes) e briga (golpe, guarda, esquiva), do motor
+		frame.set_hint_context(building_id >= 0, combat.fighting(Time.get_ticks_msec()))
 
 
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
@@ -1603,8 +1611,21 @@ static func finish_text(label: String, need_id: String, sheet: Dictionary) -> St
 	return text
 
 
+## #543: o mundo está parado para quem joga: pausa do jogador (velocidade 0), do admin, ou um popup (a roda, a conversa, a mochila) que o
+## motor segura (#240: só para quem está sozinho no mundo, o mesmo de quem pode mudar o tempo). A barra da ação não anda com o tempo real
+## enquanto isso: o motor também não avança a ação.
+func world_stopped() -> bool:
+	return paused or speed_now() == 0 or (popup_open() and holds_alone())
+
+
+## #240: a pausa de popup vale (o motor só a honra para o único jogador conectado: quem pode pular ou mudar o tempo; sem leitura, sim).
+func holds_alone() -> bool:
+	return time_view.is_empty() or bool(time_view.get("canSkip", false)) or bool(time_view.get("canSetSpeed", false))
+
+
 func _note_busy(pose: Dictionary) -> void:
 	var now := float(Time.get_ticks_msec())
+	busy.hold(world_stopped(), now)
 	var before := busy.action
 	var was_use := busy.label if busy.action == "use" and busy.phase == "do" else ""
 	if busy.note_pose(pose, now, world_rate if world_rate > 0.0 else _time_scale()):
@@ -1633,6 +1654,7 @@ func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 	if not busy.active():
 		return
 	var now := float(Time.get_ticks_msec())
+	busy.hold(world_stopped(), now) # #543: pausado, a barra fica onde está (antes andava com "Tempo pausado" na tela)
 	if busy.expired(now):
 		if busy.action == "use" and busy.phase == "do" and not _stopping:
 			_ended_use = {"label": busy.label, "need": String(_use_needs.get(busy.label, ""))}

@@ -231,9 +231,11 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 			actor.set_display_name(store.names[id])
 		actor.visible = not interior_hidden.has(id)
 	if center != Vector3.INF:
-		_spawn_queue.sort_custom(func(a, b) -> bool:
-			return Vector2(store.npcs[a].cell).distance_squared_to(Vector2(center.x, center.z)) < Vector2(store.npcs[b].cell).distance_squared_to(Vector2(center.x, center.z)))
-	spawn_step(SPAWN_SLICE_MS * 1.5)
+		_spawn_queue = Grid.nearest_first(_spawn_queue, store.npcs, Vector2(center.x, center.z))
+	if FrameCost.unbounded_slices:
+		spawn_step(SPAWN_SLICE_MS * 1.5)
+	# #536: no jogo, a fila começa no `advance` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
+
 
 
 ## Quem ainda não nasceu (snapshot grande): nasce por fatias de ~`SPAWN_SLICE_MS` por quadro, do mais perto da câmera para o mais longe.
