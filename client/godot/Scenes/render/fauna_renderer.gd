@@ -9,6 +9,7 @@ extends Node3D
 
 const Palette := preload("res://Scenes/render/palette.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 
 ## espécie -> [forma, cor, escala]. Fora da tabela: forma e cor pelo nome (estável).
 const SPECIES := {
@@ -51,37 +52,39 @@ static func look_of(species: String) -> Array:
 	return [FORMS[h % 2], Color.from_hsv(float(h % 100) / 100.0 * 0.15 + 0.05, 0.35, 0.55), 0.8]
 
 
-static func _box_part(tool: SurfaceTool, size: Vector3, at: Vector3) -> void:
+## #561: as caixas da forma vão para uma lista (`form_mesh` as junta pelo molde da caixa; o `append_from` lia cada uma da placa).
+static func _box_part(parts: Array, size: Vector3, at: Vector3) -> void:
 	var box := BoxMesh.new()
 	box.size = size
-	tool.append_from(box, 0, Transform3D(Basis(), at))
+	parts.append([box, Transform3D(Basis(), at)])
 
 
 ## Malha única por forma (caixas fundidas): corpo, cabeça, patas (quadrúpede), orelhas (pequeno), bico (ave).
 static func form_mesh(form: String) -> Mesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts: Array = [] # as caixas da forma
 	match form:
 		"small":
-			_box_part(tool, Vector3(0.16, 0.13, 0.24), Vector3(0, 0.1, 0))
-			_box_part(tool, Vector3(0.11, 0.1, 0.1), Vector3(0, 0.17, 0.14))
+			_box_part(parts, Vector3(0.16, 0.13, 0.24), Vector3(0, 0.1, 0))
+			_box_part(parts, Vector3(0.11, 0.1, 0.1), Vector3(0, 0.17, 0.14))
 			for side in [-1, 1]:
-				_box_part(tool, Vector3(0.03, 0.12, 0.03), Vector3(side * 0.03, 0.27, 0.13))
+				_box_part(parts, Vector3(0.03, 0.12, 0.03), Vector3(side * 0.03, 0.27, 0.13))
 		"bird":
-			_box_part(tool, Vector3(0.14, 0.14, 0.2), Vector3(0, 0.15, 0))
-			_box_part(tool, Vector3(0.09, 0.09, 0.09), Vector3(0, 0.26, 0.09))
-			_box_part(tool, Vector3(0.04, 0.03, 0.06), Vector3(0, 0.25, 0.16))
+			_box_part(parts, Vector3(0.14, 0.14, 0.2), Vector3(0, 0.15, 0))
+			_box_part(parts, Vector3(0.09, 0.09, 0.09), Vector3(0, 0.26, 0.09))
+			_box_part(parts, Vector3(0.04, 0.03, 0.06), Vector3(0, 0.25, 0.16))
 			for side in [-1, 1]:
-				_box_part(tool, Vector3(0.02, 0.09, 0.02), Vector3(side * 0.04, 0.045, 0))
+				_box_part(parts, Vector3(0.02, 0.09, 0.02), Vector3(side * 0.04, 0.045, 0))
 		_:
-			_box_part(tool, Vector3(0.24, 0.2, 0.5), Vector3(0, 0.34, 0))
-			_box_part(tool, Vector3(0.16, 0.16, 0.2), Vector3(0, 0.46, 0.3))
-			_box_part(tool, Vector3(0.04, 0.04, 0.16), Vector3(0, 0.38, -0.3))
+			_box_part(parts, Vector3(0.24, 0.2, 0.5), Vector3(0, 0.34, 0))
+			_box_part(parts, Vector3(0.16, 0.16, 0.2), Vector3(0, 0.46, 0.3))
+			_box_part(parts, Vector3(0.04, 0.04, 0.16), Vector3(0, 0.38, -0.3))
 			for x in [-1, 1]:
 				for z in [-1, 1]:
-					_box_part(tool, Vector3(0.06, 0.26, 0.06), Vector3(x * 0.08, 0.13, z * 0.18))
-	tool.generate_normals()
-	return tool.commit()
+					_box_part(parts, Vector3(0.06, 0.26, 0.06), Vector3(x * 0.08, 0.13, z * 0.18))
+	var surface := SurfaceTool.new()
+	surface.create_from_arrays(MeshArrays.merged_arrays(parts))
+	surface.generate_normals()
+	return surface.commit()
 
 
 func _init() -> void:

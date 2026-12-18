@@ -377,6 +377,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.settled.connect(app._on_player_fine)
 	app.player_hud.menu_toggled.connect(app._on_player_menu)
 	app.player_hud.resource_name_of = func(id: int) -> String: return String(app.registry.resources.get(id, "recurso %d" % id))
+	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.player_frame = PlayerFrame.new() # #222: a moldura de jogo do modo jogador (barras, dica do E, teclas, menu do E)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
@@ -396,11 +399,17 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.home_freight.notice.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.home_freight.note_sheet(body))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.note_home_food(body)) # #322: a comida estragada e o lixo da casa do corpo
+	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.buy_mode = BuyMode.new() # #264: modo comprar e construir (B): câmera de cima, catálogo, fantasma, obra
 	ui.add_child(app.buy_mode)
 	app.buy_mode.visibility_changed.connect(func(): # #543: no modo comprar a câmera olha a casa de cima: o nome dos outros prédios ("Escola") saía cortado sob a barra
 		if app.world_view != null and app.world_view.building_labels != null:
 			app.world_view.building_labels.visible = not app.buy_mode.visible)
+	FrameCost.add("app.build_ui", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.buy_mode.api = app.player_hud.api
 	app.buy_mode.rig = app.rig
 	app.buy_mode.stage = app.stage
@@ -421,7 +430,13 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.jumped.connect(app._on_player_jumped)
 	app.player_hud.acted.connect(app._on_player_acted)
 	app.player_hud.busy_changed.connect(app._on_player_busy)
+	FrameCost.add("app.build_ui", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	_wire_feedback(app)
+	FrameCost.add("app.build_ui", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.crosshair = Label.new() # AD-197j: a mira do modo jogador
 	app.crosshair.text = "+"
 	app.crosshair.add_theme_font_size_override("font_size", 28)
@@ -444,6 +459,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.rig.see_through.connect(func(ids: Dictionary): app.world_view.buildings.set_faded(ids))
 	app.rig.opened.connect(func(ids: Dictionary): app.world_view.buildings.set_opened(ids)) # AD-197s
 
+	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.list_panel = Panels.NpcListPanel.new()
 	app.list_panel.api = app.api
 	app.list_panel.labels = app.labels
@@ -456,6 +474,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.list_panel.offset_bottom = -272
 	app.list_panel.npc_selected.connect(func(id: int): app.select_npc(id))
 	ui.add_child(app.list_panel)
+	FrameCost.add("app.build_ui", started)
 
 
 ## #436: a lista de pessoas e o minimapa moram no mesmo canto: com o minimapa aberto, a lista começa abaixo dele.
@@ -521,12 +540,18 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.technology = TechnologyWindow.new()
 	app.technology.api = app.api
 	app.technology.date_of = app._date_text
+	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.creator = CharacterCreator.new()
 	app.creator.api = app.api
 	app.creator.hud = app.player_hud
 	app.creator.entered.connect(app._on_created)
 	app.router.host = ui
 	for window in [app.brain_panel, app.narrative, app.admin_window, app.economy, app.technology, app.creator]:
+		FrameCost.add("app.build_ui", started) # #561: uma janela por quadro (ao entrar na árvore cada uma monta e mede os seus textos)
+		await _breathe(app)
+		started = Time.get_ticks_usec()
 		window.warning.connect(func(text: String): app.toasts.push(text))
 		ui.add_child(window)
 		if window == app.creator: # #222: o criador é a janela central da tela toda: não se encaixa nem se arrasta, só vem para a frente
@@ -534,6 +559,9 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 			window.closed.connect(func(): app.router.closed(window))
 		else:
 			app.router.register(window)
+	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.conversation = ConversationWindow.new()
 	app.conversation.api = app.api
 	app.conversation.closed.connect(func(): app._on_player_menu(false)) # AD-197k: fechada a conversa, o cursor volta a ser o olhar
@@ -543,6 +571,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.visibility_changed.connect(func(): place_conversation(app)) # #543: no modo jogador, à direita do cartão do corpo
 	app.conversation.warning.connect(func(text: String): app.toasts.push(text))
 	ui.add_child(app.conversation)
+	FrameCost.add("app.build_ui", started)
 
 
 const CONVERSATION_W := 900.0 ## #543: px da conversa no modo jogador (cabe à direita do cartão em 1280)
@@ -664,8 +693,13 @@ static func _overlays(app, ui: Control) -> void:
 
 ## Cena 3D: mundo, câmera, sol, ambiente, céu, som e ciclo do dia.
 static func build_scene(app) -> void:
+	await _breathe(app) # #561: a tela de entrada aparece no seu quadro (antes, junto com o mundo novo: 75–110 ms)
 	var started := Time.get_ticks_usec()
-	app.world_view = WorldView.new()
+	app.world_view = WorldView.new(not FrameCost.unbounded_slices)
+	while app.world_view.build_next(): # #561: uma camada por quadro (cada uma compila o seu material)
+		FrameCost.add("app.build_scene", started)
+		await _breathe(app)
+		started = Time.get_ticks_usec()
 	app.world_view.bind(app.store, app.labels)
 	app.world_view.npcs.catalog = app.catalog
 	app.world_view.npcs.model_of = app.registry.model_of
@@ -689,7 +723,7 @@ static func build_scene(app) -> void:
 	app.add_child(app.rig)
 	app.rig.camera.current = true
 	if not FrameCost.unbounded_slices:
-		Prewarm.run(app.rig.camera, app.labels) # #536: fumaça e figura compilam atrás da tela de entrada, não no quadro da cidade
+		Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings) # #536/#561: compila atrás da tela de entrada, não na cidade
 	app._sun = DirectionalLight3D.new()
 	app._sun.shadow_enabled = true
 	app._sun.directional_shadow_max_distance = 120.0

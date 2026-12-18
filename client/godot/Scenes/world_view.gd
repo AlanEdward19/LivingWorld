@@ -80,47 +80,68 @@ var lamp_material: StandardMaterial3D:
 		return buildings.lamp_material
 
 
-func _init() -> void:
-	terrain = TerrainRenderer.new()
-	terrain.name = "TerrainRenderer"
-	add_child(terrain)
-	ground = GroundRenderer.new()
-	ground.name = "GroundRenderer"
-	add_child(ground)
-	building_labels = BuildingLabels.new()
-	building_labels.name = "BuildingLabels"
-	add_child(building_labels)
-	cities = CityRenderer.new()
-	cities.name = "CityRenderer"
-	add_child(cities)
-	buildings = BuildingRenderer.new()
-	buildings.name = "BuildingRenderer"
-	add_child(buildings)
-	npcs = NpcRenderer.new()
-	npcs.name = "NpcRenderer"
-	add_child(npcs)
-	processes = ProcessRenderer.new()
-	processes.name = "ProcessRenderer"
-	add_child(processes)
-	events = EventMarkers.new()
-	events.name = "EventMarkers"
-	add_child(events)
-	crops = CropRenderer.new()
-	crops.name = "CropRenderer"
-	add_child(crops)
-	fauna = FaunaRenderer.new()
-	fauna.name = "FaunaRenderer"
-	add_child(fauna)
-	items = ItemRenderer.new()
-	items.name = "ItemRenderer"
-	add_child(items)
-	route_line = RouteLine.new()
-	route_line.name = "RouteLineRenderer"
-	add_child(route_line)
-	weather = WeatherRenderer.new()
-	weather.name = "Weather"
-	add_child(weather)
+## `staged`: nasce vazio e o jogo chama `build_next()` um por quadro (#561: as camadas juntas eram 35–110 ms num quadro só da tela de
+## entrada; cada uma compila o seu material). Sem ele (testes, ferramentas), tudo já no construtor.
+func _init(staged := false) -> void:
+	if not staged:
+		while build_next():
+			pass
 
+
+## Monta a próxima camada; false quando não falta nenhuma.
+func build_next() -> bool:
+	match _built:
+		0:
+			terrain = TerrainRenderer.new()
+			terrain.name = "TerrainRenderer"
+			add_child(terrain)
+			ground = GroundRenderer.new()
+			ground.name = "GroundRenderer"
+			add_child(ground)
+		1:
+			building_labels = BuildingLabels.new()
+			building_labels.name = "BuildingLabels"
+			add_child(building_labels)
+			cities = CityRenderer.new()
+			cities.name = "CityRenderer"
+			add_child(cities)
+		2:
+			buildings = BuildingRenderer.new()
+			buildings.name = "BuildingRenderer"
+			add_child(buildings)
+			npcs = NpcRenderer.new()
+			npcs.name = "NpcRenderer"
+			add_child(npcs)
+		3:
+			processes = ProcessRenderer.new()
+			processes.name = "ProcessRenderer"
+			add_child(processes)
+			events = EventMarkers.new()
+			events.name = "EventMarkers"
+			add_child(events)
+			crops = CropRenderer.new()
+			crops.name = "CropRenderer"
+			add_child(crops)
+			fauna = FaunaRenderer.new()
+			fauna.name = "FaunaRenderer"
+			add_child(fauna)
+		4:
+			items = ItemRenderer.new()
+			items.name = "ItemRenderer"
+			add_child(items)
+			route_line = RouteLine.new()
+			route_line.name = "RouteLineRenderer"
+			add_child(route_line)
+			weather = WeatherRenderer.new()
+			weather.name = "Weather"
+			add_child(weather)
+		_:
+			return false
+	_built += 1
+	return true
+
+
+var _built := 0
 
 func bind(p_store, p_labels) -> void:
 	store = p_store
