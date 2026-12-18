@@ -47,3 +47,13 @@ lote refeito só quando um prédio muda (3 ms por quadro no máximo). Motor sem 
 Testes: `test_city_batches.gd` (7) e `test_npc_far_merge.gd` (3) falham sem a mudança (contam geometrias desenhadas).
 Diagnóstico novo nos `--steps`: `perf:S[,rótulo]` (média, p1, p5, pior quadro, draw calls, CPU/GPU de render), `drawstat`
 (geometrias por camada, lotes), `layer:Nome=0|1` (esconde uma camada para medir o custo dela), `merge:0|1` (prédios peça a peça).
+
+## #528 — gate de FPS na cena real (`client-stress.sh`)
+
+Cenários: `stress:500`, Vila (150) e Cidade (400) do menu na vista da cidade, casa aberta. Piso que reprova: Cidade 90 FPS / p1 50,
+Vila 60/60, casa 55/50, stress 50. RTX 3050 dividida com outros agentes; queda vista é confirmada com mais 5 pares.
+- Ramo contra `3b468cb5` (main), 5 pares: Vila média 203,6 → 217,1 FPS, p1 105,6 → 120,0, 1.512 draws; Cidade 182,5 → 189,9 FPS,
+  p1 108,0 → 108,2, 873 draws, pior quadro 18,7 → 13,2 ms; piso ok, sem regressão (exit 0). Casa 60/60 (vsync), 142 draws.
+- Prova: cópia 10% mais lenta por quadro contra o ramo reprova Vila (média −23,4%, p1 −15,7%, 9/10 pares) e Cidade (−6,4%, p1 −14,8%,
+  9/10); `merge:0` (otimização da #527 desligada) dá Cidade 28,3 FPS / p1 21,4 / 2.037 draws e o piso reprova (exit 1).
+Custo: só cliente e só nos `--steps` (`perf` ganhou hitch50/100 e memória; `stress` imprime linha `perf[stress]`); motor sem mudança.
