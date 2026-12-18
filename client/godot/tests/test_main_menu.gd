@@ -100,7 +100,7 @@ func test_title_shows_continue_with_world_and_offline_screen_without_server() ->
 	var online := _menu(_transport(true))
 	await online.refresh_server()
 	eq(online.title.continue_button.visible, true, "online com mundo mostra Continuar")
-	check("Aldeia" in online.title.continue_button.text and "ano 3" in online.title.continue_button.text and "20 pessoas" in online.title.continue_button.text,
+	check("Aldeia" in online.title.continue_button.text and "ano 4" in online.title.continue_button.text and "20 pessoas" in online.title.continue_button.text,
 		"Continuar diz nome, ano e população: " + online.title.continue_button.text)
 	eq(online.current, online.title, "fica no título")
 	_done(online)
@@ -181,7 +181,7 @@ func test_first_launch_does_not_offer_continue_for_an_unnamed_world() -> void:
 	var played := _menu(_transport(true, [world_item("u", "", true, "automatic", 2)], ""), true, PackedStringArray(["u"]))
 	await played.refresh_server()
 	eq(played.title.continue_button.visible, true, "quem já jogou o mundo inicial volta a ele")
-	eq(played.title.continue_button.text, "Continuar\nano 2 · 20 pessoas · Vila do vale", "sem anunciar 'Mundo inicial' como se fosse do jogador")
+	eq(played.title.continue_button.text, "Continuar\nano 3 · 20 pessoas · Vila do vale", "sem anunciar 'Mundo inicial' como se fosse do jogador")
 	_done(played)
 	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "automatic")), "Mundo inicial", "o da API tem nome decente na lista")
 	eq(SavedWorldsMenu.display_name(world_item("u", "", true, "player")), "Mundo de Vila do vale · 15/10/2026", "#225: o de fora do jogo ganha lugar e dia, nunca Mundo sem nome")
@@ -548,6 +548,6 @@ func test_continue_uses_the_world_the_server_marks_as_open() -> void:
 	var menu := _menu(_transport(true, [world_item("x", "Recente fechado", false), world_item("a", "Aberto", true, "player", 12)]))
 	await menu.refresh_server()
 	var text: String = menu.title.continue_button.text
-	check("Aberto" in text and "ano 12" in text and "Vila do vale" in text, "nome, ano e lugar do mundo aberto: " + text)
+	check("Aberto" in text and "ano 13" in text and "Vila do vale" in text, "nome, ano e lugar do mundo aberto: " + text)
 	check(not ("Recente fechado" in text), "não adivinha pelo mais recente")
 	_done(menu)

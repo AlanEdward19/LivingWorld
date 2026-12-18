@@ -40,3 +40,6 @@ Vila (150) 170,9 → 185,1 (p1 107,2 → 112,7); casa aberta 59,3 → 59,6 (p1 4
 draws iguais (stress 75, Vila 1523, casa 142); veredito "sem regressão". O padrão não muda nada no quadro (as medidas `--steps`
 nem leem as preferências); a diferença é ruído da máquina dividida. Por quadro, o jogador lê as teclas de um dicionário em cache
 (`PlayPrefs.step_keys`), sem alocar.
+
+**#557 (AD-396, ano a partir de 1):** `client-stress.sh --compare --rounds 3` contra a main: stress:500 58,2 → 58,1; Vila (150) 92,7 → 91,6 (6 pares, 3 abaixo: ruído); casa 60 → 60;
+Cidade (400) 73,8 → 79,7 (abaixo do piso 90 nos dois lados: máquina dividida). Sem regressão; a mudança só formata texto ao chegar um status.

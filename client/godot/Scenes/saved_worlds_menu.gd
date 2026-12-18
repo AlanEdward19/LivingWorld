@@ -9,6 +9,7 @@ signal back()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
+const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 
 var api
 var rows: VBoxContainer
@@ -136,7 +137,7 @@ static func display_name(world: Dictionary) -> String:
 
 func describe(world: Dictionary, is_current: bool) -> String:
 	var parts: PackedStringArray = []
-	parts.append("ano %d" % int(world.get("year", 0))) # como o relógio do jogo: o mundo nasce no ano 0
+	parts.append(CalendarText.year_text(int(world.get("year", 0)), false)) # como o relógio do jogo: o mundo nasce no ano 1 (#557)
 	var people := int(world.get("population", 0))
 	parts.append("%d %s" % [people, "pessoa" if people == 1 else "pessoas"])
 	if String(world.get("periodName", "")) != "":

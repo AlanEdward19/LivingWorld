@@ -109,7 +109,7 @@ static func _loading(app, theme: Theme) -> void:
 	app.loading = loading
 
 
-const TIME_SAMPLE := "Ano 99 · Mês 12 · Dia 30 · 00:00 · Entardecer  ⏸" ## #533: o pior relógio que a barra mostra
+const TIME_SAMPLE := "Ano 100 · Mês 12 · Dia 30 · 00:00 · Entardecer  ⏸" ## #533: o pior relógio que a barra mostra (#557: o 100º ano é o "Ano 100")
 const SPEED_SAMPLE := "300×" ## #535: o seletor mostra os rótulos da régua do jogador (o tempo de jogo por segundo vai na dica)
 const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) os botões trocam o texto por rótulos curtos, com a dica completa
 

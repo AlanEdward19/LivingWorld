@@ -18,6 +18,10 @@ cenário pode ter 12 meses de 30 dias; outro, 8 meses de 40. Nada no motor assum
 calendário gregoriano. Com planeta declarado (#309), o calendário sai da astronomia: horas = dia solar, meses = lunações
 no ano ([planet-astronomy.md](planet-astronomy.md)).
 
+O motor conta mês, dia e ano a partir de 0 (`WorldDate.Year` = anos já passados) e a API manda esse `year`. A tela conta
+como calendário, a partir de 1 ("Ano 1" é o primeiro ano), por uma regra só: `calendar_text.gd` no cliente e `CalendarText` nos
+textos que o servidor monta (AD-396). Idade é duração e não passa por ela.
+
 ## Escala de ticks
 
 Cada escala é uma frequência de execução, que roda no tick que chega à fronteira; um tick maior acontece "por cima" dos menores.
