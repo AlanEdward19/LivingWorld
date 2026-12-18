@@ -25,11 +25,11 @@ from pathlib import Path
 out = Path(sys.argv[1])
 result = {}
 for arm in ['before', 'after']:
-    samples = [tuple(float(v.replace(',', '.')) for v in re.search(r'microsPerNpcTick=([\d.,]+) allocPerTick=([\d.,]+)', f.read_text()).groups()) for f in sorted(out.glob(f'{arm}-*.txt'))]
+    samples = [tuple(float(v.replace(',', '.')) for v in re.search(r'microsPerNpcTick=([\d.,]+) allocPerTick=([\d.,]+)', f.read_text(encoding='utf-8')).groups()) for f in sorted(out.glob(f'{arm}-*.txt'))]
     result[arm] = {'samples': samples, 'micros': statistics.median(s[0] for s in samples), 'allocated': statistics.median(s[1] for s in samples)}
 result['cpuRatio'] = result['after']['micros'] / result['before']['micros']
 result['allocationRatio'] = result['after']['allocated'] / result['before']['allocated']
-(out / 'comparison.json').write_text(json.dumps(result, indent=2) + '\n')
+with open(out / 'comparison.json', 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(result, indent=2) + '\n')
 print(json.dumps(result))
 if result['cpuRatio'] > 1.03 or result['allocationRatio'] > 1.02:
     raise SystemExit('regressão acima de +3% CPU ou +2% alocação')

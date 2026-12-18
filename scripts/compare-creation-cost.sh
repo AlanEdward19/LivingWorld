@@ -20,10 +20,10 @@ from pathlib import Path
 out = Path(sys.argv[1])
 result = {}
 for arm in ['before', 'after']:
-    samples = [float(value) for file in sorted(out.glob(f'{arm}-*.txt')) for value in file.read_text().split(',')]
+    samples = [float(value) for file in sorted(out.glob(f'{arm}-*.txt')) for value in file.read_text(encoding='utf-8').split(',')]
     result[arm] = {'samplesMs': samples, 'medianMs': statistics.median(samples)}
 result['ratio'] = result['after']['medianMs'] / result['before']['medianMs']
-(out / 'comparison.json').write_text(json.dumps(result, indent=2) + '\n')
+with open(out / 'comparison.json', 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(result, indent=2) + '\n')
 print(json.dumps(result))
 if result['ratio'] > 1.05:
     raise SystemExit('criação excede o limite de +5% da issue #67')

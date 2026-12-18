@@ -29,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
         global count
         self.rfile.read(int(self.headers.get("content-length", "0")))
         count += 1
-        with open(sys.argv[2], "w") as f:
+        with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
             f.write(str(count))
         sent = {self.headers.get("x-api-key"), (self.headers.get("authorization") or "").replace("Bearer ", "", 1)}
         if PLACEHOLDER not in sent:
@@ -55,6 +55,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 server = HTTPServer(("127.0.0.1", 0), Handler)
-with open(sys.argv[1], "w") as f:
+with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as f:
     f.write(str(server.server_address[1]))
 server.serve_forever()
