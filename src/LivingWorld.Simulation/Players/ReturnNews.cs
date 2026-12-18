@@ -3,6 +3,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Llm;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -136,11 +137,8 @@ public static class ReturnNews
         long now = ctx.CurrentTick;
         double time = 0.6 + 0.4 * Math.Min(1.0, entry.Days / (double)Math.Max(1, rules.ReunionFullSalienceDays));
         double weight = how == Saw ? 1.0 : rules.HeardScale;
-        string text = how == Saw
-            ? $"{other.Name} reencontrou {npc.Name}, sumido havia {entry.Days} dias"
-            : $"{other.Name} soube que {npc.Name} está vivo, sumido havia {entry.Days} dias";
         world.AddNpcMemory(
-            other.Id, MemoryCategory.Episodic, text, (int)Math.Round(Math.Min(100, waiter.Strength * time * weight)), now, [npc.Id],
+            other.Id, MemoryCategory.Episodic, MemoryText(other, npc, how, entry.Days), (int)Math.Round(Math.Min(100, waiter.Strength * time * weight)), now, [npc.Id],
             other.CurrentLocation, LlmRules.Default.CanonicalMemoryImportanceThreshold);
         PsycheMechanic.Experience(world, other, LifeEventKind.Reunited, npc.Id.Value, now, waiter.Strength / 100.0 * time * weight, rules.Reunited);
         if (how == Saw)
@@ -152,6 +150,16 @@ public static class ReturnNews
         ctx.LogEvent(WorldEventKind.LearnedAlive,
             string.Create(CultureInfo.InvariantCulture, $"{other.Id.Value}|{npc.Id.Value}|{how}|{from}|{entry.Days}"),
             sourceSystem: PlayerSearchSystem.SystemName);
+    }
+
+    /// <summary>#570 (AD-393): a lembrança de quem soube, no gênero de quem sumiu ("sumida", "está viva"), pela forma escrita
+    /// (<see cref="Gendered"/>), não por troca de sufixo.</summary>
+    internal static string MemoryText(Npc other, Npc npc, string how, int days)
+    {
+        string missing = Gendered.Pick("sumido", "sumida", npc.Sex);
+        return how == Saw
+            ? $"{other.Name} reencontrou {npc.Name}, {missing} havia {days} dias"
+            : $"{other.Name} soube que {npc.Name} está {Gendered.Pick("vivo", "viva", npc.Sex)}, {missing} havia {days} dias";
     }
 
     /// <summary>Para o cliente: quem ainda o crê sumido (ou morto), dos vínculos. Vazio se a notícia já correu ou nunca correu.</summary>

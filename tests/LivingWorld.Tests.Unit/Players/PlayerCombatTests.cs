@@ -298,6 +298,9 @@ public class PlayerCombatTests
         Assert.Equal(CombatReaction.CallHelp, hit.Value!.Reaction);
         Assert.Equal(body.Id.Value, friend.Combat!.RetaliateTarget);
         Assert.True(friend.Combat.RetaliateAtMs > 0);
+        string her = target.Sex == LivingWorld.Domain.Population.Sex.Female ? "a" : "o"; // #570: a lembrança no gênero de quem apanhou
+        Assert.Contains(w.CanonicalMemories.Concat(w.VolatileMemories),
+            m => m.OwnerId == target.Id && m.Content == $"{target.Name} pediu ajuda: {body.Name} {her} atacou");
     }
 
     [Fact]
