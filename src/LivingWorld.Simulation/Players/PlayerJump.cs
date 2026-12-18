@@ -27,8 +27,8 @@ public static class PlayerJump
         var rules = world.Players;
         long now = world.CurrentDate.TotalMilliseconds;
         if (now < npc.JumpUntilMs) return $"{PlayerCommands.Conflict} jump: ainda no ar (faltam {npc.JumpUntilMs - now} ms)";
-        if (npc.SleepNeed.ValueAtMs(now) < rules.JumpMinSleep) return $"{PlayerCommands.Conflict} jump: {npc.Name} está exausto";
-        if (npc.Health < rules.ExertionMinHealth) return $"{PlayerCommands.Conflict} jump: {npc.Name} está ferido ou fraco demais";
+        if (npc.SleepNeed.ValueAtMs(now) < rules.JumpMinSleep) return $"{PlayerCommands.Conflict} jump: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("exausto", "exausta", npc.Sex)}";
+        if (npc.Health < rules.ExertionMinHealth) return $"{PlayerCommands.Conflict} jump: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("ferido ou fraco", "ferida ou fraca", npc.Sex)} demais";
         if (npc.AgeYears(world.CurrentDate) < rules.JumpMinAgeYears) return $"{PlayerCommands.Conflict} jump: {npc.Name} ainda é pequeno demais para pular";
         if (npc.AgeYears(world.CurrentDate) > rules.JumpMaxAgeYears) return $"{PlayerCommands.Conflict} jump: {npc.Name} já não tem idade para pular";
         if (BodyMechanic.MovementCostMultiplier(world, npc) > rules.JumpMaxBodyCost)

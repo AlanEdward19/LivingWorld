@@ -230,7 +230,8 @@
       {
         "ProfessionId": 1,
         "Weight": 1.0,
-        "Name": "Morador"
+        "Name": "Morador",
+        "NameFemale": "Moradora"
       },
       {
         "ProfessionId": 2,

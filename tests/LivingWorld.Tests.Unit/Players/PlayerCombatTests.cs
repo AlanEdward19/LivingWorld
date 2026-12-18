@@ -134,7 +134,7 @@ public class PlayerCombatTests
         body.SetSleep(0, w.CurrentDate.TotalHours);
         var tired = service.Guard(w, "alan", CombatGuard.Dodge);
         Assert.False(tired.IsSuccess);
-        Assert.Contains("exausto", tired.Error);
+        Assert.Contains(body.Sex == LivingWorld.Domain.Population.Sex.Female ? "exausta" : "exausto", tired.Error); // #534: no gênero do corpo
         Assert.True(service.Guard(w, "alan", CombatGuard.Block).IsSuccess); // bloquear não exige fôlego de esquiva
     }
 

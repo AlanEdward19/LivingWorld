@@ -87,6 +87,9 @@ public static class EntityInspectionQuery
             dto = dto with { Employment = employment with { Name = names.LocationType(employment.LocationTypeId) } };
         if (dto.Pack is { Contents.Count: > 0 } pack)
             dto = dto with { Pack = pack with { Contents = pack.Contents.Select(c => c with { Name = names.Resource(c.ResourceId) }).ToList() } };
+        // #534: o ofício no gênero da pessoa ("Lavradora"), pelo nome que o período escreve; omitido sem nome
+        if (names.Profession(dto.Profession.Id, dto.Sex) is { } profession)
+            dto = dto with { ProfessionName = profession };
         // #449: "ex-artesã, lavradora desde ..." com os nomes do período e o gênero da pessoa
         if (dto.TradeHistory is { } trade)
             dto = dto with
@@ -94,7 +97,7 @@ public static class EntityInspectionQuery
                 TradeHistory = trade with
                 {
                     Summary = TradeText.Summary(
-                dto.Sex, names.Profession(trade.PreviousProfessionId), names.Profession(dto.Profession.Id), dto.Profession.Id, trade)
+                dto.Sex, names.Profession(trade.PreviousProfessionId, dto.Sex), names.Profession(dto.Profession.Id, dto.Sex), dto.Profession.Id, trade)
                 }
             };
         return dto;

@@ -111,7 +111,7 @@ public static class PlayerCombat
             return Result<Unit>.Fail(string.Create(CultureInfo.InvariantCulture,
                 $"{PlayerCommands.Conflict} {name}: a guarda ainda se recupera (faltam {wait} ms)"));
         if (guard == CombatGuard.Dodge && body.SleepNeed.ValueAtMs(now) < rules.JumpMinSleep)
-            return Result<Unit>.Fail($"{PlayerCommands.Conflict} {name}: {body.Name} está exausto demais para esquivar");
+            return Result<Unit>.Fail($"{PlayerCommands.Conflict} {name}: {body.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("exausto", "exausta", body.Sex)} demais para esquivar");
         int window = guard == CombatGuard.Dodge ? rules.DodgeWindowMs : rules.BlockWindowMs;
         body.SetCombat((body.Combat ?? new CombatState()) with
         {

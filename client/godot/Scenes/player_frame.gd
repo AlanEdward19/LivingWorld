@@ -23,6 +23,7 @@ const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
 const PlayerGuide := preload("res://Scenes/player_guide.gd")
 const ReturnPanel := preload("res://Scenes/return_panel.gd")
 const RelationPanel := preload("res://Scenes/relation_panel.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 const COMBAT_HINTS := "   R golpe   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
 ## #543 (auditoria AAA): o leiaute do HUD do jogador. O cartão tem largura fixa no canto de baixo à esquerda (o texto quebra em vez de alargar
 ## e invadir a faixa de teclas); a faixa de teclas e os avisos moram à direita dele, embaixo; a dica do E fica logo abaixo do miolo da tela.
@@ -199,7 +200,7 @@ func _init() -> void:
 	mood_icon = NeedIcon.new("calm", Color("9fc9a2"))
 	mood_icon.set_zoom(1.4)
 	mood_row.add_child(mood_icon)
-	mood_label = _wrap(_label(16, Color("9fc9a2")), TEXT_W - 30.0) # #543: "Tranquilo, por Fome é a mais baixa (53%) · Indo: Beber água" quebra a linha em vez de alargar o cartão
+	mood_label = _wrap(_label(16, Color("9fc9a2")), TEXT_W - 30.0) # #543: "Tranquila · Fome é a mais baixa (53%) · Indo: Beber água" quebra a linha em vez de alargar o cartão
 	mood_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mood_row.add_child(mood_label)
 	moments_box = VBoxContainer.new()
@@ -906,12 +907,14 @@ func set_mood(mood: Variant) -> void:
 	moments_box.visible = not lines.is_empty()
 
 
-## "Tenso, por Bexiga baixa (14%) · Parado": a emoção, a causa principal que o motor diz (#273: `reason`) e o que o corpo faz (sem ação, só a emoção).
+## "Tensa · Bexiga baixa (14%) · Parado": a emoção (no gênero da pessoa, do motor), a causa principal que o motor diz (#273: `reason`) e o
+## que o corpo faz (sem ação, só a emoção). #534: cada parte fica de pé sozinha; o "por" de antes colava a causa numa frase quebrada
+## ("Tranquilo, por Fome é a mais baixa (52%)").
 static func mood_line(mood: Dictionary, action: String) -> String:
 	var name := String(mood.get("emotionName", ""))
 	var reason := String(mood.get("reason", "")) if mood.get("reason") != null else ""
 	if reason != "":
-		name = "%s, por %s" % [name, reason]
+		name = "%s · %s" % [name, reason]
 	return name if action == "" else "%s · %s" % [name, action]
 
 
@@ -935,7 +938,7 @@ static func moment_lines(list: Variant) -> Array:
 
 
 static func _num(value: float) -> String:
-	return "%d" % int(value) if is_equal_approx(value, round(value)) else ("%.1f" % value).replace(".", ",")
+	return NumText.decimal(value)
 
 
 ## O que falta para o momento acabar, em tempo de mundo: "3 h", "45 min", "2 d"; nulo (sem prazo) vira vazio.
@@ -955,7 +958,7 @@ static func remaining_text(ms: Variant) -> String:
 func set_purse(money: Variant, carrying: Variant, name_of: Callable, pack: Variant = null) -> void:
 	var parts: Array[String] = []
 	if money != null:
-		parts.append("Dinheiro %d" % int(money))
+		parts.append("Dinheiro %s" % NumText.integer(int(money)))
 	if pack is Dictionary:
 		var line := PackView.card_line(pack, name_of)
 		if line != "":
@@ -1152,7 +1155,7 @@ func set_inventory(money: Variant, carrying: Variant, name_of: Callable, pack: V
 	title.text = "Mochila"
 	inventory_box.add_child(title)
 	var coins := _label(15, Color.WHITE)
-	coins.text = "Dinheiro: %d" % int(money) if money != null else "Dinheiro: —"
+	coins.text = "Dinheiro: %s" % NumText.integer(int(money)) if money != null else "Dinheiro: —"
 	inventory_box.add_child(coins)
 	if pack is Dictionary:
 		_pack_rows(pack, name_of)

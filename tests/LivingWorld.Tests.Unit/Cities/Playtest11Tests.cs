@@ -219,8 +219,8 @@ public class Playtest11Tests
     // --- 4. a dica de exaustão e o humor com causa, do dado ---
 
     [Theory]
-    [InlineData(43, "Você está cansado")]
-    [InlineData(10, "Você está exausto")]
+    [InlineData(43, "Você está cansada")] // #534: a Marina, no gênero dela (o dado escreve a forma)
+    [InlineData(10, "Você está exausta")]
     public void The_sleep_hint_says_exhausted_only_below_the_critical_line_of_the_data(int sleep, string expected)
     {
         var (world, _, _, marina, _) = Playing();

@@ -213,7 +213,7 @@ public static class CareerWork
         OpenAccounts(world, ledger, catalog, npc, nowMs);
         // playtest 15: quem é contratado depois da hora de sair do turno de hoje começa no próximo; o turno que já corria sem ele não é falta (a Marina contratada às 09:25 "perdia" o das 09:00)
         if (announce && IsWorkday(world, catalog, def.Levels[level], DayOf(world, nowMs)) && nowMs > DayOf(world, nowMs) * DayMs(world) + LeaveHour(world, npc, def, def.Levels[level], employer.Id.Value) * (long)WorldMillis.PerHour) job.ShiftDay = DayOf(world, nowMs);
-        if (announce) Notify(world, ledger, catalog, nowMs, npc, "hired", $"Contratado: {def.Levels[level].Title} ({def.Name}), {def.Levels[level].WagePerHour} por hora.", 0, null);
+        if (announce) Notify(world, ledger, catalog, nowMs, npc, "hired", $"{Agreed(npc, "Contratado", "Contratada")}: {def.Levels[level].TitleFor(npc.Sex)} ({def.Name}), {def.Levels[level].WagePerHour} por hora.", 0, null);
         world.CareersChanged();
         return Result<CareerJob>.Ok(job);
     }
@@ -291,7 +291,7 @@ public static class CareerWork
         if (npc.ControllerId is not null && CatalogOf(world) is { } catalog)
         {
             var ledger = world.CareersLedger();
-            Notify(world, ledger, catalog, nowMs, npc, "alarm", $"O despertador tocou: {level.Title}, às {level.StartHour:00}:00.", 0, null);
+            Notify(world, ledger, catalog, nowMs, npc, "alarm", $"O despertador tocou: {level.TitleFor(npc.Sex)}, às {level.StartHour:00}:00.", 0, null);
         }
 
         world.CareersChanged();
@@ -341,7 +341,7 @@ public static class CareerWork
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize) { npc.InvalidateIntent(); world.InventionTally.IntentsDropped++; } // #288 (P1-d da #279): quem sai para o turno largou a ida atrás de companhia (o turno não passa pela decisão que a larga)
         npc.SetCurrentActionAtMs(ActionType.Work, nowMs);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}");
-        Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.Title}). Volta {Clock(world, job.ReturnMs)}.", 0, null);
+        Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.TitleFor(npc.Sex)}). Volta {Clock(world, job.ReturnMs)}.", 0, null);
         world.CareersChanged();
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -422,7 +422,7 @@ public static class CareerWork
             var ledger = world.CareersLedger();
             if (hod == leave - catalog.Rules.NoticeLeadHours && catalog.Rules.NoticeLeadHours > 0)
             {
-                Notify(world, ledger, catalog, nowMs, npc, "shift-soon", $"Hora do trabalho em {catalog.Rules.NoticeLeadHours} h: {level.Title}, às {level.StartHour:00}:00.", 0, "go");
+                Notify(world, ledger, catalog, nowMs, npc, "shift-soon", $"Hora do trabalho em {catalog.Rules.NoticeLeadHours} h: {level.TitleFor(npc.Sex)}, às {level.StartHour:00}:00.", 0, "go");
                 world.CareersChanged();
             }
 
@@ -489,7 +489,7 @@ public static class CareerWork
         if (npc.ControlledAction == ActionType.Work) npc.SetControlledAction(ActionType.Idle);
         long employer = job.Employer;
         Pay(world, ctx, npc, job, gross, nowMs);
-        Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.Title}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
+        Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.TitleFor(npc.Sex)}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
         HomeHaulTrip.AfterShift(world, ctx, npc, employer, nowMs); // #422: quem trabalha na loja de móveis leva a peça pequena da casa na volta
@@ -706,7 +706,7 @@ public static class CareerWork
         long windowStart = DayOf(world, nowMs) * DayMs(world) + (LeaveHour(world, npc, r.Def, r.Level, job.Employer) - catalog.Rules.NoticeLeadHours) * (long)WorldMillis.PerHour;
         foreach (var n in ledger.Notices)
             if (n.Npc == npc.Id.Value && n.Kind == "shift-soon" && n.Ms >= windowStart) return;
-        Notify(world, ledger, catalog, nowMs, npc, "shift-soon", $"Hora do trabalho: {r.Level.Title}, às {r.Level.StartHour:00}:00.", 0, "go");
+        Notify(world, ledger, catalog, nowMs, npc, "shift-soon", $"Hora do trabalho: {r.Level.TitleFor(npc.Sex)}, às {r.Level.StartHour:00}:00.", 0, "go");
         world.CareersChanged();
     }
 
@@ -752,7 +752,7 @@ public static class CareerWork
             job.Unpaid++; // #423: a sequência de turnos pagos a menos (o turno pago inteiro zera)
             int left = catalog.Rules.UnpaidShiftsToLeave - job.Unpaid;
             ctx.LogEvent(WorldEventKind.WageUnpaid, $"{npc.Id.Value}|{employer.Id.Value}|{gross - pay}", sourceSystem: SourceSystem);
-            Notify(world, ledger, catalog, nowMs, npc, "wage-short", $"O empregador pagou só {pay} de {gross}: caixa curto." + (left > 0 ? $" Sem caixa por mais {left} turno(s), ele dispensa." : ""), pay, null);
+            Notify(world, ledger, catalog, nowMs, npc, "wage-short", $"O empregador pagou só {pay} de {gross}: caixa curto." + (left > 0 ? $" Sem caixa por mais {left} {(left == 1 ? "turno" : "turnos")}, ele dispensa." : ""), pay, null);
         }
         else job.Unpaid = 0;
 
@@ -784,7 +784,7 @@ public static class CareerWork
             job.Level++;
             job.Good = job.Bad = 0;
             var next = def.Levels[job.Level];
-            Notify(world, ledger, catalog, nowMs, npc, "promoted", $"Promoção! Agora: {next.Title}, {next.WagePerHour} por hora.", next.WagePerHour, null);
+            Notify(world, ledger, catalog, nowMs, npc, "promoted", $"Promoção! Agora: {next.TitleFor(npc.Sex)}, {next.WagePerHour} por hora.", next.WagePerHour, null);
         }
         else if (job.Bad >= level.DemoteAfter)
         {
@@ -793,9 +793,9 @@ public static class CareerWork
             {
                 job.Level--;
                 var prev = def.Levels[job.Level];
-                Notify(world, ledger, catalog, nowMs, npc, "demoted", $"Rebaixado a {prev.Title} pelo desempenho.", prev.WagePerHour, null);
+                Notify(world, ledger, catalog, nowMs, npc, "demoted", $"{Agreed(npc, "Rebaixado", "Rebaixada")} a {prev.TitleFor(npc.Sex)} pelo desempenho.", prev.WagePerHour, null);
             }
-            else Fire(world, ctx, ledger, catalog, npc, job, "Demitido pelo desempenho.", nowMs);
+            else Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Demitido", "Demitida")} pelo desempenho.", nowMs);
         }
     }
 
@@ -805,7 +805,7 @@ public static class CareerWork
     {
         int limit = catalog.Rules.UnpaidShiftsToLeave;
         if (limit <= 0 || job.Unpaid < limit || ledger.JobOf(npc.Id.Value) != job) return;
-        Fire(world, ctx, ledger, catalog, npc, job, $"Dispensado: o empregador não tem caixa para o salário ({job.Unpaid} turnos pagos a menos).", nowMs, "laid-off");
+        Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Dispensado", "Dispensada")}: o empregador não tem caixa para o salário ({job.Unpaid} turnos pagos a menos).", nowMs, "laid-off");
     }
 
     private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs, string kind = "fired")
@@ -831,7 +831,7 @@ public static class CareerWork
         job.Score = 0;
         if (job.Absences >= catalog.Rules.AbsencesToFire)
         {
-            Fire(world, ctx, ledger, catalog, npc, job, $"Demitido: {job.Absences} faltas seguidas.", nowMs);
+            Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Demitido", "Demitida")}: {job.Absences} faltas seguidas.", nowMs);
         }
         else
         {
@@ -940,7 +940,7 @@ public static class CareerWork
         var found = Vacancies(world, npc);
         string text = ledger.JobOf(npc.Id.Value) is not null ? "Você já tem emprego; as vagas ficam para consulta."
             : found.Count == 0 ? "Nenhuma vaga aberta agora."
-            : $"{found.Count} vaga(s): {string.Join("; ", found.Select(v => $"{v.Entry.Title} ({v.Career.Name}, {v.Entry.WagePerHour}/h)"))}. Candidate-se pela roda do E: o corpo vai até o empregador.";
+            : $"{found.Count} {(found.Count == 1 ? "vaga" : "vagas")}: {string.Join("; ", found.Select(v => $"{v.Entry.TitleFor(npc.Sex)} ({v.Career.Name}, {v.Entry.WagePerHour}/h)"))}. Candidate-se pela roda do E: o corpo vai até o empregador.";
         if (notify) Notify(world, ledger, catalog, nowMs, npc, "search", text, found.Count, null); // #455: quem soube da vaga numa conversa não recebe o aviso do jornal
         world.CareersChanged();
     }
@@ -1092,14 +1092,14 @@ public static class CareerWork
         bool lucky = world.Rng.OneShot($"job-{npc.Id.Value}-{careerId}-{nowMs}").NextDouble() < chance;
         if (!lucky)
         {
-            string no = $"Não foi dessa vez: {vacancy.Entry.Title} escolheu outra pessoa (sua chance era de {(int)Math.Round(chance * 100)}%).";
+            string no = $"Não foi dessa vez: {vacancy.Entry.TitleFor(npc.Sex)} escolheu outra pessoa (sua chance era de {(int)Math.Round(chance * 100)}%).";
             Notify(world, ledger, catalog, nowMs, npc, "rejected", no, 0, null);
             world.CareersChanged();
             return Result<(bool, string)>.Ok((false, no));
         }
 
         var hired = Hire(world, npc, careerId, 0, vacancy.Employer, nowMs, announce: true);
-        return hired.IsSuccess ? Result<(bool, string)>.Ok((true, $"Contratado: {vacancy.Entry.Title}.")) : Result<(bool, string)>.Fail($"{PlayerCommands.Conflict} candidatura: {hired.Error}");
+        return hired.IsSuccess ? Result<(bool, string)>.Ok((true, $"{Agreed(npc, "Contratado", "Contratada")}: {vacancy.Entry.TitleFor(npc.Sex)}.")) : Result<(bool, string)>.Fail($"{PlayerCommands.Conflict} candidatura: {hired.Error}");
     }
 
     // ---- candidatura guiada (#268) -----------------------------------------------------------------------------------------------------------------------------------
@@ -1128,7 +1128,7 @@ public static class CareerWork
                 if (!begun.IsSuccess) return Result<(string, string)>.Fail(begun.Error!);
                 if (ledger.SearchOf(npc.Id.Value) is { } search) { search.PendingCareer = careerId; search.PendingEmployer = workplaceId; }
                 world.CareersChanged();
-                return Result<(string, string)>.Ok(("going", $"Indo ao {vacancy.Career.Name} para se candidatar a {vacancy.Entry.Title}."));
+                return Result<(string, string)>.Ok(("going", $"Indo ao {vacancy.Career.Name} para se candidatar a {vacancy.Entry.TitleFor(npc.Sex)}."));
             }
         }
 
@@ -1142,7 +1142,7 @@ public static class CareerWork
         if (rules.ApplyAtEmployer && !PlaceIsOpen(world, catalog, vacancy.Career.EmployerType, nowMs))
         {
             long opens = NextOpenMs(world, catalog, vacancy.Career.EmployerType, nowMs);
-            string text = $"{vacancy.Career.Name} está fechado: entrevista marcada {When(world, opens)} para {vacancy.Entry.Title}.";
+            string text = $"{vacancy.Career.Name} está fechado: entrevista marcada {When(world, opens)} para {vacancy.Entry.TitleFor(npc.Sex)}.";
             var ledger = world.CareersLedger();
             if (ledger.SearchOf(npc.Id.Value) is { } search) { search.PendingCareer = careerId; search.PendingEmployer = workplaceId; search.InterviewAtMs = opens; } // #246: a entrevista acontece na abertura (RunInterview)
             Notify(world, ledger, catalog, nowMs, npc, "interview", text, opens, null);
@@ -1485,6 +1485,9 @@ public static class CareerWork
                     state.Usage += lights.On.Count(l => l.Building == dwelling.Value);
         }
     }
+
+    /// <summary>#534: o aviso fala da pessoa no gênero dela ("Contratada: Professora"); as duas formas estão escritas, nenhuma regra de terminação.</summary>
+    private static string Agreed(Npc npc, string male, string female) => npc.Sex == Sex.Female ? female : male;
 
     public static string Clock(WorldState world, long ms)
     {

@@ -29,7 +29,9 @@ public sealed record PeriodCatalogResponse(
     IReadOnlyDictionary<int, string> SkillNames,
     PeriodDescriptors Descriptors,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Wardrobe = null); // #254: estilo de roupa que o período declara em Presentation.Wardrobe (o cliente veste por ele)
+    string? Wardrobe = null, // #254: estilo de roupa que o período declara em Presentation.Wardrobe (o cliente veste por ele)
+                             // #534, só acréscimo: o ofício da mulher (id → nome) para todo id com nome: o que o período escreve em NameFemale ou, sem ele, a concordância
+    IReadOnlyDictionary<int, string>? ProfessionNamesFemale = null);
 
 /// <summary><c>POST
 /// /periods</c> valida (<see cref="PeriodDefinitionValidator"/>) e persiste (<see
@@ -107,7 +109,15 @@ public static class PeriodsEndpoints
             return Results.Ok(new PeriodCatalogResponse(
                 template.PeriodId, template.Version, catalog.ProfessionIds, catalog.SkillIds,
                 catalog.ProfessionNames, catalog.SkillNames, catalog.Descriptors,
-                JsonNode.Parse(template.PayloadJson)?["Presentation"]?["Wardrobe"]?.GetValue<string>()));
+                JsonNode.Parse(template.PayloadJson)?["Presentation"]?["Wardrobe"]?.GetValue<string>(),
+                FemaleNames(catalog)));
         });
+    }
+
+    /// <summary>#534: o ofício da mulher para cada ofício com nome, pela mesma regra da ficha (<see cref="LivingWorld.Api.Visual.Observable.PresentationNames.Profession(int, LivingWorld.Domain.Population.Sex)"/>).</summary>
+    private static IReadOnlyDictionary<int, string> FemaleNames(PeriodCatalog catalog)
+    {
+        var names = LivingWorld.Api.Visual.Observable.PresentationNames.From(catalog);
+        return catalog.ProfessionNames.Keys.ToDictionary(id => id, id => names.Profession(id, LivingWorld.Domain.Population.Sex.Female)!);
     }
 }

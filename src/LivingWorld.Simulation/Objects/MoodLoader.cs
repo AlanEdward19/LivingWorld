@@ -51,6 +51,7 @@ public static class MoodLoader
         {
             var e = catalog.Emotions[i];
             if (string.IsNullOrWhiteSpace(e.Id) || e.Name.Length is 0 or > 24) return Fail($"Moods.emotions[{i}]: {{id, name (1 a 24 caracteres)}}");
+            if (e.NameFemale is { Length: 0 or > 24 }) return Fail($"Moods.emotions[{i}].nameFemale: de 1 a 24 caracteres"); // #534
             if (catalog.Emotions.Count(x => x.Id == e.Id) > 1) return Fail($"Moods.emotions[{i}].id: '{e.Id}' duplicado");
             if (e.Face is not null && !Faces.Contains(e.Face)) return Fail($"Moods.emotions[{i}].face: use {string.Join("|", Faces)}");
             if (e.Psyche is not null && !Faces.Contains(e.Psyche)) return Fail($"Moods.emotions[{i}].psyche: use {string.Join("|", Faces)}");
@@ -62,6 +63,7 @@ public static class MoodLoader
             var m = catalog.Moments[i];
             var at = $"Moods.moments[{i}]";
             if (string.IsNullOrWhiteSpace(m.Id) || m.Name.Length is 0 or > 40) return Fail($"{at}: {{id, name (1 a 40 caracteres)}}");
+            if (m.NameFemale is { Length: 0 or > 40 }) return Fail($"{at}.nameFemale: de 1 a 40 caracteres"); // #534
             if (catalog.Moments.Count(x => x.Id == m.Id) > 1) return Fail($"{at}.id: '{m.Id}' duplicado");
             if (catalog.Emotion(m.Emotion) is null) return Fail($"{at}.emotion: '{m.Emotion}' não existe em Moods.emotions");
             if (!double.IsFinite(m.Weight) || Math.Abs(m.Weight) > 20) return Fail($"{at}.weight: número de -20 a 20");
