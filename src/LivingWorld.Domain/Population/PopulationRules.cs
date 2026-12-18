@@ -26,11 +26,26 @@ public sealed record PopulationRules(
     /// <summary>Reprodução de época (AD-130). Nulo = <see cref="ReproductionRules.Default"/>: cenário JSON e snapshot antigo
     /// herdam o padrão sem declarar o campo.</summary>
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ReproductionRules? Reproduction = null)
+    ReproductionRules? Reproduction = null,
+    /// <summary>#532 (AD-375): idade mínima de ofício do período (campo <c>TradeMinAgeYears</c> do cenário). Nulo =
+    /// <see cref="DefaultTradeMinAgeYears"/>: cenário JSON e snapshot antigo herdam o padrão sem declarar o campo.</summary>
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? TradeMinAgeYears = null)
 {
+    /// <summary>#532 (AD-375): aprendiz numa vila pré-industrial, aos 12 (o mesmo marco de <c>SkillLearningRules.ApprenticeAgeYears</c>).
+    /// Antes disso a criança brinca, aprende em casa e ajuda, mas não tem ofício nem trabalha.</summary>
+    public const int DefaultTradeMinAgeYears = 12;
+
     /// <summary>Regras de reprodução em vigor.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public ReproductionRules Fertility => Reproduction ?? ReproductionRules.Default;
+
+    /// <summary>#532 (AD-375): a idade de ofício em vigor. Abaixo dela ninguém (NPC ou jogador) tem ofício nem a ação de trabalho.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int TradeAge => TradeMinAgeYears ?? DefaultTradeMinAgeYears;
+
+    /// <summary>#532 (AD-375): <paramref name="ageYears"/> já é idade de ter ofício e trabalhar.</summary>
+    public bool IsTradeAge(int ageYears) => ageYears >= TradeAge;
 
     public static Result<PopulationRules> Create(
         LifeTable lifeTable,

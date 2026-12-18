@@ -249,7 +249,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         wakeReason: justCompleted ? WakeReason.ActionCompleted : WakeReason.UrgentNeed,
                         previousIntent: npc.CurrentIntent,
                         captureTrace: recordTrace,
-                        eligibility: LivingWorld.Simulation.Ontogeny.OntogenyMechanic.EligibilityFor(world.OntogenyRules, npc.Development),
+                        eligibility: EligibilityOf(world, npc),
                         brainGains: brainOn ? BrainMechanic.GainsFor(world.BrainRules!, npc, now) : null,
                         recountWinner: brainOn);
                     candidate = decision.Action;
@@ -301,7 +301,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                             ProbeBrain(npc, DecisionContextBuilder.Build(world, npc, now, provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
                                 foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty),
                                 rules, world.EconomyRules, continuityAction,
-                                LivingWorld.Simulation.Ontogeny.OntogenyMechanic.EligibilityFor(world.OntogenyRules, npc.Development), candidate, now);
+                                EligibilityOf(world, npc), candidate, now);
                     }
 
                     if (recordTrace)
@@ -558,9 +558,21 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     /// marco o NPC não alcançou vira Idle (sempre elegível). O choro por fome sai da utility, que é quem decide quando o bebê tem fome.</summary>
     internal static ActionType ConstrainByDevelopment(WorldState world, Npc npc, ActionType action)
     {
+        // #532 (AD-375): abaixo da idade de ofício do período ninguém trabalha (NPC ou jogador): a ação de trabalho vira o à toa
+        if (action == ActionType.Work && !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return ActionType.Idle;
         var ontogeny = world.OntogenyRules;
         if (!ontogeny.Enabled || ontogeny.IsEligible(npc.Development, action)) return action;
         return ActionType.Idle;
+    }
+
+    /// <summary>O que a utility pode escolher: o que o desenvolvimento já alcançou (Fase 21) e, abaixo da idade de ofício do período
+    /// (#532, AD-375), sem a ação de trabalho: a criança escolhe entre o que de fato pode fazer, não perde a vez para o trabalho.</summary>
+    internal static ActionEligibility EligibilityOf(WorldState world, Npc npc)
+    {
+        var eligibility = LivingWorld.Simulation.Ontogeny.OntogenyMechanic.EligibilityFor(world.OntogenyRules, npc.Development);
+        return world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))
+            ? eligibility
+            : eligibility with { BlockedMask = eligibility.BlockedMask | (1u << (int)ActionType.Work) };
     }
 
     internal static IEnumerable<Npc> TargetsForTick(WorldState world) => world.NpcWakeBatch;

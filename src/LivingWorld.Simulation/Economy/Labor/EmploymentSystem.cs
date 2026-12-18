@@ -71,7 +71,8 @@ public sealed class EmploymentSystem : ISimulationSystem
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.Employer is not null || !npc.IsAlive) continue;
-            if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Adult) continue;
+            int age = npc.AgeYears(world.CurrentDate);
+            if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
         if (!world.FamilyRules.Names.ReputationHiringOrder || seekers.Count < 2 || (world.Honor is null && !world.CrimeOn)) return seekers;

@@ -84,6 +84,7 @@ public sealed class MaterializationPrior
         long birthday = (long)(rng.OneShot($"materialize-birthday-{key}").NextDouble() * _world.Calendar.HoursPerYear);
         var personality = Personality.RollFrom(rng.OneShot($"materialize-personality-{key}"));
         var profession = RollProfession(rng.OneShot($"materialize-profession-{key}"));
+        if (!_world.PopulationRules.IsTradeAge(ageYears)) profession = ProfessionType.None; // #532 (AD-375): só com idade de ofício
         // quem é mais velho que a cidade nasceu antes dela: na cidade-mãe, se ela veio de outra
         bool olderThanCity = ageYears > _cityAgeYears;
         var bornIn = olderThanCity && _parent is not null ? _parent : _city;
