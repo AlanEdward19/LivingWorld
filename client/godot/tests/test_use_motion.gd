@@ -10,6 +10,7 @@ const BodyPose := preload("res://Scenes/body_pose.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const UseAnchor := preload("res://Scenes/use_anchor.gd")
 
 const IDLE := 5
 const SLEEP := 1
@@ -105,7 +106,11 @@ func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 			check(rig != null and rig.active, tag + ": dentro da casa o corpo é o articulado")
 			match UseMotion.base_of(pose):
 				UseMotion.SIT:
-					var hip: float = Grid.units(UseMotion.SEAT_M) / actor.scale.y + 0.04
+					# #589: o quadril assenta no topo MEDIDO do assento desenhado sob ele (não numa altura fixa de 45 cm)
+					var k: float = Grid.cell_meters * actor.scale.y
+					var seat: Dictionary = UseAnchor.top_under(actor.use_boxes, -0.12, 0.12, -0.1, 0.1, BodyPose.HIP_Y * k * 1.6)
+					check(float(seat.top) > 0.0, tag + ": o assento sob o quadril foi medido na peça")
+					var hip: float = float(seat.top) / k + UseMotion.PELVIS_LOW
 					check(rig.sit_w > 0.9, tag + ": sentado (pés à frente pelo IK)")
 					check(absf(rig._pelvis.position.y - hip) < 0.03, tag + ": quadril na altura do assento (%.3f, esperado %.3f)" % [rig._pelvis.position.y, hip])
 				UseMotion.LIE:
@@ -118,7 +123,10 @@ func test_each_use_puts_the_body_in_its_pose_on_the_piece() -> void:
 				UseMotion.KNEEL: # #322: o vômito ajoelha diante do vaso (lugar e giro do dado do uso)
 					check(absf(rig._pelvis.position.y - UseMotion.KNEEL_HIP) < 0.04, tag + ": de joelhos (%.3f)" % rig._pelvis.position.y)
 				_:
-					check(rig.sit_w < 0.05 and absf(actor._body.position.y) < 0.05, tag + ": em pé")
+					# #589: em pé sobre o chão sob os pés (o piso, o fundo do box): o quadril na altura de quem está de pé ali (o tronco pode
+					# inclinar no quadril para a mão alcançar a peça, mas as pernas seguem em pé)
+					check(rig.sit_w < 0.05 and absf(rig._pelvis.position.y - (BodyPose.HIP_Y + rig.floor_lift)) < 0.05,
+						tag + ": em pé (quadril %.3f, chão %.3f)" % [rig._pelvis.position.y, rig.floor_lift])
 			if UseMotion.drawn_here(pose):
 				for i in 2:
 					if float(rig._ik_w[i]) > 0.5:

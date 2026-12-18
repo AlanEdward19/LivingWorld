@@ -9,7 +9,6 @@ const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd THICKNESS 0.22): a face de dentro da parede
-const MATTRESS_TOP_M := 0.52 ## #315: altura do lençol da cama (`_bed`), em metros: quem dorme deita sobre ele
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
@@ -233,6 +232,7 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 		return _materials[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
+	m.set_meta("kind", kind) # #589: o detector de penetração lê o tecido (cede sob o corpo) pelo material da parte
 	match kind:
 		"wood":
 			m.roughness = 0.62
@@ -474,7 +474,7 @@ static func _toilet(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(0.20, 0.22, 0.30), Vector3(0, 0.11, -0.03), ceramic, 0.03)
 	_cyl(b, 0.185, 0.16, 0.22, Vector3(0, 0.32, 0.055), ceramic, Vector3.ZERO, Vector3(1, 1, 1.4))
 	_cyl(b, 0.19, 0.19, 0.03, Vector3(0, 0.44, 0.055), seat, Vector3.ZERO, Vector3(1, 1, 1.4))
-	_cyl(b, 0.115, 0.115, 0.006, Vector3(0, 0.458, 0.075), water, Vector3.ZERO, Vector3(1, 1, 1.3), true)
+	_cyl(b, 0.115, 0.115, 0.006, Vector3(0, 0.458, 0.075), water, Vector3.ZERO, Vector3(1, 1, 1.3), true).set_meta("liquid", true) # #589: a água não apoia o corpo
 
 
 static func _tv(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
@@ -541,7 +541,7 @@ static func _bathtub(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_box(b, Vector3(w, h - 0.1, wall), Vector3(0, 0.1 + (h - 0.1) / 2.0, d / 2.0 - wall / 2.0), ceramic, 0.02)
 	for sx in [-1.0, 1.0]:
 		_box(b, Vector3(wall, h - 0.1, d - 2.0 * wall + 0.02), Vector3(sx * (w / 2.0 - wall / 2.0), 0.1 + (h - 0.1) / 2.0, 0), ceramic, 0.02)
-	_box(b, Vector3(w - 2.0 * wall, 0.01, d - 2.0 * wall), Vector3(0, h * 0.7, 0), water, 0.004, Vector3.ZERO, true)
+	_box(b, Vector3(w - 2.0 * wall, 0.01, d - 2.0 * wall), Vector3(0, h * 0.7, 0), water, 0.004, Vector3.ZERO, true).set_meta("liquid", true) # #589: o corpo entra na água
 	_cyl(b, 0.014, 0.014, 0.16, Vector3(-w / 2.0 + 0.12, h + 0.06, -d / 2.0 + 0.06), metal, Vector3.ZERO, Vector3.ONE, true)
 	_box(b, Vector3(0.02, 0.02, 0.1), Vector3(-w / 2.0 + 0.12, h + 0.13, -d / 2.0 + 0.1), metal, 0.005, Vector3.ZERO, true)
 	for sx in [-1.0, 1.0]:

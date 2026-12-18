@@ -52,6 +52,12 @@ agentes, 13 FPS na main também: exit 1 só pelo piso). No jogo a mudança é um
 214,0 → 216,0; praça 158,5 → 154,3 (−2,6%, dentro dos 3%); stress:500 13,3 → 13,1 e casa 12,8 → 13,1 (os dois lados presos a ~13 FPS
 com vsync na máquina dividida: piso abaixo igual na base). Sem regressão; motor intocado (custo por NPC-tick igual).
 
+**#589/#538 (AD-398, corpo sem atravessar chão e móvel):** `client-stress.sh --compare` (5 pares, máquina dividida com outra medida)
+contra `1987fcaf`: Vila (150) 159,0 → 180,4; Cidade (400) 97,0 → 141,1; stress:500 13,2 → 13,4 e casa 13,0 → 12,9 (os dois lados
+presos a ~13 FPS). A praça (câmera de gente) caiu na 1ª medida: o rig consultava o chão 3 vezes a mais por pose e assentava a barra
+sem saia. Com `NpcActor.ground_flat` (rua plana pula as consultas) e a barra só em quem veste saia, `--only praca` contra `99a1d605`:
+88,4 → 88,0 (−0,5%; p1 62,7 → 60,0, 3/5 pares abaixo, dentro dos 5%): sem regressão. Motor intocado (custo por NPC-tick igual).
+
 **#593/#599/#602 (AD-402, textos ao jogador):** `client-stress.sh --compare --only village,praca --rounds 3` contra `99a1d605` (máquina dividida, pares
 alternados): Vila (150) 229,1 → 224,7 (−1,9%; p1 180,0 → 180,0); praça 157,4 → 150,5 (−4,4%, 1 de 3 pares abaixo; p1 108,0 → 110,0; pior quadro
 18,1 → 13,3 ms); draws 1513 → 1515 e 597 → 597; pisos ok. Sem regressão. Por quadro nada mudou: o aviso de ocupado sai no máximo a cada 2,5 s;

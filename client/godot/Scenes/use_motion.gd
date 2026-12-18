@@ -7,6 +7,8 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
+const UseAnchor := preload("res://Scenes/use_anchor.gd")
+const ClipProbe := preload("res://Scenes/clip_probe.gd")
 
 const STAND := "stand"
 const SIT := "sit"
@@ -14,7 +16,11 @@ const LIE := "lie"
 const TUB := "tub"
 const KNEEL := "kneel"
 const SLEEP_ACTION := 1 ## ActionType.Sleep: quem dorme sentado (cochilo do sofá, #314) cochila em vez de recostar acordado
-const SEAT_M := 0.45 ## altura do assento da casa (cadeira, sofá, poltrona, pufe, vaso e a cadeira da mesa do computador), em metros
+## #589: o corpo, não o móvel: a pelve desce 0,075 abaixo da junta do quadril (npc_mesh.pelvis), a canela pende à frente da borda do assento
+## com esta folga, e sem peça medida (`use_boxes` vazio) o assento é o da altura do joelho de quem senta (a canela em pé)
+const PELVIS_LOW := 0.075
+const KNEE_CLEAR := 0.07
+const KNEE_SEAT := Pose.ANKLE_H + Pose.SHIN
 const BLEND_RATE := 7.0 ## 1/s: as mãos entram no alvo do uso em ~0,4 s (sem estalo ao chegar e ao levantar)
 const BODY_TASKS := ["faint", "aid", "retch"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
 const FALLEN_Y := 0.12 ## altura do eixo do corpo caído no chão (unidades do boneco): as costas encostam no piso, sem colchão
@@ -42,18 +48,18 @@ const MOTIONS := {
 	"wash": {"base": STAND, "recline": -0.2},
 	"dishes": {"base": STAND, "recline": -0.2},
 	"drink": {"base": STAND},
-	"shower": {"base": STAND},
+	"shower": {"base": STAND, "head_x": -0.28}, # a cabeça para cima já antes de medir a nuca contra o vidro
 	"bathe": {"base": TUB, "recline": 0.45, "forward_m": 0.52, "along_m": 0.09, "knees": 0.5, "turn": 90.0},
 	"watch": {"base": STAND, "recline": 0.07},
 	"read": {"base": STAND, "recline": -0.05},
-	"switch": {"base": STAND, "recline": -0.22},
+	"switch": {"base": STAND, "recline": -0.22, "step_past": -1.0}, # #589: de lado da cúpula (a cabeça não entra nela), a direita no interruptor
 	"tidy": {"base": STAND, "recline": -0.5, "crouch": 0.04}, # #297: arrumar a cama, debruçado sobre o colchão
 	"water": {"base": STAND, "recline": -0.12}, # #297: regar a planta com o regador
 	"fallen": {"base": LIE, "floor": true, "out": true}, # #320: desmaiado no chão onde estava (não é dormir: sem cama, sem "z", largado)
 	"kneel": {"base": KNEEL, "recline": -0.8}, # #320: ajoelhado ao lado de quem caiu, inclinado sobre ele
 	"dress": {"base": STAND, "recline": -0.04}, # #316: trocando de roupa diante do guarda-roupa
-	"vomit": {"base": KNEEL, "recline": -0.95}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado (o lugar e o giro são do dado do uso)
-	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
+	"vomit": {"base": KNEEL, "recline": -0.95, "heave": 0.08}, # #322: ajoelhado diante do vaso, de frente para ele, debruçado (o lugar e o giro são do dado do uso)
+	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09, "heave": 0.1}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
 	"backache": {"base": STAND, "recline": 0.16}, # #323: a gestante parada com dor nas costas: inclinada para trás, as mãos apoiadas na lombar
 	"repair": {"base": KNEEL, "recline": -0.55}, # #427: consertando a peça quebrada: ajoelhado diante dela, curvado, as mãos trabalhando por dentro
 }
@@ -123,42 +129,58 @@ static func _at(a, x: float, y: float, z: float) -> Vector3:
 static func apply(a, name: String, rig_on: bool, w: float) -> void:
 	var spec: Dictionary = MOTIONS[name]
 	var t: float = a._clock + float(a.npc_id) * 0.37
+	if rig_on:
+		a._rig.step_x = 0.0
+	var hz := 0.0 # #589: quanto o corpo recua (ou avança, sentado) no lugar do uso para não entrar na peça (unidades do boneco)
 	match String(spec.base):
 		SIT:
-			_sit(a, spec, rig_on)
+			hz = _sit(a, spec, rig_on)
 		LIE:
 			if bool(spec.get("floor", false)):
 				_fallen(a, rig_on)
 			else:
-				_lie(a)
+				lie(a)
 		KNEEL:
 			_kneel(a, spec, rig_on)
+			hz = _settle(a, rig_on, true, -INF, float(spec.get("heave", 0.0)))
 		TUB:
-			_tub(a, spec)
+			_tub(a, spec, rig_on)
 		_:
+			_stand_on(a, rig_on)
 			_lean(a, float(spec.get("recline", 0.0)), rig_on)
+			if spec.has("step_past"):
+				_step_past(a, float(spec.step_past), rig_on)
+			if spec.has("head_x"):
+				a._head.rotation.x = float(spec.head_x)
 			if rig_on: # de perto o IK das pernas dobra os joelhos sob o quadril que desce; longe (perna inteira) só a inclinação
 				a._body.position.y -= float(spec.get("crouch", 0.0))
+			hz = _clear_back(a, rig_on, true)
+			hz += _settle(a, rig_on, true, -INF, float(spec.get("heave", 0.0)))
+	if rig_on:
+		_side_room(a)
+		if String(spec.base) == STAND:
+			_clear_sides(a)
 	var hip: float = Pose.HIP_Y + a._body.position.y
+	var back := Vector3(0, 0, hz) # os alvos presos ao corpo (colo, cintura, joelho) vão com ele; os da peça (_at) ficam na peça
 	match name:
 		"cuddle": # deitados juntos, acordados: um braço por cima do peito, a cabeça virada para o lado
 			a._arms[1].rotation = Vector3(-0.4, 0.0, 1.1)
 			a._arms[0].rotation = Vector3(-0.15, 0.0, -0.2)
 			a._head.rotation.y = 0.45 + sin(t * 0.4) * 0.08
 		"sit": # sentado reto, mãos nas coxas, olhando em volta devagar
-			_both(a, Vector3(0, hip + 0.18, 0.14), 0.15, rig_on, w)
+			_both(a, Vector3(0, hip + 0.18, 0.14) + back, 0.15, rig_on, w)
 			a._head.rotation.y = sin(t * 0.25) * 0.35
 		"lounge": # recostado (ver TV, relaxar): mãos largadas sobre a barriga e a coxa, cabeça apoiada
-			_hand(a, 0, Vector3(-0.16, hip + 0.2, 0.1), rig_on, w)
-			_hand(a, 1, Vector3(0.16, hip + 0.18, 0.11), rig_on, w)
+			_hand(a, 0, Vector3(-0.16, hip + 0.2, 0.1) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.16, hip + 0.18, 0.11) + back, rig_on, w)
 			a._head.rotation.x = -0.12
 			a._head.rotation.y = sin(t * 0.18) * 0.18
 		"sit-talk": # conversa sentado: gesticula e vira a cabeça para o lado de quem ouve
-			_hand(a, 0, Vector3(-0.1 + sin(t * 2.1) * 0.03, hip + 0.28 + sin(t * 3.0) * 0.04, 0.2), rig_on, w)
-			_hand(a, 1, Vector3(0.12, hip + 0.3 + cos(t * 2.6) * 0.05, 0.2 + sin(t * 1.7) * 0.03), rig_on, w)
+			_hand(a, 0, Vector3(-0.1 + sin(t * 2.1) * 0.03, hip + 0.28 + sin(t * 3.0) * 0.04, 0.2) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.12, hip + 0.3 + cos(t * 2.6) * 0.05, 0.2 + sin(t * 1.7) * 0.03) + back, rig_on, w)
 			a._head.rotation.y = 0.45 * sin(t * 0.5)
 		"doze": # cochilo sentado: cabeça caída para o lado, mãos largadas no colo, olhos fechados
-			_both(a, Vector3(0, hip + 0.19, 0.1), 0.16, rig_on, w)
+			_both(a, Vector3(0, hip + 0.19, 0.1) + back, 0.16, rig_on, w)
 			a._head.rotation.x = 0.42
 			a._head.rotation.z = 0.22
 		"dine": # sentado à mesa: a mão esquerda apoiada na mesa, o garfo do prato à boca em ciclo
@@ -167,11 +189,11 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 1, _plate_to_mouth(a, _at(a, 0.1, 0.78, 0.3), bite, rig_on), rig_on, w)
 			a._head.rotation.x = 0.22 - 0.18 * bite
 		"toilet": # inclinado à frente, cotovelos nos joelhos, mãos juntas
-			_both(a, Vector3(0, hip + 0.2, 0.2), 0.04, rig_on, w)
+			_both(a, Vector3(0, hip + 0.2, 0.2) + back, 0.04, rig_on, w)
 			a._head.rotation.x = 0.25
 		"type": # na mesa do computador: as duas mãos no teclado batendo, a cabeça na tela
-			_hand(a, 0, _at(a, -0.01, 0.78, 0.28) + Vector3(0, maxf(0.0, sin(t * 17.0)) * 0.014, 0), rig_on, w)
-			_hand(a, 1, _at(a, 0.13, 0.78, 0.28) + Vector3(0, maxf(0.0, sin(t * 19.0 + 1.3)) * 0.014, 0), rig_on, w)
+			_hand(a, 0, _at(a, -0.01, 0.78, 0.28), rig_on, w, Vector3(0, maxf(0.0, sin(t * 17.0)) * 0.014, 0))
+			_hand(a, 1, _at(a, 0.13, 0.78, 0.28), rig_on, w, Vector3(0, maxf(0.0, sin(t * 19.0 + 1.3)) * 0.014, 0))
 			a._head.rotation.x = -0.08
 		"cook": # no fogão: a mão direita mexe a panela em círculo, a esquerda segura o cabo
 			_hand(a, 1, _at(a, 0.08, 0.98, 0.34) + Vector3(cos(t * 4.6) * 0.04, 0.0, sin(t * 4.6) * 0.03), rig_on, w)
@@ -194,27 +216,28 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 		"drink": # copo na mão direita: sobe à boca e a cabeça inclina para trás; a esquerda apoiada na pia
 			var sip := _cycle(t, 4.0, 0.4)
 			_hand(a, 0, _at(a, -0.14, 0.9, 0.3), rig_on, w)
-			_hand(a, 1, _plate_to_mouth(a, Vector3(0.1, 0.62, 0.22), sip, rig_on), rig_on, w)
+			_hand(a, 1, _plate_to_mouth(a, Vector3(0.1, 0.62, 0.22) + back, sip, rig_on), rig_on, w)
 			a._head.rotation.x = -0.32 * sip
 		"shower": # debaixo do chuveiro: cabeça para cima, as mãos esfregando o cabelo
 			var scrub := sin(t * 6.0) * 0.03
-			_hand(a, 0, Vector3(-0.1, 1.05 + scrub, 0.03), rig_on, w)
-			_hand(a, 1, Vector3(0.1, 1.05 - scrub, 0.03), rig_on, w)
+			_hand(a, 0, Vector3(-0.1, hip + 0.69 + scrub, 0.03) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.1, hip + 0.69 - scrub, 0.03) + back, rig_on, w)
 			a._head.rotation.x = -0.28
 		"bathe": # na banheira: recostado na borda, as mãos jogando água nos braços
 			var splash := sin(t * 1.6)
-			a._arms[0].rotation = Vector3(-0.9 + splash * 0.2, 0.0, -0.25)
-			a._arms[1].rotation = Vector3(-1.2 - splash * 0.25, 0.0, 0.35)
+			var chest: Transform3D = a._body.transform # #589: as mãos na água diante do peito (dentro da banheira), não abertas pela louça
+			_hand(a, 0, chest * Vector3(-0.12, 0.52 + splash * 0.04, 0.16), rig_on, maxf(w, 0.6))
+			_hand(a, 1, chest * Vector3(0.12, 0.5 - splash * 0.05, 0.17), rig_on, maxf(w, 0.6))
 			a._head.rotation.x = 0.35
 		"watch": # ver TV em pé: recostado, mãos na cintura, cabeça um pouco para cima, o peso de um pé para o outro
-			_hand(a, 0, Vector3(-0.2, 0.5, 0.05), rig_on, w)
-			_hand(a, 1, Vector3(0.2, 0.5, 0.05), rig_on, w)
+			_hand(a, 0, Vector3(-0.2, 0.5, 0.05) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.2, 0.5, 0.05) + back, rig_on, w)
 			a._head.rotation.x = -0.1
 			a._body.rotation.z = sin(t * 0.3) * 0.03
 		"read": # livro aberto nas duas mãos, cabeça baixa; de tempos em tempos a direita vira a página
 			var page := _cycle(t, 6.0, 0.12)
-			_hand(a, 0, Vector3(-0.07, 0.68, 0.25), rig_on, w)
-			_hand(a, 1, Vector3(lerpf(0.07, -0.05, page), 0.68 + 0.03 * page, 0.25), rig_on, w)
+			_hand(a, 0, Vector3(-0.07, 0.68, 0.25) + back, rig_on, w)
+			_hand(a, 1, Vector3(lerpf(0.07, -0.05, page), 0.68 + 0.03 * page, 0.25) + back, rig_on, w)
 			a._head.rotation.x = 0.42
 		"fallen": # desmaiado: um braço largado acima da cabeça, o outro aberto no chão, a cabeça tombada para o lado, sem tônus
 			a._arms[0].rotation = Vector3(-2.9, 0.0, -0.45)
@@ -222,24 +245,24 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			a._head.rotation = Vector3(0.05, 0.75, 0.0)
 		"kneel": # ajoelhado ao lado de quem caiu: as mãos no peito dele, a direita dá tapinhas no ombro; os olhos no rosto
 			var pat := maxf(0.0, sin(t * 5.0)) * 0.03
-			_hand(a, 0, Vector3(-0.09, 0.27, KNEEL_REACH - 0.03), rig_on, w)
-			_hand(a, 1, Vector3(0.1, 0.29 + pat, KNEEL_REACH + 0.02), rig_on, w)
+			_hand(a, 0, Vector3(-0.09, 0.27, KNEEL_REACH - 0.03) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.1, 0.29 + pat, KNEEL_REACH + 0.02) + back, rig_on, w)
 			a._head.rotation.x = 0.35
 			a._head.rotation.y = -0.25
 		"dress": # #316: diante do guarda-roupa: as duas mãos puxam a peça pela cabeça e descem ajeitando o corpo, em ciclo
 			var pull := _cycle(t, 3.2, 0.6)
-			_both(a, Vector3(0, lerpf(0.66, 1.14, pull), lerpf(0.16, 0.08, pull)), lerpf(0.17, 0.09, pull), rig_on, w)
+			_both(a, Vector3(0, lerpf(0.66, 1.14, pull), lerpf(0.16, 0.08, pull)) + back, lerpf(0.17, 0.09, pull), rig_on, w)
 			a._head.rotation.x = 0.1 - 0.25 * pull
 		"vomit": # #322: ajoelhado diante do vaso, as duas mãos na borda, a cabeça baixa sobre ele dando trancos
 			var heave := maxf(0.0, sin(t * 3.4)) * maxf(0.0, sin(t * 0.9 + 0.6))
-			_hand(a, 0, Vector3(-0.15, 0.46, 0.36), rig_on, w)
-			_hand(a, 1, Vector3(0.15, 0.46, 0.36), rig_on, w)
+			_hand(a, 0, Vector3(-0.15, 0.46, 0.36) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.15, 0.46, 0.36) + back, rig_on, w)
 			a._head.rotation.x = 0.5 + 0.22 * heave
 			a._body.rotation.x += 0.08 * heave
 		"retch": # #322: na rua, em pé onde parou: curvado, as mãos apoiadas nos joelhos, a cabeça baixa dando trancos
 			var heave := maxf(0.0, sin(t * 3.4)) * maxf(0.0, sin(t * 0.9 + 0.6))
-			_hand(a, 0, Vector3(-RETCH_KNEE.x, RETCH_KNEE.y, RETCH_KNEE.z), rig_on, w)
-			_hand(a, 1, RETCH_KNEE, rig_on, w)
+			_hand(a, 0, Vector3(-RETCH_KNEE.x, RETCH_KNEE.y, RETCH_KNEE.z) + back, rig_on, w)
+			_hand(a, 1, RETCH_KNEE + back, rig_on, w)
 			a._head.rotation.x = 0.15 + 0.25 * heave
 			a._body.rotation.x += 0.1 * heave
 		"tidy": # #297: arrumar a cama: debruçado sobre o colchão, as duas mãos esticam o lençol de um lado para o outro e alisam
@@ -251,18 +274,18 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 		"water": # #297: regar a planta: a direita segura o regador inclinado sobre o vaso, balançando devagar; a esquerda na cintura
 			var pour := 0.5 + 0.5 * sin(t * 1.3)
 			_hand(a, 1, _at(a, 0.08, 0.84 - 0.05 * pour, 0.28 + 0.03 * pour), rig_on, w)
-			_hand(a, 0, Vector3(-0.2, 0.52, 0.04), rig_on, w)
+			_hand(a, 0, Vector3(-0.2, 0.52, 0.04) + back, rig_on, w)
 			a._head.rotation.x = 0.35
 		"backache": # #323: em pé, a barriga à frente e o tronco para trás, as duas mãos na lombar; o corpo balança devagar de um pé para o outro
 			var sway := sin(t * 1.1)
-			_hand(a, 0, Vector3(-BACK_HAND.x, BACK_HAND.y, BACK_HAND.z), rig_on, w)
-			_hand(a, 1, BACK_HAND, rig_on, w)
+			_hand(a, 0, Vector3(-BACK_HAND.x, BACK_HAND.y, BACK_HAND.z) + back, rig_on, w)
+			_hand(a, 1, BACK_HAND + back, rig_on, w)
 			a._head.rotation.x = -0.06
 			a._body.rotation.z = 0.035 * sway
 		"repair": # #427: ajoelhado diante da peça: a esquerda segura firme, a direita aperta (gira a chave em vaivém); a cabeça olha onde as mãos trabalham
 			var turn := sin(t * 4.5)
-			_hand(a, 0, Vector3(-0.12, 0.5, 0.34), rig_on, w)
-			_hand(a, 1, Vector3(0.08 + 0.03 * turn, 0.52 + 0.02 * absf(turn), 0.36), rig_on, w)
+			_hand(a, 0, Vector3(-0.12, 0.5, 0.34) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.08, 0.52, 0.36) + back, rig_on, w, Vector3(0.03 * turn, 0.02 * absf(turn), 0))
 			a._head.rotation.x = 0.4
 			a._head.rotation.y = -0.1 * turn
 		"switch": # estica a mão até o interruptor da luminária e aperta
@@ -270,6 +293,48 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_hand(a, 1, _at(a, 0.1, 0.8, 0.36) + Vector3(0, 0, 0.02 * press), rig_on, w)
 			a._arms[0].rotation.x = -0.15
 			a._head.rotation.x = 0.15
+	if String(spec.base) == LIE and bool(spec.get("floor", false)):
+		_rest_on_floor(a)
+
+
+## #589: o corpo largado no chão (caído) encosta no piso pela malha desenhada: o tronco (girado de lado) desce ou sobe até tocar o chão, e a
+## cabeça, se a nuca e o cabelo ainda entram nele (a cabeça e o cabelo da criança são maiores que as costas dela), gira o mínimo no pescoço
+## até pousar; o que ainda faltar ergue o corpo. Só para quem está caído (raro): mede os vértices da malha (cache por malha).
+const REST_TURNS := [0.15, 0.3, 0.45, 0.6, 0.8]
+static func _rest_on_floor(a) -> void:
+	var inv: Transform3D = a.global_transform.affine_inverse()
+	a._body.position.y -= _lowest(inv, [a._torso])
+	var heads: Array = a._head.find_children("*", "MeshInstance3D", true, false)
+	var low := _lowest(inv, heads)
+	if low >= 0.0:
+		return
+	var base: Vector3 = a._head.rotation
+	var best := base
+	for turn in REST_TURNS:
+		for axis in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+			a._head.rotation = base + axis * float(turn)
+			var now := _lowest(inv, heads)
+			if now > low:
+				low = now
+				best = a._head.rotation
+		if low >= 0.0:
+			break
+	a._head.rotation = best
+	if low < 0.0:
+		a._body.position.y -= low
+
+
+## O ponto mais baixo (unidades do boneco, referencial do ator) das malhas visíveis `parts`.
+static func _lowest(inv: Transform3D, parts: Array) -> float:
+	var low := INF
+	for found in parts:
+		var part := found as MeshInstance3D
+		if part == null or part.mesh == null or not part.is_visible_in_tree():
+			continue
+		var xf: Transform3D = inv * part.global_transform
+		for p in ClipProbe.mesh_points(part.mesh):
+			low = minf(low, (xf * p).y)
+	return low if low < INF else 0.0
 
 
 ## Em pé com o tronco inclinado (`recline` < 0 inclina à frente, sobre a peça). Sem rig, a coluna gira no quadril (o rig faz isso no fim).
@@ -284,31 +349,321 @@ static func _pivot(a) -> void:
 	a._body.position += pivot - Basis(Vector3.RIGHT, a._body.rotation.x) * pivot
 
 
-## Sentado no assento (SEAT_M): o quadril desce (ou sobe, criança) à altura do assento, as coxas para a frente; de perto os pés vão ao chão
-## à frente pelo IK (criança: pendurados); longe a perna inteira aponta para lá.
-static func _sit(a, spec: Dictionary, rig_on: bool) -> void:
-	var hip := _m(a, float(spec.get("seat_m", SEAT_M))) + 0.04
-	a._body.position.y = hip - Pose.HIP_Y
+## Metros por unidade do boneco (a altura dele muda a conta: a peça mede em metros, o corpo em unidades).
+static func _k(a) -> float:
+	return Grid.cell_meters * maxf(a.scale.y, 0.01)
+
+
+## #589: sentado no topo MEDIDO do assento sob o quadril (`use_boxes`: as peças desenhadas; o macio afunda), a pelve apoiada nele; o quadril
+## avança só o que falta para o joelho passar da borda (o sofá fundo), e a canela pende à frente dela. Sem peça medida, o assento da altura
+## do joelho. De perto os pés vão ao chão pelo IK (criança: pendurados); longe a perna inteira aponta para lá. Devolve o avanço (unidades).
+static func _sit(a, spec: Dictionary, rig_on: bool) -> float:
+	var k := _k(a)
+	var seat: Dictionary = {"top": -1.0, "front": 0.0}
+	if not a.use_boxes.is_empty():
+		seat = UseAnchor.top_under(a.use_boxes, -0.12, 0.12, -0.1, 0.1, Pose.HIP_Y * k * 1.6)
+	var found: bool = float(seat.top) > 0.0
+	var top: float = float(seat.top) / k if found else KNEE_SEAT
+	var hip := top + PELVIS_LOW
+	var hz := 0.0
+	if found:
+		hz = clampf(float(seat.front) / k + KNEE_CLEAR - Pose.THIGH, 0.0, maxf(float(seat.front) / k - PELVIS_LOW, 0.0))
+	a._body.position = Vector3(0, hip - Pose.HIP_Y, hz)
 	a._body.rotation.x = -float(spec.get("recline", 0.0))
-	var foot_y := maxf(Pose.ANKLE_H, hip - 0.245)
-	var foot_z := 0.17
+	if found: # as costas e a saia longe do encosto (avança) e o tronco longe da mesa à frente (recua: vale mais, a mesa é o que se vê)
+		hz += _clear_back(a, rig_on)
+		a._body.position.z = hz
+		var ahead := _settle(a, rig_on, false, float(seat.top) + UseAnchor.SINK_M + 0.01)
+		hz += ahead
+		a._body.position.z = hz
+	# a coxa deita no assento (o joelho na altura do quadril, logo além da borda) e a canela pende dela: o pé chega ao chão se a canela
+	# alcança; se o assento é mais alto que o joelho de quem senta, o pé fica no ar (a coxa não atravessa o assento para o pé pisar)
+	var foot_y := maxf(Pose.ANKLE_H, hip - Pose.SHIN)
+	var foot_z := Pose.THIGH + 0.01
+	if found: # o joelho que não passa da borda (a criança no pufe): a canela sai em diagonal à frente dela, não para dentro do assento
+		foot_z = maxf(foot_z, float(seat.front) / k - hz + KNEE_CLEAR)
 	if rig_on:
 		a._rig.seat(foot_y, foot_z)
+		a._rig.hip_z = hz
+		a._rig.drape_floor = top
 	else:
 		_pivot(a)
 		for i in a._legs.size():
 			a._legs[i].position.y = hip
+			a._legs[i].position.z = hz
 			a._legs[i].rotation.x = -atan2(foot_z + 0.03, hip - foot_y)
+	return hz
 
 
-## Deitado de costas, como a pose de dormir; `lie_lift` (o interior diz, pela cama do catálogo) o põe sobre o colchão.
-static func _lie(a) -> void:
-	a._body.rotation.x = -PI / 2.0
-	a._body.position = Vector3(0, 0.27 + a.lie_lift, a.LYING_SHIFT - 0.28)
-	a._head.rotation.x = 0.2
+## Deitado de costas (dormir, abraçados): as costas no topo MEDIDO do que está sob o tronco (o lençol e a coberta da cama, que afundam) e,
+## se o travesseiro sob a cabeça é mais alto, o tronco se ergue nele (inclinado no quadril) em vez da cabeça entrar no travesseiro. Sem peça
+## medida, no chão do corpo (a cama própria do NPC é desenhada à altura dele).
+static func lie(a, own: Array = []) -> void:
+	var boxes: Array = own if not own.is_empty() else a.use_boxes
+	var hip_z: float = a.LYING_SHIFT - 0.64
+	var axis := 0.27
+	var tilt := 0.0
+	if not boxes.is_empty():
+		var k := _k(a)
+		var torso: AABB = a._torso.transform * a._torso.mesh.get_aabb()
+		var back: float = -torso.position.z # do meio do tronco às costas (deitado, o -z do tronco vira -y)
+		var under := UseAnchor.top_under(boxes, -0.15, 0.15, (hip_z - 0.5) * k, hip_z * k, 1.2)
+		if float(under.top) > 0.0:
+			axis = float(under.top) / k + back
+		var head_y: float = a._head.position.y - Pose.HIP_Y # do quadril à cabeça, ao longo do corpo
+		var pillow := UseAnchor.top_under(boxes, -0.08, 0.08, (hip_z - head_y - 0.08) * k, (hip_z - head_y + 0.08) * k, 1.2)
+		if float(pillow.top) > 0.0:
+			tilt = asin(clampf((float(pillow.top) / k + _head_back(a) - axis) / head_y, 0.0, 0.4))
+		# a cabeça não entra na cabeceira: o corpo desce na cama o que faltar (o mais alto não cabe no meio do colchão)
+		var reach: float = head_y * cos(tilt) + _head_back(a)
+		var head_at := Vector3(0, axis + head_y * sin(tilt), hip_z - head_y * cos(tilt)) * k
+		var board := -INF
+		for entry in boxes:
+			var box: AABB = entry.box
+			if box.end.z < head_at.z and box.position.y < head_at.y + 0.1 and box.end.y > head_at.y - 0.1 and absf(box.get_center().x) < box.size.x * 0.5 + 0.1:
+				board = maxf(board, box.end.z)
+		if board > -INF:
+			hip_z = maxf(hip_z, (board + UseAnchor.CLEAR_M) / k + reach)
+	var basis := Basis(Vector3.RIGHT, -PI / 2.0 + tilt)
+	a._body.basis = basis
+	a._body.position = Vector3(0, axis, hip_z) - basis * Vector3(0, Pose.HIP_Y, 0)
+	a._head.rotation.x = 0.2 - tilt
 	for i in a._legs.size():
-		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), 0.27 + a.lie_lift, a.LYING_SHIFT - 0.64)
+		a._legs[i].position = Vector3(a.LEG_X * (-1 if i == 0 else 1), axis, hip_z)
 		a._legs[i].rotation.x = -PI / 2.0
+
+
+## Da junta da cabeça à nuca (unidades, com o cabelo): o quanto a cabeça deitada desce abaixo do eixo do pescoço.
+static func _head_back(a) -> float:
+	var out := 0.0
+	for part in a._head.get_children():
+		var mesh := part as MeshInstance3D
+		if mesh != null and mesh.mesh != null and mesh.visible:
+			var box: AABB = (a._head.transform * mesh.transform) * mesh.mesh.get_aabb()
+			out = maxf(out, a._head.position.z - box.position.z)
+	return out
+
+
+## #589: em pé sobre o que está sob os pés (o piso do box do chuveiro): o corpo sobe o topo medido; o rig planta os pés nele.
+static func _stand_on(a, rig_on: bool) -> void:
+	if a.use_boxes.is_empty():
+		return
+	var k := _k(a)
+	var under := UseAnchor.top_under(a.use_boxes, -0.12, 0.12, -0.1, 0.1, 0.25)
+	if float(under.top) <= 0.0:
+		return
+	var lift := float(under.top) / k
+	a._body.position.y += lift
+	if rig_on:
+		a._rig.floor_lift = lift
+	else:
+		for leg in a._legs:
+			leg.position.y += lift
+
+
+## #589: o corpo (tronco, cabeça, barra da saia, já inclinado sobre a peça) recua no lugar do uso até cada ponto da frente ficar atrás da
+## face da peça na altura dele (o fogão, a geladeira, o abajur de pé, a cama que se arruma); nunca avança. Devolve o recuo (unidades, <= 0).
+static func _settle(a, rig_on: bool, apply_legs: bool = true, support: float = -INF, heave: float = 0.0) -> float:
+	if a.use_boxes.is_empty():
+		return 0.0
+	var k := _k(a)
+	var xf: Transform3D = a._body.transform
+	if heave > 0.0: # o tranco (vomitar) inclina mais o tronco depois: o recuo vale para o tranco inteiro
+		xf.basis = Basis(Vector3.RIGHT, a._body.rotation.x + heave)
+	if rig_on: # o rig ainda gira a coluna no quadril no fim do quadro: o ponto é o de depois disso
+		var pivot := Vector3(0, Pose.HIP_Y, 0)
+		xf.origin += pivot - Basis(Vector3.RIGHT, a._body.rotation.x + heave) * pivot
+	var shift := 0.0
+	for p: Vector3 in _front_points(a):
+		var q: Vector3 = xf * p
+		var face := UseAnchor.face_at(a.use_boxes, q.y * k, q.z * k, 0.17, -0.35, support, _side(a, rig_on) * k)
+		if face < INF:
+			shift = minf(shift, face - UseAnchor.CLEAR_M - q.z * k)
+	var hz := shift / k
+	if hz < 0.0 and apply_legs:
+		a._body.position.z += hz
+		if rig_on:
+			a._rig.hip_z += hz
+		else:
+			for leg in a._legs:
+				leg.position.z += hz
+	return hz
+
+
+## #589: sentado, quanto o corpo avança para as costas e a roda da saia não entrarem no encosto e nos braços do assento (unidades, >= 0).
+static func _clear_back(a, rig_on: bool, apply_legs: bool = false) -> float:
+	if a.use_boxes.is_empty():
+		return 0.0
+	var k := _k(a)
+	var xf: Transform3D = a._body.transform
+	if rig_on:
+		var pivot := Vector3(0, Pose.HIP_Y, 0)
+		xf.origin += pivot - Basis(Vector3.RIGHT, a._body.rotation.x) * pivot
+	var torso: AABB = a._torso.transform * a._torso.mesh.get_aabb()
+	var points: Array = []
+	var y := torso.position.y + 0.02
+	while y < torso.end.y:
+		points.append(Vector3(0, y, torso.position.z))
+		y += 0.02
+	for part in a._head.get_children(): # a nuca (a esfera da cabeça com o cabelo) longe do vidro do box atrás
+		var mesh := part as MeshInstance3D
+		if mesh != null and mesh.mesh != null and mesh.visible:
+			var box: AABB = (a._head.transform * mesh.transform) * mesh.mesh.get_aabb()
+			points.append(Vector3(0, box.get_center().y, box.position.z)) # a caixa já girada com a cabeça: a nuca é o fundo dela
+	if a._rig != null and a._rig.active and a._rig._hem.visible:
+		var hem: AABB = a._rig._hem.transform * a._rig._hem.mesh.get_aabb()
+		points.append(Vector3(0, hem.position.y + 0.01, hem.position.z))
+	var shift := 0.0
+	for p: Vector3 in points:
+		var q: Vector3 = xf * p
+		# o que começa atrás do ponto, ou atrás do meio do corpo (o ponto que já passou do vidro fino ainda é empurrado de volta por ele)
+		var cx := _side(a, rig_on) * k
+		var face := UseAnchor.face_behind(a.use_boxes, q.y * k, cx - 0.12, cx + 0.12, maxf(q.z * k + 0.05, a._body.position.z * k - 0.05))
+		if face > -INF:
+			shift = maxf(shift, face + UseAnchor.CLEAR_M - q.z * k)
+	var hz := shift / k
+	if hz > 0.0 and apply_legs:
+		a._body.position.z += hz
+		if rig_on:
+			a._rig.hip_z += hz
+		else:
+			for leg in a._legs:
+				leg.position.z += hz
+	return hz
+
+
+## #589: o passo de lado (`dir` -1 esquerda, +1 direita) até a esfera da cabeça (com o cabelo) sair de trás do que está à frente na
+## altura dela (a cúpula do abajur): a mão alcança o interruptor no pé da peça sem a cabeça entrar na cúpula. Quem passa por baixo (a
+## criança) não se mexe. Dado da pose (`step_past`), o mesmo para o jogador e os NPCs.
+static func _step_past(a, dir: float, rig_on: bool) -> void:
+	if a.use_boxes.is_empty():
+		return
+	var k := _k(a)
+	var need := 0.0
+	for part in a._head.get_children():
+		var mesh := part as MeshInstance3D
+		if mesh == null or mesh.mesh == null or not mesh.visible:
+			continue
+		# a cabeça sem o giro dela (olhar para o lado não faz o corpo balançar de lado)
+		var box: AABB = (Transform3D(Basis(), a._head.position) * mesh.transform) * mesh.mesh.get_aabb()
+		var c: Vector3 = (a._body.transform * box.get_center()) * k
+		var r := box.size.length() * 0.5 * k
+		for entry in a.use_boxes:
+			var piece: AABB = entry.box
+			if piece.position.y >= c.y + r or piece.end.y <= c.y - r or piece.end.z <= c.z - r or piece.position.x >= c.x + r or piece.end.x <= c.x - r:
+				continue
+			var past := (piece.end.x + r + UseAnchor.CLEAR_M - c.x) if dir > 0.0 else (piece.position.x - r - UseAnchor.CLEAR_M - c.x)
+			need = maxf(need, past) if dir > 0.0 else minf(need, past)
+	var step := need / k
+	a._body.position.x += step
+	if rig_on:
+		a._rig.step_x = step
+	else:
+		for leg in a._legs:
+			leg.position.x += step
+
+
+## O passo de lado do corpo no lugar do uso (unidades): o recuo e o encosto valem para a faixa onde o corpo está.
+static func _side(a, rig_on: bool) -> float:
+	return float(a._rig.side()) if rig_on and a._rig != null else 0.0
+
+
+## #589: o recuo da pose base desenhada pelo ator (comer em pé à mesa): o mesmo de `_settle`, para quem não é desenhado aqui; e a mão
+## que a pose dele leva para dentro do tampo (o braço da criança que balança à altura da mesa) fica na superfície.
+static func settle(a, rig_on: bool) -> void:
+	_settle(a, rig_on)
+	if a.base_pose() == "eat": # comer em pé à mesa: a esquerda no tampo MEDIDO, a direita do prato à boca (não balança pelo tampo)
+		var t: float = a._clock + float(a.npc_id) * 0.37
+		var bite := _cycle(t, 2.6, 0.45)
+		var top := _top_at(a, 0.0, 0.3, 0.76)
+		_hand(a, 0, _at(a, -0.18, top, 0.3), rig_on, 1.0)
+		_hand(a, 1, _plate_to_mouth(a, _at(a, 0.1, top + 0.02, 0.3), bite, rig_on), rig_on, 1.0)
+
+
+## O topo (m) do que é duro sob o ponto (x, z) do uso, em metros (o tampo da mesa); `fallback` sem peça medida ali.
+static func _top_at(a, x: float, z: float, fallback: float) -> float:
+	var under := UseAnchor.top_under(a.use_boxes.filter(func(e): return not bool(e.soft)), x - 0.15, x + 0.15, z - 0.1, z + 0.1, 1.3)
+	return float(under.top) if float(under.top) > 0.0 else fallback
+
+
+## #589: em pé no lugar do uso, o corpo dá um passo de lado até os braços (a malha deles como o quadro anterior a desenhou) ficarem longe
+## das peças dos lados (o vidro do box para quem ergue as mãos ao cabelo). O passo persiste no uso (`side_x` do rig) e volta devagar ao meio.
+const SIDE_MAX := 0.25 ## o passo de lado que o braço pede, no máximo (unidades): fica no lugar do uso
+static func _clear_sides(a) -> void:
+	var k := _k(a)
+	var inverse: Transform3D = a.global_transform.affine_inverse()
+	var push_pos := 0.0
+	var push_neg := 0.0
+	var surplus := INF
+	for arm in a._arms:
+		# só o braço de cima, que vai com o corpo: o antebraço e a mão seguem o alvo preso à peça (a torneira junto à parede) e empurrariam o
+		# corpo para o lado sem fim
+		for mesh: MeshInstance3D in arm.find_children("*", "MeshInstance3D", false, false):
+			if mesh.mesh == null or not mesh.is_visible_in_tree():
+				continue
+			var b: AABB = inverse * (mesh.global_transform * mesh.mesh.get_aabb())
+			# o corpo deste quadro ainda não deu o passo (`side_x` entra no fim): o braço medido vai para onde o passo o leva
+			b = AABB((b.position + Vector3(a._rig.side_x, 0, 0)) * k, b.size * k)
+			for entry in a.use_boxes:
+				var box: AABB = entry.box
+				if bool(entry.soft) or box.position.y > b.end.y or box.end.y < b.position.y or box.position.z > b.end.z or box.end.z < b.position.z:
+					continue
+				if box.position.z > b.get_center().z or box.end.z < b.get_center().z:
+					continue # à frente (a parede do fundo para o braço que se estende) ou atrás do braço: não é peça do lado
+				if box.get_center().x < 0.0 and box.end.x <= b.get_center().x: # à esquerda
+					push_pos = maxf(push_pos, box.end.x + UseAnchor.CLEAR_M - b.position.x)
+					surplus = minf(surplus, b.position.x - box.end.x)
+				elif box.get_center().x > 0.0 and box.position.x >= b.get_center().x:
+					push_neg = minf(push_neg, box.position.x - UseAnchor.CLEAR_M - b.end.x)
+					surplus = minf(surplus, box.position.x - b.end.x)
+	var step := (push_pos + push_neg) / k
+	if step == 0.0 and surplus > UseAnchor.CLEAR_M * 2.0: # longe de tudo: volta ao meio do lugar aos poucos
+		step = -signf(a._rig.side_x) * minf(absf(a._rig.side_x), 0.002)
+	a._rig.side_x = clampf(a._rig.side_x + step, -SIDE_MAX, SIDE_MAX)
+	a._body.position.x += a._rig.side_x # o passo do uso (`step_x`) já foi dado em `_step_past`
+
+
+## #589: o espaço dos lados da barra da saia (o vidro do box, o braço da poltrona): a roda fecha até caber, como o pano que encosta.
+static func _side_room(a) -> void:
+	if a.use_boxes.is_empty() or not a._rig._hem.visible:
+		return
+	var k := _k(a)
+	var hem_y: float = (a._body.position.y + 0.43 - a._rig._hem_len) * k
+	var z: float = a._body.position.z * k
+	var room := INF
+	for entry in a.use_boxes:
+		var box: AABB = entry.box
+		if box.end.y < hem_y or box.position.y > hem_y + 0.35 or box.end.z < z - 0.3 or box.position.z > z + 0.3:
+			continue
+		if box.position.x > 0.0:
+			room = minf(room, box.position.x)
+		elif box.end.x < 0.0:
+			room = minf(room, -box.end.x)
+	if room < INF:
+		a._rig.hem_room = (room - UseAnchor.CLEAR_M) / k
+
+
+## Pontos da frente do corpo no referencial do tronco (unidades): a frente do tronco em três alturas, a da cabeça e a barra da saia.
+static func _front_points(a) -> Array:
+	var out: Array = []
+	var torso: AABB = a._torso.transform * a._torso.mesh.get_aabb()
+	var y := torso.position.y + 0.02
+	while y < torso.end.y: # a cada 0,02 do tronco (2 a 3 cm): o tampo fino da mesa (4 cm) não passa entre dois pontos
+		out.append(Vector3(0, y, torso.end.z))
+		y += 0.02
+	for part in a._head.get_children():
+		var mesh := part as MeshInstance3D
+		if mesh != null and mesh.mesh != null and mesh.visible:
+			var box: AABB = (a._head.transform * mesh.transform) * mesh.mesh.get_aabb()
+			# a esfera que contém a cabeça (com o cabelo): vale para qualquer inclinação que a pose dê ao pescoço depois
+			var radius := box.size.length() * 0.5
+			out.append(Vector3(0, box.get_center().y, box.get_center().z + radius))
+			out.append(Vector3(0, box.get_center().y + radius * 0.7, box.get_center().z + radius * 0.7))
+			out.append(Vector3(0, box.get_center().y + radius, box.get_center().z))
+	if a._rig != null and a._rig.active and a._rig._hem.visible:
+		var hem: AABB = a._rig._hem.transform * a._rig._hem.mesh.get_aabb()
+		out.append(Vector3(0, hem.position.y + 0.01, hem.end.z))
+	return out
 
 
 ## #320: caído no chão onde estava: de costas e meio virado de lado (rola no eixo da coluna), uma perna esticada e a outra com o joelho
@@ -325,12 +680,13 @@ static func _fallen(a, rig_on: bool) -> void:
 
 
 ## #320: ajoelhado: os joelhos no chão (o quadril em KNEEL_HIP), as canelas para trás no piso e o tronco inclinado à frente sobre quem caiu.
-## De perto o IK do rig leva o tornozelo para trás do quadril (o joelho dobra no chão); longe a perna inteira aponta para lá.
+## De perto o IK do rig leva o tornozelo para trás do quadril (o joelho dobra no chão) e o peito do pé deita no piso (#589: a altura do
+## tornozelo sai da malha do sapato com a ponta virada para trás, sem enterrar os dedos); longe a perna inteira aponta para lá.
 static func _kneel(a, spec: Dictionary, rig_on: bool) -> void:
 	a._body.position.y = KNEEL_HIP - Pose.HIP_Y
 	a._body.rotation.x = -float(spec.get("recline", 0.0))
 	if rig_on:
-		a._rig.seat(Pose.ANKLE_H + 0.02, -Pose.SHIN + 0.01, 2.5)
+		a._rig.seat(_ankle_lying(a, KNEEL_TOE), -Pose.SHIN + 0.01, KNEEL_TOE)
 	else:
 		_pivot(a)
 		for i in a._legs.size():
@@ -338,17 +694,71 @@ static func _kneel(a, spec: Dictionary, rig_on: bool) -> void:
 			a._legs[i].rotation.x = acos(clampf((KNEEL_HIP - 0.04) / 0.36, -1.0, 1.0))
 
 
-## Na banheira: o corpo entra na peça (`forward_m` à frente do lugar do uso), vira ao comprido dela (`turn`), senta no fundo recostado e
-## estica as pernas. Tudo no referencial do ator (o mesmo para o NPC e o corpo do jogador, que o motor põe no lugar do uso).
-static func _tub(a, spec: Dictionary) -> void:
+const KNEEL_TOE := 2.5 ## giro do pé ajoelhado (rad): a ponta para trás e para baixo, o peito do pé no chão
+
+
+## A altura do tornozelo (unidades) para o pé girado `pitch` encostar a parte mais baixa do sapato no chão.
+static func _ankle_lying(a, pitch: float) -> float:
+	return a._rig._ankle_for(pitch)
+
+
+## Na banheira: o corpo entra na peça (`forward_m` à frente do lugar do uso), vira ao comprido dela (`turn`), senta no FUNDO MEDIDO dela
+## recostado (#589: a pelve no fundo, sem atravessá-lo; a saia dobra sobre ele) e estica as pernas. Tudo no referencial do ator (o mesmo
+## para o NPC e o corpo do jogador, que o motor põe no lugar do uso).
+static func _tub(a, spec: Dictionary, rig_on: bool) -> void:
 	var yaw := deg_to_rad(float(spec.get("turn", 0.0)))
-	var hip := Vector3(0, _m(a, 0.14), _m(a, float(spec.get("forward_m", 0.0)))) + Basis(Vector3.UP, yaw) * Vector3(0, 0, _m(a, float(spec.get("along_m", 0.0))))
+	var k := _k(a)
+	var at := Vector3(0, 0, _m(a, float(spec.get("forward_m", 0.0)))) + Basis(Vector3.UP, yaw) * Vector3(0, 0, _m(a, float(spec.get("along_m", 0.0))))
+	var floor_u := 0.0
+	if not a.use_boxes.is_empty():
+		var bottom := UseAnchor.top_under(a.use_boxes, at.x * k - 0.1, at.x * k + 0.1, at.z * k - 0.1, at.z * k + 0.1, 0.3)
+		floor_u = maxf(float(bottom.top), 0.0) / k
+	var hip := at + Vector3(0, floor_u + PELVIS_LOW, 0)
 	var basis := Basis.from_euler(Vector3(-float(spec.get("recline", 0.0)), yaw, 0.0))
+	var knees := float(spec.get("knees", 0.0))
+	if not a.use_boxes.is_empty(): # #589: o corpo cabe na banheira MEDIDA: dobra mais os joelhos e escorrega ao comprido até pés, costas e
+		# nuca ficarem dentro das paredes (o adulto alto numa banheira curta encolhe as pernas, não as passa pela louça)
+		var fit := _tub_fit(a, hip, basis, yaw, knees, k)
+		hip = fit[0]
+		knees = fit[1]
 	a._body.basis = basis
 	a._body.position = hip - basis * Vector3(0, Pose.HIP_Y, 0)
+	if rig_on:
+		a._rig.drape_floor = floor_u
 	for i in a._legs.size():
 		a._legs[i].position = hip + Basis(Vector3.UP, yaw) * Vector3(a.LEG_X * (-1 if i == 0 else 1), 0, 0)
-		a._legs[i].rotation = Vector3(-PI / 2.0 - float(spec.get("knees", 0.0)), yaw, 0.0) # joelhos para cima: o corpo cabe na banheira
+		a._legs[i].rotation = Vector3(-PI / 2.0 - knees, yaw, 0.0) # joelhos para cima: o corpo cabe na banheira
+
+
+## [quadril, joelhos] em que pés, costas e nuca ficam longe das paredes da banheira; sem encaixe, o mais perto disso (o de menos pontos dentro).
+static func _tub_fit(a, hip: Vector3, basis: Basis, yaw: float, knees0: float, k: float) -> Array:
+	var head_y: float = a._head.position.y - Pose.HIP_Y
+	var torso: AABB = a._torso.transform * a._torso.mesh.get_aabb()
+	var best := [hip, knees0]
+	var best_bad := 99
+	var knees := knees0
+	while knees <= 1.31:
+		var legs := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -PI / 2.0 - knees)
+		var along := Vector3((legs * Vector3(0, -1, 0)).x, 0, (legs * Vector3(0, -1, 0)).z).normalized()
+		for n in 41:
+			var slide := (0.005 * float((n + 1) / 2) * (1.0 if n % 2 == 1 else -1.0)) / k # 0, +0,5 cm, -0,5 cm, ...
+			var at := hip + along * slide
+			var ankle := at + legs * Vector3(0, -(Pose.THIGH + Pose.SHIN), 0)
+			var points := [ankle + legs * Vector3(0, 0, 0.11), at + basis * Vector3(0, head_y, -0.13),
+				at + basis * Vector3(0, torso.get_center().y - Pose.HIP_Y, torso.position.z)]
+			for d in [0.12, 0.2, 0.28, 0.34, 0.4]: # a perna inteira (a canela não atravessa a parede com o pé já do lado de fora)
+				points.append(at + legs * Vector3(0, -d, 0))
+			var bad := 0
+			for p in points:
+				if UseAnchor.inside_hard(a.use_boxes, p * k, UseAnchor.CLEAR_M):
+					bad += 1
+			if bad < best_bad:
+				best_bad = bad
+				best = [at, knees]
+			if bad == 0:
+				return best
+		knees += 0.1
+	return best
 
 
 ## 0..1..0 em `period` s: sobe e segura por `hold` do ciclo (a garfada, o gole, a página).
@@ -366,13 +776,25 @@ static func _plate_to_mouth(a, plate: Vector3, k: float, rig_on: bool) -> Vector
 	return plate.lerp(xf * Vector3(0.035, 0.93, 0.115), k)
 
 
+const HAND_SKIN_M := 0.03 ## #589: do alvo da mão (o meio da palma) à pele: a mão pousada fica a isto da face da peça
+
+
 static func _both(a, center: Vector3, apart: float, rig_on: bool, w: float) -> void:
 	_hand(a, 0, center + Vector3(-apart, 0, 0), rig_on, w)
 	_hand(a, 1, center + Vector3(apart, 0, 0), rig_on, w)
 
 
 ## A mão `i` (0 esquerda, 1 direita) no alvo (referencial do ator): longe o braço inteiro aponta para lá; de perto o IK do rig a leva.
-static func _hand(a, i: int, target: Vector3, rig_on: bool, w: float) -> void:
+## `wiggle`: o movimento da mão sobre o ponto em que ela pousa (a tecla batida, a chave girada), somado depois de a pousar na superfície
+## da peça (#589: dentro da pele da peça o vaivém seria achatado na face e a mão pararia).
+static func _hand(a, i: int, target: Vector3, rig_on: bool, w: float, wiggle: Vector3 = Vector3.ZERO) -> void:
+	if not a.use_boxes.is_empty(): # #589: a mão encosta na superfície da peça (a porta da geladeira, o tampo), não entra nela; e o braço que
+		# cruzaria a peça no caminho (a criança diante do fogão mais alto que o ombro) para a mão onde o braço a encontra
+		var k := _k(a)
+		var shoulder: Vector3 = (a._body.transform * a._arms[i].position) * k
+		var on := UseAnchor.above_tops(a.use_boxes, UseAnchor.onto_surface(a.use_boxes, target * k, HAND_SKIN_M), HAND_SKIN_M * 3.5)
+		target = UseAnchor.reach(a.use_boxes, shoulder, on, HAND_SKIN_M * 2.5) / k
+	target += wiggle
 	var arm: Node3D = a._arms[i]
 	var xf: Transform3D = a._body.transform
 	var d: Vector3 = xf.basis.inverse() * (target - xf * arm.position)

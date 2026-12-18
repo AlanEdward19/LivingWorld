@@ -322,9 +322,12 @@ func test_roof_lift_and_containing_only_count_the_box_the_eye_is_in() -> void:
 func test_first_person_eye_never_touches_a_wall() -> void:
 	var rig := CameraRig.new()
 	rig.set_mode(rig.FIRST)
-	check(rig.camera.near >= 0.1 and rig.camera.near <= 0.2, "near da 1ª pessoa cobre a cabeça (%s)" % rig.camera.near)
+	# #538: a própria cabeça sai da 1ª pessoa pela camada (não pelo plano perto): o near é o de um olho e a mesa colada não some
+	check(rig.camera.near <= Grid.units(0.05) + 0.0001, "near da 1ª pessoa curto (%s)" % rig.camera.near)
+	check(rig.camera.cull_mask & CameraRig.OWN_HEAD_LAYER == 0, "a câmera da 1ª pessoa não vê a camada da própria cabeça")
 	rig.set_mode(rig.THIRD)
 	check(is_equal_approx(rig.camera.near, rig.near_third()), "e a 3ª pessoa volta ao near curto")
+	check(rig.camera.cull_mask & CameraRig.OWN_HEAD_LAYER != 0, "na 3ª pessoa a cabeça volta à tela")
 	rig.free()
 	var wall := [[1, AABB(Vector3(0, 0, 0), Vector3(4, 3.9, 4))]]
 	var close := Vector3(-0.03, 1.07, 2.0) # fora, a 3 cm da parede
@@ -643,7 +646,7 @@ func test_toggle_person_blends_from_where_the_camera_was_to_the_eye() -> void:
 	check(_camera_world(rig).origin.distance_to(third_origin) < 0.3, "o primeiro quadro ainda está perto de onde a câmera estava")
 	rig._process(0.1)
 	var mid: Vector3 = _camera_world(rig).origin
-	var eye: Vector3 = Vector3(5, rig.eye_height(), 5)
+	var eye: Vector3 = Vector3(5, rig.eye_height(), 5) + Basis(Vector3.UP, rig.view_yaw) * Vector3(0, 0, -rig.eye_front()) # #538: o olho na face
 	check(mid.distance_to(eye) > 0.3 and mid.distance_to(third_origin) > 0.3, "no meio do caminho (%s)" % mid)
 	for i in 30:
 		rig._process(0.016)
@@ -738,3 +741,34 @@ func test_interior_entry_is_only_found_with_the_eye_inside() -> void:
 	check(CameraRig.interior_entry(Vector3(9, 1.4, 2), entries).is_empty(), "olho fora")
 
 
+
+
+## #538: na 1ª pessoa nenhuma parte da própria cabeça (cabelo, chapéu, rosto, barba) está numa camada que a câmera vê, nem a trocada
+## depois (chapéu novo); a sombra fica (a cabeça continua no mundo). O olho fica na frente do centro da cabeça (olhar para baixo vê o peito).
+func test_first_person_draws_no_part_of_the_own_head() -> void:
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(5, Vector2i(0, 0), 5, ActionLabels.new())
+	actor.apply_observable({"stage": "Adult", "age": 34, "sex": "Male", "height_cm": 182, "hat": "straw"})
+	var rig := CameraRig.new()
+	tree.root.add_child(rig)
+	rig.set_mode(rig.FIRST)
+	rig.follow(actor)
+	actor.set_first_person(true)
+	var parts: Array = actor._head.find_children("*", "GeometryInstance3D", true, false)
+	check(parts.size() >= 2, "a cabeça tem partes (pele, cabelo...): %d" % parts.size())
+	for part: VisualInstance3D in parts:
+		check(part.layers & rig.camera.cull_mask == 0, "%s fora da câmera da 1ª pessoa" % part.name)
+	check(actor._head.visible, "a cabeça segue no mundo (a sombra dela fica)")
+	actor.apply_observable({"stage": "Adult", "age": 35, "sex": "Male", "height_cm": 182, "hat": "cap", "beard": 2})
+	for part: VisualInstance3D in actor._head.find_children("*", "GeometryInstance3D", true, false):
+		check(part.layers & rig.camera.cull_mask == 0, "%s (refeito na 1ª pessoa) fora da câmera" % part.name)
+	var eye: Vector3 = rig.camera.global_position
+	var head: Vector3 = actor._head.global_position
+	var ahead: Vector3 = -rig.camera.global_transform.basis.z
+	check((eye - head).dot(Vector3(ahead.x, 0, ahead.z).normalized()) > Grid.units(0.05), "o olho está na frente do centro da cabeça")
+	actor.set_first_person(false)
+	for part: VisualInstance3D in actor._head.find_children("*", "GeometryInstance3D", true, false):
+		check(part.layers & 1 != 0, "%s volta à camada de todos" % part.name)
+	rig.free()
+	actor.free()
