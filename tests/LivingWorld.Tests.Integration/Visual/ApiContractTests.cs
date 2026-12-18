@@ -230,6 +230,10 @@ public class ApiContractTests
             Optional(shape!, "timeScale", "number");
             Optional(shape!, "playersPresent", "number");
             Optional(shape!, "accelerated", "boolean");
+            // #535 (AD-391): a régua do tempo (velocidades, degrau em vigor e horas por segundo do pulo) é acréscimo
+            Optional(shape!, "speeds", new JsonArray { "number" });
+            Optional(shape!, "speed", "number");
+            Optional(shape!, "skipHoursPerSecond", "number");
         }
         AssertMatchesContract($"shape.{name}.json", shape!);
     }

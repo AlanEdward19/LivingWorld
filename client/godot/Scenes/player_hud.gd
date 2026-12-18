@@ -3,6 +3,7 @@ extends PanelContainer
 ## O motor decide se a ação cabe: aqui só se pede. Sair não congela o personagem: ele desaparece do mundo.
 const WorldTime := preload("res://Contract/world_time.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
+const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a régua do tempo (o −1 é o pulo)
 const PlayerBody := preload("res://Scenes/player_body.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
@@ -308,7 +309,19 @@ func sleep(hour: int) -> void:
 
 
 ## #260: pausa (0), 1×, 2× ou 3×: o motor valida (só quem joga sozinho) e devolve o tempo; a resposta vira o desenho (botões, relógio, passada).
+## #535: o degrau Pular (−1) é o pulo (acelerar parado, o mesmo do observador); qualquer outro degrau encerra o pulo em curso antes.
 func set_speed(speed: int) -> void:
+	if not is_active:
+		return
+	var skipping := bool(time_view.get("skipping", false))
+	if speed == TimeRuler.SKIP:
+		if not skipping:
+			await accelerate()
+			speed_changed.emit(speed)
+		return
+	if skipping:
+		await wake()
+		speed_changed.emit(speed)
 	if not is_active or speed == int(time_view.get("speed", 1)) and time_view.has("speed"):
 		return
 	var response: Dictionary = await api.player_speed(player_id, speed)
@@ -340,7 +353,19 @@ static func speed_refusal(error: String, status: int, view: Dictionary) -> Strin
 
 
 static func speed_note(speed: int) -> String:
-	return "Tempo pausado (1 continua)." if speed == 0 else "Velocidade %d×." % speed
+	return "Tempo pausado (1 continua)." if speed == 0 else "Velocidade %s." % PlayerFrame.speed_text(speed)
+
+
+## #535: o aviso de tempo real ("agora o tempo corre em tempo real…") só na 1ª entrada em cada mundo, guardado nas preferências desta
+## máquina (`settings.cfg`); sem preferências (testes, medidas) diz sempre.
+func first_realtime_notice() -> bool:
+	if settings == null or not settings.has_method("has_seen_guide"):
+		return true
+	var key := "realtime:" + world_key
+	if settings.has_seen_guide(key):
+		return false
+	settings.mark_guide_seen(key)
+	return true
 
 
 ## A velocidade que o motor diz estar valendo (0 = pausa); sem leitura, 1.
@@ -1853,7 +1878,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		cancel_queued(event.keycode - KEY_1) # #255: Shift+1–4 tira a ação da fila
 	elif event is InputEventKey and event.pressed and not event.echo and not event.shift_pressed and event.keycode >= KEY_0 and event.keycode <= KEY_9 \
-			and rpg and not popup_open() and not typing() and frame != null and frame.speed_box.visible and frame.speed_for_key(event.keycode - KEY_0) >= 0:
+			and rpg and not popup_open() and not typing() and frame != null and frame.speed_box.visible and frame.speed_for_key(event.keycode - KEY_0) != PlayerFrame.NO_KEY:
 		get_viewport().set_input_as_handled() # #260/#261: 0 pausa, 1–9 as velocidades da lista do cenário (com a roda aberta, 1–9 escolhem a linha: tratado acima)
 		set_speed(frame.speed_for_key(event.keycode - KEY_0))
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_T and rpg and _chat_with >= 0 and Time.get_ticks_msec() < _chat_until \

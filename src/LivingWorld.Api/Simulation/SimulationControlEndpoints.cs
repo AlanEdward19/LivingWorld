@@ -16,14 +16,21 @@ public sealed record SetTickDeltaRequest(int DeltaMs);
 /// <summary>AD-197c: o admin acelera o mundo (uma hora por tick), com ou sem jogador.</summary>
 public sealed record SetAcceleratedRequest(bool On);
 
+/// <summary>#535 (AD-391): o degrau da régua do tempo que o observador escolhe: uma velocidade da lista do mundo (vezes o tempo real) ou −1, o
+/// pulo; nulo devolve o mundo ao ritmo ocioso dele.</summary>
+public sealed record SetObserverSpeedRequest(int? Speed);
+
 /// <summary><see cref="AtMs"/> é o instante do mundo em milissegundos (ADR-0050); <see cref="TickDeltaMs"/>, a duração do tick em
 /// vigor.</summary>
 /// AD-197c: <see cref="Rhythm"/> é o modo do relógio (Fast, RealTime, Accelerated, Manual), <see cref="LoopTicksPerSecond"/> a
 /// velocidade do laço nesse modo, <see cref="TimeScale"/> a escala do mundo com jogador e <see cref="PlayersPresent"/> quantos jogam.
+/// #535 (AD-391): a régua do tempo, a mesma em todo modo: <see cref="Speeds"/> (vezes o tempo real; 1× = 1 s de jogo por s), o degrau em
+/// vigor <see cref="Speed"/> (−1 = o pulo, em horas por segundo) e quantas horas por segundo o pulo corre (<see cref="SkipHoursPerSecond"/>).
 public sealed record SimulationStatusResponse(
     bool IsPaused, double TicksPerSecond, long AtMs, long Year, int TickDeltaMs,
     string? PausedBy = null, string? PauseReason = null, long? PausedAtTick = null, long? PauseMaxTicks = null,
-    string? Rhythm = null, double? LoopTicksPerSecond = null, double? TimeScale = null, int? PlayersPresent = null, bool? Accelerated = null, int? PlayerSpeed = null);
+    string? Rhythm = null, double? LoopTicksPerSecond = null, double? TimeScale = null, int? PlayersPresent = null, bool? Accelerated = null, int? PlayerSpeed = null,
+    IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null);
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
@@ -129,6 +136,21 @@ public static class SimulationControlEndpoints
             return Results.Ok(new { accelerated = request.On });
         });
 
+        // #535 (AD-391): o observador escolhe o degrau da régua do tempo (a mesma do jogador): uma velocidade da lista do mundo, −1 (o pulo) ou
+        // nulo (o ritmo ocioso do mundo). Mexe no relógio de todo o branch: só o admin, com auditoria, como a velocidade do laço.
+        app.MapPost("/simulation/observer-speed", (HttpContext http, IConfiguration config, AdminAuditStore audit, SetObserverSpeedRequest request,
+            SimulationHost host, WorldHost worldHost) =>
+        {
+            if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            var time = worldHost.Current.Players.Time;
+            if (request.Speed is { } speed && speed != SimulationHost.SkipRung && !time.SpeedList.Contains(speed))
+                return Results.BadRequest($"speed: um de {string.Join(", ", time.SpeedList)}, {SimulationHost.SkipRung} (pular) ou nulo");
+            host.SetObserverSpeed(request.Speed);
+            audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.observer-speed", "world",
+                $"speed={request.Speed?.ToString() ?? "auto"}");
+            return Results.Ok(new { speed = request.Speed });
+        });
+
         app.MapGet("/simulation/status", (SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players) =>
         {
             // #256: o ritmo é o que o motor adotaria AGORA (quem possui, troca ou entra muda o ritmo antes do próximo ciclo do laço): o
@@ -150,7 +172,10 @@ public static class SimulationControlEndpoints
                 world.Players.Time.TimeScale,
                 LivingWorld.Simulation.Players.PlayerService.PlayersPresent(world),
                 host.Accelerated,
-                host.EffectiveSpeed(world)));
+                host.EffectiveSpeed(world),
+                world.Players.Time.SpeedList,
+                host.Rung(world, players),
+                host.SkipHoursPerSecond(world)));
         });
     }
 }
