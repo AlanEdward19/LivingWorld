@@ -56,7 +56,7 @@ var reached := 0 ## a etapa mais avançada já visitada (as anteriores a ela se 
 const DEFAULT_AGE_MIN := 18 ## #541: faixa do padrão sorteado (adulto jovem)
 const DEFAULT_AGE_MAX := 30
 const DEFAULT_HEALTH_MIN := 90
-var seed_number := 1
+var seed_number := 1 ## #566: a 1ª pessoa sugerida parte de `startSeed` do motor (o mundo); 1 só se o motor não o diz
 var fields: Dictionary = {} ## chave -> {check, input, label, swatch, known}
 var name_edit: LineEdit
 var sex_select: OptionButton
@@ -609,6 +609,7 @@ func open_city(id: String) -> void:
 		return
 	_loading = true
 	options = response.body
+	seed_number = int(options.get("startSeed", 1)) # #566: semente do estado do mundo (seed, cidade, hora, contador de ids)
 	_fill_options()
 	apply_defaults()
 	_loading = false

@@ -151,6 +151,33 @@ public class PlayerCreatorTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/players/criadora/logout", null)).StatusCode);
     }
 
+    /// <summary>#566: a primeira pessoa sugerida vem do mundo, não de um 1 fixo: o mesmo mundo no mesmo estado dá a mesma semente (leitura
+    /// repetida e mundo refeito com a mesma seed), outra cidade, outra seed de mundo e outra criação dão sementes diferentes.</summary>
+    [Fact]
+    public async Task The_starting_seed_comes_from_the_world_state_and_changes_with_city_world_and_each_creation()
+    {
+        _factory.ResetCanonicalWorld(seed: 8);
+        _factory.Services.GetRequiredService<SimulationHost>().Resume();
+        var world = World();
+        var cities = world.ActiveCities().Take(2).ToList();
+        var client = _factory.CreateClient();
+        async Task<long> Seed(Guid city) =>
+            JsonNode.Parse(await (await client.GetAsync($"/players/origins/{city}")).Content.ReadAsStringAsync())!["startSeed"]!.GetValue<long>();
+
+        long first = await Seed(cities[0].Id.Value);
+        Assert.Equal(first, await Seed(cities[0].Id.Value)); // só lê, mesmo estado
+        Assert.InRange(first, 0, int.MaxValue);
+        if (cities.Count > 1) Assert.NotEqual(first, await Seed(cities[1].Id.Value));
+
+        var made = await client.PostAsJsonAsync("/players/criadora/character", new { cityId = cities[0].Id.Value, seed = first });
+        Assert.Equal(HttpStatusCode.OK, made.StatusCode);
+        Assert.NotEqual(first, await Seed(cities[0].Id.Value)); // a criação avança o contador de ids: a próxima começa em outra pessoa
+        await client.PostAsync("/players/criadora/logout", null);
+
+        _factory.ResetCanonicalWorld(seed: 9);
+        Assert.NotEqual(first, await Seed(World().ActiveCities().First().Id.Value));
+    }
+
     /// <summary>#225: a prévia diz a fase da vida pela regra do mundo (o boneco de 65 anos é velho, não um rapaz) e de que sexo o nome
     /// próprio soa (o criador avisa "Ana" + Homem sem bloquear); a prévia continua só leitura.</summary>
     [Fact]
