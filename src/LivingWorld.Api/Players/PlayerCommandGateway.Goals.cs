@@ -107,7 +107,7 @@ public sealed partial class PlayerCommandGateway
                     var line = new Dictionary<string, object?>
                     {
                         ["atMs"] = e.AtMs,
-                        ["year"] = hours / calendar.HoursPerYear + 1,
+                        ["year"] = Visual.Observable.CalendarText.ShownYear(hours / calendar.HoursPerYear), // #557: a mesma regra do relógio
                         ["month"] = hours % calendar.HoursPerYear / calendar.HoursPerMonth + 1,
                         ["day"] = hours % calendar.HoursPerMonth / calendar.HoursPerDay + 1,
                         ["hour"] = (int)(hours % calendar.HoursPerDay),

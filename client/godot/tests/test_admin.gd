@@ -416,8 +416,8 @@ func test_the_app_feeds_the_console_the_calendar_and_dates() -> void:
 
 	app.admin_window.audit_from.value = 0
 	await app.admin_window.load_audit()
-	check(app.admin_window.audit_rows[0].begins_with("Ano 0 · Mês 1 · Dia 2"), "auditoria com data do calendário: " + app.admin_window.audit_rows[0])
-	check(app.admin_window.date_of.call(30).begins_with("Ano 0 · Mês 1 · Dia 4"), "banner e pausa usam a mesma data")
+	check(app.admin_window.audit_rows[0].begins_with("Ano 1 · Mês 1 · Dia 2"), "auditoria com data do calendário: " + app.admin_window.audit_rows[0])
+	check(app.admin_window.date_of.call(30).begins_with("Ano 1 · Mês 1 · Dia 4"), "banner e pausa usam a mesma data")
 	app.queue_free()
 
 
