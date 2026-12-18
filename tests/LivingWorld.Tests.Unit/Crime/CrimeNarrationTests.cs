@@ -11,9 +11,9 @@ namespace LivingWorld.Tests.Unit.Crime;
 /// vítima, motivo, bem, desfecho e punição, e a verdade do motor (o furto que ninguém viu, o condenado inocente).</summary>
 public class CrimeNarrationTests
 {
-    private static Npc Named(WorldState world, string name)
+    private static Npc Named(WorldState world, string name, Sex sex = Sex.Male)
     {
-        var npc = new Npc(world.NextNpcIdAndAdvance(), name, Sex.Male, WorldDate.Epoch(Calendar).AddYears(-30), new CultureId(1),
+        var npc = new Npc(world.NextNpcIdAndAdvance(), name, sex, WorldDate.Epoch(Calendar).AddYears(-30), new CultureId(1),
             Here, null, null, household: null, health: 100, personality: Average, profession: new ProfessionType(1), currentLocation: Here);
         world.AddNpc(npc);
         return npc;
@@ -23,7 +23,7 @@ public class CrimeNarrationTests
     public void Theft_assault_and_verdict_are_told_with_names_motive_good_outcome_and_punishment()
     {
         var world = New();
-        var ana = Named(world, "Ana");
+        var ana = Named(world, "Ana", Sex.Female); // #570: a Ana é mulher, e a linha concorda com ela
         var rui = Named(world, "Rui");
         string Tell(WorldEventKind kind, string payload) => CrimeEventNarrator.Describe(world, new WorldEvent(0, kind, payload, 1, null, "crime"))!;
 
@@ -31,7 +31,7 @@ public class CrimeNarrationTests
             Tell(WorldEventKind.TheftCommitted, $"{ana.Id.Value}|{rui.Id.Value}|casa|fome|comida|4|8|levou|0|-1"));
         Assert.Equal("Rui agrediu Ana (por vingança): morreu; 2 viram",
             Tell(WorldEventKind.Assault, $"{rui.Id.Value}|{ana.Id.Value}|vinganca|30|morto|2|5"));
-        Assert.Equal("Ana foi condenado por furto: açoite no pelourinho (não tinha como pagar) — inocente de verdade",
+        Assert.Equal("Ana foi condenada por furto: açoite no pelourinho (não tinha como pagar) — inocente de verdade",
             Tell(WorldEventKind.Verdict, $"{ana.Id.Value}|{rui.Id.Value}|3|furto|culpado|castigo|0|0"));
         Assert.Null(CrimeEventNarrator.Describe(world, new WorldEvent(0, WorldEventKind.Birth, "1", 1, null, "x")));
         Assert.All(new[] { WorldEventKind.TheftCommitted, WorldEventKind.Assault, WorldEventKind.Homicide, WorldEventKind.Verdict,
