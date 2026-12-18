@@ -45,7 +45,8 @@ public sealed record TimeRules
     public double CallerAffection { get; init; } = 30;
 
     /// <summary>#261: as velocidades que o jogador escolhe, em vezes o ritmo do mundo (1 = tempo real, o padrão). Dado do cenário
-    /// (<c>Players.Time.Speeds: [1, 3, 10, 60, 300]</c>); 0 é sempre a pausa. Nulo = 1 até <see cref="MaxPlayerSpeedValue"/> (padrão 3).</summary>
+    /// (<c>Players.Time.Speeds: [1, 3, 10, 60, 300]</c>); 0 é sempre a pausa. #535 (AD-391): é a régua única de jogador e observador; nula, vale
+    /// <see cref="DefaultSpeeds"/> (ou 1 até <see cref="MaxPlayerSpeedValue"/>, quando o cenário antigo só dá o teto).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int[]? Speeds { get; init; }
 
@@ -94,11 +95,15 @@ public sealed record TimeRules
     [System.Text.Json.Serialization.JsonIgnore]
     public int WalkMaxSpeed => (int)Math.Max(1, Math.Floor(WalkMaxStepMs / Math.Max(1.0, FineTickRealMs * TimeScale)));
 
-    /// <summary>A lista efetiva (crescente, sem repetir, de 1 em diante, até 9 botões).</summary>
+    /// <summary>#535 (AD-391): a régua de todo mundo que não declara a sua, a mesma do sandbox: 1× é tempo real (1 s de jogo por s), 300× são
+    /// 5 min de jogo por s. Igual em observador, Vila e Sandbox; acima dela, o pulo (<see cref="AcceleratedHoursPerSecond"/>).</summary>
+    public static readonly IReadOnlyList<int> DefaultSpeeds = [1, 3, 10, 60, 300];
+
+    /// <summary>A lista efetiva (crescente, sem repetir, de 1 em diante, até 8 botões: a tecla seguinte é a do pulo).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<int> SpeedList => Speeds is { Length: > 0 } s
-        ? s.Where(v => v >= 1).Distinct().OrderBy(v => v).Take(9).ToArray()
-        : Enumerable.Range(1, Math.Clamp(MaxPlayerSpeedValue ?? 3, 1, 10)).ToArray();
+        ? s.Where(v => v >= 1).Distinct().OrderBy(v => v).Take(8).ToArray()
+        : MaxPlayerSpeedValue is { } top ? Enumerable.Range(1, Math.Clamp(top, 1, 8)).ToArray() : DefaultSpeeds;
 
     [System.Text.Json.Serialization.JsonIgnore] public int MaxPlayerSpeed => SpeedList.Max();
 

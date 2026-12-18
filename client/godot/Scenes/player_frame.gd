@@ -18,6 +18,8 @@ const NeedIcon := preload("res://Scenes/need_icon.gd")
 const PackView := preload("res://Scenes/pack_view.gd") ## #456: a mochila de verdade (recipiente, capacidade, conteúdos)
 const NpcActor := preload("res://Scenes/npc_actor.gd") ## #274: o HUD publica o que cobre (`hud_rects`)
 const DEFAULT_SPEEDS := [1, 2, 3] ## #260: sem lista do motor (cenário antigo): 1×, 2×, 3× como no The Sims; #261: a lista é do cenário (`speeds`), com 0 = pausa
+const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do observador (rótulos, teclas e o pulo "Pular")
+const NO_KEY := -100 ## #535: a tecla sem degrau (o −1 é o pulo)
 const BAR_WIDTH := 112.0 ## #260: a barra encolhe para caber o ícone, o número e a seta de tendência na mesma linha
 const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
 const PlayerGuide := preload("res://Scenes/player_guide.gd")
@@ -560,13 +562,9 @@ static func _wrap(label: Label, width: float) -> Label:
 
 
 ## #436: a linha das velocidades da ajuda F1, montada da lista que o motor declara (`speeds` do tempo do jogador):
-## "0 pausa · 1: 1× · 2: 3× · 3: 10× · 4: 60× · 5: 300×". Nada fixo no cliente.
+## "0 pausa · 1: 1× · 2: 3× · 3: 10× · 4: 60× · 5: 300× · 6: pular" (#535: a régua do observador, com o pulo). Nada fixo no cliente.
 static func speed_keys_text(view: Dictionary) -> String:
-	var parts: Array[String] = ["0 pausa"]
-	var list: Array = speeds_of(view)
-	for i in mini(list.size(), 9):
-		parts.append("%d: %s" % [i + 1, speed_text(int(list[i]))])
-	return " · ".join(parts)
+	return TimeRuler.keys_text(view)
 
 
 static func _label(size: int, color: Color) -> Label:
@@ -1052,9 +1050,14 @@ func set_speed(view: Dictionary) -> void:
 		turn_box.visible = go_now_button.visible
 	speed_box.visible = can
 	speed_now = int(view.get("speed", 1)) if view.get("speed") != null else 1
-	var list: Array = speeds_of(view)
+	if bool(view.get("skipping", false)):
+		speed_now = TimeRuler.SKIP # #535: o tempo pula (dormir, acelerar, crescer, ação longa): o Pular fica marcado
+	var list: Array = TimeRuler.rungs_of(view)
 	if speed_values.size() != list.size() + 1 or speed_values.slice(1) != list:
 		_build_speed_buttons(list)
+	for i in speed_buttons.size(): # #535: os degraus valem no tempo do motor (o pulo só para quem pode pular)
+		speed_buttons[i].tooltip_text = TimeRuler.tooltip(int(speed_values[i]), i, view)
+		speed_buttons[i].disabled = int(speed_values[i]) == TimeRuler.SKIP and not can_skip_time
 	var keys := list.size() if can else 0 # #543: sem poder mudar o tempo (outro jogador no mundo), a faixa não oferece as teclas do tempo
 	if keys != _hint_speeds:
 		_hint_speeds = keys
@@ -1065,24 +1068,21 @@ func set_speed(view: Dictionary) -> void:
 
 ## #261: a lista de velocidades do motor (`speeds`; sem ela, 1..`maxSpeed` como na #260).
 static func speeds_of(view: Dictionary) -> Array:
-	if view.get("speeds") is Array and not (view.speeds as Array).is_empty():
-		return (view.speeds as Array).map(func(v): return int(v))
-	var top := int(view.get("maxSpeed", 3)) if view.get("maxSpeed") != null else 3
-	return range(1, maxi(1, top) + 1)
+	return TimeRuler.speeds_of(view)
 
 
-## #261: o texto de um botão de velocidade ("II" a pausa, "10×") e a dica com a tecla (0 pausa, 1–9 pela ordem).
+## #261: o texto de um botão de velocidade ("II" a pausa, "10×", #535: "Pular" o pulo) e a dica com a tecla (0 pausa, 1–9 pela ordem).
 static func speed_text(value: int) -> String:
-	return "II" if value == 0 else "%d×" % value
+	return TimeRuler.label(value)
 
 
 static func speed_tip(index: int, value: int) -> String:
-	return "Pausa (0)" if value == 0 else "Velocidade %d× (%d)%s" % [value, index, " · tempo real" if value == 1 else ""]
+	return TimeRuler.tooltip(value, index, {})
 
 
-## #261: a velocidade que a tecla `digit` (0–9) pede, ou -1 se não há botão para ela.
+## #261: a velocidade que a tecla `digit` (0–9) pede (#535: −1 é o pulo), ou NO_KEY se não há botão para ela.
 func speed_for_key(digit: int) -> int:
-	return int(speed_values[digit]) if digit >= 0 and digit < speed_values.size() else -1
+	return int(speed_values[digit]) if digit >= 0 and digit < speed_values.size() else NO_KEY
 
 
 func _build_speed_buttons(list: Array) -> void:
@@ -1101,9 +1101,11 @@ func _build_speed_buttons(list: Array) -> void:
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(40, 30)
-		button.add_theme_stylebox_override("normal", _style(Color(0.05, 0.06, 0.09, 0.72), 8))
-		button.add_theme_stylebox_override("hover", _style(Color(0.15, 0.17, 0.22, 0.85), 8))
-		button.add_theme_stylebox_override("pressed", _style(Color("b0873a"), 8))
+		for state in [["normal", Color(0.05, 0.06, 0.09, 0.72)], ["hover", Color(0.15, 0.17, 0.22, 0.85)], ["pressed", Color("b0873a")]]:
+			var look := _style(state[1], 8)
+			look.content_margin_left = 8 # #535: sete degraus (com "Pular") cabem ao lado da meta em 1280 px
+			look.content_margin_right = 8
+			button.add_theme_stylebox_override(state[0], look)
 		button.pressed.connect(func(): speed_chosen.emit(value))
 		speed_box.add_child(button)
 		speed_buttons.append(button)

@@ -352,6 +352,8 @@ func _on_clock_status(status: Dictionary) -> void:
 static func speed_suffix(status: Dictionary) -> String:
 	if clock_paused(status):
 		return "  ·  ⏸ pausado"
+	if status.get("speed") != null and int(status.speed) == preload("res://Scenes/time_ruler.gd").SKIP:
+		return "  ·  pulando" # #535: no pulo o relógio não diz a velocidade de antes ("300×"), diz que pula
 	var speed := int(status.get("playerSpeed", 1)) if status.get("playerSpeed") != null else 1
 	return "  ·  %d×" % speed if speed > 1 else ""
 
@@ -480,7 +482,7 @@ func _update_time_label(status: Dictionary = {}) -> void:
 	var s: Dictionary = status if not status.is_empty() else clock_panel.status
 	if s.is_empty():
 		return
-	var date: Dictionary = day_cycle.date_parts(WorldTime.hours_f(s.get("atMs")))
+	var date: Dictionary = day_cycle.shown_date(WorldTime.hours_f(s.get("atMs"))) # #535: dia e hora do mesmo relógio (no pulo o dia ficava para trás)
 	var weather := Season.hud_text(store.climate) if store != null else ""
 	time_label.text = "Ano %d · Mês %d · Dia %d · %s · %s%s" % [int(s.year), date.month, date.day, day_cycle.clock_text(),
 		day_cycle.phase_name(), "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
@@ -1289,7 +1291,7 @@ func _drive(id: int) -> void:
 
 func _take_body(id: int) -> void:
 	selected_npc = id
-	if toasts != null and clock_panel != null:
+	if toasts != null and clock_panel != null and player_hud.first_realtime_notice(): # #535: só na 1ª entrada em cada mundo
 		toasts.push(realtime_notice(clock_panel.status)) # #225: a troca do ritmo do observador para o tempo real, dita na hora
 	# AD-197d: encarnado, 3ª pessoa (C troca para a 1ª); espectador e admin seguem na isométrica. #529: o modo vem ANTES de seguir o corpo:
 	# na isométrica o `follow` do rig não enquadra, e a troca de modo depois partia a vista do ponto do observador (a câmera deslizava da

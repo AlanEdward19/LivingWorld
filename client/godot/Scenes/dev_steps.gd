@@ -787,6 +787,20 @@ static func run(app: Node, steps: Array) -> void:
 					print("rooms: cômodo ", Vector2(box.position.x, box.position.z) / cell_size, " tam=", Vector2(box.size.x, box.size.z) / cell_size)
 				if arg == "cam":
 					print("rooms: braço=", snappedf(app.rig.arm, 0.01), " inclinação=", snappedf(rad_to_deg(app.rig.view_pitch), 0.1), " corpo=", app.player_hud.fine)
+			"ruler": # #535: a régua do tempo como cada modo a mostra (rótulos, degrau marcado, dica); `ruler:open` abre o seletor do observador
+				var picker: OptionButton = app.clock_panel.speed_picker
+				var watched: Array = []
+				for ri in picker.item_count:
+					watched.append(picker.get_item_text(ri))
+				var played: Array = app.player_frame.speed_buttons.map(func(b): return String(b.text)) if app.player_frame != null else []
+				print("ruler: observador=", watched, " marcado=", picker.get_item_text(picker.selected) if picker.selected >= 0 else "", " dica=", picker.tooltip_text.replace("
+", " "),
+					" | jogador=", played, " marcado=", app.player_frame.speed_now if app.player_frame != null else "", " visível=", app.player_frame.speed_box.visible if app.player_frame != null else false)
+				if arg == "open" and picker.is_visible_in_tree():
+					picker.show_popup()
+					await app.get_tree().create_timer(0.3).timeout
+				elif arg == "close":
+					picker.get_popup().hide()
 			"speedinfo": # #260: a velocidade do tempo como o HUD e o motor a mostram (botões, relógio, ritmo)
 				var st: Dictionary = (await app.api.clock_status()).body
 				print("speedinfo: botões=", app.player_frame.speed_box.visible, " marcado=", app.player_frame.speed_now, " hud=", app.player_hud.speed_now(), " motor=", st.get("playerSpeed"),
