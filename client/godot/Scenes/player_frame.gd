@@ -1050,7 +1050,7 @@ func set_goal_where(fine: Vector2, forward: Vector2) -> void:
 
 
 func _refresh_goal_label() -> void:
-	var line := GoalsPanel.top_line(_goal_body)
+	var line := GoalsPanel.top_line(_goal_body, _goal_where == "")
 	goal_label.text = line if _goal_where == "" or line == "" else "%s (%s)" % [line, _goal_where]
 
 
@@ -1229,9 +1229,7 @@ func _render_menu() -> void:
 	var top := rects[0].position.y if as_list else -(radius + WHEEL_BUTTON.y / 2.0)
 	var bottom: float = (rects.back().end.y if as_list else radius + WHEEL_BUTTON.y / 2.0) if not rects.is_empty() else 0.0
 	var title := _label(15, Color("ffe9a6"))
-	title.text = ("O que fazer
-1–%d escolhe · Esc fecha" % list.size()) if not list.is_empty() else "Nada ao alcance
-Esc fecha"
+	title.text = ("O que fazer\n1–%d escolhe · Esc fecha" % list.size()) if not list.is_empty() else "Nada ao alcance\nEsc fecha"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size = Vector2(240, 40)
 	title.position = Vector2(-120, top - 52.0 if not as_list else top - LIST_TITLE_H) # #228: acima da roda, longe da mira

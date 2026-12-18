@@ -5,6 +5,10 @@ extends PanelContainer
 
 signal closed()
 
+const WIDTH := 380.0 ## #541: estreito, para ficar no canto
+const MARGIN := 16.0
+const TOP := 64.0 ## abaixo dos botões de velocidade (canto superior direito)
+
 const Grid := preload("res://Scenes/grid.gd")
 
 var steps: Array = []
@@ -18,14 +22,17 @@ var _next: Button
 
 func _init() -> void:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.06, 0.09, 0.94)
+	style.bg_color = Color(0.05, 0.06, 0.09, 0.88) # #541: um pouco vazado: a cena atrás continua legível
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(16)
 	add_theme_stylebox_override("panel", style)
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP) # no alto: o meio da tela é da mira e da dica do E
-	custom_minimum_size.x = 480
-	offset_top = 76
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# #541: no canto direito, abaixo dos botões de velocidade: o centro da tela (corpo, mira, dica do E) fica livre
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	custom_minimum_size.x = WIDTH
+	offset_top = TOP
+	offset_right = -MARGIN
+	offset_left = -MARGIN - WIDTH
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	grow_vertical = Control.GROW_DIRECTION_END
 	visible = false
 	var box := VBoxContainer.new()
@@ -34,7 +41,7 @@ func _init() -> void:
 	_counter = _label("", 13, Color(1, 1, 1, 0.55))
 	_title = _label("", 20, Color("ffe9a6"))
 	_text = _label("", 16, Color.WHITE)
-	_text.custom_minimum_size.x = 448
+	_text.custom_minimum_size.x = WIDTH - 32.0
 	for label in [_counter, _title, _text]:
 		box.add_child(label)
 	var row := HBoxContainer.new()

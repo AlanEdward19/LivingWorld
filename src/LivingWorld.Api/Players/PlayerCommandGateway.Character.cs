@@ -21,6 +21,23 @@ public sealed partial class PlayerCommandGateway
         }
     }
 
+    /// <summary>#566: a semente da primeira pessoa sugerida, só do estado do mundo: seed do mundo, cidade, hora do calendário e o próximo id
+    /// de NPC (avança a cada criação e nascimento, então duas criações na mesma hora, até com o tempo pausado, partem de pessoas diferentes).
+    /// Mesmo mundo no mesmo estado, mesma semente; sem relógio da máquina nem GUID novo. Cabe em 31 bits (o cliente a soma ao "Outra pessoa").</summary>
+    internal static long StartSeed(WorldState world, CityId city)
+    {
+        ulong h = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(unchecked((long)world.Seed));
+        foreach (var part in new[] { CityKey(city), world.CurrentDate.TotalHours, world.NextNpcId })
+            h = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(unchecked((long)h) ^ part);
+        return (long)(h & 0x3FFFFFFF);
+    }
+
+    private static long CityKey(CityId city)
+    {
+        var bytes = city.Value.ToByteArray(); // estável entre processos (GetHashCode de Guid não é garantido)
+        return BitConverter.ToInt64(bytes, 0) ^ BitConverter.ToInt64(bytes, 8);
+    }
+
     /// <summary>O que o criador oferece numa cidade: faixas de idade, altura por sexo, teto de dinheiro, ofícios, trajes, as cidades
     /// de onde se pode chegar e as famílias com, para cada membro, os papéis possíveis (e a faixa de idade de cada laço). Só lê.</summary>
     public PlayerReply CityOptions(Guid cityId)
@@ -56,6 +73,7 @@ public sealed partial class PlayerCommandGateway
                 roles = CharacterRole.Kinds,
                 origins = world.ActiveCities().Where(c => c.Id != city.Id).OrderBy(c => c.Name, StringComparer.Ordinal)
                     .Select(c => new { cityId = c.Id.Value, name = c.Name }).ToList(),
+                startSeed = StartSeed(world, city.Id),
                 ageMinMinor = CharacterFamilies.MinMinorAge,
                 playableAge = CharacterFamilies.PlayableAge, // #220: abaixo disso, a criança pequena cresce com o tempo acelerado
                 families = CharacterFamilies.List(world, city).Select(f => new
