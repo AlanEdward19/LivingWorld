@@ -33,6 +33,27 @@ public class RealtimeGatewayEndpointTests
         Assert.Equal("world", envelope.Cursor.ScopeKey);
     }
 
+    /// <summary>#548: o snapshot sai inteiro com Content-Length. Escrito aos poucos ele ia em pedaços de ~4 KB (chunked) e o
+    /// cliente Godot lia um pedaço por volta: o mundo da metrópole (4 MB) levava ~1000 quadros. O JSON é o mesmo de antes.</summary>
+    [Fact]
+    public async Task Subscribe_sends_the_whole_snapshot_with_its_content_length_and_the_same_json()
+    {
+        var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/visual/subscribe?scope=World&mode=Spectator", HttpCompletionOption.ResponseHeadersRead);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var declared = response.Content.Headers.ContentLength; // lido antes do corpo: depois de lido, o HttpClient o calcula sozinho
+        var body = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(body.Length, declared);
+        Assert.NotEqual(true, response.Headers.TransferEncodingChunked);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("utf-8", response.Content.Headers.ContentType?.CharSet);
+        var envelope = System.Text.Json.JsonSerializer.Deserialize<VisualSnapshotEnvelope<object?>>(body, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Equal(VisualScopeKind.World, envelope!.Scope.Kind);
+        Assert.Contains("\"cursor\":{", Encoding.UTF8.GetString(body)); // camelCase, como o Results.Ok de antes
+    }
+
     [Fact]
     public async Task Subscribe_to_world_scope_as_player_is_denied_with_403_and_no_body()
     {

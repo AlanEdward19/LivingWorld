@@ -209,6 +209,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	store.interior_changed.connect(session.on_interior_changed)
 	store.events_arrived.connect(_on_events)
 	stream.connection_changed.connect(session.on_connection)
+	stream.progress.connect(session.on_progress) # #548
 	stream.access_denied.connect(func(): banner.text = "acesso negado a este escopo"; banner.visible = true)
 	stream.contract_error.connect(_on_contract_error)
 	stream.scope_gone.connect(session.on_scope_gone)
