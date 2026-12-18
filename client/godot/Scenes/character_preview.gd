@@ -5,6 +5,7 @@ extends SubViewportContainer
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const ADULT_HEIGHT_M := 1.70
+const CAMERA_DISTANCE_M := 3.4
 
 var actor: Node3D
 var last_look: Dictionary = {} ## o que foi entregue ao ator (para os testes e a captura)
@@ -25,8 +26,8 @@ func _init() -> void:
 	add_child(_viewport)
 	var camera := Camera3D.new()
 	camera.fov = 28.0
-	camera.position = Vector3(0.0, 1.05, 4.7)
-	camera.basis = Basis.looking_at(Vector3(0.0, 0.88, 0.0) - camera.position, Vector3.UP)
+	camera.position = Vector3(0.0, 0.95, CAMERA_DISTANCE_M) # #541: mais perto: o corpo ocupa ~70% da prévia (antes ~47%)
+	camera.basis = Basis.looking_at(Vector3(0.0, 0.7, 0.0) - camera.position, Vector3.UP)
 	_viewport.add_child(camera)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-35, -25, 0)
