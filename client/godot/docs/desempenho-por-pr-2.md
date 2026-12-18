@@ -90,3 +90,9 @@ Continuar → mundo da metrópole desenhado: 15,3–16,9 s → 2,8–3,5 s. Down
 casa aberta `fps:5` 60,0 → 60,0 (pior quadro 30,0 → 24,2 ms): sem regressão. Motor sem mudança (sem custo por NPC-tick).
 Testes: `test_snapshot_download.gd` (servidor local em pedaços e com Content-Length; conferência fora do quadro) e
 `Subscribe_sends_the_whole_snapshot_with_its_content_length_and_the_same_json` falham sem a mudança.
+
+## #552 (AD-381): Continuar no corpo
+Continuar com personagem criado, 2 rodadas por caso contra `origin/main`, dia e noite: `sem_figura` nos 3 s 77–84 → 0 (Vila), 13–48 → 0
+(Cidade média), 34–65 → 0 (metrópole); 1º quadro com corpo: nenhum/11–50 m a 15 m de altura → 3,7–4,5 m atrás, 2,9–3,3 m de alto.
+`perf:5` depois: 60 FPS nos dois lados (25–38 quando a multidão de longe não se junta, antes e depois); nada por quadro fora da entrada.
+`client-stress.sh --compare` (5 pares, 3%, `5313b078`): `stress:500` 53,6 → 53,4 FPS (−0,4%), casa `fps:5` 59,8 → 59,9: sem regressão.
