@@ -1,6 +1,6 @@
 # Cliente Godot: medições de desempenho por entrega
 
-> Parte do [README](../README.md). Piso e método: [desempenho.md](desempenho.md).
+> Parte do [README](../README.md). Piso e método: [desempenho.md](desempenho.md). Cheio: as entregas novas vão em [desempenho-por-pr-2.md](desempenho-por-pr-2.md).
 
 
 Piso do ADR-0047 e histórico das medidas: [docs/desempenho.md](desempenho.md) (AD-189: mundo rodando 63 FPS, p95 ≤ 22 ms).

@@ -13,6 +13,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -31,6 +32,7 @@ var nodes: Dictionary = {} ## id -> NpcActor (o WorldView expõe o mesmo dicion�
 var selected := -1
 var detail_zoom := false ## LOD "perto": o app liga quando a câmera está bem próxima
 var _frame := 0
+var far_merge := FarMerge.new() ## #527: de longe, na multidão, cada pessoa é uma malha só
 var _hovered := -1
 var _links: MultiMeshInstance3D
 var _link_clock := 0.0
@@ -615,6 +617,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 			FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 		else:
 			actor.tick(delta, near, due)
+	far_merge.step(nodes, far_now and not bubble_zoom)
 	_link_clock += delta
 	if _link_clock >= LINK_SECONDS:
 		_link_clock = 0.0
