@@ -158,8 +158,8 @@ func _read_off_frame(envelope: Dictionary, big: bool) -> Array:
 			box[0] = ShapeValidator.validate(envelope, shape)
 		if job.is_valid():
 			box[1] = job.call()
-	if _tree == null:
-		work.call()
+	if _tree == null or (shape == null and Cost.unbounded_slices):
+		work.call() # nos testes, a leitura do retrato sem conferência grande entra no mesmo quadro (como antes)
 	else:
 		var task := WorkerThreadPool.add_task(work)
 		while not WorkerThreadPool.is_task_completed(task):
