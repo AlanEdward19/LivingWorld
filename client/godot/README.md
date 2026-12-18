@@ -72,3 +72,10 @@ pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai 
 média ≥ 55 e p1 ≥ 50; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
 `--only city,village` escolhe cenários, `--no-house` pula a casa; limite por rodada `LW_GODOT_LIMIT_S` (180 s). Veredito, piso e leitura
 da linha testados em `scripts/test-client-stress.sh`.
+
+**Vídeo e fotos de gameplay para avaliação (#591, AD-400)**: `bash scripts/gameplay-reel.sh [--out DIR] [--only cena,cena] [--list]` sobe
+uma API própria (porta livre, dados num temporário), roda o jogo real com `--write-movie` (AVI MJPEG nativo, 1600×900, 30 qps fixos) e um
+roteiro `--steps` por mundo (menu e criação, chegada, casa, conversa, rua em 3ª/1ª pessoa, pular, trabalho, Vila de dia e de noite, painéis, praça
+da Cidade). Só a cena pronta entra (`rec:`/`cut` marcam os quadros; carregamento fica fora) e o mundo anda no tempo do vídeo (`pace`: o
+quadro gravado leva um tempo real fixo e o motor corre o mesmo k). Sai um AVI por cena, `reel.avi`, `fotos/`, `index.md` e `relatorio.md`
+(saltos de relógio, gente teleportando, câmera que salta). Passos em `Scenes/dev/reel_steps.gd`; sem GPU, `scripts/test-gameplay-reel.sh`.
