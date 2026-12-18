@@ -108,6 +108,7 @@ func _hud(settings, world: String, start: Dictionary = FAMILY) -> Array:
 	hud.player_id = "p-1"
 	hud.settings = settings
 	hud.world_key = world
+	hud.guide_delay_s = 0.0 # #541: sem a espera do 1º olhar (o teste dela liga de volta)
 	hud.frame = PlayerFrame.new()
 	tree.root.add_child(hud)
 	tree.root.add_child(hud.frame)
@@ -203,5 +204,42 @@ func test_who_just_arrived_looks_from_the_door_to_the_street_on_the_first_posses
 	for i in 10:
 		await tree.process_frame
 	eq(seen, [Vector2(0, 1)], "vira para fora da porta, uma vez")
+	_free(made)
+	DirAccess.remove_absolute(PATH)
+
+
+## #541: na entrada o guia ficava no meio da tela, sobre o corpo; agora mora no canto direito e o miolo (40% x 40%) fica livre.
+func test_the_guide_sits_in_the_corner_and_leaves_the_middle_of_the_screen_free() -> void:
+	var frame := PlayerFrame.new()
+	tree.root.add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.guide.steps = [{"title": "Quem você é", "text": "Você é Alfenin Fenwynos. Você está sem teto: não há casa nem despensa para você. Arrume trabalho e dinheiro, e durma onde der."}]
+	frame.guide.index = 0
+	frame.guide.visible = true
+	frame.guide._show()
+	for i in 3:
+		await tree.process_frame
+	var view: Vector2 = frame.get_global_rect().size
+	var middle := Rect2(view.x * 0.3, view.y * 0.3, view.x * 0.4, view.y * 0.4)
+	var rect: Rect2 = frame.guide.get_global_rect()
+	check(not rect.intersects(middle), "guia %s fora do miolo %s" % [rect, middle])
+	check(rect.end.x <= view.x and rect.position.y > frame.speed_box.get_global_rect().end.y - 1.0, "no canto de cima à direita, abaixo da velocidade: %s" % rect)
+	check(rect.size.x <= 400.0, "estreito o bastante para um canto")
+	frame.queue_free()
+
+
+## #541: a dica espera o primeiro olhar (a cortina e o corpo) antes de abrir.
+func test_the_guide_waits_for_the_first_look_before_opening() -> void:
+	DirAccess.remove_absolute(PATH)
+	var made: Array = await _hud(GameSettings.load_from(PATH), "Vila 9")
+	var hud = made[0]
+	hud.guide_delay_s = 0.4
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	for i in 5:
+		await tree.process_frame
+	check(not hud.frame.guide.visible, "logo na entrada o guia ainda não cobre a cena")
+	await tree.create_timer(0.7).timeout
+	check(hud.frame.guide.visible, "depois do primeiro olhar, abre")
 	_free(made)
 	DirAccess.remove_absolute(PATH)
