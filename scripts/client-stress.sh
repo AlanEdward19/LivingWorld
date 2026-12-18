@@ -8,6 +8,7 @@
 #   sem --compare: mede o ramo atual (N rodadas, padrão 3), imprime as medianas e confere o piso.
 #   --compare [ref]: ref padrão origin/main; worktree temporário da ref (removido ao sair); N padrão 5 pares alternados.
 # Saída: 0 ok · 1 regressão ou piso furado (não pendente) · 2 sem Godot · 3 API própria não subiu · 4 menos de 3 pares válidos.
+# #587: o Godot roda por scripts/godot-dev.sh; preferências, logs e cache de shaders da medida em $WORK/user (LW_USER_DIR, apagado no fim).
 # Regressão (por cenário, na média E no p1): a MEDIANA do atual cai mais que a tolerância (média LW_STRESS_TOL 3%, p1
 # LW_STRESS_P1_TOL 5%) E mais da metade dos pares cai acima dela; ruído da máquina dividida (um par ruim) não reprova.
 # Piso AAA (FLOORS abaixo, referência RTX 3050): furou = exit 1. Um piso "pendente #N" (meta que uma issue aberta ainda vai
@@ -102,7 +103,7 @@ while [ $# -gt 0 ]; do
     --p1-tol) P1TOL="$2"; shift ;;
     --only) ONLY="$2"; shift ;;
     --no-house) ONLY="$(printf '%s' "$ONLY" | tr ',' '\n' | grep -vx house | paste -sd, -)" ;;
-    -h | --help) sed -n 2,16p "$0"; exit 0 ;;
+    -h | --help) sed -n 2,17p "$0"; exit 0 ;;
     *) PROJECT="$1" ;;
   esac
   shift
@@ -156,7 +157,7 @@ ConnectionStrings__World="Data Source=$(native "$WORK/stress.db")" TICK_LOOP_ENA
 API_PID=$!
 for _ in $(seq 1 90); do curl -fs "$API/simulation/status" >/dev/null 2>&1 && break; sleep 1; done
 curl -fs "$API/simulation/status" >/dev/null 2>&1 || { tail -n 20 "$WORK/api.log" >&2; echo "API própria fora do ar em $API" >&2; exit 3; }
-export LW_API_URL="$API"
+export LW_API_URL="$API" LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT" # #587: nunca o user:// do jogador
 unset LW_ADMIN_TOKEN # mundo pausado: a mesma cena em toda rodada
 
 # Mundo do menu (o período do cartão com a semente dele), pausado. WORLD guarda qual está aberto (a casa cria o seu).
@@ -189,7 +190,7 @@ limited() {
   elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$LIMIT" "$@"
   else perl -e 'alarm shift; exec @ARGV' "$LIMIT" "$@"; fi
 }
-for p in "$CUR" ${BASE:+"$BASE"}; do "$GODOT" --headless --path "$p" --editor --import --quit >/dev/null 2>&1 || true; done
+for p in "$CUR" ${BASE:+"$BASE"}; do bash scripts/godot-dev.sh --headless --path "$p" --editor --import --quit >/dev/null 2>&1 || true; done
 
 # run_one <projeto> <cenário> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
 # main antiga) mede com o `fps` de antes: só média e pior quadro.
@@ -197,7 +198,7 @@ run_one() {
   local steps out code
   steps="$(steps_of "$2")"
   grep -q '"perf":' "$1/Scenes/dev_steps.gd" 2>/dev/null || steps="$(printf '%s' "$steps" | sed 's/perf:\([0-9.]*\)[^;]*/fps:\1/g')"
-  out="$(limited "$GODOT" --path "$1" -- --steps "$steps" 2>&1)"; code=$?
+  out="$(limited bash scripts/godot-dev.sh --path "$1" -- --steps "$steps" 2>&1)"; code=$?
   out="$(parse_measure "$2" "$(printf '%s\n' "$out" | grep -E '^(stress|fps|perf\[[^]]*\]): ' | tail -n 1)")"
   [ "$out" = "- - - - -" ] && echo "rodada FALHOU (código $code, limite ${LIMIT}s)" >&2
   echo "$out"

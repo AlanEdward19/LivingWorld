@@ -56,7 +56,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 que os presets de exportação usam. A janela usa o mesmo ícone (`config/icon`, e o `.ico` no Windows); não roda nada por quadro.
 
 Testes do cliente: `bash scripts/client-test.sh [--filter arquivo::teste]` (com `GODOT_BIN` definido se o Godot não estiver no
-lugar padrão). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes e depois (`--steps "stress:500"`) e registre em
+lugar padrão), com `user://` isolado (#587: capturas por `scripts/godot-dev.sh`, ver [estrutura](docs/estrutura.md)). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes e depois (`--steps "stress:500"`) e registre em
 [docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md).
 
 **FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma

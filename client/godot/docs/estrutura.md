@@ -16,4 +16,11 @@
 | `Scenes/inspector_describe.gd`, `event_timeline.gd` | Texto e links de cada tipo de ficha; linha do tempo com Próximo e Assistir |
 | `tests/` | Testes headless (`bash scripts/client-test.sh [--filter arquivo::teste]`), com transporte falso |
 
-Capturas e demos automáticas: `-- --steps "wait:2;city;wait:1;shot:/tmp/a.png;quit"` (ver `Scenes/dev_steps.gd`); do menu, `--steps "menu;new;step:3;shot:…"` (`Scenes/menu/menu_steps.gd`); `menu;resume;…` (#246) Continua o mundo que a API já tem, sem recriar, e segue com passos do jogo (dois dias no mesmo mundo; termine com `unplayer`).
+Capturas e demos automáticas: `bash scripts/godot-dev.sh --path client/godot -- --steps "wait:2;city;wait:1;shot:/tmp/a.png;quit"` (ver `Scenes/dev_steps.gd`); do menu, `--steps "menu;new;step:3;shot:…"` (`Scenes/menu/menu_steps.gd`); `menu;resume;…` (#246) Continua o mundo que a API já tem, sem recriar, e segue com passos do jogo (dois dias no mesmo mundo; termine com `unplayer`).
+
+**Preferências de uma execução isolada (#587, AD-397).** O jogo normal guarda `settings.cfg` e `player.cfg` no `user://`
+(Windows: `%APPDATA%/Godot/app_userdata/Living World`). Execução de desenvolvimento nunca grava ali: com `LW_USER_DIR` as
+preferências ficam nessa pasta; sem ela, `--steps` usa `<temp do sistema>/livingworld-steps-<pid>`, apagada ao sair (a linha
+`user-dir:` da saída diz qual). `scripts/godot-dev.sh` (e por ele `client-test.sh` e `client-stress.sh`) isola também o
+`user://` do motor (logs, cache de shaders, arquivos dos testes) numa pasta temporária apagada no fim, ou em `LW_USER_DIR`
+mantida; a API segue `LW_API_URL`/`LW_DATA_DIR` como antes. Passos `volume:N` e `prefs` do menu: `Scenes/menu/menu_steps.gd`.
