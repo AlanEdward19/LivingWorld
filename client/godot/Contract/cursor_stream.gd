@@ -14,6 +14,8 @@ signal connection_changed(state: String, retry_in: float)
 signal contract_error(errors: Array)
 ## #237: o servidor disse que o escopo não existe (404: cidade/prédio que sumiu ou id inválido). Não é snapshot, não é divergência de contrato.
 signal scope_gone(kind: String, ref_id: String)
+## #548: o snapshot deste escopo a caminho: "receiving" (bytes que já chegaram; `total` -1 sem Content-Length) e "reading" (lido fora do quadro).
+signal progress(phase: String, bytes: int, total: int)
 
 const BACKOFF_SECONDS: Array[float] = [1.0, 2.0, 4.0, 8.0]
 const SHAPE_BY_SCOPE := {"World": "world-subscribe", "City": "city-subscribe", "Interior": "interior-subscribe"}
@@ -47,6 +49,13 @@ func _init(p_transport, p_tree: SceneTree) -> void:
 	transport = p_transport
 	_tree = p_tree
 	sleeper = func(seconds: float): await _tree.create_timer(seconds).timeout
+	if transport != null and transport.has_signal("progress"):
+		transport.progress.connect(_on_transport_progress)
+
+
+func _on_transport_progress(path: String, phase: String, bytes: int, total: int) -> void:
+	if scope_kind != "" and path == "/visual/subscribe?" + _scope_query():
+		progress.emit(phase, bytes, total)
 
 
 func subscribe(kind: String, id: String = "") -> void:
@@ -91,11 +100,13 @@ func _connect(generation: int) -> void:
 			scope_gone.emit(scope_kind, ref_id)
 			return
 		if response.status == 200 and response.body is Dictionary:
-			var ready: Array = await _read_off_frame(response.body)
+			var envelope: Dictionary = response.body
+			var big := String(response.get("text", "")).length() >= THREAD_SHAPE_CHARS
+			var ready: Array = await _read_off_frame(envelope, big)
 			if not ready[0] or generation != _generation:
 				return
-			var accepted := _accept_snapshot(response.body, ready[1])
-			response.body.erase(PREPARED_KEY) # o rascunho (um Object) fica no fio principal
+			var accepted := _accept_snapshot(envelope, ready[2], ready[1])
+			envelope.erase(PREPARED_KEY) # o rascunho (um Object) fica no fio principal
 			LateFree.drop(response) # #536: o JSON do retrato é solto fora do fio principal
 			if not accepted:
 				return
@@ -115,10 +126,11 @@ func _open_channel(generation: int) -> void:
 	_channel.closed.connect(func(): _on_channel_closed(generation))
 
 
-func _accept_snapshot(envelope: Dictionary, prepared: Variant = null) -> bool:
+## `checked`: o contrato já foi conferido (fora do quadro, #548). `prepared`: o que o dono do estado já leu fora do quadro (#536).
+func _accept_snapshot(envelope: Dictionary, checked := false, prepared: Variant = null) -> bool:
 	if envelope.get("payload") == null:
 		return false # #237: sem projeção não há snapshot (nunca vira "fora do contrato"): o canal segue com o que já tem
-	if validate_shapes and not _shape_ok(envelope):
+	if validate_shapes and not checked and not _shape_ok(envelope):
 		return false
 	_deltas_seen = 0 # snapshot novo: os primeiros deltas voltam a ser todos conferidos
 	cursor = envelope.cursor
@@ -128,19 +140,17 @@ func _accept_snapshot(envelope: Dictionary, prepared: Variant = null) -> bool:
 	return true
 
 
-## #536: o que o retrato pede antes de entrar, feito numa tarefa em segundo plano (o quadro segue): (1) no jogo (`delta_check_every > 1`),
-## a conferência do 1º retrato de cada escopo contra o contrato (1,6 s no mundo da metrópole, 0,7 s na cidade, no fio principal);
-## (2) a leitura do retrato (`prepare`, do dono do estado: no fio principal devolve o trabalho, que roda na tarefa). Só lê o envelope,
-## que ninguém mexe até ele entrar. Devolve [cumpre o contrato, o que `prepare` leu (ou null)]; fora do contrato o erro já foi emitido.
-func _read_off_frame(envelope: Dictionary) -> Array:
+## #536/#548: o que o retrato pede antes de entrar, feito numa tarefa em segundo plano (o quadro segue): (1) a conferência do retrato
+## grande (`big`) contra o contrato (1,4–1,6 s no mundo da metrópole, 0,7 s na cidade, no fio principal); (2) a leitura do retrato
+## (`prepare`, do dono do estado: no fio principal devolve o trabalho, que roda na tarefa). Só lê o envelope, que ninguém mexe até ele
+## entrar. Devolve [cumpre o contrato, o que `prepare` leu (ou null), já conferido]; fora do contrato o erro já foi emitido.
+func _read_off_frame(envelope: Dictionary, big: bool) -> Array:
 	var has_payload: bool = envelope.get("payload") != null
-	var shape = null
-	if validate_shapes and delta_check_every > 1 and has_payload and not _snapshot_checked.has(scope_kind):
-		_snapshot_checked[scope_kind] = true # `_accept_snapshot` não confere de novo
-		shape = ShapeValidator.load_shape(SHAPE_BY_SCOPE.get(scope_kind, ""))
+	var checked: bool = validate_shapes and has_payload and big
+	var shape = _snapshot_shape() if checked else null
 	var job: Callable = prepare.call(envelope) if prepare.is_valid() and has_payload else Callable()
 	if shape == null and not job.is_valid():
-		return [true, null]
+		return [true, null, checked]
 	var started := Time.get_ticks_usec()
 	var box: Array = [[], null]
 	var work := func() -> void:
@@ -155,26 +165,35 @@ func _read_off_frame(envelope: Dictionary) -> Array:
 		while not WorkerThreadPool.is_task_completed(task):
 			await _tree.process_frame
 		WorkerThreadPool.wait_for_task_completion(task)
-	Cost.add("snapshot_off_frame_wait", started) # tempo de parede da tarefa (não é custo do quadro)
-	if not (box[0] as Array).is_empty():
-		contract_error.emit(box[0])
-		return [false, null]
-	return [true, box[1]]
+	if not _shape_verdict(box[0], "snapshot_off_frame_wait", started): # tempo de parede da tarefa (não é custo do quadro)
+		return [false, null, checked]
+	return [true, box[1], checked]
 
 
 var _snapshot_checked: Dictionary = {} ## escopo -> já conferido (no jogo, a conferência do snapshot custava 20–60 ms num quadro: só o primeiro de cada escopo)
 
 
-func _shape_ok(envelope: Dictionary) -> bool:
+## O contrato do snapshot deste escopo, ou null quando não há o que conferir.
+func _snapshot_shape() -> Variant:
 	if delta_check_every > 1 and _snapshot_checked.has(scope_kind):
-		return true # #249: como nos deltas (AD-189), no jogo só se amostra; os testes seguem conferindo todos
+		return null # #249: como nos deltas (AD-189), no jogo só se amostra; os testes seguem conferindo todos
 	_snapshot_checked[scope_kind] = true
-	var shape = ShapeValidator.load_shape(SHAPE_BY_SCOPE.get(scope_kind, ""))
+	return ShapeValidator.load_shape(SHAPE_BY_SCOPE.get(scope_kind, "")) # null: contratos só existem no repositório de desenvolvimento
+
+
+func _shape_ok(envelope: Dictionary) -> bool:
+	var shape = _snapshot_shape()
 	if shape == null:
-		return true # contratos só existem no repositório de desenvolvimento
+		return true
 	var started := Time.get_ticks_usec()
-	var errors := ShapeValidator.validate(envelope, shape)
-	Cost.add("shape_snapshot", started)
+	return _shape_verdict(ShapeValidator.validate(envelope, shape), "shape_snapshot", started)
+
+
+const THREAD_SHAPE_CHARS := 120000 ## #548: snapshot maior que isto (texto da resposta) é conferido fora do quadro
+
+
+func _shape_verdict(errors: Array, stage: String, started: int) -> bool:
+	Cost.add(stage, started)
 	if errors.is_empty():
 		return true
 	contract_error.emit(errors)

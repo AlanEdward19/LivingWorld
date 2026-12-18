@@ -198,6 +198,28 @@ func on_connection(state: String, retry_in: float) -> void:
 			app.loading.set_message("O mundo não está respondendo. Nova tentativa em %d s…" % int(retry_in))
 
 
+## #548: o primeiro retrato a caminho: a tela de carga diz quanto já chegou e quando passa a ler (o mundo da metrópole tem ~4 MB);
+## com o tamanho conhecido (Content-Length), a barra anda pelos bytes.
+func on_progress(phase: String, bytes: int, total: int) -> void:
+	if first_snapshot or app.loading == null:
+		return
+	app.loading.set_stage(LoadingScreen.RECEIVING, progress_text(phase, bytes, total))
+	if total > 0 and app.loading.bar != null:
+		app.loading.bar.max_value = total
+		app.loading.bar.value = bytes
+
+
+static func progress_text(phase: String, bytes: int, total: int) -> String:
+	var got := _megabytes(bytes)
+	if phase == "reading":
+		return "Lendo o mundo (%s)…" % got
+	return "Recebendo o mundo… %s de %s" % [got, _megabytes(total)] if total > 0 else "Recebendo o mundo… %s" % got
+
+
+static func _megabytes(bytes: int) -> String:
+	return ("%.1f MB" % (bytes / 1000000.0)).replace(".", ",")
+
+
 func enter_building(building_id: int) -> void:
 	if app.stage.active or gone_buildings.has(building_id):
 		return

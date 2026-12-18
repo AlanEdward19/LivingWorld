@@ -14,6 +14,7 @@ const PROBE_TIMEOUT_S := 3.0
 var probe_timeout_s := PROBE_TIMEOUT_S ## #530: as tentativas seguintes são mais curtas para a espera total caber em 10 s
 
 var _channels: Array = []
+var _downloads: Array = [] ## #548: [HTTPRequest, caminho, bytes já anunciados] das requisições em andamento
 
 
 class WsChannel extends "res://Contract/channel.gd":
@@ -63,16 +64,25 @@ func build_headers(extra_headers: Dictionary = {}) -> PackedStringArray:
 	return headers
 
 
+## #548: o andamento de uma resposta grande (snapshot de cidade ou mundo), para a tela de carga dizer o que acontece de verdade:
+## "receiving" a cada quadro com os bytes que já chegaram (`total` = Content-Length, ou -1 se o servidor manda em pedaços) e
+## "reading" quando o corpo inteiro chegou e vai ser lido fora do quadro.
+signal progress(path: String, phase: String, bytes: int, total: int)
+
+const PROGRESS_MIN_BYTES := 65536 ## resposta menor que isto não anuncia andamento (chega no quadro seguinte)
+const DOWNLOAD_CHUNK_BYTES := 1 << 20 ## #548: bloco lido de uma vez de um corpo com Content-Length (o padrão de 64 KB são 64 voltas para 4 MB)
+
+
 func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
 	var http := HTTPRequest.new()
-	# #536: o servidor responde em pedaços (`Transfer-Encoding: chunked`, ~4 KiB) e o HTTPRequest sem fio próprio lê UM pedaço por
-	# quadro: o retrato do mundo da metrópole (4 MB) levava 12–15 s para chegar, o da cidade (2 MB) 6–9 s, com a tela de carregamento
-	# parada. Com fio próprio a leitura vai na velocidade da rede (~0,1 s) e o quadro segue livre. A sonda do servidor fica sem fio: o
-	# prazo dela (porta muda) não corta o fio próprio, que prendia o fio principal ao ser cancelado.
-	var probe := method == "GET" and path == PROBE_PATH
-	http.use_threads = not probe
-	if probe:
+	if method == "GET" and path == PROBE_PATH:
 		http.timeout = probe_timeout_s
+	else:
+		# #548: o HTTPRequest no fio principal lê UM pedaço por quadro: escrito aos poucos pelo Kestrel (Transfer-Encoding: chunked,
+		# ~4 KB) o mundo da metrópole (4 MB) levava ~1000 quadros (> 17 s) e a cidade média 3 s. Numa thread o download corre fora do
+		# quadro; e o snapshot agora vem com Content-Length, lido em blocos de até 1 MB. A sonda segue no quadro (o limite dela, #432).
+		http.use_threads = true
+		http.download_chunk_size = DOWNLOAD_CHUNK_BYTES
 	add_child(http)
 	var verbs := {"GET": HTTPClient.METHOD_GET, "POST": HTTPClient.METHOD_POST, "PUT": HTTPClient.METHOD_PUT, "DELETE": HTTPClient.METHOD_DELETE}
 	var headers := build_headers(extra_headers)
@@ -80,35 +90,41 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 	if http.request(base_url + path, headers, verbs[method], payload) != OK:
 		http.queue_free()
 		return {"status": 0, "body": null}
+	var watch := [http, path, 0] # #548: `_process` anuncia os bytes que já chegaram (`progress`)
+	_downloads.append(watch)
 	var done: Array = await http.request_completed
+	_downloads.erase(watch)
 	http.queue_free()
 	if done[0] != HTTPRequest.RESULT_SUCCESS:
 		return {"status": 0, "body": null}
-	var read: Array = await _read_body(done[3])
+	var bytes: PackedByteArray = done[3]
+	if bytes.size() >= PROGRESS_MIN_BYTES:
+		progress.emit(path, "reading", bytes.size(), bytes.size())
+	var started := Time.get_ticks_usec()
+	var read: Array = await _read(bytes)
+	Cost.add("parse_http", started)
 	return {"status": int(done[1]), "body": read[1], "text": read[0]}
 
 
-const THREAD_PARSE_CHARS := 120000 ## #249: corpo maior que isto (snapshot de cidade ou mundo) é lido fora do quadro
+const THREAD_PARSE_BYTES := 120000 ## #249: corpo maior que isto (snapshot de cidade ou mundo) é lido fora do quadro
 
 
-## [texto, JSON] da resposta. Os grandes (snapshots, ~100 ms no fio principal) saem para uma tarefa em segundo plano e o quadro segue
-## (#536: também a conversão dos bytes em texto, ~20 ms nos 4 MB do mundo); o resultado é o mesmo de `JSON.parse_string`.
-func _read_body(bytes: PackedByteArray) -> Array:
-	var started := Time.get_ticks_usec()
-	if bytes.size() < THREAD_PARSE_CHARS or not is_inside_tree():
-		var text := bytes.get_string_from_utf8()
-		var out := [text, JSON.parse_string(text) if text != "" else null]
-		Cost.add("parse_http", started)
-		return out
-	var box: Array = ["", null]
-	var task := WorkerThreadPool.add_task(func() -> void:
-		box[0] = bytes.get_string_from_utf8()
-		box[1] = JSON.parse_string(box[0]))
+## [texto, JSON] da resposta. Os grandes (snapshots: ~170 ms o mundo da cidade média no fio principal) são decodificados e lidos numa
+## tarefa em segundo plano e o quadro segue (#548: o texto de 4 MB também saiu do quadro); o resultado é o mesmo de `JSON.parse_string`.
+func _read(bytes: PackedByteArray) -> Array:
+	if bytes.size() < THREAD_PARSE_BYTES or not is_inside_tree():
+		return _decode(bytes)
+	var box: Array = []
+	var task := WorkerThreadPool.add_task(func() -> void: box.append_array(_decode(bytes)))
 	while not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
-	Cost.add("parse_http_wait", started) # #536: tempo de parede da tarefa (não é custo do quadro)
 	return box
+
+
+static func _decode(bytes: PackedByteArray) -> Array:
+	var text := bytes.get_string_from_utf8()
+	return [text, JSON.parse_string(text) if text != "" else null]
 
 
 ## `extra_headers` vão no aperto de mão (o canal do jogador leva `Authorization: Bearer`, AD-197a).
@@ -127,6 +143,11 @@ func open_channel(path: String, extra_headers: Dictionary = {}):
 
 
 func _process(_delta: float) -> void:
+	for watch in _downloads.duplicate() if not _downloads.is_empty() else []:
+		var got: int = (watch[0] as HTTPRequest).get_downloaded_bytes()
+		if got >= PROGRESS_MIN_BYTES and got != int(watch[2]):
+			watch[2] = got
+			progress.emit(watch[1], "receiving", got, (watch[0] as HTTPRequest).get_body_size())
 	for channel in _channels.duplicate():
 		channel.poll()
 		if channel._announced_close:
