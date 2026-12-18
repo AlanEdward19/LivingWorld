@@ -163,16 +163,16 @@ func test_the_help_lists_what_can_be_done_with_the_engine_offer_kinds_and_the_ke
 
 
 func test_the_card_shows_the_ground_and_how_much_it_slows_the_step_as_the_engine_says() -> void:
-	eq(PlayerFrame.ground_label({"slowPct": 40, "cause": "ground", "terrain": 3, "terrainPct": 200}), "Chão pesado −40%", "chão pesado e o quanto atrasa")
+	eq(PlayerFrame.ground_label({"slowPct": 40, "cause": "ground", "terrain": 3, "terrainPct": 200}), "Chão pesado · passo 40% mais lento pelo chão e pela subida", "chão pesado, o quanto atrasa e por quê (#543)")
 	eq(PlayerFrame.ground_label({"slowPct": 0, "cause": "none", "terrain": 1, "terrainPct": 0}), "Chão firme", "sem atraso, só o chão")
-	eq(PlayerFrame.ground_label({"slowPct": 30, "cause": "tired", "terrain": 1, "terrainPct": 0}), "Chão firme −30% (cansaço)", "a causa é a do motor")
-	eq(PlayerFrame.ground_label({"slowPct": 10, "cause": "ground", "terrain": 2, "terrainPct": 50}), "Chão irregular −10%")
+	eq(PlayerFrame.ground_label({"slowPct": 30, "cause": "tired", "terrain": 1, "terrainPct": 0}), "Chão firme · passo 30% mais lento pelo sono", "a causa é a do motor")
+	eq(PlayerFrame.ground_label({"slowPct": 10, "cause": "ground", "terrain": 2, "terrainPct": 50}), "Chão irregular · passo 10% mais lento pelo chão e pela subida")
 	eq(PlayerFrame.ground_label(null), "", "sem campo (dentro de prédio), nada")
 	var frame := PlayerFrame.new()
 	tree.root.add_child(frame)
 	frame.set_ground({"slowPct": 40, "cause": "ground", "terrain": 3, "terrainPct": 200})
 	frame.set_motion("Andando")
-	eq(frame.action_label.text, "Andando · Chão pesado −40%", "o cartão diz como e onde anda")
+	eq(frame.action_label.text, "Andando · Chão pesado · passo 40% mais lento pelo chão e pela subida", "o cartão diz como e onde anda")
 	frame.set_motion("")
 	check(not "Chão" in frame.action_label.text, "parado, volta à ação do motor")
 	frame.queue_free()

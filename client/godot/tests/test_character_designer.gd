@@ -31,7 +31,7 @@ func _roles(child: bool, sibling: bool, spouse: bool) -> Dictionary:
 
 func _options() -> Dictionary:
 	var range_of := func(lo: float, hi: float, typical: float) -> Dictionary: return {"min": lo, "max": hi, "typical": typical}
-	return {"cityId": CITY, "name": "Alfa", "ageMin": 18, "ageMax": 89, "economy": true, "typicalMoney": 60, "moneyCap": 500,
+	return {"cityId": CITY, "startSeed": 1, "name": "Alfa", "ageMin": 18, "ageMax": 89, "economy": true, "typicalMoney": 60, "moneyCap": 500,
 		"heightM": {"female": range_of.call(1.4, 1.9, 1.62), "male": range_of.call(1.5, 2.0, 1.75)},
 		"outfits": ["Camponês", "Artesão", "Burguês", "Nobre", "Clérigo", "Viajante"],
 		"professions": [{"id": 1, "name": "Lavrador"}, {"id": 2, "name": "Ferreiro"}],
@@ -698,6 +698,38 @@ func test_the_default_person_is_a_young_adult_in_full_health_and_the_draw_is_see
 	eq(designer.spec().ageYears, a.ageYears, "mesma semente, mesma idade")
 	eq(designer.fields.age.check.button_pressed, true, "a barra mostra a idade escolhida, não 'o motor decide'")
 	_free(creator)
+
+
+## #566: a 1ª pessoa sugerida parte da semente que o motor deu (estado do mundo), não de um 1 fixo: cidades ou momentos diferentes
+## começam com pessoas diferentes; o mesmo estado repete a mesma pessoa; "Outra pessoa" soma a partir dela.
+func test_the_first_suggested_person_starts_from_the_worlds_seed_not_a_fixed_one() -> void:
+	var people := []
+	for start in [1, 412907, 912345678, 77]:
+		var opts := _options()
+		opts["startSeed"] = start
+		var creator = _creator(_transport(opts))
+		await creator.open()
+		var designer = creator.designer
+		eq(designer.seed_number, start, "a semente inicial é a do motor")
+		eq(designer.spec().seed, start, "e vai na escolha")
+		people.append([int(designer.spec().ageYears), int(designer.spec().health)])
+		await designer.reroll()
+		eq(designer.seed_number, start + 1, "Outra pessoa soma 1 à semente do mundo")
+		_free(creator)
+	var distinct := {}
+	for p in people:
+		distinct[str(p)] = true
+	check(distinct.size() >= 3, "4 mundos/momentos: %d pessoas iniciais diferentes (%s)" % [distinct.size(), str(people)])
+	var again := _options()
+	again["startSeed"] = 412907
+	var a = _creator(_transport(again))
+	await a.open()
+	var b = _creator(_transport(again))
+	await b.open()
+	eq(a.designer.spec().ageYears, b.designer.spec().ageYears, "mesmo estado do mundo, mesma pessoa")
+	eq(a.designer.spec().health, b.designer.spec().health)
+	_free(a)
+	_free(b)
 
 
 func test_what_the_player_chose_survives_a_new_draw_and_heights_use_the_comma() -> void:
