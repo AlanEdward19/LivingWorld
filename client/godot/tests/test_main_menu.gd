@@ -61,6 +61,7 @@ func _menu(transport: RefCounted, has_played := false, played_worlds: PackedStri
 	var menu := MainMenu.new()
 	menu.api = ApiClient.new(transport)
 	menu.api.validate_shapes = false
+	menu.probe_delays = [0.0, 0.0] # #530: sem esperar 4 s de verdade nos testes offline
 	menu.settings = GameSettings.load_from(SETTINGS_PATH)
 	menu.settings.has_played = has_played
 	menu.settings.played_worlds = played_worlds
@@ -115,6 +116,57 @@ func test_title_shows_continue_with_world_and_offline_screen_without_server() ->
 
 
 ## #433: primeira vez, um mundo sem nome que o jogador nunca criou (qualquer origem) não é oferecido como Continuar.
+## #530: API lenta com a máquina ocupada (as 2 primeiras sondas expiram) não pode mostrar "desligado" em momento algum.
+func test_slow_api_never_shows_the_offline_screen_and_connects_by_itself() -> void:
+	var transport := _transport(true)
+	var online_status = transport.routes["GET /simulation/status"]
+	var misses := [0]
+	transport.on("GET /simulation/status", func(_path):
+		misses[0] += 1
+		return {"status": 0, "body": null} if misses[0] <= 2 else online_status)
+	var menu := _menu(transport)
+	var seen: Array[String] = []
+	var finished := [false]
+	(func():
+		await menu.refresh_server()
+		finished[0] = true).call()
+	for i in 40:
+		await tree.process_frame
+		seen.append(menu.title.status_label.text + "|" + str(menu.current == menu.offline))
+		if finished[0]:
+			break
+	check(finished[0], "a sonda terminou")
+	eq(menu.current, menu.title, "chegou ao título sozinho")
+	eq(menu.title.status_label.text, "Mundo ligado", "acaba em Mundo ligado")
+	check(not seen.any(func(s): return "desligado" in s or s.ends_with("|true")), "nunca mostrou desligado nem a tela offline: " + str(seen))
+	check(misses[0] == 3, "tentou de novo até responder: %d sondas" % misses[0])
+	_done(menu)
+
+
+func test_probe_budget_fits_in_ten_seconds_even_when_the_api_answers_on_the_last_probe() -> void:
+	var menu := MainMenu.new()
+	var worst: float = 3.0 + MainMenu.RETRY_PROBE_TIMEOUT_S * menu.probe_delays.size()
+	for delay in menu.probe_delays:
+		worst += float(delay)
+	check(worst <= 10.0, "pior caso da sonda até 'desligado': %.1f s" % worst)
+	menu.free()
+
+
+func test_offline_screen_retries_by_itself_and_leaves_when_the_world_answers() -> void:
+	var transport := _transport(true)
+	var online_status = transport.routes["GET /simulation/status"]
+	transport.on("GET /simulation/status", {"status": 0, "body": null})
+	var menu := _menu(transport)
+	await menu.refresh_server()
+	eq(menu.current, menu.offline, "sem servidor mesmo: tela offline")
+	transport.on("GET /simulation/status", online_status)
+	menu.offline.timer.timeout.emit() # passaram 2 s
+	for i in 8:
+		await tree.process_frame
+	eq(menu.current, menu.title, "a tela offline sai sozinha quando a API responde")
+	_done(menu)
+
+
 func test_first_launch_does_not_offer_continue_for_an_unnamed_world() -> void:
 	for origin in ["automatic", "player"]:
 		var first := _menu(_transport(true, [world_item("u", "", true, origin, 0)], ""))
