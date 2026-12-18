@@ -693,7 +693,7 @@ func on_world_shown() -> void:
 		if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
 			first_steps.start()
 		return
-	var back :="Voltando a %s…" % player_hud.npc_name if player_hud != null and player_hud.is_active else "Voltando ao seu personagem…"
+	var back := "Voltando a %s…" % player_hud.npc_name if player_hud != null and player_hud.is_active else "Voltando ao seu personagem…"
 	cover_entry(true, 0.35, back if resume_body else "") # #563: o corpo pode já ter voltado enquanto o mundo baixava
 	if not (resume_body or quick_start):
 		cover_entry(false, 0.6)

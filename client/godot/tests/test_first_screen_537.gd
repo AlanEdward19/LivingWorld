@@ -47,7 +47,7 @@ func test_a_spring_has_a_defined_rim_and_leaves_no_dark_stain_around_it() -> voi
 	check(water.mesh_instance != null and water.spring_mesh != null and water.rim_mesh != null, "rio, fonte e margem desenhados")
 	var pool: AABB = water.spring_mesh.mesh.get_aabb()
 	var rim: AABB = water.rim_mesh.mesh.get_aabb()
-	check(rim.size.x > pool.size.x + 0.15 and rim.size.z > pool.size.z + 0.15, "a margem contorna a água (%s em volta de %s)" % [rim.size, pool.size])
+	check(rim.size.x > pool.size.x + 0.08 and rim.size.z > pool.size.z + 0.08, "a margem contorna a água (%s em volta de %s)" % [rim.size, pool.size])
 	check(pool.position.x >= 16.0 and pool.end.x <= 17.0 and pool.position.z >= 3.0 and pool.end.z <= 4.0, "a água só na célula do motor: %s" % pool)
 	check(pool.position.y + water.spring_mesh.position.y > 0.0, "a fonte fica rente ao chão, à vista (o chão não desce em volta dela)")
 	var plain := renderer.corner_color(Vector2i(17, 10))

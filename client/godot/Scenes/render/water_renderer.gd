@@ -16,12 +16,14 @@ const Palette := preload("res://Scenes/render/palette.gd")
 const COLORS := {"shallow": Color(0.32, 0.56, 0.68), "deep": Color(0.10, 0.27, 0.47), "sky": Color(0.74, 0.85, 0.93),
 	"ice": Color(0.84, 0.89, 0.93)}
 
-## #537: olho-d'água: cores mais escuras e menos saturadas (fundo de lama, céu de inverno refletido), margem de terra e pedra molhada.
-const SPRING_COLORS := {"shallow": Color(0.27, 0.36, 0.40), "deep": Color(0.12, 0.19, 0.24), "sky": Color(0.60, 0.67, 0.72),
-	"ice": Color(0.80, 0.84, 0.87)}
-const RIM_COLOR := Color(0.36, 0.33, 0.29)
+## #537: olho-d'água: água rasa sobre lama (menos saturada que o lago), margem de terra e pedra molhada um pouco mais escura que o chão.
+## O céu é o mesmo do lago; o fundo, mais cinza (lama rasa): de cima a poça rasa é sobretudo o céu refletido, nunca um buraco escuro.
+const SPRING_COLORS := {"shallow": Color(0.42, 0.54, 0.61), "deep": Color(0.29, 0.41, 0.50), "sky": Color(0.74, 0.85, 0.93),
+	"ice": Color(0.84, 0.89, 0.93)}
+const RIM_COLOR := Color(0.43, 0.39, 0.33)
 const SPRING_MAX := 4 ## #537: trecho de água do motor com até isto de células ligadas (8 vizinhas) é fonte/olho-d'água (≈92% no mapa gerado)
-const RIM_THRESHOLD := 0.6 ## a margem: o mesmo campo sem o corte, num limiar menor (anel de ~0,13 célula ≈ 20 cm em volta da água)
+const RIM_THRESHOLD := 0.66 ## a margem: o mesmo campo sem o corte, num limiar menor (anel de ~0,08 célula ≈ 12 cm em volta da água)
+const SPRING_SUB := 6 ## #537: a fonte (1,4 m de água) vista de perto pede contorno mais fino que o do lago: 6 pontos por célula, borda redonda
 const SPRING_LEVEL := 0.03 ## a fonte fica rente ao chão (o chão não desce em volta dela); a margem logo abaixo
 const SUB := 3 ## pontos do campo por célula (contorno com 3 vértices por lado de célula)
 const RADIUS := 1.25 ## alcance da bolha de cada célula com água, em células
@@ -122,7 +124,7 @@ static func field_at(rivers: Dictionary, point: Vector2) -> float:
 
 ## A malha da água: {vertices, depth (0 na margem, 1 no fundo), indices}; {} sem água. Determinística: só depende das células.
 ## #537: `cut` falso e `scale` > 1 dão a margem (o campo sem o corte das células secas, num limiar efetivo menor: THRESHOLD / scale).
-static func build(rivers: Dictionary, cut: bool = true, scale: float = 1.0) -> Dictionary:
+static func build(rivers: Dictionary, cut: bool = true, scale: float = 1.0, sub: int = SUB) -> Dictionary:
 	if rivers.is_empty():
 		return {}
 	var lo := Vector2i(1 << 30, 1 << 30)
@@ -132,19 +134,19 @@ static func build(rivers: Dictionary, cut: bool = true, scale: float = 1.0) -> D
 		hi = Vector2i(maxi(hi.x, cell.x), maxi(hi.y, cell.y))
 	lo -= Vector2i(2, 2)
 	hi += Vector2i(3, 3)
-	var nx := (hi.x - lo.x) * SUB + 1
-	var ny := (hi.y - lo.y) * SUB + 1
+	var nx := (hi.x - lo.x) * sub + 1
+	var ny := (hi.y - lo.y) * sub + 1
 	var field := PackedFloat32Array()
 	field.resize(nx * ny)
 	var inv := 1.0 / (RADIUS * RADIUS)
-	var span := RADIUS * SUB
+	var span := RADIUS * sub
 	for cell: Vector2i in rivers:
-		var cx: float = (cell.x - lo.x + 0.5) * SUB
-		var cy: float = (cell.y - lo.y + 0.5) * SUB
+		var cx: float = (cell.x - lo.x + 0.5) * sub
+		var cy: float = (cell.y - lo.y + 0.5) * sub
 		for py in range(maxi(0, floori(cy - span)), mini(ny - 1, ceili(cy + span)) + 1):
-			var dy: float = (py - cy) / SUB
+			var dy: float = (py - cy) / sub
 			for px in range(maxi(0, floori(cx - span)), mini(nx - 1, ceili(cx + span)) + 1):
-				var dx: float = (px - cx) / SUB
+				var dx: float = (px - cx) / sub
 				var d2: float = (dx * dx + dy * dy) * inv
 				if d2 < 1.0:
 					field[py * nx + px] += (1.0 - d2) * (1.0 - d2) * scale
@@ -160,14 +162,14 @@ static func build(rivers: Dictionary, cut: bool = true, scale: float = 1.0) -> D
 			for x in range(cell.x - lo.x - 1, cell.x - lo.x + 2):
 				near[y * cw + x] = 1
 	if cut:
-		_cut_dry_cells(field, wet, near, cw, nx)
-	return _contour(field, near, cw, lo, nx)
+		_cut_dry_cells(field, wet, near, cw, nx, sub)
+	return _contour(field, near, cw, lo, nx, sub)
 
 
 ## Célula sem água do motor não recebe água: na borda com a vizinha molhada o campo fica no limiar (a margem reta cai na divisa) e logo
 ## dentro cai a zero. A única exceção é o chanfro do canto cujas duas vizinhas de lado têm água (rio em diagonal, canto de dentro de um
 ## L): ali a água corta o canto em 45° (`CHAMFER`), sem escada. Ponto na divisa entre células obedece à célula seca mais permissiva.
-static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near: PackedByteArray, cw: int, nx: int) -> void:
+static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near: PackedByteArray, cw: int, nx: int, sub: int = SUB) -> void:
 	var ch := wet.size() / cw
 	var sides := PackedByteArray() # por célula seca: 1 esquerda, 2 direita, 4 cima, 8 baixo molhadas (uma vez por célula)
 	sides.resize(wet.size())
@@ -181,15 +183,15 @@ static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near
 			continue # longe da água (campo zero) ou célula com água (sem teto; a divisa é visitada pela vizinha seca)
 		var cell_x := cell % cw
 		var cell_y := cell / cw
-		for py in range(cell_y * SUB, cell_y * SUB + SUB + 1):
-			var cy := mini(py / SUB, ch - 1)
-			var y_from := cy - 1 if py % SUB == 0 and cy > 0 else cy
-			for px in range(cell_x * SUB, cell_x * SUB + SUB + 1):
+		for py in range(cell_y * sub, cell_y * sub + sub + 1):
+			var cy := mini(py / sub, ch - 1)
+			var y_from := cy - 1 if py % sub == 0 and cy > 0 else cy
+			for px in range(cell_x * sub, cell_x * sub + sub + 1):
 				var i := py * nx + px
 				if field[i] <= 0.0:
 					continue
-				var cx := mini(px / SUB, cw - 1)
-				var x_from := cx - 1 if px % SUB == 0 and cx > 0 else cx
+				var cx := mini(px / sub, cw - 1)
+				var x_from := cx - 1 if px % sub == 0 and cx > 0 else cx
 				var cap := -1.0
 				var any_wet := false
 				for y in range(y_from, cy + 1):
@@ -197,7 +199,7 @@ static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near
 						if wet[y * cw + x] == 1:
 							any_wet = true
 						else:
-							cap = maxf(cap, _dry_cap(sides[y * cw + x], float(px) / SUB - x, float(py) / SUB - y))
+							cap = maxf(cap, _dry_cap(sides[y * cw + x], float(px) / sub - x, float(py) / sub - y))
 				if cap >= 0.0 or not any_wet:
 					field[i] = minf(field[i], maxf(cap, 0.0))
 
@@ -225,16 +227,16 @@ static func _dry_cap(sides: int, u: float, v: float) -> float:
 
 ## Marching squares: cada quadradinho do campo vira o polígono convexo do que está acima do limiar; o vértice de canto e o de aresta
 ## são compartilhados entre vizinhos (a malha é conexa onde a água é contínua). Sela: o centro do quadradinho decide se liga.
-static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, lo: Vector2i, nx: int) -> Dictionary:
-	var out := {"vertices": PackedVector3Array(), "depth": PackedFloat32Array(), "indices": PackedInt32Array(), "lo": lo, "nx": nx}
+static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, lo: Vector2i, nx: int, sub: int = SUB) -> Dictionary:
+	var out := {"vertices": PackedVector3Array(), "depth": PackedFloat32Array(), "indices": PackedInt32Array(), "lo": lo, "nx": nx, "sub": sub}
 	var ids := PackedInt32Array() # vértice já criado: 3 por ponto do campo (canto, aresta para +x, aresta para +y); -1 = não
 	ids.resize(field.size() * 3)
 	ids.fill(-1)
 	for cell in near.size():
 		if near[cell] == 0:
 			continue # longe da água: o campo é zero nos quadradinhos desta célula
-		for py in range((cell / cw) * SUB, (cell / cw) * SUB + SUB):
-			for px in range((cell % cw) * SUB, (cell % cw) * SUB + SUB):
+		for py in range((cell / cw) * sub, (cell / cw) * sub + sub):
+			for px in range((cell % cw) * sub, (cell % cw) * sub + sub):
 				var i0 := py * nx + px
 				var v0 := field[i0]
 				var v1 := field[i0 + 1]
@@ -268,6 +270,7 @@ static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, 
 					_fan(out.indices, ring)
 	out.erase("lo")
 	out.erase("nx")
+	out.erase("sub")
 	return out
 
 
@@ -304,7 +307,8 @@ static func _edge_vertex(out: Dictionary, ids: PackedInt32Array, a: int, b: int,
 static func _world(out: Dictionary, index: int, offset: Vector2) -> Vector3:
 	var lo: Vector2i = out.lo
 	var nx: int = out.nx
-	return Vector3((lo.x + (index % nx + offset.x) / SUB) * Grid.CELL, LEVEL, (lo.y + (index / nx + offset.y) / SUB) * Grid.CELL)
+	var sub: int = out.sub
+	return Vector3((lo.x + (index % nx + offset.x) / sub) * Grid.CELL, LEVEL, (lo.y + (index / nx + offset.y) / sub) * Grid.CELL)
 
 
 ## Quantos trechos separados a malha tem (triângulos ligados por vértice compartilhado); testável.
@@ -357,11 +361,11 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}) -> void:
 		return
 	if spring_material == null:
 		spring_material = _water_material(SPRING_COLORS)
-	spring_mesh = _instance("Springs", build(springs), spring_material, SPRING_LEVEL - LEVEL)
+	spring_mesh = _instance("Springs", build(springs, true, 1.0, SPRING_SUB), spring_material, SPRING_LEVEL - LEVEL)
 	var rim := StandardMaterial3D.new()
 	rim.albedo_color = Palette.earthy(RIM_COLOR)
 	rim.roughness = 0.9
-	rim_mesh = _instance("SpringRims", build(springs, false, THRESHOLD / RIM_THRESHOLD), rim, SPRING_LEVEL - LEVEL - 0.01)
+	rim_mesh = _instance("SpringRims", build(springs, false, THRESHOLD / RIM_THRESHOLD, SPRING_SUB), rim, SPRING_LEVEL - LEVEL - 0.01)
 	_apply_far()
 
 
