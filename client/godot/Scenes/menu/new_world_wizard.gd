@@ -68,6 +68,11 @@ var summary_map: TextureRect
 var summary_label: Label
 var message_label: Label
 var custom: VBoxContainer
+var custom_scroll: ScrollContainer ## #539: Personalizar rola dentro da janela (antes transbordava: o fundo e o rodapé saíam da tela)
+var people_picture: TextureRect ## #539: o passo das pessoas mostra o tamanho do lugar (antes metade da tela vazia)
+var _frame: Control ## o painel do assistente (a conta do espaço que sobra para Personalizar)
+var _top_row: Control
+var _footer: Control
 
 var _rng := RandomNumberGenerator.new()
 var _preview_generation := 0
@@ -77,7 +82,9 @@ func _ready() -> void:
 	_rng.randomize()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var box := Kit.screen(self, 980)
+	_frame = box.get_parent()
 	var top := Kit.row(box)
+	_top_row = top
 	step_label = Label.new()
 	step_label.add_theme_font_size_override("font_size", 16)
 	step_label.add_theme_color_override("font_color", Kit.GOLD)
@@ -95,19 +102,39 @@ func _ready() -> void:
 	pages = [Pages.period(self), Pages.names(self), Pages.people(self), Pages.map(self), Pages.summary(self)]
 	var custom_page := VBoxContainer.new()
 	Kit.title("Personalizar (opcional)", 28, custom_page)
+	custom_scroll = ScrollContainer.new()
+	custom_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	custom_page.add_child(custom_scroll)
 	custom = CustomizePanel.new()
 	custom.wizard = self
+	custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	custom.family_requested.connect(func(): family_requested.emit())
-	custom_page.add_child(custom)
+	custom.minimum_size_changed.connect(fit_custom)
+	custom_scroll.add_child(custom)
 	pages_box.add_child(custom_page)
 	pages.append(custom_page)
 	var footer := Kit.row(box)
+	_footer = footer
 	back_button = Kit.big_button("◀ Voltar", footer, back)
 	surprise_button = Kit.big_button("🎲 Surpreenda-me", footer, surprise)
 	next_button = Kit.big_button("Avançar ▶", footer, next)
 	for b in [back_button, surprise_button, next_button]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	get_viewport().size_changed.connect(fit_custom)
 	go_to(0)
+
+
+## #539 (AD-390): Personalizar inteiro dentro da janela em qualquer tamanho (1280×720, 1600×900, 1920×1080 e janelas mais baixas):
+## a lista rola num quadro da altura que sobra depois do resto do painel (título, barra, rodapé e margens); se tudo cabe, não rola.
+func fit_custom() -> void:
+	if custom_scroll == null or not is_inside_tree():
+		return
+	var panel: StyleBox = _frame.get_theme_stylebox("panel")
+	var column_gap := float((_frame.get_child(0) as VBoxContainer).get_theme_constant("separation"))
+	var page: VBoxContainer = pages[CUSTOM_STEP]
+	var chrome: float = panel.get_margin(SIDE_TOP) + panel.get_margin(SIDE_BOTTOM) + _top_row.get_combined_minimum_size().y 		+ _footer.get_combined_minimum_size().y + column_gap * 2 		+ page.get_child(0).get_combined_minimum_size().y + float(page.get_theme_constant("separation"))
+	var room: float = get_viewport_rect().size.y - Kit.SCREEN_MARGIN * 2 - chrome
+	custom_scroll.custom_minimum_size.y = clampf(custom.get_combined_minimum_size().y, 120.0, maxf(room, 120.0))
 
 
 ## Abre o assistente: nome e semente sorteados, períodos do servidor.
@@ -138,6 +165,7 @@ func go_to(index: int) -> void:
 	if index == MAP_STEP or index == SUMMARY_STEP or index == CUSTOM_STEP:
 		if index == CUSTOM_STEP:
 			custom.sync()
+			fit_custom()
 		await refresh_preview()
 	if index == SUMMARY_STEP:
 		_fill_summary()
@@ -268,6 +296,8 @@ func load_periods() -> void:
 		if bool(item.get("card", {}).get("quickStart", false)):
 			continue # #252: período de início rápido tem botão próprio no título, não cartão do assistente
 		periods.append(item)
+	periods.sort_custom(func(a, b): return size_of(a) < size_of(b)) # #539: do menor ao maior (antes "Vila pequena" vinha por último)
+	for item in periods:
 		period_ids.append(String(item.periodId))
 	Pages.fill_periods(self, periods)
 	if not period_ids.is_empty():
@@ -322,6 +352,14 @@ func workplace_name(type_id: int) -> String:
 	return "Local de trabalho"
 
 
+## #539: o tamanho de um lugar para ordenar os cartões: as pessoas do cartão; sem cartão (API antiga), a área do mapa.
+static func size_of(period: Dictionary) -> int:
+	var card = period.get("card", {})
+	if card is Dictionary and card.has("initialPopulation"):
+		return int(card.initialPopulation)
+	return int(period.get("width", 0)) * int(period.get("height", 0))
+
+
 ## Cartão que o servidor mandou para o período (vazio com API antiga).
 func _card(id: String) -> Dictionary:
 	var index := period_ids.find(id)
@@ -335,11 +373,13 @@ func _card(id: String) -> Dictionary:
 func quick_create(id: String, display_name: String) -> bool:
 	if busy:
 		return false
+	busy = true # #539: ocupado já no pedido do cenário (antes só na criação: dois cliques nesse meio criavam dois mundos)
 	roll_seed()
 	world_name = display_name
 	selected_period = id
 	touchup_after = false
 	var scenario: String = await api.period_scenario(id, seed_value)
+	busy = false
 	if scenario == "":
 		message_label.text = "Este lugar não está disponível no servidor."
 		create_failed.emit()
@@ -374,6 +414,8 @@ func _sync_size() -> void:
 	var values: Dictionary = WorldEditor.read(draft)
 	population_slider.set_value_no_signal(int(values.population))
 	population_label.text = "%d pessoas (%s)" % [int(values.population), PeriodArt.crowd_label(int(values.population))]
+	if people_picture != null:
+		people_picture.texture = PeriodArt.picture(Pages.houses_for(int(values.population)), 7)
 	var place: Dictionary = periods[period_ids.find(selected_period)] if selected_period in period_ids else {}
 	size_note.text = "Mapa de %s, o do lugar escolhido (%s). Dá para mudar em Personalizar, no passo da planta." % [
 		PeriodArt.map_text(int(values.width), int(values.height)), PeriodArt.name_for(place)]
@@ -404,14 +446,30 @@ func refresh_preview() -> void:
 		preview_note.text = "Não deu para desenhar este mapa. Tente outra semente ou outro tamanho."
 		return
 	preview_body = response.body
-	var workplaces: Array = WorldEditor.read_workplaces(draft)
+	var workplaces: Array = plan_workplaces(response.body, WorldEditor.read_workplaces(draft))
 	var texture := ImageTexture.create_from_image(Pages.plan_image(response.body, workplaces))
 	preview_rect.texture = texture
 	summary_map.texture = texture
 	custom.preview_rect.texture = texture
-	Pages.fill_legend(self, workplaces)
+	Pages.fill_legend(self, workplaces, response.body.get("cells", []).any(func(cell): return bool(cell.get("hasWater", false))))
 	preview_note.text = plan_note(response.body, workplaces.size())
 	map_previewed.emit(response.body)
+
+
+## #539 (AD-390): os locais de trabalho da planta são os que o servidor PÔS (`workplaces` da prévia: o lote que a criação dá e as
+## células do prédio), não o ponto pedido no rascunho: a Vila pede as duas forjas no miolo, e a planta as desenhava uma sobre a
+## outra ("5 locais" com 4 à vista). Servidor sem o campo: o rascunho, como antes.
+static func plan_workplaces(body: Dictionary, drafted: Array) -> Array:
+	var placed = body.get("workplaces", [])
+	if not (placed is Array) or placed.is_empty():
+		return drafted
+	var out: Array = []
+	for item in placed:
+		var cells: Array = []
+		for spot in item.get("footprint", []):
+			cells.append(Vector2i(int(spot.x), int(spot.y)))
+		out.append({"LocationTypeId": int(item.get("locationTypeId", 0)), "X": int(item.get("x", 0)), "Y": int(item.get("y", 0)), "Footprint": cells})
+	return out
 
 
 ## Frase sob a planta: o mapa real (metros), quantas vilas e locais de trabalho, e quanto do chão tem água (do mapa do servidor).

@@ -26,3 +26,9 @@ Ferraria) ou do ofício que trabalha lá. Continuar só oferece um mundo que o j
 (`played_worlds` em `user://settings.cfg`); o mundo sem nome ganha "<cidade> · <dia>" no servidor. No criador, a prévia do
 boneco usa `lifeStage` (fase da vida pela regra do mundo) e o sexo da resposta, e `nameReads` dá o aviso (sem bloquear)
 quando o nome escrito soa do outro sexo.
+
+**#539 (AD-390)**: nenhum botão do título muda de lugar depois do 1º quadro (vaga fixa do Continuar; "Início rápido…" desativado
+até o servidor responder). O botão do sandbox retoma o mundo do jogador daquele período e trava enquanto pede; "Novo" cria outro
+("Sandbox: casal 2"). Meus mundos esconde o mundo `automatic` até o jogador entrar nele. A planta desenha os locais de trabalho
+onde a criação os põe (`workplaces` de `/worlds/preview`: lote e células de cada prédio) e a água do mapa; lugares do menor ao
+maior; Personalizar rola por dentro e cabe em 1280, 1600 e 1920. Passos de teste: `quick` (o botão) e `sandbox` (sempre novo).
