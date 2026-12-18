@@ -113,6 +113,12 @@ func date_parts(tick: float) -> Dictionary:
 	}
 
 
+## #535: a data do relógio que a tela mostra, do mesmo `_tick` da hora (`clock_text`). Com a data do último status e a hora suavizada,
+## o pulo (8 h/s) mostrava "Dia 1 · 03:06" já no dia 2. Antes do 1º `sync`, a do status.
+func shown_date(status_tick: float) -> Dictionary:
+	return date_parts(_tick if _synced_once else status_tick)
+
+
 ## 0 = noite plena, 1 = meio-dia; o arco vai do nascer ao pôr do sol do motor.
 func daylight() -> float:
 	return clampf(sin(_arc()) * 1.5 + 0.1, 0.0, 1.0) if not _night() else 0.0

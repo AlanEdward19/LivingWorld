@@ -137,3 +137,16 @@ func test_the_real_time_notice_shows_once_per_world_even_after_a_restart() -> vo
 	eq(notices.call(), 2, "outro mundo avisa uma vez")
 	app.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS))
+
+
+func test_while_skipping_the_player_clock_says_so_and_day_and_hour_come_from_the_same_clock() -> void:
+	var App := preload("res://Scenes/app.gd")
+	eq(App.speed_suffix({"isPaused": false, "playerSpeed": 300, "speed": TimeRuler.SKIP}), "  ·  pulando", "no pulo não fica \"300×\" no relógio")
+	eq(App.speed_suffix({"isPaused": false, "playerSpeed": 300, "speed": 300}), "  ·  300×", "fora do pulo, a velocidade")
+	var cycle := preload("res://Scenes/day_cycle.gd").new()
+	eq(int(cycle.shown_date(22.0).day), 1, "antes da 1ª leitura, o dia do status")
+	cycle.sync(22.0, 8.0, false)
+	cycle.advance(0.75) # o pulo corre 8 h/s: o relógio suavizado já passou da meia-noite antes do próximo status
+	eq(cycle.clock_text().left(2), "04", "a hora já é do dia seguinte")
+	eq(int(cycle.shown_date(22.0).day), 2, "e o dia também (era \"Dia 1 · 03:06\")")
+	cycle.free()
