@@ -5,6 +5,9 @@ extends Node3D
 ## é cortado: o cliente nunca põe água onde o motor não pôs (só o chanfro da diagonal corta o canto da vizinha). A malha
 ## nasce uma vez com o terreno; a superfície é um shader barato (cor pela profundidade, céu na borda, ondulação, gelo quando o chão do
 ## motor está congelado), sem textura. Só apresentação.
+## #537: trecho pequeno (até `SPRING_MAX` células ligadas) é olho-d'água/fonte, não lago: fica rente ao chão plano (sem leito cavado nem
+## mancha escura em volta), com borda definida (a margem de terra e pedra molhada, `RIM_THRESHOLD`) e a cor de água rasa sobre lama;
+## no mapa-múndi some, como detalhe sem leitura nessa escala. Lago e rio (trecho maior) seguem como antes.
 
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
@@ -13,6 +16,15 @@ const Palette := preload("res://Scenes/render/palette.gd")
 const COLORS := {"shallow": Color(0.32, 0.56, 0.68), "deep": Color(0.10, 0.27, 0.47), "sky": Color(0.74, 0.85, 0.93),
 	"ice": Color(0.84, 0.89, 0.93)}
 
+## #537: olho-d'água: água rasa sobre lama (menos saturada que o lago), margem de terra e pedra molhada um pouco mais escura que o chão.
+## O céu é o mesmo do lago; o fundo, mais cinza (lama rasa): de cima a poça rasa é sobretudo o céu refletido, nunca um buraco escuro.
+const SPRING_COLORS := {"shallow": Color(0.42, 0.54, 0.61), "deep": Color(0.29, 0.41, 0.50), "sky": Color(0.74, 0.85, 0.93),
+	"ice": Color(0.84, 0.89, 0.93)}
+const RIM_COLOR := Color(0.43, 0.39, 0.33)
+const SPRING_MAX := 4 ## #537: trecho de água do motor com até isto de células ligadas (8 vizinhas) é fonte/olho-d'água (≈92% no mapa gerado)
+const RIM_THRESHOLD := 0.66 ## a margem: o mesmo campo sem o corte, num limiar menor (anel de ~0,08 célula ≈ 12 cm em volta da água)
+const SPRING_SUB := 6 ## #537: a fonte (1,4 m de água) vista de perto pede contorno mais fino que o do lago: 6 pontos por célula, borda redonda
+const SPRING_LEVEL := 0.03 ## a fonte fica rente ao chão (o chão não desce em volta dela); a margem logo abaixo
 const SUB := 3 ## pontos do campo por célula (contorno com 3 vértices por lado de célula)
 const RADIUS := 1.25 ## alcance da bolha de cada célula com água, em células
 const THRESHOLD := 0.75 ## campo acima disto é água: a célula sozinha vira um lago redondo de raio ~0,46 dentro dela
@@ -58,8 +70,40 @@ void fragment() {
 
 var mesh_instance: MeshInstance3D
 var material: ShaderMaterial
+var spring_mesh: MeshInstance3D ## #537: as fontes (trechos pequenos), uma malha só
+var rim_mesh: MeshInstance3D ## #537: a margem das fontes, uma malha só
+var spring_material: ShaderMaterial
+var far := false ## #537: no mapa-múndi as fontes somem (detalhe sem leitura de longe)
 static var _shader: Shader ## compilado uma vez por execução
+static var _rim: StandardMaterial3D ## #537: a margem das fontes, compartilhada por todos os pedaços
 var ice := 0.0 ## testável: 1 quando o motor diz chão congelado
+
+
+## #537: separa a água do motor em trechos ligados (8 vizinhas): {bodies: lago e rio, springs: trechos de até `SPRING_MAX` células}.
+## Determinístico: só depende das células.
+static func split(rivers: Dictionary) -> Dictionary:
+	var bodies := {}
+	var springs := {}
+	var seen := {}
+	for start: Vector2i in rivers:
+		if seen.has(start):
+			continue
+		var piece: Array[Vector2i] = [start]
+		seen[start] = true
+		var k := 0
+		while k < piece.size():
+			var at := piece[k]
+			k += 1
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var next := at + Vector2i(dx, dy)
+					if rivers.has(next) and not seen.has(next):
+						seen[next] = true
+						piece.append(next)
+		var into: Dictionary = springs if piece.size() <= SPRING_MAX else bodies
+		for cell in piece:
+			into[cell] = true
+	return {"bodies": bodies, "springs": springs}
 
 
 ## O campo da água num ponto (em células; sem o corte das células secas): a soma das bolhas das células com água perto.
@@ -80,7 +124,8 @@ static func field_at(rivers: Dictionary, point: Vector2) -> float:
 
 
 ## A malha da água: {vertices, depth (0 na margem, 1 no fundo), indices}; {} sem água. Determinística: só depende das células.
-static func build(rivers: Dictionary) -> Dictionary:
+## #537: `cut` falso e `scale` > 1 dão a margem (o campo sem o corte das células secas, num limiar efetivo menor: THRESHOLD / scale).
+static func build(rivers: Dictionary, cut: bool = true, scale: float = 1.0, sub: int = SUB) -> Dictionary:
 	if rivers.is_empty():
 		return {}
 	var lo := Vector2i(1 << 30, 1 << 30)
@@ -90,22 +135,22 @@ static func build(rivers: Dictionary) -> Dictionary:
 		hi = Vector2i(maxi(hi.x, cell.x), maxi(hi.y, cell.y))
 	lo -= Vector2i(2, 2)
 	hi += Vector2i(3, 3)
-	var nx := (hi.x - lo.x) * SUB + 1
-	var ny := (hi.y - lo.y) * SUB + 1
+	var nx := (hi.x - lo.x) * sub + 1
+	var ny := (hi.y - lo.y) * sub + 1
 	var field := PackedFloat32Array()
 	field.resize(nx * ny)
 	var inv := 1.0 / (RADIUS * RADIUS)
-	var span := RADIUS * SUB
+	var span := RADIUS * sub
 	for cell: Vector2i in rivers:
-		var cx: float = (cell.x - lo.x + 0.5) * SUB
-		var cy: float = (cell.y - lo.y + 0.5) * SUB
+		var cx: float = (cell.x - lo.x + 0.5) * sub
+		var cy: float = (cell.y - lo.y + 0.5) * sub
 		for py in range(maxi(0, floori(cy - span)), mini(ny - 1, ceili(cy + span)) + 1):
-			var dy: float = (py - cy) / SUB
+			var dy: float = (py - cy) / sub
 			for px in range(maxi(0, floori(cx - span)), mini(nx - 1, ceili(cx + span)) + 1):
-				var dx: float = (px - cx) / SUB
+				var dx: float = (px - cx) / sub
 				var d2: float = (dx * dx + dy * dy) * inv
 				if d2 < 1.0:
-					field[py * nx + px] += (1.0 - d2) * (1.0 - d2)
+					field[py * nx + px] += (1.0 - d2) * (1.0 - d2) * scale
 	var cw := hi.x - lo.x
 	var wet := PackedByteArray() # célula com água do motor, na caixa de `lo` (consulta O(1) nos laços quentes)
 	wet.resize(cw * (hi.y - lo.y))
@@ -117,14 +162,15 @@ static func build(rivers: Dictionary) -> Dictionary:
 		for y in range(cell.y - lo.y - 1, cell.y - lo.y + 2):
 			for x in range(cell.x - lo.x - 1, cell.x - lo.x + 2):
 				near[y * cw + x] = 1
-	_cut_dry_cells(field, wet, near, cw, nx)
-	return _contour(field, near, cw, lo, nx)
+	if cut:
+		_cut_dry_cells(field, wet, near, cw, nx, sub)
+	return _contour(field, near, cw, lo, nx, sub)
 
 
 ## Célula sem água do motor não recebe água: na borda com a vizinha molhada o campo fica no limiar (a margem reta cai na divisa) e logo
 ## dentro cai a zero. A única exceção é o chanfro do canto cujas duas vizinhas de lado têm água (rio em diagonal, canto de dentro de um
 ## L): ali a água corta o canto em 45° (`CHAMFER`), sem escada. Ponto na divisa entre células obedece à célula seca mais permissiva.
-static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near: PackedByteArray, cw: int, nx: int) -> void:
+static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near: PackedByteArray, cw: int, nx: int, sub: int = SUB) -> void:
 	var ch := wet.size() / cw
 	var sides := PackedByteArray() # por célula seca: 1 esquerda, 2 direita, 4 cima, 8 baixo molhadas (uma vez por célula)
 	sides.resize(wet.size())
@@ -138,15 +184,15 @@ static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near
 			continue # longe da água (campo zero) ou célula com água (sem teto; a divisa é visitada pela vizinha seca)
 		var cell_x := cell % cw
 		var cell_y := cell / cw
-		for py in range(cell_y * SUB, cell_y * SUB + SUB + 1):
-			var cy := mini(py / SUB, ch - 1)
-			var y_from := cy - 1 if py % SUB == 0 and cy > 0 else cy
-			for px in range(cell_x * SUB, cell_x * SUB + SUB + 1):
+		for py in range(cell_y * sub, cell_y * sub + sub + 1):
+			var cy := mini(py / sub, ch - 1)
+			var y_from := cy - 1 if py % sub == 0 and cy > 0 else cy
+			for px in range(cell_x * sub, cell_x * sub + sub + 1):
 				var i := py * nx + px
 				if field[i] <= 0.0:
 					continue
-				var cx := mini(px / SUB, cw - 1)
-				var x_from := cx - 1 if px % SUB == 0 and cx > 0 else cx
+				var cx := mini(px / sub, cw - 1)
+				var x_from := cx - 1 if px % sub == 0 and cx > 0 else cx
 				var cap := -1.0
 				var any_wet := false
 				for y in range(y_from, cy + 1):
@@ -154,7 +200,7 @@ static func _cut_dry_cells(field: PackedFloat32Array, wet: PackedByteArray, near
 						if wet[y * cw + x] == 1:
 							any_wet = true
 						else:
-							cap = maxf(cap, _dry_cap(sides[y * cw + x], float(px) / SUB - x, float(py) / SUB - y))
+							cap = maxf(cap, _dry_cap(sides[y * cw + x], float(px) / sub - x, float(py) / sub - y))
 				if cap >= 0.0 or not any_wet:
 					field[i] = minf(field[i], maxf(cap, 0.0))
 
@@ -182,16 +228,16 @@ static func _dry_cap(sides: int, u: float, v: float) -> float:
 
 ## Marching squares: cada quadradinho do campo vira o polígono convexo do que está acima do limiar; o vértice de canto e o de aresta
 ## são compartilhados entre vizinhos (a malha é conexa onde a água é contínua). Sela: o centro do quadradinho decide se liga.
-static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, lo: Vector2i, nx: int) -> Dictionary:
-	var out := {"vertices": PackedVector3Array(), "depth": PackedFloat32Array(), "indices": PackedInt32Array(), "lo": lo, "nx": nx}
+static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, lo: Vector2i, nx: int, sub: int = SUB) -> Dictionary:
+	var out := {"vertices": PackedVector3Array(), "depth": PackedFloat32Array(), "indices": PackedInt32Array(), "lo": lo, "nx": nx, "sub": sub}
 	var ids := PackedInt32Array() # vértice já criado: 3 por ponto do campo (canto, aresta para +x, aresta para +y); -1 = não
 	ids.resize(field.size() * 3)
 	ids.fill(-1)
 	for cell in near.size():
 		if near[cell] == 0:
 			continue # longe da água: o campo é zero nos quadradinhos desta célula
-		for py in range((cell / cw) * SUB, (cell / cw) * SUB + SUB):
-			for px in range((cell % cw) * SUB, (cell % cw) * SUB + SUB):
+		for py in range((cell / cw) * sub, (cell / cw) * sub + sub):
+			for px in range((cell % cw) * sub, (cell % cw) * sub + sub):
 				var i0 := py * nx + px
 				var v0 := field[i0]
 				var v1 := field[i0 + 1]
@@ -225,6 +271,7 @@ static func _contour(field: PackedFloat32Array, near: PackedByteArray, cw: int, 
 					_fan(out.indices, ring)
 	out.erase("lo")
 	out.erase("nx")
+	out.erase("sub")
 	return out
 
 
@@ -261,7 +308,8 @@ static func _edge_vertex(out: Dictionary, ids: PackedInt32Array, a: int, b: int,
 static func _world(out: Dictionary, index: int, offset: Vector2) -> Vector3:
 	var lo: Vector2i = out.lo
 	var nx: int = out.nx
-	return Vector3((lo.x + (index % nx + offset.x) / SUB) * Grid.CELL, LEVEL, (lo.y + (index / nx + offset.y) / SUB) * Grid.CELL)
+	var sub: int = out.sub
+	return Vector3((lo.x + (index % nx + offset.x) / sub) * Grid.CELL, LEVEL, (lo.y + (index / nx + offset.y) / sub) * Grid.CELL)
 
 
 ## Quantos trechos separados a malha tem (triângulos ligados por vértice compartilhado); testável.
@@ -293,14 +341,54 @@ static func _join(parent: PackedInt32Array, a: int, b: int) -> void:
 	parent[_root(parent, a)] = _root(parent, b)
 
 
-## Desenha a água das células do motor (refeita só quando o terreno/rios mudam, junto com o chão).
-func rebuild(rivers: Dictionary) -> void:
-	if mesh_instance != null:
-		mesh_instance.free()
-		mesh_instance = null
-	var data := build(rivers)
-	if data.is_empty() or data.indices.is_empty():
+## Desenha a água das células do motor (refeita só quando o terreno/rios mudam, junto com o chão). `parts`: o `split` já feito (o
+## terreno usa o mesmo); vazio = calcula aqui.
+func rebuild(rivers: Dictionary, parts: Dictionary = {}) -> void:
+	for old in [mesh_instance, spring_mesh, rim_mesh]:
+		if old != null:
+			old.free()
+	mesh_instance = null
+	spring_mesh = null
+	rim_mesh = null
+	if parts.is_empty():
+		parts = split(rivers)
+	var data := build(parts.bodies)
+	if not data.is_empty() and not data.indices.is_empty():
+		if material == null:
+			material = _water_material(COLORS)
+		mesh_instance = _instance("Water", data, material, 0.0)
+	var springs: Dictionary = parts.springs
+	if springs.is_empty():
 		return
+	if spring_material == null:
+		spring_material = _water_material(SPRING_COLORS)
+	spring_mesh = _instance("Springs", build(springs, true, 1.0, SPRING_SUB), spring_material, SPRING_LEVEL - LEVEL)
+	rim_mesh = _instance("SpringRims", build(springs, false, THRESHOLD / RIM_THRESHOLD, SPRING_SUB), _rim_material(), SPRING_LEVEL - LEVEL - 0.01)
+	_apply_far()
+
+
+## A margem: um material só na sessão, do mesmo tipo da cor lisa dos prédios (albedo + aspereza; o programa já vem do aquecimento #561).
+static func _rim_material() -> StandardMaterial3D:
+	if _rim == null:
+		_rim = StandardMaterial3D.new()
+		_rim.albedo_color = Palette.earthy(RIM_COLOR)
+		_rim.roughness = 0.9
+	return _rim
+
+
+func _water_material(colors: Dictionary) -> ShaderMaterial:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	var made := ShaderMaterial.new()
+	made.shader = _shader
+	made.set_shader_parameter("ice_amount", ice)
+	for key: String in colors:
+		made.set_shader_parameter(key, Palette.muted(colors[key]))
+	return made
+
+
+func _instance(name_of: String, data: Dictionary, with_material: Material, lift: float) -> MeshInstance3D:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data.vertices
@@ -316,25 +404,31 @@ func rebuild(rivers: Dictionary) -> void:
 	arrays[Mesh.ARRAY_INDEX] = data.indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	if material == null:
-		if _shader == null:
-			_shader = Shader.new()
-			_shader.code = SHADER
-		material = ShaderMaterial.new()
-		material.shader = _shader
-		material.set_shader_parameter("ice_amount", ice)
-		for key: String in COLORS:
-			material.set_shader_parameter(key, Palette.muted(COLORS[key]))
-	mesh_instance = MeshInstance3D.new()
-	mesh_instance.name = "Water"
-	mesh_instance.mesh = mesh
-	mesh_instance.material_override = material
-	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mesh_instance)
+	var made := MeshInstance3D.new()
+	made.name = name_of
+	made.mesh = mesh
+	made.material_override = with_material
+	made.position.y = lift
+	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(made)
+	return made
+
+
+## #537: no mapa-múndi a fonte (1,5 m de água vista de dezenas de metros) vira ruído: some; lago e rio ficam.
+func set_far(on: bool) -> void:
+	far = on
+	_apply_far()
+
+
+func _apply_far() -> void:
+	for node in [spring_mesh, rim_mesh]:
+		if node != null:
+			node.visible = not far
 
 
 ## Gelo quando o motor diz chão congelado (`weather.ground == "frozen"`); sem isso, água. Só um uniforme: a malha fica.
 func apply_climate(climate: Dictionary) -> void:
 	ice = 1.0 if String(Season.weather_of(climate).get("ground", "")) == "frozen" else 0.0
-	if material != null:
-		material.set_shader_parameter("ice_amount", ice)
+	for made in [material, spring_material]:
+		if made != null:
+			made.set_shader_parameter("ice_amount", ice)
