@@ -813,8 +813,11 @@ func _process(delta: float) -> void:
 
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
 var settings: Variant = null ## GameSettings (nulo nos testes e nas medidas: sem guia sozinho)
+var guide_delay_s := GUIDE_DELAY_S ## s antes de o guia da 1ª posse abrir (0 nos testes)
 var world_key := "" ## o mundo em que o jogador está (nome); o guia é por mundo
 
+
+const GUIDE_DELAY_S := 1.2 ## #541: o guia só abre depois da cortina e do 1º olhar: a pessoa vê o corpo e a rua antes da dica
 
 func _offer_guide(force: bool) -> void:
 	var key := "guide:" + world_key
@@ -822,6 +825,10 @@ func _offer_guide(force: bool) -> void:
 		return
 	if not force and (settings == null or settings.has_seen_guide(key)):
 		return
+	if not force and guide_delay_s > 0.0 and is_inside_tree():
+		await get_tree().create_timer(guide_delay_s).timeout
+		if not is_active:
+			return
 	var response: Dictionary = await api.player_goals(player_id, true)
 	if not is_active or not response.ok or not response.body is Dictionary or not response.body.get("start") is Dictionary:
 		return

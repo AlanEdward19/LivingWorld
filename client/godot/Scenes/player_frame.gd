@@ -1047,7 +1047,7 @@ func set_goal_where(fine: Vector2, forward: Vector2) -> void:
 
 
 func _refresh_goal_label() -> void:
-	var line := GoalsPanel.top_line(_goal_body)
+	var line := GoalsPanel.top_line(_goal_body, _goal_where == "")
 	goal_label.text = line if _goal_where == "" or line == "" else "%s (%s)" % [line, _goal_where]
 
 

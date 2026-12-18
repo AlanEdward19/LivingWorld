@@ -57,7 +57,7 @@ func _texts(panel: Control) -> String:
 
 func test_step_and_goal_text_come_only_from_the_engine_fields() -> void:
 	eq(GoalsPanel.step_text(STEP_FOOD), "Pegar comida na despensa", "ao alcance: só o rótulo")
-	eq(GoalsPanel.step_text(STEP_WORK), "Seu posto de trabalho · a 6 células", "longe: o rótulo e a distância em células")
+	eq(GoalsPanel.step_text(STEP_WORK), "Seu posto de trabalho · a 9 m", "longe: o rótulo e a distância em metros (#541: célula é termo interno)")
 	eq(GoalsPanel.step_text({"command": "none"}), "", "sem passo no mundo, nada")
 	eq(GoalsPanel.goal_line(GOALS.goals[0]), "Você está com fome → Pegar comida na despensa", "motivo → passo")
 	eq(GoalsPanel.top_line(GOALS), "Você está com fome → Pegar comida na despensa", "a linha do HUD é a primeira (a mais urgente)")

@@ -3,6 +3,7 @@ extends PanelContainer
 ## trabalho, dívida...), cada uma com motivo, urgência e o próximo passo; as habilidades com nível e o que falta; o diário com o que
 ## aconteceu enquanto o jogador controla e os marcos da vida. Nada aqui é escrito à mão nem inventado pelo cliente.
 
+const Grid := preload("res://Scenes/grid.gd")
 const URGENT := 70 ## fallback da linha de urgência; o motor manda a dele em `urgencyLine`
 const DIARY_SHOWN := 14 ## linhas do diário na tela (o motor manda até 60; o resto fica de fora, as mais novas primeiro)
 const PRACTICE_ICON := "▲"
@@ -51,28 +52,29 @@ static func _label(text: String, size: int, color: Color) -> Label:
 	return label
 
 
-## "Pegar comida na despensa" / "Seu posto de trabalho · a 6 células" (o passo do motor; sem passo, nada).
-static func step_text(step: Variant) -> String:
+## "Pegar comida na despensa" / "Seu posto de trabalho · a 9 m" (o passo do motor; sem passo, nada). #541: a distância em metros
+## (a célula é termo interno); `with_distance` falso deixa só o rótulo (a linha do HUD já traz "a 18 m, atrás").
+static func step_text(step: Variant, with_distance: bool = true) -> String:
 	if not step is Dictionary or String(step.get("command", "none")) == "none":
 		return ""
 	var label := String(step.get("label", ""))
 	var distance := int(step.get("distance", 0))
-	if bool(step.get("here", false)) or distance <= 0:
+	if not with_distance or bool(step.get("here", false)) or distance <= 0:
 		return label
-	return "%s · a %d %s" % [label, distance, "célula" if distance == 1 else "células"]
+	return "%s · a %d m" % [label, int(round(float(distance) * Grid.cell_meters))]
 
 
 ## A meta em uma linha: o motivo e, entre parênteses, o próximo passo.
-static func goal_line(goal: Dictionary) -> String:
-	var step := step_text(goal.get("step"))
+static func goal_line(goal: Dictionary, with_distance: bool = true) -> String:
+	var step := step_text(goal.get("step"), with_distance)
 	return "%s%s" % [String(goal.get("reason", "")), " → " + step if step != "" else ""]
 
 
 ## A linha discreta do HUD: a meta mais urgente; sem meta, nada.
-static func top_line(body: Variant) -> String:
+static func top_line(body: Variant, with_distance: bool = true) -> String:
 	if not body is Dictionary or not body.get("goals") is Array or body.goals.is_empty():
 		return ""
-	return goal_line(body.goals[0])
+	return goal_line(body.goals[0], with_distance)
 
 
 static func is_urgent(goal: Dictionary, line: int = URGENT) -> bool:
