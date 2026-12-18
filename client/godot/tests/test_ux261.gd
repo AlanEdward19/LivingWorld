@@ -50,7 +50,7 @@ func _key(code: int) -> InputEventKey:
 func test_the_buttons_come_from_the_scenario_list_and_mark_the_current_speed() -> void:
 	var frame := PlayerFrame.new()
 	frame.set_speed(_time_view(10))
-	eq(frame.speed_buttons.map(func(b): return String(b.text)), ["II", "1×", "3×", "10×", "60×", "300×"] as Array, "pausa e a lista do cenário")
+	eq(frame.speed_buttons.map(func(b): return String(b.text)), ["II", "1×", "3×", "10×", "60×", "300×", "Pular"] as Array, "pausa, a lista do cenário e o pulo (#535)")
 	eq(frame.speed_buttons[3].button_pressed, true, "o 10× está marcado")
 	eq(frame.speed_buttons[1].button_pressed, false, "e o 1× não")
 	check("tempo real" in frame.speed_buttons[1].tooltip_text, "o 1× diz que é tempo real")
@@ -62,9 +62,10 @@ func test_the_buttons_come_from_the_scenario_list_and_mark_the_current_speed() -
 	eq(frame.speed_for_key(0), 0, "a tecla 0 é a pausa")
 	eq(frame.speed_for_key(1), 1, "a 1 é a primeira da lista")
 	eq(frame.speed_for_key(5), 300, "a 5 é a quinta")
-	eq(frame.speed_for_key(6), -1, "sem a sexta, a tecla não faz nada")
+	eq(frame.speed_for_key(6), -1, "a 6 é o pulo (#535)")
+	eq(frame.speed_for_key(7), PlayerFrame.NO_KEY, "sem a sétima, a tecla não faz nada")
 	frame.set_speed({"canSkip": true, "speed": 1, "maxSpeed": 2})
-	eq(frame.speed_buttons.size(), 3, "cenário antigo (sem lista): pausa, 1× e 2×")
+	eq(frame.speed_buttons.size(), 4, "cenário antigo (sem lista): pausa, 1×, 2× e o pulo")
 	frame.free()
 
 
@@ -81,10 +82,10 @@ func test_the_keys_zero_to_five_ask_the_engine_for_the_listed_speed() -> void:
 	eq(hud.speed_now(), 300, "o HUD adota o que o motor respondeu")
 	eq(hud.frame.speed_buttons[5].button_pressed, true, "o botão 300× fica marcado")
 	var calls: int = transport.count_calls("POST /players/p-1/speed")
-	hud._unhandled_input(_key(KEY_6))
+	hud._unhandled_input(_key(KEY_7))
 	for i in 6:
 		await tree.process_frame
-	eq(transport.count_calls("POST /players/p-1/speed"), calls, "a tecla 6 não tem botão: nada é pedido")
+	eq(transport.count_calls("POST /players/p-1/speed"), calls, "a tecla 7 não tem botão: nada é pedido")
 	transport.on("POST /players/p-1/speed", {"status": 200, "body": _time_view(0)})
 	hud._unhandled_input(_key(KEY_0))
 	for i in 6:

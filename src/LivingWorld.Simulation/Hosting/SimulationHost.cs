@@ -95,6 +95,34 @@ public sealed class SimulationHost(WorldHost host)
 
     public void SetManualDelta(int? deltaMs) => ManualDeltaMs = deltaMs;
 
+    /// <summary>#535 (AD-391): o degrau do pulo na régua do tempo (a tecla depois da última velocidade): o mundo corre em horas por segundo.</summary>
+    public const int SkipRung = -1;
+
+    /// <summary>#535 (AD-391): o degrau da régua que o observador escolheu (uma velocidade de <see cref="TimeRules.SpeedList"/>, em vezes o tempo
+    /// real, ou <see cref="SkipRung"/>); nulo = o ritmo ocioso do mundo (<see cref="TimeRules.IdleRhythm"/>, ADR-0050). Só vale sem jogador: com
+    /// alguém conduzindo um corpo o relógio é o dele.</summary>
+    public int? ObserverSpeed { get; private set; }
+
+    public void SetObserverSpeed(int? speed)
+    {
+        ObserverSpeed = speed;
+        if (speed is not null) Accelerated = false; // o observador escolheu um degrau: o acelerado do admin cede a ele
+    }
+
+    /// <summary>#535 (AD-391): horas de mundo por segundo real no pulo (o mesmo para jogador e observador): a do acelerado do mundo, ou a do laço
+    /// do admin se for maior.</summary>
+    public double SkipHoursPerSecond(WorldState world) => Math.Max(TicksPerSecond, world.Players.Time.AcceleratedHoursPerSecond);
+
+    /// <summary>#535 (AD-391): o degrau da régua em vigor agora para quem olha a tela: <see cref="SkipRung"/> quando o mundo corre em horas
+    /// (pulo, acelerado ou o ritmo rápido ocioso); com jogador, a velocidade dele; sem, a do observador ou 1 (tempo real ocioso).</summary>
+    public int Rung(WorldState world, PlayerService players)
+    {
+        var mode = Plan(world, players).Mode;
+        if (mode is RhythmMode.Accelerated or RhythmMode.Fast) return SkipRung;
+        if (PlayerService.PlayersPresent(world) > 0) return EffectiveSpeed(world);
+        return ObserverSpeed is > 0 and var chosen ? chosen : 1;
+    }
+
     /// <summary>#256: criar ou abrir outro mundo larga o que o admin fixou no mundo anterior (Δ manual e acelerado). Sem isto o Δ de
     /// uma sessão de teste sobrevivia ao mundo novo e o jogador via o relógio correr mesmo em tempo real.</summary>
     public void ResetRhythmOverrides()
@@ -102,6 +130,7 @@ public sealed class SimulationHost(WorldHost host)
         ManualDeltaMs = null;
         Accelerated = false;
         PlayerSpeed = 1;
+        ObserverSpeed = null;
     }
 
     /// <summary>O ritmo agora (ADR-0050, decisão 3): Δ fixado pelo admin; acelerado (admin, ou o pulo de quem joga sozinho): uma
@@ -118,15 +147,18 @@ public sealed class SimulationHost(WorldHost host)
             return new RhythmPlan(RhythmMode.Manual, manualStep, TicksPerSecond * manualTicks);
         }
 
-        if (Accelerated || players.Skip is not null)
+        bool alone = PlayerService.PlayersPresent(world) == 0;
+        if (Accelerated || players.Skip is not null || (alone && ObserverSpeed == SkipRung)) // #535: o pulo do observador é o mesmo do jogador
         {
             var (step, ticks) = body ? time.CapStep(WorldMillis.HourTick) : (WorldMillis.HourTick, 1);
-            return new RhythmPlan(RhythmMode.Accelerated, step, Math.Max(TicksPerSecond, time.AcceleratedHoursPerSecond) * ticks);
+            return new RhythmPlan(RhythmMode.Accelerated, step, SkipHoursPerSecond(world) * ticks);
         }
 
-        var (stepMs, tps) = time.SpeedPlan(Math.Max(1, EffectiveSpeed(world)));
+        // #535 (AD-391): sem jogador, o degrau do observador anda na mesma régua do jogador (1× = tempo real)
+        int speed = alone && ObserverSpeed is > 0 and var chosen ? chosen : EffectiveSpeed(world);
+        var (stepMs, tps) = time.SpeedPlan(Math.Max(1, speed));
         var real = new RhythmPlan(RhythmMode.RealTime, stepMs, tps);
-        if (PlayerService.PlayersPresent(world) > 0) return real;
+        if (!alone || ObserverSpeed is > 0) return real;
         return time.IdleRhythm == IdleRhythm.RealTime ? real : new RhythmPlan(RhythmMode.Fast, WorldMillis.HourTick, TicksPerSecond);
     }
 

@@ -110,7 +110,7 @@ static func _loading(app, theme: Theme) -> void:
 
 
 const TIME_SAMPLE := "Ano 99 · Mês 12 · Dia 30 · 00:00 · Entardecer  ⏸" ## #533: o pior relógio que a barra mostra
-const SPEED_SAMPLE := "300× · 12 dias/s"
+const SPEED_SAMPLE := "300×" ## #535: o seletor mostra os rótulos da régua do jogador (o tempo de jogo por segundo vai na dica)
 const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) os botões trocam o texto por rótulos curtos, com a dica completa
 
 
@@ -200,7 +200,7 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel.status_changed.connect(app._on_clock_status)
 	app.clock_panel.show_status_text = false # o relógio do topo já diz ano e pausa; a linha técnica vira dica (cabe em 1280)
 	bar.add_child(app.clock_panel)
-	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: "1× · 1 h/s" e "300× · 12 dias/s" ocupam o mesmo lugar
+	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: todo degrau ocupa o mesmo lugar
 	if not app.admin_enabled:
 		app.clock_panel.set_control_enabled(false, LauncherText.no_admin())
 	if app.admin_enabled:

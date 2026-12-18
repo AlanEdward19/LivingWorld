@@ -58,7 +58,7 @@ func test_the_speed_buttons_show_only_when_the_engine_allows_and_mark_the_curren
 	eq(frame.speed_box.visible, false, "com outro jogador (ou sem permissão) os botões somem")
 	frame.set_speed(_time_view(2))
 	eq(frame.speed_box.visible, true, "sozinho no mundo, os botões aparecem")
-	eq(frame.speed_buttons.size(), 4, "pausa, 1×, 2× e 3×")
+	eq(frame.speed_buttons.size(), 5, "pausa, 1×, 2×, 3× e o pulo (#535)")
 	eq(frame.speed_buttons[2].button_pressed, true, "o 2× está marcado")
 	eq(frame.speed_buttons[1].button_pressed, false, "e o 1× não")
 	var chosen: Array = []
@@ -68,7 +68,7 @@ func test_the_speed_buttons_show_only_when_the_engine_allows_and_mark_the_curren
 	frame.speed_buttons[0].pressed.emit()
 	eq(chosen, [3, 0], "o primeiro é a pausa")
 	frame.set_speed({"canSkip": true, "speed": 1, "maxSpeed": 2})
-	eq(frame.speed_buttons.size(), 3, "o cenário que só deixa até 2× não tem o botão 3× (#261: os botões vêm da lista)")
+	eq(frame.speed_buttons.size(), 4, "o cenário que só deixa até 2× não tem o botão 3× (#261: os botões vêm da lista)")
 	frame.free()
 
 
