@@ -1079,9 +1079,11 @@ func _build_speed_buttons(list: Array) -> void:
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(40, 30)
-		button.add_theme_stylebox_override("normal", _style(Color(0.05, 0.06, 0.09, 0.72), 8))
-		button.add_theme_stylebox_override("hover", _style(Color(0.15, 0.17, 0.22, 0.85), 8))
-		button.add_theme_stylebox_override("pressed", _style(Color("b0873a"), 8))
+		for state in [["normal", Color(0.05, 0.06, 0.09, 0.72)], ["hover", Color(0.15, 0.17, 0.22, 0.85)], ["pressed", Color("b0873a")]]:
+			var look := _style(state[1], 8)
+			look.content_margin_left = 8 # #535: sete degraus (com "Pular") cabem ao lado da meta em 1280 px
+			look.content_margin_right = 8
+			button.add_theme_stylebox_override(state[0], look)
 		button.pressed.connect(func(): speed_chosen.emit(value))
 		speed_box.add_child(button)
 		speed_buttons.append(button)
