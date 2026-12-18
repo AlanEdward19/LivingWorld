@@ -155,6 +155,39 @@ public static class NpcWakeScheduler
         return now + Math.Max(1, untilChange - lead);
     }
 
+    /// <summary>#594 (AD-403): <see cref="NextRoutineBoundaryWake"/> no passo fino com o ritmo pessoal: o minuto da troca do plano, menos
+    /// o caminho real (ms) quando a ação nova é trabalho ou cama noutro lugar. Antes a troca caía na hora cheia e a ida contava em horas
+    /// inteiras: todo mundo acordava, saía e voltava nos primeiros minutos da hora.</summary>
+    /// <summary>#594: ao passar de hora em hora para o passo fino (o jogador entra no mundo, a velocidade volta a 1×) os despertares
+    /// agendados ainda estão na hora cheia e a vila ficava parada até a próxima virada. Quem não está a caminho e tem a rua perto de casa
+    /// ou a troca da rotina antes disso acorda nela. Só adianta (o mínimo com o despertar guardado): no passo fino seguido não muda nada.
+    /// O relógio chama no primeiro tick fino (o Δ é entrada: a mesma sequência de Δ dá o mesmo mundo).</summary>
+    public static void CatchUpOnFineEntry(WorldState world)
+    {
+        if (!world.FineTime || world.ActionCatalog.Rhythm is null) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        var catalog = world.ActionCatalog;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            if (npc.CurrentAction == ActionType.Travel || world.PendingWakeMsOf(npc.Id.Value) is not { } pending || pending <= nowMs) continue;
+            long due = BehaviorDecisionSystem.OutdoorsWakeMs(world, npc, nowMs, entry: true);
+            if (BehaviorDecisionSystem.MinuteRoutine(world, npc, catalog)) due = Math.Min(due, RoutineBoundaryWakeMs(npc, catalog, nowMs, world, null));
+            if (due > nowMs && due < pending) world.ReplaceNpcWakeAtMs(npc.Id.Value, due);
+        }
+    }
+
+    internal static long RoutineBoundaryWakeMs(Npc npc, ActionCatalog catalog, long nowMs, WorldState world, LifeStage? knownStage)
+    {
+        var stage = knownStage ?? world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        var (changeMs, upcoming) = LivingWorld.Simulation.Careers.CareerRoutine.NextChangeMs(world, npc, catalog, profession, stage, nowMs);
+        if (changeMs == long.MaxValue) return long.MaxValue;
+        bool alreadyHeadingThere = npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == upcoming;
+        long lead = alreadyHeadingThere ? 0 : BehaviorDecisionSystem.CommuteLeadMs(world, npc, upcoming);
+        long due = changeMs - lead;
+        return due > nowMs ? due : changeMs; // a saída já venceu (a decisão de agora a viu): o próximo olhar é a própria troca, nunca um despertar a cada tick
+    }
+
     public static void RescheduleAfterHour(
         WorldState world, TickContext ctx, Npc npc, NeedsRules needsRules, ActionCatalog catalog, long now,
         long? travelArrivalTick = null, LifeStage? lifeStage = null, long? lookAgainTick = null)
@@ -214,7 +247,8 @@ public static class NpcWakeScheduler
                 WakeCause.ActionEnd); // AD-197h: a duração em ms (a mesma conta da conclusão)
         if (npc.SleepRecoverPerHour > 0) Consider(ref next, ref cause, LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, nowMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
         if (!waterBound)
-            Consider(ref next, ref cause, NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
+            Consider(ref next, ref cause, BehaviorDecisionSystem.MinuteRoutine(world, npc, catalog) ? RoutineBoundaryWakeMs(npc, catalog, nowMs, world, lifeStage)
+                : NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
         if (travelArrivalMs is { } arrival)
             Consider(ref next, ref cause, arrival, WakeCause.TravelArrival);
         long outing = long.MaxValue;
@@ -223,6 +257,7 @@ public static class NpcWakeScheduler
         if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.DueMs(world, npc) is { } stayMs)
             outing = Math.Min(outing, stayMs); // #297: o fim da estada no largo, no instante
         if (world.ObjectCatalog?.Social is not null) outing = Math.Min(outing, LivingWorld.Simulation.Objects.SocialInteractions.BedtimeWaitEndMs(world, npc, nowMs)); // #475: o fim da espera pelo outro antes do carinho
+        outing = Math.Min(outing, BehaviorDecisionSystem.OutdoorsWakeMs(world, npc, nowMs)); // #594: o fim da pausa de quem anda na rua perto de casa
         Consider(ref next, ref cause, outing, WakeCause.Attention);
 
         if (next == long.MaxValue) next = nowMs + H;
