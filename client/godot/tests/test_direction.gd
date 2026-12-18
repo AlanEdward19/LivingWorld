@@ -95,7 +95,7 @@ func test_building_sheet_uses_the_inspection_route_with_owner_workers_and_stock(
 	check("Venda de pão" in app.inspector.text, "história recente: " + app.inspector.text)
 	var keys: Array = app.inspector.link_refs.map(func(r): return Registry.key(r))
 	check(keys.has("person:8") and keys.has("person:7") and keys.has("workplace:4"), str(keys))
-	check(app.world_view.building_nodes[4].get_node_or_null("Dress/Sign") != null, "placa pela função")
+	check(app.world_view.buildings.pieces(4).get_node_or_null("Dress/Sign") != null, "placa pela função") # #527: peças do prédio mesclado
 	app.queue_free()
 
 

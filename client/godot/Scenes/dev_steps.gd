@@ -1142,6 +1142,61 @@ static func run(app: Node, steps: Array) -> void:
 					fps_worst = maxf(fps_worst, fps_dt)
 					fps_frames += 1
 				print("fps: ", snappedf(fps_frames / fps_elapsed, 0.1), " pior_quadro_ms=", snappedf(fps_worst * 1000.0, 0.1), " nos=", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " objetos_desenhados=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+			"perf": # #527: `perf:S[,rótulo]` mede S s da cena de agora: média, p1/p5 (pelo percentil 99/95 do tempo de quadro), pior quadro e draw calls
+				var perf_spec := arg if arg != "" else "8"
+				var perf_times: Array[float] = []
+				var perf_elapsed := 0.0
+				var perf_draws := 0.0
+				var perf_objs := 0.0
+				var perf_vp: RID = app.get_viewport().get_viewport_rid()
+				RenderingServer.viewport_set_measure_render_time(perf_vp, true)
+				var perf_cost := {"process": 0.0, "physics": 0.0, "render_cpu": 0.0, "gpu": 0.0}
+				FrameCost.reset()
+				while perf_elapsed < float(perf_spec.get_slice(",", 0)):
+					await app.get_tree().process_frame
+					var perf_dt: float = app.get_process_delta_time()
+					perf_elapsed += perf_dt
+					perf_times.append(perf_dt)
+					perf_cost.process += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+					perf_cost.physics += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+					perf_cost.render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(perf_vp) + RenderingServer.get_frame_setup_time_cpu()
+					perf_cost.gpu += RenderingServer.viewport_get_measured_render_time_gpu(perf_vp)
+					perf_draws = maxf(perf_draws, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+					perf_objs = maxf(perf_objs, Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+				print("perf[%s]: %s ms/quadro: processo=%.2f física=%.2f render_cpu=%.2f gpu=%.2f" % [perf_spec.get_slice(",", 1) if perf_spec.contains(",") else "",
+					perf_line(perf_times, perf_draws, perf_objs, app), perf_cost.process / perf_times.size(), perf_cost.physics / perf_times.size(),
+					perf_cost.render_cpu / perf_times.size(), perf_cost.gpu / perf_times.size()])
+				print("perf-cost: ", FrameCost.report())
+			"drawstat": # #527: o que cada camada do mundo põe no quadro (geometrias visíveis, superfícies, com sombra)
+				print(draw_report(app.world_view))
+				var kinds := {}
+				for node in app.world_view.buildings.find_children("*", "GeometryInstance3D", true, false):
+					if (node as GeometryInstance3D).is_visible_in_tree():
+						var kind := "%s:%s" % [node.get_class(), String(node.name).rstrip("0123456789_")]
+						kinds[kind] = int(kinds.get(kind, 0)) + 1
+				print("drawstat-buildings: lotes=", app.world_view.buildings.batches.chunk_count(), " no_lote=", app.world_view.buildings.batches.batched_count(),
+					" refeitos=", app.world_view.buildings.batches.rebuilds, " ", kinds)
+				var procs := {}
+				for node in app.get_tree().root.find_children("*", "", true, false):
+					if node.is_processing() or node.is_physics_processing():
+						var key := String(node.get_script().resource_path.get_file()) if node.get_script() != null else node.get_class()
+						procs[key] = int(procs.get(key, 0)) + 1
+				print("drawstat-process: ", procs)
+			"layer": # #527: `layer:NpcRenderer=0` esconde (=1 mostra) uma camada do mundo, para medir quanto ela custa no quadro
+				var layer_node = app.world_view.get_node_or_null(NodePath(arg.get_slice("=", 0)))
+				if layer_node != null:
+					layer_node.visible = arg.get_slice("=", 1) != "0"
+				else: # `layer:Smoke=0`: todo nó com esse nome dentro do mundo (as peças de um tipo)
+					for named in app.world_view.find_children(arg.get_slice("=", 0), "", true, false):
+						named.visible = arg.get_slice("=", 1) != "0"
+			"merge": # #527: `merge:0` desenha os prédios peça a peça (como antes), `merge:1` mesclados; redesenha a cidade (medida na mesma sessão)
+				var renderer = app.world_view.buildings
+				renderer.merged = arg != "0"
+				renderer._info_signature.clear()
+				renderer.rebuild(app.store, app.rig.target)
+				while renderer.pending_count() > 0:
+					await app.get_tree().process_frame
+				print("merge: ", renderer.merged, " prédios=", renderer.nodes.size())
 			"bench", "benchbig":
 				# quem olha a janela durante a medida precisa saber que isto não é o mundo: é carga sintética local
 				if app.banner != null:
@@ -1669,6 +1724,49 @@ static func run(app: Node, steps: Array) -> void:
 				await app.release_observation() # como fechar a janela: retira a fonte e encerra a conversa
 				app.get_tree().quit()
 
+
+
+## #527: linha do passo `perf`: média, p1 e p5 (FPS do percentil 99/95 do tempo de quadro), pior quadro, quadros > 33 ms, pico de
+## draw calls e de objetos no quadro, nós e escopo.
+static func perf_line(times: Array[float], draws: float, objs: float, app: Node) -> String:
+	if times.is_empty():
+		return "sem quadros"
+	var sorted := times.duplicate()
+	sorted.sort()
+	var total := 0.0
+	var slow := 0
+	for t in times:
+		total += t
+		slow += 1 if t > 0.0333 else 0
+	var p99: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.99)))]
+	var p95: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.95)))]
+	var npcs: int = app.store.npcs.size() if app.store != null else 0
+	return "frames=%d avg_fps=%.1f p1_fps=%.1f p5_fps=%.1f worst_ms=%.1f hitch33=%d draws=%d objs=%d nodes=%d npcs=%d scope=%s" % [
+		times.size(), times.size() / total, 1.0 / p99, 1.0 / p95, sorted[-1] * 1000.0, slow, int(draws), int(objs),
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), npcs, String(app.store.kind) if app.store != null else "?"]
+
+
+## #527: por camada do mundo (filho do world_view), quantas geometrias visíveis, quantas superfícies elas desenham e quantas fazem sombra.
+static func draw_report(root: Node) -> String:
+	var lines: Array[String] = []
+	for layer in root.get_children():
+		var geometries := 0
+		var surfaces := 0
+		var shadows := 0
+		for node in layer.find_children("*", "GeometryInstance3D", true, false):
+			var geometry := node as GeometryInstance3D
+			if not geometry.is_visible_in_tree():
+				continue
+			geometries += 1
+			var count := 1
+			if geometry is MeshInstance3D and (geometry as MeshInstance3D).mesh != null:
+				count = (geometry as MeshInstance3D).mesh.get_surface_count()
+			surfaces += count
+			if geometry.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				shadows += count
+		if geometries > 0:
+			lines.append("%s geo=%d sup=%d sombra=%d" % [layer.name, geometries, surfaces, shadows])
+	return "drawstat: " + " | ".join(lines)
 
 
 ## Medida recalibrada (ADR-0047): sem vsync, na cidade aberta (prédios e NPCs reais do servidor), com a ficha do

@@ -112,7 +112,7 @@ func test_progress_redraws_only_when_the_drawn_tenth_changes_and_the_finished_ho
 	check(names_in(late).has("Rafter"), "a armação do telhado no último quinto: %s" % [names_in(late)])
 	app.stream.delta_applied.emit(delta(13, {"workRemoved": [WORK], "buildingUpserts": [canteiro(1.0, false)]}))
 	var done: Node3D = app.world_view.buildings.nodes[CANTEIRO]
-	check(not done.has_meta("work_id") and names_in(done).has("Roof"), "pronta: a casa passa a existir na tela")
+	check(not done.has_meta("work_id") and names_in(app.world_view.buildings.pieces(CANTEIRO)).has("Roof"), "pronta: a casa passa a existir na tela") # #527: peças do prédio mesclado
 	check(app.store.works.is_empty(), "a obra saiu da store")
 
 
