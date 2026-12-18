@@ -43,3 +43,7 @@ nem leem as preferências); a diferença é ruído da máquina dividida. Por qua
 
 **#557 (AD-396, ano a partir de 1):** `client-stress.sh --compare --rounds 3` contra a main: stress:500 58,2 → 58,1; Vila (150) 92,7 → 91,6 (6 pares, 3 abaixo: ruído); casa 60 → 60;
 Cidade (400) 73,8 → 79,7 (abaixo do piso 90 nos dois lados: máquina dividida). Sem regressão; a mudança só formata texto ao chegar um status.
+
+**#591 (AD-400, gravação de gameplay):** `client-stress.sh --compare --only village,stress --rounds 3` contra `70f04918`: stress:500 13,2 → 13,4;
+Vila (150) 200,0 → 209,0 (p1 102,7 → 165,0). Sem regressão; o stress ficou abaixo do piso 50 **nos dois lados** (máquina dividida com outros 2
+agentes, 13 FPS na main também: exit 1 só pelo piso). No jogo a mudança é uma divisão por 1,0 em `hours_per_second` a cada status; o resto só roda com `--steps`.
