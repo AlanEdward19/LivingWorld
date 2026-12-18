@@ -56,6 +56,41 @@ func _on_transport_progress(path: String, phase: String, bytes: int, total: int)
 		progress.emit(phase, bytes, total)
 
 
+## #563: pede já o snapshot de um escopo que vai ser assinado logo (a entrada: o mundo enquanto o catálogo e o relógio chegam; a
+## cidade do corpo enquanto o mundo baixa e é desenhado). A próxima assinatura desse escopo usa esta resposta em vez de pedir de novo;
+## resposta velha (> PREFETCH_TTL_MS) é descartada; a que falhou conta como a 1ª tentativa (aviso e espera de reconexão, como sempre). O canal abre na assinatura: a lacuna
+## entre o snapshot e o canal é coberta pelo replay, como sempre.
+func prefetch(kind: String, id: String = "") -> void:
+	var query := _query_of(kind, id)
+	var slot := {"done": false, "response": {}, "at": 0}
+	_prefetched[query] = slot
+	var response: Dictionary = await transport.request("GET", "/visual/subscribe?" + query)
+	if _needs_off_frame_check(response):
+		var started := Time.get_ticks_usec()
+		response["shape_errors"] = await _shape_errors_off_frame(response.body, kind) # conferido já, enquanto o resto da entrada anda
+		Cost.add("shape_snapshot_prefetch", started)
+	slot.response = response
+	slot.at = Time.get_ticks_msec()
+	slot.done = true
+
+
+const PREFETCH_TTL_MS := 15000
+var _prefetched: Dictionary = {} ## consulta do escopo -> {done, response, at}
+
+
+## A resposta pedida antes para o escopo de agora (esperando ela terminar), ou {} se não há (ou já venceu).
+func _take_prefetched(generation: int) -> Dictionary:
+	var slot = _prefetched.get(_scope_query())
+	if slot == null:
+		return {}
+	_prefetched.erase(_scope_query())
+	while not slot.done and generation == _generation:
+		await _tree.process_frame
+	if generation != _generation or Time.get_ticks_msec() - int(slot.at) > PREFETCH_TTL_MS:
+		return {}
+	return slot.response
+
+
 func subscribe(kind: String, id: String = "") -> void:
 	close()
 	scope_kind = kind
@@ -74,7 +109,11 @@ func close() -> void:
 
 
 func _scope_query() -> String:
-	return "scope=%s&refId=%s&mode=Spectator" % [scope_kind, ref_id.uri_encode()]
+	return _query_of(scope_kind, ref_id)
+
+
+static func _query_of(kind: String, id: String) -> String:
+	return "scope=%s&refId=%s&mode=Spectator" % [kind, id.uri_encode()]
 
 
 func _set_state(new_state: String, retry_in: float = 0.0) -> void:
@@ -85,8 +124,10 @@ func _set_state(new_state: String, retry_in: float = 0.0) -> void:
 ## Obtém o snapshot (com espera crescente se o servidor estiver fora) e abre o canal.
 func _connect(generation: int) -> void:
 	var attempt := 0
+	var early: Dictionary = await _take_prefetched(generation) # #563
 	while generation == _generation:
-		var response: Dictionary = await transport.request("GET", "/visual/subscribe?" + _scope_query())
+		var response: Dictionary = early if not early.is_empty() else await transport.request("GET", "/visual/subscribe?" + _scope_query())
+		early = {}
 		if generation != _generation:
 			return
 		if response.status == 403:
@@ -100,7 +141,11 @@ func _connect(generation: int) -> void:
 		if response.status == 200 and response.body is Dictionary:
 			var envelope: Dictionary = response.body
 			var checked := false
-			if validate_shapes and envelope.get("payload") != null and String(response.get("text", "")).length() >= THREAD_SHAPE_CHARS:
+			if response.has("shape_errors"): # #563: pedido antes e já conferido fora do quadro
+				checked = true
+				if response.shape_errors is Array and not _shape_verdict(response.shape_errors, "shape_snapshot_off_frame", Time.get_ticks_usec()):
+					return
+			elif _needs_off_frame_check(response):
 				checked = true # #548: o snapshot grande é conferido fora do quadro
 				if not await _shape_ok_off_frame(envelope) or generation != _generation:
 					return
@@ -143,12 +188,16 @@ func _accept_snapshot(envelope: Dictionary, checked := false) -> bool:
 var _snapshot_checked: Dictionary = {} ## escopo -> já conferido (no jogo, a conferência do snapshot custava 20–60 ms num quadro: só o primeiro de cada escopo)
 
 
-## O contrato do snapshot deste escopo, ou null quando não há o que conferir.
-func _snapshot_shape() -> Variant:
-	if delta_check_every > 1 and _snapshot_checked.has(scope_kind):
+## O contrato do snapshot do escopo (o de agora, sem `kind`), ou null quando não há o que conferir.
+func _snapshot_shape(kind: String = scope_kind) -> Variant:
+	if delta_check_every > 1 and _snapshot_checked.has(kind):
 		return null # #249: como nos deltas (AD-189), no jogo só se amostra; os testes seguem conferindo todos
-	_snapshot_checked[scope_kind] = true
-	return ShapeValidator.load_shape(SHAPE_BY_SCOPE.get(scope_kind, "")) # null: contratos só existem no repositório de desenvolvimento
+	_snapshot_checked[kind] = true
+	return ShapeValidator.load_shape(SHAPE_BY_SCOPE.get(kind, "")) # null: contratos só existem no repositório de desenvolvimento
+
+
+func _needs_off_frame_check(response: Dictionary) -> bool:
+	return validate_shapes and int(response.get("status", 0)) == 200 and response.get("body") is Dictionary 		and response.body.get("payload") != null and String(response.get("text", "")).length() >= THREAD_SHAPE_CHARS
 
 
 func _shape_ok(envelope: Dictionary) -> bool:
@@ -156,7 +205,7 @@ func _shape_ok(envelope: Dictionary) -> bool:
 	if shape == null:
 		return true
 	var started := Time.get_ticks_usec()
-	return _shape_verdict(ShapeValidator.validate(envelope, shape), "shape_snapshot", started)
+	return _shape_verdict(ShapeValidator.validate(envelope, shape, "$", _snapshot_sample()), "shape_snapshot", started)
 
 
 const THREAD_SHAPE_CHARS := 120000 ## #548: snapshot maior que isto (texto da resposta) é conferido fora do quadro
@@ -165,16 +214,31 @@ const THREAD_SHAPE_CHARS := 120000 ## #548: snapshot maior que isto (texto da re
 ## #548: conferir o snapshot grande contra o contrato custava 1,4 s num quadro (mundo da metrópole, 4 MB; a cidade dela 0,7 s). A
 ## conferência só lê o dicionário recém-chegado, que ninguém mais tem ainda: vai para uma tarefa em segundo plano e o quadro segue.
 func _shape_ok_off_frame(envelope: Dictionary) -> bool:
-	var shape = _snapshot_shape()
-	if shape == null:
-		return true
 	var started := Time.get_ticks_usec()
+	var errors = await _shape_errors_off_frame(envelope, scope_kind)
+	return errors == null or _shape_verdict(errors, "shape_snapshot_off_frame", started)
+
+
+## As divergências do snapshot (conferido numa tarefa em segundo plano), ou null quando não há o que conferir.
+func _shape_errors_off_frame(envelope: Dictionary, kind: String) -> Variant:
+	var shape = _snapshot_shape(kind)
+	if shape == null:
+		return null
 	var errors: Array = []
-	var task := WorkerThreadPool.add_task(func() -> void: errors.append_array(ShapeValidator.validate(envelope, shape)))
+	var sample := _snapshot_sample()
+	var task := WorkerThreadPool.add_task(func() -> void: errors.append_array(ShapeValidator.validate(envelope, shape, "$", sample)))
 	while not WorkerThreadPool.is_task_completed(task):
 		await _tree.process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
-	return _shape_verdict(errors, "shape_snapshot_off_frame", started)
+	return errors
+
+
+## #563: no jogo (que já amostra os deltas, AD-189) o snapshot é conferido por amostra de cada lista; nos testes, inteiro.
+const SNAPSHOT_SAMPLE := 48
+
+
+func _snapshot_sample() -> int:
+	return SNAPSHOT_SAMPLE if delta_check_every > 1 else 0
 
 
 func _shape_verdict(errors: Array, stage: String, started: int) -> bool:

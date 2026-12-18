@@ -126,3 +126,33 @@ func test_offline_backoff_is_capped() -> void:
 	eq(delays, [1.0, 2.0, 4.0, 8.0, 8.0, 8.0], "espera dobra e para em 8 s")
 	eq(states[0], "offline")
 	eq(states[states.size() - 1], "online")
+
+
+## #563: o snapshot pedido antes (a cidade do corpo enquanto o mundo baixa) é o que a assinatura usa: um pedido só, o mesmo snapshot e o
+## canal aberto como sempre. Pedido antes de outro escopo não serve a este; o que falhou é a 1ª tentativa (espera de reconexão e de novo).
+func test_a_prefetched_snapshot_serves_the_next_subscription_of_that_scope_only() -> void:
+	var setup := _online()
+	var transport = setup[0]
+	var stream = setup[1]
+	var delays: Array = setup[2]
+	var snapshots: Array = []
+	stream.snapshot_received.connect(func(e): snapshots.append(e))
+	stream.prefetch("City", "c-1")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=c-1"), 1, "o snapshot da cidade já foi pedido")
+	await stream.subscribe("World")
+	eq(transport.count_calls("GET /visual/subscribe?scope=World"), 1, "o mundo não usa o pedido da cidade")
+	await stream.subscribe("City", "c-1")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=c-1"), 1, "a assinatura da cidade usa o pedido de antes")
+	eq(snapshots.size(), 2, "um snapshot por assinatura")
+	eq(stream.state, "online", "e o canal abre como sempre")
+	await stream.subscribe("City", "c-1")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=c-1"), 2, "o pedido de antes vale uma vez só")
+	transport.routes.clear()
+	transport.on("GET /visual/subscribe", {"status": 0, "body": null}) # o servidor caiu no meio do pedido adiantado
+	stream.prefetch("City", "c-2")
+	transport.routes.clear()
+	transport.on("GET /visual/subscribe", {"status": 200, "body": Fx.snapshot()})
+	await stream.subscribe("City", "c-2")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=c-2"), 2, "o pedido de antes falhou: pede de novo")
+	eq(delays, [1.0], "como uma tentativa que falhou (servidor fora): a espera de reconexão de sempre")
+	eq(stream.state, "online")

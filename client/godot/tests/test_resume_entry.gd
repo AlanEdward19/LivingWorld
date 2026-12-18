@@ -9,6 +9,7 @@ const App := preload("res://Scenes/app.gd")
 const Fx := preload("res://tests/fixtures.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameMeter := preload("res://Scenes/frame_meter.gd")
+const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 
 const CITY := "11111111-1111-1111-1111-111111111111"
 const BACK := "POST /players/501/incarnate"
@@ -29,9 +30,25 @@ func _body() -> Dictionary:
 		"ageYears": 31, "lifeStage": "Adult", "professionId": 1, "heightCm": 170, "growthFraction": 1.0, "emotions": {}, "mourning": false, "carried": []}}
 
 
-func _transport() -> Object:
-	var transport := FakeTransport.new()
+## #563: o servidor do mundo grande: o snapshot do mundo fica "baixando" até o teste soltar (as outras respostas chegam na hora).
+class SlowWorld extends "res://tests/fake_transport.gd":
+	signal released
+	var held := true
+
+	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
+		var response: Dictionary = super.request(method, path, body, extra_headers)
+		if held and path.begins_with("/visual/subscribe?scope=World"):
+			await released
+		return response
+
+	func release() -> void:
+		held = false
+		released.emit()
+
+
+func _transport(transport: Object = FakeTransport.new()) -> Object:
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
+	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": ""}})
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 5 * 3600000, "tickDeltaMs": 3600000, "year": 0}})
 	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
 		"width": 8, "height": 8, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
@@ -127,3 +144,52 @@ func test_who_comes_back_in_an_alley_looks_along_it_and_never_keeps_the_worst_ya
 	check(not is_equal_approx(door, start), "sem rumo livre, não fica com o pior olhar")
 	var fallback: Dictionary = App.CameraRig.plan_third(eye, door, pitch, length, alley)
 	check(float(fallback.arm) > float(worst.arm) and float(fallback.lift) <= float(worst.lift), "fica com mais braço e sem subir mais (%s, antes %s)" % [fallback, worst])
+
+
+## #563: o Continuar não espera em série. Enquanto o snapshot do mundo ainda baixa (a tela de carga cobre), o corpo lembrado já volta, a
+## cidade dele é lida e o snapshot dela já é pedido, sem a lista de pessoas; quando o mundo chega, a cidade já está na mão (um pedido só)
+## e a cortina abre poucos quadros depois, no corpo. Antes, tudo isso só começava depois do mundo desenhado (5–10 s na metrópole).
+func test_continue_brings_the_body_back_while_the_world_is_still_arriving() -> void:
+	var transport: Object = _transport(SlowWorld.new())
+	var app := App.new()
+	app.player_id = "p-1"
+	app.resume_body = true
+	var prefs := GameSettings.new() # como no boot: as preferências de verdade chegam antes do `_ready`
+	prefs.path = "user://test_resume_entry.cfg"
+	prefs.tips_done = true
+	prefs.last_body = {"Vale": 501}
+	app.settings = prefs
+	tree.root.add_child(app)
+	var booted := [false]
+	_boot(app, transport, booted) # o `_ready` do jogo: `start` e depois o Continuar
+	for _i in 30:
+		await tree.process_frame
+	eq(app.store.kind, "", "o mundo ainda não chegou")
+	check(app.loading.visible, "a tela de carga cobre a espera")
+	check(transport.calls.has(BACK), "o corpo já voltou ao mundo enquanto o mundo baixa")
+	eq(transport.count_calls("GET /visual/subscribe?scope=City&refId=" + CITY), 1, "e o snapshot da cidade dele já foi pedido")
+	eq(transport.count_calls("GET /npcs?"), 0, "sem a lista de 200 pessoas só pelo nome")
+	transport.release()
+	var frames := 0
+	while not booted[0] and frames < 300:
+		frames += 1
+		await tree.process_frame
+	check(booted[0], "a entrada terminou")
+	check(frames <= 10, "a cortina abre poucos quadros depois do mundo (%d quadros)" % frames)
+	eq(transport.count_calls("GET /visual/subscribe?scope=City"), 1, "a cidade pedida antes é a que vale (nenhum pedido de novo)")
+	eq(app.store.kind, "City", "a cidade do corpo está desenhada")
+	eq(app.curtain_label.text, "Voltando a Sorteada Dias…", "a cortina diz quem volta")
+	var body = app.player_actor()
+	check(body != null and body.is_visible_in_tree(), "no 1º quadro descoberto o corpo está desenhado e visível")
+	check(app.rig.following == body, "e a câmera o segue")
+	eq(app.rig.mode, app.rig.THIRD, "em 3ª pessoa")
+	if body != null:
+		var behind: Vector3 = app.rig.camera.global_position - body.global_position
+		check(Vector2(behind.x, behind.z).length() * Grid.cell_meters <= app.rig.THIRD_DISTANCE_M, "a câmera está atrás do corpo")
+	app.queue_free()
+
+
+func _boot(app, transport, booted: Array) -> void:
+	await app.start(transport, false)
+	await app.enter_last_body()
+	booted[0] = true

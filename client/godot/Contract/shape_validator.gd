@@ -21,13 +21,16 @@ static func load_shape(name: String) -> Variant:
 
 
 ## Devolve a lista de divergências; vazia = a resposta cumpre o contrato.
-static func validate(value: Variant, shape: Variant, path: String = "$") -> Array[String]:
+## #563: `sample` > 0 confere só até esse número de elementos de cada lista, espalhados por ela (o primeiro, o último e os do meio a
+## passo igual): é a amostra do jogo (AD-189), que no mundo da metrópole conferia 4 MB elemento a elemento (1,1 s antes de desenhar).
+## Os testes conferem tudo (0).
+static func validate(value: Variant, shape: Variant, path: String = "$", sample: int = 0) -> Array[String]:
 	var errors: Array[String] = []
-	_check(value, shape, path, errors)
+	_check(value, shape, path, errors, sample)
 	return errors
 
 
-static func _check(value: Variant, shape: Variant, path: String, errors: Array[String]) -> void:
+static func _check(value: Variant, shape: Variant, path: String, errors: Array[String], sample: int = 0) -> void:
 	if shape is Dictionary:
 		if not (value is Dictionary):
 			errors.append("%s: esperado objeto, veio %s" % [path, type_string(typeof(value))])
@@ -36,18 +39,22 @@ static func _check(value: Variant, shape: Variant, path: String, errors: Array[S
 			if String(key).ends_with("?"):
 				var real := String(key).trim_suffix("?")
 				if value.has(real) and value[real] != null:
-					_check(value[real], shape[key], "%s.%s" % [path, real], errors)
+					_check(value[real], shape[key], "%s.%s" % [path, real], errors, sample)
 			elif not value.has(key):
 				errors.append("%s.%s: campo ausente" % [path, key])
 			else:
-				_check(value[key], shape[key], "%s.%s" % [path, key], errors)
+				_check(value[key], shape[key], "%s.%s" % [path, key], errors, sample)
 	elif shape is Array:
 		if not (value is Array):
 			errors.append("%s: esperado lista, veio %s" % [path, type_string(typeof(value))])
 			return
 		if shape.size() == 1:
-			for i in value.size():
-				_check(value[i], shape[0], "%s[%d]" % [path, i], errors)
+			var count: int = value.size()
+			var step := 1 if sample <= 0 or count <= sample else ceili(float(count) / float(maxi(sample - 1, 1)))
+			for i in range(0, count, step):
+				_check(value[i], shape[0], "%s[%d]" % [path, i], errors, sample)
+			if step > 1 and (count - 1) % step != 0:
+				_check(value[count - 1], shape[0], "%s[%d]" % [path, count - 1], errors, sample)
 	elif shape is String:
 		_check_leaf(value, shape, path, errors)
 

@@ -193,15 +193,6 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	selection = Selection.new(self)
 	router = WindowRouter.new()
 	director = FollowDirector.new(self)
-	AppUi.build_scene(self)
-	AppUi.build(self)
-	world_view.registry = registry
-	reading = CityReading.new(self)
-	reading.build(_ui)
-	size_windows()
-	observer = ScopeObserver.new()
-	observer.api = api
-	add_child(observer)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
 	stream.delta_check_every = 30 if validate_shapes else 1 # AD-189: no jogo, amostra (os testes conferem tudo)
@@ -216,6 +207,18 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	stream.access_denied.connect(func(): banner.text = "acesso negado a este escopo"; banner.visible = true)
 	stream.contract_error.connect(_on_contract_error)
 	stream.scope_gone.connect(session.on_scope_gone)
+	# #563: o snapshot do mundo (o maior pedido da entrada) começa a baixar já, numa thread, enquanto a cena e a interface são
+	# montadas aqui no quadro (~0,3 s) e o catálogo, o calendário com o relógio e a identidade do mundo chegam
+	stream.prefetch("World")
+	AppUi.build_scene(self)
+	AppUi.build(self)
+	world_view.registry = registry
+	reading = CityReading.new(self)
+	reading.build(_ui)
+	size_windows()
+	observer = ScopeObserver.new()
+	observer.api = api
+	add_child(observer)
 	interior_stream = CursorStream.new(transport, get_tree())
 	interior_stream.validate_shapes = validate_shapes
 	interior_stream.delta_check_every = stream.delta_check_every
@@ -228,11 +231,41 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	road_sync = RoadSync.new()
 	road_sync.setup(self)
 	add_child(road_sync)
-	var actions: Dictionary = await api.action_catalog()
+	# #563: catálogo, calendário com relógio e identidade juntos (antes em série); o desenho do mundo só começa depois deles (a escala
+	# da grade e o período vêm da identidade)
+	_world_named = false
+	if resume_body:
+		_resume_early() # #563: o corpo lembrado volta enquanto o mundo baixa (sem esperar): começa assim que o nome do mundo chega
+	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine)])
 	if mine != _starts:
 		return
-	if actions.ok:
+	mark_entry("info")
+	await _hold_world_for_body()
+	await stream.subscribe("World")
+	mark_entry("mundo")
+
+
+## #563: roda as tarefas (corrotinas) ao mesmo tempo e espera todas.
+func all_of(jobs: Array) -> void:
+	var left := [jobs.size()]
+	for job in jobs:
+		_count_down(job, left)
+	while left[0] > 0:
+		await get_tree().process_frame
+
+
+func _count_down(job: Callable, left: Array) -> void:
+	await job.call()
+	left[0] -= 1
+
+
+func _load_actions(mine: int) -> void:
+	var actions: Dictionary = await api.action_catalog()
+	if mine == _starts and actions.ok:
 		labels.load_from(actions.body)
+
+
+func _load_calendar(mine: int) -> void:
 	var calendar: Dictionary = await api.world_calendar()
 	if mine != _starts:
 		return
@@ -240,26 +273,31 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 		day_cycle.set_calendar(calendar.body)
 		player_hud.hours_per_day = int(day_cycle.hours_per_day) # AD-197c: a hora de acordar vai até o fim do dia do mundo
 		player_hud.days_per_year = int(day_cycle.days_per_month) * int(day_cycle.months_per_year) # #63: "fora por 2 anos" no ano do mundo
-	await clock_panel.refresh()
-	if mine != _starts:
-		return
-	await _load_world_info()
-	if mine != _starts:
-		return
-	mark_entry("info")
-	await stream.subscribe("World")
-	mark_entry("mundo")
+	await clock_panel.refresh() # o relógio depois do calendário (o ciclo do dia usa os dois)
 
 
 ## Identidade do mundo (`GET /world/info`) e catálogo do período: nomes de ofício, habilidade, recurso e tipo de prédio.
-func _load_world_info() -> void:
-	var identity: Dictionary = await api.world_identity()
+func _load_world_info(mine: int) -> void:
+	var identity: Dictionary = await api.world_identity(_on_world_named.bind(mine))
+	if mine != _starts:
+		return # #563: outro `start` (os testes trocam o transporte) já manda: esta resposta é de um app que não existe mais
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
 	period_id = identity.period_id
 	NpcLook.set_era(NpcLook.era_for(String(identity.catalog.get("wardrobe", "")) if identity.catalog is Dictionary else "")) # #254: roupa do período (moderno x medieval)
-	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else identity.period_id # #238
+	_on_world_named(identity, mine)
 	if identity.period_id != "" or not identity.axes.is_empty():
 		technology.axis_names = identity.axes
+
+
+## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
+func _on_world_named(identity: Dictionary, mine: int) -> void:
+	if mine != _starts:
+		return
+	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else String(identity.period_id)
+	_world_named = true
+
+
+var _world_named := false
 
 
 # --- relógio, eventos, nomes -----------------------------------------------
@@ -632,7 +670,8 @@ func request_design(id: int) -> void:
 ## Primeiro retrato na tela: a cortina abre devagar e, num jogo de verdade, as dicas da primeira vez começam.
 ## #552: quem entra num corpo (Continuar, início rápido) não vê o mapa do alto antes: a cortina fica até a chegada ao corpo a abrir.
 func on_world_shown() -> void:
-	cover_entry(true, 0.35, "Voltando ao seu personagem…" if resume_body else "")
+	var back := "Voltando a %s…" % player_hud.npc_name if player_hud != null and player_hud.is_active else "Voltando ao seu personagem…"
+	cover_entry(true, 0.35, back if resume_body else "") # #563: o corpo pode já ter voltado enquanto o mundo baixava
 	if not (resume_body or quick_start):
 		cover_entry(false, 0.6)
 	if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
@@ -941,19 +980,93 @@ func enter_last_body() -> bool:
 
 
 func _enter_last_body() -> bool:
-	var id: int = settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
-	if id < 0:
+	if _resume_job.is_empty() or (_resume_job.done and int(_resume_job.id) < 0):
+		_resume_early() # sem o adiantamento do `start` (ou sem corpo lembrado então): procura agora
+	var job: Dictionary = _resume_job
+	while not job.done:
+		await get_tree().process_frame
+	_resume_job = {}
+	if job.id < 0:
 		return false
-	var page: Dictionary = await api.npc_page("", 0, 200, "")
-	mark_entry("npc_page")
-	if page.ok and page.body is Dictionary:
-		for item in page.body.get("items", []):
-			if int(item.id.value) == id:
-				store.names[id] = String(item.name)
-	await select_npc(id)
-	mark_entry("select")
-	await incarnate(id)
+	select_npc(job.id) # #563: a ficha da pessoa chega quando chegar; a chegada ao corpo não a espera
+	if not job.entered:
+		return false
+	if player_actor() != null: # o corpo já está desenhado (fora de cidade, no mapa do mundo)
+		_seeking_body = false
+		await _drive(job.id)
+		return true
+	cover_entry(true, 0.35, "Voltando a %s…" % player_hud.npc_name)
+	await _arrive(job.id, job.city)
+	await _load_powers(job.id)
 	return player_hud.is_active
+
+
+var _resume_job := {} ## #563: o Continuar adiantado: {done, id, entered, city, asked}
+const RESUME_HOLD_MS := 1500 ## #563: o máximo que o desenho do mundo espera o Continuar pedir a cidade do corpo
+
+
+## #563: desenhar o mundo prende o quadro (1–1,7 s na metrópole) e, com ele, as respostas que o Continuar espera: se o corpo ainda não
+## voltou, a volta, a cidade dele e o pedido do snapshot dela ficavam para depois do desenho (a cortina passava de 4 s). O desenho
+## espera o pedido da cidade sair (ou o Continuar acabar sem corpo), no máximo RESUME_HOLD_MS; a cidade então baixa durante o desenho.
+func _hold_world_for_body() -> void:
+	if _resume_job.is_empty():
+		return
+	var job: Dictionary = _resume_job
+	var until := Time.get_ticks_msec() + RESUME_HOLD_MS
+	while not job.done and not job.asked and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+
+
+## #563: o Continuar sem espera em série. Enquanto o snapshot do mundo baixa e é desenhado (sob a tela de carga, que cobre tudo), o
+## corpo lembrado já volta ao mundo (`incarnate`), a cidade em que ele está é lida (`/npcs/{id}`) e o snapshot dela já é pedido; quando
+## o mundo termina, a cidade chega quase junto. Antes era tudo depois do mundo, em série, com a lista de 200 pessoas (`npc_page`, só
+## pelo nome) e a ficha da pessoa (`select_npc`) no meio: 5–10 s de cortina. O nome vem da ficha dela (uma pessoa, não uma página).
+## A cidade só pode ser pedida depois do `incarnate`: o personagem próprio sai do mundo no logout e volta nele (AD-366).
+func _resume_early() -> void:
+	var job := {"done": false, "id": -1, "entered": false, "city": "", "asked": false}
+	_resume_job = job
+	var mine := _starts
+	var until := Time.get_ticks_msec() + int(ENTRY_WAIT_S * 1000.0)
+	while not _world_named and mine == _starts and Time.get_ticks_msec() < until:
+		await get_tree().process_frame # a chave do mundo (`/world/info`) diz qual corpo foi lembrado
+	if mine != _starts:
+		job.done = true
+		return
+	var id: int = settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
+	if id >= 0:
+		job.id = id
+		if spectating:
+			toasts.push("Você está só assistindo. Desligue o modo espectador para jogar.")
+		else:
+			_seeking_body = true # a busca do corpo sumido espera a chegada (`_arrive`)
+			# juntos: o nome (a ficha da pessoa), a sessão do jogador e o relógio (o motor só aceita o corpo com o tempo andando)
+			await all_of([_name_of.bind(id), player_hud._ensure_session, _clock_for_play])
+			job.entered = await player_hud.incarnate(id, registry.person_name(id))
+			if job.entered:
+				mark_entry("incarnate")
+				if session.first_snapshot:
+					cover_entry(true, 0.35, "Voltando a %s…" % player_hud.npc_name)
+				clock_panel.refresh() # #256: com jogador o ritmo muda
+				job.city = await _body_city(id)
+				mark_entry("cidade_do_corpo")
+				if job.city != "" and not _city_drawn(job.city):
+					stream.prefetch("City", job.city)
+					job.asked = true
+			else:
+				_seeking_body = false
+	job.done = true
+
+
+func _name_of(id: int) -> void:
+	var detail: Dictionary = await api.npc_detail(id)
+	if detail.ok and detail.body is Dictionary and String(detail.body.get("name", "")) != "":
+		store.names[id] = String(detail.body.name)
+
+
+func _clock_for_play() -> void:
+	if clock_panel.status.is_empty():
+		await clock_panel.refresh() # o `start` também o lê (depois do calendário); aqui só para não esperar o calendário
+	await resume_for_play()
 
 
 ## #256: início rápido: entra no corpo da primeira pessoa da família autorada (a de menor id: o motor numera pela ordem em que as

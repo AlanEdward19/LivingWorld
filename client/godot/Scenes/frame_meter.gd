@@ -106,10 +106,12 @@ func _process(_delta: float) -> void:
 			first_at = _clock
 
 
-## A cortina da entrada (#529) cobre a tela inteira: nada do mundo aparece neste quadro.
+## A cortina da entrada (#529) cobre a tela inteira: nada do mundo aparece neste quadro. #563: a tela de carga (opaca, até o 1º
+## snapshot) também: o Continuar já devolve o corpo sob ela, antes de haver mundo desenhado.
 func _covered() -> bool:
 	var curtain = app.get("curtain")
-	return curtain != null and curtain.visible and curtain.modulate.a >= 0.99
+	var loading = app.get("loading")
+	return (curtain != null and curtain.visible and curtain.modulate.a >= 0.99) or (loading != null and loading.is_visible_in_tree())
 
 
 func report(label: String) -> String:
