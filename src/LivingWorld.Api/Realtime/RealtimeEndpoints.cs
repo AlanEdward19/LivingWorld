@@ -1,9 +1,12 @@
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 
 namespace LivingWorld.Api.Realtime;
 
@@ -18,14 +21,19 @@ public static class RealtimeEndpoints
     {
         app.UseWebSockets();
 
-        app.MapGet("/visual/subscribe", (VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldState world, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
+        app.MapGet("/visual/subscribe", (VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldState world, LivingWorld.Api.Visual.Observable.PresentationNameResolver names,
+            IOptions<JsonOptions> json) =>
         {
             var result = gateway.Snapshot(new VisualScope(scope, refId ?? ""), mode);
             if (!result.IsSuccess) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             var projected = WithProjectedPayload(result.Value!, world, playerNpcId, names.For(world.PeriodId));
             // #237: escopo que não resolve (cidade/prédio inexistente ou refId inválido) não é um snapshot: 404, nunca payload nulo
-            return projected.Payload is null ? Results.NotFound() : Results.Ok(projected);
+            if (projected.Payload is null) return Results.NotFound();
+            // #548: o mesmo JSON de Results.Ok, mas inteiro com Content-Length. Escrito aos poucos ele saía em pedaços de ~4 KB
+            // (Transfer-Encoding: chunked) e o cliente lia um pedaço por volta: o mundo da metrópole (4 MB) são ~1000 pedaços.
+            var body = JsonSerializer.SerializeToUtf8Bytes(projected, projected.GetType(), json.Value.SerializerOptions);
+            return Results.Bytes(body, "application/json; charset=utf-8");
         });
 
         app.MapGet("/visual/replay", (VisualScopeKind scope, string? refId, ViewerMode mode, long sinceMs, long sinceSequence, RealtimeGateway gateway) =>
