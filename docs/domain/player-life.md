@@ -38,6 +38,12 @@ a própria rotina já; abaixo disso fica **atordoada** (`WillContest.Dazed`, par
 vontade se recupera (checada a cada `CheckEveryHours`). Posse plena de admin fica fora desta regra (é
 outra coisa, AD-197e). Trocar de corpo (`/switch`) segue como era: o jogador não saiu do jogo.
 
+## Reiniciar a API (#542, AD-382)
+O save guarda o corpo conduzido, mas num processo novo ninguém está do outro lado: ao abrir um mundo do disco (subir a API
+ou carregar um salvo) todo corpo conduzido sai pela regra da saída acima, como comando `Release` no registro. `playersPresent`
+é 0 até um cliente encarnar. O cliente que sobreviveu ao reinício recebe 401 da sessão velha e deixa de conduzir: "Voltar
+como Ana" pede sessão nova com a mesma identidade e o corpo volta (o próprio, onde estava). Testes: `RestartPresenceTests`.
+
 ## Espectador e pausa
 O espectador não tem superfície de escrita: o cliente desliga encarnar e criar ("Só assistir") e vê a
 verdade do mundo (não a crença de ninguém). Com a pausa de admin todas as rotas `/players/*` de escrita

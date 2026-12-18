@@ -181,6 +181,8 @@ builder.Services.AddHostedService(sp => new WorldShutdown(() =>
 
 var app = builder.Build();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
+// #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)
+playerGateway.ReleaseBodiesOnOpen();
 
 // UX pass 3: repositório de períodos começa vazio em todo processo novo — sem isso, o wizard de
 // "criar mundo" não teria nenhum template real pra oferecer (ver DefaultPeriodSeeder.cs).

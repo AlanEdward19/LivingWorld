@@ -15,6 +15,8 @@ var probe_timeout_s := PROBE_TIMEOUT_S ## #530: as tentativas seguintes são mai
 
 var _channels: Array = []
 var _downloads: Array = [] ## #548: [HTTPRequest, caminho, bytes já anunciados] das requisições em andamento
+var _tasks: Array[int] = [] ## #542: leituras em segundo plano (WorkerThreadPool) ainda não unidas
+var closing := false ## #542: saindo da árvore (o jogo fechou ou voltou ao menu): quem perde o canal não tenta reconectar
 
 
 class WsChannel extends "res://Contract/channel.gd":
@@ -44,6 +46,14 @@ class WsChannel extends "res://Contract/channel.gd":
 	func close() -> void:
 		_announced_close = true
 		peer.close()
+
+	## #542: o transporte saiu: fecha o socket e avisa quem guarda o canal, como uma queda, uma vez só. Quem esperava resposta por ele
+	## (um comando do jogador mandado no fechar, como soltar a pausa de popup) é solto com status 0 em vez de ficar preso para sempre.
+	func drop() -> void:
+		peer.close()
+		if not _announced_close:
+			_announced_close = true
+			closed.emit()
 
 	func send(data) -> bool:
 		return is_open() and peer.send_text(JSON.stringify(data)) == OK
@@ -116,8 +126,12 @@ func _read(bytes: PackedByteArray) -> Array:
 		return _decode(bytes)
 	var box: Array = []
 	var task := WorkerThreadPool.add_task(func() -> void: box.append_array(_decode(bytes)))
-	while not WorkerThreadPool.is_task_completed(task):
+	_tasks.append(task)
+	while _tasks.has(task) and not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
+	if not _tasks.has(task):
+		return ["", null] # #542: o transporte saiu (o jogo fechou) e já uniu a tarefa
+	_tasks.erase(task)
 	WorkerThreadPool.wait_for_task_completion(task)
 	return box
 
@@ -140,6 +154,22 @@ func open_channel(path: String, extra_headers: Dictionary = {}):
 	channel.peer.connect_to_url(base_url.replace("http", "ws") + path)
 	_channels.append(channel)
 	return channel
+
+
+## #542: ao sair da árvore (fechar o jogo ou voltar ao menu), nada de rede fica vivo: cada download em thread é cancelado e a thread
+## unida (#548), cada leitura em segundo plano termina e é unida, e cada WebSocket fecha avisando quem o guarda (`closed`), que solta a
+## referência e o que esperava. Sem isto o Godot acusava objetos vazados e "resources still in use" ao sair.
+func _exit_tree() -> void:
+	closing = true
+	for watch in _downloads:
+		(watch[0] as HTTPRequest).cancel_request() # com use_threads, une a thread do download
+	_downloads.clear()
+	for task in _tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_tasks.clear()
+	for channel in _channels.duplicate():
+		channel.drop()
+	_channels.clear()
 
 
 func _process(_delta: float) -> void:
