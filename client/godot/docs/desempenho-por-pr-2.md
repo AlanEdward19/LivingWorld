@@ -60,3 +60,33 @@ Custo: só cliente e só nos `--steps` (`perf` ganhou hitch50/100 e memória; `s
 
 ## #529 (AD-373): Criar e entrar no corpo
 #529 (Criar e entrar: cortina até o corpo novo estar desenhado, cidade reassinada sob ela, 3ª pessoa que gira até caber atrás do corpo; nada por quadro fora da entrada): 2026-12-17 (windows, pareado, 5 pares alternados, tolerância 3%) contra `c7a1dfbf` (origin/main): stress:500 55,7 → 58,0 FPS (4,1%, pior quadro 149.7 → 144.6 ms; sem regressao); casa aberta `fps:5` 60,0 → 60,0 FPS (0,0%, pior quadro 26.5 → 17.6 ms; sem regressao). Entrada (Vila pequena, noite): médio 17,8 ms, pior 73,8 ms; andando 17,6 ms.
+
+## #548 (AD-380): o snapshot baixa, lê e confere fora do quadro
+
+**O que era.** O `/visual/subscribe` saía em pedaços de ~4 KB (`chunked`) e o `HTTPRequest` no fio principal lê um por quadro:
+mundo da metrópole (4,1 MB) 13,2 s só de download, cidade dela (2,2 MB) 7 s, cidade média 3 s. Depois, no quadro da chegada,
+a conferência do contrato (1,0–1,4 s no mundo da metrópole, 0,4–0,7 s na cidade dela) somava-se a aplicar e desenhar.
+**O que mudou.** API com `Content-Length` (mesmo JSON); `HTTPRequest` em thread com bloco de 1 MB; UTF-8 + JSON e conferência
+do contrato numa tarefa; a tela de carga diz "Recebendo o mundo… 1,2 de 4,1 MB" e "Lendo o mundo (4,1 MB)…" com a barra pelos bytes.
+
+**Medida** (2026-12-18, Windows, RTX 3050, 1600×900, vsync, mundos pausados, API própria; 2 rodadas alternadas cliente+API da
+`main` × branch; a 2ª rodada da base com os contratos, como no repositório). Tempo do pedido ao escopo desenhado / pior quadro
+de download+leitura+conferência / pior quadro da carga inteira (inclui aplicar e desenhar, #536):
+
+| Mundo | Escopo | Base | Branch |
+|---|---|---|---|
+| vila-pequena (377 KB / 211 KB) | mundo | 1,80–1,88 s / 33 / 215–225 ms | 0,67–0,72 s / 28–29 / 237–276 ms |
+| vila-pequena | cidade | 0,98–1,17 s / 29 / 140–247 ms | 0,30 s / 25–33 / 143–163 ms |
+| cidade-média (1,6 MB / 0,9 MB) | mundo | 5,98–6,48 s / 33–35 / 426–852 ms | 1,05–1,09 s / 23–28 / 456–488 ms |
+| cidade-média | cidade | 3,24–3,77 s / 29–34 / 209–495 ms | 0,49–0,67 s / 29 / 205–296 ms |
+| metrópole (4,1 MB / 2,2 MB) | mundo | 14,3–15,8 s / 35 / 894–2.323 ms | 2,36–2,59 s / 28–33 / 979–1.075 ms |
+| metrópole | cidade | 7,45–8,23 s / 34 / 324–794 ms | 0,97–1,12 s / 27–35 / 348–395 ms |
+
+Continuar → mundo da metrópole desenhado: 15,3–16,9 s → 2,8–3,5 s. Download: 13,2 s → 0,06–0,4 s; leitura 0,26 → 0,34–0,58 s
+(agora inclui o UTF-8, em thread). Na metrópole depois de desenhada, 60 FPS (vsync) no mundo, na cidade e com o corpo criado
+(`perf:5`, p1 60): os ~5 FPS da medida da #529 não se repetem. O quadro que sobra (~1 s no mundo da metrópole: `reload.terrain`
+630 ms, `store` ~230 ms, `reload.ground` 130 ms) é aplicar e desenhar: #536.
+`client-stress.sh --compare` (5 pares, 3%, contra `80a4d881`): `stress:500` 57,6 → 57,4 FPS (−0,3%, pior quadro 149,1 → 138,5 ms);
+casa aberta `fps:5` 60,0 → 60,0 (pior quadro 30,0 → 24,2 ms): sem regressão. Motor sem mudança (sem custo por NPC-tick).
+Testes: `test_snapshot_download.gd` (servidor local em pedaços e com Content-Length; conferência fora do quadro) e
+`Subscribe_sends_the_whole_snapshot_with_its_content_length_and_the_same_json` falham sem a mudança.
