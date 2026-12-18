@@ -157,7 +157,7 @@ func open_player_channel() -> void:
 		return
 	player_channel = transport.open_channel("/players/ws", {"Authorization": "Bearer " + player_token})
 	player_channel.message.connect(_on_player_reply)
-	player_channel.closed.connect(func(): _drop_player_channel())
+	player_channel.closed.connect(_drop_player_channel) # #542: método, não lambda (a lambda prendia o cliente no canal que ele guarda: vazava ao sair)
 
 
 func close_player_channel() -> void:
