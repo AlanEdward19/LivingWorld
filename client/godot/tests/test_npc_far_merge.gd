@@ -95,7 +95,8 @@ func test_a_changed_piece_is_merged_again_and_a_new_person_joins() -> void:
 	var merged: MeshInstance3D = _drawn(nodes[1])[0]
 	check(_has_color(merged.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR], Color(0.9, 0.1, 0.1)), "com a cor nova")
 	nodes[3] = _crowd(1)[1]
-	merge.step(nodes, true, 1000000)
+	for frame in 3: # a revista anda em roda (poucas pessoas por quadro): quem chegou entra numa das próximas voltas
+		merge.step(nodes, true, 1000000)
 	eq(_drawn(nodes[3]).size(), 1, "quem chega com a vista já de longe também vira uma malha")
 	nodes[2].set_far(false)
 	merge.step({1: nodes[1], 3: nodes[3]}, true, 1000000)
