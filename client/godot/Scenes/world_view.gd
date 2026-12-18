@@ -189,6 +189,8 @@ func _on_reloaded(kind: String) -> void:
 	var started := Time.get_ticks_usec()
 	terrain.rebuild(store) # termina sozinho se o terreno é o mesmo
 	FrameCost.add("reload.terrain", started)
+	if staged and not await _next_stage(generation): # o quadro do retrato já tem a adoção do Store: as cidades vão no seguinte
+		return
 	started = Time.get_ticks_usec()
 	if _layer_changed("cities", [kind, store.cities]):
 		_rebuild_cities()
