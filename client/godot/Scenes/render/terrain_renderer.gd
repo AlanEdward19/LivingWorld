@@ -7,6 +7,7 @@ const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const TERRAIN_COLORS: Array[Color] = [
 	Color("6aa84f"), Color("c9b777"), Color("7a8a5a"), Color("8a8f98"), Color("4a7fa8"), Color("a67c52"),
@@ -32,33 +33,98 @@ func rebuild(p_store) -> void:
 	for id in store.cities:
 		rects_now.append(store.cities[id].bounds)
 	var signature := "%d|%s|%d|%d|%d" % [store.terrain_rev, store.map_size, rects_now.hash(), store.terrain.size(), store.rivers.size()]
-	if terrain_root != null and signature == _drawn_signature:
+	if signature == _drawn_signature:
 		return # troca de escopo (mundo, cidade, reenvio do canal): o terreno é o mesmo, fica como está
 	_drawn_signature = signature
+	_building += 1 # um terreno que ainda estava sendo montado fica para trás
+	if store.terrain.is_empty():
+		_drop_root()
+		return
+	var job := _job(store.terrain, store.rivers, rects_now)
+	if FrameCost.unbounded_slices or not is_inside_tree():
+		_attach(job.call())
+		return
+	# #536: o chão, a água e as árvores do mapa inteiro (170×170 na metrópole: ~600 ms) montam numa tarefa em segundo plano, fora da
+	# árvore de cena; o quadro segue e o terreno de antes (se havia) fica até o novo entrar inteiro, num quadro só (`_process`).
+	var mine := _building
+	var box: Array = [null]
+	_task = WorkerThreadPool.add_task(func() -> void: box[0] = job.call())
+	_task_done = func() -> void:
+		if mine == _building:
+			_attach(box[0])
+
+
+## O terreno ainda está sendo montado em segundo plano (a tela de entrada espera por ele).
+func building() -> bool:
+	return _task >= 0
+
+
+var _building := 0
+var _task := -1
+var _task_done: Callable
+
+
+func _process(_delta: float) -> void:
+	if _task < 0 or not WorkerThreadPool.is_task_completed(_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	var started := Time.get_ticks_usec()
+	_task_done.call()
+	FrameCost.add("terrain_attach", started)
+
+
+## O trabalho do terreno (qualquer fio): só lê o que recebe (o motor troca o dicionário do terreno inteiro, nunca o muda no lugar) e
+## monta os nós FORA da árvore de cena. Devolve {root, ground, data, material, water, scenery}.
+func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
+	var zones: Array = clear_zones
+	var trees: Array = trees_state
+	return func() -> Dictionary:
+		var root := Node3D.new()
+		root.name = "Terrain"
+		var data := Surface.build(cells, rivers, TERRAIN_COLORS)
+		var made_material := Surface.material()
+		var ground := MeshInstance3D.new()
+		ground.name = "Ground"
+		ground.mesh = Surface.mesh_of(data)
+		ground.material_override = made_material
+		root.add_child(ground)
+		var made_water = Water.new()
+		made_water.name = "WaterRenderer"
+		root.add_child(made_water)
+		made_water.rebuild(rivers)
+		var made_scenery = Scenery.new()
+		made_scenery.name = "Scenery"
+		root.add_child(made_scenery)
+		made_scenery.trees_state = trees
+		made_scenery.clear_zones = zones
+		made_scenery.build(cells, rivers, rects)
+		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery}
+
+
+func _drop_root() -> void:
 	if terrain_root != null:
 		if terrain_root.is_inside_tree():
 			terrain_root.queue_free()
 		else:
 			terrain_root.free()
-		terrain_root = null
-	if store.terrain.is_empty():
-		return
-	terrain_root = Node3D.new()
-	terrain_root.name = "Terrain"
-	add_child(terrain_root)
-	_season_key = "-"
-	var data := Surface.build(store.terrain, store.rivers, TERRAIN_COLORS)
-	_surface = data
-	ground_material = Surface.material()
-	ground_mesh = MeshInstance3D.new()
-	ground_mesh.name = "Ground"
-	ground_mesh.mesh = Surface.mesh_of(data)
-	ground_mesh.material_override = ground_material
-	terrain_root.add_child(ground_mesh)
-	water = Water.new()
-	water.name = "WaterRenderer"
-	terrain_root.add_child(water)
-	water.rebuild(store.rivers)
+	terrain_root = null
+	ground_mesh = null
+	ground_material = null
+	water = null
+	scenery = null
+	_surface = {}
+
+
+## Põe na cena o terreno montado (fio principal): troca o de antes no mesmo quadro, sem buraco.
+func _attach(made: Dictionary) -> void:
+	_drop_root()
+	terrain_root = made.root
+	ground_mesh = made.ground
+	ground_material = made.material
+	water = made.water
+	scenery = made.scenery
+	_surface = made.data
 	var picker := StaticBody3D.new()
 	picker.set_meta("ground", true)
 	var shape := CollisionShape3D.new()
@@ -68,15 +134,13 @@ func rebuild(p_store) -> void:
 	shape.position = Vector3(store.map_size.x / 2.0, -0.15, store.map_size.y / 2.0)
 	picker.add_child(shape)
 	terrain_root.add_child(picker)
-	var rects: Array = []
-	for id in store.cities:
-		rects.append(store.cities[id].bounds)
-	scenery = Scenery.new()
-	scenery.name = "Scenery"
-	terrain_root.add_child(scenery)
-	scenery.trees_state = trees_state
-	scenery.clear_zones = clear_zones
-	scenery.build(store.terrain, store.rivers, rects)
+	add_child(terrain_root)
+	if scenery.clear_zones != clear_zones:
+		scenery.apply_clear(clear_zones) # o motor mudou as zonas ou as árvores enquanto o terreno montava
+	if scenery.trees_state != trees_state:
+		scenery.apply_trees(trees_state)
+	_season_key = "-"
+	_cut_signature = ""
 	apply_season(store.climate)
 
 

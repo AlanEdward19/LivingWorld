@@ -46,8 +46,11 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
 	_pending.clear()
 	if store.kind != "City":
-		for node in nodes.values():
-			_dispose(node)
+		for node in nodes.values(): # #536: a cidade inteira (600 prédios na metrópole) some aos poucos, não num quadro só (200 ms)
+			if is_instance_valid(node) and node.is_inside_tree():
+				_hiding.append(node)
+			elif is_instance_valid(node):
+				node.free()
 		nodes.clear()
 		_info_signature.clear()
 		batches.clear()
@@ -406,7 +409,30 @@ func _dispose(node: Node) -> void:
 		node.free()
 
 
+## #536: a saída da cidade (para o mapa-múndi) esconde os prédios por fatias de `HIDE_MS` por quadro: esconder um prédio avisa cada peça
+## dele (~0,2 ms), e a metrópole inteira de uma vez parava a tela 200 ms. Escondido, vai para a fila de liberar.
+const HIDE_MS := 4.0
+var _hiding: Array = []
+
+
+func _hide_step() -> void:
+	var started := Time.get_ticks_usec()
+	while not _hiding.is_empty():
+		var node = _hiding.pop_back()
+		if is_instance_valid(node):
+			(node as Node3D).visible = false
+			_dying.append(node)
+		if not Cost.unbounded_slices and (Time.get_ticks_usec() - started) / 1000.0 >= HIDE_MS:
+			break
+
+
+## Prédios da cidade de antes ainda à vista (saindo aos poucos), testável.
+func hiding_count() -> int:
+	return _hiding.size()
+
+
 func _reap() -> void:
+	_hide_step()
 	var count := 0
 	while not _dying.is_empty() and count < REAP_PER_FRAME:
 		var node = _dying.pop_front()
@@ -706,7 +732,7 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> Mes
 
 ## #527: uma fumaça para várias chaminés (o lote do quadrado): as partículas nascem em qualquer uma delas, na mesma conta de 12 por
 ## chaminé; a caixa de visibilidade cobre todas (a padrão, de 8 m em volta da origem, sumiria a fumaça longe da origem).
-func _smoke_at(points: PackedVector3Array) -> GPUParticles3D:
+static func _smoke_at(points: PackedVector3Array) -> GPUParticles3D:
 	var particles := _smoke(Vector3.ZERO)
 	particles.amount = 12 * points.size()
 	var image := Image.create(points.size(), 1, false, Image.FORMAT_RGBF)
@@ -714,53 +740,71 @@ func _smoke_at(points: PackedVector3Array) -> GPUParticles3D:
 	for i in points.size():
 		image.set_pixel(i, 0, Color(points[i].x, points[i].y, points[i].z))
 		box = box.expand(points[i])
-	var process := particles.process_material as ParticleProcessMaterial
+	var process := _smoke_process().duplicate() as ParticleProcessMaterial # rasa: a curva, a rampa e o desenho seguem os da cidade
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
 	process.emission_point_texture = ImageTexture.create_from_image(image)
 	process.emission_point_count = points.size()
+	particles.process_material = process
 	particles.visibility_aabb = AABB(box.position - Vector3(1.5, 0.5, 1.5), box.size + Vector3(3.0, 5.0, 3.0))
 	return particles
 
 
-func _smoke(at: Vector3) -> GPUParticles3D:
+## #536: a fumaça é a mesma em toda chaminé: o material das partículas (com a curva e a rampa) e a bolinha desenhada nascem uma vez
+## para a cidade. Antes cada lote e cada chaminé criava os seus (15–20 ms por lote ao entrar na cidade: texturas da curva e da rampa).
+static var _smoke_shared: ParticleProcessMaterial
+static var _puff: SphereMesh
+
+
+static func _smoke_process() -> ParticleProcessMaterial:
+	if _smoke_shared == null:
+		var process := ParticleProcessMaterial.new()
+		process.direction = Vector3(0.3, 1, 0.1)
+		process.spread = 12.0
+		process.initial_velocity_min = 0.25
+		process.initial_velocity_max = 0.45
+		process.gravity = Vector3(0.12, 0.05, 0)
+		process.scale_min = 0.5
+		process.scale_max = 1.1
+		var curve := Curve.new()
+		curve.add_point(Vector2(0, 0.3))
+		curve.add_point(Vector2(1, 1.6))
+		var scale_texture := CurveTexture.new()
+		scale_texture.curve = curve
+		process.scale_curve = scale_texture
+		var fade := Gradient.new()
+		fade.set_color(0, Color(0.85, 0.85, 0.85, 0.55))
+		fade.set_color(1, Color(0.85, 0.85, 0.85, 0.0))
+		var ramp := GradientTexture1D.new()
+		ramp.gradient = fade
+		process.color_ramp = ramp
+		_smoke_shared = process
+	return _smoke_shared
+
+
+static func _smoke_puff() -> SphereMesh:
+	if _puff == null:
+		_puff = SphereMesh.new()
+		_puff.radius = 0.12
+		_puff.height = 0.24
+		_puff.radial_segments = 8
+		_puff.rings = 4
+		var puff_material := StandardMaterial3D.new()
+		puff_material.vertex_color_use_as_albedo = true
+		puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_puff.material = puff_material
+	return _puff
+
+
+static func _smoke(at: Vector3) -> GPUParticles3D:
 	var particles := GPUParticles3D.new()
 	particles.name = "Smoke"
 	particles.position = at
 	particles.amount = 12
 	particles.lifetime = 3.5
 	particles.local_coords = false
-	var process := ParticleProcessMaterial.new()
-	process.direction = Vector3(0.3, 1, 0.1)
-	process.spread = 12.0
-	process.initial_velocity_min = 0.25
-	process.initial_velocity_max = 0.45
-	process.gravity = Vector3(0.12, 0.05, 0)
-	process.scale_min = 0.5
-	process.scale_max = 1.1
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.3))
-	curve.add_point(Vector2(1, 1.6))
-	var scale_texture := CurveTexture.new()
-	scale_texture.curve = curve
-	process.scale_curve = scale_texture
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.85, 0.85, 0.85, 0.55))
-	fade.set_color(1, Color(0.85, 0.85, 0.85, 0.0))
-	var ramp := GradientTexture1D.new()
-	ramp.gradient = fade
-	process.color_ramp = ramp
-	particles.process_material = process
-	var puff := SphereMesh.new()
-	puff.radius = 0.12
-	puff.height = 0.24
-	puff.radial_segments = 8
-	puff.rings = 4
-	var puff_material := StandardMaterial3D.new()
-	puff_material.vertex_color_use_as_albedo = true
-	puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	puff.material = puff_material
-	particles.draw_pass_1 = puff
+	particles.process_material = _smoke_process()
+	particles.draw_pass_1 = _smoke_puff()
 	return particles
 
 

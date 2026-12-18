@@ -4,8 +4,10 @@ extends Node
 ## ficou sem figura visível.
 
 const Grid := preload("res://Scenes/grid.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 
 var app
+var boot ## #536: medida que começa no menu (`menu;meter;resume`): o app nasce depois e é achado aqui
 var frames := 0
 var total_ms := 0.0
 var worst_ms := 0.0
@@ -17,11 +19,15 @@ var rel_worst := 0.0 ## maior salto da câmera RELATIVO ao corpo seguido e ao gi
 var rel_at := 0.0
 var _last_rel := Vector3.INF
 var body_missing := 0
-var slow: Array = [] ## [{ms, t}] de cada quadro > 100 ms no trecho
+var slow: Array = [] ## [{ms, t, onde}] de cada quadro > 100 ms no trecho (#536: `onde` = etapas do FrameCost que pesaram no quadro)
+var _cost_before: Dictionary = {}
+var _count_before: Dictionary = {}
 var _last_us := 0
 var _last_cam := Vector3.INF
 var _clock := 0.0
 var _ignore := 0
+var worst_shown_ms := 0.0 ## #536: o pior quadro com o jogo à vista (fora dos que a tela de entrada cobre do começo ao fim)
+var _covered_before := true
 
 
 func _ready() -> void:
@@ -33,6 +39,7 @@ func reset() -> void:
 	frames = 0
 	total_ms = 0.0
 	worst_ms = 0.0
+	worst_shown_ms = 0.0
 	over_100 = 0
 	over_50 = 0
 	jump_worst = 0.0
@@ -61,12 +68,24 @@ func _process(_delta: float) -> void:
 	total_ms += ms
 	_clock += ms / 1000.0
 	worst_ms = maxf(worst_ms, ms)
+	var where := _costly_stages()
+	if app == null and boot != null and boot.get("app") != null:
+		app = boot.app
+	var covered := _covered()
+	var behind := covered and _covered_before # o quadro inteiro atrás da tela de entrada (o jogo ainda não está à vista)
+	_covered_before = covered
+	if not behind:
+		worst_shown_ms = maxf(worst_shown_ms, ms)
+	if behind:
+		where = "[tela de entrada] " + where
 	if ms > 100.0:
 		over_100 += 1
-		slow.append({"ms": snappedf(ms, 0.1), "t": snappedf(_clock, 0.01)})
+		slow.append({"ms": snappedf(ms, 0.1), "t": snappedf(_clock, 0.01), "onde": where})
 	if ms > 50.0:
 		over_50 += 1
-	if app == null:
+		if ms <= 100.0 and slow.size() < 40:
+			slow.append({"ms": snappedf(ms, 0.1), "t": snappedf(_clock, 0.01), "onde": where})
+	if app == null or not is_instance_valid(app) or app.get("rig") == null:
 		return
 	var cam: Camera3D = app.rig.camera
 	if cam != null and cam.is_inside_tree():
@@ -91,6 +110,27 @@ func _process(_delta: float) -> void:
 			body_missing += 1
 
 
+## #536: as etapas medidas (FrameCost) que somaram mais de 4 ms desde o quadro anterior: diz o que pesou num quadro lento.
+func _costly_stages() -> String:
+	var parts: Array[String] = []
+	for key in FrameCost.usec:
+		var spent: int = int(FrameCost.usec[key]) - int(_cost_before.get(key, 0))
+		if spent > 4000:
+			var times: int = int(FrameCost.count.get(key, 0)) - int(_count_before.get(key, 0))
+			parts.append("%s=%.0f%s" % [key, spent / 1000.0, "" if times <= 1 else "/%d" % times])
+	_cost_before = FrameCost.usec.duplicate()
+	_count_before = FrameCost.count.duplicate()
+	return " ".join(parts)
+
+
+## O menu ainda na tela ou a tela de entrada do jogo à vista.
+func _covered() -> bool:
+	if app == null or not is_instance_valid(app):
+		return true
+	var loading = app.get("loading")
+	return loading != null and is_instance_valid(loading) and loading.is_visible_in_tree()
+
+
 func report(label: String) -> String:
-	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d lentos=%s" % [
-		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, slow]
+	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms pior_a_vista=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d lentos=%s" % [
+		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, worst_shown_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, slow]

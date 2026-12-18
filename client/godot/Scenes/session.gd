@@ -10,6 +10,7 @@ const Store := preload("res://Store/world_store.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 
 var app
 var previous_scope := ["World", ""]
@@ -50,16 +51,17 @@ func on_snapshot(envelope: Dictionary) -> void:
 	if kind != "Interior":
 		publish_observation(kind)
 	app.banner.visible = false
+	started = Time.get_ticks_usec()
 	if not first_snapshot:
 		first_snapshot = true
-		app.loading.visible = false
-		app.on_world_shown()
 		app.minimap.rebuild()
 		app._load_names()
+		_reveal_when_drawn()
 	if kind == "World" and app.store.map_size != _map_drawn:
 		_map_drawn = app.store.map_size # #448: o céu e o zoom máximo dependem do mapa: só o snapshot do mundo o traz
 		app.sky_life.build(Vector2(app.store.map_size))
 		app.rig.fit_to_map(maxi(app.store.map_size.x, app.store.map_size.y))
+	FrameCost.add("snapshot.first", started)
 	if kind == "Interior":
 		if interior_building < 0:
 			return # #237/#249: casa assinada com antecedência (o corpo chegou à porta) ou snapshot atrasado: guardada, não aberta
@@ -74,6 +76,21 @@ func on_snapshot(envelope: Dictionary) -> void:
 	var after_started := Time.get_ticks_usec()
 	_after_snapshot(kind, drawn_before, city_before)
 	FrameCost.add("snapshot.after", after_started)
+
+
+## #536: a tela de entrada só sai com o mapa desenhado (o terreno monta em segundo plano: abrir antes mostrava o vazio preto) e a barra diz
+## a etapa de verdade; depois a cortina abre suave. Sem terreno em montagem (testes, mapa vazio), abre no mesmo quadro.
+func _reveal_when_drawn() -> void:
+	var terrain = app.world_view.terrain
+	if terrain.building() or app.world_view.staging or app.world_view.ground.drawing():
+		app.loading.set_stage(LoadingScreen.DRAWING)
+		while is_instance_valid(terrain) and (terrain.building() or app.world_view.staging or app.world_view.ground.drawing()):
+			await app.get_tree().process_frame
+		if not is_instance_valid(app) or not app.is_inside_tree():
+			return
+	app.loading.set_stage(LoadingScreen.OPENING)
+	app.loading.visible = false
+	app.on_world_shown()
 
 
 func _after_snapshot(kind: String, drawn_before: String, city_before: String) -> void:

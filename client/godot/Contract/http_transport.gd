@@ -65,6 +65,10 @@ func build_headers(extra_headers: Dictionary = {}) -> PackedStringArray:
 
 func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
 	var http := HTTPRequest.new()
+	# #536: o servidor responde em pedaços (`Transfer-Encoding: chunked`, ~4 KiB) e o HTTPRequest sem fio próprio lê UM pedaço por
+	# quadro: o retrato do mundo da metrópole (4 MB) levava 12–15 s para chegar, o da cidade (2 MB) 6–9 s, com a tela de carregamento
+	# parada. Com fio próprio a leitura vai na velocidade da rede (~0,1 s) e o quadro segue livre.
+	http.use_threads = true
 	if method == "GET" and path == PROBE_PATH:
 		http.timeout = probe_timeout_s
 	add_child(http)
@@ -78,27 +82,31 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 	http.queue_free()
 	if done[0] != HTTPRequest.RESULT_SUCCESS:
 		return {"status": 0, "body": null}
-	var text: String = (done[3] as PackedByteArray).get_string_from_utf8()
-	var started := Time.get_ticks_usec()
-	var parsed = await _parse(text) if text != "" else null
-	Cost.add("parse_http", started)
-	return {"status": int(done[1]), "body": parsed, "text": text}
+	var read: Array = await _read_body(done[3])
+	return {"status": int(done[1]), "body": read[1], "text": read[0]}
 
 
 const THREAD_PARSE_CHARS := 120000 ## #249: corpo maior que isto (snapshot de cidade ou mundo) é lido fora do quadro
 
 
-## JSON de resposta. Os grandes (snapshots, ~100 ms no fio principal) saem para uma tarefa em segundo plano e o quadro segue;
-## o resultado é o mesmo de `JSON.parse_string`.
-func _parse(text: String) -> Variant:
-	if text.length() < THREAD_PARSE_CHARS or not is_inside_tree():
-		return JSON.parse_string(text)
-	var box: Array = [null]
-	var task := WorkerThreadPool.add_task(func() -> void: box[0] = JSON.parse_string(text))
+## [texto, JSON] da resposta. Os grandes (snapshots, ~100 ms no fio principal) saem para uma tarefa em segundo plano e o quadro segue
+## (#536: também a conversão dos bytes em texto, ~20 ms nos 4 MB do mundo); o resultado é o mesmo de `JSON.parse_string`.
+func _read_body(bytes: PackedByteArray) -> Array:
+	var started := Time.get_ticks_usec()
+	if bytes.size() < THREAD_PARSE_CHARS or not is_inside_tree():
+		var text := bytes.get_string_from_utf8()
+		var out := [text, JSON.parse_string(text) if text != "" else null]
+		Cost.add("parse_http", started)
+		return out
+	var box: Array = ["", null]
+	var task := WorkerThreadPool.add_task(func() -> void:
+		box[0] = bytes.get_string_from_utf8()
+		box[1] = JSON.parse_string(box[0]))
 	while not WorkerThreadPool.is_task_completed(task):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(task)
-	return box[0]
+	Cost.add("parse_http_wait", started) # #536: tempo de parede da tarefa (não é custo do quadro)
+	return box
 
 
 ## `extra_headers` vão no aperto de mão (o canal do jogador leva `Authorization: Bearer`, AD-197a).

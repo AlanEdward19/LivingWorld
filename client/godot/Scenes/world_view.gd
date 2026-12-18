@@ -145,7 +145,9 @@ func bind(p_store, p_labels) -> void:
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
-	store.cities_changed.connect(_rebuild_cities)
+	store.cities_changed.connect(func(): # #536: o retrato do mundo já refez as cidades no redesenho; só o que mudou de lá para cá
+		if _layer_changed("cities", [store.kind, store.cities]):
+			_rebuild_cities())
 	store.buildings_changed.connect(_on_buildings_changed)
 	store.building_removed.connect(buildings.remove)
 	store.works_changed.connect(_on_works_changed)
@@ -176,6 +178,14 @@ func _on_reloaded(kind: String) -> void:
 	var scope_changed: bool = scope_key != _drawn_scope
 	_drawn_scope = scope_key
 	var bounds := _scope_bounds()
+	_reload_generation += 1
+	var generation := _reload_generation
+	# #536: trocar de escopo (mundo ↔ cidade) redesenha quase tudo: cada camada vai num quadro (antes, tudo num só: 250–600 ms parados).
+	# Um retrato novo chegando no meio abandona o resto deste: o dele refaz o que mudou. Nos testes (fatias sem limite), tudo junto.
+	var staged: bool = scope_changed and not FrameCost.unbounded_slices and is_inside_tree()
+	staging = staged
+	if scope_changed:
+		events.clear()
 	var started := Time.get_ticks_usec()
 	terrain.rebuild(store) # termina sozinho se o terreno é o mesmo
 	FrameCost.add("reload.terrain", started)
@@ -183,12 +193,18 @@ func _on_reloaded(kind: String) -> void:
 	if _layer_changed("cities", [kind, store.cities]):
 		_rebuild_cities()
 	FrameCost.add("reload.cities", started)
+	if staged and not await _next_stage(generation):
+		return
 	started = Time.get_ticks_usec()
 	buildings.rebuild(store, view_center) # diferença por prédio (o que falta entra por fatias, do mais perto)
 	FrameCost.add("reload.buildings", started)
+	if staged and not await _next_stage(generation):
+		return
 	started = Time.get_ticks_usec()
 	npcs.sync(view_center)
 	FrameCost.add("reload.npcs", started)
+	if staged and not await _next_stage(generation):
+		return
 	started = Time.get_ticks_usec()
 	if _layer_changed("crops", [scope_key, store.crops, bounds]):
 		_rebuild_crops()
@@ -202,19 +218,30 @@ func _on_reloaded(kind: String) -> void:
 	started = Time.get_ticks_usec()
 	_apply_climate()
 	FrameCost.add("reload.climate", started)
-	if scope_changed:
-		events.clear()
+	if staged and not await _next_stage(generation):
+		return
 	started = Time.get_ticks_usec()
 	if _layer_changed("ground", [scope_key, store.roads, store.buildings, store.rivers]):
 		ground.rebuild()
 		_ground_dirty = false
 	FrameCost.add("reload.ground", started)
+	if staged and not await _next_stage(generation):
+		return
 	started = Time.get_ticks_usec()
 	_relabel()
 	FrameCost.add("reload.labels", started)
+	staging = false
 
 
 var _drawn_scope := ""
+var _reload_generation := 0
+var staging := false ## #536: ainda desenhando as camadas de uma troca de escopo, quadro a quadro (testável)
+
+
+## Espera o próximo quadro; false se outro retrato chegou enquanto isso (este redesenho para: o novo manda).
+func _next_stage(generation: int) -> bool:
+	await get_tree().process_frame
+	return generation == _reload_generation and is_inside_tree()
 
 
 func _rebuild_cities() -> void:
@@ -385,7 +412,7 @@ func _process(delta: float) -> void:
 	FrameCost.add("npcs", started)
 	route_line.step(delta, [npcs.selected, followed_npc], npcs.nodes)
 	started = Time.get_ticks_usec()
-	if _ground_dirty:
+	if _ground_dirty and not staging: # #536: na troca de escopo a camada do chão é desenhada pela etapa dela (sem transição de tudo)
 		_ground_dirty = false
 		ground.rebuild(true) # rua por delta: nasce, muda e some em transição
 	ground.step(delta)

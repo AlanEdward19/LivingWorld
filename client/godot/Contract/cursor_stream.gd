@@ -3,6 +3,7 @@ extends RefCounted
 ## `sequence`, `replay` em lacuna, reconexão com espera crescente. Cenas e UI só falam com esta
 ## classe; nenhum deles interpreta HTTP/WS. O cliente nunca palpita estado: lacuna => replay.
 
+const LateFree := preload("res://Contract/late_free.gd")
 const ShapeValidator := preload("res://Contract/shape_validator.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
 
@@ -31,6 +32,11 @@ var validate_shapes := true
 var delta_check_every := 1
 const DELTA_CHECK_FIRST := 20
 var _deltas_seen := 0
+
+## #536: leitura do retrato fora do quadro, dada pelo dono do estado: `prepare.call(envelope)` (fio principal) devolve um Callable que roda
+## numa tarefa em segundo plano; o resultado vai no envelope em `PREPARED_KEY` (o `WorldStore` o adota em vez de ler na hora).
+var prepare: Callable = Callable()
+const PREPARED_KEY := "_prepared"
 
 var _channel
 var _generation := 0
@@ -85,7 +91,13 @@ func _connect(generation: int) -> void:
 			scope_gone.emit(scope_kind, ref_id)
 			return
 		if response.status == 200 and response.body is Dictionary:
-			if not _accept_snapshot(response.body):
+			var ready: Array = await _read_off_frame(response.body)
+			if not ready[0] or generation != _generation:
+				return
+			var accepted := _accept_snapshot(response.body, ready[1])
+			response.body.erase(PREPARED_KEY) # o rascunho (um Object) fica no fio principal
+			LateFree.drop(response) # #536: o JSON do retrato é solto fora do fio principal
+			if not accepted:
 				return
 			_open_channel(generation)
 			_set_state("online")
@@ -103,15 +115,51 @@ func _open_channel(generation: int) -> void:
 	_channel.closed.connect(func(): _on_channel_closed(generation))
 
 
-func _accept_snapshot(envelope: Dictionary) -> bool:
+func _accept_snapshot(envelope: Dictionary, prepared: Variant = null) -> bool:
 	if envelope.get("payload") == null:
 		return false # #237: sem projeção não há snapshot (nunca vira "fora do contrato"): o canal segue com o que já tem
 	if validate_shapes and not _shape_ok(envelope):
 		return false
 	_deltas_seen = 0 # snapshot novo: os primeiros deltas voltam a ser todos conferidos
 	cursor = envelope.cursor
+	if prepared != null:
+		envelope[PREPARED_KEY] = prepared # depois da conferência: o contrato não vê a chave do cliente
 	snapshot_received.emit(envelope)
 	return true
+
+
+## #536: o que o retrato pede antes de entrar, feito numa tarefa em segundo plano (o quadro segue): (1) no jogo (`delta_check_every > 1`),
+## a conferência do 1º retrato de cada escopo contra o contrato (1,6 s no mundo da metrópole, 0,7 s na cidade, no fio principal);
+## (2) a leitura do retrato (`prepare`, do dono do estado: no fio principal devolve o trabalho, que roda na tarefa). Só lê o envelope,
+## que ninguém mexe até ele entrar. Devolve [cumpre o contrato, o que `prepare` leu (ou null)]; fora do contrato o erro já foi emitido.
+func _read_off_frame(envelope: Dictionary) -> Array:
+	var has_payload: bool = envelope.get("payload") != null
+	var shape = null
+	if validate_shapes and delta_check_every > 1 and has_payload and not _snapshot_checked.has(scope_kind):
+		_snapshot_checked[scope_kind] = true # `_accept_snapshot` não confere de novo
+		shape = ShapeValidator.load_shape(SHAPE_BY_SCOPE.get(scope_kind, ""))
+	var job: Callable = prepare.call(envelope) if prepare.is_valid() and has_payload else Callable()
+	if shape == null and not job.is_valid():
+		return [true, null]
+	var started := Time.get_ticks_usec()
+	var box: Array = [[], null]
+	var work := func() -> void:
+		if shape != null:
+			box[0] = ShapeValidator.validate(envelope, shape)
+		if job.is_valid():
+			box[1] = job.call()
+	if _tree == null:
+		work.call()
+	else:
+		var task := WorkerThreadPool.add_task(work)
+		while not WorkerThreadPool.is_task_completed(task):
+			await _tree.process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+	Cost.add("snapshot_off_frame_wait", started) # tempo de parede da tarefa (não é custo do quadro)
+	if not (box[0] as Array).is_empty():
+		contract_error.emit(box[0])
+		return [false, null]
+	return [true, box[1]]
 
 
 var _snapshot_checked: Dictionary = {} ## escopo -> já conferido (no jogo, a conferência do snapshot custava 20–60 ms num quadro: só o primeiro de cada escopo)
