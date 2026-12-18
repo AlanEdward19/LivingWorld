@@ -193,6 +193,7 @@ func _build_ui() -> void:
 	_foot.offset_right = -12
 	_foot.offset_bottom = -12
 	_foot.offset_top = -56
+	_foot.grow_vertical = Control.GROW_DIRECTION_BEGIN # #543: o rodapé cresce para cima com o texto (antes crescia para baixo e a dica saía cortada pela base da tela)
 	var foot_box := VBoxContainer.new()
 	_foot.add_child(foot_box)
 	_reason = _label("", 16)

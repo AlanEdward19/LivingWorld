@@ -73,6 +73,15 @@ func guard_wait_ms(now_ms: int) -> int:
 	return maxi(0, _guard_ready_at - now_ms)
 
 
+## #543: o corpo está numa briga: golpeou há pouco (a recarga corre), está de guarda ou recebeu um golpe nos últimos `window_ms`. É o que
+## põe as teclas de combate na faixa de teclas (fora de briga elas não aparecem para quem só vive a vida).
+const FIGHT_MS := 30000
+
+
+func fighting(now_ms: int, window_ms: int = FIGHT_MS) -> bool:
+	return strike_wait_ms(now_ms) > 0 or guarding(now_ms) or now_ms - _last_at <= window_ms
+
+
 func guard_ready(now_ms: int) -> bool:
 	return now_ms >= _guard_ready_at
 

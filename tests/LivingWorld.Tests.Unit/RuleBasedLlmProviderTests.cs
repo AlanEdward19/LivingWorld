@@ -142,4 +142,31 @@ public class RuleBasedLlmProviderTests
         Assert.DoesNotContain("Em que posso ajudar", morning.Dialogue);
         Assert.Contains(news.Dialogue, new[] { "Nada de novo que eu tenha ouvido, meu bem.", "Por aqui em casa, o dia segue como sempre." });
     }
+
+    /// <summary>#543 (auditoria AAA): "Oi amor, como foi seu dia?" às 7 h recebia "Bom dia! Que bom começar o dia com você. Estou bem, e você?":
+    /// um oi genérico que ignorava a pergunta. A resposta segue a hora do mundo e o que o motor diz que o NPC faz agora.</summary>
+    [Theory]
+    [InlineData(7, "O dia mal começou")]
+    [InlineData(15, "Metade do dia já foi")]
+    [InlineData(19, "O dia já está acabando")]
+    [InlineData(23, "Já é noite")]
+    public async Task How_was_your_day_is_answered_by_the_world_clock_not_with_a_generic_greeting(int hour, string expected)
+    {
+        var reply = await Reply(Ctx("Oi amor, como foi seu dia?", At(hour, "spouse", 60)));
+
+        Assert.StartsWith(expected, reply.Dialogue);
+        Assert.Contains("meu bem", reply.Dialogue);
+    }
+
+    [Fact]
+    public async Task How_was_your_day_tells_what_the_engine_says_the_npc_is_doing_and_the_urgent_need()
+    {
+        var state = new NpcDialogueState(90, "hunger", 60, null, 50, 50, 50, "spouse", 12, 24, Activity: "Work");
+
+        var reply = await Reply(Ctx("Como está sendo o seu dia?", state));
+
+        Assert.Contains("Agora estou no trabalho.", reply.Dialogue);
+        Assert.Contains("fome", reply.Dialogue);
+        Assert.Equal("ask", reply.Intent);
+    }
 }
