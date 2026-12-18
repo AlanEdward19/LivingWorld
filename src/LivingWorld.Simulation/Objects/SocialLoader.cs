@@ -58,7 +58,8 @@ public static partial class SocialLoader
                 if (states.Any(s => s.Id == id)) return Fail($"{at}.id: '{id}' duplicado");
                 double aMin = Opt(o["affectionMin"], 0), tMin = Opt(o["trustMin"], 0);
                 double? aMax = o["affectionMax"] is null ? null : Opt(o["affectionMax"], 100);
-                states.Add(new RelationStateDef(id, label, Flag(o["spouse"]), aMin, tMin, aMax));
+                if (!Female(o, "labelFemale", out var labelFemale)) return Fail($"{at}.labelFemale: texto de 1 a 24 caracteres");
+                states.Add(new RelationStateDef(id, label, Flag(o["spouse"]), aMin, tMin, aMax, labelFemale));
             }
 
         var mood = ParseMood(block["mood"], KnownNeed);
@@ -242,7 +243,8 @@ public static partial class SocialLoader
             {
                 if (item is not JsonObject l || !Number(l["below"], out var below) || !Text(l["label"], out var label) || label.Length is 0 or > 24)
                     return Result<MoodDef>.Fail("Social.mood.labels: {below, label (1 a 24 caracteres)}");
-                labels.Add(new MoodLabel(below, label));
+                if (!Female(l, "labelFemale", out var labelFemale)) return Result<MoodDef>.Fail("Social.mood.labels.labelFemale: texto de 1 a 24 caracteres");
+                labels.Add(new MoodLabel(below, label, labelFemale));
             }
 
         if (labels.Count == 0) labels.Add(new MoodLabel(101, "Normal"));
@@ -437,4 +439,14 @@ public static partial class SocialLoader
     private static double Opt(JsonNode? node, double fallback) => node is not null && Number(node, out var v) ? v : fallback;
 
     private static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue(out bool b) && b;
+
+    /// <summary>#534: a forma feminina opcional de um rótulo ("Tranquila", "Amigas"); ausente vale nulo, presente tem de ter 1 a 24 caracteres.</summary>
+    private static bool Female(JsonObject o, string key, out string? value)
+    {
+        value = null;
+        if (o[key] is null) return true;
+        if (!Text(o[key], out var text) || text.Length is 0 or > 24) return false;
+        value = text;
+        return true;
+    }
 }

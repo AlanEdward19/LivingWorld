@@ -40,8 +40,9 @@ static func describe(store, registry, work: Dictionary, hours_per_day: float, da
 	var halt := String(work.get("halt", ""))
 	if halt != "":
 		lines.append("Parada: %s" % String(Works.HALT_TEXT.get(halt, halt)))
-	lines.append("Quem ergue: %d diarista(s) pago(s) (jornal a %d%% do dia), %d ajudante(s) sem jornal (família, parentes, vizinhos)" % [
-		work.crew.size(), int(round(int(work.offer_pm) / 10.0)), work.helpers.size()])
+	var num := preload("res://Scenes/num_text.gd") # #534: plural pela contagem
+	lines.append("Quem ergue: %s (jornal a %d%% do dia), %s sem jornal (família, parentes, vizinhos)" % [
+		num.count(work.crew.size(), "diarista pago", "diaristas pagos"), int(round(int(work.offer_pm) / 10.0)), num.count(work.helpers.size(), "ajudante", "ajudantes")])
 	if work.crew.is_empty() and work.helpers.is_empty():
 		lines.append("Ninguém na turma agora.")
 	var here: Array = work.on_site

@@ -96,6 +96,8 @@ public class NpcInspectionDtoCoverageTests
         [nameof(NpcInspectionDto.TradeHistory)] = (dto, npc, _) => npc.PreviousProfession is null
             ? dto.TradeHistory is null
             : dto.TradeHistory is { } trade && trade.PreviousProfessionId == npc.PreviousProfession.Value.Id && trade.SinceTick == npc.ProfessionSinceTick,
+        // #534: o nome do ofício no gênero da pessoa é da API (nomes do período, EntityInspectionQuery.Named); a consulta do motor o deixa nulo
+        [nameof(NpcInspectionDto.ProfessionName)] = (dto, _, _) => dto.ProfessionName is null,
         [nameof(NpcInspectionDto.Employment)] = (dto, npc, world) =>
             dto.Employment?.Id == npc.Employer
             && dto.Employment?.BuildingId == world.Workplaces.FirstOrDefault(w => w.Id == npc.Employer)?.Building,

@@ -16,8 +16,9 @@ public enum PeriodTransformationKind { Emerge, Merge, Split, Disappear }
 /// sorteio uniforme de <see cref="PopulationCatalog.RollProfession"/> quando o período declara
 /// viés — o motor só vê o id, nunca um nome (mesmo contrato de <see cref="ProfessionType"/>).
 /// <see cref="Name"/> é opcional e puramente descritivo —
-/// o motor nunca decide por ele, só armazena/devolve pra quem cadastrou o período nomear.</summary>
-public sealed record ProfessionBias(int ProfessionId, double Weight, string? Name = null);
+/// o motor nunca decide por ele, só armazena/devolve pra quem cadastrou o período nomear. #534: <see cref="NameFemale"/> é o nome
+/// do ofício da mulher ("Lavradora", "Artesã"), escrito no período (nulo = o mesmo de <see cref="Name"/>).</summary>
+public sealed record ProfessionBias(int ProfessionId, double Weight, string? Name = null, string? NameFemale = null);
 
 /// <summary>Peso inicial de uma habilidade no startpoint do período. Mesmo
 /// contrato de <see cref="ProfessionBias"/> — id inteiro aberto, nenhum nome fechado no motor
@@ -113,8 +114,10 @@ public static class PeriodDynamicsLoader
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].Weight: deve ser maior que zero");
             if (!TryGetOptionalString(item, "Name", out var name))
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].Name: campo inválido");
+            if (!TryGetOptionalString(item, "NameFemale", out var nameFemale))
+                return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].NameFemale: campo inválido");
 
-            biases.Add(new ProfessionBias(professionId, weight, name));
+            biases.Add(new ProfessionBias(professionId, weight, name, nameFemale));
         }
 
         return Result<IReadOnlyList<ProfessionBias>>.Ok(biases);

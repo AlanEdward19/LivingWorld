@@ -62,9 +62,9 @@ public static class CareerViews
             var shift = CareerWork.NextShift(world, catalog, j, nowMs);
             string? cannot = j.ReturnMs > 0 ? null : CareerWork.CannotGo(world, npc, nowMs);
             double skill = def.SkillId is { } sid ? npc.Skills.Get(new LivingWorld.Domain.Population.Skills.SkillType(sid)) : 0;
-            job = new JobView(def.Id, def.Name, level.Title, j.Level, def.Levels.Count, level.WagePerHour, level.StartHour, level.Hours, level.Days, j.Score, j.Shifts, j.Earned,
+            job = new JobView(def.Id, def.Name, level.TitleFor(npc.Sex), j.Level, def.Levels.Count, level.WagePerHour, level.StartHour, level.Hours, level.Days, j.Score, j.Shifts, j.Earned,
                 j.Good, level.PromoteAfter, level.PromoteAt, level.DemoteBelow, j.Bad, level.DemoteAfter, j.Absences, catalog.Rules.AbsencesToFire,
-                next?.Title, next?.WagePerHour, j.ReturnMs > 0, j.ReturnMs, j.WorkEndMs, j.ArriveMs,
+                next?.TitleFor(npc.Sex), next?.WagePerHour, j.ReturnMs > 0, j.ReturnMs, j.WorkEndMs, j.ArriveMs,
                 shift?.Start, shift?.Leave, shift is { } s ? CareerWork.Clock(world, s.Start) : null, cannot, j.ReturnMs == 0 && cannot is null, def.SkillName, skill, j.ReturnMs > 0 ? CareerWork.Clock(world, j.ReturnMs) : null);
         }
 
@@ -85,7 +85,7 @@ public static class CareerViews
         var listings = new List<ListingView>();
         if (job is null && CareerWork.SearchIsValid(world, catalog, npc, nowMs))
             foreach (var v in CareerWork.Vacancies(world, npc))
-                listings.Add(new ListingView(v.Career.Id, v.Career.Name, v.Employer.Id.Value, v.Entry.Title, v.Entry.WagePerHour, v.Entry.StartHour, v.Entry.Hours, v.Free, Math.Round(v.Chance, 2), CareerWork.CommuteMinOf(world, npc, v.Career, v.Employer.Id.Value))); // #269: a ida do caminho real, não o número do cargo
+                listings.Add(new ListingView(v.Career.Id, v.Career.Name, v.Employer.Id.Value, v.Entry.TitleFor(npc.Sex), v.Entry.WagePerHour, v.Entry.StartHour, v.Entry.Hours, v.Free, Math.Round(v.Chance, 2), CareerWork.CommuteMinOf(world, npc, v.Career, v.Employer.Id.Value))); // #269: a ida do caminho real, não o número do cargo
         List<MateView>? mates = null;
         if (npc.Household is { } house)
             foreach (var other in ledger.Jobs)

@@ -89,7 +89,12 @@ public sealed record OutsideCalls(double PerDay, double MinHours, double MaxHour
 public sealed record CareerLevel(
     string Id, string Title, long WagePerHour, int StartHour, int Hours, IReadOnlyList<int> Days, double MinSkill, double PromoteAt, int PromoteAfter,
     double DemoteBelow, int DemoteAfter, IReadOnlyList<UseEffect> AwayEffects,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ShiftBreak>? Breaks = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ShiftBreak>? Breaks = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitleFemale = null)
+{
+    /// <summary>#534: o cargo no gênero da pessoa, pelo dado ("Coordenadora", "Professora"); sem <c>TitleFemale</c>, o mesmo.</summary>
+    public string TitleFor(LivingWorld.Domain.Population.Sex sex) => Gendered.Pick(Title, TitleFemale, sex);
+}
 
 /// <summary>#270: uma pausa do turno em dado (almoço, banheiro): <c>AfterHours</c> horas depois de chegar ao posto, o corpo ausente ganha <c>Gains</c> (pontos, não por hora). Os <c>AwayEffects</c> correm
 /// hora a hora durante o turno (não de uma vez na volta), então a fome e a bexiga de quem trabalha nunca afundam oito horas sem alívio.</summary>

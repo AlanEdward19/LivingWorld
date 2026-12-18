@@ -26,18 +26,19 @@ const HINTS := {
 }
 const WARN := Color(0.95, 0.78, 0.42) ## #60: o aviso da reserva em âmbar: visível sem gritar
 const REFUSALS := {
-	"RejectedBusy": "%s está ocupado e não pode conversar agora.",
+	"RejectedBusy": "%s está no meio de outra coisa e não pode conversar agora.", # #534: a frase não depende do gênero de quem recusa
 	"RejectedHostile": "%s não quer falar com você.",
 	"RejectedUnavailable": "%s não está disponível para conversar.",
 }
 ## #455: as falas que o jogador escolhe vêm do motor (`GET /players/{id}/dialogue/{npc}`): texto, a interação do catálogo que disparam, se valem e o motivo.
 const MAX_KEYS := 9 ## as teclas 1–9
 const DIM := Color(1, 1, 1, 0.45) ## a fala que não vale agora
+## #534: o tom da fala sem gênero ("com preocupação", não "preocupado" ao lado do nome da Marina)
 const EMOTIONS := {
-	"neutral": ["neutro", "c7ced9"], "concerned": ["preocupado", "e6c36a"], "happy": ["feliz", "7ccf88"],
-	"annoyed": ["irritado", "e0955a"], "curious": ["curioso", "6ab7e6"], "afraid": ["com medo", "b48ee0"],
-	"friendly": ["amigável", "8fd9b0"], "angry": ["furioso", "e07a74"], "sad": ["triste", "7f9bd0"],
-	"suspicious": ["desconfiado", "c9a07a"],
+	"neutral": ["em tom neutro", "c7ced9"], "concerned": ["com preocupação", "e6c36a"], "happy": ["feliz", "7ccf88"],
+	"annoyed": ["com irritação", "e0955a"], "curious": ["com curiosidade", "6ab7e6"], "afraid": ["com medo", "b48ee0"],
+	"friendly": ["amigável", "8fd9b0"], "angry": ["com fúria", "e07a74"], "sad": ["triste", "7f9bd0"],
+	"suspicious": ["com desconfiança", "c9a07a"],
 }
 
 var api

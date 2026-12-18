@@ -96,9 +96,10 @@ public static partial class SocialInteractions
         }
 
         score = Math.Clamp(score, 0, 100);
-        string label = mood.Labels[^1].Label;
+        var picked = mood.Labels[^1];
         foreach (var l in mood.Labels)
-            if (score < l.Below) { label = l.Label; break; }
+            if (score < l.Below) { picked = l; break; }
+        string label = picked.LabelFor(npc.Sex); // #534: "Tranquila", "Chateada" para a mulher, pelo dado
         return ((int)Math.Round(score, MidpointRounding.AwayFromZero), label);
     }
 
@@ -130,7 +131,7 @@ public static partial class SocialInteractions
         var (score, label) = Mood(world, catalog, other, now);
         var last = theirs?.LastSocial is not null ? theirs : mine?.LastSocial is not null ? mine : null;
         string? text = last is null ? null : LastText(world, catalog, viewer, other, last);
-        return new RelationView(state?.Id ?? "", state?.Label ?? "", Round(theirs?.Affection), Round(theirs?.Trust), Round(mine?.Affection), Round(mine?.Trust), label, score,
+        return new RelationView(state?.Id ?? "", state?.LabelFor(viewer.Sex, other.Sex) ?? "", Round(theirs?.Affection), Round(theirs?.Trust), Round(mine?.Affection), Round(mine?.Trust), label, score,
             text, last?.LastSocialMs);
     }
 
@@ -225,9 +226,9 @@ public static partial class SocialInteractions
     {
         if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id) return Text(catalog, "far", actor, target, "indisponível");
         if (!InSight(world, catalog, actor, target)) return Text(catalog, "far", actor, target, "longe demais");
-        if (Occupied(world, actor, nowMs)) return Text(catalog, "actorBusy", actor, target, "você está ocupado");
+        if (Occupied(world, actor, nowMs)) return Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa"); // #534: sem gênero na frase
         if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return Text(catalog, "targetAsleep", actor, target, "{target} está dormindo");
-        if (Occupied(world, target, nowMs)) return Text(catalog, "targetBusy", actor, target, "{target} está ocupado");
+        if (Occupied(world, target, nowMs)) return Text(catalog, "targetBusy", actor, target, "{target} não está disponível agora");
         // #261: o alvo sentado ou usando um móvel só conversa o que o catálogo declara compatível com o uso (quem começa levanta sozinho, como no Sims)
         if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return Text(catalog, "targetUsing", actor, target, "{target} está usando um móvel agora");
         var req = def.Requires;

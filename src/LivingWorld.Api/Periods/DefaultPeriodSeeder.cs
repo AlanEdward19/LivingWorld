@@ -111,7 +111,15 @@ public static class DefaultPeriodSeeder
                 foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms" }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
             }
-            if (!oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
+            // #534: o preset gravado sem o ofício da mulher ganha "Lavradora" e "Artesã" do dado (versão nova)
+            // (só quando o preset do código tem a forma e o gravado não: um ofício sem feminino no código não gera versão nova a cada partida)
+            var codeTrades = BuildPayloadNode(preset)["Dynamics"]?["ProfessionBiases"] as JsonArray;
+            bool maleTrades = stored["Dynamics"] is JsonObject && stored["Dynamics"]?["ProfessionBiases"] is JsonArray trades && codeTrades is not null
+                && trades.OfType<JsonObject>().Any(t => !t.ContainsKey("NameFemale") && codeTrades.OfType<JsonObject>().Any(c =>
+                    c.ContainsKey("NameFemale") && (int?)c["ProfessionId"] == (int?)t["ProfessionId"]));
+            if (maleTrades)
+                ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
+            if (!maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
                 && stored.ContainsKey("StartHour")) continue;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -302,8 +310,8 @@ public static class DefaultPeriodSeeder
             ["Dynamics"] = new JsonObject
             {
                 ["ProfessionBiases"] = new JsonArray(
-                    new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador" },
-                    new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão" }),
+                    new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora" },
+                    new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã" }),
                 ["SkillBiases"] = new JsonArray(
                     new JsonObject { ["SkillId"] = 0, ["Weight"] = 1.0, ["Name"] = "Agricultura" },
                     new JsonObject { ["SkillId"] = 7, ["Weight"] = 1.0, ["Name"] = "Artesanato" }),

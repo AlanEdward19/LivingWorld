@@ -167,13 +167,18 @@ func _apply() -> void:
 		rotation = Vector3(0, build_yaw, 0)
 		_pivot.position = Vector3.ZERO
 		_pivot.rotation = Vector3(build_pitch, 0, 0)
-		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		camera.size = build_size
 		camera.near = 0.05
-		camera.position = Vector3(0, 0, 80)
+		camera.position = Vector3(0, 0, build_reach()) # #536: onde a perspectiva enquadra a casa igual à ortogonal (antes a 80: salto de 109 m)
 		camera.rotation = Vector3.ZERO
 		_last_xf = _world_xf()
 		_has_xf = true
+		if _blend_t < 1.0: # #536: a câmera do corpo sobe até a vista de comprar em perspectiva e só no fim vira ortogonal, sem corte seco
+			camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+			camera.fov = BASE_FOV
+			_apply_blend()
+		else:
+			camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		return
 	if mode == ISO:
 		position = target
@@ -330,10 +335,21 @@ func pitch_floor() -> float:
 	return MIN_PITCH
 
 
+const BUILD_BLEND_S := 0.4 ## #536: a subida até a vista de comprar
+
+
+## #536: distância da câmera de comprar ao centro da casa: a da perspectiva (`BASE_FOV`) que mostra `build_size` de altura, como a
+## ortogonal mostra; a troca de projeção no fim da subida não muda o enquadramento. Nunca abaixo de 6 (o telhado fica atrás da câmera).
+func build_reach() -> float:
+	return maxf(build_size / (2.0 * tan(deg_to_rad(BASE_FOV) * 0.5)), 6.0)
+
+
 ## #264: liga o modo comprar (olha `center` de cima, `size` unidades de altura na tela) ou o solta: a câmera do jogador volta no próximo quadro, sem transição seca.
 func set_build_view(on: bool, center: Vector3 = Vector3.ZERO, size: float = 12.0, yaw_rad: float = 0.0) -> void:
 	if on == build_view and not on:
 		return
+	if on and not build_view:
+		begin_blend(BUILD_BLEND_S) # #536: da vista do corpo até a de comprar (a volta já tinha a sua)
 	build_view = on
 	build_center = center
 	build_size = size

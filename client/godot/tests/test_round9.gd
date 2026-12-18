@@ -58,7 +58,7 @@ func test_a_notice_already_seen_does_not_drop_the_clock_again_after_reincarnatin
 
 func test_the_mood_line_shows_the_cause_the_engine_gave() -> void:
 	const PlayerFrame := preload("res://Scenes/player_frame.gd")
-	eq(PlayerFrame.mood_line({"emotionName": "Tenso", "reason": "Bexiga baixa (14%)"}, "Parado"), "Tenso, por Bexiga baixa (14%) · Parado", "causa do motor na linha do humor")
+	eq(PlayerFrame.mood_line({"emotionName": "Tenso", "reason": "Bexiga baixa (14%)"}, "Parado"), "Tenso · Bexiga baixa (14%) · Parado", "causa do motor na linha do humor")
 	eq(PlayerFrame.mood_line({"emotionName": "Feliz"}, "Parado"), "Feliz · Parado", "sem causa, como antes")
 	eq(PlayerFrame.mood_line({"emotionName": "Feliz", "reason": null}, ""), "Feliz", "causa nula não aparece")
 

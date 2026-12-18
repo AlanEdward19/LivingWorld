@@ -83,7 +83,7 @@ func test_city_panel_shows_snapshot_fields() -> void:
 	panel.show_city({"name": "Alfa", "indicators": {
 		"population": 120, "wealth": 5000, "health": 88, "inequality": 0.31, "economy": 4000, "housing": 90}})
 
-	check("Alfa" in panel.text and "120" in panel.text and "5000" in panel.text and "0.31" in panel.text, "nome, população e indicadores")
+	check("Alfa" in panel.text and "120" in panel.text and "5.000" in panel.text and "0,31" in panel.text, "nome, população e indicadores (#534: milhar e vírgula)")
 	eq(panel.visible, true)
 	panel.free()
 
@@ -95,7 +95,7 @@ func test_city_panel_shows_dash_for_unmeasured_indicators_and_health_as_mean() -
 		"population": 5, "wealth": 10, "health": 64.2, "inequality": 0.0, "economy": 10, "housing": 4,
 		"security": null, "education": null, "infrastructure": null}})
 
-	check("Saúde (média) 64.2" in panel.text, "saúde é a média, com uma casa decimal")
+	check("Saúde (média) 64,2" in panel.text, "saúde é a média, com uma casa decimal (#534: vírgula)")
 	check("Segurança —" in panel.text and "Educação —" in panel.text and "Infraestrutura —" in panel.text, "nulo vira traço")
 	check(not ("Segurança 0" in panel.text), "nulo nunca vira zero")
 	panel.show_city({"name": "Beta", "indicators": {

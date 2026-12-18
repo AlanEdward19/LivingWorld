@@ -440,7 +440,7 @@ func test_a_red_spot_with_no_fit_only_warns_and_the_depot_row_offers_autoplace()
 	eq(transport.bodies.get("POST /players/p-1/interact", []).size(), posted_before, "sem lugar nem sugestão, não manda nada")
 	eq(BuyMode.action_title("autoplace", {}), "Pôr onde cabe", "o botão do depósito")
 	eq(BuyMode.action_title("unloadhelp", {}), "Descarregar com ajuda", "#503: descarregar a dois, com quem da casa")
-	eq(BuyMode.heft_text({"kg": 60.0, "liters": 1200.0, "carry": "delivery"}), "60 kg · 1200 L · pesado demais: só pela entrega", "#503: nem duas pessoas erguem")
+	eq(BuyMode.heft_text({"kg": 60.0, "liters": 1200.0, "carry": "delivery"}), "60 kg · 1.200 L · pesado demais: só pela entrega", "#503: nem duas pessoas erguem")
 	mode.close()
 	_free(made)
 

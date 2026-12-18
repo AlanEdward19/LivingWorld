@@ -96,4 +96,5 @@ Continuar com personagem criado, 2 rodadas por caso contra `origin/main`, dia e 
 (Cidade média), 34–65 → 0 (metrópole); 1º quadro com corpo: nenhum/11–50 m a 15 m de altura → 3,7–4,5 m atrás, 2,9–3,3 m de alto.
 `perf:5` depois: 60 FPS nos dois lados (25–38 quando a multidão de longe não se junta, antes e depois); nada por quadro fora da entrada.
 `client-stress.sh --compare` (5 pares, 3%, `5313b078`): `stress:500` 53,6 → 53,4 FPS (−0,4%), casa `fps:5` 59,8 → 59,9: sem regressão.
-**#539 (AD-390, só menu)**: `client-stress.sh --compare` (Windows, 3 pares, `a22f8b58`): stress:500 57,8 → 57,9; Vila 198,1 → 194,9 (−1,6%); casa 60 → 60; Cidade (6 pares, máquina livre) 184,4 → 185,1, draws 884 → 884: sem regressão. Com outros Godot abertos a Cidade oscila 94–210 FPS e 875–1225 draws também numa rodada A/A (main contra main).
+
+**#534 (AD-385, textos pt-BR):** `client-stress.sh --compare` (5 pares, `84817303`): stress:500 57,9 → 58,0; Vila 107,9 → 120,1 (p1 75 → 80); casa 60 → 60; Cidade 96,0 → 93,6 (p1 64,8 → 60,0, 4/10 pares abaixo, ruído): sem regressão.

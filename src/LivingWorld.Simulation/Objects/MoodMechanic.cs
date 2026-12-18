@@ -179,19 +179,19 @@ public static class MoodMechanic
             foreach (var m in state.Moments)
             {
                 if (m.UntilMs <= ms || catalog.Moment(m.Id) is not { } def) continue;
-                list.Add(ViewOf(world, def, m.Count, m.UntilMs - ms, m.Other));
+                list.Add(ViewOf(world, npc.Sex, def, m.Count, m.UntilMs - ms, m.Other));
             }
 
         foreach (var def in IndexOf(catalog).States)
-            if (StateHolds(world, npc, def.Trigger, ms)) list.Add(ViewOf(world, def, 1, null, 0));
+            if (StateHolds(world, npc, def.Trigger, ms)) list.Add(ViewOf(world, npc.Sex, def, 1, null, 0));
         list.Sort(static (a, b) => Math.Abs(b.Weight).CompareTo(Math.Abs(a.Weight)) is var c and not 0 ? c : string.CompareOrdinal(a.Id, b.Id));
         return list;
     }
 
-    private static MomentView ViewOf(WorldState world, MomentDef def, int count, long? remaining, long other)
+    private static MomentView ViewOf(WorldState world, Sex sex, MomentDef def, int count, long? remaining, long other)
     {
         string? cause = null;
-        string name = def.Name;
+        string name = def.NameFor(sex); // #534: "Aliviada", "Elogiada por {other}" para a mulher, pelo dado
         if (name.Contains("{other}", StringComparison.Ordinal))
         {
             cause = other != 0 && world.FindNpc(new NpcId(other - 1)) is { } who ? who.Name : "alguém";
@@ -533,13 +533,13 @@ public static class MoodMechanic
     {
         var state = npc.Moods!;
         int gain = def.Points > 0 ? def.Points : catalog.Rules.WishPoints;
-        var recent = new List<WishDone> { new(def.Id, WishText(world, def, wish.Other), ms, gain) };
+        var recent = new List<WishDone> { new(def.Id, WishText(world, npc.Sex, def, wish.Other), ms, gain) };
         int before = state.Points, after = before + gain;
         if (AspirationOf(world, npc) is { } aspiration)
             foreach (var m in aspiration.Milestones)
                 if (before < m.Points && after >= m.Points)
                 {
-                    recent.Add(new WishDone("milestone", m.Name, ms, 0, true));
+                    recent.Add(new WishDone("milestone", m.NameFor(npc.Sex), ms, 0, true));
                     if (m.Moment is not null && catalog.Moment(m.Moment) is { } md) Add(world, catalog, npc, md, ms, 0);
                 }
 
@@ -550,8 +550,8 @@ public static class MoodMechanic
         if (reward is not null && catalog.Moment(reward) is { } rd) Add(world, catalog, npc, rd, ms, wish.Other);
     }
 
-    private static string WishText(WorldState world, WishDef def, long other) =>
-        def.Text.Replace("{other}", other != 0 && world.FindNpc(new NpcId(other - 1)) is { } who ? who.Name : "alguém", StringComparison.Ordinal);
+    private static string WishText(WorldState world, Sex sex, WishDef def, long other) =>
+        def.TextFor(sex).Replace("{other}", other != 0 && world.FindNpc(new NpcId(other - 1)) is { } who ? who.Name : "alguém", StringComparison.Ordinal);
 
     /// <summary>Os desejos ativos para o cliente (<c>Other</c>: o id real do alvo, −1 sem alvo), em ordem de surgimento.</summary>
     public static IReadOnlyList<WishView> Wishes(WorldState world, Npc npc, long ms)
@@ -560,7 +560,7 @@ public static class MoodMechanic
         var list = new List<WishView>(state.Wishes.Count);
         foreach (var w in state.Wishes)
             if (catalog.Wish(w.Id) is { } def && ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour)
-                list.Add(new WishView(def.Id, WishText(world, def, w.Other), w.Other - 1, w.SinceMs, w.SinceMs + catalog.Rules.WishHours * WorldMillis.PerHour, def.Points > 0 ? def.Points : catalog.Rules.WishPoints));
+                list.Add(new WishView(def.Id, WishText(world, npc.Sex, def, w.Other), w.Other - 1, w.SinceMs, w.SinceMs + catalog.Rules.WishHours * WorldMillis.PerHour, def.Points > 0 ? def.Points : catalog.Rules.WishPoints));
         return list;
     }
 
@@ -577,8 +577,9 @@ public static class MoodMechanic
         int points = npc.Moods?.Points ?? 0;
         var next = aspiration?.Milestones.Where(m => m.Points > points).OrderBy(m => m.Points).FirstOrDefault();
         var moments = Moments(world, npc, ms);
-        return new MoodView(score, label, emotion?.Id ?? "", emotion?.Name ?? "", emotion?.Icon ?? "", emotion?.Face, emotion?.Color, moments,
-            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.Name, next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [], ReasonOf(world, catalog, npc, emotion, score, moments, ms));
+        // #534: a emoção, os momentos, o marco e os desejos no gênero da pessoa, pelo dado ("Tranquila", "Sábia da casa")
+        return new MoodView(score, label, emotion?.Id ?? "", emotion?.NameFor(npc.Sex) ?? "", emotion?.Icon ?? "", emotion?.Face, emotion?.Color, moments,
+            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.NameFor(npc.Sex), next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [], ReasonOf(world, catalog, npc, emotion, score, moments, ms));
     }
 
     /// <summary>#273: a causa principal do humor, lida do motor (o cliente não a inventa): o momento mais pesado da emoção dominante; senão o mais pesado do lado da nota (ruim: negativo); senão a necessidade mais baixa
@@ -612,7 +613,7 @@ public static class MoodMechanic
         foreach (var term in mood.Needs)
             if (term.Weight * ((HomeLife.Value(world, npc, term.Need, ms) ?? 50) - 50) / 50.0 is var c && c < worst) { worst = c; needId = term.Need; }
         if (psyche < 0 && psyche <= worst && catalog.Rules.PsycheReason is { } psycheText)
-            return psycheText.Replace("{emotion}", emotion?.Name ?? "", StringComparison.Ordinal).Trim();
+            return psycheText.Replace("{emotion}", emotion?.NameFor(npc.Sex) ?? "", StringComparison.Ordinal).Trim();
         if (needId is not null && catalog.Rules.NeedReason is { } text && needs.Find(needId) is { } def && HomeLife.Value(world, npc, needId, ms) is { } level)
             return text.Replace("{need}", def.Name, StringComparison.Ordinal).Replace("{value}", ((int)Math.Round(level)).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         return null;

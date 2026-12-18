@@ -129,9 +129,10 @@ static func state_text(weather: Dictionary) -> String:
 static func tooltip(weather: Dictionary) -> String:
 	if weather.is_empty():
 		return "O motor não manda o tempo do dia (tempo desligado)."
-	return "Agora %.1f °C (sensação %.1f °C) · mínima %.1f, máxima %.1f\nChuva do dia %.1f mm · vento %.1f m/s\nSol: %s às %s (%.1f h de luz)\nChão: %s · umidade %d‰ · neve %.0f cm\nDias perdidos no campo no ano: %d" % [
-		float(weather.now_c), float(weather.feels_c), float(weather.min_c), float(weather.max_c), float(weather.mm), float(weather.wind),
-		hour_text(float(weather.sunrise)), hour_text(float(weather.sunset)), float(weather.daylight),
+	var n := func(x: Variant) -> String: return preload("res://Scenes/num_text.gd").decimal(float(x), 1, false) # #534: vírgula decimal
+	return "Agora %s °C (sensação %s °C) · mínima %s, máxima %s\nChuva do dia %s mm · vento %s m/s\nSol: %s às %s (%s h de luz)\nChão: %s · umidade %d‰ · neve %.0f cm\nDias perdidos no campo no ano: %d" % [
+		n.call(weather.now_c), n.call(weather.feels_c), n.call(weather.min_c), n.call(weather.max_c), n.call(weather.mm), n.call(weather.wind),
+		hour_text(float(weather.sunrise)), hour_text(float(weather.sunset)), n.call(weather.daylight),
 		String(GROUND_NAMES.get(String(weather.ground), String(weather.ground))), int(weather.wet_pm), float(weather.snow_cm),
 		int(weather.lost_days)]
 
