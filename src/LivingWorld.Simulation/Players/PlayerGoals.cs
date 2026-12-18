@@ -33,10 +33,10 @@ public static partial class PlayerGoals
         var goals = new List<PlayerGoal>();
         long now = world.CurrentDate.TotalHours;
 
-        AddNeed(goals, "need.hunger", WordsOf(world, "hunger", "Você está com fome", npc.HungerAt(now)), npc.HungerAt(now), () => FoodStep(c));
-        AddNeed(goals, "need.thirst", WordsOf(world, "thirst", "Você está com sede", npc.ThirstAt(now)), npc.ThirstAt(now), () => WaterStep(c));
-        AddNeed(goals, "need.sleep", WordsOf(world, "sleep", "Você está cansado", npc.SleepAt(now)), npc.SleepAt(now), () => SleepStep(c));
-        AddNeed(goals, "need.social", WordsOf(world, "social", "Você está sozinho", npc.SocialAt(now)), npc.SocialAt(now), () => TalkStep(c, null));
+        AddNeed(goals, "need.hunger", WordsOf(world, npc, "hunger", "Você está com fome", npc.HungerAt(now)), npc.HungerAt(now), () => FoodStep(c));
+        AddNeed(goals, "need.thirst", WordsOf(world, npc, "thirst", "Você está com sede", npc.ThirstAt(now)), npc.ThirstAt(now), () => WaterStep(c));
+        AddNeed(goals, "need.sleep", WordsOf(world, npc, "sleep", "Você está com sono", npc.SleepAt(now)), npc.SleepAt(now), () => SleepStep(c));
+        AddNeed(goals, "need.social", WordsOf(world, npc, "social", "Você está sem companhia", npc.SocialAt(now)), npc.SocialAt(now), () => TalkStep(c, null));
 
         FamilyGoals(goals, c, now);
         LivelihoodGoals(goals, c);
@@ -55,9 +55,10 @@ public static partial class PlayerGoals
     }
 
     /// <summary>#274: o texto da meta vem do dado (<c>NeedCritical.goalTexts</c>): o brando enquanto a necessidade só está baixa, o crítico (exausto, faminto) só abaixo do limiar crítico do mesmo bloco, o que casa com a crítica do motor. Sem o dado, o texto de <paramref name="fallback"/>.</summary>
-    internal static string WordsOf(WorldState world, string need, string fallback, int value) =>
+    /// #534: no gênero de quem joga (<see cref="NeedGoalWords.For"/>); o texto de reserva não tem gênero.
+    internal static string WordsOf(WorldState world, Npc npc, string need, string fallback, int value) =>
         Objects.CriticalNeeds.RulesOf(world) is { GoalTexts: { } texts } rules && texts.TryGetValue(need, out var words)
-            ? value < rules.Below.GetValueOrDefault(need, 0) ? words.Critical : words.Mild
+            ? words.For(value < rules.Below.GetValueOrDefault(need, 0), npc.Sex)
             : fallback;
 
     private static void AddNeed(List<PlayerGoal> goals, string kind, string reason, int need, Func<GoalStep?> step)

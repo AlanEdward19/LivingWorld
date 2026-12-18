@@ -52,7 +52,7 @@ public sealed class ConversationOrchestrator
             if (LivingWorld.Simulation.Objects.Fainting.Down(npc))
             {
                 _sessions.EndConversation(session.SessionId);
-                return new ValidatedLlmTurn($"{npc.Name} está desacordado e não responde.", "neutral", "none", [], [],
+                return new ValidatedLlmTurn($"{npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("desacordado", "desacordada", npc.Sex)} e não responde.", "neutral", "none", [], [],
                     LlmFallbackReason.Unconscious, Ended: true);
             }
 
