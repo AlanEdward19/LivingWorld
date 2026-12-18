@@ -13,6 +13,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f LivingWorld.sln ] || { echo "LivingWorld.sln não existe — rode a Fase 0 do ROADMAP.md" >&2; exit 1; }
 
+# #567: .gd com CRLF (editor/ferramenta no Windows) leva \r a strings e quebra testes do cliente só lá. Barato; roda sempre.
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  CR=$'\r'
+  mapfile -t GD_FILES < <(git ls-files -- '*.gd')
+  CRLF_GD="$(grep -lU "$CR" "${GD_FILES[@]}" 2>/dev/null || true)"
+  if [ -n "$CRLF_GD" ]; then
+    printf 'lint: .gd com fim de linha CRLF (use LF; ex.: sed -i "s/\\r$//" arquivo):\n%s\n' "$CRLF_GD" >&2
+    exit 1
+  fi
+fi
+
 case "${1:-}" in
   --fix) exec dotnet format LivingWorld.sln;;
   --full) exec dotnet format LivingWorld.sln --verify-no-changes;;
