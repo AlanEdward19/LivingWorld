@@ -841,6 +841,14 @@ func _material(color: Color, surface: String = "") -> StandardMaterial3D:
 	var key := "%s|%s" % [color.to_html(), surface]
 	if _materials.has(key):
 		return _materials[key]
+	var material := surface_material(color, surface)
+	_materials[key] = material
+	return material
+
+
+## #561: o material da casa (cor lisa ou textura de piso, tábua, reboco e madeira no espaço do mundo); estático para o pré-aquecimento
+## compilar o mesmo tipo atrás da tela de entrada (a 1ª casa aberta compilava e gerava as texturas no quadro em que aparecia).
+static func surface_material(color: Color, surface: String = "") -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 0.9
@@ -856,7 +864,6 @@ func _material(color: Color, surface: String = "") -> StandardMaterial3D:
 		"wood":
 			material.roughness = 0.6
 			SurfaceTextures.apply(material, "wood", 1.2, true)
-	_materials[key] = material
 	return material
 
 

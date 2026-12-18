@@ -47,3 +47,7 @@ Cidade (400) 73,8 → 79,7 (abaixo do piso 90 nos dois lados: máquina dividida)
 **#591 (AD-400, gravação de gameplay):** `client-stress.sh --compare --only village,stress --rounds 3` contra `70f04918`: stress:500 13,2 → 13,4;
 Vila (150) 200,0 → 209,0 (p1 102,7 → 165,0). Sem regressão; o stress ficou abaixo do piso 50 **nos dois lados** (máquina dividida com outros 2
 agentes, 13 FPS na main também: exit 1 só pelo piso). No jogo a mudança é uma divisão por 1,0 em `hours_per_second` a cada status; o resto só roda com `--steps`.
+
+**#561 (AD-399, quadros residuais):** `client-stress.sh --compare` (5 pares) contra `70f04918`: Vila (150) 213,8 → 218,1; Cidade (400)
+214,0 → 216,0; praça 158,5 → 154,3 (−2,6%, dentro dos 3%); stress:500 13,3 → 13,1 e casa 12,8 → 13,1 (os dois lados presos a ~13 FPS
+com vsync na máquina dividida: piso abaixo igual na base). Sem regressão; motor intocado (custo por NPC-tick igual).

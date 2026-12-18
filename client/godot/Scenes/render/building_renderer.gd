@@ -82,6 +82,7 @@ func step(budget_ms: float = SLICE_MS) -> void:
 	if _pending.is_empty() or _store == null:
 		return
 	var started := Time.get_ticks_usec()
+	budget_ms = Cost.slice_ms(budget_ms) # #561: com o que as outras fatias já gastaram no quadro
 	while not _pending.is_empty():
 		var id = _pending.pop_front()
 		if _store.buildings.has(id) and _needs_drawing(_store, id):

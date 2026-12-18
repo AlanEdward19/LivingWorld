@@ -4,6 +4,7 @@ extends RefCounted
 ## cama. Malhas e materiais são compartilhados entre todos os NPCs (chave por forma e cor); nenhuma peça projeta sombra.
 
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
+const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -93,11 +94,7 @@ static func shape_mesh(shape: String, size: float) -> Mesh:
 ## Malha única feita de várias (mesma cor): um nó só por peça do corpo em 500 NPCs, em vez de um por parte.
 static func _merged(key: String, parts: Array) -> Mesh:
 	if not _meshes.has(key):
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for entry in parts:
-			tool.append_from(entry[0], 0, entry[1])
-		_meshes[key] = tool.commit()
+		_meshes[key] = MeshArrays.merge(parts) # #561: pelas listas (caixa do molde; cilindro e esfera lidos uma vez por forma)
 	return _meshes[key]
 
 
