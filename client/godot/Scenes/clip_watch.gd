@@ -10,6 +10,7 @@ const NumText := preload("res://Scenes/num_text.gd")
 var frames := 0 ## quadros conferidos
 var clipped_frames := 0 ## quadros com ao menos um corpo penetrando
 var bodies := 0 ## corpos conferidos (soma por quadro)
+var relief_cells := 0 ## células com relevo no terreno desenhado (a margem do rio): o chão de verdade ali não é o plano
 var cases: Dictionary = {} ## "tipo|pose|obstáculo|parte" -> {count, worst_m, example}
 var shot_dir := "" ## pasta das capturas do 1º quadro de cada caso ("" = sem captura)
 var _boxes_key := ""
@@ -51,7 +52,9 @@ func _scene(app: Node) -> Array:
 	var world_view = app.get("world_view")
 	if world_view == null:
 		return out
-	var street := func(_p: Vector3) -> float: return 0.0
+	var street := func(p: Vector3) -> float: # o chão desenhado: a margem do rio onde há relevo, o plano 0 no resto (rua e lote por cima)
+		var y: float = world_view.ground_at(p)
+		return 0.0 if is_nan(y) else y
 	var focus: Vector3 = app.rig.target if app.get("rig") != null else Vector3.ZERO
 	for actor in world_view.npc_nodes.values():
 		if not is_instance_valid(actor) or not actor.is_visible_in_tree() or actor.far_lod or actor.bubble or actor.position.distance_to(focus) > 12.0:
@@ -71,6 +74,9 @@ static func _own_bed(actor) -> Array:
 ## Um quadro: confere todos e guarda os casos. Devolve quantos corpos penetravam.
 func sample(app: Node) -> int:
 	frames += 1
+	var world_view = app.get("world_view")
+	if world_view != null and world_view.terrain != null:
+		relief_cells = world_view.terrain.relief.size()
 	var bad := 0
 	for entry in _scene(app):
 		var actor: Node3D = entry[0]
@@ -105,7 +111,7 @@ func _add(app: Node, key: String, depth: float, actor: Node3D) -> void:
 
 func report(label: String) -> String:
 	var lines := PackedStringArray()
-	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d casos=%d" % [label, frames, clipped_frames, bodies, cases.size()])
+	lines.append("clipwatch[%s]: quadros=%d com_penetracao=%d corpos=%d casos=%d relevo=%d" % [label, frames, clipped_frames, bodies, cases.size(), relief_cells])
 	var keys := cases.keys()
 	keys.sort_custom(func(a, b): return int(cases[a].count) > int(cases[b].count))
 	for key in keys:

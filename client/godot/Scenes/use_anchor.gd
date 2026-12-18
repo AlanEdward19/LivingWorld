@@ -65,12 +65,12 @@ static func top_under(boxes: Array, x0: float, x1: float, z0: float, z1: float, 
 
 
 ## A face mais perto à frente (m, z) do ponto do corpo em (`y`, `z`), na faixa |x| < `half`, das partes que vão além de `behind` (z) e
-## ficam mais à frente que ele: onde o ponto tem de parar. INF sem peça.
-static func face_at(boxes: Array, y: float, z: float, half: float, behind: float, support: float = -INF) -> float:
+## ficam mais à frente que ele: onde o ponto tem de parar. INF sem peça. `cx`: o meio da faixa (o passo de lado do corpo).
+static func face_at(boxes: Array, y: float, z: float, half: float, behind: float, support: float = -INF, cx: float = 0.0) -> float:
 	var out := INF
 	for entry in boxes:
 		var box: AABB = entry.box
-		if y <= box.position.y or y >= box.end.y or box.position.x >= half or box.end.x <= -half or box.end.z <= behind:
+		if y <= box.position.y or y >= box.end.y or box.position.x >= cx + half or box.end.x <= cx - half or box.end.z <= behind:
 			continue
 		if box.end.y <= support or box.end.z <= z:
 			continue # o que apoia o corpo (o assento sob ele) e o que fica mais atrás dele (o encosto) não é peça à frente
@@ -96,8 +96,12 @@ static func above_tops(boxes: Array, target: Vector3, lift: float) -> Vector3:
 		var box: AABB = entry.box
 		if bool(entry.soft) or at.x < box.position.x or at.x > box.end.x or at.z < box.position.z or at.z > box.end.z:
 			continue
-		if at.y > box.end.y - 0.02 and at.y < box.end.y + lift:
-			at.y = box.end.y + lift
+		# a faixa logo acima do tampo (de 2 cm abaixo dele até 2x a folga) é comprimida para cima da folga, sem achatar: a mão que digita,
+		# que mexe a louça, sobe e desce ali (metade da amplitude) em vez de parar numa altura só; acima da faixa nada muda
+		var band_lo := box.end.y - 0.02
+		var band_hi := box.end.y + 2.0 * lift
+		if at.y > band_lo and at.y < band_hi:
+			at.y = box.end.y + lift + (at.y - band_lo) * lift / (band_hi - band_lo)
 	return at
 
 
@@ -135,6 +139,15 @@ static func face_behind(boxes: Array, y: float, x0: float, x1: float, ahead: flo
 
 
 ## O ponto `p` (m) dentro de alguma parte dura (com a pele `skin`)?
+## Dentro de qualquer parte (a dura com a pele `skin`; a macia, o abajur, a almofada, além do que a pele afunda nela). Metros.
+static func inside_any(boxes: Array, p: Vector3, skin: float) -> bool:
+	for entry in boxes:
+		var box: AABB = (entry.box as AABB).grow(skin if not bool(entry.soft) else skin - SINK_M)
+		if box.size.x > 0.0 and box.size.y > 0.0 and box.size.z > 0.0 and box.has_point(p):
+			return true
+	return false
+
+
 static func inside_hard(boxes: Array, p: Vector3, skin: float) -> bool:
 	for entry in boxes:
 		if not bool(entry.soft) and (entry.box as AABB).grow(skin).has_point(p):

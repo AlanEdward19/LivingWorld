@@ -11,6 +11,8 @@ const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const ClipWatch := preload("res://Scenes/clip_watch.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const PlayerBody := preload("res://Scenes/player_body.gd")
+const WorldView := preload("res://Scenes/world_view.gd")
+const UseMotion := preload("res://Scenes/use_motion.gd")
 
 const IDLE := 5
 const SLEEP := 1
@@ -122,6 +124,9 @@ func test_every_use_pose_keeps_every_body_out_of_the_floor_and_the_piece() -> vo
 				seen += 1
 				if ClipProbe.clipped(r):
 					failures.append(_say("%s/%s (%s) corpo %d" % [descriptor.id, use.id, String(use.pose), b], r))
+				# o passo de lado que afasta o braço das paredes assenta (não fica preso no limite: o corpo não sai andando do lugar do uso)
+				if actor._rig != null:
+					check(absf(actor._rig.side_x) < UseMotion.SIDE_MAX - 0.001, "%s/%s corpo %d: o passo de lado assenta (%.3f)" % [descriptor.id, use.id, b, actor._rig.side_x])
 				view.free()
 	check(seen >= 120, "conferiu todas as poses em todos os corpos (%d)" % seen)
 
@@ -392,3 +397,61 @@ func test_feet_follow_the_ground_on_a_slope_a_step_and_a_door_threshold() -> voi
 			if floating > 0.02:
 				failures.append("%s corpo %d: o pé de apoio flutua %.1f cm acima do chão em t=%.2f" % [name, b, floating * 100.0, floating_at])
 			actor.free()
+
+
+## #589: no jogo, o chão que não é plano é a margem do rio (o terreno desce até o leito, `terrain_surface.gd`). Com a sonda no chão que o
+## WorldView desenha (`ground_at`, só nas células com relevo; rua e lote por cima ficam planos), andando até a beira da água, o pé de
+## apoio fica a no máximo 2 cm do chão desenhado e nada do corpo entra nele. (No jogo a sonda ainda não está ligada: ver Limites.)
+func test_on_the_river_bank_the_feet_follow_the_ground_the_game_draws() -> void:
+	NpcActor.frozen = false
+	var view := WorldView.new()
+	var terrain := {}
+	var rivers := {}
+	for x in 12:
+		for y in 8:
+			terrain[Vector2i(x, y)] = 1
+		rivers[Vector2i(x, 6)] = true
+	view.terrain.rebuild({"terrain": terrain, "rivers": rivers, "cities": {}, "terrain_rev": 1, "map_size": Vector2i(12, 8), "climate": {}})
+	check(view.terrain.relief.has(Vector2i(5, 5)) and not view.terrain.relief.has(Vector2i(5, 2)), "só a margem tem relevo")
+	var ground := func(p: Vector3) -> float:
+		var y: float = view.ground_at(p)
+		return 0.0 if is_nan(y) else y
+	check(float(ground.call(Grid.to_world(Vector2i(5, 5)))) < -0.05, "a margem desce: %.3f" % float(ground.call(Grid.to_world(Vector2i(5, 5)))))
+	for b in BODIES.size():
+		var actor := NpcActor.new()
+		tree.root.add_child(actor)
+		actor.setup(5, Vector2i(5, 2), IDLE, ActionLabels.new())
+		actor.apply_observable(BODIES[b])
+		actor.set_detail(true)
+		actor.ground_probe = Callable(view, "ground_at") # a sonda pelo chão desenhado, só nas células com relevo
+		actor.ground_zone = view.terrain.relief
+		actor.move_to(Vector2i(5, 5), 3.0) # desce até a beira da água e fica
+		var feet: Array = []
+		for i in 2:
+			feet.append_array(actor._rig._ankles[i].find_children("*", "MeshInstance3D", true, false))
+		var floating := 0.0
+		var floating_at := 0.0
+		var worst := {"floor_m": 0.0, "floor_part": "", "at": 0.0}
+		var t := 0.0
+		while t < 4.5:
+			actor.advance(0.05)
+			t += 0.05
+			if t < 0.5:
+				continue
+			var r := ClipProbe.probe(actor, ground, [])
+			if float(r.floor_m) > float(worst.floor_m):
+				worst = {"floor_m": r.floor_m, "floor_part": r.floor_part, "at": t}
+			var lowest := INF
+			for foot: MeshInstance3D in feet:
+				for p in ClipProbe.mesh_points(foot.mesh):
+					var w: Vector3 = foot.global_transform * p
+					lowest = minf(lowest, (w.y - float(ground.call(w))) * Grid.cell_meters)
+			if lowest > floating:
+				floating = lowest
+				floating_at = t
+		if float(worst.floor_m) > 0.0:
+			failures.append("margem corpo %d: %.1f cm dentro do chão (%s) em t=%.2f" % [b, float(worst.floor_m) * 100.0, worst.floor_part, float(worst.at)])
+		if floating > 0.02:
+			failures.append("margem corpo %d: o pé de apoio flutua %.1f cm acima do chão em t=%.2f" % [b, floating * 100.0, floating_at])
+		actor.free()
+	view.free()

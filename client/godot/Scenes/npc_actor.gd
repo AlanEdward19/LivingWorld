@@ -67,6 +67,9 @@ var full_rig := false: ## prévia do criador: sempre articulado e com rosto
 			set_detail(true)
 		_sync_rig()
 var ground_probe := Callable() ## (Vector3 do mundo) -> altura do chão ou NAN: o pé acompanha o terreno; sem ele usa as alturas da rota
+var ground_zone = null ## #589: as células com relevo (Dictionary do terreno); a sonda só é consultada nelas. null = em todo lugar (testes)
+var _in_relief := false ## #589: o corpo está numa célula com relevo neste quadro (`_on_ground`)
+var _base_y := 0.0 ## #589: a altura do corpo pela rota do motor (ou parado) antes do chão medido; onde a sonda dá NAN vale esta
 var _pants_color := Color("5a5a66")
 var _torso_base := Vector3.ONE
 var _head_base := Vector3.ONE
@@ -855,7 +858,7 @@ const TOE := 0.12
 var _flat_walk: RefCounted = null
 var _flat_route := true
 func ground_flat() -> bool:
-	if ground_probe.is_valid():
+	if probing():
 		return false
 	if walk == null or walk.done:
 		return true
@@ -869,21 +872,32 @@ func ground_flat() -> bool:
 	return _flat_route
 
 
-func foot_ground(ahead: float) -> float:
+## #589: a sonda do chão vale aqui: há sonda e (sem zona) em todo lugar, ou o corpo está numa célula com relevo.
+func probing() -> bool:
+	return ground_probe.is_valid() and (ground_zone == null or _in_relief)
+
+
+func foot_ground(ahead: float, across: float = 0.0) -> float:
 	var raw := 0.0
-	if ground_probe.is_valid():
+	var route: bool = walk != null and not walk.done
+	var d: float = walk.fraction(world_tick) * walk.total if route else 0.0
+	if probing():
 		var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+		var lateral := Vector3(cos(rotation.y), 0.0, -sin(rotation.y)) * across * scale.x # o pé do lado dele (`across`, unidades)
 		var high := -INF
 		for along in [ahead - HEEL, ahead, ahead + TOE]:
-			var y: Variant = ground_probe.call(position + fwd * along * scale.x)
-			if y is float and not is_nan(y):
-				high = maxf(high, float(y))
-		if high > -INF:
-			raw = high - position.y
-	elif walk != null and not walk.done:
-		var d: float = walk.fraction(world_tick) * walk.total
-		raw = BodyPose.route_height(walk.points, walk.along, d + ahead * scale.x) - BodyPose.route_height(walk.points, walk.along, d)
+			var y: Variant = ground_probe.call(position + fwd * along * scale.x + lateral)
+			if not y is float or is_nan(y): # chão plano ali (rua, lote): a altura da rota naquele ponto
+				y = _base_y + (_route_dy(d, along) if route else 0.0)
+			high = maxf(high, float(y))
+		raw = high - position.y
+	elif route:
+		raw = _route_dy(d, ahead)
 	return clampf(raw / maxf(scale.y, 0.01), -BodyPose.MAX_STEP, BodyPose.MAX_STEP)
+
+
+func _route_dy(d: float, ahead: float) -> float:
+	return BodyPose.route_height(walk.points, walk.along, d + ahead * scale.x) - BodyPose.route_height(walk.points, walk.along, d)
 
 
 func _sync_props() -> void:
@@ -1196,16 +1210,32 @@ const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
 func _on_ground() -> void:
 	if not ground_probe.is_valid():
 		return
+	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
+		_in_relief = not ground_zone.is_empty() and ground_zone.has(Grid.to_cell(position))
+		if not _in_relief:
+			return
+	_base_y = position.y
 	var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * GROUND_SPAN * scale.x
+	var side := Vector3(cos(rotation.y), 0.0, -sin(rotation.y)) * LEG_X * scale.x
+	var high := -INF
 	var sum := 0.0
 	var n := 0
-	for at in [position - fwd, position, position + fwd]: # o quadril sobe o degrau aos poucos, entre o pé de trás e o da frente
-		var y: Variant = ground_probe.call(at)
+	var at_points := [position - fwd, position, position + fwd, position - side, position + side]
+	for k in at_points.size():
+		var y: Variant = ground_probe.call(at_points[k])
+		var h: float = _base_y # plano ali (rua, lote): a altura da rota
 		if y is float and not is_nan(y):
-			sum += float(y)
 			n += 1
-	if n > 0:
-		position.y = sum / float(n)
+			h = float(y)
+		high = maxf(high, h)
+		if k < 3:
+			sum += h
+	if n == 0:
+		return
+	# no rig cada pé acha o chão dele (`foot_ground`, com o lado do pé) e o quadril desce até o que pisa mais baixo: o corpo vai na média
+	# do pé de trás ao da frente (sobe o degrau aos poucos). Sem o rig (a perna inteira) e deitado, o corpo fica no mais alto do chão sob
+	# ele: nada dele entra no chão, nem a perna do lado da rua na beira da margem (#589)
+	position.y = sum / 3.0 if _rig != null and _rig.active and not UseMotion.lying(pose) else high
 
 
 ## Pose: só quando o NPC está à vista; `dt` pode ser o tempo acumulado de quadros pulados.
@@ -1641,6 +1671,7 @@ func _animate(dt: float) -> void:
 		UseMotion.settle(self, rig_on)
 	if _rig != null and (use_boxes.is_empty() or not own):
 		_rig.side_x = 0.0 # o passo de lado do uso (UseMotion._clear_sides) acaba com ele
+		_rig.step_x = 0.0
 	if not UseMotion.lying(effective):
 		_apply_posture(effective)
 	var breath := sin(_clock * 1.7 + float(npc_id))

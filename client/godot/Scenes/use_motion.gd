@@ -52,7 +52,7 @@ const MOTIONS := {
 	"bathe": {"base": TUB, "recline": 0.45, "forward_m": 0.52, "along_m": 0.09, "knees": 0.5, "turn": 90.0},
 	"watch": {"base": STAND, "recline": 0.07},
 	"read": {"base": STAND, "recline": -0.05},
-	"switch": {"base": STAND, "recline": -0.22},
+	"switch": {"base": STAND, "recline": -0.22, "step_past": -1.0}, # #589: de lado da cúpula (a cabeça não entra nela), a direita no interruptor
 	"tidy": {"base": STAND, "recline": -0.5, "crouch": 0.04}, # #297: arrumar a cama, debruçado sobre o colchão
 	"water": {"base": STAND, "recline": -0.12}, # #297: regar a planta com o regador
 	"fallen": {"base": LIE, "floor": true, "out": true}, # #320: desmaiado no chão onde estava (não é dormir: sem cama, sem "z", largado)
@@ -129,6 +129,8 @@ static func _at(a, x: float, y: float, z: float) -> Vector3:
 static func apply(a, name: String, rig_on: bool, w: float) -> void:
 	var spec: Dictionary = MOTIONS[name]
 	var t: float = a._clock + float(a.npc_id) * 0.37
+	if rig_on:
+		a._rig.step_x = 0.0
 	var hz := 0.0 # #589: quanto o corpo recua (ou avança, sentado) no lugar do uso para não entrar na peça (unidades do boneco)
 	match String(spec.base):
 		SIT:
@@ -146,6 +148,8 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 		_:
 			_stand_on(a, rig_on)
 			_lean(a, float(spec.get("recline", 0.0)), rig_on)
+			if spec.has("step_past"):
+				_step_past(a, float(spec.step_past), rig_on)
 			if spec.has("head_x"):
 				a._head.rotation.x = float(spec.head_x)
 			if rig_on: # de perto o IK das pernas dobra os joelhos sob o quadril que desce; longe (perna inteira) só a inclinação
@@ -188,8 +192,8 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			_both(a, Vector3(0, hip + 0.2, 0.2) + back, 0.04, rig_on, w)
 			a._head.rotation.x = 0.25
 		"type": # na mesa do computador: as duas mãos no teclado batendo, a cabeça na tela
-			_hand(a, 0, _at(a, -0.01, 0.78, 0.28) + Vector3(0, maxf(0.0, sin(t * 17.0)) * 0.014, 0), rig_on, w)
-			_hand(a, 1, _at(a, 0.13, 0.78, 0.28) + Vector3(0, maxf(0.0, sin(t * 19.0 + 1.3)) * 0.014, 0), rig_on, w)
+			_hand(a, 0, _at(a, -0.01, 0.78, 0.28), rig_on, w, Vector3(0, maxf(0.0, sin(t * 17.0)) * 0.014, 0))
+			_hand(a, 1, _at(a, 0.13, 0.78, 0.28), rig_on, w, Vector3(0, maxf(0.0, sin(t * 19.0 + 1.3)) * 0.014, 0))
 			a._head.rotation.x = -0.08
 		"cook": # no fogão: a mão direita mexe a panela em círculo, a esquerda segura o cabo
 			_hand(a, 1, _at(a, 0.08, 0.98, 0.34) + Vector3(cos(t * 4.6) * 0.04, 0.0, sin(t * 4.6) * 0.03), rig_on, w)
@@ -281,7 +285,7 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 		"repair": # #427: ajoelhado diante da peça: a esquerda segura firme, a direita aperta (gira a chave em vaivém); a cabeça olha onde as mãos trabalham
 			var turn := sin(t * 4.5)
 			_hand(a, 0, Vector3(-0.12, 0.5, 0.34) + back, rig_on, w)
-			_hand(a, 1, Vector3(0.08 + 0.03 * turn, 0.52 + 0.02 * absf(turn), 0.36) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.08, 0.52, 0.36) + back, rig_on, w, Vector3(0.03 * turn, 0.02 * absf(turn), 0))
 			a._head.rotation.x = 0.4
 			a._head.rotation.y = -0.1 * turn
 		"switch": # estica a mão até o interruptor da luminária e aperta
@@ -472,7 +476,7 @@ static func _settle(a, rig_on: bool, apply_legs: bool = true, support: float = -
 	var shift := 0.0
 	for p: Vector3 in _front_points(a):
 		var q: Vector3 = xf * p
-		var face := UseAnchor.face_at(a.use_boxes, q.y * k, q.z * k, 0.17, -0.35, support)
+		var face := UseAnchor.face_at(a.use_boxes, q.y * k, q.z * k, 0.17, -0.35, support, _side(a, rig_on) * k)
 		if face < INF:
 			shift = minf(shift, face - UseAnchor.CLEAR_M - q.z * k)
 	var hz := shift / k
@@ -513,7 +517,8 @@ static func _clear_back(a, rig_on: bool, apply_legs: bool = false) -> float:
 	for p: Vector3 in points:
 		var q: Vector3 = xf * p
 		# o que começa atrás do ponto, ou atrás do meio do corpo (o ponto que já passou do vidro fino ainda é empurrado de volta por ele)
-		var face := UseAnchor.face_behind(a.use_boxes, q.y * k, -0.12, 0.12, maxf(q.z * k + 0.05, a._body.position.z * k - 0.05))
+		var cx := _side(a, rig_on) * k
+		var face := UseAnchor.face_behind(a.use_boxes, q.y * k, cx - 0.12, cx + 0.12, maxf(q.z * k + 0.05, a._body.position.z * k - 0.05))
 		if face > -INF:
 			shift = maxf(shift, face + UseAnchor.CLEAR_M - q.z * k)
 	var hz := shift / k
@@ -525,6 +530,42 @@ static func _clear_back(a, rig_on: bool, apply_legs: bool = false) -> float:
 			for leg in a._legs:
 				leg.position.z += hz
 	return hz
+
+
+## #589: o passo de lado (`dir` -1 esquerda, +1 direita) até a esfera da cabeça (com o cabelo) sair de trás do que está à frente na
+## altura dela (a cúpula do abajur): a mão alcança o interruptor no pé da peça sem a cabeça entrar na cúpula. Quem passa por baixo (a
+## criança) não se mexe. Dado da pose (`step_past`), o mesmo para o jogador e os NPCs.
+static func _step_past(a, dir: float, rig_on: bool) -> void:
+	if a.use_boxes.is_empty():
+		return
+	var k := _k(a)
+	var need := 0.0
+	for part in a._head.get_children():
+		var mesh := part as MeshInstance3D
+		if mesh == null or mesh.mesh == null or not mesh.visible:
+			continue
+		# a cabeça sem o giro dela (olhar para o lado não faz o corpo balançar de lado)
+		var box: AABB = (Transform3D(Basis(), a._head.position) * mesh.transform) * mesh.mesh.get_aabb()
+		var c: Vector3 = (a._body.transform * box.get_center()) * k
+		var r := box.size.length() * 0.5 * k
+		for entry in a.use_boxes:
+			var piece: AABB = entry.box
+			if piece.position.y >= c.y + r or piece.end.y <= c.y - r or piece.end.z <= c.z - r or piece.position.x >= c.x + r or piece.end.x <= c.x - r:
+				continue
+			var past := (piece.end.x + r + UseAnchor.CLEAR_M - c.x) if dir > 0.0 else (piece.position.x - r - UseAnchor.CLEAR_M - c.x)
+			need = maxf(need, past) if dir > 0.0 else minf(need, past)
+	var step := need / k
+	a._body.position.x += step
+	if rig_on:
+		a._rig.step_x = step
+	else:
+		for leg in a._legs:
+			leg.position.x += step
+
+
+## O passo de lado do corpo no lugar do uso (unidades): o recuo e o encosto valem para a faixa onde o corpo está.
+static func _side(a, rig_on: bool) -> float:
+	return float(a._rig.side()) if rig_on and a._rig != null else 0.0
 
 
 ## #589: o recuo da pose base desenhada pelo ator (comer em pé à mesa): o mesmo de `_settle`, para quem não é desenhado aqui; e a mão
@@ -547,6 +588,7 @@ static func _top_at(a, x: float, z: float, fallback: float) -> float:
 
 ## #589: em pé no lugar do uso, o corpo dá um passo de lado até os braços (a malha deles como o quadro anterior a desenhou) ficarem longe
 ## das peças dos lados (o vidro do box para quem ergue as mãos ao cabelo). O passo persiste no uso (`side_x` do rig) e volta devagar ao meio.
+const SIDE_MAX := 0.25 ## o passo de lado que o braço pede, no máximo (unidades): fica no lugar do uso
 static func _clear_sides(a) -> void:
 	var k := _k(a)
 	var inverse: Transform3D = a.global_transform.affine_inverse()
@@ -554,15 +596,20 @@ static func _clear_sides(a) -> void:
 	var push_neg := 0.0
 	var surplus := INF
 	for arm in a._arms:
-		for mesh: MeshInstance3D in arm.find_children("*", "MeshInstance3D", true, false):
+		# só o braço de cima, que vai com o corpo: o antebraço e a mão seguem o alvo preso à peça (a torneira junto à parede) e empurrariam o
+		# corpo para o lado sem fim
+		for mesh: MeshInstance3D in arm.find_children("*", "MeshInstance3D", false, false):
 			if mesh.mesh == null or not mesh.is_visible_in_tree():
 				continue
 			var b: AABB = inverse * (mesh.global_transform * mesh.mesh.get_aabb())
-			b = AABB(b.position * k, b.size * k)
+			# o corpo deste quadro ainda não deu o passo (`side_x` entra no fim): o braço medido vai para onde o passo o leva
+			b = AABB((b.position + Vector3(a._rig.side_x, 0, 0)) * k, b.size * k)
 			for entry in a.use_boxes:
 				var box: AABB = entry.box
 				if bool(entry.soft) or box.position.y > b.end.y or box.end.y < b.position.y or box.position.z > b.end.z or box.end.z < b.position.z:
 					continue
+				if box.position.z > b.get_center().z or box.end.z < b.get_center().z:
+					continue # à frente (a parede do fundo para o braço que se estende) ou atrás do braço: não é peça do lado
 				if box.get_center().x < 0.0 and box.end.x <= b.get_center().x: # à esquerda
 					push_pos = maxf(push_pos, box.end.x + UseAnchor.CLEAR_M - b.position.x)
 					surplus = minf(surplus, b.position.x - box.end.x)
@@ -572,8 +619,8 @@ static func _clear_sides(a) -> void:
 	var step := (push_pos + push_neg) / k
 	if step == 0.0 and surplus > UseAnchor.CLEAR_M * 2.0: # longe de tudo: volta ao meio do lugar aos poucos
 		step = -signf(a._rig.side_x) * minf(absf(a._rig.side_x), 0.002)
-	a._rig.side_x += step
-	a._body.position.x += a._rig.side_x
+	a._rig.side_x = clampf(a._rig.side_x + step, -SIDE_MAX, SIDE_MAX)
+	a._body.position.x += a._rig.side_x # o passo do uso (`step_x`) já foi dado em `_step_past`
 
 
 ## #589: o espaço dos lados da barra da saia (o vidro do box, o braço da poltrona): a roda fecha até caber, como o pano que encosta.
@@ -738,13 +785,16 @@ static func _both(a, center: Vector3, apart: float, rig_on: bool, w: float) -> v
 
 
 ## A mão `i` (0 esquerda, 1 direita) no alvo (referencial do ator): longe o braço inteiro aponta para lá; de perto o IK do rig a leva.
-static func _hand(a, i: int, target: Vector3, rig_on: bool, w: float) -> void:
+## `wiggle`: o movimento da mão sobre o ponto em que ela pousa (a tecla batida, a chave girada), somado depois de a pousar na superfície
+## da peça (#589: dentro da pele da peça o vaivém seria achatado na face e a mão pararia).
+static func _hand(a, i: int, target: Vector3, rig_on: bool, w: float, wiggle: Vector3 = Vector3.ZERO) -> void:
 	if not a.use_boxes.is_empty(): # #589: a mão encosta na superfície da peça (a porta da geladeira, o tampo), não entra nela; e o braço que
 		# cruzaria a peça no caminho (a criança diante do fogão mais alto que o ombro) para a mão onde o braço a encontra
 		var k := _k(a)
 		var shoulder: Vector3 = (a._body.transform * a._arms[i].position) * k
 		var on := UseAnchor.above_tops(a.use_boxes, UseAnchor.onto_surface(a.use_boxes, target * k, HAND_SKIN_M), HAND_SKIN_M * 3.5)
 		target = UseAnchor.reach(a.use_boxes, shoulder, on, HAND_SKIN_M * 2.5) / k
+	target += wiggle
 	var arm: Node3D = a._arms[i]
 	var xf: Transform3D = a._body.transform
 	var d: Vector3 = xf.basis.inverse() * (target - xf * arm.position)

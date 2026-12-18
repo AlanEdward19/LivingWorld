@@ -20,6 +20,9 @@ var ground_mesh: MeshInstance3D ## #450: uma malha só para o chão inteiro (um 
 var ground_material: ShaderMaterial ## a estação muda só os uniformes daqui: a malha fica
 var water ## #451: a água contínua (`water_renderer.gd`)
 var _surface: Dictionary = {} ## o que `Surface.build` devolveu (cores de base por canto; testável)
+## #589: as células de terreno com relevo (algum canto fora do 0: a margem que desce ao leito do rio). O MESMO dicionário a vida toda
+## (refeito no lugar): os bonecos guardam a referência e só consultam o chão (`height_at`) dentro dele.
+var relief: Dictionary = {}
 var tint: Array = [Vector3.ONE, Vector3.ZERO] ## testável: a estação de agora como [escala, deslocamento] da cor
 var _season_key := "-"
 
@@ -131,6 +134,7 @@ func _drop_root() -> void:
 	water = null
 	scenery = null
 	_surface = {}
+	relief.clear()
 
 
 ## Põe na cena o terreno montado (fio principal): troca o de antes no mesmo quadro, sem buraco.
@@ -142,6 +146,7 @@ func _attach(made: Dictionary) -> void:
 	water = made.water
 	scenery = made.scenery
 	_surface = made.data
+	_fill_relief()
 	var picker := StaticBody3D.new()
 	picker.set_meta("ground", true)
 	var shape := CollisionShape3D.new()
@@ -159,6 +164,45 @@ func _attach(made: Dictionary) -> void:
 	_season_key = "-"
 	_cut_signature = ""
 	apply_season(store.climate)
+
+
+## #589: as células cujo quadrado tem algum canto fora da altura 0 (fora delas o chão desenhado é plano em 0).
+func _fill_relief() -> void:
+	relief.clear()
+	if _surface.is_empty():
+		return
+	var lo: Vector2i = _surface.lo
+	var nx: int = _surface.nx
+	var ny: int = _surface.ny
+	var heights: PackedFloat32Array = _surface.heights
+	for i in heights.size():
+		if heights[i] == 0.0:
+			continue
+		var x := i % nx
+		var y := i / nx
+		for dy in [-1, 0]: # o canto é de até quatro células
+			for dx in [-1, 0]:
+				if x + dx >= 0 and y + dy >= 0 and x + dx < nx - 1 and y + dy < ny - 1:
+					relief[Vector2i(lo.x + x + dx, lo.y + y + dy)] = true
+
+
+## #589: a altura do chão de terreno desenhado no ponto (unidades do mundo), pelos mesmos dois triângulos de cada quadrado da malha
+## (`terrain_surface.gd`: diagonal do canto (0,0) ao (1,1)); NAN fora das células com relevo (lá o chão é o plano 0).
+func height_at(point: Vector3) -> float:
+	var cell := Grid.to_cell(point)
+	if not relief.has(cell):
+		return NAN
+	var lo: Vector2i = _surface.lo
+	var nx: int = _surface.nx
+	var heights: PackedFloat32Array = _surface.heights
+	var i := (cell.y - lo.y) * nx + (cell.x - lo.x)
+	var u := point.x / Grid.CELL - cell.x
+	var v := point.z / Grid.CELL - cell.y
+	var h00 := heights[i]
+	var h11 := heights[i + nx + 1]
+	if u >= v:
+		return h00 + u * (heights[i + 1] - h00) + v * (h11 - heights[i + 1])
+	return h00 + v * (heights[i + nx] - h00) + u * (h11 - heights[i + nx])
 
 
 ## #243: as árvores cortadas, como o motor diz (`GET /world/trees`); o terreno refeito as reaplica.

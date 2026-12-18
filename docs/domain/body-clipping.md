@@ -34,7 +34,11 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   giram o mínimo no pescoço até pousar. **Ajoelhado**: o pé que gira ao ajoelhar sobe o que a malha do sapato pede já na transição.
 - **Banheira** (`_tub_fit`): dobra os joelhos e escorrega ao comprido até pés, canela, costas e nuca caberem nas paredes.
 - **Em pé** (`_settle`, `_clear_back`, `_clear_sides`): recua da frente da peça, avança do que fica atrás (o vidro do box) e dá um
-  passo de lado (`side_x` do rig) se o braço erguido chegaria à parede do lado.
+  passo de lado (`side_x` do rig, medido no braço de cima já no passo; no máximo `SIDE_MAX`) se o braço chegaria à parede do lado.
+  A pose com `step_past` (o interruptor do abajur) dá o passo até a cabeça sair de trás da cúpula (`_step_past`); quem passa por baixo
+  (a criança) não se mexe.
+- **Alcance** (`NpcRig._reach_lean`): quem recuou da peça (ou está sentado à mesa) e não alcança o alvo dobra o quadril até a mão
+  chegar, sem tronco, cabeça ou o braço no caminho entrarem na peça; o quadril vai para trás o que a barriga entraria na borda.
 - **Mãos** (`_hand`): a mão encosta na superfície (não entra), paira sobre o tampo duro e para onde o braço encontra a peça.
   No rig (`_forearm_over`), o cotovelo abre para o lado ou vem à frente e, se preciso, a mão sobe até braço e antebraço (com o raio
   da malha) passarem por cima do fogão. O encaixe do quadro anterior é tentado primeiro (custo: 1–2 contas por braço).
@@ -48,6 +52,10 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 - Com `ground_probe` (o chão medido), o corpo vai na altura média do chão entre os pés, o pé acha o mais alto do calcanhar à ponta,
   no balanço já vai na altura de onde vai pisar, e o quadril desce o que o pé de apoio mais baixo pede (`npc_actor._on_ground`,
   `foot_ground`; `npc_rig`). Sem a sonda vale a altura da rota do motor (o telhado na rota "por cima").
+- O chão desenhado é `WorldView.ground_at`: o triângulo do terreno (`TerrainRenderer.height_at`) nas células com relevo (`relief`:
+  a margem do rio, que desce até `-Water.BED`); rua e lote são planos por cima. É o chão do detector e a sonda do teste da margem.
+  No rig cada pé acha o chão do seu lado (`foot_ground(ahead, across)`) e, parado, o quadril desce até o pé mais baixo; sem o rig
+  (ou deitado) o corpo fica no mais alto do chão sob ele.
 
 ## Jogador (#538)
 
@@ -67,6 +75,7 @@ multidão custa o de antes. Medida em `client-stress.sh --compare` (praça, Vila
 
 ## Limites conhecidos
 
-- O terreno do mundo é plano fora das margens de rio; a sonda de chão não está ligada ao terreno da cidade (só a rota do motor e os
-  testes). Ligar a sonda ao relevo é trabalho à parte se o relevo crescer.
+- A sonda ainda não está ligada aos bonecos do jogo: no jogo eles andam no plano da rota e flutuam sobre a margem que desce (até
+  ~17 cm na beira da água; não entram no chão). Ligada, a varredura da Vila achou o corpo entrando no chão onde a rua/lote plano
+  encosta na margem rebaixada (um degrau desenhado) e em quem dorme fora: issue própria (ver o PR do #589).
 - A perna curta do boneco não alcança o chão sentada em cadeira de altura real (o pé pende; não atravessa): #592.
