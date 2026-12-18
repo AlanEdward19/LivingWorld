@@ -276,7 +276,7 @@ public class Playtest4Tests
         double hug = SocialInteractions.Evaluate(world, world.ObjectCatalog.Social!, world.ObjectCatalog.Social!.Find("hug")!, marina, rafael, later).Chance;
         double kiss = SocialInteractions.Evaluate(world, world.ObjectCatalog.Social!, world.ObjectCatalog.Social!.Find("kiss")!, marina, rafael, later).Chance;
         Assert.True(hug < before - 60 && kiss < kissBefore - 60, $"abraço {before}→{hug}, beijo {kissBefore}→{kiss}");
-        Assert.Contains("magoado", SocialInteractions.Evaluate(world, world.ObjectCatalog.Social!, world.ObjectCatalog.Social!.Find("hug")!, marina, rafael, later).Reason);
+        Assert.Contains("mágoa", SocialInteractions.Evaluate(world, world.ObjectCatalog.Social!, world.ObjectCatalog.Social!.Find("hug")!, marina, rafael, later).Reason);
     }
 
     [Fact]
