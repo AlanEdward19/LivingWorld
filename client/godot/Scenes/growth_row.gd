@@ -3,6 +3,8 @@ extends VBoxContainer
 ## decide: `growth` do tempo do jogador) e oferece crescer com o tempo acelerado até o próximo aniversário ou até a idade em que o jogador
 ## conduz o dia. Enquanto cresce, a própria criança leva o corpo (come, dorme, chora, é cuidada). Nada aqui é decidido pelo cliente.
 
+const AgeText := preload("res://Scenes/age_text.gd")
+
 signal grow_requested(until: String)
 
 var info: Label
@@ -48,7 +50,7 @@ func apply(view: Dictionary, active: bool) -> void:
 static func describe(growth: Dictionary, growing: bool) -> String:
 	var age := int(growth.get("ageYears", 0))
 	var parts: Array[String] = []
-	parts.append("Bebê de colo, mama" if bool(growth.get("nursling", false)) else ("%d ano" % age if age == 1 else "%d anos" % age))
+	parts.append("Bebê de colo, mama" if bool(growth.get("nursling", false)) else AgeText.years(age))
 	parts.append("já anda" if bool(growth.get("walks", false)) else "ainda não anda (vai no colo)")
 	parts.append("já fala" if bool(growth.get("talks", false)) else "chama chorando")
 	var text := "Criança pequena: " + ", ".join(parts) + "."

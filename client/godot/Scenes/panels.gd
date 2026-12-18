@@ -2,6 +2,7 @@ extends RefCounted
 ## Painéis de consulta (UI de espectador): lista de NPCs, ficha de NPC, ficha de cidade e relógio.
 ## Cada painel é um Control com API pública simples; todos os dados vêm do servidor pelo `api` (ApiClient).
 
+const AgeText := preload("res://Scenes/age_text.gd")
 const PAGE_SIZE := 50
 
 
@@ -131,9 +132,10 @@ class NpcListPanel extends PanelContainer:
 	static func row_text(item: Dictionary) -> String:
 		var parts: Array[String] = [String(item.name)]
 		if item.get("ageYears") != null:
-			parts.append("%d anos" % int(item.ageYears))
-		if String(item.get("profession", "")) != "":
-			parts.append(String(item.profession))
+			parts.append(AgeText.years(int(item.ageYears)))
+		var profession = item.get("profession")  ## #531: criança vem com profession null (a chave existe) e String(null) quebra.
+		if profession != null and String(profession) != "":
+			parts.append(String(profession))
 		return " · ".join(parts)
 
 	func row_tooltip(item: Dictionary) -> String:
