@@ -34,7 +34,7 @@ func _options() -> Dictionary:
 	return {"cityId": CITY, "startSeed": 1, "name": "Alfa", "ageMin": 18, "ageMax": 89, "economy": true, "typicalMoney": 60, "moneyCap": 500,
 		"heightM": {"female": range_of.call(1.4, 1.9, 1.62), "male": range_of.call(1.5, 2.0, 1.75)},
 		"outfits": ["Camponês", "Artesão", "Burguês", "Nobre", "Clérigo", "Viajante"],
-		"professions": [{"id": 1, "name": "Lavrador"}, {"id": 2, "name": "Ferreiro"}],
+		"professions": [{"id": 1, "name": "Lavrador", "nameFemale": "Lavradora"}, {"id": 2, "name": "Ferreiro", "nameFemale": "Ferreira"}], # #534: o motor manda a forma da mulher
 		"ageMinMinor": 6, "playableAge": 6, "roles": ["newcomer", "child", "grandchild", "sibling", "nephew", "uncle", "cousin", "spouse", "relative"],
 		"origins": [{"cityId": OTHER, "name": "Beta"}],
 		"families": [{"householdId": 7, "head": "Ana Souza", "members": [

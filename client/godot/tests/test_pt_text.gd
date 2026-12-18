@@ -12,6 +12,8 @@ const NpcLook := preload("res://Scenes/npc_look.gd")
 
 ## Quem pode formatar número com "%.Nf" sem o helper: chaves de cache, JSON do cenário, logs do modo de passos e o próprio helper.
 const RAW_DECIMAL_OK := ["num_text.gd", "dev_steps.gd", "frame_meter.gd", "frame_cost.gd", "furniture_models.gd", "terrain_renderer.gd", "world_editor.gd"]
+## Linhas de diagnóstico dentro de arquivos de tela (só impressas com `--steps`, nunca num rótulo): a medida da entrada (#563).
+const RAW_DECIMAL_LINES := ["entry_marks.append("]
 
 
 func test_decimal_uses_comma_and_thousands_dot() -> void:
@@ -111,7 +113,7 @@ func test_no_screen_formats_a_decimal_point_by_hand() -> void:
 			var lines := FileAccess.get_file_as_string("%s/%s" % [dir, file]).split("\n")
 			for i in lines.size():
 				var line := lines[i].strip_edges()
-				if line.begins_with("#"):
+				if line.begins_with("#") or RAW_DECIMAL_LINES.any(func(mark: String) -> bool: return mark in line):
 					continue
 				if regex.search(line) != null:
 					found.append("%s:%d" % [file, i + 1])
