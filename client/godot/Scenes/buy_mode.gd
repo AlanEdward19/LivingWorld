@@ -851,7 +851,7 @@ func _rebuild_rooms() -> void:
 		var beauty := float(room.beauty)
 		var expected := float(room.get("expected", 0.0)) if room.get("expected") != null else 0.0 # #268: o que se espera do tipo de cômodo (dado do motor): feio é abaixo disso
 		var color := room_color(beauty, expected)
-		var line := _label("%s · %s%s" % [_text(room.get("kind")).capitalize(), beauty_text(beauty), (" (esperado %s)" % _num(expected)) if expected != 0.0 else ""], 14, color)
+		var line := _label("%s · %s%s" % [_text(room.get("kind")).capitalize(), beauty_text(beauty), (" (esperado %s)" % NumText.signed(expected)) if expected != 0.0 else ""], 14, color)
 		_rooms_box.add_child(line)
 	_rooms_panel.visible = any
 

@@ -12,7 +12,7 @@ class NpcListPanel extends PanelContainer:
 	## #225: o que se pode filtrar pelo estado: [rótulo, filtro do servidor, valor]. A ação é a do motor (ActionType: 0 comer, 1
 	## dormir, 2 trabalhar, 3 conversar, 4 em deslocamento, 5 parado); o lugar é onde o motor põe o corpo (casa, trabalho, outro prédio, rua).
 	const STATES := [["Qualquer estado", "", ""], ["Dormindo", "action", "1"], ["Trabalhando", "action", "2"], ["Comendo", "action", "0"],
-		["Conversando", "action", "3"], ["A caminho", "action", "4"], ["Parado", "action", "5"], ["Em casa", "place", "home"],
+		["Conversando", "action", "3"], ["A caminho", "action", "4"], ["À toa", "action", "5"], ["Em casa", "place", "home"],
 		["No trabalho", "place", "work"], ["Em outro prédio", "place", "elsewhere"], ["Na rua", "place", "street"]]
 	const PLACE_NAMES := {"home": "em casa", "work": "no trabalho", "elsewhere": "em outro prédio", "street": "na rua"}
 	const SEARCH_DELAY_S := 0.35
