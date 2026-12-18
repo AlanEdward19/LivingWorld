@@ -10,6 +10,8 @@ const WallPanels := preload("res://Scenes/wall_panels.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd")
 const Works := preload("res://Store/work_book.gd")
 const Site := preload("res://Scenes/render/work_site.gd")
+const Merge := preload("res://Scenes/render/building_mesh.gd")
+const Batches := preload("res://Scenes/render/building_batches.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
@@ -27,6 +29,17 @@ var work_of: Callable = func(_id: int) -> Dictionary: return {} ## AD-193: obra 
 const SLICE_MS := 8.0
 var _pending: Array = []
 var _store
+var batches: Node3D ## #527: os prédios opacos desenhados por quadrado (building_batches.gd)
+
+
+func _init() -> void:
+	batches = Batches.new()
+	batches.name = "Batches"
+	batches.window_material = window_material
+	batches.dark_window_material = dark_window_material
+	batches.lamp_material = lamp_material
+	batches.smoke_factory = _smoke_at
+	add_child(batches)
 
 
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
@@ -37,6 +50,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			_dispose(node)
 		nodes.clear()
 		_info_signature.clear()
+		batches.clear()
 		return
 	for id in nodes.keys():
 		if not store.buildings.has(id):
@@ -75,6 +89,7 @@ func step(budget_ms: float = SLICE_MS) -> void:
 func _process(_delta: float) -> void:
 	step()
 	_reap()
+	batches.flush(Batches.FLUSH_MS)
 
 
 func pending_count() -> int:
@@ -110,21 +125,36 @@ func restyle(info: Dictionary, state: Dictionary) -> void:
 		set_lit(int(info.id), bool(state.get("lit", false)))
 
 
-## AD-189: acende ou apaga as janelas do prédio pelo dado do motor, sem redesenhar.
+## AD-189: acende ou apaga as janelas do prédio pelo dado do motor, sem redesenhar. #527: as janelas do prédio são uma malha só
+## (troca um material); no desenho peça a peça (`Detail`, translucidez da 3ª pessoa) cada janela troca o seu.
 func set_lit(id: int, lit: bool) -> void:
 	var node: Node3D = nodes.get(id)
 	if node == null or bool(node.get_meta("lit", false)) == lit:
 		return
 	node.set_meta("lit", lit)
-	for window in node.get_meta("windows", []):
-		window.material_override = window_material if lit else dark_window_material
-		window.name = "Window" if lit else "WindowDark"
+	_light_windows(node, lit)
+	batches.set_lit(id, lit)
+
+
+func _light_windows(node: Node3D, lit: bool) -> void:
+	var merged := node.get_node_or_null(Merge.WINDOWS) as GeometryInstance3D
+	if merged != null:
+		merged.material_override = window_material if lit else dark_window_material
+	var detail := node.get_node_or_null(DETAIL)
+	if detail != null:
+		for window in detail.find_children("Window*", "GeometryInstance3D", true, false):
+			window.material_override = window_material if lit else dark_window_material
+			window.name = "Window" if lit else "WindowDark"
 
 
 ## Quantas janelas acesas o prédio tem agora (testável).
 func lit_count(id: int) -> int:
 	var node: Node3D = nodes.get(id)
-	return 0 if node == null else (node.get_meta("windows", []) as Array).filter(func(w): return w.material_override == window_material).size()
+	if node == null:
+		return 0
+	if node.has_meta("drawn"): # mesclado: todas acesas ou todas apagadas, pelo `lit` do motor
+		return int(node.get_meta("window_count", 0)) if bool(node.get_meta("lit", false)) else 0
+	return (node.get_meta("windows", []) as Array).filter(func(w): return is_instance_valid(w) and w.material_override == window_material).size()
 
 
 func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
@@ -153,10 +183,70 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		drawn.footprint = []
 		for cell in PLACEHOLDER_FOOTPRINT:
 			drawn.footprint.append({"cell": cell, "material": MATERIAL_DOOR if cell == Vector2i.ZERO else MATERIAL_WALL_WOOD})
+	var started := Time.get_ticks_usec()
 	var node := make_building(drawn, state)
+	Cost.add("building_make", started)
+	started = Time.get_ticks_usec()
+	var parts := _merge(node, drawn, state)
+	Cost.add("building_merge", started)
 	add_child(node)
 	nodes[int(info.id)] = node
+	if not parts.is_empty():
+		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 	return node
+
+
+# --- #527: o prédio em poucas malhas (corpo, telhado, janelas, lâmpadas) --------------------------------------------------------
+
+const DETAIL := "Detail" ## o mesmo prédio peça a peça, feito só quando a translucidez da 3ª pessoa precisa de cada peça
+var merged := true ## desligado = um nó por peça, como antes (medida e comparação)
+
+
+## Mescla as peças do prédio recém-desenhado (ele aparece sozinho até o lote do quadrado ser refeito) e troca a fumaça de cada chaminé
+## pela do lote. Guarda a planta desenhada para refazer o prédio peça a peça se precisar. Devolve os grupos ({} desligado).
+func _merge(node: Node3D, drawn: Dictionary, state: Dictionary) -> Dictionary:
+	if not merged:
+		return {}
+	node.set_meta("window_count", (node.get_meta("windows", []) as Array).size())
+	node.set_meta("windows", [])
+	node.set_meta("drawn", [drawn, state])
+	return Merge.collapse(node)
+
+
+## O prédio peça a peça (só malhas; sem colisão, partícula nem rótulo), escondido até a translucidez da 3ª pessoa pedir.
+func _detail(node: Node3D) -> Node3D:
+	var detail := node.get_node_or_null(DETAIL) as Node3D
+	if detail != null or not node.has_meta("drawn"):
+		return detail
+	var drawn: Array = node.get_meta("drawn")
+	detail = make_building(drawn[0], drawn[1])
+	detail.name = DETAIL
+	for child in detail.find_children("*", "", true, false):
+		if is_instance_valid(child) and not (child is MeshInstance3D) and child.find_children("*", "MeshInstance3D", true, false).is_empty():
+			child.get_parent().remove_child(child)
+			child.free()
+	for meta in detail.get_meta_list():
+		detail.remove_meta(meta)
+	detail.visible = false
+	node.add_child(detail)
+	_light_windows(node, bool(node.get_meta("lit", false)))
+	return detail
+
+
+## Como o prédio aparece: no lote do quadrado (opaco, o normal), sozinho em poucas malhas (translucidez do prédio inteiro, raio-x,
+## telhado aberto) ou peça a peça (3ª pessoa: só o que tapa a linha da câmera ao corpo fica translúcido).
+func _present(id: int, node: Node3D, alone: bool, piecewise: bool) -> void:
+	if piecewise:
+		_detail(node)
+	batches.set_mode(id, alone, piecewise, not _bulk)
+
+
+## Peças desenhadas agora (testes e medida): as do desenho peça a peça, feito na hora se ainda não existe.
+func pieces(id: int) -> Node3D:
+	var node: Node3D = nodes.get(id)
+	if node == null:
+		return null
+	return _detail(node) if node.has_meta("drawn") else node
 
 
 # --- prédio que cobre fica translúcido (pedido do dono, AD-171 item 14) ---------------------------------------
@@ -169,6 +259,7 @@ const ROOF_OPEN := 0.97 ## AD-197s: o telhado do prédio em que o jogador está 
 var faded: Dictionary = {} ## id -> true (translúcidos agora)
 var opened: Dictionary = {} ## AD-197s: id -> true (o corpo do jogador está dentro: telhado aberto)
 var xray := false
+var _bulk := false ## #527: troca em massa (raio-x): os lotes se refazem uma vez no fim
 
 
 ## AD-197s: prédios em que o corpo do jogador está: o telhado some para a câmera olhar de cima.
@@ -190,8 +281,12 @@ func set_xray(on: bool) -> void:
 	if on == xray:
 		return
 	xray = on
+	_bulk = true
 	for id in nodes:
 		_fade(id, FADE if faded.has(id) else 0.0)
+	_bulk = false
+	if on: # todos saem dos lotes já (translúcidos); ao desligar, voltam aos lotes aos poucos (seguem desenhados sozinhos até lá)
+		batches.flush()
 
 
 ## Prédios entre a câmera (direção `view_dir`, ortográfica) e algum dos pontos. `points` = [[ponto, id de prédio a ignorar]]
@@ -259,7 +354,10 @@ func covers(child: GeometryInstance3D) -> bool:
 func _fade(id: int, amount: float) -> void:
 	if not nodes.has(id):
 		return
-	for child in nodes[id].find_children("*", "GeometryInstance3D", true, false):
+	var node: Node3D = nodes[id]
+	if node.has_meta("drawn"): # #527: no lote só opaco; peça a peça só quando cada peça tem a sua translucidez
+		_present(id, node, xray or amount > 0.0 or opened.has(id), amount > 0.0 and not _cover.is_empty() and not xray)
+	for child in node.find_children("*", "GeometryInstance3D", true, false):
 		var value := amount
 		if amount > 0.0 and not _cover.is_empty():
 			value = COVER_FADE if covers(child) else 0.0
@@ -270,8 +368,8 @@ func _fade(id: int, amount: float) -> void:
 		if is_equal_approx((child as GeometryInstance3D).transparency, value):
 			continue
 		(child as GeometryInstance3D).transparency = value
-		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value > 0.0 \
-			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # aberto não faz sombra sobre a rua
+		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value > 0.0 or not child.get_meta("casts", true) \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # aberto não faz sombra sobre a rua; #527: janela e lâmpada nunca fazem
 
 
 ## Translúcido agora: coberto pelo foco, empurrado pela alternância (Tab) ou raio-x ligado.
@@ -285,6 +383,7 @@ func passes_mouse(id: int) -> bool:
 
 
 func remove(id: int) -> void:
+	batches.drop(id)
 	dressed.erase(id)
 	_info_signature.erase(id)
 	faded.erase(id)
@@ -361,12 +460,12 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var roof_color: Color = ROOF_COLORS[info.type % ROOF_COLORS.size()] if info.type >= 0 else ROOF_COLORS[0]
 	if form.roof != null:
 		roof_color = Color(form.roof)
-	var trim := _flat_material(Color("5d4a3a"))
-	var door := _flat_material(Color("3b2a20"))
-	var step := _flat_material(Color("8d8579"))
+	var trim := _shared_flat(Color("5d4a3a"))
+	var door := _shared_flat(Color("3b2a20"))
+	var step := _shared_flat(Color("8d8579"))
 	var wall_materials := {}
 	for key in WALL_COLORS:
-		wall_materials[key] = _flat_material(WALL_COLORS[key] if form.wall == null else Palette.muted(Color(WALL_COLORS[key]).lerp(Color(form.wall), 0.55)))
+		wall_materials[key] = _shared_flat(WALL_COLORS[key] if form.wall == null else Palette.muted(Color(WALL_COLORS[key]).lerp(Color(form.wall), 0.55)))
 	var windows: Array = []
 	var min_cell := Vector2i(1 << 20, 1 << 20)
 	var max_cell := Vector2i(-(1 << 20), -(1 << 20))
@@ -436,7 +535,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	root.set_meta("lit", lit > 0)
 	var span := max_cell - min_cell + Vector2i.ONE
 	var rectangular: bool = cells.size() == span.x * span.y
-	var roof := _flat_material(roof_color)
+	var roof := _shared_flat(roof_color)
 	if rectangular:
 		var prism := PrismMesh.new()
 		var along_x := span.x >= span.y
@@ -466,8 +565,11 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 			root.add_child(node)
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
-		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, height + Dress.u(0.55)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _flat_material(Color("7a6a5c")))
-		root.add_child(_smoke(Grid.to_world(chimney_cell, height + Dress.u(0.95)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))))
+		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.to_world(chimney_cell, height + Dress.u(0.55)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")))
+		var chimney_top := Grid.to_world(chimney_cell, height + Dress.u(0.95)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
+		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
+		if not merged:
+			root.add_child(_smoke(chimney_top))
 	if not state.is_empty():
 		var center := Vector3(min_cell.x + span.x / 2.0, height, min_cell.y + span.y / 2.0)
 		if door_at == Vector3.INF:
@@ -557,22 +659,36 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	return found
 
 
+## #527: poste e lâmpada com malha compartilhada e poucas faces (a esfera padrão tinha 64x32 segmentos: 2 mil vértices numa lâmpada
+## de 10 cm; mesclada ao prédio, pesava mais que o prédio inteiro).
+static var _pole_mesh: CylinderMesh
+static var _bulb_mesh: SphereMesh
+var _post_material: StandardMaterial3D = _flat_material(Color("3d3a36"))
+
+
 func _lamp_post(parent: Node3D, at: Vector3) -> void:
+	if _pole_mesh == null:
+		_pole_mesh = CylinderMesh.new()
+		_pole_mesh.top_radius = 0.025
+		_pole_mesh.bottom_radius = 0.035
+		_pole_mesh.height = 0.85
+		_pole_mesh.radial_segments = 10
+		_pole_mesh.rings = 1
+		_bulb_mesh = SphereMesh.new()
+		_bulb_mesh.radius = 0.1
+		_bulb_mesh.height = 0.2
+		_bulb_mesh.radial_segments = 16
+		_bulb_mesh.rings = 8
+		_pole_mesh.set_meta(Merge.SHARED, true)
+		_bulb_mesh.set_meta(Merge.SHARED, true)
 	var post := MeshInstance3D.new()
-	var pole := CylinderMesh.new()
-	pole.top_radius = 0.025
-	pole.bottom_radius = 0.035
-	pole.height = 0.85
-	post.mesh = pole
-	post.material_override = _flat_material(Color("3d3a36"))
+	post.mesh = _pole_mesh
+	post.material_override = _post_material
 	post.position = at + Vector3(0, 0.425, 0)
 	post.name = "LampPost"
 	parent.add_child(post)
 	var bulb := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.1
-	sphere.height = 0.2
-	bulb.mesh = sphere
+	bulb.mesh = _bulb_mesh
 	bulb.material_override = lamp_material
 	bulb.position = at + Vector3(0, 0.9, 0)
 	bulb.name = "Lamp"
@@ -581,13 +697,29 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	node.mesh = mesh
+	node.mesh = _box_mesh(size)
 	node.material_override = material
 	node.position = at
 	parent.add_child(node)
 	return node
+
+
+## #527: uma fumaça para várias chaminés (o lote do quadrado): as partículas nascem em qualquer uma delas, na mesma conta de 12 por
+## chaminé; a caixa de visibilidade cobre todas (a padrão, de 8 m em volta da origem, sumiria a fumaça longe da origem).
+func _smoke_at(points: PackedVector3Array) -> GPUParticles3D:
+	var particles := _smoke(Vector3.ZERO)
+	particles.amount = 12 * points.size()
+	var image := Image.create(points.size(), 1, false, Image.FORMAT_RGBF)
+	var box := AABB(points[0], Vector3.ZERO)
+	for i in points.size():
+		image.set_pixel(i, 0, Color(points[i].x, points[i].y, points[i].z))
+		box = box.expand(points[i])
+	var process := particles.process_material as ParticleProcessMaterial
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	process.emission_point_texture = ImageTexture.create_from_image(image)
+	process.emission_point_count = points.size()
+	particles.visibility_aabb = AABB(box.position - Vector3(1.5, 0.5, 1.5), box.size + Vector3(3.0, 5.0, 3.0))
+	return particles
 
 
 func _smoke(at: Vector3) -> GPUParticles3D:
@@ -630,6 +762,30 @@ func _smoke(at: Vector3) -> GPUParticles3D:
 	puff.material = puff_material
 	particles.draw_pass_1 = puff
 	return particles
+
+
+## #527: material de cor lisa das peças do prédio, um por cor para a cidade inteira (antes, seis materiais novos por prédio).
+static var _flats: Dictionary = {}
+static var _boxes: Dictionary = {}
+
+
+static func _shared_flat(color: Color) -> StandardMaterial3D:
+	if not _flats.has(color):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.9
+		_flats[color] = material
+	return _flats[color]
+
+
+## #527: caixa por tamanho, compartilhada (cada peça criava a sua BoxMesh: um recurso do servidor de render por janela).
+static func _box_mesh(size: Vector3) -> BoxMesh:
+	if not _boxes.has(size):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		mesh.set_meta(Merge.SHARED, true)
+		_boxes[size] = mesh
+	return _boxes[size]
 
 
 func _flat_material(color: Color) -> StandardMaterial3D:
