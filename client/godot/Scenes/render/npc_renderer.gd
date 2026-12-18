@@ -18,6 +18,7 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
+const WALK_MPS := 1.4 ## #597: o passo de referência do motor (`WorldScale.ReferenceWalkMps`) para quem muda de célula sem rota conhecida
 const LINK_SECONDS := 0.25
 const SOCIALIZE := 3
 
@@ -53,6 +54,8 @@ const STILL_EVERY := 16 ## quadros entre refazer o índice de quem está parado
 const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos quadros (escalonado por id)
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
+var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
+var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
 
 
 ## Lugar de cada um numa célula dividida, SÓ no desenho (a célula é a do motor): sozinho no centro; em grupo, até 6 num anel que deixa
@@ -464,13 +467,28 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		return
 	if walking: # chegou (ou a viagem acabou): entra na célula que o motor diz, saindo de onde está desenhado
 		_join(id, to_cell)
-		actor.move_to(to_cell, STEP_SECONDS * 0.5)
+		if actor.walk != null: # #597: ainda no caminho: termina a rota andando no passo dela, sem correr até a chegada
+			actor.cell = to_cell
+			_finishing[id] = to_cell
+			return
+		actor.move_to(to_cell, walk_seconds(actor, to_cell))
 		return
 	if to_cell != actor.cell:
 		var old_cell: Vector2i = actor.cell
 		_leave(id, old_cell)
 		_join(id, to_cell) # define o lugar na célula nova antes do passo
-		actor.move_to(to_cell, STEP_SECONDS)
+		actor.move_to(to_cell, walk_seconds(actor, to_cell))
+
+
+## #597 (AD-406): segundos REAIS do passo até `to_cell` no passo da pessoa (a última perna; sem ela, o de referência) e no ritmo do
+## relógio: a 300× o mesmo trecho passa em menos quadros, nunca mais depressa que andar. Antes, 1 s real fixo: a 1× uma troca de 30 m
+## saía a 30 m/s. Pausado (ritmo 0), o passo de antes.
+func walk_seconds(actor, to_cell: Vector2i) -> float:
+	var hours_per_s: float = clock.rate if not clock.paused else 0.0
+	if hours_per_s <= 0.0:
+		return STEP_SECONDS
+	var meters: float = actor.position.distance_to(Grid.to_world(to_cell) + actor.spread) * Grid.cell_meters
+	return meters / float(_pace.get(actor.npc_id, WALK_MPS)) / 3600.0 / hours_per_s
 
 
 ## Rota do motor no boneco: começa (ou continua) a caminhada; sem rota, para. Devolve se está andando pela rota.
@@ -478,18 +496,36 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 ## rota chegou. Células de `routeOver` vão na altura do prédio por cima do qual se passa.
 func _apply_route(actor, info: Dictionary) -> bool:
 	var cells: Array = info.get("route", [])
-	var arrival := int(info.get("arrival", -1))
-	if cells.size() < 2 or arrival < 0:
-		actor.clear_route()
+	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
+	if cells.size() < 2 or arrival < 0.0:
+		# #597: quem o motor pôs no fim da rota e ainda anda até lá (o trecho até a rota, o relógio atrás) fica com ela até o fim
+		if actor.walk == null or actor.walk.done or actor.walk.cells[actor.walk.cells.size() - 1] != info.cell:
+			actor.clear_route()
 		return false
 	var start := float(info.get("departed", -1))
-	if start < 0.0 or start >= float(arrival):
+	if start < 0.0 or start >= arrival:
 		start = float(info.get("started", -1))
-	if start < 0.0 or start >= float(arrival):
-		start = actor.walk.start_tick if actor.walk != null and actor.walk.end_tick == float(arrival) else minf(clock.tick, float(arrival) - 1.0)
-	if actor.walk != null and actor.walk.same(cells, start, float(arrival)):
+	if start < 0.0 or start >= arrival:
+		start = actor.walk.start_tick if actor.walk != null and actor.walk.end_tick == arrival else minf(clock.tick, arrival - 1.0)
+	if actor.walk != null and actor.walk.same(cells, start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
-	return actor.set_route(cells, start, float(arrival), over_heights(cells, info.get("route_over", [])))
+	_finishing.erase(int(info.id))
+	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", []))):
+		return false
+	_pace[int(info.id)] = actor.walk.pace_mps()
+	return true
+
+
+## #597: quem o motor já pôs no destino e terminou de andar o fim da rota entra no lugar da célula (um passo curto, no passo dele).
+func _settle_finished() -> void:
+	for id in _finishing.keys():
+		var actor = nodes.get(id)
+		if actor == null or actor.walk == null:
+			_finishing.erase(id)
+		elif actor.walk.done:
+			_finishing.erase(id)
+			actor.clear_route()
+			actor.move_to(actor.cell, walk_seconds(actor, actor.cell))
 
 
 ## Altura de cada índice "por cima" da rota: o telhado do prédio que cobre a célula (andares × altura do andar); sem prédio
@@ -518,10 +554,12 @@ func on_removed(id: int) -> void:
 		actor.set_meta("orphan", true) # #249: o corpo do jogador (posse) não some com o escopo: a mesma figura segue até o escopo novo trazê-lo (ou a posse acabar)
 		return
 	if actor != null:
-		if actor.walk == null:
+		if actor.walk == null or _finishing.has(id):
 			_leave(id, actor.cell)
 		_dispose(actor)
 		nodes.erase(id)
+	_finishing.erase(id)
+	_pace.erase(id)
 
 
 func highlight(id: int) -> void:
@@ -599,6 +637,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
 	NpcActor.world_tick = clock.tick
+	if not _finishing.is_empty():
+		_settle_finished()
 	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius

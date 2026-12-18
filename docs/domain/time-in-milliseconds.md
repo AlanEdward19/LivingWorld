@@ -38,10 +38,12 @@ AD-197c ([real-time-rhythm](real-time-rhythm.md)). Ver também [time-and-ticks.m
 - **Contrato v2** (`/openapi/v2.json`; o v1 não é mantido): todo campo em tick sai em ms com o nome trocado, sem campo irmão
   (`WireMillis`, HTTP, WS e canal do jogador): `tick` → `atMs`; instante `…AtTick`/`…Tick` → `…AtMs` (`actionStartedAtMs`,
   `routeArrivalAtMs`, `startedAtMs`, `distortedAtMs`); duração `…Ticks` → `…Ms` (`maxMs`, `pauseMaxMs`). O que o motor ainda
-  guarda em horas sai como hora × 3.600.000. Parâmetros `fromMs`/`sinceMs`; entrada em ms arredonda para a hora de cima.
+  guarda em horas sai como hora × 3.600.000; o que já é ms sai exato (`routeDepartedAtMs`/`routeArrivalAtMs`: a perna do motor, #597).
+  Parâmetros `fromMs`/`sinceMs`; entrada em ms arredonda para a hora de cima.
   `/simulation/status` traz `atMs` (o relógio em ms) e `tickDeltaMs`. `POST /simulation/tick-delta {deltaMs}` (admin) troca Δ
   pela fila e pelo registro do jogador. `ticksPerSecond` segue sendo a velocidade do laço.
-- **Cliente Godot**: lê os ms na borda (`Contract/world_time.gd`) e conta em horas do mundo como antes.
+- **Cliente Godot**: lê os ms na borda (`Contract/world_time.gd`) e conta em horas do mundo como antes; a rota, com a fração da
+  hora (`hours_f`): o boneco anda no passo da perna (AD-406).
 
 ## Determinismo e replay
 Mesma seed + mesmas entradas + **mesma sequência de Δ** = mesmo mundo. A troca de Δ vai para o `PlayerSessionLog` (`TickDelta`, no

@@ -167,8 +167,8 @@ public static class LivingScopeProjector
             npc.Id, stand, npc.CurrentAction, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
         {
             Route = route,
-            RouteArrivalTick = arrival,
-            RouteDepartedTick = route is null ? null : npc.ActionStartedAtTick, // AD-185: a saída da viagem, explícita
+            RouteArrivalAtMs = arrival,
+            RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
             Observable = observable,
             ActionStartedAtTick = npc.ActionStartedAtTick,
@@ -179,24 +179,31 @@ public static class LivingScopeProjector
         };
     }
 
-    /// <summary>AD-176: a rota real de quem viaja, da célula onde está até a chegada, e o tick da chegada; o mesmo registro da
+    /// <summary>AD-176: a rota real de quem viaja, da célula onde está até a chegada, e o instante (ms) da chegada; o mesmo registro da
     /// viagem do tick anterior se ela não mudou (mesma ação, mesmo início, mesmo lugar).
-    /// AD-189: e o alvo da viagem ("tipo:id", a mesma decisão do destino), calculado junto e guardado com a rota.</summary>
+    /// AD-189: e o alvo da viagem ("tipo:id", a mesma decisão do destino), calculado junto e guardado com a rota.
+    /// #597 (AD-406): a chegada é a do motor ao milissegundo (a perna gravada na saída; sem ela, a mesma conta da pose,
+    /// <see cref="LivingWorld.Simulation.Behavior.Decision.TravelPose"/>): o boneco anda no passo real de quem viaja.</summary>
     private static (IReadOnlyList<CellCoord>? Route, long? Arrival, IReadOnlyList<int>? Over, string? IntentTarget) RouteOf(
         ScopeProjectionFrame frame, Npc npc, NpcVisual? previous)
     {
         if (npc.CurrentAction != ActionType.Travel) return (null, null, null, null);
         if (previous is { Route: not null } && frame.WeatherAsBefore && previous.CurrentAction == ActionType.Travel
-            && previous.ActionStartedAtTick == npc.ActionStartedAtTick && previous.Location == npc.CurrentLocation
+            && previous.RouteDepartedAtMs == npc.ActionStartedAtMs && previous.Location == npc.CurrentLocation
             && previous.IntentKey == npc.IntentTarget)
-            return (previous.Route, previous.RouteArrivalTick, previous.RouteOver, previous.IntentTarget);
+            return (previous.Route, previous.RouteArrivalAtMs, previous.RouteOver, previous.IntentTarget);
         var world = frame.World;
-        if (LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelDestinationFor(world, npc, frame.Markets) is not { } to
+        var leg = npc.TravelLegTo is { } planned && planned != npc.CurrentLocation && npc.TravelLegEndMs > npc.ActionStartedAtMs
+            ? (planned, npc.TravelLegEndMs) : ((CellCoord, long)?)null;
+        if ((leg?.Item1 ?? LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelDestinationFor(world, npc, frame.Markets)) is not { } to
             || to == npc.CurrentLocation)
             return (null, null, null, null);
         string? intentTarget = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, frame.Markets);
         var cells = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.CurrentLocation, to);
-        long? arrival = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalTick(world, npc, frame.Markets);
+        long? arrival = leg?.Item2 ?? (world.FineTime
+            ? LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalMs(world, npc, frame.Markets)
+            : LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalTick(world, npc, frame.Markets) is { } hour
+                ? hour * LivingWorld.Domain.Shared.WorldMillis.PerHour + npc.ActionPhaseMs : null);
         // AD-185: as células "por cima" (escada, laje, telhado de casa colada), por índice na rota; nulo quando nenhuma
         var over = LivingWorld.Simulation.Cities.Streets.StreetRoutes.OverIndicesOf(world, cells);
         return (ValueList<CellCoord>.Of(cells), arrival, over.Count == 0 ? null : ValueList<int>.Of(over), intentTarget);

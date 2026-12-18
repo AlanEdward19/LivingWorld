@@ -6,6 +6,9 @@ extends RefCounted
 ## de frente passa ao lado, não por dentro) e sai do lugar em que estava desenhado sem salto. Sem alocação por quadro.
 ## AD-185: a saída é a `routeDepartedTick` do motor; as células de `routeOver` ficam na altura de quem passa por cima (escada,
 ## laje, telhado): o trecho entre o chão e a célula alta é a subida.
+## #597 (AD-406): o boneco anda no PASSO do motor (comprimento da rota / tempo da perna, com o corpo, a idade e a carga da pessoa), nunca
+## mais rápido. Desenhado longe do começo da rota (o posto de trabalho fora do prédio: o motor sai da porta), anda até ela no mesmo
+## passo e chega depois da chegada do motor o que esse trecho leva; antes, saltava 20–40 m no quadro da saída.
 
 const Grid := preload("res://Scenes/grid.gd")
 
@@ -24,6 +27,8 @@ var heading := Vector3.ZERO
 var start_offset := Vector3.ZERO
 var done := false
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
+var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
+var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
 
 
 ## Monta a caminhada; false se não dá para andar (menos de duas células ou chegada antes da saída).
@@ -33,29 +38,42 @@ func setup(route_cells: Array, start: float, arrival: float, from: Vector3, heig
 	cells = route_cells
 	start_tick = start
 	end_tick = arrival
-	points.resize(route_cells.size())
-	along.resize(route_cells.size())
-	for i in route_cells.size():
-		points[i] = Grid.to_world(route_cells[i], float(heights.get(i, 0.0)))
-		along[i] = 0.0 if i == 0 else along[i - 1] + points[i].distance_to(points[i - 1])
-	total = along[route_cells.size() - 1]
-	var offset: Vector3 = from - points[0]
+	var offset: Vector3 = from - Grid.to_world(route_cells[0], float(heights.get(0, 0.0)))
 	offset.y = 0.0
-	start_offset = offset if offset.length() <= 1.5 else Vector3.ZERO
+	var first := 0 if offset.length() <= 1.5 else 1 # longe do começo: o ponto desenhado entra na frente da rota
+	points.resize(route_cells.size() + first)
+	along.resize(route_cells.size() + first)
+	if first == 1:
+		points[0] = Vector3(from.x, 0.0, from.z)
+	for i in route_cells.size():
+		points[i + first] = Grid.to_world(route_cells[i], float(heights.get(i, 0.0)))
+	for i in points.size():
+		along[i] = 0.0 if i == 0 else along[i - 1] + points[i].distance_to(points[i - 1])
+	total = along[points.size() - 1]
+	lead = along[1] if first == 1 else 0.0
+	pace = (total - lead) / (arrival - start)
+	if pace <= 0.0: # rota sem comprimento (células repetidas): o trecho de chegada no tempo da perna
+		pace = total / (arrival - start)
+	start_offset = offset if first == 0 else Vector3.ZERO
 	position = from
 	return true
+
+
+## #597: o passo da perna em m/s de mundo (o que o boneco anda; o mesmo com o trecho de chegada até a rota).
+func pace_mps() -> float:
+	return pace * Grid.cell_meters / 3600.0
 
 
 func same(route_cells: Array, start: float, arrival: float) -> bool:
 	return is_equal_approx(start, start_tick) and is_equal_approx(arrival, end_tick) and route_cells == cells
 
 
-## Fração da viagem no tick do mundo (0 na saída, 1 na chegada).
+## Fração da caminhada no tick do mundo (0 na saída, 1 no fim; sem trecho de chegada, o fim é a chegada do motor).
 func fraction(tick: float) -> float:
-	return clampf((tick - start_tick) / (end_tick - start_tick), 0.0, 1.0)
+	return clampf((tick - start_tick) * pace / total, 0.0, 1.0) if total > 0.0 else 1.0
 
 
-## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick.
+## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
 	var d := fraction(tick) * total
 	var last := points.size() - 1
