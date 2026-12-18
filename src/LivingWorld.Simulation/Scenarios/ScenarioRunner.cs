@@ -202,6 +202,21 @@ public static partial class ScenarioRunner
         DayLabour = new RhythmShift(LocationTypeId: 0, ProfessionId: null, FromSunrise: false, StartHour: 8, Hours: 8, FlexHours: 1, RestWeekdays: [6]),
     };
 
+    /// <summary>#594 (AD-403): a rua perto de casa dos mundos do menu (dado). A criança de 4 anos para cima brinca: corre entre pontos da rua a
+    /// até 12 células (18 m) da porta, parando de 10 s a 1 min em cada um, volta para casa uma corrida em dez e fica lá de 10 a 40 min. O
+    /// adulto à toa sai a cada 5–45 min (o vizinho, o recado: até 30 m, parando de 30 s a 3 min), metade das saídas é o tempo livre de sempre.
+    /// O idoso dá a volta: até 15 m, parando de 1 a 5 min (a soleira, a conversa), em casa de 10 a 60 min, uma saída em três é o tempo livre de
+    /// sempre. Todos entram uma hora antes da cama. Só no passo fino; o cenário de código não tem o bloco (as goldens não mudam).</summary>
+    public static readonly IReadOnlyList<RhythmOutdoors> DefaultOutdoors =
+    [
+        new(LifeStage.Child, MinAgeYears: 4, RadiusCells: 12, PauseMinSeconds: 10, PauseMaxSeconds: 60, HomeMinMinutes: 10, HomeMaxMinutes: 40,
+            HomeShare: 0.1, HomeBeforeBedHours: 1),
+        new(LifeStage.Adult, MinAgeYears: 0, RadiusCells: 20, PauseMinSeconds: 30, PauseMaxSeconds: 180, HomeMinMinutes: 5, HomeMaxMinutes: 45,
+            HomeShare: 0.5, HomeBeforeBedHours: 1, LeisureShare: 0.5),
+        new(LifeStage.Elder, MinAgeYears: 0, RadiusCells: 10, PauseMinSeconds: 60, PauseMaxSeconds: 300, HomeMinMinutes: 10, HomeMaxMinutes: 60,
+            HomeShare: 0.5, HomeBeforeBedHours: 1, LeisureShare: 0.33),
+    ];
+
     // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
     // pessoa (DefaultLivingRhythm); fora do trabalho, da companhia e da cama, Idle (DefaultAction).
     public static readonly ActionCatalog DefaultActionCatalog = (ActionCatalog.Create(
