@@ -65,6 +65,18 @@ func test_select_npc_fetches_and_highlights() -> void:
 	panel.free()
 
 
+## #532 (AD-375): a ficha de uma criança de 2 anos (o motor não lhe dá ofício: id -1) não mostra ofício; a do adulto, sim.
+func test_a_toddler_sheet_shows_no_trade() -> void:
+	var panel := Panels.NpcDetailPanel.new()
+	panel.profession_name_of = func(id: int) -> String: return {1: "Lavrador"}.get(id, "ofício nº %d" % id)
+	var text: String = panel._describe({"sex": 0, "ageYears": 2, "profession": {"id": -1}, "skills": {"values": {}}})
+	eq(text.split("\n")[0], "Mulher", "sem linha de ofício: " + text)
+	check(not "Lavrador" in text and not "ofício" in text, "nem o nome nem 'sem ofício': " + text)
+	text = panel._describe({"sex": 1, "ageYears": 30, "profession": {"id": 1}, "skills": {"values": {}}})
+	check(text.begins_with("Homem · Lavrador"), "o adulto segue com o ofício: " + text)
+	panel.free()
+
+
 func test_city_panel_shows_snapshot_fields() -> void:
 	var panel := Panels.CityPanel.new()
 

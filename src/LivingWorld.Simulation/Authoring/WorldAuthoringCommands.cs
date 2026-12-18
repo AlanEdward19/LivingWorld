@@ -64,7 +64,8 @@ public static class WorldAuthoringCommands
         var root = new JsonObject { ["AuthoredHouseholds"] = new JsonArray(JsonNode.Parse(body.ToJsonString())) };
         var loaded = AuthoredHouseholdsLoader.Load(
             root, world.PopulationCatalog, world.PopulationRules.LifeTable.MaxLongevityYears,
-            world.Map.Settlements.Select(s => s.Name).ToList(), appearanceEnabled: world.AppearanceRules is not null);
+            world.Map.Settlements.Select(s => s.Name).ToList(), appearanceEnabled: world.AppearanceRules is not null,
+            tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
         if (!loaded.IsSuccess) return Result<AuthoredHouseholdCreated>.Fail(loaded.Error!);
         var family = loaded.Value![0];
 

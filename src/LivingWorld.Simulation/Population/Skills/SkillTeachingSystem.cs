@@ -70,6 +70,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         _workersByCell.Clear();
 
         var learning = _rules.Learning;
+        int tradeAge = world.PopulationRules.TradeAge;
+        double choiceAge = Math.Max(learning.ApprenticeAgeYears, tradeAge); // #532 (AD-375): a escolha do ofício nunca antes da idade de ofício do período
         for (int i = 0; i < living.Count; i++)
         {
             var npc = living[i];
@@ -88,9 +90,11 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             if (vocation.Enabled)
             {
                 // gosto por ofício cedo na vida (ainda com os pais por perto) e escolha do ofício na juventude (AD-136)
+                // #532 (AD-375): quem ainda está abaixo da idade de ofício é jovem (escolhe depois) mesmo que a fase da vida já seja adulta
+                bool youth = stage == LifeStage.Child || age < tradeAge;
                 if (npc.Vocation is null && Due(day, npc, learning.MaintenanceEveryDays))
-                    npc.SetVocation(VocationMechanic.NewTaste(world, ctx, npc, vocation, chosen: stage != LifeStage.Child));
-                if (stage == LifeStage.Child && age >= learning.ApprenticeAgeYears && npc.Vocation is not { Chosen: true })
+                    npc.SetVocation(VocationMechanic.NewTaste(world, ctx, npc, vocation, chosen: !youth));
+                if (age >= choiceAge && (stage == LifeStage.Child ? npc.Vocation is not { Chosen: true } : npc.Vocation is { Chosen: false }))
                     VocationMechanic.Choose(world, ctx, npc, _rules, _lifeStageRules);
             }
 
