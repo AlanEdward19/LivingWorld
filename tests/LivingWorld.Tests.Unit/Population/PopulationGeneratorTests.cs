@@ -151,7 +151,9 @@ public class PopulationGeneratorTests
         var generated = PopulationGenerator.GenerateInitial(
             new WorldRng(8), now, count: 50, new CultureId(1), new CellCoord(5, 5), Table, catalog);
 
-        Assert.All(generated.Npcs, n => Assert.True(catalog.IsValidProfession(n.Profession)));
+        // #532 (AD-375): quem está abaixo da idade de ofício não tem ofício; os outros sorteiam do catálogo
+        Assert.All(generated.Npcs, n => Assert.True(n.AgeYears(now) < PopulationRules.DefaultTradeMinAgeYears
+            ? n.Profession == ProfessionType.None : catalog.IsValidProfession(n.Profession)));
         // Com 50 NPCs e 3 profissões, extremamente improvável (mas não impossível por
         // construção) que uma única profissão apareça 50/50 vezes — sinal de sorteio real.
         Assert.True(generated.Npcs.Select(n => n.Profession).Distinct().Count() > 1);

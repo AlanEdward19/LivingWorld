@@ -166,6 +166,29 @@ public class NpcDirectoryEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
     }
 
+    /// <summary>#532 (AD-375): quem o motor deixa sem ofício (a criança abaixo da idade de ofício) chega à lista sem id de ofício.</summary>
+    [Fact]
+    public async Task A_person_without_a_trade_has_no_profession_id()
+    {
+        var city = SeedCity("Dora"); // com o ofício 1 que o SeedCity dá
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var world = scope.ServiceProvider.GetRequiredService<WorldState>();
+            world.AddNpc(new Npc(
+                world.NextNpcIdAndAdvance(), "Cora", Sex.Female, world.CurrentDate.AddYears(-2), new CultureId(1),
+                new CellCoord(0, 0), motherId: null, fatherId: null, household: null, health: 100,
+                personality: Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!,
+                profession: ProfessionType.None, currentLocation: new CellCoord(0, 0), city: city));
+        }
+
+        var items = (await GetPage($"cityId={city.Value}")).GetProperty("items").EnumerateArray()
+            .ToDictionary(i => i.GetProperty("name").GetString()!);
+
+        Assert.False(items["Cora"].TryGetProperty("professionId", out var id) && id.ValueKind == JsonValueKind.Number,
+            "a criança de 2 anos sem ofício não leva professionId: " + items["Cora"]);
+        Assert.Equal(1, items["Dora"].GetProperty("professionId").GetInt32());
+    }
+
     [Fact]
     public async Task Total_ignores_paging()
     {

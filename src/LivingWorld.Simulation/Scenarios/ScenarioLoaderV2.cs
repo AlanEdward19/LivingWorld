@@ -242,7 +242,7 @@ public static class ScenarioLoaderV2
         var authoredResult = AuthoredHouseholdsLoader.Load(
             System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), population.Catalog,
             population.LifeTable.MaxLongevityYears, definition.Map.Settlements.Select(s => s.Name).ToList(),
-            appearanceEnabled: definition.Appearance is not null);
+            appearanceEnabled: definition.Appearance is not null, tradeMinAgeYears: population.Rules.TradeAge); // #532 (AD-375)
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
         foreach (var family in authoredResult.Value!)
