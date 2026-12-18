@@ -51,7 +51,8 @@ public sealed partial class PlayerCommandGateway
                 moneyCap = world.EconomyRules.Enabled ? CharacterBuilder.MoneyCap(world, city) : 0,
                 heightM = new { female = Height(Sex.Female), male = Height(Sex.Male) },
                 outfits = Appearance.OutfitNames,
-                professions = world.PopulationCatalog.ProfessionIds.Order().Select(id => new { id, name = names?.Profession(id) ?? "" }).ToList(),
+                // #534, só acréscimo: o ofício da mulher ao lado (o criador mostra a forma do sexo escolhido)
+                professions = world.PopulationCatalog.ProfessionIds.Order().Select(id => new { id, name = names?.Profession(id) ?? "", nameFemale = names?.Profession(id, Sex.Female) ?? "" }).ToList(),
                 roles = CharacterRole.Kinds,
                 origins = world.ActiveCities().Where(c => c.Id != city.Id).OrderBy(c => c.Name, StringComparer.Ordinal)
                     .Select(c => new { cityId = c.Id.Value, name = c.Name }).ToList(),
@@ -112,7 +113,7 @@ public sealed partial class PlayerCommandGateway
             cityId = npc.City.Value,
             cityName = world.FindCity(npc.City)?.Name ?? "",
             professionId = npc.Profession.Id,
-            profession = names?.Profession(npc.Profession.Id) ?? "",
+            profession = names?.Profession(npc.Profession.Id, npc.Sex) ?? "",
             cultureId = npc.Culture.Id,
             health = npc.Health,
             money,

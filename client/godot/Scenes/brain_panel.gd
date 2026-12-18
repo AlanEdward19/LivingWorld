@@ -3,6 +3,7 @@ extends PanelContainer
 ## ao escolher uma, o fluxo Estímulo → Ponderação → Decisão. Só mostra o que o servidor gravou: nada é
 ## recalculado aqui. O rastro existe só para NPC em cidade/interior observados (ver ScopeObserver) ou vigiado.
 const WorldTime := preload("res://Contract/world_time.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal closed()
 signal warning(text: String)
@@ -403,7 +404,7 @@ func _column(title: String) -> VBoxContainer:
 func _bar_node(kind: String, value: float, scale: float, detail: String) -> Control:
 	var box := VBoxContainer.new()
 	var title := Label.new()
-	title.text = "%s  %s" % [kind, str(snappedf(value, 0.1))]
+	title.text = "%s  %s" % [kind, NumText.decimal(value)]
 	box.add_child(title)
 	var bar := ProgressBar.new()
 	bar.max_value = scale
@@ -457,7 +458,7 @@ func _winner_node(trace: Dictionary) -> Control:
 	title.add_theme_font_size_override("font_size", 18)
 	box.add_child(title)
 	var utility := Label.new()
-	utility.text = "utilidade %s" % str(snappedf(float(trace.winningUtility), 0.1))
+	utility.text = "utilidade %s" % NumText.decimal(float(trace.winningUtility))
 	box.add_child(utility)
 	if trace.get("previousIntent") != null:
 		var before := Label.new()

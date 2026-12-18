@@ -3,6 +3,7 @@ extends RefCounted
 ## Cada painel é um Control com API pública simples; todos os dados vêm do servidor pelo `api` (ApiClient).
 
 const AgeText := preload("res://Scenes/age_text.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 const PAGE_SIZE := 50
 
 
@@ -168,9 +169,11 @@ class NpcListPanel extends PanelContainer:
 
 
 class NpcDetailPanel extends PanelContainer:
-	const _TRAITS := {"extroversion": "extrovertido", "agreeableness": "amigável", "conscientiousness": "disciplinado",
-		"emotionalStability": "estável", "openness": "curioso", "ambition": "ambicioso", "loyalty": "leal",
-		"altruism": "altruísta", "impulsivity": "impulsivo", "riskAversion": "cauteloso"}
+	## #534: cada traço com a forma do homem e a da mulher, escritas (nunca por regra de terminação): "ambiciosa" na ficha dela
+	const _TRAITS := {"extroversion": ["extrovertido", "extrovertida"], "agreeableness": ["amigável", "amigável"],
+		"conscientiousness": ["disciplinado", "disciplinada"], "emotionalStability": ["estável", "estável"], "openness": ["curioso", "curiosa"],
+		"ambition": ["ambicioso", "ambiciosa"], "loyalty": ["leal", "leal"], "altruism": ["altruísta", "altruísta"],
+		"impulsivity": ["impulsivo", "impulsiva"], "riskAversion": ["cauteloso", "cautelosa"]}
 	signal highlight(id: int)
 	signal follow_requested(id: int)
 	signal brain_requested(id: int)
@@ -370,6 +373,12 @@ class NpcDetailPanel extends PanelContainer:
 
 	## Ficha em linhas curtas: quem é, o ofício (pelo nome do catálogo), o que sabe e como é. Parentesco, casa e
 	## trabalho viram links clicáveis no inspetor (Scenes/inspector.gd), não texto morto.
+	## O traço no gênero da pessoa (sexo 0 = mulher, como a ficha manda); chave sem tradução fica como veio.
+	static func trait_word(key: String, sex: int) -> String:
+		var forms: Array = _TRAITS.get(key, [key, key])
+		return String(forms[0 if sex != 0 else 1])
+
+
 	func _describe(npc: Dictionary) -> String:
 		var lines: Array[String] = []
 		var profession = npc.get("profession")
@@ -383,7 +392,9 @@ class NpcDetailPanel extends PanelContainer:
 		if trade_text != "":
 			lines.append("%s · %s" % [sex_text, trade_text])
 		elif has_trade:
-			lines.append("%s · %s" % [sex_text, profession_name_of.call(int(profession.id))])
+			# #534: a API manda o ofício no gênero da pessoa ("Lavradora"); sem o campo (servidor antigo), o nome do catálogo
+			var trade_name := String(npc.get("professionName", "")) if npc.get("professionName") != null else ""
+			lines.append("%s · %s" % [sex_text, trade_name if trade_name != "" else profession_name_of.call(int(profession.id))])
 		else:
 			lines.append(sex_text)
 		var skills: Dictionary = npc.get("skills", {}).get("values", {})
@@ -402,7 +413,7 @@ class NpcDetailPanel extends PanelContainer:
 		var traits: Array = personality.keys()
 		traits.sort_custom(func(a, b) -> bool: return float(personality[a]) > float(personality[b]))
 		if traits.size() >= 2:
-			lines.append("Traços fortes: %s, %s" % [_TRAITS.get(traits[0], traits[0]), _TRAITS.get(traits[1], traits[1])])
+			lines.append("Traços fortes: %s, %s" % [trait_word(traits[0], int(npc.get("sex", 0))), trait_word(traits[1], int(npc.get("sex", 0)))])
 		if not npc.get("powerIds", []).is_empty():
 			lines.append("Poderes: %d" % npc.powerIds.size())
 		lines.append_array(body_lines(npc))
@@ -516,9 +527,9 @@ class CityPanel extends PanelContainer:
 		anonymous_ids = info.get("pendingResidentIds", [])
 		anonymous_button.visible = not anonymous_ids.is_empty()
 		anonymous_button.text = "Conhecer um dos %d moradores anônimos" % anonymous_ids.size()
-		text = "%s\nPopulação %d\nRiqueza %d · Saúde (média) %s\nDesigualdade %s · Economia %d · Habitação %d\nSegurança %s · Educação %s · Infraestrutura %s" % [
-			name, int(indicators.population), int(indicators.wealth), str(snappedf(float(indicators.health), 0.1)),
-			str(snappedf(float(indicators.inequality), 0.01)), int(indicators.economy), int(indicators.housing),
+		text = "%s\nPopulação %s\nRiqueza %s · Saúde (média) %s\nDesigualdade %s · Economia %d · Habitação %d\nSegurança %s · Educação %s · Infraestrutura %s" % [
+			name, NumText.integer(int(indicators.population)), NumText.integer(int(indicators.wealth)), NumText.decimal(float(indicators.health)),
+			NumText.decimal(float(indicators.inequality), 2), int(indicators.economy), int(indicators.housing),
 			_measured(indicators, "security"), _measured(indicators, "education"), _measured(indicators, "infrastructure")]
 		_title.text = name
 		_body.text = text.substr(text.find("\n") + 1)
@@ -594,7 +605,7 @@ class ClockPanel extends HBoxContainer:
 		return "%s dias/s" % _short(hours_per_second / 24.0)
 
 	static func _short(value: float) -> String:
-		return str(roundi(value)) if absf(value - roundf(value)) < 0.05 or value >= 10.0 else ("%.1f" % value).replace(".", ",")
+		return str(roundi(value)) if absf(value - roundf(value)) < 0.05 or value >= 10.0 else NumText.decimal(value)
 
 	static func speed_item_text(speed: float, status: Dictionary) -> String:
 		var rate := hours_per_second_at(speed, status)

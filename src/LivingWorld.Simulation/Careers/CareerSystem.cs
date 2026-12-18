@@ -67,7 +67,7 @@ public sealed class CareerSystem : ISimulationSystem
             if (hod == leave - catalog.Rules.NoticeLeadHours && catalog.Rules.NoticeLeadHours > 0)
             {
                 ledger.Notify(nowMs, npc.Id.Value, npc.Household?.Value ?? 0, "shift-soon",
-                    $"Hora do trabalho em {catalog.Rules.NoticeLeadHours} h: {level.Title}, às {level.StartHour:00}:00.", 0, "go", catalog.Rules.NoticeKeep);
+                    $"Hora do trabalho em {catalog.Rules.NoticeLeadHours} h: {level.TitleFor(npc.Sex)}, às {level.StartHour:00}:00.", 0, "go", catalog.Rules.NoticeKeep);
                 world.CareersChanged();
             }
 

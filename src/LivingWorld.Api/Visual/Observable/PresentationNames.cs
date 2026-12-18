@@ -10,7 +10,8 @@ public sealed record PresentationNames(
     IReadOnlyDictionary<int, string> BuildingTypes,
     IReadOnlyDictionary<int, string> LocationTypes,
     IReadOnlyDictionary<int, string> Resources,
-    IReadOnlyDictionary<int, string>? Skills = null)
+    IReadOnlyDictionary<int, string>? Skills = null,
+    IReadOnlyDictionary<int, string>? ProfessionsFemale = null)
 {
     public static PresentationNames None { get; } = new(
         new Dictionary<int, string>(), new Dictionary<int, string>(), new Dictionary<int, string>(), new Dictionary<int, string>());
@@ -20,9 +21,19 @@ public sealed record PresentationNames(
         catalog.Descriptors.BuildingType.ToDictionary(d => d.Id, d => d.Name),
         catalog.Descriptors.LocationType.ToDictionary(d => d.Id, d => d.Name),
         catalog.Descriptors.Resource.ToDictionary(d => d.Id, d => d.Name),
-        catalog.SkillNames);
+        catalog.SkillNames,
+        catalog.ProfessionNamesFemale);
 
     public string? Profession(int id) => Professions.GetValueOrDefault(id);
+
+    /// <summary>#534: o ofício no gênero da pessoa ("Lavradora"): a forma que o período escreve (<c>NameFemale</c>); período sem ela (cadastro
+    /// antigo do operador) cai na concordância de <see cref="TradeText.Feminine"/>, com a mesma inicial do nome. Sem nome no período, nulo.</summary>
+    public string? Profession(int id, LivingWorld.Domain.Population.Sex sex)
+    {
+        if (Professions.GetValueOrDefault(id) is not { } name) return null;
+        if (sex != LivingWorld.Domain.Population.Sex.Female) return name;
+        return ProfessionsFemale?.GetValueOrDefault(id) ?? TradeText.FeminineName(name);
+    }
     public string? BuildingType(int id) => BuildingTypes.GetValueOrDefault(id);
     public string? LocationType(int id) => LocationTypes.GetValueOrDefault(id);
     public string? Resource(int id) => Resources.GetValueOrDefault(id);

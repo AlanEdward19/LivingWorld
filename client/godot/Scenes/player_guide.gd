@@ -205,7 +205,7 @@ static func _needs(start: Dictionary, home: Variant, fine: Vector2, forward: Vec
 		"thirst":
 			return "Você está com sede. Vá até a água e aperte E para beber."
 		"sleep":
-			return "Você está cansado. Na cama de casa, aperte E e escolha Dormir."
+			return "Você está com sono. Na cama de casa, aperte E e escolha Dormir."
 		"money":
 			return "Sua carteira está vazia. Trabalhe para ganhar dinheiro."
 	return pantry

@@ -8,6 +8,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const FurnitureThumb := preload("res://Scenes/furniture_thumb.gd")
+const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal opened()
 signal closed()
@@ -458,7 +459,7 @@ static func _text(value: Variant) -> String:
 
 
 static func _num(value: float) -> String:
-	return str(int(value)) if is_equal_approx(value, roundf(value)) else "%.1f" % value
+	return NumText.decimal(value)
 
 
 ## #268: a cor da linha do cômodo: feio (vermelho) só abaixo do esperado para o tipo dele; bonito (verde) bem acima.
@@ -468,7 +469,7 @@ static func room_color(beauty: float, expected: float) -> Color:
 
 
 static func beauty_text(beauty: float) -> String:
-	return "Beleza %s%s" % ["+" if beauty > 0 else "", _num(beauty)]
+	return "Beleza %s" % NumText.signed(beauty)
 
 
 ## "Em estoque: 2" / "Esgotado: sob encomenda por 22, pronto em 8 h" / "Esgotado".

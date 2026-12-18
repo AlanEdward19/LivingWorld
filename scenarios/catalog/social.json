@@ -11,7 +11,7 @@
    "spouseAffection": 72,
    "spouseTrust": 62,
    "texts": {
-    "actorBusy": "você está ocupado agora",
+    "actorBusy": "você está no meio de outra coisa agora",
     "targetBusy": "{target} não está disponível agora",
     "targetAsleep": "{target} está dormindo",
     "adults": "só entre adultos",
@@ -21,7 +21,7 @@
     "noPlace": "não há onde fazer isso agora",
     "far": "{target} está longe demais",
     "refused": "não está a fim agora",
-    "targetUsing": "{target} está ocupado com um móvel agora (espere levantar)",
+    "targetUsing": "{target} está usando um móvel agora (espere levantar)",
     "callAccepted": "{target} levantou para atender você",
     "callRefused": "{target} não quer levantar agora: {reason}"
    },
@@ -165,28 +165,33 @@
    {
     "id": "spouse",
     "label": "Casados",
+    "labelFemale": "Casadas",
     "spouse": true
    },
    {
     "id": "close",
     "label": "Muito próximos",
+    "labelFemale": "Muito próximas",
     "affectionMin": 70,
     "trustMin": 50
    },
    {
     "id": "friends",
     "label": "Amigos",
+    "labelFemale": "Amigas",
     "affectionMin": 45,
     "trustMin": 30
    },
    {
     "id": "acquaintances",
     "label": "Conhecidos",
+    "labelFemale": "Conhecidas",
     "affectionMin": 15
    },
    {
     "id": "strangers",
-    "label": "Desconhecidos"
+    "label": "Desconhecidos",
+    "labelFemale": "Desconhecidas"
    }
   ],
   "mood": {
@@ -220,15 +225,18 @@
    "labels": [
     {
      "below": 20,
-     "label": "Péssimo"
+     "label": "Péssimo",
+     "labelFemale": "Péssima"
     },
     {
      "below": 35,
-     "label": "Chateado"
+     "label": "Chateado",
+     "labelFemale": "Chateada"
     },
     {
      "below": 55,
-     "label": "Tranquilo"
+     "label": "Tranquilo",
+     "labelFemale": "Tranquila"
     },
     {
      "below": 80,

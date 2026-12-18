@@ -32,8 +32,7 @@ static func weight_text(grams: int) -> String:
 
 
 static func _decimal(value: float) -> String:
-	var text := ("%.1f" % value).replace(".", ",")
-	return text.trim_suffix(",0")
+	return preload("res://Scenes/num_text.gd").decimal(value) # #534: o helper único
 
 
 ## O que vai na lista (só quantidade > 0).

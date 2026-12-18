@@ -45,7 +45,7 @@ func test_start_posts_the_npc_and_only_accepted_opens_the_window() -> void:
 	eq(window.session_id, 9)
 	window.free()
 
-	var expected := {"RejectedBusy": "ocupado", "RejectedHostile": "não quer falar", "RejectedUnavailable": "não está disponível"}
+	var expected := {"RejectedBusy": "no meio de outra coisa", "RejectedHostile": "não quer falar", "RejectedUnavailable": "não está disponível"}
 	for decision in expected:
 		var refused := FakeTransport.new()
 		refused.on("POST /conversations/start", {"status": 200, "body": {"decision": decision, "sessionId": null}})

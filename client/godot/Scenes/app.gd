@@ -307,7 +307,7 @@ static func speed_suffix(status: Dictionary) -> String:
 ## escala que o motor declara (`timeScale`: segundos de jogo por segundo real).
 static func realtime_notice(status: Dictionary) -> String:
 	var scale := float(status.get("timeScale", 1.0)) if status.get("timeScale") != null else 1.0
-	var pace := "1 segundo de jogo por segundo" if is_equal_approx(scale, 1.0) else "%s segundos de jogo por segundo" % str(snappedf(scale, 0.1)).trim_suffix(".0")
+	var pace := "1 segundo de jogo por segundo" if is_equal_approx(scale, 1.0) else "%s segundos de jogo por segundo" % preload("res://Scenes/num_text.gd").decimal(scale)
 	return "Agora o tempo corre em tempo real (%s). As teclas de número mudam a velocidade." % pace
 
 

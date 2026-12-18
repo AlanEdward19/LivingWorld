@@ -200,7 +200,7 @@ static func progress_text(phase: String, bytes: int, total: int) -> String:
 
 
 static func _megabytes(bytes: int) -> String:
-	return ("%.1f MB" % (bytes / 1000000.0)).replace(".", ",")
+	return preload("res://Scenes/num_text.gd").measure(bytes / 1000000.0, "MB", 1, false) # #534: o helper único
 
 
 func enter_building(building_id: int) -> void:

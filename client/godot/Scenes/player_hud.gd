@@ -272,7 +272,7 @@ func apply_time(view: Dictionary) -> void:
 
 
 func _scale_text(scale: float) -> String:
-	return str(int(scale)) if is_equal_approx(scale, roundf(scale)) else "%.2f" % scale
+	return str(int(scale)) if is_equal_approx(scale, roundf(scale)) else preload("res://Scenes/num_text.gd").decimal(scale, 2) # #534: vírgula
 
 
 ## Pede ao motor o tempo do jogador (o app chama junto com o relógio); inativo, não pede nada.

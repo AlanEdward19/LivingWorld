@@ -44,12 +44,12 @@ func test_the_return_text_says_how_long_who_declared_him_dead_who_mourned_remarr
 	eq(text.title, "Ana voltou")
 	check("fora por 2 anos e 2 meses" in all, all)
 	check("continua com 30 anos" in all, "o corpo não envelheceu")
-	check("A comunidade de Vila Alta o deu por morto 1 mês depois" in all, "quem o deu por morto e quando")
+	check("A comunidade de Vila Alta declarou sua morte 1 mês depois" in all, "quem deu você por morto e quando (#534: sem gênero)")
 	check("Choraram por você: Marta (cônjuge), João (amigo)" in all, "quem chorou")
 	check("Marta casou de novo, com Pedro" in all, "quem casou de novo")
 	check("sem trabalho" in all, "o emprego")
 	check("Já sabem que você voltou: Marta (cônjuge)" in all)
-	check("Ainda o creem sumido ou morto: João (amigo)" in all, "a crença: quem não o viu nem ouviu falar")
+	check("Ainda acham que você sumiu ou morreu: João (amigo)" in all, "a crença: quem não o viu nem ouviu falar")
 
 
 func test_the_return_text_leaves_out_what_the_engine_did_not_say() -> void:

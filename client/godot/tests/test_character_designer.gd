@@ -154,7 +154,7 @@ func test_the_preview_is_drawn_from_the_state_the_engine_returned_not_from_the_l
 	eq(designer.figure.last_look.outfit, 5)
 	eq(designer.figure.last_height_m, 1.58)
 	check(designer.figure.actor != null and designer.figure.actor.look.has("eye_tone"), "o corpo do mundo recebe olhos e rosto do motor")
-	check("1.58 m" in designer.summary.text, designer.summary.text)
+	check("1,58 m" in designer.summary.text, designer.summary.text) # #534: vírgula decimal
 	_free(creator)
 
 

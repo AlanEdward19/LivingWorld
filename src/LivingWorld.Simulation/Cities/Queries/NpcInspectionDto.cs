@@ -113,7 +113,9 @@ public sealed record NpcInspectionDto(
     // omitido em quem não tem esse estado (pool, arquivado) e no mundo sem o livro das invenções quando nada vai nas mãos
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcPackDto? Pack = null,
     // #449 (AD-348), só acréscimo: o ofício que a pessoa deixou e desde quando tem o atual; omitido em quem nunca trocou de ofício
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcTradeHistoryDto? TradeHistory = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcTradeHistoryDto? TradeHistory = null,
+    // #534, só acréscimo: o nome do ofício no gênero da pessoa ("Lavradora"), pelos nomes do período; a API o põe, omitido sem nome
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ProfessionName = null);
 
 /// <summary>#449 (AD-348): a troca de ofício guardada pelo motor (<see cref="Npc.PreviousProfession"/>): o ofício de antes, o tick da
 /// troca e a data (ano a partir de 0, mês e dia a partir de 1, como o relógio do cliente). <see cref="Summary"/> é o texto pronto

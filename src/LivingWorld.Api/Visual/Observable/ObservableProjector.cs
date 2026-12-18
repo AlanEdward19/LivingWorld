@@ -105,7 +105,7 @@ public static class ObservableProjector
         int heightCm = (int)Math.Round(npc.Height * 100);
         string sex = npc.Sex.ToString();
         string lifeStage = world.LifeStageRules.LifeStageOf(age).ToString();
-        string? profession = ctx.Names.Profession(npc.Profession.Id);
+        string? profession = ctx.Names.Profession(npc.Profession.Id, npc.Sex); // #534: "Lavradora", no gênero da pessoa
         bool mourning = PsycheMechanic.Mourns(affect); // AD-183: o critério do motor, não um limiar de tela
         string? combat = CombatOf(world, npc);
         string? dominant = Dominant(emotions) ?? LivingWorld.Simulation.Objects.MoodMechanic.FaceOf(world, npc, world.CurrentDate.TotalMilliseconds); // #262: sem emoção da psique, o rosto vem do humor
