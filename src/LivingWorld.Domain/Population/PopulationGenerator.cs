@@ -31,7 +31,8 @@ public static class PopulationGenerator
         CityId city = default,
         Func<int, IReadOnlyList<CellCoord>>? householdLocationsFactory = null,
         BodyRules? bodyRules = null, AppearanceRules? appearanceRules = null,
-        Action<IReadOnlyList<IReadOnlyList<Npc>>>? householdsComposed = null)
+        Action<IReadOnlyList<IReadOnlyList<Npc>>>? householdsComposed = null,
+        int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears)
     {
         long nextNpcId = startingNpcId;
         long nextHouseholdId = startingHouseholdId;
@@ -57,7 +58,11 @@ public static class PopulationGenerator
             // a mesma chave string→long usada por TickContext.Rng, então nascimento em runtime
             // (NatalitySystem) e geração inicial produzem streams com a mesma convenção.
             var personality = Personality.RollFrom(rng.Derive(WorldRngRegistry.StableHash($"personality-{npcId.Value}")));
-            var profession = catalog.RollProfession(rng.Derive(WorldRngRegistry.StableHash($"profession-{npcId.Value}")));
+            // #532 (AD-375): abaixo da idade de ofício do período a criança não tem ofício (escolhe na juventude, AD-136). O stream é
+            // derivado (não avança o pai): pular o sorteio não desloca nenhum outro.
+            var profession = ageYears < tradeMinAgeYears
+                ? ProfessionType.None
+                : catalog.RollProfession(rng.Derive(WorldRngRegistry.StableHash($"profession-{npcId.Value}")));
             // População seed não tem pais conhecidos — RollInitial em vez
             // de Inherit, mesmo stream próprio por NPC de personalidade/profissão acima.
             var rateGene = RateGene.RollInitial(rng.Derive(WorldRngRegistry.StableHash($"rategene-{npcId.Value}")));
@@ -103,7 +108,8 @@ public static class PopulationGenerator
         WorldRng rng, WorldDate now, IReadOnlyList<AuthoredHousehold> authored, CultureId culture,
         CellCoord villageLocation, long startingNpcId, long startingHouseholdId, CityId city,
         Func<int, IReadOnlyList<CellCoord>> householdLocationsFactory, BodyRules? bodyRules = null,
-        AppearanceRules? appearanceRules = null, Action<IReadOnlyList<IReadOnlyList<Npc>>>? householdsComposed = null)
+        AppearanceRules? appearanceRules = null, Action<IReadOnlyList<IReadOnlyList<Npc>>>? householdsComposed = null,
+        int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears)
     {
         long nextNpcId = startingNpcId;
         long nextHouseholdId = startingHouseholdId;
@@ -141,7 +147,8 @@ public static class PopulationGenerator
                     motherId: person.Mother is int m ? new NpcId(firstId + m) : null,
                     fatherId: person.Father is int f ? new NpcId(firstId + f) : null,
                     household: null, health,
-                    personality: person.Personality ?? rolledPersonality, profession: new ProfessionType(person.ProfessionId),
+                    personality: person.Personality ?? rolledPersonality,
+                    profession: person.AgeYears < tradeMinAgeYears ? ProfessionType.None : new ProfessionType(person.ProfessionId), // #532 (AD-375)
                     currentLocation: villageLocation, rateGene: rateGene, vitality: vitality, upbringing: upbringing,
                     city: city, height: height, weight: weight, muscleMass: muscleMass, appearance: appearance);
                 if (person.Skills is { } skills)

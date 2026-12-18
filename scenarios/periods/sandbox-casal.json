@@ -490,6 +490,7 @@
   "FertilityMaxAge": 45,
   "AnnualConceptionChance": 0.25,
   "GestationDays": 270,
+  "TradeMinAgeYears": 16,
   "MaxBytesPerNpcPerYear": 4000,
   "HungerDecayPerHour": 6.5,
   "MealTimeDeficit": 35,

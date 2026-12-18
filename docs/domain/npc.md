@@ -73,8 +73,8 @@ cai depois dos 55. Na vila padrão: ~6 aos 10 anos, ~28 aos 15, ~48 aos 20, ~77 
 
 | Estágio | O que muda |
 |---|---|
-| Criança | Não produz; dos ~5 anos aprende o ofício de quem a cria; valores de quem a cria entram na personalidade |
-| Aprendiz | Dos 12 anos, com um mestre; habilidade sobe por anos, com retorno decrescente |
+| Criança | Não produz, não tem ofício nem trabalha (AD-375); dos ~5 anos aprende o ofício de quem a cria; valores de quem a cria entram na personalidade |
+| Aprendiz | Da idade de ofício do período (`TradeMinAgeYears`, padrão 12) escolhe o ofício e ganha um mestre; habilidade sobe por anos, com retorno decrescente |
 | Adulto | Produtivo, reprodutivo, politicamente ativo; auge físico e de renda |
 | Idoso | Físico decai, prestígio e conhecimento sobem; ensina, lidera, transmite herança |
 
