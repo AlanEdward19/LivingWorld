@@ -33,17 +33,25 @@ func _body() -> Dictionary:
 ## #563: o servidor do mundo grande: o snapshot do mundo fica "baixando" até o teste soltar (as outras respostas chegam na hora).
 class SlowWorld extends "res://tests/fake_transport.gd":
 	signal released
+	signal city_released
 	var held := true
+	var city_held := false ## também segura a cidade (o corpo ainda a caminho depois do mundo)
 
 	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
 		var response: Dictionary = super.request(method, path, body, extra_headers)
 		if held and path.begins_with("/visual/subscribe?scope=World"):
 			await released
+		if city_held and path.begins_with("/visual/subscribe?scope=City"):
+			await city_released
 		return response
 
 	func release() -> void:
 		held = false
 		released.emit()
+
+	func release_city() -> void:
+		city_held = false
+		city_released.emit()
 
 
 func _transport(transport: Object = FakeTransport.new()) -> Object:
@@ -186,6 +194,42 @@ func test_continue_brings_the_body_back_while_the_world_is_still_arriving() -> v
 	if body != null:
 		var behind: Vector3 = app.rig.camera.global_position - body.global_position
 		check(Vector2(behind.x, behind.z).length() * Grid.cell_meters <= app.rig.THIRD_DISTANCE_M, "a câmera está atrás do corpo")
+	app.queue_free()
+
+
+## #563/#536: a tela de carga só sai com o terreno desenhado, e isso pode ser depois de o Continuar já ter começado a trazer o corpo: o
+## mundo que aparece nessa hora não abre a cortina (abria sem o corpo, do alto: quadros sem figura). Quem abre é a chegada ao corpo.
+func test_the_world_shown_while_the_body_is_coming_back_keeps_the_curtain_closed() -> void:
+	var transport: Object = _transport(SlowWorld.new())
+	transport.city_held = true # a cidade do corpo chega depois do mundo
+	var app := App.new()
+	app.player_id = "p-1"
+	app.resume_body = true
+	var prefs := GameSettings.new()
+	prefs.path = "user://test_resume_entry.cfg"
+	prefs.tips_done = true
+	prefs.last_body = {"Vale": 501}
+	app.settings = prefs
+	tree.root.add_child(app)
+	var booted := [false]
+	_boot(app, transport, booted)
+	for _i in 10:
+		await tree.process_frame
+	transport.release()
+	for _i in 10:
+		await tree.process_frame
+	eq(app.store.kind, "World", "o mundo chegou; a cidade do corpo ainda não")
+	check(not booted[0], "a volta do corpo segue em andamento")
+	app.on_world_shown() # a tela de carga sai (terreno desenhado) com o corpo ainda a caminho
+	for i in 40:
+		await tree.process_frame
+		check(app.curtain.visible and app.curtain.modulate.a >= 0.99, "a cortina segue fechada até o corpo (quadro %d)" % i)
+	transport.release_city()
+	var frames := 0
+	while not booted[0] and frames < 300:
+		frames += 1
+		await tree.process_frame
+	check(booted[0] and app.player_actor() != null, "e a entrada termina no corpo")
 	app.queue_free()
 
 

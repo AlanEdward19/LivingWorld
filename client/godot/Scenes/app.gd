@@ -983,9 +983,11 @@ func _body_city(id: int) -> String:
 
 ## #273: Continuar devolve o corpo: a identidade local (sessão do servidor, #271) já volta ao mesmo jogador; aqui se reencarna o NPC da última sessão neste mundo. Se ele não existe mais ou não aceita, segue sem corpo (o jogador escolhe).
 ## #552: a cortina da abertura do mundo segue fechada até o corpo estar enquadrado (ou abre aqui, se não houver corpo a devolver).
+## #563/#536: `resume_body` só cai no fim, como o `quick_start`: a tela de carga sai com o terreno desenhado, às vezes com o corpo ainda
+## a caminho, e o mundo que aparece nessa hora (`on_world_shown`) não pode abrir a cortina (abria sem figura, do alto).
 func enter_last_body() -> bool:
-	resume_body = false
 	var entered := await _enter_last_body()
+	resume_body = false
 	cover_entry(false)
 	return entered
 
