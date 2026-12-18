@@ -603,7 +603,7 @@ func test_direction_keys_ask_the_engine_for_one_step_through_the_move_command() 
 	var key := InputEventKey.new()
 	key.keycode = KEY_W
 	key.pressed = true
-	eq(hud.STEP_KEYS[KEY_W], Vector2i(0, -1), "W anda para cima")
+	eq(hud.step_keys()[KEY_W], Vector2i(0, -1), "W anda para cima")
 	transport.on("POST /players/p-1/move", {"status": 409, "body": {"error": "conflict: mundo pausado pelo admin"}})
 	var warnings: Array = []
 	hud.warning.connect(func(text: String): warnings.append(text))

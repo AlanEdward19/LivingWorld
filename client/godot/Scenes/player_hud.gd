@@ -3,6 +3,7 @@ extends PanelContainer
 ## O motor decide se a ação cabe: aqui só se pede. Sair não congela o personagem: ele desaparece do mundo.
 const WorldTime := preload("res://Contract/world_time.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas do jogador (Opções > Controles)
 const PlayerBody := preload("res://Scenes/player_body.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
@@ -772,8 +773,11 @@ func act(action: String, power_id: String = "") -> void:
 ## AD-197d: WASD/setas andam com o personagem relativo à câmera (W para onde ela olha), uma célula por passo pelo comando `move`
 ## (intenção, não posição); segurar a tecla anda no passo do corpo. O cliente prevê o passo e corrige pela posição que o motor
 ## responde; a recusa (parede, porta, alguém no caminho) volta o corpo. A latência de cada comando fica medida.
-const STEP_KEYS := {KEY_W: Vector2i(0, -1), KEY_UP: Vector2i(0, -1), KEY_S: Vector2i(0, 1), KEY_DOWN: Vector2i(0, 1),
-	KEY_A: Vector2i(-1, 0), KEY_LEFT: Vector2i(-1, 0), KEY_D: Vector2i(1, 0), KEY_RIGHT: Vector2i(1, 0)}
+## #574: as quatro teclas de andar são as das Opções (padrão W A S D); as setas andam sempre.
+func step_keys() -> Dictionary:
+	return PlayPrefs.step_keys()
+
+
 const STEP_INTERVAL := 0.35 ## s entre passos com a tecla segurada (andar; o motor ainda não limita a velocidade, ver issue)
 var aim_look: Callable = func() -> Vector2: return Vector2.ZERO ## #243: para onde a câmera olha no chão (x, z): a ação principal do E é a do alvo à frente; sem câmera ligada, sem mira (a ordem de sempre)
 var heading: Callable = func() -> Vector2: return Vector2(0, -1) ## para onde a câmera olha no chão (x, z); o app liga o rig
@@ -813,9 +817,10 @@ func typing() -> bool:
 
 func _held_keys() -> Vector2i:
 	var keys := Vector2i.ZERO
-	for code in STEP_KEYS:
+	var steps := PlayPrefs.step_keys()
+	for code in steps:
 		if Input.is_key_pressed(code):
-			keys += STEP_KEYS[code]
+			keys += steps[code]
 	return keys.clamp(Vector2i(-1, -1), Vector2i(1, 1))
 
 
@@ -1386,7 +1391,7 @@ func glide(direction: Vector2, delta: float) -> void:
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte 1 para continuar.")
-	var run_now := Input.is_key_pressed(KEY_SHIFT) and running
+	var run_now := PlayPrefs.held("run") and running
 	if direction != _walk_dir:
 		_blocked = false # #222: outro rumo: volta a prever
 	if fine != Vector2.INF:
@@ -1405,7 +1410,7 @@ func glide(direction: Vector2, delta: float) -> void:
 	if frame != null: # #228: o cartão diz como o corpo se move agora (previsão local); parado, volta à ação do motor
 		frame.set_motion(("Correndo" if run_now else "Andando") if body.velocity.length() > MOVING_SPEED else "")
 	_walk_clock += delta
-	var run := direction != Vector2.ZERO and Input.is_key_pressed(KEY_SHIFT)
+	var run := direction != Vector2.ZERO and PlayPrefs.held("run")
 	var changed := _turned(direction) or run != _walk_run
 	if (changed or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
 		_walk_clock = 0.0
@@ -1822,7 +1827,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_active:
 		return
 	if frame != null and frame.menu_open() and event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or event.keycode == KEY_E:
+		if event.keycode == KEY_ESCAPE or PlayPrefs.is_key(event, "interact"):
 			get_viewport().set_input_as_handled()
 			close_menu()
 			return
@@ -1837,15 +1842,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if combat_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and STEP_KEYS.has(event.keycode):
+	if event is InputEventKey and PlayPrefs.step_keys().has(event.keycode):
 		get_viewport().set_input_as_handled() # AD-197k: o passo solto anda pelo `_process` (tecla segurada), não por toque
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE and rpg and not popup_open():
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "jump") and rpg and not popup_open():
 		get_viewport().set_input_as_handled()
 		jump()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_TAB, KEY_I] and rpg:
+	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_TAB or PlayPrefs.is_key(event, "backpack")) and rpg:
 		get_viewport().set_input_as_handled() # #222: sem painel de ordens no modo jogador (só comandos); #233: Tab e I abrem a mochila
 		toggle_inventory()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_G and not popup_open() and not typing() and not housemates.is_empty():
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "switch_body") and not popup_open() and not typing() and not housemates.is_empty():
 		get_viewport().set_input_as_handled()
 		switch_body() # #252: G passa a conduzir a outra pessoa da casa
 	elif event is InputEventKey and event.pressed and not event.echo and event.shift_pressed and event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4] and rpg \
@@ -1856,28 +1861,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			and rpg and not popup_open() and not typing() and frame != null and frame.speed_box.visible and frame.speed_for_key(event.keycode - KEY_0) >= 0:
 		get_viewport().set_input_as_handled() # #260/#261: 0 pausa, 1–9 as velocidades da lista do cenário (com a roda aberta, 1–9 escolhem a linha: tratado acima)
 		set_speed(frame.speed_for_key(event.keycode - KEY_0))
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_T and rpg and _chat_with >= 0 and Time.get_ticks_msec() < _chat_until \
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "chat") and rpg and _chat_with >= 0 and Time.get_ticks_msec() < _chat_until \
 			and not popup_open() and not typing():
 		get_viewport().set_input_as_handled() # #261: o papo aceito oferece a conversa por texto com a mesma pessoa
 		var with := _chat_with
 		_chat_with = -1
 		interact({"text": "Conversar", "kind": "person", "id": with, "verb": "talk", "resource": -1})
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_U and rpg and not popup_open() and not typing() and free_will != null:
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "free_will") and rpg and not popup_open() and not typing() and free_will != null:
 		get_viewport().set_input_as_handled()
 		toggle_free_will() # #268: livre-arbítrio do corpo sem ordem
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V and rpg and not popup_open() and not typing():
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "walls") and rpg and not popup_open() and not typing():
 		get_viewport().set_input_as_handled()
 		walls_cycled.emit() # #260: paredes cortadas / inteiras / baixas
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B and rpg and not popup_open() and not typing():
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "buy") and rpg and not popup_open() and not typing():
 		get_viewport().set_input_as_handled()
 		buy_requested.emit() # #264
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O and rpg and not popup_open() and not typing():
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "career") and rpg and not popup_open() and not typing():
 		get_viewport().set_input_as_handled()
 		toggle_career() # #263: carreira, contas e vagas
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_J and rpg:
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "goals") and rpg:
 		get_viewport().set_input_as_handled()
 		toggle_goals() # #235: metas e diário
-	elif event is InputEventKey and event.keycode == KEY_E and not event.echo and (not event.pressed or not (input_blocked.is_valid() and input_blocked.call())):
+	elif event is InputEventKey and PlayPrefs.is_key(event, "interact") and not event.echo and (not event.pressed or not (input_blocked.is_valid() and input_blocked.call())):
 		get_viewport().set_input_as_handled()
 		if not event.pressed:
 			e_released()
@@ -2097,7 +2102,8 @@ func _go(target: Dictionary, label: String, then: Dictionary) -> void:
 		_go_then = then.duplicate()
 		_go_then["label"] = label
 		apply_pose(response.body)
-		warning.emit("Indo: %s…  (WASD ou Espaço para)" % label if label != "" else "Indo…  (WASD ou Espaço para)")
+		var stop := "(%s ou %s para)" % [PlayPrefs.move_label(), PlayPrefs.label("jump")] # #574: as teclas das Opções
+		warning.emit("Indo: %s…  %s" % [label, stop] if label != "" else "Indo…  %s" % stop)
 	elif response.status == 404:
 		_lost("Você não controla mais %s." % npc_name)
 	else:
@@ -2594,7 +2600,7 @@ func combat_input(event: InputEvent) -> bool:
 			block()
 		return true
 	if event is InputEventKey and not event.echo:
-		if event.keycode == KEY_F:
+		if PlayPrefs.is_key(event, "block"):
 			_block_held = event.pressed
 			if event.pressed:
 				block()
@@ -2602,7 +2608,7 @@ func combat_input(event: InputEvent) -> bool:
 		if event.pressed and event.keycode in [KEY_CTRL, KEY_ALT]:
 			dodge()
 			return true
-		if event.pressed and STEP_KEYS.has(event.keycode):
+		if event.pressed and PlayPrefs.step_keys().has(event.keycode):
 			var now := Time.get_ticks_msec()
 			if event.keycode == _tap_key and now - _tap_at <= DOUBLE_TAP_MS:
 				_tap_key = -1
