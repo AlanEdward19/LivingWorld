@@ -7,7 +7,11 @@ using Xunit.Abstractions;
 namespace LivingWorld.Tests.LongRunning.Performance;
 
 /// <summary>snapshot-positional-binary, S5: carregar um mundo grande pelo bloco binário custa no máximo o que custava
-/// pelo JSON, e gravar não fica mais caro que serializar JSON (a gravação roda fora do tick, nas fronteiras de snapshot).</summary>
+/// pelo JSON, e gravar não fica mais caro que serializar JSON (a gravação roda fora do tick, nas fronteiras de snapshot).
+/// #521: mede relógio e o heap do processo inteiro (<c>GC.GetTotalMemory</c>), então é <c>Timing</c> e serial: roda na fase
+/// quieta dos pesados (<c>heavy-timing</c>), sem outro teste alocando ao lado (na noite de 5e86c067 deu 55 MB com os
+/// pesados em paralelo; sozinho, na main, passa).</summary>
+[Collection(ScalePerformanceCollection.Name)]
 public class SnapshotCostTests(ITestOutputHelper output)
 {
     private static double BestOf(int runs, Action action)
@@ -27,6 +31,7 @@ public class SnapshotCostTests(ITestOutputHelper output)
 
     [Fact]
     [Trait("Category", "Heavy")]
+    [Trait("Category", "Timing")]
     public void Loading_a_ten_thousand_npc_world_from_binary_is_not_slower_than_from_json_and_saving_is_not_dearer()
     {
         var (world, clock) = ScaleScenarioFixture.CreateWorld(seed: 42, initialPopulation: 10_000);

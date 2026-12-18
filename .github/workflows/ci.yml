@@ -49,12 +49,124 @@ jobs:
       - run: GODOT_BIN="$HOME/bin/godot" bash scripts/client-test.sh
 
   nightly:
+    # #521 (AD-371): uma suíte do `verify.sh --nightly` por runner, em paralelo. Num runner só (4 núcleos) a noite somava
+    # mais de 60 min e era cancelada desde 12/12. O limite de cada job é a suíte medida (docs/harness-speed.md) com folga.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: nightly (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: unit-scenarios, timeout: 60 }
+          - { suite: longrunning, timeout: 60 }
+          - { suite: unit, timeout: 60 }
+          - { suite: integration, timeout: 60 }
+          - { suite: lint, timeout: 60 }
+          - { suite: longrunning-performance, timeout: 60 }
+          - { suite: heavy, timeout: 60 }
+          - { suite: heavy-timing, timeout: 60 }
+          - { suite: report, timeout: 60 }
+    env:
+      LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - run: bash scripts/verify.sh --nightly
+      - run: bash scripts/verify.sh --nightly --only ${{ matrix.suite }}
+      - name: Guarda o log e o .trx (duração de cada teste)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-${{ matrix.suite }}
+          path: nightly-out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  century-seeds:
+    # O século (20 seeds × 100 anos, ADR-0044) não cabia num runner: cada um simula 5 seeds e grava as corridas (AD-371).
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: nightly (century seeds ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      LW_CENTURY_SHARD: ${{ matrix.shard }}/4
+      LW_CENTURY_DIR: ${{ github.workspace }}/century-runs
+      LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: bash scripts/verify.sh --nightly --only century
+      - uses: actions/upload-artifact@v7
+        with:
+          name: century-runs-${{ matrix.shard }}
+          path: century-runs/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Guarda o log e o .trx
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-century-seeds-${{ matrix.shard }}
+          path: nightly-out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  century:
+    # Lê as 20 corridas dos shards e roda os testes `Category=Century` sobre elas (a seed 1 é conferida contra uma corrida isolada).
+    needs: century-seeds
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: nightly (century)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LW_CENTURY_DIR: ${{ github.workspace }}/century-runs
+      LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: century-runs-*
+          path: century-runs/
+          merge-multiple: true
+      - run: bash scripts/verify.sh --nightly --only century
+      - name: Guarda o log e o .trx
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-century
+          path: nightly-out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  nightly-alert:
+    # Noite vermelha (falha ou cancelada por tempo em qualquer job) abre/comenta a issue `nightly-red`; verde fecha a aberta
+    # (#521). Fora da main (dispatch numa branch) só lê e imprime o que faria.
+    needs: [nightly, century-seeds, century]
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/nightly-alert.sh "${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || 'success' }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LW_ALERT_DRY_RUN: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
