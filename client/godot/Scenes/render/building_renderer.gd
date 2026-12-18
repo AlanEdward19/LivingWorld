@@ -64,9 +64,10 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 		else:
 			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
 	if center != Vector3.INF:
-		_pending.sort_custom(func(a, b) -> bool:
-			return Vector2(store.buildings[a].cell).distance_squared_to(Vector2(center.x, center.z)) < Vector2(store.buildings[b].cell).distance_squared_to(Vector2(center.x, center.z)))
-	step(SLICE_MS * 1.5)
+		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
+	if Cost.unbounded_slices:
+		step(SLICE_MS * 1.5)
+	# #536: no jogo, a fila começa no `_process` deste mesmo quadro (com a fatia dele): antes eram duas fatias no quadro da troca de vista
 
 
 func _needs_drawing(store, id: Variant) -> bool:

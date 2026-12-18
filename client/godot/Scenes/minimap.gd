@@ -5,6 +5,8 @@ extends Control
 
 signal pan_requested(point: Vector3)
 
+const FrameCost := preload("res://Contract/frame_cost.gd")
+
 const SIZE := Vector2(210, 210)
 const LEGEND_H := 22.0 ## faixa da legenda, abaixo do mapa
 const FOCUS_COLOR := Color("ff9d3b")
@@ -47,16 +49,48 @@ func bind(p_store) -> void:
 	store.cities_changed.connect(func(): queue_redraw())
 
 
+## #536: o mapa só é repintado quando o terreno ou os rios são outros (o Store troca o dicionário inteiro, nunca mexe nele): antes, cada
+## retrato (mundo ou cidade) repintava célula a célula, 30–80 ms no quadro da troca de vista na metrópole. No jogo a pintura vai numa
+## tarefa em segundo plano; nos testes, na hora.
+var _painted: Array = [null, null, Vector2i.ZERO]
+var _painting := 0
+
+
 func rebuild() -> void:
 	if store == null or store.terrain.is_empty():
 		return
 	var map: Vector2i = store.map_size
+	if is_same(store.terrain, _painted[0]) and is_same(store.rivers, _painted[1]) and map == _painted[2]:
+		queue_redraw()
+		return
+	_painted = [store.terrain, store.rivers, map]
+	var terrain: Dictionary = store.terrain
+	var rivers: Dictionary = store.rivers
+	if FrameCost.unbounded_slices or not is_inside_tree():
+		_show(_paint(map, terrain, rivers), map)
+		return
+	_painting += 1
+	var mine := _painting
+	var box: Array = [null]
+	var task := WorkerThreadPool.add_task(func() -> void: box[0] = _paint(map, terrain, rivers))
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	if mine == _painting and is_inside_tree():
+		_show(box[0], map)
+
+
+static func _paint(map: Vector2i, terrain: Dictionary, rivers: Dictionary) -> Image:
 	var image := Image.create(map.x, map.y, false, Image.FORMAT_RGBA8)
-	for cell in store.terrain:
-		var color := Color("6f9e57") if store.terrain[cell] == 1 else Color("93a66a") # #222: tons próximos: o chão salpicado não vira ruído
-		if store.rivers.has(cell):
+	for cell in terrain:
+		var color := Color("6f9e57") if terrain[cell] == 1 else Color("93a66a") # #222: tons próximos: o chão salpicado não vira ruído
+		if rivers.has(cell):
 			color = Color("4a86b8")
 		image.set_pixelv(cell, color)
+	return image
+
+
+func _show(image: Image, map: Vector2i) -> void:
 	_texture_rect.texture = ImageTexture.create_from_image(image)
 	_layout(map)
 	queue_redraw()

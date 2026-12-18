@@ -76,7 +76,7 @@ func rebuild(animate := false) -> void:
 		anims = {}
 		_shown = {}
 	rebuild_lots()
-	_draw_roads()
+	_draw_roads(_lots_pass.is_empty()) # #536: com os quintais ainda montando, as ruas começam depois deles (uma fatia por quadro)
 
 
 ## Ruas do escopo: na cidade, as dela (pelo id ou dentro dos limites); no mapa-múndi, todas. Reserva sem uso fica de fora.
@@ -116,6 +116,9 @@ var _anim_clock := 0.0
 
 
 func step(delta: float) -> void:
+	if not _lots_pass.is_empty():
+		_continue_lots() # #536: os quintais da cidade nova montando, uma fatia por quadro
+		return
 	if not _pass.is_empty():
 		_continue_pass() # #536: a malha nova ainda montando, uma fatia por quadro; a transição espera ela terminar
 		return
@@ -159,19 +162,20 @@ const ROAD_SLICE_MS := 8.0
 var _pass: Dictionary = {} ## a malha em montagem: {cells, i, buffer, count}
 
 
-func _draw_roads() -> void:
+func _draw_roads(start := true) -> void:
 	var key := "%s|%d|%s" % [heat, top_wear if heat else 0, _ground_key()]
 	if key != _cache_key:
 		_cache_key = key
 		_cell_cache = {}
 	cache_hits = 0
 	_pass = {"cells": drawn_roads.keys(), "i": 0, "buffer": PackedFloat32Array(), "count": 0}
-	_continue_pass()
+	if start:
+		_continue_pass()
 
 
-## A malha de ruas ainda montando em fatias (testável).
+## A malha de ruas (ou a dos quintais) ainda montando em fatias (testável).
 func drawing() -> bool:
-	return not _pass.is_empty()
+	return not _pass.is_empty() or not _lots_pass.is_empty()
 
 
 func _continue_pass() -> void:
@@ -292,14 +296,39 @@ func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: C
 
 
 ## Lotes do escopo cidade: quintal (chão + cerca em volta, com a porteira para o caminho), caminho da porta à rua e o acesso.
+## #536: os quintais (canteiro, cerca, caminho e acesso de cada lote: 600 prédios na metrópole, 20–30 ms) montam em fatias de
+## ROAD_SLICE_MS, com os de antes à vista até os novos estarem completos. Nos testes (fatias sem limite), na hora.
+var _lots_pass: Dictionary = {} ## {ids, i, pieces}
+
+
 func rebuild_lots() -> void:
 	lot_cells = {}
-	_pieces = []
+	_lots_pass = {"ids": [], "i": 0, "pieces": []}
 	if store != null and store.kind == "City":
 		lot_cells = Ground.lot_cells(store.buildings)
-		for id in store.buildings:
-			_lot(store.buildings[id])
+		_lots_pass.ids = store.buildings.keys()
+	_continue_lots()
+
+
+func _continue_lots() -> void:
+	var ids: Array = _lots_pass.ids
+	var i: int = _lots_pass.i
+	var saved := _pieces # a malha de ruas tem a sua lista: os quintais montam na deles
+	_pieces = _lots_pass.pieces
+	var started := Time.get_ticks_usec()
+	while i < ids.size():
+		var building = store.buildings.get(ids[i]) if store != null else null
+		i += 1
+		if building != null:
+			_lot(building)
+		if not FrameCost.unbounded_slices and (i & 7) == 0 and Time.get_ticks_usec() - started >= ROAD_SLICE_MS * 1000.0 and i < ids.size():
+			_lots_pass.i = i
+			_lots_pass.pieces = _pieces
+			_pieces = saved
+			return
+	_lots_pass = {}
 	lot_pieces = _flush(lots_instance)
+	_pieces = saved
 
 
 func _lot(building: Dictionary) -> void:
