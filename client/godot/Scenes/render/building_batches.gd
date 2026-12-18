@@ -23,6 +23,11 @@ var _members: Dictionary = {} ## quadrado -> {id: true}
 var _chunks: Dictionary = {} ## quadrado -> Node3D com Solid, Glass e Smoke
 var _dirty: Dictionary = {} ## quadrado -> "all" (refazer tudo) ou "glass" (só o vidro)
 var rebuilds := 0 ## quantos quadrados foram refeitos (medida)
+## #536: no jogo, o lote do `flush` é montado numa tarefa em segundo plano (juntar os vértices e empacotar a malha custava 20–40 ms
+## num quadro ao entrar na cidade) e entra num quadro seguinte; refazer já (`_rebuild`, sair do lote) deixa velho o que estava montando.
+var _jobs: Dictionary = {} ## quadrado -> {task, box, what, used, chimneys, gen}
+var _gen: Dictionary = {} ## quadrado -> geração do lote (cada refação conta uma)
+var _orphans: Array = [] ## tarefas cujo resultado não serve mais (só esperam terminar)
 
 
 static func key_of(box: AABB) -> Vector2i:
@@ -53,6 +58,10 @@ func drop(id: int) -> void:
 
 
 func clear() -> void:
+	for job in _jobs.values():
+		_orphans.append(job.task)
+	_jobs.clear()
+	_gen.clear()
 	_entries.clear()
 	_members.clear()
 	_dirty.clear()
@@ -111,17 +120,109 @@ func _on_visibility(id: int) -> void:
 
 
 ## Refaz os quadrados que mudaram, até FLUSH_MS por quadro (o renderizador chama no fim do quadro); `budget_ms` < 0 refaz todos.
+## No jogo (com limite), cada quadrado é montado em segundo plano (#536) e entra quando a tarefa termina; nos testes, na hora.
 func flush(budget_ms: float = -1.0) -> void:
 	var started := Time.get_ticks_usec()
-	while not _dirty.is_empty():
-		var key: Vector2i = _dirty.keys()[0]
-		_rebuild(key, _dirty[key])
-		if budget_ms >= 0.0 and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
-			break
+	if budget_ms < 0.0 or FrameCost.unbounded_slices or not is_inside_tree():
+		while not _dirty.is_empty():
+			var key: Vector2i = _dirty.keys()[0]
+			_rebuild(key, _dirty[key])
+			if budget_ms >= 0.0 and (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+				break
+		return
+	_reap_orphans()
+	for key in _jobs.keys():
+		if WorkerThreadPool.is_task_completed(_jobs[key].task):
+			_finish(key)
+			if (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+				return
+	for key in _dirty.keys():
+		if _jobs.has(key):
+			continue # o que está montando termina antes (o resultado dele pode servir; senão volta a ser sujo)
+		_start(key, _dirty[key])
+		if (Time.get_ticks_usec() - started) / 1000.0 >= budget_ms:
+			return
 
 
 func pending() -> int:
-	return _dirty.size()
+	return _dirty.size() + _jobs.size()
+
+
+## Junta (no fio principal, barato) as peças que o lote vai desenhar e manda montar as malhas numa tarefa.
+func _start(key: Vector2i, what: String) -> void:
+	var started := Time.get_ticks_usec()
+	_dirty.erase(key)
+	var gen := int(_gen.get(key, 0)) + 1
+	_gen[key] = gen
+	var solid: Array = []
+	var lit: Array = []
+	var dark: Array = []
+	var lamps: Array = []
+	var used := {}
+	var chimneys := PackedVector3Array()
+	for id in _members.get(key, {}):
+		var entry: Dictionary = _entries[id]
+		var inside: bool = not entry.hidden and not entry.alone
+		used[id] = inside
+		if not entry.hidden:
+			chimneys.append_array(entry.chimneys)
+		if not inside:
+			continue
+		if what == "all":
+			solid.append(entry.parts.get(Merge.BODY))
+			solid.append(entry.parts.get(Merge.ROOF))
+		(lit if entry.lit else dark).append(entry.parts.get(Merge.WINDOWS))
+		lamps.append(entry.parts.get(Merge.LAMPS))
+	var box: Array = [null, null]
+	var body := Merge.body_material()
+	var glass := [window_material, dark_window_material, lamp_material]
+	var task := WorkerThreadPool.add_task(func() -> void:
+		if what == "all":
+			box[0] = _mesh([[_joined(solid), body]])
+		box[1] = _mesh([[_joined(lit), glass[0]], [_joined(dark), glass[1]], [_joined(lamps), glass[2]]]))
+	_jobs[key] = {"task": task, "box": box, "what": what, "used": used, "chimneys": chimneys, "gen": gen}
+	FrameCost.add("batch_start", started)
+
+
+## O lote montado entra, se ainda vale: ninguém saiu do quadrado nem mudou de modo desde que foi juntado (senão é refeito).
+func _finish(key: Vector2i) -> void:
+	var started := Time.get_ticks_usec()
+	var job: Dictionary = _jobs[key]
+	_jobs.erase(key)
+	WorkerThreadPool.wait_for_task_completion(job.task)
+	if int(job.gen) != int(_gen.get(key, -1)):
+		return
+	for id in job.used:
+		var entry: Dictionary = _entries.get(id, {})
+		if entry.is_empty() or (not entry.hidden and not entry.alone) != bool(job.used[id]):
+			_dirty[key] = "all"
+			return
+	rebuilds += 1
+	_apply(key, String(job.what), job.box[0], job.box[1], job.chimneys, job.used)
+	FrameCost.add("batch_place", started)
+
+
+func _reap_orphans() -> void:
+	for task in _orphans.duplicate():
+		if WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			_orphans.erase(task)
+
+
+func _exit_tree() -> void:
+	for job in _jobs.values():
+		_orphans.append(job.task)
+	_jobs.clear()
+	for task in _orphans:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_orphans.clear()
+
+
+static func _joined(parts: Array) -> Dictionary:
+	var out := _arrays()
+	for part in parts:
+		_add(out, part)
+	return out
 
 
 func chunk_count() -> int:
@@ -154,6 +255,7 @@ func _show_own(entry: Dictionary) -> void:
 
 func _rebuild(key: Vector2i, what: String) -> void:
 	_dirty.erase(key)
+	_gen[key] = int(_gen.get(key, 0)) + 1 # o que estava montando em segundo plano para este quadrado ficou velho
 	rebuilds += 1
 	var started := Time.get_ticks_usec()
 	var solid := _arrays()
@@ -161,16 +263,13 @@ func _rebuild(key: Vector2i, what: String) -> void:
 	var dark := _arrays()
 	var lamps := _arrays()
 	var chimneys := PackedVector3Array()
-	var members: Dictionary = _members.get(key, {})
-	var changed: Array = []
-	for id in members:
+	var used := {}
+	for id in _members.get(key, {}):
 		var entry: Dictionary = _entries[id]
 		var inside: bool = not entry.hidden and not entry.alone
+		used[id] = inside
 		if not entry.hidden:
 			chimneys.append_array(entry.chimneys)
-		if inside != entry.batched:
-			entry.batched = inside
-			changed.append(entry)
 		if not inside:
 			continue
 		if what == "all":
@@ -178,6 +277,15 @@ func _rebuild(key: Vector2i, what: String) -> void:
 			_add(solid, entry.parts.get(Merge.ROOF))
 		_add(lit if entry.lit else dark, entry.parts.get(Merge.WINDOWS))
 		_add(lamps, entry.parts.get(Merge.LAMPS))
+	var solid_mesh := _mesh([[solid, Merge.body_material()]]) if what == "all" else null
+	var glass_mesh := _mesh([[lit, window_material], [dark, dark_window_material], [lamps, lamp_material]])
+	_apply(key, what, solid_mesh, glass_mesh, chimneys, used)
+	FrameCost.add("batch_" + what, started)
+
+
+## Põe as malhas do quadrado e, no mesmo quadro, troca as malhas próprias de quem entrou ou saiu do lote.
+func _apply(key: Vector2i, what: String, solid_mesh: ArrayMesh, glass_mesh: ArrayMesh, chimneys: PackedVector3Array, used: Dictionary) -> void:
+	var members: Dictionary = _members.get(key, {})
 	var chunk: Node3D = _chunks.get(key)
 	if chunk == null and not members.is_empty():
 		chunk = Node3D.new()
@@ -186,17 +294,19 @@ func _rebuild(key: Vector2i, what: String) -> void:
 		_chunks[key] = chunk
 	if chunk != null:
 		if what == "all":
-			_place(chunk, "Solid", _mesh([[solid, Merge.body_material()]]), true)
+			_place(chunk, "Solid", solid_mesh, true)
 			_smoke(chunk, chimneys)
-		_place(chunk, "Glass", _mesh([[lit, window_material], [dark, dark_window_material], [lamps, lamp_material]]), false)
-	for entry in changed: # no mesmo quadro em que o lote passa a desenhar o prédio (ou deixa de), as malhas próprias trocam
-		_show_own(entry)
+		_place(chunk, "Glass", glass_mesh, false)
+	for id in used: # no mesmo quadro em que o lote passa a desenhar o prédio (ou deixa de), as malhas próprias trocam
+		var entry: Dictionary = _entries.get(id, {})
+		if not entry.is_empty() and bool(entry.batched) != bool(used[id]):
+			entry.batched = used[id]
+			_show_own(entry)
 	if members.is_empty():
 		_members.erase(key)
 		if chunk != null:
 			_chunks.erase(key)
 			chunk.queue_free()
-	FrameCost.add("batch_" + what, started)
 
 
 static func _arrays() -> Dictionary:

@@ -1,7 +1,6 @@
 extends "res://tests/test_base.gd"
 ## #536: trocar de vista (mundo ↔ cidade), entrar no mundo e abrir o modo comprar sem quadro parado nem salto de câmera.
 
-const HttpTransport := preload("res://Contract/http_transport.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const LateFree := preload("res://Contract/late_free.gd")
 const Store := preload("res://Store/world_store.gd")
@@ -11,65 +10,12 @@ const CityGround := preload("res://tests/test_city_ground.gd")
 const FurnitureThumb := preload("res://Scenes/furniture_thumb.gd")
 const BuyTests := preload("res://tests/test_buy_mode.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
-
-const CHUNKS := 240
-
-
-## Servidor de uma resposta só, em `Transfer-Encoding: chunked` com CHUNKS pedaços (como o ASP.NET manda o retrato do mundo).
-class ChunkedServer:
-	var listener := TCPServer.new()
-	var peer: StreamPeerTCP
-	var port := 0
-	var sent := false
-	var request := ""
-
-	func start() -> bool:
-		for candidate in range(5536, 5590):
-			if listener.listen(candidate, "127.0.0.1") == OK:
-				port = candidate
-				return true
-		return false
-
-	func poll() -> void:
-		if peer == null and listener.is_connection_available():
-			peer = listener.take_connection()
-		if peer == null or sent:
-			return
-		peer.poll()
-		if peer.get_available_bytes() > 0:
-			request += peer.get_utf8_string(peer.get_available_bytes())
-		if not request.contains("\r\n\r\n"):
-			return
-		var out := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
-		for i in CHUNKS:
-			var piece := ("[" if i == 0 else ",") + str(i) + ("]" if i == CHUNKS - 1 else "")
-			out += "%x\r\n%s\r\n" % [piece.to_utf8_buffer().size(), piece]
-		out += "0\r\n\r\n"
-		peer.put_data(out.to_utf8_buffer())
-		sent = true
+const CityBatches := preload("res://tests/test_city_batches.gd")
+const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
+const Batches := preload("res://Scenes/render/building_batches.gd")
 
 
-func test_a_chunked_snapshot_arrives_in_a_few_frames_not_one_chunk_per_frame() -> void:
-	var server := ChunkedServer.new()
-	check(server.start(), "porta livre")
-	var transport = HttpTransport.new()
-	tree.root.add_child(transport)
-	transport.base_url = "http://127.0.0.1:%d" % server.port
-	var frames := [0]
-	var pump := func():
-		if server.sent:
-			frames[0] += 1 # só a leitura conta (conectar numa máquina carregada leva quadros que não são do problema)
-			OS.delay_msec(16) # um quadro de jogo (60 fps): o quadro do teste sem tela, vazio, dura microssegundos
-		server.poll()
-	tree.process_frame.connect(pump)
-	var response: Dictionary = await transport.request("GET", "/visual/subscribe?scope=World")
-	tree.process_frame.disconnect(pump)
-	eq([response.status, (response.body as Array).size()], [200, CHUNKS], "a resposta inteira chega")
-	check(frames[0] < CHUNKS / 4, "em poucos quadros (%d), não um pedaço por quadro (o retrato de 4 MB levava 12 s)" % frames[0])
-	server.listener.stop()
-	transport.queue_free()
-
-
+## O retrato lido fora do quadro (o download em thread é da #548: test_snapshot_download.gd).
 func test_the_snapshot_read_off_frame_is_adopted_and_matches_the_one_read_on_the_main_thread() -> void:
 	for env in [CityGround.world_with_roads(), CityGround.city_with_lot()]:
 		var direct := Store.new()
@@ -184,3 +130,39 @@ func test_the_buy_catalog_thumbnails_enter_a_few_per_frame() -> void:
 	eq(FurnitureThumb.pending(), 0, "nada fica na fila")
 	FrameCost.unbounded_slices = true
 	panel.queue_free()
+
+
+## O lote de prédios de um quadrado (juntar vértices e empacotar a malha: 20–40 ms num quadro ao entrar na cidade) é montado numa
+## tarefa e entra num quadro seguinte, com o mesmo desenho; refazer já (sair do lote) deixa velho o que estava montando.
+func test_a_city_lot_is_assembled_in_the_background_and_a_stale_one_is_dropped() -> void:
+	FrameCost.unbounded_slices = true
+	var now = BuildingRenderer.new()
+	tree.root.add_child(now)
+	now.rebuild(CityBatches._store(12))
+	now.batches.flush()
+	var solid_now := CityBatches._triangles(now.batches.find_children("Solid", "MeshInstance3D", true, false))
+	now.queue_free()
+	var game = BuildingRenderer.new()
+	tree.root.add_child(game)
+	game.rebuild(CityBatches._store(12))
+	game.set_process(false)
+	FrameCost.unbounded_slices = false
+	var flushed := func() -> bool:
+		game.batches.flush(Batches.FLUSH_MS)
+		return game.batches.pending() == 0
+	game.batches.flush(Batches.FLUSH_MS)
+	eq(game.batches.chunk_count(), 0, "no quadro do flush nenhum lote é montado no fio principal")
+	check(game.batches.pending() > 0, "os quadrados estão montando")
+	check(await wait_until(flushed), "e entram em quadros seguintes")
+	eq(game.batches.batched_count(), 12, "todas as casas no lote")
+	eq(CityBatches._triangles(game.batches.find_children("Solid", "MeshInstance3D", true, false)), solid_now, "o mesmo desenho do lote feito na hora")
+	var key: Vector2i = game.batches._members.keys()[0]
+	var id: int = game.batches._members[key].keys()[0]
+	game.batches._dirty[key] = "all"
+	game.batches.flush(Batches.FLUSH_MS)
+	check(game.batches._jobs.has(key), "o quadrado está montando de novo")
+	game.batches.set_mode(id, true, false) # sai do lote já: o que estava montando ficou velho
+	check(await wait_until(flushed), "o velho é descartado")
+	eq(game.batches.is_alone(id), true, "e a casa que saiu não volta ao lote pelo resultado velho")
+	FrameCost.unbounded_slices = true
+	game.queue_free()
