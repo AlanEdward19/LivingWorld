@@ -33,6 +33,8 @@ Pura do estado canônico e do dado; o sorteio é `world.Rng.DrawFor("rhythm-chro
   deixava quem estava na solidão recolhida (necessidade urgente que não se resolve) dias parado na banca, sem ir ao turno.
 - **Saída no tempo livre**: o fim do dia é `HomewardBeforeBedHours` antes da cama da pessoa; o escuro do motor multiplica largo,
   mercado, conhecido e passeio por `DarkOutingFactor` (mole, nunca portão). Ver [after-work-outings.md](after-work-outings.md).
+- **No passo fino** (#594) o plano é no minuto, não na hora inteira, e `Outdoors` leva quem está à toa à rua perto de casa:
+  ver [street-through-the-hour.md](street-through-the-hour.md). De hora em hora, a conta acima byte a byte.
 
 ## Custo
 Um plano de 4 dias por pessoa numa memória de uma entrada por thread (`[ThreadStatic]`), com a chave inteira (pessoa, hora, empregador,

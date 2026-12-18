@@ -80,6 +80,12 @@ public sealed partial class BehaviorDecisionSystem
             return giveUpHome.Location;
         }
         if (_onDuty) return null;
+        // #594: a rua perto de casa (no passo fino, com Rhythm.Outdoors no dado): a criança brinca, o idoso dá a volta; a escolha guarda o destino para a ida
+        if (OutdoorsRulesFor(world, npc) is { } outdoors && TryOutdoorsDestination(world, npc, outdoors, marketIndex, out var spot))
+        {
+            _leisure = (world, npc.Id.Value, now, npc.CurrentLocation, spot);
+            return spot;
+        }
         // #297: a saída ao largo por passatempo: na ida e na estada o largo, passada a estada a casa
         if (world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.Destination(world, npc, world.CurrentDate.TotalMilliseconds) is { } pastime)
         {

@@ -13,6 +13,16 @@ public sealed record RhythmStage(LifeStage Stage, double SleepHours, double Chro
 public sealed record RhythmShift(
     int LocationTypeId, int? ProfessionId, bool FromSunrise, double StartHour, int Hours, double FlexHours, IReadOnlyList<int> RestWeekdays);
 
+/// <summary>#594 (AD-403): a rua perto de casa para quem está na fase <c>Stage</c> e já anda sozinho (<c>MinAgeYears</c> e o marco de viajar).
+/// De dia (a luz do motor) e longe da cama (<c>HomeBeforeBedHours</c>), quem está à toa em casa sai depois de <c>HomeMinMinutes</c>..<c>HomeMaxMinutes</c>
+/// e anda entre pontos da rua a até <c>RadiusCells</c> da porta, parando <c>PauseMinSeconds</c>..<c>PauseMaxSeconds</c> em cada um (a criança
+/// corre e brinca; o idoso dá a volta e para na soleira); a cada parada volta para casa com a chance <c>HomeShare</c>. Com a chance
+/// <c>LeisureShare</c> a saída de casa é a do tempo livre de sempre (largo, mercado, conhecido). Parar com alguém ao alcance é conversar (a
+/// necessidade social). Só no passo fino: de hora em hora a hora é um resumo e a pessoa segue o tempo livre de antes.</summary>
+public sealed record RhythmOutdoors(
+    LifeStage Stage, double MinAgeYears, int RadiusCells, double PauseMinSeconds, double PauseMaxSeconds,
+    double HomeMinMinutes, double HomeMaxMinutes, double HomeShare, double HomeBeforeBedHours, double LeisureShare = 0);
+
 /// <summary>#282 (ADR-0065): o ritmo pessoal do mundo grande, em dado. Substitui a tabela global de <see cref="ActionCatalog.RoutineSlots"/>:
 /// cada pessoa acorda pelo nascer do sol do motor mais o próprio cronotipo (traços da personalidade, um sorteio fixo da pessoa e o do
 /// cônjuge, que puxa), deita para dormir as horas da fase da vida antes do próximo acordar (mais cedo no escuro longo e se o sono está baixo), trabalha no
@@ -49,6 +59,9 @@ public sealed record LivingRhythmRules
     public double HomewardBeforeBedHours { get; init; }
     public IReadOnlyList<RhythmShift> Shifts { get; init; } = [];
     public RhythmShift? DayLabour { get; init; }
+    /// <summary>#594 (AD-403): a rua perto de casa por fase da vida (<see cref="RhythmOutdoors"/>); nula, ninguém sai à rua sem destino (fora do JSON).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RhythmOutdoors>? Outdoors { get; init; }
 
     /// <summary>A fase da vida pedida, ou a do adulto; nula se o dado não tem nenhuma das duas.</summary>
     public RhythmStage? StageOf(LifeStage stage)
@@ -87,6 +100,12 @@ public sealed record LivingRhythmRules
             if (shift.StartHour is < -12 or >= 24) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].StartHour: inválido");
             if (shift.RestWeekdays.Any(d => d < 0)) return Result<LivingRhythmRules>.Fail($"Rhythm.Shifts[{shift.LocationTypeId}].RestWeekdays: fora da semana"); // AD-293: o teto é a semana do calendário (ScenarioLoaderV2.WeekCheck)
         }
+        foreach (var o in Outdoors ?? [])
+            if (o.MinAgeYears is < 0 or > 120 || o.RadiusCells is < 1 or > 40 || o.PauseMinSeconds < 0 || o.PauseMaxSeconds < o.PauseMinSeconds || o.PauseMaxSeconds > 3600
+                || o.HomeMinMinutes < 0 || o.HomeMaxMinutes < o.HomeMinMinutes || o.HomeMaxMinutes > 600 || o.HomeShare is < 0 or > 1 || o.LeisureShare is < 0 or > 1
+                || o.HomeBeforeBedHours is < 0 or > 12)
+                return Result<LivingRhythmRules>.Fail($"Rhythm.Outdoors[{o.Stage}]: MinAgeYears 0..120, RadiusCells 1..40, pausa 0..3600 s (mín ≤ máx), casa 0..600 min (mín ≤ máx), HomeShare e LeisureShare 0..1, HomeBeforeBedHours 0..12");
+        if (Outdoors is { } all && all.Select(o => o.Stage).Distinct().Count() != all.Count) return Result<LivingRhythmRules>.Fail("Rhythm.Outdoors: uma entrada por fase da vida");
         return Result<LivingRhythmRules>.Ok(this);
     }
 }
