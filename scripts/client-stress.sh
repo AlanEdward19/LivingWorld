@@ -3,7 +3,7 @@
 # 99/95 do tempo de quadro, pior quadro e draw calls de cada um, pela linha do passo `perf` da #527):
 #   stress  `stress:500`, 500 NPCs sintéticos (vsync)        house  casa do sandbox aberta, `menu;sandbox;wait:3;perf:5` (vsync)
 #   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
-#   praca   #564: a Cidade (400) às 17h (8 h de mundo, pausado), câmera de gente (3ª pessoa) em quem tem mais gente a 20 m, sem vsync
+#   praca   #564: a Cidade (400) às 17h (8 h de mundo; depois anda a 1x), câmera de gente (3ª pessoa) em quem tem mais gente a 20 m, sem vsync
 # API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
 # Uso: bash scripts/client-stress.sh [--compare [ref]] [--rounds N] [--tol PCT] [--p1-tol PCT] [--only a,b] [--no-house] [cliente]
 #   (--only: stress, village, house, city, praca; a ref sem o passo `praca` (antes da #564) mede só o atual e o piso da praça)
@@ -157,7 +157,7 @@ if [ -z "$API_DIR" ]; then
   API_DIR="$WORK/api"
   dotnet build src/LivingWorld.Api -c Release -o "$API_DIR" -v q -nologo >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "build da API falhou" >&2; exit 3; }
 fi
-# A chave de admin é só desta API (local, banco temporário): a praça avança o mundo pausado em horas inteiras (passo do admin).
+# A chave de admin é só desta API (local, banco temporário): a praça avança o mundo em horas inteiras (passo do admin) e o põe para andar.
 STRESS_ADMIN="stress-$$-$RANDOM"
 ADMIN_TOKEN="$STRESS_ADMIN" ConnectionStrings__World="Data Source=$(native "$WORK/stress.db")" TICK_LOOP_ENABLED=true \
   dotnet "$API_DIR/LivingWorld.Api.dll" --urls "$API" >"$WORK/api.log" 2>&1 &
@@ -181,10 +181,17 @@ print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "stress " + sys.
     curl -fs -X POST -H 'Content-Type: application/json' --data-binary @- "$API/worlds/create" >/dev/null ||
     { echo "não consegui criar o mundo $1 na API própria" >&2; exit 3; }
   for _ in $(seq 1 "${2:-0}"); do
-    curl -fs -X POST -H "X-Admin-Token: $STRESS_ADMIN" -H "X-Admin-Actor: client-stress" "$API/simulation/step" >/dev/null ||
-      { echo "não consegui avançar o mundo $1 na API própria" >&2; exit 3; }
+    admin_post simulation/step || { echo "não consegui avançar o mundo $1 na API própria" >&2; exit 3; }
   done
   WORLD="$1@${2:-0}"
+}
+admin_post() { curl -fs -X POST -H "X-Admin-Token: $STRESS_ADMIN" -H "X-Admin-Actor: client-stress" -H 'Content-Type: application/json' \
+  ${2:+--data "$2"} "$API/$1" >/dev/null; }
+# A praça mede a multidão andando: pausado (`NpcActor.frozen`) ninguém caminha e a pose parada sai barata. O mundo anda no tempo de
+# quem joga (Δ 50 ms, 20 ticks/s), como na #552; cada rodada vê a praça um pouco depois, e os pares alternados dividem a deriva.
+run_world() {
+  admin_post simulation/tick-delta '{"deltaMs":50}' && admin_post simulation/speed '{"ticksPerSecond":20}' && admin_post simulation/resume ||
+    { echo "não consegui pôr o mundo $WORLD para andar na API própria" >&2; exit 3; }
 }
 
 CUR="$(native "$(cd "$PROJECT" && pwd)")"
@@ -249,7 +256,7 @@ regressed() {
   p1_gated "$1" && is_regression "$(stress_verdict "$(val "BP_$1")" "$(val "CP_$1")" "$P1TOL")"
 }
 for sc in "${scenarios[@]}"; do
-  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; praca) open_world grande-metropole 8 ;; house) WORLD="" ;; esac
+  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; praca) open_world grande-metropole 8 && run_world ;; house) WORLD="" ;; esac
   run_pairs "$sc" 1 "$ROUNDS"
   # Máquina dividida: um processo alheio derruba 3 de 5 pares de um lado só. Queda vista é confirmada com outros N pares e o
   # veredito sai dos 2N; a queda real fica, o ruído se dilui.
@@ -257,6 +264,7 @@ for sc in "${scenarios[@]}"; do
     echo "$sc: queda nos $ROUNDS pares; confirmando com mais $ROUNDS"
     run_pairs "$sc" $((ROUNDS + 1)) $((ROUNDS * 2))
   fi
+  if [ "$sc" = praca ]; then admin_post simulation/pause; fi # o mundo andando não vaza para outro cenário
 done
 
 worst_of() { printf '%s\n' $1 | grep -v '^-$' | sort -g | tail -n 1; }
