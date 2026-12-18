@@ -1,0 +1,52 @@
+# Cliente Godot: medições de desempenho por entrega (2)
+
+> Parte do [README](../README.md). Continuação de [desempenho-por-pr.md](desempenho-por-pr.md) (cheio, 100 linhas).
+> Piso e método: [desempenho.md](desempenho.md).
+
+## #527 (AD-372): a vista da cidade em poucas malhas
+
+**O que era.** Cada janela, friso, degrau, poste, lâmpada e enfeite de prédio era um nó com malha e material próprios: 70 a 90
+draw calls por prédio em cada passe (profundidade, cor e 4 cascatas de sombra); na metrópole de 400, 30 mil draw calls e 31 mil
+objetos por quadro, ~100 ms de CPU de render. De longe, cada pessoa da multidão era tronco, cabeça e cabelo: 1.500 geometrias.
+
+**O que mudou.**
+- `building_mesh.gd`: as peças do prédio viram grupos (corpo, telhado, janelas, lâmpadas) com a cor no vértice e um material
+  para a cidade inteira; vértices de cada forma guardados uma vez (caixa por tamanho, poste e lâmpada compartilhados).
+- `building_batches.gd`: os prédios opacos de um quadrado de 16 × 16 células vão juntos num lote: `Solid` (corpo e telhado, com
+  sombra), `Glass` (janelas acesas, apagadas e lâmpadas, sem sombra: vidro rente à parede) e uma fumaça (`GPUParticles3D` com
+  emissão por pontos, 12 partículas por chaminé, como antes). Lote refeito aos poucos (3 ms por quadro).
+- Quem precisa de translucidez própria (coberto pelo foco, raio-x, telhado aberto) sai do lote no mesmo quadro e é desenhado
+  sozinho; a 3ª pessoa refaz o prédio peça a peça (`Detail`) só quando a linha câmera → corpo o cruza. Volta ao lote depois.
+- `npc_far_merge.gd`: de longe, na multidão (> 150 pessoas, sem pose: AD-189), cada pessoa vira uma malha (mesmas peças e
+  cores); voltar para perto desfaz no mesmo quadro. Peça com sombra, transparência, textura ou brilho fica fora.
+- Nada visível sai: janelas acesas pelo motor (`lit`), fumaça das chaminés, cercas, placas, poste, porta, degrau, telhado.
+
+**Medida** (2026-12-17, Windows, RTX 3050, 1600×900, sem vsync, mundo pausado, pares alternados `origin/main` (`434416f1`) ×
+branch na mesma API e mesma sessão de máquina, CPU dividida com outros agentes a 100%). Passos: `city;wait:10;perf:8` (cidade
+inteira) e `zoom:0.4;perf:6` (meia distância). FPS médio / p1 / draw calls:
+
+| Mundo | Vista | Base | Branch |
+|---|---|---|---|
+| metrópole 400 (seed 3) | cidade | 7,5–12,0 / 6,7–7,5 / 30.656 | 88,2–181,8 / 64,7–102,9 / 882 |
+| metrópole 400 | meia distância | 8,3–18,5 / 6,8–10,3 / 21.348 | 112,5–145,6 / 87,0–106,8 / 588 |
+| cidade-média 150 (seed 2) | cidade | 13,2–22,1 / 11,9–12,9 / 13.621 | 156,4–194,8 / 96,0–110,0 / 1.521 |
+| cidade-média 150 | meia distância | 28,0–38,1 / 20,1–25,4 / 8.474 | 193,3–225,5 / 135,0–150,0 / 969 |
+| vila-pequena 40 (seed 11) | cidade | 37,6–48,9 / 26,9–31,5 / 4.135 | 161,5–223,8 / 120,9–172,4 / 498 |
+| vila-pequena 40 | meia distância | 49,2–87,4 / 40,8–49,1 / 3.147 | 184,3–227,1 / 132,5–160,0 / 405 |
+
+Objetos no quadro na metrópole 31.715 → 1.266; nós 22,4 mil → 9,2 mil; CPU de render 52–110 → 1,9–4,2 ms/quadro.
+Entrar na cidade (`meter:enter-city`, 10 s): quadros > 100 ms 17–62 → 1–2 (o pior quadro, o 1º da cidade, 0,8–1,7 s, é igual
+nos dois lados: é o da #536); vila-pequena 220–417 → 360–373 ms (ruído do mesmo quadro).
+Metrópole com vsync (monitor de 60 Hz): 7,5–9,7 / p1 6,8–6,9 → 59,8–60,0 / p1 55,4–60,0. Com o mundo rodando (`resume`):
+12,5–13,4 / p1 7,6–9,3 → 193,5–193,6 / p1 105,0–138,4.
+
+`client-stress.sh --compare` (5 pares alternados, tolerância 3%, contra `4a1d4a74`): `stress:500` 57,5 → 57,2 FPS (−0,5%, pior quadro 144,9 → 141,9 ms); casa aberta `fps:5` 59,3 → 60,0 (pior quadro 120,2 → 61,0 ms): sem regressão. Depois da multidão nascer (`stress:500;perf:6`, sem vsync): 163,4 e 116,3 → 194,9 e 131,4 FPS.
+
+Custo novo por quadro: `npc_far_merge` ~0,1 ms (revista de 2 pessoas por quadro; juntar a multidão leva ~30 quadros a 1 ms);
+lote refeito só quando um prédio muda (3 ms por quadro no máximo). Motor sem mudança (sem custo por NPC-tick).
+Testes: `test_city_batches.gd` (7) e `test_npc_far_merge.gd` (3) falham sem a mudança (contam geometrias desenhadas).
+Diagnóstico novo nos `--steps`: `perf:S[,rótulo]` (média, p1, p5, pior quadro, draw calls, CPU/GPU de render), `drawstat`
+(geometrias por camada, lotes), `layer:Nome=0|1` (esconde uma camada para medir o custo dela), `merge:0|1` (prédios peça a peça).
+
+## #529 (AD-373): Criar e entrar no corpo
+#529 (Criar e entrar: cortina até o corpo novo estar desenhado, cidade reassinada sob ela, 3ª pessoa que gira até caber atrás do corpo; nada por quadro fora da entrada): 2026-12-17 (windows, pareado, 5 pares alternados, tolerância 3%) contra `c7a1dfbf` (origin/main): stress:500 55,7 → 58,0 FPS (4,1%, pior quadro 149.7 → 144.6 ms; sem regressao); casa aberta `fps:5` 60,0 → 60,0 FPS (0,0%, pior quadro 26.5 → 17.6 ms; sem regressao). Entrada (Vila pequena, noite): médio 17,8 ms, pior 73,8 ms; andando 17,6 ms.
