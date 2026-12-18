@@ -516,9 +516,9 @@ func test_calendar_from_server_drives_hour_and_day() -> void:
 	eq(cycle.clock_text(), "00:00", "tick 12 é meia-noite")
 
 	var date: Dictionary = cycle.date_parts(12.0 * 10.0 * 4.0 * 2.0 + 12.0 * 10.0 + 12.0 * 3.0)
-	eq(date, {"year": 2, "month": 2, "day": 4}, "ano, mês e dia pelo calendário do servidor")
+	eq(date, {"year": 3, "month": 2, "day": 4}, "ano, mês e dia pelo calendário do servidor (os três a partir de 1, #557)")
 	var default_cycle := DayCycle.new()
-	eq(default_cycle.date_parts(24.0 * 30.0 * 12.0 + 24.0 * 31.0), {"year": 1, "month": 2, "day": 2}, "sem calendário usa 24/30/12")
+	eq(default_cycle.date_parts(24.0 * 30.0 * 12.0 + 24.0 * 31.0), {"year": 2, "month": 2, "day": 2}, "sem calendário usa 24/30/12")
 	default_cycle.free()
 	for node in setup:
 		if node is Node:

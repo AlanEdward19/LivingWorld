@@ -123,5 +123,5 @@ func test_city_sheet_button_opens_the_beliefs_of_that_city() -> void:
 
 	eq(app.narrative.mode, "beliefs")
 	eq(transport.count_calls("GET /history/beliefs?communityId=city-a"), 1)
-	check("Ano 0" in app.narrative.belief_rows[0].detail, "data pelo calendário do app: " + app.narrative.belief_rows[0].detail)
+	check("Ano 1" in app.narrative.belief_rows[0].detail, "data pelo calendário do app: " + app.narrative.belief_rows[0].detail)
 	app.queue_free()

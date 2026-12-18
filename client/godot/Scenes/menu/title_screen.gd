@@ -16,6 +16,7 @@ signal quick_new_pressed(period_id: String) ## #539: "Novo" ao lado: outro mundo
 signal quit_pressed()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: "Continuar · ano 1" no primeiro ano, como o relógio
 const BUTTON_HEIGHT := 56 ## #539: uma altura só para os botões do título ("Conta Claude" tinha 44)
 const CONTINUE_HEIGHT := 72 ## o Continuar tem duas linhas (nome; ano, pessoas e lugar)
 const QUICK_NEW_WIDTH := 112
@@ -144,7 +145,7 @@ func set_continue(info: Dictionary) -> void:
 	if not info.is_empty():
 		var details: PackedStringArray = []
 		if info.has("year"):
-			details.append("ano %d" % int(info.year))
+			details.append(CalendarText.year_text(int(info.year), false))
 		if info.has("population"):
 			details.append("%d %s" % [int(info.population), "pessoa" if int(info.population) == 1 else "pessoas"])
 		if String(info.get("period", "")) != "":
