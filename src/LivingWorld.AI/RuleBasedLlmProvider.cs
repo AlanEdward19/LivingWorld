@@ -29,6 +29,7 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
             Kind.Offer => OfferReply(variety, need, unwell, warm),
             Kind.Help => HelpReply(variety, need, unwell, warm, state?.Altruism ?? 50),
             Kind.News => NewsReply(variety, need, unwell, context.BeliefFacts, state?.Relation == "spouse"),
+            Kind.Day => DayReply(variety, need, unwell, warm, state?.Relation == "spouse", PartOfDay(state), state?.Activity),
             Kind.Greeting => GreetingReply(variety, need, unwell, warm, state?.Relation, PartOfDay(state)),
             _ => Pick(variety, ["Hum... não sei bem o que dizer a respeito.", "Não entendi direito. Pode falar de outro jeito?"]),
         };
@@ -42,13 +43,14 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
         {
             Kind.Greeting => "greet",
             Kind.Farewell => "farewell",
+            Kind.Day => "ask",
             _ => "ask",
         });
 
         return Task.FromResult(new LlmResponse(dialogue, emotion, intent, [], []));
     }
 
-    private enum Kind { Other, Greeting, News, Help, Offer, Farewell }
+    private enum Kind { Other, Greeting, News, Help, Offer, Farewell, Day }
 
     private static Kind Classify(string utterance)
     {
@@ -57,6 +59,9 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
         if (HasAny(text, "posso ajudar", "ajudar em algo", "precisa de ajuda", "quer ajuda", "posso fazer algo")) return Kind.Offer;
         if (HasAny(text, "preciso de ajuda", "me ajude", "me ajuda", "socorro", "ajuda")) return Kind.Help;
         if (HasAny(text, "novidade", "noticia", "o que ha de novo", "o que aconteceu", "como andam as coisas")) return Kind.News;
+        // #543: "como foi seu dia" vem antes da saudação ("Oi amor, como foi seu dia?" não é só um oi): a resposta segue a hora do mundo
+        if (HasAny(text, "como foi seu dia", "como foi o seu dia", "como foi o dia", "como foi hoje", "como esta sendo seu dia", "como esta sendo o seu dia", "como esta sendo o dia",
+                "como vai o dia", "como vai seu dia", "como esta o dia", "como esta seu dia", "o que voce fez hoje", "o que fez hoje")) return Kind.Day;
         if (HasAny(text, "bom dia", "boa tarde", "boa noite", "ola", "oi", "como vai", "tudo bem", "salve")) return Kind.Greeting;
         return Kind.Other;
     }
@@ -95,6 +100,34 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
             : warm
                 ? ["Por aqui está tudo em ordem.", "Vou bem, obrigado por perguntar."]
                 : ["Vou levando.", "Tudo em ordem."])));
+    }
+
+    /// <summary>#543: "como foi seu dia?" pela hora do mundo e pelo que o motor diz que o NPC faz agora: às 7 h o dia mal começou (antes a
+    /// resposta era um "bom dia" que ignorava a pergunta). Nada do que não está no estado (o que aconteceu de manhã) é afirmado.</summary>
+    private static string DayReply(ulong v, string? need, bool unwell, bool warm, bool spouse, Part? part, string? activity)
+    {
+        string dear = spouse ? ", meu bem" : "";
+        string when = part switch
+        {
+            Part.Morning => $"O dia mal começou{dear}.",
+            Part.Afternoon => $"Metade do dia já foi{dear}.",
+            Part.Evening => $"O dia já está acabando{dear}.",
+            Part.Night => $"Já é noite{dear}: o dia ficou para trás.",
+            _ => $"Vai indo{dear}.",
+        };
+        string? doing = activity switch
+        {
+            "Work" => "Agora estou no trabalho.",
+            "Eat" => "Agora estou comendo.",
+            "Buy" => "Agora estou fazendo compras.",
+            "Travel" => "Agora estou a caminho.",
+            "Idle" => "Agora estou descansando um pouco.",
+            _ => null,
+        };
+        string how = NeedLine(need) ?? (unwell ? "Não ando me sentindo bem." : Pick(v, warm || spouse
+            ? ["Por enquanto, tudo em ordem.", "Até aqui, tudo tranquilo."]
+            : ["Tudo em ordem por enquanto.", "Nada fora do comum."]));
+        return doing is null ? $"{when} {how}" : $"{when} {doing} {how}";
     }
 
     private static string NewsReply(ulong v, string? need, bool unwell, IReadOnlyList<string>? beliefs, bool spouse)

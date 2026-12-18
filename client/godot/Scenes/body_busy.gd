@@ -35,6 +35,8 @@ var _real_total_ms := 0.0
 var _factor := 1.0 ## ms de mundo por ms real em vigor (1 em tempo real na escala 1; ~28800 com o mundo acelerado a 8 h/s)
 var units := 0 ## #243: na coleta, quantas unidades a sessão tira (o motor diz); a unidade k sai em k/units do tempo
 var accelerated := false ## #241: o motor acelera o mundo até a ação acabar (jogador sozinho: salto de tempo)
+var frozen := false ## #543: o mundo parou (pausa do jogador, do admin ou de popup): o que falta não anda, a barra fica onde está
+var _frozen_left := 0.0 ## ms de mundo que faltavam quando o mundo parou
 const SPEED_UP := 4.0 ## acima de quantas vezes o tempo real normal o rótulo diz "tempo acelerado"
 
 
@@ -75,6 +77,7 @@ func note_pose(pose: Dictionary, now_msec: float, scale: float) -> bool:
 	_factor = factor
 	_real_total_ms = total_ms / factor
 	_end_msec = now_msec + float(busy.get("remainingMs", 0)) / factor
+	_frozen_left = maxf(0.0, float(busy.get("remainingMs", 0))) # #543: lida com o mundo parado, a pose do motor diz o que falta e fica assim
 	return before != action or before_kind != kind()
 
 
@@ -105,24 +108,43 @@ func retime(now_msec: float, factor: float, base_scale: float) -> void:
 	accelerated = factor > maxf(base_scale, 0.001) * SPEED_UP
 	if is_equal_approx(factor, _factor):
 		return
+	if frozen: # #543: parado, o que falta não muda; o ritmo novo vale quando o mundo voltar
+		_factor = factor
+		_real_total_ms = total_ms / factor
+		return
 	var left_world := maxf(0.0, _end_msec - now_msec) * _factor
 	_factor = factor
 	_end_msec = now_msec + left_world / factor
 	_real_total_ms = total_ms / factor
 
 
+## #543: o mundo parou (`on`) ou voltou a andar. Parado, o que falta em ms de mundo fica congelado (a barra e o "faltam" não andam com o
+## tempo real: o motor não avança a ação); ao voltar, o fim é recontado a partir de agora pelo ritmo em vigor.
+func hold(on: bool, now_msec: float) -> void:
+	if on == frozen:
+		return
+	if on:
+		_frozen_left = world_left_ms(now_msec)
+		frozen = true
+	else:
+		frozen = false
+		_end_msec = now_msec + _frozen_left / maxf(_factor, 0.001)
+
+
 ## O que falta, em ms de mundo.
 func world_left_ms(now_msec: float) -> float:
-	return maxf(0.0, _end_msec - now_msec) * _factor if active() else 0.0
+	if not active():
+		return 0.0
+	return _frozen_left if frozen else maxf(0.0, _end_msec - now_msec) * _factor
 
 
 ## Segundos reais que faltam (0 vencida).
 func seconds_left(now_msec: float) -> float:
-	return maxf(0.0, _end_msec - now_msec) / 1000.0 if active() else 0.0
+	return world_left_ms(now_msec) / maxf(_factor, 0.001) / 1000.0
 
 
 func expired(now_msec: float) -> bool:
-	return active() and now_msec >= _end_msec
+	return active() and not frozen and now_msec >= _end_msec
 
 
 ## 0..1 do que já passou (do tempo de mundo, então segue o ritmo mesmo quando ele muda no meio).
