@@ -23,8 +23,7 @@ func _prepare(app: Node, size: Vector2i, status: Dictionary) -> void:
 	app.follow_label.text = "seguindo Aldric Montfort-Valmont"
 	app._on_weather(WEATHER)
 	app.clock_panel.status = status
-	app.clock_panel.speed_picker.set_item_text(4, "300× · 12 dias/s")
-	app.clock_panel.speed_picker.set_item_text(0, "1× · 1 h/s")
+	app.clock_panel._build_rungs([1, 3, 10, 60, 300, -1]) # #535: a régua do motor
 	app.clock_panel.speed_picker.select(0 if not status.isPaused else 4)
 	app._update_time_label(status)
 	for i in 3:

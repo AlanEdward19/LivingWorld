@@ -1289,7 +1289,7 @@ func _drive(id: int) -> void:
 
 func _take_body(id: int) -> void:
 	selected_npc = id
-	if toasts != null and clock_panel != null:
+	if toasts != null and clock_panel != null and player_hud.first_realtime_notice(): # #535: só na 1ª entrada em cada mundo
 		toasts.push(realtime_notice(clock_panel.status)) # #225: a troca do ritmo do observador para o tempo real, dita na hora
 	# AD-197d: encarnado, 3ª pessoa (C troca para a 1ª); espectador e admin seguem na isométrica. #529: o modo vem ANTES de seguir o corpo:
 	# na isométrica o `follow` do rig não enquadra, e a troca de modo depois partia a vista do ponto do observador (a câmera deslizava da

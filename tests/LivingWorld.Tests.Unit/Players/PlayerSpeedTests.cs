@@ -15,10 +15,13 @@ public class PlayerSpeedTests
 
     private static Host HostOf(Arm arm) => new(arm, new SimulationHost(new WorldHost(arm.World, arm.Clock)), new PlayerService(arm.Sink));
 
+    /// <summary>#535: a régua padrão virou a do sandbox (1, 3, 10, 60, 300); estes testes seguem o 1×/2×/3× da #260 pelo teto do cenário.</summary>
+    private static PlayerRules Sims() => PlayerRules.Default with { Time = TimeRules.Default with { MaxPlayerSpeedValue = 3 } };
+
     [Fact]
     public void The_default_stays_one_to_one_and_each_speed_multiplies_the_fine_delta()
     {
-        var host = HostOf(Village(260, initialPopulation: 20));
+        var host = HostOf(Village(260, initialPopulation: 20, rules: Sims()));
         var world = host.Arm.World;
         Assert.True(host.Players.Incarnate(world, Pick(world).Id, "ana").IsSuccess);
         host.Simulation.Cycle(host.Players);
@@ -38,7 +41,7 @@ public class PlayerSpeedTests
     [Fact]
     public void The_speed_is_validated_by_the_engine_range_and_only_for_who_plays_alone()
     {
-        var host = HostOf(Village(261, initialPopulation: 40));
+        var host = HostOf(Village(261, initialPopulation: 40, rules: Sims()));
         var world = host.Arm.World;
         var npc = Pick(world);
         Assert.True(host.Players.Incarnate(world, npc.Id, "ana").IsSuccess);
@@ -72,7 +75,7 @@ public class PlayerSpeedTests
     [Fact]
     public void Speed_zero_pauses_the_world_for_the_lone_player_and_one_resumes_it()
     {
-        var host = HostOf(Village(263, initialPopulation: 20));
+        var host = HostOf(Village(263, initialPopulation: 20, rules: Sims()));
         var world = host.Arm.World;
         Assert.True(host.Players.Incarnate(world, Pick(world).Id, "ana").IsSuccess);
         Assert.False(host.Simulation.PlayerPaused(world));
@@ -87,7 +90,7 @@ public class PlayerSpeedTests
     [Fact]
     public void The_speed_is_recorded_and_the_replay_reproduces_the_same_world()
     {
-        var arm = Village(264, initialPopulation: 40);
+        var arm = Village(264, initialPopulation: 40, rules: Sims());
         string snapshot = WorldSnapshot.Serialize(arm.World);
         var host = HostOf(arm);
         var world = arm.World;
@@ -112,7 +115,7 @@ public class PlayerSpeedTests
     [Fact]
     public void Creating_or_opening_another_world_drops_the_speed()
     {
-        var host = HostOf(Village(265, initialPopulation: 20));
+        var host = HostOf(Village(265, initialPopulation: 20, rules: Sims()));
         var world = host.Arm.World;
         Assert.True(host.Players.Incarnate(world, Pick(world).Id, "ana").IsSuccess);
         Assert.True(host.Players.SetSpeed(world, host.Simulation, "ana", 3).IsSuccess);

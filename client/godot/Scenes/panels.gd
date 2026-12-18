@@ -526,8 +526,9 @@ class CityPanel extends PanelContainer:
 
 
 class ClockPanel extends HBoxContainer:
-	const SPEEDS: Array[float] = [1.0, 4.0, 12.0, 48.0, 200.0]
+	const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do jogador (rótulos, teclas, o pulo "Pular")
 	var api
+	var rungs: Array = [1, TimeRuler.SKIP] ## #535: o valor de cada item do seletor, da lista do motor (`speeds`) e o pulo; antes da 1ª leitura, só 1× e Pular
 	var status: Dictionary = {}
 	var status_text := ""
 	var _label: Label
@@ -558,9 +559,8 @@ class ClockPanel extends HBoxContainer:
 		speed_picker = OptionButton.new()
 		speed_picker.tooltip_text = "Velocidade do tempo"
 		speed_picker.focus_mode = Control.FOCUS_NONE
-		for speed in SPEEDS:
-			speed_picker.add_item("%d×" % int(speed))
-		speed_picker.item_selected.connect(func(index: int): set_speed(SPEEDS[index]))
+		_build_rungs(rungs)
+		speed_picker.item_selected.connect(func(index: int): choose(int(rungs[index])))
 		add_child(speed_picker)
 		_speed_buttons.append(speed_picker)
 		more_button = MenuButton.new()
@@ -578,34 +578,51 @@ class ClockPanel extends HBoxContainer:
 		_timer.timeout.connect(refresh)
 		add_child(_timer)
 
-	## #225: o que cada velocidade quer dizer, pelo que o motor diz do relógio: no ritmo rápido do observador cada tick dura
-	## `tickDeltaMs` e o laço roda `ticksPerSecond` deles por segundo, então "1×" é "1 h por segundo". Com jogador (tempo real) o
-	## motor manda no ritmo e o rótulo fica só com o fator.
-	static func hours_per_second_at(speed: float, status: Dictionary) -> float:
-		if String(status.get("rhythm", "Fast")) != "Fast" or status.get("tickDeltaMs") == null:
-			return -1.0
-		return speed * float(status.tickDeltaMs) / 3600000.0
+	## #535 (AD-391): os itens do seletor são os degraus da régua do motor, com o rótulo do jogador ("1×" é tempo real em todo modo).
+	func _build_rungs(list: Array) -> void:
+		rungs = list.duplicate()
+		speed_picker.clear()
+		for value in rungs:
+			speed_picker.add_item(TimeRuler.label(int(value)))
 
-	static func rate_text(hours_per_second: float) -> String:
-		if hours_per_second < 1.0:
-			return "%d min/s" % roundi(hours_per_second * 60.0)
-		if hours_per_second < 24.0:
-			return "%s h/s" % _short(hours_per_second)
-		return "%s dias/s" % _short(hours_per_second / 24.0)
+	## #535: o degrau Pular no ritmo rápido ocioso do mundo (uma hora por tick, ADR-0050) corre o que o laço do admin diz; escolhido, o do pulo.
+	static func live_skip(status: Dictionary) -> Dictionary:
+		var live := status.duplicate()
+		if String(status.get("rhythm", "")) == "Fast" and status.get("tickDeltaMs") != null and status.get("loopTicksPerSecond") != null:
+			live["skipHoursPerSecond"] = float(status.tickDeltaMs) * float(status.loopTicksPerSecond) / 3600000.0
+		return live
 
-	static func _short(value: float) -> String:
-		return str(roundi(value)) if absf(value - roundf(value)) < 0.05 or value >= 10.0 else ("%.1f" % value).replace(".", ",")
+	## #535: o degrau que o motor diz estar valendo (`speed`; −1 = o pulo); servidor sem a régua: o ritmo diz (rápido = pulo).
+	static func rung_now(status: Dictionary) -> int:
+		if status.get("speed") != null:
+			return int(status.speed)
+		return TimeRuler.SKIP if String(status.get("rhythm", "Fast")) in ["Fast", "Accelerated"] else 1
 
-	static func speed_item_text(speed: float, status: Dictionary) -> String:
-		var rate := hours_per_second_at(speed, status)
-		return "%d×" % int(speed) if rate < 0.0 else "%d× · %s" % [int(speed), rate_text(rate)]
+	## #535: escolher um degrau: a velocidade (vezes o tempo real) ou o pulo, como o jogador; com o mundo pausado, escolher também o solta.
+	func choose(rung: int) -> void:
+		if not can_control:
+			return
+		await api.observer_speed(rung)
+		if bool(status.get("isPaused", false)):
+			await api.clock_command("resume")
+		await refresh()
+		changed.emit()
 
-	static func speed_tooltip(speed: float, status: Dictionary) -> String:
-		var rate := hours_per_second_at(speed, status)
-		if rate < 0.0:
-			return "Velocidade do tempo (com alguém jogando, o mundo anda no ritmo do jogador)"
-		var text := rate_text(rate).replace(" h/s", " hora(s)").replace(" dias/s", " dia(s)").replace(" min/s", " minuto(s)")
-		return "Velocidade do tempo: %d× = %s de jogo por segundo. Ao jogar com alguém, o mundo passa a correr em tempo real." % [int(speed), text]
+	## #535: as teclas do observador são as do jogador: 0 pausa, 1..N as velocidades, N+1 o pulo (só com a barra do observador à vista).
+	func _unhandled_key_input(event: InputEvent) -> void:
+		if not (event is InputEventKey) or not event.pressed or event.echo or event.shift_pressed or event.ctrl_pressed or event.alt_pressed:
+			return
+		var digit: int = event.keycode - KEY_0
+		if digit < 0 or digit > 9 or not is_visible_in_tree() or not can_control or digit > rungs.size():
+			return
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return
+		get_viewport().set_input_as_handled()
+		if digit == 0:
+			command("resume" if bool(status.get("isPaused", false)) else "pause")
+		else:
+			choose(int(rungs[digit - 1]))
 
 	## Tempo é só do admin (ADR-0015, decisão do dono em 2026-11-17): sem token os botões ficam desabilitados com o
 	## motivo na dica, em vez de mandar o comando e receber 403.
@@ -639,12 +656,17 @@ class ClockPanel extends HBoxContainer:
 			status_text = "%s · %s ticks/s · tick %d · ano %d%s" % [
 				"PAUSADO" if status.isPaused else "rodando", str(status.ticksPerSecond), preload("res://Contract/world_time.gd").hours_of(status, "atMs"), int(status.year),
 				"" if can_control else " · tempo: só admin"]
-			for i in SPEEDS.size():
-				speed_picker.set_item_text(i, speed_item_text(SPEEDS[i], status))
-				if is_equal_approx(SPEEDS[i], float(status.ticksPerSecond)) and speed_picker.selected != i:
+			var list := TimeRuler.rungs_of(status) if status.get("speeds") is Array else rungs
+			if list != rungs:
+				_build_rungs(list)
+			var now := rung_now(status)
+			var live := live_skip(status)
+			for i in rungs.size():
+				speed_picker.set_item_tooltip(i, TimeRuler.tooltip(int(rungs[i]), i + 1, live if int(rungs[i]) == now else status))
+				if int(rungs[i]) == now and speed_picker.selected != i:
 					speed_picker.select(i)
 			if can_control:
-				speed_picker.tooltip_text = speed_tooltip(float(status.ticksPerSecond), status)
+				speed_picker.tooltip_text = "Velocidade do tempo · " + TimeRuler.tooltip(now, rungs.find(now) + 1, live)
 			play_button.text = "▶" if bool(status.isPaused) else "⏸"
 			status_changed.emit(status)
 		_label.text = status_text

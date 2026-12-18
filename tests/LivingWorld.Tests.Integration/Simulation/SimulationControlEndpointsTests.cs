@@ -239,4 +239,41 @@ public class SimulationControlEndpointsTests : IClassFixture<LivingWorldApiFacto
         Assert.Contains(audit!, a => a.Action == "world.pause");
         await client.PostAsync("/simulation/resume", null);
     }
+
+    /// <summary>#535 (AD-391): o observador anda na mesma régua do jogador: o status diz as velocidades do mundo, o degrau em vigor e as horas
+    /// por segundo do pulo; escolher um degrau é do admin, validado pela lista do motor, e "1×" vira tempo real (Δ de 50 ms) sem ninguém jogando.</summary>
+    [Fact]
+    public async Task The_observer_picks_a_rung_of_the_same_time_ruler_and_the_status_tells_it()
+    {
+        var client = _factory.CreateAdminClient();
+        var host = _factory.Services.GetRequiredService<SimulationHost>();
+        host.ResetRhythmOverrides();
+        try
+        {
+            var idle = await client.GetFromJsonAsync<SimulationStatusResponse>("/simulation/status");
+            Assert.Equal([1, 3, 10, 60, 300], idle!.Speeds);
+            Assert.Equal(SimulationHost.SkipRung, idle.Speed); // ritmo rápido ocioso (uma hora por tick): é o pulo, não "1×"
+            Assert.True(idle.SkipHoursPerSecond >= 8.0);
+
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/simulation/observer-speed", new SetObserverSpeedRequest(2))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await _factory.CreateClient().PostAsJsonAsync("/simulation/observer-speed", new SetObserverSpeedRequest(1))).StatusCode);
+            Assert.Null(host.ObserverSpeed);
+
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/simulation/observer-speed", new SetObserverSpeedRequest(1))).StatusCode);
+            var real = await client.GetFromJsonAsync<SimulationStatusResponse>("/simulation/status");
+            Assert.Equal((1, "RealTime", 50), (real!.Speed, real.Rhythm, real.TickDeltaMs));
+            Assert.Equal(1000.0, real.TickDeltaMs * real.LoopTicksPerSecond!.Value, 3); // 1 s de jogo por segundo real
+
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/simulation/observer-speed", new SetObserverSpeedRequest(SimulationHost.SkipRung))).StatusCode);
+            var skip = await client.GetFromJsonAsync<SimulationStatusResponse>("/simulation/status");
+            Assert.Equal((SimulationHost.SkipRung, "Accelerated"), (skip!.Speed, skip.Rhythm));
+            var audit = await client.GetFromJsonAsync<List<LivingWorld.Infrastructure.Records.AdminAuditRecord>>("/admin/audit");
+            Assert.Contains(audit!, a => a.Action == "world.observer-speed");
+        }
+        finally
+        {
+            host.ResetRhythmOverrides();
+        }
+    }
 }

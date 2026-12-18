@@ -1,0 +1,139 @@
+extends "res://tests/test_base.gd"
+## #535 (AD-391): o tempo fala a mesma língua em todo modo. O observador, o jogador da Vila e o do Sandbox têm as mesmas teclas e os mesmos
+## rótulos (a régua vem do motor: `speeds` e o pulo, "Pular"); "1×" é tempo real nos três; e o aviso de tempo real aparece uma vez por mundo,
+## guardado nas preferências desta máquina.
+
+const T := preload("res://tests/test_inspector.gd")
+const Panels := preload("res://Scenes/panels.gd")
+const PlayerFrame := preload("res://Scenes/player_frame.gd")
+const PlayerHud := preload("res://Scenes/player_hud.gd")
+const TimeRuler := preload("res://Scenes/time_ruler.gd")
+const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
+const ApiClient := preload("res://Contract/api_client.gd")
+const ActionLabels := preload("res://Store/action_labels.gd")
+
+const RULER := [1, 3, 10, 60, 300] ## a régua que o motor declara para todo mundo (TimeRules.DefaultSpeeds), a mesma do sandbox
+const SETTINGS := "user://test_535_settings.cfg"
+
+## O que o motor responde em cada modo (forma de `/simulation/status` e de `/players/{id}/time`).
+const OBSERVER := {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 5 * 3600000, "tickDeltaMs": 3600000, "year": 0, "rhythm": "Fast",
+	"loopTicksPerSecond": 1.0, "timeScale": 1.0, "speeds": RULER, "speed": -1, "skipHoursPerSecond": 8.0, "playerSpeed": 1}
+const VILLAGE := {"rhythm": "RealTime", "tickDeltaMs": 50, "timeScale": 1.0, "playersPresent": 1, "canSkip": true, "skipping": false,
+	"sleeping": false, "speed": 1, "maxSpeed": 300, "speeds": RULER, "walkMaxSpeed": 10, "skipHoursPerSecond": 8.0}
+const SANDBOX := {"rhythm": "RealTime", "tickDeltaMs": 50, "timeScale": 1.0, "playersPresent": 1, "canSkip": true, "skipping": false,
+	"sleeping": false, "speed": 1, "maxSpeed": 300, "speeds": [1, 3, 10, 60, 300], "walkMaxSpeed": 10, "skipHoursPerSecond": 8.0}
+
+
+func _observer_panel(transport) -> Node:
+	transport.on("GET /simulation/status", {"status": 200, "body": OBSERVER})
+	transport.on("POST /simulation/", {"status": 200, "body": {}})
+	var panel := Panels.ClockPanel.new()
+	var api := ApiClient.new(transport)
+	api.validate_shapes = false
+	panel.api = api
+	tree.root.add_child(panel)
+	await panel.refresh()
+	return panel
+
+
+func _key(code: int) -> InputEventKey:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	return key
+
+
+func test_the_observer_the_village_and_the_sandbox_have_the_same_keys_and_labels() -> void:
+	var transport := FakeTransport.new()
+	var panel = await _observer_panel(transport)
+	var watched: Array = []
+	for i in panel.speed_picker.item_count:
+		watched.append(panel.speed_picker.get_item_text(i))
+	var village := PlayerFrame.new()
+	village.set_speed(VILLAGE)
+	var sandbox := PlayerFrame.new()
+	sandbox.set_speed(SANDBOX)
+	var labels := func(frame) -> Array: return frame.speed_buttons.slice(1).map(func(b): return String(b.text))
+
+	eq(watched, ["1×", "3×", "10×", "60×", "300×", "Pular"] as Array, "o observador mostra a régua do motor, com o pulo")
+	eq(labels.call(village), watched, "o jogador da Vila tem os mesmos rótulos")
+	eq(labels.call(sandbox), watched, "e o do Sandbox também")
+	for digit in range(1, watched.size() + 1):
+		eq([village.speed_for_key(digit), sandbox.speed_for_key(digit)], [panel.rungs[digit - 1], panel.rungs[digit - 1]], "a tecla %d pede o mesmo degrau nos três" % digit)
+
+	panel._unhandled_key_input(_key(KEY_1))
+	panel._unhandled_key_input(_key(KEY_6))
+	for i in 6:
+		await tree.process_frame
+	var asked: Array = transport.bodies.get("POST /simulation/observer-speed", []).map(func(b): return int(b.speed))
+	eq(asked, [1, -1], "no observador a tecla 1 pede 1× e a 6 o pulo, ao motor")
+	village.free()
+	sandbox.free()
+	panel.queue_free()
+
+
+func test_one_times_is_real_time_in_every_mode_and_the_rate_comes_from_the_engine() -> void:
+	var panel = await _observer_panel(FakeTransport.new())
+	var frame := PlayerFrame.new()
+	frame.set_speed(VILLAGE)
+	var watched: String = panel.speed_picker.get_item_tooltip(0)
+	var played: String = frame.speed_buttons[1].tooltip_text
+	check("1 s de jogo por segundo" in watched and "tempo real" in watched, "observador: %s" % watched)
+	eq(played, watched, "o 1× do jogador diz o mesmo")
+	check("5 min de jogo por segundo" in frame.speed_buttons[5].tooltip_text, frame.speed_buttons[5].tooltip_text)
+	check("1 h de jogo por segundo" in panel.speed_picker.get_item_tooltip(5), "o ritmo ocioso do motor (1 h por tick, 1 tick/s): %s" % panel.speed_picker.get_item_tooltip(5))
+	check("8 h de jogo por segundo" in frame.speed_buttons[6].tooltip_text, "o pulo do jogador corre o que o motor diz: %s" % frame.speed_buttons[6].tooltip_text)
+	eq(TimeRuler.rate_text(1, {"timeScale": 12.0}), "12 s", "um mundo em escala 12: 1× são 12 s de jogo por segundo, nos dois modos")
+	frame.free()
+	panel.queue_free()
+
+
+func test_the_skip_rung_accelerates_and_any_other_rung_ends_the_skip() -> void:
+	var transport := FakeTransport.new()
+	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
+	transport.on("GET /players/p-1/time", {"status": 200, "body": VILLAGE})
+	transport.on("POST /players/p-1/accelerate", {"status": 200, "body": VILLAGE.merged({"skipping": true, "rhythm": "Accelerated"}, true)})
+	transport.on("POST /players/p-1/wake", {"status": 200, "body": VILLAGE})
+	transport.on("POST /players/p-1/speed", {"status": 200, "body": VILLAGE.merged({"speed": 3}, true)})
+	var hud := PlayerHud.new()
+	hud.api = ApiClient.new(transport)
+	hud.labels = ActionLabels.new()
+	hud.player_id = "p-1"
+	hud.frame = PlayerFrame.new()
+	tree.root.add_child(hud)
+	tree.root.add_child(hud.frame)
+	await hud.incarnate(7, "Ana")
+	hud.apply_time(VILLAGE)
+
+	await hud.set_speed(TimeRuler.SKIP)
+	eq(transport.count_calls("POST /players/p-1/accelerate"), 1, "o Pular pede o pulo ao motor")
+	eq(hud.frame.speed_buttons[6].button_pressed, true, "e fica marcado enquanto o tempo pula")
+	await hud.set_speed(3)
+	eq([transport.count_calls("POST /players/p-1/wake"), transport.count_calls("POST /players/p-1/speed")], [1, 1], "um número encerra o pulo e pede a velocidade")
+	eq(hud.frame.speed_buttons[2].button_pressed, true, "o 3× fica marcado")
+	hud.frame.queue_free()
+	hud.queue_free()
+
+
+func test_the_real_time_notice_shows_once_per_world_even_after_a_restart() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS))
+	var app = await T.make_app(tree, T.transport())
+	app.player_hud.settings = GameSettings.load_from(SETTINGS)
+	app.player_hud.world_key = "Vila"
+	var notices := func() -> int: return app.toasts.history.filter(func(t) -> bool: return "tempo real" in String(t)).size()
+	var enter := func() -> void:
+		app._take_body(7)
+		app.toasts.dismiss("Agora o tempo corre") # o aviso já saiu da tela quando a pessoa sai e entra de novo
+
+	enter.call()
+	enter.call()
+	eq(notices.call(), 1, "entrar de novo no mesmo mundo não repete o aviso")
+	app.player_hud.settings = GameSettings.load_from(SETTINGS) # o jogo fechou e abriu de novo
+	enter.call()
+	eq(notices.call(), 1, "nem depois de reabrir o jogo (fica em settings.cfg)")
+	app.player_hud.world_key = "Sandbox"
+	enter.call()
+	eq(notices.call(), 2, "outro mundo avisa uma vez")
+	app.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS))

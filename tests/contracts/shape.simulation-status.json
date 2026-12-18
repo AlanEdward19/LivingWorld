@@ -10,6 +10,11 @@
   "playerSpeed": "number",
   "playersPresent?": "number",
   "rhythm?": "string",
+  "skipHoursPerSecond?": "number",
+  "speed?": "number",
+  "speeds?": [
+    "number"
+  ],
   "tickDeltaMs": "number",
   "ticksPerSecond": "number",
   "timeScale?": "number",

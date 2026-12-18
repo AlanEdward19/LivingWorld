@@ -15,6 +15,7 @@ const WorldStore := preload("res://Store/world_store.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const App := preload("res://Scenes/app.gd")
+const TimeRuler := preload("res://Scenes/time_ruler.gd")
 
 const FAST := {"rhythm": "Fast", "tickDeltaMs": 3600000, "ticksPerSecond": 1.0}
 
@@ -35,16 +36,16 @@ func test_entering_a_city_frames_all_of_it_without_falling_back_to_the_world_map
 
 
 func test_the_observer_speed_says_how_much_time_passes() -> void:
-	eq(Panels.ClockPanel.speed_item_text(1.0, FAST), "1× · 1 h/s", "1× é uma hora por segundo")
-	eq(Panels.ClockPanel.speed_item_text(12.0, FAST), "12× · 12 h/s")
-	eq(Panels.ClockPanel.speed_item_text(48.0, FAST), "48× · 2 dias/s")
-	eq(Panels.ClockPanel.speed_item_text(200.0, FAST), "200× · 8,3 dias/s")
-	eq(Panels.ClockPanel.speed_item_text(1.0, {"rhythm": "Fast", "tickDeltaMs": 1800000}), "1× · 30 min/s", "o Δ do motor manda, não um fixo")
-	eq(Panels.ClockPanel.speed_item_text(1.0, {"rhythm": "RealTime", "tickDeltaMs": 50}), "1×", "com jogador o fator fica sozinho")
-	check("1 hora(s) de jogo por segundo" in Panels.ClockPanel.speed_tooltip(1.0, FAST), Panels.ClockPanel.speed_tooltip(1.0, FAST))
+	# #535: "1×" é tempo real também para o observador (a régua do jogador); o ritmo rápido ocioso (1 h por tick) é o degrau Pular, com as horas por segundo na dica
+	var status := FAST.merged({"loopTicksPerSecond": 1.0, "speeds": [1, 3, 10, 60, 300], "speed": -1, "skipHoursPerSecond": 8.0, "timeScale": 1.0})
+	check("1 h de jogo por segundo" in TimeRuler.tooltip(-1, 6, Panels.ClockPanel.live_skip(status)), "o ritmo ocioso diz quanto corre: 1 h/s")
+	check("8 h de jogo por segundo" in TimeRuler.tooltip(-1, 6, status), "o pulo escolhido corre as horas do motor")
+	check("1 s de jogo por segundo" in TimeRuler.tooltip(1, 1, status) and "tempo real" in TimeRuler.tooltip(1, 1, status), TimeRuler.tooltip(1, 1, status))
+	eq(TimeRuler.rate_text(300, status), "5 min", "300× são 5 min de jogo por segundo")
 	var app = await T.make_app(tree, T.transport())
 	await app.clock_panel.refresh()
-	eq(app.clock_panel.speed_picker.get_item_text(0), "1× · 1 h/s", "o seletor do topo mostra o que 1× quer dizer")
+	eq(app.clock_panel.speed_picker.get_item_text(0), "1×", "o seletor do topo usa o rótulo do jogador")
+	eq(app.clock_panel.rungs[app.clock_panel.speed_picker.selected], -1, "o ritmo rápido ocioso marca o pulo, não o 1×")
 	app.queue_free()
 
 

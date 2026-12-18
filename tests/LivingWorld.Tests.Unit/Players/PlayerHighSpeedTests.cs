@@ -22,7 +22,8 @@ public class PlayerHighSpeedTests
     {
         Assert.Equal([1, 3, 10, 60, 300], Rules().Time.SpeedList);
         Assert.Equal(300, Rules().Time.MaxPlayerSpeed);
-        Assert.Equal([1, 2, 3], TimeRules.Default.SpeedList); // sem lista: 1..3 como na #260
+        Assert.Equal([1, 3, 10, 60, 300], TimeRules.Default.SpeedList); // #535: sem lista, a régua única (a mesma do sandbox)
+        Assert.Equal([1, 2, 3], (TimeRules.Default with { MaxPlayerSpeedValue = 3 }).SpeedList); // só o teto da #260: 1..3
         Assert.Equal([1, 2], (TimeRules.Default with { MaxPlayerSpeedValue = 2 }).SpeedList);
         Assert.True(Rules().Time.IsValidSpeed(0) && Rules().Time.IsValidSpeed(60) && !Rules().Time.IsValidSpeed(2) && !Rules().Time.IsValidSpeed(301));
     }

@@ -47,6 +47,11 @@ func set_speed(ticks_per_second: float) -> Dictionary:
 	return await transport.request("POST", "/simulation/speed", {"ticksPerSecond": ticks_per_second})
 
 
+## #535 (AD-391): o degrau da régua do tempo que o observador escolhe: uma velocidade do mundo (vezes o tempo real) ou −1, o pulo.
+func observer_speed(speed: int) -> Dictionary:
+	return await transport.request("POST", "/simulation/observer-speed", {"speed": speed})
+
+
 ## Identidade do mundo em andamento (ADR-0027): nome, período de origem ("" se desconhecido) e rótulos dos eixos de tecnologia.
 func world_info() -> Dictionary:
 	return await _fetch("/world/info", "world-info")

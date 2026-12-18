@@ -984,6 +984,23 @@
         ],
         "type": "object"
       },
+      "SetObserverSpeedRequest": {
+        "properties": {
+          "speed": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "speed"
+        ],
+        "type": "object"
+      },
       "SetSpeedRequest": {
         "properties": {
           "ticksPerSecond": {
@@ -3366,6 +3383,28 @@
     },
     "/simulation/advance-year": {
       "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/simulation/observer-speed": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetObserverSpeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK"
