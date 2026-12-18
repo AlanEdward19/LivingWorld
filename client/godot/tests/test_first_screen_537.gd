@@ -79,6 +79,27 @@ func test_spring_freezes_with_the_engine_ground() -> void:
 	renderer.queue_free()
 
 
+## #561: cada tipo de material novo compila um programa (~50 ms) no 1º quadro em que aparece. A fonte usa o shader do lago, a margem o
+## mesmo tipo da cor lisa dos prédios e o marco o mesmo do "sem luz" das figuras, os três já aquecidos (`Prewarm.steps`).
+func test_spring_and_mark_materials_add_no_new_shader_program() -> void:
+	var renderer := _terrain(_river_and_spring())
+	var water = renderer.water
+	eq(water.spring_material.shader, water.material.shader, "a fonte usa o mesmo programa do lago (só os uniformes mudam)")
+	var flat: StandardMaterial3D = preload("res://Scenes/render/building_renderer.gd")._shared_flat(Color("8a6a43"))
+	var rim: StandardMaterial3D = water.rim_mesh.material_override
+	eq([rim.shading_mode, rim.transparency, rim.vertex_color_use_as_albedo, rim.texture_filter], [flat.shading_mode, flat.transparency,
+		flat.vertex_color_use_as_albedo, flat.texture_filter], "a margem é do tipo da cor lisa (aquecida)")
+	var other := _terrain({Vector2i(4, 4): true})
+	check(other.water.rim_mesh.material_override == rim, "uma margem só para todos os pedaços")
+	var unlit: StandardMaterial3D = preload("res://Scenes/npc_props.gd").material(Color.WHITE, true)
+	var cities := CityRenderer.new()
+	var mark: StandardMaterial3D = cities._material()
+	eq([mark.shading_mode, mark.transparency], [unlit.shading_mode, unlit.transparency], "o marco é do tipo sem luz (aquecido)")
+	cities.free()
+	renderer.queue_free()
+	other.queue_free()
+
+
 func test_world_map_city_has_a_strong_mark_and_no_invented_pills() -> void:
 	var cities := CityRenderer.new()
 	tree.root.add_child(cities)

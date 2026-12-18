@@ -75,6 +75,7 @@ var rim_mesh: MeshInstance3D ## #537: a margem das fontes, uma malha só
 var spring_material: ShaderMaterial
 var far := false ## #537: no mapa-múndi as fontes somem (detalhe sem leitura de longe)
 static var _shader: Shader ## compilado uma vez por execução
+static var _rim: StandardMaterial3D ## #537: a margem das fontes, compartilhada por todos os pedaços
 var ice := 0.0 ## testável: 1 quando o motor diz chão congelado
 
 
@@ -362,11 +363,17 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}) -> void:
 	if spring_material == null:
 		spring_material = _water_material(SPRING_COLORS)
 	spring_mesh = _instance("Springs", build(springs, true, 1.0, SPRING_SUB), spring_material, SPRING_LEVEL - LEVEL)
-	var rim := StandardMaterial3D.new()
-	rim.albedo_color = Palette.earthy(RIM_COLOR)
-	rim.roughness = 0.9
-	rim_mesh = _instance("SpringRims", build(springs, false, THRESHOLD / RIM_THRESHOLD, SPRING_SUB), rim, SPRING_LEVEL - LEVEL - 0.01)
+	rim_mesh = _instance("SpringRims", build(springs, false, THRESHOLD / RIM_THRESHOLD, SPRING_SUB), _rim_material(), SPRING_LEVEL - LEVEL - 0.01)
 	_apply_far()
+
+
+## A margem: um material só na sessão, do mesmo tipo da cor lisa dos prédios (albedo + aspereza; o programa já vem do aquecimento #561).
+static func _rim_material() -> StandardMaterial3D:
+	if _rim == null:
+		_rim = StandardMaterial3D.new()
+		_rim.albedo_color = Palette.earthy(RIM_COLOR)
+		_rim.roughness = 0.9
+	return _rim
 
 
 func _water_material(colors: Dictionary) -> ShaderMaterial:
