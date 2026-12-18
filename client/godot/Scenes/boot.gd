@@ -2,6 +2,7 @@ extends Node
 ## Raiz do jogo: abre o menu principal; ao ter um mundo, entra na simulação (App); o menu de pausa (Esc) ou F10 volta.
 ## `--steps` (capturas e demos de desenvolvimento) pula o menu e vai direto ao mundo; `--steps "menu;…"` fotografa o menu.
 ## Se o próprio cliente ligou a API (LocalServer), desliga ao sair; nunca mexe em processo que não criou.
+## #587: com `--steps` as preferências e o progresso ficam numa pasta isolada (`Contract/user_dir.gd`), nunca no `user://` do jogador.
 
 const App := preload("res://Scenes/app.gd")
 const MainMenu := preload("res://Scenes/main_menu.gd")
@@ -12,6 +13,7 @@ const DevSteps := preload("res://Scenes/dev_steps.gd")
 const MenuSteps := preload("res://Scenes/menu/menu_steps.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
+const UserDir := preload("res://Contract/user_dir.gd")
 
 signal _quit_ready()
 
@@ -38,6 +40,8 @@ func _ready() -> void:
 	add_child(UiSounds.new()) # sons de interface do menu e da pausa (gerados por código; volume das Opções)
 	settings = GameSettings.load_from()
 	var steps := DevSteps.parse(OS.get_cmdline_user_args())
+	if not steps.is_empty():
+		print("user-dir: ", UserDir.dir()) # #587: onde esta execução guarda as preferências (nunca a pasta do jogador)
 	if MenuSteps.is_menu(steps):
 		_show_menu()
 		MenuSteps.run(self, steps)
@@ -82,6 +86,11 @@ func _play() -> void:
 	if prefs_applied: # #574: o sol do mundo nasce durante a montagem da cena; recebe o nível de sombras escolhido ao entrar
 		app.child_entered_tree.connect(func(node: Node): if node is DirectionalLight3D: settings.apply_light(node))
 	add_child(app)
+
+
+## #587: a pasta descartável de uma execução `--steps` não sobra no temporário.
+func _exit_tree() -> void:
+	UserDir.discard()
 
 
 func _notification(what: int) -> void:
