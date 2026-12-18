@@ -10,7 +10,8 @@ signal speed_chosen(speed: int) ## #260: o jogador pediu pausa (0), 1×, 2× ou 
 
 const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("e0a43a")], ["thirst", "Sede", Color("4aa3df")],
 	["sleep", "Sono", Color("9b7fd1")]]
-const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure: roda)   Clique ir até/interagir   R golpe\nI mochila   J metas   O carreira   B comprar   C câmera   Q ombro   V paredes   %s tempo   + − zoom   F1 ajuda   Esc menu" ## #227: duas linhas (cabe em 1280)
+const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure: roda)   Clique ir até/interagir\nI mochila   J metas   O carreira   C câmera   Q ombro   + − zoom   F1 ajuda   Esc menu" ## #227: duas linhas (cabe em 1280); #543: só o que vale agora (casa, tempo e briga entram pelo contexto)
+const HOME_HINTS := "B comprar   V paredes   " ## #543: comprar e cortar paredes só valem dentro de casa (fora o B e o V só dizem que não dá)
 const GoalsPanel := preload("res://Scenes/goals_panel.gd")
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, desempenho, contas e vagas (tecla O)
 const NeedIcon := preload("res://Scenes/need_icon.gd")
@@ -22,7 +23,20 @@ const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
 const PlayerGuide := preload("res://Scenes/player_guide.gd")
 const ReturnPanel := preload("res://Scenes/return_panel.gd")
 const RelationPanel := preload("res://Scenes/relation_panel.gd")
-const COMBAT_HINTS := "   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado; já está nas dicas)
+const COMBAT_HINTS := "   R golpe   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
+## #543 (auditoria AAA): o leiaute do HUD do jogador. O cartão tem largura fixa no canto de baixo à esquerda (o texto quebra em vez de alargar
+## e invadir a faixa de teclas); a faixa de teclas e os avisos moram à direita dele, embaixo; a dica do E fica logo abaixo do miolo da tela.
+## O miolo (40% x 40%) é do corpo e da mira: nada do HUD fica nele.
+const CARD_W := 320.0 ## px do cartão do corpo (e da barra da ação e da relação, empilhadas acima dele)
+const EDGE := 16.0 ## px da borda da tela
+const GAP := 8.0 ## px entre dois painéis empilhados
+const HINTS_BOTTOM := 10.0 ## px da faixa de teclas à base da tela
+const MIDDLE := 0.4 ## fração da tela (largura e altura) do miolo livre, centrado
+const BELOW_MIDDLE := 0.7 ## a âncora da dica do E, da recarga e da guarda: a base do miolo
+const PROMPT_BAND := 60.0 ## px abaixo da base do miolo que a dica do E, a recarga e a guarda ocupam (os avisos ficam abaixo disto)
+const TOAST_MAX_W := 640.0 ## px: o aviso mais largo quebra em linhas em vez de cruzar a tela
+const TEXT_W := CARD_W - 24.0 ## px do texto dentro do cartão (as margens do painel)
+const GOAL_W := 560.0 ## px da linha da meta sob o relógio (em 1280 não chega aos botões de tempo)
 const COOLDOWN_MAX_MS := 2000.0 ## a barra de recarga enche em até isto
 const WHEEL_MIN_RADIUS := 96.0 ## px: a roda nunca fecha mais que isto (o centro, a mira, fica limpo)
 const WHEEL_AIM_CLEAR := 30.0 ## px de folga em volta da mira (centro da tela) sem botão
@@ -141,6 +155,9 @@ var blocked := false: ## #240: popup aberto: a dica do E some (volta ao fechar, 
 			pause_label.text = pause_text(menu_panel != null and menu_panel.visible)
 			place_pause_band()
 		prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked
+		if blocked: # #543: com um popup aberto o mundo espera: a recarga e a guarda saem do meio da tela junto com a dica do E
+			cooldown.visible = false
+			guard_label.visible = false
 var _engine_action := ""
 var _doing := "" ## #246: a ação do corpo (uso, interação) como a barra a diz; vence o "Parado" do motor no cartão
 var guide: PanelContainer ## #238: o guia da primeira posse
@@ -159,11 +176,11 @@ func _init() -> void:
 	card = PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.72), 10))
 	card.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	card.offset_left = 16
-	card.offset_bottom = -44
-	card.offset_top = -44
+	card.offset_left = EDGE
+	card.offset_bottom = -EDGE # #543: a faixa de teclas mora à direita do cartão, não embaixo dele
+	card.offset_top = -EDGE
 	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	card.custom_minimum_size.x = 260
+	card.custom_minimum_size.x = CARD_W
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(card)
 	var box := VBoxContainer.new()
@@ -171,7 +188,7 @@ func _init() -> void:
 	card.add_child(box)
 	name_label = _label(20, Color.WHITE)
 	box.add_child(name_label)
-	action_label = _label(14, Color(1, 1, 1, 0.7))
+	action_label = _wrap(_label(14, Color(1, 1, 1, 0.7)), TEXT_W)
 	box.add_child(action_label)
 	mood_row = HBoxContainer.new()
 	mood_row.add_theme_constant_override("separation", 6)
@@ -180,7 +197,7 @@ func _init() -> void:
 	mood_icon = NeedIcon.new("calm", Color("9fc9a2"))
 	mood_icon.set_zoom(1.4)
 	mood_row.add_child(mood_icon)
-	mood_label = _label(16, Color("9fc9a2"))
+	mood_label = _wrap(_label(16, Color("9fc9a2")), TEXT_W - 30.0) # #543: "Tranquilo, por Fome é a mais baixa (53%) · Indo: Beber água" quebra a linha em vez de alargar o cartão
 	mood_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mood_row.add_child(mood_label)
 	moments_box = VBoxContainer.new()
@@ -190,15 +207,15 @@ func _init() -> void:
 	switch_label = _label(17, Color("9ad0ff")) # #260: a troca de pessoa (G) é uma das coisas centrais do sandbox: maior e mais clara
 	switch_label.visible = false
 	box.add_child(switch_label)
-	purse_label = _label(15, Color("ffe9a6"))
+	purse_label = _wrap(_label(15, Color("ffe9a6")), TEXT_W)
 	purse_label.visible = false
 	box.add_child(purse_label)
 	career_label = _label(13, Color("9ad0ff")) # #263: só a linha do emprego e da conta; o resto mora no painel da carreira (O)
 	career_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	career_label.custom_minimum_size.x = 244
+	career_label.custom_minimum_size.x = TEXT_W
 	career_label.visible = false
 	box.add_child(career_label)
-	will_label = _label(12, Color(1, 1, 1, 0.55)) # #268: o livre-arbítrio do corpo sem ordem (U liga e desliga), como no Sims
+	will_label = _wrap(_label(12, Color(1, 1, 1, 0.55)), TEXT_W) # #268: o livre-arbítrio do corpo sem ordem (U liga e desliga), como no Sims
 	will_label.visible = false
 	box.add_child(will_label)
 	for spec in BARS:
@@ -210,17 +227,17 @@ func _init() -> void:
 	box.add_child(catalog_box)
 	need_hint = _label(13, Color("ffd27a"))
 	need_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	need_hint.custom_minimum_size.x = 244
+	need_hint.custom_minimum_size.x = TEXT_W
 	need_hint.visible = false
 	box.add_child(need_hint)
 	queue_label = _label(13, Color("9ad0ff"))
 	queue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	queue_label.custom_minimum_size.x = 244
+	queue_label.custom_minimum_size.x = TEXT_W
 	queue_label.visible = false
 	box.add_child(queue_label)
 	relation = RelationPanel.new()
 	relation.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT) # #267: empilhado acima do cartão (antes ficava no meio e cobria o cartão do corpo)
-	relation.offset_left = 16
+	relation.offset_left = EDGE
 	relation.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(relation)
 	turn_box = HBoxContainer.new() # #267: o turno sem armadilha: o botão de ir agora e o de pular até a volta
@@ -235,10 +252,12 @@ func _init() -> void:
 	away_panel = PanelContainer.new()
 	away_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.82), 12))
 	away_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	away_panel.offset_top = -190 # acima da mira e do alvo do E (o aviso não cobre o centro da tela)
-	away_panel.offset_bottom = -190
+	away_panel.anchor_top = (1.0 - MIDDLE) / 2.0 # #543: a base do aviso encosta no alto do miolo (antes metade dele caía no miolo, sobre o corpo)
+	away_panel.anchor_bottom = away_panel.anchor_top
+	away_panel.offset_top = -GAP
+	away_panel.offset_bottom = -GAP
 	away_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	away_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	away_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	away_panel.visible = false
 	add_child(away_panel)
 	var away_box := VBoxContainer.new()
@@ -255,21 +274,21 @@ func _init() -> void:
 	busy_panel = PanelContainer.new() # #241: "Cortando lenha — 40%" e a barra, acima do cartão; só enquanto o motor diz que o corpo está ocupado
 	busy_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.72), 8))
 	busy_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	busy_panel.offset_left = 16
+	busy_panel.offset_left = EDGE
 	busy_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	busy_panel.custom_minimum_size.x = 260
+	busy_panel.custom_minimum_size.x = CARD_W
 	busy_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	busy_panel.visible = false
 	add_child(busy_panel)
 	var busy_box := VBoxContainer.new()
 	busy_box.add_theme_constant_override("separation", 3)
 	busy_panel.add_child(busy_box)
-	busy_label = _label(14, Color("ffe9a6"))
+	busy_label = _wrap(_label(14, Color("ffe9a6")), TEXT_W)
 	busy_box.add_child(busy_label)
 	busy_bar = ProgressBar.new()
 	busy_bar.show_percentage = false
 	busy_bar.max_value = 1.0
-	busy_bar.custom_minimum_size = Vector2(236, 6)
+	busy_bar.custom_minimum_size = Vector2(TEXT_W, 6)
 	busy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	busy_bar.add_theme_stylebox_override("background", _style(Color(1, 1, 1, 0.12), 3))
 	busy_bar.add_theme_stylebox_override("fill", _style(Color("e0a43a"), 3))
@@ -304,9 +323,12 @@ func _init() -> void:
 	speed_box.visible = false
 	add_child(speed_box)
 	_build_speed_buttons(DEFAULT_SPEEDS)
-	goal_label = _label(14, Color(1, 1, 1, 0.65))
+	goal_label = _label(14, Color(1, 1, 1, 0.9)) # #543: mais claro (a meta é lida de dia, sobre o céu claro)
 	goal_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	goal_label.offset_top = 40
+	goal_label.offset_left = -GOAL_W / 2.0 # #543: largura fixa; a meta longa termina em "…" em vez de correr até os botões de tempo
+	goal_label.offset_right = GOAL_W / 2.0
+	goal_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	goal_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	goal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	goal_label.add_theme_constant_override("outline_size", 5)
@@ -321,8 +343,11 @@ func _init() -> void:
 	return_panel = ReturnPanel.new() # #63: a volta do personagem próprio (o que mudou enquanto esteve fora)
 	add_child(return_panel)
 	prompt = _label(17, Color.WHITE)
-	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	prompt.offset_top = 34
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	prompt.anchor_top = BELOW_MIDDLE # #543: logo abaixo do miolo (antes a 34 px da mira, sobre o corpo em 3ª pessoa)
+	prompt.anchor_bottom = BELOW_MIDDLE
+	prompt.offset_top = 4
+	prompt.offset_bottom = 4
 	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_constant_override("outline_size", 6)
@@ -331,31 +356,39 @@ func _init() -> void:
 	add_child(prompt)
 	hints = _label(13, Color(1, 1, 1, 0.75))
 	hints.text = hint_text()
-	hints.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	hints.offset_top = -50
-	hints.offset_bottom = -10
-	hints.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE) # #543: à direita do cartão, nunca por cima dele (antes centrada, cruzava o cartão)
+	hints.offset_left = EDGE + CARD_W + EDGE
+	hints.offset_right = -EDGE
+	hints.offset_top = -HINTS_BOTTOM
+	hints.offset_bottom = -HINTS_BOTTOM
+	hints.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hints.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hints.add_theme_constant_override("outline_size", 5)
-	hints.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	hints.add_theme_constant_override("outline_size", 6) # #543: contorno mais forte: legível sobre o chão claro do dia
+	hints.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	add_child(hints)
 	cooldown = ProgressBar.new() # #234: recarga discreta sob a mira (só enquanto o corpo se recupera do golpe)
 	cooldown.show_percentage = false
 	cooldown.max_value = 1.0
 	cooldown.custom_minimum_size = Vector2(64, 4)
 	cooldown.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	cooldown.anchor_top = BELOW_MIDDLE # #543: com a dica do E, abaixo do miolo
+	cooldown.anchor_bottom = BELOW_MIDDLE
 	cooldown.offset_left = -32
 	cooldown.offset_right = 32
-	cooldown.offset_top = 26
-	cooldown.offset_bottom = 30
-	cooldown.add_theme_stylebox_override("background", _style(Color(1, 1, 1, 0.1), 2))
-	cooldown.add_theme_stylebox_override("fill", _style(Color(1, 0.8, 0.45, 0.7), 2))
+	cooldown.offset_top = 32 # sob a dica do E
+	cooldown.offset_bottom = 36
+	cooldown.add_theme_stylebox_override("background", _thin(_style(Color(1, 1, 1, 0.1), 2)))
+	cooldown.add_theme_stylebox_override("fill", _thin(_style(Color(1, 0.8, 0.45, 0.7), 2)))
 	cooldown.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cooldown.visible = false
 	add_child(cooldown)
 	guard_label = _label(13, Color("9ad0ff"))
-	guard_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	guard_label.offset_top = 34
+	guard_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	guard_label.anchor_top = BELOW_MIDDLE
+	guard_label.anchor_bottom = BELOW_MIDDLE
+	guard_label.offset_top = 40
+	guard_label.offset_bottom = 40
 	guard_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	guard_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	guard_label.add_theme_constant_override("outline_size", 5)
@@ -399,6 +432,12 @@ func _turn_button(text: String, action: Callable) -> Button:
 	return button
 
 
+## Sem margem: a barra fina (a recarga do golpe) fica com a altura que se pede, não a da margem do painel.
+static func _thin(style: StyleBoxFlat) -> StyleBoxFlat:
+	style.set_content_margin_all(0)
+	return style
+
+
 static func _style(color: Color, radius: int) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
@@ -411,11 +450,40 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 
 
 ## #227: a dica de teclas em duas linhas (a de combate vai ao fim da primeira): cada uma cabe em 1280 px.
-## #436: as teclas do tempo seguem a lista de velocidades do motor ("0–5" com cinco velocidades; sem lista, a de antes).
-static func hint_text(speed_count: int = -1) -> String:
-	var count := DEFAULT_SPEEDS.size() if speed_count < 0 else maxi(speed_count, 1)
-	var lines := (HINTS % ("0–%d" % count)).split("\n")
-	return lines[0] + COMBAT_HINTS + "\n" + lines[1]
+## #436: as teclas do tempo seguem a lista de velocidades do motor ("0–5" com cinco velocidades).
+## #543: só o que vale agora: o tempo só quando o motor deixa mudá-lo e já disse quantas velocidades há (`speed_count` 0 = não diz nada, em vez
+## de um "0–3" inventado que virava "0–5"), o combate só numa briga, comprar e paredes só dentro de casa.
+static func hint_text(speed_count: int = 0, combat: bool = false, inside: bool = false) -> String:
+	var lines := HINTS.split("\n")
+	var first := lines[0] + (COMBAT_HINTS if combat else "")
+	var second := (HOME_HINTS if inside else "") + lines[1] + ("   0–%d tempo" % speed_count if speed_count > 0 else "")
+	return first + "\n" + second
+
+
+var _hint_speeds := 0
+var _hint_combat := false
+var _hint_inside := false
+
+
+## #543: o contexto da faixa de teclas, do motor: o corpo está dentro de um prédio (`placed`) e numa briga (golpe, guarda ou golpe recebido
+## há pouco). Só reescreve o texto quando algo muda.
+func set_hint_context(inside: bool, combat: bool) -> void:
+	if inside == _hint_inside and combat == _hint_combat:
+		return
+	_hint_inside = inside
+	_hint_combat = combat
+	_refresh_hints()
+
+
+func _refresh_hints() -> void:
+	if hints != null:
+		hints.text = hint_text(_hint_speeds, _hint_combat, _hint_inside)
+
+
+static func _wrap(label: Label, width: float) -> Label:
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = width
+	return label
 
 
 ## #436: a linha das velocidades da ajuda F1, montada da lista que o motor declara (`speeds` do tempo do jogador):
@@ -560,11 +628,15 @@ func _note_row(id: String, value: float, per_hour: Variant) -> void:
 
 ## #267: o painel da relação fica acima do cartão do corpo (e da barra de ação): nunca o cobre. `card_height` e `busy_height` (0 sem barra) vêm do layout.
 static func stack_offset(card_height: float, busy_height: float) -> float:
-	return -(44.0 + card_height + 8.0 + (busy_height + 8.0 if busy_height > 0.0 else 0.0))
+	return -(EDGE + card_height + GAP + (busy_height + GAP if busy_height > 0.0 else 0.0))
 
 
 func _process(delta: float) -> void:
 	_publish_hud_rects()
+	if visible:
+		place_toasts()
+	if busy_panel.visible: # #543: a barra da ação acompanha a altura do cartão (que muda com o texto que quebra)
+		busy_panel.offset_bottom = -EDGE - card.size.y - GAP
 	if relation != null and relation.visible:
 		relation.offset_bottom = stack_offset(card.size.y, busy_panel.size.y if busy_panel.visible else 0.0)
 	if _pulse_id == "" or not _rows.has(_pulse_id):
@@ -573,6 +645,79 @@ func _process(delta: float) -> void:
 	var wave := 0.5 + 0.5 * sin(_pulse_clock * TAU * PULSE_HZ)
 	var bar: ProgressBar = _rows[_pulse_id].bar
 	bar.modulate = Color(1.0, 0.55 + 0.4 * wave, 0.55 + 0.4 * wave)
+
+
+var toasts: Control = null ## #543: os avisos do app (toasts.gd); no modo jogador moram à direita do cartão, logo acima da faixa de teclas
+var _toast_view := Vector2.ZERO
+
+
+## #543: a área dos avisos no modo jogador: à direita do cartão (nunca sobre ele), acima da faixa de teclas (nunca sobre ela) e abaixo da
+## dica do E (nunca no miolo da tela). Só mexe quando a tela, a altura da faixa ou o lugar (o app o troca ao sair do modo jogador) mudam.
+func place_toasts() -> void:
+	if toasts == null or not is_instance_valid(toasts):
+		return
+	var view := size
+	var hints_h := maxf(hints.size.y, hints.get_combined_minimum_size().y)
+	var left := EDGE + CARD_W + EDGE
+	var right := view.x - EDGE
+	var bottom := view.y - HINTS_BOTTOM - hints_h - GAP
+	var top := view.y * BELOW_MIDDLE + PROMPT_BAND
+	if return_panel != null and return_panel.visible: # o painel da volta (no alto, centrado) desce até a faixa: os avisos vão para o lado mais largo dele
+		var panel := return_panel.get_global_rect()
+		if panel.end.y > top:
+			if right - (panel.end.x + GAP) >= (panel.position.x - GAP) - left:
+				left = maxf(left, panel.end.x + GAP)
+			else:
+				right = minf(right, panel.position.x - GAP)
+	var same := toasts.anchor_left == 0.0 and toasts.anchor_top == 1.0 and toasts.offset_left == left and toasts.offset_right == right - view.x
+	if same and toasts.offset_bottom == bottom - view.y and view == _toast_view:
+		return
+	_toast_view = view
+	toasts.anchor_left = 0.0
+	toasts.anchor_right = 1.0
+	toasts.anchor_top = 1.0
+	toasts.anchor_bottom = 1.0
+	toasts.offset_left = left
+	toasts.offset_right = right - view.x
+	toasts.offset_bottom = bottom - view.y
+	toasts.offset_top = bottom - view.y
+	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	if toasts.has_method("set_limits"):
+		toasts.set_limits(minf(TOAST_MAX_W, right - left), maxf(0.0, bottom - top))
+
+
+## #543: os retângulos do que o HUD mostra agora (só os visíveis), pelo nome: o teste de leiaute e o passo `hudrects` leem.
+func hud_layout() -> Dictionary:
+	var out := {}
+	var named := {"card": card, "busy": busy_panel, "relation": relation, "hints": hints, "prompt": prompt, "guard": guard_label,
+		"cooldown": cooldown, "clock": clock_label, "goal": goal_label, "speed": speed_box, "turn": turn_box, "away": away_panel}
+	for key in named:
+		var node: Control = named[key]
+		if node != null and node.is_visible_in_tree() and node.size.x > 0.0 and String(node.get("text") if "text" in node else "x") != "":
+			out[key] = node.get_global_rect()
+	if toasts != null and is_instance_valid(toasts) and toasts.is_visible_in_tree():
+		var i := 0
+		for child in toasts.get_children():
+			if child is Control and child.visible and not child.is_queued_for_deletion():
+				out["toast%d" % i] = child.get_global_rect()
+				i += 1
+	return out
+
+
+## #543: os popups que o HUD não pode cobrir (o guia, a volta do personagem, as metas, a carreira, a mochila), visíveis agora.
+func popup_layout() -> Dictionary:
+	var out := {}
+	var named := {"guide": guide, "return": return_panel, "goals": goals, "career": career_panel, "inventory": inventory}
+	for key in named:
+		var node: Control = named[key]
+		if node != null and node.is_visible_in_tree():
+			out[key] = node.get_global_rect()
+	return out
+
+
+## #543: o miolo da tela (40% x 40%, centrado), livre para o corpo e a mira.
+static func middle_of(view: Vector2) -> Rect2:
+	return Rect2(view * (1.0 - MIDDLE) / 2.0, view * MIDDLE)
 
 
 ## #274: o que este HUD cobre na tela, para o balão de quem está atrás subir em vez de ficar escondido (o cartão do corpo, a relação e a barra de ação).
@@ -602,7 +747,7 @@ static func queue_text(list: Array) -> String:
 	var parts: PackedStringArray = []
 	for i in list.size():
 		parts.append("%d %s" % [i + 1, String(list[i].get("label", ""))])
-	return "Fila: " + " · ".join(parts) + "\n(Shift+1–%d tira da fila)" % list.size()
+	return "Fila: " + " · ".join(parts) + "\n(Shift+%s tira da fila)" % ("1" if list.size() == 1 else "1–%d" % list.size()) # #543: um item, "Shift+1" (não "1–1")
 
 
 ## #241: a ação em andamento ("Cortando lenha — 40%", `fraction` 0..1); texto vazio esconde a barra. Fica logo acima do cartão do corpo.
@@ -616,7 +761,7 @@ func set_busy(text: String, fraction: float) -> void:
 		return
 	busy_label.text = text
 	busy_bar.value = fraction
-	busy_panel.offset_bottom = -44.0 - card.size.y - 8.0
+	busy_panel.offset_bottom = -EDGE - card.size.y - GAP
 
 
 ## #228: o próprio corpo anda pela previsão local (permitida só para ele): o cartão diz "Andando"/"Correndo"; "" volta à ação do motor.
@@ -630,7 +775,7 @@ func set_motion(kind: String) -> void:
 ## #234: o combate lido do motor: `strike_wait_ms` (recarga do golpe), `guard` ("Block" ou "Dodge" enquanto vale) e a recarga da guarda.
 ## A barra só aparece enquanto falta recarga; a guarda mostra uma palavra. Nada aparece fora de briga.
 func set_combat(strike_wait_ms: int, guard: String, guard_wait_ms: int) -> void:
-	var waiting := strike_wait_ms > 0
+	var waiting := strike_wait_ms > 0 and not blocked
 	if cooldown.visible != waiting:
 		cooldown.visible = waiting
 	if waiting:
@@ -638,7 +783,7 @@ func set_combat(strike_wait_ms: int, guard: String, guard_wait_ms: int) -> void:
 	var text := ("Guarda" if guard == "Block" else "Esquiva") if guard != "" else ("Guarda recarregando" if guard_wait_ms > 0 else "")
 	if guard_label.text != text:
 		guard_label.text = text
-	guard_label.visible = text != ""
+	guard_label.visible = text != "" and not blocked
 
 
 ## #238: o chão sob o corpo (`ground` da pose do motor): "Chão pesado −40%"; vazio fora de rua e mato (dentro de prédio).
@@ -662,17 +807,13 @@ static func ground_label(drag: Variant) -> String:
 	var slow := int(drag.get("slowPct", 0))
 	if slow <= 0:
 		return text
-	var cause := ""
-	match String(drag.get("cause", "")):
-		"load":
-			cause = " (carga)"
-		"tired":
-			cause = " (cansaço)"
-		"weather":
-			cause = " (lama ou neve)"
-		"body":
-			cause = " (corpo)"
-	return "%s −%d%%%s" % [text, slow, cause]
+	return "%s · passo %d%% mais lento%s" % [text, slow, SLOW_CAUSE.get(String(drag.get("cause", "")), "")]
+
+
+## #543: por que o passo está mais lento, como o motor diz (`PlayerWalk.DragOf`: o maior freio). Antes "Chão pesado −22% (corpo)" não dizia
+## o que o corpo tinha a ver; agora a causa diz o que pesa ("pelo peso e pela saúde": o motor soma IMC, passada da criança e saúde).
+const SLOW_CAUSE := {"load": " pela carga", "tired": " pelo sono", "weather": " pela lama ou neve", "body": " pelo peso e pela saúde",
+	"ground": " pelo chão e pela subida"}
 
 
 func _show_action() -> void:
@@ -708,7 +849,7 @@ func set_mood(mood: Variant) -> void:
 		moments_box.remove_child(child)
 		child.queue_free()
 	for line in lines:
-		var label := _label(13, Color("8fdc9a") if bool(line.good) else Color("ff9a8a"))
+		var label := _wrap(_label(13, Color("8fdc9a") if bool(line.good) else Color("ff9a8a")), TEXT_W)
 		label.text = String(line.text)
 		label.tooltip_text = String(line.tip)
 		moments_box.add_child(label)
@@ -839,6 +980,10 @@ func set_speed(view: Dictionary) -> void:
 	var list: Array = speeds_of(view)
 	if speed_values.size() != list.size() + 1 or speed_values.slice(1) != list:
 		_build_speed_buttons(list)
+	var keys := list.size() if can else 0 # #543: sem poder mudar o tempo (outro jogador no mundo), a faixa não oferece as teclas do tempo
+	if keys != _hint_speeds:
+		_hint_speeds = keys
+		_refresh_hints()
 	for i in speed_buttons.size():
 		speed_buttons[i].set_pressed_no_signal(int(speed_values[i]) == speed_now)
 
@@ -872,8 +1017,6 @@ func _build_speed_buttons(list: Array) -> void:
 	speed_buttons.clear()
 	speed_values = [0]
 	speed_values.append_array(list)
-	if hints != null:
-		hints.text = hint_text(list.size())
 	speed_box.offset_left = -(16 + 44 * speed_values.size())
 	for i in speed_values.size():
 		var value := int(speed_values[i])
@@ -905,6 +1048,13 @@ static func prompt_text(line: String) -> String:
 	var target := line.substr(0, cut)
 	var verb := line.substr(cut + 2)
 	return "%s · %s" % [verb, target] # #228: sem emoji: a fonte do jogo não tem o glifo (aparecia um quadrado)
+
+
+## O título da roda: "1–8 escolhe" com várias linhas; #543: com uma só, "1 escolhe" (antes "1–1 escolhe").
+static func wheel_title(count: int) -> String:
+	if count <= 0:
+		return "Nada ao alcance\nEsc fecha"
+	return "O que fazer\n%s escolhe · Esc fecha" % ("1" if count == 1 else "1–%d" % count)
 
 
 ## #228: raio da roda para `n` fatias de ângulo igual: cresce de WHEEL_MIN_RADIUS até nenhum botão (com WHEEL_GAP) tocar outro.
@@ -1226,9 +1376,7 @@ func _render_menu() -> void:
 	var top := rects[0].position.y if as_list else -(radius + WHEEL_BUTTON.y / 2.0)
 	var bottom: float = (rects.back().end.y if as_list else radius + WHEEL_BUTTON.y / 2.0) if not rects.is_empty() else 0.0
 	var title := _label(15, Color("ffe9a6"))
-	title.text = ("O que fazer
-1–%d escolhe · Esc fecha" % list.size()) if not list.is_empty() else "Nada ao alcance
-Esc fecha"
+	title.text = wheel_title(list.size())
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size = Vector2(240, 40)
 	title.position = Vector2(-120, top - 52.0 if not as_list else top - LIST_TITLE_H) # #228: acima da roda, longe da mira

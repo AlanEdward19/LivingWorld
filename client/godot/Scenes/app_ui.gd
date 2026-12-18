@@ -355,6 +355,9 @@ static func _side(app, ui: Control) -> void:
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.note_home_food(body)) # #322: a comida estragada e o lixo da casa do corpo
 	app.buy_mode = BuyMode.new() # #264: modo comprar e construir (B): câmera de cima, catálogo, fantasma, obra
 	ui.add_child(app.buy_mode)
+	app.buy_mode.visibility_changed.connect(func(): # #543: no modo comprar a câmera olha a casa de cima: o nome dos outros prédios ("Escola") saía cortado sob a barra
+		if app.world_view != null and app.world_view.building_labels != null:
+			app.world_view.building_labels.visible = not app.buy_mode.visible)
 	app.buy_mode.api = app.player_hud.api
 	app.buy_mode.rig = app.rig
 	app.buy_mode.stage = app.stage
@@ -490,14 +493,31 @@ static func _windows(app, ui: Control) -> void:
 	app.conversation.closed.connect(func(): app._on_player_menu(false)) # AD-197k: fechada a conversa, o cursor volta a ser o olhar
 	if app.player_frame != null:
 		app.modal.cover(app.player_frame.hints) # #237/#240: a dica de teclas fica atrás de qualquer popup: some enquanto ele está aberto
-	app.conversation.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.conversation.anchor_top = 1.0 # faixa fixa na base da tela
-	app.conversation.offset_left = 310
-	app.conversation.offset_right = -430
-	app.conversation.offset_top = -262
-	app.conversation.offset_bottom = -34
+	place_conversation(app)
+	app.conversation.visibility_changed.connect(func(): place_conversation(app)) # #543: no modo jogador, à direita do cartão do corpo
 	app.conversation.warning.connect(func(text: String): app.toasts.push(text))
 	ui.add_child(app.conversation)
+
+
+const CONVERSATION_W := 900.0 ## #543: px da conversa no modo jogador (cabe à direita do cartão em 1280)
+
+
+## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #543: no modo jogador ela começa à direita do cartão do
+## corpo (antes cobria o cartão, com as necessidades, enquanto se conversava) e tem largura de leitura.
+static func place_conversation(app) -> void:
+	var talk: Control = app.conversation
+	talk.set_anchors_preset(Control.PRESET_FULL_RECT)
+	talk.anchor_top = 1.0
+	talk.offset_top = -262
+	if app.player_mode:
+		talk.anchor_right = 0.0
+		talk.offset_left = PlayerFrame.EDGE + PlayerFrame.CARD_W + PlayerFrame.EDGE
+		talk.offset_right = talk.offset_left + CONVERSATION_W
+		talk.offset_bottom = -PlayerFrame.EDGE
+	else:
+		talk.offset_left = 310
+		talk.offset_right = -430
+		talk.offset_bottom = -34
 
 
 static func _bottom(app, ui: Control) -> void:
@@ -532,6 +552,8 @@ static func _bottom(app, ui: Control) -> void:
 	app.toasts.offset_top = 64
 	app.toasts.offset_bottom = 240
 	ui.add_child(app.toasts)
+	if app.player_frame != null:
+		app.player_frame.toasts = app.toasts # #543: no modo jogador o HUD põe os avisos à direita do cartão, acima da faixa de teclas
 	var help := Label.new()
 	help.text = HELP
 	help.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)

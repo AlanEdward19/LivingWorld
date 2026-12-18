@@ -471,7 +471,7 @@ func test_the_backpack_opens_with_i_or_tab_and_shows_what_the_engine_says() -> v
 
 ## #227: a dica de teclas tem duas linhas, cada uma cabe em 1280 px, e nenhuma tecla some.
 func test_the_key_hints_fit_in_1280_in_two_lines() -> void:
-	var text: String = PlayerFrame.hint_text()
+	var text: String = PlayerFrame.hint_text(5, true, true) # #543: o pior caso, em casa, numa briga e com o tempo do motor
 	var lines := text.split("\n")
 	eq(lines.size(), 2, "duas linhas")
 	var font := ThemeDB.fallback_font
