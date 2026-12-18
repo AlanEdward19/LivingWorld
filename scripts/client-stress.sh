@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # FPS do cliente Godot na cena que o jogador vê, PAREADO contra a main (#457, #528). Cenários (média, p1/p5 = FPS no percentil
 # 99/95 do tempo de quadro, pior quadro e draw calls de cada um):
-#   stress  `stress:500`, 500 NPCs sintéticos (vsync)        house  casa do sandbox aberta, `menu;sandbox;wait:3;fps:5` (vsync)
+#   stress  `stress:500`, 500 NPCs sintéticos (vsync)        house  casa do sandbox aberta, `menu;sandbox;wait:3;perf:5` (vsync)
 #   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
 # API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
 # Uso: bash scripts/client-stress.sh [--compare [ref]] [--rounds N] [--tol PCT] [--p1-tol PCT] [--only a,b] [--no-house] [cliente]
@@ -18,7 +18,7 @@ set -uo pipefail
 # Piso por cenário, "cenário:média_mín:p1_mín:pendência" ("-" = sem piso nesse número ou sem pendência). Meta AAA da auditoria
 # (#527/#528): Cidade (400) média ≥ 90 e p1 ≥ 50 sem vsync; Vila (150) p1 ≥ 60; casa com vsync travada em ~60; stress o piso do
 # ADR-0047 (50). A Cidade e a Vila estão a 15 e 40 FPS até a #527 entrar: a PR da #527 troca "#527" por "-" (vira bloqueante).
-FLOORS="stress:50:-:- house:55:50:- village:60:60:#527 city:90:50:#527"
+FLOORS="stress:50:-:- house:55:50:- village:60:60:- city:90:50:-"
 
 # Veredito: stress_verdict "<amostras base>" "<amostras atual>" <tol%> -> "medBase medAtual delta% paresAbaixo pares veredito".
 # As listas são pareadas pela posição; entradas "-" (rodada falha) descartam o par.
@@ -65,6 +65,21 @@ floor_spec() {
 # Mediana de uma lista com "-" (rodadas falhas); "-" se não sobra nada.
 median_of() { local r; r="$(stress_verdict "$1" "$1" 0)"; case "$r" in *insuficiente) echo - ;; *) echo "${r%% *}" ;; esac; }
 
+# A linha de medida de uma rodada -> "fps p1 p5 pior_ms draws" ("-" no que falta; "- - - - -" = rodada falha). Lê o `perf` (#527:
+# avg_fps, p1_fps, p5_fps, worst_ms, draws e scope), o `stress` e o `fps` de antes. A vista da cidade (village, city) que não
+# entrou na cidade (scope diferente de City) é rodada falha: mediria o mapa do mundo.
+parse_measure() {
+  local line=" $2" fps
+  field() { local v; v="$(printf '%s\n' "$line" | sed -n "s/.* $1=\([0-9.]*\).*/\1/p")"; printf '%s' "$v"; }
+  fps="$(field avg_fps)"; [ -n "$fps" ] || fps="$(field fps)"
+  [ -n "$fps" ] || fps="$(printf '%s\n' "$line" | sed -n 's/^ fps: \([0-9.]*\).*/\1/p')"
+  case "$1" in village | city) case "$line" in *" scope="*) [[ "$line" == *" scope=City "* || "$line" == *" scope=City" ]] || fps="" ;; esac ;; esac
+  [ -n "$fps" ] || { echo "- - - - -"; return; }
+  local p1 p5 worst draws
+  p1="$(field p1_fps)"; p5="$(field p5_fps)"; worst="$(field worst_ms)"; [ -n "$worst" ] || worst="$(field pior_quadro_ms)"; draws="$(field draws)"
+  echo "$fps ${p1:--} ${p5:--} ${worst:--} ${draws:--}"
+}
+
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0   # `source` só carrega as funções (testes)
 
 cd "$(dirname "$0")/.."
@@ -89,18 +104,18 @@ scenarios=()
 for sc in stress village house city; do case ",$ONLY," in *",$sc,"*) scenarios+=("$sc") ;; esac; done
 [ "${#scenarios[@]}" -gt 0 ] || { echo "--only sem cenário conhecido (stress, village, house, city): $ONLY" >&2; exit 2; }
 LIMIT="${LW_GODOT_LIMIT_S:-180}"
-CITY_VIEW="wait:5;city;wait:4;novsync;wait:1;fps:8;quit"
+CITY_VIEW="wait:5;city;wait:4;novsync;wait:1;perf:8,cidade;quit"
 steps_of() {
   case "$1" in
     stress) printf '%s' "${LW_STRESS_STEPS:-wait:2;stress:500;quit}" ;;
-    house) printf '%s' "${LW_STRESS_HOUSE_STEPS:-menu;sandbox;wait:3;fps:5;quit}" ;;
+    house) printf '%s' "${LW_STRESS_HOUSE_STEPS:-menu;sandbox;wait:3;perf:5,casa;quit}" ;;
     village) printf '%s' "${LW_STRESS_VILLAGE_STEPS:-$CITY_VIEW}" ;;
     city) printf '%s' "${LW_STRESS_CITY_STEPS:-$CITY_VIEW}" ;;
   esac
 }
 label_of() {
   case "$1" in
-    stress) printf 'stress:500' ;; house) printf 'casa aberta `fps:5`' ;;
+    stress) printf 'stress:500' ;; house) printf 'casa aberta `perf:5`' ;;
     village) printf 'Vila (150) vista da cidade' ;; city) printf 'Cidade (400) vista da cidade' ;;
   esac
 }
@@ -156,7 +171,7 @@ BASE=""
 if [ "$COMPARE" = 1 ]; then
   BASE_WT="$WORK/base"
   git worktree add --detach "$BASE_WT" "$REF" >/dev/null 2>&1 || { echo "não consegui criar o worktree de $REF" >&2; BASE_WT=""; exit 2; }
-  BASE="$(native "$BASE_WT/$PROJECT")"
+  case "$PROJECT" in /* | ?:*) BASE="$(native "$BASE_WT/client/godot")" ;; *) BASE="$(native "$BASE_WT/$PROJECT")" ;; esac # cópia fora do repo: a base é o cliente da ref
   REFSHA="$(git rev-parse --short "$REF")"
 fi
 
@@ -168,17 +183,16 @@ limited() {
 }
 for p in "$CUR" ${BASE:+"$BASE"}; do "$GODOT" --headless --path "$p" --editor --import --quit >/dev/null 2>&1 || true; done
 
-# run_one <projeto> <cenário> -> "fps p1 p5 pior_ms draws" ("-" no que falta; cliente antigo não imprime p1/draws).
-# A vista da cidade que não entrou na cidade (escopo impresso diferente de City) é rodada falha.
+# run_one <projeto> <cenário> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
+# main antiga) mede com o `fps` de antes: só média e pior quadro.
 run_one() {
-  local out code line fps
-  out="$(limited "$GODOT" --path "$1" -- --steps "$(steps_of "$2")" 2>&1)"; code=$?
-  line="$(printf '%s\n' "$out" | grep -E '^(stress|fps): ' | tail -n 1)"
-  fps="$(printf '%s\n' "$line" | sed -n 's/.* fps=\([0-9.]*\).*/\1/p;s/^fps: \([0-9.]*\).*/\1/p' | head -n 1)"
-  case "$2" in village | city) case "$line" in *" escopo="* ) [[ "$line" == *" escopo=City"* ]] || fps="" ;; esac ;; esac
-  if [ -z "$fps" ]; then echo "rodada FALHOU (código $code, limite ${LIMIT}s)" >&2; echo "- - - - -"; return; fi
-  field() { local v; v="$(printf '%s\n' "$line" | sed -n "s/.* $1=\\([0-9.]*\\).*/\\1/p")"; printf '%s' "${v:--}"; }
-  echo "$fps $(field p1_fps) $(field p5_fps) $(field pior_quadro_ms) $(field draws)"
+  local steps out code
+  steps="$(steps_of "$2")"
+  grep -q '"perf":' "$1/Scenes/dev_steps.gd" 2>/dev/null || steps="$(printf '%s' "$steps" | sed 's/perf:\([0-9.]*\)[^;]*/fps:\1/g')"
+  out="$(limited "$GODOT" --path "$1" -- --steps "$steps" 2>&1)"; code=$?
+  out="$(parse_measure "$2" "$(printf '%s\n' "$out" | grep -E '^(stress|fps|perf\[[^]]*\]): ' | tail -n 1)")"
+  [ "$out" = "- - - - -" ] && echo "rodada FALHOU (código $code, limite ${LIMIT}s)" >&2
+  echo "$out"
 }
 
 # bash 3.2 (macOS) não tem array associativo: uma variável por cenário, braço e número (B_city, CP_city, BD_house...).

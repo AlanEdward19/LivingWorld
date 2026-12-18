@@ -1735,15 +1735,21 @@ static func perf_line(times: Array[float], draws: float, objs: float, app: Node)
 	sorted.sort()
 	var total := 0.0
 	var slow := 0
+	var slow50 := 0 # #528: travadas > 50 e > 100 ms e a memória, para o client-stress.sh
+	var slow100 := 0
 	for t in times:
 		total += t
 		slow += 1 if t > 0.0333 else 0
+		slow50 += 1 if t > 0.05 else 0
+		slow100 += 1 if t > 0.1 else 0
 	var p99: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.99)))]
 	var p95: float = sorted[mini(sorted.size() - 1, int(floor(sorted.size() * 0.95)))]
 	var npcs: int = app.store.npcs.size() if app.store != null else 0
-	return "frames=%d avg_fps=%.1f p1_fps=%.1f p5_fps=%.1f worst_ms=%.1f hitch33=%d draws=%d objs=%d nodes=%d npcs=%d scope=%s" % [
+	return "frames=%d avg_fps=%.1f p1_fps=%.1f p5_fps=%.1f worst_ms=%.1f hitch33=%d draws=%d objs=%d nodes=%d npcs=%d scope=%s hitch50=%d hitch100=%d mem_mb=%d vmem_mb=%d" % [
 		times.size(), times.size() / total, 1.0 / p99, 1.0 / p95, sorted[-1] * 1000.0, slow, int(draws), int(objs),
-		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), npcs, String(app.store.kind) if app.store != null else "?"]
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), npcs, String(app.store.kind) if app.store != null else "?",
+		slow50, slow100, roundi(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0),
+		roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)]
 
 
 ## #527: por camada do mundo (filho do world_view), quantas geometrias visíveis, quantas superfícies elas desenham e quantas fazem sombra.

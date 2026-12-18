@@ -41,7 +41,15 @@ ok "cidade a 15 FPS antes da #527: pendente, não abaixo" "$(floor_verdict 15.6 
 ok "pendente que já cumpre passa" "$(floor_verdict 120 60 '90:50:#527')" "ok"
 ok "sem piso de p1" "$(floor_verdict 58 - '50:-:-')" "ok"
 ok "sem medida fura o piso" "$(floor_verdict - - '50:-:-')" "abaixo (média - < 50)"
-ok "o piso de cada cenário" "$(floor_spec city) $(floor_spec village) $(floor_spec stress) $(floor_spec nada)" "90:50:#527 60:60:#527 50:-:- -:-:-"
+ok "o piso de cada cenário" "$(floor_spec city) $(floor_spec house) $(floor_spec stress) $(floor_spec nada)" "90:50:- 55:50:- 50:-:- -:-:-"
+# A linha de cada rodada: o `perf` da #527 (vista da cidade e casa), o `stress` e o `fps` de antes (base sem `perf`).
+PERF='perf[cidade]: frames=1426 avg_fps=178.2 p1_fps=103.1 p5_fps=140.6 worst_ms=31.0 hitch33=0 draws=882 objs=1200 nodes=21000 npcs=400 scope=City hitch50=0 hitch100=0 mem_mb=520 vmem_mb=215 ms/quadro: processo=1.20 física=0.10 render_cpu=2.00 gpu=4.00'
+ok "linha do perf" "$(parse_measure city "$PERF")" "178.2 103.1 140.6 31.0 882"
+ok "vista da cidade que ficou no mapa do mundo falha" "$(parse_measure city "${PERF/scope=City/scope=World}")" "- - - - -"
+ok "a casa não confere o escopo" "$(parse_measure house "${PERF/scope=City/scope=Building}")" "178.2 103.1 140.6 31.0 882"
+ok "linha do stress" "$(parse_measure stress 'stress: npcs=500 fps=57.9 pior_quadro_ms=136.2 (monitor 60)')" "57.9 - - 136.2 -"
+ok "fps de antes (base sem perf)" "$(parse_measure city 'fps: 14.6 pior_quadro_ms=146.6 nos=21755 objetos_desenhados=31708')" "14.6 - - 146.6 -"
+ok "rodada sem linha falha" "$(parse_measure city '')" "- - - - -"
 ok "mediana ignora rodada falha" "$(median_of '60 - 58 59')" "59.0"
 ok "mediana sem rodada válida" "$(median_of '- -')" "-"
 if [ "$fails" = 0 ]; then echo "test-client-stress: OK"; else echo "test-client-stress: $fails falha(s)" >&2; fi
