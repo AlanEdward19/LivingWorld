@@ -84,9 +84,30 @@ public sealed partial class PlayerCommandGateway(
         foreach (var npc in world.Npcs)
             if (npc.IsAlive && npc.ControllerId is { } id) controllers.Add(id);
         if (controllers.Count == 0) return 0;
-        int released = 0;
-        var dead = Presence.Dead(controllers, TimeSpan.FromSeconds(seconds));
+        return Release(world, Presence.Dead(controllers, TimeSpan.FromSeconds(seconds)));
+    }
+
+    /// <summary>#542 (AD-382): o mundo acabou de sair do disco (o processo subiu ou carregou um mundo salvo) e ninguém pode estar do
+    /// outro lado ainda: todo corpo que veio conduzido no save é solto já, pela regra da saída (AD-366: o personagem próprio sai do
+    /// mundo e volta onde estava; a vida tomada retoma a vida). Sem isto o corpo preso contava como jogador presente (o mundo não
+    /// entrava no ritmo "sem jogador") e, com o mundo aberto pausado, o prazo da sessão morta nem corria. Quem soltou entra no
+    /// registro como <c>Release</c>, como a sessão morta; quem reconecta encarna de novo. Devolve quantos soltou.</summary>
+    public int ReleaseBodiesOnOpen()
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            var controllers = new List<string>();
+            foreach (var npc in world.Npcs)
+                if (npc.IsAlive && npc.ControllerId is { } id && !controllers.Contains(id)) controllers.Add(id);
+            return controllers.Count == 0 ? 0 : Release(world, controllers);
+        }
+    }
+
+    private int Release(LivingWorld.Simulation.Core.WorldState world, List<string> dead)
+    {
         if (dead.Count == 0) return 0;
+        int released = 0;
         log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
         int recorded = players.Log.Count;
         foreach (string id in dead)

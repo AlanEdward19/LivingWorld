@@ -280,8 +280,26 @@ func refresh_time() -> void:
 	if not is_active or _busy:
 		return
 	var response: Dictionary = await api.player_time(player_id)
+	if response.status == 401 and is_active and has_session:
+		server_forgot()
+		return
 	if response.ok and response.body is Dictionary and is_active:
 		apply_time(response.body)
+
+
+## #542 (AD-382): o servidor não conhece mais a sessão (a API reiniciou): ao subir ele soltou o corpo pela regra da saída (AD-366), então
+## o cliente não finge que ainda o conduz. A sessão velha cai (a próxima entrada pede outra, com a mesma identidade) e o botão traz de
+## volta o mesmo corpo: o personagem próprio reaparece onde estava; a vida tomada é encarnada de novo pelas regras da posse.
+func server_forgot() -> void:
+	var id := npc_id
+	var name := npc_name
+	has_session = false
+	api.close_player_channel()
+	api.player_token = ""
+	_lost("O mundo reiniciou: você saiu de %s, como ao sair do jogo. Volte quando quiser." % name)
+	away_body = {"id": id, "name": name}
+	return_button.text = "Voltar como %s" % name
+	return_button.visible = true
 
 
 ## Dormir até a hora do dia `hour`, ou, com −1, acelerando até descansar. O motor recusa (409) com outro jogador no mundo.
