@@ -1724,18 +1724,13 @@ var _timeline_was_visible := false
 
 
 const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (F1 e o guia seguem explicando)
-const KEY_HINTS_DIM_ALPHA := 0.28
 
 
 ## #246: a faixa de teclas do rodapé (13 atalhos) poluía a tela para sempre; depois de alguns segundos de jogo ela esmaece e deixa de competir com a cena.
+## #573: ela recua até `PlayerFrame.HINTS_DIM_ALPHA` (legível de noite) e volta a 100% numa tecla ou na mudança de contexto.
 func fade_key_hints(after: float = KEY_HINTS_FADE_AFTER_S, duration: float = 1.5) -> void:
-	if player_frame == null or player_frame.hints == null:
-		return
-	var hints: Label = player_frame.hints
-	hints.modulate.a = 1.0
-	await get_tree().create_timer(after).timeout
-	if player_mode and is_instance_valid(hints) and hints.is_inside_tree():
-		hints.create_tween().tween_property(hints, "modulate:a", KEY_HINTS_DIM_ALPHA, duration)
+	if player_frame != null and player_frame.hints != null:
+		player_frame.rest_hints(after, duration)
 
 
 ## #246: o nome do bairro como aviso discreto ao entrar na área (como o Sims), no lugar da placa 3D.

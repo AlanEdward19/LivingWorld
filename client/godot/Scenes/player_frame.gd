@@ -33,6 +33,8 @@ const COMBAT_HINTS := "   R golpe   Botão direito/F bloquear   Ctrl esquivar" #
 const CARD_W := 320.0 ## px do cartão do corpo (e da barra da ação e da relação, empilhadas acima dele)
 const EDGE := 16.0 ## px da borda da tela
 const GAP := 8.0 ## px entre dois painéis empilhados
+const HINTS_DIM_ALPHA := 0.8 ## #573: o piso do esmaecimento da faixa de teclas (texto cheio sobre o fundo escuro: >= 4,5:1 de dia e de noite)
+const HINTS_BACKING := Color(0, 0, 0, 0.65) ## #573: o fundo que acompanha o alfa; o contraste não depende mais do chão da cena
 const HINTS_BOTTOM := 10.0 ## px da faixa de teclas à base da tela
 const MIDDLE := 0.4 ## fração da tela (largura e altura) do miolo livre, centrado
 const BELOW_MIDDLE := 0.7 ## a âncora da dica do E, da recarga e da guarda: a base do miolo
@@ -357,7 +359,7 @@ func _init() -> void:
 	prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	prompt.visible = false
 	add_child(prompt)
-	hints = _label(13, Color(1, 1, 1, 0.75))
+	hints = _label(13, Color(1, 1, 1, 1.0))
 	hints.text = hint_text()
 	hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE) # #543: à direita do cartão, nunca por cima dele (antes centrada, cruzava o cartão)
 	hints.offset_left = EDGE + CARD_W + EDGE
@@ -369,6 +371,14 @@ func _init() -> void:
 	hints.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hints.add_theme_constant_override("outline_size", 6) # #543: contorno mais forte: legível sobre o chão claro do dia
 	hints.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = HINTS_BACKING
+	backing.set_corner_radius_all(4)
+	backing.content_margin_left = 8.0
+	backing.content_margin_right = 8.0
+	backing.content_margin_top = 2.0
+	backing.content_margin_bottom = 2.0
+	hints.add_theme_stylebox_override("normal", backing)
 	add_child(hints)
 	cooldown = ProgressBar.new() # #234: recarga discreta sob a mira (só enquanto o corpo se recupera do golpe)
 	cooldown.show_percentage = false
@@ -480,7 +490,47 @@ func set_hint_context(inside: bool, combat: bool) -> void:
 
 func _refresh_hints() -> void:
 	if hints != null:
-		hints.text = hint_text(_hint_speeds, _hint_combat, _hint_inside)
+		var text := hint_text(_hint_speeds, _hint_combat, _hint_inside)
+		if text != hints.text:
+			wake_hints() # #573: o contexto mudou: a faixa volta a 100%
+		hints.text = text
+
+
+var _hints_rest := 0.0 ## #573: depois de quantos segundos parada a faixa recua (0 = não recua)
+var _hints_duration := 1.5
+var _hints_token := 0
+var _hints_tween: Tween
+
+
+## #573: a faixa recua para HINTS_DIM_ALPHA (não some) depois de `after` s sem tecla nem mudança de contexto.
+func rest_hints(after: float, duration: float = 1.5) -> void:
+	_hints_rest = after
+	_hints_duration = duration
+	wake_hints()
+
+
+## #573: volta a 100% (tecla usada ou contexto novo) e rearma o recuo.
+func wake_hints() -> void:
+	if hints == null:
+		return
+	if _hints_tween != null:
+		_hints_tween.kill()
+	hints.modulate.a = 1.0
+	_hints_token += 1
+	if _hints_rest > 0.0 and is_inside_tree():
+		_dim_hints_later(_hints_token)
+
+
+func _dim_hints_later(token: int) -> void:
+	await get_tree().create_timer(_hints_rest).timeout
+	if token == _hints_token and is_instance_valid(hints) and hints.is_inside_tree():
+		_hints_tween = hints.create_tween()
+		_hints_tween.tween_property(hints, "modulate:a", HINTS_DIM_ALPHA, _hints_duration)
+
+
+func _input(event: InputEvent) -> void:
+	if _hints_rest > 0.0 and event is InputEventKey and event.pressed and not event.echo:
+		wake_hints()
 
 
 static func _wrap(label: Label, width: float) -> Label:

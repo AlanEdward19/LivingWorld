@@ -81,6 +81,7 @@ func test_the_key_hint_strip_fades_after_a_while_of_play() -> void:
 	var app = await T.make_app(tree, T.transport())
 	app.player_mode = true
 	await app.fade_key_hints(0.05, 0.1)
-	await wait_until(func(): return app.player_frame.hints.modulate.a < 0.4)
-	check(app.player_frame.hints.modulate.a < 0.4, "a faixa de teclas recua: %s" % app.player_frame.hints.modulate.a)
+	await wait_until(func(): return app.player_frame.hints.modulate.a < 0.85)
+	check(app.player_frame.hints.modulate.a < 0.85, "a faixa de teclas recua, mas não some: %s" % app.player_frame.hints.modulate.a)
+	check(app.player_frame.hints.modulate.a > 0.5, "e continua legível")
 	app.queue_free()
