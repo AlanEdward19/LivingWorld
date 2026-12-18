@@ -1,0 +1,371 @@
+extends RefCounted
+## #591 (AD-400): passos da gravação de gameplay (`scripts/gameplay-reel.sh`). O vídeo sai do `--write-movie` do Godot (quadro fixo);
+## estes passos marcam no vídeo onde cada cena começa e acaba (o script corta o AVI nesses quadros: carregamento e preparo ficam fora),
+## tiram as fotos, movem a câmera em passos suaves e prendem o mundo ao vídeo. O `dev_steps.gd` (jogo) e o `menu_steps.gd` (menu)
+## chamam aqui o passo que não é deles. Não é usado em produção (sem --steps nada roda).
+##   rec:<cena>[,s]      espera a cena pronta (sem cortina, carregamento nem prewarm) e mais s segundos (1); marca o início
+##   cut                 marca o fim da cena e imprime o que ela mostrou de defeito (salto do relógio, gente teleportando, câmera)
+##   snap:<arquivo>|<descrição>  foto PNG em $LW_REEL_DIR (padrão user://reel) e a linha dela no index.md
+##   orbit:<graus>,<s>   gira a câmera em volta do alvo em s segundos (começo e fim suaves)
+##   dolly:<fator>,<s>   aproxima (< 1) ou afasta (> 1) a câmera em s segundos (isométrica: zoom; 3ª pessoa: braço)
+##   tilt:<graus>,<s>    inclina o olhar (1ª/3ª pessoa) em s segundos
+##   walk:<tecla>,<s>[,<graus>]  segura a tecla s segundos virando o olhar <graus> no total (curva suave)
+##   pace:<velocidade>|off  o mundo anda no tempo do VÍDEO: mede o tempo real de um quadro gravado, fixa o quadro em k× o tempo real e
+##                       pede ao motor o mesmo k (Δ do degrau, k× os ticks); o relógio do cliente divide o ritmo por k (`pace`)
+##   creatorlook:<semente>  o "Tudo aleatório" do criador com sorteio semeado · audit  a aba Auditoria do admin · closeall  fecha janelas
+##   workfollow[:n]      a câmera segue o n-ésimo morador que está trabalhando agora · economy  o Tesouro da cidade
+##   tohour:<min>|<HH>h<min>  o mundo corre (fora do corte) até faltar <min> minutos para a hora cheia ou para as HH:00, no ritmo de antes
+##   worldseed:<semente>[,<nome>]  (menu) a semente e o nome do Novo mundo
+##   createplay          (menu) cria o mundo do assistente; os passos seguintes são do jogo
+
+const FRAME_US := 33333 ## um quadro do vídeo (30 qps fixos)
+const SAMPLE_FRAMES := 45 ## quadros medidos antes de fixar o ritmo
+const TELEPORT_M := 1.0 ## folga fixa do passo de um quadro (m)
+const RUN_MPS := 3.0 ## correndo: passo de um quadro acima de TELEPORT_M + isto × os segundos de mundo do quadro = teleporte
+const CAMERA_JUMP_M := 3.0 ## câmera que anda mais que isto num quadro saltou
+const CLOCK_JUMP_S := 0.5 ## relógio do mundo que pula mais que isto além do ritmo num quadro (segundos de mundo)
+
+static var pace := 1.0 ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
+static var pacer: Node
+static var watch: Node
+static var scene_name := ""
+
+
+## Os nomes dos passos daqui (o test-gameplay-reel.sh confere o roteiro contra eles e os do dev_steps/menu_steps).
+const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall"]
+const MENU_STEPS := ["rec", "cut", "snap", "worldseed", "createplay"]
+
+
+## O passo do jogo; false se não é daqui.
+static func run_step(app: Node, name: String, arg: String) -> bool:
+	match name:
+		"rec":
+			await _rec(app, arg, func() -> bool: return _game_ready(app))
+			watch = Watch.new()
+			watch.app = app
+			app.add_child(watch)
+		"cut":
+			var motor: Dictionary = (await app.api.transport.request("GET", "/simulation/status")).body
+			var route_clock = app.world_view.npcs.clock if app.world_view != null and app.world_view.get("npcs") != null else null
+			var ahead_s: float = (route_clock.tick - float(motor.get("atMs", 0)) / 3600000.0) * 3600.0 if route_clock != null else 0.0
+			print("reel-motor: %s ritmo=%s pausado=%s acelerado=%s Δ=%s ticks/s=%s cliente_a_frente_s=%.0f" % [scene_name, motor.get("rhythm"),
+				motor.get("isPaused"), motor.get("accelerated"), motor.get("tickDeltaMs"), motor.get("ticksPerSecond"), ahead_s])
+			_cut(app)
+		"snap":
+			await _snap(app, arg)
+		"orbit":
+			var rad := deg_to_rad(float(arg.get_slice(",", 0)))
+			await _ease(app, float(arg.get_slice(",", 1)), func(step: float): app.rig.orbit(rad * step))
+		"dolly":
+			var factor := float(arg.get_slice(",", 0))
+			var zoom: Callable = app.rig.zoom_by if app.rig.mode == app.rig.ISO else app.rig.zoom_third
+			await _ease(app, float(arg.get_slice(",", 1)), func(step: float): zoom.call(pow(factor, step)))
+		"tilt":
+			var lift := deg_to_rad(float(arg.get_slice(",", 0)))
+			await _ease(app, float(arg.get_slice(",", 1)), func(step: float): app.rig.pitch = clampf(app.rig.pitch + lift * step, app.rig.pitch_floor(), app.rig.MAX_PITCH))
+		"walk":
+			var parts := arg.split(",")
+			var key := InputEventKey.new()
+			key.keycode = OS.find_keycode_from_string(parts[0])
+			key.physical_keycode = key.keycode
+			key.pressed = true
+			Input.parse_input_event(key)
+			var turn := deg_to_rad(float(parts[2])) if parts.size() > 2 else 0.0
+			await _ease(app, float(parts[1]) if parts.size() > 1 else 1.0, func(step: float): app.rig.orbit(turn * step))
+			var release: InputEventKey = key.duplicate()
+			release.pressed = false
+			Input.parse_input_event(release)
+		"pace":
+			await _pace(app, arg)
+		"creatorlook": # `creatorlook:<semente>`: o "Tudo aleatório" do criador com o sorteio semeado (a mesma pessoa em toda gravação)
+			var designer = app.creator.designer
+			designer._rng.seed = int(arg)
+			designer._randomize_look(designer._all_look_keys())
+			await designer.refresh()
+		"audit": # a aba Auditoria do console do admin (o que o admin fez no mundo), lida do motor
+			app.admin_window.open()
+			for i in app.admin_window.tabs.get_tab_count():
+				if app.admin_window.tabs.get_tab_title(i) == "Auditoria":
+					app.admin_window.tabs.current_tab = i
+			await app.admin_window.load_audit()
+		"workfollow": # `workfollow[:n]` a câmera segue o n-ésimo (0) morador que o motor diz que está trabalhando agora (a lista filtrada)
+			var panel = app.list_panel
+			panel.visible = true
+			panel.state_select.select(2) # STATES[2] = Trabalhando (ação 2 do motor)
+			await panel.search("")
+			panel.visible = false
+			var nth := int(arg) if arg != "" else 0
+			if panel.rows.size() > nth:
+				await app.select_npc(int(panel.rows[nth].id))
+				app.follow_selected()
+			print("workfollow: ", panel.rows.size(), " trabalhando; seguindo ", panel.rows[nth].name if panel.rows.size() > nth else "ninguém")
+		"economy": # o Tesouro da cidade (a janela de economia do observador) sem trocar de escopo
+			var city_ids: Array = app.store.cities.keys()
+			if not city_ids.is_empty():
+				await app.open_treasury(String(city_ids[0]))
+		"tohour": # `tohour:<min>|<HH>h<min>` o mundo corre sem gravar até faltar <min> minutos para a hora cheia (a virada que põe a gente a andar) ou para as HH:00
+			await _to_hour(app, arg)
+		"closeall": # fecha as janelas abertas (economia, admin, ficha), como o Esc
+			app.economy.close()
+			app.admin_window.close()
+			app.inspector.close()
+		_:
+			return false
+	return true
+
+
+## O passo do menu; o retorno diz se o jogo abriu (`createplay`): quem chama segue com os passos seguintes no jogo.
+static func run_menu_step(boot: Node, name: String, arg: String) -> bool:
+	match name:
+		"rec":
+			await _rec(boot, arg, func() -> bool: return boot.menu == null or not boot.menu.loading.visible)
+		"cut":
+			_cut(boot)
+		"snap":
+			await _snap(boot, arg)
+		"worldseed": # `worldseed:<semente>[,<nome>]` no Novo mundo (a mesma semente = o mesmo mundo em toda gravação)
+			var wizard = boot.menu.wizard
+			wizard.seed_edit.text = arg.get_slice(",", 0)
+			wizard.commit_seed()
+			if "," in arg:
+				wizard.name_edit.text = arg.get_slice(",", 1)
+				wizard.world_name = wizard.name_edit.text
+		"createplay": # o mundo nasce pausado (a hora da criação, não a do tempo que o computador levou); o `pace` o põe para andar
+			boot.menu.wizard.start_running = false
+			boot.menu.wizard.create()
+			for _i in 3000: # o mundo nasce no servidor (até ~100 s de vídeo); o carregamento não entra no corte
+				if boot.app != null and boot.app.is_inside_tree():
+					break
+				await boot.get_tree().create_timer(0.1).timeout
+			await boot.get_tree().create_timer(0.2).timeout
+			return boot.app != null
+	return false
+
+
+static func _game_ready(app: Node) -> bool:
+	if app.curtain != null and app.curtain.visible:
+		return false
+	if app.rig == null or app.rig.camera == null or app.rig.camera.get_node_or_null("Prewarm") != null:
+		return false
+	return app.interior_stream == null or String(app.interior_stream.get("state")) != "loading"
+
+
+## Espera a cena pronta (até 60 s de jogo) e mais `s` segundos, e marca o quadro em que ela começa no vídeo.
+static func _rec(host: Node, arg: String, ready: Callable) -> void:
+	scene_name = arg.get_slice(",", 0)
+	var settle := float(arg.get_slice(",", 1)) if "," in arg else 1.0
+	for _i in 1800:
+		if ready.call():
+			break
+		await host.get_tree().process_frame
+	host.get_viewport().warp_mouse(Vector2(4, 4)) # o ponteiro parado no meio da tela abriria a dica de quem está embaixo dele a cena toda
+	await host.get_tree().create_timer(settle).timeout
+	print("reel-mark: start %s %d" % [scene_name, Engine.get_frames_drawn()])
+
+
+static func _cut(host: Node) -> void:
+	print("reel-mark: end %s %d" % [scene_name, Engine.get_frames_drawn()])
+	if watch != null and is_instance_valid(watch):
+		print("reel-check: %s %s" % [scene_name, watch.report()])
+		watch.queue_free()
+	watch = null
+	if pacer != null and is_instance_valid(pacer):
+		print("reel-ritmo: %s k=%.2f quadro_real=%d ms atrasados=%d" % [scene_name, pace, int(pacer.budget_us / 1000), pacer.late])
+		pacer.late = 0
+
+
+static func _snap(host: Node, arg: String) -> void:
+	var dir := OS.get_environment("LW_REEL_DIR")
+	if dir == "":
+		dir = OS.get_user_data_dir().path_join("reel")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var file := arg.get_slice("|", 0) + ".png"
+	await RenderingServer.frame_post_draw
+	host.get_viewport().get_texture().get_image().save_png(dir.path_join(file))
+	print("reel-snap: %s | %s | %s" % [scene_name, file, arg.get_slice("|", 1) if "|" in arg else file])
+
+
+## Move algo ao longo de `seconds` de jogo com começo e fim suaves: `apply` recebe a fração de cada quadro (a soma dá 1).
+static func _ease(host: Node, seconds: float, apply: Callable) -> void:
+	var done := 0.0
+	var t := 0.0
+	while t < seconds:
+		await host.get_tree().process_frame
+		t = minf(t + host.get_process_delta_time(), seconds)
+		var now := smoothstep(0.0, 1.0, t / seconds) if seconds > 0.0 else 1.0
+		apply.call(now - done)
+		done = now
+
+
+## `pace:<velocidade>`: o degrau da régua (o do jogador ou o do observador), o tempo real de um quadro gravado e o mesmo k no motor.
+static func _pace(app: Node, arg: String) -> void:
+	if pacer == null or not is_instance_valid(pacer):
+		pacer = Pacer.new()
+		app.get_tree().root.add_child(pacer)
+	var api = app.api.transport
+	if arg == "off":
+		pacer.budget_us = 0
+		pace = 1.0
+		await api.request("POST", "/simulation/tick-delta", {"deltaMs": 0})
+		await api.request("POST", "/simulation/speed", {"ticksPerSecond": pacer.base_tps})
+		await app.clock_panel.refresh()
+		print("reel-ritmo: solto")
+		return
+	var speed := int(arg) if arg != "" else 1
+	if app.player_hud != null and app.player_hud.is_active:
+		await app.player_hud.set_speed(speed)
+	else:
+		await api.request("POST", "/simulation/observer-speed", {"speed": speed})
+	await api.request("POST", "/simulation/tick-delta", {"deltaMs": 0}) # o Δ do degrau, não o da cena anterior
+	pacer.budget_us = 0
+	pace = 1.0
+	pacer.samples.clear()
+	while pacer.samples.size() < SAMPLE_FRAMES:
+		await app.get_tree().process_frame
+	var status: Dictionary = (await api.request("GET", "/simulation/status")).body
+	pacer.budget_us = frame_budget_us(pacer.samples)
+	pace = float(FRAME_US) / float(pacer.budget_us)
+	if not pacer.paced:
+		pacer.base_tps = float(status.get("ticksPerSecond", 1.0))
+	pacer.paced = true
+	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(status.tickDeltaMs)})
+	await api.request("POST", "/simulation/speed", {"ticksPerSecond": float(status.loopTicksPerSecond) * pace})
+	await api.request("POST", "/simulation/resume", {})
+	await app.clock_panel.refresh()
+	print("reel-ritmo: k=%.3f quadro_real=%d ms delta=%s ms ticks/s=%.2f" % [pace, pacer.budget_us / 1000, status.tickDeltaMs, float(status.loopTicksPerSecond) * pace])
+
+
+## `tohour:<min>` ou `tohour:<HH>h<min>`: corre o mundo até faltar <min> minutos para a próxima hora cheia (ou para as HH:00 seguintes),
+## 5 min por tick até 20 min antes, 1 min por tick depois e 1 tick/s nos últimos 10 min (chega com ~1 min de sobra), e volta ao ritmo de antes (o do `pace`
+## em curso, sem medir de novo). Fora do corte: o roteiro grava depois.
+static func _to_hour(app: Node, arg: String) -> void:
+	var api = app.api.transport
+	var hour := 3600000.0
+	var before: Dictionary = (await api.request("GET", "/simulation/status")).body
+	var paced: bool = pacer != null and is_instance_valid(pacer) and pacer.budget_us > 0
+	var budget: int = pacer.budget_us if paced else 0
+	var kept := pace
+	if paced:
+		pacer.budget_us = 0
+	pace = 1.0
+	var at := float(before.get("atMs", 0))
+	var target := (floorf(at / hour) + 1.0) * hour - float(arg.get_slice("h", 1) if "h" in arg else arg) * 60000.0
+	if "h" in arg: # a próxima HH:00 do relógio do mundo
+		var day := 24.0 * hour
+		target = floorf(at / day) * day + float(arg.get_slice("h", 0)) * hour - float(arg.get_slice("h", 1)) * 60000.0
+	while target <= at:
+		target += 24.0 * hour if "h" in arg else hour
+	var gear := -1
+	var limit := Time.get_ticks_msec() + 240000
+	while at < target and Time.get_ticks_msec() < limit:
+		var left := target - at # longe: 5 min por tick; perto: 1 min; nos últimos 10 min, 1 tick/s (a máquina carregada atrasa a leitura)
+		var want := 0 if left > 1200000.0 else (1 if left > 600000.0 else 2)
+		if want != gear:
+			gear = want
+			await api.request("POST", "/simulation/tick-delta", {"deltaMs": 300000 if gear == 0 else 60000})
+			await api.request("POST", "/simulation/speed", {"ticksPerSecond": 1.0 if gear == 2 else 4.0})
+			await api.request("POST", "/simulation/resume", {})
+		await app.get_tree().create_timer(0.05).timeout
+		at = float((await api.request("GET", "/simulation/status")).body.get("atMs", at))
+	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(before.tickDeltaMs) if paced else 0})
+	await api.request("POST", "/simulation/speed", {"ticksPerSecond": float(before.ticksPerSecond)})
+	if paced:
+		pacer.budget_us = budget
+		pace = kept
+	await app.clock_panel.refresh()
+	var route_clock = app.world_view.npcs.clock if app.world_view != null and app.world_view.get("npcs") != null else null
+	if route_clock != null: # o avanço rápido daqui não é do jogo: o relógio de rota não fica para trás dele (senão salta já na cena gravada)
+		route_clock.tick = maxf(route_clock.tick, at / hour)
+	print("tohour: ", app.day_cycle.clock_text())
+
+
+## O tempo real fixo de um quadro gravado: o percentil 90 do que os quadros levaram, com 15% de folga (o quadro mais lento que isso
+## atrasa e o relógio do cliente alcança o do motor), nunca menos que um quadro do vídeo (o mundo não passa do tempo real).
+static func frame_budget_us(samples: Array) -> int:
+	if samples.is_empty():
+		return FRAME_US
+	var sorted := samples.duplicate()
+	sorted.sort()
+	return maxi(FRAME_US, int(sorted[mini(sorted.size() - 1, int(sorted.size() * 0.9))] * 1.15))
+
+
+## Fixa o tempo real de cada quadro (dorme o que sobra do orçamento): o mundo do motor anda k× o tempo real e o vídeo também.
+class Pacer extends Node:
+	var budget_us := 0
+	var last_us := 0
+	var late := 0
+	var samples: Array = []
+	var base_tps := 1.0
+	var paced := false
+
+	func _init() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_priority = 100000
+
+	func _process(_delta: float) -> void:
+		var now := Time.get_ticks_usec()
+		if last_us > 0:
+			if budget_us == 0:
+				if samples.size() < SAMPLE_FRAMES: # solto (`pace:off`) não guarda mais que a amostra
+					samples.append(now - last_us)
+			elif now < last_us + budget_us:
+				OS.delay_usec(last_us + budget_us - now)
+				now = last_us + budget_us
+			elif now > last_us + budget_us * 2:
+				late += 1
+		last_us = now
+
+
+## O que a cena mostrou de defeito, quadro a quadro: o relógio do mundo pulando além do ritmo, gente que anda > 1 m num quadro e a
+## câmera que salta > 3 m. Não esconde nada: o script põe no relatório.
+class Watch extends Node:
+	var app: Node
+	var frames := 0
+	var clock_jumps := 0
+	var teleports := 0
+	var worst_m := 0.0
+	var camera_jumps := 0
+	var _last_tick := -1.0
+	var _first_tick := -1.0 ## a hora do mundo no primeiro quadro (o quanto o mundo andou na cena)
+	var _last: Dictionary = {}
+	var _last_cam := Vector3.INF
+	var _seen := {} ## quem apareceu na cena
+	var _walking := {} ## quem andou nela (mais de 1 cm num quadro)
+
+	func _process(delta: float) -> void:
+		frames += 1
+		var grid := preload("res://Scenes/grid.gd")
+		var clock = app.world_view.npcs.clock if app.world_view != null and app.world_view.get("npcs") != null else null
+		var world_s := 0.0
+		if clock != null:
+			world_s = clock.rate * delta * 3600.0 # o que o mundo anda num quadro no ritmo; o relógio que salta não alarga a folga do passo
+			if _last_tick >= 0.0 and clock.tick - _last_tick > clock.rate * delta + CLOCK_JUMP_S / 3600.0:
+				clock_jumps += 1
+			_last_tick = clock.tick
+			if _first_tick < 0.0:
+				_first_tick = clock.tick
+		var now := {}
+		if app.world_view != null:
+			for id in app.world_view.npc_nodes:
+				var node: Node3D = app.world_view.npc_nodes[id]
+				if node == null or not is_instance_valid(node) or not node.is_visible_in_tree():
+					continue
+				now[id] = node.global_position
+				_seen[id] = true
+				if _last.has(id):
+					var moved: float = (now[id] - _last[id]).length() * grid.cell_meters
+					worst_m = maxf(worst_m, moved)
+					if moved > 0.01:
+						_walking[id] = true
+					if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
+						teleports += 1
+		_last = now
+		var cam: Camera3D = app.get_viewport().get_camera_3d()
+		if cam != null:
+			if _last_cam != Vector3.INF and (cam.global_position - _last_cam).length() * grid.cell_meters > CAMERA_JUMP_M:
+				camera_jumps += 1
+			_last_cam = cam.global_position
+
+	func report() -> String:
+		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps]
