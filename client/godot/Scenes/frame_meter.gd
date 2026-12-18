@@ -22,6 +22,7 @@ var _last_rel := Vector3.INF
 var body_missing := 0
 var first_reach := -1.0 ## #529: metros (no chão) da câmera ao corpo no 1º quadro descoberto com corpo; -1 = nenhum
 var first_height := -1.0 ## e a altura da câmera sobre os pés do corpo nesse quadro (metros)
+var first_at := -1.0 ## #552: segundos do começo do trecho até esse quadro (quanto a cortina durou)
 var slow: Array = [] ## [{ms, t, onde}] de cada quadro > 100 ms no trecho (#536: `onde` = etapas do FrameCost que pesaram no quadro)
 var _cost_before: Dictionary = {}
 var _count_before: Dictionary = {}
@@ -51,6 +52,7 @@ func reset() -> void:
 	body_missing = 0
 	first_reach = -1.0
 	first_height = -1.0
+	first_at = -1.0
 	slow = []
 	_clock = 0.0
 	_last_cam = Vector3.INF
@@ -120,6 +122,7 @@ func _process(_delta: float) -> void:
 			var gap: Vector3 = cam.global_position - own.global_position
 			first_reach = Vector2(gap.x, gap.z).length() * Grid.cell_meters
 			first_height = gap.y * Grid.cell_meters
+			first_at = _clock
 
 
 
@@ -149,5 +152,5 @@ func _covered() -> bool:
 
 
 func report(label: String) -> String:
-	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms pior_a_vista=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d camera_corpo_1o=%.2fm(alto %.2fm) lentos=%s" % [
-		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, worst_shown_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, first_reach, first_height, slow]
+	return "meter[%s]: quadros=%d medio=%.1fms pior=%.1fms pior_a_vista=%.1fms >100ms=%d >50ms=%d salto_camera_max=%.2fm(t=%.2f) salto_relativo_max=%.2fm(t=%.2f) sem_figura=%d camera_corpo_1o=%.2fm(alto %.2fm, t=%.2fs) lentos=%s" % [
+		label, frames, total_ms / maxf(float(frames), 1.0), worst_ms, worst_shown_ms, over_100, over_50, jump_worst, jump_at, rel_worst, rel_at, body_missing, first_reach, first_height, first_at, slow]

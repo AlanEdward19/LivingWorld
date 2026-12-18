@@ -48,9 +48,13 @@ var _tree: SceneTree
 func _init(p_transport, p_tree: SceneTree) -> void:
 	transport = p_transport
 	_tree = p_tree
-	sleeper = func(seconds: float): await _tree.create_timer(seconds).timeout
+	sleeper = _sleep # #542: método (Callable pelo id do objeto), não lambda: a lambda prendia o próprio stream e ele nunca era liberado
 	if transport != null and transport.has_signal("progress"):
 		transport.progress.connect(_on_transport_progress)
+
+
+func _sleep(seconds: float) -> void:
+	await _tree.create_timer(seconds).timeout
 
 
 func _on_transport_progress(path: String, phase: String, bytes: int, total: int) -> void:
@@ -122,8 +126,14 @@ func _connect(generation: int) -> void:
 func _open_channel(generation: int) -> void:
 	_channel = transport.open_channel("/visual/ws?" + _scope_query())
 	_channel.skip_first_snapshot = true # o snapshot que o servidor manda ao abrir o canal repete o da assinatura
-	_channel.message.connect(func(data): _on_message(generation, data))
-	_channel.closed.connect(func(): _on_channel_closed(generation))
+	# #542: métodos com `bind`, não lambdas: a lambda guardava o stream no sinal do canal que o próprio stream guarda (ciclo de
+	# referência: ao sair, stream, canal e WebSocketPeer ficavam vivos e o Godot acusava "leaked" e "resources still in use")
+	_channel.message.connect(_on_channel_message.bind(generation))
+	_channel.closed.connect(_on_channel_closed.bind(generation))
+
+
+func _on_channel_message(data: Variant, generation: int) -> void:
+	_on_message(generation, data)
 
 
 ## `checked`: o contrato já foi conferido (fora do quadro, #548). `prepared`: o que o dono do estado já leu fora do quadro (#536).
@@ -262,6 +272,9 @@ func _on_channel_closed(generation: int) -> void:
 	if generation != _generation:
 		return
 	_channel = null
+	if transport != null and transport.get("closing") == true:
+		state = "idle" # #542: o transporte saiu (o jogo fechou ou voltou ao menu): sem reconexão
+		return
 	var attempt := 0
 	while generation == _generation:
 		var delay: float = BACKOFF_SECONDS[min(attempt, BACKOFF_SECONDS.size() - 1)]

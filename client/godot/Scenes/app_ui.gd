@@ -631,6 +631,13 @@ static func _overlays(app, ui: Control) -> void:
 	app.curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	app.curtain.visible = false
 	ui.add_child(app.curtain)
+	app.curtain_label = Label.new() # #552: o que a cortina espera ("Voltando a Ana…"): na cidade grande a espera passa de 5 s
+	app.curtain_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	app.curtain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	app.curtain_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	app.curtain_label.add_theme_font_size_override("font_size", 22)
+	app.curtain_label.add_theme_color_override("font_color", Color(1, 0.91, 0.65, 0.85))
+	app.curtain.add_child(app.curtain_label)
 
 
 ## Cena 3D: mundo, câmera, sol, ambiente, céu, som e ciclo do dia.

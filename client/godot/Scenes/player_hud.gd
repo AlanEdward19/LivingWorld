@@ -280,8 +280,26 @@ func refresh_time() -> void:
 	if not is_active or _busy:
 		return
 	var response: Dictionary = await api.player_time(player_id)
+	if response.status == 401 and is_active and has_session:
+		server_forgot()
+		return
 	if response.ok and response.body is Dictionary and is_active:
 		apply_time(response.body)
+
+
+## #542 (AD-382): o servidor não conhece mais a sessão (a API reiniciou): ao subir ele soltou o corpo pela regra da saída (AD-366), então
+## o cliente não finge que ainda o conduz. A sessão velha cai (a próxima entrada pede outra, com a mesma identidade) e o botão traz de
+## volta o mesmo corpo: o personagem próprio reaparece onde estava; a vida tomada é encarnada de novo pelas regras da posse.
+func server_forgot() -> void:
+	var id := npc_id
+	var name := npc_name
+	has_session = false
+	api.close_player_channel()
+	api.player_token = ""
+	_lost("O mundo reiniciou: você saiu de %s, como ao sair do jogo. Volte quando quiser." % name)
+	away_body = {"id": id, "name": name}
+	return_button.text = "Voltar como %s" % name
+	return_button.visible = true
 
 
 ## Dormir até a hora do dia `hour`, ou, com −1, acelerando até descansar. O motor recusa (409) com outro jogador no mundo.
@@ -813,8 +831,11 @@ func _process(delta: float) -> void:
 
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
 var settings: Variant = null ## GameSettings (nulo nos testes e nas medidas: sem guia sozinho)
+var guide_delay_s := GUIDE_DELAY_S ## s antes de o guia da 1ª posse abrir (0 nos testes)
 var world_key := "" ## o mundo em que o jogador está (nome); o guia é por mundo
 
+
+const GUIDE_DELAY_S := 1.2 ## #541: o guia só abre depois da cortina e do 1º olhar: a pessoa vê o corpo e a rua antes da dica
 
 func _offer_guide(force: bool) -> void:
 	var key := "guide:" + world_key
@@ -822,6 +843,10 @@ func _offer_guide(force: bool) -> void:
 		return
 	if not force and (settings == null or settings.has_seen_guide(key)):
 		return
+	if not force and guide_delay_s > 0.0 and is_inside_tree():
+		await get_tree().create_timer(guide_delay_s).timeout
+		if not is_active:
+			return
 	var response: Dictionary = await api.player_goals(player_id, true)
 	if not is_active or not response.ok or not response.body is Dictionary or not response.body.get("start") is Dictionary:
 		return

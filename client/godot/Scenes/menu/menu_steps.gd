@@ -118,4 +118,4 @@ static func run(boot: Node, steps: Array) -> void:
 				await boot.app.pause_menu.save_now()
 				print("save: ", boot.app.pause_menu.save_button.text, " ", boot.app.pause_menu.save_line.text.replace("\n", " | "))
 			"quit":
-				boot.get_tree().quit()
+				boot.quit_gracefully() # #542: o botão Sair do menu (desliga a API só se este cliente a ligou)

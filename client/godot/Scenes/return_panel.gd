@@ -8,6 +8,7 @@ signal closed()
 
 const MAX_NAMES := 5 ## nomes por linha antes de "e mais N"
 const DAYS_PER_MONTH := 30 ## para dizer "3 meses"; o ano vem do calendário do mundo
+const TOP := 150 ## #552: px do alto da tela (abaixo do relógio e do aviso "Tempo pausado"); o corpo, no meio da tela, fica à vista
 
 var report: Dictionary = {}
 var title_text := ""
@@ -22,10 +23,11 @@ func _init() -> void:
 	style.set_corner_radius_all(10)
 	style.set_content_margin_all(18)
 	add_theme_stylebox_override("panel", style)
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP) # #552: no alto, abaixo do aviso da pausa: o meio da tela é do corpo que voltou
 	custom_minimum_size.x = 520
+	offset_top = TOP
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	grow_vertical = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_END
 	visible = false
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
