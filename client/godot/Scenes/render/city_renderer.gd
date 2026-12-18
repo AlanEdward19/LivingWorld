@@ -17,6 +17,7 @@ var labels ## ActionLabels (rótulo da ação na placa); nulo = número
 var dot_count := 0
 var labels_visible := true ## #246: no modo jogador a placa gigante some (o nome do bairro vira um aviso discreto do HUD)
 var _dots: MultiMeshInstance3D
+var _drawn := 0 ## as cidades desenhadas (hash): o mesmo mundo não refaz nada
 
 
 func _init() -> void:
@@ -102,7 +103,18 @@ func set_labels_visible(on: bool) -> void:
 			label.visible = on
 
 
+## #536: fora do mapa-múndi as regiões ficam guardadas (escondidas e fora da física, sem clique); voltar ao mundo com as mesmas cidades
+## só as mostra de novo (refazer placas, chão e corpo clicável custava 35–70 ms no quadro da troca de vista).
 func rebuild(store) -> void:
+	var world: bool = store.kind == "World"
+	visible = world
+	process_mode = Node.PROCESS_MODE_INHERIT if world else Node.PROCESS_MODE_DISABLED
+	if not world:
+		return
+	var signature := hash([store.cities, labels != null])
+	if signature == _drawn and not nodes.is_empty():
+		return
+	_drawn = signature
 	for node in nodes.values():
 		if node.is_inside_tree():
 			node.queue_free()
@@ -110,9 +122,6 @@ func rebuild(store) -> void:
 			node.free()
 	nodes.clear()
 	var dots: Array = []
-	if store.kind != "World":
-		_set_dots(dots)
-		return
 	for id in store.cities:
 		var info: Dictionary = store.cities[id]
 		var root := Node3D.new()

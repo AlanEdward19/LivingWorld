@@ -1,6 +1,7 @@
 extends RefCounted
 ## Estado local do cliente: espelho do que o servidor projeta, reconstruível por snapshot + replay.
 ## Nenhuma regra de simulação aqui; só aplicar snapshot/deltas e avisar a cena.
+const LateFree := preload("res://Contract/late_free.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 
 signal reloaded(kind: String)
@@ -100,25 +101,99 @@ func apply_snapshot(envelope: Dictionary) -> void:
 	var scope := scope_name(envelope.scope.kind)
 	var cursor = envelope.get("cursor")
 	var payload = envelope.get("payload")
-	if scope != "Interior":
-		kind = scope
-		last_tick = WorldTime.hours_of(cursor, "atMs", -1) if cursor is Dictionary else -1
-	if payload == null:
+	if scope == "Interior" or payload == null:
 		if scope != "Interior":
-			npcs.clear()
-			buildings.clear()
-			processes.clear()
-			_clear_observable()
+			kind = scope
+			last_tick = WorldTime.hours_of(cursor, "atMs", -1) if cursor is Dictionary else -1
+		if payload == null:
+			if scope != "Interior":
+				npcs.clear()
+				buildings.clear()
+				processes.clear()
+				_clear_observable()
+		else:
+			_load_interior(payload)
 		reloaded.emit(scope)
 		return
+	var started := Time.get_ticks_usec()
+	var draft = envelope.get(DRAFT_KEY)
+	if draft == null or draft.get_script() != get_script():
+		draft = prepare_snapshot(envelope).call()
+	_adopt(draft, scope)
+	FrameCost.add("store.adopt", started)
+	reloaded.emit(scope)
+	if scope == "World":
+		cities_changed.emit() # #536: depois do redesenho (que já refez as cidades): quem só ouve as cidades (minimapa) é avisado
+
+
+## #536: o retrato do mundo ou da cidade é lido FORA do quadro (4 MB no mundo da metrópole: ~160 ms no fio principal). No fio principal,
+## `prepare_snapshot` devolve o trabalho: um Store de rascunho que só guarda REFERÊNCIAS do que o carregamento compara ou mantém
+## (terreno, rios, ruas), nunca um dicionário que ele mexe no lugar. O trabalho (qualquer fio) lê o envelope no rascunho, sem avisar
+## ninguém; `apply_snapshot` adota o rascunho que veio no envelope (`DRAFT_KEY`, posto pelo `CursorStream`) trocando referências.
+## Sem rascunho (testes, retrato reenviado pelo canal) faz o mesmo caminho na hora: o resultado é um só.
+const DRAFT_KEY := "_prepared" ## o `CursorStream.PREPARED_KEY`
+
+
+func prepare_snapshot(envelope: Dictionary) -> Callable:
+	var draft = get_script().new()
+	draft.kind = kind
+	draft.terrain = terrain
+	draft.terrain_rev = terrain_rev
+	draft.rivers = rivers
+	draft.roads = roads
+	draft.roads_live = roads_live
+	draft.finished_works = finished_works
+	draft.map_size = map_size
+	draft.climate_regions = climate_regions
+	return func() -> Variant:
+		draft._read(envelope)
+		return draft
+
+
+func _read(envelope: Dictionary) -> void:
+	var scope := scope_name(envelope.scope.kind)
+	var cursor = envelope.get("cursor")
+	kind = scope
+	last_tick = WorldTime.hours_of(cursor, "atMs", -1) if cursor is Dictionary else -1
 	match scope:
 		"World":
-			_load_world(payload)
+			_load_world(envelope.payload)
 		"City":
-			_load_city(payload)
-		"Interior":
-			_load_interior(payload)
-	reloaded.emit(scope)
+			_load_city(envelope.payload)
+
+
+## Traz para cá o que o rascunho leu (só referências: O(1) por campo) e avisa como o carregamento na hora avisava.
+func _adopt(draft, scope: String) -> void:
+	# #536: o que o retrato novo substitui é solto fora do fio principal (o mundo inteiro da metrópole, ~40 ms aqui)
+	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, leavings, objects, works,
+		null if is_same(roads, draft.roads) else roads, terrain if scope == "World" and not is_same(terrain, draft.terrain) else null])
+	kind = draft.kind
+	last_tick = draft.last_tick
+	names.merge(draft.names, true)
+	roads = draft.roads
+	roads_live = draft.roads_live
+	finished_works = draft.finished_works
+	npcs = draft.npcs
+	buildings = draft.buildings
+	processes = draft.processes
+	building_states = draft.building_states
+	crops = draft.crops
+	animals = draft.animals
+	fauna_groups = draft.fauna_groups
+	leavings = draft.leavings
+	objects = draft.objects
+	works = draft.works
+	climate = draft.climate
+	if scope == "City":
+		city = draft.city
+		pending_footprints = draft.pending_footprints
+		return
+	map_size = draft.map_size
+	terrain = draft.terrain
+	terrain_rev = draft.terrain_rev
+	rivers = draft.rivers
+	climate_regions = draft.climate_regions
+	cities = draft.cities
 
 
 func _load_world(payload: Dictionary) -> void:

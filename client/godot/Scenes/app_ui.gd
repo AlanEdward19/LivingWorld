@@ -37,6 +37,8 @@ const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
 const FirstSteps := preload("res://Scenes/first_steps.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
+const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
 const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · K: minimapa · F1: atalhos · Esc: menu"
 ## AD-197p: atalhos do modo jogador (3ª/1ª pessoa), no lugar dos do espectador.
@@ -45,6 +47,7 @@ const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
 
 
 static func build(app) -> void:
+	var started := Time.get_ticks_usec()
 	var ui := Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -58,14 +61,52 @@ static func build(app) -> void:
 	app.stage = InteriorStage.new()
 	ui.add_child(app.stage)
 	app.stage.world = app.world_view # #227: o mundo que a casa em foco esconde
+	FrameCost.add("app.build_ui", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	_top_bar(app, ui)
-	_side(app, ui)
-	_windows(app, ui)
+	await _side(app, ui, started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
+	await _windows(app, ui, started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	_bottom(app, ui)
 	_overlays(app, ui)
 	app.minimap.visibility_changed.connect(func(): place_list(app)) # #436: a lista desce quando o minimapa aparece
 	place_list(app)
 	hold_hover_on_open(app)
+	FrameCost.add("app.build_ui", started) # #536: cada quadro do nascimento do jogo (diagnóstico do `meter`)
+
+
+## #536: o jogo nasce em vários quadros (antes, um só de 300–700 ms com a tela parada), atrás da tela de entrada, que nasce primeiro.
+## Nos testes (fatias sem limite) e fora da árvore, tudo no mesmo quadro, como antes.
+static func _breathe(app) -> void:
+	if not FrameCost.unbounded_slices and app.is_inside_tree():
+		await app.get_tree().process_frame
+
+
+## #536: a tela de entrada nasce antes de tudo (cena e interface), numa camada acima da interface: o jogo monta por baixo, em vários
+## quadros, e ela é o que se vê.
+static func cover(app) -> void:
+	_loading(app, UiTheme.build())
+
+
+static func _loading(app, theme: Theme) -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "LoadingLayer"
+	layer.layer = 6
+	app.add_child(layer)
+	var holder := Control.new()
+	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.theme = theme
+	layer.add_child(holder)
+	var loading := LoadingScreen.new()
+	holder.add_child(loading)
+	loading.set_heading("Entrando no mundo")
+	loading.set_stage(2) # #536: o jogo nasce e lê o catálogo; o retrato e o mapa são as etapas seguintes
+	app.loading = loading
 
 
 const TIME_SAMPLE := "Ano 99 · Mês 12 · Dia 30 · 00:00 · Entardecer  ⏸" ## #533: o pior relógio que a barra mostra
@@ -213,7 +254,7 @@ static func _top_bar(app, ui: Control) -> void:
 	ui.add_child(app.spectator_banner)
 
 
-static func _side(app, ui: Control) -> void:
+static func _side(app, ui: Control, started: int = 0) -> void:
 	var scroll := ScrollContainer.new() # #222: a ficha longa rola dentro da tela em vez de sair por baixo
 	scroll.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	scroll.offset_left = -314
@@ -267,7 +308,9 @@ static func _side(app, ui: Control) -> void:
 	app.city_panel.chronicle_requested.connect(func(city_id: String): app.open_chronicle(city_id))
 	app.city_panel.beliefs_requested.connect(func(city_id: String): app.open_beliefs(city_id))
 	app.store.npc_changed.connect(app._on_focus_action)
-
+	FrameCost.add("app.build_ui", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.player_hud = PlayerHud.new()
 	app.player_hud.api = app.api
 	app.player_hud.labels = app.labels
@@ -450,7 +493,7 @@ static func _calendar(app) -> Dictionary:
 	return {"hoursPerDay": app.day_cycle.hours_per_day, "daysPerMonth": app.day_cycle.days_per_month, "monthsPerYear": app.day_cycle.months_per_year}
 
 
-static func _windows(app, ui: Control) -> void:
+static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.brain_panel = BrainPanel.new()
 	app.brain_panel.api = app.api
 	app.brain_panel.labels = app.labels
@@ -472,6 +515,9 @@ static func _windows(app, ui: Control) -> void:
 	app.economy.calendar_of = func() -> Dictionary: return _calendar(app)
 	app.economy.date_of = app._date_text
 	app.economy.resource_name_of = func(id: int) -> String: return String(app.registry.resources.get(id, "recurso %d" % id))
+	FrameCost.add("app.build_ui", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.technology = TechnologyWindow.new()
 	app.technology.api = app.api
 	app.technology.date_of = app._date_text
@@ -571,11 +617,6 @@ static func _bottom(app, ui: Control) -> void:
 	app.tooltip_label = Label.new()
 	app.tooltip.add_child(app.tooltip_label)
 	ui.add_child(app.tooltip)
-	var loading := LoadingScreen.new()
-	ui.add_child(loading)
-	loading.set_heading("Entrando no mundo")
-	loading.set_stage(3)
-	app.loading = loading
 
 
 ## #240: as janelas centrais do jogador entram no registro de popup (uma linha cada); quem cria popup novo faz o mesmo.
@@ -623,6 +664,7 @@ static func _overlays(app, ui: Control) -> void:
 
 ## Cena 3D: mundo, câmera, sol, ambiente, céu, som e ciclo do dia.
 static func build_scene(app) -> void:
+	var started := Time.get_ticks_usec()
 	app.world_view = WorldView.new()
 	app.world_view.bind(app.store, app.labels)
 	app.world_view.npcs.catalog = app.catalog
@@ -631,6 +673,9 @@ static func build_scene(app) -> void:
 		renderer.design_of = func(id: int) -> Variant: return app.api.cached_design(id)
 		renderer.request_design = func(id: int) -> void: app.request_design(id)
 	app.add_child(app.world_view)
+	FrameCost.add("app.build_scene", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.aim_highlight = AimHighlight.new() # #233: o anel do alvo do E
 	app.world_view.add_child(app.aim_highlight)
 	app.reach_ring = ReachRing.new() # #234: o alcance do golpe em volta do corpo quando mira alguém
@@ -643,6 +688,8 @@ static func build_scene(app) -> void:
 	app.rig.scope_requested.connect(func(kind: String, ref_id: String): app.enter_scope(kind, ref_id))
 	app.add_child(app.rig)
 	app.rig.camera.current = true
+	if not FrameCost.unbounded_slices:
+		Prewarm.run(app.rig.camera, app.labels) # #536: fumaça e figura compilam atrás da tela de entrada, não no quadro da cidade
 	app._sun = DirectionalLight3D.new()
 	app._sun.shadow_enabled = true
 	app._sun.directional_shadow_max_distance = 120.0
@@ -662,6 +709,9 @@ static func build_scene(app) -> void:
 	app._environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	world_environment.environment = app._environment
 	app.add_child(world_environment)
+	FrameCost.add("app.build_scene", started)
+	await _breathe(app)
+	started = Time.get_ticks_usec()
 	app.sky_life = SkyLife.new()
 	app.add_child(app.sky_life)
 	app.sky_life.build(Vector2(30, 30))
@@ -672,6 +722,7 @@ static func build_scene(app) -> void:
 	app.add_child(app.day_cycle)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
+	FrameCost.add("app.build_scene", started)
 
 
 ## #232: retorno a cada ação (sons, poeira, números, tremor), só do que o motor confirmou.
