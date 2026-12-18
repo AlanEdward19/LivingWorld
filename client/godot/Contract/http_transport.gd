@@ -67,9 +67,11 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 	var http := HTTPRequest.new()
 	# #536: o servidor responde em pedaços (`Transfer-Encoding: chunked`, ~4 KiB) e o HTTPRequest sem fio próprio lê UM pedaço por
 	# quadro: o retrato do mundo da metrópole (4 MB) levava 12–15 s para chegar, o da cidade (2 MB) 6–9 s, com a tela de carregamento
-	# parada. Com fio próprio a leitura vai na velocidade da rede (~0,1 s) e o quadro segue livre.
-	http.use_threads = true
-	if method == "GET" and path == PROBE_PATH:
+	# parada. Com fio próprio a leitura vai na velocidade da rede (~0,1 s) e o quadro segue livre. A sonda do servidor fica sem fio: o
+	# prazo dela (porta muda) não corta o fio próprio, que prendia o fio principal ao ser cancelado.
+	var probe := method == "GET" and path == PROBE_PATH
+	http.use_threads = not probe
+	if probe:
 		http.timeout = probe_timeout_s
 	add_child(http)
 	var verbs := {"GET": HTTPClient.METHOD_GET, "POST": HTTPClient.METHOD_POST, "PUT": HTTPClient.METHOD_PUT, "DELETE": HTTPClient.METHOD_DELETE}

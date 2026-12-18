@@ -57,7 +57,9 @@ func test_a_chunked_snapshot_arrives_in_a_few_frames_not_one_chunk_per_frame() -
 	transport.base_url = "http://127.0.0.1:%d" % server.port
 	var frames := [0]
 	var pump := func():
-		frames[0] += 1
+		if server.sent:
+			frames[0] += 1 # só a leitura conta (conectar numa máquina carregada leva quadros que não são do problema)
+			OS.delay_msec(16) # um quadro de jogo (60 fps): o quadro do teste sem tela, vazio, dura microssegundos
 		server.poll()
 	tree.process_frame.connect(pump)
 	var response: Dictionary = await transport.request("GET", "/visual/subscribe?scope=World")
@@ -102,13 +104,13 @@ func test_road_cells_are_reused_and_the_packed_buffer_matches_the_per_instance_l
 	eq(ground.cache_hits, ground.drawn_roads.size(), "o mesmo retrato de novo: nenhuma célula refeita")
 	eq(ground.roads_instance.multimesh.buffer, first, "e a malha é a mesma")
 	var xf := Transform3D(Basis(Vector3.UP, 0.4).scaled(Vector3(0.3, 0.02, 0.7)), Vector3(3.5, 0.014, -2.25))
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	multi.instance_count = 1
-	multi.buffer = GroundRenderer._packed([[xf, Color(0.2, 0.4, 0.6, 1.0)]])
-	check(multi.get_instance_transform(0).is_equal_approx(xf), "a peça no buffer é a mesma de set_instance_transform")
-	check(multi.get_instance_color(0).is_equal_approx(Color(0.2, 0.4, 0.6, 1.0)), "e a cor também")
+	# o leiaute documentado do MultiMesh 3D com cor: 3 linhas [base.x.k, base.y.k, base.z.k, origem.k] e depois r, g, b, a
+	# (o servidor de render sem tela dos testes não guarda o buffer: confere-se o leiaute, não a leitura de volta)
+	var b: PackedFloat32Array = GroundRenderer._packed([[xf, Color(0.2, 0.4, 0.6, 1.0)]])
+	eq(b.size(), 16, "16 números por peça")
+	var back := Transform3D(Basis(Vector3(b[0], b[4], b[8]), Vector3(b[1], b[5], b[9]), Vector3(b[2], b[6], b[10])), Vector3(b[3], b[7], b[11]))
+	check(back.is_equal_approx(xf), "a peça no buffer é a mesma de set_instance_transform")
+	check(Color(b[12], b[13], b[14], b[15]).is_equal_approx(Color(0.2, 0.4, 0.6, 1.0)), "e a cor também")
 	ground.free()
 
 

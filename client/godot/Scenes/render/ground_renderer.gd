@@ -194,7 +194,8 @@ func _continue_pass() -> void:
 			_pieces = []
 			var style := _animated(cell, Style.style_of(road))
 			_road_cell(cell, style)
-			entry = {"road": road, "w": float(style.width), "near": _near(cell) if float(style.width) < 1.0 else null,
+			# cópia: a célula da rua pode mudar no lugar (chão, umidade) e o mesmo dicionário não diria que mudou
+			entry = {"road": road.duplicate(), "w": float(style.width), "near": _near(cell) if float(style.width) < 1.0 else null,
 				"shown": _shown[cell], "data": _packed(_pieces), "n": _pieces.size()}
 			if anims.has(cell):
 				_cell_cache.erase(cell)
