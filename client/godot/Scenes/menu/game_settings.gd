@@ -1,9 +1,31 @@
 extends RefCounted
 ## Preferências locais do jogador (só desta máquina, nada vai ao servidor): tamanho da interface, volume, tela cheia,
 ## vsync, idioma, dicas já vistas e se já entrou em algum mundo. Guardadas em `user://settings.cfg`.
+## #574 (AD-395): gráficos (resolução da janela, sombras, escala 3D) e controles (sensibilidade e inversão do mouse, teclas,
+## tamanho das legendas). Tudo vale na hora (`apply`) e volta igual ao reabrir o jogo.
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
+## Janela (fora da tela cheia): só as que cabem no monitor aparecem nas Opções. A do projeto (1600×900) é o padrão.
+const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const DEFAULT_RESOLUTION := Vector2i(1600, 900)
+## Sombras: 0 desligadas · 1 baixas · 2 médias · 3 altas (o que o jogo sempre teve; o padrão). Por nível: fração da distância
+## da sombra do sol (a que a cena deu), divisões em cascata, atlas do sol, filtro suave do sol, atlas das luzes de dentro de casa.
+const SHADOW_NAMES: Array[String] = ["Desligadas", "Baixas", "Médias", "Altas"]
+const SHADOW_HIGH := 3
+const SHADOW_LEVELS: Array[Dictionary] = [
+	{},
+	{"distance": 0.5, "mode": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "atlas": 2048, "soft": 0, "positional": 1024},
+	{"distance": 0.75, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "atlas": 4096, "soft": 1, "positional": 2048},
+	{"distance": 1.0, "mode": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "atlas": -1, "soft": -1, "positional": -1}, # -1: o do projeto
+]
+## Escala da imagem 3D (a interface fica nítida): menos pixels por quadro, mais FPS. Abaixo de 100% o FSR 1 reamostra.
+const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
+const SENSITIVITY_MIN := 0.25
+const SENSITIVITY_MAX := 3.0
+const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
 var path := DEFAULT_PATH ## os testes apontam para um arquivo próprio
 var ui_scale := 1.0
@@ -18,6 +40,15 @@ var has_played := false ## já entrou em algum mundo: o Continuar faz sentido
 var played_worlds: PackedStringArray = [] ## #225: os mundos (worldId) em que o jogador já entrou; o mundo inicial da API só vira Continuar se estiver aqui
 var last_body := {} ## #273: o corpo da última sessão por mundo ({nome do mundo: id do NPC}); o Continuar o devolve sem escolher de novo
 var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira posse já foi visto (ou dispensado)
+var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela cheia
+var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
+var render_scale := 1.0 ## #574: escala da imagem 3D
+var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
+var invert_y := false ## #574
+var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
+var bindings := {} ## #574: id da ação -> tecla, só as trocadas (PlayPrefs.ACTIONS)
+var _applied_resolution := Vector2i.ZERO ## a janela só muda de tamanho quando a escolha muda (o volume não mexe na janela)
+var _applied_shadows := -1 ## idem: as luzes só são revistas quando o nível muda
 
 
 static func load_from(p_path: String = DEFAULT_PATH):
@@ -39,6 +70,15 @@ static func load_from(p_path: String = DEFAULT_PATH):
 	settings.guide_seen = PackedStringArray(file.get_value("progress", "guide_seen", PackedStringArray()))
 	var bodies = file.get_value("progress", "last_body", {})
 	settings.last_body = bodies if bodies is Dictionary else {}
+	var size = file.get_value("view", "resolution", DEFAULT_RESOLUTION)
+	settings.resolution = size if size is Vector2i and size.x >= 640 and size.y >= 360 else DEFAULT_RESOLUTION
+	settings.shadows = clampi(int(file.get_value("view", "shadows", SHADOW_HIGH)), 0, SHADOW_HIGH)
+	settings.render_scale = clampf(float(file.get_value("view", "render_scale", 1.0)), 0.5, 1.0)
+	settings.mouse_sensitivity = clampf(float(file.get_value("controls", "mouse_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
+	settings.invert_y = bool(file.get_value("controls", "invert_y", false))
+	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
+	var keys = file.get_value("controls", "bindings", {})
+	settings.bindings = PlayPrefs.sanitize(keys) if keys is Dictionary else {}
 	return settings
 
 
@@ -56,6 +96,13 @@ func save() -> void:
 	file.set_value("progress", "played_worlds", played_worlds)
 	file.set_value("progress", "guide_seen", guide_seen)
 	file.set_value("progress", "last_body", last_body)
+	file.set_value("view", "resolution", resolution)
+	file.set_value("view", "shadows", shadows)
+	file.set_value("view", "render_scale", render_scale)
+	file.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	file.set_value("controls", "invert_y", invert_y)
+	file.set_value("controls", "subtitle_scale", subtitle_scale)
+	file.set_value("controls", "bindings", bindings)
 	file.save(path)
 
 
@@ -82,10 +129,16 @@ func mark_guide_seen(key: String) -> void:
 		save()
 
 
-## Aplica na janela e no som. Sem janela de verdade (testes headless) só o volume e a escala valem.
+## Aplica na janela, no som, na imagem 3D, nas sombras e nos controles. Sem janela de verdade (testes headless) o modo da
+## janela, o vsync e o tamanho dela ficam de fora; o resto vale igual.
 func apply(tree: SceneTree) -> void:
+	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings)
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = ui_scale
+		apply_render_scale(tree.root)
+		if shadows != _applied_shadows:
+			_applied_shadows = shadows
+			apply_shadows(tree.root)
 	var bus := AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_mute(bus, volume <= 0.001)
@@ -94,6 +147,68 @@ func apply(tree: SceneTree) -> void:
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	if not fullscreen and resolution != _applied_resolution:
+		_applied_resolution = resolution
+		apply_resolution()
+
+
+## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.
+func apply_render_scale(viewport: Viewport) -> void:
+	var mode := Viewport.SCALING_3D_MODE_FSR if render_scale < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
+	if not is_equal_approx(viewport.scaling_3d_scale, render_scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
+		viewport.scaling_3d_scale = render_scale
+		viewport.scaling_3d_mode = mode
+
+
+## #574: o nível de sombras: os números globais (atlas e filtro do sol, atlas das luzes de casa na janela) e cada sol que já
+## está na cena. O sol que nasce depois (o do mundo) recebe o nível por `apply_light` (o Boot liga).
+func apply_shadows(root: Viewport) -> void:
+	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]
+	var atlas := int(level.get("atlas", -1))
+	if atlas < 0:
+		atlas = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", 4096))
+	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
+	var soft := int(level.get("soft", -1))
+	if soft < 0:
+		soft = int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", 2))
+	RenderingServer.directional_soft_shadow_filter_set_quality(soft)
+	var positional := int(level.get("positional", 0 if level.is_empty() else -1))
+	if positional < 0:
+		positional = int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/atlas_size", 2048))
+	root.positional_shadow_atlas_size = positional
+	for light in root.find_children("*", "DirectionalLight3D", true, false):
+		apply_light(light)
+
+
+## #574: o sol `light` no nível de sombras de agora. A distância é fração da que a cena deu (guardada na 1ª vez).
+func apply_light(light: DirectionalLight3D) -> void:
+	if not light.has_meta(SUN_DISTANCE_META):
+		light.set_meta(SUN_DISTANCE_META, light.directional_shadow_max_distance)
+	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]
+	light.shadow_enabled = not level.is_empty()
+	if level.is_empty():
+		return
+	light.directional_shadow_mode = int(level.mode)
+	light.directional_shadow_max_distance = float(light.get_meta(SUN_DISTANCE_META)) * float(level.distance)
+
+
+## #574: as resoluções que cabem nesta tela (a de agora entra sempre, para não sumir da lista).
+func resolutions_for(screen: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for size in RESOLUTIONS:
+		if screen == Vector2i.ZERO or (size.x <= screen.x and size.y <= screen.y) or size == resolution:
+			out.append(size)
+	return out
+
+
+## #574: a janela no tamanho escolhido, no centro da tela em que está.
+func apply_resolution() -> void:
+	var screen := DisplayServer.window_get_current_screen()
+	var area := DisplayServer.screen_get_usable_rect(screen)
+	var size := Vector2i(mini(resolution.x, area.size.x), mini(resolution.y, area.size.y))
+	if DisplayServer.window_get_size() != size:
+		DisplayServer.window_set_size(size)
+		DisplayServer.window_set_position(area.position + (area.size - size) / 2)
 
 
 ## #232: volume dos efeitos no barramento SFX (criado pelo Feedback; sem ele, nada a fazer).

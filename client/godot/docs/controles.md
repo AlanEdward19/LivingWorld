@@ -31,3 +31,4 @@
 | Crime | evento no mapa e na ficha (autor, vítima, caso, desfecho), sem cena nem animação; `recordOnly` (violência sexual, doméstica e contra criança) mostra **só o registro**, nunca o texto narrado (aviso, linha do tempo, dica e ficha) |
 | Som | ambiente procedural com fade ao trocar de período, som da ação do NPC selecionado (catálogo `assets.json`) · M silencia |
 | Relógio | pausa, passo, +1 ano e velocidades 1× a 200× na barra (só admin); o céu segue a hora do mundo |
+| Teclas trocadas (#574) | Opções > Controles troca as teclas do jogador (andar, correr, pular, E, mochila, metas, carreira, comprar, paredes, golpe, bloquear, câmera, ombro, cursor, G, U, T): tecla de outra ação troca as duas e diz isso; Esc, F1, F10, Tab, setas, números e zoom são reservados; "Restaurar teclas padrão" volta tudo. A faixa de teclas, a dica do E e a ajuda F1 dizem as teclas de agora (`Scenes/play_prefs.gd`) |

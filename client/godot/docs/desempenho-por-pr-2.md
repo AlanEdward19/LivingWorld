@@ -1,7 +1,7 @@
 # Cliente Godot: medições de desempenho por entrega (2)
 
 > Parte do [README](../README.md). Continuação de [desempenho-por-pr.md](desempenho-por-pr.md) (cheio, 100 linhas).
-> Piso e método: [desempenho.md](desempenho.md).
+> Piso e método: [desempenho.md](desempenho.md). Cheio: as entregas novas vão em [desempenho-por-pr-3.md](desempenho-por-pr-3.md).
 
 ## #527 (AD-372): a vista da cidade em poucas malhas
 

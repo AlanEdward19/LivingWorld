@@ -201,7 +201,7 @@ static func left_text(world_ms: float) -> String:
 
 ## O que se diz quando o jogador tenta andar ocupado: nunca o erro cru do servidor.
 func blocked_note() -> String:
-	return "Ocupado: %s (Espaço para parar)" % name_now().to_lower()
+	return "Ocupado: %s (%s para parar)" % [name_now().to_lower(), preload("res://Scenes/play_prefs.gd").label("jump")] # #574: a tecla das Opções
 
 
 ## #255: a frase de quando o jogador para o uso (o nome vem do catálogo do motor).

@@ -11,6 +11,7 @@ signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telh
 
 const Grid := preload("res://Scenes/grid.gd")
 const InteriorCamera := preload("res://Scenes/interior_camera.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade, inversão e teclas das Opções
 
 const ISO_PITCH := deg_to_rad(-35.264)
 const ISO := "iso"
@@ -431,9 +432,11 @@ func swap_shoulder() -> void:
 
 
 ## Mouse olha: giro livre, inclinação limitada (não vira de cabeça para baixo).
+## #574: a sensibilidade e a inversão das Opções multiplicam o movimento (LOOK_SPEED segue a única base).
 func look(relative: Vector2) -> void:
 	if mode == ISO:
 		return
+	relative *= Vector2(PlayPrefs.look_scale, -PlayPrefs.look_scale if PlayPrefs.invert_y else PlayPrefs.look_scale)
 	yaw = wrapf(yaw - relative.x * LOOK_SPEED, -PI, PI)
 	if mode == THIRD and _indoor: # #250: o mouse gira em volta do corpo e ajusta a inclinação da vista de dentro; a de rua fica guardada
 		_indoor_pitch = clampf(_indoor_pitch - relative.y * LOOK_SPEED, InteriorCamera.PITCH_MIN, InteriorCamera.PITCH_MAX)
@@ -977,7 +980,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode in ZOOM_OUT_KEYS:
 		zoom_smooth(1.18)
 	elif event is InputEventKey and event.pressed:
-		if walking.is_valid() and walking.call() and event.keycode in [KEY_W, KEY_UP, KEY_S, KEY_DOWN, KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT]:
+		if walking.is_valid() and walking.call() and PlayPrefs.step_keys().has(event.keycode):
 			return # encarnado, as teclas de direção andam com o personagem (player_hud), não movem a câmera
 		match event.keycode:
 			KEY_Q: orbit(deg_to_rad(15))
@@ -1011,9 +1014,9 @@ func _player_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and (cursor_captured or event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 		look(event.relative)
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_C:
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "camera"):
 		toggle_person()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q and mode == THIRD:
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "shoulder") and mode == THIRD:
 		swap_shoulder()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Z:
+	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "cursor"):
 		set_cursor_captured(not cursor_captured)

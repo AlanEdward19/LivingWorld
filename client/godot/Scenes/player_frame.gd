@@ -26,6 +26,11 @@ const PlayerGuide := preload("res://Scenes/player_guide.gd")
 const ReturnPanel := preload("res://Scenes/return_panel.gd")
 const RelationPanel := preload("res://Scenes/relation_panel.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
+const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas trocadas nas Opções aparecem na faixa e na dica do E
+## #574: cada dica de tecla é "<tecla> <palavra>" (o texto acima traz as padrão); trocada nas Opções, a faixa diz a nova.
+const KEYED_HINTS: Array[Array] = [["run", "correr"], ["jump", "pular"], ["interact", "interagir"], ["backpack", "mochila"],
+	["goals", "metas"], ["career", "carreira"], ["camera", "câmera"], ["shoulder", "ombro"], ["buy", "comprar"], ["walls", "paredes"],
+	["strike", "golpe"]]
 const COMBAT_HINTS := "   R golpe   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
 ## #543 (auditoria AAA): o leiaute do HUD do jogador. O cartão tem largura fixa no canto de baixo à esquerda (o texto quebra em vez de alargar
 ## e invadir a faixa de teclas); a faixa de teclas e os avisos moram à direita dele, embaixo; a dica do E fica logo abaixo do miolo da tela.
@@ -470,7 +475,19 @@ static func hint_text(speed_count: int = 0, combat: bool = false, inside: bool =
 	var lines := HINTS.split("\n")
 	var first := lines[0] + (COMBAT_HINTS if combat else "")
 	var second := (HOME_HINTS if inside else "") + lines[1] + ("   0–%d tempo" % speed_count if speed_count > 0 else "")
-	return first + "\n" + second
+	return keyed(first + "\n" + second)
+
+
+## #574: a faixa com as teclas de agora (as padrão saem iguais; nada muda sem troca nas Opções).
+static func keyed(text: String) -> String:
+	var defaults := PlayPrefs.defaults()
+	for pair in KEYED_HINTS:
+		var now := PlayPrefs.label(pair[0])
+		var before := PlayPrefs.key_name(int(defaults[pair[0]]))
+		if now != before:
+			text = text.replace("%s %s" % [before, pair[1]], "%s %s" % [now, pair[1]])
+	text = text.replace("WASD andar", "%s andar" % PlayPrefs.move_label())
+	return text.replace("/F bloquear", "/%s bloquear" % PlayPrefs.label("block"))
 
 
 var _hint_speeds := 0
@@ -485,6 +502,11 @@ func set_hint_context(inside: bool, combat: bool) -> void:
 		return
 	_hint_inside = inside
 	_hint_combat = combat
+	_refresh_hints()
+
+
+## #574: as teclas mudaram nas Opções: a faixa as diz já.
+func refresh_keys() -> void:
 	_refresh_hints()
 
 
@@ -1091,7 +1113,7 @@ func _build_speed_buttons(list: Array) -> void:
 
 ## A dica sob a mira: "E  Comprar comida (5) · Banca", ou nada. `text` é a linha do motor ("Alvo: Verbo ...").
 func set_prompt(text: String) -> void:
-	prompt.text = ("E   " + prompt_text(text)) if text != "" else ""
+	prompt.text = (PlayPrefs.label("interact") + "   " + prompt_text(text)) if text != "" else "" # #574: a tecla das Opções
 	prompt.visible = text != "" and not menu_panel.visible and not blocked
 
 

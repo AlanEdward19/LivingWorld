@@ -1202,6 +1202,24 @@ static func run(app: Node, steps: Array) -> void:
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0
+			"gfx": # #574: `gfx:shadows=0..3,scale=0.5..1,res=1280x720,full=0|1,mode=fsr|bilinear`: as opções de Gráficos sem gravar nada (a tabela de FPS por opção)
+				var prefs = preload("res://Scenes/menu/game_settings.gd").new()
+				for pair in arg.split(",", false):
+					var value := pair.get_slice("=", 1)
+					match pair.get_slice("=", 0):
+						"shadows": prefs.shadows = clampi(int(value), 0, prefs.SHADOW_HIGH)
+						"scale": prefs.render_scale = clampf(float(value), 0.25, 1.0)
+						"res": prefs.resolution = Vector2i(int(value.get_slice("x", 0)), int(value.get_slice("x", 1)))
+						"full": # tela cheia (a resolução do monitor): onde a escala 3D mais pesa
+							DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if value == "1" else DisplayServer.WINDOW_MODE_WINDOWED)
+				prefs.apply_render_scale(app.get_viewport())
+				if arg.contains("mode=bilinear"):
+					app.get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				prefs.apply_shadows(app.get_viewport())
+				if arg.contains("res=") and DisplayServer.get_name() != "headless":
+					prefs.apply_resolution()
+				await app.get_tree().create_timer(0.5).timeout
+				print("gfx: ", arg, " janela=", DisplayServer.window_get_size(), " escala3d=", app.get_viewport().scaling_3d_scale)
 			"fps": # #266: `fps:S` mede os quadros por segundo da cena de agora durante S segundos (a casa do sandbox com a mobília inteira); imprime a média e os nós
 				var fps_frames := 0
 				var fps_elapsed := 0.0
