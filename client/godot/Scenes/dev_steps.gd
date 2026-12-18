@@ -1351,6 +1351,21 @@ static func run(app: Node, steps: Array) -> void:
 					print("crowd: ", best_count, " pessoas perto de ", app.world_view.npc_nodes[best_id].position)
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
+			"praca": # #564: `praca[:raio_m[,iso|zoom]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
+				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0))
+				if plaza[0] >= 0:
+					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
+					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position)
+					if arg.get_slice(",", 1) == "iso": # isométrica de perto em cima da praça
+						app.rig.set_mode(app.rig.ISO)
+						app.rig.follow(null)
+						app.rig.focus(plaza_body.position)
+						app.rig.set_zoom(8.0)
+					else: # a câmera do jogador que entrou no corpo ali (`praca:20,30`: vinha da isométrica com zoom 30; sem número, o de agora)
+						if arg.get_slice(",", 1) != "":
+							app.rig.set_zoom(float(arg.get_slice(",", 1)))
+						app.rig.follow(plaza_body)
+						app.rig.set_mode(app.rig.THIRD)
 			"camdump": # só diagnóstico (AD-197s): onde estão corpo e câmera, e em que caixas de prédio cada um está
 				print(camera_report(app))
 			"stacks": # só medida (AD-197r): quantas pessoas ficam a menos de 0,25 unidade de outra e o maior bolo (com onde e o que fazem)
@@ -1901,6 +1916,27 @@ static func draw_report(root: Node) -> String:
 ## primeiro morador aberta e a multidão completada até `total` NPCs andando dentro da cidade. Imprime FPS médio e o
 ## tempo de quadro p95 de 6 s, depois de 1 s de aquecimento. Uso: `--steps "wait:3;city;wait:3;bench:500;quit"`.
 ## Morador na rua (fora da planta dos prédios), de preferência trabalhando ou conversando; -1 se não há.
+## #564: [id, quantos] da pessoa desenhada com mais gente desenhada a menos de `radius` (empate: o menor id). [-1, 0] sem ninguém.
+static func plaza_spot(nodes: Dictionary, radius: float) -> Array:
+	var drawn := []
+	for id in nodes:
+		if (nodes[id] as Node3D).is_visible_in_tree():
+			drawn.append(id)
+	drawn.sort()
+	var best := [-1, 0]
+	var radius_sq := radius * radius
+	for id in drawn:
+		var at: Vector3 = nodes[id].position
+		var count := 0
+		for other in drawn:
+			var there: Vector3 = nodes[other].position
+			if Vector2(at.x - there.x, at.z - there.z).length_squared() <= radius_sq:
+				count += 1
+		if count > best[1]:
+			best = [id, count]
+	return best
+
+
 static func stacks_report(nodes: Dictionary, limit: float = 0.25) -> String:
 	var cells := {}
 	for id in nodes:

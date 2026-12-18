@@ -265,7 +265,7 @@ func test_pause_menu_pauses_time_for_the_player_and_resumes_on_continue() -> voi
 	await tree.process_frame
 	eq(app.pause_menu.is_open(), true, "Esc sem nada aberto abre a pausa")
 	eq(fake.count_calls("POST /simulation/pause"), 1, "pausa o tempo")
-	check("Ano 0" in app.pause_menu.world_line.text, "diz em que ano o mundo está")
+	eq(app.pause_menu.world_line.text, "Ano 1", "diz em que ano o mundo está: o primeiro ano é o Ano 1 (#557)")
 	check(app.pause_menu.continue_button.has_focus(), "foco em Continuar")
 	Shortcuts.escape(app)
 	await tree.process_frame

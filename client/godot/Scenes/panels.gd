@@ -4,6 +4,7 @@ extends RefCounted
 
 const AgeText := preload("res://Scenes/age_text.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
+const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 const PAGE_SIZE := 50
 
 
@@ -664,8 +665,8 @@ class ClockPanel extends HBoxContainer:
 			status_text = "sem conexão"
 		else:
 			status = response.body
-			status_text = "%s · %s ticks/s · tick %d · ano %d%s" % [
-				"PAUSADO" if status.isPaused else "rodando", str(status.ticksPerSecond), preload("res://Contract/world_time.gd").hours_of(status, "atMs"), int(status.year),
+			status_text = "%s · %s ticks/s · tick %d · %s%s" % [
+				"PAUSADO" if status.isPaused else "rodando", str(status.ticksPerSecond), preload("res://Contract/world_time.gd").hours_of(status, "atMs"), CalendarText.year_text(int(status.year), false),
 				"" if can_control else " · tempo: só admin"]
 			var list := TimeRuler.rungs_of(status) if status.get("speeds") is Array else rungs
 			if list != rungs:

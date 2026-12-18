@@ -3,6 +3,8 @@ extends PanelContainer
 ## Só leitura do que o servidor registrou (`/cities/{id}/treasury`, `/workplaces/{id}/trades`); o nome do recurso vem do
 ## catálogo do período quando o cliente o conhece, senão aparece o número.
 
+const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
+
 signal closed()
 signal warning(text: String)
 
@@ -76,7 +78,7 @@ func close() -> void:
 ## "Ano 2 · Mês 5" do índice de mês absoluto, pelo calendário do servidor.
 func month_label(month: int) -> String:
 	var per_year: int = maxi(1, int(calendar_of.call().get("monthsPerYear", 12)))
-	return "Ano %d · Mês %d" % [month / per_year, month % per_year + 1]
+	return "%s · Mês %d" % [CalendarText.year_text(month / per_year), month % per_year + 1]
 
 
 func _open(p_mode: String, id: String, name: String) -> void:

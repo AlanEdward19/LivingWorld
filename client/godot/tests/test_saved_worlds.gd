@@ -102,7 +102,7 @@ func test_current_world_cannot_be_deleted_and_others_show_their_year() -> void:
 	var second := Kit.all_text(menu.rows.get_child(1))
 	check("Aberto agora" in second and "Vila pequena" in second, "o aberto é o que o servidor marca, com o lugar: " + second)
 	check(not ("Aberto agora" in first), "o mais recente da lista não é tomado como aberto: " + first)
-	check("ano 2" in first and "1 pessoa" in first and "mundo inicial" in first, "ano do servidor, singular e origem: " + first)
+	check("ano 3" in first and "1 pessoa" in first and "mundo inicial" in first, "ano do servidor, singular e origem: " + first)
 	eq(Kit.find_button(menu.rows.get_child(1), "Apagar").disabled, true, "o mundo aberto não se apaga")
 	eq(Kit.find_button(menu.rows.get_child(0), "Apagar").disabled, false, "os outros sim")
 	check("Jogue outro mundo antes" in second, "#225: o porquê do Apagar cinza à vista no cartão, sem passar o mouse: " + second)

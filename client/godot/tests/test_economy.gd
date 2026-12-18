@@ -42,8 +42,8 @@ func test_treasury_calls_the_route_and_shows_balance_and_proportional_month_bars
 	eq(window.balance, 1234)
 	eq(window._summary.text, "Saldo: 1234")
 	eq(window.month_rows.size(), 2)
-	eq(window.month_rows[0].label, "Ano 0 · Mês 1", "mês 0 pelo calendário")
-	eq(window.month_rows[1].label, "Ano 1 · Mês 2", "mês 13 = ano 1, mês 2 (12 meses por ano)")
+	eq(window.month_rows[0].label, "Ano 1 · Mês 1", "mês 0 pelo calendário: o primeiro ano é o Ano 1 (#557)")
+	eq(window.month_rows[1].label, "Ano 2 · Mês 2", "mês 13 = 2º ano, mês 2 (12 meses por ano)")
 	eq(window.month_rows[0].revenue_bar.value, 50.0)
 	eq(window.month_rows[0].revenue_bar.max_value, 100.0, "escala = maior valor da janela")
 	eq(window.month_rows[1].spending_bar.value, 100.0)
@@ -242,8 +242,8 @@ func test_month_label_uses_the_calendars_months_per_year_and_numbers_say_in_and_
 
 	await window.show_treasury("city-a", "Alfa")
 
-	eq(window.month_rows[0].label, "Ano 0 · Mês 1")
-	eq(window.month_rows[1].label, "Ano 3 · Mês 2", "mês 13 com 4 meses por ano = ano 3, mês 2")
+	eq(window.month_rows[0].label, "Ano 1 · Mês 1")
+	eq(window.month_rows[1].label, "Ano 4 · Mês 2", "mês 13 com 4 meses por ano = 4º ano, mês 2")
 	eq(window.month_rows[0].numbers, "+50  −25", "entrou, depois saiu")
 	eq(window.month_rows[1].numbers, "+10  −100")
 	window.free()
@@ -258,10 +258,10 @@ func test_the_app_feeds_the_window_the_server_calendar_and_dates() -> void:
 	app.day_cycle.set_calendar({"hoursPerDay": 10, "daysPerMonth": 2, "monthsPerYear": 4})
 
 	await app.economy.show_treasury("city-a", "Alfa")
-	eq(app.economy.month_rows[1].label, "Ano 3 · Mês 2", "calendário do servidor (4 meses por ano), não 12 fixos")
+	eq(app.economy.month_rows[1].label, "Ano 4 · Mês 2", "calendário do servidor (4 meses por ano), não 12 fixos")
 
 	await app.economy.show_trades(4, "local 4")
-	check(app.economy.trade_rows[0].text.begins_with("Ano 1 · Mês 2 · Dia 1"), "data de dia 10 pelo calendário do app (10 h/dia, 2 dias/mês, 4 meses/ano): " + app.economy.trade_rows[0].text)
+	check(app.economy.trade_rows[0].text.begins_with("Ano 2 · Mês 2 · Dia 1"), "data de dia 10 pelo calendário do app (10 h/dia, 2 dias/mês, 4 meses/ano): " + app.economy.trade_rows[0].text)
 	app.queue_free()
 
 

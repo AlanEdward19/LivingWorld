@@ -1137,8 +1137,16 @@ func tick(dt: float, near: bool, due: bool) -> void:
 		return
 	_anim_accum += dt
 	if due:
-		animate(_anim_accum)
-		_anim_accum = 0.0
+		pose_now()
+
+
+var posed_frame := -1000000 ## #564: quadro (do NpcRenderer) da última pose refeita: o LOD por tela sabe quem está atrasado
+
+
+## #564: refaz a pose agora com o tempo acumulado desde a última (o passo não muda, só a frequência com que é desenhado).
+func pose_now() -> void:
+	animate(_anim_accum)
+	_anim_accum = 0.0
 
 
 ## Postura pela emoção e pela doença, por cima da pose da ação: cabeça baixa, encolhido, duro ou leve.

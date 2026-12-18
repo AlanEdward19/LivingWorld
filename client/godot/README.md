@@ -49,6 +49,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Medições por entrega, continuação (#527 em diante) | [docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md) |
 | Medições por entrega, continuação (#574 em diante; FPS por opção de Gráficos) | [docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md) |
 | Troca de vista e painéis sem quadro parado (#536) | [docs/desempenho-troca-de-vista.md](docs/desempenho-troca-de-vista.md) |
+| Multidão de perto: pose pelo tamanho na tela (#564) | [docs/desempenho-multidao.md](docs/desempenho-multidao.md) |
 | Histórico de desempenho até 2026-11-09 | [docs/desempenho-historico.md](docs/desempenho-historico.md) |
 | Servidor, API e conta Claude | [docs/server.md](../../docs/server.md) |
 
@@ -61,12 +62,13 @@ lugar padrão). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes 
 
 **FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma
 API própria (build Release do ramo, porta `LW_STRESS_PORT` 5293, banco temporário: a API e o `api.state` do jogador não são tocados), cria um
-worktree temporário da ref, acha o Godot por `scripts/find-godot.sh` e roda N pares alternados (`--rounds`, padrão 5) de quatro cenários:
+worktree temporário da ref, acha o Godot por `scripts/find-godot.sh` e roda N pares alternados (`--rounds`, padrão 5) de cinco cenários:
 `stress:500` (sintético), a casa do sandbox aberta (`menu;sandbox;wait:3;perf:5`) e a **vista da cidade sem vsync** nos mundos do menu
-**Vila (150)** e **Cidade (400)** (`city;novsync;perf:8`; mundo pausado, a mesma cena em toda rodada). Lê a linha do passo `perf` (#527):
+**Vila (150)** e **Cidade (400)** (`city;novsync;perf:8`; mundo pausado, a mesma cena em toda rodada) e a **praça** (#564: a Cidade às 17h,
+câmera de gente perto da multidão, `praca:20,30`). Lê a linha do passo `perf` (#527):
 média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória. Regressão = mediana
 mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`; não no `stress`, cujo p1 sintético é só informativo) **e** mais da metade dos
 pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai dos 2N (exit 1; 4 com menos de 3 pares válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
-média ≥ 55 e p1 ≥ 50; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
+média ≥ 55 e p1 ≥ 50; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
 `--only city,village` escolhe cenários, `--no-house` pula a casa; limite por rodada `LW_GODOT_LIMIT_S` (180 s). Veredito, piso e leitura
 da linha testados em `scripts/test-client-stress.sh`.

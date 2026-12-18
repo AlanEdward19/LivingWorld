@@ -10,6 +10,7 @@ signal help_pressed()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const OptionsScreen := preload("res://Scenes/menu/options_screen.gd")
+const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
 const AUTO_SAVE := "Seu mundo é salvo sozinho, a cada dia do jogo. Pode sair quando quiser."
 
@@ -82,7 +83,7 @@ func open() -> void:
 	Kit.fade_in(self)
 	continue_button.grab_focus()
 	var status: Dictionary = app.clock_panel.status if app != null else {}
-	world_line.text = ("Ano %d" % int(status.year)) if status.has("year") else ""
+	world_line.text = CalendarText.year_text(int(status.year)) if status.has("year") else ""
 	if app != null and app.clock_panel.can_control and status.has("isPaused") and not bool(status.isPaused):
 		paused_by_us = true
 		await app.clock_panel.command("pause")

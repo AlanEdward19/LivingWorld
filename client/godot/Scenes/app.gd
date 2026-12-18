@@ -484,7 +484,9 @@ func _update_time_label(status: Dictionary = {}) -> void:
 		return
 	var date: Dictionary = day_cycle.shown_date(WorldTime.hours_f(s.get("atMs"))) # #535: dia e hora do mesmo relógio (no pulo o dia ficava para trás)
 	var weather := Season.hud_text(store.climate) if store != null else ""
-	time_label.text = "Ano %d · Mês %d · Dia %d · %s · %s%s" % [int(s.year), date.month, date.day, day_cycle.clock_text(),
+	# #557: o ano também sai da data mostrada (a partir de 1, `calendar_text.gd`) e do mesmo relógio do dia e da hora: na virada do ano,
+	# no pulo, o `year` do status ficava para trás do "Mês 1 · Dia 1"
+	time_label.text = "Ano %d · Mês %d · Dia %d · %s · %s%s" % [date.year, date.month, date.day, day_cycle.clock_text(),
 		day_cycle.phase_name(), "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
 	_show_weather()
 	if player_frame != null: # #222: a hora do modo jogador, curta (dia, hora, fase e tempo)
