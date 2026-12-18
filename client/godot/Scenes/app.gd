@@ -98,6 +98,8 @@ var player_frame ## #222: PlayerFrame
 var aim_highlight ## #233: AimHighlight, o anel do alvo do E
 var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando mira alguém
 var weather_label: Label ## AD-180: indicador do tempo do dia
+var top_buttons: Dictionary = {} ## #533: os botões que encurtam em janela estreita
+var last_weather: Dictionary = {} ## #533: o último tempo do motor sob a câmera (o texto da barra junta com a estação)
 var loading: Control
 var tooltip: PanelContainer
 var tooltip_label: Label
@@ -285,6 +287,7 @@ func _on_clock_status(status: Dictionary) -> void:
 		admin_window.note_running()
 	pause_label.text = admin_window.pause_banner(status)
 	pause_label.tooltip_text = pause_label.text
+	pause_label.visible = pause_label.text != "" # #533: vazia, a faixa de pausa não toma espaço do clima
 	NpcActor.frozen = clock_paused(status)
 	world_view.npcs.clock.set_status(WorldTime.hours_of(status, "atMs"), hours_per_second(status), clock_paused(status)) # rota (AD-181); #222: pelo ritmo do motor
 	sky_life.paused = clock_paused(status)
@@ -427,8 +430,9 @@ func _update_time_label(status: Dictionary = {}) -> void:
 		return
 	var date: Dictionary = day_cycle.date_parts(WorldTime.hours_f(s.get("atMs")))
 	var weather := Season.hud_text(store.climate) if store != null else ""
-	time_label.text = "Ano %d · Mês %d · Dia %d · %s · %s%s%s" % [int(s.year), date.month, date.day, day_cycle.clock_text(),
-		day_cycle.phase_name(), (" · " + weather) if weather != "" else "", "  ⏸" if clock_paused(s) else ""]
+	time_label.text = "Ano %d · Mês %d · Dia %d · %s · %s%s" % [int(s.year), date.month, date.day, day_cycle.clock_text(),
+		day_cycle.phase_name(), "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
+	_show_weather()
 	if player_frame != null: # #222: a hora do modo jogador, curta (dia, hora, fase e tempo)
 		player_frame.set_clock("Dia %d · %s · %s%s%s" % [date.day, day_cycle.clock_text(), day_cycle.phase_name(),
 			(" · " + weather) if weather != "" else "", speed_suffix(s)])
@@ -438,14 +442,29 @@ func _update_time_label(status: Dictionary = {}) -> void:
 func _on_weather(weather: Dictionary) -> void:
 	day_cycle.set_season(Season.season_key(store.climate) if store != null else "") # #452: a luz do sol pela estação do motor
 	day_cycle.set_weather(weather)
-	var text := WeatherLook.hud(weather)
-	weather_label.visible = text != ""
-	weather_label.text = text
+	last_weather = weather
+	_show_weather()
 	weather_label.tooltip_text = WeatherLook.tooltip(weather)
 	weather_label.custom_minimum_size.x = weather_min_width(weather_label, weather) # #436: o estado do céu nunca corta no meio da palavra
 	var alert := bool(weather.get("storm", false)) or bool(weather.get("heat_wave", false)) or bool(weather.get("cold_wave", false)) \
 		or bool(weather.get("drought", false))
 	weather_label.add_theme_color_override("font_color", Color("ffb070") if alert else Color("cfe3f0"))
+
+
+func season_text() -> String:
+	return Season.hud_text(store.climate) if store != null else ""
+
+
+## #533: o clima da barra: estado do céu, depois "Verão · 24 °C" e o resto (sente, vento, chão); o que não couber vai na dica.
+func _show_weather() -> void:
+	var text := WeatherLook.hud(last_weather)
+	var season := season_text()
+	if season != "":
+		var state := WeatherLook.state_text(last_weather) if text != "" else ""
+		text = (state + " · " + season + text.trim_prefix(state)) if state != "" else season
+	if weather_label.text != text:
+		weather_label.text = text
+	weather_label.visible = text != ""
 
 
 ## #436: a barra do topo encurta o tempo com reticências, mas o estado do céu ("sem chuva", "chuva forte") sempre cabe inteiro.

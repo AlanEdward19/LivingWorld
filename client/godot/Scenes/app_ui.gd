@@ -68,6 +68,25 @@ static func build(app) -> void:
 	hold_hover_on_open(app)
 
 
+const TIME_SAMPLE := "Ano 99 · Mês 12 · Dia 30 · 00:00 · Entardecer  ⏸" ## #533: o pior relógio que a barra mostra
+const SPEED_SAMPLE := "300× · 12 dias/s"
+const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) os botões trocam o texto por rótulos curtos, com a dica completa
+
+
+static func text_width(control: Control, sample: String, size: int) -> float:
+	return ceilf(control.get_theme_font("font").get_string_size(sample, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 4.0
+
+
+## #533: a barra do topo cabe em qualquer largura: em janela estreita os botões ficam em rótulos curtos (a dica diz o resto).
+static func fit_top_bar(app, width: float) -> void:
+	var compact := width < COMPACT_BELOW
+	var buttons: Dictionary = app.top_buttons
+	buttons.world.text = "◀" if compact else "◀ Mundo"
+	buttons.creator.text = "Pessoa +" if compact else "Pessoa nova"
+	buttons.spectate.text = "Assistir" if compact else "Só assistir"
+	buttons.more.text = "⋯" if compact else "Avançar ▾"
+
+
 static func _top_bar(app, ui: Control) -> void:
 	var top := PanelContainer.new()
 	app.top_bar = top # #222: some no modo jogador (a moldura mostra a hora)
@@ -82,7 +101,9 @@ static func _top_bar(app, ui: Control) -> void:
 	app.breadcrumb.text = "Mundo"
 	app.breadcrumb.add_theme_font_size_override("font_size", 19)
 	app.breadcrumb.clip_text = true # #222: nome longo corta em vez de empurrar os botões para fora da tela
-	app.breadcrumb.custom_minimum_size.x = 230
+	app.breadcrumb.custom_minimum_size.x = 150 # #533: o nome inteiro vai na dica; 230 empurrava os botões para fora do 1280
+	app.breadcrumb.size_flags_horizontal = Control.SIZE_EXPAND_FILL # #533: o nome da cidade leva uma parte da sobra, antes dos vãos
+	app.breadcrumb.size_flags_stretch_ratio = 6.0
 	app.breadcrumb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app.breadcrumb.mouse_filter = Control.MOUSE_FILTER_STOP # #222: clicar no nome da cidade abre a ficha dela
 	app.breadcrumb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -106,8 +127,11 @@ static func _top_bar(app, ui: Control) -> void:
 	left_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(left_spacer)
 	app.time_label = Label.new()
-	app.time_label.add_theme_font_size_override("font_size", 19)
+	app.time_label.add_theme_font_size_override("font_size", 18)
 	app.time_label.add_theme_color_override("font_color", Color("ffe9a6"))
+	app.time_label.custom_minimum_size.x = text_width(app.time_label, TIME_SAMPLE, 18) # #533: largura fixa; o texto muda, os botões não pulam
+	app.time_label.clip_text = true
+	app.time_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bar.add_child(app.time_label)
 	app.weather_label = Label.new() # AD-180: tempo do dia (estado, sensação, vento, chão, seca/ondas); detalhes na dica
 	app.weather_label.add_theme_font_size_override("font_size", 15)
@@ -116,7 +140,7 @@ static func _top_bar(app, ui: Control) -> void:
 	app.weather_label.clip_text = true # #222: o detalhe do tempo vai na dica; na barra, o que couber
 	app.weather_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
 	app.weather_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.weather_label.size_flags_stretch_ratio = 4.0 # #436: disputa o espaço com a faixa de pausa do admin (4), não perde para os vãos
+	app.weather_label.size_flags_stretch_ratio = 12.0 # #436/#533: disputa o espaço com a faixa de pausa do admin (4) e leva o grosso do que sobra (os vãos valem 1)
 	app.weather_label.visible = false
 	bar.add_child(app.weather_label)
 	var right_spacer := Control.new()
@@ -135,6 +159,7 @@ static func _top_bar(app, ui: Control) -> void:
 	app.clock_panel.status_changed.connect(app._on_clock_status)
 	app.clock_panel.show_status_text = false # o relógio do topo já diz ano e pausa; a linha técnica vira dica (cabe em 1280)
 	bar.add_child(app.clock_panel)
+	app.clock_panel.speed_picker.custom_minimum_size.x = text_width(app.clock_panel.speed_picker, SPEED_SAMPLE, 16) + 44 # #533: "1× · 1 h/s" e "300× · 12 dias/s" ocupam o mesmo lugar
 	if not app.admin_enabled:
 		app.clock_panel.set_control_enabled(false, LauncherText.no_admin())
 	if app.admin_enabled:
@@ -164,6 +189,9 @@ static func _top_bar(app, ui: Control) -> void:
 	menu_button.tooltip_text = "Pausa, opções, voltar ao menu principal (F10) ou sair"
 	menu_button.pressed.connect(func(): app.pause_menu.toggle())
 	bar.add_child(menu_button)
+	app.top_buttons = {"world": app.world_button, "creator": creator_button, "spectate": app.spectate_button, "more": app.clock_panel.more_button}
+	ui.resized.connect(func(): fit_top_bar(app, ui.size.x))
+	fit_top_bar(app, ui.size.x)
 	app.banner = Label.new()
 	app.banner.visible = false
 	app.banner.add_theme_color_override("font_color", Color("ffcf4a"))
