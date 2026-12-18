@@ -111,7 +111,7 @@ public static class PossessionWitness
         long now = ctx.CurrentTick;
         ctx.LogEvent(WorldEventKind.PossessionConcluded,
             string.Create(CultureInfo.InvariantCulture, $"{observer.Id.Value}|{body.Id.Value}|{s.Value:0}"), PossessionSystem.SystemName);
-        world.AddNpcMemory(observer.Id, MemoryCategory.Episodic, $"{observer.Name} acredita que {body.Name} não é mais {body.Name}: está possuído",
+        world.AddNpcMemory(observer.Id, MemoryCategory.Episodic, $"{observer.Name} acredita que {body.Name} não é mais {body.Name}: está {LivingWorld.Domain.Objects.Gendered.Pick("possuído", "possuída", body.Sex)}",
             80, now, [body.Id], observer.CurrentLocation, LlmRules.Default.CanonicalMemoryImportanceThreshold);
         var rules = world.Players.Possession;
         if (!world.Players.Enabled || !rules.Reaction) return;
