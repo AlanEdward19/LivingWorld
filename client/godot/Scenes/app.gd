@@ -342,7 +342,9 @@ func _on_clock_status(status: Dictionary) -> void:
 	pause_label.tooltip_text = pause_label.text
 	pause_label.visible = pause_label.text != "" # #533: vazia, a faixa de pausa não toma espaço do clima
 	NpcActor.frozen = clock_paused(status)
-	world_view.npcs.clock.set_status(WorldTime.hours_of(status, "atMs"), hours_per_second(status), clock_paused(status)) # rota (AD-181); #222: pelo ritmo do motor
+	# rota (AD-181); #222: pelo ritmo do motor; #596 (AD-404): o instante com a fração (não a hora cheia) e o Δ do tick em vigor
+	world_view.npcs.clock.set_status(WorldTime.hours_f(status.get("atMs"), -1.0), hours_per_second(status), clock_paused(status),
+		WorldTime.hours_f(status.get("tickDeltaMs"), 0.0))
 	sky_life.paused = clock_paused(status)
 	_update_time_label(status)
 
