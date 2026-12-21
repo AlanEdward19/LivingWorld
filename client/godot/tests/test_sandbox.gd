@@ -14,6 +14,7 @@ const App := preload("res://Scenes/app.gd")
 const Fx := preload("res://tests/fixtures.gd")
 
 const SETTINGS_PATH := "user://test-sandbox-settings.cfg"
+const FILE_SEED := 252 # "Seed" de scenarios/periods/sandbox-casal.json
 const DEFINITION := '{"periodId":"sandbox-casal","periodDefinition":{"Width":24,"Height":24,"Seed": 252,"InitialPopulation":0},"version":1}'
 const SANDBOX_CARD := {"name": "Sandbox: casal", "era": "Subúrbio de hoje", "description": "Um casal numa casa de subúrbio.", "startingTechnology": "",
 	"initialPopulation": 2, "settlementCount": 1, "professionCount": 1, "professions": ["Morador"], "inventionEnabled": true, "quickStart": true}
@@ -92,9 +93,38 @@ func test_the_button_creates_the_world_with_a_fresh_seed_and_enters_it_directly(
 	var body: Dictionary = transport.bodies["POST /worlds/create/async"][0]
 	eq(String(body.periodId), "sandbox-casal", "o período do botão")
 	eq(String(body.name), "Sandbox: casal", "o nome do cartão")
-	check(not ('"Seed":252' in String(body.scenarioJson).replace(" ", "")), "semente nova a cada criação (a do arquivo já pode estar em outro mundo salvo)")
+	var seed_sent := _seed_of(String(body.scenarioJson))
+	check(seed_sent >= 0, "o cenário enviado traz uma semente numérica")
+	check(seed_sent != FILE_SEED, "semente nova a cada criação (a do arquivo já pode estar em outro mundo salvo)")
 	eq(fired[0], true, "entra no mundo sem passar pelo assistente")
 	_done(menu)
+
+
+## Valor numérico do campo "Seed" (em qualquer nível do JSON), ou -1. Compara número, não texto: a semente 2521894 contém "252".
+func _seed_of(scenario_json: String) -> int:
+	return _find_seed(JSON.parse_string(scenario_json))
+
+
+func _find_seed(node: Variant) -> int:
+	if node is Dictionary:
+		if node.has("Seed"):
+			return int(node["Seed"])
+		for key in node:
+			var found := _find_seed(node[key])
+			if found >= 0:
+				return found
+	elif node is Array:
+		for item in node:
+			var found := _find_seed(item)
+			if found >= 0:
+				return found
+	return -1
+
+
+func test_the_seed_check_compares_the_number_not_the_text() -> void:
+	eq(_seed_of('{"periodDefinition":{"Seed": 2521894}}'), 2521894, "lê a semente aninhada")
+	check(_seed_of('{"periodDefinition":{"Seed": 2521894}}') != FILE_SEED, "2521894 não é a semente do arquivo (o teste antigo por substring reprovava)")
+	eq(_seed_of('{"periodDefinition":{"Seed": 252}}'), FILE_SEED, "a semente do arquivo ainda é reconhecida")
 
 
 func test_a_server_refusal_returns_to_the_title_and_says_why() -> void:
