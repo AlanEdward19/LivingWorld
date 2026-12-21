@@ -30,7 +30,7 @@ const LAMP_SHADOW_LAYER := 1 << 10
 const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
 const BED_SIDE_M := 0.27 ## #315: dois na mesma cama de casal: cada um deita no seu lado (o de menor id à esquerda), a esta distância do meio
 const ANCHOR_REACH := 1.2 ## #589: unidades além da meia diagonal da peça: até onde as peças contam para o corpo em uso (a mesa da cadeira, o vaso ao lado)
-const USE_ARRIVE_S := 0.5 ## #315: o corpo chega ao lugar do uso andando neste tempo (antes aparecia nele)
+const WALK_MPS := 1.4 ## #627: o passo de referência do motor (`WorldScale.ReferenceWalkMps`), sem o relógio do NpcRenderer
 const USE_EDGE := 0.04 ## células: o lugar do uso fica dentro da pegada da peça com esta folga (a mesma conta do motor, ObjectUsage)
 const SOCIAL_SIDE := 0.6 ## células: quanto o corpo que ninguém conduz fica ao lado do outro quando os dois caem na mesma célula (0,9 m)
 
@@ -51,6 +51,10 @@ var floor_nodes: Dictionary = {} ## nível -> Node3D
 var roof: Node3D
 var ceiling: Node3D ## #227: forro do andar visível: só aparece com a câmera do jogador dentro da casa e abaixo dele (sem céu por cima das paredes)
 var figure_context: Dictionary = {} ## #247: o mesmo dado que veste o boneco na rua (store, catálogo, modelo); o app injeta
+## #315/#627 (AD-407): segundos REAIS para o corpo `id` ir de `from` ao lugar do uso andando: o app injeta o do NpcRenderer (o passo da
+## pessoa no ritmo do relógio; antes 0,5 s fixos, até 9 m/s a 1×); sem ele, o passo de referência a 1×.
+var pace_seconds: Callable = func(_id: int, from: Vector3, to: Vector3) -> float:
+	return Vector2(to.x - from.x, to.z - from.z).length() * Grid.cell_meters / WALK_MPS
 var catalog = AssetCatalog.new() ## mobília por tipo de prédio; o app injeta o catálogo carregado
 var furniture: Node3D
 var _use_slots: Dictionary = {} ## #237: id do catálogo -> [{base: Vector3, yaw: float, level: int}] cada peça colocada, com o andar e o giro que o motor deu (alvos de uso)
@@ -1301,9 +1305,11 @@ func set_occupants(occupants: Array) -> void:
 			bodies.append([actor, body, Grid.to_world(cell, level * Grid.floor_height()), fresh, entering])
 		else:
 			var arriving: bool = use.active and not fresh and is_nan(actor.rest_yaw) and actor.position.distance_to(use.position) < 2.5
+			# #627: ainda a caminho da mesma peça (o retrato da casa chegou de novo no meio da ida): segue andando, não aparece nela
+			var on_the_way: bool = use.active and actor.is_moving() and actor._to.distance_to(use.position) < 0.02
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
-				actor.glide_to(use.position, USE_ARRIVE_S)
-			else:
+				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
+			elif not on_the_way:
 				actor.position = use.position if use.active else Grid.to_world(cell, level * Grid.floor_height())
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
@@ -1625,7 +1631,7 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 	if actor.position.distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
 		return
 	if not fresh and actor.position.distance_to(at) < 2.5:
-		actor.glide_to(at, USE_ARRIVE_S) # correu para acudir
+		actor.glide_to(at, pace_seconds.call(actor.npc_id, actor.position, at)) # vai acudir no passo dele
 	else:
 		actor.position = at
 		actor.rotation.y = actor.rest_yaw

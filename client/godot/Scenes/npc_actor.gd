@@ -1087,22 +1087,25 @@ func label_text_shown() -> String:
 	return _label.text if _label != null else ""
 
 
-## Novo lugar dentro da mesma célula (outro chegou ou saiu): desliza até lá se está parado.
-func set_spread(offset: Vector3) -> void:
+const SPREAD_S := 0.35 ## #616: o rearranjo sem ritmo do relógio (pausado, ou sem o NpcRenderer): o passo de antes
+
+
+## Novo lugar dentro da mesma célula (outro chegou ou saiu): anda até lá em `seconds` reais (#616: o NpcRenderer dá o passo da pessoa
+## no ritmo do relógio; antes 0,35 s fixos, 2,6 m/s a 1×). No meio de um passo, o passo continua de onde o corpo está desenhado (antes
+## só o destino mudava e o corpo saltava a fração já andada da diferença).
+func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 	if offset.is_equal_approx(spread):
 		return
 	spread = offset
 	if walk != null: # andando pela rota: o lugar na célula vale na chegada
 		return
-	if _t >= 1.0:
-		_from = position
-		_to = Grid.to_world(cell) + spread
-		_duration = 0.35
-		_t = 0.0 if not frozen else 1.0
-		if frozen:
-			position = _to
-	else:
-		_to = Grid.to_world(cell) + spread
+	_from = position
+	_to = Grid.to_world(cell) + spread
+	_duration = maxf(seconds, 0.001)
+	_t = 0.0
+	if frozen:
+		position = _to
+		_t = 1.0
 
 
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
