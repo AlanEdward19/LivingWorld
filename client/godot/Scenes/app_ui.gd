@@ -383,6 +383,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	await _breathe(app)
 	started = Time.get_ticks_usec()
 	app.player_frame = PlayerFrame.new() # #222: a moldura de jogo do modo jogador (barras, dica do E, teclas, menu do E)
+	app.player_frame.floor_label = app.stage.floor_label # #595: o rótulo do andar entra na pilha da base do HUD (e no teste de sobreposição)
+	app.stage.slot_sources.append(app.player_frame)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
 	app.player_frame.chosen.connect(func(entry: Dictionary): app.player_hud.interact(entry))
@@ -415,6 +417,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.buy_mode.api = app.player_hud.api
 	app.buy_mode.rig = app.rig
 	app.buy_mode.stage = app.stage
+	app.stage.slot_sources.append(app.buy_mode) # #595: o rótulo do andar sobe acima do rodapé do modo comprar
 	app.buy_mode.modal = app.modal
 	app.buy_mode.catalog_of = func() -> Array: return app.store.interior.get("objects", {}).get("catalog", []) if app.store.interior.get("objects") is Dictionary else []
 	app.buy_mode.info_of = func() -> Dictionary: return app.store.interior

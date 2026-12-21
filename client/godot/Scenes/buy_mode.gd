@@ -98,6 +98,11 @@ func _init() -> void:
 
 # --- painel ---------------------------------------------------------------------------------------------------------------------------------------
 
+## #595: onde o rótulo do andar fica com este modo aberto: sobre o rodapé (mesma largura), nunca sob ele.
+func floor_slot() -> Dictionary:
+	return {"left": 12.0 + PANEL_W + 12.0, "right": -12.0, "bottom": -(12.0 + maxf(_foot.size.y, _foot.get_combined_minimum_size().y) + 8.0)}
+
+
 static func _style(color: Color, radius: int = 10) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
