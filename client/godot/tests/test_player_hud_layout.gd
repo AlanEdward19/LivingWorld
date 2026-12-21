@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 ## com o mundo parado; a conversa mostra cada fala uma vez; a faixa de teclas só diz o que vale agora.
 
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
+const InteriorStage := preload("res://Scenes/interior_stage.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
@@ -30,7 +31,7 @@ const LONG_TOASTS := ["Agora o tempo corre em tempo real (1 segundo de jogo por 
 
 
 ## O HUD numa "tela" do tamanho pedido (a janela headless não muda de tamanho: um Control faz o papel dela), cheio como no jogo.
-func _screen(size: Vector2i) -> Array:
+func _screen(size: Vector2i, floors := false) -> Array:
 	var host := Control.new()
 	host.size = Vector2(size)
 	tree.root.add_child(host)
@@ -42,6 +43,14 @@ func _screen(size: Vector2i) -> Array:
 	toasts.compact = true
 	host.add_child(toasts)
 	frame.toasts = toasts
+	if floors: # #595: dentro de uma casa de dois andares o rótulo "Andar 1 de 2" entra na pilha da base
+		var stage := InteriorStage.new()
+		host.add_child(stage)
+		stage.active = true
+		stage.floor_label.visible = true
+		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		stage.slot_sources.append(frame)
+		frame.floor_label = stage.floor_label
 	frame.set_speed({"canSetSpeed": true, "speed": 1, "speeds": [1, 3, 10, 60, 300]})
 	frame.set_body("Marina Albuquerque", "Parado", NEEDS)
 	frame.set_busy("Indo: Beber água…", 0.3)
@@ -93,6 +102,75 @@ func test_the_hud_never_overlaps_itself_the_guide_nor_the_middle_at_each_window_
 			check(not (rects[key] as Rect2).intersects(middle), "%s: %s %s fora do miolo %s" % [where, key, rects[key], middle])
 		_no_overlap(where, rects, frame.popup_layout())
 		made[0].queue_free()
+
+
+## #595: dentro de casa o "Andar 1 de 2" ficava sobre a faixa de teclas. Agora é uma peça da pilha da base: nada da base se cobre, com e sem faixa de teclas.
+func test_the_floor_label_stacks_above_the_key_strip_at_every_window_size() -> void:
+	for size in SIZES:
+		for strip in [true, false]:
+			var made: Array = await _screen(size, true)
+			var frame = made[1]
+			frame.hints.visible = strip
+			for i in 3:
+				await tree.process_frame
+			var where := "%dx%d faixa=%s" % [size.x, size.y, strip]
+			var rects: Dictionary = frame.hud_layout()
+			check(rects.has("floor"), "%s: o rótulo do andar está na tela" % where)
+			check(rects.has("prompt") and rects.has("busy") and rects.has("card"), "%s: dica do E, barra da ação e cartão juntos" % where)
+			_no_overlap(where, rects, frame.popup_layout())
+			if strip:
+				check((rects.floor as Rect2).end.y <= (rects.hints as Rect2).position.y, "%s: o andar %s fica acima da faixa %s" % [where, rects.floor, rects.hints])
+			check(Rect2(Vector2.ZERO, Vector2(size)).encloses(rects.floor), "%s: o andar cabe na tela" % where)
+			var toast_bottom := 0.0
+			for key in rects:
+				if String(key).begins_with("toast"):
+					toast_bottom = maxf(toast_bottom, (rects[key] as Rect2).end.y)
+			check(toast_bottom <= (rects.floor as Rect2).position.y + 0.5, "%s: os avisos terminam acima do andar" % where)
+			made[0].queue_free()
+
+
+## #595: no modo comprar (a moldura some, o rodapé do modo aparece) o rótulo do andar sobe acima do rodapé, que cresce com o texto.
+func test_the_floor_label_stacks_above_the_buy_footer() -> void:
+	const BuyMode := preload("res://Scenes/buy_mode.gd")
+	for size in SIZES:
+		var host := Control.new()
+		host.size = Vector2(size)
+		tree.root.add_child(host)
+		var stage := InteriorStage.new()
+		host.add_child(stage)
+		var mode := BuyMode.new()
+		host.add_child(mode)
+		stage.slot_sources.append(mode)
+		stage.active = true
+		stage.floor_label.visible = true
+		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		mode.visible = true
+		mode._reason.text = "Não cabe aqui: a peça encosta na parede do banheiro e bloqueia a porta."
+		mode._hint.text = "Compre na loja: o móvel fica reservado em seu nome. Traga nas mãos, de carro ou peça a entrega; depois ele vai para o depósito da casa."
+		for i in 3:
+			await tree.process_frame
+		var foot: Rect2 = mode._foot.get_global_rect()
+		var floor_rect: Rect2 = stage.floor_label.get_global_rect()
+		check(not floor_rect.intersects(foot), "%dx%d: o andar %s não cobre o rodapé %s" % [size.x, size.y, floor_rect, foot])
+		check(floor_rect.end.y <= foot.position.y, "%dx%d: o andar fica acima do rodapé" % [size.x, size.y])
+		host.queue_free()
+
+
+## #595: o observador (sem HUD do jogador): o rótulo do andar fica acima da linha de ajuda da base, que ocupa HELP_BAND px.
+func test_the_floor_label_clears_the_observer_help_line() -> void:
+	for size in SIZES:
+		var host := Control.new()
+		host.size = Vector2(size)
+		tree.root.add_child(host)
+		var stage := InteriorStage.new()
+		host.add_child(stage)
+		stage.floor_label.visible = true
+		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		for i in 3:
+			await tree.process_frame
+		var rect: Rect2 = stage.floor_label.get_global_rect()
+		check(rect.end.y <= float(size.y) - InteriorStage.HELP_BAND + 0.5, "%dx%d: o andar %s fica acima da linha de ajuda" % [size.x, size.y, rect])
+		host.queue_free()
 
 
 func test_the_hud_leaves_the_return_panel_alone() -> void:
