@@ -24,6 +24,8 @@ var radius := RADIUS
 var step_height := STEP_HEIGHT
 var walls: Array[Rect2] = [] ## paredes sólidas (células, absolutas) da vizinhança
 var people: Array[Vector2] = [] ## quem está ao redor (posição fina), sem o próprio corpo
+var furniture: Array[Rect2] = [] ## #538: a planta dos móveis ao redor (células, absolutas): o rumo não entra neles (`steer`)
+const FURNITURE_RADIUS := 0.16 ## #538: células (0,24 m) do centro do corpo à borda do móvel: meia largura dos ombros com o braço
 var _correction := Vector2.ZERO ## erro pendente a absorver aos poucos
 ## #248: com a máscara do motor (`GroundGrid`) o passo segue as MESMAS regras do motor (parede, porta, canto, borda e célula cheia de gente),
 ## sem aceleração própria nem paredes finas: o corpo anda onde o motor anda e a reconciliação é só latência. Sem máscara, o controle antigo.
@@ -43,6 +45,28 @@ func set_neighborhood(obstacles: Array, around: Array) -> void:
 		people.append(p)
 		var cell := Vector2i(floori(p.x), floori(p.y))
 		crowd[cell] = int(crowd.get(cell, 0)) + 1
+
+
+## #538: o rumo `direction` sem a parte que entra num móvel a menos de FURNITURE_RADIUS + `lead` células (desliza pela borda; de frente,
+## para). Quem já está dentro da planta (levantou da cadeira à mesa) sai livre. O mesmo rumo vai ao motor: o corpo de lá não entra na peça.
+func steer(direction: Vector2, lead: float) -> Vector2:
+	if direction == Vector2.ZERO or pos == Vector2.INF or furniture.is_empty():
+		return direction
+	var d := direction
+	for _pass in 2: # duas passadas: o canto entre dois móveis
+		for rect in furniture:
+			if rect.has_point(pos):
+				continue
+			var nearest := Vector2(clampf(pos.x, rect.position.x, rect.end.x), clampf(pos.y, rect.position.y, rect.end.y))
+			var away := pos - nearest
+			var gap := away.length()
+			if gap >= FURNITURE_RADIUS + lead or gap < 0.00001:
+				continue
+			var normal := away / gap
+			var into := d.dot(normal)
+			if into < 0.0:
+				d -= normal * into
+	return d.normalized() if d.length() > 0.25 else Vector2.ZERO
 
 
 func place(at: Vector2) -> void:

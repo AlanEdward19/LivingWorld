@@ -272,6 +272,16 @@ func _next_stage(generation: int) -> bool:
 	return generation == _reload_generation and is_inside_tree()
 
 
+## #589: a altura do chão desenhado no ponto onde ele não é plano: o terreno da margem que desce ao leito. Rua e lote são desenhados
+## por cima, planos (`ground_renderer.gd`): sobre eles, e fora do relevo, NAN (o plano da rota do motor). É o chão de verdade do
+## detector (`clipwatch`) e a sonda dos testes da margem; o boneco do jogo ainda anda no plano da rota (ver body-clipping.md, Limites).
+func ground_at(point: Vector3) -> float:
+	var cell := Grid.to_cell(point)
+	if not terrain.relief.has(cell) or ground.drawn_roads.has(cell) or ground.lot_cells.has(cell):
+		return NAN
+	return terrain.height_at(point)
+
+
 func _rebuild_cities() -> void:
 	cities.labels = labels
 	cities.rebuild(store)
