@@ -54,6 +54,8 @@ var _hem_len := 0.19 ## #589: o comprimento da saia/túnica (a barra dobra sobre
 var _hem_r := 0.2 ## #589: o raio da barra (cós + roda)
 var _hem_waist := 0.15 ## #589: o raio do cós
 var hem_room := INF ## #589: o espaço dos lados da barra neste quadro (unidades; o vidro do box, o braço da poltrona): a roda fecha até caber
+var _hem_free := Vector3.ZERO ## #612: a escala da saia solta já posta (o porte, sem dobra; ZERO = dobrada): em pé e andando no plano fica
+## assim sem conta nem escrita no nó por quadro
 ## #589: o agachar mais fundo: a coxa na altura do joelho (canela em pé + a grossura da coxa); abaixo disso a coxa, a canela e a saia
 ## entravam no chão (o gesto `reach` descia o quadril a 0,11)
 const SQUAT_HIP := Pose.ANKLE_H + Pose.SHIN + 0.03
@@ -164,6 +166,7 @@ func refit(a) -> void:
 		_hem_waist = waist
 		_hem.mesh = NpcMesh.skirt(_hem_len, 0.07 if female else 0.05, waist)
 		_hem.scale = Vector3(a._torso_base.x, 1.0, a._torso_base.z) # o porte (largura do tronco) alarga a saia junto
+		_hem_free = _hem.scale
 	_pelvis.scale = Vector3(float(shape.hip), 1.0, 1.0)
 	_leg_x = float(shape.leg_x)
 	for hand in _hand_nodes:
@@ -334,7 +337,7 @@ func locomotion(a, dt: float, moving: bool) -> void:
 	a._body.rotation.x += stoop
 	a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
 	if gait <= 0.0:
-		if a.probing(): # #589: parado no chão medido (a margem): o quadril desce até o pé que pisa mais baixo (o corpo fica no mais alto)
+		if a.probe_now: # #589: parado no chão medido (a margem): o quadril desce até o pé que pisa mais baixo (o corpo fica no mais alto)
 			var low := 0.0
 			for i in 2:
 				low = maxf(low, -a.foot_ground(0.0, (-1.0 if i == 0 else 1.0) * _leg_x))
@@ -357,13 +360,13 @@ func locomotion(a, dt: float, moving: bool) -> void:
 	a._head.rotation.y -= twist * 0.6
 	a._head.rotation.x -= lean * 0.6
 	var reach_need := 0.0 # #256: o quadril desce o que a abertura das pernas pede (o pé de apoio alcança o chão, sem escorregar)
-	var flat: bool = a.ground_flat()
+	var flat: bool = a.flat_now
 	var ground_need := 0.0
 	for i in 2:
 		var fp_need := Pose.foot_path(fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0), _stride, _lift, _duty)
 		reach_need = maxf(reach_need, Pose.drop_for_reach(fp_need.x * gait, fp_need.y * gait))
 		var stance := fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0) < _duty
-		if a.probing() and (stance or gait < 0.5): # #589: o chão medido (a margem): o quadril desce até o pé que pisa mais baixo, parado
+		if a.probe_now and (stance or gait < 0.5): # #589: o chão medido (a margem): o quadril desce até o pé que pisa mais baixo, parado
 			# também (o corpo fica no chão mais alto sob ele); soma com a abertura das pernas, que é medida no chão plano
 			ground_need = maxf(ground_need, -a.foot_ground(fp_need.x * gait, (-1.0 if i == 0 else 1.0) * _leg_x))
 		elif not flat and stance: # #589: o pé de apoio no chão mais baixo (o de trás no degrau)
@@ -456,7 +459,7 @@ func finalize(a, lying: bool) -> void:
 		_drop = 0.0
 	_pelvis.visible = not lying
 	a._body.position.y -= _drop
-	if not lying and Pose.HIP_Y + a._body.position.y < _squat_floor:
+	if _squat_floor > -INF and not lying and Pose.HIP_Y + a._body.position.y < _squat_floor:
 		a._body.position.y = _squat_floor - Pose.HIP_Y
 	var hip_y: float = Pose.HIP_Y + a._body.position.y
 	# a coluna gira em torno do quadril, não do chão: a inclinação (passada, reverência, agachar) mantém o tronco sobre as pernas
@@ -464,10 +467,11 @@ func finalize(a, lying: bool) -> void:
 		var lean := Basis(Vector3.RIGHT, a._body.rotation.x)
 		var pivot := Vector3(0, Pose.HIP_Y, 0)
 		a._body.position += pivot - lean * pivot
-	_pelvis.position = Vector3(side(), hip_y, hip_z)
+	var sd := side_x + step_x
+	_pelvis.position = Vector3(sd, hip_y, hip_z)
 	_hem.position.y = 0.43
-	var flat: bool = a.ground_flat()
-	if not lying and not a.use_boxes.is_empty(): # antes da saia: ela assenta já com o tronco inclinado
+	var flat: bool = a.flat_now
+	if not lying and a.has_use_boxes: # antes da saia: ela assenta já com o tronco inclinado
 		_reach_lean(a)
 	if _hem.visible: # sem saia (a calça) nada a assentar
 		_drape_hem(a, lying, flat)
@@ -482,11 +486,11 @@ func finalize(a, lying: bool) -> void:
 			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
 			_foot_dz[i] += _sit_foot.y * sit_w
 		var tz := fp.x * g + _foot_dz[i]
-		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probing() else 0.0 # no chão medido, o chão sob o próprio pé
+		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probe_now else 0.0 # no chão medido, o chão sob o próprio pé
 		var ground: float = 0.0 if flat else a.foot_ground(tz, across)
 		if u >= _duty and not flat: # #589: no balanço o pé já vai na altura de onde vai pisar (o degrau à frente): a canela não raspa a quina
 			ground = maxf(ground, a.foot_ground(_stride * 0.5, across))
-		if not a.probing(): # a rota só vale andando; o chão medido vale parado também (o pé na margem)
+		if not a.probe_now: # a rota só vale andando; o chão medido vale parado também (o pé na margem)
 			ground *= g
 		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço
@@ -494,7 +498,7 @@ func finalize(a, lying: bool) -> void:
 		foot_pitch += _sit_toe * sit_w
 		if _sit_toe != 0.0 and sit_w > 0.0: # #589: ao ajoelhar, o pé que já gira (a ponta para baixo) sobe o que a malha dele pede
 			y = maxf(y, ground + floor_lift + _ankle_for(foot_pitch))
-		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + side(), hip_y + _air, hip_z)
+		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y + _air, hip_z)
 		var sol := Pose.solve_limb(Vector3(0, y - (hip_y + _air), tz), Pose.THIGH, Pose.SHIN, Vector3(0, 0, 1))
 		a._legs[i].basis = sol.basis
 		_knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
@@ -504,34 +508,51 @@ func finalize(a, lying: bool) -> void:
 ## #589: a barra cai até o apoio (o chão em pé; o assento sob a pelve sentado) e o pano dobra sobre o colo em vez de atravessá-lo
 ## (o ponto mais baixo da barra com o tronco inclinado: a roda da frente desce quando o corpo se curva).
 func _drape_hem(a, lying: bool, flat: bool) -> void:
+	if not lying and flat and floor_lift == 0.0 and hem_room == INF and is_nan(drape_floor): # #612: em pé ou andando no plano
+		# a barra solta cabe acima do chão (a roda inclinada com o tronco não desce até ele): fica solta, sem conta nem escrita no nó
+		var byy: float = a._body.transform.basis.y.y
+		var tb: Vector3 = a._torso_base
+		if a._body.position.y + byy * (0.43 - _hem_len) - _hem_r * maxf(tb.x, 0.8 * tb.z) * sqrt(maxf(0.0, 1.0 - byy * byy)) >= 0.02:
+			var free := Vector3(tb.x, 1.0, tb.z)
+			if _hem_free != free:
+				_hem.scale = free
+				_hem_free = free
+			return
+	_hem_free = Vector3.ZERO
+	# #612: a conta é feita em números e a escala vai ao nó uma vez, só se mudou (em pé e andando ela não muda: a multidão não reenvia
+	# o transform da saia a cada quadro)
+	var now: Vector3 = _hem.scale
+	var sy := 1.0
 	if not lying or not is_nan(drape_floor):
 		var b: Basis = a._body.transform.basis
-		var ring: float = _hem_r * sqrt(pow(b.x.y * _hem.scale.x, 2.0) + pow(0.8 * b.z.y * _hem.scale.z, 2.0))
+		var tx: float = b.x.y * now.x
+		var tz: float = 0.8 * b.z.y * now.z
+		var ring: float = _hem_r * sqrt(tx * tx + tz * tz)
 		var support: float = drape_floor if not is_nan(drape_floor) else floor_lift
 		if is_nan(drape_floor) and not lying and not flat: # o chão medido sob a roda da barra (o degrau à frente): a barra sobe com ele
-			var reach_r := _hem_r * maxf(_hem.scale.x, _hem.scale.z)
+			var reach_r := _hem_r * maxf(now.x, now.z)
 			support = maxf(support, maxf(a.foot_ground(reach_r), a.foot_ground(-reach_r)))
 		var room: float = (a._body.position.y + b.y.y * 0.43 - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
-		_hem.scale.y = clampf(room, 0.05, 1.0)
-	else:
-		_hem.scale.y = 1.0
+		sy = clampf(room, 0.05, 1.0)
 	# dobrada, a roda também fecha (o pano cai rente ao colo, não fica armado sobre o braço da poltrona); deitada, assenta rente às costas
-	var fold := lerpf(_hem_waist / _hem_r, 1.0, _hem.scale.y)
-	_hem.scale.x = minf(a._torso_base.x * fold, maxf(hem_room, _hem_waist) / _hem_r)
-	if lying:
-		var torso_back: float = -(a._torso.transform * a._torso.mesh.get_aabb()).position.z
-		_hem.scale.z = minf(a._torso_base.z, torso_back / (_hem_r * 0.8))
-		var side_down := absf(a._body.transform.basis.x.y)
-		if side_down > 0.01: # #612: de lado (caído) a roda desce pela lateral: o pano assenta no apoio do tronco, não abaixo dele
-			var inv: Transform3D = a.global_transform.affine_inverse()
-			var support := _low_of(inv, a._torso)
-			for i in 3:
-				var below := support - _low_of(inv, _hem)
-				if below <= 0.0:
-					break
-				_hem.scale.x = maxf(0.05, _hem.scale.x - below / (_hem_r * side_down))
-	else:
-		_hem.scale.z = a._torso_base.z * fold
+	var fold := lerpf(_hem_waist / _hem_r, 1.0, sy)
+	var sx: float = minf(a._torso_base.x * fold, maxf(hem_room, _hem_waist) / _hem_r)
+	if not lying:
+		var want := Vector3(sx, sy, a._torso_base.z * fold)
+		if want != now:
+			_hem.scale = want
+		return
+	var torso_back: float = -(a._torso.transform * a._torso.mesh.get_aabb()).position.z
+	_hem.scale = Vector3(sx, sy, minf(a._torso_base.z, torso_back / (_hem_r * 0.8)))
+	var side_down := absf(a._body.transform.basis.x.y)
+	if side_down > 0.01: # #612: de lado (caído) a roda desce pela lateral: o pano assenta no apoio do tronco, não abaixo dele
+		var inv: Transform3D = a.global_transform.affine_inverse()
+		var support := _low_of(inv, a._torso)
+		for i in 3:
+			var below := support - _low_of(inv, _hem)
+			if below <= 0.0:
+				break
+			_hem.scale.x = maxf(0.05, _hem.scale.x - below / (_hem_r * side_down))
 
 
 ## O ponto mais baixo (referencial do ator) dos vértices da malha `part` (cache por malha em `ClipProbe`).
@@ -721,7 +742,7 @@ func _finalize_arms(a) -> void:
 			var side := -1.0 if i == 0 else 1.0
 			var local: Vector3 = inverse * Vector3(_ik_target[i])
 			var sol := Pose.solve_limb(local - arm.position, Pose.UPPER_ARM, Pose.FOREARM + 0.03, Vector3(side * 0.55, -0.7, -0.45))
-			if not a.use_boxes.is_empty():
+			if a.has_use_boxes:
 				sol = _forearm_over(a, i, local, sol, weight, flex)
 			arm.basis = Pose.blend_basis(arm.basis, sol.basis, weight)
 			flex = lerpf(flex, float(sol.flex), weight)

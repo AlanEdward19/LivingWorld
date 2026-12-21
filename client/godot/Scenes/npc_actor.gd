@@ -66,7 +66,13 @@ var full_rig := false: ## prévia do criador: sempre articulado e com rosto
 		if value:
 			set_detail(true)
 		_sync_rig()
-var ground_probe := Callable() ## (Vector3 do mundo) -> altura do chão ou NAN: o pé acompanha o terreno; sem ele usa as alturas da rota
+var ground_probe := Callable(): ## (Vector3 do mundo) -> altura do chão ou NAN: o pé acompanha o terreno; sem ele usa as alturas da rota
+	set(value):
+		ground_probe = value
+		_has_probe = value.is_valid()
+var _has_probe := false ## #612: há sonda (guardado na troca: a multidão não pergunta à Callable a cada quadro)
+var probe_now := false ## #612: `probing()` deste quadro e o chão plano (`ground_flat()`), uma conta por pose: o rig lê daqui
+var flat_now := true
 var ground_zone = null ## #589: as células com relevo (Dictionary do terreno); a sonda só é consultada nelas. null = em todo lugar (testes)
 var _in_relief := false ## #589: o corpo está numa célula com relevo neste quadro (`_on_ground`)
 var _base_y := 0.0 ## #589: a altura do corpo pela rota do motor (ou parado) antes do chão medido; onde a sonda dá NAN vale esta
@@ -107,7 +113,11 @@ var _aura: MeshInstance3D
 var _shirt: StandardMaterial3D
 var use_pose := "" ## pose declarada pelo objeto em uso (vazio = pose da ação)
 var use_motion := "" ## #315: a animação do uso que o corpo do jogador faz agora (`use:<pose>` do motor); vence a pose da ação
-var use_boxes: Array = [] ## #589: as peças perto do lugar do uso, medidas no referencial dele (use_anchor.gd; o interior e o app dizem): o corpo senta, deita e se apoia nelas
+var use_boxes: Array = []: ## #589: as peças perto do lugar do uso, medidas no referencial dele (use_anchor.gd; o interior e o app dizem): o corpo senta, deita e se apoia nelas
+	set(value):
+		use_boxes = value
+		has_use_boxes = not value.is_empty()
+var has_use_boxes := false ## #612: há peças do uso (guardado na troca: a pose da multidão não pergunta à lista a cada quadro)
 var rest_yaw := NAN ## #315: para onde o corpo se vira quando para no lugar do uso (NAN = sem lugar)
 var _use_w := 0.0 ## #315: peso das mãos no alvo do uso (sobe ao chegar, sem estalo)
 var use_bed := false ## o interior liga: cama só dentro de casa
@@ -860,6 +870,10 @@ var _flat_route := true
 func ground_flat() -> bool:
 	if probing():
 		return false
+	return _route_flat()
+
+
+func _route_flat() -> bool:
 	if walk == null or walk.done:
 		return true
 	if walk != _flat_walk:
@@ -874,7 +888,7 @@ func ground_flat() -> bool:
 
 ## #589: a sonda do chão vale aqui: há sonda e (sem zona) em todo lugar, ou o corpo está numa célula com relevo.
 func probing() -> bool:
-	return ground_probe.is_valid() and (ground_zone == null or _in_relief)
+	return _has_probe and (ground_zone == null or _in_relief)
 
 
 func foot_ground(ahead: float, across: float = 0.0) -> float:
@@ -1191,7 +1205,8 @@ func advance_motion(dt: float) -> void:
 		position = walk.position + avoid * walk.taper
 		if not far_lod and walk.heading.length_squared() > 0.0001:
 			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
-		_on_ground()
+		if _has_probe:
+			_on_ground()
 		return
 	if _t < 1.0:
 		_t = minf(1.0, _t + dt / _duration)
@@ -1201,15 +1216,14 @@ func advance_motion(dt: float) -> void:
 			position += Vector3(-heading.z, 0, heading.x).normalized() * VEER * sin(PI * _t)
 		if heading.length() > 0.01 and not far_lod:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
-	_on_ground()
+	if _has_probe:
+		_on_ground()
 
 
 ## #589: com o chão medido (`ground_probe`: a rampa, o degrau, a soleira), o corpo vai na altura média do chão entre os pés (meia passada
 ## atrás e à frente; o rig ainda desce o quadril o que o pé de apoio mais baixo pede); os pés acham o deles (`foot_ground`). Sem a sonda, a altura é a da rota do motor.
 const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
 func _on_ground() -> void:
-	if not ground_probe.is_valid():
-		return
 	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
 		_in_relief = not ground_zone.is_empty() and ground_zone.has(Grid.to_cell(position))
 		if not _in_relief:
@@ -1595,6 +1609,9 @@ const POSE_BLEND_S := 0.28
 
 func _animate(dt: float) -> void:
 	var rig_on: bool = _rig != null and _rig.active
+	if rig_on:
+		probe_now = probing()
+		flat_now = not probe_now and _route_flat()
 	var phase := _clock * 7.0 + float(npc_id)
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
 	var still := base_pose()
@@ -1685,9 +1702,9 @@ func _animate(dt: float) -> void:
 			_arms[1].rotation.x = -sin(phase * 0.4) * 0.05
 	if own:
 		UseMotion.apply(self, key, rig_on, _use_w)
-	elif not use_boxes.is_empty() and key != "sleep": # #589: a pose base no lugar do uso (comer em pé à mesa) recua da peça como as do uso
+	elif has_use_boxes and key != "sleep": # #589: a pose base no lugar do uso (comer em pé à mesa) recua da peça como as do uso
 		UseMotion.settle(self, rig_on)
-	if _rig != null and (use_boxes.is_empty() or not own):
+	if _rig != null and (not has_use_boxes or not own):
 		_rig.side_x = 0.0 # o passo de lado do uso (UseMotion._clear_sides) acaba com ele
 		_rig.step_x = 0.0
 	if not UseMotion.lying(effective):
