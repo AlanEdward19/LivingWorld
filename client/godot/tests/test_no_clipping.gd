@@ -300,6 +300,36 @@ func test_every_street_gesture_keeps_the_body_above_the_ground() -> void:
 				actor.free()
 
 
+## #612: a reação de briga por cima da ação (a esquiva agacha 10 cm, o bloqueio, o tranco, o recuo), parada, andando e chegando, com e
+## sem rig: andando, a esquiva agachava o quadril com o pé de trás no chão e a canela entrava até 4,3 cm nele (a adulta, ao trabalhar).
+func test_every_combat_reaction_keeps_the_shin_above_the_ground() -> void:
+	NpcActor.frozen = false
+	var flat := func(_p: Vector3) -> float: return 0.0
+	for kind in ["dodge", "block", "hurt", "recoil"]:
+		for b in BODIES.size():
+			for walk_s in [0.0, 0.4, 0.7, 2.5]:
+				for detail in [true, false]:
+					var actor := NpcActor.new()
+					tree.root.add_child(actor)
+					actor.setup(5, Vector2i(0, 0), 2, ActionLabels.new())
+					actor.apply_observable(BODIES[b])
+					actor.set_detail(detail)
+					var worst := {"floor_m": 0.0, "floor_part": "", "at": 0}
+					for i in 30:
+						if i == 2 and walk_s > 0.0:
+							actor.move_to(Vector2i(2, 0), walk_s)
+						if i == 6:
+							actor.play_defense(kind)
+						actor.advance([0.05, 0.15, 0.1, 0.016, 0.33][i % 5])
+						var r := ClipProbe.probe(actor, flat, [])
+						if float(r.floor_m) > float(worst.floor_m):
+							worst = {"floor_m": r.floor_m, "floor_part": r.floor_part, "at": i}
+					if float(worst.floor_m) > 0.0:
+						failures.append("%s corpo %d andando %.1f s rig %s: %.1f cm abaixo do chão (%s) no quadro %d" % [kind, b, walk_s, detail,
+							float(worst.floor_m) * 100.0, worst.floor_part, int(worst.at)])
+					actor.free()
+
+
 ## #538: o corpo do jogador andando 2 s contra a mesa, a escrivaninha e a cama (de frente, de lado e na diagonal, andando e correndo): o rumo
 ## desvia na borda do móvel (`PlayerBody.steer`, o mesmo rumo que vai ao motor) e a malha do corpo não entra na peça.
 func test_walking_into_a_table_a_desk_or_a_bed_never_enters_it() -> void:

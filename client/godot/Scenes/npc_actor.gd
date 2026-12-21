@@ -1726,6 +1726,8 @@ func _animate(dt: float) -> void:
 		_arms[1].rotation.z = -0.35
 		_body.rotation.x = 0.12
 	if defense_playing() != "":
+		if rig_on: # #612: a esquiva agacha; andando, só o raso que o passo admite (a canela do pé atrás não entra no chão)
+			_rig.crouch_floor(self)
 		_apply_defense()
 	if _clock < _strike_until: # por cima da pose: o golpe (antecipação, impacto, recuo)
 		var k := 1.0 - (_strike_until - _clock) / STRIKE_TIME

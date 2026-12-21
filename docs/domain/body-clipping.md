@@ -18,6 +18,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   - rampa, degrau e soleira (o pé de apoio a ≤ 2 cm do chão, nada dentro dele);
   - o jogador andando 2 s contra mesa, escrivaninha e cama (de frente, de lado, na diagonal, andando e correndo);
   - cama própria, cama de doente, caído, ajoelhado, vomitando e as posturas da emoção, com e sem rig.
+- `test_no_clipping.gd::test_every_combat_reaction_keeps_the_shin_above_the_ground` (#612): esquiva, bloqueio, tranco e recuo,
+  parado, andando e chegando. O caso do detector guarda o estado do corpo no pior quadro (pose, uso, gesto, reação, rig, passada).
 - `tests/test_head_above_ground.gd` (#612): dormir na rua, levantar andando e cair, com cada cabelo, chapéu e os genes do motor
   (cabelo volumoso, porte largo), em 4 corpos, com e sem rig.
 - `tests/test_camera_rig.gd::test_first_person_draws_no_part_of_the_own_head`.
@@ -40,6 +42,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   passo de lado (`side_x` do rig, medido no braço de cima já no passo; no máximo `SIDE_MAX`) se o braço chegaria à parede do lado.
   A pose com `step_past` (o interruptor do abajur) dá o passo até a cabeça sair de trás da cúpula (`_step_past`); quem passa por baixo
   (a criança) não se mexe.
+- **Agachar andando** (`NpcRig.crouch_floor`): o gesto e a esquiva do jogador (#612) agacham raso no meio do passo: o quadril não
+  desce abaixo do que a passada admite (a canela do pé de trás ia até 4,3 cm dentro do chão).
 - **Alcance** (`NpcRig._reach_lean`): quem recuou da peça (ou está sentado à mesa) e não alcança o alvo dobra o quadril até a mão
   chegar, sem tronco, cabeça ou o braço no caminho entrarem na peça; o quadril vai para trás o que a barriga entraria na borda.
 - **Mãos** (`_hand`): a mão encosta na superfície (não entra), paira sobre o tampo duro e para onde o braço encontra a peça.

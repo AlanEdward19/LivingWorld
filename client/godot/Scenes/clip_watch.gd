@@ -102,6 +102,7 @@ func _add(app: Node, key: String, depth: float, actor: Node3D) -> void:
 	if depth > float(entry.worst_m):
 		entry.worst_m = depth
 		entry.example = "npc %d em %s" % [int(actor.get("npc_id")), str(actor.global_position.snappedf(0.01))]
+		entry["state"] = _state(actor)
 	if int(entry.count) == 1 and shot_dir != "":
 		var file := "%s/clip-%02d.png" % [shot_dir, cases.size()]
 		app.get_viewport().get_texture().get_image().save_png(file)
@@ -117,4 +118,19 @@ func report(label: String) -> String:
 	for key in keys:
 		var c: Dictionary = cases[key]
 		lines.append("  %s: %d quadros, pior %s cm (%s)%s" % [key, int(c.count), NumText.decimal(float(c.worst_m) * 100.0, 1), c.example, (" " + String(c.shot)) if c.has("shot") else ""])
+		if c.has("state"):
+			lines.append("    estado no pior: %s" % c.state)
 	return "\n".join(lines)
+
+
+## O que o corpo fazia no pior quadro do caso (para achar a causa): a pose, o uso, o gesto, a reação, a postura, o rig e a mistura.
+static func _state(actor: Node3D) -> String:
+	var rig = actor.get("_rig")
+	var on: bool = rig != null and rig.get("active") == true
+	var body = actor.get("_body")
+	var spec = actor.get("spec")
+	var call := func(method: String) -> Variant: return actor.call(method) if actor.has_method(method) else ""
+	return "pose=%s uso=%s gesto=%s reação=%s postura=%s rig=%s gait=%.2f mistura=%.2f corpo_y=%.3f andando=%s" % [actor.get("pose"),
+		actor.get("use_pose"), call.call("gesture_playing"), call.call("defense_playing"), spec.get("posture", "") if spec is Dictionary else "",
+		on, float(rig.gait) if on else 0.0, float(actor.get("_blend")) if actor.get("_blend") != null else 1.0,
+		float(body.position.y) if body is Node3D else 0.0, call.call("is_moving")]

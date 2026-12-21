@@ -394,8 +394,7 @@ func gesture(a) -> void:
 	for node in nodes:
 		rot.append(node.rotation)
 		pos.append(node.position)
-	# andando, o agachar é raso (ninguém anda de cócoras): o joelho dobrado com o pé atrás levava a canela ao chão
-	_squat_floor = minf(Pose.HIP_Y + a._body.position.y, lerpf(SQUAT_HIP, Pose.HIP_Y - 0.08, clampf(gait, 0.0, 1.0)))
+	crouch_floor(a)
 	a._apply_gesture(1.0)
 	for i in nodes.size():
 		nodes[i].rotation = rot[i].lerp(nodes[i].rotation, w)
@@ -437,6 +436,12 @@ func gesture(a) -> void:
 			a._body.rotation.x += lerpf(0.3, -0.12, swing) * w
 			_aim(0, p + Vector3(-0.05, 0, 0), w)
 			_aim(1, p + Vector3(0.05, 0, 0), w)
+
+
+## Andando, o agachar é raso (ninguém anda de cócoras): o joelho dobrado com o pé atrás levava a canela ao chão. Vale para o gesto e,
+## #612, para a esquiva (o corpo desce 10 cm no meio do passo): chamado antes do agachar, o quadril não desce abaixo do que o passo admite.
+func crouch_floor(a) -> void:
+	_squat_floor = maxf(_squat_floor, minf(Pose.HIP_Y + a._body.position.y, lerpf(SQUAT_HIP, Pose.HIP_Y - 0.08, clampf(gait, 0.0, 1.0))))
 
 
 func _aim(i: int, target: Vector3, weight: float) -> void:
