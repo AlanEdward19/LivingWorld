@@ -57,6 +57,9 @@ contra `1987fcaf`: Vila (150) 159,0 → 180,4; Cidade (400) 97,0 → 141,1; stre
 presos a ~13 FPS). A praça (câmera de gente) caiu na 1ª medida: o rig consultava o chão 3 vezes a mais por pose e assentava a barra
 sem saia. Com `NpcActor.ground_flat` (rua plana pula as consultas) e a barra só em quem veste saia, `--only praca` contra `99a1d605`:
 88,4 → 88,0 (−0,5%; p1 62,7 → 60,0, 3/5 pares abaixo, dentro dos 5%): sem regressão. Motor intocado (custo por NPC-tick igual).
+Na retomada (#612, 2026-12-21, sob a trava única de FPS, 20 pares contra `df34251b`) a praça media −3,5% (13/20 pares abaixo): a saia
+(~3,5 µs por pose) e as perguntas repetidas à sonda e ao uso. Com a saia solta sem conta nem escrita no nó e as flags guardadas na troca,
+10 pares contra `4b1bba6d`: 168,0 → 167,4 (mediana dos deltas por par −0,4%; p1 151,5 → 153,9, mediana +0,0%): sem regressão.
 
 **#593/#599/#602 (AD-402, textos ao jogador):** `client-stress.sh --compare --only village,praca --rounds 3` contra `99a1d605` (máquina dividida, pares
 alternados): Vila (150) 229,1 → 224,7 (−1,9%; p1 180,0 → 180,0); praça 157,4 → 150,5 (−4,4%, 1 de 3 pares abaixo; p1 108,0 → 110,0; pior quadro
