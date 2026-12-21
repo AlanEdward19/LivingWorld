@@ -61,8 +61,8 @@ O aglomerado que nasceu longe por falta de lote perto só funda cidade se, pela 
   `StreetCellView(city, cell, surface, users, main, square)` + `wear`, `useBand` (0–4: <10, <30, <100, <300, 300+
   passagens/mês), `planned`, `condition?` (0–1000, calçado), `work?` = `{surface, progressPct, repair, payer: treasury|
   frontage}`. `surface` vai como número: 0 trilha, 1 terra batida, 2 cascalho, 3 pedra. `users` = passagens do último mês.
-- `NpcVisual.route?`: células da rota (soleira a soleira, pontas dentro do prédio) de quem viaja, e `routeArrivalTick?`.
-  O cliente anda o boneco por elas entre o início da ação e a chegada; ausente = não viaja.
+- `NpcVisual.route?`: células da rota (soleira a soleira, pontas dentro do prédio) de quem viaja, e `routeDepartedAtMs?`/`routeArrivalAtMs?`
+  (a perna do motor ao ms, #597). O cliente anda o boneco por elas no passo da perna; ausente = não viaja.
 
 ## Fontes e confiança
 - Trilha que nasce do uso e some sem ele: Helbing, Keltsch e Molnár, *Nature* 388 (1997) — alta no mecanismo. Pisoteio:

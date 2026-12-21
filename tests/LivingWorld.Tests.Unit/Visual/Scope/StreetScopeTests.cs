@@ -63,10 +63,43 @@ public class StreetScopeTests
             for (int i = 1; i < walker.Route.Count; i++)
                 Assert.True(Math.Max(Math.Abs(walker.Route[i].X - walker.Route[i - 1].X), Math.Abs(walker.Route[i].Y - walker.Route[i - 1].Y)) <= 1,
                     "a rota anda célula a célula");
-            Assert.NotNull(walker.RouteArrivalTick);
+            Assert.NotNull(walker.RouteArrivalAtMs);
             return;
         }
         Assert.Fail("ninguém viajou por mais de duas células em dois dias");
+    }
+
+    /// <summary>#597 (AD-406): no passo fino (1× a 300×) a rota chega ao cliente com a saída e a chegada do motor ao milissegundo, e o
+    /// boneco que anda por ela no tempo entre as duas vai no passo real da pessoa. Antes, a hora cheia da saída e a hora de cima da chegada:
+    /// a ida de um minuto saía desenhada numa hora inteira (0,01–0,05 m/s) e, na chegada de verdade, o boneco cruzava o resto da rota
+    /// correndo (a praça da Cidade a 60×: 4,4 m/s; saltos de 30–45 m quando a rota aparecia no meio da hora).</summary>
+    [Fact]
+    public void In_the_fine_step_the_route_carries_the_engine_leg_to_the_millisecond_and_draws_a_walking_pace()
+    {
+        var (world, clock) = ScenarioRunner.Create(1);
+        clock.Run(world, 30); // a rotina assentada, de hora em hora
+        var city = world.ActiveCities().First();
+        var scope = new VisualScope(VisualScopeKind.City, city.Id.Value.ToString());
+        var paces = new List<double>();
+        for (int step = 0; step < 4 * 3600 && paces.Count < 20; step += 2)
+        {
+            clock.Run(world, 1, 2000); // o Δ de 2 s do observador a 60×
+            var state = LivingScopeProjector.Build(world, scope);
+            foreach (var walker in state.Npcs)
+            {
+                if (walker.Route is not { Count: > 4 } route || world.FindNpc(walker.Id) is not { } npc || npc.TravelLegTo is null) continue;
+                Assert.Equal(npc.ActionStartedAtMs, walker.RouteDepartedAtMs);
+                Assert.Equal(npc.TravelLegEndMs, walker.RouteArrivalAtMs);
+                double meters = 0;
+                for (int i = 1; i < route.Count; i++)
+                    meters += Math.Sqrt(Math.Pow(route[i].X - route[i - 1].X, 2) + Math.Pow(route[i].Y - route[i - 1].Y, 2)) * WorldScale.CellMeters;
+                paces.Add(meters / ((walker.RouteArrivalAtMs!.Value - walker.RouteDepartedAtMs!.Value) / 1000.0));
+            }
+        }
+
+        Assert.True(paces.Count >= 5, $"só {paces.Count} rotas no passo fino");
+        // andando, não correndo (~3 m/s) nem parado: o passo de referência (1,4 m/s) com o chão, o corpo e a carga de cada um
+        Assert.All(paces, pace => Assert.InRange(pace, 0.3, 2.5));
     }
 
     [Fact]

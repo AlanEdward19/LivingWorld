@@ -331,6 +331,7 @@ class Watch extends Node:
 	var _last_cam := Vector3.INF
 	var _seen := {} ## quem apareceu na cena
 	var _walking := {} ## quem andou nela (mais de 1 cm num quadro)
+	var _paces := PackedFloat32Array() ## #597: a velocidade desenhada (m/s de mundo) de cada passo de quem andava, para p50/p95/máx
 
 	func _process(delta: float) -> void:
 		frames += 1
@@ -357,6 +358,8 @@ class Watch extends Node:
 					worst_m = maxf(worst_m, moved)
 					if moved > 0.01:
 						_walking[id] = true
+						if world_s > 0.0:
+							_paces.append(moved / world_s)
 					if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
 						teleports += 1
 		_last = now
@@ -367,5 +370,15 @@ class Watch extends Node:
 			_last_cam = cam.global_position
 
 	func report() -> String:
-		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps]
+		var sorted := _paces.duplicate()
+		sorted.sort()
+		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d vel_mps=%s" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, pace_spread(sorted)]
+
+
+	## #597: "p50/p95/máx" das velocidades desenhadas (já em ordem), em m/s de mundo; "-" sem ninguém andando.
+	static func pace_spread(sorted: PackedFloat32Array) -> String:
+		if sorted.is_empty():
+			return "-"
+		var at := func(q: float) -> float: return sorted[mini(sorted.size() - 1, int(sorted.size() * q))]
+		return "%.2f/%.2f/%.2f" % [at.call(0.5), at.call(0.95), sorted[sorted.size() - 1]]
