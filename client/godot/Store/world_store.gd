@@ -346,9 +346,11 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc.intent_target = String(visual.intentTarget) if visual.get("intentTarget") != null else ""
 		npc.started = WorldTime.hours_of(visual, "actionStartedAtMs", -1)
 	npc.route = Parse.route(visual.get("route")) # AD-176: rota de quem viaja (ausente = não viaja)
-	npc.arrival = WorldTime.hours_of(visual, "routeArrivalAtMs", -1) if not npc.route.is_empty() else -1
+	# #597 (AD-406): chegada e saída com a fração da hora (o motor manda o ms da perna): no piso da hora, a ida de um minuto era
+	# desenhada numa hora inteira e o boneco cruzava o resto da rota correndo na chegada de verdade
+	npc.arrival = WorldTime.hours_f(visual.get("routeArrivalAtMs"), -1.0) if not npc.route.is_empty() else -1.0
 	# AD-185: saída explícita da viagem e os índices da rota que passam por cima (escada, laje, telhado)
-	npc.departed = WorldTime.hours_of(visual, "routeDepartedAtMs", -1) if not npc.route.is_empty() else -1
+	npc.departed = WorldTime.hours_f(visual.get("routeDepartedAtMs"), -1.0) if not npc.route.is_empty() else -1.0
 	npc.route_over = Parse.route_over(visual.get("routeOver"), npc.route.size())
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
@@ -369,7 +371,7 @@ func _load_interior(payload: Dictionary) -> void:
 func _npc(id: int, cell: Vector2i, action: Variant, city_id: String, look: Dictionary = {}, relocation: Variant = null) -> Dictionary:
 	return {"id": id, "cell": cell, "action": NO_ACTION if action == null else int(action), "city": city_id, "look": look,
 		"relocation": cell_of(relocation) if relocation is Dictionary else null, "obs": {}, "target": {}, "intent": -1,
-		"intent_target": "", "started": -1, "route": [], "arrival": -1, "departed": -1, "route_over": []}
+		"intent_target": "", "started": -1, "route": [], "arrival": -1.0, "departed": -1.0, "route_over": []}
 
 
 ## Genes de aparência do motor ({skinTone,...}) no formato do cliente; vazio quando o mundo não os tem.

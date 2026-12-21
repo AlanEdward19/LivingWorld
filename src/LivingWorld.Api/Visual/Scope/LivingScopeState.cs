@@ -43,18 +43,20 @@ public sealed record NpcVisual(
     public string? IntentKey { get; init; }
 
     /// <summary>AD-176: células da rota real de quem viaja (onde está, soleira, caminho, soleira do destino, chegada), em ordem;
-    /// ausente = não está viajando. O cliente anda o boneco por elas até <see cref="RouteArrivalTick"/>.</summary>
+    /// ausente = não está viajando. O cliente anda o boneco por elas até <see cref="RouteArrivalAtMs"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CellCoord>? Route { get; init; }
 
-    /// <summary>AD-176: tick em que a viagem chega (o motor move o NPC para o destino nele).</summary>
+    /// <summary>AD-176: instante (ms de mundo) em que a viagem chega (o motor move o NPC para o destino nele). #597 (AD-406): o instante
+    /// exato da perna do motor, não a hora cheia: no passo fino a ida de 1 min era desenhada numa hora inteira e, na chegada, o boneco
+    /// cruzava o resto da rota correndo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public long? RouteArrivalTick { get; init; }
+    public long? RouteArrivalAtMs { get; init; }
 
-    /// <summary>AD-185: tick em que a viagem saiu (a pessoa fica na origem até <see cref="RouteArrivalTick"/>); vem junto com a rota,
-    /// mesmo quando o grupo da ação é omitido no delta enxuto.</summary>
+    /// <summary>AD-185: instante (ms) em que a viagem saiu (a pessoa fica na origem até <see cref="RouteArrivalAtMs"/>), com a fase da
+    /// hora (#597); vem junto com a rota, mesmo quando o grupo da ação é omitido no delta enxuto.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public long? RouteDepartedTick { get; init; }
+    public long? RouteDepartedAtMs { get; init; }
 
     /// <summary>AD-185: índices (em <see cref="Route"/>) das células por onde a pessoa passa "por cima" — escada, laje ou telhado de
     /// prédio colado; ausente quando a rota toda é pelo chão.</summary>
