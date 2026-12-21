@@ -93,3 +93,39 @@ func test_a_cell_change_without_route_walks_at_the_walking_pace_at_1x() -> void:
 	var meters: float = before.distance_to(actor.position) * Grid.cell_meters
 	check(meters > 1.0 and meters < 1.8, "em 1 s a 1×, um passo de gente (~1,4 m), não os 15 m inteiros: %.2f m" % meters)
 	app.queue_free()
+
+
+func test_a_leg_that_reaches_the_drawing_after_the_departure_walks_from_where_the_figure_is() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 43}, "location": {"x": 0, "y": 3}, "currentAction": 2,
+		"city": {"value": "city-a"}, "actionStartedAtMs": 10 * H}]}))
+	var actor = npcs.nodes[43]
+	npcs.advance(1.0, Vector3.ZERO, 40.0, false, false)
+	npcs.clock.tick = 11.5 + 20.0 / 3600.0 # a perna saiu às 11:30 e chega ao desenho 20 s de mundo depois (a 60×, 1/3 s real)
+	var departed := 11 * H + 30 * 60000
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(43, _line(0, 30, 3), departed, departed + 30000)]}))
+	var worst := 0.0
+	for i in 25:
+		worst = maxf(worst, _frame(npcs, actor))
+	check(worst <= 3.4, "sem saltar os 30 m que o motor já andou: o maior passo foi %.2f m" % worst)
+	check(actor.walk == null or actor.walk.done or actor.position.x > 20.0, "e chega ao fim andando (x=%.2f)" % actor.position.x)
+	app.queue_free()
+
+
+func test_a_figure_off_the_cell_centre_enters_the_route_at_its_pace() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 44}, "location": {"x": 0, "y": 3}, "currentAction": 2,
+		"city": {"value": "city-a"}, "actionStartedAtMs": 10 * H}]}))
+	var actor = npcs.nodes[44]
+	npcs.clock.tick = 11.0
+	npcs.advance(1.0, Vector3.ZERO, 40.0, false, false)
+	actor.position = Grid.to_world(Vector2i(0, 3)) + Vector3(-0.8, 0.0, 0.0) # o lugar no anel da célula (com mais gente), atrás do rumo
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_leg(44, _line(0, 30, 3), 11 * H, 11 * H + 30000)]}))
+	var worst := 0.0
+	for i in 5:
+		worst = maxf(worst, _frame(npcs, actor))
+	# antes, o anel até 1,5 célula se desfazia nos primeiros 0,6 célula da rota: 2,8 células (4,2 m) num quadro de 60×
+	check(worst <= 3.4, "sai do lugar da célula no passo da perna: o maior passo foi %.2f m" % worst)
+	app.queue_free()

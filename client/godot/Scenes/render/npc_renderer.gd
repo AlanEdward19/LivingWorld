@@ -460,7 +460,7 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		actor.set_action(action, labels)
 		_aim(actor, store.npcs[id])
 	var walking: bool = actor.walk != null
-	if _apply_route(actor, store.npcs[id]):
+	if _apply_route(actor, store.npcs[id], true):
 		if not walking:
 			_leave(id, actor.cell) # na rua: fora do espalhamento da célula de partida
 		actor.cell = to_cell
@@ -494,7 +494,8 @@ func walk_seconds(actor, to_cell: Vector2i) -> float:
 ## Rota do motor no boneco: começa (ou continua) a caminhada; sem rota, para. Devolve se está andando pela rota.
 ## Início = `routeDepartedTick` (AD-185); servidor antigo: `actionStartedAtTick`; sem os dois (ou inválidos), a hora em que a
 ## rota chegou. Células de `routeOver` vão na altura do prédio por cima do qual se passa.
-func _apply_route(actor, info: Dictionary) -> bool:
+## #597: `hold` (o boneco já desenhado): a perna nova anda de onde ele está a partir de agora, sem saltar o que o relógio já passou.
+func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	var cells: Array = info.get("route", [])
 	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
 	if cells.size() < 2 or arrival < 0.0:
@@ -512,6 +513,8 @@ func _apply_route(actor, info: Dictionary) -> bool:
 	_finishing.erase(int(info.id))
 	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", []))):
 		return false
+	if hold:
+		actor.walk.hold(clock.tick)
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
 
