@@ -130,7 +130,7 @@ static func _state(actor: Node3D) -> String:
 	var body = actor.get("_body")
 	var spec = actor.get("spec")
 	var call := func(method: String) -> Variant: return actor.call(method) if actor.has_method(method) else ""
-	return "pose=%s uso=%s gesto=%s reação=%s postura=%s rig=%s gait=%.2f mistura=%.2f corpo_y=%.3f andando=%s" % [actor.get("pose"),
+	return "pose=%s uso=%s gesto=%s reação=%s postura=%s rig=%s passada=%s mistura=%s corpo_y=%s andando=%s" % [actor.get("pose"),
 		actor.get("use_pose"), call.call("gesture_playing"), call.call("defense_playing"), spec.get("posture", "") if spec is Dictionary else "",
-		on, float(rig.gait) if on else 0.0, float(actor.get("_blend")) if actor.get("_blend") != null else 1.0,
-		float(body.position.y) if body is Node3D else 0.0, call.call("is_moving")]
+		on, NumText.decimal(float(rig.gait) if on else 0.0, 2), NumText.decimal(float(actor.get("_blend")) if actor.get("_blend") != null else 1.0, 2),
+		NumText.decimal(float(body.position.y) if body is Node3D else 0.0, 3), call.call("is_moving")]
