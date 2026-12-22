@@ -161,6 +161,8 @@ done
   echo "#638: \`colados_2s\` (pares de corpos a menos de 0,3 m por mais de 2 s de vídeo) e \`maior_aglomerado\` (o maior grupo encadeado a"
   echo "menos de 0,3 m num quadro; 1 = ninguém colado). #632: \`reel-motor: trabalho\` traz a hora, quem trabalha, os lavradores trabalhando e"
   echo "o turno da Lavoura pelo dado do período e o nascer do sol do motor (o começo de quem é do meio e a folga do cronotipo)."
+  echo "#641: \`camera_na_parede\` conta também o volume do telhado; \`camera_translucido\` (quadros com peça translúcida de prédio entre a"
+  echo "câmera de gente e o corpo seguido) e \`janela_solta\` (quadros com janela ou porta desenhada numa parede que se vê através)."
   echo
   sed 's/^/- /' "$WORK/checks.txt"
 } >"$OUT/relatorio.md"

@@ -10,6 +10,7 @@ signal see_through(ids: Dictionary) ## AD-197p: prédios entre a câmera da 3ª 
 signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telhado some de vez; a câmera olha de cima)
 
 const Grid := preload("res://Scenes/grid.gd")
+const Dress := preload("res://Scenes/render/building_dress.gd") ## #641: a altura das paredes sob a caixa do prédio (o telhado começa ali)
 const InteriorCamera := preload("res://Scenes/interior_camera.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade, inversão e teclas das Opções
 
@@ -82,6 +83,15 @@ const MIN_ARM_M := 0.75
 const ARM_MARGIN_M := 0.375
 const ARM_RETURN := 3.0 ## por segundo: a volta é suave; a aproximação, imediata (nunca atravessa a parede)
 var blockers: Callable = Callable()
+var _boxes: Array = [] ## #641: os `blockers` deste quadro (o `_settle` os pede uma vez; a transição usa os mesmos)
+## #641/#655: a fração do caminho da cabeça à câmera livre de prédio do mundo. É a rede de segurança do braço: o plano escolhe subida,
+## ombro e braço, e as molas os misturam; a mistura pode passar por uma parede ou pelo telhado. Encurta com mola rápida a partir da folga
+## larga (`arm_margin()`) e nunca passa da estreita (REACH_PAD_M: o plano perto, ~0,1 m, fica fora); volta devagar. Sem tremor: a conta
+## é no caminho pedido (sem o encurtar), então o encurtar não realimenta a conta.
+var _reach := 1.0
+const REACH_PAD_M := 0.15
+const REACH_SHORTEN := 25.0 ## por segundo (mola exponencial)
+const REACH_RETURN := 1.5 ## fração do braço por segundo na volta
 var arm := 3.0 ## inicial; vira third_distance() ao entrar no modo
 var third_scale := 1.0 ## #222: + e − (ou a rodinha) aproximam e afastam a 3ª pessoa: 0,4 a 1,8 do braço padrão
 const THIRD_SCALE_MIN := 0.4
@@ -195,8 +205,9 @@ func _apply() -> void:
 	_pivot.rotation = Vector3(view_pitch, 0, 0)
 	if mode == THIRD:
 		var up := lift if following != null and is_instance_valid(following) else maxf(lift, await_lift())
-		_pivot.position = Vector3(_ots, eye_height() + shoulder_height() + up, 0)
-		camera.position = Vector3(shoulder, 0, arm)
+		var k := _reach # #641/#655: a câmera nunca passa do primeiro prédio na linha da cabeça até ela (mesma direção, mais perto)
+		_pivot.position = Vector3(_ots * k, eye_height() + shoulder_height() + up * k, 0)
+		camera.position = Vector3(shoulder * k, 0, arm * k)
 		camera.rotation = Vector3(maxf(-atan2(up, maxf(arm, 0.01)), MAX_DOWN - view_pitch), atan2(shoulder, maxf(arm, 0.01)), 0) # AD-197s4: a ombro, gira para mirar o corpo # sobe olhando para o corpo, sem passar da vertical
 	else:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
@@ -228,12 +239,16 @@ func _apply_blend() -> void:
 		var back := to.basis * Vector3(0, 0, 1)
 		var flat := Vector3(back.x, 0, back.z).normalized()
 		from = Transform3D(to.basis.rotated(to.basis.x.normalized(), -0.3), to.origin + Vector3.UP * Grid.units(7.0) + flat * Grid.units(5.0))
+		from.origin.y = above_shells(from.origin, _boxes, arm_margin()) # #655: a vista recuada de onde a câmera desce nunca nasce num prédio alto
 		fov_from = BASE_FOV + 8.0
 	position = Vector3.ZERO
 	rotation = Vector3.ZERO
 	_pivot.position = Vector3.ZERO
 	_pivot.rotation = Vector3.ZERO
 	camera.transform = from.interpolate_with(to, s)
+	if not _boxes.is_empty() and not build_view: # #655: a transição (e a chegada animada) vai em linha reta: nunca por dentro de um prédio no caminho
+		var head := view_target + Vector3(0, eye_height() + (shoulder_height() if mode == THIRD else 0.0), 0)
+		camera.position = head + (camera.position - head) * reach(head, camera.position, _boxes, Grid.units(REACH_PAD_M))
 	camera.fov = lerpf(fov_from, camera.fov, s)
 	_last_xf = to
 
@@ -404,14 +419,16 @@ func set_mode(value: String) -> void:
 		camera.near = near_first() if mode == FIRST else near_third()
 		pitch = clampf(pitch, MIN_PITCH, MAX_PITCH)
 		_snap = true
+		if following != null and is_instance_valid(following): # #655: o olhar nasce no corpo, não no alvo velho da isométrica (que vinha
+			target = following.position # devagar até ele): senão a mola que segue o corpo voava dezenas de metros na altura da cabeça, por dentro dos prédios
 		_snap_view()
 		eye_push = Vector3.ZERO
 		if mode == THIRD:
 			arm = third_distance()
 			lift = 0.0
 			shoulder = 0.0
+			_reach = 1.0
 		if following != null and is_instance_valid(following):
-			target = following.position
 			_settle()
 	camera.cull_mask = ALL_LAYERS & ~OWN_HEAD_LAYER if mode == FIRST else ALL_LAYERS
 	_apply()
@@ -544,6 +561,7 @@ func follow(node: Node3D) -> void:
 
 func release() -> void:
 	following = null
+	_boxes = [] # #641: os prédios eram os de perto do corpo solto
 
 
 ## #232: tranco curto (golpe, pouso forte). Soma até 1; nada em 1ª/3ª pessoa fora do modo jogador ou com a opção desligada.
@@ -605,13 +623,14 @@ func opened_ids() -> Dictionary:
 
 ## Enquadramento do modo do jogador a cada quadro: 3ª pessoa (braço de mola) ou 1ª (olho afastado da parede). `delta` 0 = ir direto.
 func _settle(delta: float = 0.0) -> void:
+	_boxes = blockers.call() if blockers.is_valid() else []
 	if mode == THIRD:
 		_spring_arm(delta)
 	elif mode == FIRST and blockers.is_valid():
 		# #598: a conta é no ponto onde o olho é desenhado (`view_target`, a mola que segue o corpo), não no corpo: num pulo do corpo a mola
 		# fica para trás e passaria pela parede
 		var eye := view_target + Basis(Vector3.UP, view_yaw) * Vector3(0, eye_height(), -eye_front())
-		var boxes: Array = blockers.call()
+		var boxes: Array = _boxes
 		var pushed := clear_of_walls(push_out(eye, boxes), view_target + Vector3(0, eye_height(), 0), boxes) # #598: nem fora (prédio) nem dentro (painel da casa)
 		eye_push = (Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch)).inverse() * (pushed - eye)
 
@@ -622,7 +641,8 @@ func _settle(delta: float = 0.0) -> void:
 func _spring_arm(delta: float) -> void:
 	if not blockers.is_valid():
 		return
-	var boxes: Array = blockers.call()
+	var boxes: Array = _boxes
+	var was_snap := _snap or delta <= 0.0
 	var eye := target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var cap := third_distance() * third_scale
 	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal)
@@ -671,7 +691,9 @@ func _spring_arm(delta: float) -> void:
 		var rs := spring(_swing, _v_swing, _swing_goal, SWING_OMEGA, delta) # #453: o braço gira para o lado aberto pela mola (sem salto)
 		_swing = rs[0]
 		_v_swing = rs[1]
-	var seen := covering(third_spot(eye), body_center, boxes)
+	_reach = _next_reach(boxes, 0.0 if was_snap else delta)
+	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
+	var seen := covering(head + third_offset() * _reach, body_center, boxes) # #641: da câmera desenhada (com o encurtar) ao corpo
 	if seen != _see_through:
 		_see_through = seen
 		see_through.emit(seen)
@@ -714,6 +736,69 @@ func third_spot(eye: Vector3) -> Vector3:
 	var back := Basis(Vector3.UP, view_yaw + _swing) * Basis(Vector3.RIGHT, view_pitch) * Vector3(0, 0, 1)
 	var right := Basis(Vector3.UP, view_yaw + _swing) * Vector3.RIGHT
 	return eye + Vector3(0, lift, 0) + right * shoulder + back * arm
+
+
+## #641: o caminho da cabeça à câmera da 3ª pessoa no mundo (giro, inclinação, ombro, subida e braço de agora, sem o encurtar).
+func third_offset() -> Vector3:
+	return Basis(Vector3.UP, view_yaw + _swing) * (Vector3(_ots, lift, 0) + Basis(Vector3.RIGHT, view_pitch) * Vector3(shoulder, 0, arm))
+
+
+## #641/#655: a fração do caminho de agora (`_reach`): a pedida pela folga larga, com mola (encurta rápido, volta devagar), e nunca
+## além da folga estreita. `delta` 0 = direto (corpo novo, modo novo).
+func _next_reach(boxes: Array, delta: float) -> float:
+	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
+	var to := head + third_offset()
+	var hard := reach(head, to, boxes, Grid.units(REACH_PAD_M))
+	var soft := minf(reach(head, to, boxes, arm_margin()), hard)
+	var k := soft
+	if delta > 0.0:
+		k = soft + (_reach - soft) * exp(-REACH_SHORTEN * delta) if soft < _reach else minf(soft, _reach + REACH_RETURN * delta)
+	return minf(k, hard)
+
+
+## #641/#655: a fração (0..1) do segmento `from` → `to` antes do primeiro sólido de prédio do mundo (a caixa e o volume do telhado, com o
+## beiral) crescido de `pad`. A casa em foco não conta (dentro dela valem os painéis); o prédio em que `from` está (o corpo dentro dele)
+## não encurta. Rente à parede, sob o beiral, o ar sob ele é livre, mas o beiral não; com `from` na folga de um sólido, conta o sólido.
+static func reach(from: Vector3, to: Vector3, boxes: Array, pad: float) -> float:
+	var length := from.distance_to(to)
+	if length < 0.0001:
+		return 1.0
+	var best := 1.0
+	for entry in boxes:
+		if entry.size() > 4 and bool(entry[4]):
+			continue
+		var box: AABB = entry[1]
+		if box.has_point(from):
+			continue
+		for solid: AABB in [box, roof_of(entry)]:
+			if solid.size.y <= 0.0 or solid.has_point(from):
+				continue
+			var grown := solid.grow(pad)
+			var hit = (solid if grown.has_point(from) else grown).intersects_segment(from, to)
+			if hit != null:
+				best = minf(best, from.distance_to(hit) / length)
+	return best
+
+
+## #641: o volume do telhado de um prédio do mundo: da altura das paredes (a caixa vai `Dress.u(0.9)` acima delas) ao topo da casca, com o
+## beiral. Abaixo do beiral, fora da caixa, é ar (quem anda rente à parede fica ali).
+static func roof_of(entry: Array) -> AABB:
+	var box: AABB = entry[1]
+	var shell := shell_of(entry)
+	var wall_top := maxf(box.end.y - Dress.u(0.9), box.position.y)
+	return AABB(Vector3(shell.position.x, wall_top, shell.position.z), Vector3(shell.size.x, maxf(shell.end.y - wall_top, 0.0), shell.size.z))
+
+
+## #655: a altura em que `point` fica acima de toda casca de prédio do mundo (com `pad`) em cuja planta ele está; a própria altura se fora.
+static func above_shells(point: Vector3, boxes: Array, pad: float) -> float:
+	var y := point.y
+	for entry in boxes:
+		if entry.size() > 4 and bool(entry[4]):
+			continue
+		var shell := shell_of(entry).grow(pad)
+		if point.x > shell.position.x and point.x < shell.end.x and point.z > shell.position.z and point.z < shell.end.z and y < shell.end.y:
+			y = shell.end.y
+	return y
 
 
 const COMFORT := 0.6 ## fração do braço cheio que já basta para a vista ser boa (abaixo disso tenta subir e passar a ombro)

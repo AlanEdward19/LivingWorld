@@ -5,6 +5,7 @@ extends RefCounted
 ## ainda é parede) ou a caixa de um prédio visível do mundo. Não é usado em produção (só a gravação e os testes o chamam).
 
 const Grid := preload("res://Scenes/grid.gd")
+const Dress := preload("res://Scenes/render/building_dress.gd")
 
 
 ## Os pontos do plano perto (mundo) de uma câmera em perspectiva: `fov_deg` vertical (o Camera3D mantém a altura), `aspect` largura/altura.
@@ -54,6 +55,13 @@ static func solids(app: Node, focus: Vector3, reach: float = 8.0) -> Array:
 	return out
 
 
+## #641: o volume do telhado de um prédio do mundo: da altura das paredes (a caixa vai 0,9 m acima delas) ao topo da casca, com o beiral.
+## Abaixo do beiral, fora da caixa, é ar (quem anda rente à parede fica ali): não conta.
+static func roof_solid(box: AABB, shell: AABB) -> AABB:
+	var wall_top := maxf(box.end.y - Dress.u(0.9), box.position.y)
+	return AABB(Vector3(shell.position.x, wall_top, shell.position.z), Vector3(shell.size.x, maxf(shell.end.y - wall_top, 0.0), shell.size.z))
+
+
 static func _near(box: AABB, focus: Vector3, reach: float) -> bool:
 	return box.grow(reach).has_point(focus)
 
@@ -70,6 +78,79 @@ static func camera_hit(app: Node, cam: Camera3D) -> String:
 	var body: Vector3 = app.rig.target if app.get("rig") != null else Vector3.ZERO
 	var off := (cam.global_position - body) * Grid.cell_meters
 	return "%s modo=%s câmera-corpo=(%.2f,%.2f,%.2f)m" % [what, String(app.rig.mode) if app.get("rig") != null else "?", off.x, off.y, off.z]
+
+
+## #641: a peça de prédio do mundo desenhada translúcida (nem opaca nem cortada) que a linha da câmera ao corpo seguido atravessa: "" ou
+## "translúcido prédio <id>". Só a câmera em perspectiva (na isométrica o prédio inteiro esmaece de propósito).
+static func see_through_hit(app: Node, cam: Camera3D) -> String:
+	if cam == null or cam.projection != Camera3D.PROJECTION_PERSPECTIVE or app.get("rig") == null or app.rig.mode == app.rig.ISO:
+		return ""
+	var buildings = _buildings(app)
+	if buildings == null:
+		return ""
+	var from := cam.global_position
+	var to: Vector3 = app.rig.target + Vector3(0, app.rig.eye_height() * 0.55, 0)
+	for id in _shown_through(buildings):
+		for piece: GeometryInstance3D in _pieces(buildings.nodes[id]):
+			if piece.transparency > 0.001 and piece.transparency < 0.999 and _box(piece).intersects_segment(from, to) != null:
+				return "translúcido prédio %s (%s)" % [id, piece.name]
+	return ""
+
+
+## #641: janelas e portas soltas na câmera de gente (1ª/3ª pessoa): a peça presa à parede (Window*, Door) ainda desenhada numa parede
+## que se vê através (esmaecida ou recortada): a janela acesa brilha e fica no ar, um quadro bege solto. Quantas há agora.
+static func loose_mounts(app: Node, cam: Camera3D) -> int:
+	if cam == null or cam.projection != Camera3D.PROJECTION_PERSPECTIVE or app.get("rig") == null or app.rig.mode == app.rig.ISO:
+		return 0
+	var buildings = _buildings(app)
+	if buildings == null:
+		return 0
+	var loose := 0
+	for id in _shown_through(buildings):
+		var walls: Array = []
+		var mounts: Array = []
+		for piece: GeometryInstance3D in _pieces(buildings.nodes[id]):
+			if mounted(piece):
+				mounts.append(piece)
+			elif not String(piece.name).begins_with("Roof") and not String(piece.name).begins_with("Lamp") and piece is MeshInstance3D:
+				walls.append([_box(piece).grow(MOUNT_GROW), piece.transparency])
+		for mount: GeometryInstance3D in mounts:
+			var box := _box(mount)
+			for wall in walls:
+				if float(wall[1]) > 0.001 and mount.transparency < 0.999 and (wall[0] as AABB).intersects(box):
+					loose += 1
+					break
+	return loose
+
+
+const MOUNT_GROW := 0.03 ## a janela fica 5 mm à frente da face da parede: esta folga a prende à parede em que está
+
+
+## A peça presa à parede (anda com ela na translucidez): janela acesa ou apagada e folha da porta.
+static func mounted(piece: Node) -> bool:
+	var name := String(piece.name)
+	return name.begins_with("Window") or name == "Door"
+
+
+static func _buildings(app: Node):
+	var world_view = app.get("world_view")
+	return world_view.buildings if world_view != null and world_view.get("buildings") != null else null
+
+
+## Os prédios que podem estar translúcidos agora (cobrem o corpo ou estão abertos), desenhados.
+static func _shown_through(buildings) -> Array:
+	var ids := {}
+	ids.merge(buildings.faded)
+	ids.merge(buildings.opened)
+	return ids.keys().filter(func(id): return buildings.nodes.has(id) and is_instance_valid(buildings.nodes[id]) and buildings.nodes[id].is_visible_in_tree())
+
+
+static func _pieces(node: Node) -> Array:
+	return node.find_children("*", "GeometryInstance3D", true, false).filter(func(p): return (p as Node3D).is_visible_in_tree() and not (p is GPUParticles3D))
+
+
+static func _box(piece: GeometryInstance3D) -> AABB:
+	return piece.global_transform * piece.get_aabb()
 
 
 ## A foto do quadro com a câmera na parede (o último desenhado), em $LW_REEL_DIR (sem a pasta, nada): a prova de como ele aparece na tela.

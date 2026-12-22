@@ -383,6 +383,8 @@ class Watch extends Node:
 	var worst_cluster := 0 ## #638: o maior grupo de corpos encadeados a menos de CLOSE_M num quadro (1 = ninguém colado)
 	var wall_frames := 0 ## #598: quadros com o plano perto da câmera dentro de parede, verga ou prédio (`camera_wall_probe.gd`)
 	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
+	var see_frames := 0 ## #641: quadros com peça translúcida de prédio entre a câmera e o corpo seguido
+	var loose_frames := 0 ## #641: quadros com janela ou porta mais opaca que a parede em que está (quadro de luz no ar)
 	var scene := "" ## a cena gravada
 	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
 
@@ -418,6 +420,13 @@ class Watch extends Node:
 					wall_first = "quadro %d: %s" % [frames, touched]
 					print("reel-wall: %s %s" % [scene, wall_first])
 					WallProbe.shoot(app, "parede-%s" % scene)
+			var through := WallProbe.see_through_hit(app, cam)
+			if through != "":
+				see_frames += 1
+				if see_frames == 1:
+					print("reel-wall: %s quadro %d: %s" % [scene, frames, through])
+			if WallProbe.loose_mounts(app, cam) > 0:
+				loose_frames += 1
 
 	func _follow(nodes: Dictionary, prefix: String, now: Dictionary, world_s: float) -> void:
 		for id in nodes:
@@ -487,8 +496,8 @@ class Watch extends Node:
 	func report() -> String:
 		var sorted := _paces.duplicate()
 		sorted.sort()
-		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster]
+		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d camera_translucido=%d janela_solta=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, see_frames, loose_frames]
 
 
 	## #627: as 3 pessoas mais rápidas da cena ("id:m/s", "casa:id" para quem está na casa em foco), da maior para a menor; "-" sem ninguém.

@@ -19,6 +19,7 @@ const MATERIAL_DOOR := 2
 const PLACEHOLDER_FOOTPRINT := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 
 var nodes: Dictionary = {} ## id -> Node3D
+var revision := 0 ## #641: muda a cada prédio desenhado, redesenhado ou removido (quem guarda a lista dos prédios perto sabe quando refazê-la)
 var dressed: Dictionary = {} ## id -> assinatura do estado desenhado (estilo, placa, fechado): só redesenha se mudar
 var work_of: Callable = func(_id: int) -> Dictionary: return {} ## AD-193: obra do canteiro (o world_view liga à store)
 
@@ -52,6 +53,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			elif is_instance_valid(node):
 				node.free()
 		nodes.clear()
+		revision += 1
 		_info_signature.clear()
 		batches.clear()
 		return
@@ -181,6 +183,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		var site := Site.make(info, work, Grid.floor_height())
 		add_child(site)
 		nodes[int(info.id)] = site
+		revision += 1
 		return site
 	var drawn := info
 	if info.footprint.is_empty():
@@ -196,6 +199,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	Cost.add("building_merge", started)
 	add_child(node)
 	nodes[int(info.id)] = node
+	revision += 1
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 	return node
@@ -260,7 +264,7 @@ const FADE := 0.72 ## `GeometryInstance3D.transparency` por instância: sem mate
 const XRAY := 0.88 ## raio-x (AD-177): paredes de todos os prédios translúcidas
 const XRAY_ROOF := 0.96 ## e o telhado quase some
 const ROOF_EAVE_M := 0.3 ## beiral do telhado de cada lado (metros)
-const ROOF_OPEN := 0.97 ## AD-197s: o telhado do prédio em que o jogador está (3ª pessoa de cima) quase some
+const ROOF_OPEN := 1.0 ## AD-197s: o telhado do prédio em que o corpo seguido está (3ª pessoa de cima) some; #641: de todo (nenhum véu entre a câmera e o corpo)
 var faded: Dictionary = {} ## id -> true (translúcidos agora)
 var opened: Dictionary = {} ## AD-197s: id -> true (o corpo do jogador está dentro: telhado aberto)
 var xray := false
@@ -327,7 +331,10 @@ func set_faded(ids: Dictionary) -> void:
 
 ## #227: com a câmera da 3ª pessoa e o corpo conhecidos, só as peças que cortam a linha entre eles ficam translúcidas (e mais, para
 ## quem olha através); o resto do prédio fica opaco, em vez de lajes pálidas inteiras. Sem segmento, o prédio inteiro (iso e raio-x).
-const COVER_FADE := 0.9
+## #641: a peça que tapa é recortada (some de todo: nenhum véu azul entre a câmera e o corpo), e a janela e a porta presas a ela vão junto
+## (antes a janela acesa ficava no ar, um quadro bege solto por cima do corpo).
+const COVER_FADE := 1.0
+const MOUNT_GROW := 0.03 ## a janela fica 5 mm à frente da face da parede: esta folga a prende à parede em que está
 const COVER_GROW := 0.12
 var _cover: Array = [] ## [de, até] ou vazio
 
@@ -362,10 +369,16 @@ func _fade(id: int, amount: float) -> void:
 	var node: Node3D = nodes[id]
 	if node.has_meta("drawn"): # #527: no lote só opaco; peça a peça só quando cada peça tem a sua translucidez
 		_present(id, node, xray or amount > 0.0 or opened.has(id), amount > 0.0 and not _cover.is_empty() and not xray)
-	for child in node.find_children("*", "GeometryInstance3D", true, false):
+	var pieces := node.find_children("*", "GeometryInstance3D", true, false)
+	var cut: Array = [] ## #641: as caixas das peças de parede recortadas agora (a janela e a porta presas nelas vão junto)
+	if amount > 0.0 and not _cover.is_empty():
+		for child in pieces:
+			if not mounted(child) and (child as Node3D).is_visible_in_tree() and covers(child): # os grupos mesclados escondidos não contam
+				cut.append(_box_of(child).grow(MOUNT_GROW))
+	for child in pieces:
 		var value := amount
 		if amount > 0.0 and not _cover.is_empty():
-			value = COVER_FADE if covers(child) else 0.0
+			value = COVER_FADE if covers(child) or (mounted(child) and _touches(_box_of(child), cut)) else 0.0
 		if xray:
 			value = maxf(amount, XRAY_ROOF if child.name.begins_with("Roof") else XRAY)
 		if opened.has(id) and child.name.begins_with("Roof"):
@@ -375,6 +388,23 @@ func _fade(id: int, amount: float) -> void:
 		(child as GeometryInstance3D).transparency = value
 		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value > 0.0 or not child.get_meta("casts", true) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # aberto não faz sombra sobre a rua; #527: janela e lâmpada nunca fazem
+
+
+## #641: a peça presa à parede (anda com ela no recorte): janela acesa ou apagada e folha da porta.
+static func mounted(piece: Node) -> bool:
+	var name := String(piece.name)
+	return name.begins_with("Window") or name == "Door"
+
+
+static func _box_of(piece: GeometryInstance3D) -> AABB:
+	return piece.global_transform * piece.get_aabb()
+
+
+static func _touches(box: AABB, boxes: Array) -> bool:
+	for other: AABB in boxes:
+		if other.intersects(box):
+			return true
+	return false
 
 
 ## Translúcido agora: coberto pelo foco, empurrado pela alternância (Tab) ou raio-x ligado.
@@ -395,6 +425,7 @@ func remove(id: int) -> void:
 	if nodes.has(id):
 		_dispose(nodes[id])
 		nodes.erase(id)
+		revision += 1
 
 
 ## #249: o prédio que sai some do desenho na hora, mas o nó só é liberado aos poucos (uma cidade inteira de uma vez custava um quadro).
