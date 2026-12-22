@@ -16,15 +16,23 @@ public class InventionEmergenceRateTests(ITestOutputHelper output)
 {
     private static readonly ulong[] Seeds = [1, 2, 3, 4, 5, 6];
     private const long EmergenceTicks = 34560; // 4 anos
+    private const long MinWadingTrips = 100; // idas a pé com água no caminho em 6 anos (~1 a cada 3 semanas)
 
     [Fact]
     public void Every_seed_invents_a_craft_on_the_regional_map_within_six_eager_years()
     {
         var runs = Seeds.Select(s => InventionWorldTests.Run(s, InventionWorldTests.Eager)).ToList();
-        string seen = string.Join(" / ", runs.Select(r => $"semente {r.Seed}: {r.CraftInventions} embarcações, {r.Designs.Count} designs"));
+        string seen = string.Join(" / ", runs.Select(r => $"semente {r.Seed}: {r.FootWaterTrips} travessias a pé, {r.CraftInventions} embarcações, {r.Designs.Count} designs"));
         output.WriteLine(seen);
 
-        Assert.True(runs.All(r => r.CraftInventions > 0 && r.Designs.Any(d => d.Origin == DesignOrigin.Invented)), seen);
+        // #637 (AD-411): com a água de verdade (o riacho na beira da vila e nascentes raras, não 10% das células em poças) a pressão
+        // depende de onde a vila nasceu: na semente 2 o riacho corre atrás das casas e em 6 anos só 8 idas vadeiam água (nas outras,
+        // 380 a 1800). Sem travessia não há frustração e a embarcação não nasce (a causa do AD-141); toda semente que vadeia inventa,
+        // e a pressão tem de existir na maioria delas (senão a medida não mede nada)
+        var wading = runs.Where(r => r.FootWaterTrips >= MinWadingTrips).ToList();
+        Assert.True(wading.Count * 3 >= runs.Count * 2, seen);
+        Assert.True(wading.All(r => r.CraftInventions > 0 && r.Designs.Any(d => d.Origin == DesignOrigin.Invented)), seen);
+        Assert.True(runs.Except(wading).All(r => r.CraftInventions == 0), seen); // e a que não vadeia não inventa barco do nada
     }
 
     [Fact]

@@ -164,10 +164,12 @@ public class PlayerNatureTests
         var tree = PlayerNature.TreeAt(w, at)!.Value;
         Assert.Contains(PlayerService.Reach(w, "alan")!, o => o.Kind == "nature" && o.X == at.X && o.Y == at.Y);
         double reach = PlayerNature.ReachMeters / w.Players.CellM * FinePose.PerCell;
-        var near = new FinePose(tree.FineX + (long)reach - 5, tree.FineY, 0, 0, 0);
-        Assert.Equal(at, PlayerNature.NearestWithinReach(w, new CellCoord(near.CellX, near.CellY), near)?.Cell);
-        var away = new FinePose(tree.FineX + (long)reach + 5, tree.FineY, 0, 0, 0);
-        Assert.NotEqual(at, PlayerNature.NearestWithinReach(w, new CellCoord(away.CellX, away.CellY), away)?.Cell); // outra árvore pode estar perto; esta não
+        // #637: o lado do tronco sem outra árvore mais perto no ponto de prova (a vizinha a leste pode ganhar dela; antes não havia)
+        FinePose At(int sx, int sy, long d) => new(tree.FineX + sx * d, tree.FineY + sy * d, 0, 0, 0);
+        bool Nearest(FinePose p) => PlayerNature.NearestWithinReach(w, new CellCoord(p.CellX, p.CellY), p)?.Cell == at;
+        var (dx, dy) = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }.First(d => Nearest(At(d.Item1, d.Item2, (long)reach - 5)));
+        Assert.True(Nearest(At(dx, dy, (long)reach - 5)));
+        Assert.False(Nearest(At(dx, dy, (long)reach + 5))); // outra árvore pode estar perto; esta não
     }
 
     [Fact]

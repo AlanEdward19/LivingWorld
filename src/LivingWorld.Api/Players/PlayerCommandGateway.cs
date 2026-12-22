@@ -335,6 +335,7 @@ public sealed partial class PlayerCommandGateway(
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return new PlayerPose(playerId, -1L, 0, 0, null, 0, 0L, 0.0, 0.0, 0.0, world.Players.CellM, false, airMs);
         bool running = npc.Fine is { Run: true } && (npc.Fine.HeadingX != 0 || npc.Fine.HeadingY != 0);
+        var fine = PlayerWalk.FineOf(world, npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
         return new PlayerPose(
             playerId,
             npc.Id.Value,
@@ -343,8 +344,8 @@ public sealed partial class PlayerCommandGateway(
             PlayerGround.InsideBuilding(world, npc),
             PlayerGround.FloorOf(npc),
             Math.Max(0, npc.StepReadyAtMs - world.CurrentDate.TotalMilliseconds),
-            (npc.Fine?.X ?? npc.CurrentLocation.X * FinePose.PerCell + 500) / (double)FinePose.PerCell,
-            (npc.Fine?.Y ?? npc.CurrentLocation.Y * FinePose.PerCell + 500) / (double)FinePose.PerCell,
+            fine.X / (double)FinePose.PerCell,
+            fine.Y / (double)FinePose.PerCell,
             WalkSpeed(world, npc, running),
             world.Players.CellM,
             running,

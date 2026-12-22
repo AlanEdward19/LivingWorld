@@ -20,7 +20,7 @@ public class InventionWorldTests
     internal const int Years = 6;
 
     internal sealed record Observed(ulong Seed, IReadOnlyList<Design> Designs, IReadOnlyList<DesignTombstone> Tombstones,
-        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions);
+        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
     private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
@@ -34,7 +34,7 @@ public class InventionWorldTests
         clock.Run(world, Years * world.Calendar.HoursPerYear);
         var ledger = world.Invention!;
         return new Observed(seed, ledger.Designs.ToList(), ledger.Tombstones.ToList(), ledger.Known.ToList(), firstTick, WorldSnapshot.CanonicalHash(world), world.NextNpcId,
-            world.InventionTally.Inventions);
+            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips);
     }
 
     [Fact]
@@ -136,7 +136,9 @@ public class InventionWorldTests
     [Fact]
     public void Walking_through_water_is_lived_as_frustration_and_a_craft_at_home_spares_it()
     {
-        var (world, _) = ScenarioRunner.Create(1);
+        // #637 (AD-411): a água agora é o riacho de 3 m e nascentes; na vila de 1,5 m vadeá-lo leva segundos (sem frustração, como no
+        // mundo real): a travessia que se sente é a do mapa de região, como no teste do custo acima (AD-197o2)
+        var (world, _) = ScenarioRunner.Create(1, costWeights: ScenarioRunner.RegionalCostWeights);
         var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) >= 20);
         var (from, to) = WaterTrip(world);
 

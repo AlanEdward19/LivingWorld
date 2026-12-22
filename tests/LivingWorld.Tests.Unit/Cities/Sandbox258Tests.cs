@@ -343,7 +343,8 @@ public class Sandbox258Tests
         var (wild, _) = Load(r => r["CityLayout"]!["Streets"] = new JsonObject());
         var zones = PlayerNature.Clear(clean);
         Assert.NotEmpty(zones);
-        Assert.Empty(PlayerNature.Clear(wild));
+        // #639 (AD-411): sem a regra do cenário não há quintal limpo; só a árvore cuja copa entraria na casa sai (zona 1×1, regra da flora)
+        Assert.DoesNotContain(PlayerNature.Clear(wild), z => z.Width > 1 || z.Height > 1);
 
         int cleared = 0, kept = 0;
         for (int x = 0; x < clean.Map.Width; x++)

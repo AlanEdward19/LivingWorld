@@ -232,6 +232,9 @@ app.MapGet("/world/info", () =>
             {
                 youngShare = LivingWorld.Domain.Geography.TreeGrowthRules.Default.YoungShare,
                 oldYears = LivingWorld.Domain.Geography.TreeGrowthRules.Default.OldYears,
+                // #639 (AD-411): o raio da copa pela altura (folhosa e conífera): o cliente desenha a copa com a largura que o motor usa
+                broadleafSpread = LivingWorld.Domain.Geography.TreeGrowthRules.Default.BroadleafCrownSpread,
+                coniferSpread = LivingWorld.Domain.Geography.TreeGrowthRules.Default.ConiferCrownSpread,
                 species = LivingWorld.Domain.Geography.TreeGrowthRules.Default.Species.Select(s => new
                 {
                     id = s.Id,

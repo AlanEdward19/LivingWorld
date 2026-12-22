@@ -57,4 +57,19 @@ public sealed record TreeGrowthRules(IReadOnlyList<TreeSpecies> Species, double 
 
     /// <summary>Adulta (já passou da idade em que fica adulta).</summary>
     public bool IsAdult(TreeSpecies species, double size) => AgeYears(species, size) >= species.AdultYears;
+
+    /// <summary>#639 (AD-411): o raio da copa da folhosa pela altura (copa larga, ~0,6 da altura de diâmetro: carvalho e faia isolados).</summary>
+    public double BroadleafCrownSpread { get; init; } = 0.3;
+
+    /// <summary>#639 (AD-411): o raio da copa da conífera pela altura (cone estreito do pinheiro).</summary>
+    public double ConiferCrownSpread { get; init; } = 0.18;
+
+    /// <summary>#639 (AD-411): o raio da copa em metros (a pegada da árvore no chão vista de cima): a altura pelo espalhamento da espécie. É o
+    /// que o cliente desenha (<c>scenery.gd</c>) e o que o motor usa para não pôr árvore cuja copa entra num prédio.</summary>
+    public double CrownRadiusMeters(TreeSpecies species, double size) =>
+        HeightMeters(species, size) * (species.Conifer ? ConiferCrownSpread : BroadleafCrownSpread);
+
+    /// <summary>#639: a maior copa possível da tabela (a espécie mais alta no fim da vida), em metros.</summary>
+    public double MaxCrownRadiusMeters() =>
+        Species.Count == 0 ? 0 : Species.Max(s => s.AdultMaxMeters * (s.Conifer ? ConiferCrownSpread : BroadleafCrownSpread));
 }
