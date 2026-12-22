@@ -19,6 +19,7 @@ const ROW_STEP_M := 0.15 ## #669: entre os pontos que fazem as vezes de poste na
 
 var by_cell: Dictionary = {} ## Vector2i -> PackedVector2Array (x, z em unidades): os postes ao alcance de um corpo nessa célula
 var props: Dictionary = {} ## #669: id do prédio -> Array[Rect2], a planta dos enfeites de chão dele (unidades)
+var moved: Dictionary = {} ## #673: células em que um ponto entrou ou saiu desde a última conferência (o NpcRenderer lê e limpa)
 var _of: Dictionary = {} ## id do prédio -> PackedVector2Array dos pontos dele no índice (os postes e a frente dos enfeites)
 var _lamps: Dictionary = {} ## id do prédio -> PackedVector2Array só dos postes de lampião
 
@@ -160,6 +161,7 @@ func put(id: int, lamps: PackedVector2Array, rects: Array = [], face := Vector3(
 			var list: PackedVector2Array = by_cell.get(cell, PackedVector2Array())
 			list.append(post)
 			by_cell[cell] = list
+			moved[cell] = true
 
 
 func drop(id: int) -> void:
@@ -173,6 +175,7 @@ func drop(id: int) -> void:
 	for post in posts:
 		for cell in _cells_around(post, reach):
 			var list: PackedVector2Array = by_cell.get(cell, PackedVector2Array())
+			moved[cell] = true
 			var at := list.find(post)
 			if at >= 0:
 				list.remove_at(at)
