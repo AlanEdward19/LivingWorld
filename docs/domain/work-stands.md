@@ -19,12 +19,15 @@ um **posto** (célula do térreo, em coordenadas do mundo) com lotação por cé
 - Outros ofícios: células de piso do térreo; quando enchem, o chão em volta.
 - Escolha: a célula menos cheia (a mais perto no empate). Sem RNG; só depende da ordem dos NPCs.
 - Sem vaga em nenhum posto: o NPC espera fora (sem `Interior`), nunca se empilha.
+- **Na chegada** (#638, AD-412): no passo fino quem chega ao posto já de turno entra no canteiro no instante da chegada (a ocupação roda
+  também dentro da hora, só para o lote de quem acordou agora e trabalha fora do prédio). Antes esperava de pé na célula da porta até a
+  hora cheia: 11–35 corpos numa célula de 1,5 m (o "bolo" diante da porta). Sair, dormir e ficar no posto seguem na hora cheia.
 - **Depois do turno** (#354, AD-294): quem segue no lugar de trabalho (conversa com a turma, come, descansa, sai a caminho) fica no
   posto em que trabalhou até sair da célula; não cai na célula única do lugar. `PlayerRules.LingerAtPost` (sim; `false` = sai para a
   célula). Só a pose muda: ações, células, moeda e estoques iguais.
 
 ## Onde mora
-- `Simulation/Cities/WorkStands.cs` (postos e escolha) e `BuildingOccupancySystem` (aplica, hora a hora).
+- `Simulation/Cities/WorkStands.cs` (postos e escolha) e `BuildingOccupancySystem` (aplica, hora a hora; a chegada, no instante).
 - O posto é gravado em `Npc.Interior` (andar 0, célula local, pode cair fora da planta no campo).
 - `NpcVisual.Location` leva o posto de quem trabalha; o cliente desenha onde o motor diz.
 - `InteriorProjector` não lista como ocupante quem está no campo (fora da planta).

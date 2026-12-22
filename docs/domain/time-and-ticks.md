@@ -47,6 +47,7 @@ O tick anda o relógio e só então roda os sistemas, então a hora de começo (
 os sistemas `Hourly` e, se for a hora, `Midshift`. Diário, mensal e anual ficam de fora de propósito, mas não porque só fechem período: a maioria fecha (preço, emprego, fisiologia, crime, ajuda mútua) e rodar isso e o anual (idade, educação) com zero tempo decorrido mudaria todo mundo de cenário.
 `WeatherSystem` e `NaturalWaterSystem` *abrem* o dia, e o dia 0 de um mundo continua sem eles até o 1º cruzamento da meia-noite (o tempo "nasce no próximo dia", como antes da #290; não é regressão). Separar os diários que abrem dos que fecham é trabalho à parte.
 A janela de sair para o turno (`hod >= sai && hod <= começo`, d41c66f3) continua valendo para quem entra depois.
+**A população sorteada decide na abertura** (#632, AD-412): o semeador agenda o 1º despertar para a hora seguinte; no mundo do menu (que deve a passada antes de semear) a gente sorteada acorda no instante da abertura. Antes a Vila que abre às 09:00 de inverno ficava até 10:00 sem ação nem emprego e às 10:00 saía inteira para o mesmo posto. A vila de código (deve a passada depois de semear, à meia-noite) e as famílias autoradas seguem como antes.
 
 ## Agendamento de eventos
 
