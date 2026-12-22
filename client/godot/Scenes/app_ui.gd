@@ -366,6 +366,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 		app._on_player_menu(true)
 		app.conversation.game_style = app.player_mode # #233: caixa de diálogo de jogo com escolhas (e números)
 		app.conversation.player_id = app.player_hud.player_id # #455: as falas são do corpo de quem joga, do motor
+		app.frame_conversation(id) # #631: a câmera põe os dois no quadro (o painel fica na coluna da direita)
 		app.conversation.attach(id, name, session))
 	app.player_hud.input_blocked = func() -> bool: return app.modal.active # #240: qualquer popup aberto, não só a conversa
 	app.player_hud.target_changed.connect(app._on_player_target)
@@ -387,6 +388,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	started = Time.get_ticks_usec()
 	app.player_frame = PlayerFrame.new() # #222: a moldura de jogo do modo jogador (barras, dica do E, teclas, menu do E)
 	app.player_frame.floor_label = app.stage.floor_label # #595: o rótulo do andar entra na pilha da base do HUD (e no teste de sobreposição)
+	app.stage.popup_open = func() -> bool: return app.modal != null and app.modal.active # #658: com a conversa (ou outro popup) aberta o rótulo do andar sai
 	app.stage.slot_sources.append(app.player_frame)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
@@ -575,7 +577,9 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	started = Time.get_ticks_usec()
 	app.conversation = ConversationWindow.new()
 	app.conversation.api = app.api
-	app.conversation.closed.connect(func(): app._on_player_menu(false)) # AD-197k: fechada a conversa, o cursor volta a ser o olhar
+	app.conversation.closed.connect(func():
+		app._on_player_menu(false) # AD-197k: fechada a conversa, o cursor volta a ser o olhar
+		app._unframe_conversation()) # #631: e a câmera volta a seguir só o corpo
 	if app.player_frame != null:
 		app.modal.cover(app.player_frame.hints) # #237/#240: a dica de teclas fica atrás de qualquer popup: some enquanto ele está aberto
 	place_conversation(app)
@@ -600,20 +604,24 @@ static func observer_layout(app) -> Dictionary:
 	return out
 
 
-const CONVERSATION_W := 900.0 ## #543: px da conversa no modo jogador (cabe à direita do cartão em 1280)
+const CONVERSATION_W := 440.0 ## #631: px da coluna da conversa no modo jogador (largura de leitura, ~55 letras por linha)
+const CONVERSATION_TOP := 64.0 ## #631: px do alto até a coluna: abaixo do relógio, da meta e dos botões de tempo
 
 
-## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #543: no modo jogador ela começa à direita do cartão do
-## corpo (antes cobria o cartão, com as necessidades, enquanto se conversava) e tem largura de leitura.
+## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #631: no modo jogador é uma coluna à direita, do alto
+## (abaixo dos botões de tempo) até a base, como a mochila: o miolo da tela fica para os dois corpos, que a câmera enquadra juntos (antes, a
+## faixa de 900 px na base cobria o corpo de quem joga e deixava o realce dele vazar pelo painel). Nunca cobre o cartão do corpo.
 static func place_conversation(app) -> void:
 	var talk: Control = app.conversation
 	talk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	talk.anchor_top = 1.0
 	talk.offset_top = -262
 	if app.player_mode:
-		talk.anchor_right = 0.0
-		talk.offset_left = PlayerFrame.EDGE + PlayerFrame.CARD_W + PlayerFrame.EDGE
-		talk.offset_right = talk.offset_left + CONVERSATION_W
+		talk.anchor_left = 1.0
+		talk.anchor_top = 0.0
+		talk.offset_left = -PlayerFrame.EDGE - CONVERSATION_W
+		talk.offset_right = -PlayerFrame.EDGE
+		talk.offset_top = CONVERSATION_TOP
 		talk.offset_bottom = -PlayerFrame.EDGE
 	else:
 		talk.offset_left = 310

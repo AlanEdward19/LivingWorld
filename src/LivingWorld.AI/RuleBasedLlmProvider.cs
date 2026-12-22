@@ -30,7 +30,7 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
             Kind.Help => HelpReply(variety, need, unwell, warm, state?.Altruism ?? 50),
             Kind.News => NewsReply(variety, need, unwell, context.BeliefFacts, state?.Relation == "spouse"),
             Kind.Day => DayReply(variety, need, unwell, warm, state?.Relation == "spouse", PartOfDay(state), state?.Activity),
-            Kind.Greeting => GreetingReply(variety, need, unwell, warm, state?.Relation, PartOfDay(state)),
+            Kind.Greeting => GreetingReply(variety, need, unwell, warm, state?.Relation, PartOfDay(state), AsksHow(context.PlayerUtterance)),
             _ => Pick(variety, ["Hum... não sei bem o que dizer a respeito.", "Não entendi direito. Pode falar de outro jeito?"]),
         };
 
@@ -76,31 +76,47 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
         return f < 0.2 || f >= 0.9 ? Part.Night : f < 0.5 ? Part.Morning : f < 0.75 ? Part.Afternoon : Part.Evening;
     }
 
-    private static string GreetingReply(ulong v, string? need, bool unwell, bool warm, string? relation, Part? part)
+    /// <summary>#631: "Como vai?" se responde primeiro ("Vou levando."), e só depois vem o cumprimento da hora e a pergunta de volta; sem a
+    /// pergunta, o cumprimento não traz um "vou levando" que ninguém pediu. A fala fecha com no máximo uma pergunta, no fim (antes saía
+    /// "Bom dia. Em que posso ajudar? Vou levando.": a oferta de ajuda no meio e a resposta depois dela).</summary>
+    private static string GreetingReply(ulong v, string? need, bool unwell, bool warm, string? relation, Part? part, bool asked)
     {
         bool spouse = relation == "spouse", family = relation is not null;
-        string hello = (spouse, part) switch
-        {
-            (true, Part.Morning) => Pick(v, ["Bom dia, meu bem. Dormiu bem?", "Bom dia! Que bom começar o dia com você."]),
-            (true, Part.Afternoon) => Pick(v, ["Oi, meu bem. A tarde passa rápido, não é?", "Oi! Que bom que você apareceu."]),
-            (true, Part.Evening) => Pick(v, ["Oi, meu bem. Já está anoitecendo.", "Oi! Vamos aproveitar a noite juntos?"]),
-            (true, Part.Night) => Pick(v, ["Já é tarde, meu bem. Vamos descansar?", "Oi, meu bem. Ainda de pé a essa hora?"]),
-            (true, null) => Pick(v, ["Oi, meu bem.", "Oi! Que bom estar com você."]),
-            (false, Part.Morning) => Pick(v, warm ? ["Bom dia! Que bom te ver por aqui.", "Bom dia! Fico contente em te encontrar."] : ["Bom dia.", "Bom dia. Em que posso ajudar?"]),
-            (false, Part.Afternoon) => Pick(v, warm ? ["Boa tarde! Que bom te ver por aqui.", "Boa tarde! Fico contente em te encontrar."] : ["Boa tarde.", "Boa tarde. Em que posso ajudar?"]),
-            (false, Part.Evening) => Pick(v, warm ? ["Boa noite! Que bom te ver por aqui.", "Boa noite! Fico contente em te encontrar."] : ["Boa noite.", "Boa noite. Em que posso ajudar?"]),
-            (false, Part.Night) => Pick(v, warm ? ["Boa noite! Já é tarde, mas que bom te ver.", "Olá! Tão tarde e ainda de pé?"] : ["Boa noite. Já é tarde.", "Boa noite. Estranho ver alguém de pé a esta hora."]),
-            _ => Pick(v, warm
-                ? ["Olá! Fico contente em te encontrar.", "Olá! Que bom te ver por aqui."]
-                : ["Olá.", "Olá. Em que posso ajudar?"]),
-        };
-        if (family) hello = hello.Replace(" Em que posso ajudar?", "");
-        return hello + " " + (NeedLine(need) ?? (unwell ? "Não ando me sentindo bem, mas vou levando." : Pick(v >> 7, spouse
-            ? ["Aqui em casa está tudo em ordem.", "Estou bem, e você?"]
-            : warm
-                ? ["Por aqui está tudo em ordem.", "Vou bem, agradeço por perguntar."]
-                : ["Vou levando.", "Tudo em ordem."])));
+        var (greet, question) = Hello(v, spouse, warm, part);
+        if (family && question == OfferHelp) question = null;
+        string? how = NeedLine(need) ?? (unwell ? "Não ando me sentindo bem, mas vou levando." : null);
+        if (asked)
+            how ??= Pick(v >> 7, spouse
+                ? ["Estou bem.", "Aqui em casa está tudo em ordem."]
+                : warm
+                    ? ["Vou bem, agradeço por perguntar.", "Por aqui está tudo em ordem."]
+                    : ["Vou levando.", "Tudo em ordem."]);
+        string?[] parts = asked ? [how, greet, question] : [greet, how, question];
+        return string.Join(" ", parts.Where(p => p is not null));
     }
+
+    private const string OfferHelp = "Em que posso ajudar?";
+
+    /// <summary>O cumprimento pela hora do mundo e por quem é, em duas partes: a frase que cumprimenta e a pergunta que pode vir depois (ou nula).</summary>
+    private static (string Greet, string? Question) Hello(ulong v, bool spouse, bool warm, Part? part) => (spouse, part) switch
+    {
+        (true, Part.Morning) => PickPair(v, [("Bom dia, meu bem.", "Dormiu bem?"), ("Bom dia! Que bom começar o dia com você.", null)]),
+        (true, Part.Afternoon) => PickPair(v, [("Oi, meu bem.", "A tarde passa rápido, não é?"), ("Oi! Que bom que você apareceu.", null)]),
+        (true, Part.Evening) => PickPair(v, [("Oi, meu bem. Já está anoitecendo.", null), ("Oi!", "Vamos aproveitar a noite juntos?")]),
+        (true, Part.Night) => PickPair(v, [("Já é tarde, meu bem.", "Vamos descansar?"), ("Oi, meu bem.", "Ainda de pé a essa hora?")]),
+        (true, null) => PickPair(v, [("Oi, meu bem.", null), ("Oi! Que bom estar com você.", null)]),
+        (false, Part.Morning) => PickPair(v, warm ? [("Bom dia! Que bom te ver por aqui.", null), ("Bom dia! Fico contente em te encontrar.", null)] : [("Bom dia.", null), ("Bom dia.", OfferHelp)]),
+        (false, Part.Afternoon) => PickPair(v, warm ? [("Boa tarde! Que bom te ver por aqui.", null), ("Boa tarde! Fico contente em te encontrar.", null)] : [("Boa tarde.", null), ("Boa tarde.", OfferHelp)]),
+        (false, Part.Evening) => PickPair(v, warm ? [("Boa noite! Que bom te ver por aqui.", null), ("Boa noite! Fico contente em te encontrar.", null)] : [("Boa noite.", null), ("Boa noite.", OfferHelp)]),
+        (false, Part.Night) => PickPair(v, warm ? [("Boa noite! Já é tarde, mas que bom te ver.", null), ("Olá!", "Tão tarde e ainda de pé?")] : [("Boa noite. Já é tarde.", null), ("Boa noite. Estranho ver alguém de pé a esta hora.", null)]),
+        _ => PickPair(v, warm ? [("Olá! Fico contente em te encontrar.", null), ("Olá! Que bom te ver por aqui.", null)] : [("Olá.", null), ("Olá.", OfferHelp)]),
+    };
+
+    private static (string, string?) PickPair(ulong v, (string, string?)[] options) => options[(int)(v % (ulong)options.Length)];
+
+    /// <summary>#631: a saudação que pergunta como a pessoa está ("como vai", "tudo bem", "como está você").</summary>
+    private static bool AsksHow(string utterance) =>
+        HasAny(Normalize(utterance), "como vai", "tudo bem", "tudo bom", "como esta", "como voce esta", "como tem passado", "como tem andado");
 
     /// <summary>#543: "como foi seu dia?" pela hora do mundo e pelo que o motor diz que o NPC faz agora: às 7 h o dia mal começou (antes a
     /// resposta era um "bom dia" que ignorava a pergunta). Nada do que não está no estado (o que aconteceu de manhã) é afirmado.</summary>

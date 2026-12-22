@@ -2,7 +2,7 @@ extends RefCounted
 ## Roteiro de desenvolvimento para capturas e demonstrações automáticas:
 ##   godot --path client/godot -- --steps "wait:2;shot:/tmp/a.png;city;wait:2;shot:/tmp/b.png;enter:0;quit"
 ## Passos (#264, modo comprar: buy · buytab:buy|mine|build · buycat · buyitem:id · buyfind:id[,cômodo] · buyat:X,Y[,giro] · buyface:graus · buyask · buyclick · buycmd:verbo · buyhome · buycut:cômodo · buyedgefind:op · buyextendfind · buytool:nome · buypaint:id · buyroomcell:tipo · buymovefind:N · buyonpiece:N · mousepos:X,Y · mousebuy · golocal:X,Y · partner) · (#452: light:HH[,estação[,clear]] · #272: waitbell:S · visit:Nome · annex:W,H · #269: sky · places · #258: goto:X,Y · skip:S · delta:MS · speed:N · #260: speedinfo · lamps · walls): wait:s · shot:caminho · city (entra na 1ª cidade) · world · enter:ID · exit · floor:N · zoom:fator ·
-##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · pick:N (fala N do motor) · pickid:id (#455) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · skiptil:day|night (#529: acelera até o dia claro ou a noite) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · clipwatch:S[,rótulo[,pasta]] (#589: corpo atravessando chão/móvel/parede, quadro a quadro) · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · help · tomenu (#542: volta ao menu; os passos seguintes são do menu) · quit. Não é usado em produção (sem --steps nada roda).
+##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · talkhome (#631: com quem mora junto e está perto, pelo E) · talkframe (#631: a conversa na tela, medida) · pick:N (fala N do motor) · pickid:id (#455) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · skiptil:day|night (#529: acelera até o dia claro ou a noite) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · clipwatch:S[,rótulo[,pasta]] (#589: corpo atravessando chão/móvel/parede, quadro a quadro) · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · help · tomenu (#542: volta ao menu; os passos seguintes são do menu) · quit. Não é usado em produção (sem --steps nada roda).
 
 
 const Registry := preload("res://Store/entity_registry.gd")
@@ -12,6 +12,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
+const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa do corpo medida na tela
 
 
 static func parse(args: PackedStringArray) -> Array:
@@ -174,13 +175,14 @@ static func run(app: Node, steps: Array) -> void:
 				print("hudrects %s: %d sobreposições %s · %s" % [arg, hits.size(), hits, keys])
 			"busybar": # #543: `busybar[:rótulo]` imprime o valor da barra da ação (o teste da pausa: 5 s parado, 0% de variação)
 				print("busybar %s: %.4f %s visível=%s" % [arg, float(app.player_frame.busy_bar.value), app.player_frame.busy_label.text, app.player_frame.busy_panel.is_visible_in_tree()])
-			"talkhome": # #543: só medição: abre a conversa de jogo com a outra pessoa da casa (a do cartão de relação), como o gametalk
-				var mate := int(app.player_hud.next_housemate().get("id", -1))
-				app._on_player_menu(true)
-				app.conversation.game_style = app.player_mode
-				app.conversation.player_id = app.player_hud.player_id
-				await app.conversation.start(mate, app.registry.person_name(mate))
-				print("talkhome: ", mate, " ", app.registry.person_name(mate))
+			"talkhome": # #543/#631: só medição: a conversa de jogo com quem mora junto e está mais perto do corpo, como no jogo: o corpo vai até a pessoa e puxa conversa pelo E (o motor valida o alcance)
+				var mate: int = await TalkProbe.talk_near(app)
+				print("talkhome: ", mate, " ", app.registry.person_name(mate), " aberta=", app.conversation.is_open)
+				for i in 30: # a câmera assenta no par (molas de ~0,1 s; dentro de casa, ~0,8 s)
+					await app.get_tree().process_frame
+				print(TalkProbe.line(TalkProbe.measure(app)))
+			"talkframe": # #631/#658: a conversa aberta na tela: interlocutor no quadro e longe do painel, corpo fora dele, realce, rótulo do andar
+				print(TalkProbe.line(TalkProbe.measure(app)))
 			"talklines": # #543: as falas da conversa e quantas vezes cada resposta aparece na janela
 				var shown: Array = []
 				for label in app.conversation.find_children("*", "Label", true, false):
@@ -1024,6 +1026,7 @@ static func run(app: Node, steps: Array) -> void:
 			"pick":
 				await app.conversation.pick(int(arg) - 1)
 				print("pick: linhas=", app.conversation.lines.map(func(l): return "%s: %s" % [l.who, l.text]), " status=", app.conversation.status_text)
+				print(TalkProbe.line(TalkProbe.measure(app))) # #631: a conversa na tela depois da resposta
 			"pickid": # #455: escolhe a fala do motor pelo id (`pickid:ask-work`), seja qual for a posição na lista
 				var at := -1
 				for i in app.conversation.choices.size():
