@@ -338,6 +338,7 @@ func _enter_interior_view() -> void:
 	var origin: Vector2i = marker.cell if marker != null else Vector2i.ZERO
 	app.stage.interior_view.catalog = app.catalog
 	app.stage.interior_view.figure_context = app.world_view.npcs.figure_context() # #247: a mesma pessoa, a mesma aparência da rua
+	app.stage.interior_view.pace_seconds = app.world_view.npcs.pace_seconds # #627: chega ao uso no passo da pessoa e no ritmo do relógio
 	var driven: bool = app.player_hud != null and app.player_hud.is_active
 	app.stage.interior_view.immersive = driven # #227: com o corpo do jogador na casa, a câmera dele fica dentro (sem corte de maquete)
 	var lodging = marker.get("lodging") if marker != null else null
