@@ -127,6 +127,7 @@ server.serve_forever()
 PYEOF
 cat >"$T/bin/dotnet" <<'SHEOF'
 #!/usr/bin/env bash
+if [ "$1" = build ]; then mkdir "$FAKE_OBJ" || { echo "error CS2012: em uso por outro build"; exit 1; }; sleep 2; rmdir "$FAKE_OBJ"; exit 0; fi
 exec "$FAKE_PY" "$FAKE_API" "$@"
 SHEOF
 cat >"$T/godot" <<'SHEOF'
@@ -142,19 +143,19 @@ sleep "${FAKE_SLEEP:-0}"
 echo "fake-passos: $steps"
 SHEOF
 chmod +x "$T/bin/dotnet" "$T/godot"
-export FAKE_PY="$PY" FAKE_API="$T/api.py"
+export FAKE_PY="$PY" FAKE_API="$T/api.py" FAKE_OBJ="$T/obj"
 command -v cygpath >/dev/null 2>&1 && FAKE_API="$(cygpath -m "$FAKE_API")"
 reel() { # reel <nome> [args]: a gravação com os falsos; saída em $T/<nome>.out, pasta $T/<nome> (um --out depois troca)
   local name="$1"; shift
-  PATH="$T/bin:$PATH" GODOT_BIN="$T/godot" LW_REEL_API_DIR="$T/api" bash scripts/gameplay-reel.sh --out "$T/$name" "$@" >"$T/$name.out" 2>&1
+  PATH="$T/bin:$PATH" GODOT_BIN="$T/godot" LW_REEL_API_DIR="${API_BUILT-$T/api}" bash scripts/gameplay-reel.sh --out "$T/$name" "$@" >"$T/$name.out" 2>&1
 }
 seen() { sed -n "s/^fake-$2: //p" "$T/$1/vila.log" 2>/dev/null; }
 unset LW_REEL_PORT # a de quem roda o teste não decide os casos
 
-FAKE_SLEEP=3 reel a --only menu & a=$!
-FAKE_SLEEP=3 reel b --only menu & b=$!
+API_BUILT= FAKE_SLEEP=3 reel a --only menu & a=$!
+API_BUILT= FAKE_SLEEP=3 reel b --only menu & b=$!
 wait "$a"; ra=$?; wait "$b"; rb=$?
-ok "duas gravações juntas: as duas gravam" "$ra $rb" "0 0"
+ok "duas gravações juntas (compilando na mesma pasta): as duas gravam" "$ra $rb" "0 0"
 ok "... cada uma na sua API" "$([ -n "$(seen a api)" ] && [ "$(seen a api)" != "$(seen b api)" ] && echo sim || echo "$(seen a api) $(seen b api)")" "sim"
 ok "... e o mundo de uma não recusa o da outra" "$(seen a criar) $(seen b criar)" "200 200"
 

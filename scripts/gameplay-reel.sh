@@ -62,7 +62,7 @@ while [ $# -gt 0 ]; do
     --out) OUT="${2:?--out exige a pasta}"; shift ;;
     --only) ONLY="${2:?--only exige cenas}"; shift ;;
     --list) for r in $(reel_runs); do echo "$r: $(reel_scenes_of "$r")"; done; exit 0 ;;
-    -h | --help) sed -n 2,12p "$0"; exit 0 ;;
+    -h | --help) sed -n 2,15p "$0"; exit 0 ;;
     *) echo "argumento desconhecido: $1" >&2; exit 2 ;;
   esac
   shift
@@ -76,12 +76,16 @@ native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else pri
 mkdir -p "$OUT/fotos"
 OUT="$(cd "$OUT" && pwd)"
 # #617: a pasta é de uma gravação só (a segunda apagaria as fotos e os vídeos da primeira); trava de gravação morta não vale.
-LOCK="$OUT/.gravando"
-if ! mkdir "$LOCK" 2>/dev/null; then
-  holder="$(cat "$LOCK/pid" 2>/dev/null)"
-  if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then echo "outra gravação (PID ${holder:-?}) está usando $OUT: escolha outra pasta com --out, ou apague $LOCK se ela já acabou" >&2; exit 2; fi
-fi
-echo $$ >"$LOCK/pid"
+take_lock() { # take_lock <pasta>: trava com o PID de quem a tem; falso se é de uma gravação viva
+  local holder
+  if ! mkdir "$1" 2>/dev/null; then
+    holder="$(cat "$1/pid" 2>/dev/null)"
+    if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then return 1; fi
+  fi
+  echo $$ >"$1/pid"
+}
+LOCK="$OUT/.gravando"; BUILDING=""
+take_lock "$LOCK" || { echo "outra gravação (PID $(cat "$LOCK/pid" 2>/dev/null)) está usando $OUT: escolha outra pasta com --out, ou apague $LOCK se ela já acabou" >&2; exit 2; }
 rm -f "$OUT"/*.avi "$OUT"/fotos/*.png "$OUT/index.md" "$OUT/relatorio.md"
 WORK="$(mktemp -d)"; API_PID=""
 stop_api() {
@@ -90,7 +94,7 @@ stop_api() {
   for _ in $(seq 1 20); do kill -0 "$API_PID" >/dev/null 2>&1 || break; sleep 0.5; done
   API_PID=""
 }
-cleanup() { stop_api; rm -rf "$WORK" "$LOCK"; }
+cleanup() { stop_api; rm -rf "$WORK" "$LOCK" ${BUILDING:+"$BUILDING"}; }
 trap cleanup EXIT
 
 # API própria: banco e dados (mundos, api.state) no temporário; a do jogador nunca é tocada.
@@ -98,7 +102,11 @@ API_DIR="${LW_REEL_API_DIR:-}"
 if [ -z "$API_DIR" ]; then
   API_DIR="$WORK/api"
   echo "compilando a API (Release)…"
+  # #613: duas gravações da mesma pasta do projeto não compilam ao mesmo tempo (o `obj/` é um só: CS2012); a segunda espera, até 5 min.
+  mkdir -p artifacts
+  for _ in $(seq 1 300); do take_lock "$ROOT/artifacts/.reel-build" && { BUILDING="$ROOT/artifacts/.reel-build"; break; }; sleep 1; done
   dotnet build src/LivingWorld.Api -c Release -o "$API_DIR" -v q -nologo >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "build da API falhou" >&2; exit 3; }
+  rm -rf ${BUILDING:+"$BUILDING"}; BUILDING=""
 fi
 ADMIN="reel-$$-$RANDOM"
 # Sobe a API em `$2` e espera ela dizer, no log dela, onde escuta (até 90 s). #613: sondar uma porta e só depois subir a API deixava duas
