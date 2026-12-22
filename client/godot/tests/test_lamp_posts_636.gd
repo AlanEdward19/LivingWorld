@@ -57,6 +57,8 @@ func test_the_post_stands_against_the_facade_clear_of_the_door_axis_and_the_lane
 			check(_m(absf(p.x - axis_x)) >= 0.6, "a >= 0,6 m do eixo da porta (%s: %.2f m)" % [tag, _m(absf(p.x - axis_x))])
 			check(_m(absf(p.y - lane_z)) >= 0.6, "a >= 0,6 m da linha da calçada (%s: %.2f m)" % [tag, _m(absf(p.y - lane_z))])
 			check(p.y > facade_z and _m(p.y - facade_z) <= 0.15, "encostado na fachada, por fora (%s)" % tag)
+			var bulb := node.find_child("Lamp", true, false) as MeshInstance3D
+			check(p.y - bulb.mesh.get_aabb().size.z / 2.0 >= facade_z, "o globo do lampião inteiro fora da parede (%s)" % tag)
 			for stop in [Vector2(axis_x, lane_z), Vector2(axis_x, facade_z)]: # quem chega para na frente da porta ou na soleira
 				check(_m(p.distance_to(stop)) >= 0.5, "a >= 0,5 m de quem para em %s (%s: %.2f m)" % [stop, tag, _m(p.distance_to(stop))])
 		node.free()

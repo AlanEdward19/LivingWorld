@@ -9,7 +9,8 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 
 const POLE_M := 0.05 ## raio do poste na base (m)
-const WALL_GAP_M := 0.08 ## do eixo do poste à face de fora da parede (m): encostado, sem entrar nela
+const BULB_M := 0.13 ## raio do globo do lampião (m)
+const WALL_GAP_M := 0.14 ## do eixo do poste à face de fora da parede (m): encostado, com o globo inteiro fora dela
 const DOOR_AXIS_M := 0.68 ## do eixo do poste ao eixo da porta (m): a porta tem 0,84 m; o poste fica 0,26 m além da ombreira, ainda na célula da porta
 const CLEAR_M := 0.35 ## do centro de um corpo ao eixo do poste (m): o raio do corpo (0,3 m) mais o do poste
 

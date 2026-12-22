@@ -708,8 +708,8 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 		_pole_mesh.radial_segments = 10
 		_pole_mesh.rings = 1
 		_bulb_mesh = SphereMesh.new()
-		_bulb_mesh.radius = 0.1
-		_bulb_mesh.height = 0.2
+		_bulb_mesh.radius = Grid.units(LampPosts.BULB_M) # #636: cabe entre o poste e a parede
+		_bulb_mesh.height = Grid.units(LampPosts.BULB_M) * 2.0
 		_bulb_mesh.radial_segments = 16
 		_bulb_mesh.rings = 8
 		_pole_mesh.set_meta(Merge.SHARED, true)
