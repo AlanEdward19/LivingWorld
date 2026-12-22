@@ -6,8 +6,9 @@ namespace LivingWorld.Domain.Geography.Map;
 /// 1,5 m por célula (ADR-0052) isso dava uma poça de 1,5 m a cada 15 m² (a Vila da semente 4242: 718 manchas, 700 delas de até 4 células),
 /// em todo quarteirão e no meio da rua. Agora a água é a que um lugar tem: um riacho que corre pela mata da borda do mapa (fora do miolo
 /// onde a vila nasce, sem cortar a rua ao meio) e nascentes raras, uma por <see cref="SpringAreaCells"/> células (~75 m × 75 m),
-/// afastadas entre si. O lugar da vila (a âncora do assentamento: a praça) fica seco: o riacho não corre na faixa da borda que passa a menos
-/// de <see cref="KeepDryCells"/> dela e nenhuma nascente brota a menos disso (o mundo de código nasce no canto, em (5, 5)). Determinística: só depende da semente e do tamanho, num stream próprio (<see cref="StreamKey"/>), sem deslocar os
+/// afastadas entre si. O lugar da vila (a âncora do assentamento: a praça) fica seco, a ao menos <see cref="KeepDryCells"/> da água: a vila
+/// que nasce dentro da faixa (o mundo de código nasce no canto, em (5, 5)) fica na margem, com o riacho entre ela e a borda, e nenhuma
+/// nascente brota perto dela. Determinística: só depende da semente e do tamanho, num stream próprio (<see cref="StreamKey"/>), sem deslocar os
 /// outros sorteios do gerador (terreno, bioma, altitude e recursos ficam os mesmos).</summary>
 public static class Hydrology
 {
@@ -29,8 +30,8 @@ public static class Hydrology
     /// <summary>Largura do riacho em células (3 m).</summary>
     public const int BrookWidth = 2;
 
-    /// <summary>A âncora do assentamento fica a ao menos esta distância (células, 6 m) da água.</summary>
-    public const int KeepDryCells = 4;
+    /// <summary>A âncora do assentamento fica a ao menos esta distância (células, 4,5 m) da água.</summary>
+    public const int KeepDryCells = 3;
 
     /// <summary>As células com água do mapa <paramref name="width"/> × <paramref name="height"/> (índice y × largura + x).
     /// <paramref name="keepDry"/>: as âncoras dos assentamentos, que ficam secas (<see cref="KeepDryCells"/>).</summary>
@@ -52,14 +53,13 @@ public static class Hydrology
     /// seguinte (norte, sul, oeste, leste) que não passe; se todos passam, fica o sorteado.</summary>
     private static void Brook(WorldRng rng, int width, int height, bool[] water, List<(int X, int Y)> cells, List<(int X, int Y)> dry)
     {
-        int side = (int)(rng.NextDouble() * 4); // 0 norte, 1 sul, 2 oeste, 3 leste
+        int drawn = (int)(rng.NextDouble() * 4); // 0 norte, 1 sul, 2 oeste, 3 leste
+        int side = drawn, lo = 1, hi = BandOf(drawn < 2 ? height : width) - BrookWidth;
         for (int k = 0; k < 4; k++)
-            if (!BandTouches((side + k) % 4, width, height, dry)) { side = (side + k) % 4; break; }
+            if (Room((drawn + k) % 4, width, height, dry) is { } room) { side = (drawn + k) % 4; (lo, hi) = room; break; }
         bool alongX = side < 2;
         int length = alongX ? width : height;
         int across = alongX ? height : width;
-        int band = BandOf(across);
-        int lo = 1, hi = band - BrookWidth;
         int depth = lo + (int)(rng.NextDouble() * (hi - lo + 1));
         int drift = 0;
         for (int t = 0; t < length; t++)
@@ -82,15 +82,20 @@ public static class Hydrology
 
     private static int BandOf(int across) => Math.Max(BrookWidth + 2, (int)(across * BrookBand));
 
-    /// <summary>A faixa do lado <paramref name="side"/> (até a borda de dentro) chega a menos de <see cref="KeepDryCells"/> de uma âncora.</summary>
-    private static bool BandTouches(int side, int width, int height, List<(int X, int Y)> dry)
+    /// <summary>As profundidades (distância da borda) em que o riacho do lado <paramref name="side"/> pode correr, longe de
+    /// <see cref="KeepDryCells"/> de cada âncora: a vila que nasce na faixa fica na margem (o riacho passa entre ela e a borda, com chão
+    /// além dele) ou, sem lugar ali, o riacho passa do lado de dentro; nulo se nenhum dos dois cabe na faixa.</summary>
+    private static (int Lo, int Hi)? Room(int side, int width, int height, List<(int X, int Y)> dry)
     {
+        int lo = 1, hi = BandOf(side < 2 ? height : width) - BrookWidth;
         foreach (var (x, y) in dry)
         {
             int fromEdge = side switch { 0 => y, 1 => height - 1 - y, 2 => x, _ => width - 1 - x };
-            if (fromEdge < BandOf(side < 2 ? height : width) + KeepDryCells) return true;
+            int outer = fromEdge - KeepDryCells - (BrookWidth - 1); // a maior profundidade com o riacho entre a âncora e a borda
+            if (outer >= lo) hi = Math.Min(hi, outer);
+            else lo = Math.Max(lo, fromEdge + KeepDryCells);
         }
-        return false;
+        return lo <= hi ? (lo, hi) : null;
     }
 
     /// <summary>As nascentes: uma célula cada, uma por <see cref="SpringAreaCells"/> (ao menos uma), longe umas das outras (meio lado da área

@@ -176,7 +176,11 @@ public class LandHaulWorldTests
         var first = Run(3);
         Assert.NotEmpty(first);
         Assert.Equal(first, Run(3));
-        Assert.Empty(first.Intersect(Run(4)));
+        // outra semente, outra história: #637 (AD-411) com o riacho na beira da vila as duas acham, entre 28 e 20 desenhos, o mesmo
+        // tabuleiro de madeira mais simples (invenção convergente); o resto é outro
+        var other = Run(4);
+        Assert.NotEqual(first, other);
+        Assert.True(first.Intersect(other).Count() * 10 < Math.Min(first.Count, other.Count), $"em comum: {first.Intersect(other).Count()}");
     }
 
     [Fact]

@@ -133,7 +133,8 @@ public class PlayerSettleTests
         var maxX = footprint.Max(c => c.X);
         // chão aberto a partir de 3 células depois da planta (#637: a vila sem as poças em toda célula é mais compacta; a vizinha pode estar ali)
         var field = Enumerable.Range(3, 20).Select(d => new CellCoord(origin.X + maxX + d, origin.Y))
-            .First(c => PlayerGround.At(arm.World, c) is null && arm.World.Map.TryGetCell(c, out var ground) && !ground.HasWater);
+            .First(c => Open(c) && Open(new CellCoord(c.X, c.Y + 1))); // e o passo para o sul também é chão aberto
+        bool Open(CellCoord c) => PlayerGround.At(arm.World, c) is null && arm.World.Map.TryGetCell(c, out var ground) && !ground.HasWater;
         npc.MoveTo(field, arm.World.CurrentDate.TotalHours);
         Assert.True(LivingWorld.Simulation.Cities.InteriorEntry.TryStand(arm.World, npc, house.Id, field).IsSuccess);
         return (arm, npc, service, house, field);

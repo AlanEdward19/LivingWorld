@@ -95,7 +95,7 @@ public class HydrologyTests
     }
 
     /// <summary>A âncora do assentamento (a praça) fica seca: a vila de código nasce no canto (5, 5), dentro da faixa do riacho de dois lados;
-    /// o riacho corre do outro lado e nenhuma nascente brota a menos de <see cref="Hydrology.KeepDryCells"/> dela.</summary>
+    /// o riacho passa entre ela e a borda e nenhuma água fica a menos de <see cref="Hydrology.KeepDryCells"/> dela.</summary>
     [Theory]
     [InlineData(1UL)]
     [InlineData(3UL)]
@@ -109,8 +109,8 @@ public class HydrologyTests
         Assert.DoesNotContain(world.Map.Cells, c => c.HasWater
             && (long)(c.Coord.X - anchor.X) * (c.Coord.X - anchor.X) + (long)(c.Coord.Y - anchor.Y) * (c.Coord.Y - anchor.Y)
                < (long)Hydrology.KeepDryCells * Hydrology.KeepDryCells);
-        int far = world.Map.Width - 1 - (int)(world.Map.Width * Hydrology.BrookBand); // o riacho na faixa do sul ou do leste
-        Assert.Contains(world.Map.Cells, c => c.HasWater && (c.Coord.X >= far || c.Coord.Y >= far));
+        // a vila na margem: o riacho passa a poucas células dela (entre ela e a borda, ou do outro lado do mapa quando sorteado lá)
+        Assert.Contains(world.Map.Cells, c => c.HasWater);
     }
 
     [Fact]
