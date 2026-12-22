@@ -54,6 +54,8 @@ const WHEEL_GAP := 8.0 ## px livres entre dois botões
 const WHEEL_BUTTON := Vector2(272, 34) ## #435: larga o bastante para "Comprar comida (4) · Banca" (235 px de texto + margens) sem o botão crescer sobre o vizinho
 const LIST_MARGIN := 12.0 ## #435: folga da lista da roda às bordas da tela
 const LIST_TITLE_H := 44.0
+const MENU_BACK_ALPHA := 0.78 ## #635: o fundo da roda; o título claro fica >= 4,5:1 até sobre o céu branco
+const MENU_BACK_PAD := 10.0 ## #635: folga do fundo da roda em volta do texto
 const LIST_REASON_H := 54.0
 const MENU_MAX := 8 ## #255: linhas por página da roda do E; passando disso a última linha é "Mais ▸" e a roda pagina (nada fica de fora)
 const PEOPLE_MAX := 3 ## pessoas no menu do E (numa multidão, só as mais próximas)
@@ -81,6 +83,7 @@ var hints: Label
 var bars: Dictionary = {} ## "health" -> ProgressBar
 var menu_panel: Control ## a roda de ações: um Control no centro da tela; as fatias são Buttons em círculo
 var menu_box: Control
+var menu_back: Panel ## #635: o fundo único da roda (título, dica, opções e motivo): nenhum texto dela fica solto sobre a cena
 var menu_viewport := Vector2.ZERO ## #435: tamanho lógico da tela para o layout da roda (0 = o da janela; os testes fixam)
 var inventory: PanelContainer ## #233: a mochila (tecla I ou Tab)
 var inventory_box: VBoxContainer
@@ -418,6 +421,10 @@ func _init() -> void:
 	menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_panel.visible = false
 	add_child(menu_panel)
+	menu_back = Panel.new()
+	menu_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_back.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, MENU_BACK_ALPHA), 14))
+	menu_panel.add_child(menu_back)
 	menu_box = Control.new()
 	menu_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_panel.add_child(menu_box)
@@ -1509,8 +1516,30 @@ func _render_menu() -> void:
 	reason_label.size = Vector2(420, 40)
 	reason_label.position = Vector2(-210, bottom + 14.0)
 	menu_box.add_child(reason_label)
+	_menu_dim = list.any(func(e): return bool(e.get("dim", false)))
+	if menu_back != null:
+		var back := menu_back_rect()
+		menu_back.position = back.position
+		menu_back.size = back.size
 	menu_panel.visible = true
 	prompt.visible = false
+
+
+var _menu_dim := false ## #635: alguma linha da roda está esmaecida: o motivo dela aparece sob a roda (o fundo o cobre)
+
+
+## #635: o retângulo do fundo da roda: a união do título (com a dica "1 escolhe · Esc fecha"), das opções e, se houver linha esmaecida, do
+## motivo, com folga. Em coordenadas da roda (o centro da tela é a origem).
+func menu_back_rect() -> Rect2:
+	var out := Rect2()
+	var first := true
+	for child in menu_box.get_children():
+		if not child is Control or not (child as Control).visible or (child == reason_label and not _menu_dim):
+			continue
+		var rect := Rect2(child.position, (child as Control).size.max((child as Control).get_combined_minimum_size()))
+		out = rect if first else out.merge(rect)
+		first = false
+	return out.grow(MENU_BACK_PAD) if not first else Rect2()
 
 
 ## Uma linha escolhida (clique ou tecla): "Mais ▸" só vira a página; o resto sobe para o HUD.

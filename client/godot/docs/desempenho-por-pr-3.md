@@ -71,3 +71,4 @@ no fim da barra). `client-stress.sh --compare --only village --rounds 8` contra 
 medidas de custo de outros agentes no meio da série: Vila (150) 150,9 → 110,4 de mediana (as duas pontas caíram de ~190 para ~100 com a
 máquina cheia; deltas por par de −37% a +14%, mediana −9,2%, 4/8 abaixo; p1 mediana dos pares +1,4%); draws 1516 → 1516; piso ok;
 veredito do script: sem regressão. Motor: `Walk` de rumo zero não encerra o pulo; custo por NPC-tick 2,152 → 2,151 µs (alocação +0,08%).
+#633/#635/#643 (aviso de "Sem personagem" compacto, janelas do observador encaixadas, fundo da roda de uso): 2026-12-21 (windows, pareado, 8 pares alternados, tolerância 3% na média e 5% no p1) contra `1301fc08` (origin/main): casa aberta `perf:5` 60,0 → 60,0 FPS (p1 60,0 → 60,0, 0/8 pares abaixo), Praça da Cidade (400) às 17h 157,1 → 155,9 FPS (−0,8%, 1/8 abaixo; p1 113,0 → 111,8, 3/8 abaixo), draws iguais: sem regressão, pisos ok.

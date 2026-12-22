@@ -75,6 +75,19 @@ func close() -> void:
 	closed.emit()
 
 
+## #643: a altura que mostra tudo sem vão: o cabeçalho, o saldo, o aviso de vazio e as linhas (com mais linhas que a área, ela rola).
+func preferred_height() -> float:
+	return get_combined_minimum_size().y + _list.get_combined_minimum_size().y
+
+
+## #643: o título nunca termina em "de " (o nome em branco): sem nome, "da cidade" / "da oficina".
+static func title_for(p_mode: String, name: String) -> String:
+	var shown := name.strip_edges()
+	if p_mode == "treasury":
+		return "Tesouro de %s" % shown if shown != "" else "Tesouro da cidade"
+	return "Vendas de %s" % shown if shown != "" else "Vendas da oficina"
+
+
 ## "Ano 2 · Mês 5" do índice de mês absoluto, pelo calendário do servidor.
 func month_label(month: int) -> String:
 	var per_year: int = maxi(1, int(calendar_of.call().get("monthsPerYear", 12)))
@@ -87,7 +100,7 @@ func _open(p_mode: String, id: String, name: String) -> void:
 	subject_name = name
 	is_open = true
 	visible = true
-	_title.text = "Tesouro de %s" % name if mode == "treasury" else "Vendas de %s" % name
+	_title.text = title_for(mode, name)
 	_clear()
 	_request += 1
 	var mine := _request
