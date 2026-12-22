@@ -48,7 +48,7 @@ existir). A passagem por cima tem custo próprio na rota (`OverPm`).
 
 ## Lote (`Layout/LotPlanner`, `LotProfiles`) e degraus (`PlacementPolicy`)
 Como na AD-173: oficina/mercado na principal; pobre casebre parede-meia; artesão; lavrador com quintal; centro sem quintal salvo
-remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`. Tamanhos em metros (#214): [building-size](building-size.md).
+remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`. Tamanhos em metros (#214), viela de 3 m e vão de 2 células na frente e no fundo entre fileiras (#659): [building-size](building-size.md).
 
 ## Cidade-filha pela causa real
 O aglomerado que nasceu longe por falta de lote perto só funda cidade se, pela rota, quem mora nele gasta em média

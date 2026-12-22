@@ -4,7 +4,7 @@ namespace LivingWorld.Domain.Cities;
 /// num lote voltado para a rua. O tamanho do lote (quintal da frente, recuo, quintal de trás) é escolha de quem constrói,
 /// pela terra (centro caro × borda), pelos meios (relativos à cidade), pelo ofício e pelo tamanho da família; quando falta
 /// terra, desce pelos degraus de <c>PlacementPolicy</c>. Medidas em células de 1,5 m (ADR-0052; #214: largo de
-/// 10,5 m, rua e travessa de 4,5 m, viela de 3 m (#659), quintal de 3 a 4,5 m): ver <c>docs/domain/city-layout.md</c> e <c>building-size.md</c>.</summary>
+/// 16,5 m (#659), rua e travessa de 4,5 m, viela de 3 m (#659), quintal de 3 a 4,5 m): ver <c>docs/domain/city-layout.md</c> e <c>building-size.md</c>.</summary>
 /// <param name="Enabled">Desligado: a colocação de antes (folga de uma célula, varredura dos bounds e anéis), sem ruas.</param>
 /// <param name="SquareRadiusCells">Raio (Chebyshev) do largo no ponto de fundação; não recebe prédio.</param>
 /// <param name="MaxStreetCells">Comprimento máximo de cada rua (principal para cada lado e travessas), em células.</param>
