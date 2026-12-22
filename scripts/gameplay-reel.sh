@@ -119,7 +119,7 @@ for run in $(reel_runs); do
   grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
-  grep -E '^reel-(check|ritmo|motor|wall|wall-trecho): ' "$WORK/$run.log" >>"$WORK/checks.txt"
+  grep -E '^reel-(check|ritmo|motor|wall|wall-trecho|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"
   cp "$WORK/$run.log" "$OUT/$run.log"
 done
 
