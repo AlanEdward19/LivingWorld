@@ -133,6 +133,7 @@ func build_next() -> bool:
 		4:
 			items = ItemRenderer.new()
 			items.name = "ItemRenderer"
+			items.ground_at = ground_at
 			add_child(items)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
@@ -291,6 +292,9 @@ func _on_terrain() -> void:
 	if ground.crosses_water():
 		_mark_ground()
 	_fit_shore()
+	_reground()
+	if store != null and items != null and not (store.leavings.is_empty() and store.objects.is_empty()):
+		_rebuild_items()
 
 
 var _houses = null ## #611: as células dos prédios (para a margem); null = mudaram, refaz na próxima
@@ -307,6 +311,14 @@ func _fit_shore() -> void:
 				_houses[building.cell + entry.cell] = true
 	var houses: Dictionary = _houses
 	terrain.fit_shore(func(cell: Vector2i) -> bool: return ground.drawn_roads.has(cell) or ground.lot_cells.has(cell) or houses.has(cell))
+	_reground()
+
+
+## #611: o chão mudou sob quem está parado com o mundo em pausa: cada um o acha de novo no próximo quadro.
+func _reground() -> void:
+	if npcs != null:
+		for actor in npcs.nodes.values():
+			actor._frozen_at = Vector3.INF
 
 
 func _rebuild_cities() -> void:

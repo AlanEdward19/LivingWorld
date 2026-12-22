@@ -84,10 +84,11 @@ static func wall_box(box: AABB, name: String = "parede") -> Dictionary:
 
 
 ## A pior penetração do corpo de `actor` neste quadro. `floor_y` (Callable Vector3 -> float, NAN = sem chão ali) dá o chão sob cada
-## ponto; `boxes` as caixas dos móveis e paredes. Devolve {floor_m, floor_part, box_m, box_name, box_part} (0 = sem penetração), em metros.
+## ponto; `boxes` as caixas dos móveis e paredes. Devolve {floor_m, floor_part, box_m, box_name, box_part} (0 = sem penetração), em metros; e
+## `gap_m`: o vão entre o corpo e o chão no ponto em que ele chega mais perto (#611: quem flutua não encosta em nada).
 static func probe(actor: Node3D, floor_y: Callable, boxes: Array) -> Dictionary:
 	var meters := Grid.cell_meters
-	var out := {"floor_m": 0.0, "floor_part": "", "box_m": 0.0, "box_name": "", "box_part": ""}
+	var out := {"floor_m": 0.0, "floor_part": "", "box_m": 0.0, "box_name": "", "box_part": "", "gap_m": INF}
 	for part in body_meshes(actor):
 		var mesh_node := part as MeshInstance3D
 		var xf := mesh_node.global_transform
@@ -122,6 +123,7 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array) -> Dictionary:
 		if low < INF:
 			var ground: Variant = floor_y.call(low_at)
 			if ground is float and not is_nan(ground):
+				out.gap_m = minf(float(out.gap_m), (low - float(ground)) * meters)
 				var below: float = (float(ground) - low) * meters - CONTACT_M
 				if below > float(out.floor_m):
 					out.floor_m = below

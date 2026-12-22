@@ -180,7 +180,16 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 	var still = view.npc_nodes[7]
 	still.move_to(Vector2i(2, 5), 1.0)
 	still.advance(0.05)
-	check(still.position.y < -0.08, "parado na água com o mundo em pausa: no leito (%.3f)" % still.position.y)
+	check(_floor(view, still.position) < -0.05 and absf(still.position.y - _floor(view, still.position)) < 0.03,
+		"parado na água com o mundo em pausa: no leito (%.3f, chão %.3f)" % [still.position.y, _floor(view, still.position)])
+	view.terrain.relief.clear() # o terreno monta em segundo plano: quem já estava lá assenta quando ele entra
+	still.move_to(Vector2i(3, 5), 1.0)
+	still.advance(0.05)
+	check(absf(still.position.y) < 0.001, "sem terreno, no plano")
+	view.terrain._fill_relief()
+	view.terrain.attached.emit()
+	still.advance(0.05)
+	check(still.position.y < -0.05, "o terreno entrou: assenta sem se mexer (%.3f)" % still.position.y)
 	NpcActor.frozen = false
 	for at: Vector2i in [Vector2i(5, 6), Vector2i(4, 6), Vector2i(4, 5), Vector2i(2, 3)]:
 		for turn in 4:

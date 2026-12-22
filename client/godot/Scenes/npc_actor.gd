@@ -1272,15 +1272,14 @@ func advance_motion(dt: float) -> void:
 const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
 const LYING_REACH := 0.9 ## #611: unidades do boneco: do meio do corpo deitado à cabeça e aos pés
 func _on_ground() -> void:
-	var plane := _on_plane().y
 	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
 		_in_relief = not ground_zone.is_empty() and ground_zone.has(Grid.to_cell(position))
 		if not _in_relief:
 			if not is_nan(_ground_y): # #611: saiu da margem: de volta ao plano da rota
-				position.y = plane
+				position.y = _on_plane().y
 				_ground_y = NAN
 			return
-	_base_y = plane
+	_base_y = _on_plane().y
 	var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * GROUND_SPAN * scale.x
 	var side := Vector3(cos(rotation.y), 0.0, -sin(rotation.y)) * LEG_X * scale.x
 	var high := -INF
