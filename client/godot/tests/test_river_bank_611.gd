@@ -134,7 +134,7 @@ func test_the_people_of_the_game_walk_on_the_bank() -> void:
 			t += 0.05
 			if t < 0.4:
 				continue
-			var r := ClipProbe.probe(actor, floor_y, [])
+			var r := ClipProbe.probe(actor, floor_y, [], true)
 			if float(r.floor_m) > inside:
 				inside = float(r.floor_m)
 				part = "%s em %s" % [r.floor_part, actor.position]
@@ -180,8 +180,11 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 	var still = view.npc_nodes[7]
 	still.move_to(Vector2i(2, 5), 1.0)
 	still.advance(0.05)
-	check(_floor(view, still.position) < -0.05 and absf(still.position.y - _floor(view, still.position)) < 0.03,
-		"parado na água com o mundo em pausa: no leito (%.3f, chão %.3f)" % [still.position.y, _floor(view, still.position)])
+	still.set_detail(true)
+	still.advance(0.05)
+	var rest := ClipProbe.probe(still, floor_y, [], true)
+	check(_floor(view, still.position) < -0.05 and float(rest.gap_m) <= 0.02 and float(rest.floor_m) <= 0.0,
+		"parado na água com o mundo em pausa: os pés no leito (vão %.1f cm, dentro %.1f cm)" % [float(rest.gap_m) * 100.0, float(rest.floor_m) * 100.0])
 	view.terrain.relief.clear() # o terreno monta em segundo plano: quem já estava lá assenta quando ele entra
 	still.move_to(Vector2i(3, 5), 1.0)
 	still.advance(0.05)
@@ -204,7 +207,44 @@ func test_paused_people_and_sleepers_rest_on_the_drawn_ground() -> void:
 			for i in 30:
 				actor.advance(0.05)
 			eq(actor.pose, "sleep", "dorme")
-			var r := ClipProbe.probe(actor, floor_y, [])
+			var r := ClipProbe.probe(actor, floor_y, [], true)
 			check(float(r.floor_m) <= 0.0, "dormindo em %s virado %d: %.1f cm no chão (%s)" % [at, turn * 90, float(r.floor_m) * 100.0, r.floor_part])
 			actor.free()
 	app.queue_free()
+
+
+## O detector na ladeira: um corpo no plano, com o chão subindo à frente dele, tem a ponta do pé dentro do chão e o calcanhar no ar. Só o ponto
+## mais baixo de cada parte não basta (a sola é plana): `uneven` confere todos.
+func test_the_detector_sees_the_toe_inside_a_slope_and_the_body_that_floats() -> void:
+	NpcActor.frozen = false
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(3, Vector2i.ZERO, IDLE, preload("res://Store/action_labels.gd").new())
+	actor.set_detail(true)
+	actor.rotation.y = 0.0
+	for i in 5:
+		actor.advance(0.05)
+	var center := actor.position.z
+	var slope := func(p: Vector3) -> float: return (p.z - center) * 0.5
+	var r := ClipProbe.probe(actor, slope, [], true)
+	check(float(r.floor_m) > 0.01, "a ponta do pé dentro da ladeira aparece (%.1f cm)" % (float(r.floor_m) * 100.0))
+	check(float(ClipProbe.probe(actor, slope, []).floor_m) <= float(r.floor_m), "conferir todos os pontos nunca acha menos")
+	var low := ClipProbe.probe(actor, func(_p: Vector3) -> float: return -0.2, [], true)
+	check(absf(float(low.gap_m) - 0.2 * Grid.cell_meters) < 0.02, "quem flutua 30 cm mede 30 cm, veio %.1f" % (float(low.gap_m) * 100.0))
+	actor.free()
+
+
+## Quem dorme na rua (sem cama) encosta no chão, no plano e na margem: antes ficava de 7 a 14 cm no ar.
+func test_a_street_sleeper_touches_the_ground() -> void:
+	NpcActor.frozen = false
+	for look: Dictionary in [{}, {"hat": "straw"}]:
+		var actor := NpcActor.new()
+		tree.root.add_child(actor)
+		actor.setup(4, Vector2i.ZERO, SLEEP, preload("res://Store/action_labels.gd").new(), look)
+		actor.enable_bed(false)
+		actor.set_detail(true)
+		for i in 30:
+			actor.advance(0.05)
+		var r := ClipProbe.probe(actor, func(_p: Vector3) -> float: return 0.0, [], true)
+		check(float(r.floor_m) <= 0.0 and float(r.gap_m) <= 0.02, "dormindo no chão: vão %.1f cm, dentro %.1f cm (%s)" % [float(r.gap_m) * 100.0, float(r.floor_m) * 100.0, r.floor_part])
+		actor.free()

@@ -124,7 +124,7 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		var made_water = Water.new()
 		made_water.name = "WaterRenderer"
 		root.add_child(made_water)
-		made_water.rebuild(rivers, parts)
+		made_water.rebuild(rivers, parts, func(at: Vector3) -> float: return Surface.bed_at(data, at))
 		var made_scenery = Scenery.new()
 		made_scenery.name = "Scenery"
 		root.add_child(made_scenery)

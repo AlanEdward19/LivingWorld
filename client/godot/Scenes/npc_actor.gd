@@ -77,7 +77,7 @@ var ground_zone = null ## #589: as células com relevo (Dictionary do terreno); 
 var _in_relief := false ## #589: o corpo está numa célula com relevo neste quadro (`_on_ground`)
 var _base_y := 0.0 ## #589: a altura do corpo pela rota do motor (ou parado) antes do chão medido; onde a sonda dá NAN vale esta
 var _ground_y := NAN ## #611: a altura que o chão medido deu ao corpo no último quadro; NAN = no plano da rota
-var _frozen_at := Vector3.INF ## #611: onde o corpo parado (mundo em pausa) já achou o chão
+var _frozen_at := Vector3.INF ## #611: onde o corpo já achou o chão: com o mundo em pausa só procura de novo se mudar de lugar, de pose ou de terreno
 var _pants_color := Color("5a5a66")
 var _torso_base := Vector3.ONE
 var _head_base := Vector3.ONE
@@ -774,6 +774,7 @@ func _refresh_face() -> void:
 
 
 func set_action(new_action: int, labels, p_use_pose: String = "") -> void:
+	_frozen_at = Vector3.INF # #611: deitar ou levantar em pausa também acha o chão de novo
 	action = new_action
 	use_pose = p_use_pose
 	pose = p_use_pose if UseMotion.has(p_use_pose) else Anim.pose_for(new_action, p_use_pose) # #315: a pose de cada uso da casa
@@ -1243,7 +1244,6 @@ func advance_motion(dt: float) -> void:
 	if frozen:
 		if _has_probe and position != _frozen_at: # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
 			_on_ground()
-			_frozen_at = position
 		return
 	if avoid != avoid_goal:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
@@ -1278,6 +1278,7 @@ func _on_ground() -> void:
 			if not is_nan(_ground_y): # #611: saiu da margem: de volta ao plano da rota
 				position.y = _on_plane().y
 				_ground_y = NAN
+			_frozen_at = position
 			return
 	_base_y = _on_plane().y
 	var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * GROUND_SPAN * scale.x
@@ -1302,12 +1303,15 @@ func _on_ground() -> void:
 	if n == 0:
 		position.y = _base_y
 		_ground_y = NAN
+		_frozen_at = position
 		return
 	# no rig cada pé acha o chão dele (`foot_ground`, com o lado do pé) e o quadril desce até o que pisa mais baixo: o corpo vai na média
 	# do pé de trás ao da frente (sobe o degrau aos poucos). Sem o rig (a perna inteira) e deitado, o corpo fica no mais alto do chão sob
 	# ele: nada dele entra no chão, nem a perna do lado da rua na beira da margem (#589)
-	position.y = sum / 3.0 if _rig != null and _rig.active and not lying else high
+	# (em pausa também: a pose não é refeita, as pernas não acham o chão de cada pé)
+	position.y = sum / 3.0 if _rig != null and _rig.active and not lying and not frozen else high
 	_ground_y = position.y
+	_frozen_at = position
 
 
 ## #611: o corpo no plano da rota do motor: a posição de agora sem o que o chão medido (`_on_ground`) desceu ou subiu. É dela que saem o
@@ -1643,7 +1647,7 @@ const JUMP_HEIGHT := 0.22 ## altura do salto em unidades do boneco (~0,4 m num a
 var _strike_until := -1.0
 
 
-## #612: deitado no chão sem cama, a cabeça e o quanto o corpo sobe para nada da malha ficar abaixo do chão (`UseMotion.rest_head` e o
+## #612: deitado no chão sem cama, a cabeça e o quanto o corpo sobe ou desce para a malha encostar no chão sem entrar nele (`UseMotion.rest_head` e o
 ## tronco). Mede vértices só quando muda o que dá a forma (o cabelo, a cabeça, o chapéu, a barba, o porte); senão devolve o guardado.
 var _rest_key: Array = []
 var _rest: Array = []
@@ -1657,7 +1661,12 @@ func lying_rest() -> Array:
 		var inv := global_transform.affine_inverse()
 		var torso := UseMotion._lowest(inv, [_torso])
 		var rest := UseMotion.rest_head(self, inv)
-		_rest = [rest[0], maxf(float(rest[1]), -torso)]
+		# #611: e desce até encostar: quem dorme na rua ficava 7 a 14 cm acima do chão (o eixo do corpo é o da cama, `UseMotion.lie`)
+		var held := _head.rotation
+		_head.rotation = rest[0]
+		var head := UseMotion._lowest(inv, _head.find_children("*", "MeshInstance3D", true, false))
+		_head.rotation = held
+		_rest = [rest[0], -minf(head, torso)]
 	return _rest
 
 

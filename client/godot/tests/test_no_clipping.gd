@@ -411,7 +411,7 @@ func test_feet_follow_the_ground_on_a_slope_a_step_and_a_door_threshold() -> voi
 				t += 0.05
 				if t < 0.5:
 					continue
-				var r := ClipProbe.probe(actor, ground, [])
+				var r := ClipProbe.probe(actor, ground, [], true)
 				if float(r.floor_m) > float(worst.floor_m):
 					worst = {"floor_m": r.floor_m, "floor_part": r.floor_part, "at": t}
 				var lowest := INF # o pé mais perto do chão (o de apoio): quanto ele está acima do chão sob ele
@@ -469,7 +469,7 @@ func test_on_the_river_bank_the_feet_follow_the_ground_the_game_draws() -> void:
 			t += 0.05
 			if t < 0.5:
 				continue
-			var r := ClipProbe.probe(actor, ground, [])
+			var r := ClipProbe.probe(actor, ground, [], true)
 			if float(r.floor_m) > float(worst.floor_m):
 				worst = {"floor_m": r.floor_m, "floor_part": r.floor_part, "at": t}
 			var lowest := INF

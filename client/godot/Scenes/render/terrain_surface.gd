@@ -247,6 +247,12 @@ static func move_vertices(mesh: ArrayMesh, data: Dictionary, cells: Array[Vector
 			mesh.surface_update_vertex_region(0, i * 12, PackedVector3Array([Vector3(at.x * Grid.CELL, at.y, at.z * Grid.CELL)]).to_byte_array())
 
 
+## #611: a altura do chão num ponto do mundo, também na borda do mapa (a célula mais perto).
+static func bed_at(data: Dictionary, at: Vector3) -> float:
+	var cell := Grid.to_cell(at).clamp(data.lo, (data.lo as Vector2i) + Vector2i(data.nx - 2, data.ny - 2))
+	return height_in(data, cell, at.x / Grid.CELL - cell.x, at.z / Grid.CELL - cell.y)
+
+
 ## A altura do chão num ponto da célula (`u`, `v` de 0 a 1 dentro dela), pelos mesmos triângulos da malha: dois na terra (diagonal do canto
 ## (0,0) ao (1,1)), quatro em volta do centro na célula com água.
 static func height_in(data: Dictionary, cell: Vector2i, u: float, v: float) -> float:
