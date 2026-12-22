@@ -78,6 +78,14 @@ var switch_button: Button ## #252: "Trocar para Rafael (G)": só com outra pesso
 var housemates: Array = [] ## #252: [{id, name}] as outras pessoas da casa do corpo, para onde a troca pode ir
 var _switching := false
 var status_text := ""
+## #633: sem personagem o painel vira um aviso compacto no canto (título, "Voltar como" e ×). O texto da saída fica NOTICE_SECONDS e recolhe,
+## e recolhe antes se a cena muda (câmera, seguir alguém) ou se uma janela de informação toma a área; o × fecha e fica fechado até a próxima posse.
+const NOTICE_SECONDS := 8.0
+var notice_seconds := NOTICE_SECONDS
+var notice_closed := false
+var close_button: Button
+var _notice_until_ms := 0
+var _wide: Dictionary = {} ## #633: o encaixe largo que o app deu ao HUD, guardado enquanto o aviso compacto ocupa só o canto
 var _title: Label
 var _status: Label
 var _pause: Label
@@ -196,6 +204,12 @@ func _init() -> void:
 	switch_button.visible = false
 	switch_button.pressed.connect(func(): switch_body())
 	header.add_child(switch_button)
+	close_button = Button.new() # #633: fecha o aviso de "Sem personagem" (não volta até a próxima posse)
+	close_button.text = "×"
+	close_button.tooltip_text = "Fechar o aviso"
+	close_button.visible = false
+	close_button.pressed.connect(func(): close_notice())
+	header.add_child(close_button)
 	_powers_row = HFlowContainer.new()
 	orders.add_child(_powers_row)
 	_build_time_row(orders)
@@ -451,6 +465,75 @@ func _show_in_rpg() -> void:
 		visible = _orders_open or _status.visible or _pause.visible
 	elif is_active or stale_session:
 		visible = true
+	_sync_observer()
+
+
+## #633: sem personagem (nem sessão antiga a soltar) o painel é o aviso compacto: o título, "Voltar como" (o corpo próprio espera fora do
+## mundo) e o ×; as ordens, "Sair" e "Trocar" pedem um corpo e somem. Recolhido e sem "Voltar como", o painel some. Com corpo, o encaixe largo volta.
+func _sync_observer() -> void:
+	if _status == null: # ainda montando (o _init lê o tempo antes de criar a linha do aviso)
+		return
+	var observing := not is_active and not stale_session
+	close_button.visible = observing
+	logout_button.visible = not observing
+	rhythm_label.visible = not observing # o ritmo do tempo é do corpo; sem ele a etiqueta vazia abria um vão de 120 px na barra
+	if not observing:
+		header.custom_minimum_size.x = 0.0
+		_place_compact(false)
+		return
+	orders.visible = false
+	var noticing := notice_open()
+	_status.visible = noticing
+	header.custom_minimum_size.x = one_line_width(header) # a barra recolhida é uma linha só (a fileira que quebra pedia 3 linhas estreitas)
+	_place_compact(true)
+	visible = not notice_closed and (noticing or return_button.visible)
+
+
+## #633: a largura que põe os itens visíveis da fileira lado a lado, numa linha.
+static func one_line_width(row: Container) -> float:
+	var width := 0.0
+	var count := 0
+	for child in row.get_children():
+		if child is Control and (child as Control).visible:
+			width += (child as Control).get_combined_minimum_size().x
+			count += 1
+	return width + float(row.get_theme_constant("h_separation")) * maxf(count - 1, 0)
+
+
+## #633: o aviso da saída ainda está aberto (o texto inteiro na tela).
+func notice_open() -> bool:
+	return not is_active and not stale_session and status_text != "" and Time.get_ticks_msec() < _notice_until_ms
+
+
+## #633: a cena mudou ou outra janela tomou a área: o texto da saída recolhe (fica a barra de uma linha, se houver "Voltar como").
+func collapse_notice() -> void:
+	if _notice_until_ms == 0:
+		return
+	_notice_until_ms = 0
+	_sync_observer()
+
+
+## #633: o × do aviso: fecha e fica fechado entre cenas, até a próxima posse (ou a próxima saída).
+func close_notice() -> void:
+	notice_closed = true
+	_notice_until_ms = 0
+	_sync_observer()
+
+
+## #633: o aviso ocupa só o tamanho do que diz, a partir do canto esquerdo do encaixe; com corpo, o encaixe largo de antes.
+func _place_compact(on: bool) -> void:
+	if on and (anchor_right != anchor_left or offset_right != offset_left): # largo (o app encaixou depois, ou voltou a ser): guarda e encolhe
+		_wide = {"right": anchor_right, "offset": offset_right, "grow": grow_horizontal}
+		anchor_right = anchor_left
+		offset_right = offset_left
+		grow_horizontal = Control.GROW_DIRECTION_END
+	elif not on and not _wide.is_empty():
+		anchor_right = float(_wide.right)
+		offset_right = float(_wide.offset)
+		grow_horizontal = int(_wide.grow)
+		_wide = {}
+	if on:
+		reset_size() # do tamanho do que diz (o texto recolhido encolhe a barra)
 
 
 ## Tab ou o botão: abre ou fecha as ordens (abertas, o cursor fica solto para clicar). #222: no modo jogador não há painel de
@@ -625,11 +708,14 @@ func _became(id: int, name: String) -> void:
 	_career_away = false
 	_reset_combat()
 	is_active = true
+	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
+	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
 	body.ground = null
 	_inputs.clear()
 	current_action = ""
 	visible = true
+	orders.visible = not rpg or _orders_open
 	_title.text = "Você é %s" % name
 	_set_status("")
 	_sync_buttons()
@@ -884,6 +970,8 @@ func _held_keys() -> Vector2i:
 func _process(delta: float) -> void:
 	e_held(delta)
 	_cooldown = maxf(0.0, _cooldown - delta)
+	if _notice_until_ms > 0 and Time.get_ticks_msec() >= _notice_until_ms: # #633: o texto da saída recolhe sozinho
+		collapse_notice()
 	if not is_active:
 		return
 	var keys := Vector2i.ZERO if typing() else _held_keys()
@@ -2725,6 +2813,7 @@ func logout() -> void:
 			away_body = {"id": npc_id, "name": npc_name}
 			return_button.text = "Voltar como %s" % npc_name
 			return_button.visible = true
+			_sync_observer()
 	elif response.status == 404:
 		_lost("Você não controla mais %s." % npc_name)
 	else:
@@ -2797,9 +2886,11 @@ func _lost(text: String) -> void:
 	set_powers([])
 	_pause.visible = false
 	_title.text = "Sem personagem"
+	_sync_switch() # sem corpo não há para quem trocar ("Trocar para Rafael (G)" ficava no aviso)
+	released.emit() # o app volta à isométrica (a própria saída não recolhe o aviso que vem a seguir)
+	notice_closed = false # #633: a saída abre o aviso por NOTICE_SECONDS; depois ele recolhe (a cena muda, outra janela, o ×)
+	_notice_until_ms = Time.get_ticks_msec() + int(notice_seconds * 1000.0)
 	_set_status(text)
-	released.emit()
-	visible = true # a mensagem de saída fica à vista até o próximo NPC
 
 
 func _sync_buttons() -> void:
