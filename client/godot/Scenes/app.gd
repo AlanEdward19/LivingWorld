@@ -361,6 +361,12 @@ static func speed_suffix(status: Dictionary) -> String:
 	return "  ·  %d×" % speed if speed > 1 else ""
 
 
+## #634 (AD-413): o fim do relógio do jogador segue o estado do relógio da moldura: com uma janela aberta (o motor segura o mundo) a
+## faixa de pausa já diz o porquê e o relógio não diz mais nada; o "pulando" ou o "3×" de antes não ficam ao lado de "Tempo pausado".
+static func player_suffix(status: Dictionary, state: String) -> String:
+	return "" if state == preload("res://Scenes/clock_state.gd").HELD else speed_suffix(status)
+
+
 ## #225: ao entrar num corpo o mundo deixa o ritmo do observador (1 h por segundo) e passa ao tempo real do jogador; o aviso diz a
 ## escala que o motor declara (`timeScale`: segundos de jogo por segundo real).
 static func realtime_notice(status: Dictionary) -> String:
@@ -496,7 +502,7 @@ func _update_time_label(status: Dictionary = {}) -> void:
 	_show_weather()
 	if player_frame != null: # #222: a hora do modo jogador, curta (dia, hora, fase e tempo)
 		player_frame.set_clock("Dia %d · %s · %s%s%s" % [date.day, day_cycle.clock_text(), day_cycle.phase_name(),
-			(" · " + weather) if weather != "" else "", speed_suffix(s)])
+			(" · " + weather) if weather != "" else "", player_suffix(s, player_frame.clock_state())])
 
 
 ## Tempo sob a câmera (AD-180): sol pelo nascer e pôr do motor, céu encoberto e o indicador do topo.
@@ -1326,7 +1332,7 @@ func _drive(id: int) -> void:
 func _take_body(id: int) -> void:
 	selected_npc = id
 	if toasts != null and clock_panel != null and player_hud.first_realtime_notice(): # #535: só na 1ª entrada em cada mundo
-		toasts.push(realtime_notice(clock_panel.status)) # #225: a troca do ritmo do observador para o tempo real, dita na hora
+		player_hud.say_when_time_runs(realtime_notice(clock_panel.status)) # #225: a troca para o tempo real; #634: só com o tempo correndo
 	# AD-197d: encarnado, 3ª pessoa (C troca para a 1ª); espectador e admin seguem na isométrica. #529: o modo vem ANTES de seguir o corpo:
 	# na isométrica o `follow` do rig não enquadra, e a troca de modo depois partia a vista do ponto do observador (a câmera deslizava da
 	# cidade até o corpo nos primeiros quadros). Com o modo já posto, o `follow` vai direto ao braço da 3ª pessoa atrás do corpo.
@@ -1721,6 +1727,8 @@ func _on_modal(active: bool) -> void:
 		crosshair.visible = rig.mode != rig.ISO and not active
 	if player_frame != null:
 		player_frame.blocked = active
+		if clock_panel != null:
+			_update_time_label() # #634: o relógio do topo diz a pausa da janela na hora (não na próxima leitura do status)
 	if player_hud != null:
 		player_hud.reach_hint.visible = player_hud.reach_hint.visible and not active
 		if active:
