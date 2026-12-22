@@ -1099,13 +1099,15 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 	spread = offset
 	if walk != null: # andando pela rota: o lugar na célula vale na chegada
 		return
+	if frozen: # pausado: parado aparece no lugar; no meio de um passo, o passo (que o relógio parado segura) termina nele
+		_to = Grid.to_world(cell) + spread
+		if _t >= 1.0:
+			position = _to
+		return
 	_from = position
 	_to = Grid.to_world(cell) + spread
 	_duration = maxf(seconds, 0.001)
 	_t = 0.0
-	if frozen:
-		position = _to
-		_t = 1.0
 
 
 var avoid := Vector3.ZERO ## AD-197r: desvio (só desenho) de quem anda ao redor de quem está parado; some nas pontas do trecho
