@@ -80,7 +80,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   `Scenes/dev/camera_wall_probe.gd` conta, por quadro, o plano perto dentro de parede, verga ou prédio (`camera_na_parede` no reel).
   Com o olho no corpo a casa não esmaece parede nem móvel perto dele (`InteriorStage.eye_in_body`): a parede encostada é opaca.
 - **3ª pessoa fora do prédio** (#641, #655, AD-419): `CameraRig.reach` encurta a câmera na linha da cabeça até ela antes da caixa ou do
-  telhado de prédio do mundo (mola, folga 0,15 m); a peça que tapa o corpo é recortada com a janela e a porta presas nela.
+  telhado de prédio do mundo (mola, folga 0,15 m; na transição, `blend_reach`, sem salto). A peça que tapa o corpo some com tudo o que
+  está preso nela (`building_renderer._plan_cut`: janela, porta, rodapé, chaminé, placa); o poste de lampião é da rua e fica.
 
 ## Custo
 
