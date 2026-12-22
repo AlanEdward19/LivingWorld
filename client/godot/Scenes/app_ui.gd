@@ -464,6 +464,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	ui.add_child(hint)
 	app.rig.mode_changed.connect(app._on_camera_mode)
 	app.rig.blockers = app.camera_blockers # AD-197p: braço de mola contra os prédios desenhados
+	var rig = app.rig
+	app.stage.eye_in_body = func() -> bool: return rig.mode == rig.FIRST and not rig.blending() # #598: na 1ª pessoa assentada a casa não esmaece nada
 	app.rig.see_through.connect(func(ids: Dictionary): app.world_view.buildings.set_faded(ids))
 	app.rig.opened.connect(func(ids: Dictionary): app.world_view.buildings.set_opened(ids)) # AD-197s
 
