@@ -89,9 +89,12 @@ var _boxes: Array = [] ## #641: os `blockers` deste quadro (o `_settle` os pede 
 ## larga (`arm_margin()`) e nunca passa da estreita (REACH_PAD_M: o plano perto, ~0,1 m, fica fora); volta devagar. Sem tremor: a conta
 ## é no caminho pedido (sem o encurtar), então o encurtar não realimenta a conta.
 var _reach := 1.0
+var _reach_hold := 0.0
+var _reach_d := 0.0 ## #641: a distância desenhada da cabeça à câmera no quadro passado
 const REACH_PAD_M := 0.15
 const REACH_SHORTEN := 25.0 ## por segundo (mola exponencial)
-const REACH_RETURN := 1.5 ## fração do braço por segundo na volta
+const REACH_RETURN := 0.6 ## fração do braço por segundo na volta (devagar: sem degrau quando o caminho fecha de novo)
+const REACH_HOLD_S := 0.35 ## #641: segura o encurtar antes de voltar (beco: o caminho pedido mexe, a câmera não vai e volta)
 var arm := 3.0 ## inicial; vira third_distance() ao entrar no modo
 var third_scale := 1.0 ## #222: + e − (ou a rodinha) aproximam e afastam a 3ª pessoa: 0,4 a 1,8 do braço padrão
 const THIRD_SCALE_MIN := 0.4
@@ -725,8 +728,9 @@ func _ots_goal(eye: Vector3, boxes: Array, cap: float, inside: bool) -> float:
 	var side := Grid.units(ots_m) * body_scale() * ots_side
 	var right := Basis(Vector3.UP, view_yaw) * Vector3.RIGHT
 	var spot := third_spot(eye)
+	var pad := Grid.units(REACH_PAD_M)
 	for point in [eye, (eye + spot) * 0.5, spot]:
-		if inside_any(point + right * side, boxes):
+		if inside_any(point + right * side, boxes) or in_solid(point + right * side, boxes, pad): # #641: no beco o beiral também tira o ombro
 			return 0.0
 	return side * clampf(arm / (cap * COMFORT), 0.0, 1.0)
 
@@ -743,17 +747,33 @@ func third_offset() -> Vector3:
 	return Basis(Vector3.UP, view_yaw + _swing) * (Vector3(_ots, lift, 0) + Basis(Vector3.RIGHT, view_pitch) * Vector3(shoulder, 0, arm))
 
 
-## #641/#655: a fração do caminho de agora (`_reach`): a pedida pela folga larga, com mola (encurta rápido, volta devagar), e nunca
-## além da folga estreita. `delta` 0 = direto (corpo novo, modo novo).
+## #641/#655: a fração do caminho de agora (`_reach`). A conta é na distância desenhada (da cabeça à câmera): encurta com mola rápida até
+## a pedida pela folga larga, segura um pouco e volta devagar; nunca além da folga estreita nem do caminho pedido. Distância, não fração:
+## no beco o caminho pedido muda de tamanho e de rumo (ombro, subida) e a câmera não vai e volta com ele. `delta` 0 = direto.
 func _next_reach(boxes: Array, delta: float) -> float:
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
-	var to := head + third_offset()
-	var hard := reach(head, to, boxes, Grid.units(REACH_PAD_M))
-	var soft := minf(reach(head, to, boxes, arm_margin()), hard)
-	var k := soft
-	if delta > 0.0:
-		k = soft + (_reach - soft) * exp(-REACH_SHORTEN * delta) if soft < _reach else minf(soft, _reach + REACH_RETURN * delta)
-	return minf(k, hard)
+	var offset := third_offset()
+	var length := offset.length()
+	var hard := reach(head, head + offset, boxes, Grid.units(REACH_PAD_M))
+	var soft := minf(reach(head, head + offset, boxes, arm_margin()), hard)
+	if delta <= 0.0 or length < 0.0001:
+		_reach_hold = 0.0
+		_reach_d = soft * length
+		return soft
+	var want := soft * length
+	var d := want
+	if soft < 1.0 and want < _reach_d:
+		d = want + (_reach_d - want) * exp(-REACH_SHORTEN * delta)
+		_reach_hold = REACH_HOLD_S
+	elif _reach_hold > 0.0 and soft < 1.0:
+		_reach_hold = maxf(0.0, _reach_hold - delta)
+		d = _reach_d
+	elif want > _reach_d:
+		_reach_hold = 0.0
+		d = minf(want, _reach_d + REACH_RETURN * length * delta)
+	d = minf(d, minf(hard, 1.0) * length)
+	_reach_d = d
+	return d / length
 
 
 ## #641/#655: a fração (0..1) do segmento `from` → `to` antes do primeiro sólido de prédio do mundo (a caixa e o volume do telhado, com o
@@ -778,6 +798,17 @@ static func reach(from: Vector3, to: Vector3, boxes: Array, pad: float) -> float
 			if hit != null:
 				best = minf(best, from.distance_to(hit) / length)
 	return best
+
+
+## #641: `point` está num sólido de prédio do mundo (a caixa ou o volume do telhado, com o beiral) crescido de `pad`? A casa em foco não conta.
+static func in_solid(point: Vector3, boxes: Array, pad: float) -> bool:
+	for entry in boxes:
+		if entry.size() > 4 and bool(entry[4]):
+			continue
+		var box: AABB = entry[1]
+		if box.grow(pad).has_point(point) or roof_of(entry).grow(pad).has_point(point):
+			return true
+	return false
 
 
 ## #641: o volume do telhado de um prédio do mundo: da altura das paredes (a caixa vai `Dress.u(0.9)` acima delas) ao topo da casca, com o

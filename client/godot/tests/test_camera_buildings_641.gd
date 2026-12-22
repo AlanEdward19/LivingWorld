@@ -139,6 +139,72 @@ func test_clamped_camera_moves_smoothly_along_a_corner_641() -> void:
 	rig.free()
 
 
+## #641 com a vila em fileiras (#659): o corpo num beco de 1,5 m entre duas fileiras de casas. Girando o olhar em volta dele, em todas as
+## inclinações, a câmera nunca entra numa casa: atravessando o beco ela chega perto do corpo (não fica na parede) e ao longo dele volta à
+## distância cheia; sem tremor (vai e volta) nem salto.
+func test_in_a_tight_alley_the_camera_pulls_in_close_instead_of_entering_the_walls_641() -> void:
+	var half := Grid.units(0.75)
+	var long := Grid.units(30.0)
+	var eave := Grid.units(BuildingRenderer.ROOF_EAVE_M) # o beiral de verdade: sobra 0,9 m de céu entre os dois
+	var boxes: Array = []
+	for row in [[21, -half - Grid.units(6.0)], [22, half]]:
+		var box := AABB(Vector3(row[1], 0, -long), Vector3(Grid.units(6.0), Grid.units(4.0), long * 2.0))
+		boxes.append([row[0], box, AABB(box.position - Vector3(eave, 0, eave), box.size + Vector3(eave * 2.0, Grid.units(1.5), eave * 2.0)), []])
+	var solids := _solids(boxes)
+	var made := _rig(boxes, Vector3.ZERO)
+	var rig = made[0]
+	rig.set_mode(rig.THIRD)
+	rig.follow(made[1])
+	var bad := 0
+	var frames := 0
+	var first := ""
+	var worst_step := 0.0
+	var across := INF
+	var along := 0.0
+	var shakes := 0
+	for pitch_deg in [-45.0, -20.0, 0.0, 20.0]:
+		rig.pitch = deg_to_rad(pitch_deg)
+		var last := _camera_world(rig).origin
+		var head: Vector3 = rig.target + Vector3(0, rig.eye_height() + rig.shoulder_height(), 0)
+		var last_d := last.distance_to(head)
+		var last_step := 0.0
+		for frame in 480: # uma volta inteira em 8 s
+			rig.yaw = wrapf(frame * TAU / 480.0, -PI, PI)
+			rig._process(1.0 / 60.0)
+			frames += 1
+			var spot := _camera_world(rig).origin
+			if frame > 0:
+				worst_step = maxf(worst_step, spot.distance_to(last))
+			var step := spot.distance_to(head) - last_d # encurta (<0) ou volta (>0)
+			if frame > 10 and minf(absf(step), absf(last_step)) > Grid.units(0.04) and signf(step) != signf(last_step):
+				shakes += 1 # vai e volta (mais de 4 cm) de um quadro para o seguinte: tremor
+			last_d = spot.distance_to(head)
+			last_step = step
+			last = spot
+			var flat := Vector2(spot.x, spot.z).length()
+			if absf(sin(rig.yaw)) > 0.99: # olhando de lado: o braço atravessa o beco
+				across = minf(across, flat)
+			var touched := _touch(rig, solids)
+			if touched != "":
+				bad += 1
+				if first == "":
+					first = "inclinação %d°, giro %d°: %s, câmera %s" % [pitch_deg, frame * 360 / 480, touched, spot]
+		if pitch_deg == -20.0: # parado olhando ao longo do beco: o braço volta à distância
+			rig.yaw = 0.0
+			for frame in 240:
+				rig._process(1.0 / 60.0)
+				if _touch(rig, solids) != "":
+					bad += 1
+			var spot := _camera_world(rig).origin
+			along = Vector2(spot.x, spot.z).length()
+	eq(bad, 0, "nenhum de %d quadros com a câmera numa casa do beco (%s)" % [frames, first])
+	check(across < half, "atravessando o beco a câmera fica no beco, perto do corpo (%.2f; meia largura %.2f)" % [across, half])
+	check(along > rig.third_distance() * 0.6, "ao longo do beco volta à distância (%.2f de %.2f)" % [along, rig.third_distance()])
+	eq(shakes, 0, "sem tremor: a distância da câmera nunca vai e volta entre quadros seguidos")
+	check(worst_step < Grid.units(1.0), "sem salto: encurtar rente à parede é rápido, mas contínuo (maior passo %.3f unidades)" % worst_step)
+	rig.free()
+
+
 ## Uma casa 3x3 de dois andares com as janelas acesas (como a da praça às 18 h), desenhada pelo renderizador da cidade.
 func _lit_house() -> Node3D:
 	var store := WorldStore.new()
