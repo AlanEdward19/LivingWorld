@@ -6,10 +6,13 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const Works := preload("res://Store/work_book.gd")
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 
 const MATERIAL_DOOR := 2
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const WALL := 0.16 ## espessura da parede em obra
+const SCAFFOLD := 0.06 ## do andaime (centro da vara) à face de fora da parede
+const HEAD_M := 2.0 ## acima disto (m) a tábua do andaime passa por cima de quem entra
 const ROOF_FROM := 0.8 ## a armação do telhado aparece no último quinto da obra
 
 static var _materials: Dictionary = {}
@@ -63,17 +66,25 @@ static func make(info: Dictionary, work: Dictionary, floor_height: float) -> Nod
 			if wall_h > 0.0:
 				var size := Vector3(1.0 if dir.x == 0 else WALL, wall_h, 1.0 if dir.y == 0 else WALL)
 				_box(root, size, Grid.to_world(cell, 0.08 + wall_h / 2.0) + outward * (0.5 - WALL / 2.0), raw_wall).name = "Wall"
+	if door_at == Vector3.INF:
+		door_at = Vector3(min_cell.x + span.x / 2.0, 0, max_cell.y + 1.0)
 	var top: float = 0.08 + wall_h
 	if done < 1.0: # andaime nos cantos e tábua na altura da parede (a obra ainda anda)
-		var x0 := float(min_cell.x) - 0.08
-		var x1 := float(max_cell.x + 1) + 0.08
-		var z0 := float(min_cell.y) - 0.08
-		var z1 := float(max_cell.y + 1) + 0.08
+		var x0 := float(min_cell.x) - SCAFFOLD # #669: rente à parede, fora da calçada
+		var x1 := float(max_cell.x + 1) + SCAFFOLD
+		var z0 := float(min_cell.y) - SCAFFOLD
+		var z1 := float(max_cell.y + 1) + SCAFFOLD
 		var pole_h := top + 0.55
 		for corner in [Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x0, 0, z1), Vector3(x1, 0, z1)]:
 			_box(root, Vector3(0.06, pole_h, 0.06), corner + Vector3(0, pole_h / 2.0, 0), timber).name = "Scaffold"
 		for z in [z0, z1]:
-			_box(root, Vector3(x1 - x0, 0.05, 0.16), Vector3((x0 + x1) / 2.0, top + 0.05, z), timber).name = "Plank"
+			var spans: Array[Vector2] = [Vector2(x0, x1)]
+			if top < Grid.units(HEAD_M) and absf(door_at.z - z) < 0.2 and door_out.z != 0.0:
+				var way := Grid.units(LampPosts.WAY_M) # #669: com a parede baixa a tábua cortaria a porta: um pedaço de cada lado
+				spans = [Vector2(x0, door_at.x - way), Vector2(door_at.x + way, x1)]
+			for part in spans:
+				if part.y > part.x:
+					_box(root, Vector3(part.y - part.x, 0.05, 0.08), Vector3((part.x + part.y) / 2.0, top + 0.05, z), timber).name = "Plank"
 	if done >= ROOF_FROM: # armação do telhado: cumeeira e caibros, sem telha
 		var along_x := span.x >= span.y
 		var length := float(span.x if along_x else span.y)
@@ -101,15 +112,19 @@ static func make(info: Dictionary, work: Dictionary, floor_height: float) -> Nod
 				root.add_child(rafter)
 	var pile := Works.pile_fraction(work)
 	if pile > 0.0: # material da fila já no lote e ainda não posto: a pilha encolhe à medida que vira parede
-		if door_at == Vector3.INF:
-			door_at = Vector3(min_cell.x + span.x / 2.0, 0, max_cell.y + 1.0)
-		var side := Vector3(door_out.z, 0, door_out.x)
-		var at := door_at + door_out * 0.55 + side * 0.6
 		var logs := maxi(1, int(round(pile * 6.0)))
-		for i in logs:
-			var piece := _box(root, Vector3(0.62, 0.11, 0.11) if absf(door_out.x) < 0.5 else Vector3(0.11, 0.11, 0.62),
-				at + Vector3(0, 0.06 + 0.11 * float(i / 3), 0) + side * (0.12 * float(i % 3) - 0.12), timber)
-			piece.name = "Material"
+		var room := LampPosts.take(LampPosts.free_runs(cells, door_at, door_out, PackedVector2Array()), 0.3, 0.93)
+		if room != Vector2.INF: # #669: vigas de pé contra a parede, duas por camada, ao lado da porta e fora da calçada
+			var side := LampPosts.side_of(door_out)
+			var length := Grid.units(room.y - room.x)
+			var beam := Vector2(Grid.units(LampPosts.PROP_DEPTH_M) / 2.0, Grid.units(0.15)) # espessura e altura
+			for i in logs:
+				var piece := _box(root, Vector3(length, beam.y, beam.x * 0.94) if absf(door_out.x) < 0.5 else Vector3(beam.x * 0.94, beam.y, length),
+					door_at + side * Grid.units((room.x + room.y) / 2.0) + door_out * (beam.x * (float(i % 2) + 0.5)) + Vector3(0, beam.y * (float(i / 2) + 0.5), 0), timber)
+				piece.name = "Material"
+	root.set_meta("props", LampPosts.ground_rects(root, ["Material", "Scaffold"] as Array[String])) # #669: o índice de quem desvia e a gravação
+	root.set_meta("door_at", door_at)
+	root.set_meta("door_out", door_out)
 	var body := StaticBody3D.new()
 	body.set_meta("building_id", info.id)
 	var shape := CollisionShape3D.new()

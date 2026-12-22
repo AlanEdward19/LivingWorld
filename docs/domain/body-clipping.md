@@ -80,7 +80,7 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   `Scenes/dev/camera_wall_probe.gd` conta, por quadro, o plano perto dentro de parede, verga ou prédio (`camera_na_parede` no reel).
   Com o olho no corpo a casa não esmaece parede nem móvel perto dele (`InteriorStage.eye_in_body`): a parede encostada é opaca.
 
-- **Ferramenta** (#673, AD-424; `render/swing_room.gd`, `tests/test_swing_room.gd`): quem trabalha junto de cerca, parede ou poste vira
+- **Ferramenta** (#673, AD-424; `render/swing_room.gd`, `tests/test_swing_room.gd`): quem trabalha junto de cerca, parede, poste ou enfeite de fachada vira
   para onde o golpe inteiro cabe, senão dá um passo na célula do motor, senão golpeia curto; vira antes de levantar a ferramenta. O
   alcance é medido da peça desenhada; a conta é na chegada e na troca de ação, não por quadro.
 

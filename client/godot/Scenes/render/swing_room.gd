@@ -32,7 +32,7 @@ const SHOULDER_X := Vector2(0.18, 0.235) ## o ombro direito, da mais estreita ao
 
 var fences: Dictionary = {} ## célula do quintal -> bits de DIRS cercados
 var walls: Dictionary = {} ## célula coberta por prédio -> id
-var posts = null ## LampPosts
+var posts = null ## LampPosts: os postes e a frente dos enfeites de fachada (bigorna, tonel, caixote; #669)
 
 static var _measured: Dictionary = {}
 
@@ -87,7 +87,7 @@ static func _swept(points: PackedVector3Array, from: float, to: float, lean: flo
 	return Rect2(lo, hi - lo)
 
 
-## Cercas, paredes e postes de lampião ao alcance de quem trabalha na célula (x/z do mundo). Vazio em campo aberto (o caso comum).
+## Cercas, paredes, postes de lampião e enfeites de fachada ao alcance de quem trabalha na célula (x/z do mundo). Vazio em campo aberto (o caso comum).
 func obstacles(cell: Vector2i) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if fences.is_empty() and walls.is_empty():

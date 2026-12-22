@@ -27,6 +27,9 @@ const SHED := Rect2i(1, 4, 2, 1) ## uma viela de uma célula entre a casa e o ga
 const CROFTS := [[Vector2i(3, 1), Vector2i(4, 1), Vector2i(3, 2), Vector2i(4, 2), Vector2i(3, 3), Vector2i(4, 3)], ## 2x3 encostado na casa
 	[Vector2i(7, 1), Vector2i(7, 2), Vector2i(7, 3)], ## uma célula de largura: cerca dos dois lados
 	[Vector2i(7, 6)]] ## uma célula só, cercada nos quatro lados
+## #669: a ferraria e a taverna frente a frente, com uma viela de uma célula entre as fachadas, e outra de cada com a rua aberta
+const FACADES := [[4, Rect2i(1, 1, 3, 3), Vector2i(2, 3), "Ferraria"], [5, Rect2i(1, 5, 3, 3), Vector2i(2, 5), "Taverna"],
+	[6, Rect2i(7, 1, 3, 3), Vector2i(8, 3), "Taverna"], [7, Rect2i(7, 7, 3, 3), Vector2i(8, 7), "Ferraria"]]
 const BY_WALL := [Vector2i(0, 1), Vector2i(2, 0), Vector2i(1, 3), Vector2i(2, 3), Vector2i(0, 4), Vector2i(1, 2), Vector2i(2, 1)] ## fora e dentro
 
 
@@ -74,14 +77,16 @@ static func _line(cell: Vector2i, dir: Vector2i, at: float) -> Array:
 	return [middle - along, middle + along]
 
 
-func _view(places: Array, trade: String, body: Dictionary, toward: Vector3) -> WorldView:
+func _view(places: Array, trade: String, body: Dictionary, toward: Vector3, buildings: Array = [], profession := 40) -> WorldView:
 	var env := T.city()
 	env.payload.bounds = {"x": 0, "y": 0, "width": 12, "height": 12}
 	env.payload.buildings = [_building(4, HOUSE, CROFTS[0]), _building(5, SHED, CROFTS[1]), _building(6, Rect2i(10, 10, 1, 1), CROFTS[2])]
+	if not buildings.is_empty():
+		env.payload.buildings = buildings
 	env.payload.livingState.processes = []
 	env.payload.livingState.npcs = []
 	for i in places.size():
-		var seen := O.observable("P%d" % i, {"professionId": 40, "professionName": trade})
+		var seen := O.observable("P%d" % i, {"professionId": profession, "professionName": trade})
 		seen.merge(body, true)
 		env.payload.livingState.npcs.append({"id": {"value": 20 + i}, "location": {"x": places[i].x, "y": places[i].y}, "currentAction": 2,
 			"city": {"value": "city-a"}, "observable": seen, "actionTarget": {"kind": "building", "id": "4"}})
@@ -257,3 +262,65 @@ func test_a_fence_that_appears_turns_who_is_already_working_and_the_player_keeps
 	check(not is_nan(actor.work_yaw) and cos(actor.work_yaw) < 0.7, "a cerca nasceu à frente dele: vira para dentro (%.2f)" % actor.work_yaw)
 	eq(view.npcs.nodes[21].position, stood, "o corpo do jogador só vira, não sai de onde o motor o pôs")
 	view.free()
+
+
+## #673/#669: a bigorna, os tonéis e os caixotes encostados na fachada também são obstáculo; e o ferreiro e o taverneiro, ao lado dos
+## deles, seguem com a ferramenta na mão. O ofício do prédio chega depois da planta (as fatias da entrada): quem já trabalha confere de novo.
+func test_no_tool_enters_a_facade_prop_and_the_owner_beside_it_keeps_the_tool() -> void:
+	NpcActor.frozen = false
+	var buildings: Array = []
+	for plan: Array in FACADES:
+		var b := _building(plan[0], plan[1], [])
+		for entry: Dictionary in b.groundFootprint:
+			if Vector2i(int(entry.cell.x), int(entry.cell.y)) + (plan[1] as Rect2i).position == plan[2]:
+				entry.material = 2
+		buildings.append(b)
+	var places: Array = []
+	for x in 3:
+		for at in [Vector2i(1, 4), Vector2i(7, 4), Vector2i(7, 6)]:
+			places.append(at + Vector2i(x, 0))
+	var past := [0.0, ""]
+	var stale := 0.0
+	for who: Array in [["Ferreiro", 40], ["Taverneiro", 40], ["Taverneiro", 41], ["Taverneiro", 42], ["Taverneiro", 43], ["Lavrador", 40], ["Guarda", 40]]:
+		for dir in DIRS:
+			var view := _view(places, who[0], BODIES[0], Vector3(dir.x, 0, dir.y), buildings, who[1])
+			for id in view.npcs.nodes:
+				view.npcs.nodes[id].set_detail(true)
+			var before := {}
+			for id in view.npcs.nodes:
+				before[id] = [view.npcs.nodes[id].work_yaw, view.npcs.nodes[id].spread]
+			for plan: Array in FACADES:
+				view.store.building_states[plan[0]] = {"function": "workplace", "location_type_name": plan[3], "type_name": plan[3]}
+			view.store.building_states_changed.emit(FACADES.map(func(p: Array) -> int: return p[0]))
+			view.npcs.refit_near_posts()
+			check(view.buildings.posts.moved.is_empty(), "a mudança foi conferida")
+			for id in view.npcs.nodes:
+				stale += absf(angle_difference(before[id][0], view.npcs.nodes[id].work_yaw)) + (before[id][1] as Vector3).distance_to(view.npcs.nodes[id].spread)
+			var edges: Array = []
+			for plan: Array in FACADES:
+				var rects: Array = view.buildings.posts.props.get(plan[0], [])
+				check(not rects.is_empty(), "%s %d tem enfeite no chão" % [plan[3], plan[0]])
+				for rect: Rect2 in rects:
+					var a := rect.position
+					var b := rect.end
+					edges.append_array([[a, Vector2(b.x, a.y)], [Vector2(b.x, a.y), b], [b, Vector2(a.x, b.y)], [Vector2(a.x, b.y), a]])
+				for cell in _cells(plan[1]):
+					for d in DIRS:
+						if not (plan[1] as Rect2i).has_point(cell + d):
+							edges.append(_line(cell, d, 0.5))
+			var held := {}
+			for step in 56:
+				for id in view.npcs.nodes:
+					var actor = view.npcs.nodes[id]
+					actor.advance(0.05)
+					var seen := _through(actor, edges)
+					if float(seen[0]) > float(past[0]):
+						past = [seen[0], "%s %d na célula %s, alvo %s, t=%.2f" % [who[0], who[1], actor.cell, dir, step * 0.05]]
+					if actor._tool.visible:
+						held[id] = true
+			for id in view.npcs.nodes:
+				if who[0] in ["Ferreiro", "Taverneiro", "Lavrador"]:
+					check(held.has(id), "%s %d (%s) de mãos vazias na célula %s, alvo %s" % [who[0], who[1], view.npcs.nodes[id]._tool_kind, view.npcs.nodes[id].cell, dir])
+			view.free()
+	check(float(past[0]) < 0.005, "a ferramenta entra %.1f cm no enfeite ou na parede: %s" % [float(past[0]) * 100.0, past[1]])
+	check(stale > 0.1, "o enfeite que chega depois da planta muda a posição de alguém (%.2f)" % stale)
