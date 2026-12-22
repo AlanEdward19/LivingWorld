@@ -81,6 +81,9 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		balloon.material_override = Props.balloon_material()
 		balloon.position = Vector3(-2.0 + 8 * 0.6, 0.8, 0)
 		holder.add_child(balloon))
+	out.append(func(): # #650: o contorno de cada chapéu (o cabelo achatado sob ele), medido uma vez antes do 1º chapéu da cena
+		for kind in ["straw", "cap", "cloth", "helmet", "hood"]:
+			Props.hat_shell(kind))
 	out.append(func(): holder.add_child(_label(false))) # placa e "Z" do sono
 	out.append(func(): holder.add_child(_label(true))) # nome e fala por cima de tudo
 	if buildings != null:

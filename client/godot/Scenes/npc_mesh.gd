@@ -221,14 +221,17 @@ static func coif() -> Mesh:
 		return lathe(p, 12))
 
 
-const SHELL_STEPS := 48 ## alturas do corte do chapéu, da linha de baixo ao topo (~2,5 mm cada)
+const SHELL_STEPS := 32 ## alturas do corte do chapéu, da linha de baixo ao topo (~3 mm cada)
+const SHELL_BINS := 48 ## direções em volta do eixo (7,5° cada): o contorno do chapéu é medido em cada uma (o boné é um prisma e tem pala)
 const HAT_MARGIN := 0.006 ## o cabelo achatado fica esta folga para dentro do chapéu (nada piscando na mesma superfície)
+const HAIR_FULL := Vector3(1.3, 1.35, 1.3) ## a escala do nó do cabelo com os cachos no máximo (gene 100; o liso é 1)
 const HAT_TUCK := 0.05 ## a faixa logo abaixo da linha do chapéu em que o cabelo fica preso sob a borda dele (um anel do cabelo cheio)
 
 
-## #650 (AD-417): o contorno de fora de um chapéu no espaço da cabeça, lido da malha dele: o maior raio do corte em cada altura (de
-## `band` a `top`, SHELL_STEPS+1 alturas). `band` é a linha onde o chapéu assenta: a mais baixa em que ele fica por fora da cabeça (o
-## elmo desce por dentro dela até y 0, onde não se vê). Uma vez por tipo de chapéu.
+## #650 (AD-417): o contorno de fora de um chapéu no espaço da cabeça, lido da malha dele: em cada altura (de `band` a `top`,
+## SHELL_STEPS+1) e em cada direção em volta do eixo (SHELL_BINS), até onde vai o chapéu (o raio em que o raio da direção sai dele; -1
+## onde ele não está, como a frente aberta do capuz). `band` é a linha onde o chapéu assenta: a mais baixa em que ele fica por fora da
+## cabeça (o elmo desce por dentro dela até y 0, onde não se vê). Uma vez por tipo de chapéu.
 static func shell_of(mesh: Mesh) -> Dictionary:
 	var lists := MeshArrays.indexed(mesh)
 	var bottom := INF
@@ -237,79 +240,117 @@ static func shell_of(mesh: Mesh) -> Dictionary:
 		bottom = minf(bottom, p.y)
 		top = maxf(top, p.y)
 	var skull := MeshArrays.indexed(head())
-	var radii := PackedFloat32Array()
-	var band := bottom
-	for k in SHELL_STEPS + 1:
-		var y := lerpf(bottom, top, float(k) / SHELL_STEPS)
-		if radii.is_empty() and slice_radius(lists, y) < slice_radius(skull, y) and k < SHELL_STEPS:
-			continue # aqui o chapéu ainda está dentro da cabeça
-		if radii.is_empty():
+	var band := top
+	for k in 49:
+		var y := lerpf(bottom, top, float(k) / 48.0)
+		if slice_radius(lists, y) >= slice_radius(skull, y):
 			band = y
-		radii.append(slice_radius(lists, y))
-	return {"band": band, "top": top, "radii": radii}
+			break
+	var reach := PackedFloat32Array()
+	for k in SHELL_STEPS + 1:
+		var segments := slice_segments(lists, lerpf(band, top, float(k) / SHELL_STEPS))
+		for b in SHELL_BINS:
+			var angle := TAU * float(b) / SHELL_BINS
+			reach.append(ray_reach(segments, Vector2(cos(angle), sin(angle))))
+	return {"band": band, "top": top, "reach": reach}
 
 
 ## O maior raio (distância ao eixo Y) em que a malha (`[vértices, normais, índices]`) corta o plano y; 0 se não corta.
 static func slice_radius(lists: Array, y: float) -> float:
-	var vertices: PackedVector3Array = lists[0]
-	var indices: PackedInt32Array = lists[2]
-	var count := indices.size() if not indices.is_empty() else vertices.size()
 	var best := 0.0
-	for t in range(0, count - 2, 3):
-		for e in 3:
-			var a: Vector3 = vertices[indices[t + e] if not indices.is_empty() else t + e]
-			var b: Vector3 = vertices[indices[t + (e + 1) % 3] if not indices.is_empty() else t + (e + 1) % 3]
-			if (a.y - y) * (b.y - y) > 0.0:
-				continue
-			var at: Vector3 = a if is_equal_approx(a.y, b.y) else a.lerp(b, (y - a.y) / (b.y - a.y))
-			best = maxf(best, Vector2(at.x, at.z).length())
-			if is_equal_approx(a.y, b.y):
-				best = maxf(best, Vector2(b.x, b.z).length())
+	for p in slice_segments(lists, y):
+		best = maxf(best, p.length())
 	return best
 
 
-## O raio do contorno do chapéu na altura y (o menor dos dois cortes vizinhos: nunca por fora da malha).
-static func shell_radius(shell: Dictionary, y: float) -> float:
-	var radii: PackedFloat32Array = shell.radii
+## O corte da malha (`[vértices, normais, índices]`) no plano y, em (x, z): um par de pontos por triângulo que o cruza.
+static func slice_segments(lists: Array, y: float) -> PackedVector2Array:
+	var vertices: PackedVector3Array = lists[0]
+	var indices: PackedInt32Array = lists[2]
+	var count := indices.size() if not indices.is_empty() else vertices.size()
+	var out := PackedVector2Array()
+	for t in range(0, count - 2, 3):
+		var hits := PackedVector2Array()
+		for e in 3:
+			var a: Vector3 = vertices[indices[t + e] if not indices.is_empty() else t + e]
+			var b: Vector3 = vertices[indices[t + (e + 1) % 3] if not indices.is_empty() else t + (e + 1) % 3]
+			if (a.y - y) * (b.y - y) > 0.0 or is_equal_approx(a.y, b.y):
+				continue # a aresta não cruza o plano (ou deita nele: as vizinhas dão as pontas)
+			var at := a.lerp(b, (y - a.y) / (b.y - a.y))
+			var point := Vector2(at.x, at.z)
+			if hits.is_empty() or not hits[0].is_equal_approx(point):
+				hits.append(point)
+		if hits.size() >= 2:
+			out.append(hits[0])
+			out.append(hits[1])
+	return out
+
+
+## Até onde o raio que sai do eixo na direção `dir` encontra o corte (`slice_segments`); -1 se não encontra.
+static func ray_reach(segments: PackedVector2Array, dir: Vector2) -> float:
+	var best := -1.0
+	for i in range(0, segments.size() - 1, 2):
+		var a := segments[i]
+		var edge := segments[i + 1] - a
+		var den := dir.cross(edge)
+		if absf(den) < 1e-9:
+			continue
+		var t := a.cross(edge) / den
+		var s := a.cross(dir) / den
+		if t >= 0.0 and s >= -1e-6 and s <= 1.0 + 1e-6:
+			best = maxf(best, t)
+	return best
+
+
+## Até onde vai o chapéu na altura y e na direção `angle` (rad em x, z): o menor dos cortes e direções vizinhos (nunca por fora da
+## malha); -1 se ali não há chapéu.
+static func shell_radius(shell: Dictionary, y: float, angle: float) -> float:
+	var reach: PackedFloat32Array = shell.reach
 	var span: float = float(shell.top) - float(shell.band)
-	if radii.size() < 2 or span <= 0.0:
-		return radii[0] if not radii.is_empty() else 0.0
-	var at := clampf((y - float(shell.band)) / span, 0.0, 1.0) * (radii.size() - 1)
-	return minf(radii[floori(at)], radii[ceili(at)])
+	var at := clampf((y - float(shell.band)) / span, 0.0, 1.0) * SHELL_STEPS if span > 0.0 else 0.0
+	var turn := fposmod(angle, TAU) / TAU * SHELL_BINS
+	var best := INF
+	for k in [floori(at), ceili(at)]:
+		for b in [floori(turn), ceili(turn)]:
+			var r := reach[k * SHELL_BINS + posmod(b, SHELL_BINS)]
+			if r >= 0.0:
+				best = minf(best, r)
+	return best if best < INF else -1.0
 
 
 ## #650: um ponto do cabelo (espaço da cabeça) levado para dentro do chapéu: acima da linha em que ele assenta fica sob o topo e dentro
-## do raio do contorno; logo abaixo dela (`HAT_TUCK`) fica dentro da borda de baixo do chapéu (preso sob ela: sem isso o triângulo
-## entre um anel achatado e um solto cruzava o chapéu em dentes); mais abaixo não muda (o volume sai por baixo da aba, como de verdade).
+## do contorno na direção dele; logo abaixo dela (`HAT_TUCK`) fica dentro da borda de baixo do chapéu (preso sob ela: sem isso o
+## triângulo entre um anel achatado e um solto cruzava o chapéu em dentes); mais abaixo, e onde o chapéu não está, não muda (o volume
+## sai por baixo da aba, como de verdade).
 static func fit_under(p: Vector3, shell: Dictionary) -> Vector3:
 	if shell.is_empty() or p.y < float(shell.band) - HAT_TUCK:
 		return p
-	if p.y <= float(shell.band):
-		var rim := Vector2(p.x, p.z)
-		var edge := maxf(shell_radius(shell, float(shell.band)) - HAT_MARGIN, 0.0)
-		return p if rim.length() <= edge else Vector3(rim.normalized().x * edge, p.y, rim.normalized().y * edge)
-	var y := minf(p.y, float(shell.top) - HAT_MARGIN)
+	var y := minf(p.y, float(shell.top) - HAT_MARGIN) if p.y > float(shell.band) else p.y
 	var flat := Vector2(p.x, p.z)
-	var reach := maxf(shell_radius(shell, y) - HAT_MARGIN, 0.0)
+	var reach := shell_radius(shell, maxf(y, float(shell.band)), atan2(p.z, p.x))
+	if reach < 0.0:
+		return p
+	reach = maxf(reach - HAT_MARGIN, 0.0)
 	if flat.length() > reach:
 		flat = flat.normalized() * reach
 	return Vector3(flat.x, y, flat.y)
 
 
 ## #650 (AD-417): o cabelo `style` sob o chapéu de contorno `shell`: o chapéu achata o que está acima da linha dele (o domo dos cachos
-## não atravessa mais o boné). `scale` é a escala do nó do cabelo (o volume dos cachos): a conta é no espaço da cabeça. Uma malha por
-## estilo, chapéu e escala (o volume vem em degraus de 5 do gene), em cache; o nó só troca a referência, nada por quadro.
-static func hair_under(style: String, hat: String, shell: Dictionary, scale: Vector3) -> Mesh:
+## não atravessa mais o boné). A conta é no espaço da cabeça com o volume cheio (`HAIR_FULL`, a escala do nó com os cachos no máximo):
+## com menos volume o nó encolhe tudo para o centro da cabeça e o cabelo segue dentro do chapéu. Uma malha por estilo e chapéu, em
+## cache e a mesma para todo volume: quem tem o mesmo corte e o mesmo chapéu divide a malha (o Godot desenha juntos), nada por quadro.
+static func hair_under(style: String, hat: String, shell: Dictionary) -> Mesh:
 	if shell.is_empty():
 		return hair(style)
-	return _cached("hair-%s|%s|%s" % [style, hat, scale], func():
+	return _cached("hair-%s|%s" % [style, hat], func():
 		var lists := MeshArrays.indexed(hair(style))
 		var vertices := (lists[0] as PackedVector3Array).duplicate()
 		for i in vertices.size():
-			var p: Vector3 = vertices[i] * scale
+			var p: Vector3 = vertices[i] * HAIR_FULL
 			var fitted := fit_under(p, shell)
 			if fitted != p:
-				vertices[i] = fitted / scale
+				vertices[i] = fitted / HAIR_FULL
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = vertices

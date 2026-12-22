@@ -187,8 +187,7 @@ func apply_look(p_look: Dictionary) -> void:
 	_hair_base = ramp_color(HAIR_RAMP, int(look.hair_tone))
 	_paint_hair()
 	_face_expression = "-" # a cor do cabelo pinta as sobrancelhas e a barba: o rosto refaz na próxima vez que estiver perto
-	var curl := float(clampi(roundi(float(look.hair_curl) / GENE_STEP) * GENE_STEP, 0, 100)) / 100.0 # #650: degraus de 5 (malha sob o chapéu em cache)
-	_hair_mesh.scale = Vector3(1.0 + 0.3 * curl, 1.0 + 0.35 * curl, 1.0 + 0.3 * curl)
+	_hair_mesh.scale = Vector3.ONE.lerp(NpcMesh.HAIR_FULL, float(look.hair_curl) / 100.0) # o volume dos cachos
 	_fit_hair()
 	var width := 0.85 + 0.4 * float(look.build) / 100.0
 	_torso_base = Vector3(width, 1.0, width)
@@ -606,12 +605,12 @@ func _set_hat(kind: String) -> void:
 
 
 ## #650 (AD-417): o cabelo sob o chapéu vestido fica dentro dele (achatado acima da linha em que o chapéu assenta, `NpcMesh.hair_under`);
-## sem chapéu ou de pijama (chapéu guardado), o cabelo inteiro. Só troca a referência da malha (em cache por estilo, chapéu e volume).
+## sem chapéu ou de pijama (chapéu guardado), o cabelo inteiro. Só troca a referência da malha (em cache por estilo e chapéu).
 func _fit_hair() -> void:
 	if _hair_mesh == null:
 		return
 	var kind := String(_hat.get_meta("kind", "")) if _hat != null and _hat.visible else ""
-	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind), _hair_mesh.scale)
+	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind))
 
 
 ## Corpo pelo estado (ADR-0047 etapa 3): escala por altura e idade, roupa e chapéu do ofício, cabelo pelo sexo, barriga de

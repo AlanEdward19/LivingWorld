@@ -22,7 +22,7 @@ const EPS := 0.0015
 const TRADES := {"straw": "lavrador", "cap": "ferreiro", "cloth": "padeiro", "helmet": "guarda", "hood": "sacerdote"}
 ## Os cortes de quem usa chapéu (adultos e idosos; criança e bebê vão sem chapéu): [estágio, mulher].
 const STAGES := [["Adult", true], ["Adult", false], ["Elder", true], ["Elder", false]]
-const CURLS := [0, 50, 100]
+const CURLS := [0, 25, 50, 75, 100]
 
 
 ## Um id de pessoa por corte de cabelo: {estilo: [id, estágio, mulher]}.
@@ -44,26 +44,58 @@ func _actor(id: int, stage: String, female: bool, trade: String, curl: int) -> N
 	return actor
 
 
-## O maior raio (distância ao eixo Y) em que os triângulos de `mesh` cortam o plano y (0 se não cortam).
-func _cut(mesh: Mesh, y: float) -> float:
+## O corte de `mesh` no plano y, em (x, z): um par de pontos por triângulo que o cruza.
+func _cut(mesh: Mesh, y: float) -> PackedVector2Array:
 	var lists := MeshArrays.indexed(mesh)
 	var vertices: PackedVector3Array = lists[0]
 	var indices: PackedInt32Array = lists[2]
 	var count := indices.size() if not indices.is_empty() else vertices.size()
-	var best := 0.0
+	var out := PackedVector2Array()
 	for t in range(0, count - 2, 3):
+		var hits := []
 		for e in 3:
 			var a: Vector3 = vertices[indices[t + e] if not indices.is_empty() else t + e]
 			var b: Vector3 = vertices[indices[t + (e + 1) % 3] if not indices.is_empty() else t + (e + 1) % 3]
-			if (a.y - y) * (b.y - y) > 0.0:
+			if (a.y - y) * (b.y - y) > 0.0 or absf(a.y - b.y) < 1e-7:
 				continue
-			for at in ([a, b] if absf(a.y - b.y) < 1e-6 else [a.lerp(b, (y - a.y) / (b.y - a.y))]):
-				best = maxf(best, Vector2(at.x, at.z).length())
+			var at := a.lerp(b, (y - a.y) / (b.y - a.y))
+			hits.append(Vector2(at.x, at.z))
+		if hits.size() >= 2:
+			out.append(hits[0])
+			out.append(hits[hits.size() - 1])
+	return out
+
+
+## O maior raio do corte (o chapéu por fora, em qualquer direção).
+func _widest(cut: PackedVector2Array) -> float:
+	var best := 0.0
+	for p in cut:
+		best = maxf(best, p.length())
 	return best
 
 
-## O chapéu como o jogo o desenha, cortado em SAMPLES alturas: {low (a 1ª altura em que ele fica por fora da cabeça), top, radii}.
+## Até onde o corte vai na direção `dir` (o raio que sai do eixo); -1 se ali não há chapéu.
+func _reach(cut: PackedVector2Array, dir: Vector2) -> float:
+	var best := -1.0
+	for i in range(0, cut.size() - 1, 2):
+		var edge := cut[i + 1] - cut[i]
+		var den := dir.cross(edge)
+		if absf(den) < 1e-9:
+			continue
+		var t := cut[i].cross(edge) / den
+		var s := cut[i].cross(dir) / den
+		if t >= 0.0 and s >= -1e-4 and s <= 1.0 + 1e-4:
+			best = maxf(best, t)
+	return best
+
+
+var _envelopes := {}
+
+
+## O chapéu como o jogo o desenha, cortado em SAMPLES alturas: {low (a 1ª altura em que ele fica por fora da cabeça), top, cuts}.
 func _envelope(hat: MeshInstance3D, skull: Mesh) -> Dictionary:
+	if _envelopes.has(hat.mesh):
+		return _envelopes[hat.mesh]
 	var bottom := INF
 	var top := -INF
 	for p in MeshArrays.indexed(hat.mesh)[0] as PackedVector3Array:
@@ -72,16 +104,18 @@ func _envelope(hat: MeshInstance3D, skull: Mesh) -> Dictionary:
 	var low := top
 	for k in SAMPLES + 1:
 		var y := lerpf(bottom, top, float(k) / SAMPLES)
-		if _cut(hat.mesh, y) >= _cut(skull, y):
+		if _widest(_cut(hat.mesh, y)) >= _widest(_cut(skull, y)):
 			low = y
 			break
-	var radii: Array = []
+	var cuts: Array = []
 	for k in SAMPLES + 1:
-		radii.append(_cut(hat.mesh, lerpf(low, top, float(k) / SAMPLES)))
-	return {"low": low, "top": top, "radii": radii}
+		cuts.append(_cut(hat.mesh, lerpf(low, top, float(k) / SAMPLES)))
+	_envelopes[hat.mesh] = {"low": low, "top": top, "cuts": cuts}
+	return _envelopes[hat.mesh]
 
 
-## Os vértices do cabelo (espaço do chapéu) acima da linha da testa e da linha do chapéu que ficam fora dele; e quantos foram vistos.
+## Os vértices do cabelo (espaço do chapéu) acima da linha da testa e da linha do chapéu que ficam fora dele na direção deles (o boné é
+## um prisma de 10 lados com pala: o raio maior do corte deixava o cabelo passar entre os cantos); e quantos foram vistos.
 func _outside(actor: Node3D) -> Array:
 	var hat := actor._hat as MeshInstance3D
 	var hair: MeshInstance3D = actor._hair_mesh
@@ -93,10 +127,14 @@ func _outside(actor: Node3D) -> Array:
 		var p: Vector3 = to_hat * v
 		if p.y <= maxf(FOREHEAD_Y, float(env.low)):
 			continue
-		seen += 1
+		var flat := Vector2(p.x, p.z)
 		var at := clampf((p.y - float(env.low)) / (float(env.top) - float(env.low)), 0.0, 1.0) * SAMPLES
-		var reach := maxf(float(env.radii[floori(at)]), float(env.radii[ceili(at)]))
-		if p.y > float(env.top) + EPS or Vector2(p.x, p.z).length() > reach + EPS:
+		var dir := flat.normalized() if flat.length() > 1e-6 else Vector2.RIGHT
+		var reach := maxf(_reach(env.cuts[floori(at)], dir), _reach(env.cuts[ceili(at)], dir))
+		if reach < 0.0 and p.y <= float(env.top):
+			continue # ali não há chapéu (a frente aberta do capuz)
+		seen += 1
+		if p.y > float(env.top) + EPS or flat.length() > reach + EPS:
 			out.append(p)
 	return [out, seen]
 
