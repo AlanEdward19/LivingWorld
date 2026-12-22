@@ -20,6 +20,7 @@ public class MapHashTests
     public void Map_hash_for_seed_42_is_pinned()
     {
         // #214 (AD-343): o mapa da vila de 100 cresceu de 60 para 85 células de lado (~70 por pessoa, casas e ruas em metros)
-        Assert.Equal("02660e18cfc60e0a665cfe27f6aff0a63a772d5f077e434543fb64ca78899b7b", HashOf(42));
+        // #637 (AD-411): a água é o riacho da borda e as nascentes (Hydrology), não 10% das células sorteadas uma a uma
+        Assert.Equal("a613761824340b2efce4c0b76baf895af5f90caa76c164668a207a777dbce0c2", HashOf(42));
     }
 }

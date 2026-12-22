@@ -13,6 +13,9 @@ const ApiClient := preload("res://Contract/api_client.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const S := preload("res://tests/test_street_life.gd")
 const Validator := preload("res://Contract/shape_validator.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const Season := preload("res://Scenes/render/season_palette.gd")
+const Busy := preload("res://tests/test_busy.gd")
 
 
 func _scenery() -> Array:
@@ -76,6 +79,44 @@ func test_a_rebuilt_terrain_keeps_the_engine_stumps_and_the_season_does_not_undo
 	check(scenery.crown_scale < 1.0, "a folhagem do motor encolheu as copas")
 	eq(scenery.crown_factor_at(a), 0.0, "e o toco segue sem copa (a conta da copa multiplica o fator do toco)")
 	scenery.queue_free()
+
+
+## #639: a copa encolhida (inverno da folhosa, árvore cortada) pousa no alto do tronco, nunca solta no ar; a conífera não perde a agulha.
+func test_the_crown_sits_on_the_trunk_and_the_conifer_keeps_its_needles_in_winter() -> void:
+	var before: Dictionary = Grid.trees
+	Grid.use_scale({"cellMeters": 1.5, "trees": Busy.ENGINE_TREES})
+	var made: Array = Scenery.tree_transforms(Vector2i(-4, 7), Vector3.ZERO)
+	var trunk: Transform3D = made[0]
+	var full: Transform3D = made[1]
+	var trunk_top := Scenery.TRUNK_HEIGHT * trunk.basis.y.y # o tronco vai do chão (0) até aqui
+	var full_base := full.origin.y - Scenery.CROWN_HEIGHT * 0.5 * full.basis.y.y
+	check(full_base <= trunk_top, "a copa cheia abraça o alto do tronco")
+	for shown in [1.0, Season.BARE_CROWN, Scenery.CUT_CROWN_MIN]:
+		var crown := Scenery.crown_at(full, shown)
+		var base := crown.origin.y - Scenery.CROWN_HEIGHT * 0.5 * crown.basis.y.y
+		check(absf(base - full_base) < 0.0001, "copa a %s: a base fica onde estava (%.3f, cheia %.3f)" % [shown, base, full_base])
+		check(base <= trunk_top + 0.0001, "copa a %s: pousada no tronco, não solta acima dele" % shown)
+	var terrain := {}
+	for x in range(0, 40):
+		for y in range(0, 40):
+			terrain[Vector2i(x, y)] = 1
+	var scenery := Scenery.new()
+	tree.root.add_child(scenery)
+	scenery.build(terrain, {}, [])
+	scenery.apply_season({"weather": {"foliage": {"fraction": 0.0, "phase": "bare", "turning": 0.0}}})
+	var conifers := 0
+	var broadleaves := 0
+	for cell: Vector2i in scenery._tree_index:
+		var i: int = scenery._tree_index[cell]
+		if bool(Scenery.tree_species(Scenery.cell_hash(cell, 7)).get("conifer", false)):
+			conifers += 1
+			eq(scenery.crown_shown(i), 1.0, "o pinheiro de %s segue com a copa cheia no inverno" % cell)
+		else:
+			broadleaves += 1
+			eq(scenery.crown_shown(i), Season.BARE_CROWN, "a folhosa de %s fica com o esqueleto de galhos" % cell)
+	check(conifers > 0 and broadleaves > 0, "há coníferas (%d) e folhosas (%d) no pedaço" % [conifers, broadleaves])
+	scenery.queue_free()
+	Grid.trees = before
 
 
 func test_the_app_asks_the_engine_for_the_cut_trees_and_draws_them() -> void:

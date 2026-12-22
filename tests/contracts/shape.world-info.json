@@ -7,6 +7,8 @@
     "doorWidthMeters": "number",
     "floorMeters": "number",
     "trees": {
+      "broadleafSpread": "number",
+      "coniferSpread": "number",
       "oldYears": "number",
       "species": [
         {

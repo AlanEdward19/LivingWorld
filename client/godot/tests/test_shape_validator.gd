@@ -203,12 +203,17 @@ func test_stream_validates_interior_deltas_and_accepts_null_action() -> void:
 func test_world_info_and_pause_status_shapes_are_frozen() -> void:
 	var transport := FakeTransport.new()
 	var scale := {"cellMeters": 1.5, "doorMeters": 2.0, "doorWidthMeters": 0.9, "floorMeters": 3.0, "windowMeters": 1.0, "windowSillMeters": 1.0,
-		"trees": {"oldYears": 120.0, "youngShare": 0.3, "species": [{"id": "carvalho", "weight": 1.0, "adultMinMeters": 15.0, "adultMaxMeters": 25.0, "adultYears": 40.0, "trunkFraction": 0.4, "conifer": false}]}}
+		"trees": {"oldYears": 120.0, "youngShare": 0.3, "broadleafSpread": 0.3, "coniferSpread": 0.18, "species": [{"id": "carvalho", "weight": 1.0, "adultMinMeters": 15.0, "adultMaxMeters": 25.0, "adultYears": 40.0, "trunkFraction": 0.4, "conifer": false}]}}
 	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": "", "technologyAxes": ["pace"], "scale": scale}})
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": true, "ticksPerSecond": 1.0, "atMs": 3 * 3600000, "tickDeltaMs": 3600000, "year": 0, "playerSpeed": 1, "pausedBy": "alan", "pauseReason": "x", "pausedAtMs": 3 * 3600000, "pauseMaxMs": 48 * 3600000}})
 	var api := ApiClient.new(transport)
 	eq((await api.world_info()).ok, true)
 	eq((await api.clock_status()).ok, true, "pausa de admin preenchida passa")
+	# #639 (AD-411): a largura da copa do motor faz parte do contrato; sem ela o cliente desenharia a copa por conta própria
+	var no_spread := scale.duplicate(true)
+	no_spread["trees"].erase("broadleafSpread")
+	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": "", "technologyAxes": ["pace"], "scale": no_spread}})
+	eq((await api.world_info()).ok, false, "sem a largura da copa reprova")
 
 	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "technologyAxes": ["pace"], "scale": scale}})
 	eq((await api.world_info()).ok, false, "sem periodId reprova")

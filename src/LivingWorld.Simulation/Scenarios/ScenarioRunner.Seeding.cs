@@ -19,7 +19,7 @@ namespace LivingWorld.Simulation.Scenarios;
 public static partial class ScenarioRunner
 {
     public static WorldMap DefaultMap(ulong seed, CostWeights? cost = null) =>
-        MapGenerator.Generate(seed, width: 10, height: 10, regionSize: 5, DefaultCatalog, cost ?? DefaultCostWeights, [])
+        MapGenerator.Generate(seed, width: 10, height: 10, regionSize: 5, DefaultCatalog, cost ?? DefaultCostWeights, [], dryAnchors: [DefaultVillageLocation])
             .Value ?? throw new InvalidOperationException("gerador default falhou — bug no gerador, não no cenário");
 
     internal const int MinMapSideCells = 30;
@@ -40,7 +40,9 @@ public static partial class ScenarioRunner
     internal static WorldMap InitialMap(ulong seed, int initialPopulation, CostWeights? cost = null)
     {
         int side = InitialMapSideForPopulation(initialPopulation);
-        return MapGenerator.Generate(seed, side, side, regionSize: LivingWorld.Domain.Geography.WorldScale.RegionCells, DefaultCatalog, cost ?? DefaultCostWeights, [])
+        // #637 (AD-411): a vila de código nasce em DefaultVillageLocation (o canto): o riacho e as nascentes ficam longe dela
+        return MapGenerator.Generate(seed, side, side, regionSize: LivingWorld.Domain.Geography.WorldScale.RegionCells, DefaultCatalog, cost ?? DefaultCostWeights, [],
+            dryAnchors: [DefaultVillageLocation])
             .Value ?? throw new InvalidOperationException("gerador de mapa inicial falhou — bug no gerador, não no cenário");
     }
 

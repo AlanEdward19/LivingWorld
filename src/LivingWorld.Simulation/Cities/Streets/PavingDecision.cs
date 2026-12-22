@@ -181,7 +181,8 @@ internal static class PavingDecision
     internal static long HoursFor(WorldState world, CellCoord cell, GroundSurface surface, LivingWorld.Domain.Economy.Workplace? from = null)
     {
         var rules = world.StreetRules;
-        var source = from?.Location ?? NearestSource(world, cell, surface, radius: 40);
+        // #637 (AD-411): o cascalho vem do leito do riacho, que agora é raro e corre na mata da borda: o alcance vai a 100 células (150 m)
+        var source = from?.Location ?? NearestSource(world, cell, surface, radius: surface == GroundSurface.Stone ? 40 : 100);
         if (source is not { } s) return -1;
         // AD-179 (item 175): a ida carregada (fonte → trecho) é mais lenta; a volta, de mãos vazias
         double haul = StreetRoutes.CostOf(world, s, cell).Cost * LivingWorld.Simulation.Emergence.Mobility.LoadFactorOfKg(rules, rules.SiteLoadKg)
@@ -193,6 +194,11 @@ internal static class PavingDecision
     private static CellCoord? NearestSource(WorldState world, CellCoord cell, GroundSurface surface, int radius)
     {
         var map = world.Map;
+        if (surface != GroundSurface.Stone) // a água é rara: o índice dela, não o anel célula a célula
+        {
+            var near = LivingWorld.Simulation.Economy.Supply.WaterIndex.Within(map, cell, radius);
+            return near.Count > 0 ? near[0].Cell : null;
+        }
         int stone = world.StreetRules.StoneTerrainId;
         for (int r = 0; r <= radius; r++)
             for (int dy = -r; dy <= r; dy++)

@@ -17,6 +17,7 @@ const STUMP_METERS := 0.5 ## #243/#214: o toco fica a meio metro do chão, qualq
 
 var _crown_colors: Array = [] ## cor de verão de cada copa (a estação recolore a partir dela)
 var _crown_transforms: Array = [] ## AD-189: a copa cheia de cada árvore (a folhagem do motor encolhe a partir dela)
+var _evergreen: PackedByteArray = PackedByteArray() ## #639: 1 na conífera (a espécie do motor): a agulha fica no inverno, a folhagem não a encolhe
 var crown_scale := 1.0 ## testável: tamanho da copa agora (folhagem do motor)
 const TRUNK_LIFT := 0.25 ## o tronco é desenhado com o pé no chão: a malha sobe meia altura
 const STUMP_HEIGHT := 0.22 ## #243: o toco é este tanto da altura do tronco
@@ -95,7 +96,9 @@ static func tree_transforms(cell: Vector2i, foot: Vector3) -> Array:
 	var trunk_units := Grid.units(trunk_m)
 	var crown_units := Grid.units(crown_m * 1.1) # a copa abraça o alto do tronco
 	var girth := Grid.units(clampf(meters / 40.0, 0.08, 0.6)) / TRUNK_RADIUS # raio do tronco: ~0,5 m de diâmetro numa árvore de 20 m
-	var spread := Grid.units(meters * (CONIFER_SPREAD if conifer else BROADLEAF_SPREAD)) / CROWN_RADIUS
+	# #639 (AD-411): a largura da copa é a do motor (`scale.trees`: broadleafSpread, coniferSpread), a mesma que tira a árvore cuja copa entra num prédio
+	var spread_of := float(Grid.trees.get("coniferSpread", CONIFER_SPREAD)) if conifer else float(Grid.trees.get("broadleafSpread", BROADLEAF_SPREAD))
+	var spread := Grid.units(meters * spread_of) / CROWN_RADIUS
 	var trunk := Transform3D(Basis().scaled(Vector3(girth, trunk_units / TRUNK_HEIGHT, girth)), foot)
 	var crown := Transform3D(Basis().scaled(Vector3(spread, crown_units / CROWN_HEIGHT, spread)),
 		foot + Vector3(0, trunk_units - Grid.units(crown_m * 0.1) + crown_units * 0.5, 0))
@@ -109,6 +112,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 	var trunks: Array = []
 	var crowns: Array = []
 	_tree_index = {}
+	_evergreen = PackedByteArray()
 	_stage_of = {}
 	_hidden = {}
 	_cut = {}
@@ -131,6 +135,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array) -> void:
 			_chunks.get_or_add(Vector2i(floori(cell.x / float(CHUNK)), floori(cell.y / float(CHUNK))), []).append(trunks.size())
 			var color := Color.from_hsv(0.28 + cell_hash(cell, 4) * 0.06, 0.55, 0.45 + cell_hash(cell, 5) * 0.2)
 			var made := tree_transforms(cell, Grid.to_world(cell) + jitter)
+			_evergreen.append(1 if bool(tree_species(cell_hash(cell, 7)).get("conifer", false)) else 0)
 			trunks.append(made[0])
 			crowns.append([made[1], color])
 		elif roll < 0.2:
@@ -175,11 +180,27 @@ func apply_season(climate: Dictionary) -> void:
 			_place_crown(node.multimesh, i)
 
 
-## A copa `i` pelo tamanho da folhagem do motor e pelo que resta da árvore cortada (#243).
+## A copa `i` pelo tamanho da folhagem do motor e pelo que resta da árvore cortada (#243). #639: a conífera não perde a agulha no inverno.
 func _place_crown(multi: MultiMesh, i: int) -> void:
-	var full: Transform3D = _crown_transforms[i]
-	var factor := 0.0 if _cut.has(i) else (_crown_factor[i] if i < _crown_factor.size() else 1.0) # #448: a recortada da vista fica sem copa
-	multi.set_instance_transform(i, Transform3D(full.basis.scaled(Vector3.ONE * maxf(crown_scale * factor, 0.0001)), full.origin))
+	multi.set_instance_transform(i, crown_at(_crown_transforms[i], crown_shown(i)))
+
+
+## #639: quanto da copa cheia da árvore `i` aparece agora: a folhagem do motor (só na folhosa: a conífera é sempre-verde) vezes o que resta
+## da árvore cortada; 0 na recortada da vista (#448) e na que o motor não aceita.
+func crown_shown(i: int) -> float:
+	if _cut.has(i):
+		return 0.0
+	var leaves := 1.0 if i < _evergreen.size() and _evergreen[i] == 1 else crown_scale
+	return leaves * (_crown_factor[i] if i < _crown_factor.size() else 1.0)
+
+
+## #639: a copa encolhida pousa no alto do tronco: a escala é a partir da base da copa (antes era do centro, e a copa menor do inverno ou da
+## árvore cortada ficava solta no ar, acima do tronco). A base da copa cheia não sai do lugar; só a largura e a altura encolhem.
+static func crown_at(full: Transform3D, shown: float) -> Transform3D:
+	var s := maxf(shown, 0.0001)
+	var half := CROWN_HEIGHT * 0.5 * full.basis.y.length()
+	var base := full.origin.y - half
+	return Transform3D(full.basis.scaled(Vector3.ONE * s), Vector3(full.origin.x, base + half * s, full.origin.z))
 
 
 ## #243: o estado das árvores tocadas, como o motor o diz (`GET /world/trees`: x, y, left, capacity, stage). A árvore inteira segue a regra
@@ -227,9 +248,19 @@ func apply_clear(zones: Array) -> void:
 	var trunks := get_node_or_null("Trunks") as MultiMeshInstance3D
 	var want: Dictionary = {}
 	if not zones.is_empty():
+		var rects: Array = [] # #639: a zona de uma célula só (a árvore cuja copa entra num prédio) vai direto ao índice, sem varrer a lista
+		for zone in zones:
+			if not zone is Dictionary:
+				continue
+			if int(zone.get("w", 0)) == 1 and int(zone.get("h", 0)) == 1:
+				var one := Vector2i(int(zone.get("x", 0)), int(zone.get("y", 0)))
+				if _tree_index.has(one):
+					want[int(_tree_index[one])] = true
+			else:
+				rects.append(zone)
 		for cell in _tree_index:
-			for zone in zones:
-				if zone is Dictionary and cell.x >= int(zone.get("x", 0)) and cell.x < int(zone.get("x", 0)) + int(zone.get("w", 0)) \
+			for zone in rects:
+				if cell.x >= int(zone.get("x", 0)) and cell.x < int(zone.get("x", 0)) + int(zone.get("w", 0)) \
 						and cell.y >= int(zone.get("y", 0)) and cell.y < int(zone.get("y", 0)) + int(zone.get("h", 0)):
 					want[int(_tree_index[cell])] = true
 					break

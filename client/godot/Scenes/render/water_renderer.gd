@@ -20,9 +20,10 @@ const COLORS := {"shallow": Color(0.32, 0.56, 0.68), "deep": Color(0.10, 0.27, 0
 ## O céu é o mesmo do lago; o fundo, mais cinza (lama rasa): de cima a poça rasa é sobretudo o céu refletido, nunca um buraco escuro.
 const SPRING_COLORS := {"shallow": Color(0.42, 0.54, 0.61), "deep": Color(0.29, 0.41, 0.50), "sky": Color(0.74, 0.85, 0.93),
 	"ice": Color(0.84, 0.89, 0.93)}
-const RIM_COLOR := Color(0.43, 0.39, 0.33)
-const SPRING_MAX := 4 ## #537: trecho de água do motor com até isto de células ligadas (8 vizinhas) é fonte/olho-d'água (≈92% no mapa gerado)
-const RIM_THRESHOLD := 0.66 ## a margem: o mesmo campo sem o corte, num limiar menor (anel de ~0,08 célula ≈ 12 cm em volta da água)
+## #637 (AD-411): a margem é pedra molhada clara, perto do chão (a de antes, terra escura, lia como um contorno preto grosso em volta de cada fonte).
+const RIM_COLOR := Color(0.55, 0.52, 0.47)
+const SPRING_MAX := 4 ## #537: trecho de água do motor com até isto de células ligadas (8 vizinhas) é fonte/olho-d'água (#637: as nascentes raras do motor)
+const RIM_THRESHOLD := 0.69 ## a margem: o mesmo campo sem o corte, num limiar menor (#637: anel de ~0,06 célula ≈ 9 cm em volta da água)
 const SPRING_SUB := 6 ## #537: a fonte (1,4 m de água) vista de perto pede contorno mais fino que o do lago: 6 pontos por célula, borda redonda
 const SPRING_LEVEL := 0.03 ## a fonte fica rente ao chão (o chão não desce em volta dela); a margem logo abaixo
 const SUB := 3 ## pontos do campo por célula (contorno com 3 vértices por lado de célula)

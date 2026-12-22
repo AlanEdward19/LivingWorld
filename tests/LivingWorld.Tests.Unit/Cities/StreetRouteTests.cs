@@ -25,15 +25,18 @@ public class StreetRouteTests
     }
 
     /// <summary>Duas células longe de prédio, na mesma linha, terreno plano qualquer.</summary>
-    /// <summary>Trecho reto de 20 células secas (e a fileira de cima também, de terreno não mais pesado).</summary>
+    /// <summary>Trecho reto de 20 células secas (e a fileira de cima também, de terreno não mais pesado). A reta do mapa pesa o terreno
+    /// só pelas duas pontas: cada célula da fileira de cima não pesa mais que a ponta mais leve (#637: com a água rara o primeiro trecho seco
+    /// caiu onde o miolo da reta é mais pesado que as pontas, e a trilha de cima, medida célula a célula, perdia da reta subestimada).</summary>
     private static (CellCoord A, CellCoord B) OpenPair(WorldState world)
     {
         bool Dry(int x, int y) => !world.Map.CellAt(new CellCoord(x, y)).HasWater;
+        double Weight(int x, int y) => world.Map.Cost.WeightOf(world.Map.CellAt(new CellCoord(x, y)).Terrain);
         for (int y = world.Map.Height - 3; y > 2; y--)
             for (int x = 1; x + 21 < world.Map.Width; x++)
                 if (Enumerable.Range(x, 20).All(c => Dry(c, y) && Dry(c, y - 1))
-                    && Enumerable.Range(x, 20).Sum(c => world.Map.Cost.WeightOf(world.Map.CellAt(new CellCoord(c, y - 1)).Terrain))
-                       <= Enumerable.Range(x, 20).Sum(c => world.Map.Cost.WeightOf(world.Map.CellAt(new CellCoord(c, y)).Terrain)))
+                    && Enumerable.Range(x, 20).Sum(c => Weight(c, y - 1)) <= Enumerable.Range(x, 20).Sum(c => Weight(c, y))
+                    && Enumerable.Range(x, 20).All(c => Weight(c, y - 1) <= Math.Min(Weight(x, y), Weight(x + 19, y))))
                     return (new CellCoord(x, y), new CellCoord(x + 19, y));
         throw new InvalidOperationException("mapa sem trecho seco");
     }
