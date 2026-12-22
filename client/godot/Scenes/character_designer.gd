@@ -14,6 +14,7 @@ signal warning(text: String)
 
 const STEPS := ["Origem", "Identidade", "Aparência", "Atributos", "Revisar"]
 const SEXES := [["", "Sortear"], ["Female", "Mulher"], ["Male", "Homem"]]
+const OUTFIT_OF_TRADE := "O do ofício" ## #646: em branco, o motor veste o traje do ofício (dado do período), não um sorteio
 const ROLES := [["newcomer", "Recém-chegado(a) de fora"], ["child", "Filho(a) de alguém da cidade"], ["grandchild", "Neto(a) de alguém da cidade"],
 	["sibling", "Irmão(ã) de alguém da cidade"], ["nephew", "Sobrinho(a) de alguém da cidade"], ["uncle", "Tio(a) de alguém da cidade"],
 	["cousin", "Primo(a) de alguém da cidade"], ["spouse", "Cônjuge de alguém da cidade"], ["sibling-in-law", "Cunhado(a) de alguém da cidade"],
@@ -329,7 +330,8 @@ func _build_look(box: VBoxContainer) -> void:
 	_heading(box, "Como você é?", "Mexa nas barras ou use Aleatório em cada grupo. Barra apagada: o motor decide.")
 	var top := HBoxContainer.new()
 	box.add_child(top)
-	MenuKit.button("Tudo aleatório", top, func(): _randomize_look(_all_look_keys()))
+	var random_button: Button = MenuKit.button("Tudo aleatório", top, random_look)
+	random_button.tooltip_text = "Sorteia o corpo; a roupa fica a do ofício"
 	MenuKit.button("Deixar tudo com o motor", top, func(): _clear_keys(_all_look_keys()))
 	for group in GROUPS:
 		var keys: Array = group[1]
@@ -358,7 +360,7 @@ func _build_look(box: VBoxContainer) -> void:
 	outfit_head.add_child(outfit_title)
 	MenuKit.button("Aleatório", outfit_head, func(): _randomize_look(["outfit"]))
 	MenuKit.button("Motor decide", outfit_head, func(): _clear_keys(["outfit"]))
-	outfit_select = _select(box, "Traje", ["Sortear"])
+	outfit_select = _select(box, "Traje", [OUTFIT_OF_TRADE])
 
 
 func _build_attributes(box: VBoxContainer) -> void:
@@ -543,6 +545,24 @@ func _all_look_keys() -> Array:
 	return keys
 
 
+## #646 (AD-414): a roupa na ficha, dita como roupa ("Roupa de artesã"): o nome do traje sozinho, logo abaixo de "Ofício: Artesã", lia
+## como o ofício repetido (ou, antes, como outro ofício: "Clérigo" numa artesã).
+static func outfit_text(character: Dictionary) -> String:
+	var dress := String(character.get("outfitName", ""))
+	return "Roupa de " + dress.to_lower() if dress != "" else "Roupa"
+
+
+## #646 (AD-414): o "Tudo aleatório": sorteia o corpo e devolve a roupa ao motor, que veste o traje do ofício (o sorteio de traje
+## vestia "Camponês" numa artesã). Sortear só a roupa continua no "Aleatório" do grupo dela: escolha explícita de quem cria.
+func random_look() -> void:
+	var keys := _all_look_keys()
+	keys.erase("outfit")
+	_syncing = true
+	outfit_select.select(0)
+	_syncing = false
+	_randomize_look(keys)
+
+
 ## Sorteia no cliente os valores do grupo (a interface só propõe; o motor valida na prévia). `outfit` sorteia o traje.
 func _randomize_look(keys: Array) -> void:
 	_syncing = true
@@ -652,7 +672,7 @@ func _fill_options() -> void:
 		profession_select.set_item_metadata(profession_select.item_count - 1, int(p.id))
 	_name_professions()
 	outfit_select.clear()
-	outfit_select.add_item("Sortear")
+	outfit_select.add_item(OUTFIT_OF_TRADE)
 	for name in options.get("outfits", []):
 		outfit_select.add_item(String(name))
 	origin_select.clear()
@@ -986,7 +1006,7 @@ func _update_review() -> void:
 	lines.append("2 · Identidade: %s, %d anos, %s. Começa com %s moedas." % [state.name, int(state.ageYears),
 		_profession_text(state), NumText.integer(int(state.money))])
 	var look: Dictionary = state.look
-	lines.append("3 · Aparência: %s, %s, %.0f kg." % [String(state.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
+	lines.append("3 · Aparência: %s, %s, %.0f kg." % [outfit_text(state), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("4 · Atributos: %s" % _attrs_note.text.trim_prefix("O motor sorteou: ").trim_suffix("."))
 	_review.text = "\n\n".join(lines)
 	if String(role.kind) == "newcomer" and String(role.get("fromCityId", "")) != "":
@@ -1096,7 +1116,7 @@ static func describe(c: Dictionary) -> String:
 	var look: Dictionary = c.look
 	var lines: Array[String] = ["%s · %s, %d anos" % [c.name, sex, int(c.ageYears)]]
 	lines.append("Ofício: %s" % _profession_text(c).trim_prefix("ofício "))
-	lines.append("%s · %s · %.0f kg" % [String(c.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
+	lines.append("%s · %s · %.0f kg" % [outfit_text(c), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("Saúde %d · Dinheiro %s" % [int(c.health), NumText.integer(int(c.money))])
 	lines.append(_role_text(c))
 	return "\n".join(lines)

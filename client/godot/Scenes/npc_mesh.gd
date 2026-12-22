@@ -201,6 +201,18 @@ static func hair(style: String) -> Mesh:
 		return _dome(0.145, 0.158, tilt))
 
 
+const HOOD_OPENING := 0.3 * PI ## #646: meia abertura do capuz na frente (±54°): o rosto inteiro à mostra, de frente e girando
+
+
+## #646 (AD-414): o capuz (traje de clérigo/religiosa) cobre o alto, a nuca e os lados da cabeça e deixa o rosto aberto, por fora do
+## cabelo mais cheio. Antes era uma esfera fechada em volta da cabeça: a frente dela passava diante dos olhos (faixa roxa na prévia).
+static func hood() -> Mesh:
+	return _cached("hood", func():
+		var p: Array = [Vector2(0.125, -0.2), Vector2(0.155, -0.12), Vector2(0.17, -0.03), Vector2(0.172, 0.05), Vector2(0.16, 0.12),
+			Vector2(0.125, 0.175), Vector2(0.065, 0.205), Vector2(0, 0.215)]
+		return lathe(p, 12, Vector2.ONE, Transform3D(Basis(), Vector3(0, 0, -0.01)), Vector2(HOOD_OPENING, TAU - HOOD_OPENING)))
+
+
 static func _dome(radius: float, top: float, xf: Transform3D) -> ArrayMesh:
 	var lower := 0.03 # a linha do cabelo na frente fica acima dos olhos e das sobrancelhas depois da inclinação
 	var p: Array = [Vector2(radius * 0.97, lower - 0.035)]

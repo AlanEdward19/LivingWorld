@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 
@@ -5,13 +6,19 @@ namespace LivingWorld.Domain.Population;
 
 /// <summary>Catálogo de ids de cultura/profissão/tipo-de-local válidos para um cenário
 /// — mesmo padrão de <see cref="GeographyCatalog"/>. Conjunto vazio = sem restrição
-/// declarada (id passa), igual à convenção já usada para bioma/recurso.</summary>
+/// declarada (id passa), igual à convenção já usada para bioma/recurso. #646 (AD-414): <see cref="ProfessionOutfits"/> é o traje
+/// de cada ofício que o período declara (<c>Dynamics.ProfessionBiases[].Outfit</c>); nulo = nenhum declarado (fora do snapshot: hash igual).</summary>
 public sealed record PopulationCatalog(
     HashSet<int> CultureIds,
     HashSet<int> ProfessionIds,
     HashSet<int> LocationTypeIds,
-    IReadOnlyDictionary<int, double>? ProfessionWeights = null)
+    IReadOnlyDictionary<int, double>? ProfessionWeights = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, int>? ProfessionOutfits = null)
 {
+    /// <summary>O traje de quem exerce <paramref name="profession"/> (índice de <see cref="Appearance.OutfitNames"/>), se o período o declara.</summary>
+    public int? OutfitOf(ProfessionType profession) =>
+        ProfessionOutfits is not null && ProfessionOutfits.TryGetValue(profession.Id, out var outfit) ? outfit : null;
+
     public bool IsValidCulture(CultureId culture) => CultureIds.Count == 0 || CultureIds.Contains(culture.Id);
 
     public bool IsValidProfession(ProfessionType profession) =>

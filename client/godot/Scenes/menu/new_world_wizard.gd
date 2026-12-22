@@ -306,8 +306,8 @@ func load_periods() -> void:
 
 func select_period(id: String) -> void:
 	selected_period = id
-	for i in period_cards.get_child_count():
-		(period_cards.get_child(i) as Button).set_pressed_no_signal(i < period_ids.size() and period_ids[i] == id)
+	_mark_choices()
+	_focus_follows_choice()
 	period_info.text = "Carregando…"
 	var scenario: String = await api.period_scenario(id, seed_value)
 	if selected_period != id:
@@ -401,6 +401,25 @@ func pick_period(id: String) -> void:
 func _mark_choices() -> void:
 	for i in period_cards.get_child_count():
 		(period_cards.get_child(i) as Button).set_pressed_no_signal(i < period_ids.size() and period_ids[i] == selected_period)
+
+
+## #645 (AD-414): um destaque só entre os cartões. O foco do teclado que está num cartão (ou em lugar nenhum) vai para o escolhido:
+## escolher por fora (Surpreenda-me, o passo `period:` da gravação, o 1º ao abrir) não deixa a moldura num e o preenchimento noutro.
+## Foco fora dos cartões (num botão de baixo) fica onde está.
+func _focus_follows_choice() -> void:
+	var chosen := period_ids.find(selected_period)
+	if not is_inside_tree() or chosen < 0 or chosen >= period_cards.get_child_count() or not period_cards.is_visible_in_tree():
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or focused.get_parent() == period_cards:
+		(period_cards.get_child(chosen) as Control).grab_focus()
+
+
+## #645: o foco que anda pelos cartões (setas, Tab) escolhe o cartão em que para, como num seletor: o destacado é o que será usado.
+## O clique também põe o foco, mas quem escolhe é o `pressed` (pick_period): senão o 1º clique já contaria como o 2º e avançaria.
+func focus_period(id: String) -> void:
+	if id != selected_period and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		await select_period(id)
 
 
 func set_population(count: int) -> void:

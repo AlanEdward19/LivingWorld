@@ -1798,6 +1798,16 @@ func announce_area() -> void:
 		toasts.push(String(store.city.name))
 
 
+## #222: a barra do topo (velocidades, passo, ano) e a linha de ajuda são do espectador: somem no modo jogador. #646 (AD-414): e com o
+## criador aberto, que é a tela inteira: a barra aparecia cortada atrás da margem de cima e a ajuda por cima da borda de baixo do modal.
+func sync_chrome() -> void:
+	var creating: bool = creator != null and is_instance_valid(creator) and creator.visible
+	if help_label != null:
+		help_label.visible = not player_mode and not creating
+	if top_bar != null:
+		top_bar.visible = not player_mode and not creating
+
+
 func set_player_mode(on: bool) -> void:
 	if on == player_mode:
 		player_hud.set_rpg(on)
@@ -1822,9 +1832,7 @@ func set_player_mode(on: bool) -> void:
 		world_view.events.visible = not on # AD-197p: os marcadores de acontecimento (alfinetes) são do espectador
 	if help_label != null:
 		help_label.text = AppUi.PLAYER_HELP if on else AppUi.HELP
-		help_label.visible = not on # #222: a moldura mostra as teclas do jogador
-	if top_bar != null:
-		top_bar.visible = not on # #222: velocidades, passo e ano são do espectador; a moldura mostra a hora
+	sync_chrome() # #222: a moldura mostra as teclas e a hora do jogador
 	if world_view != null and world_view.cities != null:
 		world_view.cities.set_labels_visible(not on) # #246: a placa 3D da cidade ("1 na cidade · 0 na rua · parado 1") cobria a tela em 3ª pessoa
 	if on:
