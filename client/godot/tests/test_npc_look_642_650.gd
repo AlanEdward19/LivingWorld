@@ -114,7 +114,25 @@ func _envelope(hat: MeshInstance3D, skull: Mesh) -> Dictionary:
 	return _envelopes[hat.mesh]
 
 
-## Os vértices do cabelo (espaço do chapéu) acima da linha da testa e da linha do chapéu que ficam fora dele na direção deles (o boné é
+## Pontos da superfície de `mesh`: os vértices, três pontos em cada aresta e o meio de cada face (só os vértices não veem a face que
+## atravessa o chapéu entre um vértice de dentro e um de fora).
+func _surface(mesh: Mesh) -> PackedVector3Array:
+	var lists := MeshArrays.indexed(mesh)
+	var vertices: PackedVector3Array = lists[0]
+	var indices: PackedInt32Array = lists[2]
+	var out := vertices.duplicate()
+	for t in range(0, (indices.size() if not indices.is_empty() else vertices.size()) - 2, 3):
+		var c: Array[Vector3] = []
+		for e in 3:
+			c.append(vertices[indices[t + e] if not indices.is_empty() else t + e])
+		for e in 3:
+			for w in [0.25, 0.5, 0.75]:
+				out.append(c[e].lerp(c[(e + 1) % 3], w))
+		out.append((c[0] + c[1] + c[2]) / 3.0)
+	return out
+
+
+## Os pontos do cabelo (espaço do chapéu) acima da linha da testa e da linha do chapéu que ficam fora dele na direção deles (o boné é
 ## um prisma de 10 lados com pala: o raio maior do corte deixava o cabelo passar entre os cantos); e quantos foram vistos.
 func _outside(actor: Node3D) -> Array:
 	var hat := actor._hat as MeshInstance3D
@@ -123,7 +141,7 @@ func _outside(actor: Node3D) -> Array:
 	var to_hat: Transform3D = hat.transform.affine_inverse() * hair.transform
 	var out := []
 	var seen := 0
-	for v in MeshArrays.indexed(hair.mesh)[0] as PackedVector3Array:
+	for v in _surface(hair.mesh):
 		var p: Vector3 = to_hat * v
 		if p.y <= maxf(FOREHEAD_Y, float(env.low)):
 			continue
@@ -154,10 +172,10 @@ func test_no_hair_above_the_forehead_line_is_outside_the_hat_for_every_style_hat
 					var result := _outside(actor)
 					checked += int(result[1])
 					if not (result[0] as Array).is_empty():
-						bad.append("%s + %s, volume %d: %d vértices fora (ex.: %s)" % [style, kind, curl, result[0].size(), result[0][0]])
+						bad.append("%s + %s, volume %d: %d pontos fora (ex.: %s)" % [style, kind, curl, result[0].size(), result[0][0]])
 				actor.free()
 	eq(bad, [], "o cabelo fica sob o chapéu")
-	check(checked > 1000, "o teste viu o cabelo sob o chapéu (%d vértices)" % checked)
+	check(checked > 1000, "o teste viu o cabelo sob o chapéu (%d pontos)" % checked)
 
 
 func test_the_creator_preview_keeps_voluminous_hair_under_the_whole_hat() -> void:

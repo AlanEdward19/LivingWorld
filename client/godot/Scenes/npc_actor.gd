@@ -605,12 +605,13 @@ func _set_hat(kind: String) -> void:
 
 
 ## #650 (AD-417): o cabelo sob o chapéu vestido fica dentro dele (achatado acima da linha em que o chapéu assenta, `NpcMesh.hair_under`);
-## sem chapéu ou de pijama (chapéu guardado), o cabelo inteiro. Só troca a referência da malha (em cache por estilo e chapéu).
+## sem chapéu ou de pijama (chapéu guardado), o cabelo inteiro. Só troca a referência da malha (em cache por estilo, chapéu e degrau de volume).
 func _fit_hair() -> void:
 	if _hair_mesh == null:
 		return
 	var kind := String(_hat.get_meta("kind", "")) if _hat != null and _hat.visible else ""
-	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind))
+	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind),
+		NpcMesh.hair_volume((_hair_mesh.scale.x - 1.0) / (NpcMesh.HAIR_FULL.x - 1.0)))
 	_shade_head()
 
 
