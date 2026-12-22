@@ -28,6 +28,7 @@ const TELEPORT_M := 1.0 ## folga fixa do passo de um quadro (m)
 const RUN_MPS := 3.0 ## correndo: passo de um quadro acima de TELEPORT_M + isto × os segundos de mundo do quadro = teleporte
 const CAMERA_JUMP_M := 3.0 ## câmera que anda mais que isto num quadro saltou
 const CLOCK_JUMP_S := 0.5 ## relógio do mundo que pula mais que isto além do ritmo num quadro (segundos de mundo)
+const HELD_RATE := 0.5 ## #617: segundos de mundo por segundo de vídeo; abaixo disto o motor segura o mundo e m/s de mundo não diz nada
 const Grid := preload("res://Scenes/grid.gd")
 const CLOSE_M := 0.3 ## #638: dois corpos a menos disto (m, no chão) estão um dentro do outro
 const CLOSE_S := 2.0 ## #638: ... e colados por mais que isto (s de vídeo) é defeito
@@ -286,6 +287,8 @@ static func _cut(host: Node) -> void:
 	print("reel-mark: end %s %d" % [scene_name, Engine.get_frames_drawn()])
 	if watch != null and is_instance_valid(watch):
 		print("reel-check: %s %s" % [scene_name, watch.report()])
+		if watch.held_frames > 0:
+			print("reel-parado: %s %s" % [scene_name, watch.held_report()])
 		watch.queue_free()
 	watch = null
 	if gap != null and is_instance_valid(gap):
@@ -553,6 +556,11 @@ class Watch extends Node:
 	var _seen := {} ## quem apareceu na cena
 	var _walking := {} ## quem andou nela (mais de 1 cm num quadro)
 	var _paces := PackedFloat32Array() ## #597: a velocidade desenhada (m/s de mundo) de cada passo de quem andava, para p50/p95/máx
+	var held_frames := 0 ## #617: quadros com o mundo quase parado (HELD_RATE) ou o relógio voltando
+	var _held := false ## este quadro é um deles
+	var _delta := 0.0 ## a duração do quadro (s de vídeo)
+	var _held_paces := PackedFloat32Array() ## #617: a velocidade na tela (m/s de vídeo) de cada passo dado nesses quadros
+	var _held_walking := {} ## #617: quem se mexeu neles
 	var _in_spring := {} ## #637: quem teve o centro dentro da água desenhada de uma fonte (pisando nela) em algum quadro
 	var _springs: Dictionary = {} ## #637: as células de fonte (trecho pequeno de água do motor)
 	var _rivers_size := -1
@@ -574,6 +582,7 @@ class Watch extends Node:
 		var grid := preload("res://Scenes/grid.gd")
 		var clock = app.world_view.npcs.clock if app.world_view != null and app.world_view.get("npcs") != null else null
 		var world_s := 0.0
+		_delta = delta
 		if clock != null:
 			world_s = clock.rate * delta * 3600.0 # o que o mundo anda num quadro no ritmo; o relógio que salta não alarga a folga do passo
 			if _last_tick >= 0.0 and clock.tick - _last_tick > clock.rate * delta + CLOCK_JUMP_S / 3600.0:
@@ -581,6 +590,8 @@ class Watch extends Node:
 			if _last_tick >= 0.0 and (_last_tick - clock.tick) * 3600.0 > 0.001:
 				clock_back += 1
 				worst_back_s = maxf(worst_back_s, (_last_tick - clock.tick) * 3600.0)
+			_held = world_s < HELD_RATE * delta or clock.tick < _last_tick
+			held_frames += 1 if _held else 0
 			_last_tick = clock.tick
 			if _first_tick < 0.0:
 				_first_tick = clock.tick
@@ -630,7 +641,10 @@ class Watch extends Node:
 			worst_m = maxf(worst_m, moved)
 			if moved > 0.01:
 				_walking[key] = true
-				if world_s > 0.0:
+				if _held: # #617: dividir pelo tempo de mundo quase zero dava 1 700–2 900 m/s na conversa
+					_held_paces.append(moved / _delta)
+					_held_walking[key] = true
+				elif world_s > 0.0:
 					_paces.append(moved / world_s)
 					_fastest[key] = maxf(float(_fastest.get(key, 0.0)), moved / world_s)
 			if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
@@ -690,6 +704,13 @@ class Watch extends Node:
 		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" +
 			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f relogio_volta=%d volta_max_s=%.2f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
 			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m, clock_back, worst_back_s]
+
+
+	## #617: os quadros com o mundo quase parado, quantos se mexeram neles e a que velocidade na tela (p50/p95/máx).
+	func held_report() -> String:
+		var sorted := _held_paces.duplicate()
+		sorted.sort()
+		return "quadros=%d/%d andando=%d vel_video_mps=%s" % [held_frames, frames, _held_walking.size(), pace_spread(sorted)]
 
 
 	## #637: a água que o motor diz agora (trechos e fontes), refeita só quando a lista de células muda.
