@@ -177,7 +177,7 @@ for run in $(reel_runs); do
   grep '^reel-erro: ' "$WORK/$run.log" >&2 && status=1 # #670: o jogo recusou o roteiro (outro período)
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
-  grep -E '^reel-(check|parado|ritmo|motor|wall|wall-trecho|dentro|poste|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"
+  grep -E '^reel-(check|parado|ritmo|motor|wall|wall-trecho|dentro|poste|enfeite|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"
   cp "$WORK/$run.log" "$OUT/$run.log"
 done
 
@@ -229,6 +229,8 @@ done
   echo "e \`moradores_no_quadro\` (vistos/na casa, fora o corpo)."
   echo "\`reel-poste\` (#636): em cada foto, \`poste_mais_perto_m\` (do corpo seguido ao poste de lampião mais perto) e \`corpos_no_poste\`"
   echo "(corpos desenhados com o centro a menos de 0,3 m do eixo de um poste)."
+  echo "\`reel-enfeite\` (#669): em cada foto, \`enfeite_mais_perto_m\` (do corpo seguido à borda do enfeite de chão mais perto),"
+  echo "\`corpos_no_enfeite\` (a menos de 0,3 m de um) e, na cidade toda, a menor distância de um enfeite ao eixo da porta e à calçada."
   echo "\`reel-parado\` (#617): quadros em que o relógio do mundo quase não andou (menos de 0,5 s de mundo por s de vídeo) ou voltou. A conversa"
   echo "segura o mundo: ali m/s de mundo não existe (dava milhares), então quem se mexe entra aqui, em m/s de vídeo (\`vel_video_mps\`), e não em \`vel_mps\`."
   echo "\`reel-pele\` (#642): a pele dos rostos à vista na foto (pixels medidos, quantos abaixo de 10% de luminância, o mais escuro)."

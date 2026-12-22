@@ -187,7 +187,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		add_child(site)
 		nodes[int(info.id)] = site
 		revision += 1
-		posts.drop(int(info.id))
+		posts.put(int(info.id), PackedVector2Array(), site.get_meta("props", []), site.get_meta("door_out", Vector3(0, 0, 1))) # #669
 		return site
 	var drawn := info
 	if info.footprint.is_empty():
@@ -204,7 +204,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	add_child(node)
 	nodes[int(info.id)] = node
 	revision += 1
-	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()))
+	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 	return node
@@ -516,10 +516,9 @@ static func mounted(piece: Node) -> bool:
 		or (piece.get_parent() != null and piece.get_parent().name == "Dress")
 
 
-## O nome que o desenho deu à peça: o Godot troca o repetido por "@Trim@7".
+## O que a peça é: o que o desenho anotou (`part`: peças que se repetem) ou o nome dela.
 static func part_name(piece: Node) -> String:
-	var name := String(piece.name)
-	return name.get_slice("@", 1) if name.begins_with("@") else name
+	return String(piece.get_meta("part", piece.name))
 
 
 ## Translúcido agora: coberto pelo foco, empurrado pela alternância (Tab) ou raio-x ligado.
@@ -754,7 +753,13 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 		if info.type == -1 and Dress.style_of(state) == "dwelling":
 			dress_state = state.duplicate()
 			dress_state.function = "" # a casa padrão já tem chaminé com fumaça
-		Dress.dress(root, dress_state, Vector3(min_cell.x + 0.5, height, min_cell.y + 0.5), door_at, door_out, height)
+		Dress.dress(root, dress_state, Vector3(min_cell.x + 0.5, height, min_cell.y + 0.5), door_at, door_out, height,
+			LampPosts.free_runs(cells, door_at, door_out, root.get_meta("lamp_posts", PackedVector2Array())))
+		var dress := root.get_node_or_null("Dress") as Node3D
+		if dress != null: # #669: onde os enfeites de chão estão (o índice `posts` e a gravação)
+			root.set_meta("props", LampPosts.ground_rects(dress))
+			root.set_meta("door_at", door_at)
+			root.set_meta("door_out", door_out)
 	var body := StaticBody3D.new()
 	body.set_meta("building_id", info.id)
 	var shape := CollisionShape3D.new()
@@ -862,6 +867,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	post.material_override = _post_material
 	post.position = at + Vector3(0, 0.425, 0)
 	post.name = "LampPost"
+	post.set_meta("part", "LampPost")
 	parent.add_child(post)
 	var spots: PackedVector2Array = parent.get_meta("lamp_posts", PackedVector2Array())
 	spots.append(Vector2(at.x, at.z))
@@ -871,13 +877,14 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	bulb.material_override = lamp_material
 	bulb.position = at + Vector3(0, 0.9, 0)
 	bulb.name = "Lamp"
+	bulb.set_meta("part", "Lamp")
 	parent.add_child(bulb)
 
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, material: Material, part := "") -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	if part != "":
-		node.name = part # #641: antes de entrar no pai (o repetido vira "@Trim@7", sem a conta de nome único por peça)
+		node.set_meta("part", part) # #641: o nome repetido o Godot troca por "@MeshInstance3D@7"
 	node.mesh = _box_mesh(size)
 	node.material_override = material
 	node.position = at

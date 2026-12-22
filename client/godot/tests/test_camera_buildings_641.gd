@@ -286,7 +286,7 @@ func test_walking_past_houses_and_gaps_never_pumps_the_camera_641() -> void:
 
 ## Uma casa 3x3 de dois andares com as janelas acesas (como a da praça às 18 h), desenhada pelo renderizador da cidade, com as paredes
 ## nas arestas do motor (`edged`) ou nas células de material. A porta abre para +z, embaixo da célula (1, 2).
-func _lit_house(edged := false) -> Node3D:
+func _lit_house(edged := false, state := {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}) -> Node3D:
 	var store := WorldStore.new()
 	store.kind = "City"
 	var footprint: Array = []
@@ -304,7 +304,7 @@ func _lit_house(edged := false) -> Node3D:
 	if edged:
 		store.buildings[1].walls = walls
 		store.buildings[1].doors = doors
-	store.building_states[1] = {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}
+	store.building_states[1] = state
 	FrameCost.unbounded_slices = true
 	var renderer := BuildingRenderer.new()
 	tree.root.add_child(renderer)
@@ -333,6 +333,7 @@ func test_the_cut_wall_takes_its_windows_along_and_leaves_no_veil_641() -> void:
 		var body := Vector3(box.get_center().x, 0.15, box.get_center().z) # abaixo do peitoril: a linha corta a parede, não as janelas
 		renderer.set_faded({1: true}) # o prédio inteiro esmaece primeiro (as malhas mescladas dele são feitas e ficam escondidas depois)
 		var carried := 0
+		var trims := 0
 		for to_camera: Vector3 in [Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(0, 0, -8), Vector3(0, 0, 8), Vector3(6, 0, 5)]:
 			renderer.set_cover_segment(body + to_camera, body)
 			var pieces := (renderer.nodes[1].get_node("Detail") as Node3D).find_children("*", "MeshInstance3D", true, false)
@@ -349,9 +350,11 @@ func test_the_cut_wall_takes_its_windows_along_and_leaves_no_veil_641() -> void:
 				var gone: bool = own.any(func(w): return w.transparency > 0.999)
 				if gone:
 					carried += 1
+					trims += 1 if name == "Trim" else 0
 					check(mount.transparency > 0.999, "%s: %s solta no ar em %s" % [tag, mount.name, _at(mount).get_center()])
 				elif name == "Window":
 					check(mount.transparency < 0.001, "%s: buraco: %s sumiu de uma parede inteira em %s" % [tag, mount.name, _at(mount).get_center()])
+		check(trims > 0, "%s: o rodapé e o friso vão junto (%d)" % [tag, trims])
 		check(carried > 0, "%s: o que está na parede recortada vai junto (%d)" % [tag, carried])
 		renderer.queue_free()
 
@@ -367,13 +370,57 @@ func test_the_lintel_takes_the_door_and_the_roof_takes_the_chimney_641() -> void
 	check(detail.find_child("Lintel", true, false).transparency > 0.999, "a verga tapa")
 	check(detail.find_child("Door", true, false).transparency > 0.999, "a porta não fica no ar")
 	var roof := _at(detail.find_child("Roof", true, false))
-	var chimney: MeshInstance3D = detail.find_child("Chimney", true, false)
+	var chimney: MeshInstance3D = detail.find_children("*", "MeshInstance3D", true, false).filter(func(p): return BuildingRenderer.part_name(p) == "Chimney")[0]
 	check(chimney.transparency < 0.001, "o telhado inteiro tem a chaminé")
 	var far := Vector3(roof.end.x - 0.2, roof.get_center().y, roof.end.z - 0.2) # a quina do telhado longe da chaminé
 	renderer.set_cover_segment(far + Vector3(3, 0, 3), far)
 	check(detail.find_child("Roof", true, false).transparency > 0.999, "o telhado tapa")
 	check(chimney.transparency > 0.999, "a chaminé não fica no ar")
 	renderer.queue_free()
+
+
+## #641 com a #669: todo enfeite da fachada (placa com o nome, toldo, lanterna, tábuas de fechado, tonel, cerca, forno) sabe em que
+## parede está e some com ela: com a fachada recortada nada dele fica no ar, em nenhum tipo de prédio; com ela inteira, ele fica.
+func test_the_cut_facade_takes_its_props_along_641() -> void:
+	var kinds := {"farm": "Fazenda", "smithy": "Ferraria", "bakery": "Padaria", "market": "Mercado", "tavern": "Taverna", "quarry": "Pedreira",
+		"temple": "Templo", "shop": "Oficina de couro"}
+	var states: Array = [{"function": "lodging", "type_name": "Hospedaria", "lit": true}, {"function": "dwelling", "type_name": "Casa", "lit": true}]
+	for kind in kinds:
+		states.append({"function": "workplace", "location_type_name": kinds[kind], "lit": true, "closed": kind in ["market", "tavern"]})
+	for edged in [true, false]:
+		for state: Dictionary in states:
+			var renderer := _lit_house(edged, state)
+			var tag := "%s (%s)" % [state.get("location_type_name", state.get("type_name")), "arestas" if edged else "células"]
+			renderer.set_faded({1: true})
+			var box: AABB = renderer.nodes[1].get_meta("box")
+			var body := Vector3(box.get_center().x, 0.3, box.get_center().z)
+			renderer.set_cover_segment(body + Vector3(0, 0, -8), body) # pelos fundos: a fachada fica
+			var node: Node3D = renderer.nodes[1]
+			var props := node.find_children("*", "GeometryInstance3D", true, false).filter(func(p): return p.get_parent().name == "Dress")
+			var top: float = box.end.y - Grid.units(0.9 * 1.5)
+			var front := props.filter(func(p): return p.global_position.y < top and p.global_position.z > box.end.z - 0.1) # o resto é do telhado
+			check(state.function == "dwelling" or not front.is_empty(), "%s tem enfeite na fachada" % tag)
+			for prop: GeometryInstance3D in front:
+				check(prop.transparency < 0.001, "%s: %s some com a fachada inteira" % [tag, prop.name])
+			for x in [-1.0, -0.5, 0.0, 0.5, 1.0]: # a fachada toda, um trecho por vez
+				var at := Vector3(body.x + x, 1.0, body.z)
+				renderer.set_cover_segment(at + Vector3(0, 0, 8), at)
+				var walls := (node.get_node("Detail") as Node3D).find_children("*", "MeshInstance3D", true, false).filter(
+					func(p): return not BuildingRenderer.mounted(p) and not BuildingRenderer.part_name(p).begins_with("Lamp"))
+				check(walls.any(func(w): return w.transparency > 0.999), "%s: a fachada some em x = %s" % [tag, x])
+				for prop: GeometryInstance3D in front:
+					if not (prop is MeshInstance3D):
+						continue
+					var own := walls.filter(func(w): return _at(w).grow(BuildingRenderer.MOUNT_GROW).has_point(_at(prop).get_center()))
+					if own.is_empty(): # o forno sai da parede dele, inteira, e passa um palmo da do lado: não está no ar
+						own = walls.filter(func(w): return _at(w).grow(BuildingRenderer.MOUNT_GROW).intersects(_at(prop)))
+					if own.any(func(w): return w.transparency > 0.999):
+						check(prop.transparency > 0.999, "%s: %s fica no ar em %s" % [tag, prop.name, _at(prop).get_center()])
+				var board := node.find_child("Sign", true, false) as GeometryInstance3D
+				var label := node.find_child("SignText", true, false) as GeometryInstance3D
+				if board != null and label != null:
+					eq(label.transparency > 0.999, board.transparency > 0.999, "%s: o nome da placa anda com a tábua" % tag)
+			renderer.queue_free()
 
 
 ## #641 com a #636: o poste de lampião é da rua, não do prédio: a parede atrás dele (a dele encosta nela) some e ele fica inteiro, poste e
