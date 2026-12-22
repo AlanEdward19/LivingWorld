@@ -54,7 +54,8 @@ static func run(boot: Node, steps: Array) -> void:
 			"surprise":
 				await menu.wizard.surprise()
 			"period": # #529: `period:grande-metropole` escolhe o preset do Novo mundo pelo id (vila-pequena, cidade-media, grande-metropole)
-				await menu.wizard.select_period(arg)
+				if not await ReelSteps.choose_period(boot, arg):
+					return
 			"custom":
 				await menu.wizard.go_to(menu.wizard.CUSTOM_STEP)
 			"worlds":
@@ -134,3 +135,5 @@ static func run(boot: Node, steps: Array) -> void:
 					_hand_meter(boot)
 					await DevSteps.run(boot.app, steps.slice(i + 1))
 					return
+				elif name == "createplay":
+					return # #670: recusado; o jogo está fechando com erro

@@ -12,6 +12,7 @@ const Works := preload("res://Store/work_book.gd")
 const Site := preload("res://Scenes/render/work_site.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const Batches := preload("res://Scenes/render/building_batches.gd")
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 
 const MATERIAL_WALL_STONE := 0
 const MATERIAL_WALL_WOOD := 1
@@ -22,6 +23,7 @@ var nodes: Dictionary = {} ## id -> Node3D
 var revision := 0 ## #641: muda a cada prédio desenhado, redesenhado ou removido (quem guarda a lista dos prédios perto sabe quando refazê-la)
 var dressed: Dictionary = {} ## id -> assinatura do estado desenhado (estilo, placa, fechado): só redesenha se mudar
 var work_of: Callable = func(_id: int) -> Dictionary: return {} ## AD-193: obra do canteiro (o world_view liga à store)
+var posts := LampPosts.new() ## #636: os postes de lampião desenhados, por célula (o corpo do jogador e o dos moradores não os atravessam)
 
 
 ## #249: aplica a diferença: o prédio que continua igual (mesma planta e mesmo estado desenhado) fica na mesma instância. O que falta
@@ -185,6 +187,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 		add_child(site)
 		nodes[int(info.id)] = site
 		revision += 1
+		posts.drop(int(info.id))
 		return site
 	var drawn := info
 	if info.footprint.is_empty():
@@ -201,6 +204,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	add_child(node)
 	nodes[int(info.id)] = node
 	revision += 1
+	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()))
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 	return node
@@ -457,6 +461,7 @@ func remove(id: int) -> void:
 	_info_signature.erase(id)
 	faded.erase(id)
 	_piece_cache.erase(id)
+	posts.drop(id)
 	if nodes.has(id):
 		_dispose(nodes[id])
 		nodes.erase(id)
@@ -607,7 +612,7 @@ func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
 						_box(root, size, Grid.to_world(cell, door_h / 2.0) + outward * 0.5, door).name = "Door"
 						_box(root, Vector3(0.9 if dir.x == 0 else 0.3, 0.06, 0.9 if dir.y == 0 else 0.3),
 							Grid.to_world(cell, 0.03) + outward * 0.78, step)
-						_lamp_post(root, Grid.to_world(cell) + outward * 1.15 + Vector3(outward.z, 0, outward.x) * 0.5)
+						_lamp_post(root, LampPosts.spot(cell, outward, cells)) # #636: encostado na fachada, fora da porta e da calçada
 			_:
 				pass
 	if legacy:
@@ -749,7 +754,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			found.door_out = face
 		_box(root, Vector3(door_w if outward.x == 0 else 0.1, door_h, door_w if outward.y == 0 else 0.1), middle + Vector3(0, door_h / 2.0, 0) + face * (depth / 2.0), door).name = "Door"
 		_box(root, Vector3(0.9 if outward.x == 0 else 0.3, 0.06, 0.9 if outward.y == 0 else 0.3), Grid.to_world(cell, 0.03) + face * 0.78, step)
-		_lamp_post(root, Grid.to_world(cell) + face * 1.15 + Vector3(face.z, 0, face.x) * 0.5)
+		_lamp_post(root, LampPosts.spot(cell, face, cells)) # #636: encostado na fachada, fora da porta e da calçada
 	return found
 
 
@@ -769,8 +774,8 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 		_pole_mesh.radial_segments = 10
 		_pole_mesh.rings = 1
 		_bulb_mesh = SphereMesh.new()
-		_bulb_mesh.radius = 0.1
-		_bulb_mesh.height = 0.2
+		_bulb_mesh.radius = Grid.units(LampPosts.BULB_M) # #636: cabe entre o poste e a parede
+		_bulb_mesh.height = Grid.units(LampPosts.BULB_M) * 2.0
 		_bulb_mesh.radial_segments = 16
 		_bulb_mesh.rings = 8
 		_pole_mesh.set_meta(Merge.SHARED, true)
@@ -781,6 +786,9 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	post.position = at + Vector3(0, 0.425, 0)
 	post.name = "LampPost"
 	parent.add_child(post)
+	var spots: PackedVector2Array = parent.get_meta("lamp_posts", PackedVector2Array())
+	spots.append(Vector2(at.x, at.z))
+	parent.set_meta("lamp_posts", spots) # #636: onde o poste está (o índice `posts` e a gravação)
 	var bulb := MeshInstance3D.new()
 	bulb.mesh = _bulb_mesh
 	bulb.material_override = lamp_material

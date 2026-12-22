@@ -102,33 +102,106 @@ static func _at(position: Vector3) -> Transform3D:
 	return Transform3D(Basis(), position)
 
 
-## Chapéu por tipo (palha, boné, pano, elmo, capuz); "none" = nada. Fica na cabeça (filho de `head`); um nó só.
+## Chapéu por tipo (palha, boné, pano, elmo, capuz); "none" = nada. Fica na cabeça (filho de `head`); um nó só. O tipo fica em
+## `meta("kind")`: o corpo achata o cabelo sob ele (#650, `NpcMesh.hair_under`).
 static func hat(head: Node3D, kind: String) -> Node3D:
 	if kind == "none" or kind == "":
 		return null
-	var mesh: Mesh
-	var color: Color
+	var look := hat_mesh(kind)
+	var node := part(head, look[0], look[1], Vector3.ZERO)
+	node.name = "Hat"
+	node.set_meta("kind", kind)
+	return node
+
+
+## [malha no espaço da cabeça, cor] do chapéu `kind` (compartilhadas entre todos os NPCs).
+static func hat_mesh(kind: String) -> Array:
 	match kind:
 		"straw":
-			mesh = _merged("hat-straw", [[_cylinder(0.24, 0.25, 0.025, 12), _at(Vector3(0, 0.1, 0))],
-				[_cylinder(0.1, 0.13, 0.1, 10), _at(Vector3(0, 0.16, 0))]])
-			color = Color("c9a85a")
+			return [_merged("hat-straw", [[_cylinder(0.24, 0.25, 0.025, 12), _at(Vector3(0, 0.1, 0))],
+				[_cylinder(0.1, 0.13, 0.1, 10), _at(Vector3(0, 0.16, 0))]]), Color("c9a85a")]
 		"helmet":
-			mesh = _merged("hat-helmet", [[_sphere(0.15, 0.16), _at(Vector3(0, 0.08, 0))]])
-			color = Color("8a9098")
+			return [_merged("hat-helmet", [[_sphere(0.15, 0.16), _at(Vector3(0, 0.08, 0))]]), Color("8a9098")]
 		"hood": # #646: aberto na frente (antes uma esfera fechada em volta da cabeça: virava uma faixa roxa sobre os olhos)
-			mesh = NpcMesh.hood()
-			color = Color("5a4a6a")
-		"cloth":
-			mesh = _merged("hat-cloth", [[_cylinder(0.135, 0.14, 0.07, 10), _at(Vector3(0, 0.1, 0))]])
-			color = Color("e8e0cc")
-		_:
-			mesh = _merged("hat-cap", [[_cylinder(0.13, 0.15, 0.09, 10), _at(Vector3(0, 0.12, 0))],
-				[_box(Vector3(0.16, 0.015, 0.1)), _at(Vector3(0, 0.08, 0.14))]])
-			color = Color("3b3f46")
-	var node := part(head, mesh, color, Vector3.ZERO)
-	node.name = "Hat"
-	return node
+			return [NpcMesh.hood(), Color("5a4a6a")]
+		"cloth": # #650: touca de pano fechada no alto (antes uma faixa até y 0,135: o alto da cabeça, a 0,15, passava por ela)
+			return [NpcMesh.coif(), Color("e8e0cc")]
+	return [_merged("hat-cap", [[_cylinder(0.13, 0.15, 0.09, 10), _at(Vector3(0, 0.12, 0))],
+		[_box(Vector3(0.16, 0.015, 0.1)), _at(Vector3(0, 0.08, 0.14))]]), Color("3b3f46")]
+
+
+static var _shells: Dictionary = {}
+
+
+## #650: o contorno de fora do chapéu `kind` (`NpcMesh.shell_of`, lido da malha dele), em cache por tipo; vazio sem chapéu.
+static func hat_shell(kind: String) -> Dictionary:
+	if kind == "none" or kind == "":
+		return {}
+	if not _shells.has(kind):
+		_shells[kind] = NpcMesh.shell_of(hat_mesh(kind)[0])
+	return _shells[kind]
+
+
+const BALLOON_AT := Vector3(0, 1.3, 0) ## #642: a base do balão de conversa (no ator), logo acima do alto do chapéu mais alto
+const BALLOON_CENTER := Vector2(0.2, 0.17) ## o miolo do balão, na tela (à direita e acima da cabeça); a ponta desce até a cabeça
+const BALLOON_SIZE := Vector2(0.17, 0.1) ## meia largura e meia altura do balão (m)
+const BALLOON_PAPER := Color("f6f3ea")
+const BALLOON_INK := Color("2a2a33")
+static var _balloon_material: StandardMaterial3D
+
+
+## #642 (AD-417): o balão de conversa de quem conversa: balão branco com contorno e ponta, e 1–3 pontos escuros dentro (animam).
+## Antes eram só os pontos brancos de contorno escuro na altura da cabeça: vistos de cima, sobre o chapéu escuro, viravam "dois olhos
+## brancos num rosto preto". Uma malha por número de pontos (cor no vértice), sempre de frente para a câmera; um nó só, sem luz nem sombra.
+static func talk_balloon(dots: int) -> Mesh:
+	var key := "balloon%d" % dots
+	if not _meshes.has(key):
+		var verts := PackedVector3Array()
+		var colors := PackedColorArray()
+		var c := BALLOON_CENTER
+		_disc(verts, colors, c, BALLOON_SIZE + Vector2(0.012, 0.012), -0.002, BALLOON_INK, 20)
+		_tail(verts, colors, c, 0.016, -0.002, BALLOON_INK)
+		_disc(verts, colors, c, BALLOON_SIZE, 0.0, BALLOON_PAPER, 20)
+		_tail(verts, colors, c, 0.0, 0.0, BALLOON_PAPER)
+		for i in dots:
+			_disc(verts, colors, c + Vector2((i - (dots - 1) * 0.5) * 0.06, 0.0), Vector2(0.018, 0.018), 0.002, BALLOON_INK, 8)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_COLOR] = colors
+		_meshes[key] = MeshArrays.mesh_from(arrays)
+	return _meshes[key]
+
+
+## O material do balão: cor do vértice, sem luz (legível de dia e de noite), sempre de frente para a câmera.
+static func balloon_material() -> StandardMaterial3D:
+	if _balloon_material == null:
+		_balloon_material = StandardMaterial3D.new()
+		_balloon_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_balloon_material.vertex_color_use_as_albedo = true
+		_balloon_material.vertex_color_is_srgb = true
+		_balloon_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_balloon_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _balloon_material
+
+
+## Elipse cheia (leque de triângulos) no plano da tela do balão.
+static func _disc(verts: PackedVector3Array, colors: PackedColorArray, at: Vector2, half: Vector2, z: float, color: Color, sides: int) -> void:
+	for k in sides:
+		var a := TAU * k / sides
+		var b := TAU * (k + 1) / sides
+		verts.append_array([Vector3(at.x, at.y, z), Vector3(at.x + cos(a) * half.x, at.y + sin(a) * half.y, z),
+			Vector3(at.x + cos(b) * half.x, at.y + sin(b) * half.y, z)])
+		for n in 3:
+			colors.append(color)
+
+
+## A ponta do balão, do lado de baixo à esquerda até perto da cabeça; `grow` engrossa (o contorno).
+static func _tail(verts: PackedVector3Array, colors: PackedColorArray, at: Vector2, grow: float, z: float, color: Color) -> void:
+	verts.append_array([Vector3(at.x - 0.09 - grow, at.y - 0.05, z), Vector3(at.x - 0.02 + grow, at.y - 0.07, z),
+		Vector3(at.x - 0.17 - grow, at.y - 0.15 - grow, z)])
+	for n in 3:
+		colors.append(color)
 
 
 ## Ferramenta do ofício na mão (filho do braço direito, a mão fica em y = -0.34).
