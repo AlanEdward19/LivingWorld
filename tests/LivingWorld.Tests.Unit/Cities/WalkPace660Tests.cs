@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -63,5 +64,33 @@ public class WalkPace660Tests
             double straight = Math.Sqrt(dx * dx + dy * dy);
             Assert.True(Length(path) <= straight * 1.09, $"({dx},{dy}) com ruas={streets}: a rota desenhada tem {Length(path):F2} células para a reta de {straight:F2}");
         }
+    }
+
+    /// <summary>Controle: com o chão de dentro do lote só na conta da ida (e não no teto), a ida de fora até o fundo da casa passava do
+    /// teto no passo fino, e "é longe?" (<see cref="Mobility.FartherThan"/>) respondia perto para o que a conta inteira diz longe.</summary>
+    [Fact]
+    public void In_fine_time_the_ceiling_of_a_walk_still_covers_the_ground_inside_the_lot()
+    {
+        var (world, clock) = ScenarioRunner.Create(1);
+        clock.Run(world, 2);
+        world.TickDeltaMs = 2000;
+        Assert.True(world.FineTime);
+        int lots = 0;
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Household is not null).Take(40))
+        {
+            var home = world.FindHousehold(npc.Household!.Value)!.Location;
+            for (int dx = 2; dx <= 12; dx++)
+            {
+                var from = new CellCoord(Math.Min(world.Map.Width - 1, home.X + dx), home.Y);
+                if (StreetRoutes.CostCeiling(world, from, home) is not { } door || StreetRoutes.InsideCost(world, from, home) <= door * 0.01) continue;
+                double body = 0.999 / (door * Mobility.LoadFactor(world, npc)); // porta a porta cabe em 1 h; com o fundo do lote, não
+                long full = Mobility.TravelTicks(world, npc, from, home, body, weather: false);
+                Assert.True(Mobility.TravelTicksCeiling(world, npc, from, home, body) >= full, $"{from} → {home}: teto abaixo da ida de {full} h");
+                Assert.Equal(full > 1, Mobility.FartherThan(world, npc, from, home, body, 1));
+                lots++;
+                break;
+            }
+        }
+        Assert.True(lots >= 5, $"só {lots} lotes com chão de dentro");
     }
 }

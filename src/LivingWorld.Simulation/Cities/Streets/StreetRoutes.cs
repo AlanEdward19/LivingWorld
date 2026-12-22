@@ -1415,13 +1415,13 @@ public static class StreetRoutes
     /// oficina grande são 10–20 células: a ida desenhada nesse tempo saía a 2–3,7 m/s. Andado no custo do terreno, como a ida de dentro
     /// do mesmo prédio (<see cref="Compute"/>, <c>Internal</c>). 0 fora de prédio, dentro do mesmo prédio e no passo de uma célula (o
     /// passo do jogador, <c>PlayerCommands.PaceMs</c>: o corpo pisa a vizinha, não vai à soleira e volta).</summary>
-    internal static double InsideCost(WorldState world, CellCoord origin, CellCoord destination, StreetRoute route)
+    internal static double InsideCost(WorldState world, CellCoord origin, CellCoord destination)
     {
-        if (route.Internal || route.A < 0 || route.B < 0) return 0;
         if (Math.Abs(origin.X - destination.X) <= 1 && Math.Abs(origin.Y - destination.Y) <= 1) return 0;
         var state = StateOf(world);
         int o = Index(state, origin), d = Index(state, destination);
-        return o < 0 || d < 0 ? 0 : Movement(state, o, route.A) + Movement(state, route.B, d);
+        if (o < 0 || d < 0 || (state.Owner[o] != 0 && state.Owner[o] == state.Owner[d])) return 0;
+        return Movement(state, o, Snap(state, o, out _)) + Movement(state, Snap(state, d, out _), d); // as soleiras da rota (Compute)
     }
 
     public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination)
