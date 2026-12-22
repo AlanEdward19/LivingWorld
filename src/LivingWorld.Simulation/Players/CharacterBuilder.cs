@@ -135,7 +135,7 @@ public static class CharacterBuilder
         var money = minor ? Result<long>.Ok(0) : Money(world, city, prior, spec.Money);
         if (!money.IsSuccess) return Result<ResolvedCharacter>.Fail(money.Error!);
 
-        var look = Look(world, salt, sex, age, spec.Look, role, parents);
+        var look = Look(world, salt, sex, age, spec.Look, role, parents, profession);
         if (!look.IsSuccess) return Result<ResolvedCharacter>.Fail(look.Error!);
 
         var born = role.FromCityId is { } fromCity && world.FindCity(new LivingWorld.Domain.Shared.CityId(fromCity)) is { } origin ? origin.Location : city.Location;
@@ -210,8 +210,11 @@ public static class CharacterBuilder
     private static int Gene(WorldRng rng) => Math.Min((int)(rng.NextDouble() * 101), 100);
 
     /// <summary>Aparência e corpo: o escolhido valida (genes em [0,100], altura na faixa do sexo, traje do catálogo); o resto o motor
-    /// sorteia (do filho, herdado dos pais). A altura vira estatura adulta e o corpo o peso do arcabouço: o crescimento do mês a mantém.</summary>
-    private static Result<Built> Look(WorldState world, string salt, Sex sex, int age, CharacterLook? chosen, CharacterRole role, IReadOnlyList<Npc> parents)
+    /// sorteia (do filho, herdado dos pais). A altura vira estatura adulta e o corpo o peso do arcabouço: o crescimento do mês a mantém.
+    /// #646 (AD-414): o traje em branco é o do ofício (<see cref="PopulationCatalog.OutfitOf"/>, dado do período); sem ofício ou sem traje
+    /// declarado, o sorteio de antes. O sorteio do traje é consumido sempre: a mesma semente dá o mesmo corpo com ou sem o dado.</summary>
+    private static Result<Built> Look(WorldState world, string salt, Sex sex, int age, CharacterLook? chosen, CharacterRole role, IReadOnlyList<Npc> parents,
+        ProfessionType profession)
     {
         chosen ??= new CharacterLook();
         var checks = new (string Name, int? Value, int Max)[]
@@ -243,10 +246,11 @@ public static class CharacterBuilder
         if (parents.Count > 0 && world.AppearanceRules is { } rules && (mother ?? father) is { } any)
             rolled = Appearance.Inherit(mother ?? any, father ?? any, world.Rng.OneShot($"{salt}-look-heredity"), rules.Heritability);
         int build = chosen.Build ?? rolled.Build;
+        int eye = chosen.EyeTone ?? Gene(rng), face = chosen.FaceShape ?? Gene(rng);
+        int? drawnOutfit = chosen.Outfit is null ? Math.Min((int)(rng.NextDouble() * Appearance.OutfitCount), Appearance.OutfitCount - 1) : null;
         var appearance = new Appearance(
             chosen.SkinTone ?? rolled.SkinTone, chosen.HairTone ?? rolled.HairTone, chosen.HairCurl ?? rolled.HairCurl, build,
-            EyeTone: chosen.EyeTone ?? Gene(rng), FaceShape: chosen.FaceShape ?? Gene(rng),
-            Outfit: chosen.Outfit ?? Math.Min((int)(rng.NextDouble() * Appearance.OutfitCount), Appearance.OutfitCount - 1), BodyFrame: build);
+            EyeTone: eye, FaceShape: face, Outfit: chosen.Outfit ?? world.PopulationCatalog.OutfitOf(profession) ?? drawnOutfit, BodyFrame: build);
 
         if (!growth.Enabled) // sem crescimento causal o corpo é o que foi escolhido (ou o padrão do mundo antigo)
             return Result<Built>.Ok(new Built(chosen.HeightM ?? 1.70, 68.0, 28.0, 0, 0, appearance));

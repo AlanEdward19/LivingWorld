@@ -14,6 +14,7 @@ signal warning(text: String)
 
 const STEPS := ["Origem", "Identidade", "Aparência", "Atributos", "Revisar"]
 const SEXES := [["", "Sortear"], ["Female", "Mulher"], ["Male", "Homem"]]
+const OUTFIT_OF_TRADE := "O do ofício" ## #646: em branco, o motor veste o traje do ofício (dado do período), não um sorteio
 const ROLES := [["newcomer", "Recém-chegado(a) de fora"], ["child", "Filho(a) de alguém da cidade"], ["grandchild", "Neto(a) de alguém da cidade"],
 	["sibling", "Irmão(ã) de alguém da cidade"], ["nephew", "Sobrinho(a) de alguém da cidade"], ["uncle", "Tio(a) de alguém da cidade"],
 	["cousin", "Primo(a) de alguém da cidade"], ["spouse", "Cônjuge de alguém da cidade"], ["sibling-in-law", "Cunhado(a) de alguém da cidade"],
@@ -329,7 +330,8 @@ func _build_look(box: VBoxContainer) -> void:
 	_heading(box, "Como você é?", "Mexa nas barras ou use Aleatório em cada grupo. Barra apagada: o motor decide.")
 	var top := HBoxContainer.new()
 	box.add_child(top)
-	MenuKit.button("Tudo aleatório", top, func(): _randomize_look(_all_look_keys()))
+	var random_button: Button = MenuKit.button("Tudo aleatório", top, random_look)
+	random_button.tooltip_text = "Sorteia o corpo; a roupa fica a do ofício"
 	MenuKit.button("Deixar tudo com o motor", top, func(): _clear_keys(_all_look_keys()))
 	for group in GROUPS:
 		var keys: Array = group[1]
@@ -358,7 +360,7 @@ func _build_look(box: VBoxContainer) -> void:
 	outfit_head.add_child(outfit_title)
 	MenuKit.button("Aleatório", outfit_head, func(): _randomize_look(["outfit"]))
 	MenuKit.button("Motor decide", outfit_head, func(): _clear_keys(["outfit"]))
-	outfit_select = _select(box, "Traje", ["Sortear"])
+	outfit_select = _select(box, "Traje", [OUTFIT_OF_TRADE])
 
 
 func _build_attributes(box: VBoxContainer) -> void:
@@ -543,6 +545,17 @@ func _all_look_keys() -> Array:
 	return keys
 
 
+## #646 (AD-414): o "Tudo aleatório": sorteia o corpo e devolve a roupa ao motor, que veste o traje do ofício (o sorteio de traje
+## vestia "Camponês" numa artesã). Sortear só a roupa continua no "Aleatório" do grupo dela: escolha explícita de quem cria.
+func random_look() -> void:
+	var keys := _all_look_keys()
+	keys.erase("outfit")
+	_syncing = true
+	outfit_select.select(0)
+	_syncing = false
+	_randomize_look(keys)
+
+
 ## Sorteia no cliente os valores do grupo (a interface só propõe; o motor valida na prévia). `outfit` sorteia o traje.
 func _randomize_look(keys: Array) -> void:
 	_syncing = true
@@ -652,7 +665,7 @@ func _fill_options() -> void:
 		profession_select.set_item_metadata(profession_select.item_count - 1, int(p.id))
 	_name_professions()
 	outfit_select.clear()
-	outfit_select.add_item("Sortear")
+	outfit_select.add_item(OUTFIT_OF_TRADE)
 	for name in options.get("outfits", []):
 		outfit_select.add_item(String(name))
 	origin_select.clear()

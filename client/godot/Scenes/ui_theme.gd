@@ -56,4 +56,49 @@ static func build() -> Theme:
 	theme.set_stylebox("grabber_area_highlight", "HSlider", filled)
 	theme.set_stylebox("background", "ProgressBar", _box(Color(0.16, 0.19, 0.25, 1.0), 4, Color(0, 0, 0, 0)))
 	theme.set_stylebox("fill", "ProgressBar", _box(Color("5fb36b"), 4, Color(0, 0, 0, 0)))
+	_check_icons(theme)
 	return theme
+
+
+const CHECK_PX := 18 ## lado da caixa de marcar (cabe na linha do texto de 15 px)
+const CHECK_EDGE := Color("c8d2e0") ## a borda da caixa vazia: >= 3:1 sobre o painel escuro (a padrão do Godot, escura, sumia nele: #646)
+const CHECK_FILL := Color("ffd27a") ## a caixa marcada: o dourado do foco e das barras
+const CHECK_MARK := Color("1a2030")
+
+
+## #646 (AD-414): a caixa de marcar do tema. A padrão do Godot é um quadrado escuro: sobre o painel escuro do criador o "Dinheiro inicial"
+## desmarcado não se via. Vazia: borda clara de 2 px; marcada: dourada com o visto escuro; desligada: as mesmas a 45%. A imagem fica na
+## textura (`meta image`) para o teste medir o contraste sem placa de vídeo.
+static func _check_icons(theme: Theme) -> void:
+	for pair in [["unchecked", false, 1.0], ["checked", true, 1.0], ["unchecked_disabled", false, 0.45], ["checked_disabled", true, 0.45]]:
+		var image := check_image(bool(pair[1]), float(pair[2]))
+		var texture := ImageTexture.create_from_image(image)
+		texture.set_meta("image", image)
+		theme.set_icon(String(pair[0]), "CheckBox", texture)
+
+
+static func check_image(checked: bool, alpha: float) -> Image:
+	var image := Image.create_empty(CHECK_PX, CHECK_PX, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	var last := CHECK_PX - 1
+	for y in CHECK_PX:
+		for x in CHECK_PX:
+			var corner := (x == 0 or x == last) and (y == 0 or y == last) # canto arredondado: o pixel da quina fica vazio
+			if corner:
+				continue
+			var edge := x <= 1 or y <= 1 or x >= last - 1 or y >= last - 1
+			var color := CHECK_FILL if checked else (CHECK_EDGE if edge else Color(0.1, 0.13, 0.18, 0.9))
+			image.set_pixel(x, y, Color(color, color.a * alpha))
+	if checked: # o visto: perna curta descendo e perna longa subindo, 2 px de espessura
+		for i in 5:
+			_dot(image, 4 + i, 8 + i, alpha)
+		for i in 8:
+			_dot(image, 8 + i, 12 - i, alpha)
+	return image
+
+
+static func _dot(image: Image, x: int, y: int, alpha: float) -> void:
+	for dy in 2:
+		var at := Vector2i(x, y + dy)
+		if at.x >= 0 and at.y >= 0 and at.x < image.get_width() and at.y < image.get_height():
+			image.set_pixelv(at, Color(CHECK_MARK, alpha))

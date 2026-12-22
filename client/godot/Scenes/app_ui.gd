@@ -565,6 +565,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 		if window == app.creator: # #222: o criador é a janela central da tela toda: não se encaixa nem se arrasta, só vem para a frente
 			app.router.floating[window] = true
 			window.closed.connect(func(): app.router.closed(window))
+			window.visibility_changed.connect(app.sync_chrome) # #646: aberto, a barra do topo e a ajuda do rodapé saem de trás dele
 		else:
 			app.router.register(window)
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
