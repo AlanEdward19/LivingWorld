@@ -17,11 +17,13 @@ const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
 const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
 const WALK_MPS := 1.4 ## #597: o passo de referência do motor (`WorldScale.ReferenceWalkMps`) para quem muda de célula sem rota conhecida
 const LINK_SECONDS := 0.25
+const WORK := 2
 const SOCIALIZE := 3
 ## #640 (AD-411): a linha de conversa só liga quem está ao alcance da voz de conversa (3 m). O motor diz "conversando com fulano" também
 ## de quem ainda vai até ele (ou com o cônjuge do outro lado da vila): a linha entre os dois virava um feixe de centenas de metros
@@ -68,6 +70,7 @@ var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
 var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
+var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
 var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
 
 
@@ -253,7 +256,63 @@ func _respread(cell: Vector2i) -> void:
 		var actor = nodes.get(id)
 		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
 			var spot: Vector3 = clear_of_posts(Grid.to_world(actor.cell) + offsets[id], posts, Grid.to_world(actor.cell))
+			if actor.action == WORK:
+				spot = _work_spot(actor, spot, offsets)
 			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
+
+
+## #673: o quintal ou os prédios mudaram: quem trabalha confere de novo se o golpe cabe onde está.
+func use_edges(ground) -> void:
+	room.fences = ground.fences
+	room.walls = ground.walls
+	room.posts = posts
+	if posts != null:
+		posts.moved.clear() # todos conferem agora
+	_refit_workers(cell_members.keys())
+
+
+func _refit_workers(cells: Array) -> void:
+	for cell in cells:
+		if cell_members.get(cell, []).any(func(id) -> bool: return nodes.has(id) and nodes[id].action == WORK):
+			_respread(cell)
+
+
+## #673/#669: um poste ou enfeite de fachada nasceu, mudou ou saiu (o prédio entra por fatias, e o ofício dele pode chegar depois da
+## planta): só quem trabalha em volta confere de novo.
+func refit_near_posts() -> void:
+	if posts == null or posts.moved.is_empty() or room.posts == null: # sem cercas e paredes ainda: o `use_edges` confere todos
+		return
+	var around := {}
+	for cell: Vector2i in posts.moved:
+		for dy in [-1, 0, 1]:
+			for dx in [-1, 0, 1]:
+				around[cell + Vector2i(dx, dy)] = true
+	posts.moved.clear()
+	_refit_workers(around.keys())
+
+
+## #673: o lugar (na mesma célula) e o rumo em que a ferramenta de quem trabalha não atravessa cerca, parede, poste nem enfeite de fachada. Em campo aberto, o
+## mesmo lugar e o rumo de sempre. O corpo do jogador não sai de onde o motor o pôs: só vira.
+func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
+	actor.work_yaw = NAN
+	actor.work_arc = SwingRoom.FULL
+	if actor._tool_kind == "":
+		return spot
+	var cell: Vector2i = actor.cell
+	var rects := room.obstacles(cell)
+	if rects.is_empty():
+		return spot
+	var toward: Vector3 = actor.face_point - spot if actor.face_point != Vector3.INF else Vector3.ZERO
+	var prefer: float = atan2(toward.x, toward.z) if toward.length() > 0.2 else wrapf(actor.npc_id * 2.4, -PI, PI) # sem alvo: sempre o mesmo rumo da pessoa
+	var others: Array = []
+	for id in offsets:
+		if id != actor.npc_id and nodes.has(id):
+			var at: Vector3 = Grid.to_world(cell) + offsets[id]
+			others.append(Vector2(at.x, at.z))
+	var stance := SwingRoom.stance(actor.swing(), Vector2(spot.x, spot.z), prefer, actor.scale.x, rects, [] if actor.driven else SwingRoom.steps_of(cell), others)
+	actor.work_yaw = stance.yaw
+	actor.work_arc = stance.arc
+	return Vector3(stance.spot.x, spot.y, stance.spot.y)
 
 
 func _init() -> void:
@@ -461,6 +520,11 @@ func _aim(actor, npc: Dictionary) -> void:
 	actor.face_point = target_point(npc)
 	if actor.has_method("set_site_work"):
 		actor.set_site_work(String(npc.get("target", {}).get("kind", "")) == "work")
+	var work_key: Array = [actor.cell, actor._tool_kind, actor.face_point, actor.spec.get("posture", ""), actor.scale.x] if actor.action == WORK else []
+	if work_key != actor.get_meta("work_key", []): # #673: começou a trabalhar, ou mudou a ferramenta ou o alvo: o golpe cabe aqui?
+		actor.set_meta("work_key", work_key)
+		if not work_key.is_empty() and int(actor.npc_id) in cell_members.get(actor.cell, []):
+			_respread(actor.cell)
 
 
 func _apply_held(actor, design_id: int) -> void:
@@ -710,6 +774,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	_frame += 1
 	spawn_step()
 	_reap()
+	refit_near_posts()
 	# #564 (AD-394): o LOD da pose é pelo tamanho na tela (PoseLod). Na isométrica a figura de longe segue o zoom (AD-189); na vista de
 	# gente (3ª/1ª pessoa, perspectiva) é por pessoa: o zoom da isométrica não vale ali (antes tirava braços e pernas de quem estava colado).
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
