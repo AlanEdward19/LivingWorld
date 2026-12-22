@@ -41,7 +41,7 @@ static var _measured: Dictionary = {}
 ## entra no chão)}. `lean` e `drop`: a inclinação e a descida a mais da postura.
 static func measure(kind: String, lean := 0.0, drop := 0.0) -> Dictionary:
 	lean = ceilf(lean / 0.05 - 0.001) * 0.05
-	var key := "%s|%.2f|%.2f" % [kind, lean, drop]
+	var key := [kind, roundi(lean * 20.0), roundi(drop * 100.0)]
 	if _measured.has(key):
 		return _measured[key]
 	var points := PackedVector3Array()

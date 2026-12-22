@@ -243,7 +243,7 @@ func test_no_long_tool_enters_the_wall_of_the_room_it_works_in() -> void:
 
 func test_a_fence_that_appears_turns_who_is_already_working_and_the_player_keeps_the_spot() -> void:
 	NpcActor.frozen = false
-	var view := _view([Vector2i(4, 3), Vector2i(4, 2)], "Lavrador", BODIES[0], Vector3(0, 0, 1))
+	var view := _view([Vector2i(7, 3), Vector2i(7, 2)], "Lavrador", BODIES[0], Vector3(0, 0, 1))
 	var ground = view.ground
 	var fences: Dictionary = ground.fences
 	ground.fences = {}
