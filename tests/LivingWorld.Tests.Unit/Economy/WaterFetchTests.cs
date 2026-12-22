@@ -28,7 +28,8 @@ public sealed class WaterFetchTests
     private static void Drain(WorldState world, Household home) => home.Withdraw(Water(world), home.Stock.GetValueOrDefault(Water(world)));
 
     /// <summary>Uma casa com a fonte ao alcance (fora da célula dela) e dois crescidos: um sem emprego e outro.</summary>
-    private static (Household Home, Npc Free, Npc Other, CellCoord Source) Scene(WorldState world)
+    private static (Household Home, Npc Free, Npc Other, CellCoord Source) Scene(WorldState world,
+        Func<Household, Npc, CellCoord, bool>? accept = null)
     {
         foreach (var home in world.Households.Where(h => !h.IsEmpty && !h.IsHomeless).OrderBy(h => h.Id.Value))
         {
@@ -36,6 +37,7 @@ public sealed class WaterFetchTests
             var grown = home.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 16).OrderBy(n => n.Id.Value).ToList();
             if (grown.Count < 2) continue;
             var free = grown[0];
+            if (accept is not null && !accept(home, free, source.Cell)) continue;
             if (free.Employer is { } e) { world.FindWorkplace(e)?.Fire(free.Id); free.Fire(); }
             foreach (var n in grown) n.MoveTo(home.Location, world.CurrentDate.TotalHours);
             return (home, free, grown[1], source.Cell);
@@ -150,23 +152,28 @@ public sealed class WaterFetchTests
     public void Thirst_near_home_goes_to_the_households_known_source()
     {
         var (world, _) = NewWorld();
-        var (home, free, _, source) = Scene(world);
-        Drain(world, home);
         long now = Now(world);
-        free.SetThirst(5, now);
-        // perto de casa (a despensa ao alcance), numa célula de onde outra água fica mais perto que a da casa
+        // perto de casa (a despensa ao alcance), numa célula de onde outra água fica mais perto que a da casa. #637: com a água rara (riacho
+        // e nascentes) nem toda casa tem uma célula assim por perto: a cena é a primeira casa que tem
         CellCoord? found = null;
-        for (int r = 1; r <= 8 && found is null; r++)
-            for (int dy = -r; dy <= r && found is null; dy++)
-                for (int dx = -r; dx <= r && found is null; dx++)
-                {
-                    var cell = new CellCoord(home.Location.X + dx, home.Location.Y + dy);
-                    if (!world.Map.TryGetCell(cell, out var c) || c.HasWater) continue;
-                    free.MoveTo(cell, now);
-                    if (LivingWorld.Simulation.Invention.PersonalCarry.PantryOutOfReach(world, free, home)) continue;
-                    if (NaturalWaterSystem.NearestWater(world, cell, world.NaturalWaterRules.Fetch.RadiusCells * 2) is { } near && near.Cell != source)
-                        found = cell;
-                }
+        CellCoord? Near(Household home, Npc free, CellCoord source)
+        {
+            for (int r = 1; r <= 8; r++)
+                for (int dy = -r; dy <= r; dy++)
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        var cell = new CellCoord(home.Location.X + dx, home.Location.Y + dy);
+                        if (!world.Map.TryGetCell(cell, out var c) || c.HasWater) continue;
+                        free.MoveTo(cell, now);
+                        if (LivingWorld.Simulation.Invention.PersonalCarry.PantryOutOfReach(world, free, home)) continue;
+                        if (NaturalWaterSystem.NearestWater(world, cell, world.NaturalWaterRules.Fetch.RadiusCells * 2) is { } near && near.Cell != source)
+                            return cell;
+                    }
+            return null;
+        }
+        var (home, free, _, source) = Scene(world, (h, f, s) => (found = Near(h, f, s)) is not null);
+        Drain(world, home);
+        free.SetThirst(5, now);
         Assert.NotNull(found);
         free.MoveTo(found!.Value, now);
 

@@ -29,7 +29,19 @@ internal static class PlayerNature
         public long Hour = -1;
         public List<CityBounds> Cities = [];
         public List<ClearZone> Clear = [];
+        public List<ClearZone> Boxes = []; // #639: a caixa da planta de cada prédio (sem margem)
+        public Dictionary<(int, int), List<int>> BoxChunks = []; // #639: pedaço de BoxChunk células -> caixas que a copa mais larga alcança ali
+        public List<ClearZone>? Crowded; // #639: as árvores que a regra natural poria e cuja copa entra num prédio (1×1), para o cliente
+        public long BoxStamp = -1, BoxLayout = -1; // #639: as caixas só se refazem quando a lista ou a planta dos prédios muda
+        public object? BoxList;
     }
+
+    private const int BoxChunk = 16;
+
+    /// <summary>#639 (AD-411): a caixa da planta de cada prédio (relativa à origem), memorizada pela instância e refeita se a orientação ou a
+    /// forma mudam (as entradas da planta além do id e do tipo).</summary>
+    private sealed record BoxMemo(int? Orientation, LivingWorld.Domain.Cities.Buildings.BuildingShape? Shape, ClearZone? Box);
+    private static readonly ConditionalWeakTable<LivingWorld.Domain.Cities.Buildings.Building, BoxMemo> BoxOf = new();
 
     /// <summary>#258: um retângulo de células sem árvore (quintal limpo em volta dos prédios, rua e calçada): origem e tamanho.</summary>
     public readonly record struct ClearZone(int X, int Y, int Width, int Height)
@@ -58,12 +70,38 @@ internal static class PlayerNature
         foreach (var b in Known(world).Cities)
             if (coord.X >= b.Origin.X - 1 && coord.X <= b.Origin.X + b.Width && coord.Y >= b.Origin.Y - 1 && coord.Y <= b.Origin.Y + b.Height) return null;
         if (PlayerGround.At(world, coord) is not null) return null;
-        foreach (var zone in Known(world).Clear)
+        var known = Known(world);
+        foreach (var zone in known.Clear)
             if (zone.Contains(coord)) return null; // #258: quintal limpo, rua e calçada: o cenário os declara
         long x = coord.X * (long)FinePose.PerCell + FinePose.PerCell / 2 + (long)Math.Round((CellHash(coord, 1) - 0.5) * 0.6 * FinePose.PerCell);
         long y = coord.Y * (long)FinePose.PerCell + FinePose.PerCell / 2 + (long)Math.Round((CellHash(coord, 2) - 0.5) * 0.6 * FinePose.PerCell);
-        return new Tree(coord, x, y);
+        return CrownHitsBuilding(known, coord, x, y) ? null : new Tree(coord, x, y);
     }
+
+    /// <summary>#639 (AD-411): a copa da árvore (o disco do raio da espécie e da idade em volta do tronco, visto de cima) entra na planta de
+    /// algum prédio. Árvore não cresce atravessando parede nem telhado: com o prédio ali, a árvore daquela célula não existe (o cliente não
+    /// a desenha, a obra não a corta). Vale em todo cenário (o quintal limpo de #258 é a mais, por regra do cenário).</summary>
+    private static bool CrownHitsBuilding(Cache known, CellCoord coord, long x, long y)
+    {
+        if (known.Boxes.Count == 0 || !known.BoxChunks.TryGetValue((FloorDiv(coord.X, BoxChunk), FloorDiv(coord.Y, BoxChunk)), out var near)) return false;
+        double r = CrownRadiusMeters(coord) / LivingWorld.Domain.Geography.WorldScale.CellMeters * FinePose.PerCell;
+        double r2 = r * r;
+        foreach (int i in near)
+        {
+            var box = known.Boxes[i];
+            long x0 = box.X * (long)FinePose.PerCell, x1 = (box.X + box.Width) * (long)FinePose.PerCell;
+            long y0 = box.Y * (long)FinePose.PerCell, y1 = (box.Y + box.Height) * (long)FinePose.PerCell;
+            double dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
+            double dy = y < y0 ? y0 - y : y > y1 ? y - y1 : 0;
+            if (dx * dx + dy * dy < r2) return true;
+        }
+        return false;
+    }
+
+    private static int FloorDiv(int a, int b) => a >= 0 ? a / b : (a - b + 1) / b;
+
+    /// <summary>#639 (AD-411): o raio da copa da árvore da célula, em metros (espécie e porte da célula, como a altura).</summary>
+    public static double CrownRadiusMeters(CellCoord cell) => TreeGrowthRules.Default.CrownRadiusMeters(SpeciesAt(cell), CellHash(cell, 3));
 
     /// <summary>#214 (AD-343): a espécie da árvore da célula (sorteio da célula, sal 7, pelos pesos de <see cref="TreeGrowthRules"/>).</summary>
     public static TreeSpecies SpeciesAt(CellCoord cell) => TreeGrowthRules.Default.SpeciesFor(CellHash(cell, 7));
@@ -205,7 +243,53 @@ internal static class PlayerNature
             cache.Cities.Add(LivingWorld.Simulation.Cities.CityOccupancy
                 .ResolveGrownBounds(world, city, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds);
         cache.Clear = ComputeClear(world);
+        long stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
+        if (cache.BoxStamp != stamp || cache.BoxLayout != layout || !ReferenceEquals(cache.BoxList, world.Buildings))
+        {
+            ComputeBoxes(world, cache);
+            (cache.BoxStamp, cache.BoxLayout, cache.BoxList) = (stamp, layout, world.Buildings);
+        }
+        cache.Crowded = null;
         return cache;
+    }
+
+    /// <summary>#639: a caixa da planta de cada prédio posto e, por pedaço do mapa, as caixas que a copa mais larga da tabela alcança dali
+    /// (o teste da árvore olha só essas). Em ordem da lista de prédios.</summary>
+    private static void ComputeBoxes(WorldState world, Cache cache)
+    {
+        cache.Boxes = [];
+        cache.BoxChunks = [];
+        int reach = (int)Math.Ceiling(TreeGrowthRules.Default.MaxCrownRadiusMeters() / LivingWorld.Domain.Geography.WorldScale.CellMeters) + 1;
+        foreach (var building in world.Buildings)
+        {
+            if (FootprintBox(building) is not { } box) continue;
+            int index = cache.Boxes.Count;
+            cache.Boxes.Add(box);
+            for (int cy = FloorDiv(box.Y - reach, BoxChunk); cy <= FloorDiv(box.Y + box.Height + reach, BoxChunk); cy++)
+                for (int cx = FloorDiv(box.X - reach, BoxChunk); cx <= FloorDiv(box.X + box.Width + reach, BoxChunk); cx++)
+                {
+                    if (!cache.BoxChunks.TryGetValue((cx, cy), out var list)) cache.BoxChunks[(cx, cy)] = list = [];
+                    list.Add(index);
+                }
+        }
+    }
+
+    /// <summary>A caixa (células absolutas) da planta do prédio posto; nula sem posição ou sem planta.</summary>
+    private static ClearZone? FootprintBox(LivingWorld.Domain.Cities.Buildings.Building building)
+    {
+        if (building.Position is not { } origin) return null;
+        if (!BoxOf.TryGetValue(building, out var memo) || memo.Orientation != building.Orientation || !Nullable.Equals(memo.Shape, building.Shape))
+        {
+            int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+            foreach (var cell in LivingWorld.Domain.Cities.Buildings.BuildingFootprintGenerator.Generate(building))
+            {
+                minX = Math.Min(minX, cell.Cell.X); maxX = Math.Max(maxX, cell.Cell.X);
+                minY = Math.Min(minY, cell.Cell.Y); maxY = Math.Max(maxY, cell.Cell.Y);
+            }
+            memo = new BoxMemo(building.Orientation, building.Shape, minX == int.MaxValue ? null : new ClearZone(minX, minY, maxX - minX + 1, maxY - minY + 1));
+            BoxOf.AddOrUpdate(building, memo);
+        }
+        return memo.Box is { } rel ? new ClearZone(origin.X + rel.X, origin.Y + rel.Y, rel.Width, rel.Height) : null;
     }
 
     /// <summary>#258: onde o cenário diz que não há árvore: o entorno de cada prédio (a caixa da planta mais <c>ClearAroundBuildingsCells</c>) e as células com
@@ -243,6 +327,36 @@ internal static class PlayerNature
         return zones;
     }
 
-    /// <summary>#258: as zonas sem árvore agora, para o cliente não desenhar árvore onde o motor não a aceita.</summary>
-    public static IReadOnlyList<ClearZone> Clear(WorldState world) => Known(world).Clear;
+    /// <summary>#258: as zonas sem árvore agora, para o cliente não desenhar árvore onde o motor não a aceita. #639: mais uma zona 1×1 por
+    /// árvore da regra natural cuja copa entra num prédio (o cliente esconde a mesma árvore que o motor não aceita).</summary>
+    public static IReadOnlyList<ClearZone> Clear(WorldState world)
+    {
+        var known = Known(world);
+        if (known.Crowded is null)
+        {
+            var found = new SortedSet<(int Y, int X)>();
+            int reach = (int)Math.Ceiling(TreeGrowthRules.Default.MaxCrownRadiusMeters() / LivingWorld.Domain.Geography.WorldScale.CellMeters) + 1;
+            foreach (var box in known.Boxes)
+                for (int y = box.Y - reach; y < box.Y + box.Height + reach; y++)
+                    for (int x = box.X - reach; x < box.X + box.Width + reach; x++)
+                    {
+                        var cell = new CellCoord(x, y);
+                        if (found.Contains((y, x)) || CellHash(cell) >= TreeChance || !world.Map.TryGetCell(cell, out var mapCell) || mapCell.HasWater) continue;
+                        if (TreeAt(world, cell) is null && WouldBeTreeButForCrown(world, known, cell)) found.Add((y, x));
+                    }
+            known.Crowded = found.Select(c => new ClearZone(c.X, c.Y, 1, 1)).ToList();
+        }
+        return known.Crowded.Count == 0 ? known.Clear : [.. known.Clear, .. known.Crowded];
+    }
+
+    /// <summary>#639: a célula teria árvore pela regra natural (fora das cidades, sem chão do jogador, fora das zonas limpas) e só a copa a tira.</summary>
+    private static bool WouldBeTreeButForCrown(WorldState world, Cache known, CellCoord coord)
+    {
+        foreach (var b in known.Cities)
+            if (coord.X >= b.Origin.X - 1 && coord.X <= b.Origin.X + b.Width && coord.Y >= b.Origin.Y - 1 && coord.Y <= b.Origin.Y + b.Height) return false;
+        if (PlayerGround.At(world, coord) is not null) return false;
+        foreach (var zone in known.Clear)
+            if (zone.Contains(coord)) return false;
+        return true;
+    }
 }
