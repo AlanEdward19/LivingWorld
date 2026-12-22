@@ -73,6 +73,11 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 - **1ª pessoa sem a própria cabeça**: a cabeça (pele, cabelo, chapéu, rosto, barba) vai para `OWN_HEAD_LAYER` (1 << 19), que só a
   câmera da 1ª pessoa não vê; a sombra fica. Peça refeita depois (chapéu novo) também. O olho fica na face (`HEAD_FRONT_M`), não
   no centro da cabeça, e o plano perto é de um olho (0,05 m): a mesa colada não some.
+- **Olho fora da parede** (#598, AD-409): o corpo anda pelas regras do motor (parede = aresta da célula; o painel ocupa a borda de
+  dentro dela), então rente à parede a cabeça chega ao painel. `CameraRig.clear_of_walls` mantém o olho a `EYE_CLEAR_M` (0,18 m) de
+  todo painel do prédio em que ele ou a cabeça está, saindo para o lado do cômodo; por fora vale `push_out`. O verificador
+  `Scenes/dev/camera_wall_probe.gd` conta, por quadro, o plano perto dentro de parede, verga ou prédio (`camera_na_parede` no reel).
+  Com o olho no corpo a casa não esmaece parede nem móvel perto dele (`InteriorStage.eye_in_body`): a parede encostada é opaca.
 
 ## Custo
 

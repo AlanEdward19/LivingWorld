@@ -772,3 +772,71 @@ func test_first_person_draws_no_part_of_the_own_head() -> void:
 		check(part.layers & 1 != 0, "%s volta à camada de todos" % part.name)
 	rig.free()
 	actor.free()
+
+
+## #598: a casa em foco 4x4 em (10, 10) como o app a passa (`camera_blockers`): [-1, caixa, caixa, painéis, true]; painéis de fora rentes à
+## borda por dentro (0,22), a porta (sem painel) na célula (11, 13) do lado sul e uma divisória no meio da aresta x = 12.
+func _door_house() -> Array:
+	var h := Grid.floor_height() * 0.99
+	var t := 0.22
+	var panels := [AABB(Vector3(10, 0, 10), Vector3(t, h, 4)), AABB(Vector3(14 - t, 0, 10), Vector3(t, h, 4)),
+		AABB(Vector3(10, 0, 10), Vector3(4, h, t)), AABB(Vector3(10, 0, 14 - t), Vector3(1, h, t)), AABB(Vector3(12, 0, 14 - t), Vector3(2, h, t)),
+		AABB(Vector3(12 - t / 2.0, 0, 10), Vector3(t, h, 2))]
+	var box := AABB(Vector3(10, 0, 10), Vector3(4, Grid.floor_height(), 4))
+	return [-1, box, box, panels, true]
+
+
+## #598: o corpo anda pelas regras do motor (a parede é a aresta da célula; o painel ocupa a borda de dentro dela): rente à parede o centro
+## da cabeça chega a 3 cm do painel ou dentro dele, e o olho fica à frente da cabeça. Em nenhum giro ou inclinação o plano perto da 1ª pessoa
+## (o que vira pixel) entra num painel, e o olho fica dentro da casa: encostado na parede de fora, na divisória, no canto e na quina da porta.
+func test_first_person_eye_stays_out_of_the_house_walls_598() -> void:
+	const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd")
+	var kept_floor := Grid.floor_meters
+	Grid.floor_meters = 3.0
+	var house := _door_house()
+	var solids: Array = (house[3] as Array).map(func(p: AABB) -> Array: return ["painel", p])
+	var spots := {"parede de fora (dentro do painel)": Vector3(13.85, 0, 11.5), "rente à parede de fora": Vector3(13.75, 0, 12.5),
+		"canto": Vector3(10.1, 0, 10.1), "divisória": Vector3(11.95, 0, 11.0), "quina da porta": Vector3(11.05, 0, 13.9)}
+	for spot in spots:
+		var made := _body_rig([house], spots[spot], 0.0)
+		var rig = made[0]
+		rig.set_mode(rig.FIRST)
+		rig.follow(made[1])
+		var bad := 0
+		var outside := 0
+		var example := ""
+		for pitch_deg in [-60.0, -15.0, 0.0, 30.0]:
+			for step in 24:
+				rig.yaw = deg_to_rad(step * 15.0)
+				rig.pitch = deg_to_rad(pitch_deg)
+				rig._process(0.5) # as molas do olhar chegam ao alvo
+				rig._process(0.5)
+				var xf := _camera_world(rig)
+				var touched := WallProbe.hit(WallProbe.near_points(xf, rig.camera.near, rig.camera.fov, 16.0 / 9.0), solids)
+				if touched != "":
+					bad += 1
+					example = "giro %d°, inclinação %d°, olho %s" % [step * 15, pitch_deg, xf.origin]
+				if not (house[1] as AABB).has_point(Vector3(xf.origin.x, 0.5, xf.origin.z)):
+					outside += 1
+		eq(bad, 0, "%s: o plano perto nunca entra na parede (%s)" % [spot, example])
+		eq(outside, 0, "%s: o olho nunca sai da casa" % spot)
+		rig.free()
+	Grid.floor_meters = kept_floor
+
+
+## #598: o empurrão sai para o lado do cômodo: do painel de fora para dentro da casa, da divisória para o lado da cabeça; longe, não mexe.
+func test_clear_of_walls_exits_toward_the_room_598() -> void:
+	var kept_floor := Grid.floor_meters
+	Grid.floor_meters = 3.0
+	var house := _door_house()
+	var clear := CameraRig.eye_clear()
+	var inside_outer: Vector3 = CameraRig.clear_of_walls(Vector3(13.95, 1.0, 11.5), Vector3(13.9, 1.0, 11.5), [house])
+	check(absf(inside_outer.x - (13.78 - clear)) < 0.001, "de dentro da parede de fora sai para dentro da casa (%s)" % inside_outer)
+	var left: Vector3 = CameraRig.clear_of_walls(Vector3(11.95, 1.0, 11.0), Vector3(11.8, 1.0, 11.0), [house])
+	check(absf(left.x - (11.89 - clear)) < 0.001, "na divisória sai para o lado da cabeça (%s)" % left)
+	var right: Vector3 = CameraRig.clear_of_walls(Vector3(11.95, 1.0, 11.0), Vector3(12.2, 1.0, 11.0), [house])
+	check(absf(right.x - (12.11 + clear)) < 0.001, "e do outro lado, para o outro (%s)" % right)
+	eq(CameraRig.clear_of_walls(Vector3(12.5, 1.0, 12.5), Vector3(12.5, 1.0, 12.6), [house]), Vector3(12.5, 1.0, 12.5), "no meio do cômodo não mexe")
+	var door: Vector3 = CameraRig.clear_of_walls(Vector3(11.5, 1.0, 13.95), Vector3(11.5, 1.0, 13.8), [house])
+	eq(door, Vector3(11.5, 1.0, 13.95), "no vão da porta (longe das quinas) não mexe")
+	Grid.floor_meters = kept_floor

@@ -609,7 +609,8 @@ func _settle(delta: float = 0.0) -> void:
 		_spring_arm(delta)
 	elif mode == FIRST and blockers.is_valid():
 		var eye := target + Basis(Vector3.UP, view_yaw) * Vector3(0, eye_height(), -eye_front())
-		var pushed := push_out(eye, blockers.call())
+		var boxes: Array = blockers.call()
+		var pushed := clear_of_walls(push_out(eye, boxes), target + Vector3(0, eye_height(), 0), boxes) # #598: nem fora (prédio) nem dentro (painel da casa)
 		eye_push = (Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch)).inverse() * (pushed - eye)
 
 
@@ -953,6 +954,47 @@ static func push_out(eye: Vector3, boxes: Array) -> Vector3:
 			1: at.x = box.end.x + eye_clear()
 			2: at.z = box.position.z - eye_clear()
 			_: at.z = box.end.z + eye_clear()
+	return at
+
+
+## #598: o olho da 1ª pessoa dentro de um prédio com paredes conhecidas (a casa em foco: os painéis finos da 4ª coluna) não chega a
+## eye_clear() de nenhum painel da altura dele: o plano perto (a ~9 cm do olho) nunca entra na parede, no batente nem na quina da porta.
+## O corpo anda pelas regras do motor (a parede é a aresta da célula; o painel ocupa a borda de dentro dela): rente à parede, a cabeça
+## e o olho à frente dela chegam a entrar no painel. Sai pelo ponto do painel mais perto; de dentro dele (ou do outro lado, vindo da
+## cabeça `head`), pela face do eixo fino que dá para dentro da casa (a de fora tem um lado só) ou, na divisória, para o lado da cabeça.
+## Nunca para o outro lado da parede. Duas passadas: o canto de dois painéis.
+static func clear_of_walls(eye: Vector3, head: Vector3, boxes: Array) -> Vector3:
+	var at := eye
+	var clear := eye_clear()
+	for entry in boxes:
+		var walls: Array = entry[3] if entry.size() > 3 else []
+		if walls.is_empty() or not ((entry[1] as AABB).has_point(at) or (entry[1] as AABB).has_point(head)):
+			continue
+		for _pass in 2:
+			for wall: AABB in walls:
+				if at.y < wall.position.y or at.y > wall.end.y:
+					continue
+				var near := Vector2(clampf(at.x, wall.position.x, wall.end.x), clampf(at.z, wall.position.z, wall.end.z))
+				var off := Vector2(at.x, at.z) - near
+				var gap := off.length()
+				if gap >= clear:
+					continue
+				var crossed := wall.intersects_segment(Vector3(head.x, at.y, head.z), at) != null and not wall.has_point(Vector3(head.x, at.y, head.z))
+				if gap > 0.00001 and not crossed:
+					var out := near + off / gap * clear
+					at.x = out.x
+					at.z = out.y
+					continue
+				var thin := 0 if wall.size.x < wall.size.z else 2 # dentro (ou do outro lado): sai pela face do eixo fino que dá para o cômodo
+				var low := wall.position[thin] - clear
+				var high := wall.end[thin] + clear
+				var room: AABB = entry[1]
+				var low_in := low > room.position[thin] and low < room.end[thin] # a parede de fora só tem um lado dentro da casa
+				var high_in := high > room.position[thin] and high < room.end[thin]
+				if low_in != high_in:
+					at[thin] = low if low_in else high
+				else:
+					at[thin] = high if head[thin] >= wall.get_center()[thin] else low
 	return at
 
 

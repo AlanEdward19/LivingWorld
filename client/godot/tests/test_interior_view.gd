@@ -285,3 +285,35 @@ func test_walls_and_ceiling_near_the_player_camera_fade_and_far_ones_stay_opaque
 	view.update_near(spot)
 	check(lid_under.transparency == 0.0, "fora do jogador tudo volta opaco")
 	view.free()
+
+
+## #598/AD-409: no olho do corpo (1ª pessoa assentada) a parede colada nele é de verdade: fica opaca (o olho já fica fora dela; o esmaecer
+## de perto é da câmera de fora). Fora da 1ª pessoa a mesma parede esmaece como antes.
+func test_first_person_eye_keeps_the_house_walls_solid_598() -> void:
+	var stage := InteriorStage.new()
+	var camera := Camera3D.new()
+	tree.root.add_child(stage)
+	tree.root.add_child(camera)
+	stage.enter(_info(), Vector2i(0, 0), ActionLabels.new(), camera)
+	var view = stage.interior_view
+	view.immersive = true
+	view.set_view_direction(Vector3.ZERO)
+	var picked: MeshInstance3D = null
+	for wall in view._walls:
+		if not wall.get("lintel", false):
+			picked = wall.node
+			break
+	camera.global_position = view.to_global(Vector3(picked.position.x, 1.2, picked.position.z))
+	var first := false
+	stage.eye_in_body = func() -> bool: return first
+	stage._sync_camera()
+	check(picked.transparency > 0.9, "câmera de fora colada na parede: ela esmaece (%s)" % picked.transparency)
+	first = true
+	stage._sync_camera()
+	check(picked.transparency < 0.01, "no olho do corpo a parede fica opaca (%s)" % picked.transparency)
+	check(view.immersive, "a casa segue imersiva (forro, paredes altas)")
+	first = false
+	stage._sync_camera()
+	check(picked.transparency > 0.9, "de volta à câmera de fora, esmaece de novo (%s)" % picked.transparency)
+	stage.free()
+	camera.free()
