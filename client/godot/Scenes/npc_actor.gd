@@ -99,7 +99,7 @@ var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _t := 1.0
 var _duration := 1.0
-var _rate0 := 0.0 ## #653: o ritmo do mundo (world_rate) quando o passo começou: a duração em segundos reais foi feita nele
+var _rate0 := 0.0 ## #653: o ritmo do mundo (world_rate) no 1º quadro do passo (a duração em segundos reais foi feita nele); -1 = a ler
 var _clock := 0.0
 var _body: Node3D ## tronco + cabeça + braços (gira/deita como um bloco)
 var _torso: MeshInstance3D
@@ -787,7 +787,7 @@ func glide_to(target: Vector3, seconds: float) -> void:
 	_to = target
 	_t = 0.0
 	_duration = maxf(seconds, 0.05)
-	_rate0 = world_rate
+	_rate0 = -1.0
 
 
 ## Longe da câmera os NPCs são só tronco e cabeça (sem braços, pernas nem sombra): 500 NPCs fluidos.
@@ -1114,7 +1114,7 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 	_from = position
 	_to = Grid.to_world(cell) + spread
 	_duration = maxf(seconds, 0.001)
-	_rate0 = world_rate
+	_rate0 = -1.0
 	_t = 0.0
 
 
@@ -1166,7 +1166,7 @@ func move_to(new_cell: Vector2i, duration: float) -> void:
 	_from = position
 	_to = Grid.to_world(new_cell) + spread
 	_duration = maxf(duration, 0.001)
-	_rate0 = world_rate
+	_rate0 = -1.0
 	_t = 0.0
 	if frozen: # pausado (passo manual): sem caminhada, o NPC aparece no destino
 		position = _to
@@ -1224,6 +1224,8 @@ func advance_motion(dt: float) -> void:
 			_on_ground()
 		return
 	if _t < 1.0: # #653: no tempo do mundo (a duração foi feita no ritmo da largada; parado ou sem relógio na largada, no tempo real)
+		if _rate0 < 0.0: # o ritmo lido no quadro (o mesmo relógio que deu a duração; o de antes do 1º quadro podia ser de outro mundo)
+			_rate0 = world_rate
 		_t = minf(1.0, _t + (dt * world_rate / _rate0 if _rate0 > 0.0 else dt) / _duration)
 		var heading := _to - _from
 		position = _from.lerp(_to, _t) + avoid * sin(PI * _t)

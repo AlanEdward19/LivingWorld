@@ -10,8 +10,9 @@ namespace LivingWorld.Tests.Integration.Cities;
 /// comprimento dessa rota sobre esse tempo: tem de ser passo de gente.</summary>
 public class WalkPace660WorldTests
 {
-    /// <summary>Controle: com a escada de 4 vizinhos de antes (dx + dy passos retos no tempo da hipotenusa) o p95 passa de 1,6 m/s (a
-    /// diagonal de 12 m desenhada como 17 m). O resto acima de 1,6 m/s é o custo do mapa por célula abaixo do passo de gente (#664).</summary>
+    /// <summary>Controle: com a escada de 4 vizinhos de antes (dx + dy passos retos no tempo da hipotenusa, a diagonal de 12 m desenhada
+    /// como 17 m) e com o chão de dentro do lote fora do tempo da ida (da porta da roça até o posto, 10–20 células desenhadas e não
+    /// contadas, #664), o p95 era 1,96 m/s e a maior 3,4 m/s.</summary>
     [Fact]
     public void Every_walking_leg_of_the_village_morning_is_drawn_at_a_human_pace()
     {
@@ -39,8 +40,8 @@ public class WalkPace660WorldTests
         Assert.True(paces.Count > 200, $"a manhã da Vila tem idas: {paces.Count}");
         paces.Sort();
         double p95 = paces[(int)(paces.Count * 0.95)], p50 = paces[paces.Count / 2];
-        int running = paces.Count(p => p > 3.0);
-        Assert.True(running * 100 < paces.Count, $"acima de 3 m/s (correr): {running} de {paces.Count} pernas; máx {paces[^1]:F2}");
-        Assert.True(p95 <= 1.6, $"p95 do passo desenhado {p95:F2} m/s, p50 {p50:F2} (andar é 1,2–1,6); máx {paces[^1]:F2}");
+        int brisk = paces.Count(p => p > 1.75);
+        Assert.True(brisk == 0, $"acima do passo largo (1,75 m/s, o teto do jogador na rua calçada): {brisk} de {paces.Count} pernas; máx {paces[^1]:F2}");
+        Assert.True(p95 <= 1.6, $"p95 do passo desenhado {p95:F2} m/s, p50 {p50:F2} (andar é 1,2–1,6)");
     }
 }

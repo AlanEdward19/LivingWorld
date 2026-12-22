@@ -1410,6 +1410,18 @@ public static class StreetRoutes
         return route.SoftPm = total == 0 ? 1000 : soft * 1000 / total;
     }
 
+    /// <summary>#660 (AD-418): o chão de dentro do lote nas duas pontas da rota (da célula até a soleira e da soleira até o lugar), que
+    /// <see cref="PathOf"/> desenha e a rota guardada não conta (ela é uma só para o lote inteiro, <see cref="PairKey"/>). Na roça e na
+    /// oficina grande são 10–20 células: a ida desenhada nesse tempo saía a 2–3,7 m/s. Andado no custo do terreno, como a ida de dentro
+    /// do mesmo prédio (<see cref="Compute"/>, <c>Internal</c>). 0 fora de prédio e dentro do mesmo prédio.</summary>
+    internal static double InsideCost(WorldState world, CellCoord origin, CellCoord destination, StreetRoute route)
+    {
+        if (route.Internal || route.A < 0 || route.B < 0) return 0;
+        var state = StateOf(world);
+        int o = Index(state, origin), d = Index(state, destination);
+        return o < 0 || d < 0 ? 0 : Movement(state, o, route.A) + Movement(state, route.B, d);
+    }
+
     public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination)
     {
         var cells = new List<int>();
