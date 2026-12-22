@@ -10,6 +10,8 @@ const WorldStore := preload("res://Store/world_store.gd")
 const T := preload("res://tests/test_inspector.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const Menu := preload("res://tests/test_main_menu.gd")
+const NpcRenderer := preload("res://Scenes/render/npc_renderer.gd")
+const Grid := preload("res://Scenes/grid.gd")
 
 
 func _terrain(rivers: Dictionary) -> TerrainRenderer:
@@ -55,6 +57,28 @@ func test_a_spring_has_a_defined_rim_and_leaves_no_dark_stain_around_it() -> voi
 		eq(renderer.corner_color(corner), plain, "sem leito nem mancha escura em volta da fonte (%s)" % corner)
 	check(renderer.corner_color(Vector2i(7, 7)).a < 1.0, "o rio continua com leito e margem molhada")
 	renderer.queue_free()
+
+
+## #637 (AD-411): quem o motor põe na célula da fonte (buscar água, beber) fica na beira seca, fora da água desenhada, um ao lado do outro.
+func test_who_stands_at_a_spring_stands_on_its_dry_bank_not_in_the_water() -> void:
+	var store := WorldStore.new()
+	store.rivers = _river_and_spring()
+	store.terrain_rev = 1
+	var npcs := NpcRenderer.new()
+	npcs.store = store
+	eq(npcs.spring_bank(Vector2i(5, 5)), null, "no rio (trecho grande) nada muda")
+	eq(npcs.spring_bank(Vector2i(16, 3)), Vector2i(0, 1), "a fonte sozinha: a beira do sul (a primeira vizinha seca)")
+	var water := Water.build({Vector2i(16, 3): true}, true, 1.0, Water.SPRING_SUB)
+	var reach := 0.0 # o ponto da água desenhada mais longe do centro da célula
+	for v: Vector3 in water.vertices:
+		reach = maxf(reach, Vector2(v.x, v.z).distance_to(Grid.to_world(Vector2i(16, 3)).x * Vector2.RIGHT + Grid.to_world(Vector2i(16, 3)).z * Vector2.DOWN))
+	var placed := NpcRenderer.bank_offsets([9, 4, 7], Vector2i(0, 1))
+	for id in placed:
+		var off: Vector3 = placed[id]
+		check(Vector2(off.x, off.z).length() > reach + 0.1, "a pessoa %d fica fora da água (%.2f do centro; a água vai a %.2f)" % [id, Vector2(off.x, off.z).length(), reach])
+		check(off.z > 0.0, "do lado seco (sul)")
+	check(absf(placed[4].x - placed[7].x) >= NpcRenderer.personal() - 0.001, "um ao lado do outro, com a folga de uma pessoa")
+	npcs.free()
 
 
 func test_springs_hide_on_the_world_map_and_rivers_stay() -> void:

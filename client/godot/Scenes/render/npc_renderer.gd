@@ -15,12 +15,18 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
 const PoseLod := preload("res://Scenes/render/pose_lod.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
 const WALK_MPS := 1.4 ## #597: o passo de referência do motor (`WorldScale.ReferenceWalkMps`) para quem muda de célula sem rota conhecida
 const LINK_SECONDS := 0.25
 const SOCIALIZE := 3
+## #640 (AD-411): a linha de conversa só liga quem está ao alcance da voz de conversa (3 m). O motor diz "conversando com fulano" também
+## de quem ainda vai até ele (ou com o cônjuge do outro lado da vila): a linha entre os dois virava um feixe de centenas de metros
+## cruzando casas e a câmera. Longe, nada se desenha (quem conversa já se vira para o outro quando chega).
+const TALK_REACH_M := 3.0
+static func talk_reach() -> float: return Grid.units(TALK_REACH_M)
 
 var store
 var labels
@@ -44,6 +50,11 @@ var _links: MultiMeshInstance3D
 var _link_clock := 0.0
 var link_pairs: Array = [] ## [[a, b]] desenhados agora (testável)
 var cell_members: Dictionary = {} ## célula -> [ids] (quem divide a célula se espalha dentro dela)
+## #637 (AD-411): quem o motor põe na célula de uma fonte (buscar água, beber) fica na beira dela, do lado seco, não em pé dentro da água
+## desenhada. Só desenho: a célula é a do motor. `BANK_M` = a fonte com a margem desenhada (~0,54 célula, 0,8 m) mais meio corpo.
+const BANK_M := 1.05
+var _springs: Dictionary = {} ## célula de fonte -> direção (Vector2i) da vizinha seca onde se fica
+var _springs_key := -1
 const PERSONAL_M := 0.9 ## AD-197r: distância mínima entre dois corpos parados desenhados (a largura do boneco com os braços); AD-197s4: em metros do motor
 const AVOID_RADIUS_M := 1.05 ## quem anda contorna o parado que passa a menos disto (metros)
 const AVOID_MAX_M := 1.2
@@ -77,6 +88,35 @@ static func spread_offsets(ids: Array) -> Dictionary:
 			slot = (slot + 1) % count
 		taken[slot] = true
 		out[id] = slot_point(count, slot)
+	return out
+
+
+## #637: a beira da fonte na célula (a direção da vizinha seca, em ordem fixa: sul, leste, norte, oeste), ou nulo se a célula não é fonte.
+func spring_bank(cell: Vector2i) -> Variant:
+	if store == null:
+		return null
+	var key: int = int(store.terrain_rev) * 1000003 + store.rivers.size()
+	if key != _springs_key:
+		_springs_key = key
+		_springs = {}
+		var springs: Dictionary = Water.split(store.rivers).springs
+		for at: Vector2i in springs:
+			for side in [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]:
+				if not store.rivers.has(at + side):
+					_springs[at] = side
+					break
+	return _springs.get(cell)
+
+
+## #637: na fonte, um ao lado do outro na beira seca (a `PERSONAL` entre vizinhos), de frente para a água; a ordem é a dos ids.
+static func bank_offsets(ids: Array, side: Vector2i) -> Dictionary:
+	var out := {}
+	var sorted := ids.duplicate()
+	sorted.sort()
+	var out_dir := Vector3(side.x, 0, side.y)
+	var along := Vector3(-side.y, 0, side.x)
+	for k in sorted.size():
+		out[sorted[k]] = out_dir * Grid.units(BANK_M) + along * (float(k) - (sorted.size() - 1) * 0.5) * personal()
 	return out
 
 
@@ -175,7 +215,9 @@ func _leave(id: int, cell: Vector2i) -> void:
 
 
 func _respread(cell: Vector2i) -> void:
-	var offsets := spread_offsets(cell_members.get(cell, []))
+	var members: Array = cell_members.get(cell, [])
+	var bank: Variant = spring_bank(cell)
+	var offsets := spread_offsets(members) if bank == null else bank_offsets(members, bank)
 	for id in offsets:
 		if nodes.has(id):
 			nodes[id].set_spread(offsets[id])
@@ -590,7 +632,7 @@ func apply_names() -> void:
 			nodes[id].set_display_name(store.names[id])
 
 
-## Linhas entre quem conversa com alvo conhecido (cônjuge, pelo motor). Só pares com os dois na cena.
+## Linhas entre quem conversa com alvo conhecido (cônjuge, pelo motor). Só pares com os dois na cena e a até `TALK_REACH_M` (#640).
 func refresh_links() -> void:
 	link_pairs.clear()
 	var transforms: Array = []
@@ -608,7 +650,7 @@ func refresh_links() -> void:
 		var from: Vector3 = a.position + Vector3(0, 1.05 * a.scale.y, 0)
 		var to: Vector3 = b.position + Vector3(0, 1.05 * b.scale.y, 0)
 		var length := from.distance_to(to)
-		if length < 0.05:
+		if length < 0.05 or length > talk_reach():
 			continue
 		var basis := Basis.looking_at((to - from).normalized(), Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
 		transforms.append(Transform3D(basis * Basis.from_scale(Vector3(0.025, 0.025, length)), (from + to) / 2.0))

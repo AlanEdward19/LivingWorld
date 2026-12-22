@@ -5,8 +5,10 @@ namespace LivingWorld.Domain.Economy;
 /// pagar, até <see cref="DaysOfSupply"/> dias por morador. A busca olha as células com água num raio de
 /// <see cref="SearchRadiusCells"/> em volta da casa. <see cref="Disabled"/>: só a água do mercado e do poço da fazenda.
 /// AD-185: com <see cref="Fetch"/> ligado (e a carga pessoal da invenção), a despensa só enche com o que alguém da casa foi buscar
-/// a pé e trouxe (<see cref="WaterFetchRules"/>); o enchimento sem viagem fica só para o mundo sem a carga.</summary>
-public sealed record NaturalWaterRules(bool Enabled, long MaxWalkTicks = 1, int DaysOfSupply = 7, int SearchRadiusCells = 3)
+/// a pé e trouxe (<see cref="WaterFetchRules"/>); o enchimento sem viagem fica só para o mundo sem a carga.
+/// #637 (AD-411): o raio era de 3 células (4,5 m) porque o mapa tinha água em 10% das células; com a água rara (riacho e nascentes,
+/// <c>Hydrology</c>) a busca vai a 100 células (150 m), a distância comum até a fonte da aldeia.</summary>
+public sealed record NaturalWaterRules(bool Enabled, long MaxWalkTicks = 1, int DaysOfSupply = 7, int SearchRadiusCells = 100)
 {
     public static NaturalWaterRules Disabled { get; } = new(false);
 
@@ -24,9 +26,9 @@ public sealed record NaturalWaterRules(bool Enabled, long MaxWalkTicks = 1, int 
 /// <see cref="NaturalWaterRules.DaysOfSupply"/> dias, no limite do peso a pé, e volta carregado: a despensa só recebe o que chegou.
 /// Números (precisam de conferência): cântaro, balde ou odre de 10–20 L por viagem; crianças a partir de 6–10 anos já buscam água
 /// em sociedades agrárias; ida de até 1–3 h é comum onde não há poço (OMS/UNICEF: mais de 30 min ida e volta já é "acesso
-/// limitado").</summary>
+/// limitado"). #637 (AD-411): o raio vai de 6 (9 m, do mapa com água em toda célula) a 100 células (150 m): a nascente é rara.</summary>
 public sealed record WaterFetchRules(
-    bool Enabled = true, long MaxWalkHours = 3, int RadiusCells = 6, int RefillBelowDays = 4, int EmployedBelowDays = 1,
+    bool Enabled = true, long MaxWalkHours = 3, int RadiusCells = 100, int RefillBelowDays = 4, int EmployedBelowDays = 1,
     int MinAgeYears = 8, int VesselMl = 20000)
 {
     public static WaterFetchRules Default { get; } = new();

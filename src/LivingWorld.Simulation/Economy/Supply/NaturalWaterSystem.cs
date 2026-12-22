@@ -67,28 +67,18 @@ public sealed class NaturalWaterSystem : ISimulationSystem
         if (!world.StreetsOn)
         {
             (CellCoord, long)? straight = null;
-            for (int dy = -radius; dy <= radius; dy++)
-                for (int dx = -radius; dx <= radius; dx++)
-                {
-                    var cell = new CellCoord(home.X + dx, home.Y + dy);
-                    if (!map.TryGetCell(cell, out var found) || !found.HasWater) continue;
-                    long t = TravelTicksCache.Between(map, home, cell);
-                    if (straight is not { } s || t < s.Item2) straight = (cell, t);
-                }
+            foreach (var (_, cell) in WaterIndex.Within(map, home, radius))
+            {
+                long t = TravelTicksCache.Between(map, home, cell);
+                if (straight is not { } s || t < s.Item2) straight = (cell, t);
+            }
             return straight;
         }
         var memo = RoutedWalks.GetOrCreateValue(world);
         var stamp = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Stamp(world);
         if (memo.Stamp != stamp) { memo.ByHome.Clear(); memo.Stamp = stamp; }
         if (memo.ByHome.TryGetValue((home, radius), out var known)) return known.Ticks == long.MaxValue ? null : known;
-        var candidates = new List<(int D2, CellCoord Cell)>();
-        for (int dy = -radius; dy <= radius; dy++)
-            for (int dx = -radius; dx <= radius; dx++)
-            {
-                var cell = new CellCoord(home.X + dx, home.Y + dy);
-                if (map.TryGetCell(cell, out var found) && found.HasWater) candidates.Add((dx * dx + dy * dy, cell));
-            }
-        candidates.Sort((a, b) => a.D2 != b.D2 ? a.D2.CompareTo(b.D2) : (a.Cell.Y, a.Cell.X).CompareTo((b.Cell.Y, b.Cell.X)));
+        var candidates = WaterIndex.Within(map, home, radius);
         // AD-185: a água que se conhece é a mais perto em linha reta (o rio que se vê); a rota até ela dá as horas. Uma rota por casa
         // em vez de uma por célula d'água do raio (a busca pela rota mais curta entre todas custava metade do roteamento do mundo).
         (CellCoord Cell, long Ticks) best = (home, long.MaxValue);
@@ -105,16 +95,68 @@ public sealed class NaturalWaterSystem : ISimulationSystem
             if (memo.TryGetValue(home, out long known)) return known;
 
         long best = long.MaxValue;
-        for (int dy = -radius; dy <= radius; dy++)
-            for (int dx = -radius; dx <= radius; dx++)
-            {
-                var cell = new CellCoord(home.X + dx, home.Y + dy);
-                if (!map.TryGetCell(cell, out var found) || !found.HasWater) continue;
-                best = Math.Min(best, TravelTicksCache.Between(map, home, cell));
-            }
+        foreach (var (_, cell) in WaterIndex.Within(map, home, radius))
+            best = Math.Min(best, TravelTicksCache.Between(map, home, cell));
 
         lock (memo)
             memo[home] = best;
         return best;
     }
+}
+
+/// <summary>#637 (AD-411): as células com água do mapa, por pedaço de <see cref="Chunk"/> células (a água do mapa não muda). Com a água rara
+/// (riacho e nascentes), a busca da água mais perto num raio de dezenas de células olha só os pedaços do raio, não cada célula do quadrado.</summary>
+internal static class WaterIndex
+{
+    private const int Chunk = 16;
+
+    /// <summary>A pressa: na busca sem rua (a hora a pé pelo mapa, uma rota por célula d'água) só as mais perto em linha reta contam.</summary>
+    public const int NearestConsidered = 8;
+
+    private static readonly ConditionalWeakTable<WorldMap, Dictionary<(int, int), List<CellCoord>>> ByMap = new();
+
+    /// <summary>As células com água no quadrado de raio <paramref name="radius"/> em volta de <paramref name="home"/>, da mais perto em linha
+    /// reta para a mais longe (empate: menor linha, depois coluna), no máximo <see cref="NearestConsidered"/>.</summary>
+    public static List<(int D2, CellCoord Cell)> Within(WorldMap map, CellCoord home, int radius)
+    {
+        var chunks = ByMap.GetValue(map, Build);
+        // as mais perto guardadas em ordem enquanto se olha (o riacho tem centenas de células no raio: nada de lista de todas)
+        var found = new List<(int D2, CellCoord Cell)>(NearestConsidered + 1);
+        for (int cy = FloorDiv(home.Y - radius, Chunk); cy <= FloorDiv(home.Y + radius, Chunk); cy++)
+            for (int cx = FloorDiv(home.X - radius, Chunk); cx <= FloorDiv(home.X + radius, Chunk); cx++)
+            {
+                if (!chunks.TryGetValue((cx, cy), out var cells)) continue;
+                foreach (var cell in cells)
+                {
+                    int dx = cell.X - home.X, dy = cell.Y - home.Y;
+                    if (Math.Abs(dx) > radius || Math.Abs(dy) > radius) continue;
+                    var entry = (dx * dx + dy * dy, cell);
+                    if (found.Count == NearestConsidered && !Before(entry, found[^1])) continue;
+                    int at = found.Count;
+                    while (at > 0 && Before(entry, found[at - 1])) at--;
+                    found.Insert(at, entry);
+                    if (found.Count > NearestConsidered) found.RemoveAt(NearestConsidered);
+                }
+            }
+        return found;
+    }
+
+    /// <summary>A ordem da busca: menor distância², depois menor linha, depois menor coluna.</summary>
+    private static bool Before((int D2, CellCoord Cell) a, (int D2, CellCoord Cell) b) =>
+        a.D2 != b.D2 ? a.D2 < b.D2 : a.Cell.Y != b.Cell.Y ? a.Cell.Y < b.Cell.Y : a.Cell.X < b.Cell.X;
+
+    private static Dictionary<(int, int), List<CellCoord>> Build(WorldMap map)
+    {
+        var chunks = new Dictionary<(int, int), List<CellCoord>>();
+        foreach (var cell in map.Cells)
+        {
+            if (!cell.HasWater) continue;
+            var key = (FloorDiv(cell.Coord.X, Chunk), FloorDiv(cell.Coord.Y, Chunk));
+            if (!chunks.TryGetValue(key, out var list)) chunks[key] = list = [];
+            list.Add(cell.Coord);
+        }
+        return chunks;
+    }
+
+    private static int FloorDiv(int a, int b) => a >= 0 ? a / b : (a - b + 1) / b;
 }
