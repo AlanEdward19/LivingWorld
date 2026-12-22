@@ -58,6 +58,9 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			var ahead_s: float = (route_clock.tick - float(motor.get("atMs", 0)) / 3600000.0) * 3600.0 if route_clock != null else 0.0
 			print("reel-motor: %s ritmo=%s pausado=%s acelerado=%s Δ=%s ticks/s=%s cliente_a_frente_s=%.0f" % [scene_name, motor.get("rhythm"),
 				motor.get("isPaused"), motor.get("accelerated"), motor.get("tickDeltaMs"), motor.get("ticksPerSecond"), ahead_s])
+			var sky = app.day_cycle # #644: o nascer e o pôr do motor, e o rótulo do relógio contra a luz da cena (Amanhecer/Entardecer com luz plena é defeito)
+			print("reel-motor: %s sol: nascer=%.2f pôr=%.2f hora=%.2f fase=%s luz=%.2f rotulo_incoerente=%d" % [scene_name, sky.sunrise, sky.sunset, sky.hour,
+				sky.phase_name(), sky.daylight(), 1 if (sky.phase_name() in ["Amanhecer", "Entardecer"] and sky.daylight() >= sky.GOLDEN_LIGHT) else 0])
 			_cut(app)
 		"snap":
 			await _snap(app, arg)
