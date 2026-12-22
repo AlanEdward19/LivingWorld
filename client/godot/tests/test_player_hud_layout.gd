@@ -379,3 +379,216 @@ func test_the_key_strip_stays_readable_by_day_and_night_after_the_fade() -> void
 	frame._input(key)
 	eq(frame.hints.modulate.a, 1.0, "uma tecla usada: a faixa volta a 100%")
 	made[0].queue_free()
+
+
+# --- #633/#635/#643: o observador (aviso de "Sem personagem", Tesouro, Auditoria) e a roda de uso -------------------------------------
+
+const App := preload("res://Scenes/app.gd")
+const AppUi := preload("res://Scenes/app_ui.gd")
+const GoalsPanel := preload("res://Scenes/goals_panel.gd")
+const Fx := preload("res://tests/fixtures.gd")
+const Registry := preload("res://Store/entity_registry.gd")
+const WholeRows := preload("res://Scenes/whole_rows.gd")
+
+
+## A auditoria da gravação: 48 ações com o detalhe longo (as linhas corriam além da borda do console).
+static func _audit() -> Array:
+	var rows: Array = []
+	for i in 48:
+		rows.append({"branchId": 1, "sequence": i + 1, "atMs": 9 * 3600000, "actor": "admin", "action": ["world.observer-speed", "world.tick-delta", "world.speed"][i % 3],
+			"target": "world", "detail": "ticksPerSecond=%d;pedido=observador no relógio do topo;antes=%d" % [i + 2, i + 1]})
+	return rows
+
+
+## O jogo do observador numa "tela" do tamanho pedido, com o personagem próprio (Helena) que acabou de sair do mundo.
+func _observer(size: Vector2i) -> Node:
+	var transport := FakeTransport.new()
+	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
+	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 5 * 3600000, "tickDeltaMs": 3600000, "year": 0}})
+	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": Fx.snapshot(0, {
+		"width": 2, "height": 2, "cities": [], "externalNpcs": [], "activeEvents": [], "portals": [],
+		"layers": {"Terrain": {"isModeled": false, "payload": null}}, "livingState": {"npcs": []}}, "World")})
+	transport.on("GET /cities/city-a/treasury", {"status": 200, "body": {"cityId": "city-a", "balance": 0, "fromDay": 0, "toDay": 0, "months": []}})
+	transport.on("GET /admin/audit", {"status": 200, "body": _audit()})
+	transport.on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": true, "dazed": false, "disappearedAtMs": 5 * 3600000}})
+	var app := App.new()
+	app.admin_enabled = true
+	app.player_id = "p-1"
+	tree.root.add_child(app)
+	await app.start(transport, false)
+	app._ui.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	app._ui.size = Vector2(size)
+	AppUi.fit_top_bar(app, float(size.x))
+	app.store.cities["city-a"] = {"id": "city-a", "name": "Vale do Reel"} # a cidade do mundo; a ficha dela nunca foi aberta
+	var hud = app.player_hud
+	hud.notice_seconds = 600.0 # o teste decide quando a cena muda
+	hud.is_active = true
+	hud.npc_id = 7
+	hud.npc_name = "Helena"
+	hud.housemates = [{"id": 9, "name": "Torisis Qualorow"}]
+	await hud.logout()
+	for i in 3:
+		await tree.process_frame
+	return app
+
+
+func _no_overlap_at(where: String, rects: Dictionary, screen: Vector2) -> void:
+	for key in rects:
+		check(Rect2(Vector2.ZERO, screen).encloses(rects[key]), "%s: %s %s cabe na tela" % [where, key, rects[key]])
+	_no_overlap(where, rects)
+
+
+## Nenhum texto passa da borda do painel nem da área que rola (onde rola, só na vertical); na lista que rola, a linha de baixo é inteira.
+func _texts_inside(where: String, node: Control, bounds: Rect2) -> void:
+	for child in node.get_children():
+		if not child is Control or not (child as Control).is_visible_in_tree():
+			continue
+		var inner: Rect2 = bounds
+		if child is ScrollContainer:
+			inner = (child as Control).get_global_rect().intersection(bounds)
+			var rows: Control = child.get_child(0) if child.get_child_count() > 0 else null
+			if rows != null and child.get_parent() is WholeRows:
+				for row in rows.get_children():
+					var r: Rect2 = (row as Control).get_global_rect()
+					check(r.end.y <= inner.end.y + 0.5 or r.position.y >= inner.end.y - 0.5, "%s: a linha %s fica inteira ou fora da área que rola %s" % [where, r, inner])
+		if child is Label or child is Button or child is LineEdit:
+			var rect: Rect2 = (child as Control).get_global_rect()
+			var shown := rect.position.y < bounds.end.y and rect.end.y > bounds.position.y # as linhas roladas para fora não contam
+			if shown:
+				check(rect.position.x >= bounds.position.x - 0.5 and rect.end.x <= bounds.end.x + 0.5,
+					"%s: '%s' %s passa da borda %s" % [where, String(child.get("text")).left(40), rect, bounds])
+		_texts_inside(where, child, inner)
+
+
+## #633: o aviso de "Sem personagem" abre com o texto da saída, sem ordens nem "Sair"/"Trocar" (pedem um corpo); quando a cena muda recolhe
+## a uma barra de até 5% da tela com "Voltar como Helena" e o ×; o × fecha, e fechado fica entre cenas.
+func test_the_no_character_notice_is_compact_collapses_with_the_scene_and_stays_closed() -> void:
+	for size in SIZES:
+		var app: Node = await _observer(size)
+		var hud = app.player_hud
+		var where := "%dx%d" % [size.x, size.y]
+		var screen := Vector2(size)
+		check(hud.visible and hud.notice_open(), "%s: o aviso abre com a saída" % where)
+		check("saiu do mundo" in hud.status_text, hud.status_text)
+		eq([hud.orders.visible, hud.logout_button.visible, hud.switch_button.visible, hud.close_button.visible, hud.return_button.visible],
+			[false, false, false, true, true], "%s: sem corpo, sem ordens, 'Sair' nem 'Trocar'; com × e 'Voltar como Helena'" % where)
+		_no_overlap_at(where + " aviso aberto", AppUi.observer_layout(app), screen)
+		app.rig.mode_changed.emit("iso") # a cena muda (a câmera)
+		for i in 2:
+			await tree.process_frame
+		var rect: Rect2 = AppUi.observer_layout(app).get("notice", Rect2())
+		check(not hud.notice_open() and hud.visible, "%s: recolheu e ficou a barra (há 'Voltar como')" % where)
+		check(rect.get_area() <= 0.05 * screen.x * screen.y, "%s: o aviso recolhido %s ocupa %.1f%% da tela (<= 5%%)" % [where, rect, 100.0 * rect.get_area() / (screen.x * screen.y)])
+		_texts_inside(where + " aviso", hud, hud.get_global_rect())
+		hud.close_button.pressed.emit()
+		check(not hud.visible, "%s: o × fecha" % where)
+		app.rig.mode_changed.emit("third")
+		hud.set_paused(true)
+		hud.set_rpg(false)
+		app.follow(Registry.ref(Registry.PERSON, 9))
+		await tree.process_frame
+		check(not hud.visible, "%s: fechado, fica fechado entre cenas" % where)
+		app.queue_free()
+		await tree.process_frame
+
+
+func test_the_no_character_notice_collapses_by_itself_and_closes_when_there_is_nothing_to_offer() -> void:
+	var app: Node = await _observer(SIZES[0])
+	var hud = app.player_hud
+	hud.return_button.visible = false # sem "Voltar como" (a pessoa possuída retomou a própria vida)
+	hud.notice_seconds = 0.05
+	hud._lost("Você saiu. Rafael volta à rotina, em casa e no trabalho.")
+	check(hud.visible and hud.notice_open(), "abre com o texto")
+	check(await wait_until(func(): return not hud.notice_open()), "recolhe sozinho")
+	await tree.process_frame
+	check(not hud.visible, "sem nada a oferecer, recolhido some")
+	app.queue_free()
+
+
+## #643: o Tesouro aberto pela ficha da cidade fechada: o título traz o nome, o aviso recolhe (uma coisa por vez na área), nada se cobre nem
+## cobre a barra; vazio, a janela tem a altura do que mostra. A Auditoria aberta sem passar pelo app entra no encaixe, abaixo da barra, com
+## as linhas quebradas na largura e a de baixo inteira.
+func test_the_treasury_and_the_audit_dock_below_the_top_bar_without_covering_anything_at_each_window_size() -> void:
+	for size in SIZES:
+		var app: Node = await _observer(size)
+		var where := "%dx%d" % [size.x, size.y]
+		var screen := Vector2(size)
+		app.size_windows()
+		await app.open_treasury("city-a")
+		for i in 3:
+			await tree.process_frame
+		eq(app.economy._title.text, "Tesouro de Vale do Reel", "%s: o título com o nome da cidade" % where)
+		check(not app.player_hud.notice_open(), "%s: a janela tomou a área: o aviso recolheu" % where)
+		var rects: Dictionary = AppUi.observer_layout(app)
+		check(rects.has("economy_window") and rects.has("top"), "%s: o tesouro e a barra na tela %s" % [where, rects.keys()])
+		_no_overlap_at(where + " tesouro", rects, screen)
+		var economy: Control = app.economy
+		check(economy.size.y <= economy.preferred_height() + 1.0 and economy.size.y < 0.5 * app.router.area().size.y,
+			"%s: o tesouro vazio tem a altura do que mostra (%.0f px; área %.0f)" % [where, economy.size.y, app.router.area().size.y])
+		_texts_inside(where + " tesouro", economy, economy.get_global_rect())
+		economy.close()
+		app.admin_window.open() # como a gravação: o console abre sem avisar o roteador
+		for i in app.admin_window.tabs.get_tab_count():
+			if app.admin_window.tabs.get_tab_title(i) == "Auditoria":
+				app.admin_window.tabs.current_tab = i
+		await app.admin_window.load_audit()
+		for i in 4:
+			await tree.process_frame
+		rects = AppUi.observer_layout(app)
+		check(rects.has("admin_window"), "%s: o console entrou no encaixe %s" % [where, rects.keys()])
+		_no_overlap_at(where + " auditoria", rects, screen)
+		eq(app.admin_window.audit_rows.size(), 48, "%s: as 48 ações" % where)
+		_texts_inside(where + " auditoria", app.admin_window, app.admin_window.get_global_rect())
+		app.queue_free()
+		await tree.process_frame
+
+
+## #635: a roda de uso tem um fundo só, sob o título, a dica e as opções (e o motivo da linha esmaecida), com contraste >= 4,5:1 até sobre
+## o céu branco; em roda (1 e 6 linhas) e em lista (rótulos longos), em cada tamanho de tela.
+func test_the_use_menu_has_one_backdrop_under_every_label() -> void:
+	var cases := {"uma": [{"text": "Porta: Entrar", "verb": "enter", "kind": "door", "id": 1}],
+		"seis": range(6).map(func(i): return {"text": "Alvo %d: Usar" % i, "verb": "use", "kind": "thing", "id": i}),
+		"lista": range(4).map(func(i): return {"text": "Auxiliar administrativo: Candidatar-se · Escritório, 9/h, 1 min de ida · vaga %d" % i, "verb": "apply", "kind": "job", "id": i}),
+		"esmaecida": [{"text": "Cama: Dormir", "verb": "use", "kind": "thing", "id": 1}, {"text": "Fogão: Cozinhar", "verb": "use", "kind": "thing", "id": 2, "dim": true, "reason": "Falta comida crua na despensa para cozinhar agora."}]}
+	for size in SIZES:
+		for name in cases:
+			var made: Array = await _screen(size)
+			var frame = made[1]
+			frame.menu_viewport = Vector2(size)
+			frame.show_menu(cases[name])
+			if name == "esmaecida":
+				frame.reason_label.text = cases[name][1].reason
+			for i in 2:
+				await tree.process_frame
+			var where := "%dx%d %s" % [size.x, size.y, name]
+			var back: Rect2 = frame.menu_back.get_global_rect()
+			check(frame.menu_back.is_visible_in_tree() and back.get_area() > 0.0, "%s: o fundo está na tela" % where)
+			for child in frame.menu_box.get_children():
+				if child is Control and child.visible and (child != frame.reason_label or name == "esmaecida"):
+					var rect := Rect2(child.global_position, (child as Control).size)
+					check(back.encloses(rect), "%s: o fundo %s cobre '%s' %s" % [where, back, String(child.get("text")).left(30), rect])
+			var title: Label = frame.menu_box.get_child(0)
+			var ground := Color(1, 1, 1).lerp(Color(frame.menu_back.get_theme_stylebox("panel").bg_color, 1.0), PlayerFrame.MENU_BACK_ALPHA)
+			var fg: Color = title.get_theme_color("font_color")
+			var ratio := (maxf(_lum(fg), _lum(ground)) + 0.05) / (minf(_lum(fg), _lum(ground)) + 0.05)
+			check(ratio >= 4.5, "%s: título sobre o fundo e o céu branco: %.2f:1" % [where, ratio])
+			made[0].queue_free()
+
+
+## #635: a linha da meta não diz o mesmo lugar duas vezes ("Seu posto de trabalho espera por você → Seu posto de trabalho · a 5 m").
+func test_the_goal_line_never_repeats_the_place() -> void:
+	var step := {"command": "go", "label": "Seu posto de trabalho", "distance": 3, "x": 4, "y": 5}
+	var goal := {"reason": "Seu posto de trabalho espera por você", "step": step}
+	var line := GoalsPanel.goal_line(goal)
+	eq(line, GoalsPanel.step_text(step), "só o passo, com a distância")
+	check(line.begins_with("Seu posto de trabalho · a "), line)
+	for text in [line, GoalsPanel.goal_line(goal, false)]:
+		var halves: PackedStringArray = text.split(" → ")
+		check(halves.size() == 1 or not halves[0].to_lower().contains(halves[1].get_slice(" · ", 0).to_lower()), "sem 'X → X': %s" % text)
+	eq(GoalsPanel.goal_line({"reason": "Você está com fome", "step": {"command": "go", "label": "Pegar comida na despensa", "here": true}}),
+		"Você está com fome → Pegar comida na despensa", "motivo e passo diferentes seguem juntos")
+	var made: Array = await _screen(SIZES[0])
+	var frame = made[1]
+	frame.set_goals({"goals": [goal]})
+	eq(frame.goal_label.text, line, "a linha do HUD")
+	made[0].queue_free()

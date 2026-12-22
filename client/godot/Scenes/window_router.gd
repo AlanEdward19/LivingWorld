@@ -3,6 +3,11 @@ extends RefCounted
 ## uma fechar a outra. As abertas se encaixam lado a lado na área central (1 = área toda, 2 = colunas, 3-4 = 2x2,
 ## 5 = 3+2); arrastar pela faixa do título solta a janela (passa a flutuar onde o usuário largou). Clicar traz para
 ## a frente; Esc fecha a da frente.
+## #643: toda janela registrada que aparece entra no encaixe, venha de onde vier (antes, quem abria sem avisar o roteador ficava no canto,
+## sobre a barra do topo); a que diz `preferred_height()` fica da altura do que mostra (o estado vazio não deixa um vão de 480 px);
+## e `docked` avisa quem ocupa a mesma área sem ser janela (o aviso de "Sem personagem" recolhe).
+
+signal docked(window: Control)
 
 const HEADER_HEIGHT := 34.0
 const MARGIN_LEFT := 310.0
@@ -23,6 +28,7 @@ func register(window: Control) -> void:
 	windows.append(window)
 	window.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	window.gui_input.connect(func(event: InputEvent): _on_input(window, event))
+	window.visibility_changed.connect(func(): _on_visibility(window))
 	if window.has_signal("closed"):
 		window.closed.connect(func(): closed(window))
 
@@ -33,6 +39,16 @@ func opened(window: Control) -> void:
 	order.append(window)
 	window.move_to_front()
 	layout()
+	docked.emit(window)
+
+
+## #643: abriu (ou fechou) sem passar por `opened`/`closed`: o encaixe segue o que está na tela.
+func _on_visibility(window: Control) -> void:
+	var shown: bool = window.visible and bool(window.get("is_open"))
+	if shown and not order.has(window):
+		opened(window)
+	elif not window.visible and order.has(window):
+		closed(window)
 
 
 func closed(window: Control) -> void:
@@ -100,8 +116,15 @@ func layout() -> void:
 		for i in row.size():
 			var window: Control = row[i]
 			window.position = Vector2(x, rect.position.y + r * (row_height + GAP))
-			window.size = Vector2(widths[i] + extra, row_height)
+			window.size = Vector2(widths[i] + extra, _height(window, row_height))
 			x += widths[i] + extra + GAP
+
+
+## #643: a altura no encaixe: a fileira toda, ou só o que a janela mostra (`preferred_height`), sem passar da fileira.
+func _height(window: Control, row_height: float) -> float:
+	if window.has_method("preferred_height"):
+		return clampf(float(window.preferred_height()), window.get_combined_minimum_size().y, row_height)
+	return row_height
 
 
 func _min_width(window: Control) -> float:

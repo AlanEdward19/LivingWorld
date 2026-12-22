@@ -64,10 +64,17 @@ static func step_text(step: Variant, with_distance: bool = true) -> String:
 	return "%s · a %d m" % [label, int(round(float(distance) * Grid.cell_meters))]
 
 
-## A meta em uma linha: o motivo e, entre parênteses, o próximo passo.
+## A meta em uma linha: o motivo e, entre parênteses, o próximo passo. #635: quando o motivo já nomeia o lugar do passo
+## ("Seu posto de trabalho espera por você" → "Seu posto de trabalho · a 5 m"), a linha fica só com o passo: nada se lê duas vezes.
 static func goal_line(goal: Dictionary, with_distance: bool = true) -> String:
+	var reason := String(goal.get("reason", ""))
 	var step := step_text(goal.get("step"), with_distance)
-	return "%s%s" % [String(goal.get("reason", "")), " → " + step if step != "" else ""]
+	if step == "":
+		return reason
+	var place := String(goal.get("step", {}).get("label", "")).strip_edges()
+	if place != "" and reason.to_lower().contains(place.to_lower()):
+		return step
+	return "%s → %s" % [reason, step] if reason != "" else step
 
 
 ## A linha discreta do HUD: a meta mais urgente; sem meta, nada.

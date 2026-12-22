@@ -12,6 +12,7 @@ signal family_requested()
 const MAX_PAUSE_DAYS := 30 ## espelha SimulationHost.MaxAdminPauseDays; o servidor continua sendo o juiz (400)
 const DEFAULT_PAUSE_DAYS := 7
 const WorldEditor := preload("res://Scenes/world_editor.gd")
+const WholeRows := preload("res://Scenes/whole_rows.gd") ## #643: a lista da auditoria termina numa linha inteira
 const KINDS := [["name", "nome"], ["city", "cidade"], ["profession", "profissão (número)"]]
 
 var api
@@ -388,12 +389,17 @@ func _build_audit_tab() -> void:
 	row.add_child(audit_button)
 	_audit_status = Label.new()
 	tab.add_child(_audit_status)
+	# #643: as linhas quebram na largura do console (antes corriam além da borda e eram cortadas à direita) e a de baixo fica inteira
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size.y = 120
-	tab.add_child(scroll)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_audit_list = VBoxContainer.new()
+	_audit_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_audit_list)
+	var rows := WholeRows.new()
+	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.hold(scroll, _audit_list)
+	tab.add_child(rows)
 
 
 func load_audit() -> void:
@@ -416,6 +422,8 @@ func load_audit() -> void:
 		audit_rows.append(line)
 		var label := Label.new()
 		label.text = line
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_audit_list.add_child(label)
 
 
