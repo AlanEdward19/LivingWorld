@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # #591 (AD-400): grava, do jogo real (janela e GPU, não headless), o vídeo de gameplay e as fotos para avaliação. Sobe a própria API
-# (build Release deste ramo, porta livre, banco e dados num temporário) e roda o Godot por scripts/godot-dev.sh (`user://` isolado,
+# (build Release deste ramo, porta própria, banco e dados num temporário) e roda o Godot por scripts/godot-dev.sh (`user://` isolado,
 # #587) com `--write-movie` (AVI MJPEG nativo, sem dependência nova) em 1600x900 a 30 qps fixos e o roteiro `--steps` de cada rodada.
 # Os passos `rec:`/`cut` (Scenes/dev/reel_steps.gd) marcam no vídeo onde cada cena começa e acaba: menu, criação do mundo e de quem
 # joga, carregamentos e o preparo da câmera ficam fora; scripts/reel_avi.py corta um AVI por cena e junta todas num só.
@@ -8,8 +8,11 @@
 # Uso: bash scripts/gameplay-reel.sh [--out DIR] [--only cena,cena] [--list]
 #   --out   pasta da saída (padrão artifacts/gameplay-reel): NN-cena.avi, reel.avi (tudo junto), fotos/*.png, index.md (uma linha
 #           por arquivo) e relatorio.md (defeitos que a gravação viu: relógio que pula, gente que teleporta, câmera que salta)
-#   --only  só as cenas pedidas (e as rodadas que as gravam)   --list  as cenas e as rodadas, sem gravar
-# Mesma semente e mesmo roteiro: o mesmo mundo e as mesmas cenas. Saída: 0 ok · 1 cena sem vídeo ou `reel-erro` · 2 sem Godot/uso · 3 API fora.
+#   --only  só as cenas pedidas; a rodada para depois da última delas (#617)   --list  as cenas e as rodadas, sem gravar
+# #613/#617: duas gravações juntas não dividem nada: o sistema dá a porta à API (LW_REEL_PORT=N pede uma fixa; ocupada, vai para uma livre) e o
+# endereço é o que o log DESTE processo diz; pasta de saída em uso por outra gravação é recusada. API de outro ou token recusado = saída 3.
+# Mesma semente e mesmo roteiro: o mesmo mundo e as mesmas cenas. Saída: 0 ok · 1 cena sem vídeo ou `reel-erro` · 2 sem Godot, uso ou pasta
+# em uso · 3 API fora ou token de admin recusado.
 set -uo pipefail
 
 # As cenas na ordem do vídeo, "cena:rodada". A rodada é um processo do Godot (um mundo): `vila` cria a Vila pelo menu e joga nela;
@@ -28,6 +31,23 @@ reel_steps_of() {
 reel_runs() { local e r out=""; for e in $REEL_SCENES; do r="${e#*:}"; case " $out " in *" $r "*) ;; *) out="$out $r" ;; esac; done; echo $out; }
 reel_scenes_of() { local e out=""; for e in $REEL_SCENES; do [ "${e#*:}" = "$1" ] && out="$out ${e%%:*}"; done; echo $out; }
 
+# #617: `reel_steps_until <rodada> <cena,cena>`: o roteiro até o `cut` da última cena pedida, e `quit`. As cenas de antes ficam (levam o mundo até
+# ela). Sem cenas, ou se a última pedida fecha a rodada, o roteiro inteiro.
+reel_steps_until() {
+  local all s last="" end="" step open="" out="" parts
+  all="$(reel_steps_of "$1")"
+  for s in $(reel_scenes_of "$1"); do end="$s"; case ",$2," in *",$s,"*) last="$s" ;; esac; done
+  if [ -z "$2" ] || [ "$last" = "$end" ]; then printf '%s' "$all"; return; fi
+  IFS=';' read -r -a parts <<<"$all"
+  for step in "${parts[@]}"; do
+    out="$out$step;"
+    case "$step" in
+      rec:*) open="${step#rec:}"; open="${open%%,*}" ;;
+      cut) if [ "$open" = "$last" ]; then printf '%squit' "$out"; return; fi ;;
+    esac
+  done
+}
+
 # As marcas do log de uma rodada -> "rodada cena início fim" (quadros do vídeo, fim exclusivo), com 1 quadro de folga em cada ponta.
 reel_marks() { awk -v run="$1" '/^reel-mark: start /{s[$3]=$4} /^reel-mark: end /{if ($3 in s) print run, $3, s[$3] + 1, $4 - 1}' "$2"; }
 
@@ -42,7 +62,7 @@ while [ $# -gt 0 ]; do
     --out) OUT="${2:?--out exige a pasta}"; shift ;;
     --only) ONLY="${2:?--only exige cenas}"; shift ;;
     --list) for r in $(reel_runs); do echo "$r: $(reel_scenes_of "$r")"; done; exit 0 ;;
-    -h | --help) sed -n 2,12p "$0"; exit 0 ;;
+    -h | --help) sed -n 2,15p "$0"; exit 0 ;;
     *) echo "argumento desconhecido: $1" >&2; exit 2 ;;
   esac
   shift
@@ -55,6 +75,17 @@ native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else pri
 
 mkdir -p "$OUT/fotos"
 OUT="$(cd "$OUT" && pwd)"
+# #617: a pasta é de uma gravação só (a segunda apagaria as fotos e os vídeos da primeira); trava de gravação morta não vale.
+take_lock() { # take_lock <pasta>: trava com o PID de quem a tem; falso se é de uma gravação viva
+  local holder
+  if ! mkdir "$1" 2>/dev/null; then
+    holder="$(cat "$1/pid" 2>/dev/null)"
+    if [ -z "$holder" ] || kill -0 "$holder" 2>/dev/null; then return 1; fi
+  fi
+  echo $$ >"$1/pid"
+}
+LOCK="$OUT/.gravando"; BUILDING=""
+take_lock "$LOCK" || { echo "outra gravação (PID $(cat "$LOCK/pid" 2>/dev/null)) está usando $OUT: escolha outra pasta com --out, ou apague $LOCK se ela já acabou" >&2; exit 2; }
 rm -f "$OUT"/*.avi "$OUT"/fotos/*.png "$OUT/index.md" "$OUT/relatorio.md"
 WORK="$(mktemp -d)"; API_PID=""
 stop_api() {
@@ -63,28 +94,52 @@ stop_api() {
   for _ in $(seq 1 20); do kill -0 "$API_PID" >/dev/null 2>&1 || break; sleep 0.5; done
   API_PID=""
 }
-cleanup() { stop_api; rm -rf "$WORK"; }
+cleanup() { stop_api; rm -rf "$WORK" "$LOCK" ${BUILDING:+"$BUILDING"}; }
 trap cleanup EXIT
 
-# API própria: porta livre, banco e dados (mundos, api.state) no temporário; a do jogador nunca é tocada.
-PORT="${LW_REEL_PORT:-5390}"
-while curl -fs "http://localhost:$PORT/simulation/status" >/dev/null 2>&1; do PORT=$((PORT + 1)); done
-API="http://localhost:$PORT"
+# API própria: banco e dados (mundos, api.state) no temporário; a do jogador nunca é tocada.
 API_DIR="${LW_REEL_API_DIR:-}"
 if [ -z "$API_DIR" ]; then
   API_DIR="$WORK/api"
   echo "compilando a API (Release)…"
+  # #613: duas gravações da mesma pasta do projeto não compilam ao mesmo tempo (o `obj/` é um só: CS2012); a segunda espera, até 5 min.
+  mkdir -p artifacts
+  for _ in $(seq 1 300); do take_lock "$ROOT/artifacts/.reel-build" && { BUILDING="$ROOT/artifacts/.reel-build"; break; }; sleep 1; done
   dotnet build src/LivingWorld.Api -c Release -o "$API_DIR" -v q -nologo >"$WORK/build.log" 2>&1 || { cat "$WORK/build.log" >&2; echo "build da API falhou" >&2; exit 3; }
+  rm -rf ${BUILDING:+"$BUILDING"}; BUILDING=""
 fi
 ADMIN="reel-$$-$RANDOM"
+# Sobe a API em `$2` e espera ela dizer, no log dela, onde escuta (até 90 s). #613: sondar uma porta e só depois subir a API deixava duas
+# gravações na mesma: a segunda API morria e o `curl` de prontidão ouvia a da outra. Falso = o processo morreu ou não escutou.
+launch_api() {
+  local d="$WORK/data-$1" log="$WORK/api-$1.log"
+  mkdir -p "$d"; : >"$log" # a espera lê o log antes de a API escrever nele
+  ADMIN_TOKEN="$ADMIN" LW_DATA_DIR="$(native "$d")" ConnectionStrings__World="Data Source=$(native "$d/reel.db")" TICK_LOOP_ENABLED=true \
+    dotnet "$API_DIR/LivingWorld.Api.dll" --urls "$2" --Logging:LogLevel:Microsoft.Hosting.Lifetime=Information >"$log" 2>&1 &
+  API_PID=$!
+  API=""
+  for _ in $(seq 1 180); do
+    API="$(tr -d '\r' <"$log" | sed -n 's/^.*Now listening on: \(http:[^ ]*\).*$/\1/p' | head -n 1)"
+    [ -n "$API" ] && return 0
+    kill -0 "$API_PID" 2>/dev/null || return 1
+    sleep 0.5
+  done
+  return 1
+}
 # Cada rodada tem a sua API zerada (banco e dados novos): um mundo não herda o relógio nem o estado do outro.
 start_api() {
-  local d="$WORK/data-$1"
-  mkdir -p "$d"
-  ADMIN_TOKEN="$ADMIN" LW_DATA_DIR="$(native "$d")" ConnectionStrings__World="Data Source=$(native "$d/reel.db")" TICK_LOOP_ENABLED=true     dotnet "$API_DIR/LivingWorld.Api.dll" --urls "$API" >"$WORK/api-$1.log" 2>&1 &
-  API_PID=$!
-  for _ in $(seq 1 90); do curl -fs "$API/simulation/status" >/dev/null 2>&1 && break; sleep 1; done
+  local up=1 code
+  if [ -n "${LW_REEL_PORT:-}" ]; then
+    launch_api "$1" "http://localhost:$LW_REEL_PORT" && up=0 || { stop_api; echo "a API não abriu a porta $LW_REEL_PORT (LW_REEL_PORT): vou usar uma livre" >&2; }
+  fi
+  [ "$up" = 0 ] || launch_api "$1" "http://127.0.0.1:0" || { tail -n 20 "$WORK/api-$1.log" >&2; echo "a API própria não subiu" >&2; exit 3; }
+  for _ in $(seq 1 30); do curl -fs "$API/simulation/status" >/dev/null 2>&1 && break; sleep 1; done
   curl -fs "$API/simulation/status" >/dev/null 2>&1 || { tail -n 20 "$WORK/api-$1.log" >&2; echo "API própria fora do ar em $API" >&2; exit 3; }
+  # #617: o token recusado deixaria o mundo pausado e as cenas vazias até o fim; a leitura da auditoria não escreve nada nela.
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H "X-Admin-Token: $ADMIN" "$API/admin/audit")"
+  [ "$code" = 200 ] || { echo "a API em $API recusou o token de admin da gravação (HTTP $code): nada foi gravado" >&2; exit 3; }
+  export LW_API_URL="$API"
+  echo "API própria da rodada $1 em $API"
 }
 admin_post() { curl -fs -X POST -H "X-Admin-Token: $ADMIN" -H "X-Admin-Actor: gameplay-reel" -H 'Content-Type: application/json' ${2:+--data "$2"} "$API/$1" >/dev/null; }
 
@@ -103,7 +158,7 @@ print(json.dumps({"scenarioJson": json.dumps(scenario), "name": "Cidade do reel"
 
 LIMIT="${LW_REEL_LIMIT_S:-2400}"
 limited() { if command -v timeout >/dev/null 2>&1; then timeout "$LIMIT" "$@"; else perl -e 'alarm shift; exec @ARGV' "$LIMIT" "$@"; fi; }
-export LW_API_URL="$API" LW_ADMIN_TOKEN="$ADMIN" LW_REEL_DIR="$(native "$OUT/fotos")" LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT"
+export LW_ADMIN_TOKEN="$ADMIN" LW_REEL_DIR="$(native "$OUT/fotos")" LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT"
 bash scripts/godot-dev.sh --headless --path client/godot --editor --import --quit >/dev/null 2>&1 || true
 : >"$WORK/marks.txt"; : >"$WORK/snaps.txt"; : >"$WORK/checks.txt"
 status=0
@@ -112,16 +167,17 @@ for run in $(reel_runs); do
   [ "$need" = 1 ] || continue
   stop_api; start_api "$run"
   if [ "$run" = cidade ]; then open_city || { echo "não consegui abrir a Cidade na API própria" >&2; exit 3; }; fi
-  echo "rodada $run: $(reel_scenes_of "$run")"
+  steps="$(reel_steps_until "$run" "$ONLY")"
+  echo "rodada $run: $(printf '%s' "$steps" | tr ';' '\n' | sed -n 's/^rec:\([^,]*\).*$/\1/p' | tr '\n' ' ')"
   t=$SECONDS
   limited bash scripts/godot-dev.sh --path client/godot --resolution 1600x900 --fixed-fps 30 --write-movie "$(native "$WORK/$run.avi")" \
-    -- --steps "$(reel_steps_of "$run")" >"$WORK/$run.log" 2>&1
+    -- --steps "$steps" >"$WORK/$run.log" 2>&1
   echo "  código $? em $((SECONDS - t)) s; $(grep -c '^reel-mark: start' "$WORK/$run.log") cenas marcadas"
   grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
   grep '^reel-erro: ' "$WORK/$run.log" >&2 && status=1 # #670: o jogo recusou o roteiro (outro período)
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
-  grep -E '^reel-(check|ritmo|motor|wall|wall-trecho|dentro|poste|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"
+  grep -E '^reel-(check|parado|ritmo|motor|wall|wall-trecho|dentro|poste|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"
   cp "$WORK/$run.log" "$OUT/$run.log"
 done
 
@@ -169,6 +225,8 @@ done
   echo "e \`moradores_no_quadro\` (vistos/na casa, fora o corpo)."
   echo "\`reel-poste\` (#636): em cada foto, \`poste_mais_perto_m\` (do corpo seguido ao poste de lampião mais perto) e \`corpos_no_poste\`"
   echo "(corpos desenhados com o centro a menos de 0,3 m do eixo de um poste)."
+  echo "\`reel-parado\` (#617): quadros em que o relógio do mundo quase não andou (menos de 0,5 s de mundo por s de vídeo) ou voltou. A conversa"
+  echo "segura o mundo: ali m/s de mundo não existe (dava milhares), então quem se mexe entra aqui, em m/s de vídeo (\`vel_video_mps\`), e não em \`vel_mps\`."
   echo "\`reel-pele\` (#642): a pele dos rostos à vista na foto (pixels medidos, quantos abaixo de 10% de luminância, o mais escuro)."
   echo
   sed 's/^/- /' "$WORK/checks.txt"
