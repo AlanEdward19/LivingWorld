@@ -50,6 +50,7 @@ func test_the_partner_is_framed_clear_of_the_panel_and_the_panel_never_covers_th
 	var m: Dictionary = TalkProbe.measure(app)
 	check(m.open, "a conversa abriu")
 	check(m.partner_in_view, "o Beto inteiro no quadro: %s" % TalkProbe.line(m))
+	check(m.head_in_view, "o rosto do Beto no quadro: %s" % TalkProbe.line(m))
 	check(m.partner_gap >= MARGIN, "o Beto a %.0f px do painel (pede >= %.0f): %s" % [m.partner_gap, MARGIN, TalkProbe.line(m)])
 	check(not m.body_hits_panel, "o painel não cobre o corpo da Ana: %s" % TalkProbe.line(m))
 	check(not m.halo and not m.ring, "o realce e o anel do corpo saem com a conversa aberta: %s" % TalkProbe.line(m))
@@ -66,7 +67,7 @@ func test_first_person_turns_the_eye_to_whoever_talks() -> void:
 	app.player_hud.conversation_opened.emit(8, "Beto", 4)
 	await _settle(app)
 	var m: Dictionary = TalkProbe.measure(app)
-	check(m.partner_in_view and m.partner_gap >= MARGIN, "na 1ª pessoa o olhar vai a quem fala: %s" % TalkProbe.line(m))
+	check(m.head_in_view and m.head_gap >= MARGIN, "na 1ª pessoa o olhar vai ao rosto de quem fala, longe do painel: %s" % TalkProbe.line(m))
 	await app.conversation.end_conversation()
 	app.queue_free()
 
