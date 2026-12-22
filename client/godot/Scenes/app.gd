@@ -1495,6 +1495,8 @@ func player_released() -> void:
 ## #229: o que o corpo do jogador pode tocar ao redor de `center` (células): paredes de prédios num raio curto e quem está nas
 ## células vizinhas. Nada de colisor de cidade inteira nem de NPC longe: custo ~ vizinhança, lido a cada 0,25 s ou ao mudar de célula.
 const NEAR_REACH := 4.0 ## células ao redor do corpo
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const PlayerBody := preload("res://Scenes/player_body.gd")
 func player_neighborhood(center: Vector2) -> Array:
 	var obstacles: Array = []
 	var people: Array = []
@@ -1521,7 +1523,8 @@ func player_neighborhood(center: Vector2) -> Array:
 				var other = world_view.npc_nodes.get(id)
 				if other != null and id != player_hud.npc_id:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
-	return [obstacles, people]
+	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
+	return [obstacles, people, LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)]
 
 
 ## AD-197k: a posição fina do corpo (prevista ou a do motor) move o boneco do jogador.

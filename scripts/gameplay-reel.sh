@@ -119,7 +119,7 @@ for run in $(reel_runs); do
   grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
-  grep -E '^reel-(check|ritmo|motor|wall|wall-trecho|dentro): ' "$WORK/$run.log" >>"$WORK/checks.txt"
+  grep -E '^reel-(check|ritmo|motor|wall|wall-trecho|dentro|poste): ' "$WORK/$run.log" >>"$WORK/checks.txt"
   cp "$WORK/$run.log" "$OUT/$run.log"
 done
 
@@ -165,6 +165,8 @@ done
   echo "o turno da Lavoura pelo dado do período e o nascer do sol do motor (o começo de quem é do meio e a folga do cronotipo)."
   echo "\`reel-dentro\` (#630): 2 s depois do Entrar e em cada foto de dentro, \`modo\` (interior = a casa em foco), o telhado fora do desenho"
   echo "e \`moradores_no_quadro\` (vistos/na casa, fora o corpo)."
+  echo "\`reel-poste\` (#636): em cada foto, \`poste_mais_perto_m\` (do corpo seguido ao poste de lampião mais perto) e \`corpos_no_poste\`"
+  echo "(corpos desenhados com o centro a menos de 0,3 m do eixo de um poste)."
   echo
   sed 's/^/- /' "$WORK/checks.txt"
 } >"$OUT/relatorio.md"
