@@ -488,8 +488,10 @@ public class Visits272Tests
         // quantas visitas do mundo começam no escuro, em três dias, com as pessoas à vontade de companhia (a conta é do motor: cada sondagem sorteia pelo RNG do mundo)
         // #358: somadas em duas sementes (272 e 273): a chance baixa do costume dá 0 a 5 visitas por semente em três dias, e uma semente só podia cair em 0 por acaso (a 272 caiu de 2 para 0 quando
         // quem mora só passou a cozinhar uma porção por refeição; a 273 seguiu em 2; base 2+2 de 11+8 sem o costume, agora 0+2 de 9+9)
+        // #638 (AD-412): somadas em quatro (272–275): com quem chega ao posto entrando no canteiro na chegada a 272 foi de 2 para 4 e as duas
+        // empataram com o "sem costume" (12 a 12) por acaso; em oito sementes o costume segue tirando ~30% das visitas no escuro (43 de 60; antes 42)
         int NightStarts(Action<JsonObject>? edit) => DarkStarts(edit).Count;
-        List<double> DarkStarts(Action<JsonObject>? edit) => [.. NightStartsOf(272, edit), .. NightStartsOf(273, edit)];
+        List<double> DarkStarts(Action<JsonObject>? edit) => [.. NightStartsOf(272, edit), .. NightStartsOf(273, edit), .. NightStartsOf(274, edit), .. NightStartsOf(275, edit)];
         List<double> NightStartsOf(ulong seed, Action<JsonObject>? edit) // as horas depois do pôr do sol (negativo: antes do nascer, na madrugada) em que cada visita começou no escuro
         {
             var (world, clock, _) = Load(root => // #295: o costume do escuro sem a sessão da TV no meio (quem está no programa à noite não chega à procura de companhia: isso é da TV, não do costume)
