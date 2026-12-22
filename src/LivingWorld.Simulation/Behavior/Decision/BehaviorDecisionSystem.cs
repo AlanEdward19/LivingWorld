@@ -646,6 +646,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         {
             // AD-192 (08c 146): o passeio e a conversa andam pelo relógio (os passos das horas que a ação durou), não um por ação
             int steps = AmbientSteps(npc.ActionStartedAtTick, now, world.StreetRules.AmbientStepsPerHour);
+            if (world.FineTime) steps = Math.Min(steps, WalkableSteps(world)); // #660 (AD-418): no passo fino, só o que se anda no Δ do tick
             for (int step = 0; step < steps; step++)
                 MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache, step);
         }

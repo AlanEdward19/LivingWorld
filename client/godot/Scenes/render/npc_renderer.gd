@@ -653,6 +653,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
 	NpcActor.world_tick = clock.tick
+	NpcActor.world_rate = clock.rate if clock.server_at >= 0.0 and not clock.paused else 0.0 # #653/#660 (AD-418): o passo sem rota no tempo do mundo
 	if not _finishing.is_empty():
 		_settle_finished()
 	var any_far := false

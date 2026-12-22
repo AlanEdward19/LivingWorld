@@ -35,6 +35,11 @@ public sealed partial class BehaviorDecisionSystem
         return (int)Math.Min(8, Math.Floor(now * perHour) - Math.Floor(startedAt * perHour));
     }
 
+    /// <summary>#660 (AD-418): quantos passos do passeio cabem no Δ de um tick fino no passo de quem anda (<c>Players.WalkMps</c>, o mesmo do
+    /// jogador), ao menos um. Os passos das horas que a ação durou saíam todos no tick do fim: até 8 células (12 m) em 50 ms a 1×.</summary>
+    internal static int WalkableSteps(WorldState world) =>
+        Math.Max(1, (int)(world.TickDeltaMs * world.Players.WalkMps / 1000.0 / Math.Max(0.1, world.Players.CellM)));
+
     /// <summary>#469 (AD-345): a pessoa está na própria casa: na célula de dormir da família (a casa tem prédio) ou noutra célula da planta dele.
     /// Sem prédio de moradia (sem-teto, mundo sem prédios) ninguém está "dentro de casa". A célula de casa primeiro: é onde quase todos estão.</summary>
     internal static bool AtHomeIndoors(WorldState world, Npc npc)

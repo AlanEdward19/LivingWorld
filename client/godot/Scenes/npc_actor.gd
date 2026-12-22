@@ -34,6 +34,11 @@ const NAME_PIXEL_SIZE := 0.0011 ## #260: o nome tem tamanho fixo na tela (não i
 const NAME_FONT := 22
 ## Hora do mundo contínua (RouteClock), posta pelo renderizador a cada quadro: quem tem rota anda por ela.
 static var world_tick := 0.0
+## #653/#660 (AD-418): o ritmo do mesmo relógio (horas de mundo por segundo real; 0 parado ou sem relógio), posto junto: o passo sem rota, o
+## rearranjo na célula e o desvio andam no tempo do MUNDO. Antes andavam no tempo real com a duração da largada: o motor segurado (a conversa)
+## ou o ritmo trocado no meio deixavam a pessoa deslizar a 50–1800 m/s de mundo.
+static var world_rate := 0.0
+const AVOID_MPS := 0.7 ## #660: o desvio de lado (AD-197r) não muda mais depressa que isto (m/s de mundo; meio passo de quem anda)
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
 
@@ -94,6 +99,7 @@ var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _t := 1.0
 var _duration := 1.0
+var _rate0 := 0.0 ## #653: o ritmo do mundo (world_rate) quando o passo começou: a duração em segundos reais foi feita nele
 var _clock := 0.0
 var _body: Node3D ## tronco + cabeça + braços (gira/deita como um bloco)
 var _torso: MeshInstance3D
@@ -781,6 +787,7 @@ func glide_to(target: Vector3, seconds: float) -> void:
 	_to = target
 	_t = 0.0
 	_duration = maxf(seconds, 0.05)
+	_rate0 = world_rate
 
 
 ## Longe da câmera os NPCs são só tronco e cabeça (sem braços, pernas nem sombra): 500 NPCs fluidos.
@@ -1107,6 +1114,7 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 	_from = position
 	_to = Grid.to_world(cell) + spread
 	_duration = maxf(seconds, 0.001)
+	_rate0 = world_rate
 	_t = 0.0
 
 
@@ -1158,6 +1166,7 @@ func move_to(new_cell: Vector2i, duration: float) -> void:
 	_from = position
 	_to = Grid.to_world(new_cell) + spread
 	_duration = maxf(duration, 0.001)
+	_rate0 = world_rate
 	_t = 0.0
 	if frozen: # pausado (passo manual): sem caminhada, o NPC aparece no destino
 		position = _to
@@ -1203,8 +1212,9 @@ func set_hovered(hovered: bool) -> void:
 func advance_motion(dt: float) -> void:
 	if frozen:
 		return
+	var world_dt := dt * world_rate * 3600.0 if world_rate > 0.0 else dt # #660: segundos de mundo do quadro (sem relógio, os reais)
 	if avoid != avoid_goal:
-		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
+		avoid += (avoid.lerp(avoid_goal, minf(1.0, dt * 10.0)) - avoid).limit_length(Grid.units(AVOID_MPS) * world_dt)
 	if walk != null:
 		walk.step(world_tick)
 		position = walk.position + avoid * walk.taper
@@ -1213,8 +1223,8 @@ func advance_motion(dt: float) -> void:
 		if _has_probe:
 			_on_ground()
 		return
-	if _t < 1.0:
-		_t = minf(1.0, _t + dt / _duration)
+	if _t < 1.0: # #653: no tempo do mundo (a duração foi feita no ritmo da largada; parado ou sem relógio na largada, no tempo real)
+		_t = minf(1.0, _t + (dt * world_rate / _rate0 if _rate0 > 0.0 else dt) / _duration)
 		var heading := _to - _from
 		position = _from.lerp(_to, _t) + avoid * sin(PI * _t)
 		if heading.length() > 0.5: # passo de verdade: desvia para a direita no meio e volta ao lugar no fim

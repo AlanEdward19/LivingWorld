@@ -385,6 +385,8 @@ class Watch extends Node:
 	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
 	var scene := "" ## a cena gravada
 	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
+	var clock_back := 0 ## #653: quadros em que o relógio do mundo voltou (mais de 1 ms de mundo)
+	var worst_back_s := 0.0 ## #653: a maior volta num quadro, em segundos de mundo
 
 	func _process(delta: float) -> void:
 		frames += 1
@@ -395,6 +397,9 @@ class Watch extends Node:
 			world_s = clock.rate * delta * 3600.0 # o que o mundo anda num quadro no ritmo; o relógio que salta não alarga a folga do passo
 			if _last_tick >= 0.0 and clock.tick - _last_tick > clock.rate * delta + CLOCK_JUMP_S / 3600.0:
 				clock_jumps += 1
+			if _last_tick >= 0.0 and (_last_tick - clock.tick) * 3600.0 > 0.001:
+				clock_back += 1
+				worst_back_s = maxf(worst_back_s, (_last_tick - clock.tick) * 3600.0)
 			_last_tick = clock.tick
 			if _first_tick < 0.0:
 				_first_tick = clock.tick
@@ -487,8 +492,8 @@ class Watch extends Node:
 	func report() -> String:
 		var sorted := _paces.duplicate()
 		sorted.sort()
-		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster]
+		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d relogio_volta=%d volta_max_s=%.2f" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, clock_back, worst_back_s]
 
 
 	## #627: as 3 pessoas mais rápidas da cena ("id:m/s", "casa:id" para quem está na casa em foco), da maior para a menor; "-" sem ninguém.

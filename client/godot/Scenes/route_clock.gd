@@ -8,6 +8,10 @@ extends RefCounted
 ## leituras anda no ritmo que o motor MOSTROU entre as duas últimas (o declarado é só o começo: na máquina carregada o motor anda
 ## menos, e o relógio extrapolado ia dezenas de segundos à frente). Sem isto o pulo deixava o relógio 1 h à frente (o mundo parava
 ## para quem olha até o motor alcançar) ou 50 min atrás.
+## #653 (AD-418): no mesmo mundo o relógio nunca volta. À frente do motor (o ritmo caiu: 3× → 1× encolhe a folga de 6 s para 2 s, ou o
+## motor segura o mundo), anda mais devagar até ele alcançar (AHEAD_MIN do ritmo), sem salto para trás; só o fim do pulo (à frente mais
+## que FAR_S segundos reais no ritmo) e outro mundo vão direto para o motor. Na troca de ritmo o passo medido do motor segue, na proporção
+## (o motor segurado continua segurado), em vez de voltar ao declarado e correr à frente.
 
 const LEAD_S := 2.0 ## segundos reais de mundo, no ritmo, que o relógio pode estar longe do motor sem ir direto para ele
 const SLEW_S := 2.0 ## o erro menor some em ~SLEW_S segundos (o passo fica entre SLEW_MIN e SLEW_MAX do ritmo: nada que pareça salto)
@@ -15,6 +19,8 @@ const SLEW_MIN := 0.8
 const SLEW_MAX := 1.2
 const MEASURE_S := 0.5 ## segundos andando entre duas leituras para medir o ritmo do motor
 const MEASURE_MAX := 3.0 ## o ritmo medido não passa de tantas vezes o declarado (leitura fora de ordem não dispara o relógio)
+const AHEAD_MIN := 0.5 ## #653: à frente do motor mais que `lead`, o relógio anda a esta fração do ritmo até ele alcançar (nunca para trás)
+const FAR_S := 30.0 ## #653: à frente mais que tantos segundos reais no ritmo (o fim do pulo, horas de mundo) vai direto para o motor
 
 var tick := 0.0
 var rate := 1.0 ## ticks por segundo com que o relógio anda: o do motor medido, ou o declarado até medir
@@ -24,6 +30,7 @@ var server_tick := -1
 var server_at := -1.0 ## o instante do motor (horas, com a fração) na última leitura do status; -1 sem leitura
 var lead := 0.0 ## quanto o relógio pode ficar longe de `server_at` (horas): o maior entre um tick do motor e LEAD_S no ritmo
 var _since := 0.0 ## segundos andando desde a última leitura do status
+var _pace_ref := 0.0 ## #653: o último ritmo declarado não nulo (a pausa do jogador declara 0): a medida de "longe" do FAR_S
 
 
 ## Tick que o servidor disse (delta ou status): o relógio nunca fica atrás dele. Com o instante do motor já lido (#596), a hora
@@ -44,19 +51,25 @@ func set_status(server: float, ticks_per_second: float, is_paused: bool, step_ho
 	var same_pace := absf(declared - nominal) <= declared * 0.01 and not paused and not is_paused
 	if same_pace and server >= server_at and server_at >= 0.0 and _since >= MEASURE_S:
 		rate = lerpf(rate, minf((server - server_at) / _since, declared * MEASURE_MAX), 0.5) # o que o motor andou de fato
-	elif not same_pace:
-		rate = declared
+	elif not same_pace: # #653: o passo medido do motor segue na proporção (sem medida, pausado antes ou agora: o declarado)
+		rate = declared if paused or is_paused or nominal <= 0.0 or server_at < 0.0 else clampf(rate * declared / nominal, 0.0, declared * MEASURE_MAX)
 	nominal = declared
 	paused = is_paused
+	if declared > 0.0:
+		_pace_ref = declared
+	var was_lead := lead
 	lead = maxf(step_hours, declared * LEAD_S)
 	if server < 0.0:
 		return
-	if server < server_at - lead: # outro mundo (ou o motor voltou): a hora de antes não vale mais
+	var other := server < server_at - maxf(lead, was_lead) # outro mundo (ou o motor voltou): a hora de antes não vale mais
+	if other:
 		server_tick = -1
 	server_at = server
 	_since = 0.0
 	observe(floori(server))
-	if paused or absf(tick - server) > lead: # parado não converge andando: fica onde o motor está
+	var ahead := tick - server
+	# atrás mais que a folga (ou parado atrás) vai para o motor; à frente, só noutro mundo ou no fim do pulo (#653: nunca volta trocando o ritmo)
+	if other or ahead < -lead or (paused and ahead < 0.0) or ahead > maxf(lead, _pace_ref * FAR_S):
 		tick = server
 
 
@@ -71,6 +84,7 @@ func advance(seconds: float) -> void:
 	var step := seconds * rate
 	if server_at >= 0.0:
 		_since += seconds
-		if rate > 0.0: # à frente anda menos, atrás anda mais
-			step *= clampf(1.0 - (tick - engine_now()) / (rate * SLEW_S), SLEW_MIN, SLEW_MAX)
+		if rate > 0.0: # à frente anda menos, atrás anda mais; #653: muito à frente, menos ainda (espera o motor sem voltar)
+			var error := tick - engine_now()
+			step *= clampf(1.0 - error / (rate * SLEW_S), SLEW_MIN if error <= lead else AHEAD_MIN, SLEW_MAX)
 	tick = minf(tick + step, float(server_tick) + 1.0)
