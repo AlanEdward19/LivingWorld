@@ -696,7 +696,7 @@ func _spring_arm(delta: float) -> void:
 		_v_swing = rs[1]
 	_reach = _next_reach(boxes, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
-	var seen := covering(head + third_offset() * _reach, body_center, boxes) # #641: da câmera desenhada (com o encurtar) ao corpo
+	var seen := covering(head + third_offset() * _reach, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
 	if seen != _see_through:
 		_see_through = seen
 		see_through.emit(seen)
@@ -1117,13 +1117,17 @@ static func clear_of_walls(eye: Vector3, head: Vector3, boxes: Array) -> Vector3
 
 
 ## Prédios cujas caixas cortam a linha da câmera ao corpo (ids, para a translucidez).
-static func covering(from: Vector3, body: Vector3, boxes: Array) -> Dictionary:
+## #641: o que já cobria (`kept`) só deixa de cobrir a COVER_KEEP da casca: na beira do telhado o recorte não pisca.
+const COVER_KEEP := 0.3
+static func covering(from: Vector3, body: Vector3, boxes: Array, kept: Dictionary = {}) -> Dictionary:
 	var out := {}
 	for entry in boxes:
 		if entry.size() > 4 and bool(entry[4]):
 			continue # a casa em foco não tem casca a deixar translúcida
 		var box: AABB = entry[1]
 		var shell := shell_of(entry) # o beiral e a cumeeira também cobrem
+		if kept.has(entry[0]):
+			shell = shell.grow(COVER_KEEP)
 		# o prédio em que o corpo está (ou em que a câmera ficou) também abre: de dentro, a parede e o telhado cobririam tudo
 		if box.has_point(body) or shell.has_point(from) or shell.intersects_segment(from, body) != null:
 			out[entry[0]] = true

@@ -205,16 +205,27 @@ func test_in_a_tight_alley_the_camera_pulls_in_close_instead_of_entering_the_wal
 	rig.free()
 
 
-## Uma casa 3x3 de dois andares com as janelas acesas (como a da praça às 18 h), desenhada pelo renderizador da cidade.
-func _lit_house() -> Node3D:
+## Uma casa 3x3 de dois andares com as janelas acesas (como a da praça às 18 h), desenhada pelo renderizador da cidade, com as paredes
+## nas arestas do motor (`edged`) ou nas células de material. A porta abre para +z, embaixo da célula (1, 2).
+func _lit_house(edged := false) -> Node3D:
 	var store := WorldStore.new()
 	store.kind = "City"
 	var footprint: Array = []
+	var walls: Array = []
+	var doors: Array = []
 	for y in 3:
 		for x in 3:
-			footprint.append({"cell": Vector2i(x, y), "material": 2 if Vector2i(x, y) == Vector2i(1, 2) else 1})
+			var cell := Vector2i(x, y)
+			footprint.append({"cell": cell, "material": 2 if cell == Vector2i(1, 2) else (3 if edged else 1)})
+			for d in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				if not Rect2i(0, 0, 3, 3).has_point(cell + d):
+					var door := cell == Vector2i(1, 2)
+					(doors if door else walls).append({"a": cell.min(cell + d), "b": cell.max(cell + d), "material": 2 if door else 1})
 	store.buildings[1] = {"id": 1, "type": -1, "cell": Vector2i(0, 0), "floors": 2, "orientation": 0, "footprint": footprint}
-	store.building_states[1] = {"function": "dwelling", "lit": true, "residents": [1]}
+	if edged:
+		store.buildings[1].walls = walls
+		store.buildings[1].doors = doors
+	store.building_states[1] = {"function": "dwelling", "type_name": "Casa", "lit": true, "residents": [1]}
 	FrameCost.unbounded_slices = true
 	var renderer := BuildingRenderer.new()
 	tree.root.add_child(renderer)
@@ -223,36 +234,123 @@ func _lit_house() -> Node3D:
 	return renderer
 
 
-## #641: a peça de parede que tapa a linha da câmera ao corpo é recortada de todo (nenhum véu azul entre a câmera e o corpo) e a janela e
-## a porta presas nela vão junto: nenhuma fica mais opaca que a parede em que está (antes: quadros de luz bege no ar, um por cima do corpo).
+func _at(piece: GeometryInstance3D) -> AABB:
+	return piece.global_transform * piece.get_aabb()
+
+
+## As peças do desenho peça a peça que estão recortadas agora.
+func _gone(renderer: Node3D) -> Array:
+	return (renderer.nodes[1].get_node("Detail") as Node3D).find_children("*", "GeometryInstance3D", true, false).filter(func(p): return p.transparency > 0.999)
+
+
+## #641: a peça de parede que tapa a linha da câmera ao corpo é recortada de todo (nenhum véu azul entre a câmera e o corpo) e o que está
+## preso nela (janela, porta, rodapé, friso) vai junto: nada fica no ar (antes: quadros de luz bege, um por cima do corpo). E só isso:
+## a parede que não tapa fica inteira, com as janelas dela.
 func test_the_cut_wall_takes_its_windows_along_and_leaves_no_veil_641() -> void:
-	var renderer := _lit_house()
+	for edged in [false, true]:
+		var tag := "arestas" if edged else "células"
+		var renderer := _lit_house(edged)
+		var box: AABB = renderer.nodes[1].get_meta("box")
+		var body := Vector3(box.get_center().x, 0.15, box.get_center().z) # abaixo do peitoril: a linha corta a parede, não as janelas
+		renderer.set_faded({1: true}) # o prédio inteiro esmaece primeiro (as malhas mescladas dele são feitas e ficam escondidas depois)
+		var carried := 0
+		for to_camera: Vector3 in [Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(0, 0, -8), Vector3(0, 0, 8), Vector3(6, 0, 5)]:
+			renderer.set_cover_segment(body + to_camera, body)
+			var pieces := (renderer.nodes[1].get_node("Detail") as Node3D).find_children("*", "MeshInstance3D", true, false)
+			var veils := pieces.filter(func(p): return p.transparency > 0.001 and p.transparency < 0.999).map(func(p): return "%s=%.2f" % [p.name, p.transparency])
+			eq(veils, [], "%s: o que tapa é recortado de todo, sem véu translúcido" % tag)
+			var walls := pieces.filter(func(p): return not BuildingRenderer.mounted(p) and not BuildingRenderer.part_name(p).begins_with("Lamp"))
+			check(walls.any(func(w): return w.transparency > 0.999), "%s: a parede do lado da câmera sai do caminho (%s)" % [tag, to_camera])
+			for mount: MeshInstance3D in pieces.filter(func(p): return BuildingRenderer.mounted(p)):
+				var name := BuildingRenderer.part_name(mount)
+				if name in ["Chimney", "Door"] or mount.get_parent().name == "Dress":
+					continue # a chaminé é do telhado; a porta, da verga (testada abaixo)
+				var own := walls.filter(func(w): return _at(w).grow(BuildingRenderer.MOUNT_GROW).has_point(_at(mount).get_center()))
+				check(not own.is_empty(), "%s: %s tem parede" % [tag, mount.name])
+				var gone: bool = own.any(func(w): return w.transparency > 0.999)
+				if gone:
+					carried += 1
+					check(mount.transparency > 0.999, "%s: %s solta no ar em %s" % [tag, mount.name, _at(mount).get_center()])
+				elif name == "Window":
+					check(mount.transparency < 0.001, "%s: buraco: %s sumiu de uma parede inteira em %s" % [tag, mount.name, _at(mount).get_center()])
+		check(carried > 0, "%s: o que está na parede recortada vai junto (%d)" % [tag, carried])
+		renderer.queue_free()
+
+
+## #641: a verga recortada leva a folha da porta, e o telhado recortado leva a chaminé.
+func test_the_lintel_takes_the_door_and_the_roof_takes_the_chimney_641() -> void:
+	var renderer := _lit_house(true)
+	renderer.set_faded({1: true})
+	var detail: Node3D = renderer.pieces(1)
+	var lintel := _at(detail.find_child("Lintel", true, false))
+	var up: Vector3 = lintel.get_center() + Vector3(0, lintel.size.y * 0.4, 0) # bem acima da folha: a linha só cruza a verga
+	renderer.set_cover_segment(up + Vector3(0, 0, 2), up - Vector3(0, 0, 0.5))
+	check(detail.find_child("Lintel", true, false).transparency > 0.999, "a verga tapa")
+	check(detail.find_child("Door", true, false).transparency > 0.999, "a porta não fica no ar")
+	var roof := _at(detail.find_child("Roof", true, false))
+	var chimney: MeshInstance3D = detail.find_child("Chimney", true, false)
+	check(chimney.transparency < 0.001, "o telhado inteiro tem a chaminé")
+	var far := Vector3(roof.end.x - 0.2, roof.get_center().y, roof.end.z - 0.2) # a quina do telhado longe da chaminé
+	renderer.set_cover_segment(far + Vector3(3, 0, 3), far)
+	check(detail.find_child("Roof", true, false).transparency > 0.999, "o telhado tapa")
+	check(chimney.transparency > 0.999, "a chaminé não fica no ar")
+	renderer.queue_free()
+
+
+## #641 com a #636: o poste de lampião é da rua, não do prédio: a parede atrás dele (a dele encosta nela) some e ele fica inteiro, poste e
+## globo; na linha da câmera ele também fica (fino, tapa pouco). Só some, inteiro, com a câmera em cima dele.
+func test_the_lamp_post_is_not_part_of_the_building_641() -> void:
+	var renderer := _lit_house(true)
+	renderer.set_faded({1: true})
+	var detail: Node3D = renderer.pieces(1)
+	var post: MeshInstance3D = detail.find_child("LampPost", true, false)
+	var bulb: MeshInstance3D = detail.find_child("Lamp", true, false)
+	var inside := Vector3(post.global_position.x, 0.4, post.global_position.z - 1.0)
+	renderer.set_cover_segment(inside + Vector3(0, 0, 4), inside) # a linha cruza o poste e a parede atrás dele
+	check(not _gone(renderer).is_empty(), "a parede atrás do poste some")
+	check(post.transparency < 0.001 and bulb.transparency < 0.001, "o poste e o globo ficam (%.2f, %.2f)" % [post.transparency, bulb.transparency])
+	renderer.set_cover_segment(bulb.global_position, inside)
+	check(post.transparency > 0.999 and bulb.transparency > 0.999, "com a câmera em cima dele, somem os dois juntos")
+	renderer.queue_free()
+
+
+## #641: na beira de uma parede, a câmera que respira 4 cm para lá e para cá não faz a parede piscar.
+func test_a_wall_at_the_edge_of_the_line_does_not_blink_641() -> void:
+	var renderer := _lit_house(true)
+	renderer.set_faded({1: true})
 	var box: AABB = renderer.nodes[1].get_meta("box")
-	var body := Vector3(box.get_center().x, 0.15, box.get_center().z) # abaixo do peitoril: a linha corta a parede, não as janelas
-	renderer.set_faded({1: true}) # o prédio inteiro esmaece primeiro (as malhas mescladas dele são feitas e ficam escondidas depois)
-	renderer.set_cover_segment(body + Vector3(8.0, 0, 0), body) # câmera a leste, olhando o corpo dentro da casa
-	var pieces := (renderer.nodes[1].get_node("Detail") as Node3D).find_children("*", "GeometryInstance3D", true, false)
-	var cut := pieces.filter(func(p): return (p as GeometryInstance3D).transparency > 0.001)
-	check(not cut.is_empty(), "a parede do lado da câmera sai do caminho")
-	var veils := cut.filter(func(p): return (p as GeometryInstance3D).transparency < 0.999).map(func(p): return "%s=%.2f" % [p.name, p.transparency])
-	eq(veils, [], "o que tapa é recortado de todo, sem véu translúcido")
-	var walls := pieces.filter(func(p): return p is MeshInstance3D and not BuildingRenderer.mounted(p) and not String(p.name).begins_with("Roof"))
-	var loose: Array = []
-	var holes: Array = []
-	var carried := 0
-	for mount: GeometryInstance3D in pieces.filter(func(p): return BuildingRenderer.mounted(p)):
-		var at: AABB = mount.global_transform * mount.get_aabb()
-		var on_cut := false
-		for wall: GeometryInstance3D in walls:
-			if (wall.global_transform * wall.get_aabb()).grow(BuildingRenderer.MOUNT_GROW).intersects(at) and wall.transparency > 0.5:
-				on_cut = true
-		if on_cut and mount.transparency < 0.999:
-			loose.append("%s em %s" % [mount.name, at.get_center()])
-		elif on_cut:
-			carried += 1
-		elif mount.transparency > 0.001:
-			holes.append("%s em %s" % [mount.name, at.get_center()])
-	eq(loose, [], "nenhuma janela ou porta solta no ar")
-	check(carried > 0, "as janelas da parede recortada vão junto (%d)" % carried)
-	eq(holes, [], "e só elas: nenhuma janela de parede inteira some (sem buraco)")
+	var edge := box.end.x + BuildingRenderer.COVER_GROW # onde a linha paralela à fachada leste começa a tocar a parede dela
+	var changes := 0
+	var before := -1
+	for frame in 60:
+		var x := edge + Grid.units(0.04) * (1.0 if frame % 2 == 0 else -1.0) + 0.02
+		renderer.set_cover_segment(Vector3(x, 0.5, box.end.z + 3.0), Vector3(x, 0.5, box.get_center().z))
+		var now := _gone(renderer).size()
+		if before >= 0 and now != before:
+			changes += 1
+		before = now
+	check(changes <= 1, "no máximo uma troca (sai e fica fora): %d trocas em 60 quadros" % changes)
+	renderer.set_cover_segment(Vector3(edge + 1.0, 0.5, box.end.z + 3.0), Vector3(edge + 1.0, 0.5, box.get_center().z))
+	eq(_gone(renderer).size(), 0, "longe dela, a parede volta")
+	renderer.queue_free()
+
+
+## #655: o verificador da gravação conta a caixa inteira de todo prédio em que o corpo seguido não está (a câmera entre as paredes dele
+## também é entrada); só no prédio em que o corpo está o cômodo é ar.
+class FakeApp extends Node:
+	var stage = null
+	var rig
+	var world_view
+
+
+func test_the_probe_counts_the_whole_box_unless_the_body_is_inside_655() -> void:
+	var renderer := _lit_house(true)
+	var box: AABB = renderer.nodes[1].get_meta("box")
+	var center := Vector3(box.get_center().x, 0.6, box.get_center().z)
+	var app := FakeApp.new()
+	app.world_view = {"buildings": renderer}
+	var outside := WallProbe.solids(app, center, 8.0, center + Vector3(9, 0, 0))
+	check(WallProbe.hit([center], outside) != "", "corpo na rua: a câmera no meio da casa conta")
+	eq(WallProbe.hit([center], WallProbe.solids(app, center, 8.0, center)), "", "corpo no cômodo: o ar dele não conta")
+	app.free()
 	renderer.queue_free()
