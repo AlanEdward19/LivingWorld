@@ -145,10 +145,21 @@ static func inside_report(app: Node) -> String:
 	var camera: Camera3D = app.rig.camera
 	var seen := 0
 	var total := 0
-	for id in view.occupant_nodes if stage.active else {}:
-		var actor: Node3D = view.occupant_nodes[id]
-		if int(id) == view.guided_id or not is_instance_valid(actor):
+	var own: int = app.player_hud.npc_id if app.player_hud != null else -1
+	var people: Array = [] # quem a casa desenha (ocupantes do interior) e quem o mundo desenha dentro da planta dela
+	if stage.active:
+		people.append_array(view.occupant_nodes.keys().map(func(id): return [int(id), view.occupant_nodes[id]]))
+		var info: Dictionary = app.store.buildings.get(house, {})
+		for id in app.world_view.npc_nodes if not info.is_empty() else {}:
+			var node: Node3D = app.world_view.npc_nodes[id]
+			if is_instance_valid(node) and app.session.building_distance(info, Vector2(node.position.x, node.position.z)) <= 0.0:
+				people.append([int(id), node])
+	var counted := {}
+	for entry in people:
+		var actor: Node3D = entry[1]
+		if int(entry[0]) == own or int(entry[0]) == view.guided_id or counted.has(entry[0]) or not is_instance_valid(actor):
 			continue
+		counted[entry[0]] = true
 		total += 1
 		if actor.is_visible_in_tree() and camera.is_position_in_frustum(actor.global_position + Vector3.UP * 0.5 * Grid.floor_height()):
 			seen += 1
