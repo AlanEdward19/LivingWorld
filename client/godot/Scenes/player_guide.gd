@@ -110,15 +110,15 @@ func _show() -> void:
 	reset_size.call_deferred() # o texto quebrado só tem altura depois de um quadro
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not visible or not event is InputEventKey or not event.pressed or event.echo:
-		return
-	if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
-		get_viewport().set_input_as_handled()
-		go(1)
-	elif event.keycode == KEY_ESCAPE:
-		get_viewport().set_input_as_handled()
-		close()
+## #618: Enter passa o passo; o Esc que fecha o guia mora em Shortcuts.escape. Quem chama é o App (Shortcuts), DEPOIS de toda janela
+## aberta por cima (roda do E, painéis, conversa, ajuda, pausa): o guia do canto é o último a responder ao teclado. Antes ele lia a tecla
+## em `_unhandled_key_input`, que o Godot entrega antes de qualquer `_unhandled_input`: aberto, comia o Esc da conversa (o tempo seguia
+## pausado) e o Enter de escrever nela.
+func handle_enter(event: InputEvent) -> bool:
+	if not visible or not event is InputEventKey or not event.pressed or event.echo or not event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		return false
+	go(1)
+	return true
 
 
 # --- o conteúdo (puro: o que o motor disse vira texto) ---------------------------------------------
