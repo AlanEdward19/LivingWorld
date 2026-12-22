@@ -9,7 +9,7 @@
 #   --out   pasta da saída (padrão artifacts/gameplay-reel): NN-cena.avi, reel.avi (tudo junto), fotos/*.png, index.md (uma linha
 #           por arquivo) e relatorio.md (defeitos que a gravação viu: relógio que pula, gente que teleporta, câmera que salta)
 #   --only  só as cenas pedidas (e as rodadas que as gravam)   --list  as cenas e as rodadas, sem gravar
-# Mesma semente e mesmo roteiro: o mesmo mundo e as mesmas cenas. Saída: 0 ok · 1 cena sem vídeo · 2 sem Godot/uso · 3 API fora.
+# Mesma semente e mesmo roteiro: o mesmo mundo e as mesmas cenas. Saída: 0 ok · 1 cena sem vídeo ou `reel-erro` · 2 sem Godot/uso · 3 API fora.
 set -uo pipefail
 
 # As cenas na ordem do vídeo, "cena:rodada". A rodada é um processo do Godot (um mundo): `vila` cria a Vila pelo menu e joga nela;
@@ -106,6 +106,7 @@ limited() { if command -v timeout >/dev/null 2>&1; then timeout "$LIMIT" "$@"; e
 export LW_API_URL="$API" LW_ADMIN_TOKEN="$ADMIN" LW_REEL_DIR="$(native "$OUT/fotos")" LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT"
 bash scripts/godot-dev.sh --headless --path client/godot --editor --import --quit >/dev/null 2>&1 || true
 : >"$WORK/marks.txt"; : >"$WORK/snaps.txt"; : >"$WORK/checks.txt"
+status=0
 for run in $(reel_runs); do
   need=0; for s in $(reel_scenes_of "$run"); do wanted "$s" && need=1; done
   [ "$need" = 1 ] || continue
@@ -117,6 +118,7 @@ for run in $(reel_runs); do
     -- --steps "$(reel_steps_of "$run")" >"$WORK/$run.log" 2>&1
   echo "  código $? em $((SECONDS - t)) s; $(grep -c '^reel-mark: start' "$WORK/$run.log") cenas marcadas"
   grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
+  grep '^reel-erro: ' "$WORK/$run.log" >&2 && status=1 # #670: o jogo recusou o roteiro (outro período)
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
   grep -E '^reel-(check|ritmo|motor|wall|wall-trecho|dentro|poste|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"
@@ -124,7 +126,7 @@ for run in $(reel_runs); do
 done
 
 # Um AVI por cena (na ordem do vídeo) e o arquivo único com todas.
-n=0; status=0; made=()
+n=0; made=()
 for e in $REEL_SCENES; do
   s="${e%%:*}"; run="${e#*:}"
   wanted "$s" || continue
