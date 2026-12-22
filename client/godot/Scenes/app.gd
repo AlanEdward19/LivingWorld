@@ -2024,6 +2024,8 @@ func _player_view_effects() -> void:
 		player_hud.sync_pose()
 	var own: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
 	var inside: bool = stage != null and stage.active # #227: dentro da casa o mundo não é desenhado; ninguém ao redor para esconder
+	var talking: bool = conversation != null and conversation.is_open # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
+	var partner: int = conversation.npc_id if talking else -1
 	var want: Dictionary = {}
 	if own != null and not inside and rig.mode == rig.FIRST:
 		var radius: float = rig.near_person()
@@ -2043,7 +2045,7 @@ func _player_view_effects() -> void:
 			for dz in range(-2, 3):
 				for id in world_view.npcs.cell_members.get(base3 + Vector2i(dx, dz), []):
 					var other = world_view.npc_nodes.get(id)
-					if other == null or id == player_hud.npc_id:
+					if other == null or id == player_hud.npc_id or id == partner:
 						continue
 					var rel := Vector2(other.position.x - own.position.x, other.position.z - own.position.z)
 					if rel.length() < reach and toward.length() > 0.01 and rel.dot(toward.normalized()) > 0.0 \
@@ -2067,7 +2069,6 @@ func _player_view_effects() -> void:
 		world_view.buildings.set_cover_segment(rig.camera.global_position, own.position + Vector3(0, rig.eye_height() * 0.55, 0))
 	else:
 		world_view.buildings.clear_cover_segment()
-	var talking: bool = conversation != null and conversation.is_open # #631: com a conversa aberta a câmera enquadra os dois: o realce e o anel do corpo saem (vazavam pelo painel)
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo
 		var meters: float = rig.camera.global_position.distance_to(own.global_position) / maxf(Grid.units(1.0), 0.0001) if rig.camera.is_inside_tree() else 0.0
 		own.set_legible(rig.mode == rig.THIRD and not talking and (inside or rig.view_pitch < deg_to_rad(-32.0) or rig.lift > Grid.units(0.5)), meters)
