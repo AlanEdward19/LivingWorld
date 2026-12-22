@@ -278,6 +278,7 @@
               }
             ],
             "accessState?": "string",
+            "accessViaBuildingId?": "number",
             "croft": [
               {
                 "x": "number",

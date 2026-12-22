@@ -1,4 +1,11 @@
 {
-  "clear": "[]",
+  "clear": [
+    {
+      "h": "number",
+      "w": "number",
+      "x": "number",
+      "y": "number"
+    }
+  ],
   "trees": "[]"
 }

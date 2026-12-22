@@ -13,6 +13,7 @@ const Season := preload("res://Scenes/render/season_palette.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const Registry := preload("res://Store/entity_registry.gd")
+const Grid := preload("res://Scenes/grid.gd")
 
 
 func test_store_reads_every_observable_collection_from_the_city_snapshot() -> void:
@@ -136,6 +137,11 @@ func test_city_bodies_come_from_the_scope_for_everyone() -> void:
 	app.world_view.npcs.refresh_links()
 	eq(app.world_view.npcs.link_pairs, [[7, 8]], "linha discreta entre quem conversa")
 	check(ana.face_point.distance_to(beto.position) < 0.01, "vira para quem conversa")
+	var near_at: Vector3 = beto.position
+	beto.position = ana.position + Vector3(Grid.units(40.0), 0, 0) # #640: o motor diz "conversando com Beto", mas ele está a 40 m
+	app.world_view.npcs.refresh_links()
+	eq(app.world_view.npcs.link_pairs, [], "#640: longe do alcance da conversa não sai feixe atravessando a vila")
+	beto.position = near_at
 	check("com Beto" in app.describe_hit(Registry.ref(Registry.PERSON, 7)), app.describe_hit(Registry.ref(Registry.PERSON, 7)))
 	app.queue_free()
 
