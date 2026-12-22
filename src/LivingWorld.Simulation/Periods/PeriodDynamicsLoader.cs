@@ -17,8 +17,10 @@ public enum PeriodTransformationKind { Emerge, Merge, Split, Disappear }
 /// viés — o motor só vê o id, nunca um nome (mesmo contrato de <see cref="ProfessionType"/>).
 /// <see cref="Name"/> é opcional e puramente descritivo —
 /// o motor nunca decide por ele, só armazena/devolve pra quem cadastrou o período nomear. #534: <see cref="NameFemale"/> é o nome
-/// do ofício da mulher ("Lavradora", "Artesã"), escrito no período (nulo = o mesmo de <see cref="Name"/>).</summary>
-public sealed record ProfessionBias(int ProfessionId, double Weight, string? Name = null, string? NameFemale = null);
+/// do ofício da mulher ("Lavradora", "Artesã"), escrito no período (nulo = o mesmo de <see cref="Name"/>). #646 (AD-414):
+/// <see cref="Outfit"/> é o traje de quem exerce o ofício (índice de <see cref="Appearance.OutfitNames"/>): o criador de personagem veste
+/// por ele a pessoa que não escolheu traje (nulo = o período não diz; o motor sorteia como antes).</summary>
+public sealed record ProfessionBias(int ProfessionId, double Weight, string? Name = null, string? NameFemale = null, int? Outfit = null);
 
 /// <summary>Peso inicial de uma habilidade no startpoint do período. Mesmo
 /// contrato de <see cref="ProfessionBias"/> — id inteiro aberto, nenhum nome fechado no motor
@@ -116,8 +118,15 @@ public static class PeriodDynamicsLoader
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].Name: campo inválido");
             if (!TryGetOptionalString(item, "NameFemale", out var nameFemale))
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].NameFemale: campo inválido");
+            int? outfit = null;
+            if (item["Outfit"] is not null)
+            {
+                if (!TryGetInt(item, "Outfit", out var dress) || dress < 0 || dress >= Appearance.OutfitCount)
+                    return Result<IReadOnlyList<ProfessionBias>>.Fail($"Dynamics.ProfessionBiases[].Outfit: de 0 a {Appearance.OutfitCount - 1}");
+                outfit = dress;
+            }
 
-            biases.Add(new ProfessionBias(professionId, weight, name, nameFemale));
+            biases.Add(new ProfessionBias(professionId, weight, name, nameFemale, outfit));
         }
 
         return Result<IReadOnlyList<ProfessionBias>>.Ok(biases);

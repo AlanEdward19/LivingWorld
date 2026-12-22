@@ -61,8 +61,24 @@ func test_rain_falls_with_intensity_and_lod_and_hud_shows_the_day() -> void:
 	app.queue_free()
 
 
-func test_the_dawn_label_lasts_two_hours_after_the_engine_sunrise_not_until_mid_morning() -> void:
-	# #246 (6º teste): "Amanhecer" aparecia às 08:13 com o nascer do motor às 05:18 (sol já alto): o rótulo dura 2 h, como o "Entardecer"
+func test_the_dawn_label_follows_the_scene_light_not_a_fixed_span() -> void:
+	# #246/#644: "Amanhecer" só enquanto a luz da cena é baixa (crepúsculo, <= 1 h); era 2 h fixas e dava "Amanhecer" às 10:01 em pleno dia
+	var winter := DayCycle.new()
+	winter.set_weather(Parse.weather(weather({"sunriseHour": 8.05, "sunsetHour": 16.0})))
+	winter.hour = 8.5
+	eq(winter.phase_name(), "Amanhecer", "o sol acabou de nascer")
+	for h in [9.0, 9.2, 10.0 + 1.0 / 60.0, 12.0, 14.9]:
+		winter.hour = h
+		eq(winter.phase_name(), "Dia", "às %s o sol de inverno já está alto" % h)
+		check(winter.daylight() > 0.6, "luz plena às %s" % h)
+	winter.hour = 15.4
+	eq(winter.phase_name(), "Entardecer", "a última hora de sol")
+	check(winter.twilight_hours() < 1.0, "no inverno o crepúsculo é de ~51 min")
+	var summer := DayCycle.new()
+	summer.set_weather(Parse.weather(weather({"sunriseHour": 4.0, "sunsetHour": 21.5})))
+	check(is_equal_approx(summer.twilight_hours(), 1.0), "no verão o teto de 1 h")
+	winter.free()
+	summer.free()
 	var cycle := DayCycle.new()
 	cycle.set_weather(Parse.weather(weather({"sunriseHour": 5.3, "sunsetHour": 18.7})))
 	cycle.hour = 6.0
@@ -81,7 +97,7 @@ func test_sunrise_and_sunset_come_from_the_engine() -> void:
 	cycle.hour = 17.0
 	eq(cycle.phase_name(), "Noite", "o sol de inverno do motor já se pôs às 16 h")
 	cycle.set_weather({})
-	cycle.hour = 17.0
+	cycle.hour = 18.2
 	eq(cycle.phase_name(), "Entardecer", "sem tempo do motor: 5 h–19 h de antes")
 	cycle.free()
 

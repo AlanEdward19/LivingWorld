@@ -65,6 +65,11 @@ public static class ScenarioLoaderV2
         var catalog = weights.Count == 0
             ? population.Catalog
             : population.Catalog with { ProfessionWeights = weights };
+        // #646 (AD-414): o traje de cada ofício, quando o período o declara, veste quem o criador monta sem escolher traje
+        var outfits = definition.Dynamics.ProfessionBiases
+            .Where(b => b.Outfit is not null)
+            .ToDictionary(b => b.ProfessionId, b => b.Outfit!.Value);
+        if (outfits.Count > 0) catalog = catalog with { ProfessionOutfits = outfits };
 
         // Post-ship fix (bug real, "mesma seed, mundo diferente"): usava InitialMapForPopulation
         // pra silenciosamente REGERAR o mapa inteiro num tamanho maior sempre que a população
