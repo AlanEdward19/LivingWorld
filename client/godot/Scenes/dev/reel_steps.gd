@@ -277,6 +277,8 @@ static func _skin(app: Node, arg: String) -> void:
 			entry[0].material_override = entry[1]
 	NpcActorScript.frozen = was_frozen
 	masked.save_png(dir.path_join(arg + "-pele.png"))
+	if not FileAccess.file_exists(dir.path_join(arg + ".png")): # medida sem `snap` antes (fora de cena): a foto medida fica ao lado
+		shot.save_png(dir.path_join(arg + ".png"))
 	shot.convert(Image.FORMAT_RGB8)
 	masked.convert(Image.FORMAT_RGB8)
 	var w := shot.get_width()
