@@ -169,4 +169,54 @@ public class RuleBasedLlmProviderTests
         Assert.Contains("fome", reply.Dialogue);
         Assert.Equal("ask", reply.Intent);
     }
+
+    /// <summary>#631 (auditoria AAA): "Oi, Torisis Qualorow! Como vai?" às 9 h recebia "Bom dia. Em que posso ajudar? Vou levando.": a oferta de
+    /// ajuda no meio e a resposta à pergunta no fim. Agora a pergunta se responde primeiro, depois o cumprimento da hora, e a fala fecha com no
+    /// máximo uma pergunta, no fim. Vale para toda variação do hash (sessões 1 a 12) e toda hora do dia.</summary>
+    [Theory]
+    [InlineData(9)]
+    [InlineData(15)]
+    [InlineData(20)]
+    [InlineData(2)]
+    public async Task How_are_you_is_answered_first_and_the_reply_ends_with_at_most_one_question(int hour)
+    {
+        for (long session = 1; session <= 12; session++)
+        {
+            var context = new LlmContext("Torisis Qualorow, Farmer, Vila", "Oi, Torisis Qualorow! Como vai?", Intents, SessionId: session, State: At(hour, null));
+
+            string reply = (await Reply(context)).Dialogue;
+
+            Assert.True(reply.StartsWith("Vou levando.") || reply.StartsWith("Tudo em ordem."), $"sessão {session}, {hour} h: \"{reply}\"");
+            int question = reply.IndexOf('?');
+            Assert.True(question < 0 || question == reply.Length - 1, $"a pergunta só no fim: \"{reply}\"");
+        }
+    }
+
+    [Fact]
+    public async Task How_are_you_is_answered_first_for_a_friend_a_spouse_and_someone_hungry()
+    {
+        var friend = await Reply(Ctx("Oi! Como vai?", At(9, null, 80)));
+        var spouse = await Reply(Ctx("Oi, amor! Tudo bem?", At(9, "spouse", 60)));
+        var hungry = await Reply(Ctx("Bom dia! Como vai?", new NpcDialogueState(90, "hunger", null, null, 50, 50, 50, null, 9, 24)));
+
+        Assert.True(friend.Dialogue.StartsWith("Vou bem, agradeço por perguntar.") || friend.Dialogue.StartsWith("Por aqui está tudo em ordem."), friend.Dialogue);
+        Assert.True(spouse.Dialogue.StartsWith("Estou bem.") || spouse.Dialogue.StartsWith("Aqui em casa está tudo em ordem."), spouse.Dialogue);
+        Assert.StartsWith("Estou com tanta fome", hungry.Dialogue);
+    }
+
+    /// <summary>#631: o "oi" sem pergunta não ganha um "vou levando" que ninguém pediu; se a fala pergunta algo, é no fim.</summary>
+    [Fact]
+    public async Task A_plain_hello_is_not_answered_with_how_the_npc_is()
+    {
+        for (long session = 1; session <= 12; session++)
+        {
+            string reply = (await Reply(new LlmContext("Ana, Farmer, Vila", "Bom dia!", Intents, SessionId: session, State: At(9, null)))).Dialogue;
+
+            Assert.DoesNotContain("Vou levando", reply);
+            Assert.DoesNotContain("Tudo em ordem", reply);
+            Assert.StartsWith("Bom dia", reply);
+            int question = reply.IndexOf('?');
+            Assert.True(question < 0 || question == reply.Length - 1, reply);
+        }
+    }
 }
