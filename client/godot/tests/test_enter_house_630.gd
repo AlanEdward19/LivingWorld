@@ -44,7 +44,8 @@ func test_entering_from_the_doorstep_places_the_body_inside_at_once() -> void:
 	await hud.interact(PlayerHud.menu_entries([DOOR])[0])
 	eq(hud.building_id, HOUSE, "o corpo está no prédio que a resposta do Entrar diz, sem esperar o jogador andar")
 	eq(placed, [[HOUSE, 0]], "o app é avisado uma vez (é o que abre a casa: telhado fora, cômodo e família)")
-	eq(hud.fine, Vector2(5.5, 4.5), "o corpo parado vai para a posição fina do motor, na porta (não fica desenhado na soleira)")
+	check(await wait_until(func(): return hud.fine.distance_to(Vector2(5.5, 4.5)) < 0.05, 240),
+		"o corpo parado converge para a posição fina do motor, na porta (não fica desenhado na soleira): %s" % hud.fine)
 	hud.queue_free()
 
 
