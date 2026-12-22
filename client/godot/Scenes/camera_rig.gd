@@ -412,6 +412,7 @@ func set_mode(value: String) -> void:
 			shoulder = 0.0
 		if following != null and is_instance_valid(following):
 			target = following.position
+			view_target = target # #598: o olho nasce no corpo (o `_snap_view` acima copiou o alvo de antes)
 			_settle()
 	camera.cull_mask = ALL_LAYERS & ~OWN_HEAD_LAYER if mode == FIRST else ALL_LAYERS
 	_apply()
@@ -608,9 +609,11 @@ func _settle(delta: float = 0.0) -> void:
 	if mode == THIRD:
 		_spring_arm(delta)
 	elif mode == FIRST and blockers.is_valid():
-		var eye := target + Basis(Vector3.UP, view_yaw) * Vector3(0, eye_height(), -eye_front())
+		# #598: a conta é no ponto onde o olho é desenhado (`view_target`, a mola que segue o corpo), não no corpo: num pulo do corpo a mola
+		# fica para trás e passaria pela parede
+		var eye := view_target + Basis(Vector3.UP, view_yaw) * Vector3(0, eye_height(), -eye_front())
 		var boxes: Array = blockers.call()
-		var pushed := clear_of_walls(push_out(eye, boxes), target + Vector3(0, eye_height(), 0), boxes) # #598: nem fora (prédio) nem dentro (painel da casa)
+		var pushed := clear_of_walls(push_out(eye, boxes), view_target + Vector3(0, eye_height(), 0), boxes) # #598: nem fora (prédio) nem dentro (painel da casa)
 		eye_push = (Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch)).inverse() * (pushed - eye)
 
 

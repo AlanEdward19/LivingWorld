@@ -304,15 +304,15 @@ func test_first_person_eye_keeps_the_house_walls_solid_598() -> void:
 			picked = wall.node
 			break
 	camera.global_position = view.to_global(Vector3(picked.position.x, 1.2, picked.position.z))
-	var first := false
-	stage.eye_in_body = func() -> bool: return first
+	var first := [false] # a lambda copia a variável local; o vetor é lido na hora
+	stage.eye_in_body = func() -> bool: return first[0]
 	stage._sync_camera()
 	check(picked.transparency > 0.9, "câmera de fora colada na parede: ela esmaece (%s)" % picked.transparency)
-	first = true
+	first[0] = true
 	stage._sync_camera()
 	check(picked.transparency < 0.01, "no olho do corpo a parede fica opaca (%s)" % picked.transparency)
 	check(view.immersive, "a casa segue imersiva (forro, paredes altas)")
-	first = false
+	first[0] = false
 	stage._sync_camera()
 	check(picked.transparency > 0.9, "de volta à câmera de fora, esmaece de novo (%s)" % picked.transparency)
 	stage.free()

@@ -75,7 +75,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   no centro da cabeça, e o plano perto é de um olho (0,05 m): a mesa colada não some.
 - **Olho fora da parede** (#598, AD-409): o corpo anda pelas regras do motor (parede = aresta da célula; o painel ocupa a borda de
   dentro dela), então rente à parede a cabeça chega ao painel. `CameraRig.clear_of_walls` mantém o olho a `EYE_CLEAR_M` (0,18 m) de
-  todo painel do prédio em que ele ou a cabeça está, saindo para o lado do cômodo; por fora vale `push_out`. O verificador
+  todo painel do prédio em que ele ou a cabeça está, saindo para o lado do cômodo; por fora vale `push_out`. A conta usa o olho
+  desenhado (`view_target`, a mola), não o corpo: num pulo do corpo a mola atrasada passaria pela parede. O verificador
   `Scenes/dev/camera_wall_probe.gd` conta, por quadro, o plano perto dentro de parede, verga ou prédio (`camera_na_parede` no reel).
   Com o olho no corpo a casa não esmaece parede nem móvel perto dele (`InteriorStage.eye_in_body`): a parede encostada é opaca.
 

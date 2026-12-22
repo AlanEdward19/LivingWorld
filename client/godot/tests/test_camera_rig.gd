@@ -824,6 +824,36 @@ func test_first_person_eye_stays_out_of_the_house_walls_598() -> void:
 	Grid.floor_meters = kept_floor
 
 
+## #598: o corpo pula uma célula através da divisória (o motor acerta a posição): a mola do olhar fica para trás e atravessa a parede,
+## mas em nenhum quadro o plano perto entra num painel (a conta é no olho desenhado, não no corpo).
+func test_first_person_eye_stays_out_of_the_wall_while_the_view_catches_up_a_jump_598() -> void:
+	const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd")
+	var kept_floor := Grid.floor_meters
+	Grid.floor_meters = 3.0
+	var house := _door_house()
+	var solids: Array = (house[3] as Array).map(func(p: AABB) -> Array: return ["painel", p])
+	var made := _body_rig([house], Vector3(11.4, 0, 11.0), 0.0)
+	var rig = made[0]
+	var body: Node3D = made[1]
+	rig.set_mode(rig.FIRST)
+	rig.follow(body)
+	var bad := 0
+	var example := ""
+	for yaw_deg in [90.0, 270.0, 0.0]:
+		for side in [12.6, 11.4]:
+			rig.yaw = deg_to_rad(yaw_deg)
+			body.position = Vector3(side, 0, 11.0)
+			for frame in 90:
+				rig._process(1.0 / 60.0)
+				var xf := _camera_world(rig)
+				if WallProbe.hit(WallProbe.near_points(xf, rig.camera.near, rig.camera.fov, 16.0 / 9.0), solids) != "":
+					bad += 1
+					example = "giro %d°, quadro %d, olho %s" % [yaw_deg, frame, xf.origin]
+	eq(bad, 0, "o olho que alcança o corpo não passa pela divisória (%s)" % example)
+	rig.free()
+	Grid.floor_meters = kept_floor
+
+
 ## #598: o empurrão sai para o lado do cômodo: do painel de fora para dentro da casa, da divisória para o lado da cabeça; longe, não mexe.
 func test_clear_of_walls_exits_toward_the_room_598() -> void:
 	var kept_floor := Grid.floor_meters
