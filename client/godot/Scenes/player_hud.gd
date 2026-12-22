@@ -4,6 +4,8 @@ extends PanelContainer
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas do jogador (Opções > Controles)
 const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a régua do tempo (o −1 é o pulo)
+const ClockState := preload("res://Scenes/clock_state.gd") ## #634: um estado do relógio só (pausa, janela, pulo, tempo correndo)
+const Toasts := preload("res://Scenes/toasts.gd")
 const PlayerBody := preload("res://Scenes/player_body.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
@@ -53,6 +55,7 @@ signal jumped(air_s: float) ## #222: o motor deixou o corpo pular por `air_s` se
 const CHOICES := [["Eat", 0], ["Sleep", 1], ["Work", 2], ["Socialize", 3], ["Idle", 5], ["Buy", 6]] ## PlayerCommands.Choosable
 const VACANCIES_PAUSED_NOTE := "Tempo pausado enquanto você escolhe a vaga (Esc fecha e o tempo volta)."
 const PAUSED_NOTE := "Mundo pausado: suas ações só andam quando o tempo voltar."
+const HELD_SPEED_NOTE := "Tempo pausado enquanto a janela está aberta: ele volta a correr quando você a fechar." ## #634
 
 var api
 var labels
@@ -78,6 +81,10 @@ var switch_button: Button ## #252: "Trocar para Rafael (G)": só com outra pesso
 var housemates: Array = [] ## #252: [{id, name}] as outras pessoas da casa do corpo, para onde a troca pode ir
 var _switching := false
 var status_text := ""
+var _time_note := false ## #634: o aviso de baixo é do pulo do tempo ("Tempo acelerado…", "Dormindo."): só vale enquanto o tempo pula
+var _clock_note := "" ## #634: o aviso de tempo real à espera do tempo correr (a 1ª posse abre o guia, que pausa)
+var _clock_note_said := ""
+var _clock_note_ms := 0
 ## #633: sem personagem o painel vira um aviso compacto no canto (título, "Voltar como" e ×). O texto da saída fica NOTICE_SECONDS e recolhe,
 ## e recolhe antes se a cena muda (câmera, seguir alguém) ou se uma janela de informação toma a área; o × fecha e fica fechado até a próxima posse.
 const NOTICE_SECONDS := 8.0
@@ -124,7 +131,11 @@ var _reach_pending := false
 var reach_clock := 0.0 ## segundos desde a última oferta pedida para a dica da mira
 var _reach_at := Vector2.INF ## onde o corpo estava na última oferta da dica
 const REACH_HINT_EVERY := 1.0 ## no máximo uma oferta por segundo, e só depois de o corpo andar
-var frame: Control ## #222: a moldura de jogo (PlayerFrame) do modo jogador; o app liga
+var frame: Control: ## #222: a moldura de jogo (PlayerFrame) do modo jogador; o app liga
+	set(value):
+		frame = value
+		if frame != null and frame.has_signal("blocked_changed") and not frame.is_connected("blocked_changed", sync_clock):
+			frame.connect("blocked_changed", sync_clock) # #634: abriu ou fechou uma janela: o aviso do pulo e o de tempo real se acertam
 var header: HFlowContainer
 var _body_clock := 0.0
 var _body_pending := false
@@ -266,8 +277,8 @@ func apply_time(view: Dictionary) -> void:
 	else:
 		rhythm_label.text = RHYTHM_TEXT.get(rhythm, "")
 	var skipping := bool(view.get("skipping", false))
-	if not skipping and not view.is_empty() and status_text.begins_with("Pulando até"): # #246 (5º teste): o aviso do salto sai quando o salto acaba (ficava às 18:02, já em casa)
-		_set_status("")
+	if not skipping and not view.is_empty() and _time_note: # #246 (5º teste): o aviso do salto sai quando o salto acaba (ficava às 18:02, já em casa);
+		_set_status("") # #634: qualquer aviso do pulo ("Tempo acelerado…" ficava com o 1× aceso e a roda aberta)
 	var can_skip := bool(view.get("canSkip", false)) and not skipping and is_active
 	sleep_hour.max_value = hours_per_day - 1
 	sleep_hour.visible = can_skip
@@ -288,6 +299,7 @@ func apply_time(view: Dictionary) -> void:
 		if said != "":
 			_wake_shown = said
 			_set_status_for_a_while(said)
+	sync_clock() # #634: começou ou acabou o pulo, a pausa do jogador: o que o HUD diz do tempo acompanha
 
 
 ## #593: o que acordou o corpo (o motivo do motor), no gênero dele; "" para motivo sem texto. `task`: o salto era de uma ação longa (#241).
@@ -342,6 +354,9 @@ func sleep(hour: int) -> void:
 func set_speed(speed: int) -> void:
 	if not is_active:
 		return
+	if clock_state() == ClockState.HELD and speed > 0 and speed == speed_now() and not skipping_time():
+		warning.emit(HELD_SPEED_NOTE) # #634: o 1× não acende com a janela aberta; pedi-lo diz quando o tempo volta
+		return
 	var skipping := bool(time_view.get("skipping", false))
 	if speed == TimeRuler.SKIP:
 		if not skipping:
@@ -359,7 +374,7 @@ func set_speed(speed: int) -> void:
 	if response.ok and response.body is Dictionary:
 		apply_time(response.body)
 		speed_changed.emit(speed)
-		warning.emit(speed_note(speed))
+		warning.emit(speed_note(speed) if clock_state() != ClockState.HELD or speed == 0 else "Velocidade %s quando a janela fechar." % PlayerFrame.speed_text(speed)) # #634
 	elif response.status == 409:
 		warning.emit("Só quem joga sozinho muda a velocidade do tempo.")
 	else:
@@ -426,7 +441,7 @@ func _time_command(request_fn: Callable, note: String) -> void:
 	if response.ok and response.body is Dictionary:
 		apply_time(response.body)
 		if note != "":
-			_set_status(note)
+			_set_status(note, true)
 	elif response.status == 409:
 		warning.emit("Só quem joga sozinho pode pular o tempo agora.")
 	elif response.status == 404:
@@ -1771,7 +1786,40 @@ static func finish_text(label: String, need_id: String, sheet: Dictionary) -> St
 ## motor segura (#240: só para quem está sozinho no mundo, o mesmo de quem pode mudar o tempo). A barra da ação não anda com o tempo real
 ## enquanto isso: o motor também não avança a ação.
 func world_stopped() -> bool:
-	return paused or speed_now() == 0 or (popup_open() and holds_alone())
+	return ClockState.stopped(clock_state())
+
+
+## #634 (AD-413): o estado do relógio de quem joga, pela mesma regra da moldura (faixa de pausa e degrau aceso).
+func clock_state() -> String:
+	return ClockState.of(paused, popup_open() and holds_alone(), speed_now(), skipping_time())
+
+
+## #634: o aviso de tempo real ("Agora o tempo corre em tempo real…") só com o tempo correndo: com uma janela aberta (o guia da 1ª
+## posse) ou o mundo pausado ele espera; se a janela abre com ele ainda na tela, sai e volta quando o tempo voltar a correr.
+func say_when_time_runs(text: String) -> void:
+	_clock_note = text
+	sync_clock()
+
+
+## #634: o que o HUD diz do tempo segue o estado do relógio: o aviso do pulo só no pulo, o de tempo real só correndo.
+func sync_clock() -> void:
+	if _status == null: # ainda montando (o _init lê o tempo antes de criar a linha do aviso)
+		return
+	var state := clock_state()
+	_status.visible = status_text != "" and (not _time_note or state == ClockState.SKIP)
+	var now := Time.get_ticks_msec()
+	if _clock_note_said != "" and now - _clock_note_ms > int(Toasts.LIFETIME * 1000.0):
+		_clock_note_said = ""
+	if state == ClockState.RUNNING and _clock_note != "":
+		_clock_note_said = _clock_note
+		_clock_note_ms = now
+		_clock_note = ""
+		warning.emit(_clock_note_said)
+	elif state != ClockState.RUNNING and _clock_note_said != "":
+		warning_gone.emit(_clock_note_said)
+		_clock_note = _clock_note_said
+		_clock_note_said = ""
+	_show_in_rpg()
 
 
 ## #240: a pausa de popup vale (o motor só a honra para o único jogador conectado: quem pode pular ou mudar o tempo; sem leitura, sim).
@@ -2879,7 +2927,9 @@ func set_paused(value: bool, why: String = "") -> void:
 	paused = value
 	_pause.text = PAUSED_NOTE if why == "" else "%s. Suas ações só andam quando o tempo voltar." % why.trim_suffix(".")
 	_pause.visible = value and is_active
-	_show_in_rpg()
+	if frame != null and frame.has_method("set_admin_paused"):
+		frame.set_admin_paused(value) # #634: a pausa do admin vence a faixa de janela e acende a pausa na régua
+	sync_clock()
 
 
 func action_text(action: String) -> String:
@@ -2923,11 +2973,11 @@ func _set_status_for_a_while(text: String) -> void:
 	_wake_status_until_ms = Time.get_ticks_msec() + int(wake_status_seconds * 1000.0)
 
 
-func _set_status(text: String) -> void:
+func _set_status(text: String, time_note: bool = false) -> void:
 	status_text = text
 	_status.text = text
-	_status.visible = text != "" # AD-197p: sem linha vazia no HUD compacto
-	_show_in_rpg()
+	_time_note = time_note and text != ""
+	sync_clock() # AD-197p: sem linha vazia no HUD compacto; #634: o aviso do pulo só aparece com o tempo pulando
 
 
 func _incarnate_error(response: Dictionary) -> String:
