@@ -1046,8 +1046,13 @@ static func run(app: Node, steps: Array) -> void:
 				if arg == "actions": # #238: a página "O que dá para fazer" da ajuda do jogador
 					app.first_steps.toggle_actions()
 			"guide": # #238: o guia da primeira posse (`guide:N` vai ao passo N, de 1; `guide:close` fecha)
-				if arg == "close":
-					app.player_hud.frame.guide.close()
+				if arg == "close": # #618: o guia da 1ª posse chega 1,2 s + a resposta do motor depois da posse; fechar antes dele não o impedia de abrir
+					var hud = app.player_hud # depois (e ficar aberto, pausando o resto do roteiro): espera a oferta (até 10 s) e fecha
+					var guide_wait := 0.0
+					while hud.settings != null and not hud.settings.has_seen_guide("guide:" + hud.world_key) and guide_wait < 10.0:
+						await app.get_tree().process_frame
+						guide_wait += app.get_process_delta_time()
+					hud.frame.guide.close()
 					continue
 				await app.player_hud.show_guide()
 				var guide = app.player_hud.frame.guide
