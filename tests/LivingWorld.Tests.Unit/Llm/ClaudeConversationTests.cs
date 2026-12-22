@@ -149,6 +149,7 @@ public class ClaudeConversationTests
         var system = request["system"]!.AsArray();
         Assert.Equal("ephemeral", system[0]!["cache_control"]!["type"]!.GetValue<string>()); // prefixo estável com cache
         Assert.Null(system[1]!["cache_control"]); // o estado muda a cada turno: fora do cache
+        Assert.Contains("frase responde à pergunta", system[0]!["text"]!.GetValue<string>()); // #631: "Como vai?" se responde primeiro
         string npcBlock = system[1]!["text"]!.GetValue<string>();
         Assert.Contains("fome", npcBlock);
         Assert.Contains("doente, mas de pé", npcBlock);

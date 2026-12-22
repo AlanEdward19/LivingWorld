@@ -15,6 +15,8 @@ var eye_in_body: Callable = Callable() ## #598: verdadeiro com o olho no corpo (
 
 var slot_sources: Array = [] ## #595: quem empilha a base da tela (o HUD do jogador, o modo comprar): o primeiro visível diz onde o rótulo do andar fica (`floor_slot()`), acima do que ele ocupa
 
+var popup_open: Callable = Callable() ## #658: verdadeiro com um popup aberto (a conversa): o rótulo do andar sai, como a faixa de teclas que ele acompanha
+
 const HELP_BAND := 40.0 ## #595: px da base ocupados pela linha de ajuda do observador (o rótulo do andar fica acima, nunca sobre ela)
 
 var _source: Camera3D
@@ -89,6 +91,7 @@ func camera() -> Camera3D:
 func leave() -> void:
 	interior_view.immersive = false
 	floor_label.visible = false
+	_hidden_by_popup = false
 	active = false
 	interior_view.close() # #237: a casa sai do desenho de vez (antes ficava no lugar, escura, por cima do mundo)
 	_uncover_building()
@@ -132,12 +135,37 @@ func _slot() -> Dictionary:
 
 
 func _update_floor_label() -> void:
-	floor_label.visible = active and interior_view.floor_count > 1 # #246: casa de um andar não ganha "Andar 1 de 1" (cobria as dicas de teclas)
+	floor_label.visible = floor_label_wanted()
 	floor_label.text = "Andar %d de %d  (PgUp/PgDn)" % [interior_view.current_floor + 1, interior_view.floor_count]
+
+
+## #246: casa de um andar não ganha "Andar 1 de 1" (cobria as dicas de teclas). #658: com um popup aberto (a conversa) também não: o rótulo
+## ficava desenhado por cima da caixa da conversa, entre as respostas e o campo de escrever.
+func floor_label_wanted() -> bool:
+	return active and interior_view.floor_count > 1 and not _popup()
+
+
+func _popup() -> bool:
+	return popup_open.is_valid() and bool(popup_open.call())
+
+
+var _hidden_by_popup := false ## #658: o rótulo saiu por causa do popup (volta quando ele fecha)
+
+
+## #658: o popup abriu ou fechou com a casa em foco: o rótulo sai e volta com ele (o resto do tempo quem manda é `_update_floor_label`).
+func _follow_popup() -> void:
+	var popup := _popup()
+	if popup and floor_label.visible:
+		floor_label.visible = false
+		_hidden_by_popup = true
+	elif not popup and _hidden_by_popup:
+		_hidden_by_popup = false
+		_update_floor_label()
 
 
 func _process(_delta: float) -> void:
 	if active:
+		_follow_popup()
 		dock_floor_label(_slot())
 		_cover_building()
 		_sync_camera()

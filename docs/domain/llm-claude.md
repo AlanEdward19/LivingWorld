@@ -18,7 +18,9 @@ O contexto vem do estado do motor: necessidade que aperta, humor do catálogo, d
 palavras por intensidade (#320), atividade, casa, hora, laço/afeto/confiança com quem fala, crenças, memórias e o fio da
 conversa. As regras do papel são o prefixo com cache; o estado vem depois. Intenção de lista fechada e uma ação,
 `end_conversation`, que o motor aplica fechando a sessão; o que o estado não permite (convidar sem casa, dar ouro) rejeita a
-resposta inteira. Desmaiado não conversa: o motor recusa ou encerra sem chamar provedor (`unconscious`).
+resposta inteira. Desmaiado não conversa: o motor recusa ou encerra sem chamar provedor (`unconscious`). A fala responde primeiro ao que
+foi perguntado ("Como vai?" → "Vou levando."), e o resto vem depois, com no máximo uma pergunta no fim (#631): regra do papel no Claude
+e a mesma ordem na reserva por regras (`RuleBasedLlmProvider`).
 
 ## Erros da conta (#60)
 

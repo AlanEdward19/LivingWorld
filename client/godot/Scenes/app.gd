@@ -1624,6 +1624,8 @@ func _on_player_busy(action: String, seconds: float) -> void:
 		return
 	var scene := action != "" and (action.begins_with("use:") or action.begins_with("social:")) # inclui o "ir até" (o outro corpo já entra no quadro)
 	rig.set_scene_framing(scene, _actor_by_id(player_hud.busy.partner) if scene and action.begins_with("social:") else null) # #246: enquadra os corpos da cena
+	if not scene and _talk_framed and conversation != null and conversation.is_open: # #631: a ação acabou com a conversa aberta: segue o par da conversa
+		rig.set_scene_framing(true, talk_actor(conversation.npc_id))
 	var motion := UseMotion.for_kind(action, player_hud.busy.use_pose) # #315: cada uso da casa tem a animação própria do corpo (sentar, mexer a panela, digitar...)
 	node.set_use_motion(motion)
 	node.rest_yaw = deg_to_rad(player_hud.busy.facing) if motion != "" else NAN
@@ -2036,6 +2038,8 @@ func _player_view_effects() -> void:
 		player_hud.sync_pose()
 	var own: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
 	var inside: bool = stage != null and stage.active # #227: dentro da casa o mundo não é desenhado; ninguém ao redor para esconder
+	var talking: bool = conversation != null and conversation.is_open # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
+	var partner: int = conversation.npc_id if talking else -1
 	var want: Dictionary = {}
 	if own != null and not inside and rig.mode == rig.FIRST:
 		var radius: float = rig.near_person()
@@ -2055,7 +2059,7 @@ func _player_view_effects() -> void:
 			for dz in range(-2, 3):
 				for id in world_view.npcs.cell_members.get(base3 + Vector2i(dx, dz), []):
 					var other = world_view.npc_nodes.get(id)
-					if other == null or id == player_hud.npc_id:
+					if other == null or id == player_hud.npc_id or id == partner:
 						continue
 					var rel := Vector2(other.position.x - own.position.x, other.position.z - own.position.z)
 					if rel.length() < reach and toward.length() > 0.01 and rel.dot(toward.normalized()) > 0.0 \
@@ -2081,8 +2085,8 @@ func _player_view_effects() -> void:
 		world_view.buildings.clear_cover_segment()
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo
 		var meters: float = rig.camera.global_position.distance_to(own.global_position) / maxf(Grid.units(1.0), 0.0001) if rig.camera.is_inside_tree() else 0.0
-		own.set_legible(rig.mode == rig.THIRD and (inside or rig.view_pitch < deg_to_rad(-32.0) or rig.lift > Grid.units(0.5)), meters)
-	var mark: int = player_hud.npc_id if own != null and rig.mode == rig.THIRD and not inside and not rig.opened_ids().is_empty() else -1
+		own.set_legible(rig.mode == rig.THIRD and not talking and (inside or rig.view_pitch < deg_to_rad(-32.0) or rig.lift > Grid.units(0.5)), meters)
+	var mark: int = player_hud.npc_id if own != null and rig.mode == rig.THIRD and not inside and not talking and not rig.opened_ids().is_empty() else -1
 	if mark != _marked:
 		var old = world_view.npc_nodes.get(_marked)
 		if old != null:
@@ -2164,9 +2168,60 @@ func strike_at(screen_position: Vector2) -> void:
 		await player_hud.strike(int(hit.id))
 
 
-## Pede a conversa com o NPC (atalho T); o servidor aceita ou recusa e a janela explica o motivo.
+## Pede a conversa com o NPC (atalho T); o servidor aceita ou recusa e a janela explica o motivo. #631: com um corpo, a conversa é a do
+## E (o motor valida o alcance: só quem está ao lado, no mesmo andar); a do observador não tem corpo nem distância.
 func talk_to(id: int) -> void:
+	if player_hud != null and player_hud.is_active:
+		await player_hud.interact({"text": "Conversar", "kind": "person", "id": id, "verb": "talk", "resource": -1})
+		return
 	await conversation.start(id, registry.person_name(id))
+
+
+const TALK_TURN := deg_to_rad(50.0) ## #631: a 3ª pessoa olha o par de lado (50° do eixo entre os dois): os dois corpos inteiros, nenhum atrás do outro
+var _talk_framed := false
+
+
+## #631: a figura desenhada de quem conversa: dentro da casa em foco, a da casa (a do mundo fica escondida lá).
+func talk_actor(id: int) -> Node3D:
+	if stage != null and stage.active:
+		var inner = stage.interior_view.occupant_nodes.get(id)
+		if inner != null and is_instance_valid(inner) and inner.is_visible_in_tree():
+			return inner
+	return _actor_by_id(id)
+
+
+## #631: o rumo da câmera para a conversa: na 1ª pessoa, o olhar em quem fala; na 3ª, o par visto de lado (TALK_TURN do eixo do corpo ao
+## outro, para o lado mais perto do olhar de agora; só na rua). `own` e `other` em x/z do mundo.
+static func talk_yaw(own: Vector2, other: Vector2, current: float, first: bool) -> float:
+	var toward := other - own
+	if toward.length() < 0.001:
+		return current
+	var straight := yaw_toward(toward)
+	if first:
+		return straight
+	var left := straight + TALK_TURN
+	var right := straight - TALK_TURN
+	return left if absf(wrapf(left - current, -PI, PI)) <= absf(wrapf(right - current, -PI, PI)) else right
+
+
+## #631: a conversa do corpo abre com os dois no quadro: a câmera mira o meio do par e gira para vê-los de lado (na 1ª pessoa, olha para quem fala).
+func frame_conversation(id: int) -> void:
+	var own := player_actor()
+	var other := talk_actor(id)
+	if own == null or other == null or own == other or rig == null or rig.mode == rig.ISO:
+		return
+	rig.set_scene_framing(true, other)
+	if rig.mode == rig.FIRST or stage == null or not stage.active: # dentro da casa a câmera de cômodo (#268) já põe os dois de cima: girar a diagonaliza e a afasta
+		rig.yaw = talk_yaw(Vector2(own.position.x, own.position.z), Vector2(other.position.x, other.position.z), rig.yaw, rig.mode == rig.FIRST)
+	_talk_framed = true
+
+
+func _unframe_conversation() -> void:
+	if not _talk_framed:
+		return
+	_talk_framed = false
+	if rig != null and (player_hud == null or not player_hud.busy.active()):
+		rig.set_scene_framing(false)
 
 
 ## Criar família com o mundo rodando (ADR-0033): o mesmo criador de pessoas, enviado ao servidor família a família.
