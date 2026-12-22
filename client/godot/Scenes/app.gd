@@ -775,6 +775,8 @@ func inspect(entity: Dictionary) -> void:
 func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
+		if player_hud != null:
+			player_hud.collapse_notice() # #633: seguir alguém muda a cena: o aviso de "Sem personagem" recolhe
 
 
 func unfollow() -> void:
@@ -899,7 +901,7 @@ func _exclusive(keep) -> void:
 
 func size_windows() -> void:
 	for window in _info_windows():
-		window.custom_minimum_size.y = 220
+		window.custom_minimum_size.y = 0.0 if window.has_method("preferred_height") else WindowRouter.MIN_HEIGHT # #643: a do tamanho do conteúdo não tem piso
 	router.layout()
 
 
@@ -933,7 +935,8 @@ func _probe_technologies(culture_id: int) -> void:
 
 func open_treasury(city_id: String) -> void:
 	if city_id != "":
-		await economy.show_treasury(city_id, city_panel.city_name)
+		var name: String = city_panel.city_name if city_panel.city_id == city_id and city_panel.city_name != "" else registry.title_of(Registry.ref(Registry.CITY, city_id)) # #643: o nome da cidade pedida, mesmo sem a ficha dela aberta
+		await economy.show_treasury(city_id, name)
 		router.opened(economy)
 
 
