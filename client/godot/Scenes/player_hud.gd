@@ -282,6 +282,11 @@ static func wake_text(reason: String, task: bool, sex: Variant) -> String:
 	return GenderText.pick(sex, String(said[0]), String(said[1])) if said is Array else String(said)
 
 
+## O motor está pulando o tempo do jogador (pulo, sono ou crescimento acelerados), pela última leitura do tempo.
+func skipping_time() -> bool:
+	return bool(time_view.get("skipping", false))
+
+
 func _scale_text(scale: float) -> String:
 	return str(int(scale)) if is_equal_approx(scale, roundf(scale)) else preload("res://Scenes/num_text.gd").decimal(scale, 2) # #534: vírgula
 
@@ -2177,7 +2182,7 @@ func _go(target: Dictionary, label: String, then: Dictionary) -> void:
 func _after_go() -> void:
 	var then := _go_then
 	_go_then = {}
-	if then.is_empty() or not is_active:
+	if then.is_empty() or not is_active or skipping_time(): # #618: o pulo pôs o corpo à toa (o motor cancela o "ir até"): não chegou, e a roda (popup) pausaria o pulo
 		return
 	if String(then.get("kind", "")) == "building":
 		if int(then.get("id", -2)) == home_building: # #269: a própria casa: o motor entra sozinho ao chegar à soleira (a roda não abre sobre a porta)
@@ -2185,7 +2190,7 @@ func _after_go() -> void:
 			return
 		if is_inside_tree(): # o passo para dentro leva um instante: se o corpo entrou nesse prédio, a roda de fora não abre
 			await get_tree().create_timer(0.5).timeout
-			if building_id == int(then.get("id", -2)):
+			if building_id == int(then.get("id", -2)) or skipping_time():
 				return
 		warning.emit("Chegou: %s." % String(then.get("label", "o prédio")))
 		await open_interactions()
