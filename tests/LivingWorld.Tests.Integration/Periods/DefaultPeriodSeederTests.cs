@@ -123,10 +123,15 @@ public class DefaultPeriodSeederTests
     [Fact]
     public void Profession_names_do_not_change_the_world_hash()
     {
+        // #646 (AD-414): o bloco Dynamics também traz o traje de cada ofício (regra que o criador aplica: entra no hash); os nomes não
         foreach (var json in SeededPayloads())
         {
             var bare = JsonNode.Parse(json)!.AsObject();
-            bare.Remove("Dynamics");
+            foreach (var bias in bare["Dynamics"]!.AsObject().Select(list => list.Value).OfType<JsonArray>().SelectMany(list => list).OfType<JsonObject>())
+            {
+                bias.Remove("Name");
+                bias.Remove("NameFemale");
+            }
             var named = LoadHash(json);
             Assert.Equal(LoadHash(bare.ToJsonString()), named);
         }

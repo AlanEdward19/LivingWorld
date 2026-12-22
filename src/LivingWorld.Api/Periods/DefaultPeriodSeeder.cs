@@ -115,12 +115,13 @@ public static class DefaultPeriodSeeder
                 foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms" }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
             }
-            // #534: o preset gravado sem o ofício da mulher ganha "Lavradora" e "Artesã" do dado (versão nova)
-            // (só quando o preset do código tem a forma e o gravado não: um ofício sem feminino no código não gera versão nova a cada partida)
+            // #534: o preset gravado sem o ofício da mulher ganha "Lavradora" e "Artesã" do dado (versão nova); #646 (AD-414): idem o traje
+            // do ofício (Outfit). Só quando o preset do código tem o campo e o gravado não: um ofício sem ele no código não gera versão nova
+            // a cada partida.
             var codeTrades = BuildPayloadNode(preset)["Dynamics"]?["ProfessionBiases"] as JsonArray;
             bool maleTrades = stored["Dynamics"] is JsonObject && stored["Dynamics"]?["ProfessionBiases"] is JsonArray trades && codeTrades is not null
-                && trades.OfType<JsonObject>().Any(t => !t.ContainsKey("NameFemale") && codeTrades.OfType<JsonObject>().Any(c =>
-                    c.ContainsKey("NameFemale") && (int?)c["ProfessionId"] == (int?)t["ProfessionId"]));
+                && trades.OfType<JsonObject>().Any(t => codeTrades.OfType<JsonObject>().Any(c => (int?)c["ProfessionId"] == (int?)t["ProfessionId"]
+                    && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = codeTrades!.DeepClone();
             if (!indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && stored.ContainsKey("Presentation") && stored.ContainsKey("Climate") && !oldClimate && stored.ContainsKey("Descriptors")
@@ -314,8 +315,9 @@ public static class DefaultPeriodSeeder
             ["Dynamics"] = new JsonObject
             {
                 ["ProfessionBiases"] = new JsonArray(
-                    new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora" },
-                    new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã" }),
+                    // #646 (AD-414): Outfit é o traje do ofício (índice de Appearance.OutfitNames): 0 Camponês, 1 Artesão
+                    new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora", ["Outfit"] = 0 },
+                    new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã", ["Outfit"] = 1 }),
                 ["SkillBiases"] = new JsonArray(
                     new JsonObject { ["SkillId"] = 0, ["Weight"] = 1.0, ["Name"] = "Agricultura" },
                     new JsonObject { ["SkillId"] = 7, ["Weight"] = 1.0, ["Name"] = "Artesanato" }),
