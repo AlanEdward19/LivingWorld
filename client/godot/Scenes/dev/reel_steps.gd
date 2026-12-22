@@ -16,6 +16,8 @@ extends RefCounted
 ##   workfollow[:n[,período]]  a câmera segue o n-ésimo morador que está trabalhando agora; com o período, o relatório leva o turno da
 ##                       Lavoura (o dado do ritmo e o nascer do sol do motor) e quantos lavradores trabalham na hora (#632) · economy  o Tesouro da cidade
 ##   tohour:<min>|<HH>h<min>  o mundo corre (fora do corte) até faltar <min> minutos para a hora cheia ou para as HH:00, no ritmo de antes
+##   inside[:s]          (#630) espera s segundos de jogo e imprime se a vista está dentro da casa do corpo: o modo, o telhado e
+##                       quantos moradores estão no quadro (`reel-dentro`, no relatorio.md)
 ##   worldseed:<semente>[,<nome>]  (menu) a semente e o nome do Novo mundo
 ##   createplay          (menu) cria o mundo do assistente; os passos seguintes são do jogo
 
@@ -25,6 +27,7 @@ const TELEPORT_M := 1.0 ## folga fixa do passo de um quadro (m)
 const RUN_MPS := 3.0 ## correndo: passo de um quadro acima de TELEPORT_M + isto × os segundos de mundo do quadro = teleporte
 const CAMERA_JUMP_M := 3.0 ## câmera que anda mais que isto num quadro saltou
 const CLOCK_JUMP_S := 0.5 ## relógio do mundo que pula mais que isto além do ritmo num quadro (segundos de mundo)
+const Grid := preload("res://Scenes/grid.gd")
 const CLOSE_M := 0.3 ## #638: dois corpos a menos disto (m, no chão) estão um dentro do outro
 const CLOSE_S := 2.0 ## #638: ... e colados por mais que isto (s de vídeo) é defeito
 const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o plano perto da câmera dentro de parede
@@ -37,7 +40,7 @@ static var gap: Node ## #598: entre as cenas (entrar, sair, carregar) o jogo seg
 
 
 ## Os nomes dos passos daqui (o test-gameplay-reel.sh confere o roteiro contra eles e os do dev_steps/menu_steps).
-const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall"]
+const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside"]
 const MENU_STEPS := ["rec", "cut", "snap", "worldseed", "createplay"]
 
 
@@ -125,9 +128,48 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			app.economy.close()
 			app.admin_window.close()
 			app.inspector.close()
+		"inside": # #630: `inside[:s]` s segundos de jogo depois, a vista está dentro da casa do corpo? (o Aceite: modo, telhado, moradores no quadro)
+			if arg != "":
+				await app.get_tree().create_timer(float(arg)).timeout
+			print("reel-dentro: %s" % inside_report(app))
 		_:
 			return false
 	return true
+
+
+## #630: o que a tela mostra do lado de dentro: `modo` (interior com a casa em foco, ou rua), a câmera, o prédio da pose do corpo e o da
+## casa em foco, o telhado (o prédio do mundo e o telhado da casa fora do desenho) e os moradores (fora o corpo) dentro do quadro.
+static func inside_report(app: Node) -> String:
+	var stage = app.stage
+	var view = stage.interior_view
+	var house: int = stage.covered_building if stage.active else -1
+	var roof_hidden := false
+	if stage.active:
+		var node = app.world_view.buildings.nodes.get(house) if app.world_view != null else null
+		roof_hidden = (node == null or not node.visible) and (view.roof == null or not view.roof.visible)
+	var camera: Camera3D = app.rig.camera
+	var seen := 0
+	var total := 0
+	var own: int = app.player_hud.npc_id if app.player_hud != null else -1
+	var people: Array = [] # quem a casa desenha (ocupantes do interior) e quem o mundo desenha dentro da planta dela
+	if stage.active:
+		people.append_array(view.occupant_nodes.keys().map(func(id): return [int(id), view.occupant_nodes[id]]))
+		var info: Dictionary = app.store.buildings.get(house, {})
+		for id in app.world_view.npc_nodes if not info.is_empty() else {}:
+			var node: Node3D = app.world_view.npc_nodes[id]
+			if is_instance_valid(node) and app.session.building_distance(info, Vector2(node.position.x, node.position.z)) <= 0.0:
+				people.append([int(id), node])
+	var counted := {}
+	for entry in people:
+		var actor: Node3D = entry[1]
+		if int(entry[0]) == own or int(entry[0]) == view.guided_id or counted.has(entry[0]) or not is_instance_valid(actor):
+			continue
+		counted[entry[0]] = true
+		total += 1
+		if actor.is_visible_in_tree() and camera.is_position_in_frustum(actor.global_position + Vector3.UP * 0.5 * Grid.floor_height()):
+			seen += 1
+	return "modo=%s camera=%s corpo_no_predio=%d casa=%d telhado_oculto=%s moradores_no_quadro=%d/%d" % ["interior" if stage.active else "rua",
+		app.rig.mode, app.player_hud.building_id if app.player_hud != null else -1, house, roof_hidden, seen, total]
 
 
 ## O passo do menu; o retorno diz se o jogo abriu (`createplay`): quem chama segue com os passos seguintes no jogo.
