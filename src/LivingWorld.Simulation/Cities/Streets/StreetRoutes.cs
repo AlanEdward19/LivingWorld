@@ -1413,10 +1413,12 @@ public static class StreetRoutes
     /// <summary>#660 (AD-418): o chão de dentro do lote nas duas pontas da rota (da célula até a soleira e da soleira até o lugar), que
     /// <see cref="PathOf"/> desenha e a rota guardada não conta (ela é uma só para o lote inteiro, <see cref="PairKey"/>). Na roça e na
     /// oficina grande são 10–20 células: a ida desenhada nesse tempo saía a 2–3,7 m/s. Andado no custo do terreno, como a ida de dentro
-    /// do mesmo prédio (<see cref="Compute"/>, <c>Internal</c>). 0 fora de prédio e dentro do mesmo prédio.</summary>
+    /// do mesmo prédio (<see cref="Compute"/>, <c>Internal</c>). 0 fora de prédio, dentro do mesmo prédio e no passo de uma célula (o
+    /// passo do jogador, <c>PlayerCommands.PaceMs</c>: o corpo pisa a vizinha, não vai à soleira e volta).</summary>
     internal static double InsideCost(WorldState world, CellCoord origin, CellCoord destination, StreetRoute route)
     {
         if (route.Internal || route.A < 0 || route.B < 0) return 0;
+        if (Math.Abs(origin.X - destination.X) <= 1 && Math.Abs(origin.Y - destination.Y) <= 1) return 0;
         var state = StateOf(world);
         int o = Index(state, origin), d = Index(state, destination);
         return o < 0 || d < 0 ? 0 : Movement(state, o, route.A) + Movement(state, route.B, d);
