@@ -55,7 +55,6 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 
 - Quando o rig (o corpo de perto) liga ou desliga, o desenho do outro esqueleto não fica até o LOD da pose (#564) posar de novo:
   a pelve baixa do rig sobre as pernas simples enfiava a coxa no chão por alguns quadros (`npc_actor._sync_rig`).
-
 - Com `ground_probe` (o chão medido), o corpo vai na altura média do chão entre os pés, o pé acha o mais alto do calcanhar à ponta,
   no balanço já vai na altura de onde vai pisar, e o quadril desce o que o pé de apoio mais baixo pede (`npc_actor._on_ground`,
   `foot_ground`; `npc_rig`). Sem a sonda vale a altura da rota do motor (o telhado na rota "por cima").
@@ -66,9 +65,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
 - **A margem desce dentro da célula com água** (#611, AD-426; `terrain_surface.gd`), nunca na terra: rua, lote, prédio e grama ficam no
   plano, sem degrau. Só a quina de terra que o rio corta na diagonal baixa (`QUOIN`), e volta ao plano com rua, lote ou prédio nela
   (`fit_shore`). A trilha que o motor abre dentro do rio é um vau: chega às margens e não se desenha na água.
-- Com o mundo em pausa o corpo também assenta (uma vez por posição); quem sai da margem volta ao plano da rota.
-- `clipwatch` conta quem está na margem (`na_margem`) e o maior vão entre o corpo e o chão (`vao_max_cm`: o pé que flutua); o passo
-  `bank:x,y` põe gente andando, parada e dormindo ali. Testes: `tests/test_river_bank_611.gd`.
+- Em pausa o corpo também assenta (uma vez por posição); quem sai da margem volta ao plano da rota; quem dorme na rua encosta no chão.
+- Na margem o detector confere o chão sob **todo** ponto do corpo e mede o vão de quem flutua (`na_margem`, `flutuando` = mais de 2 cm,
+  `vao_max_cm`); o passo `bank:x,y` põe gente andando, parada e dormindo ali. Testes: `tests/test_river_bank_611.gd`.
 
 ## Jogador (#538)
 
@@ -85,6 +84,9 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   desenhado (`view_target`, a mola), não o corpo: num pulo do corpo a mola atrasada passaria pela parede. O verificador
   `Scenes/dev/camera_wall_probe.gd` conta, por quadro, o plano perto dentro de parede, verga ou prédio (`camera_na_parede` no reel).
   Com o olho no corpo a casa não esmaece parede nem móvel perto dele (`InteriorStage.eye_in_body`): a parede encostada é opaca.
+- **Ferramenta** (#673, AD-424; `render/swing_room.gd`, `tests/test_swing_room.gd`): quem trabalha junto de cerca, parede, poste ou enfeite de fachada vira
+  para onde o golpe inteiro cabe, senão dá um passo na célula do motor, senão golpeia curto; vira antes de levantar a ferramenta. O
+  alcance é medido da peça desenhada; a conta é na chegada e na troca de ação, não por quadro.
 
 ## Custo
 
