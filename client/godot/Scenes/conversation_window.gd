@@ -55,7 +55,7 @@ var input: LineEdit
 var game_style := false ## #233: modo jogador: a fala do NPC em destaque, escolhas numeradas (1–9) e texto livre com Enter
 var player_id := "" ## #455: quem joga (as falas são do corpo dele); vazio = sem falas prontas, só o texto livre
 var choices: Array = [] ## #455: [{id, text, interaction, available, reason, effect, end}] na ordem do motor
-var choices_row: HFlowContainer
+var choices_row: VBoxContainer ## #631: as falas numa lista (uma por linha, quebrando), como cabe na coluna da direita do modo jogador
 var _said: Label ## #543: a última fala do NPC no histórico, em destaque (antes uma segunda cópia dela ficava embaixo: a fala aparecia duas vezes)
 const SAID_SIZE := 17 ## px da fala em destaque
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: o tamanho das legendas (as falas) das Opções
@@ -72,6 +72,8 @@ var _request := 0
 func _init() -> void:
 	visible = false
 	grow_vertical = Control.GROW_DIRECTION_BEGIN # #237: se o conteúdo pedir mais altura, o painel cresce para cima (nunca para baixo da tela)
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN # #631: na coluna da direita, se algo pedir mais largura, cresce para dentro da tela
+	add_theme_stylebox_override("panel", _panel_style()) # #631: quase opaco: o mundo atrás (o realce do corpo, o anel) não vaza pelo painel
 	var box := VBoxContainer.new()
 	add_child(box)
 	var header := HBoxContainer.new()
@@ -79,6 +81,7 @@ func _init() -> void:
 	_title = Label.new()
 	_title.add_theme_font_size_override("font_size", 18)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # #631: nome comprido quebra a linha em vez de alargar a coluna
 	header.add_child(_title)
 	var end_button := Button.new()
 	end_button.text = "Encerrar (Esc)"
@@ -91,6 +94,8 @@ func _init() -> void:
 	box.add_child(_scroll)
 	_history = VBoxContainer.new()
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_history.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_history.alignment = BoxContainer.ALIGNMENT_END # #631: as falas assentam embaixo, junto das escolhas (a coluna alta não deixa um vão entre elas)
 	_scroll.add_child(_history)
 	_status = Label.new()
 	_status.modulate = Color(1, 1, 1, 0.7)
@@ -102,7 +107,7 @@ func _init() -> void:
 	_usage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_usage.visible = false
 	box.add_child(_usage)
-	choices_row = HFlowContainer.new()
+	choices_row = VBoxContainer.new()
 	choices_row.visible = false
 	box.add_child(choices_row)
 	var row := HBoxContainer.new()
@@ -125,6 +130,14 @@ func _init() -> void:
 	_deadline.wait_time = REPLY_TIMEOUT
 	_deadline.timeout.connect(_on_deadline)
 	add_child(_deadline)
+
+
+const UiTheme := preload("res://Scenes/ui_theme.gd")
+
+
+## #631: o painel do tema (mesma cor, borda e cantos), só que quase opaco.
+static func _panel_style() -> StyleBoxFlat:
+	return UiTheme._box(Color(0.07, 0.09, 0.13, 0.96), 10)
 
 
 ## Pede a conversa; só `Accepted` abre a janela, os demais mostram o motivo em português.
@@ -198,6 +211,8 @@ func _show_choices() -> void:
 		button.tooltip_text = reason
 		button.modulate = Color.WHITE if ok else DIM # a que não vale agora fica esmaecida, com o motivo do motor
 		button.focus_mode = Control.FOCUS_NONE
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # #631: a fala longa quebra dentro da coluna
 		button.pressed.connect(func(): pick(i))
 		choices_row.add_child(button)
 
