@@ -12,6 +12,7 @@ const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const DesignerTest := preload("res://tests/test_character_designer.gd")
+const Designer := preload("res://Scenes/character_designer.gd")
 
 const HAT_KINDS := ["straw", "helmet", "hood", "cloth", "cap"] ## todos os chapéus de `npc_props.gd`
 const VIEW_YAWS := [-35.0, 0.0, 35.0] ## a prévia gira: de frente e um pouco de lado
@@ -174,3 +175,7 @@ func test_the_empty_and_the_marked_check_boxes_stand_out_on_the_creator_panel() 
 	maker._free(creator)
 	ui.queue_free()
 	await tree.process_frame
+
+
+func test_the_sheet_names_the_outfit_as_clothing_not_as_a_second_trade() -> void:
+	eq([Designer.outfit_text({"outfitName": "Artesã"}), Designer.outfit_text({})], ["Roupa de artesã", "Roupa"], "a roupa na ficha")

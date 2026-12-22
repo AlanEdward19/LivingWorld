@@ -545,6 +545,13 @@ func _all_look_keys() -> Array:
 	return keys
 
 
+## #646 (AD-414): a roupa na ficha, dita como roupa ("Roupa de artesã"): o nome do traje sozinho, logo abaixo de "Ofício: Artesã", lia
+## como o ofício repetido (ou, antes, como outro ofício: "Clérigo" numa artesã).
+static func outfit_text(character: Dictionary) -> String:
+	var dress := String(character.get("outfitName", ""))
+	return "Roupa de " + dress.to_lower() if dress != "" else "Roupa"
+
+
 ## #646 (AD-414): o "Tudo aleatório": sorteia o corpo e devolve a roupa ao motor, que veste o traje do ofício (o sorteio de traje
 ## vestia "Camponês" numa artesã). Sortear só a roupa continua no "Aleatório" do grupo dela: escolha explícita de quem cria.
 func random_look() -> void:
@@ -999,7 +1006,7 @@ func _update_review() -> void:
 	lines.append("2 · Identidade: %s, %d anos, %s. Começa com %s moedas." % [state.name, int(state.ageYears),
 		_profession_text(state), NumText.integer(int(state.money))])
 	var look: Dictionary = state.look
-	lines.append("3 · Aparência: %s, %s, %.0f kg." % [String(state.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
+	lines.append("3 · Aparência: %s, %s, %.0f kg." % [outfit_text(state), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("4 · Atributos: %s" % _attrs_note.text.trim_prefix("O motor sorteou: ").trim_suffix("."))
 	_review.text = "\n\n".join(lines)
 	if String(role.kind) == "newcomer" and String(role.get("fromCityId", "")) != "":
@@ -1109,7 +1116,7 @@ static func describe(c: Dictionary) -> String:
 	var look: Dictionary = c.look
 	var lines: Array[String] = ["%s · %s, %d anos" % [c.name, sex, int(c.ageYears)]]
 	lines.append("Ofício: %s" % _profession_text(c).trim_prefix("ofício "))
-	lines.append("%s · %s · %.0f kg" % [String(c.get("outfitName", "")), meters_text(float(look.heightM)), float(look.weightKg)])
+	lines.append("%s · %s · %.0f kg" % [outfit_text(c), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("Saúde %d · Dinheiro %s" % [int(c.health), NumText.integer(int(c.money))])
 	lines.append(_role_text(c))
 	return "\n".join(lines)
