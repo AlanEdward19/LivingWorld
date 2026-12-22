@@ -177,8 +177,10 @@ func _leave(id: int, cell: Vector2i) -> void:
 func _respread(cell: Vector2i) -> void:
 	var offsets := spread_offsets(cell_members.get(cell, []))
 	for id in offsets:
-		if nodes.has(id):
-			nodes[id].set_spread(offsets[id])
+		var actor = nodes.get(id)
+		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
+			var spot: Vector3 = Grid.to_world(actor.cell) + offsets[id]
+			actor.set_spread(offsets[id], pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
 
 
 func _init() -> void:
@@ -484,11 +486,22 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 ## relógio: a 300× o mesmo trecho passa em menos quadros, nunca mais depressa que andar. Antes, 1 s real fixo: a 1× uma troca de 30 m
 ## saía a 30 m/s. Pausado (ritmo 0), o passo de antes.
 func walk_seconds(actor, to_cell: Vector2i) -> float:
+	return pace_seconds(actor.npc_id, actor.position, Grid.to_world(to_cell) + actor.spread)
+
+
+## #627/#616 (AD-407): segundos REAIS para a pessoa `id` andar de `from` a `to` (no chão) no passo dela (a última perna; sem ela, o de
+## referência) e no ritmo do relógio. A mesma regra da troca de célula vale para o rearranjo dentro da célula e para a ida ao lugar do
+## uso dentro de casa: ninguém na tela anda mais depressa que o passo do corpo. Pausado (ritmo 0), `paused_s`.
+func pace_seconds(id: int, from: Vector3, to: Vector3, paused_s: float = STEP_SECONDS) -> float:
 	var hours_per_s: float = clock.rate if not clock.paused else 0.0
 	if hours_per_s <= 0.0:
-		return STEP_SECONDS
-	var meters: float = actor.position.distance_to(Grid.to_world(to_cell) + actor.spread) * Grid.cell_meters
-	return meters / float(_pace.get(actor.npc_id, WALK_MPS)) / 3600.0 / hours_per_s
+		return paused_s
+	return ground_meters(from, to) / float(_pace.get(id, WALK_MPS)) / 3600.0 / hours_per_s
+
+
+## Metros de chão entre dois pontos desenhados (a altura do degrau, da cama ou do relevo não conta como caminho).
+static func ground_meters(from: Vector3, to: Vector3) -> float:
+	return Vector2(to.x - from.x, to.z - from.z).length() * Grid.cell_meters
 
 
 ## Rota do motor no boneco: começa (ou continua) a caminhada; sem rota, para. Devolve se está andando pela rota.
