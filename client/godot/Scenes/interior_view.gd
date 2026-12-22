@@ -5,6 +5,7 @@ extends Node3D
 const Grid := preload("res://Scenes/grid.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const WorldStore := preload("res://Store/world_store.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
@@ -1313,6 +1314,7 @@ func set_occupants(occupants: Array) -> void:
 				actor.position = use.position if use.active else Grid.to_world(cell, level * Grid.floor_height())
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
+			_fit_work(actor, cell, level, use.active)
 			_apply_social(actor, occupant.get("social"))
 		actor.set_meta("floor", level)
 	bodies.sort_custom(func(a, b): return String(a[1].pose) == "fallen" and String(b[1].pose) != "fallen") # quem caiu primeiro: quem acode mira nele
@@ -1323,6 +1325,34 @@ func set_occupants(occupants: Array) -> void:
 			occupant_nodes[id].free()
 			occupant_nodes.erase(id)
 	_apply_occupant_visibility()
+
+
+## #673: dentro da casa a regra é a da rua: quem trabalha com ferramenta sem peça própria vira (ou dá um passo na célula) para o golpe não
+## entrar em parede nem móvel; na peça do ofício (a bigorna, a bancada) o lugar e o rumo são os dela, e só o arco encurta se a parede está perto.
+func _fit_work(actor, cell: Vector2i, level: int, at_piece: bool) -> void:
+	actor.work_yaw = NAN
+	actor.work_arc = SwingRoom.FULL
+	if actor.base_pose() != "work" or actor._tool_kind == "":
+		return
+	var here := Vector2(actor.position.x, actor.position.z)
+	if at_piece:
+		here = Vector2(actor._to.x, actor._to.z) if actor.is_moving() else here
+	var near := Rect2(here - Vector2(1.5, 1.5), Vector2(3, 3))
+	var rects: Array[Rect2] = []
+	for rect: Rect2 in _panels.get(level, []):
+		if near.intersects(rect):
+			rects.append(rect)
+	if at_piece:
+		actor.work_arc = SwingRoom.BRIEF if SwingRoom.hits(actor.swing().full, here, actor.rest_yaw, actor.scale.x, rects) else SwingRoom.FULL
+		return
+	for rect: Rect2 in furniture_near(here, 1.5, actor.body_top(), level):
+		rects.append(rect)
+	if rects.is_empty():
+		return
+	var stance := SwingRoom.stance(actor.swing(), here, wrapf(actor.npc_id * 2.4, -PI, PI), actor.scale.x, rects, SwingRoom.steps_of(cell))
+	actor.work_yaw = stance.yaw
+	actor.work_arc = stance.arc
+	actor.position = Vector3(stance.spot.x, actor.position.y, stance.spot.y)
 
 
 ## #589: as peças perto do lugar do uso `at` (local da casa, no chão do andar) medidas no referencial dele (giro `yaw`, +z à frente de quem

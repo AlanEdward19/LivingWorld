@@ -83,6 +83,10 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   telhado de prédio do mundo (mola, folga 0,15 m; na transição, `blend_reach`, sem salto). A peça que tapa o corpo some com tudo o que
   está preso nela (`building_renderer._plan_cut`: janela, porta, rodapé, chaminé, placa); o poste de lampião é da rua e fica.
 
+- **Ferramenta** (#673, AD-424; `render/swing_room.gd`, `tests/test_swing_room.gd`): quem trabalha junto de cerca, parede, poste ou enfeite de fachada vira
+  para onde o golpe inteiro cabe, senão dá um passo na célula do motor, senão golpeia curto; vira antes de levantar a ferramenta. O
+  alcance é medido da peça desenhada; a conta é na chegada e na troca de ação, não por quadro.
+
 ## Custo
 
 Tudo é por corpo em uso ou por corpo andando com sonda: nada por NPC da cidade. Na rua plana (`NpcActor.ground_flat`: sem sonda e
