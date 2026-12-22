@@ -672,6 +672,7 @@ static func _bottom(app, ui: Control) -> void:
 	app.tooltip_label = Label.new()
 	app.tooltip.add_child(app.tooltip_label)
 	ui.add_child(app.tooltip)
+	app.tooltip.visibility_changed.connect(app.selection.sync_card) # #642: cartão à vista, a etiqueta da mesma pessoa some
 
 
 ## #240: as janelas centrais do jogador entram no registro de popup (uma linha cada); quem cria popup novo faz o mesmo.

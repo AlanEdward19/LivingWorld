@@ -213,6 +213,106 @@ static func hood() -> Mesh:
 		return lathe(p, 12, Vector2.ONE, Transform3D(Basis(), Vector3(0, 0, -0.01)), Vector2(HOOD_OPENING, TAU - HOOD_OPENING)))
 
 
+## #650: touca de pano (chapéu "cloth"): cobre o alto da cabeça e acaba acima das sobrancelhas; fechada em cima.
+static func coif() -> Mesh:
+	return _cached("coif", func():
+		var p: Array = [Vector2(0.142, 0.078), Vector2(0.15, 0.1), Vector2(0.146, 0.135), Vector2(0.122, 0.17), Vector2(0.076, 0.193),
+			Vector2(0, 0.2)]
+		return lathe(p, 12))
+
+
+const SHELL_STEPS := 48 ## alturas do corte do chapéu, da linha de baixo ao topo (~2,5 mm cada)
+const HAT_MARGIN := 0.006 ## o cabelo achatado fica esta folga para dentro do chapéu (nada piscando na mesma superfície)
+
+
+## #650 (AD-417): o contorno de fora de um chapéu no espaço da cabeça, lido da malha dele: o maior raio do corte em cada altura (de
+## `band` a `top`, SHELL_STEPS+1 alturas). `band` é a linha onde o chapéu assenta: a mais baixa em que ele fica por fora da cabeça (o
+## elmo desce por dentro dela até y 0, onde não se vê). Uma vez por tipo de chapéu.
+static func shell_of(mesh: Mesh) -> Dictionary:
+	var lists := MeshArrays.indexed(mesh)
+	var bottom := INF
+	var top := -INF
+	for p in lists[0] as PackedVector3Array:
+		bottom = minf(bottom, p.y)
+		top = maxf(top, p.y)
+	var skull := MeshArrays.indexed(head())
+	var radii := PackedFloat32Array()
+	var band := bottom
+	for k in SHELL_STEPS + 1:
+		var y := lerpf(bottom, top, float(k) / SHELL_STEPS)
+		if radii.is_empty() and slice_radius(lists, y) < slice_radius(skull, y) and k < SHELL_STEPS:
+			continue # aqui o chapéu ainda está dentro da cabeça
+		if radii.is_empty():
+			band = y
+		radii.append(slice_radius(lists, y))
+	return {"band": band, "top": top, "radii": radii}
+
+
+## O maior raio (distância ao eixo Y) em que a malha (`[vértices, normais, índices]`) corta o plano y; 0 se não corta.
+static func slice_radius(lists: Array, y: float) -> float:
+	var vertices: PackedVector3Array = lists[0]
+	var indices: PackedInt32Array = lists[2]
+	var count := indices.size() if not indices.is_empty() else vertices.size()
+	var best := 0.0
+	for t in range(0, count - 2, 3):
+		for e in 3:
+			var a: Vector3 = vertices[indices[t + e] if not indices.is_empty() else t + e]
+			var b: Vector3 = vertices[indices[t + (e + 1) % 3] if not indices.is_empty() else t + (e + 1) % 3]
+			if (a.y - y) * (b.y - y) > 0.0:
+				continue
+			var at: Vector3 = a if is_equal_approx(a.y, b.y) else a.lerp(b, (y - a.y) / (b.y - a.y))
+			best = maxf(best, Vector2(at.x, at.z).length())
+			if is_equal_approx(a.y, b.y):
+				best = maxf(best, Vector2(b.x, b.z).length())
+	return best
+
+
+## O raio do contorno do chapéu na altura y (o menor dos dois cortes vizinhos: nunca por fora da malha).
+static func shell_radius(shell: Dictionary, y: float) -> float:
+	var radii: PackedFloat32Array = shell.radii
+	var span: float = float(shell.top) - float(shell.band)
+	if radii.size() < 2 or span <= 0.0:
+		return radii[0] if not radii.is_empty() else 0.0
+	var at := clampf((y - float(shell.band)) / span, 0.0, 1.0) * (radii.size() - 1)
+	return minf(radii[floori(at)], radii[ceili(at)])
+
+
+## #650: um ponto do cabelo (espaço da cabeça) levado para dentro do chapéu: acima da linha em que ele assenta fica sob o topo e dentro
+## do raio do contorno; abaixo dela não muda (o volume do cabelo sai por baixo da aba, como de verdade).
+static func fit_under(p: Vector3, shell: Dictionary) -> Vector3:
+	if shell.is_empty() or p.y <= float(shell.band):
+		return p
+	var y := minf(p.y, float(shell.top) - HAT_MARGIN)
+	var flat := Vector2(p.x, p.z)
+	var reach := maxf(shell_radius(shell, y) - HAT_MARGIN, 0.0)
+	if flat.length() > reach:
+		flat = flat.normalized() * reach
+	return Vector3(flat.x, y, flat.y)
+
+
+## #650 (AD-417): o cabelo `style` sob o chapéu de contorno `shell`: o chapéu achata o que está acima da linha dele (o domo dos cachos
+## não atravessa mais o boné). `scale` é a escala do nó do cabelo (o volume dos cachos): a conta é no espaço da cabeça. Uma malha por
+## estilo, chapéu e escala (o volume vem em degraus de 5 do gene), em cache; o nó só troca a referência, nada por quadro.
+static func hair_under(style: String, hat: String, shell: Dictionary, scale: Vector3) -> Mesh:
+	if shell.is_empty():
+		return hair(style)
+	return _cached("hair-%s|%s|%s" % [style, hat, scale], func():
+		var lists := MeshArrays.indexed(hair(style))
+		var vertices := (lists[0] as PackedVector3Array).duplicate()
+		for i in vertices.size():
+			var p: Vector3 = vertices[i] * scale
+			var fitted := fit_under(p, shell)
+			if fitted != p:
+				vertices[i] = fitted / scale
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = lists[1]
+		if not (lists[2] as PackedInt32Array).is_empty():
+			arrays[Mesh.ARRAY_INDEX] = lists[2]
+		return MeshArrays.mesh_from(arrays))
+
+
 static func _dome(radius: float, top: float, xf: Transform3D) -> ArrayMesh:
 	var lower := 0.03 # a linha do cabelo na frente fica acima dos olhos e das sobrancelhas depois da inclinação
 	var p: Array = [Vector2(radius * 0.97, lower - 0.035)]
