@@ -27,6 +27,9 @@ static func escape(app) -> void:
 	if app.pause_menu != null and app.pause_menu.is_open():
 		app.pause_menu.close()
 		return
+	if _guide(app) != null and _guide(app).visible: # #618: o guia do canto fecha depois de toda janela aberta sobre ele (a conversa antes)
+		_guide(app).close()
+		return
 	if app.reading != null and app.reading.close_overlays():
 		return
 	if app.router.close_top():
@@ -44,7 +47,14 @@ static func escape(app) -> void:
 const PLAYER_KEYS := [KEY_ESCAPE, KEY_F1, KEY_F10, KEY_QUESTION, KEY_SLASH] ## #267: e o golpe do jogador (R por padrão; #574: a tecla das Opções)
 
 
+## O guia da primeira posse (#238), ou nulo sem a moldura do jogador.
+static func _guide(app) -> Control:
+	return app.player_frame.guide if app.player_frame != null else null
+
+
 static func handle(app, event: InputEvent) -> void:
+	if _guide(app) != null and _guide(app).handle_enter(event): # #618: Enter passa o passo do guia só se nenhuma janela o quis antes
+		return
 	if app.player_mode and event is InputEventKey and event.pressed and PlayPrefs.is_key(event, "strike"):
 		if app.player_hud.is_active and not app.modal.active and not app.conversation.input.has_focus():
 			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
