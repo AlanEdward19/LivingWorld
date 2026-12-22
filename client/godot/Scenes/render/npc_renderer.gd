@@ -16,6 +16,7 @@ const UseMotion := preload("res://Scenes/use_motion.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
 const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -66,6 +67,7 @@ const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos qu
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
 var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
+var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
 var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
 
 
@@ -168,13 +170,14 @@ func _separate() -> void:
 			if actor.avoid_goal != Vector3.ZERO:
 				actor.avoid_goal = Vector3.ZERO
 			continue
-		actor.avoid_goal = steer_away(actor.base_position(), actor.heading_now(), _still, id)
+		actor.avoid_goal = steer_away(actor.base_position(), actor.heading_now(), _still, id, posts)
 
 
 ## Desvio lateral de quem anda: `base` é o ponto do trecho SEM o desvio, `heading` o rumo. Cada parado perto do caminho (um alcance à frente,
 ## `AVOID_RADIUS` atrás e dos lados) pede para passar com `AVOID_RADIUS` de folga, do lado oposto ao dele (no meio da linha, pela direita).
 ## Alimentação à frente, sem realimentar a posição desenhada: o mesmo caminho dá o mesmo desvio. ZERO se ninguém está perto.
-static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1) -> Vector3:
+## #636: com `posts` (LampPosts), o desvio nunca leva o corpo até o poste de lampião: fica do lado do poste em que a rota está.
+static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1, posts = null) -> Vector3:
 	if heading.length_squared() < 0.0001:
 		return Vector3.ZERO
 	var ahead := Vector3(heading.x, 0, heading.z).normalized()
@@ -195,7 +198,16 @@ static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_
 				var need := (1.0 if lat <= 0.0 else -1.0) * (radius - absf(lat))
 				if absf(need) > absf(best):
 					best = need
-	return right * clampf(best, -avoid_max(), avoid_max())
+	best = clampf(best, -avoid_max(), avoid_max())
+	if posts != null and best != 0.0:
+		var clear := LampPosts.clearance()
+		for post: Vector2 in posts.near(Vector2(base.x, base.z)):
+			var rel := Vector3(post.x - base.x, 0, post.y - base.z)
+			if absf(rel.dot(ahead)) >= clear:
+				continue
+			var lat := rel.dot(right)
+			best = minf(best, lat - clear) if lat > 0.0 else maxf(best, lat + clear)
+	return right * best
 
 
 func _join(id: int, cell: Vector2i) -> void:
@@ -214,6 +226,17 @@ func _leave(id: int, cell: Vector2i) -> void:
 		_respread(cell)
 
 
+## #636: a vaga do desenho fora do poste de lampião (o centro do corpo a `LampPosts.CLEAR_M` do eixo); sem poste perto, a mesma.
+static func clear_of_posts(spot: Vector3, posts) -> Vector3:
+	if posts == null:
+		return spot
+	var near: PackedVector2Array = posts.near(Vector2(spot.x, spot.z))
+	if near.is_empty():
+		return spot
+	var out := LampPosts.push_out(Vector2(spot.x, spot.z), near, LampPosts.clearance())
+	return Vector3(out.x, spot.y, out.y)
+
+
 func _respread(cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	var bank: Variant = spring_bank(cell)
@@ -221,8 +244,8 @@ func _respread(cell: Vector2i) -> void:
 	for id in offsets:
 		var actor = nodes.get(id)
 		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
-			var spot: Vector3 = Grid.to_world(actor.cell) + offsets[id]
-			actor.set_spread(offsets[id], pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
+			var spot: Vector3 = clear_of_posts(Grid.to_world(actor.cell) + offsets[id], posts)
+			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
 
 
 func _init() -> void:

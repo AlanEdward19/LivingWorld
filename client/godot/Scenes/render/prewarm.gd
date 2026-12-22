@@ -75,6 +75,15 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 	for kind in ["wood", "fabric", "glass"]: # os móveis: veio, trama e vidro
 		out.append(func(): _swatch(holder, FurnitureModels._mat(kind, Color("8a6a43")), 6))
 	out.append(func(): _swatch(holder, UseFx._puff(0.2).material, 7)) # vapor, fumaça e espuma dos móveis em uso
+	out.append(func(): # #642: o balão de conversa (cor no vértice, sem luz, de frente para a câmera)
+		var balloon := MeshInstance3D.new()
+		balloon.mesh = Props.talk_balloon(3)
+		balloon.material_override = Props.balloon_material()
+		balloon.position = Vector3(-2.0 + 8 * 0.6, 0.8, 0)
+		holder.add_child(balloon))
+	out.append(func(): # #650: o contorno de cada chapéu (o cabelo achatado sob ele), medido uma vez antes do 1º chapéu da cena
+		for kind in ["straw", "cap", "cloth", "helmet", "hood"]:
+			Props.hat_shell(kind))
 	out.append(func(): holder.add_child(_label(false))) # placa e "Z" do sono
 	out.append(func(): holder.add_child(_label(true))) # nome e fala por cima de tudo
 	if buildings != null:

@@ -19,6 +19,7 @@ extends RefCounted
 ##   inside[:s]          (#630) espera s segundos de jogo e imprime se a vista está dentro da casa do corpo: o modo, o telhado e
 ##                       quantos moradores estão no quadro (`reel-dentro`, no relatorio.md)
 ##   worldseed:<semente>[,<nome>]  (menu) a semente e o nome do Novo mundo
+##   skin:<foto>         #642: mede a pele dos rostos à vista no quadro de agora (luminância; máscara em <foto>-pele.png)
 ##   createplay          (menu) cria o mundo do assistente; os passos seguintes são do jogo
 
 const FRAME_US := 33333 ## um quadro do vídeo (30 qps fixos)
@@ -34,13 +35,14 @@ const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o p
 
 static var pace := 1.0 ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
 static var pacer: Node
+static var asked_period := "" ## #670: o que o `period:` pediu; o `createplay` confere
 static var watch: Node
 static var scene_name := ""
 static var gap: Node ## #598: entre as cenas (entrar, sair, carregar) o jogo segue: conta os quadros com a câmera na parede fora do corte também
 
 
 ## Os nomes dos passos daqui (o test-gameplay-reel.sh confere o roteiro contra eles e os do dev_steps/menu_steps).
-const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside"]
+const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside", "skin"]
 const MENU_STEPS := ["rec", "cut", "snap", "worldseed", "createplay"]
 
 
@@ -70,6 +72,7 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			_cut(app)
 		"snap":
 			await _snap(app, arg)
+			print("reel-poste: %s %s" % [scene_name, post_report(app)])
 		"orbit":
 			var rad := deg_to_rad(float(arg.get_slice(",", 0)))
 			await _ease(app, float(arg.get_slice(",", 1)), func(step: float): app.rig.orbit(rad * step))
@@ -124,6 +127,8 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 				await app.open_treasury(String(city_ids[0]))
 		"tohour": # `tohour:<min>|<HH>h<min>` o mundo corre sem gravar até faltar <min> minutos para a hora cheia (a virada que põe a gente a andar) ou para as HH:00
 			await _to_hour(app, arg)
+		"skin": # #642: `skin:<foto>` a pele do rosto à vista (nenhum pixel abaixo de SKIN_DARK além dos olhos), fora do corte
+			await _skin(app, arg)
 		"closeall": # fecha as janelas abertas (economia, admin, ficha), como o Esc
 			app.economy.close()
 			app.admin_window.close()
@@ -172,6 +177,29 @@ static func inside_report(app: Node) -> String:
 		app.rig.mode, app.player_hud.building_id if app.player_hud != null else -1, house, roof_hidden, seen, total]
 
 
+## #636: a distância (m, no chão) do corpo seguido (o da câmera; sem ele, o do jogador) ao poste de lampião mais perto, e quantos corpos
+## desenhados estão com o centro a menos de 0,3 m (o raio do corpo) do eixo de um poste (um atravessando o outro).
+static func post_report(app: Node) -> String:
+	if app.world_view == null or app.world_view.buildings == null:
+		return "sem_mundo"
+	var index = app.world_view.buildings.posts
+	var body: Node3D = app.rig.following if app.rig != null and is_instance_valid(app.rig.following) else app.player_actor()
+	var nearest := INF
+	var at := "-"
+	if body != null and is_instance_valid(body):
+		var p := Vector2(body.global_position.x, body.global_position.z) / Grid.CELL
+		nearest = index.nearest_m(p, index.all())
+		at = "%.2f,%.2f" % [p.x, p.y]
+	var through := 0
+	for id in app.world_view.npc_nodes:
+		var node: Node3D = app.world_view.npc_nodes[id]
+		if is_instance_valid(node) and node.is_visible_in_tree():
+			var q := Vector2(node.global_position.x, node.global_position.z) / Grid.CELL
+			if index.nearest_m(q, index.near(q)) < 0.3:
+				through += 1
+	return "corpo=%s poste_mais_perto_m=%s corpos_no_poste=%d postes=%d" % [at, ("%.2f" % nearest) if nearest < INF else "-", through, index.all().size()]
+
+
 ## O passo do menu; o retorno diz se o jogo abriu (`createplay`): quem chama segue com os passos seguintes no jogo.
 static func run_menu_step(boot: Node, name: String, arg: String) -> bool:
 	match name:
@@ -189,6 +217,8 @@ static func run_menu_step(boot: Node, name: String, arg: String) -> bool:
 				wizard.name_edit.text = arg.get_slice(",", 1)
 				wizard.world_name = wizard.name_edit.text
 		"createplay": # o mundo nasce pausado (a hora da criação, não a do tempo que o computador levou); o `pace` o põe para andar
+			if not period_ok(boot):
+				return false
 			boot.menu.wizard.start_running = false
 			boot.menu.wizard.create()
 			for _i in 3000: # o mundo nasce no servidor (até ~100 s de vídeo); o carregamento não entra no corte
@@ -196,8 +226,39 @@ static func run_menu_step(boot: Node, name: String, arg: String) -> bool:
 					break
 				await boot.get_tree().create_timer(0.1).timeout
 			await boot.get_tree().create_timer(0.2).timeout
+			if boot.app == null:
+				_refuse(boot, "o mundo não abriu: %s" % boot.menu.wizard.message_label.text)
 			return boot.app != null
 	return false
+
+
+## #670: o `period:` do roteiro. Espera a lista (ao chegar, o assistente escolhe o 1º período e passava por cima do pedido),
+## escolhe e confere; false = recusado, o jogo fecha com erro.
+static func choose_period(boot: Node, id: String) -> bool:
+	asked_period = id
+	var wizard = boot.menu.wizard
+	for _i in 600: # até 60 s de jogo
+		if not wizard.period_ids.is_empty():
+			break
+		await boot.get_tree().create_timer(0.1).timeout
+	if id in wizard.period_ids:
+		await wizard.select_period(id)
+	return period_ok(boot)
+
+
+static func period_ok(boot: Node) -> bool:
+	var wizard = boot.menu.wizard
+	if asked_period == "" or (wizard.selected_period == asked_period and wizard.draft != ""):
+		return true
+	_refuse(boot, "periodo pedido=%s escolhido=%s lista=%s" % [asked_period, wizard.selected_period, wizard.period_ids])
+	return false
+
+
+## Gravação inválida: a linha `reel-erro:` (o gameplay-reel.sh sai com 1 ao vê-la) e o jogo fecha com código 1.
+static func _refuse(boot: Node, why: String) -> void:
+	print("reel-erro: ", why)
+	boot.quit_fn = boot.get_tree().quit.bind(1)
+	boot.quit_gracefully()
 
 
 static func _game_ready(app: Node) -> bool:
@@ -232,6 +293,78 @@ static func _cut(host: Node) -> void:
 	if pacer != null and is_instance_valid(pacer):
 		print("reel-ritmo: %s k=%.2f quadro_real=%d ms atrasados=%d" % [scene_name, pace, int(pacer.budget_us / 1000), pacer.late])
 		pacer.late = 0
+
+
+const SKIN_DARK := 0.10 ## #642: pele de rosto mais escura que isto (luminância 0–1 do pixel) lê como "rosto preto"
+
+
+## #642: a pele dos rostos à vista. A cena para (`paused`); um quadro normal e outro com a pele da cabeça (cabeça, nariz, orelhas) num
+## magenta sem luz: os pixels magenta do 2º (menos a borda de 1 px) são a pele que se vê, medida no 1º. Olhos, boca, sobrancelhas, barba,
+## cabelo e chapéu não são pele (e o que cobre o rosto cobre a máscara também). Imprime `reel-pele` e grava a máscara ao lado da foto.
+static func _skin(app: Node, arg: String) -> void:
+	var dir := OS.get_environment("LW_REEL_DIR")
+	if dir == "":
+		dir = OS.get_user_data_dir().path_join("reel")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var was_paused: bool = app.get_tree().paused
+	app.get_tree().paused = true # corpo e câmera param: a foto e a máscara são do mesmo instante
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var shot := app.get_viewport().get_texture().get_image()
+	var mask := StandardMaterial3D.new()
+	mask.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mask.albedo_color = Color(1, 0, 1)
+	var swapped: Array = []
+	var people: Array = app.world_view.npc_nodes.values()
+	if app.stage != null and app.stage.active:
+		people.append_array(app.stage.interior_view.occupant_nodes.values())
+	for actor in people:
+		if not is_instance_valid(actor) or actor.get("_skin_mesh") == null:
+			continue
+		var skin: Material = actor._skin_mesh.material_override
+		for node in actor._head.find_children("*", "GeometryInstance3D", true, false):
+			if (node as GeometryInstance3D).material_override == skin:
+				swapped.append([node, skin])
+				(node as GeometryInstance3D).material_override = mask
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var masked := app.get_viewport().get_texture().get_image()
+	for entry in swapped:
+		if is_instance_valid(entry[0]):
+			entry[0].material_override = entry[1]
+	app.get_tree().paused = was_paused
+	masked.save_png(dir.path_join(arg + "-pele.png"))
+	if not FileAccess.file_exists(dir.path_join(arg + ".png")): # medida sem `snap` antes (fora de cena): a foto medida fica ao lado
+		shot.save_png(dir.path_join(arg + ".png"))
+	shot.convert(Image.FORMAT_RGB8)
+	masked.convert(Image.FORMAT_RGB8)
+	var w := shot.get_width()
+	var h := shot.get_height()
+	var photo := shot.get_data()
+	var paint := masked.get_data()
+	var flag := PackedByteArray()
+	flag.resize(w * h)
+	flag.fill(0)
+	for i in w * h: # o magenta sai do tonemap como (254, 82, 239)
+		if paint[i * 3] > 200 and paint[i * 3 + 2] > 200 and paint[i * 3 + 1] < 120:
+			flag[i] = 1
+	var pixels := 0
+	var dark := 0
+	var darkest := 1.0
+	var at := Vector2i(-1, -1)
+	for y in range(1, h - 1):
+		for x in range(1, w - 1):
+			var i := y * w + x
+			if flag[i] == 0 or flag[i - 1] == 0 or flag[i + 1] == 0 or flag[i - w] == 0 or flag[i + w] == 0:
+				continue
+			var lum := (0.2126 * photo[i * 3] + 0.7152 * photo[i * 3 + 1] + 0.0722 * photo[i * 3 + 2]) / 255.0
+			pixels += 1
+			if lum < SKIN_DARK:
+				dark += 1
+			if lum < darkest:
+				darkest = lum
+				at = Vector2i(x, y)
+	print("reel-pele: %s pixels=%d abaixo_%d=%d min=%.3f em=%s" % [arg, pixels, int(SKIN_DARK * 100), dark, darkest if pixels > 0 else 0.0, at])
 
 
 static func _snap(host: Node, arg: String) -> void:
