@@ -47,6 +47,14 @@ public static partial class PlayerWalk
     public static bool CanExert(WorldState world, Npc npc) =>
         npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) >= world.Players.Tired && npc.Health >= world.Players.ExertionMinHealth;
 
+    /// <summary>#630: a posição fina de onde o próximo passo parte: a gravada, se está na célula em que o corpo está; senão o centro dessa
+    /// célula (começou solto, ou a grade o moveu: a porta pela roda do E é um passo de célula). A pose que a API responde usa a mesma.</summary>
+    public static FinePose FineOf(WorldState world, Npc npc, long now)
+    {
+        var cell = PlayerGround.PoseOf(world, npc);
+        return npc.Fine is { } f && f.CellX == cell.X && f.CellY == cell.Y ? f : new FinePose(cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500, 0, 0, now);
+    }
+
     /// <summary>#248: o sistema que dá o passo do corpo a cada tick fino (<see cref="PlayerWalkSystem"/>).</summary>
     public const string PumpSystem = "player-walk";
 
@@ -71,10 +79,7 @@ public static partial class PlayerWalk
         // #239: quem corta na mata está ocupado (o passo dura segundos; a tarefa, horas): não sai andando antes de acabar
         if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || npc.StepReadyAtMs - now > PlayerInteractions.LongTaskMs))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
-        var cell = PlayerGround.PoseOf(world, npc);
-        var pose = npc.Fine is { } f && f.CellX == cell.X && f.CellY == cell.Y
-            ? f
-            : new FinePose(cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500, 0, 0, now); // começou solto, ou a grade o moveu
+        var pose = FineOf(world, npc, now);
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
         long elapsed = Math.Clamp(now - pose.AtMs, 0, world.Players.WalkHold);
         if (elapsed > 0 && (pose.HeadingX != 0 || pose.HeadingY != 0))
