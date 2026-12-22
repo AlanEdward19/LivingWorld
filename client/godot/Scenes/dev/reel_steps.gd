@@ -35,6 +35,7 @@ const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o p
 
 static var pace := 1.0 ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
 static var pacer: Node
+static var asked_period := "" ## #670: o que o `period:` pediu; o `createplay` confere
 static var watch: Node
 static var scene_name := ""
 static var gap: Node ## #598: entre as cenas (entrar, sair, carregar) o jogo segue: conta os quadros com a câmera na parede fora do corte também
@@ -216,6 +217,8 @@ static func run_menu_step(boot: Node, name: String, arg: String) -> bool:
 				wizard.name_edit.text = arg.get_slice(",", 1)
 				wizard.world_name = wizard.name_edit.text
 		"createplay": # o mundo nasce pausado (a hora da criação, não a do tempo que o computador levou); o `pace` o põe para andar
+			if not period_ok(boot):
+				return false
 			boot.menu.wizard.start_running = false
 			boot.menu.wizard.create()
 			for _i in 3000: # o mundo nasce no servidor (até ~100 s de vídeo); o carregamento não entra no corte
@@ -223,8 +226,39 @@ static func run_menu_step(boot: Node, name: String, arg: String) -> bool:
 					break
 				await boot.get_tree().create_timer(0.1).timeout
 			await boot.get_tree().create_timer(0.2).timeout
+			if boot.app == null:
+				_refuse(boot, "o mundo não abriu: %s" % boot.menu.wizard.message_label.text)
 			return boot.app != null
 	return false
+
+
+## #670: o `period:` do roteiro. Espera a lista (ao chegar, o assistente escolhe o 1º período e passava por cima do pedido),
+## escolhe e confere; false = recusado, o jogo fecha com erro.
+static func choose_period(boot: Node, id: String) -> bool:
+	asked_period = id
+	var wizard = boot.menu.wizard
+	for _i in 600: # até 60 s de jogo
+		if not wizard.period_ids.is_empty():
+			break
+		await boot.get_tree().create_timer(0.1).timeout
+	if id in wizard.period_ids:
+		await wizard.select_period(id)
+	return period_ok(boot)
+
+
+static func period_ok(boot: Node) -> bool:
+	var wizard = boot.menu.wizard
+	if asked_period == "" or (wizard.selected_period == asked_period and wizard.draft != ""):
+		return true
+	_refuse(boot, "periodo pedido=%s escolhido=%s lista=%s" % [asked_period, wizard.selected_period, wizard.period_ids])
+	return false
+
+
+## Gravação inválida: a linha `reel-erro:` (o gameplay-reel.sh sai com 1 ao vê-la) e o jogo fecha com código 1.
+static func _refuse(boot: Node, why: String) -> void:
+	print("reel-erro: ", why)
+	boot.quit_fn = boot.get_tree().quit.bind(1)
+	boot.quit_gracefully()
 
 
 static func _game_ready(app: Node) -> bool:
