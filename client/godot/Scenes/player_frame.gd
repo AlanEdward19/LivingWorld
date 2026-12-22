@@ -7,6 +7,7 @@ signal chosen(entry: Dictionary)
 signal go_now_requested() ## #267: "Ir agora" (o turno pode começar)
 signal skip_requested() ## #267: "Pular para a volta do turno" (salto de tempo, só sozinho)
 signal speed_chosen(speed: int) ## #260: o jogador pediu pausa (0), 1×, 2× ou 3× (botão ou tecla 0–3); o motor valida
+signal blocked_changed() ## #634: uma janela abriu ou fechou: o estado do relógio pode ter mudado (o HUD reavalia o aviso do pulo)
 
 const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("e0a43a")], ["thirst", "Sede", Color("4aa3df")],
 	["sleep", "Sono", Color("9b7fd1")]]
@@ -17,6 +18,7 @@ const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, d
 const NeedIcon := preload("res://Scenes/need_icon.gd")
 const PackView := preload("res://Scenes/pack_view.gd") ## #456: a mochila de verdade (recipiente, capacidade, conteúdos)
 const NpcActor := preload("res://Scenes/npc_actor.gd") ## #274: o HUD publica o que cobre (`hud_rects`)
+const ClockState := preload("res://Scenes/clock_state.gd") ## #634: um estado do relógio só (faixa de pausa e degrau aceso)
 const DEFAULT_SPEEDS := [1, 2, 3] ## #260: sem lista do motor (cenário antigo): 1×, 2×, 3× como no The Sims; #261: a lista é do cenário (`speeds`), com 0 = pausa
 const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do observador (rótulos, teclas e o pulo "Pular")
 const NO_KEY := -100 ## #535: a tecla sem degrau (o −1 é o pulo)
@@ -77,7 +79,11 @@ var clock_label: Label
 var speed_box: HBoxContainer ## #260: pausa/1×/2×/3× no canto de cima (só quando o motor deixa: sozinho no mundo)
 var speed_buttons: Array[Button] = []
 var speed_values: Array = [] ## #261: o valor que cada botão pede ao motor (0 = pausa, depois a lista de velocidades do cenário); as teclas 0–9 pegam daqui
-var speed_now := 1
+var speed_now := 1 ## o degrau aceso (#634: com o mundo parado é a pausa, não a velocidade de antes)
+var engine_speed := 1 ## #634: a velocidade que o motor diz (0 pausa; a janela aberta não a muda)
+var skipping := false ## #634: o motor está pulando o tempo
+var admin_paused := false ## #634: o admin pausou o mundo
+var alone := true ## #634: o motor honra a pausa de janela (só para quem está sozinho no mundo); sem leitura, sim
 var prompt: Label
 var hints: Label
 var bars: Dictionary = {} ## "health" -> ProgressBar
@@ -163,10 +169,9 @@ var pause_label: Label
 var blocked := false: ## #240: popup aberto: a dica do E some (volta ao fechar, se ainda houver alvo)
 	set(value):
 		blocked = value
-		if pause_band != null: # #268: o mundo está pausado enquanto houver popup (hold do motor)
-			pause_band.visible = value
-			pause_label.text = pause_text(menu_panel != null and menu_panel.visible)
-			place_pause_band()
+		if pause_band != null: # #268: o mundo está pausado enquanto houver popup (hold do motor); #634: pelo estado do relógio
+			show_clock()
+			blocked_changed.emit()
 		prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked
 		if blocked: # #543: com um popup aberto o mundo espera: a recarga e a guarda saem do meio da tela junto com a dica do E
 			cooldown.visible = false
@@ -1075,9 +1080,9 @@ func set_speed(view: Dictionary) -> void:
 		skip_button.visible = false
 		turn_box.visible = go_now_button.visible
 	speed_box.visible = can
-	speed_now = int(view.get("speed", 1)) if view.get("speed") != null else 1
-	if bool(view.get("skipping", false)):
-		speed_now = TimeRuler.SKIP # #535: o tempo pula (dormir, acelerar, crescer, ação longa): o Pular fica marcado
+	alone = view.is_empty() or can # #240: o motor só segura o mundo para quem pode mudar o tempo (sozinho); sem leitura, sim
+	engine_speed = int(view.get("speed", 1)) if view.get("speed") != null else 1
+	skipping = bool(view.get("skipping", false)) # #535: o tempo pula (dormir, acelerar, crescer, ação longa): o Pular fica marcado
 	var list: Array = TimeRuler.rungs_of(view)
 	if speed_values.size() != list.size() + 1 or speed_values.slice(1) != list:
 		_build_speed_buttons(list)
@@ -1088,6 +1093,30 @@ func set_speed(view: Dictionary) -> void:
 	if keys != _hint_speeds:
 		_hint_speeds = keys
 		_refresh_hints()
+	show_clock()
+
+
+## #634 (AD-413): o estado do relógio (ClockState): a pausa do admin, a janela aberta, o pulo, a pausa do jogador ou o tempo correndo.
+func clock_state() -> String:
+	return ClockState.of(admin_paused, blocked and alone, engine_speed, skipping)
+
+
+## #634: o admin pausou (ou soltou) o mundo: a faixa de janela sai (o aviso do admin diz quem pausou) e a régua acende a pausa.
+func set_admin_paused(on: bool) -> void:
+	if on != admin_paused:
+		admin_paused = on
+		show_clock()
+
+
+## #634: a faixa de pausa e o degrau aceso saem do mesmo estado: com uma janela aberta a faixa diz "pausado" e acende a pausa (o 1× não);
+## no pulo, o Pular; correndo, a velocidade do motor. Exatamente um degrau aceso, nunca um que contradiga a faixa.
+func show_clock() -> void:
+	var state := clock_state()
+	if pause_band != null:
+		pause_band.visible = state == ClockState.HELD
+		pause_label.text = pause_text(menu_panel != null and menu_panel.visible)
+		place_pause_band()
+	speed_now = ClockState.lit(state, engine_speed)
 	for i in speed_buttons.size():
 		speed_buttons[i].set_pressed_no_signal(int(speed_values[i]) == speed_now)
 
@@ -1132,7 +1161,7 @@ func _build_speed_buttons(list: Array) -> void:
 			look.content_margin_left = 8 # #535: sete degraus (com "Pular") cabem ao lado da meta em 1280 px
 			look.content_margin_right = 8
 			button.add_theme_stylebox_override(state[0], look)
-		button.pressed.connect(func(): speed_chosen.emit(value))
+		button.pressed.connect(func(): show_clock(); speed_chosen.emit(value)) # #634: o clique não deixa dois acesos; o motor diz o novo
 		speed_box.add_child(button)
 		speed_buttons.append(button)
 
