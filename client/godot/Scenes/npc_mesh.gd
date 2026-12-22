@@ -310,11 +310,13 @@ static func shell_radius(shell: Dictionary, y: float, angle: float) -> float:
 	var at := clampf((y - float(shell.band)) / span, 0.0, 1.0) * SHELL_STEPS if span > 0.0 else 0.0
 	var turn := fposmod(angle, TAU) / TAU * SHELL_BINS
 	var best := INF
-	for k in [floori(at), ceili(at)]:
-		for b in [floori(turn), ceili(turn)]:
-			var r := reach[k * SHELL_BINS + posmod(b, SHELL_BINS)]
-			if r >= 0.0:
-				best = minf(best, r)
+	for b in [floori(turn), ceili(turn)]:
+		var under := reach[floori(at) * SHELL_BINS + posmod(b, SHELL_BINS)]
+		var over := reach[ceili(at) * SHELL_BINS + posmod(b, SHELL_BINS)]
+		if under >= 0.0 and over < 0.0: # o chapéu fecha entre os dois cortes (o bico do capuz fica fora do eixo)
+			best = minf(best, under * (1.0 - (at - floorf(at))))
+		elif over >= 0.0:
+			best = minf(best, over if under < 0.0 else minf(under, over))
 	return best if best < INF else -1.0
 
 
