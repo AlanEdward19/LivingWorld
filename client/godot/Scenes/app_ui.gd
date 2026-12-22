@@ -354,6 +354,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	ui.add_child(app.player_hud)
 	# AD-197d/197j: WASD relativo ao olhar da câmera; o passo previsto e corrigido pelo motor; golpe, nomes e mira
 	app.player_hud.heading = app.rig.heading
+	# #633: o aviso de "Sem personagem" (aberto sem o jogador pedir) recolhe quando a cena muda ou uma janela de informação toma a área
+	app.router.docked.connect(func(_window: Control): app.player_hud.collapse_notice())
+	app.rig.mode_changed.connect(func(_mode: String): app.player_hud.collapse_notice())
 	app.player_hud.aim_look = app.rig.heading # #243: o alvo do E é o que está sob o olhar
 	app.player_hud.arrival_facing.connect(func(direction: Vector2): app.rig.yaw = app.arrival_yaw(direction)) # #225: quem chega olha da porta para a rua (#529: com a 3ª pessoa livre atrás)
 	app.player_hud.predicted.connect(app._on_player_predicted)
@@ -579,6 +582,21 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.warning.connect(func(text: String): app.toasts.push(text))
 	ui.add_child(app.conversation)
 	FrameCost.add("app.build_ui", started)
+
+
+## #633/#643: os retângulos do que o observador mostra no alto e no meio da tela (só os visíveis), pelo nome: a barra do topo, o aviso de
+## "Sem personagem" e cada janela de informação aberta. A regra (o teste de leiaute lê): nenhum cobre outro nem a barra, todos cabem na tela.
+static func observer_layout(app) -> Dictionary:
+	var out := {}
+	if app.top_bar != null and app.top_bar.is_visible_in_tree():
+		out["top"] = app.top_bar.get_global_rect()
+	var hud: Control = app.player_hud
+	if hud != null and hud.is_visible_in_tree() and not hud.is_active:
+		out["notice"] = hud.get_global_rect()
+	for window in app.router.open_windows():
+		if window.is_visible_in_tree():
+			out[String(window.get_script().resource_path.get_file().get_basename())] = window.get_global_rect()
+	return out
 
 
 const CONVERSATION_W := 900.0 ## #543: px da conversa no modo jogador (cabe à direita do cartão em 1280)

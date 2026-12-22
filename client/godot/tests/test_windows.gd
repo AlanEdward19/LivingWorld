@@ -108,7 +108,10 @@ func test_windows_keep_a_minimum_height_and_stay_inside_the_central_area() -> vo
 	await app.open_brain(7)
 	var area: Rect2 = app.router.area()
 	for window in app._info_windows():
-		check(window.custom_minimum_size.y >= 220.0, "altura mínima")
+		if window.has_method("preferred_height"): # #643: a que tem a altura do que mostra não tem piso (o tesouro vazio não deixa vão)
+			eq(window.custom_minimum_size.y, 0.0, "sem piso: a altura do conteúdo")
+		else:
+			check(window.custom_minimum_size.y >= 220.0, "altura mínima")
 	eq(app.brain_panel.position.x, 310.0, "margem fixa à esquerda: o canvas tem sempre 1600 unidades ou mais de largura")
 	check(area.encloses(Rect2(app.brain_panel.position, app.brain_panel.size)), "dentro da área central")
 	app.queue_free()
@@ -131,7 +134,8 @@ func test_every_entry_opens_its_window_without_closing_the_other_and_the_player_
 		["console", func(): app._toggle_admin()],
 		["relatos", func(): app._toggle_reports()],
 	]
-	app.player_hud.visible = true
+	app.player_hud.return_button.visible = true # #633: o personagem próprio saiu do mundo: o aviso recolhe com as janelas, a barra com "Voltar como" fica
+	app.player_hud._lost("Ana saiu do mundo.")
 	for first in entries:
 		for second in entries:
 			if first[0] == second[0]:
