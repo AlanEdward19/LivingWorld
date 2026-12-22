@@ -149,7 +149,7 @@ public sealed partial class PlayerCommandGateway
                 faceShape = look?.FaceShape ?? 50,
                 outfit = look?.Outfit ?? 0,
             },
-            outfitName = look?.Outfit is { } o && o >= 0 && o < Appearance.OutfitNames.Count ? Appearance.OutfitNames[o] : "",
+            outfitName = Appearance.OutfitName(look?.Outfit, npc.Sex), // #646: no sexo da pessoa
             household = npc.Household?.Value ?? 0,
             // #220: os pais já falecidos que o motor registra (nome, nascimento e morte, em anos de mundo), quem amamenta o bebê de colo
             // e, para a criança pequena, a idade a partir da qual o jogador conduz o dia

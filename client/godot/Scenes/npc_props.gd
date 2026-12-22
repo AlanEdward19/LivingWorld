@@ -116,8 +116,8 @@ static func hat(head: Node3D, kind: String) -> Node3D:
 		"helmet":
 			mesh = _merged("hat-helmet", [[_sphere(0.15, 0.16), _at(Vector3(0, 0.08, 0))]])
 			color = Color("8a9098")
-		"hood":
-			mesh = _merged("hat-hood", [[_sphere(0.155, 0.26), _at(Vector3(0, 0.02, -0.02))]])
+		"hood": # #646: aberto na frente (antes uma esfera fechada em volta da cabeça: virava uma faixa roxa sobre os olhos)
+			mesh = NpcMesh.hood()
 			color = Color("5a4a6a")
 		"cloth":
 			mesh = _merged("hat-cloth", [[_cylinder(0.135, 0.14, 0.07, 10), _at(Vector3(0, 0.1, 0))]])
