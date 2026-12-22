@@ -1676,6 +1676,9 @@ static func run(app: Node, steps: Array) -> void:
 					await app.get_tree().create_timer(0.5).timeout
 					gb_waited += 0.5
 				print("gobuilding: ", arg, " em ", gb_waited, " s; relógio ", app.player_frame.clock_label.text)
+			"closemenu": # #637: fecha a roda aberta (como o Esc do jogador); nada se não há roda. O reel fecha a roda da chegada antes do Pular
+				print("closemenu: roda aberta=", app.player_hud.frame != null and app.player_hud.frame.menu_open())
+				app.player_hud.close_menu()
 			"holdinfo": # playtest 14: quais popups seguram o tempo agora (o registro do modal) e o relógio do cliente
 				var hi_keys := []
 				for k in app.modal._open:
