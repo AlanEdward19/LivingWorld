@@ -183,7 +183,7 @@ func test_logout_in_a_scenario_where_leaving_keeps_the_life_says_so_instead_of_d
 func test_the_skip_to_return_note_goes_away_when_the_skip_ends() -> void: # #246 (5º teste)
 	var hud := _hud(_transport())
 	await hud.incarnate(7, "Ana")
-	hud._set_status("Pulando até a volta do turno…")
+	hud._set_status("Pulando até a volta do turno…", true) # #634: o aviso do pulo é marcado como do tempo
 
 	hud.apply_time({"skipping": true, "canSkip": false})
 	eq(hud.status_text, "Pulando até a volta do turno…", "pulando: o aviso fica")
