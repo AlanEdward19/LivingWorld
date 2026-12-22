@@ -2577,9 +2577,12 @@ func interact(entry: Dictionary) -> void:
 		var pose = response.body.get("pose")
 		if pose is Dictionary:
 			_pace(pose)
-			_note_busy(pose)
-			if frame != null:
-				frame.set_queue(pose.get("queue", [])) # #255
+			if changes_place(pose, building_id, floor_level):
+				apply_pose(pose) # #630: a porta (E na soleira) e a escada mudam o prédio ou o andar na hora: a pose do motor põe o desenho dentro já
+			else:
+				_note_busy(pose)
+				if frame != null:
+					frame.set_queue(pose.get("queue", [])) # #255
 			confirmed.emit(int(pose.get("x", 0)), int(pose.get("y", 0)))
 		if response.body.get("sessionId") != null:
 			conversation_opened.emit(int(entry.id), _offer_label(entry), int(response.body.sessionId))
@@ -2608,6 +2611,15 @@ func interact(entry: Dictionary) -> void:
 			held_warning.emit(errand_refusal(String(entry.verb), error))
 			return
 		warning.emit(BodyBusy.human_error(error) if error != "" else "O motor recusou (erro %d)." % response.status)
+
+
+## #630: a pose da resposta põe o corpo noutro prédio (ou na rua) ou noutro andar. Antes só a pose do andar (WASD) dizia isso: o "Entrar"
+## pelo E com o corpo parado na soleira deixava a câmera na fachada até o jogador andar (a resposta trazia o prédio e ninguém a lia).
+static func changes_place(pose: Dictionary, building: int, floor_now: int) -> bool:
+	if not pose.has("buildingId"):
+		return false # o motor sempre manda a chave (nula na rua); sem ela a resposta não diz onde o corpo está
+	var there := int(pose.buildingId) if pose.get("buildingId") != null else -1
+	return there != building or int(pose.get("floor", 0)) != floor_now
 
 
 const RING_VERB := "ring" ## o verbo do dado da porta alheia ("Tocar a campainha")
