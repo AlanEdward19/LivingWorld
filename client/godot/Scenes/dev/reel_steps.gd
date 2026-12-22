@@ -365,9 +365,10 @@ class Watch extends Node:
 	var _seen := {} ## quem apareceu na cena
 	var _walking := {} ## quem andou nela (mais de 1 cm num quadro)
 	var _paces := PackedFloat32Array() ## #597: a velocidade desenhada (m/s de mundo) de cada passo de quem andava, para p50/p95/máx
-	var _close := {} ## #638: par (id menor, id maior) -> segundos de vídeo seguidos a menos de CLOSE_M
+	var _close := {} ## #638: par "chave menor|chave maior" -> segundos de vídeo seguidos a menos de CLOSE_M
 	var stuck := {} ## #638: os pares que ficaram colados mais que CLOSE_S
 	var worst_cluster := 0 ## #638: o maior grupo de corpos encadeados a menos de CLOSE_M num quadro (1 = ninguém colado)
+	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
 
 	func _process(delta: float) -> void:
 		frames += 1
@@ -383,21 +384,10 @@ class Watch extends Node:
 				_first_tick = clock.tick
 		var now := {}
 		if app.world_view != null:
-			for id in app.world_view.npc_nodes:
-				var node: Node3D = app.world_view.npc_nodes[id]
-				if node == null or not is_instance_valid(node) or not node.is_visible_in_tree():
-					continue
-				now[id] = node.global_position
-				_seen[id] = true
-				if _last.has(id):
-					var moved: float = (now[id] - _last[id]).length() * grid.cell_meters
-					worst_m = maxf(worst_m, moved)
-					if moved > 0.01:
-						_walking[id] = true
-						if world_s > 0.0:
-							_paces.append(moved / world_s)
-					if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
-						teleports += 1
+			_follow(app.world_view.npc_nodes, "", now, world_s)
+		var stage = app.get("stage")
+		if stage != null and stage.get("interior_view") != null:
+			_follow(stage.interior_view.occupant_nodes, "casa:", now, world_s) # #627: quem mora na casa em foco (bonecos da casa, não os da rua)
 		_last = now
 		_crowding(now, delta, grid.cell_meters)
 		var cam: Camera3D = app.get_viewport().get_camera_3d()
@@ -405,6 +395,26 @@ class Watch extends Node:
 			if _last_cam != Vector3.INF and (cam.global_position - _last_cam).length() * grid.cell_meters > CAMERA_JUMP_M:
 				camera_jumps += 1
 			_last_cam = cam.global_position
+
+	func _follow(nodes: Dictionary, prefix: String, now: Dictionary, world_s: float) -> void:
+		for id in nodes:
+			var node: Node3D = nodes[id]
+			if node == null or not is_instance_valid(node) or not node.is_visible_in_tree():
+				continue
+			var key := prefix + str(id)
+			now[key] = node.global_position
+			_seen[key] = true
+			if not _last.has(key):
+				continue
+			var moved: float = (now[key] - _last[key]).length() * preload("res://Scenes/grid.gd").cell_meters
+			worst_m = maxf(worst_m, moved)
+			if moved > 0.01:
+				_walking[key] = true
+				if world_s > 0.0:
+					_paces.append(moved / world_s)
+					_fastest[key] = maxf(float(_fastest.get(key, 0.0)), moved / world_s)
+			if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
+				teleports += 1
 
 	## #638: quem está a menos de CLOSE_M de outro no chão (balde de CLOSE_M: só os 9 vizinhos), o tempo seguido de cada par e o maior
 	## grupo encadeado do quadro. Só a figura desenhada (o que o vídeo mostra), em metros de mundo.
@@ -425,12 +435,12 @@ class Watch extends Node:
 			for dx in [-1, 0, 1]:
 				for dz in [-1, 0, 1]:
 					for other in buckets.get(key + Vector2i(dx, dz), []):
-						if int(other) <= int(id):
+						if str(other) <= str(id): # a chave é "id" (rua) ou "casa:id" (#627)
 							continue
 						var q: Vector3 = now[other]
 						if absf(p.y - q.y) * cell_m > 1.0 or Vector2(p.x - q.x, p.z - q.z).length() >= near:
 							continue
-						var pair := Vector2i(int(id), int(other))
+						var pair := "%s|%s" % [id, other]
 						touching[pair] = _close.get(pair, 0.0) + delta
 						if touching[pair] > CLOSE_S:
 							stuck[pair] = true
@@ -454,8 +464,20 @@ class Watch extends Node:
 	func report() -> String:
 		var sorted := _paces.duplicate()
 		sorted.sort()
-		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d vel_mps=%s colados_2s=%d maior_aglomerado=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, pace_spread(sorted), stuck.size(), worst_cluster]
+		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster]
+
+
+	## #627: as 3 pessoas mais rápidas da cena ("id:m/s", "casa:id" para quem está na casa em foco), da maior para a menor; "-" sem ninguém.
+	static func fastest(by_person: Dictionary) -> String:
+		var keys := by_person.keys()
+		if keys.is_empty():
+			return "-"
+		keys.sort_custom(func(a, b): return float(by_person[a]) > float(by_person[b]))
+		var out := PackedStringArray()
+		for key in keys.slice(0, 3):
+			out.append("%s:%.2f" % [key, float(by_person[key])])
+		return ",".join(out)
 
 
 	## #597: "p50/p95/máx" das velocidades desenhadas (já em ordem), em m/s de mundo; "-" sem ninguém andando.
