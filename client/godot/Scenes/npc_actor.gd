@@ -106,7 +106,7 @@ var _hair_mesh: MeshInstance3D
 var _skin_mesh: MeshInstance3D
 var _bed: Node3D
 var _label: Label3D
-var _bubble: Label3D
+var _bubble: MeshInstance3D ## #642: o balão de conversa (`Props.talk_balloon`)
 var _zzz: Label3D
 var _ring: MeshInstance3D
 var _aura: MeshInstance3D
@@ -137,6 +137,7 @@ var _face: Node3D
 var _face_expression := "-"
 var _sickbed: Node3D
 var _bubble_dots := 0
+var _card := false ## #642: o cartão (dica do mouse) desta pessoa está à vista
 var walk = null ## RouteWalk: anda pela rota do motor até a chegada (AD-181); null = movimento de sempre
 var spread := Vector3.ZERO ## lugar dentro da célula quando ela é dividida (só apresentação; a célula é a do servidor)
 const VEER := 0.16 ## desvio lateral no meio do passo: quem se cruza passa pela direita, não por dentro do outro
@@ -186,8 +187,7 @@ func apply_look(p_look: Dictionary) -> void:
 	_hair_base = ramp_color(HAIR_RAMP, int(look.hair_tone))
 	_paint_hair()
 	_face_expression = "-" # a cor do cabelo pinta as sobrancelhas e a barba: o rosto refaz na próxima vez que estiver perto
-	var curl := float(look.hair_curl) / 100.0
-	_hair_mesh.scale = Vector3(1.0 + 0.3 * curl, 1.0 + 0.35 * curl, 1.0 + 0.3 * curl)
+	_fit_hair()
 	var width := 0.85 + 0.4 * float(look.build) / 100.0
 	_torso_base = Vector3(width, 1.0, width)
 	_torso.scale = _torso_base
@@ -234,6 +234,7 @@ func apply_outfit(outfit: Variant) -> void:
 		_sync_coat()
 	if _hat != null:
 		_hat.visible = String(worn.get("kind", "")) != "sleep" # de pijama, sem chapéu
+		_fit_hair()
 
 
 ## Uma peça do motor como a figura a guarda (sujeira e conservação em degraus de 10); vazia se não há peça.
@@ -538,10 +539,15 @@ func _get_label() -> Label3D:
 	return _label
 
 
-func _get_bubble() -> Label3D:
+## #642: o balão de conversa sobre a cabeça (balão branco com pontos, de frente para a câmera); um nó, criado na 1ª conversa.
+func _get_bubble() -> MeshInstance3D:
 	if _bubble == null:
-		_bubble = _text(Vector3(0.1, 1.3, 0), 30, Color("ffffff"))
-		_bubble.no_depth_test = false
+		_bubble = MeshInstance3D.new()
+		_bubble.mesh = Props.talk_balloon(maxi(_bubble_dots, 1))
+		_bubble.material_override = Props.balloon_material()
+		_bubble.position = Props.BALLOON_AT
+		_bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_bubble)
 	return _bubble
 
 
@@ -591,19 +597,33 @@ func _set_hat(kind: String) -> void:
 	if _hat != null:
 		_hat.free()
 		_hat = null
-	if kind == "none":
+	_hat = Props.hat(_head, kind) # #650: o mesmo chapéu do observável (antes um cilindro à parte, que o cabelo volumoso atravessava)
+	if _hat != null:
+		_hat.visible = String(worn.get("kind", "")) != "sleep"
+	_fit_hair()
+
+
+## #650 (AD-417): o cabelo sob o chapéu vestido fica dentro dele (achatado acima da linha em que o chapéu assenta, `NpcMesh.hair_under`);
+## sem chapéu ou de pijama (chapéu guardado), o cabelo inteiro. Só troca a referência da malha (em cache por estilo, chapéu e degrau de volume).
+func _fit_hair() -> void:
+	if _hair_mesh == null:
 		return
-	var mesh := CylinderMesh.new()
-	if kind == "straw":
-		mesh.top_radius = 0.12
-		mesh.bottom_radius = 0.24
-		mesh.height = 0.06
-	else:
-		mesh.top_radius = 0.13
-		mesh.bottom_radius = 0.15
-		mesh.height = 0.1
-	_hat = _part(_head, mesh, _shared_mat(Color("6b4a2b") if kind == "straw" else Color("3b3f46")), Vector3(0, 0.16, 0))
-	_hat.visible = String(worn.get("kind", "")) != "sleep"
+	var kind := String(_hat.get_meta("kind", "")) if _hat != null and _hat.visible else ""
+	var curl := float(look.get("hair_curl", 0)) / 100.0
+	var volume := NpcMesh.hair_volume(curl)
+	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind), volume)
+	# o volume dos cachos: sob o chapéu, o do degrau para o qual a malha foi cortada (noutra escala o corte saía da linha do chapéu)
+	_hair_mesh.scale = Vector3.ONE.lerp(NpcMesh.HAIR_FULL, curl) if Props.hat_shell(kind).is_empty() else NpcMesh.volume_scale(volume)
+	_shade_head()
+
+
+## #650: com chapéu, quem faz a sombra do alto da cabeça é o chapéu (a malha dele é uma só para todo mundo); o cabelo achatado sob ele não
+## (é uma malha por corte e chapéu: na passada da sombra cada uma seria um desenho a mais). Longe (`far_lod`), nenhum dos dois.
+func _shade_head() -> void:
+	var hatted := _hat != null and _hat.visible
+	_hair_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far_lod or hatted else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if _hat != null:
+		_hat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far_lod else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 ## Corpo pelo estado (ADR-0047 etapa 3): escala por altura e idade, roupa e chapéu do ofício, cabelo pelo sexo, barriga de
@@ -632,7 +652,7 @@ func _apply_look(before: Dictionary) -> void:
 		_hat = Props.hat(_head, hat_for(String(spec.hat)))
 		if _hat != null:
 			_hat.visible = String(worn.get("kind", "")) != "sleep"
-	_apply_style()
+	_apply_style() # o cabelo sob o chapéu novo (#650) refaz lá
 	var skin := _skin_color * Look.SICK_SKIN if bool(spec.ill) else _skin_color
 	_skin_mesh.material_override = _shared_mat(skin)
 	if _rig != null:
@@ -669,7 +689,7 @@ func _apply_style() -> void:
 	var female := bool(spec.get("female", false))
 	_style = Look.style_of(npc_id, stage, female, String(spec.get("era", "")))
 	form = Look.body_shape(stage, female, float(spec.get("age", 30)))
-	_hair_mesh.mesh = NpcMesh.hair(String(_style.hair))
+	_fit_hair() # #650: o corte novo, achatado sob o chapéu se houver
 	_hair_mesh.position = Vector3.ZERO
 	_torso.mesh = NpcMesh.torso(String(form.torso))
 	_pants_color = _style.pants
@@ -794,6 +814,7 @@ func set_far(value: bool) -> void:
 		limb.visible = not value
 	for part in _shadow_parts:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_shade_head()
 	if not worn_outer.is_empty():
 		_sync_coat() # #361: longe a casca some e o tronco veste a cor do agasalho
 	if value:
@@ -922,8 +943,8 @@ func _sync_props() -> void:
 		_get_bed().visible = pose == "sleep" and use_bed
 	if pose == "power" or _aura != null:
 		_get_aura().visible = pose == "power"
-	if pose == "socialize" or _bubble != null:
-		_get_bubble().visible = pose == "socialize"
+	if _talks() or _bubble != null:
+		_get_bubble().visible = _talks()
 	var asleep := pose == "sleep" or UseMotion.asleep(base_pose()) # #315: o cochilo sentado também
 	if asleep or _zzz != null:
 		_get_zzz().visible = asleep
@@ -944,7 +965,7 @@ func _refresh_label() -> void:
 		return
 	var label := _get_label()
 	label.text = ("%s\n%s" % [display_name, label_text]) if display_name != "" else label_text
-	label.visible = (_selected or _hovered) and not is_self and not labels_muted
+	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
 
 
 ## AD-197p: o corpo do próprio jogador: sem nome, ação nem anel sobre ele (quem joga já sabe quem é).
@@ -1049,6 +1070,14 @@ func _refresh_thought() -> void:
 		_thought.visible = shown and thought_text != ""
 	if _mood_tag != null:
 		_mood_tag.visible = shown and mood_text != ""
+	if _bubble != null:
+		_bubble.visible = _talks()
+
+
+## #642: o balão de conversa à vista: conversando e com o corpo à vista de perto (como o balão do pensamento; longe, na bolha ou na
+## figura sem pose, não se lê e só custaria desenho).
+func _talks() -> bool:
+	return pose == "socialize" and not bubble and not far_lod and not _first_person
 
 
 func set_self(value: bool) -> void:
@@ -1189,6 +1218,14 @@ func set_selected(selected: bool) -> void:
 	_selected = selected
 	if _ring != null or selected or _hovered:
 		_get_ring().visible = _ring_shown()
+	_refresh_label()
+
+
+## #642: o cartão desta pessoa (a dica do mouse) está à vista: a etiqueta do nome some enquanto isso (o mesmo texto não aparece duas vezes).
+func set_card(on: bool) -> void:
+	if on == _card:
+		return
+	_card = on
 	_refresh_label()
 
 
@@ -1673,7 +1710,7 @@ func _animate(dt: float) -> void:
 			var dots := 1 + int(_clock * 2.0) % 3
 			if _bubble_dots != dots: # AD-189: o texto só muda quando o número de pontos muda (refazer o texto custa)
 				_bubble_dots = dots
-				_get_bubble().text = ".".repeat(dots)
+				_get_bubble().mesh = Props.talk_balloon(dots)
 		"buy":
 			_arms[1].rotation.x = -1.3
 			_arms[0].rotation.x = -1.3
