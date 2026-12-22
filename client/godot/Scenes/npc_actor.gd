@@ -13,6 +13,7 @@ const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
+const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 
 const LEG_X := 0.08
 ## #237: o corpo deitado fica centrado na origem do ator (a pose antiga ia de z -1,43 a -0,28: com a origem na cama, o corpo cruzava a parede de trás)
@@ -129,6 +130,10 @@ var face_point := Vector3.INF ## alvo da ação (pessoa com quem conversa, ofici
 var held_color := Color("9a7a52") ## cor do material do recipiente (vem de /designs/{id} quando conhecido)
 var _skin_color := Color("e0ac7e")
 var _tool_kind := "hammer"
+var work_yaw := NAN ## #673: para onde quem trabalha junto de cerca ou parede vira antes do golpe (o NpcRenderer e a casa dizem); NAN = livre
+var work_arc := SwingRoom.FULL ## #673: sem espaço nem virando: golpe curto (BRIEF); sem lugar nem para ele, só as mãos (HANDS)
+var _tool_ready := true ## #673: a ferramenta só está na mão com o corpo no lugar, virado e o braço acima do chão que ela alcança
+var _swing: Dictionary = {} ## #673: o alcance do golpe da ferramenta de agora (`SwingRoom.measure`), refeito quando ela ou a postura muda
 var site_work := false ## AD-193: no lote de uma obra (alvo `work` do motor): martelo na mão, seja qual for o ofício
 var _belly: MeshInstance3D
 var _sack: Node3D
@@ -396,11 +401,33 @@ func set_site_work(on: bool) -> void:
 	_set_tool_kind("hammer" if on else String(spec.get("tool", "hammer")))
 
 
+## #673: por onde a ferramenta passa no golpe desta pessoa (a postura e a idade inclinam o tronco: o alcance muda com elas).
+func swing() -> Dictionary:
+	if _swing.is_empty():
+		var posture := String(spec.get("posture", ""))
+		_swing = SwingRoom.measure(_tool_kind, float({"slump": 0.18, "hunch": 0.12, "down": 0.08}.get(posture, 0.0)) + float(form.get("stoop", 0.0)),
+			float({"slump": 0.03, "hunch": 0.04}.get(posture, 0.0)))
+	return _swing
+
+
+## #673: a ferramenta aparece na mão quando o golpe pode começar: junto de cerca ou parede, depois de chegar e virar; a comprida (vara,
+## lança), em qualquer lugar, só com o braço já acima do ponto em que ela tocaria o chão.
+func _ready_tool(working: bool) -> void:
+	var low := float(swing().low)
+	var ready := is_nan(work_yaw) and low >= SwingRoom.ARM_LOW
+	if not ready:
+		ready = working and work_arc != SwingRoom.HANDS and _arms[1].rotation.x <= low + 0.02
+	if ready != _tool_ready:
+		_tool_ready = ready
+		_sync_props()
+
+
 ## Troca a ferramenta pelo ofício (de perto, na mão durante o trabalho).
 func _set_tool_kind(kind: String) -> void:
 	if kind == _tool_kind:
 		return
 	_tool_kind = kind
+	_swing = {}
 	if _tool != null:
 		var shown := _tool.visible
 		_tool.free()
@@ -658,6 +685,7 @@ func _apply_look(before: Dictionary) -> void:
 	if _rig != null:
 		_rig.refit(self)
 	_set_tool_kind("hammer" if site_work else String(spec.tool))
+	_swing = {}
 	if float(spec.belly) > 0.0:
 		if _belly == null:
 			_belly = Props.belly(_body, _outer_cloth())
@@ -936,7 +964,7 @@ func _route_dy(d: float, ahead: float) -> float:
 
 
 func _sync_props() -> void:
-	var shows_tool := pose == "work" and near_detail and _tool_kind != ""
+	var shows_tool := pose == "work" and near_detail and _tool_kind != "" and _tool_ready
 	if shows_tool or _tool != null:
 		_get_tool().visible = shows_tool
 	if (pose == "sleep" and use_bed) or _bed != null:
@@ -1647,6 +1675,7 @@ func _pose_nodes() -> Array[Node3D]:
 
 
 const POSE_BLEND_S := 0.28
+const WORK_ALIGNED := 0.06 ## #673: quanto falta virar (rad) para o golpe já caber
 
 
 func _animate(dt: float) -> void:
@@ -1661,6 +1690,10 @@ func _animate(dt: float) -> void:
 	var effective := "walk" if moving else ("sleep" if lying else still)
 	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
 		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
+	elif effective == "work" and not is_nan(work_yaw): # #673: junto da cerca ou da parede, vira primeiro e só então levanta a ferramenta
+		rotation.y = lerp_angle(rotation.y, work_yaw, 1.0 - exp(-8.0 * maxf(dt, 0.0)))
+		if absf(angle_difference(rotation.y, work_yaw)) > WORK_ALIGNED and not driven: # o rumo do jogador é da câmera (1ª pessoa): ele não espera
+			effective = "idle"
 	elif not is_moving() and face_point != Vector3.INF and effective != "sleep":
 		var to := face_point - position
 		if to.length() > 0.2:
@@ -1695,7 +1728,8 @@ func _animate(dt: float) -> void:
 			zzz.modulate.a = 1.0 - fmod(_clock * 0.3, 0.6) / 0.6
 			_torso.scale.y = 1.0 + sin(_clock * 1.6) * 0.03
 		"work":
-			_arms[1].rotation.x = -1.2 + sin(phase * 1.1) * 0.9
+			var low := float(swing().low) # #673: a vara comprida para antes do chão; o golpe curto fica no fim do arco
+			_arms[1].rotation.x = lerpf(SwingRoom.ARM_HIGH if work_arc == SwingRoom.FULL else low - SwingRoom.SHORT_ARC, low, 0.5 + 0.5 * sin(phase * 1.1))
 			_arms[0].rotation.x = -0.5
 			_body.rotation.x = 0.15 + sin(phase * 1.1) * 0.05
 			_legs[0].rotation.x = 0.1
@@ -1808,6 +1842,8 @@ func _animate(dt: float) -> void:
 				_body.position.y -= low
 				for leg in _legs:
 					leg.position.y -= low
+	if _tool != null and pose == "work":
+		_ready_tool(effective == "work")
 	_blink_eyes(effective == "sleep" or UseMotion.eyes_closed(effective)) # #320: o desmaiado também (sem o "z")
 	_drawn_rig = rig_on
 	if rig_on:

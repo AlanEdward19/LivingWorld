@@ -16,6 +16,7 @@ const Roads := preload("res://Store/road_book.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
+const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const ROAD_Y := 0.014
@@ -230,6 +231,7 @@ func _near(cell: Vector2i) -> Array:
 	for dir in DIRS:
 		var next := cell + dir
 		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
+	out.append(1.0 if _trodden_block(cell) else 0.0)
 	return out
 
 
@@ -279,12 +281,23 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 				continue
 			var other := w if not drawn_roads.has(next) else minf(w, float(_shown.get(next, [w])[0]))
 			_arm(center, cell, dir, other, color, ROAD_Y)
+		if _trodden_block(cell): # #673: chão pisado em bloco: o miolo entre quatro trilhas também é terra, não um ladrilho de capim
+			_piece(Grid.to_world(cell, ROAD_Y - 0.003) + Vector3(0.5, 0, 0.5), Vector3(1.0, 0.02, 1.0), color)
 	Pieces.surface_detail(_add, cell, center, style)
 	Pieces.puddles(_add, cell, center, w, WeatherLook.puddles(ground))
 	if not style.work.is_empty():
 		Pieces.work(_add, cell, center, style)
 	if bool(style.main) and not bool(style.square):
 		_piece(center + Vector3(0, 0.008, 0), Vector3(0.08, 0.022, 0.08), Color("5e5348")) # marco da rua principal
+
+
+## #673: a célula e as três do canto dela (leste, sul e sudeste) são todas de chão de terra (trilha ou terra batida). Antes só as tiras
+## se desenhavam: um pátio inteiro pisado virava uma grade de tiras em volta de quadrados, que se lia como calçamento.
+func _trodden_block(cell: Vector2i) -> bool:
+	for step in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		if not int(drawn_roads.get(cell + step, {}).get("surface", -1)) in [0, 1]:
+			return false
+	return true
 
 
 ## Braço do centro da célula até a borda na direção `dir` (rua ou caminho contínuo de uma célula à outra).
@@ -299,12 +312,17 @@ func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: C
 ## Lotes do escopo cidade: quintal (chão + cerca em volta, com a porteira para o caminho), caminho da porta à rua e o acesso.
 ## #536: os quintais (canteiro, cerca, caminho e acesso de cada lote: 600 prédios na metrópole, 20–30 ms) montam em fatias de
 ## ROAD_SLICE_MS, com os de antes à vista até os novos estarem completos. Nos testes (fatias sem limite), na hora.
-var _lots_pass: Dictionary = {} ## {ids, i, pieces}
+var _lots_pass: Dictionary = {} ## {ids, i, pieces, fences, walls}
+## #673: o que a ferramenta de quem trabalha não atravessa: os lados cercados de cada célula de quintal (bits de DIRS) e as células
+## cobertas por prédio. Montados com os quintais e trocados juntos no fim; `edges_changed` só quando mudaram.
+signal edges_changed
+var fences: Dictionary = {}
+var walls: Dictionary = {}
 
 
 func rebuild_lots() -> void:
 	lot_cells = {}
-	_lots_pass = {"ids": [], "i": 0, "pieces": []}
+	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "walls": {}}
 	if store != null and store.kind == "City":
 		lot_cells = Ground.lot_cells(store.buildings)
 		_lots_pass.ids = store.buildings.keys()
@@ -328,18 +346,24 @@ func _continue_lots() -> void:
 			_lots_pass.pieces = _pieces
 			_pieces = saved
 			return
+	var changed: bool = fences != _lots_pass.fences or walls != _lots_pass.walls
+	fences = _lots_pass.fences
+	walls = _lots_pass.walls
 	_lots_pass = {}
 	lot_pieces = _flush(lots_instance)
 	_pieces = saved
+	if changed:
+		edges_changed.emit()
 
 
 func _lot(building: Dictionary) -> void:
-	var parcel: Dictionary = building.get("lot", {})
-	if parcel.is_empty():
-		return
 	var footprint := {}
 	for entry in building.footprint:
 		footprint[building.cell + entry.cell] = true
+		_lots_pass.walls[building.cell + entry.cell] = int(building.id)
+	var parcel: Dictionary = building.get("lot", {})
+	if parcel.is_empty():
+		return
 	var croft := {}
 	for cell in parcel.croft:
 		croft[cell] = true
@@ -365,7 +389,8 @@ func _lot(building: Dictionary) -> void:
 
 ## Cerca de varas no lado `dir` da célula: dois postes e duas travessas.
 func _fence(cell: Vector2i, dir: Vector2i) -> void:
-	var edge := Grid.to_world(cell) + Vector3(dir.x, 0, dir.y) * 0.47
+	_lots_pass.fences[cell] = int(_lots_pass.fences.get(cell, 0)) | (1 << DIRS.find(dir))
+	var edge := Grid.to_world(cell) + Vector3(dir.x, 0, dir.y) * SwingRoom.FENCE_AT
 	var along := Vector3(absf(dir.y), 0, absf(dir.x))
 	for rail in [0.16, 0.32]:
 		_piece(edge + Vector3(0, rail, 0), along * 0.94 + Vector3(0.035, 0.035, 0.035) * (Vector3.ONE - along), FENCE_COLOR)
