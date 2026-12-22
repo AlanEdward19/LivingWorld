@@ -11,6 +11,7 @@ var active := false
 var floor_label: Label
 var world: Node3D ## o mundo desenhado (WorldView): segue visível e vivo; só o prédio em foco sai do desenho
 var covered_building := -1 ## #249: prédio do mundo que a casa em foco substitui (some do desenho enquanto ela está)
+var eye_in_body: Callable = Callable() ## #598: verdadeiro com o olho no corpo (1ª pessoa assentada): a casa não esmaece nem corta nada perto dele
 
 var slot_sources: Array = [] ## #595: quem empilha a base da tela (o HUD do jogador, o modo comprar): o primeiro visível diz onde o rótulo do andar fica (`floor_slot()`), acima do que ele ocupa
 
@@ -147,4 +148,12 @@ func _sync_camera() -> void:
 		return
 	interior_view.set_view_direction(_source.global_transform.basis.z)
 	interior_view.update_ceiling(_source.global_position.y)
+	if eye_in_body.is_valid() and bool(eye_in_body.call()) and interior_view.immersive:
+		# #598: o esmaecer de perto (parede a menos de 0,75 m some, a da frente fica 88% translúcida) e o corte são da câmera de fora; no olho
+		# do corpo a parede e o móvel são de verdade (o olho fica fora deles: `CameraRig.clear_of_walls`). O ramo não imersivo do
+		# `update_near` deixa tudo opaco e inteiro uma vez (depois não faz nada); a imersão volta no mesmo quadro (forro e paredes altas seguem).
+		interior_view.immersive = false
+		interior_view.update_near(_source.global_position)
+		interior_view.immersive = true
+		return
 	interior_view.update_near(_source.global_position)
