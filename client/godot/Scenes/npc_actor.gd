@@ -611,6 +611,16 @@ func _fit_hair() -> void:
 		return
 	var kind := String(_hat.get_meta("kind", "")) if _hat != null and _hat.visible else ""
 	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind))
+	_shade_head()
+
+
+## #650: com chapéu, quem faz a sombra do alto da cabeça é o chapéu (a malha dele é uma só para todo mundo); o cabelo achatado sob ele não
+## (é uma malha por corte e chapéu: na passada da sombra cada uma seria um desenho a mais). Longe (`far_lod`), nenhum dos dois.
+func _shade_head() -> void:
+	var hatted := _hat != null and _hat.visible
+	_hair_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far_lod or hatted else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if _hat != null:
+		_hat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far_lod else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 ## Corpo pelo estado (ADR-0047 etapa 3): escala por altura e idade, roupa e chapéu do ofício, cabelo pelo sexo, barriga de
@@ -801,6 +811,7 @@ func set_far(value: bool) -> void:
 		limb.visible = not value
 	for part in _shadow_parts:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_shade_head()
 	if not worn_outer.is_empty():
 		_sync_coat() # #361: longe a casca some e o tronco veste a cor do agasalho
 	if value:
