@@ -178,6 +178,32 @@ func test_no_hair_above_the_forehead_line_is_outside_the_hat_for_every_style_hat
 	check(checked > 1000, "o teste viu o cabelo sob o chapéu (%d pontos)" % checked)
 
 
+## Logo abaixo da linha do chapéu o cabelo solto cobre a cabeça como antes: nada de faixa de pele entre ele e o chapéu.
+func test_no_bare_scalp_shows_between_the_hat_and_the_loose_hair() -> void:
+	var ids := _ids_by_style()
+	for style in ["long", "bob", "bun", "curly"]:
+		for kind in ["straw", "cap", "cloth"]:
+			for curl in CURLS:
+				var actor := _actor(int(ids[style][0]), String(ids[style][1]), bool(ids[style][2]), String(TRADES[kind]), curl)
+				var hair: MeshInstance3D = actor._hair_mesh
+				var env := _envelope(actor._hat, actor._skin_mesh.mesh)
+				var bare := []
+				for y in [float(env.low) - 0.004, float(env.low) - 0.012]:
+					var skull := _cut(actor._skin_mesh.mesh, y)
+					var loose := _cut(hair.mesh, y / hair.scale.y)
+					var whole := _cut(NpcMesh.hair(style), y / hair.scale.y)
+					for k in 24:
+						var dir := Vector2.from_angle(TAU * k / 24.0)
+						var bone := _reach(skull, dir)
+						var covered := true # a ponta da linha do cabelo na testa (±5°) não conta: ali o cabelo inteiro também acaba
+						for turn in [-0.09, 0.0, 0.09]:
+							covered = covered and _reach(whole, dir.rotated(turn)) * hair.scale.x > bone
+						if covered and _reach(loose, dir) * hair.scale.x < bone:
+							bare.append([snappedf(y, 0.001), k * 15])
+				eq(bare, [], "%s + %s, volume %d: cabelo até o chapéu, sem pele à mostra (altura, direção)" % [style, kind, curl])
+				actor.free()
+
+
 func test_the_creator_preview_keeps_voluminous_hair_under_the_whole_hat() -> void:
 	var preview := Preview.new()
 	tree.root.add_child(preview)

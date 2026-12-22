@@ -238,10 +238,9 @@ static func _cut(host: Node) -> void:
 
 
 const SKIN_DARK := 0.10 ## #642: pele de rosto mais escura que isto (luminância 0–1 do pixel) lê como "rosto preto"
-const NpcActorScript := preload("res://Scenes/npc_actor.gd")
 
 
-## #642: a pele dos rostos à vista. O mundo para (`frozen`); um quadro normal e outro com a pele da cabeça (cabeça, nariz, orelhas) num
+## #642: a pele dos rostos à vista. A cena para (`paused`); um quadro normal e outro com a pele da cabeça (cabeça, nariz, orelhas) num
 ## magenta sem luz: os pixels magenta do 2º (menos a borda de 1 px) são a pele que se vê, medida no 1º. Olhos, boca, sobrancelhas, barba,
 ## cabelo e chapéu não são pele (e o que cobre o rosto cobre a máscara também). Imprime `reel-pele` e grava a máscara ao lado da foto.
 static func _skin(app: Node, arg: String) -> void:
@@ -249,8 +248,8 @@ static func _skin(app: Node, arg: String) -> void:
 	if dir == "":
 		dir = OS.get_user_data_dir().path_join("reel")
 	DirAccess.make_dir_recursive_absolute(dir)
-	var was_frozen: bool = NpcActorScript.frozen
-	NpcActorScript.frozen = true
+	var was_paused: bool = app.get_tree().paused
+	app.get_tree().paused = true # corpo e câmera param: a foto e a máscara são do mesmo instante
 	for i in 2:
 		await RenderingServer.frame_post_draw
 	var shot := app.get_viewport().get_texture().get_image()
@@ -275,7 +274,7 @@ static func _skin(app: Node, arg: String) -> void:
 	for entry in swapped:
 		if is_instance_valid(entry[0]):
 			entry[0].material_override = entry[1]
-	NpcActorScript.frozen = was_frozen
+	app.get_tree().paused = was_paused
 	masked.save_png(dir.path_join(arg + "-pele.png"))
 	if not FileAccess.file_exists(dir.path_join(arg + ".png")): # medida sem `snap` antes (fora de cena): a foto medida fica ao lado
 		shot.save_png(dir.path_join(arg + ".png"))
@@ -288,8 +287,8 @@ static func _skin(app: Node, arg: String) -> void:
 	var flag := PackedByteArray()
 	flag.resize(w * h)
 	flag.fill(0)
-	for i in w * h:
-		if paint[i * 3] > 140 and paint[i * 3 + 2] > 140 and paint[i * 3 + 1] < 64:
+	for i in w * h: # o magenta sai do tonemap como (254, 82, 239)
+		if paint[i * 3] > 200 and paint[i * 3 + 2] > 200 and paint[i * 3 + 1] < 120:
 			flag[i] = 1
 	var pixels := 0
 	var dark := 0

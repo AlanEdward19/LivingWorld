@@ -187,7 +187,6 @@ func apply_look(p_look: Dictionary) -> void:
 	_hair_base = ramp_color(HAIR_RAMP, int(look.hair_tone))
 	_paint_hair()
 	_face_expression = "-" # a cor do cabelo pinta as sobrancelhas e a barba: o rosto refaz na próxima vez que estiver perto
-	_hair_mesh.scale = Vector3.ONE.lerp(NpcMesh.HAIR_FULL, float(look.hair_curl) / 100.0) # o volume dos cachos
 	_fit_hair()
 	var width := 0.85 + 0.4 * float(look.build) / 100.0
 	_torso_base = Vector3(width, 1.0, width)
@@ -610,8 +609,11 @@ func _fit_hair() -> void:
 	if _hair_mesh == null:
 		return
 	var kind := String(_hat.get_meta("kind", "")) if _hat != null and _hat.visible else ""
-	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind),
-		NpcMesh.hair_volume((_hair_mesh.scale.x - 1.0) / (NpcMesh.HAIR_FULL.x - 1.0)))
+	var curl := float(look.get("hair_curl", 0)) / 100.0
+	var volume := NpcMesh.hair_volume(curl)
+	_hair_mesh.mesh = NpcMesh.hair_under(String(_style.get("hair", "short")), kind, Props.hat_shell(kind), volume)
+	# o volume dos cachos: sob o chapéu, o do degrau para o qual a malha foi cortada (noutra escala o corte saía da linha do chapéu)
+	_hair_mesh.scale = Vector3.ONE.lerp(NpcMesh.HAIR_FULL, curl) if Props.hat_shell(kind).is_empty() else NpcMesh.volume_scale(volume)
 	_shade_head()
 
 
