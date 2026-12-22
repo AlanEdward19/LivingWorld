@@ -112,11 +112,17 @@ func test_a_step_without_route_follows_world_time_when_the_engine_holds_the_worl
 	npcs.advance(1.0, Vector3.ZERO, 40.0, false, false)
 	var walked: float = before.distance_to(actor.position) * Grid.cell_meters
 	check(walked > 1.0 and walked < 1.8, "a 1×, um passo de gente por segundo: %.2f m" % walked)
+	for i in 10:
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	actor.pose_now()
+	eq(actor._last_effective, "walk", "a 1× as pernas andam")
 	npcs.clock.rate = ONE_X * 0.001 # o motor segurou o mundo (a conversa): o ritmo medido cai
 	before = actor.position
 	npcs.advance(1.0, Vector3.ZERO, 40.0, false, false)
 	walked = before.distance_to(actor.position) * Grid.cell_meters
 	check(walked < 0.05, "com o mundo seguro ninguém desliza: %.3f m num segundo real" % walked)
+	actor.pose_now()
+	check(actor.is_moving() and actor._last_effective != "walk", "no meio do passo e o mundo seguro: parada em pé, sem marcar passo (%s)" % actor._last_effective)
 	# o passo do jogador ao sair da conversa: o ritmo medido volta de ~0 a 1× no meio dele. Controle: na proporção do ritmo, acabava num quadro
 	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
 	actor.move_to(actor.cell + Vector2i(1, 0), 1.0, true)

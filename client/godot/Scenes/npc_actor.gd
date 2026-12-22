@@ -1204,6 +1204,13 @@ func move_to(new_cell: Vector2i, duration: float, real_time := false) -> void:
 		_t = 1.0
 
 
+## #653/#660: o motor segura o mundo (a conversa, a janela aberta) com a pessoa no meio de um passo: ela para em pé, em vez de ficar a marcar
+## passo no lugar ou de pernas abertas. O corpo do jogador (`driven`, ou o passo previsto dele, no tempo real) não é segurado.
+const HELD_RATE := 0.1 ## segundos de mundo por segundo real; o passo mais lento do jogo é 1
+func held() -> bool:
+	return world_rate > 0.0 and world_rate * 3600.0 < HELD_RATE and not driven and (walk != null or _rate0 != 0.0)
+
+
 func is_moving() -> bool:
 	return _t < 1.0 or (walk != null and not walk.done)
 
@@ -1671,7 +1678,7 @@ func _animate(dt: float) -> void:
 	var phase := _clock * 7.0 + float(npc_id)
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
 	var still := base_pose()
-	var moving := is_moving() and still != "sleep" and not lying
+	var moving := is_moving() and not held() and still != "sleep" and not lying
 	var effective := "walk" if moving else ("sleep" if lying else still)
 	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
 		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
