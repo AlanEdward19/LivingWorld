@@ -6,10 +6,12 @@ não a de mentira do benchmark local (em x-api-key ou Bearer). Conta os pedidos 
 """
 import json
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PLACEHOLDER = "local-fake-server"
 count = 0
+gate = threading.Lock()
 
 
 def message(text):
@@ -28,17 +30,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global count
         self.rfile.read(int(self.headers.get("content-length", "0")))
-        count += 1
-        with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
-            f.write(str(count))
+        with gate:  # #663: o número do pedido e o arquivo de contagem andam juntos, mesmo com conexões em paralelo
+            count += 1
+            n = count
+            with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as f:
+                f.write(str(n))
         sent = {self.headers.get("x-api-key"), (self.headers.get("authorization") or "").replace("Bearer ", "", 1)}
         if PLACEHOLDER not in sent:
             return self.send(401, {"type": "error", "error": {"type": "authentication_error", "message": "credencial inesperada"}})
-        if count == 3:
+        if n == 3:
             return self.send(200, message("Claro! Aqui vai a fala do morador: oi."))
-        if count == 6:
+        if n == 6:
             return self.send(200, message(reply("Te dou meu ouro.", ["give_gold"])))
-        if count == 9:
+        if n == 9:
             return self.send(500, {"type": "error", "error": {"type": "api_error", "message": "Internal server error"}})
         return self.send(200, message(reply("Hum, entendi. E você?")))
 
@@ -47,6 +51,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(data)))
+        self.send_header("connection", "close")  # #663: nunca reaproveitar conexão: cada pedido é uma conexão nova
         self.end_headers()
         self.wfile.write(data)
 
@@ -54,7 +59,12 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-server = HTTPServer(("127.0.0.1", 0), Handler)
+# #663: um servidor de uma thread só atende uma conexão por vez: uma conexão ociosa ou meio aberta (o cliente .NET abre conexões
+# de reserva e as fecha por conta própria) travava o accept e os pedidos seguintes caíam como "offline" no CI sob carga. Uma
+# thread por conexão, fila de escuta grande e threads daemon (o servidor morre junto com o teste) tiram essa dependência de tempo.
+ThreadingHTTPServer.request_queue_size = 128
+ThreadingHTTPServer.daemon_threads = True
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as f:
     f.write(str(server.server_address[1]))
 server.serve_forever()
