@@ -52,7 +52,7 @@ remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`. Tam
 
 ## Cidade-filha pela causa real
 O aglomerado que nasceu longe por falta de lote perto só funda cidade se, pela rota, quem mora nele gasta em média
-`FoundingCommuteHours` ou mais para chegar ao que a mãe dá (largo ou mercado, o mais perto) + o trabalho fora do aglomerado.
+`FoundingCommuteHours` ou mais para chegar ao que a mãe dá (largo ou mercado, o mais perto) + o trabalho fora do aglomerado. Leva do caixa da mãe só a parte de quem saiu (#659).
 10 anos, `default.json` seeds 1/2/3/7: filhas/fusões 20/12 (rua desligada 19/11; antes do traçado 26/19).
 
 ## Contrato (só acréscimo)
