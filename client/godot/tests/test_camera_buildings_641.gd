@@ -205,6 +205,85 @@ func test_in_a_tight_alley_the_camera_pulls_in_close_instead_of_entering_the_wal
 	rig.free()
 
 
+## #655: a chegada animada com um prédio atrás do corpo, de vários tamanhos e distâncias: não entra nele e não salta. O encurtar à linha
+## da cabeça, sozinho, saltava até 3,5 m num quadro quando ela passava pela quina do telhado.
+func test_the_animated_arrival_neither_enters_a_building_nor_jumps_655() -> void:
+	var worst := 0.0
+	var bad := 0
+	var where := ""
+	for gap in [0.6, 1.0, 1.6, 2.2, 3.0]:
+		for side in [-3.0, 0.0, 3.0]:
+			for height in [2.0, 3.5, 6.0]:
+				var boxes := [_building(1, AABB(Vector3(side - 2.0, 0, gap), Vector3(4, height, 3)))]
+				var solids := _solids(boxes)
+				var made := _rig(boxes, Vector3.ZERO)
+				var rig = made[0]
+				rig.set_mode(rig.THIRD)
+				rig.follow(made[1])
+				rig.pitch = deg_to_rad(-15.0)
+				for frame in 90:
+					rig._process(1.0 / 60.0)
+				rig.begin_blend(rig.REVEAL_S, true)
+				var last := Vector3.INF
+				for frame in 70: # a chegada (54 quadros) e o quadro em que ela acaba
+					rig._process(1.0 / 60.0)
+					var spot := _camera_world(rig).origin
+					var step := spot.distance_to(last) * Grid.cell_meters if last != Vector3.INF else 0.0
+					if step > worst:
+						worst = step
+						where = "prédio a %s, lado %s, altura %s, quadro %d" % [gap, side, height, frame]
+					last = spot
+					if _touch(rig, solids) != "":
+						bad += 1
+				rig.free()
+	eq(bad, 0, "nenhum quadro da chegada dentro do prédio")
+	check(worst < 0.7, "a câmera desce sem salto: o maior passo é de %.2f m (%s)" % [worst, where])
+
+
+## #641: andando a 1,4 m/s por ruas de casas desencontradas com vãos (a câmera abre no vão e fecha na casa): nunca dentro de uma, e a
+## distância ao corpo não inverte (mais de 30 cm) em menos de 0,6 s.
+func test_walking_past_houses_and_gaps_never_pumps_the_camera_641() -> void:
+	var bad := 0
+	var pumps := 0
+	for half_m in [0.75, 1.2, 2.0]:
+		for yaw_deg in [0.0, 60.0, 90.0, 135.0]:
+			var boxes: Array = []
+			for i in 6:
+				for side in 2:
+					var x := Grid.units(half_m) if side == 0 else -Grid.units(half_m) - 4.0
+					boxes.append(_building(i * 2 + side + 1, AABB(Vector3(x, 0, i * 4.0 + side * 1.3 - 4.0), Vector3(4.0, Grid.units(3.5 + (i % 2) * 2.5), 3.0))))
+			var solids := _solids(boxes)
+			var made := _rig(boxes, Vector3.ZERO)
+			var rig = made[0]
+			rig.set_mode(rig.THIRD)
+			rig.follow(made[1])
+			rig.pitch = deg_to_rad(-20.0)
+			rig.yaw = deg_to_rad(yaw_deg)
+			for frame in 60:
+				rig._process(1.0 / 60.0)
+			var peak: float = _camera_world(rig).origin.distance_to(rig.view_target) * Grid.cell_meters
+			var way := 0
+			var since := 1000
+			for frame in 600:
+				made[1].position.z += Grid.units(1.4) / 60.0
+				rig._process(1.0 / 60.0)
+				var far: float = _camera_world(rig).origin.distance_to(rig.view_target) * Grid.cell_meters
+				since += 1
+				if way >= 0 and far > peak or way <= 0 and far < peak:
+					peak = far
+				if absf(far - peak) > 0.3:
+					way = 1 if far > peak else -1
+					if since < 36:
+						pumps += 1
+					since = 0
+					peak = far
+				if _touch(rig, solids) != "":
+					bad += 1
+			rig.free()
+	eq(bad, 0, "nenhum quadro dentro de uma casa")
+	eq(pumps, 0, "a câmera não vai e volta entre uma casa e o vão")
+
+
 ## Uma casa 3x3 de dois andares com as janelas acesas (como a da praça às 18 h), desenhada pelo renderizador da cidade, com as paredes
 ## nas arestas do motor (`edged`) ou nas células de material. A porta abre para +z, embaixo da célula (1, 2).
 func _lit_house(edged := false) -> Node3D:

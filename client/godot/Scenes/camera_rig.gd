@@ -124,6 +124,7 @@ var _arm_hold := 0.0
 var _run_fov := 0.0
 var _blend_t := 1.0
 var _blend_dur := BLEND_S
+var _blend_k := 1.0 ## #655: o encurtar do último quadro da transição (`blend_reach`)
 var _blend_from := Transform3D.IDENTITY
 var _blend_from_fov := BASE_FOV
 var _reveal := false
@@ -251,7 +252,8 @@ func _apply_blend() -> void:
 	camera.transform = from.interpolate_with(to, s)
 	if not _boxes.is_empty() and not build_view: # #655: a transição (e a chegada animada) vai em linha reta: nunca por dentro de um prédio no caminho
 		var head := view_target + Vector3(0, eye_height() + (shoulder_height() if mode == THIRD else 0.0), 0)
-		camera.position = head + (camera.position - head) * reach(head, camera.position, _boxes, Grid.units(REACH_PAD_M))
+		_blend_k = blend_reach(head, from.origin, to.origin, s, _boxes, Grid.units(REACH_PAD_M))
+		camera.position = head + (camera.position - head) * _blend_k
 	camera.fov = lerpf(fov_from, camera.fov, s)
 	_last_xf = to
 
@@ -264,6 +266,7 @@ func begin_blend(duration: float = BLEND_S, reveal: bool = false) -> void:
 	_blend_from_fov = camera.fov
 	_blend_dur = maxf(duration, 0.01)
 	_blend_t = 0.0
+	_blend_k = 1.0
 	_reveal = reveal
 
 
@@ -321,6 +324,9 @@ func _advance_view(delta: float) -> void:
 	_indoor_fov = lerpf(_indoor_fov, INDOOR_FOV_BONUS * tight, blend_in)
 	if _blend_t < 1.0:
 		_blend_t = minf(1.0, _blend_t + delta / (REVEAL_S if _reveal else _blend_dur))
+		if _blend_t >= 1.0: # #655: ainda encurtada no fim da transição: a volta é a do braço (devagar), sem degrau
+			_reach_d *= _blend_k
+			_blend_k = 1.0
 
 
 ## Escala do corpo seguido (a que a altura do motor deu ao boneco); sem corpo, o adulto mediano.
@@ -797,6 +803,27 @@ static func reach(from: Vector3, to: Vector3, boxes: Array, pad: float) -> float
 			var hit = (solid if grown.has_point(from) else grown).intersects_segment(from, to)
 			if hit != null:
 				best = minf(best, from.distance_to(hit) / length)
+	return best
+
+
+## #655: o encurtar da transição no ponto `s` (0..1) do caminho `from` → `to`: nunca além do que `reach` deixa ali e sem degrau. A linha da
+## cabeça que passa pela quina de um telhado abre ou fecha de uma vez (a câmera saltava até 3,5 m num quadro na chegada animada): o
+## caminho é conhecido, então o encurtar começa antes e acaba depois, no máximo BLEND_SLOPE por unidade de `s`.
+const BLEND_SLOPE := 1.2
+const BLEND_SAMPLES := 32
+
+
+static func blend_reach(head: Vector3, from: Vector3, to: Vector3, s: float, boxes: Array, pad: float) -> float:
+	var span := AABB(head, Vector3.ZERO).expand(from).expand(to)
+	var near := boxes.filter(func(entry): return not (entry.size() > 4 and bool(entry[4])) and shell_of(entry).grow(pad).intersects(span))
+	if near.is_empty():
+		return 1.0
+	var best := reach(head, from.lerp(to, s), near, pad)
+	for i in BLEND_SAMPLES + 1:
+		var t := float(i) / BLEND_SAMPLES
+		var ramp := BLEND_SLOPE * absf(t - s)
+		if ramp < best:
+			best = minf(best, reach(head, from.lerp(to, t), near, pad) + ramp)
 	return best
 
 
