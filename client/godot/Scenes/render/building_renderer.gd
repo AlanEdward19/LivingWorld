@@ -53,6 +53,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			elif is_instance_valid(node):
 				node.free()
 		nodes.clear()
+		_piece_cache.clear()
 		revision += 1
 		_info_signature.clear()
 		batches.clear()
@@ -266,6 +267,7 @@ const XRAY_ROOF := 0.96 ## e o telhado quase some
 const ROOF_EAVE_M := 0.3 ## beiral do telhado de cada lado (metros)
 const ROOF_OPEN := 1.0 ## AD-197s: o telhado do prédio em que o corpo seguido está (3ª pessoa de cima) some; #641: de todo (nenhum véu entre a câmera e o corpo)
 var faded: Dictionary = {} ## id -> true (translúcidos agora)
+var _piece_cache: Dictionary = {} ## #641: id -> [peças, caixas, presas, assinatura] (`_pieces_of`)
 var opened: Dictionary = {} ## AD-197s: id -> true (o corpo do jogador está dentro: telhado aberto)
 var xray := false
 var _bulk := false ## #527: troca em massa (raio-x): os lotes se refazem uma vez no fim
@@ -369,16 +371,22 @@ func _fade(id: int, amount: float) -> void:
 	var node: Node3D = nodes[id]
 	if node.has_meta("drawn"): # #527: no lote só opaco; peça a peça só quando cada peça tem a sua translucidez
 		_present(id, node, xray or amount > 0.0 or opened.has(id), amount > 0.0 and not _cover.is_empty() and not xray)
-	var pieces := node.find_children("*", "GeometryInstance3D", true, false)
+	var known := _pieces_of(id, node)
+	var pieces: Array = known[0]
+	var boxes: Array = known[1]
+	var hit: Array = [] ## #641: a peça cobre a linha da câmera ao corpo (conta uma vez por peça)
 	var cut: Array = [] ## #641: as caixas das peças de parede recortadas agora (a janela e a porta presas nelas vão junto)
 	if amount > 0.0 and not _cover.is_empty():
-		for child in pieces:
-			if not mounted(child) and (child as Node3D).is_visible_in_tree() and covers(child): # os grupos mesclados escondidos não contam
-				cut.append(_box_of(child).grow(MOUNT_GROW))
-	for child in pieces:
+		hit.resize(pieces.size())
+		for i in pieces.size():
+			hit[i] = _covers_box(boxes[i])
+			if hit[i] and not known[2][i] and (pieces[i] as Node3D).is_visible_in_tree(): # os grupos mesclados escondidos não contam
+				cut.append((boxes[i] as AABB).grow(MOUNT_GROW))
+	for i in pieces.size():
+		var child: GeometryInstance3D = pieces[i]
 		var value := amount
 		if amount > 0.0 and not _cover.is_empty():
-			value = COVER_FADE if covers(child) or (mounted(child) and _touches(_box_of(child), cut)) else 0.0
+			value = COVER_FADE if hit[i] or (known[2][i] and _touches(boxes[i], cut)) else 0.0
 		if xray:
 			value = maxf(amount, XRAY_ROOF if child.name.begins_with("Roof") else XRAY)
 		if opened.has(id) and child.name.begins_with("Roof"):
@@ -388,6 +396,32 @@ func _fade(id: int, amount: float) -> void:
 		(child as GeometryInstance3D).transparency = value
 		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value > 0.0 or not child.get_meta("casts", true) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # aberto não faz sombra sobre a rua; #527: janela e lâmpada nunca fazem
+
+
+## #641: as peças do prédio, as caixas delas no mundo e quais são presas à parede, guardadas: o recorte refaz a translucidez a cada quadro
+## em que a câmera ou o corpo andam, e procurar as peças na árvore a cada vez custava quadro. Refeitas quando o prédio muda (`revision`)
+## ou quando o desenho dele ganha ou perde nós (o desenho peça a peça, os grupos mesclados).
+func _pieces_of(id: int, node: Node3D) -> Array:
+	var detail := node.get_node_or_null(DETAIL)
+	var sign := [revision, node.get_child_count(), detail.get_child_count() if detail != null else -1]
+	var known: Array = _piece_cache.get(id, [])
+	if not known.is_empty() and known[3] == sign:
+		return known
+	var pieces := node.find_children("*", "GeometryInstance3D", true, false)
+	var boxes: Array = []
+	var mounts: Array = []
+	for piece: GeometryInstance3D in pieces:
+		boxes.append(_box_of(piece))
+		mounts.append(mounted(piece))
+	known = [pieces, boxes, mounts, sign]
+	_piece_cache[id] = known
+	return known
+
+
+func _covers_box(box: AABB) -> bool:
+	if _cover.is_empty():
+		return true
+	return box.grow(COVER_GROW).intersects_segment(_cover[0], _cover[1]) != null or box.grow(COVER_GROW).has_point(_cover[0])
 
 
 ## #641: a peça presa à parede (anda com ela no recorte): janela acesa ou apagada e folha da porta.
@@ -422,6 +456,7 @@ func remove(id: int) -> void:
 	dressed.erase(id)
 	_info_signature.erase(id)
 	faded.erase(id)
+	_piece_cache.erase(id)
 	if nodes.has(id):
 		_dispose(nodes[id])
 		nodes.erase(id)
