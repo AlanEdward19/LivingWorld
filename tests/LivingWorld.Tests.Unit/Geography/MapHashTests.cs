@@ -21,6 +21,6 @@ public class MapHashTests
     {
         // #214 (AD-343): o mapa da vila de 100 cresceu de 60 para 85 células de lado (~70 por pessoa, casas e ruas em metros)
         // #637 (AD-411): a água é o riacho da borda e as nascentes (Hydrology), não 10% das células sorteadas uma a uma
-        Assert.Equal("6ca60314c4dd13e87733e798bfad13a9a8e03a0a52cecba3e0a4ff2576072744", HashOf(42));
+        Assert.Equal("a613761824340b2efce4c0b76baf895af5f90caa76c164668a207a777dbce0c2", HashOf(42));
     }
 }
