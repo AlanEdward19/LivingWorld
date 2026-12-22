@@ -65,3 +65,10 @@ Na retomada (#612, 2026-12-21, sob a trava única de FPS, 20 pares contra `df342
 alternados): Vila (150) 229,1 → 224,7 (−1,9%; p1 180,0 → 180,0); praça 157,4 → 150,5 (−4,4%, 1 de 3 pares abaixo; p1 108,0 → 110,0; pior quadro
 18,1 → 13,3 ms); draws 1513 → 1515 e 597 → 597; pisos ok. Sem regressão. Por quadro nada mudou: o aviso de ocupado sai no máximo a cada 2,5 s;
 o motor só muda no comando `go` do jogador, fora do caminho por NPC-tick.
+
+**#618 (AD-407, Esc da conversa e pulo):** nada por quadro mudou (o guia só é consultado quando chega uma tecla; a roda do "ir até" só
+no fim da barra). `client-stress.sh --compare --only village --rounds 8` contra `1301fc08`, sob a trava única, mas com `verify.sh` e
+medidas de custo de outros agentes no meio da série: Vila (150) 150,9 → 110,4 de mediana (as duas pontas caíram de ~190 para ~100 com a
+máquina cheia; deltas por par de −37% a +14%, mediana −9,2%, 4/8 abaixo; p1 mediana dos pares +1,4%); draws 1516 → 1516; piso ok;
+veredito do script: sem regressão. Motor: `Walk` de rumo zero não encerra o pulo; custo por NPC-tick 2,152 → 2,151 µs (alocação +0,08%).
+#633/#635/#643 (aviso de "Sem personagem" compacto, janelas do observador encaixadas, fundo da roda de uso): 2026-12-21 (windows, pareado, 8 pares alternados, tolerância 3% na média e 5% no p1) contra `1301fc08` (origin/main): casa aberta `perf:5` 60,0 → 60,0 FPS (p1 60,0 → 60,0, 0/8 pares abaixo), Praça da Cidade (400) às 17h 157,1 → 155,9 FPS (−0,8%, 1/8 abaixo; p1 113,0 → 111,8, 3/8 abaixo), draws iguais: sem regressão, pisos ok.
