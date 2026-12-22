@@ -306,23 +306,56 @@ func update_fade(hovered: Dictionary) -> void:
 
 func update_hover() -> void:
 	if app.stage == null or not app.rig.camera.is_inside_tree():
+		card_person = -1
 		app.tooltip.visible = false
+		sync_card()
 		return
 	var mouse: Vector2 = app.get_viewport().get_mouse_position()
 	if app.reading != null and app.reading.plan_open():
+		card_person = -1 # a dica é a da planta, não o cartão de alguém
 		app.reading.plan.update_tooltip(mouse)
+		sync_card()
 		return
+	hover_at(mouse)
+
+
+## A dica do que está sob o ponto `mouse` da tela (o mouse de agora em `update_hover`).
+func hover_at(mouse: Vector2) -> void:
 	if app.reading != null:
 		app.reading.on_hover(mouse)
 	var hit: Dictionary = hit_at(mouse)
 	update_fade(hit)
 	app.hover_text = describe(hit)
-	app.world_view.hover_npc(int(hit.id) if not hit.is_empty() and hit.kind == Registry.PERSON and not app.stage.active else -1)
+	card_person = int(hit.id) if not hit.is_empty() and hit.kind == Registry.PERSON else -1
+	app.world_view.hover_npc(card_person if not app.stage.active else -1)
 	var hovered: Control = app.get_viewport().gui_get_hovered_control() # #436: mouse sobre qualquer painel: sem dica da cena
 	app.tooltip.visible = app.hover_text != "" and not app.list_panel.get_global_rect().has_point(mouse) and hovered == null and not app.hover_held(mouse)
 	if app.tooltip.visible:
 		app.tooltip_label.text = app.hover_text
 		app.tooltip.position = mouse + Vector2(16, 18)
+	sync_card()
+
+
+var card_person := -1 ## #642: a pessoa sob o mouse (a dica dela é o cartão: nome, ação, ofício e humor)
+var _card_node: Node3D
+
+
+## #642 (AD-417): a etiqueta do nome sobre a pessoa e o cartão (a dica do mouse) não aparecem juntos para a mesma pessoa: com o cartão à
+## vista, a etiqueta dela some (o cartão já diz o nome e a ação, e mais); o cartão fecha (janela aberta, mouse fora), ela volta. A dica
+## chama aqui a cada mudança de visibilidade (`visibility_changed`) e `hover_at` a cada leitura do mouse.
+func sync_card() -> void:
+	if not is_instance_valid(app) or not app.is_inside_tree(): # o jogo saindo: nada a esconder
+		_card_node = null
+		return
+	var open: bool = card_person >= 0 and app.tooltip != null and app.tooltip.visible and app.director != null
+	var node: Node3D = app.director.person_node(card_person) if open else null
+	if node == _card_node:
+		return
+	if is_instance_valid(_card_node) and _card_node.has_method("set_card"):
+		_card_node.set_card(false)
+	_card_node = node
+	if node != null and node.has_method("set_card"):
+		node.set_card(true)
 
 
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).

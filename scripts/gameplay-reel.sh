@@ -9,7 +9,7 @@
 #   --out   pasta da saída (padrão artifacts/gameplay-reel): NN-cena.avi, reel.avi (tudo junto), fotos/*.png, index.md (uma linha
 #           por arquivo) e relatorio.md (defeitos que a gravação viu: relógio que pula, gente que teleporta, câmera que salta)
 #   --only  só as cenas pedidas (e as rodadas que as gravam)   --list  as cenas e as rodadas, sem gravar
-# Mesma semente e mesmo roteiro: o mesmo mundo e as mesmas cenas. Saída: 0 ok · 1 cena sem vídeo · 2 sem Godot/uso · 3 API fora.
+# Mesma semente e mesmo roteiro: o mesmo mundo e as mesmas cenas. Saída: 0 ok · 1 cena sem vídeo ou `reel-erro` · 2 sem Godot/uso · 3 API fora.
 set -uo pipefail
 
 # As cenas na ordem do vídeo, "cena:rodada". A rodada é um processo do Godot (um mundo): `vila` cria a Vila pelo menu e joga nela;
@@ -20,8 +20,8 @@ REEL_SEED=4242 # a semente da Vila do menu (a Cidade usa a do período)
 # O roteiro de cada rodada (`;` separa os passos; `snap:arquivo|descrição` vira uma linha do index.md).
 reel_steps_of() {
   case "$1" in
-    vila) printf '%s' "menu;rec:menu,1.5;snap:menu-titulo|Tela de título;wait:3;new;wait:2;period:cidade-media;wait:2;snap:menu-periodo|Novo mundo: a escolha do lugar e da época;step:1;worldseed:$REEL_SEED,Vale do Reel;wait:2;snap:menu-semente|Novo mundo: nome e semente;step:2;wait:2;snap:menu-gente|Novo mundo: a gente que vai morar lá;step:3;wait:3;snap:menu-planta|Novo mundo: a planta antes de criar;step:4;wait:2.5;snap:menu-resumo|Novo mundo: o resumo;cut;createplay;wait:2;pace:1;creator;rec:criacao,1.5;creatorset:name=Helena,sex=1,age=27,role=relative,family=0;wait:2;snap:criacao-origem|Criador: de onde você vem (agregada a uma família);creatorstep:2;wait:2.5;snap:criacao-identidade|Criador: identidade;creatorstep:3;creatorlook:$REEL_SEED;wait:3;snap:criacao-aparencia|Criador: aparência com a prévia do motor;creatorstep:4;wait:2;creatorstep:5;wait:2.5;snap:criacao-revisar|Criador: revisar antes de entrar;cut;creatorcreate;rec:chegada,1;snap:chegada-guia|Chegada: o guia dos primeiros passos;wait:3;guide:close;wait:1;orbit:70,5;snap:chegada-rua|Chegada: a rua em volta da casa;cut;use:Entrar;inside:2;rec:casa,1.5;inside;snap:casa-dentro|Dentro de casa: o telhado some e a família está lá;orbit:90,6;cam:first;wait:1;snap:casa-primeira-porta|Logo depois de entrar: 1ª pessoa (C) sem girar o olhar;orbit:-120,5;snap:casa-primeira|Dentro de casa em 1ª pessoa;orbit:30,2;cam:third;wait:1;cut;pace:off;talkhome;rec:conversa,1;inside;snap:conversa-abre|Conversa com quem mora junto;wait:2;pick:1;wait:4;inside;snap:conversa-fala|Conversa: a resposta;wait:2;cut;key:Escape;wait:1;pace:1;use:Sair;wait:3;rec:andar,1;gobuilding:far,6;snap:andar-terceira|Clique num prédio: o corpo segue a rota pela rua (3ª pessoa);orbit:60,3;cam:first;wait:4;snap:andar-primeira|A mesma caminhada em 1ª pessoa;cam:third;orbit:-60,3;snap:andar-volta|A rua de outro ângulo;cut;pace:off;closemenu;rec:pular,0.5;key:6;wait:3;snap:pular|Pular: o tempo corre com o corpo parado;wait:2;key:1;wait:1.5;snap:pular-volta|De volta ao 1×;cut;unplayer;wait:2;pace:1;workfollow:0,cidade-media;cam:third;rec:trabalho,1.5;snap:trabalho|Um morador trabalhando agora (quem o motor diz);orbit:90,8;snap:trabalho-orbita|O trabalho de outro ângulo;cut;closeall;cam:iso;pace:60;tohour:3;rec:vila-dia,0.5;dolly:0.8,4;snap:vila-dia|A Vila de dia a 60×, vista de cima: a virada da hora põe a gente a andar;orbit:120,12;snap:vila-dia-orbita|A Vila de dia a 60×, de outro ângulo;cut;pace:60;tohour:20h3;rec:vila-noite,1;snap:vila-noite|A Vila às 20 h a 60×: lampiões e janelas;orbit:120,10;snap:vila-noite-orbita|A Vila à noite de outro ângulo;cut;economy;rec:paineis,1;wait:3;snap:paineis-tesouro|Observador: o Tesouro da cidade;closeall;audit;wait:3;snap:paineis-auditoria|Observador: a auditoria do admin;closeall;wait:1;cut;quit" ;;
-    cidade) printf '%s' "wait:3;city;wait:3;praca:20,30;pace:60;tohour:18h3;rec:praca,1;snap:praca|Praça da Cidade perto das 18 h a 60×, câmera de gente;orbit:120,10;snap:praca-orbita|Praça da Cidade: a multidão de outro ângulo;cut;quit" ;;
+    vila) printf '%s' "menu;rec:menu,1.5;snap:menu-titulo|Tela de título;wait:3;new;wait:2;period:cidade-media;wait:2;snap:menu-periodo|Novo mundo: a escolha do lugar e da época;step:1;worldseed:$REEL_SEED,Vale do Reel;wait:2;snap:menu-semente|Novo mundo: nome e semente;step:2;wait:2;snap:menu-gente|Novo mundo: a gente que vai morar lá;step:3;wait:3;snap:menu-planta|Novo mundo: a planta antes de criar;step:4;wait:2.5;snap:menu-resumo|Novo mundo: o resumo;cut;createplay;wait:2;pace:1;creator;rec:criacao,1.5;creatorset:name=Helena,sex=1,age=27,role=relative,family=0,outfit=2,look.hairCurl=100;wait:2;snap:criacao-origem|Criador: de onde você vem (agregada a uma família);creatorstep:2;wait:2.5;snap:criacao-identidade|Criador: identidade;creatorstep:3;creatorlook:$REEL_SEED;wait:3;snap:criacao-aparencia|Criador: aparência com a prévia do motor;creatorstep:4;wait:2;creatorstep:5;wait:2.5;snap:criacao-revisar|Criador: revisar antes de entrar;cut;creatorcreate;rec:chegada,1;snap:chegada-guia|Chegada: o guia dos primeiros passos;wait:3;guide:close;wait:1;orbit:70,5;snap:chegada-rua|Chegada: a rua em volta da casa;cut;use:Entrar;inside:2;rec:casa,1.5;inside;snap:casa-dentro|Dentro de casa: o telhado some e a família está lá;orbit:90,6;cam:first;wait:1;snap:casa-primeira-porta|Logo depois de entrar: 1ª pessoa (C) sem girar o olhar;orbit:-120,5;snap:casa-primeira|Dentro de casa em 1ª pessoa;orbit:30,2;cam:third;wait:1;cut;pace:off;talkhome;rec:conversa,1;inside;snap:conversa-abre|Conversa com quem mora junto;wait:2;pick:1;wait:4;inside;snap:conversa-fala|Conversa: a resposta;wait:2;cut;key:Escape;wait:1;pace:1;use:Sair;wait:3;rec:andar,1;gobuilding:far,6;snap:andar-terceira|Clique num prédio: o corpo segue a rota pela rua (3ª pessoa);orbit:60,3;cam:first;wait:4;snap:andar-primeira|A mesma caminhada em 1ª pessoa;cam:third;orbit:-60,3;snap:andar-volta|A rua de outro ângulo;cut;pace:off;closemenu;rec:pular,0.5;key:6;wait:3;snap:pular|Pular: o tempo corre com o corpo parado;wait:2;key:1;wait:1.5;snap:pular-volta|De volta ao 1×;cut;unplayer;wait:2;pace:1;workfollow:0,cidade-media;cam:third;rec:trabalho,1.5;snap:trabalho|Um morador trabalhando agora (quem o motor diz);orbit:90,8;snap:trabalho-orbita|O trabalho de outro ângulo;cut;closeall;cam:iso;pace:60;tohour:3;rec:vila-dia,0.5;dolly:0.8,4;snap:vila-dia|A Vila de dia a 60×, vista de cima: a virada da hora põe a gente a andar;orbit:120,12;snap:vila-dia-orbita|A Vila de dia a 60×, de outro ângulo;cut;pace:60;tohour:20h3;rec:vila-noite,1;snap:vila-noite|A Vila às 20 h a 60×: lampiões e janelas;orbit:120,10;snap:vila-noite-orbita|A Vila à noite de outro ângulo;cut;economy;rec:paineis,1;wait:3;snap:paineis-tesouro|Observador: o Tesouro da cidade;closeall;audit;wait:3;snap:paineis-auditoria|Observador: a auditoria do admin;closeall;wait:1;cut;quit" ;;
+    cidade) printf '%s' "wait:3;city;wait:3;praca:20,30;pace:60;tohour:18h3;rec:praca,1;snap:praca|Praça da Cidade perto das 18 h a 60×, câmera de gente;orbit:120,10;snap:praca-orbita|Praça da Cidade: a multidão de outro ângulo;cut;skin:praca-orbita;praca:20,30;wait:1;skin:praca-gente-1;orbit:120,1;skin:praca-gente-2;orbit:120,1;skin:praca-gente-3;quit" ;;
   esac
 }
 
@@ -106,6 +106,7 @@ limited() { if command -v timeout >/dev/null 2>&1; then timeout "$LIMIT" "$@"; e
 export LW_API_URL="$API" LW_ADMIN_TOKEN="$ADMIN" LW_REEL_DIR="$(native "$OUT/fotos")" LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT"
 bash scripts/godot-dev.sh --headless --path client/godot --editor --import --quit >/dev/null 2>&1 || true
 : >"$WORK/marks.txt"; : >"$WORK/snaps.txt"; : >"$WORK/checks.txt"
+status=0
 for run in $(reel_runs); do
   need=0; for s in $(reel_scenes_of "$run"); do wanted "$s" && need=1; done
   [ "$need" = 1 ] || continue
@@ -117,14 +118,15 @@ for run in $(reel_runs); do
     -- --steps "$(reel_steps_of "$run")" >"$WORK/$run.log" 2>&1
   echo "  código $? em $((SECONDS - t)) s; $(grep -c '^reel-mark: start' "$WORK/$run.log") cenas marcadas"
   grep -E 'SCRIPT ERROR' -A2 "$WORK/$run.log" | head -n 12 >&2
+  grep '^reel-erro: ' "$WORK/$run.log" >&2 && status=1 # #670: o jogo recusou o roteiro (outro período)
   reel_marks "$run" "$WORK/$run.log" >>"$WORK/marks.txt"
   grep '^reel-snap: ' "$WORK/$run.log" | sed 's/^reel-snap: //' >>"$WORK/snaps.txt"
-  grep -E '^reel-(check|ritmo|motor|wall|wall-trecho|dentro): ' "$WORK/$run.log" >>"$WORK/checks.txt"
+  grep -E '^reel-(check|ritmo|motor|wall|wall-trecho|dentro|poste|pele): ' "$WORK/$run.log" >>"$WORK/checks.txt"
   cp "$WORK/$run.log" "$OUT/$run.log"
 done
 
 # Um AVI por cena (na ordem do vídeo) e o arquivo único com todas.
-n=0; status=0; made=()
+n=0; made=()
 for e in $REEL_SCENES; do
   s="${e%%:*}"; run="${e#*:}"
   wanted "$s" || continue
@@ -165,6 +167,9 @@ done
   echo "o turno da Lavoura pelo dado do período e o nascer do sol do motor (o começo de quem é do meio e a folga do cronotipo)."
   echo "\`reel-dentro\` (#630): 2 s depois do Entrar e em cada foto de dentro, \`modo\` (interior = a casa em foco), o telhado fora do desenho"
   echo "e \`moradores_no_quadro\` (vistos/na casa, fora o corpo)."
+  echo "\`reel-poste\` (#636): em cada foto, \`poste_mais_perto_m\` (do corpo seguido ao poste de lampião mais perto) e \`corpos_no_poste\`"
+  echo "(corpos desenhados com o centro a menos de 0,3 m do eixo de um poste)."
+  echo "\`reel-pele\` (#642): a pele dos rostos à vista na foto (pixels medidos, quantos abaixo de 10% de luminância, o mais escuro)."
   echo
   sed 's/^/- /' "$WORK/checks.txt"
 } >"$OUT/relatorio.md"
