@@ -72,6 +72,7 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 		"snap":
 			await _snap(app, arg)
 			print("reel-poste: %s %s" % [scene_name, post_report(app)])
+			print("reel-enfeite: %s %s" % [scene_name, prop_report(app)])
 		"orbit":
 			var rad := deg_to_rad(float(arg.get_slice(",", 0)))
 			await _ease(app, float(arg.get_slice(",", 1)), func(step: float): app.rig.orbit(rad * step))
@@ -194,9 +195,40 @@ static func post_report(app: Node) -> String:
 		var node: Node3D = app.world_view.npc_nodes[id]
 		if is_instance_valid(node) and node.is_visible_in_tree():
 			var q := Vector2(node.global_position.x, node.global_position.z) / Grid.CELL
-			if index.nearest_m(q, index.near(q)) < 0.3:
+			if index.nearest_m(q, index.all()) < 0.3:
 				through += 1
 	return "corpo=%s poste_mais_perto_m=%s corpos_no_poste=%d postes=%d" % [at, ("%.2f" % nearest) if nearest < INF else "-", through, index.all().size()]
+
+
+## #669: a distância (m) do corpo seguido à borda do enfeite de chão mais perto (cerca, barril, caixote, pilha do canteiro), quantos
+## corpos desenhados estão a menos de 0,3 m de um, e, na cidade inteira, a menor distância de um enfeite ao eixo da porta e à calçada.
+static func prop_report(app: Node) -> String:
+	if app.world_view == null or app.world_view.buildings == null:
+		return "sem_mundo"
+	var index = app.world_view.buildings.posts
+	var rects: Array = []
+	var axis := INF
+	var lane := INF
+	for id in index.props:
+		var node: Node3D = app.world_view.buildings.nodes[id]
+		for rect: Rect2 in index.props[id]:
+			rects.append(rect)
+			var gaps: Vector2 = index.way_gaps(rect, node.get_meta("door_at"), node.get_meta("door_out"))
+			axis = minf(axis, gaps.x)
+			lane = minf(lane, gaps.y)
+	var body: Node3D = app.rig.following if app.rig != null and is_instance_valid(app.rig.following) else app.player_actor()
+	var nearest := INF
+	if body != null and is_instance_valid(body):
+		nearest = index.nearest_prop_m(Vector2(body.global_position.x, body.global_position.z) / Grid.CELL, rects)
+	var through := 0
+	for id in app.world_view.npc_nodes:
+		var other: Node3D = app.world_view.npc_nodes[id]
+		if is_instance_valid(other) and other.is_visible_in_tree() \
+				and index.nearest_prop_m(Vector2(other.global_position.x, other.global_position.z) / Grid.CELL, rects) < 0.3:
+			through += 1
+	return "enfeite_mais_perto_m=%s corpos_no_enfeite=%d enfeites=%d predios=%d eixo_da_porta_min_m=%s calcada_min_m=%s pessoas=%d" % [
+		("%.2f" % nearest) if nearest < INF else "-", through, rects.size(), index.props.size(), ("%.2f" % axis) if axis < INF else "-",
+		("%.2f" % lane) if lane < INF else "-", app.world_view.npc_nodes.size()]
 
 
 ## O passo do menu; o retorno diz se o jogo abriu (`createplay`): quem chama segue com os passos seguintes no jogo.
