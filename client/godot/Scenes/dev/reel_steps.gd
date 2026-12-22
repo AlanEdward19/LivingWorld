@@ -71,6 +71,7 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			_cut(app)
 		"snap":
 			await _snap(app, arg)
+			print("reel-poste: %s %s" % [scene_name, post_report(app)])
 		"orbit":
 			var rad := deg_to_rad(float(arg.get_slice(",", 0)))
 			await _ease(app, float(arg.get_slice(",", 1)), func(step: float): app.rig.orbit(rad * step))
@@ -173,6 +174,29 @@ static func inside_report(app: Node) -> String:
 			seen += 1
 	return "modo=%s camera=%s corpo_no_predio=%d casa=%d telhado_oculto=%s moradores_no_quadro=%d/%d" % ["interior" if stage.active else "rua",
 		app.rig.mode, app.player_hud.building_id if app.player_hud != null else -1, house, roof_hidden, seen, total]
+
+
+## #636: a distância (m, no chão) do corpo seguido (o da câmera; sem ele, o do jogador) ao poste de lampião mais perto, e quantos corpos
+## desenhados estão com o centro a menos de 0,3 m (o raio do corpo) do eixo de um poste (um atravessando o outro).
+static func post_report(app: Node) -> String:
+	if app.world_view == null or app.world_view.buildings == null:
+		return "sem_mundo"
+	var index = app.world_view.buildings.posts
+	var body: Node3D = app.rig.following if app.rig != null and is_instance_valid(app.rig.following) else app.player_actor()
+	var nearest := INF
+	var at := "-"
+	if body != null and is_instance_valid(body):
+		var p := Vector2(body.global_position.x, body.global_position.z) / Grid.CELL
+		nearest = index.nearest_m(p, index.all())
+		at = "%.2f,%.2f" % [p.x, p.y]
+	var through := 0
+	for id in app.world_view.npc_nodes:
+		var node: Node3D = app.world_view.npc_nodes[id]
+		if is_instance_valid(node) and node.is_visible_in_tree():
+			var q := Vector2(node.global_position.x, node.global_position.z) / Grid.CELL
+			if index.nearest_m(q, index.near(q)) < 0.3:
+				through += 1
+	return "corpo=%s poste_mais_perto_m=%s corpos_no_poste=%d postes=%d" % [at, ("%.2f" % nearest) if nearest < INF else "-", through, index.all().size()]
 
 
 ## O passo do menu; o retorno diz se o jogo abriu (`createplay`): quem chama segue com os passos seguintes no jogo.
