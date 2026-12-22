@@ -338,6 +338,7 @@ class Watch extends Node:
 	var water_pieces := 0 ## #637: trechos de água separados que o motor diz (o que se desenha: rio, lago e cada fonte)
 	var longest_link_m := 0.0 ## #640: a linha de conversa mais longa desenhada na cena (m)
 	const SPRING_WATER_CELLS := 0.46 ## o raio da água desenhada de uma fonte de uma célula (water_renderer: limiar 0,75, alcance 1,25)
+	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
 
 	func _process(delta: float) -> void:
 		frames += 1
@@ -354,24 +355,10 @@ class Watch extends Node:
 		var now := {}
 		_note_water()
 		if app.world_view != null:
-			for id in app.world_view.npc_nodes:
-				var node: Node3D = app.world_view.npc_nodes[id]
-				if node == null or not is_instance_valid(node) or not node.is_visible_in_tree():
-					continue
-				now[id] = node.global_position
-				_seen[id] = true
-				var at: Vector2i = grid.to_cell(node.global_position)
-				if _springs.has(at) and Vector2(node.global_position.x - (at.x + 0.5) * grid.CELL, node.global_position.z - (at.y + 0.5) * grid.CELL).length() < SPRING_WATER_CELLS * grid.CELL:
-					_in_spring[id] = true
-				if _last.has(id):
-					var moved: float = (now[id] - _last[id]).length() * grid.cell_meters
-					worst_m = maxf(worst_m, moved)
-					if moved > 0.01:
-						_walking[id] = true
-						if world_s > 0.0:
-							_paces.append(moved / world_s)
-					if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
-						teleports += 1
+			_follow(app.world_view.npc_nodes, "", now, world_s)
+		var stage = app.get("stage")
+		if stage != null and stage.get("interior_view") != null:
+			_follow(stage.interior_view.occupant_nodes, "casa:", now, world_s) # #627: quem mora na casa em foco (bonecos da casa, não os da rua)
 		_last = now
 		if app.world_view != null and app.world_view.get("npcs") != null:
 			var npcs = app.world_view.npcs
@@ -384,12 +371,37 @@ class Watch extends Node:
 				camera_jumps += 1
 			_last_cam = cam.global_position
 
+	func _follow(nodes: Dictionary, prefix: String, now: Dictionary, world_s: float) -> void:
+		for id in nodes:
+			var node: Node3D = nodes[id]
+			if node == null or not is_instance_valid(node) or not node.is_visible_in_tree():
+				continue
+			var key := prefix + str(id)
+			now[key] = node.global_position
+			_seen[key] = true
+			if prefix == "": # #637: quem pisa na água desenhada de uma fonte (na rua; dentro de casa não há fonte)
+				var grid := preload("res://Scenes/grid.gd")
+				var at: Vector2i = grid.to_cell(node.global_position)
+				if _springs.has(at) and Vector2(node.global_position.x - (at.x + 0.5) * grid.CELL, node.global_position.z - (at.y + 0.5) * grid.CELL).length() < SPRING_WATER_CELLS * grid.CELL:
+					_in_spring[key] = true
+			if not _last.has(key):
+				continue
+			var moved: float = (now[key] - _last[key]).length() * preload("res://Scenes/grid.gd").cell_meters
+			worst_m = maxf(worst_m, moved)
+			if moved > 0.01:
+				_walking[key] = true
+				if world_s > 0.0:
+					_paces.append(moved / world_s)
+					_fastest[key] = maxf(float(_fastest.get(key, 0.0)), moved / world_s)
+			if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
+				teleports += 1
+
 	func report() -> String:
 		var sorted := _paces.duplicate()
 		sorted.sort()
-		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d vel_mps=%s" +
+		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d vel_mps=%s vel_max_pessoa=%s" +
 			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, pace_spread(sorted), water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
+			clock_jumps, teleports, worst_m, camera_jumps, pace_spread(sorted), fastest(_fastest), water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
 
 
 	## #637: a água que o motor diz agora (trechos e fontes), refeita só quando a lista de células muda.
@@ -416,6 +428,18 @@ class Watch extends Node:
 						if store.rivers.has(next) and not seen.has(next):
 							seen[next] = true
 							queue.append(next)
+
+
+	## #627: as 3 pessoas mais rápidas da cena ("id:m/s", "casa:id" para quem está na casa em foco), da maior para a menor; "-" sem ninguém.
+	static func fastest(by_person: Dictionary) -> String:
+		var keys := by_person.keys()
+		if keys.is_empty():
+			return "-"
+		keys.sort_custom(func(a, b): return float(by_person[a]) > float(by_person[b]))
+		var out := PackedStringArray()
+		for key in keys.slice(0, 3):
+			out.append("%s:%.2f" % [key, float(by_person[key])])
+		return ",".join(out)
 
 
 	## #597: "p50/p95/máx" das velocidades desenhadas (já em ordem), em m/s de mundo; "-" sem ninguém andando.

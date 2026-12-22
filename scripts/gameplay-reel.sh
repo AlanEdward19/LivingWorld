@@ -154,7 +154,8 @@ done
   echo
   echo "Por cena: \`saltos_relogio\` (o relógio do mundo pulou mais de 0,5 s num quadro), \`teleportes\` (alguém andou mais de 1 m num"
   echo "quadro), \`saltos_camera\` (> 3 m num quadro), \`vel_mps\` (#597: p50/p95/máx da velocidade desenhada de quem anda, em m/s de"
-  echo "mundo; andar é ~1–2 m/s, correr ~3) e o ritmo (\`k\`: tempo de vídeo por tempo real; o motor andou o mesmo k)."
+  echo "mundo; andar é ~1–2 m/s, correr ~3), \`vel_max_pessoa\` (#627: as 3 pessoas mais rápidas, \`casa:id\` = quem está na casa em foco)"
+  echo "e o ritmo (\`k\`: tempo de vídeo por tempo real; o motor andou o mesmo k)."
   echo "#637/#640: \`agua_trechos\` (trechos de água separados que o motor diz: riacho, lago, cada fonte), \`celulas_fonte\`,"
   echo "\`pisando_fonte\` (pessoas com o centro dentro da água desenhada de uma fonte em algum quadro) e \`feixe_max_m\` (a linha de conversa mais longa)."
   echo "Em \`pular\` o motor corre minutos de mundo por tick (é o pulo do tempo): ali o salto de quem anda é o que o jogo mostra ao pular."
