@@ -223,6 +223,7 @@ static func coif() -> Mesh:
 
 const SHELL_STEPS := 48 ## alturas do corte do chapéu, da linha de baixo ao topo (~2,5 mm cada)
 const HAT_MARGIN := 0.006 ## o cabelo achatado fica esta folga para dentro do chapéu (nada piscando na mesma superfície)
+const HAT_TUCK := 0.05 ## a faixa logo abaixo da linha do chapéu em que o cabelo fica preso sob a borda dele (um anel do cabelo cheio)
 
 
 ## #650 (AD-417): o contorno de fora de um chapéu no espaço da cabeça, lido da malha dele: o maior raio do corte em cada altura (de
@@ -278,10 +279,15 @@ static func shell_radius(shell: Dictionary, y: float) -> float:
 
 
 ## #650: um ponto do cabelo (espaço da cabeça) levado para dentro do chapéu: acima da linha em que ele assenta fica sob o topo e dentro
-## do raio do contorno; abaixo dela não muda (o volume do cabelo sai por baixo da aba, como de verdade).
+## do raio do contorno; logo abaixo dela (`HAT_TUCK`) fica dentro da borda de baixo do chapéu (preso sob ela: sem isso o triângulo
+## entre um anel achatado e um solto cruzava o chapéu em dentes); mais abaixo não muda (o volume sai por baixo da aba, como de verdade).
 static func fit_under(p: Vector3, shell: Dictionary) -> Vector3:
-	if shell.is_empty() or p.y <= float(shell.band):
+	if shell.is_empty() or p.y < float(shell.band) - HAT_TUCK:
 		return p
+	if p.y <= float(shell.band):
+		var rim := Vector2(p.x, p.z)
+		var edge := maxf(shell_radius(shell, float(shell.band)) - HAT_MARGIN, 0.0)
+		return p if rim.length() <= edge else Vector3(rim.normalized().x * edge, p.y, rim.normalized().y * edge)
 	var y := minf(p.y, float(shell.top) - HAT_MARGIN)
 	var flat := Vector2(p.x, p.z)
 	var reach := maxf(shell_radius(shell, y) - HAT_MARGIN, 0.0)

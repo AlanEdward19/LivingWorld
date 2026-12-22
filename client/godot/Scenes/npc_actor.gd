@@ -930,8 +930,8 @@ func _sync_props() -> void:
 		_get_bed().visible = pose == "sleep" and use_bed
 	if pose == "power" or _aura != null:
 		_get_aura().visible = pose == "power"
-	if pose == "socialize" or _bubble != null:
-		_get_bubble().visible = pose == "socialize"
+	if _talks() or _bubble != null:
+		_get_bubble().visible = _talks()
 	var asleep := pose == "sleep" or UseMotion.asleep(base_pose()) # #315: o cochilo sentado também
 	if asleep or _zzz != null:
 		_get_zzz().visible = asleep
@@ -1057,6 +1057,14 @@ func _refresh_thought() -> void:
 		_thought.visible = shown and thought_text != ""
 	if _mood_tag != null:
 		_mood_tag.visible = shown and mood_text != ""
+	if _bubble != null:
+		_bubble.visible = _talks()
+
+
+## #642: o balão de conversa à vista: conversando e com o corpo à vista de perto (como o balão do pensamento; longe, na bolha ou na
+## figura sem pose, não se lê e só custaria desenho).
+func _talks() -> bool:
+	return pose == "socialize" and not bubble and not far_lod and not _first_person
 
 
 func set_self(value: bool) -> void:

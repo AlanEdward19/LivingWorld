@@ -154,7 +154,7 @@ func test_the_talk_balloon_is_a_light_balloon_with_dark_dots_above_every_hat() -
 		var balloon = actor._get_bubble()
 		check(balloon is MeshInstance3D, "o balão de conversa é um balão desenhado (não pontos soltos)")
 		if balloon is MeshInstance3D:
-			var top: float = actor._head.position.y + float(Props.hat_shell(kind).top) * actor._head.scale.y
+			var top: float = actor._head.position.y + float(_props().hat_shell(kind).top) * actor._head.scale.y
 			check(balloon.position.y > top + 0.05, "%s: a base do balão (%.2f) fica acima do alto do chapéu (%.2f)" % [kind, balloon.position.y, top])
 			var lists := MeshArrays.indexed(balloon.mesh)
 			var lowest := INF
@@ -162,14 +162,14 @@ func test_the_talk_balloon_is_a_light_balloon_with_dark_dots_above_every_hat() -
 				lowest = minf(lowest, v.y)
 			check(lowest >= 0.0, "%s: nada do balão desce abaixo da base (%.3f)" % [kind, lowest])
 		actor.free()
-	var colors: PackedColorArray = Props.talk_balloon(2).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var colors: PackedColorArray = (_props().talk_balloon(2) as Mesh).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var light := 0
 	var dark := 0
 	for c in colors:
 		light += int(c.get_luminance() > 0.8)
 		dark += int(c.get_luminance() < 0.25)
 	check(light > 0 and dark > 0 and light + dark == colors.size(), "papel claro, contorno e pontos escuros (o contrário de olhos brancos)")
-	eq(Props.balloon_material().billboard_mode, BaseMaterial3D.BILLBOARD_ENABLED, "sempre de frente para a câmera")
+	eq((_props().balloon_material() as BaseMaterial3D).billboard_mode, BaseMaterial3D.BILLBOARD_ENABLED, "sempre de frente para a câmera")
 
 
 func test_the_name_tag_and_the_card_never_show_together_for_the_same_person() -> void:
@@ -200,3 +200,9 @@ func test_the_name_tag_and_the_card_never_show_together_for_the_same_person() ->
 	app.selection.hover_at(point + Vector2(300, 300))
 	eq(actor.label_visible(), true, "o mouse saiu: a etiqueta da seguida volta")
 	app.free()
+
+
+## `Props` sem tipo: as funções do balão e do contorno do chapéu são chamadas na hora (na `main`, sem elas, o teste falha em vez de
+## o arquivo não carregar).
+func _props() -> Variant:
+	return Props
