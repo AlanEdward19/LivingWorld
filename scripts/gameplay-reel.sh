@@ -105,7 +105,7 @@ ADMIN="reel-$$-$RANDOM"
 # gravações na mesma: a segunda API morria e o `curl` de prontidão ouvia a da outra. Falso = o processo morreu ou não escutou.
 launch_api() {
   local d="$WORK/data-$1" log="$WORK/api-$1.log"
-  mkdir -p "$d"
+  mkdir -p "$d"; : >"$log" # a espera lê o log antes de a API escrever nele
   ADMIN_TOKEN="$ADMIN" LW_DATA_DIR="$(native "$d")" ConnectionStrings__World="Data Source=$(native "$d/reel.db")" TICK_LOOP_ENABLED=true \
     dotnet "$API_DIR/LivingWorld.Api.dll" --urls "$2" --Logging:LogLevel:Microsoft.Hosting.Lifetime=Information >"$log" 2>&1 &
   API_PID=$!
