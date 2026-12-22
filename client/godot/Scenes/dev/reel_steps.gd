@@ -24,11 +24,13 @@ const TELEPORT_M := 1.0 ## folga fixa do passo de um quadro (m)
 const RUN_MPS := 3.0 ## correndo: passo de um quadro acima de TELEPORT_M + isto × os segundos de mundo do quadro = teleporte
 const CAMERA_JUMP_M := 3.0 ## câmera que anda mais que isto num quadro saltou
 const CLOCK_JUMP_S := 0.5 ## relógio do mundo que pula mais que isto além do ritmo num quadro (segundos de mundo)
+const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o plano perto da câmera dentro de parede
 
 static var pace := 1.0 ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
 static var pacer: Node
 static var watch: Node
 static var scene_name := ""
+static var gap: Node ## #598: entre as cenas (entrar, sair, carregar) o jogo segue: conta os quadros com a câmera na parede fora do corte também
 
 
 ## Os nomes dos passos daqui (o test-gameplay-reel.sh confere o roteiro contra eles e os do dev_steps/menu_steps).
@@ -43,13 +45,22 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			await _rec(app, arg, func() -> bool: return _game_ready(app))
 			watch = Watch.new()
 			watch.app = app
+			watch.scene = scene_name
 			app.add_child(watch)
+			if gap == null or not is_instance_valid(gap):
+				gap = Gap.new()
+				gap.app = app
+				app.add_child(gap)
+			gap.close(scene_name)
 		"cut":
 			var motor: Dictionary = (await app.api.transport.request("GET", "/simulation/status")).body
 			var route_clock = app.world_view.npcs.clock if app.world_view != null and app.world_view.get("npcs") != null else null
 			var ahead_s: float = (route_clock.tick - float(motor.get("atMs", 0)) / 3600000.0) * 3600.0 if route_clock != null else 0.0
 			print("reel-motor: %s ritmo=%s pausado=%s acelerado=%s Δ=%s ticks/s=%s cliente_a_frente_s=%.0f" % [scene_name, motor.get("rhythm"),
 				motor.get("isPaused"), motor.get("accelerated"), motor.get("tickDeltaMs"), motor.get("ticksPerSecond"), ahead_s])
+			var sky = app.day_cycle # #644: o nascer e o pôr do motor, e o rótulo do relógio contra a luz da cena (Amanhecer/Entardecer com luz plena é defeito)
+			print("reel-motor: %s sol: nascer=%.2f pôr=%.2f hora=%.2f fase=%s luz=%.2f rotulo_incoerente=%d" % [scene_name, sky.sunrise, sky.sunset, sky.hour,
+				sky.phase_name(), sky.daylight(), 1 if (sky.phase_name() in ["Amanhecer", "Entardecer"] and sky.daylight() >= sky.GOLDEN_LIGHT) else 0])
 			_cut(app)
 		"snap":
 			await _snap(app, arg)
@@ -169,6 +180,8 @@ static func _cut(host: Node) -> void:
 		print("reel-check: %s %s" % [scene_name, watch.report()])
 		watch.queue_free()
 	watch = null
+	if gap != null and is_instance_valid(gap):
+		gap.after = scene_name
 	if pacer != null and is_instance_valid(pacer):
 		print("reel-ritmo: %s k=%.2f quadro_real=%d ms atrasados=%d" % [scene_name, pace, int(pacer.budget_us / 1000), pacer.late])
 		pacer.late = 0
@@ -338,6 +351,9 @@ class Watch extends Node:
 	var water_pieces := 0 ## #637: trechos de água separados que o motor diz (o que se desenha: rio, lago e cada fonte)
 	var longest_link_m := 0.0 ## #640: a linha de conversa mais longa desenhada na cena (m)
 	const SPRING_WATER_CELLS := 0.46 ## o raio da água desenhada de uma fonte de uma célula (water_renderer: limiar 0,75, alcance 1,25)
+	var wall_frames := 0 ## #598: quadros com o plano perto da câmera dentro de parede, verga ou prédio (`camera_wall_probe.gd`)
+	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
+	var scene := "" ## a cena gravada
 	var _fastest := {} ## #627: pessoa -> a maior velocidade desenhada dela na cena (m/s de mundo)
 
 	func _process(delta: float) -> void:
@@ -370,6 +386,13 @@ class Watch extends Node:
 			if _last_cam != Vector3.INF and (cam.global_position - _last_cam).length() * grid.cell_meters > CAMERA_JUMP_M:
 				camera_jumps += 1
 			_last_cam = cam.global_position
+			var touched := WallProbe.camera_hit(app, cam)
+			if touched != "":
+				wall_frames += 1
+				if wall_first == "":
+					wall_first = "quadro %d: %s" % [frames, touched]
+					print("reel-wall: %s %s" % [scene, wall_first])
+					WallProbe.shoot(app, "parede-%s" % scene)
 
 	func _follow(nodes: Dictionary, prefix: String, now: Dictionary, world_s: float) -> void:
 		for id in nodes:
@@ -395,13 +418,16 @@ class Watch extends Node:
 					_fastest[key] = maxf(float(_fastest.get(key, 0.0)), moved / world_s)
 			if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
 				teleports += 1
+				if teleports <= 20: # #637: quem saltou e de onde para onde (célula do motor), para achar a causa no log
+					var g := preload("res://Scenes/grid.gd")
+					print("reel-teleporte: ", scene, " ", key, " ", g.to_cell(_last[key]), " -> ", g.to_cell(now[key]), " ", snappedf(moved, 0.01), " m")
 
 	func report() -> String:
 		var sorted := _paces.duplicate()
 		sorted.sort()
-		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d vel_mps=%s vel_max_pessoa=%s" +
+		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s" +
 			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, pace_spread(sorted), fastest(_fastest), water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
 
 
 	## #637: a água que o motor diz agora (trechos e fontes), refeita só quando a lista de células muda.
@@ -448,3 +474,33 @@ class Watch extends Node:
 			return "-"
 		var at := func(q: float) -> float: return sorted[mini(sorted.size() - 1, int(sorted.size() * q))]
 		return "%.2f/%.2f/%.2f" % [at.call(0.5), at.call(0.95), sorted[sorted.size() - 1]]
+
+
+## #598: fora das cenas gravadas (entre o `cut` de uma e o `rec` da outra: entrar e sair de casa, carregar) o jogo segue desenhando; conta
+## os quadros com o plano perto da câmera dentro de parede ali também e imprime o trecho (`reel-wall-trecho`) quando a cena seguinte começa.
+class Gap extends Node:
+	var app: Node
+	var after := "" ## a cena que acabou ("" dentro de uma cena e antes da primeira: o carregamento do jogo não conta)
+	var frames := 0
+	var wall_frames := 0
+	var wall_first := ""
+
+	func _process(_delta: float) -> void:
+		if after == "": # dentro de uma cena quem conta é o Watch
+			return
+		frames += 1
+		var cam: Camera3D = app.get_viewport().get_camera_3d()
+		var touched := WallProbe.camera_hit(app, cam)
+		if touched != "":
+			wall_frames += 1
+			if wall_first == "":
+				wall_first = "quadro %d: %s" % [frames, touched]
+				WallProbe.shoot(app, "parede-depois-de-%s" % after)
+
+	func close(next: String) -> void:
+		if after != "":
+			print("reel-wall-trecho: %s->%s quadros=%d camera_na_parede=%d%s" % [after, next, frames, wall_frames, (" primeiro=" + wall_first) if wall_first != "" else ""])
+		after = ""
+		frames = 0
+		wall_frames = 0
+		wall_first = ""

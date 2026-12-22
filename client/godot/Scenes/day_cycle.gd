@@ -15,7 +15,8 @@ const Look := preload("res://Scenes/render/weather_look.gd")
 const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 const DEFAULT_SUNRISE := 5.0
 const DEFAULT_SUNSET := 19.0
-const DAWN_HOURS := 2.0 ## quanto dura o rótulo "Amanhecer" depois do nascer do motor (simétrico ao "Entardecer")
+const GOLDEN_LIGHT := 0.6 ## #644: abaixo desta luz (`daylight()`) o sol está baixo e a cena é dourada (`grade`); é o amanhecer/entardecer
+const TWILIGHT_MAX_HOURS := 1.0 ## #644: o crepúsculo civil não passa de ~1 h, mesmo no verão de dias longos
 
 var hour := 9.0 ## hora do dia, 0–24
 var sunrise := DEFAULT_SUNRISE ## hora do nascer do sol (do motor)
@@ -134,12 +135,20 @@ func _night() -> bool:
 	return hour < sunrise or hour >= sunset
 
 
+## #644: horas de "Amanhecer"/"Entardecer": o tempo em que a luz da cena (`daylight()`) fica abaixo de GOLDEN_LIGHT depois do nascer
+## e antes do pôr do motor (inverno ~51 min, 7,9 h de sol), no máximo TWILIGHT_MAX_HOURS. Rótulo e luz saem dos mesmos números.
+func twilight_hours() -> float:
+	var golden_arc := asin((GOLDEN_LIGHT - 0.1) / 1.5) # sin(arco) * 1,5 + 0,1 = GOLDEN_LIGHT
+	return minf(TWILIGHT_MAX_HOURS, golden_arc / PI * (sunset - sunrise))
+
+
 func phase_name() -> String:
-	if hour >= sunrise and hour < sunrise + DAWN_HOURS: # #246 (6º teste): era 3 h ("Amanhecer" às 08:13, sol já alto); o nascer é do motor, a duração do rótulo é o dos 2 h de antes do pôr
+	var twilight := twilight_hours()
+	if hour >= sunrise and hour < sunrise + twilight:
 		return "Amanhecer"
-	if hour >= sunrise + DAWN_HOURS and hour < sunset - 2.0:
+	if hour >= sunrise + twilight and hour < sunset - twilight:
 		return "Dia"
-	if hour >= sunset - 2.0 and hour < sunset:
+	if hour >= sunset - twilight and hour < sunset:
 		return "Entardecer"
 	return "Noite"
 
@@ -189,7 +198,7 @@ func hold(at: float) -> void:
 ## #452: a gradação pela luz do dia (0 noite, 1 meio-dia) e pela estação: {exposure, saturation, contrast, golden}. Pura.
 static func grade(light: float, night: bool, season_key: String = "") -> Dictionary:
 	var look: Dictionary = SEASON_LIGHT.get(season_key, NO_SEASON)
-	var golden := 0.0 if night or light <= 0.0 else clampf(1.0 - light / 0.6, 0.0, 1.0) # sol baixo: amanhecer e entardecer
+	var golden := 0.0 if night or light <= 0.0 else clampf(1.0 - light / GOLDEN_LIGHT, 0.0, 1.0) # sol baixo: amanhecer e entardecer
 	var saturation := NIGHT_SATURATION if night else lerpf(DAY_SATURATION, GOLDEN_SATURATION, golden) * float(look.saturation)
 	return {"exposure": lerpf(NIGHT_EXPOSURE, NOON_EXPOSURE, light), "saturation": saturation, "contrast": CONTRAST, "golden": golden}
 

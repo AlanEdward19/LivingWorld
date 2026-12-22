@@ -49,7 +49,7 @@ func test_day_cycle_follows_server_hour() -> void:
 	check(environment.background_color.v < 0.3, "céu escuro à noite")
 	check(sun.rotation != noon_rotation, "o sol mudou de posição")
 
-	cycle.sync(6.0, 1.0, true)
+	cycle.sync(5.5, 1.0, true)
 	eq(cycle.phase_name(), "Amanhecer")
 	cycle.sync(18.0, 1.0, true)
 	eq(cycle.phase_name(), "Entardecer")
@@ -231,7 +231,7 @@ func test_status_drives_sky_and_minimap_drives_camera() -> void:
 	var app = await _app_with(_online_transport())
 
 	eq(app.day_cycle.hour, 6.0, "a hora do céu vem do tick do status (30 -> 06:00)")
-	check("06:00" in app.time_label.text and "Amanhecer" in app.time_label.text, "a barra mostra a hora: " + app.time_label.text)
+	check("06:00" in app.time_label.text and "Dia" in app.time_label.text, "a barra mostra a hora: " + app.time_label.text)
 
 	app.minimap.pan_requested.emit(Vector3(12.0, 0, 9.0))
 	for i in 120:
