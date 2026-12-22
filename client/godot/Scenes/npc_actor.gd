@@ -1188,14 +1188,16 @@ func set_fine(at: Vector2) -> void:
 	cell = Vector2i(floori(at.x), floori(at.y))
 
 
-func move_to(new_cell: Vector2i, duration: float) -> void:
+## `real_time` (#660): o passo previsto do corpo do jogador e a correção dele duram segundos reais de tela; o ritmo do mundo não os alonga nem
+## encurta (ao sair da conversa o ritmo medido sobe de ~0 a 1×: na proporção dele, o passo acabava num quadro só).
+func move_to(new_cell: Vector2i, duration: float, real_time := false) -> void:
 	if driven:
 		return
 	cell = new_cell
 	_from = position
 	_to = Grid.to_world(new_cell) + spread
 	_duration = maxf(duration, 0.001)
-	_rate0 = -1.0
+	_rate0 = 0.0 if real_time else -1.0
 	_t = 0.0
 	if frozen: # pausado (passo manual): sem caminhada, o NPC aparece no destino
 		position = _to

@@ -117,6 +117,15 @@ func test_a_step_without_route_follows_world_time_when_the_engine_holds_the_worl
 	npcs.advance(1.0, Vector3.ZERO, 40.0, false, false)
 	walked = before.distance_to(actor.position) * Grid.cell_meters
 	check(walked < 0.05, "com o mundo seguro ninguém desliza: %.3f m num segundo real" % walked)
+	# o passo do jogador ao sair da conversa: o ritmo medido volta de ~0 a 1× no meio dele. Controle: na proporção do ritmo, acabava num quadro
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	actor.move_to(actor.cell + Vector2i(1, 0), 1.0, true)
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	npcs.clock.rate = ONE_X
+	before = actor.position
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	walked = before.distance_to(actor.position) * Grid.cell_meters
+	check(walked < 1.0, "o passo do jogador não acaba num quadro quando o mundo volta a andar: %.2f m" % walked)
 	npcs.clock.server_at = -1.0 # sem leitura: o renderizador volta o ritmo publicado a 0 (o passo no tempo real dos outros testes)
 	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
 	app.queue_free()
