@@ -248,7 +248,7 @@ static func shell_of(mesh: Mesh) -> Dictionary:
 			break
 	var reach := PackedFloat32Array()
 	for k in SHELL_STEPS + 1:
-		var segments := slice_segments(lists, lerpf(band, top, float(k) / SHELL_STEPS))
+		var segments := slice_segments(lists, minf(lerpf(band, top, float(k) / SHELL_STEPS), top - 0.0005)) # o topo exato é um ponto só
 		for b in SHELL_BINS:
 			var angle := TAU * float(b) / SHELL_BINS
 			reach.append(ray_reach(segments, Vector2(cos(angle), sin(angle))))
@@ -319,9 +319,9 @@ static func shell_radius(shell: Dictionary, y: float, angle: float) -> float:
 
 
 ## #650: um ponto do cabelo (espaço da cabeça) levado para dentro do chapéu: acima da linha em que ele assenta fica sob o topo e dentro
-## do contorno na direção dele; logo abaixo dela (`HAT_TUCK`) fica dentro da borda de baixo do chapéu (preso sob ela: sem isso o
-## triângulo entre um anel achatado e um solto cruzava o chapéu em dentes); mais abaixo, e onde o chapéu não está, não muda (o volume
-## sai por baixo da aba, como de verdade).
+## do contorno na direção dele (onde o chapéu é aberto, só sob o topo); logo abaixo dela (`HAT_TUCK`) fica dentro da borda de baixo
+## do chapéu (preso sob ela: sem isso o triângulo entre um anel achatado e um solto cruzava o chapéu em dentes); mais abaixo não muda (o
+## volume sai por baixo da aba, como de verdade).
 static func fit_under(p: Vector3, shell: Dictionary) -> Vector3:
 	if shell.is_empty() or p.y < float(shell.band) - HAT_TUCK:
 		return p
@@ -329,7 +329,7 @@ static func fit_under(p: Vector3, shell: Dictionary) -> Vector3:
 	var flat := Vector2(p.x, p.z)
 	var reach := shell_radius(shell, maxf(y, float(shell.band)), atan2(p.z, p.x))
 	if reach < 0.0:
-		return p
+		return Vector3(p.x, y, p.z) # ali o chapéu é aberto (a frente do capuz): o cabelo não sobe acima dele
 	reach = maxf(reach - HAT_MARGIN, 0.0)
 	if flat.length() > reach:
 		flat = flat.normalized() * reach
