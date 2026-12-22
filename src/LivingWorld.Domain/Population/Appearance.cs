@@ -24,6 +24,13 @@ public sealed record Appearance(
     /// <summary>Os nomes dos trajes, na ordem do índice (a tela do criador os lista; o motor só guarda o índice).</summary>
     public static readonly IReadOnlyList<string> OutfitNames = ["Camponês", "Artesão", "Burguês", "Nobre", "Clérigo", "Viajante"];
 
+    /// <summary>#646 (AD-414): os mesmos trajes no feminino, na mesma ordem (a ficha de uma mulher diz "Artesã", não "Artesão").</summary>
+    public static readonly IReadOnlyList<string> OutfitNamesFemale = ["Camponesa", "Artesã", "Burguesa", "Nobre", "Religiosa", "Viajante"];
+
+    /// <summary>O nome do traje <paramref name="outfit"/> no sexo de quem o veste; índice fora do catálogo, vazio.</summary>
+    public static string OutfitName(int? outfit, Sex sex) =>
+        outfit is { } o && o >= 0 && o < OutfitCount ? (sex == Sex.Female ? OutfitNamesFemale : OutfitNames)[o] : "";
+
     public const int Genes = 4;
 
     public static Result<Appearance> Create(int skinTone, int hairTone, int hairCurl, int build)

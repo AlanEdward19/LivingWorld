@@ -91,7 +91,7 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 		"creatorlook": # `creatorlook:<semente>`: o "Tudo aleatório" do criador com o sorteio semeado (a mesma pessoa em toda gravação)
 			var designer = app.creator.designer
 			designer._rng.seed = int(arg)
-			designer._randomize_look(designer._all_look_keys())
+			designer.random_look()
 			await designer.refresh()
 		"audit": # a aba Auditoria do console do admin (o que o admin fez no mundo), lida do motor
 			app.admin_window.open()

@@ -59,6 +59,7 @@ static func fill_periods(w, periods: Array) -> void:
 		var card := Kit.card(PeriodArt.name_for(item), PeriodArt.line_for(item), PeriodArt.picture(houses, i + 3), w.period_cards,
 			func(): w.pick_period(id))
 		card.name = "period_" + id
+		card.focus_entered.connect(func(): w.focus_period(id)) # #645: o foco e a escolha andam juntos (um destaque só)
 
 
 static func names(w) -> Control:
