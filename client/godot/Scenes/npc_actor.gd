@@ -1707,8 +1707,8 @@ func _animate(dt: float) -> void:
 	var phase := _clock * 7.0 + float(npc_id)
 	var lying: bool = String(spec.get("sick_pose", "")) == "bed"
 	var still := base_pose()
-	var moving := is_moving() and not held() and still != "sleep" and not lying
-	var effective := "walk" if moving else ("sleep" if lying else still)
+	var moving := is_moving() and still != "sleep" and not lying
+	var effective := ("idle" if held() else "walk") if moving else ("sleep" if lying else still) # segura no meio do passo: de pé, sem golpear a ferramenta fora do lugar
 	if not is_moving() and not is_nan(rest_yaw): # #315: parou no lugar do uso: vira para onde a peça manda
 		rotation.y = lerp_angle(rotation.y, rest_yaw, 1.0 - exp(-10.0 * maxf(dt, 0.0)))
 	elif effective == "work" and not is_nan(work_yaw): # #673: junto da cerca ou da parede, vira primeiro e só então levanta a ferramenta

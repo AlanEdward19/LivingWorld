@@ -122,7 +122,8 @@ func test_a_step_without_route_follows_world_time_when_the_engine_holds_the_worl
 	walked = before.distance_to(actor.position) * Grid.cell_meters
 	check(walked < 0.05, "com o mundo seguro ninguém desliza: %.3f m num segundo real" % walked)
 	actor.pose_now()
-	check(actor.is_moving() and actor._last_effective != "walk", "no meio do passo e o mundo seguro: parada em pé, sem marcar passo (%s)" % actor._last_effective)
+	check(actor.is_moving(), "o passo ficou no meio")
+	eq(actor._last_effective, "idle", "no meio do passo e o mundo seguro: parada em pé, sem marcar passo nem trabalhar no meio da rua")
 	# o passo do jogador ao sair da conversa: o ritmo medido volta de ~0 a 1× no meio dele. Controle: na proporção do ritmo, acabava num quadro
 	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
 	actor.move_to(actor.cell + Vector2i(1, 0), 1.0, true)
