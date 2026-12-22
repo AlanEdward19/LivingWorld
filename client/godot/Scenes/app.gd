@@ -2158,7 +2158,7 @@ func talk_actor(id: int) -> Node3D:
 
 
 ## #631: o rumo da câmera para a conversa: na 1ª pessoa, o olhar em quem fala; na 3ª, o par visto de lado (TALK_TURN do eixo do corpo ao
-## outro, para o lado mais perto do olhar de agora). `own` e `other` em x/z do mundo.
+## outro, para o lado mais perto do olhar de agora; só na rua). `own` e `other` em x/z do mundo.
 static func talk_yaw(own: Vector2, other: Vector2, current: float, first: bool) -> float:
 	var toward := other - own
 	if toward.length() < 0.001:
@@ -2178,7 +2178,8 @@ func frame_conversation(id: int) -> void:
 	if own == null or other == null or own == other or rig == null or rig.mode == rig.ISO:
 		return
 	rig.set_scene_framing(true, other)
-	rig.yaw = talk_yaw(Vector2(own.position.x, own.position.z), Vector2(other.position.x, other.position.z), rig.yaw, rig.mode == rig.FIRST)
+	if rig.mode == rig.FIRST or stage == null or not stage.active: # dentro da casa a câmera de cômodo (#268) já põe os dois de cima: girar a diagonaliza e a afasta
+		rig.yaw = talk_yaw(Vector2(own.position.x, own.position.z), Vector2(other.position.x, other.position.z), rig.yaw, rig.mode == rig.FIRST)
 	_talk_framed = true
 
 

@@ -367,7 +367,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 		app.conversation.game_style = app.player_mode # #233: caixa de diálogo de jogo com escolhas (e números)
 		app.conversation.player_id = app.player_hud.player_id # #455: as falas são do corpo de quem joga, do motor
 		app.frame_conversation(id) # #631: a câmera põe os dois no quadro (o painel fica na coluna da direita)
-		app.conversation.attach(id, name, session))
+		app.conversation.attach(id, name if name != "" else app.registry.person_name(id), session)) # #631: o T não passa pela lista de ofertas: o nome vem de quem é
 	app.player_hud.input_blocked = func() -> bool: return app.modal.active # #240: qualquer popup aberto, não só a conversa
 	app.player_hud.target_changed.connect(app._on_player_target)
 	app.player_hud.placed.connect(app._on_player_placed)

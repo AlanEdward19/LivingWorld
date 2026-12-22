@@ -99,6 +99,32 @@ func test_t_with_a_body_talks_through_the_engine_reach_not_the_observer_route() 
 	app.queue_free()
 
 
+func test_t_the_engine_accepts_opens_with_whoever_answers_by_name() -> void:
+	var fake = O.transport()
+	fake.on("POST /players/p1/interact", {"status": 200, "body": {"sessionId": 11}})
+	var app = await _player_app(fake)
+	app.player_hud.player_id = "p1"
+	app.store.names[8] = "Beto Prado"
+	await app.talk_to(8)
+	check(app.conversation.is_open, "o motor aceitou: a conversa abre")
+	eq(app.conversation.npc_name, "Beto Prado", "o T não passa pela lista de ofertas: o nome de quem responde vem de quem ele é")
+	check(app.conversation._title.text.ends_with("Beto Prado"), "o título diz com quem: '%s'" % app.conversation._title.text)
+	await app.conversation.end_conversation()
+	app.queue_free()
+
+
+func test_inside_a_house_the_room_camera_keeps_its_heading() -> void:
+	var app = await _player_app()
+	app.stage.active = true
+	app.rig.yaw = 0.3
+	app.frame_conversation(8)
+	eq(app.rig.yaw, 0.3, "dentro de casa a câmera de cômodo já põe os dois de cima: girar a diagonalizaria e a afastaria")
+	check(app.rig.scene_framing, "mas mira o meio do par")
+	app._unframe_conversation()
+	app.stage.active = false
+	app.queue_free()
+
+
 func test_the_floor_label_leaves_while_the_conversation_is_open_inside_a_house() -> void:
 	var app = await _player_app()
 	var stage = app.stage
