@@ -117,6 +117,13 @@ public class WorkMaterialTests
     {
         var (world, sink, ctx, work, builder) = HouseWork(StreetRules.Default);
         work.Helpers = [builder.Id.Value];
+        // a árvore viva mais perto do lote que dá a carga inteira das mãos (a de madeira menor esgota antes e a viagem segue para a próxima,
+        // o que o teste do toco abaixo cobre); #637: o mapa sem poças em toda célula mudou qual árvore é a mais perto
+        long hands = WorkHaul.CapacityUnits(world, builder, new ResourceType(work.MaterialResource));
+        var full = world.Map.Cells.Select(c => c.Coord)
+            .Where(c => LivingWorld.Simulation.Players.PlayerNature.TreeAt(world, c) is not null && LivingWorld.Simulation.Players.PlayerNature.Capacity(world, c) >= hands)
+            .OrderBy(c => Math.Max(Math.Abs(c.X - work.X), Math.Abs(c.Y - work.Y))).ThenBy(c => c.Y).ThenBy(c => c.X).First();
+        (work.WoodsX, work.WoodsY) = (full.X, full.Y);
         Hour(world, ctx);
         var trip = Assert.Single(work.Hauls);
         Assert.Equal("natureza", trip.Source); // a vila de código não vende madeira e a casa não tem

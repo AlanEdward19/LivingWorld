@@ -420,6 +420,12 @@ class Watch extends Node:
 	var _seen := {} ## quem apareceu na cena
 	var _walking := {} ## quem andou nela (mais de 1 cm num quadro)
 	var _paces := PackedFloat32Array() ## #597: a velocidade desenhada (m/s de mundo) de cada passo de quem andava, para p50/p95/máx
+	var _in_spring := {} ## #637: quem teve o centro dentro da água desenhada de uma fonte (pisando nela) em algum quadro
+	var _springs: Dictionary = {} ## #637: as células de fonte (trecho pequeno de água do motor)
+	var _rivers_size := -1
+	var water_pieces := 0 ## #637: trechos de água separados que o motor diz (o que se desenha: rio, lago e cada fonte)
+	var longest_link_m := 0.0 ## #640: a linha de conversa mais longa desenhada na cena (m)
+	const SPRING_WATER_CELLS := 0.46 ## o raio da água desenhada de uma fonte de uma célula (water_renderer: limiar 0,75, alcance 1,25)
 	var _close := {} ## #638: par "chave menor|chave maior" -> segundos de vídeo seguidos a menos de CLOSE_M
 	var stuck := {} ## #638: os pares que ficaram colados mais que CLOSE_S
 	var worst_cluster := 0 ## #638: o maior grupo de corpos encadeados a menos de CLOSE_M num quadro (1 = ninguém colado)
@@ -441,12 +447,18 @@ class Watch extends Node:
 			if _first_tick < 0.0:
 				_first_tick = clock.tick
 		var now := {}
+		_note_water()
 		if app.world_view != null:
 			_follow(app.world_view.npc_nodes, "", now, world_s)
 		var stage = app.get("stage")
 		if stage != null and stage.get("interior_view") != null:
 			_follow(stage.interior_view.occupant_nodes, "casa:", now, world_s) # #627: quem mora na casa em foco (bonecos da casa, não os da rua)
 		_last = now
+		if app.world_view != null and app.world_view.get("npcs") != null:
+			var npcs = app.world_view.npcs
+			for pair in npcs.link_pairs:
+				if npcs.nodes.has(pair[0]) and npcs.nodes.has(pair[1]):
+					longest_link_m = maxf(longest_link_m, (npcs.nodes[pair[0]].position - npcs.nodes[pair[1]].position).length() * grid.cell_meters)
 		_crowding(now, delta, grid.cell_meters)
 		var cam: Camera3D = app.get_viewport().get_camera_3d()
 		if cam != null:
@@ -469,6 +481,11 @@ class Watch extends Node:
 			var key := prefix + str(id)
 			now[key] = node.global_position
 			_seen[key] = true
+			if prefix == "": # #637: quem pisa na água desenhada de uma fonte (na rua; dentro de casa não há fonte)
+				var grid := preload("res://Scenes/grid.gd")
+				var at: Vector2i = grid.to_cell(node.global_position)
+				if _springs.has(at) and Vector2(node.global_position.x - (at.x + 0.5) * grid.CELL, node.global_position.z - (at.y + 0.5) * grid.CELL).length() < SPRING_WATER_CELLS * grid.CELL:
+					_in_spring[key] = true
 			if not _last.has(key):
 				continue
 			var moved: float = (now[key] - _last[key]).length() * preload("res://Scenes/grid.gd").cell_meters
@@ -480,6 +497,9 @@ class Watch extends Node:
 					_fastest[key] = maxf(float(_fastest.get(key, 0.0)), moved / world_s)
 			if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
 				teleports += 1
+				if teleports <= 20: # #637: quem saltou e de onde para onde (célula do motor), para achar a causa no log
+					var g := preload("res://Scenes/grid.gd")
+					print("reel-teleporte: ", scene, " ", key, " ", g.to_cell(_last[key]), " -> ", g.to_cell(now[key]), " ", snappedf(moved, 0.01), " m")
 
 	## #638: quem está a menos de CLOSE_M de outro no chão (balde de CLOSE_M: só os 9 vizinhos), o tempo seguido de cada par e o maior
 	## grupo encadeado do quadro. Só a figura desenhada (o que o vídeo mostra), em metros de mundo.
@@ -529,8 +549,35 @@ class Watch extends Node:
 	func report() -> String:
 		var sorted := _paces.duplicate()
 		sorted.sort()
-		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster]
+		return ("quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" +
+			" agua_trechos=%d celulas_fonte=%d pisando_fonte=%d feixe_max_m=%.1f") % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster, water_pieces, _springs.size(), _in_spring.size(), longest_link_m]
+
+
+	## #637: a água que o motor diz agora (trechos e fontes), refeita só quando a lista de células muda.
+	func _note_water() -> void:
+		var store = app.store if app.get("store") != null else null
+		if store == null or store.rivers.size() == _rivers_size:
+			return
+		_rivers_size = store.rivers.size()
+		var parts: Dictionary = preload("res://Scenes/render/water_renderer.gd").split(store.rivers)
+		_springs = parts.springs
+		water_pieces = 0
+		var seen := {}
+		for start: Vector2i in store.rivers:
+			if seen.has(start):
+				continue
+			water_pieces += 1
+			var queue: Array = [start]
+			seen[start] = true
+			while not queue.is_empty():
+				var at: Vector2i = queue.pop_back()
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						var next := at + Vector2i(dx, dy)
+						if store.rivers.has(next) and not seen.has(next):
+							seen[next] = true
+							queue.append(next)
 
 
 	## #627: as 3 pessoas mais rápidas da cena ("id:m/s", "casa:id" para quem está na casa em foco), da maior para a menor; "-" sem ninguém.

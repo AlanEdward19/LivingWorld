@@ -1669,12 +1669,19 @@ static func run(app: Node, steps: Array) -> void:
 					" | relógio=", app.player_frame.clock_label.text)
 			"gobuilding": # playtest 9: `gobuilding:8[,s]` o clique no prédio 8: o motor leva o corpo até a porta (rota do chão) e a roda abre sozinha; espera até s s reais (padrão 120)
 				var gb_limit := float(arg.get_slice(",", 1)) if "," in arg else 120.0
-				await app.player_hud.click_target({"kind": "building", "id": int(arg.get_slice(",", 0))}) # #602: o nome do lugar, como o clique (não "prédio 0")
+				var gb_id := int(arg.get_slice(",", 0))
+				if arg.get_slice(",", 0) == "far": # #637: `gobuilding:far` o prédio mais perto a 20 m ou mais do corpo (o id fixo muda com a planta do mundo)
+					gb_id = _building_away(app, 20.0)
+				print("gobuilding: alvo ", gb_id)
+				await app.player_hud.click_target({"kind": "building", "id": gb_id}) # #602: o nome do lugar, como o clique (não "prédio 0")
 				var gb_waited := 0.0
 				while not app.player_hud._go_then.is_empty() and gb_waited < gb_limit:
 					await app.get_tree().create_timer(0.5).timeout
 					gb_waited += 0.5
 				print("gobuilding: ", arg, " em ", gb_waited, " s; relógio ", app.player_frame.clock_label.text)
+			"closemenu": # #637: fecha a roda aberta (como o Esc do jogador); nada se não há roda. O reel fecha a roda da chegada antes do Pular
+				print("closemenu: roda aberta=", app.player_hud.frame != null and app.player_hud.frame.menu_open())
+				app.player_hud.close_menu()
 			"holdinfo": # playtest 14: quais popups seguram o tempo agora (o registro do modal) e o relógio do cliente
 				var hi_keys := []
 				for k in app.modal._open:
@@ -2340,3 +2347,23 @@ static func _creator_set(app: Node, text: String) -> void:
 			_:
 				designer.set_field(key, float(value))
 	await designer.refresh()
+
+
+## #637: o prédio mais perto do corpo a `min_m` metros ou mais (a âncora do prédio); 0 se o corpo não está na cena.
+static func _building_away(app, min_m: float) -> int:
+	var Grid := preload("res://Scenes/grid.gd")
+	var body = app.world_view.npc_nodes.get(app.player_hud.npc_id) if app.world_view != null else null
+	if body == null:
+		return 0
+	var best := 0
+	var best_d := INF
+	for id in app.store.buildings:
+		var cell = app.store.buildings[id].get("cell")
+		if not (cell is Vector2i):
+			continue
+		var at: Vector3 = Grid.to_world(cell)
+		var d: float = Vector2(at.x - body.global_position.x, at.z - body.global_position.z).length() * Grid.cell_meters
+		if d >= min_m and d < best_d:
+			best_d = d
+			best = int(id)
+	return best

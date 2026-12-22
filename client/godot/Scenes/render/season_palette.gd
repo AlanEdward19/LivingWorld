@@ -99,12 +99,14 @@ static func _crown(base: Color, climate: Dictionary, roll: float) -> Color:
 	return color.lerp(Color("5a5a4a"), 1.0 - clampf(float(leaves.get("fraction", 1.0)), 0.0, 1.0)) # rala: aparece o galho
 
 
-## AD-189: tamanho da copa pela folhagem do motor: cheia 1, nua só os galhos (0,3); sem dado do motor, 1.
+## AD-189: tamanho da copa pela folhagem do motor: cheia 1, nua só os galhos; sem dado do motor, 1. #639: a folhosa nua de inverno é o esqueleto
+## de galhos, que ocupa quase o volume da copa (cinza, `_crown`): 0,65 dela, não um cone de 0,3 que deixava um poste alto com um pingo em cima.
+const BARE_CROWN := 0.65
 static func crown_scale(climate: Dictionary) -> float:
 	var leaves := foliage_of(climate)
 	if leaves.is_empty():
 		return 1.0
-	return lerpf(0.3, 1.0, clampf(float(leaves.get("fraction", 1.0)), 0.0, 1.0))
+	return lerpf(BARE_CROWN, 1.0, clampf(float(leaves.get("fraction", 1.0)), 0.0, 1.0))
 
 
 ## Texto do relógio do topo: "Verão · 24 °C · seca" (temperatura da hora quando o motor manda o tempo do dia).

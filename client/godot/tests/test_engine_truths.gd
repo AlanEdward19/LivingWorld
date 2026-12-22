@@ -35,13 +35,13 @@ func test_crowns_are_full_turn_and_go_bare_only_by_the_engine_foliage() -> void:
 	eq(Season.crown(base, full, 0.2), Palette.muted(base), "cheia: a cor de verão (no teto de saturação da paleta, #452)")
 	check(Season.crown(base, turning, 0.2).r > 0.5, "virada: alaranjada")
 	eq(Season.crown_scale(full), 1.0)
-	check(Season.crown_scale(bare) < 0.5, "nua: só galho")
+	check(Season.crown_scale(bare) < 1.0 and Season.crown_scale(bare) >= 0.6, "#639: nua, o esqueleto de galhos (menor que a cheia, sem virar poste com um pingo em cima)")
 	eq(Season.crown_scale({"season_key": "winter"}), 1.0, "sem folhagem do motor, o inverno não tira a copa")
 	var app = await S.city_app(tree)
 	app.stream.delta_applied.emit(O.delta({"climate": W.climate({"foliage": {"fraction": 0.0, "phase": "bare", "turning": 0.0}})}))
 	var scenery = app.world_view.terrain.scenery
 	if scenery != null and scenery.get_node_or_null("Crowns") != null:
-		check(scenery.crown_scale < 0.5, "a cena encolhe as copas pela folhagem do motor")
+		check(scenery.crown_scale < 1.0, "a cena encolhe as copas pela folhagem do motor")
 	app.queue_free()
 
 

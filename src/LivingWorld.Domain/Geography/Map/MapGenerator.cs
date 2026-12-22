@@ -12,7 +12,8 @@ public static class MapGenerator
     /// bioma, água e recursos não mudam, só a altitude (e a temperatura base que dela deriva).</param>
     public static Result<WorldMap> Generate(
         ulong seed, int width, int height, int regionSize,
-        GeographyCatalog catalog, CostWeights cost, IReadOnlyList<SettlementAnchor> settlements, MapRelief? relief = null)
+        GeographyCatalog catalog, CostWeights cost, IReadOnlyList<SettlementAnchor> settlements, MapRelief? relief = null,
+        IReadOnlyList<CellCoord>? dryAnchors = null)
     {
         if (catalog.TerrainIds.Count == 0)
             return Result<WorldMap>.Fail("Catalog.TerrainIds: precisa de ao menos um terreno para gerar");
@@ -21,6 +22,9 @@ public static class MapGenerator
         var biomeIds = catalog.BiomeIds.OrderBy(id => id).ToArray();
         var resourceIds = catalog.ResourceIds.OrderBy(id => id).ToArray();
         var rng = new WorldRng(seed);
+        // #637 (AD-411): a água vem da hidrologia (riacho na mata da borda e nascentes raras), num stream próprio
+        // a âncora de cada assentamento fica seca (a do cenário e, no mundo de código, a vila que nasce depois em dryAnchors)
+        var water = Hydrology.Generate(seed, width, height, settlements.Select(s => s.Cell).Concat(dryAnchors ?? []).ToList());
 
         var cells = new List<MapCell>(width * height);
         for (int y = 0; y < height; y++)
@@ -34,7 +38,8 @@ public static class MapGenerator
                 int altitude = relief is null
                     ? (int)(rng.NextDouble() * 10)
                     : relief.BaseAltitude + (int)(rng.NextDouble() * (relief.ReliefSteps + 1));
-                bool hasWater = rng.NextDouble() < 0.1;
+                _ = rng.NextDouble(); // o sorteio da água de antes (10% por célula) segue consumido: os sorteios seguintes não se deslocam
+                bool hasWater = water[y * width + x];
 
                 var resources = resourceIds.Length > 0 && rng.NextDouble() < 0.3
                     ? new ResourceType[] { new(resourceIds[(int)(rng.NextDouble() * resourceIds.Length)]) }

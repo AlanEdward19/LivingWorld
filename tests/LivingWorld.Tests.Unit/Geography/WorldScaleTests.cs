@@ -55,18 +55,19 @@ public class WorldScaleTests
         Assert.True(houses.Select(h => h.Shape).Distinct().Count() > 1, "todas as casas com a mesma planta");
     }
 
-    /// <summary>#214 (AD-343): o mapa de água espalhada célula a célula (a hidrologia é a #215) não tem 12 × 18 m secos para o celeiro de
-    /// 160 lavradores; ele sobe no menor celeiro (9 × 12 m) em chão seco e fora da rua, em vez de cair no último degrau e cobrir rua e
-    /// água (sem o degrau do menor, cobria as duas).</summary>
+    /// <summary>#214 (AD-343): o celeiro de 160 lavradores sobe em chão seco e fora da rua, nunca no último degrau cobrindo rua e água; sem
+    /// chão para o grande, o menor (9 × 12 m). #637 (AD-411): com a água de um lugar (riacho e nascentes, não 10% das células) já há chão seco
+    /// para um celeiro maior que o menor (a vila da semente 1 o ergue); o tamanho fica entre o menor e o lado máximo.</summary>
     [Fact]
-    public void Without_dry_ground_for_the_big_barn_the_village_raises_the_smallest_barn_off_the_street_and_the_water()
+    public void The_village_barn_rises_on_dry_ground_off_the_street_at_least_as_big_as_the_smallest_barn()
     {
         var world = ScenarioRunner.Create(seed: 1).World;
         var streets = CityStreets.AllStreetCells(world);
         var barn = LivingWorld.Tests.Shared.Cities.CityLayoutStats.PlacedBuildings(world).Single(p => p.Building.BuildingTypeId == 1);
         var smallest = BuildingSizing.Compact(new BuildingShape(BuildingShape.MaxSide, BuildingShape.MaxSide, 1), BuildingSizeRules.Default, BuildingUse.Barn)!.Value;
-        Assert.Equal((smallest.Width, smallest.Depth), (barn.Building.Shape!.Value.Width, barn.Building.Shape.Value.Depth));
         Assert.Equal((6, 8), (smallest.Width, smallest.Depth)); // 9 × 12 m
+        Assert.True(barn.Building.Shape!.Value.Width * barn.Building.Shape.Value.Depth >= smallest.Width * smallest.Depth, "nunca menor que o menor celeiro");
+        Assert.True(barn.Building.Shape.Value.IsValid);
         Assert.DoesNotContain(barn.Cells, streets.Contains);
         Assert.All(barn.Cells, c => Assert.True(world.Map.TryGetCell(c, out var ground) && !ground.HasWater, $"água em {c}"));
     }
