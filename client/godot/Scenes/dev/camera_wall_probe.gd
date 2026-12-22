@@ -51,7 +51,12 @@ static func solids(app: Node, focus: Vector3, reach: float = 8.0) -> Array:
 				continue
 			var box: AABB = node.get_meta("box", AABB())
 			if box.size != Vector3.ZERO and _near(box, focus, reach):
-				out.append(["prédio %s" % id, box])
+				var walls: Array = node.get_meta("walls", [])
+				if walls.is_empty(): # sem paredes conhecidas o prédio é maciço
+					out.append(["prédio %s" % id, box])
+				for wall: AABB in walls: # #641: com paredes conhecidas o cômodo é ar (a câmera de cômodo, AD-197s2): contam as paredes
+					out.append(["parede do prédio %s" % id, wall])
+				out.append(["telhado %s" % id, roof_solid(box, node.get_meta("shell", box))]) # #641: o beiral e a cumeeira também são prédio
 	return out
 
 
