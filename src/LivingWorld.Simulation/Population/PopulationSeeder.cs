@@ -42,6 +42,20 @@ public static class PopulationSeeder
             tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375): a criança fundadora não tem ofício
 
         Register(world, generated, houseIds);
+        WakeAtOpening(world, generated.Npcs);
+    }
+
+    /// <summary>#632 (AD-412): a população sorteada de um mundo que abre agora (o do menu, que deve a passada da hora em que nasce, #290) já
+    /// vivia ali: decide na passada de abertura, não na hora cheia seguinte. Antes a Vila que abre às 09:00 no inverno (o nascer do sol do
+    /// motor) ficava uma hora sem ação nem emprego (0 trabalhando às 09:36) e às 10:00 era contratada inteira e saía junta para o mesmo posto.
+    /// A vila de código deve a passada só depois de semear (nasce à meia-noite) e as famílias autoradas (o sandbox roteirizado) não passam
+    /// por aqui: as duas seguem com o primeiro despertar na hora seguinte.</summary>
+    private static void WakeAtOpening(WorldState world, IReadOnlyList<Npc> founders)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (world.OpeningPassMs != now) return;
+        for (int i = 0; i < founders.Count; i++) // a ordem do semeador (ids crescentes): a mesma sequência dos despertares
+            world.ReplaceNpcWakeAtMs(founders[i].Id.Value, now);
     }
 
     /// <summary>Famílias autoradas: mesma colocação de casa e mesma agenda de óbito/despertar da população

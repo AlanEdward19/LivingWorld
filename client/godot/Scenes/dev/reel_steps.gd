@@ -13,7 +13,8 @@ extends RefCounted
 ##   pace:<velocidade>|off  o mundo anda no tempo do VÍDEO: mede o tempo real de um quadro gravado, fixa o quadro em k× o tempo real e
 ##                       pede ao motor o mesmo k (Δ do degrau, k× os ticks); o relógio do cliente divide o ritmo por k (`pace`)
 ##   creatorlook:<semente>  o "Tudo aleatório" do criador com sorteio semeado · audit  a aba Auditoria do admin · closeall  fecha janelas
-##   workfollow[:n]      a câmera segue o n-ésimo morador que está trabalhando agora · economy  o Tesouro da cidade
+##   workfollow[:n[,período]]  a câmera segue o n-ésimo morador que está trabalhando agora; com o período, o relatório leva o turno da
+##                       Lavoura (o dado do ritmo e o nascer do sol do motor) e quantos lavradores trabalham na hora (#632) · economy  o Tesouro da cidade
 ##   tohour:<min>|<HH>h<min>  o mundo corre (fora do corte) até faltar <min> minutos para a hora cheia ou para as HH:00, no ritmo de antes
 ##   worldseed:<semente>[,<nome>]  (menu) a semente e o nome do Novo mundo
 ##   skin:<foto>         #642: mede a pele dos rostos à vista no quadro de agora (luminância; máscara em <foto>-pele.png)
@@ -25,6 +26,8 @@ const TELEPORT_M := 1.0 ## folga fixa do passo de um quadro (m)
 const RUN_MPS := 3.0 ## correndo: passo de um quadro acima de TELEPORT_M + isto × os segundos de mundo do quadro = teleporte
 const CAMERA_JUMP_M := 3.0 ## câmera que anda mais que isto num quadro saltou
 const CLOCK_JUMP_S := 0.5 ## relógio do mundo que pula mais que isto além do ritmo num quadro (segundos de mundo)
+const CLOSE_M := 0.3 ## #638: dois corpos a menos disto (m, no chão) estão um dentro do outro
+const CLOSE_S := 2.0 ## #638: ... e colados por mais que isto (s de vídeo) é defeito
 const WallProbe := preload("res://Scenes/dev/camera_wall_probe.gd") ## #598: o plano perto da câmera dentro de parede
 
 static var pace := 1.0 ## #591: k (tempo de jogo por tempo real) da gravação; o `app.hours_per_second` divide por ele. 1 fora da gravação
@@ -106,11 +109,13 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			panel.state_select.select(2) # STATES[2] = Trabalhando (ação 2 do motor)
 			await panel.search("")
 			panel.visible = false
-			var nth := int(arg) if arg != "" else 0
+			var nth := int(arg.get_slice(",", 0)) if arg != "" else 0
 			if panel.rows.size() > nth:
 				await app.select_npc(int(panel.rows[nth].id))
 				app.follow_selected()
 			print("workfollow: ", panel.rows.size(), " trabalhando; seguindo ", panel.rows[nth].name if panel.rows.size() > nth else "ninguém")
+			if "," in arg:
+				print("reel-motor: trabalho %s" % await _shift_report(app, arg.get_slice(",", 1), panel.total))
 		"economy": # o Tesouro da cidade (a janela de economia do observador) sem trocar de escopo
 			var city_ids: Array = app.store.cities.keys()
 			if not city_ids.is_empty():
@@ -366,6 +371,34 @@ static func _to_hour(app: Node, arg: String) -> void:
 	print("tohour: ", app.day_cycle.clock_text())
 
 
+## #632: a hora do mundo, quem trabalha, quantos lavradores trabalham agora e o turno da Lavoura pelo dado do período (`Rhythm.Shifts` do tipo de
+## lugar chamado "Lavoura") e o nascer do sol do motor: o começo de quem é do meio (nascer + StartHour) e a folga do cronotipo (± FlexHours).
+static func _shift_report(app: Node, period: String, working: int) -> String:
+	var api = app.api.transport
+	var body = (await api.request("GET", "/periods/%s" % period)).body
+	var scenario = body.get("periodDefinition", {}) if body is Dictionary else {}
+	if scenario is String:
+		scenario = JSON.parse_string(scenario)
+	var farm_type := -1
+	for kind in (scenario.get("Descriptors", {}) if scenario is Dictionary else {}).get("LocationType", []):
+		if String(kind.get("Name", "")) == "Lavoura":
+			farm_type = int(kind.get("Id", -1))
+	var shift := {}
+	for s in (scenario.get("Rhythm", {}) if scenario is Dictionary else {}).get("Shifts", []):
+		if int(s.get("LocationTypeId", -2)) == farm_type:
+			shift = s
+	var hhmm := func(h: float) -> String: return "%02d:%02d" % [int(floorf(h)), int(roundf((h - floorf(h)) * 60.0)) % 60]
+	var rise: float = app.day_cycle.sunrise
+	var text := "hora=%s trabalhando=%d nascer=%s" % [app.day_cycle.clock_text(), working, hhmm.call(rise)]
+	if shift.is_empty():
+		return text + " turno_lavoura=-"
+	var start: float = (rise if bool(shift.get("FromSunrise", false)) else 0.0) + float(shift.get("StartHour", 0.0))
+	var flex := float(shift.get("FlexHours", 0.0))
+	var farmers: Dictionary = await app.api.npc_page("", 0, 1, "", {"action": "2", "professionId": int(shift.get("ProfessionId", -1))})
+	return text + " lavradores_trabalhando=%d turno_lavoura=%s (%s–%s, %d h)" % [int(farmers.body.get("total", 0)) if farmers.get("ok", false) else -1,
+		hhmm.call(start), hhmm.call(start - flex), hhmm.call(start + flex), int(shift.get("Hours", 0))]
+
+
 ## O tempo real fixo de um quadro gravado: o percentil 90 do que os quadros levaram, com 15% de folga (o quadro mais lento que isso
 ## atrasa e o relógio do cliente alcança o do motor), nunca menos que um quadro do vídeo (o mundo não passa do tempo real).
 static func frame_budget_us(samples: Array) -> int:
@@ -419,6 +452,9 @@ class Watch extends Node:
 	var _seen := {} ## quem apareceu na cena
 	var _walking := {} ## quem andou nela (mais de 1 cm num quadro)
 	var _paces := PackedFloat32Array() ## #597: a velocidade desenhada (m/s de mundo) de cada passo de quem andava, para p50/p95/máx
+	var _close := {} ## #638: par "chave menor|chave maior" -> segundos de vídeo seguidos a menos de CLOSE_M
+	var stuck := {} ## #638: os pares que ficaram colados mais que CLOSE_S
+	var worst_cluster := 0 ## #638: o maior grupo de corpos encadeados a menos de CLOSE_M num quadro (1 = ninguém colado)
 	var wall_frames := 0 ## #598: quadros com o plano perto da câmera dentro de parede, verga ou prédio (`camera_wall_probe.gd`)
 	var wall_first := "" ## o primeiro deles (o que tocou, o modo e onde estava a câmera), para o relatório
 	var scene := "" ## a cena gravada
@@ -443,6 +479,7 @@ class Watch extends Node:
 		if stage != null and stage.get("interior_view") != null:
 			_follow(stage.interior_view.occupant_nodes, "casa:", now, world_s) # #627: quem mora na casa em foco (bonecos da casa, não os da rua)
 		_last = now
+		_crowding(now, delta, grid.cell_meters)
 		var cam: Camera3D = app.get_viewport().get_camera_3d()
 		if cam != null:
 			if _last_cam != Vector3.INF and (cam.global_position - _last_cam).length() * grid.cell_meters > CAMERA_JUMP_M:
@@ -476,11 +513,56 @@ class Watch extends Node:
 			if moved > TELEPORT_M + RUN_MPS * world_s: # mais que correr no tempo de mundo de um quadro no ritmo (60×: 2 s de mundo por quadro)
 				teleports += 1
 
+	## #638: quem está a menos de CLOSE_M de outro no chão (balde de CLOSE_M: só os 9 vizinhos), o tempo seguido de cada par e o maior
+	## grupo encadeado do quadro. Só a figura desenhada (o que o vídeo mostra), em metros de mundo.
+	func _crowding(now: Dictionary, delta: float, cell_m: float) -> void:
+		var near := CLOSE_M / cell_m
+		var buckets := {}
+		for id in now:
+			var p: Vector3 = now[id]
+			var key := Vector2i(floori(p.x / near), floori(p.z / near))
+			if not buckets.has(key):
+				buckets[key] = []
+			buckets[key].append(id)
+		var touching := {}
+		var parent := {}
+		for id in now:
+			var p: Vector3 = now[id]
+			var key := Vector2i(floori(p.x / near), floori(p.z / near))
+			for dx in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					for other in buckets.get(key + Vector2i(dx, dz), []):
+						if str(other) <= str(id): # a chave é "id" (rua) ou "casa:id" (#627)
+							continue
+						var q: Vector3 = now[other]
+						if absf(p.y - q.y) * cell_m > 1.0 or Vector2(p.x - q.x, p.z - q.z).length() >= near:
+							continue
+						var pair := "%s|%s" % [id, other]
+						touching[pair] = _close.get(pair, 0.0) + delta
+						if touching[pair] > CLOSE_S:
+							stuck[pair] = true
+						parent[_root(parent, id)] = _root(parent, other)
+		_close = touching
+		var sizes := {} # raiz -> quantos no grupo (todo corpo encadeado está em `parent`, a raiz também)
+		for id in parent.keys():
+			var r = _root(parent, id)
+			sizes[r] = sizes.get(r, 0) + 1
+			worst_cluster = maxi(worst_cluster, sizes[r])
+		worst_cluster = maxi(worst_cluster, 1)
+
+	static func _root(parent: Dictionary, id) -> Variant:
+		if not parent.has(id):
+			parent[id] = id
+		while parent[id] != id:
+			parent[id] = parent[parent[id]]
+			id = parent[id]
+		return id
+
 	func report() -> String:
 		var sorted := _paces.duplicate()
 		sorted.sort()
-		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
-			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest)]
+		return "quadros=%d mundo_s=%.1f pessoas=%d andando=%d saltos_relogio=%d teleportes=%d maior_passo_m=%.2f saltos_camera=%d camera_na_parede=%d vel_mps=%s vel_max_pessoa=%s colados_2s=%d maior_aglomerado=%d" % [frames, (_last_tick - _first_tick) * 3600.0 if _first_tick >= 0.0 else 0.0, _seen.size(), _walking.size(),
+			clock_jumps, teleports, worst_m, camera_jumps, wall_frames, pace_spread(sorted), fastest(_fastest), stuck.size(), worst_cluster]
 
 
 	## #627: as 3 pessoas mais rápidas da cena ("id:m/s", "casa:id" para quem está na casa em foco), da maior para a menor; "-" sem ninguém.

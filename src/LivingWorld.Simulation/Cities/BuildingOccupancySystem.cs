@@ -16,10 +16,13 @@ namespace LivingWorld.Simulation.Cities;
 /// <summary>Coloca o NPC dentro do prédio quando a ação e o lugar pedem: dormindo na célula do próprio
 /// household (<see cref="Household.Dwelling"/>) ou trabalhando na célula do seu <see cref="Workplace"/>
 /// (<see cref="Workplace.Building"/>). Quem acabou o turno e segue no lugar fica no posto (#354). Fora disso o NPC fica fora. Andar e célula são função
-/// pura de <c>(NpcId, BuildingId)</c>, sem <c>Random</c>. Só lê a decisão já tomada; nunca move o NPC.</summary>
+/// pura de <c>(NpcId, BuildingId)</c>, sem <c>Random</c>. Só lê a decisão já tomada; nunca move o NPC.
+/// #638 (AD-412): no passo fino roda também dentro da hora, só para quem acordou agora e acabou de começar o turno fora do prédio (a chegada
+/// é um despertar): entra no posto na chegada, não espera a hora cheia de pé na célula da porta (a turma da manhã empilhava 11–35 numa
+/// célula até a virada). O resto (sair, dormir, ficar no posto depois do turno) segue na hora cheia, como antes.</summary>
 [LivingCapability("BUILDING_OCCUPANCY", Consumers = ["interior.occupants"])]
 [RunsAfter(typeof(BehaviorDecisionSystem))]
-public sealed class BuildingOccupancySystem : ISimulationSystem
+public sealed class BuildingOccupancySystem : IRunsBetweenHours
 {
     public const string SystemName = "building-occupancy";
 
@@ -34,12 +37,16 @@ public sealed class BuildingOccupancySystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        var npcs = world.Npcs;
+        // #638: na hora cheia, todos; dentro da hora (passo fino), do lote de quem acordou agora (o mesmo que a decisão acabou de olhar) só
+        // quem trabalha e ainda está fora: a chegada ao posto
+        bool arrivalsOnly = world.CurrentDate.MillisecondOfHour != 0;
+        var npcs = arrivalsOnly ? world.NpcWakeBatch : world.Npcs;
         Dictionary<CellCoord, int>? crowd = null; // quantos em cada célula do chão (mundo); só montado se alguém entra para trabalhar
         _taken.Clear();
         for (int i = 0; i < npcs.Count; i++)
         {
             var npc = npcs[i];
+            if (arrivalsOnly && (npc.Interior is not null || npc.CurrentAction != ActionType.Work)) continue;
             // Só dormir e trabalhar põem alguém dentro: quem está fora fazendo outra coisa não tem o que resolver.
             if (npc.Interior is null && npc.CurrentAction is not (ActionType.Sleep or ActionType.Work)) continue;
             if (npc.IsAway) continue; // #63: fora do mundo, fica onde estava (volta ali)
