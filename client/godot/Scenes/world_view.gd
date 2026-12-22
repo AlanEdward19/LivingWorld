@@ -111,6 +111,7 @@ func build_next() -> bool:
 			add_child(buildings)
 			npcs = NpcRenderer.new()
 			npcs.name = "NpcRenderer"
+			npcs.posts = buildings.posts # #636: quem anda ou é espalhado numa célula cheia não atravessa o poste de lampião
 			add_child(npcs)
 		3:
 			processes = ProcessRenderer.new()
