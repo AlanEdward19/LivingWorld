@@ -412,7 +412,6 @@ func set_mode(value: String) -> void:
 			shoulder = 0.0
 		if following != null and is_instance_valid(following):
 			target = following.position
-			view_target = target # #598: o olho nasce no corpo (o `_snap_view` acima copiou o alvo de antes)
 			_settle()
 	camera.cull_mask = ALL_LAYERS & ~OWN_HEAD_LAYER if mode == FIRST else ALL_LAYERS
 	_apply()
