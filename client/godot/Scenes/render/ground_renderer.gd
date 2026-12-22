@@ -29,6 +29,8 @@ var roads_instance: MultiMeshInstance3D
 var lots_instance: MultiMeshInstance3D
 var lot_cells: Dictionary = {} ## célula -> {kind: croft|path, building}
 var drawn_roads: Dictionary = {} ## célula -> rua desenhada agora (escopo filtrado, sem reserva do traçado)
+var fords: Dictionary = {} ## #611: célula de rio ou lago que a trilha atravessa a vau -> rua: a trilha chega à água e segue do outro lado
+var under_water := Callable() ## #611: (célula) -> bool, o leito desenhado (`TerrainRenderer.under_water`)
 var reserved: Dictionary = {} ## célula -> rua do traçado reservado sem uso (só a planta mostra, como traço)
 var road_pieces := 0 ## testável: quantas peças a malha de ruas tem
 var lot_pieces := 0
@@ -83,6 +85,7 @@ func rebuild(animate := false) -> void:
 func _select_roads() -> void:
 	drawn_roads = {}
 	reserved = {}
+	fords = {}
 	top_wear = 0
 	if store != null and store.kind in ["World", "City"]:
 		var bounds: Rect2i = store.city.get("bounds", Rect2i()) if store.kind == "City" else Rect2i()
@@ -92,9 +95,21 @@ func _select_roads() -> void:
 			if city_id == "" or String(road.city) == city_id or bounds.has_point(cell):
 				if Roads.is_reserve(road):
 					reserved[cell] = road
+				elif under_water.is_valid() and under_water.call(cell): # #611: chão batido não fica boiando sobre a água
+					fords[cell] = road
 				else:
 					drawn_roads[cell] = road
 					top_wear = maxi(top_wear, int(road.get("wear", 0)))
+
+
+## #611: há trilha desenhada sobre a água, ou trilha a vau guardada de um terreno que saiu (o terreno novo entrou depois das ruas).
+func crosses_water() -> bool:
+	if not fords.is_empty():
+		return true
+	for cell in drawn_roads:
+		if under_water.call(cell):
+			return true
+	return false
 
 
 func _start_transitions(before: Dictionary) -> void:
@@ -229,7 +244,7 @@ func _near(cell: Vector2i) -> Array:
 	var out := []
 	for dir in DIRS:
 		var next := cell + dir
-		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
+		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if fords.has(next) or lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
 	return out
 
 
@@ -275,7 +290,7 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 	if w < 1.0:
 		for dir in DIRS:
 			var next := cell + dir
-			if not drawn_roads.has(next) and not (lot_cells.get(next, {}).get("kind", "") == "path"):
+			if not drawn_roads.has(next) and not fords.has(next) and not (lot_cells.get(next, {}).get("kind", "") == "path"):
 				continue
 			var other := w if not drawn_roads.has(next) else minf(w, float(_shown.get(next, [w])[0]))
 			_arm(center, cell, dir, other, color, ROAD_Y)

@@ -76,6 +76,8 @@ var flat_now := true
 var ground_zone = null ## #589: as células com relevo (Dictionary do terreno); a sonda só é consultada nelas. null = em todo lugar (testes)
 var _in_relief := false ## #589: o corpo está numa célula com relevo neste quadro (`_on_ground`)
 var _base_y := 0.0 ## #589: a altura do corpo pela rota do motor (ou parado) antes do chão medido; onde a sonda dá NAN vale esta
+var _ground_y := NAN ## #611: a altura que o chão medido deu ao corpo no último quadro; NAN = no plano da rota
+var _frozen_at := Vector3.INF ## #611: onde o corpo parado (mundo em pausa) já achou o chão
 var _pants_color := Color("5a5a66")
 var _torso_base := Vector3.ONE
 var _head_base := Vector3.ONE
@@ -1133,7 +1135,7 @@ func set_spread(offset: Vector3, seconds: float = SPREAD_S) -> void:
 		if _t >= 1.0:
 			position = _to
 		return
-	_from = position
+	_from = _on_plane()
 	_to = Grid.to_world(cell) + spread
 	_duration = maxf(seconds, 0.001)
 	_t = 0.0
@@ -1165,8 +1167,8 @@ var driven := false: ## AD-197k: o corpo do jogador anda solto pela posição fi
 
 ## AD-197k: a posição fina (células, absoluta) do corpo do jogador; vira para onde anda.
 func set_fine(at: Vector2) -> void:
-	var to := Vector3(at.x * Grid.CELL, position.y, at.y * Grid.CELL)
-	var heading := to - position
+	var to := Vector3(at.x * Grid.CELL, _on_plane().y, at.y * Grid.CELL)
+	var heading := Vector3(to.x - position.x, 0.0, to.z - position.z)
 	walk = null # #222: o corpo do jogador anda pela posição fina, nunca pela rota do motor desenhada
 	if heading.length() > 0.001:
 		rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), 0.35)
@@ -1176,7 +1178,7 @@ func set_fine(at: Vector2) -> void:
 		_to = to
 		_duration = 0.15
 		_t = 0.0
-	position = to
+	position = Vector3(to.x, position.y, to.z) # #611: na margem, a altura é a do chão medido até o próximo quadro medir de novo
 	cell = Vector2i(floori(at.x), floori(at.y))
 
 
@@ -1184,7 +1186,7 @@ func move_to(new_cell: Vector2i, duration: float) -> void:
 	if driven:
 		return
 	cell = new_cell
-	_from = position
+	_from = _on_plane()
 	_to = Grid.to_world(new_cell) + spread
 	_duration = maxf(duration, 0.001)
 	_t = 0.0
@@ -1239,6 +1241,9 @@ func set_hovered(hovered: bool) -> void:
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float) -> void:
 	if frozen:
+		if _has_probe and position != _frozen_at: # #611: com o mundo em pausa também se pisa no chão (o mundo nasce pausado)
+			_on_ground()
+			_frozen_at = position
 		return
 	if avoid != avoid_goal:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
@@ -1265,18 +1270,27 @@ func advance_motion(dt: float) -> void:
 ## #589: com o chão medido (`ground_probe`: a rampa, o degrau, a soleira), o corpo vai na altura média do chão entre os pés (meia passada
 ## atrás e à frente; o rig ainda desce o quadril o que o pé de apoio mais baixo pede); os pés acham o deles (`foot_ground`). Sem a sonda, a altura é a da rota do motor.
 const GROUND_SPAN := 0.15 ## unidades do boneco: meia passada
+const LYING_REACH := 0.9 ## #611: unidades do boneco: do meio do corpo deitado à cabeça e aos pés
 func _on_ground() -> void:
+	var plane := _on_plane().y
 	if ground_zone != null: # no jogo: só nas células com relevo (fora delas o chão é o plano da rota; uma consulta por quadro)
 		_in_relief = not ground_zone.is_empty() and ground_zone.has(Grid.to_cell(position))
 		if not _in_relief:
+			if not is_nan(_ground_y): # #611: saiu da margem: de volta ao plano da rota
+				position.y = plane
+				_ground_y = NAN
 			return
-	_base_y = position.y
+	_base_y = plane
 	var fwd := Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * GROUND_SPAN * scale.x
 	var side := Vector3(cos(rotation.y), 0.0, -sin(rotation.y)) * LEG_X * scale.x
 	var high := -INF
 	var sum := 0.0
 	var n := 0
 	var at_points := [position - fwd, position, position + fwd, position - side, position + side]
+	var lying := _lies(pose) or String(spec.get("sick_pose", "")) == "bed"
+	if lying: # #611: o corpo inteiro no chão, da cabeça aos pés: quem dorme na rua junto da margem não fica com a cabeça na terra
+		for part in [-1.0, -0.66, -0.33, 0.33, 0.66, 1.0]:
+			at_points.append(position + fwd * (LYING_REACH / GROUND_SPAN) * part)
 	for k in at_points.size():
 		var y: Variant = ground_probe.call(at_points[k])
 		var h: float = _base_y # plano ali (rua, lote): a altura da rota
@@ -1287,11 +1301,22 @@ func _on_ground() -> void:
 		if k < 3:
 			sum += h
 	if n == 0:
+		position.y = _base_y
+		_ground_y = NAN
 		return
 	# no rig cada pé acha o chão dele (`foot_ground`, com o lado do pé) e o quadril desce até o que pisa mais baixo: o corpo vai na média
 	# do pé de trás ao da frente (sobe o degrau aos poucos). Sem o rig (a perna inteira) e deitado, o corpo fica no mais alto do chão sob
 	# ele: nada dele entra no chão, nem a perna do lado da rua na beira da margem (#589)
-	position.y = sum / 3.0 if _rig != null and _rig.active and not UseMotion.lying(pose) else high
+	position.y = sum / 3.0 if _rig != null and _rig.active and not lying else high
+	_ground_y = position.y
+
+
+## #611: o corpo no plano da rota do motor: a posição de agora sem o que o chão medido (`_on_ground`) desceu ou subiu. É dela que saem o
+## passo e a posição fina novos (senão a descida da margem ia junto e o corpo saía dela afundado).
+func _on_plane() -> Vector3:
+	if is_nan(_ground_y) or not is_equal_approx(position.y, _ground_y):
+		return position
+	return Vector3(position.x, _base_y, position.z)
 
 
 ## Pose: só quando o NPC está à vista; `dt` pode ser o tempo acumulado de quadros pulados.
