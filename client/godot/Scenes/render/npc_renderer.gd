@@ -229,13 +229,21 @@ func _leave(id: int, cell: Vector2i) -> void:
 
 
 ## #636: a vaga do desenho fora do poste de lampião (o centro do corpo a `LampPosts.CLEAR_M` do eixo); sem poste perto, a mesma.
-static func clear_of_posts(spot: Vector3, posts) -> Vector3:
+## #669: com o centro da célula (`center`), a vaga recua para ele até ficar livre: empurrada do enfeite, a do lado da parede entraria nela.
+static func clear_of_posts(spot: Vector3, posts, center := Vector3.INF) -> Vector3:
 	if posts == null:
 		return spot
 	var near: PackedVector2Array = posts.near(Vector2(spot.x, spot.z))
 	if near.is_empty():
 		return spot
-	var out := LampPosts.push_out(Vector2(spot.x, spot.z), near, LampPosts.clearance())
+	near = posts.around(Vector2(spot.x, spot.z), LampPosts.clearance() * 3.0) # #669: quem sai de um ponto da fileira pode cair no da célula vizinha
+	var from := Vector2(spot.x, spot.z)
+	if center != Vector3.INF:
+		for step in 11:
+			var back := from.lerp(Vector2(center.x, center.z), step / 10.0)
+			if LampPosts.nearest_m(back, near) >= LampPosts.CLEAR_M:
+				return Vector3(back.x, spot.y, back.y)
+	var out := LampPosts.push_out(from, near, LampPosts.clearance())
 	return Vector3(out.x, spot.y, out.y)
 
 
@@ -246,7 +254,7 @@ func _respread(cell: Vector2i) -> void:
 	for id in offsets:
 		var actor = nodes.get(id)
 		if actor != null: # #616: o rearranjo anda no passo da pessoa (antes 0,35 s reais fixos: 2,6 m/s a 1×, lento a 300×)
-			var spot: Vector3 = clear_of_posts(Grid.to_world(actor.cell) + offsets[id], posts)
+			var spot: Vector3 = clear_of_posts(Grid.to_world(actor.cell) + offsets[id], posts, Grid.to_world(actor.cell))
 			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
 
 
