@@ -225,7 +225,7 @@ func test_no_long_tool_enters_the_wall_of_the_room_it_works_in() -> void:
 			var a := Vector2(box.position.x, box.position.z)
 			var b := Vector2(box.end.x, box.end.z)
 			edges.append_array([[a, Vector2(b.x, a.y)], [Vector2(b.x, a.y), b], [b, Vector2(a.x, b.y)], [Vector2(a.x, b.y), a]])
-		check(edges.size() >= 48, "as paredes da sala entram na conta: %d" % edges.size())
+		eq(edges.size(), (12 - 1) * 4, "as paredes da sala entram na conta: 12 arestas menos a da porta, 4 lados")
 		for step in 56:
 			for id in view.occupant_nodes:
 				var actor = view.occupant_nodes[id]
@@ -243,7 +243,7 @@ func test_no_long_tool_enters_the_wall_of_the_room_it_works_in() -> void:
 
 func test_a_fence_that_appears_turns_who_is_already_working_and_the_player_keeps_the_spot() -> void:
 	NpcActor.frozen = false
-	var view := _view([Vector2i(3, 3), Vector2i(4, 3)], "Lavrador", BODIES[0], Vector3(0, 0, 1))
+	var view := _view([Vector2i(4, 3), Vector2i(4, 2)], "Lavrador", BODIES[0], Vector3(0, 0, 1))
 	var ground = view.ground
 	var fences: Dictionary = ground.fences
 	ground.fences = {}
