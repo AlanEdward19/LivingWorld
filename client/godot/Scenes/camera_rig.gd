@@ -99,6 +99,7 @@ const SLIDE_COMFORT := 0.75 ## o braço cheio que só desliza rente ao prédio e
 var _slide := Vector3.ZERO ## #655: o quanto o fim do caminho sai do pedido para correr rente ao prédio (mundo)
 const ENTER_S := 0.6
 const ENTER_ARM_SPEED := 10.0 ## unidades/s
+var _hop := Vector3.ZERO ## #655: o desvio da câmera para fora da parede enquanto entra em casa (mundo)
 var _entering := 0.0 ## s restantes da entrada num prédio
 var _street_k := 1.0 ## #655: 1 na rua, 0 dentro de casa (suave): entrar em casa não corta de uma vez o deslize nem a mira de rente à parede
 var _slide_yaw := 0.0 ## e o giro da vista que isso dá: a câmera continua mirando o corpo
@@ -237,6 +238,8 @@ func _apply() -> void:
 		camera.position = Vector3(shoulder * k, 0, arm * k)
 		camera.rotation = Vector3(maxf(-atan2(up, maxf(arm, 0.01)), MAX_DOWN - view_pitch), atan2(shoulder, maxf(arm, 0.01)), 0) # AD-197s4: a ombro, gira para mirar o corpo # sobe olhando para o corpo, sem passar da vertical
 		_aim_from_the_slide(k)
+		if _hop != Vector3.ZERO:
+			camera.position += Basis(Vector3.RIGHT, -view_pitch) * (Basis(Vector3.UP, -rotation.y) * _hop)
 	else:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
@@ -653,6 +656,7 @@ func set_mode(value: String) -> void:
 			lift = 0.0
 			shoulder = 0.0
 			_reach = 1.0
+			_hop = Vector3.ZERO
 		if following != null and is_instance_valid(following):
 			_settle()
 	camera.cull_mask = ALL_LAYERS & ~OWN_HEAD_LAYER if mode == FIRST else ALL_LAYERS
@@ -953,7 +957,9 @@ func _spring_arm(delta: float) -> void:
 	var ahead := boxes.filter(func(entry): return not (entry[1] as AABB).has_point(eye)) if not within.is_empty() or _indoor else boxes
 	_reach = _next_reach(ahead, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
-	var seen := covering(head + (third_offset() + _slide) * _reach, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
+	var spot := head + (third_offset() + _slide) * _reach
+	_hop = _past_walls(spot, body_center, boxes) if (_entering > 0.0 or _trans > 0.0) and not was_snap else Vector3.ZERO
+	var seen := covering(spot + _hop, body_center, boxes, _see_through) # #641: da câmera desenhada (com o encurtar) ao corpo
 	if seen != _see_through:
 		_see_through = seen
 		see_through.emit(seen)
@@ -1107,6 +1113,24 @@ static func slide(from: Vector3, path: Vector3, boxes: Array, pad: float) -> Vec
 		if not moved:
 			break
 	return to - from
+
+
+## #655: entrando em casa, a câmera cruza a espessura da parede de uma vez: quando cairia dentro dela, fica na face mais próxima. Devolve o
+## desvio (mundo). Recuar pelo braço até sair dela custava quase o braço todo quando ele corre ao longo da fachada.
+static func _past_walls(spot: Vector3, body: Vector3, boxes: Array) -> Vector3:
+	var pad := Grid.units(REACH_PAD_M)
+	var at := spot
+	for entry in boxes:
+		if entry.size() < 4 or not (entry[1] as AABB).grow(pad).has_point(body):
+			continue
+		for again in 2: # a segunda volta pega a parede que faz quina com a primeira
+			for wall: AABB in entry[3]:
+				var thick := wall.grow(pad)
+				if not thick.has_point(at):
+					continue
+				var axis := 0 if wall.size.x < wall.size.z else 2
+				at[axis] = thick.position[axis] - 0.001 if at[axis] < thick.get_center()[axis] else thick.end[axis] + 0.001
+	return at - spot
 
 
 ## #641: o caminho da cabeça à câmera da 3ª pessoa no mundo (giro, inclinação, ombro, subida e braço de agora, sem o encurtar).
