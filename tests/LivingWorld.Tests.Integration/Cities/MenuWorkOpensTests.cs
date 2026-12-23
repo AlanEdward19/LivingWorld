@@ -22,11 +22,15 @@ public class MenuWorkOpensTests
         var sink = new Sink();
         var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, sink);
         long limit = world.Calendar.HoursPerYear * 4;
-        for (long h = 0; h < limit && !sink.Events.Any(e => e.Kind == WorldEventKind.WorkMaterialArrived); h += world.Calendar.HoursPerMonth)
+        // espera a carga de uma casa: a primeira a chegar pode ser a de outra obra (#186, a reforma)
+        for (long h = 0; h < limit && !Delivered(); h += world.Calendar.HoursPerMonth)
             clock.Run(world, world.Calendar.HoursPerMonth);
-        var houses = sink.Events.Where(e => e.Kind == WorldEventKind.BuildWorkStarted && e.Payload.Split('|')[2] == "casa")
+        Assert.NotEmpty(Houses());
+        Assert.True(Delivered());
+
+        HashSet<string> Houses() => sink.Events.Where(e => e.Kind == WorldEventKind.BuildWorkStarted && e.Payload.Split('|')[2] == "casa")
             .Select(e => e.Payload.Split('|')[0]).ToHashSet();
-        Assert.NotEmpty(houses);
-        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.WorkMaterialArrived && houses.Contains(e.Payload.Split('|')[0]));
+        bool Delivered() => Houses() is { Count: > 0 } houses
+            && sink.Events.Any(e => e.Kind == WorldEventKind.WorkMaterialArrived && houses.Contains(e.Payload.Split('|')[0]));
     }
 }
