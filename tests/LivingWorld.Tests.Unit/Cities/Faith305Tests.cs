@@ -64,25 +64,32 @@ public class Faith305Tests
         Assert.Empty(control.World.ExtraordinaryCarriers);
     }
 
-    /// <summary>O aceite: o dom entra numa decisão causal. Dona Lúcia (devota) adoece, sai para a casa de quem tem o dom e volta melhor antes do que voltaria; quem a benzeu pagou com o corpo e descansa. Sem a fé, não sai.</summary>
+    /// <summary>O aceite: o dom entra numa decisão causal. A mesma doença, no mesmo dia, em Dona Lúcia (devota), em seis sementes: na maioria ela é aliviada (saiu para a casa de quem tem o dom, ou quem o tem a viu e ofereceu) e sara antes do que sararia; quem a benzeu
+    /// pagou com o corpo e descansa. Sem fé, a mesma pessoa, com a mesma vizinha, nunca vai.</summary>
     [Fact]
+    [Trait("Speed", "Slow")]
     public void The_devout_who_falls_ill_seeks_the_healer_and_gets_better_sooner()
     {
-        (long Sought, long Eased, long End) Case(Action<JsonObject>? edit)
+        static (long Sought, long Eased, long End) Case(ulong seed, Action<JsonObject>? edit)
         {
-            var run = Couple(body: false, seed: 275, edit: edit);
+            var run = Couple(body: false, seed: seed, edit: edit);
             var lucia = Who(run.World, "Dona Lúcia");
             (long Sought, long Eased, long End) seen = default;
-            Live(run, 14, w => { if (Illness.CaseOf(w, lucia) is { } c) seen = (c.SoughtMs, c.EasedMs, c.EndMs); });
-            Assert.True(seen.End > 0, "a semente a adoece nesta quinzena");
+            Live(run, 1);
+            Assert.True(Illness.Introduce(run.World, lucia, "cold", Now(run.World) - 24 * HourMs)); // já com sintomas
+            Live(run, 6, w => { if (Illness.CaseOf(w, lucia) is { } c) seen = (c.SoughtMs, c.EasedMs, c.EndMs); });
             return seen;
         }
 
-        var (sought, eased, end) = Case(null);
-        Assert.True(sought > 0 && eased >= sought && eased - sought < 3 * HourMs, "foi procurar e foi aliviada na visita");
-        var skeptic = Case(r => r["Faith"] = Block(f => { f["base"] = 0; f["jitter"] = 0; f["perYear"] = 0; f["traits"] = new JsonObject(); f["practices"] = new JsonObject(); }));
-        Assert.Equal((0L, 0L), (skeptic.Sought, skeptic.Eased)); // a mesma doença, a mesma vizinha com o dom, sem fé
-        Assert.True(end < skeptic.End, $"{end} < {skeptic.End}");
+        var seeds = new ulong[] { 275, 11, 280, 5, 7, 99 };
+        var devout = seeds.Select(s => Case(s, null)).ToList();
+        var skeptic = seeds.Select(s => Case(s, r => r["Faith"] = Block(f => { f["base"] = 0; f["jitter"] = 0; f["perYear"] = 0; f["traits"] = new JsonObject(); f["practices"] = new JsonObject(); }))).ToList();
+        string table = string.Join("; ", seeds.Select((s, k) => $"{s}: foi {devout[k].Sought > 0}, aliviada {devout[k].Eased > 0}, {(skeptic[k].End - devout[k].End) / (double)HourMs:0.0} h antes"));
+        Assert.All(skeptic, c => Assert.Equal((0L, 0L), (c.Sought, c.Eased)));
+        var relieved = Enumerable.Range(0, seeds.Length).Where(k => devout[k].Eased > 0).ToList(); // foi procurar, ou quem tem o dom a viu doente e ofereceu
+        Assert.True(relieved.Count >= 3, $"foi aliviada: {table}");
+        Assert.True(relieved.Count(k => devout[k].Sought > 0 && devout[k].Eased - devout[k].Sought is >= 0 and < 3 * HourMs) >= 2, $"foi procurar e foi aliviada na visita: {table}");
+        Assert.All(relieved, k => Assert.True(devout[k].End < skeptic[k].End, table));
     }
 
     private static JsonObject Block(Action<JsonObject> edit)
