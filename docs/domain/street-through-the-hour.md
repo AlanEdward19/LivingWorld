@@ -12,7 +12,10 @@ Com `world.FineTime` o plano do dia é em ms (`PersonalRhythm.Span`: o minuto do
 o arredondamento de antes, byte a byte (`plan.Fine` entra na chave da memória). `CareerRoutine.AtMs`/`NextChangeMs` dão a ação no
 instante e a próxima troca; `RoutineWithCommuteLeadMs` sai para o turno ou a cama quando faltam os ms do caminho (`Mobility.TravelMs`)
 e o despertar da rotina é esse instante (`NpcWakeScheduler.RoutineBoundaryWakeMs`), nunca um por tick. O cargo no local
-(`CareerWork.OnSiteOf`) segue o horário dele. Luz com minutos: `PersonalRhythm.IsDarkMs`/`LightFromMs`.
+(`CareerWork.OnSiteOf`) e a tabela (`RoutineSlots`, o mundo sem ritmo pessoal) seguem na hora cheia, mas a **saída** conta o mesmo
+caminho em ms (#409): no sandbox a ida de segundos saía uma hora antes e a pessoa esperava essa hora no posto; o turno comum que o
+plano da casa antecipa (`CareerWork.NextPlainShift`) também. A ida de horas do mapa de região sai essas horas antes
+(`CommuteLead409Tests`). Luz com minutos: `PersonalRhythm.IsDarkMs`/`LightFromMs`.
 
 ## 2. A rua perto de casa (`Rhythm.Outdoors`, dado por fase da vida)
 `RhythmOutdoors(Stage, MinAgeYears, RadiusCells, PauseMin/MaxSeconds, HomeMin/MaxMinutes, HomeShare, HomeBeforeBedHours, LeisureShare)`.
