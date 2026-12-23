@@ -215,7 +215,7 @@ public static class PowerShots
 
     internal static ShotPoint Muzzle(WorldState world, Npc npc)
     {
-        var (x, y) = PowerIndoors.Where(world, npc);
+        var (x, y) = PlayerCombat.Where(world, npc);
         return new ShotPoint(x, y, PowerMobility.HeightM(world, npc) + PowerIndoors.StoreyM(npc) + MuzzleM);
     }
 

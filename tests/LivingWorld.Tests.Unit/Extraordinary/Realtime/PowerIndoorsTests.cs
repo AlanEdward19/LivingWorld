@@ -100,8 +100,7 @@ public class PowerIndoorsTests
             var a = Arena(kind);
             var (house, rooms) = House(a, r => r.Floors[0].Doors.Any(d => Within(r, d.Edge)));
             var door = rooms.Floors[0].Doors.First(d => Within(rooms, d.Edge)).Edge;
-            int state = shut ? Doors.Closed : Doors.Open, start = shut ? Doors.Open : Doors.Closed;
-            a.World.SetDoor(new DoorMark { Building = house.Id.Value, Ax = door.A.X, Ay = door.A.Y, Bx = door.B.X, By = door.B.Y, State = state, Why = "test" }, start);
+            SetDoor(a, house, door, shut);
             Put(a.Hero, house, door.A);
             Put(a.Other, house, door.B);
             if (shut) Assert.Equal(0, Harm(a));
@@ -122,6 +121,73 @@ public class PowerIndoorsTests
             Put(a.Other, house, cell, above);
             if (above == 1) Assert.Equal(0, Harm(a));
             else Assert.True(Harm(a) > 0);
+        }
+    }
+
+    private static PowerArena Fists() => Of(3, Bolt, "tiro", objects: ObjectCatalogTests.SampleCatalog());
+
+    private static void SetDoor(PowerArena a, Building house, WallEdge door, bool shut)
+    {
+        int state = shut ? Doors.Closed : Doors.Open, start = shut ? Doors.Open : Doors.Closed;
+        a.World.SetDoor(new DoorMark { Building = house.Id.Value, Ax = door.A.X, Ay = door.A.Y, Bx = door.B.X, By = door.B.Y, State = state, Why = "test" }, start);
+    }
+
+    /// <summary>O golpe comum recusado pelo motivo dado, sem mudar o mundo.</summary>
+    private static void Refused(PowerArena a, string why)
+    {
+        string before = a.Hash();
+        var done = a.Service.Strike(a.World, "alan", a.Other.Id);
+        Assert.False(done.IsSuccess);
+        Assert.Contains(why, done.Error);
+        Assert.Equal(before, a.Hash());
+    }
+
+    [Fact]
+    public void The_plain_strike_does_not_cross_a_wall_a_shut_door_a_slab_or_the_front_of_the_house()
+    {
+        var a = Fists();
+        var (house, rooms) = House(a, r => r.Blocked[0].Any(e => Within(r, e)) && r.Floors[0].Doors.Any(d => Within(r, d.Edge)));
+        var wall = rooms.Blocked[0].Where(e => Within(rooms, e)).OrderBy(e => (e.A.Y, e.A.X, e.B.Y, e.B.X)).First();
+        Put(a.Hero, house, wall.A);
+        Put(a.Other, house, wall.B);
+        Refused(a, "parede");
+
+        var door = rooms.Floors[0].Doors.First(d => Within(rooms, d.Edge)).Edge;
+        Put(a.Hero, house, door.A);
+        Put(a.Other, house, door.B);
+        SetDoor(a, house, door, shut: true);
+        Refused(a, "parede");
+        SetDoor(a, house, door, shut: false);
+        Assert.True(a.Service.Strike(a.World, "alan", a.Other.Id).IsSuccess);
+
+        var up = Fists();
+        var (tall, floors) = House(up, r => r.Floors.Length > 1);
+        var cell = floors.Floors[1].Rooms[0].Cells.First(c => floors.RoomAt(0, c) is not null);
+        Put(up.Hero, tall, cell);
+        Put(up.Other, tall, cell, 1);
+        Refused(up, "alcance");
+
+        var street = Fists();
+        var (home, _) = House(street, _ => true, b => BuildingGroundIndex.Covering(street.World, PlayerGround.DoorOf(b)!.Value.Doorstep) is null);
+        var (front, doorstep) = PlayerGround.DoorOf(home)!.Value;
+        Place(street.World, street.Hero, doorstep);
+        Put(street.Other, home, new CellCoord(front.X - home.Position!.Value.X, front.Y - home.Position!.Value.Y));
+        Refused(street, "parede");
+    }
+
+    [Fact]
+    public void Who_hits_back_misses_when_a_wall_came_between()
+    {
+        foreach (bool walled in new[] { true, false })
+        {
+            var a = Fists();
+            var (house, rooms) = House(a, r => r.Blocked[0].Any(e => Within(r, e)));
+            var wall = rooms.Blocked[0].Where(e => Within(rooms, e)).OrderBy(e => (e.A.Y, e.A.X, e.B.Y, e.B.X)).First();
+            Put(a.Other, house, wall.A);
+            Put(a.Hero, house, walled ? wall.B : wall.A);
+            long at = PlayerCombat.ScheduleRetaliation(a.World, a.Other, a.Hero, a.World.CurrentDate.TotalMilliseconds);
+            PlayerCombat.OnWake(a.World, a.Ctx, a.Other, at);
+            Assert.Equal(walled ? CombatOutcome.Missed : CombatOutcome.Hit, a.Hero.Combat!.LastIncoming);
         }
     }
 

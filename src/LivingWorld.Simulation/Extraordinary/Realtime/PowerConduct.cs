@@ -140,9 +140,9 @@ public static class PowerConduct
 
     private static bool Bystanders(WorldState world, Npc npc, Npc target, double radiusM)
     {
-        if (PowerIndoors.MetersBetween(world, npc, target) <= radiusM) return true; // a explosão pegaria ele mesmo
+        if (PlayerCombat.MetersBetween(world, npc, target) <= radiusM) return true; // a explosão pegaria ele mesmo
         foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.Id != npc.Id && other.Id != target.Id && other.City == target.City && PowerIndoors.MetersBetween(world, other, target) <= radiusM) return true;
+            if (other.Id != npc.Id && other.Id != target.Id && other.City == target.City && PlayerCombat.MetersBetween(world, other, target) <= radiusM) return true;
         return false;
     }
 
