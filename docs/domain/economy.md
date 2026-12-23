@@ -97,4 +97,4 @@ atual não cobre (produto marginal): o mestre não toma quem não precisa, e o f
 - [society.md](society.md) — tecnologia e cultura definindo o que é produzível
 - [simulation-lod.md](simulation-lod.md) — economia agregada fora do detalhe
 - [time-and-ticks.md](time-and-ticks.md) — salário mensal, consumo diário · [history.md](history.md) — crises viram registro
-- [venture.md](venture.md) — quem abre o próprio negócio e com que dinheiro (AD-152)
+- [venture.md](venture.md) — quem abre o próprio negócio e com que dinheiro (AD-152) · [tenure.md](tenure.md) — dono de casa e terra (#171)

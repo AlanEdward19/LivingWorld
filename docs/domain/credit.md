@@ -1,6 +1,6 @@
 # Empréstimo, capital de giro e falência (AD-155)
 
-Backlog 04, fatias 6 e 7, em cima de [venture](venture.md). Antes, ninguém emprestava (a ajuda mútua é doação), a oficina que
+Backlog 04, fatias 6 e 7, em cima de [venture](venture.md). Garantia de casa e terra, penhora e corte: [tenure](tenure.md) (#171). Antes, ninguém emprestava (a ajuda mútua é doação), a oficina que
 não fechava a folha só parava e nunca fechava (sobra E19), e o dono largava a própria oficina por um emprego 25% melhor (E20).
 Agora há crédito em moeda que existe: a moeda sai da carteira de quem empresta e volta em parcelas; nada é criado.
 Regras em `CreditRules` (`EconomyRules.Credit`; nulo = desligado; ligado no cenário de código, fora dos cenários JSON).
