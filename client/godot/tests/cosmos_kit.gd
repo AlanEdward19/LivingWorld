@@ -75,6 +75,7 @@ static func put(v: Node, level: float, body := "") -> void:
 	v.camera.route = {}
 	v.camera.level = level
 	v.camera.goal = level
+	v.camera.rest() # sem o embalo da abertura: conforme a pressa da máquina ele ainda empurrava a câmera um milésimo
 	v.step(DT)
 
 

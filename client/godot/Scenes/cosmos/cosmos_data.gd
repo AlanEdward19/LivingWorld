@@ -44,6 +44,7 @@ var closed := false
 var home_site: Variant = null ## (lat, lon) do mapa no planeta da casa, para o relevo sorteado: lá é terra firme
 var busy := 0 ## leituras de `load_rest` em curso
 var _recent: Array[String] = []
+var _showing := 0 ## muda a cada vista fechada: a leitura que chega depois não guarda textura para ninguém
 var _asked := {}
 var _tasks: Array[int] = []
 var _gone := {} ## rota -> true: o servidor disse que não a tem
@@ -279,6 +280,7 @@ func load_planet(body: String, now_ms: float) -> void:
 		return
 	_asked[body] = true
 	_count(_load_weather.bind(body, now_ms))
+	var mine := _showing
 	var where := "/planet/%s/surface" % body
 	var got := await _ask_planet(body, "surface")
 	var raw: Variant = got.body
@@ -295,7 +297,7 @@ func load_planet(body: String, now_ms: float) -> void:
 		var grid: Dictionary = read.surface(raw, where) if raw != null else Terrain.surface(Terrain.seeds_of(body), stand_in.temp_k - 273.15, home_site if body == universe.body else null, Terrain.SEAS)
 		box[0] = read
 		box[1] = Textures.surface_images(grid) if not grid.is_empty() else {})
-	if closed or box[1] == null:
+	if closed or mine != _showing or box[1] == null:
 		return
 	_note(box[0])
 	var images: Dictionary = box[1]
@@ -325,10 +327,11 @@ func drop_planet(body: String) -> void:
 
 
 func _load_weather(body: String, now_ms: float) -> void:
+	var mine := _showing
 	var where := "/planet/%s/weather" % body
 	var got := await _ask_planet(body, "weather?atMs=%d" % int(maxf(now_ms, 0.0)))
 	var raw: Variant = got.body
-	if closed or (raw == null and (weathers.has(body) or _wet_body(body).is_empty())):
+	if closed or mine != _showing or (raw == null and (weathers.has(body) or _wet_body(body).is_empty())):
 		return
 	var read := Read.new()
 	var grid: Dictionary = read.weather(raw, where) if raw != null else Terrain.weather(Terrain.seeds_of(body).x)
@@ -361,6 +364,7 @@ func texture_bytes() -> int:
 
 ## Solta as texturas (a vista fechou); o que é só dado fica, para reabrir na hora.
 func release_textures() -> void:
+	_showing += 1
 	surfaces.clear()
 	weathers.clear()
 	_asked.clear()

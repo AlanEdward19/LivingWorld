@@ -8,7 +8,7 @@ const Bake := preload("res://Scenes/cosmos/cosmos_bake.gd")
 
 ## Um shader novo na pasta que ninguém aquece voltaria a travar a abertura.
 func test_every_shader_of_the_cosmos_is_warmed() -> void:
-	var known: Array = Warm.names() + [Warm.SEAM]
+	var known: Array = Warm.names() + Warm.SEAMS
 	for file in DirAccess.get_files_at(Warm.FOLDER):
 		if file.ends_with(".gdshader"):
 			check(known.has(file.get_basename()), "%s está no aquecimento" % file)

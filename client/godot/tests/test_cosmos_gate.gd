@@ -89,15 +89,44 @@ func test_the_view_is_born_with_the_light_and_the_haze_of_the_map() -> void:
 	for u in [0.005, 0.30]:
 		Kit.put(view, u)
 		var m: ShaderMaterial = view.bodies.nodes[id].material_override
-		look[u] = {"haze": m.get_shader_parameter("map_haze"), "light": m.get_shader_parameter("map_light")}
+		look[u] = {"haze": m.get_shader_parameter("map_haze"), "light": m.get_shader_parameter("map_light"), "left": view.Ground.haze_left(view.camera.height / view.host.map_height())}
 	var around: Dictionary = view.host.surroundings()
-	eq(look[0.005].haze, Vector4(around.haze.r, around.haze.g, around.haze.b, 1.0), "a névoa é a do mapa, inteira")
+	eq(look[0.005].haze, Vector4(around.haze.r, around.haze.g, around.haze.b, look[0.005].left), "a névoa é a do mapa")
+	check(look[0.005].left > 0.95, "ainda quase inteira (%.2f)" % look[0.005].left)
 	check(look[0.005].light.distance_to(around.lit) < 1e-4, "e a luz do chão é a do mapa")
 	eq(look[0.30].haze.w, 0.0, "lá em cima não sobra névoa")
 	var noon: Vector3 = around.lit
 	app._sun.light_energy *= 0.2
 	app._environment.ambient_light_energy *= 0.2
 	check(view.host.surroundings().lit.length() < noon.length() * 0.5, "e a noite do mapa é noite na vista")
+	await _drop(app)
+
+
+## Fechada no meio da leitura do planeta, a resposta que chega depois não deixa textura presa na cidade.
+func test_a_late_answer_keeps_no_texture_after_closing() -> void:
+	var data = Kit.data()
+	await data.open()
+	data.load_planet(data.universe.body, 0.0)
+	data.release_textures()
+	check(await wait_until(func() -> bool: return data.busy == 0), "a leitura termina")
+	eq(data.texture_bytes(), 0, "e nada fica")
+	data.load_planet(data.universe.body, 0.0)
+	check(await wait_until(func() -> bool: return data.texture_bytes() > 0), "reaberta, lê de novo")
+	data.close()
+
+
+## A tela dos universos (#695) liga-se à porta, que não morre com a vista, e pede a volta por ela.
+func test_the_gate_leads_to_the_multiverse_and_tells_the_choice() -> void:
+	var app = await _app()
+	var chosen := []
+	app.cosmos.universe_chosen.connect(func(id: String) -> void: chosen.append(id))
+	check(await app.cosmos.back_to_multiverse(), "abre a visão se for preciso")
+	eq(app.cosmos.view.camera.goal if app.cosmos.view.camera.route.is_empty() else app.cosmos.view.camera.route.level, app.cosmos.view.Scale.MULTIVERSE, "a caminho do Multiverso")
+	app.cosmos.view.choose({"kind": "universe", "id": "u-5"})
+	eq(chosen, ["u-5"])
+	await _drop(app)
+	app = await _app(["/cosmos/"])
+	check(not await app.cosmos.back_to_multiverse(), "sem as rotas do cosmos, diz que não")
 	await _drop(app)
 
 

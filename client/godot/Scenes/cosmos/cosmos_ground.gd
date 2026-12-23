@@ -7,7 +7,7 @@ extends Node3D
 const BACKDROP := preload("res://shaders/cosmos/backdrop.gdshader")
 const SEAM := preload("res://shaders/cosmos/seam.gdshader")
 const Fringe := preload("res://Scenes/cosmos/cosmos_fringe.gd")
-const PHOTO := Vector2(1536.0, 1024.0) ## a foto cabe aqui (pixels), na proporção do mapa e da faixa vistos de onde estão
+const PHOTO := Vector2(1024.0, 704.0) ## a foto cabe aqui (pixels), na proporção do mapa e da faixa vistos de onde estão
 const TALL := 16.0 ## até onde sobem copas e telhados na foto (unidades)
 const UNSEEN := 1 << 17 ## camada do fundo e das placas de nome: a câmera do mapa vê, a da foto não
 const STALE := 1.3 ## a luz do mapa mudou mais que isto (vezes) desde a foto: vale outra

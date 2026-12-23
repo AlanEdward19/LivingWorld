@@ -12,7 +12,7 @@ const SIDE := Vector2i(16, 16)
 const PLAIN: Array[String] = ["planet", "rock", "gas", "star", "hole", "sky", "deep", "galaxy", "tail"]
 const CROWDS := {"stars": [true, true], "nebula": [false, true], "galaxy_stars": [false, false], "rocks": [false, false], "lights": [true, true], "bubble": [true, true]}
 const RIBBONS: Array[String] = ["orbit", "link"]
-const SEAM := "backdrop" ## a costura vive na cena do mapa: aquece diante da câmera dele
+const SEAMS: Array[String] = ["backdrop", "seam"] ## a costura vive na cena do mapa: aquece diante da câmera dele
 const BAKES: Array[String] = ["sky_bake", "galaxy_bake", "galaxy_soft", "nebula_bake"]
 
 static var kept := {} ## shader -> material
@@ -45,19 +45,20 @@ static func steps(holder: Node) -> Array[Callable]:
 				holder.add_child(booth[0])
 			show(booth[0], n))
 	if not out.is_empty() and holder is Node3D:
-		out.append(func() -> void: holder.add_child(seam()))
+		for n in SEAMS:
+			out.append(func() -> void: holder.add_child(seam(n)))
 	return out
 
 
-## O fundo da passagem, transparente e pequeno, para a cena do mapa.
-static func seam() -> MeshInstance3D:
+## O fundo ou a faixa da passagem, transparente e pequeno, para a cena do mapa.
+static func seam(shader: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = Layer.quad()
 	node.scale = Vector3.ONE * 0.05
 	var material := ShaderMaterial.new()
-	material.shader = load(FOLDER + SEAM + ".gdshader")
+	material.shader = load(FOLDER + shader + ".gdshader")
 	material.set_shader_parameter("show", 0.0)
-	kept[SEAM] = material
+	kept[shader] = material
 	node.material_override = material
 	return node
 

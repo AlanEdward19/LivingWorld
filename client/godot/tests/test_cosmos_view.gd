@@ -217,10 +217,17 @@ func test_a_click_shows_data_and_travels() -> void:
 		_ride(v)
 		await tree.process_frame
 	eq(v.model.system_id, "s-hole", "a estrela também")
+	var chosen := []
+	v.universe_chosen.connect(func(id: String) -> void: chosen.append(id))
 	v.choose({"kind": "universe", "id": "u-5"})
+	eq(chosen, ["u-5"], "a escolha é avisada a quem abre a tela dele (#695)")
 	_ride(v)
 	eq(v.model.universe_id, "u-5", "e o universo")
 	check(v.camera.level >= v.camera.FOREIGN_FLOOR, "de que o servidor não mostra o interior")
+	v.back_to_multiverse()
+	_ride(v)
+	check(absf(v.camera.level - Scale.MULTIVERSE) < 0.03 and not v.hud.card.visible, "e a volta é ao Multiverso, sem cartão aberto")
+	eq(chosen.size(), 1, "sem escolher de novo")
 	await _drop(v)
 
 

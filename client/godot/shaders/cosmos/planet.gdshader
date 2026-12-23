@@ -220,16 +220,26 @@ vec3 night_glow(vec3 n, float up) { // raios dentro das tempestades tropicais; u
 }
 
 // a cortina em camadas finas; o começo delas é sorteado por pixel, então o alto some em degradê e não em degraus
-vec3 aurora_light(vec3 rd, float t_ground, float start) {
+// Cada camada pesa o trecho do raio dentro dela, que muda aos poucos de um pixel para o outro (sorteada por pixel, a borda virava um pente).
+vec3 aurora_light(vec3 rd, float t_ground) {
 	if (aurora <= 0.0 || air <= 0.0)
 		return vec3(0.0);
 	vec3 sum = vec3(0.0);
 	vec3 pole = normalize(vec3(0.16, 1.0, 0.10));
+	vec3 from = cam_dir * (1.0 + cam_alt);
+	float along = -dot(from, rd);
+	vec3 nearest = from + rd * along;
+	float impact2 = dot(nearest, nearest);
 	for (int i = 0; i < 7; i++) {
-		float up = (float(i) + start) / 7.0;
+		float up = (float(i) + 0.5) / 7.0;
 		float h = 0.015 + up * 0.034;
+		float low = 1.015 + float(i) / 7.0 * 0.034;
+		float high = low + 0.034 / 7.0;
+		float inside = (sqrt(max(high * high - impact2, 0.0)) - sqrt(max(low * low - impact2, 0.0))) * 7.0 / 0.034;
+		if (inside <= 0.0)
+			continue;
 		float miss;
-		vec2 t = hit_shell(rd, h, miss);
+		vec2 t = impact2 < (1.0 + h) * (1.0 + h) ? hit_shell(rd, h, miss) : vec2(along); // só roça a camada: o ponto mais perto
 		for (int side = 0; side < 2; side++) {
 			float x = side == 0 ? t.x : t.y;
 			if (x <= 0.0 || (t_ground > 0.0 && x > t_ground))
@@ -244,7 +254,7 @@ vec3 aurora_light(vec3 rd, float t_ground, float start) {
 			float band = exp(-pow((m - 0.925 + wob) / 0.0105, 2.0)) + 0.45 * exp(-pow((m - 0.900 + wob * 1.6) / 0.007, 2.0));
 			float rays = 0.45 + 0.75 * max(0.0, noise1(vec3(n.x, 0.0, n.z) * 34.0 + vec3(0.0, clock * 0.12, 0.0)));
 			vec3 tint = mix(aurora_color, vec3(0.75, 0.10, 0.55), smoothstep(0.018, 0.042, h));
-			sum += tint * band * rays * dark * smoothstep(0.0, 0.10, up) * exp(-up * 2.6) * 0.95 / max(abs(dot(rd, n)), 0.22);
+			sum += tint * band * rays * dark * smoothstep(0.0, 0.10, up) * exp(-up * 2.6) * 0.95 * 5.0 * inside / (5.0 + inside);
 		}
 	}
 	return sum * aurora * 0.42;
@@ -352,7 +362,7 @@ void fragment() {
 		if (site_snow > 0.0) // nevou no mapa: em volta neva onde é tão frio quanto lá, no mesmo canto do planeta
 			snow = max(snow, site_snow * smoothstep(v_site_temp + 3.0, v_site_temp - 1.0, mix(freeze, v_site_temp - 2.0, smoothstep(0.03, 0.001, apart))) * smoothstep(0.55, 0.12, apart + det.x * 0.2));
 		snow *= is_land;
-		ground_col = mix(ground_col, vec3(0.66, 0.72, 0.80), snow);
+		ground_col = mix(ground_col, vec3(0.60, 0.66, 0.74) * (1.0 + clamp(det.x, -0.6, 0.6) * 0.22 + (grain - 1.0) * 0.6), snow * (1.0 - 0.18 * smoothstep(0.1, 0.7, det.x)));
 		float ice = smoothstep(-6.0, -13.0, relief.g + tanh(det.x) * 5.0) * (1.0 - is_land);
 		// mar: fundo claro na costa
 		float depth_km = max(-height, 0.0);
@@ -419,6 +429,7 @@ void fragment() {
 				vec3 average_ground = mix(open_ground, leaf * (0.62 + grain_far), density * 0.86);
 				vec3 seen = average_ground;
 				float each = smoothstep(5.0, 2.2, foot_m);
+				float moonlit = smoothstep(0.10, -0.12, dot(anchor_dir, sun_dir)); // à noite o olho quase não separa as cores
 				if (each > 0.0) {
 					// na faixa junto do mapa as árvores são as 3D do jogo (e, mais alto, a foto delas): aqui entram à medida que aquelas rareiam
 					float own = beyond_fringe(g, apart_m);
@@ -428,12 +439,11 @@ void fragment() {
 						float flat_way = max(length(way), 1e-4);
 						tree = forest_at(g, way / flat_way, clamp(flat_way / facing, 0.2, 1.8), half_map, wide, block, water, road, wild < -0.28 ? 0.05 : 0.95, sun_way, foot_m);
 					}
-					seen = mix(average_ground, mix(open_ground * (1.0 - 0.45 * density * own), leaf * tree.rgb, tree.a), each);
+					seen = mix(average_ground, mix(open_ground * (1.0 - 0.45 * density * own), leaf * tree.rgb * mix(0.80, 1.0, moonlit), tree.a), each);
 				}
 				float wet = clamp(0.5 - water / max(foot_m, 0.7), 0.0, 1.0) * smoothstep(0.0, 1.5, apart_m);
 				seen *= 1.0 + clamp(slope, -0.42, 0.42) * (1.0 - photo);
 				seen = mix(seen, mix(river_color * 0.72, vec3(0.70, 0.76, 0.82), snow * 0.5) / v_expose, wet);
-				float moonlit = smoothstep(0.10, -0.12, dot(anchor_dir, sun_dir)); // à noite o olho quase não separa as cores
 				seen = mix(seen, vec3(dot(seen, vec3(0.3, 0.6, 0.1))) * mix(vec3(1.0), hue, 0.5), moonlit * 0.40) * (1.0 - 0.14 * moonlit);
 				albedo = mix(albedo, seen, close_by * map_blend * is_land);
 			}
@@ -552,7 +562,7 @@ void fragment() {
 			float veil = 1.0 - dot(tr, vec3(0.3333));
 			alpha = alpha + (1.0 - alpha) * clamp(max(veil, dot(glow, vec3(0.4))), 0.0, 1.0);
 		}
-		color += aurora_light(rd, on_ground ? ground.x : -1.0, dither(FRAGCOORD.xy) + 0.5) * strength;
+		color += aurora_light(rd, on_ground ? ground.x : -1.0) * strength;
 		if (meteors > 0.0 && on_ground) { // riscos no lado da noite
 			vec3 n = normalize(anchor_dir + cam_from_anchor + rd * ground.x);
 			vec2 in_cell;

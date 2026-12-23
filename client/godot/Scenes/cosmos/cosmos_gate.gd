@@ -7,6 +7,8 @@ const Host := preload("res://Scenes/cosmos/cosmos_host.gd")
 const View := preload("res://Scenes/cosmos/cosmos_view.gd")
 const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
 
+signal universe_chosen(id: String) ## repassa o da vista, que nasce e morre: quem escuta liga uma vez só
+
 var app
 var data
 var view = null
@@ -59,11 +61,20 @@ func raise(clicks: float) -> bool:
 	view.setup(data, host)
 	view.closed.connect(close)
 	view.arrived_city.connect(func(id: String) -> void: app.enter_scope("City", id))
+	view.universe_chosen.connect(universe_chosen.emit)
 	app.add_child(view)
 	view.camera.zoom(clicks)
 	if app.tooltip != null:
 		app.tooltip.visible = false
 	_offer_button()
+	return true
+
+
+## Leva ao Multiverso, abrindo a visão se for preciso. Falso = o servidor não a tem ou aqui não se abre.
+func back_to_multiverse() -> bool:
+	if not await open(1.0):
+		return false
+	view.back_to_multiverse()
 	return true
 
 

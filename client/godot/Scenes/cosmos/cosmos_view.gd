@@ -5,6 +5,7 @@ extends Node
 
 signal closed
 signal arrived_city(id: String) ## a viagem a uma cidade chegou ao mapa
+signal universe_chosen(id: String) ## o jogador escolheu um universo no Multiverso (a entrada da #695)
 
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
@@ -305,6 +306,8 @@ func choose(what: Dictionary) -> void:
 		return
 	hud.card.show_for(what)
 	go_to(what)
+	if what.get("kind", "") == "universe":
+		universe_chosen.emit(String(what.id))
 
 
 func go_to(what: Dictionary) -> void:
@@ -329,6 +332,12 @@ func go_home() -> void:
 	var home: Dictionary = data.universe
 	to_city = ""
 	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
+
+
+## De volta ao Multiverso, com o cartão fechado: quem abriu uma tela por cima (a #695) devolve o jogador aqui.
+func back_to_multiverse() -> void:
+	hud.card.hide_card()
+	go_level(Scale.MULTIVERSE)
 
 
 ## A escada da tela leva a uma escala sem trocar o que está em foco.

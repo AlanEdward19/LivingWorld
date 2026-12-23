@@ -36,9 +36,14 @@ semente dele (`cosmos_terrain.gd`), e a ficha diz "Superfície: ilustrativa". As
 `seed` vem em texto (64 bits) ou número. `isCurrent` diz qual universo é o aberto; `cosmosId` diz de que céu ele é: ramos do mesmo céu têm a
 mesma galáxia, os outros têm a do `cosmosId` deles.
 
-**A passagem.** A vista nasce com a luz, a exposição e a névoa que o mapa tem naquela hora (`cosmos_host.gd`, `cosmos_tone.gd`) e as larga
-logo acima. Embaixo do planeta fica uma foto do mapa tirada na subida (`cosmos_ground.gd`): estradas, campos e telhados não somem de um
-quadro para o outro. O som da cidade, música inclusive, some no mesmo trecho, pausa enquanto o mapa está coberto e volta de onde parou.
+**A passagem.** A vista nasce com a luz, a exposição e a névoa que o mapa tem naquela hora (`cosmos_host.gd`, `cosmos_tone.gd`); a névoa
+sai logo no começo da subida. O planeta continua a terra do mapa (`cosmos_land.gd`, `country.gdshaderinc`): a cor, o ruído e a estação do
+terreno do jogo, árvores do mesmo tamanho, os rios saindo por onde cruzam a borda, estradas, lavoura conforme a população, matas e colinas.
+Em volta da borda as árvores do jogo seguem em 3D e rareiam (`cosmos_fringe.gd`, até 4 mil, só enquanto a passagem se vê). Uma foto do mapa
+e dessa faixa (`cosmos_ground.gd`) fica no chão quando o 3D sai. A câmera de cima recua com a vista (`camera_rig.gd`, `iso_back`), para o
+pé da tela não ser cortado. O som da cidade, música inclusive, some no mesmo trecho, pausa enquanto o mapa está coberto e volta de onde parou.
+
+**Entrada para outras telas.** `app.cosmos.universe_chosen(id)` avisa o universo escolhido no Multiverso; `app.cosmos.back_to_multiverse()` leva até lá.
 
 **Nomes** (`cosmos_names.gd`). O do servidor manda. Onde ele só tem código: o nome do mundo salvo, "Lua", "Estrela do mundo", "Buraco negro
 central" ou um nome próprio tirado da semente (mesma semente, mesmo nome).
@@ -56,7 +61,8 @@ o tamanho de verdade. Da galáxia ao multiverso, a galáxia em volume dá lugar 
 | `cosmos_data.gd`, `cosmos_read.gd`, `cosmos_model.gd`, `cosmos_math.gd` | pedir, validar, pôr no lugar |
 | `cosmos_quality.gd`, `cosmos_sharpness.gd` | os três níveis de detalhe; a vista usa os pixels da janela de verdade e baixa a escala se a placa passar de 9 ms |
 | `cosmos_warm.gd`, `cosmos_bake.gd` | na tela de entrada, compilar um shader por quadro; assar céu, disco e nebulosas em faixas. Shader novo entra na lista de `cosmos_warm.gd` (um teste cobra) |
-| `cosmos_ground.gd`, `cosmos_names.gd` | a passagem do mapa ao chão do planeta; os nomes |
+| `cosmos_ground.gd`, `cosmos_land.gd`, `cosmos_fringe.gd` | a passagem do mapa ao chão do planeta: costura e foto, a terra em volta, as árvores além da borda |
+| `cosmos_names.gd` | os nomes |
 | `cosmos_terrain.gd`, `cosmos_tones.gd` | relevo sorteado enquanto falta a rota; cores do chão |
 | `cosmos_bodies.gd`, `_orbits`, `_heavens`, `_multiverse`, `_lights` | as camadas do desenho; shaders em `shaders/cosmos/` |
 | `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |

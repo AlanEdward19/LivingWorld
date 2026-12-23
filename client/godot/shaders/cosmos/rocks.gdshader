@@ -43,9 +43,9 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(at + v * size, 1.0);
 	v_normal = n;
 	v_light = normalize(star_at - at);
-	float bright = 0.35 + 0.65 * rand01(s);
+	float bright = 0.70 + 0.75 * rand01(s);
 	v_tint = mix(color_b, color_a, rand01(s)) * bright;
-	v_solid = presence * mix(0.35, 1.0, smoothstep(0.55, 0.95, roll));
+	v_solid = presence * mix(0.62, 1.0, smoothstep(0.45, 0.90, roll));
 }
 
 void fragment() {

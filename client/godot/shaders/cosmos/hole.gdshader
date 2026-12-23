@@ -99,7 +99,7 @@ void fragment() {
 	if (!swallowed) {
 		vec3 d = body_to_sky * bent;
 		float squash = length(fwidth(d)); // junto à sombra o céu inteiro cabe em poucos pixels: ali vira luz lisa, não pontos picados
-		color += (sky_color(d, 0.0) * sky_gain + sky_stars(d, 1.0, clamp(squash * 0.7, pixel, 0.006)) * star_gain * (1.0 - smoothstep(0.008, 0.028, squash))) * left * edge;
+		color += (sky_color(d, 0.0) * sky_gain + sky_stars(d, 1.0, clamp(squash * 0.7, pixel, 0.006)) * star_gain * (1.0 - smoothstep(0.008, 0.028, squash)) * smoothstep(0.80, 0.99, left)) * left * edge; // o disco esconde os pontos do céu atrás dele
 	}
 	color += disk_tint * glow * disk * left;
 	// anel de fótons: a luz que deu a volta
