@@ -69,8 +69,10 @@ public sealed partial class BehaviorDecisionSystem
     internal static CellCoord? TravelDestinationFor(WorldState world, Npc npc, MarketIndex marketIndex) => TravelDestinationOf(world, npc, marketIndex);
 
     internal static CellCoord? TravelDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
+        // #317: no vendaval, o abrigo vem antes de tudo
+        LivingWorld.Simulation.Climate.Gales.RefugeFor(world, npc) is { } refuge ? refuge
         // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro
-        LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != npc.CurrentLocation
+        : LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != npc.CurrentLocation
             ? water
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is { } withFish
             ? withFish // #176: com o peixe na mão, para casa
@@ -102,6 +104,9 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (npc.CurrentAction != ActionType.Travel) return null;
         var here = npc.CurrentLocation;
+        if (LivingWorld.Simulation.Climate.Gales.RefugeFor(world, npc) is { } refuge) // #317
+            return HomeOf(world, npc) is { } own && own.Location == refuge ? Key("household", own.Id.Value)
+                : world.Workplaces.FirstOrDefault(w => w.Location == refuge) is { } roof ? Key("workplace", roof.Id.Value) : CellKey("site", refuge);
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != here)
             return HomeOf(world, npc) is { } home && home.Location == water ? Key("household", home.Id.Value) : CellKey("water", water);
         if (LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null) return Key("household", npc.Household!.Value.Value); // #176
