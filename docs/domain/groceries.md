@@ -83,4 +83,4 @@ O mercado vende e recebe do fornecedor (300 → 319–329); a fome mais baixa é
 - Sem dinheiro para a lista: o básico barato, o fiado e o pedido de ajuda (#360) em [money-shortfall](money-shortfall.md).
 - O dinheiro até a próxima renda (a comida até lá, a mistura de fresco e básico, a poupança da renda fixa, #350) em [income-budget](income-budget.md).
 - A aposentada gasta a sobra nas metas da casa (#279) e termina a quinzena com pouco (14–97): #350.
-- A refeição de fora (marmita, restaurante) e a feira de rua não existem; um só mercado por bairro: #349.
+- O supermercado, a feira de sábado, a lanchonete e a marmita (#349): [meals-out](meals-out.md).
