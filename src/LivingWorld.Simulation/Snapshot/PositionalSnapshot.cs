@@ -25,6 +25,10 @@ public sealed class SnapshotBase
     /// da base sobrescreveria a base gravada).</summary>
     public bool Fits(WorldState world) =>
         World.TryGetTarget(out var w) && ReferenceEquals(w, world) && world.CurrentDate.TotalHours > Tick;
+
+    /// <summary>A base é da linha-mãe (ADR-0068): um diff no próprio tick dela não a sobrescreve, porque vai para outro ramo.</summary>
+    public bool FitsBranch(WorldState world) =>
+        World.TryGetTarget(out var w) && ReferenceEquals(w, world) && world.CurrentDate.TotalHours >= Tick;
 }
 
 /// <summary>Uma gravação inteira: o bloco (completo ou diff), os dois hashes do mundo e, se o bloco é completo, a base
@@ -113,6 +117,32 @@ public static class PositionalSnapshot
         var world = WorldSnapshot.FromNode(SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta)));
         snapshotBase = new SnapshotBase(SnapshotFingerprint.Of(baseTree), baseTick.Value, world);
         return world;
+    }
+
+    /// <summary>Abre uma linha derivada (ADR-0068): reconstrói o mundo gravado, com <paramref name="rewrite"/> trocando a identidade dele
+    /// (ramo, seed, linhagem) antes de montar. A base devolvida é a <b>da mãe</b>: a primeira gravação da filha é um diff sobre ela, e o
+    /// disco só paga pelo que divergiu.</summary>
+    public static WorldState DecodeFork(
+        byte[] data, long tick, long? baseTick, Func<long, byte[]?> loadBase, Action<JsonObject> rewrite, out SnapshotBase snapshotBase)
+    {
+        var baseData = baseTick is { } at
+            ? loadBase(at) ?? throw new InvalidDataException($"base do snapshot no tick {at} não encontrada")
+            : data;
+        var baseTree = DecodeTree(baseData, KindFull);
+        var fingerprint = SnapshotFingerprint.Of(baseTree);
+        var tree = baseTick is null ? baseTree : SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta));
+        rewrite(tree);
+        var world = WorldSnapshot.FromNode(tree);
+        snapshotBase = new SnapshotBase(fingerprint, baseTick ?? tick, world);
+        return world;
+    }
+
+    /// <summary>Uma propriedade do mundo gravado, sem montar o mundo (a linha do tempo de um universo dormente lê só os fatos).</summary>
+    public static JsonNode? ReadProperty(byte[] data, long? baseTick, Func<long, byte[]?> loadBase, string name)
+    {
+        if (baseTick is not { } at) return DecodeTree(data, KindFull)[name];
+        var baseData = loadBase(at) ?? throw new InvalidDataException($"base do snapshot no tick {at} não encontrada");
+        return SnapshotTreeDiff.Apply(DecodeTree(baseData, KindFull), DecodeTree(data, KindDelta))[name];
     }
 
     public static WorldState DecodeFull(byte[] data) => WorldSnapshot.FromNode(DecodeTree(data, KindFull));

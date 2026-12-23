@@ -172,6 +172,8 @@ internal static class SnapshotTreeDiff
             // campo deixaria o valor antigo na base, então a entidade vai inteira, marcada para substituir.
             if (!sameShape)
             {
+                // #690: fora do formato na base e igual a ela byte a byte: não mudou, não entra
+                if (prints is null && baseEntities.Whole.TryGetValue(id, out ulong whole) && whole == SnapshotFingerprint.Print(entry)) continue;
                 changed.WriteStartObject();
                 changed.WriteBoolean(FullKey, true);
                 foreach (var field in entry.EnumerateObject())
@@ -463,6 +465,9 @@ internal sealed class SnapshotFingerprint
 
         /// <summary>Impressões por campo, na ordem de <see cref="Fields"/>; nulo se a entidade tem outro conjunto de campos.</summary>
         public Dictionary<long, ulong[]?> ById = [];
+
+        /// <summary>#690: impressão da entidade inteira, só das que têm outro conjunto de campos.</summary>
+        public Dictionary<long, ulong> Whole = [];
     }
 
     public Dictionary<string, EntityPrints> Entities { get; } = [];
@@ -538,7 +543,7 @@ internal sealed class SnapshotFingerprint
 
             long id = order[index++];
             int count = entry.GetPropertyCount();
-            if (count != prints.Fields.Length) { prints.ById[id] = null; continue; }
+            if (count != prints.Fields.Length) { PrintWhole(prints, id, entry); continue; }
 
             var fields = new ulong[count];
             int f = 0;
@@ -549,10 +554,17 @@ internal sealed class SnapshotFingerprint
                 fields[f++] = Print(field.Value);
             }
 
-            prints.ById[id] = same ? fields : null;
+            if (same) prints.ById[id] = fields;
+            else PrintWhole(prints, id, entry);
         }
 
         return prints;
+    }
+
+    private static void PrintWhole(EntityPrints prints, long id, JsonElement entry)
+    {
+        prints.ById[id] = null;
+        prints.Whole[id] = Print(entry);
     }
 
     /// <summary>Impressão do JSON compacto do valor, lida direto do texto do documento; <c>null</c> tem impressão própria.</summary>
