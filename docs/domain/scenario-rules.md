@@ -47,10 +47,10 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Combat` | — | da vila | = | = | = | = | = | = | = | = |
 | `Cosmos` | `Cosmos` | sem céu próprio | = | = | = | = | = | próprio | próprio | próprio |
 | `Crime` | `Crime` | ligado | = | = | = | = | = | = | = | = |
-| `Disease` | `Disease` | desligada | desligado | próprio | desligado | desligado | desligado | desligado | desligado | desligado |
+| `Disease` | `Disease` | desligada | desligado | próprio | desligado | próprio | desligado | desligado | desligado | desligado |
 | `Economy` | campos de raiz | sem crédito, oficina nova nem ferramenta | próprio | próprio | próprio | próprio | próprio | = | = | = |
 | `Emergence` | `Emergence` | desligada | próprio | próprio | = | = | próprio | próprio | próprio | próprio |
-| `Family` | uniões por época | da vila | = | próprio | = | = | próprio | próprio | próprio | próprio |
+| `Family` | uniões por época | da vila | = | próprio | = | próprio | próprio | próprio | próprio | próprio |
 | `History` | — | poda em 0,4 | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Invention` | `Invention` | ligada | = | = | = | = | = | = | = | = |
 | `LifeStage` | — | 14 e 64 anos | = | = | = | = | = | = | = | = |
@@ -63,7 +63,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |
 
-O que salta aos olhos: **a doença só existe na vila de código e no `test-civilization`**. Os mundos do menu têm o clima e a economia da vila,
+O que salta aos olhos: **a doença só existe na vila de código e nos cenários de teste**. Os mundos do menu têm o clima e a economia da vila,
 mas ninguém adoece neles.
 
 ## Bens sem uso
