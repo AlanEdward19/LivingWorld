@@ -3,7 +3,10 @@ extends RefCounted
 ## mvopen · mvpick:N (instante; negativo conta do fim) · mvfact:N (antes do N-ésimo fato à vista) · mvask (Voltar para este dia) · mvhome
 ## (Voltar para casa) · mvback (Ainda não) · mvclose · mvgo[:rótulo] (Abrir a passagem; mede os quadros até chegar e segue o roteiro lá) ·
 ## mvphoto:pasta (a próxima travessia grava uma foto por etapa ali; estraga a medida) ·
-## mvcancel (a próxima travessia desiste assim que der) · mvinfo (o que a tela diz).
+## mvcancel (a próxima travessia desiste assim que der) · mvinfo (o que a tela diz) · mvname:nome (o da linha nova, depois de mvask) ·
+## mvtab:0|1 (régua | as linhas) · mvline:N (escolhe a linha) · mvpin (Fixar para comparar) · mventer (Ir para esta linha) · mvdelete
+## (Apagar esta linha) · mvyes (confirma apagar) · mvwalk[:rótulo] (Abrir à minha frente, anda até lá e mede como mvgo) ·
+## mvdoor (só abre a passagem na rua).
 
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -47,13 +50,49 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 				return false
 			screen.home_button.pressed.emit()
 			await app.get_tree().create_timer(1.0).timeout
+		"mvname":
+			screen.line_name.text = arg
+		"mvtab":
+			screen.show_tab(int(arg))
+			await _compared(app, screen)
+		"mvline":
+			screen.lines.tree.select(int(arg))
+			await _compared(app, screen)
+		"mvpin":
+			screen.lines.pin_button.pressed.emit()
+			await _compared(app, screen)
+		"mventer", "mvdelete":
+			var wanted: Button = screen.lines.enter_button if name == "mventer" else screen.lines.delete_button
+			if wanted.disabled:
+				print("%s: FALHOU, %s" % [name, wanted.tooltip_text])
+				return false
+			wanted.pressed.emit()
+			await app.get_tree().create_timer(1.0).timeout
+		"mvyes":
+			if not screen.confirm_panel.visible:
+				print("mvyes: FALHOU, nada a confirmar")
+				return false
+			screen.confirm_yes.pressed.emit()
+			await app.get_tree().create_timer(1.5).timeout
+		"mvwalk", "mvdoor":
+			if screen.confirm_walk == null:
+				print("%s: FALHOU, sem corpo não há passagem na rua" % name)
+				return false
+			screen.confirm_walk.pressed.emit()
+			await app.get_tree().create_timer(1.2).timeout
+			if gate.door == null:
+				print("%s: FALHOU, a passagem não se abriu" % name)
+				return false
+			print("%s: aberta a %.1f m" % [name, gate.door.body_at().distance_to(gate.door.at) * preload("res://Scenes/grid.gd").cell_meters])
+			return await _walk_in(app, arg, rest) if name == "mvwalk" else false
 		"mvback":
 			screen.close_confirm()
 		"mvclose":
 			gate.close()
 		"mvinfo":
 			print("mvinfo: ", screen.heading.text.get_slice("\n", 0), " | instantes=", screen.ruler.instants.size(), " fatos=", screen.ruler.facts.size(), " ramos=", screen.ruler.branches.size(),
-				" | ", Kit.all_text(screen.instant_box).replace("\n", " / "), " | ", Kit.all_text(screen.passage_box).replace("\n", " / "), " | casa=", screen.home_button.text if screen.home_button.visible else "-")
+				" | ", Kit.all_text(screen.instant_box).replace("\n", " / "), " | ", Kit.all_text(screen.passage_box).replace("\n", " / "), " | casa=", screen.home_button.text if screen.home_button.visible else "-",
+				" | linhas=", screen.lines.tree.rows.map(func(r): return r.universe.name), " | ", screen.lines.summary.text, " | ", " || ".join(screen.lines.sides.map(func(b): return Kit.all_text(b).replace("\n", " / "))))
 		"mvgo":
 			return await _go(app, screen, arg, rest)
 	return false
@@ -67,13 +106,48 @@ static func _settle(app: Node, screen) -> void:
 	print("prévia: FALHOU, não chegou em 10 s")
 
 
+static func _compared(app: Node, screen) -> void:
+	for _i in 300:
+		if not screen.lines.summary.text.begins_with("Comparando"):
+			return
+		await app.get_tree().create_timer(0.05).timeout
+	print("comparação: FALHOU, não chegou em 15 s")
+
+
+## Vira o olhar para a passagem e segura W até entrar.
+static func _walk_in(app: Node, label: String, rest: Array) -> bool:
+	var hud = app.player_hud
+	var press := InputEventKey.new()
+	press.keycode = KEY_W
+	press.physical_keycode = KEY_W
+	press.pressed = true
+	Input.parse_input_event(press)
+	var until := Time.get_ticks_msec() + 30000
+	while app.multiverse.door != null and app.multiverse.passage == null and Time.get_ticks_msec() < until:
+		var way: Vector2 = app.multiverse.door.at - app.multiverse.door.body_at()
+		app.rig.yaw = atan2(-way.x, -way.y)
+		app.rig.view_yaw = app.rig.yaw
+		await app.get_tree().process_frame
+	var release: InputEventKey = press.duplicate()
+	release.pressed = false
+	Input.parse_input_event(release)
+	if app.multiverse.passage == null:
+		print("mvwalk: FALHOU, não chegou à passagem; corpo em ", hud.fine)
+		return false
+	return await _measure(app, label, rest)
+
+
 static func _go(app: Node, screen, label: String, rest: Array) -> bool:
-	var boot := app.get_parent()
-	var tree := boot.get_tree()
 	if screen.confirm_yes == null or not screen.confirm_panel.visible:
 		print("mvgo: FALHOU, nada a confirmar")
 		return false
 	screen.confirm_yes.pressed.emit()
+	return await _measure(app, label, rest)
+
+
+static func _measure(app: Node, label: String, rest: Array) -> bool:
+	var boot := app.get_parent()
+	var tree := boot.get_tree()
 	var clock: FrameClock = await FrameClock.from_next_frame(tree)
 	var until := Time.get_ticks_msec() + int(ARRIVE_S * 1000.0)
 	var times: Array[float] = []

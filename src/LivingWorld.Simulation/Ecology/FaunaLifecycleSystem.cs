@@ -389,11 +389,11 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
         world.ReplaceAnimal(animal with { Position = options[Math.Min(pick, count - 1)] });
     }
 
-    internal static void Kill(WorldState world, TickContext ctx, Animal animal, WorldEventKind kind, string? payload = null)
+    internal static void Kill(WorldState world, TickContext ctx, Animal animal, WorldEventKind kind, string? payload = null, string source = SystemName)
     {
         if (!animal.IsAlive) return;
         world.ReplaceAnimal(animal with { IsAlive = false, DeathTick = ctx.CurrentTick });
-        ctx.LogEvent(kind, payload ?? animal.Id.Value.ToString(), sourceSystem: SystemName);
+        ctx.LogEvent(kind, payload ?? animal.Id.Value.ToString(), sourceSystem: source);
     }
 
     // As regras de espécie são imutáveis por mundo: indexa uma vez por instância da lista, não por tick.

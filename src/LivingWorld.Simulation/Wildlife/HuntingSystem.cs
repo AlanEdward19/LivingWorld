@@ -127,7 +127,7 @@ public sealed class HuntingSystem : ISimulationSystem
             var body = bodies[prey.Species];
             units = RoundByChance(AnimalBody.Grams(world, body, prey, tick) * body.DressedShare / hunting.MeatUnitGrams, rng);
             game.RemoveAt(at);
-            FaunaLifecycleSystem.Kill(world, ctx, world.FindAnimal(prey.Id) ?? prey, WorldEventKind.AnimalHunted, $"{prey.Id.Value}|{hunter.Id.Value}|{prey.Species}|{units}");
+            FaunaLifecycleSystem.Kill(world, ctx, world.FindAnimal(prey.Id) ?? prey, WorldEventKind.AnimalHunted, $"{prey.Id.Value}|{hunter.Id.Value}|{prey.Species}|{units}", SystemName); // a caça é de gente, não da mata: o fato fica com o caçador
             ledger.Kills++;
             if (units > 0) Store(world, hunting, ledger, household, units);
         }

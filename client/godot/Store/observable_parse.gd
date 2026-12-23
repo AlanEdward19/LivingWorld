@@ -113,7 +113,7 @@ static func power(raw: Variant) -> Dictionary:
 static func _air(raw: Dictionary) -> Dictionary:
 	return {"kind": _s(raw, "kind"), "height": maxf(_f(raw, "height", 0.0), 0.0), "start": _f(raw, "startMs", 0.0), "end": _f(raw, "endMs", 0.0),
 		"apex": maxf(_f(raw, "apex", 0.0), 0.0), "anchor": _int_or(raw.get("anchorBuildingId")),
-		"from_height": maxf(_f(raw, "fromHeight", 0.0), 0.0), "hold": _spot(raw.get("anchor"), "height"),
+		"from_height": maxf(_f(raw, "fromHeight", 0.0), 0.0), "to_height": maxf(_f(raw, "toHeight", 0.0), 0.0), "hold": _spot(raw.get("anchor"), "height"),
 		"power": _s(raw, "powerId"), "to": cell_of(raw.get("toCell")) if raw.get("toCell") is Dictionary else null,
 		"route": (raw.get("route") if raw.get("route") is Array else []).map(cell_of), "route_heights": _floats(raw.get("routeHeights"))}
 

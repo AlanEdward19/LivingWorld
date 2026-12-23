@@ -64,6 +64,6 @@ public sealed class WildlifeOldSaveTests
     public void The_new_event_kinds_do_not_renumber_the_recorded_ones()
     {
         Assert.Equal(139, (int)LivingWorld.Domain.History.WorldEventKind.WindStorm);
-        Assert.True(LivingWorld.Domain.History.WorldEventKind.AnimalHunted > LivingWorld.Domain.History.WorldEventKind.WindStorm);
+        Assert.True(LivingWorld.Domain.History.WorldEventKind.AnimalHunted > LivingWorld.Domain.History.WorldEventKind.GaleInjury);
     }
 }
