@@ -3,7 +3,7 @@ namespace LivingWorld.Simulation.Cities.Streets;
 /// <summary>#197: distância de uma ou de várias fontes a todas as células, com a fila em degraus (Dial) no lugar do heap. O degrau não
 /// passa da passagem mais barata, então quem sai de um degrau já tem a distância final, e pôr ou tirar da fila custa uma conta em vez
 /// de uma descida no heap. A distância é a mesma do heap até o último algarismo: nos dois é a menor soma, passo a passo, entre todos
-/// os caminhos. O anterior de cada célula não se guarda: é o vizinho que a fecha, no empate o de menor distância e depois o de menor
+/// os caminhos. O anterior de cada célula não sai daqui: é o vizinho que a fecha, no empate o de menor distância e depois o de menor
 /// índice (o primeiro que sairia do heap).</summary>
 internal sealed class BucketField
 {

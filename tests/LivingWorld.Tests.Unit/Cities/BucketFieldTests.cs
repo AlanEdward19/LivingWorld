@@ -45,6 +45,25 @@ public class BucketFieldTests
         }
     }
 
+    /// <summary>O anterior fica lembrado depois da primeira vez; o campo que volta do estoque para outro polo esquece os do polo velho.</summary>
+    [Fact]
+    public void A_field_reused_for_another_hub_forgets_the_steps_of_the_old_one()
+    {
+        var (world, clock) = ScenarioRunner.Create(4);
+        clock.Run(world, world.Calendar.HoursPerMonth + 1);
+        var state = StreetRoutes.StateOf(world);
+        var field = new RouteField(state.NetCount);
+        foreach (int root in new[] { 0, state.NetCount / 2 })
+        {
+            StreetRoutes.HeapField(state, state.NetCell[root], field.Dist);
+            field.Reuse();
+            for (int again = 0; again < 2; again++)
+                for (int i = 0; i < state.NetCount; i++)
+                    if (!double.IsPositiveInfinity(field.Dist[i]))
+                        Assert.Equal(BucketField.Previous(state.AdjStart, state.AdjNode, state.AdjCost, field.Dist, i), field.Previous(state, i));
+        }
+    }
+
     [Fact]
     public void A_free_pass_or_one_thousands_of_times_dearer_is_left_to_the_heap()
     {
