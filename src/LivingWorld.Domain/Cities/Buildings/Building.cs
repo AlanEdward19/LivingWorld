@@ -37,6 +37,16 @@ public sealed class Building(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? UnderWork { get; set; }
 
+    /// <summary>ADR-0073: quanto da estrutura foi destruído, em milésimos (0 = inteiro, 1000 = ruína). Só o reparo pago baixa.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int DamagePm { get; private set; }
+
+    public void TakeDamage(int pm) => DamagePm = Math.Clamp(DamagePm + Math.Max(0, pm), 0, 1000);
+
+    /// <summary>A obra de reparo repôs <paramref name="pm"/> milésimos (o dano de depois de ela abrir fica para outra).</summary>
+    public void Mend(int pm) => DamagePm = Math.Clamp(DamagePm - Math.Max(0, pm), 0, 1000);
+
     /// <summary>O canteiro foi desfeito (obra abandonada): o lote volta a ser livre (os caches de layout se invalidam).</summary>
     public static void TouchLayoutVersion() => Interlocked.Increment(ref s_layoutVersion);
 
