@@ -18,6 +18,11 @@ public static class FaithMechanic
 {
     private const double MsPerDay = 24.0 * WorldMillis.PerHour;
 
+    private sealed record Drawn(double Value);
+
+    /// <summary>O sorteio fixo de cada pessoa, feito uma vez: sai só da semente do mundo e do id dela (fora do estado e do hash), e a fé é lida a cada despertar.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Npc, Drawn> Upbringing = new();
+
     public static FaithRules? RulesOf(WorldState world) => HomeLife.Catalog(world)?.Faith;
 
     /// <summary>A fé da pessoa agora; nula sem o bloco <c>Faith</c>.</summary>
@@ -27,7 +32,7 @@ public static class FaithMechanic
     {
         double level = rules.Base + rules.PerYear * Math.Max(0, npc.AgeYears(world.CurrentDate) - rules.FromAge);
         foreach (var (trait, weight) in rules.Traits) level += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0;
-        if (rules.Jitter > 0) level += rules.Jitter * (2 * world.Rng.OneShot($"faith-{npc.Id.Value}").NextDouble() - 1); // a criação de cada um: o mesmo sorteio a vida toda
+        if (rules.Jitter > 0) level += rules.Jitter * Upbringing.GetValue(npc, n => new Drawn(2 * world.Rng.OneShot($"faith-{n.Id.Value}").NextDouble() - 1)).Value; // a criação de cada um: o mesmo sorteio a vida toda
         return Math.Clamp(level + Lived(rules, world.Faith?.Of(npc.Id.Value), nowMs), 0, 100);
     }
 
