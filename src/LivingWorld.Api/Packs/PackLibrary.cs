@@ -8,11 +8,12 @@ public sealed record PackEntry(string Id, bool BuiltIn, WorldPack? Pack, string?
 
 /// <summary>Os pacotes à mão (#106, ADR-0070): os que vêm no jogo (<c>scenarios/packs/*/pack.json</c>, embutidos como os períodos) e os da pasta do
 /// jogador (uma subpasta por pacote). A pasta é lida a cada pedido, então um pacote novo aparece sem reiniciar. O pedido escolhe por id nesta
-/// lista: nenhum caminho vem de fora. Arquivo ruim não derruba a lista: entra com o erro.</summary>
+/// lista: nenhum caminho vem de fora. A pasta é entrada não confiável: sem link (nada fora dela é lido), com limite de tamanho e de quantidade, e
+/// arquivo ruim não derruba a lista: entra com o erro.</summary>
 public sealed class PackLibrary(string? userDirectory)
 {
     private const string ResourcePrefix = "pack/";
-    private const int MaxFolders = 500;
+    public const int MaxFolders = 100;
 
     private static readonly Lazy<IReadOnlyList<PackEntry>> BuiltIn = new(() =>
     {
@@ -33,11 +34,22 @@ public sealed class PackLibrary(string? userDirectory)
     {
         var entries = new List<PackEntry>(BuiltIn.Value);
         if (userDirectory is null || !Directory.Exists(userDirectory)) return entries;
-        foreach (var folder in Directory.EnumerateDirectories(userDirectory).Order(StringComparer.Ordinal).Take(MaxFolders))
+        List<DirectoryInfo> folders;
+        try
         {
-            string file = Path.Combine(folder, "pack.json"), name = Path.GetFileName(folder);
-            if (!File.Exists(file)) continue;
-            var entry = ReadFile(file, name);
+            folders = [.. new DirectoryInfo(userDirectory).EnumerateDirectories().OrderBy(d => d.Name, StringComparer.Ordinal)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [.. entries, new PackEntry("packs", false, null, "não consegui ler a pasta de pacotes")];
+        }
+
+        if (folders.Count > MaxFolders)
+            entries.Add(new PackEntry("packs", false, null, $"a pasta de pacotes tem {folders.Count} subpastas; só as {MaxFolders} primeiras são lidas"));
+        foreach (var folder in folders.Take(MaxFolders))
+        {
+            string name = folder.Name;
+            if (ReadFile(folder, name) is not { } entry) continue;
             entries.Add(entries.Any(e => e.Id == entry.Id)
                 ? new PackEntry(name, false, null, $"pacote '{name}': id: '{entry.Id}' já é de outro pacote")
                 : entry);
@@ -68,17 +80,25 @@ public sealed class PackLibrary(string? userDirectory)
         return packs.IsSuccess ? WorldPackMerger.Apply(scenarioJson, packs.Value!) : Result<PackedScenario>.Fail(packs.Error!);
     }
 
-    private static PackEntry ReadFile(string file, string folder)
+    /// <summary>Nulo: a subpasta não tem <c>pack.json</c>. Um link é recusado sem ser seguido, e a leitura para no limite mesmo que o arquivo cresça no meio.</summary>
+    private static PackEntry? ReadFile(DirectoryInfo folder, string name)
     {
+        PackEntry Bad(string error) => new(name, false, null, $"pacote '{name}': {error}");
         try
         {
-            if (new FileInfo(file).Length > WorldPack.MaxBytes)
-                return new PackEntry(folder, false, null, $"pacote '{folder}': arquivo acima do limite de {WorldPack.MaxBytes / 1024} KiB");
-            return Read(folder, File.ReadAllText(file), builtIn: false);
+            var file = new FileInfo(Path.Combine(folder.FullName, "pack.json"));
+            if (folder.LinkTarget is not null || file.LinkTarget is not null) return Bad("é um link; copie a pasta do pacote para cá");
+            if (!file.Exists) return null;
+            using var stream = file.OpenRead();
+            var bytes = new byte[WorldPack.MaxBytes + 1];
+            int read = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+            if (read > WorldPack.MaxBytes) return Bad($"arquivo acima do limite de {WorldPack.MaxBytes / 1024} KiB");
+            using var text = new StreamReader(new MemoryStream(bytes, 0, read));
+            return Read(name, text.ReadToEnd(), builtIn: false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new PackEntry(folder, false, null, $"pacote '{folder}': não consegui ler o arquivo");
+            return Bad("não consegui ler o arquivo");
         }
     }
 

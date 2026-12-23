@@ -17,7 +17,8 @@ Um pacote soma conteúdo a um mundo na hora de criá-lo, só com dado. Decisão 
 | `replaces` | o que o pacote troca de propósito: `Lista/id` (`Objects/table`) ou `Bloco.campo` (`Climate.MeanMilli`) |
 | `blocks` | os blocos, com os mesmos nomes e campos do cenário |
 
-Campo desconhecido, texto fora do limite ou tipo errado recusa o arquivo. Limites: 1 MiB, 2000 itens, 16 pacotes por mundo.
+Campo desconhecido, texto fora do limite ou tipo errado recusa o arquivo. Limites: 1 MiB, 2000 itens, 16 pacotes por mundo, 100 subpastas na pasta do
+jogador. Link (pasta ou arquivo) é recusado: nada fora da pasta é lido. Um pacote ruim aparece na lista com o erro e não atrapalha os outros.
 
 ## Como se junta
 

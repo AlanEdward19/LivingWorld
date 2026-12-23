@@ -5,6 +5,7 @@ using LivingWorld.Api.Packs;
 using LivingWorld.Api.World;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Packs;
 using LivingWorld.Tests.Integration.World;
 using LivingWorld.Tests.Shared;
 using Microsoft.Extensions.DependencyInjection;
@@ -135,6 +136,52 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_player_folder_is_untrusted_no_link_is_followed_limits_hold_and_the_server_stays_up()
+    {
+        string outside = Directory.CreateTempSubdirectory("lw-fora-").FullName;
+        string root = Path.Combine(Path.GetDirectoryName(outside)!, Path.GetFileName(outside) + "-packs");
+        Directory.CreateDirectory(root);
+        try
+        {
+            const string secret = """{"format":1,"id":"segredo","version":1,"name":"Fora","blocks":{"Theft":{"Enabled":false} } }""";
+            string outsideFile = Path.Combine(outside, "pack.json");
+            File.WriteAllText(outsideFile, secret);
+            string Folder(string name) => Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+
+            Directory.CreateSymbolicLink(Path.Combine(root, "a-pasta-link"), outside);
+            File.CreateSymbolicLink(Path.Combine(Folder("b-arquivo-link"), "pack.json"), outsideFile);
+            File.WriteAllText(Path.Combine(Folder("c-grande"), "pack.json"), new string(' ', WorldPack.MaxBytes) + secret);
+            File.WriteAllText(Path.Combine(Folder("d-fundo"), "pack.json"), new string('[', 100_000));
+            File.WriteAllBytes(Path.Combine(Folder("e-lixo"), "pack.json"), [0xff, 0xfe, 0x00, 0xd8, 0x7b]);
+            Directory.CreateDirectory(Path.Combine(Folder("f-pasta-no-lugar"), "pack.json"));
+            File.WriteAllText(Path.Combine(Folder("g-bom"), "pack.json"), secret.Replace("segredo", "bom"));
+
+            using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("PacksDirectory", root));
+            var client = factory.CreateClient();
+            var listed = JsonNode.Parse(await client.GetStringAsync("/packs"))!.AsArray().Where(p => !(bool)p!["builtIn"]!).ToDictionary(p => (string)p!["id"]!, p => (string?)p!["error"]);
+
+            Assert.DoesNotContain("segredo", listed.Keys);
+            Assert.Contains("é um link", listed["a-pasta-link"]);
+            Assert.Contains("é um link", listed["b-arquivo-link"]);
+            Assert.Contains("acima do limite", listed["c-grande"]);
+            Assert.Contains("JSON inválido", listed["d-fundo"]);
+            Assert.NotNull(listed["e-lixo"]);
+            Assert.Null(listed["bom"]);
+
+            for (int i = 0; i < PackLibrary.MaxFolders; i++) Folder($"z{i:000}");
+            var crowded = new PackLibrary(root).All();
+            Assert.Contains(crowded, e => e.Error?.Contains($"só as {PackLibrary.MaxFolders} primeiras") == true);
+            Assert.Contains(crowded, e => e.Id == "bom" && e.Pack is not null);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/packs")).StatusCode);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(outside, recursive: true);
         }
     }
 }

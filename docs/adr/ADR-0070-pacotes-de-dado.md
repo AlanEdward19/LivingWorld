@@ -29,6 +29,12 @@ pacote. Detalhes do formato em [packs.md](../domain/packs.md).
 - **Rotas de leitura**: `GET /packs`, `GET /extraordinary/presentation` e `GET /authoring/extraordinary/primitives`, esta montada do registro das
   mecânicas e dos campos de `PowerGenetics` por reflexão: mecânica nova aparece sem editar a rota. Nenhuma altera o mundo.
 
+## Quem decidiu o quê
+- **Registrado como decisão do dono** (comentários de 2026-12-22 na #106 e na #64): o formato só de dado, cobrindo tudo o que o cenário já valida, e
+  a rota pública do catálogo de poderes.
+- **Respondido pelo orquestrador, que declara agir por delegação; falta o dono confirmar**: as demais rotas e campos (só acréscimo), a pasta do
+  jogador já na primeira versão, e a recusa de colisão com `replaces` explícito.
+
 ## Alternativas consideradas
 | Opção | O que muda | Por que não |
 |---|---|---|
@@ -44,6 +50,7 @@ pacote. Detalhes do formato em [packs.md](../domain/packs.md).
 - **Negativas / trade-offs**: regra que o cenário não expõe não é modificável (o caminho é expô-la no cenário, para todos). O pacote vale só na
   criação: mundo já criado não ganha nem perde pacote. Atualizar o pacote não muda mundos salvos.
 - **Custo na criação** (uma vez, fora do tick): cerca de 0,5 s com o pacote de exemplo; 2,7 s com um que reescreve o plano do dia inteiro.
-- **Limites**: 1 MiB por arquivo, 2000 itens por pacote, 16 pacotes por mundo.
+- **Limites**: 1 MiB por arquivo, 2000 itens por pacote, 16 pacotes por mundo, 100 subpastas na pasta do jogador, que é entrada não confiável: link é recusado sem ser
+  seguido, e arquivo ruim só marca a si mesmo.
 - **Follow-ups**: nomes de ofício e habilidade que um pacote soma ainda não chegam às telas (os nomes vêm do modelo do período); materiais de
   invenção, regras de crime e de crédito ainda não são dado do cenário, então nenhum pacote os ajusta.
