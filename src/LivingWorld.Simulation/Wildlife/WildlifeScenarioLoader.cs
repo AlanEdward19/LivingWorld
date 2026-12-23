@@ -50,7 +50,7 @@ public static class WildlifeScenarioLoader
         if (LifeProblem(life) is { } bad) return Fail("Wildlife." + bad);
         if (!enabled) return Result<WildlifeScenario?>.Ok(null);
 
-        var known = (life ?? Scenarios.ScenarioRunner.DefaultAnimalSpeciesRules).Select(l => l.Species).ToHashSet(StringComparer.Ordinal);
+        var known = (life ?? Scenarios.ScenarioRunner.WildAnimalSpeciesRules).Select(l => l.Species).ToHashSet(StringComparer.Ordinal);
         for (int i = 0; i < rules.Species.Count; i++)
             if (!known.Contains(rules.Species[i].Species)) return Fail($"Wildlife.Species[{i}].Species: '{rules.Species[i].Species}' não tem ciclo de vida (Life)");
         if (rules.Hunting.Enabled && economy.Rules.Enabled && MeatClash(rules.Hunting.MeatResourceId, economy))

@@ -23,6 +23,13 @@ public sealed record SpeciesBody
     /// <summary>A quantas células percebe o predador ou o caçador.</summary>
     public int AlertCells { get; init; } = 4;
 
+    /// <summary>Tocas e moitas: quantos animais desta espécie o lugar esconde bem. Com poucos, quase todos estão a salvo do predador; com muitos,
+    /// sobram os que ficam à mostra. 0 = sem esconderijo.</summary>
+    public int Shelter { get; init; }
+
+    /// <summary>Células que um predador com fome anda por dia no rastro da presa mais próxima. 0 = vagueia ao acaso, uma célula por dia.</summary>
+    public int RoamCells { get; init; }
+
     /// <summary>Parte do peso que vira comida de gente (sem osso, pele e tripa).</summary>
     public double DressedShare { get; init; } = 0.5;
 
@@ -113,9 +120,9 @@ public sealed record WildlifeRules
         Species =
         [
             new() { Species = "rabbit", BirthGrams = 40, AdultGrams = 1_600, GrowthDays = 250, BreedAgeDays = 120, LifespanDays = 9 * 360, WakeHour = 17, SleepHour = 9,
-                AlertCells = 4, DressedShare = 0.5, ArrivalsPerYear = 1, ArrivalGroup = 4, InitialCount = 36, Game = true },
+                AlertCells = 4, Shelter = 80, DressedShare = 0.5, ArrivalsPerYear = 1, ArrivalGroup = 4, InitialCount = 36, Game = true },
             new() { Species = "wolf", BirthGrams = 450, AdultGrams = 38_000, GrowthDays = 420, BreedAgeDays = 660, LifespanDays = 13 * 360, WakeHour = 18, SleepHour = 8,
-                AlertCells = 8, DressedShare = 0.4, ArrivalsPerYear = 0.15, ArrivalGroup = 2, InitialCount = 4, DangerPerHunt = 0.001 },
+                AlertCells = 8, RoamCells = 12, DressedShare = 0.4, ArrivalsPerYear = 1, ArrivalGroup = 2, InitialCount = 4, DangerPerHunt = 0.001 },
         ],
     };
 
@@ -138,6 +145,8 @@ public sealed record WildlifeRules
             if (s.WakeHour is < 0 or > 23) return $"{at}.WakeHour: deve ficar em 0..23";
             if (s.SleepHour is < 0 or > 23 || s.SleepHour == s.WakeHour) return $"{at}.SleepHour: deve ficar em 0..23 e diferir de WakeHour";
             if (s.AlertCells is < 0 or > 50) return $"{at}.AlertCells: deve ficar em 0..50";
+            if (s.Shelter is < 0 or > 400) return $"{at}.Shelter: deve ficar em 0..400";
+            if (s.RoamCells is < 0 or > 200) return $"{at}.RoamCells: deve ficar em 0..200";
             if (!Share(s.DressedShare)) return $"{at}.DressedShare: deve ficar em 0..1";
             if (!Positive(s.ArrivalsPerYear) || s.ArrivalsPerYear > 100) return $"{at}.ArrivalsPerYear: deve ficar em 0..100";
             if (s.ArrivalGroup is < 1 or > 50) return $"{at}.ArrivalGroup: deve ficar em 1..50";

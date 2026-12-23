@@ -323,6 +323,15 @@ public static partial class ScenarioRunner
         new("rabbit", HungerDecayPerTick: 0.35, ReproduceEnergyThreshold: 50, ReproduceRadius: 2, ReproduceProbability: 0.1, PredatorOf: null, PredationProbability: 0, Diet: AnimalSpeciesRules.FloraDiet, ForageRadius: 2, MealEnergy: 25, GrazeStageCost: 500, BreedStartMonth: 2, BreedEndMonth: 8, GestationDays: 30, LitterSize: 3, AnnualMortality: 0.6, WandersWhenHungry: true),
     ];
 
+    /// <summary>#167: as mesmas espécies quando o mundo tem <see cref="LivingWorld.Domain.Ecology.WildlifeRules"/>: a colônia de coelho cruza e pasta em volta
+    /// das tocas, ninhadas do tamanho das de verdade, e o lobo caça no território, come menos vezes e não vive só de coelho.
+    /// Sem a regra valem as de cima, byte a byte.</summary>
+    public static readonly IReadOnlyList<AnimalSpeciesRules> WildAnimalSpeciesRules =
+    [
+        DefaultAnimalSpeciesRules[0] with { HungerDecayPerTick = 0.15, ReproduceRadius = 9, PredationProbability = 0.1, LitterSize = 4 },
+        DefaultAnimalSpeciesRules[1] with { ReproduceRadius = 4, LitterSize = 5, ForageRadius = 4 },
+    ];
+
     /// <summary>Espécies vegetais do cenário medieval default — trigo alinhado ao
     /// recurso alimentício <see cref="DefaultEconomyRules.FoodResourceId"/>.</summary>
     public static readonly IReadOnlyList<PlantSpeciesRules> DefaultPlantSpeciesRules =
@@ -396,7 +405,7 @@ public static partial class ScenarioRunner
             needsRules ?? DefaultNeedsRules, actionCatalog ?? DefaultActionCatalog, DefaultLifeStageRules,
             economyRules: rules, economyCatalog: catalog, familyRules: family, perfRules: perf,
             historyRules: history, processRecipes: DefaultProcessRecipes,
-            animalSpeciesRules: animalSpeciesRules ?? DefaultAnimalSpeciesRules,
+            animalSpeciesRules: animalSpeciesRules ?? (wildlifeRules is { Enabled: false } ? DefaultAnimalSpeciesRules : WildAnimalSpeciesRules),
             plantSpeciesRules: plantSpeciesRules ?? DefaultPlantSpeciesRules,
             biomeSeasonTemperatureRules: DefaultBiomeSeasonTemperatureRules, diseaseRules: diseaseRules ?? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial, climateRules: climateRules ?? LivingWorld.Domain.Climate.ClimateRules.Default, theftRules: theftRules ?? LivingWorld.Domain.Crime.TheftRules.Default, emergenceRules: emergenceRules,
             ontogenyRules: ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyDefaults.Human,

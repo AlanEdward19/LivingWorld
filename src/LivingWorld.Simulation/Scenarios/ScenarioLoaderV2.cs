@@ -99,7 +99,7 @@ public static class ScenarioLoaderV2
             // Mesmos padrões de ScenarioRunner.Create (#112 D): sem eles o mundo carregado por JSON caía em FamilyRules.Disabled
             // (sem risco de parto nem pisos de concepção), PerfRules.Default implícito e ecologia vazia.
             familyRules: familyRules.Value!, perfRules: ScenarioRunner.DefaultPerfRules,
-            animalSpeciesRules: definition.Wildlife?.Life ?? ScenarioRunner.DefaultAnimalSpeciesRules,
+            animalSpeciesRules: definition.Wildlife is { } wild ? wild.Life ?? ScenarioRunner.WildAnimalSpeciesRules : ScenarioRunner.DefaultAnimalSpeciesRules,
             plantSpeciesRules: ScenarioRunner.DefaultPlantSpeciesRules,
             biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
             diseaseRules: definition.Disease, climateRules: definition.Climate, theftRules: definition.Theft,

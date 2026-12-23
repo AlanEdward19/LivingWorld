@@ -298,7 +298,8 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
             if (string.IsNullOrEmpty(rules.PredatorOf) || rules.PredationProbability <= 0) continue;
             if (rules.HuntsOnlyWhenHungry && predator.Energy.ValueAt(tick) > LazyNeed.Max - PredationEnergyGain) continue;
 
-            bool preyInRange = false;
+            bool preyInRange = false, caught = false;
+            double exposed = Exposed(world, predator, rules, alive, eaten);
             foreach (var prey in alive)
             {
                 if (prey.Id.Value == predator.Id.Value) continue;
@@ -313,7 +314,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                 if (AnimalBody.BodyOf(world, prey.Species) is { } preyBody)
                 {
                     share = AnimalBody.SizeShare(world, preyBody, prey, tick);
-                    chance *= 1 + (world.WildlifeRules!.YoungCatchFactor - 1) * (1 - share);
+                    chance *= exposed * (1 + (world.WildlifeRules!.YoungCatchFactor - 1) * (1 - share));
                     if (AnimalBody.BodyOf(world, predator.Species) is { } own) chance *= AnimalBody.SizeShare(world, own, predator, tick);
                 }
                 if (roll >= chance) continue;
@@ -326,12 +327,45 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                 });
                 Kill(world, ctx, prey, WorldEventKind.Death);
                 eaten.Add(prey.Id.Value);
+                caught = true;
                 break;
             }
 
-            if (!preyInRange && rules.WandersWhenHungry && world.FindAnimal(predator.Id) is { IsAlive: true } hungry)
-                Wander(world, ctx, hungry);
+            if (caught || !rules.WandersWhenHungry || world.FindAnimal(predator.Id) is not { IsAlive: true } hungry) continue;
+            if (AnimalBody.BodyOf(world, hungry.Species) is { RoamCells: > 0 } roamer) Track(world, ctx, hungry, rules.PredatorOf!, alive, eaten, roamer.RoamCells);
+            else if (!preyInRange) Wander(world, ctx, hungry);
         }
+    }
+
+    /// <summary>#167: a parte da presa ao alcance que está à mostra: n ÷ (n + esconderijos). A presa rara é difícil de achar, e por isso não some.</summary>
+    private static double Exposed(WorldState world, Animal predator, AnimalSpeciesRules rules, List<Animal> alive, HashSet<long> eaten)
+    {
+        if (AnimalBody.BodyOf(world, rules.PredatorOf!) is not { Shelter: > 0 } prey) return 1;
+        int near = 0;
+        foreach (var other in alive)
+            if (string.Equals(other.Species, prey.Species, StringComparison.Ordinal) && !eaten.Contains(other.Id.Value)
+                && Chebyshev(predator.Position, other.Position) <= rules.ReproduceRadius) near++;
+        return near / (double)(near + prey.Shelter);
+    }
+
+    /// <summary>#167: o predador que não pegou nada segue o rastro de uma presa do mapa, até <paramref name="steps"/> células por dia. O sorteio é um por
+    /// dia e espécie: a alcateia vai junta, e onde há mais presa o rastro aparece mais.</summary>
+    private static void Track(WorldState world, TickContext ctx, Animal predator, string preySpecies, List<Animal> alive, HashSet<long> eaten, int steps)
+    {
+        int prey = 0;
+        foreach (var other in alive) if (IsPrey(other)) prey++;
+        int pick = (int)(ctx.DrawFor("fauna-track", ctx.CurrentTick) * prey);
+        foreach (var other in alive)
+        {
+            if (!IsPrey(other) || pick-- > 0) continue;
+            var to = new CellCoord(
+                predator.Position.X + Math.Clamp(other.Position.X - predator.Position.X, -steps, steps),
+                predator.Position.Y + Math.Clamp(other.Position.Y - predator.Position.Y, -steps, steps));
+            if (world.Map.TryGetCell(to, out _)) world.ReplaceAnimal(predator with { Position = to });
+            return;
+        }
+
+        bool IsPrey(Animal other) => string.Equals(other.Species, preySpecies, StringComparison.Ordinal) && !eaten.Contains(other.Id.Value);
     }
 
     /// <summary>Um passo para uma célula vizinha do mapa, sorteada por (animal, dia): quem não acha comida sai à procura.</summary>

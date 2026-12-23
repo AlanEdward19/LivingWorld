@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Ecology;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Wildlife;
 
 namespace LivingWorld.Tests.Unit.Wildlife;
@@ -35,7 +36,7 @@ public sealed class WildlifeTests
             ScenarioRunner.DefaultCalendar, 5, ScenarioRunner.DefaultMap(5),
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules,
             ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
-            extraordinary: new ExtraordinaryScenarioData(false, []), fauna: fauna, animalSpeciesRules: ScenarioRunner.DefaultAnimalSpeciesRules, nextAnimalId: 1000);
+            extraordinary: new ExtraordinaryScenarioData(false, []), fauna: fauna, animalSpeciesRules: ScenarioRunner.WildAnimalSpeciesRules, nextAnimalId: 1000);
         world.UseWildlife(rules);
         world.CurrentDate = world.CurrentDate.AddHours(hour);
         return world;
@@ -104,10 +105,10 @@ public sealed class WildlifeTests
         {
             int caught = 0;
             double energy = 0;
-            for (int i = 0; i < 400; i++)
+            for (int i = 0; i < 3000; i++)
             {
-                var world = Wild(Rules with { Species = [Rabbit with { ArrivalsPerYear = 0 }, Wolf with { ArrivalsPerYear = 0 }] }, 100 * i * DayHours,
-                    Of(1, Wolf, 1000, energy: 40), Of(2, Rabbit, preyAge - 100 * i, 1, 2));
+                var world = Wild(Rules with { Species = [Rabbit with { ArrivalsPerYear = 0, Shelter = 4 }, Wolf with { ArrivalsPerYear = 0 }] }, i * DayHours,
+                    Of(1, Wolf, 1000 - i, energy: 40), Of(2, Rabbit, preyAge - i, 1, 2));
                 new WorldClock([new FaunaLifecycleSystem()]).Run(world, DayHours);
                 if (world.FindAnimal(new AnimalId(2))!.IsAlive) continue;
                 caught++;
@@ -120,6 +121,34 @@ public sealed class WildlifeTests
         var adult = Hunt(400);
         Assert.True(young.Caught > adult.Caught * 1.5, $"filhotes {young.Caught}, adultos {adult.Caught}");
         Assert.True(adult.Energy > young.Energy * 2, $"adulto sustenta {adult.Energy:F1}, filhote {young.Energy:F1}");
+    }
+
+    [Fact]
+    public void Rare_prey_hides_better_than_plentiful_prey()
+    {
+        double PerPrey(int prey)
+        {
+            int caught = 0;
+            for (int i = 0; i < 1500; i++)
+            {
+                var fauna = Enumerable.Range(2, prey).Select(n => Of(n, Rabbit, 400 - i, 1 + n % 5, 2)).Prepend(Of(1, Wolf, 1000 - i, energy: 40)).ToArray();
+                var world = Wild(Rules with { Species = [Rabbit with { ArrivalsPerYear = 0 }, Wolf with { ArrivalsPerYear = 0 }] }, i * DayHours, fauna);
+                FaunaLifecycleSystem.TryPredate(world, new TickContext(world, world.Rng, world.Scheduler, new Sink()));
+                caught += world.Fauna.Count(a => !a.IsAlive);
+            }
+            return caught / (double)prey;
+        }
+
+        Assert.True(PerPrey(30) > PerPrey(3) * 1.5);
+    }
+
+    [Fact]
+    public void A_hungry_pack_follows_the_same_trail_across_the_map()
+    {
+        var world = Wild(Rules with { Species = [Rabbit, Wolf with { RoamCells = 2 }] }, 0, Of(1, Wolf, 1000, 0, 0, 40), Of(2, Wolf, 1000, 1, 0, 40), Of(3, Rabbit, 400, 9, 9));
+        FaunaLifecycleSystem.TryPredate(world, new TickContext(world, world.Rng, world.Scheduler, new Sink()));
+
+        Assert.Equal((new CellCoord(2, 2), new CellCoord(3, 2)), (world.FindAnimal(new AnimalId(1))!.Position, world.FindAnimal(new AnimalId(2))!.Position));
     }
 
     // ---------- atividade
