@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Atmosphere;
 
 /// <summary>#311 (ADR-0071): as tempestades de grande escala como dado. Nascem, andam e morrem por causa física: o furacão, de mar
@@ -59,8 +61,10 @@ public sealed record StormRules
     /// <summary>Chuva do dia no centro de um furacão, por m/s de vento (mm; 33 m/s → ~130 mm; Lonfat et al. 2004).</summary>
     public double TropicalRainMmPerMs { get; init; } = 4;
 
-    /// <summary>#317: o que o vento forte faz aos prédios; nulo = nada.</summary>
-    public WindDamageRules? WindDamage { get; init; } = new();
+    /// <summary>#317: o que o vento forte faz aos prédios; nulo (o padrão) = nada, e fora do snapshot: o mundo salvo antes da regra abre igual. O
+    /// mundo do menu a liga por dado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WindDamageRules? WindDamage { get; init; }
 
     public static string? Validate(StormRules r)
     {

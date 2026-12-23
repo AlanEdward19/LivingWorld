@@ -17,7 +17,7 @@ internal static class WindDamage
         world.WeatherOn ? world.ClimateRules.Weather!.Planet?.Atmosphere?.Storms?.WindDamage : null;
 
     /// <summary>O que o vento de hoje destrói além do que o de ontem já tinha destruído, em milésimos: a tempestade de vários dias conta pelo dia
-    /// mais forte, não uma vez por dia.</summary>
+    /// mais forte, não uma vez por dia; se amaina e volta a subir, a nova subida fere de novo.</summary>
     public static int AddedPm(WindDamageRules rules, int yesterdayDecims, int todayDecims) =>
         todayDecims <= yesterdayDecims ? 0
         : (int)Math.Round(1000 * rules.Fraction(todayDecims / 10.0)) - (int)Math.Round(1000 * rules.Fraction(yesterdayDecims / 10.0));

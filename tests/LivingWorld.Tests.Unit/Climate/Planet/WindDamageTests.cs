@@ -5,6 +5,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Climate.Planet;
 
@@ -72,7 +73,7 @@ public sealed class WindDamageTests
 
     /// <summary>Sem mexer na regra: na semente 47 com o tempo pedido a 25° N, um furacão de ~38 m/s passa no ano 10 e fere todas as casas em 1 a 2%. Os
     /// donos consertam, também o idoso que mora só (a obra dele abria e era desfeita todo dia). Medido: 12 de 18 em
-    /// 16 dias; o resto espera madeira ou mão, defeito da obra em geral (#899).</summary>
+    /// 16 dias e 6 ainda feridos no fim do ano 11; esses esperam madeira ou mão, defeito da obra em geral (#899: resolvido, o teto desce).</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void The_hurricane_of_the_place_hurts_the_village_and_it_rebuilds()
@@ -89,9 +90,25 @@ public sealed class WindDamageTests
         Assert.True(hurt.Count >= 10, $"{hurt.Count} prédios");
         Assert.All(hurt, e => Assert.InRange(int.Parse(e.Payload.Split('|')[2], System.Globalization.CultureInfo.InvariantCulture), 1, 50));
         int still = world.Buildings.Count(b => b.DamagePm > 0);
-        Assert.True(still < hurt.Count / 2.0, $"{still} de {hurt.Count} ainda feridos");
+        Assert.True(still <= hurt.Count / 3, $"{still} de {hurt.Count} ainda feridos");
         Assert.DoesNotContain(log.Events, e => e.Kind == WorldEventKind.WorkAbandoned && e.Payload.Contains("|reparo|", StringComparison.Ordinal)
             && e.Payload.Contains("|sem-dono|", StringComparison.Ordinal));
+    }
+
+    /// <summary>O mundo com planeta salvo antes da #317 não tem o campo: grava igual, abre nas duas formas com o mesmo hash e segue sem o dano.</summary>
+    [Fact]
+    public void A_world_saved_before_the_rule_opens_with_the_same_hash()
+    {
+        var (world, clock, _) = Village(null);
+        clock.Run(world, 3 * world.Calendar.HoursPerDay);
+        string json = WorldSnapshot.Serialize(world), hash = WorldSnapshot.CanonicalHash(world);
+        Assert.Contains("TropicalMinSeaC", json);
+        Assert.DoesNotContain("WindDamage", json);
+        foreach (var opened in new[] { WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)) })
+        {
+            Assert.Null(WindDamage.RulesOf(opened));
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(opened));
+        }
     }
 
     [Fact]
