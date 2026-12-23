@@ -153,7 +153,7 @@ public static class InventionMarket
         double hoursPerMonth = frustration * (1000 - rules.FrustrationKeepPm) / 1000.0 / 60.0;
         double monthsLeft = Math.Max(0, listing.ExpiresTick - now) / (double)world.Calendar.HoursPerMonth;
         double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft
-            * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, buyer, other => OwnsOne(world, other, function)); // #163: ver os seus usando convence
+            * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, buyer, other => OwnsOne(world, other, function), outside: true); // #163: ver os seus usando convence
         long foodReserve = household.Members.Count * 10L
             * Math.Max(1, market.Prices.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)));
         bool affordable = buyer.Wallet.Amount - listing.Price >= foodReserve;
@@ -172,6 +172,10 @@ public static class InventionMarket
         ctx.LogEvent(WorldEventKind.DesignSold, string.Create(CultureInfo.InvariantCulture,
             $"{buyer.Id.Value}|{listing.SellerId}|{listing.DesignId}|{listing.Price}"), SourceSystem);
     }
+
+    /// <summary>#163: a chance do mês de quem sabe fazer e precisa fazer a peça para a própria casa: maior se os seus já usam.</summary>
+    internal static double WillToMake(WorldState world, Npc npc, byte function) =>
+        world.InventionRules!.BuildChancePm / 1000.0 * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, npc, other => OwnsOne(world, other, function), outside: true);
 
     /// <summary>A casa de <paramref name="npc"/> tem uma peça desta função.</summary>
     internal static bool OwnsOne(WorldState world, Npc npc, byte function)

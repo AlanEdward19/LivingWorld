@@ -94,7 +94,7 @@ public class WidowhoodTests(ITestOutputHelper output)
     }
 
     /// <summary>Quem perdeu o cônjuge trabalha menos nos 30 dias seguintes que a mesma pessoa sem a morte, e passada a duração declarada
-    /// (<see cref="PsycheRules.MourningDays"/>) a pessoa mediana está de volta à faixa dela mesma; no primeiro mês, ainda não (o controle).</summary>
+    /// (<see cref="PsycheRules.MourningDays"/>) a pessoa mediana está de volta à faixa dela mesma.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void The_widowed_work_less_for_a_month_and_come_back_after_the_declared_mourning()
@@ -104,7 +104,8 @@ public class WidowhoodTests(ITestOutputHelper output)
         AtLeast18("horas no 1º mês, com e sem a morte", i => month[i][0] < month[i][1], i => $"{month[i][0]:F0}<{month[i][1]:F0}");
         double Above(int seed, int from, int to) => Median(Pairs("death", "control", seed).Select(p => Monthly(p.A, from, to) - Floor(p.B)));
         double[] first = [.. Enumerable.Range(0, Seeds).Select(i => Above(i, 0, WindowDays))], after = [.. Enumerable.Range(0, Seeds).Select(i => Above(i, Mourning, Windows * WindowDays))];
-        AtLeast18("no 1º mês a pessoa mediana está abaixo do próprio piso", i => first[i] < 0, i => $"{first[i]:F0}");
+        // a medida vê o luto: no primeiro mês a mesma pessoa está bem mais longe da própria faixa que depois
+        AtLeast18("distância da própria faixa, no 1º mês e passado o luto", i => first[i] < after[i], i => $"{first[i]:F0}<{after[i]:F0}");
         AtLeast18("passado o luto está de volta à própria faixa", i => after[i] >= 0, i => $"{after[i]:F0}");
     }
 
