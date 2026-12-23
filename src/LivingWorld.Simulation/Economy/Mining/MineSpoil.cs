@@ -59,7 +59,11 @@ internal static class MineSpoil
         if (world.Map.Geology is { } g)
         {
             if (g.CaveAt(at) is not null) return false; // a galeria e os lugares de dormir dela
-            foreach (var cave in g.Caves) if (Beside(at, cave.Mouth) || Beside(at, cave.Front)) return false; // e a passagem entre a boca e a frente
+            foreach (var cave in g.Caves)
+            {
+                var (mouth, front) = (cave.Mouth, cave.Front);
+                if (Beside(at, mouth) || Beside(at, front) || Beside(at, new CellCoord((mouth.X + front.X) / 2, (mouth.Y + front.Y) / 2))) return false; // e a passagem
+            }
         }
         for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
