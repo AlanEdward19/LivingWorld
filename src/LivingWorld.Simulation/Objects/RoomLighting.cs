@@ -101,6 +101,18 @@ public static class RoomLighting
         public bool Anywhere;
     }
 
+    /// <summary>O que a janela mostra na rua: há luz ligada no prédio. Nulo onde o motor não acende luz sozinho (catálogo sem <c>AutoLight</c>, prédio sem luminária ou, #920, sem família: a oficina
+    /// e o comércio): aí quem olha decide pela gente acordada dentro.</summary>
+    public static bool? LampOn(WorldState world, Building building)
+    {
+        if (world.ObjectCatalog is not { Needs.AutoLight: not null } catalog) return null;
+        var pieces = HomeFurniture.Of(building, catalog);
+        for (int i = 0; i < pieces.Count; i++)
+            if (pieces[i].Spot is not null && catalog.Find(pieces[i].Id) is { } lamp && HomeTending.LightUse(lamp, true) is not null)
+                return HasLight(world, building.Id.Value, pieces, catalog) ? true : OwnerOf(world, building) is null ? null : false;
+        return null;
+    }
+
     private static bool HasLight(WorldState world, long building, IReadOnlyList<HomePiece> pieces, ObjectCatalog catalog)
     {
         for (int i = 0; i < pieces.Count; i++)

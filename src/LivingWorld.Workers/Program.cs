@@ -134,6 +134,12 @@ if (args.Length == 3 && args[0] == "snapshot-bytes")
     return 0;
 }
 
+if (args.Length == 6 && args[0] == "branch-hash")
+{
+    Console.WriteLine(LivingWorld.Workers.BranchHashCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5]));
+    return 0;
+}
+
 // SHA-256 do event log compactado (lotes mensais) depois de <ticks>: o teste de dois processos exige o mesmo agregado.
 // `dotnet <dll> eventlog-digest <seed> <ticks>`.
 if (args.Length == 3 && args[0] == "eventlog-digest")
