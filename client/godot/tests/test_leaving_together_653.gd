@@ -348,6 +348,34 @@ func test_at_the_mouth_of_an_alley_and_at_a_corner_the_dodge_does_not_enter_the_
 	app.queue_free()
 
 
+## Com o mundo mais depressa, quem anda faz mais caminho entre duas olhadas e olha mais longe: a 3× e a 10× contorna quem está parado como a
+## 1×. Controle: com o alcance de 1×, a 10× passava a menos de 0,3 m.
+func test_at_3x_and_10x_who_walks_still_goes_around_who_stands() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	_town(npcs, [])
+	for speed in [3.0, 10.0]:
+		for aside in [0.0, 0.14, -0.14]:
+			npcs.clock.set_status(11.0, speed / 3600.0, false)
+			npcs.clock.tick = 11.0
+			npcs.clock.jumped = 0.0
+			app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [{"id": {"value": 50}, "location": {"x": 12, "y": 13}, "currentAction": 5, "city": {"value": "city-a"}, "actionStartedAtMs": 10 * H},
+				_leg(51, _line(24, 13), 11 * H, 11 * H + 24 * 1070)]}))
+			npcs.nodes[50].position = Grid.to_world(Vector2i(12, 13)) + Vector3(0, 0, aside)
+			var engine := 11.0
+			var near := INF
+			for f in int(30.0 / speed / FRAME):
+				engine += FRAME * speed / 3600.0
+				npcs.clock.set_status(engine, speed / 3600.0, false)
+				npcs.advance(FRAME, Vector3.ZERO, 60.0, false, false)
+				var gap: Vector3 = npcs.nodes[51].position - npcs.nodes[50].position
+				near = minf(near, Vector2(gap.x, gap.z).length() * Grid.cell_meters)
+			check(near >= 0.45, "a %d×, parado a %.2f do meio: passa a %.2f m" % [speed, aside, near])
+			for id in [50, 51]:
+				npcs.on_removed(id)
+	app.queue_free()
+
+
 ## Uma casa de x 4 a 7; a porta é a face x = 8, na linha 13.
 func _house() -> Array:
 	var house: Array = []

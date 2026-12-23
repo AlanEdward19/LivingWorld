@@ -221,3 +221,32 @@ func test_a_step_without_route_follows_world_time_when_the_engine_holds_the_worl
 	npcs.clock.server_at = -1.0 # sem leitura: o renderizador volta o ritmo publicado a 0 (o passo no tempo real dos outros testes)
 	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
 	app.queue_free()
+
+
+## O aviso que faz o relógio voltar e a perna nova chegam antes do mesmo quadro: a perna nova já nasce na hora certa e não é acertada de novo.
+## E quem ficou adiantado por estar à vista, ao sair da vista, volta a sair na hora do motor.
+func test_a_route_that_arrives_with_the_clock_going_back_is_not_moved_twice() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.tick = 11.0
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	npcs.clock.tick = 11.0
+	npcs.clock.jumped = -30.0 * ONE_X
+	var cells: Array = []
+	for x in 30:
+		cells.append([x, 13])
+	var leg := S.walk_payload(91, S.xy(cells), 0, 0)
+	leg["currentAction"] = 2
+	for key in ["actionStartedAtMs", "routeDepartedAtMs"]:
+		leg[key] = 11 * H
+	leg["routeArrivalAtMs"] = 11 * H + 32000
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [leg]}))
+	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+	var walk = npcs.nodes[91].walk
+	check(absf(walk.from_tick - 11.0) * 3600.0 < 0.5, "a perna nova sai na hora do motor: %.1f s fora" % ((walk.from_tick - 11.0) * 3600.0))
+	check(npcs.clock.jumped == 0.0, "a volta foi consumida")
+	npcs._keep_place(-20.0 * ONE_X, func(_actor) -> bool: return true)
+	check(absf(walk.from_tick - 11.0 + 20.0 * ONE_X) * 3600.0 < 0.5, "à vista: 20 s à frente do motor")
+	npcs._keep_place(-5.0 * ONE_X, func(_actor) -> bool: return false)
+	check(absf(walk.from_tick - 11.0) * 3600.0 < 0.5 and walk.early == 0.0, "fora da vista: de volta à hora do motor (%.1f s fora)" % ((walk.from_tick - 11.0) * 3600.0))
+	app.queue_free()

@@ -89,6 +89,7 @@ const ASIDE_M := 0.55 ## #653: quem dá passagem fica a isto (m) do caminho de q
 const ASIDE_NEAR := 2.5 ## ... e só volta quando ninguém que ainda vai passar pelo lugar dele está a menos disto (células)
 const ASIDE_AGAIN := 64 ## quadros até procurar lugar de novo para quem não tinha para onde ir
 const LOOK_S := 0.27 ## segundos reais entre duas olhadas de quem anda (STEER_EVERY quadros a 30 qps)
+const REACT_MAX := 3.0 ## células: até onde o ritmo do mundo alonga o olhar (a 10×, 2,5); mais depressa que isso o corpo salta metros por quadro
 const STAND_S := 0.6 ## quem espera fica de pé este tanto (s reais) a cada olhada: cobre a próxima mesmo a 15 qps
 var _aside: Dictionary = {} ## #653: id -> o lugar (Vector2) de quem deu um passo para o lado
 var _no_aside: Dictionary = {} ## id -> quadro em que se volta a procurar
@@ -219,14 +220,15 @@ func _separate() -> void:
 			actor.avoid_goal = Vector3.ZERO
 			continue
 		var lead := float(_pace.get(id, WALK_MPS)) / NpcActor.AVOID_MPS
-		actor.avoid_goal = _fit(actor, steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, _passing(id, actor), lead), lead)
+		var react := _react(lead)
+		actor.avoid_goal = _fit(actor, steer_away(actor.base_position(), actor.heading_now(), _still, id, posts, _passing(id, actor), lead, react), lead, react)
 
 
 ## #653: o desvio `goal` no que cabe (`SideRoom`) entre as paredes, as cercas e os postes de todo o caminho até o desvio acabar, e não só ao
 ## lado de onde a pessoa está: na boca da viela e na quina ele começa na rua aberta e ainda está de lado quando a parede começa. Se o
 ## limite tira a folga de quem está parado, passa pelo outro lado, se lá cabe melhor. Se não cabe dos dois (o vão da porta), quem está
 ## parado dá passagem (`_give_way`) e quem chega espera de pé (`RouteWalk.stand`) o tempo que for: ninguém atravessa ninguém à vista.
-func _fit(actor, goal: Vector3, lead: float) -> Vector3:
+func _fit(actor, goal: Vector3, lead: float, react: float) -> Vector3:
 	if goal == Vector3.ZERO or (room.walls.is_empty() and room.fences.is_empty()):
 		return goal
 	var walk = actor.walk if actor.walk != null and not actor.walk.done else null
@@ -234,7 +236,7 @@ func _fit(actor, goal: Vector3, lead: float) -> Vector3:
 	var ahead := Vector3(heading.x, 0, heading.z).normalized()
 	var right := Vector3(-ahead.z, 0, ahead.x)
 	var best := goal.dot(right)
-	var span := absf(best) * lead + lead * REACT_CELLS + SETTLE # o que anda enquanto volta para a linha
+	var span := absf(best) * lead + react + SETTLE # o que anda enquanto volta para a linha
 	if _blocker != INF:
 		span += maxf(_blocker_along, 0.0) + avoid_radius()
 	var base: Vector3 = actor.base_position()
@@ -257,12 +259,12 @@ func _fit(actor, goal: Vector3, lead: float) -> Vector3:
 			kept = other
 	if walk != null and absf(kept - _blocker) < body and _blocker_along > 0.0 \
 			and walk.left() > _blocker_along + avoid_radius(): # quem está no fim da ida chega ao lugar dele na célula, não passa por ninguém
-		_make_room(actor, nodes.get(_blocker_id), _blocker_along, lead)
+		_make_room(actor, nodes.get(_blocker_id), _blocker_along, react)
 	return right * kept
 
 
 ## #653: `actor` não cabe ao lado de `standing`, `along` células à frente: pede passagem e, perto dele, espera.
-func _make_room(actor, standing, along: float, lead: float) -> void:
+func _make_room(actor, standing, along: float, react: float) -> void:
 	if standing != null:
 		var its = standing.walk if standing.walk != null and not standing.walk.done else null
 		if its == null:
@@ -274,9 +276,14 @@ func _make_room(actor, standing, along: float, lead: float) -> void:
 			var first = actor if second == standing else standing
 			if not _give_way(second, first):
 				_give_way(first, second)
-	var react := maxf(lead * REACT_CELLS, actor.walk.pace * clock.rate * LOOK_S) # o que anda até a próxima olhada, no ritmo de agora
 	if along <= Grid.units(FOLLOW_M) + react and _in_view(actor, _view_center, _view_radius):
 		actor.walk.stand(_stand_hours())
+
+
+## #653: quantas células quem anda faz até a próxima olhada, no ritmo do mundo de agora. Com o alcance de 1×, a 10× passava a 0,02–0,4 m de
+## quem estava parado: só o via já ao lado. Olha mais longe, e não mais vezes (o custo por quadro é o mesmo).
+func _react(lead: float) -> float:
+	return maxf(lead * REACT_CELLS, minf(Grid.units(lead * NpcActor.AVOID_MPS) * clock.rate * 3600.0 * LOOK_S, REACT_MAX))
 
 
 func _stand_hours() -> float:
@@ -430,15 +437,14 @@ func _oncoming(actor, ahead: Vector3, right: Vector3, run: float) -> bool:
 ## #636: com `posts` (LampPosts), o desvio nunca leva o corpo até o poste de lampião: fica do lado do poste em que a rota está.
 ## #660: `lead` é quantas células a pessoa anda enquanto o corpo sai uma de lado (o desvio não muda mais depressa que AVOID_MPS): começa a
 ## desviar tão antes quanto precisa sair. Com o alcance fixo, a 1,4 m/s o corpo passava a 0,39 m de quem estava parado.
-## #653: a parede, a cerca e o batente adiante são com `_fit`.
-static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1, posts = null, passing := 0.0, lead := 0.0) -> Vector3:
+## `react`: as que anda até a próxima vez que olha (`_react`). #653: a parede, a cerca e o batente adiante são com `_fit`.
+static func steer_away(base: Vector3, heading: Vector3, still: Dictionary, self_id: int = -1, posts = null, passing := 0.0, lead := 0.0, react := 0.0) -> Vector3:
 	_blocker = INF
 	if heading.length_squared() < 0.0001:
 		return Vector3.ZERO
 	var ahead := Vector3(heading.x, 0, heading.z).normalized()
 	var right := Vector3(-ahead.z, 0, ahead.x)
 	var radius := avoid_radius() # uma conversão por chamada, não uma por vizinho (caminho quente)
-	var react := lead * REACT_CELLS # o que anda até a próxima vez que olha
 	var tip := base + ahead * maxf(radius * lead + react - radius, 0.0)
 	var low := _key(minf(base.x, tip.x) - radius, minf(base.z, tip.z) - radius)
 	var high := _key(maxf(base.x, tip.x) + radius, maxf(base.z, tip.z) + radius)
@@ -926,6 +932,7 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 	if actor.walk != null and actor.walk.same(cells, start, arrival):
 		return true # AD-189: a mesma rota em curso: nem procura as alturas de novo (varria todos os prédios)
 	_finishing.erase(int(info.id))
+	_follow_jump() # o relógio já voltou (o aviso chegou antes do quadro): acerta quem anda antes da perna nova, que já nasce na hora certa
 	if not actor.set_route(cells, start, arrival, over_heights(cells, info.get("route_over", []))):
 		return false
 	actor.walk.lane = 0.0 if actor.aloft else RouteWalk.LANE
@@ -949,9 +956,20 @@ func note_leaving(actor, start: float) -> void:
 
 ## Desenhado na tela neste quadro (sem câmera, no raio da vista).
 func _in_view(actor, center: Vector3, radius: float) -> bool:
+	if radius < 0.0:
+		return false
 	if pose_lod.active:
 		return pose_lod.screen_frac(actor.position, actor.scale.y) > 0.0
 	return actor.position.distance_squared_to(center) <= radius * radius
+
+
+## #653: a volta do relógio que ainda não foi acertada (`RouteClock.jumped`), uma vez só: no quadro, ou antes de uma perna nova.
+func _follow_jump() -> void:
+	if clock.jumped == 0.0:
+		return
+	var by: float = clock.jumped
+	clock.jumped = 0.0
+	_keep_place(by, func(actor) -> bool: return _in_view(actor, _view_center, _view_radius))
 
 
 ## #653: o relógio do mundo foi `by` horas para o motor de uma vez (`RouteClock.jumped`; negativo = voltou). Quem está à vista (`seen`) não
@@ -1110,7 +1128,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var crowded := nodes.size() > 150
 	var far_iso := far_zoom and crowded and not person_view
 	_view_center = view_center
-	_view_radius = view_radius
+	_view_radius = view_radius if not bubble_zoom else -1.0 # na bolha ninguém está à vista
 	if not bubble_zoom and not far_iso:
 		var steered := Time.get_ticks_usec()
 		_separate()
@@ -1118,9 +1136,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	if store != null:
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
-	if clock.jumped != 0.0:
-		_keep_place(clock.jumped, func(actor) -> bool: return not bubble_zoom and _in_view(actor, view_center, view_radius))
-		clock.jumped = 0.0
+	_follow_jump()
 	NpcActor.world_tick = clock.tick
 	NpcActor.world_rate = clock.rate if clock.server_at >= 0.0 and not clock.paused else 0.0 # #653/#660 (AD-418): o passo sem rota no tempo do mundo
 	if not _leaving.is_empty():

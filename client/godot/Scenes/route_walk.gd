@@ -179,6 +179,7 @@ func stand(hours: float) -> void:
 ## #653: o relógio voltou e esta pessoa vai com ele: o trecho em que está é procurado de novo desde o começo.
 func rewind() -> void:
 	cursor = 0
+	from_tick += early # estava adiantada porque alguém a via: sai de novo na hora do motor
 	early = 0.0
 
 
