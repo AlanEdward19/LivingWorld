@@ -322,7 +322,8 @@ public static class PsycheMechanic
     public static double HoardFactor(WorldState world, Npc npc, long tick)
     {
         double famine = Strongest(world, npc, LifeEventKind.Famine, tick);
-        return famine <= 0 ? 1.0 : 1.0 + world.NeedsRules.Psyche.HoardGain * famine / 100.0;
+        double factor = famine <= 0 ? 1.0 : 1.0 + world.NeedsRules.Psyche.HoardGain * famine / 100.0;
+        return factor + LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Hoard(world, npc); // #147: quem não se sente seguro também guarda mais
     }
 
     /// <summary>Recolhimento (0..0,9): fração do trabalho que luto e vergonha tiram.</summary>

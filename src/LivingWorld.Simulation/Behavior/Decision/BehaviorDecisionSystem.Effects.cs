@@ -581,6 +581,8 @@ public sealed partial class BehaviorDecisionSystem
         Npc? best = null;
         double bestAppeal = double.NegativeInfinity;
         var leaning = LivingWorld.Simulation.Cognition.SocialLeaning.Of(world, npc, tick);
+        double ownAppeal = LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OwnAppeal(world, npc); // #147: quem sente falta dos seus os procura
+        double bestAffection = 0;
         void Consider(Npc other, double affection)
         {
             double chance = (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt) >> 11) * (1.0 / (1UL << 53));
@@ -588,9 +590,11 @@ public sealed partial class BehaviorDecisionSystem
                 + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
                 + 20.0 * chance
                 + leaning.AppealToward(world, npc, other, affection, tick);
+            if (ownAppeal > 0 && (affection > 0 || LivingWorld.Simulation.Population.Family.RelationshipSystem.IsKin(npc, other))) appeal += ownAppeal;
             if (appeal > bestAppeal || (appeal == bestAppeal && best is not null && other.Id.Value < best.Id.Value))
             {
                 bestAppeal = appeal;
+                bestAffection = affection;
                 best = other;
             }
         }
@@ -610,6 +614,11 @@ public sealed partial class BehaviorDecisionSystem
                 Consider(friend, owned![i].Affection);
 
         if (best is null) return false;
+        if (world.NeedsRules.Catalog is not null) // #147: a conversa alimenta os dois
+        {
+            LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OnCompany(world, npc, best, bestAffection);
+            LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OnCompany(world, best, npc, bestAffection);
+        }
         // AD-186: quem recebeu visita em casa (o visitante está fora da casa dele, o anfitrião na dele) conversou também: a falta de
         // gente dele passa e ele não sai atrás de outro
         if (world.NeedsRules.Psyche.SeekCompany && npc.Household is { } vh && world.FindHousehold(vh) is { } visitorHome

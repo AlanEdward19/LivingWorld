@@ -152,6 +152,9 @@ public static class ScaleScenarioFixture
             animalSpeciesRules: ScaleAnimalSpeciesRules,
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
+            // #147: LW_MEASURE_NEEDS=1 mede com o catálogo de necessidades dos mundos do menu
+            needsRules: Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1"
+                ? LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules) : null,
             extraordinary: extraordinary,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
 

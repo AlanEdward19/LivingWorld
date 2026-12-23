@@ -2,6 +2,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
@@ -65,7 +66,17 @@ public sealed partial class BehaviorDecisionSystem
 
     [ThreadStatic] private static (WorldState? World, long Npc, long Tick, CellCoord From, CellCoord? Result) _leisure;
 
-    private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll }
+    private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll, Venue }
+
+    private static LivingWorld.Domain.Behavior.Needs.NeedPlace PlaceOfKind(LeisureKind kind) => kind switch
+    {
+        LeisureKind.Home => LivingWorld.Domain.Behavior.Needs.NeedPlace.Home,
+        LeisureKind.Square => LivingWorld.Domain.Behavior.Needs.NeedPlace.Square,
+        LeisureKind.Market => LivingWorld.Domain.Behavior.Needs.NeedPlace.Market,
+        LeisureKind.Friend => LivingWorld.Domain.Behavior.Needs.NeedPlace.Friend,
+        LeisureKind.Venue => LivingWorld.Domain.Behavior.Needs.NeedPlace.Venue,
+        _ => LivingWorld.Domain.Behavior.Needs.NeedPlace.Stroll,
+    };
 
     private static CellCoord? LeisureDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex)
     {
@@ -124,7 +135,7 @@ public sealed partial class BehaviorDecisionSystem
             : LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursToBed(world, npc, rhythm, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), now) <= rhythm.HomewardBeforeBedHours;
         double outside = rhythm is not null && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IsDark(world, rhythm, now) ? rhythm.DarkOutingFactor : 1;
 
-        Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[5];
+        Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[6];
         int count = 0;
         if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0));
 
@@ -142,12 +153,21 @@ public sealed partial class BehaviorDecisionSystem
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
             options[count++] = (LeisureKind.Stroll, stroll, 6 * outside);
 
+        // #147: o lugar de lazer que o cenário declara (a taverna, o salão), só com o catálogo de necessidades; e o que a necessidade baixa soma a cada destino
+        if (InnerNeeds.TablesOf(world.NeedsRules) is { } needs)
+        {
+            if (needs.HasVenues && InnerNeeds.VenueNear(world, anchor, maxCells) is { } venue)
+                options[count++] = (LeisureKind.Venue, venue, (evening ? 6 : 8 + lonely / 3) * outside);
+            for (int i = 0; i < count; i++)
+                options[i].Weight = InnerNeeds.Destination(world, npc, PlaceOfKind(options[i].Kind), options[i].Cell, options[i].Weight, outside);
+        }
+
         if (count == 0) return null;
         // quem já está num dos lugares de folga (em casa, no largo, na casa do conhecido) fica, na maior parte das vezes, até o bloco virar:
         // trocar de lugar a cada despertar é andar o dia todo (e, de hora em hora, uma hora de viagem cada)
         for (int i = 0; i < count; i++)
             if (options[i].Cell == npc.CurrentLocation && options[i].Kind != LeisureKind.Stroll
-                && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany) return null;
+                && world.Rng.DrawFor("outing-stay2", key) < rules.OutingStayWithCompany * (1 - InnerNeeds.Restless(world, npc, PlaceOfKind(options[i].Kind)))) return null;
         double total = 0;
         for (int i = 0; i < count; i++) total += options[i].Weight;
         double pick = world.Rng.DrawFor("outing", key) * total;

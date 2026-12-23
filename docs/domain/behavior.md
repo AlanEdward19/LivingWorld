@@ -71,6 +71,7 @@ trabalha -> metalurgia sobe -> produz melhor -> ganha mais
 A LLM pode **narrar** essa trajetória; o cálculo é do motor e a narração nunca o altera.
 
 ## Ver também
+- [inner-needs.md](inner-needs.md) — as necessidades como dado do cenário (segurança, pertencer, estima, propósito, descanso, lazer)
 - [npc.md](npc.md) — necessidades, personalidade e habilidades que alimentam a nota
 - [time-and-ticks.md](time-and-ticks.md) — em que escala a decisão roda
 - [memory.md](memory.md) — crenças que enviesam a nota

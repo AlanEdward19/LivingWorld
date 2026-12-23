@@ -71,6 +71,14 @@ public sealed record NeedsRules(
     /// <see cref="ProvisioningRules.Legacy"/> volta ao jeito antigo.</summary>
     public ProvisioningRules Provisioning { get; init; } = ProvisioningRules.Default;
 
+    /// <summary>#147: as necessidades de dentro que o cenário declara (<c>NeedCatalog</c>). Nulo = só as quatro do corpo (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Needs.NeedCatalog? Catalog { get; init; }
+
+    /// <summary>#147: o peso de cada necessidade do corpo na decisão; nulo = todas 1, como sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BodyNeedWeights? BodyWeights { get; init; }
+
     /// <summary>Horas com a fome em zero até a morte. 0 = regra antiga (o tempo que a fome leva de 100 a 0, uns dois dias): o
     /// corpo aguenta semanas sem comer, e o cenário declara quantas (AD-128). A sede continua matando em dias.</summary>
     public long StarvationTicks =>
@@ -103,3 +111,6 @@ public sealed record NeedsRules(
             starvationSurvivalHours));
     }
 }
+
+/// <summary>#147: quanto cada necessidade do corpo pesa na utilidade da ação que a serve (1 = o déficit dela).</summary>
+public sealed record BodyNeedWeights(double Hunger = 1, double Thirst = 1, double Sleep = 1, double Social = 1);

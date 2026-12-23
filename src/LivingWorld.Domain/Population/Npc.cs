@@ -287,6 +287,7 @@ public sealed class Npc
             SocialNeed = Frozen(SocialNeed, since, nowMs);
             if (ExtraNeeds is { } extra)
                 foreach (var key in extra.Keys.ToList()) extra[key] = Frozen(extra[key], since, nowMs);
+            if (InnerNeeds is { } inner) inner.SettledMs += away; // #147: o tempo fora não gasta nem enche
             if (PregnantUntil is { } due) PregnantUntil = due.AddMilliseconds(away);
             long hours = away / LivingWorld.Domain.Shared.WorldMillis.PerHour;
             if (hours > 0 && Reproduction?.Pregnancy is { } pregnancy)
@@ -746,8 +747,9 @@ public sealed class Npc
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
-        string? playerCharacterOf = null, long? awaySinceMs = null)
+        string? playerCharacterOf = null, long? awaySinceMs = null, LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null)
     {
+        InnerNeeds = innerNeeds;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         Symptoms = symptoms;
@@ -1196,6 +1198,20 @@ public sealed class Npc
         (ExtraNeeds ??= new SortedDictionary<string, LazyNeed>(StringComparer.Ordinal))[id] = need;
         TouchCanonical();
     }
+
+    /// <summary>#147: os níveis das necessidades de dentro (segurança, pertencer, estima...) do catálogo do cenário (<c>NeedCatalog</c>), acertados quando a
+    /// pessoa desperta. Nulo sem catálogo ou antes da idade (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Needs.NeedLevels? InnerNeeds { get; private set; }
+
+    public void SetInnerNeeds(LivingWorld.Domain.Behavior.Needs.NeedLevels? levels)
+    {
+        InnerNeeds = levels;
+        TouchCanonical();
+    }
+
+    /// <summary>#147: os níveis foram reescritos no lugar (o acerto não aloca): avisa quem guarda o hash.</summary>
+    public void InnerNeedsSettled() => TouchCanonical();
 
     /// <summary>#262: momentos vivos, desejos ativos e pontos de satisfação (catálogo de humor do cenário). Nulo enquanto nada aconteceu (fora do snapshot e do hash).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

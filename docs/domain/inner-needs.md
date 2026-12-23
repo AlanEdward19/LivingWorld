@@ -1,0 +1,57 @@
+# Necessidades como dado (#147)
+
+As necessidades de uma pessoa são dado do cenário: o bloco `NeedCatalog`. Quatro são do corpo (`hunger`, `thirst`, `sleep`, `social`) e a fisiologia
+delas é do motor; as outras são **de dentro** e o motor não conhece nenhuma pelo nome: só o que o dado declara.
+
+## O bloco
+
+| Campo | O que diz |
+|---|---|
+| `MinAgeYears` | idade a partir da qual as de dentro existem |
+| `VenueLocationTypeIds` | tipos de local de trabalho que são lugar de lazer (a taverna, o salão) |
+| `Needs[].Id`, `DecayPerHour`, `Weight` | nome, queda por hora (0 a 100 pontos) e peso na decisão |
+| `SatisfiedBy[]` | o que enche (ou gasta, negativo): `Action`, `Place` ou os dois juntos; `Object` da casa; `State`; `Company` |
+| `Low`, `Initial` | a linha abaixo da qual pesa (na proporção do que falta) e o nível de partida |
+| `Actions` | pontos de utilidade por ação |
+| `Places` | peso somado a cada destino do tempo livre (`Home`, `Square`, `Market`, `Friend`, `Stroll`, `Venue`) |
+| `Variety` | pontos contra repetir no tempo livre o que se acabou de fazer |
+| `HoardGain`, `AvoidsHarmers`, `OwnAppeal`, `SkipsWork` | guarda mais comida, evita quem lhe fez mal, procura os seus, pode deixar o turno |
+| `Mood` | a emoção (AD-138) que cresce por dia enquanto falta |
+
+Estados (`State`, de 0 a 1): `Fear`, `Shame`, `Grief`, `Harm`, `Famine`, `Pantry`, `Homeless`, `Family`, `Friends`, `Skill`, `Owner`, `Respect`, `Employed`,
+`Parent`. As do corpo só aceitam queda, peso e a ação que o motor já usa. Todo erro é na borda e nomeia o campo.
+
+**Formato antigo:** `HungerDecayPerHour` e os outros três campos soltos seguem valendo. Declarar só as quatro no catálogo dá o mesmo mundo, hash a hash; sem
+o bloco nada novo é lido nem gravado. Os dois ao mesmo tempo só valem se disserem o mesmo.
+
+## As dos mundos do menu (`scenarios/catalog/default-needs.json`)
+
+| Necessidade | Enche | Gasta | O que muda quando falta |
+|---|---|---|---|
+| `safety` | casa, despensa cheia | medo, mal sofrido, fome lembrada, sem-teto | fica em casa, longe de quem lhe fez mal, guarda mais comida |
+| `belonging` | conversar (mais com os seus), família, amigos | tempo | conversa mais, com os seus |
+| `esteem` | trabalho, ofício, ser dono, respeito | vergonha | aparece no largo e na casa de conhecidos |
+| `purpose` | trabalho, filhos em casa | tempo | sai de casa |
+| `rest` | dormir, ficar parado (mais em casa) | trabalho | descansa depois do turno; exausto, pode perder o dia |
+| `leisure` | largo, passeio, conversa | tempo | vai ao largo ou passear e não repete o que acabou de fazer |
+
+O sci-fi de teste declara outras (`open-space`, `crew`), com um local do cenário como lugar de lazer. O `sandbox-casal` tem catálogo próprio (#255) e não usa este.
+
+## Como roda
+
+- O nível é de cada pessoa (`Npc.InnerNeeds`), em milésimos, e é acertado quando ela já ia despertar: o tempo que passou × a taxa da ação e do lugar em que estava.
+  Nenhum passo por tick, nenhum despertar novo, nenhuma alocação por acerto.
+- Os estados são lidos uma vez por dia de cada pessoa, no primeiro despertar do dia. A emoção de quem segue em falta entra aí.
+- A decisão lê primeiro um bit por necessidade baixa: com tudo em dia, é uma comparação.
+- Na decisão urgente o puxão é um termo da utilidade (`InnerNeed`, visível no rastro) abaixo do teto de `CriticalBodyOverridesLeisure`: lazer não mata de fome.
+- Luto e vergonha que recolhem a pessoa vêm antes: recolhida, ela não sai por lazer.
+
+## Medir
+
+`LW_NEEDS_ARMS=off,on,leisure LW_MEASURE_OUT=arquivo bash scripts/test.sh --project longrunning --filter NeedsReport` compara os braços por seed (`off` sem as de dentro; um id, sem
+aquela). `LW_MEASURE_NEEDS=1` liga o catálogo no `MeasureHarness`.
+
+## Ver também
+- [behavior.md](behavior.md): a decisão em que elas entram
+- [inner-life.md](inner-life.md): as emoções que elas alimentam
+- [needs-and-objects.md](needs-and-objects.md): o catálogo da casa do sandbox

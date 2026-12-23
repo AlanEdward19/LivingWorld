@@ -1,0 +1,85 @@
+{
+  "NeedCatalog": {
+    "MinAgeYears": 12,
+    "Needs": [
+      { "Id": "hunger", "DecayPerHour": 2.0, "SatisfiedBy": [{ "Action": "Eat" }] },
+      { "Id": "thirst", "DecayPerHour": 3.0, "SatisfiedBy": [{ "Action": "Eat" }] },
+      { "Id": "sleep", "DecayPerHour": 1.5, "SatisfiedBy": [{ "Action": "Sleep" }] },
+      { "Id": "social", "DecayPerHour": 1.0, "SatisfiedBy": [{ "Action": "Socialize" }] },
+      {
+        "Id": "safety", "DecayPerHour": 1.0, "Low": 45,
+        "SatisfiedBy": [
+          {"Place": "Home", "PerHour": 1.4},
+          {"State": "Pantry", "PerHour": 0.8},
+          {"State": "Fear", "PerHour": -4},
+          {"State": "Harm", "PerHour": -3},
+          {"State": "Famine", "PerHour": -1.5},
+          {"State": "Homeless", "PerHour": -1}
+        ],
+        "Places": {"Home": 100, "Square": -40, "Market": -20, "Stroll": -20},
+        "HoardGain": 0.5,
+        "AvoidsHarmers": 0.8,
+        "Mood": {"Emotion": "Fear", "PerDay": 0.004}
+      },
+      {
+        "Id": "belonging", "DecayPerHour": 1.1, "Low": 45,
+        "SatisfiedBy": [
+          {"Company": "Own", "Amount": 12},
+          {"Company": "Anyone", "Amount": 3},
+          {"State": "Family", "PerHour": 0.2},
+          {"State": "Friends", "PerHour": 0.2}
+        ],
+        "Actions": {"Socialize": 25},
+        "Places": {"Friend": 120, "Home": 20},
+        "OwnAppeal": 40,
+        "Mood": {"Emotion": "Loneliness", "PerDay": 0.01}
+      },
+      {
+        "Id": "esteem", "DecayPerHour": 0.8, "Low": 40,
+        "SatisfiedBy": [
+          {"Action": "Work", "PerHour": 0.8},
+          {"State": "Skill", "PerHour": 0.9},
+          {"State": "Owner", "PerHour": 0.6},
+          {"State": "Respect", "PerHour": 0.6},
+          {"State": "Shame", "PerHour": -2}
+        ],
+        "Places": {"Square": 160, "Friend": 40},
+        "Mood": {"Emotion": "Anger", "PerDay": 0.003}
+      },
+      {
+        "Id": "purpose", "DecayPerHour": 0.6, "Low": 40,
+        "SatisfiedBy": [
+          {"Action": "Work", "PerHour": 2.2},
+          {"State": "Parent", "PerHour": 0.35}
+        ],
+        "Places": {"Stroll": 40, "Market": 40},
+        "Mood": {"Emotion": "Loneliness", "PerDay": 0.005}
+      },
+      {
+        "Id": "rest", "DecayPerHour": 1.0, "Low": 50,
+        "SatisfiedBy": [
+          {"Action": "Work", "PerHour": -4},
+          {"Action": "Sleep", "PerHour": 6},
+          {"Action": "Idle", "PerHour": 4},
+          {"Action": "Idle", "Place": "Home", "PerHour": 3}
+        ],
+        "Actions": {"Idle": 15},
+        "Places": {"Home": 60, "Stroll": -20},
+        "SkipsWork": 0.3,
+        "Mood": {"Emotion": "Anger", "PerDay": 0.003}
+      },
+      {
+        "Id": "leisure", "DecayPerHour": 0.7, "Low": 60,
+        "SatisfiedBy": [
+          {"Place": "Square", "PerHour": 20},
+          {"Action": "Socialize", "PerHour": 1.5},
+          {"Action": "Idle", "Place": "Elsewhere", "PerHour": 10},
+          {"Action": "Idle", "Place": "Home", "PerHour": 1}
+        ],
+        "Places": {"Square": 200, "Stroll": 100, "Friend": 60},
+        "Variety": 40,
+        "Mood": {"Emotion": "Loneliness", "PerDay": 0.01}
+      }
+    ]
+  }
+}
