@@ -173,7 +173,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         // Mecânicas que só leem a magnitude e não conferem a chave.
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
-        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.sprint:20",
+        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20",
         "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30",
         "combat.danger-sense:15", "body.native:3:0.5",
     ];
@@ -236,6 +236,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["movement.ascend"] = ("movement.ascend:30:5:2", "movement.ascend:30"),
         ["movement.leap"] = ("movement.leap:30:5", "movement.leap:30"),
         ["movement.tether"] = ("movement.tether:200:3:12", "movement.tether:30:9"),
+        ["movement.climb"] = ("movement.climb:2:3", "movement.climb:0"),
         ["combat.projectile"] = ("combat.projectile:fogo:30:40:12", "combat.projectile:30:40:12"),
         ["combat.beam"] = ("combat.beam:luz:60:20", "combat.beam:luz:60"),
         ["combat.burst"] = ("combat.burst:fogo:4:30:25", "combat.burst:fogo:0:30:25"),
