@@ -14,8 +14,8 @@ const WorldEditor := preload("res://Scenes/world_editor.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const DAY := 86400000
 const CALENDAR := {"hours": 24, "days": 30, "months": 12}
-const HOME := {"id": "mae", "parentId": null, "name": "Vila", "isCurrent": false, "nowMs": 400 * DAY, "simulatedToMs": 400 * DAY}
-const LINE := {"id": "filha", "parentId": "mae", "name": "Vila · linha 1", "isCurrent": true, "nowMs": 90 * DAY, "simulatedToMs": 90 * DAY}
+const HOME := {"id": "mae", "parentId": null, "name": "Vila", "divergeMs": 0, "isCurrent": false, "nowMs": 400 * DAY, "simulatedToMs": 400 * DAY}
+const LINE := {"id": "filha", "parentId": "mae", "name": "Vila · linha 1", "divergeMs": 0, "isCurrent": true, "nowMs": 90 * DAY, "simulatedToMs": 90 * DAY}
 const RISK := {"means": "power", "name": "fio-das-horas", "consumed": false, "costs": ["carrier.health:8", "carrier.sleep:25"], "mayFizzle": false,
 	"reachMs": null, "refusal": null, "difficulty": 8, "success": 0.75, "partial": 0.2, "failure": 0.0, "critical": 0.05, "injury": 20, "driftDays": 30}
 

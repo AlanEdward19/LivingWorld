@@ -171,28 +171,43 @@ public static class WaterFetch
     /// devolve verdadeiro para a decisão virar a viagem. Fonte na própria célula da casa: enche já, sem viagem.</summary>
     internal static bool WantsToFetch(WorldState world, Npc npc, long now)
     {
-        if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false, IsEmpty: false } home) return false;
-        var rules = world.NaturalWaterRules.Fetch;
-        // o caso comum primeiro (a água da casa ainda dá): uma leitura de estoque, sem olhar corpo nem fonte
-        if (!Below(world, home, rules.RefillBelowDays) || !CanFetch(world, npc) || !NearHome(world, npc, home)) return false;
-        bool employed = Employed(world, npc);
-        if (employed && !Below(world, home, rules.EmployedBelowDays) && FreeMemberCanGo(world, home, npc)) return false;
-        // um vai por todos; com a água abaixo de um dia, vai mais de um (a sede não espera a volta do primeiro)
-        if ((!Below(world, home, rules.EmployedBelowDays) && (FetcherOut(world, h.Value, npc.Id.Value)
-                || (PotPartner(world, home) is { } partner && FetcherOut(world, partner.Id.Value, npc.Id.Value))))
-            || KnownSource(world, home) is not { } source) return false;
-        if (source.Own || source.Cell == home.Location) { Fill(world, npc, home, now, source.Well); Unload(world, npc, home, walked: !source.Own); return false; } // #194: no quintal, sem viagem
-        if (rules.NoEmptyTrips && source.Cell == npc.CurrentLocation)
+        var (way, source, employed, well, own) = PlanFetch(world, npc);
+        if (way == FetchWay.None) return false;
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        if (way == FetchWay.FillAtHome) { Fill(world, npc, home, now, well); Unload(world, npc, home, walked: !own); return false; } // #194: no quintal, sem viagem
+        if (way == FetchWay.FillAtSource)
         {
             // AD-191: já na fonte, enche aqui e a ida vira a volta para casa
-            Fill(world, npc, home, now, source.Well);
-            world.Invention!.PutWaterTrip(new WaterTrip(npc.Id.Value, h.Value, source.Cell.X, source.Cell.Y, now, Returning: true));
+            Fill(world, npc, home, now, well);
+            world.Invention!.PutWaterTrip(new WaterTrip(npc.Id.Value, home.Id.Value, source.X, source.Y, now, Returning: true));
             world.InventionTally.WaterTrips++;
             return true;
         }
-        Start(world, npc, h.Value, source.Cell, now);
+        Start(world, npc, home.Id.Value, source, now);
         if (employed) world.InventionTally.WaterTripsByEmployed++;
         return true;
+    }
+
+    /// <summary>#841: a resposta que <see cref="WantsToFetch"/> daria agora, sem encher nada nem começar a ida.</summary>
+    internal static bool WouldFetch(WorldState world, Npc npc) => PlanFetch(world, npc).Way is FetchWay.FillAtSource or FetchWay.Go;
+
+    private enum FetchWay : byte { None, FillAtHome, FillAtSource, Go }
+
+    /// <summary>O que fazer pela água da casa agora. Só leitura: quem age é <see cref="WantsToFetch"/>.</summary>
+    private static (FetchWay Way, CellCoord Source, bool Employed, LivingWorld.Simulation.Cities.Wells.Well? Well, bool Own) PlanFetch(WorldState world, Npc npc)
+    {
+        if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false, IsEmpty: false } home) return default;
+        var rules = world.NaturalWaterRules.Fetch;
+        // o caso comum primeiro (a água da casa ainda dá): uma leitura de estoque, sem olhar corpo nem fonte
+        if (!Below(world, home, rules.RefillBelowDays) || !CanFetch(world, npc) || !NearHome(world, npc, home)) return default;
+        bool employed = Employed(world, npc);
+        if (employed && !Below(world, home, rules.EmployedBelowDays) && FreeMemberCanGo(world, home, npc)) return default;
+        // um vai por todos; com a água abaixo de um dia, vai mais de um (a sede não espera a volta do primeiro)
+        if ((!Below(world, home, rules.EmployedBelowDays) && (FetcherOut(world, h.Value, npc.Id.Value)
+                || (PotPartner(world, home) is { } partner && FetcherOut(world, partner.Id.Value, npc.Id.Value))))
+            || KnownSource(world, home) is not { } source) return default;
+        return (source.Own || source.Cell == home.Location ? FetchWay.FillAtHome
+            : rules.NoEmptyTrips && source.Cell == npc.CurrentLocation ? FetchWay.FillAtSource : FetchWay.Go, source.Cell, employed, source.Well, source.Own);
     }
 
     /// <summary>A fonte da casa para quem vai buscar: célula, poço (nulo = a natureza) e se é a do quintal.</summary>

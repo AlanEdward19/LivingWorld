@@ -135,7 +135,8 @@ public class RuntimeHistoryTests
         var npc = world.Npcs[0];
         var city = world.FindCity(npc.City)!;
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
-        ctx.LogEvent(WorldEventKind.Homicide, $"{npc.Id.Value}");
+        ctx.LogEvent(WorldEventKind.Homicide, $"{world.Npcs[1].Id.Value}");
+        npc.Die(world.CurrentDate);
         ctx.LogEvent(WorldEventKind.Starvation, $"{npc.Id.Value}");
         var facts = world.Facts.ToArray();
         ReportState Report(int index) => new(new ReportId(index + 1), facts[index].Id, city.Id,
