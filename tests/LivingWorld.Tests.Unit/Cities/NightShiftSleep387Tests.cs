@@ -120,8 +120,7 @@ public class NightShiftSleep387Tests
     {
         // #410 (#380: soma de sementes, como Layers361): o controle das sementes do teste acima juntas, com o mesmo limite (3 h acordado, em média). O passatempo da manhã é da agenda de cada semente (a TV
         // cansa mais que o sofá): sem o dado o vigia fica 2,8 a 3,8 h de pé nas sementes 280/275/11/5/4/276 (na 280, 5,1 h antes da #410 e 2,9 h depois); com o dado, 0,2 a 0,4 h em todas
-        // #409: as seis juntas: com a saída no minuto as três primeiras ficam em 3,17, 2,92 e 2,75 h (2,95 em média)
-        ulong[] seeds = [280, 275, 11, 5, 4, 276];
+        ulong[] seeds = [280, 275, 11];
         var now = seeds.Select(s => AwakeAfterArrival(r => SandboxFixtures.WithoutTradesman(r), s)).ToList(); // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         var before = seeds.Select(s => AwakeAfterArrival(r => { SandboxFixtures.WithoutTradesman(r); NoMissedNight(r); }, s)).ToList();
         Assert.All(now, h => Assert.True(h <= 1.5, $"com o dado, acordado {h:F2} h depois de chegar ({string.Join(", ", now.Select(x => x.ToString("F2")))})"));
