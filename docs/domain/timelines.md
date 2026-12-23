@@ -59,6 +59,7 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `jump` | volta a um instante gravado e abre a linha; para a frente, vive o tempo que falta |
 | `enter` | vai a outro universo, simulando antes o que ele deve (andamento em `jobs/{id}` ou `jobs/current`; `DELETE` cancela) |
 | `DELETE universes/{id}`, `collect` | apaga uma linha, ou todas as que nada segura (admin) |
+| `/admin/events/{id}/rewrite` | reescreve um fato (#62): linha nova antes dele, com quem mandou, quando e qual fato; `/admin/rewrites` lista |
 | `diff` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
@@ -83,9 +84,7 @@ Enquanto a pessoa está fora, o corpo dela em casa não pode ser assumido, e nen
 
 O viajante carrega conhecimento e objetos entre linhas, e é a única testemunha de um mundo
 que ninguém mais viveu. Dá para **visitar** a linha que se abandonou e ver no que deu. A
-perda é permanente: sem fusão de branches, o que ficou para trás ficou.
-
-E o passado continua não sendo confiável — dentro de cada linha, a história segue se
+perda é permanente: sem fusão de branches, o que ficou para trás ficou. E o passado continua não sendo confiável — dentro de cada linha, a história segue se
 degradando em relato. Um viajante que volta a uma linha 50 anos depois encontra livros que
 contradizem a própria memória, e não tem como provar nada.
 

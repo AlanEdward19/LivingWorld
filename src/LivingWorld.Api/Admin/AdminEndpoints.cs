@@ -1,3 +1,4 @@
+using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Repositories;
@@ -8,6 +9,8 @@ namespace LivingWorld.Api.Admin;
 
 public sealed record AdminPauseRequest(string? Reason, long? MaxTicks);
 public sealed record AdminSpeedRequest(double TicksPerSecond);
+/// <param name="Enter">Verdadeiro: o servidor passa a viver a linha nova. Omitido, ela só é aberta.</param>
+public sealed record AdminRewriteRequest(string? Name = null, bool Enter = false);
 public sealed record AdminPauseResponse(bool IsPaused, string? Actor, string? Reason, long? MaxTicks, long? PausedAtTick);
 
 /// <summary>Console de admin (Fase 26, ADR-0015), fisicamente separado da API de jogo: toda rota exige o cabeçalho
@@ -18,7 +21,7 @@ public static partial class AdminEndpoints
     public const string TokenHeader = "X-Admin-Token";
     public const string ActorHeader = "X-Admin-Actor";
 
-    public static void MapAdminEndpoints(this WebApplication app, WorldHost host, SimulationHost simulation, ChronicleGenerationSystem chronicles)
+    public static void MapAdminEndpoints(this WebApplication app, WorldHost host, SimulationHost simulation, ChronicleGenerationSystem chronicles, MultiverseService multiverse)
     {
         var admin = app.MapGroup("/admin");
 
@@ -69,6 +72,7 @@ public static partial class AdminEndpoints
         });
 
         MapReads(admin, host, chronicles);
+        MapRewrites(admin, host, multiverse);
 
         admin.MapGet("/audit", (HttpContext http, IConfiguration config, AdminAuditStore audit, long? fromMs) =>
         {

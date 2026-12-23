@@ -12,12 +12,18 @@ public enum UniverseAnchor { Root, Active, Traveler, HomeOfTraveler, LivingBranc
 /// <paramref name="OffsetMs"/> diz que data ele mostra aqui; <paramref name="SimulatedToMs"/> é até onde a história já foi vivida de
 /// verdade. A diferença é a dívida que a próxima visita simula; parado, custa zero.</summary>
 /// <param name="Strain">Desgaste da linha, de 0 a 1 (escrito por quem causa: a incursão da #691); baixa a estabilidade.</param>
+/// <param name="Rewrite">Que fato o admin quis reescrever ao abrir esta linha; nulo nas outras.</param>
 /// <param name="CosmosId">O universo físico em volta (o <c>universeId</c> de <c>/cosmos/universe</c>): as linhas da mesma origem dividem o céu. Nulo sem o bloco.</param>
 public sealed record UniverseRecord(
     Guid Id, Guid? ParentId, UniverseKind Kind, string Name, ulong Seed, ulong OriginSeed, long DivergeMs, long OffsetMs, long SimulatedToMs,
     long LastVisitMs, IReadOnlyList<string> PackIds, bool Pinned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Strain = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CosmosId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CosmosId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FactRewrite? Rewrite = null);
+
+/// <summary>A gênese de uma linha aberta para reescrever um fato (#62, ADR-0015): quem mandou, que data era na linha-mãe e que fato dela a filha
+/// ainda não viveu. Mora na ficha da filha, e só o console a lê.</summary>
+public sealed record FactRewrite(string Actor, long OrderedAtMs, long FactId, string FactKind, long FactMs);
 
 /// <summary>Um fato que pertence a mais de um universo (ramificação, travessia, coleta; a incursão da #691), com a data de cada lado em
 /// <paramref name="AtMs"/>, na ordem de <paramref name="Universes"/>. Mora no registro, nunca no estado de um mundo: contar que uma

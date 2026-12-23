@@ -47,7 +47,10 @@ public sealed partial class MultiverseService
     /// <summary>Volta ao último instante gravado até <paramref name="toMs"/>: abre uma linha nova ali, sem tocar a mãe, e (com
     /// <paramref name="enter"/>) vai para ela. Com <paramref name="voyager"/>, a pessoa atravessa em corpo: paga, rola e parte daqui.
     /// Depois de agora não há o que ramificar: é viver o tempo que falta.</summary>
-    public Outcome<JumpResponse> Jump(long toMs, bool enter, string? name, string source, Voyager? voyager = null)
+    public Outcome<JumpResponse> Jump(long toMs, bool enter, string? name, string source, Voyager? voyager = null) =>
+        Jump(toMs, enter, name, source, voyager, rewrite: null);
+
+    private Outcome<JumpResponse> Jump(long toMs, bool enter, string? name, string source, Voyager? voyager, FactRewrite? rewrite)
     {
         lock (_doors)
         {
@@ -81,7 +84,7 @@ public sealed partial class MultiverseService
                     if (!attempt.Opened) return new JumpResponse(null, world.CurrentDate.TotalMilliseconds, null, Label(attempt.Result), Detail(attempt), traveler);
                 }
             }
-            var opened = OpenBranch(registry, here, world, () => _library.Save(world), attempt.ToMs!.Value, name, source);
+            var opened = OpenBranch(registry, here, world, () => _library.Save(world), attempt.ToMs!.Value, name, source, rewrite: rewrite);
             if (!opened.Ok)
             {
                 GiveBack(world, voyager, paid);
@@ -103,7 +106,8 @@ public sealed partial class MultiverseService
 
     /// <summary>Abre a linha a partir do último instante que <paramref name="here"/> tem gravado até <paramref name="toMs"/> e a registra, sem ir para
     /// ela. Lê e grava com o portão preso; montar, que é o que demora, fica fora dele.</summary>
-    private Outcome<Branch> OpenBranch(MultiverseRegistry registry, Guid here, WorldState world, Action save, long toMs, string? name, string source, bool numbered = true)
+    private Outcome<Branch> OpenBranch(MultiverseRegistry registry, Guid here, WorldState world, Action save, long toMs, string? name, string source, bool numbered = true,
+        FactRewrite? rewrite = null)
     {
         try
         {
@@ -130,6 +134,7 @@ public sealed partial class MultiverseService
                     long at = built.World.CurrentDate.TotalMilliseconds;
                     registry.Add(info.WorldId, plan.Owner, UniverseKind.Branch, info.Name, built.World.Seed, built.World.OriginSeed(), at, at);
                     registry.Describe(info.WorldId, built.World);
+                    if (rewrite is not null) registry.Rewrote(info.WorldId, rewrite);
                     registry.Append("branched", [plan.Owner, info.WorldId], info.Name, [at, at]);
                     Persist(registry);
                     return new Branch(info.WorldId, built.World, at);
