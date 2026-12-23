@@ -161,4 +161,16 @@ public class BuildingCraftTests
         var seen = Assert.Single(state.Fabric!);
         Assert.Equal(("roof", 2, "1.2.3.4"), (seen.Look, seen.Level, seen.Tech));
     }
+
+    /// <summary>Épica #687: o mundo gravado antes da regra reabre com o mesmo hash, e nele a regra fica desligada.</summary>
+    [Fact]
+    public void A_world_saved_before_the_crafts_reopens_with_the_same_hash_and_the_rule_off()
+    {
+        var (world, _) = MenuWorlds.Load("vila-pequena", 1);
+        var (removed, same, reopened) = SavedBefore.Reopen(world, "Crafts");
+        Assert.Equal(1, removed);
+        Assert.True(same);
+        Assert.Null(reopened.StreetRules.Crafts);
+        Assert.NotNull(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).StreetRules.Crafts);
+    }
 }

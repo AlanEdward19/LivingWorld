@@ -58,5 +58,6 @@ public sealed record BuildingCraftRules
 public sealed partial record StreetRules
 {
     /// <summary>#218: a técnica de construção que se inventa; nulo = as casas ficam como sempre foram.</summary>
-    public BuildingCraftRules? Crafts { get; init; } = new();
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingCraftRules? Crafts { get; init; }
 }
