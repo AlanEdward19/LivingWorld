@@ -58,16 +58,16 @@ escassez → normas mais rígidas).
 **Cisão, calibrada em mundos inteiros** (3 vilas de 100 pessoas, 100 anos, `CultureCenturyReport`). Com os limiares de antes (3 pontos,
 5 anos, 20 moradores) os quatro mundos sem contato se dividiam entre o ano 10 e o 18, menos de uma geração, quase sempre num vilarejo de
 20 a 40 pessoas: ali a média anda por acaso. Os 3 pontos ficaram. Os anos passaram a uma geração (25: quem nasceu já no jeito novo é
-adulto) e o mínimo, a 50 moradores. Os números foram escolhidos nas sementes 1 a 4 e conferidos em outras:
+adulto) e o mínimo, a 50 moradores. Os números foram escolhidos nas sementes 1 a 4 e conferidos nas 5 a 20, com o mesmo resultado:
 
 | Braço | Mundos | Dividiram | Ano da primeira cisão | Mediana |
 | --- | --- | --- | --- | --- |
-| Vilas longe, sem contato | 14 | 14 | 37 a 90 | 54 |
-| Vilas ligadas por estrada | 10 | 2 | 38 a 71 | 54,5 |
-| Vilas longe, deriva desligada (controle) | 11 | 0 | — | — |
+| Vilas longe, sem contato | 20 | 20 | 37 a 90 | 54 |
+| Vilas ligadas por estrada | 20 | 2 | 38 a 71 | 54,5 |
+| Vilas longe, deriva desligada (controle) | 20 | 0 | — | — |
 
-Cada mundo para na primeira cisão, e todas tiveram um acontecimento como causa. Nas dez sementes rodadas nos dois jeitos, as vilas longe se
-dividiram em dez e as ligadas, em duas. Para repetir: `LW_CULTURE_ARM=far LW_CULTURE_STOP=1 LW_CULTURE_FROM=5 LW_CULTURE_TO=20 bash scripts/test.sh
+Cada mundo para na primeira cisão, e todas tiveram um acontecimento como causa. Os três braços usam as
+mesmas 20 sementes. Para repetir: `LW_CULTURE_ARM=far LW_CULTURE_STOP=1 LW_CULTURE_FROM=1 LW_CULTURE_TO=20 bash scripts/test.sh
 --project longrunning --filter "Category=Report&FullyQualifiedName~CultureCenturyReport.Peoples"` (`near`, `off`: os outros braços; ~40 min por mundo).
 
 A migração também foi calibrada em mundo inteiro (3 vilas de 100, 20 anos). Dentro de um povo só, a casa típica fica a 5,5 pontos do
