@@ -141,7 +141,7 @@ public static class ObjectUsage
         SettleDue(world, ctx, npc);
         long now = world.CurrentDate.TotalMilliseconds;
         bool yielding = npc.BodyTask is { Action: Action, Auto: true }; // #279: o passatempo por vontade cede ao comando, mas só depois de o comando valer (um comando recusado não tira ninguém da TV)
-        if (!yielding && (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
+        if (!yielding && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now))) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) != target.Floor && npc.ControllerId is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: está em outro andar");
         if (target.Use.Occupies && OccupiedBy(world, buildingId, piece, npc) is { } who) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {who.Name} está usando");
         if (Privacy(world, ctx, npc, target) is { } privacy) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {privacy}"); // #325: o banheiro trancado (bate e espera) ou alguém no cômodo do banho
@@ -152,21 +152,29 @@ public static class ObjectUsage
         if (yielding)
         {
             YieldAuto(world, ctx, npc);
-            if (PlayerTasks.Of(world, npc) is not null || now < npc.StepReadyAtMs) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
+            if (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: o corpo está ocupado");
         }
 
-        var task = new BodyTask(Action, now, now + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = now, PlannedMs = Math.Max(0, plannedMs), Leftover = leftover && plannedMs > 0 };
+        long start = world.FineTime ? Math.Max(now, npc.StepReadyAtMs) : now; // #604: o passo curto em curso (a porta que acabou de cruzar) acaba primeiro; a ida ao móvel conta dali, como no "ir até" (#599). No Δ de uma hora o passo cabe no tick
+        var task = new BodyTask(Action, now, start + 10 * MinuteMs) { Use = useId, Building = buildingId, Piece = piece, LastMs = start, PlannedMs = Math.Max(0, plannedMs), Leftover = leftover && plannedMs > 0 };
         TripTo(world, ctx, npc, target); // #325: o caminho até a peça abre as portas fechadas e faz os passos (uma vez por trajeto; o mesmo para o corpo do jogador, que anda de verdade)
         if (npc.ControllerId is null || !world.FineTime)
         {
+            if (start > now) // #604: a chegada espera o passo acabar (o evento a faz em Walk)
+            {
+                npc.SetBodyTask(task);
+                ctx.ScheduleEventAtMs(start, BodyTaskSystem.SystemName, Payload(npc, now));
+                return Result<Unit>.Ok(Unit.Value);
+            }
+
             Place(world, npc, target);
             npc.SetBodyTask(task);
             return Arrive(world, ctx, npc, target, now);
         }
 
         PlayerCommands.TakeTheWheel(world, npc);
-        npc.SetBodyTask(task with { UntilMs = now + Math.Max(EstimateApproachMs(world, npc, target), world.TickDeltaMs + 1) }); // #301: ocupado ao menos até o primeiro passo da andada (no passo largo do admin a decisão seguinte trocava o destino antes)
-        ctx.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, Payload(npc, now));
+        npc.SetBodyTask(task with { UntilMs = start + Math.Max(EstimateApproachMs(world, npc, target), world.TickDeltaMs + 1) }); // #301: ocupado ao menos até o primeiro passo da andada (no passo largo do admin a decisão seguinte trocava o destino antes)
+        ctx.ScheduleEventAtMs(Math.Max(now + 1, start), BodyTaskSystem.SystemName, Payload(npc, now));
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -246,7 +254,7 @@ public static class ObjectUsage
 
     private static void Walk(WorldState world, TickContext ctx, Npc npc, BodyTask task, UseTarget target, long now)
     {
-        if (!world.FineTime)
+        if (!world.FineTime || npc.ControllerId is null && now <= task.LastMs) // #604: o NPC que esperou o passo acabar chega na hora, como em Begin
         {
             Place(world, npc, target);
             Arrive(world, ctx, npc, target, now);
@@ -527,7 +535,7 @@ public static class ObjectUsage
         var resolved = Resolve(world, buildingId, piece, useId);
         if (!resolved.IsSuccess) return Result<Unit>.Fail(resolved.Error!);
         long now = world.CurrentDate.TotalMilliseconds;
-        bool free = PlayerTasks.Of(world, npc) is null && now >= npc.StepReadyAtMs && npc.UseQueue is not { Count: > 0 };
+        bool free = PlayerTasks.Of(world, npc) is null && !PlayerInteractions.LongStep(npc, now) && npc.UseQueue is not { Count: > 0 };
         if (free) return Begin(world, ctx, npc, buildingId, piece, useId);
         var queue = npc.UseQueue?.ToList() ?? [];
         if (queue.Count >= Npc.MaxUseQueue) return Result<Unit>.Fail($"{PlayerCommands.Conflict} fila: no máximo {Npc.MaxUseQueue} ações");

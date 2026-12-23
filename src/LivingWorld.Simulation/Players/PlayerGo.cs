@@ -49,7 +49,7 @@ public static class PlayerGo
         long now = world.CurrentDate.TotalMilliseconds;
         if (!world.FineTime) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: só no passo fino");
         bool yielding = npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }; // #279: o passatempo por vontade cede, mas só a um comando que vale
-        if (!yielding && (PlayerTasks.Of(world, npc) is not null || npc.StepReadyAtMs - now > PlayerInteractions.LongTaskMs)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
+        if (!yielding && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now))) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");
         if (PlayerGround.FloorOf(npc) > 0) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: use a escada primeiro");
         if (yielding) LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         if (PlayerTasks.Of(world, npc) is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} go: o corpo está ocupado");

@@ -178,6 +178,10 @@ public static partial class PlayerInteractions
     /// <summary>#239: acima disto o corpo está numa tarefa longa (cortar na mata), não no passo de um segundo: não anda até acabar.</summary>
     public const long LongTaskMs = 5 * 60_000;
 
+    /// <summary>#604: a regra única de "o corpo ainda está ocupado" pelo passo em curso (andar, ir até, usar um móvel, cortar): só a tarefa longa
+    /// recusa; o passo curto (o de um segundo, o da porta) acaba e a ação começa em seguida.</summary>
+    internal static bool LongStep(Npc npc, long nowMs) => npc.StepReadyAtMs - nowMs > LongTaskMs;
+
     /// <summary>#237: o alcance da água, em milésimos de célula, do corpo (posição fina) à borda mais perto da célula d'água: uma célula
     /// (1,5 m, o braço e uma inclinada). Antes valia a vizinhança 3×3 da célula do corpo, até ~3 m da água e através da parede.</summary>
     public const long WaterReachThousandths = FinePose.PerCell;
@@ -218,7 +222,7 @@ public static partial class PlayerInteractions
     {
         var rules = world.StreetRules;
         if (!world.StreetsOn || rules.HouseGatherHours <= 0 || rules.HouseMaterialUnits <= 0
-            || world.CurrentDate.TotalMilliseconds < npc.StepReadyAtMs) return;
+            || LongStep(npc, world.CurrentDate.TotalMilliseconds)) return;
         var resource = new ResourceType(rules.HouseMaterialResourceId);
         if (PlayerTasks.Room(world, npc, resource) <= 0) return; // mãos cheias, ou com outra coisa
         if (PlayerNature.NearestWithinReach(world, at, npc.Fine is { } f && f.CellX == at.X && f.CellY == at.Y ? PlayerWalk.Projected(world, npc, f) : npc.Fine) is not { } tree) return;
@@ -240,7 +244,7 @@ public static partial class PlayerInteractions
         var resource = new ResourceType(offer.Resources[0].ResourceId);
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         long now = world.CurrentDate.TotalMilliseconds;
-        if (now < npc.StepReadyAtMs) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
+        if (LongStep(npc, now)) return Fail($"{PlayerCommands.Conflict} gather: o corpo ainda está ocupado");
         var home = npc.Household is { } h ? world.FindHousehold(h)?.Location : null;
         var wood = new CellCoord(offer.X, offer.Y);
         long left = PlayerNature.Left(world, wood, now);
