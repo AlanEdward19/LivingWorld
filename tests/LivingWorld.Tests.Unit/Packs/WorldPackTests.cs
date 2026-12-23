@@ -2,6 +2,8 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Unit.Cities;
 
 namespace LivingWorld.Tests.Unit.Packs;
@@ -367,9 +369,12 @@ public class WorldPackTests
         using var file = File.OpenRead(Path.Combine(SandboxFixtures.RepoRoot(), "tests", "fixtures", "packs", "mundo-antes-dos-pacotes.json.gz"));
         using var text = new StreamReader(new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress));
 
-        var world = WorldSnapshot.Deserialize(text.ReadToEnd());
+        string json = text.ReadToEnd();
+        var world = WorldSnapshot.Deserialize(json);
 
-        Assert.Equal("73abe750aee84c4eaeddb15173363fb3e7e6b50b56cf9318ee4b1dfc794c15a7", WorldSnapshot.CanonicalHash(world));
+        // o arquivo é de antes de a tecnologia por cidade sair (#175): o hash gravado se confere no que se leu, e só então o mundo é convertido
+        Assert.Equal("73abe750aee84c4eaeddb15173363fb3e7e6b50b56cf9318ee4b1dfc794c15a7",
+            LegacyTechnology.SavedHashOf(SnapshotStringInterning.Resolve(JsonNode.Parse(json)!.AsObject())));
         Assert.Null(world.Packs);
         Assert.Null(world.Presentation);
     }
