@@ -1290,7 +1290,8 @@ func set_hovered(hovered: bool) -> void:
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
 	_drawn = true
-	if (veil != null or world_leaps) and not plain: # #782: `plain` é o próprio véu pedindo o movimento de sempre
+	# #782: `plain` é o próprio véu pedindo o movimento de sempre. #1129: quem está parado e à vista não tem o que saltar: não passa pela conta
+	if not plain and (veil != null or (world_leaps and not at_rest())):
 		SkipVeil.step(self, dt)
 		return
 	if frozen:
@@ -1301,9 +1302,11 @@ func advance_motion(dt: float, plain := false) -> void:
 		avoid = avoid.lerp(avoid_goal, minf(1.0, dt * 10.0))
 	if walk != null:
 		walk.step(world_tick)
-		position = walk.position + avoid * walk.taper
+		_go(walk.position + avoid * walk.taper)
 		if not far_lod and walk.heading.length_squared() > 0.0001:
-			rotation.y = lerp_angle(rotation.y, atan2(walk.heading.x, walk.heading.z), minf(1.0, dt * 10.0))
+			var to_yaw := atan2(walk.heading.x, walk.heading.z)
+			if absf(angle_difference(rotation.y, to_yaw)) > 0.0005: # #1129: já virado, não reescreve
+				rotation.y = lerp_angle(rotation.y, to_yaw, minf(1.0, dt * 10.0))
 		if _has_probe:
 			_on_ground(dt)
 		return
@@ -1317,6 +1320,20 @@ func advance_motion(dt: float, plain := false) -> void:
 			rotation.y = lerp_angle(rotation.y, atan2(heading.x, heading.z), minf(1.0, dt * 10.0))
 	if _has_probe:
 		_on_ground(dt)
+
+
+## #1129: parado no lugar dele: sem passo a dar e com a rota (se há) já andada até o fim. Enquanto for assim, nada nele salta.
+func at_rest() -> bool:
+	if walk == null:
+		return _t >= 1.0
+	return walk.done and world_tick >= walk.done_at and position.x == walk.position.x and position.z == walk.position.z
+
+
+## #1129: escrever a posição refaz a transformação das ~30 peças do corpo, mesmo com o valor igual: só escreve quando muda (a altura do
+## chão medido não conta como mudança: quem a põe é `_on_ground`).
+func _go(to: Vector3) -> void:
+	if _on_plane() != to:
+		position = to
 
 
 ## À vista ou não, pelo dono da cena; quem está fora do desenho pelo pulo (#782) segue fora até voltar.
@@ -1341,10 +1358,10 @@ func settle(dt: float) -> void:
 		walk.from_tick = walk.start_tick - walk.lead / walk.pace
 		if frozen: # em pausa `advance_motion` não anda a rota: sem isto a pessoa voltava no lugar velho e saltava ao retomar
 			walk.step(world_tick)
-			position = walk.position + avoid * walk.taper
+			_go(walk.position + avoid * walk.taper)
 	else:
 		_t = 1.0
-		position = _to
+		_go(_to)
 	advance_motion(dt, true)
 
 
