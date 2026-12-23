@@ -127,15 +127,16 @@ public class WorkPlacesTests
     }
 
     /// <summary>A vizinhança que já ouve o martelo custa menos à ferraria nova. O par é o mesmo mundo com um ofício que não incomoda no mesmo lote.
-    /// O efeito existe e nunca é o contrário, mas é raro (medido: 2 de 20): com lote longe das casas a ferraria vai para lá, não para junto da outra.</summary>
+    /// Isso não basta para juntar os ofícios (#900): com lote longe das casas a ferraria vai para lá (medido: mais perto em 2 de 20 no traçado antigo e
+    /// em 0 de 20 com as ruas do #681), mas nunca se afasta por causa da outra.</summary>
     [Fact]
     [Trait("Speed", "Slow")] // um par de mundos por semente, vinte sementes
     public void A_new_forge_is_never_farther_from_a_forge_than_from_a_quiet_shop_on_the_same_lot()
     {
-        int nearer = 0, farther = 0;
+        int nearer = 0, farther = 0, cheaper = 0;
         for (ulong seed = 1; seed <= 20; seed++)
         {
-            int Gap(int neighbour)
+            (int Cells, double Added) Gap(int neighbour)
             {
                 var (_, world, city) = Place(seed, Forge, on: true);
                 var at = BySquare(world, city); // no meio das casas
@@ -143,13 +144,14 @@ public class WorkPlacesTests
                 world.AddBuilding(shop);
                 world.AddWorkplace(new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(neighbour), at, 4, [],
                     new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city.Id, shop.Id));
-                return Apart(at, Choose(world, Forge).Lot);
+                return (Apart(at, Choose(world, Forge).Lot), NewNuisance(world, at));
             }
-            int forge = Gap(Forge), quiet = Gap(Quiet);
-            if (forge < quiet) nearer++;
-            if (forge > quiet) farther++;
+            var (forge, quiet) = (Gap(Forge), Gap(Quiet));
+            if (forge.Cells < quiet.Cells) nearer++;
+            if (forge.Cells > quiet.Cells) farther++;
+            if (forge.Added < quiet.Added) cheaper++;
         }
-        Assert.True(nearer > 0 && farther == 0, $"mais perto em {nearer}, mais longe em {farther} de 20");
+        Assert.True(cheaper == 20 && farther == 0, $"incômodo novo menor em {cheaper}, mais perto em {nearer}, mais longe em {farther} de 20");
     }
 
     /// <summary>Sem água no mapa a vila é a de antes: a oficina fica no lote de sempre e a casa não ouve ofício nenhum.</summary>
