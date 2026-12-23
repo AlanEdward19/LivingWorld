@@ -20,14 +20,6 @@ public sealed class HouseholdCareSystem : ISimulationSystem
 {
     public const string SystemName = "population-household-care";
 
-    /// <summary>Peso do laço de quem acolhe: filho 1; neto, irmão, sobrinho e quem gosta dele (× afeto) menos. Calibração sem fonte medida.</summary>
-    private const double ChildBond = 1.0, GrandchildBond = 0.7, SiblingBond = 0.6, NephewBond = 0.4, AffectionBond = 0.5;
-
-    private const int MinimumAffection = 50;
-
-    /// <summary>Meses de salário mínimo por boca com que os meios da casa contam a metade (o mesmo do acolhimento do órfão).</summary>
-    private const double MeansHalfAtWageMonths = 6;
-
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
 
@@ -96,12 +88,14 @@ public sealed class HouseholdCareSystem : ISimulationSystem
         var record = world.HouseholdCare?.ElderOf(npc.Id.Value);
         if (record is null)
         {
-            if (capacity >= rules.HeavyWorkMinCapacity) return;
+            bool players = HouseholdCare.IsPlayers(npc); // largar o trabalho é decisão do jogador; só a dependência do corpo é vista
+            if (capacity >= (players ? rules.DependentBelowCapacity : rules.HeavyWorkMinCapacity)) return;
             bool light = npc.Employer is not null && rules.LightProfessionIds.Contains(npc.Profession.Id);
             bool dependent = capacity < rules.DependentBelowCapacity;
             if (light && !dependent) return; // o ofício leve segue enquanto a pessoa se vira
             world.HouseholdCareBook.EnsureElder(npc.Id.Value, now).Dependent = dependent;
             HouseholdCare.Changed(world);
+            if (players) return;
             LeaveJob(world, ctx, npc);
             ctx.LogEvent(WorldEventKind.RetiredFromWork,
                 string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{(int)Math.Round(capacity * 100)}"), sourceSystem: SystemName);
@@ -136,11 +130,13 @@ public sealed class HouseholdCareSystem : ISimulationSystem
     private static bool TakeIn(WorldState world, TickContext ctx, HouseholdCareRules rules, Npc elder, long now)
     {
         var old = elder.Household is { } oldId ? world.FindHousehold(oldId) : null;
+        // a casa em que mora um personagem de jogador, presente ou fora do mundo, não é desfeita nem esvaziada pelo motor
+        if (HouseholdCare.IsPlayers(elder) || old is not null && HouseholdCare.IsPlayersHome(world, old)) return false;
         if (old is not null)
             for (int i = 0; i < old.Members.Count; i++)
                 if (old.Members[i] != elder.Id && world.FindNpc(old.Members[i]) is { } member && HouseholdCare.CanCare(world, rules, member, now)) return false; // há quem cuide: só está de cama
         if (ChooseHost(world, elder, old, rules, now) is not var (host, bond)) return false;
-        double willing = 0.3 + 0.7 * host.Personality.Altruism / 100.0;
+        double willing = rules.HostWillingFloor + (1 - rules.HostWillingFloor) * host.Personality.Altruism / 100.0;
         if (ctx.DrawFor("elder-take-in", unchecked(elder.Id.Value * 1_000_003L + now / world.Calendar.HoursPerDay)) >= willing) return false;
 
         var target = world.FindHousehold(host.Household!.Value)!;
@@ -166,36 +162,37 @@ public sealed class HouseholdCareSystem : ISimulationSystem
     private static (Npc Host, string Bond)? ChooseHost(WorldState world, Npc elder, Household? old, HouseholdCareRules rules, long now)
     {
         long minWage = world.EconomyRules.WageByProfession.Count == 0 ? 0 : world.EconomyRules.WageByProfession.Values.Min();
-        double half = Math.Max(1, MeansHalfAtWageMonths * minWage);
+        double half = Math.Max(1, rules.HostMeansHalfMonths * minWage);
         Npc? best = null;
         string bestBond = "";
         double bestScore = 0;
         foreach (var npc in world.AliveNpcIndex.Alive) // em ordem de id: o empate fica com o menor
         {
             if (npc.Id == elder.Id || npc.City != elder.City || npc.Household is not { } hid || hid == elder.Household) continue;
-            var (bond, name) = BondOf(world, elder, npc);
+            var (bond, name) = BondOf(world, rules, elder, npc);
             if (bond <= 0 || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child
-                || !HouseholdCare.CanCare(world, rules, npc, now) || world.FindHousehold(hid) is not { IsHomeless: false } home) continue;
+                || !HouseholdCare.CanCare(world, rules, npc, now) || world.FindHousehold(hid) is not { IsHomeless: false } home
+                || HouseholdCare.IsPlayersHome(world, home)) continue; // receber alguém na casa do jogador é decisão dele
             long wealth = 0;
             for (int i = 0; i < home.Members.Count; i++)
                 if (world.FindNpc(home.Members[i]) is { IsAlive: true } member) wealth += member.Wallet.Amount;
             double perMouth = wealth / (double)Math.Max(1, home.Members.Count + (old?.Members.Count ?? 1));
-            double score = bond * (0.3 + 0.7 * perMouth / (perMouth + half)) / (1 + 0.15 * home.Members.Count);
+            double score = bond * (rules.HostPoorWeight + (1 - rules.HostPoorWeight) * perMouth / (perMouth + half)) / (1 + rules.HostCrowding * home.Members.Count);
             if (score > bestScore) (best, bestBond, bestScore) = (npc, name, score);
         }
         return best is null ? null : (best, bestBond);
     }
 
-    private static (double Bond, string Name) BondOf(WorldState world, Npc elder, Npc other)
+    private static (double Bond, string Name) BondOf(WorldState world, HouseholdCareRules rules, Npc elder, Npc other)
     {
-        if (other.MotherId == elder.Id || other.FatherId == elder.Id) return (ChildBond, "filho");
+        if (other.MotherId == elder.Id || other.FatherId == elder.Id) return (rules.ChildBond, "filho");
         var mother = other.MotherId is { } m ? world.FindNpc(m) : null;
         var father = other.FatherId is { } f ? world.FindNpc(f) : null;
-        if (IsChildOf(mother, elder.Id) || IsChildOf(father, elder.Id)) return (GrandchildBond, "neto");
-        if (SameParents(other, elder)) return (SiblingBond, "irmao");
-        if (mother is not null && SameParents(mother, elder) || father is not null && SameParents(father, elder)) return (NephewBond, "sobrinho");
-        return world.Relationships.TryGetValue(new RelationshipKey(other.Id, elder.Id), out var relation) && relation.Affection >= MinimumAffection
-            ? (AffectionBond * relation.Affection / 100.0, "afeto") : (0, "");
+        if (IsChildOf(mother, elder.Id) || IsChildOf(father, elder.Id)) return (rules.GrandchildBond, "neto");
+        if (SameParents(other, elder)) return (rules.SiblingBond, "irmao");
+        if (mother is not null && SameParents(mother, elder) || father is not null && SameParents(father, elder)) return (rules.NephewBond, "sobrinho");
+        return world.Relationships.TryGetValue(new RelationshipKey(other.Id, elder.Id), out var relation) && relation.Affection >= rules.MinimumAffection
+            ? (rules.AffectionBond * relation.Affection / 100.0, "afeto") : (0, "");
     }
 
     private static bool IsChildOf(Npc? npc, NpcId parent) => npc is not null && (npc.MotherId == parent || npc.FatherId == parent);

@@ -33,11 +33,19 @@ A cada 30 dias procura-se um parente na mesma cidade: filho, neto, irmão, sobri
 Laço × meios × casa cheia escolhe quem é chamado; o altruísmo dele decide. Quem aceita recebe a casa do
 velho inteira (o cônjuge vai junto) com a despensa (`ElderTakenIn`). Sem parente, ou com recusa, ele fica
 só: a ajuda de sempre (`MutualAidSystem`) chega à casa dele, até a esmola do tesouro, e o risco é maior.
+Os pesos são dado: `ChildBond` 1, `GrandchildBond` 0,7, `SiblingBond` 0,6, `NephewBond` 0,4, `AffectionBond` 0,5
+(× afeto, a partir de `MinimumAffection` 50), `HostMeansHalfMonths`, `HostPoorWeight`, `HostCrowding`, `HostWillingFloor`.
+
+## Personagem de jogador
+Vale para o que o jogador criou, presente ou fora do mundo, e para o corpo que alguém conduz agora. O motor
+não tira o emprego dele, não o faz faltar ao trabalho e não o muda de casa. A casa em que ele mora não é
+desfeita, não perde a despensa e não recebe ninguém por decisão do motor. A dependência do corpo é vista,
+para alguém da casa poder cuidar dele; ele só conta como cuidador quando não há outro.
 
 ## Cenário
 Bloco opcional `HouseholdCare` no cenário ou período; só os campos dados mudam:
 `{"HouseholdCare": {"ConfinementDays": 30, "LightProfessionIds": [4]}}`. `{"Enabled": false}` desliga.
-Campo desconhecido ou fora de faixa recusa o cenário e diz o nome dele.
+Campo desconhecido ou fora de faixa recusa o cenário e diz o nome dele. Mundo salvo sem o bloco reabre sem a regra.
 
 ## De onde vêm os números
 - Trabalho agrícola e econômico cai sobretudo no 3º trimestre e no começo da lactação (Embu, Quênia,

@@ -60,6 +60,29 @@ public sealed record HouseholdCareRules
     /// <summary>Dias entre uma procura de parente e a seguinte.</summary>
     public int TakeInRetryDays { get; init; } = 30;
 
+    /// <summary>Peso do laço de quem é chamado a acolher o idoso: filho, neto, irmão, sobrinho; <see cref="AffectionBond"/> vale para quem
+    /// gosta dele e multiplica o afeto. Calibração sem fonte medida.</summary>
+    public double ChildBond { get; init; } = 1.0;
+    public double GrandchildBond { get; init; } = 0.7;
+    public double SiblingBond { get; init; } = 0.6;
+    public double NephewBond { get; init; } = 0.4;
+    public double AffectionBond { get; init; } = 0.5;
+
+    /// <summary>Afeto (0–100) a partir do qual quem não é parente entra na conta.</summary>
+    public int MinimumAffection { get; init; } = 50;
+
+    /// <summary>Meses de salário mínimo por boca com que os meios da casa que acolhe contam a metade (o mesmo do acolhimento do órfão).</summary>
+    public double HostMeansHalfMonths { get; init; } = 6;
+
+    /// <summary>Quanto pesa a casa sem moeda nenhuma (a com moeda de sobra pesa 1).</summary>
+    public double HostPoorWeight { get; init; } = 0.3;
+
+    /// <summary>Quanto cada morador da casa que acolhe a torna menos procurada: peso ÷ (1 + isto × moradores).</summary>
+    public double HostCrowding { get; init; } = 0.15;
+
+    /// <summary>Chance de o parente chamado aceitar com altruísmo 0; sobe em linha até 1 com altruísmo 100.</summary>
+    public double HostWillingFloor { get; init; } = 0.3;
+
     public static HouseholdCareRules PreIndustrial { get; } = new();
 
     public string? Validate()
@@ -70,12 +93,16 @@ public sealed record HouseholdCareRules
                      (nameof(RestShareWithoutHelp), RestShareWithoutHelp), (nameof(HelperWorkShare), HelperWorkShare),
                      (nameof(HeavyWorkMinCapacity), HeavyWorkMinCapacity), (nameof(DependentBelowCapacity), DependentBelowCapacity),
                      (nameof(RecoveryMargin), RecoveryMargin), (nameof(CaregiverWorkShare), CaregiverWorkShare),
+                     (nameof(ChildBond), ChildBond), (nameof(GrandchildBond), GrandchildBond), (nameof(SiblingBond), SiblingBond),
+                     (nameof(NephewBond), NephewBond), (nameof(AffectionBond), AffectionBond),
+                     (nameof(HostPoorWeight), HostPoorWeight), (nameof(HostCrowding), HostCrowding), (nameof(HostWillingFloor), HostWillingFloor),
                  })
             if (!(value is >= 0 and <= 1)) return $"HouseholdCare.{name}: fora de [0,1]";
         if (DependentBelowCapacity > HeavyWorkMinCapacity) return "HouseholdCare.DependentBelowCapacity: deve ser <= HeavyWorkMinCapacity";
         if (LatePregnancyFromDays < 0 || LyingInDays < 0 || ConfinementDays < LyingInDays)
             return "HouseholdCare: dias negativos ou ConfinementDays < LyingInDays";
         if (!(OldAgeFromYears >= 0) || CaregiverMinAgeYears < 0 || TakeInRetryDays <= 0) return "HouseholdCare: idade negativa ou TakeInRetryDays <= 0";
+        if (MinimumAffection is < 0 or > 100 || !(HostMeansHalfMonths > 0)) return "HouseholdCare: MinimumAffection fora de [0,100] ou HostMeansHalfMonths <= 0";
         if (!(UncaredHazard >= 1) || !(RetiredTeachingGain >= 1)) return "HouseholdCare.UncaredHazard/RetiredTeachingGain: devem ser >= 1";
         return null;
     }

@@ -256,6 +256,128 @@ public class HouseholdCareTests
         Assert.Equal($"{elder.Id.Value}|{son.Id.Value}|{sons.Id.Value}|filho", Assert.Single(sink.Events, e => e.Kind == WorldEventKind.ElderTakenIn).Payload);
     }
 
+    public enum Player { Present, Away, Possessed }
+
+    private static void MakePlayer(WorldState world, Npc npc, Player kind)
+    {
+        if (kind != Player.Possessed) npc.MarkPlayerCharacter("alan");
+        npc.Incarnate("alan");
+        if (kind == Player.Away) npc.LeaveWorld(world.CurrentDate.TotalHours * 3_600_000L, world.CurrentDate.TotalHours);
+    }
+
+    [Theory]
+    [InlineData(Player.Present)]
+    [InlineData(Player.Possessed)]
+    public void The_engine_never_ends_the_job_nor_skips_the_work_of_a_player_character(Player kind)
+    {
+        var world = World(Rules);
+        var workplace = new LivingWorld.Domain.Economy.Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(1), Home, maxVacancies: 5,
+            employees: [], stock: new Dictionary<ResourceType, long>(), treasury: Money.Zero, prices: new Dictionary<ResourceType, long>());
+        world.AddWorkplace(workplace);
+        var player = Person(world, Sex.Male, 70);
+        var other = Person(world, Sex.Male, 70);
+        foreach (var npc in new[] { player, other }) { workplace.Hire(npc.Id); npc.Hire(workplace.Id); }
+        House(world, player);
+        House(world, other);
+        MakePlayer(world, player, kind);
+        var sink = new Sink();
+        foreach (double capacity in new[] { 0.55, 0.40 })
+        {
+            Month(world, player, capacity, sink);
+            Month(world, other, capacity, sink);
+        }
+
+        Assert.Null(other.Employer); // controle: a mesma pessoa sem jogador larga
+        Assert.Equal(workplace.Id, player.Employer);
+        Assert.True(HouseholdCare.HasShift(world, player, LifeStage.Elder));
+        Assert.True(HouseholdCare.CanBeHired(world, player, LifeStage.Elder));
+        Assert.False(HouseholdCare.KeepsFromWork(world, player, world.CurrentDate.TotalHours));
+        Assert.False(HouseholdCare.StaysHome(world, player, world.CurrentDate.TotalHours));
+        Assert.True(HouseholdCare.IsDependent(world, player.Id)); // o corpo dele é visto: alguém da casa pode cuidar
+        Assert.DoesNotContain(sink.Events, e => e.Payload.StartsWith($"{player.Id.Value}|", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(Player.Present, "velho")]
+    [InlineData(Player.Possessed, "velho")]
+    [InlineData(Player.Present, "casa")]
+    [InlineData(Player.Away, "casa")]
+    [InlineData(Player.Present, "parente")]
+    [InlineData(Player.Away, "parente")]
+    [InlineData(Player.Possessed, "parente")]
+    public void The_engine_never_moves_a_player_character_nor_fills_nor_empties_the_house_of_one(Player kind, string role)
+    {
+        var world = World(Rules);
+        var elder = Person(world, Sex.Female, 75);
+        var housemate = Person(world, Sex.Male, 10); // criança: não cuida, então a casa procura parente
+        var son = Person(world, Sex.Male, 40, mother: elder.Id);
+        var sonsWife = Person(world, Sex.Female, 38);
+        var old = House(world, elder, housemate);
+        var sons = House(world, son, sonsWife);
+        old.Deposit(Food, 12);
+        MakePlayer(world, role switch { "velho" => elder, "casa" => housemate, _ => son }, kind);
+        Month(world, elder, 0.40);
+        var sink = new Sink();
+        for (int day = 0; day < 400; day++)
+        {
+            Day(world, sink);
+            world.CurrentDate = world.CurrentDate.AddHours(24);
+        }
+
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.ElderTakenIn);
+        Assert.Equal((old.Id, old.Id, sons.Id), (elder.Household!.Value, housemate.Household!.Value, son.Household!.Value));
+        Assert.Equal((12, 2, 2), (old.Stock[Food], old.Members.Count, sons.Members.Count));
+    }
+
+    [Fact]
+    public void The_weights_of_who_takes_the_elder_in_are_scenario_data()
+    {
+        // o irmão mora numa casa e a neta noutra: a ordem do laço, trocada no dado, troca quem é chamado
+        string Host(HouseholdCareRules rules)
+        {
+            var world = World(rules);
+            var mother = Person(world, Sex.Female, 99);
+            var elder = Person(world, Sex.Female, 75, mother: mother.Id);
+            var child = Person(world, Sex.Female, 50, mother: elder.Id);
+            mother.Die(world.CurrentDate);
+            House(world, elder);
+            House(world, Person(world, Sex.Male, 70, mother: mother.Id));
+            House(world, Person(world, Sex.Female, 25, mother: child.Id));
+            child.Die(world.CurrentDate);
+            elder.SetBody(1.65, 60, world.BodyRules.Growth.MuscleTarget(Sex.Female, 30, 60, 0.5));
+            elder.SetHealth(40);
+            HouseholdCareSystem.OnMonthlyBody(world, Ctx(world), rules, elder, world.CurrentDate.TotalHours);
+            var sink = new Sink();
+            Day(world, sink);
+            return sink.Events.SingleOrDefault(e => e.Kind == WorldEventKind.ElderTakenIn)?.Payload.Split('|')[3] ?? "ninguém";
+        }
+        Assert.Equal("neto", Host(Rules));
+        Assert.Equal("irmao", Host(Rules with { SiblingBond = 0.9 }));
+        Assert.Equal("ninguém", Host(Rules with { SiblingBond = 0, GrandchildBond = 0 }));
+    }
+
+    /// <summary>O mundo gravado antes da #151 (sem <c>Care</c> nem o livro no JSON) reabre com o mesmo hash, sem ganhar a regra, e segue igual.</summary>
+    [Fact]
+    public void A_world_saved_before_the_care_reopens_with_the_same_hash_and_goes_on_the_same()
+    {
+        var (today, _) = ScenarioRunner.Create(seed: 7);
+        var (before, clock) = ScenarioRunner.Create(seed: 7, familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null });
+        var stripped = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(today))!.AsObject();
+        Assert.True(stripped["FamilyRules"]!.AsObject().Remove("Care"));
+        stripped.Remove("HouseholdCare");
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(stripped.ToJsonString())));
+
+        clock.Run(before, 24 * 60);
+        string saved = WorldSnapshot.Serialize(before);
+        Assert.DoesNotContain("\"Care\"", saved);
+        Assert.DoesNotContain("\"HouseholdCare\"", saved);
+        var reopened = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened));
+        clock.Run(before, 24 * 20);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(reopened, 24 * 20);
+        Assert.Equal(WorldSnapshot.CanonicalHash(before), WorldSnapshot.CanonicalHash(reopened));
+    }
+
     [Fact]
     public void Without_kin_the_elder_stays_alone_and_the_treasury_gives_alms()
     {
@@ -384,6 +506,8 @@ public class HouseholdCareTests
         Assert.NotNull((Rules with { DependentBelowCapacity = 0.9 }).Validate());
         Assert.NotNull((Rules with { ConfinementDays = 5 }).Validate());
         Assert.NotNull((Rules with { UncaredHazard = 0.5 }).Validate());
+        Assert.NotNull((Rules with { NephewBond = 2 }).Validate());
+        Assert.NotNull((Rules with { HostMeansHalfMonths = 0 }).Validate());
         Assert.NotNull((Rules with { LatePregnancyRestShare = double.NaN }).Validate());
     }
 }

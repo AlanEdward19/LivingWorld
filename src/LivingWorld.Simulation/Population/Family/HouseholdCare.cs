@@ -27,7 +27,20 @@ public static class HouseholdCare
 
     private const double PrimeAgeYears = 30;
 
-    public static bool IsRetired(WorldState world, NpcId npc) => world.HouseholdCare?.ElderOf(npc.Value) is not null;
+    /// <summary>Personagem de jogador: o que ele criou (presente ou fora do mundo) ou o corpo que alguém conduz agora. O motor vê o corpo
+    /// dele, mas não larga o emprego, não falta ao trabalho e não muda de casa por ele.</summary>
+    public static bool IsPlayers(Npc npc) => npc.PlayerCharacterOf is not null || npc.ControllerId is not null;
+
+    /// <summary>Mora na casa um personagem de jogador, mesmo fora do mundo (que segue membro dela).</summary>
+    internal static bool IsPlayersHome(WorldState world, Household home)
+    {
+        for (int i = 0; i < home.Members.Count; i++)
+            if (world.FindNpc(home.Members[i]) is { } member && IsPlayers(member)) return true;
+        return false;
+    }
+
+    public static bool IsRetired(WorldState world, NpcId npc) =>
+        world.HouseholdCare?.ElderOf(npc.Value) is not null && world.FindNpc(npc) is { } who && !IsPlayers(who);
 
     public static bool IsDependent(WorldState world, NpcId npc) => world.HouseholdCare?.ElderOf(npc.Value) is { Dependent: true };
 
@@ -61,7 +74,7 @@ public static class HouseholdCare
     /// sorteio por pessoa e dia (o dia é inteiro, como no cuidado do doente).</summary>
     public static bool KeepsFromWork(WorldState world, Npc npc, long now)
     {
-        if (Rules(world) is not { } rules) return false;
+        if (Rules(world) is not { } rules || IsPlayers(npc)) return false;
         double share = MotherRestShare(world, rules, npc, now);
         if (world.HouseholdCare is { } book)
         {
@@ -76,7 +89,7 @@ public static class HouseholdCare
     /// <summary>Fica em casa na folga: o idoso dependente, a parida no resguardo e quem cuida no dia de cuidar.</summary>
     public static bool StaysHome(WorldState world, Npc npc, long now)
     {
-        if (Rules(world) is not { } rules || world.HouseholdCare is not { } book) return false;
+        if (Rules(world) is not { } rules || world.HouseholdCare is not { } book || IsPlayers(npc)) return false;
         if (book.ElderOf(npc.Id.Value) is { Dependent: true }) return true;
         if (npc.Reproduction?.LastBirthTick is { } birth && now >= birth && now - birth < rules.LyingInDays * world.Calendar.HoursPerDay) return true;
         return book.IsCaregiver(npc.Id.Value) && DayDraw(world, npc.Id, now) < rules.CaregiverWorkShare;
@@ -127,6 +140,7 @@ public static class HouseholdCare
             int rank = child && woman ? 0
                 : woman && member.Spouse is { } husband && world.FindNpc(husband) is { } h && (h.MotherId == elder.Id || h.FatherId == elder.Id) ? 1
                 : elder.Spouse == id ? 2 : woman ? 3 : child ? 4 : 5;
+            if (IsPlayers(member)) rank += 6; // o jogador só entra na conta quando não há outro
             if (rank < bestRank || (rank == bestRank && id.Value < best!.Value.Value)) (best, bestRank) = (id, rank);
         }
         return best;
@@ -144,7 +158,8 @@ public static class HouseholdCare
             if (id == mother.Id || world.FindNpc(id) is not { } member || !CanCare(world, rules, member, now) || SickBehavior.IsBedridden(world, id)
                 || MotherRestShare(world, rules, member, now) > 0) continue;
             int rank = (member.Employer is null ? 0 : 4)
-                + (mother.MotherId == id ? 0 : mother.Spouse == id ? 1 : member.Sex == Sex.Female ? 2 : 3);
+                + (mother.MotherId == id ? 0 : mother.Spouse == id ? 1 : member.Sex == Sex.Female ? 2 : 3)
+                + (IsPlayers(member) ? 8 : 0);
             if (rank < bestRank || (rank == bestRank && id.Value < best!.Value.Value)) (best, bestRank) = (id, rank);
         }
         return best;
