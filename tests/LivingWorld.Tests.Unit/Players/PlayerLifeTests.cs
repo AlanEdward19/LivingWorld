@@ -156,11 +156,12 @@ public class PlayerLifeTests
         Assert.True(PlayerCommands.Logout(w, arm.Ctx, "alan").IsSuccess);
         Days(arm, 60);
 
-        var elsewhere = new LivingWorld.Domain.Cities.City(w.NextCityId(), new LivingWorld.Domain.Geography.CellCoord(400, 400), 0, null,
+        var farCorner = new LivingWorld.Domain.Geography.CellCoord(w.Map.Width - 1, w.Map.Height - 1); // #189: um canto que existe no mapa (400,400 ficava fora dele)
+        var elsewhere = new LivingWorld.Domain.Cities.City(w.NextCityId(), farCorner, 0, null,
             LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
         w.AddCity(elsewhere);
         friend.JoinCity(elsewhere.Id);
-        friend.MoveTo(new LivingWorld.Domain.Geography.CellCoord(400, 400), w.CurrentDate.TotalHours); // longe: não o vê
+        friend.MoveTo(farCorner, w.CurrentDate.TotalHours); // longe: não o vê
         if (friend.Interior is not null) friend.ExitBuilding();
         Beside(spouse, me, w.CurrentDate.TotalHours); // a esposa está onde ele reaparece
         if (me.Interior is null && spouse.Interior is not null) spouse.ExitBuilding();

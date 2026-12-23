@@ -147,12 +147,13 @@ public class WorldPreviewEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var body = await response.Content.ReadFromJsonAsync<PreviewWorldResponse>();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(authored, body!.Workplaces.Count);
+        var created = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(payload).Value.World;
+        // #189: além dos locais escritos, a criação põe um pátio de lenha por cidade, e a prévia o mostra
+        Assert.Equal(authored + created.Cities.Count, body!.Workplaces.Count);
         var owner = new Dictionary<PreviewSpot, int>();
         for (int i = 0; i < body.Workplaces.Count; i++)
             foreach (var spot in body.Workplaces[i].Footprint)
                 Assert.True(owner.TryAdd(spot, i), $"{periodId}: locais {owner.GetValueOrDefault(spot)} e {i} na mesma célula ({spot.X},{spot.Y})");
-        var created = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(payload).Value.World;
         Assert.Equal(
             created.Workplaces.OrderBy(w => w.Id.Value).Select(w => (w.LocationType.Id, w.Location.X, w.Location.Y)),
             body.Workplaces.Select(w => (w.LocationTypeId, w.X, w.Y)));
