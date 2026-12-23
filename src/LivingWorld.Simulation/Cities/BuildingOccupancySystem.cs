@@ -108,19 +108,23 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     /// <summary>Quantos NPCs vivos estão em cada célula do térreo (a pose dentro de prédio, em coordenadas do mundo).</summary>
     private Dictionary<CellCoord, int> CrowdOnGround(WorldState world) => CrowdOnGround(world, _crowd);
 
-    /// <summary>A mesma conta em <paramref name="crowd"/>. #772: o posto guardado por quem está a caminho também conta.</summary>
+    /// <summary>A mesma conta em <paramref name="crowd"/>. #772: no passo fino, o posto guardado por quem está a caminho também conta.</summary>
     internal static Dictionary<CellCoord, int> CrowdOnGround(WorldState world, Dictionary<CellCoord, int> crowd)
     {
         crowd.Clear();
-        var npcs = world.Npcs;
-        for (int i = 0; i < npcs.Count; i++)
-            if (npcs[i] is { IsAlive: true, Interior: { Floor.Value: 0 } inside } npc && world.FindBuilding(inside.Building) is { Position: { } origin })
-            {
-                var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
-                crowd[at] = crowd.GetValueOrDefault(at) + 1;
-            }
-            else if (npcs[i] is { IsAlive: true, TravelStand: { } held })
-                crowd[held] = crowd.GetValueOrDefault(held) + 1;
+        foreach (var group in world.AliveNpcIndex.InteriorGroups()) // #525 (custo): por prédio com gente, não por pessoa do mundo
+        {
+            if (world.FindBuilding(new BuildingId(group.Building)) is not { Position: { } origin }) continue;
+            foreach (var npc in group.People)
+                if (npc.Interior is { Floor.Value: 0 } inside)
+                {
+                    var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
+                    crowd[at] = crowd.GetValueOrDefault(at) + 1;
+                }
+        }
+        if (world.FineTime)
+            foreach (var npc in world.AliveNpcIndex.Travellers())
+                if (npc.TravelStand is { } held) crowd[held] = crowd.GetValueOrDefault(held) + 1;
 
         return crowd;
     }
