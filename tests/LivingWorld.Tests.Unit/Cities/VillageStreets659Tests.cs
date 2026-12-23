@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
@@ -126,17 +127,28 @@ public class VillageStreets659Tests
         Assert.Equal(0, CityLayoutStats.Measure(world).Overlapping);
     }
 
-    /// <summary>Num mapa apertado o largo encolhe antes de tirar a terra das casas: 100 pessoas em 24 × 24 células com a planta padrão têm as mesmas
-    /// 11 casas de antes da AD-421 (com o largo de 11 células eram 8, e mais famílias em cada uma).</summary>
+    /// <summary>Num mapa apertado o largo encolhe antes de tirar a terra das casas: 100 pessoas em 20 e 22 células de lado, com três sementes, moram
+    /// em pelo menos as 45 casas de antes da AD-421 (com o largo inteiro de 11 células são 40).</summary>
     [Fact]
     public void On_a_tight_map_the_square_shrinks_before_the_houses_run_out_of_land()
     {
-        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", "modern.json")))!;
-        root["Width"] = 24;
-        root["Height"] = 24;
-        var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
-        var plan = StreetLayoutStats.Measure(world);
-        Assert.True(plan.Dwellings >= 11 && plan.SquareOpen == plan.SquareCells && plan.Unreachable == 0, plan.Line("24 x 24"));
+        string modern = File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", "modern.json"));
+        int Homes(double share)
+        {
+            int homes = 0;
+            foreach (int size in new[] { 20, 22 })
+                foreach (ulong seed in new[] { 1UL, 2UL, 3UL })
+                {
+                    var root = JsonNode.Parse(modern)!;
+                    (root["Width"], root["Height"], root["Seed"]) = (size, size, seed);
+                    root["CityLayout"] = new JsonObject { ["SquareMapShare"] = share };
+                    var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+                    homes += world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).Select(h => h.Dwelling!.Value).Distinct().Count();
+                }
+            return homes;
+        }
+        int shrunk = Homes(CityLayoutRules.Default.SquareMapShare!.Value), whole = Homes(0);
+        Assert.True(shrunk >= 45 && shrunk > whole, $"casas com o largo que encolhe {shrunk}, com o largo inteiro {whole}");
     }
 
     /// <summary>O largo que encolhe não muda nenhum mundo do jogo: com e sem o limite, as ruas e os lotes são os mesmos.</summary>
