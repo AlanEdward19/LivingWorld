@@ -75,7 +75,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			_pending.append(id)
 		else:
 			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
-			_hurt(int(id), store.building_states.get(id, {}))
+			_hurt(int(id), store.buildings[id])
 	if center != Vector3.INF:
 		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
 	if Cost.unbounded_slices:

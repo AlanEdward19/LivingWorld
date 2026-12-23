@@ -62,6 +62,11 @@ func test_the_damage_the_engine_sends_reaches_the_house_on_screen() -> void:
 	var app = await Sites.city_app(tree, snapshot)
 	var house: Node3D = app.world_view.buildings.nodes[Sites.CANTEIRO]
 	eq(int(house.get_meta("damage", 0)), 3, "quem entra vê a casa já ferida")
+	app.stream.snapshot_received.emit(snapshot.duplicate(true)) # o canal caiu e voltou: o mesmo retrato de novo
+	await tree.process_frame
+	await tree.process_frame
+	eq(app.world_view.buildings.nodes[Sites.CANTEIRO], house, "o retrato igual não redesenha a casa")
+	eq(int(house.get_meta("damage", 0)), 3, "nem a mostra inteira")
 	var redrawn := [0]
 	app.store.buildings_changed.connect(func(_ids): redrawn[0] += 1)
 	for step in [[600, 5], [1000, 8], [0, 0], [120, 1]]:

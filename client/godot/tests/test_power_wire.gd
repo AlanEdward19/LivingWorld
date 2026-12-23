@@ -9,6 +9,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Fx := preload("res://tests/fixtures.gd")
+const Sites := preload("res://tests/test_work_sites.gd")
 const SAMPLE := "res://tests/fixtures/power_presentation.json"
 
 
@@ -112,6 +113,32 @@ func test_with_the_block_the_projection_reaches_the_body_and_the_options_apply()
 	PowerWire.detach(app)
 	eq(app.world_view.npcs.powers, null, "desliga inteiro")
 	app.free()
+
+
+## Revisão do #698: o canal cai, o poder acaba (ou começa) nesse meio e o retrato novo traz os mesmos sinais visíveis: o que muda é só `power`.
+func test_a_new_picture_of_the_city_starts_and_ends_the_power() -> void:
+	var plain := Sites.city()
+	var flying := plain.duplicate(true)
+	flying.payload.livingState.npcs[0]["power"] = {"manifested": true, "formId": "solar", "charge": 0, "energy": 5, "energyMax": 10, "casts": [],
+		"air": {"kind": "flight", "height": 9.0}}
+	for first in [plain, flying]: # quem já nasce com poder também o perde
+		var app = await Sites.city_app(tree, first.duplicate(true))
+		PowerWire.attach(app, Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string(SAMPLE))))
+		var id := int(app.store.id_of(plain.payload.livingState.npcs[0].id))
+		var body = app.world_view.npc_nodes[id]
+		var seen: Dictionary = app.store.npcs[id].obs.duplicate(true)
+		for picture in [flying, plain, flying, plain]:
+			app.stream.snapshot_received.emit(picture.duplicate(true))
+			await tree.process_frame
+			await tree.process_frame
+			eq(app.world_view.npc_nodes[id], body, "o mesmo boneco")
+			eq(app.store.npcs[id].obs, seen, "os mesmos sinais visíveis")
+			var state: Dictionary = app.world_view.npcs.powers._people.get(id, {"leaving": true, "power": {"air": {}, "form": ""}})
+			eq(state.leaving, picture == plain, "com poder no retrato, em cena; sem ele, de saída")
+			eq(state.power.form, "" if picture == plain else "solar", "a forma é a do retrato")
+			eq((state.power.air as Dictionary).is_empty(), picture == plain, "o voo também")
+		PowerWire.detach(app)
+		app.free()
 
 
 ## Uma pessoa conduzível: na loja e com a ficha que o servidor responde.

@@ -367,7 +367,7 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 			continue
 		if actor.cell != info.cell or actor.action != info.action or actor.walk != null or not info.get("route", []).is_empty():
 			on_changed(id, actor.cell, info.cell, info.action)
-		var obs_signature: int = info.get("obs", {}).hash()
+		var obs_signature := _seen_signature(info)
 		if int(actor.get_meta("obs_signature", 0)) != obs_signature:
 			actor.set_meta("obs_signature", obs_signature)
 			apply_observable(int(id))
@@ -445,6 +445,12 @@ func _reap() -> void:
 		count += 1
 
 
+## O que se vê da pessoa, para o retrato novo só redesenhar quem mudou. #692: o poder conta (a queda, a forma e a aura acabam mesmo quando o delta
+## que as tirava se perdeu com o canal).
+static func _seen_signature(info: Dictionary) -> int:
+	return [info.get("obs", {}), info.get("power", {})].hash()
+
+
 func spawn(info: Dictionary) -> void:
 	var actor := NpcActor.new()
 	add_child(actor)
@@ -460,7 +466,7 @@ func spawn(info: Dictionary) -> void:
 		actor.position = actor.walk.position
 	apply_known_model(int(info.id))
 	apply_observable(int(info.id))
-	actor.set_meta("obs_signature", info.get("obs", {}).hash())
+	actor.set_meta("obs_signature", _seen_signature(info))
 	if interior_hidden.has(info.id):
 		actor.visible = false
 
