@@ -99,8 +99,13 @@ public static class Fishing
     {
         if (world.FindCity(city) is not { } c) return 0;
         var rules = world.InventionRules!;
-        return WaterCellsNear(world.Map, c.Location, rules.WaterObservationRadius * 2) * (long)rules.FishKgPerWaterCell * 1000;
+        return WaterCellsNear(world.Map, c.Location, rules.WaterObservationRadius * 2) * (long)rules.FishKgPerWaterCell * 1000 * FisheryPerMille(world) / 1000;
     }
+
+    /// <summary>#312: quanto peixe o mar da cidade sustenta (milésimos da costa comum): a ressurgência e a maré do planeta. Sem planeta com
+    /// oceano, 1.000.</summary>
+    private static long FisheryPerMille(WorldState world) =>
+        world.ClimateRules.Weather?.Site is { } site ? (long)Math.Round(site.FisheryFactor * 1000) : 1000;
 
     /// <summary>Índice do estoque da cidade, criado cheio na primeira vez que alguém de lá pesca.</summary>
     private static int StockIndex(WorldState world, CityId city)
