@@ -123,6 +123,38 @@ public static class WorldRulesScenarioLoader
         return Result<TheftRules>.Ok(d with { Enabled = enabled, DesperateBelow = desperate, PersonalityThreshold = personality, BaseSuccess = success, DiscoveryChance = discovery, MaxLootFraction = loot, GuardProfessionId = guard, GuardEffect = guardEffect });
     }
 
+    /// <summary>Bloco opcional <c>Crime</c> (AD-150): <c>Enabled: false</c> desliga; o sub-bloco <c>Court</c> (#165) muda a corte como gente e a
+    /// pena proporcional (cada campo de <see cref="CourtRules"/> pelo nome; os ausentes ficam no padrão). Nulo = crime desligado.</summary>
+    public static Result<CrimeRules?> LoadCrime(string json)
+    {
+        var block = Block(json, "Crime", out var error);
+        if (error is not null) return Result<CrimeRules?>.Fail(error);
+        var rules = CrimeRules.Default;
+        if (block is null) return Result<CrimeRules?>.Ok(rules);
+        if (block["Enabled"] is not null && !Bool(block, "Enabled", out _)) return Result<CrimeRules?>.Fail("Crime.Enabled: campo inválido");
+        if (Bool(block, "Enabled", out bool enabled) && !enabled) return Result<CrimeRules?>.Ok(null);
+        if (block["Court"] is not { } node) return Result<CrimeRules?>.Ok(rules);
+        if (node is not JsonObject court) return Result<CrimeRules?>.Fail("Crime.Court: objeto inválido");
+        var fields = typeof(CourtRules).GetProperties().Where(p => p.CanWrite).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var (name, _) in court)
+            if (!fields.Contains(name)) return Result<CrimeRules?>.Fail($"Crime.Court.{name}: campo desconhecido");
+        CourtRules parsed;
+        try
+        {
+            parsed = System.Text.Json.JsonSerializer.Deserialize<CourtRules>(court, CourtJson)!;
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            return Result<CrimeRules?>.Fail($"Crime.Court.{ex.Path?.TrimStart('$', '.')}: valor inválido");
+        }
+        return parsed.Invalid() is { } wrong ? Result<CrimeRules?>.Fail($"Crime.Court.{wrong}") : Result<CrimeRules?>.Ok(rules with { Court = parsed });
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions CourtJson = new()
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
     private static JsonObject? Block(string json, string name, out string? error)
     {
         error = null;

@@ -14,6 +14,14 @@ public sealed record CrimeRules(bool Enabled, ViolenceRules Violence, JusticeRul
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public SexualViolenceRules? SexualViolence { get; init; }
 
+    /// <summary>#165: a corte como gente, a prisão, a fiança e a pena proporcional. Nulo = a justiça de antes, com o mesmo hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CourtRules? Court { get; init; }
+
+    /// <summary>As regras da corte quando ligadas (e com a justiça ligada); nulo = a justiça de antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public CourtRules? CourtOn => Justice.Enabled && Court is { Enabled: true } court ? court : null;
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool DomesticOn => Domestic is { Enabled: true } && Violence.Enabled;
     [System.Text.Json.Serialization.JsonIgnore]
@@ -26,6 +34,7 @@ public sealed record CrimeRules(bool Enabled, ViolenceRules Violence, JusticeRul
         Domestic = new DomesticViolenceRules(),
         Kidnapping = new KidnappingRules(),
         SexualViolence = new SexualViolenceRules(),
+        Court = new CourtRules(),
     };
 
     public static CrimeRules Disabled { get; } = new(false, new ViolenceRules { Enabled = false },

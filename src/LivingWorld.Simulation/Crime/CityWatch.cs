@@ -1,0 +1,117 @@
+using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Crime;
+
+/// <summary>A guarda da cidade (#165): vizinhos pagos pelo caixa dela para fazer a ronda. A ronda é uma chance de passar na hora do
+/// crime (não anda pelo mapa): quem passa vê, aparta a briga e prende. Sem caixa, não há guarda.</summary>
+internal static class CityWatch
+{
+    private const int MinHealth = 60;
+
+    /// <summary>Guardas vivos por 100 moradores (os da última revista do posto).</summary>
+    public static double Density(WorldState world, CityId city)
+    {
+        if (world.CrimeRules?.CourtOn is null || world.Crime?.Court?.CityOf(city.Value) is not { Guards.Count: > 0, Residents: > 0 } court) return 0;
+        int alive = 0;
+        foreach (long id in court.Guards)
+            if (world.FindNpc(new NpcId(id)) is { IsAlive: true }) alive++;
+        return alive * 100.0 / court.Residents;
+    }
+
+    private static double Scaled(CourtRules rules, double each, double density) => Math.Min(rules.GuardCeiling, each * density);
+
+    /// <summary>Quanto a guarda tira do sucesso de um furto (e quanto assusta quem pensa em furtar).</summary>
+    public static double TheftEffect(WorldState world, CityId city) =>
+        world.CrimeRules?.CourtOn is { } rules ? Scaled(rules, rules.GuardTheftEffect, Density(world, city)) : 0;
+
+    public static double ArrestChance(WorldState world, CityId city) =>
+        world.CrimeRules?.CourtOn is { } rules ? Scaled(rules, rules.GuardArrestChance, Density(world, city)) : 0;
+
+    /// <summary>O guarda que passou na hora (fora o autor e a vítima), ou nulo. Sem guarda na cidade não gasta sorteio.</summary>
+    public static Npc? OnRound(WorldState world, CityId city, Npc offender, Npc? victim, WorldRng rng)
+    {
+        if (world.CrimeRules?.CourtOn is not { } rules || world.Crime?.Court?.CityOf(city.Value) is not { Guards.Count: > 0 } court) return null;
+        if (rng.NextDouble() >= Scaled(rules, rules.RoundChance, Density(world, city))) return null;
+        int first = Math.Min(court.Guards.Count - 1, (int)(rng.NextDouble() * court.Guards.Count));
+        for (int i = 0; i < court.Guards.Count; i++)
+        {
+            long id = court.Guards[(first + i) % court.Guards.Count];
+            if (id != offender.Id.Value && id != victim?.Id.Value && world.FindNpc(new NpcId(id)) is { IsAlive: true } guard) return guard;
+        }
+        return null;
+    }
+
+    /// <summary>A revista do posto: paga o mês dos guardas que servem, dispensa quem não pode mais (ou quem o caixa não paga) e chama
+    /// gente nova até o número que a cidade quer, dos sem emprego primeiro e dos mais fortes, nunca de má fama.</summary>
+    public static void Review(WorldState world, TickContext ctx)
+    {
+        var rules = world.CrimeRules!.CourtOn!;
+        if (rules.GuardsPerHundred <= 0 && world.Crime!.Court is null) return;
+        long now = ctx.CurrentTick;
+        var residents = new Dictionary<Guid, int>();
+        foreach (var npc in world.AliveNpcIndex.Alive) residents[npc.City.Value] = residents.GetValueOrDefault(npc.City.Value) + 1;
+        long wage = Math.Max(1, (long)Math.Round(rules.GuardWageShare * LowestWage(world)));
+        foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value).ToList())
+        {
+            int people = residents.GetValueOrDefault(city.Id.Value);
+            var court = world.Crime!.Court?.CityOf(city.Id.Value);
+            int posts = (int)Math.Round(people * rules.GuardsPerHundred / 100.0, MidpointRounding.AwayFromZero);
+            if (posts == 0 && court is not { Guards.Count: > 0 }) { if (court is not null) court.Residents = people; continue; }
+            court ??= (world.Crime.Court ??= new CourtLedger()).EnsureCity(city.Id.Value);
+            court.Residents = people;
+            court.Guards.RemoveAll(id => !Serves(world, city.Id, id, court, now));
+            for (int i = 0; i < court.Guards.Count; i++)
+            {
+                if (i < posts && rules.GuardWageShare > 0 && Pay(world, city, court.Guards[i], wage, now)) continue;
+                if (i < posts && rules.GuardWageShare <= 0) continue;
+                court.Guards.RemoveRange(i, court.Guards.Count - i);
+                break;
+            }
+            if (court.Guards.Count >= posts) continue;
+            foreach (var recruit in Recruits(world, city.Id, court, now).Take(posts - court.Guards.Count).ToList())
+            {
+                if (city.Treasury.Amount < wage) break; // ninguém serve a uma cidade que não paga
+                court.Guards.Add(recruit.Id.Value);
+                ctx.LogEvent(WorldEventKind.OfficeTaken, $"{recruit.Id.Value}|{city.Id.Value}|guarda|contratado", Theft.SourceName);
+            }
+        }
+    }
+
+    private static long LowestWage(WorldState world)
+    {
+        long lowest = 0;
+        foreach (long wage in world.EconomyRules.WageByProfession.Values)
+            if (wage > 0 && (lowest == 0 || wage < lowest)) lowest = wage;
+        return lowest;
+    }
+
+    private static bool Pay(WorldState world, LivingWorld.Domain.Cities.City city, long guard, long wage, long now)
+    {
+        if (world.FindNpc(new NpcId(guard)) is not { } npc || !city.TryDebitTreasury(new Money(wage)).IsSuccess) return false;
+        npc.CreditWallet(new Money(wage));
+        world.RecordTreasury(city.Id, now, revenue: 0, spending: wage);
+        return true;
+    }
+
+    private static bool Serves(WorldState world, CityId city, long id, CityCourt court, long now) =>
+        world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && Fit(world, city, npc, court, now);
+
+    private static bool Fit(WorldState world, CityId city, Npc npc, CityCourt court, long now) =>
+        npc.City == city && npc.Health >= MinHealth && npc.Id.Value != court.Judge && npc.PregnantUntil is null
+        && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult
+        && !world.Crime!.Holds(npc.Id.Value) && Justice.InfamyOf(world, npc.Id.Value, now).All < 10;
+
+    private static IEnumerable<Npc> Recruits(WorldState world, CityId city, CityCourt court, long now)
+    {
+        var fit = new List<Npc>();
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (!court.Guards.Contains(npc.Id.Value) && Fit(world, city, npc, court, now)) fit.Add(npc);
+        return fit.OrderBy(n => n.Employer is null ? 0 : 1).ThenByDescending(n => n.MuscleMass).ThenBy(n => n.Id.Value);
+    }
+}

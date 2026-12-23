@@ -198,6 +198,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         long foodNeed = Math.Max(0, members.Count * (long)RelieveDays - household.Stock.GetValueOrDefault(food) - LivingWorld.Simulation.Objects.Shortfall.DryFood(world, household));
         var fedFrom = new HashSet<HouseholdId>();
         int considered = 0;
+        double aidLeft = LivingWorld.Simulation.Crime.Fame.AidLeft(world, members, ctx.CurrentTick); // #165: a má fama da casa
         foreach (var helperId in candidates)
         {
             if ((deficit <= 0 && (moneyBuysFood || foodNeed <= 0)) || considered >= MaxCandidatesPerHousehold) break;
@@ -222,7 +223,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             if (surplus < dailyCostPerPerson && spareFood <= 0) continue;
 
             double altruism = helper.Personality.Altruism / 100.0;
-            double chance = altruism * (0.4 + 0.6 * closeness);
+            double chance = altruism * (0.4 + 0.6 * closeness) * aidLeft;
             // AD-138: quem foi ajudado retribui mais (a esta casa, sobretudo) — a lembrança da ajuda é o consumidor
             chance *= 1 + world.NeedsRules.Psyche.ReciprocityGain
                 * LivingWorld.Simulation.Cognition.PsycheMechanic.Gratitude(world, helper, members, ctx.CurrentTick);

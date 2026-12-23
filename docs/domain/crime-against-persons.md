@@ -63,7 +63,8 @@ do dia não muda (stream próprio `crime-person-day-N`).
 ## Justiça comum para os três
 `Justice.OnCrime(victimKnows)`: a vítima viva entra como quem sabe e aponta o autor (sem contar como testemunha); a palavra
 dela soma meia testemunha na corte. Criança não denuncia: denuncia quem sabe por ela, salvo parente do acusado (silêncio).
-Caso de dentro de casa ou às escondidas não vira boato enquanto ninguém denuncia. Sem prisão (V6).
+Caso de dentro de casa ou às escondidas não vira boato enquanto ninguém denuncia. Quem cala pode denunciar depois, e o acusado pode
+esperar preso: [court-and-prison.md](court-and-prison.md) (#165).
 
 ## Eventos, cliente e custo
 `DomesticViolence`, `Kidnapped`, `KidnappingEnded`, `SexualAssault` (payloads em `WorldEventKind`), donos no `CRIME`,

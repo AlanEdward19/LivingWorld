@@ -130,7 +130,7 @@ internal static class Kidnapping
     {
         var ledger = world.Crime!;
         if (!offender.IsAlive || !victim.IsAlive || offender.City != victim.City || offender.Id == victim.Id) return;
-        if (ledger.CaptivityOf(victim.Id.Value) is not null || ledger.CaptivityOf(offender.Id.Value) is not null) return;
+        if (ledger.Holds(victim.Id.Value) || ledger.Holds(offender.Id.Value)) return;
         if (offender.Household is not { } h || world.FindHousehold(h) is not { } home || victim.Household == h) return;
         long now = ctx.CurrentTick;
         string category = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
