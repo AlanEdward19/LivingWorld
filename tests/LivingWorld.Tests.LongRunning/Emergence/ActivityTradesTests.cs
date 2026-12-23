@@ -13,21 +13,21 @@ namespace LivingWorld.Tests.LongRunning.Emergence;
 /// casas com canoa à beira de água farta. Na vila padrão o emprego sobra e ninguém vive disso tempo bastante. Cada braço de controle tira só a causa.</summary>
 public class ActivityTradesTests
 {
-    private const int Months = 72, Seeds = 12;
+    private const int Seeds = 12;
 
-    /// <summary>Doze mundos por braço, seis anos cada. Medido em 20 sementes: a pesca nasceu em 7, a obra em 9 e, sem a causa, nenhuma das duas em nenhuma.
-    /// O mínimo fica bem abaixo da taxa medida, porque qualquer mudança do motor sorteia mundos novos; o controle é que não admite exceção.</summary>
+    /// <summary>Doze mundos por braço, seis anos (a obra) ou dez (a pesca: com a pescaria de verdade da #176 cada ida custa a tarde e a caminhada). Medido
+    /// em 20 sementes: a pesca nasceu em 3, a obra em 8 e, sem a causa, nenhuma das duas em nenhuma. O mínimo fica abaixo da taxa medida, porque qualquer mudança do motor sorteia mundos novos; o controle é que não admite exceção.</summary>
     [Theory]
-    [InlineData(TradeActivity.Fishing, 10)]
-    [InlineData(TradeActivity.SiteWork, 16)]
-    public void Work_without_a_place_becomes_a_trade_where_it_feeds_people_for_years_and_never_without_its_cause(string activity, int farmJobs)
+    [InlineData(TradeActivity.Fishing, 10, 120)]
+    [InlineData(TradeActivity.SiteWork, 16, 72)]
+    public void Work_without_a_place_becomes_a_trade_where_it_feeds_people_for_years_and_never_without_its_cause(string activity, int farmJobs, int months)
     {
         var born = new bool[Seeds];
         var control = new bool[Seeds];
         Parallel.For(0, Seeds * 2, i =>
         {
             bool cause = i < Seeds;
-            var world = Lived(activity, i % Seeds + 1, cause, farmJobs);
+            var world = Lived(activity, i % Seeds + 1, cause, farmJobs, months);
             (cause ? born : control)[i % Seeds] = world.TradeBook?.Trades.Exists(t => t.Activity == activity) == true;
             if (!cause || world.TradeBook?.Trades.Find(t => t.Activity == activity) is not { } trade) return;
             var people = world.AliveNpcIndex.Alive.Where(n => n.Profession.Id == trade.ProfessionId).ToList();
@@ -38,7 +38,7 @@ public class ActivityTradesTests
         Assert.All(control, Assert.False);
     }
 
-    private static WorldState Lived(string activity, int seed, bool cause, int farmJobs)
+    private static WorldState Lived(string activity, int seed, bool cause, int farmJobs, int months)
     {
         bool works = activity == TradeActivity.SiteWork;
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "default.json")))!.AsObject();
@@ -52,8 +52,13 @@ public class ActivityTradesTests
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
         if (works && cause) Assert.True(ConstructionSystem.StartConstruction(world, world.Cities[0].Id, 12).IsSuccess);
-        if (!works) world.UseInvention(world.InventionRules! with { FishKgPerWaterCell = 5000 });
-        for (int month = 0; month < Months; month++)
+        if (!works)
+        {
+            world.UseInvention(world.InventionRules! with { FishKgPerWaterCell = 5000 });
+            // nos dois braços: a água chega à casa; com a ida à fonte, que vem antes de todo trabalho livre, o dia de quem pescaria vai nela
+            world.NaturalWaterRules = world.NaturalWaterRules with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off };
+        }
+        for (int month = 0; month < months; month++)
         {
             if (!works && cause) GiveBoats(world); // quem perdeu a canoa ganha outra
             clock.Run(world, world.Calendar.HoursPerMonth);

@@ -41,6 +41,7 @@ public sealed class InventionSystem : ISimulationSystem
         Minds(world, ctx, now);
         Knowers(world, ctx, now);
         CarryInvention.Month(world, ctx, now); // AD-147: o problema de carregar
+        ChemistryInvention.Month(world, ctx, now); // #177: remédio e contracepção
         Fishing.Month(world, ctx);
         RawMaterials.Regrow(world);
     }
@@ -64,6 +65,8 @@ public sealed class InventionSystem : ISimulationSystem
             return CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
         if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
+        else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
+            ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]), Int(f[5]));
         else if (f[0] == "M" && f.Length == 5)
             LivingWorld.Simulation.Emergence.TechDiscoverySystem.Discover(world, ctx, $"{f[2]}|{f[3]}|{f[4]}");
         return 0;
@@ -396,7 +399,8 @@ public sealed class InventionSystem : ISimulationSystem
         }
     }
 
-    internal static Npc? PickLearner(WorldState world, Npc teacher, int designId, WorldRng rng)
+    /// <summary>Quem aprende com <paramref name="teacher"/>. <paramref name="knows"/>: quem já sabe, quando o saber não está no livro dos designs (#177).</summary>
+    internal static Npc? PickLearner(WorldState world, Npc teacher, int designId, WorldRng rng, Func<long, bool>? knows = null)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -414,7 +418,8 @@ public sealed class InventionSystem : ISimulationSystem
                     && friend.City == teacher.City && !candidates.Contains(friend))
                     candidates.Add(friend);
         }
-        candidates.RemoveAll(c => c.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears || ledger.KnownBy(c.Id.Value).Any(k => k.DesignId == designId));
+        candidates.RemoveAll(c => c.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears
+            || (knows is null ? ledger.KnownBy(c.Id.Value).Any(k => k.DesignId == designId) : knows(c.Id.Value)));
         return candidates.Count == 0 ? null : candidates[(int)(rng.NextDouble() * candidates.Count)];
     }
 

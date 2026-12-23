@@ -61,7 +61,7 @@ public static class Fishing
             if (WaterCellsNear(world.Map, home.Location, rules.WaterObservationRadius) == 0) continue;
             long want = (long)home.Members.Count * days - world.EconomyRules.FoodIn(home.Stock);
             if (want <= 0 && !outing) continue; // despensa cheia para o mês: ninguém sai à água por isso
-            if (Freest(world, home, rules) is not { } fisher) continue;
+            if (Freest(world, home, rules, practiced: true) is not { } fisher) continue;
             if (outing)
             {
                 FishingOuting.Assign(world, fisher, home);
@@ -127,16 +127,22 @@ public static class Fishing
     }
 
     /// <summary>Quem da casa sai à água: o adulto com mais tempo livre (sem emprego antes), o de menor id no empate.</summary>
-    internal static Npc? Freest(WorldState world, Household home, InventionRules rules)
+    internal static Npc? Freest(WorldState world, Household home, InventionRules rules, bool practiced = false)
     {
         Npc? best = null;
         foreach (var member in home.Members.OrderBy(m => m.Value))
         {
             if (world.FindNpc(member) is not { IsAlive: true } npc || npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (best is null || (best.Employer is not null && npc.Employer is null)) best = npc;
+            if (best is null || (best.Employer is not null && npc.Employer is null)
+                || (practiced && (best.Employer is null) == (npc.Employer is null) && Practice(world, npc) > Practice(world, best))) best = npc;
         }
         return best;
     }
+
+    /// <summary>#96: há quantos meses a pessoa vive da água: entre dois com o mesmo tempo livre, vai quem já pesca. 0 sem ofícios emergentes.</summary>
+    private static int Practice(WorldState world, Npc npc) => world.TradeBook?.FindPractice(npc.Id.Value, FishingKey)?.Months ?? 0;
+
+    private static readonly string FishingKey = LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(LivingWorld.Domain.Population.Trades.TradeActivity.Fishing);
 
     /// <summary>O que a água perto da cidade sustenta (g): células d'água no raio de observação em torno do centro da cidade.</summary>
     private static long Capacity(WorldState world, CityId city)

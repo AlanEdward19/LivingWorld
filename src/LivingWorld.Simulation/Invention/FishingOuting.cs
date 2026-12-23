@@ -123,10 +123,21 @@ public static class FishingOuting
         units = Math.Min(units, Fishing.Take(world, npc.City, units * unitG) / unitG);
         if (units <= 0) return;
         ledger.Carry(npc.Id.Value, Fish(world).Id, (int)units);
-        Population.Trades.TradeWork.Note(world, npc, Domain.Population.Trades.TradeActivity.Fishing, hours); // #96: a pescaria que deu peixe é prática
+        NotePractice(world, npc, f, hours, now);
         world.RecordResourceProduced(Fish(world), units);
         world.InventionTally.FishGrams += units * unitG;
         world.InventionTally.FishFoodUnits += units;
+    }
+
+    /// <summary>#96: a pescaria que deu peixe é prática de pesca. A ida e a volta (uma vez no dia) também são a jornada de quem vive da água, mas andar
+    /// não ensina a pescar.</summary>
+    private static void NotePractice(WorldState world, Npc npc, in Fisher before, int hours, long now)
+    {
+        if (world.EmergentTradeRules is null) return;
+        long walked = 0;
+        if (before.Day != now / world.Calendar.HoursPerDay && world.FindHousehold(new HouseholdId(before.HouseholdId)) is { IsHomeless: false } home)
+            walked = (long)Math.Round(2 * Emergence.Mobility.TravelMs(world, npc, home.Location, new CellCoord(before.X, before.Y), 1.0, sheltered: true) / (double)WorldMillis.PerHour);
+        Population.Trades.TradeWork.Note(world, npc, Domain.Population.Trades.TradeActivity.Fishing, hours, Math.Min(walked, world.Calendar.HoursPerDay - hours));
     }
 
     /// <summary>Quem leva peixe e já não pesca volta para casa com ele antes do que não é urgente.</summary>
