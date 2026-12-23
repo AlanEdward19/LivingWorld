@@ -319,7 +319,7 @@ public sealed partial class BehaviorDecisionSystem
         if (ctx.WalletAmount < 1 || !ctx.CanPayFood || ctx.ShopperOut) return false; // AD-148: sem pagar ou com alguém da casa já indo
         if (!economy.Enabled || ctx.Household is not { } household) return true;
         long scarcest = Math.Min(
-            household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)),
+            economy.FoodIn(household.Stock),
             household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)));
         return scarcest < Math.Max(1, household.Members.Count) * ctx.ProvisionTargetDays;
     }
@@ -379,7 +379,7 @@ public sealed partial class BehaviorDecisionSystem
         if (!economy.Enabled) return deficit;
         if (ctx.Household is not { } household) return deficit;
 
-        bool hasFood = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)) >= 1;
+        bool hasFood = economy.FoodIn(household.Stock) >= 1;
         bool hasWater = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)) >= 1;
         if (!hasFood && !hasWater) return NonNeedBaselineUtility / 2;
 
@@ -395,7 +395,7 @@ public sealed partial class BehaviorDecisionSystem
         if (ctx.Household is not { } household)
             return NonNeedBaselineUtility;
 
-        long food = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId));
+        long food = economy.FoodIn(household.Stock);
         long water = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
         // AD-148 (item 46): sem moeda para uma unidade de comida a fome não leva ao mercado; a água sem moeda ainda sai do poço
         bool needsFood = food < 1 && ctx.CanPayFood;

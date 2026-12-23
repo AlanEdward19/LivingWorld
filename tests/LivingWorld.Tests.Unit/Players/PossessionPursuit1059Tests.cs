@@ -303,15 +303,26 @@ public sealed partial class PossessionPursuit954Tests
         var a = Scene(7);
         var s = Book(a);
         s.Value = 50;
+        s.Rumored = s.Concluded = s.Vigil = true; // já contou: antes do #1059 ninguém ficava por ouvir
         string today = WorldSnapshot.Serialize(a.World);
+        Assert.DoesNotContain("\"Untold\"", today);
         Assert.Null(JsonNode.Parse(today)!["Possession"]!["Suspicions"]![0]!["Seen"]); // sem lugar, o save é o de antes
         Assert.Null(JsonNode.Parse(today)!["PlayerRules"]!["Possession"]!["SightingMinutesValue"]);
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(today)));
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _))));
+        foreach (var opened in new[] { WorldSnapshot.Deserialize(today), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _)) })
+        {
+            var kept = Assert.Single(opened.Possession!.Suspicions);
+            Assert.Null(kept.Untold);
+            Assert.Null(kept.Seen);
+            Assert.Equal(JsonNode.Parse(today)!["Possession"]!.ToJsonString(), JsonNode.Parse(WorldSnapshot.Serialize(opened))!["Possession"]!.ToJsonString()); // regravado, sai igual: sem os campos novos
+        }
 
         Assert.True(PossessionPursuit.Notice(a.World, s, a.Other, a.Hero));
+        s.Untold = [4, 9];
         var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
         Assert.Equal(s.Seen, back.PossessionBook().Of(a.Other.Id.Value, a.Hero.Id.Value).Seen);
+        Assert.Equal(s.Untold, back.PossessionBook().Of(a.Other.Id.Value, a.Hero.Id.Value).Untold);
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(back));
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _))));
     }
