@@ -14,8 +14,8 @@ taxa e limites, objeto com usos, ação que dura, fila); o que cada coisa é vem
 - Vivem em `Npc.ExtraNeeds` (`LazyNeed`: nada escrito por tick; nulo e fora do hash sem catálogo). `HomeLife.Seed` as dá ao nascer, à chegada e ao semear.
 - `effects` usa só alvos genéricos: `health` (saúde por hora), `social` (a solidão cresce mais rápido) e `bond` (cada conversa de quem está abaixo do limite
   piora o laço de quem ouve: `HomeLife.BondPenalty`, hoje em `PlayerInteractions.Talk`). `HomeLife.Hourly` roda no `NeedsDecaySystem` só para quem tem extras.
-- **As quatro de sempre** (fome, sede, sono, social) continuam em `NeedsRules`/`Npc.*Need`: movê-las muda o hash e o contrato de todos os cenários. Os usos agem nelas pelo
-  id (`hunger`, `thirst`, `sleep`, `social`); a ficha traz o nível de todas pelo mesmo instante em ms (`NpcInspectionDto.CatalogNeeds`, `NeedHint`).
+- **As quatro de sempre** (fome, sede, sono, social) são entradas do mesmo bloco (#258): `{id: hunger|thirst|sleep|social, decayPerHour, variation?: {jitter}, startCurve?}`, mais `mealDeficit`, `survivalHours` e `sleepFactor` (fome), `sleepFactor` (sede), `recoverPerHour` e
+  `nightHours` (sono). `BuiltinNeeds` as leva aos campos de raiz (`HungerDecayPerHour`...), que continuam valendo: o cenário usa uma forma ou outra, com o mesmo hash. O nível vive em `Npc.*Need`; a linha de urgência é uma só, `UrgencyThreshold`. Os usos agem nelas pelo id; a ficha traz todas (`NpcInspectionDto.CatalogNeeds`, `NeedHint`).
 
 ## Objetos (`uses` no descritor)
 `{id, name, durationMin, effects:[{need, perHour}], consumes?:[{resource, quantity}], produces?:[{resource, quantity}], toggle?, pose?, poseFallback?, slot?:[x,z], facing?, action?, untilFull?, occupies?, sleeps?, resumes?}`
@@ -54,14 +54,14 @@ Aviso de fim: "Terminou: Tomar banho · Higiene 92%" (a necessidade que o uso ma
 cômodo ao escurecer, apaga de dia, ao dormir e ao sair, e cozinha antes de comer sem urgência. Ver [sandbox.md](sandbox.md).
 
 ## Fora desta fatia
-Mover as quatro necessidades de sempre para o catálogo; entrega por telefone; animações próprias (#254).
+Entrega por telefone de móvel; animações próprias (#254).
 
 ## #261: cada um a seu modo e rotina que não para
 `NeedDef.variation {jitter, traits:{traço:peso}}`: o nível de partida varia até `jitter` pontos (sorteio semeado do mundo por pessoa) e a taxa de queda é `decayPerHour × (1 + Σ peso × (traço−50)/50)` (0,5 a 1,5). `NeedStartJitter {hunger,...}` (raiz do cenário,
 junto de `Needs`) varia só o nível de partida das necessidades de sempre. `seekBelow` (acima de `urgentBelow`): quem ninguém conduz e está à toa já procura um uso abaixo desse nível, escolhendo entre as duas necessidades mais baixas e os usos
 mais fortes pelo sorteio semeado; procurando (sem urgência) nunca escolhe uso que gasta da despensa. O rótulo de minutos da oferta é `ObjectUsage.PlannedMinutes` (o que o uso leva agora com `untilFull`).
 ## #269: o ritmo do dia (AD-238)
-O ritmo das necessidades é dado do cenário, não do código: `HungerDecayPerHour`, `SleepDecayPerHour` e `MealTimeDeficit` (o déficit de fome em que se vai comer; 0 = o padrão 65 do motor) no período, e `decayPerHour` de bexiga e higiene em `home-life.json`.
+O ritmo das necessidades é dado do cenário, não do código: `decayPerHour` da fome e do sono e `mealDeficit` (na raiz, `MealTimeDeficit`: o déficit de fome em que se vai comer; 0 = o padrão 65 do motor) no período, e `decayPerHour` de bexiga e higiene em `home-life.json`.
 No sandbox: fome pede comida a cada ~5 h, o sono vira urgente depois de ~17 h acordado, a bexiga enche pela água do corpo (#301, AD-261: `Needs[].water {from, dryShare, sleepFactor}`, a taxa segue a hidratação de `from` e cai a `sleepFactor` dormindo, `HomeLife.Kidney`; beber apressa na hora) e leva ao vaso 4 a 7 vezes por dia. `NeedCritical` cobre todas (sono 12, higiene 14). O turno do trabalho devolve necessidades pelos `awayEffects` do cargo (almoço, pausa do banheiro).
 Quem ninguém conduz nunca herda `ControlledAction` (só o corpo do jogador): o parceiro dorme na cama à noite, come e volta ao trabalho sozinho. `ContinuityBonus` 25 mantém quem dorme dormindo.
 ## #270: autonomia no ritmo certo e sono gradual (AD-240)
