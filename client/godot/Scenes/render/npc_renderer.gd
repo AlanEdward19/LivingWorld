@@ -69,6 +69,8 @@ const STEER_EVERY := 8 ## cada pessoa andando reavalia o desvio a cada tantos qu
 var _ids: Array = [] ## ids na hora de refazer o índice (a fatia de cada quadro)
 var _still: Dictionary = {} ## (célula de 0,5) -> [posições de quem está parado e desenhado]
 var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o motor já pôs no destino e ainda anda o fim da rota no passo dele
+var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
+var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
 var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
@@ -504,6 +506,8 @@ func spawn(info: Dictionary) -> void:
 	add_child(actor)
 	actor.setup(info.id, info.cell, info.action, labels, info.get("look", {}))
 	actor.set_selected(info.id == selected)
+	actor.ground_zone = ground_zone
+	actor.ground_probe = ground_probe
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
@@ -554,6 +558,7 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	_lift(actor, npc) # o retrato novo (`sync`) de quem paira sem rota só passa por aqui
 	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
 		powers_wanted.call() # reaplica quem está na cena, este corpo também
 		return
@@ -718,6 +723,7 @@ static func ground_meters(from: Vector3, to: Vector3) -> float:
 ## rota chegou. Células de `routeOver` vão na altura do prédio por cima do qual se passa.
 ## #597: `hold` (o boneco já desenhado): a perna nova anda de onde ele está a partir de agora, sem saltar o que o relógio já passou.
 func _apply_route(actor, info: Dictionary, hold := false) -> bool:
+	_lift(actor, info)
 	var cells: Array = info.get("route", [])
 	var arrival := float(info.get("arrival", -1.0)) # #597: hora do mundo com a fração (o ms da perna do motor)
 	var air: Dictionary = info.get("power", {}).get("air", {}) # #692: quem viaja voando segue a rota do voo, na altura do motor em cada célula
@@ -746,6 +752,11 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		actor.walk.hold(clock.tick)
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
+
+
+## #653: no ar ou no chão, como o motor diz agora, com rota nova ou não.
+func _lift(actor, info: Dictionary) -> void:
+	actor.aloft = bool(info.get("aloft", false))
 
 
 ## #597: quem o motor já pôs no destino e terminou de andar o fim da rota entra no lugar da célula (um passo curto, no passo dele).
