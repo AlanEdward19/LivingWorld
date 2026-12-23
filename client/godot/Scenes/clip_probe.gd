@@ -84,10 +84,13 @@ static func wall_box(box: AABB, name: String = "parede") -> Dictionary:
 
 
 ## A pior penetração do corpo de `actor` neste quadro. `floor_y` (Callable Vector3 -> float, NAN = sem chão ali) dá o chão sob cada
-## ponto; `boxes` as caixas dos móveis e paredes. Devolve {floor_m, floor_part, box_m, box_name, box_part} (0 = sem penetração), em metros.
-static func probe(actor: Node3D, floor_y: Callable, boxes: Array) -> Dictionary:
+## ponto; `boxes` as caixas dos móveis e paredes. Devolve {floor_m, floor_part, box_m, box_name, box_part} (0 = sem penetração), em metros; e
+## `gap_m`: o vão entre o corpo e o chão no ponto em que ele chega mais perto (#611: quem flutua não encosta em nada).
+## `uneven` (#611): o chão ali não é plano (a margem): confere o chão sob TODO ponto do corpo, não só sob o mais baixo de cada parte (na
+## ladeira a ponta de cima da sola entra no chão antes da mais baixa).
+static func probe(actor: Node3D, floor_y: Callable, boxes: Array, uneven := false) -> Dictionary:
 	var meters := Grid.cell_meters
-	var out := {"floor_m": 0.0, "floor_part": "", "box_m": 0.0, "box_name": "", "box_part": ""}
+	var out := {"floor_m": 0.0, "floor_part": "", "box_m": 0.0, "box_name": "", "box_part": "", "gap_m": INF}
 	for part in body_meshes(actor):
 		var mesh_node := part as MeshInstance3D
 		var xf := mesh_node.global_transform
@@ -101,6 +104,8 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array) -> Dictionary:
 		var low_at := Vector3.ZERO
 		for p in pts:
 			var w := xf * p
+			if uneven:
+				_against_floor(out, floor_y, w, actor, mesh_node)
 			if w.y < low:
 				low = w.y
 				low_at = w
@@ -119,14 +124,21 @@ static func probe(actor: Node3D, floor_y: Callable, boxes: Array) -> Dictionary:
 					out.box_m = depth - allowed
 					out.box_name = String(box.name)
 					out.box_part = part_label(actor, mesh_node)
-		if low < INF:
-			var ground: Variant = floor_y.call(low_at)
-			if ground is float and not is_nan(ground):
-				var below: float = (float(ground) - low) * meters - CONTACT_M
-				if below > float(out.floor_m):
-					out.floor_m = below
-					out.floor_part = part_label(actor, mesh_node)
+		if low < INF and not uneven:
+			_against_floor(out, floor_y, low_at, actor, mesh_node)
 	return out
+
+
+static func _against_floor(out: Dictionary, floor_y: Callable, at: Vector3, actor: Node3D, mesh_node: MeshInstance3D) -> void:
+	var ground: Variant = floor_y.call(at)
+	if not ground is float or is_nan(ground):
+		return
+	var over: float = (at.y - float(ground)) * Grid.cell_meters
+	out.gap_m = minf(float(out.gap_m), over)
+	var below := -over - CONTACT_M
+	if below > float(out.floor_m):
+		out.floor_m = below
+		out.floor_part = part_label(actor, mesh_node)
 
 
 ## O nome da parte do corpo de uma malha (para o relatório): o primeiro osso conhecido acima dela.
