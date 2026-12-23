@@ -52,6 +52,61 @@ public class CommuteLead409Tests
         Assert.All(leaves, l => Assert.True(l.LeadMs <= 15 * 60_000L, $"{l.Name}: saiu {l.LeadMs / 60_000.0:F1} min antes do turno para uma ida de {l.PathMs / 1000} s"));
     }
 
+    /// <summary>O mundo salvo antes da #409 com alguém a caminho do posto uma hora antes do turno: reaberto, a pessoa chega na hora da perna gravada, não fica presa no caminho e trabalha quando o turno começa.</summary>
+    [Theory]
+    [InlineData(275UL)]
+    [InlineData(11UL)]
+    [InlineData(4UL)]
+    public void Who_was_saved_on_the_way_an_hour_early_arrives_and_works_the_shift(ulong seed)
+    {
+        const long Minute = 60_000L;
+        var run = Couple(body: false, 7, seed);
+        Npc? early = null;
+        long start = 0;
+        Live(run, 3, w =>
+        {
+            long at = w.CurrentDate.TotalMilliseconds;
+            if (early is not null || at < 24 * WorldMillis.PerHour) return;
+            foreach (var n in w.Npcs)
+            {
+                if (!n.IsAlive || n.CurrentAction != ActionType.Idle || n.BodyTask is not null || n.Household is not { } h || n.CurrentLocation != w.FindHousehold(h)!.Location) continue;
+                var profession = n.Profession == ProfessionType.None ? (ProfessionType?)null : n.Profession;
+                var stage = w.LifeStageRules.LifeStageOf(n.AgeYears(w.CurrentDate));
+                if (CareerRoutine.AtMs(w, n, w.ActionCatalog, profession, stage, at) == ActionType.Work) continue;
+                long next = BehaviorDecisionSystem.NextStartMs(w, n, w.ActionCatalog, profession, stage, at, ActionType.Work, 24 * WorldMillis.PerHour);
+                if (next == long.MaxValue || next - at < 45 * Minute || next - at > 65 * Minute) continue;
+                n.SetCurrentActionAtMs(ActionType.Travel, at); // a saída de antes: a ida de segundos contada como uma hora
+                n.SetTravelPurpose(ActionType.Work);
+                if (BehaviorDecisionSystem.TravelLegFresh(w, n, LivingWorld.Simulation.Economy.Market.MarketIndex.BuildForTick(w)) is not { } leg) { n.SetCurrentActionAtMs(ActionType.Idle, at); continue; }
+                n.SetTravelLeg(leg.To, leg.EndMs);
+                w.ReplaceNpcWakeAtMs(n.Id.Value, leg.EndMs);
+                (early, start) = (n, next);
+                Saved = WorldSnapshot.Serialize(w);
+                return;
+            }
+        });
+        Assert.NotNull(early);
+
+        var world = WorldSnapshot.Deserialize(Saved!);
+        var clock = run.Clock;
+        var walker = world.FindNpc(early.Id)!;
+        var post = walker.TravelLegTo!.Value;
+        long arrival = walker.TravelLegEndMs, arrived = 0, worked = 0;
+        Assert.Equal((ActionType.Travel, ActionType.Work), (walker.CurrentAction, walker.TravelPurpose));
+        while (world.CurrentDate.TotalMilliseconds < start + 30 * Minute && worked == 0)
+        {
+            clock.Run(world, 1, 10_000);
+            long at = world.CurrentDate.TotalMilliseconds;
+            if (arrived == 0 && walker.CurrentLocation == post) arrived = at;
+            if (at >= start && walker.CurrentLocation == post && walker.CurrentAction == ActionType.Work) worked = at;
+        }
+
+        Assert.InRange(arrived, arrival, arrival + Minute);
+        Assert.True(worked > 0, $"{walker.Name}: 30 min depois do começo do turno está em {walker.CurrentLocation} ({walker.CurrentAction}), não no posto {post}");
+    }
+
+    private string? Saved { get; set; }
+
     /// <summary>O outro lado: no mapa de região (célula de ~250 m) o posto a 28 células fica a horas de caminho. A pessoa sai essas horas antes do turno da tabela e chega no começo dele.</summary>
     [Fact]
     public void On_the_regional_map_a_trip_of_hours_leaves_hours_before_and_arrives_when_the_shift_starts()
