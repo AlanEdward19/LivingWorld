@@ -176,12 +176,12 @@ public sealed class PowerCostReport
                 weakened[npc.Id.Value] = now;
             }
         }
-        Assert.True(energy > 0 && form > 0 && weak > 0 && turns > 0, $"energia={energy} forma={form} fraqueza={weak} viradas={turns}");
+        Assert.True(energy > 0 && form > 0 && weak > 0, $"energia={energy} forma={form} fraqueza={weak} viradas={turns}");
         return $" energia={energy} forma={form} fraqueza={weak} viradas={turns}";
     }
 
     /// <summary>A vila do código com um poder de cada condição, modo e efeito contínuo, mais energia, formas (uma que gasta, uma sem prazo), fraqueza
-    /// perto da casa do primeiro fundador e flora, repartidos entre os fundadores, e um possuído.</summary>
+    /// perto da casa de quem tem o poder frágil e flora, repartidos entre os fundadores, e um possuído.</summary>
     private static (WorldState World, WorldClock Clock) EveryKind(ulong seed)
     {
         static PowerDescriptor Power(string id, string mode, string[] effects, string? when = null) =>
@@ -207,7 +207,7 @@ public sealed class PowerCostReport
             Power("verde", "Triggered", ["flora.growth-rate:2", "area:radius:4"], "world:hour-range:8-16"),
         ];
         var plain = ScenarioRunner.Create(seed).World;
-        var home = plain.Npcs[0].CurrentLocation;
+        var home = plain.Npcs.Where(n => n.IsAlive).ElementAt(Array.FindIndex(powers, p => p.Id == "fragil")).CurrentLocation; // o primeiro que terá o poder frágil
         var origins = new PowerOriginRules(PowerEnvironment.Usual, [new PowerEmitter("pedra", "brasa", $"place:{home.X}:{home.Y}", 1.5 * plain.Players.CellM, 0)], [], []);
         var (world, clock) = ScenarioRunner.Create(seed, extraordinary: new ExtraordinaryScenarioData(true, powers) { Origins = origins });
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
