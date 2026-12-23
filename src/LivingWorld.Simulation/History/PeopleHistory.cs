@@ -22,7 +22,7 @@ public static class PeopleHistory
     internal static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, WorldState world)
     {
         bool archived = world.ColdArchive is { AllNpcSummaries.Count: > 0 }; // com o arquivo frio, quem não está em lugar nenhum não morreu aqui
-        return OfCreatures(facts, world.NextNpcId, id =>
+        return OfCreatures(facts, world.NextNpcId, world.Calendar, id =>
             world.FindNpc(new NpcId(id)) is { } npc ? new Life(true, npc.DeathDate?.TotalHours)
             : archived ? new Life(true, world.ColdArchive!.Lookup(id)?.DeathDate?.TotalHours)
             : default);
@@ -32,12 +32,14 @@ public static class PeopleHistory
     /// pai e casa); a ninhada tem três e a muda, dois. A morte de bicho traz só o número, como a de gente por fome: vale a hora em que a pessoa
     /// morreu. Quando <paramref name="life"/> não a sabe (o arquivo frio não vai no snapshot), quem fala são os outros fatos: ela já não vivia
     /// quando aquele foi escrito, já tinha chegado ao mundo, e só morre uma vez, na morte que só gente tem ou na primeira que sobra.</summary>
-    public static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, long nextNpcId, Func<long, Life> life)
+    public static HashSet<FactId> OfCreatures(IEnumerable<Fact> facts, long nextNpcId, WorldCalendar calendar, Func<long, Life> life)
     {
         var creatures = new HashSet<FactId>();
+        var deaths = new List<(Fact Fact, long Id)>();
+        var returns = new HashSet<(long Id, long Tick, long Days)>();
         var doubts = new List<(Fact Fact, long Id)>();
         var births = new List<(long Id, long Tick)>();
-        var ends = new Dictionary<long, long>();
+        var certain = new List<(Fact Fact, long Id)>();
         foreach (var fact in facts)
         {
             if (IsBreeding(fact)) creatures.Add(fact.Id);
@@ -47,17 +49,28 @@ public static class PeopleHistory
             }
             else if (IsBareDeath(fact))
             {
-                long id = Number(fact.Payload)!.Value;
-                var known = life(id);
-                if (!known.Known) doubts.Add((fact, id));
-                else if (known.EndTick != fact.Tick) creatures.Add(fact.Id);
+                deaths.Add((fact, Number(fact.Payload)!.Value));
+            }
+            else if (fact.Kind == WorldEventKind.DeadReturned)
+            {
+                if (fact.Payload.Split('|') is [var who, _, var days, ..] && Number(who) is { } back && Number(days) is { } gone) returns.Add((back, fact.Tick, gone));
             }
             else if (DemographyDeath.IsNpcDeath(fact.Kind) && Number(fact.Payload.Split('|')[0]) is { } dead)
-                ends[dead] = Math.Min(fact.Tick, ends.GetValueOrDefault(dead, long.MaxValue));
+                certain.Add((fact, dead));
+        }
+        // quem voltou à vida (#217) já não guarda a data daquela morte; a volta diz há quantos dias ela foi
+        bool Undone(Fact fact, long id) => returns.Any(r => r.Id == id && r.Tick >= fact.Tick && (r.Tick - fact.Tick) / calendar.HoursPerDay == r.Days);
+        foreach (var (fact, id) in deaths)
+        {
+            if (Undone(fact, id)) continue;
+            var known = life(id);
+            if (!known.Known) doubts.Add((fact, id));
+            else if (known.EndTick != fact.Tick) creatures.Add(fact.Id);
         }
         if (doubts.Count == 0) return creatures;
 
         births.Sort(); // o número de gente só cresce: quem tem um número maior que o de um recém-nascido chegou depois dele
+        var ends = certain.Where(d => !Undone(d.Fact, d.Id)).GroupBy(d => d.Id).ToDictionary(g => g.Key, g => g.Min(d => d.Fact.Tick));
         var could = doubts.Where(d => d.Id < nextNpcId && !SignificanceCalculator.WrittenWhileAlive(d.Fact) && d.Fact.Tick >= Arrival(births, d.Id)).ToList();
         foreach (var first in could.GroupBy(d => d.Id)) ends.TryAdd(first.Key, first.Min(d => d.Fact.Tick));
         var hers = could.Where(d => ends[d.Id] == d.Fact.Tick).Select(d => d.Fact.Id).ToHashSet();

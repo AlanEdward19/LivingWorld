@@ -264,7 +264,7 @@ public sealed class PersistentWorldRunner(
         T? Read<T>(string name) => PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, name) is { } node
             ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
         var facts = Read<List<Fact>>(nameof(WorldState.Facts)) ?? [];
-        var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), _ => default);
+        var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), Read<WorldCalendar>(nameof(WorldState.Calendar))!, _ => default);
         return creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))];
     }
 }

@@ -381,6 +381,28 @@ public class MultiverseServiceTests
         Assert.NotEqual(root.CosmosId, foreign.Value.CosmosId);
     }
 
+    /// <summary>#695: quem joga deixa o universo no meio de uma hora; a volta vive o que falta a partir dali (antes a simulação falhava e
+    /// não se voltava mais para casa).</summary>
+    [Fact]
+    public void A_universe_left_in_the_middle_of_an_hour_can_be_entered_again()
+    {
+        using var host = new MultiverseHost();
+        host.Live(3);
+        var home = host.Service.Universes()[0].Id;
+        host.ClockFor(host.World).Run(host.World, 13, 50);
+        long left = host.World.CurrentDate.TotalMilliseconds;
+        Assert.NotEqual(0, host.World.CurrentDate.MillisecondOfHour);
+        Assert.True(host.Service.Jump(MultiverseHost.DayMs, enter: true, null, "admin").Ok);
+        host.Live(2);
+
+        var job = host.Enter(home);
+
+        Assert.True(job.Entered, job.Error);
+        Assert.Equal(home, host.Service.Universes().Single(u => u.IsCurrent).Id);
+        Assert.InRange(host.World.CurrentDate.TotalMilliseconds, left + MultiverseHost.DayMs, left + 3 * MultiverseHost.DayMs);
+        Assert.Equal(0, host.World.CurrentDate.MillisecondOfHour);
+    }
+
     /// <summary>#106: o universo próprio nasce com os pacotes pedidos já aplicados; a linha que sai de um mundo com pacote herda os pacotes e o
     /// bloco Presentation dele. A ficha diz o que o mundo tem, não o que o pedido escreveu.</summary>
     [Fact]

@@ -466,4 +466,37 @@ public class PoolLifeTests
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
         Assert.False(System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject().ContainsKey("PoolLife"));
     }
+
+    /// <summary>#525: quem volta ao agregado e retorna com o mesmo id tem vínculos novos: a resposta guardada da vida anterior ("tem vínculo forte?") não vale para ele, nem quando os vínculos
+    /// novos mudaram tantas vezes quanto os de antes.</summary>
+    [Fact]
+    public void Who_comes_back_from_the_pool_with_the_same_id_is_asked_about_the_new_bonds()
+    {
+        const int strong = 95;
+        var (world, city) = World(3, new PoolLifeRules { Families = new PoolFamilyRules() });
+        var friend = world.Npcs[0].Id;
+        var id = city.PoolNpcIds[0];
+
+        var npc = MaterializationSystem.MaterializeOne(world, Ctx(world), city.Id, id).Value!;
+        var before = world.GetOrCreateRelationship(new(id, friend), 0);
+        for (int i = 0; i < 20; i++) before.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Trust, 10);
+        Assert.True(Remembered());
+        Assert.True(Counted());
+        long version = world.RelationshipAxesVersionOf(id);
+        int bonds = world.RelationshipTargetsOf(id).Count;
+
+        Assert.True(PoolFamilies.Return(world, npc).IsSuccess);
+        Assert.Null(world.FindNpc(id));
+        MaterializationSystem.MaterializeOne(world, Ctx(world), city.Id, id);
+        var after = world.GetOrCreateRelationship(new(id, friend), 0);
+        after.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Trust, 1);
+        while (world.RelationshipAxesVersionOf(id) < version) after.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Respect, 0.001);
+
+        Assert.Equal(bonds, world.RelationshipTargetsOf(id).Count);
+        Assert.False(Counted());
+        Assert.Equal(Counted(), Remembered());
+
+        bool Remembered() => new LivingWorld.Simulation.Behavior.Decision.LazyRelationshipFacts(world, id).AnyBondAtLeast(strong);
+        bool Counted() => world.RelationshipsFrom(id)!.Any(r => (int)Math.Round(r.Trust) >= strong || (int)Math.Round(r.Affection) >= strong);
+    }
 }
