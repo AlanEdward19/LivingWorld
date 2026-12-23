@@ -108,9 +108,9 @@ public sealed class Npc
     public WorldDate? DeathDate { get; private set; }
 
     // Necessidades lazy — canônicas no snapshot.
-    public LazyNeed HungerNeed { get; private set; }
-    public LazyNeed ThirstNeed { get; private set; }
-    public LazyNeed SleepNeed { get; private set; }
+    public LazyNeed HungerNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
+    public LazyNeed ThirstNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
+    public LazyNeed SleepNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
     public LazyNeed SocialNeed { get; private set; }
     public Personality Personality { get; private set; }
     public ProfessionType Profession { get; private set; }
@@ -1439,6 +1439,19 @@ public sealed class Npc
     {
         Personality = personality;
         TouchCanonical();
+    }
+
+    // #147 (custo): antes desta hora nem fome, nem sede, nem sono chegam a zero, e não há fome zerada por encerrar. Derivado das três: qualquer escrita nelas o zera
+    private long _bodyHoldsBefore;
+
+    /// <summary>Na hora <paramref name="tick"/> a fome, a sede e o sono estão com certeza acima de zero (e não há fome zerada aberta): quem confere a falta de
+    /// cada um, de hora em hora, não refaz as três contas. Falso não quer dizer que algo zerou, só que é preciso olhar.</summary>
+    public bool BodyHolds(long tick)
+    {
+        if (tick < _bodyHoldsBefore) return true;
+        if (HungerZeroSinceTick is not null) return false;
+        _bodyHoldsBefore = Math.Min(HungerNeed.PositiveBefore, Math.Min(ThirstNeed.PositiveBefore, SleepNeed.PositiveBefore));
+        return tick < _bodyHoldsBefore;
     }
 
     public void MarkHungerZeroSince(long tick)

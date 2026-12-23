@@ -128,14 +128,15 @@ public static partial class InnerNeeds
         if (TablesOf(world.NeedsRules) is not { HasCompany: true } tables || npc.InnerNeeds is not { } state || state.Count != tables.Count) return;
         bool own = affection > 0 || npc.Household is { } h && other.Household == h || LivingWorld.Simulation.Population.Family.RelationshipSystem.IsKin(npc, other);
         bool changed = false;
+        var level = state.Levels();
         for (int i = 0; i < tables.Count; i++)
         {
             var sources = tables.Inner[i].SatisfiedBy;
             for (int s = 0; s < sources.Count; s++)
                 if (sources[s].Company is { } with && (with == NeedCompany.Anyone || own))
                 {
-                    state.Values[i] = Math.Clamp(state.Values[i] + NeedTables.Milli(sources[s].Amount), 0, NeedLevels.Full);
-                    if (state.Values[i] >= tables.Low[i]) state.Low &= ~(1 << i);
+                    level[i] = Math.Clamp(level[i] + NeedTables.Milli(sources[s].Amount), 0, NeedLevels.Full);
+                    if (level[i] >= tables.Low[i]) state.Low &= ~(1 << i);
                     changed = true;
                 }
         }
@@ -144,5 +145,5 @@ public static partial class InnerNeeds
 
     /// <summary>Quanto falta (0..peso) à necessidade <paramref name="need"/> abaixo da linha dela.</summary>
     internal static double Lack(NeedTables tables, NeedLevels state, int need) =>
-        (tables.Low[need] - state.Values[need]) * tables.PerMissing[need];
+        (tables.Low[need] - state.Levels()[need]) * tables.PerMissing[need];
 }

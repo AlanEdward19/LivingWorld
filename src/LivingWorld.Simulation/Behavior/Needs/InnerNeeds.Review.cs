@@ -28,7 +28,7 @@ public static partial class InnerNeeds
                 if (sources[s].State is { } declared) perHour += sources[s].PerHour * StateOf(world, npc, declared, affect, tick);
                 else if (sources[s].Object is { } objectId && HomeHas(world, npc, objectId)) perHour += sources[s].PerHour;
             }
-            state.Values[tables.Count + i] = NeedTables.Milli(perHour);
+            state.StateRates()[i] = NeedTables.Milli(perHour);
         }
         if (state.Low != 0 && (state.ReviewedDay / ReviewDays & 1) == 0) FeelTheLack(world, tables, npc, state, tick);
     }
@@ -109,7 +109,7 @@ public static partial class InnerNeeds
         double sum = 0;
         int count = 0;
         for (int i = 0; i < targets.Count; i += 1 + targets.Count / RespectSample)
-            if (world.Relationships.TryGetValue(new RelationshipKey(targets[i], npc.Id), out var theirs))
+            if (world.FindRelationship(targets[i], npc.Id) is { } theirs)
             {
                 sum += Math.Max(0, theirs.Respect);
                 count++;

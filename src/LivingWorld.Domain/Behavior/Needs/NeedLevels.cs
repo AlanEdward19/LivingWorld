@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 
 namespace LivingWorld.Domain.Behavior.Needs;
@@ -11,21 +13,38 @@ public sealed class NeedLevels
     [JsonConstructor]
     public NeedLevels(int[] values, long settledMs, long reviewedDay, int low = 0)
     {
-        Values = values;
+        if (values.Length > Cells) throw new ArgumentOutOfRangeException(nameof(values), values.Length, $"no máximo {NeedCatalog.MaxInner} necessidades de dentro");
+        _length = values.Length;
+        values.CopyTo(All());
         SettledMs = settledMs;
         ReviewedDay = reviewedDay;
         Low = low;
     }
 
-    /// <summary>Os níveis e, depois deles, o que o estado da pessoa (medo, despensa, ofício...) soma por hora desde a última revisão: juntos, o acerto lê um lugar só da memória.</summary>
-    public int[] Values { get; }
+    private const int Cells = 2 * NeedCatalog.MaxInner;
+
+    /// <summary>Os níveis e, depois deles, o que o estado da pessoa (medo, despensa, ofício...) soma por hora desde a última revisão. Dentro do próprio
+    /// objeto: o acerto lê um lugar só da memória.</summary>
+    [InlineArray(Cells)]
+    private struct Row
+    {
+        private int _first;
+    }
+
+    private Row _all;
+    private readonly int _length;
+
+    private Span<int> All() => MemoryMarshal.CreateSpan(ref Unsafe.As<Row, int>(ref _all), _length);
+
+    /// <summary>Uma cópia de tudo, como é gravado; quem mexe usa <see cref="Levels"/> e <see cref="StateRates"/>.</summary>
+    public int[] Values => All().ToArray();
 
     [JsonIgnore]
-    public int Count => Values.Length / 2;
+    public int Count => _length / 2;
 
-    public Span<int> Levels() => Values.AsSpan(0, Values.Length / 2);
+    public Span<int> Levels() => All()[..(_length / 2)];
 
-    public Span<int> StateRates() => Values.AsSpan(Values.Length / 2);
+    public Span<int> StateRates() => All()[(_length / 2)..];
 
     /// <summary>Instante (ms) do último acerto.</summary>
     public long SettledMs { get; set; }
