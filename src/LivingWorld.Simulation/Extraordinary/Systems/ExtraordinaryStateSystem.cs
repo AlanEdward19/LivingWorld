@@ -104,7 +104,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     internal static void AcquireGenetic(WorldState world, TickContext ctx, Npc npc, string powerId, long? causeEventId) =>
         Acquire(world, ctx, npc, powerId, "genetic:onset", causeEventId);
 
-    private static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId)
+    internal static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId)
     {
         var existing = world.CarrierOf(npc.Id);
         if (existing?.PowerIds.Contains(powerId, StringComparer.Ordinal) == true) return;
@@ -127,7 +127,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     }
 
     /// <summary>O gatilho do ambiente só desperta quem tem o genótipo, quando o poder declara isso (AD-156).</summary>
-    private static bool PassesGenotypeGate(WorldState world, Npc npc, string powerId) =>
+    internal static bool PassesGenotypeGate(WorldState world, Npc npc, string powerId) =>
         !PowerInheritanceRules.Resolve(world.Extraordinary.InheritanceRules).For(powerId).TriggerRequiresGenotype
         || PowerGenome.Find(world, powerId) is { } locus && PowerGeneticsMechanic.HasAffectedGenotype(world, npc, locus);
 
@@ -155,17 +155,23 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     public static Result<ExtraordinaryCarrierState?> RevokeAuthored(
         WorldState world, TickContext ctx, NpcId npcId, string powerId)
     {
-        var npc = world.FindNpc(npcId);
-        var existing = world.CarrierOf(npcId);
-        if (npc is null || existing is null || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal))
+        if (world.FindNpc(npcId) is not { } npc || world.CarrierOf(npcId) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal))
             return Result<ExtraordinaryCarrierState?>.Fail("PowerId: poder não pertence ao NPC");
+        return Result<ExtraordinaryCarrierState?>.Ok(Lose(world, ctx, npc, powerId, "authoring:web"));
+    }
+
+    /// <summary>O poder deixa a pessoa; sem nenhum outro, deixa de ser portadora. <paramref name="why"/> vai para o registro.</summary>
+    internal static ExtraordinaryCarrierState? Lose(WorldState world, TickContext ctx, Npc npc, string powerId, string why)
+    {
+        var npcId = npc.Id;
+        if (world.CarrierOf(npcId) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal)) return world.CarrierOf(npcId);
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
         ExtraordinaryCarrierState? resolved = ids.Count == 0 ? null : Resolve(world, npc, ids);
         if (resolved is null) world.RemoveExtraordinaryCarrier(npcId);
         else world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
-        ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|authoring:web", sourceSystem: SystemName);
-        return Result<ExtraordinaryCarrierState?>.Ok(resolved);
+        ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|{why}", sourceSystem: SystemName);
+        return resolved;
     }
 
     internal static ExtraordinaryCarrierState Resolve(WorldState world, Npc npc, IReadOnlyList<string> powerIds)

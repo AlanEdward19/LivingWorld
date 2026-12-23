@@ -126,10 +126,14 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
     {
         double product = 1;
         bool found = false;
+        bool bodily = ReferenceEquals(primitive, Strength) || ReferenceEquals(primitive, ReactionSpeed);
         foreach (var effect in PowerEffects.Of(world, carrier))
         {
             if (!primitive.TryParse(effect, out double multiplier))
-                continue;
+            {
+                if (!bodily || !NativeBodyMechanic.Native.TryParse(effect, out var native)) continue;
+                multiplier = PowerBody.GravityFactor(world, native); // ADR-0073: o corpo de outra gravidade
+            }
             product *= multiplier;
             found = true;
         }

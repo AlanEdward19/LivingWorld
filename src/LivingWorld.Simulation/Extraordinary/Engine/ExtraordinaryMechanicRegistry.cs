@@ -74,6 +74,7 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new GrabMechanic(),
         new ResistMechanic(),
         new DangerSenseMechanic(),
+        new NativeBodyMechanic(),
         new AscendMechanic(),
         new LeapMechanic(),
         new TetherMechanic(),

@@ -39,6 +39,7 @@ public static class PowerEffects
     /// <summary>Os tokens de efeito que valem agora: os dos poderes, em ordem de id, e por último os da forma ativa.</summary>
     public static IEnumerable<string> Of(WorldState world, ExtraordinaryCarrierState carrier)
     {
+        if (carrier.Runtime?.WeakenedBy is not null) yield break; // o que o enfraquece cala tudo que age sozinho
         foreach (var descriptor in Powers(world, carrier))
             foreach (string effect in descriptor.Effects) yield return effect;
         if (ActiveForm(world, carrier) is not { } form) yield break;

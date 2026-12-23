@@ -122,6 +122,9 @@ public sealed record ExtraordinaryScenarioData
     /// <summary>Genética dos poderes (AD-156). Null → <see cref="PowerInheritanceRules.Default"/>; nulo no snapshot sem poderes.</summary>
     public PowerInheritanceRules? InheritanceRules { get; init; }
 
+    /// <summary>ADR-0073: ambiente, emissores, exposição e objetos que dão poder. Nulo = nada disso no mundo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerOriginRules? Origins { get; init; }
+
     public ExtraordinaryScenarioData(
         bool enabled,
         IReadOnlyList<PowerDescriptor> descriptors,

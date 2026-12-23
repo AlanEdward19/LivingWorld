@@ -23,7 +23,7 @@ public readonly record struct PowerLearnRule(PowerLearnKind Kind, string Key, in
 public readonly record struct PowerLossRule(PowerLossKind Kind, string Key, int Level);
 
 /// <summary>ADR-0073: o parser único (carga do cenário e motor) dos tokens de energia e de forma. O erro cita o token.</summary>
-public static class PowerFormTokens
+public static partial class PowerFormTokens
 {
     private static readonly string[] Emotions = ["fear", "anger", "joy", "grief", "shame"];
 

@@ -50,6 +50,7 @@ public static class PowerForms
         if (!carrier.IsManifested) return $"{PlayerCommands.Conflict} formId: o poder não está manifestado";
         long wait = PowerCasts.ReadyInMs(world, carrier, TimerKey(formId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} formId: a forma ainda se recupera (faltam {wait} ms)");
+        if (carrier.Runtime?.WeakenedBy is { } type) return $"{PlayerCommands.Conflict} formId: '{type}' enfraquece {npc.Name}";
         if (LossOf(world, ctx, npc, carrier, found.Form) is { } loss) return $"{PlayerCommands.Conflict} formId: {npc.Name} não sustenta a forma agora ({loss})";
         if (found.Form.DrainPerSecond > 0 && PowerEnergy.NowMilli(world, npc, carrier) <= 0) return $"{PlayerCommands.Conflict} formId: sem energia";
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, found.Power.Id, found.Form.Costs) is { } cost
@@ -59,6 +60,7 @@ public static class PowerForms
     /// <summary>Assume a forma: paga, sai da anterior (que entra em recarga) e marca o fim.</summary>
     internal static Result<Unit> Switch(WorldState world, TickContext ctx, Npc npc, string formId)
     {
+        PowerEmissions.Refresh(world, ctx, npc);
         if (Refusal(world, ctx, npc, formId) is { } refused) return Result<Unit>.Fail(refused);
         var (power, form) = Find(world, world.CarrierOf(npc.Id)!, formId)!.Value;
         if (world.CarrierOf(npc.Id)!.Runtime?.FormId is not null) Leave(world, ctx, npc, "troca");
@@ -76,6 +78,7 @@ public static class PowerForms
         Reschedule(world, ctx, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{power.Id}|{formId}|assumiu", PowerRealtimeSystem.SystemName);
         PowerWitness.Shown(world, ctx, npc, power);
+        PowerArtifacts.Wear(world, ctx, npc);
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -143,6 +146,7 @@ public static class PowerForms
             switch (rule.Value.Kind)
             {
                 case PowerLossKind.Stat when NpcStatAccessors.TryGet(rule.Value.Key, out var stat) && stat.Read(npc, ctx.CurrentTick) < rule.Value.Level: return stat.Key;
+                case PowerLossKind.Weakness when carrier.Runtime?.WeakenedBy is not null: return "fraqueza";
                 case PowerLossKind.Sleep when npc.CurrentAction == ActionType.Sleep: return "sono";
                 case PowerLossKind.Emotion when Feels(world, npc, rule.Value.Key, ctx.CurrentTick) >= rule.Value.Level: return "emocao";
             }

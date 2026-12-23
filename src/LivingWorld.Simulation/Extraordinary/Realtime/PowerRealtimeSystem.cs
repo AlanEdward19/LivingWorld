@@ -18,6 +18,12 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         if (!world.Extraordinary.Enabled) return;
+        if (world.Extraordinary.Origins is { } origins)
+        {
+            PowerArtifacts.Hourly(world, ctx, origins);
+            PowerEmissions.Expose(world, ctx, origins);
+            foreach (var (_, npc) in world.LivingCarriers().ToList()) PowerEmissions.Refresh(world, ctx, npc);
+        }
         foreach (var (state, npc) in world.LivingCarriers().ToList())
         {
             if (!npc.IsAlive || !Uses(world, state)) continue;

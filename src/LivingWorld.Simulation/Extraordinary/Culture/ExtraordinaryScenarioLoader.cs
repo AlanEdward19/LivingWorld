@@ -64,8 +64,11 @@ public static class ExtraordinaryScenarioLoader
         if (!genetics.IsSuccess)
             return Result<ExtraordinaryScenarioData>.Fail(genetics.Error!);
 
+        var origins = PowerOriginLoader.Load(block, descriptors); // ADR-0073: opcional
+        if (!origins.IsSuccess) return Fail(origins.Error!);
+
         return Result<ExtraordinaryScenarioData>.Ok(
-            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value));
+            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value });
     }
 
     private static Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>> ParseCulturalResponses(JsonObject block)

@@ -26,6 +26,7 @@ public static class PowerCommands
             return $"{PlayerCommands.NotFound} powerId: {npc.Name} não porta o poder '{powerId}'";
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
+        if (carrier.Runtime?.WeakenedBy is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} powerId: o poder ainda se recupera (faltam {wait} ms)");
         return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, power.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;
@@ -48,6 +49,7 @@ public static class PowerCommands
     /// <summary>Usa o poder. Passada a recusa, a tentativa aconteceu (custo e registro): o resultado diz se pegou e, se não, por quê.</summary>
     public static Result<PowerUseResult> Use(WorldState world, TickContext ctx, Npc npc, string powerId, NpcId? target, CellCoord? cell, double? heightM = null)
     {
+        PowerEmissions.Refresh(world, ctx, npc);
         if (Steer(world, ctx, npc, powerId, heightM) is { } steered) return steered;
         if (UseRefusal(world, ctx, npc, powerId) is { } refused) return Result<PowerUseResult>.Fail(refused);
         if (target is { } wanted && world.FindNpc(wanted) is not { IsAlive: true })
@@ -55,6 +57,7 @@ public static class PowerCommands
         if (cell is { } at && !world.Map.TryGetCell(at, out _)) return Result<PowerUseResult>.Fail("x, y: fora do mapa");
         StopCharge(world, ctx, npc);
         var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
+        if (done.IsSuccess) PowerArtifacts.Wear(world, ctx, npc);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));
     }

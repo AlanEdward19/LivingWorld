@@ -55,9 +55,10 @@ public static class CrimeEventNarrator
             "pessoa" => $"de {who(1)}",
             "casa" => $"da casa de {who(1)}",
             "banca" => $"da oficina de {who(1)}",
+            "artefato" => $"de {who(1)}",
             _ => $"da caixa da oficina de {who(1)}",
         };
-        string what = at(4) == "moeda" ? $"{at(5)} moedas" : $"{at(5)} de {at(4)}";
+        string what = at(4) == "moeda" ? $"{at(5)} moedas" : at(4) == "artefato" ? "um objeto que dá poder" : $"{at(5)} de {at(4)}";
         return at(7) == "levou"
             ? $"{who(0)} furtou {what} {from} ({Motive(at(3), g)}, valor {at(6)}); {Seen(at(8))}"
             : $"{who(0)} tentou furtar {from} ({Motive(at(3), g)}) e falhou; {Seen(at(8))}";

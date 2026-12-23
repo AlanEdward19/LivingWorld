@@ -118,7 +118,7 @@ internal static class PowerRealtimeLoader
     private static string? Known(string token, ExtraordinaryMechanicKind kind) =>
         ExtraordinaryPrimitiveCatalog.Validate(ExtraordinaryMechanicRegistry.Default, token, kind).Error;
 
-    private static JsonObject Object(JsonNode? node, string at, params string[] fields)
+    internal static JsonObject Object(JsonNode? node, string at, params string[] fields)
     {
         if (node is not JsonObject block) throw new FieldError($"{at}: objeto inválido");
         foreach (var (name, _) in block)
@@ -126,28 +126,28 @@ internal static class PowerRealtimeLoader
         return block;
     }
 
-    private static double Number(JsonObject block, string at, string field, double missing, double min, double max)
+    internal static double Number(JsonObject block, string at, string field, double missing, double min, double max)
     {
         if (block[field] is not { } node) return missing;
         if (node is JsonValue value && value.TryGetValue(out double number) && number >= min && number <= max) return number;
         throw new FieldError(FormattableString.Invariant($"{at}.{field}: deve estar em [{min}, {max}]"));
     }
 
-    private static long Whole(JsonObject block, string at, string field)
+    internal static long Whole(JsonObject block, string at, string field)
     {
         if (block[field] is not { } node) return 0;
         if (node is JsonValue value && value.TryGetValue(out long number) && number is >= 0 and <= MaxMs) return number;
         throw new FieldError($"{at}.{field}: inteiro em [0, {MaxMs}] ms");
     }
 
-    private static string? Text(JsonObject block, string at, string field)
+    internal static string? Text(JsonObject block, string at, string field)
     {
         if (block[field] is not { } node) return null;
         if (node is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text)) return text;
         throw new FieldError($"{at}.{field}: texto vazio ou inválido");
     }
 
-    private static List<string> Tokens(JsonObject block, string at, string field, Func<string, string?> refuse)
+    internal static List<string> Tokens(JsonObject block, string at, string field, Func<string, string?> refuse)
     {
         if (block[field] is not { } node) return [];
         if (node is not JsonArray array) throw new FieldError($"{at}.{field}: deve ser uma lista");
@@ -162,6 +162,6 @@ internal static class PowerRealtimeLoader
         return tokens;
     }
 
-    /// <summary>Só dentro deste leitor: sai como <c>Result</c> em <see cref="Load"/>.</summary>
-    private sealed class FieldError(string message) : Exception(message);
+    /// <summary>Só dentro dos leitores deste bloco: sai como <c>Result</c> na carga.</summary>
+    internal sealed class FieldError(string message) : Exception(message);
 }

@@ -50,7 +50,7 @@ public static class PowerEnergy
     public static double RatePerHour(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy)
     {
         double rate = 0;
-        foreach (string token in energy.Regen)
+        foreach (string token in carrier.Runtime?.WeakenedBy is null ? energy.Regen : [])
         {
             var parsed = PowerFormTokens.Regen(token);
             if (!parsed.IsSuccess) continue; // a carga recusa; só o descritor montado em código chega aqui
@@ -58,7 +58,7 @@ public static class PowerEnergy
             rate += perHour * source switch
             {
                 PowerEnergySource.Rest => npc.CurrentAction == ActionType.Sleep ? 1 : 0,
-                PowerEnergySource.Sun => InSun(world, npc) ? 1 : 0,
+                PowerEnergySource.Sun => InSun(world, npc) ? PowerBody.StarFactor(world, carrier) : 0,
                 PowerEnergySource.Food => npc.HungerAt(world.CurrentDate.TotalHours) / 100.0,
                 PowerEnergySource.Training => (carrier.Runtime?.MasteryMilli ?? 0) / (double)FullMastery,
                 _ => 1,
