@@ -30,7 +30,7 @@ public sealed record KinRules
 
     /// <summary>Chance por ano de um casado de temperamento médio, com oportunidade, começar um caso; vale no lugar de
     /// <see cref="UnionRules.AffairPerYear"/>, que não tinha fonte e dava o dobro das pesquisas.</summary>
-    public double AffairPerYear { get; init; } = 0.025;
+    public double AffairPerYear { get; init; } = 0.02;
 
     /// <summary>Quem abandona a família sem outra cidade para onde ir procura parente ou amigo na vila, em vez de ficar na rua.</summary>
     public bool AbandonmentFindsShelter { get; init; } = true;
