@@ -532,6 +532,8 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 		if is_nan(drape_floor) and not lying and not flat: # o chão medido sob a roda da barra (o degrau à frente): a barra sobe com ele
 			var reach_r := _hem_r * maxf(now.x, now.z)
 			support = maxf(support, maxf(a.foot_ground(reach_r), a.foot_ground(-reach_r)))
+			if a.probe_now: # #611: e dos lados (quem anda rente à água tem a margem subindo de um lado só)
+				support = maxf(support, maxf(a.foot_ground(0.0, reach_r), a.foot_ground(0.0, -reach_r)))
 		var room: float = (a._body.position.y + b.y.y * 0.43 - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
 		sy = clampf(room, 0.05, 1.0)
 	# dobrada, a roda também fecha (o pano cai rente ao colo, não fica armado sobre o braço da poltrona); deitada, assenta rente às costas

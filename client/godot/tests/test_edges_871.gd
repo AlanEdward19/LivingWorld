@@ -72,6 +72,20 @@ func test_a_river_that_reaches_the_edge_goes_on_past_it() -> void:
 	app.queue_free()
 
 
+## #611 com #871: quem lê o chão (pés, bichos, detector) acha fora do mapa a mesma altura desenhada: o leito segue cavado até o fim da faixa.
+func test_the_ground_read_past_the_edge_is_the_bed_that_was_drawn() -> void:
+	var app = await S.city_app(tree)
+	_river_map(app)
+	var terrain = app.world_view.terrain
+	for x: float in [-0.3, -2.5, -5.0, -9.9, 14.3, 19.0, 23.9]:
+		check(absf(terrain.height_at(Vector3(x, 0, 5.0)) + Water.BED) < 0.001, "o meio do rio a x = %.1f" % x)
+	check(is_nan(terrain.height_at(Vector3(-10.5, 0, 5.0))), "acabou a faixa: não há chão cavado")
+	check(is_nan(terrain.height_at(Vector3(-5.0, 0, 2.0))), "fora do rio, o plano")
+	var data: Dictionary = terrain._surface
+	check(absf(Surface.bed_at(data, Vector3(-8.0, 0, 5.0)) + Water.BED) < 0.001, "a cor da água lá fora sai do mesmo leito, sem extrapolar a célula da borda")
+	app.queue_free()
+
+
 func test_no_rain_streak_is_large_on_the_screen_and_at_night_it_does_not_glow() -> void:
 	var worst := 0.0
 	var before := 0.0
