@@ -58,8 +58,7 @@ public sealed record ScenarioWorldRules(
                 return Result<ScenarioWorldRules>.Fail(invalid.Error!);
             if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
                 return Result<ScenarioWorldRules>.Fail(mute.Error!);
-            if (WrongPursuit(players))
-                return Result<ScenarioWorldRules>.Fail($"Players.{PursuitError}");
+            if (WrongPossession(players) is { } minutes) return Result<ScenarioWorldRules>.Fail($"Players.{minutes}");
         }
 
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
@@ -68,6 +67,9 @@ public sealed record ScenarioWorldRules(
 
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json); // #68
         if (!presence.IsSuccess) return Result<ScenarioWorldRules>.Fail(presence.Error!);
+
+        var invention = InventionScenarioReader.Read(root["Invention"]); // AD-141, #176
+        if (!invention.IsSuccess) return Result<ScenarioWorldRules>.Fail(invention.Error!);
 
         var world = new ScenarioWorldRules(
             rules.Over(nameof(WorldState.FamilyRules), family.Value!),
@@ -87,20 +89,23 @@ public sealed record ScenarioWorldRules(
             // AD-135: água de rio e fonte ligada por padrão
             rules.Over(nameof(WorldState.NaturalWaterRules), Off(root, "NaturalWater") ? NaturalWaterRules.Disabled : NaturalWaterRules.Default),
             // AD-141 e AD-149: invenção ligada por padrão, a mesma do cenário de código
-            rules.Over<InventionRules?>(nameof(WorldState.InventionRules), Off(root, "Invention") ? null : ScenarioRunner.DefaultInventionRules, offBy: "Invention"),
+            rules.Over<InventionRules?>(nameof(WorldState.InventionRules), invention.Value, offBy: "Invention"),
             // AD-160b: cérebro ligado por padrão, como o cenário de código
             rules.Over<BrainRules?>(nameof(WorldState.BrainRules), Off(root, "Brain") ? null : BrainRules.Default, offBy: "Brain"),
             rules.Over(nameof(WorldState.PlayerRules), players),
             rules.Over(nameof(WorldState.CosmosRules), cosmos.Value, offBy: "Cosmos"),
             rules.Over(nameof(WorldState.PresenceRules), presence.Value));
         return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong)
-            : WrongPursuit(world.Player) ? Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Player.{PursuitError}")
+            : WrongPossession(world.Player) is { } wrongMinutes ? Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Player.{wrongMinutes}")
             : Result<ScenarioWorldRules>.Ok(world);
     }
 
-    private const string PursuitError = "Possession.PursuitMinutesValue: deve ficar entre 1 e 60";
-
-    private static bool WrongPursuit(PlayerRules? players) => players?.Possession?.PursuitMinutesValue is < 1 or > 60; // #954
+    private static string? WrongPossession(PlayerRules? players) => players?.Possession switch
+    {
+        { PursuitMinutesValue: < 1 or > 60 } => "Possession.PursuitMinutesValue: deve ficar entre 1 e 60", // #954
+        { SightingMinutesValue: < 1 or > 1440 } => "Possession.SightingMinutesValue: deve ficar entre 1 e 1440", // #1059
+        _ => null,
+    };
 
     private static bool Off(JsonObject root, string block) => root[block]?["Enabled"]?.GetValue<bool>() == false;
 }

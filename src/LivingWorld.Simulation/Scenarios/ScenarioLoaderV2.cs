@@ -145,6 +145,8 @@ public static class ScenarioLoaderV2
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
         if (!multiverse.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(multiverse.Error!);
+        if (multiverse.Value?.Words?.Validate(id => world.PopulationCatalog.IsValidProfession(new(id)), id => world.Map.Catalog.IsValidResource(new(id))) is { } unknown)
+            return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
         world.UseMultiverse(multiverse.Value);
         if (rules.Player is { } players) world.UsePlayers(players);
         world.UsePresence(rules.Presence);

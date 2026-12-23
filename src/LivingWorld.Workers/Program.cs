@@ -98,6 +98,12 @@ if (args.Length == 3 && args[0] == "catalog-history-hash")
 }
 
 // Sensor entre processos com aluguel, preço dinâmico e diária ativos.
+if (args.Length == 2 && args[0] == "furniture-digest") // #182: o lugar de cada peça de cada prédio de um cenário (arquivo JSON)
+{
+    Console.WriteLine(FurnitureDigestCommand.Run(args[1]));
+    return 0;
+}
+
 if (args.Length == 3 && args[0] == "lodging-hash")
 {
     Console.WriteLine(LodgingProbe.Run(ulong.Parse(args[1]), long.Parse(args[2])));

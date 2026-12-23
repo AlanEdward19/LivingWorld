@@ -163,6 +163,17 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
             [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
+            [WorldEventKind.GaleBegan] = "Vendaval: todos correm para debaixo de teto",
+            [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",
+            [WorldEventKind.DistantWorldEnded] = "Um mundo distante acabou, e alguém conseguiu fugir dele",
+            [WorldEventKind.StrangerFell] = "Alguma coisa caiu do céu perto daqui",
+            [WorldEventKind.StrangerFound] = "Alguém foi achado onde a coisa caiu",
+            [WorldEventKind.StrangerRaised] = "Uma família passou a criar quem veio do céu",
+            [WorldEventKind.StrangerLost] = "Ninguém chegou a tempo onde a coisa caiu",
+            [WorldEventKind.RelicFell] = "Uma pedra estranha caiu do céu",
+            [WorldEventKind.RelicFound] = "Alguém levou para casa uma coisa que veio de fora",
+            [WorldEventKind.RelicMade] = "Alguém fez um objeto de uma matéria estranha",
+            [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
         };
 
     public static string Describe(WorldEventKind kind) =>

@@ -52,7 +52,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Emergence` | `Emergence` | desligada | próprio | próprio | = | = | próprio | próprio | próprio | próprio |
 | `Family` | uniões por época | da vila | = | próprio | = | próprio | próprio | próprio | próprio | próprio |
 | `History` | — | poda em 0,4 | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
-| `Invention` | `Invention` | ligada | = | = | = | = | = | = | = | = |
+| `Invention` | `Invention` | ligada | próprio | = | = | = | = | = | = | = |
 | `LifeStage` | — | 14 e 64 anos | = | = | = | = | = | = | = | = |
 | `NaturalWater` | `NaturalWater` | ligada | = | = | = | = | = | = | = | = |
 | `Needs` | `Needs`, campos de raiz | da vila | = | = | = | próprio | próprio | = | = | = |
