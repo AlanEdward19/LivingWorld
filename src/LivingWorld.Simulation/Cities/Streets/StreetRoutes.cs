@@ -131,6 +131,11 @@ internal sealed class StreetRouteState
     public readonly Dictionary<int, int> YardOwner = [];
     /// <summary>#674: as retas que contornam um quintal, por par de pontas (a menor primeiro).</summary>
     public readonly Dictionary<long, BentLine> Bends = [];
+    /// <summary>#674: o que os contornos guardados ocupam (<c>MaxBendSize</c>) e, diagnóstico, quantos foram procurados desde o início.</summary>
+    public int BendSize, BendLimit = StreetRoutes.MaxBendSize;
+    public long BendsMade;
+    /// <summary>#674: a rede tem célula que se vadeia (o vau de um trecho dela não se sabe sem buscá-lo).</summary>
+    public bool NetWades;
     public int[] Door = [];
     public int[] Facing = [];
     public bool[] DoorOver = [];
@@ -339,9 +344,9 @@ public static partial class StreetRoutes
         int ownerO = PropertyOf(state, o), ownerD = PropertyOf(state, d);
         if (ownerO != 0 && ownerO == ownerD) return null;
         int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
-        var direct = Line(state, a, b);
-        if (direct.Yard) direct.Cost += BendExtra(state, a, b);
-        return (direct.Cost + direct.Water * state.FordPerCell + extraA + extraB + 1e-9) * (1 + 1e-9);
+        // #674: a reta que cruza quintal dá a volta, e a volta não se procura aqui: a guardada, ou o teto da ida pela rede (a outra candidata)
+        if ((LineCeiling(state, a, b, Line(state, a, b)) ?? NetCeiling(state, a, b)) is not { } ceiling) return null;
+        return (ceiling + extraA + extraB + 1e-9) * (1 + 1e-9);
     }
 
     /// <summary>AD-192 (08d 177), diagnóstico: o custo que a rota de <paramref name="origin"/> a <paramref name="destination"/> minimiza
@@ -415,10 +420,16 @@ public static partial class StreetRoutes
         state.FordPerCell = fordPerCell;
         if (surfaces || obstaclesChanged || fresh)
         {
-            for (int i = 0; i < state.Walk.Length; i++) state.Walk[i] = state.Net[i] && state.Owner[i] == 0;
+            state.NetWades = false;
+            for (int i = 0; i < state.Walk.Length; i++)
+            {
+                state.Walk[i] = state.Net[i] && state.Owner[i] == 0;
+                state.NetWades |= state.Walk[i] && state.Wade[i];
+            }
             BuildAdjacency(state);
         }
         if (fresh || surfaces || obstaclesChanged || ford) { state.Pairs.Clear(); state.RouteVersion++; }
+        if (ford) ClearBends(state); // #674: o contorno pesa o vau
         if (obstaclesChanged && !surfaces) ClearLegs(state); // o trecho da rede não entra em célula de prédio
         if (surfaces || obstaclesChanged || fresh || state.HubsStamp != world.Workplaces.Count) BuildHubs(world, state);
         world.RouteState = state;
@@ -614,8 +625,8 @@ public static partial class StreetRoutes
         int a = Snap(state, o, out double extraA), b = Snap(state, d, out double extraB);
         var direct = Line(state, a, b);
         var best = (direct.Cost, direct.Water, direct.OffNet, E: -1, X: -1);
-        // #674: a reta que cruza um quintal dá a volta, e a volta só se procura se a rede de caminhos não ganha da própria reta (ela nunca custa menos)
-        double straight = direct.Cost + direct.Water * state.FordPerCell;
+        // #674: a reta que cruza um quintal dá a volta, e a volta só se procura se a rede de caminhos não ganha da própria reta sem o vau (ela nunca custa menos)
+        double straight = direct.Cost + LeastWater(direct) * state.FordPerCell;
         bool bend = direct.Yard;
         void Around()
         {
@@ -623,7 +634,7 @@ public static partial class StreetRoutes
             bend = false;
             var bent = Bend(state, a, b, out _);
             double cost = direct.Cost + bent.Extra;
-            if (cost + direct.Water * state.FordPerCell <= best.Cost + best.Water * state.FordPerCell) best = (cost, direct.Water, bent.OffNet, -1, -1);
+            if (cost + bent.Water * state.FordPerCell <= best.Cost + best.Water * state.FordPerCell) best = (cost, bent.Water, bent.OffNet, -1, -1);
         }
         if (bend) best.Cost = double.PositiveInfinity;
         if (state.AnyNet && a != b && state.Entry[a] >= 0 && state.Entry[b] >= 0)
@@ -634,14 +645,14 @@ public static partial class StreetRoutes
             // AD-185: o trecho pela rede nem é buscado quando nem o limite inferior dele vence a reta (a escolha seria a mesma)
             int ddx = Math.Abs(e % state.W - x % state.W), ddy = Math.Abs(e / state.W - x / state.W);
             double floor = first.Cost + last.Cost + LegFloor(state, e, x, state.NetRate * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy)))
-                + (first.Water + last.Water) * state.FordPerCell;
+                + (LeastWater(first) + LeastWater(last)) * state.FordPerCell;
             if (floor >= straight) Around();
             var leg = floor >= best.Cost + best.Water * state.FordPerCell ? null
                 : e == x ? new NetLeg { Cost = 0, Path = [e] } : Leg(state, e, x);
             if (leg is not null && !double.IsPositiveInfinity(leg.Cost))
             {
                 double cost = first.Cost + leg.Cost + last.Cost + Detours(state, a, e, first.Yard, x, b, last.Yard);
-                int water = first.Water + last.Water + WaterOn(state, leg.Path);
+                int water = WaterOf(state, a, e, first) + WaterOf(state, x, b, last) + WaterOn(state, leg.Path);
                 if (cost + water * state.FordPerCell < best.Cost + best.Water * state.FordPerCell)
                     best = (cost, water, OffNetOf(state, a, e, first) + OffNetOf(state, x, b, last), e, x);
             }
@@ -661,13 +672,13 @@ public static partial class StreetRoutes
                         var f2 = Line(state, cx, b);
                         int ex = Math.Abs(ce % state.W - cx % state.W), ey = Math.Abs(ce / state.W - cx / state.W);
                         double bound = f1.Cost + f2.Cost + LegFloor(state, ce, cx, state.NetRate * (Math.Max(ex, ey) + 0.41421356237309515 * Math.Min(ex, ey)))
-                            + (f1.Water + f2.Water) * state.FordPerCell;
+                            + (LeastWater(f1) + LeastWater(f2)) * state.FordPerCell;
                         if (bound >= straight) Around();
                         if (bound >= best.Cost + best.Water * state.FordPerCell) continue;
                         var alt = ce == cx ? new NetLeg { Cost = 0, Path = [ce] } : Leg(state, ce, cx);
                         if (double.IsPositiveInfinity(alt.Cost)) continue;
                         double cost = f1.Cost + alt.Cost + f2.Cost + Detours(state, a, ce, f1.Yard, cx, b, f2.Yard);
-                        int water = f1.Water + f2.Water + WaterOn(state, alt.Path);
+                        int water = WaterOf(state, a, ce, f1) + WaterOf(state, cx, b, f2) + WaterOn(state, alt.Path);
                         if (cost + water * state.FordPerCell < best.Cost + best.Water * state.FordPerCell)
                             best = (cost, water, OffNetOf(state, a, ce, f1) + OffNetOf(state, cx, b, f2), ce, cx);
                     }
@@ -836,7 +847,7 @@ public static partial class StreetRoutes
     private static void ClearLegs(StreetRouteState state)
     {
         state.Legs.Clear();
-        state.Bends.Clear();
+        ClearBends(state);
         foreach (var root in state.Fields.Keys.OrderBy(k => k)) state.FieldPool.Push(state.Fields[root]);
         state.Fields.Clear();
     }

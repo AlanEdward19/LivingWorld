@@ -11,6 +11,8 @@ internal sealed class BentLine
     public int[] Cells = [];
     public double Extra;
     public int OffNet;
+    /// <summary>As células d'água que a volta vadeia (sem as pontas, como na reta): as dela, não as da reta que ela substitui.</summary>
+    public int Water;
 }
 
 // #674 (AD-428): a cerca do quintal vale para quem anda. O quintal fica atrás da casa e a passagem na frente: entra-se nele por dentro da casa, então para
@@ -75,8 +77,54 @@ public static partial class StreetRoutes
         if (backward) (a, b) = (b, a);
         long key = ((long)a << 32) | (uint)b;
         if (state.Bends.TryGetValue(key, out var known)) return known;
-        if (state.Bends.Count >= MaxCachedPairs) state.Bends.Clear();
-        return state.Bends[key] = MakeBend(state, a, b);
+        var bend = MakeBend(state, a, b);
+        int size = bend.Cells.Length + BendOverhead;
+        if (state.BendSize + size > state.BendLimit) ClearBends(state);
+        state.BendSize += size;
+        return state.Bends[key] = bend;
+    }
+
+    /// <summary>O teto de memória dos contornos guardados, em inteiros de 4 bytes (8 MB): as células de cada um mais o que o objeto, o vetor e a
+    /// entrada na tabela ocupam. Cheio, esvazia: o contorno é função pura do mundo e sai igual.</summary>
+    internal const int MaxBendSize = 2_000_000;
+    private const int BendOverhead = 32;
+
+    private static void ClearBends(StreetRouteState state)
+    {
+        state.Bends.Clear();
+        state.BendSize = 0;
+    }
+
+    /// <summary>A água da reta, ou nenhuma se ela cruza quintal: a volta vadeia as células dela, que podem ser menos. É o piso.</summary>
+    private static int LeastWater((double Cost, int Water, int OffNet, bool Yard) line) => line.Yard ? 0 : line.Water;
+
+    private static int WaterOf(StreetRouteState state, int a, int b, (double Cost, int Water, int OffNet, bool Yard) line) =>
+        line.Yard ? Bend(state, a, b, out _).Water : line.Water;
+
+    /// <summary>Um teto de custo mais vau da reta como se anda, sem procurar a volta: a reta livre ou a volta já guardada; nulo sem ela.</summary>
+    private static double? LineCeiling(StreetRouteState state, int a, int b, (double Cost, int Water, int OffNet, bool Yard) line)
+    {
+        if (!line.Yard) return line.Cost + line.Water * state.FordPerCell;
+        long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+        return state.Bends.TryGetValue(key, out var bent) ? line.Cost + bent.Extra + bent.Water * state.FordPerCell : null;
+    }
+
+    /// <summary>Um teto da ida pela rede de caminhos entre as soleiras, só com leituras: o trecho nunca custa mais que ir de uma ponta a um marco e dele à
+    /// outra (a desigualdade triangular). A tabela dos marcos é a que a busca pela rede usa, feita uma vez por rede. Nulo sem rede, entre pedaços dela
+    /// sem ligação, se ela vadeia água (o vau do trecho só se sabe andando) ou se chegar a ela pede uma volta não guardada.</summary>
+    private static double? NetCeiling(StreetRouteState state, int a, int b)
+    {
+        if (!state.AnyNet || a == b || (state.NetWades && state.FordPerCell > 0)) return null;
+        int e = state.Entry[a], x = state.Entry[b];
+        if (e < 0 || x < 0) return null;
+        if (state.Comp[e] < 0 || state.Comp[e] != state.Comp[x]) return null;
+        if (LineCeiling(state, a, e, Line(state, a, e)) is not { } first || LineCeiling(state, x, b, Line(state, x, b)) is not { } last) return null;
+        if (e == x) return first + last;
+        var table = LandmarkTable(state);
+        int all = state.LmCells.Length, ne = state.NetId[e] * all, nx = state.NetId[x] * all;
+        double leg = double.PositiveInfinity;
+        for (int k = 0; k < all; k++) leg = Math.Min(leg, table[ne + k] + table[nx + k]);
+        return double.IsPositiveInfinity(leg) ? null : first + leg + Math.Max(0, state.Alt[x] - state.Alt[e]) * state.AltWeight + AStarStep + last;
     }
 
     private static double BendExtra(StreetRouteState state, int a, int b) => Bend(state, a, b, out _).Extra;
@@ -116,9 +164,15 @@ public static partial class StreetRoutes
             extra += Math.Max(0, length - Math.Sqrt(dx * dx + dy * dy)) * (state.Terrain[straight[from]] + state.Terrain[straight[to]]) / 2.0;
             i = to;
         }
-        int off = 0;
-        foreach (int c in cells) if (state.Kind[c] is 0 or Fenced && !state.Net[c] && !state.Water[c]) off++;
-        return new BentLine { Cells = [.. cells], Extra = extra * state.Base, OffNet = off };
+        int off = 0, water = 0;
+        for (int i = 0; i < cells.Count; i++)
+        {
+            int c = cells[i];
+            if (state.Kind[c] is 0 or Fenced && !state.Net[c] && !state.Water[c]) off++;
+            if (i > 0 && i < cells.Count - 1 && state.Wade[c]) water++;
+        }
+        state.BendsMade++;
+        return new BentLine { Cells = [.. cells], Extra = extra * state.Base, OffNet = off, Water = water };
     }
 
     /// <summary>O caminho a pé mais curto entre duas células que rodeia casas e quintais (A* de oito vizinhos, sem cortar a quina da cerca), preferindo o
@@ -138,7 +192,8 @@ public static partial class StreetRoutes
             int dx = Math.Abs(x - tx), dy = Math.Abs(y - ty);
             return unit * (Math.Max(dx, dy) + 0.41421356237309515 * Math.Min(dx, dy));
         }
-        double Weight(int c) => state.Kind[c] switch { 0 => state.Wade[c] ? 4 : state.Factor[c], 1 => SolidStep, 2 => GluedStep, _ => FencedStep };
+        double wade = 1 + Math.Max(3, state.FordPerCell / state.Base); // o vau pesa o que a rota cobra por ele
+        double Weight(int c) => state.Kind[c] switch { 0 => state.Wade[c] ? wade : state.Factor[c], 1 => SolidStep, 2 => GluedStep, _ => FencedStep };
         int size = 0;
         state.Seen[from] = stamp; state.G[from] = 0; state.Prev[from] = -1;
         Push(state, ref size, Left(fx, fy), from);
