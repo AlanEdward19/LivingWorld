@@ -123,6 +123,8 @@ public class PavingTechniqueTests
         world.AddTechnology(new Technology(culture, PavingTechnique.Category, new TechnologyVector([3, 6, 3]), 9, city, null, [city]));
         world.Scheduler.Schedule(new ScheduledEvent(world.NextEventIdAndAdvance(), WorldMillis.FromHours(500), "tech-discovery", $"{city.Value}|1|5.5.5"));
         world.Scheduler.Schedule(new ScheduledEvent(world.NextEventIdAndAdvance(), WorldMillis.FromHours(500), "tech-discovery", $"paving|{city.Value}|1|5.5.5"));
+        var maker = world.Npcs.First(n => n.IsAlive).Id.Value;
+        world.Invention!.Prototypes = [new() { NpcId = maker, Payload = $"M|{maker}|{city.Value}|1|5.5.5", City = city.Value, Steps = [new("montar", 1, 1, true, 600)] }]; // #196
         var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
         node.Remove("PavingRules");
         node["EmergenceRules"] = JsonNode.Parse("""{ "Enabled": true, "AxisNames": ["pace", "load", "reach"], "AxisMax": 7, "MinSkill": 25, "SpreadAffinity": 10 }""");
@@ -133,6 +135,7 @@ public class PavingTechniqueTests
         Assert.Equal(PavingTechnique.Category, Assert.Single(opened.Technologies).Category);
         var pending = Assert.Single(opened.Scheduler.Snapshot(), e => e.Payload?.Contains("5.5.5") == true);
         Assert.Equal(PavingTechniqueSystem.SystemName, pending.SystemName);
+        Assert.Null(opened.Invention!.Prototypes);
         ScenarioRunner.Create(4).Clock.Run(opened, 600); // e segue vivo
         Assert.Contains(opened.Npcs, n => n.IsAlive);
     }

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Emergence;
 using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Scenarios;
@@ -35,6 +36,14 @@ internal static class LegacyTechnology
     {
         technologies.RemoveAll(static t => t.Category == OldMobility);
         return technologies;
+    }
+
+    /// <summary>A bancada (#196) em que alguém montava a técnica de mobilidade da cidade some com ela.</summary>
+    internal static InventionLedger? Kept(InventionLedger? ledger)
+    {
+        if (ledger?.Prototypes is { } benches && benches.RemoveAll(static b => b.Payload.StartsWith("M|", StringComparison.Ordinal)) > 0 && benches.Count == 0)
+            ledger.Prototypes = null;
+        return ledger;
     }
 
     internal static List<ScheduledEvent> Kept(List<ScheduledEvent> events)
