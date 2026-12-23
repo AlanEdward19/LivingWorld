@@ -2,7 +2,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;

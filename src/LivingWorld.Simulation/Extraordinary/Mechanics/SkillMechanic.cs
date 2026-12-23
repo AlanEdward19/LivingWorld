@@ -1,5 +1,5 @@
-using LivingWorld.Domain.Extraordinary;
 using System.Globalization;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
