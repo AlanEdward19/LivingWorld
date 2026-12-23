@@ -37,7 +37,14 @@ semente dele (`cosmos_terrain.gd`), e a ficha diz "Superfície: ilustrativa". As
 mesma galáxia, os outros têm a do `cosmosId` deles.
 
 **A passagem.** A vista nasce com a luz, a exposição e a névoa que o mapa tem naquela hora (`cosmos_host.gd`, `cosmos_tone.gd`) e as larga
-logo acima. O som da cidade, música inclusive, some no mesmo trecho, pausa enquanto o mapa está coberto e volta de onde parou.
+logo acima. Embaixo do planeta fica uma foto do mapa tirada na subida (`cosmos_ground.gd`): estradas, campos e telhados não somem de um
+quadro para o outro. O som da cidade, música inclusive, some no mesmo trecho, pausa enquanto o mapa está coberto e volta de onde parou.
+
+**Nomes** (`cosmos_names.gd`). O do servidor manda. Onde ele só tem código: o nome do mundo salvo, "Lua", "Estrela do mundo", "Buraco negro
+central" ou um nome próprio tirado da semente (mesma semente, mesmo nome).
+
+**Tamanhos.** Entre o planeta e o sistema quase tudo é vazio: o corpo em foco e as luas dele são desenhados maiores que a escala. A ficha diz
+o tamanho de verdade. Da galáxia ao multiverso, a galáxia em volume dá lugar ao disco dentro da bolha no mesmo plano e tamanho.
 
 ## Peças (`Scenes/cosmos/`)
 
@@ -47,7 +54,9 @@ logo acima. O som da cidade, música inclusive, some no mesmo trecho, pausa enqu
 | `cosmos_view.gd`, `cosmos_host.gd`, `cosmos_tone.gd` | a vista, a cola com o jogo (relógio, mapa, cidades, som) e a cor do mapa na vista |
 | `cosmos_scale.gd`, `cosmos_camera.gd` | a escada de escalas e a câmera; viagem entre corpos |
 | `cosmos_data.gd`, `cosmos_read.gd`, `cosmos_model.gd`, `cosmos_math.gd` | pedir, validar, pôr no lugar |
-| `cosmos_quality.gd` | os três níveis de detalhe |
+| `cosmos_quality.gd`, `cosmos_sharpness.gd` | os três níveis de detalhe; a vista usa os pixels da janela de verdade e baixa a escala se a placa passar de 9 ms |
+| `cosmos_warm.gd`, `cosmos_bake.gd` | na tela de entrada, compilar um shader por quadro; assar céu, disco e nebulosas em faixas. Shader novo entra na lista de `cosmos_warm.gd` (um teste cobra) |
+| `cosmos_ground.gd`, `cosmos_names.gd` | a passagem do mapa ao chão do planeta; os nomes |
 | `cosmos_terrain.gd`, `cosmos_tones.gd` | relevo sorteado enquanto falta a rota; cores do chão |
 | `cosmos_bodies.gd`, `_orbits`, `_heavens`, `_multiverse`, `_lights` | as camadas do desenho; shaders em `shaders/cosmos/` |
 | `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |
@@ -57,16 +66,16 @@ Teto declarado de 48 MiB para todas as texturas (`Textures.CEILING`): no máximo
 as nebulosas, o ruído e o mapa pintado. Fechar a vista solta tudo; os testes conferem o pior caso e a soltura.
 
 ## Custo
-Script por quadro (mediana, headless): 0,2 a 0,8 ms conforme a escala; 63 nós com a vista aberta; no pior quadro medido, 22 desenhos
+Script por quadro (mediana, headless): 0,3 a 0,7 ms conforme a escala; 63 nós com a vista aberta; no pior quadro medido, 22 desenhos
 (Sistema Solar inteiro; 25 no meio da viagem). O teste trava 5 mil estrelas abaixo de 6 ms. O custo de verdade é de pixel: meça em placa.
 
 Se pesar: **Opções > Gráficos > Detalhe do espaço** (Leve, Média, Alta) muda na hora a resolução da vista, as oitavas do relevo, os passos do
 ar e do buraco negro e o número de nebulosas e estrelas de enfeite. No render por software, Média custa ~60% e Leve ~40% da Alta.
 
 ## Capturas e medida
-Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H]`; lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,
+Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H][,nitidez=E]` (`nitidez` prende a escala da imagem); lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,
 `cometa`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha) e `viagem` (sobe e volta
-medindo cada quadro). Sem a rota, os passos usam o exemplo do contrato. FPS por escala, em placa de verdade:
+medindo cada quadro). Um lugar que o mundo não tem é erro no log, e a câmera não se mexe. Sem a rota, os passos usam o exemplo do contrato. FPS por escala, em placa de verdade:
 
 ```bash
 bash scripts/godot-dev.sh --path client/godot --resolution 1600x900 -- --steps "wait:3;cosmos:planeta;perf:5,planeta;cosmos:sistema;perf:5,sistema;cosmos:buraco;perf:5,buraco;cosmos:galaxia;perf:5,galaxia;cosmos:multiverso;perf:5,multiverso;cosmos:viagem;quit"
