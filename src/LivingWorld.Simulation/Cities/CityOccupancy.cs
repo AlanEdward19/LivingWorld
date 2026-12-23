@@ -290,9 +290,16 @@ public static class CityOccupancy
         long population = CityPopulationQuery.Population(world, city.Id);
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
-        return SpatialBoundsResolver.ResolveCity(
-            city, population, world.Map.Width, world.Map.Height, boxes, Ring(world),
-            chainReachCells: ChainReach(world, population), anchorLoneBuilding: AnchorLone(world, city), absorbAll: AbsorbAll(world));
+        int ring = Ring(world), reach = ChainReach(world, population);
+        bool anchor = AnchorLone(world, city), absorbAll = AbsorbAll(world);
+        // #921: a conta só depende disto, e as caixas são a mesma lista enquanto nenhum prédio da cidade muda
+        var plan = Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known) && ReferenceEquals(known.BoxesAlone, boxes) ? known : null;
+        var key = (city.Location, population, world.Map.Width, world.Map.Height, ring, reach, anchor, absorbAll);
+        if (plan?.OwnGrowth is { } same && ReferenceEquals(same.Boxes, boxes) && same.Key == key) return same.Grown;
+        var grown = SpatialBoundsResolver.ResolveCity(
+            city, population, world.Map.Width, world.Map.Height, boxes, ring, chainReachCells: reach, anchorLoneBuilding: anchor, absorbAll: absorbAll);
+        if (plan is not null) plan.OwnGrowth = new GrowthMemo(boxes, key, grown);
+        return grown;
     }
 
     /// <summary>AD-192: sem regras de cidade (nenhum aglomerado funda filha), o limite da cidade vai até todo prédio dela (a casa de
@@ -619,8 +626,14 @@ public static class CityOccupancy
         return null;
     }
 
+    /// <summary>#921: o limite de uma cidade vizinha (<see cref="OwnGrowthBoundsIgnoringOtherCities"/>) e de que ele saiu.</summary>
+    private sealed record GrowthMemo(
+        IReadOnlyList<CityBounds> Boxes, (CellCoord At, long Population, int MapWidth, int MapHeight, int Ring, int Reach, bool Anchor, bool AbsorbAll) Key,
+        (CityBounds Bounds, bool IsDerived) Grown);
+
     private sealed class PlacementPlan
     {
+        public GrowthMemo? OwnGrowth;
         public CityBounds Bounds;
         public int MapWidth, MapHeight;
         public long[] Ids = [];
