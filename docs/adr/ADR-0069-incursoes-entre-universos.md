@@ -37,7 +37,7 @@ conta, porque é sorteado por quem hospeda. O save do universo que acaba continu
 
 **Quem joga nunca fica no universo que acaba.** O corpo conduzido, o personagem do jogador e a família dele sempre
 escapam; a partida segue no universo que ficou. Se os dois acabam, segue numa linha aberta do último instante antes do
-começo, mesmo com o multiverso cheio.
+começo, mesmo com o multiverso cheio. O personagem de quem está fora do jogo também escapa, e continua fora do mundo à espera do dono.
 
 **Queda no meio.** O desfecho, quem perde e quem joga são gravados antes de alguém partir; cada etapa seguinte é repetível. Aberto num universo que
 acabou (queda antes da troca, ou save dele pelo menu), o hospedeiro leva quem joga ao refúgio, achado pela seed; se for na virada do dia, também.
