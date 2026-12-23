@@ -912,6 +912,11 @@ static func run(app: Node, steps: Array) -> void:
 				if light_args.size() > 1:
 					app.store.climate = app.store.climate.duplicate()
 					app.store.climate.season_key = light_args[1]
+					var dressed: Dictionary = (app.store.climate.get("weather", {}) as Dictionary).duplicate() # #871: e a folhagem da estação (a foto de verão numa semente em janeiro saía cinza)
+					dressed.foliage = {"winter": {"fraction": 0.0, "phase": "bare", "turning": 0.0}, "spring": {"fraction": 1.0, "phase": "full", "turning": 0.0},
+						"summer": {"fraction": 1.0, "phase": "full", "turning": 0.0}, "autumn": {"fraction": 0.8, "phase": "turning", "turning": 0.8}}.get(light_args[1], {})
+					if dressed.size() > 1: # mundo sem o tempo do motor segue sem tempo
+						app.store.climate.weather = dressed
 					if light_args.size() > 2 and light_args[2] == "clear": # céu limpo e chão seco, nascer 6 h e pôr 18 h (mesma cena antes/depois)
 						var clear_sky: Dictionary = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
 						clear_sky.merge({"precipitation": "none", "intensity": "", "storm": false, "ground": "dry", "snow_cm": 0.0, "frost": false, "sunrise": 6.0, "sunset": 18.0}, true)
@@ -923,6 +928,7 @@ static func run(app: Node, steps: Array) -> void:
 						app.world_view._mark_ground()
 					app.store.climate_changed.emit()
 				app.day_cycle.hold(float(light_args[0]))
+				print("light: janelas acesas=", _window_light(app), " de ", app.store.buildings.size())
 				print("light: hora=", app.day_cycle.hour, " estação=", app.day_cycle.season, " fase=", app.day_cycle.phase_name(), " exposição=", snappedf(app.day_cycle.environment.tonemap_exposure, 0.01))
 			"sky": # #269: o céu que o cliente usa agora (hora, nascer e pôr do sol, fase, luz) e o tempo do motor que chegou
 				var cycle = app.day_cycle
@@ -2460,6 +2466,29 @@ static func _creator_set(app: Node, text: String) -> void:
 
 
 ## #637: o prédio mais perto do corpo a `min_m` metros ou mais (a âncora do prédio); 0 se o corpo não está na cena.
+## #540: a hora presa é só do desenho: o motor segue no relógio dele e, de dia, manda toda janela apagada (a foto das 21 h saía com a cidade preta e gente em
+## casa). Com a hora presa na noite, a janela acende onde há gente acordada debaixo do teto agora, a regra do motor (`ObservableProjector.AwakeInside`).
+static func _window_light(app) -> int:
+	var held: bool = app.day_cycle._night()
+	var awake := {}
+	for id in app.store.npcs:
+		var npc: Dictionary = app.store.npcs[id]
+		if held and int(npc.action if npc.action != null else 0) != 1: # 1 = dormir
+			awake[npc.cell] = true
+	var lit := 0
+	var changed: Array = []
+	for id in app.store.building_states:
+		var on := false
+		var info: Dictionary = app.store.buildings.get(id, {})
+		for part in info.get("footprint", []):
+			on = on or awake.has(info.cell + part.cell)
+		app.store.building_states[id].lit = on
+		changed.append(id)
+		lit += 1 if on else 0
+	app.store.building_states_changed.emit(changed)
+	return lit
+
+
 static func _building_away(app, min_m: float) -> int:
 	var Grid := preload("res://Scenes/grid.gd")
 	var body = app.world_view.npc_nodes.get(app.player_hud.npc_id) if app.world_view != null else null

@@ -397,6 +397,7 @@ var _cover: Array = [] ## [de, até] ou vazio
 ## o tempo do quadro (tempo de jogo: vale também na gravação); sem ele, a chamada vale como tempo passado.
 const CUT_HOLD_S := 0.6
 var _cover_s := 0.0 ## o relógio do recorte
+var cut_checks := 0 ## quantas vezes o recorte de um prédio foi refeito (os testes conferem que a câmera parada não refaz nenhum)
 var _cut_due := INF ## quando a primeira peça segura pode voltar
 
 
@@ -581,6 +582,7 @@ static func _hosts_of(box: AABB, walls: PackedInt32Array, boxes: Array[AABB]) ->
 ## #641: que peças do prédio somem agora (1) para o corpo aparecer. A peça recortada só volta quando a linha se afasta dela COVER_KEEP
 ## (mais que os COVER_GROW que a tiram): na beira dela, a câmera que respira não faz a parede piscar.
 func _cut_of(node: Node3D, known: Dictionary) -> PackedByteArray:
+	cut_checks += 1
 	if (known.roles as PackedByteArray).is_empty():
 		_plan_cut(node, known)
 	var boxes: Array[AABB] = known.boxes
@@ -999,6 +1001,8 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		for level in floors:
 			var pane := Grid.units(Grid.window_meters) # ADR-0052: janela e peitoril em metros do motor
 			var lintel_y := level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane
+			if finish == "timber" and lintel_y > wall_top and lintel_y - pane < wall_top: # #575: a viga do beiral não cruza a janela do sótão
+				lintel_y = wall_top + pane + 0.03
 			var attic := lintel_y > wall_top # #540: o andar do sótão só tem janela na empena, onde ela cabe sob o telhado
 			if attic and (not on_gable or minf(Forms.wall_reach(made, true, v - pane * 0.5), Forms.wall_reach(made, true, v + pane * 0.5)) < lintel_y + 0.08):
 				continue

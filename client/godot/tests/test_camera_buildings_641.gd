@@ -654,7 +654,14 @@ func test_the_cut_facade_holds_for_the_player_and_the_observer_641() -> void:
 		renderer.set_faded({4: true})
 		var cut: int = look.call(ana.position + Vector3(0, 1.4, -box.size.z - 2.0))
 		check(cut > 0, "%s: a casa entre a câmera e o corpo é recortada" % ("jogando" if playing else "observando"))
-		check(look.call(ana.position + Vector3(0, 1.4, 3.0)) >= cut, "%s: no quadro seguinte ela ainda não voltou" % ("jogando" if playing else "observando"))
+		var free: Vector3 = ana.position + Vector3(0, 1.4, 3.0)
+		check(look.call(free) >= cut, "%s: no quadro seguinte ela ainda não voltou" % ("jogando" if playing else "observando"))
+		renderer._cover_s += BuildingRenderer.CUT_HOLD_S # passou o tempo mínimo
+		eq(look.call(free), 0, "%s: depois do tempo mínimo ela volta" % ("jogando" if playing else "observando"))
+		var checks: int = renderer.cut_checks
+		for i in 60:
+			look.call(free)
+		eq(renderer.cut_checks, checks, "%s: câmera e corpo parados não refazem recorte nenhum" % ("jogando" if playing else "observando"))
 		app.queue_free()
 
 
