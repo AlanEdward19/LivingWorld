@@ -129,7 +129,7 @@ public static class ObjectCatalogScenarioLoader
         if (root["Shopping"] is { } shoppingNode) // #298: as compras de comida da casa, o fornecedor das lojas e a torneira (depois da validade: a compra guarda na geladeira e no freezer)
         {
             if (needCatalog is null) return Fail("Shopping: precisa do bloco Needs (a lista é da casa do sandbox)");
-            var shopping = ShoppingLoader.Parse(shoppingNode, objects, needCatalog.Spoilage);
+            var shopping = ShoppingLoader.Parse(shoppingNode, objects, needCatalog.Spoilage, needCatalog.Needs.Select(n => n.Id).ToList());
             if (!shopping.IsSuccess) return Fail(shopping.Error!);
             needCatalog = needCatalog with { Shopping = shopping.Value };
         }
