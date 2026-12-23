@@ -353,6 +353,16 @@ public static class PlayerCommands
         WakeNow(world, npc);
     }
 
+    /// <summary>#217: um corpo que o jogador conduzia morreu e voltou à vida. Se entretanto ele assumiu outro, o que voltou é solto como na
+    /// troca de corpo (<see cref="Switch"/>), seja a pessoa possuída ou o personagem próprio: um jogador conduz um corpo só. Sem outro, ele o retoma.</summary>
+    internal static void BackFromTheDead(WorldState world, Npc npc, long tick)
+    {
+        if (npc.ControllerId is not { } player || !world.Npcs.Any(n => n.IsAlive && n.ControllerId == player && n.Id != npc.Id)) return;
+        PossessionWill.Release(world, npc, tick);
+        PossessionContest.End(world, npc, tick);
+        ReleaseBody(world, npc);
+    }
+
     /// <summary>Logout (#63, AD-366): o personagem próprio sai do mundo e a pessoa possuída retoma a vida (<see cref="Leave"/>).
     /// Quem estava preso na posse plena é solto antes e vive a posse (AD-197e). Sem o subsistema do jogador (<c>LW_AD196=off</c>)
     /// vale o AD-111: o NPC some pelo mesmo caminho do NPC do motor que some (<see cref="Disappearance"/>), ou só solta o corpo se

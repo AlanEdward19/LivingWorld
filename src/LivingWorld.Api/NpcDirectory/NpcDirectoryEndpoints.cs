@@ -50,7 +50,7 @@ public static class NpcDirectoryEndpoints
                 .ThenBy(n => n.Id.Value)
                 .ToArray();
 
-            var period = names.For(world.PeriodId);
+            var period = names.For(world);
             var items = matches.Skip(skipValue).Take(takeValue)
                 .Select(n => new NpcDirectoryItem(n.Id, n.Name, n.City, n.CurrentAction, n.CurrentLocation,
                     n.Profession == ProfessionType.None ? null : n.Profession.Id, // #532: quem não tem ofício (a criança) não leva id de ofício
