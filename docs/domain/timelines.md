@@ -64,6 +64,9 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
 o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar. Ramificar uma
 linha com um visitante dentro faz dele dois, com a mesma casa: o corpo de lá espera o original, e a cópia chega como outro eu.
+O poder vai no ponto em que estava (recarga, energia, forma), e o objeto que o dá vai no corpo; o que as leis de lá não conhecem
+espera em casa. Quem morre longe não volta: o jogador dele fica sabendo, e em casa ele segue sumido. As lembranças e
+crenças vão com ele, mas o lugar ou a pessoa que não existe lá não pesa no que ele decide; em casa volta a pesar.
 
 ## Colapso de branch
 
@@ -73,6 +76,8 @@ uma consequência pendente. Sem âncora, a estabilidade dele cai a zero e ele po
 
 A coleta é sempre uma ordem: nada some sozinho. O que limita o custo é o teto, de universos e de disco: cheio, a linha
 nova é recusada, e a passagem que alguém abriu dentro do mundo falha em quem a abriu.
+Quem pagou a travessia e não pôde ir (a linha não abriu, outro jogador entrou) recebe de volta o custo; cancelar não devolve.
+Enquanto a pessoa está fora, o corpo dela em casa não pode ser assumido, e nenhum universo de que a volta dela dependa se apaga.
 
 ## O que isso desbloqueia
 

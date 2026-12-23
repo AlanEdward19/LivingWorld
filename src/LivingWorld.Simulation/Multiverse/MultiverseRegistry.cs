@@ -14,6 +14,9 @@ public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
 
+/// <summary>Quem é de <paramref name="Home"/> e morreu em <paramref name="In"/>: em casa ninguém sabe (consta como sumido), mas o jogador dele sabe.</summary>
+public sealed record LostTraveler(Guid Home, NpcId Person, Guid In, string InName);
+
 /// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
 /// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
 /// mundo.</summary>
@@ -25,10 +28,12 @@ public sealed class MultiverseRegistry
     private readonly SortedDictionary<Guid, UniverseRecord> _universes = [];
     private readonly List<MultiversalEvent> _journal;
     private readonly List<OpenCrossing> _crossings;
+    private readonly List<LostTraveler> _lost;
 
     public MultiverseRegistry(Guid rootId, Guid activeId, long elapsedMs = 0, long nextFork = 1, long nextEvent = 1,
         IReadOnlyList<UniverseRecord>? universes = null, IReadOnlyList<MultiversalEvent>? journal = null, IReadOnlyList<OpenCrossing>? crossings = null,
-        IncursionBook? incursions = null)
+        IncursionBook? incursions = null,
+        IReadOnlyList<LostTraveler>? lost = null)
     {
         RootId = rootId;
         ActiveId = activeId;
@@ -39,6 +44,7 @@ public sealed class MultiverseRegistry
         _journal = [.. journal ?? []];
         _crossings = [.. crossings ?? []];
         Incursions = incursions;
+        _lost = [.. lost ?? []];
     }
 
     public Guid RootId { get; }
@@ -55,6 +61,7 @@ public sealed class MultiverseRegistry
     public IncursionBook? Incursions { get; private set; }
 
     public IncursionBook UseIncursions() => Incursions ??= new IncursionBook(wornToEvent: 0, healedToMs: ElapsedMs);
+    public IReadOnlyList<LostTraveler> Lost => _lost;
 
     public UniverseRecord? Find(Guid id) => _universes.GetValueOrDefault(id);
 
@@ -142,7 +149,15 @@ public sealed class MultiverseRegistry
         else _crossings[at] = _crossings[at] with { Waiting = null };
     }
 
-    public void Close(string crossingId) => _crossings.RemoveAll(c => c.Id == crossingId);
+    /// <summary>Ele morreu lá, em <paramref name="diedMs"/>: ninguém volta, e a casa dele e aquela linha já não se seguram por ele. Entra na história
+    /// dos dois universos; a cópia que uma linha fez dele não é ele.</summary>
+    public void Died(OpenCrossing crossing, string name, long diedMs)
+    {
+        _crossings.RemoveAll(c => c.Id == crossing.Id);
+        if (Find(crossing.To) is not { } there || Find(crossing.Home) is not { } home) return;
+        if (crossing.SplitAt is null) _lost.Add(new LostTraveler(crossing.Home, crossing.Person, crossing.To, there.Name));
+        Append("died", [there.Id, home.Id], name, [diedMs, Across(there, diedMs, home)]);
+    }
 
     public IReadOnlyList<UniverseAnchor> AnchorsOf(UniverseRecord universe)
     {
@@ -175,12 +190,14 @@ public sealed class MultiverseRegistry
     public IReadOnlyList<UniverseRecord> Collectable(MultiverseRules rules, long dayMs) =>
         [.. _universes.Values.Where(u => IsLoose(u, rules, dayMs)).OrderBy(u => u.LastVisitMs).ThenBy(u => u.Id)];
 
+    /// <summary>O universo foi apagado. O aberto não se apaga; se este ainda consta como tal, quem joga está num mundo que o registro não conhece.</summary>
     public void Remove(Guid id)
     {
-        if (id == ActiveId) throw new InvalidOperationException("o universo aberto não se fecha");
+        if (id == ActiveId) ActiveId = RootId;
         _universes.Remove(id);
         Incursions?.Vanished(this, id);
         _crossings.RemoveAll(c => c.Home == id || c.To == id);
+        _lost.RemoveAll(l => l.Home == id);
     }
 
     /// <summary>Lugar da esfera no multiverso (unidade abstrata): a raiz no centro, a filha perto da mãe, o universo próprio longe. Sai só

@@ -38,8 +38,9 @@ public sealed partial class MultiverseService
         library.Moving = () => Busy || _moving > 0 ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0;
         library.Held = HeldBy;
-        library.Deleted = id => { if (_store.Of(id) is { } registry && registry.RootId == id) _store.Drop(registry); };
+        library.Deleted = OnDeleted;
         host.OnDayTurned(DayTurned);
+        players.LostAbroad = LostAbroad;
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
     }
@@ -104,7 +105,28 @@ public sealed partial class MultiverseService
 
     private void OnSaved(Guid id, WorldState world)
     {
-        if (Sync(id, world) is { } registry) Persist(registry);
+        if (Sync(id, world) is not { } registry) return;
+        Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
+        Persist(registry);
+    }
+
+    /// <summary>Um mundo foi apagado, pelo menu ou por aqui: some do registro e fica a notícia no diário. A raiz leva o registro inteiro.</summary>
+    private void OnDeleted(Guid id)
+    {
+        if (_store.Of(id) is not { } registry) return;
+        if (registry.RootId == id)
+        {
+            _store.Drop(registry);
+            return;
+        }
+        Collapsed(registry, registry.Find(id)!);
+        Persist(registry);
+    }
+
+    private static void Collapsed(MultiverseRegistry registry, UniverseRecord gone)
+    {
+        registry.Append("collapsed", gone.ParentId is { } parent ? [parent, gone.Id] : [gone.Id], gone.Name);
+        registry.Remove(gone.Id);
     }
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
@@ -160,8 +182,8 @@ public sealed partial class MultiverseService
         }
     }
 
-    /// <summary>O que impede apagar <paramref name="id"/>, por qualquer caminho; nulo = nada. A raiz leva com ela todas as linhas do arquivo: só a
-    /// segura quem viaja entre elas e um universo que fica (o de fora perderia a casa, o de casa ficaria sem volta).</summary>
+    /// <summary>O que impede apagar <paramref name="id"/>, por qualquer caminho; nulo = nada. A raiz leva com ela todas as linhas do arquivo e o
+    /// registro: segura-a quem tem a casa, o destino ou a partida num universo que fica (perderia a casa, ou a volta).</summary>
     private string? HeldBy(Guid id)
     {
         if (_store.Of(id) is not { } registry) return null;
@@ -176,7 +198,7 @@ public sealed partial class MultiverseService
         return registry.Crossings.Any(c =>
         {
             bool[] ends = [Goes(c.Home), Goes(c.To), c.Waiting is { } w ? Goes(WorldIdentity.WorldIdFor(w.FromSeed)) : Goes(c.To)];
-            return ends.Any(e => e) && ends.Any(e => !e);
+            return ends.Any(e => !e);
         }) ? $"este universo está seguro por: {Name(UniverseAnchor.Traveler)}" : null;
     }
 
@@ -188,9 +210,7 @@ public sealed partial class MultiverseService
     private bool Discard(MultiverseRegistry registry, UniverseRecord gone)
     {
         if (_library.Delete(gone.Id) is not (204 or 404)) return false;
-        Guid[] told = gone.ParentId is { } parent ? [parent, gone.Id] : [gone.Id];
-        registry.Append("collapsed", told, gone.Name);
-        registry.Remove(gone.Id);
+        if (registry.Find(gone.Id) is not null) Collapsed(registry, gone); // o save já não existia: ninguém avisou
         return true;
     }
 
