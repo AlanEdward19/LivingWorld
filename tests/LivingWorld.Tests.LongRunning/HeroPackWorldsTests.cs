@@ -8,7 +8,9 @@ using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.LongRunning;
 
-/// <summary>#694: os quatro mundos de teste vivem sozinhos por cinco anos e saem iguais em dois processos.</summary>
+/// <summary>#694: os quatro mundos de teste vivem sozinhos e saem iguais em dois processos. A noite roda um mês de cada um; o aceite de cinco anos
+/// leva horas e se pede com <c>LW_HERO_PACKS_MONTHS=60</c>.</summary>
+[Trait("Category", "Heavy")]
 public class HeroPackWorldsTests(ITestOutputHelper output)
 {
     /// <summary>O período próprio de cada mundo e o pacote dele.</summary>
@@ -47,27 +49,29 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>2º aceite: cinco anos sem extinção nem erro. O custo sai no registro (e no arquivo de <c>LW_HERO_PACKS_OUT</c>), ao lado do
+    /// <summary>2º aceite: <see cref="Months"/> meses (cinco anos = 60) sem extinção nem erro. O custo sai no registro (e no arquivo de <c>LW_HERO_PACKS_OUT</c>), ao lado do
     /// mesmo mundo sem pacote.</summary>
     [Theory]
     [MemberData(nameof(Worlds))]
-    public void Five_years_pass_without_extinction(string period, string id)
+    public void Time_passes_without_extinction(string period, string id)
     {
         var plain = Live(period, null);
         var packed = Live(period, id);
         string line = $"{period} + {id} (semente {Seed}, poder com {packed.Bearer}): vivos {packed.Alive} (sem pacote {plain.Alive}), portadores {packed.Carriers}, homicídios {packed.Homicides} (sem pacote {plain.Homicides}), "
-            + $"formas assumidas {packed.Forms}, {packed.Ms} ms em 5 anos (sem pacote {plain.Ms} ms)";
+            + $"formas assumidas {packed.Forms}, {packed.Ms} ms em {Months} meses (sem pacote {plain.Ms} ms)";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_HERO_PACKS_OUT") is { Length: > 0 } path) File.AppendAllLines(path, [line]);
         Assert.True(plain.Alive >= MinAlive, $"{period}: {plain.Alive} vivos sem o pacote: a comparação não vale");
         Assert.True(packed.Alive >= MinAlive, $"{id}: {packed.Alive} vivos, mínimo {MinAlive}");
         Assert.True(packed.Alive >= plain.Alive / 2, $"{id}: {packed.Alive} vivos contra {plain.Alive} sem o pacote");
-        Assert.True(packed.Carriers > 0, $"{id}: o poder se perdeu em cinco anos");
+        Assert.True(packed.Carriers > 0, $"{id}: o poder se perdeu em {Months} meses");
     }
 
     private const ulong Seed = 694; // fixa: as medidas se comparam
 
-    /// <summary>Cada período começa com 14 ou 15 pessoas: menos de 10 vivas em cinco anos é uma vila que está acabando.</summary>
+    private static int Months => int.TryParse(Environment.GetEnvironmentVariable("LW_HERO_PACKS_MONTHS"), out int months) && months > 0 ? months : 1;
+
+    /// <summary>Cada período começa com 14 ou 15 pessoas: menos de 10 vivas, mesmo em cinco anos, é uma vila que está acabando.</summary>
     private const int MinAlive = 10;
 
     private static (int Alive, int Carriers, int Homicides, int Forms, long Ms, string Bearer) Live(string period, string? id)
@@ -91,7 +95,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         var watch = Stopwatch.StartNew();
         clock.Run(world, 2);
         var bearer = world.PowerOrigins?.Artifacts.Select(a => world.FindNpc(new LivingWorld.Domain.Shared.NpcId(a.BearerId))).FirstOrDefault();
-        clock.Run(world, 5L * world.Calendar.MonthsPerYear * world.Calendar.HoursPerMonth - 2);
+        clock.Run(world, (long)Months * world.Calendar.HoursPerMonth - 2);
         return (world.AliveNpcIndex.Alive.Count, world.ExtraordinaryCarriers.Count(c => world.FindNpc(c.CarrierId) is { IsAlive: true }), counts.Homicides, counts.Forms, watch.ElapsedMilliseconds,
             bearer is null ? "ninguém" : $"{bearer.Id.Value} {bearer.Name}");
     }

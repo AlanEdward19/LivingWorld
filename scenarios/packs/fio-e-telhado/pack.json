@@ -16,7 +16,7 @@
           "Effects": ["attribute.strength:2.5", "attribute.reaction-speed:2", "movement.sprint:9", "combat.resist:impact:30"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "Energy": {"Max": 60, "Regen": ["base:240", "rest:120", "food:60"], "ChargePerSecond": 2, "MasteryPerUse": 1, "MasteryScale": 1.5},
+          "Energy": {"Max": 60, "Regen": ["base:240", "rest:120", "food:60"], "ChargePerSecond": 2, "MasteryScale": 1.5},
           "Forms": [
             {
               "Id": "traje-de-telhado",
@@ -54,7 +54,8 @@
           "Costs": ["energy.spend:2"],
           "Reliability": "Guaranteed",
           "Manifestations": ["silhueta entre os telhados"],
-          "Cast": {"EffectId": "fio-balanco", "WindupMs": 120, "DurationMs": 800, "CooldownMs": 400}
+          "Cast": {"EffectId": "fio-balanco", "WindupMs": 120, "DurationMs": 800, "CooldownMs": 400},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "fio-que-prende",
@@ -64,7 +65,8 @@
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
           "Manifestations": ["fio que prende gente"],
-          "Cast": {"EffectId": "fio-prende", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 2500}
+          "Cast": {"EffectId": "fio-prende", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "novelo-de-impacto",
@@ -74,7 +76,8 @@
           "Costs": ["energy.spend:4"],
           "Reliability": "Guaranteed",
           "Manifestations": ["fio que prende gente"],
-          "Cast": {"EffectId": "fio-novelo", "WindupMs": 120, "DurationMs": 450, "CooldownMs": 600}
+          "Cast": {"EffectId": "fio-novelo", "WindupMs": 120, "DurationMs": 450, "CooldownMs": 600},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "salto-de-telhado",
@@ -84,7 +87,8 @@
           "Costs": ["energy.spend:2"],
           "Reliability": "Guaranteed",
           "Manifestations": ["silhueta entre os telhados"],
-          "Cast": {"EffectId": "salto-poeira", "WindupMs": 100, "DurationMs": 600, "CooldownMs": 600}
+          "Cast": {"EffectId": "salto-poeira", "WindupMs": 100, "DurationMs": 600, "CooldownMs": 600},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "rede-dourada",
@@ -94,7 +98,8 @@
           "Costs": ["energy.spend:18"],
           "Reliability": "Guaranteed",
           "Manifestations": ["silhueta entre os telhados"],
-          "Cast": {"EffectId": "rede-abre", "WindupMs": 300, "DurationMs": 900, "CooldownMs": 5000}
+          "Cast": {"EffectId": "rede-abre", "WindupMs": 300, "DurationMs": 900, "CooldownMs": 5000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "garra-de-soro",

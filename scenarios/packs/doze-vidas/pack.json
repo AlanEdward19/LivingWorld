@@ -17,7 +17,7 @@
           "Mode": "Passive",
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Energy": {"Max": 100, "Regen": ["base:300"], "ChargePerSecond": 2, "MasteryPerUse": 1, "MasteryScale": 1},
+          "Energy": {"Max": 100, "Regen": ["base:300"], "ChargePerSecond": 2, "MasteryScale": 1},
           "Forms": [
             {
               "Id": "barro-antigo",
@@ -171,7 +171,8 @@
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "barro-estoura", "WindupMs": 500, "DurationMs": 900, "CooldownMs": 2500}
+          "Cast": {"EffectId": "barro-estoura", "WindupMs": 500, "DurationMs": 900, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "rajada-fina",
@@ -181,7 +182,8 @@
           "Costs": ["energy.spend:4"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "vento-lamina", "WindupMs": 100, "DurationMs": 400, "CooldownMs": 500}
+          "Cast": {"EffectId": "vento-lamina", "WindupMs": 100, "DurationMs": 400, "CooldownMs": 500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "voo-de-ardosia",
@@ -191,7 +193,8 @@
           "Costs": ["energy.spend:4"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "ardosia-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000}
+          "Cast": {"EffectId": "ardosia-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "jato-de-mare",
@@ -201,7 +204,8 @@
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "mare-jato", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 2500}
+          "Cast": {"EffectId": "mare-jato", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "bola-de-lume",
@@ -211,7 +215,8 @@
           "Costs": ["energy.spend:7"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "lume-bola", "WindupMs": 250, "DurationMs": 600, "CooldownMs": 1000}
+          "Cast": {"EffectId": "lume-bola", "WindupMs": 250, "DurationMs": 600, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "lingua-de-brejo",
@@ -221,7 +226,8 @@
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "brejo-lingua", "WindupMs": 200, "DurationMs": 600, "CooldownMs": 3000}
+          "Cast": {"EffectId": "brejo-lingua", "WindupMs": 200, "DurationMs": 600, "CooldownMs": 3000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "salto-de-mola",
@@ -231,7 +237,8 @@
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "brejo-chao", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 900}
+          "Cast": {"EffectId": "brejo-chao", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 900},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "balanco-de-seda",
@@ -241,7 +248,8 @@
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "seda-fio", "WindupMs": 150, "DurationMs": 800, "CooldownMs": 700}
+          "Cast": {"EffectId": "seda-fio", "WindupMs": 150, "DurationMs": 800, "CooldownMs": 700},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "casulo-de-seda",
@@ -251,7 +259,8 @@
           "Costs": ["energy.spend:9"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "seda-casulo", "WindupMs": 300, "DurationMs": 900, "CooldownMs": 5000}
+          "Cast": {"EffectId": "seda-casulo", "WindupMs": 300, "DurationMs": 900, "CooldownMs": 5000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "raio-de-quartzo",
@@ -261,7 +270,8 @@
           "Costs": ["energy.spend:14"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "quartzo-raio", "WindupMs": 700, "DurationMs": 1200, "CooldownMs": 4000}
+          "Cast": {"EffectId": "quartzo-raio", "WindupMs": 700, "DurationMs": 1200, "CooldownMs": 4000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "zunido",
@@ -271,7 +281,8 @@
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "sussurro-anel", "WindupMs": 100, "DurationMs": 500, "CooldownMs": 900}
+          "Cast": {"EffectId": "sussurro-anel", "WindupMs": 100, "DurationMs": 500, "CooldownMs": 900},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "abraco-de-raiz",
@@ -281,7 +292,8 @@
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "raiz-cresce", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 6000}
+          "Cast": {"EffectId": "raiz-cresce", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "seiva",
@@ -291,7 +303,8 @@
           "Costs": ["energy.spend:15"],
           "Reliability": "Guaranteed",
           "Manifestations": ["mão que cura"],
-          "Cast": {"EffectId": "raiz-seiva", "WindupMs": 500, "DurationMs": 1200, "CooldownMs": 8000}
+          "Cast": {"EffectId": "raiz-seiva", "WindupMs": 500, "DurationMs": 1200, "CooldownMs": 8000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "trovoada",
@@ -301,7 +314,8 @@
           "Costs": ["energy.spend:14"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "trovao-cai", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4500}
+          "Cast": {"EffectId": "trovao-cai", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "agulha-de-noite",
@@ -311,7 +325,8 @@
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
           "Manifestations": ["corpo que não é o seu"],
-          "Cast": {"EffectId": "noite-agulha", "WindupMs": 150, "DurationMs": 500, "CooldownMs": 800}
+          "Cast": {"EffectId": "noite-agulha", "WindupMs": 150, "DurationMs": 500, "CooldownMs": 800},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "estilhaco",
@@ -321,7 +336,8 @@
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
           "Manifestations": ["pele de vidro"],
-          "Cast": {"EffectId": "vidro-lasca", "WindupMs": 250, "DurationMs": 500, "CooldownMs": 1300}
+          "Cast": {"EffectId": "vidro-lasca", "WindupMs": 250, "DurationMs": 500, "CooldownMs": 1300},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "caca-de-vidro",

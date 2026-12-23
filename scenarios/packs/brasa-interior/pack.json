@@ -22,7 +22,6 @@
             "Start": 0.7,
             "Regen": ["base:40", "rest:80", "food:30", "training:60"],
             "ChargePerSecond": 5,
-            "MasteryPerUse": 1.5,
             "MasteryPerChargeSecond": 0.25,
             "MasteryScale": 2
           },
@@ -87,7 +86,8 @@
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
           "Manifestations": ["brasa à flor da pele"],
-          "Cast": {"EffectId": "brasa-disparo", "WindupMs": 220, "DurationMs": 500, "CooldownMs": 700}
+          "Cast": {"EffectId": "brasa-disparo", "WindupMs": 220, "DurationMs": 500, "CooldownMs": 700},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
         },
         {
           "Id": "feixe-da-aurora",
@@ -97,7 +97,8 @@
           "Costs": ["energy.spend:40"],
           "Reliability": "Guaranteed",
           "Manifestations": ["brasa à flor da pele"],
-          "Cast": {"EffectId": "aurora-feixe", "WindupMs": 1400, "DurationMs": 1800, "CooldownMs": 6000}
+          "Cast": {"EffectId": "aurora-feixe", "WindupMs": 1400, "DurationMs": 1800, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
         },
         {
           "Id": "onda-de-calor",
@@ -107,7 +108,8 @@
           "Costs": ["energy.spend:25"],
           "Reliability": "Guaranteed",
           "Manifestations": ["brasa à flor da pele"],
-          "Cast": {"EffectId": "brasa-onda", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4000}
+          "Cast": {"EffectId": "brasa-onda", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
         },
         {
           "Id": "salto-em-brasa",
@@ -117,7 +119,8 @@
           "Costs": ["energy.spend:5"],
           "Reliability": "Guaranteed",
           "Manifestations": ["brasa à flor da pele"],
-          "Cast": {"EffectId": "brasa-chao", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 1500}
+          "Cast": {"EffectId": "brasa-chao", "WindupMs": 150, "DurationMs": 700, "CooldownMs": 1500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
         },
         {
           "Id": "voo-de-brasa",
@@ -127,7 +130,8 @@
           "Costs": ["energy.spend:5"],
           "Reliability": "Guaranteed",
           "Manifestations": ["brasa à flor da pele"],
-          "Cast": {"EffectId": "brasa-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000}
+          "Cast": {"EffectId": "brasa-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
         },
         {
           "Id": "chuva-de-fagulhas",
@@ -137,7 +141,8 @@
           "Costs": ["energy.spend:45"],
           "Reliability": "Guaranteed",
           "Manifestations": ["brasa à flor da pele"],
-          "Cast": {"EffectId": "fagulhas-caem", "WindupMs": 1200, "DurationMs": 1400, "CooldownMs": 9000}
+          "Cast": {"EffectId": "fagulhas-caem", "WindupMs": 1200, "DurationMs": 1400, "CooldownMs": 9000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1.5}
         },
         {
           "Id": "jato-de-cinza",

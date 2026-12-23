@@ -86,7 +86,8 @@ public class HeroPacksTests
             {
                 Runtime = new PowerRuntime
                 {
-                    EnergyMilli = 100_000_000, EnergyAtMs = World.CurrentDate.TotalMilliseconds,
+                    EnergyMilli = 100_000_000,
+                    EnergyAtMs = World.CurrentDate.TotalMilliseconds,
                     LearnedForms = PowerForms.All(World, State).Select(f => f.Form.Id).Order(StringComparer.Ordinal).ToList(),
                 },
             });
@@ -291,7 +292,8 @@ public class HeroPacksTests
         var world = scene.World;
         Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
         int Mastery() => scene.State.Runtime?.MasteryMilli ?? 0;
-        Assert.True(Mastery() < level * 1000 && !Knows(scene, learned), $"já sabia: domínio {Mastery()}");
+        Assert.Equal(0, Mastery()); // cinco horas com o poder, sem usar: ninguém aprende parado
+        Assert.False(Knows(scene, learned));
         Assert.False(PowerCommands.Form(world, scene.Ctx, scene.Hero, learned).IsSuccess);
         int uses = 0;
         for (int turn = 0; turn < 200 && Mastery() < level * 1000; turn++)

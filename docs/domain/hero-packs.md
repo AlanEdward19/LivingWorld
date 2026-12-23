@@ -29,6 +29,7 @@ O pacote não leva mapa nem gente; o período leva: 36 × 36 células de 1,5 m, 
 | vizinho mudado por um lugar | `Origins.Emitters[]` com `DosePerHour` e `Origins.Exposures[]` |
 | ponto fraco | `IntrinsicVulnerabilities` com o tipo de um emissor |
 | forma que se conquista | `Forms[].Learn`: `training`, `emotion` ou `contact` |
+| aprender usando | `Energy: { "Max": 1, "MasteryPerUse": n }` em cada poder **ativo**; num passivo o domínio sobe sozinho a cada hora |
 | forma por tempo | `Forms[].DurationMs` e `CooldownMs` |
 | a cidade reagir | `Manifestations` no descritor e `CulturalResponses[]` com `Reaction` |
 | o balanço ter onde prender | no período, `Rooms.shapes` com `floors` 2 ou 3 (o fio pede 5 m de altura) |
@@ -51,12 +52,13 @@ Salve em `scenarios/packs/guarda-da-mare/pack.json` (ou na pasta `packs` dos seu
       "Descriptors": [
         { "Id": "corpo-de-mare", "Source": "concha", "Mode": "Passive", "Reliability": "Guaranteed",
           "Effects": ["attribute.strength:1.5"], "Manifestations": ["água que obedece"],
-          "Energy": { "Max": 80, "Regen": ["base:60"], "ChargePerSecond": 3, "MasteryPerUse": 2 },
+          "Energy": { "Max": 80, "Regen": ["base:60"], "ChargePerSecond": 3 },
           "Forms": [
             { "Id": "mare-alta", "EffectId": "mare-sobe", "Effects": ["combat.resist:all:30"], "Costs": ["energy.spend:20"],
               "Learn": ["training:10"], "Loss": ["asleep"], "Scale": 1.2, "DurationMs": 300000, "CooldownMs": 30000 }] },
         { "Id": "lanca-de-agua", "Source": "concha", "Mode": "Active", "Reliability": "Guaranteed",
           "Effects": ["combat.projectile:agua:28:35:12"], "Costs": ["energy.spend:6"], "Manifestations": ["água que obedece"],
+          "Energy": { "Max": 1, "MasteryPerUse": 2 },
           "Cast": { "EffectId": "agua-voa", "WindupMs": 200, "DurationMs": 500, "CooldownMs": 800 } }],
       "CulturalResponses": [
         { "CultureId": 1, "Manifestation": "água que obedece", "Response": "pedem chuva a quem a tem", "Reaction": "awe:40" }],
@@ -77,5 +79,5 @@ Salve em `scenarios/packs/guarda-da-mare/pack.json` (ou na pasta `packs` dos seu
 ## Conferir
 
 - Carrega e roda sem abrir o jogo: `dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 <pack.json>`.
-- Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; cinco anos e dois processos: `--project longrunning --filter HeroPackWorldsTests`.
+- Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; dois processos e cinco anos: `LW_HERO_PACKS_MONTHS=60 bash scripts/test.sh --project longrunning --heavy --filter HeroPackWorldsTests` (sem a variável, um mês).
 - Uma cena de 10 a 15 s: `godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh vale-da-brasa)"`.

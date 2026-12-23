@@ -23,7 +23,6 @@
             "Start": 0.8,
             "Regen": ["sun:400", "base:20", "food:20"],
             "ChargePerSecond": 2,
-            "MasteryPerUse": 1,
             "MasteryPerChargeSecond": 0.1,
             "MasteryScale": 2
           },
@@ -53,7 +52,8 @@
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],
           "Manifestations": ["força que não é daqui"],
-          "Cast": {"EffectId": "olhar-feixe", "WindupMs": 250, "DurationMs": 900, "CooldownMs": 1500}
+          "Cast": {"EffectId": "olhar-feixe", "WindupMs": 250, "DurationMs": 900, "CooldownMs": 1500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "ouvido-do-poente",
@@ -81,7 +81,8 @@
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],
           "Manifestations": ["força que não é daqui"],
-          "Cast": {"EffectId": "sopro-frio", "WindupMs": 400, "DurationMs": 1100, "CooldownMs": 3000}
+          "Cast": {"EffectId": "sopro-frio", "WindupMs": 400, "DurationMs": 1100, "CooldownMs": 3000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "voo-do-poente",
@@ -92,7 +93,8 @@
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],
           "Manifestations": ["força que não é daqui"],
-          "Cast": {"EffectId": "poente-rastro", "WindupMs": 150, "DurationMs": 0, "CooldownMs": 800}
+          "Cast": {"EffectId": "poente-rastro", "WindupMs": 150, "DurationMs": 0, "CooldownMs": 800},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "clarao-do-poente",
@@ -103,7 +105,8 @@
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],
           "Manifestations": ["força que não é daqui"],
-          "Cast": {"EffectId": "clarao-estoura", "WindupMs": 1500, "DurationMs": 1500, "CooldownMs": 15000}
+          "Cast": {"EffectId": "clarao-estoura", "WindupMs": 1500, "DurationMs": 1500, "CooldownMs": 15000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "mao-de-caco",
