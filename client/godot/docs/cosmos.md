@@ -74,7 +74,7 @@ ar e do buraco negro e o número de nebulosas e estrelas de enfeite. No render p
 
 ## Capturas e medida
 Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H][,nitidez=E]` (`nitidez` prende a escala da imagem); lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,
-`cometa`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha) e `viagem` (sobe e volta
+`cometa`, `lua`, `rochoso`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha) e `viagem` (sobe e volta
 medindo cada quadro). Um lugar que o mundo não tem é erro no log, e a câmera não se mexe. Sem a rota, os passos usam o exemplo do contrato. FPS por escala, em placa de verdade:
 
 ```bash

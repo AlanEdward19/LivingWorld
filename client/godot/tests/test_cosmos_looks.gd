@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 ## #689: o que faz cada cena se ler: o sol do planeta na hora do mundo, a viagem sem trecho vazio, a órbita do cometa sem quina.
 
+const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Kit := preload("res://tests/cosmos_kit.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Bodies := preload("res://Scenes/cosmos/cosmos_bodies.gd")
@@ -80,3 +81,10 @@ func _drop(v: Node) -> void:
 	v.queue_free()
 	await tree.process_frame
 	data.close()
+
+
+## O gradiente do ruído entorta as nuvens: em 8 bits ele andava em degraus de 9 km, e de perto o céu virava retângulos.
+func test_the_noise_has_more_steps_than_eight_bits() -> void:
+	var slice: Image = Textures.noise_slices()[0]
+	eq(slice.get_format(), Image.FORMAT_RGBAH)
+	eq(Textures.noise_texture(Textures.noise_slices()).get_format(), Image.FORMAT_RGBAH)

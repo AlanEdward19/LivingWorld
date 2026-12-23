@@ -433,7 +433,7 @@ func _land() -> void:
 func texture_bytes() -> int:
 	var sum: int = data.texture_bytes()
 	if heavens != null:
-		sum += Textures.SKY_SIZE.x * Textures.SKY_SIZE.y * 4 + Textures.DISK_SIZE.x * Textures.DISK_SIZE.y * 4 + Textures.SOFT_SIZE.x * Textures.SOFT_SIZE.y * 4 + heavens.cloud_view.size.x * heavens.cloud_view.size.y * 4 + int(pow(Textures.NOISE_SIDE, 3)) * 4
+		sum += Textures.SKY_SIZE.x * Textures.SKY_SIZE.y * 4 + Textures.DISK_SIZE.x * Textures.DISK_SIZE.y * 4 + Textures.SOFT_SIZE.x * Textures.SOFT_SIZE.y * 4 + heavens.cloud_view.size.x * heavens.cloud_view.size.y * 4 + int(pow(Textures.NOISE_SIDE, 3)) * 8
 	if bodies != null and bodies.ground.texture != null:
 		sum += Textures.bytes_of(bodies.ground.texture)
 	if ground != null:
@@ -491,8 +491,8 @@ func name_of(what: Dictionary) -> String:
 		"universe":
 			for u in data.universes:
 				if u.id == id:
-					return Names.universe(u, data.universe.id)
-			return Names.universe({"id": id, "name": "", "seed": data.universe.seed}, data.universe.id)
+					return Names.universe(u, data.universe.id, data.universe.get("name", ""))
+			return Names.universe({"id": id, "name": "", "seed": data.universe.seed}, data.universe.id, data.universe.get("name", ""))
 		"city":
 			for c in host.cities():
 				if c.id == id:

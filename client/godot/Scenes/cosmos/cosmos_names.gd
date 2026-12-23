@@ -53,7 +53,10 @@ static func system(name: String, id: String, universe: Dictionary) -> String:
 	return "Sistema do mundo" if id == universe.system else star(id, "", universe)
 
 
-static func universe(u: Dictionary, home_id: String) -> String:
+## `ours` = o nome que `/cosmos/universe` dá ao universo aberto (vazio no servidor antigo).
+static func universe(u: Dictionary, home_id: String, ours := "") -> String:
 	if given(u.name, u.id):
 		return u.name
+	if u.id == home_id and given(ours, home_id):
+		return ours
 	return "Nosso universo" if u.id == home_id else "Universo " + proper("%s/%s" % [u.seed, u.id])

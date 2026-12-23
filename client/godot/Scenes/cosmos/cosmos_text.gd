@@ -131,12 +131,12 @@ static func star(s: Dictionary, events: Array = [], now_ms := 0.0) -> Array:
 	return lines
 
 
-static func universe(u: Dictionary, all: Array, incursions: Array, home_id := "") -> Array:
+static func universe(u: Dictionary, all: Array, incursions: Array, home_id := "", ours := "") -> Array:
 	var lines := []
 	var parent := ""
 	for other in all:
 		if other.id == u.parent:
-			parent = Names.universe(other, home_id)
+			parent = Names.universe(other, home_id, ours)
 	if u.kind == "branch":
 		lines.append(["Linha do tempo", "ramo de " + parent if parent != "" else "ramo"])
 		lines.append(["Separou-se no ano", number(floorf(u.diverge_ms / YEAR_MS) + 1.0)])

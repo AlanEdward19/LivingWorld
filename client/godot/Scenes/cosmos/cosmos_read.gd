@@ -128,7 +128,7 @@ func universe(body: Variant) -> Dictionary:
 	var before := failed
 	var radius_ly := num(galaxy, "radiusLy", where + ".galaxy", 10.0, 1e7)
 	var at := point(home, "pos", where + ".home")
-	var out := {"id": text(d, "universeId", where), "seed": seed_of(d, where), "time_ms": num(d, "timeMs", where),
+	var out := {"id": text(d, "universeId", where), "name": text(d, "name", where, false), "seed": seed_of(d, where), "time_ms": num(d, "timeMs", where),
 		"system": text(home, "systemId", where + ".home"), "body": text(home, "bodyId", where + ".home"),
 		"has_site": home.get("lat") != null and home.get("lon") != null, # opcional: servidor antigo não diz onde o mapa fica no planeta
 		"lat": angle(home, "lat", where + ".home", -90.0, 90.0, 0.0), "lon": angle(home, "lon", where + ".home", -360.0, 360.0, 0.0),

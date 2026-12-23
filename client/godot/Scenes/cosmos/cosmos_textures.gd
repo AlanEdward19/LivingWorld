@@ -8,7 +8,7 @@ const MAX_PLANETS := 2 ## superfícies vivas ao mesmo tempo: a da casa e a do co
 const SKY_SIZE := Vector2i(2048, 1024)
 const DISK_SIZE := Vector2i(1024, 1024) ## a galáxia vista de cima
 const SOFT_SIZE := Vector2i(192, 192) ## a mesma, borrada
-const CLOUD_SIDE := 1856 ## as nebulosas, 16 numa textura
+const CLOUD_SIDE := 1824 ## as nebulosas, 16 numa textura
 const MAP_SIDE := 512
 ## Teto de memória de vídeo de todas as texturas (bytes): planetas (RGBA8 + RGBA meia precisão, com mipmaps), tempo, céu, galáxia, nebulosas, ruído e mapa.
 const CEILING := 48 * 1024 * 1024

@@ -6,6 +6,7 @@ const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
 const Steps := preload("res://Scenes/cosmos/cosmos_steps.gd")
+const Contract := preload("res://tests/test_cosmos_contract.gd")
 const UNIVERSE := {"id": "u-1", "seed": 77, "system": "home", "body": "home_p3", "galaxy": {"core": "nucleo"}}
 
 
@@ -73,6 +74,21 @@ func test_the_galaxy_becomes_the_bubble_without_a_twin() -> void:
 	check(absf(m.get_shader_parameter("home_inner") + galaxy.get_shader_parameter("presence") - 1.0) < 1e-4, "o que sai de uma entra na outra")
 	eq(m.get_shader_parameter("home_axes"), v.model.galaxy_basis, "no mesmo plano")
 	await _drop(v)
+
+
+## O nome que `/cosmos/universe` dá ao universo aberto vale quando as rotas do multiverso não dizem outro; sem ele, o de reserva.
+func test_the_open_universe_uses_the_name_of_the_server() -> void:
+	var bare := {"id": "u-1", "name": "", "seed": "7"}
+	eq(Names.universe(bare, "u-1", "Dalrinor"), "Dalrinor")
+	eq(Names.universe(bare, "u-1"), "Nosso universo", "servidor antigo")
+	eq(Names.universe({"id": "u-1", "name": "Aurora", "seed": "7"}, "u-1", "Dalrinor"), "Aurora", "a rota do multiverso manda")
+	check(Names.universe({"id": "u-2", "name": "", "seed": "7"}, "u-1", "Dalrinor") != "Dalrinor", "o vizinho não toma o nome do nosso")
+	var raw := Contract.recorded("cosmos_universe")
+	eq(Read.new().universe(raw).name, "", "a gravação antiga não tem nome, e abre")
+	raw["name"] = "Dalrinor"
+	raw.galaxy["name"] = "Espiral de Felitis"
+	var read := Read.new().universe(raw)
+	eq([read.name, read.galaxy.name], ["Dalrinor", "Espiral de Felitis"])
 
 
 ## O corte da lista de estrelas nunca joga fora o tipo raro.

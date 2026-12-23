@@ -550,7 +550,7 @@ void fragment() {
 			vec3 glow = air_light(rd, a, b, strength, tr);
 			// luz do próprio ar: um fio verde na borda da noite
 			float glow_up = (m3 - 1.0 - 0.0145) / 0.0032;
-			glow += on_ground ? vec3(0.0) : vec3(0.16, 0.42, 0.20) * exp(-glow_up * glow_up) * 0.13 * strength * smoothstep(0.20, -0.20, dot(normalize(cam_dir * (1.0 + cam_alt) - rd * dot(cam_dir, rd) * (1.0 + cam_alt)), sun_dir)) * step(dot(cam_dir, rd), 0.0);
+			glow += on_ground ? vec3(0.0) : vec3(0.16, 0.42, 0.20) * exp(-glow_up * glow_up) * mix(0.13, 0.025, smoothstep(0.5, 2.4, cam_alt)) * strength * smoothstep(0.20, -0.20, dot(normalize(cam_dir * (1.0 + cam_alt) - rd * dot(cam_dir, rd) * (1.0 + cam_alt)), sun_dir)) * step(dot(cam_dir, rd), 0.0);
 			color = color * tr + glow;
 			float veil = 1.0 - dot(tr, vec3(0.3333));
 			alpha = alpha + (1.0 - alpha) * clamp(max(veil, dot(glow, vec3(0.4))), 0.0, 1.0);
