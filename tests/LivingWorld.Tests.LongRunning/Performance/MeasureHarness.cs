@@ -58,13 +58,14 @@ public class MeasureHarness
     }
 
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
-    /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes.</summary>
+    /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
+    /// <c>-none</c> declara o mesmo dado sem ninguém com poder.</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
     private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers()
     {
         if (Powers is not { } mode) return null;
-        bool real = mode == "realtime";
+        bool real = mode.StartsWith("realtime", StringComparison.Ordinal);
         string blocks = real
             ? """
               , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1 },
@@ -89,7 +90,7 @@ public class MeasureHarness
 
     private static void GrantPowers(WorldState world)
     {
-        if (Powers is null) return;
+        if (Powers is null || Powers.EndsWith("-none", StringComparison.Ordinal)) return;
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
         foreach (var npc in world.Npcs.Where((_, i) => i % 20 == 0).ToList())
             Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "medido").IsSuccess);
