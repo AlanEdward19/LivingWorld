@@ -379,7 +379,15 @@ public sealed partial class InventionLedger
         public bool Exists => DesignId != 0;
     }
 
-    [JsonIgnore] internal long Version { get; private set; }
+    /// <summary>#177: remédios e contraceptivos (preparados, quem sabe, quem busca, quem usa). Nulo até alguém viver um problema do corpo
+    /// num mundo com química: sem ela, o snapshot e o hash são os de antes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ChemistryLedger? Chemistry { get; set; }
+
+    private long _version;
+
+    /// <summary>Muda a cada mudança do livro (a da química incluída): é o que invalida o hash guardado.</summary>
+    [JsonIgnore] internal long Version { get => _version + (Chemistry?.Version ?? 0); private set => _version = value - (Chemistry?.Version ?? 0); }
 
     /// <summary>Quantas vezes os derivados das peças (embarcação, recipiente) foram invalidados: muda quando o trajeto da casa pode
     /// mudar; não muda com o que a pessoa leva (AD-151, memória do alcance da despensa).</summary>
@@ -796,7 +804,7 @@ public sealed partial class InventionLedger
         Version++;
     }
 
-    /// <summary>#176: o material guardado de uma casa que acabou passa para <paramref name="to"/>; sem ninguém (0), perde-se. Devolve
+    /// <summary>#176: o material guardado de uma casa que acabou passa para <paramref name="to"/>; sem ninguém (-1), perde-se. Devolve
     /// os gramas perdidos.</summary>
     internal long MoveStored(long from, long to)
     {
@@ -804,7 +812,7 @@ public sealed partial class InventionLedger
         foreach (var row in Stored.Where(r => r.HouseholdId == from).ToList())
         {
             Store(from, row.MaterialId, -row.Grams);
-            if (to > 0) Store(to, row.MaterialId, row.Grams);
+            if (to >= 0) Store(to, row.MaterialId, row.Grams);
             else lost += row.Grams;
         }
         return lost;
@@ -1052,6 +1060,7 @@ internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoor
 /// <summary>Contagem de medição (volátil e efêmera: só o relatório lê, nenhum sistema decide por ela).</summary>
 public sealed class InventionTally
 {
+    [JsonIgnore] public ChemistryTally Chemistry { get; } = new(); // #177: só medida, fora até do hash volátil
     public long Attempts;
     public long IdeasDiscarded;
     public long PrototypeFailures;
