@@ -150,11 +150,13 @@ public class YardGate684Tests
     {
         var (world, _) = MenuWorlds.Load(period, seed);
         int routes = 0;
-        foreach (var (building, lot) in Lots(world))
+        var lots = Lots(world);
+        var far = PlayerGround.DoorOf(world.FindBuilding(new(lots[^1].Building))!)!.Value.Doorstep; // uma ida longa, pela rede de caminhos
+        foreach (var (building, lot) in lots)
         {
             var doorstep = PlayerGround.DoorOf(world.FindBuilding(new(building))!)!.Value.Doorstep;
             foreach (var cell in new[] { lot.Croft[0], lot.Croft[^1] })
-                foreach (var path in new[] { StreetRoutes.PathOf(world, cell, doorstep), StreetRoutes.PathOf(world, doorstep, cell), StreetRoutes.PathOf(world, lot.Croft[0], lot.Croft[^1]) })
+                foreach (var path in new[] { StreetRoutes.PathOf(world, cell, doorstep), StreetRoutes.PathOf(world, doorstep, cell), StreetRoutes.PathOf(world, lot.Croft[0], lot.Croft[^1]), StreetRoutes.PathOf(world, cell, far), StreetRoutes.PathOf(world, far, doorstep) })
                 {
                     routes++;
                     for (int i = 1; i < path.Count; i++)

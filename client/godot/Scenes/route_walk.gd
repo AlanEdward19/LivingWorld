@@ -16,6 +16,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const LANE := 0.14 ## afastamento para a direita do rumo, no meio do trecho (some nas pontas)
 const BLEND := 0.6 ## em quantas células o boneco sai de onde estava desenhado e entra na rota
 const NEAR := 0.2 ## #597: até tanto (células) do começo, o BLEND cobre; além, anda até a rota no passo (o BLEND de 1,5 célula em 0,6 corria 3×)
+const CORNER := 0.3 ## #660 (AD-418): em quantas células antes e depois de cada esquina o lado da faixa (LANE) vira de um trecho para o outro
 
 var cells: Array = [] ## Vector2i da rota, como veio
 var points := PackedVector3Array()
@@ -28,9 +29,15 @@ var position := Vector3.ZERO
 var heading := Vector3.ZERO
 var start_offset := Vector3.ZERO
 var done := false
+const ARRIVE := 1.2 ## #653: em quantas células do fim o boneco vai da rota para o lugar dele na célula
+var arriving := 0.0 ## 0 longe do fim, 1 na chegada
 var taper := 0.0 ## 0 nas pontas e 1 no meio (o desvio de AD-197r some nas pontas: chega e sai do lugar exato)
 var pace := 0.0 ## #597: células por hora do mundo (o passo da perna do motor); a caminhada inteira anda nele
 var lead := 0.0 ## #597: o trecho de onde estava desenhado até o começo da rota (0 quando perto: o BLEND cobre)
+const YIELD := 0.75 ## #653: quem dá passagem anda a um quarto do passo (nunca para trás)
+var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atrás de quem está logo à frente (`npc_renderer._passing`)
+var _last_tick := INF
+var waiting := false ## #653: ainda não saiu: espera a vez atrás de quem sai junto (`leave_after`), de pé onde está
 var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
 
 
@@ -74,6 +81,15 @@ func hold(now: float) -> void:
 	from_tick = maxf(start_tick, now)
 
 
+## #653: sai `gap` células atrás de quem está na frente na fila (`ahead`: quando ele saiu e o passo dele). Quem sai junto da mesma porta fazia
+## a mesma rota no mesmo instante e a família ia uma pessoa dentro da outra o caminho todo. Quem é mais rápido e chegou depois à fila vai no passo de quem está na
+## frente até o mesmo destino, em vez de atravessá-lo.
+func leave_after(ahead: RefCounted, gap: float) -> void:
+	if pace > ahead.pace and cells[cells.size() - 1] == ahead.cells[ahead.cells.size() - 1]:
+		pace = ahead.pace
+	from_tick = maxf(from_tick, ahead.from_tick + gap / minf(ahead.pace, pace))
+
+
 func same(route_cells: Array, start: float, arrival: float) -> bool:
 	return is_equal_approx(start, start_tick) and is_equal_approx(arrival, end_tick) and route_cells == cells
 
@@ -85,6 +101,12 @@ func fraction(tick: float) -> float:
 
 ## Põe `position`/`heading` no ponto da rota em que o boneco está neste tick: o que o passo da perna anda desde a saída.
 func step(tick: float) -> void:
+	if give > 0.0 and tick > _last_tick and tick > from_tick:
+		var late := minf(give, (tick - _last_tick) * YIELD)
+		from_tick += late
+		give -= late
+	_last_tick = tick
+	waiting = tick < from_tick
 	var d := fraction(tick) * total
 	var last := points.size() - 1
 	while cursor < last - 1 and along[cursor + 1] < d:
@@ -97,10 +119,41 @@ func step(tick: float) -> void:
 	position = a.lerp(b, f)
 	taper = clampf(minf(d, total - d) / 0.5, 0.0, 1.0) if total > 0.0 else 0.0
 	if total > 0.0 and heading.length_squared() > 0.0001:
-		position += Vector3(-heading.z, 0, heading.x).normalized() * LANE * taper
+		position += lane_side(cursor, d) * LANE * taper
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
+	arriving = clampf(1.0 - (total - d) / ARRIVE, 0.0, 1.0)
 	done = d >= total
+
+
+## #660 (AD-418): o lado da faixa no ponto `d` do trecho `i`: o do trecho, misturado com o do vizinho perto da esquina (metade a metade nela).
+## Antes o lado virava inteiro no quadro da esquina: 0,2–0,4 m de lado num quadro (a 1×, 8–16 m/s), em toda esquina da rota.
+func lane_side(i: int, d: float) -> Vector3:
+	var side := _side(i)
+	var length := along[i + 1] - along[i]
+	var reach := minf(CORNER, length * 0.5)
+	if reach <= 0.0:
+		return side
+	if d - along[i] < reach:
+		side = side.lerp(_side(i, -1), 0.5 * (1.0 - (d - along[i]) / reach))
+	elif along[i + 1] - d < reach:
+		side = side.lerp(_side(i, 1), 0.5 * (1.0 - (along[i + 1] - d) / reach))
+	return side
+
+
+## A direita do trecho `i` (`by` 0), ou do primeiro trecho com comprimento antes (-1) ou depois (+1) dele, pulando as células repetidas.
+## Sem vizinho (a ponta da rota), a do próprio trecho.
+func _side(i: int, by := 0) -> Vector3:
+	var j := i + by
+	while j >= 0 and j + 1 < points.size():
+		var h := points[j + 1] - points[j]
+		h.y = 0.0
+		if h.length_squared() > 0.0001:
+			return Vector3(-h.z, 0, h.x).normalized()
+		if by == 0:
+			return Vector3.ZERO
+		j += by
+	return _side(i) if by != 0 else Vector3.ZERO
 
 
 ## O que falta andar: o ponto desenhado agora e as células adiante (para a linha da rota no chão).

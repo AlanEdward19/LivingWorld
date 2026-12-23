@@ -18,7 +18,7 @@ public static partial class StreetRoutes
         var state = StateOf(world);
         if (state.YardPart.Count == 0) return false;
         int a = Index(state, from), b = Index(state, to);
-        if (a < 0 || b < 0) return false;
+        if (a < 0 || b < 0 || state.Owner[a] != 0 || state.Owner[b] != 0) return false; // entrar e sair de prédio é da regra da parede
         if (from.X == to.X || from.Y == to.Y) return Pulled(state, a, b);
         int c = Index(state, new CellCoord(to.X, from.Y)), d = Index(state, new CellCoord(from.X, to.Y));
         return Pulled(state, a, c) || Pulled(state, c, b) || Pulled(state, a, d) || Pulled(state, d, b);
@@ -60,6 +60,23 @@ public static partial class StreetRoutes
         if (state.Kind[a] != Fenced && state.Kind[b] != Fenced) return false;
         if (state.Owner[a] != 0 || state.Owner[b] != 0) return false;
         return state.YardPart.GetValueOrDefault(a) != state.YardPart.GetValueOrDefault(b) && !state.Gates.Contains(GateKey(a, b));
+    }
+
+    /// <summary>O passo em diagonal da rede entre dois lugares fechados que se tocam pela quina, um deles quintal: não há vão, e a rede não passa ali.</summary>
+    private static bool Pinched(StreetRouteState state, int cell, int dx, int dy) =>
+        dx != 0 && dy != 0 && state.Kind[cell + dx] is var a && state.Kind[cell + dy * state.W] is var b && a != 0 && b != 0 && (a == Fenced || b == Fenced);
+
+    /// <summary>O passo em diagonal que corta a quina de uma cerca vira dois retos, pelo lado livre dela (como o jogador, que ali também não passa).</summary>
+    private static void RoundCorners(StreetRouteState state, List<int> walk)
+    {
+        if (state.YardPart.Count == 0) return;
+        for (int i = walk.Count - 1; i > 0; i--)
+        {
+            int from = walk[i - 1], to = walk[i], w = state.W, side = from / w * w + to % w, other = to / w * w + from % w;
+            if (side == from || side == to) continue; // passo reto
+            bool cut = Pulled(state, from, side) || Pulled(state, side, to), cutOther = Pulled(state, from, other) || Pulled(state, other, to);
+            if (cut != cutOther) walk.Insert(i, cut ? other : side);
+        }
     }
 
     /// <summary>Separa os cercados, acha o que tem saída para a rua e abre um portão em cada um.</summary>
@@ -177,15 +194,18 @@ public static partial class StreetRoutes
         var queue = new Queue<int>();
         queue.Enqueue(to);
         while (!previous.ContainsKey(from) && queue.TryDequeue(out int at))
-            foreach (var (dx, dy) in Sides)
+            for (int k = 0; k < 8; k++) // #660: também em diagonal, sem cortar a quina da cerca
             {
+                var (dx, dy) = k < 4 ? Sides[k] : ((k & 1) * 2 - 1, (k & 2) - 1);
                 int x = at % state.W + dx, y = at / state.W + dy, next = y * state.W + x;
-                if ((uint)x < (uint)state.W && (uint)y < (uint)state.H && state.Kind[next] == Fenced && state.YardPart[next] == state.YardPart[to]
-                    && previous.TryAdd(next, at)) queue.Enqueue(next);
+                if (Same(x, y) && (k < 4 || (Same(x, y - dy) && Same(x - dx, y))) && previous.TryAdd(next, at)) queue.Enqueue(next);
             }
         if (!previous.ContainsKey(from)) return [from, to];
         var walk = new List<int> { from };
         for (int c = from; c != to;) walk.Add(c = previous[c]);
         return walk;
+
+        bool Same(int x, int y) => (uint)x < (uint)state.W && (uint)y < (uint)state.H && state.Kind[y * state.W + x] == Fenced
+            && state.YardPart[y * state.W + x] == state.YardPart[to];
     }
 }

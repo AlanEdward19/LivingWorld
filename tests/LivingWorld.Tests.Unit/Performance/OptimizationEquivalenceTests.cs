@@ -45,9 +45,9 @@ public class OptimizationEquivalenceTests
     // vila 90 d, sementes 1–6: vivos, mortos e social médio iguais; fome e parte de cada ação iguais (semente 3: fome 72,2 → 72,1, trabalho 21,8 → 21,9%, conversa 12,6 → 12,5%, comer 7,0 → 6,9%)
     // #684: regravados de propósito: o quintal cercado tem um portão só, e o morador entra e sai por ele (antes cortava pela cerca do próprio quintal); vila de código 90 d, sementes 1–8:
     // vivos e mortos iguais, fome média 72,09 → 72,07, social 68,95 → 69,01, parte de cada ação a até 0,06 ponto em cada semente
-    [InlineData(1UL, "af18ce958fa018e4c3f2ffb956ef3b64982b7760e5179368a430f1d4bf44fc56", "49e1e149da658995cc91ab0e39e2d3415058d601f552ff6bb8393c5aeb5c45e6")]
+    [InlineData(1UL, "aa8bf981f0379e58d77a7ec35fe1904caa3ec42372b6d73404919a93a0d5ba83", "7ec63d4615a521c0d69ae86ae2ba8b3d916665a404d1b77fec264318df6aa886")]
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "f79bd64e3f79ccfde990a64d7c078ca387fa0c894062ce4ed0e4adda2574b9b3", "b0603e9f64351885afa9c0b11e58cc48dc5600651c5cd329f5012dd907dde907")]
+    [InlineData(2UL, "0b47dec08e1faca6c7d5cf7f6efc08199b82f04c68ee463679a595f60b6e0be9", "98caae9d1efea9aebc847d0f712120c32b2c6fceb73f53fc33804af4a0450d6c")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
