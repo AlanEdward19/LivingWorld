@@ -496,10 +496,15 @@ public class IncursionHostTests
         Assert.Equal(("overlap", (long?)null), (view.Stage, view.EndedMs));
         Assert.True(view.Waiting && view.Owing && view.DeadlineMs > deadline, $"{view.DeadlineMs} {deadline} {view.Owing}");
         if (host.Service.CurrentJob is { Done: false, Stage: "catchingUp" } slice) Assert.True(host.Service.Cancel(slice.JobId, Player).Ok);
+        bool? dawn = null;
         for (int day = 0; day < 40 && Only(host) is { EndedMs: null }; day++)
         {
+            host.Service.Remove(Guid.NewGuid()); // a fatia de hoje acaba e entra no registro no meio do dia
             view = Only(host);
+            Assert.Equal(dawn ?? view.Owing, view.Owing); // e isso não muda a resposta
             host.LiveWaiting(1);
+            Assert.Equal(!view.Owing, Only(host).EndedMs is not null); // o que a véspera disse é o que a virada fez
+            dawn = Only(host).Owing;
         }
         Assert.Equal((false, 1L), (view.Owing, view.DaysLeft)); // no dia em que ela vem, a tela já sabe que vem
         view = Only(host);

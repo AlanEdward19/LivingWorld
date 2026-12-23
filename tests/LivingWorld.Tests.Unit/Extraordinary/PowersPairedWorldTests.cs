@@ -59,7 +59,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
         root["Multiverse"] = new JsonObject(); // nas três vilas, para o par só diferir no extraordinário; as primitivas de travessia pedem o bloco
-        if (enabled is { } on)
+        if (enabled is null) root.Remove("Extraordinary"); // #697: a vila do menu já tem os poderes dela; aqui, o bloco que nunca foi escrito
+        else if (enabled is { } on)
             root["Extraordinary"] = new JsonObject
             {
                 ["Enabled"] = on,
@@ -224,6 +225,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             var alive = world.Npcs.Where(n => n.IsAlive && n.Household is not null).ToList();
             var (carrier, target) = (alive[i % alive.Count], alive[(i + alive.Count / 2) % alive.Count]);
             if (Catalog[i].Prefix == "soul.hold-age") target = alive.First(n => n.Id != carrier.Id && n.AgeYears(world.CurrentDate) is > 26 and < 60); // só segura quem passou da idade
+            // quem sorteou o sentido de perigo se esquiva sozinho: o golpe que aqui tem de ferir vai em quem não o tem
+            for (int next = 1; token.StartsWith("combat.", StringComparison.Ordinal) && Dodges(world, target); next++) target = alive[(i + alive.Count / 2 + next) % alive.Count];
             // o que a primitiva pede do mundo: necessidade para pagar, habilidade para copiar, fantasma para comungar, chão livre
             foreach (var stat in NpcStatAccessors.All)
             {
@@ -235,6 +238,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
             target.SetHunger(80, tick); // quem já está no teto da fome não mostra que ela subiu
+            foreach (var stat in NpcStatAccessors.All) if (stat.Read(target, tick) > 90) stat.Write(target, 90, tick); // nem o da sede, do sono ou da companhia
             if (token is "mind.commune" or "soul.release") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world, wall: Catalog[i].Prefix == ClimbMechanic.Key); // escalar pede uma parede ao lado
@@ -311,6 +315,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         }
         Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
     }
+
+    private static bool Dodges(WorldState world, Npc npc) =>
+        world.CarrierOf(npc.Id) is { } power && Tokens.Any(t => power.PowerIds.Contains(t.Id) && t.Token.StartsWith("combat.danger-sense", StringComparison.Ordinal));
 
     private static IReadOnlyList<IncursionDeed> Deeds(WorldState world) => [.. world.Multiverse!.Deeds ?? []];
 
