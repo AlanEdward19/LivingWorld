@@ -8,7 +8,15 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 . scripts/gameplay-reel.sh
 fails=0
-ok() { if [ "$2" = "$3" ]; then echo "ok   - $1"; else echo "FAIL - $1: esperado [$3] veio [$2]"; fails=$((fails + 1)); fi; }
+# Na falha, a saída das gravações do caso (os nomes em CASE) sai junto, uma vez: sem ela o log da CI não dizia o motivo (#696).
+CASE=""
+ok() {
+  local n
+  if [ "$2" = "$3" ]; then echo "ok   - $1"; return; fi
+  echo "FAIL - $1: esperado [$3] veio [$2]"; fails=$((fails + 1))
+  for n in $CASE; do echo "  saída da gravação $n:"; tail -n 40 "$T/$n.out" 2>/dev/null | sed "s/^/  $n| /"; done
+  CASE=""
+}
 
 # Os passos que cada despachante conhece: os ramos do `match` (3 tabs) e as listas do reel_steps.gd.
 arms() { grep -oE $'^\t\t\t"[a-z_]+"(, "[a-z_]+")*:' "$1" | grep -oE '"[a-z_]+"' | tr -d '"'; }
@@ -77,7 +85,7 @@ ok "cena sem cut reprova" "$(printf '%s\n' "$bad" | grep -c 'cena sem cut: praca
 log="$(mktemp)"; trap 'rm -f "$log"' EXIT
 printf 'reel-mark: start menu 14\nreel-snap: menu | a.png | x\nreel-mark: end menu 160\nreel-mark: start chegada 431\nreel-mark: start andar 600\nreel-mark: end andar 900\n' >"$log"
 ok "as marcas do log viram os cortes" "$(reel_marks vila "$log" | tr '\n' ';')" "vila menu 15 159;vila andar 601 899;"
-ok "--list não precisa de Godot" "$(bash scripts/gameplay-reel.sh --list | head -n 1 | cut -d: -f1)" "vila"
+ok "--list não precisa de Godot" "$(bash scripts/gameplay-reel.sh --list | sed -n 1p | cut -d: -f1)" "vila"
 bash scripts/gameplay-reel.sh --only nada >/dev/null 2>&1; ok "--only de cena desconhecida sai 2" "$?" "2"
 
 # #617: `--only` para na última cena pedida: o roteiro acaba no `cut` dela (as de antes ficam: levam o mundo até ela).
@@ -127,7 +135,7 @@ server.serve_forever()
 PYEOF
 cat >"$T/bin/dotnet" <<'SHEOF'
 #!/usr/bin/env bash
-if [ "$1" = build ]; then mkdir "$FAKE_OBJ" || { echo "error CS2012: em uso por outro build"; exit 1; }; sleep 2; rmdir "$FAKE_OBJ"; exit 0; fi
+if [ "$1" = build ]; then ( set -C; : >"$FAKE_OBJ" ) 2>/dev/null || { echo "error CS2012: em uso por outro build"; exit 1; }; sleep 2; rm -f "$FAKE_OBJ"; exit 0; fi
 exec "$FAKE_PY" "$FAKE_API" "$@"
 SHEOF
 cat >"$T/godot" <<'SHEOF'
@@ -142,7 +150,16 @@ echo "reel-mark: start menu 1"; echo "reel-mark: end menu 20"
 sleep "${FAKE_SLEEP:-0}"
 echo "fake-passos: $steps"
 SHEOF
-chmod +x "$T/bin/dotnet" "$T/godot"
+# #696: o `mkdir` do Ubuntu 26.04 (uutils 0.5 a 0.8) sai 0 quando outro processo cria a pasta entre a checagem e a criação dele. Este faz o
+# mesmo, com a janela aberta: uma trava que confia no `mkdir` deixa as duas gravações compilarem juntas.
+cat >"$T/bin/mkdir" <<'SHEOF'
+#!/usr/bin/env bash
+case "$1" in -*) exec "$REAL_MKDIR" "$@" ;; esac
+[ -e "$1" ] && exit 1
+sleep 0.5; "$REAL_MKDIR" "$1" 2>/dev/null || [ -d "$1" ]
+SHEOF
+REAL_MKDIR="$(command -v mkdir)"; export REAL_MKDIR
+chmod +x "$T/bin/dotnet" "$T/bin/mkdir" "$T/godot"
 export FAKE_PY="$PY" FAKE_API="$T/api.py" FAKE_OBJ="$T/obj"
 command -v cygpath >/dev/null 2>&1 && FAKE_API="$(cygpath -m "$FAKE_API")"
 reel() { # reel <nome> [args]: a gravação com os falsos; saída em $T/<nome>.out, pasta $T/<nome> (um --out depois troca)
@@ -152,6 +169,7 @@ reel() { # reel <nome> [args]: a gravação com os falsos; saída em $T/<nome>.o
 seen() { sed -n "s/^fake-$2: //p" "$T/$1/vila.log" 2>/dev/null; }
 unset LW_REEL_PORT # a de quem roda o teste não decide os casos
 
+CASE="a b"
 API_BUILT= FAKE_SLEEP=3 reel a --only menu & a=$!
 API_BUILT= FAKE_SLEEP=3 reel b --only menu & b=$!
 wait "$a"; ra=$?; wait "$b"; rb=$?
@@ -159,29 +177,29 @@ ok "duas gravações juntas (compilando na mesma pasta): as duas gravam" "$ra $r
 ok "... cada uma na sua API" "$([ -n "$(seen a api)" ] && [ "$(seen a api)" != "$(seen b api)" ] && echo sim || echo "$(seen a api) $(seen b api)")" "sim"
 ok "... e o mundo de uma não recusa o da outra" "$(seen a criar) $(seen b criar)" "200 200"
 
-FAKE_SLEEP=4 reel dono --only menu & dono=$!
+CASE="dono dono2"; FAKE_SLEEP=4 reel dono --only menu & dono=$!
 for _ in $(seq 1 100); do [ -s "$T/dono/.gravando/pid" ] && break; sleep 0.1; done
 reel dono2 --only menu --out "$T/dono"; ok "pasta de saída de outra gravação: sai 2" "$?" "2"
 wait "$dono"; ok "... sem estragar a que estava gravando" "$? $([ -f "$T/dono/01-menu.avi" ] && echo vídeo)" "0 vídeo"
 mkdir "$T/dono/.gravando"; (exit 0) & wait $!; echo $! >"$T/dono/.gravando/pid"
-reel dono3 --only menu --out "$T/dono"; ok "a trava de uma gravação morta não vale, e a pasta sai sem trava" "$? $([ -e "$T/dono/.gravando" ] && echo trava)" "0 "
+CASE=dono3; reel dono3 --only menu --out "$T/dono"; ok "a trava de uma gravação morta não vale, e a pasta sai sem trava" "$? $([ -e "$T/dono/.gravando" ] && echo trava)" "0 "
 
-FAKE_API_TOKEN=outro reel recusado --only menu; ok "token de admin recusado: sai 3" "$?" "3"
+CASE=recusado; FAKE_API_TOKEN=outro reel recusado --only menu; ok "token de admin recusado: sai 3" "$?" "3"
 ok "... com o motivo, antes de abrir o jogo" "$(grep -c 'recusou o token de admin.*HTTP 403' "$T/recusado.out") $([ -f "$T/recusado/vila.log" ] && echo gravou)" "1 "
-FAKE_REFUSE="Já existe um mundo com esta semente" reel recusa --only menu; ok "createplay sem jogo aberto: sai 1" "$?" "1"
+CASE=recusa; FAKE_REFUSE="Já existe um mundo com esta semente" reel recusa --only menu; ok "createplay sem jogo aberto: sai 1" "$?" "1"
 ok "... com o motivo na tela" "$(grep -c '^reel-erro: o mundo não abriu: Já existe um mundo' "$T/recusa.out")" "1"
-reel casa --only casa; ok "o jogo recebe só o roteiro até casa" "$(seen casa passos)" "$casa"
+CASE=casa; reel casa --only casa; ok "o jogo recebe só o roteiro até casa" "$(seen casa passos)" "$casa"
 
 # LW_REEL_PORT: a porta pedida vale; ocupada por outra API, a gravação vai para uma livre e nunca fala com a que está lá.
 PORT="$("$PY" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])' | tr -d '\r')"
-LW_REEL_PORT="$PORT" reel fixa --only menu; ok "LW_REEL_PORT vale" "$? $(seen fixa api)" "0 http://127.0.0.1:$PORT"
+CASE=fixa; LW_REEL_PORT="$PORT" reel fixa --only menu; ok "LW_REEL_PORT vale" "$? $(seen fixa api)" "0 http://127.0.0.1:$PORT"
 ADMIN_TOKEN=alheio "$T/bin/dotnet" x --urls "http://localhost:$PORT" >"$T/alheia.out" 2>&1 & alheia=$!
 for _ in $(seq 1 100); do grep -q listening "$T/alheia.out" && break; sleep 0.1; done
-LW_REEL_PORT="$PORT" reel ocupada --only menu; rc=$?
+CASE=ocupada; LW_REEL_PORT="$PORT" reel ocupada --only menu; rc=$?
 ok "LW_REEL_PORT ocupada: grava numa porta livre" "$rc $([ "$(seen ocupada api)" != "http://127.0.0.1:$PORT" ] && echo outra) $(seen ocupada criar)" "0 outra 200"
 kill "$alheia" 2>/dev/null; wait "$alheia" 2>/dev/null
 
-"$PY" scripts/reel_avi.py selftest >/dev/null 2>&1; ok "reel_avi.py corta e junta o AVI (selftest)" "$?" "0"
+CASE=""; "$PY" scripts/reel_avi.py selftest >/dev/null 2>&1; ok "reel_avi.py corta e junta o AVI (selftest)" "$?" "0"
 
 if [ "$fails" = 0 ]; then echo "test-gameplay-reel: OK"; else echo "test-gameplay-reel: $fails falha(s)" >&2; fi
 exit "$fails"
