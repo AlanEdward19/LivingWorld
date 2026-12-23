@@ -121,10 +121,12 @@ func _play() -> void:
 		_entering = false
 		if _quitting or menu == null:
 			return
+	var early_world: Dictionary = menu.take_world_picture() if menu != null else {} # #575: o retrato que o título já pediu
 	if menu != null:
 		menu.queue_free()
 		menu = null
 	app = _app_script().new()
+	app.early_world = early_world
 	app.settings = settings
 	app.quick_start = quick
 	app.resume_body = continued
