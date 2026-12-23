@@ -256,8 +256,8 @@ public sealed partial class WorldState
     [Canonical] public IReadOnlyList<Immunity> Immunities => _immunities;
     private readonly List<Immunity> _immunities;
 
-    /// <summary>Primeiros contatos de compra ainda sem evento (ver <c>TradeLedgerSystem</c>). Volátil: o sistema a esvazia
-    /// a cada hora, então só uma hora de contatos se perde se o mundo for salvo no meio.</summary>
+    /// <summary>Primeiros contatos de compra ainda sem evento (ver <c>TradeLedgerSystem</c>). O sistema a esvazia a
+    /// cada hora; o mundo salvo no meio dela leva a fila junto (<see cref="OpenTradeContacts"/>, #771).</summary>
     internal List<LivingWorld.Simulation.Economy.Trade.TradeContact> PendingTradeContacts { get; } = [];
     [Canonical] public long NextCombatEncounterId => _nextCombatEncounterId;
 

@@ -113,6 +113,19 @@ public sealed class ForesightMechanic : ExtraordinaryMechanic
         return resolution;
     }
 
+    /// <summary>#771: as visões que ainda valem, em ordem estável, para o mundo salvo no meio da hora; nulo sem nenhuma.</summary>
+    internal static IReadOnlyList<ForeseenAction>? OfThisHour(WorldState world)
+    {
+        if (!PreviewStores.TryGetValue(world, out var bucket) || bucket.Tick < world.CurrentDate.TotalHours || bucket.ByCarrierAction.Count == 0) return null;
+        return [.. bucket.ByCarrierAction.OrderBy(p => p.Key.CarrierId).ThenBy(p => p.Key.Action)
+            .Select(p => new ForeseenAction(bucket.Tick, new NpcId(p.Key.CarrierId), p.Key.Action, p.Value))];
+    }
+
+    internal static void Restore(WorldState world, IEnumerable<ForeseenAction> foreseen)
+    {
+        foreach (var (hour, carrier, action, result) in foreseen) StorePreview(world, carrier, hour, action, result);
+    }
+
     private static void StorePreview(
         WorldState world, NpcId carrier, long tick, ActionType action, ResolutionResult result)
     {
@@ -126,3 +139,6 @@ public sealed class ForesightMechanic : ExtraordinaryMechanic
         bucket.ByCarrierAction[(carrier.Value, action)] = result;
     }
 }
+
+/// <summary>#771: uma visão da precognição que vale na hora <paramref name="Hour"/>.</summary>
+public sealed record ForeseenAction(long Hour, NpcId Carrier, ActionType Action, ResolutionResult Result);

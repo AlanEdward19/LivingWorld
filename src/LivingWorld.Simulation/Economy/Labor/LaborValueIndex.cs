@@ -6,6 +6,15 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Economy.Labor;
 
+/// <summary>#771: <see cref="LaborValueIndex"/> de um dia como o snapshot o guarda (uma linha por oficina que existia na conta).</summary>
+public sealed record LaborOfDay(long Day, IReadOnlyList<LaborOfWorkplace> Workplaces);
+
+public sealed record LaborOfWorkplace(long Workplace, double Value, FieldHandValue? Field, IReadOnlyList<ToolHandValue>? Tools);
+
+public sealed record FieldHandValue(double Stay, double Join);
+
+public sealed record ToolHandValue(int Resource, long PerWorker, double Price);
+
 /// <summary>Valor do trabalho de um trabalhador em cada oficina, uma vez por dia: o que a receita rende por
 /// trabalhador (saída × preço local, menos o insumo ao preço-piso), mínimo 1; na oficina por encomenda, só a encomenda que a
 /// lotação atual não cobre, sem piso (AD-144). É o que atrai gente para uma oficina:
@@ -104,6 +113,50 @@ public sealed class LaborValueIndex
         return memo.Index;
     }
 
+    /// <summary>#771: a conta de hoje, para o snapshot; nula se ninguém a pediu ainda.</summary>
+    internal static LaborOfDay? OfToday(WorldState world)
+    {
+        if (!Memos.TryGetValue(world, out var memo) || memo.Index?._valueByWorkplace is not { } values) return null;
+        if (memo.Day != world.CurrentDate.TotalHours / world.CurrentDate.Calendar.HoursPerDay) return null;
+        var index = memo.Index;
+        return new LaborOfDay(memo.Day, [.. values.OrderBy(v => v.Key.Value).Select(v => new LaborOfWorkplace(
+            v.Key.Value, v.Value,
+            index._fieldValue is { } fields && fields.TryGetValue(v.Key, out var field) ? new FieldHandValue(field.Stay, field.Join) : null,
+            index._toolOutputs is { } outputs && outputs.TryGetValue(v.Key, out var tools)
+                ? [.. tools.Select(t => new ToolHandValue(t.ResourceId, t.PerWorker, t.Price))] : null))]);
+    }
+
+    /// <summary>#771: o mundo reaberto segue com a conta que já valia hoje.</summary>
+    internal static void Restore(WorldState world, LaborOfDay saved)
+    {
+        var index = new LaborValueIndex(world) { _valueByWorkplace = [] };
+        var byCity = new Dictionary<CityId, List<Workplace>>();
+        foreach (var entry in saved.Workplaces)
+        {
+            var id = new WorkplaceId(entry.Workplace);
+            index._valueByWorkplace[id] = entry.Value;
+            if (entry.Field is { } field) (index._fieldValue ??= [])[id] = (field.Stay, field.Join);
+            if (entry.Tools is { } tools) (index._toolOutputs ??= [])[id] = [.. tools.Select(t => (t.Resource, t.PerWorker, t.Price))];
+            if (world.FindWorkplace(id) is not { } workplace) continue;
+            if (!byCity.TryGetValue(workplace.City, out var list)) byCity[workplace.City] = list = [];
+            list.Add(workplace);
+        }
+
+        index._byCity = byCity.ToDictionary(e => e.Key, e => e.Value.ToArray());
+        index._professionByLocationType = ProfessionsOf(world.EconomyCatalog);
+        var memo = Memos.GetOrCreateValue(world);
+        (memo.Day, memo.Index) = (saved.Day, index);
+    }
+
+    private static Dictionary<int, int> ProfessionsOf(EconomyCatalog catalog)
+    {
+        var professions = new Dictionary<int, int>();
+        foreach (var (professionId, typeId) in catalog.LocationTypeByProfession)
+            if (!professions.TryGetValue(typeId, out var known) || professionId < known)
+                professions[typeId] = professionId;
+        return professions;
+    }
+
     private void Build()
     {
         if (_valueByWorkplace is not null) return;
@@ -149,12 +202,7 @@ public sealed class LaborValueIndex
             list.Add(workplace);
         }
 
-        var professions = new Dictionary<int, int>();
-        foreach (var (professionId, typeId) in catalog.LocationTypeByProfession)
-            if (!professions.TryGetValue(typeId, out var known) || professionId < known)
-                professions[typeId] = professionId;
-
-        _professionByLocationType = professions;
+        _professionByLocationType = ProfessionsOf(catalog);
         _byCity = byCityLists.ToDictionary(e => e.Key, e => e.Value.ToArray());
         _valueByWorkplace = values;
     }
