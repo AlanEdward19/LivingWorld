@@ -102,7 +102,7 @@ public sealed class UnionSystem : ISimulationSystem
     {
         if (member.Household is not { } id || world.FindHousehold(id) is not { } home) return true;
         long floor = world.FamilyRules.ConceptionResourceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId);
-        if (home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) < floor) return true;
+        if (world.EconomyRules.FoodIn(home.Stock) < floor) return true;
         foreach (var memberId in home.Members)
             if (world.FindNpc(memberId) is { IsAlive: true, HungerZeroSinceTick: not null }) return true;
         return false;

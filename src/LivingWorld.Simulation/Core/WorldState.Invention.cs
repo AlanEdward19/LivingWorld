@@ -35,6 +35,11 @@ public sealed partial class WorldState
     {
         InventionRules = rules is { Enabled: true } ? rules : null;
         Invention = InventionRules is null ? null : ledger ?? new InventionLedger();
+        if (InventionRules?.Cargo is { } cargo)
+        {
+            EconomyRules = cargo.ApplyTo(EconomyRules); // #176: a economia conhece o peixe como a comida fresca dela
+            CanonicalHashCache.MarkPropertyDirty(nameof(EconomyRules));
+        }
         CanonicalHashCache.MarkPropertyDirty(nameof(InventionRules));
         CanonicalHashCache.MarkPropertyDirty(nameof(Invention));
     }

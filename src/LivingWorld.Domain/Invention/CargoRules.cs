@@ -46,12 +46,38 @@ public sealed record CargoRules
     /// 0 = fora da economia, como sem a regra.</summary>
     public int GravelResourceId { get; init; } = 24;
 
-    /// <summary>As regras da invenção com esta carga ligada: cada material ganha o recurso dele, com o peso da unidade.</summary>
+    /// <summary>O peixe como recurso próprio: vem da pescaria de verdade, não do mês. 0 = o peixe é a comida do mundo e sai no mês.</summary>
+    public int FishResourceId { get; init; } = 25;
+
+    /// <summary>Peso de uma ração de peixe inteiro (g): a energia da ração de grão (700 g, ~2400 kcal) com carpa crua a 1270 kcal/kg (USDA) e
+    /// 60% de parte comestível.</summary>
+    public int FishUnitGrams { get; init; } = 3100;
+
+    /// <summary>Quanto do peixe fresco se perde por dia (‰), sem sal nem gelo: dura de dois a três dias.</summary>
+    public int FishSpoilagePmPerDay { get; init; } = 300;
+
+    /// <summary>Quanto a ração de peixe vale perto da de grão (‰), com a água cheia; escolha do modelo, sem medida.</summary>
+    public int FishValuePm { get; init; } = 1200;
+
+    /// <summary>Até onde (células) se oferece aos vizinhos o peixe que a casa não come.</summary>
+    public int FishSaleRadiusCells { get; init; } = 100;
+
+    /// <summary>A economia com o peixe: a comida fresca do mundo, com a taxa de estrago dela.</summary>
+    public Economy.EconomyRules ApplyTo(Economy.EconomyRules rules)
+    {
+        if (!rules.Enabled || FishResourceId == 0 || rules.FreshFoodResourceId == FishResourceId) return rules;
+        var spoilage = new SortedDictionary<int, double>(rules.SpoilagePerDayByResource.ToDictionary(r => r.Key, r => r.Value));
+        spoilage.TryAdd(FishResourceId, FishSpoilagePmPerDay / 1000.0); // a taxa que a economia do cenário declara vence
+        return rules with { FreshFoodResourceId = FishResourceId, SpoilagePerDayByResource = spoilage };
+    }
+
+    /// <summary>As regras da invenção com esta carga ligada: cada material ganha o recurso dele, com o peso da unidade; o peixe, o dele.</summary>
     public InventionRules ApplyTo(InventionRules rules)
     {
-        if (Materials.Count == 0) return rules with { Cargo = this };
+        if (Materials.Count == 0 && FishResourceId == 0) return rules with { Cargo = this };
         var grams = new SortedDictionary<int, int>(rules.UnitGrams.ToDictionary(g => g.Key, g => g.Value));
         foreach (var m in Materials) grams[m.Resource] = m.UnitGrams;
+        if (FishResourceId > 0) grams[FishResourceId] = FishUnitGrams;
         return rules with
         {
             Cargo = this,
@@ -87,6 +113,12 @@ public sealed record CargoRules
         if (TreeRadiusCells is < 1 or > 200) return "Cargo.TreeRadiusCells: de 1 a 200";
         if (MaterialWaitDays < 1) return "Cargo.MaterialWaitDays: deve ser > 0";
         if (GravelResourceId < 0) return "Cargo.GravelResourceId: deve ser >= 0";
+        if (FishResourceId < 0) return "Cargo.FishResourceId: deve ser >= 0";
+        if (FishResourceId > 0 && (FishResourceId == GravelResourceId || Materials.Any(m => m.Resource == FishResourceId))) return $"Cargo.FishResourceId: {FishResourceId} já é outro recurso da carga";
+        if (FishUnitGrams < 1) return "Cargo.FishUnitGrams: deve ser > 0";
+        if (FishSpoilagePmPerDay is < 0 or > 1000) return "Cargo.FishSpoilagePmPerDay: de 0 a 1000";
+        if (FishValuePm < 1) return "Cargo.FishValuePm: deve ser > 0";
+        if (FishSaleRadiusCells is < 0 or > 1000) return "Cargo.FishSaleRadiusCells: de 0 a 1000";
         return null;
     }
 }

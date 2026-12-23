@@ -47,6 +47,7 @@ internal static class Gear
         var rules = world.InventionRules!;
         var ledger = world.Invention;
         long id = npc.Id.Value, house = home.Id.Value;
+        if (FishingOuting.ShoreNow(world, npc) == destination && ledger.GearFor(id, house, rules, 0, atHome: true) is { ItemId: not 0 } fishing) ledger.HoldAlso(id, fishing.ItemId);
         if (ledger.BestCraftSpeed(house, rules) > 0 && StreetRoutes.WaterCells(world, npc.CurrentLocation, destination) is > 0 and var water)
         {
             var (_, craft, item) = ledger.GearFor(id, house, rules, 0, atHome: true);

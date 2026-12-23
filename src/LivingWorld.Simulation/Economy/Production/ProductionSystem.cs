@@ -58,6 +58,8 @@ public sealed class ProductionSystem : ISimulationSystem
         // AD-143: quem sabe um design trabalha na encomenda (a receita gerada do design) com as horas livres do dia
         LivingWorld.Simulation.Invention.DesignWorkshop.Advance(world, ctx);
 
+        LivingWorld.Simulation.Invention.FishingOuting.Day(world, ctx); // #176: o peixe em casa se vende e estraga por dia
+
         // a despensa da casa também estraga (AD-135), na mesma taxa do recurso, cobrada uma vez por mês (30 dias de perda)
         if (rules.SpoilagePerDayByResource.Count > 0 && world.CurrentDate.Day == 0)
         {
@@ -74,6 +76,7 @@ public sealed class ProductionSystem : ISimulationSystem
         foreach (var (resource, amount) in _stockBuffer)
         {
             if (!rules.SpoilagePerDayByResource.TryGetValue(resource.Id, out var rate) || rate <= 0 || amount <= 0) continue;
+            if (resource.Id == rules.FreshFoodResourceId) continue; // #176: já estragou dia a dia
             double monthly = 1 - DeterministicMath.Exp(days * DeterministicMath.Log(1 - Math.Min(rate, 0.999999)));
             double losing = amount * monthly;
             if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que está no recipiente fechado dura mais

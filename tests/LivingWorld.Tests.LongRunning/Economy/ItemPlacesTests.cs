@@ -62,7 +62,7 @@ public class ItemPlacesTests
         var rules = new CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules);
         var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: ScenarioRunner.RegionalCostWeights);
         clock = new WorldClock(ScenarioRunner.DefaultSystems(), clock.MaxIterationsPerTick, losses);
-        var resources = new[] { 1, 2, 4, rules.Cargo!.GravelResourceId }.Concat(rules.Cargo.Materials.Select(m => m.Resource)).Select(id => new ResourceType(id)).ToArray();
+        var resources = new[] { 1, 2, 4, rules.Cargo!.GravelResourceId, rules.Cargo.FishResourceId }.Concat(rules.Cargo.Materials.Select(m => m.Resource)).Select(id => new ResourceType(id)).ToArray();
         var initial = resources.ToDictionary(r => r, r => Stocked(world, r));
         long ticks = 10L * world.Calendar.HoursPerYear;
         int mostItems = 0, mostHeld = 0;

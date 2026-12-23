@@ -100,7 +100,7 @@ public sealed partial class WorldState
     /// <summary>Parâmetros cenário-driven da economia — capacidade, perda, salário,
     /// preço. <see cref="EconomyRules.Enabled"/> falso equivale a "economia não existe"
     /// (desligar muda o hash porque as coleções abaixo ficam sempre vazias nesse cenário).</summary>
-    [Canonical] public EconomyRules EconomyRules { get; }
+    [Canonical] public EconomyRules EconomyRules { get; private set; }
 
     /// <summary>Recipe de produção por local e vínculo profissão→local do cenário.</summary>
     [Canonical] public EconomyCatalog EconomyCatalog { get; }

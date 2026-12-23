@@ -473,7 +473,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (departing && candidate == ActionType.Eat) FeltHomeForMeal(world, npc); // AD-147: longe da despensa
                     if (departing && candidate == ActionType.Socialize && travelPurpose == ActionType.Socialize) world.InventionTally.CompanyTrips++;
                     // AD-179: o diarista que larga a jornada no meio (fome, sede, fim da rotina) conta as horas que fez no trecho
-                    if (!justCompleted && npc.CurrentAction == ActionType.Work
+                    if (!justCompleted && LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc))
+                        LivingWorld.Simulation.Invention.FishingOuting.Clock(world, ctx, npc, npc.ActionStartedAtTick, now); // #176
+                    else if (!justCompleted && npc.CurrentAction == ActionType.Work
                         && (npc.Employer is null || LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc)))
                         LivingWorld.Simulation.Cities.Streets.SiteWork.Clock(world, ctx, npc, npc.ActionStartedAtTick, now);
                     if (candidate == ActionType.Buy && (departing || npc.CurrentAction != ActionType.Travel))
@@ -651,7 +653,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache, step);
         }
         else if (action is ActionType.Idle or ActionType.Socialize
-            || (action == ActionType.Work && npc.Employer is not null && !LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)))
+            || (action == ActionType.Work && npc.Employer is not null && !LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
+                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)))
             MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache);
 
         // AD-142: a ação que a utilidade escolheu e o cérebro guardou ensina pelo alívio que deu
@@ -659,7 +662,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         var felt = learn && !world.BrainRules!.ValuesSustenance ? FeltNow(world, npc, now) : default; // AD-160b: mede só no fim
         long startedAt = npc.ActionStartedAtTick;
         ApplyActionEffect(world, npc, action, marketIndex, now, ctx);
-        if (action == ActionType.Work && (npc.Employer is null || LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc)))
+        if (LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc))
+            LivingWorld.Simulation.Invention.FishingOuting.Clock(world, ctx, npc, startedAt, now); // #176
+        else if (action == ActionType.Work && (npc.Employer is null || LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc)))
             LivingWorld.Simulation.Cities.Streets.SiteWork.Clock(world, ctx, npc, startedAt, now); // AD-179, AD-184 (ajudante)
         if (learn) BrainLearnOnCompletion(world, npc, action, felt, startedAt, now, ctx);
         return true;

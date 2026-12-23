@@ -289,6 +289,7 @@ public static class PersonalCarry
             any = true;
         }
         var food = new ResourceType(econ.FoodResourceId);
+        if (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0) food = new ResourceType(econ.FreshFoodResourceId); // #176: o fresco primeiro
         if (100 - npc.HungerAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, food.Id) > 0)
         {
             ledger.Carry(npc.Id.Value, food.Id, -1);
@@ -307,7 +308,8 @@ public static class PersonalCarry
         if (!ledger.CarriesAnything(npc.Id.Value)) return false;
         var econ = world.EconomyRules;
         return (100 - npc.ThirstAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.WaterResourceId) > 0)
-            || (100 - npc.HungerAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0);
+            || (100 - npc.HungerAt(tick) > urgencyThreshold && (ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0
+                || (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0)));
     }
 
     /// <summary>Sede ou fome urgente longe de casa sem nada no que leva: o tempo de voltar vira frustração do problema de carregar.</summary>
@@ -357,6 +359,7 @@ public static class PersonalCarry
     {
         var ledger = world.Invention!;
         LivingWorld.Simulation.Economy.Supply.WaterFetch.Forget(world, npcId); // AD-185: a ida de água acaba com a pessoa
+        ledger.RemoveFisher(npcId); // #176
         int mind = ledger.CarryMindIndex(npcId);
         if (mind >= 0) ledger.RemoveCarryMind(mind);
         if (ctx is not null && Leavings.Drop(world, ctx, npcId, cause)) return;

@@ -145,6 +145,49 @@ public sealed class InventionLedger
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<LivingWorld.Simulation.Economy.Supply.WaterTrip>? WaterTrips { get; set; }
 
+    /// <summary>#176: quem pesca pela casa neste mês, por id; nulo sem ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Fisher>? Fishers { get; set; }
+
+    internal int FisherIndex(long npcId)
+    {
+        if (Fishers is not { } list) return -1;
+        int lo = 0, hi = list.Count - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1;
+            long at = list[mid].NpcId;
+            if (at == npcId) return mid;
+            if (at < npcId) lo = mid + 1; else hi = mid - 1;
+        }
+        return ~lo;
+    }
+
+    internal void PutFisher(Fisher fisher)
+    {
+        Fishers ??= [];
+        int i = FisherIndex(fisher.NpcId);
+        if (i >= 0) Fishers[i] = fisher; else Fishers.Insert(~i, fisher);
+        Version++;
+    }
+
+    internal void RemoveFisher(long npcId)
+    {
+        int i = FisherIndex(npcId);
+        if (i < 0) return;
+        Fishers!.RemoveAt(i);
+        if (Fishers.Count == 0) Fishers = null;
+        Version++;
+    }
+
+    /// <summary>Só os escolhidos do mês seguem pescando.</summary>
+    internal void KeepFishers(HashSet<long> chosen)
+    {
+        if (Fishers is null || Fishers.RemoveAll(f => !chosen.Contains(f.NpcId)) == 0) return;
+        if (Fishers.Count == 0) Fishers = null;
+        Version++;
+    }
+
     internal int WaterTripIndex(long npcId)
     {
         if (WaterTrips is not { } list) return -1;
@@ -967,6 +1010,8 @@ public sealed class InventionTally
     public long Listed, Sales, SaleCoins, SaleBuildFailures, Repriced;
     public long StockGramsUsed, MarketGramsBought, SalvagedGrams, GatherMinutesSaved;
     public long FishingMonths, FishGrams, FishFoodUnits;
+    // #176: horas de pesca feitas, rações de peixe vendidas e estragadas e a moeda da venda
+    public long FishingHours, FishSold, FishCoins, FishSpoiled;
     public long Sightings, CopiesFromSight;
     public long TombstonesWithAccounts, RumorBoosts;
     // AD-147: o que a pessoa leva
