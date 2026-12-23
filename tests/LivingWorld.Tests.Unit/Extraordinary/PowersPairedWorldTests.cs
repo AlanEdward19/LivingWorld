@@ -5,6 +5,7 @@ using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
@@ -13,6 +14,7 @@ using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Behavior;
@@ -97,8 +99,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         string.Join(",", after.Where(f => before.GetValueOrDefault(f.Key) != f.Value).Select(f => f.Key).Order(StringComparer.Ordinal));
 
     /// <summary>O que cada primitiva muda no corpo de quem usa e de quem recebe (campos gravados da pessoa). Fora da lista: nada, o efeito é no mundo
-    /// ou no estado do portador, e a prova dele é o teste da mecânica. As de travessia (<c>multiverse.</c>) também não mudam ninguém: só deixam o pedido,
-    /// e quem leva a pessoa é o hospedeiro.</summary>
+    /// ou no estado do portador, e a prova dele é o teste da mecânica. As de travessia (<c>multiverse.</c>) também não mudam ninguém: só deixam o pedido
+    /// (de atravessar, de juntar dois universos ou de tirar força da fenda), e quem o cumpre é o hospedeiro.</summary>
     private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
     {
         ["bond.oath:"] = ("", "Health"),
@@ -224,6 +226,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                     stat.AddClamped(carrier, -40, tick);
                 }
             }
+            var rift = Rift(world);
+            if (token.StartsWith(MultiverseMechanic.MendPrefix, StringComparison.Ordinal)) world.TouchMultiverse().Reflect(rift); // fechar a fenda pede uma fenda aberta
+            int deeds = Deeds(world).Count;
             var (people, money, stock) = (People(world, tick), Money(world), Stock(world));
 
             string? error = null;
@@ -248,9 +253,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem não muda o corpo de ninguém muda o mundo ou o portador, ou responde (ler a mente, prever): o registro leva a resposta
             if (!passive && !cost && !Declared.ContainsKey(Catalog[i].Prefix) && worldBefore == Rest(world) && told.Events.Count(e => e.Kind == WorldEventKind.ExtraordinaryEffectApplied) < 2)
                 wrong.Add($"{token} disse que funcionou e não mudou nada");
-            if (Catalog[i].Prefix.StartsWith("multiverse.", StringComparison.Ordinal) // o pedido é de quem usou, por este poder, e só o salto diz a que instante volta
-                && !(world.Multiverse!.Requests is [var crossing] && (crossing.Npc, crossing.Source, crossing.ToMs is null) == (carrier.Id, id, token == MultiverseMechanic.CrossToken)))
-                wrong.Add($"{token} não deixou um pedido de travessia de quem o usou");
+            if (Catalog[i].Prefix.StartsWith("multiverse.", StringComparison.Ordinal)) wrong.AddRange(AskedWrong(world, token, id, carrier.Id, rift, Deeds(world).Skip(deeds).ToList()));
+            if (IncursionActs.Ongoing(world) is not null) world.TouchMultiverse().Reflect(rift with { EndMs = world.CurrentDate.TotalMilliseconds }); // as primitivas seguintes vivem sem ela
             // a energia acerta a hora dela em todo uso, então o que vale é a quantidade (as duas tiram 5: 5000 milésimos)
             if (token.StartsWith("energy.", StringComparison.Ordinal) && energyBefore - Energy(world) != 5000) wrong.Add($"{token} mudou a energia em {Energy(world) - energyBefore}");
             // só o que a primitiva declara muda em quem usa e em quem recebe, e muda de fato
@@ -269,6 +273,36 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             Assert.NotEmpty(WorldSnapshot.CanonicalHash(world));
         }
         Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
+    }
+
+    private static IReadOnlyList<IncursionDeed> Deeds(WorldState world) => [.. world.Multiverse!.Deeds ?? []];
+
+    /// <summary>A incursão que o hospedeiro mostra a este mundo, na primeira etapa.</summary>
+    private static WorldIncursion Rift(WorldState world)
+    {
+        var rules = IncursionActs.RulesOf(world)!;
+        var order = rules.Causes.First(c => c.Kind == IncursionCauseKind.Order);
+        return new WorldIncursion("incursion-1", order.Id, order.Name, 4242, "O outro mundo", world.CurrentDate.TotalMilliseconds, IncursionReaction.SpotFor(world, "incursion-1"), rules.Stages);
+    }
+
+    /// <summary>O pedido é um só, de quem usou, e do tipo que a primitiva declara: atravessar (por este poder; só o salto diz a que instante volta), juntar dois
+    /// universos (com a causa e a força) ou tirar força da fenda aberta.</summary>
+    private static IEnumerable<string> AskedWrong(WorldState world, string token, string power, NpcId carrier, WorldIncursion rift, List<IncursionDeed> deeds)
+    {
+        var crossings = world.Multiverse!.Requests;
+        long now = world.CurrentDate.TotalMilliseconds;
+        IncursionDeed? asked = MultiverseMechanic.Tear.TryParse(token, out int force)
+            ? new IncursionDeed(IncursionDeedKind.Tear, force / 100.0, now, IncursionActs.RulesOf(world)!.Causes.First(c => c.Kind == IncursionCauseKind.Being).Id, null, carrier, null)
+            : MultiverseMechanic.Mend.TryParse(token, out int relief) ? new IncursionDeed(IncursionDeedKind.Mend, relief / 100.0, now, null, rift.Id, carrier, null) : null;
+        if (asked is not null)
+        {
+            if (!deeds.SequenceEqual([asked])) yield return $"{token} deixou [{string.Join("; ", deeds)}]; o declarado é {asked}";
+            if (crossings.Count != 0) yield return $"{token} pediu uma travessia";
+            yield break;
+        }
+        if (!(crossings is [var crossing] && (crossing.Npc, crossing.Source, crossing.ToMs is null) == (carrier, power, token == MultiverseMechanic.CrossToken)))
+            yield return $"{token} não deixou um pedido de travessia de quem o usou";
+        if (deeds.Count != 0) yield return $"{token} mexeu na fronteira entre os universos";
     }
 
     /// <summary>O chão livre mais longe de todo mundo: quem não é da dupla não está perto por acaso.</summary>

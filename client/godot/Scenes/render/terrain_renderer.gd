@@ -15,7 +15,7 @@ const TERRAIN_COLORS: Array[Color] = [
 ]
 
 signal land_drawn(land: Dictionary, rect: Rect2) ## #540: chão novo na cena (o horizonte continua a borda dele)
-signal season_drawn(tint: Array) ## #540: a estação do chão mudou
+signal season_drawn(tint: Array, water: Vector3) ## #540: a estação do chão (e a cor do rio que sai do mapa) mudou
 
 var store
 var terrain_root: Node3D
@@ -118,8 +118,9 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		var root := Node3D.new()
 		root.name = "Terrain"
 		var parts := Water.split(rivers) # #537: só lago e rio cavam leito e molham a margem; a fonte fica rente ao chão, sem mancha
+		parts.bodies = Water.past_edge(parts.bodies, cells) # o rio que chega à borda segue para fora do mapa (só desenho)
 		var data := Surface.build(cells, parts.bodies, TERRAIN_COLORS)
-		var made_material := Surface.material()
+		var made_material := Surface.material(data)
 		var ground := MeshInstance3D.new()
 		ground.name = "Ground"
 		ground.mesh = Surface.mesh_of(data)
@@ -129,6 +130,8 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_water.name = "WaterRenderer"
 		root.add_child(made_water)
 		made_water.rebuild(rivers, parts, func(at: Vector3) -> float: return Surface.bed_at(data, at))
+		if not data.is_empty():
+			made_water.set_map(Rect2(Vector2(data.lo) * Grid.CELL, Vector2(data.nx - 1, data.ny - 1) * Grid.CELL))
 		var made_scenery = Scenery.new()
 		made_scenery.name = "Scenery"
 		root.add_child(made_scenery)
@@ -231,7 +234,7 @@ func height_at(point: Vector3) -> float:
 		return Surface.height_in(_surface, cell, point.x / Grid.CELL - cell.x, point.z / Grid.CELL - cell.y)
 	if relief.is_empty() or Rect2i(_surface.lo, Vector2i(_surface.nx - 1, _surface.ny - 1)).has_point(cell):
 		return NAN
-	var beyond := Surface.skirt_height(_surface, Vector2(point.x, point.z) / Grid.CELL - Vector2(_surface.lo)) # #611: a saia do #540
+	var beyond := Surface.skirt_height(_surface, Vector2(point.x, point.z) / Grid.CELL - Vector2(_surface.lo)) # #611, #871: a faixa de fora, com o leito do rio que sai
 	return beyond if beyond < 0.0 else NAN
 
 
@@ -272,9 +275,10 @@ func apply_season(climate: Dictionary) -> void:
 	tint = Surface.season_tint(climate)
 	ground_material.set_shader_parameter("tint_scale", tint[0])
 	ground_material.set_shader_parameter("tint_offset", tint[1])
-	season_drawn.emit(tint)
 	if water != null:
 		water.apply_climate(climate)
+		ground_material.set_shader_parameter("water", Water.edge_color(water.ice))
+	season_drawn.emit(tint, Water.edge_color(water.ice if water != null else 0.0))
 	if scenery != null:
 		scenery.apply_season(climate)
 
