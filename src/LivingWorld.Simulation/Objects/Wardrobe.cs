@@ -123,7 +123,8 @@ public static class Wardrobe
         if (HomePlan.NextCommitment(world, npc, nowMs) is { } next && next.Leave - nowMs <= m.ShiftLeadMin * MinuteMs) return WorkKind(world, npc, rules);
         if (Rhythm.WantsBed(world, npc, nowMs) || RestedWake.StaysInBed(world, npc, nowMs) || RestedWake.NightWake(world, npc, nowMs)) return m.Sleep; // #361: de pé na madrugada segue de pijama
         if (BodySymptoms.WantsRest(world, npc, nowMs)) return m.Sleep; // #384: a febre que pede cama: deita de pijama, como à noite
-        if (m.Cold is { } cold && !Layered(rules) && Cold(world, at ?? npc.CurrentLocation, m.ColdBelowC + (npc.Wardrobe?.WornGarment?.Kind == cold ? m.ColdMarginC : 0))) return cold; // quem já pôs o agasalho só o tira quando esquenta de fato
+        if (m.Cold is { } cold && !Layered(rules) && (at is { } cell ? Apparent(world, cell) : Felt(world, npc, rules)) is { } feel
+            && feel < m.ColdBelowC + (npc.Wardrobe?.WornGarment?.Kind == cold ? m.ColdMarginC : 0)) return cold; // quem já pôs o agasalho só o tira quando esquenta de fato
         if (m.Out is { } outKind && (npc.Wardrobe?.Trip is not null || Visits.Holds(world, npc) || Groceries.IsAway(world, npc) || HomeRepair.IsAway(world, npc))) return outKind; // a ida à loja e ao mercado (#298), a visita ao vizinho, a loja da peça (#430)
         return m.Home;
     }
@@ -142,9 +143,15 @@ public static class Wardrobe
         Door(world, npc, nowMs, npc.Wardrobe?.Trip?.BackMs ?? -1, to: to); // #361: no frio, o agasalho por cima
     }
 
-    private static bool Cold(WorldState world, CellCoord at, double below) => Apparent(world, at) is { } feel && feel < below;
+    /// <summary>#341: a sensação do tempo no corpo agora: na rua, a da célula; dentro de um prédio, a da casa (o tempo da soleira mais <c>indoorC</c>), a mesma em todo cômodo. Nula sem clima.</summary>
+    public static double? FeltC(WorldState world, Npc npc) => Rules(world) is { } rules ? Felt(world, npc, rules) : null;
 
-    private static double? Apparent(WorldState world, Npc npc) => Apparent(world, npc.CurrentLocation);
+    private static double? Felt(WorldState world, Npc npc, ClothesRules rules)
+    {
+        if (world.Weather is null) return null;
+        if (Players.PlayerGround.InsideBuilding(world, npc) is not { } id) return Apparent(world, npc.CurrentLocation);
+        return Apparent(world, WeatherNow.DoorstepOf(world, id) ?? npc.CurrentLocation) + rules.Moments.IndoorC;
+    }
 
     /// <summary>A sensação do tempo na célula agora (o que o frio da roupa lê); nula sem clima.</summary>
     public static double? ApparentAt(WorldState world, CellCoord at) => Apparent(world, at);
@@ -278,7 +285,7 @@ public static class Wardrobe
     public static void AtHome(WorldState world, Npc npc, long nowMs)
     {
         if (Rules(world) is not { } rules || !Layered(rules) || npc.Wardrobe is not { } state || !OwnChoice(world, npc) || !CriticalNeeds.AtHomeNow(world, npc)) return;
-        bool want = WantsOver(world, npc, rules, state, npc.CurrentLocation, inside: true);
+        bool want = WantsOver(world, npc, rules, state, WeatherNow.FeltCell(world, npc), inside: true);
         if (want == (state.Over is not null)) return;
         if (!want && npc.CurrentAction is ActionType.Travel or ActionType.Work) return; // #357: de saída (o turno, o caminho), o agasalho que a porta pôs (Door) fica: antes a casa amena o tirava no último passo e a pessoa ia ao posto na rua sem ele
         if (!want && LeavesSoonIntoCold(world, npc, rules, state, nowMs)) return; // #376: a espera antes do turno conta como frio previsto: ninguém pendura o casaco minutos antes de sair para o frio
@@ -1059,7 +1066,7 @@ public static class Wardrobe
         if (Rules(world) is not { } rules || npc.Wardrobe is not { WornGarment: { } worn } state) return null;
         if (what == "chill") // dormindo (a coberta) ou fora do mapa (o turno, a loja: lá dentro) não sente; dentro de casa a casa abriga indoorC graus
             return npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc) ? 0
-                : Apparent(world, npc) is { } feel ? Math.Max(0, rules.Moments.ColdBelowC - feel - (Players.PlayerGround.InsideBuilding(world, npc) is null ? 0 : rules.Moments.IndoorC) - Warmth(rules, state, worn)) : null;
+                : Felt(world, npc, rules) is { } feel ? Math.Max(0, rules.Moments.ColdBelowC - feel - Warmth(rules, state, worn)) : null; // #341: o frio da casa, o mesmo em todo cômodo
         if (state.OverGarment is { } over) // #361: duas camadas: a mais suja e a mais surrada pesam
             return what == "dirt" ? Math.Max(Dirt(rules, state, worn, nowMs), Dirt(rules, state, over, nowMs)) * 100 : Math.Min(worn.Condition, over.Condition);
         return what == "dirt" ? Dirt(rules, state, worn, nowMs) * 100 : worn.Condition;
