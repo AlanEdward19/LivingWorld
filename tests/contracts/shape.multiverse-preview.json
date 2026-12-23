@@ -1,0 +1,13 @@
+{
+  "atMs": "number",
+  "full": "null",
+  "gone": "[]",
+  "goneCount": "number",
+  "homeId": "null",
+  "notBorn": "[]",
+  "notBornCount": "number",
+  "passage": "null",
+  "population": "number",
+  "populationNow": "number",
+  "universeId": "string"
+}

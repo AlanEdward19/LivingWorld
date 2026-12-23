@@ -3,8 +3,10 @@ using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Economy.Trade;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Scenarios;
@@ -78,6 +80,39 @@ public class ReopenInFineStep771Tests
             clock.Run(world, 160, StepMs);
             reopenedClock.Run(reopened, 160, StepMs);
             AssertSame(world, reopened, 160);
+        }
+    }
+
+    /// <summary>#889: em passos de 5 minutos, com uma primeira compra no começo da hora, o mundo salvo em cada passo dela e reaberto grava o mesmo `Trade` na hora
+    /// cheia (o evento só nasce ali) e chega com o mesmo hash.</summary>
+    [Theory]
+    [InlineData("cidade-media", 7UL)]
+    [InlineData("vila-pequena", 7UL)]
+    public void A_first_purchase_of_the_hour_survives_the_reopening_at_any_step(string period, ulong seed)
+    {
+        const int fiveMinutes = 300_000;
+        var (world, clock) = Load(period, seed);
+        clock.Run(world, 24 + 10);
+        clock.Run(world, 1, fiveMinutes);
+        var shop = world.Workplaces.First(w => w.Prices.Count > 0 && TradeLedgerSystem.AttendantAt(world, w) is not null);
+        var seller = TradeLedgerSystem.AttendantAt(world, shop)!;
+        var buyer = world.Npcs.First(n => n.IsAlive && n.Id != seller.Id && !world.Relationships.ContainsKey(new(n.Id, seller.Id)));
+        BehaviorDecisionSystem.NoteTrade(world, buyer, shop, shop.Prices.Keys.OrderBy(r => r.Id).First(), quantity: 1, value: 1);
+        Assert.Single(world.PendingTradeContacts);
+
+        var reopened = new List<(WorldState World, WorldClock Clock)>();
+        while (world.PendingTradeContacts.Count > 0)
+        {
+            reopened.Add((WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)), new WorldClock(clock.Systems, clock.MaxIterationsPerTick)));
+            clock.Run(world, 1, fiveMinutes);
+            foreach (var other in reopened) other.Clock.Run(other.World, 1, fiveMinutes);
+        }
+
+        Assert.Equal(11, reopened.Count); // dos 5 aos 55 minutos
+        foreach (var other in reopened)
+        {
+            Assert.Equal(world.NextHistoryEventId, other.World.NextHistoryEventId);
+            AssertSame(world, other.World, reopened.Count);
         }
     }
 
@@ -179,11 +214,11 @@ public class ReopenInFineStep771Tests
     /// <summary>Com poderes em jogo: um em cada três pode tudo isso, o mundo é salvo com poder escolhido, em uso, em recarga e com a visão da hora valendo, e cada
     /// reaberto anda ao lado do original.</summary>
     [Theory]
-    [InlineData("sandbox-casal", 3UL, false)] // ninguém manda: usa quem precisa
-    [InlineData("cidade-media", 7UL, true)] // na cidade a necessidade não chega à urgência nesse dia: quatro usam por comando, como o jogador
+    [InlineData("sandbox-casal", 3UL, false)] // ninguém manda: usa quem precisa, e ali a necessidade aperta mais cedo
+    [InlineData("cidade-media", 7UL, true)] // quatro usam por comando, como o jogador
     public void A_world_with_powers_reopens_and_goes_on_the_same(string period, ulong seed, bool commanded)
     {
-        var (world, clock) = Load(period, seed, Powers);
+        var (world, clock) = Load(period, seed, Powers, urgency: commanded ? null : 30);
         clock.Run(world, 24);
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         foreach (var npc in world.Npcs.Where((n, i) => n.IsAlive && i % 3 == 0).ToList())
@@ -203,7 +238,9 @@ public class ReopenInFineStep771Tests
             clock.Run(world, 700 + point % 5, StepMs);
             if (world.ChosenPowers is not null) chosen++;
             if (world.ForesightOfHour is not null) foreseen++;
-            var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            string saved = WorldSnapshot.Serialize(world);
+            var reopened = WorldSnapshot.Deserialize(saved);
+            Assert.Equal(saved, WorldSnapshot.Serialize(reopened)); // também o que fica fora do hash: o poder escolhido e a visão
             var reopenedClock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick);
             clock.Run(world, 300, StepMs);
             reopenedClock.Run(reopened, 300, StepMs);
@@ -214,13 +251,14 @@ public class ReopenInFineStep771Tests
         Assert.True(chosen > 0 && foreseen > 0 && uses > 0, $"poder escolhido em {chosen} pontos, visão em {foreseen}, {uses} usos: o teste não mediu o que diz");
     }
 
-    private static (WorldState World, WorldClock Clock) Load(string period, ulong seed, string? powers = null)
+    private static (WorldState World, WorldClock Clock) Load(string period, ulong seed, string? powers = null, int? urgency = null)
     {
         if (period != "sandbox-casal" && powers is null) return MenuWorlds.Load(period, seed);
         var root = JsonNode.Parse(period != "sandbox-casal" ? DefaultPeriodSeeder.PayloadFor(period)
             : File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "sandbox-casal.json")))!;
         root["Seed"] = seed;
         if (powers is not null) root["Extraordinary"] = JsonNode.Parse(powers);
+        if (urgency is not null) root["UrgencyThreshold"] = urgency; // quanto falta para a pessoa decidir pela necessidade, e não pela rotina
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         return loaded.IsSuccess ? loaded.Value : throw new InvalidOperationException(loaded.Error);
     }

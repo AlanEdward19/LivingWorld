@@ -8,7 +8,7 @@ public enum WorldEventKind
     Death,
 
     /// <summary>Morte por fome sustentada — kind próprio, não <see cref="Death"/> com
-    /// causa no payload.</summary>
+    /// causa no payload. Payload: <c>npcId|fome|cidade em que morreu</c> (log antigo: só <c>npcId</c>).</summary>
     Starvation,
 
     Hired,
@@ -149,7 +149,7 @@ public enum WorldEventKind
     /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
     AidGiven,
 
-    /// <summary>Morte por sede sustentada — payload: npcId (mesmo molde de <see cref="Starvation"/>).</summary>
+    /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>
     Dehydration,
 
     /// <summary>Morte por privação de sono sustentada — payload: npcId.</summary>
@@ -249,8 +249,8 @@ public enum WorldEventKind
     /// <summary>Alguém comprou no mercado uma peça feita por outro (AD-143) — payload: <c>compradorId|vendedorId|designId|preço</c>.</summary>
     DesignSold,
 
-    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino</c> (destino: id da cidade do
-    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado).</summary>
+    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino|origem</c> (destino: id da cidade do
+    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado; origem: a cidade que deixou, ausente em log antigo).</summary>
     Emigrated,
 
     /// <summary>Lucro retirado do caixa acima da reserva de giro (AD-144) — payload: <c>oficinaId|donoId|valor</c>, ou
@@ -443,6 +443,101 @@ public enum WorldEventKind
     /// <summary>ADR-0073: o portador aprendeu uma forma nova — payload: <c>npcId|poderId|formaId|regra</c> (a regra do dado que valeu).</summary>
     PowerFormLearned,
 
-    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
+    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId (0 = ninguém, o vento)|x|y</c>.</summary>
     StructureDamaged,
+
+    /// <summary>#196: alguém começou um protótipo na bancada — payload: <c>npcId|cidadeId|etapa|x|y|minutos</c> (o lugar da montagem).</summary>
+    PrototypeStarted,
+
+    /// <summary>#196: o protótipo está há dias sem ninguém na bancada — payload: <c>npcId|cidadeId|etapa|x|y|motivo</c> (doenca, fome, sede,
+    /// tempo, obra, sem-tempo).</summary>
+    PrototypeStalled,
+
+    /// <summary>#196: a pessoa voltou à bancada parada — payload: <c>npcId|cidadeId|etapa|x|y|diasParado</c>.</summary>
+    PrototypeResumed,
+
+    /// <summary>#196: o protótipo acabou — payload: <c>npcId|cidadeId|etapa|x|y|como|designId|dias</c> (como: funcionou, falhou, morte, mudou,
+    /// largou; designId 0 = nenhum).</summary>
+    PrototypeEnded,
+
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
+
+    /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
+    WindStorm,
+
+    /// <summary>#217: um morto voltou à vida por um poder — payload: <c>quemVoltouId|quemFezId|diasMorto|vínculos</c>.</summary>
+    DeadReturned,
+
+    /// <summary>#217: um herdeiro devolveu a parte de quem voltou, ou ficou com ela — payload: <c>quemVoltouId|herdeiroId|devolvido|herdado</c>.</summary>
+    EstateReclaimed,
+
+    /// <summary>#217: alguém percebeu um fantasma pela primeira vez — payload: <c>quemId|fantasmaId|como (viu, ouviu)</c>.</summary>
+    GhostNoticed,
+
+    /// <summary>#217: uma família deixou a casa assombrada — payload: <c>casaId|prédioId|fantasmaId</c>.</summary>
+    HouseAbandoned,
+
+    /// <summary>#217: um fantasma partiu — payload: <c>fantasmaId|como (prazo, libertado)|quemId (-1 se ninguém)</c>.</summary>
+    GhostDeparted,
+
+    /// <summary>#217: uma criança reconheceu um lugar ou uma pessoa de outra vida — payload:
+    /// <c>criançaId|quemFoiId|pessoaId (-1 = o lugar)|como (lugar, acolheu, estranhou)</c>.</summary>
+    PastLifeRecalled,
+
+    /// <summary>#697: um mundo habitado longe daqui acabou, e alguém de lá veio parar neste: entra no registro quando a consequência chega —
+    /// payload: <c>eventoId|causa|corpoId|espécie|população|quandoMs|anos-luz</c>.</summary>
+    DistantWorldEnded,
+
+    /// <summary>#697: quem fugia caiu aqui — payload: <c>viagemId|corpoId|partidaMs|anos a bordo|anos-luz|x|y|fimId|fimMs</c>. A causa é o fim do mundo
+    /// dele; sem causa = chegou antes do fim.</summary>
+    StrangerFell,
+
+    /// <summary>#697: alguém achou quem caiu — payload: <c>npcId|quemAchouId|viagemId|idade</c>.</summary>
+    StrangerFound,
+
+    /// <summary>#697: alguém passou a criar quem veio de fora — payload: <c>npcId|quemCriaId|laço (como em <see cref="OrphanTakenIn"/>)</c>.</summary>
+    StrangerRaised,
+
+    /// <summary>#697: quem caiu não foi salvo — payload: <c>viagemId|motivo (died: morreu à espera; empty: não há ninguém vivo; full: o teto de gente)</c>.</summary>
+    StrangerLost,
+
+    /// <summary>#697: um objeto caiu do céu — payload: <c>fall|objetoId|x|y</c>.</summary>
+    RelicFell,
+
+    /// <summary>#697: alguém achou um objeto que veio de fora e o levou para casa — payload: <c>npcId|objetoId|peçaId|como veio (fall, stranger)</c>.</summary>
+    RelicFound,
+
+    /// <summary>#697: alguém fez um objeto de outro — payload: <c>npcId|objetoId|peçaId|feito de</c>.</summary>
+    RelicMade,
+
+    /// <summary>#697: um poder despertou em alguém, sem herança — payload: <c>npcId|poderId|origem (biology:, exposure: ou training:)</c>.</summary>
+    PowerAwakened,
+
+    /// <summary>#317: o vendaval chegou à cidade nesta hora — payload: <c>ventoEmDécimosDeMetroPorSegundo|pessoasNaRua</c>.</summary>
+    GaleBegan,
+
+    /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
+    GaleInjury,
+
+    /// <summary>#304: alguém fez uma peça que não existia e ela entrou no catálogo do mundo — payload: <c>npcId|objetoId|nome|motivo|peçaA|peçaB|preço|horas</c>.</summary>
+    PieceInvented,
+
+    /// <summary>#304: o protótipo não deu certo (a madeira e as horas se foram) — payload: <c>npcId|nome|motivo|porquê</c> (porquê: quebrou, lento, encaixe).</summary>
+    PieceTrialFailed,
+
+    /// <summary>#304: outra pessoa aprendeu a fazer a peça, fazendo — payload: <c>npcId|inventorId|objetoId|nome</c>.</summary>
+    PieceCopied,
+
+    /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
+    /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
+    DeathNewsHeard,
 }

@@ -62,6 +62,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
                     // Só o uso que ainda corre quando o mundo for olhado de novo (o próximo passo): o que acaba antes disso, ou já acabou e espera o evento, não segura ninguém no prédio
                     if (npc.IsAlive && npc.BodyTask is { Action: ObjectUsage.Action, Building: var used, UntilMs: var until } && used == inside.Building.Value
                         && until > world.CurrentDate.TotalMilliseconds + world.TickDeltaMs) continue;
+                    if (LivingWorld.Simulation.Climate.Gales.KeepsInside(world, npc)) continue; // #317
 
                     Release(world, npc, crowd);
                     npc.ExitBuilding();
@@ -93,7 +94,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             }
 
             Release(world, npc, crowd);
-            var (building, floor, cell) = Place(npc.Id, target.Value.Building, target.Value.GroundOnly, world.ObjectCatalog, SleeperRank(world, npc, target.Value.GroundOnly));
+            var (building, floor, cell) = !target.Value.GroundOnly && FamilyBeds.VacantSpotOf(world, npc, target.Value.Building) is { } own
+                ? (target.Value.Building.Id, new FloorLevel(own.Floor), own.Cell) // #516: a cama de cada um
+                : Place(npc.Id, target.Value.Building, target.Value.GroundOnly, world.ObjectCatalog, SleeperRank(world, npc, target.Value.Building, target.Value.GroundOnly));
             if (InteriorEntry.TryEnter(world, npc, building, floor, cell).IsSuccess && floor.Value == 0 && crowd is not null
                 && building.Value == target.Value.Building.Id.Value && target.Value.Building.Position is { } origin)
             {
@@ -104,17 +107,21 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>Quantos NPCs vivos estão em cada célula do térreo (a pose dentro de prédio, em coordenadas do mundo).</summary>
-    private Dictionary<CellCoord, int> CrowdOnGround(WorldState world)
+    private Dictionary<CellCoord, int> CrowdOnGround(WorldState world) => CrowdOnGround(world, _crowd);
+
+    internal static Dictionary<CellCoord, int> CrowdOnGround(WorldState world, Dictionary<CellCoord, int> crowd)
     {
-        var crowd = _crowd;
         crowd.Clear();
-        var npcs = world.Npcs;
-        for (int i = 0; i < npcs.Count; i++)
-            if (npcs[i] is { IsAlive: true, Interior: { Floor.Value: 0 } inside } npc && world.FindBuilding(inside.Building) is { Position: { } origin })
-            {
-                var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
-                crowd[at] = crowd.GetValueOrDefault(at) + 1;
-            }
+        foreach (var group in world.AliveNpcIndex.InteriorGroups()) // #525 (custo): por prédio com gente, não por pessoa do mundo
+        {
+            if (world.FindBuilding(new BuildingId(group.Building)) is not { Position: { } origin }) continue;
+            foreach (var npc in group.People)
+                if (npc.Interior is { Floor.Value: 0 } inside)
+                {
+                    var at = new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
+                    crowd[at] = crowd.GetValueOrDefault(at) + 1;
+                }
+        }
 
         return crowd;
     }
@@ -138,6 +145,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         switch (npc.CurrentAction)
         {
             case ActionType.Sleep:
+                if (world.Crime is { Captives: not null } crime && crime.CaptivityOf(npc.Id.Value) is not null) break; // #1050: o preso fica no cativeiro, mesmo no prédio em que mora
                 if (npc.Household is { } householdId && world.FindHousehold(householdId) is { Dwelling: { } dwelling } household
                     && (npc.CurrentLocation == household.Location || InOwnHome(world, npc, household, dwelling))) // #284: o corpo que dorme na cama da própria casa (noutra célula do prédio) não é posto para fora a cada hora
                     target = dwelling;
@@ -201,14 +209,42 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>#242: a posição do NPC entre os moradores da casa (por id), a base de um lugar para cada um; nulo fora de casa ou no trabalho.</summary>
-    private static int? SleeperRank(WorldState world, Npc npc, bool groundOnly)
+    internal static int? SleeperRank(WorldState world, Npc npc, Building building, bool groundOnly)
     {
         if (groundOnly || npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
+        // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
+        if (world.ObjectCatalog is { } catalog && catalog.FamilyBedsFor(building.BuildingTypeId) is not null && household.Dwelling == building.Id)
+            return FloorRank(world, npc, building, catalog, HomeFurniture.BedSpots(building, catalog).Count + (FamilyBeds.FloorTurnOf(world, npc, household, building) ?? 0));
         int rank = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)
             if (members[i].Value < npc.Id.Value) rank++;
         return rank;
+    }
+
+    /// <summary>#894: o primeiro pedaço de chão a partir de <paramref name="rank"/> em que ninguém está deitado (a conta pode ter mudado com alguém dormindo).</summary>
+    private static int FloorRank(WorldState world, Npc npc, Building building, LivingWorld.Domain.Objects.ObjectCatalog catalog, int rank)
+    {
+        var spots = RestingSpots(building, catalog);
+        if (spots.Count == 0) return rank;
+        int places = Math.Max(1, OverflowSpots(building, catalog).Count);
+        for (int k = 0; k < places; k++)
+            if (!Lying(SpotForRank(building, catalog, spots, rank + k))) return rank + k;
+        return rank;
+
+        bool Lying(FurnitureSpot spot)
+        {
+            var families = world.HouseholdsIn(building.Id);
+            for (int f = 0; f < families.Count; f++)
+            {
+                var members = families[f].Members;
+                for (int i = 0; i < members.Count; i++)
+                    if (members[i] != npc.Id && world.FindNpc(members[i]) is { IsAlive: true, CurrentAction: ActionType.Sleep, Interior: { } inside } && inside.Building == building.Id
+                        && inside.Floor.Value == spot.Floor && inside.LocalCell == spot.Cell) return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>O lugar do <paramref name="rank"/>-ésimo morador: as camas primeiro; passadas as camas, o piso livre da casa (distinto
@@ -221,12 +257,12 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     }
 
     /// <summary>Piso livre (fora da mobília, da porta e da escada) além das camas, na ordem da planta.</summary>
-    private static List<FurnitureSpot> OverflowSpots(Building building, LivingWorld.Domain.Objects.ObjectCatalog? catalog)
+    internal static List<FurnitureSpot> OverflowSpots(Building building, LivingWorld.Domain.Objects.ObjectCatalog? catalog)
     {
         var cached = BuildingLayoutCache.Of(building);
-        if (OverflowCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog)) return known.Spots;
+        if (OverflowCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog) && known.FamilyBeds == building.FamilyBeds) return known.Spots;
         var spots = ComputeOverflowSpots(building, catalog);
-        OverflowCache.AddOrUpdate(building, new RestPlan(cached, catalog, spots));
+        OverflowCache.AddOrUpdate(building, new RestPlan(cached, catalog, building.FamilyBeds, spots));
         return spots;
     }
 
@@ -261,14 +297,14 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         // #242: com a viagem em metros todo dorminhoco e todo trabalhador entra no prédio na hora em que chega, e a lista dos lugares
         // (puro do prédio, do catálogo e da planta) era refeita a cada entrada: fica guardada enquanto a planta e o catálogo forem os mesmos
         var cached = BuildingLayoutCache.Of(building);
-        if (RestCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog))
+        if (RestCache.TryGetValue(building, out var known) && ReferenceEquals(known.Layout, cached) && ReferenceEquals(known.Catalog, catalog) && known.FamilyBeds == building.FamilyBeds)
             return known.Spots;
         var spots = ComputeRestingSpots(building, catalog);
-        RestCache.AddOrUpdate(building, new RestPlan(cached, catalog, spots));
+        RestCache.AddOrUpdate(building, new RestPlan(cached, catalog, building.FamilyBeds, spots));
         return spots;
     }
 
-    private sealed record RestPlan(object Layout, LivingWorld.Domain.Objects.ObjectCatalog? Catalog, List<FurnitureSpot> Spots);
+    private sealed record RestPlan(object Layout, LivingWorld.Domain.Objects.ObjectCatalog? Catalog, int FamilyBeds, List<FurnitureSpot> Spots);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, RestPlan> RestCache = new();
 

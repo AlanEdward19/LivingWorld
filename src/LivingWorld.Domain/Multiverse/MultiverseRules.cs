@@ -1,0 +1,102 @@
+using System.Text.Json.Serialization;
+
+namespace LivingWorld.Domain.Multiverse;
+
+/// <summary>Regras do multiverso (bloco opcional <c>Multiverse</c> do cenário; ausente = desligado). Todo número é dado validado na
+/// borda por <see cref="Validate"/>, com o campo no erro.</summary>
+public sealed record MultiverseRules
+{
+    /// <summary>Teto de universos guardados (a raiz conta). Cheio, não nasce outro: nada é apagado sem ordem.</summary>
+    public int MaxUniverses { get; init; } = 16;
+
+    /// <summary>Teto de disco do que o multiverso acrescenta à raiz (linhas e universos próprios), em MB. Cheio, não nasce outro.</summary>
+    public int MaxMegabytes { get; init; } = 1024;
+
+    /// <summary>De quanto em quanto tempo o passado fica gravado: mais espaçado quanto mais antigo.</summary>
+    public InstantRules Instants { get; init; } = new();
+
+    /// <summary>Quantos dias de mundo uma entrada simula no máximo por pedido; o que faltar fica para o próximo.</summary>
+    public int CatchUpMaxDays { get; init; } = 3600;
+
+    /// <summary>Dias (no relógio do multiverso) até uma linha sem âncora ficar solta, contados da última visita: só então a coleta pedida a leva.</summary>
+    public int AbandonDays { get; init; } = 30;
+
+    public TravelRules Travel { get; init; } = new();
+
+    /// <summary>Recursos que, carregados por alguém, valem como meio de travessia (e o consomem, se o dado diz).</summary>
+    public IReadOnlyList<TravelArtifact> Artifacts { get; init; } = [];
+
+    /// <summary>A correspondência deste mundo com os outros (#756); nulo = entre períodos diferentes nada se traduz.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CatalogWords? Words { get; init; }
+
+    public string? Validate()
+    {
+        if (MaxUniverses is < 1 or > 256) return "Multiverse.MaxUniverses: de 1 a 256";
+        if (MaxMegabytes is < 1 or > 1_048_576) return "Multiverse.MaxMegabytes: de 1 a 1048576";
+        if (Instants is null) return "Multiverse.Instants: objeto obrigatório quando declarado";
+        if (Instants.Validate() is { } instants) return instants;
+        if (CatchUpMaxDays is < 1 or > 360_000) return "Multiverse.CatchUpMaxDays: de 1 a 360000";
+        if (AbandonDays is < 0 or > 360_000) return "Multiverse.AbandonDays: de 0 a 360000";
+        if (Travel is null) return "Multiverse.Travel: objeto obrigatório quando declarado";
+        if (Travel.Validate() is { } travel) return travel;
+        if (Artifacts is null) return "Multiverse.Artifacts: lista";
+        for (int i = 0; i < Artifacts.Count; i++)
+        {
+            var artifact = Artifacts[i];
+            if (artifact is null || artifact.ResourceId < 1) return $"Multiverse.Artifacts[{i}].ResourceId: inteiro positivo";
+            if (!artifact.Jump && !artifact.Cross) return $"Multiverse.Artifacts[{i}]: Jump ou Cross precisa ser true";
+            if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
+                return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
+        }
+        return Words?.Validate();
+    }
+}
+
+/// <summary>Um objeto que atravessa: <see cref="Jump"/> volta no tempo, <see cref="Cross"/> vai a outro universo.</summary>
+public sealed record TravelArtifact(int ResourceId, bool Jump = true, bool Cross = true, bool Consumed = false);
+
+/// <summary>O quanto a história resiste a ser reescrita (inércia, ADR-0008) e o preço de errar. A dificuldade da volta soma a base, a
+/// distância e o que aconteceu entre o destino e agora; quem tenta rola contra ela (perfil dramático do <c>Resolver</c>).</summary>
+public sealed record TravelRules
+{
+    public int BaseDifficulty { get; init; } = 6;
+    /// <summary>Dificuldade por década de distância no tempo.</summary>
+    public double PerDecade { get; init; } = 1;
+    /// <summary>Dificuldade pela história pesada no caminho: a soma da significância dos fatos, em raiz, vezes isto.</summary>
+    public double FactWeight { get; init; } = 0.5;
+    /// <summary>Fato registrado em livro (o escrito sobrevive às testemunhas) pesa isto a mais.</summary>
+    public double WrittenBonus { get; init; } = 1;
+    public int MaxDifficulty { get; init; } = 18;
+    /// <summary>Saúde perdida numa travessia que falha (a crítica custa o dobro). Nunca mata sozinha.</summary>
+    public int Injury { get; init; } = 20;
+    /// <summary>Erro de instante numa chegada parcial, em dias (sorteado até isto).</summary>
+    public int DriftDays { get; init; } = 30;
+
+    public string? Validate()
+    {
+        if (BaseDifficulty is < 0 or > 40) return "Multiverse.Travel.BaseDifficulty: de 0 a 40";
+        if (!(PerDecade is >= 0 and <= 20)) return "Multiverse.Travel.PerDecade: de 0 a 20";
+        if (!(FactWeight is >= 0 and <= 20)) return "Multiverse.Travel.FactWeight: de 0 a 20";
+        if (!(WrittenBonus is >= 0 and <= 10)) return "Multiverse.Travel.WrittenBonus: de 0 a 10";
+        if (MaxDifficulty is < 0 or > 40) return "Multiverse.Travel.MaxDifficulty: de 0 a 40";
+        if (Injury is < 0 or > 100) return "Multiverse.Travel.Injury: de 0 a 100";
+        if (DriftDays is < 0 or > 3600) return "Multiverse.Travel.DriftDays: de 0 a 3600";
+        return null;
+    }
+}
+
+/// <summary>Os instantes a que dá para voltar: todo dia por <see cref="DailyDays"/>, toda virada de mês por <see cref="MonthlyYears"/>, e
+/// daí para trás toda virada de ano.</summary>
+public sealed record InstantRules
+{
+    public int DailyDays { get; init; } = 30;
+    public int MonthlyYears { get; init; } = 10;
+
+    public string? Validate()
+    {
+        if (DailyDays is < 1 or > 360_000) return "Multiverse.Instants.DailyDays: de 1 a 360000";
+        if (MonthlyYears is < 0 or > 1000) return "Multiverse.Instants.MonthlyYears: de 0 a 1000";
+        return null;
+    }
+}

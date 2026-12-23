@@ -4,7 +4,6 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -34,29 +33,57 @@ public static class SleepPlace
         if (npc.CurrentLocation != household.Location && Players.PlayerGround.InsideBuilding(world, npc) != dwelling.Value) return false; // #316: em casa é também a célula da casa em que o corpo anda (o guarda-roupa da troca para o pijama), não só a da porta
         if (world.FindBuilding(dwelling) is not { Position: not null } home) return false;
         var pieces = HomeFurniture.Of(home, catalog);
-        if (Under(world, home, catalog, pieces, npc) is { } here && (here.IsBed || Exhausted(world, npc)))
+        bool eachHasOwn = catalog.FamilyBedsFor(home.BuildingTypeId) is not null; // #516: a cama é a da pessoa, e não a primeira com lugar
+        var own = eachHasOwn ? FamilyBeds.VacantBedOf(world, npc, household, home) : null; // #894: ou outra, se alguém que não é o cônjuge ainda dorme nela
+        pieces = HomeFurniture.Of(home, catalog); // a casa pode ter ganhado uma cama
+        if (Under(world, home, catalog, pieces, npc) is { } here && (here.IsBed ? !eachHasOwn || here.Piece == own?.Piece : Exhausted(world, npc)))
             return Put(world, npc, home, here, ctx); // já está na cama (voltou a dormir) ou o sono crítico o pegou no sofá: fica
+        if (own is { } bed && Put(world, npc, home, bed, ctx)) return true;
 
-        for (int pass = 0; pass < 2; pass++) // a cama com lugar primeiro; sem ela, onde se cochila
+        for (int pass = eachHasOwn ? 1 : 0; pass < 2; pass++) // a cama com lugar primeiro; sem ela, onde se cochila
             for (int i = 0; i < pieces.Count; i++)
-                if (SpotOf(catalog, pieces, i) is { } spot && spot.IsBed == (pass == 0) && Taken(world, household, home, catalog, pieces, i, npc) < spot.Use.SleepPlaces)
+                if (SpotOf(catalog, pieces, i) is { } spot && spot.IsBed == (pass == 0) && Taken(world, home, catalog, pieces, i, npc) < spot.Use.SleepPlaces)
                     return Put(world, npc, home, spot, ctx);
+        if (eachHasOwn) // sem leito nem sofá: o pedaço de chão dele, e não a célula do último uso
+        {
+            var (_, floor, cell) = BuildingOccupancySystem.Place(npc.Id, home, false, catalog, BuildingOccupancySystem.SleeperRank(world, npc, home, false));
+            PutAt(world, npc, home, floor, cell, ctx);
+        }
+
         return false;
     }
 
     /// <summary>A mobília da casa de <paramref name="npc"/> mudou (a cama trocada pela boa, movida, vendida): quem da casa dorme fora de uma peça de dormir vai para a que ficou.</summary>
     public static void AfterFurnitureChange(WorldState world, Npc npc)
     {
-        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } household || world.FindBuilding(dwelling) is not { } home) return;
-        foreach (var id in household.Members)
-            if (world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Sleep, ExtraNeeds: not null } sleeper && Of(world, home, sleeper) is null) Settle(world, sleeper);
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: { } dwelling } || world.FindBuilding(dwelling) is not { } home) return;
+        foreach (var family in world.HouseholdsIn(home.Id))
+            foreach (var id in family.Members)
+                if (world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Sleep, ExtraNeeds: not null } sleeper && Of(world, home, sleeper) is null) Settle(world, sleeper);
     }
 
     /// <summary>A peça de dormir sob quem dorme (a cama ou o sofá), ou nula; para o cliente desenhar o corpo nela e com a pose do uso.</summary>
     public static Spot? Of(WorldState world, Building building, Npc npc) =>
         npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog is { } catalog ? Under(world, building, catalog, HomeFurniture.Of(building, catalog), npc) : null;
 
-    private static Spot? SpotOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i)
+    /// <summary>O lugar de dormir da peça <paramref name="i"/> (a cama antes do cochilo), ou nulo.</summary>
+    internal static Spot? SpotOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i) => SpotsOf(catalog, pieces)[i];
+
+    /// <summary>A peça de dormir de cada peça da casa (nula: não é de dormir). Guardada por mobília já planejada (a lista muda quando a casa ou o catálogo muda): quem procura a sua cama pergunta de todas. Derivado, fora do hash.</summary>
+    internal static Spot?[] SpotsOf(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces)
+    {
+        if (Spots.TryGetValue(pieces, out var known) && ReferenceEquals(known.Catalog, catalog)) return known.All;
+        var all = new Spot?[pieces.Count];
+        for (int i = 0; i < all.Length; i++) all[i] = Find(catalog, pieces, i);
+        Spots.AddOrUpdate(pieces, new Known(catalog, all));
+        return all;
+    }
+
+    private sealed record Known(ObjectCatalog Catalog, Spot?[] All);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, Known> Spots = [];
+
+    private static Spot? Find(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int i)
     {
         if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } descriptor) return null;
         ObjectUseDef? doze = null;
@@ -74,30 +101,42 @@ public static class SleepPlace
     {
         if (npc.Interior is not { } inside || inside.Building != building.Id) return null;
         for (int i = 0; i < pieces.Count; i++)
-            if (pieces[i].Spot is { } at && at.Floor == inside.Floor.Value && Covers(catalog, pieces[i], inside.LocalCell) && SpotOf(catalog, pieces, i) is { } spot)
+            if (pieces[i].Spot is { } at && at.Floor == inside.Floor.Value && Covers(catalog, pieces, i, inside.LocalCell) && SpotOf(catalog, pieces, i) is { } spot)
                 return spot;
         return null;
     }
 
-    private static bool Covers(ObjectCatalog catalog, HomePiece piece, CellCoord cell)
+    private static bool Covers(ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, CellCoord cell)
     {
-        var at = piece.Spot!.Value;
-        foreach (var c in FurnitureBody.Of(catalog.Find(piece.Id), at.Cell, at.Facing).Cells)
-            if (c == cell) return true;
-        return false;
+        var known = Bodies.GetValue(pieces, static all => new CellCoord[]?[all.Count]);
+        if (known[piece] is not { } cells)
+        {
+            var at = pieces[piece].Spot!.Value;
+            known[piece] = cells = [.. FurnitureBody.Of(catalog.Find(pieces[piece].Id), at.Cell, at.Facing).Cells];
+        }
+
+        return Array.IndexOf(cells, cell) >= 0;
     }
 
-    /// <summary>Quantos da casa, fora <paramref name="self"/>, já dormem na peça (ou vão até ela pelo uso, o corpo conduzido).</summary>
-    private static int Taken(WorldState world, Household household, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, Npc self)
+    /// <summary>As células de cada peça, por mobília já planejada (a lista muda quando a casa muda): a pergunta corre a cada um que se deita. Derivado, fora do hash.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, CellCoord[]?[]> Bodies = [];
+
+    /// <summary>Quantos da casa (de todas as famílias dela), fora <paramref name="self"/> e <paramref name="spouse"/>, já dormem na peça (ou vão até ela pelo uso, o corpo conduzido).</summary>
+    internal static int Taken(WorldState world, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, Npc self, LivingWorld.Domain.Shared.NpcId? spouse = null)
     {
         int count = 0;
         var at = pieces[piece].Spot!.Value;
-        foreach (var id in household.Members)
+        var families = world.HouseholdsIn(home.Id);
+        for (int f = 0; f < families.Count; f++) // por índice: a conta corre a cada um que se deita, sem alocar
         {
-            if (id == self.Id || world.FindNpc(id) is not { IsAlive: true } other) continue;
-            if (other.BodyTask is { Action: ObjectUsage.Action } task && task.Building == home.Id.Value && task.Piece == piece) count++;
-            else if (other.CurrentAction == ActionType.Sleep && other.Interior is { } inside && inside.Building == home.Id && inside.Floor.Value == at.Floor
-                     && Covers(catalog, pieces[piece], inside.LocalCell)) count++;
+            var members = families[f].Members;
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (members[i] == self.Id || members[i] == spouse || world.FindNpc(members[i]) is not { IsAlive: true } other) continue;
+                if (other.BodyTask is { Action: ObjectUsage.Action } task && task.Building == home.Id.Value && task.Piece == piece) count++;
+                else if (other.CurrentAction == ActionType.Sleep && other.Interior is { } inside && inside.Building == home.Id && inside.Floor.Value == at.Floor
+                         && Covers(catalog, pieces, piece, inside.LocalCell)) count++;
+            }
         }
 
         return count;
@@ -114,8 +153,13 @@ public static class SleepPlace
         if (ObjectUsage.Resolve(world, home.Id.Value, spot.Piece, spot.Use.Id) is not { IsSuccess: true, Value: { } target }) return false;
         var origin = home.Position!.Value;
         var local = new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y);
-        if (npc.Interior is { } inside && inside.Building == home.Id && inside.Floor.Value == target.Floor && inside.LocalCell == local) return true;
-        if (ctx is not null && npc.Interior is { } from && from.Building == home.Id) Doors.Trip(world, ctx, npc, home, from.Floor.Value, from.LocalCell, target.Floor, local);
-        return InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(target.Floor), local).IsSuccess;
+        return PutAt(world, npc, home, new FloorLevel(target.Floor), local, ctx);
+    }
+
+    private static bool PutAt(WorldState world, Npc npc, Building home, FloorLevel floor, CellCoord local, TickContext? ctx)
+    {
+        if (npc.Interior is { } inside && inside.Building == home.Id && inside.Floor == floor && inside.LocalCell == local) return true;
+        if (ctx is not null && npc.Interior is { } from && from.Building == home.Id) Doors.Trip(world, ctx, npc, home, from.Floor.Value, from.LocalCell, floor.Value, local);
+        return InteriorEntry.TryEnter(world, npc, home.Id, floor, local).IsSuccess;
     }
 }

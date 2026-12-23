@@ -1,0 +1,380 @@
+{
+  "format": 1,
+  "id": "filho-do-poente",
+  "version": 1,
+  "name": "Filho do Poente",
+  "description": "O mundo dele acabou num poente e um berço de pedra caiu no quintal de uma família daqui. O corpo, feito para outra gravidade, bebe o sol: força, velocidade, calor nos olhos e voo. Os cacos que caíram junto o deixam fraco e mudam quem mora perto.",
+  "blocks": {
+    "Invention": {"Enabled": true},
+    "Crime": {"Enabled": true},
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        {
+          "Id": "corpo-de-outro-sol",
+          "Source": "sangue do poente",
+          "Effects": ["body.native:4:0.5", "combat.resist:all:55", "attribute.reaction-speed:1.5"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "Manifestations": ["força que não é daqui"],
+          "Energy": {
+            "Max": 120,
+            "Start": 0.8,
+            "Regen": ["sun:400", "base:20", "food:20"],
+            "ChargePerSecond": 2,
+            "MasteryPerChargeSecond": 0.1,
+            "MasteryScale": 2
+          },
+          "Forms": [
+            {"Id": "manto-do-poente", "EffectId": "poente-veste", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
+            {
+              "Id": "sol-inteiro",
+              "EffectId": "sol-inteiro-sobe",
+              "Effects": ["attribute.strength:2", "attribute.reaction-speed:2", "combat.resist:all:60"],
+              "Powers": ["clarao-do-poente"],
+              "Costs": ["energy.spend:40"],
+              "Learn": ["training:30", "emotion:grief:60", "emotion:anger:75"],
+              "Loss": ["weakness", "asleep", "health:10"],
+              "Scale": 1.08,
+              "DrainPerSecond": 1,
+              "CooldownMs": 60000,
+              "EnergyFactor": 3
+            }
+          ]
+        },
+        {
+          "Id": "olhar-de-brasa",
+          "Source": "sangue do poente",
+          "Effects": ["combat.beam:calor:70:26"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:12"],
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "Manifestations": ["força que não é daqui"],
+          "Cast": {"EffectId": "olhar-feixe", "WindupMs": 250, "DurationMs": 900, "CooldownMs": 1500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "ouvido-do-poente",
+          "Source": "sangue do poente",
+          "Effects": ["attribute.perception:12", "combat.danger-sense:20"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3"]
+        },
+        {
+          "Id": "passo-do-poente",
+          "Source": "sangue do poente",
+          "Effects": ["movement.sprint:28:1"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "Manifestations": ["força que não é daqui"]
+        },
+        {
+          "Id": "sopro-de-inverno",
+          "Source": "sangue do poente",
+          "Effects": ["combat.burst:frio:5:14:12"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:10"],
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "Manifestations": ["força que não é daqui"],
+          "Cast": {"EffectId": "sopro-frio", "WindupMs": 400, "DurationMs": 1100, "CooldownMs": 3000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "voo-do-poente",
+          "Source": "sangue do poente",
+          "Effects": ["movement.ascend:80:14:0.1"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:3"],
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "Manifestations": ["força que não é daqui"],
+          "Cast": {"EffectId": "poente-rastro", "WindupMs": 150, "DurationMs": 0, "CooldownMs": 800},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "clarao-do-poente",
+          "Source": "sol inteiro",
+          "Effects": ["combat.burst:luz:12:12:40"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:60"],
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "Manifestations": ["força que não é daqui"],
+          "Cast": {"EffectId": "clarao-estoura", "WindupMs": 1500, "DurationMs": 1500, "CooldownMs": 15000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "mao-de-caco",
+          "Source": "cacos do poente",
+          "Effects": ["combat.projectile:caco:24:25:15"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:9"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["veias de caco"],
+          "Cast": {"EffectId": "caco-lanca", "WindupMs": 300, "DurationMs": 500, "CooldownMs": 1400},
+          "Energy": {"Max": 70, "Regen": ["base:40", "rest:60"], "ChargePerSecond": 2, "MasteryPerUse": 1},
+          "Forms": [
+            {
+              "Id": "casca-de-caco",
+              "EffectId": "caco-sobe",
+              "Effects": ["attribute.strength:3", "combat.resist:calor:50", "combat.resist:impact:30"],
+              "Costs": ["energy.spend:15"],
+              "Loss": ["asleep", "health:15"],
+              "Scale": 1.25,
+              "DrainPerSecond": 0.3,
+              "CooldownMs": 30000,
+              "EnergyFactor": 1.5
+            }
+          ]
+        }
+      ],
+      "CulturalResponses": [
+        {
+          "CultureId": 1,
+          "Manifestation": "força que não é daqui",
+          "Response": "a vila inteira olha para cima e se sente segura",
+          "Reaction": "awe:55"
+        },
+        {"CultureId": 1, "Manifestation": "veias de caco", "Response": "culpam os cacos por toda desgraça", "Reaction": "hostility:50"}
+      ],
+      "Origins": {
+        "Environment": {"GravityG": 1, "Star": 1},
+        "Emitters": [
+          {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:33:8", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:74:34", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1}
+        ],
+        "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
+        "Artifacts": [
+          {
+            "Id": "berco-de-pedra",
+            "Parts": [
+              {"Shape": "Capsule", "LengthMm": 900, "WidthMm": 500, "HeightMm": 400, "WallMm": 40, "Material": 5},
+              {"Shape": "Cylinder", "LengthMm": 300, "WidthMm": 40, "HeightMm": 40, "WallMm": 0, "Material": 5, "XMm": 0, "YMm": 0, "ZMm": 230}
+            ],
+            "Powers": ["corpo-de-outro-sol", "olhar-de-brasa", "ouvido-do-poente", "passo-do-poente", "sopro-de-inverno", "voo-do-poente"],
+            "Bond": "touch",
+            "Keeps": true,
+            "LifeHours": 8760000
+          }
+        ]
+      }
+    },
+    "Presentation": {
+      "effects": [
+        {
+          "id": "olhar-feixe",
+          "kind": "eyes",
+          "colors": ["ff5a36", "ffb08a", "ffffff"],
+          "width": 0.12,
+          "scale": 1,
+          "intensity": 3,
+          "noise": 0.1,
+          "light": 6,
+          "durationMs": 900,
+          "sound": {"wave": "saw", "baseHz": 520, "sweep": 0.4, "noise": 0.15, "gain": 0.7},
+          "camera": {"shake": 0.2, "fov": 4, "hitStopMs": 40}
+        },
+        {
+          "id": "sopro-frio",
+          "kind": "burst",
+          "colors": ["bfe8ff", "5a9ad6", "ffffff"],
+          "scale": 2.4,
+          "intensity": 2,
+          "noise": 0.7,
+          "light": 3,
+          "durationMs": 1100,
+          "sound": {"wave": "noise", "baseHz": 320, "sweep": -0.3, "noise": 0.95, "gain": 0.8},
+          "camera": {"shake": 0.2, "fov": 4, "hitStopMs": 20}
+        },
+        {
+          "id": "poente-rastro",
+          "kind": "trail",
+          "colors": ["ffb45a", "e0602a", "fff0d0"],
+          "width": 0.6,
+          "scale": 1.5,
+          "intensity": 2,
+          "noise": 0.2,
+          "light": 4,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 120, "sweep": 0.4, "noise": 0.7, "gain": 0.4}
+        },
+        {
+          "id": "clarao-estoura",
+          "kind": "burst",
+          "colors": ["fff0d0", "ffb45a", "ffffff"],
+          "scale": 6,
+          "intensity": 3.8,
+          "noise": 0.2,
+          "light": 8,
+          "durationMs": 1500,
+          "sound": {"wave": "sine", "baseHz": 44, "sweep": 1.8, "noise": 0.4, "gain": 1.3},
+          "camera": {"shake": 0.8, "fov": 16, "hitStopMs": 140}
+        },
+        {
+          "id": "poente-veste",
+          "kind": "transform",
+          "colors": ["ffb45a", "e0602a", "fff0d0"],
+          "scale": 1.1,
+          "intensity": 1.8,
+          "noise": 0.2,
+          "light": 4,
+          "durationMs": 700,
+          "sound": {"wave": "sine", "baseHz": 180, "sweep": 1.2, "noise": 0.15, "gain": 0.6},
+          "camera": {"shake": 0.12, "fov": 4, "hitStopMs": 10}
+        },
+        {
+          "id": "sol-inteiro-sobe",
+          "kind": "transform",
+          "colors": ["fff0d0", "ff8a3a", "ffffff"],
+          "scale": 2.4,
+          "intensity": 3.4,
+          "noise": 0.3,
+          "light": 8,
+          "durationMs": 2200,
+          "sound": {"wave": "sine", "baseHz": 90, "sweep": 2.4, "noise": 0.25, "gain": 1.1},
+          "camera": {"shake": 0.6, "fov": 14, "hitStopMs": 100}
+        },
+        {
+          "id": "poente-aura",
+          "kind": "aura",
+          "colors": ["ffb45a", "e0602a", "fff0d0"],
+          "width": 0.4,
+          "scale": 1.05,
+          "intensity": 1.2,
+          "noise": 0.1,
+          "light": 2.5,
+          "durationMs": 0,
+          "sound": {"wave": "sine", "baseHz": 130, "sweep": 0.05, "noise": 0.1, "gain": 0.2}
+        },
+        {
+          "id": "sol-aura",
+          "kind": "aura",
+          "colors": ["fff0d0", "ff8a3a", "ffffff"],
+          "width": 0.9,
+          "scale": 1.5,
+          "intensity": 2.8,
+          "noise": 0.25,
+          "light": 7,
+          "durationMs": 0,
+          "sound": {"wave": "sine", "baseHz": 200, "sweep": 0.1, "noise": 0.15, "gain": 0.35}
+        },
+        {
+          "id": "caco-lanca",
+          "kind": "projectile",
+          "colors": ["7a5cff", "ff4fa0", "1a0f3a"],
+          "width": 0.35,
+          "scale": 1.2,
+          "intensity": 2.4,
+          "noise": 0.4,
+          "light": 3,
+          "durationMs": 500,
+          "sound": {"wave": "square", "baseHz": 240, "sweep": -1.4, "noise": 0.3, "gain": 0.6},
+          "camera": {"shake": 0.15, "fov": 2, "hitStopMs": 30}
+        },
+        {
+          "id": "caco-sobe",
+          "kind": "transform",
+          "colors": ["7a5cff", "ff4fa0", "1a0f3a"],
+          "scale": 1.6,
+          "intensity": 2.4,
+          "noise": 0.8,
+          "light": 5,
+          "durationMs": 1400,
+          "sound": {"wave": "square", "baseHz": 70, "sweep": 1.2, "noise": 0.5, "gain": 0.8},
+          "camera": {"shake": 0.35, "fov": 6, "hitStopMs": 50}
+        },
+        {
+          "id": "caco-aura",
+          "kind": "aura",
+          "colors": ["7a5cff", "ff4fa0", "1a0f3a"],
+          "width": 0.5,
+          "scale": 1.15,
+          "intensity": 1.6,
+          "noise": 0.8,
+          "light": 2.5,
+          "durationMs": 0,
+          "sound": {"wave": "square", "baseHz": 45, "sweep": 0.05, "noise": 0.4, "gain": 0.25}
+        }
+      ],
+      "forms": [
+        {
+          "id": "manto-do-poente",
+          "name": "Manto do poente",
+          "scale": 1,
+          "eyes": "ffd9a0",
+          "outfit": {"color": "6b2f1a", "glow": 0.1},
+          "auraId": "poente-aura",
+          "parts": [
+            {"shape": "cape", "anchor": "back", "size": [0.38, 0.6, 0.03], "at": [0, -0.06, -0.1], "color": "e08a2a"},
+            {"shape": "ring", "anchor": "torso", "size": [0.12, 0.03, 0.12], "at": [0, 0.09, 0.11], "rot": [90, 0, 0], "color": "fff0d0", "glow": 1.2},
+            {"shape": "box", "anchor": "waist", "size": [0.28, 0.05, 0.2], "at": [0, 0, 0], "color": "e08a2a"}
+          ]
+        },
+        {
+          "id": "sol-inteiro",
+          "name": "Sol inteiro",
+          "scale": 1.08,
+          "tint": "ffd9a8",
+          "hair": {"color": "ffe0a0", "style": "mane", "lift": 0.4, "glow": 1.8},
+          "eyes": "ffffff",
+          "glow": {"color": "ffb45a", "strength": 1.6},
+          "outfit": {"color": "b0501f", "glow": 0.8},
+          "auraId": "sol-aura",
+          "parts": [
+            {"shape": "cape", "anchor": "back", "size": [0.42, 0.66, 0.03], "at": [0, -0.06, -0.1], "color": "ffcf7a", "glow": 0.8},
+            {"shape": "ring", "anchor": "back", "size": [0.44, 0.03, 0.44], "at": [0, 0.18, -0.14], "rot": [90, 0, 0], "color": "fff0d0", "glow": 3},
+            {"shape": "sphere", "anchor": "torso", "size": [0.08, 0.08, 0.05], "at": [0, 0.09, 0.12], "color": "ffffff", "glow": 3}
+          ]
+        },
+        {
+          "id": "casca-de-caco",
+          "name": "Casca de caco",
+          "scale": 1.25,
+          "tint": "5a4a80",
+          "hair": {"color": "7a5cff", "style": "spikes", "glow": 0.8},
+          "eyes": "ff4fa0",
+          "glow": {"color": "7a5cff", "strength": 0.6},
+          "outfit": "1a0f3a",
+          "auraId": "caco-aura",
+          "parts": [
+            {
+              "shape": "cone",
+              "anchor": "back",
+              "size": [0.08, 0.28, 0.08],
+              "at": [0.1, 0.14, -0.08],
+              "rot": [-35, 0, -25],
+              "color": "7a5cff",
+              "glow": 1.4,
+              "mirror": true
+            },
+            {
+              "shape": "cone",
+              "anchor": "handR",
+              "size": [0.07, 0.2, 0.07],
+              "at": [0, -0.08, 0],
+              "rot": [180, 0, 0],
+              "color": "ff4fa0",
+              "glow": 1.2,
+              "mirror": true
+            },
+            {
+              "shape": "box",
+              "anchor": "torso",
+              "size": [0.16, 0.16, 0.06],
+              "at": [0.03, 0.05, 0.09],
+              "rot": [0, 0, 40],
+              "color": "3a2a70",
+              "glow": 0.3
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

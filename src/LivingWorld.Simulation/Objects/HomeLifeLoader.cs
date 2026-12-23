@@ -100,6 +100,7 @@ public static class HomeLifeLoader
         MergeById(root, catalog, "Objects");
         MergeKeys(root, catalog, "Furnishings");
         MergeKeys(root, catalog, "FurnishingsLeftOut"); // #300
+        MergeKeys(root, catalog, "FamilyBeds"); // #516
         if (catalog["Rooms"] is JsonObject baseRooms)
         {
             if (root["Rooms"] is not JsonObject rooms) root["Rooms"] = baseRooms.DeepClone();
@@ -127,6 +128,7 @@ public static class HomeLifeLoader
         if (catalog["Pregnancy"] is { } pregnancy && root["Pregnancy"] is null) root["Pregnancy"] = pregnancy.DeepClone(); // #323: a gravidez vivida no corpo
         if (catalog["Wear"] is { } wear && wear["fragment"] is null && root["Wear"] is null) root["Wear"] = wear.DeepClone(); // #424: os móveis que gastam pelo uso (#428: o pedaço de outro catálogo só completa, em Extend)
         if (catalog["Repair"] is { } repair && repair["fragment"] is null && root["Repair"] is null) root["Repair"] = repair.DeepClone(); // #427: quem conserta é uma pessoa
+        if (catalog["Making"] is { } making && root["Making"] is null) root["Making"] = making.DeepClone(); // #304: a invenção no sandbox
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -317,7 +319,9 @@ public static class HomeLifeLoader
                 if (bt["routineMin"] is not null && (!Number(bt["routineMin"], out routineMin) || routineMin is < 0 or > 600)) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.routineMin: de 0 a 600 minutos");
                 bool topUp = false;
                 if (bt["topUp"] is not null && (bt["topUp"] is not JsonValue tv || !tv.TryGetValue(out topUp))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.topUp: verdadeiro ou falso");
-                bedtime = new NeedBedtime(before, (int)routineMin, topUp);
+                bool chain = false; // #412
+                if (bt["chain"] is not null && (bt["chain"] is not JsonValue cv || !cv.TryGetValue(out chain))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.chain: verdadeiro ou falso");
+                bedtime = new NeedBedtime(before, (int)routineMin, topUp, chain);
             }
 
             Dictionary<string, double>? seek = null;

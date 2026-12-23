@@ -17,6 +17,10 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
     public IReadOnlyList<ISimulationSystem> Systems => systems;
     public int MaxIterationsPerTick => maxIterationsPerTick;
 
+    /// <summary>#690: avisado depois do tick que chega à virada do dia, com o mundo parado nela. É o instante fixo em que o hospedeiro faz o
+    /// que o mundo sozinho não pode (levar quem atravessa universos), qualquer que seja o ritmo ou a hora de gravar.</summary>
+    public Action<WorldState>? DayTurned { get; set; }
+
     /// <summary>Roda <paramref name="ticks"/> ticks de 1 hora.</summary>
     public void Run(WorldState world, long ticks)
     {
@@ -44,6 +48,7 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         world.ObservationRegistry.PinForTick();
         try { TickCore(world, deltaMs); }
         finally { world.ObservationRegistry.UnpinTick(); }
+        if (DayTurned is { } turned && world.CurrentDate is { Hour: 0, MillisecondOfHour: 0 }) turned(world);
     }
 
     private void TickCore(WorldState world, int deltaMs)

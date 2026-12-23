@@ -684,6 +684,7 @@
     "Enabled": true
   },
   "Presence": { "Water": {} },
+  "PoolLife": { "Families": {}, "Memories": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,
   "HousingShortageThreshold": 0.1,
@@ -702,7 +703,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "making"],
   "Furnishings": {
     "default": [
       "table",

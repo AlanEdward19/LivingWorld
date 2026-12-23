@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Shared;
@@ -33,22 +34,9 @@ public static class DistortionEngine
             fact.Tick,
             fact.Payload,
             // Preserve the factual cause without inventing a market or an intention.
-            MoralSeed: fact.Kind == WorldEventKind.Starvation ? "hunger" : InitialMoralSeedFromPayload(fact.Payload),
-            DistanceFromFact: 0);
-
-    /// <summary>Cues de escassez/fome reconhecidos no scoring de Buy precisam
-    /// sobreviver no MoralizedNarrativeSeed — senão crença canônica nunca altera a decisão.</summary>
-    private static string InitialMoralSeedFromPayload(string payload)
-    {
-        ReadOnlySpan<string> cues = ["scarcity", "escassez", "fome", "hunger", "food"];
-        foreach (var cue in cues)
-        {
-            if (payload.Contains(cue, StringComparison.OrdinalIgnoreCase))
-                return payload;
-        }
-
-        return "";
-    }
+            MoralSeed: KnowledgeCatalog.Of(fact.Kind) == KnowledgeKind.Scarcity ? "hunger" : "",
+            DistanceFromFact: 0,
+            Kind: KnowledgeCatalog.Of(fact.Kind)); // #145: o tipo vem do fato; nenhuma palavra precisa sobreviver no texto
 
     public static DistortedPayload Apply(
         DistortionOperator op,
@@ -98,6 +86,13 @@ public static class DistortionEngine
         return current with { HopCount = nextHop, LastHopTick = nowTick };
     }
 
+    /// <summary>#144: uma passagem de boca em boca de uma versão que já não é o fato: a taxa do meio decide se distorce, e o operador é o
+    /// mesmo do relato histórico.</summary>
+    public static DistortedPayload Retell(DistortedPayload said, TransmissionMediumType medium, HistoryRules rules, WorldRng rng, WorldState world) =>
+        rules.MediumFidelityByType.TryGetValue(medium, out var fidelity) && rng.NextDouble() < fidelity.DistortionRatePerHop
+            ? Apply(SelectOperator(rules, rng), said, rng, world)
+            : said;
+
     public static DistortedReport Materialize(
         ReportState report,
         Fact origin,
@@ -122,7 +117,9 @@ public static class DistortionEngine
             payload.Magnitude,
             payload.Tick,
             payload.MoralSeed,
-            payload.DistanceFromFact);
+            payload.DistanceFromFact,
+            payload.Kind,
+            origin.Location); // nenhum operador de distorção muda o lugar: é o que o relato diz
     }
 
     public static double DistanceFromFact(

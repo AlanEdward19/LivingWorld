@@ -2,6 +2,8 @@ extends Node3D
 ## Interior de um prédio: um nó por andar, empilhados; o andar visível corta teto e andares acima.
 ## A planta vem pronta do servidor (layout por andar); o cliente nunca inventa parede nem escada.
 
+signal furniture_outdated ## #516: alguém se deitou numa cama que o motor pôs depois do retrato da casa: quem ouve relê a casa
+
 const Grid := preload("res://Scenes/grid.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
@@ -60,6 +62,8 @@ var catalog = AssetCatalog.new() ## mobília por tipo de prédio; o app injeta o
 var furniture: Node3D
 var _use_slots: Dictionary = {} ## #237: id do catálogo -> [{base: Vector3, yaw: float, level: int}] cada peça colocada, com o andar e o giro que o motor deu (alvos de uso)
 var _use_points: Dictionary = {} ## id do catálogo -> pontos de uso do descritor
+var _planned := false ## #516: a mobília na tela tem o lugar dado pelo motor
+var _asked_beds: Dictionary = {} ## #516: camas sem peça na tela (casa, andar e célula) que já pediram a releitura: uma vez só cada
 var _beds: Dictionary = {} ## #315: ids do catálogo desenhados como cama (`model.kind`): quem deita nelas fica sobre o colchão
 var _footprints: Dictionary = {} ## #315: id do catálogo -> pegada (células) para o lugar do uso caber nela, como o motor faz
 var _use_totals: Dictionary = {} ## #315: id do NPC -> quantos usam a mesma peça no andar (a cama de casal com dois)
@@ -80,6 +84,8 @@ var _span := 0.0
 var _plans: Dictionary = {} ## nível -> {célula local: material} (a planta do motor, para saber se uma célula é parede)
 var _panels: Dictionary = {} ## nível -> [Rect2] painéis finos de parede (células absolutas) para a colisão do corpo (#226)
 var _view_dir := Vector3.ZERO
+var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as células de outros prédios em volta deste (absolutas)
+var _beside: Dictionary = {} ## as da casa aberta, lidas uma vez ao abrir
 var _tint: Dictionary = {} ## célula local -> cor do piso do cômodo (#226: só apresentação: o cômodo e o tipo são do motor)
 var _paint_floor: Dictionary = {} ## #264: "andar|x|y" -> cor que o morador deu ao piso (o motor diz; o cliente só pinta)
 var _paint_wall: Dictionary = {} ## #264: "andar|ax,ay,bx,by" -> cor da parede
@@ -120,6 +126,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 	_clear()
 	visible = true
 	origin = p_origin
+	_beside = beside_of.call(int(info.get("building", -1)))
 	_labels = labels
 	floor_count = int(info.floors)
 	_read_paint(info)
@@ -183,9 +190,10 @@ func _place_furniture(info: Dictionary, building_type: int, lodging_units: int =
 			_use_points[String(descriptor.id)] = descriptor.get("usePoints", [])
 			_uses[String(descriptor.id)] = descriptor.get("uses", [])
 			_footprints[String(descriptor.id)] = FurnitureFootprint.size_of(descriptor)
-			if descriptor.get("model") is Dictionary and String(descriptor.model.get("kind", "")) == "bed":
+			if descriptor.get("model") is Dictionary and String(descriptor.model.get("kind", "")) in ["bed", "pallet"]:
 				_beds[String(descriptor.id)] = true
 	if objects is Dictionary and factory != null and _any_planned(objects):
+		_planned = true
 		_place_planned(info, objects, factory) # #237: o motor diz onde cada peça fica; o cliente só desenha
 		return
 	var remaining := lodging_units
@@ -284,7 +292,7 @@ func _place_planned(info: Dictionary, objects: Dictionary, factory) -> void:
 		var node := _add_object(factory, String(placed.id), int(placed.variation), cell, containers[level], yaw)
 		_piece_nodes[piece_index] = node
 		_lit_piece = -1
-		_register_slot(String(placed.id), cell, yaw, level, _footprint_center(factory, String(placed.id), yaw), node.get_meta("fx") if node != null and node.has_meta("fx") else null)
+		_register_slot(String(placed.id), cell, yaw, level, _footprint_center(factory, String(placed.id), yaw), node.get_meta("fx") if node != null and node.has_meta("fx") else null, true)
 
 
 ## #266: onde fica o centro da pegada em relação ao centro da célula de origem (células), no giro dado: o modelo é desenhado centrado na pegada que o motor deu.
@@ -436,11 +444,12 @@ func _register_base(piece_id: String, cell: Vector2i) -> void:
 
 
 ## #237: lugar de uso de uma peça: base no chão do andar `level` e giro `yaw` (rad) em torno de Y.
-func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, center: Vector2 = Vector2.ZERO, fx: Variant = null) -> void:
+func _register_slot(piece_id: String, cell: Vector2i, yaw: float, level: int, center: Vector2 = Vector2.ZERO, fx: Variant = null, planned: bool = false) -> void:
 	if not _use_slots.has(piece_id):
 		_use_slots[piece_id] = []
 	# #266: o ponto de uso é medido a partir do centro da pegada (o corpo deita no meio da cama de duas células)
-	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx})
+	_use_slots[piece_id].append({"base": Grid.to_world(cell, level * Grid.floor_height()) + Vector3(center.x, 0.0, center.y) * Grid.CELL, "yaw": yaw, "level": level, "fx": fx,
+		"cells": FurnitureFootprint.cells(cell, _footprints.get(piece_id, Vector2i(1, 1)), roundi(rad_to_deg(yaw))) if planned else []}) # #516: só a peça que o motor pôs diz quem está nela
 
 
 func _add_piece(piece_id: String, cell: Vector2i, parent: Node3D) -> void:
@@ -666,10 +675,12 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 
 
 ## #306: a janela vista de dentro, na parede de fora, no mesmo lugar da fachada (mesma regra de building_renderer.gd: célula, andar e lado): o vidro
-## mostra o céu da hora do motor (`set_daylight`). Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
+## mostra o céu da hora do motor (`set_daylight`). #913: a parede colada a outro prédio é cega, como na fachada. Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
 func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2, size: Vector3) -> Array:
 	var outward: Vector2i = panel.get("outward", Vector2i.ZERO)
 	if outward == Vector2i.ZERO or Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) >= 0.5:
+		return []
+	if _beside.has(origin + Vector2i(panel.cell) + outward):
 		return []
 	var pane := Grid.units(Grid.window_meters)
 	var thickness: float = size.x if outward.x != 0 else size.z
@@ -901,6 +912,7 @@ func _clear() -> void:
 	_uses.clear()
 	_footprints.clear()
 	_beds.clear()
+	_planned = false
 	_walls.clear()
 	_pieces.clear()
 	_lamps.clear()
@@ -1079,7 +1091,7 @@ func update_near(camera_pos: Vector3) -> void:
 	for wall in _walls:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
-			node.visible = not wall_is_low(at, chest, wall) # a verga some onde a parede foi cortada (#260)
+			node.visible = not wall_is_low(at, chest, wall) and not _lintel_at_lens(at, node, wall) # a verga some onde a parede foi cortada (#260) e rente à lente (#655)
 			continue
 		var low := wall_is_low(at, chest, wall, bool(wall.get("low", false))) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
 		_set_wall_low(wall, low)
@@ -1101,6 +1113,16 @@ func update_near(camera_pos: Vector3) -> void:
 			var node := lid as MeshInstance3D
 			var flat := Vector2(node.position.x - at.x, node.position.z - at.z).length()
 			node.transparency = 1.0 - smoothstep(FADE_LID_NEAR, FADE_LID_FAR, flat)
+
+
+const LINTEL_NEAR := 0.3 ## #655: unidades: a verga mais perto que isto da câmera some (quem entra em casa passa a câmera pelo vão da porta)
+
+
+## A câmera toca a verga? A que já sumiu só volta com um terço a mais de distância (não pisca no limite).
+static func _lintel_at_lens(at: Vector3, node: MeshInstance3D, wall: Dictionary) -> bool:
+	var half: Vector3 = (wall.mesh as BoxMesh).size * 0.5
+	var near := LINTEL_NEAR if node.visible else LINTEL_NEAR * 1.33
+	return AABB(node.position - half, half * 2.0).grow(near).has_point(at)
 
 
 const CUT_COS_FAR := -0.2 ## #250: parede do lado da câmera (cosseno do ângulo corpo→parede × corpo→câmera): a partir daqui começa a recortar
@@ -1228,7 +1250,7 @@ func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
 	_adopted = from_actor
 	from_actor.driven = true
 	from_actor.set_self(true)
-	from_actor.visible = true
+	from_actor.show_if(true)
 	place_guided(level)
 	return from_actor
 
@@ -1311,7 +1333,7 @@ func set_occupants(occupants: Array) -> void:
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
 				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
 			elif not on_the_way:
-				actor.position = use.position if use.active else Grid.to_world(cell, level * Grid.floor_height())
+				actor.place(use.position if use.active else Grid.to_world(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
 			_fit_work(actor, cell, level, use.active)
@@ -1334,7 +1356,7 @@ func _fit_work(actor, cell: Vector2i, level: int, at_piece: bool) -> void:
 	actor.work_arc = SwingRoom.FULL
 	if actor.base_pose() != "work" or actor._tool_kind == "":
 		return
-	var here := Vector2(actor.position.x, actor.position.z)
+	var here := Vector2(actor.spot().x, actor.spot().z)
 	if at_piece:
 		here = Vector2(actor._to.x, actor._to.z) if actor.is_moving() else here
 	var near := Rect2(here - Vector2(1.5, 1.5), Vector2(3, 3))
@@ -1352,7 +1374,7 @@ func _fit_work(actor, cell: Vector2i, level: int, at_piece: bool) -> void:
 	var stance := SwingRoom.stance(actor.swing(), here, wrapf(actor.npc_id * 2.4, -PI, PI), actor.scale.x, rects, SwingRoom.steps_of(cell))
 	actor.work_yaw = stance.yaw
 	actor.work_arc = stance.arc
-	actor.position = Vector3(stance.spot.x, actor.position.y, stance.spot.y)
+	actor.place(Vector3(stance.spot.x, actor.spot().y, stance.spot.y))
 
 
 ## #589: as peças perto do lugar do uso `at` (local da casa, no chão do andar) medidas no referencial dele (giro `yaw`, +z à frente de quem
@@ -1558,10 +1580,10 @@ func _apply_social(actor: Node3D, social: Variant) -> void:
 	if other == null and int(social.with) == guided_id:
 		other = _adopted
 	if other != null and is_instance_valid(other):
-		var away: Vector3 = other.position - actor.position
-		if bool(social.get("initiator", false)) and Vector2(away.x, away.z).length() < SOCIAL_SIDE * 0.5:
-			actor.position = other.position + Vector3(SOCIAL_SIDE, 0, 0) # na mesma célula: ao lado, não em cima
-			away = other.position - actor.position
+		var away: Vector3 = other.spot() - actor.spot()
+		if bool(social.get("initiator", false)) and Vector2(away.x, away.z).length() < SOCIAL_SIDE * 0.5 and not actor.is_moving():
+			actor.place(other.spot() + Vector3(SOCIAL_SIDE, 0, 0)) # na mesma célula: ao lado, não em cima
+			away = other.spot() - actor.spot()
 		if Vector2(away.x, away.z).length() > 0.01:
 			actor.rotation.y = atan2(away.x, away.z)
 	var key := "%s:%s" % [String(social.get("id", "")), String(social.get("phase", ""))]
@@ -1583,7 +1605,10 @@ func _use_ranks(occupants: Array) -> Dictionary:
 		var object_id = occupant.get("usingObject")
 		if object_id != null:
 			var npc_id: int = int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)
-			var key := "%s@%d" % [String(object_id), _floor_of(occupant)]
+			var under := _slot_under(occupant, String(object_id))
+			if under < 0 and _planned and _beds.has(String(object_id)):
+				_ask_for_bed(occupant)
+			var key := "%s@%d#%d" % [String(object_id), _floor_of(occupant), under] # #516: a fila é de cada peça
 			by_object[key] = by_object.get(key, []) + [npc_id]
 	var ranks := {}
 	for key in by_object:
@@ -1593,6 +1618,23 @@ func _use_ranks(occupants: Array) -> Dictionary:
 			ranks[ids[i]] = i
 			_use_totals[ids[i]] = ids.size()
 	return ranks
+
+
+func _ask_for_bed(occupant: Dictionary) -> void:
+	var key := "%s@%d@%s,%s" % [origin, _floor_of(occupant), occupant.localCell.x, occupant.localCell.y]
+	if not _asked_beds.has(key):
+		_asked_beds[key] = true
+		furniture_outdated.emit()
+
+
+## #516: a peça (índice entre as do mesmo id no andar) em cuja pegada o motor pôs o corpo, ou -1: cada um dorme na cama dele, não na do primeiro da fila.
+func _slot_under(occupant: Dictionary, object_id: String) -> int:
+	var cell: Vector2i = origin + Vector2i(int(occupant.localCell.x), int(occupant.localCell.y))
+	var slots: Array = _use_slots.get(object_id, []).filter(func(slot): return int(slot.level) == _floor_of(occupant))
+	for i in slots.size():
+		if cell in slots[i].cells:
+			return i
+	return -1
 
 
 func _floor_of(occupant: Dictionary) -> int:
@@ -1618,9 +1660,10 @@ func _use_of(occupant: Dictionary, npc_id: int, action: int, level: int, rank: D
 	if slots.is_empty():
 		return none
 	var order := int(rank.get(npc_id, 0))
-	var slot: Dictionary = slots[order % slots.size()]
+	var under := _slot_under(occupant, String(object_id))
+	var slot: Dictionary = slots[under] if under >= 0 else slots[order % slots.size()]
 	var offset: Array = point.offset
-	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), slots.size())
+	var side := _bed_side(String(object_id), order, int(_use_totals.get(npc_id, 1)), 1 if under >= 0 else slots.size())
 	var base: Vector3 = slot.base + Basis(Vector3.UP, float(slot.yaw)) * Vector3(float(offset[0]) + side, float(offset[1]), float(offset[2]))
 	return {"active": true, "position": base, "facing": float(slot.yaw) + deg_to_rad(float(point.get("facing", 0.0))), "pose": point.get("pose", ""), "object": String(object_id)}
 
@@ -1638,10 +1681,10 @@ func _body_of(occupant: Dictionary) -> Dictionary:
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
 	if body.pose != "kneel":
-		if fresh or Vector2(actor.position.x - spot.x, actor.position.z - spot.z).length() > 0.75:
-			actor.position = spot
+		if fresh or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
+			actor.place(spot)
 		if entering or fresh:
-			actor.glide_to(actor.position, 0.05) # para onde está (a passada em curso não continua)
+			actor.glide_to(actor.spot(), 0.05) # para onde está (a passada em curso não continua)
 			actor.rest_yaw = actor.rotation.y
 		return
 	var other: Node3D = occupant_nodes.get(int(body.with))
@@ -1649,21 +1692,21 @@ func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, en
 		other = _adopted
 	if other == null or not is_instance_valid(other) or absf(other.position.y - spot.y) > 0.5:
 		if fresh:
-			actor.position = spot
+			actor.place(spot)
 		actor.rest_yaw = actor.rotation.y if is_nan(actor.rest_yaw) else actor.rest_yaw
 		return
-	var chest: Vector3 = other.transform * UseMotion.FALLEN_CHEST
+	var chest: Vector3 = Transform3D(other.transform.basis, other.spot()) * UseMotion.FALLEN_CHEST
 	var across: Vector3 = other.transform.basis.x.normalized()
-	var side := 1.0 if (actor.position - chest).dot(across) >= 0.0 else -1.0
+	var side := 1.0 if (actor.spot() - chest).dot(across) >= 0.0 else -1.0
 	var at: Vector3 = chest + across * side * UseMotion.KNEEL_REACH * actor.scale.y
 	at.y = spot.y
 	actor.rest_yaw = atan2(chest.x - at.x, chest.z - at.z)
-	if actor.position.distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
+	if actor.spot().distance_to(at) < 0.02 or (actor.is_moving() and actor._to.distance_to(at) < 0.02):
 		return
-	if not fresh and actor.position.distance_to(at) < 2.5:
+	if not fresh and actor.veil == null and actor.position.distance_to(at) < 2.5:
 		actor.glide_to(at, pace_seconds.call(actor.npc_id, actor.position, at)) # vai acudir no passo dele
 	else:
-		actor.position = at
+		actor.place(at)
 		actor.rotation.y = actor.rest_yaw
 
 
@@ -1715,7 +1758,7 @@ func _use_point(object_id: String, action: int) -> Dictionary:
 
 func _apply_occupant_visibility() -> void:
 	for actor in occupant_nodes.values():
-		actor.visible = int(actor.get_meta("floor", 0)) == current_floor
+		actor.show_if(int(actor.get_meta("floor", 0)) == current_floor)
 
 
 func visible_occupant_ids() -> Array:

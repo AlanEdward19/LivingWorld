@@ -43,3 +43,25 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
   Agora o modelo cabe na pegada menos a meia parede (`sizeM ≤ células × 1,5 m − 0,33 m`), centrado nela, e o ponto de uso (`ObjectUsage.Resolve`) parte do centro da pegada.
 
 **Câmera de dentro (#268, AD-235)**: o cliente enquadra o cômodo do corpo (`rooms` do motor): corpo no centro, quatro cantos do chão no campo de visão, parede do lado da câmera cortada.
+
+## A cama de cada um (#516)
+- `Furnishings` aceita `"<tipo>@up"` (e `"default@up"`): a mobília do andar de cima, posta só lá. A casa de família do menu tem baú e banco no quarto de cima.
+- `FamilyBeds: {"<tipo>": {"object", "max"}}` (ao lado de `Furnishings`): a cama que a casa ganha por morador que ainda não tem a sua. No menu, a enxerga (`straw-bed`), até 8.
+  Erro na borda diz o campo (`FamilyBeds.-1.max`). Sem o bloco, a casa e o hash de antes.
+- **Quem dorme onde** (`Objects/FamilyBeds.cs`): o chefe e o cônjuge dividem a cama que dorme dois (`sleepPlaces`); cada um dos outros tem a sua, por id, a mesma toda noite, NPC ou corpo do jogador.
+  Com duas famílias na mesma casa a conta é do prédio, família por família pela data da mudança (`Household.JoinedHomeAtTick`, canônico, omitido para quem estava lá primeiro): o dono não troca de cama quando
+  chega hóspede, nem se for um viúvo na cama de casal. O hóspede fica com o que sobra; depois das camas, um pedaço de chão para cada um.
+  Cama só se divide com o próprio cônjuge. Quem chega e acha a sua ocupada (a conta mudou com alguém já dormindo) vai, até a noite seguinte, para uma cama de solteiro vazia, para a enxerga que a casa
+  ainda pode pôr ou para o chão; a cama do casal ele não toma, mesmo vazia, porque os donos ainda vão deitar. Ninguém é tirado de onde dorme.
+  Nos mundos com `Needs` vale o mesmo (`SleepPlace.Settle`); lá, quem não tem cama tenta antes o sofá. O cliente recebe quem dorme no chão sem peça.
+  Quem não acha lugar põe mais uma ao deitar. O lugar das `max` camas é planejado de uma vez, depois da mobília da casa (quarto de baixo primeiro, o resto em cima), então a cama nova não muda peça nem índice.
+- `Building.FamilyBeds` (canônico, omitido com 0) conta as camas postas; só cresce: a cama fica quando alguém sai de casa.
+- O cliente deita a pessoa na peça cuja pegada contém a célula que o motor deu (`interior_view.gd::_slot_under`).
+
+## Quem não tem leito (#182)
+- `FamilyBeds.<tipo>.floorRest` (0 a 1, opcional; 0,8 no menu): o quanto recupera o sono de quem mora numa casa com mais gente que leitos e dorme no chão dela (`FamilyBeds.FloorRestOf`, lido por
+  `RestPlaceResolver`). É mais que o descanso de quem não tem casa (`HomelessSleepEfficiency`, 0,5): há teto e fogo. Quem tem leito descansa como antes.
+- **Contágio**: a parte dos moradores que dorme no chão conta como aperto na sujeira da casa (`Quarter.HomeSqualor`, que pesa em `OutbreakSystem`), se for maior que o aperto de gente por andar.
+- **Cliente**: quem dorme no chão vem sem `usingObject`, para não aparecer deitado na cama de outro.
+- Sem o campo, descanso, contágio e hash são os de antes.
+- O lugar de cada peça é o mesmo em dois processos (`furniture-digest <arquivo do cenário>` nos Workers) e continua dentro da planta depois de dez anos (`FurnitureTenYears182Tests`).

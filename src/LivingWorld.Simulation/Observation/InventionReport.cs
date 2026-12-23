@@ -11,7 +11,8 @@ namespace LivingWorld.Simulation.Observation;
 /// perda, viagens por água a pé e na embarcação) e o estado final (designs vivos, lápides, quem sabe, itens). Só lê o mundo.</summary>
 public sealed record InventionSummary(
     ulong Seed, InventionTally Tally, int LiveDesigns, int Tombstones, int Knowers, int Items, IReadOnlyList<int> DesignIds, string FirstInvention,
-    int CarryDesigns = 0, int WornCarryDesigns = 0, int WornCarryItems = 0, IReadOnlyList<int>? HaulDesignIds = null, int HaulItems = 0, string FirstHaul = "-")
+    int CarryDesigns = 0, int WornCarryDesigns = 0, int WornCarryItems = 0, IReadOnlyList<int>? HaulDesignIds = null, int HaulItems = 0, string FirstHaul = "-",
+    IReadOnlyList<int>? RemedyTargets = null, bool ContraceptiveKnown = false, int Preparations = 0, int PreparationUsers = 0)
 {
     public static InventionSummary? Of(WorldState world)
     {
@@ -32,7 +33,9 @@ public sealed record InventionSummary(
             $"npc {firstHaul.InventorId} ano {firstHaul.Tick / world.Calendar.HoursPerYear}: {DescribeHaul(firstHaul, world.InventionRules!)}");
         return new InventionSummary(world.Seed, world.InventionTally, ledger.Designs.Count, ledger.Tombstones.Count, knowers, ledger.Items.Count, ids, firstText,
             carry.Count, worn.Count, ledger.Items.Count(i => worn.Contains(i.DesignId)), haul.ToList(),
-            ledger.Items.Count(i => ledger.FunctionOf(i.DesignId) == HaulInvention.Function), firstHaulText);
+            ledger.Items.Count(i => ledger.FunctionOf(i.DesignId) == HaulInvention.Function), firstHaulText,
+            ledger.Chemistry?.Preparations.Where(p => p.ConfirmedTick is not null).Select(p => p.Target).Where(t => t > 0).Distinct().Order().ToList(),
+            ledger.Chemistry?.Preparations.Any(p => p.Target == ChemistryRules.Fertility && p.ConfirmedTick is not null) ?? false, ledger.Chemistry?.Preparations.Count ?? 0, ledger.Chemistry?.Users.Count ?? 0);
     }
 
     /// <summary>Partes e o que a sonda de terra mediu (AD-153).</summary>
@@ -73,6 +76,10 @@ public sealed record InventionSummary(
         sb.AppendLine(inv, $"invencao material kg_do_estoque={Sum(t => t.StockGramsUsed) / 1000} kg_do_mercado={Sum(t => t.MarketGramsBought) / 1000} kg_reaproveitados={Sum(t => t.SalvagedGrams) / 1000} horas_de_coleta_poupadas={Sum(t => t.GatherMinutesSaved) / 60}");
         sb.AppendLine(inv, $"invencao pesca meses_de_pesca={Sum(t => t.FishingMonths)} kg_de_peixe={Sum(t => t.FishGrams) / 1000} unidades_de_comida_da_agua={Sum(t => t.FishFoodUnits)}");
         sb.AppendLine(inv, $"invencao copia_por_evento vistas={Sum(t => t.Sightings)} copias_do_que_viu={Sum(t => t.CopiesFromSight)} lapides_com_relatos={Sum(t => t.TombstonesWithAccounts)} gatilhos_com_rumor={Sum(t => t.RumorBoosts)}");
+        if (Sum(t => t.MaterialGramsGathered + t.FishingHours + t.SightsRemembered + t.SpilledUnits + t.MaterialShort) > 0) // #176: só com Invention.Cargo
+            sb.AppendLine(inv, $"invencao carga_fisica derramadas={Sum(t => t.SpilledUnits)} salvas_do_estrago={Sum(t => t.SpoiledSavedUnits)} kg_colhidos={Sum(t => t.MaterialGramsGathered) / 1000} kg_gastos={Sum(t => t.MaterialGramsUsed) / 1000} sem_material={Sum(t => t.MaterialShort)} encomendas_largadas={Sum(t => t.OrdersDropped)} encomendas_sem_como={Sum(t => t.OrdersRefused)} horas_de_pesca={Sum(t => t.FishingHours)} peixe_vendido={Sum(t => t.FishSold)} peixe_estragado={Sum(t => t.FishSpoiled)} lembrancas_de_peca={Sum(t => t.SightsRemembered)}");
+        if (Sum(t => t.BenchHours) > 0) // #196
+            sb.AppendLine(inv, $"invencao bancada horas={Sum(t => t.BenchHours)} largados={Sum(t => t.BenchesAbandoned)} viram_na_bancada={Sum(t => t.BenchSightings)}");
         // AD-147
         sb.AppendLine(inv, $"invencao recipientes_vivos={runs.Sum(r => r.CarryDesigns)} com_tira={runs.Sum(r => r.WornCarryDesigns)} pecas_com_tira={runs.Sum(r => r.WornCarryItems)} seeds_com_tira={runs.Count(r => r.WornCarryDesigns > 0)}");
         sb.AppendLine(inv, $"invencao carregar seeds_com_recipiente={runs.Count(r => r.Tally.CarryInventions > 0)} invencoes={Sum(t => t.CarryInventions)} tentativas={Sum(t => t.CarryAttempts)} falhas={Sum(t => t.CarryPrototypeFailures)} descartes={Sum(t => t.CarryIdeasDiscarded)} copias={Sum(t => t.CarryCopies)} ensinados={Sum(t => t.CarryTaught)} encomendas={Sum(t => t.CarryBuilt)} vendas={Sum(t => t.CarrySales)} frustracoes_carga={Sum(t => t.CargoFrustrations)} frustracoes_longe={Sum(t => t.AwayFrustrations)}");
@@ -103,6 +110,15 @@ public sealed record InventionSummary(
         }
         sb.AppendLine(inv, $"invencao sobreposicao_media_entre_seeds_vizinhas={(pairs == 0 ? 0 : 100 * overlap / pairs):F1}% (pares={pairs})");
         foreach (var r in runs.Where(r => r.FirstInvention != "-").Take(3)) sb.AppendLine(inv, $"invencao primeira seed={r.Seed}: {r.FirstInvention}");
+        if (runs.Any(r => r.Tally.Chemistry is { Attempts: > 0 } or { IdeasDiscarded: > 0 })) // #177: só com a química ligada
+        {
+            long Chem(Func<ChemistryTally, long> f) => runs.Sum(r => f(r.Tally.Chemistry));
+            sb.AppendLine(inv, $"quimica seeds_com_preparado={runs.Count(r => r.Tally.Chemistry.Inventions > 0)} de {runs.Count} provas={Chem(t => t.Attempts)} suspeitas={Chem(t => t.Suspicions)} largadas={Chem(t => t.NoEffect)} venenosas={Chem(t => t.Poisonous)} confirmados={Chem(t => t.Inventions)} ideias_descartadas={Chem(t => t.IdeasDiscarded)} ensinados={Chem(t => t.Taught)} perdidos={Chem(t => t.Lost)}");
+            sb.AppendLine(inv, $"quimica tratados={Chem(t => t.Treated)} vendas={Chem(t => t.Sales)} moedas={Chem(t => t.SaleCoins)} sem_moeda={Chem(t => t.CouldNotPay)} mortes_por_intoxicacao={Chem(t => t.PoisonDeaths)}");
+            sb.AppendLine(inv, $"quimica uso_comecos={Chem(t => t.UseStarts)} uso_meses={Chem(t => t.UseMonths)} uso_falhas={Chem(t => t.UseFailures)} largou_sem_quem_faca={Chem(t => t.UseStopsNoSupply)} largou_por_mal={Chem(t => t.UseStopsIllness)} largou_outro={Chem(t => t.UseStopsOther)}");
+            foreach (var r in runs)
+                sb.AppendLine(inv, $"quimica seed={r.Seed} preparados_vivos={r.Preparations} remedio_para=[{string.Join(',', r.RemedyTargets ?? [])}] contraceptivo={(r.ContraceptiveKnown ? 1 : 0)} usuarias={r.PreparationUsers} inventados={r.Tally.Chemistry.Inventions}");
+        }
         return sb.ToString();
     }
 }

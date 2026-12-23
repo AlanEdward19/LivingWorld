@@ -93,6 +93,36 @@ static func observable(raw: Variant) -> Dictionary:
 	}
 
 
+## #692: `NpcVisual.power` {manifested, formId, charge 0..1, energy, energyMax, casts[], air?} (#687, ADR-0073). Bloco ausente = {}.
+static func power(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var casts: Array = []
+	for cast in raw.get("casts", []) if raw.get("casts") is Array else []:
+		if cast is Dictionary and cast.get("effectId") is String:
+			casts.append({"effect": cast.effectId, "start": _i(cast, "startMs", 0), "duration": _f(cast, "durationMs", 0.0),
+				"release": _f(cast, "releaseMs", 0.0), "hit": _f(cast, "hitMs", 0.0), "hit_at": _spot(cast.get("hitAt")), # quando sai, quando e onde bate (célula com fração e altura em metros)
+				"target": _int_or(cast.get("targetNpcId")), "cell": cell_of(cast.get("targetCell")), "has_cell": cast.get("targetCell") is Dictionary})
+	var air: Variant = raw.get("air")
+	return {"manifested": _b(raw, "manifested", false), "form": _s(raw, "formId"), "charge": clampf(_f(raw, "charge", 0.0), 0.0, 1.0),
+		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {}}
+
+
+## O corpo fora do chão: `kind` flight (altura do motor), leap ou tether (arco de `start` a `end`, em ms de mundo, com o ápice em metros, a
+## altura da saída e o ponto em que o fio prende). `route` + `route_heights`: a viagem voando de um NPC, célula a célula.
+static func _air(raw: Dictionary) -> Dictionary:
+	return {"kind": _s(raw, "kind"), "height": maxf(_f(raw, "height", 0.0), 0.0), "start": _f(raw, "startMs", 0.0), "end": _f(raw, "endMs", 0.0),
+		"apex": maxf(_f(raw, "apex", 0.0), 0.0), "anchor": _int_or(raw.get("anchorBuildingId")),
+		"from_height": maxf(_f(raw, "fromHeight", 0.0), 0.0), "to_height": maxf(_f(raw, "toHeight", 0.0), 0.0), "hold": _spot(raw.get("anchor"), "height"),
+		"power": _s(raw, "powerId"), "to": cell_of(raw.get("toCell")) if raw.get("toCell") is Dictionary else null,
+		"route": (raw.get("route") if raw.get("route") is Array else []).map(cell_of), "route_heights": _floats(raw.get("routeHeights"))}
+
+
+## Um ponto do motor: x e y do mapa em células com fração, a altura em metros -> Vector3(x, altura, y).
+static func _spot(raw: Variant, high: String = "h") -> Variant:
+	return Vector3(_f(raw, "x", 0.0), _f(raw, high, 0.0), _f(raw, "y", 0.0)) if raw is Dictionary else null
+
+
 ## `actionTarget` {kind, id} (só trabalho, sono e conversa com o cônjuge vêm do motor); vazio se não há.
 static func target(raw: Variant) -> Dictionary:
 	if raw is Dictionary and raw.get("kind") != null and raw.get("id") != null:

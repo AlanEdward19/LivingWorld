@@ -45,19 +45,11 @@ public static class OpportunityModel
 
     private static bool TryFoodAtMarket(DecisionContext ctx, out Opportunity opportunity)
     {
-        if (HasKnownSignal(ctx, "market", "mercado", "vendor", "vendedor", "feira", "bazaar")
-            && HasKnownSignal(ctx, "food", "comida", "trigo", "grain", "bread", "estoque", "stock", "scarcity", "escassez", "fome", "hunger"))
+        // Conhece um mercado com comida; a escassez que ele crê deixa a oportunidade mais atraente.
+        if (Knows(ctx, KnowledgeKind.FoodMarket))
         {
-            // Conhece mercado E sinal de comida/estoque — atractividade sobe se hunger alto.
-            double attract = 40 + Deficit(ctx.Needs.Hunger) * 0.4;
+            double attract = (Knows(ctx, KnowledgeKind.Scarcity) ? 50 : 40) + Deficit(ctx.Needs.Hunger) * 0.4;
             opportunity = new Opportunity(FoodAtMarket, Math.Clamp(attract, 0, 100), Detail: "known-market");
-            return true;
-        }
-
-        // Só "food at market" se o NPC tem crença/memória explícita de mercado com comida.
-        if (HasKnownSignal(ctx, "food at market", "comida no mercado", "market has food", "mercado tem comida", "market stock"))
-        {
-            opportunity = new Opportunity(FoodAtMarket, 50 + Deficit(ctx.Needs.Hunger) * 0.3, Detail: "known-market");
             return true;
         }
 
@@ -67,7 +59,7 @@ public static class OpportunityModel
 
     private static bool TryNearbyJob(DecisionContext ctx, out Opportunity opportunity)
     {
-        if (HasKnownSignal(ctx, "job", "emprego", "vacancy", "vaga", "work available", "trabalho disponível", "hiring", "contrata"))
+        if (Knows(ctx, KnowledgeKind.JobOpening))
         {
             double attract = 35 + ctx.Personality.Ambition * 0.4;
             opportunity = new Opportunity(NearbyJob, Math.Clamp(attract, 0, 100), Detail: "known-job");
@@ -107,31 +99,13 @@ public static class OpportunityModel
         return true;
     }
 
-    private static bool HasKnownSignal(DecisionContext ctx, params string[] tokens)
+    /// <summary>#145: pelo tipo, na memória ou na crença; o texto não chega aqui.</summary>
+    private static bool Knows(DecisionContext ctx, KnowledgeKind kind)
     {
         foreach (var belief in ctx.RelevantBeliefs)
-        {
-            if (ContainsAny(belief, tokens))
-                return true;
-        }
-
+            if (belief.Kind == kind) return true;
         foreach (var memory in ctx.RelevantMemories)
-        {
-            if (ContainsAny(memory.Content, tokens))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool ContainsAny(string text, params string[] tokens)
-    {
-        foreach (var token in tokens)
-        {
-            if (text.Contains(token, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
+            if (memory.Kind == kind) return true;
         return false;
     }
 

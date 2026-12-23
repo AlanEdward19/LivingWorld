@@ -35,7 +35,7 @@ public static class NarrativeEndpoints
 
             CityId? cityId = location is { } value ? new CityId(value) : null;
             var document = chronicles.GenerateChronicle(host.Current, cityId, periodStart.Value, periodEnd.Value, topK ?? 5);
-            return Results.Ok(ToChronicleResponse(document));
+            return Results.Ok(ToChronicleResponse(host.Current, document));
         });
 
         app.MapGet("/narratives/biographies/{npcId:long}", async (long npcId, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
@@ -51,7 +51,8 @@ public static class NarrativeEndpoints
             var draft = new NarrativeDraft(null, periodStart, periodEnd, claims);
 
             var document = await NarrativeRenderer.RenderAsync(new NarrativeId(npcId), NarrativeType.Biography, draft);
-            return Results.Ok(new BiographyResponse(npcId, document.Prose, document.Claims.Select(ToClaimDto).ToList(),
+            var told = FactText.Claims(host.Current, document.Claims);
+            return Results.Ok(new BiographyResponse(npcId, FactText.Prose(told, document.Prose), told,
                 TradeOf(host.Current, new NpcId(npcId), names)));
         });
 
@@ -72,13 +73,14 @@ public static class NarrativeEndpoints
     private static string? TradeOf(LivingWorld.Simulation.Core.WorldState world, NpcId id, LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver)
     {
         if (world.FindNpc(id) is not { } npc || LivingWorld.Simulation.Cities.Queries.NpcTradeHistoryDto.Of(world, npc) is not { } trade) return null;
-        var names = resolver.For(world.PeriodId);
+        var names = resolver.For(world);
         return LivingWorld.Api.Visual.Observable.TradeText.Summary(
             npc.Sex, names.Profession(trade.PreviousProfessionId, npc.Sex), names.Profession(npc.Profession.Id, npc.Sex), npc.Profession.Id, trade);
     }
 
-    private static ChronicleResponse ToChronicleResponse(NarrativeDocument document) =>
-        new(document.Id.Value, document.Prose, document.Claims.Select(ToClaimDto).ToList());
-
-    private static NarrativeClaimDto ToClaimDto(NarrativeClaim claim) => new(claim.Text, claim.EventIds);
+    private static ChronicleResponse ToChronicleResponse(LivingWorld.Simulation.Core.WorldState world, NarrativeDocument document)
+    {
+        var claims = FactText.Claims(world, document.Claims);
+        return new(document.Id.Value, FactText.Prose(claims, document.Prose), claims);
+    }
 }

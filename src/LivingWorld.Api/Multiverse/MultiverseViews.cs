@@ -1,0 +1,95 @@
+namespace LivingWorld.Api.Multiverse;
+
+/// <summary>Um universo em <c>GET /multiverse/universes</c> (contrato do épico #687). <c>NowMs</c>: que data é lá agora;
+/// <c>SimulatedToMs</c>: até onde a história já foi vivida (a próxima visita simula o resto). <c>Seed</c> é texto (64 bits). <c>AnchorKinds</c> diz o que o
+/// segura; <c>Collectable</c>: nada o segura e o prazo passou, a próxima coleta pedida o leva. <c>Bytes</c>: quanto ocupa em disco.
+/// <c>CosmosId</c>: o <c>universeId</c> de <c>/cosmos/universe</c>, igual em todas as linhas da mesma origem; nulo sem o bloco <c>Cosmos</c>.</summary>
+public sealed record UniverseView(
+    Guid Id, Guid? ParentId, string Kind, string Name, long DivergeMs, long NowMs, long SimulatedToMs, string Seed, IReadOnlyList<string> PackIds,
+    int Anchors, double Stability, double[] Position, bool IsCurrent, IReadOnlyList<string> AnchorKinds,
+    long Bytes, bool Collectable, string? CosmosId);
+
+/// <summary>Resposta de <c>GET /multiverse/timeline</c>.</summary>
+public sealed record TimelineView(
+    Guid UniverseId, Guid? ParentId, string Name, long DivergeMs, long NowMs, long SimulatedToMs, IReadOnlyList<TimelineInstant> Instants,
+    IReadOnlyList<TimelineBranch> Branches, IReadOnlyList<TimelineFact> Facts, IReadOnlyList<TimelineEvent> Events);
+
+/// <summary>Um instante a que dá para voltar; <c>UniverseId</c> é a linha que o guarda (a mãe, antes da divergência).</summary>
+public sealed record TimelineInstant(long AtMs, Guid UniverseId);
+
+public sealed record TimelineBranch(Guid UniverseId, long AtMs);
+
+/// <summary>Um fato notável da linha; <c>Inherited</c>: aconteceu antes da divergência, na história comum.
+/// <c>Names</c>: de quem dos participantes o mundo aberto ainda sabe o nome (vazio na linha parada).</summary>
+public sealed record TimelineFact(long Id, long AtMs, string Kind, string Label, double Significance, IReadOnlyList<long> Participants, bool Inherited, IReadOnlyList<string> Names);
+
+/// <summary>Um acontecimento entre universos, com a data desta linha.</summary>
+public sealed record TimelineEvent(long Id, string Kind, long AtMs, IReadOnlyList<Guid> Universes, string Payload, long? CauseId);
+
+/// <summary>Resposta de <c>GET /multiverse/diff</c>. <c>SharedUntilMs</c>: até quando a história foi uma só (nulo = universos sem raiz
+/// comum, comparados só nos números); <c>SameInBoth</c>: quantas pessoas vivem nos dois lados.</summary>
+public sealed record DiffView(Guid A, Guid B, long? SharedUntilMs, DiffSide InA, DiffSide InB, int SameInBoth);
+
+/// <summary>Um lado da comparação. Nascimentos e mortes contam da separação para cá; <c>FirstDivergence</c>: o primeiro fato daqui que
+/// o outro lado não viveu; <c>OnlyHere</c> é cortado no limite do pedido, <c>OnlyHereCount</c> não.</summary>
+public sealed record DiffSide(
+    string Name, long AtMs, long Population, long Births, long Deaths, long Wealth, int Cities, int Technologies, int OnlyHereCount,
+    IReadOnlyList<DiffPerson> OnlyHere, DiffFact? FirstDivergence);
+
+/// <summary><c>Elsewhere</c>: o que houve com a mesma pessoa do outro lado: dead, away (está em outra linha, ou veio de uma)
+/// ou neverBorn. <c>Known</c>: quem joga conhece (falso sem <c>playerId</c>); os conhecidos vêm primeiro.</summary>
+public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere, bool Known);
+
+public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants, bool Known);
+
+/// <summary>Resposta de <c>GET /multiverse/preview</c>: o que se acha ao voltar a <c>AtMs</c> (o instante gravado que vale para o pedido) e o que a
+/// passagem custa. <c>Gone</c>: quem vivia lá e já não vive aqui (primeiro quem o viajante conhece); <c>NotBorn</c>: quem vive aqui e lá ainda não
+/// existia. <c>HomeId</c>: o universo de onde é quem viaja, quando está longe dele. Ao perguntar por um universo não há instante nem gente. <c>Full</c>: já não
+/// cabe outra linha (a frase da recusa); nulo = cabe.</summary>
+public sealed record PreviewView(
+    Guid UniverseId, long? AtMs, long Population, long PopulationNow, int GoneCount, IReadOnlyList<PreviewPerson> Gone,
+    int NotBornCount, IReadOnlyList<PreviewPerson> NotBorn, Guid? HomeId, PassageView? Passage, string? Full = null);
+
+public sealed record PreviewPerson(long NpcId, string Name, int AgeYears, bool Known);
+
+/// <summary>Com o que o corpo do jogador atravessa e o risco. <c>Means</c>: power, object ou none; <c>Refusal</c>: por que não dá (nulo = dá).
+/// As quatro chances somam 1; <c>MayFizzle</c>: o próprio poder pode falhar antes da passagem. <c>Injury</c> é a saúde que a falha custa (a crítica, o
+/// dobro) e <c>DriftDays</c> o quanto a chegada torta erra.</summary>
+public sealed record PassageView(
+    string Means, string? Name, bool Consumed, IReadOnlyList<string> Costs, bool MayFizzle, long? ReachMs, string? Refusal,
+    int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury, int DriftDays);
+
+/// <summary>Andamento de uma travessia ou simulação sob demanda. <c>Done</c> sem <c>Entered</c> e com <c>Partial</c>: o orçamento
+/// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo. <c>NpcId</c>: quem viaja (na chegada, o corpo de
+/// lá); <c>Stage</c> cancelled: parou a pedido; refused: a passagem não se abriu (<c>Outcome</c> e <c>Detail</c> dizem como).</summary>
+public sealed record MultiverseJobView(
+    Guid JobId, Guid UniverseId, string Stage, long FromMs, long AtMs, long ToMs, double Progress, bool Done, bool Entered, bool Partial,
+    bool Failed, string Error, long? NpcId = null, string Outcome = "success", string? Detail = null);
+
+/// <summary><c>Outcome</c>: success, partialSuccess, criticalSuccess, failure ou criticalFailure (nas falhas não há <c>Universe</c>: a linha
+/// não se abriu). <c>NpcId</c>: o corpo de quem viajou, onde ele estiver agora.</summary>
+public sealed record JumpResponse(
+    UniverseView? Universe, long AtMs, MultiverseJobView? Job, string Outcome = "success", string? Detail = null, long? NpcId = null);
+
+/// <param name="ToMs">Instante pedido; vale o último gravado até ele. Depois de agora = viver o tempo que falta.</param>
+/// <param name="Enter">Falso: só abre a linha, sem ir para ela.</param>
+/// <param name="NpcId">Quem viaja (admin); a rota do jogador usa o corpo que ele conduz.</param>
+/// <param name="AsPlayer">O pedido vale como o do jogador (paga e rola), mesmo vindo com o token de admin: quem joga sozinho tem os dois.</param>
+public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false);
+
+public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false);
+
+public sealed record CreateUniverseRequest(string ScenarioJson, string? Name = null, string? PeriodId = null, IReadOnlyList<string>? PackIds = null);
+
+/// <summary>Resposta de <c>POST /multiverse/collect</c>: as linhas apagadas, na ordem.</summary>
+public sealed record CollectResponse(IReadOnlyList<Guid> Removed);
+
+public sealed record PinRequest(bool Pinned);
+
+/// <summary>O que uma operação do multiverso devolve: o valor, ou o status HTTP e a frase da recusa.</summary>
+public readonly record struct Outcome<T>(T? Value, int Status, string Error) where T : class
+{
+    public static implicit operator Outcome<T>(T value) => new(value, 200, "");
+    public static Outcome<T> Refuse(int status, string error) => new(null, status, error);
+    public bool Ok => Value is not null;
+}

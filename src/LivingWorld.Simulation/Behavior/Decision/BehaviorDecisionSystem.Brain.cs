@@ -152,6 +152,9 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Quantas horas antes da hora de dormir da rotina o NPC pode escolher deitar (AD-160b).</summary>
     private const int EarlyBedHours = 2;
 
+    /// <summary>#412: quantos cuidados a rotina da noite emenda, no máximo, num despertar de hora cheia (uma trava: eles acabam antes, quando a hora enche).</summary>
+    private const int MaxChainedCares = 8;
+
     /// <summary>Fome e sede mínimas para ficar além do turno (AD-160b).</summary>
     private const int StayAwayNeedFloor = 50;
 
