@@ -228,10 +228,15 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
 
         bool Lying(FurnitureSpot spot)
         {
-            foreach (var family in world.HouseholdsIn(building.Id))
-                foreach (var id in family.Members)
-                    if (id != npc.Id && world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Sleep, Interior: { } inside } && inside.Building == building.Id
+            var families = world.HouseholdsIn(building.Id);
+            for (int f = 0; f < families.Count; f++)
+            {
+                var members = families[f].Members;
+                for (int i = 0; i < members.Count; i++)
+                    if (members[i] != npc.Id && world.FindNpc(members[i]) is { IsAlive: true, CurrentAction: ActionType.Sleep, Interior: { } inside } && inside.Building == building.Id
                         && inside.Floor.Value == spot.Floor && inside.LocalCell == spot.Cell) return true;
+            }
+
             return false;
         }
     }
