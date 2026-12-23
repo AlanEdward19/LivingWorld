@@ -249,6 +249,7 @@ public sealed partial class MultiverseService
         TimelineView view;
         SnapshotBlocks? blocks = null;
         IReadOnlyList<Fact> facts = [];
+        Dictionary<long, string> names = [];
         lock (_library.Gate)
         {
             var world = _host.Current;
@@ -258,7 +259,12 @@ public sealed partial class MultiverseService
             bool open = id == _library.CurrentId;
             if (record is null && !open) return null;
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
-            if (open) facts = [.. world.Facts];
+            if (open)
+            {
+                facts = [.. Notable(world.Facts, limit)];
+                foreach (var who in facts.SelectMany(f => f.Participants))
+                    if (world.FindNpc(who) is { } npc) names[who.Value] = npc.Name;
+            }
             else blocks = _library.ReadBlocks(id);
             var instants = _library.Instants(id);
             _library.CloseIdleFiles();
@@ -274,11 +280,12 @@ public sealed partial class MultiverseService
         {
             Facts = [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),
                 LivingEventPresentationCatalog.Describe(f.Kind), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
-                view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs))],
+                view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs,
+                [.. f.Participants.Where(p => names.ContainsKey(p.Value)).Select(p => names[p.Value])]))],
         };
     }
 
-    private static IEnumerable<Fact> Notable(IReadOnlyList<Fact> facts, int limit) =>
+    private static IEnumerable<Fact> Notable(IEnumerable<Fact> facts, int limit) =>
         facts.OrderByDescending(f => f.Significance).ThenByDescending(f => f.Tick).ThenBy(f => f.Id.Value).Take(limit).OrderBy(f => f.Tick).ThenBy(f => f.Id.Value);
 
     public Outcome<UniverseView> Pin(Guid id, bool pinned)

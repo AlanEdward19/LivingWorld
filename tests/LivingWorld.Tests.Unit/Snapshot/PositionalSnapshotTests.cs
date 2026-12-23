@@ -189,4 +189,15 @@ public class PositionalSnapshotTests
         Assert.Throws<InvalidDataException>(() => PositionalSnapshot.DecodeFull(delta));
         Assert.Throws<InvalidDataException>(() => PositionalSnapshot.DecodeDelta(full, full));
     }
+
+    /// <summary>#522: save de uma versão mais nova (uma tag que este programa não conhece): a mensagem diz o que houve e o que fazer.</summary>
+    [Fact]
+    public void A_save_from_a_newer_version_says_so()
+    {
+        var bytes = PositionalTreeCodec.Encode(System.Text.Json.Nodes.JsonValue.Create(true));
+        bytes[^1] = 99;
+        var error = Assert.Throws<InvalidDataException>(() => PositionalTreeCodec.Decode(bytes));
+        Assert.Contains("versão mais nova", error.Message);
+        Assert.Contains("atualize", error.Message);
+    }
 }
