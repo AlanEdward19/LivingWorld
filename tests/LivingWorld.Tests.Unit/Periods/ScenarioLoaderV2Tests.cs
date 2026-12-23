@@ -298,6 +298,9 @@ public class ScenarioLoaderV2Tests
     {
         var root = FullValidRoot();
         root["InitialPopulation"] = 0;
+        // #659 (AD-421): (1, 1) cai no largo da vila (que não recebe prédio, nem o autorado); um ponto livre fora dele fica como está
+        root["Workplaces"]![0]!["X"] = 20;
+        root["Workplaces"]![0]!["Y"] = 20;
 
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(result.IsSuccess, result.Error);
@@ -305,8 +308,26 @@ public class ScenarioLoaderV2Tests
         var workplace = Assert.Single(world.Workplaces);
         var building = Assert.Single(world.Buildings);
 
-        Assert.Equal((new CellCoord(1, 1), (CellCoord?)new CellCoord(1, 1)),
+        Assert.Equal((new CellCoord(20, 20), (CellCoord?)new CellCoord(20, 20)),
             (workplace.Location, building.Position));
+    }
+
+    /// <summary>#659 (AD-421): o largo não recebe prédio, nem o autorado: o ponto sobre ele vira o lote de rua de sempre, fora do largo
+    /// (a forja do mundo do menu, autorada no ponto de fundação, cobria a praça).</summary>
+    [Fact]
+    public void Authored_workplace_on_the_square_moves_to_a_lot_off_it()
+    {
+        var root = FullValidRoot();
+        root["InitialPopulation"] = 0;
+        var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        var building = Assert.Single(world.Buildings);
+        var city = world.ActiveCities().Single();
+        var streets = LivingWorld.Simulation.Cities.CityStreets.Of(world, city);
+        bool Square(CellCoord c) => streets.IndexOf(c) is int i and >= 0 && streets.InSquare(i);
+        var asked = LivingWorld.Domain.Cities.Buildings.BuildingFootprintGenerator.Generate(building.Id, building.BuildingTypeId, 0, building.Shape);
+        Assert.Contains(asked, c => Square(new CellCoord(c.Cell.X + 1, c.Cell.Y + 1))); // a planta no ponto pedido cobriria o largo
+        Assert.NotEqual((CellCoord?)new CellCoord(1, 1), building.Position);
+        Assert.DoesNotContain(AbsoluteFootprint(building), Square);
     }
 
     [Fact]

@@ -50,7 +50,8 @@ func test_the_backdrop_covers_every_pixel_of_every_view() -> void:
 	var v: PackedVector3Array = backdrop.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2.ZERO]:
 		check(_inside(corner, Vector2(v[0].x, v[0].y), Vector2(v[1].x, v[1].y), Vector2(v[2].x, v[2].y)), "o canto %s da tela tem fundo" % corner)
-	check("POSITION = vec4(VERTEX.xy, 0.0, 1.0)" in Backdrop.SHADER, "desenhado na tela inteira, atrás de tudo (profundidade 0 = infinito)")
+	# #893: `0` é o infinito só no Forward+; no OpenGL ficava à frente da cidade na câmera do jogador, e a tela saía preta
+	check("POSITION = vec4(VERTEX.xy, CLIP_SPACE_FAR, 1.0)" in Backdrop.SHADER, "desenhado na tela inteira, atrás de tudo, no infinito do renderizador em uso")
 	for mode in [app.rig.ISO, app.rig.THIRD, app.rig.FIRST]:
 		app.rig.mode = mode
 		await tree.process_frame
