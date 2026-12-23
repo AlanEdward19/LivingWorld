@@ -1,6 +1,8 @@
 using System.Text.Json;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Scenarios;
@@ -18,7 +20,8 @@ public class TickView153Tests
     {
         var (world, clock) = ScenarioRunner.Create(7);
         clock.Run(world, 60 * 24);
-        world.AliveNpcIndex.MarkOccupancy();
+        var mark = world.AliveNpcIndex.MarketMark;
+        world.AliveNpcIndex.Mark(mark);
         var before = Everyone(world);
 
         var people = world.Npcs.Where(n => n.IsAlive).ToList();
@@ -31,7 +34,7 @@ public class TickView153Tests
         Assert.NotEqual(before.Count, before.Intersect(Everyone(world)).Count());
         for (int y = 0; y < world.Map.Height; y++)
             for (int x = 0; x < world.Map.Width; x++)
-                Assert.Equal(before.Contains(new CellCoord(x, y)), world.AliveNpcIndex.OccupiedAtMark(new CellCoord(x, y)));
+                Assert.Equal(before.Contains(new CellCoord(x, y)), world.AliveNpcIndex.OccupiedAt(mark, new CellCoord(x, y)));
     }
 
     [Fact]
@@ -40,7 +43,6 @@ public class TickView153Tests
         var (world, clock) = ScenarioRunner.Create(7);
         clock.Run(world, 30 * 24);
         var ground = new GroundOccupancy();
-        world.AliveNpcIndex.MarkOccupancy();
         ground.Restart(world.AliveNpcIndex);
         var set = Everyone(world);
 
@@ -58,6 +60,32 @@ public class TickView153Tests
         for (int y = 0; y < world.Map.Height; y++)
             for (int x = 0; x < world.Map.Width; x++)
                 Assert.Equal(set.Contains(new CellCoord(x, y)), ground.Contains(new CellCoord(x, y)));
+    }
+
+    /// <summary>No passo fino, a pose de um viajante monta outra visão do mercado no meio da decisão: o chão dela continua o do começo do tick, com quem morreu e quem saiu depois dele.</summary>
+    [Fact]
+    public void A_traveller_seen_in_the_middle_of_the_decision_does_not_move_the_ground_of_the_tick()
+    {
+        var (world, clock) = ScenarioRunner.Create(7);
+        clock.Run(world, 30 * 24);
+        for (int i = 0; i < 2000 && !(world.FineTime && world.Npcs.Any(n => n.IsAlive && n.CurrentAction == ActionType.Travel)); i++) clock.Tick(world, 60_000);
+        var traveller = world.Npcs.First(n => n.IsAlive && n.CurrentAction == ActionType.Travel);
+        var cells = world.Npcs.Where(n => n.IsAlive).GroupBy(n => n.CurrentLocation).Where(g => !g.Contains(traveller)).OrderBy(g => g.Count()).Take(2).Select(g => g.ToList()).ToList();
+        Assert.True(world.FineTime);
+        Assert.Equal(2, cells.Count);
+        var ground = new GroundOccupancy();
+        ground.Restart(world.AliveNpcIndex);
+        var atStart = Everyone(world);
+        var (dead, left) = (cells[0][0].CurrentLocation, cells[1][0].CurrentLocation);
+
+        var empty = Cells(world).First(c => !atStart.Contains(c));
+        foreach (var npc in cells[0]) npc.Die(world.CurrentDate); // a célula fica vazia: morreram neste tick
+        foreach (var npc in cells[1]) npc.MoveTo(empty, world.CurrentDate.TotalHours);
+        TravelPose.CellAt(world, traveller, world.CurrentDate.TotalMilliseconds);
+
+        Assert.True(ground.Contains(dead));
+        Assert.True(ground.Contains(left));
+        foreach (var cell in Cells(world)) Assert.Equal(atStart.Contains(cell), ground.Contains(cell));
     }
 
     [Fact]

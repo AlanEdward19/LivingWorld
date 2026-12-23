@@ -92,7 +92,7 @@ public sealed class MarketIndex
     // a visão do tick: onde havia gente no começo dele, ou há um local de trabalho
     private bool InView(CellCoord origin)
     {
-        if (_world.AliveNpcIndex.OccupiedAtMark(origin)) return true;
+        if (_world.AliveNpcIndex.OccupiedAt(_world.AliveNpcIndex.MarketMark, origin)) return true;
         foreach (var workplace in _world.Workplaces)
             if (workplace.Location == origin) return true;
         return false;
@@ -168,7 +168,7 @@ public sealed class MarketIndex
             memo.OffNearest.Clear();
         }
 
-        world.AliveNpcIndex.MarkOccupancy(); // #153: a visão do tick, sem percorrer os vivos nem os locais de trabalho
+        world.AliveNpcIndex.Mark(world.AliveNpcIndex.MarketMark); // #153: a visão do tick, sem percorrer os vivos nem os locais de trabalho
 
         return new MarketIndex(memo, memo.Markets, world);
     }
