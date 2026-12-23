@@ -172,9 +172,19 @@ internal sealed class HouseRowConverter() : RowConverter<HouseHearth>(13)
 
     protected override HouseHearth Row(ReadOnlySpan<long> v, int count) => new()
     {
-        Household = v[0], EmberMilli = (int)v[1], LampMilli = (int)v[2], NeedMilli = (int)v[3], BurnedMilli = (int)v[4],
-        ChillCenti = (int)v[5], MonthChillCenti = (int)v[6], MonthDays = (int)v[7], LastChillCenti = (int)v[8],
-        LampOn = v[9] != 0, SewnCentiHours = (int)v[10], Gatherer = v[11], GatherDay = count > 12 ? v[12] : -1,
+        Household = v[0],
+        EmberMilli = (int)v[1],
+        LampMilli = (int)v[2],
+        NeedMilli = (int)v[3],
+        BurnedMilli = (int)v[4],
+        ChillCenti = (int)v[5],
+        MonthChillCenti = (int)v[6],
+        MonthDays = (int)v[7],
+        LastChillCenti = (int)v[8],
+        LampOn = v[9] != 0,
+        SewnCentiHours = (int)v[10],
+        Gatherer = v[11],
+        GatherDay = count > 12 ? v[12] : -1,
     };
 }
 

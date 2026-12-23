@@ -1,8 +1,8 @@
-using LivingWorld.Simulation.Hearth;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hearth;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Hearth;
@@ -75,8 +75,19 @@ public sealed class HearthOldSaveTests
     {
         var house = new HouseHearth
         {
-            Household = 1, EmberMilli = 2, LampMilli = 3, NeedMilli = 4, BurnedMilli = 5, ChillCenti = 6, MonthChillCenti = 7, MonthDays = 8,
-            LastChillCenti = 9, LampOn = true, SewnCentiHours = 11, Gatherer = 12, GatherDay = 13,
+            Household = 1,
+            EmberMilli = 2,
+            LampMilli = 3,
+            NeedMilli = 4,
+            BurnedMilli = 5,
+            ChillCenti = 6,
+            MonthChillCenti = 7,
+            MonthDays = 8,
+            LastChillCenti = 9,
+            LampOn = true,
+            SewnCentiHours = 11,
+            Gatherer = 12,
+            GatherDay = 13,
         };
         var garment = new WinterGarment { Npc = 1, Material = 2, Maker = 3, MadeDay = 4, Condition = 5 };
         Same(house, System.Text.Json.JsonSerializer.Deserialize<HouseHearth>(System.Text.Json.JsonSerializer.Serialize(house))!);
