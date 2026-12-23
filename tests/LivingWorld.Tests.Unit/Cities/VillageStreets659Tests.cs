@@ -18,6 +18,40 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// miolo cobria o largo. O vão vem do dado (<c>RowGapCells</c>, <c>LaneWidthCells</c>), igual em todo mundo e período, e não da água.</summary>
 public class VillageStreets659Tests
 {
+    /// <summary>#860: em todo cenário, traga ele <c>CityLayout</c> ou não, o mundo novo grava a planta com que nasceu. Reaberto, dá o mesmo hash e deixa
+    /// cada prédio no lugar, também a casa sem posição gravada (a derivada de quando falta terra).</summary>
+    [Fact]
+    public void Every_new_world_saves_its_layout_and_reopens_with_every_building_in_place()
+    {
+        string scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
+        var files = Directory.GetFiles(Path.Combine(scenarios, "periods"), "*.json").Concat(Directory.GetFiles(scenarios, "*.json")).Order(StringComparer.Ordinal).ToList();
+        Assert.True(files.Count(f => !File.ReadAllText(f).Contains("\"CityLayout\"")) >= 7, "faltam cenários sem CityLayout");
+        var worlds = new List<(string Name, WorldState World)>();
+        foreach (string file in files)
+        {
+            var loaded = ScenarioLoaderV2.LoadWorld(LivingWorld.Simulation.Packs.PeriodPacks.Split(File.ReadAllText(file)).Value.Json); // os pacotes de herói não trazem planta
+            Assert.True(loaded.IsSuccess, $"{Path.GetFileName(file)}: {loaded.Error}");
+            worlds.Add((Path.GetFileName(file), loaded.Value.World));
+        }
+        worlds.Add(("vila de código", ScenarioRunner.Create(1).World));
+        foreach (var (name, world) in worlds)
+        {
+            Assert.True(world.CityRules.Layout is not null, $"{name}: planta não gravada");
+            if (world.ActiveCities().FirstOrDefault() is { } city && world.Buildings.FirstOrDefault(b => b.City == city.Id) is { } house)
+                for (int i = 0; i < 3; i++) world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), city.Id, house.BuildingTypeId, 0, shape: house.Shape));
+            var reopened = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.Write(world, null).Block);
+            Assert.True(WorldSnapshot.CanonicalHash(world) == WorldSnapshot.CanonicalHash(reopened), $"{name}: hash");
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(world.CityRules.Layout), System.Text.Json.JsonSerializer.Serialize(reopened.CityRules.Layout));
+            Assert.Equal(StreetLayoutStats.LotLines(world), StreetLayoutStats.LotLines(reopened));
+        }
+    }
+
+    /// <summary>#860: a planta de quem foi salvo sem ela não acompanha o padrão de hoje. Falhou aqui? Um padrão mudou: escreva o valor de antes em
+    /// <see cref="CityLayoutRules.Unsaved"/>, não neste texto.</summary>
+    [Fact]
+    public void The_layout_of_a_world_saved_without_one_is_frozen() =>
+        Assert.Equal("""{"Enabled":true,"SquareRadiusCells":3,"MaxStreetCells":60,"LaneSpacingCells":22,"CentralDepthCells":5,"FrontYardCells":1,"SideSetbackCells":1,"FarmerCroftCells":3,"ArtisanCroftCells":2,"LargeFamilyMembers":5,"PoorMeansFraction":0.5,"RichMeansFactor":2,"CroftValuePerCell":0.02,"TrodResidents":12,"CroftDetourCells":4,"PathCells":8,"ChainedBoundsReachCells":6,"Sizes":{"TimberSpanMeters":6,"StoneSpanMeters":7.5,"HouseBaseLengthMeters":7.5,"LengthPerOccupantMeters":1.2,"HouseMaxLengthMeters":12,"BayMeters":3,"WorkshopSpanMeters":7.5,"WorkshopLengthMeters":9,"BarnSpanMeters":9,"BarnLengthMeters":12,"BarnMaxLengthMeters":18,"WorkersPerBay":20,"CityRingCells":8,"ChainCellsPerSqrtPerson":2.5},"StreetWidthCells":3,"Streets":{"CrowdPersonsPerFloor":5,"SqualorCrowdWeight":0.3,"SqualorCloseWeight":0.3,"SqualorDrainWeight":0.2,"SqualorWaterWeight":0.2,"SqualorWaterFarHours":2,"SourceCrowdHouses":8,"SourceCrowdRadius":3,"QuarterHygiene":true,"HygieneGain":2,"HygieneReference":0.12,"HygieneFloor":0.6,"HygieneMax":2.5,"WallContagion":true,"WallContactsPerDay":2,"RegardLocal":0.4,"RegardOutsider":-0.2,"RegardTraitWeight":0.25,"RegardHabit":0.8,"RegardPerCrime":0.25,"RegardCrimeMax":0.75,"DenseSqualor":0.35,"QuarterInLotChoice":true,"QuarterDaysPerYear":20,"QuarterInValue":true,"QuarterValuePenalty":0.4,"QuarterInMigration":true,"AmbientStepsByHour":true,"AmbientStepsPerHour":0.3333333333333333,"AnchorLoneHouse":true,"CityHoldsItsBuildings":true,"CutAtNeighbourCity":true,"RecordAuthoredLots":true,"NetEntryBestPair":true,"ObstacleOnCompletion":true,"LotsAvoidTrodden":true,"PrototypeHaulsMaterial":true,"Enabled":true,"TrailWear":150,"DirtWear":1500,"WearRetainPm":850,"ReviewMonths":3,"TrailPm":850,"DirtPm":800,"GravelPm":750,"StonePm":700,"DetourPm":830,"OverPm":1500,"HaulerOffRoadCells":2,"PavingDirtCells":12,"PavingPrototypeTicks":720,"StoneSkillAxis":4,"GravelHoursPerCell":40,"StoneHoursPerCell":120,"LoadsPerCell":4,"StoneTerrainId":3,"StoneResourceId":5,"StoneUnitsPerCell":4,"CrewMax":6,"CrewHoursPerDay":8,"PaybackYears":10,"MaxCellsPerWork":8,"GravelDecayPm":8,"StoneDecayPm":3,"PassesPerDecayPoint":200,"RepairBelowPm":600,"FoundingCommuteHours":2,"SiteOfferMax":30,"SiteJoinMin":3,"SiteReserveDays":30,"CarryPmPerKg":5,"CarryMaxKg":40,"SiteLoadKg":25,"HistoryRounds":2,"HistoryMarketTripsPerMonth":4,"BuildNeedsCrew":true,"HouseIsWork":true,"VentureIsWork":true,"HelpersBuild":true,"WageBidding":true,"HouseHours":480,"HouseGatherHours":160,"HouseMaterialResourceId":3,"HouseMaterialUnits":20,"MaterialOnSite":true,"WorkDayEvents":true,"HaulersWalk":true,"MaterialFromHome":true,"CutWithoutWalk":true,"BuyPartialLoads":true,"MutiraoDays":true,"MutiraoDayMin":0.4,"OwnHomeDaysPerYear":30,"LotChoices":8,"WaterTripsPerMemberDay":0.25,"MarketTripsPerMemberDay":0.15,"CroftHoursPerCell":6,"CroftFeeDaysPerCell":2,"BuildDaylightEndHour":20,"HelperNeedFloor":40,"HelpersMax":6,"MutiraoAffection":50,"HelpMin":0.25,"OfferRaisePm":100,"OfferMaxPm":3000,"QuitMargin":1.25,"SiteComfortReserves":10,"QuitMarginSlack":1.1,"QuitMarginPeak":1000000000,"StallDays":7,"PrototypeIsWork":true,"PrototypeHours":120,"LodgeWithParents":true,"LodgersSharePot":true,"LodgersShareTable":true,"NeolocalCouples":true,"SiteStaleMonths":6,"BuildUnitsPerLoad":2,"NearestJob":true,"AfterWorkOutings":true,"OutingFromHour":6,"OutingUntilHour":20,"OutingBlockHours":6,"OutingStayWithCompany":0.5,"OutingStrollMinCells":3,"OutingStrollMaxCells":8,"OutingHomewardHour":19,"SightOuting":{"AloneGiveUpMin":20,"EmptyMemoryHours":168,"EmptyHourSpan":2,"EmptyFactor":0.15,"WorthMin":0},"SightAtOutingDestination":true,"CompanyLeavingWakes":true}}""", System.Text.Json.JsonSerializer.Serialize(CityLayoutRules.Unsaved));
+
     [Theory]
     [InlineData("cidade-media", 4242UL)] // a Vila do reel
     [InlineData("cidade-media", 7UL)]
