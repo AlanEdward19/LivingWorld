@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -344,5 +345,16 @@ public class Making304Tests(ITestOutputHelper output)
         var root = SandboxFixtures.Parse();
         With(b => b["ride"]!["powerW"] = -5)(root);
         Assert.Contains("Making.ride.powerW", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+
+    /// <summary>Um sandbox gravado pela <c>main</c> de antes da #304 reabre com o mesmo hash e segue sem o bloco: ninguém passa a inventar nele.</summary>
+    [Fact]
+    public void A_sandbox_saved_before_making_reopens_with_the_same_hash_and_goes_on_without_it()
+    {
+        var world = OldSaves.Open(OldSaves.Sandbox);
+
+        Assert.Equal(OldSaves.SandboxHash, WorldSnapshot.CanonicalHash(world));
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
+        Assert.Null(world.Makings);
     }
 }
