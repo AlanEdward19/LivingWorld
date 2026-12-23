@@ -157,12 +157,12 @@ static func ending_of(kind: String) -> String:
 
 ## Até onde o céu quebrou para um `sky` do motor (a conta por caco está em `rift_sky.gd`). Pura.
 static func reach_of(level: float) -> float:
-	return 2.0 * pow(clampf(level, 0.0, 1.0), 1.45)
+	return 1.75 * pow(clampf(level, 0.0, 1.0), 1.2)
 
 
-## Distância do centro do outro planeta: de um disco pequeno (12°) a um teto (57° de raio). Pura.
+## Distância do centro do outro planeta: de um disco pequeno (13° de raio) a meio céu (48°). Pura.
 static func planet_distance(at: float) -> float:
-	return Rift.PLANET_R / sin(deg_to_rad(lerpf(12.0, 57.0, pow(clampf(at, 0.0, 1.0), 0.8))))
+	return Rift.PLANET_R / sin(deg_to_rad(lerpf(13.0, 48.0, pow(clampf(at, 0.0, 1.0), 0.8))))
 
 
 ## A luz que sai da rachadura: cada universo tem a sua cor, sempre a mesma. Pura.

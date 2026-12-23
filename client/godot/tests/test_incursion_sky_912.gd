@@ -102,7 +102,7 @@ func test_the_reading_uses_numbers_and_never_names() -> void:
 	var poor: Dictionary = IncursionSky.read({"id": 1}, mine)
 	eq([poor.sky, poor.progress, poor.ended], [0.0, 0.0, false], "campo que falta vale zero")
 	check(IncursionSky.tint_of("b") == IncursionSky.tint_of("b") and IncursionSky.tint_of("b") != IncursionSky.tint_of("c"), "cada universo tem a sua cor")
-	check(IncursionSky.planet_distance(0.0) > 4.0 * IncursionSky.planet_distance(1.0) - 1000.0 and IncursionSky.planet_distance(1.0) > Rift.PLANET_R, "o outro mundo chega perto e não nos engole")
+	check(IncursionSky.planet_distance(0.0) > 3.0 * IncursionSky.planet_distance(1.0) and IncursionSky.planet_distance(1.0) > Rift.PLANET_R, "o outro mundo chega perto e não nos engole")
 
 
 func test_comfort_and_low_quality_are_respected() -> void:

@@ -5,7 +5,7 @@ extends MeshInstance3D
 
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 
-const PLANET_R := 1000.0 ## unidades; só a razão com a distância importa ao céu, e a cidade suspensa (`rift_city.gd`) usa a mesma escala
+const PLANET_R := 600.0 ## unidades; só a razão com a distância importa ao céu, e a cidade suspensa (`rift_city.gd`) usa a mesma escala
 
 ## A mesma quebra para o céu e para a cidade suspensa: x = aberto (0..1), y = luz da borda, z = o acaso do caco.
 const TORN := """
@@ -42,7 +42,7 @@ vec4 torn(vec3 dir) {
 	float edge = dot(0.5 * (best + second), normalize(second - best));
 	float luck = shard_hash(id + 5.3).x;
 	float far = length(p + best);
-	float when = 0.8 * far / max(10.0 - far, 0.05) * 1.6 + luck * 0.5; // o caco cai quando a quebra chega a ele
+	float when = 0.8 * far / max(10.0 - far, 0.05) * 1.35 + luck * 0.95; // o caco cai quando a quebra chega a ele
 	float age = reach - when;
 	float live = smoothstep(-0.42, -0.08, age) * step(0.001, reach);
 	float gap = live * 0.012 + clamp(age, 0.0, 1.0) * 1.1;
@@ -68,7 +68,7 @@ uniform float pulse = 0.0; // o clarão do tremor
 uniform float burst = 0.0; // o fim em pedaços: 0 inteiro, 1 nada
 uniform float veil = 0.0; // o fim em fusão: o clarão que cobre tudo
 varying vec2 ndc;
-const float R = 1000.0;
+const float R = 600.0;
 """ + TORN + """
 float field(vec2 p) { return textureLod(cloud_noise, p, 0.0).r; }
 vec3 abyss(vec3 dir) {
@@ -92,10 +92,15 @@ vec3 other_world(vec3 dir) {
 	float facing = clamp(-dot(n, dir), 0.0, 1.0);
 	vec2 uv = vec2(dot(n, side), dot(n, over)) * 4.0;
 	float mid = field(uv * 0.43 + 0.3);
-	float h = field(uv * 0.11) * 0.55 + mid * 0.33 + field(uv * 1.7) * 0.12;
+	float fine = field(uv * 5.3 + 0.13);
+	float h = field(uv * 0.11) * 0.55 + mid * 0.31 + field(uv * 1.7) * 0.1 + fine * 0.04;
 	float land = smoothstep(0.475, 0.49, h);
 	vec2 sunward = normalize(vec2(dot(star_dir, side), dot(star_dir, over)) + vec2(1e-4));
-	float relief = clamp(1.0 + (mid - field(uv * 0.43 + 0.3 + sunward * 0.012)) * 7.0, 0.45, 1.6);
+	float slope = (mid - field(uv * 0.43 + 0.3 + sunward * 0.012)) * 7.0;
+	if (rich) {
+		slope += (fine - field(uv * 5.3 + 0.13 + sunward * 0.02)) * 2.2;
+	}
+	float relief = clamp(1.0 + slope, 0.45, 1.6);
 	vec3 soil = mix(other_land.rgb, other_land.rgb * vec3(1.25, 0.95, 0.7), smoothstep(0.52, 0.6, h));
 	soil = mix(soil, vec3(0.72, 0.75, 0.8), smoothstep(0.64, 0.7, h));
 	vec3 col = mix(other_sea.rgb * (0.7 + 0.6 * smoothstep(0.38, 0.47, h)), soil * relief, land);
@@ -109,7 +114,11 @@ vec3 other_world(vec3 dir) {
 		vec2 lot = shard_hash(floor(g));
 		col = mix(col, mix(vec3(0.34, 0.33, 0.34) * (0.6 + 0.8 * lot.x), vec3(0.16), street), town * 0.8);
 		vec2 lit = shard_hash(floor(uv * 190.0));
-		lamps = vec3(1.0, 0.66, 0.32) * (street * 0.55 + step(0.62, lit.x) * 1.5 * (1.0 - street)) * town * smoothstep(0.12, 0.5, facing);
+		float crowd = smoothstep(0.35, 0.75, field(uv * 2.3 + 0.4)); // bairros cheios e vazios
+		vec2 wide = abs(fract(g / 5.0) - 0.5);
+		float avenue = smoothstep(0.4, 0.47, max(wide.x, wide.y));
+		lamps = vec3(1.0, 0.56, 0.2) * (avenue * 0.9 + street * 0.12 + step(1.0 - 0.35 * crowd, lit.x) * 1.3 * (1.0 - street));
+		lamps *= town * (0.25 + 0.95 * crowd) * smoothstep(0.12, 0.5, facing);
 	}
 	float cloud = smoothstep(0.52, 0.76, field(uv * 0.19 + vec2(clock * 0.0009, 0.0)) * 0.65 + field(uv * 0.6 - vec2(clock * 0.0014, 0.0)) * 0.35);
 	col = mix(col, vec3(0.86), cloud * 0.75);
@@ -132,14 +141,20 @@ void fragment() {
 		discard;
 	}
 	vec4 k = torn(dir);
+	vec2 q = vec2(dot(dir, side), dot(dir, over)) / (1.0 + max(dot(dir, toward), -0.95));
+	float r = length(q);
+	float turn = atan(q.y, q.x) / TAU;
+	float bend = field(vec2(r * 0.35, shard_seed * 0.013)) - 0.5;
+	float bolt = abs(fract(turn * 9.0 + bend * 1.1 + 0.1 * sin(turn * TAU * 2.0 + shard_seed)) - 0.5) * r; // nove rachaduras longas, do centro para fora
+	bolt = smoothstep(0.012, 0.0015, bolt) * smoothstep(0.02, 0.09, r) * (1.0 - smoothstep(reach * 0.75 + 0.02, reach * 0.75 + 0.3, r)) * step(0.001, reach);
+	bolt *= 0.35 + 0.65 * step(0.45, field(q * 0.5 + 0.2));
 	float hair = 0.0; // trincas finas nos cacos que ainda seguram
 	if (rich && k.w > -0.4 && k.w < 0.25) {
-		vec2 q = vec2(dot(dir, side), dot(dir, over)) / (1.0 + max(dot(dir, toward), -0.95));
 		float vein = abs(field(q * 0.9 + k.z) - 0.5);
 		hair = smoothstep(0.012, 0.0, vein) * smoothstep(-0.4, -0.05, k.w) * (1.0 - k.x);
 	}
 	float gone = smoothstep(k.z * 0.6, k.z * 0.6 + 0.4, burst);
-	float edge_light = k.y + hair * 0.5 + (burst > 0.0 ? sin(gone * 3.14159) * 0.8 : 0.0);
+	float edge_light = max(k.y, bolt * 0.9 * (1.0 - k.x)) + hair * 0.35 + (burst > 0.0 ? sin(gone * 3.14159) * 0.8 : 0.0);
 	float shard = smoothstep(-0.3, 0.0, k.w) * (1.0 - k.x) * (0.05 + 0.2 * k.z); // o caco solto reflete um pouco da luz de lá
 	float cover = max(max(k.x, shard), clamp(edge_light, 0.0, 1.0)) * (1.0 - gone);
 	cover = max(cover, veil) * smoothstep(0.004, 0.06, dir.y);

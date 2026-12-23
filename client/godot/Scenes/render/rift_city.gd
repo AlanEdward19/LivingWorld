@@ -40,7 +40,7 @@ void fragment() {
 	float window = step(max(pane.x, pane.y), 0.3) * step(0.02, 1.0 - abs(dot(up, toward)));
 	float on = step(0.45, shard_hash(floor(g) + luck * 50.0).x) * window;
 	vec3 col = wall * mix(1.0, 0.55, window) * (ground_light * clamp(dot(up, star_dir) * 0.45 + 0.6, 0.2, 1.0) + rift.rgb * 0.08);
-	col += vec3(1.0, 0.7, 0.36) * on * dark * 1.7;
+	col += vec3(1.0, 0.6, 0.25) * on * dark * 1.7;
 	vec3 air = mix(rift.rgb, vec3(0.55, 0.72, 0.95), 0.5) * (0.12 + 0.55 * dot(ground_light, vec3(0.33)));
 	ALBEDO = mix(col, air, clamp(smoothstep(150.0, 390.0, away) * 0.85, 0.0, 1.0));
 	ALPHA_HASH_SCALE = 1.0;
@@ -126,7 +126,8 @@ static func towers(noise: Image, luck_seed: int) -> Dictionary:
 
 ## Quanto de cidade há no ponto `uv` do outro mundo (0..1): a mesma conta de `rift_sky.gd`. Pura.
 static func town(noise: Image, uv: Vector2) -> float:
-	var h := _field(noise, uv * 0.11) * 0.55 + _field(noise, uv * 0.43 + Vector2(0.3, 0.3)) * 0.33 + _field(noise, uv * 1.7) * 0.12
+	var h := _field(noise, uv * 0.11) * 0.55 + _field(noise, uv * 0.43 + Vector2(0.3, 0.3)) * 0.31 + _field(noise, uv * 1.7) * 0.1 \
+		+ _field(noise, uv * 5.3 + Vector2(0.13, 0.13)) * 0.04
 	return smoothstep(0.55, 0.63, _field(noise, uv * 0.31 + Vector2(0.7, 0.7))) * smoothstep(0.475, 0.49, h)
 
 
