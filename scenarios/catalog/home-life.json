@@ -1880,7 +1880,7 @@
    "minuteCost": 0.75, "shelfWear": 0.1,
    "stores": [
     {"locationType": 6, "walkMin": 22, "shelfWear": 0.1},
-    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 3, "targetDays": 5, "stayMin": 30}}]},
+    {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 3, "targetDays": 5, "stayMin": 30, "stalls": 4}}]},
   "mealsOut": {"resource": 3, "hungerBelow": 65, "cookMin": 60, "slackMin": 10, "tiredBelow": 40, "tiredEveryHours": 72, "pointCoins": 0.15, "takeaway": true, "takeawayHoldMin": 120, "choresWait": true,
    "places": [
     {"locationType": 8, "walkMin": 5, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
