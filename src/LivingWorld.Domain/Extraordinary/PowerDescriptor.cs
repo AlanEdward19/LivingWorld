@@ -81,7 +81,9 @@ public sealed record PendingReincarnationPayload(
     IReadOnlyDictionary<int, double> Skills,
     Personality Personality,
     int FractionPercent,
-    long QueuedTick);
+    long QueuedTick,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PastLifeKept? Kept = null); // #217: lembranças e vínculos, se o poder os guarda
 
 /// <summary>Recurso fora do estoque/mapa normal, associado ao portador.</summary>
 public sealed record DimensionalPocketEntry(int ResourceId, long Quantity);
@@ -125,6 +127,10 @@ public sealed record ExtraordinaryScenarioData
 
     /// <summary>ADR-0073: ambiente, emissores, exposição e objetos que dão poder. Nulo = nada disso no mundo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerOriginRules? Origins { get; init; }
+
+    /// <summary>#217: a reação das pessoas a quem volta da morte, assombra ou lembra de outra vida. Nulo = o padrão, fora do save e do hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AfterlifeRules? Afterlife { get; init; }
 
     public ExtraordinaryScenarioData(
         bool enabled,

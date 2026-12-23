@@ -473,4 +473,52 @@ public enum WorldEventKind
 
     /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
     WindStorm,
+
+    /// <summary>#217: um morto voltou à vida por um poder — payload: <c>quemVoltouId|quemFezId|diasMorto|vínculos</c>.</summary>
+    DeadReturned,
+
+    /// <summary>#217: um herdeiro devolveu a parte de quem voltou, ou ficou com ela — payload: <c>quemVoltouId|herdeiroId|devolvido|herdado</c>.</summary>
+    EstateReclaimed,
+
+    /// <summary>#217: alguém percebeu um fantasma pela primeira vez — payload: <c>quemId|fantasmaId|como (viu, ouviu)</c>.</summary>
+    GhostNoticed,
+
+    /// <summary>#217: uma família deixou a casa assombrada — payload: <c>casaId|prédioId|fantasmaId</c>.</summary>
+    HouseAbandoned,
+
+    /// <summary>#217: um fantasma partiu — payload: <c>fantasmaId|como (prazo, libertado)|quemId (-1 se ninguém)</c>.</summary>
+    GhostDeparted,
+
+    /// <summary>#217: uma criança reconheceu um lugar ou uma pessoa de outra vida — payload:
+    /// <c>criançaId|quemFoiId|pessoaId (-1 = o lugar)|como (lugar, acolheu, estranhou)</c>.</summary>
+    PastLifeRecalled,
+
+    /// <summary>#697: um mundo habitado longe daqui acabou, e alguém de lá veio parar neste: entra no registro quando a consequência chega —
+    /// payload: <c>eventoId|causa|corpoId|espécie|população|quandoMs|anos-luz</c>.</summary>
+    DistantWorldEnded,
+
+    /// <summary>#697: quem fugia caiu aqui — payload: <c>viagemId|corpoId|partidaMs|anos a bordo|anos-luz|x|y|fimId|fimMs</c>. A causa é o fim do mundo
+    /// dele; sem causa = chegou antes do fim.</summary>
+    StrangerFell,
+
+    /// <summary>#697: alguém achou quem caiu — payload: <c>npcId|quemAchouId|viagemId|idade</c>.</summary>
+    StrangerFound,
+
+    /// <summary>#697: alguém passou a criar quem veio de fora — payload: <c>npcId|quemCriaId|laço (como em <see cref="OrphanTakenIn"/>)</c>.</summary>
+    StrangerRaised,
+
+    /// <summary>#697: quem caiu não foi salvo — payload: <c>viagemId|motivo (died: morreu à espera; empty: não há ninguém vivo; full: o teto de gente)</c>.</summary>
+    StrangerLost,
+
+    /// <summary>#697: um objeto caiu do céu — payload: <c>fall|objetoId|x|y</c>.</summary>
+    RelicFell,
+
+    /// <summary>#697: alguém achou um objeto que veio de fora e o levou para casa — payload: <c>npcId|objetoId|peçaId|como veio (fall, stranger)</c>.</summary>
+    RelicFound,
+
+    /// <summary>#697: alguém fez um objeto de outro — payload: <c>npcId|objetoId|peçaId|feito de</c>.</summary>
+    RelicMade,
+
+    /// <summary>#697: um poder despertou em alguém, sem herança — payload: <c>npcId|poderId|origem (biology:, exposure: ou training:)</c>.</summary>
+    PowerAwakened,
 }

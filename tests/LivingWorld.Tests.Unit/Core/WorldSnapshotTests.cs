@@ -140,6 +140,12 @@ public class WorldSnapshotTests
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
         world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot
         world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules()); // #690: sem o bloco Multiverse some do snapshot
+        world.RestoreAfterlife(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeLedger // #217: livro vazio some do snapshot
+        {
+            Fallen = [new() { Npc = 1, Tick = 2, RetryTick = 3, Shares = [new(2, 5)], Shops = [new(1, 2)] }],
+            Hauntings = [new() { Ghost = 1, Building = 1, X = 1, Y = 1, EveryHours = 6, Strength = 50, AppearedAtTick = 3, DepartsAtTick = 90, RetryTick = 4, Witnesses = [2], Dread = [new() { Household = 1, Value = 10 }] }],
+            PastLives = [new() { Child = 2, Donor = 1, X = 1, Y = 1, Kept = new([new(3, 10, 10, 10)], [new(LivingWorld.Domain.Extraordinary.PastLifeTrace.Mother, 40, 3)], [new(LivingWorld.Domain.Cognition.LifeEventKind.PastLifeMet, 1, 2, 3, 4)]) }],
+        });
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
         world.RestoreLights(new LivingWorld.Simulation.Objects.LightLedger { On = [new() { Building = 1, Piece = 2 }] }); // #258: sem luz ligada some do snapshot
@@ -173,6 +179,7 @@ public class WorldSnapshotTests
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });
         world.RestoreCredit(credit);
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
+        world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot
         // AD-183: um feito no livro da honra, para o mutador ter folha em Honor.
         world.RestoreHonor(new LivingWorld.Simulation.Population.Naming.HonorLedger
@@ -369,6 +376,10 @@ public class WorldSnapshotTests
             ?? obj.FirstOrDefault(kv => kv.Value is JsonArray { Count: > 0 }).Key;
         if (nestedKey is not null)
             return ReplaceProperty(obj, nestedKey);
+
+        // Mapa de id para texto (#732): a chave nova teria de ser um número, então muda o primeiro texto.
+        if (obj.All(kv => int.TryParse(kv.Key, out _) && kv.Value is JsonValue v && v.TryGetValue<string>(out _)))
+            return ReplaceProperty(obj, obj.First().Key);
 
         return AppendSentinelProperty(obj);
     }

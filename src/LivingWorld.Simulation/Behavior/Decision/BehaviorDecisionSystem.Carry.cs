@@ -22,6 +22,9 @@ public sealed partial class BehaviorDecisionSystem
         if (!ledger.CarriesOrHolds(npc.Id.Value)) return; // AD-167: uma consulta no lugar de duas buscas (o caso comum: nada)
         bool carries = ledger.Carried.Count > 0 && ledger.CarriesAnything(npc.Id.Value);
         if (!carries && ledger.HeldBy(npc.Id.Value) == 0) return; // AD-157: quem só leva o recipiente vazio também o devolve
+        // #176: a peça e a carga estão com a pessoa até ela chegar em casa (perto não basta); com a despensa ao alcance, come-se dela
+        if (world.InventionRules.Cargo is not null && npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } place && !Gear.IsHome(world, npc, place)
+            && !PersonalCarry.PantryOutOfReach(world, npc, place)) return;
         // AD-185: a água da fonte só entra na despensa quando quem a leva chega em casa (perto não basta)
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && !PersonalCarry.PantryOutOfReach(world, npc, home)
             && !LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc)
@@ -84,6 +87,11 @@ public sealed partial class BehaviorDecisionSystem
         long leg = npc.TravelPurpose == ActionType.Buy
             ? Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc)) : -1;
         _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        if (world.InventionRules.Cargo is not null) // #176: o veículo e a embarcação saem com quem sai (a ida muda com eles)
+        {
+            Gear.TakeAlong(world, npc, home, destination);
+            _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
+        }
         if (npc.TravelPurpose == ActionType.Buy) PersonalCarry.TakeCarrierToMarket(world, npc, home); // AD-182 (08c item 111)
         if (!PersonalCarry.LeavesPantryBehind(world, npc, home, destination)) return; // AD-151: perto de casa não arruma nada
         if (leg < 0) leg = Mobility.TravelTicks(world, npc, origin, destination, BodyMechanic.MovementCostMultiplier(world, npc));
@@ -109,7 +117,7 @@ public sealed partial class BehaviorDecisionSystem
         }
         // AD-185: para a fonte o cântaro sai vazio (bebe-se lá); leva só a comida que a ida e a volta pedem
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.Outbound(world, npc) || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) waterHours = 0;
-        PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now);
+        PersonalCarry.PackForTrip(world, npc, home, waterHours, foodHours, now, 2 * leg);
         // AD-179 (item 175): carregado, a ida demora mais; a chegada agendada usa a ida com a carga
         if (Mobility.LoadFactor(world, npc) != 1.0)
             _departure = (world, npc.Id.Value, now, npc.CurrentLocation, npc.TravelPurpose, destination, LegTicks(world, npc, npc.CurrentLocation, destination));
@@ -167,7 +175,7 @@ public sealed partial class BehaviorDecisionSystem
         long night = Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
         bool hungry = npc.HungerAt(now) - needs.HungerDecayPerHour * night < line
             && (npc.SleepRecoverPerHour <= 0 || 100 - npc.HungerAt(now) >= PersonalCarry.AppetiteDeficit) // playtest 7: a noite longa sem apetite não vira laço de ceias que não comem (o Eat recomeçava até a fome pedir)
-            && home.Stock.GetValueOrDefault(new ResourceType(econ.FoodResourceId)) > 0;
+            && econ.FoodIn(home.Stock) > 0;
         bool thirsty = npc.ThirstAt(now) - needs.ThirstDecayPerHour * night < 100 - PersonalCarry.MealAheadDeficit
             && LivingWorld.Simulation.Economy.Supply.WaterFetch.PotWater(world, home) > 0; // AD-184: o pote de quem divide a casa
         if (!hungry && !thirsty) return false;
@@ -192,7 +200,7 @@ public sealed partial class BehaviorDecisionSystem
             || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location)
             return false;
         if (100 - npc.HungerAt(now) < threshold) return false;
-        if (home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) <= 0) return false;
+        if (world.EconomyRules.FoodIn(home.Stock) <= 0) return false;
         world.InventionTally.MealTimeAtHome++;
         return true;
     }

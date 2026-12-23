@@ -126,6 +126,7 @@ public sealed class TickLoopService(
     private void PublishDeltas(WorldState world)
     {
         long tick = world.CurrentDate.TotalHours;
+        playerGateway.Ghosts.Tell(world, names); // #783: só a quem percebe; sem assombração não lê nada
 
         var subscribed = gateway.SubscribedScopeKeys;
         if (subscribed.Count == 0) // sem assinante, nenhuma projeção (AD-170: custo por NPC-tick igual)
@@ -150,7 +151,7 @@ public sealed class TickLoopService(
                 continue;
 
             var scope = ParseScope(scopeKey);
-            frame ??= new ScopeProjectionFrame(world, names.For(world.PeriodId), _lastFrame);
+            frame ??= new ScopeProjectionFrame(world, names.For(world), _lastFrame);
             var state = LivingScopeProjector.Build(frame, scope, sink.EventsAt(tick));
             var before = _lastStates.TryGetValue(scopeKey, out var previous)
                 ? previous

@@ -65,6 +65,13 @@ public sealed partial class BehaviorDecisionSystem
             * (rules.HomeMaxMinutes - rules.HomeMinMinutes)) * 60 * WorldMillis.PerSecond);
         long light = PersonalRhythm.LightFromMs(world, world.ActionCatalog.Rhythm!, nowMs);
         long due = npc.ActionStartedAtMs + stay;
+        if (world.ActionCatalog.Rhythm!.Light is { } bright && bright.StageOf(rules.Stage) is { EveningHomeFactor: < 1 } evening)
+        {
+            // #606: a noite clara chama para fora: do que resta em casa, a parte depois de EveningFromHour encurta
+            long day = world.Calendar.HoursPerDay * WorldMillis.PerHour;
+            long from = Math.Max(npc.ActionStartedAtMs, npc.ActionStartedAtMs / day * day + (long)(bright.EveningFromHour * WorldMillis.PerHour));
+            if (due > from) due = from + (long)((due - from) * evening.EveningHomeFactor);
+        }
         return due >= light ? due : light + (long)(world.Rng.DrawFor("outdoors-dawn", Key(npc, light)) * rules.HomeMinMinutes * 60 * WorldMillis.PerSecond);
     }
 

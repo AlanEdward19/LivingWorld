@@ -11,6 +11,7 @@ const UseMotion := preload("res://Scenes/use_motion.gd")
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
 signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
+signal crossed(arrival: Dictionary) ## #695: chegou a outro universo: o Boot monta o App de lá sob a passagem
 signal quit_requested() ## "Sair do jogo" na pausa: o Boot fecha com calma
 
 const CursorStream := preload("res://Contract/cursor_stream.gd")
@@ -42,6 +43,7 @@ const MenuSteps := preload("res://Scenes/menu/menu_steps.gd")
 const CityReading := preload("res://Scenes/city_reading.gd")
 const RoadSync := preload("res://Scenes/road_sync.gd")
 const RoadBook := preload("res://Store/road_book.gd")
+const CosmosGate := preload("res://Scenes/cosmos/cosmos_gate.gd")
 
 var transport
 var api ## WorldReader: a camada única de leitura (todo painel recebe este objeto)
@@ -75,6 +77,7 @@ var conversation
 var mind ## #207: a janela da mente possuída
 var narrative
 var player_hud
+var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
@@ -87,6 +90,7 @@ var economy
 var technology
 var timeline ## linha do tempo dos acontecimentos (EventTimeline)
 var reading ## CityReading (AD-177): pilha sob o cursor (Tab), raio-x (X) e planta (P)
+var cosmos ## #689: CosmosGate, a porta do mapa para o planeta, o sistema, a galáxia e o multiverso
 var road_sync ## RoadSync: relê a camada `Roads` sem recarregar a cena
 var period_id := "" ## período de origem do mundo em andamento (GET /world/info); vazio se desconhecido
 var admin_enabled := OS.get_environment("LW_ADMIN_TOKEN") != "" ## sem token o console nem aparece e o tempo fica travado
@@ -145,6 +149,9 @@ var quick_start := false
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
+var arrival := {} ## #695: {npcId, text, view}: este App nasceu de uma travessia (o servidor já pôs o jogador no corpo que chegou)
+var multiverse ## #695: MultiverseGate
+var settled := false ## #695: a entrada terminou (mundo desenhado e, se houver, corpo enquadrado)
 var fresh_world := false ## #537: veio do Criar mundo do assistente: a primeira tela é a vila por dentro (`enter_fresh_city`)
 
 
@@ -165,7 +172,9 @@ func _ready() -> void:
 		await enter_first_of_family()
 	elif resume_body:
 		await enter_last_body()
-	var steps := DevSteps.parse(OS.get_cmdline_user_args())
+	settled = true
+	multiverse.offer()
+	var steps := [] if not arrival.is_empty() else DevSteps.parse(OS.get_cmdline_user_args()) # #695: o roteiro segue com quem atravessou
 	if not steps.is_empty() and not MenuSteps.is_menu(steps): # roteiro do menu roda o resto ele mesmo
 		await DevSteps.run(self, steps)
 	elif steps.is_empty():
@@ -237,6 +246,9 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	world_view.registry = registry
 	reading = CityReading.new(self)
 	reading.build(_ui)
+	if cosmos != null:
+		cosmos.shutdown()
+	cosmos = CosmosGate.new(self) # #689: nada nasce aqui; a visão só existe quando a câmera passa do mapa
 	size_windows()
 	observer = ScopeObserver.new()
 	observer.api = api
@@ -561,6 +573,8 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 
 func _exit_tree() -> void:
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
+	if cosmos != null:
+		cosmos.shutdown()
 
 
 ## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só reaplica
@@ -738,6 +752,9 @@ func on_world_shown() -> void:
 		if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
 			first_steps.start()
 		return
+	if arrival.has("view") and not resume_body:
+		await return_to_view(arrival.view)
+		return
 	var back := "Voltando a %s…" % player_hud.npc_name if player_hud != null and player_hud.is_active else "Voltando ao seu personagem…"
 	cover_entry(true, 0.35, back if resume_body else "") # #563: o corpo pode já ter voltado enquanto o mundo baixava
 	if not (resume_body or quick_start):
@@ -765,6 +782,20 @@ func enter_fresh_city() -> void:
 	cover_entry(false, 0.6)
 
 
+## #695: quem só assiste chega olhando para o mesmo ponto de onde saiu: o lugar é o mesmo, o tempo é outro. A cidade que ainda não
+## existia fica de fora (a câmera olha o chão onde ela vai nascer).
+func return_to_view(view: Dictionary) -> void:
+	rig.yaw = view.yaw
+	rig.target = view.target
+	rig.set_zoom(view.zoom)
+	if store.cities.has(view.city):
+		var deadline := Time.get_ticks_msec() + int(ENTRY_WAIT_S * 1000.0)
+		enter_scope("City", view.city) # sem await, como em `enter_fresh_city`
+		while (not _city_drawn(view.city) or world_view.staging) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+	cover_entry(false, 0.0)
+
+
 # --- escopos (Session) ------------------------------------------------------
 
 func enter_scope(kind: String, ref_id: String) -> void:
@@ -784,6 +815,11 @@ func release_observation() -> void:
 		await conversation.end_conversation()
 	if observer != null:
 		await observer.clear()
+
+
+## #695: o mundo à vista já é o de chegada (nenhuma tela de carga nem cortina por cima)?
+func on_stage() -> bool:
+	return settled and not (loading != null and is_instance_valid(loading) and loading.visible) and not (curtain != null and curtain.visible)
 
 
 func enter_building(building_id: int) -> void:
@@ -917,7 +953,7 @@ func hover_held(mouse: Vector2) -> bool:
 
 
 func _update_hover(delta: float) -> void:
-	if player_mode: # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
+	if player_mode or (cosmos != null and cosmos.active()): # AD-197p: a mira diz o que o E alcançaria; a dica grande do espectador não aparece
 		tooltip.visible = false
 		return
 	selection.update_hover(delta)
@@ -1126,7 +1162,9 @@ func _resume_early() -> void:
 	if mine != _starts:
 		job.done = true
 		return
-	var id: int = settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
+	var id: int = int(arrival.npcId) if not arrival.is_empty() else settings.body_of(player_hud.world_key) if settings != null and settings.has_method("body_of") else -1
+	if not arrival.is_empty() and settings != null and settings.has_method("mark_guide_seen"):
+		settings.mark_guide_seen("guide:" + player_hud.world_key) # #695: quem atravessou já sabe quem é: o guia da primeira posse não abre
 	if id >= 0:
 		job.id = id
 		if spectating:
@@ -1643,7 +1681,7 @@ func aim_point() -> Vector2:
 
 ## AD-197j: o golpe saiu: o braço do personagem desce (a mesma pose para quem olha de fora).
 ## #224: verbo aceito pelo motor -> gesto no corpo (o mesmo em 1ª e 3ª pessoa).
-const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
+const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest"}
 
