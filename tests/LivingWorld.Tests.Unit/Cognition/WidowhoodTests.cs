@@ -73,6 +73,7 @@ public class WidowhoodTests(ITestOutputHelper output)
         int ok = Enumerable.Range(0, Seeds).Count(holds);
         string line = $"{what}: {ok}/{Seeds} — {string.Join(" ", Enumerable.Range(0, Seeds).Select(show))}";
         output.WriteLine(line);
+        if (Environment.GetEnvironmentVariable("LW_PAIRS_OUT") is { Length: > 0 } file) File.AppendAllText(file, line + "\n"); // os números para o PR
         Assert.True(ok >= 18, line);
     }
 
