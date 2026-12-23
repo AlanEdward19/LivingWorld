@@ -98,6 +98,86 @@ public class BedlessRest182Tests
         Assert.True(floor > 20 && bed > 20, $"no chão {floor}, na cama {bed}: o teste não pode passar vazio");
     }
 
+    /// <summary>O mundo gravado com as camas da família e antes do <c>floorRest</c>: tirado só esse campo, ele reabre com o hash que tinha, pelo JSON e pela forma posicional, sem o campo aparecer.</summary>
+    [Fact]
+    public void A_world_saved_with_the_beds_and_without_the_floor_rest_reopens_with_the_same_hash()
+    {
+        var (world, _, _, _) = Crowded(7);
+        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        var rules = saved["ObjectCatalog"]!["FamilyBeds"]!.AsObject();
+        Assert.True(rules.Count > 0);
+        foreach (var (_, rule) in rules) Assert.True(rule!.AsObject().Remove("FloorRest"));
+
+        var old = WorldSnapshot.Deserialize(saved.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(saved, JsonNode.Parse(WorldSnapshot.Serialize(old)))); // o campo não reaparece
+        Assert.All(old.ObjectCatalog!.FamilyBeds!.Values, rule => Assert.Null(rule.FloorRest));
+        string hash = WorldSnapshot.CanonicalHash(old);
+        Assert.NotEqual(WorldSnapshot.CanonicalHash(world), hash); // e conta no estado de quem o tem
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(old))));
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(Positional(old)));
+
+        var reopened = Positional(world); // o mundo novo volta com o campo
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.All(reopened.ObjectCatalog!.FamilyBeds!.Values, rule => Assert.Equal(FloorRest, rule.FloorRest));
+
+        static WorldState Positional(WorldState from) =>
+            LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(from, out _));
+    }
+
+    /// <summary>Quem está no chão fica guardado por casa: cada mudança da gente dela (sai um morador, chega uma família, ele volta, o chefe se vai) refaz a conta na pergunta seguinte.</summary>
+    [Fact]
+    public void Who_is_on_the_floor_follows_every_change_of_the_people_in_the_house()
+    {
+        foreach (ulong seed in new ulong[] { 7, 8, 11, 42 })
+        {
+            var (world, _, family, home) = Crowded(seed);
+            var shares = new HashSet<double>();
+            Check();
+            var son = world.FindNpc(family.Members.Where(m => m != family.Head && m != world.FindNpc(family.Head)!.Spouse).MinBy(m => m.Value))!;
+            family.RemoveMember(son.Id); // sai o que tinha a cama
+            Check();
+            var guest = world.Households.First(h => !h.IsEmpty && h.Id != family.Id && h.Members.Count <= 2);
+            world.MoveHousehold(guest, home.Id, family.Location); // chega uma família de favor
+            Check();
+            family.AddMember(son.Id); // e ele volta
+            Check();
+            family.RemoveMember(family.Head); // o chefe se vai: outro toma o lugar dele
+            Check();
+
+            Assert.True(shares.Count >= 3, $"semente {seed}: {string.Join(", ", shares)}"); // as mudanças mudaram a conta: o teste não pode passar vazio
+
+            void Check()
+            {
+                var people = world.HouseholdsIn(home.Id).SelectMany(h => h.Members).Select(id => world.FindNpc(id)!).ToList();
+                double share = people.Count(npc => FamilyBeds.SpotOf(world, npc, home) is null) / (double)people.Count; // a conta de verdade, sem o que ficou guardado
+                shares.Add(share);
+                Assert.Equal(share, FamilyBeds.FloorShare(world, home), 9);
+                foreach (var household in world.HouseholdsIn(home.Id))
+                    foreach (var npc in household.Members.Select(id => world.FindNpc(id)!))
+                        Assert.Equal(FamilyBeds.SpotOf(world, npc, home) is null, FamilyBeds.FloorRestOf(world, npc, household) is not null);
+            }
+        }
+    }
+
+    /// <summary>O índice de famílias por prédio aproveita as listas que não mudaram: depois de cada mudança ele é igual à conta feita do zero, e a lista que alguém já tinha na mão não muda.</summary>
+    [Fact]
+    public void The_index_of_families_by_house_is_the_count_from_scratch_after_every_move()
+    {
+        var (world, _, _, _) = Crowded(7);
+        var homes = world.Households.Where(h => h.Dwelling is not null).Select(h => h.Dwelling!.Value).Distinct().ToList();
+        for (int step = 0; step < 60; step++)
+        {
+            var held = homes.Select(b => (List: world.HouseholdsIn(b), Copy: world.HouseholdsIn(b).ToList())).ToList();
+            var moving = world.Households[step * 7 % world.Households.Count];
+            if (step % 9 == 8) moving.Evict(world.CurrentDate.TotalHours);
+            else world.MoveHousehold(moving, homes[step * 5 % homes.Count], moving.Location);
+
+            foreach (var building in homes)
+                Assert.Equal(world.Households.Where(h => h.Dwelling == building).OrderBy(h => h.JoinedHomeAtTick ?? long.MinValue).ThenBy(h => h.Id.Value), world.HouseholdsIn(building));
+            Assert.All(held, h => Assert.Equal(h.Copy, h.List));
+        }
+    }
+
     /// <summary>Consumidor causal fora do sono: a casa em que se dorme no chão conta como apinhada na higiene que pesa no contágio (<c>OutbreakSystem</c>) e na aversão ao bairro.</summary>
     [Fact]
     public void A_house_with_people_on_the_floor_is_a_crowded_house_for_the_contagion()

@@ -191,20 +191,50 @@ public sealed partial class WorldState
     {
         long version = Household.LocationVersion; // lido antes de montar: a mudança no meio da montagem refaz na próxima pergunta
         var index = _homesByBuilding;
-        if (index is null || index.Version != version)
-        {
-            var homes = new Dictionary<BuildingId, List<Household>>(_households.Count);
-            foreach (var household in _households.OrderBy(h => h.JoinedHomeAtTick ?? long.MinValue).ThenBy(h => h.Id.Value))
-                if (household.Dwelling is { } dwelling)
-                {
-                    if (!homes.TryGetValue(dwelling, out var list)) homes[dwelling] = list = new List<Household>(1);
-                    list.Add(household);
-                }
-            _homesByBuilding = index = new HomesByBuilding(version, homes);
-        }
-
+        if (index is null || index.Version != version) _homesByBuilding = index = IndexHomes(index, version);
         return index.Homes.TryGetValue(building, out var found) ? found : [];
     }
+
+    /// <summary>#182: uma mudança de casa toca um ou dois prédios: a lista de cada um dos outros é a mesma de antes (listas prontas nunca mudam), e, se nenhuma mudou, o índice inteiro.</summary>
+    private HomesByBuilding IndexHomes(HomesByBuilding? before, long version)
+    {
+        var order = new List<Household>(_households.Count);
+        for (int i = 0; i < _households.Count; i++)
+            if (_households[i].Dwelling is not null) order.Add(_households[i]);
+        order.Sort(ByHomeThenArrival);
+
+        int groups = 0, kept = 0;
+        for (int start = 0; start < order.Count; start += GroupAt(start).Length, groups++)
+            if (Before(start) is not null) kept++;
+        if (before is not null && kept == groups && groups == before.Homes.Count) return before with { Version = version };
+
+        var homes = new Dictionary<BuildingId, Household[]>(groups);
+        for (int start = 0; start < order.Count;)
+        {
+            var group = homes[order[start].Dwelling!.Value] = Before(start) ?? GroupAt(start).ToArray();
+            start += group.Length;
+        }
+
+        return new HomesByBuilding(version, homes);
+
+        ReadOnlySpan<Household> GroupAt(int start)
+        {
+            int end = start + 1;
+            while (end < order.Count && order[end].Dwelling == order[start].Dwelling) end++;
+            return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(order)[start..end];
+        }
+
+        Household[]? Before(int start) =>
+            before is not null && before.Homes.TryGetValue(order[start].Dwelling!.Value, out var old) && GroupAt(start).SequenceEqual(old) ? old : null;
+    }
+
+    private static readonly Comparison<Household> ByHomeThenArrival = static (a, b) =>
+    {
+        int home = a.Dwelling!.Value.Value.CompareTo(b.Dwelling!.Value.Value);
+        if (home != 0) return home;
+        int arrival = (a.JoinedHomeAtTick ?? long.MinValue).CompareTo(b.JoinedHomeAtTick ?? long.MinValue);
+        return arrival != 0 ? arrival : a.Id.Value.CompareTo(b.Id.Value);
+    };
 
     /// <summary>#894: a família vai morar em <paramref name="building"/>. Se já mora outra lá e o dado dá a cada um a sua cama, fica gravado desde quando: quem chegou depois fica com o que sobra.</summary>
     internal void MoveHousehold(Household household, BuildingId building, LivingWorld.Domain.Geography.CellCoord interior)
@@ -217,7 +247,7 @@ public sealed partial class WorldState
         Household.TouchLocationVersion();
     }
 
-    private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, List<Household>> Homes);
+    private sealed record HomesByBuilding(long Version, Dictionary<BuildingId, Household[]> Homes);
 
     /// <summary>Household sem membros é dissolvido — sai da lista canônica.</summary>
     internal void RemoveHousehold(HouseholdId id)

@@ -59,24 +59,65 @@ public static class FamilyBeds
     /// <summary>#182: o descanso (0 a 1) de quem mora na casa e não tem leito nela, porque todas as camas que cabem já têm dono: ele dorme no chão. Só lê; nulo para quem tem leito, sem
     /// <c>floorRest</c> no dado e enquanto a casa ainda pode ganhar uma cama (a dele entra quando ele se deita).</summary>
     public static double? FloorRestOf(WorldState world, Npc npc, Household household) =>
-        household.Dwelling is { } dwelling && FullHouse(world, dwelling) is var (home, rest) && PieceOf(world, npc, household, home) is null ? rest : null;
+        household.Dwelling is { } dwelling && FullHouse(world, dwelling) is var (home, rest) && Array.IndexOf(SleepersOf(world, home).OnFloor, npc.Id) >= 0 ? rest : null;
 
     /// <summary>#182: a parte dos moradores do prédio que dorme no chão (0 a 1): a casa sem leito para todos é uma casa apinhada (<c>Quarter.HomeSqualor</c>).</summary>
     public static double FloorShare(WorldState world, Building house)
     {
         if (FullHouse(world, house.Id) is not var (home, _)) return 0;
-        int people = 0, floor = 0;
-        foreach (var household in world.HouseholdsIn(home.Id))
+        var sleepers = SleepersOf(world, home);
+        return sleepers.People == 0 ? 0 : sleepers.OnFloor.Length / (double)sleepers.People;
+    }
+
+    /// <summary>Quem mora na casa cheia e não tem leito nela, guardado por casa: a pergunta corre várias vezes por pessoa a cada hora. Refeito quando muda a mobília, a ordem das famílias, um morador, um
+    /// casal ou alguém morre (<see cref="ResidentsKey"/>). Derivado, fora do hash.</summary>
+    private sealed record Sleepers(WorldState World, IReadOnlyList<HomePiece> Pieces, ulong Key, int People, NpcId[] OnFloor);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, Sleepers> SleepersByHome = [];
+
+    private static Sleepers SleepersOf(WorldState world, Building home)
+    {
+        var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+        var families = world.HouseholdsIn(home.Id);
+        ulong key = ResidentsKey(world, families);
+        if (SleepersByHome.TryGetValue(home, out var known) && known.Key == key && ReferenceEquals(known.Pieces, pieces) && ReferenceEquals(known.World, world)) return known;
+        int people = 0;
+        var onFloor = new List<NpcId>();
+        for (int f = 0; f < families.Count; f++)
         {
-            for (int i = 0; i < household.Members.Count; i++)
+            var members = families[f].Members;
+            for (int i = 0; i < members.Count; i++)
             {
-                if (world.FindNpc(household.Members[i]) is not { IsAlive: true } npc) continue;
+                if (world.FindNpc(members[i]) is not { IsAlive: true } npc) continue;
                 people++;
-                if (PieceOf(world, npc, household, home) is null) floor++;
+                if (PieceOf(world, npc, families[f], home) is null) onFloor.Add(npc.Id);
             }
         }
 
-        return people == 0 ? 0 : floor / (double)people;
+        SleepersByHome.AddOrUpdate(home, known = new Sleepers(world, pieces, key, people, [.. onFloor]));
+        return known;
+    }
+
+    /// <summary>A gente da casa resumida num número: as famílias na ordem, o chefe, cada morador, se vive e com quem é casado (tudo o que decide a cama de cada um, além da mobília).</summary>
+    private static ulong ResidentsKey(WorldState world, IReadOnlyList<Household> families)
+    {
+        ulong key = 14695981039346656037UL;
+        for (int f = 0; f < families.Count; f++)
+        {
+            var family = families[f];
+            Add(-family.Id.Value - 1); // o negativo separa uma família da outra
+            Add(family.Head.Value);
+            var members = family.Members;
+            for (int i = 0; i < members.Count; i++)
+            {
+                Add(members[i].Value);
+                Add(world.FindNpc(members[i]) is { IsAlive: true } npc ? npc.Spouse?.Value ?? -1 : -2);
+            }
+        }
+
+        return key;
+
+        void Add(long value) => key = LivingWorld.Domain.Cities.Spatial.StableHash.Mix((long)(key ^ (ulong)value) + 1);
     }
 
     /// <summary>A casa que já não ganha cama nenhuma (chegou ao máximo do dado) e o descanso do chão dela; nulo nas outras: a pergunta de toda noite sai aqui, sem olhar a mobília.</summary>
