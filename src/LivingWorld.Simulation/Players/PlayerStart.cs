@@ -24,7 +24,8 @@ public sealed record StartPlace(int X, int Y, int Distance, int LocationType = 0
 public sealed record PlayerStart(
     bool Child, bool Homeless, StartHome? Home, StartPlace? Job, StartPlace? Vacancy, StartPlace? Wild, string Pressing, long Money,
     bool Retired = false, bool Pension = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StartFacing? Facing = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StartFacing? Facing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? HomeUnknown = null); // #209: quem possui não sabe onde o corpo mora
 
 /// <summary>#225 (AD-333): o rumo da porta para fora (célula do mundo, −1..1 em cada eixo) para quem está na rua à soleira do lugar onde dorme (quem acabou de
 /// chegar, <see cref="LivingWorld.Simulation.Cities.ArrivalSpot"/>): o cliente vira o olhar para a rua em vez da parede. Nulo longe da porta ou dentro de prédio.</summary>
@@ -48,10 +49,11 @@ public static class PlayerStartQuery
         bool pension = CareerWork.CatalogOf(world)?.Pension is { } p && age >= p.MinAgeYears;
 
         StartHome? home = null;
-        if (household is { IsHomeless: false })
+        bool lost = PossessorLore.HomeUnknown(world, npc); // #209
+        if (!lost && household is { IsHomeless: false })
         {
             var members = household.Members.Where(m => m != npc.Id).OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(m => m.IsAlive)
-                .Select(m => new StartMember(m.Id.Value, m.Name, RelationOf(world, npc, m), m.Sex)).ToList();
+                .Select(m => new StartMember(m.Id.Value, PossessorLore.NameFor(world, npc, m), RelationOf(world, npc, m), m.Sex)).ToList();
             var pantry = household.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id)
                 .Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             home = new StartHome(household.Location.X, household.Location.Y, Dist(household.Location), members.Count == 0, members, pantry,
@@ -69,7 +71,7 @@ public static class PlayerStartQuery
         }
 
         return new PlayerStart(stage == LifeStage.Child, household is null || household.IsHomeless, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
-            npc.Wallet.Amount, retired, retired && pension, FacingOf(world, npc, pose));
+            npc.Wallet.Amount, retired, retired && pension, FacingOf(world, npc, pose), lost ? true : null);
     }
 
     /// <summary>#225: o rumo para fora da porta do lugar onde a pessoa dorme, se ela está na rua a até <see cref="LivingWorld.Simulation.Cities.ArrivalSpot.SearchRadius"/> células da soleira.</summary>
