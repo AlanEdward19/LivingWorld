@@ -26,7 +26,7 @@ public static class WaterFetch
         world.NaturalWaterRules is { Enabled: true, Fetch.Enabled: true } && world.EconomyRules.Enabled
         && world.InventionOn && world.InventionRules!.PantryNeedsPresence;
 
-    private static ResourceType Water(WorldState world) => new(world.EconomyRules.WaterResourceId);
+    internal static ResourceType Water(WorldState world) => new(world.EconomyRules.WaterResourceId);
 
     /// <summary>A fome (déficit) a partir da qual quem está a caminho da água larga a ida (à beira da morte).</summary>
     internal const int StarvingDeficit = 95;
@@ -44,10 +44,10 @@ public static class WaterFetch
     /// <summary>#414: vai à fonte por conta própria quem tem idade e cujo desenvolvimento deixa viajar (a ontogenia, AD-163). O adulto que não
     /// viaja sozinho (o marco que regrediu) é acudido como a criança: antes a ida virava "à toa" a cada hora e, viúvo e só, morria de sede a duas
     /// células da fonte.</summary>
-    private static bool GoesForWater(WorldState world, Npc npc) =>
+    internal static bool GoesForWater(WorldState world, Npc npc) =>
         Grown(world, npc) && (!world.OntogenyRules.Enabled || world.OntogenyRules.IsEligible(npc.Development, ActionType.Travel));
 
-    private static bool Employed(WorldState world, Npc npc) =>
+    internal static bool Employed(WorldState world, Npc npc) =>
         npc.Employer is not null || LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null;
 
     /// <summary>A ida ainda vale: na volta, enquanto quem foi vive (só acaba em casa); na ida, enquanto está viajando desde que decidiu.</summary>
@@ -56,7 +56,7 @@ public static class WaterFetch
         && (trip.Returning || (npc.CurrentAction == ActionType.Travel && npc.ActionStartedAtTick >= trip.StartTick));
 
     /// <summary>Alguém da casa (fora <paramref name="except"/>) está numa ida de água que ainda vale.</summary>
-    private static bool FetcherOut(WorldState world, long householdId, long except)
+    internal static bool FetcherOut(WorldState world, long householdId, long except)
     {
         if (world.Invention!.WaterTrips is not { Count: > 0 } list) return false;
         foreach (var t in list)
@@ -65,7 +65,7 @@ public static class WaterFetch
     }
 
     /// <summary>Quem pode ir buscar água: crescido o bastante e fora da cama.</summary>
-    private static bool CanFetch(WorldState world, Npc npc) =>
+    internal static bool CanFetch(WorldState world, Npc npc) =>
         npc.IsAlive && GoesForWater(world, npc) && !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id);
 
     /// <summary>A casa tem alguém livre (sem emprego), perto de casa, que pode ir: então quem trabalha não vai (o costume da casa).</summary>
@@ -181,7 +181,7 @@ public static class WaterFetch
         && PotWater(world, home) <= 0 && NearHome(world, npc, home);
 
     /// <summary>Em casa ou no passeio perto dela (a despensa ao alcance da hora): de onde se sai para a fonte com o cântaro da casa.</summary>
-    private static bool NearHome(WorldState world, Npc npc, Household home) =>
+    internal static bool NearHome(WorldState world, Npc npc, Household home) =>
         npc.CurrentLocation == home.Location || !LivingWorld.Simulation.Invention.PersonalCarry.PantryOutOfReach(world, npc, home);
 
     /// <summary>AD-184: a fome à beira da morte e a sede urgente: a sede vem antes (mata primeiro), a ida à água segue.</summary>
@@ -444,12 +444,24 @@ public static class WaterFetch
         long want = Math.Max(1, home.Members.Count + (partner?.Members.Count ?? 0)) * (long)world.NaturalWaterRules.DaysOfSupply
             - PotWater(world, home, partner) - world.Invention!.CarriedQuantity(npc.Id.Value, water.Id);
         if (want <= 0) return;
+        long n = Math.Min(want, RoomForWater(world, npc, home));
+        if (n <= 0) return;
+        world.Invention.Carry(npc.Id.Value, water.Id, (int)n);
+        world.RecordResourceProduced(water, n);
+    }
+
+    /// <summary>Quantas unidades de água a pessoa ainda leva daqui: o peso a pé (ou o veículo da casa, se a rota o comporta) e o volume do
+    /// cântaro ou do recipiente inventado, menos o que já carrega.</summary>
+    internal static long RoomForWater(WorldState world, Npc npc, Household home)
+    {
+        var water = Water(world);
+        var inv = world.InventionRules!;
         var room = LivingWorld.Simulation.Invention.PersonalCarry.RoomOf(world, npc);
         long weight = room.WeightG;
         long volume = Math.Max(room.WetMl, world.NaturalWaterRules.Fetch.VesselMl);
         // o veículo de terra da casa leva um barril se a rota da casa até a fonte o comporta (AD-176)
         // AD-197n: quem puxa o veículo da casa (o jogador que o levou) usa esse; os outros, o melhor da casa, como sempre
-        var pulled = world.Invention.HaulerHeldBy(npc.Id.Value, inv);
+        var pulled = world.Invention!.HaulerHeldBy(npc.Id.Value, inv);
         if (inv.LandVehicles && (pulled.Exists ? pulled : world.Invention.BestHauler(home.Id.Value, inv)) is { Exists: true } hauler && hauler.CapacityG > weight
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, home.Location, npc.CurrentLocation))
         {
@@ -467,17 +479,15 @@ public static class WaterFetch
         }
         weight -= loadedG;
         volume -= (long)carried * inv.UnitMlOf(water.Id);
-        long n = Math.Min(want, Math.Min(Math.Max(0, volume) / inv.UnitMlOf(water.Id), Math.Max(0, weight) / inv.UnitGramsOf(water.Id)));
+        long n = Math.Min(Math.Max(0, volume) / inv.UnitMlOf(water.Id), Math.Max(0, weight) / inv.UnitGramsOf(water.Id));
         if (world.NaturalWaterRules.Fetch.NoEmptyTrips)
         {
             // AD-191: o recipiente da casa pesado demais (cheio passa do peso a pé) fica em casa: leva o cântaro simples, no peso do corpo
             long bareWeight = inv.FootCarryKg * 1000L - loadedG;
             long bareVolume = world.NaturalWaterRules.Fetch.VesselMl - (long)carried * inv.UnitMlOf(water.Id);
-            n = Math.Max(n, Math.Min(want, Math.Min(Math.Max(0, bareVolume) / inv.UnitMlOf(water.Id), Math.Max(0, bareWeight) / inv.UnitGramsOf(water.Id))));
+            n = Math.Max(n, Math.Min(Math.Max(0, bareVolume) / inv.UnitMlOf(water.Id), Math.Max(0, bareWeight) / inv.UnitGramsOf(water.Id)));
         }
-        if (n <= 0) return;
-        world.Invention.Carry(npc.Id.Value, water.Id, (int)n);
-        world.RecordResourceProduced(water, n);
+        return n;
     }
 
     /// <summary>Em casa: a água que chegou vai para a despensa (o resto da carga também, como em toda volta).</summary>

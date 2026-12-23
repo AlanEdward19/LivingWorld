@@ -137,6 +137,7 @@
     }
   ],
 
+  "Presence": { "Water": {} },
   "Dearth": { "Kitchen": {}, "Theft": {} },
   "CitiesEnabled": true,
   "FoodShortageThreshold": 0.1,

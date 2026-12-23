@@ -204,6 +204,7 @@ public static class DefaultPeriodSeeder
 
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
+    private const string PresenceKey = "Presence";
     private const string DearthKey = "Dearth";
 
     private const int OldRegionCells = 5;
@@ -213,6 +214,7 @@ public static class DefaultPeriodSeeder
     {
         var full = stored.DeepClone().AsObject();
         if (full[CosmosKey] is null or JsonObject { Count: 0 }) full[CosmosKey] = CosmosOf();
+        if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (!full.ContainsKey(DearthKey)) full[DearthKey] = DearthOf(); // #191
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         return full;
@@ -226,6 +228,8 @@ public static class DefaultPeriodSeeder
         return JsonNode.DeepEquals(code, completed);
     }
 
+    /// <summary>#202: a ajuda de água entre casas com os números padrão de <c>WaterAidRules</c>.</summary>
+    private static JsonObject PresenceOf() => new() { ["Water"] = new JsonObject() };
     /// <summary>#191: a cozinha do celeiro e o furto que compensa, com os números padrão de <c>DearthRules</c>.</summary>
     private static JsonObject DearthOf() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
 
@@ -396,6 +400,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
