@@ -99,6 +99,16 @@ public class SocietyTrajectoryTests
     }
 
     [Fact]
+    public void Departures_in_the_same_year_to_two_places_are_two_milestones()
+    {
+        var s = new Story();
+        s.Log1(5, WorldEventKind.Emigrated, $"7|{s.Mother.Id.Value}|{s.Daughter.Id.Value}");
+        s.Log1(6, WorldEventKind.Emigrated, $"8|fora|{s.Daughter.Id.Value}");
+        s.Log1(7, WorldEventKind.Emigrated, $"9|{s.Mother.Id.Value}|{s.Daughter.Id.Value}");
+        Assert.Equal([(s.Mother.Id.Value, 2), ((Guid?)null, 1)], s.Of(s.Daughter).Select(m => (m.OtherCity, m.Count)));
+    }
+
+    [Fact]
     public void The_log_may_come_in_any_order()
     {
         var s = FoundedStarvedAndLeft(out _);
@@ -287,10 +297,53 @@ public class SocietyTrajectoryTests
         // Fundador e filho já arquivados: só os nascimentos guardados ligam o neto, que está vivo.
         s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 1, WorldEventKind.Birth, [], null, 0.8, $"{child}|1|{founder}|5"));
         s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 2, WorldEventKind.Birth, [], null, 0.8, $"{s.World.Npcs[3].Id.Value}|1|{child}|6"));
+        s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 2, WorldEventKind.Birth, [], null, 0.8, $"{s.World.Npcs[5].Id.Value}|1|{child}|6"));
+        s.World.Npcs[5].Die(s.World.CurrentDate); // neto morto: é da linhagem, mas não está vivo
         // Cria de bicho, com três ids de animal iguais aos de gente: não é da linhagem.
         s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 3, WorldEventKind.Birth, [], null, 0.8, $"{founder}|{child}|{s.World.Npcs[4].Id.Value}"));
         s.Founder.JoinCity(s.Mother.Id);
         Assert.Equal(1, SocietyLegacyQuery.Of(s.World, s.Daughter.Id, [], Engine).Value!.FounderDescendants);
+    }
+
+    /// <summary>A linha segue pela mãe como pelo pai, e quem nasceu antes de a história começar entra pelos pais que ainda traz.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_founders_line_follows_mothers_and_the_parents_a_person_still_carries(bool byRecord)
+    {
+        long founder = 9_001;
+        var s = new Story(founder);
+        var child = s.World.Npcs[3];
+        if (byRecord) s.World.AddFact(new Fact(s.World.NextFactIdAndAdvance(), 1, WorldEventKind.Birth, [], null, 0.8, $"{child.Id.Value}|{founder}|1|5"));
+        else child.RecordParents(new NpcId(founder), null);
+        s.World.Npcs[4].RecordParents(null, child.Id);
+        s.Founder.JoinCity(s.Mother.Id);
+        Assert.Equal(2, SocietyLegacyQuery.Of(s.World, s.Daughter.Id, [], Engine).Value!.FounderDescendants);
+    }
+
+    /// <summary>Só mortos não habitam: a cidade está extinta, não serve de herdeira nem aparece entre as que ainda usam a técnica.</summary>
+    [Fact]
+    public void A_city_with_only_the_dead_is_extinct_everywhere_in_the_legacy()
+    {
+        var s = new Story();
+        var ghost = new City(s.World.NextCityId(), ScenarioRunner.DefaultVillageLocation, 9, s.Daughter.Id, AggregatePopulationPool.Empty);
+        s.World.AddCity(ghost);
+        s.Founder.JoinCity(ghost.Id);
+        s.Founder.Die(s.World.CurrentDate);
+        Technology Tech(int axis, CityId origin, params CityId[] by) => new(s.Founder.Culture, "ferramenta", new TechnologyVector([axis, 0]), 5, origin, null, by);
+        s.World.AddTechnology(Tech(1, s.Daughter.Id, s.Daughter.Id, ghost.Id, s.Mother.Id));
+        s.World.AddTechnology(Tech(2, s.Mother.Id, s.Mother.Id)); // só segundo o log a filha a usou
+        s.World.AddTechnology(Tech(3, s.Mother.Id, s.Mother.Id)); // nunca foi dela
+        s.Log1(5, WorldEventKind.TechnologyAdopted, $"{s.Daughter.Id.Value}|{s.Founder.Culture.Id}|2.0");
+
+        var legacy = SocietyLegacyQuery.Of(s.World, s.Daughter.Id, s.Log.Events, Engine).Value!;
+        Assert.Null(Assert.Single(legacy.Daughters).LivesOnIn);
+        Assert.Equal([("1.0", true), ("2.0", false)], legacy.Technologies.Select(t => (t.Key, t.FromHere)));
+        Assert.All(legacy.Technologies, t => Assert.Equal([s.Mother.Id.Value], t.UsedBy));
+        Assert.NotNull(SocietyLegacyQuery.Of(s.World, ghost.Id, [], Engine).Value);
+
+        s.World.MergeCityInto(s.Daughter, ghost);
+        Assert.Null(SocietyLegacyQuery.Of(s.World, s.Daughter.Id, [], Engine).Value!.Heir);
     }
 
     [Fact]
