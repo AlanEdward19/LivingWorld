@@ -74,16 +74,21 @@ public sealed class PackLibrary(string? userDirectory)
         return Result<IReadOnlyList<WorldPack>>.Ok(chosen);
     }
 
-    /// <summary>Roda <paramref name="load"/> (criar o mundo, desenhar a planta) sobre o cenário já com os pacotes. O que o motor lançar com um pacote no meio vira a recusa
+    /// <summary>Roda <paramref name="load"/> (criar o mundo, desenhar a planta) sobre o cenário já com os pacotes. O que o motor recusar ou lançar com um pacote no meio vira a recusa
     /// do pedido, com o nome do pacote; sem pacote, tudo segue como sempre foi.</summary>
     public static Result<T> Guard<T>(PackedScenario scenario, Func<Result<T>> load)
     {
         if (scenario.Packs.Count == 0) return load();
-        try { return load(); }
-        catch (Exception e) when (e is not OperationCanceledException)
+        string? error;
+        try
         {
-            return Result<T>.Fail($"pacote {string.Join(", ", scenario.Packs.Select(p => $"'{p.Id}'"))}: o mundo não abre com ele: {e.Message}");
+            var loaded = load();
+            if (loaded.IsSuccess) return loaded;
+            error = loaded.Error;
         }
+        catch (Exception e) when (e is not OperationCanceledException) { error = e.Message; }
+
+        return Result<T>.Fail($"pacote {string.Join(", ", scenario.Packs.Select(p => $"'{p.Id}'"))}: o mundo não abre com ele: {error}");
     }
 
     /// <summary>O cenário do pedido com os pacotes dele. Sem pacote, o texto do pedido sem tocar.</summary>

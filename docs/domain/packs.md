@@ -18,7 +18,8 @@ Um pacote soma conteúdo a um mundo na hora de criá-lo, só com dado. Decisão 
 | `blocks` | os blocos, com os mesmos nomes e campos do cenário |
 
 Campo desconhecido, texto fora do limite ou tipo errado recusa o arquivo. Limites: 1 MiB, 2000 itens, 16 pacotes por mundo, 100 subpastas na pasta do
-jogador. Link (pasta ou arquivo) é recusado: nada fora da pasta é lido. Um pacote ruim aparece na lista com o erro e não atrapalha os outros.
+jogador. Link (pasta ou arquivo) é recusado: nada fora da pasta é lido. Um pacote ruim aparece na lista com o erro e não atrapalha os outros; o
+que repete o `id` de um do jogo também (`pasta:<nome>` na resposta), e o do jogo continua valendo: para mexer numa cópia, troque o `id` dela.
 
 ## Como se junta
 
@@ -31,9 +32,14 @@ jogador. Link (pasta ou arquivo) é recusado: nada fora da pasta é lido. Um pac
 
 **Nome de campo errado não passa calado.** O servidor troca o valor de cada campo do pacote e vê se algo do que o motor lê muda; se nada muda, o
 campo não existe para ele: `blocks.Climate.Weather.Planet.DayHour: campo desconhecido (o motor não lê)`. Não há lista de campos a manter, então um
-campo novo do cenário já vale em pacotes. Campo que começa com `_` é comentário. A conta é feita uma vez por pacote e cenário.
-A conta tem teto, e quem passa é recusado com o motivo: 2000 campos diferentes por pacote, 16 campos sem efeito, e tentativas × tamanho até 256 Mi
-(o maior cenário do jogo, inteiro num pacote, usa dois terços). Nome de campo tem até 100 letras; `replaces` e `requires`, até 2000 textos.
+campo novo do cenário já vale em pacotes. Campo que o cenário já escreve no mesmo lugar é conhecido e não gasta tentativa. `_nome` é comentário.
+A conta tem teto **por pedido**, somando todos os pacotes, e quem passa é recusado com o motivo: 2000 campos por pacote, 16 sem efeito, e
+validações × tamanho do cenário já somado até 32 Mi. A resposta fica guardada, e a conta para se o jogador sai da tela.
+Nome de campo tem até 100 letras; `replaces` e `requires`, até 2000 textos.
+
+**Número absurdo é recusado no cenário**, com ou sem pacote (ruas e lotes de `CityLayout`, entrega de casa, encomendas de oficina, ofício repetido
+em `Dynamics`). Um teste põe os piores valores em cada campo numérico: ou é recusado, ou o mundo abre e anda. O que ainda assim falhar ao montar o
+mundo vira recusa com o nome do pacote, nunca erro 500.
 
 O que **não** é de pacote: semente, tamanho do mapa, lugares e pessoas (são de quem cria o mundo), limites de desempenho e o encanamento do
 arquivo. A lista, com o motivo de cada um, é `ScenarioPackBlocks.NotForPacks`; um teste confere que toda chave dos cenários do repositório está
@@ -48,6 +54,11 @@ Uma classe `IPackBlock` com construtor vazio em qualquer pasta de `LivingWorld.S
 - `Read(cenário)`: o que o loader leu, para a conferência de campo desconhecido.
 
 O registro a acha sozinho. O bloco também tem de ser lido pelo `ScenarioLoaderV2`: nada existe só em pacote. Modelo: `Packs/Presentation/`.
+
+## O bloco `Cosmos`
+
+O mesmo do cenário ([cosmos.md](cosmos.md)), com o validador dele: `Systems`, `Home.Bodies`, `Home.Belts` e os eventos declarados somam por `Id`.
+O alvo de um fim de mundo e o porto de uma viagem são conferidos com o universo já somado. Use a grafia do cenário (`Systems`, não `systems`).
 
 ## O bloco `Presentation`
 

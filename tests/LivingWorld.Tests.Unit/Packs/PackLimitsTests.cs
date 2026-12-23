@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using LivingWorld.Simulation.Packs;
-using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Unit.Packs;
 
@@ -11,11 +10,12 @@ public class PackLimitsTests
     private const string Over = "são grandes demais para conferir";
 
     /// <summary>Cada campo numérico dos blocos em que um número vira laço ou lista, com valores absurdos: ou o cenário é recusado, ou o mundo nasce e roda um dia em pouco tempo.
-    /// A varredura de todos os blocos (1468 campos) achou os casos daqui; os outros são recusados ou só entram em conta.</summary>
+    /// A varredura de todos os blocos (mais de 1400 campos) achou os casos daqui; os outros são recusados ou só entram em conta.</summary>
     [Theory]
     [InlineData("CityLayout")]
     [InlineData("Careers")]
     [InlineData("Home")]
+    [InlineData("Cosmos")]
     [Trait("Speed", "Slow")]
     public async Task An_absurd_number_is_refused_or_harmless(string block)
     {

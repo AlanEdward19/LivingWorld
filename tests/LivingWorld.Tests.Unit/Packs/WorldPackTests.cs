@@ -251,29 +251,29 @@ public class WorldPackTests
 
     // ---- registro ----
 
-    /// <summary>O que a frente do cosmos vai fazer: uma classe, sem tocar em arquivo de ninguém.</summary>
-    private sealed class StandInCosmos : IPackBlock
+    /// <summary>O que a frente dos universos ligados vai fazer: uma classe, sem tocar em arquivo de ninguém.</summary>
+    private sealed class StandInMultiverse : IPackBlock
     {
-        public string Id => "Cosmos";
+        public string Id => "Multiverse";
 
         public Result<Done> Validate(JsonObject scenario) =>
-            scenario["Cosmos"]!["systems"]!.AsArray().All(s => s!["stars"] is not null) ? Result<Done>.Ok(Done.Value) : Result<Done>.Fail("Cosmos.systems[0].stars: obrigatório");
+            scenario["Multiverse"]!["systems"]!.AsArray().All(s => s!["stars"] is not null) ? Result<Done>.Ok(Done.Value) : Result<Done>.Fail("Multiverse.systems[0].stars: obrigatório");
     }
 
     [Fact]
     public void A_new_block_only_needs_its_class_to_be_accepted_merged_and_validated()
     {
-        const string blocks = """{"Cosmos":{"systems":[{"id":"lar","stars":1}]}}""";
-        var registry = PackBlockRegistry.Default.With(new StandInCosmos());
-        Assert.Contains(PackBlockRegistry.Discover(typeof(WorldPackTests).Assembly), b => b is StandInCosmos); // é assim que o registro padrão acha as do motor
+        const string blocks = """{"Multiverse":{"systems":[{"id":"lar","stars":1}]}}""";
+        var registry = PackBlockRegistry.Default.With(new StandInMultiverse());
+        Assert.Contains(PackBlockRegistry.Discover(typeof(WorldPackTests).Assembly), b => b is StandInMultiverse); // é assim que o registro padrão acha as do motor
 
         var merged = WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("ceu", blocks, registry: registry)], registry);
         Assert.True(merged.IsSuccess, merged.Error);
         Assert.Contains("\"systems\":[{\"id\":\"lar\"", merged.Value!.Json);
 
-        var broken = WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("ceu", """{"Cosmos":{"systems":[{"id":"lar"}]}}""", registry: registry)], registry);
-        Assert.Equal("pacote 'ceu': blocks.Cosmos.systems[0].stars: obrigatório", broken.Error);
-        if (PackBlockRegistry.Default.Find("Cosmos") is null) Assert.Contains("blocks.Cosmos: bloco não suportado", WorldPack.Parse(PackFixtures.Json("ceu", blocks)).Error);
+        var broken = WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("ceu", """{"Multiverse":{"systems":[{"id":"lar"}]}}""", registry: registry)], registry);
+        Assert.Equal("pacote 'ceu': blocks.Multiverse.systems[0].stars: obrigatório", broken.Error);
+        if (PackBlockRegistry.Default.Find("Multiverse") is null) Assert.Contains("blocks.Multiverse: bloco não suportado", WorldPack.Parse(PackFixtures.Json("ceu", blocks)).Error);
     }
 
     // ---- mundo salvo e pacote do repositório ----

@@ -26,7 +26,9 @@ public interface IPackBlock
 /// <paramref name="Keys"/>: o campo que identifica cada item da lista. <paramref name="Append"/>: lista que só cresce e aceita repetição.
 /// <paramref name="Sets"/>: lista de ids soltos, sem repetição. <paramref name="Replaceable"/> falso: nada do bloco pode ser trocado, só acrescentado.
 /// <paramref name="Kind"/>: o tipo do valor do bloco. <paramref name="Atomic"/>: entrada de tabela que é um item só (uma receita): acrescentar um campo a uma que já existe é trocá-la.
-/// <paramref name="Defaults"/>: campos da raiz que o bloco exige e o cenário sem ele não tem.</summary>
+/// <paramref name="Defaults"/>: campos da raiz que o bloco exige e o cenário sem ele não tem.
+/// <paramref name="AnyCase"/>: o motor lê <c>Systems</c> e <c>systems</c> como o mesmo campo; o pacote tem de usar a grafia do cenário.
+/// <paramref name="IndexedErrors"/>: o número entre colchetes no erro do validador é sempre a posição na lista, nunca um id.</summary>
 public sealed record PackShape(
     IReadOnlyDictionary<string, string>? Keys = null,
     IReadOnlyList<string>? Append = null,
@@ -34,7 +36,9 @@ public sealed record PackShape(
     bool Replaceable = true,
     PackValue Kind = PackValue.Object,
     IReadOnlyList<string>? Atomic = null,
-    IReadOnlyDictionary<string, int>? Defaults = null)
+    IReadOnlyDictionary<string, int>? Defaults = null,
+    bool AnyCase = false,
+    bool IndexedErrors = false)
 {
     public static PackShape Default { get; } = new();
 

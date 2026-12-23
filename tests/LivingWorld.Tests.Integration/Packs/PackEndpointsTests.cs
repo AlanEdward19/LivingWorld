@@ -177,6 +177,7 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
         // e o que nenhum validador previu: o motor lança com o pacote no meio
         var packed = new PackedScenario("{}", [new AppliedPack("azar", 1, "Azar")]);
         Assert.Equal("pacote 'azar': o mundo não abre com ele: conta impossível", PackLibrary.Guard<int>(packed, () => throw new ArgumentException("conta impossível")).Error);
+        Assert.Equal("pacote 'azar': o mundo não abre com ele: Players.Possession: motivo", PackLibrary.Guard(packed, () => LivingWorld.Domain.Shared.Result<int>.Fail("Players.Possession: motivo")).Error);
         Assert.Throws<ArgumentException>(() => PackLibrary.Guard<int>(packed with { Packs = [] }, () => throw new ArgumentException("sem pacote, como sempre")));
         Assert.Throws<OperationCanceledException>(() => PackLibrary.Guard<int>(packed, () => throw new OperationCanceledException()));
     }

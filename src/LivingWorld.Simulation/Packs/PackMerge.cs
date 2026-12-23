@@ -42,11 +42,12 @@ internal sealed partial class PackMerge(JsonObject scenario)
         var match = IndexedPath().Match(error);
         if (!match.Success || Resolve(scenario, match.Groups["path"].Value) is not JsonArray list) return $"blocks.{error}";
         int index = int.Parse(match.Groups["index"].Value, System.Globalization.CultureInfo.InvariantCulture);
-        if (KeyOf(shape, match.Groups["path"].Value, list) is not ("id" or "object")) return $"blocks.{error}"; // Disease.Diseases[7] já é o id, não o índice
+        if (!shape.IndexedErrors && KeyOf(shape, match.Groups["path"].Value, list) is not ("id" or "object")) return $"blocks.{error}"; // Disease.Diseases[7] já é o id, não o índice
         if (index >= list.Count || list[index] is not { } item) return $"blocks.{error}";
         return _items.TryGetValue(item, out var from) && from.Pack == _pack.Id
             ? $"blocks.{match.Groups["path"].Value}[{from.Index}]{error[match.Length..]}"
-            : $"deixa inválido o que já existia: {match.Groups["path"].Value}/{item["id"] ?? item["object"]}{error[match.Length..]}";
+            : shape.IndexedErrors && item is not JsonObject ? $"blocks.{error}"
+            : $"deixa inválido o que já existia: {match.Groups["path"].Value}/{item["id"] ?? item["Id"] ?? item["object"]}{error[match.Length..]}";
     }
 
     [GeneratedRegex(@"^(?<path>[A-Za-z.]+)\[(?<index>\d+)\]")]
@@ -71,6 +72,8 @@ internal sealed partial class PackMerge(JsonObject scenario)
     private void Put(JsonObject parent, string key, JsonNode? value, string path)
     {
         var current = parent[key];
+        if (_shape.AnyCase && !parent.ContainsKey(key) && parent.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Key is { } same)
+            throw new Refused($"blocks.{path}: o cenário já escreve este campo como '{same}'; use a mesma grafia");
         if (PackShape.Matches(_shape.Append, path))
         {
             if (value is not JsonArray extra) throw new Refused($"blocks.{path}: precisa ser uma lista");

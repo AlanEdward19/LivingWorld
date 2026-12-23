@@ -128,22 +128,84 @@ func test_leaving_the_map_step_gives_up_on_the_preview() -> void:
 	wizard.free()
 
 
-## O transporte de verdade: quem esperava é solto (status 0) e o pedido some da lista.
-func test_the_real_transport_releases_whoever_waited_for_a_cancelled_request() -> void:
+## O transporte de verdade, com um servidor que nunca responde: desistir não prende o quadro, quem esperava é solto e a conexão fecha.
+func test_giving_up_on_a_silent_server_is_immediate_and_closes_the_connection() -> void:
 	var server := TCPServer.new()
 	eq(server.listen(0, "127.0.0.1"), OK, "porta livre")
+	var transport := _real_transport(server)
+	var got: Array = []
+	var ask := func() -> void: got.append(await transport.request("POST", "/worlds/preview", {"a": 1}))
+	ask.call()
+	var peer := await _heard(server)
+	check(peer != null and peer.get_available_bytes() > 0, "o pedido chegou ao servidor")
+	transport.cancel("/periods")
+	eq(got.size(), 0, "outro caminho não mexe neste")
+	var started := Time.get_ticks_msec()
+	transport.cancel("/worlds/preview")
+	check(Time.get_ticks_msec() - started < 500, "sem esperar o servidor")
+	eq(got.size(), 1, "quem esperava foi solto")
+	eq(got[0].status, 0, "como uma conexão que caiu")
+	eq(transport._droppable.size(), 0, "nada ficou em andamento")
+	for i in 60:
+		if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED: break
+		peer.get_data(peer.get_available_bytes())
+		peer.poll()
+		await tree.process_frame
+	check(peer.get_status() != StreamPeerTCP.STATUS_CONNECTED, "o servidor vê que ninguém mais espera")
+	transport.free()
+	server.stop()
+
+
+## A resposta inteira chega, com acento, em pedaços ou com tamanho declarado, e o código de recusa também.
+func test_the_droppable_request_reads_what_the_server_answers() -> void:
+	var text := JSON.stringify({"error": "pacote 'x': não".repeat(4000)})
+	var bytes := text.to_utf8_buffer()
+	for chunked in [false, true]:
+		var server := TCPServer.new()
+		eq(server.listen(0, "127.0.0.1"), OK, "porta livre")
+		var transport := _real_transport(server)
+		var got: Array = []
+		var ask := func() -> void: got.append(await transport.request("POST", "/worlds/preview", {"a": "é"}))
+		ask.call()
+		var peer := await _heard(server)
+		var asked := peer.get_utf8_string(peer.get_available_bytes())
+		check(asked.begins_with("POST /worlds/preview HTTP/1.1") and asked.ends_with('{"a":"é"}'), "o pedido foi inteiro: " + asked.right(60))
+		var head := "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\n"
+		peer.put_data((head + ("Transfer-Encoding: chunked\r\n\r\n" if chunked else "Content-Length: %d\r\n\r\n" % bytes.size())).to_ascii_buffer())
+		var at := 0
+		while at < bytes.size():
+			var piece := bytes.slice(at, at + 4077)
+			if chunked: peer.put_data(("%x\r\n" % piece.size()).to_ascii_buffer())
+			peer.put_data(piece)
+			if chunked: peer.put_data("\r\n".to_ascii_buffer())
+			at += 4077
+		if chunked: peer.put_data("0\r\n\r\n".to_ascii_buffer())
+		var frames := 0
+		while got.is_empty() and frames < 300:
+			frames += 1
+			await tree.process_frame
+		eq(got.size(), 1, "a resposta chegou (em pedaços: %s)" % chunked)
+		if got.size() == 1:
+			eq(got[0].status, 400, "o código da recusa")
+			eq(got[0].text, text, "o corpo inteiro")
+		transport.free()
+		server.stop()
+
+
+func _real_transport(server: TCPServer) -> Node:
 	var transport: Node = preload("res://Contract/http_transport.gd").new()
 	transport.base_url = "http://127.0.0.1:%d" % server.get_local_port()
 	tree.root.add_child(transport)
-	var got: Array = []
-	var ask := func(): got.append(await transport.request("POST", "/worlds/preview", {}))
-	ask.call()
-	await tree.process_frame
-	transport.cancel("/periods")
-	eq(got.size(), 0, "outro caminho não mexe neste")
-	transport.cancel("/worlds/preview")
-	eq(got.size(), 1, "quem esperava foi solto")
-	eq(got[0].status, 0, "como uma conexão que caiu")
-	eq(transport._downloads.size(), 0, "nada ficou em andamento")
-	transport.free()
-	server.stop()
+	return transport
+
+
+## Espera o pedido chegar ao servidor de mentira.
+func _heard(server: TCPServer) -> StreamPeerTCP:
+	var peer: StreamPeerTCP = null
+	for i in 300:
+		await tree.process_frame
+		if peer == null and server.is_connection_available(): peer = server.take_connection()
+		if peer != null:
+			peer.poll()
+			if peer.get_available_bytes() > 0: break
+	return peer

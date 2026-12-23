@@ -18,7 +18,7 @@ pacote. Detalhes do formato em [packs.md](../domain/packs.md).
 
 - **Só dado**: nenhum script, expressão, URL ou caminho de arquivo. O pedido escolhe por id numa lista do servidor.
 - **Registro extensível**: cada bloco é um `IPackBlock` (id, regras de mescla, validador). Os do cenário reusam os loaders que já existem; um
-  bloco novo é uma classe em `LivingWorld.Simulation`, achada sozinha. `Presentation` é o primeiro; `Cosmos` e `Multiverse` entram igual.
+  bloco novo é uma classe em `LivingWorld.Simulation`, achada sozinha. `Presentation` e `Cosmos` (ADR-0067) já entraram assim; falta `Multiverse`.
 - **Mescla**: id novo entra; id que já existe é recusado, a não ser com `replaces` declarado, que troca o item inteiro; móveis só se
   acrescentam; recurso repetido é sempre recusado; a ordem é a do pedido.
 - **Campo que o motor não lê é recusado**, sem lista de campos: troca-se o valor e compara-se o que o loader leu. Os loaders do cenário ignoram
@@ -49,7 +49,9 @@ pacote. Detalhes do formato em [packs.md](../domain/packs.md).
   sem tocar na mescla; editor e LLM podem ler os tokens válidos em vez de adivinhar.
 - **Negativas / trade-offs**: regra que o cenário não expõe não é modificável (o caminho é expô-la no cenário, para todos). O pacote vale só na
   criação: mundo já criado não ganha nem perde pacote. Atualizar o pacote não muda mundos salvos.
-- **Custo na criação** (uma vez, fora do tick): cerca de 0,5 s com o pacote de exemplo; 2,7 s com um que reescreve o plano do dia inteiro.
+- **Custo na criação** (uma vez, fora do tick): até 0,3 s com o pacote de exemplo; 1,3 s com o maior cenário do jogo inteiro num pacote; 4,3 s no pior
+  arquivo montado para gastar tempo, que é recusado.
+- **Trabalho limitado por pedido**: a conferência conta o cenário já somado, tem um teto só para todos os pacotes e para quando o jogador desiste.
 - **Limites**: 1 MiB por arquivo, 2000 itens por pacote, 16 pacotes por mundo, 100 subpastas na pasta do jogador, que é entrada não confiável: link é recusado sem ser
   seguido, e arquivo ruim só marca a si mesmo.
 - **Follow-ups**: nomes de ofício e habilidade que um pacote soma ainda não chegam às telas (os nomes vêm do modelo do período); materiais de
