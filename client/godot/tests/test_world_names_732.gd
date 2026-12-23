@@ -54,9 +54,12 @@ func test_the_new_world_names_follow_the_chosen_packs() -> void:
 	var wizard: Control = await helper._wizard({"status": 200, "body": [helper._pack("farol")]})
 	var transport = wizard.api.transport
 	check(not transport.calls.any(func(c: String) -> bool: return "catalog?packs" in c), "sem pacote marcado, o pedido é o de sempre")
-	transport.on("GET /periods/medieval/catalog?packs=farol", {"status": 200, "body": {"professionIds": [1, 91], "skillIds": [41],
+	var plain: Dictionary = transport.routes["GET /periods/medieval/catalog"]
+	var with_pack := {"status": 200, "body": {"professionIds": [1, 91], "skillIds": [41],
 		"professionNames": {"1": "Fazendeiro", "91": "Faroleiro"}, "skillNames": {"41": "Guarda do lume"},
-		"descriptors": {"locationType": [{"id": 77, "name": "Casa do farol"}]}}})
+		"descriptors": {"locationType": [{"id": 77, "name": "Casa do farol"}]}}}
+	transport.on("GET /periods/medieval/catalog", func(path: String) -> Dictionary:
+		return with_pack if path.ends_with("?packs=farol") else plain)
 
 	wizard.pack_picker.boxes["farol"].button_pressed = true
 	await tree.process_frame
