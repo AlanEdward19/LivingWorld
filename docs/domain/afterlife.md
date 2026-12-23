@@ -34,6 +34,9 @@ Exemplo de corpo que não envelhece depois dos 25, pago em fome uma vez por dia:
   volta os filhos que outros acolheram. Perdeu a vaga. Se o cônjuge casou de novo, fica com o novo. O herdeiro que o ama devolve a parte e a
   oficina que ainda tem (a despensa que levou, não); o que não ama fica com tudo e ganha a mágoa de quem voltou. Quem o ama se alegra e quem não ama tem
   medo e confia menos, mas só quem o vê ou ouve de quem viu.
+- **O corpo que o jogador conduzia**: volta para ele, a não ser que ele já conduza outro; aí a pessoa segue a vida dela.
+- **Voltar não rejuvenesce**: quem morreu de velho volta com a mesma idade e logo morre outra vez. Quantas vezes, quem limita é o custo e a
+  recarga do poder.
 - **Renasce**: entre `RecallFromAge` e `RecallToAge`, a criança reconhece o lugar onde morreu e os pais, irmãos e filhos que amava, ao
   vê-los. O primeiro reconhecimento traz o que `RecallTraces` permite. É uma lista fechada, própria para criança: violência, traição,
   casamento, namoro, gravidez, o par do morto, quem lhe fez mal ou o matou e o texto das lembranças

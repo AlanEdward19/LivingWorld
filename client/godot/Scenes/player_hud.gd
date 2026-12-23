@@ -905,6 +905,12 @@ func set_powers(power_ids: Array) -> void:
 		button.pressed.connect(func(): act("UsePower", id))
 		_powers_row.add_child(button)
 		power_buttons[id] = button
+	if powers_changed.is_valid(): # #692: o painel de poderes nasce com o corpo que porta poder e some com ele
+		powers_changed.call(not power_ids.is_empty())
+
+
+var powers_changed := Callable() ## #692: (porta: bool); o app liga
+var power_play = null ## #692: `Scenes/power/power_play.gd` enquanto o corpo porta poder
 
 
 func act(action: String, power_id: String = "") -> void:
@@ -2047,6 +2053,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				interact(entry)
 			return
+	if power_play != null and rpg and not popup_open() and not typing() and power_play.input(event): # #692: atalhos, carga e roda de formas
+		get_viewport().set_input_as_handled()
+		return
 	if combat_input(event):
 		get_viewport().set_input_as_handled()
 		return

@@ -106,6 +106,54 @@ public sealed partial class Afterlife217Tests
     private static IEnumerable<LivingWorld.Simulation.Scheduling.ScheduledEvent> Appearances(Arm arm, Npc ghost) => arm.World.PendingEvents
         .Where(e => e.SystemName == AfterlifeSystem.SystemName && e.Payload == AfterlifeSystem.Payload(AfterlifeSystem.Haunt, ghost.Id.Value));
 
+    // --- o corpo que o jogador conduzia ---
+
+    /// <summary>O corpo conduzido morre, o jogador assume outro e alguém traz o primeiro de volta: um jogador conduz um corpo só, o de agora.
+    /// Vale para a pessoa possuída (também na posse plena, que ela vive ao voltar a si) e para o personagem próprio.</summary>
+    [Theory]
+    [InlineData(false, PossessionMode.Common)]
+    [InlineData(false, PossessionMode.Full)]
+    [InlineData(true, PossessionMode.Common)]
+    public void Who_comes_back_is_not_a_second_body_of_the_player(bool own, PossessionMode mode)
+    {
+        var arm = PlayerArm.Village(3, PlayerRules.Default, extraordinary: Data());
+        var world = arm.World;
+        var first = own ? PlayerLife.Married(arm).Me : Family(world).Dead;
+        if (!own) Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, first.Id, "alan", mode).IsSuccess);
+        arm.Clock.Run(world, 2);
+        NpcDeath.Apply(world, arm.Ctx, first, WorldEventKind.Accident);
+        var second = world.Npcs.First(n => n.IsAlive && Adult(world, n) && n.Household != first.Household);
+        Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, second.Id, "alan", PossessionMode.Full).IsSuccess);
+
+        Resurrection.Return(world, arm.Ctx, first, 40, second);
+
+        Assert.True(first.IsAlive);
+        Assert.Same(second, Assert.Single(world.Npcs, n => n.IsAlive && n.ControllerId == "alan"));
+        Assert.Same(second, PlayerCommands.ControlledBy(world, "alan"));
+        Assert.True(first is { ControlledAction: null, ControlMode: null, Captive: null });
+        Assert.NotEqual(true, first.Will?.Controlled);
+        Assert.Equal(mode == PossessionMode.Full, first.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.Possessed) == true);
+        Assert.Equal(own ? "alan" : null, first.PlayerCharacterOf); // segue sendo o personagem dele, só não o corpo de agora
+        arm.Clock.Run(world, 24);
+        Assert.True(PlayerCommands.Switch(world, arm.Ctx, first.Id, "alan").IsSuccess); // e pode voltar a ele
+        Assert.Same(first, Assert.Single(world.Npcs, n => n.IsAlive && n.ControllerId == "alan"));
+    }
+
+    /// <summary>Sem outro corpo, o jogador retoma o que voltou.</summary>
+    [Fact]
+    public void Without_another_body_the_player_gets_the_one_that_came_back()
+    {
+        var arm = PlayerArm.Village(3, PlayerRules.Default, extraordinary: Data());
+        var world = arm.World;
+        var me = PlayerLife.Married(arm).Me;
+        NpcDeath.Apply(world, arm.Ctx, me, WorldEventKind.Accident);
+        Assert.Null(PlayerCommands.ControlledBy(world, "alan"));
+
+        Resurrection.Return(world, arm.Ctx, me, 40, world.Npcs.First(n => n.IsAlive && Adult(world, n) && n.Id != me.Id));
+
+        Assert.Same(me, PlayerCommands.ControlledBy(world, "alan"));
+    }
+
     // --- quem fez mal ao morto ---
 
     /// <summary>Quem lhe fez mal não passa, nem no vínculo nem como o rosto da mãe, onde quer que o morto o guardasse: na lembrança, na
