@@ -41,6 +41,10 @@ public sealed record InteractionOffer(
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RelationView? Relation { get; init; }
+
+    /// <summary>#209 (pessoa): o corpo a conhece, mas quem o possui ainda não sabe o nome (o <c>Label</c> diz isso no lugar dele).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Unnamed { get; init; }
 }
 
 /// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).
@@ -75,7 +79,8 @@ public static partial class PlayerInteractions
             {
                 if (at == door.Doorstep || at != door.Door && Chebyshev(at, door.Doorstep) <= DoorReachCells(world)) // #269: "Entrar" também a poucos passos da soleira
                 {
-                    if (Visits.OthersHome(world, npc, building)) // #272: a casa de outra pessoa: toca a campainha (quem atende decide se abre)
+                    if (PossessorLore.UnsureDoor(world, npc, building.Id)) offers.Add(UnsureDoorOffer(world, npc, building.Id, door.Door)); // #209: quem possui não sabe qual é a casa: todas as portas dizem o mesmo
+                    else if (Visits.OthersHome(world, npc, building)) // #272: a casa de outra pessoa: toca a campainha (quem atende decide se abre)
                         offers.Add(Offer("door", building.Id.Value, "", [RingVerb], door.Door) with { Uses = [new OfferUse(RingVerb, Visits.RingText(world), 0, null, false)] });
                     else offers.Add(Offer("door", building.Id.Value, "", ["enter"], door.Door));
                 }
@@ -103,7 +108,7 @@ public static partial class PlayerInteractions
         if (world.EconomyRules.Enabled)
             foreach (var stall in world.Workplaces.OrderBy(w => w.Id.Value))
             {
-                if (stall.Prices.Count == 0 || !Near(at, inside, stall.Location, stall.Building)) continue;
+                if (stall.Prices.Count == 0 || !Near(at, inside, stall.Location, stall.Building) || !Objects.Groceries.HasStallNow(world, stall)) continue;
                 var goods = stall.Prices.Where(p => p.Value > 0).OrderBy(p => p.Key.Id)
                     .Select(p => new InteractionResource(p.Key.Id, stall.Stock.GetValueOrDefault(p.Key), p.Value)).ToList();
                 var verbs = new List<string>();
@@ -131,10 +136,12 @@ public static partial class PlayerInteractions
                 if (PlayerOrders.DependentChild(world, npc, other)) verbs.Add("abandon");
             }
 
-            offers.Add(Offer("person", other.Id.Value, other.Name, verbs, pose) with
+            bool unnamed = PossessorLore.NameUnknown(world, npc, other); // #209: o corpo conhece, quem possui não sabe o nome
+            offers.Add(Offer("person", other.Id.Value, unnamed ? PossessorLore.NameFor(world, npc, other) : other.Name, verbs, pose) with
             {
-                Social = SocialInteractions.OptionsFor(world, npc, other),
-                Relation = SocialInteractions.RelationOf(world, npc, other),
+                Unnamed = unnamed ? true : null,
+                Social = unnamed ? PossessorLore.Mask(world, npc, other, SocialInteractions.OptionsFor(world, npc, other)) : SocialInteractions.OptionsFor(world, npc, other),
+                Relation = SocialInteractions.RelationOf(world, npc, other) is { } tie && unnamed ? tie with { Last = PossessorLore.Mask(world, npc, other, tie.Last) } : SocialInteractions.RelationOf(world, npc, other),
             });
         }
         WorldOffers(world, npc, at, floor, inside, household, offers);
@@ -187,8 +194,11 @@ public static partial class PlayerInteractions
         return (kind, verb) switch
         {
             ("visit", _) => VisitAnswer(world, ctx, npc, offer, verb),
+            ("door", PossessorLore.HomeVerb) => EnterAsHome(world, ctx, npc, offer),
+            ("door", RingVerb) when PossessorLore.UnsureDoor(world, npc, new BuildingId(id)) && OwnDwelling(world, npc, id) => RingOwnDoor(world, ctx, npc, offer),
+            (_, PossessorLore.CraftVerb) => ChooseCraft(world, ctx, npc, offer, resourceId),
             ("door", RingVerb) => RingDoor(world, ctx, npc, offer),
-            ("door", _) => Walk(world, ctx, npc, offer),
+            ("door", _) => Walk(world, ctx, npc, offer.Verbs.Count == 1 ? offer : offer with { Verbs = [verb] }),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),
             (_, "steal") => Steal(world, ctx, npc, offer, resourceId),
             ("object", _) => Use(world, ctx, npc, offer, lookup, verb),
@@ -222,7 +232,7 @@ public static partial class PlayerInteractions
         var started = SocialInteractions.Start(world, ctx, npc, other, interaction);
         if (!started.IsSuccess) return Fail(started.Error!);
         var begun = started.Value!;
-        return Result<InteractionResult>.Ok(new InteractionResult("person", id, "social:" + interaction, 0, 0, begun.Accepted ? "done" : "refused", begun.Note));
+        return Result<InteractionResult>.Ok(new InteractionResult("person", id, "social:" + interaction, 0, 0, begun.Accepted ? "done" : "refused", PossessorLore.Mask(world, npc, other, begun.Note)));
     }
 
     /// <summary>#268: chama a pessoa que usa um móvel: ela levanta se quiser (decisão do motor); a recusa é a resposta <c>refused</c> com o motivo.</summary>
@@ -231,7 +241,7 @@ public static partial class PlayerInteractions
         if (world.FindNpc(new NpcId(id)) is not { } other) return Fail($"{PlayerCommands.NotFound} interact: pessoa ausente");
         var called = SocialInteractions.Call(world, ctx, npc, other);
         if (!called.IsSuccess) return Fail(called.Error!);
-        return Result<InteractionResult>.Ok(new InteractionResult("person", id, "call", 0, 0, called.Value!.Accepted ? "done" : "refused", called.Value.Note));
+        return Result<InteractionResult>.Ok(new InteractionResult("person", id, "call", 0, 0, called.Value!.Accepted ? "done" : "refused", PossessorLore.Mask(world, npc, other, called.Value.Note)));
     }
 
     private static Result<InteractionResult> Sale(WorldState world, TickContext ctx, Npc npc, BuildingId house, InteractionOffer offer)

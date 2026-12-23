@@ -15,7 +15,7 @@ public sealed record HomePiece(string Id, int Variation, FurnitureSpot? Spot);
 /// depois as camas de hospedagem que couberam. Função pura da planta e do catálogo.</summary>
 public static class HomeFurniture
 {
-    private sealed record Plan(ObjectCatalog Catalog, int Version, IReadOnlyList<HomePiece> Pieces);
+    private sealed record Plan(ObjectCatalog Catalog, CachedBuildingLayout Origin, int Version, IReadOnlyList<HomePiece> Pieces);
 
     private static readonly ConditionalWeakTable<Building, Plan> Cache = new();
 
@@ -23,10 +23,11 @@ public static class HomeFurniture
     public static IReadOnlyList<HomePiece> Of(Building building, ObjectCatalog catalog, int lodgingBeds = 0)
     {
         if (lodgingBeds != 0) return Compute(building, catalog, lodgingBeds);
+        var origin = BuildingLayoutCache.BaseOf(building); // #154: o prédio que ganha lote pode virar de lado, e a mobília vira com ele
         int version = building.Edit?.Version ?? -1;
-        if (Cache.TryGetValue(building, out var cached) && ReferenceEquals(cached.Catalog, catalog) && cached.Version == version) return cached.Pieces;
+        if (Cache.TryGetValue(building, out var cached) && ReferenceEquals(cached.Catalog, catalog) && ReferenceEquals(cached.Origin, origin) && cached.Version == version) return cached.Pieces;
         var pieces = Compute(building, catalog, 0);
-        Cache.AddOrUpdate(building, new Plan(catalog, version, pieces));
+        Cache.AddOrUpdate(building, new Plan(catalog, origin, version, pieces));
         return pieces;
     }
 
