@@ -166,7 +166,7 @@ public class Repair431Tests(ITestOutputHelper output)
         long dwelling = w.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value.Value;
         var waits = new List<(double, bool)>();
         BrokenStorage? open = null;
-        long since = 0, prev = paulo?.Wallet.Amount ?? 0, labor = 0, other = 0;
+        long since = 0, prev = paulo?.Wallet.Amount ?? 0, labor = 0, other = 0, lastNotice = 0;
         int k = 0, minHunger = 100;
         bool proSeen = false, wasRepairing = false, wasOut = false;
         Live(run, days, world =>
@@ -176,10 +176,12 @@ public class Repair431Tests(ITestOutputHelper output)
             {
                 if (paulo.BodyTask is { Use: "repair", Doing: true } t && t.Building == dwelling && PlayerGround.InsideBuilding(world, paulo) == dwelling) proSeen = true;
                 long delta = paulo.Wallet.Amount - prev;
+                bool sold = world.Careers!.Notices.Any(n => n.Id > lastNotice && Carpentry498Tests.SoldFurniture(n, paulo)); // #409: a cama velha do pai vendida à loja não é renda dele
+                if (world.Careers.Notices.Count > 0) lastNotice = Math.Max(lastNotice, world.Careers.Notices.Max(n => n.Id));
                 prev = paulo.Wallet.Amount;
                 minHunger = Math.Min(minHunger, paulo.IsAlive ? paulo.HungerAt(world.CurrentDate.TotalHours) : 0);
                 if (delta > 0 && (wasRepairing || wasOut)) labor += delta; // o conserto acabado paga a mão de obra (nesta casa, num chamado de outra ou, #491, num chamado fora do bairro)
-                else if (delta > 0)
+                else if (delta > 0 && !sold)
                 {
                     other += delta;
                     output?.WriteLine($"  entrada fora do conserto: +{delta} no dia {now / DayMs} às {now / (double)Hour % 24:F2} h ({paulo.CurrentAction}, {paulo.BodyTask?.Use})");
