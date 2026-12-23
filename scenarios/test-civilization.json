@@ -1,8 +1,8 @@
 {
-  "Width": 24,
-  "Height": 24,
+  "Width": 200,
+  "Height": 200,
   "Seed": 1,
-  "RegionSize": 5,
+  "RegionSize": 20,
   "TerrainIds": [
     1,
     2,
@@ -13,8 +13,8 @@
   ],
   "ResourceIds": [],
   "CostWeights": {
-    "Base": 0.3,
-    "AltitudeWeight": 0.05,
+    "Base": 0.00029761904761904765,
+    "AltitudeWeight": 0.00029761904761904765,
     "TerrainWeight": {
       "1": 1.0,
       "2": 1.5,
@@ -24,24 +24,24 @@
   "Settlements": [
     {
       "Name": "vale",
-      "X": 5,
-      "Y": 5
+      "X": 50,
+      "Y": 50
     },
     {
       "Name": "colina",
-      "X": 15,
-      "Y": 5
+      "X": 150,
+      "Y": 50
     },
     {
       "Name": "costa",
-      "X": 5,
-      "Y": 16
+      "X": 50,
+      "Y": 150
     }
   ],
   "InitialPopulation": 100,
   "Culture": 1,
-  "VillageX": 5,
-  "VillageY": 5,
+  "VillageX": 50,
+  "VillageY": 50,
   "CultureIds": [
     1
   ],
@@ -278,8 +278,8 @@
   "Workplaces": [
     {
       "LocationTypeId": 1,
-      "X": 4,
-      "Y": 5,
+      "X": 38,
+      "Y": 50,
       "MaxVacancies": 30,
       "Treasury": 500000,
       "Stock": {},
@@ -290,8 +290,8 @@
     },
     {
       "LocationTypeId": 3,
-      "X": 6,
-      "Y": 5,
+      "X": 62,
+      "Y": 50,
       "MaxVacancies": 6,
       "Treasury": 100000,
       "Stock": {
@@ -303,8 +303,8 @@
     },
     {
       "LocationTypeId": 4,
-      "X": 5,
-      "Y": 6,
+      "X": 50,
+      "Y": 62,
       "MaxVacancies": 4,
       "Treasury": 100000,
       "Stock": {
@@ -316,8 +316,8 @@
     },
     {
       "LocationTypeId": 1,
-      "X": 14,
-      "Y": 5,
+      "X": 138,
+      "Y": 50,
       "MaxVacancies": 12,
       "Treasury": 200000,
       "Stock": {},
@@ -328,8 +328,8 @@
     },
     {
       "LocationTypeId": 3,
-      "X": 16,
-      "Y": 5,
+      "X": 162,
+      "Y": 50,
       "MaxVacancies": 10,
       "Treasury": 300000,
       "Stock": {
@@ -341,8 +341,8 @@
     },
     {
       "LocationTypeId": 4,
-      "X": 15,
-      "Y": 6,
+      "X": 150,
+      "Y": 62,
       "MaxVacancies": 10,
       "Treasury": 300000,
       "Stock": {
@@ -354,8 +354,8 @@
     },
     {
       "LocationTypeId": 1,
-      "X": 4,
-      "Y": 16,
+      "X": 38,
+      "Y": 150,
       "MaxVacancies": 18,
       "Treasury": 250000,
       "Stock": {},
@@ -366,8 +366,8 @@
     },
     {
       "LocationTypeId": 3,
-      "X": 6,
-      "Y": 16,
+      "X": 62,
+      "Y": 150,
       "MaxVacancies": 6,
       "Treasury": 150000,
       "Stock": {
@@ -422,8 +422,8 @@
   "Cities": [
     {
       "Name": "vale",
-      "X": 5,
-      "Y": 5,
+      "X": 50,
+      "Y": 50,
       "FoundedAtTick": 0,
       "Treasury": 20000,
       "InitialPopulation": 50,
@@ -435,8 +435,8 @@
     },
     {
       "Name": "colina",
-      "X": 15,
-      "Y": 5,
+      "X": 150,
+      "Y": 50,
       "FoundedAtTick": 0,
       "Treasury": 20000,
       "InitialPopulation": 30,
@@ -448,8 +448,8 @@
     },
     {
       "Name": "costa",
-      "X": 5,
-      "Y": 16,
+      "X": 50,
+      "Y": 150,
       "FoundedAtTick": 0,
       "Treasury": 20000,
       "InitialPopulation": 20,
@@ -481,7 +481,7 @@
     ],
     "TransformationRules": []
   },
-  "_comment": "Cenario de referencia de seculos (#112 fatia D): 100 NPCs, 3 regioes habitaveis com recursos desiguais, 300 anos no noturno. Nomes so aqui (AD-023): tipo 1=lavoura, 3=oficina de ferramentas, 4=pedreira; recurso 1=comida, 2=agua, 3=ferramenta, 5=pedra. Doenca, clima e furto ligados pelos blocos Disease/Climate/Theft (ADR-0043); furto sem guarda (nenhuma profissao de guarda no cenario).",
+  "_comment": "Cenario de referencia de seculos (#112 fatia D): 100 NPCs, 3 regioes habitaveis com recursos desiguais, 300 anos no noturno. Mapa e custo de andar na escala do motor (ADR-0052): 1,5 m por celula, 300 m x 300 m, vilas a 150 m uma da outra (#141). Nomes so aqui (AD-023): tipo 1=lavoura, 3=oficina de ferramentas, 4=pedreira; recurso 1=comida, 2=agua, 3=ferramenta, 5=pedra. Doenca, clima e furto ligados pelos blocos Disease/Climate/Theft (ADR-0043); furto sem guarda (nenhuma profissao de guarda no cenario).",
   "Appearance": {
     "Heritability": 0.6
   },

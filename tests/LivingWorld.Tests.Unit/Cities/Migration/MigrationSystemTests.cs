@@ -299,6 +299,26 @@ public class MigrationSystemTests
         Assert.Equal(destination.Id, npc.City);
     }
 
+    /// <summary>#141: a falta de chão é do mapa inteiro. Quem já tem casa não a larga por isso: antes, com o mapa cheio, todas as casas do
+    /// cenário de referência mudavam de cidade todo dia e a vila morria na estrada.</summary>
+    [Fact]
+    public void Housed_family_stays_when_the_whole_map_is_full()
+    {
+        int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
+        var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 703);
+        var (origin, destination) = MakeTwoCities(world);
+        world.AddBuilding(new Building(
+            new BuildingId(1), origin.Id, buildingTypeId: 1, completedAtTick: 0,
+            position: new CellCoord(0, 0), orientation: 0));
+        var (npc, household) = SeedTwoOneNpcHouseholds(world, origin.Id, destination.Id, originFood: 1000, destinationFood: 0);
+        household.LiveIn(new BuildingId(1));
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+
+        Assert.Equal(origin.Id, npc.City);
+        Assert.Null(household.PendingRelocationCity);
+    }
+
     [Fact]
     public void Land_scarce_single_city_world_does_not_crash_or_force_relocation_with_no_candidate()
     {

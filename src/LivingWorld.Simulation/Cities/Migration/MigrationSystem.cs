@@ -91,7 +91,9 @@ public sealed class MigrationSystem : ISimulationSystem
             if (head is not { IsAlive: true }) continue; // só household materializado decide
 
             var currentCity = head.City;
-            bool landScarce = IsLandScarce(currentCity);
+            // #141: a falta de chão é do mapa inteiro, igual em toda cidade: quem já tem casa não ganha nada em sair dela. Antes, com o
+            // mapa cheio, todas as casas mudavam de cidade todo dia (1 260 mudanças por mês em 42 casas) e a vila morria na estrada.
+            bool landScarce = household.Dwelling is null && IsLandScarce(currentCity);
             if (!NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds)) continue;
 
             City? bestCity = null;
