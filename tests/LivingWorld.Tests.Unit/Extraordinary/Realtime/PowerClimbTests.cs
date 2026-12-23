@@ -108,14 +108,16 @@ public class PowerClimbTests
     {
         var (a, building, street, _, height) = Wall(Grip);
         ToTheRoof(a, height);
-        for (int i = 0; i < 200; i++)
+        double last = -1;
+        for (int i = 0; i < 600 && PlayerCombat.Where(a.World, a.Hero).X > last; i++) // até a parede do outro lado, seja qual for a largura
         {
+            last = PlayerCombat.Where(a.World, a.Hero).X;
             a.Service.Walk(a.World, "alan", 1000, 0);
             a.Fast(Fine);
             Assert.Equal(building.Id.Value, Under(a)); // para na beira, não cai
             Assert.Equal(height, Height(a), 1);
         }
-        Assert.True(a.Hero.CurrentLocation.X > street.X + 1);
+        Assert.NotEqual(building.Id.Value, PlayerGround.BuildingIdAt(a.World, new CellCoord(a.Hero.CurrentLocation.X + 1, street.Y))); // chegou à beira
         a.Service.Walk(a.World, "alan", 0, 0);
         Assert.StartsWith(PlayerCommands.Conflict, a.Service.Jump(a.World, "alan").Error);
         Use(a); // sem altura, desce
@@ -190,15 +192,28 @@ public class PowerClimbTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Who_loses_the_power_on_the_roof_falls_to_the_street_and_never_into_the_house(bool another)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 40)] // já longe da beira
+    public void Who_loses_the_power_on_the_roof_falls_to_the_street_and_never_into_the_house(bool another, int steps)
     {
         var (a, _, _, _, height) = Wall($"{Grip}, {Spring}", also: another ? "mola" : null);
         ToTheRoof(a, height);
+        for (int i = 0; i < steps; i++)
+        {
+            a.Service.Walk(a.World, "alan", 1000, 0);
+            a.Fast(Fine);
+        }
+        a.Service.Walk(a.World, "alan", 0, 0);
         ExtraordinaryStateSystem.Lose(a.World, a.Ctx, a.Hero, "garra", "teste");
-        Assert.Equal(another, PowerMobility.HeightM(a.World, a.Hero) > 0); // quem ainda porta algo cai em arco
-        a.Fast(6000);
+        Assert.Equal(another, PowerMobility.HeightM(a.World, a.Hero) > 0); // quem ainda porta algo cai com o tempo
+        double top = 0;
+        for (int i = 0; i < 200; i++)
+        {
+            top = Math.Max(top, Height(a));
+            a.Fast(Fine);
+        }
+        Assert.True(top <= height + 0.01, $"{top} de {height}"); // quem cai não sobe antes
         Assert.Equal(0, Height(a));
         Assert.Null(Under(a));
     }

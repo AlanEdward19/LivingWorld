@@ -11,24 +11,26 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 public static partial class PowerForms
 {
     private const int ContactCells = 1;
+    internal const string Training = "training:", Emotion = "emotion:";
 
     /// <summary>O domínio subiu, ou a pessoa sentiu algo: se isso já ensina uma forma, ou derruba a de agora, marca a conferência para já. Marcar,
-    /// em vez de mudar aqui, deixa quem chamou acabar o que fazia com o portador.</summary>
-    internal static void Notice(WorldState world, Npc npc)
+    /// em vez de mudar aqui, deixa quem chamou acabar o que fazia com o portador. <paramref name="by"/> (<see cref="Training"/> ou
+    /// <see cref="Emotion"/>) é o que mudou: as regras do outro tipo nem são lidas, porque isto roda a cada emoção sentida.</summary>
+    internal static void Notice(WorldState world, Npc npc, string by)
     {
         if (!world.Extraordinary.Enabled || !npc.IsAlive || world.CarrierOf(npc.Id) is not { } carrier) return;
         long tick = world.CurrentDate.TotalHours;
-        if (Teachable(world, npc, carrier, tick) || Shaken(world, npc, carrier, tick)) ScheduleCheck(world, npc, world.CurrentDate.TotalMilliseconds + 1);
+        if (Teachable(world, npc, carrier, tick, by) || by == Emotion && Shaken(world, npc, carrier, tick)) ScheduleCheck(world, npc, world.CurrentDate.TotalMilliseconds + 1);
     }
 
-    private static bool Teachable(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, long tick)
+    private static bool Teachable(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, long tick, string by)
     {
         foreach (string powerId in carrier.PowerIds)
             foreach (var form in PowerEffects.Find(world, powerId)?.Forms ?? [])
             {
                 if (Knows(carrier, form)) continue;
                 foreach (string token in form.Learn)
-                    if (PowerFormTokens.Learn(token) is { IsSuccess: true, Value: { Kind: not PowerLearnKind.Contact } rule } && Reached(world, npc, carrier, rule, tick)) return true;
+                    if (token.StartsWith(by, StringComparison.Ordinal) && PowerFormTokens.Learn(token) is { IsSuccess: true, Value: var rule } && Reached(world, npc, carrier, rule, tick)) return true;
             }
         return false;
     }
@@ -38,7 +40,7 @@ public static partial class PowerForms
     {
         if (carrier.Runtime?.FormId is null || PowerEffects.ActiveForm(world, carrier) is not { } form) return false;
         foreach (string token in form.Loss)
-            if (PowerFormTokens.Loss(token) is { IsSuccess: true, Value: { Kind: PowerLossKind.Emotion } rule } && Feels(world, npc, rule.Key, tick) >= rule.Level) return true;
+            if (token.StartsWith(Emotion, StringComparison.Ordinal) && PowerFormTokens.Loss(token) is { IsSuccess: true, Value: { Kind: PowerLossKind.Emotion } rule } && Feels(world, npc, rule.Key, tick) >= rule.Level) return true;
         return false;
     }
 

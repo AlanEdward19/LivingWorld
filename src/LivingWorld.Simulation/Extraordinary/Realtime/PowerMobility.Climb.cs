@@ -197,10 +197,7 @@ public static partial class PowerMobility
         if (OnRoof(world, npc, air))
         {
             if (Beside(world, npc, target, c => OpenGround(world, c)) is not { } street) return;
-            const double skin = 0.01;
-            var (x, y) = PlayerCombat.Where(world, npc);
-            Place(world, ctx, npc, street, ((long)Math.Round(Math.Clamp(x, street.X + skin, street.X + 1 - skin) * FinePose.PerCell),
-                (long)Math.Round(Math.Clamp(y, street.Y + skin, street.Y + 1 - skin) * FinePose.PerCell)));
+            PassEdge(world, ctx, npc, street);
         }
         var roof = Beside(world, npc, null, c => RoofAt(world, c)?.Id == building.Id);
         var carrier = world.CarrierOf(npc.Id)!;
@@ -210,6 +207,15 @@ public static partial class PowerMobility
         });
         Press(world, ctx, npc);
         PowerForms.Reschedule(world, ctx, npc);
+    }
+
+    /// <summary>Passa a beira do telhado para fora, sobre a célula da rua ao lado.</summary>
+    private static void PassEdge(WorldState world, TickContext ctx, Npc npc, CellCoord street)
+    {
+        const double skin = 0.01;
+        var (x, y) = PlayerCombat.Where(world, npc);
+        Place(world, ctx, npc, street, ((long)Math.Round(Math.Clamp(x, street.X + skin, street.X + 1 - skin) * FinePose.PerCell),
+            (long)Math.Round(Math.Clamp(y, street.Y + skin, street.Y + 1 - skin) * FinePose.PerCell)));
     }
 
     /// <summary>O passo solto de quem escala: no telhado, só sobre o mesmo prédio; na parede, só encostado nela.</summary>
@@ -240,14 +246,43 @@ public static partial class PowerMobility
     private static bool Lost(WorldState world, Npc npc, PowerAir air) =>
         world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !PowerEffects.Has(world, carrier, air.PowerId);
 
+    /// <summary>Do meio do telhado até a célula dele que toca a rua mais próxima; nulo se nenhuma toca.</summary>
+    private static PowerLaunch? EdgeRun(WorldState world, Npc npc, PowerAir air)
+    {
+        const double mps = 4;
+        var street = NearestOpen(world, PlayerGround.PoseOf(world, npc));
+        var (x, y) = PlayerCombat.Where(world, npc);
+        CellCoord? edge = null;
+        double nearest = double.MaxValue;
+        foreach (var (dx, dy) in (ReadOnlySpan<(int, int)>)[(0, -1), (-1, 0), (1, 0), (0, 1)])
+        {
+            var cell = new CellCoord(street.X + dx, street.Y + dy);
+            if (RoofAt(world, cell)?.Id.Value == air.AnchorBuilding && Squared(cell.X + 0.5, cell.Y + 0.5, x, y) is var distance && distance < nearest) (edge, nearest) = (cell, distance);
+        }
+        if (edge is not { } to) return null;
+        double height = HeightM(air, world.CurrentDate.TotalMilliseconds);
+        return new(ArcAir(air.PowerId, PowerAir.Leap, world.CurrentDate.TotalMilliseconds, ClimbMs(Math.Sqrt(nearest) * world.Players.CellM, mps), (x, y), to, height, height, 0), to);
+    }
+
+    /// <summary>Da beira, cai rente à parede; do meio do telhado, corre até a beira primeiro, na altura em que está (<see cref="OnDue"/> o derruba lá).</summary>
     private static void FallOff(WorldState world, TickContext ctx, Npc npc, PowerAir air)
     {
-        if (Fall(world, npc, air with { ClimbMps = FallMps }) is { } fall)
+        if (Beside(world, npc, null, c => OpenGround(world, c)) is { } street)
+        {
+            PassEdge(world, ctx, npc, street);
+            Press(world, ctx, npc);
+        }
+        else if (EdgeRun(world, npc, air) is { } run)
+        {
+            Begin(world, ctx, npc, run);
+            return;
+        }
+        else if (Fall(world, npc, air with { ClimbMps = FallMps }) is { } fall)
         {
             Begin(world, ctx, npc, fall);
             return;
         }
-        Place(world, ctx, npc, NearestOpen(world, PlayerGround.PoseOf(world, npc)), null);
+        else Place(world, ctx, npc, NearestOpen(world, PlayerGround.PoseOf(world, npc)), null);
         Turn(world, ctx, npc, air with { Kind = PowerAir.Flight, AnchorBuilding = null, ClimbMps = FallMps }, 0, 0);
     }
 

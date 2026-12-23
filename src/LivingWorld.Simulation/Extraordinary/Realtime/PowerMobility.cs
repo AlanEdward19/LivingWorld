@@ -296,10 +296,12 @@ public static partial class PowerMobility
             var here = !arc ? PlayerGround.PoseOf(world, npc)
                 : new CellCoord((int)Math.Floor(air.ToX / (double)FinePose.PerCell), (int)Math.Floor(air.ToY / (double)FinePose.PerCell));
             PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = null } });
-            if (arc && RoofAt(world, here) is { } roof && ClimbOf(world, npc) is { } climb)
+            if (arc && air.ToCm > 0 && RoofAt(world, here) is { } roof)
             {
+                var climb = ClimbOf(world, npc);
                 Place(world, ctx, npc, here, (air.ToX, air.ToY));
-                Stand(world, ctx, npc, climb, roof, HeightM(roof), 0);
+                Stand(world, ctx, npc, climb ?? (air.PowerId, default), roof, HeightM(roof), 0);
+                if (climb is null && AirOf(world, npc) is { } perch) FallOff(world, ctx, npc, perch); // não tem mais com que ficar ali
                 return;
             }
             bool open = OpenGround(world, here);

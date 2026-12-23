@@ -56,7 +56,7 @@ public static class PowerCasts
             runtime = runtime with { Casts = casts.Count == 0 ? null : casts };
         }
         PowerEnergy.Commit(world, npc, carrier with { Runtime = runtime });
-        if (practiced > 0) PowerForms.Notice(world, npc);
+        if (practiced > 0) PowerForms.Notice(world, npc, PowerForms.Training);
     }
 
     /// <summary>O disparo saiu, ou seguiu adiante de quem deixou o caminho: o uso visível passa a dizer quando e onde ele bate. Nulo = perdeu-se no
