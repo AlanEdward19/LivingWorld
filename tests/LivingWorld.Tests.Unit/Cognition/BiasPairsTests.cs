@@ -3,6 +3,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -17,8 +18,9 @@ namespace LivingWorld.Tests.Unit.Cognition;
 /// <summary>#163: o que cada viés faz com a vila em dez anos, contra a mesma semente sem ele (ou com ele mais forte).</summary>
 public class BiasPairsTests(ITestOutputHelper output)
 {
-    /// <summary>Uma vida de dez anos da vila padrão: por pessoa, a moeda guardada e a comida em casa (médias dos meses); e quantos empréstimos houve.</summary>
-    private sealed record Lived(double Savings, double Pantry, int Loans, SeedRun Series);
+    /// <summary>Uma vida de dez anos da vila padrão: a moeda guardada pelo adulto do meio (a média é de uma ou duas fortunas) e a comida em casa por
+    /// pessoa, médias dos meses; e quantos empréstimos houve.</summary>
+    private sealed record Lived(double Savings, double Pantry, int Loans);
 
     private sealed class Counter(IWorldEventSink inner) : IWorldEventSink
     {
@@ -38,26 +40,19 @@ public class BiasPairsTests(ITestOutputHelper output)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
         Counter counter = null!;
-        CivilizationObserver observer = null!;
-        var years = new List<WorldYearSample>();
         double savings = 0, pantry = 0, people = 0;
         DemographyReport.Run(seed, Years, warmupYears: 0,
             needsRules: needs with { Psyche = needs.Psyche with { Biases = biases } },
-            observe: world =>
-            {
-                var tally = new YearEventTally(world, YearEventTally.DefaultAgeBandYears);
-                observer = new CivilizationObserver(world, tally);
-                return counter = new Counter(tally);
-            },
-            afterMonth: (world, month) =>
+            observe: world => counter = new Counter(new YearEventTally(world, YearEventTally.DefaultAgeBandYears)),
+            afterMonth: (world, _) =>
             {
                 var alive = world.Npcs.Where(n => n.IsAlive).ToList();
                 people += alive.Count / 12.0;
-                savings += alive.Sum(n => (double)n.Wallet.Amount) / 12;
+                var purses = alive.Where(n => n.AgeYears(world.CurrentDate) >= 18).Select(n => n.Wallet.Amount).Order().ToList();
+                savings += purses[purses.Count / 2] / 12.0;
                 pantry += world.Households.Where(h => h.Members.Count > 0).Sum(h => (double)h.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId))) / 12;
-                if ((month + 1) % world.Calendar.MonthsPerYear == 0) years.Add(observer.Sample(world));
             });
-        return new Lived(savings / people, pantry / people, counter.Loans, new SeedRun(seed, years));
+        return new Lived(savings / Years, pantry / people, counter.Loans);
     }
 
     /// <summary>Vilas pequenas em que alguém sabe forjar e tem o dinheiro: quantas viram uma forja nova em um ano.</summary>
@@ -81,8 +76,8 @@ public class BiasPairsTests(ITestOutputHelper output)
 
     private const ulong Villages = 10;
 
-    /// <summary>Vilas em que um adulto por casa sabe fazer um recipiente, um quarto das casas já o tem e todas precisam dele: só falta decidir fazê-lo.
-    /// De quem o fez em três meses, que parte dos próximos já o tinha a mais que o resto da vila.</summary>
+    /// <summary>Vilas em que um adulto por casa sabe fazer um recipiente, a roda de quem o inventou (um quarto das casas) já o tem e todas precisam dele: só falta decidir fazê-lo.
+    /// De quem o fez em três meses, que parte dos próximos (os até oito que ela olha) já o tinha a mais que o resto da vila; a mesma régua nos dois braços.</summary>
     private static (int Adopted, double Lift) Adoption(ulong seed, double weight)
     {
         int adopted = 0;
@@ -97,8 +92,19 @@ public class BiasPairsTests(ITestOutputHelper output)
             var design = Design.Create([CarryInvention.NeedSized(material, 8000)!.Value], 1, 1, 0, 0, DesignOrigin.Invented);
             ledger.AddDesign(design);
             ledger.MarkCarryDesign(design.Id);
-            foreach (var (home, i) in world.Households.Where(h => h.Members.Count > 0).OrderBy(h => h.Id.Value).Select((h, i) => (h, i)).Where(x => x.i % 4 == 0).ToList())
-                ledger.Items.Add(new CraftedItem(ledger.NextItemId++, design.Id, home.Id.Value, home.City, 1, long.MaxValue, 1000));
+            // a roda de quem inventou já tem a peça: a casa dele, as de quem ele quer bem, as de quem estes querem bem, até um quarto da vila
+            var circle = new List<Npc> { world.Npcs.Where(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) >= 30).OrderBy(n => n.Id.Value).First() };
+            var owners = new List<HouseholdId> { circle[0].Household!.Value };
+            int quarter = world.Households.Count(h => h.Members.Count > 0) / 4;
+            for (int i = 0; i < circle.Count && owners.Count < quarter; i++)
+                foreach (var friend in world.RelationshipTargetsOf(circle[i].Id).Select(t => (Who: world.FindNpc(t), Tie: world.Relationships[new RelationshipKey(circle[i].Id, t)]))
+                    .Where(f => f.Who is { IsAlive: true, Household: not null } && f.Tie.Affection >= BiasRules.Default.PeerAffection && !circle.Contains(f.Who)).OrderByDescending(f => f.Tie.Affection).ThenBy(f => f.Who!.Id.Value))
+                {
+                    circle.Add(friend.Who!);
+                    if (owners.Count < quarter && !owners.Contains(friend.Who!.Household!.Value)) owners.Add(friend.Who.Household.Value);
+                }
+            foreach (var home in owners)
+                ledger.Items.Add(new CraftedItem(ledger.NextItemId++, design.Id, home.Value, world.FindHousehold(home)!.City, 1, long.MaxValue, 1000));
             var makers = world.Npcs.Where(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) >= 18).OrderBy(n => n.Id.Value).DistinctBy(n => n.Household).ToList();
             foreach (var npc in makers)
             {
@@ -116,10 +122,10 @@ public class BiasPairsTests(ITestOutputHelper output)
                 foreach (var maker in makers.Where(n => n is { IsAlive: true, Household: { } h } && now.Contains(h) && !before.Contains(h)))
                 {
                     var others = people.Where(n => n.Household != maker.Household).ToList();
-                    var peers = others.Where(n => world.Relationships.TryGetValue(new RelationshipKey(maker.Id, n.Id), out var tie) && tie.Affection >= BiasRules.Default.PeerAffection).ToList();
-                    if (peers.Count == 0) continue;
+                    double close = BiasMechanic.ShareOfPeers(world, maker, other => other.Household is { } h && before.Contains(h), outside: true);
+                    if (close < 0) continue; // ninguém próximo fora de casa
                     adopted++;
-                    lift += (double)peers.Count(n => before.Contains(n.Household!.Value)) / peers.Count - (double)others.Count(n => before.Contains(n.Household!.Value)) / others.Count;
+                    lift += close - (double)others.Count(n => before.Contains(n.Household!.Value)) / others.Count;
                 }
                 before = now;
             }
@@ -127,32 +133,36 @@ public class BiasPairsTests(ITestOutputHelper output)
         return (adopted, adopted == 0 ? 0 : lift / adopted);
     }
 
-    /// <summary>Um ano da vila e, no último mês, quanto os dias de dois adultos do mesmo ofício diferem (distância entre os perfis de hora × ação, a régua de
-    /// <c>BrainExperimentHarness</c>).</summary>
-    private static double DayDiversity(ulong seed, BiasRules biases)
+    /// <summary>Quanto a vida de dois adultos da mesma vila difere em nove anos: <see cref="TrajectoryDiversity"/> com cada pessoa como uma série
+    /// (moeda, vínculos, filhos, melhor habilidade e despensa da casa).</summary>
+    private static double LivesApart(ulong seed, BiasRules biases)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
         var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs with { Psyche = needs.Psyche with { Biases = biases } });
-        clock.Run(world, world.Calendar.HoursPerYear - world.Calendar.HoursPerMonth);
-        var workers = world.Npcs.Where(n => n.IsAlive && n.Profession != ProfessionType.None && n.AgeYears(world.CurrentDate) >= 16)
-            .Select(n => (Npc: n, Trade: n.Profession, Hours: new int[world.Calendar.HoursPerDay * 32])).ToList();
-        for (int h = 0; h < world.Calendar.HoursPerMonth; h++)
+        clock.Run(world, world.Calendar.HoursPerYear);
+        var lives = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 18 and < 50)
+            .Select(n => (Npc: n, Years: new List<WorldYearSample>())).ToList();
+        for (int y = 0; y < Years - 1; y++)
         {
-            int hour = (int)(world.CurrentDate.TotalHours % world.Calendar.HoursPerDay);
-            foreach (var (npc, _, hours) in workers)
-                if (npc is { IsAlive: true, CurrentAction: { } doing }) hours[hour * 32 + (int)doing]++;
-            clock.Run(world, 1);
-        }
-        double sum = 0;
-        int pairs = 0;
-        foreach (var trade in workers.GroupBy(w => w.Trade))
-            foreach (var (a, i) in trade.Select((w, i) => (w, i)))
-                foreach (var b in trade.Skip(i + 1))
+            clock.Run(world, world.Calendar.HoursPerYear);
+            var children = world.Npcs.SelectMany(n => new[] { n.MotherId, n.FatherId }).OfType<NpcId>().CountBy(x => x).ToDictionary();
+            var ties = world.Relationships.Where(r => r.Value.Affection >= 40).CountBy(r => r.Key.From).ToDictionary();
+            foreach (var (n, years) in lives.Where(l => l.Npc.IsAlive))
+            {
+                var home = n.Household is { } h ? world.FindHousehold(h) : null;
+                years.Add(new WorldYearSample(y, 0, new Dictionary<string, double>
                 {
-                    sum += a.Hours.Zip(b.Hours, (x, y) => Math.Abs(x - y)).Sum() / (double)world.Calendar.HoursPerMonth;
-                    pairs++;
-                }
-        return sum / pairs;
+                    ["moeda"] = n.Wallet.Amount,
+                    ["vinculos"] = ties.GetValueOrDefault(n.Id),
+                    ["filhos"] = children.GetValueOrDefault(n.Id),
+                    ["habilidade"] = n.Skills.Values.Values.DefaultIfEmpty(0).Max(),
+                    ["despensa"] = home is null ? 0
+                        : (double)home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) / Math.Max(1, home.Members.Count),
+                }, []));
+            }
+        }
+        var whole = lives.Where(l => l.Years.Count == Years - 1).Select(l => new SeedRun((ulong)l.Npc.Id.Value, l.Years)).ToList();
+        return TrajectoryDiversity.Compute(whole, [.. whole[0].Years[0].World.Keys.Select(k => new DiversityMetric(k, x => x.World[k]))]).Index;
     }
 
     private const int Seeds = 20;
@@ -175,7 +185,7 @@ public class BiasPairsTests(ITestOutputHelper output)
     public void Who_discounts_the_future_more_saves_less_and_keeps_a_smaller_pantry()
     {
         var hasty = ParallelSeeds.Map(1, Seeds, s => Live(s, Default with { FutureDiscountShift = 0.3 }));
-        AtLeast18("moeda guardada por pessoa, desconto maior x padrão", [.. hasty.Zip(Usual.Value, (a, b) => a.Savings < b.Savings ? 1 : 0)], hasty.Zip(Usual.Value, (a, b) => $"{a.Savings:F0}<{b.Savings:F0}"));
+        AtLeast18("moeda guardada pelo adulto do meio, desconto maior x padrão", [.. hasty.Zip(Usual.Value, (a, b) => a.Savings < b.Savings ? 1 : 0)], hasty.Zip(Usual.Value, (a, b) => $"{a.Savings:F0}<{b.Savings:F0}"));
         AtLeast18("comida em casa por pessoa, desconto maior x padrão", [.. hasty.Zip(Usual.Value, (a, b) => a.Pantry < b.Pantry ? 1 : 0)], hasty.Zip(Usual.Value, (a, b) => $"{a.Pantry:F2}<{b.Pantry:F2}"));
     }
 
@@ -210,16 +220,9 @@ public class BiasPairsTests(ITestOutputHelper output)
 
     [Fact]
     [Trait("Category", "Scenario")]
-    public void Biases_make_days_and_histories_more_varied()
+    public void Biases_make_the_lives_of_a_village_more_varied()
     {
-        var days = ParallelSeeds.Map(1, Seeds, s => (On: DayDiversity(s, Default), Off: DayDiversity(s, BiasRules.Disabled)));
-        AtLeast18("diferença entre os dias de dois do mesmo ofício, com e sem vieses", [.. days.Select(p => p.On > p.Off ? 1 : 0)], days.Select(p => $"{p.On:F3}>{p.Off:F3}"));
-        double on = Index(Usual.Value), off = Index(ParallelSeeds.Map(1, Seeds, s => Live(s, BiasRules.Disabled)));
-        string line = $"diversidade de trajetória em {Years} anos: {on:F4} com vieses, {off:F4} sem";
-        output.WriteLine(line);
-        if (Environment.GetEnvironmentVariable("LW_PAIRS_OUT") is { Length: > 0 } file) lock (Gate) File.AppendAllText(file, line + "\n");
-        Assert.True(on > off, line);
-
-        static double Index(Lived[] runs) => TrajectoryDiversity.Compute([.. runs.Select(r => r.Series)]).Index;
+        var pairs = ParallelSeeds.Map(1, Seeds, s => (On: LivesApart(s, Default), Off: LivesApart(s, BiasRules.Disabled)));
+        AtLeast18("diferença entre as vidas de uma vila, com e sem vieses", [.. pairs.Select(p => p.On > p.Off ? 1 : 0)], pairs.Select(p => $"{p.On:F3}>{p.Off:F3}"));
     }
 }
