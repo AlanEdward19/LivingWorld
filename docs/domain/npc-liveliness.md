@@ -36,7 +36,7 @@ semente e `summary.individuals` (`median`, `min`, `max`).
 | `bonds_outside`, `isolated` | vínculos fora de casa, família e trabalho; fração sem nenhum | 0; 1 | |
 | `motive_<motivo>` | por que decidiu: rotina, urgência, plano, memória, emoção, jeito de ser | só rotina | |
 | `motive_evenness` | quão repartidos são os motivos (bits) | 0 | máximo |
-| `life_<evento>`, `life_events` | casamento, separação, ofício, mudança, luto, negócio, crime sofrido, por pessoa-década | 0 | altíssimo |
+| `life_<evento>`, `life_events` | casamento, separação, ofício, mudança, luto, negócio (também o reaberto), crime sofrido (também o furto que falhou), por pessoa-década | 0 | altíssimo |
 | `life_diversity` | fração de anos × estados (ofício, emprego, união, filhos, oficina) em que duas vidas diferem | 0 | acaso |
 
 O motivo sai do rastro real da decisão: na urgente, cada termo da ação vencedora pesa pelo tamanho que teve na soma; na calma, vale a

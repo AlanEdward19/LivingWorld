@@ -162,6 +162,23 @@ public class LivelinessTallyTests
         Assert.False(LivelinessObserver.IsOutside(c, d));
     }
 
+    /// <summary>O lado do pai conta como o da mãe, e quem é casado não é laço de fora mesmo em casas separadas.</summary>
+    [Theory]
+    [InlineData("pai")]
+    [InlineData("irmão só de pai")]
+    [InlineData("cônjuge")]
+    public void The_fathers_side_and_the_spouse_are_family_too(string tie)
+    {
+        var people = ScenarioRunner.Create(1).World.Npcs;
+        var (a, b) = people.SelectMany(x => people.Select(y => (x, y))).First(p => p.x != p.y && p.x.Spouse is null && p.y.Spouse is null
+            && p.x is { MotherId: null, FatherId: null } && p.y is { MotherId: null, FatherId: null } && LivelinessObserver.IsOutside(p.x, p.y));
+        if (tie == "pai") a.RecordParents(new NpcId(9_001), b.Id);
+        else if (tie == "cônjuge") { a.Marry(b.Id); b.Marry(a.Id); }
+        else { a.RecordParents(new NpcId(9_001), new NpcId(9_003)); b.RecordParents(new NpcId(9_002), new NpcId(9_003)); }
+        Assert.False(LivelinessObserver.IsOutside(a, b));
+        Assert.False(LivelinessObserver.IsOutside(b, a));
+    }
+
     [Fact]
     public void Band_is_the_median_and_the_extremes_of_the_seeds()
     {
