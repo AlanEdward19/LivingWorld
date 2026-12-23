@@ -1,6 +1,6 @@
 # Fase 16 — Potência
 
-**Status**: critérios da fase provados como na tabela; a fase fecha quando o dono concordar. O que segue aberto está em "O que falta".
+**Status**: critérios provados como na tabela, menos os 100 anos (#877); fechar a fase é decisão do dono. O que segue aberto está em "O que falta".
 
 > **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por `IExtraordinaryMechanic`; os
 > atributos do NPC vivem numa tabela única (`NpcStatAccessors`). O catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do
@@ -28,14 +28,14 @@ dinheiro/recursos. Critérios finais: `rules/eval-criteria.md`.
 ## Critérios de verificação
 | Critério | Prova |
 |---|---|
-| Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário | `PowersPairedWorldTests` (cada primitiva usada na vila do menu: em quem usa e em quem recebe só mudam os campos declarados, nos outros nada) |
+| Nenhuma mutação fora do descritor; todo efeito declarado coberto no cenário | `PowersPairedWorldTests` (cada primitiva usada na vila do menu: o custo é cobrado, o efeito acontece, e em quem usa e em quem recebe só mudam os campos declarados, nos outros nada; as 21 passivas, que valem enquanto a pessoa as porta, estão numa lista com quem as lê e o teste de cada uma) |
 | Falha cobra o mesmo custo do sucesso (custo + `ResolutionCheck`), 10/10 seeds | `ExtraordinaryCloseoutScenarioTests` |
 | `Enabled = false` zera o sistema: nenhum portador, evento ou sistema, e a vila vive igual à que nunca teve o bloco | `PowersPairedWorldTests` · `ExtraordinaryIntegrationTests` |
-| Conservação de dinheiro, 10 anos da vila inteira, com os poderes que as pessoas usam por si | `PowersPairedWorldTests` |
-| Conservação de estoque: os poderes sozinhos não criam nem gastam (90 dias, ativos e passivos), nem o uso de cada um | `PowersPairedWorldTests` |
+| Conservação de dinheiro: a cada tick, 10 anos da vila inteira, com os poderes que as pessoas usam por si | `PowersPairedWorldTests` (`Scenario`: corre à noite) |
+| Conservação de estoque: a cada tick com só os poderes a correr (90 dias, ativos e passivos), e em volta de cada uso nos 10 anos da vila. O estoque da vila inteira não é conferido: ela planta, come e constrói | `PowersPairedWorldTests` |
 | Habilidade não atravessa nascimento; predisposição sim | `ExtraordinaryHeredityTests` · `PowerInheritanceNatalityTests` |
-| Mesma seed, culturas opostas → reações diferentes, 10/10 | `ExtraordinaryStateTransitionTests` (o registro da reação) |
-| Desligar o sistema muda o mundo | `PowersPairedWorldTests` (3 sementes: em 20 dias a vida das pessoas já é outra, sem contar a configuração) |
+| Mesma seed, culturas opostas → reações de sinal contrário, 10/10 | `PowerConductTests` (o mesmo poder, a mesma testemunha: o afeto dela sobe onde o costume admira e desce onde odeia) |
+| Desligar o sistema muda o mundo | `PowersPairedWorldTests` (3 sementes: em 20 dias as pessoas já estão diferentes: saúde, necessidades, lugar, dinheiro ou temperamento) |
 
 ## O que falta
 - **Token tolerado**: a carga aceita tokens que o catálogo não lista, sem efeito (`movement.levitar:3`) ou lidos como o parecido (`npc.teleportx:5`), por
@@ -43,7 +43,7 @@ dinheiro/recursos. Critérios finais: `rules/eval-criteria.md`.
 - **#825**: poder desde a criação do mundo, nomes e o que sobrou do tempo real (#693, entregue: energia, formas, combate e a
   reação da cidade que muda a conduta de quem vê, `CulturalResponses[].Reaction`).
 - **#853**: o que está no bolso dimensional some ou fica preso quando o poder é revogado.
-- Conservação por 100 anos com poderes ligados: hoje a prova é de 10.
+- **#877**: conservação por 100 anos com poderes ligados. Hoje a prova é de 10 anos em 3 sementes, em que a vila usa por si só 10 das primitivas.
 
 ## Resoluções de ativação
 - Tempo bloqueado até Fase 18. Longevidade reagenda morte com cadeia causal.

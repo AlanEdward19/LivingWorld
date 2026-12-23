@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Behavior;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Packs;
@@ -10,16 +11,21 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Unit.Behavior;
 using LivingWorld.Tests.Unit.Extraordinary.Engine;
+using LivingWorld.Tests.Unit.Extraordinary.Mechanics;
+using LivingWorld.Tests.Unit.Extraordinary.Realtime;
+using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.Unit.Extraordinary;
 
 /// <summary>#64, o cenário pareado da Fase 16: a vila do menu com um poder para <b>cada</b> primitiva do catálogo público, montado a partir da resposta da rota,
 /// e a mesma vila com o extraordinário desligado. Uma mecânica nova entra aqui sozinha.</summary>
-public class PowersPairedWorldTests
+public class PowersPairedWorldTests(ITestOutputHelper output)
 {
     private static IReadOnlyList<PowerPrimitiveResponse> Catalog { get; } = PowerPrimitivesEndpoints.Build(ExtraordinaryMechanicRegistry.Default).Primitives;
 
@@ -46,6 +52,7 @@ public class PowersPairedWorldTests
                     ["Effects"] = new JsonArray(t.Cost ? "npc.social:1" : t.Token),
                     ["Costs"] = new JsonArray(t.Cost ? t.Token : "carrier.sleep:1"),
                     ["Mode"] = mode,
+                    ["ManifestationCondition"] = t.Token.StartsWith("bond.oath:", StringComparison.Ordinal) ? "carrier:action:Idle" : null, // o juramento só pesa em quem o quebra
                     ["Reliability"] = "Guaranteed",
                     ["Energy"] = new JsonObject { ["Max"] = 100, ["Start"] = 1 }, // as primitivas de energia só valem num poder que a tem
                 })]),
@@ -67,8 +74,10 @@ public class PowersPairedWorldTests
         return (loaded.Value.World, new WorldClock(loaded.Value.Clock.Systems, sink: heard), heard);
     }
 
+    /// <summary>Carteiras, caixas, cofres e fundos das cidades, e o que o fundador deixou guardado na obra, menos o cunhado e mais o destruído.</summary>
     private static long Money(WorldState world) =>
-        world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount) - world.MoneyMinted.Amount + world.MoneyDestroyed.Amount;
+        world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount + c.AggregatePool.WealthSum)
+        + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0) - world.MoneyMinted.Amount + world.MoneyDestroyed.Amount;
 
     /// <summary>Casas, locais de trabalho e o bolso dimensional: guardar ali é mudar de lugar, não sumir.</summary>
     private static long Stock(WorldState world) =>
@@ -90,6 +99,12 @@ public class PowersPairedWorldTests
     /// ou no estado do portador, e a prova dele é o teste da mecânica.</summary>
     private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
     {
+        ["bond.oath:"] = ("", "Health"),
+        ["bond.share:health"] = ("", "Health"),
+        ["bond.share:hunger"] = ("", "HungerNeed"),
+        ["bond.share:sleep"] = ("", "SleepNeed"),
+        ["bond.share:social"] = ("", "SocialNeed"),
+        ["bond.share:thirst"] = ("", "ThirstNeed"),
         ["carrier.health"] = ("Health", ""),
         ["carrier.hunger"] = ("HungerNeed", ""),
         ["carrier.sleep"] = ("SleepNeed", ""),
@@ -117,6 +132,43 @@ public class PowersPairedWorldTests
         ["transfer.sleep"] = ("", "SleepNeed"),
         ["transfer.social"] = ("SocialNeed", "SocialNeed"),
         ["transfer.thirst"] = ("ThirstNeed", "ThirstNeed"),
+    };
+
+    /// <summary>O mundo fora das pessoas, sem o que todo uso mexe (o contador de usos e o de eventos, o sorteio).</summary>
+    private static string Rest(WorldState world)
+    {
+        var root = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        foreach (string key in new[] { "Npcs", "NextHistoryEventId", "RngStreams" }) root.Remove(key);
+        foreach (var carrier in root["ExtraordinaryCarriers"]!.AsArray()) carrier!.AsObject().Remove("UseCount");
+        return root.ToJsonString();
+    }
+
+    private static long Energy(WorldState world) => world.ExtraordinaryCarriers.Sum(c => PowerEnergy.NowMilli(world, c));
+
+    /// <summary>As que o uso não aplica: valem enquanto a pessoa as porta. Ao lado, quem as lê no motor e o teste que mostra a diferença.</summary>
+    private static readonly Dictionary<string, (string ReadBy, Type Proof)> Passive = new()
+    {
+        ["area:radius:"] = ("AreaTargetResolver: quem os outros efeitos do poder alcançam", typeof(AreaTargetResolverTests)),
+        ["area:region:"] = ("AreaTargetResolver: quem os outros efeitos do poder alcançam", typeof(AreaTargetResolverTests)),
+        ["attribute.fertility"] = ("NatalitySystem: a chance de gravidez", typeof(FertilityMechanicTests)),
+        ["attribute.perception"] = ("BehaviorDecisionSystem: a que distância percebe os outros", typeof(BehaviorPerceptionTests)),
+        ["attribute.reaction-speed"] = ("NpcWakeScheduler: em quanto tempo volta a decidir", typeof(BehaviorPerceptionTests)),
+        ["attribute.strength"] = ("ProductionSystem, CropSystem e o combate: a força do trabalho e do golpe", typeof(AttributeStrengthProductionTests)),
+        ["body.native"] = ("PowerBody: o corpo de outra gravidade ou estrela", typeof(PowerOriginsTests)),
+        ["combat.danger-sense"] = ("PowerCombat: esquiva do que vem", typeof(PowerCombatTests)),
+        ["combat.resist"] = ("PowerCombat: a parte do dano que não entra", typeof(PowerCombatTests)),
+        ["fauna.dominate:"] = ("FaunaPowerSystem: o animal que segue", typeof(FaunaMechanicTests)),
+        ["fauna.infect-vector:"] = ("FaunaPowerSystem: o animal que leva a doença", typeof(FaunaMechanicTests)),
+        ["flora.growth-rate:"] = ("FloraLifecycleSystem: o quanto a planta cresce", typeof(FloraMechanicTests)),
+        ["gravity.self"] = ("ExtraordinaryLocomotion: o passo de quem pesa menos", typeof(GravityMechanicTests)),
+        ["luck.capacity-bonus:"] = ("ExtraordinaryInvocationEngine e o combate: a chance de acertar", typeof(LuckMechanicTests)),
+        ["movement.flight"] = ("ExtraordinaryLocomotion: a viagem sem estrada", typeof(ExtraordinaryLocomotionTests)),
+        ["movement.speed-multiplier"] = ("ExtraordinaryLocomotion: a velocidade da viagem", typeof(ExtraordinaryLocomotionTests)),
+        ["movement.sprint"] = ("PowerMobility e PlayerWalk: a corrida", typeof(PowerMobilityTests)),
+        ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
+        ["npc.split-on-death"] = ("NpcDeath: quem morre vira cópias", typeof(NpcInstantiationMechanicTests)),
+        ["skill.learn-rate:"] = ("SkillPracticeSystem: o quanto a prática ensina", typeof(SkillMechanicTests)),
+        ["soul.persist-as-ghost"] = ("NpcDeath: o morto fica como fantasma", typeof(SoulMechanicTests)),
     };
 
     /// <summary>A vila sem a configuração do extraordinário: o que sobra é só o que as pessoas viveram.</summary>
@@ -153,19 +205,43 @@ public class PowersPairedWorldTests
             TeleportMechanic.Move(carrier, field, tick);
             TeleportMechanic.Move(target, new CellCoord(field.X + 1, field.Y), tick);
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
+            if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
+            {
+                world.UpsertExtraordinaryCarrier(world.CarrierOf(carrier.Id)! with { BondPartnerId = target.Id });
+                carrier.SetCurrentAction(ActionType.Idle, tick);
+                target.SetCurrentAction(ActionType.Sleep, tick);
+                foreach (var stat in NpcStatAccessors.All)
+                {
+                    stat.AddClamped(target, 100, tick); // quem está melhor cede: aqui, o par
+                    stat.AddClamped(carrier, -40, tick);
+                }
+            }
             var (people, money, stock) = (People(world, tick), Money(world), Stock(world));
 
             string? error = null;
             bool used = false;
             var (carrierBefore, targetBefore) = (Traits(carrier), Traits(target));
+            string worldBefore = Rest(world);
+            long energyBefore = Energy(world);
+            var told = new Heard();
+            ctx = new TickContext(world, world.Rng, world.Scheduler, told);
+            ExtraordinaryInvocationResult? done = null;
             foreach (var cell in CellsAround(target.CurrentLocation))
             {
                 var result = ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(1000 + i, carrier.Id, id, target.Id, TargetCell: cell));
-                (used, error) = (result.IsSuccess, result.Error);
+                (used, error, done) = (result.IsSuccess, result.Error, result.Value);
                 if (used) break;
             }
             if (!used) { wrong.Add($"{token}: {error}"); continue; }
 
+            if (done!.CostsPaid != 1) wrong.Add($"{token}: {done.CostsPaid} custos cobrados, era 1");
+            bool passive = Passive.ContainsKey(Catalog[i].Prefix);
+            if (passive != (done.EffectsApplied == 0)) wrong.Add($"{token}: {done.EffectsApplied} efeitos aplicados, e a lista das passivas diz {(passive ? "nenhum" : "algum")}");
+            // quem não muda o corpo de ninguém muda o mundo ou o portador, ou responde (ler a mente, prever): o registro leva a resposta
+            if (!passive && !cost && !Declared.ContainsKey(Catalog[i].Prefix) && worldBefore == Rest(world) && told.Events.Count(e => e.Kind == WorldEventKind.ExtraordinaryEffectApplied) < 2)
+                wrong.Add($"{token} disse que funcionou e não mudou nada");
+            // a energia acerta a hora dela em todo uso, então o que vale é a quantidade (as duas tiram 5: 5000 milésimos)
+            if (token.StartsWith("energy.", StringComparison.Ordinal) && energyBefore - Energy(world) != 5000) wrong.Add($"{token} mudou a energia em {Energy(world) - energyBefore}");
             // só o que a primitiva declara muda em quem usa e em quem recebe, e muda de fato
             var (onCarrier, onTarget) = Declared.GetValueOrDefault(Catalog[i].Prefix, ("", ""));
             if (cost) onTarget = "SocialNeed"; // o poder que testa um custo tem npc.social:1 de efeito
@@ -212,7 +288,10 @@ public class PowersPairedWorldTests
             Assert.True(Life(none) == Life(off), $"seed {seed}: o bloco desligado mexeu na vila");
             Assert.NotEmpty(on.ExtraordinaryCarriers);
             Assert.NotEmpty(onHeard.Events);
-            Assert.True(Life(none) != Life(on), $"seed {seed}: os poderes ligados não mudaram a vida de ninguém");
+            Assert.Contains(onHeard.Events, e => e.Kind == WorldEventKind.ExtraordinaryEffectApplied);
+            long now = on.CurrentDate.TotalHours;
+            var (lived, would) = (People(on, now), People(none, now)); // as pessoas, não o contador de eventos, que muda sozinho
+            Assert.True(would.Any(p => !lived.TryGetValue(p.Key, out var other) || other != p.Value), $"seed {seed}: os poderes ligados não mudaram a vida de ninguém");
         }
     }
 
@@ -229,25 +308,54 @@ public class PowersPairedWorldTests
             Assert.NotEmpty(world.ExtraordinaryCarriers);
             var (stock, money) = (Stock(world), Money(world));
 
-            new WorldClock(systems).Run(world, 90 * 24);
-
-            Assert.True((stock, money) == (Stock(world), Money(world)), $"{mode}: estoque {stock} → {Stock(world)}, dinheiro {money} → {Money(world)}");
+            var alone = new WorldClock(systems);
+            for (int hour = 1; hour <= 90 * 24; hour++)
+            {
+                alone.Run(world, 1);
+                Assert.True((stock, money) == (Stock(world), Money(world)), $"{mode}, hora {hour}: estoque {stock} → {Stock(world)}, dinheiro {money} → {Money(world)}");
+            }
         }
     }
 
-    /// <summary>A vila inteira, com todos os sistemas e gente de poder, por 10 anos: nenhuma moeda aparece nem some fora da cunhagem e da destruição registradas.</summary>
-    [Fact]
-    [Trait("Category", "Scenario")]
-    public void Ten_years_of_a_village_with_powers_create_and_lose_no_money()
+    /// <summary>Confere o estoque em volta de cada uso de poder, no meio da vida da vila: do pedido ao último efeito, sem nada no meio.</summary>
+    private sealed class StockAroundEachUse(WorldState world) : IWorldEventSink
     {
-        var (world, clock, heard) = Load(1, true);
-        long money = Money(world), days = 10L * world.Calendar.HoursPerYear / 24;
-        for (long day = 1; day <= days; day++)
+        private long _before;
+        private string _use = "";
+        public Dictionary<string, int> Applied { get; } = [];
+        public List<string> Wrong { get; } = [];
+
+        public void Record(WorldEvent evt)
         {
-            clock.Run(world, 24);
-            Assert.True(money == Money(world), $"dia {day}: {Money(world) - money} a mais");
+            if (evt.Kind == WorldEventKind.ExtraordinaryUseAttempted) (_before, _use) = (Stock(world), evt.Payload);
+            if (evt.Kind != WorldEventKind.ExtraordinaryEffectApplied) return;
+            string token = evt.Payload[(evt.Payload.LastIndexOf('|') + 1)..];
+            Applied[token] = Applied.GetValueOrDefault(token) + 1;
+            bool mayMove = Catalog.Any(p => p.Target == "household" && _use.Contains($"|{Tokens[Catalog.ToList().IndexOf(p)].Id}|", StringComparison.Ordinal));
+            if (!mayMove && _before != Stock(world)) Wrong.Add($"tick {evt.Tick}: {evt.Payload} levou o estoque de {_before} a {Stock(world)}");
         }
-        Assert.NotEmpty(heard.Events);
-        Assert.NotEmpty(world.ExtraordinaryCarriers);
+    }
+
+    /// <summary>A vila inteira, com todos os sistemas e gente de poder que o usa, por 10 anos, com a conta a cada tick: nenhuma moeda aparece nem some fora da cunhagem
+    /// e da destruição registradas, e nenhum uso mexe no estoque sem declarar.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [Trait("Category", "Scenario")]
+    public void Ten_years_of_a_village_with_powers_create_and_lose_no_money_and_no_use_moves_stock(ulong seed)
+    {
+        var (world, loaded, _) = Load(seed, true);
+        var watch = new StockAroundEachUse(world);
+        var clock = new WorldClock(loaded.Systems, sink: watch);
+        long money = Money(world), ticks = 10L * world.Calendar.HoursPerYear;
+        for (long tick = 1; tick <= ticks; tick++)
+        {
+            clock.Run(world, 1);
+            if (money != Money(world)) Assert.Fail($"tick {tick}: {Money(world) - money} a mais");
+        }
+        Assert.Empty(watch.Wrong);
+        Assert.True(watch.Applied.Values.Sum() > 0, "ninguém usou poder nenhum em 10 anos");
+        output.WriteLine($"{watch.Applied.Values.Sum()} efeitos aplicados: {string.Join(", ", watch.Applied.OrderByDescending(a => a.Value).Select(a => $"{a.Key} {a.Value}"))}");
     }
 }
