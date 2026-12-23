@@ -79,6 +79,8 @@ public class BodyCare908Tests(ITestOutputHelper output)
     private (int WorstThirst, int WorstHunger, int ZeroHours) Leave(Left left, int hours, string label)
     {
         int worstThirst = 100, worstHunger = 100, zero = 0, worstZero = 0;
+        int before = left.World.CurrentDate.TotalHours is var start ? left.Npc.ThirstAt(start) : 0, fed = left.Npc.HungerAt(start);
+        int? drank = null, ate = null;
         var trail = new List<string>();
         for (int h = 0; h < hours && left.Npc.IsAlive; h++)
         {
@@ -86,11 +88,15 @@ public class BodyCare908Tests(ITestOutputHelper output)
             long now = left.World.CurrentDate.TotalHours;
             int thirst = left.Npc.ThirstAt(now), hunger = left.Npc.HungerAt(now);
             (worstThirst, worstHunger) = (Math.Min(worstThirst, thirst), Math.Min(worstHunger, hunger));
+            if (thirst > before) drank ??= h + 1;
+            if (hunger > fed) ate ??= h + 1;
+            (before, fed) = (thirst, hunger);
             zero = thirst == 0 || hunger == 0 ? zero + 1 : 0;
             worstZero = Math.Max(worstZero, zero);
             trail.Add($"{h}:{left.Npc.CurrentAction}/{left.Npc.TravelPurpose}/{left.Npc.BodyTask?.Use} s{thirst} f{hunger} n{left.Npc.SleepAt(now)} $ {left.Npc.Wallet.Amount} {left.Npc.CurrentLocation}");
         }
-        output.WriteLine($"{label}: vivo={left.Npc.IsAlive} saúde={left.Npc.Health} pior sede={worstThirst} pior fome={worstHunger} horas no zero={worstZero}");
+        output.WriteLine($"{label}: vivo={left.Npc.IsAlive} saúde={left.Npc.Health} pior sede={worstThirst} pior fome={worstHunger} horas no zero={worstZero}; "
+            + $"bebe na hora {drank?.ToString() ?? "nunca"}, come na hora {ate?.ToString() ?? "nunca"}, {(left.Npc.IsAlive ? "vivo" : "morto")} na hora {trail.Count}");
         foreach (var line in trail.TakeLast(left.Npc.IsAlive ? 12 : 80)) output.WriteLine("  " + line);
         return (worstThirst, worstHunger, worstZero);
     }
