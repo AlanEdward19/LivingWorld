@@ -74,11 +74,36 @@ public sealed class Building(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HomeEdit? Edit { get; set; }
 
+    /// <summary>#186: a casa atende gente de fora (mesa, venda, cama de aluguel); nulo = não atende (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OpenHouse? Open
+    {
+        get => _open;
+        set
+        {
+            _open = value;
+            Interlocked.Increment(ref s_openVersion);
+        }
+    }
+
+    private OpenHouse? _open;
+
+    private static long s_openVersion = 1;
+
+    /// <summary>Muda quando um prédio abre, fecha ou é restaurado aberto (invalida o índice de casas abertas).</summary>
+    public static long OpenVersion => Volatile.Read(ref s_openVersion);
+
     /// <summary>Tick em que a fundação de um cluster de overflow contendo este prédio foi agendada
     /// — espelha <see cref="City.FoundingScheduledAtTick"/>.
     /// <c>null</c> enquanto nenhuma fundação estiver pendente; impede que o mesmo cluster seja
     /// agendado duas vezes.</summary>
     public long? ClusterFoundingScheduledAtTick { get; private set; } = clusterFoundingScheduledAtTick;
+
+    /// <summary>#186: o mesmo prédio com outra planta (a obra acrescentou andar): tudo o que é dele segue com ele. É um objeto novo
+    /// porque a planta derivada se guarda por objeto.</summary>
+    public Building Reshaped(BuildingShape shape) =>
+        new(Id, City, BuildingTypeId, CompletedAtTick, Position, Orientation, ClusterFoundingScheduledAtTick, CroftCells, shape)
+        { UnderWork = UnderWork, Edit = Edit, Open = Open };
 
     public void MarkClusterFoundingScheduled(long tick) => ClusterFoundingScheduledAtTick = tick;
 

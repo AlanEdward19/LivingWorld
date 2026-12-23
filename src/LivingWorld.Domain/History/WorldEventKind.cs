@@ -419,4 +419,17 @@ public enum WorldEventKind
     /// <summary>#63 (AD-366): alguém que dava falta de quem voltou soube que ele está vivo — viu com os próprios olhos ou ouviu de quem
     /// sabia (crença, não verdade) — payload: <c>quemSoubeId|quemVoltouId|como (viu, ouviu)|deQuemOuviuId (-1 se viu)|diasSumido</c>.</summary>
     LearnedAlive,
+
+    /// <summary>#186: uma casa passou a atender gente de fora — payload: <c>prédioId|casaId|quemAtendeId|lugares|camas|falta|nome</c>
+    /// (falta: <c>companhia:N</c> e <c>cama:N</c>, a que levou a isso). Vem da obra que a preparou.</summary>
+    HouseOpened,
+
+    /// <summary>#186: a casa deixou de atender — payload: <c>prédioId|casaId|motivo (sem-gente, sem-dono)|atendidos|nome</c>.</summary>
+    HouseClosed,
+
+    /// <summary>#186: alguém alugou uma cama numa casa aberta — payload: <c>npcId|prédioId|casaNovaId|aluguel|motivo (aperto, sem-teto)</c>.</summary>
+    BedTaken,
+
+    /// <summary>#186: o hóspede deixou a cama — payload: <c>casaId|prédioId|motivo (saiu, atraso)</c>.</summary>
+    BedLeft,
 }

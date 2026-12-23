@@ -628,6 +628,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             MoveTracked(npc, destination, now, occupancy);
             LivingWorld.Simulation.Invention.Leavings.OnArrived(world, ctx, npc, destination); // AD-168: o espólio no caminho
             LivingWorld.Simulation.Economy.Supply.WaterFetch.OnArrived(world, ctx, npc, destination); // AD-185: fonte ou casa da ida de água
+            if (IsOutingPurpose(world, npc.TravelPurpose)) LivingWorld.Simulation.Cities.Houses.OpenHouses.Serve(world, npc, now); // #186: chegou à mesa de alguém
             return true;
         }
 

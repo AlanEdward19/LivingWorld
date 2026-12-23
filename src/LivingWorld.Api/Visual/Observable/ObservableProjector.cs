@@ -283,10 +283,13 @@ public static class ObservableProjector
         foreach (var household in world.Households)
             if (household.Dwelling is { } dwelling && homesOf.TryGetValue(dwelling, out var list))
                 (list ?? (homesOf[dwelling] = new List<Household>(2))).Add(household);
+        Dictionary<BuildingId, int>? trades = null; // #186: ofícios abertos em cada prédio visível
         foreach (var workplace in world.Workplaces)
-            if (workplace.Building is { } at && workplaceOf.TryGetValue(at, out var current)
-                && (current is null || workplace.Id.Value < current.Id.Value))
-                workplaceOf[at] = workplace;
+            if (workplace.Building is { } at && workplaceOf.TryGetValue(at, out var current))
+            {
+                if (!workplace.Closed) (trades ??= [])[at] = trades.GetValueOrDefault(at) + 1;
+                if (current is null || workplace.Id.Value < current.Id.Value) workplaceOf[at] = workplace;
+            }
 
         var recipes = world.CityCatalog.BuildingRecipes;
         var result = new BuildingStateVisual[visible.Count];
@@ -340,6 +343,7 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
+            var use = UseOf(world, building, trades?.GetValueOrDefault(building.Id) ?? 0, previous?.Use);
             bool lit = night && SomeoneAwakeInside(world, homes, homeCount, workplace);
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
@@ -348,14 +352,41 @@ public static class ObservableProjector
                 && previous.WorkplaceId == workplace?.Id.Value && previous.LocationTypeId == workplace?.LocationType.Id
                 && previous.LocationTypeName == locationName && previous.OwnerId == workplace?.Owner?.Value
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
+                && ReferenceEquals(previous.Use, use)
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
-                    households, people, staff, lines, pantry, closed, lit);
+                    households, people, staff, lines, pantry, closed, lit)
+                { Use = use };
         }
 
         return result;
+    }
+
+    /// <summary>#186: o uso emergente do prédio (a casa aberta, vários ofícios, ofício numa casa); o anterior quando nada mudou.</summary>
+    private static BuildingUseVisual? UseOf(WorldState world, Building building, int trades, BuildingUseVisual? previous)
+    {
+        if (building.Open is null && trades == 0) return null;
+        string label = LivingWorld.Simulation.Cities.Houses.HouseNaming.Describe(world, building, trades);
+        if (label.Length == 0) return null;
+        var use = building.Open is not { } open ? new BuildingUseVisual(label, null, trades)
+            : new BuildingUseVisual(label, open.Name, trades)
+            {
+                KeeperId = open.Keeper,
+                Seats = open.Seats,
+                Beds = open.Beds,
+                GuestHouseholdIds = ValueList<long>.Of(open.Guests),
+                MealPrice = open.MealPrice,
+                BedRent = open.BedRent,
+                MealIncome = open.Year[(int)HouseAct.Meal],
+                GoodsIncome = open.Year[(int)HouseAct.Goods],
+                BedIncome = open.Year[(int)HouseAct.Bed],
+                SinceTick = open.SinceTick,
+                Why = open.Why,
+                CauseEventId = open.Cause > 0 ? open.Cause : null,
+            };
+        return use.Equals(previous) ? previous : use;
     }
 
     /// <summary>AD-189: depois do pôr e antes do nascer do sol do dia (hora solar, a luz do tempo do motor); sem o tempo, nunca.</summary>

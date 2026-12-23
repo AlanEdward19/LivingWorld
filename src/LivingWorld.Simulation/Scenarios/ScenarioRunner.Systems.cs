@@ -104,6 +104,7 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cities.Streets.PavingWorksSystem(), // AD-176: a obra de calçamento
         new LivingWorld.Simulation.Cities.Works.BuildWorksSystem(), // AD-184: casa e oficina são obra
         new LivingWorld.Simulation.Cities.Works.WorkHaulSystem(), // AD-195: quem traz o material anda de verdade
+        new LivingWorld.Simulation.Cities.Houses.OpenHouseSystem(), // #186: a casa que atende gente de fora
         new LodgingSystem(),
         new CityGrowthSystem(),
         new ConstructionDemandSystem(),
