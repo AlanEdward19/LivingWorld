@@ -20,7 +20,8 @@ static func _wet(x: int, y: int) -> bool:
 
 
 ## A cidade com o riacho, uma trilha que o cruza em x = 2, uma rua que toca a quina (6, 4) e `extra` ruas; o lote fica em (3, 1)-(3, 2).
-func _app(extra: Array = []) -> Node:
+## `lot` troca o lote do prédio; `river` false tira o riacho do mapa.
+func _app(extra: Array = [], lot: Dictionary = {}, river := true) -> Node:
 	var world := City.world_with_roads()
 	world.payload.width = SIZE
 	world.payload.height = SIZE
@@ -30,7 +31,7 @@ func _app(extra: Array = []) -> Node:
 	for y in SIZE:
 		for x in SIZE:
 			cells.append({"key": {"x": x, "y": y}, "value": {"id": 1}})
-			if _wet(x, y):
+			if river and _wet(x, y):
 				water.append({"x": x, "y": y})
 	world.payload.layers["Terrain"] = {"isModeled": true, "payload": cells}
 	world.payload.layers["Rivers"] = {"isModeled": true, "payload": water}
@@ -39,6 +40,8 @@ func _app(extra: Array = []) -> Node:
 		roads.append(City.road(2, y, 0, 30))
 	world.payload.layers["Roads"].payload = roads + extra
 	var city := City.city_with_lot()
+	if not lot.is_empty():
+		city.payload.buildings[0]["lot"] = lot
 	city.payload.bounds = world.payload.cities[0].bounds
 	var fake = City.transport(world)
 	fake.on("GET /visual/subscribe?scope=City", {"status": 200, "body": city})
@@ -310,4 +313,123 @@ func test_animals_stand_on_the_river_bed_or_swim() -> void:
 		var now: Vector3 = view.fauna.drawn[1]
 		check(absf(now.y - _floor(view, now)) < 0.001, "deslizando no chão (y %.3f, chão %.3f)" % [now.y, _floor(view, now)])
 	check(view.fauna.moving.is_empty() and absf(view.fauna.drawn[1].y) < 0.001, "chegou à terra")
-	app.free()
+	app.queue_free()
+
+
+## O chão que se vê em `p`: o mais alto entre a malha do terreno e as peças rentes ao chão das ruas e dos quintais (lidas do que foi enviado
+## para desenhar, não de `ground_at`). A água não conta: é nela que se entra.
+static func _drawn_top(view: Node, p: Vector3) -> float:
+	var top := -INF
+	var data: Dictionary = view.terrain._surface
+	var vertices: PackedVector3Array = Surface.mesh_of(data).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for k in range(0, data.indices.size(), 3):
+		var a: Vector3 = vertices[data.indices[k]]
+		var b: Vector3 = vertices[data.indices[k + 1]]
+		var c: Vector3 = vertices[data.indices[k + 2]]
+		var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(p.x, 5.0, p.z), Vector3.DOWN, a, b, c)
+		if hit != null:
+			top = maxf(top, (hit as Vector3).y)
+	for node: MultiMeshInstance3D in [view.ground.roads_instance, view.ground.lots_instance]:
+		var buffer := node.multimesh.buffer
+		for i in range(0, node.multimesh.instance_count * 16, 16):
+			var half := Vector3(absf(buffer[i]), absf(buffer[i + 5]), absf(buffer[i + 10])) * 0.5 # as placas são caixas sem giro
+			var at := Vector3(buffer[i + 3], buffer[i + 7], buffer[i + 11])
+			if half.y <= 0.03 and at.y < 0.05 and absf(p.x - at.x) <= half.x and absf(p.z - at.z) <= half.z:
+				top = maxf(top, at.y + half.y)
+	return top
+
+
+## O motor aceita água no quintal e no caminho da porta: ali se vê a água e se pisa no leito, sem placa por cima.
+func test_a_yard_and_a_door_path_over_water_have_no_slab_above_the_feet() -> void:
+	NpcActor.frozen = false
+	var croft: Array = []
+	for y in range(2, 6):
+		croft.append({"x": 3, "y": y})
+	var app = await _app([], {"croft": croft, "frontPath": [{"x": 4, "y": 3}, {"x": 4, "y": 4}], "street": null})
+	var view = app.world_view
+	check(view.ground.lot_pieces > 0 and view.ground.lots_instance.multimesh.buffer.size() >= view.ground.lot_pieces * 16, "o quintal está desenhado")
+	check(_drawn_top(view, Vector3(3.5, 0, 2.5)) > 0.01 and _drawn_top(view, Vector3(4.5, 0, 3.5)) > 0.01, "o quintal e o caminho secos têm a placa")
+	check(view.ground.fences.has(Vector2i(3, 5)), "a cerca do quintal continua na água")
+	for cell in [Vector2i(3, 3), Vector2i(3, 4), Vector2i(3, 5), Vector2i(4, 3), Vector2i(4, 4)]:
+		for at in [Vector2(0.2, 0.25), Vector2(0.52, 0.47), Vector2(0.8, 0.3), Vector2(0.4, 0.8)]:
+			var p := Vector3(cell.x + at.x, 0, cell.y + at.y)
+			var off := _drawn_top(view, p) - _floor(view, p)
+			check(off >= -0.001 and off <= 0.03, "em %s o chão que se vê está %.1f cm acima do que se pisa" % [p, off * Grid.cell_meters * 100.0])
+	var actor = view.npc_nodes[7]
+	actor.set_detail(true)
+	for cell in [Vector2i(3, 4), Vector2i(4, 4), Vector2i(3, 5)]:
+		actor.move_to(cell, 1.0)
+		for i in 40:
+			actor.advance(0.05)
+		var gap := INF
+		for i in 2:
+			for foot: MeshInstance3D in actor._rig._ankles[i].find_children("*", "MeshInstance3D", true, false):
+				var near := Vector3.INF
+				var least := INF
+				for q in ClipProbe.mesh_points(foot.mesh): # o ponto da sola mais perto do chão; a medida é contra o que está desenhado ali
+					var w: Vector3 = foot.global_transform * q
+					if w.y - _floor(view, w) < least:
+						least = w.y - _floor(view, w)
+						near = w
+				gap = minf(gap, (near.y - _drawn_top(view, near)) * Grid.cell_meters)
+		check(gap >= -0.01 and gap <= 0.02, "no quintal molhado %s o pé está a %.1f cm do chão desenhado" % [cell, gap * 100.0])
+	view.terrain.relief.clear()
+	var data: Dictionary = view.terrain._surface
+	view.terrain._surface = {} # o terreno sai e volta (monta em segundo plano): o quintal volta inteiro e abre o vau de novo
+	view.terrain.attached.emit()
+	view._process(0.016)
+	view.terrain._surface = data
+	view.terrain._fill_relief()
+	check(_drawn_top(view, Vector3(3.52, 0, 4.47)) > 0.01, "sem o terreno a placa volta")
+	view.terrain.attached.emit()
+	view._process(0.016)
+	check(_drawn_top(view, Vector3(3.52, 0, 4.47)) < -0.05, "com ele o vau reabre")
+	app.queue_free()
+
+
+## Sentado ou ajoelhado na margem: nada do corpo dentro do chão; sentado, os pés nele.
+func test_sitting_and_kneeling_on_the_bank() -> void:
+	NpcActor.frozen = false
+	var app = await _app()
+	var view = app.world_view
+	var floor_y := func(p: Vector3) -> float: return _floor(view, p)
+	for motion in ["sit", "kneel"]:
+		for at: Vector2i in [Vector2i(4, 5), Vector2i(5, 6)]:
+			for turn in 4:
+				var actor := NpcActor.new()
+				view.npcs.add_child(actor)
+				actor.setup(9, at, IDLE, preload("res://Store/action_labels.gd").new())
+				actor.ground_zone = view.terrain.relief
+				actor.ground_probe = view.ground_at
+				actor.set_detail(true)
+				actor.use_motion = motion
+				actor.rotation.y = turn * PI / 2.0
+				for i in 50:
+					actor.advance(0.05)
+				var r := ClipProbe.probe(actor, floor_y, [], true)
+				var where := "%s em %s virado %d" % [motion, at, turn * 90]
+				check(float(r.floor_m) <= 0.0, "%s: %.1f cm no chão (%s)" % [where, float(r.floor_m) * 100.0, r.floor_part])
+				if motion == "sit":
+					check(actor._rig.sit_w > 0.9 and float(r.gap_m) <= 0.02, "%s: os pés a %.1f cm do chão" % [where, float(r.gap_m) * 100.0])
+				actor.free()
+	app.queue_free()
+
+
+## Mapa sem rio: nada de relevo, tudo no plano, e a trilha inteira desenhada.
+func test_a_map_without_a_river_stays_flat() -> void:
+	NpcActor.frozen = false
+	var app = await _app([], {}, false)
+	var view = app.world_view
+	check(view.terrain.relief.is_empty() and view.terrain.quoin_count() == 0, "sem relevo nem quina")
+	check(not view.ground.crosses_water() and view.ground.fords.is_empty(), "sem vau")
+	check(view.ground.drawn_roads.has(Vector2i(2, 4)), "a trilha passa inteira")
+	check(is_nan(view.ground_at(Vector3(2.5, 0, 4.5))), "o chão é o plano da rota")
+	var actor = view.npc_nodes[7]
+	actor.set_detail(true)
+	actor.move_to(Vector2i(2, 5), 1.0)
+	for i in 40:
+		actor.advance(0.05)
+		check(absf(actor.position.y) < 0.001, "anda no plano (%.3f)" % actor.position.y)
+	view._fit_shore()
+	view._on_terrain()
+	app.queue_free()

@@ -64,7 +64,7 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   desce até o pé mais baixo; sem o rig o corpo fica no mais alto do chão sob ele, e deitado, onde a malha encosta (`_resting_points`).
 - **A margem desce dentro da célula com água** (#611, AD-426; `terrain_surface.gd`), nunca na terra: rua, lote, prédio e grama ficam no
   plano, sem degrau. Só a quina de terra que o rio corta na diagonal baixa (`QUOIN`), e volta ao plano com rua, lote ou prédio nela
-  (`fit_shore`). A trilha que o motor abre dentro do rio é um vau: chega às margens e não se desenha na água.
+  (`fit_shore`). A trilha, o quintal e o caminho da porta na água são um vau: ali não se desenha chão.
 - Em pausa o corpo também assenta (uma vez por posição); quem sai da margem volta ao plano da rota; quem dorme na rua encosta no chão.
 - Na margem o detector confere o chão sob **todo** ponto do corpo e mede o vão de quem flutua (`na_margem`, `flutuando` = mais de 2 cm,
   `vao_max_cm`); o passo `bank:x,y` põe gente andando, parada e dormindo ali. Testes: `tests/test_river_bank_611.gd`.

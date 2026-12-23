@@ -1316,7 +1316,8 @@ func _on_ground() -> void:
 	var sum := 0.0
 	var n := 0
 	var at_points := [position - fwd, position, position + fwd, position - side, position + side]
-	var lying := _lies(pose) or String(spec.get("sick_pose", "")) == "bed"
+	var now := base_pose()
+	var lying := _lies(now) or String(spec.get("sick_pose", "")) == "bed"
 	if lying: # #611: o corpo inteiro no chão, da cabeça aos pés: quem dorme na rua junto da margem não fica com a cabeça na terra
 		for part in [-1.0, -0.66, -0.33, 0.33, 0.66, 1.0]:
 			at_points.append(position + fwd * (LYING_REACH / GROUND_SPAN) * part)
@@ -1343,9 +1344,9 @@ func _on_ground() -> void:
 				high = maxf(high, (float(y) if y is float and not is_nan(y) else _base_y) - at.y)
 	# no rig cada pé acha o chão dele (`foot_ground`, com o lado do pé) e o quadril desce até o que pisa mais baixo: o corpo vai na média
 	# do pé de trás ao da frente (sobe o degrau aos poucos). Sem o rig (a perna inteira) e deitado, o corpo fica no mais alto do chão sob
-	# ele: nada dele entra no chão, nem a perna do lado da rua na beira da margem (#589)
+	# ele: nada dele entra no chão, nem a perna do lado da rua na beira da margem (#589); e ajoelhado também
 	# (em pausa também: a pose não é refeita, as pernas não acham o chão de cada pé)
-	position.y = sum / 3.0 if _rig != null and _rig.active and not lying and not frozen else high
+	position.y = sum / 3.0 if _rig != null and _rig.active and not lying and not frozen and UseMotion.base_of(now) != UseMotion.KNEEL else high
 	_ground_y = position.y
 	_frozen_at = position
 

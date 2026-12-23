@@ -17,6 +17,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const ROAD_Y := 0.014
@@ -110,7 +111,29 @@ func crosses_water() -> bool:
 	for cell in drawn_roads:
 		if under_water.call(cell):
 			return true
+	if _yard_fords:
+		return true
+	for cell in lot_cells:
+		if under_water.call(cell):
+			return true
 	return false
+
+
+## #611: o motor aceita vau, poça e regato no quintal e no caminho da porta (só a casa pede chão seco): ali não há chão batido, vê-se a água e
+## pisa-se no leito. A cerca, a escada e a estaca descem até ele; o que é rente ao chão não se desenha.
+var _yard_fords := false ## os quintais desenhados agora têm célula na água
+func _add_in_yard(at: Vector3, size: Vector3, color: Color) -> void:
+	var bottom := at.y - size.y / 2.0
+	if bottom < 0.03 and _in_water(Grid.to_cell(at)):
+		if size.y < 0.05:
+			return
+		at.y -= (bottom + Water.BED) / 2.0
+		size.y += bottom + Water.BED
+	_piece_flat(at, size, color)
+
+
+func _in_water(cell: Vector2i) -> bool:
+	return under_water.is_valid() and under_water.call(cell)
 
 
 func _start_transitions(before: Dictionary) -> void:
@@ -337,7 +360,7 @@ var walls: Dictionary = {}
 
 func rebuild_lots() -> void:
 	lot_cells = {}
-	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "walls": {}}
+	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "walls": {}, "fords": false}
 	if store != null and store.kind == "City":
 		lot_cells = Ground.lot_cells(store.buildings)
 		_lots_pass.ids = store.buildings.keys()
@@ -364,6 +387,7 @@ func _continue_lots() -> void:
 	var changed: bool = fences != _lots_pass.fences or walls != _lots_pass.walls
 	fences = _lots_pass.fences
 	walls = _lots_pass.walls
+	_yard_fords = _lots_pass.fords
 	_lots_pass = {}
 	lot_pieces = _flush(lots_instance)
 	_pieces = saved
@@ -386,20 +410,26 @@ func _lot(building: Dictionary) -> void:
 	for cell in parcel.front_path:
 		path[cell] = true
 	for cell in croft:
-		_piece(Grid.to_world(cell, CROFT_Y), Vector3(0.98, 0.016, 0.98), _season(Style.CROFT_COLOR * (0.92 + Scenery.cell_hash(cell, 7) * 0.14), false))
+		if _in_water(cell):
+			_lots_pass.fords = true
+		else:
+			_piece(Grid.to_world(cell, CROFT_Y), Vector3(0.98, 0.016, 0.98), _season(Style.CROFT_COLOR * (0.92 + Scenery.cell_hash(cell, 7) * 0.14), false))
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
 			if not croft.has(next) and not footprint.has(next) and not path.has(next):
 				_fence(cell, dir)
 	var street = parcel.street
 	for cell in path:
+		if _in_water(cell):
+			_lots_pass.fords = true
+			continue
 		var center := Grid.to_world(cell, PATH_Y)
 		_piece(center, Vector3(0.34, 0.02, 0.34), _season(Style.PATH_COLOR, true))
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
 			if path.has(next) or footprint.has(next) or (street != null and next == street) or drawn_roads.has(next):
 				_arm(center, cell, dir, 0.34, Style.PATH_COLOR, PATH_Y)
-	Pieces.access(_add, building, store.buildings.get(int(parcel.get("access_via", -1)), {}))
+	Pieces.access(_add_in_yard, building, store.buildings.get(int(parcel.get("access_via", -1)), {}))
 
 
 ## Cerca de varas no lado `dir` da célula: dois postes e duas travessas.
@@ -410,7 +440,7 @@ func _fence(cell: Vector2i, dir: Vector2i) -> void:
 	for rail in [0.16, 0.32]:
 		_piece(edge + Vector3(0, rail, 0), along * 0.94 + Vector3(0.035, 0.035, 0.035) * (Vector3.ONE - along), FENCE_COLOR)
 	for side in [-0.45, 0.45]:
-		_piece(edge + along * side + Vector3(0, 0.2, 0), Vector3(0.06, 0.4, 0.06), FENCE_COLOR * 0.85)
+		_add_in_yard(edge + along * side + Vector3(0, 0.2, 0), Vector3(0.06, 0.4, 0.06), FENCE_COLOR * 0.85)
 
 
 ## Estação no chão da cidade (09b item 12): neve cobre rua e caminho; o quintal muda como o terreno (verde, seco, outono).
