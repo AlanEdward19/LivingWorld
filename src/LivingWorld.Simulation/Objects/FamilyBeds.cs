@@ -59,30 +59,40 @@ public static class FamilyBeds
     /// <summary>#182: o descanso (0 a 1) de quem mora na casa e não tem leito nela, porque todas as camas que cabem já têm dono: ele dorme no chão. Só lê; nulo para quem tem leito, sem
     /// <c>floorRest</c> no dado e enquanto a casa ainda pode ganhar uma cama (a dele entra quando ele se deita).</summary>
     public static double? FloorRestOf(WorldState world, Npc npc, Household household) =>
-        household.Dwelling is { } dwelling && FullHouse(world, dwelling) is var (home, rest) && Array.IndexOf(SleepersOf(world, home).OnFloor, npc.Id) >= 0 ? rest : null;
+        household.Dwelling is { } dwelling && FullHouse(world, dwelling) is { } full && Array.IndexOf(full.OnFloor, npc.Id) >= 0 ? full.FloorRest : null;
 
     /// <summary>#182: a parte dos moradores do prédio que dorme no chão (0 a 1): a casa sem leito para todos é uma casa apinhada (<c>Quarter.HomeSqualor</c>).</summary>
-    public static double FloorShare(WorldState world, Building house)
+    public static double FloorShare(WorldState world, Building house) =>
+        FullHouse(world, house.Id) is { People: > 0 } full ? full.OnFloor.Length / (double)full.People : 0;
+
+    /// <summary>A casa que já não ganha cama nenhuma (chegou ao máximo do dado): o descanso do chão dela, quantos moram ali e quem não tem leito. Guardado por casa, porque a pergunta corre várias vezes por
+    /// pessoa a cada hora; refeito quando muda a casa, a mobília ou a gente dela (<see cref="Stamp"/>). Derivado, fora do hash.</summary>
+    private sealed class Sleepers
     {
-        if (FullHouse(world, house.Id) is not var (home, _)) return 0;
-        var sleepers = SleepersOf(world, home);
-        return sleepers.People == 0 ? 0 : sleepers.OnFloor.Length / (double)sleepers.People;
+        public Stamp At;
+        public double FloorRest;
+        public int People;
+        public NpcId[] OnFloor = [];
     }
 
-    /// <summary>Quem mora na casa cheia e não tem leito nela, guardado por casa: a pergunta corre várias vezes por pessoa a cada hora. Refeito quando muda a mobília, a ordem das famílias, um morador, um
-    /// casal ou alguém morre (<see cref="ResidentsKey"/>). Derivado, fora do hash.</summary>
-    private sealed record Sleepers(WorldState World, IReadOnlyList<HomePiece> Pieces, ulong Key, int People, NpcId[] OnFloor);
+    /// <summary>De quando é a conta: o mundo, o catálogo, a casa (camas postas e obra) e os contadores do processo que andam quando muda uma planta, uma moradia ou quem mora com quem.</summary>
+    private readonly record struct Stamp(WorldState World, ObjectCatalog Catalog, int Beds, int Edit, long Layouts, long Homes, long Residents);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Building, Sleepers> SleepersByHome = [];
 
-    private static Sleepers SleepersOf(WorldState world, Building home)
+    /// <summary>Quem dorme no chão da casa cheia; nulo nas outras: a pergunta de toda noite sai aqui, sem olhar a mobília.</summary>
+    private static Sleepers? FullHouse(WorldState world, BuildingId id)
     {
-        var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);
+        if (world.ObjectCatalog is not { FamilyBeds: not null } catalog || world.FindBuilding(id) is not { FamilyBeds: > 0 } home) return null;
+        // lido antes de contar: a mudança no meio da conta a refaz na próxima pergunta
+        var now = new Stamp(world, catalog, home.FamilyBeds, home.Edit?.Version ?? -1, Building.LayoutVersion, Household.LocationVersion, Household.ResidentsVersion);
+        if (SleepersByHome.TryGetValue(home, out var known) && known.At == now) return known;
+        if (catalog.FamilyBedsFor(home.BuildingTypeId) is not { FloorRest: { } rest } rule || home.FamilyBeds < rule.Max) return null;
+
+        int people = 0, floor = 0, all = 0;
         var families = world.HouseholdsIn(home.Id);
-        ulong key = ResidentsKey(world, families);
-        if (SleepersByHome.TryGetValue(home, out var known) && known.Key == key && ReferenceEquals(known.Pieces, pieces) && ReferenceEquals(known.World, world)) return known;
-        int people = 0;
-        var onFloor = new List<NpcId>();
+        for (int f = 0; f < families.Count; f++) all += families[f].Members.Count;
+        Span<NpcId> onFloor = all <= 64 ? stackalloc NpcId[64] : new NpcId[all];
         for (int f = 0; f < families.Count; f++)
         {
             var members = families[f].Members;
@@ -90,40 +100,15 @@ public static class FamilyBeds
             {
                 if (world.FindNpc(members[i]) is not { IsAlive: true } npc) continue;
                 people++;
-                if (PieceOf(world, npc, families[f], home) is null) onFloor.Add(npc.Id);
+                if (PieceOf(world, npc, families[f], home) is null) onFloor[floor++] = npc.Id;
             }
         }
 
-        SleepersByHome.AddOrUpdate(home, known = new Sleepers(world, pieces, key, people, [.. onFloor]));
+        known ??= SleepersByHome.GetOrCreateValue(home);
+        if (!onFloor[..floor].SequenceEqual(known.OnFloor)) known.OnFloor = onFloor[..floor].ToArray(); // quase sempre os mesmos: a mudança foi noutra casa
+        (known.At, known.FloorRest, known.People) = (now, rest, people);
         return known;
     }
-
-    /// <summary>A gente da casa resumida num número: as famílias na ordem, o chefe, cada morador, se vive e com quem é casado (tudo o que decide a cama de cada um, além da mobília).</summary>
-    private static ulong ResidentsKey(WorldState world, IReadOnlyList<Household> families)
-    {
-        ulong key = 14695981039346656037UL;
-        for (int f = 0; f < families.Count; f++)
-        {
-            var family = families[f];
-            Add(-family.Id.Value - 1); // o negativo separa uma família da outra
-            Add(family.Head.Value);
-            var members = family.Members;
-            for (int i = 0; i < members.Count; i++)
-            {
-                Add(members[i].Value);
-                Add(world.FindNpc(members[i]) is { IsAlive: true } npc ? npc.Spouse?.Value ?? -1 : -2);
-            }
-        }
-
-        return key;
-
-        void Add(long value) => key = LivingWorld.Domain.Cities.Spatial.StableHash.Mix((long)(key ^ (ulong)value) + 1);
-    }
-
-    /// <summary>A casa que já não ganha cama nenhuma (chegou ao máximo do dado) e o descanso do chão dela; nulo nas outras: a pergunta de toda noite sai aqui, sem olhar a mobília.</summary>
-    private static (Building Home, double FloorRest)? FullHouse(WorldState world, BuildingId id) =>
-        world.ObjectCatalog is { FamilyBeds: not null } catalog && world.FindBuilding(id) is { FamilyBeds: > 0 } home
-        && catalog.FamilyBedsFor(home.BuildingTypeId) is { FloorRest: { } rest } rule && home.FamilyBeds >= rule.Max ? (home, rest) : null;
 
     /// <summary>A cama do morador; se todas têm dono e ainda cabe, põe mais uma na casa. Nulo sem a regra ou sem lugar para mais uma.</summary>
     private static SleepPlace.Spot? PieceOf(WorldState world, Npc npc, Household household, Building home) => PlaceOf(world, npc, household, home).Bed;

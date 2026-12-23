@@ -151,6 +151,7 @@ public sealed partial class WorldState
         npc.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
         _npcs.Add(npc);
         _npcById[npc.Id] = npc;
+        Household.TouchResidents();
         AliveNpcIndex.OnBorn(npc);
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
@@ -267,6 +268,7 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        Household.TouchResidents();
         CanonicalHashCache.MarkNpcsStructureDirty();
     }
 
