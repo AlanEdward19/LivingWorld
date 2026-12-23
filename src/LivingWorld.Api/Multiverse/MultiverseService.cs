@@ -258,7 +258,7 @@ public sealed partial class MultiverseService
             bool open = id == _library.CurrentId;
             if (record is null && !open) return null;
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
-            if (open) facts = [.. world.Facts];
+            if (open) facts = [.. world.Facts.Where(f => world.HistoryIndex.Reads(f.Id))];
             else blocks = _library.ReadBlocks(id);
             var instants = _library.Instants(id);
             _library.CloseIdleFiles();

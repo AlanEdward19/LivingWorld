@@ -6,6 +6,7 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Multiverse;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Population.Archive;
 using LivingWorld.Simulation.Snapshot;
@@ -255,8 +256,15 @@ public sealed class PersistentWorldRunner(
         return world;
     }
 
-    /// <summary>Os fatos de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar).</summary>
-    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks) => blocks.Record.Binary is not { } block ? []
-        : PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, nameof(WorldState.Facts))
-            ?.Deserialize<List<Fact>>(WorldSnapshot.PersistedJson) ?? [];
+    /// <summary>Os fatos de gente de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar). Sem as pessoas, são os
+    /// próprios fatos que dizem de quem era cada morte antiga (#856).</summary>
+    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks)
+    {
+        if (blocks.Record.Binary is not { } block) return [];
+        T? Read<T>(string name) => PositionalSnapshot.ReadProperty(block, blocks.Record.BaseTick, _ => blocks.Base, name) is { } node
+            ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
+        var facts = Read<List<Fact>>(nameof(WorldState.Facts)) ?? [];
+        var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), _ => default);
+        return creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))];
+    }
 }

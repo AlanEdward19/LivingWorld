@@ -33,7 +33,7 @@ public sealed class LineDigest
         _people = world.Npcs.ToDictionary(n => n.Id.Value, n => new Person(n.Name, n.BirthDate, n.IsAlive, n.DeathDate is not null));
         var archive = world.ColdArchive.AllNpcSummaries;
         _archived = archive.ToDictionary(e => e.Key, e => e.Value.BirthDate);
-        _facts = [.. world.Facts];
+        _facts = [.. world.Facts.Where(f => world.HistoryIndex.Reads(f.Id))];
         _births = [.. world.Npcs.Select(n => n.BirthDate.TotalMilliseconds), .. archive.Values.Select(n => n.BirthDate.TotalMilliseconds)];
         _deaths = [.. world.Npcs.Select(n => n.DeathDate).Concat(archive.Values.Select(n => n.DeathDate)).OfType<WorldDate>().Select(d => d.TotalMilliseconds)];
         _population = world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => (long)c.AggregatePool.Count);
