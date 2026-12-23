@@ -60,6 +60,10 @@ public sealed record AspirationType(string Id, string Name, AspirationGoal Goal)
     /// <summary>Quanto a decisão que já existe pesa a mais para quem quer isto: a chance do mês de abrir oficina, de partir ou de tentar inventar vezes
     /// (1 + isto); no cortejo, a exigência dividida por (1 + isto).</summary>
     public double Push { get; init; }
+
+    /// <summary>Quanto ela adia o casamento por isto: a chance de deixar passar o ano em que procuraria par, enquanto a persegue (0 = não adia, 1 =
+    /// não casa; o aprendiz de 1563 não podia casar).</summary>
+    public double MarryLater { get; init; }
 }
 
 /// <summary>#148: as aspirações do cenário. Bloco ausente ou sem tipos: ninguém aspira a nada e o mundo é o de sempre, byte a byte.</summary>
@@ -143,6 +147,7 @@ public sealed record AspirationCatalog(IReadOnlyList<AspirationType> Types)
             if (!In(t.GiveUpYears, 0.1, 100)) return Fail($"{at}.GiveUpYears: fora de [0.1,100]");
             if (t.ExtraHours is < 0 or > 6) return Fail($"{at}.ExtraHours: fora de [0,6]");
             if (!In(t.Push, 0, 100)) return Fail($"{at}.Push: fora de [0,100]");
+            if (!In(t.MarryLater, 0, 1)) return Fail($"{at}.MarryLater: fora de [0,1]");
         }
         return Result<AspirationCatalog>.Ok(this);
     }

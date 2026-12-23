@@ -104,6 +104,19 @@ internal static class PersonalRhythm
         if (Classify(plan, edge) != now) best = edge;
     }
 
+    /// <summary>#148: quanto dura (ms) o trabalho em curso de quem tem o turno do tamanho do dia dela: até o fim do turno. Nulo: vale a duração do catálogo. Sem isto, a ação de 8 h
+    /// passava do turno curto (metade da turma seguia lavrando) e acabava antes do longo (um despertar a mais, só para continuar).</summary>
+    public static long? WorkMs(WorldState world, Npc npc)
+    {
+        if (world.ActionCatalog.Rhythm is not { } r || npc.Aspiration is not { ExtraHours: > 0 }) return null;
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        var plan = PlanOf(world, npc, r, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), world.CurrentDate.TotalHours);
+        long start = world.FineTime ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H;
+        for (int i = 0; i < Days; i++)
+            if (start < plan.WorkEnd[i] && start >= plan.WorkStart[i] - 2 * H) return plan.WorkEnd[i] - start;
+        return null;
+    }
+
     private static long FloorHour(long ms) => ms >= 0 ? ms / H : (ms - H + 1) / H;
 
     /// <summary>Horas até a ação de rotina mudar (1..horas do dia).</summary>

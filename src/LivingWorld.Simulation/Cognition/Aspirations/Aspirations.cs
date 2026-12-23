@@ -110,4 +110,9 @@ internal static partial class Aspirations
 
     /// <summary>Quanto a decisão que serve à meta pesa para ela: 1 para quem não a persegue.</summary>
     public static double Push(WorldState world, Npc npc, AspirationGoal goal) => TypeOf(world, npc) is { } type && type.Goal == goal ? 1 + type.Push : 1;
+
+    /// <summary>Este ano ela deixa o casamento para depois, por querer outra coisa antes? Sorteio com chave: a mesma resposta o ano todo.</summary>
+    public static bool PutsOffMarriage(WorldState world, Npc npc) =>
+        TypeOf(world, npc) is { MarryLater: > 0 } type
+        && world.Rng.DrawFor("aspiration-marry-later", unchecked(npc.Id.Value * 100_003L + world.CurrentDate.TotalHours / world.Calendar.HoursPerYear)) < type.MarryLater;
 }

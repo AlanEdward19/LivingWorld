@@ -66,6 +66,7 @@ public class Aspirations148Tests
     [InlineData("Target", "0", "Target")]
     [InlineData("ExtraHours", "9", "ExtraHours")]
     [InlineData("GiveUpYears", "0", "GiveUpYears")]
+    [InlineData("MarryLater", "2", "MarryLater")]
     [InlineData("Pushh", "1", "Pushh")]
     public void A_bad_field_is_refused_by_name(string field, string value, string named)
     {
@@ -124,6 +125,29 @@ public class Aspirations148Tests
         double with = Hours(EveryoneWants("master", t => { t["Target"] = 100; t["ExtraHours"] = 2; }));
         double without = Hours(EveryoneWants("master", t => { t["Target"] = 100; t["ExtraHours"] = 0; }));
         Assert.True(with > without * 1.1, $"{with} horas de posto contra {without}");
+    }
+
+    /// <summary>Quem quer outra coisa antes deixa o casamento para depois: com o adiamento inteiro ninguém começa a namorar; sem ele, os mesmos vizinhos começam.</summary>
+    [Fact]
+    public void Who_puts_the_trade_first_does_not_court_this_year()
+    {
+        int Courtships(double later)
+        {
+            var (world, clock) = MenuWorlds.Load(Village, 5, EveryoneWants("master", t => { t["Target"] = 100; t["GiveUpYears"] = 100; t["MarryLater"] = later; }));
+            clock.Run(world, 35 * world.Calendar.HoursPerDay); // a primeira pesagem cai espalhada em 30 dias
+            var single = world.AliveNpcIndex.Alive.Where(n => n.Aspiration?.Id is not null && n.CourtingWith is null && n.Spouse is null).Select(n => n.Id.Value).ToHashSet();
+            Assert.NotEmpty(single);
+            var began = new HashSet<long>();
+            for (int d = 0; d < 360; d++)
+            {
+                clock.Run(world, world.Calendar.HoursPerDay);
+                foreach (var npc in world.AliveNpcIndex.Alive) if (npc.CourtingWith is not null && single.Contains(npc.Id.Value)) began.Add(npc.Id.Value);
+            }
+            return began.Count;
+        }
+
+        Assert.True(Courtships(0) > 0);
+        Assert.Equal(0, Courtships(1));
     }
 
     [Fact]

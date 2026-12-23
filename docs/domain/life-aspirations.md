@@ -8,7 +8,8 @@ do que ele é e viveu, que organiza parte do dia e pesa nas grandes decisões. N
 Bloco ausente ou sem tipos: ninguém aspira a nada e o mundo é byte a byte o de antes. Campo inválido é recusado pelo nome.
 - Do bloco: `ReviewDays` (de quanto em quanto tempo pesa a vida), `FamilyWeight` (0 a 1), `MinPull` (abaixo disto vive o dia), `ChoiceNoise`, `ChangeMargin`,
   `RestMonths`, `PersonalityShift`, e o que o desfecho deixa na memória (`Achieved`, `Abandoned`).
-- De cada tipo: `Goal`, `Target`, `GiveUpYears`, idades, `ExtraHours`, `Push`, e os pesos: `Base`, `Traits` (temperamento), `Home` (um adulto da casa já vive
+- De cada tipo: `Goal`, `Target`, `GiveUpYears`, idades, `ExtraHours`, `Push`, `MarryLater` (a chance de deixar passar o ano em que procuraria par,
+  enquanto quer isto: o aprendiz de 1563 não podia casar), e os pesos: `Base`, `Traits` (temperamento), `Home` (um adulto da casa já vive
   isto: a criação), `Envy` (um conhecido já chegou lá) e `Lived` (o que ela viveu, pela força da lembrança).
 
 | `Goal` | Chegou lá quando | O que muda enquanto quer |

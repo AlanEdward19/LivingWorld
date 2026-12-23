@@ -449,13 +449,15 @@ public sealed class CourtshipSystem : ISimulationSystem
         npc.IsAlive
         && IsAdult(npc, lifeStageRules, now)
         && IsSingle(npc, world)
-        && npc.CourtingWith is null;
+        && npc.CourtingWith is null
+        && !LivingWorld.Simulation.Cognition.Aspirations.Aspirations.PutsOffMarriage(world, npc); // #148
 
     private static bool IsCandidateEligible(Npc npc, WorldState world, LifeStageRules lifeStageRules, WorldDate now) =>
         npc.IsAlive
         && IsAdult(npc, lifeStageRules, now)
         && IsSingle(npc, world)
-        && npc.CourtingWith is null;
+        && npc.CourtingWith is null
+        && !LivingWorld.Simulation.Cognition.Aspirations.Aspirations.PutsOffMarriage(world, npc); // #148
 
     private static bool IsAdult(Npc npc, LifeStageRules lifeStageRules, WorldDate now)
     {

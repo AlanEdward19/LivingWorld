@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Cognition.Aspirations;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
@@ -12,6 +13,24 @@ internal static partial class Aspirations
 {
     /// <summary>Uma meta pesada: o quanto ela a quer, a maior razão (traço, casa, conhecido, vivência) e a pessoa por trás dela (−1 = ninguém).</summary>
     private readonly record struct Choice(AspirationType Type, double Pull, string Cause, long From);
+
+    /// <summary>Um tipo como a conta o usa: os traços e as vivências em ordem fixa, com a causa já escrita (nada é ordenado nem escrito a cada pesagem).</summary>
+    private sealed record Weights((string Trait, double Weight, string Cause)[] Traits, (LifeEventKind Kind, double Weight, string Cause)[] Lived);
+
+    [ThreadStatic] private static AspirationCatalog? _weighed; // por thread (cada mundo roda numa); outro catálogo refaz
+    [ThreadStatic] private static Weights[]? _weights;
+
+    private static Weights[] WeightsOf(AspirationCatalog catalog)
+    {
+        if (ReferenceEquals(_weighed, catalog) && _weights is { } ready) return ready;
+        var made = new Weights[catalog.Types.Count];
+        for (int i = 0; i < made.Length; i++)
+            made[i] = new Weights(
+                [.. catalog.Types[i].Traits.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => (t.Key, t.Value, $"trait:{t.Key}"))],
+                [.. catalog.Types[i].Lived.OrderBy(l => l.Key).Select(l => (l.Key, l.Value, $"lived:{l.Key}"))]);
+        _weighed = catalog;
+        return _weights = made;
+    }
 
     /// <summary>A meta mais querida entre as possíveis, se passa de <see cref="AspirationCatalog.MinPull"/>.</summary>
     private static Choice? Best(WorldState world, AspirationCatalog catalog, Npc npc, AspirationState state, SkillsRules? skills, long now)
@@ -37,17 +56,18 @@ internal static partial class Aspirations
         string cause = "chance";
         long from = -1;
 
-        foreach (var (trait, weight) in type.Traits.OrderBy(t => t.Key, StringComparer.Ordinal))
+        var weights = WeightsOf(catalog)[index];
+        foreach (var (trait, weight, why) in weights.Traits)
         {
             double part = weight * (AspirationCatalog.TraitOf(npc.Personality, trait) - 50) / 50.0;
             pull += part;
-            if (part > top) (top, cause) = (part, $"trait:{trait}");
+            if (part > top) (top, cause) = (part, why);
         }
-        foreach (var (kind, weight) in type.Lived.OrderBy(l => l.Key))
+        foreach (var (kind, weight, why) in weights.Lived)
         {
             double part = weight * PsycheMechanic.Strongest(world, npc, kind, now) / 100.0;
             pull += part;
-            if (part > top) (top, cause) = (part, $"lived:{kind}");
+            if (part > top) (top, cause) = (part, why);
         }
         if (type.Home != 0 && catalog.FamilyWeight > 0 && AtHome(world, type, npc, skills) is { } elder)
         {
@@ -78,6 +98,8 @@ internal static partial class Aspirations
     private static Npc? Known(WorldState world, AspirationType type, Npc npc, SkillsRules? skills)
     {
         var targets = world.RelationshipTargetsOf(npc.Id);
+        if (type.Goal == AspirationGoal.Move) return null; // só se vê na própria vida
+        if (type.Goal == AspirationGoal.Workshop && !AnyOwner(world)) return null;
         for (int i = 0; i < targets.Count; i++)
             if (world.FindNpc(targets[i]) is { IsAlive: true } other && (other.Household is null || other.Household != npc.Household)
                 && Reached(world, type, other, null, skills)) return other;
@@ -104,7 +126,7 @@ internal static partial class Aspirations
         AspirationGoal.Family => npc.Spouse is { } spouse && world.FindNpc(spouse) is { IsAlive: true } && ChildrenAtHome(world, npc) >= type.Target,
         AspirationGoal.Savings => WageOf(world, npc) is > 0 and var wage && npc.Wallet.Amount >= type.Target * wage,
         AspirationGoal.Move => own is not null && npc.City.Value != own.City,
-        AspirationGoal.Invention => world.Invention is { } ledger && ledger.KnownBy(npc.Id.Value).Any(k => k.Origin == DesignOrigin.Invented),
+        AspirationGoal.Invention => world.Invention is { } ledger && ledger.InventedAny(npc.Id.Value),
         _ => false,
     };
 
@@ -121,6 +143,14 @@ internal static partial class Aspirations
         var workplaces = world.Workplaces;
         for (int i = 0; i < workplaces.Count; i++)
             if (workplaces[i].Owner == npc.Id && !workplaces[i].Closed) return true;
+        return false;
+    }
+
+    private static bool AnyOwner(WorldState world)
+    {
+        var workplaces = world.Workplaces;
+        for (int i = 0; i < workplaces.Count; i++)
+            if (workplaces[i].Owner is not null && !workplaces[i].Closed) return true;
         return false;
     }
 
