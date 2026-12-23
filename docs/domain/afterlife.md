@@ -35,6 +35,8 @@ Exemplo de corpo que não envelhece depois dos 25, pago em fome uma vez por dia:
   oficina que ainda tem (a despensa que levou, não); o que não ama fica com tudo e ganha a mágoa de quem voltou. Quem o ama se alegra e quem não ama tem
   medo e confia menos, mas só quem o vê ou ouve de quem viu.
 - **O corpo que o jogador conduzia**: volta para ele, a não ser que ele já conduza outro; aí a pessoa segue a vida dela.
+- **Morto em outro universo** ([ADR-0068](../adr/ADR-0068-linhas-e-universos-no-motor.md)): trazido de volta lá, deixa de constar como
+  perdido na próxima virada de dia ou gravação, e pode voltar para casa. O diário dos dois universos conta a morte e a volta.
 - **Voltar não rejuvenesce**: quem morreu de velho volta com a mesma idade e logo morre outra vez. Quantas vezes, quem limita é o custo e a
   recarga do poder.
 - **Renasce**: entre `RecallFromAge` e `RecallToAge`, a criança reconhece o lugar onde morreu e os pais, irmãos e filhos que amava, ao
