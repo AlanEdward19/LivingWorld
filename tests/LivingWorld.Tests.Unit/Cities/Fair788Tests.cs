@@ -1,15 +1,11 @@
-using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
-using Xunit;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -111,5 +107,14 @@ public class Fair788Tests
         string plain = Week(4, look: false);
         Assert.Equal(plain, Week(4, look: true)); // olhar não muda o mundo
         Assert.Equal(plain.Replace(",\"Stalls\":4", ""), Week(null, look: true)); // nem o dado do desenho
+    }
+
+    /// <summary>O mundo gravado antes da #788 (sem o número de barracas no JSON) reabre e se grava igual, byte por byte.</summary>
+    [Fact]
+    public void A_world_saved_before_the_issue_reopens_to_the_same_canonical_hash()
+    {
+        string now = WorldSnapshot.Serialize(Couple(body: false, 7, 275).World), before = now.Replace(",\"Stalls\":4", "");
+        Assert.NotEqual(now, before);
+        Assert.Equal(before, WorldSnapshot.Serialize(WorldSnapshot.Deserialize(before)));
     }
 }
