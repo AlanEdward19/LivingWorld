@@ -18,6 +18,7 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const SkipVeil := preload("res://Scenes/skip_veil.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -73,6 +74,8 @@ var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão dese
 var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
+var _left: Dictionary = {} ## #782: id -> onde estava à vista quem saiu do desenho neste quadro (o retrato novo o refaz noutro lugar)
+var _skip_left := 0.0 ## #782: o pulo do tempo ainda vale por tantos segundos (`skip_veil.gd`)
 var _pace: Dictionary = {} ## #597: id -> m/s de mundo da última perna (o passo da pessoa: corpo, idade, carga) para o passo sem rota
 
 
@@ -365,6 +368,13 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	return Vector3(stance.spot.x, spot.y, stance.spot.y)
 
 
+## #782: o pulo é deste mundo: fora dele (o menu, outro mundo) ninguém some.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE:
+		NpcActor.world_skips = false
+		NpcActor.world_leaps = false
+
+
 func _init() -> void:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -423,7 +433,7 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 			apply_observable(int(id))
 		if store.names.has(id):
 			actor.set_display_name(store.names[id])
-		actor.visible = not interior_hidden.has(id)
+		actor.show_if(not interior_hidden.has(id))
 	if powers_heard.is_valid():
 		powers_heard.call(ALL)
 	if center != Vector3.INF:
@@ -461,10 +471,10 @@ func set_interior_hidden(ids: Dictionary) -> void:
 	interior_hidden = ids
 	for id in before:
 		if not ids.has(id) and nodes.has(id):
-			nodes[id].visible = true
+			nodes[id].show_if(true)
 	for id in ids:
 		if nodes.has(id):
-			nodes[id].visible = false
+			nodes[id].show_if(false)
 
 
 ## #249: quem sai do escopo some do desenho na hora, mas o boneco (articulado, com muitas peças) só é liberado aos poucos.
@@ -520,7 +530,9 @@ func spawn(info: Dictionary) -> void:
 	apply_observable(int(info.id))
 	actor.set_meta("obs_signature", _seen_signature(info))
 	if interior_hidden.has(info.id):
-		actor.visible = false
+		actor.show_if(false)
+	if _left.has(info.id) and actor.position.distance_to(_left[info.id]) > Grid.units(SkipVeil.LIMIT_M):
+		SkipVeil.arrive(actor) # #782: o corpo refeito longe de onde estava à vista neste quadro
 
 
 ## Profissão e idade de quem já teve a ficha lida (o corpo deixa de ser o modelo base também depois de trocar de escopo).
@@ -768,7 +780,7 @@ func walk_seconds(actor, to_cell: Vector2i) -> float:
 ## referência) e no ritmo do relógio. A mesma regra da troca de célula vale para o rearranjo dentro da célula e para a ida ao lugar do
 ## uso dentro de casa: ninguém na tela anda mais depressa que o passo do corpo. Pausado (ritmo 0), `paused_s`.
 func pace_seconds(id: int, from: Vector3, to: Vector3, paused_s: float = STEP_SECONDS) -> float:
-	var hours_per_s: float = clock.rate if not clock.paused else 0.0
+	var hours_per_s: float = 0.0 if clock.paused else (clock.rate if clock.rate > 0.0 else clock.nominal)
 	if hours_per_s <= 0.0:
 		return paused_s
 	return ground_meters(from, to) / float(_pace.get(id, WALK_MPS)) / 3600.0 / hours_per_s
@@ -869,6 +881,8 @@ func on_removed(id: int) -> void:
 			powers.forget(id)
 		if actor.walk == null or _finishing.has(id):
 			_leave(id, actor.cell)
+		if actor.is_visible_in_tree():
+			_left[id] = actor.position
 		_dispose(actor)
 		nodes.erase(id)
 	_finishing.erase(id)
@@ -947,10 +961,16 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		var steered := Time.get_ticks_usec()
 		_separate()
 		FrameCost.add("npc_avoid", steered)
+	if not _left.is_empty() and _spawn_queue.is_empty():
+		_left.clear()
 	if store != null:
 		clock.observe(int(store.last_tick))
 	clock.advance(delta)
 	NpcActor.world_tick = clock.tick
+	_skip_left = SkipVeil.tail(clock, _skip_left, delta) # #782
+	NpcActor.world_skips = _skip_left > 0.0
+	NpcActor.world_leaps = NpcActor.world_skips or clock.leapt
+	clock.leapt = false
 	if not _finishing.is_empty():
 		_settle_finished()
 	if powers_on and powers != null:

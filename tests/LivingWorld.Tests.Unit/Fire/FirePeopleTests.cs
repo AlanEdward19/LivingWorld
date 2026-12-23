@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cognition;
@@ -11,6 +12,7 @@ using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 
 namespace LivingWorld.Tests.Unit.Fire;
 
@@ -205,6 +207,37 @@ public class FirePeopleTests
         }
     }
 
+    /// <summary>Suspenso no ar por um poder: não é chamado para apagar nem anda para fora; no chão, a mesma pessoa vai.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_hangs_in_the_air_by_a_power_is_not_called_and_does_not_run(bool inside)
+    {
+        foreach (bool aloft in new[] { true, false })
+        {
+            var a = PowerArena.Of(3, PowerArena.Power("pairar"), "pairar", player: false);
+            a.World.UseFire(FireWorlds.Quiet with { HelpWill = 1, WakePerStep = 1, SpreadPerStep = 0 });
+            var house = a.World.Buildings.First(b => b.Position is not null && b.UnderWork is null && PlayerGround.DoorOf(b) is not null && a.World.Households.Any(h => h.Dwelling == b.Id) && a.World.FindHousehold(a.Hero.Household!.Value)!.Dwelling != b.Id);
+            var (door, step) = PlayerGround.DoorOf(house)!.Value;
+            a.Hero.ExitBuilding();
+            a.Hero.MoveTo(step, a.Ctx.CurrentTick);
+            if (inside) a.Hero.EnterBuilding(house.Id, new Domain.Geography.Spatial.FloorLevel(0), new CellCoord(door.X - house.Position!.Value.X, door.Y - house.Position.Value.Y));
+            a.Hero.SetCurrentActionAtMs(ActionType.Idle, a.World.CurrentDate.TotalMilliseconds);
+            long now = a.World.CurrentDate.TotalMilliseconds;
+            if (aloft) a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { Air = new PowerAir("pairar", PowerAir.Flight, now, now, 200, 200) { ClimbMps = 1 } } });
+            Fires.IgniteBuilding(a.World, a.Ctx, "cozinha", house, 300);
+            bool went = false;
+            for (int i = 0; i < 6; i++)
+            {
+                a.Clock.Tick(a.World, Step);
+                Assert.Equal(aloft, PowerMobility.Aloft(a.World, a.Hero));
+                went |= Fires.Holds(a.Hero);
+            }
+
+            Assert.Equal(!aloft, went);
+        }
+    }
+
     // ---------------------------------------------------------------- memória que decide
 
     [Fact]
@@ -233,33 +266,40 @@ public class FirePeopleTests
 
     // ---------------------------------------------------------------- homicídio
 
+    /// <summary>Do ódio ao homicídio pelo caminho do motor: ele anda até a porta, acende (<c>Arson</c>), e o caso que alguém abriu recebe os mortos.</summary>
     [Fact]
     public void Who_dies_in_a_set_fire_turns_the_open_case_into_homicide_with_the_dead_in_it()
     {
-        int judged = 0;
-        for (ulong seed = 1; seed <= 12; seed++)
+        int lit = 0, judged = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
         {
             var v = new FireWorlds(seed, Alone with { WakePerStep = 0, VoiceWake = 0, NoticeCells = 0, DangerPm = 0, HarmMin = 100, HarmMax = 100 });
             var house = v.SleepingHouse();
-            var inside = v.Sleepers(house.Id.Value).ToList();
-            var author = v.World.AliveNpcIndex.Alive.First(n => Age(v, n) > 20 && PlayerGround.InsideBuilding(v.World, n) != house.Id.Value);
-            var fire = Fires.IgniteBuilding(v.World, v.Ctx, "criminoso", house, 500)!;
-            var opened = Justice.OnCrime(v.World, v.Ctx, CrimeKind.Arson, author, inside[0], inside[0].Id.Value, author.CurrentLocation, 0, "casa", "vinganca", caught: true, v.Ctx.OneShot("t"));
-            fire.Author = author.Id.Value;
-            fire.Case = opened.CaseId >= 0 ? opened.CaseId : null;
+            var victim = v.Sleepers(house.Id.Value).First(n => n.Household is { } h && v.World.FindHousehold(h)!.Dwelling == house.Id);
+            var author = v.World.AliveNpcIndex.Alive.First(n => Age(v, n) > 20 && !FireCrew.Bound(v.World, n)
+                && v.World.FindHousehold(n.Household!.Value)!.Dwelling is { } own && own != house.Id && n.City == house.City);
+            Arson.Set(v.World, v.Ctx, v.World.FireRules!, "criminoso", author.Id.Value, victim.Id.Value, 500);
+            for (int i = 0; i < 12 * 60 * 2 && v.World.Fire!.Total == 0; i++) v.Clock.Tick(v.World, 5_000);
+            if (v.World.Fire!.Active.Find(f => f.Target == house.Id.Value) is not { } fire) continue; // alguém o deteve no caminho
+            lit++;
+            Assert.Equal(author.Id.Value, fire.Author);
+            var opened = fire.Case is { } id ? v.World.Crime!.Cases.Single(c => c.Id == id) : null;
+            if (opened is not null) Assert.Equal(CrimeKind.Arson, opened.Kind);
+            var inside = v.World.AliveNpcIndex.Alive.Where(n => PlayerGround.InsideBuilding(v.World, n) == house.Id.Value).ToList();
             v.Clock.Tick(v.World, Step);
 
-            Assert.All(inside, n => Assert.False(n.IsAlive));
-            Assert.Equal(inside.Count, v.Log.Events.Count(e => e.Kind == WorldEventKind.Homicide && e.Payload.EndsWith("|fogo")));
+            var dead = inside.Where(n => !n.IsAlive).ToList();
+            Assert.NotEmpty(dead);
+            Assert.Equal(dead.Count, v.Log.Events.Count(e => e.Kind == WorldEventKind.Homicide && e.Payload.EndsWith("|fogo")));
             Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.Accident && e.Payload.EndsWith("|fogo"));
-            if (opened.CaseId < 0) continue;
-            var crime = v.World.Crime!.Cases.Single(c => c.Id == opened.CaseId);
-            Assert.Equal(CrimeKind.Homicide, crime.Kind);
-            Assert.Equal(inside.Select(n => n.Id.Value).Order(), crime.Dead!.Order());
+            if (opened is null) continue;
+            Assert.Equal(CrimeKind.Homicide, opened.Kind);
+            Assert.Equal(author.Id.Value, opened.Offender);
+            Assert.Equal(dead.Select(n => n.Id.Value).Order(), opened.Dead!.Order());
             judged++;
         }
 
-        Assert.True(judged > 0, "nenhum caso aberto");
+        Assert.True(lit >= 10 && judged > 0, $"{lit} acesos, {judged} com caso");
     }
 
     [Fact]

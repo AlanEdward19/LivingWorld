@@ -28,7 +28,7 @@ internal static class FireHomes
     private static void Shelter(WorldState world, Household home)
     {
         if ((KinHost(world, home) ?? NeighbourHost(world, home)) is not { Dwelling: { } dwelling } || world.FindBuilding(dwelling) is not { Position: { } at } building) return;
-        home.MoveIn(dwelling, DwellingCapacity.InteriorCellOf(building, at));
+        world.MoveHousehold(home, dwelling, DwellingCapacity.InteriorCellOf(building, at));
         if (world.Fire!.Displaced.Find(d => d.Household == home.Id.Value) is { } gone) gone.Refuge = dwelling.Value;
         if (world.Ground is { } ground && !ground.Lodgers.Contains(home.Id.Value))
         {
@@ -113,7 +113,7 @@ internal static class FireHomes
             rented |= gone.Landlord > 0;
             if (world.FindHousehold(new HouseholdId(gone.Household)) is not { IsEmpty: false } home || home.City != building.City) continue;
             if (home.Dwelling is not null && world.Ground?.Lodgers.Contains(gone.Household) != true && home.Dwelling != new BuildingId(gone.Refuge)) continue; // já arrumou outra casa
-            home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, at));
+            world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, at));
             world.Ground?.Lodgers.Remove(gone.Household);
             world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
             Resume(world, ctx, gone);

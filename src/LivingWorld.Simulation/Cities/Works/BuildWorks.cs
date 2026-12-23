@@ -216,7 +216,7 @@ public static class BuildWorks
         }
         if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
         if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
-        household.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+        world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
         tenants[best.Id] = 1;
         return true;
     }
@@ -422,14 +422,15 @@ public static class BuildWorks
     }
 
     /// <summary>#210: a casa que o fogo levou volta a ser canteiro no mesmo lote (a mesma planta e o mesmo dono): as horas são as da casa na
-    /// parte que queimou, e o material, o mutirão e o fim são os de toda obra.</summary>
+    /// parte que queimou mais o dano que ela já tinha (vento, golpe), e o material, o mutirão e o fim são os de toda obra.</summary>
     internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, Household household, int burntPm, long cause)
     {
         foreach (var repair in world.Ground!.Builds.Where(w => w.Building == ruin.Id.Value).ToList()) Abandon(world, ctx, repair, "fogo"); // ADR-0073: o reparo aberto não vale mais: a casa inteira se refaz
+        long lostPm = Math.Min(1000, burntPm + ruin.DamagePm);
         ruin.Mend(ruin.DamagePm);
         ruin.UnderWork = world.Ground!.NextWorkId++;
         Building.TouchLayoutVersion();
-        long hours = Math.Max(1, world.StreetRules.HouseHours * (long)burntPm / 1000);
+        long hours = Math.Max(1, world.StreetRules.HouseHours * lostPm / 1000);
         return OpenOn(world, ctx, city, BuildKind.House, ruin, ruin.Position!.Value, ruin.CroftCells ?? 0, household.Id.Value, household.Head.Value, hours, 0,
             $"{household.Id.Value}|{hours}|0|0", cause);
     }
@@ -640,7 +641,7 @@ public static class BuildWorks
         {
             bool rented = LivingWorld.Simulation.Fire.FireHomes.Rehouse(world, ctx, building); // #210: a casa que o fogo levou devolve quem morava nela
             if (!rented && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
-                home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
+                world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
         }
         else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
