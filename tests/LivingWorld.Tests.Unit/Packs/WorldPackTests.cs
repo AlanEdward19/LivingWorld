@@ -189,8 +189,10 @@ public class WorldPackTests
     [InlineData("""{"Disease":{"Enabled":true,"Diseases":[{"Id":7,"ContagionPerContactDay":2,"Lethality":0,"DurationDays":3,"ImmunityDays":1}]}}""", "blocks.Disease.Diseases[7].ContagionPerContactDay: fora de [0,1]")]
     [InlineData("""{"Extraordinary":{"Enabled":true,"Descriptors":[{"Id":"x","Source":"y","Effects":["npc.mana:+5"],"Mode":"Active","Reliability":"Guaranteed"}]}}""", "npc.mana:+5")]
     [InlineData("""{"Presentation":{"effects":[{"id":"x","kind":"explosao","colors":["112233"]}]}}""", "blocks.Presentation.effects[0].kind: use aura|")]
-    [InlineData("""{"Presentation":{"Name":"Outro menu"}}""", "blocks.Presentation.Name: campo desconhecido")]
+    [InlineData("""{"Presentation":{"Titulo":"Outro menu"}}""", "blocks.Presentation.Titulo: campo desconhecido")]
     [InlineData("""{"Dynamics":{"ProfessionBiases":[{"ProfessionId":77,"Weight":1}]}}""", "ProfessionId 77 não existe")]
+    [InlineData("""{"Credit":{"Enabled":true,"AnnualCharge":0.5}}""", "blocks.Credit.AnnualCharge: campo desconhecido")]
+    [InlineData("""{"Climate":{"Weather":{"Planet":{"DayHour":30}}}}""", "blocks.Climate.Weather.Planet.DayHour: campo desconhecido")]
     [InlineData("""{"UrgencyThreshold":"alto"}""", "blocks.UrgencyThreshold: precisa ser um número")]
     public void An_invalid_field_is_refused_naming_the_pack_and_the_path_inside_it(string blocks, string expected)
     {

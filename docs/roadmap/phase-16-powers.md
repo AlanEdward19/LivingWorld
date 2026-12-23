@@ -1,14 +1,15 @@
 # Fase 16 — Potência
 
-**Status**: parcial — arquitetura concluída (`.specs/features/phase-16-powers/`); motor dinâmico entregue pela issue #64 (`.specs/features/power-primitives-registry/plan.md`), faltam as decisões abaixo.
+**Status**: parcial — arquitetura concluída (`.specs/features/phase-16-powers/`); motor dinâmico entregue pela issue #64 (`.specs/features/power-primitives-registry/plan.md`), falta só o que está abaixo.
 
-> **Estado real (2026-11-08, issue #64)**: efeitos/custos são tokens de dados resolvidos por
+> **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por
 > `IExtraordinaryMechanic`; os atributos do NPC vivem numa tabela única (`NpcStatAccessors`), sem
 > `switch` por nome em `Simulation/Extraordinary/` (teste de arquitetura). Cada mecânica declara
 > seus `Primitives`; o catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do registro e o
 > `ExtraordinaryScenarioLoader` recusa na carga token que nenhuma mecânica aceite.
-> **Falta (decisão do dono)**: rota `GET /authoring/extraordinary/primitives` (contrato novo, #46-5);
-> fechar a fase no `ROADMAP.md`; medir o sensor de escala (≤103%/102%) e rodar o Verifier independente.
+> A rota `GET /authoring/extraordinary/primitives` (aprovada pelo dono, [ADR-0070](../adr/ADR-0070-pacotes-de-dado.md)) publica o catálogo
+> inteiro: um teste compara a resposta com o registro, e um poder montado só com ela é aceito, concedido e usado.
+> **Falta**: fechar a fase no `ROADMAP.md` e rodar o Verifier independente.
 
 **Objetivo**: mutante/mago/artefato/implantado viram **um modificador declarado** sobre sistemas
 existentes (fonte, efeito, custo, probabilidade, falha, consequência social), conservando

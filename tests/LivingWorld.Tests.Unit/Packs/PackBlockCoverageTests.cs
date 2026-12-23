@@ -132,10 +132,8 @@ public class PackBlockCoverageTests
     public void Every_block_reaches_the_world_and_refuses_a_broken_value(string id)
     {
         Assert.True(Samples.TryGetValue(id, out var sample), $"o bloco '{id}' não tem amostra em {nameof(Samples)}");
-        var scenario = sample!.Sandbox ? PackFixtures.Sandbox
-            : id == "RoutineSlots" ? PackFixtures.Edit(PackFixtures.Village, r => { r.Remove("Rhythm"); r["RoutineSlots"] = new JsonArray(); }) // a grade de horas só vale sem Rhythm
-            : PackFixtures.Village;
-        var pack = PackFixtures.Pack("amostra", $$"""{"{{id}}":{{sample.Value}}}""", sample.Replaces);
+        var scenario = ScenarioFor(id);
+        var pack = PackFixtures.Pack("amostra", $$"""{"{{id}}":{{sample!.Value}}}""", sample.Replaces);
 
         var world = PackFixtures.World(scenario, pack).World;
         if (!NotInWorldHash.Contains(id))
@@ -146,6 +144,61 @@ public class PackBlockCoverageTests
         Assert.StartsWith("pacote 'quebrado': ", error);
         Assert.Contains(id, error);
     }
+
+    /// <summary>Um campo escrito errado nunca é ignorado calado: em cada objeto de cada amostra, um campo que o motor não lê é recusado com o nome dele.</summary>
+    [Theory]
+    [MemberData(nameof(Blocks))]
+    public void A_field_the_engine_does_not_read_is_refused_anywhere_in_the_block(string id)
+    {
+        var sample = Samples[id];
+        var scenario = ScenarioFor(id);
+        int objects = Objects(JsonNode.Parse(sample.Value)!).Count();
+        for (int i = 0; i < objects; i++)
+        {
+            var value = JsonNode.Parse(sample.Value)!;
+            Objects(value).ElementAt(i)["campoErrado"] = 1;
+            var pack = PackFixtures.Pack("errado", $$"""{"{{id}}":{{value.ToJsonString()}}}""", sample.Replaces);
+            var error = PackFixtures.Refusal(scenario, pack);
+            Assert.StartsWith($"pacote 'errado': blocks.{id}", error);
+            if (!TablesById.Contains(id)) Assert.Contains("campoErrado", error);
+        }
+    }
+
+    /// <summary>Tabelas de id para número: o erro do cenário já recusa a chave que não é id, citando a tabela.</summary>
+    private static readonly string[] TablesById = ["SpoilagePerDayByResource", "WageByProfession", "PriceFloor", "PriceCeiling", "DemandBaselinePerNpc",
+        "LocationTypeByProfession", "Recipes", "BuildingRecipes"];
+
+    private static string ScenarioFor(string id) => Samples[id].Sandbox ? PackFixtures.Sandbox
+        : id == "RoutineSlots" ? PackFixtures.Edit(PackFixtures.Village, r => { r.Remove("Rhythm"); r["RoutineSlots"] = new JsonArray(); }) // a grade de horas só vale sem Rhythm
+        : PackFixtures.Village;
+
+    /// <summary>O contrário do teste acima: nada do que os cenários do jogo escrevem é tomado por campo desconhecido quando vem num pacote.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Speed", "Slow")]
+    public void Every_field_the_shipped_scenarios_write_is_accepted_from_a_pack(bool sandbox)
+    {
+        var root = JsonNode.Parse(sandbox ? PackFixtures.Sandbox : PackFixtures.Village)!.AsObject();
+        Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(root).IsSuccess);
+        root.Remove("Presentation"); // o nome, o texto e o guarda-roupa do menu são do cenário; efeitos e formas têm os testes deles
+        var refused = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(root.Select(p => p.Key).Where(k => PackBlockRegistry.Default.Find(k) is not null), new ParallelOptions { MaxDegreeOfParallelism = 4 }, id =>
+        {
+            bool replaceable = PackBlockRegistry.Default.Find(id)!.Shape.Replaceable;
+            var bare = PackFixtures.Edit(root.ToJsonString(), r => { if (!replaceable) { r.Remove(id); r.Remove("FurnishingsLeftOut"); } }); // sem os móveis, o que ficou de fora deles não vale
+            var merged = WorldPackMerger.Apply(bare, [PackFixtures.Pack("igual", $$"""{"{{id}}":{{root[id]!.ToJsonString()}}}""", replaceable ? $"\"{id}\"" : "")]);
+            if (!merged.IsSuccess) refused.Add(merged.Error!);
+        });
+        Assert.Empty(refused);
+    }
+
+    private static IEnumerable<JsonObject> Objects(JsonNode? node) => node switch
+    {
+        JsonObject o => o.SelectMany(p => Objects(p.Value)).Prepend(o),
+        JsonArray list => list.SelectMany(Objects),
+        _ => [],
+    };
 
     [Fact]
     public void Every_scenario_key_is_either_open_to_packs_or_closed_with_a_reason()

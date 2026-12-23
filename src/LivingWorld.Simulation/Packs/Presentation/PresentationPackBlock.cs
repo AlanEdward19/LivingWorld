@@ -8,11 +8,11 @@ public sealed class PresentationPackBlock : IPackBlock
 {
     public string Id => PresentationLoader.Block;
 
-    public PackShape Shape { get; } = new(Fields: new Dictionary<string, IReadOnlyList<string>> { [PresentationLoader.Block] = ["effects", "forms"] });
-
     public Result<Unit> Validate(JsonObject scenario)
     {
         var loaded = PresentationLoader.Load(scenario);
         return loaded.IsSuccess ? Result<Unit>.Ok(Unit.Value) : Result<Unit>.Fail(loaded.Error!);
     }
+
+    public object? Read(JsonObject scenario) => new[] { PresentationLoader.Load(scenario).Value };
 }

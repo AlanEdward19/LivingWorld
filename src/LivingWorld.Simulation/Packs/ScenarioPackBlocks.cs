@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior;
@@ -63,11 +64,11 @@ public static class ScenarioPackBlocks
     ];
 
     // no texto das listas acima: "[]" = lista, "?" = sim ou não, "=" = texto, "#" = número, nada = objeto
-    private static IPackBlock Block(string mark, Func<JsonObject, string?> check)
+    private static IPackBlock Block(string mark, Func<JsonObject, Result<object?>> read)
     {
         var kind = mark[^1] switch { ']' => PackValue.List, '?' => PackValue.Boolean, '=' => PackValue.Text, '#' => PackValue.Number, _ => PackValue.Object };
         var id = mark.TrimEnd('[', ']', '?', '=', '#');
-        return new ScenarioPackBlock(id, Shapes(id) with { Kind = kind }, check);
+        return new ScenarioPackBlock(id, Shapes(id) with { Kind = kind }, read);
     }
 
     private static PackShape Shapes(string id) => id switch
@@ -76,27 +77,13 @@ public static class ScenarioPackBlocks
             new PackShape(Sets: [id]),
         "Dynamics" => new PackShape(
             Keys: Map(("Dynamics.ProfessionBiases", "ProfessionId"), ("Dynamics.SkillBiases", "SkillId")),
-            Append: ["Dynamics.TransformationRules"],
-            Fields: Only(("Dynamics", "ProfessionBiases SkillBiases TransformationRules"), ("Dynamics.ProfessionBiases[]", "ProfessionId Weight Name NameFemale Outfit"),
-                ("Dynamics.SkillBiases[]", "SkillId Weight Name"), ("Dynamics.TransformationRules[]", "Kind SourceProfessionIds TargetProfessionIds TriggerTick"))),
+            Append: ["Dynamics.TransformationRules"]),
         "Rhythm" => new PackShape(Append: ["Rhythm.Shifts"]), // o primeiro turno que serve vence: o acréscimo nunca muda o de um ofício que já tinha
-        "Resources" => new PackShape(Keys: Map(("Resources", "Id")), Replaceable: false, Fields: Only(("Resources[]", "Id Preparation Edible"))),
-        "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false,
-            Fields: Only(("ProcessRecipes[]", "Kind OutputResourceId OutputQuantity DurationTicks WorkplaceTypeId Inputs"))),
-        "Extraordinary" => new PackShape(Append: ["Extraordinary.CulturalResponses"], Fields: Only(
-            ("Extraordinary", "Enabled Descriptors Prevalence CulturalResponses Genetics"),
-            ("Extraordinary.Descriptors[]", "Id Source Effects Mode Costs Reliability FailureModes IntrinsicVulnerabilities Manifestations AcquisitionRules Appearance "
-                + "NeedSubstitution SenescenceRateMultiplier ManifestationCondition Genetics"),
-            ("Extraordinary.CulturalResponses[]", "CultureId Manifestation Response"))),
-        "Disease" => new PackShape(Fields: Only(("Disease", "Enabled OutbreakPopulationThreshold OutbreakDailyChance Diseases"),
-            ("Disease.Diseases[]", "Id ContagionPerContactDay Lethality DurationDays ImmunityDays"))),
-        "Climate" => new PackShape(Fields: Only(("Climate", "Enabled MinMilli MaxMilli MeanMilli StdDevMilli Persistence SharedShare Weather"))),
-        "Theft" => new PackShape(Fields: Only(("Theft", "Enabled DesperateBelow PersonalityThreshold BaseSuccess DiscoveryChance MaxLootFraction GuardProfessionId GuardEffect"))),
+        "Resources" => new PackShape(Keys: Map(("Resources", "Id")), Replaceable: false),
+        "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
+        "Extraordinary" => new PackShape(Append: ["Extraordinary.CulturalResponses"]),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
-        "Objects" => new PackShape(Defaults: new Dictionary<string, int> { ["objectsFormat"] = LivingWorld.Domain.Objects.ObjectCatalog.CurrentFormat }, Fields: Only(
-            ("Objects[]", "id name category variationSeed shape usePoints interactions effects resourceId uses rooms light footprint near model"),
-            ("Objects[].shape[]", "shape size offset color symmetry"),
-            ("Objects[].usePoints[]", "name offset facing action pose"))),
+        "Objects" => new PackShape(Defaults: new Dictionary<string, int> { ["objectsFormat"] = LivingWorld.Domain.Objects.ObjectCatalog.CurrentFormat }),
         "Recipes" or "BuildingRecipes" => new PackShape(Atomic: [$"{id}.*"]),
         "Furnishings" => new PackShape(Append: ["Furnishings.*"], Replaceable: false),
         "Wear" or "Repair" => new PackShape(Keys: Map(($"{id}.items", "object"))),
@@ -108,23 +95,28 @@ public static class ScenarioPackBlocks
         Names(ids).Select(id => Block(id, root =>
         {
             var loaded = load(root.ToJsonString());
-            return loaded.IsSuccess ? null : loaded.Error;
+            return loaded.IsSuccess ? Result<object?>.Ok(new[] { loaded.Value }) : Result<object?>.Fail(loaded.Error!);
         }));
 
     /// <summary>Os blocos que só ligam ou desligam uma regra: o motor lê <c>Enabled</c> e mais nada.</summary>
-    private static string? Toggle(JsonObject root, string id) =>
-        root[id] is JsonObject block && block["Enabled"] is JsonValue v && v.TryGetValue(out bool _) && block.Count == 1
-            ? null : $"{id}: só aceita {{\"Enabled\": true|false}}";
+    private static Result<object?> Toggle(JsonObject root, string id)
+    {
+        var block = root[id] as JsonObject;
+        if (block?.FirstOrDefault(p => p.Key != "Enabled").Key is { } other) return Result<object?>.Fail($"{id}.{other}: campo desconhecido (só aceita Enabled)");
+        return block?["Enabled"] is JsonValue v && v.TryGetValue(out bool _) ? Result<object?>.Ok(null) : Result<object?>.Fail($"{id}.Enabled: true ou false");
+    }
 
-    private static string? Players(JsonNode? node)
+    private static readonly JsonSerializerOptions PlayersStrict = new(ScenarioLoaderV2.PlayersJson) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+
+    private static Result<object?> Players(JsonNode? node)
     {
         try
         {
-            return node.Deserialize<PlayerRules>(ScenarioLoaderV2.PlayersJson) is null ? "Players: bloco inválido" : null;
+            return node.Deserialize<PlayerRules>(PlayersStrict) is null ? Result<object?>.Fail("Players: bloco inválido") : Result<object?>.Ok(null);
         }
         catch (JsonException e)
         {
-            return $"Players: {e.Message}";
+            return Result<object?>.Fail($"Players: {e.Message}");
         }
     }
 
@@ -132,18 +124,17 @@ public static class ScenarioPackBlocks
 
     private static Dictionary<string, string> Map(params (string Path, string Key)[] pairs) => pairs.ToDictionary(p => p.Path, p => p.Key);
 
-    private static Dictionary<string, IReadOnlyList<string>> Only(params (string Path, string Fields)[] pairs) =>
-        pairs.ToDictionary(p => p.Path, p => (IReadOnlyList<string>)Names(p.Fields));
-
     private static Dictionary<string, string> Reasons(params (string Why, string Ids)[] groups) =>
         groups.SelectMany(g => Names(g.Ids).Select(id => (id, g.Why))).ToDictionary(p => p.id, p => p.Why);
 
-    private sealed class ScenarioPackBlock(string id, PackShape shape, Func<JsonObject, string?> check) : IPackBlock
+    private sealed class ScenarioPackBlock(string id, PackShape shape, Func<JsonObject, Result<object?>> read) : IPackBlock
     {
         public string Id => id;
 
         public PackShape Shape => shape;
 
-        public Result<Unit> Validate(JsonObject scenario) => check(scenario) is { } error ? Result<Unit>.Fail(error) : Result<Unit>.Ok(Unit.Value);
+        public Result<Unit> Validate(JsonObject scenario) => read(scenario) is { IsSuccess: false } wrong ? Result<Unit>.Fail(wrong.Error!) : Result<Unit>.Ok(Unit.Value);
+
+        public object? Read(JsonObject scenario) => read(scenario).Value;
     }
 }

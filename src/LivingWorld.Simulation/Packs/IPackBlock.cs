@@ -16,19 +16,21 @@ public interface IPackBlock
 
     /// <summary>Confere o cenário já mesclado. O erro começa pelo caminho do campo (<c>Bloco.campo: motivo</c>).</summary>
     Result<Unit> Validate(JsonObject scenario);
+
+    /// <summary>O que o motor leu do cenário já aceito, para achar no pacote o campo que ninguém lê (<see cref="PackProbe"/>). Nulo: o próprio
+    /// <see cref="Validate"/> já recusa campo desconhecido.</summary>
+    object? Read(JsonObject scenario) => null;
 }
 
 /// <summary>As regras de mescla de um bloco, por caminho (<c>Dynamics.ProfessionBiases</c>). <c>.*</c> no fim vale para toda chave daquele objeto.
 /// <paramref name="Keys"/>: o campo que identifica cada item da lista. <paramref name="Append"/>: lista que só cresce e aceita repetição.
-/// <paramref name="Sets"/>: lista de ids soltos, sem repetição. <paramref name="Fields"/>: os campos que o pacote pode escrever ali
-/// (<c>[]</c> = nos itens da lista). <paramref name="Replaceable"/> falso: nada do bloco pode ser trocado, só acrescentado.
+/// <paramref name="Sets"/>: lista de ids soltos, sem repetição. <paramref name="Replaceable"/> falso: nada do bloco pode ser trocado, só acrescentado.
 /// <paramref name="Kind"/>: o tipo do valor do bloco. <paramref name="Atomic"/>: entrada de tabela que é um item só (uma receita): acrescentar um campo a uma que já existe é trocá-la.
 /// <paramref name="Defaults"/>: campos da raiz que o bloco exige e o cenário sem ele não tem.</summary>
 public sealed record PackShape(
     IReadOnlyDictionary<string, string>? Keys = null,
     IReadOnlyList<string>? Append = null,
     IReadOnlyList<string>? Sets = null,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? Fields = null,
     bool Replaceable = true,
     PackValue Kind = PackValue.Object,
     IReadOnlyList<string>? Atomic = null,

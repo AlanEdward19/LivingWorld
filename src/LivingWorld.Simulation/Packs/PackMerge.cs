@@ -27,7 +27,6 @@ internal sealed partial class PackMerge(JsonObject scenario)
             foreach (var (field, number) in _shape.Defaults ?? new Dictionary<string, int>())
                 scenario[field] ??= number;
             if (!IsKind(value!, _shape.Kind)) throw new Refused($"blocks.{key}: precisa ser {KindName(_shape.Kind)}");
-            CheckFields(value!, key, key);
             Put(scenario, key, value!, key);
         }
 
@@ -156,25 +155,6 @@ internal sealed partial class PackMerge(JsonObject scenario)
         if (shape.Keys?.GetValueOrDefault(path) is { } declared) return declared;
         var sample = current is { Count: > 0 } ? current : list;
         return new[] { "id", "Id" }.FirstOrDefault(f => sample.Count > 0 && sample.All(i => i is JsonObject o && o[f] is not null));
-    }
-
-    private void CheckFields(JsonNode value, string rule, string path)
-    {
-        if (_shape.Fields is null) return;
-        if (value is JsonArray list)
-        {
-            for (int i = 0; i < list.Count; i++)
-                if (list[i] is { } item) CheckFields(item, $"{rule}[]", $"{path}[{i}]");
-            return;
-        }
-
-        if (value is not JsonObject o) return;
-        var known = _shape.Fields.GetValueOrDefault(rule);
-        foreach (var (key, child) in o)
-        {
-            if (known is not null && !known.Contains(key) && key[0] != '_') throw new Refused($"blocks.{path}.{key}: campo desconhecido (use {string.Join(", ", known)})");
-            if (child is not null) CheckFields(child, $"{rule}.{key}", $"{path}.{key}");
-        }
     }
 
     private string From(string path) => _origin.TryGetValue(path, out var pack) ? $" (do pacote '{pack}')" : " (do cenário)";
