@@ -131,6 +131,12 @@ public static class WorldSnapshot
         var cities = node["Cities"].Deserialize<List<City>>(JsonOptions)!;
         var buildings = node["Buildings"].Deserialize<List<Building>>(JsonOptions)!;
         var nextBuildingId = node["NextBuildingId"]!.Deserialize<long>();
+        // #659 (AD-421): a planta gravada antes destes campos é a de antes (viela de 1 célula, sem vão): com o padrão de hoje a casa sem posição gravada mudaria de lugar
+        if (node["CityRules"]?["Layout"] is JsonObject savedLayout)
+        {
+            savedLayout.TryAdd(nameof(LivingWorld.Domain.Cities.CityLayoutRules.LaneWidthCells), 1);
+            savedLayout.TryAdd(nameof(LivingWorld.Domain.Cities.CityLayoutRules.RowGapCells), 0);
+        }
         var cityRules = node["CityRules"].Deserialize<CityRules>(JsonOptions)!;
         var cityCatalog = node["CityCatalog"].Deserialize<CityCatalog>(JsonOptions)!;
         var perfRules = node.TryGetPropertyValue("PerfRules", out var perfNode) && perfNode is not null

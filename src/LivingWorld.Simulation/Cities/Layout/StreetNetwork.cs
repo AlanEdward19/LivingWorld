@@ -99,9 +99,14 @@ internal sealed class StreetNetwork
         private readonly List<bool> _main = [];
         private readonly Dictionary<CellCoord, int> _index = [];
 
+        /// <summary>#659 (AD-421): o largo pedido, até um quarto do lado do mapa (raio de um oitavo; inteiro de 40 células para cima, como em todo
+        /// mundo do menu): num mapa apertado o de 11 células comia a terra das casas, as famílias se amontoavam numa só e a cidade não achava lote ao
+        /// alcance da turma. O de raio 3 (7 células), o de antes, cabe como sempre coube.</summary>
+        private readonly int _squareRadius = Math.Min(Math.Max(0, rules.SquareRadiusCells), Math.Max(3, Math.Min(map.Width, map.Height) / 8));
+
         public StreetNetwork Build()
         {
-            int r = Math.Max(0, rules.SquareRadiusCells);
+            int r = _squareRadius;
             int centerIndex = Land(center) ? Add(center, -1, main: true) : -1;
             for (int dy = -r; dy <= r; dy++)
                 for (int dx = -r; dx <= r; dx++)
@@ -200,7 +205,7 @@ internal sealed class StreetNetwork
         }
 
         private bool InSquareOf(CellCoord cell) =>
-            Math.Max(Math.Abs(cell.X - center.X), Math.Abs(cell.Y - center.Y)) <= Math.Max(0, rules.SquareRadiusCells);
+            Math.Max(Math.Abs(cell.X - center.X), Math.Abs(cell.Y - center.Y)) <= _squareRadius;
 
         /// <summary>-1, 0 ou +1 célula na posição da travessa: a vila não sai em grade.</summary>
         private int Jitter(int lane, CellCoord direction)
