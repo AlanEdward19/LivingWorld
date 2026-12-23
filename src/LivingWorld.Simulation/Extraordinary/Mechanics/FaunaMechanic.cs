@@ -1,8 +1,10 @@
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Fauna;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -120,9 +122,8 @@ public sealed class FaunaDominateSystem : ISimulationSystem
             if (carrierState is not { IsManifested: true }) continue;
             if (!carrier.IsAlive) continue;
 
-            foreach (var descriptor in world.Extraordinary.Descriptors
-                         .Where(item => carrierState.PowerIds.Contains(item.Id, StringComparer.Ordinal))
-                         .OrderBy(item => item.Id, StringComparer.Ordinal))
+            if (!HoldsFaunaPower(world, carrierState)) continue;
+            foreach (var descriptor in PowersOf(world, carrierState))
             {
                 if (!ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, carrier))
                     continue;
@@ -135,14 +136,33 @@ public sealed class FaunaDominateSystem : ISimulationSystem
         }
     }
 
-    /// <summary>Algum poder deste mundo mexe com animais? Sem nenhum, a hora não monta consulta por portador.</summary>
-    private static bool AnyFaunaPower(IReadOnlyList<LivingWorld.Domain.Extraordinary.PowerDescriptor> descriptors)
+    /// <summary>Algum poder deste mundo mexe com animais? Sem nenhum, a hora não monta consulta por portador (#765).</summary>
+    private static bool AnyFaunaPower(IReadOnlyList<PowerDescriptor> descriptors)
     {
-        foreach (var descriptor in descriptors)
-            foreach (string effect in descriptor.Effects)
-                if (effect.StartsWith("fauna.", StringComparison.Ordinal)) return true;
+        for (int i = 0; i < descriptors.Count; i++)
+            if (TouchesFauna(descriptors[i])) return true;
         return false;
     }
+
+    private static bool HoldsFaunaPower(WorldState world, ExtraordinaryCarrierState carrier)
+    {
+        for (int i = 0; i < carrier.PowerIds.Count; i++)
+            if (PowerEffects.Find(world, carrier.PowerIds[i]) is { } descriptor && TouchesFauna(descriptor)) return true;
+        return false;
+    }
+
+    private static bool TouchesFauna(PowerDescriptor descriptor)
+    {
+        for (int i = 0; i < descriptor.Effects.Count; i++)
+            if (descriptor.Effects[i].StartsWith("fauna.", StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    /// <summary>À parte de <see cref="Tick"/>: a captura do portador pelo lambda alocaria também para quem não tem poder de fauna.</summary>
+    private static IEnumerable<PowerDescriptor> PowersOf(WorldState world, ExtraordinaryCarrierState carrier) =>
+        world.Extraordinary.Descriptors
+            .Where(item => carrier.PowerIds.Contains(item.Id, StringComparer.Ordinal))
+            .OrderBy(item => item.Id, StringComparer.Ordinal);
 
     private static void ApplyDominate(WorldState world, Npc carrier, string effect)
     {
