@@ -169,10 +169,13 @@ public static class DefaultPeriodSeeder
             // #251: o preset gravado com duas famílias por casa ganha a casa de uma família só (versão nova)
             bool sharedHouses = !stored.ContainsKey("CityLayout");
             if (sharedHouses)
+                stored["CityLayout"] = CityLayoutOf(); // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo), logo abaixo
+            // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
+            // só se a mobília gravada for a do código de antes: o catálogo que alguém editou fica como está
+            bool oneBed = !stored.ContainsKey(FamilyBedsKey) && UneditedButForTheBeds(stored);
+            if (sharedHouses || oneBed)
             {
-                stored["CityLayout"] = CityLayoutOf();
-                // e os cômodos e a mobília da casa de família do catálogo padrão de agora (sala, cozinha e quarto no térreo)
-                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms" }) stored.Remove(key);
+                foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms", FamilyBedsKey }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
             }
             // #534: o preset gravado sem o ofício da mulher ganha "Lavradora" e "Artesã" do dado (versão nova); #646 (AD-414): idem o traje
@@ -197,8 +200,33 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !incomplete) continue;
+            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
+        }
+    }
+
+    private const string FamilyBedsKey = "FamilyBeds";
+
+    /// <summary>A mobília da casa de família do catálogo padrão antes da #516: por ela se reconhece o preset que ninguém editou.</summary>
+    private static readonly JsonArray FamilyHouseOfBefore = ["bed", "table", "bench", "chest", "barrel", "shelf"];
+
+    /// <summary>#516: os objetos, os cômodos e a mobília gravados são os do catálogo padrão, fora o que a cama de cada um mudou (as duas camas novas e a casa de família).</summary>
+    private static bool UneditedButForTheBeds(JsonObject stored)
+    {
+        var code = new JsonObject();
+        LivingWorld.Simulation.Objects.DefaultObjects.AddTo(code);
+        var known = (stored["Objects"] as JsonArray)?.Select(o => (string?)o?["id"]).ToHashSet() ?? [];
+        var objects = new JsonArray([.. code["Objects"]!.AsArray().Where(o => known.Contains((string?)o!["id"]) || (string?)o["id"] is not ("couple-bed" or "straw-bed")).Select(o => o!.DeepClone())]);
+        return JsonNode.DeepEquals(objects, stored["Objects"]) && JsonNode.DeepEquals(code["Rooms"], stored["Rooms"])
+            && JsonNode.DeepEquals(FamilyHouseOfBefore, stored["Furnishings"]?["-1"])
+            && JsonNode.DeepEquals(WithoutFamilyHouse(code["Furnishings"]), WithoutFamilyHouse(stored["Furnishings"]));
+
+        static JsonNode? WithoutFamilyHouse(JsonNode? furnishings)
+        {
+            if (furnishings?.DeepClone() is not JsonObject copy) return null;
+            copy.Remove("-1");
+            copy.Remove("-1@up");
+            return copy;
         }
     }
 
