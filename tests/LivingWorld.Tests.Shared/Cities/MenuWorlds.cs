@@ -34,7 +34,7 @@ public static class MenuWorlds
         LivingWorld.Domain.Cities.CityLayoutRules? Patched(LivingWorld.Domain.Cities.CityLayoutRules? own)
         {
             if (!placesOff && streets is null) return off;
-            var rules = off ?? own ?? LivingWorld.Domain.Cities.CityLayoutRules.Default;
+            var rules = off ?? own ?? ScenarioRunner.DefaultCityLayout;
             var patched = placesOff ? rules.Streets with { Places = null } : rules.Streets;
             return rules with { Streets = streets?.Invoke(patched) ?? patched };
         }
@@ -51,7 +51,8 @@ public static class MenuWorlds
         edit?.Invoke(root.AsObject());
         if (presence is not null) root["Presence"] = System.Text.Json.JsonSerializer.SerializeToNode(presence);
         off = Patched(root["CityLayout"] is { } declared
-            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(declared) : null);
+            ? System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.CityLayoutRules>(
+                LivingWorld.Simulation.Cities.CityScenarioLoader.OverDefaultStreets(declared.AsObject())) : null);
         if (off is not null) root["CityLayout"] = Declared(off);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         if (!loaded.IsSuccess) throw new InvalidOperationException($"{period}: {loaded.Error}");

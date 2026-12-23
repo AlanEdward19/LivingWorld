@@ -8,7 +8,8 @@ Tudo na moeda da escolha da casa: horas pela rota × o valor da hora (jornal ÷ 
 - **Freguesia e insumo**: viagens por ano entre ela e quem usa o que ela faz (insumo, ferramenta) ou faz o que ela consome, em cargas de
   `UnitsPerTrip`; se vende comida, a ida das casas. Com outras do mesmo ofício, a freguesia se reparte.
 - **Incômodo** (`NuisanceByLocationType`): cada família a menos de `NuisanceRadiusCells` perde até `NuisanceDaysPerYear` dias de jornal
-  por ano. A casa que já ouve um ofício igual não perde de novo.
+  por ano. A casa que já ouve um ofício igual não perde de novo. Quem incomoda é dado do cenário (`CityLayout.Streets.Places`): a
+  ferraria na vila de código e nos três tamanhos do menu, a marcenaria (metade) na Campina e no Vale; o código não supõe nenhum.
 - **Terra**, só na lavoura: a caminhada até o canteiro livre mais perto e o dia perdido de quem fica sem terra. O campo de outra lavoura,
   o prédio e a rua não contam como terra.
 

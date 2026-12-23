@@ -1,3 +1,4 @@
+using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
@@ -10,6 +11,7 @@ using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -22,7 +24,7 @@ public class WorkPlacesTests
 
     private static (CellCoord At, WorldState World, City City) Place(ulong seed, int type, bool on, Func<PlaceRules, PlaceRules>? change = null, int crew = 4)
     {
-        var (world, _) = MenuWorlds.Load("cidade-media", seed, streets: r => r with { Places = on ? (change ?? (p => p))(PlaceRules.Default) : null });
+        var (world, _) = MenuWorlds.Load("cidade-media", seed, streets: r => r with { Places = on ? (change ?? (p => p))(r.Places!) : null });
         return (Choose(world, type, crew).Lot, world, world.ActiveCities().OrderBy(c => c.Id.Value).First());
     }
 
@@ -161,7 +163,7 @@ public class WorkPlacesTests
     {
         static WorldState Dry(bool on)
         {
-            var (world, _) = MenuWorlds.Load("cidade-media", 2, streets: r => r with { Places = on ? PlaceRules.Default : null });
+            var (world, _) = MenuWorlds.Load("cidade-media", 2, streets: r => r with { Places = on ? r.Places : null });
             var root = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
             int wet = 0;
             void Drain(System.Text.Json.Nodes.JsonNode? node)
@@ -180,6 +182,43 @@ public class WorkPlacesTests
         foreach (int type in new[] { Farm, Forge }) Assert.Equal(Choose(dryOff, type).Lot, Choose(dryOn, type).Lot);
         Assert.All(dryOn.Households, h => Assert.Equal(0, WorkPlaces.NuisanceAt(dryOn, h.Location)));
         Assert.NotEqual(Place(2, Forge, on: false).At, Place(2, Forge, on: true).At); // com água, a mesma semente escolhe outro lote
+    }
+
+    /// <summary>O incômodo é do cenário: o mesmo tipo 2 é ferraria na vila do menu e museu no Bairro das Horas, conselho no Vale da Brasa.</summary>
+    [Theory]
+    [InlineData("cidade-media", "Ferraria")]
+    [InlineData("vale-da-brasa", "Marcenaria")]
+    [InlineData("campina-do-poente", "Marcenaria")]
+    [InlineData("bairro-das-horas", null)]
+    [InlineData("altos-do-varal", null)]
+    [InlineData("sandbox-casal", null)]
+    public void Only_the_noisy_trade_of_each_world_disturbs_the_homes_beside_it(string period, string? noisy)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(period) ?? DefaultPeriodSeeder.PayloadFor(period))!.AsObject();
+        root.Remove(PeriodPacks.Key); // os poderes do pacote não mudam o traçado
+        var names = root["Descriptors"]!["LocationType"]!.AsArray().ToDictionary(t => (int)t!["Id"]!, t => (string)t!["Name"]!);
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var world = loaded.Value.World;
+        Assert.Equal(noisy is null ? [] : [noisy], world.StreetRules.Places!.NuisanceByLocationType.Keys.Select(id => names[id]));
+        Assert.Contains(world.Workplaces, w => w.LocationType.Id == Forge); // todos têm o tipo 2, cada um o seu
+        foreach (var place in world.Workplaces.Where(w => names[w.LocationType.Id] == noisy)) Assert.True(WorkPlaces.NuisanceAt(world, place.Location) > 0);
+        if (noisy is null) Assert.All(world.Workplaces, w => Assert.Equal(0, WorkPlaces.NuisanceAt(world, w.Location)));
+    }
+
+    /// <summary>A mesma obra do tipo 2, no mesmo mundo: onde ele é ferraria foge das casas; onde não é, fica onde o caminho manda.</summary>
+    [Fact]
+    public void Type_two_flees_the_homes_only_where_the_scenario_says_it_is_a_forge()
+    {
+        Assert.Empty(PlaceRules.Default.NuisanceByLocationType);
+        double forge = 0, museum = 0;
+        foreach (ulong seed in Seeds)
+        {
+            var (at, world, _) = Place(seed, Forge, on: true);
+            forge += NewNuisance(world, at);
+            museum += NewNuisance(world, Place(seed, Forge, on: true, p => p with { NuisanceByLocationType = PlaceRules.Default.NuisanceByLocationType }).At);
+        }
+        Assert.True(forge < museum, $"casas perto: ferraria {forge:F1}, sem ofício que incomode {museum:F1}");
     }
 
     [Fact]

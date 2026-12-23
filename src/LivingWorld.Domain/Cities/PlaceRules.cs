@@ -11,8 +11,8 @@ public sealed record PlaceRules
     public int LotChoices { get; init; } = 10;
 
     /// <summary>Quanto o ofício de cada tipo de local incomoda quem mora perto, de 0 a 1 (fumaça, fogo, martelo, cheiro); o tipo que não
-    /// está aqui não incomoda. É do cenário: o catálogo de ofícios é dele. O 2 é a ferraria do mundo padrão e do menu.</summary>
-    public IReadOnlyDictionary<int, double> NuisanceByLocationType { get; init; } = new Dictionary<int, double> { [2] = 1.0 };
+    /// está aqui não incomoda. Vazio no código: o catálogo de ofícios é do cenário, e o mesmo número é ferraria num mundo e museu em outro.</summary>
+    public IReadOnlyDictionary<int, double> NuisanceByLocationType { get; init; } = System.Collections.ObjectModel.ReadOnlyDictionary<int, double>.Empty;
 
     /// <summary>Até onde, em células, o incômodo chega (diminui em linha reta até lá).</summary>
     public int NuisanceRadiusCells { get; init; } = 10;
