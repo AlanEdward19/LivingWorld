@@ -57,18 +57,19 @@ A feira tem banca no largo só enquanto está aberta (o cliente ainda não a des
 ## Números (14 dias)
 | medida | antes | com a #349 |
 |---|---|---|
-| 275/11/280: gasto com comida | 939/1007/946 | 1045/1011/960 |
-| 275/11/280: unidades comidas | 285/283/288 | 355/355/362 |
-| 275/11/280: comida jogada fora | 2/4/2 | 0/3/2 |
+| 275/11/280: gasto com comida | 939/973/959 | 965/1024/941 |
+| 275/11/280: unidades comidas | 285/286/283 | 359/358/364 |
+| 275/11/280: comida jogada fora | 2/4/2 | 0/3/1 |
 | 275/11/280: fome mínima · média | 21/26/35 · 82 | 21/26/27 · 82 |
-| 275/11/280: refeições fora · idas à feira · marmitas | — | 2/1/2 · 5/4/4 · 77 |
-| 24 sementes: tempo com fome abaixo de 20 | 0,119% | 0,109% |
+| 275/11/280: refeições fora · idas à feira · marmitas | — | 1/2/1 · 3/4/2 · 77 |
+| 24 sementes: tempo com fome abaixo de 20 | 0,120% | 0,131% |
 | 24 sementes: fome média | 81,6 | 81,4 |
-| 24 sementes: gasto por mundo | 963 | 958 |
-| 24 sementes: comida jogada fora por mundo | 3,5 | 1,2 |
+| 24 sementes: gasto por mundo | 956 | 952 |
+| 24 sementes: comida jogada fora por mundo | 3,1 | 1,0 |
 | 24 sementes: mortes | 0 | 0 |
-| 32 sementes com a luz cortada: intoxicações | 36 | 16 |
+| 32 sementes com a luz cortada: intoxicações | 32 | 18 |
 
+O tempo com fome não mudou de fato: 0,011 ponto são 18 min somados nas oito pessoas em 14 dias, e 87% dele é de quem está enjoado (antes, 86%).
 Comem mais da despensa porque a pausa do turno deixou de ser de graça; o supermercado e a feira seguram o gasto. Sem luz
 adoece menos gente porque a marmita leva a sobra da véspera antes de ela passar.
 Testes: `MealsOut349Tests`, `client/godot/tests/test_groceries.gd`.
