@@ -134,6 +134,7 @@ public sealed partial record StreetRules
             "noleftalone" => this with { CompanyLeavingWakes = false }, // #488
             "notrodden" => this with { LotsAvoidTrodden = false },
             "nohouses" => this with { OpenHouses = null }, // #186
+            "nocrafts" => this with { Crafts = null }, // #218
             "nohold" => this with { CityHoldsItsBuildings = false },
             _ => this,
         };
