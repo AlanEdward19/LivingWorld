@@ -255,7 +255,7 @@ internal static class SnapshotTreeDiff
 
     private static void DiffKeys(string name, JsonElement cur, Dictionary<string, ulong> baseKeys, DiffSections sections)
     {
-        var curKeys = new List<string>();
+        var curKeys = new List<string>(cur.GetPropertyCount());
         foreach (var property in cur.EnumerateObject()) curKeys.Add(property.Name);
         var curSet = new HashSet<string>(curKeys, StringComparer.Ordinal);
         var movedKeys = MovedKeysOf(curKeys, curSet, baseKeys);

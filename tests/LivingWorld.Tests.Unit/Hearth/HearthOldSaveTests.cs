@@ -1,3 +1,4 @@
+using LivingWorld.Simulation.Hearth;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Shared;
@@ -65,5 +66,28 @@ public sealed class HearthOldSaveTests
     {
         Assert.Equal(139, (int)LivingWorld.Domain.History.WorldEventKind.WindStorm);
         Assert.True(LivingWorld.Domain.History.WorldEventKind.HouseWentCold > LivingWorld.Domain.History.WorldEventKind.WindStorm);
+    }
+
+    /// <summary>A linha da casa e a da roupa são gravadas só pelos valores: cada campo volta para o lugar, a linha curta (gravada antes de um
+    /// campo existir) abre com o padrão, e a comprida demais é recusada em vez de lida torta.</summary>
+    [Fact]
+    public void A_house_row_and_a_garment_row_come_back_field_by_field()
+    {
+        var house = new HouseHearth
+        {
+            Household = 1, EmberMilli = 2, LampMilli = 3, NeedMilli = 4, BurnedMilli = 5, ChillCenti = 6, MonthChillCenti = 7, MonthDays = 8,
+            LastChillCenti = 9, LampOn = true, SewnCentiHours = 11, Gatherer = 12, GatherDay = 13,
+        };
+        var garment = new WinterGarment { Npc = 1, Material = 2, Maker = 3, MadeDay = 4, Condition = 5 };
+        Same(house, System.Text.Json.JsonSerializer.Deserialize<HouseHearth>(System.Text.Json.JsonSerializer.Serialize(house))!);
+        Same(garment, System.Text.Json.JsonSerializer.Deserialize<WinterGarment>(System.Text.Json.JsonSerializer.Serialize(garment))!);
+
+        Assert.Equal(-1, System.Text.Json.JsonSerializer.Deserialize<HouseHearth>("[1,2,3]")!.GatherDay);
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<WinterGarment>("[1,2,3,4,5,6]"));
+
+        static void Same<T>(T wrote, T read)
+        {
+            foreach (var field in typeof(T).GetProperties()) Assert.Equal((field.Name, field.GetValue(wrote)), (field.Name, field.GetValue(read)));
+        }
     }
 }

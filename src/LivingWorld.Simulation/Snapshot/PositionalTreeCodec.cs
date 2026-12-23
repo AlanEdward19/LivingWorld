@@ -54,7 +54,7 @@ internal static class PositionalTreeCodec
         PooledBufferWriter body, JsonElement root, IReadOnlyList<KeyValuePair<string, JsonElement>>? rootObject,
         IReadOnlyList<CachedProperty?>? cached, SnapshotWorkMeter? meter = null)
     {
-        var encoder = new Encoder();
+        var encoder = new Encoder(rootObject is null ? KeysOf(root, 2) : rootObject.Sum(p => 1 + KeysOf(p.Value, 0)));
         try
         {
             if (rootObject is null) encoder.WriteNode(root);
@@ -65,6 +65,17 @@ internal static class PositionalTreeCodec
         {
             encoder.Dispose();
         }
+    }
+
+    /// <summary>Quantas chaves os objetos de fora da árvore têm (até <paramref name="depth"/> níveis abaixo da raiz): os objetos-dicionário,
+    /// como Relationships, trazem quase toda string da tabela, e ela nasce desse tamanho em vez de dobrar pelo caminho.</summary>
+    private static int KeysOf(JsonElement node, int depth)
+    {
+        if (node.ValueKind != JsonValueKind.Object) return 0;
+        int keys = node.GetPropertyCount();
+        if (depth > 0)
+            foreach (var property in node.EnumerateObject()) keys += KeysOf(property.Value, depth - 1);
+        return keys;
     }
 
     public static JsonNode? Decode(ReadOnlySpan<byte> data)
@@ -107,12 +118,18 @@ internal static class PositionalTreeCodec
     /// é consultada pelo texto UTF-8 cru (sem escape) convertido na pilha; só string nova vira <see cref="string"/> (#156).</summary>
     private sealed class Encoder : IDisposable
     {
-        private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _index;
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _lookup;
-        private readonly List<string> _table = [];
+        private readonly List<string> _table;
         private readonly PooledBufferWriter _tree = new(1 << 20);
 
-        public Encoder() => _lookup = _index.GetAlternateLookup<ReadOnlySpan<char>>();
+        public Encoder(int expectedKeys = 0)
+        {
+            int capacity = expectedKeys + expectedKeys / 8; // folga para os valores em texto
+            _index = new(capacity, StringComparer.Ordinal);
+            _table = new(capacity);
+            _lookup = _index.GetAlternateLookup<ReadOnlySpan<char>>();
+        }
 
         public void Dispose() => _tree.Dispose();
 

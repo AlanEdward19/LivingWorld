@@ -196,7 +196,7 @@ public sealed class HearthTests
 
         var house = world.Hearth!.Houses.First(h => h.GatherDay >= 0);
         var gatherer = world.FindNpc(new NpcId(house.Gatherer))!;
-        Assert.True(HearthNow.GathersToday(world, gatherer, house.GatherDay!.Value), "o dia dele é da lenha");
+        Assert.True(HearthNow.GathersToday(world, gatherer, house.GatherDay), "o dia dele é da lenha");
         Assert.True(gatherer.HungerAt(DayHours) < hungerBefore[gatherer.Id], "catar lenha dá fome");
         Assert.True(world.Hearth!.Cities[0].StandingMilli < standing, "a lenha saiu da mata");
     }
@@ -209,7 +209,7 @@ public sealed class HearthTests
         var sink = new Sink();
         RunHome(world, 5, sink);
 
-        Assert.All(world.Hearth!.Houses, h => Assert.True(h.ChillCenti > 0 && h.GatherDay is null));
+        Assert.All(world.Hearth!.Houses, h => Assert.True(h.ChillCenti > 0 && h.GatherDay == -1));
         Assert.Equal(world.Hearth.Houses.Count, sink.Events.Count(e => e.Kind == WorldEventKind.HouseWentCold));
     }
 
