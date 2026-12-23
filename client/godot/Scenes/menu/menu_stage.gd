@@ -31,7 +31,7 @@ var people: People
 var front: Front ## o primeiro plano: capim e cerca perto da câmera
 var lens: Camera3D ## a câmera do fundo: o aquecimento dos programas de desenho aparece diante dela (atrás da imagem parada)
 var land: Array = [] ## o chão além da janela, para o céu do fundo ([cores da borda, retângulo], `sky_backdrop.set_land`)
-var season: Array = []
+var season: Array = [] ## a estação do chão, para o céu do fundo ([tinta, cor do rio que sai do mapa], `sky_backdrop.set_season`)
 
 
 func _init(p_place: Dictionary) -> void:
@@ -43,7 +43,7 @@ func _init(p_place: Dictionary) -> void:
 		people = People.new(place)
 		front = Front.new()
 	terrain.land_drawn.connect(func(edge: Dictionary, rect: Rect2) -> void: land = [edge, rect])
-	terrain.season_drawn.connect(func(tint: Array, water: Vector3) -> void: season = [tint, water]) # #611: o sinal leva também a cor do rio que sai do mapa
+	terrain.season_drawn.connect(func(tint: Array, water: Vector3) -> void: season = [tint, water])
 	for part in parts():
 		part.visible = false
 		add_child(part)
