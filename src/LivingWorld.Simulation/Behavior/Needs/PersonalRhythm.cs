@@ -40,13 +40,20 @@ internal static class PersonalRhythm
         public long SleepStart, PullMax;
         public bool Asleep, Fine;
         public ActionType Default;
-        public readonly long[] Wake = new long[Days + 1];
-        public readonly long[] Bed = new long[Days];
-        public readonly long[] BedUnpulled = new long[Days];
-        public readonly long[] WorkStart = new long[Days];
-        public readonly long[] WorkEnd = new long[Days];
-        public readonly long[] SocialStart = new long[Days];
-        public readonly long[] SocialEnd = new long[Days];
+        public DayRows Day;
+    }
+
+    /// <summary>#525 (custo): os instantes de um dia do plano, juntos e dentro do próprio plano: a leitura olha um dia, e sete arranjos por pessoa eram sete esperas de memória.</summary>
+    private struct DayRow
+    {
+        public long Wake, Bed, BedUnpulled, WorkStart, WorkEnd, SocialStart, SocialEnd;
+    }
+
+    /// <summary>Os <see cref="Days"/> dias do plano e o acordar do seguinte.</summary>
+    [System.Runtime.CompilerServices.InlineArray(Days + 1)]
+    private struct DayRows
+    {
+        private DayRow _first;
     }
 
     private const int NotTired = int.MinValue, MaxPlans = 1 << 16;
@@ -81,14 +88,14 @@ internal static class PersonalRhythm
         long best = long.MaxValue;
         for (int i = 0; i < Days; i++)
         {
-            Edge(plan, plan.Wake[i], atMs, now, ref best);
-            Edge(plan, plan.Bed[i], atMs, now, ref best);
-            Edge(plan, plan.WorkStart[i], atMs, now, ref best);
-            Edge(plan, plan.WorkEnd[i], atMs, now, ref best);
-            Edge(plan, plan.SocialStart[i], atMs, now, ref best);
-            Edge(plan, plan.SocialEnd[i], atMs, now, ref best);
+            Edge(plan, plan.Day[i].Wake, atMs, now, ref best);
+            Edge(plan, plan.Day[i].Bed, atMs, now, ref best);
+            Edge(plan, plan.Day[i].WorkStart, atMs, now, ref best);
+            Edge(plan, plan.Day[i].WorkEnd, atMs, now, ref best);
+            Edge(plan, plan.Day[i].SocialStart, atMs, now, ref best);
+            Edge(plan, plan.Day[i].SocialEnd, atMs, now, ref best);
         }
-        Edge(plan, plan.Wake[Days], atMs, now, ref best);
+        Edge(plan, plan.Day[Days].Wake, atMs, now, ref best);
         // a cama puxada pelo cansaço e quem já dorme mudam a leitura sem borda própria: a hora cheia seguinte em que a leitura muda, se vem antes
         int hpd = world.Calendar.HoursPerDay;
         for (int ahead = 1; ahead <= hpd && (hour + ahead) * H < best; ahead++)
@@ -122,7 +129,7 @@ internal static class PersonalRhythm
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         var plan = PlanOf(world, npc, r, profession, stage, absHour);
         int d = DayIndexOf(plan, absHour * H);
-        return d < 0 ? 0 : Math.Max(0, (plan.Bed[d] - absHour * H) / H);
+        return d < 0 ? 0 : Math.Max(0, (plan.Day[d].Bed - absHour * H) / H);
     }
 
     /// <summary>#594: o tempo (ms) até a pessoa deitar pela rotina dela, no instante <paramref name="atMs"/> (0 se já é hora).</summary>
@@ -131,7 +138,7 @@ internal static class PersonalRhythm
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         var plan = PlanOf(world, npc, r, profession, stage, FloorHour(atMs));
         int d = DayIndexOf(plan, atMs);
-        return d < 0 ? 0 : Math.Max(0, plan.Bed[d] - atMs);
+        return d < 0 ? 0 : Math.Max(0, plan.Day[d].Bed - atMs);
     }
 
     /// <summary>É escuro na hora <paramref name="absHour"/> pela luz do motor (o dia de hoje); sem o tempo, pelo nascer e pôr do dado.</summary>
@@ -169,7 +176,7 @@ internal static class PersonalRhythm
     private static int DayIndexOf(Plan plan, long atMs)
     {
         for (int i = 0; i < Days; i++)
-            if (atMs >= plan.Wake[i] && atMs < plan.Wake[i + 1]) return i;
+            if (atMs >= plan.Day[i].Wake && atMs < plan.Day[i + 1].Wake) return i;
         return -1;
     }
 
@@ -179,9 +186,9 @@ internal static class PersonalRhythm
         int d = DayIndexOf(plan, h);
         if (d < 0) return plan.Default;
         // quem já deitou na faixa da cama puxada pelo cansaço segue dormindo até o acordar (o sono que sobe não a levanta de volta)
-        if (h >= plan.Bed[d] || plan.Asleep && h >= plan.SleepStart && plan.SleepStart >= plan.BedUnpulled[d] - plan.PullMax) return ActionType.Sleep;
-        if (h >= plan.WorkStart[d] && h < plan.WorkEnd[d]) return ActionType.Work;
-        if (h >= plan.SocialStart[d] && h < plan.SocialEnd[d]) return ActionType.Socialize;
+        if (h >= plan.Day[d].Bed || plan.Asleep && h >= plan.SleepStart && plan.SleepStart >= plan.Day[d].BedUnpulled - plan.PullMax) return ActionType.Sleep;
+        if (h >= plan.Day[d].WorkStart && h < plan.Day[d].WorkEnd) return ActionType.Work;
+        if (h >= plan.Day[d].SocialStart && h < plan.Day[d].SocialEnd) return ActionType.Socialize;
         return plan.Default;
     }
 
@@ -281,32 +288,32 @@ internal static class PersonalRhythm
                 wake = Math.Min(wake, start - r.PrepHours);
                 if (i < Days)
                 {
-                    plan.WorkStart[i] = At(plan, day * hpd, start);
-                    plan.WorkEnd[i] = plan.WorkStart[i] + shift!.Hours * H;
+                    plan.Day[i].WorkStart = At(plan, day * hpd, start);
+                    plan.Day[i].WorkEnd = plan.Day[i].WorkStart + shift!.Hours * H;
                 }
             }
-            else if (i < Days) plan.WorkStart[i] = plan.WorkEnd[i] = long.MinValue;
-            plan.Wake[i] = At(plan, day * hpd, wake);
+            else if (i < Days) plan.Day[i].WorkStart = plan.Day[i].WorkEnd = long.MinValue;
+            plan.Day[i].Wake = At(plan, day * hpd, wake);
         }
 
         for (int i = 0; i < Days; i++)
         {
             long day = first + i;
-            long earliest = Math.Max(plan.Wake[i] + hpd / 6 * H, works[i] ? plan.WorkEnd[i] : long.MinValue);
-            long natural = plan.Wake[i + 1] - Span(plan, sleepHours);
+            long earliest = Math.Max(plan.Day[i].Wake + hpd / 6 * H, works[i] ? plan.Day[i].WorkEnd : long.MinValue);
+            long natural = plan.Day[i + 1].Wake - Span(plan, sleepHours);
             if (r.BedAfterSunsetHours > 0) // a noite longa chama cedo, sem passar de MaxExtraSleepHours a mais
-                natural = Math.Max(plan.Wake[i + 1] - Span(plan, sleepHours + r.MaxExtraSleepHours), Math.Min(natural, At(plan, day * hpd, sunset + r.BedAfterSunsetHours + chrono)));
+                natural = Math.Max(plan.Day[i + 1].Wake - Span(plan, sleepHours + r.MaxExtraSleepHours), Math.Min(natural, At(plan, day * hpd, sunset + r.BedAfterSunsetHours + chrono)));
             long unpulled = Math.Max(earliest, natural);
-            plan.BedUnpulled[i] = unpulled;
-            plan.Bed[i] = Math.Max(earliest, unpulled - Span(plan, pull));
-            if (stage != LifeStage.Adult || social <= 0) { plan.SocialStart[i] = plan.SocialEnd[i] = long.MinValue; continue; }
-            long end = plan.Bed[i] - Span(plan, r.SocialBeforeBedHours);
+            plan.Day[i].BedUnpulled = unpulled;
+            plan.Day[i].Bed = Math.Max(earliest, unpulled - Span(plan, pull));
+            if (stage != LifeStage.Adult || social <= 0) { plan.Day[i].SocialStart = plan.Day[i].SocialEnd = long.MinValue; continue; }
+            long end = plan.Day[i].Bed - Span(plan, r.SocialBeforeBedHours);
             long start = end - Span(plan, social);
             bool restDay = shift is not null && !works[i];
-            if (restDay && r.RestDaySocialAfterWakeHours > 0) start = Math.Min(start, plan.Wake[i] + Span(plan, r.RestDaySocialAfterWakeHours));
-            if (works[i]) start = Math.Max(start, plan.WorkEnd[i]);
-            plan.SocialStart[i] = start;
-            plan.SocialEnd[i] = Math.Max(start, end);
+            if (restDay && r.RestDaySocialAfterWakeHours > 0) start = Math.Min(start, plan.Day[i].Wake + Span(plan, r.RestDaySocialAfterWakeHours));
+            if (works[i]) start = Math.Max(start, plan.Day[i].WorkEnd);
+            plan.Day[i].SocialStart = start;
+            plan.Day[i].SocialEnd = Math.Max(start, end);
         }
     }
 

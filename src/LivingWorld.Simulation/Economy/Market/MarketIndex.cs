@@ -162,8 +162,8 @@ public sealed class MarketIndex
 
         if (++memo.Mark == int.MaxValue) { Array.Clear(memo.OriginMark); memo.Mark = 1; }
         memo.OffOrigins.Clear();
-        foreach (var npc in world.AliveNpcIndex.Alive)
-            AddOrigin(world, memo, npc.CurrentLocation);
+        foreach (var cell in world.AliveNpcIndex.OccupiedCells)
+            AddOrigin(world, memo, cell);
         foreach (var wp in world.Workplaces)
             AddOrigin(world, memo, wp.Location);
 

@@ -229,7 +229,13 @@ public class OptimizationEquivalenceTests
             var owned = world.RelationshipsFrom(npc.Id);
             Assert.Equal(expected.Count, owned?.Count ?? 0);
             for (int i = 0; i < expected.Count; i++)
+            {
                 Assert.Same(world.Relationships[new RelationshipKey(npc.Id, new NpcId(expected[i]))], owned![i]);
+                Assert.Same(owned[i], world.FindRelationship(npc.Id, new NpcId(expected[i])));
+            }
+            // #525: a busca pela lista do dono acha o mesmo que o dicionário, com e sem relação
+            foreach (var other in world.Npcs)
+                Assert.Equal(world.Relationships.ContainsKey(new RelationshipKey(npc.Id, other.Id)), world.FindRelationship(npc.Id, other.Id) is not null);
         }
     }
 

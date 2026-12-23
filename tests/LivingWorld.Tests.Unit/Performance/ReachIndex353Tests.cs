@@ -49,6 +49,8 @@ public class ReachIndex353Tests
             {
                 var info = world.AliveNpcIndex.OccupiedInBlock(AliveNpcIndex.BlockOf(cell.Key.X), AliveNpcIndex.BlockOf(cell.Key.Y)).Single(c => c.Cell == cell.Key);
                 Assert.Equal(Ids(cell), Ids(info.Bucket));
+                Assert.Equal(info.Bucket.Select(n => n.Id.Value), info.Ids); // na mesma ordem
+                Assert.All(info.Bucket, n => Assert.True(world.AliveNpcIndex.MayBeWithin(n.Id, cell.Key, 0) && !world.AliveNpcIndex.MayBeWithin(n.Id, new CellCoord(cell.Key.X + 2, cell.Key.Y), 1))); // #525: a célula guardada é a da pessoa
                 Assert.Equal(Ids(cell.Where(n => n.Interior is null)), Ids(info.Outside));
                 Assert.Equal(Ids(cell.Where(n => n.Interior is null && AliveNpcIndex.IsOffShift(n.CurrentAction))), Ids(info.OutsideOffShift));
                 crowd = Math.Max(crowd, info.Outside.Count);
@@ -57,6 +59,84 @@ public class ReachIndex353Tests
         Assert.True(crowd >= 20, $"o teste precisa de uma multidão numa célula ({crowd})");
 
         static long[] Ids(IEnumerable<LivingWorld.Domain.Population.Npc> people) => [.. people.Select(n => n.Id.Value).Order()];
+    }
+
+    /// <summary>#525 (custo): as células com gente são as dos vivos, cada uma uma vez (o conjunto de lugares ocupados da decisão e as origens do mercado saem delas).</summary>
+    [Fact]
+    public void Occupied_cells_are_the_cells_of_the_living()
+    {
+        var (world, clock) = ScaleScenarioFixture.CreateWorld(42, 200);
+        for (int h = 0; h < 30; h++)
+        {
+            clock.Tick(world);
+            var cells = world.AliveNpcIndex.OccupiedCells.ToList();
+            Assert.Equal(cells.Count, cells.Distinct().Count());
+            Assert.True(world.Npcs.Where(n => n.IsAlive).Select(n => n.CurrentLocation).ToHashSet().SetEquals(cells));
+        }
+    }
+
+    /// <summary>#525 (custo): as lembranças de saída guardadas por pessoa saem no gravado na ordem de sempre (pessoa, célula), e o livro que se esvazia volta a nulo.</summary>
+    [Fact]
+    public void Outing_memories_keep_the_recorded_order_whatever_the_order_they_came()
+    {
+        var ledger = new LivingWorld.Simulation.Careers.CareerLedger();
+        Assert.Null(ledger.OutingsSeen);
+        (long Npc, int X, int Y)[] seen = [(7, 2, 1), (3, 5, 5), (7, 1, 9), (7, 1, 2), (3, 0, 8), (900, 0, 0)];
+        var made = seen.Select(s => new LivingWorld.Simulation.Careers.OutingSeen { Npc = s.Npc, X = s.X, Y = s.Y }).ToList();
+        foreach (var one in made) ledger.AddOuting(one);
+        Assert.Equal(seen.Order(), ledger.OutingsSeen!.Select(o => (o.Npc, o.X, o.Y)));
+
+        string recorded = System.Text.Json.JsonSerializer.Serialize(ledger);
+        Assert.Contains("\"OutingsSeen\":[{\"Npc\":3,\"X\":0,\"Y\":8,\"AloneSinceMs\":0,\"GaveUpMs\":0},", recorded);
+        Assert.Equal(recorded, System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Simulation.Careers.CareerLedger>(recorded)));
+
+        var left = made.ToList();
+        foreach (var one in new[] { made[2], made[0], made[5], made[3], made[4], made[1] }) // do meio, da ponta e a última de cada pessoa
+        {
+            ledger = Without(left, one, out left);
+            Assert.Equal(left.Select(o => (o.Npc, o.X, o.Y)).Order(), ledger.OutingsSeen?.Select(o => (o.Npc, o.X, o.Y)) ?? []);
+            Assert.Equal(left.Count > 0, ledger.HasOutings);
+        }
+        Assert.Null(ledger.OutingsSeen);
+
+        static LivingWorld.Simulation.Careers.CareerLedger Without(List<LivingWorld.Simulation.Careers.OutingSeen> all, LivingWorld.Simulation.Careers.OutingSeen gone,
+            out List<LivingWorld.Simulation.Careers.OutingSeen> rest)
+        {
+            var book = new LivingWorld.Simulation.Careers.CareerLedger();
+            foreach (var one in all) book.AddOuting(one);
+            book.RemoveOuting(gone);
+            rest = all.Where(o => !ReferenceEquals(o, gone)).ToList();
+            return book;
+        }
+    }
+
+    /// <summary>#525 (custo): a amostra de quem está por perto é a das menores (chave, id) da janela, na vila pequena (varre os vivos) e na grande (os blocos e só os ids da multidão).</summary>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(300)]
+    public void Nearby_sample_is_the_smallest_keys_of_the_window(int population)
+    {
+        const int radius = 3;
+        var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population);
+        int full = 0, partial = 0;
+        var people = new LivingWorld.Domain.Population.Npc?[LivingWorld.Simulation.Behavior.Decision.NearbySample.Size];
+        for (int h = 0; h < 30; h++)
+        {
+            clock.Tick(world);
+            foreach (var npc in world.AliveNpcIndex.Alive)
+            {
+                ulong salt = (ulong)(npc.Id.Value * 7919 + h);
+                var here = npc.CurrentLocation;
+                var expected = world.AliveNpcIndex.Alive
+                    .Where(o => o != npc && o.City == npc.City && Math.Abs(o.CurrentLocation.X - here.X) <= radius && Math.Abs(o.CurrentLocation.Y - here.Y) <= radius)
+                    .Select(o => o.Id.Value).OrderBy(id => LivingWorld.Simulation.Behavior.Decision.NearbySample.KeyOf(id, salt)).ThenBy(id => id).Take(people.Length).Order();
+                int count = LivingWorld.Simulation.Behavior.Decision.NearbySample.Of(world, npc, salt, radius, people);
+                Assert.Equal(expected, people[..count].Select(n => n!.Id.Value).Order());
+                if (count == people.Length) full++;
+                else if (count > 0) partial++;
+            }
+        }
+        Assert.True(full > 0 && partial > 0, $"o teste precisa de amostra cheia ({full}) e incompleta ({partial})");
     }
 
     /// <summary>#496 (custo): a foto das células de prédio segue a obra que termina com o passar das horas, o lote gravado, a obra concluída na hora e a versão das plantas mexida

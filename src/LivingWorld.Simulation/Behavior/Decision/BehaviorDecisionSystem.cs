@@ -112,9 +112,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         // função pra ordem dentro do próprio tick continuar correta.
         var occupancy = _occupancy;
         occupancy.Clear();
-        foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.IsAlive)
-                occupancy.Add(other.CurrentLocation);
+        foreach (var cell in world.AliveNpcIndex.OccupiedCells) // #525: das células com gente, não de cada pessoa
+            occupancy.Add(cell);
         foreach (var constructCell in world.ExtraordinaryConstructs.SelectMany(construct => construct.Footprint))
             occupancy.Add(constructCell);
 

@@ -344,6 +344,10 @@ public sealed class AliveNpcIndex
 
     public IReadOnlyList<Npc> Alive => _alive;
 
+    /// <summary>#525 (custo): as células em que há alguém vivo (<see cref="Npc.CurrentLocation"/>), cada uma uma vez, sem ordem: o conjunto de lugares ocupados sem tocar em cada pessoa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Dictionary<CellCoord, OccupiedCell>.KeyCollection OccupiedCells => _byCell.Keys;
+
     /// <summary>Muda a cada entrada ou saída de vivo: chave dos caches derivados dos vivos (AD-156, portadores vivos).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public long Version { get; private set; }
@@ -621,12 +625,12 @@ public sealed class AliveNpcIndex
         list.Add(npc);
     }
 
-    /// <summary>Tira a pessoa da lista, trocando pela última (a ordem não é especificada); falso se ela não estava.</summary>
-    private bool Leave(List<Npc> list, Npc npc, CrowdList which)
+    /// <summary>Tira a pessoa da lista, trocando pela última (a ordem não é especificada); a posição em que ela estava, ou -1.</summary>
+    private int Leave(List<Npc> list, Npc npc, CrowdList which)
     {
         int i = SlotOf(npc, which);
         if ((uint)i >= (uint)list.Count || !ReferenceEquals(list[i], npc)) i = list.IndexOf(npc);
-        if (i < 0) return false;
+        if (i < 0) return -1;
         int last = list.Count - 1;
         if (i != last)
         {
@@ -634,7 +638,7 @@ public sealed class AliveNpcIndex
             SetSlot(list[i], which, i);
         }
         list.RemoveAt(last);
-        return true;
+        return i;
     }
 
     private int SlotOf(Npc npc, CrowdList which)
@@ -650,6 +654,32 @@ public sealed class AliveNpcIndex
         if (id * CrowdLists + CrowdLists > _slots.Length)
             Array.Resize(ref _slots, (int)Math.Max(id + 1, Math.Min(MaxTrackedId, _slots.Length / CrowdLists * 2L)) * CrowdLists);
         _slots[id * CrowdLists + (int)which] = slot;
+    }
+
+    // #525 (custo): a célula de cada vivo (Npc.CurrentLocation) num arranjo denso pelo id: "está perto?" sobre a lista de conhecidos não toca em cada pessoa
+    private static readonly CellCoord Nowhere = new(int.MinValue, int.MinValue);
+    private CellCoord[] _places = [];
+
+    private void SetPlace(Npc npc, CellCoord cell)
+    {
+        long id = npc.Id.Value;
+        if (id is < 0 or >= MaxTrackedId) return;
+        if (id >= _places.Length)
+        {
+            int from = _places.Length;
+            Array.Resize(ref _places, (int)Math.Max(id + 1, Math.Min(MaxTrackedId, from * 2L)));
+            Array.Fill(_places, Nowhere, from, _places.Length - from);
+        }
+        _places[id] = cell;
+    }
+
+    /// <summary>#525: falso só se a pessoa é viva e está a mais de <paramref name="radius"/> células de <paramref name="at"/> (<see cref="Npc.CurrentLocation"/>, sem as poses); quem não está no
+    /// arranjo (morto, id fora dele) dá verdadeiro, e quem pergunta confere na pessoa.</summary>
+    public bool MayBeWithin(NpcId id, CellCoord at, int radius)
+    {
+        if ((ulong)id.Value >= (ulong)_places.Length) return true;
+        var cell = _places[id.Value];
+        return cell == Nowhere || (Math.Abs(cell.X - at.X) <= radius && Math.Abs(cell.Y - at.Y) <= radius);
     }
 
     private static void Flip(List<Npc> free, Npc npc, bool add)
@@ -691,6 +721,8 @@ public sealed class AliveNpcIndex
             cells.Add(info);
         }
         Join(info.Bucket, npc, CrowdList.Bucket);
+        info.Ids.Add(npc.Id.Value);
+        SetPlace(npc, cell);
         if (_trackingInterior) AddOutside(info, npc);
     }
 
@@ -698,7 +730,11 @@ public sealed class AliveNpcIndex
     {
         if (!_byCell.TryGetValue(cell, out var info)) return;
         var bucket = info.Bucket;
-        if (!Leave(bucket, npc, CrowdList.Bucket)) return; // a ordem do balde não é especificada (RemoveFrom)
+        int left = Leave(bucket, npc, CrowdList.Bucket); // a ordem do balde não é especificada (RemoveFrom)
+        if (left < 0) return;
+        info.Ids[left] = info.Ids[^1];
+        info.Ids.RemoveAt(info.Ids.Count - 1);
+        SetPlace(npc, Nowhere);
         if (_trackingInterior) RemoveOutside(info, npc);
         if (bucket.Count > 0) return;
         _byCell.Remove(cell);
@@ -720,6 +756,9 @@ public sealed class AliveNpcIndex
     {
         public CellCoord Cell { get; internal set; }
         public List<Npc> Bucket { get; } = new(2);
+
+        /// <summary>#525 (custo): os ids de <see cref="Bucket"/>, na mesma ordem: quem só precisa do id de cada um da multidão (a amostra de desconhecidos) não toca nas pessoas.</summary>
+        public List<long> Ids { get; } = new(2);
         public List<Npc> Outside { get; } = [];
         public List<Npc> OutsideOffShift { get; } = [];
         internal List<OccupiedCell>? Block;
