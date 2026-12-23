@@ -13,7 +13,7 @@ const FRAME := 1.0 / 30.0
 const ONE_X := 1.0 / 3600.0
 const DOOR := Vector2i(6, 13)
 const POST := Vector2i(20, 17)
-const CORNERS := [Vector2i(6, 13), Vector2i(9, 13), Vector2i(13, 17), Vector2i(20, 17)] ## por fora do prédio de (11..16, 11..14)
+const CORNERS := [Vector2i(6, 13), Vector2i(9, 13), Vector2i(13, 17), Vector2i(20, 17)] ## por fora do prédio de (14..18, 11..15); a reta passa por ele e por (13, 15)
 
 
 func _at(id: int, cell: Vector2i, action := 5, post: Array = [], started := 10 * H) -> Dictionary:
@@ -25,8 +25,8 @@ func _at(id: int, cell: Vector2i, action := 5, post: Array = [], started := 10 *
 
 func _barn() -> Array:
 	var cells: Array = []
-	for x in range(11, 17):
-		for y in range(11, 15):
+	for x in range(14, 19):
+		for y in range(11, 16):
 			cells.append(Vector2i(x, y))
 	return cells
 
@@ -83,7 +83,7 @@ func test_who_works_away_from_the_door_walks_there_and_back_without_crossing_a_b
 	var app = await S.city_app(tree)
 	var npcs = _open(app)
 	_town(npcs, _barn())
-	_send(app, [_at(60, DOOR), _at(61, Vector2i(16, 17)), _at(62, Vector2i(8, 13))])
+	_send(app, [_at(60, DOOR), _at(61, Vector2i(16, 17)), _at(62, Vector2i(8, 13)), _at(63, Vector2i(13, 15))])
 	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
 	var worker = npcs.nodes[60]
 	_send(app, [_at(60, POST, 2, CORNERS, 11 * H)])
@@ -99,6 +99,66 @@ func test_who_works_away_from_the_door_walks_there_and_back_without_crossing_a_b
 	check(got.near >= 0.45, "na volta ninguém passa por dentro de ninguém: %.2f m, %s" % [got.near, got.pair])
 	check(got.wall <= 0.0, "na volta não entra no celeiro (%.2f m)" % got.wall)
 	check(got.hop < 0.12, "nenhum salto na volta: %.2f m num quadro" % got.hop)
+	app.queue_free()
+
+
+## Controle do teste de cima, no mesmo cenário: o passo único em linha reta, como era, entra no celeiro e passa por dentro de quem está no meio.
+func test_control_the_single_straight_step_goes_through_the_barn_and_the_person() -> void:
+	var app = await S.city_app(tree)
+	var npcs = _open(app)
+	_town(npcs, _barn())
+	_send(app, [_at(60, DOOR), _at(63, Vector2i(13, 15))])
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	npcs.nodes[60].move_to(POST, 16.0)
+	var got := _run(npcs, 60, 17.0, _barn())
+	check(got.near < 0.3, "passa por dentro da pessoa: %.2f m" % got.near)
+	check(got.wall > 0.0, "e pelo canto do celeiro: %.2f m" % got.wall)
+	app.queue_free()
+
+
+## O posto chega no último delta do pulo do tempo, com o relógio 10 min à frente do motor, e o relógio volta: a pessoa segue de onde está e
+## chega. Controle (66): a mesma perna tratada como do motor fica com a saída no futuro, parada na entrada.
+func test_who_reaches_the_workplace_at_the_end_of_a_time_skip_does_not_get_stuck_at_the_door() -> void:
+	var app = await S.city_app(tree)
+	var npcs = _open(app)
+	_send(app, [_at(60, DOOR), _at(66, Vector2i(6, 20))])
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	npcs.clock.tick = 11.0 + 600.0 * ONE_X
+	_send(app, [_at(60, POST, 2, CORNERS, 11 * H), _at(66, Vector2i(20, 20), 2, [Vector2i(6, 20), Vector2i(20, 20)], 11 * H)])
+	check(npcs.nodes[60].walk != null and npcs.nodes[60].walk.own and npcs.nodes[66].walk.own, "as pernas são do cliente")
+	npcs.nodes[66].walk.own = false
+	_run(npcs, 60, 5.0)
+	var started: float = npcs.nodes[60].position.x
+	check(started > 7.0, "já a caminho (%.1f)" % started)
+	npcs.clock.set_status(11.0, ONE_X, false)
+	check(npcs.clock.jumped == -INF, "o relógio volta ao motor")
+	var got := _run(npcs, 60, 26.0)
+	check(got.hop < 0.12, "sem salto quando o relógio volta: %.2f m" % got.hop)
+	check(npcs.nodes[60].position.distance_to(Grid.to_world(POST)) < 0.6, "chegou ao posto (%s)" % npcs.nodes[60].position)
+	check(npcs.nodes[66].position.distance_to(Grid.to_world(Vector2i(6, 20))) < 0.6, "controle: parado na entrada (%s)" % npcs.nodes[66].position)
+	app.queue_free()
+
+
+## O aviso que faz o relógio voltar e o delta do posto chegam antes do mesmo quadro: a perna nova não é acertada pela volta que já passou.
+func test_a_post_that_arrives_with_the_clock_going_back_is_not_moved_twice() -> void:
+	var app = await S.city_app(tree)
+	var npcs = _open(app)
+	npcs.get_viewport().get_camera_3d().clear_current(false) # sem câmera, à vista é o raio: quem está à vista era o acertado duas vezes
+	_send(app, [_at(60, DOOR)])
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	npcs.clock.tick = 11.0
+	npcs.clock.jumped = -30.0 * ONE_X
+	_send(app, [_at(60, POST, 2, CORNERS, 11 * H)])
+	var before: Vector3 = npcs.nodes[60].position
+	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+	var walk = npcs.nodes[60].walk
+	check(npcs._in_view(npcs.nodes[60], Vector3.ZERO, 40.0), "ela está à vista")
+	check(absf(walk.from_tick - 11.0) * 3600.0 < 0.5, "sai agora: %.1f s fora" % ((walk.from_tick - 11.0) * 3600.0))
+	check(before.distance_to(npcs.nodes[60].position) * Grid.cell_meters < 0.12, "sem salto")
+	# controle: acertada pela mesma volta depois de nascer, anda 30 s de caminho num quadro
+	npcs._keep_place(-30.0 * ONE_X, func(_actor) -> bool: return true)
+	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+	check(before.distance_to(npcs.nodes[60].position) * Grid.cell_meters > 8.0, "controle: o salto que era")
 	app.queue_free()
 
 

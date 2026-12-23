@@ -1009,6 +1009,7 @@ const STEP_CELLS := 1.5 ## #653: até aqui vai-se num passo; mais longe, por um 
 ## segue as paredes. Antes era um passo só, em linha reta: quem chegava à roça ia assim 9–47 m até o posto, por dentro de quem estivesse no
 ## meio. `was`: a caminhada que ele fazia. Com o mundo parado, aparece lá.
 func _go(id: int, actor, was, to_cell: Vector2i) -> void:
+	_follow_jump() # como em `_apply_route`: o relógio já voltou; a perna nova nasce na hora certa e não é acertada outra vez no quadro
 	var post: Array = store.npcs[id].get("post_route", [])
 	var goal: Vector3 = Grid.to_world(to_cell) + actor.spread
 	if _world_rate() > 0.0 and not actor.driven and not actor.aloft and ground_meters(actor.position, goal) > STEP_CELLS * Grid.cell_meters:
@@ -1019,6 +1020,7 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0
 		actor.walk = was # a perna que ele ainda andava: acaba-a, ou volta por ela
 		if actor.set_route(way, clock.tick, clock.tick + hours):
+			actor.walk.own = true
 			actor.cell = to_cell
 			actor.post_way = post
 			_finishing[id] = to_cell
@@ -1173,7 +1175,9 @@ func _keep_place(by: float, seen: Callable) -> void:
 		var walk = nodes[id].walk
 		if walk == null:
 			continue
-		if by == -INF:
+		if walk.own and (by == -INF or (by < 0.0 and not seen.call(nodes[id]))): # a perna que o cliente criou não tem hora no motor
+			walk.resume(clock.tick)
+		elif by == -INF:
 			walk.rewind()
 		elif by > 0.0:
 			var spent := minf(walk.early, by)

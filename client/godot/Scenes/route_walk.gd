@@ -43,6 +43,8 @@ var give := 0.0 ## #653: horas de mundo que ainda atrasa para abrir espaço atr�
 var halt := 0.0 ## #653: horas de mundo que ainda fica de pé, à espera de quem está onde não cabem dois; cada olhada (`npc_renderer._fit`) renova
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var _last_tick := INF
+var own := false ## #653: a perna nasceu no cliente (`npc_renderer._go`: da entrada ao posto), na hora do desenho: a hora do motor não diz nada dela
+var _walked := 0.0 ## #653: quanto já andou (unidades), no último `step`
 var waiting := false ## #653: de pé onde está: espera a vez atrás de quem sai junto (`leave_after`) ou quem está no vão (`stand`)
 var from_tick := 0.0 ## #597: de quando o boneco anda (a saída do motor; `hold` a adia para a hora em que a perna chegou ao desenho)
 
@@ -142,6 +144,7 @@ func step(tick: float) -> void:
 	if d < BLEND:
 		position += start_offset * (1.0 - d / BLEND)
 	arriving = clampf(1.0 - (total - d) / ARRIVE, 0.0, 1.0)
+	_walked = d
 	done = d >= total
 
 
@@ -184,6 +187,16 @@ func stand(hours: float) -> void:
 func rewind() -> void:
 	cursor = 0
 	from_tick += early # estava adiantada porque alguém a via: sai de novo na hora do motor
+	early = 0.0
+
+
+## #653: a perna do cliente segue de onde está, a contar de `now`. Nascida no pulo do tempo, com o relógio à frente do motor, ela sairia no
+## futuro quando ele volta, e a pessoa ficava parada na entrada até o motor chegar lá.
+func resume(now: float) -> void:
+	var shift := now - _walked / pace - from_tick
+	from_tick += shift
+	start_tick += shift
+	end_tick += shift
 	early = 0.0
 
 
