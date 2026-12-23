@@ -30,7 +30,7 @@ internal static class PersonalRhythm
     private sealed class Plan
     {
         public long Npc = -1, BaseDay, Spouse, Now = long.MinValue, Employer, SpouseRaw;
-        public int Tired, Daylight, Profession;
+        public int Tired, Daylight, Profession, Dark;
         public LazyNeed SleepNeed;
         public Npc? MateRef;
         public LifeStage Stage, MateStage;
@@ -198,12 +198,13 @@ internal static class PersonalRhythm
         long sleepStart = asleep ? (fine ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H) : 0;
         long id = npc.Id.Value;
         int job = profession?.Id ?? -1;
+        int dark = LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc); // #189: sem candeia nem fogo a noite acaba mais cedo
         // a mesma pessoa na mesma hora (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
         var plan = _last;
         if (plan is not null && ReferenceEquals(_plansWorld, world) && plan.Npc == id && plan.Now == now && plan.BaseDay == baseDay
             && plan.Employer == employer && plan.SpouseRaw == spouseRaw && plan.Profession == job && plan.Stage == stage
-            && plan.Daylight == daylight && plan.Asleep == asleep && plan.SleepStart == sleepStart && plan.Fine == fine && ReferenceEquals(plan.Rules, r)
+            && plan.Daylight == daylight && plan.Dark == dark && plan.Asleep == asleep && plan.SleepStart == sleepStart && plan.Fine == fine && ReferenceEquals(plan.Rules, r)
             && plan.SleepNeed.Equals(npc.SleepNeed)
             && plan.Spouse == (plan.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
             return plan;
@@ -244,12 +245,12 @@ internal static class PersonalRhythm
         plan.Now = now; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
         if (!MemoOff && plan.Npc == id && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
-            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine)
+            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Dark == dark && plan.Fine == fine)
             return plan;
 
         plan.Fine = fine;
         plan.Npc = id; plan.BaseDay = baseDay; plan.Rules = r; plan.Stage = stage; plan.Shift = shift; plan.Personality = npc.Personality;
-        plan.Spouse = spouse; plan.MateStage = mateStage; plan.MatePersonality = mate?.Personality; plan.Tired = tired; plan.Daylight = daylight;
+        plan.Spouse = spouse; plan.MateStage = mateStage; plan.MatePersonality = mate?.Personality; plan.Tired = tired; plan.Daylight = daylight; plan.Dark = dark;
         plan.PullMax = Span(plan, r.TiredPullHours);
         Fill(world, npc, r, stage, plan, mate, mateStage, shift);
         return plan;
@@ -265,6 +266,12 @@ internal static class PersonalRhythm
         double sunrise = Sunrise(world, r), sunset = Sunset(world, r);
         double sleepHours = stageRule?.SleepHours ?? 8;
         double pull = plan.Tired != NotTired ? r.TiredPullHours * (r.TiredBelow - plan.Tired) / r.TiredBelow : 0;
+        double bedAfter = r.BedAfterSunsetHours, extraSleep = r.MaxExtraSleepHours;
+        if (plan.Dark > 0 && world.HearthRules is { } hearth) // #189: à luz do fogo, ou no escuro, deita-se antes e a noite na cama é mais longa
+        {
+            bedAfter = Math.Min(bedAfter, plan.Dark == 1 ? hearth.FirelightBedAfterSunsetHours : hearth.DarkBedAfterSunsetHours);
+            extraSleep += plan.Dark == 1 ? hearth.FirelightExtraSleepHours : hearth.DarkExtraSleepHours;
+        }
         double social = Math.Max(0, r.SocialHours + r.SocialExtroversionHours * (npc.Personality.Extroversion - 50) / 50.0);
         long first = plan.BaseDay - 1;
 
@@ -295,7 +302,7 @@ internal static class PersonalRhythm
             long earliest = Math.Max(plan.Wake[i] + hpd / 6 * H, works[i] ? plan.WorkEnd[i] : long.MinValue);
             long natural = plan.Wake[i + 1] - Span(plan, sleepHours);
             if (r.BedAfterSunsetHours > 0) // a noite longa chama cedo, sem passar de MaxExtraSleepHours a mais
-                natural = Math.Max(plan.Wake[i + 1] - Span(plan, sleepHours + r.MaxExtraSleepHours), Math.Min(natural, At(plan, day * hpd, sunset + r.BedAfterSunsetHours + chrono)));
+                natural = Math.Max(plan.Wake[i + 1] - Span(plan, sleepHours + extraSleep), Math.Min(natural, At(plan, day * hpd, sunset + bedAfter + chrono)));
             long unpulled = Math.Max(earliest, natural);
             plan.BedUnpulled[i] = unpulled;
             plan.Bed[i] = Math.Max(earliest, unpulled - Span(plan, pull));

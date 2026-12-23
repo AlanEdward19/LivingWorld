@@ -386,6 +386,11 @@ public static class WorldSnapshot
         rehydrated.UseWeather( // AD-180: ausente = mundo antigo ou tempo desligado (o tempo nasce no próximo dia)
             node.TryGetPropertyValue("Weather", out var weatherNode) && weatherNode is not null
                 ? weatherNode.Deserialize<LivingWorld.Simulation.Climate.WeatherLedger>(JsonOptions) : null);
+        rehydrated.UseHearth( // #189: ausente = mundo sem lenha, roupa de inverno nem candeia
+            node.TryGetPropertyValue("HearthRules", out var hearthRulesNode) && hearthRulesNode is not null
+                ? hearthRulesNode.Deserialize<LivingWorld.Domain.Hearth.HearthRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Hearth", out var hearthNode) && hearthNode is not null
+                ? hearthNode.Deserialize<LivingWorld.Simulation.Hearth.HearthLedger>(JsonOptions) : null);
         rehydrated.RestoreOpeningPass( // #290: ausente = o mundo já andou
             node.TryGetPropertyValue("OpeningPassMs", out var openingNode) && openingNode is not null ? openingNode.Deserialize<long>(JsonOptions) : null);
         rehydrated.RestoreNpcWakes(npcWakes);

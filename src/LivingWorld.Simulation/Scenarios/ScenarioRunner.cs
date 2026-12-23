@@ -382,6 +382,7 @@ public static partial class ScenarioRunner
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
         LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = traçado padrão (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        LivingWorld.Domain.Hearth.HearthRules? hearthRules = null, // #189: nulo = a casa aquecida ligada; HearthRules.Disabled = o mundo de antes
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
         var rules = economyRules ?? DefaultEconomyRules;
@@ -390,9 +391,19 @@ public static partial class ScenarioRunner
         var population = populationRules ?? DefaultPopulationRules;
         var catalog = economyCatalog ?? DefaultEconomyCatalog;
         var history = historyRules ?? HistoryRules.Disabled;
+        var people = DefaultPopulationCatalog;
+        var actions = actionCatalog ?? DefaultActionCatalog;
+        var hearth = hearthRules ?? LivingWorld.Domain.Hearth.HearthRules.Default;
+        if (LivingWorld.Simulation.Hearth.HearthSetup.Applies(hearth, rules)) // #189: o lenheiro, a lenha e o turno dele
+        {
+            rules = LivingWorld.Simulation.Hearth.HearthSetup.Extend(rules, hearth);
+            catalog = LivingWorld.Simulation.Hearth.HearthSetup.Extend(catalog, hearth);
+            people = LivingWorld.Simulation.Hearth.HearthSetup.Extend(people, hearth);
+            actions = LivingWorld.Simulation.Hearth.HearthSetup.Extend(actions, hearth);
+        }
         var world = new WorldState(
-            DefaultCalendar, seed, InitialMap(seed, initialPopulation, costWeights), DefaultPopulationCatalog, population,
-            needsRules ?? DefaultNeedsRules, actionCatalog ?? DefaultActionCatalog, DefaultLifeStageRules,
+            DefaultCalendar, seed, InitialMap(seed, initialPopulation, costWeights), people, population,
+            needsRules ?? DefaultNeedsRules, actions, DefaultLifeStageRules,
             economyRules: rules, economyCatalog: catalog, familyRules: family, perfRules: perf,
             historyRules: history, processRecipes: DefaultProcessRecipes,
             animalSpeciesRules: animalSpeciesRules ?? DefaultAnimalSpeciesRules,
@@ -402,6 +413,7 @@ public static partial class ScenarioRunner
             appearanceRules: appearanceRules, objectCatalog: objectCatalog, agricultureRules: agricultureRules ?? AgricultureRules.Default,
             naturalWaterRules: naturalWaterRules ?? NaturalWaterRules.Default, extraordinary: extraordinary,
             cityRules: cityLayout is null ? null : LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout });
+        world.UseHearth(LivingWorld.Simulation.Hearth.HearthSetup.Applies(hearth, rules) ? hearth : null); // #189
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-160b: cérebro ligado no cenário de código
@@ -419,6 +431,7 @@ public static partial class ScenarioRunner
                 world, initialPopulation, DefaultCulture, DefaultVillageLocation, initialCity.Id);
             SeedInitialEconomyBuffer(world);
             LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, DefaultCraftLocationTypeIds);
+            LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
             if (initialPopulation == DefaultInitialPopulation)
                 EcologyScenarioSeeder.SeedDefault(world);
         }

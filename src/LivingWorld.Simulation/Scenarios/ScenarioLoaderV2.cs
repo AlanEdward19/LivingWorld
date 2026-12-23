@@ -90,12 +90,24 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        // #189: lenha, roupa de inverno e luz da casa; bloco opcional Hearth, ausente = o mundo de antes
+        var hearth = definition.Hearth;
+        var actions = definition.Behavior.ActionCatalog;
+        var economyRules = definition.Economy.Rules;
+        var economyCatalog = definition.Economy.Catalog;
+        if (hearth is not null)
+        {
+            catalog = LivingWorld.Simulation.Hearth.HearthSetup.Extend(catalog, hearth);
+            actions = LivingWorld.Simulation.Hearth.HearthSetup.Extend(actions, hearth);
+            economyRules = LivingWorld.Simulation.Hearth.HearthSetup.Extend(economyRules, hearth);
+            economyCatalog = LivingWorld.Simulation.Hearth.HearthSetup.Extend(economyCatalog, hearth);
+        }
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
-            definition.Behavior.NeedsRules, definition.Behavior.ActionCatalog,
+            definition.Behavior.NeedsRules, actions,
             ScenarioRunner.DefaultLifeStageRules,
-            economyRules: definition.Economy.Rules, economyCatalog: definition.Economy.Catalog,
+            economyRules: economyRules, economyCatalog: economyCatalog,
             // Mesmos padrões de ScenarioRunner.Create (#112 D): sem eles o mundo carregado por JSON caía em FamilyRules.Disabled
             // (sem risco de parto nem pisos de concepção), PerfRules.Default implícito e ecologia vazia.
             familyRules: familyRules.Value!, perfRules: ScenarioRunner.DefaultPerfRules,
@@ -124,6 +136,7 @@ public static class ScenarioLoaderV2
         // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
         world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
             ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
+        world.UseHearth(hearth); // #189
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Crime.CrimeRules.Default);
@@ -219,6 +232,8 @@ public static class ScenarioLoaderV2
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
         }
+        var yards = LivingWorld.Simulation.Hearth.HearthScenarioLoader.PlaceYards(world, population.InitialPopulation); // #189
+        if (!yards.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(yards.Error!);
         if (stopAfterWorkplaces) return Result<(WorldState, WorldClock)>.Ok((world, null!)); // LoadPlan: só o mundo, sem relógio
 
         progress?.Invoke(ScenarioLoadStages.Families);
@@ -299,6 +314,7 @@ public static class ScenarioLoaderV2
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Owner: NPC {owner.Value} não existe no cenário");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
+        LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara

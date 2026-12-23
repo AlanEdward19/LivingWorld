@@ -21,6 +21,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PresumedDead] = "Uma pessoa desaparecida foi dada como morta",
             [WorldEventKind.Returned] = "Uma pessoa desaparecida voltou para casa",
             [WorldEventKind.LearnedAlive] = "Alguém soube que uma pessoa desaparecida está viva",
+            [WorldEventKind.HouseWentCold] = "Uma casa ficou sem lenha num dia frio",
+            [WorldEventKind.WinterGarmentMade] = "Alguém acabou uma roupa de inverno",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",

@@ -50,6 +50,8 @@ public sealed class ProductionSystem : ISimulationSystem
             if (catalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe))
                 Produce(world, ctx, workplace, recipe, rules, _skillsRules, vacancyIndex);
 
+            if (world.HearthOn) LivingWorld.Simulation.Hearth.HearthWorkshop.Byproducts(world, ctx, workplace, vacancyIndex.PresentWorkersAt(workplace).Count); // #189
+
             // Spoilage é propriedade do estoque, não da recipe — roda em todo Workplace, mesmo
             // um sem produção declarada (mercado, guarda, etc).
             ApplySpoilage(workplace, rules, ctx);
@@ -135,6 +137,11 @@ public sealed class ProductionSystem : ISimulationSystem
             if (world.EconomyCatalog.IsTool(resourceId))
             {
                 produced = Math.Min(produced, Math.Max(0, ToolMechanic.OrderBook(world, workplace.City, resourceId) - workplace.Stock.GetValueOrDefault(resource)));
+                if (produced <= 0) continue;
+            }
+            else if (LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resourceId)) // #189: a lenha encomendada, até onde a mata dá
+            {
+                produced = LivingWorld.Simulation.Hearth.HearthWorkshop.Cut(world, workplace.City, produced);
                 if (produced <= 0) continue;
             }
             world.RecordResourceProduced(resource, produced); // conta o bruto, antes do clamp de capacidade

@@ -98,6 +98,8 @@ public sealed class ToolDemandTests
 
         foreach (var building in world.CityCatalog.BuildingRecipes.Values) consumed.UnionWith(building.Inputs.Keys.Select(r => r.Id));
 
+        if (world.HearthRules is { } hearth) consumed.Add(hearth.FuelResourceId); // #189: a lenha arde nas casas (HearthSystem)
+
         var orphans = world.EconomyCatalog.Recipes.Values.SelectMany(r => r.Outputs.Keys).Where(r => !consumed.Contains(r)).Distinct();
         Assert.Empty(orphans);
     }
