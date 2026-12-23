@@ -62,7 +62,10 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 				app.add_child(gap)
 			gap.close(scene_name)
 		"cut":
-			var motor: Dictionary = (await app.api.transport.request("GET", "/simulation/status")).body
+			var motor := await _status(app.api.transport, "cut")
+			if motor.is_empty():
+				_cut(app)
+				return true
 			var route_clock = app.world_view.npcs.clock if app.world_view != null and app.world_view.get("npcs") != null else null
 			var ahead_s: float = (route_clock.tick - float(motor.get("atMs", 0)) / 3600000.0) * 3600.0 if route_clock != null else 0.0
 			print("reel-motor: %s ritmo=%s pausado=%s acelerado=%s Δ=%s ticks/s=%s cliente_a_frente_s=%.0f" % [scene_name, motor.get("rhythm"),
@@ -294,6 +297,16 @@ static func _refuse(boot: Node, why: String) -> void:
 	boot.quit_gracefully()
 
 
+## #679: o estado do motor, ou {} se ele não respondeu (máquina lenta, API fora): a linha `reel-erro:` faz a gravação sair com 1 e a cena
+## fecha assim mesmo, em vez de o passo morrer num erro de script e o roteiro perder o resto.
+static func _status(api: Object, step: String) -> Dictionary:
+	var reply: Dictionary = await api.request("GET", "/simulation/status")
+	if reply.body is Dictionary and not reply.body.is_empty():
+		return reply.body
+	print("reel-erro: %s %s: /simulation/status sem resposta do motor (status %s)" % [step, scene_name, reply.status])
+	return {}
+
+
 static func _game_ready(app: Node) -> bool:
 	if app.curtain != null and app.curtain.visible:
 		return false
@@ -450,7 +463,9 @@ static func _pace(app: Node, arg: String) -> void:
 	pacer.samples.clear()
 	while pacer.samples.size() < SAMPLE_FRAMES:
 		await app.get_tree().process_frame
-	var status: Dictionary = (await api.request("GET", "/simulation/status")).body
+	var status := await _status(api, "pace")
+	if status.is_empty():
+		return
 	pacer.budget_us = frame_budget_us(pacer.samples)
 	pace = float(FRAME_US) / float(pacer.budget_us)
 	if not pacer.paced:
@@ -469,7 +484,9 @@ static func _pace(app: Node, arg: String) -> void:
 static func _to_hour(app: Node, arg: String) -> void:
 	var api = app.api.transport
 	var hour := 3600000.0
-	var before: Dictionary = (await api.request("GET", "/simulation/status")).body
+	var before := await _status(api, "tohour")
+	if before.is_empty():
+		return
 	var paced: bool = pacer != null and is_instance_valid(pacer) and pacer.budget_us > 0
 	var budget: int = pacer.budget_us if paced else 0
 	var kept := pace
@@ -494,7 +511,8 @@ static func _to_hour(app: Node, arg: String) -> void:
 			await api.request("POST", "/simulation/speed", {"ticksPerSecond": 1.0 if gear == 2 else 4.0})
 			await api.request("POST", "/simulation/resume", {})
 		await app.get_tree().create_timer(0.05).timeout
-		at = float((await api.request("GET", "/simulation/status")).body.get("atMs", at))
+		var now: Variant = (await api.request("GET", "/simulation/status")).body
+		at = float(now.get("atMs", at)) if now is Dictionary else at # uma leitura perdida: a próxima volta lê de novo
 	await api.request("POST", "/simulation/tick-delta", {"deltaMs": int(before.tickDeltaMs) if paced else 0})
 	await api.request("POST", "/simulation/speed", {"ticksPerSecond": float(before.ticksPerSecond)})
 	if paced:
