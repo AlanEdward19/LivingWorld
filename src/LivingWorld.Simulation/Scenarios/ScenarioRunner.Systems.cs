@@ -60,6 +60,7 @@ public static partial class ScenarioRunner
         new PeriodEvolutionSystem(),
         new ClimateYearSystem(),
         new LivingWorld.Simulation.Cosmos.CosmosSystem(), // #688: agenda o que vem do céu (sem o bloco Cosmos, sai na primeira linha)
+        new LivingWorld.Simulation.Multiverse.Incursions.IncursionSystem(), // #691: o outro universo que se aproxima (sem o bloco Multiverse, sai na primeira linha)
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê
         new LivingWorld.Simulation.Fire.FireSystem(), // #210: as causas do dia leem o tempo já sorteado
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia

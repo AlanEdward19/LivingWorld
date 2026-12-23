@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Multiverse.Incursions;
+
 namespace LivingWorld.Domain.Multiverse;
 
 /// <summary>Regras do multiverso (bloco opcional <c>Multiverse</c> do cenário; ausente = desligado). Todo número é dado validado na
@@ -24,6 +27,10 @@ public sealed record MultiverseRules
     /// <summary>Recursos que, carregados por alguém, valem como meio de travessia (e o consomem, se o dado diz).</summary>
     public IReadOnlyList<TravelArtifact> Artifacts { get; init; } = [];
 
+    /// <summary>Universos que colidem (#691). Nulo = não acontece; é o que diz todo mundo salvo antes dela.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IncursionRules? Incursions { get; init; }
+
     public string? Validate()
     {
         if (MaxUniverses is < 1 or > 256) return "Multiverse.MaxUniverses: de 1 a 256";
@@ -43,7 +50,7 @@ public sealed record MultiverseRules
             if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
                 return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
         }
-        return null;
+        return Incursions?.Validate();
     }
 }
 

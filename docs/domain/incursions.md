@@ -1,0 +1,71 @@
+# Incursões: quando dois universos colidem
+
+Dois universos podem encostar um no outro. Tem sempre uma causa, tem prazo, e o que se faz até lá decide o fim.
+A decisão está em [ADR-0069](../adr/ADR-0069-incursoes-entre-universos.md); as linhas do tempo, em [timelines.md](timelines.md).
+
+## O que causa
+
+| Tipo | Exemplo padrão | Como dispara |
+|---|---|---|
+| `Wear` | travessias demais | cada linha aberta e cada travessia gastam a fronteira; ela cede no limiar |
+| `Anchor` | a morte de quem ligava dois universos | o viajante morre longe de casa |
+| `Being` | quem rasga a fronteira | uma pessoa com o poder `multiverse.tear:<%>`, NPC (conforme ambição e impulso) ou jogador |
+| `Artifact` | (o cenário declara) | um objeto na mão de alguém: gasta por dia e pode ser usado |
+| `Machine` | (o cenário declara) | um prédio de pé: gasta por dia e pode disparar |
+| `Order` | uma ordem de fora | o admin |
+
+O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma incursão por vez.
+
+## As etapas
+
+| Etapa padrão | Dias | O que o povo vive |
+|---|---|---|
+| Aproximação | 10 | o outro mundo aparece no céu: medo, lembrança, conversa |
+| Contato | 10 | uma região se sobrepõe: casas caem, alguém acorda do outro lado |
+| Sobreposição | 10 | a região cresce, há incêndio; soltar agora deixa cicatriz |
+
+- O medroso sai da região na folga e não volta; o curioso vai olhar, e o que ele aprende tira um pouco da força.
+- Casa que cai usa a mesma regra do impacto e do terremoto do céu: ferido, morto e sem-teto são de verdade.
+- Quem está no contato pode passar a pé para o outro universo, sem poder e sem rolagem.
+
+## Como parar
+
+- **Remover a causa**: sem quem abriu, sem o artefato ou sem a máquina, a força dela some.
+- **Remendar**: o poder `multiverse.mend:<%>` ou um objeto de `Relief.Remedies`, gasto na fenda. NPC altruísta também faz.
+- **Estudar**: até `StudyMax`, sozinho não basta contra uma causa forte.
+
+## O universo parado
+
+Ele vive o que deve antes do fim, um de cada vez, em fatias durante as etapas e ao lado do mundo aberto (andamento e cancelar em `jobs`). O tamanho
+da fatia é dado: `Debt.SlicePersonDays` dividido pela população mais `Debt.WorldPeople`, até `CatchUpMaxDays`. No prazo ele deve no máximo `Debt.WaitDays` (4); se
+não couber, a colisão espera (`waiting`, com `daysLeft` até ela e `owing` enquanto o que ele vive por dia não basta): o céu e o raio ficam, sem queda, fogo nem gente levada.
+Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
+
+## Como acaba
+
+| Desfecho padrão | Quando |
+|---|---|
+| `evitada` | a força acaba antes da sobreposição |
+| `cicatriz` | acaba na sobreposição, ou sobra pouca no prazo: a marca assusta por anos e a fronteira fica gasta |
+| `fusao` | mesma origem: o povo todo do menos estável passa para o outro |
+| `destruicao` | origens diferentes: um acaba, parte das famílias escapa |
+| `aniquilacao` | força muito alta: acabam os dois; quem joga acorda numa linha de antes |
+
+Quem tinha alguém na região de contato tem duas chances. As famílias que escapam chegam juntas: ficam na casa vazia, se houver; senão, de favor com quem as aceita (o altruísmo decide, e a gratidão fica); sem ninguém, na rua. Fome e sede são as que traziam.
+
+## Rotas
+
+| `/multiverse/` | O que faz |
+|---|---|
+| `GET incursions` | causa, etapa, progresso, contato, prazo, desfechos (o provável marcado) e força que sobra |
+| `POST incursions` | admin: começa (`universeId`, `causeId`, `force`); jogador (`playerId`): rasga com o que tem |
+| `POST incursions/{id}/mend` | admin tira força; jogador remenda com poder ou remédio |
+| `POST incursions/{id}/end` | admin encerra já com o desfecho pedido |
+
+As datas são as do universo aberto. `universes[].ended` traz a ficha de um universo que acabou.
+
+## No cenário
+
+`"Multiverse": {}` liga com o padrão. Exemplo com artefato, máquina, remédio e um ser com nome:
+`scenarios/multiverse/incursoes.json`. Campo desconhecido ou fora da faixa é recusado com o nome dele.
+Um pacote também pode trazer o bloco. Lista declarada (`Causes`, `Stages`, `Outcomes`) substitui a padrão: repita nela o que quiser manter.

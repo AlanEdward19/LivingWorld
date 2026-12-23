@@ -54,7 +54,26 @@ internal sealed class MultiverseHost : IDisposable
     public MultiverseService Service { get; }
     public WorldState World => Host.Current;
 
-    public WorldClock ClockFor(WorldState world) => new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: _sink);
+    /// <summary>Uma falha posta de propósito no instante em que o universo aberto ia ser trocado: o disco fica como numa queda ali.</summary>
+    public bool FailSwitch { get; set; }
+
+    public WorldClock ClockFor(WorldState world) => FailSwitch ? throw new IOException("queda de teste") : new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
+
+    /// <summary>Tudo o que o mundo aberto viveu pelo relógio, na ordem (o buffer do save esvazia a cada gravação).</summary>
+    public List<WorldEvent> Lived { get; } = [];
+
+    /// <summary>O que houve com uma pessoa, para a mensagem de um teste.</summary>
+    public string StoryOf(NpcId npc) => string.Join(" / ", Lived.Where(e => e.Payload.StartsWith($"{npc.Value}|", StringComparison.Ordinal) || e.Payload == npc.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        .TakeLast(12).Select(e => $"{e.Tick}h {e.Kind} {e.Payload}"));
+
+    private sealed class Witness(IWorldEventSink inner, List<WorldEvent> lived) : IWorldEventSink
+    {
+        public void Record(WorldEvent evt)
+        {
+            lived.Add(evt);
+            inner.Record(evt);
+        }
+    }
 
     /// <summary>O laço do mundo: hora a hora, gravando na virada do dia como o <c>TickLoopService</c> (o save do último dia pode ficar por
     /// confirmar). Com <paramref name="wait"/>, cada save entra no banco antes da hora seguinte.</summary>
@@ -72,6 +91,20 @@ internal sealed class MultiverseHost : IDisposable
         }
     }
 
+    /// <summary>O mesmo laço, esperando o que o serviço pediu ao mundo aberto que espere (a colisão da #691), como o laço de verdade.</summary>
+    public void LiveWaiting(int days, Action? eachDay = null)
+    {
+        for (int h = 0; h < days * Day; h++)
+        {
+            while (Library.Waits!()) Thread.Sleep(1);
+            Host.Clock.Tick(World);
+            WaitCollision();
+            if (World.CurrentDate.TotalHours % Day != 0) continue;
+            Library.Save(World);
+            eachDay?.Invoke();
+        }
+    }
+
     /// <summary>Entra e espera a simulação sob demanda; devolve o andamento final.</summary>
     public MultiverseJobView Enter(Guid id)
     {
@@ -82,6 +115,8 @@ internal sealed class MultiverseHost : IDisposable
         Assert.False(job.Failed, job.Error);
         return job;
     }
+
+    public void WaitCollision() => Service.Following.GetAwaiter().GetResult();
 
     public void Wait() => Service.Running.GetAwaiter().GetResult();
 

@@ -34,6 +34,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.HouseAbandoned] = "Uma família deixou uma casa assombrada",
             [WorldEventKind.GhostDeparted] = "Um fantasma partiu",
             [WorldEventKind.PastLifeRecalled] = "Uma criança reconheceu algo de outra vida",
+            [WorldEventKind.IncursionStage] = "Outro universo se aproxima deste",
+            [WorldEventKind.IncursionEnded] = "A colisão entre dois universos acabou",
             [WorldEventKind.PossessionExpelled] = "Alguém retomou o próprio corpo",
             [WorldEventKind.PossessionSuspected] = "Alguém comenta que uma pessoa anda estranha",
             [WorldEventKind.PossessionConcluded] = "Alguém acredita que uma pessoa está possuída",
@@ -161,6 +163,15 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
             [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
+            [WorldEventKind.DistantWorldEnded] = "Um mundo distante acabou, e alguém conseguiu fugir dele",
+            [WorldEventKind.StrangerFell] = "Alguma coisa caiu do céu perto daqui",
+            [WorldEventKind.StrangerFound] = "Alguém foi achado onde a coisa caiu",
+            [WorldEventKind.StrangerRaised] = "Uma família passou a criar quem veio do céu",
+            [WorldEventKind.StrangerLost] = "Ninguém chegou a tempo onde a coisa caiu",
+            [WorldEventKind.RelicFell] = "Uma pedra estranha caiu do céu",
+            [WorldEventKind.RelicFound] = "Alguém levou para casa uma coisa que veio de fora",
+            [WorldEventKind.RelicMade] = "Alguém fez um objeto de uma matéria estranha",
+            [WorldEventKind.PowerAwakened] = "Uma capacidade extraordinária despertou em alguém",
         };
 
     public static string Describe(WorldEventKind kind) =>

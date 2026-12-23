@@ -53,8 +53,13 @@ public class MeasureHarness
         if (Brain is { } brain) world.UseBrain(brain);
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        // LW_MEASURE_MULTIVERSE=incursions liga também as incursões (#691), sem nenhuma em curso
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "incursions") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Incursions = LivingWorld.Domain.Multiverse.Incursions.IncursionRules.Default });
         // LW_MEASURE_FIRE=1 liga o incêndio com as causas padrão (#210): mede o custo dele e a vila com e sem fogo, nas mesmas seeds
         if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "1") world.UseFire(new LivingWorld.Domain.Fire.FireRules());
         // LW_MEASURE_FIRE=quieto sorteia todo dia as mesmas causas com chance ínfima: o custo de ter o bloco sem ninguém queimando

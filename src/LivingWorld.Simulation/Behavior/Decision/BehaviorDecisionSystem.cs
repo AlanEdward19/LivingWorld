@@ -171,6 +171,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #697: quem caiu do céu espera onde caiu, ou vai nos braços de quem o achou, até ter uma casa
+            if (LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc))
+            {
+                LivingWorld.Simulation.Cosmos.Landings.Ride(world, ctx, npc);
+                continue;
+            }
             // #263: quem está no turno de trabalho (fora do mapa) fica fora da rotina até voltar
             if (world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc))
             {
@@ -498,12 +504,15 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
                 if (justCompleted || chosen != npc.CurrentAction)
                 {
+                    if (!justCompleted && npc.CurrentAction == ActionType.Sleep && catalog.Rhythm?.Light is not null) RestForHoursSlept(world, npc, catalog, now, nowMs); // #606
                     if (npc.CurrentAction == ActionType.Work && npc.ExtraNeeds is not null) LivingWorld.Simulation.Careers.CareerWork.ClosePlain(world, npc, nowMs); // #279: o fim do turno fora da hora cheia paga o pedaço final
                     departing = chosen == ActionType.Travel;
                     if (departing && candidate == ActionType.Eat) FeltHomeForMeal(world, npc); // AD-147: longe da despensa
                     if (departing && candidate == ActionType.Socialize && travelPurpose == ActionType.Socialize) world.InventionTally.CompanyTrips++;
                     // AD-179: o diarista que larga a jornada no meio (fome, sede, fim da rotina) conta as horas que fez no trecho
-                    if (!justCompleted && npc.CurrentAction == ActionType.Work
+                    if (!justCompleted && LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc))
+                        LivingWorld.Simulation.Invention.FishingOuting.Clock(world, ctx, npc, npc.ActionStartedAtTick, now); // #176
+                    else if (!justCompleted && npc.CurrentAction == ActionType.Work
                         && (npc.Employer is null || LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc)))
                         LivingWorld.Simulation.Cities.Streets.SiteWork.Clock(world, ctx, npc, npc.ActionStartedAtTick, now);
                     if (candidate == ActionType.Buy && (departing || npc.CurrentAction != ActionType.Travel))
@@ -661,6 +670,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
             // AD-141: quem atravessou água a pé sente o tempo perdido; quem foi na embarcação da casa, não
             if (world.InventionOn) LivingWorld.Simulation.Invention.InventionIntake.OnTravelArrived(world, npc, npc.CurrentLocation, destination, now);
+            if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que derramou no caminho e o que se vê ao chegar
+            {
+                LivingWorld.Simulation.Invention.Spill.OnArrived(world, ctx, npc, npc.CurrentLocation, destination);
+                LivingWorld.Simulation.Invention.DesignSights.OnArrived(world, npc, destination);
+            }
             if (world.StreetsOn) world.Ground!.RecordTrip(npc.CurrentLocation, destination); // AD-176: o pisoteio desta viagem
             // #488: de hora em hora quem sai do posto segue nele durante a hora da ida (#353/#354); quem chega fora do prédio na mesma hora já não está nele. Antes a pose seguia a do posto e,
             // no fim do passeio, a pessoa "via" os colegas que saíam junto: não contava a espera sozinha e ficava as 2–3 h da conversa parada ali
@@ -691,7 +705,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache, step);
         }
         else if (action is ActionType.Idle or ActionType.Socialize
-            || (action == ActionType.Work && npc.Employer is not null && !LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)))
+            || (action == ActionType.Work && npc.Employer is not null && !LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
+                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)))
             MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache);
 
         // AD-142: a ação que a utilidade escolheu e o cérebro guardou ensina pelo alívio que deu
@@ -699,7 +714,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         var felt = learn && !world.BrainRules!.ValuesSustenance ? FeltNow(world, npc, now) : default; // AD-160b: mede só no fim
         long startedAt = npc.ActionStartedAtTick;
         ApplyActionEffect(world, npc, action, marketIndex, now, ctx);
-        if (action == ActionType.Work && (npc.Employer is null || LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc)))
+        if (LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc))
+            LivingWorld.Simulation.Invention.FishingOuting.Clock(world, ctx, npc, startedAt, now); // #176
+        else if (action == ActionType.Work && (npc.Employer is null || LivingWorld.Simulation.Cities.Streets.SiteWork.IsHelper(world, npc)))
             LivingWorld.Simulation.Cities.Streets.SiteWork.Clock(world, ctx, npc, startedAt, now); // AD-179, AD-184 (ajudante)
         if (learn) BrainLearnOnCompletion(world, npc, action, felt, startedAt, now, ctx);
         return true;

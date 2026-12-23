@@ -23,6 +23,8 @@ public static class SignificanceCalculator
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
             [WorldEventKind.CrossingWentWrong] = 0.6,
+            [WorldEventKind.IncursionStage] = 0.95, // #691: ninguém esquece
+            [WorldEventKind.IncursionEnded] = 1.0,
             [WorldEventKind.FireStarted] = 0.55, // #210
             [WorldEventKind.FireSpread] = 0.5,
             [WorldEventKind.FireOut] = 0.4,
@@ -39,6 +41,16 @@ public static class SignificanceCalculator
             [WorldEventKind.HouseAbandoned] = 0.6,
             [WorldEventKind.GhostDeparted] = 0.5,
             [WorldEventKind.PastLifeRecalled] = 0.6,
+            // #697: cada elo da cadeia fica no registro de fatos
+            [WorldEventKind.DistantWorldEnded] = 1.0,
+            [WorldEventKind.StrangerFell] = 1.0,
+            [WorldEventKind.StrangerFound] = 1.0,
+            [WorldEventKind.StrangerRaised] = 1.0,
+            [WorldEventKind.StrangerLost] = 1.0,
+            [WorldEventKind.RelicFell] = 1.0,
+            [WorldEventKind.RelicFound] = 1.0,
+            [WorldEventKind.RelicMade] = 1.0,
+            [WorldEventKind.PowerAwakened] = 1.0,
             [WorldEventKind.PossessionExpelled] = 0.8, // AD-197f
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,

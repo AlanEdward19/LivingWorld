@@ -87,8 +87,9 @@ public static class PlayerTasks
     /// <summary>Quantas unidades ainda cabem nas mãos: a carga que o corpo aguenta menos o que já leva do mesmo recurso (0 se leva outra coisa).</summary>
     internal static long Room(WorldState world, Npc npc, ResourceType resource)
     {
-        if (npc.IsCarrying && npc.CarriedResourceId != resource.Id) return 0;
-        return Math.Max(0, WorkHaul.CapacityUnits(world, npc, resource) - (npc.IsCarrying ? npc.CarriedQuantity : 0));
+        var (held, had) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
+        if (had > 0 && held != resource.Id) return 0;
+        return Math.Max(0, WorkHaul.CapacityUnits(world, npc, resource) - had);
     }
 
     /// <summary>Começa o corte: o corpo fica ocupado as <paramref name="units"/> unidades no ritmo <paramref name="perUnitMs"/>, e a
@@ -124,7 +125,7 @@ public static class PlayerTasks
         for (; done < due && !ended; done++)
         {
             if (PlayerNature.Take(world, tree, now, 1) < 1) { ended = true; break; } // a árvore acabou
-            if (!npc.AddCarried(resource, 1, WorkHaul.CapacityUnits(world, npc, resource)).IsSuccess)
+            if (!LivingWorld.Simulation.Invention.Hands.Add(world, npc, resource, 1, WorkHaul.CapacityUnits(world, npc, resource)).IsSuccess)
             {
                 PlayerNature.Give(world, tree, now, 1); // não coube nas mãos: a madeira volta para a árvore
                 ended = true;

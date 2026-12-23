@@ -59,24 +59,30 @@ public sealed class ProductionSystem : ISimulationSystem
         LivingWorld.Simulation.Invention.DesignWorkshop.Advance(world, ctx);
         LivingWorld.Simulation.Invention.PrototypeBench.Daily(world, ctx); // #196: a bancada largada ou parada
 
+        LivingWorld.Simulation.Invention.FishingOuting.Day(world, ctx); // #176: o peixe em casa se vende e estraga por dia
+
         // a despensa da casa também estraga (AD-135), na mesma taxa do recurso, cobrada uma vez por mês (30 dias de perda)
         if (rules.SpoilagePerDayByResource.Count > 0 && world.CurrentDate.Day == 0)
         {
             foreach (var household in world.Households.OrderBy(h => h.Id.Value))
-                SpoilHousehold(household, rules, ctx, world.CurrentDate.Calendar.DaysPerMonth);
+                SpoilHousehold(world, household, rules, ctx, world.CurrentDate.Calendar.DaysPerMonth);
             LivingWorld.Simulation.Invention.Leavings.Spoil(world, ctx, rules, world.CurrentDate.Calendar.DaysPerMonth); // AD-168: no chão também
         }
     }
 
-    private void SpoilHousehold(LivingWorld.Domain.Population.Family.Household household, EconomyRules rules, TickContext ctx, int days)
+    private void SpoilHousehold(WorldState world, LivingWorld.Domain.Population.Family.Household household, EconomyRules rules, TickContext ctx, int days)
     {
         _stockBuffer.Clear();
         _stockBuffer.AddRange(household.Stock);
         foreach (var (resource, amount) in _stockBuffer)
         {
             if (!rules.SpoilagePerDayByResource.TryGetValue(resource.Id, out var rate) || rate <= 0 || amount <= 0) continue;
+            if (resource.Id == rules.FreshFoodResourceId) continue; // #176: já estragou dia a dia
             double monthly = 1 - DeterministicMath.Exp(days * DeterministicMath.Log(1 - Math.Min(rate, 0.999999)));
-            long spoiled = Math.Min(amount, CropSystem.RoundStochastic(amount * monthly, ctx, "household-spoilage", household.Id.Value * 64 + resource.Id, ctx.CurrentTick));
+            double losing = amount * monthly;
+            if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que está no recipiente fechado dura mais
+                losing = LivingWorld.Simulation.Invention.Spill.PantryLoss(world, household, resource, amount, rate, days, losing);
+            long spoiled = Math.Min(amount, CropSystem.RoundStochastic(losing, ctx, "household-spoilage", household.Id.Value * 64 + resource.Id, ctx.CurrentTick));
             if (spoiled <= 0 || !household.Withdraw(resource, spoiled).IsSuccess) continue;
             ctx.LogEvent(WorldEventKind.ResourceLost, $"{household.Id.Value}|{resource.Id}|{spoiled}", sourceSystem: "ProductionSystem");
         }

@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -33,6 +34,7 @@ public sealed class MultiverseRegistry
 
     public MultiverseRegistry(Guid rootId, Guid activeId, long elapsedMs = 0, long nextFork = 1, long nextEvent = 1,
         IReadOnlyList<UniverseRecord>? universes = null, IReadOnlyList<MultiversalEvent>? journal = null, IReadOnlyList<OpenCrossing>? crossings = null,
+        IncursionBook? incursions = null,
         IReadOnlyList<LostTraveler>? lost = null)
     {
         RootId = rootId;
@@ -43,6 +45,7 @@ public sealed class MultiverseRegistry
         foreach (var record in universes ?? []) _universes[record.Id] = record;
         _journal = [.. journal ?? []];
         _crossings = [.. crossings ?? []];
+        Incursions = incursions;
         _lost = [.. lost ?? []];
     }
 
@@ -55,12 +58,24 @@ public sealed class MultiverseRegistry
     public IReadOnlyList<UniverseRecord> Universes => [.. _universes.Values];
     public IReadOnlyList<MultiversalEvent> Journal => _journal;
     public IReadOnlyList<OpenCrossing> Crossings => _crossings;
+    /// <summary>As colisões entre universos (#691); nulo enquanto nenhum mundo daqui as liga.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IncursionBook? Incursions { get; private set; }
+
+    public IncursionBook UseIncursions() => Incursions ??= new IncursionBook(wornToEvent: 0, healedToMs: ElapsedMs);
     public IReadOnlyList<LostTraveler> Lost => _lost;
 
     public UniverseRecord? Find(Guid id) => _universes.GetValueOrDefault(id);
 
     /// <summary>Que data é agora no universo (vivida ou não).</summary>
-    public long NowMs(UniverseRecord universe) => ElapsedMs + universe.OffsetMs;
+    public long NowMs(UniverseRecord universe) => universe.Ended?.AtMs ?? ElapsedMs + universe.OffsetMs;
+
+    /// <summary>O universo acabou: a data dele para, o save fica. Quem era de lá e está fora não tem mais para onde voltar.</summary>
+    public void End(Guid id, UniverseEnd end)
+    {
+        Change(id, r => r with { Ended = end });
+        _crossings.RemoveAll(c => c.Waiting is null && (c.Home == id || c.To == id));
+    }
 
     /// <summary>Que data é em <paramref name="to"/> quando em <paramref name="from"/> é <paramref name="fromMs"/>. Um universo parado é vivido depois:
     /// o que acontece nele tem a hora dele, não a de agora.</summary>
@@ -162,15 +177,17 @@ public sealed class MultiverseRegistry
         if (universe.ParentId is null) anchors.Add(UniverseAnchor.Root); // a raiz e o universo próprio: só saem por ordem
         if (universe.Id == ActiveId) anchors.Add(UniverseAnchor.Active);
         if (_crossings.Any(c => c.To == universe.Id)) anchors.Add(UniverseAnchor.Traveler);
-        if (_crossings.Any(c => c.Home == universe.Id)) anchors.Add(UniverseAnchor.HomeOfTraveler);
+        if (universe.Ended is null && _crossings.Any(c => c.Home == universe.Id)) anchors.Add(UniverseAnchor.HomeOfTraveler);
         if (_universes.Values.Any(u => u.ParentId == universe.Id)) anchors.Add(UniverseAnchor.LivingBranch);
         if (universe.Pinned) anchors.Add(UniverseAnchor.Pinned);
+        if (Incursions?.OngoingOf(universe.Id) is not null) anchors.Add(UniverseAnchor.Incursion);
         return anchors;
     }
 
     /// <summary>1 = firme; ancorado, só o desgaste o baixa. Sem âncora, cai com o tempo até o prazo de abandono.</summary>
     public double Stability(UniverseRecord universe, MultiverseRules rules, long dayMs)
     {
+        if (universe.Ended is not null) return 0;
         double held = 1 - universe.Strain;
         if (AnchorsOf(universe).Count > 0) return held;
         double grace = (double)rules.AbandonDays * dayMs;
@@ -179,7 +196,7 @@ public sealed class MultiverseRegistry
 
     /// <summary>Ninguém a segura e o prazo passou: a próxima coleta pedida a leva.</summary>
     public bool IsLoose(UniverseRecord universe, MultiverseRules rules, long dayMs) =>
-        ElapsedMs - universe.LastVisitMs >= rules.AbandonDays * dayMs && AnchorsOf(universe).Count == 0;
+        universe.Ended is null && ElapsedMs - universe.LastVisitMs >= rules.AbandonDays * dayMs && AnchorsOf(universe).Count == 0;
 
     /// <summary>Quem uma coleta pedida leva, do esquecido há mais tempo ao mais recente (empate pelo id).</summary>
     public IReadOnlyList<UniverseRecord> Collectable(MultiverseRules rules, long dayMs) =>
@@ -190,6 +207,7 @@ public sealed class MultiverseRegistry
     {
         if (id == ActiveId) ActiveId = RootId;
         _universes.Remove(id);
+        Incursions?.Vanished(this, id);
         _crossings.RemoveAll(c => c.Home == id || c.To == id);
         _lost.RemoveAll(l => l.Home == id);
     }
