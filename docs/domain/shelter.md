@@ -24,8 +24,8 @@ Vila de cerca de 100 pessoas, todas as casas derrubadas de uma vez, vivos um ano
 
 | Quando | Antes | Agora |
 |---|---|---|
-| Dia 300 (outono) | 5 a 12 em nove sementes, 28 e 68 nas outras | 89 a 103 |
-| Dia 90 | 86 a 98 | 93 a 101 |
+| Dia 300 (outono) | 6 a 29 em dez sementes, 76 na outra (média 17) | 89 a 103 (média 94) |
+| Dia 90 | 85 a 97 | 93 a 101 |
 
 Um ano depois ninguém está sem casa em nenhuma das sementes. Sem perda de casa, o mundo é idêntico ao de antes (mesmo hash em
 1 ano, 3 sementes de 2 mundos).
