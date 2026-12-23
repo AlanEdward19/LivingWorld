@@ -691,11 +691,20 @@ public sealed class InventionLedger
     /// <summary>#176: a peça não está na casa: alguém a leva, está à venda no mercado ou no chão.</summary>
     internal bool OutOfHouse(long itemId) => IsHeld(itemId) || InLeaving(itemId);
 
-    private bool IsHeld(long itemId)
+    private bool IsHeld(long itemId) => HolderOf(itemId) >= 0;
+
+    /// <summary>Quem está com o item na mão; −1 = ninguém (a pessoa 0 existe).</summary>
+    internal long HolderOf(long itemId)
     {
-        if (Held is not { Count: > 0 } held) return false;
-        foreach (var h in held) if (h.ItemId == itemId) return true; // poucos fora de casa ao mesmo tempo
-        return false;
+        if (Held is not { Count: > 0 } held) return -1;
+        foreach (var h in held) if (h.ItemId == itemId) return h.NpcId; // poucos fora de casa ao mesmo tempo
+        return -1;
+    }
+
+    /// <summary>O item sai da mão de quem o tinha, para passar a outro lugar ou a outra casa.</summary>
+    internal void LetGo(long itemId)
+    {
+        if (HolderOf(itemId) is >= 0 and var holder) LetGo(holder, itemId); // #176: só ele; o resto do que a pessoa leva segue com ela
     }
 
     /// <summary>A pessoa sai com o item (<paramref name="itemId"/> &gt; 0) ou o devolve à casa (0).</summary>

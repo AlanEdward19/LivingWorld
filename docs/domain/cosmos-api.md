@@ -8,8 +8,9 @@ graus, kPa, K e ms de mundo (`timeMs`, o mesmo `TotalMilliseconds` do relógio);
 unidades do Sol; `insolation` 1 = a da Terra.
 
 ## `GET /cosmos/universe`
-`{ universeId, seed, timeMs, galaxy, home: { systemId, bodyId, pos } }`. `seed` vem como texto (passa de 2^53). `galaxy` traz a forma (raio, disco, bojo, braços, passo da espiral,
-contraste), `sectorLy`, `maxQueryRadius`, `stars` (estimativa) e `coreId` (buraco negro central).
+`{ universeId, name, seed, timeMs, galaxy, home: { systemId, bodyId, pos, lat, lon } }`
+(`lat`, `lon`: onde o mapa do mundo está no planeta, já em terra). `seed` vem como texto (passa de 2^53). `galaxy` traz a forma (raio, disco, bojo, braços, passo da espiral,
+contraste), `name`, `sectorLy`, `maxQueryRadius`, `stars` (estimativa) e `coreId` (buraco negro central).
 
 ## `GET /cosmos/systems?sx&sy&sz&r&minLuminosity`
 Estrelas dos setores a até `r` (0 a `maxQueryRadius`) do setor pedido; sem `sx, sy, sz`, o de casa. Setor de uma posição = `floor(pos / sectorLy)`.
@@ -21,6 +22,13 @@ Exemplo (semente 42, arredondado):
 ```
 `kind`: `star`, `whiteDwarf`, `neutron`, `blackHole`. `truncated` = passou do teto de estrelas; os setores mais perto vêm primeiro e inteiros.
 O id é o endereço e pode ser guardado: vale para sempre neste universo.
+
+## `name`: o que mostrar na tela
+O nome declarado no cenário ou, sem ele, um gerado da semente e do id; nunca muda no mesmo universo. Mostre `name`, nunca o id.
+- Universo, galáxia e tudo em `/cosmos/systems/{id}` (sistema, estrela, corpos) têm sempre nome. Em casa cada corpo tem o seu ("Dalenor"); fora, o planeta
+  é a estrela mais um número romano ("Varelis II") e a lua uma letra ("Varelis II a"). Cometa: "Cometa Ralimar". O centro: "Coração de …".
+- Na lista de `/cosmos/systems`, `name` só vem nas declaradas e nas que se destacam a olho nu vistas de casa (magnitude até 2,5): são as que pedem rótulo
+  no céu. As outras vêm nulas, e o nome aparece ao abrir o sistema.
 
 ## `GET /cosmos/systems/{id}`
 `{ id, name, star, ageGyr, blackHole, habitableZone, bodies[], belts[] }`. Id que não existe: 404. Cada corpo:
