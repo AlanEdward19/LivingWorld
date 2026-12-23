@@ -303,19 +303,39 @@ public static class HomeLife
     {
         double level = Value(world, npc, def.Id, nowMs) ?? def.Start;
         if (!def.Effects!.Any(e => e.Target == NeedEffectTargets.Health && e.PerHour < 0 && level < e.Below) || world.ObjectCatalog is not { } catalog) return;
-        bool? river = null;
-        bool Free(UseConsume c) => c.Resource == world.EconomyRules.WaterResourceId && (river ??= world.NaturalWaterRules is { Enabled: true } rules
-            && NaturalWaterSystem.WalkToWater(world, npc.CurrentLocation, rules.SearchRadiusCells) <= rules.MaxWalkTicks);
         foreach (var piece in catalog.Objects)
             foreach (var use in piece.Uses ?? [])
             {
-                if (use.UntilFull != def.Id || use.Hidden) continue;
-                var spent = (use.Consumes ?? []).Where(c => !Free(c)).ToList();
-                if (spent.Any(c => onStreet.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity + onStreet.Members.Count)) continue;
+                if (use.UntilFull != def.Id || use.Hidden || SpentOutdoors(world, npc, onStreet, use) is not { } spent) continue;
                 foreach (var c in spent) onStreet.Withdraw(new ResourceType(c.Resource), c.Quantity);
                 Add(world, npc, def.Id, 100, nowMs);
                 return;
             }
+    }
+
+    /// <summary>#908: o que o uso gastaria do que a pessoa sem teto carrega (o rio a pé dá a água), guardando a de beber do dia; nulo se não dá.</summary>
+    private static List<UseConsume>? SpentOutdoors(WorldState world, Npc npc, Household onStreet, ObjectUseDef use)
+    {
+        var spent = (use.Consumes ?? []).Where(c => c.Resource != world.EconomyRules.WaterResourceId || !WaterAtHand(world, npc)).ToList();
+        return spent.Any(c => onStreet.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity + onStreet.Members.Count) ? null : spent;
+    }
+
+    private static bool WaterAtHand(WorldState world, Npc npc) => world.NaturalWaterRules is { Enabled: true } rules
+        && NaturalWaterSystem.WalkToWater(world, npc.CurrentLocation, rules.SearchRadiusCells) <= rules.MaxWalkTicks;
+
+    /// <summary>#908: sem teto, já precisando de banho (a linha de urgência do próprio dado) e sem a água dele: vale ir buscá-la na banca ou no poço, como quem tem casa vai ao chuveiro.</summary>
+    internal static bool LacksWashWater(WorldState world, Npc npc)
+    {
+        if (npc.ExtraNeeds is null || npc.Household is not { } id || world.FindHousehold(id) is not { IsHomeless: true } onStreet) return false;
+        if (Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        foreach (var def in needs.Needs)
+        {
+            if (def.Effects?.Any(e => e.Target == NeedEffectTargets.Health && e.PerHour < 0) != true || (Value(world, npc, def.Id, nowMs) ?? def.Start) >= def.UrgentBelow) continue;
+            var uses = catalog.Objects.SelectMany(o => o.Uses ?? []).Where(u => u.UntilFull == def.Id && !u.Hidden).ToList();
+            if (uses.Count > 0 && uses.All(u => SpentOutdoors(world, npc, onStreet, u) is null)) return true;
+        }
+        return false;
     }
 
     /// <summary>Quando a pessoa precisa redecidir por causa do catálogo: o fim do uso de objeto em curso, ou o instante em que a necessidade que ainda decai cruza o

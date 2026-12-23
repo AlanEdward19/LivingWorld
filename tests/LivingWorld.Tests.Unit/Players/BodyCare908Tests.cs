@@ -4,6 +4,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Snapshot;
@@ -84,6 +85,14 @@ public class BodyCare908Tests(ITestOutputHelper output)
         npc.MoveTo(open, world.CurrentDate.TotalHours);
     }
 
+    /// <summary>Uma hora de mundo no passo que o jogo usa com um corpo conduzido (<see cref="TimeRules.CapStep"/>, #274: no máximo 5 min).
+    /// O passo de uma hora é um que o jogador nunca vê: cada ida ao vaso esperava a hora seguinte e custava saúde aos dois corpos.</summary>
+    private static void Hour(Left left)
+    {
+        var (step, ticks) = left.World.Players.Time.CapStep(WorldMillis.PerHour);
+        left.Clock.Run(left.World, ticks, step);
+    }
+
     /// <summary>Larga o corpo sem ordem por <paramref name="hours"/> horas; devolve os piores níveis de sede e fome e as horas seguidas no zero.</summary>
     private (int WorstThirst, int WorstHunger, int ZeroHours) Leave(Left left, int hours, string label)
     {
@@ -93,7 +102,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
         var trail = new List<string>();
         for (int h = 0; h < hours && left.Npc.IsAlive; h++)
         {
-            left.Clock.Run(left.World, 1);
+            Hour(left);
             frozen |= WeatherSystem.RoughNightC(left.World, left.Npc) is < 0;
             long now = left.World.CurrentDate.TotalHours;
             int thirst = left.Npc.ThirstAt(now), hunger = left.Npc.HungerAt(now);
@@ -115,7 +124,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
     private void AssertHealthLikeWithoutAPlayer(Left left, Left twin, string label)
     {
         twin.Npc.ReleaseController();
-        twin.Clock.Run(twin.World, TenDays);
+        for (int h = 0; h < TenDays; h++) Hour(twin);
         output.WriteLine($"{label}: saúde {left.Npc.Health} conduzido, {twin.Npc.Health} sem jogador, geada ao relento={frozen}");
         Assert.True(twin.Npc.IsAlive);
         Assert.True(left.Npc.Health >= twin.Npc.Health - SimilarHealth, $"saúde {left.Npc.Health}, e sem jogador seria {twin.Npc.Health}");
@@ -184,6 +193,37 @@ public class BodyCare908Tests(ITestOutputHelper output)
         Assert.Null(npc.Spouse);
         Assert.Equal(city.Id, npc.City);
         AssertHealthLikeWithoutAPlayer(left, Newcomer(scenario, seed).Left, $"recém-chegada {scenario}/{seed}");
+    }
+
+    /// <summary>Sem teto, sem água e já precisando de banho, com o poço da banca ao alcance: vai buscar a água e se lava, pagando ou, sem moeda, tirando do poço. O mesmo sem jogador.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Who_has_no_roof_fetches_the_wash_water_before_it_costs_health(bool conducted, bool broke)
+    {
+        var left = Sandbox(11);
+        var (world, _, npc, _) = left;
+        Put(left, "sem casa");
+        if (!conducted) npc.ReleaseController();
+        var street = world.FindHousehold(npc.Household!.Value)!;
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        street.Withdraw(water, street.Stock.GetValueOrDefault(water));
+        if (broke) npc.TryDebitWallet(npc.Wallet);
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        HomeLife.Add(world, npc, "hygiene", 20 - HomeLife.Value(world, npc, "hygiene", nowMs)!.Value, nowMs);
+        int health = npc.Health;
+
+        double cleanest = 0;
+        for (int h = 0; h < 12; h++)
+        {
+            Hour(left);
+            cleanest = Math.Max(cleanest, HomeLife.Value(world, npc, "hygiene", world.CurrentDate.TotalMilliseconds)!.Value);
+        }
+
+        Assert.True(cleanest > 80, $"higiene {cleanest:0}, água {street.Stock.GetValueOrDefault(water)}, {npc.CurrentAction}");
+        Assert.InRange(npc.Health, health - 1, 100);
     }
 
     private static Left Caring()
