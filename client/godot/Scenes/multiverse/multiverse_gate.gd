@@ -5,6 +5,7 @@ extends RefCounted
 const Data := preload("res://Scenes/multiverse/multiverse_data.gd")
 const TimeScreen := preload("res://Scenes/multiverse/time_screen.gd")
 const Passage := preload("res://Scenes/multiverse/passage.gd")
+const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 
 var app
@@ -12,6 +13,7 @@ var data: Data
 var screen: TimeScreen = null
 var passage: Passage = null
 var button: Button = null
+var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande até ela
 var _opening := false
 var _paused := false ## o relógio corria e esta tela o parou
 var _cancelled := false
@@ -105,6 +107,10 @@ func _resume() -> void:
 func travel(trip: Dictionary) -> void:
 	if passage != null:
 		return
+	if bool(trip.get("onFoot", false)):
+		_open_door(trip)
+		return
+	shut_door()
 	var player: String = app.player_hud.player_id if app.player_hud.is_active else ""
 	close()
 	_cancelled = false
@@ -115,7 +121,7 @@ func travel(trip: Dictionary) -> void:
 	await passage.undo(String(trip.title), trip.kind == "jump")
 	var before := String(data.current().get("id", ""))
 	var jump: bool = trip.kind == "jump"
-	var response := await _send(data.jump.bind(int(trip.atMs), player, bool(trip.asPlayer)) if jump else data.enter.bind(String(trip.universeId), player, bool(trip.asPlayer)), before)
+	var response := await _send(data.jump.bind(int(trip.atMs), player, bool(trip.asPlayer), String(trip.get("name", ""))) if jump else data.enter.bind(String(trip.universeId), player, bool(trip.asPlayer)), before)
 	var end: Dictionary = response.body if response.ok else {}
 	if not response.ok:
 		if response.status != 0:
@@ -128,6 +134,29 @@ func travel(trip: Dictionary) -> void:
 		await _stay(_why(end))
 		return
 	_arrive(end, trip)
+
+
+## Abre a passagem na rua; quem conduz o corpo atravessa andando. O preço e a rolagem são do passo para dentro, não de abrir.
+func _open_door(trip: Dictionary) -> void:
+	close()
+	shut_door()
+	door = PortalDoor.new()
+	app.add_child(door)
+	if not door.open(app):
+		shut_door()
+		app.toasts.push("Não há espaço à sua volta para abrir a passagem. Saia para um lugar aberto.")
+		return
+	door.entered.connect(func(): travel(trip.merged({"onFoot": false}, true)))
+	door.faded.connect(func():
+		door = null
+		app.toasts.push("A passagem se fechou atrás de você."))
+	app.toasts.push("A passagem se abriu. Ande até ela para atravessar; ela se fecha se você se afastar.")
+
+
+func shut_door() -> void:
+	if door != null:
+		door.shut()
+		door = null
 
 
 ## Acompanha a simulação do tempo que faltava até chegar, desistir ou dar errado.
