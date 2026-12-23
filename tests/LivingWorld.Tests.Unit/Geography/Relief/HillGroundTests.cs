@@ -62,7 +62,8 @@ public class HillGroundTests
                 if (world.Map.Geology!.IndexOf(a) < 0 || world.Map.Geology.IndexOf(b) < 0 || HillGround.Takes(world, a) || HillGround.Takes(world, b)) continue;
                 var path = StreetRoutes.PathOf(world, a, b);
                 Assert.Equal((a, b), (path[0], path[^1]));
-                Assert.DoesNotContain(path, cell => world.Mines!.Keeps(cell));
+                Assert.True(!path.Any(cell => world.Mines!.Keeps(cell)), $"de {a} a {b}, poço {shaft.Cell}, monte ({shaft.SpoilX}, {shaft.SpoilY}) de {shaft.SpoilCells}: "
+                    + string.Join(" ", path.Select(c => $"{c.X},{c.Y}{(world.Mines!.Keeps(c) ? "*" : BuildingGroundIndex.Covered(world, c) ? "#" : "")}")));
                 for (int i = 1; i < path.Count; i++)
                     Assert.True(Math.Max(Math.Abs(path[i].X - path[i - 1].X), Math.Abs(path[i].Y - path[i - 1].Y)) <= 1, $"salto de {path[i - 1]} a {path[i]}");
                 compared++;

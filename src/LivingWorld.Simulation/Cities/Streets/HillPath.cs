@@ -78,19 +78,32 @@ internal static class HillPath
             if (!mines.Keeps(path[i]) || i == 0) { Add(result, path[i]); continue; }
             int last = i;
             while (last < path.Count && mines.Keeps(path[last])) last++;
-            if (last == path.Count || mines.Keeps(path[i - 1]) || Detour(world, mines, path[i - 1], path[last]) is not { } around)
+            if (last == path.Count || mines.Keeps(path[i - 1]) || Around(world, mines, path, i - 1, last) is not { } around)
             {
                 for (; i < last; i++) Add(result, path[i]);
                 i--;
                 continue;
             }
-            foreach (var cell in around) Add(result, cell);
-            i = last;
+            foreach (var cell in around.Way) Add(result, cell);
+            i = around.End;
         }
         return result;
     }
 
-    private static List<CellCoord>? Detour(WorldState world, MineLedger mines, CellCoord from, CellCoord to)
+    /// <summary>A volta entre as células <paramref name="from"/> e <paramref name="to"/> da rota. Se a rota sai do monte direto dentro de um prédio (ou da
+    /// água), a volta vai até onde ela pisa de novo no chão livre; se não pisa mais (o destino é ali), entra por onde a rota entrava.</summary>
+    private static (List<CellCoord> Way, int End)? Around(WorldState world, MineLedger mines, IReadOnlyList<CellCoord> path, int from, int to)
+    {
+        int free = to;
+        while (free < path.Count && (mines.Keeps(path[free]) || !Open(world, path[free]))) free++;
+        if (free < path.Count && Detour(world, mines, path[from], path[free], openOnly: true) is { } clear) return (clear, free);
+        return Detour(world, mines, path[from], path[to], openOnly: false) is { } way ? (way, to) : null;
+    }
+
+    private static bool Open(WorldState world, CellCoord cell) =>
+        world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !BuildingGroundIndex.Covered(world, cell);
+
+    private static List<CellCoord>? Detour(WorldState world, MineLedger mines, CellCoord from, CellCoord to, bool openOnly)
     {
         // a caixa cresce até conter o chão de mina que a reta corta: dois montes vizinhos também se contornam
         for (int slack = Slack; slack <= 8 * Slack; slack *= 2)
@@ -111,7 +124,7 @@ internal static class HillPath
                 {
                     var next = new CellCoord(at.X + dx, at.Y + dy);
                     if (next.X < x0 || next.Y < y0 || next.X > x1 || next.Y > y1 || back.ContainsKey(next)) continue;
-                    if (next != to && (mines.Keeps(next) || !world.Map.TryGetCell(next, out var ground) || ground.HasWater || BuildingGroundIndex.Covered(world, next))) continue;
+                    if (next != to && (mines.Keeps(next) || !(openOnly ? Open(world, next) : world.Map.TryGetCell(next, out _)))) continue;
                     back[next] = at;
                     open.Enqueue(next);
                 }

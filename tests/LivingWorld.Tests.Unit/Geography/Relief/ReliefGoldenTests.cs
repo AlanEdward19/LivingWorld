@@ -9,7 +9,7 @@ namespace LivingWorld.Tests.Unit.Geography.Relief;
 /// antiga para os mundos dela e acrescenta aqui o hash da nova. NUNCA troque o hash de uma versão já publicada.</summary>
 public class ReliefGoldenTests
 {
-    private const ulong ValleyV1 = 0, FreeV1 = 0;
+    private const ulong ValleyV1 = 0x8E32ADB23E618FA5UL, FreeV1 = 0xDB04881648E2D213UL;
 
     [Fact]
     public void Generator_one_still_makes_the_same_ground()
