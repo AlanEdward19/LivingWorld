@@ -1,0 +1,85 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Atmosphere;
+using LivingWorld.Domain.Climate;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Domain.Tectonics;
+
+namespace LivingWorld.Simulation.Climate;
+
+/// <summary>#311: troca a climatologia escrita da cidade pela que o planeta dá ao lugar dela. Só com <c>Planet.Atmosphere</c>; a lista que
+/// o cenário escreve à mão continua valendo. Roda uma vez, ao carregar: o resultado fica nas regras do mundo (e no snapshot).</summary>
+public static class CityClimatology
+{
+    /// <summary>Anos do gerador para achar a média e o desvio do índice de safra deste clima.</summary>
+    private const int CropYears = 200;
+
+    /// <param name="authored">O bloco <c>Climate.Weather</c> do cenário, para saber o que foi escrito à mão.</param>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(climate))]
+    public static ClimateRules? Apply(ClimateRules? climate, ulong seed, WorldCalendar calendar, JsonObject? authored)
+    {
+        if (climate?.Weather is not { Planet: { Tectonics: { } tectonics, Atmosphere: { } atmosphere } planet } weather) return climate;
+        if (PlanetClimates.Of(planet, seed) is not { } state) return climate;
+        var located = PlanetTectonics.Site(state.Map, tectonics, weather.LatitudeDeg, tectonics.SiteLongitudeDeg);
+        if (!located.IsSuccess) return climate; // o carregador do mapa já recusou este cenário
+        var place = located.Value!;
+
+        bool Written(string field) => authored?.Any(p => string.Equals(p.Key, field, StringComparison.OrdinalIgnoreCase)) == true;
+        var c = SiteClimatology.Of(state.Climate, place.LatitudeDeg, place.LongitudeDeg, place.ElevationM);
+        IReadOnlyList<double> Pick(string field, IReadOnlyList<double> written, double[] derived) =>
+            Written(field) ? written : SiteClimatology.CalendarOrder(derived, weather.LatitudeDeg);
+        var site = SiteClimatology.SiteOf(state.Climate, place.LatitudeDeg, place.LongitudeDeg, place.ElevationM, []) with
+        {
+            SeasonsFromPlanet = !Written(nameof(WeatherRules.MeanTempC)),
+        };
+        if (atmosphere.Storms is { } storms)
+            site = site with { CycloneShare = SiteClimatology.CalendarOrder(PlanetStorms.CycloneShare(state.WeatherFor(calendar), storms, site, calendar), weather.LatitudeDeg) };
+
+        bool ownAir = !Written(nameof(WeatherRules.WindRoseFrom)) && !Written(nameof(WeatherRules.WindAdvectionC)) && !Written(nameof(WeatherRules.WarmWindFromDeg));
+        weather = weather with
+        {
+            Site = site,
+            MeanTempC = Pick(nameof(WeatherRules.MeanTempC), weather.MeanTempC, c.MeanTempC),
+            DiurnalRangeC = Pick(nameof(WeatherRules.DiurnalRangeC), weather.DiurnalRangeC, c.DiurnalRangeC),
+            WetDaysPerMonth = Pick(nameof(WeatherRules.WetDaysPerMonth), weather.WetDaysPerMonth, c.WetDaysPerMonth),
+            RainMmPerMonth = Pick(nameof(WeatherRules.RainMmPerMonth), weather.RainMmPerMonth, c.RainMmPerMonth),
+            AnomalySdC = Pick(nameof(WeatherRules.AnomalySdC), weather.AnomalySdC, c.AnomalySdC),
+            WindMs = Pick(nameof(WeatherRules.WindMs), weather.WindMs, c.WindMs),
+            // rosa, advecção e direção do ar quente são um conjunto: ou tudo do planeta, ou tudo do cenário
+            WindRoseFrom = ownAir ? c.WindRoseFrom : weather.WindRoseFrom,
+            WindAdvectionC = ownAir ? SiteClimatology.CalendarOrder(c.WindAdvectionC, weather.LatitudeDeg) : weather.WindAdvectionC,
+            WarmWindFromDeg = ownAir ? SiteClimatology.CalendarOrder(c.WarmWindFromDeg, weather.LatitudeDeg) : weather.WarmWindFromDeg,
+        };
+        if (!Written(nameof(WeatherRules.CropIndexMean)) && !Written(nameof(WeatherRules.CropIndexSd)))
+        {
+            var (mean, sd) = CropIndex(climate, weather, calendar);
+            weather = weather with { CropIndexMean = mean, CropIndexSd = sd };
+        }
+        return climate with { Weather = weather };
+    }
+
+    /// <summary>A safra é medida contra o normal do próprio lugar: roda o gerador neste clima e tira a média e o desvio do índice cru
+    /// (a mesma conta de <c>weather-diag calib</c>).</summary>
+    private static (double Mean, double Sd) CropIndex(ClimateRules climate, WeatherRules rules, WorldCalendar cal)
+    {
+        var rng = new WorldRng(180);
+        var row = new WeatherRegionRow();
+        double sum = 0, squares = 0;
+        int year = cal.DaysPerMonth * cal.MonthsPerYear, samples = 0;
+        for (int y = 0; y < CropYears; y++)
+        {
+            ulong ys = rng.DeriveState(y);
+            WeatherGenerator.NewYear(climate, row, WeatherGenerator.Read(ref ys).TempNormal, WeatherGenerator.Read(ref ys).TempNormal, y == 0);
+            for (int d = 0; d < Math.Min(year, rules.CropFactorMonth * cal.DaysPerMonth); d++)
+            {
+                ulong shared = rng.DeriveState(1_000_000L + (long)y * year + d), local = rng.DeriveState(1_000_000_000L + (long)y * year + d);
+                ulong windShared = rng.DeriveState(2_000_000_000L + (long)y * year + d), windLocal = rng.DeriveState(3_000_000_000L + (long)y * year + d);
+                WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), d + 0.5, cal.DaysPerMonth,
+                    cal.MonthsPerYear, y == 0 && d == 0, WeatherGenerator.ReadWind(ref windShared), WeatherGenerator.ReadWind(ref windLocal));
+            }
+            double index = WeatherGenerator.CropIndex(rules, row);
+            sum += index; squares += index * index; samples++;
+        }
+        double mean = sum / samples;
+        return (mean, Math.Max(0.05, Math.Sqrt(Math.Max(0, squares / samples - mean * mean))));
+    }
+}

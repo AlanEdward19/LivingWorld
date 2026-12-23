@@ -113,10 +113,14 @@ public static class WeatherGenerator
         return rounded < 0 ? rounded + 360 : rounded;
     }
 
+    /// <summary>#311: o que as tempestades do planeta fazem com o dia da cidade: quanto a chance de chuva muda (com ciclone por perto ou
+    /// sem), e a chuva (mm) e o vento (m/s) do furacão que passa.</summary>
+    public readonly record struct PlanetDay(double WetFactor, double RainMm, double WindMs);
+
     /// <summary>Avança a linha um dia. <paramref name="first"/> = o primeiro dia do mundo (chuva média e chão meio molhado).</summary>
     public static void Step(
         WeatherRules r, WeatherRegionRow row, Draws shared, Draws local, double dayOfYear, int daysPerMonth, int monthsPerYear,
-        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null)
+        bool first, WindDraws? sharedWind = null, WindDraws? localWind = null, PlanetDay? planet = null)
     {
         var c = DayClimate(r, dayOfYear, daysPerMonth, monthsPerYear);
         double w = Math.Clamp(r.SharedShare, 0, 1);
@@ -147,7 +151,7 @@ public static class WeatherGenerator
 
         // chuva: cadeia de Markov de dois estados; a frequência do mês, mudada pelo regime do ano
         double normalFreq = c.Freq;
-        double freq = Math.Clamp(normalFreq * (1 + z * r.RegimeRainShare), 0.02, 0.95);
+        double freq = Math.Clamp(normalFreq * (1 + z * r.RegimeRainShare) * (planet?.WetFactor ?? 1.0), 0.02, 0.95);
         double p11 = Math.Max(Math.Clamp(r.WetAfterWet, 0, 0.99), freq + 0.01);
         double p01 = freq * (1 - p11) / (1 - freq);
         double u = shareDraw ? shared.RainU : local.RainU;
@@ -161,6 +165,9 @@ public static class WeatherGenerator
             amount = 1.0 + (intensity - 1.0) * -DeterministicMath.Log(Math.Max(1e-12, 1 - ua));
         }
 
+        // #311: a tempestade tropical que passa traz a chuva dela, some ou não a frente do dia
+        if (planet is { RainMm: >= 1 } passing) { wet = true; amount += passing.RainMm; }
+
         // nublado e chuvoso: amplitude menor; seco e limpo: maior (a média do mês continua a da fonte)
         double range = c.Range;
         range *= wet ? 0.75 : (1 - 0.75 * freq) / (1 - freq);
@@ -171,6 +178,7 @@ public static class WeatherGenerator
         double windU = shareDraw ? shared.WindU : local.WindU;
         double wind = c.Wind * (0.5 + windU);
         if (storm) wind = Math.Max(wind, r.StormWindMs);
+        if (planet is { } blowing) wind = Math.Max(wind, blowing.WindMs);
 
         // neve no chão e o que ela solta derretendo
         double snow = row.SnowMm + (kind == Precipitation.Snow ? amount : 0);

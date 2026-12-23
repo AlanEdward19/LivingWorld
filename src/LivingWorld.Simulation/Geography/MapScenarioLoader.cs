@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Astronomy;
+using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
@@ -105,8 +106,9 @@ public static class MapScenarioLoader
         if (weather.LatitudeDeg is < -90 or > 90) return Result<MapRelief?>.Fail("Climate.Weather.LatitudeDeg: fora de [-90,90]");
         if (PlanetAstronomy.Validate(planet) is { } planetError) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.{planetError}");
         if (PlanetTectonics.Validate(tectonics) is { } error) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.Tectonics.{error}");
+        if (PlanetClimate.Validate(planet) is { } climateError) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.{climateError}");
         double latitude = weather.LatitudeDeg;
-        var map = PlanetTectonics.Generate(tectonics, planet.RadiusKm, seed);
+        var map = PlanetTectonics.Generate(tectonics, planet.RadiusKm, seed).WithSeaLevel(planet.Ocean?.SeaLevelM ?? 0); // #312
         var site = PlanetTectonics.Site(map, tectonics, latitude, tectonics.SiteLongitudeDeg);
         return site.IsSuccess
             ? Result<MapRelief?>.Ok(site.Value!.Relief)

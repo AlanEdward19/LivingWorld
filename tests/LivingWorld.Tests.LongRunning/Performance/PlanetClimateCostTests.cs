@@ -1,0 +1,46 @@
+using System.Diagnostics;
+using System.Globalization;
+using LivingWorld.Domain.Astronomy;
+using LivingWorld.Domain.Atmosphere;
+using LivingWorld.Domain.Ocean;
+using LivingWorld.Domain.Tectonics;
+
+namespace LivingWorld.Tests.LongRunning.Performance;
+
+/// <summary>#311 e #312: custo de gerar o clima da Terra (180 × 90, 12 meses, com oceano) e de responder uma hora do tempo do planeta.
+/// A geração roda uma vez por mundo carregado com <c>Planet.Atmosphere</c>, nunca no tick. Mediana de 3; teto folgado só para pegar
+/// regressão de ordem de grandeza. <c>LW_PLANET_CLIMATE_COST_OUT</c> grava as medianas (ms): geração, hora do tempo.</summary>
+[Collection(ScalePerformanceCollection.Name)]
+[Trait("Category", "Measure")]
+[Trait("Category", "Timing")] // mede tempo de relógio: fase quieta do verify.sh
+public class PlanetClimateCostTests
+{
+    [Fact]
+    public void Generating_the_earth_climate_and_asking_one_hour_record_the_median_of_three_runs()
+    {
+        var planet = PlanetRules.Earth;
+        var geography = PlanetGeography.FromTectonics(PlanetTectonics.Generate(TectonicsRules.Earth, planet.RadiusKm, 42), planet);
+        PlanetClimate climate = PlanetClimate.Generate(geography, planet, AtmosphereRules.Earth, OceanRules.Earth); // aquece o JIT
+        double generate = Median(() => climate = PlanetClimate.Generate(geography, planet, AtmosphereRules.Earth, OceanRules.Earth));
+        var weather = new PlanetWeather(climate, 42, 24, 360);
+        weather.GridAt(1000);
+        double hour = 50_000, ask = Median(() => weather.GridAt(hour += 5_000)); // cada hora longe da outra: sem reaproveitar tempestade
+        Assert.True(generate < 5000, $"clima da Terra levou {generate:F0} ms (mediana)");
+        Assert.True(ask < 200, $"uma hora do tempo levou {ask:F0} ms (mediana)");
+        if (Environment.GetEnvironmentVariable("LW_PLANET_CLIMATE_COST_OUT") is { } path)
+            File.WriteAllText(path, string.Create(CultureInfo.InvariantCulture, $"{generate:F1},{ask:F2}"));
+    }
+
+    private static double Median(Action run)
+    {
+        var samples = new double[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var watch = Stopwatch.StartNew();
+            run();
+            samples[i] = watch.Elapsed.TotalMilliseconds;
+        }
+        Array.Sort(samples);
+        return samples[1];
+    }
+}
