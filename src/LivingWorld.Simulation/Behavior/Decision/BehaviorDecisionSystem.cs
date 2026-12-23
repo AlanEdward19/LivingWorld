@@ -2,7 +2,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
@@ -63,7 +62,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
     // Reaproveitado a cada tick (o tick é serial e o conjunto só vive dentro dele): criar e redimensionar um conjunto novo
     // com a posição de todos os NPCs vivos era 5% dos bytes alocados por tick a 10.000 NPCs.
-    private readonly HashSet<CellCoord> _occupancy = [];
+    private readonly GroundOccupancy _occupancy = [];
 
     // Mesmo reaproveitamento para os caches por cidade: valem só dentro do tick e são esvaziados no início dele.
     private readonly Dictionary<CityId, long> _cityPopulationCache = [];
@@ -106,15 +105,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         var laborIndex = LaborValueIndex.BuildForTick(world);
         var targets = TargetsForTick(world);
 
-        // Índice de ocupação construído uma vez por tick (O(população)), não por NPC — a versão
-        // anterior escaneava todo mundo dentro de cada passeio ambiente e virava O(n²), inviável
-        // acima de ~1000 NPCs (LIVE-POLISH: perf sensor). Mantido atualizado a cada `MoveTo` desta
-        // função pra ordem dentro do próprio tick continuar correta.
+        // A ocupação do começo do tick sai do índice por célula (#153: o conjunto com a posição de todos os vivos era refeito a cada hora),
+        // com os passos desta função por cima, pra ordem dentro do próprio tick continuar correta.
         var occupancy = _occupancy;
-        occupancy.Clear();
-        foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.IsAlive)
-                occupancy.Add(other.CurrentLocation);
+        occupancy.Restart(world.AliveNpcIndex);
         foreach (var constructCell in world.ExtraordinaryConstructs.SelectMany(construct => construct.Footprint))
             occupancy.Add(constructCell);
 
@@ -626,7 +620,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
     private static bool TryCompleteAction(
         WorldState world, Npc npc, NeedsRules rules, ActionCatalog catalog, long now, long nowMs,
-        MarketIndex marketIndex, TickContext ctx, HashSet<CellCoord> occupancy,
+        MarketIndex marketIndex, TickContext ctx, GroundOccupancy occupancy,
         Dictionary<CityId, long> cityPopulationCache, Dictionary<CityId, CityBounds> cityBoundsCache)
     {
         if (npc.CurrentAction is not { } action) return false;
