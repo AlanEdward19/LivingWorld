@@ -106,6 +106,15 @@ engine_changed() {
   [ -n "$(git ls-files --others --exclude-standard -- $ENGINE_PATHS)" ]
 }
 
+# #794: até ali o cliente somava o delta do motor, que o Godot corta em 133 ms: abaixo de 7,5 FPS ele diz 7,5, e o p1 e o pior quadro param
+# em 133 ms. Com um lado de cada jeito, a cena lenta não se compara (falsa queda, ou queda escondida): a saída avisa. Vazio = os dois iguais.
+by_clock() { [ -f "$1/Scenes/dev/frame_clock.gd" ]; }
+measure_note() { # measure_note <cliente da base> <cliente atual>
+  local side
+  if by_clock "$1"; then by_clock "$2" && return; side="o ramo ainda mede"; else by_clock "$2" || return; side="a ref ainda mede"; fi
+  echo "ATENÇÃO: $side pelo delta do motor (antes da #794), o outro lado pelo relógio: média abaixo de 7,5 FPS e quadro acima de 133 ms não se comparam"
+}
+
 [ "${BASH_SOURCE[0]}" != "$0" ] && return 0   # `source` só carrega as funções (testes)
 
 cd "$(dirname "$0")/.."
@@ -259,6 +268,9 @@ if [ "$COMPARE" = 1 ]; then
   case "$PROJECT" in /* | ?:*) BASE="$(native "$BASE_WT/client/godot")" ;; *) BASE="$(native "$BASE_WT/$PROJECT")" ;; esac # cópia fora do repo: a base é o cliente da ref
 fi
 
+NOTE=""; [ -n "$BASE" ] && NOTE="$(measure_note "$BASE" "$CUR")"
+[ -n "$NOTE" ] && echo "$NOTE"
+
 # Limite de tempo por rodada: timeout (GNU/Git Bash), gtimeout (macOS com coreutils) ou perl alarm.
 limited() {
   if command -v timeout >/dev/null 2>&1; then timeout "$LIMIT" "$@"
@@ -369,6 +381,6 @@ for sc in "${scenarios[@]}"; do
 done
 echo
 echo "Linha para client/godot/docs/desempenho-por-pr.md:"
-echo "${line%;}."
+echo "${line%;}.${NOTE:+ $NOTE.}"
 case "$status" in 0) echo "VEREDITO: sem regressão (piso pendente não bloqueia)" ;; 1) echo "VEREDITO: REGRESSÃO OU PISO FURADO" ;; *) echo "VEREDITO: inconclusivo (menos de 3 pares válidos)" ;; esac
 exit "$status"

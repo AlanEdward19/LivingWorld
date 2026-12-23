@@ -146,6 +146,8 @@ compare_fake() {
 runs() { grep "mundo=$2 " "$T/$1.runs" 2>/dev/null | sort | uniq -c | sed 's/^ *//' | tr '\n' ';'; }
 fake_repo "$T/motor"; (cd "$T/motor" && echo 200 >src/engine.txt && g commit -qam motor)
 fake_repo "$T/cliente"; (cd "$T/cliente" && echo '# outro' >>client/godot/Scenes/dev_steps.gd && g commit -qam cliente)
+# #794: aqui o ramo mede pelo relógio e a ref ainda não
+(cd "$T/cliente" && mkdir -p client/godot/Scenes/dev && touch client/godot/Scenes/dev/frame_clock.gd && g add -A && g commit -qm relogio)
 compare_fake motor & m=$!; compare_fake cliente & c=$!
 wait "$m"; ok "motor diferente: a comparação termina" "$?" "0"
 wait "$c"; ok "motor igual: a comparação termina" "$?" "0"
@@ -162,6 +164,9 @@ ok "... os dois braços nela" "$(runs cliente cidade-media)" \
   "3 base motor=100 mundo=cidade-media horas=0 andando=0 outra=-;3 cur motor=100 mundo=cidade-media horas=0 andando=0 outra=-;"
 ok "... e a saída diz isso" "$(sed -n 's/http:[^)]*/URL/g; s/da ref [0-9a-f]*/da ref REF/; /^API:/p' "$T/cliente.out")" \
   "API: o motor é o mesmo da ref REF; base e atual = API do ramo (URL)"
+ok "medidas diferentes: a saída e a linha do registro avisam" "$(grep -c 'ATENÇÃO: a ref ainda mede pelo delta' "$T/cliente.out")" "2"
+ok "medidas iguais: nada a avisar" "$(grep -c 'ATENÇÃO' "$T/motor.out")" "0"
+ok "ramo sem a main da #794 contra uma ref com ela: avisa" "$(measure_note "$T/cliente/client/godot" "$T/motor/client/godot" | cut -d'(' -f1)" "ATENÇÃO: o ramo ainda mede pelo delta do motor "
 ok "nenhum worktree fica para trás" "$(cd "$T/motor" && git worktree list | grep -c .)" "1"
 # O que conta como motor: também o que ainda não foi commitado.
 changed() { (cd "$T/cliente" && engine_changed antes && echo sim || echo nao); }
