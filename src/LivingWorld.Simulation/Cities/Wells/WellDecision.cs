@@ -104,6 +104,7 @@ internal static class WellDecision
     {
         var rules = world.StreetRules.Wells!;
         if (use.Source.Own || use.Home.Dwelling is not { } dwelling || WellSources.OfBuilding(world, dwelling.Value) is not null) return null;
+        if (!BuildWorks.CanOrder(world, use.Home)) return null; // só crianças em casa: ninguém encomenda
         double saved = use.TripsPerYear * (use.HoursPerTrip - rules.WellDrawHours);
         foreach (var other in world.Ground!.Builds) if (other.Household == use.Home.Id.Value) return null;
         if (world.FindBuilding(dwelling) is not { UnderWork: null } house || YardCell(world, house) is not { } cell) return null;

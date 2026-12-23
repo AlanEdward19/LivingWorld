@@ -255,6 +255,23 @@ public class WellTests
     }
 
     [Fact]
+    public void A_house_of_children_only_orders_no_repair_and_the_well_does_not_reopen_it_every_month()
+    {
+        var (world, clock, sink) = Village();
+        clock.Run(world, 24);
+        var city = Town(world);
+        Teach(world, city);
+        var home = Homes(world, city)[0];
+        var well = Dig(world, city, new CellCoord(home.Location.X, home.Location.Y + 1), home);
+        well.Condition = 500;
+        Assert.True(LivingWorld.Simulation.Cities.Works.BuildWorks.CanOrder(world, home));
+        foreach (var id in home.Members) // todos crianças: nasceram há três anos
+            typeof(LivingWorld.Domain.Population.Npc).GetProperty("BirthDate")!.SetValue(world.FindNpc(id)!, world.CurrentDate.AddHours(-3 * world.Calendar.HoursPerYear));
+        Assert.False(WellWorks.TryRepair(world, Ctx(world, sink), city, well, WellDecision.UsesOf(world, city.Id)));
+        Assert.DoesNotContain(world.Ground!.Builds, b => b.Repairs == well.Id);
+    }
+
+    [Fact]
     public void An_empty_well_dries_nobody_goes_to_it_and_it_refills()
     {
         var (world, clock, sink) = Village();

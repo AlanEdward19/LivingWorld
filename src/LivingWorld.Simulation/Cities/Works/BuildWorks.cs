@@ -125,10 +125,15 @@ public static class BuildWorks
     {
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (work.ByCity) return false; // #194: a cidade encomenda
-        if (world.FindHousehold(new HouseholdId(work.Household)) is not { IsEmpty: false } home) return true;
+        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home);
+    }
+
+    /// <summary>A casa tem um adulto vivo que encomende e responda pela obra.</summary>
+    internal static bool CanOrder(WorldState world, Household home)
+    {
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && IsAdult(world, npc)) return false;
-        return true;
+            if (world.FindNpc(id) is { IsAlive: true } npc && IsAdult(world, npc)) return true;
+        return false;
     }
 
     private static bool IsAdult(WorldState world, Npc npc) =>

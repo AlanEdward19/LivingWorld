@@ -115,6 +115,7 @@ internal static class WellWorks
         var rules = world.StreetRules.Wells!;
         var owner = WellSources.Owner(world, well);
         if (owner is null && !well.IsPublic) return false; // casa vazia: ninguém cuida
+        if (owner is not null && !BuildWorks.CanOrder(world, owner)) return false; // só crianças em casa: ninguém encomenda
         if (owner is not null)
             foreach (var other in world.Ground!.Builds) if (other.Household == owner.Id.Value) return false; // já tem obra em casa
         long worn = 1000 - well.Condition;
