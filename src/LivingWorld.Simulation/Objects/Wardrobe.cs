@@ -177,6 +177,16 @@ public static class Wardrobe
             || ColdAhead(world, npc.CurrentLocation, rules, nowMs, nowMs + (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour));
     }
 
+    /// <summary>#961: quem está em casa sem agasalho e sai agora seria chamado de volta pelo frio (<see cref="ColdCallsHome"/>) até <paramref name="endMs"/>: a porta (<see cref="Door"/>) só vê
+    /// <c>lookAheadHours</c> à frente de agora, e na rua a previsão anda com o relógio. O frio que a porta já vê não conta: ela veste o agasalho.</summary>
+    internal static bool ColdCallsBack(WorldState world, Npc npc, long nowMs, long endMs)
+    {
+        if (npc.Wardrobe is not { Over: null } w || Rules(world) is not { } rules || !Layered(rules) || !w.Items.Any(g => Outer(rules, g.Kind))) return false;
+        long ahead = (long)(rules.Layers!.LookAheadHours * WorldMillis.PerHour);
+        return Apparent(world, npc.CurrentLocation) is { } feel && feel >= rules.Moments.ColdBelowC
+            && !ColdAhead(world, npc.CurrentLocation, rules, nowMs, nowMs + ahead) && ColdAhead(world, npc.CurrentLocation, rules, nowMs, endMs + ahead);
+    }
+
     private static double? Apparent(WorldState world, CellCoord at) =>
         world.Weather is not null && WeatherNow.RowAt(world, at) is { } row ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, at, world.CurrentDate.TotalHours), row) : null;
 
@@ -741,8 +751,8 @@ public static class Wardrobe
         if (BedAfterShift(world, owner, nowMs, untilMs)) return true; // #416: o do turno da noite deita ao voltar, de manhã, fora do hábito da noite
         if (Rhythm.WantsBed(world, owner, nowMs)) return true; // #607: já quer a cama agora, a caminho do guarda-roupa: o vigia que voltou do turno às 6:05 achava o único pijama lavado às 6:15 e deitava de roupa de casa
         for (long ms = nowMs; ms < untilMs; ms += WorldMillis.PerHour)
-            if (Asleep(world, owner, rules, ms)) return true;
-        return Asleep(world, owner, rules, untilMs);
+            if (Asleep(world, owner, rules, ms) || Rhythm.WantsBed(world, owner, ms)) return true; // #961: e o sono que ele terá até lá (o vigia que deita à tarde, antes do turno, fora do hábito): os dois pijamas iam ao varal e ele deitava de roupa de casa
+        return Asleep(world, owner, rules, untilMs) || Rhythm.WantsBed(world, owner, untilMs);
     }
 
     /// <summary>#416 (AD-327): o dono está no turno, volta antes de <paramref name="untilMs"/> e chega com o sono (a queda de vigília até a volta) abaixo de <c>bed.neverAbove</c>: deita ao chegar (o turno da noite).</summary>
