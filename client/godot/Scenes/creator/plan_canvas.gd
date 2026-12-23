@@ -1,10 +1,12 @@
 extends Control
 ## #46: a folha onde se desenha a planta: as células do andar com a cor do cômodo, as paredes, as portas, a escada e os móveis. O clique diz a
 ## célula e, perto de uma linha, a aresta; quem decide o que muda é o editor (`plan_editor.gd`). Redesenha só quando o desenho muda.
+## Pelo teclado: as setas andam de célula em célula (na parede e na porta, a primeira escolhe o lado e a segunda passa por ele), Enter faz, Esc sai da folha.
 
 signal cell_pressed(cell: Vector2i, dragging: bool)
 signal edge_pressed(a: Vector2i, b: Vector2i)
 signal cell_hovered(cell: Vector2i)
+signal left() ## Esc na folha
 
 const Footprint := preload("res://Scenes/furniture_footprint.gd")
 const EDGE_REACH := 0.28 ## fração da célula em volta da linha onde o clique vale para a aresta
@@ -22,12 +24,17 @@ var catalog: Dictionary = {} ## id -> descritor do móvel (o tamanho em células
 var label_of: Callable = func(id: String) -> String: return id
 var picks_edges := false ## a ferramenta de agora mexe em parede e porta de dentro
 var _hover := Vector2i(-1, -1)
+var cursor := Vector2i.ZERO ## a célula do teclado
+var side_step := Vector2i.DOWN ## o lado dela que o Enter muda, quando a ferramenta é de aresta
+const ARROWS := {"ui_left": Vector2i.LEFT, "ui_right": Vector2i.RIGHT, "ui_up": Vector2i.UP, "ui_down": Vector2i.DOWN}
 
 
 func _init() -> void:
 	custom_minimum_size = Vector2(440, 440)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
 
 
 ## Pixels por célula e o canto do desenho, centrado, com uma célula de rua em volta.
@@ -64,6 +71,9 @@ func edge_at(point: Vector2) -> Array[Vector2i]:
 func _gui_input(event: InputEvent) -> void:
 	if draft == null:
 		return
+	if has_focus() and _on_key(event):
+		accept_event()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if picks_edges:
 			var edge := edge_at(event.position)
@@ -80,6 +90,32 @@ func _gui_input(event: InputEvent) -> void:
 			if not picks_edges and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 				cell_pressed.emit(cell, true)
 			queue_redraw()
+
+
+## Setas, Enter e Esc; verdadeiro se a tecla era da folha.
+func _on_key(event: InputEvent) -> bool:
+	for action in ARROWS:
+		if event.is_action_pressed(action, true):
+			move_cursor(ARROWS[action])
+			return true
+	if event.is_action_pressed("ui_accept"):
+		if picks_edges:
+			edge_pressed.emit(cursor, cursor + side_step)
+		else:
+			cell_pressed.emit(cursor, false)
+		return true
+	if event.is_action_pressed("ui_cancel"):
+		left.emit()
+		return true
+	return false
+
+
+func move_cursor(step: Vector2i) -> void:
+	if picks_edges and side_step != step:
+		side_step = step
+	else:
+		cursor = (cursor + step).clamp(Vector2i.ZERO, draft.size() - Vector2i.ONE)
+	queue_redraw()
 
 
 func _draw() -> void:
@@ -122,6 +158,12 @@ func _draw() -> void:
 		_draw_street_door(origin, side)
 	if draft.inside(level, _hover) and not picks_edges:
 		draw_rect(Rect2(origin + Vector2(_hover) * side, Vector2(side, side)), Color(1, 1, 1, 0.55), false, 2.0)
+	if has_focus():
+		cursor = cursor.clamp(Vector2i.ZERO, bounds - Vector2i.ONE)
+		draw_rect(Rect2(origin + Vector2(cursor) * side, Vector2(side, side)).grow(-2.0), DOOR, false, 3.0)
+		if picks_edges:
+			var ends := _edge_ends(origin, side, cursor, side_step)
+			draw_line(ends[0], ends[1], DOOR, 7.0)
 
 
 func _edge_ends(origin: Vector2, side: float, cell: Vector2i, step: Vector2i) -> Array[Vector2]:

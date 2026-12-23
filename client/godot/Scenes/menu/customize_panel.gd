@@ -133,7 +133,9 @@ func sync() -> void:
 	building_types.sync()
 	_sync_buildings(values)
 	var powers: int = WorldEditor.read_powers(wizard.draft).size()
-	power_label.text = NumText.count(powers, "poder neste mundo", "poderes neste mundo") if powers > 0 else "Este mundo nasce sem poderes."
+	var from_packs: String = wizard.pack_picker.names_with("Extraordinary")
+	power_label.text = "Este mundo nasce sem poderes." if powers == 0 and from_packs == "" else \
+		" ".join([NumText.count(powers, "poder criado por você.", "poderes criados por você.") if powers > 0 else "", "Já vêm os poderes de %s." % from_packs if from_packs != "" else ""]).strip_edges()
 	var family_count: int = WorldEditor.read_households(wizard.draft).size()
 	family_label.text = "%s por você; as sorteadas continuam (zere as pessoas do começo para ficar só com as suas)." % NumText.count(family_count, "família criada", "famílias criadas") if family_count > 0 else ""
 	touchup_check.set_pressed_no_signal(wizard.touchup_after)
@@ -242,14 +244,14 @@ func set_plan(index: int, plan: Dictionary, posts: int = 0) -> void:
 
 func _add_building() -> void:
 	var list: Array = WorldEditor.read_workplaces(wizard.draft)
-	var values: Dictionary = WorldEditor.read(wizard.draft)
 	var types: Array[int] = WorldEditor.building_types(wizard.draft)
 	if types.is_empty():
 		wizard.show_error("Este cenário não tem tipos de local de trabalho.")
 		return
 	var clone: Dictionary = (list[0] as Dictionary).duplicate(true) if not list.is_empty() else {"Treasury": 100000, "Stock": {}, "Prices": {}}
 	clone.erase("Plan")
-	clone.merge({"LocationTypeId": types[0], "X": values.width / 2, "Y": values.height / 2, "MaxVacancies": 6}, true)
+	var spot: Vector2i = WorldEditor.free_spot(wizard.draft)
+	clone.merge({"LocationTypeId": types[0], "X": spot.x, "Y": spot.y, "MaxVacancies": 6}, true)
 	list.append(clone)
 	wizard.edit(WorldEditor.with_workplaces(wizard.draft, list))
 	sync()

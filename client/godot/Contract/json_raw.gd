@@ -52,6 +52,18 @@ static func set_member(text: String, key: String, raw_value: String) -> String:
 	return before + ',"%s":%s' % [key, raw_value] + text.substr(close)
 
 
+## Tira o membro do topo `key`, com a vírgula que sobraria; texto igual se ele não existe.
+static func remove_member(text: String, key: String) -> String:
+	var span := member_span(text, key)
+	if span.x < 0:
+		return text
+	var start := text.rfind('"%s"' % key, span.x - key.length() - 3) # antes do `:`
+	var end := _skip_space(text, span.y)
+	if end < text.length() and text[end] == ",":
+		return text.substr(0, start) + text.substr(_skip_space(text, end + 1))
+	return text.substr(0, start).rstrip(" \t\n\r").trim_suffix(",") + text.substr(span.y)
+
+
 static func _string_end(text: String, open_quote: int) -> int:
 	var i := open_quote + 1
 	while i < text.length():

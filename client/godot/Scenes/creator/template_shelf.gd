@@ -27,7 +27,7 @@ func _init() -> void:
 	pick.fit_to_longest_item = false
 	pick.clip_text = true
 	pick.custom_minimum_size.x = 220
-	pick.item_selected.connect(func(_i): _forget_question())
+	pick.item_selected.connect(func(_i): _forget_question(); _sync_use())
 	add_child(pick)
 	use_button = Kit.button("Usar", self, use)
 	use_button.tooltip_text = "Traz o modelo escolhido para cá"
@@ -55,17 +55,26 @@ func load_list() -> void:
 func _fill() -> void:
 	pick.clear()
 	for item in list:
-		pick.add_item(String(item.name))
+		pick.add_item(String(item.name) + (" (estragado)" if item.get("error") != null else ""))
 	if list.is_empty():
 		pick.add_item("Nenhum modelo guardado")
 	pick.disabled = list.is_empty()
-	use_button.disabled = list.is_empty()
+	_sync_use()
 	drop_button.disabled = list.is_empty()
 	_forget_question()
 
 
+## O arquivo que o servidor não aceita fica à vista com o motivo: só dá para apagar.
+func _sync_use() -> void:
+	var item: Dictionary = list[pick.selected] if pick.selected >= 0 and pick.selected < list.size() else {}
+	var why = item.get("error")
+	use_button.disabled = item.is_empty() or why != null
+	use_button.tooltip_text = "Traz o modelo escolhido para cá" if why == null else "Este modelo não serve: %s" % String(why)
+	pick.tooltip_text = "" if why == null else use_button.tooltip_text
+
+
 func use() -> void:
-	if pick.selected >= 0 and pick.selected < list.size():
+	if not use_button.disabled:
 		used.emit(String(list[pick.selected].block))
 
 
@@ -88,6 +97,7 @@ func save() -> void:
 	for i in list.size():
 		if String(list[i].name) == wanted:
 			pick.select(i)
+	_sync_use()
 	said.emit("Modelo “%s” guardado: dá para usar em qualquer mundo novo." % wanted, true)
 
 

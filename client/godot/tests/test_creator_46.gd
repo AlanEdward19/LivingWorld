@@ -7,6 +7,9 @@ const PlanEditor := preload("res://Scenes/creator/plan_editor.gd")
 const PowerEditor := preload("res://Scenes/creator/power_editor.gd")
 const PowerToken := preload("res://Scenes/creator/power_token.gd")
 const FamilyBuilder := preload("res://Scenes/family_builder.gd")
+const JsonRaw := preload("res://Contract/json_raw.gd")
+const PackPicker := preload("res://Scenes/menu/pack_picker.gd")
+const TemplateShelf := preload("res://Scenes/creator/template_shelf.gd")
 const Wizard := preload("res://Scenes/menu/new_world_wizard.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const CreatorSteps := preload("res://Scenes/dev/creator_steps.gd")
@@ -126,7 +129,99 @@ func test_clicking_near_a_line_picks_the_wall_and_in_the_middle_the_cell() -> vo
 	editor.free()
 
 
+func test_the_plan_is_drawn_with_the_keyboard_alone() -> void:
+	var editor := PlanEditor.new()
+	tree.root.add_child(editor)
+	editor.setup(_api(), SCENARIO, {})
+	var closed: Array = []
+	editor.cancelled.connect(func(): closed.append(true))
+	editor.tool_buttons["erase"].pressed.emit()
+	check(editor.canvas.has_focus(), "escolher a ferramenta leva à folha")
+	_press(editor.canvas, ["ui_right", "ui_accept"])
+	check(not editor.draft.inside(0, Vector2i(1, 0)) and editor.draft.inside(0, Vector2i(0, 0)), "a seta anda e Enter apaga a célula")
+	_press(editor.canvas, ["ui_left", "ui_left", "ui_up"])
+	eq(editor.canvas.cursor, Vector2i(0, 0), "não sai do desenho")
+	editor.choose_tool("wall")
+	_press(editor.canvas, ["ui_down", "ui_down", "ui_right", "ui_accept"]) # o lado já era o de baixo: anda duas; a direita só escolhe o lado
+	eq(editor.draft.edge(0, Vector2i(0, 2), Vector2i(1, 2)), "wall", "a parede no lado escolhido")
+	_press(editor.canvas, ["ui_cancel"])
+	check(not editor.canvas.has_focus() and closed.is_empty(), "Esc na folha volta às ferramentas, sem perder o desenho")
+	editor._unhandled_input(_action("ui_cancel"))
+	eq(closed.size(), 1, "fora da folha, Esc fecha")
+	editor.free()
+
+
+func _action(name: String) -> InputEventAction:
+	var event := InputEventAction.new()
+	event.action = name
+	event.pressed = true
+	return event
+
+
+func _press(canvas: Control, names: Array) -> void:
+	for name in names:
+		canvas._gui_input(_action(name))
+
+
 # --- poderes -----------------------------------------------------------------------
+
+func test_a_world_whose_powers_come_from_a_pack_is_left_alone() -> void:
+	eq(WorldEditor.with_powers(SCENARIO, []), SCENARIO, "criar um poder, tirar e confirmar não grava nada")
+	var one := [{"Id": "Mão", "Source": "dom", "Effects": ["npc.health:+5"], "Mode": "Active", "Costs": [], "Reliability": "Guaranteed"}]
+	var with_one: String = WorldEditor.with_powers(SCENARIO, one)
+	eq(WorldEditor.with_powers(with_one, one), with_one, "sem mudança, o texto é o mesmo")
+	eq(WorldEditor.with_powers(with_one, []), SCENARIO, "tirar o último tira o bloco: não sobra `Enabled: false` para brigar com o pacote")
+	var cultured := '{"Extraordinary":{"Enabled":true,"Descriptors":[],"CulturalResponses":[{"CultureId":1}]},"Seed":2}'
+	eq(JSON.parse_string(WorldEditor.with_powers(WorldEditor.with_powers(cultured, one), [])).Extraordinary, JSON.parse_string(cultured).Extraordinary, "o que não é poder fica")
+	for case in [['{"a":1,"b":{"b":2},"c":3}', '{"a":1,"c":3}'], ['{"b":1}', '{}'], ['{"a":"b", "b":[1] }', '{"a":"b" }'], ['{"a":1}', '{"a":1}']]:
+		eq(JsonRaw.remove_member(case[0], "b"), case[1], "tira só o membro de " + case[0])
+
+	var picker := PackPicker.new()
+	picker.fill([{"id": "vigia", "name": "Vigia do Farol", "description": "", "requires": [], "blocks": ["Extraordinary", "Presentation"], "error": null},
+		{"id": "casa", "name": "Casa cheia", "description": "", "requires": [], "blocks": ["Objects"], "error": null}])
+	picker.toggle("casa", true)
+	eq(picker.names_with("Extraordinary"), "", "pacote sem poder não conta")
+	picker.toggle("vigia", true)
+	eq(picker.names_with("Extraordinary"), "Vigia do Farol", "o que traz poder é dito pelo nome")
+	picker.free()
+	var editor := PowerEditor.new()
+	tree.root.add_child(editor)
+	editor.from_packs = "Vigia do Farol"
+	await editor.setup(_api({"error": null}), [])
+	editor.remove_power()
+	check("Nenhum poder seu; os de Vigia do Farol continuam." in _texts(editor.form), "a tela não diz que o mundo nasce sem poderes")
+	editor.free()
+
+
+func test_the_editor_only_offers_what_the_engine_runs_and_in_portuguese() -> void:
+	var editor := PowerEditor.new()
+	tree.root.add_child(editor)
+	await editor.setup(_api({"error": null}), [{"Id": "Mão", "Source": "dom", "Effects": ["mind.alter-trait:ambition:+5", "control.possess:Sleep"], "Mode": "Active", "Costs": [], "Reliability": "Guaranteed"}])
+	eq(PowerEditor.MODES.map(func(m): return m[0]), ["Active", "Passive"], "nada no mundo dispara um Triggered")
+	var shown := _texts(editor.form)
+	check("Ambição" in shown and "Dormir" in shown, "traço e ação em português")
+	var options: Array = []
+	for pick in editor.form.find_children("*", "OptionButton", true, false):
+		for i in pick.item_count:
+			options.append(pick.get_item_text(i))
+	check("Amabilidade" in options and "Trabalhar" in options, "nas listas também: %s" % [options])
+	check(not options.any(func(t): return t in ["ambition", "agreeableness", "Sleep", "Work"]), "nenhum nome do motor à vista: %s" % [options])
+	check(not "Em que hora" in shown, "a condição só vale para o que age sozinho")
+	editor.powers[0].Mode = "Passive"
+	editor.powers[0]["ManifestationCondition"] = "world:is-night"
+	editor.rebuild()
+	check("Em que hora" in _texts(editor.form) and "Só à noite" in _texts(editor.form), "e aí se escolhe")
+	editor.powers[0].Mode = "Triggered"
+	editor.rebuild()
+	check("Dispara por um acontecimento (nunca age)" in _texts(editor.form), "o de um cenário escrito à mão fica à vista, sem virar outro")
+	eq(editor.powers[0].Mode, "Triggered", "calado, nada muda")
+	editor._unhandled_input(_action("ui_accept"))
+	var closed: Array = []
+	editor.cancelled.connect(func(): closed.append(true))
+	editor._unhandled_input(_action("ui_cancel"))
+	eq(closed.size(), 1, "Esc fecha")
+	editor.free()
+
 
 func test_tokens_are_built_and_read_from_the_format_the_server_gives() -> void:
 	for case in [["npc.health:-15", "npc.health", ["-15"]], ["mind.alter-trait:ambition:+5", "mind.alter-trait:", ["ambition", "+5"]],
@@ -174,6 +269,40 @@ func test_a_token_the_server_refuses_keeps_the_editor_open_and_says_why() -> voi
 	eq(editor.status.text, "Mão: Effects: token desconhecido 'npc.mana:5'", "o motivo do servidor")
 	check(editor.done_button.disabled, "não se conclui")
 	editor.free()
+
+
+func test_a_new_workplace_starts_off_the_square_and_off_the_others() -> void:
+	var square := Rect2i(26 - 5, 26 - 5, 11, 11)
+	var draft := SCENARIO
+	var seen: Array = []
+	for i in 6:
+		var spot: Vector2i = WorldEditor.free_spot(draft)
+		var place := Rect2i(spot, Vector2i(WorldEditor.NEW_BUILDING_SIDE, WorldEditor.NEW_BUILDING_SIDE))
+		check(not place.intersects(square), "fora do largo: %s" % spot)
+		check(not seen.any(func(other): return other.intersects(place)), "longe dos outros: %s" % spot)
+		check(Rect2i(0, 0, 52, 52).encloses(place), "dentro do mapa: %s" % spot)
+		seen.append(place)
+		draft = WorldEditor.with_workplaces(draft, WorldEditor.read_workplaces(draft) + [{"LocationTypeId": 1, "X": spot.x, "Y": spot.y, "MaxVacancies": 6}])
+
+
+func test_a_broken_template_is_seen_with_the_reason_and_can_only_be_deleted() -> void:
+	var api := _api()
+	api.transport.on("GET /creator/templates", {"status": 200, "body": [{"id": "1", "kind": "plan", "name": "Boa", "block": "{}"}, {"id": "2", "kind": "", "name": "Modelo estragado 2", "block": "", "error": "o arquivo está estragado"}]})
+	var shelf := TemplateShelf.new()
+	tree.root.add_child(shelf)
+	shelf.api = api
+	var used: Array = []
+	shelf.used.connect(func(block: String): used.append(block))
+	await shelf.load_list()
+	check(not shelf.use_button.disabled, "o bom se usa")
+	shelf.pick.select(1)
+	shelf.pick.item_selected.emit(1)
+	eq(shelf.pick.get_item_text(1), "Modelo estragado 2 (estragado)", "o aviso na lista")
+	check(shelf.use_button.disabled and "o arquivo está estragado" in shelf.use_button.tooltip_text, "com o motivo, e sem usar")
+	shelf.use()
+	eq(used, [], "nem pelo código")
+	check(not shelf.drop_button.disabled, "mas dá para apagar")
+	shelf.free()
 
 
 # --- tipos de prédio, plantas e modelos no rascunho ---------------------------------

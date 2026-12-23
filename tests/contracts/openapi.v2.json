@@ -339,6 +339,12 @@
           "block": {
             "type": "string"
           },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "id": {
             "format": "uuid",
             "type": "string"

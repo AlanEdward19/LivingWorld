@@ -70,6 +70,8 @@ func _ready() -> void:
 	canvas.label_of = piece_name
 	canvas.cell_pressed.connect(_on_cell)
 	canvas.edge_pressed.connect(_on_edge)
+	canvas.left.connect(func(): tool_buttons[tool].grab_focus())
+	canvas.tooltip_text = "Pelo teclado: setas andam, Enter faz, Esc volta às ferramentas"
 	middle.add_child(canvas)
 	status = Kit.text("", box, 16)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -85,6 +87,13 @@ func _ready() -> void:
 		done_button = Kit.big_button(entry[0], actions, entry[1], 46)
 		done_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	set_process(false)
+
+
+## Esc fora da folha fecha o editor, como "Cancelar" (na folha, volta às ferramentas).
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		cancelled.emit()
 
 
 func _build_tools(parent: Control) -> void:
@@ -105,7 +114,7 @@ func _build_tools(parent: Control) -> void:
 		button.toggle_mode = true
 		button.button_group = group
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(choose_tool.bind(entry[0]))
+		button.pressed.connect(func(): choose_tool(entry[0]); canvas.grab_focus()) # Enter na ferramenta já leva à folha
 		grid.add_child(button)
 		tool_buttons[entry[0]] = button
 	Kit.text("Cômodo", left, 14)

@@ -261,6 +261,20 @@ public class DrawnPlanTests
         Assert.Contains("sai do mapa", DrawnPlanRules.SiteError(world, city, plan, new CellCoord(world.Map.Width - 2, 0), 0, new(9999)));
     }
 
+    /// <summary>#659 (AD-421): o largo é de todos. O local sem planta sai de lá sozinho; o desenhado é recusado, porque quem desenhou escolheu o lugar.</summary>
+    [Theory]
+    [InlineData(20, 20)] // o meio da vila
+    [InlineData(12, 20)] // só a ponta do prédio entra no largo
+    public void A_plan_on_the_square_is_refused(int x, int y)
+    {
+        string error = RefusalOf(root =>
+        {
+            root["Workplaces"] = new JsonArray(Workplace(Shop, x, y)); // sem outro prédio por perto: a recusa é da praça
+        });
+
+        Assert.True(error.StartsWith("Workplaces[].Plan: cai na praça de 'living-village' em (", StringComparison.Ordinal), error);
+    }
+
     [Fact]
     public void A_door_walled_in_by_a_neighbour_does_not_reach_the_street()
     {

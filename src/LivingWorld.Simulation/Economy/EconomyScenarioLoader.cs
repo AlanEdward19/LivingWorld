@@ -189,34 +189,9 @@ public static class EconomyScenarioLoader
             if (node is not JsonObject recipeNode)
                 return Result<EconomyCatalog>.Fail($"Recipes[{key}]: item inválido");
 
-            if (!TryGetIntLongMap(recipeNode, "Inputs", out var inputs))
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}].Inputs: campo obrigatório ausente ou inválido");
-            if (!TryGetIntLongMap(recipeNode, "Outputs", out var outputs))
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}].Outputs: campo obrigatório ausente ou inválido");
-            if (!TryGetInt(recipeNode, "MaxWorkersPerCycle", out var maxWorkers))
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}].MaxWorkersPerCycle: campo obrigatório ausente ou inválido");
-
-            int? requiresCellResource = null;
-            if (recipeNode["RequiresCellResource"] is JsonValue reqNode && reqNode.TryGetValue<int>(out var reqValue))
-                requiresCellResource = reqValue;
-
-            var recipeResult = ProductionRecipe.Create(inputs, outputs, requiresCellResource, maxWorkers);
-            if (!recipeResult.IsSuccess)
-                return Result<EconomyCatalog>.Fail($"Recipes[{key}]: {recipeResult.Error}");
-
-            var recipe = recipeResult.Value!;
-            if (recipeNode["Tool"] is { } toolNode) // ferramenta de ofício (AD-144), opcional
-            {
-                if (toolNode is not JsonObject tool || !TryGetInt(tool, "ResourceId", out var toolResource)
-                    || !TryGetDouble(tool, "KitPerWorker", out var kit) || !TryGetDouble(tool, "WearPerWorkerYear", out var wear)
-                    || !TryGetDouble(tool, "UntooledOutput", out var untooled))
-                    return Result<EconomyCatalog>.Fail($"Recipes[{key}].Tool: ResourceId, KitPerWorker, WearPerWorkerYear e UntooledOutput são obrigatórios");
-                var toolResult = ToolUse.Create(toolResource, kit, wear, untooled);
-                if (!toolResult.IsSuccess) return Result<EconomyCatalog>.Fail($"Recipes[{key}].{toolResult.Error}");
-                recipe = recipe with { Tool = toolResult.Value };
-            }
-
-            recipes[locationTypeId] = recipe;
+            var recipe = LoadRecipe($"Recipes[{key}]", recipeNode);
+            if (!recipe.IsSuccess) return Result<EconomyCatalog>.Fail(recipe.Error!);
+            recipes[locationTypeId] = recipe.Value!;
         }
 
         if (root["MarketLocationTypeIds"] is not JsonArray marketNode)
@@ -234,6 +209,39 @@ public static class EconomyScenarioLoader
             return Result<EconomyCatalog>.Fail("LocationTypeByProfession: campo obrigatório ausente ou inválido");
 
         return Result<EconomyCatalog>.Ok(new EconomyCatalog(recipes, marketIds, locationByProfession));
+    }
+
+    /// <summary>Uma receita de <c>Recipes</c>; é o que o cenário e o modelo de tipo de prédio (#46) validam. O erro começa por <paramref name="at"/>.</summary>
+    public static Result<ProductionRecipe> LoadRecipe(string at, JsonObject recipeNode)
+    {
+        if (!TryGetIntLongMap(recipeNode, "Inputs", out var inputs))
+            return Result<ProductionRecipe>.Fail($"{at}.Inputs: campo obrigatório ausente ou inválido");
+        if (!TryGetIntLongMap(recipeNode, "Outputs", out var outputs))
+            return Result<ProductionRecipe>.Fail($"{at}.Outputs: campo obrigatório ausente ou inválido");
+        if (!TryGetInt(recipeNode, "MaxWorkersPerCycle", out var maxWorkers))
+            return Result<ProductionRecipe>.Fail($"{at}.MaxWorkersPerCycle: campo obrigatório ausente ou inválido");
+
+        int? requiresCellResource = null;
+        if (recipeNode["RequiresCellResource"] is JsonValue reqNode && reqNode.TryGetValue<int>(out var reqValue))
+            requiresCellResource = reqValue;
+
+        var recipeResult = ProductionRecipe.Create(inputs, outputs, requiresCellResource, maxWorkers);
+        if (!recipeResult.IsSuccess)
+            return Result<ProductionRecipe>.Fail($"{at}: {recipeResult.Error}");
+
+        var recipe = recipeResult.Value!;
+        if (recipeNode["Tool"] is { } toolNode) // ferramenta de ofício (AD-144), opcional
+        {
+            if (toolNode is not JsonObject tool || !TryGetInt(tool, "ResourceId", out var toolResource)
+                || !TryGetDouble(tool, "KitPerWorker", out var kit) || !TryGetDouble(tool, "WearPerWorkerYear", out var wear)
+                || !TryGetDouble(tool, "UntooledOutput", out var untooled))
+                return Result<ProductionRecipe>.Fail($"{at}.Tool: ResourceId, KitPerWorker, WearPerWorkerYear e UntooledOutput são obrigatórios");
+            var toolResult = ToolUse.Create(toolResource, kit, wear, untooled);
+            if (!toolResult.IsSuccess) return Result<ProductionRecipe>.Fail($"{at}.{toolResult.Error}");
+            recipe = recipe with { Tool = toolResult.Value };
+        }
+
+        return Result<ProductionRecipe>.Ok(recipe);
     }
 
     /// <summary>Um item de <c>Workplaces[]</c>; é o que o cenário e a rota ao vivo (#46 fatia 4) validam.</summary>

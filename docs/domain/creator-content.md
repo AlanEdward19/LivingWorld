@@ -1,7 +1,7 @@
 # Conteúdo do criador: planta desenhada, poder próprio, tipo de prédio e modelos (#46)
 
 O que o jogador monta no Novo mundo é **dado de cenário**: o cliente só escreve o texto, o servidor valida e o motor abre o mundo. Sem os
-blocos abaixo, o mundo (e o hash) é o de sempre. Criação ao vivo de família e local: [live-world-creation.md](live-world-creation.md).
+blocos abaixo, o mundo (e o hash) é o de sempre. Decisões: [ADR-0080](../adr/ADR-0080-conteudo-do-criador-de-mundo.md). Criação ao vivo de família e local: [live-world-creation.md](live-world-creation.md).
 
 ## Planta desenhada (`Plan`)
 
@@ -19,7 +19,7 @@ Em `Workplaces[]` e em `AuthoredHouseholds[]` (cenário e rotas ao vivo), opcion
   (`DrawnPlanRules.CountsOf`). `MaxVacancies` fica opcional: vale o número de postos; pedir mais que isso é recusado.
 - Prédio desenhado sobe antes dos outros: um local sem planta não toma o lugar do desenho.
 
-**Recusas, com o campo e o motivo**: colide com o prédio N · há água em (x, y) · sai do mapa · a porta não dá para fora / não alcança a rua ·
+**Recusas, com o campo e o motivo**: colide com o prédio N · há água em (x, y) · sai do mapa · cai no largo da praça (AD-421) · a porta não dá para fora / não alcança a rua ·
 escada solta, faltando ou em cima da porta · cômodo sem porta que leve à rua ou à escada · móvel fora do catálogo, fora do piso, sobre outro
 ou bloqueando a passagem · tipo de cômodo que o lugar não tem.
 
@@ -34,7 +34,9 @@ na ficha do prédio e nos textos; fica no mundo salvo e não entra no hash (é a
 
 Um item de `Extraordinary.Descriptors` ([powers.md](powers.md)). O editor não tem lista de mecânicas: lê `GET /authoring/extraordinary/primitives`
 (efeitos, custos, formato do token e os campos da genética, [powers-genetics.md](powers-genetics.md)) e monta o token pelo formato. Token que
-nenhuma mecânica aceita é recusado no servidor.
+nenhuma mecânica aceita é recusado no servidor. Modos: `Active` (a pessoa usa) e `Passive` (age de hora em hora, com `ManifestationCondition`
+opcional: à noite, dormindo…); `Triggered` é recusado, porque nada no mundo o dispara. Sem poder nenhum o bloco não é escrito: `Enabled: false`
+brigaria com um pacote que traz poderes.
 
 ## Modelos
 
@@ -46,12 +48,14 @@ nenhuma mecânica aceita é recusado no servidor.
 | `POST /creator/check` | `{kind, block, scenarioJson?}`: `{error, beds, workPosts, usePoints}`, sem guardar nada |
 
 - `block` é o **texto** do bloco, guardado e devolvido sem mudar um byte: usar o modelo dá o mesmo mundo de montar à mão.
-- Um arquivo por modelo em `<pasta dos mundos>/templates`; até 64 KB cada, 500 no total. Arquivo estragado não derruba a API.
+- Um arquivo por modelo em `<pasta dos mundos>/templates`; até 64 KB cada, 500 no total. Família e tipo de prédio passam pelos leitores do
+  cenário. Arquivo estragado ou grande demais não derruba a API: aparece com `error` (o motivo) e só dá para apagar.
 - Modelo não é estado de mundo: o mundo guarda a cópia que recebeu ao nascer; apagar o modelo não muda mundo nenhum.
-- Sem token, como criar ou renomear um mundo salvo: nenhuma dessas rotas muda um mundo.
+- Num servidor que outra máquina alcança (ou com `PLAYER_AUTH=required`), guardar e apagar pedem `X-Admin-Token`: **401** sem ele, **403** com o
+  errado. Só na própria máquina, não pedem; nenhuma dessas rotas muda um mundo.
 
 ## Cliente
 
 "Personalizar" do Novo mundo: **Planta…** em cada local de trabalho, **Seus tipos de prédio**, **Criar poderes…**; em "Criar famílias",
 **Desenhar a casa…**. Cada editor confere no servidor quando a mão para e só conclui o que serve. Telas em `client/godot/Scenes/creator/`,
-lidas só ao abrir. Passos de captura: `creator-*` (`Scenes/dev/creator_steps.gd`).
+lidas só ao abrir. Teclado na planta: setas, Enter e Esc. Passos de captura: `creator-*` (`Scenes/dev/creator_steps.gd`).

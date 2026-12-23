@@ -85,16 +85,19 @@ public static class DrawnPlanRules
         return null;
     }
 
-    /// <summary>Por que o prédio não pode ficar ali (ou nulo): fora do mapa, água, outro prédio, ou porta de onde não se chega à rua.</summary>
+    /// <summary>Por que o prédio não pode ficar ali (ou nulo): fora do mapa, água, o largo da praça, outro prédio, ou porta de onde não se chega à rua.</summary>
     public static string? SiteError(WorldState world, City city, DrawnPlan plan, CellCoord at, int orientation, BuildingId placing)
     {
         var footprint = BuildingFootprintGenerator.Generate(placing, 0, orientation, plan.Shape);
         var built = BuiltCells(world);
+        var streets = CityStreets.Of(world, city);
         foreach (var part in footprint)
         {
             var cell = new CellCoord(at.X + part.Cell.X, at.Y + part.Cell.Y);
             if (!world.Map.TryGetCell(cell, out var ground)) return $"a planta sai do mapa em ({cell.X}, {cell.Y})";
             if (ground.HasWater) return $"há água em ({cell.X}, {cell.Y}): ali não se constrói";
+            if (streets.IndexOf(cell) is int street and >= 0 && streets.InSquare(street))
+                return $"cai na praça de '{city.Name}' em ({cell.X}, {cell.Y}): o largo fica livre"; // #659 (AD-421), como no local sem planta
             if (built.TryGetValue(cell, out var other)) return $"colide com o prédio {other.Value} em ({cell.X}, {cell.Y})";
         }
 

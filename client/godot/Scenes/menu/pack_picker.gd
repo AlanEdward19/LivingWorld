@@ -127,6 +127,11 @@ func names() -> String:
 	return ", ".join(out)
 
 
+## Os nomes dos escolhidos que mexem no bloco `block` do cenário (o rascunho não o mostra: quem junta é o servidor, ao criar).
+func names_with(block: String) -> String:
+	return ", ".join(PackedStringArray(ids().filter(func(id): return block in _pack(id).get("blocks", [])).map(func(id): return String(_pack(id).name))))
+
+
 func _append(id: String, out: Array[String]) -> void:
 	if id in out or not chosen.has(id):
 		return

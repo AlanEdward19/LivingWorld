@@ -1,8 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Population;
 
 namespace LivingWorld.Api.Creator;
 
@@ -13,6 +16,7 @@ public static class CreatorBlocks
     public const string Family = "family", Plan = "plan", Power = "power", Building = "building";
     public static readonly IReadOnlyList<string> Kinds = [Family, Plan, Power, Building];
     public const int MaxBlockLength = 64 * 1024;
+    private const int MaxAgeYears = 1000; // a idade máxima é do mundo; aqui, só o absurdo não passa
     private static readonly JsonDocumentOptions NoRepeats = new() { AllowDuplicateProperties = false };
 
     /// <summary>Por que o bloco não serve (ou nulo); o erro diz o campo.</summary>
@@ -52,18 +56,31 @@ public static class CreatorBlocks
         return new CheckBlockResponse(null, beds, posts, points);
     }
 
+    /// <summary>Passa pelo leitor das famílias do cenário. O que só o mundo sabe (se o ofício, o poder e a vila existem lá) vale como o bloco diz.</summary>
     private static string? FamilyError(JsonObject body)
     {
-        if (body["Members"] is not JsonArray { Count: > 0 } members) return "Members: a família precisa de ao menos uma pessoa";
-        for (int i = 0; i < members.Count; i++)
-            if (members[i] is not JsonObject person || person["Name"] is not JsonValue name || !name.TryGetValue(out string? text) || string.IsNullOrWhiteSpace(text))
-                return $"Members[{i}].Name: obrigatório";
-        return DrawnPlanRules.Read(body["Plan"], "Plan").Error;
+        const string At = "AuthoredHouseholds[0].";
+        var people = (body["Members"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+        var trades = people.Select(p => p["ProfessionId"] is JsonValue v && v.TryGetValue(out int id) ? id : (int?)null).OfType<int>().ToHashSet();
+        var powers = people.SelectMany(p => p["Powers"] as JsonArray ?? []).Select(p => p is JsonValue v && v.TryGetValue(out string? id) ? id : null).OfType<string>().ToHashSet();
+        string[] places = body["Settlement"] is JsonValue s && s.TryGetValue(out string? place) ? [place] : [];
+        try
+        {
+            var root = new JsonObject { ["AuthoredHouseholds"] = new JsonArray(body.DeepClone()) };
+            var read = AuthoredHouseholdsLoader.Load(root, new PopulationCatalog([], trades, []), MaxAgeYears, places, appearanceEnabled: true, powerIds: powers);
+            return read.Error is { } error ? error.Replace(At, "", StringComparison.Ordinal) : null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or FormatException or OverflowException)
+        {
+            return "Members: há um campo com o tipo errado (texto onde vai número, ou o contrário)"; // o leitor do cenário lança com o tipo trocado
+        }
     }
 
     /// <summary>O poder é um item de <c>Extraordinary.Descriptors</c>: passa pelo leitor do cenário, que recusa token que nenhuma mecânica aceita e genética inválida.</summary>
     private static string? PowerError(JsonObject body)
     {
+        if (body["Mode"] is JsonValue mode && mode.TryGetValue(out string? when) && when == "Triggered")
+            return "Mode: nada no mundo dispara um poder 'Triggered', então ele nunca agiria; use Active (a pessoa usa) ou Passive (age sozinho)";
         var root = new JsonObject { ["Extraordinary"] = new JsonObject { ["Enabled"] = true, ["Descriptors"] = new JsonArray(body.DeepClone()) } };
         return ExtraordinaryScenarioLoader.Load(root.ToJsonString()).Error;
     }
@@ -77,7 +94,30 @@ public static class CreatorBlocks
         foreach (var field in new[] { "Furnishings", "Rooms" })
             if (body[field] is not JsonArray list || list.Any(x => x is not JsonValue v || !v.TryGetValue(out string? id) || string.IsNullOrWhiteSpace(id)))
                 return $"{field}: lista de nomes do catálogo";
-        if (body.ContainsKey("Recipe") && body["Recipe"] is not JsonObject) return "Recipe: precisa ser um objeto, como os de Recipes do cenário";
-        return null;
+
+        // os mesmos leitores do cenário; móvel e cômodo que o catálogo padrão não tem valem como o bloco diz (o mundo confere o dele)
+        const string Id = "100";
+        var root = new JsonObject { ["BuildingTypes"] = new JsonArray(new JsonObject { ["Id"] = 100, ["Name"] = text }) };
+        if (BuildingTypesLoader.Load(root).Error is { } named) return named.Replace("BuildingTypes[0].", "", StringComparison.Ordinal);
+        DefaultObjects.AddTo(root);
+        Declare(root["Objects"]!.AsArray(), body["Furnishings"]!.AsArray());
+        Declare(root["Rooms"]!["kinds"]!.AsArray(), body["Rooms"]!.AsArray());
+        root["Furnishings"]![Id] = body["Furnishings"]!.DeepClone();
+        root["Rooms"]!["plans"]![Id] = body["Rooms"]!.DeepClone();
+        if (ObjectCatalogScenarioLoader.Load(root).Error is { } catalog)
+            return catalog.Replace($"Rooms.plans.{Id}", "Rooms", StringComparison.Ordinal).Replace($"Furnishings.{Id}", "Furnishings", StringComparison.Ordinal);
+        if (!body.ContainsKey("Recipe")) return null;
+        return body["Recipe"] is JsonObject recipe ? EconomyScenarioLoader.LoadRecipe("Recipe", recipe).Error : "Recipe: precisa ser um objeto, como os de Recipes do cenário";
+    }
+
+    private static void Declare(JsonArray known, JsonArray names)
+    {
+        foreach (string name in names.Select(n => n!.GetValue<string>()).Distinct())
+        {
+            if (known.Any(k => (string?)k!["id"] == name)) continue;
+            var copy = known[0]!.DeepClone();
+            copy["id"] = name;
+            known.Add(copy);
+        }
     }
 }

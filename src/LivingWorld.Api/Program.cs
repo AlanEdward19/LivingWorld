@@ -327,7 +327,7 @@ app.MapMultiverseEndpoints(new MultiverseService(worldHost, savedWorlds, simulat
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
-LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory)); // #46
+LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory), playerPolicy); // #46
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapDesignEndpoints(worldHost);
 LivingWorld.Api.Planet.PlanetEndpoints.MapPlanetEndpoints(app, worldHost); // #311, #312: o planeta vivo (contrato do #687)

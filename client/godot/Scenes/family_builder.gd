@@ -240,6 +240,13 @@ func _rebuild_skills() -> void:
 		skill_spins[skill_id] = spin
 
 
+## #46: Esc fecha como "Cancelar" (o editor de planta aberto por cima trata o dele antes).
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		cancelled.emit()
+
+
 ## Define o catálogo (profissões, assentamentos e habilidades) e as famílias de partida; chamado antes de mostrar.
 func setup(p_families: Array, p_professions: Dictionary, p_settlements: Array[String], p_skills: Dictionary = {}) -> void:
 	families = p_families.duplicate(true)

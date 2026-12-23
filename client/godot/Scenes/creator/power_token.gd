@@ -24,6 +24,17 @@ const LABEL := {
 	"npc.reincarnate:": "Volta em outra vida", "npc.split-on-death:": "Divide-se ao morrer", "soul.persist-as-ghost:": "Fica como fantasma"}
 
 
+## Os nomes do motor (traços e ações) e os campos, na língua de quem joga; o que falta aqui aparece como o servidor mandou.
+const VALUE := {"extroversion": "Expansividade", "agreeableness": "Amabilidade", "conscientiousness": "Cuidado", "emotionalStability": "Serenidade", "openness": "Curiosidade",
+	"ambition": "Ambição", "loyalty": "Lealdade", "altruism": "Altruísmo", "impulsivity": "Impulsividade", "riskAversion": "Prudência",
+	"Eat": "Comer", "Sleep": "Dormir", "Work": "Trabalhar", "Socialize": "Conversar", "Travel": "Viajar", "Idle": "Descansar", "Buy": "Comprar", "UsePower": "Usar um poder",
+	"Steal": "Furtar", "Cry": "Chorar", "ActionType": "ação"}
+
+
+static func value_text(name: String) -> String:
+	return String(VALUE.get(name, name))
+
+
 static func label(primitive: Dictionary) -> String:
 	var prefix := String(primitive.prefix)
 	return String(LABEL.get(prefix, LABEL.get(prefix + ":", prefix.trim_suffix(":"))))

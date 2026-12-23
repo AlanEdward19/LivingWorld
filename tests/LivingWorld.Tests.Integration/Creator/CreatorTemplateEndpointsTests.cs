@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Integration.World;
 using LivingWorld.Tests.Shared;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LivingWorld.Tests.Integration.Creator;
@@ -76,8 +77,17 @@ public class CreatorTemplateEndpointsTests : IClassFixture<LivingWorldApiFactory
     [InlineData("plan", "Ok", "[1]", "Block: precisa ser um objeto JSON")]
     [InlineData("plan", "Ok", """{"Door":[1,2],"Door":[1,2]}""", "sem campo repetido")]
     [InlineData("plan", "Ok", """{"Floors":[{"Rows":["aaa","aaa","aaa"]}],"Door":[1,1]}""", "Plan.Door: a porta em (1, 1) não dá para fora do prédio")]
-    [InlineData("family", "Ok", """{"Members":[]}""", "Members: a família precisa de ao menos uma pessoa")]
+    [InlineData("family", "Ok", """{"Members":[]}""", "Members: precisa de ao menos um membro")]
     [InlineData("building", "Ok", """{"Name":"Chá","Furnishings":[],"Rooms":[],"Telhado":1}""", "Telhado: campo desconhecido")]
+    // os mesmos leitores do cenário (o modelo salvo tem de caber num mundo)
+    [InlineData("family", "Ok", """{"Members":[{"Name":"Ana","Sex":"Outro","AgeYears":30,"ProfessionId":1}]}""", "Members[0].Sex: use Female ou Male")]
+    [InlineData("family", "Ok", """{"Members":[{"Name":"Ana","Sex":"Female","AgeYears":9}]}""", "a família precisa de ao menos um adulto")]
+    [InlineData("family", "Ok", """{"Members":[{"Name":"Ana","Sex":"Female","AgeYears":30,"ProfessionId":1,"Spouse":3}]}""", "Members[0].Spouse: índice 3 não existe na família")]
+    [InlineData("family", "Ok", """{"Members":[{"Name":"Ana","Sex":"Female","AgeYears":"trinta","ProfessionId":1}]}""", "campo com o tipo errado")]
+    [InlineData("building", "Ok", """{"Name":"Um nome de prédio comprido demais para caber na tela","Furnishings":[],"Rooms":[]}""", "Name: até 40 letras")]
+    [InlineData("building", "Ok", """{"Name":"Chá","Furnishings":[],"Rooms":[],"Recipe":{"Inputs":{}}}""", "Recipe.Outputs: campo obrigatório")]
+    [InlineData("building", "Ok", """{"Name":"Chá","Furnishings":[],"Rooms":[],"Recipe":{"Inputs":{},"Outputs":{"1":5}}}""", "Recipe.MaxWorkersPerCycle: campo obrigatório")]
+    [InlineData("power", "Ok", """{"Id":"x","Source":"dom","Effects":["npc.health:5"],"Mode":"Triggered","Reliability":"Guaranteed"}""", "ele nunca agiria")]
     [InlineData("power", "Ok", """{"Id":"x","Source":"dom","Effects":["npc.mana:5"],"Mode":"Active","Reliability":"Guaranteed"}""", "npc.mana:5")]
     [InlineData("power", "Ok", """{"Id":"x","Source":"dom","Effects":["npc.health:5"],"Costs":["carrier.mana:2"],"Mode":"Active","Reliability":"Guaranteed"}""", "carrier.mana:2")]
     public async Task What_does_not_serve_is_refused_with_the_reason(string kind, string name, string block, string expected) =>
@@ -149,6 +159,36 @@ public class CreatorTemplateEndpointsTests : IClassFixture<LivingWorldApiFactory
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryEffectApplied && e.Payload.Contains("npc.health:+7"));
     }
 
+    /// <summary>Num servidor que outra máquina alcança, guardar e apagar são de quem administra; ler e conferir, não.</summary>
+    [Fact]
+    public async Task On_an_exposed_server_only_the_admin_saves_and_deletes()
+    {
+        using var exposed = _factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["PLAYER_AUTH"] = "required", ["ADMIN_TOKEN"] = "chave-do-teste" })));
+        const string block = """{"Floors":[{"Rows":["aaa","aaa","aaa"]}],"Door":[1,2]}""";
+        HttpClient With(string? token)
+        {
+            var client = exposed.CreateClient();
+            if (token is not null) client.DefaultRequestHeaders.Add("X-Admin-Token", token);
+            return client;
+        }
+
+        var admin = With("chave-do-teste");
+        var saved = await Save(admin, "plan", "Do admin", block);
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        string path = $"/creator/templates/{(await saved.Content.ReadFromJsonAsync<CreatorTemplate>())!.Id}";
+
+        foreach (var (token, expected) in new[] { ((string?)null, HttpStatusCode.Unauthorized), ("outra", HttpStatusCode.Forbidden) })
+        {
+            var client = With(token);
+            Assert.Contains("só quem administra", await ErrorOf(await Save(client, "plan", "De fora", block), expected));
+            Assert.Contains("só quem administra", await ErrorOf(await client.DeleteAsync(path), expected));
+            Assert.Equal("Do admin", Assert.Single((await client.GetFromJsonAsync<CreatorTemplate[]>("/creator/templates"))!).Name);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(path)).StatusCode);
+    }
+
     private sealed class Recorder : IWorldEventSink
     {
         public List<WorldEvent> Events { get; } = [];
@@ -165,6 +205,28 @@ public class CreatorTemplateEndpointsTests : IClassFixture<LivingWorldApiFactory
 /// <summary>#46: a pasta dos modelos, sem a API no meio.</summary>
 public class CreatorTemplateLibraryTests
 {
+    private const string Plan = """{ "Floors":[{"Rows":["aaa","aaa","aaa"]}], "Door" : [1,2] }""";
+
+    /// <summary>A pasta que não dá para abrir (aqui, um arquivo no lugar dela) não impede a API de subir; guardar diz que não conseguiu.</summary>
+    [Fact]
+    public void A_folder_that_cannot_be_read_leaves_the_list_empty_and_saving_says_so()
+    {
+        string folder = Directory.CreateTempSubdirectory("lw-modelos-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "templates"), "não sou uma pasta");
+
+            var library = new CreatorTemplateLibrary(folder);
+
+            Assert.Empty(library.List(null));
+            Assert.Equal(TemplateOutcome.Failed, library.Save("plan", "Casinha", Plan).Outcome);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void Templates_survive_a_restart_and_a_broken_file_does_not_take_the_others_down()
     {
@@ -172,15 +234,31 @@ public class CreatorTemplateLibraryTests
         try
         {
             var library = new CreatorTemplateLibrary(folder);
-            var (outcome, kept) = library.Save("plan", "Casinha", """{ "Door" : [1,2] }""");
+            var (outcome, kept) = library.Save("plan", "Casinha", Plan);
             Assert.Equal(TemplateOutcome.Saved, outcome);
-            var (_, gone) = library.Save("plan", "Outra", "{}");
-            Assert.True(library.Delete(gone!.Id));
-            File.WriteAllText(Path.Combine(folder, "templates", $"{Guid.NewGuid():D}.json"), "{ quebrado");
+            var (_, gone) = library.Save("plan", "Outra", Plan);
+            Assert.Equal(TemplateOutcome.Saved, library.Delete(gone!.Id));
+            string Put(string text)
+            {
+                var id = Guid.NewGuid();
+                File.WriteAllText(Path.Combine(folder, "templates", $"{id:D}.json"), text.Replace("ID", id.ToString("D")));
+                return id.ToString("D")[..8];
+            }
 
-            var reopened = new CreatorTemplateLibrary(folder).List(null);
+            string broken = Put("{ quebrado");
+            string huge = Put("\"" + new string('a', (int)CreatorTemplateLibrary.MaxFileLength) + "\"");
+            Put("""{"Id":"ID","Kind":"plan","Name":"Sem porta","Block":"{}","SavedAtUtc":"2026-12-23T00:00:00Z"}""");
 
-            Assert.Equal(kept, Assert.Single(reopened));
+            var reopened = new CreatorTemplateLibrary(folder);
+
+            Assert.Equal(kept, Assert.Single(reopened.List(null), t => t.Error is null));
+            string? Why(string name) => Assert.Single(reopened.List("plan"), t => t.Name == name).Error;
+            Assert.Equal("o arquivo está estragado", Why($"Modelo estragado {broken}"));
+            Assert.Contains("grande demais", Why($"Modelo estragado {huge}"));
+            Assert.StartsWith("Plan.", Why("Sem porta"));
+
+            foreach (var bad in reopened.List(null).Where(t => t.Error is not null)) Assert.Equal(TemplateOutcome.Saved, reopened.Delete(bad.Id)); // só dá para apagar
+            Assert.Single(Directory.GetFiles(Path.Combine(folder, "templates")));
         }
         finally
         {

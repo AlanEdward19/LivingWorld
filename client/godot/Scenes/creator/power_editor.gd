@@ -11,7 +11,11 @@ const PowerToken := preload("res://Scenes/creator/power_token.gd")
 const TemplateShelf := preload("res://Scenes/creator/template_shelf.gd")
 const CHECK_WAIT := 0.25
 
-const MODES := [["Active", "Quando a pessoa quer usar"], ["Passive", "Sempre ligado"], ["Triggered", "Dispara por um acontecimento"], ["Conditional", "Só em certa condição"]]
+## Só o que o motor executa: nada dispara um poder "Triggered", e o "Conditional" age igual ao "Active". A condição só é lida no que age sozinho.
+const MODES := [["Active", "Quando a pessoa quer usar"], ["Passive", "Age sozinho, de hora em hora"]]
+const CONDITIONS := [["", "O tempo todo"], ["world:is-night", "Só à noite"], ["world:hour-range:6-17", "Só de dia"], ["carrier:action:Sleep", "Enquanto a pessoa dorme"],
+	["carrier:action:Work", "Enquanto a pessoa trabalha"]]
+const OTHER := {"Triggered": "Dispara por um acontecimento (nunca age)", "Conditional": "Só quando manifestado"} ## de um cenário escrito à mão
 const RELIABILITY := [["Guaranteed", "Sempre dá certo"], ["ResolutionCheck", "Pode falhar"]]
 const GENETIC_TEXT := {"Mode": "Como passa aos filhos", "AlleleFrequency": "Fração de quem carrega o gene (0 a 1)", "Penetrance": "Chance de quem herdou manifestar (0 a 1)",
 	"OnsetAgeMeanYears": "Idade em que aparece", "OnsetAgeStdDevYears": "Variação da idade (anos)", "ExpressivityStdDev": "Variação da força", "MutationRate": "Chance de surgir do nada",
@@ -26,6 +30,7 @@ var index := 0
 var primitives: Array = []
 var genetics: Array = []
 var error := ""
+var from_packs := "" ## os pacotes escolhidos que já trazem poderes (o rascunho não os tem: o servidor os soma ao criar)
 
 var list: ItemList
 var form: VBoxContainer
@@ -156,12 +161,24 @@ func rebuild() -> void:
 		form.remove_child(child)
 		child.queue_free()
 	if powers.is_empty():
-		Kit.text("Nenhum poder: este mundo nasce sem nada de extraordinário.", form)
+		Kit.text(_none_text(), form)
 		return
 	var power: Dictionary = powers[index]
 	_text("Nome", String(power.Id), "Mão que cura", func(text: String): power.Id = text; list.set_item_text(index, text))
 	_text("De onde vem", String(power.get("Source", "")), "dom de nascença, magia, máquina…", func(text: String): power.Source = text)
-	_pick("Quando age", MODES, String(power.get("Mode", "Active")), func(id: String): power.Mode = id)
+	var mode := String(power.get("Mode", "Active"))
+	_pick("Quando age", _with_own(MODES, mode, OTHER), mode, func(id: String):
+		power.Mode = id
+		if id == "Active":
+			power.erase("ManifestationCondition")
+		rebuild())
+	if mode == "Passive":
+		var condition := String(power.get("ManifestationCondition", ""))
+		_pick("Em que hora", _with_own(CONDITIONS, condition, {}), condition, func(id: String):
+			if id == "":
+				power.erase("ManifestationCondition")
+			else:
+				power["ManifestationCondition"] = id)
 	_pick("Dá certo?", RELIABILITY, String(power.get("Reliability", "Guaranteed")), func(id: String):
 		power.Reliability = id
 		if id == "Guaranteed":
@@ -175,6 +192,11 @@ func rebuild() -> void:
 		else:
 			power["Manifestations"] = marks)
 	_genetics(power)
+
+
+## As opções da tela e, se o poder já veio com outra (de um cenário escrito à mão), ela também: abrir o editor não troca nada calado.
+static func _with_own(options: Array, value: String, names: Dictionary) -> Array:
+	return options if options.any(func(o): return o[0] == value) else options + [[value, String(names.get(value, value))]]
 
 
 func _line(label_text: String, parent: Control = form) -> HBoxContainer:
@@ -261,7 +283,7 @@ func _token_row(tokens: Array, at: int, options: Array, kind: String) -> void:
 			form.add_child(line)
 		for i in fields.size():
 			if fields.size() > 1 and not fields[i].has("switch"):
-				Kit.text(String(fields[i].field), line, 13).autowrap_mode = TextServer.AUTOWRAP_OFF
+				Kit.text(PowerToken.value_text(String(fields[i].field)), line, 13).autowrap_mode = TextServer.AUTOWRAP_OFF
 			line.add_child(_field(fields[i], String(values[i]), func(text: String):
 				values[i] = text
 				tokens[at] = PowerToken.build(known.primitive, values)
@@ -285,7 +307,7 @@ func _field(field: Dictionary, value: String, on_change: Callable) -> Control:
 			pick.add_item("(qualquer)")
 			pick.set_item_metadata(0, "")
 		for name in field.values:
-			pick.add_item(String(name))
+			pick.add_item(PowerToken.value_text(String(name)))
 			pick.set_item_metadata(pick.item_count - 1, String(name))
 			if String(name) == value:
 				pick.select(pick.item_count - 1)
@@ -293,8 +315,8 @@ func _field(field: Dictionary, value: String, on_change: Callable) -> Control:
 		return pick
 	var edit := LineEdit.new()
 	edit.text = value
-	edit.placeholder_text = String(field.field)
-	edit.tooltip_text = String(field.field)
+	edit.placeholder_text = PowerToken.value_text(String(field.field))
+	edit.tooltip_text = edit.placeholder_text
 	edit.custom_minimum_size.x = 90
 	edit.text_changed.connect(on_change)
 	return edit
@@ -384,7 +406,7 @@ func check() -> void:
 			break
 	error = why
 	done_button.disabled = error != ""
-	var good := "Este mundo nasce sem poderes." if powers.is_empty() else "O servidor aceita."
+	var good := _none_text() if powers.is_empty() else "O servidor aceita."
 	_say(good if error == "" else error, Kit.OK if error == "" else Kit.ERROR)
 
 
@@ -397,6 +419,17 @@ static func plain(why: String) -> String:
 func _say(text: String, color: Color) -> void:
 	status.text = text
 	status.add_theme_color_override("font_color", color)
+
+
+func _none_text() -> String:
+	return "Este mundo nasce sem poderes." if from_packs == "" else "Nenhum poder seu; os de %s continuam." % from_packs
+
+
+## Esc fecha como "Cancelar".
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		cancelled.emit()
 
 
 func finish() -> void:

@@ -249,6 +249,28 @@ static func with_workplaces(text: String, workplaces: Array) -> String:
 	return JsonRaw.replace_member(text, "Workplaces", emit(workplaces))
 
 
+const NEW_BUILDING_SIDE := 8 ## o lado que se guarda para o prédio novo: cabe a planta em branco e folga para crescer
+
+
+## O canto de um lugar para um prédio novo: perto da primeira vila, fora do largo dela (#659: a praça não recebe prédio) e longe dos outros locais.
+## Água e rua quem confere é o servidor. Num mapa apertado demais, o canto do mapa.
+static func free_spot(text: String) -> Vector2i:
+	var values := read(text)
+	var layout = _parse(text, "CityLayout")
+	var square := int(layout.get("SquareRadiusCells", 5)) if layout is Dictionary else 5
+	var towns: Array = values.settlements.map(func(s): return Vector2i(int(s.x), int(s.y)))
+	var center: Vector2i = towns[0] if not towns.is_empty() else Vector2i(values.width, values.height) / 2
+	var taken: Array = read_workplaces(text).map(func(w): return Rect2i(int(w.get("X", 0)), int(w.get("Y", 0)), NEW_BUILDING_SIDE, NEW_BUILDING_SIDE))
+	for town in towns:
+		taken.append(Rect2i(town, Vector2i.ONE).grow(square + 1))
+	for distance in range(square + 2, maxi(values.width, values.height)):
+		for step in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+			var spot := Rect2i(center + step * distance, Vector2i(NEW_BUILDING_SIDE, NEW_BUILDING_SIDE))
+			if Rect2i(1, 1, values.width - 2, values.height - 2).encloses(spot) and not taken.any(func(other): return other.intersects(spot)):
+				return spot.position
+	return Vector2i.ZERO
+
+
 # --- modelos do criador (#46) ------------------------------------------------------
 
 ## O bloco de uma família, o mesmo texto que `with_households` põe no cenário (é o que o modelo guarda). Sem o assentamento: ele é do mundo, não da família.
@@ -272,14 +294,20 @@ static func read_powers(text: String) -> Array:
 	return block.get("Descriptors", []) if block is Dictionary else []
 
 
-## Troca os poderes; o resto do bloco (respostas da cultura, genética padrão) fica como estava. O bloco nasce ligado com o primeiro poder.
+## Troca os poderes; o resto do bloco (respostas da cultura, genética padrão) fica como estava. O bloco nasce ligado com o primeiro poder e sai com o
+## último: `Enabled: false` escrito aqui brigaria com um pacote que traz poderes. Sem mudança, o texto volta igual.
 static func with_powers(text: String, powers: Array) -> String:
+	if emit(powers) == emit(read_powers(text)):
+		return text
 	var block = _parse(text, "Extraordinary")
 	if not (block is Dictionary):
-		if powers.is_empty():
-			return text
 		block = {}
-	block["Enabled"] = not powers.is_empty()
+	if powers.is_empty():
+		block.erase("Descriptors")
+		if block.keys().all(func(key): return key == "Enabled"):
+			return JsonRaw.remove_member(text, "Extraordinary")
+	else:
+		block["Enabled"] = true
 	block["Descriptors"] = powers
 	return JsonRaw.set_member(text, "Extraordinary", emit(block))
 

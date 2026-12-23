@@ -599,6 +599,7 @@ func show_plan_editor(index: int) -> void:
 func show_power_editor() -> void:
 	_open_creator(POWER_EDITOR)
 	creator_screen.done.connect(func(powers: Array): _close_creator(func(): wizard.edit(WorldEditor.with_powers(wizard.draft, powers))))
+	creator_screen.from_packs = wizard.pack_picker.names_with("Extraordinary")
 	creator_screen.setup(api, WorldEditor.read_powers(wizard.draft))
 
 
