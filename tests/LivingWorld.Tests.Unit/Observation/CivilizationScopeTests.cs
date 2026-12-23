@@ -136,9 +136,12 @@ public class CivilizationScopeTests
         var sample = s.Observer.Sample(s.World);
         var first = s.World.Technologies[0].OriginCity;
 
-        Assert.Equal(2, sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
-        Assert.Equal(1, sample.Cities.Single(c => c.Id == s.B.Id.ToString()).Metrics["technologies"]);
-        Assert.Equal(2, sample.World["technologies"]);
+        // #175: conta também os designs que a cidade tem (o mundo de 3 anos pode já ter algum); no mundo, cada um uma vez
+        var designs = LivingWorld.Simulation.Invention.DesignAdoption.ByCity(s.World);
+        int DesignsOf(CityId city) => designs.GetValueOrDefault(city)?.Count ?? 0;
+        Assert.Equal(2 + DesignsOf(first), sample.Cities.Single(c => c.Id == first.ToString()).Metrics["technologies"]);
+        Assert.Equal(1 + DesignsOf(s.B.Id), sample.Cities.Single(c => c.Id == s.B.Id.ToString()).Metrics["technologies"]);
+        Assert.Equal(2 + designs.Values.SelectMany(d => d).Distinct().Count(), sample.World["technologies"]);
     }
 
     [Fact]
