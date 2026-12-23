@@ -56,7 +56,7 @@ static func default_pitch(entry: Array, eye: Vector3 = Vector3.INF) -> float:
 
 ## Distância até a câmera (unidades): a que enquadra a planta (FILL do campo de visão) e passa por cima do topo das paredes com folga.
 ## `zoom` multiplica (rodinha: 0,4 a 1,8); `third_arm` é o braço de rua, que dá o teto.
-## `limit` (#665): o braço que a conversa aceita antes do zoom (`talk_limit`); por cima das paredes ele passa sempre.
+## `limit` (#665): o braço que a conversa aceita antes do zoom (`CameraRig._solve_talk`); por cima das paredes ele passa sempre.
 static func arm_for(eye: Vector3, pitch: float, entry: Array, zoom: float, third_arm: float, back: Vector3 = Vector3.ZERO, limit: float = INF) -> float:
 	var box: AABB = entry[1]
 	var down := maxf(sin(-pitch), MIN_SIN)
@@ -123,15 +123,44 @@ static func plan(eye: Vector3, back: Vector3, pitch: float, entry: Array, zoom: 
 	return {"arm": maxf(best, min_arm), "lift": 0.0, "shoulder": 0.0, "room": true, "indoor": true, "pitch": default_pitch(entry, eye), "swing": swing}
 
 
-const TALK_ARM := 3.0 ## #665: unidades: até aqui um adulto tem uns 170 px dos 900 da tela com a vista da cena; quem é menor pede mais perto, na proporção
+const TALK_ARM := 3.0 ## #665: unidades: dali um adulto tem uns 170 px dos 900 da tela com a vista da cena; quem é menor pede mais perto, na proporção
 const TALK_CLEARANCE_M := 0.8 ## a câmera da conversa passa mais rente ao topo das paredes: com a criança ela chega mais perto
 const TALK_GROW := 1.05 ## o braço de antes do giro da conversa só cresce até isto (o aceite pede 10%)
+const TALK_TALL := 0.14 ## altura mínima de cada corpo, em frações da altura da tela (126 px de 900)
+const TALK_GAP := 0.03 ## e a folga mínima entre os dois, até a borda da tela e até os painéis (27 px de 900)
+const BODY_M := 1.7
+const BODY_HALF_M := 0.25
 
 
-## #665: o braço máximo (antes do zoom) com o par da conversa visto de lado: girar a câmera de cômodo a afastaria para caber o cômodo inteiro na
-## diagonal; na conversa quem manda é o par. `before` é o braço livre no rumo de antes do giro; `scale`, a do menor dos dois corpos.
-static func talk_limit(before: float, scale: float) -> float:
-	return minf(before * TALK_GROW, TALK_ARM * scale)
+## #665: a câmera `at` mostra os dois corpos (`bodies`: [posição dos pés, escala]) inteiros, separados e fora de `covers` (retângulos da tela)?
+static func talk_fits(at: Transform3D, fov_deg: float, screen: Vector2, bodies: Array, covers: Array) -> bool:
+	var gap := TALK_GAP * screen.y
+	var inside := Rect2(Vector2.ZERO, screen).grow(-gap)
+	var rects: Array = []
+	for body in bodies:
+		var rect := body_on_screen(at, fov_deg, screen, body[0], body[1])
+		if rect.size.y < TALK_TALL * screen.y or not inside.encloses(rect) or covers.any(func(cover: Rect2): return cover.grow(gap).intersects(rect)):
+			return false
+		rects.append(rect)
+	return not (rects[0] as Rect2).grow(gap).intersects(rects[1])
+
+
+## O retângulo na tela da caixa do corpo (pés à cabeça, ombro a ombro) visto de `at`; vazio se algum canto está atrás da câmera.
+static func body_on_screen(at: Transform3D, fov_deg: float, screen: Vector2, feet: Vector3, scale: float) -> Rect2:
+	var focal := screen.y * 0.5 / tan(deg_to_rad(fov_deg) * 0.5)
+	var half := Grid.units(BODY_HALF_M) * scale
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for x in [-half, half]:
+		for z in [-half, half]:
+			for y in [0.0, Grid.units(BODY_M) * scale]:
+				var p := at.affine_inverse() * (feet + Vector3(x, y, z))
+				if p.z > -0.05:
+					return Rect2()
+				var point := screen * 0.5 + Vector2(p.x, -p.y) * (focal / -p.z)
+				lo = lo.min(point)
+				hi = hi.max(point)
+	return Rect2(lo, hi - lo)
 
 
 const SWING_KEEP := 0.85 ## #453: o braço livre abaixo desta fração do enquadramento faz o braço girar para o lado aberto

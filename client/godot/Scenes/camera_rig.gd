@@ -131,7 +131,8 @@ var _indoor_fov := 0.0
 const SCENE_PITCH := deg_to_rad(-58.0) ## #246: durante um uso ou interação em casa a vista fica mais a prumo: parede e móvel da frente não cobrem os corpos
 var scene_framing := false ## #246: o corpo está num uso/interação (o app liga); só vale dentro de casa
 var _talk_from := NAN ## #665: o rumo antes de a conversa girar a câmera de cômodo (NAN = a cena não girou)
-var _talk_limit := INF ## o braço que a conversa aceita (`InteriorCamera.talk_limit`), medido uma vez no rumo de antes
+var _talk_limit := INF ## o braço que a conversa aceita (antes do zoom), achado uma vez por conversa
+var _talk_covers := Callable()
 var framing_with: Node3D = null ## #246: o parceiro da interação: a câmera enquadra o ponto médio dos dois
 var _indoor_pitch := deg_to_rad(-45.0) ## #250: o olhar de dentro de casa (o mouse o ajusta); o de rua, `pitch`, fica guardado para a saída
 var _int_k := 0.0 ## 0 = olhar de rua; 1 = olhar de dentro de casa (suave)
@@ -348,12 +349,38 @@ func set_scene_framing(on: bool, partner: Node3D = null) -> void:
 		_talk_limit = INF
 
 
-## #665: a conversa dentro de casa: a câmera gira para `side_yaw` (o par de lado) sem se afastar mais do que estava.
-func frame_talk(partner: Node3D, side_yaw: float) -> void:
+## #665: a conversa dentro de casa: no próximo quadro a câmera gira o mínimo para os dois corpos aparecerem inteiros, separados e fora do que
+## cobre a tela (`covers`: devolve os retângulos dos painéis), sem se afastar mais do que estava (`_solve_talk`).
+func frame_talk(partner: Node3D, covers: Callable = Callable()) -> void:
 	set_scene_framing(true, partner)
-	if is_nan(_talk_from): # o motor pode reabrir a mesma conversa: o rumo de antes é o da primeira vez
+	_talk_covers = covers
+	_talk_limit = INF
+	if is_nan(_talk_from): # o par andou ou a figura dele mudou: o rumo de antes é o da primeira vez
 		_talk_from = yaw
-	yaw = side_yaw
+
+
+## #665: uma conta por conversa: do rumo de agora para os lados, o primeiro giro em que o par cabe. Tenta primeiro perto, depois até o braço de
+## antes do giro (mais TALK_GROW) e só passa dele se o par está longe demais um do outro para caber (aí não é o giro que afasta).
+func _solve_talk(eye: Vector3, boxes: Array) -> void:
+	var before := plan_third(eye, _talk_from, scene_pitch(), third_distance(), boxes, body_scale(), _in_room, _swing_goal)
+	var most: float = float(before.arm) * InteriorCamera.TALK_GROW
+	var near := minf(most, InteriorCamera.TALK_ARM * minf(body_scale(), scale_of(framing_with)))
+	var bodies := [[following.position, body_scale()], [framing_with.position, scale_of(framing_with)]]
+	var screen := camera.get_viewport().get_visible_rect().size if camera.is_inside_tree() else Vector2(1600, 900)
+	var covers: Array = _talk_covers.call() if _talk_covers.is_valid() else []
+	for limit: float in [near, (near + most) * 0.5, most, most * 1.25, most * 1.6, most * 2.0]:
+		for step in 13:
+			for side in ([1.0] if step == 0 else [1.0, -1.0]):
+				var turned: float = yaw + deg_to_rad(15.0 * step) * side
+				var plan := plan_third(eye, turned, scene_pitch(), third_distance(), boxes, body_scale(), _in_room, _swing_goal, limit)
+				var look := Basis(Vector3.UP, turned + float(plan.get("swing", 0.0))) * Basis(Vector3.RIGHT, scene_pitch())
+				if InteriorCamera.talk_fits(Transform3D(look, eye + look.z * float(plan.arm)), camera.fov, screen, bodies, covers):
+					_talk_limit = limit
+					yaw = turned
+					return
+	_talk_limit = most
+	var axis: Vector3 = framing_with.position - following.position # nada coube: de lado, que é o mais separado
+	yaw = atan2(-axis.x, -axis.z) + PI / 2.0
 
 
 ## Menor inclinação do olhar de rua (rad). Dentro de casa o mouse ajusta `_indoor_pitch` (faixa de InteriorCamera), não este.
@@ -642,9 +669,8 @@ func _spring_arm(delta: float) -> void:
 	var boxes: Array = blockers.call()
 	var eye := target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var cap := third_distance() * third_scale
-	if _indoor and not is_nan(_talk_from) and is_inf(_talk_limit): # #665: o braço que havia no rumo de antes, uma conta só por conversa
-		var before := plan_third(eye, _talk_from, scene_pitch(), third_distance(), boxes, body_scale(), _in_room, _swing_goal)
-		_talk_limit = InteriorCamera.talk_limit(float(before.arm), minf(body_scale(), scale_of(framing_with)))
+	if _indoor and not is_nan(_talk_from) and is_inf(_talk_limit) and is_instance_valid(framing_with) and following != null: # #665
+		_solve_talk(eye, boxes)
 	var plan := plan_third(eye, view_yaw, scene_pitch() if _indoor else view_pitch, cap, boxes, body_scale(), _in_room, _swing_goal, _talk_limit)
 	var now_indoor := bool(plan.get("indoor", false))
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele

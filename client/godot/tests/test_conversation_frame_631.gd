@@ -113,16 +113,47 @@ func test_t_the_engine_accepts_opens_with_whoever_answers_by_name() -> void:
 	app.queue_free()
 
 
-## #665: dentro de casa a câmera de cômodo também vê o par de lado (as medidas na casa do menu estão em `test_talk_inside_665.gd`).
-func test_inside_a_house_the_room_camera_sees_the_pair_from_the_side() -> void:
+## #665: com a conversa aberta o motor pôs o outro dentro da casa: a figura da rua some e a de dentro está noutro ponto. A câmera mirava o vazio.
+func test_the_camera_follows_the_figure_of_the_partner_that_is_drawn() -> void:
 	var app = await _player_app()
 	app.stage.active = true
-	app.rig.yaw = 0.3
-	app.frame_conversation(8) # o Beto está em +z da Ana: de lado é olhar para +x ou -x
-	check(absf(cos(app.rig.yaw)) < 0.001, "o par visto de lado: %.2f" % app.rig.yaw)
-	check(app.rig.scene_framing, "a câmera mira o meio do par")
+	app.frame_conversation(8)
+	app.conversation.is_open = true
+	app.conversation.npc_id = 8
+	var inner := Node3D.new()
+	app.stage.interior_view.add_child(inner)
+	inner.position = app.world_view.npc_nodes[7].position + Vector3(Grid.CELL * 2.0, 0, 0) # antes estava em +z; agora em +x
+	app.stage.interior_view.occupant_nodes[8] = inner
+	app._keep_talk_framed(8)
+	eq(app.rig.framing_with, inner, "a câmera mira a figura desenhada")
+	app.rig._talk_limit = 2.0
+	app._keep_talk_framed(8)
+	eq(app.rig._talk_limit, 2.0, "parado, a conta não se refaz (o giro que o jogador deu com o mouse fica)")
+	inner.position.x += Grid.CELL
+	app._keep_talk_framed(8)
+	check(is_inf(app.rig._talk_limit), "o outro andou: a conta se refaz")
+	app._unframe_conversation() # a conversa de antes fechou depois de a nova abrir
+	app._keep_talk_framed(8)
+	eq(app.rig.framing_with, inner, "a conversa aberta nunca fica sem o par no quadro")
+	app.stage.interior_view.occupant_nodes.erase(8)
+	app.conversation.is_open = false
 	app._unframe_conversation()
 	app.stage.active = false
+	app.queue_free()
+
+
+## #665: o livre-arbítrio pode começar um uso com a conversa aberta ("Pegar um lanche"): a cena do uso tirava o outro do meio do quadro.
+func test_an_action_that_starts_during_the_talk_keeps_the_pair_in_the_frame() -> void:
+	var app = await _player_app()
+	app.player_hud.conversation_opened.emit(8, "Beto", 4)
+	await tree.process_frame
+	app._on_player_busy("use:fridge", 30.0)
+	check(app.rig.scene_framing and app.rig.framing_with == app.world_view.npc_nodes[8], "o uso não troca o par da conversa")
+	app._on_player_busy("", 0.0)
+	check(app.rig.framing_with == app.world_view.npc_nodes[8], "nem o fim dele")
+	await app.conversation.end_conversation()
+	await tree.process_frame
+	check(app.rig.framing_with == null, "fechada a conversa, o par sai do quadro")
 	app.queue_free()
 
 
