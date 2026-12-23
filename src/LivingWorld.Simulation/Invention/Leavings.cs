@@ -35,6 +35,8 @@ public static class Leavings
         if (home is { IsHomeless: true }) return false; // sem chão de casa, a casa é onde ela está
         var at = dead.CurrentLocation;
         bool atHome = home is not null && at == home.Location;
+        if (!atHome && world.PowerOrigins is not null) // ADR-0073: o objeto que dava poder a ele cai ali também
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Fall(world, ctx, dead, home?.Id.Value ?? -1, HeirHousehold(world, dead, home), cause);
         long held = ledger.HeldBy(deadId);
         bool carries = ledger.CarriesAnything(deadId);
         if (!carries && held == 0) { Reground(world, ctx, dead, atHome); return false; }
