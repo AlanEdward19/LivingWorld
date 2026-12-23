@@ -2,9 +2,11 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -147,22 +149,24 @@ public class BodyCareWhileHeldTests
         Assert.False(PlayerStance.Holds(a.World, a.Hero));
     }
 
+    /// <summary>A fome que mata (10) também vence a forma na vila sem o catálogo: o corpo vai comer ou comprar.</summary>
+    [Fact]
+    public void Without_the_catalog_the_hunger_that_kills_wins_the_form()
+    {
+        var a = Village();
+        a.Hero.SetHunger(10, a.World.CurrentDate.TotalHours);
+        Hold(a, fight: false);
+
+        Assert.True(Awake(a, 50, 1000, () => BodyCare.Underway(a.World, a.Hero)), $"não foi: {a.Hero.CurrentAction}");
+        Assert.Equal(Shape, a.State.Runtime!.FormId);
+    }
+
     /// <summary>No sandbox, o catálogo cuida de quem tem casa; quem não tem e está numa forma longa bebe pelo caminho de quem não tem casa, em vez de morrer de sede. A forma segue.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void With_the_catalog_who_has_no_home_drinks_during_a_long_form_and_lives()
     {
-        var root = SandboxFixtures.Parse();
-        root["Seed"] = 11;
-        root["Extraordinary"] = JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [ {{PowerArena.Power("brasa", extra: Energy)}} ] }""");
-        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
-        Assert.True(loaded.IsSuccess, loaded.Error);
-        var (world, clock) = loaded.Value;
-        clock.Run(world, 24);
-        var npc = world.Npcs.Single(n => n.Name == "Dona Lúcia");
-        var ctx = new TickContext(world, world.Rng, world.Scheduler, new AllEvents());
-        Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "brasa").IsSuccess);
-        Assert.True(new PlayerService(new AllEvents()).Incarnate(world, npc.Id, "alan").IsSuccess);
+        var (world, clock, ctx, npc) = Sandbox();
         world.FindHousehold(npc.Household!.Value)!.Evict(world.CurrentDate.TotalHours);
         npc.ExitBuilding();
         Assert.True(PowerForms.Switch(world, ctx, npc, Shape).IsSuccess);
@@ -184,5 +188,68 @@ public class BodyCareWhileHeldTests
         Assert.True(drank);
         Assert.InRange(worst, 0, 12);
         Assert.Equal(Shape, world.CarrierOf(npc.Id)!.Runtime!.FormId);
+    }
+
+    /// <summary>Quem tem casa, dinheiro e a despensa vazia, numa forma que passa de cinco dias: a fome urgente que não mata não o tira de lá, a que mata o leva a comprar (ou a comer fora), e ele vive. A
+    /// forma segue. Antes ficava em casa com a fome a 0 até a forma acabar.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void With_the_catalog_who_has_a_home_and_an_empty_pantry_goes_for_food_during_a_long_form_and_lives()
+    {
+        var (world, clock, ctx, npc) = Sandbox();
+        var household = world.FindHousehold(npc.Household!.Value)!;
+        foreach (var (resource, units) in household.Stock.Where(s => s.Key.Id is 1 or 3 or 4).ToList()) household.Withdraw(resource, units); // a comida fresca, a refeição, o arroz e feijão
+        world.Food!.Of(household.Id.Value)!.Lots.Clear();
+        world.FoodChanged();
+        npc.CreditWallet(new Money(200));
+        npc.SetHunger(40, world.CurrentDate.TotalHours);
+        Assert.True(CriticalNeeds.AtHomeNow(world, npc) && CriticalNeeds.FreeWillOn(world, npc));
+        Assert.True(PowerForms.Switch(world, ctx, npc, Shape).IsSuccess);
+
+        int zero = 0, worst = 0, meals = 0;
+        double? leftAt = null;
+        for (int h = 0, before = 40; h < 96 && npc.IsAlive; h++)
+        {
+            var (step, ticks) = world.Players.Time.CapStep(WorldMillis.PerHour);
+            for (int t = 0; t < ticks; t++)
+            {
+                double had = HomeLife.Value(world, npc, "hunger", Ms(world))!.Value;
+                clock.Run(world, 1, step);
+                if (leftAt is null && CareerWork.IsAway(world, npc)) leftAt = had;
+            }
+            int hunger = npc.HungerAt(world.CurrentDate.TotalHours);
+            if (hunger > before) meals++;
+            before = hunger;
+            zero = hunger == 0 ? zero + 1 : 0;
+            worst = Math.Max(worst, zero);
+        }
+
+        string seen = $"saiu com a fome em {leftAt}, {meals} horas em que a fome subiu, {worst} h seguidas a zero";
+        Assert.True(npc.IsAlive, $"morreu: {BodyPeril.LossOf(world, "alan")?.Text}; {seen}");
+        Assert.True(leftAt <= 100 - world.Players.Time.CriticalNeedDeficit + 1, seen); // a linha que mata, com a folga de um passo de cinco minutos
+        Assert.True(meals > 0, seen);
+        Assert.True(worst <= 12, seen);
+        Assert.Equal(Shape, world.CarrierOf(npc.Id)!.Runtime!.FormId);
+    }
+
+    /// <summary>O sandbox com a Dona Lúcia (aposentada, mora só) conduzida, em casa, à toa, com o poder da forma longa.</summary>
+    private static (WorldState World, WorldClock Clock, TickContext Ctx, Npc Npc) Sandbox()
+    {
+        var root = SandboxFixtures.Parse();
+        root["Seed"] = 11;
+        root["Extraordinary"] = JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [ {{PowerArena.Power("brasa", extra: Energy)}} ] }""");
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var (world, clock) = loaded.Value;
+        clock.Run(world, 24);
+        var npc = world.Npcs.Single(n => n.Name == "Dona Lúcia");
+        for (int h = 0; h < 24 && (CareerWork.IsAway(world, npc) || !CriticalNeeds.AtHomeNow(world, npc) || npc.CurrentAction == ActionType.Sleep); h++) clock.Run(world, 1);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new AllEvents());
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "brasa").IsSuccess);
+        Assert.True(new PlayerService(new AllEvents()).Incarnate(world, npc.Id, "alan").IsSuccess);
+        ObjectUsage.Stop(world, ctx, npc);
+        npc.SetUseQueue(null);
+        npc.SetCurrentActionAtMs(ActionType.Idle, Ms(world));
+        return (world, clock, ctx, npc);
     }
 }

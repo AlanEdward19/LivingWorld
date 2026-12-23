@@ -35,14 +35,14 @@ public static class PlayerStance
         BodyCare.Halt(world, npc);
     }
 
-    /// <summary>Fica onde está até o jogador mandar? Só lê. Quem está morrendo continua parado para o resto da vida (turno, compra, lazer): só o cuidado de <see cref="Deadly"/> o move.</summary>
+    /// <summary>Fica onde está até o jogador mandar? Só lê. Quem está morrendo continua parado para o resto da vida (turno, a compra da semana, lazer): só o cuidado de <see cref="Deadly"/> o move.</summary>
     public static bool Holds(WorldState world, Npc npc)
     {
         if (npc.ControllerId is null) return false;
         return Fighting(world, npc) || HeldByPower(world, npc);
     }
 
-    private static bool Fighting(WorldState world, Npc npc) => npc.Combat is { } c && world.CurrentDate.TotalMilliseconds < c.FightUntilMs;
+    internal static bool Fighting(WorldState world, Npc npc) => npc.Combat is { } c && world.CurrentDate.TotalMilliseconds < c.FightUntilMs;
 
     /// <summary>Uma forma que acaba o segura (o motor já marcou o fim dela, pelo prazo ou pela energia), ou ele está carregando a reserva: a carga adia o fim da forma, e largá-la é do jogador (cheia, acaba sozinha: <see cref="PowerCommands.StopFullCharge"/>).</summary>
     internal static bool HeldByPower(WorldState world, Npc npc) =>

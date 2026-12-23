@@ -427,25 +427,38 @@ public static class CriticalNeeds
         return true;
     }
 
-    /// <summary>#958: parado numa luta ou numa forma, o corpo atende só o que o está matando (<see cref="PlayerStance.Deadly"/>): o uso da casa, ou a volta para ela se ela atende. Nada de turno, compra ou lazer.</summary>
+    /// <summary>#958: parado numa luta ou numa forma, o corpo atende só o que o está matando (<see cref="PlayerStance.Deadly"/>): o uso da casa, ou a volta para ela se ela atende. #908: a fome que mata sem
+    /// o que comer em casa leva à compra, antes da cama, como em quem está livre (a luta, que dura segundos, não). Nada de turno, da compra da semana nem de lazer.</summary>
     private static bool CareForDeadly(WorldState world, TickContext ctx, Npc npc, NeedCritical rules, CareerLedger? ledger, CareerCatalog? catalog, long nowMs)
     {
         if (npc.CurrentAction == ActionType.Sleep) return false;
         var deadly = PlayerStance.Deadly(world, npc);
-        foreach (string id in deadly)
+        bool shops = deadly.Contains("hunger") && !PlayerStance.Fighting(world, npc);
+        foreach (string id in deadly.Where(id => id != "sleep"))
+            if (Use(id)) return true;
+        if (shops && npc.UseQueue is { Count: > 0 }) return ObjectUsage.DrainQueue(world, ctx, npc); // a fila que sobrou prende a ida, como no corpo livre
+        if (shops && Groceries.Shop(world, ctx, npc, nowMs, starving: true) && CareerWork.IsAway(world, npc))
         {
-            if (ObjectUsage.TryCritical(world, ctx, npc, id) is not { } use) continue;
-            PowerCommands.StopCharge(world, ctx, npc); // usar encerra a carga, como na ordem do jogador
-            AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, use));
+            PowerCommands.StopCharge(world, ctx, npc);
             world.CareersChanged();
             return true;
         }
 
+        if (deadly.Contains("sleep") && Use("sleep")) return true;
         if (!deadly.Any(id => !HomeLife.HomeCannotServe(world, npc, id)) || !GoHome(world, ctx, npc)) return false;
         PowerCommands.StopCharge(world, ctx, npc);
         AutoNote(world, ledger, npc, catalog, nowMs, $"{npc.GivenName} voltou para casa: precisa cuidar de si.");
         world.CareersChanged();
         return true;
+
+        bool Use(string id)
+        {
+            if (ObjectUsage.TryCritical(world, ctx, npc, id) is not { } use) return false;
+            PowerCommands.StopCharge(world, ctx, npc); // usar encerra a carga, como na ordem do jogador
+            AutoNote(world, ledger, npc, catalog, nowMs, Said(rules, "care", npc, use));
+            world.CareersChanged();
+            return true;
+        }
     }
 
     private static string TextOf(WorldState world, NeedCritical rules, string id)
