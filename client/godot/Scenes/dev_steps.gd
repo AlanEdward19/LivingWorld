@@ -2,7 +2,7 @@ extends RefCounted
 ## Roteiro de desenvolvimento para capturas e demonstrações automáticas:
 ##   godot --path client/godot -- --steps "wait:2;shot:/tmp/a.png;city;wait:2;shot:/tmp/b.png;enter:0;quit"
 ## Passos (#264, modo comprar: buy · buytab:buy|mine|build · buycat · buyitem:id · buyfind:id[,cômodo] · buyat:X,Y[,giro] · buyface:graus · buyask · buyclick · buycmd:verbo · buyhome · buycut:cômodo · buyedgefind:op · buyextendfind · buytool:nome · buypaint:id · buyroomcell:tipo · buymovefind:N · buyonpiece:N · mousepos:X,Y · mousebuy · golocal:X,Y · partner) · (#452: light:HH[,estação[,clear]] · #272: waitbell:S · visit:Nome · annex:W,H · #269: sky · places · #258: goto:X,Y · skip:S · delta:MS · speed:N · #260: speedinfo · lamps · walls): wait:s · shot:caminho · city (entra na 1ª cidade) · world · enter:ID · exit · floor:N · zoom:fator ·
-##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · talkhome (#631: com quem mora junto e está perto, pelo E) · talkframe (#631: a conversa na tela, medida) · pick:N (fala N do motor) · pickid:id (#455) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · skiptil:day|night (#529: acelera até o dia claro ou a noite) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · clipwatch:S[,rótulo[,pasta]] (#589: corpo atravessando chão/móvel/parede, quadro a quadro) · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · help · tomenu (#542: volta ao menu; os passos seguintes são do menu) · quit. Não é usado em produção (sem --steps nada roda).
+##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · talkhome (#631: com quem mora junto e está perto, pelo E) · talkframe (#631: a conversa na tela, medida) · pick:N (fala N do motor) · pickid:id (#455) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · skiptil:day|night (#529: acelera até o dia claro ou a noite) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · clipwatch:S[,rótulo[,pasta]] (#589: corpo atravessando chão/móvel/parede, quadro a quadro) · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · mvopen, mvpick... (#695, ver multiverse_steps.gd) · help · tomenu (#542: volta ao menu; os passos seguintes são do menu) · quit. Não é usado em produção (sem --steps nada roda).
 
 
 const Registry := preload("res://Store/entity_registry.gd")
@@ -14,6 +14,7 @@ const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
+const MultiverseSteps := preload("res://Scenes/multiverse/multiverse_steps.gd") ## #695
 const BankScene := preload("res://Scenes/dev/bank_scene.gd") ## #611: gente na beira do rio (captura e varredura)
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd") ## #631: a conversa do corpo medida na tela
 
@@ -1416,11 +1417,14 @@ static func run(app: Node, steps: Array) -> void:
 					print("crowd: ", best_count, " pessoas perto de ", app.world_view.npc_nodes[best_id].position)
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
-			"praca": # #564: `praca[:raio_m[,iso|zoom]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
-				var plaza := plaza_spot(app.world_view.npc_nodes, Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0), app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB())))
+			"praca": # #564: `praca[:raio_m[,iso|zoom[,largo]]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
+				var plaza_reach := Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0)
+				var in_square := arg.get_slice(",", 2) == "largo" # #641: só quem está no largo da cidade (o raio sozinho pegava um quintal entre casas)
+				var plaza_houses: Array = app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB()))
+				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach, plaza_houses) if in_square else plaza_spot(app.world_view.npc_nodes, plaza_reach, plaza_houses)
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
-					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position)
+					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position, " largo=%s hora=%s" % [plaza[2], app.time_label.text] if in_square else "")
 					if arg.get_slice(",", 1) == "iso": # isométrica de perto em cima da praça
 						app.rig.set_mode(app.rig.ISO)
 						app.rig.follow(null)
@@ -1431,6 +1435,11 @@ static func run(app: Node, steps: Array) -> void:
 							app.rig.set_zoom(float(arg.get_slice(",", 1)))
 						app.rig.follow(plaza_body)
 						app.rig.set_mode(app.rig.THIRD)
+						if in_square and (plaza[3] as Vector3).distance_to(plaza_body.position) > Grid.units(0.5): # de costas para a rua, de frente para a gente do largo
+							var toward: Vector3 = plaza[3] - plaza_body.position
+							app.rig.yaw = atan2(-toward.x, -toward.z)
+							app.rig._snap_view()
+							app.rig._snap = true
 			"camdump": # só diagnóstico (AD-197s): onde estão corpo e câmera, e em que caixas de prédio cada um está
 				print(camera_report(app))
 			"stacks": # só medida (AD-197r): quantas pessoas ficam a menos de 0,25 unidade de outra e o maior bolo (com onde e o que fazem)
@@ -1932,6 +1941,9 @@ static func run(app: Node, steps: Array) -> void:
 					await boot.get_tree().create_timer(0.1).timeout
 				await boot.MenuSteps.run(boot, rest)
 				return
+			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo": # #695: a viagem no tempo
+				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
+					return
 			_: # #591: os passos da gravação (scripts/gameplay-reel.sh) moram em Scenes/dev/reel_steps.gd
 				await ReelSteps.run_step(app, name, arg)
 
@@ -2011,6 +2023,55 @@ static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> 
 				count += 1
 		if count > best[1]:
 			best = [id, count]
+	return best
+
+
+## #641: [id, quantos, no largo, para onde olhar] de quem está no largo (`roads`: as ruas do motor) com mais gente ao ar livre (em célula de rua) a
+## menos de `radius`; com o largo vazio, quem está na rua mais perto do meio dele. [-1, 0, 0, INF] sem largo ou sem ninguém na rua.
+static func square_spot(nodes: Dictionary, roads: Dictionary, radius: float, houses: Array = []) -> Array:
+	var middle := Vector3.ZERO
+	var cells := 0
+	for cell: Vector2i in roads:
+		if bool(roads[cell].get("square", false)):
+			middle += Grid.to_world(cell)
+			cells += 1
+	if cells == 0:
+		return [-1, 0, 0, Vector3.INF]
+	middle /= cells
+	var outside := []
+	var inside := []
+	for id in nodes:
+		var node: Node3D = nodes[id]
+		var road: Variant = roads.get(Grid.to_cell(node.position))
+		if not node.is_visible_in_tree() or road == null or bool(road.get("planned", false)):
+			continue
+		if houses.any(func(box: AABB): return box.has_point(node.position + Vector3(0, 0.5, 0))): # célula de rua com casa em cima: está em casa
+			continue
+		outside.append(id)
+		if bool(road.get("square", false)):
+			inside.append(id)
+	outside.sort()
+	inside.sort()
+	var best := [-1, 0, inside.size(), middle]
+	if inside.is_empty():
+		var gap := INF
+		for id in outside:
+			var far: float = nodes[id].position.distance_to(middle)
+			if far < gap:
+				gap = far
+				best = [id, 1, 0, middle]
+		return best
+	for id in inside:
+		var at: Vector3 = nodes[id].position
+		var sum := Vector3.ZERO
+		var count := 0
+		for other in outside:
+			var there: Vector3 = nodes[other].position
+			if other != id and at.distance_to(there) <= radius:
+				sum += there
+				count += 1
+		if count + 1 > int(best[1]):
+			best = [id, count + 1, inside.size(), sum / count if count > 0 else middle]
 	return best
 
 

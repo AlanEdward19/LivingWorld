@@ -118,7 +118,7 @@ public class IdleSquare495Tests
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
         var square = run.World.FindCity(tomas.City)!.Location;
         long now = Now(run), hour = WorldMillis.PerHour;
-        (run.World.Careers!.OutingsSeen ??= []).Add(new OutingSeen { Npc = tomas.Id.Value, X = square.X, Y = square.Y, AloneSinceMs = now - hour, GaveUpMs = now - hour / 2 });
+        run.World.Careers!.AddOuting(new OutingSeen { Npc = tomas.Id.Value, X = square.X, Y = square.Y, AloneSinceMs = now - hour, GaveUpMs = now - hour / 2 });
 
         Assert.Equal(0, SocialOuting.Belief(run.World, tomas, square, now)); // antes 0.15: o sorteio do bloco ainda caía no largo vazio a cada volta para casa
         Assert.Equal(0.15, SocialOuting.Belief(run.World, tomas, square, now + 24 * hour), 3); // amanhã a essa hora, a lembrança de sempre (emptyFactor)
@@ -184,7 +184,7 @@ public class IdleSquare495Tests
             bool alone = helena.IsAlive && helena.CurrentAction is not (ActionType.Sleep or ActionType.Work or ActionType.Travel) && !CareerWork.IsAway(world, helena)
                 && PlayerGround.InsideBuilding(world, helena) is null && helena.CurrentLocation != home.Location && !SocialInteractions.AnyoneInReach(world, helena);
             // #349: a amostra é de 5 em 5 min; quem viu alguém passar entre duas delas recomeçou a espera (o olhar do motor, <c>AloneSinceMs</c>) e só vale com alguém perto de fato (o Seu Joaquim chegando ao posto)
-            if (alone && since >= 0 && world.Careers?.OutingsSeen?.Find(s => s.Npc == helena.Id.Value && s.X == helena.CurrentLocation.X && s.Y == helena.CurrentLocation.Y) is { } seen && seen.AloneSinceMs > since
+            if (alone && since >= 0 && world.Careers?.OutingsSeen?.FirstOrDefault(s => s.Npc == helena.Id.Value && s.X == helena.CurrentLocation.X && s.Y == helena.CurrentLocation.Y) is { } seen && seen.AloneSinceMs > since
                 && world.Npcs.Any(n => n != helena && n.IsAlive && !CareerWork.IsAway(world, n) && Math.Max(Math.Abs(n.CurrentLocation.X - helena.CurrentLocation.X), Math.Abs(n.CurrentLocation.Y - helena.CurrentLocation.Y)) <= 3))
             {
                 longest = Math.Max(longest, last - since);
