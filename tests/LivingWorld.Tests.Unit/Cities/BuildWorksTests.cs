@@ -466,11 +466,11 @@ public class BuildWorksTests
         Assert.Equal(roof, couple.Dwelling);
     }
 
-    /// <summary>#923, #908: despejada, a família de quem é conduzido procura teto como a de qualquer um; só quem tem teto não é tirado dele.</summary>
+    /// <summary>#923, #908: despejada e sem casa vazia na cidade, a família de quem é conduzido abre a obra como a de qualquer um, se há outro adulto nela para decidir.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void The_homeless_household_of_a_conducted_adult_still_looks_for_a_roof(bool conducted)
+    public void The_homeless_household_of_a_conducted_adult_builds_when_another_adult_decides(bool conducted)
     {
         var (world, clock, sink) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
         var (a, b) = Singles(world);
@@ -480,20 +480,63 @@ public class BuildWorksTests
         Assert.True(couple.IsHomeless);
         if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
 
-        bool Looked() => couple.Dwelling is not null || world.Ground!.Builds.Any(w => w.Household == couple.Id.Value);
-        for (int h = 0; h < 24 * 10 && !Looked(); h++)
-        {
-            clock.Run(world, 1);
-            long now = world.CurrentDate.TotalHours; // o teste é o teto, não a sede
-            foreach (var spouse in new[] { a, b })
-            {
-                spouse.SetThirst(100, now);
-                spouse.SetHunger(100, now);
-                spouse.SetSleep(100, now);
-            }
-        }
+        for (int h = 0; h < 24 * 10 && !HasWork(world, couple); h++) HourFed(world, clock, couple, closeVacant: true);
 
         Assert.True(a.IsAlive && b.IsAlive);
-        Assert.True(Looked());
+        Assert.True(HasWork(world, couple));
+    }
+
+    /// <summary>#923, #908: se todo adulto da família é conduzido, a obra (o dinheiro da casa) espera a escolha dele; uma casa vazia a acolhe sozinha, e ninguém fica na rua.</summary>
+    [Fact]
+    public void The_homeless_household_whose_only_adults_are_conducted_takes_a_vacant_house_but_never_orders_one()
+    {
+        var (world, clock, _) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
+        bool Child(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child;
+        var family = world.Households.OrderBy(h => h.Id.Value).First(h => h.Dwelling is { } d && world.Households.Count(o => !o.IsEmpty && o.Dwelling == d) == 1
+            && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Child(n)) && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Adult(world, n)));
+        var people = family.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive).ToList();
+        foreach (var grown in people.Where(n => !Child(n))) Assert.True(grown.Incarnate($"p{grown.Id.Value}").IsSuccess);
+        var old = world.FindBuilding(family.Dwelling!.Value)!;
+        family.Evict(world.CurrentDate.TotalHours);
+
+        for (int h = 0; h < 24 * 8; h++) // cada casa é olhada uma vez por semana
+        {
+            HourFed(world, clock, family, closeVacant: true);
+            Assert.False(HasWork(world, family));
+        }
+        Assert.Null(family.Dwelling); // sem casa vazia e sem ordem, nada foi comprado
+
+        foreach (var b in world.Buildings) if (b.UnderWork == Closed) b.UnderWork = null; // agora há casa vazia: a que era deles, pelo menos
+        Assert.Null(old.UnderWork);
+        for (int h = 0; h < 24 * 8 && family.Dwelling is null; h++) HourFed(world, clock, family, closeVacant: false);
+
+        Assert.NotNull(family.Dwelling);
+        Assert.False(family.IsHomeless);
+        Assert.False(HasWork(world, family));
+        Assert.All(people, n => Assert.True(n.IsAlive));
+    }
+
+    /// <summary>Marca as casas vazias como canteiro de uma obra que não existe: ninguém se muda para elas.</summary>
+    private const long Closed = long.MaxValue;
+
+    private static bool HasWork(WorldState world, LivingWorld.Domain.Population.Family.Household household) =>
+        world.Ground!.Builds.Any(w => w.Household == household.Id.Value);
+
+    /// <summary>Uma hora de mundo com a família alimentada e descansada: o teste é o teto, não a sede.</summary>
+    private static void HourFed(WorldState world, WorldClock clock, LivingWorld.Domain.Population.Family.Household household, bool closeVacant)
+    {
+        if (closeVacant)
+        {
+            var lived = world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).Select(h => h.Dwelling!.Value).ToHashSet();
+            foreach (var b in world.Buildings) if (b.UnderWork is null && !lived.Contains(b.Id)) b.UnderWork = Closed;
+        }
+        clock.Run(world, 1);
+        long now = world.CurrentDate.TotalHours;
+        foreach (var npc in household.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive))
+        {
+            npc.SetThirst(100, now);
+            npc.SetHunger(100, now);
+            npc.SetSleep(100, now);
+        }
     }
 }

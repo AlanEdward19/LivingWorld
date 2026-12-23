@@ -137,7 +137,7 @@ public static class BuildWorks
 
     /// <summary>Casas que precisam de moradia, em ordem de id, uma vez por semana cada (pelo id e pelo dia): muda para uma casa vazia
     /// da cidade se houver; senão abre a obra. #923: a casa onde mora um adulto conduzido por um jogador não troca de teto nem encomenda casa sozinha;
-    /// a família que está sem teto procura um como qualquer outra (#908), e ele vai junto.</summary>
+    /// a família que está sem teto procura um como qualquer outra (#908), e ele vai junto. A obra, que gasta o dinheiro da casa, só com outro adulto ali para decidir.</summary>
     private static void StartHouses(WorldState world, TickContext ctx)
     {
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
@@ -159,16 +159,17 @@ public static class BuildWorks
             if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!) || SoloHousehold.IsConductedAlone(world, household)) continue;
             if (world.FindActiveCity(household.City) is not { } city) continue;
             var members = new List<Npc>();
-            bool adult = false;
+            bool adult = false, decides = false;
             foreach (var id in household.Members.OrderBy(m => m.Value))
                 if (world.FindNpc(id) is { IsAlive: true } npc)
                 {
                     members.Add(npc);
                     adult |= IsAdult(world, npc);
+                    decides |= npc.ControllerId is null && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is not LifeStage.Child;
                 }
             if (!adult || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) continue;
             if (TakeVacant(world, city, household, tenants, members)) continue;
-            if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
+            if (decides && StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }
     }
 
