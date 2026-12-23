@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Population.Family;
 

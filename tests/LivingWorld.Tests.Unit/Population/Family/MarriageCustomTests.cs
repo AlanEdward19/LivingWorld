@@ -7,7 +7,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Population.Family;
 
