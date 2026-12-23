@@ -69,3 +69,6 @@ e o que só a relação permite. Escolher é o `interact` de sempre (kind `dialo
 `rules.work {interaction, cooldownMin, pauseMin 0–30, want, effects}` (`WorkTalk`): quem está com o corpo no posto (cargo no local, `CareerJob.OnPost`) troca umas palavras com o freguês no balcão
 (mercado, roupa, remédio) e com o colega do mesmo empregador na pausa do turno. Chance `want` (termos da aceitação), uma por par a cada `cooldownMin` (pelo contato do par, `LastContactTick`; não grava a
 "última conversa", que seguraria a visita da noite); aceita, `effects` nos dois e o balcão tira `pauseMin` do tempo trabalhado de quem atende. Ninguém sai do posto. Sem o bloco, nada muda.
+
+## Ver também
+- [presence.md](presence.md) — o encontro pendente: ajuda que só acontece com os dois no mesmo lugar (#68, #202)

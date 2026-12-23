@@ -2,6 +2,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -122,9 +123,8 @@ public sealed class LuckMechanic : ExtraordinaryMechanic
         if (state is not { IsManifested: true }) return 0;
 
         int bonus = 0;
-        foreach (var descriptor in world.Extraordinary.Descriptors)
+        foreach (var descriptor in PowerEffects.Powers(world, state))
         {
-            if (!state.PowerIds.Contains(descriptor.Id, StringComparer.Ordinal)) continue;
             if (!ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, carrier))
                 continue;
             foreach (var effect in descriptor.Effects)
