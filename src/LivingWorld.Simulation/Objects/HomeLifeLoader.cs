@@ -45,6 +45,7 @@ public static class HomeLifeLoader
             if (node is not JsonValue v || !v.TryGetValue(out string? name) || Embedded(name) is not { } catalog)
                 return Result<Unit>.Fail($"CatalogExtends: catálogo '{node}' não existe");
             Merge(root, catalog);
+            Extraordinary.Culture.ExtraordinaryScenarioLoader.AddCatalog(root, catalog); // #305: o dom vem com a fé
             if (catalog["ObjectUses"] is JsonObject objectUses) extraUses.Add(objectUses); // #305: rezar é um uso da cadeira que já existe
             if (catalog["BillUses"] is JsonObject billUses) pending.Add(billUses); // #316: a máquina de lavar entra na conta de água e de luz
             foreach (var block in FragmentBlocks)

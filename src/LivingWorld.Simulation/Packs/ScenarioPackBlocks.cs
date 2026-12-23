@@ -29,7 +29,7 @@ public static class ScenarioPackBlocks
             "Seed Width Height RegionSize Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
             + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies StartHour"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
-        ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses"),
+        ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses"),
         ("é limite de desempenho do motor", "MaxAliveNpcs MaxBytesPerNpcPerYear MaxActionSelectionSteps MaterializationIdleTicksBeforeEligible"));
 
     public static IEnumerable<IPackBlock> All =>

@@ -235,6 +235,43 @@ public class Faith305Tests
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
     }
 
+    /// <summary>O gosto (<c>taste.faith</c>) pesa na escolha: sem ele as mesmas pessoas rezam bem menos, e quem mais crê é quem mais perde.</summary>
+    [Theory]
+    [InlineData(275)]
+    [InlineData(11)]
+    public void Faith_weighs_in_what_one_does_with_free_time(int seed)
+    {
+        long Prayers(bool taste)
+        {
+            var run = Couple(body: false, seed: (ulong)seed, edit: r =>
+            {
+                r["DayPlan"] = Plan(taste);
+            });
+            Live(run, 14);
+            return Tally(run.World, "pray");
+        }
+
+        long with = Prayers(true), without = Prayers(false);
+        Assert.True(with >= without * 1.25, $"com o gosto {with}, sem ele {without}");
+
+        static JsonNode Plan(bool taste)
+        {
+            var root = JsonNode.Parse(Packs.PackFixtures.Sandbox)!.AsObject();
+            Assert.True(HomeLifeLoader.Extend(root).IsSuccess);
+            var plan = root["DayPlan"]!.DeepClone();
+            foreach (var item in plan["pastimes"]!["items"]!.AsArray())
+                if (!taste && item!["taste"] is JsonObject liking) liking.Remove("faith");
+            return plan;
+        }
+    }
+
+    [Fact]
+    public void A_wrong_taste_for_faith_is_named() => Refused("taste.faith", root =>
+    {
+        Assert.True(HomeLifeLoader.Extend(root).IsSuccess);
+        root["DayPlan"]!["pastimes"]!["items"]!.AsArray().Single(i => i!["id"]!.ToString() == "pray")!["taste"]!["faith"] = 101;
+    });
+
     // ---------------- o dado, validado na borda ----------------
 
     [Theory]

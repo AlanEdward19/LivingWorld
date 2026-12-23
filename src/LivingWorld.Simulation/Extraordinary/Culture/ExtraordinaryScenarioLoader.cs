@@ -78,14 +78,18 @@ public static class ExtraordinaryScenarioLoader
     {
         if (root["CatalogExtends"] is not JsonArray names) return;
         foreach (var name in names)
+            if (name is JsonValue v && v.TryGetValue(out string? id) && LivingWorld.Simulation.Objects.HomeLifeLoader.Embedded(id) is { } catalog) AddCatalog(root, catalog);
+    }
+
+    /// <summary>O bloco de um catálogo, somado ao do cenário (<see cref="AddCatalogs"/>); também quando os catálogos entram no JSON de uma vez (os pacotes).</summary>
+    internal static void AddCatalog(JsonObject root, JsonObject catalog)
+    {
+        if (catalog["Extraordinary"] is not JsonObject extra) return;
+        if (root["Extraordinary"] is null) root["Extraordinary"] = extra.DeepClone();
+        else if (root["Extraordinary"] is JsonObject own)
         {
-            if (name is not JsonValue v || !v.TryGetValue(out string? id) || LivingWorld.Simulation.Objects.HomeLifeLoader.Embedded(id)?["Extraordinary"] is not JsonObject extra) continue;
-            if (root["Extraordinary"] is null) root["Extraordinary"] = extra.DeepClone();
-            else if (root["Extraordinary"] is JsonObject own)
-            {
-                Append(own, extra, "Descriptors", item => item["Id"]?.ToString());
-                Append(own, extra, "CulturalResponses", item => $"{item["CultureId"]}|{item["Manifestation"]}");
-            }
+            Append(own, extra, "Descriptors", item => item["Id"]?.ToString());
+            Append(own, extra, "CulturalResponses", item => $"{item["CultureId"]}|{item["Manifestation"]}");
         }
 
         static void Append(JsonObject own, JsonObject extra, string key, Func<JsonObject, string?> idOf)

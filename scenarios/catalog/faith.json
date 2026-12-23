@@ -1,5 +1,5 @@
 {
- "about": "#305: fé, reza e um dom raro no sandbox. Só dado: o motor não conhece religião nenhuma. Ver docs/domain/faith.md.",
+ "_about": "#305: fé, reza e um dom raro no sandbox. Só dado: o motor não conhece religião nenhuma. Ver docs/domain/faith.md.",
  "Faith": {
   "base": 50,
   "jitter": 20,

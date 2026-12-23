@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
@@ -68,6 +67,7 @@ internal static class SocialGifts
     internal static bool TryInitiate(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long nowMs)
     {
         if (world.Illness is not { Cases.Count: > 0 } ledger || !world.Extraordinary.Enabled) return false;
+        if (world.CarrierOf(npc.Id) is null && ledger.CaseOf(npc.Id.Value) is null) return false; // nem doente nem com dom: nada a oferecer nem a pedir
         foreach (var c in ledger.Cases.ToArray()) // a conversa pode mudar o livro
         {
             if (c.EasedMs != 0 || nowMs < c.OnsetMs || world.FindNpc(new NpcId(c.Npc)) is not { IsAlive: true } sick || sick.City != npc.City) continue;

@@ -111,7 +111,8 @@ public class HeroPacksTests
         foreach (string scenario in (string[])[PackFixtures.Village, PackFixtures.Sandbox, .. DefaultPeriodSeeder.PresetIds.Select(DefaultPeriodSeeder.PayloadFor)])
         {
             var (world, _) = PackFixtures.World(scenario, pack);
-            Assert.Equal(pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Count, world.Extraordinary.Descriptors.Count);
+            int own = PackFixtures.World(scenario).World.Extraordinary.Descriptors.Count; // #305: o sandbox traz um dom do lugar, que o pacote não tira
+            Assert.Equal(own + pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Count, world.Extraordinary.Descriptors.Count);
         }
     }
 
