@@ -352,7 +352,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 			var low := 0.0
 			for i in 2:
 				low = maxf(low, -a.foot_ground(0.0, (-1.0 if i == 0 else 1.0) * _leg_x))
-			_drop += low
+			_drop += low * (1.0 - sit_w if _sit_toe != 0.0 else 1.0) # #592: ajoelhado é o joelho que apoia: descer mais o enterrava
 		return
 	var amp := lerpf(0.5, 0.95, run)
 	for i in 2:
@@ -543,6 +543,8 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 		if is_nan(drape_floor) and not lying and not flat: # o chão medido sob a roda da barra (o degrau à frente): a barra sobe com ele
 			var reach_r := _hem_r * maxf(now.x, now.z)
 			support = maxf(support, maxf(a.foot_ground(reach_r), a.foot_ground(-reach_r)))
+			if a.probe_now: # #611: e dos lados (quem anda rente à água tem a margem subindo de um lado só)
+				support = maxf(support, maxf(a.foot_ground(0.0, reach_r), a.foot_ground(0.0, -reach_r)))
 		var room: float = (a._body.position.y + b.y.y * _waist_y - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
 		sy = clampf(room, 0.05, 1.0)
 	# dobrada, a roda também fecha (o pano cai rente ao colo, não fica armado sobre o braço da poltrona); deitada, assenta rente às costas
