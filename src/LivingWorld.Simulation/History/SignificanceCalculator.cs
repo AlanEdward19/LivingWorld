@@ -20,6 +20,11 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
+            [WorldEventKind.AsteroidImpact] = 1.0,
+            [WorldEventKind.HouseDestroyed] = 0.6,
+            [WorldEventKind.GridFailure] = 0.8,
+            [WorldEventKind.WorldEnded] = 1.0,
             [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
             [WorldEventKind.EstateReclaimed] = 0.45,
             [WorldEventKind.GhostNoticed] = 0.5,

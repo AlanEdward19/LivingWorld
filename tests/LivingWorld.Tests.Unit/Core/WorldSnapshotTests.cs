@@ -133,6 +133,8 @@ public class WorldSnapshotTests
         // AD-142: cérebro ligado (experimento), para o mutador ter folha em BrainRules.
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default);
         world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default with { Abandonment = LivingWorld.Domain.Population.AbandonmentPolicy.DeclareDead }); // AD-196: regra padrão some do snapshot
+        world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
+        world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
         world.RestorePossession(new LivingWorld.Simulation.Players.PossessionLedger { Suspicions = [new() { Observer = 1, Body = 2, Value = 10, Tick = 3 }] }); // AD-197f: livro vazio some do snapshot
         world.RestoreAfterlife(new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeLedger // #217: livro vazio some do snapshot
         {
