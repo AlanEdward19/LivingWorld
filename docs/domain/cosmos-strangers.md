@@ -34,7 +34,7 @@ pode chegar antes: a queda fica sem causa e o fim é gravado no dia em que acont
 - Genes, personalidade e aparência são sorteios próprios da pessoa. Chega sem nome conhecido: o nome é da cultura de quem a achou, a família é a de quem a cria.
 
 ## Frequência medida
-Mundos do menu, sementes 1 a 20, 100 anos: 6 chegadas em 4 mundos. Em 60 mundos por 6 séculos: 159, ou 0,44 por mundo e século.
+Mundos do menu, sementes 1 a 20, 100 anos: 6 chegadas em 4 mundos, de 5 fins; as 6 crianças foram achadas e criadas. Em 60 mundos por 6 séculos: 159, ou 0,44 por mundo e século.
 Sem o bloco `Exodus`, ninguém vem (mundo salvo antes dele não muda); os mundos do menu o declaram. `Ends.PerCentury` maior acelera.
 
 ## Encaixe com os poderes (#701)

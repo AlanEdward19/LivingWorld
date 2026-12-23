@@ -12,14 +12,21 @@ public sealed class MenuWorldOriginsTests
     private static bool Fact(WorldState world, WorldEventKind kind, string part) => world.Facts.Any(f => f.Kind == kind && f.Payload.Contains(part, StringComparison.Ordinal));
 
     [Fact]
-    public void A_rock_from_the_sky_changes_a_family_becomes_an_object_and_a_life_of_work_awakens_another()
+    public void A_rock_from_the_sky_changes_who_lives_near_and_becomes_an_object()
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", 6);
-        clock.Run(world, 60 * world.Calendar.HoursPerYear);
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 5);
+        clock.Run(world, 10 * world.Calendar.HoursPerYear);
         Assert.True(Fact(world, WorldEventKind.RelicFell, "|rocha-viva|"));
         Assert.True(Fact(world, WorldEventKind.RelicFound, "|rocha-viva|"));
         Assert.True(Fact(world, WorldEventKind.PowerAwakened, "|sentido-da-rocha|exposure:"));
         Assert.True(Fact(world, WorldEventKind.RelicMade, "|aro-da-rocha|"));
+    }
+
+    [Fact]
+    public void A_life_of_work_awakens_what_the_family_carries()
+    {
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 12);
+        clock.Run(world, 38 * world.Calendar.HoursPerYear);
         Assert.True(Fact(world, WorldEventKind.PowerAwakened, "|mao-de-mestre|training:"));
     }
 

@@ -29,6 +29,9 @@ public static class Landings
     /// <summary>Quem saiu e em tantas horas não chegou desistiu: outro pode ir.</summary>
     private const int GiveUpHours = 12;
 
+    /// <summary>Uma pedra que ninguém quis em tantos dias deixa de ser novidade.</summary>
+    private const int ForgetDays = 30;
+
     // ---- o lugar ----
 
     /// <summary>Escolhe o lugar antes da queda e o anota: a célula livre mais perto de onde mira.</summary>
@@ -120,6 +123,11 @@ public static class Landings
             Put(world, fall with { Stage = SkyFallStage.Done, Seeker = null });
             return;
         }
+        if (fall.Npc is null && (world.Invention?.LeavingIndex(fall.Leaving ?? -1) ?? -1) < 0)
+        {
+            Close(world, fall); // a pedra já não está ali
+            return;
+        }
         if (fall.Seeker is { } seeker)
         {
             var who = world.FindNpc(new NpcId(seeker));
@@ -134,6 +142,7 @@ public static class Landings
             }
         }
         if (fall.Seeker is null) Recruit(world, ctx, fall, world.CosmosRules!.Events.Falling.NoticeKm);
+        if (fall.Npc is null && fall.Seeker is null && ctx.CurrentMs - fall.AtMs > ForgetDays * world.Cosmos!.DayMs && Find(world, id)!.Seeker is null) return; // só quem passar por cima a acha
         ScheduleWatch(ctx, fall);
     }
 
