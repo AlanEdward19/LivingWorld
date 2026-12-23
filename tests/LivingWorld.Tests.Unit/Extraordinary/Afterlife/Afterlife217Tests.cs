@@ -169,7 +169,10 @@ public sealed partial class Afterlife217Tests
         Give(arm, npc, Ageless);
         npc.SetHealth(60);
         long age = arm.Now - npc.BirthDate.TotalHours, controlAge = arm.Now - control.BirthDate.TotalHours;
-        double risk = MortalitySystem.WindowRisk(arm.World, npc, arm.Now, arm.World.Calendar.HoursPerMonth);
+        // #167: o frio do mês também pesa no risco, e 60 dias depois é outra estação: compara-se o risco do corpo, sem ela
+        double Risk() => MortalitySystem.WindowRisk(arm.World, npc, arm.Now, arm.World.Calendar.HoursPerMonth)
+            / LivingWorld.Simulation.Climate.WeatherNow.SeasonHazard(arm.World, arm.Now);
+        double risk = Risk();
 
         arm.Days(60);
 
@@ -178,7 +181,7 @@ public sealed partial class Afterlife217Tests
         Assert.True(npc.Health > 60);
         Assert.Contains(arm.Of(WorldEventKind.ExtraordinaryCostPaid), e => e.Payload.Contains(Ageless, StringComparison.Ordinal));
         npc.SetHealth(60);
-        Assert.Equal(risk, MortalitySystem.WindowRisk(arm.World, npc, arm.Now, arm.World.Calendar.HoursPerMonth), 4); // e quem lê a idade vê a mesma
+        Assert.Equal(risk, Risk(), 4); // e quem lê a idade vê a mesma
 
         Kill(arm, npc);
         Assert.False(npc.IsAlive); // sem idade não é sem morte
