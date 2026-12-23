@@ -81,7 +81,9 @@ public sealed partial class PlayerCommandGateway
             var world = host.Current;
             if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
             if (world.FindNpc(new NpcId(npcId)) is not { } other) return new(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} pessoa desconhecida");
-            return new PlayerReply(StatusCodes.Status200OK, new { playerId, npcId, name = PossessorLore.NameFor(world, npc, other), choices = DialogueOffers.For(world, npc, other) }, null);
+            return new PlayerReply(StatusCodes.Status200OK, PossessorLore.RulesFor(world, npc) is null // #209: só onde a regra vale a resposta diz por que nome chamar a pessoa
+                ? new { playerId, npcId, choices = DialogueOffers.For(world, npc, other) }
+                : (object)new { playerId, npcId, name = PossessorLore.NameFor(world, npc, other), choices = DialogueOffers.For(world, npc, other) }, null);
         }
     }
 
