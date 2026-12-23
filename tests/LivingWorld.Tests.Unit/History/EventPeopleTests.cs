@@ -14,7 +14,7 @@ public class EventPeopleTests
     [Fact]
     public void Every_kind_of_event_declares_where_its_people_are()
     {
-        Assert.Empty(Enum.GetValues<WorldEventKind>().Where(kind => EventPeople.FieldsOf(kind) is null));
+        Assert.DoesNotContain(Enum.GetValues<WorldEventKind>(), kind => EventPeople.FieldsOf(kind) is null);
     }
 
     /// <summary>O formato documentado em <see cref="WorldEventKind"/> é a outra ponta: campo com gente tem nome de gente, e o que começa por uma pessoa
