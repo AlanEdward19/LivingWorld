@@ -13,7 +13,11 @@ internal sealed class NpcWakeQueue
     private readonly record struct Slot(long Ms, long Sequence);
     private readonly record struct Entry(long NpcId, long Sequence);
 
-    private readonly Dictionary<long, Slot> _byNpc = new();
+    // #525 (custo): o despertar de cada pessoa em páginas pelo id (vizinhos no id são vizinhos na memória): cada um é lido, tirado e posto
+    // de novo a cada hora, e no dicionário eram três buscas espalhadas. Sequência 0: sem despertar (a guardada é a do agendamento mais um)
+    private const int PageBits = 8;
+    private Slot[]?[] _byNpc = [];
+    private int _count;
     private readonly Dictionary<long, List<Entry>> _byTick = new(); // hora de fecho → entradas
 
     // AD-197c: piso do instante mais cedo de cada balde, só dos instantes fora da hora cheia (só desce ao agendar; refeito ao coletar;
@@ -24,13 +28,15 @@ internal sealed class NpcWakeQueue
     private readonly Stack<List<Entry>> _spare = new();
     private const int MaxSpareBuckets = 8;
 
-    public int Count => _byNpc.Count;
+    public int Count => _count;
 
     /// <summary>Agenda (ou move) o despertar do NPC para o instante <paramref name="ms"/>. O anterior, se houver, deixa de
     /// valer.</summary>
     public void Schedule(long npcId, long ms, long sequence)
     {
-        _byNpc[npcId] = new Slot(ms, sequence);
+        ref var mine = ref SlotOf(npcId);
+        if (mine.Sequence == 0) _count++;
+        mine = new Slot(ms, sequence + 1);
         long key = WorldMillis.ToHourCeiling(ms);
         if (!_byTick.TryGetValue(key, out var bucket))
         {
@@ -82,7 +88,8 @@ internal sealed class NpcWakeQueue
                 if (slot.Ms < nextEarliest) nextEarliest = slot.Ms;
                 continue;
             }
-            _byNpc.Remove(entry.NpcId);
+            SlotOf(entry.NpcId) = default;
+            _count--;
             npcIds.Add(entry.NpcId);
         }
 
@@ -112,15 +119,18 @@ internal sealed class NpcWakeQueue
     }
 
     /// <summary>Instante (milissegundos) do despertar pendente do NPC, ou nulo.</summary>
-    public long? MsOf(long npcId) => _byNpc.TryGetValue(npcId, out var slot) ? slot.Ms : null;
+    public long? MsOf(long npcId) => TryGet(npcId, out var slot) ? slot.Ms : null;
 
     /// <summary>Estado canônico: um despertar por NPC, em ordem crescente de id.</summary>
     public IReadOnlyList<PendingNpcWake> Snapshot()
     {
-        var result = new List<PendingNpcWake>(_byNpc.Count);
-        foreach (var (npcId, slot) in _byNpc)
-            result.Add(new PendingNpcWake(npcId, slot.Ms, slot.Sequence));
-        result.Sort(static (a, b) => a.NpcId.CompareTo(b.NpcId));
+        var result = new List<PendingNpcWake>(_count);
+        for (int page = 0; page < _byNpc.Length; page++)
+        {
+            if (_byNpc[page] is not { } slots) continue;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i].Sequence != 0) result.Add(new PendingNpcWake(((long)page << PageBits) + i, slots[i].Ms, slots[i].Sequence - 1));
+        }
         return result;
     }
 
@@ -134,5 +144,19 @@ internal sealed class NpcWakeQueue
 
     /// <summary>A entrada vale se é o agendamento registrado do NPC (a sequência é única por agendamento).</summary>
     private bool IsCurrent(Entry entry, out Slot slot) =>
-        _byNpc.TryGetValue(entry.NpcId, out slot) && slot.Sequence == entry.Sequence;
+        TryGet(entry.NpcId, out slot) && slot.Sequence == entry.Sequence + 1;
+
+    private bool TryGet(long npcId, out Slot slot)
+    {
+        long page = npcId >> PageBits;
+        slot = (ulong)page < (ulong)_byNpc.Length && _byNpc[page] is { } slots ? slots[npcId & ((1 << PageBits) - 1)] : default;
+        return slot.Sequence != 0;
+    }
+
+    private ref Slot SlotOf(long npcId)
+    {
+        int page = checked((int)(npcId >> PageBits));
+        if (page >= _byNpc.Length) Array.Resize(ref _byNpc, Math.Max(page + 1, _byNpc.Length * 2));
+        return ref (_byNpc[page] ??= new Slot[1 << PageBits])[npcId & ((1 << PageBits) - 1)];
+    }
 }

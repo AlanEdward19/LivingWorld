@@ -285,16 +285,19 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         if (gain > 0) _pending.Add((skillType, gain));
     }
 
+    private static readonly Npc?[] NoWorkers = [];
+
     /// <summary>AD-151: os três trabalhando de menor Id em cada célula, calculados uma vez por passada (a varredura da célula por
     /// observador era quadrática: com a vila toda na fazenda, 2× o custo do sistema). Ninguém muda de lugar nem de ação dentro da
     /// passada, então a escolha é a mesma: o primeiro que não é o próprio observador nem o mestre dele.</summary>
     private Npc?[] WorkersAt(WorldState world, LivingWorld.Domain.Geography.CellCoord cell)
     {
         if (_workersByCell.TryGetValue(cell, out var known)) return known;
-        var lowest = new Npc?[3];
+        var lowest = NoWorkers;
         foreach (var other in world.AliveNpcIndex.At(cell))
         {
             if (other.CurrentAction != ActionType.Work) continue;
+            if (ReferenceEquals(lowest, NoWorkers)) lowest = new Npc?[3];
             for (int k = 0; k < lowest.Length; k++)
             {
                 if (lowest[k] is { } held && held.Id.Value <= other.Id.Value) continue;

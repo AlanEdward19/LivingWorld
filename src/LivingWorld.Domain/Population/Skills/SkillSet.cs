@@ -29,7 +29,8 @@ public sealed class SkillSet
     public SkillSet WithGain(SkillType type, double delta, double cap)
     {
         double newValue = Math.Clamp(Get(type) + delta, 0.0, cap);
-        var copy = new Dictionary<int, double>(Values) { [type.Id] = newValue };
+        var copy = SkillValues.CopyOf(Values);
+        copy.Set(type.Id, newValue);
         return new SkillSet(copy);
     }
 
@@ -38,11 +39,11 @@ public sealed class SkillSet
     /// fonte.</summary>
     public SkillSet WithGains(IReadOnlyList<(SkillType Type, double Delta)> deltas, double cap)
     {
-        var copy = new Dictionary<int, double>(Values);
+        var copy = SkillValues.CopyOf(Values);
         for (int i = 0; i < deltas.Count; i++) // #413: por índice; o foreach pela interface encaixotava o enumerador da lista a cada aprendiz
         {
             var (type, delta) = deltas[i];
-            copy[type.Id] = Math.Clamp(copy.GetValueOrDefault(type.Id, 0.0) + delta, 0.0, cap);
+            copy.Set(type.Id, Math.Clamp(copy.GetValueOrDefault(type.Id, 0.0) + delta, 0.0, cap));
         }
 
         return new SkillSet(copy);

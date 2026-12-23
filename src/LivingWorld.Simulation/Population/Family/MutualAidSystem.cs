@@ -35,6 +35,8 @@ public sealed class MutualAidSystem : ISimulationSystem
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
 
+    private readonly List<Npc> _members = []; // os vivos da casa da vez
+
     public void Tick(WorldState world, TickContext ctx)
     {
         var economy = world.EconomyRules;
@@ -49,11 +51,10 @@ public sealed class MutualAidSystem : ISimulationSystem
 
         foreach (var household in world.Households.OrderBy(h => h.Id.Value))
         {
-            var members = household.Members
-                .Select(id => world.FindNpc(id))
-                .Where(npc => npc is { IsAlive: true })
-                .Select(npc => npc!)
-                .ToList();
+            var members = _members;
+            members.Clear();
+            foreach (var id in household.Members)
+                if (world.FindNpc(id) is { IsAlive: true } living) members.Add(living);
             if (members.Count == 0) continue;
 
             long count = members.Count;
