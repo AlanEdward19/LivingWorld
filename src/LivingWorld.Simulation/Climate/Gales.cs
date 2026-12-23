@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -12,6 +13,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Emergence;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -35,6 +37,9 @@ internal static class Gales
     /// <summary>O vendaval chegou nesta hora: na anterior ainda não soprava.</summary>
     public static bool BeginsNow(WorldState world) => WindNow(world) > 0 && WindAt(world, -1) == 0;
 
+    /// <summary>Sopra vendaval, ou ele acabou nesta hora: quem está a caminho larga a ida e decide de novo de onde o corpo está.</summary>
+    public static bool Unsettled(WorldState world) => WindNow(world) > 0 || WindAt(world, -1) > 0;
+
     private static double WindAt(WorldState world, int offset) =>
         Today(world) is { } winds && winds[world.CurrentDate.TotalHours % world.Calendar.HoursPerDay + 1 + offset] is var wind && wind >= RulesOf(world)!.WindMs ? wind : 0;
 
@@ -52,13 +57,17 @@ internal static class Gales
         world.ClimateRules.Weather!.Site is { } site && PlanetClimates.Of(world) is { } planet
             ? PlanetStorms.WindsFrom(planet.WeatherFor(world.Calendar), site, day * world.Calendar.HoursPerDay - 1, world.Calendar.HoursPerDay + 1, rules.WindMs) : null;
 
-    /// <summary>Está na rua: em viagem, na lida do campo ou numa célula sem prédio. Quem saiu do mapa (no turno, na loja) não conta.</summary>
+    /// <summary>Está na rua: em viagem, na lida do campo (ou ainda nele depois do turno) ou numa célula sem prédio. Quem saiu do mapa (no turno, na loja) não conta.</summary>
     public static bool InTheOpen(WorldState world, Npc npc)
     {
         if (npc.IsAway || world.Careers is not null && Careers.CareerWork.IsAway(world, npc)) return false;
-        return npc.CurrentAction == ActionType.Travel || !BuildingGroundIndex.Covered(world, npc.CurrentLocation)
+        return npc.CurrentAction == ActionType.Travel || !BuildingGroundIndex.Covered(world, npc.CurrentLocation) || AtOpenPost(world, npc)
             || npc.CurrentAction == ActionType.Work && WorksInTheOpen(world, npc);
     }
+
+    /// <summary>O lugar é o prédio da oficina, mas o corpo está no posto fora da planta dele: o canteiro da lavoura.</summary>
+    public static bool AtOpenPost(WorldState world, Npc npc) =>
+        npc.Interior is { Floor.Value: 0 } && npc.CurrentAction != ActionType.Travel && PlayerGround.InsideBuilding(world, npc) is null;
 
     private static bool WorksInTheOpen(WorldState world, Npc npc) =>
         npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || place.Location != npc.CurrentLocation || WorkStands.IsField(place);
@@ -77,15 +86,74 @@ internal static class Gales
         return !leaves || !BuildingGroundIndex.Covered(world, npc.CurrentLocation) ? null : wanted == ActionType.Sleep ? ActionType.Sleep : ActionType.Idle;
     }
 
-    /// <summary>Para onde corre quem viaja no vendaval; nulo sem vendaval, já abrigado ou sem abrigo a que se chegue a pé.</summary>
-    public static CellCoord? RefugeFor(WorldState world, Npc npc) =>
-        WindNow(world) is > 0 and var wind && Shelters(world, npc, world.CurrentDate.TotalHours) ? RefugeOf(world, npc, wind) : null;
+    /// <summary>Para onde corre quem viaja no vendaval; nulo sem vendaval, já abrigado ou sem abrigo a que se chegue a pé. A ida em curso não muda de
+    /// destino no meio (quem muda para e parte de onde está: <see cref="Unsettled"/>).</summary>
+    public static CellCoord? RefugeFor(WorldState world, Npc npc)
+    {
+        if (!Unsettled(world) || !DecidesAlone(npc)) return null;
+        if (npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } heading && heading != npc.CurrentLocation) return heading;
+        return WindNow(world) is > 0 and var wind && Shelters(world, npc, world.CurrentDate.TotalHours) ? RefugeOf(world, npc, wind) : null;
+    }
 
-    private static bool Shelters(WorldState world, Npc npc, long now) =>
-        npc.ControllerId is null && npc.ControlledAction is null && 100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < WaterFetch.StarvingDeficit;
+    private static bool DecidesAlone(Npc npc) => npc.ControllerId is null && npc.ControlledAction is null;
+
+    /// <summary>Quem obedece ao vendaval: todos, menos quem está à beira de morrer de fome ou de sede e quem sai por alguém da casa que está.</summary>
+    public static bool Shelters(WorldState world, Npc npc, long now) =>
+        DecidesAlone(npc) && !Dying(npc.HungerAt(now)) && !Dying(npc.ThirstAt(now)) && !Provides(world, npc, now);
+
+    private static bool Dying(int level) => 100 - level >= WaterFetch.StarvingDeficit;
+
+    /// <summary>Uma criança ou um doente de cama da casa está à beira de morrer do que a despensa não tem, e é esta pessoa quem vai buscar: o morador de
+    /// menor id que pode sair (e, para a comida, pagar).</summary>
+    private static bool Provides(WorldState world, Npc npc, long now)
+    {
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home || home.Members.Count < 2) return false;
+        bool noFood = home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) < 1;
+        bool noWater = home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.WaterResourceId)) < 1;
+        if (!noFood && !noWater) return false;
+        bool hungry = false, thirsty = false;
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { IsAlive: true, IsAway: false } member && NeedsCare(world, member))
+            {
+                hungry |= noFood && Dying(member.HungerAt(now));
+                thirsty |= noWater && Dying(member.ThirstAt(now));
+            }
+        if (!hungry && !thirsty) return false;
+        Npc? goes = null;
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { IsAlive: true, IsAway: false } member && DecidesAlone(member) && !NeedsCare(world, member)
+                && (thirsty || member.Wallet.Amount >= 1) && (goes is null || member.Id.Value < goes.Id.Value))
+                goes = member;
+        return goes == npc;
+    }
+
+    private static bool NeedsCare(WorldState world, Npc npc) =>
+        world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == Domain.Population.Body.LifeStage.Child || Health.SickBehavior.IsBedridden(world, npc.Id);
+
+    /// <summary>Quem chega ao abrigo que não é a sua casa fica no piso livre menos cheio do prédio, não na célula da porta com todos os outros.</summary>
+    public static void OnArrived(WorldState world, Npc npc, CellCoord at)
+    {
+        if (WindNow(world) == 0 || npc.ControllerId is not null || npc.Interior is not null || HomeLocation(world, npc) == at
+            || BuildingGroundIndex.Covering(world, at) is not { } building) return;
+        var free = BuildingOccupancySystem.OverflowSpots(building, world.ObjectCatalog);
+        if (free.Count == 0) return;
+        var taken = new Dictionary<(int, CellCoord), int>();
+        foreach (var other in world.AliveNpcIndex.LocatedAt(at))
+            if (other.Interior is { } inside && inside.Building == building.Id)
+                taken[(inside.Floor.Value, inside.LocalCell)] = taken.GetValueOrDefault((inside.Floor.Value, inside.LocalCell)) + 1;
+        var spot = free.MinBy(s => taken.GetValueOrDefault((s.Floor, s.Cell)));
+        InteriorEntry.TryEnter(world, npc, building.Id, new FloorLevel(spot.Floor), spot.Cell);
+    }
+
+    /// <summary>No vendaval, quem está dentro de um prédio e não saiu a caminho fica nele, no lugar em que está.</summary>
+    public static bool KeepsInside(WorldState world, Npc npc) =>
+        WindNow(world) > 0 && npc.IsAlive && npc.CurrentAction != ActionType.Travel && !AtOpenPost(world, npc) && BuildingGroundIndex.Covered(world, npc.CurrentLocation);
+
+    private static CellCoord? HomeLocation(WorldState world, Npc npc) =>
+        npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home ? home.Location : null;
 
     /// <summary>A própria casa, se fica a poucos minutos (<see cref="GaleRules.HomeWalkMinutes"/>); senão, para quem está na rua, o teto mais perto:
-    /// ela ou qualquer oficina com prédio (empate: a casa, depois a de menor id).</summary>
+    /// ela ou a oficina com prédio mais perto (empate: a casa, depois a de menor id).</summary>
     private static CellCoord? RefugeOf(WorldState world, Npc npc, double wind)
     {
         var rules = RulesOf(world)!;
@@ -118,20 +186,20 @@ internal static class Gales
     /// <summary>A hora do vendaval: quando chega, avisa e acorda quem está na rua; nas seguintes, fere parte de quem ficou.</summary>
     public static void Hour(WorldState world, TickContext ctx, GaleRules rules)
     {
+        if (!Unsettled(world)) return;
         double wind = WindNow(world);
-        if (wind == 0) return;
         var alive = world.AliveNpcIndex.Alive;
+        if (wind == 0) // acabou agora: quem ainda corria para o abrigo decide de novo
+        {
+            Wake(world, alive.Where(n => n.IsAlive && n.CurrentAction == ActionType.Travel));
+            return;
+        }
+
         if (BeginsNow(world))
         {
-            var awake = new HashSet<long>(world.NpcWakeBatch.Select(n => n.Id.Value));
-            int caught = 0;
-            foreach (var npc in alive)
-            {
-                if (!npc.IsAlive || !InTheOpen(world, npc)) continue;
-                caught++;
-                if (npc.ControllerId is null && awake.Add(npc.Id.Value)) world.AddNpcWake(npc);
-            }
-            ctx.LogEvent(WorldEventKind.GaleBegan, string.Create(CultureInfo.InvariantCulture, $"{Math.Round(wind * 10)}|{caught}"), GaleSystem.SystemName);
+            var caught = alive.Where(n => n.IsAlive && InTheOpen(world, n)).ToList();
+            Wake(world, caught);
+            ctx.LogEvent(WorldEventKind.GaleBegan, string.Create(CultureInfo.InvariantCulture, $"{Math.Round(wind * 10)}|{caught.Count}"), GaleSystem.SystemName);
             return;
         }
 
@@ -147,6 +215,13 @@ internal static class Gales
         }
         if (dying is null) return;
         foreach (var npc in dying) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "vendaval");
+    }
+
+    private static void Wake(WorldState world, IEnumerable<Npc> people)
+    {
+        var awake = new HashSet<long>(world.NpcWakeBatch.Select(n => n.Id.Value));
+        foreach (var npc in people)
+            if (npc.ControllerId is null && awake.Add(npc.Id.Value)) world.AddNpcWake(npc);
     }
 }
 

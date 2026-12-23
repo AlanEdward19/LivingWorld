@@ -19,6 +19,24 @@ public sealed partial class BehaviorDecisionSystem
         occupancy.Add(destination);
     }
 
+    /// <summary>#317: o vendaval faz largar a ida ou o canteiro. A pessoa passa a estar onde o corpo está (a célula do caminho, a do canteiro) e o que
+    /// escolher começa dali, agora; <see cref="Npc.CurrentLocation"/> é a origem da ida até a chegada, e dela a pessoa saltaria. Quem voa segue.</summary>
+    private static void StandWhereTheBodyIs(WorldState world, Npc npc, long now, long nowMs, GroundOccupancy occupancy)
+    {
+        if (npc.ControllerId is not null || npc.ControlledAction is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return;
+        CellCoord here;
+        if (npc.CurrentAction == ActionType.Travel)
+        {
+            if (npc.TravelLegTo is not { } to || to == npc.CurrentLocation || npc.TravelLegEndMs <= nowMs) return;
+            here = TravelPose.CellAt(world, npc, nowMs);
+            npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        }
+        else if (LivingWorld.Simulation.Climate.Gales.AtOpenPost(world, npc)) here = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc);
+        else return;
+        npc.ExitBuilding();
+        if (here != npc.CurrentLocation) MoveTracked(npc, here, now, occupancy);
+    }
+
     private static string AmbientPurpose(ActionType action) => action switch
     {
         ActionType.Idle => "ambient-Idle",

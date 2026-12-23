@@ -30,9 +30,11 @@ horas: o dia do planeta pode ter 6 ou 240 h.
   dia só acrescenta o que o vento subiu desde a véspera: um vendaval de vários dias conta pelo dia mais forte, e o que amaina e volta a subir fere de novo. Entra no `DamagePm` do prédio e na obra de reparo paga pelo dono (ADR-0073). Dado: `Storms.WindDamage`
   (ausente ou nulo = sem dano; o mundo do menu o liga). Prédio interditado ou caído: #754.
 - **Gente e lavoura** (#317, `Gales`): na hora em que o vento da tempestade passa de 17,2 m/s (força 8 de Beaufort), quem está na rua larga o que
-  faz e corre para casa ou, a mais de 15 min dela, para o prédio mais perto. Quem trabalha debaixo de teto segue; os outros não saem, salvo à beira
-  de morrer de fome ou sede. Acima de 20,8 m/s (força 9), cada hora na rua pode ferir, também o corpo do jogador, e o fraco morre. O grão em pé perde
-  20% por dia. O vento de cada hora sai do caminho da tempestade, fora do snapshot. Dado: `Storms.Gale` (ausente ou nulo = nada; o mundo do menu o liga).
+  faz, de onde o corpo está (no meio do caminho, no canteiro), e corre para casa ou, a mais de 15 min dela, para a casa ou a oficina com prédio mais
+  perto, onde cada um fica num lugar do piso. Quem trabalha debaixo de teto segue; os outros não saem, salvo à beira de morrer de fome ou sede, ou
+  quem vai buscar o que falta em casa para a criança ou o doente que está (um por casa). Acima de 20,8 m/s (força 9), cada hora na rua pode ferir,
+  também o corpo do jogador, e o fraco morre. O grão em pé perde 20% por dia. O vento de cada hora sai do caminho da tempestade, fora do snapshot.
+  Dado: `Storms.Gale` (ausente ou nulo = nada; o mundo do menu o liga).
 
 ## Rota `GET /planet/{bodyId}/weather?atMs=`
 `bodyId` = `home` ou `home_world` (o planeta da cidade). `atMs` = hora do mundo em ms (ausente = agora). Resposta: `w` 72, `h` 36 (linha 0 no norte,

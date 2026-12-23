@@ -2,11 +2,21 @@ using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Production;
+using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Climate.Planet;
@@ -21,13 +31,14 @@ public sealed class GaleTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private sealed record Village(WorldState World, WorldClock Clock, Log Log, long Hour, double Wind);
+    private sealed record Village(WorldState World, WorldClock Clock, Log Log, long End, double Wind);
 
     /// <summary>A vila uma hora antes do primeiro vendaval que chega entre 9 h e 15 h e ainda cresce por 6 h; <paramref name="gale"/> nulo = sem a regra.</summary>
     private static Village BeforeTheGale(string? gale)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!;
         root["Seed"] = 7;
+        root["Multiverse"] = new JsonObject(); // para a linha do tempo filha
         root["Climate"]!["Weather"]!["LatitudeDeg"] = 21;
         var planet = root["Climate"]!["Weather"]!["Planet"]!;
         planet["Tectonics"]!["SiteLongitudeDeg"] = 120;
@@ -48,7 +59,9 @@ public sealed class GaleTests
         var clock = new WorldClock(loaded.Value.Clock.Systems, loaded.Value.Clock.MaxIterationsPerTick, log);
         clock.Run(world, at - 1 - world.CurrentDate.TotalHours);
         log.Events.Clear(); // os vendavais de antes, que chegaram noutra hora
-        return new Village(world, clock, log, at, Wind(at));
+        long end = at;
+        while (Wind(end) >= 17.2) end++;
+        return new Village(world, clock, log, end, Wind(at));
     }
 
     private static int InTheOpen(WorldState world) => world.AliveNpcIndex.Alive.Count(n => Gales.InTheOpen(world, n));
@@ -109,9 +122,15 @@ public sealed class GaleTests
     public void Whoever_stays_in_the_street_is_hurt()
     {
         var v = BeforeTheGale("""{ "HurtMs": 17.2, "HurtPerHourPerMs": 1 }""");
-        var outside = v.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction != ActionType.Travel && !BuildingGroundIndex.Covered(v.World, n.CurrentLocation)).Take(2).ToList();
-        Assert.Equal(2, outside.Count);
-        foreach (var npc in outside) npc.SetControlledAction(ActionType.Idle);
+        var outside = v.World.AliveNpcIndex.Alive.Where(n => n.CurrentAction == ActionType.Idle && !n.IsAway).Take(2).ToList();
+        foreach (var npc in outside)
+        {
+            var street = npc.CurrentLocation;
+            while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
+            npc.ExitBuilding();
+            npc.MoveTo(street, v.World.CurrentDate.TotalHours);
+            npc.SetControlledAction(ActionType.Idle);
+        }
         v.Clock.Run(v.World, 1);
         Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.GaleInjury); // a hora de correr
         outside[0].SetHealth(80);
@@ -126,16 +145,158 @@ public sealed class GaleTests
         Assert.True(hurt.Count <= 5, $"{hurt.Count} feridos: quem se abrigou não se fere");
     }
 
-    /// <summary>O vento de cada hora sai do caminho da tempestade, não do snapshot: salvo no meio do vendaval, o mundo reaberto segue igual.</summary>
+    /// <summary>Quem o vendaval pega no caminho ou no canteiro segue de onde o corpo está: do começo ao fim dele, minuto a minuto, ninguém que
+    /// estava na rua anda mais do que o passo permite. Antes a pessoa saltava para a origem da ida, ou chegava ao abrigo no mesmo instante.</summary>
     [Fact]
-    public void A_world_saved_in_the_gale_goes_on_the_same()
+    public void Nobody_caught_on_the_way_jumps()
+    {
+        var v = BeforeTheGale("{}");
+        var jumps = new List<string>();
+        int atStart = CaughtAtTheHour(v.World, v.Clock, jumps, begins: true);
+        while (v.World.CurrentDate.TotalHours < v.End - 1) v.Clock.Run(v.World, 1);
+        int atEnd = CaughtAtTheHour(v.World, v.Clock, jumps, begins: false);
+        Assert.True(atStart >= 5 && atEnd >= 5, $"largaram a ida no meio: {atStart} no começo, {atEnd} no fim");
+        Assert.True(jumps.Count == 0, $"{jumps.Count} saltos: {string.Join("; ", jumps.Take(8))}");
+    }
+
+    /// <summary>De hora cheia: 12 s antes da próxima, quarenta pessoas saem para longe; dali em diante, de 2 em 2 s por 10 min, mede o passo de quem está na rua.</summary>
+    private static int CaughtAtTheHour(WorldState world, WorldClock clock, List<string> jumps, bool begins)
+    {
+        const int Step = 2_000;
+        const double MaxMps = 3; // ninguém anda a isto
+        for (int m = 0; m < 59; m++) clock.Tick(world, 60_000);
+        for (int s = 0; s < 48; s += 2) clock.Tick(world, Step);
+        double Far(Npc n, Workplace w) => Math.Pow(w.Location.X - n.CurrentLocation.X, 2) + Math.Pow(w.Location.Y - n.CurrentLocation.Y, 2);
+        foreach (var npc in world.AliveNpcIndex.Alive.Where(n => n.Employer is not null && n.CurrentAction != ActionType.Travel && !n.IsAway && n.BodyTask is null).Take(40).ToList())
+        {
+            npc.Hire(world.Workplaces.MaxBy(w => (Far(npc, w), -w.Id.Value))!.Id);
+            BehaviorDecisionSystem.GoToWorkNow(world, new TickContext(world, world.Rng, world.Scheduler), npc);
+        }
+
+        var last = new Dictionary<long, (CellCoord Pose, bool Outside, CellCoord? To)>();
+        int caught = 0;
+        for (int s = 0; s < 600; s += 2)
+        {
+            clock.Tick(world, Step);
+            if (world.CurrentDate.MillisecondOfHour == 0) Assert.Equal(begins, Gales.WindNow(world) > 0);
+            foreach (var npc in world.AliveNpcIndex.Alive)
+            {
+                var pose = PlayerGround.PoseOf(world, npc);
+                if (last.TryGetValue(npc.Id.Value, out var was) && was.Outside)
+                {
+                    double meters = Math.Sqrt(Math.Pow(pose.X - was.Pose.X, 2) + Math.Pow(pose.Y - was.Pose.Y, 2)) * WorldScale.CellMeters;
+                    bool arrived = was.To is { } to && npc.CurrentLocation == to; // a porta e, dela, o lugar no piso
+                    if (world.CurrentDate.MillisecondOfHour == 0 && was.To is not null && !arrived && npc.TravelLegTo != was.To) caught++;
+                    if (!arrived && meters > MaxMps * Step / 1000) jumps.Add($"{(begins ? "começo" : "fim")} {s} s, pessoa {npc.Id.Value} ({npc.CurrentAction}): {meters:F0} m");
+                }
+                last[npc.Id.Value] = (pose, npc.ControllerId is null && Gales.InTheOpen(world, npc), npc.CurrentAction == ActionType.Travel ? npc.TravelLegTo : null);
+            }
+        }
+        return caught;
+    }
+
+    /// <summary>A oficina que abriga muita gente a recebe espalhada pelo piso, não numa célula só.</summary>
+    [Fact]
+    public void A_full_shelter_spreads_the_people_over_its_floor()
+    {
+        var v = BeforeTheGale("""{ "HomeWalkMinutes": 0 }""");
+        for (int m = 0; m < 59; m++) v.Clock.Tick(v.World, 60_000);
+        var smithy = v.World.Workplaces.First(w => !WorkStands.IsField(w)).Location;
+        var street = smithy;
+        while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
+        foreach (var npc in v.World.AliveNpcIndex.Alive.Where(n => !n.IsAway && n.CurrentAction != ActionType.Travel).Take(16).ToList())
+        {
+            npc.ExitBuilding();
+            npc.SetCurrentActionAtMs(ActionType.Idle, v.World.CurrentDate.TotalMilliseconds);
+            npc.MoveTo(street, v.World.CurrentDate.TotalHours);
+        }
+        for (int m = 0; m < 10; m++) v.Clock.Tick(v.World, 60_000);
+        var inShelter = v.World.AliveNpcIndex.Alive.Where(n => n.CurrentLocation == smithy && n.CurrentAction != ActionType.Travel).ToList();
+        Assert.True(inShelter.Count >= 12, $"só {inShelter.Count} na oficina");
+        int crowd = inShelter.GroupBy(n => (n.Interior?.Building, n.Interior?.Floor, n.Interior?.LocalCell)).Max(g => g.Count());
+        Assert.True(crowd == 1, $"{crowd} de {inShelter.Count} na mesma célula");
+    }
+
+    /// <summary>A criança à beira de morrer numa casa sem nada na despensa: um adulto dela sai no vendaval, os outros ficam.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Someone_goes_out_for_a_starving_child(bool thirst)
     {
         var v = BeforeTheGale("{}");
         v.Clock.Run(v.World, 2);
-        var reopened = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(v.World, out _));
-        v.Clock.Run(v.World, 12);
-        new WorldClock(v.Clock.Systems, v.Clock.MaxIterationsPerTick, new Log()).Run(reopened, 12);
+        long now = v.World.CurrentDate.TotalHours;
+        bool Child(Npc n) => v.World.LifeStageRules.LifeStageOf(n.AgeYears(v.World.CurrentDate)) == LifeStage.Child;
+        var home = v.World.Households.First(h => h.Members.Select(m => v.World.FindNpc(m)!) is var all && all.Any(Child)
+            && all.Count(n => !Child(n) && n.Wallet.Amount >= 1 && Gales.Shelters(v.World, n, now)) >= 2);
+        var members = home.Members.Select(m => v.World.FindNpc(m)!).ToList();
+        var resource = new ResourceType(thirst ? v.World.EconomyRules.WaterResourceId : v.World.EconomyRules.FoodResourceId);
+        var child = members.First(Child);
+        if (thirst) child.SetThirst(3, now); else child.SetHunger(3, now);
+        home.Deposit(resource, 1);
+        Assert.All(members.Where(n => !Child(n)), n => Assert.True(Gales.Shelters(v.World, n, now))); // há na despensa: ninguém sai
+        Assert.True(home.Withdraw(resource, home.Stock[resource]).IsSuccess);
+        var goes = Assert.Single(members.Where(n => !Child(n)), n => !Gales.Shelters(v.World, n, now));
+        bool left = false;
+        for (int m = 0; m < 120 && !left; m++)
+        {
+            v.Clock.Tick(v.World, 60_000);
+            Assert.DoesNotContain(members, n => n != goes && n.IsAlive && Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours) && Gales.InTheOpen(v.World, n));
+            left = goes.CurrentAction == ActionType.Travel;
+        }
+        Assert.True(left, $"{goes.Id.Value} não saiu: {goes.CurrentAction}");
+    }
+
+    /// <summary>O vento de cada hora sai do caminho da tempestade, não do snapshot: salvo no meio do vendaval, na hora cheia ou com gente no meio do
+    /// caminho, nos dois formatos, o mundo reaberto segue igual.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(10, false)]
+    [InlineData(10, true)]
+    public void A_world_saved_in_the_gale_goes_on_the_same(int seconds, bool json)
+    {
+        var v = BeforeTheGale("{}");
+        if (seconds == 0) v.Clock.Run(v.World, 1);
+        else
+        {
+            for (int m = 0; m < 60; m++) v.Clock.Tick(v.World, 60_000);
+            v.Clock.Tick(v.World, seconds * 1000);
+        }
+        if (seconds > 0) Assert.Contains(v.World.AliveNpcIndex.Alive, n => n.CurrentAction == ActionType.Travel);
+        Assert.True(Gales.WindNow(v.World) > 0);
+        var reopened = json ? WorldSnapshot.Deserialize(WorldSnapshot.Serialize(v.World)) : PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(v.World, out _));
+        Follow(v.Clock, v.World, seconds);
+        Follow(new WorldClock(v.Clock.Systems, v.Clock.MaxIterationsPerTick, new Log()), reopened, seconds);
         Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(reopened));
+    }
+
+    private static void Follow(WorldClock clock, WorldState world, int seconds)
+    {
+        for (int s = seconds; s is > 0 and < 3600; s += 10) clock.Tick(world, 10_000);
+        clock.Run(world, 12);
+    }
+
+    /// <summary>A linha do tempo filha aberta no meio do vendaval tem outra semente, mas o mesmo planeta: o mesmo vento, hora a hora, e a gente dela
+    /// segue abrigada.</summary>
+    [Fact]
+    public void A_child_timeline_opened_in_the_gale_has_the_same_gale()
+    {
+        var v = BeforeTheGale("{}");
+        v.Clock.Run(v.World, 2);
+        var child = PositionalSnapshot.DecodeFork(PositionalSnapshot.EncodeFull(v.World, out _), v.World.CurrentDate.TotalHours, null, _ => null,
+            tree => WorldFork.Rewrite(tree, new BranchId(1), "teste"), out _);
+        Assert.NotEqual(v.World.Seed, child.Seed);
+        int open = InTheOpen(child);
+        Assert.Equal(InTheOpen(v.World), open);
+        var clock = new WorldClock(v.Clock.Systems, v.Clock.MaxIterationsPerTick, new Log());
+        for (int h = 0; h < 8; h++)
+        {
+            Assert.Equal(Gales.WindNow(v.World), Gales.WindNow(child));
+            if (Gales.WindNow(child) > 0) Assert.True(InTheOpen(child) <= open + 1, $"{InTheOpen(child)} na rua da linha filha");
+            v.Clock.Run(v.World, 1);
+            clock.Run(child, 1);
+        }
     }
 
     [Fact]
@@ -143,8 +304,22 @@ public sealed class GaleTests
     {
         var v = BeforeTheGale("""{ "CropLoss": 0.3 }""");
         Assert.Equal(0.3, Gales.CropLoss(v.World)); // o dia inteiro do vendaval
+        const long Standing = 1_000_000;
+        long Left(WorldState world)
+        {
+            var log = new Log();
+            foreach (var farm in world.Workplaces.Where(WorkStands.IsField)) world.CropBatches.Single(c => c.Plot == farm.Location).Ripen(world.CurrentDate.TotalHours, Standing);
+            new CropSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler, log));
+            return world.CropBatches.Sum(c => c.Standing);
+        }
+        int fields = v.World.Workplaces.Count(WorkStands.IsField);
+        Assert.True(fields > 0);
+        long left = Left(v.World);
+        Assert.InRange(left, 1, (long)(0.7 * Standing * fields)); // o vendaval levou 30% antes de qualquer ceifa
         while (Gales.CropLoss(v.World) > 0) v.Clock.Run(v.World, 1);
         Assert.Equal(0, v.World.CurrentDate.TotalHours % 24); // acaba com o dia
+        long after = Left(v.World);
+        Assert.True(after > left + 0.2 * Standing * fields, $"{after} no dia seguinte, {left} no do vendaval");
     }
 
     [Theory]

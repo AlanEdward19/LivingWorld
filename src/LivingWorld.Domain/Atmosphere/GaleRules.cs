@@ -8,7 +8,7 @@ public sealed record GaleRules
     public double WindMs { get; init; } = 17.2;
     public double HurtMs { get; init; } = 20.8;
 
-    /// <summary>Quem está na rua a até tantos minutos de casa corre para casa; mais longe, para o prédio mais perto (escolhido).</summary>
+    /// <summary>Quem está na rua a até tantos minutos de casa corre para casa; mais longe, para a casa ou a oficina com prédio mais perto (escolhido).</summary>
     public double HomeWalkMinutes { get; init; } = 15;
 
     /// <summary>Chance de se ferir por hora na rua, por m/s acima de <see cref="HurtMs"/>, e a saúde que o ferimento tira (escolhidos).</summary>
