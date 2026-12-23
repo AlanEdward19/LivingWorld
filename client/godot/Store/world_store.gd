@@ -345,6 +345,11 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc.intent = int(visual.intent) if visual.get("intent") != null else -1
 		npc.intent_target = String(visual.intentTarget) if visual.get("intentTarget") != null else ""
 		npc.started = WorldTime.hours_of(visual, "actionStartedAtMs", -1)
+	var before_power: Dictionary = previous.get("power", {}) if previous is Dictionary else {}
+	if visual.get("power") is Dictionary: # #692: o poder à vista; quem não porta poder não tem a chave
+		npc["power"] = Parse.power(visual.power)
+	else:
+		npc.erase("power")
 	npc.route = Parse.route(visual.get("route")) # AD-176: rota de quem viaja (ausente = não viaja)
 	# #597 (AD-406): chegada e saída com a fração da hora (o motor manda o ms da perna): no piso da hora, a ida de um minuto era
 	# desenhada numa hora inteira e o boneco cruzava o resto da rota correndo na chegada de verdade
@@ -354,7 +359,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	npc.route_over = Parse.route_over(visual.get("routeOver"), npc.route.size())
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
-	return npc.obs != before or npc.target != before_target
+	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power
 
 
 func _load_interior(payload: Dictionary) -> void:

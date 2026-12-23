@@ -151,7 +151,7 @@ func test_impact_shakes_kicks_fov_holds_and_calm_mode_softens() -> void:
 	var stages: Array = []
 	layer.shake_cb = func(amount: float) -> void: shakes.append(amount)
 	layer.fov_cb = func(value: float) -> void: fovs.append(value)
-	layer.sounded.connect(func(effect: Dictionary, stage: String, _at: Vector3) -> void: stages.append([effect.id, stage]))
+	layer.sounded.connect(func(fx, stage: String, _at: Vector3) -> void: stages.append([fx.data.id, stage]))
 	layer.play("feixe-aurora", {"from": Vector3.ZERO, "to": Vector3(6, 0, 0)})
 	eq(shakes.size(), 0, "o tremor espera a ponta chegar")
 	_run(layer, 0.25)

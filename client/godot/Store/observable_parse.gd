@@ -93,6 +93,22 @@ static func observable(raw: Variant) -> Dictionary:
 	}
 
 
+## #692: `NpcVisual.power` {manifested, formId, charge 0..1, energy, energyMax, casts[]} (#687, ADR-0073). `altitudeM` e `mode` (fly, hover, glide, swing,
+## dash) são aditivos: ausentes, a altura é 0 e o cliente tira a pose do movimento desenhado. Bloco ausente = {}.
+static func power(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var casts: Array = []
+	for cast in raw.get("casts", []) if raw.get("casts") is Array else []:
+		if cast is Dictionary and cast.get("effectId") is String:
+			casts.append({"effect": cast.effectId, "start": _i(cast, "startMs", 0), "duration": _f(cast, "durationMs", 0.0),
+				"target": _int_or(cast.get("targetNpcId")), "cell": cell_of(cast.get("targetCell")), "has_cell": cast.get("targetCell") is Dictionary})
+	var mode := _s(raw, "mode")
+	return {"manifested": _b(raw, "manifested", false), "form": _s(raw, "formId"), "charge": clampf(_f(raw, "charge", 0.0), 0.0, 1.0),
+		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "altitude": maxf(_f(raw, "altitudeM", 0.0), 0.0),
+		"mode": mode if mode in ["fly", "hover", "glide", "swing", "dash"] else ""}
+
+
 ## `actionTarget` {kind, id} (só trabalho, sono e conversa com o cônjuge vêm do motor); vazio se não há.
 static func target(raw: Variant) -> Dictionary:
 	if raw is Dictionary and raw.get("kind") != null and raw.get("id") != null:

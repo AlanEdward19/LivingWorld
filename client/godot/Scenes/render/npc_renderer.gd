@@ -416,6 +416,7 @@ func set_interior_hidden(ids: Dictionary) -> void:
 ## #249: quem sai do escopo some do desenho na hora, mas o boneco (articulado, com muitas peças) só é liberado aos poucos.
 const REAP_PER_FRAME := 5
 var _dying: Array = []
+var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
 
 
 func _dispose(node: Node) -> void:
@@ -489,6 +490,8 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
+		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 
 
 ## #322/#320: o corpo de quem está na rua como o motor o tem (`body` do observável: vomitando ali mesmo, caído, acudindo): a pose do dado por cima da
@@ -707,6 +710,8 @@ func on_removed(id: int) -> void:
 		actor.set_meta("orphan", true) # #249: o corpo do jogador (posse) não some com o escopo: a mesma figura segue até o escopo novo trazê-lo (ou a posse acabar)
 		return
 	if actor != null:
+		if powers != null:
+			powers.forget(id)
 		if actor.walk == null or _finishing.has(id):
 			_leave(id, actor.cell)
 		_dispose(actor)
@@ -793,6 +798,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	NpcActor.world_tick = clock.tick
 	if not _finishing.is_empty():
 		_settle_finished()
+	if powers != null and powers.busy():
+		powers.step(delta)
 	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius

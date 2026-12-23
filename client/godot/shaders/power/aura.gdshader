@@ -55,7 +55,7 @@ void fragment() {
 	float rim = exp(-pow(max(abs(d + 0.13), 0.0) * 5.5, 1.35));
 	float streak = smoothstep(0.50, 0.92, noise4(vec2(p.x * 2.6 + s * 2.0, p.y * 0.20 - t * 1.5)).g);
 	float fade_top = smoothstep(1.04, 0.55, y);
-	float foot = smoothstep(-0.05, 0.05, y);
+	float foot = smoothstep(-0.04, 0.17, y + (small - 0.5) * 0.22); // nasce rasgada do chão, sem barra reta
 	float body = inside * (0.16 + 0.42 * streak) * (0.55 + 0.45 * (1.0 - y)) * smoothstep(0.02, 0.35, abs(p.x) + y * 0.3); // o miolo fica aberto: o corpo aparece
 	float h = rim * 0.95 + body * 0.75;
 	float halo = exp(-max(d, 0.0) * 3.2) * 0.16;

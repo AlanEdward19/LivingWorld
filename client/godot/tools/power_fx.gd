@@ -1,14 +1,16 @@
 extends Node3D
 ## #692: galeria dos efeitos de poder (só captura; nada vai para o jogo): cada efeito do dado de exemplo num pedaço de rua, com dois corpos,
 ## em alguns instantes da vida dele. Uso (sem API): godot --path client/godot res://tools/power_fx.tscn -- out=<pasta> [only=<id,id>]
-## [light=day|dusk|night] [at=0.1,0.4] [cam=near|iso|low] [data=<arquivo json>] [stress=50]
+## [light=day|dusk|night] [at=0.1,0.4] [cam=near|iso|low|back] [data=<arquivo json>] [stress=50] [forms=1] [poses=1]
 
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const PowerLayer := preload("res://Scenes/power/power_layer.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
+const PowerBody := preload("res://Scenes/power/power_body.gd")
+const Poses := preload("res://Scenes/power/power_poses.gd")
 
-var args := {"out": "/tmp", "only": "", "light": "dusk", "at": "", "cam": "near", "data": "res://tests/fixtures/power_presentation.json", "stress": "0"}
+var args := {"out": "/tmp", "only": "", "light": "dusk", "at": "", "cam": "near", "data": "res://tests/fixtures/power_presentation.json", "stress": "0", "forms": "", "poses": ""}
 var layer
 var caster
 var foe
@@ -25,6 +27,7 @@ func _ready() -> void:
 	layer = PowerLayer.new()
 	layer.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string(args.data)))
 	print("erros: ", layer.catalog.errors)
+	layer.daylight = func() -> float: return {"day": 1.0, "dusk": 0.55, "night": 0.0}[args.light]
 	layer.ground_at = func(_p: Vector3) -> float: return 0.0
 	layer.fov_cb = func(v: float) -> void: _kick = v
 	add_child(layer)
@@ -84,7 +87,7 @@ func _box(size: Vector3, at: Vector3, color: Color) -> void:
 func _person(id: int, at: Vector3, yaw: float):
 	var actor = NpcActor.new()
 	add_child(actor)
-	actor.setup(id, Vector2i(0, 0), 0, ActionLabels.new(), {})
+	actor.setup(id, Vector2i(0, 0), 5, ActionLabels.new(), {})
 	actor.apply_observable({"age": 28, "sex": "Male" if id == 7 else "Female", "stage": "Adult"})
 	actor.set_detail(true)
 	actor.position = at
@@ -123,6 +126,9 @@ func _look(kind: String) -> void:
 		cam.size = 11.0
 		focus = Vector3(0, 0.4, 0)
 		from = Vector3(9, 11, 9)
+	elif args.cam in ["close", "back"]:
+		focus.y = 0.62
+		from = Vector3(1.0, 0.3, 1.9)
 	elif args.cam == "low":
 		from.y = -0.45
 	cam.position = focus + from
@@ -144,9 +150,75 @@ const TIMES := {"aura": [0.12, 1.3], "beam": [0.08, 0.7], "projectile": [0.3, 0.
 	"transform": [0.7, 1.12, 1.35, 1.9], "shield": [0.2, 1.4], "eyes": [0.6], "ground": [0.1, 1.2, 4.0], "sky": [2.6], "portal": [0.25, 1.6]}
 
 
+## A troca de forma inteira: a energia junta, estoura e o corpo sai outro (com a aura da forma).
+func _forms() -> void:
+	const Transform := preload("res://Scenes/power/kinds/transform.gd")
+	for id in layer.catalog.forms:
+		if args.only != "" and not id in args.only.split(","):
+			continue
+		var form: Dictionary = layer.catalog.forms[id]
+		_people()
+		_look("aura")
+		caster.rotation.y = (0.22 if args.cam != "back" else 1.1) * PI
+		layer.clear()
+		var body = PowerBody.new(caster)
+		caster.power = body
+		body.strike_pose("charge")
+		var change: Array = layer.catalog.effects.values().filter(func(e): return e.kind == "transform")
+		var fx: int = layer.play(change[0].id, {"actor": caster})
+		var life: float = layer.find(fx).life
+		var now := 0.0
+		for mark in [life * 0.36, life * Transform.SWAP + 0.06, life * Transform.SWAP + 0.22, life + 0.9]:
+			while now < mark:
+				now += 1.0 / 60.0
+				var k := now / (life * Transform.SWAP)
+				body.power = minf(k, 1.0)
+				body.heat = k if k < 1.0 else 0.0
+				if k >= 1.0 and body.form.is_empty():
+					body.wear(form)
+					body.strike_pose("")
+					if form.aura != "":
+						layer.play(form.aura, {"actor": caster, "loop": true})
+				body.step(1.0 / 60.0)
+				caster.animate(1.0 / 60.0)
+				layer.advance(1.0 / 60.0)
+			layer.hold = 0.0
+			await _shot("form-%s-%d" % [id, int(mark * 1000)])
+
+
+func _poses() -> void:
+	for name in Poses.NAMES:
+		if args.only != "" and not name in args.only.split(","):
+			continue
+		_people()
+		foe.visible = false
+		cam.position = caster.position + Vector3(1.5, 0.95, 2.3)
+		cam.look_at(caster.position + Vector3(0.0, 0.62, 0))
+		cam.fov = 42.0
+		caster.power = PowerBody.new(caster)
+		if args.forms != "":
+			caster.power.wear(layer.catalog.forms[args.forms], true)
+		caster.power.strike_pose(name)
+		caster.power.power = 0.8
+		caster.power.lift = 0.5 if name in Poses.AIRBORNE else 0.0
+		var now := 0.0
+		for mark in ([0.06, 0.35] if name in ["fire", "cast", "land"] else [0.5, 0.95]):
+			while now < mark:
+				now += 1.0 / 60.0
+				caster.power.step(1.0 / 60.0)
+				caster.animate(1.0 / 60.0)
+			await _shot("pose-%s-%d" % [name, int(mark * 1000)])
+
+
 func _run() -> void:
 	if int(args.stress) > 0:
 		await _stress(int(args.stress))
+		return
+	if args.poses != "":
+		await _poses()
+		return
+	if args.forms != "":
+		await _forms()
 		return
 	for id in layer.catalog.effects:
 		if args.only != "" and not id in args.only.split(","):

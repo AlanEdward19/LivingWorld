@@ -26,7 +26,8 @@ const SHAKE_FULL_U := 8.0 ## até aqui o tremor chega inteiro; some em SHAKE_GON
 const SHAKE_GONE_U := 40.0
 const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
 
-signal sounded(effect: Dictionary, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
+signal sounded(fx, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
+signal landed(at: Vector3, strength: float) ## alguém pousou com força
 
 var catalog = Presentation.new()
 var ground_at := Callable() ## (Vector3) -> altura do chão ou NAN
@@ -34,6 +35,9 @@ var eye := Callable() ## () -> Vector3: onde está a câmera (tremor, som e deta
 var shake_cb := Callable()
 var fov_cb := Callable() ## (graus)
 var calm := false ## Opções: "Reduzir clarões": brilho mais baixo, sem clarão branco, sem tremor nem golpe de campo de visão
+var calm_of := Callable() ## () -> bool: a opção de agora (vale na hora, sem reabrir o mundo)
+var daylight := Callable() ## () -> 0..1: a claridade do céu (a poeira escurece à noite)
+var _day := 1.0
 var hold := 0.0 ## s que faltam da pausa de impacto (só o desenho espera; o motor segue)
 
 var _live: Array = [] ## Fx vivos, do mais velho ao mais novo
@@ -79,6 +83,9 @@ func play(effect_id: String, spec: Dictionary = {}) -> int:
 
 
 func play_data(data: Dictionary, spec: Dictionary = {}) -> int:
+	if calm_of.is_valid():
+		calm = calm_of.call()
+	_match_sky()
 	if _live.size() >= MAX_EFFECTS:
 		_drop(_oldest())
 	var fx := Fx.new()
@@ -152,8 +159,23 @@ func impact(fx, at: Vector3) -> void:
 	hold = maxf(hold, float(camera.hitStopMs) / 1000.0 * (1.0 if near > 0.4 else 0.0))
 
 
+func _match_sky() -> void:
+	var day: float = daylight.call() if daylight.is_valid() else 1.0
+	if absf(day - _day) > 0.03:
+		_day = day
+		Kit.material("puff").set_shader_parameter("day", day)
+
+
+## O baque de quem pousa: o chão treme conforme a queda e a distância.
+func thump(at: Vector3, strength: float) -> void:
+	landed.emit(at, strength)
+	var near := 1.0 if not eye.is_valid() else 1.0 - smoothstep(SHAKE_FULL_U, SHAKE_GONE_U, (eye.call() as Vector3).distance_to(at))
+	if not calm and shake_cb.is_valid() and strength * near > 0.02:
+		shake_cb.call(strength * near)
+
+
 func _announce(fx, stage: String, at: Vector3) -> void:
-	sounded.emit(fx.data, stage, at)
+	sounded.emit(fx, stage, at)
 
 
 func _process(delta: float) -> void:
@@ -210,8 +232,9 @@ func _anchor(fx) -> void:
 		var body: Node3D = fx.actor
 		var unit := body.scale.y
 		fx.tall = 1.15 * unit
-		fx.feet = body.position
-		fx.from = body.position + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else body.position
+		var lift: float = body.power.lift * unit if body.get("power") != null and fx.data.kind != "ground" else 0.0 # quem voa leva a aura junto; a marca fica no chão
+		fx.feet = body.position + Vector3(0, lift, 0)
+		fx.from = body.position + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
 	elif fx.age == 0.0:
 		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
 	if fx.target != null and is_instance_valid(fx.target):

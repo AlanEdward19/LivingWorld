@@ -19,6 +19,7 @@ const ScopeObserver := preload("res://Contract/scope_observer.gd")
 const Store := preload("res://Store/world_store.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
+const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 const DevSteps := preload("res://Scenes/dev_steps.gd")
@@ -105,6 +106,7 @@ var tooltip: PanelContainer
 var tooltip_label: Label
 var hover_text := ""
 var selected_npc := -1
+var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
@@ -245,7 +247,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	_world_named = false
 	if resume_body:
 		_resume_early() # #563: o corpo lembrado volta enquanto o mundo baixa (sem esperar): começa assim que o nome do mundo chega
-	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine)])
+	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), PowerWire.load_into.bind(self, mine)])
 	if mine != _starts:
 		return
 	mark_entry("info")

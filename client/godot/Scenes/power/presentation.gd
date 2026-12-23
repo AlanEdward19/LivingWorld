@@ -3,6 +3,7 @@ extends RefCounted
 ## existe no código. Lê com tolerância (o motor já valida na borda, #106): campo com tipo errado vira o padrão e entra em `errors` com o
 ## caminho do campo; efeito sem `id` ou de `kind` desconhecido é recusado; nada disso derruba o jogo. Chave ausente = bloco desligado.
 
+const FormMesh := preload("res://Scenes/power/form_mesh.gd")
 const KINDS: Array[String] = ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"]
 const WAVES: Array[String] = ["sine", "triangle", "saw", "square", "noise"]
 const DEFAULT_COLORS: Array[Color] = [Color("8fd0ff"), Color("3a6bff"), Color("ffffff")]
@@ -13,7 +14,7 @@ const NUMBERS := {"width": [0.5, 0.02, 12.0], "scale": [1.0, 0.1, 12.0], "intens
 const SOUND := {"baseHz": [160.0, 20.0, 4000.0], "sweep": [0.0, -4.0, 4.0], "noise": [0.3, 0.0, 1.0], "gain": [0.6, 0.0, 1.5]}
 const CAMERA := {"shake": [0.0, 0.0, 1.0], "fov": [0.0, -30.0, 30.0], "hitStopMs": [0.0, 0.0, 200.0]}
 const FORM_SCALE := [1.0, 0.2, 4.0]
-const SHAPES: Array[String] = ["box", "cylinder", "sphere", "capsule", "cone", "blade", "ring", "cape"]
+const SHAPES: Array[String] = ["box", "cylinder", "sphere", "capsule", "cone", "blade", "ring", "cape", "horn"]
 const ANCHORS: Array[String] = ["head", "torso", "back", "waist", "handL", "handR", "footL", "footR"]
 const PARTS_MAX := 12 ## peças por forma (cada uma é um desenho)
 
@@ -83,6 +84,9 @@ func _form(raw: Variant, path: String) -> void:
 		"eyes": _color(raw.get("eyes"), path + ".eyes"), "aura": String(raw.auraId) if raw.get("auraId") is String else ""}
 	_numbers(form, raw, {"scale": FORM_SCALE}, path)
 	form.hair = _piece(raw.get("hair"), path + ".hair") # cor, ou {color, style, lift, glow}
+	if form.hair.style != "" and not form.hair.style in FormMesh.SPIKED + FormMesh.PLAIN:
+		errors.append("%s.hair.style: desconhecido '%s'" % [path, form.hair.style])
+		form.hair.style = ""
 	form.outfit = _piece(raw.get("outfit"), path + ".outfit") # cor, ou {color, glow}
 	var glow: Variant = raw.get("glow") # número (acende a cor da forma), cor, ou {color, strength}
 	form.glow = {"color": null, "strength": 0.0}

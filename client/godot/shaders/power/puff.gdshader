@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
 #include "common.gdshaderinc"
+uniform float day = 1.0; // claridade do céu: a fumaça e a poeira não acendem sozinhas à noite
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 varying vec4 seed;
 varying float k;
@@ -45,7 +46,7 @@ void fragment() {
 	mask *= smoothstep(0.0, 0.28, VERTEX.z - back.z / back.w);
 	float temp = clamp((1.0 - k * 2.1) + (shape - 0.45) * 0.80 + (fine - 0.5) * 0.35, 0.0, 1.0) * p1.x;
 	float lit = 0.62 + 0.38 * clamp(-under * 0.8 + (n - 0.5) * 1.2, -1.0, 1.0); // luz de cima
-	vec3 smoke = mix(c2.rgb * 0.20, c2.rgb * 0.60, lit);
+	vec3 smoke = mix(c2.rgb * 0.20, c2.rgb * 0.60, lit) * mix(0.28, 1.0, day);
 	vec3 fire = mix(c1.rgb * 0.9, c0.rgb * 1.7, smoothstep(0.15, 0.55, temp));
 	fire = mix(fire, vec3(1.0, 0.96, 0.88) * 3.0, smoothstep(0.62, 1.0, temp));
 	float burn = smoothstep(0.05, 0.35, temp);

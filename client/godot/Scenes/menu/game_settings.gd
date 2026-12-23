@@ -34,6 +34,7 @@ var ui_scale := 1.0
 var volume := 0.5 ## 0..1 (dono: estava alto demais)
 var sfx_volume := 0.6 ## 0..1: efeitos do jogo (passos, golpes, portas), no barramento SFX (#232)
 var shake := true ## tremor leve da câmera no golpe e no pouso forte (#232)
+var reduce_flash := false ## #692: efeitos de poder sem clarão, sem tremor e sem empurrão de câmera
 var fullscreen := false
 var vsync := true
 var language := "pt_BR" ## só português por enquanto
@@ -66,6 +67,7 @@ static func load_from(p_path: String = ""):
 	settings.volume = clampf(float(file.get_value("sound", "volume", 0.5)), 0.0, 1.0)
 	settings.sfx_volume = clampf(float(file.get_value("sound", "sfx_volume", 0.6)), 0.0, 1.0)
 	settings.shake = bool(file.get_value("view", "shake", true))
+	settings.reduce_flash = bool(file.get_value("view", "reduce_flash", false))
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
@@ -95,6 +97,7 @@ func save() -> void:
 	file.set_value("sound", "volume", volume)
 	file.set_value("sound", "sfx_volume", sfx_volume)
 	file.set_value("view", "shake", shake)
+	file.set_value("view", "reduce_flash", reduce_flash)
 	file.set_value("general", "language", language)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
