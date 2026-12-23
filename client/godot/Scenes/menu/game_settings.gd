@@ -6,6 +6,7 @@ extends RefCounted
 ## tamanho das legendas). Tudo vale na hora (`apply`) e volta igual ao reabrir o jogo.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Music := preload("res://Scenes/music.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
@@ -27,13 +28,16 @@ const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
 const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const NO_SHADOW_META := "lw_no_shadow" ## #575: um sol sem sombra por escolha da cena (o do título): o nível das Opções não a liga
 const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
 var path := DEFAULT_PATH ## os testes apontam para um arquivo próprio
 var ui_scale := 1.0
 var volume := 0.5 ## 0..1 (dono: estava alto demais)
 var sfx_volume := 0.6 ## 0..1: efeitos do jogo (passos, golpes, portas), no barramento SFX (#232)
+var music_volume := 0.6 ## 0..1: a música do jogo, no barramento Music (#540)
 var shake := true ## tremor leve da câmera no golpe e no pouso forte (#232)
+var reduce_flash := false ## #692: efeitos de poder sem clarão, sem tremor e sem empurrão de câmera
 var fullscreen := false
 var vsync := true
 var language := "pt_BR" ## só português por enquanto
@@ -45,6 +49,7 @@ var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira
 var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela cheia
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
 var render_scale := 1.0 ## #574: escala da imagem 3D
+var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
@@ -64,8 +69,10 @@ static func load_from(p_path: String = ""):
 		return settings
 	settings.ui_scale = clampf(float(file.get_value("view", "ui_scale", 1.0)), 0.75, 1.6)
 	settings.volume = clampf(float(file.get_value("sound", "volume", 0.5)), 0.0, 1.0)
+	settings.music_volume = clampf(float(file.get_value("sound", "music_volume", 0.6)), 0.0, 1.0)
 	settings.sfx_volume = clampf(float(file.get_value("sound", "sfx_volume", 0.6)), 0.0, 1.0)
 	settings.shake = bool(file.get_value("view", "shake", true))
+	settings.reduce_flash = bool(file.get_value("view", "reduce_flash", false))
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
@@ -94,7 +101,9 @@ func save() -> void:
 	file.set_value("view", "vsync", vsync)
 	file.set_value("sound", "volume", volume)
 	file.set_value("sound", "sfx_volume", sfx_volume)
+	file.set_value("sound", "music_volume", music_volume)
 	file.set_value("view", "shake", shake)
+	file.set_value("view", "reduce_flash", reduce_flash)
 	file.set_value("general", "language", language)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
@@ -148,6 +157,9 @@ func apply(tree: SceneTree) -> void:
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_mute(bus, volume <= 0.001)
 	apply_sfx()
+	var music := Music.ensure_bus() # #540
+	AudioServer.set_bus_volume_db(music, linear_to_db(maxf(music_volume, 0.0001)))
+	AudioServer.set_bus_mute(music, music_volume <= 0.001)
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
@@ -160,8 +172,9 @@ func apply(tree: SceneTree) -> void:
 ## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.
 func apply_render_scale(viewport: Viewport) -> void:
 	var mode := Viewport.SCALING_3D_MODE_FSR if render_scale < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
-	if not is_equal_approx(viewport.scaling_3d_scale, render_scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
-		viewport.scaling_3d_scale = render_scale
+	var scale := render_scale * scene_scale
+	if not is_equal_approx(viewport.scaling_3d_scale, scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
+		viewport.scaling_3d_scale = scale
 		viewport.scaling_3d_mode = mode
 
 
@@ -187,6 +200,8 @@ func apply_shadows(root: Viewport) -> void:
 
 ## #574: o sol `light` no nível de sombras de agora. A distância é fração da que a cena deu (guardada na 1ª vez).
 func apply_light(light: DirectionalLight3D) -> void:
+	if light.has_meta(NO_SHADOW_META):
+		return
 	if not light.has_meta(SUN_DISTANCE_META):
 		light.set_meta(SUN_DISTANCE_META, light.directional_shadow_max_distance)
 	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]

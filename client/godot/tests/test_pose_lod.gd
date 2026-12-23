@@ -160,3 +160,20 @@ func test_screen_fraction_off_screen_behind_and_by_distance() -> void:
 	lod.begin(null, 1.0)
 	eq(lod.screen_frac(Vector3(0, 0, 10), 1.0), 1.0, "sem câmera: todos na tela (o raio de antes decide)")
 	_camera.free()
+
+
+## #692: quem voa alto está na tela onde é desenhado: com o chão fora do quadro, o corpo segue posando na altura dele.
+func test_a_flying_body_is_seen_where_it_is_drawn() -> void:
+	_view()
+	_camera.position = Vector3(0, 12, 0)
+	var renderer := _crowd([Vector3(0, 0, -5), Vector3(1, 0, -5)])
+	var flyer = renderer.nodes[1]
+	renderer.powers_on = true # como o diretor avisa
+	flyer.power = preload("res://Scenes/power/power_body.gd").new(flyer)
+	flyer.power.strike_pose("hover", true)
+	flyer.power.lift = 11.5 / flyer.scale.y
+	var grounded: float = renderer.nodes[2]._clock
+	renderer.advance(1.0 / 60.0, Vector3(0, 12, 0), 200.0, false, false)
+	check(absf(flyer._body.global_position.y - 12.0) < 0.8, "desenhado no alto (%.2f)" % flyer._body.global_position.y)
+	eq(renderer.nodes[2]._clock, grounded, "quem ficou no chão, fora da tela, não posa")
+	_done(renderer)

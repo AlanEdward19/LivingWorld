@@ -334,8 +334,9 @@ func locomotion(a, dt: float, moving: bool) -> void:
 	else:
 		gait = 0.0
 	var stoop := float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
-	a._body.rotation.x += stoop
-	a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
+	if not a._lies(a._last_effective): # #611: deitado, as costas ficam retas (a curva erguia do chão, em 9 cm, o idoso já pousado nele)
+		a._body.rotation.x += stoop
+		a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
 	if gait <= 0.0:
 		if a.probe_now: # #589: parado no chão medido (a margem): o quadril desce até o pé que pisa mais baixo (o corpo fica no mais alto)
 			var low := 0.0
@@ -532,6 +533,8 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 		if is_nan(drape_floor) and not lying and not flat: # o chão medido sob a roda da barra (o degrau à frente): a barra sobe com ele
 			var reach_r := _hem_r * maxf(now.x, now.z)
 			support = maxf(support, maxf(a.foot_ground(reach_r), a.foot_ground(-reach_r)))
+			if a.probe_now: # #611: e dos lados (quem anda rente à água tem a margem subindo de um lado só)
+				support = maxf(support, maxf(a.foot_ground(0.0, reach_r), a.foot_ground(0.0, -reach_r)))
 		var room: float = (a._body.position.y + b.y.y * 0.43 - ring - support - 0.02) / maxf(b.y.y * _hem_len, 0.01)
 		sy = clampf(room, 0.05, 1.0)
 	# dobrada, a roda também fecha (o pano cai rente ao colo, não fica armado sobre o braço da poltrona); deitada, assenta rente às costas

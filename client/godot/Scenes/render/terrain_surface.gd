@@ -4,7 +4,11 @@ extends RefCounted
 ## volta, então o mesmo tipo não tem borda e a troca de tipo é um degradê de uma a duas células. A variação de grama/terra é ruído
 ## coerente de baixa frequência no shader (pela posição no mundo: a mesma célula sempre igual). A estação e o chão do tempo
 ## (`season_palette.gd`) são afins na cor (lerp e escurecer por canal): viram dois uniformes, `tint_scale`/`tint_offset`, e recolorir
-## não toca na malha. Perto da água do motor a margem desce até o leito (`water_renderer.gd`). Sem textura externa.
+## não toca na malha. Sem textura externa.
+## #611: a margem desce DENTRO da célula com água, da borda (0) ao leito; a terra seca em volta fica no plano em que a rua, o lote, as
+## árvores e as pessoas estão (antes ela descia até 33 cm na célula seca: degrau na beira da rua e tudo flutuando). Só a quina de terra que
+## o rio corta em diagonal (`QUOIN`) baixa um pouco, para a água seguir sem escada, e volta ao plano se há rua, lote ou prédio nela
+## (`shore_heights`).
 
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
@@ -12,6 +16,8 @@ const Water := preload("res://Scenes/render/water_renderer.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 
 const BED_COLOR := Color("6d7f5a") ## leito e margem molhada (a estação não muda)
+const NARROW_BED := 0.11 ## #611: o fundo no centro da célula com terra dos dois lados (o rio de uma célula): meio leito, a mesma inclinação da margem
+const QUOIN := 0.09 ## #611: quanto baixa a quina de terra entre duas células de água (o chanfro da água, `Water.CHAMFER`, fica à vista)
 
 const SHADER := """
 shader_type spatial;
@@ -64,8 +70,10 @@ static func shown(base: Color, tint: Array) -> Color:
 	return Color(base.r, base.g, base.b).lerp(tinted, base.a)
 
 
-## Os vértices do chão: {lo, nx, ny, colors (PackedColorArray), heights (PackedFloat32Array), indices}. `colors` (cor do tipo de
-## terreno do motor, por id). Um quadrado por célula que o motor manda; vértices compartilhados nos cantos.
+## Os vértices do chão: {lo, nx, ny, colors (PackedColorArray), heights (PackedFloat32Array), indices, centers, quoins, flipped}. `colors` (cor do
+## tipo de terreno do motor, por id). Um quadrado por célula que o motor manda; vértices compartilhados nos cantos. #611: a célula com água
+## tem mais um vértice no centro (`centers`: célula -> índice, depois dos cantos) e quatro triângulos: a margem desce dos cantos ao fundo.
+## `quoins`: os cantos (índices) que baixam `QUOIN` e tocam terra seca.
 static func build(terrain: Dictionary, rivers: Dictionary, colors: Array) -> Dictionary:
 	if terrain.is_empty():
 		return {}
@@ -87,8 +95,14 @@ static func build(terrain: Dictionary, rivers: Dictionary, colors: Array) -> Dic
 	land.resize(count)
 	var counts := PackedInt32Array()
 	counts.resize(count)
+	var centers := {}
+	for cell: Vector2i in terrain:
+		if rivers.has(cell):
+			centers[cell] = count + centers.size()
+	var data := {"lo": lo, "nx": nx, "ny": ny, "centers": centers, "quoins": PackedInt32Array(), "flipped": {}}
+	_banks(data, terrain, count + centers.size())
 	var indices := PackedInt32Array()
-	indices.resize(terrain.size() * 6)
+	indices.resize((terrain.size() + centers.size()) * 6)
 	var n := 0
 	for cell: Vector2i in terrain:
 		var wet: bool = rivers.has(cell)
@@ -103,6 +117,24 @@ static func build(terrain: Dictionary, rivers: Dictionary, colors: Array) -> Dic
 			land[at] += dry
 			counts[at] += 1
 		# horário visto de cima: a face aponta para cima
+		if wet:
+			var center: int = centers[cell]
+			var ring := [i, i + 1, i + nx + 1, i + nx]
+			for k in 4:
+				indices[n] = ring[k]
+				indices[n + 1] = ring[(k + 1) % 4]
+				indices[n + 2] = center
+				n += 3
+			continue
+		if data.flipped.has(cell):
+			indices[n] = i
+			indices[n + 1] = i + 1
+			indices[n + 2] = i + nx
+			indices[n + 3] = i + 1
+			indices[n + 4] = i + nx + 1
+			indices[n + 5] = i + nx
+			n += 6
+			continue
 		indices[n] = i
 		indices[n + 1] = i + 1
 		indices[n + 2] = i + nx + 1
@@ -111,19 +143,151 @@ static func build(terrain: Dictionary, rivers: Dictionary, colors: Array) -> Dic
 		indices[n + 5] = i + nx
 		n += 6
 	var out := PackedColorArray()
-	out.resize(count)
+	out.resize(count + centers.size())
 	for i in count:
 		if counts[i] > 0:
 			var k := 1.0 / counts[i]
 			out[i] = Color(red[i] * k, green[i] * k, blue[i] * k, land[i] * k)
+	_dampen(out, rivers, lo, nx, ny)
+	var bed := Palette.earthy(BED_COLOR)
+	for cell: Vector2i in centers:
+		out[centers[cell]] = Color(bed.r, bed.g, bed.b, 0.0)
+	data.colors = out
+	data.indices = indices
+	return data
+
+
+## #611: as alturas: o canto só com água em volta é o leito; o canto entre duas células de água em diagonal (ou com três) baixa `QUOIN`; todo
+## outro canto que toca terra fica em 0. O centro da célula com água é a média dos cantos, no mínimo `NARROW_BED`.
+## A quina de terra baixa só o triângulo dela (`flipped`: a diagonal do quadrado é a outra): o meio da célula fica no plano.
+static func _banks(data: Dictionary, terrain: Dictionary, count: int) -> void:
+	var lo: Vector2i = data.lo
+	var nx: int = data.nx
+	var centers: Dictionary = data.centers
 	var heights := PackedFloat32Array()
-	heights.resize(nx * ny)
-	_banks(out, heights, rivers, lo, nx, ny)
-	return {"lo": lo, "nx": nx, "ny": ny, "colors": out, "heights": heights, "indices": indices}
+	heights.resize(count)
+	var quoins := PackedInt32Array()
+	for cell: Vector2i in centers:
+		for corner in 4:
+			var at := cell + Vector2i(corner & 1, corner >> 1)
+			var i := (at.y - lo.y) * nx + (at.x - lo.x)
+			if heights[i] != 0.0:
+				continue
+			var wet := 0
+			var dry := 0
+			for side in AROUND:
+				if centers.has(at + side):
+					wet += 1
+				elif terrain.has(at + side):
+					dry += 1
+			if dry == 0:
+				heights[i] = -Water.BED
+			elif wet == 3 or (wet == 2 and centers.has(at + AROUND[0]) == centers.has(at + AROUND[3])):
+				heights[i] = -QUOIN
+				quoins.append(i)
+	data.heights = heights
+	data.quoins = quoins
+	for i in quoins:
+		var at := Vector2i(i % nx, i / nx) + lo
+		for cell: Vector2i in [at, at - Vector2i.ONE]: # a célula em que este canto é o (0,0) ou o (1,1)
+			var j := (cell.y - lo.y) * nx + (cell.x - lo.x)
+			if terrain.has(cell) and not centers.has(cell) and heights[j + 1] == 0.0 and heights[j + nx] == 0.0:
+				data.flipped[cell] = true
+	for cell: Vector2i in centers:
+		_sink_center(data, cell)
 
 
-## A margem: o canto perto da água do motor desce até o leito e escurece de molhado (só os cantos ao alcance da água; o resto fica 0).
-static func _banks(colors: PackedColorArray, heights: PackedFloat32Array, rivers: Dictionary, lo: Vector2i, nx: int, ny: int) -> void:
+const AROUND: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)] ## as células que tocam um canto
+
+
+static func _sink_center(data: Dictionary, cell: Vector2i) -> void:
+	var i: int = (cell.y - data.lo.y) * data.nx + (cell.x - data.lo.x)
+	var h: PackedFloat32Array = data.heights
+	h[data.centers[cell]] = minf((h[i] + h[i + 1] + h[i + data.nx] + h[i + data.nx + 1]) * 0.25, -NARROW_BED)
+	data.heights = h
+
+
+## #611: a quina baixada volta ao plano onde `built` (Callable célula -> bool) diz que há rua, lote ou prédio numa das células dela, e baixa
+## de novo quando eles somem. Muda `data.heights` no lugar; devolve as células tocadas (vazio = nada mudou, a malha fica).
+static func shore_heights(data: Dictionary, built: Callable) -> Array[Vector2i]:
+	var changed: Array[Vector2i] = []
+	var nx: int = data.nx
+	for i in data.quoins:
+		var at := Vector2i(i % nx, i / nx) + (data.lo as Vector2i)
+		var want := -QUOIN
+		for side in AROUND:
+			if not data.centers.has(at + side) and built.call(at + side):
+				want = 0.0
+				break
+		if is_equal_approx(data.heights[i], want):
+			continue
+		data.heights[i] = want
+		for side in AROUND:
+			if data.centers.has(at + side):
+				_sink_center(data, at + side)
+			changed.append(at + side)
+	return changed
+
+
+## Leva à malha já desenhada a altura nova dos vértices das células `cells` (a posição é o primeiro atributo do buffer, 12 bytes por
+## vértice). A normal fica a de antes: a quina muda no máximo `QUOIN`, a luz é a mesma a olho.
+static func move_vertices(mesh: ArrayMesh, data: Dictionary, cells: Array[Vector2i]) -> void:
+	var done := {}
+	for cell in cells:
+		for corner in 5:
+			if corner == 4 and not data.centers.has(cell):
+				continue
+			var x: int = cell.x + (corner & 1) - data.lo.x
+			var y: int = cell.y + (corner >> 1) - data.lo.y
+			var i: int = data.centers[cell] if corner == 4 else y * data.nx + x
+			if done.has(i) or (corner < 4 and (x < 0 or y < 0 or x >= data.nx or y >= data.ny)):
+				continue
+			done[i] = true
+			var at := Vector3(cell.x + 0.5, data.heights[i], cell.y + 0.5) if corner == 4 else Vector3(data.lo.x + x, data.heights[i], data.lo.y + y)
+			mesh.surface_update_vertex_region(0, i * 12, PackedVector3Array([Vector3(at.x * Grid.CELL, at.y, at.z * Grid.CELL)]).to_byte_array())
+
+
+## #611: a altura do chão num ponto do mundo, também na borda do mapa (a célula mais perto).
+static func bed_at(data: Dictionary, at: Vector3) -> float:
+	var cell := Grid.to_cell(at).clamp(data.lo, (data.lo as Vector2i) + Vector2i(data.nx - 2, data.ny - 2))
+	return height_in(data, cell, at.x / Grid.CELL - cell.x, at.z / Grid.CELL - cell.y)
+
+
+## A altura do chão num ponto da célula (`u`, `v` de 0 a 1 dentro dela), pelos mesmos triângulos da malha: dois na terra (diagonal do canto
+## (0,0) ao (1,1)), quatro em volta do centro na célula com água.
+static func height_in(data: Dictionary, cell: Vector2i, u: float, v: float) -> float:
+	var nx: int = data.nx
+	var heights: PackedFloat32Array = data.heights
+	var i: int = (cell.y - data.lo.y) * nx + (cell.x - data.lo.x)
+	var h00 := heights[i]
+	var h10 := heights[i + 1]
+	var h01 := heights[i + nx]
+	var h11 := heights[i + nx + 1]
+	if data.centers.has(cell):
+		var x := u - 0.5
+		var y := v - 0.5
+		var out := maxf(absf(x), absf(y)) # quanto do centro à borda (0 a 0,5): o peso da aresta do triângulo é o dobro
+		var a := h00 # a aresta do triângulo e onde nela (`along`, de -out a +out)
+		var b := h10
+		var along := x
+		if absf(y) >= absf(x):
+			if y > 0.0:
+				a = h01
+				b = h11
+		else:
+			along = y
+			a = h10 if x > 0.0 else h00
+			b = h11 if x > 0.0 else h01
+		return heights[data.centers[cell]] * (1.0 - 2.0 * out) + a * (out - along) + b * (out + along)
+	if data.flipped.has(cell):
+		return h00 + u * (h10 - h00) + v * (h01 - h00) if u + v <= 1.0 else h11 + (1.0 - u) * (h01 - h11) + (1.0 - v) * (h10 - h11)
+	if u >= v:
+		return h00 + u * (h10 - h00) + v * (h11 - h10)
+	return h00 + v * (h01 - h00) + u * (h11 - h01)
+
+
+## O molhado da margem: o canto perto da água do motor escurece (só os cantos ao alcance dela).
+static func _dampen(colors: PackedColorArray, rivers: Dictionary, lo: Vector2i, nx: int, ny: int) -> void:
 	var field := PackedFloat32Array() # o mesmo campo de `Water.field_at`, espalhado de cada célula com água para os cantos ao alcance
 	field.resize(nx * ny)
 	var inv := 1.0 / (Water.RADIUS * Water.RADIUS)
@@ -142,7 +306,6 @@ static func _banks(colors: PackedColorArray, heights: PackedFloat32Array, rivers
 					field[i] += (1.0 - d2) * (1.0 - d2)
 	for i in touched:
 		var f := field[i]
-		heights[i] = -Water.BED * smoothstep(0.2, 0.95, f)
 		var wet := smoothstep(0.2, 0.9, f) * 0.35
 		var c := colors[i]
 		colors[i] = Color(lerpf(c.r, bed.r, wet), lerpf(c.g, bed.g, wet), lerpf(c.b, bed.b, wet), c.a * (1.0 - wet))
@@ -155,9 +318,9 @@ static func mesh_of(data: Dictionary) -> ArrayMesh:
 	var lo: Vector2i = data.lo
 	var heights: PackedFloat32Array = data.heights
 	var vertices := PackedVector3Array()
-	vertices.resize(nx * ny)
+	vertices.resize(heights.size())
 	var normals := PackedVector3Array()
-	normals.resize(nx * ny)
+	normals.resize(heights.size())
 	for y in ny:
 		for x in nx:
 			var i := y * nx + x
@@ -167,15 +330,124 @@ static func mesh_of(data: Dictionary) -> ArrayMesh:
 			var up := heights[i - nx] if y > 0 else heights[i]
 			var down := heights[i + nx] if y < ny - 1 else heights[i]
 			normals[i] = Vector3(left - right, 2.0 * Grid.CELL, up - down).normalized()
+	for cell: Vector2i in data.centers: # #611: o fundo da célula com água
+		var i: int = data.centers[cell]
+		var at := (cell.y - lo.y) * nx + (cell.x - lo.x)
+		vertices[i] = Vector3((cell.x + 0.5) * Grid.CELL, heights[i], (cell.y + 0.5) * Grid.CELL)
+		normals[i] = Vector3(heights[at] + heights[at + nx] - heights[at + 1] - heights[at + nx + 1], 2.0 * Grid.CELL,
+			heights[at] + heights[at + 1] - heights[at + nx] - heights[at + nx + 1]).normalized()
+	var tints: PackedColorArray = data.colors.duplicate()
+	var indices: PackedInt32Array = data.indices.duplicate()
+	_skirt(data, vertices, normals, tints, indices)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = data.colors
-	arrays[Mesh.ARRAY_INDEX] = data.indices
+	arrays[Mesh.ARRAY_COLOR] = tints
+	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## #540: o chão passa `SKIRT` unidades da borda do mapa, na mesma malha (nenhum desenho a mais): a sombra das árvores e casas da borda
+## cai nele em vez de ser cortada em linha reta. A cor vai da borda para a média dela, na mesma conta do horizonte
+## (`sky_backdrop.gd`, que continua daqui em diante). Só desenho: não há célula do motor ali, e o clique não pega.
+const SKIRT := 10.0
+const SKIRT_RINGS: Array[float] = [2.5, 5.0, 7.5, 10.0]
+const BLEND := 16.0 ## unidades além da borda em que a cor já é a média
+
+
+## Os cantos da borda do mapa (uma vez cada), sem passar pelos de dentro: 29 mil na metrópole, 680 na borda.
+static func edge_indices(nx: int, ny: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for y in ny:
+		for x in range(0, nx, 1 if y == 0 or y == ny - 1 else maxi(nx - 1, 1)):
+			out.append(y * nx + x)
+	return out
+
+
+## A cor média da borda seca do mapa.
+static func edge_average(colors: PackedColorArray, nx: int, ny: int) -> Color:
+	var sum := Vector3.ZERO
+	var dry := 0
+	for i in edge_indices(nx, ny):
+		if colors[i].a > 0.99:
+			sum += Vector3(colors[i].r, colors[i].g, colors[i].b)
+			dry += 1
+	return Color(sum.x / dry, sum.y / dry, sum.z / dry) if dry > 0 else Palette.earthy(Palette.GRASS)
+
+
+static func _skirt(data: Dictionary, vertices: PackedVector3Array, normals: PackedVector3Array, tints: PackedColorArray, indices: PackedInt32Array) -> void:
+	var nx: int = data.nx
+	var ny: int = data.ny
+	if nx < 2 or ny < 2:
+		return
+	var lo: Vector2i = data.lo
+	var average := edge_average(data.colors, nx, ny)
+	var rings := SKIRT_RINGS.size()
+	var wide := nx + rings * 2
+	var tall := ny + rings * 2
+	var index := PackedInt32Array()
+	index.resize(wide * tall)
+	for gy in tall:
+		for gx in wide:
+			var x := clampi(gx - rings, 0, nx - 1)
+			var y := clampi(gy - rings, 0, ny - 1)
+			var out := Vector2(_beyond(gx - rings, nx), _beyond(gy - rings, ny))
+			var edge := y * nx + x
+			if out == Vector2.ZERO:
+				index[gy * wide + gx] = edge
+				continue
+			index[gy * wide + gx] = vertices.size()
+			var far := smoothstep(0.0, BLEND, out.length())
+			vertices.append(Vector3((lo.x + x) * Grid.CELL + out.x, 0.0, (lo.y + y) * Grid.CELL + out.y))
+			normals.append(Vector3.UP)
+			tints.append(Color(data.colors[edge]).lerp(Color(average, 1.0), far))
+	for gy in tall - 1:
+		for gx in wide - 1:
+			if gx >= rings and gx < rings + nx - 1 and gy >= rings and gy < rings + ny - 1:
+				continue # o miolo já é o chão do mapa
+			var a := index[gy * wide + gx]
+			var b := index[gy * wide + gx + 1]
+			var c := index[(gy + 1) * wide + gx]
+			var d := index[(gy + 1) * wide + gx + 1]
+			indices.append_array(PackedInt32Array([a, b, c, b, d, c]))
+
+
+## #611: a altura do chão além da borda do mapa (`at` em células desde `lo`), pelos triângulos de `_skirt`: onde o rio chega à borda, a
+## saia sobe do leito ao plano no primeiro anel. 0 dali em diante.
+static func skirt_height(data: Dictionary, at: Vector2) -> float:
+	var x := _skirt_axis(at.x, data.nx)
+	var y := _skirt_axis(at.y, data.ny)
+	if x.z < 0.0 or x.z > 1.0 or y.z < 0.0 or y.z > 1.0:
+		return 0.0
+	var h := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	for corner in 4:
+		var column := int(x[corner & 1])
+		var line := int(y[corner >> 1])
+		if column >= 0 and line >= 0:
+			h[corner] = data.heights[line * int(data.nx) + column]
+	if x.z + y.z <= 1.0: # a diagonal vai de (1,0) a (0,1), como em `_skirt`
+		return h[0] + x.z * (h[1] - h[0]) + y.z * (h[2] - h[0])
+	return h[3] + (1.0 - x.z) * (h[2] - h[3]) + (1.0 - y.z) * (h[1] - h[3])
+
+
+## O canto de antes, o de depois (-1 = o primeiro anel, fora do mapa) e a fração entre eles.
+static func _skirt_axis(p: float, count: int) -> Vector3:
+	var ring := SKIRT_RINGS[0] / Grid.CELL
+	if p < 0.0:
+		return Vector3(-1.0, 0.0, 1.0 + p / ring)
+	if p >= count - 1:
+		return Vector3(count - 1, -1.0, (p - (count - 1)) / ring)
+	return Vector3(floorf(p), floorf(p) + 1.0, p - floorf(p))
+
+
+## Quantas unidades além da borda fica a coluna (ou linha) `at` da grade estendida (negativo = antes do começo).
+static func _beyond(at: int, count: int) -> float:
+	if at < 0:
+		return -SKIRT_RINGS[-at - 1]
+	return SKIRT_RINGS[at - count] if at >= count else 0.0
 
 
 static var _shader: Shader ## compilado uma vez por execução

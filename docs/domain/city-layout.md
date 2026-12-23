@@ -48,11 +48,11 @@ existir). A passagem por cima tem custo próprio na rota (`OverPm`).
 
 ## Lote (`Layout/LotPlanner`, `LotProfiles`) e degraus (`PlacementPolicy`)
 Como na AD-173: oficina/mercado na principal; pobre casebre parede-meia; artesão; lavrador com quintal; centro sem quintal salvo
-remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`. Tamanhos em metros (#214): [building-size](building-size.md).
+remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`. Tamanhos em metros (#214), viela de 3 m e vão de 2 células na frente e no fundo entre fileiras (#659): [building-size](building-size.md).
 
 ## Cidade-filha pela causa real
 O aglomerado que nasceu longe por falta de lote perto só funda cidade se, pela rota, quem mora nele gasta em média
-`FoundingCommuteHours` ou mais para chegar ao que a mãe dá (largo ou mercado, o mais perto) + o trabalho fora do aglomerado.
+`FoundingCommuteHours` ou mais para chegar ao que a mãe dá (largo ou mercado, o mais perto) + o trabalho fora do aglomerado. Leva do caixa da mãe só a parte de quem saiu (#659).
 10 anos, `default.json` seeds 1/2/3/7: filhas/fusões 20/12 (rua desligada 19/11; antes do traçado 26/19).
 
 ## Contrato (só acréscimo)

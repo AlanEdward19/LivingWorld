@@ -17,7 +17,7 @@ public sealed class PowerSavedWorldTests
     /// <summary>Os campos que o ADR-0073 pôs em estado gravado, pelo campo que identifica o dono (nulo = o nome só existe nele).</summary>
     private static readonly (string? Owner, string Field)[] Added =
     [
-        ("Reliability", "Energy"), ("Reliability", "Forms"), ("Reliability", "Cast"), ("PowerIds", "Runtime"), ("Manifestation", "Reaction"),
+        ("Reliability", "Energy"), ("Reliability", "Forms"), ("Reliability", "Cast"), ("Reliability", "Name"), ("PowerIds", "Runtime"), ("Manifestation", "Reaction"),
         ("CulturalResponses", "Origins"), (null, "PowerOrigins"), (null, "DamagePm"), (null, "RepairPm"), (null, "HeldUntilMs"), (null, "HeldBy"), (null, "AnswersTo"),
         (null, "AnswersUntilMs"), (null, "Aggressors"),
     ];
@@ -40,7 +40,7 @@ public sealed class PowerSavedWorldTests
     public void A_save_without_the_new_fields_reopens_to_the_same_canonical_json()
     {
         var a = Of(3, Power("luz", "\"combat.projectile:fogo:24:40:20\"", extra: $$"""
-            {{Shines}}, "Energy": { "Max": 100, "Regen": ["rest:4"] }, "Cast": { "EffectId": "risco", "WindupMs": 500 },
+            {{Shines}}, "Name": "Luz", "Energy": { "Max": 100, "Regen": ["rest:4"] }, "Cast": { "EffectId": "risco", "WindupMs": 500 },
             "Forms": [ { "Id": "dourada" } ]
             """), "luz", apart: 6, block: Culture.Replace("\"Response\"", "\"Reaction\": \"awe:40\", \"Response\"", StringComparison.Ordinal)
             + ", \"Origins\": { \"Emitters\": [ { \"Id\": \"pedra\", \"Type\": \"brasa\", \"Source\": \"place:2:2\", \"RadiusM\": 3 } ] }");
@@ -49,7 +49,7 @@ public sealed class PowerSavedWorldTests
         var saved = JsonNode.Parse(WorldSnapshot.Serialize(a.World))!;
 
         int stripped = Strip(saved);
-        Assert.True(stripped >= 9, $"{stripped}");
+        Assert.True(stripped >= 10, $"{stripped}");
         var reopened = JsonNode.Parse(WorldSnapshot.Serialize(WorldSnapshot.Deserialize(saved.ToJsonString())));
         Assert.Equal(Lasting(saved), Lasting(reopened!));
     }
@@ -58,8 +58,8 @@ public sealed class PowerSavedWorldTests
     public void The_positional_format_brings_back_the_runtime_the_damage_and_the_fight_with_the_same_hash()
     {
         var a = Of(3, Power("luz", "\"combat.projectile:fogo:24:40:20\", \"movement.ascend:30:10:5\"", extra: $$"""
-            {{Shines}}, "Energy": { "Max": 100, "Regen": ["rest:4"], "MasteryPerUse": 1 }, "Cast": { "EffectId": "risco", "WindupMs": 500, "DurationMs": 9000, "CooldownMs": 9000 },
-            "Forms": [ { "Id": "dourada", "DurationMs": 60000 } ]
+            {{Shines}}, "Name": "Luz", "Energy": { "Max": 100, "Regen": ["rest:4"], "MasteryPerUse": 1 }, "Cast": { "EffectId": "risco", "WindupMs": 500, "DurationMs": 9000, "CooldownMs": 9000 },
+            "Forms": [ { "Id": "dourada", "Name": "Forma dourada", "DurationMs": 60000 } ]
             """), "luz", apart: 6);
         Assert.True(PowerCommands.Form(a.World, a.Ctx, a.Hero, "dourada").IsSuccess);
         Fight(a);
@@ -69,6 +69,7 @@ public sealed class PowerSavedWorldTests
 
         var reopened = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(a.World, out _));
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Equal(("Luz", "Forma dourada"), (reopened.Extraordinary.Descriptors[0].Name, reopened.Extraordinary.Descriptors[0].Forms![0].Name));
         Assert.Equal(JsonSerializer.Serialize(a.State.Runtime), JsonSerializer.Serialize(reopened.CarrierOf(a.Hero.Id)!.Runtime));
         Assert.Equal(JsonSerializer.Serialize(a.Other.Combat), JsonSerializer.Serialize(reopened.FindNpc(a.Other.Id)!.Combat));
     }

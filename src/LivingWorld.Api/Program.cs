@@ -302,6 +302,11 @@ var orchestrator = new ConversationOrchestrator(
     budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
 app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude);
 app.MapLlmStatusEndpoints(llm);
+// #207: a mente presa fala com as frases do motor; uma LLM de verdade só as reescreve (o que sair do estado é recusado).
+playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvider ? null : llm.Provider;
+playerGateway.Mind.ProviderName = llm.Name;
+playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
+playerGateway.Mind.Budget = llm.Budget;
 app.MapNarrativeEndpoints(worldHost, chronicles);
 app.MapHistoryEndpoints(worldHost);
 app.MapPeriodsEndpoints(packLibrary);

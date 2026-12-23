@@ -6,21 +6,25 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
 /// <summary>Um poder do corpo: o que declara, em quanto tempo volta a sair e por que não sai agora (<c>Refusal</c>, omitido se sai).
-/// <c>Aim</c>, <c>RangeM</c> e <c>NeedsTarget</c> são a mira (<see cref="PowerAim"/>).</summary>
+/// <c>Aim</c>, <c>RangeM</c>, <c>RadiusM</c> e <c>NeedsTarget</c> são a mira (<see cref="PowerAim"/>); <c>MaxHeightM</c> é o teto do voo que ele dá.</summary>
 public sealed record PowerView(
     string Id, string Mode, IReadOnlyList<string> Effects, IReadOnlyList<string> Costs, bool FromForm, long ReadyInMs, bool Usable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Aim,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RangeM,
-    bool NeedsTarget);
+    bool NeedsTarget,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RadiusM = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? MaxHeightM = null);
 
 /// <summary>Uma forma: se já a sabe, como se aprende, se está ativa, em quanto tempo volta a valer e por que não vale agora.</summary>
 public sealed record PowerFormView(
     string Id, string PowerId, bool Known, bool Active, IReadOnlyList<string> Learn, IReadOnlyList<string> Costs, double Scale,
     double DrainPerSecond, long DurationMs, long ReadyInMs, bool Usable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? EffectId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Refusal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
 /// <summary>ADR-0073: tudo o que o jogador precisa para listar, usar, carregar e trocar de forma. Só lê.</summary>
 public sealed record PowersView(
@@ -48,14 +52,15 @@ public sealed record PowersView(
                 string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
                 var aim = PowerAim.Of(power, world.Players.StrikeReachM);
                 return new PowerView(power.Id, power.Mode, power.Effects, power.Costs, !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
-                    PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required);
+                    PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
+                    power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null);
             }).ToList(),
             PowerForms.All(world, carrier).Select(found =>
             {
                 string? refusal = PowerForms.Refusal(world, ctx, npc, found.Form.Id);
                 return new PowerFormView(found.Form.Id, found.Power.Id, PowerForms.Knows(carrier, found.Form), carrier.Runtime?.FormId == found.Form.Id,
                     found.Form.Learn, found.Form.Costs, found.Form.Scale, found.Form.DrainPerSecond, found.Form.DurationMs,
-                    PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal);
+                    PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal, found.Form.Name);
             }).ToList());
     }
 }
