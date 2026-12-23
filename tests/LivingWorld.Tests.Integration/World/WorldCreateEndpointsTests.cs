@@ -60,7 +60,7 @@ public class WorldCreateEndpointsTests : IClassFixture<LivingWorldApiFactory>
         return root;
     }
 
-    private static string FindRepoRoot()
+    internal static string FindRepoRoot()
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln")))
