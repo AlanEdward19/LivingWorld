@@ -48,6 +48,11 @@ pode narrar, nunca criar um crime nem um veredito (`rules/llm-boundary.md`).
 5. **Punição**: furto — restituição e multa (à cidade); sem pagar ou furto grave, açoite no pelourinho
    (saúde); reincidente grave, banimento. Agressão — compensação à vítima ou castigo. Homicídio — forca ou
    banimento. O condenado guarda mágoa de quem denunciou; o punido lembra (`Punished`, ou `WronglyPunished`).
+   **Bens do banido** (#677, `EstateSystem.Forfeit`, sentença ou fuga, também o personagem do jogador): os credores
+   recebem primeiro; a moeda fica com quem fica na casa ou com o herdeiro; sem ninguém, vai ao caixa da cidade, menos o
+   que cabe na trouxa (`BanishBundleCoin`; nulo = `TheftRules.MaxCoinTaken`). A oficina segue a herança: filho homem mais
+   velho ou herdeiro, senão o oficial mais hábil que trabalha nela, senão a cidade. O confisco dos bens do condenado
+   por crime grave era costume medieval (precisa de conferência).
 6. **Dissuasão** (consumidor causal): cada punição sobe o medo da cidade, que decai; quem pensa em furtar ou
    brigar pesa o maior entre esse medo, a própria punição lembrada e os guardas.
 
