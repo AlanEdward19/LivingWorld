@@ -21,8 +21,8 @@ public static class RestPlaceResolver
             if (GuestLodging.Exists(world) && GuestLodging.FindRoom(world, npc, household.Location) is { } room)
                 return new RestPlaceRef(RestPlaceKind.Lodging, room.Building.Id.Value, room.Cell, catalog.EfficiencyOf(RestPlaceKind.Lodging));
 
-            if (FamilyBeds.Lacks(world, npc, household)) // #182: em casa, mas sem leito: o chão da casa, com o descanso do chão
-                return new RestPlaceRef(RestPlaceKind.Ground, 0, household.Location, catalog.GroundEfficiency);
+            if (FamilyBeds.FloorRestOf(world, npc, household) is { } floorRest) // #182: em casa, mas sem leito: o chão da casa, com o descanso que o dado diz
+                return new RestPlaceRef(RestPlaceKind.Ground, 0, household.Location, floorRest);
 
             var bed = world.BedOf(householdId);
             if (bed is not null)

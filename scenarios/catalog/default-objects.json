@@ -597,7 +597,8 @@
  "FamilyBeds": {
   "-1": {
    "object": "straw-bed",
-   "max": 8
+   "max": 8,
+   "floorRest": 0.8
   }
  }
 }

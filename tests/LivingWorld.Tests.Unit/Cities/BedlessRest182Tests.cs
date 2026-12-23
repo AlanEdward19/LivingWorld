@@ -16,20 +16,22 @@ using LivingWorld.Tests.Shared;
 namespace LivingWorld.Tests.Unit.Cities;
 
 /// <summary>#182: o leito como lugar de verdade. Com a cama de cada um no dado (<c>FamilyBeds</c>, #516), quem mora numa casa com mais gente que leitos e fica sem o seu dorme no chão da casa, com o
-/// descanso do chão que o cenário já declara (<c>HomelessSleepEfficiency</c>/<c>RestPlaces.ground</c>), e a casa conta como apinhada para o contágio. Sem o bloco, tudo como antes.</summary>
+/// descanso que o dado declara (<c>floorRest</c>), e a casa conta como apinhada para o contágio. Sem o campo, todos descansam como antes.</summary>
 public class BedlessRest182Tests
 {
-    /// <summary>A vila do menu com no máximo uma enxerga por casa e, na primeira família de três, mais dois moradores (os filhos de outra): três leitos (o casal e um) para cinco pessoas.</summary>
+    private static readonly double FloorRest = (double)JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!["FamilyBeds"]!["-1"]!["floorRest"]!;
+
+    /// <summary>A vila do menu com no máximo uma enxerga por casa e, na primeira casa com um casal, moradores solteiros de outras até somar cinco: três leitos (o casal e um) para cinco pessoas.</summary>
     private static (WorldState World, WorldClock Clock, Household Family, Building Home) Crowded(ulong seed, bool rule = true)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
         root["Seed"] = seed;
-        if (rule) root["FamilyBeds"]!["-1"]!["max"] = 1;
-        else root.Remove("FamilyBeds");
+        root["FamilyBeds"]!["-1"]!["max"] = 1;
+        if (!rule) root["FamilyBeds"]!["-1"]!.AsObject().Remove("floorRest");
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var homes = world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).OrderBy(h => h.Id.Value).ToList();
         bool Couple(Household h) => world.FindNpc(h.Head)!.Spouse is { } s && h.Members.Contains(s);
-        var family = homes.First(h => h.Members.Count == 3 && Couple(h));
+        var family = homes.FirstOrDefault(h => h.Members.Count <= 5 && Couple(h)) ?? homes.First(h => h.Members.Count <= 5); // sem casal, o chefe tem a cama de casal só para si
         foreach (var other in homes.Where(h => h.Id != family.Id).ToList())
         {
             foreach (var id in other.Members.Where(m => m != other.Head && world.FindNpc(m)!.Spouse is null).ToList())
@@ -46,7 +48,7 @@ public class BedlessRest182Tests
         return (world, clock, family, world.FindBuilding(family.Dwelling!.Value)!);
     }
 
-    private static List<Npc> Bedless(WorldState world, Household family) => family.Members.Select(id => world.FindNpc(id)!).Where(n => FamilyBeds.Lacks(world, n, family)).ToList();
+    private static List<Npc> Bedless(WorldState world, Household family) => family.Members.Select(id => world.FindNpc(id)!).Where(n => world.FindBuilding(family.Dwelling!.Value) is { } at && FamilyBeds.SpotOf(world, n, at) is null).ToList();
 
     [Fact]
     public void Who_has_no_bed_rests_on_the_floor_of_the_house_and_who_has_one_rests_as_before()
@@ -60,7 +62,7 @@ public class BedlessRest182Tests
             Assert.Equal(family.Location, rest.Location); // ninguém é mandado para fora de casa
             bool floor = bedless.Contains(npc);
             Assert.Equal(floor ? RestPlaceKind.Ground : RestPlaceKind.Dwelling, rest.Kind);
-            Assert.Equal(floor ? world.RestPlaceCatalog.GroundEfficiency : world.RestPlaceCatalog.DwellingEfficiency, rest.RecoveryEfficiency);
+            Assert.Equal(floor ? FloorRest : world.RestPlaceCatalog.DwellingEfficiency, rest.RecoveryEfficiency);
         }
 
         Assert.Equal(1, home.FamilyBeds); // perguntar não põe cama
@@ -70,7 +72,7 @@ public class BedlessRest182Tests
     public void Without_the_rule_in_the_data_everyone_in_the_same_crowded_house_rests_as_before()
     {
         var (world, _, family, home) = Crowded(7, rule: false);
-        Assert.Empty(Bedless(world, family));
+        Assert.Equal(2, Bedless(world, family).Count);
         Assert.All(family.Members, id => Assert.Equal(RestPlaceKind.Dwelling, RestPlaceResolver.Resolve(world, world.FindNpc(id)!).Kind));
         Assert.Equal(0, FamilyBeds.FloorShare(world, home));
     }
@@ -119,7 +121,7 @@ public class BedlessRest182Tests
 
         static double Gap(ulong seed, bool rule)
         {
-            var ids = Bedless2(seed);
+            var ids = WithoutBed(seed);
             var (world, clock, family, _) = Crowded(seed, rule);
             double with = 0, without = 0;
             int nWith = 0, nWithout = 0;
@@ -138,7 +140,7 @@ public class BedlessRest182Tests
             return with / nWith - without / nWithout;
         }
 
-        static HashSet<NpcId> Bedless2(ulong seed)
+        static HashSet<NpcId> WithoutBed(ulong seed)
         {
             var (world, _, family, _) = Crowded(seed);
             return [.. Bedless(world, family).Select(n => n.Id)];

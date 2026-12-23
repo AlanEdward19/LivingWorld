@@ -38,18 +38,15 @@ public static class FamilyBeds
     /// <summary>Onde o corpo se deita em cada peça, por mobília já planejada (a lista muda quando a casa muda): a conta do ponto de uso não se refaz a cada noite de cada pessoa. Derivado, fora do hash.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<HomePiece>, FurnitureSpot?[]> Lying = [];
 
-    /// <summary>#182: a casa já tem todas as camas que cabem (ou o máximo do dado) e nenhuma é de <paramref name="npc"/>: ele dorme no chão, e o descanso dele é o do chão
-    /// (<c>RestPlaces.ground</c>). Só lê; falso sem a regra no dado e enquanto a casa ainda pode ganhar uma cama (a dele entra quando ele se deita).</summary>
-    public static bool Lacks(WorldState world, Npc npc, Household household)
-    {
-        if (world.ObjectCatalog is not { } catalog || household.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { FamilyBeds: > 0 } home) return false;
-        return catalog.FamilyBedsFor(home.BuildingTypeId) is { } rule && home.FamilyBeds >= rule.Max && PieceOf(world, npc, household, home) is null;
-    }
+    /// <summary>#182: o descanso (0 a 1) de quem mora na casa e não tem leito nela, porque todas as camas que cabem já têm dono: ele dorme no chão. Só lê; nulo para quem tem leito, sem
+    /// <c>floorRest</c> no dado e enquanto a casa ainda pode ganhar uma cama (a dele entra quando ele se deita).</summary>
+    public static double? FloorRestOf(WorldState world, Npc npc, Household household) =>
+        household.Dwelling is { } dwelling && FullHouse(world, dwelling) is var (home, rest) && PieceOf(world, npc, household, home) is null ? rest : null;
 
     /// <summary>#182: a parte dos moradores do prédio que dorme no chão (0 a 1): a casa sem leito para todos é uma casa apinhada (<c>Quarter.HomeSqualor</c>).</summary>
-    public static double FloorShare(WorldState world, Building home)
+    public static double FloorShare(WorldState world, Building house)
     {
-        if (home.FamilyBeds == 0 || world.ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is not { } rule || home.FamilyBeds < rule.Max) return 0;
+        if (FullHouse(world, house.Id) is not var (home, _)) return 0;
         int people = 0, floor = 0;
         foreach (var household in world.Households)
         {
@@ -58,12 +55,17 @@ public static class FamilyBeds
             {
                 if (world.FindNpc(household.Members[i]) is not { IsAlive: true } npc) continue;
                 people++;
-                if (Lacks(world, npc, household)) floor++;
+                if (PieceOf(world, npc, household, home) is null) floor++;
             }
         }
 
         return people == 0 ? 0 : floor / (double)people;
     }
+
+    /// <summary>A casa que já não ganha cama nenhuma (chegou ao máximo do dado) e o descanso do chão dela; nulo nas outras: a pergunta de toda noite sai aqui, sem olhar a mobília.</summary>
+    private static (Building Home, double FloorRest)? FullHouse(WorldState world, BuildingId id) =>
+        world.ObjectCatalog is { FamilyBeds: not null } catalog && world.FindBuilding(id) is { FamilyBeds: > 0 } home
+        && catalog.FamilyBedsFor(home.BuildingTypeId) is { FloorRest: { } rest } rule && home.FamilyBeds >= rule.Max ? (home, rest) : null;
 
     /// <summary>A cama do morador; se todas têm dono e ainda cabe, põe mais uma na casa. Nulo sem a regra ou sem lugar para mais uma.</summary>
     private static SleepPlace.Spot? PieceOf(WorldState world, Npc npc, Household household, Building home)

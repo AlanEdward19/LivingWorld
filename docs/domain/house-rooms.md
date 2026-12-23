@@ -54,9 +54,9 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
 - O cliente deita a pessoa na peça cuja pegada contém a célula que o motor deu (`interior_view.gd::_slot_under`).
 
 ## Quem não tem leito (#182)
-- Com `FamilyBeds` no dado, a casa que já tem todas as camas que cabem e ainda tem gente de sobra deixa alguém sem leito (`FamilyBeds.Lacks`). Essa pessoa dorme no chão da própria casa.
-- **Descanso**: vale o do chão, que o cenário já declara (`HomelessSleepEfficiency` ou `RestPlaces.ground`), no lugar do da moradia (`RestPlaceResolver`). Quem tem leito descansa como antes.
+- `FamilyBeds.<tipo>.floorRest` (0 a 1, opcional; 0,8 no menu): o quanto recupera o sono de quem mora numa casa com mais gente que leitos e dorme no chão dela (`FamilyBeds.FloorRestOf`, lido por
+  `RestPlaceResolver`). É mais que o descanso de quem não tem casa (`HomelessSleepEfficiency`, 0,5): há teto e fogo. Quem tem leito descansa como antes.
 - **Contágio**: a parte dos moradores que dorme no chão conta como aperto na sujeira da casa (`Quarter.HomeSqualor`, que pesa em `OutbreakSystem`), se for maior que o aperto de gente por andar.
 - **Cliente**: quem dorme no chão vem sem `usingObject`, para não aparecer deitado na cama de outro.
-- Sem o bloco `FamilyBeds`, descanso, contágio e hash são os de antes.
+- Sem o campo, descanso, contágio e hash são os de antes.
 - O lugar de cada peça é o mesmo em dois processos (`furniture-digest <arquivo do cenário>` nos Workers) e continua dentro da planta depois de dez anos (`FurnitureTenYears182Tests`).

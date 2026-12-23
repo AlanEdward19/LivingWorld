@@ -97,8 +97,10 @@ public static class ObjectFootprint
 /// acende quando o motor diz que é noite e a casa está ocupada; o objeto não tem estado de ligado e desligado ainda.</summary>
 public sealed record ObjectLight(string Color, double RangeM, double Energy, double HeightM);
 
-/// <summary>#516: as camas pela gente da casa (<c>FamilyBeds</c>, por tipo de prédio): quem não tem lugar nas camas da mobília ganha um <c>Object</c> (a enxerga), até <c>Max</c> por casa.</summary>
-public sealed record FamilyBedRule(string Object, int Max);
+/// <summary>#516: as camas pela gente da casa (<c>FamilyBeds</c>, por tipo de prédio): quem não tem lugar nas camas da mobília ganha um <c>Object</c> (a enxerga), até <c>Max</c> por casa.
+/// #182: <c>FloorRest</c> (0 a 1) é o quanto se recupera o sono de quem fica sem leito e dorme no chão de casa; nulo = descansa como se tivesse leito.</summary>
+public sealed record FamilyBedRule(string Object, int Max,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? FloorRest = null);
 
 /// <summary>Catálogo de objetos do cenário: descritores e a mobília por tipo de prédio (chave "default" ou o id numérico).
 /// Nulo no mundo = cenário sem <c>Objects</c>: omitido do snapshot e do hash (opt-in). <c>LeftOut</c> (#300, <c>FurnishingsLeftOut</c>): por tipo de prédio, o objeto que a mobília

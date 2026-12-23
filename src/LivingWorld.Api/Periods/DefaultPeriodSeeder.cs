@@ -173,7 +173,9 @@ public static class DefaultPeriodSeeder
             // #516: o preset gravado com uma cama para a família inteira ganha a cama de cada um e a mobília do quarto de cima (versão nova)
             // só se a mobília gravada for a do código de antes: o catálogo que alguém editou fica como está
             bool oneBed = !stored.ContainsKey(FamilyBedsKey) && UneditedButForTheBeds(stored);
-            if (sharedHouses || oneBed)
+            // #182: o preset com a cama de cada um, sem o descanso de quem dorme no chão, ganha o do dado (versão nova); o que alguém editou fica
+            bool softFloor = !oneBed && UneditedButForTheFloor(stored);
+            if (sharedHouses || oneBed || softFloor)
             {
                 foreach (var key in new[] { "objectsFormat", "Objects", "Furnishings", "Rooms", FamilyBedsKey }) stored.Remove(key);
                 LivingWorld.Simulation.Objects.DefaultObjects.AddTo(stored);
@@ -199,7 +201,7 @@ public static class DefaultPeriodSeeder
             // editou fica como está. Mundo já criado tem a cópia dele e também não muda.
             bool skyless = !stored.ContainsKey(CosmosKey) && UneditedButForTheSky(stored, preset);
             if (skyless) stored[CosmosKey] = new JsonObject();
-            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !incomplete) continue;
+            if (!allKnowing && !skyless && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -232,6 +234,14 @@ public static class DefaultPeriodSeeder
     private const string CosmosKey = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Key;
 
     private const int OldRegionCells = 5;
+
+    private static bool UneditedButForTheFloor(JsonObject stored)
+    {
+        var code = new JsonObject();
+        LivingWorld.Simulation.Objects.DefaultObjects.AddTo(code);
+        foreach (var (_, rule) in code[FamilyBedsKey]!.AsObject()) ((JsonObject)rule!).Remove("floorRest");
+        return code.All(p => JsonNode.DeepEquals(p.Value, stored[p.Key]));
+    }
 
     private static bool UneditedButForTheSky(JsonObject stored, Preset preset)
     {
