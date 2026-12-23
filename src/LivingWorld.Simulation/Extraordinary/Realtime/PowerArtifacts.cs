@@ -1,5 +1,7 @@
+using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
@@ -22,6 +24,21 @@ public static class PowerArtifacts
     internal static string? Problem(WorldState world)
     {
         if (world.Extraordinary is not { Enabled: true, Origins.Artifacts: { Count: > 0 } artifacts }) return null;
+        // perguntado toda hora, e a resposta só muda com o dado: guardada enquanto objetos, materiais e mapa são os mesmos. Derivado, fora do estado
+        var materials = world.InventionOn ? world.InventionRules!.Materials : null;
+        if (Answers.TryGetValue(world, out var had) && ReferenceEquals(had.Artifacts, artifacts) && ReferenceEquals(had.Materials, materials) && ReferenceEquals(had.Map, world.Map))
+            return had.Problem;
+        string? problem = Check(world, artifacts);
+        Answers.AddOrUpdate(world, new Answer(artifacts, materials, world.Map, problem));
+        return problem;
+    }
+
+    private sealed record Answer(IReadOnlyList<PowerArtifact> Artifacts, IReadOnlyList<MaterialSpec>? Materials, WorldMap Map, string? Problem);
+
+    private static readonly ConditionalWeakTable<WorldState, Answer> Answers = [];
+
+    private static string? Check(WorldState world, IReadOnlyList<PowerArtifact> artifacts)
+    {
         const string at = "Extraordinary.Origins.Artifacts";
         if (!world.InventionOn) return $"{at}: os objetos precisam do bloco Invention ligado";
         foreach (var artifact in artifacts)
@@ -94,8 +111,9 @@ public static class PowerArtifacts
         if (world.PowerOrigins is not { Placed: true }) // a dose de quem está exposto pode ter aberto o livro antes: a marca é dos objetos
         {
             if (world.Households.All(h => h.IsEmpty)) return; // sem casa nenhuma ainda não há quem o tenha
-            world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null).Select(a => Place(world, ctx, a))], Placed = true });
+            PlaceAll(world, ctx, rules);
         }
+        if (world.PowerOrigins!.Artifacts.Count == 0) return; // nada chegou ainda
         foreach (var state in world.PowerOrigins!.Artifacts.ToList())
         {
             if (ItemOf(world, state.ItemId) is not { } item || item.ExpiresTick <= ctx.CurrentTick)
@@ -116,6 +134,9 @@ public static class PowerArtifacts
             if (!ground && RuleOf(world, state) is { } rule) Bind(world, ctx, now, rule, item);
         }
     }
+
+    private static void PlaceAll(WorldState world, TickContext ctx, PowerOriginRules rules) =>
+        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null).Select(a => Place(world, ctx, a))], Placed = true });
 
     /// <summary>Uma hora fora do mundo: a peça não envelhece nem o laço avança.</summary>
     private static void Wait(WorldState world, PowerArtifactState state)

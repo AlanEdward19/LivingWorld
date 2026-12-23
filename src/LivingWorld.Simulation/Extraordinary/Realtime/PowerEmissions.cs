@@ -34,9 +34,11 @@ internal static class PowerEmissions
 
     private static readonly ConditionalWeakTable<WorldMap, ConcurrentDictionary<int, List<CellCoord>>> DepositsByMap = [];
 
-    private static Field FieldOf(WorldState world, PowerOriginRules rules)
+    private static Field FieldOf(WorldState world, PowerOriginRules rules) =>
+        Fields.TryGetValue(world, out var had) && ReferenceEquals(had.Rules, rules) ? had : Build(world, rules);
+
+    private static Field Build(WorldState world, PowerOriginRules rules)
     {
-        if (Fields.TryGetValue(world, out var had) && ReferenceEquals(had.Rules, rules)) return had;
         var sources = new List<Source>();
         foreach (var emitter in rules.Emitters)
             if (PowerFormTokens.Emission(emitter.Source) is { IsSuccess: true, Value: var emission })
@@ -132,7 +134,11 @@ internal static class PowerEmissions
             Locate(world, source);
             anywhere |= source.At.Count > 0;
         }
-        if (!anywhere && world.PowerOrigins is not { Doses.Count: > 0 }) return; // nada emana em lugar nenhum e ninguém guarda dose
+        if (anywhere || world.PowerOrigins is { Doses.Count: > 0 }) Take(world, ctx, rules, field); // senão, nada emana em lugar nenhum e ninguém guarda dose
+    }
+
+    private static void Take(WorldState world, TickContext ctx, PowerOriginRules rules, Field field)
+    {
         var book = world.PowerOrigins?.Doses as List<PowerDose> ?? world.PowerOrigins?.Doses.ToList() ?? [];
         bool changed = false;
         var alive = world.AliveNpcIndex.Alive; // em ordem de id, como o livro
