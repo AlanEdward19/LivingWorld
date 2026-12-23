@@ -71,6 +71,8 @@ public sealed partial class CropSystem
                 // AD-180: o granizo derruba parte do grão em pé
                 if (Climate.WeatherNow.Hail(world, farm.Location))
                     field.LoseStanding((long)Math.Floor(field.Standing * world.ClimateRules.Weather!.HailCropLoss));
+                if (Climate.Gales.CropLoss(world) is > 0 and var lodged) // #317: o vendaval deita o trigo
+                    field.LoseStanding((long)Math.Floor(field.Standing * lodged));
                 Harvest(world, ctx, ag, farm, field, workers, food, residents, farmsPerCity);
             }
 

@@ -93,8 +93,9 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Quem tem dinheiro (pelo menos o preço de uma unidade) e vê a despensa da casa abaixo de metade da meta de
     /// dias (que cresce com a distância até o mercado) vai repor já, sem esperar a sede apertar: com o mercado a dias de
     /// caminho, esperar a sede urgente para só então partir era morrer na estrada. Rejeita barato quando a despensa está
-    /// cheia. Sem estado: só lê o mundo, então reabrir o mundo no meio do dia decide igual à execução contínua.</summary>
-    internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false)
+    /// cheia. Sem estado: só lê o mundo, então reabrir o mundo no meio do dia decide igual à execução contínua. Com <paramref name="ask"/> (#841)
+    /// nem os contadores do diagnóstico mudam: a pergunta não é uma ida pulada.</summary>
+    internal static bool NeedsRestocking(WorldState world, Npc npc, MarketIndex marketIndex, bool duringWork = false, bool ask = false)
     {
         var economy = world.EconomyRules;
         if (!economy.Enabled || npc.Wallet.Amount < 1 || LivingWorld.Simulation.Objects.Groceries.Handles(world, npc)) return false; // #298: a casa do sandbox vai ao mercado pela lista dela
@@ -110,7 +111,7 @@ public sealed partial class BehaviorDecisionSystem
         double hoard = -1;
         // AD-157b (backlog 08b item 77): a compra passada ficou pela metade na banca (a carga cortou): volta pelo resto
         bool owed = world.InventionOn && world.Invention!.IsLeftAtMarket(household.Id.Value);
-        if (owed && WorthReturningFor(world, household)) return ReturnForWhatWasLeft(world, npc, household, marketIndex, duringWork);
+        if (owed && WorthReturningFor(world, household, ask)) return ReturnForWhatWasLeft(world, npc, household, marketIndex, duringWork);
         if (scarcest >= (long)members * MaxProvisionDays) // despensa cheia mesmo para o mercado mais longe
         {
             if (npc.Psyche is null) return false;
@@ -138,19 +139,19 @@ public sealed partial class BehaviorDecisionSystem
         // AD-148: no turno a compra espera o fim dele, a menos que a despensa não dure até lá; e uma pessoa da casa vai por todos
         if (duringWork && provisioning.RestockDuringWorkBelowDays >= 0 && (double)scarcest / members >= provisioning.RestockDuringWorkBelowDays)
         {
-            world.PurchaseTally.SkippedDuringWork++;
+            if (!ask) world.PurchaseTally.SkippedDuringWork++;
             return false;
         }
         // AD-180: com tempestade, nevasca ou chuva forte, a ida que pode esperar espera (a despensa dura mais um dia de viagem)
         if (world.WeatherOn && (double)scarcest / members >= OutingPostponeDays
             && LivingWorld.Simulation.Climate.WeatherNow.OutingDiscomfort(world, household.Location) >= 0.7)
         {
-            world.PurchaseTally.SkippedWeather++;
+            if (!ask) world.PurchaseTally.SkippedWeather++;
             return false;
         }
         if (provisioning.OneShopperPerHousehold && HouseholdShopperOut(world, npc, household))
         {
-            world.PurchaseTally.SkippedHouseholdCovered++;
+            if (!ask) world.PurchaseTally.SkippedHouseholdCovered++;
             return false;
         }
         if (world.FamilyRules.Pressure?.TopUpPurchases != true && !provisioning.TopUp) return true;
@@ -163,7 +164,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>AD-182 (08c item 147): o resto deixado na banca vale a volta antecipada se soma ao menos
     /// <see cref="LivingWorld.Domain.Invention.MarketTripRules.ReturnMinDays"/> de consumo da casa num recurso; com menos, a casa
     /// espera a despensa pedir a compra de sempre (a marca sem unidades, do poço ou de snapshot antigo, também). Regra desligada: volta.</summary>
-    private static bool WorthReturningFor(WorldState world, LivingWorld.Domain.Population.Family.Household household)
+    private static bool WorthReturningFor(WorldState world, LivingWorld.Domain.Population.Family.Household household, bool ask)
     {
         var trip = world.InventionRules!.MarketTrip;
         if (!trip.ReturnByLeftUnits) return true;
@@ -172,6 +173,7 @@ public sealed partial class BehaviorDecisionSystem
         long water = ledger.LeftUnitsAtMarket(household.Id.Value, world.EconomyRules.WaterResourceId);
         long day = (long)Math.Max(1, household.Members.Count) * Math.Max(1, trip.ReturnMinDays);
         bool worth = food >= day || water >= day;
+        if (ask) return worth;
         if (worth) world.InventionTally.ReturnsForLeft++; else world.InventionTally.ReturnsForLeftSkipped++;
         return worth;
     }
@@ -209,37 +211,49 @@ public sealed partial class BehaviorDecisionSystem
         && market.Prices.TryGetValue(new ResourceType(resourceId), out var price) && price > 0 && npc.Wallet.Amount >= price;
 
     /// <summary>Ação de quem não tem necessidade urgente: a da rotina, ou comprar quando a despensa baixa para a distância do mercado
-    /// (à noite dorme) ou quando o choro de uma criança da casa não pode esperar (aí levanta mesmo de madrugada).</summary>
+    /// (à noite dorme) ou quando o choro de uma criança da casa não pode esperar (aí levanta mesmo de madrugada). Escolher a ida já a começa; com <paramref name="ask"/> (#841) a resposta é a mesma e nada é escrito.</summary>
     internal static ActionType NonUrgentCandidate(
-        WorldState world, Npc npc, ActionType routineAction, LifeStage stage, MarketIndex marketIndex) =>
+        WorldState world, Npc npc, ActionType routineAction, LifeStage stage, MarketIndex marketIndex, bool ask = false) =>
         // AD-185: quem encheu o cântaro na fonte volta para casa com a água antes de tudo que não é urgente
         LivingWorld.Simulation.Economy.Supply.WaterFetch.HeadingHome(world, npc) || LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
             ? ActionType.Travel
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null // #176: o peixe não espera
             ? ActionType.Travel
         // #68: o encontro marcado vai no tempo livre; o que não pode esperar (ou já começou) passa à frente do turno e do sono
-        : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly: routineAction is ActionType.Work or ActionType.Sleep)
+        : GoesToEncounter(world, npc, routineAction is ActionType.Work or ActionType.Sleep, ask)
             ? ActionType.Travel
         : routineAction == ActionType.Sleep
             ? CaregiverHearsCry(world, npc, stage) // só aqui o choro muda algo: fora do sono a despensa vazia já manda comprar
                                                    // AD-185: sem água em casa e com a fonte ao alcance, levanta e vai buscá-la; senão, ao mercado
-                ? LivingWorld.Simulation.Economy.Supply.WaterFetch.WantsToFetch(world, npc, world.CurrentDate.TotalHours) ? ActionType.Travel : ActionType.Buy
+                ? FetchesWater(world, npc, ask) ? ActionType.Travel : ActionType.Buy
                 : routineAction
             // AD-185: no tempo livre, com a água da casa baixa, alguém vai buscá-la a pé (antes da compra: a água da fonte é de graça)
-            : routineAction != ActionType.Work && LivingWorld.Simulation.Economy.Supply.WaterFetch.WantsToFetch(world, npc, world.CurrentDate.TotalHours)
+            : routineAction != ActionType.Work && FetchesWater(world, npc, ask)
                 ? ActionType.Travel
             // #172: quem serve numa casa por dia busca a água dela no turno
-            : routineAction == ActionType.Work && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.FetchesNow(world, npc, world.CurrentDate.TotalHours)
+            : routineAction == ActionType.Work && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.FetchesNow(world, npc, world.CurrentDate.TotalHours, ask)
                 ? ActionType.Travel
-            : NeedsRestocking(world, npc, marketIndex, duringWork: routineAction == ActionType.Work) ? ActionType.Buy
+            : NeedsRestocking(world, npc, marketIndex, duringWork: routineAction == ActionType.Work, ask) ? ActionType.Buy
             // AD-168: fora do turno, alguém da casa vai buscar o que um morto da casa deixou longe
-            : routineAction != ActionType.Work && LivingWorld.Simulation.Invention.Leavings.WantsToFetch(world, npc, world.CurrentDate.TotalHours)
+            : routineAction != ActionType.Work && FetchesLeaving(world, npc, ask)
                 ? ActionType.Travel
             // AD-184: na hora livre de dia, quem ajuda na obra da casa (ou do parente, do vizinho) vai trabalhar nela
             : routineAction is ActionType.Idle or ActionType.Socialize && (LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
                 || LivingWorld.Simulation.Invention.FishingOuting.GoingNow(world, npc)) // #176: ou pescar pela casa
                 ? ActionType.Work
                 : routineAction;
+
+    private static bool FetchesWater(WorldState world, Npc npc, bool ask) => ask
+        ? LivingWorld.Simulation.Economy.Supply.WaterFetch.WouldFetch(world, npc)
+        : LivingWorld.Simulation.Economy.Supply.WaterFetch.WantsToFetch(world, npc, world.CurrentDate.TotalHours);
+
+    private static bool GoesToEncounter(WorldState world, Npc npc, bool urgentOnly, bool ask) => ask
+        ? LivingWorld.Simulation.Population.Presence.Encounters.WouldGo(world, npc, world.CurrentDate.TotalHours, urgentOnly)
+        : LivingWorld.Simulation.Population.Presence.Encounters.WantsToGo(world, npc, world.CurrentDate.TotalHours, urgentOnly);
+
+    private static bool FetchesLeaving(WorldState world, Npc npc, bool ask) => ask
+        ? LivingWorld.Simulation.Invention.Leavings.WouldFetch(world, npc)
+        : LivingWorld.Simulation.Invention.Leavings.WantsToFetch(world, npc, world.CurrentDate.TotalHours);
 
     /// <summary>AD-184: crescido que pode pagar uma unidade de comida, a casa sem comida e uma criança dela com fome urgente em casa,
     /// sem ninguém já indo comprar: a compra passa à frente do trabalho, do ócio e da conversa. Só leitura.</summary>

@@ -259,6 +259,26 @@ public sealed class DayLabourTests
     }
 
     [Fact]
+    public void Asking_if_the_servant_would_fetch_water_does_not_start_the_trip()
+    {
+        var (world, rich, free) = RichHouse();
+        var servant = free[0];
+        long now = world.CurrentDate.TotalHours;
+        world.DayLabourBook.Add(new DayJob { Npc = servant.Id.Value, Kind = DayJobKind.Service, Payer = rich.Id.Value, UntilTick = now + Day });
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        rich.Withdraw(water, rich.Stock.GetValueOrDefault(water));
+        servant.MoveTo(rich.Location, now);
+        string before = WorldSnapshot.CanonicalHash(world);
+
+        Assert.True(WaterFetch.StartFor(world, servant, rich, now, ask: true));
+        Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
+        Assert.DoesNotContain(world.Invention!.WaterTrips ?? [], t => t.NpcId == servant.Id.Value);
+
+        Assert.True(WaterFetch.StartFor(world, servant, rich, now));
+        Assert.Contains(world.Invention!.WaterTrips!, t => t.NpcId == servant.Id.Value);
+    }
+
+    [Fact]
     public void Who_carries_nothing_has_the_overdue_job_ended_on_the_day()
     {
         var (world, rich, free) = RichHouse();

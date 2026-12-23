@@ -128,9 +128,9 @@ internal static class DayWork
     }
 
     /// <summary>No turno, na casa a que serve, com o pote dela abaixo da meta: vai à fonte e volta com a água, a pé como todos (AD-185).</summary>
-    internal static bool FetchesNow(WorldState world, Npc npc, long now) =>
+    internal static bool FetchesNow(WorldState world, Npc npc, long now, bool ask = false) =>
         ServedHouse(world, npc) is { IsHomeless: false, IsEmpty: false } house && npc.CurrentLocation == house.Location
-        && WaterFetch.StartFor(world, npc, house, now);
+        && WaterFetch.StartFor(world, npc, house, now, ask);
 
     /// <summary>Chegou com a água da casa a que serve: as horas da viagem também são jornada.</summary>
     internal static void Delivered(WorldState world, TickContext ctx, Npc npc, long returnLegStart)
