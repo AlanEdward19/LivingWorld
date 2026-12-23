@@ -45,22 +45,25 @@ public static class WorldPackMerger
             var before = root!.DeepClone().AsObject();
             try { merge.Apply(pack, registry); }
             catch (PackMerge.Refused e) { return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, e.Message)); }
-            long length = root!.ToJsonString().Length;
+            var mapless = root!.DeepClone().AsObject(); // o que a conferência dos blocos lê (IPackBlock.ReadsMap); o cenário inteiro é conferido uma vez por pacote, abaixo
+            mapless.Remove(Map);
+            long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length;
+            if (!budget.Spend(whole)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over));
             foreach (var (key, _) in pack.Blocks)
             {
                 cancel.ThrowIfCancellationRequested();
-                if (!budget.Spend(length)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over)); // cada validador relê o cenário somado
                 var block = registry.Find(key)!;
-                if (Guard(() => { var valid = block.Validate(root!); return valid.IsSuccess ? null : valid.Error; }, $"bloco {key} do pacote {pack.Id}", report) is { } error)
+                if (!budget.Spend(block.ReadsMap ? whole : length)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over)); // cada validador relê o cenário somado
+                if (Guard(() => { var valid = block.Validate(block.ReadsMap ? root : mapless); return valid.IsSuccess ? null : valid.Error; }, $"bloco {key} do pacote {pack.Id}", report) is { } error)
                     return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, merge.Locate(error, key, block.Shape)));
             }
 
             // o que só aparece com o cenário inteiro (ofício citado que não existe, por exemplo)
-            if (Guard(() => Check(root!), $"cenário com o pacote {pack.Id}", report) is { } whole) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {whole}"));
+            if (Guard(() => Check(root!), $"cenário com o pacote {pack.Id}", report) is { } invalid) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"o cenário com ele não valida: {invalid}"));
             if (PackProbe.HasTooManyFields(pack.Blocks))
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, $"blocks: mais de {PackProbe.Budget.MaxFields} campos diferentes; divida em pacotes menores"));
             string? Fields(PackProbe.Budget left) =>
-                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, root!, registry, left, trustScenario, cancel, report)).FirstOrDefault(f => f is not null);
+                pack.Blocks.Select(b => Unread(pack, b.Key, b.Value!, before, registry.Find(b.Key)!.ReadsMap ? root : mapless, registry, left, trustScenario, cancel, report)).FirstOrDefault(f => f is not null);
             bool shared = trustScenario && registry == PackBlockRegistry.Default;
             if ((shared ? Unread(pack, Fields, before, budget, cancel) : Fields(budget)) is { } unread)
                 return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, unread == PackProbe.Budget.Over ? unread : $"blocks.{unread}"));
@@ -68,6 +71,8 @@ public static class WorldPackMerger
 
         return Result<PackedScenario>.Ok(new PackedScenario(root!.ToJsonString(), [.. packs.Select(p => new AppliedPack(p.Id, p.Version, p.Name))]));
     }
+
+    private const string Map = "Cells";
 
     /// <summary>A conferência de um pacote já feita: o erro (ou nulo), o que ela gastou e o que tinha para gastar.</summary>
     private sealed record Answer(string? Error, long Spent, long Given);

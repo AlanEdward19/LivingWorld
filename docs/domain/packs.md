@@ -34,7 +34,7 @@ que repete o `id` de um do jogo também (`pasta:<nome>` na resposta), e o do jog
 campo não existe para ele: `blocks.Climate.Weather.Planet.DayHour: campo desconhecido (o motor não lê)`. Não há lista de campos a manter, então um
 campo novo do cenário já vale em pacotes. Campo que o cenário já escreve no mesmo lugar é conhecido e não gasta tentativa. `_nome` é comentário.
 A conta tem teto **por pedido**, somando todos os pacotes, e quem passa é recusado com o motivo: 2000 campos por pacote, 16 sem efeito, e
-validações × tamanho do cenário já somado até 32 Mi. A resposta fica guardada, e a conta para se o jogador sai da tela.
+validações × tamanho do cenário já somado até 32 Mi. O mapa (`Cells`) só conta para os blocos que o leem. A resposta fica guardada, e a conta para se o jogador sai da tela.
 Nome de campo tem até 100 letras; `requires`, até 15 ids; `replaces`, até 2000 textos de 200 letras, 64 mil somadas. A recusa é uma linha de até 300.
 
 **Número absurdo é recusado no cenário**, com ou sem pacote (ruas e lotes de `CityLayout`, entrega de casa, encomendas de oficina, ofício repetido
@@ -52,6 +52,7 @@ Uma classe `IPackBlock` com construtor vazio em qualquer pasta de `LivingWorld.S
 - `Id`: o nome na raiz do cenário. `Shape`: como as listas se juntam (o padrão serve para listas com `id`).
 - `Validate(cenário)`: o validador do próprio loader, com o erro começando pelo caminho do campo.
 - `Read(cenário)`: o que o loader leu, para a conferência de campo desconhecido.
+- `ReadsMap`: verdadeiro só se o loader olha `Cells`; os outros blocos recebem o cenário sem elas.
 
 O registro a acha sozinho. O bloco também tem de ser lido pelo `ScenarioLoaderV2`: nada existe só em pacote. Modelo: `Packs/Presentation/`.
 
