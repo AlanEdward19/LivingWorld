@@ -2,6 +2,8 @@
   "Issue": 196,
   "Seeds": [1, 2, 3, 4, 5, 6],
   "Years": 6,
-  "MinInventionsPer100PersonYears": 0.0,
-  "MaxInventionsPer100PersonYears": 1000.0
+  "Measured": 21.88,
+  "MeasuredWithDeadline": 36.77,
+  "MinInventionsPer100PersonYears": 11.0,
+  "MaxInventionsPer100PersonYears": 44.0
 }
