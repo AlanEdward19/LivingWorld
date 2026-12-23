@@ -18,6 +18,12 @@ public class Aspirations148Tests
 {
     private const string Village = "vila-pequena";
 
+    private sealed class Log : IWorldEventSink
+    {
+        public readonly List<WorldEvent> All = [];
+        public void Record(WorldEvent evt) => All.Add(evt);
+    }
+
     private static JsonObject Block(JsonObject root) => root[DefaultAspirations.Block]!.AsObject();
 
     private static JsonObject Type(JsonObject root, string id) =>
@@ -125,6 +131,28 @@ public class Aspirations148Tests
         double with = Hours(EveryoneWants("master", t => { t["Target"] = 100; t["ExtraHours"] = 2; }));
         double without = Hours(EveryoneWants("master", t => { t["Target"] = 100; t["ExtraHours"] = 0; }));
         Assert.True(with > without * 1.1, $"{with} horas de posto contra {without}");
+    }
+
+    /// <summary>Quem quer viver noutro lugar larga o emprego e parte, e isso é ter conseguido; os mesmos vizinhos querendo outra coisa ficam no emprego que têm.</summary>
+    [Fact]
+    public void Who_wants_another_place_quits_the_job_and_goes()
+    {
+        (int Left, int Achieved) Leavers(string id)
+        {
+            var (world, loaded) = MenuWorlds.Load(Village, 5, EveryoneWants(id, t => { t["GiveUpYears"] = 100; t["Push"] = 10; t["MarryLater"] = 1; }));
+            var log = new Log();
+            var clock = new WorldClock(loaded.Systems, sink: log);
+            clock.Run(world, 35 * world.Calendar.HoursPerDay);
+            var employed = world.AliveNpcIndex.Alive.Where(n => n.Employer is not null).Select(n => n.Id.Value).ToHashSet();
+            clock.Run(world, 360 * world.Calendar.HoursPerDay);
+            var left = world.Npcs.Where(n => n.Emigrated && employed.Contains(n.Id.Value)).ToList();
+            Assert.All(left, n => Assert.Null(n.Employer));
+            return (left.Count, log.All.Count(e => e.Kind == WorldEventKind.AspirationEnded && e.Payload.Contains("|achieved|left|", StringComparison.Ordinal)));
+        }
+
+        var (went, got) = Leavers("leave-town");
+        Assert.True(went > 0 && got >= went, $"{went} largaram o emprego, {got} conseguiram");
+        Assert.Equal((0, 0), Leavers("savings"));
     }
 
     /// <summary>Quem quer outra coisa antes deixa o casamento para depois: com o adiamento inteiro ninguém começa a namorar; sem ele, os mesmos vizinhos começam.</summary>

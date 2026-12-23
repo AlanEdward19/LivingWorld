@@ -18,7 +18,7 @@ Bloco ausente ou sem tipos: ninguém aspira a nada e o mundo é byte a byte o de
 | `Workshop` | é dona de uma oficina | chance do mês de abrir negócio × (1 + `Push`) |
 | `Family` | casada, com `Target` filhos em casa | exigência no cortejo ÷ (1 + `Push`) |
 | `Savings` | tem `Target` salários de um mês | horas a mais no posto |
-| `Move` | vive noutra cidade | chance de emigrar × (1 + `Push`) |
+| `Move` | vive noutra cidade, ou partiu para fora do mundo simulado | chance de emigrar × (1 + `Push`), também com emprego |
 | `Invention` | uma coisa inventada por ela funciona | chance de tentar inventar × (1 + `Push`) |
 
 Cada meta usa a regra que já existe (o aprendizado do ofício, o negócio, o cortejo, a emigração, a invenção); nenhuma foi copiada.

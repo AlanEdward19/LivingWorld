@@ -48,8 +48,6 @@ public class AspirationPairsTests
         block["Types"] = new JsonArray(only);
     };
 
-    private static IEnumerable<Npc> Adults(AspirationProbe p) => p.World.AliveNpcIndex.Alive.Where(n => n.AgeYears(p.World.CurrentDate) >= 16);
-
     private static double Entropy<T>(IEnumerable<T> values) where T : notnull
     {
         var groups = values.GroupBy(v => v).Select(g => (double)g.Count()).ToArray();
@@ -114,5 +112,7 @@ public class AspirationPairsTests
         AspirationBaseline.Check("MissedShare", missed);
     }
 
-    private static double Lives(AspirationProbe p) => Entropy(Adults(p).Select(n => (n.Profession.Id, n.City, n.Spouse is not null)));
+    /// <summary>A trajetória de quem viveu até o fim: ofício, cidade e estado civil. Quem partiu conta, nos dois braços, com "fora" por cidade: ir embora também é onde a vida deu.</summary>
+    private static double Lives(AspirationProbe p) => Entropy(p.World.Npcs.Where(n => (n.IsAlive || n.Emigrated) && n.AgeYears(p.World.CurrentDate) >= 16)
+        .Select(n => (n.Profession.Id, n.Emigrated ? default : n.City, n.Spouse is not null)));
 }

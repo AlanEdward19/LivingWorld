@@ -17,7 +17,7 @@ public class AspirationsCenturyTests
 
         public void Record(WorldEvent evt)
         {
-            if (evt.Kind == WorldEventKind.Birth) Births++;
+            if (evt.Kind == WorldEventKind.Birth && evt.SourceSystem == YearEventTally.BirthSource) Births++; // bicho e planta também nascem
             if (evt.SourceSystem != YearEventTally.DeathSource) return;
             Deaths++;
             if (evt.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration) Starved++;
