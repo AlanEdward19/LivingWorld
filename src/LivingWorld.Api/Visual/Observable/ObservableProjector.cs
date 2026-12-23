@@ -294,7 +294,7 @@ public static class ObservableProjector
         {
             var building = visible[index];
             var previous = previousOf?.Invoke(building.Id.Value);
-            var homes = world.HouseholdsIn(building.Id); // #921: pelo índice do motor (por id), não uma passada pelas casas do mundo a cada ficha
+            var homes = world.HouseholdsIn(building.Id); // #921: pelo índice do motor (a família da casa antes do hóspede, #931), não uma passada pelas casas do mundo a cada ficha
             int homeCount = homes.Count;
             var workplace = workplaceOf[building.Id];
             recipes.TryGetValue(building.BuildingTypeId, out var recipe);

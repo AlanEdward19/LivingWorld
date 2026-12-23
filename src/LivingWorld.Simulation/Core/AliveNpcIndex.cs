@@ -255,7 +255,6 @@ public sealed class AliveNpcIndex
     {
         if (!_trackingInterior)
         {
-            _trackingInterior = true;
             foreach (var group in _interiorGroups) { group.People.Clear(); group.Slot = -1; group.OffShift.Clear(); }
             _interiorGroups.Clear();
             _groupsByRegion.ClearLists();
@@ -275,6 +274,7 @@ public sealed class AliveNpcIndex
                 info.OutsideOffShift.Clear();
                 foreach (var npc in info.Bucket) AddOutside(info, npc);
             }
+            _trackingInterior = true; // #921: só ligado depois de pronto
         }
         return _interiorGroups;
     }
@@ -283,13 +283,20 @@ public sealed class AliveNpcIndex
     // nascimento, morte e mudança de cidade
     private Dictionary<CityId, List<Npc>>? _byCity;
 
-    /// <summary>#921: os vivos da cidade, em ordem de id; liga o acompanhamento na primeira vez (uma varredura dos vivos). Quem pergunta só lê, com o mundo parado.</summary>
+    /// <summary>#921: os vivos da cidade, em ordem de id; liga o acompanhamento na primeira vez (uma varredura dos vivos). Só com o mundo parado (a trava do laço de tick): o motor
+    /// lê e mantém o mesmo índice, por isso ele é montado à parte e só vale depois de pronto.</summary>
     internal IReadOnlyList<Npc> LivingIn(CityId city)
     {
         if (_byCity is null)
         {
-            _byCity = [];
-            foreach (var npc in _alive) TrackCity(npc);
+            var ready = new Dictionary<CityId, List<Npc>>();
+            foreach (var npc in _alive)
+            {
+                if (!ready.TryGetValue(npc.City, out var people)) ready[npc.City] = people = [];
+                people.Add(npc); // _alive já vem em ordem de id
+            }
+            foreach (var npc in _alive) npc.CityObserver = OnCityChanged;
+            _byCity = ready;
         }
         return LivingInIfTracked(city)!;
     }

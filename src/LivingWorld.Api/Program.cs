@@ -280,16 +280,22 @@ app.MapGet("/world/calendar", () =>
 
 app.MapGet("/npcs/{id:long}", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
-    var result = NpcInspectionQuery.Inspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    lock (savedWorlds.Gate) // #921: com o mundo parado, como o laço de tick
+    {
+        var result = NpcInspectionQuery.Inspect(worldHost.Current, new NpcId(id));
+        return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    }
 });
 
 // Comando explícito e nomeado — o GET acima nunca materializa; quem precisa do detalhe
 // completo de um id ainda anônimo no pool agregado chama esta rota de propósito.
 app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
 {
-    var result = NpcInspectionQuery.MaterializeAndInspect(worldHost.Current, new NpcId(id));
-    return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    lock (savedWorlds.Gate) // #921: com o mundo parado, como o laço de tick
+    {
+        var result = NpcInspectionQuery.MaterializeAndInspect(worldHost.Current, new NpcId(id));
+        return result.IsSuccess ? Results.Ok(LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Named(result.Value!, names.For(worldHost.Current.PeriodId))) : Results.NotFound();
+    }
 });
 
 // LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
