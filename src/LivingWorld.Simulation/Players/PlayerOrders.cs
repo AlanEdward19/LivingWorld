@@ -114,7 +114,7 @@ public static class PlayerOrders
         price = 0;
         foreach (var candidate in world.Households.OrderBy(h => h.Id.Value))
         {
-            if (candidate.Id == seller.Id || candidate.City != seller.City || candidate.PendingRelocationCity is not null) continue;
+            if (candidate.Id == seller.Id || candidate.City != seller.City || candidate.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, candidate)) continue;
             if (candidate.Dwelling is { } d && !Rented(world, d)) continue;
             if (world.FindNpc(candidate.Head) is not { IsAlive: true } head) continue;
             long offer = listed > 0 ? listed : (long)(head.Wallet.Amount * world.Players.Possession.OfferShare);

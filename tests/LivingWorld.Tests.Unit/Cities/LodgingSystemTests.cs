@@ -89,6 +89,26 @@ public class LodgingSystemTests
     }
 
     [Fact]
+    public void A_homeless_person_a_player_conducts_is_not_given_a_room_nobody_asked_for()
+    {
+        var world = WorldWithInn();
+        var npc = world.FindNpc(Tenant(world, 0, 10 * Rent).Head)!;
+        world.FindHousehold(npc.Household!.Value)!.RemoveMember(npc.Id);
+        foreach (var other in world.Households.ToList()) world.RemoveHousehold(other.Id); // ninguém mais disputa a vaga
+        npc.LeaveHousehold(world.CurrentDate);
+        LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc).Evict(world.CurrentDate.TotalHours);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        Run(world);
+        Assert.Null(home.Dwelling);
+
+        npc.ReleaseController();
+        Run(world);
+        Assert.Equal(Inn(world).Id, home.Dwelling); // o morador sem jogador acha vaga como antes
+    }
+
+    [Fact]
     public void Without_lodging_the_monthly_system_allocates_nothing_and_preserves_the_hash()
     {
         var world = WorldWithInn(declareLodging: false);

@@ -77,9 +77,11 @@ Conduzido e sem ordem ("à toa"), o corpo decide como um morador quando a sede, 
 urgentes: a água da casa ou da fonte, a despensa, a compra paga, a cama (`BodyCare`). Não trabalha, não
 conversa, não usa poder nem furta. Começa 10 min de mundo depois da última ordem; uma ordem o para na hora.
 Sem água nem comida ele morre como qualquer um. Onde o catálogo de necessidades o atende pela casa, vale a
-regra do catálogo; sem casa que o atenda, ou preso longe dela, vale esta. Quem chegou de fora sem domicílio
-ganha o seu, de um só e sem teto, como o migrante do motor. Uma ordem que segue em curso
+regra do catálogo; sem casa que o atenda, ou preso longe dela, vale esta. Uma ordem que segue em curso
 (Trabalhar, Comer) não é "sem ordem". Nada novo é gravado.
+Quem não tem domicílio (chegou de fora, é cópia de alguém), conduzido ou não, ganha na primeira necessidade
+urgente um só dele, sem teto (`SoloHousehold`), que some quando casa. Se um jogador o conduz, o motor não o muda
+de cidade, não lhe aluga nem ergue casa, e não o devolve ao agregado da cidade.
 `GET /players/{id}/time`: `danger` (sede e fome na linha que acorda quem dorme; noite ao relento abaixo de
 zero) e `loss` (de quem, a causa e a frase: "morreu de sede"). O cliente só mostra. Testes: `BodyCare908Tests`.
 

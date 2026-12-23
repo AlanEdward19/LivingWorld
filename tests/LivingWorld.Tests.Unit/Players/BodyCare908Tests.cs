@@ -144,7 +144,14 @@ public class BodyCare908Tests(ITestOutputHelper output)
 
         Leave(new Left(world, clock, made.Value!, service), TenDays, $"recém-chegada {scenario}/{seed}");
 
-        Assert.True(made.Value!.IsAlive, $"morreu: {BodyPeril.LossOf(world, "bia")?.Text}");
+        var npc = made.Value!;
+        Assert.True(npc.IsAlive, $"morreu: {BodyPeril.LossOf(world, "bia")?.Text}");
+        var home = world.FindHousehold(npc.Household!.Value)!; // nem casa, nem família, nem mudança que ela não pediu
+        Assert.Equal([npc.Id], home.Members);
+        Assert.Null(home.Dwelling);
+        Assert.Null(home.PendingRelocationCity);
+        Assert.Null(npc.Spouse);
+        Assert.Equal(city.Id, npc.City);
     }
 
     private static Left Caring()

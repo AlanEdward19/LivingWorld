@@ -144,6 +144,12 @@ public sealed class MaterializationSystem : ISimulationSystem
         return Result<Npc>.Ok(npc);
     }
 
+    /// <summary>#908: a pessoa volta ao agregado dentro de um dia, pela varredura diária (<see cref="Tick"/>)?</summary>
+    internal static bool ReturnsToPoolToday(WorldState world, Npc npc) =>
+        world.CityRules.Enabled && npc is { MaterializedAtTick: { } since, Development: null, ControllerId: null }
+        && world.CurrentDate.TotalHours + world.Calendar.HoursPerDay - since >= world.CityRules.MaterializationIdleTicksBeforeEligible
+        && !HasFormalRole(world, npc.Id);
+
     /// <summary>Desmaterializa: devolve riqueza/saúde ao pool e remove a linha. Só
     /// aceita NPC nascido do próprio pool (<see cref="Npc.MaterializedAtTick"/> não nulo) — NPC
     /// original (seed/nascimento) pode ter laços históricos (pai/mãe/cônjuge) que virariam
@@ -154,6 +160,7 @@ public sealed class MaterializationSystem : ISimulationSystem
         var npc = world.FindNpc(npcId);
         if (npc is null || !npc.IsAlive) return Result<Unit>.Fail("Npc: não existe ou está morto");
         if (npc.MaterializedAtTick is null) return Result<Unit>.Fail("Npc: não veio do pool agregado, não elegível");
+        if (npc.ControllerId is not null) return Result<Unit>.Fail("Npc: conduzido por um jogador, não elegível"); // #908: a pessoa sumia do mundo com o jogador nela
         if (npc.Development is not null) return Result<Unit>.Fail("Npc: criança em desenvolvimento não vai ao pool agregado (Fase 21)");
         if (HasFormalRole(world, npcId)) return Result<Unit>.Fail("Npc: ocupa papel formal, não elegível");
 

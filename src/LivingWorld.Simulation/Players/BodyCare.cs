@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
@@ -56,16 +55,6 @@ public static class BodyCare
     {
         if (nowMs - npc.StepReadyAtMs < HandsOffMs || PlayerTasks.Of(world, npc) is not null || PowerMobility.Aloft(world, npc)) return false;
         return npc.Fine is not { } pose || (pose.HeadingX == 0 && pose.HeadingY == 0) || nowMs - pose.CmdMs > world.Players.WalkIdleStop; // andando, o jogador está ali
-    }
-
-    /// <summary>Quem chegou de fora sem domicílio nenhum passa a ter o seu, de um só e sem teto, como o migrante do motor (<c>EmigrationSystem</c>): a água, a comida e a pensão
-    /// do motor são da casa da pessoa, e sem ela nem quem decide pelo motor bebia (morria de sede com dinheiro no bolso).</summary>
-    internal static void OnTheirOwn(WorldState world, Npc npc)
-    {
-        var household = new Household(world.NextHouseholdIdAndAdvance(), npc.CurrentLocation, npc.Id, [npc.Id], city: npc.City);
-        household.Evict(world.CurrentDate.TotalHours);
-        world.AddHousehold(household);
-        npc.JoinHousehold(household.Id);
     }
 
     /// <summary>Sem nada urgente agora, o cuidado que já começou acaba: a água que busca chega em casa, a refeição e o sono terminam. Depois, à toa onde está.</summary>

@@ -239,7 +239,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 var diag = world.PurchaseTally;
                 // #908: sem ordem, o corpo conduzido com sede, fome ou sono urgentes decide como qualquer morador; sem urgência, só acaba o cuidado que começou
-                if (urgent && npc.Household is null && npc.ControllerId is not null) LivingWorld.Simulation.Players.BodyCare.OnTheirOwn(world, npc);
+                if (urgent && npc.Household is null) LivingWorld.Simulation.Population.Family.SoloHousehold.EnsureFor(world, npc); // qualquer um, conduzido ou não
                 bool bodyNeed = npc.ControlledAction == ActionType.Idle && urgent
                     && (IsUrgent(npc.HungerAt(now), rules) || IsUrgent(npc.ThirstAt(now), rules) || IsUrgent(npc.SleepAt(now), rules));
                 bool caring = !possessed && npc.ControlledAction == ActionType.Idle && LivingWorld.Simulation.Players.BodyCare.Due(world, npc, bodyNeed, nowMs);
