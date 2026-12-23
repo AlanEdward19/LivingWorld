@@ -231,8 +231,6 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             world.FindHousehold(carrier.Household!.Value)!.Deposit(new ResourceType(9), 5);
             if (Catalog[i].Prefix == "skill.copy:") target.GainSkill(new SkillType(1), 100, 100); // só agora: quem copia já foi alvo antes
             target.SetCurrentAction(ActionType.Idle, tick - 1); // a ação forçada começa agora, não no mesmo tick da que já fazia
-            foreach (var stat in NpcStatAccessors.All) // quem acabou de beber não tem onde receber água
-                if (stat.Read(target, tick) > stat.Max - 10) stat.SubtractRaw(target, 10, tick);
             target.SetHealth(80); // nem no teto nem perto da morte: ferir e curar aparecem
             if (token is "mind.commune" or "soul.release") target.BecomeGhost();
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
