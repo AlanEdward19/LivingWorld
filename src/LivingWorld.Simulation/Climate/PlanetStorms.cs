@@ -54,15 +54,28 @@ public static class PlanetStorms
         return fix.WindMs * calm * DeterministicMath.Exp(-0.6 * DeterministicMath.Log(ring));
     }
 
-    /// <summary>#317: o vento (m/s) das tempestades tropicais no lugar numa hora qualquer, pela mesma conta do dia (<see cref="Passing"/>).</summary>
-    internal static double WindAt(PlanetWeather weather, PlanetSite site, double hour)
+    /// <summary>#317: o vento (m/s) das tempestades tropicais no lugar em cada uma das <paramref name="hours"/> horas a partir de
+    /// <paramref name="from"/>, pela mesma conta do dia (<see cref="Passing"/>); nulo se em nenhuma ele chega a <paramref name="atLeastMs"/>.</summary>
+    internal static double[]? WindsFrom(PlanetWeather weather, PlanetSite site, long from, int hours, double atLeastMs)
     {
-        double radiusKm = weather.Climate.Geography.RadiusM / 1000, wind = 0;
-        foreach (var storm in weather.StormsBetween(hour, hour + 1))
-            if (storm.Tropical && storm.At(hour) is { } fix
-                && Storm.DistanceKm(fix.LatDeg, fix.LonDeg, site.LatitudeDeg, site.LongitudeDeg, radiusKm) is var km && km <= 2 * fix.RadiusKm)
-                wind = Math.Max(wind, WindFrom(fix, km));
-        return wind;
+        double radiusKm = weather.Climate.Geography.RadiusM / 1000, kmPerDeg = radiusKm * Math.PI / 180;
+        double[]? winds = null;
+        bool strong = false;
+        foreach (var storm in weather.StormsBetween(from, from + hours))
+        {
+            if (!storm.Tropical || storm.PeakWindMs < atLeastMs) continue;
+            for (int h = 0; h < hours; h++)
+            {
+                if (storm.At(from + h) is not { } fix || Math.Abs(fix.LatDeg - site.LatitudeDeg) * kmPerDeg > 2 * fix.RadiusKm) continue;
+                double km = Storm.DistanceKm(fix.LatDeg, fix.LonDeg, site.LatitudeDeg, site.LongitudeDeg, radiusKm);
+                if (km > 2 * fix.RadiusKm) continue;
+                double wind = WindFrom(fix, km);
+                winds ??= new double[hours];
+                winds[h] = Math.Max(winds[h], wind);
+                strong |= wind >= atLeastMs;
+            }
+        }
+        return strong ? winds : null;
     }
 
     /// <summary>Por mês do ano do calendário: parte dos dias com ciclone das latitudes médias sobre o lugar e a chuva que os furacões trazem

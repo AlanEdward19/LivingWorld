@@ -40,7 +40,9 @@ public sealed class GaleTests
         Assert.True(loaded.IsSuccess, loaded.Error);
         var world = loaded.Value.World;
         var (weather, site) = (PlanetClimates.Of(world)!.WeatherFor(world.Calendar), world.ClimateRules.Weather!.Site!);
-        double Wind(long hour) => PlanetStorms.WindAt(weather, site, hour);
+        var winds = PlanetStorms.WindsFrom(weather, site, 0, (int)(3 * world.Calendar.HoursPerYear) + 7, 17.2);
+        Assert.NotNull(winds);
+        double Wind(long hour) => winds[hour];
         long at = world.CurrentDate.TotalHours + 48;
         while (Wind(at) < 17.2 || Wind(at - 1) >= 17.2 || Wind(at + 6) < 19 || at % 24 is < 9 or > 15) Assert.True(++at < 3 * world.Calendar.HoursPerYear, "nenhum vendaval em 3 anos");
         var log = new Log();

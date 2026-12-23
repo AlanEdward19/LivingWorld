@@ -48,16 +48,9 @@ internal static class Gales
         return known.Winds;
     }
 
-    private static double[]? OfDay(WorldState world, GaleRules rules, long day)
-    {
-        if (world.ClimateRules.Weather!.Site is not { } site || PlanetClimates.Of(world) is not { } planet) return null;
-        var weather = planet.WeatherFor(world.Calendar);
-        var winds = new double[world.Calendar.HoursPerDay + 1];
-        double strongest = 0;
-        for (int h = 0; h < winds.Length; h++)
-            strongest = Math.Max(strongest, winds[h] = PlanetStorms.WindAt(weather, site, day * world.Calendar.HoursPerDay + h - 1));
-        return strongest >= rules.WindMs ? winds : null;
-    }
+    private static double[]? OfDay(WorldState world, GaleRules rules, long day) =>
+        world.ClimateRules.Weather!.Site is { } site && PlanetClimates.Of(world) is { } planet
+            ? PlanetStorms.WindsFrom(planet.WeatherFor(world.Calendar), site, day * world.Calendar.HoursPerDay - 1, world.Calendar.HoursPerDay + 1, rules.WindMs) : null;
 
     /// <summary>Está na rua: em viagem, na lida do campo ou numa célula sem prédio. Quem saiu do mapa (no turno, na loja) não conta.</summary>
     public static bool InTheOpen(WorldState world, Npc npc)
