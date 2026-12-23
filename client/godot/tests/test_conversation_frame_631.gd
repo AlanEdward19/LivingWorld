@@ -10,6 +10,7 @@ const AppUi := preload("res://Scenes/app_ui.gd")
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd")
 const App := preload("res://Scenes/app.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
 
 const MARGIN := 40.0 ## px do interlocutor até as bordas do painel (o Aceite da #631)
 
@@ -140,6 +141,18 @@ func test_the_camera_follows_the_figure_of_the_partner_that_is_drawn() -> void:
 	app._unframe_conversation()
 	app.stage.active = false
 	app.queue_free()
+
+
+## #665: o corpo seguido ou o interlocutor pode ser apagado (troca de cidade) antes de a câmera soltá-lo: vale a escala do adulto mediano.
+func test_the_scale_of_a_body_already_gone_is_the_median_adult() -> void:
+	var rig := CameraRig.new()
+	var gone := Node3D.new()
+	gone.scale = Vector3.ONE * 1.1
+	rig.following = gone
+	check(absf(rig.body_scale() - 1.1) < 0.001, "a escala de quem está lá")
+	gone.free()
+	check(absf(rig.body_scale() - 1.0) < 0.001, "o corpo apagado não derruba a câmera")
+	rig.free()
 
 
 ## #665: o livre-arbítrio pode começar um uso com a conversa aberta ("Pegar um lanche"): a cena do uso tirava o outro do meio do quadro.
