@@ -1,0 +1,76 @@
+# Mundos de poder em pacote
+
+Quatro mundos prontos para jogar, feitos só com dado (#694), e como escrever o quinto. O formato do arquivo está em [packs.md](packs.md); os
+tokens de poder, em [powers-realtime.md](powers-realtime.md); as teclas, em [poderes.md](../../client/godot/docs/poderes.md).
+
+| Pacote | Quem joga | Conflito |
+|---|---|---|
+| `brasa-interior` | carrega energia, voa, dispara e sobe quatro formas (treino, raiva ou luto) | a linhagem da cinza tem fogo próprio |
+| `doze-vidas` | um relógio com doze corpos de três minutos e um a ler de outra pessoa | caçadores, furto do relógio, gente assustada |
+| `fio-e-telhado` | corpo leve, fio, salto e um arrepio que avisa do ataque | soro no chão muda quem mora perto; prender gente dá má fama |
+| `filho-do-poente` | força de outra gravidade, sol como energia, calor nos olhos, voo | cacos que o enfraquecem e mudam os vizinhos |
+
+## Jogar
+
+1. Novo mundo → passo Começo → marque o pacote. **Vila pequena** é o mapa em que os lugares dos pacotes foram pensados.
+2. Entre em alguém da **casa mais antiga** (o primeiro adulto dela recebe o objeto). O poder chega na primeira hora cheia: acelere o tempo.
+3. **X** + número usa, **H** carrega, **N** abre as formas. Nos corpos do relógio, os poderes mudam com a forma.
+
+## Como cada peça vira regra
+
+| Quero | Campo |
+|---|---|
+| dar o poder a um morador | `Origins.Artifacts[]` sem `At`; `Keeps: true` se fica com a pessoa mesmo sem o objeto |
+| rival de sangue | `Genetics` no descritor, com `AlleleFrequency` baixa |
+| vizinho mudado por um lugar | `Origins.Emitters[]` com `DosePerHour` e `Origins.Exposures[]` |
+| ponto fraco | `IntrinsicVulnerabilities` com o tipo de um emissor |
+| forma que se conquista | `Forms[].Learn`: `training`, `emotion` ou `contact` |
+| forma por tempo | `Forms[].DurationMs` e `CooldownMs` |
+| a cidade reagir | `Manifestations` no descritor e `CulturalResponses[]` com `Reaction` |
+| aparência | `Presentation.forms[]` com o **mesmo id e a mesma escala** da forma; `Cast.EffectId` e `Forms[].EffectId` apontam `Presentation.effects[]` |
+
+A ordem das teclas é a ordem alfabética dos ids. Uma pessoa tem uma reserva só: a do poder de maior `Energy.Max`.
+
+## O quinto mundo, completo
+
+Salve em `scenarios/packs/guarda-da-mare/pack.json` (ou na pasta `packs` dos seus mundos). Um teste carrega este texto e usa o poder.
+
+```json
+{
+  "format": 1, "id": "guarda-da-mare", "version": 1, "name": "Guarda da Maré",
+  "description": "Uma concha escolheu alguém: a água obedece, e a maré alta muda o corpo.",
+  "blocks": {
+    "Invention": { "Enabled": true },
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        { "Id": "corpo-de-mare", "Source": "concha", "Mode": "Passive", "Reliability": "Guaranteed",
+          "Effects": ["attribute.strength:1.5"], "Manifestations": ["água que obedece"],
+          "Energy": { "Max": 80, "Regen": ["base:60"], "ChargePerSecond": 3, "MasteryPerUse": 2 },
+          "Forms": [
+            { "Id": "mare-alta", "EffectId": "mare-sobe", "Effects": ["combat.resist:all:30"], "Costs": ["energy.spend:20"],
+              "Learn": ["training:10"], "Loss": ["asleep"], "Scale": 1.2, "DurationMs": 300000, "CooldownMs": 30000 }] },
+        { "Id": "lanca-de-agua", "Source": "concha", "Mode": "Active", "Reliability": "Guaranteed",
+          "Effects": ["combat.projectile:agua:28:35:12"], "Costs": ["energy.spend:6"], "Manifestations": ["água que obedece"],
+          "Cast": { "EffectId": "agua-voa", "WindupMs": 200, "DurationMs": 500, "CooldownMs": 800 } }],
+      "CulturalResponses": [
+        { "CultureId": 1, "Manifestation": "água que obedece", "Response": "pedem chuva a quem a tem", "Reaction": "awe:40" }],
+      "Origins": { "Artifacts": [
+        { "Id": "concha", "Parts": [{ "Shape": "Sphere", "LengthMm": 80, "WidthMm": 60, "HeightMm": 40, "WallMm": 4, "Material": 5 }],
+          "Powers": ["corpo-de-mare", "lanca-de-agua"], "Bond": "touch", "LifeHours": 876000, "Value": 500 }] }
+    },
+    "Presentation": {
+      "effects": [
+        { "id": "agua-voa", "kind": "projectile", "colors": ["5fd0ff", "1a6fa8", "ffffff"], "width": 0.3, "light": 3 },
+        { "id": "mare-sobe", "kind": "transform", "colors": ["5fd0ff", "1a6fa8"], "scale": 1.6, "light": 5, "durationMs": 1200 }],
+      "forms": [{ "id": "mare-alta", "name": "Maré alta", "scale": 1.2, "tint": "8fd6f0", "glow": 0.4 }]
+    }
+  }
+}
+```
+
+## Conferir
+
+- Carrega e roda sem abrir o jogo: `dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 <pack.json>`.
+- Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; cinco anos e dois processos: `--project longrunning --filter HeroPackWorldsTests`.
+- Uma cena gravável: `godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh brasa-interior)"`.
