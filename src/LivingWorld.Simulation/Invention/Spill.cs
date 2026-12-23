@@ -48,7 +48,7 @@ internal static class Spill
             long closed = Math.Min(units, closedMl / rules.UnitMlOf(resource));
             closedMl -= closed * rules.UnitMlOf(resource);
             double losing = (units - closed) * loss + closed * loss * rules.Cargo!.ClosedSpillPm / 1000.0;
-            int lost = (int)Math.Min(units, CropSystem.RoundStochastic(losing, ctx, "spill", id * 64 + resource, ctx.CurrentTick));
+            int lost = (int)Math.Min(units, CropSystem.RoundStochastic(losing, ctx, $"spill-{resource}", id, ctx.CurrentTick));
             if (lost <= 0) continue;
             ledger.Carry(id, resource, -lost);
             world.InventionTally.SpilledUnits += lost;
@@ -74,7 +74,7 @@ internal static class Spill
     {
         long item = world.Invention!.HeldBy(npc.Id.Value);
         if (item == 0 || npc.Household is not { } h) return 0;
-        var carrier = world.Invention.CarrierFor(npc.Id.Value, h.Value, world.InventionRules!, out long id);
+        var carrier = Gear.CarrierOf(world, npc, h.Value, out long id);
         return id == item ? carrier.ClosedMl : 0;
     }
 
@@ -83,7 +83,7 @@ internal static class Spill
     internal static bool ClosedBeatsJar(WorldState world, Npc npc, Household home, CellCoord source)
     {
         var rules = world.InventionRules!;
-        var carrier = world.Invention!.CarrierFor(npc.Id.Value, home.Id.Value, rules, out long item);
+        var carrier = Gear.CarrierOf(world, npc, home.Id.Value, out long item);
         if (item == 0 || carrier.ClosedMl <= 0) return false;
         double loss = OpenLoss(world, source, home.Location);
         var room = PersonalCarry.RoomOf(world, npc);

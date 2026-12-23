@@ -39,6 +39,10 @@ internal static class Gear
         return world.Invention.GearFor(npc.Id.Value, householdId, rules, 0, AtHome(world, npc, householdId)).Craft;
     }
 
+    /// <summary>O recipiente que a pessoa tem consigo ou, estando em casa, o melhor que ninguém da casa levou.</summary>
+    internal static InventionLedger.Carrier CarrierOf(WorldState world, Npc npc, long householdId, out long itemId) =>
+        world.Invention!.CarrierFor(npc.Id.Value, householdId, world.InventionRules!, !OnePlace(world) || AtHome(world, npc, householdId), out itemId);
+
     /// <summary>Ao sair de casa: leva a embarcação livre se há água no caminho e ela ajuda, e o veículo livre se vai buscar carga (compra,
     /// água, espólio) por um caminho que o comporta. Quem sai depois acha a casa sem eles.</summary>
     internal static void TakeAlong(WorldState world, Npc npc, Household home, CellCoord destination)
@@ -81,7 +85,7 @@ internal static class Gear
         var ledger = world.Invention!;
         bool herd = ledger.HerdOf(household.Id.Value) is not null;
         List<CraftedItem>? items = null;
-        foreach (var item in ledger.Items) if (item.HouseholdId == household.Id.Value) (items ??= []).Add(item);
+        foreach (var item in ledger.ItemsOf(household.Id.Value)) (items ??= []).Add(item);
         bool stored = false;
         foreach (var row in ledger.Stored) stored |= row.HouseholdId == household.Id.Value;
         if (items is null && !stored && !herd) return;
@@ -97,7 +101,7 @@ internal static class Gear
         {
             if (ledger.OutOfHouse(item.Id) && !item.ForSale) continue; // com quem a leva ou no chão
             if (last is { IsAlive: true } && last.Household is { } next && next != household.Id) ledger.GiveItem(item.Id, next.Value, last.City);
-            else if (last is { IsAlive: true } && !item.ForSale) ledger.HoldAlso(last.Id.Value, item.Id);
+            else if (last is { IsAlive: true }) { ledger.TakeOffMarket(item.Id); ledger.HoldAlso(last.Id.Value, item.Id); } // sem casa: a peça à venda volta para a mão de quem a fez
             else if (heir is { } to && world.FindHousehold(to) is { } home) ledger.GiveItem(item.Id, to.Value, home.City);
             else { ledger.Items.RemoveAll(i => i.Id == item.Id); gone = true; }
         }

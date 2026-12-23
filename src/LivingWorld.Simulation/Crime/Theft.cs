@@ -27,18 +27,21 @@ internal enum TheftTargetKind : byte
 
     /// <summary>Espólio no chão de quem morreu longe de casa (AD-168).</summary>
     Ground = 5,
+
+    /// <summary>Um objeto que dá poder, da casa de outra família (ADR-0073).</summary>
+    Artifact = 6,
 }
 
 /// <summary>O que um furto pode levar: de quem (pessoa, casa, banca ou caixa de oficina, espólio no chão), o quê e quanto, e onde
 /// acontece. <see cref="LeavingId"/>: o espólio (AD-168; 0 = outro alvo).</summary>
 internal readonly record struct TheftTarget(
     TheftTargetKind Kind, Npc? Person, Household? House, Workplace? Shop, int ResourceId, long Units, long Coin, long Value,
-    CellCoord Where, long LeavingId = 0)
+    CellCoord Where, long LeavingId = 0, long ItemId = 0)
 {
     public long VictimId => Kind switch
     {
         TheftTargetKind.Person => Person!.Id.Value,
-        TheftTargetKind.House => Person?.Id.Value ?? House!.Head.Value,
+        TheftTargetKind.House or TheftTargetKind.Artifact => Person?.Id.Value ?? House!.Head.Value,
         TheftTargetKind.Ground => Person?.Id.Value ?? House?.Head.Value ?? -1,
         _ => Shop!.Owner?.Value ?? -1,
     };
@@ -132,8 +135,11 @@ internal static class Theft
             return pocket ?? Purse(world, thief) ?? (thief.Household is not null ? Food(world, thief, world.EconomyRules.FoodResourceId) : null);
 
         // oportunidade: o que estiver à mão e valer a pena, na chance do valor descontada a distância (sem sorteio, o maior)
-        Span<double> scores = stackalloc double[4];
-        var candidates = new[] { pocket, Purse(world, thief), Till(world, thief), Goods(world, thief) };
+        Span<double> scores = stackalloc double[5];
+        var artifact = LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Loot(world, thief); // ADR-0073: nulo sem objetos no cenário
+        TheftTarget?[] candidates = artifact is null
+            ? [pocket, Purse(world, thief), Till(world, thief), Goods(world, thief)]
+            : [pocket, Purse(world, thief), Till(world, thief), Goods(world, thief), artifact];
         double total = 0;
         for (int i = 0; i < candidates.Length; i++)
         {
@@ -319,7 +325,7 @@ internal static class Theft
         if (qty <= 0) took = false;
         if (!took) value = target.Value;
 
-        var victim = target.Kind is TheftTargetKind.Person or TheftTargetKind.House or TheftTargetKind.Ground ? target.Person : null;
+        var victim = target.Kind is TheftTargetKind.Person or TheftTargetKind.House or TheftTargetKind.Ground or TheftTargetKind.Artifact ? target.Person : null;
         string good = GoodName(world, target);
         long caseId = -1;
         int seers = 0;
@@ -352,7 +358,10 @@ internal static class Theft
 
         if (!took && victim is { IsAlive: true } && world.CrimeOn && world.CrimeRules!.Violence.Enabled
             && victim.CurrentLocation == target.Where && rng.NextDouble() < rules.CaughtFightChance)
+        {
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.NoteAttack(world, thief, victim, world.CurrentDate.TotalMilliseconds); // ADR-0073: quem começou foi o ladrão
             Violence.Fight(world, ctx, victim, thief, "flagrante", rng); // pego no ato: a vítima reage
+        }
     }
 
     /// <summary>A vítima soube (ou acredita saber) quem foi: perde confiança nele; quem confiava sente a traição (mágoa).</summary>
@@ -377,12 +386,14 @@ internal static class Theft
         TheftTargetKind.House => "casa",
         TheftTargetKind.Stall => "banca",
         TheftTargetKind.Ground => "espolio",
+        TheftTargetKind.Artifact => "artefato",
         _ => "caixa",
     };
 
     private static string GoodName(WorldState world, in TheftTarget target)
     {
         if (target.Kind == TheftTargetKind.Ground && target.ResourceId == 0) return "recipiente"; // AD-168: só a peça no chão
+        if (target.Kind == TheftTargetKind.Artifact) return "artefato";
         if (target.ResourceId == 0) return "moeda";
         var economy = world.EconomyRules;
         if (target.ResourceId == economy.FoodResourceId) return "comida";
@@ -398,6 +409,7 @@ internal static class Theft
     {
         // AD-168: do espólio no chão leva o que couber na carga (vai para casa com ele), não direto para a despensa
         if (target.Kind == TheftTargetKind.Ground) return LivingWorld.Simulation.Invention.Leavings.Loot(world, thief, target.LeavingId);
+        if (target.Kind == TheftTargetKind.Artifact) return LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Steal(world, ctx, thief, target);
         if (target.ResourceId == 0)
         {
             long coin = target.Coin;

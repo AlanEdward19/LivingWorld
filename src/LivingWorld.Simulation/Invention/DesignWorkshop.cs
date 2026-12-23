@@ -148,6 +148,7 @@ public static class DesignWorkshop
         ledger.Orders.RemoveAt(ledger.OrderIndex(order.NpcId));
         ledger.Touch();
         world.InventionTally.OrdersDropped++;
+        if (design is not null) InventionSystem.Dishearten(world, npc, ledger.FunctionOf(design.Id), ctx.CurrentTick);
     }
 
     private static void Complete(WorldState world, TickContext ctx, Npc npc, Design design, DesignOrder order)

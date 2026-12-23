@@ -38,7 +38,7 @@ public static class PersonalCarry
         var rules = world.InventionRules!;
         long body = rules.FootCarryKg * 1000L;
         long itemId = 0;
-        var carrier = npc.Household is { } h ? world.Invention!.CarrierFor(npc.Id.Value, h.Value, rules, out itemId) : default;
+        var carrier = npc.Household is { } h ? Gear.CarrierOf(world, npc, h.Value, out itemId) : default;
         if (!carrier.Exists) return new Room(body, rules.HandsVolumeMl, 0);
         long hands = carrier.Worn ? rules.HandsVolumeMl : 0; // segurar o recipiente ocupa as mãos
         long weight = Math.Min(body - carrier.MassG, carrier.CapacityG + hands * rules.WaterDensityKgM3 / 1000);
@@ -234,7 +234,7 @@ public static class PersonalCarry
         if (!rules.MarketTrip.HoldsCarrier || home.IsHomeless) return;
         var ledger = world.Invention!;
         if (rules.Cargo is null && ledger.HeldBy(npc.Id.Value) != 0) return;
-        var carrier = ledger.CarrierFor(npc.Id.Value, home.Id.Value, rules, out long itemId);
+        var carrier = Gear.CarrierOf(world, npc, home.Id.Value, out long itemId);
         if (itemId == 0 || ledger.Holds(npc.Id.Value, itemId)) return;
         Seize(world, npc, itemId);
         world.InventionTally.MarketCarrierHeld++;

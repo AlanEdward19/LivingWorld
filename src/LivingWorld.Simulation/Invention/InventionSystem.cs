@@ -174,10 +174,27 @@ public sealed class InventionSystem : ISimulationSystem
         bool onCarryMind = false)
     {
         if (world.Invention!.FindDesign(known.DesignId) is not { } design) return;
+        if (!RawMaterials.Enough(world, npc, design.Parts)) // #176: não há de onde tirar: nem começa, e só torna a pensar nisso daqui a uns meses
+        {
+            world.InventionTally.OrdersRefused++;
+            Dishearten(world, npc, world.Invention.FunctionOf(design.Id), now);
+            return;
+        }
         long minutes = DesignWorkshop.Open(world, npc, design, known.FidelityPm, marketId, now);
         long until = now + DurationTicks(world, npc, Math.Max(1, minutes / 60));
         if (onCarryMind) world.Invention.PutCarryMind(mind with { BusyUntilTick = until });
         else world.Invention.PutMind(mind with { BusyUntilTick = until });
+    }
+
+    /// <summary>#176: sem o material, a pessoa larga a ideia por uns meses, como quem viu a peça falhar.</summary>
+    internal static void Dishearten(WorldState world, Npc npc, byte function, long now)
+    {
+        var ledger = world.Invention!;
+        bool carry = CarryInvention.IsCarryFamily(function);
+        int i = carry ? ledger.CarryMindIndex(npc.Id.Value) : ledger.MindIndex(npc.Id.Value);
+        var mind = i >= 0 ? (carry ? ledger.CarryMinds[i] : ledger.Minds[i]) : new InventionMind(npc.Id.Value, 0, 0, 0, 0, FailureMode.None, null, 0);
+        mind = mind with { BusyUntilTick = now + world.InventionRules!.RetryAfterFailureMonths * world.Calendar.HoursPerMonth };
+        if (carry) ledger.PutCarryMind(mind); else ledger.PutMind(mind);
     }
 
     private static void Schedule(WorldState world, TickContext ctx, Npc npc, InventionMind mind, IReadOnlyList<DesignPart> parts,
