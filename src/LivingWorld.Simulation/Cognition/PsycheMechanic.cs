@@ -97,6 +97,7 @@ public static class PsycheMechanic
             ? Add(now.Loneliness, loneliness * (0.5 + p.Extroversion / 100.0))
             : Math.Max(0, now.Loneliness + loneliness);
         Store(world, npc, tick, grief, fear, anger, joy, shame, lonely);
+        if (world.Extraordinary.Enabled) LivingWorld.Simulation.Extraordinary.Realtime.PowerForms.Notice(world, npc, LivingWorld.Simulation.Extraordinary.Realtime.PowerForms.Emotion); // #825: a emoção ensina ou derruba uma forma já
     }
 
     private static double Add(double current, double amount) =>
