@@ -31,6 +31,38 @@ public sealed record RhythmOutdoors(
     LifeStage Stage, double MinAgeYears, int RadiusCells, double PauseMinSeconds, double PauseMaxSeconds,
     double HomeMinMinutes, double HomeMaxMinutes, double HomeShare, double HomeBeforeBedHours, double LeisureShare = 0);
 
+/// <summary>#606: a noite clara de uma fase da vida: até quantas horas depois do pôr do sol fica de pé (mais o cronotipo; negativo = antes) e o
+/// mínimo de sono que a claridade não come. <c>EveningHomeFactor</c>: no fim da tarde clara (<see cref="RhythmLight.EveningFromHour"/>), quanto do tempo em casa
+/// entre duas saídas à rua (<see cref="RhythmOutdoors"/>) sobra (1 = o de sempre).</summary>
+public sealed record RhythmLightStage(LifeStage Stage, double BedAfterSunsetHours, double MinSleepHours, double EveningHomeFactor = 1);
+
+/// <summary>#606: a luz nas duas pontas do dia. No verão a cama espera o pôr do sol (<see cref="RhythmLightStage"/>), sem descer do mínimo de sono da fase da
+/// vida; na noite longa quem já dormiu o bastante levanta mais perto do nascer do sol: o atraso <see cref="LivingRhythmRules.WakeAfterSunriseHours"/> some aos
+/// poucos até a noite sobrar <c>LongNightHours</c> além das horas de sono da pessoa.</summary>
+public sealed record RhythmLight(IReadOnlyList<RhythmLightStage> Stages, double LongNightHours, double EveningFromHour = 18)
+{
+    /// <summary>A fase da vida pedida; nula = essa fase não segue a luz.</summary>
+    public RhythmLightStage? StageOf(LifeStage stage)
+    {
+        for (int i = 0; i < Stages.Count; i++) if (Stages[i].Stage == stage) return Stages[i];
+        return null;
+    }
+
+    public string? Problem(LivingRhythmRules rhythm)
+    {
+        if (LongNightHours is <= 0 or > 24) return "Rhythm.Light.LongNightHours: acima de 0, até 24";
+        if (EveningFromHour is < 12 or > 24) return "Rhythm.Light.EveningFromHour: entre 12 e 24";
+        foreach (var s in Stages)
+        {
+            if (s.EveningHomeFactor is <= 0 or > 1) return $"Rhythm.Light.Stages[{s.Stage}].EveningHomeFactor: acima de 0, até 1";
+            if (s.BedAfterSunsetHours is < -6 or > 6) return $"Rhythm.Light.Stages[{s.Stage}].BedAfterSunsetHours: entre -6 e 6";
+            if (s.MinSleepHours < 4 || s.MinSleepHours > (rhythm.StageOf(s.Stage)?.SleepHours ?? 8))
+                return $"Rhythm.Light.Stages[{s.Stage}].MinSleepHours: de 4 às horas de sono da fase (Rhythm.Stages)";
+        }
+        return Stages.Select(s => s.Stage).Distinct().Count() == Stages.Count ? null : "Rhythm.Light.Stages: uma entrada por fase da vida";
+    }
+}
+
 /// <summary>#282 (ADR-0065): o ritmo pessoal do mundo grande, em dado. Substitui a tabela global de <see cref="ActionCatalog.RoutineSlots"/>:
 /// cada pessoa acorda pelo nascer do sol do motor mais o próprio cronotipo (traços da personalidade, um sorteio fixo da pessoa e o do
 /// cônjuge, que puxa), deita para dormir as horas da fase da vida antes do próximo acordar (mais cedo no escuro longo e se o sono está baixo), trabalha no
@@ -70,6 +102,9 @@ public sealed record LivingRhythmRules
     /// <summary>#594 (AD-403): a rua perto de casa por fase da vida (<see cref="RhythmOutdoors"/>); nula, ninguém sai à rua sem destino (fora do JSON).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RhythmOutdoors>? Outdoors { get; init; }
+    /// <summary>#606: a cama e o acordar acompanham a luz (<see cref="RhythmLight"/>); nula, a cama sai só das horas de sono (fora do JSON).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RhythmLight? Light { get; init; }
 
     /// <summary>#149: quem está à toa segue à toa até a virada da rotina, se ela vem até tantas horas depois do fim da ação; 0, decide de novo na hora (fora do JSON).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -124,6 +159,8 @@ public sealed record LivingRhythmRules
                 || o.HomeBeforeBedHours is < 0 or > 12)
                 return Result<LivingRhythmRules>.Fail($"Rhythm.Outdoors[{o.Stage}]: MinAgeYears 0..120, RadiusCells 1..40, pausa 0..3600 s (mín ≤ máx), casa 0..600 min (mín ≤ máx), HomeShare e LeisureShare 0..1, HomeBeforeBedHours 0..12");
         if (Outdoors is { } all && all.Select(o => o.Stage).Distinct().Count() != all.Count) return Result<LivingRhythmRules>.Fail("Rhythm.Outdoors: uma entrada por fase da vida");
+        if (Light is { Stages: null }) return Result<LivingRhythmRules>.Fail("Rhythm.Light.Stages: campo obrigatório ausente");
+        if (Light?.Problem(this) is { } light) return Result<LivingRhythmRules>.Fail(light);
         if (IdleJoinHours is < 0 or > 6) return Result<LivingRhythmRules>.Fail("Rhythm.IdleJoinHours: 0..6");
         if (Calendar?.Problem() is { } problem) return Result<LivingRhythmRules>.Fail(problem);
         return Result<LivingRhythmRules>.Ok(Calendar is { Days.Count: 0, Customs.Count: 0 } ? this with { Calendar = null } : this); // #149: o calendário vazio é não ter calendário

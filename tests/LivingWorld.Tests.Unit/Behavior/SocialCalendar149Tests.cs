@@ -233,7 +233,7 @@ public class SocialCalendar149Tests
         {
             var (world, clock) = MenuWorlds.Load("cidade-media", 21, root => root["Rhythm"]!["Calendar"]!["Days"]![0]!["Builders"] = builders);
             int rest = 0, common = 0, works = 0; // vila 21: a obra tem mais de seis dispostos a ajudar
-            clock.Run(world, 12);
+            clock.Run(world, 12 + 440 * 24); // as primeiras casas novas desta vila começam no segundo ano
             for (int d = 0; d < 240; d++, clock.Run(world, 24))
                 foreach (var work in world.Ground!.Builds)
                 {

@@ -218,6 +218,14 @@ public static partial class ScenarioRunner
             HomeShare: 0.5, HomeBeforeBedHours: 1, LeisureShare: 0.33),
     ];
 
+    /// <summary>#606: a luz nas duas pontas do dia, nos mundos do menu (dado; o cenário de código não tem o bloco e as goldens dele não mudam).</summary>
+    public static readonly RhythmLight DefaultLight = new(
+    [
+        new(LifeStage.Child, BedAfterSunsetHours: 1.5, MinSleepHours: 8, EveningHomeFactor: 0.3),
+        new(LifeStage.Adult, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
+        new(LifeStage.Elder, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
+    ], LongNightHours: 8);
+
     /// <summary>#149: o turno da roça dos mundos do menu acompanha a luz: dois terços do dia claro, de 6 a 11 h (o Estatuto de 1563 manda trabalhar do
     /// amanhecer à noite no inverno e das 5 h às 19 h no verão, com as pausas). Na média do ano são as 8 h de antes.</summary>
     public static readonly RhythmSeason DefaultFieldSeason = new(DaylightShare: 0.66, MinHours: 6, MaxHours: 11);

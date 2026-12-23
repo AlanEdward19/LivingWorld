@@ -131,14 +131,7 @@ public static class ScaleScenarioFixture
             populationRules: ScalePopulationRules,
             perfRules: PerfRules.ScaleSensorInitial,
             workplaceVacancyMultiplier: vacancyMult,
-            // #149: LW_MEASURE_YEAR=1 mede com o calendário e o turno que segue a luz, como nos mundos do menu; "luz" e "calendario", cada parte
-            actionCatalog: Environment.GetEnvironmentVariable("LW_MEASURE_YEAR") switch
-            {
-                "1" => ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) },
-                "luz" => ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) with { Calendar = null } },
-                "calendario" => ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { Calendar = ScenarioRunner.DefaultSocialCalendar } },
-                _ => null,
-            },
+            actionCatalog: MeasuredActions(),
             // AD-173: LW_CITY_LAYOUT=off mede o custo do código com a colocação de antes (separa custo de código de mundo diferente)
             // AD-176: LW_STREETS=off mede sem a rua de verdade (linha reta, sem pisoteio)
             cityLayout: Ad192((Environment.GetEnvironmentVariable("LW_CITY_LAYOUT") == "off", Environment.GetEnvironmentVariable("LW_STREETS") == "off") switch
@@ -181,5 +174,22 @@ public static class ScaleScenarioFixture
         EcologyScenarioSeeder.SeedMass(scenario.World, initialPopulation);
 
         return scenario;
+    }
+
+    /// <summary>O ritmo que a medida pede: <c>LW_MEASURE_LIGHT=1</c> (#606), a cama seguindo o sol; <c>LW_MEASURE_YEAR</c> (#149), <c>1</c> para o calendário e o turno que
+    /// segue a luz, <c>luz</c> e <c>calendario</c> para cada parte. Nulo sem nenhum dos dois.</summary>
+    private static LivingWorld.Domain.Behavior.ActionCatalog? MeasuredActions()
+    {
+        string? year = Environment.GetEnvironmentVariable("LW_MEASURE_YEAR");
+        bool light = Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1";
+        if (!light && year is not ("1" or "luz" or "calendario")) return null;
+        var rhythm = year switch
+        {
+            "1" => ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm),
+            "luz" => ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) with { Calendar = null },
+            "calendario" => ScenarioRunner.DefaultLivingRhythm with { Calendar = ScenarioRunner.DefaultSocialCalendar },
+            _ => ScenarioRunner.DefaultLivingRhythm,
+        };
+        return ScenarioRunner.DefaultActionCatalog with { Rhythm = light ? rhythm with { Light = ScenarioRunner.DefaultLight } : rhythm };
     }
 }
