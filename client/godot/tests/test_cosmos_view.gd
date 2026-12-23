@@ -161,6 +161,18 @@ func test_multiverse_scale_links_the_universes_of_the_server() -> void:
 	await _drop(v)
 
 
+## Um ramo nasceu do mesmo céu: a galáxia dele é a mesma. A de um universo alheio é outra.
+func test_a_branch_has_the_galaxy_of_its_origin() -> void:
+	var v = await Kit.view(tree)
+	var home: Dictionary = v.heavens.galaxy_look(v.model)
+	for u in v.data.universes:
+		v.model.universe_id = u.id
+		var look: Dictionary = v.heavens.galaxy_look(v.model)
+		eq(look.galaxy_seed == home.galaxy_seed, u.cosmos == v.data.universe.id, "%s" % u.name)
+	v.model.universe_id = v.data.universe.id
+	await _drop(v)
+
+
 func test_an_incursion_puts_the_other_planet_in_the_sky() -> void:
 	var v = await Kit.view(tree)
 	Kit.put(v, 1.0)

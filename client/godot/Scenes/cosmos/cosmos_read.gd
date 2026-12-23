@@ -50,7 +50,17 @@ func angle(d: Dictionary, field: String, where: String, low := -INF, high := INF
 	return deg_to_rad(num(d, field, where, low, high, fallback))
 
 
+## A semente vem em texto (acima de 2^53 o número do JSON perde precisão) ou em número, como no contrato antigo: a mesma semente dá o mesmo valor.
 func seed_of(d: Dictionary, where: String) -> int:
+	var given: Variant = d.get("seed")
+	if given is String:
+		if given == "" or given.length() > 20 or not given.lstrip("0123456789").is_empty():
+			fail(where, "seed", "não é um inteiro sem sinal")
+			return 0
+		var rest := 0
+		for digit: String in given: # algarismo por algarismo: 64 bits sem sinal não cabem no int
+			rest = (rest * 10 + int(digit)) % int(SEED_SPAN)
+		return rest
 	var raw := num(d, "seed", where)
 	return int(fposmod(raw, SEED_SPAN)) if is_finite(raw) else 0
 
@@ -265,7 +275,7 @@ func universes(body: Variant) -> Array:
 		var kind := text(d, "kind", where)
 		if kind != "" and not kind in ["branch", "foreign"]:
 			fail(where, "kind", "desconhecido (%s)" % kind)
-		var u := {"id": text(d, "id", where), "parent": text(d, "parentId", where, false), "kind": kind, "name": text(d, "name", where, false), "diverge_ms": num(d, "divergeMs", where, -INF, INF, 0.0),
+		var u := {"id": text(d, "id", where), "cosmos": text(d, "cosmosId", where, false), "parent": text(d, "parentId", where, false), "kind": kind, "name": text(d, "name", where, false), "diverge_ms": num(d, "divergeMs", where, -INF, INF, 0.0),
 			"now_ms": num(d, "nowMs", where, -INF, INF, 0.0), "seed": seed_of(d, where) if d.get("seed") != null else 0, "current": d.get("isCurrent") == true, "packs": _list(d, "packIds"), "anchors": num(d, "anchors", where, -INF, INF, 0.0) if not d.get("anchors") is Array else float(d.anchors.size()),
 			"stability": num(d, "stability", where, 0.0, 1.0, 1.0), "position": point(d, "position", where)}
 		if failed == before:

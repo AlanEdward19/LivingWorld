@@ -29,12 +29,18 @@ Só a primeira é obrigatória (com o sistema da casa); cada uma que falta tira 
 que diz a rota e o campo. Sem `/planet/*`, um mundo com água líquida possível (ar e temperatura do motor) ganha mares e nuvens sorteados pela
 semente dele (`cosmos_terrain.gd`), e a ficha diz "Superfície: ilustrativa". As cores do chão saem do que o corpo é (densidade, frio, ar), por regra única em `cosmos_tones.gd`.
 
+`seed` vem em texto (64 bits) ou número. `isCurrent` diz qual universo é o aberto; `cosmosId` diz de que céu ele é: ramos do mesmo céu têm a
+mesma galáxia, os outros têm a do `cosmosId` deles.
+
+**A passagem.** A vista nasce com a luz, a exposição e a névoa que o mapa tem naquela hora (`cosmos_host.gd`, `cosmos_tone.gd`) e as larga
+logo acima. O som da cidade, música inclusive, some no mesmo trecho, pausa enquanto o mapa está coberto e volta de onde parou.
+
 ## Peças (`Scenes/cosmos/`)
 
 | Arquivo | Papel |
 | --- | --- |
 | `cosmos_gate.gd` | a única peça viva na cidade: escuta o fim do zoom, pergunta ao servidor, abre e fecha |
-| `cosmos_view.gd`, `cosmos_host.gd` | a vista e a cola com o jogo (relógio, mapa, cidades) |
+| `cosmos_view.gd`, `cosmos_host.gd`, `cosmos_tone.gd` | a vista, a cola com o jogo (relógio, mapa, cidades, som) e a cor do mapa na vista |
 | `cosmos_scale.gd`, `cosmos_camera.gd` | a escada de escalas e a câmera; viagem entre corpos |
 | `cosmos_data.gd`, `cosmos_read.gd`, `cosmos_model.gd`, `cosmos_math.gd` | pedir, validar, pôr no lugar |
 | `cosmos_terrain.gd`, `cosmos_tones.gd` | relevo sorteado enquanto falta a rota; cores do chão |
@@ -47,7 +53,7 @@ o ruído e o mapa pintado. Fechar a vista solta tudo; os testes conferem o pior 
 
 ## Custo
 Script por quadro (mediana, headless): 0,2 a 0,8 ms conforme a escala; 63 nós com a vista aberta; no pior quadro medido, 22 desenhos
-(Sistema Solar inteiro). O teste trava 5 mil estrelas abaixo de 6 ms. O custo de verdade é de pixel: meça em placa.
+(Sistema Solar inteiro; 25 no meio da viagem). O teste trava 5 mil estrelas abaixo de 6 ms. O custo de verdade é de pixel: meça em placa.
 
 ## Capturas e medida
 Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H]`; lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,

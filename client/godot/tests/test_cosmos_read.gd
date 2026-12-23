@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #689: a borda. Dado bom vira metros e radianos; dado ruim sai da tela com um erro que diz a rota e o campo, sem derrubar o resto.
 
 const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
+const Data := preload("res://Scenes/cosmos/cosmos_data.gd")
 const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
 const Tones := preload("res://Scenes/cosmos/cosmos_tones.gd")
 const Kit := preload("res://tests/cosmos_kit.gd")
@@ -106,3 +107,30 @@ func test_the_open_universe_has_one_name_only() -> void:
 	check(d.universes.any(func(u): return u.id == d.universe.id), "o universo aberto está na lista com o nome do cosmos")
 	check(d.universes.filter(func(u): return u.parent == d.universe.id).size() == 2, "e os ramos dele apontam para ele")
 	eq(d.incursions[0].a, d.universe.id, "a incursão também")
+
+
+## O contrato manda a semente em texto (64 bits não cabem no número do JSON); em número segue valendo.
+func test_the_seed_is_read_as_text_and_as_number() -> void:
+	var read := Read.new()
+	eq(read.seed_of({"seed": "688"}, "t"), read.seed_of({"seed": 688.0}, "t"), "o mesmo valor nos dois jeitos")
+	check(read.seed_of({"seed": "18446744073709551615"}, "t") != read.seed_of({"seed": "18446744073709551614"}, "t"), "vizinhas de 64 bits não se confundem")
+	check(read.errors.is_empty(), "sem erro")
+	for bad in ["", "-3", "12a", "1.5", "999999999999999999999"]:
+		read.seed_of({"seed": bad}, "/cosmos/universe")
+		check(read.errors.back().contains("/cosmos/universe") and read.errors.back().contains("'seed'"), "'%s' é recusada com o campo" % bad)
+	eq(read.failed, 5)
+
+
+func test_the_sky_tells_the_open_universe_only_when_it_is_the_only_one() -> void:
+	for branches in [1, 2]:
+		var d = Data.new(func(path: String) -> Dictionary:
+			var body: Variant = Kit.answer(path, []).body
+			if path == "/multiverse/universes":
+				body = body.duplicate(true)
+				body.universes = body.universes.slice(0, branches) + body.universes.slice(4)
+				for u in body.universes:
+					u.erase("isCurrent")
+			return {"status": 200, "body": body})
+		await d.open()
+		await d._load_multiverse()
+		eq(d.universes.filter(func(u): return u.id == d.universe.id).size(), 1 if branches == 1 else 0, "com %d no mesmo céu" % branches)

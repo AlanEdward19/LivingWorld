@@ -15,7 +15,7 @@ const HOME_LY := [26660.0, 10.0, 55.0]
 
 
 static func universe(time_ms := 0.0) -> Dictionary:
-	return {"universeId": "solara", "seed": 7, "timeMs": time_ms,
+	return {"universeId": "solara", "seed": "7", "timeMs": time_ms,
 		"galaxy": {"kind": "spiral", "name": "Espiral Mansa", "radiusLy": 52850.0, "diskScaleLy": 8500.0, "diskHeightLy": 980.0, "bulgeRadiusLy": 7500.0, "arms": 4, "armPitchDeg": 14.0,
 			"armContrast": 0.8, "referenceRadiusLy": 26660.0, "sectorLy": 20.0, "maxQueryRadius": 4, "stars": 1.0e11, "coreId": "core"},
 		"home": {"systemId": HOME_SYSTEM, "bodyId": HOME_BODY, "pos": HOME_LY, "lat": rad_to_deg(SITE.lat), "lon": rad_to_deg(SITE.lon)}}
@@ -186,13 +186,13 @@ static func weather(w := 64, h := 32) -> Dictionary:
 static func universes(now_ms: float) -> Dictionary:
 	var year := 365.25 * DAY_MS
 	return {"universes": [
-		{"id": "u-0", "isCurrent": true, "parentId": null, "kind": "foreign", "name": "Origem", "divergeMs": 0, "nowMs": now_ms, "simulatedToMs": now_ms, "seed": 7, "packIds": [], "anchors": 3, "stability": 0.92, "position": [0.0, 0.0, 0.0]},
-		{"id": "u-1", "parentId": "u-0", "kind": "branch", "name": "A ponte que não caiu", "divergeMs": now_ms * 0.4, "nowMs": now_ms + 3.0 * year, "simulatedToMs": now_ms + 3.0 * year, "seed": 7, "packIds": [], "anchors": 1, "stability": 0.8, "position": [1.0, 0.35, -0.45]},
-		{"id": "u-2", "parentId": "u-0", "kind": "branch", "name": "Inverno comprido", "divergeMs": now_ms * 0.7, "nowMs": now_ms, "simulatedToMs": now_ms, "seed": 7, "packIds": [], "anchors": 0, "stability": 0.55, "position": [-0.85, 0.55, -0.35]},
-		{"id": "u-3", "parentId": "u-1", "kind": "branch", "name": "Duas coroas", "divergeMs": now_ms * 0.9, "nowMs": now_ms + year, "simulatedToMs": now_ms + year, "seed": 7, "packIds": [], "anchors": 0, "stability": 0.7, "position": [1.75, 0.95, -0.15]},
-		{"id": "u-4", "parentId": null, "kind": "foreign", "name": "Aço e Neblina", "divergeMs": 0, "nowMs": 80.0 * year, "simulatedToMs": 80.0 * year, "seed": 99, "packIds": ["pacote-industrial"], "anchors": 2, "stability": 0.66, "position": [-1.55, -0.45, 0.65]},
-		{"id": "u-5", "parentId": null, "kind": "foreign", "name": "Mar sem Fim", "divergeMs": 0, "nowMs": 12.0 * year, "simulatedToMs": 12.0 * year, "seed": 512, "packIds": ["pacote-oceano"], "anchors": 1, "stability": 0.24, "position": [0.75, -0.75, 0.75]},
-		{"id": "u-6", "parentId": "u-4", "kind": "branch", "name": "A última caldeira", "divergeMs": 60.0 * year, "nowMs": 81.0 * year, "simulatedToMs": 81.0 * year, "seed": 99, "packIds": ["pacote-industrial"], "anchors": 0, "stability": 0.45, "position": [-2.35, 0.25, 0.15]}]}
+		{"id": "u-0", "cosmosId": "solara", "isCurrent": true, "parentId": null, "kind": "foreign", "name": "Origem", "divergeMs": 0, "nowMs": now_ms, "simulatedToMs": now_ms, "seed": "7", "packIds": [], "anchors": 3, "stability": 0.92, "position": [0.0, 0.0, 0.0]},
+		{"id": "u-1", "cosmosId": "solara", "parentId": "u-0", "kind": "branch", "name": "A ponte que não caiu", "divergeMs": now_ms * 0.4, "nowMs": now_ms + 3.0 * year, "simulatedToMs": now_ms + 3.0 * year, "seed": "7", "packIds": [], "anchors": 1, "stability": 0.8, "position": [1.0, 0.35, -0.45]},
+		{"id": "u-2", "cosmosId": "solara", "parentId": "u-0", "kind": "branch", "name": "Inverno comprido", "divergeMs": now_ms * 0.7, "nowMs": now_ms, "simulatedToMs": now_ms, "seed": "7", "packIds": [], "anchors": 0, "stability": 0.55, "position": [-0.85, 0.55, -0.35]},
+		{"id": "u-3", "cosmosId": "solara", "parentId": "u-1", "kind": "branch", "name": "Duas coroas", "divergeMs": now_ms * 0.9, "nowMs": now_ms + year, "simulatedToMs": now_ms + year, "seed": "7", "packIds": [], "anchors": 0, "stability": 0.7, "position": [1.75, 0.95, -0.15]},
+		{"id": "u-4", "cosmosId": "u-9a41c07e55d2b613", "parentId": null, "kind": "foreign", "name": "Aço e Neblina", "divergeMs": 0, "nowMs": 80.0 * year, "simulatedToMs": 80.0 * year, "seed": "18446744073709551557", "packIds": ["pacote-industrial"], "anchors": 2, "stability": 0.66, "position": [-1.55, -0.45, 0.65]},
+		{"id": "u-5", "cosmosId": "u-3f08d1b2c4e6a790", "parentId": null, "kind": "foreign", "name": "Mar sem Fim", "divergeMs": 0, "nowMs": 12.0 * year, "simulatedToMs": 12.0 * year, "seed": "512", "packIds": ["pacote-oceano"], "anchors": 1, "stability": 0.24, "position": [0.75, -0.75, 0.75]},
+		{"id": "u-6", "parentId": "u-4", "kind": "branch", "name": "A última caldeira", "divergeMs": 60.0 * year, "nowMs": 81.0 * year, "simulatedToMs": 81.0 * year, "seed": "18446744073709551557", "packIds": ["pacote-industrial"], "anchors": 0, "stability": 0.45, "position": [-2.35, 0.25, 0.15]}]}
 
 
 static func incursions(now_ms: float) -> Dictionary:

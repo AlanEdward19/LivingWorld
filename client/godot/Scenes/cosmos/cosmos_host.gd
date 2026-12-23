@@ -5,8 +5,11 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
+const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const HOUR_MS := 3.6e6
+const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é medida
+const QUIET_AT := 0.08 ## nível em que a cidade já não se ouve (o mapa sai da tela junto)
 const WATER := 4 ## a cor da água em TERRAIN_COLORS
 
 var app
@@ -17,6 +20,8 @@ var _held := false
 var _help := true
 var _covered := false
 var _tasks: Array[int] = []
+var _voices := {} ## os sons da cidade -> volume que tinham na subida
+var _city_sang := true
 
 
 func _init(p_app) -> void:
@@ -45,6 +50,19 @@ func hour() -> float:
 
 func daylight() -> float:
 	return app.day_cycle.daylight() if is_nan(set_hour) else clampf(1.0 - absf(set_hour - 12.0) / 8.0, 0.0, 1.0)
+
+
+## A luz do chão do mapa e o que se vê além da borda dele: a cor de fundo do dia e em quantos metros ela toma o chão. Com o horizonte do #540 a névoa tem
+## alcance próprio (`day_cycle._haze`); sem ele o fundo começa logo na borda.
+func surroundings() -> Dictionary:
+	var reach: Variant = app.day_cycle.get("_haze")
+	var around: Environment = app._environment
+	var sun: DirectionalLight3D = app._sun
+	var falls: Color = sun.light_color.srgb_to_linear() * sun.light_energy * maxf(sun.basis.z.normalized().y, 0.0) if sun.visible else Color.BLACK
+	var light: Color = falls + around.ambient_light_color.srgb_to_linear() * around.ambient_light_energy
+	var lit := Tone.carried(light * GROUND, around)
+	return {"haze": Tone.carried(around.background_color.srgb_to_linear(), around), "reach_m": (float(reach) if reach is float else 2.0) * Grid.cell_meters,
+		"lit": Vector3(lit.r, lit.g, lit.b) / GROUND}
 
 
 func muted() -> bool:
@@ -87,9 +105,10 @@ func cities() -> Array:
 
 
 ## Com o cosmos na frente, a câmera do mapa segue a mesma altura até ele sumir; coberto, o 3D dele não é desenhado nem processado.
-func hold_map(_u: float, height_m: float, covered: bool) -> void:
+func hold_map(u: float, height_m: float, covered: bool) -> void:
 	if not _held:
 		_held = true
+		_take_sound()
 		app.rig.set_process(false)
 		app.rig.set_process_unhandled_input(false)
 		if app.help_label != null: # a vista tem a própria linha de ajuda no mesmo lugar
@@ -97,11 +116,12 @@ func hold_map(_u: float, height_m: float, covered: bool) -> void:
 			app.help_label.visible = false
 	if not covered:
 		app.rig.camera.size = maxf(height_m / Grid.cell_meters, 0.01)
+	_fade_city(0.0 if covered else 1.0 - smoothstep(0.0, QUIET_AT, u))
 	if covered != _covered:
 		_covered = covered
 		app.get_viewport().disable_3d = covered
 		var mode := Node.PROCESS_MODE_DISABLED if covered else Node.PROCESS_MODE_INHERIT
-		for layer in [app.world_view, app.sky_life]:
+		for layer in [app.world_view, app.sky_life, app.ambience]: # parado, o som da cidade também pausa onde estava
 			if layer != null:
 				layer.process_mode = mode
 
@@ -113,14 +133,40 @@ func release_map() -> void:
 	_covered = false
 	if app.is_inside_tree():
 		app.get_viewport().disable_3d = false
-	for layer in [app.world_view, app.sky_life]:
+	for layer in [app.world_view, app.sky_life, app.ambience]:
 		if layer != null and is_instance_valid(layer):
 			layer.process_mode = Node.PROCESS_MODE_INHERIT
+	_give_sound_back()
 	app.rig.set_process(true)
 	app.rig.set_process_unhandled_input(true)
 	if app.help_label != null:
 		app.help_label.visible = _help
 	app.rig.camera.size = app.rig.zoom_size
+
+
+## Vento, bichos, chuva e música da cidade somem na subida e voltam na descida: no espaço só se ouve o som da escala.
+func _take_sound() -> void:
+	if app.ambience == null:
+		return
+	_city_sang = app.ambience.is_processing()
+	app.ambience.set_process(false) # ninguém mais mexe no volume enquanto a visão está aberta
+	for voice: AudioStreamPlayer in app.ambience.find_children("*", "AudioStreamPlayer", true, false):
+		_voices[voice] = voice.volume_db
+
+
+func _fade_city(level: float) -> void:
+	for voice: AudioStreamPlayer in _voices:
+		voice.volume_db = maxf(_voices[voice] + linear_to_db(maxf(level, 0.0001)), -80.0)
+
+
+func _give_sound_back() -> void:
+	if app.ambience == null or not is_instance_valid(app.ambience):
+		return
+	for voice: AudioStreamPlayer in _voices:
+		voice.volume_db = _voices[voice]
+	_voices.clear()
+	app.ambience.set_process(_city_sang)
+	app.ambience.set_muted(app.ambience.muted) # o M apertado lá em cima vale aqui
 
 
 ## O mapa visto do alto, pintado fora do quadro: as cores do terreno do jogo na estação de agora e os rios, para o chão não trocar de cara na passagem.
@@ -143,7 +189,7 @@ func paint_ground(done: Callable) -> void:
 	done.call({"texture": ImageTexture.create_from_image(box[0]), "size": Vector2(size) * Grid.cell_meters, "color": Vector3(color.r, color.g, color.b)})
 
 
-## [imagem sRGB com mipmaps, cor média linear].
+## [imagem com mipmaps, cor média], nos números da paleta: o terreno do jogo os usa como refletância, sem converter.
 static func paint(size: Vector2i, terrain: Dictionary, rivers: Dictionary, climate := {}) -> Array:
 	var colors: Array[Color] = []
 	for c in WorldView.TERRAIN_COLORS:
@@ -163,4 +209,4 @@ static func paint(size: Vector2i, terrain: Dictionary, rivers: Dictionary, clima
 	image.resize(side.x, side.y, Image.INTERPOLATE_CUBIC)
 	image.convert(Image.FORMAT_RGBA8)
 	image.generate_mipmaps()
-	return [image, tiny.get_pixel(0, 0).srgb_to_linear()]
+	return [image, tiny.get_pixel(0, 0)]

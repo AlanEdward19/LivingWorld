@@ -13,11 +13,13 @@ uniform vec3 anchor_dir = vec3(1.0, 0.0, 0.0);
 uniform vec3 anchor_east = vec3(0.0, 0.0, -1.0);
 uniform vec3 anchor_south = vec3(0.0, -1.0, 0.0);
 uniform float close_up = 0.0; // 1 = no chão do mapa: luz do mapa e sem ar na frente; 0 = espaço
-uniform float map_light = 1.0; // luz do dia do mapa
-uniform sampler2D map_tex : source_color, repeat_disable, filter_linear_mipmap;
+uniform vec3 map_light = vec3(1.0); // a luz que o chão do mapa recebe agora (linear)
+uniform sampler2D map_tex : repeat_disable, filter_linear_mipmap; // sem conversão, como o terreno do jogo usa a paleta
 uniform vec4 map_rect = vec4(0.0); // xy = canto (raios, leste/sul a partir da âncora), zw = tamanho; 0 = sem mapa
 uniform vec3 map_ground = vec3(0.2, 0.25, 0.1); // cor média do mapa: o campo em volta dele
 uniform float map_blend = 0.0;
+uniform vec4 map_haze = vec4(0.0); // rgb = a névoa que cerca o mapa do jogo (linear), a = quanto dela resta nesta altura
+uniform float haze_reach = 1.0; // raios além da borda em que ela toma ~63% do chão
 uniform float map_fade = 0.0; // 0 = a cor exata do mapa; 1 = assentada na do terreno em volta (subindo, o mapa não brilha no meio do campo)
 
 uniform vec3 air_color = vec3(0.10, 0.33, 1.0);
@@ -305,7 +307,7 @@ void fragment() {
 				vec2 past = max(abs(m - 0.5) - 0.5, vec2(0.0));
 				float torn = noise1(vec3(m * 5.0, 0.7)) * 0.9 + noise1(vec3(m * 17.0, 4.1)) * 0.5;
 				float belt = smoothstep(0.95, 0.10, length(past) + torn * 0.45) * smoothstep(0.0, 0.05, max(past.x, past.y) + 0.02);
-				albedo = mix(albedo, map_ground * vec3(0.34, 0.46, 0.34) * (0.85 + 0.6 * noise1(vec3(m * 60.0, 2.0))), belt * 0.85 * map_blend * (1.0 - 0.6 * map_fade));
+				albedo = mix(albedo, map_ground * vec3(0.60, 0.67, 0.58) * (0.85 + 0.6 * noise1(vec3(m * 60.0, 2.0))), belt * 0.85 * map_blend * (1.0 - 0.6 * map_fade));
 				vec2 edge = 0.5 - abs(m - 0.5);
 				float inside = smoothstep(0.0, 0.05 + 0.16 * map_fade, min(edge.x, edge.y) + torn * (0.05 + 0.12 * map_fade) - 0.02 - 0.06 * map_fade);
 				if (inside > 0.0)
@@ -341,8 +343,12 @@ void fragment() {
 			lit += (1.0 - is_land) * (1.0 - ice) * air_color * pow(1.0 - facing, 4.0) * 0.10 * smoothstep(-0.05, 0.4, mu);
 		}
 		// no chão do mapa vale a luz do mapa (o céu do jogo), não a física: a passagem não muda de cor de repente
-		vec3 flat_light = albedo * mix(vec3(0.20, 0.25, 0.42), vec3(1.0, 0.98, 0.93), map_light) * mix(0.55, 1.0, map_light) * (0.9 + 0.35 * dot(nn - n, sun_dir));
+		vec3 flat_light = albedo * map_light * (0.9 + 0.35 * dot(nn - n, sun_dir));
 		lit = mix(lit, flat_light, close_up);
+		if (map_haze.a > 0.0) { // a vista nasce da mesma névoa em que o mapa termina e a deixa para trás subindo
+			vec2 off = max(abs(vec2(dot(q, anchor_east), dot(q, anchor_south)) - map_rect.xy - map_rect.zw * 0.5) - map_rect.zw * 0.5, vec2(0.0));
+			lit = mix(lit, map_haze.rgb, map_haze.a * (1.0 - exp(-length(off) / haze_reach)));
+		}
 		if (impact_pos.w >= 0.0 && impact_size > 0.0) {
 			float s = impact_pos.w;
 			float r = length(n - impact_pos.xyz) / impact_size;

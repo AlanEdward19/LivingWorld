@@ -58,6 +58,7 @@ func test_the_end_of_the_zoom_opens_it_and_coming_home_leaves_no_trace() -> void
 		view.step(Kit.DT)
 	eq(app.get_viewport().disable_3d, true, "com o planeta na tela o 3D da cidade não é desenhado")
 	eq(app.world_view.process_mode, Node.PROCESS_MODE_DISABLED, "nem processado")
+	eq(app.ambience.process_mode, Node.PROCESS_MODE_DISABLED, "nem o som dela")
 	check(not app.rig.is_processing(), "e a câmera do mapa espera")
 	view.go_home()
 	for i in 600:
@@ -73,6 +74,70 @@ func test_the_end_of_the_zoom_opens_it_and_coming_home_leaves_no_trace() -> void
 	await tree.process_frame
 	eq(app.find_children("Cosmos", "", true, false).size(), 0, "e nenhum nó sobra")
 	eq(app.cosmos.data.texture_bytes(), 0, "nem textura")
+	await _drop(app)
+
+
+## A vista nasce com a luz e a névoa do mapa de agora e as deixa para trás: sem isso a tela trocava de cor na passagem.
+func test_the_view_is_born_with_the_light_and_the_haze_of_the_map() -> void:
+	var app = await _app()
+	_wheel(app, 60)
+	check(await wait_until(func() -> bool: return app.cosmos.active() and app.cosmos.view.ready_to_show and app.cosmos.view.data.busy == 0))
+	var view = app.cosmos.view
+	view.set_process(false)
+	var id: String = view.data.universe.body
+	var look := {}
+	for u in [0.04, 0.30]:
+		Kit.put(view, u)
+		var m: ShaderMaterial = view.bodies.nodes[id].material_override
+		look[u] = {"haze": m.get_shader_parameter("map_haze"), "light": m.get_shader_parameter("map_light")}
+	var around: Dictionary = view.host.surroundings()
+	eq(look[0.04].haze, Vector4(around.haze.r, around.haze.g, around.haze.b, 1.0), "a névoa é a do mapa, inteira")
+	check(look[0.04].light.distance_to(around.lit) < 1e-4, "e a luz do chão é a do mapa")
+	eq(look[0.30].haze.w, 0.0, "lá em cima não sobra névoa")
+	var noon: Vector3 = around.lit
+	app._sun.light_energy *= 0.2
+	app._environment.ambient_light_energy *= 0.2
+	check(view.host.surroundings().lit.length() < noon.length() * 0.5, "e a noite do mapa é noite na vista")
+	await _drop(app)
+
+
+## A música da cidade (nó dentro do ambiente, como no #540) e o vento somem aos poucos na subida, calam no espaço e voltam como eram.
+func test_the_city_goes_quiet_on_the_way_up_and_sings_again_at_home() -> void:
+	var app = await _app()
+	var music := Node.new()
+	var song := AudioStreamPlayer.new()
+	song.volume_db = -9.0
+	music.add_child(song)
+	app.ambience.add_child(music)
+	var wind: AudioStreamPlayer = app.ambience._player
+	var wind_db: float = wind.volume_db
+	_wheel(app, 60)
+	check(await wait_until(func() -> bool: return app.cosmos.active() and app.cosmos.view.ready_to_show))
+	var view = app.cosmos.view
+	view.set_process(false)
+	view.camera.goal = 1.0
+	var last := -9.0
+	var steepest := 0.0
+	var heard := 0
+	for i in 200:
+		view.step(Kit.DT)
+		steepest = maxf(steepest, db_to_linear(last) - db_to_linear(song.volume_db))
+		heard += 1 if song.volume_db < -9.5 and song.volume_db > -50.0 else 0
+		last = song.volume_db
+	check(heard >= 5 and steepest < db_to_linear(-9.0) * 0.35, "some aos poucos (%d quadros, maior queda %.2f)" % [heard, steepest])
+	check(song.volume_db < -70.0 and wind.volume_db < -70.0, "no espaço a cidade não se ouve")
+	check(not app.ambience.can_process(), "e o som dela não processa")
+	app.ambience.set_muted(true)
+	app.ambience.set_muted(false)
+	view.step(Kit.DT)
+	check(wind.volume_db < -70.0, "ligar o som lá em cima não traz o vento da cidade")
+	view.go_home()
+	for i in 600:
+		if app.cosmos.active():
+			view.step(Kit.DT)
+	check(not app.cosmos.active(), "em casa")
+	check(absf(song.volume_db + 9.0) < 0.01 and absf(wind.volume_db - wind_db) < 0.5, "a música e o vento voltam no volume que tinham")
+	check(app.ambience.can_process() and app.ambience.is_processing(), "e o ambiente volta a tocar sozinho")
 	await _drop(app)
 
 

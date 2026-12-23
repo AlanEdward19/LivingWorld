@@ -15,7 +15,7 @@ com luz, sombra e ambiente dela.
 2. **Origem flutuante em precisão dupla**: posições em `PackedFloat64Array` (m), a câmera sempre na origem da cena e o mundo em volta
    dela na escala do quadro (o foco fica a 10 unidades em toda escala). Só a diferença já pequena vira `Vector3`.
 3. **Mundo 3D separado** (`SubViewport` com `own_world_3d`), criado quando a câmera do mapa passa do fim do zoom e destruído na volta.
-   Na passagem as duas câmeras têm o mesmo quadro e se cruzam; depois o 3D do mapa deixa de ser desenhado e processado. Na cidade só
+   Na passagem as duas câmeras têm o mesmo quadro, a mesma luz e a mesma névoa, e se cruzam; depois o 3D do mapa deixa de ser desenhado e processado. Na cidade só
    existe a porta (`cosmos_gate.gd`), que não é nó e não tem quadro.
 4. **Tudo por shader em quadrados voltados à câmera** (esferas, atmosfera, disco, lente e galáxia são contas por pixel) e MultiMesh
    (estrelas, pedras, luzes). Nenhuma arte importada: o ruído, o céu e o disco da galáxia são assados uma vez.

@@ -72,14 +72,15 @@ func _bake(shader: Shader, side: Vector2i) -> SubViewport:
 	return view
 
 
-## A galáxia do universo em foco: a de casa pelos dados do motor; a dos outros, pela semente deles.
+## A galáxia do universo em foco: a de casa, e a dos ramos com o mesmo céu, pelos dados do motor; a dos outros, pelo céu deles.
 func galaxy_look(model) -> Dictionary:
 	var g: Dictionary = data.universe.galaxy
-	if model.at_home():
+	if model.at_home() or data.universes.any(func(u: Dictionary) -> bool: return u.id == model.universe_id and u.cosmos == data.universe.id):
 		return {"arms": float(g.arms), "wind": 1.0 / tan(g.pitch), "bar": clampf(float(g.bulge) * 3.0, 0.0, 0.8), "galaxy_seed": M.seed01(int(data.universe.seed)) * TAU}
 	for u in data.universes:
 		if u.id == model.universe_id:
-			return {"wind": 3.2 + M.seed01(int(u.seed), 3) * 1.6, "arms": 2.0 + floorf(M.seed01(int(u.seed), 1) * 4.0), "bar": M.seed01(int(u.seed), 2) * 0.8, "galaxy_seed": M.seed01(int(u.seed)) * TAU}
+			var key: Variant = u.cosmos if u.cosmos != "" else u.seed
+			return {"wind": 3.2 + M.seed01(key, 3) * 1.6, "arms": 2.0 + floorf(M.seed01(key, 1) * 4.0), "bar": M.seed01(key, 2) * 0.8, "galaxy_seed": M.seed01(key) * TAU}
 	return {"arms": 3.0, "wind": 3.9, "bar": 0.3, "galaxy_seed": 0.0}
 
 

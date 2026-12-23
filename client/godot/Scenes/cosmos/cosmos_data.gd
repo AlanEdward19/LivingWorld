@@ -126,9 +126,13 @@ func _load_multiverse() -> void:
 		return
 	var read := Read.new()
 	universes = read.universes(raw)
-	for u in universes:
-		if u.current: # as rotas do multiverso dão outro nome ao universo aberto: aqui ele tem um só
-			_alias[u.id] = universe.id
+	# as rotas do multiverso dão outro nome ao universo aberto: aqui ele tem um só. Ramos têm o mesmo céu (`cosmosId`) que a origem: só com
+	# um candidato o céu basta para dizer qual é o aberto
+	var open_now := universes.filter(func(u: Dictionary) -> bool: return u.current)
+	if open_now.is_empty():
+		open_now = universes.filter(func(u: Dictionary) -> bool: return u.cosmos == universe.id)
+	if open_now.size() == 1:
+		_alias[open_now[0].id] = universe.id
 	for u in universes:
 		u.id = _alias.get(u.id, u.id)
 		u.parent = _alias.get(u.parent, u.parent)

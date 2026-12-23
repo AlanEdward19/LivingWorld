@@ -13,6 +13,7 @@ const CosmosCamera := preload("res://Scenes/cosmos/cosmos_camera.gd")
 const Bodies := preload("res://Scenes/cosmos/cosmos_bodies.gd")
 const Orbits := preload("res://Scenes/cosmos/cosmos_orbits.gd")
 const Heavens := preload("res://Scenes/cosmos/cosmos_heavens.gd")
+const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const Multiverse := preload("res://Scenes/cosmos/cosmos_multiverse.gd")
 const Lights := preload("res://Scenes/cosmos/cosmos_lights.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
@@ -111,8 +112,8 @@ static func environment() -> Environment:
 	e.background_color = Color.BLACK
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 0.95
-	e.tonemap_white = 6.0
+	e.tonemap_exposure = Tone.EXPOSURE
+	e.tonemap_white = Tone.WHITE
 	e.glow_enabled = true
 	e.glow_intensity = 0.55
 	e.glow_bloom = 0.0
@@ -222,6 +223,7 @@ func draw(window: Vector2, delta: float) -> void:
 	_eye.transform = Transform3D(camera.basis, Vector3.ZERO)
 	bodies.now_ms = now_ms
 	bodies.ground.light = host.daylight()
+	bodies.ground.merge(host.surroundings(), true)
 	lights.cities = host.cities()
 	heavens.update(model, camera, window, now_ms, clock)
 	bodies.update(model, camera, window, delta)

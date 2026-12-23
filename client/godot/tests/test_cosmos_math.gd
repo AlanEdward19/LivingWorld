@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 ## #689: a mesma conta do motor (`docs/domain/cosmos-api.md`). Os valores esperados saem da fórmula do documento, feita à parte.
 
+const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const ORBITS := {
 	"lua": {"a": 384400, "e": 0.0549, "i": 5.145, "node": 125.07083, "peri": 318.22652, "m0": 134.96, "period_ms": 2360591510, "node_ms": -586995638400, "apsis_ms": 279349430400},
@@ -68,3 +69,17 @@ func test_names_that_differ_by_one_letter_are_scattered() -> void:
 	for i in range(1, values.size()):
 		steps += absf(values[i] - values[i - 1])
 	check(steps / (values.size() - 1) > 0.2, "e nomes vizinhos não caem juntos (%.2f)" % (steps / (values.size() - 1)))
+
+
+## A névoa em volta do mapa tem de sair na tela com a cor que o mapa mostra, apesar de cada cena ter a própria exposição.
+func test_a_map_colour_keeps_its_look_in_the_view() -> void:
+	var map := Environment.new()
+	map.tonemap_mode = Environment.TONE_MAPPER_ACES
+	for exposure in [0.6, 0.9, 1.1]:
+		map.tonemap_exposure = exposure
+		for color in [Color("a8bcc4"), Color("1a2440"), Color("e9a56d")]:
+			var here := Tone.carried(color.srgb_to_linear(), map)
+			for i in 3:
+				var on_map := Tone.curve(color.srgb_to_linear()[i] * Tone.BIAS * exposure) / Tone.curve(Tone.BIAS * map.tonemap_white)
+				var on_view := Tone.curve(here[i] * Tone.BIAS * Tone.EXPOSURE) / Tone.curve(Tone.BIAS * Tone.WHITE)
+				check(absf(on_map - on_view) < 0.002, "%s a %.1f: %.3f no mapa, %.3f na visão" % [color, exposure, on_map, on_view])

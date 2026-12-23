@@ -20,6 +20,7 @@ var towns: Array = [
 func now_ms() -> float: return time_ms
 func hour() -> float: return at_hour
 func daylight() -> float: return light
+func surroundings() -> Dictionary: return {"haze": Color(0.45, 0.55, 0.55), "reach_m": 90.0, "lit": Vector3.ONE * lerpf(0.25, 1.0, light)}
 func muted() -> bool: return silent
 func ui_theme() -> Theme: return preload("res://Scenes/ui_theme.gd").build()
 func world_name() -> String: return "Mundo"
