@@ -6,6 +6,9 @@
       "initialPopulation": "number",
       "inventionEnabled": "boolean",
       "name": "string",
+      "packs?": [
+        "string"
+      ],
       "professionCount": "number",
       "professions": [
         "string"

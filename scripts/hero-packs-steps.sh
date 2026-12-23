@@ -15,4 +15,4 @@ case "$world" in
     show="orbit:40,1;power:olhar-de-brasa;wait:1.8;power:sopro-de-inverno;wait:1.6;form:manto-do-poente;wait:1.4;power:voo-do-poente;key:SPACE=3;orbit:100,3" ;;
   *) echo "período desconhecido: $world" >&2; exit 2 ;;
 esac
-printf '%s' "menu;wait:2;new;wait:2;period:$world;worldseed:694;step:4;createplay;wait:3;player:0;wait:1;skip:0.4;clickgo:place=$market;closeall;cam:third;wait:1;rec:$world,1;$show;snap:$world|O melhor do mundo em uma cena;cut;quit"
+printf '%s' "menu;wait:2;new;wait:2;period:$world;worldseed:694;step:4;createplay;wait:3;player:0;wait:1;guide:close;skip:0.4;clickgo:place=$market;closeall;cam:third;wait:1;rec:$world,1;$show;snap:$world|O melhor do mundo em uma cena;cut;quit"
