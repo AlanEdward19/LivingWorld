@@ -301,6 +301,13 @@ func test_the_wait_line_says_what_the_other_universe_owes_and_can_be_cancelled()
 	await node.ask()
 	await node.ask()
 	var line = node._wait
+	check(line.visible and "espera" in line._label.text and not line._cancel.visible, "o que passa num instante não faz a linha piscar: %s" % line._label.text)
+	list[0].waiting = false
+	await node.ask()
+	await node.ask()
+	check(line.visible and line._label.text.ends_with("40%"), "um trabalho longo aparece mesmo antes do prazo: %s" % line._label.text)
+	list[0].waiting = true
+	await node.ask()
 	check(line.visible and line._cancel.visible, "a linha aparece, com o cancelar")
 	check("40%" in line._label.text and "20 dias" in line._label.text, line._label.text)
 	await line.cancel()

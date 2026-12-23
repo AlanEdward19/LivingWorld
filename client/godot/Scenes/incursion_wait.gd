@@ -4,8 +4,13 @@ extends PanelContainer
 
 const WORKING := ["catchingUp", "colliding"] ## as etapas do trabalho que são de uma incursão
 
+const STEADY := 3 ## respostas seguidas com o mesmo trabalho antes de falar dele: a fatia de um dia comum acaba antes, e a linha piscaria
+
 var app
 var job_id := ""
+
+var _seen_id := ""
+var _seen := 0
 
 var _label: Label
 var _cancel: Button
@@ -31,6 +36,11 @@ func _init() -> void:
 
 ## `one`: a incursão lida (`IncursionSky.read`); `job`: o corpo de `jobs/current`, ou nulo.
 func tell(one: Dictionary, job: Variant) -> void:
+	var id := str(job.get("jobId", "")) if working(job) else ""
+	_seen = _seen + 1 if id != "" and id == _seen_id else 1
+	_seen_id = id
+	if _seen < STEADY:
+		job = null
 	var text := text_of(one, job)
 	job_id = str(job.get("jobId", "")) if working(job) else ""
 	_label.text = text
