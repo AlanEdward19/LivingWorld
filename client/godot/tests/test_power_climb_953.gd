@@ -10,7 +10,7 @@ const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
-const PlayerBody := preload("res://Scenes/player_body.gd")
+const PlayerHud := preload("res://Scenes/player_hud.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
 const CLIP_U := 0.02 ## u: a folga de contato do resto do projeto (2 a 3 cm)
@@ -263,27 +263,52 @@ func test_nobody_climbing_costs_nothing() -> void:
 
 
 func _air(raw: Dictionary) -> Dictionary:
-	return Parse.power({"manifested": true, "charge": 0.0, "casts": [], "air": raw}).air
+	return Parse.power({"manifested": true, "charge": 0.0, "casts": [], "air": raw} if not raw.is_empty() else {"manifested": true, "casts": []}).air
 
 
-## O passo do jogador em cima do telhado: as paredes de baixo não o seguram, a beira segura; de volta ao chão vale a máscara do motor.
-func test_the_player_runs_over_the_inner_walls() -> void:
+## O passo do jogador: em cima do telhado as paredes de baixo não o seguram e a beira segura; no mesmo ponto, dentro da casa, a máscara do motor segura;
+## quem desce pela beira sai para a rua e não volta para dentro.
+func test_only_the_roof_frees_the_player_from_the_inner_walls() -> void:
 	NpcActor.frozen = false
 	var scene := ClimbScene.new()
 	scene.build(tree, "gable", 1, SIZE)
-	var shut: Array = []
-	shut.resize(400)
-	shut.fill(0) # a máscara do chão não deixa sair de célula nenhuma
-	var body := PlayerBody.new()
-	body.ground = GroundGrid.from_body({"x": 2, "y": 2, "size": 20, "mask": shut})
-	body.place(Vector2(10.5, 11.5))
-	body.advance(Vector2.RIGHT, 3.0, 1.0)
-	check(body.pos.x < 11.0, "no chão a máscara segura (x=%.2f)" % body.pos.x)
 	var houses := {ClimbScene.ID: scene.house}
-	body.ground.over = Hull.under_foot(houses, _air(scene.on_roof()))
-	for i in 180:
-		body.advance(Vector2.RIGHT, 3.0, 1.0 / 60.0)
-	check(body.pos.x > 15.8 and body.pos.x < 16.0, "no telhado corre até a beira e para nela (x=%.2f)" % body.pos.x)
-	body.ground.over = Hull.under_foot(houses, _air({"kind": "climb", "height": 1.0, "anchorBuildingId": ClimbScene.ID}))
-	check(body.ground.over.is_empty(), "agarrado na parede vale o chão")
+	var hud := PlayerHud.new()
+	var mask: Array = []
+	for y in range(2, 22):
+		for x in range(2, 22): # cada célula da casa é um cômodo fechado; na rua anda-se
+			var bits := 0
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if (dx != 0 or dy != 0) and not _in_house(x, y) and not _in_house(x + dx, y + dy):
+						bits |= 1 << ((dy + 1) * 3 + (dx + 1))
+			mask.append(bits)
+	hud.ground = GroundGrid.from_body({"x": 2, "y": 2, "size": 20, "mask": mask})
+	hud.body.ground = hud.ground
+	var run := func(from: Vector2, way: Vector2, raw: Dictionary) -> Vector2:
+		var air := _air(raw)
+		hud.scale_house(Hull.house_of(houses, air), air.get("kind", "") == "roof")
+		hud.body.place(from)
+		for i in 180:
+			hud.body.advance(way, 3.0, 1.0 / 60.0)
+		return hud.body.pos
+	var room := Vector2(12.5, 11.5)
+	var at: Vector2 = run.call(room, Vector2.RIGHT, scene.on_roof())
+	check(at.x > 15.8 and at.x < 16.0, "no telhado corre por cima das paredes e para na beira (x=%.2f)" % at.x)
+	at = run.call(room, Vector2.RIGHT, {})
+	check(at.x > 12.8 and at.x < 13.0, "dentro da casa, no mesmo ponto, a parede segura (x=%.2f)" % at.x)
+	at = run.call(room, Vector2.RIGHT, {"kind": "flight", "height": 1.0})
+	check(at.x < 13.0, "no ar dentro da casa também (x=%.2f)" % at.x)
+	var wall := scene.on_wall(Vector2(12.5, 14.0), 2.0)
+	at = run.call(Vector2(12.5, 13.8), Vector2.DOWN, wall)
+	check(at.y > 14.5, "quem desce pela beira sai para a rua (y=%.2f)" % at.y)
+	at = run.call(Vector2(12.5, 14.4), Vector2.UP, wall)
+	check(at.y >= 14.0, "e da parede não entra na casa (y=%.2f)" % at.y)
+	at = run.call(Vector2(12.5, 14.4), Vector2.UP, {})
+	check(at.y >= 14.0, "nem depois de voltar ao chão (y=%.2f)" % at.y)
+	hud.free()
 	scene.free_all()
+
+
+func _in_house(x: int, y: int) -> bool:
+	return x >= 10 and x < 10 + SIZE.x and y >= 10 and y < 10 + SIZE.y

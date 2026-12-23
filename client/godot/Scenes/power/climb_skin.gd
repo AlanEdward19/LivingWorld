@@ -33,9 +33,9 @@ static func of(node) -> Dictionary:
 	return out
 
 
-## As células do telhado em que o motor tem o corpo de pé (`power.air`); {} se não está num telhado ou se a casa não está na tela.
-static func under_foot(buildings: Dictionary, air: Dictionary) -> Dictionary:
-	if air.get("kind", "") != "roof":
+## As células da casa que o motor diz que o corpo escala (`power.air`); {} se não escala ou se a casa não está na tela.
+static func house_of(buildings: Dictionary, air: Dictionary) -> Dictionary:
+	if not air.get("kind", "") in ["climb", "roof"]:
 		return {}
 	var node = buildings.get(air.anchor)
 	return node.get_meta("roof", {}).get("cells", {}) if node != null and is_instance_valid(node) else {}

@@ -729,6 +729,7 @@ func _became(id: int, name: String) -> void:
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
+	scale_house({}, false)
 	body.ground = null
 	_inputs.clear()
 	current_action = ""
@@ -1581,9 +1582,7 @@ func glide(direction: Vector2, delta: float) -> void:
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte 1 para continuar.")
-	if ground != null and (power_play != null or not ground.over.is_empty()): # #953: em cima do telhado o passo é o do telhado
-		ground.over = power_play.roof.call() if power_play != null else {}
-	if fine != Vector2.INF and (ground == null or ground.over.is_empty()): # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
+	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
 	var run_now := PlayPrefs.held("run") and running
 	if direction != _walk_dir:
@@ -1673,6 +1672,7 @@ func _fetch_ground() -> void:
 		if grid.is_valid():
 			ground = grid
 			body.ground = grid
+			scale_house(_house, _on_top)
 
 
 ## #229: a vizinhança do corpo (paredes e gente por perto) só é relida a cada NEIGHBORHOOD_EVERY s ou ao mudar de célula.
@@ -1685,7 +1685,22 @@ func _refresh_neighborhood(delta: float) -> void:
 	_near_clock = 0.0
 	var near: Array = neighborhood.call(body.pos)
 	body.set_neighborhood(near[0], near[1])
-	body.furniture.assign(near[2] if near.size() > 2 else [])
+	body.furniture.assign(near[2] if near.size() > 2 and _house.is_empty() else [])
+
+
+## #953: a casa que o corpo escala (as células dela) e se está de pé no telhado; {} = nenhuma. Quem chama é a chegada do observável, não o quadro.
+func scale_house(cells: Dictionary, on_top: bool) -> void:
+	if not cells.is_empty():
+		body.furniture.clear() # os móveis são os de dentro, lá embaixo
+	_house = cells
+	_on_top = on_top
+	if ground != null:
+		ground.over = cells
+		ground.on_top = on_top
+
+
+var _house: Dictionary = {}
+var _on_top := false
 
 
 var _walk_run := false

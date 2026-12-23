@@ -114,7 +114,6 @@ static func _player_panel(app, has: bool) -> void:
 	var play := PowerPlay.new()
 	play.catalog = func() -> Variant: return app.power_layer.catalog if app.power_layer != null else null
 	play.live = func() -> Dictionary: return app.store.npcs.get(hud.npc_id, {}).get("power", {}) if app.store != null else {}
-	play.roof = func() -> Dictionary: return ClimbSkin.under_foot(app.world_view.building_nodes, play.live.call().get("air", {}))
 	play.aim = func(power: Dictionary) -> Dictionary: return aim_of(app, power)
 	play.setup(hud, app.player_frame)
 	hud.power_play = play
@@ -128,6 +127,8 @@ static func _heard(app, id: int, asking: Dictionary) -> void:
 	if hud == null or not hud.is_active or (id != hud.npc_id and id >= 0) or app.store == null or not app.store.npcs.has(hud.npc_id):
 		return
 	var has: bool = app.store.npcs[hud.npc_id].has("power")
+	var air: Dictionary = app.store.npcs[hud.npc_id].power.get("air", {}) if has else {}
+	hud.scale_house(ClimbSkin.house_of(app.world_view.building_nodes, air), air.get("kind", "") == "roof") # #953
 	var play = hud.power_play if hud.power_play != null and is_instance_valid(hud.power_play) else null
 	if play != null:
 		play.wake()
