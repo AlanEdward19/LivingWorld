@@ -42,6 +42,7 @@ public class PowersPairedWorldTests
                     ["Costs"] = new JsonArray(t.Cost ? t.Token : "carrier.sleep:1"),
                     ["Mode"] = "Active",
                     ["Reliability"] = "Guaranteed",
+                    ["Energy"] = new JsonObject { ["Max"] = 100, ["Start"] = 1 }, // as primitivas de energia só valem num poder que a tem
                 })]),
             };
         return root.ToJsonString();

@@ -1,6 +1,6 @@
 # Fase 16 — Potência
 
-**Status**: aceite da issue #64 provado; a fase fecha quando o dono concordar. O que segue aberto é das issues #693 e #825 (abaixo).
+**Status**: aceite da issue #64 provado; a fase fecha quando o dono concordar. O que segue aberto está em "O que falta".
 
 > **Estado real (2026-12-23, issue #64)**: efeitos/custos são tokens de dados resolvidos por `IExtraordinaryMechanic`; os
 > atributos do NPC vivem numa tabela única (`NpcStatAccessors`). O catálogo (`ExtraordinaryPrimitiveCatalog`) é derivado do
@@ -37,9 +37,9 @@ dinheiro/recursos. Critérios finais: `rules/eval-criteria.md`.
 | Desligar o sistema muda o hash canônico em 10 anos | `ExtraordinaryCloseoutScenarioTests` · `PowersPairedWorldTests` (a vida das pessoas, sem contar a configuração) |
 
 ## O que falta
-- **#693 (PR #701)**: poder em tempo real e a reação que muda a conduta de quem vê (hoje ela é só registrada).
-- **#825**: poder desde a criação do mundo, nomes e o que sobrar do #701.
-- **#853**: o que está no bolso dimensional some ou fica preso quando o poder é revogado (depois do #701).
+- **#825**: poder desde a criação do mundo, nomes e o que sobrou do tempo real (#693, entregue: energia, formas, combate e a
+  reação da cidade que muda a conduta de quem vê, `CulturalResponses[].Reaction`).
+- **#853**: o que está no bolso dimensional some ou fica preso quando o poder é revogado.
 - Conservação por 100 anos com poderes ligados: hoje a prova é de 10.
 
 ## Resoluções de ativação
