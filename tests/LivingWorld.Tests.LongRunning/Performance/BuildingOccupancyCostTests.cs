@@ -6,8 +6,11 @@ using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.LongRunning.Performance;
 
-/// <summary>#154: custo da ocupação de prédios a 1.000 e 5.000 pessoas e peso da planta guardada a 10.000.</summary>
+/// <summary>#154: custo da ocupação de prédios a 1.000 e 5.000 pessoas e peso da planta guardada a 10.000.
+/// Sozinho na máquina: <see cref="Building.LayoutVersion"/> é do processo inteiro, e outro teste criando mundos em paralelo descarta o
+/// cache dos postos a cada hora (1.752 bytes sozinho, 312.342 com o contador mexido ao lado).</summary>
 [Trait("Category", "Scenario")]
+[Collection(ScalePerformanceCollection.Name)]
 public class BuildingOccupancyCostTests
 {
     [Fact]
