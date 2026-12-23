@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 ## #296: o carro de cada casa (`livingState.cars`, `carUpserts`/`carRemoved`): parado na vaga, na rua com quem dirige sentado ao volante, e fora do mapa.
 
+const Grid := preload("res://Scenes/grid.gd")
 const Sites := preload("res://tests/test_work_sites.gd")
 const Validator := preload("res://Contract/shape_validator.gd")
 const CarBook := preload("res://Store/car_book.gd")
@@ -67,6 +68,29 @@ func test_the_driver_sits_in_the_car_on_the_route_and_gets_out_when_it_leaves_th
 	app.stream.delta_applied.emit(Sites.delta(14, {"carRemoved": [HOUSE]}))
 	await tree.process_frame
 	eq(layer.get_child_count(), 0, "alguém o dirige na busca do móvel: quem desenha é o transporte")
+
+
+## O ponto mais alto do que se vê da figura (m do chão), vértice a vértice: a caixa de uma cabeça inclinada mente.
+static func _top_m(actor: Node3D) -> float:
+	var top := -INF
+	for m in actor.find_children("*", "MeshInstance3D", true, false):
+		if m.is_visible_in_tree() and m.mesh != null:
+			for v: Vector3 in m.mesh.get_faces():
+				top = maxf(top, (m.global_transform * v).y)
+	return top * Grid.cell_meters
+
+
+func test_the_driver_fits_under_the_roof_with_the_hat_on() -> void:
+	var app = await Sites.city_app(tree)
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [car(true)]}))
+	app.world_view.cars.step(app.store.cars, 10.2, 0.1)
+	var actor = app.world_view.npc_nodes[DRIVER]
+	for i in 60:
+		actor._animate(0.05)
+	var roof: float = float(car().sizeM[2]) - 0.06
+	var top := _top_m(actor)
+	check(top <= roof, "a cabeça a %.2f m, o teto a %.2f m" % [top, roof])
+	check(top >= roof - 0.35, "e se vê pela janela: %.2f m" % top)
 
 
 func test_equal_cars_share_one_mesh() -> void:

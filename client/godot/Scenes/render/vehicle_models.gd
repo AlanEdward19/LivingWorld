@@ -12,7 +12,7 @@ const FALLBACK_SIZE_M := [4.2, 1.8, 1.5] ## só para catálogo antigo sem `sizeM
 const WHEEL_R := 0.31 ## m: pneu de passeio
 const WHEEL_W := 0.22 ## m: largura do pneu
 const GROUND_GAP := 0.2 ## m: vão do chão à soleira da lataria
-const DRIVER_SEAT_M := Vector3(0.12, 0.0, -0.38) ## #296: onde fica quem dirige (m, no referencial do carro): à esquerda, atrás do para-brisa
+const DRIVER_SEAT_M := Vector3(0.12, -0.24, -0.38) ## #296: onde fica quem dirige (m, no referencial do carro): à esquerda, atrás do para-brisa e baixo o bastante para o chapéu caber sob o teto
 
 static var _merged: Dictionary = {} ## #296: desenho do veículo -> malha única (uma por aparência na sessão)
 
