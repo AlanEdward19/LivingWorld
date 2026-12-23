@@ -228,6 +228,24 @@ public sealed partial class WorldState
         return removed;
     }
 
+    /// <summary>#156: o que só vale para quem está no mundo sai com a pessoa para o arquivo frio: a ficha criminal (a linhagem só
+    /// olha a dos vivos), as lembranças de lugar vazio e o que o emigrado sabia fazer (só o vivo ensina, constrói ou segura um
+    /// design; quem morre já esquece na hora). Antes ficavam para sempre e os livros cresciam com a idade do mundo.</summary>
+    internal void ForgetBooksOf(NpcId id)
+    {
+        Invention?.ForgetArchived(id.Value);
+        if (Crime?.RecordOf(id.Value) is { } record)
+        {
+            Crime.Records.Remove(record);
+            CanonicalHashCache.MarkPropertyDirty(nameof(Crime));
+        }
+
+        if (Careers?.OutingsSeen is not { } seen || seen.RemoveAll(outing => outing.Npc == id.Value) == 0) return;
+        if (seen.Count == 0) Careers.OutingsSeen = null;
+        CareersChanged();
+        TrimCareers();
+    }
+
     /// <summary>Remove um par orientado (o vínculo esquecido de A por B não apaga o de B por A).</summary>
     internal bool RemoveRelationship(RelationshipKey key) => _relationships.Remove(key);
 
