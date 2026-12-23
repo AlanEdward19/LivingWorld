@@ -243,6 +243,7 @@ func test_a_step_without_route_follows_world_time_when_the_engine_holds_the_worl
 func test_a_route_that_arrives_with_the_clock_going_back_is_not_moved_twice() -> void:
 	var app = await S.city_app(tree)
 	var npcs = app.world_view.npcs
+	npcs.get_viewport().get_camera_3d().clear_current(false) # sem câmera, à vista é o raio: a pessoa conta como vista (fora da tela, a volta a acertaria de qualquer jeito)
 	npcs.clock.tick = 11.0
 	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
 	npcs.clock.tick = 11.0
@@ -258,6 +259,7 @@ func test_a_route_that_arrives_with_the_clock_going_back_is_not_moved_twice() ->
 	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [leg]}))
 	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
 	var walk = npcs.nodes[91].walk
+	check(npcs._in_view(npcs.nodes[91], Vector3.ZERO, 40.0), "ela está à vista")
 	check(absf(walk.from_tick - 11.0) * 3600.0 < 0.5, "a perna nova sai na hora do motor: %.1f s fora" % ((walk.from_tick - 11.0) * 3600.0))
 	check(npcs.clock.jumped == 0.0, "a volta foi consumida")
 	npcs._keep_place(-20.0 * ONE_X, func(_actor) -> bool: return true)
