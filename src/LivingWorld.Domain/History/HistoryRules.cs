@@ -103,5 +103,6 @@ public sealed record HistoryRules(
         importanceWeight: 1.0,
         transmissibilityWeight: 0.8,
         recencyWeight: 0.6).Value
-        ?? throw new InvalidOperationException("HistoryRules.Default inválida — bug no cenário")) with { Towns = TownHistoryRules.Default };
+        ?? throw new InvalidOperationException("HistoryRules.Default inválida — bug no cenário")) with
+    { Towns = TownHistoryRules.Default };
 }

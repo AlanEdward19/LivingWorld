@@ -3,7 +3,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.History.Distortion;
 using LivingWorld.Simulation.History.Towns;
 using LivingWorld.Simulation.History.Trajectory;
