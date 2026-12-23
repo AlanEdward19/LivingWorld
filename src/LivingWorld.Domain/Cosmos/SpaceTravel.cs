@@ -11,7 +11,7 @@ public sealed record Voyage(string Id, string FromId, string ToId, Vec3 FromLy, 
     public double DistanceLy => (ToLy - FromLy).Length;
 
     /// <summary>Uma perna de aceleração: distância, tempo de casa, tempo a bordo; e a velocidade de cruzeiro.</summary>
-    private (double Ly, double Years, double Ship, double Speed) Leg()
+    private (double Ly, double Years, double Aboard, double Speed) Leg()
     {
         double a = AccelerationG * LyPerYear2, gammaMax = 1 / Math.Sqrt(1 - MaxVelocityC * MaxVelocityC);
         double gamma = Math.Min(gammaMax, 1 + a * DistanceLy / 2), momentum = Math.Sqrt(gamma * gamma - 1);
@@ -20,8 +20,8 @@ public sealed record Voyage(string Id, string FromId, string ToId, Vec3 FromLy, 
 
     public double Years => Leg() is var (ly, years, _, speed) && speed > 0 ? 2 * years + Math.Max(0, DistanceLy - 2 * ly) / speed : 0;
 
-    public double ShipYears => Leg() is var (ly, _, ship, speed) && speed > 0
-        ? 2 * ship + Math.Max(0, DistanceLy - 2 * ly) / speed * Math.Sqrt(1 - speed * speed) : 0;
+    public double ShipYears => Leg() is var (ly, _, aboard, speed) && speed > 0
+        ? 2 * aboard + Math.Max(0, DistanceLy - 2 * ly) / speed * Math.Sqrt(1 - speed * speed) : 0;
 
     public long ArriveMs => DepartMs + (long)Math.Ceiling(Years * YearMs);
 
