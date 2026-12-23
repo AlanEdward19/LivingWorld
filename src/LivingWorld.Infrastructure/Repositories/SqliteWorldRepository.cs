@@ -138,12 +138,13 @@ public sealed class SqliteWorldRepository(WorldDbContext context, bool resetOnTi
         for (int depth = 0; depth < maxDepth && wanted.Count > 0; depth++)
         {
             var next = new List<long>();
-            foreach (var ids in wanted.Chunk(500))
-                foreach (var cause in log.Where(l => l.EventId != null && ids.Contains(l.EventId.Value)))
-                {
-                    found.Add(cause);
-                    if (cause.CauseEventId is { } id && known.Add(id)) next.Add(id);
-                }
+            // O log não tem índice por evento: a lista vai inteira num parâmetro só, e cada nível custa uma varredura, com 5 causas ou 80 mil.
+            foreach (var cause in log.Where(l => l.EventId != null && EF.Parameter(wanted).Contains(l.EventId.Value)))
+            {
+                found.Add(cause);
+                if (cause.CauseEventId is { } id && known.Add(id)) next.Add(id);
+            }
+
             wanted = next;
         }
 
