@@ -235,6 +235,14 @@ func test_the_house_keeps_the_place_it_gave() -> void:
 		a.advance_motion(FRAME)
 	check(a.visible and a.position.distance_to(far) < 0.05, "e volta onde caiu")
 	house.occupant_nodes = {}
+	NpcActor.world_skips = true # a casa abre no meio do pulo: quem nasce nela já nasce no lugar
+	var born := NpcActor.new()
+	tree.root.add_child(born)
+	born.setup(99, Vector2i(5, 5), 4, null)
+	born.place(far)
+	check(born.visible and born.veil == null and born.position == far, "quem nasce na casa não some da porta")
+	born.free()
+	NpcActor.world_skips = false
 	house.free()
 	app.queue_free()
 

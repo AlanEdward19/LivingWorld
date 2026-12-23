@@ -39,6 +39,7 @@ const NAME_FONT := 22
 ## Hora do mundo contínua (RouteClock), posta pelo renderizador a cada quadro: quem tem rota anda por ela.
 static var world_tick := 0.0
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
 static var world_skips := false ## #782: o tempo pula: quem teria de saltar some e volta no lugar (`skip_veil.gd`), posto pelo NpcRenderer
 static var world_leaps := false ## #782: o tempo pula ou o relógio do mundo saltou neste quadro: só então se olha quem saltaria
 var veil = null ## #782: SkipVeil de quem está sumindo, fora do desenho ou voltando; nulo quase sempre
@@ -1288,6 +1289,7 @@ func set_hovered(hovered: bool) -> void:
 
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
+	_drawn = true
 	if (veil != null or world_leaps) and not plain: # #782: `plain` é o próprio véu pedindo o movimento de sempre
 		SkipVeil.step(self, dt)
 		return
@@ -1366,7 +1368,7 @@ func place(to: Vector3) -> void:
 	_from = to
 	_to = to
 	_t = 1.0
-	if world_skips or veil != null:
+	if (world_skips and _drawn) or veil != null:
 		SkipVeil.put(self, was)
 
 

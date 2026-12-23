@@ -369,9 +369,10 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 
 
 ## #782: o pulo é deste mundo: fora dele (o menu, outro mundo) ninguém some.
-func _exit_tree() -> void:
-	NpcActor.world_skips = false
-	NpcActor.world_leaps = false
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE:
+		NpcActor.world_skips = false
+		NpcActor.world_leaps = false
 
 
 func _init() -> void:
