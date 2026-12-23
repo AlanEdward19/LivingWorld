@@ -1,8 +1,11 @@
+using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
@@ -22,6 +25,21 @@ public static class PowerArtifacts
     internal static string? Problem(WorldState world)
     {
         if (world.Extraordinary is not { Enabled: true, Origins.Artifacts: { Count: > 0 } artifacts }) return null;
+        // perguntado toda hora, e a resposta só muda com o dado: guardada enquanto objetos, materiais e mapa são os mesmos. Derivado, fora do estado
+        var materials = world.InventionOn ? world.InventionRules!.Materials : null;
+        if (Answers.TryGetValue(world, out var had) && ReferenceEquals(had.Artifacts, artifacts) && ReferenceEquals(had.Materials, materials) && ReferenceEquals(had.Map, world.Map))
+            return had.Problem;
+        string? problem = Check(world, artifacts);
+        Answers.AddOrUpdate(world, new Answer(artifacts, materials, world.Map, problem));
+        return problem;
+    }
+
+    private sealed record Answer(IReadOnlyList<PowerArtifact> Artifacts, IReadOnlyList<MaterialSpec>? Materials, WorldMap Map, string? Problem);
+
+    private static readonly ConditionalWeakTable<WorldState, Answer> Answers = [];
+
+    private static string? Check(WorldState world, IReadOnlyList<PowerArtifact> artifacts)
+    {
         const string at = "Extraordinary.Origins.Artifacts";
         if (!world.InventionOn) return $"{at}: os objetos precisam do bloco Invention ligado";
         foreach (var artifact in artifacts)
@@ -107,8 +125,9 @@ public static class PowerArtifacts
         if (world.PowerOrigins is not { Placed: true }) // a dose de quem está exposto pode ter aberto o livro antes: a marca é dos objetos
         {
             if (world.Households.All(h => h.IsEmpty)) return; // sem casa nenhuma ainda não há quem o tenha
-            world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Select(a => Place(world, ctx, a))], Placed = true });
+            PlaceAll(world, ctx, rules);
         }
+        if (world.PowerOrigins!.Artifacts.Count == 0) return; // nada chegou ainda
         foreach (var state in world.PowerOrigins!.Artifacts.ToList())
         {
             if (ItemOf(world, state.ItemId) is not { } item || item.ExpiresTick <= ctx.CurrentTick)
@@ -136,6 +155,9 @@ public static class PowerArtifacts
             if (!ground && RuleOf(world, state) is { } rule) Bind(world, ctx, now, rule, item, opening);
         }
     }
+
+    private static void PlaceAll(WorldState world, TickContext ctx, PowerOriginRules rules) =>
+        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null).Select(a => Place(world, ctx, a))], Placed = true });
 
     /// <summary>Uma hora fora do mundo: a peça não envelhece nem o laço avança.</summary>
     private static void Wait(WorldState world, PowerArtifactState state)
@@ -171,6 +193,45 @@ public static class PowerArtifacts
         if (ground) ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, at!.Value.X, at.Value.Y, -1, -1, -1, ctx.CurrentTick, state.ItemId));
         ledger.Touch();
         return state;
+    }
+
+    /// <summary>#697: o objeto que chegou depois do começo entra na casa que o tem. Devolve o id da peça.</summary>
+    internal static long Bring(WorldState world, TickContext ctx, PowerArtifact artifact, Household home, long makerId) =>
+        Add(world, ctx, artifact, home.Id.Value, home.City, makerId);
+
+    /// <summary>#697: o objeto que chegou depois do começo fica no chão, sem dono, para quem o achar.</summary>
+    internal static (long Item, long Leaving) Drop(WorldState world, TickContext ctx, PowerArtifact artifact, CellCoord at)
+    {
+        long item = Add(world, ctx, artifact, -1, world.Households.OrderBy(h => h.Id.Value).FirstOrDefault()?.City ?? default, -1);
+        var ledger = world.Invention!;
+        ledger.PutLeaving(new Leaving(++ledger.LastLeavingId, at.X, at.Y, -1, -1, -1, ctx.CurrentTick, item));
+        return (item, ledger.LastLeavingId);
+    }
+
+    private static long Add(WorldState world, TickContext ctx, PowerArtifact artifact, long household, CityId city, long makerId)
+    {
+        var state = Made(world, ctx, artifact, household, city, makerId);
+        var origins = world.PowerOrigins ?? new PowerOriginState([], []);
+        world.SetPowerOrigins(origins with { Artifacts = [.. origins.Artifacts, state] });
+        return state.ItemId;
+    }
+
+    /// <summary>#697: o registro da chegada fica com a peça: é a causa do que ela fizer.</summary>
+    internal static void Remember(WorldState world, long itemId, long eventId)
+    {
+        if (world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ItemId == itemId) is { } state) Put(world, state with { Event = eventId });
+    }
+
+    /// <summary>#697: a casa que tem a peça à mão (não caída nem fora do mundo) e desde quando a peça existe.</summary>
+    internal static (Household Home, long BuiltTick)? HomeOf(WorldState world, PowerArtifactState state) =>
+        GroundOf(world, state.ItemId) is null && !WithTheAway(world, state) && ItemOf(world, state.ItemId) is { } item
+            && world.FindHousehold(new HouseholdId(item.HouseholdId)) is { IsEmpty: false } home ? (home, item.BuiltTick) : null;
+
+    /// <summary>#697: a peça se gasta de vez (virou outra coisa).</summary>
+    internal static void Spend(WorldState world, TickContext ctx, PowerArtifactState state)
+    {
+        Release(world, ctx, state, "virou outra");
+        Remove(world, state.ItemId);
     }
 
     private static void Remove(WorldState world, long itemId)
@@ -212,7 +273,7 @@ public static class PowerArtifacts
             world.Scheduler.Schedule(new ScheduledEvent(world.NextEventIdAndAdvance(), ctx.CurrentMs, PowerRealtimeSystem.SystemName, $"born|{bearer.Id.Value}|{ctx.CurrentMs}|{rule.Id}|{(manifests ? 1 : 0)}"));
             return;
         }
-        foreach (string power in granted) ExtraordinaryStateSystem.Acquire(world, ctx, bearer, power, $"artifact:{rule.Id}", causeEventId: null);
+        foreach (string power in granted) ExtraordinaryStateSystem.Acquire(world, ctx, bearer, power, $"artifact:{rule.Id}", causeEventId: state.Event);
     }
 
     private static bool HasGenotype(WorldState world, Npc npc, string power) =>
@@ -225,7 +286,7 @@ public static class PowerArtifacts
         if (state.Granted is { } granted && RuleOf(world, state) is not { Keeps: true } && world.FindNpc(new NpcId(state.BearerId)) is { } bearer)
             foreach (string power in granted)
                 if (!Inherit(world, state, power)) ExtraordinaryStateSystem.Lose(world, ctx, bearer, power, $"artifact:{state.ArtifactId}:{why}");
-        var free = new PowerArtifactState(state.ItemId, state.ArtifactId);
+        var free = new PowerArtifactState(state.ItemId, state.ArtifactId) { Event = state.Event };
         Put(world, free);
         return free;
     }
@@ -311,10 +372,10 @@ public static class PowerArtifacts
     }
 
     /// <summary>A peça em si, no livro das invenções.</summary>
-    private static PowerArtifactState Made(WorldState world, TickContext ctx, PowerArtifact artifact, long householdId, CityId city)
+    private static PowerArtifactState Made(WorldState world, TickContext ctx, PowerArtifact artifact, long householdId, CityId city, long makerId = -1)
     {
         var ledger = world.Invention!;
-        var design = Design.Create(artifact.Parts, -1, ctx.CurrentTick, 0, 0, DesignOrigin.Invented);
+        var design = Design.Create(artifact.Parts, makerId, ctx.CurrentTick, 0, 0, DesignOrigin.Invented);
         ledger.AddDesign(design);
         long id = ledger.NextItemId++;
         ledger.Items.Add(new CraftedItem(id, design.Id, householdId, city, ctx.CurrentTick, ctx.CurrentTick + artifact.LifeHours, 1000));
