@@ -120,6 +120,8 @@ public static partial class PlayerGoals
                 Math.Min(95, 50 + 15 * home.RentArrearsMonths), WorkStep(c)));
         if (c.Household is null || c.Household.IsHomeless)
             goals.Add(new PlayerGoal("home.homeless", "Você está sem teto", 70, WorkStep(c)));
+        if (PlayerHome.LodgingOf(world, npc) is { } lodging)
+            goals.Add(new PlayerGoal("home.lodging", lodging.Text, 10, null)); // #908: a pensão o acolheu: onde mora e quanto paga
         if (adult && npc.Wallet.Amount == 0 && world.EconomyRules.Enabled)
             goals.Add(new PlayerGoal("money.broke", "Você está sem dinheiro", 45, WorkStep(c)));
         if (adult && !working && npc.Employer is not null && c.Workplace is not null)

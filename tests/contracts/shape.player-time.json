@@ -19,6 +19,11 @@
     "walks": "boolean"
   },
   "lastWakeReason?": "string",
+  "lodging?": {
+    "buildingId": "number",
+    "rentPerMonth": "number",
+    "text": "string"
+  },
   "loss?": {
     "atMs": "number",
     "cause": "string",

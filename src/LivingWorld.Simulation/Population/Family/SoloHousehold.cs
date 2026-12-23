@@ -26,7 +26,8 @@ internal static class SoloHousehold
         Found(world, npc).Evict(world.CurrentDate.TotalHours);
     }
 
-    /// <summary>A casa é só de alguém que um jogador conduz? Então mudar de cidade, alugar, erguer ou comprar casa é escolha dele, não do motor.</summary>
+    /// <summary>A casa é só de alguém que um jogador conduz? Então mudar de cidade, erguer ou comprar casa é escolha dele, não do motor. A pensão do mês
+    /// o acolhe como a qualquer pessoa sem teto que pode pagar, até haver uma ordem de alugar quarto.</summary>
     internal static bool IsConductedAlone(WorldState world, Household household) =>
         household.Members.Count == 1 && world.FindNpc(household.Head) is { ControllerId: not null };
 }

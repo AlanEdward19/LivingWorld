@@ -81,7 +81,8 @@ regra do catálogo; sem casa que o atenda, ou preso longe dela, vale esta. Uma o
 (Trabalhar, Comer) não é "sem ordem". Nada novo é gravado.
 Quem não tem domicílio (chegou de fora, é cópia de alguém), conduzido ou não, ganha na primeira necessidade
 urgente um só dele, sem teto (`SoloHousehold`), que some quando casa. Se um jogador o conduz, o motor não o muda
-de cidade, não lhe aluga nem ergue casa, e não o devolve ao agregado da cidade.
+de cidade, não lhe ergue nem compra casa, e não o devolve ao agregado; a pensão do mês o acolhe se puder pagar
+(`lodging` em `GET /players/{id}/time`: o cliente diz onde mora e quanto paga).
 `GET /players/{id}/time`: `danger` (sede e fome na linha que acorda quem dorme; noite ao relento abaixo de
 zero) e `loss` (de quem, a causa e a frase: "morreu de sede"). O cliente só mostra. Testes: `BodyCare908Tests`.
 

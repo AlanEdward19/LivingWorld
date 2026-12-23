@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 
@@ -89,23 +90,27 @@ public class LodgingSystemTests
     }
 
     [Fact]
-    public void A_homeless_person_a_player_conducts_is_not_given_a_room_nobody_asked_for()
+    public void A_homeless_person_a_player_conducts_is_taken_in_like_any_other()
     {
         var world = WorldWithInn();
         var npc = world.FindNpc(Tenant(world, 0, 10 * Rent).Head)!;
         world.FindHousehold(npc.Household!.Value)!.RemoveMember(npc.Id);
         foreach (var other in world.Households.ToList()) world.RemoveHousehold(other.Id); // ninguém mais disputa a vaga
-        npc.LeaveHousehold(world.CurrentDate);
+        foreach (var someone in world.Npcs) someone.LeaveHousehold(world.CurrentDate);
         LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc).Evict(world.CurrentDate.TotalHours);
         var home = world.FindHousehold(npc.Household!.Value)!;
         Assert.True(npc.Incarnate("alan").IsSuccess);
 
-        Run(world);
-        Assert.Null(home.Dwelling);
+        Assert.Null(PlayerHome.LodgingOf(world, npc));
 
-        npc.ReleaseController();
         Run(world);
-        Assert.Equal(Inn(world).Id, home.Dwelling); // o morador sem jogador acha vaga como antes
+
+        Assert.Equal(Inn(world).Id, home.Dwelling);
+        Assert.False(home.IsHomeless);
+        var lodging = PlayerHome.LodgingOf(world, npc)!; // o jogador lê onde mora e quanto paga
+        Assert.Equal(Rent, lodging.RentPerMonth);
+        Assert.Contains($"{Rent} moedas por mês", lodging.Text);
+        Assert.Contains(PlayerGoals.Of(world, npc), g => g.Kind == "home.lodging" && g.Reason == lodging.Text);
     }
 
     [Fact]

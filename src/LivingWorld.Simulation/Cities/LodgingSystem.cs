@@ -6,7 +6,6 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
-using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities;
@@ -102,7 +101,7 @@ public sealed class LodgingSystem : ISimulationSystem
         foreach (var household in world.Households.Where(h => h.Dwelling is null && h.PendingRelocationCity is null).OrderBy(h => h.Id.Value).ToList())
         {
             var head = world.FindNpc(household.Head);
-            if (head is not { IsAlive: true } || SoloHousehold.IsConductedAlone(world, household)) continue;
+            if (head is not { IsAlive: true }) continue;
 
             Building? best = null;
             long bestRent = long.MaxValue;

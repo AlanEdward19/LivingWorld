@@ -215,6 +215,25 @@ func test_a_danger_warns_once_leaves_the_screen_when_over_and_warns_again_if_it_
 	hud.free()
 
 
+func test_the_boarding_house_is_told_once_with_the_rent() -> void: # #908
+	var transport := _transport()
+	var hud := _hud(transport)
+	var held: Array = []
+	hud.held_warning.connect(func(text: String): held.append(text))
+	await hud.incarnate(7, "Ana")
+	var text := "Você mora num quarto de pensão: 100 moedas por mês."
+
+	transport.on("GET /players/p-1/time", _time({"lodging": {"buildingId": 12, "rentPerMonth": 100, "text": text}}))
+	await hud.refresh_time()
+	await hud.refresh_time()
+	eq(held, [text], "dito uma vez, não a cada leitura")
+
+	transport.on("GET /players/p-1/time", _time({}))
+	await hud.refresh_time()
+	eq(held.size(), 1, "saiu da pensão: nada a dizer")
+	hud.free()
+
+
 func test_logout_posts_and_shows_that_the_character_disappeared_without_an_internal_tick() -> void:
 	var transport := _transport()
 	var hud := _hud(transport)

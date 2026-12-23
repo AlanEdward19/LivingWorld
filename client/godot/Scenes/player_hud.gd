@@ -122,6 +122,7 @@ var accelerate_button: Button
 var growth_row: GrowthRowScript ## #220
 var wake_button: Button
 var _last_wake := ""
+var _lodging_id := -1 ## #908: a pensão onde o corpo mora e que já foi dita (-1 = nenhuma)
 var _dangers := {} ## #908: id -> texto dos perigos de vida já avisados e que seguem (sede, fome, frio)
 ## AD-197p: no modo jogador (3ª/1ª pessoa) o topo é compacto: nome, ritmo, menu e sair. As ordens (ações, poderes, dormir e
 ## acelerar) ficam num menu que solta o cursor (Tab ou o botão); a mira mostra só o nome curto do que o E alcançaria, da oferta do motor.
@@ -292,6 +293,7 @@ func apply_time(view: Dictionary) -> void:
 	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else ("Parar de crescer" if bool(view.get("growing", false)) else "Parar de acelerar")
 	growth_row.apply(view, is_active)
 	_note_dangers(view.get("danger"))
+	_note_lodging(view.get("lodging"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -350,6 +352,14 @@ func _note_dangers(list: Variant) -> void:
 		if not _dangers.has(id):
 			held_warning.emit(now[id])
 	_dangers = now
+
+
+## #908: a pensão que acolheu o corpo, dita uma vez ao mudar para lá (ou ao tomar o corpo): onde mora e quanto paga. Depois fica nas metas (J).
+func _note_lodging(lodging: Variant) -> void:
+	var id := int(lodging.get("buildingId", -1)) if lodging is Dictionary and is_active else -1
+	if id != _lodging_id and id != -1:
+		held_warning.emit(String(lodging.get("text", "")))
+	_lodging_id = id
 
 
 ## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
@@ -761,6 +771,7 @@ func _became(id: int, name: String) -> void:
 	_set_body_sex(null) # #593: o corpo novo tem o sexo dele (o observável ou a ficha dizem)
 	_career_seen = 0 # #263: o corpo novo tem os avisos dele
 	_dangers = {}
+	_lodging_id = -1
 	_career_primed = false
 	if settings != null and settings.has_method("remember_body"):
 		settings.remember_body(world_key, id) # #273: o Continuar devolve este corpo
