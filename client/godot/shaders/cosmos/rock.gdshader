@@ -42,6 +42,10 @@ vec4 crater_layer(vec3 p, float seed) {
 	return sum;
 }
 
+vec3 rough(vec3 s, float freq, mat3 turn) { // inclinação de uma oitava, lida girada e devolvida aos eixos do corpo
+	return noise4(turn * s * freq + body_seed).yzw * turn;
+}
+
 float lump(vec3 n) {
 	return lumpy * (noise1(n * 1.25 + body_seed) * 0.42 + noise1(n * 3.1 + body_seed) * 0.14);
 }
@@ -104,8 +108,12 @@ void fragment() {
 		float mare = smoothstep(-0.05, 0.22, big + noise1(s * 6.0 + body_seed) * 0.10);
 		vec3 albedo = mix(color_a, color_b, mare * 0.85);
 		albedo *= 1.0 + 0.45 * fbm3(s * 9.0 + body_seed) + 0.25 * noise1(s * 60.0) * smoothstep(0.02, 0.003, foot);
-		vec3 bump = noise4(s * 22.0 + body_seed).yzw * 0.045 * smoothstep(0.03, 0.006, foot) + noise4(s * 5.0 + body_seed).yzw * 0.03;
-		bump += noise4(s * 97.0).yzw * 0.05 * smoothstep(0.008, 0.002, foot) + noise4(s * 410.0).yzw * 0.05 * smoothstep(0.002, 0.0005, foot);
+		// cada oitava é lida em outra direção e a força varia de lugar em lugar: colinas e planícies, sem trama
+		float rugged = smoothstep(-0.25, 0.30, noise1(s * 2.3 + body_seed + 4.0));
+		vec3 bump = rough(s, 4.3, TURN) * 0.026;
+		bump += (rough(s, 9.7, TURN * TURN) * 0.018 * smoothstep(0.06, 0.012, foot) + rough(s, 21.0, TURN) * 0.018 * smoothstep(0.03, 0.006, foot)
+			+ rough(s, 47.0, TURN * TURN) * 0.020 * smoothstep(0.014, 0.003, foot) + rough(s, 103.0, TURN) * 0.026 * smoothstep(0.006, 0.0015, foot)
+			+ rough(s, 410.0, TURN * TURN) * 0.045 * smoothstep(0.002, 0.0005, foot)) * mix(0.25, 1.15, rugged);
 		if (craters > 0.0) {
 			float freq = 2.6;
 			for (int i = 0; i < 4; i++) {

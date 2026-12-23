@@ -80,6 +80,8 @@ static func body(b: Dictionary, model, events: Array, now_ms: float) -> Array:
 		lines.append(["Pressão do ar", number(b.air.pressure) + " atm"])
 		if not names.is_empty():
 			lines.append(["Camadas", ", ".join(names)])
+	if model.data.surfaces.get(b.id, {}).get("drawn", false):
+		lines.append(["Superfície", "ilustrativa"]) # o servidor não a descreve: o relevo é sorteio do cliente
 	var moons := 0
 	for id in model.system.order:
 		if model.body(id).parent == b.id:

@@ -9,6 +9,7 @@ const AU_KM := AU / 1000.0
 const DAY_MS := 86400000.0
 const HOME_SYSTEM := "home"
 const HOME_BODY := "home_p3"
+const Terrain := preload("res://Scenes/cosmos/cosmos_terrain.gd")
 const SITE := {"lat": 0.66, "lon": 0.35} ## onde o mapa do mundo fica no planeta de exemplo (rad)
 const HOME_LY := [26660.0, 10.0, 55.0]
 
@@ -149,73 +150,31 @@ static func impact(at_ms: float) -> Dictionary:
 ## Grade equiretangular do planeta (norte primeiro, -180° à esquerda): altura em metros (int16), temperatura em décimos de °C (int16),
 ## chuva em mm/ano (uint16), água e bioma (uint8), tudo little-endian em base64.
 static func surface(w := 512, h := 256) -> Dictionary:
-	var land := FastNoiseLite.new()
-	land.seed = 41
-	land.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	land.fractal_octaves = 6
-	land.fractal_gain = 0.47
-	land.frequency = 0.62
-	land.domain_warp_enabled = true
-	land.domain_warp_amplitude = 0.28
-	land.domain_warp_frequency = 1.3
-	var ridge := FastNoiseLite.new()
-	ridge.seed = 97
-	ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	ridge.fractal_octaves = 5
-	ridge.frequency = 1.15
-	var damp := FastNoiseLite.new()
-	damp.seed = 5
-	damp.fractal_octaves = 4
-	damp.frequency = 1.6
+	var grid := Terrain.surface(Vector3i(41, 97, 5), Terrain.MEAN_C, Vector2(SITE.lat, SITE.lon), 0.0, w, h)
 	var height := PackedByteArray(); height.resize(w * h * 2)
 	var temp := PackedByteArray(); temp.resize(w * h * 2)
 	var rain := PackedByteArray(); rain.resize(w * h * 2)
 	var water := PackedByteArray(); water.resize(w * h)
 	var biome := PackedByteArray(); biome.resize(w * h)
-	var site := Vector3(cos(SITE.lat) * cos(SITE.lon), sin(SITE.lat), -cos(SITE.lat) * sin(SITE.lon))
-	for y in h:
-		var lat := (0.5 - (y + 0.5) / h) * PI
-		for x in w:
-			var lon := ((x + 0.5) / w - 0.5) * TAU
-			var d := Vector3(cos(lat) * cos(lon), sin(lat), -cos(lat) * sin(lon))
-			var base := land.get_noise_3dv(d * 1.0) + 0.20 * exp(-pow(d.distance_to(site) / 0.42, 2.0)) - 0.03
-			var up := base * 7200.0
-			if base > 0.0:
-				var chain := maxf(ridge.get_noise_3dv(d) - 0.12, 0.0)
-				up = base * 2300.0 + chain * chain * 9500.0 * smoothstep(0.02, 0.22, base)
-			var i := y * w + x
-			var is_water := up <= 0.0
-			var t := 29.0 - 53.0 * pow(absf(sin(lat)), 2.2) - maxf(up, 0.0) * 0.0052 + damp.get_noise_3dv(d * 2.0) * 4.0
-			var wet := 0.50 + 0.42 * exp(-pow(lat / 0.20, 2.0)) - 0.42 * exp(-pow((absf(lat) - 0.46) / 0.17, 2.0)) + 0.14 * exp(-pow((absf(lat) - 0.95) / 0.20, 2.0)) + damp.get_noise_3dv(d) * 0.55
-			wet = clampf(wet - smoothstep(0.08, 0.40, base) * 0.20, 0.02, 1.0)
-			height.encode_s16(i * 2, clampi(int(up), -11000, 9000))
-			temp.encode_s16(i * 2, int(t * 10.0))
-			rain.encode_u16(i * 2, int(wet * 2600.0))
-			water[i] = 1 if is_water else 0
-			biome[i] = 0 if is_water else (1 if t < -6.0 else (2 if wet < 0.2 else (3 if wet < 0.5 else 4)))
+	for i in w * h:
+		height.encode_s16(i * 2, int(grid.height[i] * 1000.0))
+		temp.encode_s16(i * 2, int(grid.temp[i] * 10.0))
+		rain.encode_u16(i * 2, int(grid.rain[i] * 2600.0))
+		water[i] = int(grid.water[i])
+		biome[i] = 0 if water[i] == 1 else (1 if grid.temp[i] < -6.0 else (2 if grid.rain[i] < 0.2 else (3 if grid.rain[i] < 0.5 else 4)))
 	return {"w": w, "h": h, "version": 1, "height": Marshalls.raw_to_base64(height), "temperature": Marshalls.raw_to_base64(temp),
 		"rain": Marshalls.raw_to_base64(rain), "water": Marshalls.raw_to_base64(water), "biome": Marshalls.raw_to_base64(biome)}
 
 
 static func weather(w := 64, h := 32) -> Dictionary:
-	var noise := FastNoiseLite.new()
-	noise.seed = 311
-	noise.fractal_octaves = 3
-	noise.frequency = 1.5
+	var grid := Terrain.weather(311, w, h)
 	var cloud := PackedByteArray(); cloud.resize(w * h)
 	var east := PackedByteArray(); east.resize(w * h)
 	var north := PackedByteArray(); north.resize(w * h)
-	for y in h:
-		var lat := (0.5 - (y + 0.5) / h) * PI
-		for x in w:
-			var lon := ((x + 0.5) / w - 0.5) * TAU
-			var d := Vector3(cos(lat) * cos(lon), sin(lat), -cos(lat) * sin(lon))
-			var c := 0.42 + 0.20 * exp(-pow(lat / 0.14, 2.0)) - 0.20 * exp(-pow((absf(lat) - 0.42) / 0.16, 2.0)) + 0.18 * exp(-pow((absf(lat) - 1.0) / 0.22, 2.0)) + noise.get_noise_3dv(d) * 0.55
-			var i := y * w + x
-			cloud[i] = int(clampf(c, 0.02, 0.98) * 255.0)
-			east.encode_s8(i, int(clampf(-9.0 * cos(lat * 3.0) + noise.get_noise_3dv(d * 1.3 + Vector3.ONE) * 14.0, -60.0, 60.0)))
-			north.encode_s8(i, int(clampf(noise.get_noise_3dv(d * 1.3 - Vector3.ONE) * 14.0, -60.0, 60.0)))
+	for i in w * h:
+		cloud[i] = int(grid.cloud[i] * 255.0)
+		east.encode_s8(i, int(grid.east[i]))
+		north.encode_s8(i, int(grid.north[i]))
 	return {"w": w, "h": h, "cloud": Marshalls.raw_to_base64(cloud), "windEast": Marshalls.raw_to_base64(east), "windNorth": Marshalls.raw_to_base64(north),
 		"storms": [{"id": "h1", "kind": "hurricane", "lat": 20.63, "lon": 49.27, "radiusKm": 620, "intensity": 1.0, "headingDeg": 300},
 			{"id": "h2", "kind": "hurricane", "lat": -17.19, "lon": -20.05, "radiusKm": 480, "intensity": 0.8, "headingDeg": 240},

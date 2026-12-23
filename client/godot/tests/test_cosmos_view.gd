@@ -6,6 +6,8 @@ const Kit := preload("res://tests/cosmos_kit.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
+const Terrain := preload("res://Scenes/cosmos/cosmos_terrain.gd")
+const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Steps := preload("res://Scenes/cosmos/cosmos_steps.gd")
 const MAX_DRAWS := 150
 
@@ -88,10 +90,42 @@ func test_star_scale_shows_the_neighbours_of_the_server() -> void:
 	var v = await Kit.view(tree)
 	Kit.put(v, Scale.STARS)
 	eq(v.heavens._star_count, v.data.neighbours.size(), "todas as estrelas da rota estão no desenho")
-	check(v.heavens.seen.size() > 0 and v.heavens.seen.keys().all(func(id): return v.data.neighbours.any(func(s): return s.id == id)), "e as da frente podem ser clicadas")
+	check(v.heavens.seen.size() > 0 and v.heavens.seen.keys().all(func(id): return v.name_of({"kind": "star", "id": id}) != id), "só as que têm nome ganham rótulo")
+	var clicked := 0
+	for s in v.data.neighbours.slice(0, 400): # a que está sozinha no seu ponto da tela é a que o clique acha
+		var at: Vector2 = v.heavens._project(v.heavens._to_screen * v.heavens._places[v.data.neighbour_at[s.id]])
+		if s.name == "" and Rect2(Vector2.ZERO, v.heavens._size).has_point(at) and v.pick(at) == {"kind": "star", "id": s.id}:
+			clicked += 1
+			v.hover(at)
+			v.step(Kit.DT)
+			check(v.heavens.seen.has(s.id), "a do cursor é marcada, mesmo sem nome")
+	check(clicked > 20, "e as sem nome também podem ser clicadas (%d)" % clicked)
 	eq(_shown(v.orbits), 0, "as órbitas já saíram")
 	eq(_shown(v.multiverse), 0, "e as bolhas não chegaram")
 	check(v.draw_count() < MAX_DRAWS, "%d desenhos" % v.draw_count())
+	await _drop(v)
+
+
+func test_thousands_of_stars_do_not_cost_the_frame() -> void:
+	var v = await Kit.view(tree)
+	var many: Array = v.data.neighbours.duplicate()
+	while many.size() < 5000:
+		var s: Dictionary = many[many.size() % v.data.neighbours.size()].duplicate()
+		s.id = "extra%d" % many.size()
+		s.name = ""
+		many.append(s)
+	v.data.neighbours = many
+	for i in many.size():
+		v.data.neighbour_at[many[i].id] = i
+	Kit.put(v, Scale.STARS)
+	eq(v.heavens._star_count, 5000)
+	var times: Array[int] = []
+	for i in 60:
+		var from := Time.get_ticks_usec()
+		v.step(Kit.DT)
+		times.append(Time.get_ticks_usec() - from)
+	times.sort()
+	check(times[30] < 6000, "5 mil estrelas: %.2f ms de script por quadro" % (times[30] / 1000.0))
 	await _drop(v)
 
 
@@ -318,3 +352,35 @@ func _check_names(material: ShaderMaterial, checked: Dictionary) -> void:
 		if String(p.name).begins_with("shader_parameter/") and material.get(p.name) != null:
 			var field := String(p.name).trim_prefix("shader_parameter/")
 			check(RegEx.create_from_string("uniform [^;]*\\b%s\\b" % field).search(text) != null, "%s não tem '%s'" % [path.get_file(), field])
+
+
+func test_a_wet_world_without_the_surface_route_is_not_a_grey_moon() -> void:
+	var v = await Kit.view(tree, ["/planet/"])
+	var id: String = v.data.universe.body
+	check(await wait_until(func() -> bool: return v.data.busy == 0), "a leitura termina, mesmo sem as rotas")
+	check(v.data.surfaces.has(id) and v.data.weathers.has(id), "o mundo com água líquida tem mares, terra e nuvens")
+	Kit.put(v, Scale.PLANET)
+	eq(v.bodies.nodes[id].get_meta("look"), "planet")
+	eq(v.data.weathers[id].storms.size(), 0, "mas nenhuma tempestade que o motor não disse")
+	v.hud.card.show_for({"kind": "body", "id": id})
+	check(v.hud.card.text().contains("ilustrativa"), "e a ficha diz que a superfície é ilustrativa")
+	v.data.load_planet("home_p6", v.now_ms)
+	check(await wait_until(func() -> bool: return v.data.busy == 0))
+	check(not v.data.surfaces.has("home_p6"), "um gigante gasoso não ganha mar")
+	await _drop(v)
+
+
+func test_the_drawn_surface_keeps_the_map_on_land_and_repeats() -> void:
+	for name in ["a", "b", "c", "d", "e", "f"]:
+		var site := Vector2(0.7, TAU * M.seed01(name) - PI)
+		var grid := Terrain.surface(Terrain.seeds_of(name), 15.0, site, Terrain.SEAS, 96, 48)
+		var sea := 0.0
+		var whole := 0.0
+		for y in 48:
+			var share := cos((0.5 - (y + 0.5) / 48.0) * PI)
+			for x in 96:
+				sea += grid.water[y * 96 + x] * share
+				whole += share
+		check(sea / whole > 0.45 and sea / whole < 0.8, "%s: %.0f%% de mar" % [name, 100.0 * sea / whole])
+		eq(grid.water[int((0.5 - site.x / PI) * 48) * 96 + int((site.y / TAU + 0.5) * 96)], 0.0, "%s: o mapa em terra firme" % name)
+		eq(grid.height, Terrain.surface(Terrain.seeds_of(name), 15.0, site, Terrain.SEAS, 96, 48).height, "%s: sempre o mesmo" % name)

@@ -60,10 +60,10 @@ func show_for(what: Dictionary) -> void:
 				kind = Text.KINDS.get(b.kind, b.kind)
 				lines = Text.body(b, view.model, view.data.events, view.now_ms)
 		"star":
-			for s in view.data.neighbours:
-				if s.id == what.id:
-					kind = Text.KINDS.get(s.kind, s.kind)
-					lines = Text.star(s)
+			var s: Dictionary = view.data.neighbour(what.id)
+			if not s.is_empty():
+				kind = Text.KINDS.get(s.kind, s.kind)
+				lines = Text.star(s)
 		"universe":
 			kind = "Universo"
 			for u in view.data.universes:

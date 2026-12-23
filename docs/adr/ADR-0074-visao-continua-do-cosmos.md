@@ -23,6 +23,8 @@ com luz, sombra e ambiente dela.
 6. **Trocar de foco só onde as duas vistas são iguais**: corpo na escala do sistema, estrela na das vizinhas, universo no topo.
 7. **O exemplo do contrato mora no cliente** (`cosmos_sample.gd`): serve aos testes e aos `--steps`. O jogo normal nunca o usa; sem a
    rota `/cosmos/universe` a visão não abre e nada é dito.
+8. **Mundo com água líquida e sem `/planet/{id}/surface`** ganha relevo sorteado pela semente do corpo, só no desenho e dito na ficha: a
+   alternativa era mostrar o planeta da casa como uma lua cinza. A rota, quando existe, manda sozinha.
 
 ## Licenças assumidas (a física é do motor; o desenho precisa ser lido)
 - Na escala do sistema as órbitas são comprimidas (distância^0,45) e os corpos têm tamanho mínimo na tela.

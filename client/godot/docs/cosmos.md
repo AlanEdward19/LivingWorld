@@ -26,7 +26,8 @@ vizinhas, galáxia, multiverso. Aproximar desfaz o caminho até a casa. Sem as r
 | estado do mapa | luzes à noite: as cidades do mundo, no lugar e no tamanho delas |
 
 Só a primeira é obrigatória (com o sistema da casa); cada uma que falta tira só a parte dela. Dado ruim sai da tela com um aviso no log
-que diz a rota e o campo. As cores do chão saem do que o corpo é (densidade, frio, ar), por regra única em `cosmos_tones.gd`.
+que diz a rota e o campo. Sem `/planet/*`, um mundo com água líquida possível (ar e temperatura do motor) ganha mares e nuvens sorteados pela
+semente dele (`cosmos_terrain.gd`), e a ficha diz "Superfície: ilustrativa". As cores do chão saem do que o corpo é (densidade, frio, ar), por regra única em `cosmos_tones.gd`.
 
 ## Peças (`Scenes/cosmos/`)
 
@@ -36,12 +37,17 @@ que diz a rota e o campo. As cores do chão saem do que o corpo é (densidade, f
 | `cosmos_view.gd`, `cosmos_host.gd` | a vista e a cola com o jogo (relógio, mapa, cidades) |
 | `cosmos_scale.gd`, `cosmos_camera.gd` | a escada de escalas e a câmera; viagem entre corpos |
 | `cosmos_data.gd`, `cosmos_read.gd`, `cosmos_model.gd`, `cosmos_math.gd` | pedir, validar, pôr no lugar |
+| `cosmos_terrain.gd`, `cosmos_tones.gd` | relevo sorteado enquanto falta a rota; cores do chão |
 | `cosmos_bodies.gd`, `_orbits`, `_heavens`, `_multiverse`, `_lights` | as camadas do desenho; shaders em `shaders/cosmos/` |
 | `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |
 
 ## Memória
 Teto declarado de 48 MiB para todas as texturas (`Textures.CEILING`): no máximo dois planetas com relevo (1024 × 512), o céu, a galáxia,
 o ruído e o mapa pintado. Fechar a vista solta tudo; os testes conferem o pior caso e a soltura.
+
+## Custo
+Script por quadro (mediana, headless): 0,2 a 0,8 ms conforme a escala; 63 nós com a vista aberta; no pior quadro medido, 22 desenhos
+(Sistema Solar inteiro). O teste trava 5 mil estrelas abaixo de 6 ms. O custo de verdade é de pixel: meça em placa.
 
 ## Capturas e medida
 Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H]`; lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,

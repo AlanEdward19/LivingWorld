@@ -79,10 +79,7 @@ func anchor(p_universe: String, p_system: String, p_body: String) -> bool:
 
 ## Da casa à estrela `id` (m), pelas posições do servidor.
 func system_offset(id: String) -> PackedFloat64Array:
-	for s in data.neighbours:
-		if s.id == id:
-			return s.pos
-	return PackedFloat64Array([0.0, 0.0, 0.0])
+	return data.neighbour(id).get("pos", PackedFloat64Array([0.0, 0.0, 0.0]))
 
 
 func body(id: String) -> Dictionary:

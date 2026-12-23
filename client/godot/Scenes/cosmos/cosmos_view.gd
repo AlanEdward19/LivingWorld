@@ -149,6 +149,7 @@ func _raise() -> void:
 			bodies.ground.merge(ground, true))
 	ready_to_show = true
 	data.changed.connect(_on_data)
+	data.home_site = model.site()
 	data.load_rest(host.now_ms())
 	_on_data("universes") # reabrindo, o que foi lido da outra vez já está aqui
 
@@ -234,7 +235,7 @@ func draw(window: Vector2, delta: float) -> void:
 func pick(at: Vector2) -> Dictionary:
 	var best := {}
 	var best_score := INF
-	for group in [["city", lights.seen], ["universe", multiverse.seen], ["star", heavens.seen], ["body", bodies.on_screen]]:
+	for group in [["city", lights.seen], ["universe", multiverse.seen], ["body", bodies.on_screen]]:
 		for id in group[1]:
 			var s: Dictionary = group[1][id]
 			if s.show < 0.25:
@@ -247,6 +248,9 @@ func pick(at: Vector2) -> Dictionary:
 			if score < best_score:
 				best_score = score
 				best = {"kind": group[0], "id": id}
+	var star: Dictionary = heavens.star_near(at, PICK_PX)
+	if not star.is_empty() and star.show >= 0.25 and star.d / PICK_PX + 0.01 < best_score:
+		best = {"kind": "star", "id": star.id}
 	return best
 
 
@@ -254,6 +258,7 @@ func hover(at: Vector2) -> void:
 	hovered = pick(at)
 	orbits.chosen = hovered.id if hovered.get("kind", "") == "body" else ""
 	multiverse.chosen = hovered.id if hovered.get("kind", "") == "universe" else ""
+	heavens.chosen = hovered.id if hovered.get("kind", "") == "star" else ""
 
 
 ## Clique: mostra os dados e viaja até lá.
@@ -425,9 +430,8 @@ func name_of(what: Dictionary) -> String:
 				return id
 			return model.body_name(id) if model.system.bodies.has(id) else id
 		"star":
-			for s in data.neighbours:
-				if s.id == id:
-					return s.name if s.name != "" else id
+			var star: Dictionary = data.neighbour(id)
+			return star.name if star.get("name", "") != "" else id
 		"universe":
 			for u in data.universes:
 				if u.id == id:

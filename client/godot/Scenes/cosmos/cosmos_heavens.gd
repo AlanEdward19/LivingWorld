@@ -32,6 +32,13 @@ var _galaxy: GeometryInstance3D
 var _loose: GeometryInstance3D
 var _baked_for := "" ## universo cuja galáxia está assada
 var _star_count := -1
+var chosen := "" ## a estrela sob o cursor
+var _places := PackedVector3Array() ## anos-luz, da casa
+var _named: Array[int] = []
+var _to_screen := Transform3D.IDENTITY ## anos-luz -> eixos da câmera
+var _size := Vector2.ONE
+var _zoom := 1.0
+var _presence := 0.0
 
 
 func build(p_data) -> void:
@@ -102,10 +109,16 @@ func _build_stars(model) -> void:
 			parts.erase(old)
 			old.queue_free()
 	var multi := crowd(quad(), maxi(_star_count, 1), true, true)
+	_places.resize(_star_count)
+	_named.clear()
 	for i in _star_count:
 		var s: Dictionary = data.neighbours[i]
+		_places[i] = M.to3(s.pos, 1.0 / M.LIGHT_YEAR)
+		if s.name != "" or s.id == data.universe.system:
+			_named.append(i)
 		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, M.to3(s.pos, 1.0 / M.LIGHT_YEAR)))
-		multi.set_instance_color(i, M.star_tint(s.temp_k) if s.temp_k > 0.0 else Color(1.0, 0.6, 0.3))
+		var rim := smoothstep(data.NEIGHBOUR_LY, data.NEIGHBOUR_LY * lerpf(0.35, 0.95, M.seed01(s.id, 9)), M.length(s.pos) / M.LIGHT_YEAR) # a lista acaba numa bolha; as estrelas rareiam até lá
+		multi.set_instance_color(i, (M.star_tint(s.temp_k) if s.temp_k > 0.0 else Color(1.0, 0.6, 0.3)) * maxf(rim, 0.04))
 		var mag := clampf((log(maxf(s.luminosity, 1e-3)) / log(10.0) + 2.0) / 6.5, 0.0, 1.0)
 		multi.set_instance_custom_data(i, Color(mag * mag, 1.0 if s.kind == "blackHole" else (2.0 if s.kind == "neutron" else 0.0), 0.0, 0.0))
 	_stars = part(multi, STARS, -70)
@@ -148,7 +161,12 @@ func update(model, camera, screen: Vector2, now_ms: float, clock: float) -> void
 	if appear(_stars, near):
 		put(_stars, {"origin_at": origin, "unit": ly, "unit_px": px, "clock": clock})
 		_novae(now_ms)
-		_mark_stars(camera, screen, near)
+		var turn: Basis = camera.basis.transposed()
+		_to_screen = Transform3D(turn * Basis.from_scale(Vector3.ONE * ly), turn * origin)
+		_size = screen
+		_zoom = 1.0 / px
+		_presence = near
+		_mark_stars(near)
 	var whole := smoothstep(2.60, 2.90, u) * (1.0 - smoothstep(3.52, 3.82, u))
 	var radius: float = data.universe.galaxy.radius
 	if appear(_galaxy, whole):
@@ -163,21 +181,42 @@ func _novae(now_ms: float) -> void:
 	var force := 0.0
 	for e in data.events:
 		if e.kind == "supernova" and now_ms >= e.start_ms and now_ms <= e.end_ms:
-			for i in data.neighbours.size():
-				if data.neighbours[i].id == e.body or e.body.begins_with(data.neighbours[i].id + "/"):
-					of = float(i)
-					force = exp(-(now_ms - e.start_ms) / NOVA_FADE_MS) * clampf(e.magnitude, 0.2, 1.0)
+			var star: String = e.body.get_slice("/", 0)
+			if data.neighbour_at.has(star):
+				of = float(data.neighbour_at[star])
+				force = exp(-(now_ms - e.start_ms) / NOVA_FADE_MS) * clampf(e.magnitude, 0.2, 1.0)
 	put(_stars, {"burst_of": of, "burst": force})
 
 
-## Onde cada estrela caiu na tela: clique e rótulo.
-func _mark_stars(camera, screen: Vector2, presence: float) -> void:
-	for s in data.neighbours:
-		var spot: Vector3 = camera.seen(M.add(s.pos, camera.model.home_offset, -1.0))
-		var local: Vector3 = spot * camera.basis
-		if local.z > -1e-6:
-			continue
-		var k := screen.y * 0.5 / tan(deg_to_rad(camera.fov) * 0.5) / -local.z
-		var at := screen * 0.5 + Vector2(local.x, -local.y) * k
-		if at.x > -20.0 and at.y > -20.0 and at.x < screen.x + 20.0 and at.y < screen.y + 20.0:
-			seen[s.id] = {"at": at, "px": 5.0, "depth": -local.z, "show": presence}
+## Onde caíram na tela as estrelas que ganham rótulo: as que têm nome e a do cursor. As outras milhares só se procuram no clique.
+func _mark_stars(presence: float) -> void:
+	for i in _named:
+		_mark(i, _to_screen * _places[i], presence)
+	if data.neighbour_at.has(chosen):
+		_mark(data.neighbour_at[chosen], _to_screen * _places[data.neighbour_at[chosen]], presence)
+
+
+func _mark(i: int, local: Vector3, presence: float) -> void:
+	var at := _project(local)
+	if local.z < -1e-6 and at.x > -20.0 and at.y > -20.0 and at.x < _size.x + 20.0 and at.y < _size.y + 20.0:
+		seen[data.neighbours[i].id] = {"at": at, "px": 5.0, "depth": -local.z, "show": presence}
+
+
+func _project(local: Vector3) -> Vector2:
+	return _size * 0.5 + Vector2(local.x, -local.y) * _zoom / maxf(-local.z, 1e-6)
+
+
+## A estrela mais perto do ponto da tela, a até `reach` pixels: {id, d, show}; vazio se nenhuma.
+func star_near(point: Vector2, reach: float) -> Dictionary:
+	if _stars == null or not _stars.visible:
+		return {}
+	var found := -1
+	var best := reach
+	var all: PackedVector3Array = _to_screen * _places # a conta de todas de uma vez, no motor
+	for i in all.size():
+		if all[i].z < -1e-6:
+			var d := point.distance_to(_project(all[i]))
+			if d < best:
+				best = d
+				found = i
+	return {"id": data.neighbours[found].id, "d": best, "show": _presence} if found >= 0 else {}

@@ -7,6 +7,7 @@ signal changed(what: String)
 const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
+const Terrain := preload("res://Scenes/cosmos/cosmos_terrain.gd")
 const NEIGHBOUR_LY := 70.0
 const MIN_LUMINOSITY := 0.01 ## anãs mais fracas que isto não se veem nesta escala
 const MAX_SYSTEMS_KEPT := 8
@@ -19,6 +20,7 @@ var available := false
 var loading := false
 var universe := {}
 var neighbours: Array = []
+var neighbour_at := {} ## id -> posição em `neighbours`: são milhares, ninguém varre a lista por quadro
 var systems := {} ## id -> sistema lido
 var missing := {} ## id -> true: sistema que o servidor não tem
 var events: Array = []
@@ -28,6 +30,8 @@ var surfaces := {} ## corpo -> {land: Texture2D, relief: Texture2D, size, bytes}
 var weathers := {} ## corpo -> {texture, storms}
 var errors: Array[String] = []
 var closed := false
+var home_site: Variant = null ## (lat, lon) do mapa no planeta da casa, para o relevo sorteado: lá é terra firme
+var busy := 0 ## leituras de `load_rest` em curso
 var _recent: Array[String] = []
 var _asked := {}
 var _tasks: Array[int] = []
@@ -76,10 +80,14 @@ func open() -> bool:
 
 
 func load_rest(now_ms: float) -> void:
-	_load_neighbours()
-	_load_multiverse()
-	_load_events(now_ms)
-	load_planet(universe.body, now_ms)
+	for job in [_load_neighbours, _load_multiverse, _load_events.bind(now_ms), load_planet.bind(universe.body, now_ms)]:
+		_count(job)
+
+
+func _count(job: Callable) -> void:
+	busy += 1
+	await job.call()
+	busy -= 1
 
 
 func _load_neighbours() -> void:
@@ -100,8 +108,16 @@ func _load_neighbours() -> void:
 	if closed or box[0] == null:
 		return
 	neighbours = box[1]
+	neighbour_at.clear()
+	for i in neighbours.size():
+		neighbour_at[neighbours[i].id] = i
 	_note(box[0])
 	changed.emit("neighbours")
+
+
+## A estrela `id` da lista em volta da casa; vazio se não está nela.
+func neighbour(id: String) -> Dictionary:
+	return neighbours[neighbour_at[id]] if neighbour_at.has(id) else {}
 
 
 func _load_multiverse() -> void:
@@ -171,15 +187,16 @@ func load_planet(body: String, now_ms: float) -> void:
 	if _asked.has(body):
 		return
 	_asked[body] = true
-	_load_weather(body, now_ms)
+	_count(_load_weather.bind(body, now_ms))
 	var where := "/planet/%s/surface" % body
 	var raw: Variant = await _ask("/planet/%s/surface" % body.uri_encode())
-	if raw == null or closed:
+	var stand_in := _wet_body(body) if raw == null else {} # sem a rota, um mundo com água líquida tem o relevo da própria semente
+	if closed or (raw == null and stand_in.is_empty()):
 		return
 	var box: Array = [null, null]
 	await _off_frame(func() -> void:
 		var read := Read.new()
-		var grid := read.surface(raw, where)
+		var grid: Dictionary = read.surface(raw, where) if raw != null else Terrain.surface(Terrain.seeds_of(body), stand_in.temp_k - 273.15, home_site if body == universe.body else null, Terrain.SEAS)
 		box[0] = read
 		box[1] = Textures.surface_images(grid) if not grid.is_empty() else {})
 	if closed or box[1] == null:
@@ -188,12 +205,21 @@ func load_planet(body: String, now_ms: float) -> void:
 	var images: Dictionary = box[1]
 	if images.is_empty():
 		return
-	surfaces[body] = {"land": ImageTexture.create_from_image(images.land), "relief": ImageTexture.create_from_image(images.relief), "size": images.size,
+	surfaces[body] = {"land": ImageTexture.create_from_image(images.land), "relief": ImageTexture.create_from_image(images.relief), "size": images.size, "drawn": raw == null,
 		"bytes": images.land.get_data().size() + images.relief.get_data().size()}
 	for old in surfaces.keys():
 		if surfaces.size() > Textures.MAX_PLANETS and old != body and old != universe.body:
 			drop_planet(old)
 	changed.emit("surface")
+
+
+## O corpo, se já lido e com água líquida possível; senão vazio.
+func _wet_body(id: String) -> Dictionary:
+	for system_id in systems:
+		var b: Dictionary = systems[system_id].bodies.get(id, {})
+		if not b.is_empty():
+			return b if Terrain.wet(b) else {}
+	return {}
 
 
 func drop_planet(body: String) -> void:
@@ -205,10 +231,10 @@ func drop_planet(body: String) -> void:
 func _load_weather(body: String, now_ms: float) -> void:
 	var where := "/planet/%s/weather" % body
 	var raw: Variant = await _ask("/planet/%s/weather?atMs=%d" % [body.uri_encode(), int(now_ms)])
-	if raw == null or closed:
+	if closed or (raw == null and (weathers.has(body) or _wet_body(body).is_empty())):
 		return
 	var read := Read.new()
-	var grid := read.weather(raw, where)
+	var grid: Dictionary = read.weather(raw, where) if raw != null else Terrain.weather(Terrain.seeds_of(body).x)
 	_note(read)
 	if grid.is_empty():
 		return

@@ -3,6 +3,7 @@ extends RefCounted
 ## `cosmos:<lugar>[,chave=valor…]`; lugares: regiao, planeta, noite, sistema, cinturao, estrela, buraco, aneis, estrelas, galaxia, multiverso,
 ## cometa, gigante, casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora.
 
+const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const PLACES := {
 	"regiao": {"level": 0.28}, "planeta": {"level": 1.0, "hora": 10.0}, "sistema": {"level": 1.95, "yaw": 25.0}, "estrelas": {"level": 2.55, "yaw": -50.0}, "galaxia": {"level": 3.0}, "multiverso": {"level": 4.0},
 	"noite": {"level": 0.64, "hora": 20.5}, "estrela": {"level": 1.05, "find": "star"}, "aneis": {"level": 1.05, "find": "rings", "yaw": 35.0, "pitch": 34.0},
@@ -19,7 +20,7 @@ static func run(app, arg: String) -> void:
 	if place != "casa":
 		await gate.open_with_sample()
 		var limit := Time.get_ticks_msec() + int(SETTLE_LIMIT_S * 1000.0)
-		while gate.active() and not (gate.view.ready_to_show and gate.data.surfaces.has(gate.data.universe.body) and not gate.data.universes.is_empty()) and Time.get_ticks_msec() < limit:
+		while gate.active() and not (gate.view.ready_to_show and gate.data.busy == 0) and Time.get_ticks_msec() < limit:
 			await app.get_tree().process_frame
 	if not gate.active():
 		print("cosmos: ", place, " fechado")
@@ -54,11 +55,14 @@ static func go(app, view, look: Dictionary) -> void:
 		await view.data.system(system)
 		body = ""
 	elif look.has("find"):
+		var near := INF
 		for id in view.data.systems[home.system].order:
 			var b: Dictionary = view.data.systems[home.system].bodies[id]
 			if b.kind == look.find or (look.find == "rings" and not b.rings.is_empty() and b.rings.opacity > 0.5):
-				body = id
-				break
+				var far := M.length(M.orbit_position(b, view.now_ms))
+				if body == home.body or (look.find == "comet" and far < near): # o cometa que interessa é o que está perto da estrela, com cauda
+					body = id
+					near = far
 	view.model.anchor(home.id, system, body)
 	view.camera.route = {}
 	view.camera.level = look.get("nivel", look.level)
