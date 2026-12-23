@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cosmos;
 
 namespace LivingWorld.Simulation.Population.Body;
 
@@ -53,12 +54,12 @@ public static class BodyGrowth
     {
         var growth = world.BodyRules.Growth;
         double environment = QuantitativeGenetics.Normal(world.Rng.StreamFor("stature-env", npc.Id.Value));
-        double adult = Math.Max(0.5, growth.AdultHeightFrom(npc.Sex, gene, environment));
+        double adult = Math.Max(0.5, growth.AdultHeightFrom(npc.Sex, gene, environment)) * Strangers.HeightFactor(world, npc);
         npc.SetStature(gene, adult);
         double age = AgeYears(world, npc, world.CurrentDate.TotalHours);
         double height = growth.HeightAt(npc.Sex, age, adult, npc.GestationAtBirthDays);
         double weight = growth.WeightAt(npc.Sex, age, height, Frame(world, npc), npc.Undernutrition, npc.GestationAtBirthDays);
-        npc.SetBody(height, weight, growth.MuscleTarget(npc.Sex, age, weight, workShare));
+        npc.SetBody(height, weight, growth.MuscleTarget(npc.Sex, age, weight, workShare) * Strangers.MuscleFactor(world, npc));
     }
 
     /// <summary>Um mês de corpo: nanismo pela desnutrição de quem cresce, altura e peso da idade, músculo em direção ao alvo
@@ -91,7 +92,7 @@ public static class BodyGrowth
         if (age < growth.GrowthEndAgeYears) height = Math.Max(height, npc.Height); // quem cresce não encolhe
         double weight = growth.WeightAt(npc.Sex, age, height, Frame(world, npc), npc.Undernutrition, npc.GestationAtBirthDays);
         double workShare = npc.PhysicalWorkDays / (double)world.Calendar.DaysPerMonth;
-        double target = growth.MuscleTarget(npc.Sex, age, weight, workShare);
+        double target = growth.MuscleTarget(npc.Sex, age, weight, workShare) * Strangers.MuscleFactor(world, npc); // #697: a gravidade de onde veio
         // quem cresce acompanha a curva; no adulto o treino rende devagar e a perda (fome, desuso) vem mais rápido
         double rate = age < growth.GrowthEndAgeYears ? 1.0
             : target < npc.MuscleMass ? Math.Min(1.0, 2 * growth.MuscleAdaptationPerMonth) : growth.MuscleAdaptationPerMonth;

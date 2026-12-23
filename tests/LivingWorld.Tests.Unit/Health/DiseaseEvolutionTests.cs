@@ -326,17 +326,16 @@ public class DiseaseEvolutionTests
     [Fact]
     public void A_disease_event_is_never_a_fact_of_the_person_or_house_with_the_same_number()
     {
+        var world = NewWorld(Rules(Quiet, Cough));
+        for (int i = 0; i < 9; i++) Add(world);
         IReadOnlyList<long> People(WorldEventKind kind, string payload) =>
-            LivingWorld.Simulation.History.SignificanceCalculator.PeopleOf(new WorldEvent(0, kind, payload)).Select(p => p.Value).ToList();
+            LivingWorld.Simulation.History.EventPeople.Of(new WorldEvent(0, kind, payload), world).Select(p => p.Value).ToList();
         string city = Guid.Empty.ToString();
         Assert.Empty(People(WorldEventKind.DiseaseEmerged, $"7|febre|Mutation|1||{city}"));
         Assert.Empty(People(WorldEventKind.DiseaseBecameEndemic, "7|febre|40|3"));
         Assert.Empty(People(WorldEventKind.DiseaseExtinct, "7|febre|40|3|900"));
         Assert.Equal([11L, 12L], People(WorldEventKind.DiseaseIntroduced, $"7|febre|{city}|11,12"));
         Assert.Equal([21L, 22L], People(WorldEventKind.HouseholdQuarantined, "7|21|22|3"));
-
-        var world = NewWorld(Rules(Quiet, Cough));
-        for (int i = 0; i < 9; i++) Add(world);
         var born = new Guid(5, 5, 5, new byte[8]);
         var fact = LivingWorld.Simulation.History.SignificanceCalculator.TryRecord(new WorldEvent(10, WorldEventKind.DiseaseEmerged, $"7|febre|Animal||wolf|{born}"),
             world, LivingWorld.Domain.History.HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 });
