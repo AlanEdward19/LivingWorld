@@ -377,7 +377,9 @@ public static class ObjectUsage
             MoodMechanic.OnUse(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #262: o uso acabou por inteiro: momentos e desejos (#267: pela fração que durou)
             if (target.Use.Toggle == ObjectToggles.JobSearch) { LivingWorld.Simulation.Careers.CareerWork.Search(world, npc, now); HomePlan.AfterSearch(world, ctx, npc, now, task.Auto); } // #263: o jornal lista as vagas ao terminar; #279: quem decide sozinho se candidata
             bool repaired = HomeRepair.RulesOf(world)?.Use.Id == target.Use.Id;
-            Finish(world, ctx, npc, now, startNext: !repaired);
+            bool chains = Chains(world, npc, now);
+            Finish(world, ctx, npc, now, startNext: !repaired, readyMs: chains ? task.UntilMs : now);
+            if (chains) FollowOn(world, ctx, npc, task.UntilMs, now); // #412: o próximo da fila (o pijama depois do banho)
             if (repaired) HomeRepair.OnUseDone(world, ctx, npc, task, now); // #427: o conserto acabou: deu certo ou não, quem paga e a quem (o ofício volta ao posto)
             return;
         }
@@ -423,13 +425,37 @@ public static class ObjectUsage
     }
 
     /// <summary>Libera o corpo e, se foi o fim natural (ou a queda do uso), começa a próxima ação da fila que ainda vale.</summary>
-    private static void Finish(WorldState world, TickContext ctx, Npc npc, long now, bool startNext)
+    /// <param name="readyMs">#412: o instante em que o corpo ficou livre (o fim do uso), se não é agora.</param>
+    private static void Finish(WorldState world, TickContext ctx, Npc npc, long now, bool startNext, long? readyMs = null)
     {
         if (npc.BodyTask is { Action: Action } ending) Doors.EndPrivate(world, npc, ending); // #325: quem sai do banho destranca e abre a porta
         npc.SetBodyTask(null);
-        npc.Step(now, 0, now);
+        npc.Step(readyMs ?? now, 0, now);
         if (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) PlayerCommands.WakeNow(world, npc); // #279: o corpo conduzido com livre-arbítrio também decide ao terminar o uso (a tarde não tem buracos de meia hora)
         if (startNext) StartNext(world, ctx, npc);
+    }
+
+    /// <summary>#412 (<c>bedtime.chain</c>): de hora em hora, quem ninguém conduz e quer a cama emenda os cuidados curtos da rotina dela. O tick só olha a pessoa na hora cheia, então cada cuidado de minutos ocupava
+    /// uma hora: o vaso, o banho, o pijama e a ceia levavam 4 a 5 h.</summary>
+    internal static bool Chains(WorldState world, Npc npc, long now) =>
+        !world.FineTime && npc.ControllerId is null && npc.ExtraNeeds is not null && CriticalNeeds.RulesOf(world) is { Bedtime.Chain: true } && Rhythm.WantsBed(world, npc, now);
+
+    /// <summary>#412: o uso que acabou de começar neste tick começou, de verdade, em <paramref name="freeMs"/> (o fim do anterior, dentro da hora que passou). Se também já acabou, assenta agora, com os efeitos no
+    /// instante deles. Verdadeiro se o corpo ficou livre de novo (<c>StepReadyAtMs</c> diz desde quando); falso se o uso segue além de agora.</summary>
+    internal static bool FollowOn(WorldState world, TickContext ctx, Npc npc, long freeMs, long now)
+    {
+        if (npc.BodyTask is not { Action: Action, Doing: true } task || task.StartedAtMs != now || freeMs >= now || freeMs <= now - WorldMillis.PerHour) return npc.BodyTask is null;
+        long until = freeMs + (task.UntilMs - now);
+        npc.SetBodyTask(task with { StartedAtMs = freeMs, LastMs = freeMs, UntilMs = until });
+        npc.Step(until, 0, freeMs);
+        if (until > now)
+        {
+            ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, Payload(npc, freeMs)); // o evento do começo em `now` ficou velho e sai sem efeito
+            return false;
+        }
+
+        Step(world, ctx, npc, freeMs);
+        return npc.BodyTask is null;
     }
 
     /// <summary>#274: a fila que sobrou sem nada em curso (o uso interrompido voltou para o fim dela, mas a tarefa que corria acabou por outro caminho, como uma conversa) começa agora; o que não dá para começar sai da fila.
