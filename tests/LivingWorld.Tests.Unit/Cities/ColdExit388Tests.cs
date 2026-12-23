@@ -24,6 +24,13 @@ public class ColdExit388Tests
         root["Clothes"] = clothes;
     };
 
+    /// <summary>#341: o bairro com o tempo de antes, mudando a cada 5 células: só nele a soleira do vizinho é mais fria que a de casa.</summary>
+    private static Action<JsonObject> Regional(Action<JsonObject>? edit = null) => root =>
+    {
+        SandboxFixtures.RegionalWeather(root);
+        edit?.Invoke(root);
+    };
+
     private static long Now(Run run) => run.World.CurrentDate.TotalMilliseconds;
 
     /// <summary>A soleira de casa da pessoa e, das soleiras das outras casas, a de sensação mais baixa agora.</summary>
@@ -41,12 +48,12 @@ public class ColdExit388Tests
     [InlineData(true)] // o corpo do jogador (Marina) no livre-arbítrio: a mesma regra
     public void Leaving_for_a_colder_doorstep_takes_the_coat_even_when_the_own_doorstep_is_mild(bool body)
     {
-        var probe = Couple(body, 7, 275);
+        var probe = Couple(body, 7, 275, Regional());
         var (_, _, doorFeel, destFeel) = Doors(probe, body ? probe.Marina : probe.Rafael);
         Assert.True(destFeel < doorFeel - 0.5, $"o teste precisa de uma soleira de vizinho mais fria ({destFeel:0.0} contra {doorFeel:0.0})");
         foreach (var withDest in new[] { true, false })
         {
-            var run = Couple(body, 7, 275, ColdBelow((doorFeel + destFeel) / 2)); // a linha do frio entre as duas soleiras
+            var run = Couple(body, 7, 275, Regional(ColdBelow((doorFeel + destFeel) / 2))); // a linha do frio entre as duas soleiras
             var who = body ? run.Marina : run.Rafael;
             if (body) CriticalNeeds.SetFreeWill(run.World, who, true);
             var (_, dest, _, _) = Doors(run, who);

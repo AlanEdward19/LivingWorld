@@ -42,7 +42,7 @@ public static class WorldCreation
     {
         var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: sem pacote, o texto do pedido sem tocar
         if (!packed.IsSuccess) return (400, packed.Error!, null);
-        var result = PackLibrary.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress));
+        var result = packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress));
         if (!result.IsSuccess) return (400, result.Error!, null);
 
         var (world, clock) = result.Value!;

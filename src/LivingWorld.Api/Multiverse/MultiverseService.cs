@@ -278,7 +278,7 @@ public sealed partial class MultiverseService
     {
         var packed = _packs.Apply(request.ScenarioJson ?? "", request.PackIds); // #106: sem pacote, o texto do pedido sem tocar
         if (!packed.IsSuccess) return Outcome<UniverseView>.Refuse(400, packed.Error!);
-        var loaded = PackLibrary.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json));
+        var loaded = _packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json));
         if (!loaded.IsSuccess) return Outcome<UniverseView>.Refuse(400, loaded.Error!);
         var world = loaded.Value.World;
         lock (_library.Gate)
