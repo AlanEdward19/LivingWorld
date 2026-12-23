@@ -71,7 +71,7 @@ public static class BuildWorks
         ground.Lodgers.RemoveAll(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } h
             || h.Dwelling is not { } d || !SharesDwelling(world, h, d));
         if (rules.HouseIsWork) StartHouses(world, ctx);
-        if (world.Extraordinary.Enabled) RepairWorks.Start(world, ctx); // ADR-0073: só poder danifica prédio
+        if (world.Extraordinary.Enabled || LivingWorld.Simulation.Climate.WindDamage.RulesOf(world) is not null) RepairWorks.Start(world, ctx); // ADR-0073, #317: só poder e vento danificam prédio
         ReturnFromLeave(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -116,14 +116,16 @@ public static class BuildWorks
 
     internal static string TypeOf(BuildWork work) => work.Kind switch { BuildKind.House => "casa", BuildKind.Repair => "reparo", _ => "oficina" };
 
-    private static bool OwnerGone(WorldState world, BuildWork work)
+    /// <summary>Ninguém responde pela obra. O reparo o idoso também encomenda: ele mora ali e paga.</summary>
+    internal static bool OwnerGone(WorldState world, BuildWork work)
     {
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (world.FindHousehold(new HouseholdId(work.Household)) is not { IsEmpty: false } home) return true;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && IsAdult(world, npc)) return false;
+            if (world.FindNpc(id) is { IsAlive: true } npc && (IsAdult(world, npc)
+                || (work.Kind == BuildKind.Repair && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return false;
         return true;
     }
 
@@ -214,7 +216,7 @@ public static class BuildWorks
         }
         if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
         if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
-        household.MoveIn(best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
+        world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
         tenants[best.Id] = 1;
         return true;
     }
@@ -620,7 +622,7 @@ public static class BuildWorks
         if (work.Kind == BuildKind.House)
         {
             if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
-                home.MoveIn(building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
+                world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
         }
         else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
