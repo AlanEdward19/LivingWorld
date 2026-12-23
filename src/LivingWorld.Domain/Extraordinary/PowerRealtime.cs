@@ -32,7 +32,8 @@ public sealed record PowerFormDescriptor(
     long CooldownMs = 0,
     double Scale = 1,
     double EnergyFactor = 1,
-    string? EffectId = null);
+    string? EffectId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
 /// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha.</summary>
 public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0);

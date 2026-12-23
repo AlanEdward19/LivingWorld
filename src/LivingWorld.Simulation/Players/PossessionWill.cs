@@ -55,7 +55,7 @@ public static class PossessionWill
         };
         var lowest = needs.OrderBy(n => n.Level).First();
         string wants = lowest.Level < 50 ? lowest.Need : target is not null && mind.Distress > 0 ? "parar" : "voltar a si";
-        return new CaptiveView(npc.Id.Value, mind.SinceTick, mind.Objections, mind.Distress, mind.LastObjectionTarget, target?.Name,
+        return new CaptiveView(npc.Id.Value, mind.SinceTick, mind.Objections, mind.Distress, mind.LastObjectionTarget, target is null ? null : PossessorLore.NameFor(world, npc, target), // #209
             target is null ? 0 : CareFor(world, npc, target), affect.Grief, affect.Fear, affect.Anger, affect.Joy, affect.Shame, wants);
     }
 }

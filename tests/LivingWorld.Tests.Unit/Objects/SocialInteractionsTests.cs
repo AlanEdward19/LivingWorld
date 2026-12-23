@@ -50,6 +50,7 @@ public class SocialInteractionsTests
         var body = Marina(world);
         var other = Rafael(world);
         Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, body, false); // #372: parada até a ordem do teste; sem carreiras no catálogo o corpo livre também se cuida sozinho
         var door = PlayerGround.DoorOf(world.Buildings.Single())!.Value;
         body.MoveTo(door.Door, 0);
         body.SetFine(new FinePose(door.Door.X * FinePose.PerCell + 500, door.Door.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
@@ -277,7 +278,7 @@ public class SocialInteractionsTests
     [Fact]
     public void A_lonely_npc_starts_an_interaction_on_its_own_and_the_same_seed_gives_the_same_world()
     {
-        string Day(ulong seed)
+        (string Hash, bool Met) Day(ulong seed)
         {
             var (world, clock, _) = Sandbox(seed: seed);
             var marina = Marina(world);
@@ -288,11 +289,14 @@ public class SocialInteractionsTests
             Assert.NotNull(world.ObjectCatalog!.Social);
             clock.Run(world, 24);
             var kinds = new[] { Feeling(world, marina, rafael), Feeling(world, rafael, marina) };
-            Assert.Contains(kinds, r => r.LastSocial is not null); // alguém procurou companhia e o par ficou com a lembrança
-            return WorldSnapshot.CanonicalHash(world);
+            return (WorldSnapshot.CanonicalHash(world), kinds.Any(r => r.LastSocial is not null)); // alguém procurou companhia e o par ficou com a lembrança
         }
 
         Assert.Equal(Day(259), Day(259));
+        // #412: quatro sementes (#380). Com a rotina de deitar numa hora só, o casal da 259 dorme antes do carinho das 17 h e se fala no dia seguinte; de 255 a 268 só ela mudou, as outras se falam em 6 a 16 h
+        ulong[] seeds = [258, 259, 260, 261];
+        var met = seeds.Select(seed => Day(seed).Met).ToList();
+        Assert.True(met.Count(m => m) >= 3, $"procuraram companhia no primeiro dia: {string.Join(", ", met)}");
     }
 
     /// <summary>#259: o NPC também puxa conversa com o corpo que o jogador conduz (<c>initiative.toPlayer</c> no catálogo), pelo mesmo <see cref="SocialInteractions.Start"/> do jogador:

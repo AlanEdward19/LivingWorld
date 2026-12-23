@@ -20,6 +20,9 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
+            [WorldEventKind.TravelerArrived] = 0.75,
+            [WorldEventKind.CrossingWentWrong] = 0.6,
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
@@ -117,6 +120,16 @@ public static class SignificanceCalculator
         return Math.Clamp(baseWeight * participantFactor * scopeFactor, 0, 1);
     }
 
+    /// <summary>O fato foi escrito com alguém dele ainda vivo? Sai da própria significância (quem já morreu pesa menos), então vale mesmo depois
+    /// de a pessoa ir para o arquivo frio (#212).</summary>
+    internal static bool WrittenWhileAlive(Fact fact)
+    {
+        double alive = BaseWeightByKind.GetValueOrDefault(fact.Kind, 0.5) * Math.Min(1.0, 0.5 + fact.Participants.Count * 0.15);
+        return fact.Significance > alive * (1 + DeadScope) / 2;
+    }
+
+    private const double DeadScope = 0.85;
+
     public static bool MeetsThreshold(WorldEvent evt, WorldState world, HistoryRules rules) =>
         rules.Enabled && Compute(evt, world, rules) >= rules.SkeletonSignificanceThreshold;
 
@@ -182,7 +195,7 @@ public static class SignificanceCalculator
                 aliveCount++;
         }
 
-        return aliveCount > 0 ? 1.0 : 0.85;
+        return aliveCount > 0 ? 1.0 : DeadScope;
     }
 
     private static CityId? ResolveLocation(IReadOnlyList<NpcId> participants, WorldState world)
