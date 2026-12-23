@@ -1,0 +1,507 @@
+extends Control
+## #692: o painel dos poderes do corpo do jogador: o medidor de energia com a forma atual, os poderes por atalho com a recarga e a roda de
+## formas. Só desenha o que o motor disse (`GET /players/{id}/powers`, ADR-0073) com as cores do bloco `Presentation`; não decide nada.
+## Só nasce quando o corpo conduzido porta poder. Redesenha quando algo muda ou uma recarga corre; parado não custa quadro.
+
+signal form_chosen(id: String) ## "" = o corpo de sempre
+
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Icons := preload("res://Scenes/power/power_icons.gd")
+
+const SLOT := 48.0
+const GAP := 6.0
+const PER_ROW := 4
+const PAGE := 8 ## poderes à vista (teclas 1–8); o 9 passa a página
+const RING := 44.0 ## raio do medidor
+const PAD := 10.0
+const BACK := Color(0.05, 0.06, 0.09, 0.78)
+const INK := Color("eef2f7")
+const DIM := Color(1, 1, 1, 0.62)
+const REST := Color("8fb7d9") ## a cor de quem não tem forma nem dado
+const WHEEL_R := 176.0
+const WHEEL_HOLE := 74.0
+const WHEEL_AIM := 26.0 ## px de mouse até a roda escolher um setor
+const CAN_RATE := 6.0 ## 1/s: o ponteiro do medidor chega ao valor do motor
+
+var catalog = null ## `presentation.gd`; nulo = só os textos do motor
+var body: Dictionary = {} ## a última lista do motor
+var powers: Array = [] ## {id, name, kind, colors, ready_ms, total_ms, usable, why}
+var forms: Array = [] ## a primeira é o corpo de sempre
+var energy := 0.0
+var energy_max := 0.0
+var charging := false
+var form_id := ""
+var form_left_ms := -1.0
+var selected := 0
+var page := 0
+var held := false ## a tecla dos poderes está segurada: os números estão armados
+var flying := false: ## o corpo está em voo: o rodapé diz como subir e descer
+	set(value):
+		if value != flying:
+			flying = value
+			queue_redraw()
+var rate := 1.0 ## segundos de mundo por segundo
+var wheel_open := false
+var wheel_pick := -1
+var hint := "" ## recusa do motor, por pouco tempo
+var _hint_left := 0.0
+var _shown_energy := -1.0
+var _clock := 0.0
+var _aim := Vector2.ZERO
+var _totals := {} ## id do poder -> a recarga inteira, para a fração do véu
+var _flash := {} ## id do poder -> 0..1: acabou de sair
+
+
+func _init() -> void:
+	name = "PowerHud"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_process(false)
+
+
+## A lista do motor. Vazia (sem poder, forma nem energia) = nada na tela.
+func set_view(view: Dictionary) -> void:
+	body = view
+	powers = []
+	for raw in view.get("powers", []):
+		if String(raw.get("mode", "")).to_lower() in ["passive", "triggered"]:
+			continue # age sozinho: não tem o que apertar
+		var fx: Dictionary = _effect(raw)
+		var wait := float(raw.get("readyInMs", 0))
+		if wait > 0.0:
+			_totals[String(raw.id)] = maxf(wait, _totals.get(String(raw.id), 0.0)) # a recarga inteira é o maior resto já visto
+		else:
+			_totals.erase(String(raw.id))
+		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": fx.get("kind", ""), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
+			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
+			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
+			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects"))}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
+	forms = []
+	var listed: Array = view.get("forms", [])
+	if not listed.is_empty():
+		forms.append({"id": "", "name": "Corpo de sempre", "color": REST, "known": true, "active": view.get("formId") == null, "usable": view.get("formId") != null,
+			"ready_ms": 0.0, "why": "", "note": ""})
+	for raw in listed:
+		var look: Dictionary = catalog.forms.get(String(raw.id), {}) if catalog != null else {}
+		forms.append({"id": String(raw.id), "name": label_of(raw, String(look.get("name", ""))), "color": form_color(look), "known": bool(raw.get("known", true)),
+			"active": bool(raw.get("active", false)), "usable": bool(raw.get("usable", true)), "ready_ms": float(raw.get("readyInMs", 0)), "why": reason(raw.get("refusal")),
+			"note": _form_note(raw)})
+	energy_max = float(view.get("energyMax", 0.0))
+	form_left_ms = float(view.formEndsInMs) if view.get("formEndsInMs") != null else -1.0
+	selected = clampi(selected, 0, maxi(powers.size() - 1, 0))
+	page = clampi(page, 0, pages() - 1)
+	set_live(float(view.get("energy", 0.0)), energy_max, bool(view.get("charging", false)), String(view.formId) if view.get("formId") != null else "")
+
+
+## O que muda a toda hora chega pela projeção visível (`NpcVisual.power`).
+func set_live(now: float, most: float, is_charging: bool, form: String) -> void:
+	energy = now
+	energy_max = most
+	charging = is_charging
+	form_id = form
+	if _shown_energy < 0.0:
+		_shown_energy = now
+	visible = not powers.is_empty() or forms.size() > 1 or energy_max > 0.0
+	_wake()
+
+
+func say(text: String) -> void:
+	hint = text
+	_hint_left = 2.6
+	_wake()
+
+
+func note_used(id: String, cooldown_ms: float) -> void:
+	_flash[id] = 1.0
+	for power in powers:
+		if power.id == id and cooldown_ms > 0.0:
+			power.ready_ms = cooldown_ms
+			power.total_ms = cooldown_ms
+	_wake()
+
+
+func pages() -> int:
+	return maxi(1, ceili(float(powers.size()) / PAGE))
+
+
+func find(id: String) -> Dictionary:
+	for power in powers:
+		if power.id == id:
+			return power
+	return {}
+
+
+## O poder do atalho `n` (1..8) na página à vista, ou "".
+func power_at(n: int) -> String:
+	var i := page * PAGE + n - 1
+	return powers[i].id if n >= 1 and n <= PAGE and i < powers.size() else ""
+
+
+func select(id: String) -> void:
+	for i in powers.size():
+		if powers[i].id == id:
+			selected = i
+	_wake()
+
+
+## --- a roda de formas: segura a tecla, empurra o mouse para o setor e solta (ou 1–9); o mouse preso serve igual ------------------
+
+func open_wheel() -> void:
+	if forms.size() < 2:
+		return
+	wheel_open = true
+	wheel_pick = -1
+	_aim = Vector2.ZERO
+	_wake()
+
+
+func aim_wheel(relative: Vector2) -> void:
+	_aim = (_aim + relative).limit_length(WHEEL_AIM * 3.0)
+	wheel_pick = sector_at(_aim, forms.size()) if _aim.length() >= WHEEL_AIM else -1
+	queue_redraw()
+
+
+func close_wheel(take: bool) -> void:
+	if not wheel_open:
+		return
+	wheel_open = false
+	queue_redraw()
+	if take:
+		pick_form(wheel_pick)
+
+
+func pick_form(i: int) -> void:
+	wheel_open = false
+	queue_redraw()
+	if i < 0 or i >= forms.size() or forms[i].active:
+		return
+	if not forms[i].usable:
+		say(forms[i].why if forms[i].why != "" else "Esta forma não está pronta.")
+		return
+	form_chosen.emit(forms[i].id)
+
+
+## O setor (0 em cima, no sentido do relógio) para onde o vetor aponta.
+static func sector_at(aim: Vector2, count: int) -> int:
+	return posmod(roundi((aim.angle() + PI / 2.0) / TAU * count), count) if count > 0 else -1
+
+
+## --- textos -------------------------------------------------------------------------------------------------------------------
+
+## Até onde o poder sobe (m): o que ele declara em `movement.ascend:<m>:<m/s>`; 0 = não voa em altura.
+static func ceiling(effects: Variant) -> float:
+	var top := 0.0
+	for token in effects if effects is Array else []:
+		if String(token).begins_with("movement.ascend:"):
+			top = maxf(top, String(token).get_slice(":", 1).to_float())
+	return top
+
+
+## O nome que o motor diz (`name`, campo opcional), o do bloco `Presentation` (`known`) ou, na falta dos dois, o id escrito como gente
+## ("feixe-aurora" -> "Feixe aurora").
+static func label_of(raw: Dictionary, known: String = "") -> String:
+	if raw.get("name") is String and raw.name != "":
+		return raw.name
+	if known != "":
+		return known
+	var text := String(raw.get("id", "")).replace("-", " ").replace("_", " ").replace(".", " ").strip_edges()
+	return text.left(1).to_upper() + text.substr(1)
+
+
+## A recusa do motor sem o prefixo de protocolo ("conflict: powerId: o poder ainda se recupera…" -> "O poder ainda se recupera…").
+static func reason(raw: Variant) -> String:
+	if not raw is String:
+		return ""
+	var text: String = raw
+	while true:
+		var cut := text.find(": ")
+		if cut < 0 or text.left(cut).contains(" "):
+			break
+		text = text.substr(cut + 2)
+	return text.left(1).to_upper() + text.substr(1)
+
+
+static func seconds(ms: float) -> String:
+	if ms >= 3600000.0:
+		return "%d h" % ceili(ms / 3600000.0)
+	if ms >= 60000.0:
+		return "%d:%02d" % [int(ms / 60000.0), int(ms / 1000.0) % 60]
+	return ("%.1f" % (ms / 1000.0)).replace(".", ",") if ms < 3000.0 else "%d" % ceili(ms / 1000.0)
+
+
+static func form_color(look: Dictionary) -> Color:
+	if look.is_empty():
+		return REST
+	for candidate in [look.glow.color, look.hair.color, look.outfit.color, look.eyes, look.tint]:
+		if candidate is Color:
+			return candidate
+	return REST
+
+
+func _form_note(raw: Dictionary) -> String:
+	var out: Array[String] = []
+	if float(raw.get("drainPerSecond", 0.0)) > 0.0:
+		out.append("gasta %s de energia por segundo" % ("%.1f" % float(raw.drainPerSecond)).replace(".", ","))
+	if float(raw.get("durationMs", 0)) > 0.0:
+		out.append("dura %s%s" % [seconds(float(raw.durationMs)), " s" if float(raw.durationMs) < 60000.0 else " min"])
+	return " · ".join(out)
+
+
+func _effect(raw: Dictionary) -> Dictionary:
+	return catalog.effects.get(String(raw.effectId), {}) if catalog != null and raw.get("effectId") is String else {}
+
+
+## --- tempo --------------------------------------------------------------------------------------------------------------------
+
+func _wake() -> void:
+	queue_redraw()
+	if visible:
+		set_process(true)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	var alive := wheel_open or charging or held
+	var world_ms := delta * 1000.0 * rate
+	for list in [powers, forms]:
+		for item in list:
+			if item.ready_ms > 0.0:
+				item.ready_ms = maxf(0.0, item.ready_ms - world_ms)
+				alive = true
+				if item.ready_ms == 0.0 and item.has("total_ms"):
+					_totals.erase(item.id)
+					item.usable = item.usable or item.why.contains("recupera") # a recarga era a recusa: acabou
+	for id in _flash.keys():
+		_flash[id] -= delta * 2.4
+		alive = true
+		if _flash[id] <= 0.0:
+			_flash.erase(id)
+	if form_left_ms > 0.0:
+		form_left_ms = maxf(0.0, form_left_ms - world_ms)
+		alive = true
+	if _hint_left > 0.0:
+		_hint_left -= delta
+		alive = true
+	if absf(_shown_energy - energy) > 0.05:
+		_shown_energy = lerpf(_shown_energy, energy, 1.0 - exp(-CAN_RATE * delta))
+		alive = true
+	else:
+		_shown_energy = energy
+	if alive:
+		queue_redraw()
+	else:
+		set_process(false)
+
+
+## --- desenho -----------------------------------------------------------------------------------------------------------------
+
+## O retângulo do painel para a base dada (a moldura põe em cima da faixa de teclas).
+func panel_size() -> Vector2:
+	var shown := mini(powers.size() - page * PAGE, PAGE)
+	var rows := ceili(float(shown) / PER_ROW)
+	var wide := mini(shown, PER_ROW)
+	var slots := Vector2(wide * (SLOT + GAP), rows * (SLOT + GAP) - GAP)
+	return Vector2(slots.x + RING * 2.0 + PAD * 2.0, maxf(RING * 2.0, slots.y) + PAD * 2.0 + 18.0)
+
+
+var bottom_right := Vector2.ZERO: ## onde o painel acaba (a moldura diz)
+	set(value):
+		if value != bottom_right:
+			bottom_right = value
+			queue_redraw()
+
+
+func panel_rect() -> Rect2:
+	var s := panel_size()
+	return Rect2(bottom_right - s, s)
+
+
+func _draw() -> void:
+	if powers.is_empty() and forms.size() < 2 and energy_max <= 0.0:
+		return
+	var rect := panel_rect()
+	draw_style_box(_box(BACK, 12), rect)
+	var center := Vector2(rect.end.x - PAD - RING, rect.position.y + PAD + RING)
+	_draw_ring(center)
+	var first := page * PAGE
+	for i in range(first, mini(powers.size(), first + PAGE)):
+		var n := i - first
+		var at := rect.position + Vector2(PAD + (n % PER_ROW) * (SLOT + GAP), PAD + (n / PER_ROW) * (SLOT + GAP))
+		_draw_slot(powers[i], Rect2(at, Vector2.ONE * SLOT), n + 1, i == selected)
+	var foot := _foot()
+	_text(foot, Vector2(rect.position.x + PAD, rect.end.y - 8.0), 12, INK if hint != "" and _hint_left > 0.0 else DIM, rect.size.x - PAD * 2.0)
+	if wheel_open:
+		_draw_wheel(size / 2.0)
+
+
+func _foot() -> String:
+	if _hint_left > 0.0 and hint != "":
+		return hint
+	var out: Array[String] = []
+	if not powers.is_empty():
+		out.append("%s+1–%d usar" % [PlayPrefs.label("power"), mini(powers.size() - page * PAGE, PAGE)])
+	if energy_max > 0.0:
+		out.append("%s carregar" % PlayPrefs.label("charge"))
+	if forms.size() > 1:
+		out.append("%s formas" % PlayPrefs.label("forms"))
+	if flying:
+		return "%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]
+	return "   ".join(out)
+
+
+func _current_form() -> Dictionary:
+	for form in forms:
+		if form.id == form_id:
+			return form
+	return {"name": "", "color": REST}
+
+
+## O medidor: um arco de energia com brasa na ponta, pulsando enquanto carrega; no meio, a energia; embaixo dela, a forma.
+func _draw_ring(center: Vector2) -> void:
+	var form := _current_form()
+	var tint: Color = (form.color as Color).lightened(0.12)
+	var from := PI * 0.75
+	var sweep := PI * 1.5
+	var r := RING - 6.0
+	draw_arc(center, r, from, from + sweep, 48, Color(1, 1, 1, 0.13), 8.0, true)
+	var k := clampf(_shown_energy / energy_max, 0.0, 1.0) if energy_max > 0.0 else 0.0
+	var pulse := 0.5 + 0.5 * sin(_clock * 11.0) if charging else 0.0
+	if k > 0.0:
+		var tip := from + sweep * k
+		draw_arc(center, r, from, tip, 48, Color(tint, 0.24 + 0.2 * pulse), 14.0, true)
+		draw_arc(center, r, from, tip, 48, tint, 7.0, true)
+		draw_arc(center, r - 1.0, from, tip, 48, Color(tint.lightened(0.6), 0.75), 2.0, true)
+		var ember := center + Vector2.from_angle(tip) * r
+		draw_circle(ember, 6.0 + 3.0 * pulse, Color(tint, 0.35))
+		draw_circle(ember, 3.2, Color.WHITE)
+	if form_id != "":
+		draw_circle(center, r - 9.0, Color(tint, 0.12))
+	if energy_max > 0.0:
+		_centered("%d" % roundi(_shown_energy), center + Vector2(0, 4), 20, INK, RING * 1.5)
+		_centered("de %d" % roundi(energy_max), center + Vector2(0, 17), 10, DIM, RING * 1.5)
+	var label: String = form.name if form_id != "" else ""
+	if label != "":
+		if form_left_ms > 0.0:
+			label += " · %s" % seconds(form_left_ms)
+		_centered(label, center + Vector2(0, RING - 1.0), 11, tint.lightened(0.35), RING * 2.0)
+
+
+func _draw_slot(power: Dictionary, rect: Rect2, key: int, is_selected: bool) -> void:
+	var color: Color = power.colors[0]
+	var ready: bool = power.usable and power.ready_ms <= 0.0
+	var flash: float = _flash.get(power.id, 0.0)
+	draw_style_box(_box(Color(color.darkened(0.72), 0.92) if ready else Color(0.11, 0.12, 0.15, 0.92), 9), rect)
+	Icons.draw(self, power.kind, rect.get_center(), SLOT * 0.31, power.colors, 1.0 if ready else 0.34)
+	if power.ready_ms > 0.0: # a recarga: o véu gira e o número diz quanto falta
+		var part := clampf(power.ready_ms / maxf(power.total_ms, 1.0), 0.0, 1.0)
+		_veil(rect, part)
+		_centered(seconds(power.ready_ms), rect.get_center() + Vector2(0, 6), 16, INK, SLOT)
+	if flash > 0.0:
+		draw_style_box(_box(Color(color.lightened(0.5), flash * 0.7), 9), rect.grow(flash * 3.0))
+	var edge := Color(1, 1, 1, 0.16)
+	if held and ready:
+		edge = Color(color.lightened(0.35), 0.95)
+	elif is_selected:
+		edge = Color(1, 1, 1, 0.55)
+	draw_style_box(_outline(edge, 2 if held or is_selected else 1), rect)
+	var badge := Rect2(rect.position + Vector2(2, 2), Vector2(15, 15))
+	draw_style_box(_box(Color(0.03, 0.04, 0.06, 0.88), 5), badge)
+	_centered(str(key), badge.get_center() + Vector2(0, 4.5), 12, INK if ready else DIM, 15.0)
+
+
+## O véu da recarga: a parte que falta, em setor, do alto no sentido do relógio.
+func _veil(rect: Rect2, part: float) -> void:
+	var points := PackedVector2Array([rect.get_center()])
+	var half := rect.size.x / 2.0 - 1.0
+	for i in 25:
+		var dir := Vector2.from_angle(-PI / 2.0 - TAU * part * i / 24.0)
+		points.append(rect.get_center() + dir * half / maxf(absf(dir.x), absf(dir.y)))
+	if part > 0.01:
+		draw_colored_polygon(points, Color(0, 0, 0, 0.55))
+
+
+func _draw_wheel(center: Vector2) -> void:
+	var n := forms.size()
+	var step := TAU / n
+	draw_circle(center, WHEEL_R + 10.0, Color(0.03, 0.04, 0.07, 0.66))
+	for i in n:
+		var form: Dictionary = forms[i]
+		var mid := -PI / 2.0 + step * i
+		var picked := i == wheel_pick
+		var open: bool = form.usable or form.active
+		var color: Color = form.color if form.known else Color(0.45, 0.47, 0.52)
+		var outer := WHEEL_R + (8.0 if picked else 0.0)
+		draw_colored_polygon(_wedge(center, mid - step / 2.0 + 0.025, mid + step / 2.0 - 0.025, WHEEL_HOLE + 8.0, outer),
+			Color(color.darkened(0.35 if picked else 0.66), 0.95 if open else 0.6))
+		draw_arc(center, outer - 3.0, mid - step / 2.0 + 0.03, mid + step / 2.0 - 0.03, 32, Color(color.lightened(0.25), 1.0 if picked or form.active else 0.4), 5.0, true)
+		var at := center + Vector2.from_angle(mid) * (WHEEL_HOLE + outer) * 0.52
+		Icons.figure(self, at - Vector2(0, 12), 17.0, color, 1.0 if open else 0.4, form.known)
+		_centered(form.name if form.known else "???", at + Vector2(0, 23), 13, INK if open else DIM, 104.0)
+		var under := "ativa" if form.active else (seconds(form.ready_ms) if form.ready_ms > 0.0 else str(i + 1))
+		_centered(under, at + Vector2(0, 37), 11, color.lightened(0.45), 90.0)
+	draw_circle(center, WHEEL_HOLE, Color(0.05, 0.06, 0.09, 0.95))
+	if wheel_pick >= 0:
+		draw_line(center + _aim.normalized() * (WHEEL_HOLE - 12.0), center + _aim.normalized() * (WHEEL_HOLE - 2.0), Color.WHITE, 3.0, true)
+		var form: Dictionary = forms[wheel_pick]
+		_centered(form.name if form.known else "Desconhecida", center + Vector2(0, -12), 15, INK, WHEEL_HOLE * 1.8)
+		_paragraph(form.why if form.why != "" and not form.active else form.note, center + Vector2(0, 6), 11, DIM, WHEEL_HOLE * 1.6)
+	else:
+		_centered("Formas", center + Vector2(0, -4), 16, INK, WHEEL_HOLE * 1.8)
+		_centered("mova o mouse e solte", center + Vector2(0, 14), 11, DIM, WHEEL_HOLE * 1.8)
+
+
+static func _wedge(center: Vector2, a: float, b: float, inner: float, outer: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var parts := maxi(4, ceili((b - a) / 0.09))
+	for i in parts + 1:
+		out.append(center + Vector2.from_angle(lerpf(a, b, float(i) / parts)) * outer)
+	for i in parts + 1:
+		out.append(center + Vector2.from_angle(lerpf(b, a, float(i) / parts)) * inner)
+	return out
+
+
+static var _boxes: Dictionary = {}
+
+
+static func _box(color: Color, radius: int) -> StyleBoxFlat:
+	var key := "%s|%d" % [color.to_html(), radius]
+	if not _boxes.has(key):
+		if _boxes.size() > 96: # as cores do clarão passam por muitos tons: não acumula
+			_boxes.clear()
+		var box := StyleBoxFlat.new()
+		box.bg_color = color
+		box.set_corner_radius_all(radius)
+		_boxes[key] = box
+	return _boxes[key]
+
+
+static func _outline(color: Color, width: int) -> StyleBoxFlat:
+	var key := "o%s|%d" % [color.to_html(), width]
+	if not _boxes.has(key):
+		var box := StyleBoxFlat.new()
+		box.draw_center = false
+		box.border_color = color
+		box.set_border_width_all(width)
+		box.set_corner_radius_all(9)
+		_boxes[key] = box
+	return _boxes[key]
+
+
+func _text(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
+	var font := get_theme_default_font()
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, 4, Color(0, 0, 0, 0.7))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, color)
+
+
+func _centered(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
+	var font := get_theme_default_font()
+	while font_size > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+		font_size -= 1
+	var from := at - Vector2(width / 2.0, 0)
+	draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, Color(0, 0, 0, 0.75))
+	draw_string(font, from, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
+
+
+func _paragraph(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
+	if text != "":
+		draw_multiline_string(get_theme_default_font(), at - Vector2(width / 2.0, 0), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, color)
