@@ -60,8 +60,8 @@ ancora na peça **medida** (a malha desenhada), não em altura solta. Decisão: 
   `foot_ground`; `npc_rig`). Sem a sonda vale a altura da rota do motor (o telhado na rota "por cima").
 - O chão desenhado é `WorldView.ground_at` (o triângulo do terreno, `TerrainRenderer.height_at`) nas células com relevo (`relief`);
   fora delas vale o plano. É a sonda de todo boneco do jogo (`NpcRenderer.ground_probe`/`ground_zone`, #611), o chão do detector e o
-  dos objetos soltos (`item_renderer`). No rig cada pé acha o chão do seu lado (`foot_ground(ahead, across)`) e, parado, o quadril
-  desce até o pé mais baixo; sem o rig o corpo fica no mais alto do chão sob ele, e deitado, da cabeça aos pés.
+  dos objetos soltos e dos bichos (o pequeno nada). No rig cada pé acha o chão do seu lado (`foot_ground(ahead, across)`) e, parado, o quadril
+  desce até o pé mais baixo; sem o rig o corpo fica no mais alto do chão sob ele, e deitado, onde a malha encosta (`_resting_points`).
 - **A margem desce dentro da célula com água** (#611, AD-426; `terrain_surface.gd`), nunca na terra: rua, lote, prédio e grama ficam no
   plano, sem degrau. Só a quina de terra que o rio corta na diagonal baixa (`QUOIN`), e volta ao plano com rua, lote ou prédio nela
   (`fit_shore`). A trilha que o motor abre dentro do rio é um vau: chega às margens e não se desenha na água.
