@@ -168,6 +168,7 @@ public sealed class ScenarioRulesTests
     [InlineData("""{"Disease":{"Diseases":[{"Id":1}]}}""", "Rules.Disease.Diseases")]
     [InlineData("""{"Climate":{"Preset":"Default","Weather":{"MeanTempC":[1,2]}}}""", "Rules.Climate.Weather.MeanTempC")]
     [InlineData("""{"Body":{"HeightMin":1}}""", "Rules.Body.HeightMin")]
+    [InlineData("""{"Player":{"Possession":{"PursuitMinutesValue":61}}}""", "Rules.Player.Possession.PursuitMinutesValue")]
     [InlineData("""{"Period":[{"Kind":"Merge","SourceProfessionIds":[1],"TargetProfessionIds":[2]}]}""", "Rules.Period")]
     [InlineData("""{"Period":[{"Kind":"Disappear","SourceProfessionIds":[99],"TargetProfessionIds":[]}]}""", "Rules.Period")]
     public void A_wrong_rule_fails_naming_the_field(string rules, string field)

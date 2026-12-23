@@ -29,13 +29,15 @@ public static class ScenarioLoaderV2
 
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
+    /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
-        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null) =>
-        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false);
+        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names);
 
     /// <summary>#162: o mesmo mundo, com regras prontas em código no lugar das do JSON (o braço de comparação do teste de paridade).</summary>
     internal static Result<(WorldState World, WorldClock Clock)> LoadWorld(string json, IReadOnlyDictionary<string, object> codeRules) =>
-        Load(json, 1000, null, stopAfterWorkplaces: false, ScenarioRules.FromCode(codeRules));
+        Load(json, 1000, null, stopAfterWorkplaces: false, codeRules: ScenarioRules.FromCode(codeRules));
 
     /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
     /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
@@ -59,7 +61,8 @@ public static class ScenarioLoaderV2
     }
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
-        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces, ScenarioRules? codeRules = null)
+        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, ScenarioRules? codeRules = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
@@ -135,6 +138,7 @@ public static class ScenarioLoaderV2
             objectCatalog: definition.Objects,
             agricultureRules: rules.Agriculture, naturalWaterRules: rules.NaturalWater);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
+        if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         world.UseInvention(rules.Invention);
         world.UseCrime(definition.Crime);
         world.UseBrain(rules.Brain);

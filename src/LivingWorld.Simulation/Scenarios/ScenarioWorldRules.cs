@@ -58,6 +58,8 @@ public sealed record ScenarioWorldRules(
                 return Result<ScenarioWorldRules>.Fail(invalid.Error!);
             if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
                 return Result<ScenarioWorldRules>.Fail(mute.Error!);
+            if (WrongPursuit(players))
+                return Result<ScenarioWorldRules>.Fail($"Players.{PursuitError}");
         }
 
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
@@ -91,8 +93,14 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.PlayerRules), players),
             rules.Over(nameof(WorldState.CosmosRules), cosmos.Value, offBy: "Cosmos"),
             rules.Over(nameof(WorldState.PresenceRules), presence.Value));
-        return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong) : Result<ScenarioWorldRules>.Ok(world);
+        return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong)
+            : WrongPursuit(world.Player) ? Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Player.{PursuitError}")
+            : Result<ScenarioWorldRules>.Ok(world);
     }
+
+    private const string PursuitError = "Possession.PursuitMinutesValue: deve ficar entre 1 e 60";
+
+    private static bool WrongPursuit(PlayerRules? players) => players?.Possession?.PursuitMinutesValue is < 1 or > 60; // #954
 
     private static bool Off(JsonObject root, string block) => root[block]?["Enabled"]?.GetValue<bool>() == false;
 }

@@ -12,6 +12,7 @@ public static class EventInvolvementReader
 {
     public static EventInvolved Read(WorldState world, WorldEvent evt)
     {
+        if (LivingWorld.Simulation.History.SignificanceCalculator.IsOfNature(evt.SourceSystem)) return new(); // #898: o número é do bicho ou da planta, não de gente
         var f = evt.Payload.Split('|');
         long? L(int i) => i < f.Length && long.TryParse(f[i], out long v) && v >= 0 ? v : null;
         string? S(int i) => i < f.Length && f[i].Length > 0 ? f[i] : null;
