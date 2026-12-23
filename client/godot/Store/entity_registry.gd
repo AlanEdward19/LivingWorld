@@ -86,6 +86,15 @@ func load_catalog(body: Dictionary) -> void:
 	cultures = _names(descriptors.get("culture", []))
 
 
+## #732: os nomes que o cenário deste mundo soma aos do período (`names` de `GET /world/info`, id -> nome); eles valem sobre os do período.
+func add_names(names: Dictionary) -> void:
+	for pair in [["professions", professions], ["skills", skills], ["resources", resources], ["buildingTypes", building_types],
+			["locationTypes", location_types], ["cultures", cultures]]:
+		var own = names.get(pair[0])
+		for id in own if own is Dictionary else {}:
+			pair[1][int(id)] = String(own[id])
+
+
 static func _names(list: Variant) -> Dictionary:
 	var out := {}
 	for descriptor in list if list is Array else []:
