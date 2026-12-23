@@ -50,6 +50,7 @@ func _init() -> void:
 				continue
 			if admin_token == "": OS.unset_environment("LW_ADMIN_TOKEN")
 			else: OS.set_environment("LW_ADMIN_TOKEN", admin_token)
+			load("res://Scenes/npc_actor.gd").frozen = false # #689: é estático; um app pausado do teste anterior, ainda na fila de saída, congelava os bonecos deste
 			FrameCost.unbounded_slices = true # #447: o desenho por fatias não corta pelo relógio de parede nos testes
 			var instance = script.new()
 			instance.tree = self
