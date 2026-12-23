@@ -21,8 +21,8 @@ public static class FairGround
 {
     private const long HourMs = WorldMillis.PerHour, MinuteMs = 60_000L;
 
-    /// <summary>Até onde do ponto da feira se procura lugar para barraca, em células.</summary>
-    private const int Reach = 3;
+    /// <summary>Até onde do ponto da feira se procura lugar para barraca, em células: o raio do largo (<c>CityLayout.SquareRadiusCells</c>) e as duas da calçada até a parede das casas em volta dele.</summary>
+    private static int ReachOf(WorldState world) => Math.Max(0, world.CityRules.EffectiveLayout().SquareRadiusCells) + 2;
 
     private static readonly (int X, int Y)[] Sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
@@ -74,6 +74,7 @@ public static class FairGround
     private static List<FairStall> Choose(WorldState world, Workplace store, int count)
     {
         var center = store.Location;
+        int reach = ReachOf(world);
         var shut = new HashSet<CellCoord>(); // as portas e as passagens delas
         foreach (var building in world.Buildings)
             if (PlayerGround.DoorOf(building) is { } door) shut.Add(door.Doorstep);
@@ -86,8 +87,8 @@ public static class FairGround
         }
 
         var free = new List<CellCoord>();
-        for (int y = center.Y - Reach; y <= center.Y + Reach; y++)
-            for (int x = center.X - Reach; x <= center.X + Reach; x++)
+        for (int y = center.Y - reach; y <= center.Y + reach; y++)
+            for (int x = center.X - reach; x <= center.X + reach; x++)
             {
                 var cell = new CellCoord(x, y);
                 if (PlayerGround.Walkable(world, cell) && !BuildingGroundIndex.Covered(world, cell) && !shut.Contains(cell) && !streets.Contains(cell)) free.Add(cell);
@@ -110,6 +111,32 @@ public static class FairGround
         return Math.Abs(dx) > Math.Abs(dy) ? dx > 0 ? 1 : 3 : dy > 0 ? 2 : 0;
     }
 
+    /// <summary>A barraca para quem chega à feira em <paramref name="atMs"/>: a que terá menos gente enquanto ele estiver lá (no empate, a partir do id). Escolhida na saída e guardada na ida, para
+    /// ninguém trocar de barraca quando outro chega ou vai embora. Nula se o dado não tem barracas.</summary>
+    internal static int? Pick(WorldState world, Workplace store, Npc npc, long atMs)
+    {
+        if (RuleOf(world, store) is not { Stalls: > 0 } fair || StallsOf(world, store).Count is not (> 0 and var count)) return null;
+        var busy = new int[count];
+        long stay = fair.StayMin * MinuteMs;
+        foreach (var house in world.Food!.Houses)
+            if (house.Trip is { Fair: true, Stall: { } taken } other && other.Store == store.Id.Value && other.Npc != npc.Id.Value && other.AtMs < atMs + stay && atMs < other.AtMs + stay) busy[taken % count]++;
+        int best = (int)(npc.Id.Value % count);
+        for (int i = 1; i < count; i++)
+            if ((int)((npc.Id.Value + i) % count) is var next && busy[next] < busy[best]) best = next;
+        return best;
+    }
+
+    /// <summary>A célula em que se compra na feira aberta mais perto de <paramref name="at"/>: o ponto dela ou a frente de uma barraca (as barracas podem ficar longe do ponto).</summary>
+    public static CellCoord CounterNear(WorldState world, Workplace store, CellCoord at)
+    {
+        static int Cheb(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+        var best = store.Location;
+        if (store.Building is null)
+            foreach (var stall in StallsOf(world, store))
+                if (Cheb(stall.Cell, at) < Cheb(best, at)) best = stall.Cell;
+        return best;
+    }
+
     /// <summary>A barraca em que esta pessoa está agora: entre a chegada e a saída da ida à feira aberta. Nulo a caminho, em outra loja ou em casa, e para o corpo do jogador (a cena de fora do cliente é que o mostra).</summary>
     public static FairStall? StallOf(WorldState world, Npc npc)
     {
@@ -118,7 +145,7 @@ public static class FairGround
         if (now < trip.AtMs || now >= trip.BackMs || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { } store || RuleOf(world, store) is not { } fair
             || now >= trip.AtMs + fair.StayMin * MinuteMs || !Groceries.HasStallNow(world, store)) return null;
         var stalls = StallsOf(world, store);
-        return stalls.Count == 0 ? null : stalls[(int)(npc.Id.Value % stalls.Count)];
+        return stalls.Count == 0 ? null : stalls[(int)((trip.Stall ?? npc.Id.Value) % stalls.Count)];
     }
 
     /// <summary>A célula do lado da mesa, no texto dos alvos por célula ("x,y").</summary>

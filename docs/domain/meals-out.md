@@ -52,6 +52,9 @@ A feira tem banca no largo só enquanto está aberta; os outros ficam fora do ma
 ## A feira à vista (#788)
 - `fair.stalls` (4): quantas barracas o motor monta (`FairGround`), encostadas nas paredes do largo, do ponto da feira para fora. Nunca
   em rua, na frente de porta nem na passagem dela; sem parede que chegue, no aberto. É só desenho: 0 ou ausente, o mundo é o mesmo.
+  O alcance é o raio do largo (`CityLayout.SquareRadiusCells`) mais 2.
+- Quem sai para a feira já vai para a barraca com menos gente na hora dela (`GroceryTrip.Stall`) e não troca. O jogador compra na
+  frente de qualquer uma. Dois na mesma mesa ficam lado a lado; o terceiro, atrás (`queue_offsets`, 0,6 m entre corpos).
 - Quem está na parada da ida (`stayMin`) aparece numa barraca, virado para a mesa; a caminho segue fora do mapa. O corpo do jogador
   não: a cena de fora é que o mostra.
 - Contrato, aditivo: `livingState.fairs` no retrato da cidade; `fairUpserts` e `fairRemoved` no delta (`stalls[].cell` e `side`, `goods`,

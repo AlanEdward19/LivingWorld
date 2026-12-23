@@ -1,8 +1,11 @@
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
@@ -117,4 +120,92 @@ public class Fair788Tests
         Assert.NotEqual(now, before);
         Assert.Equal(before, WorldSnapshot.Serialize(WorldSnapshot.Deserialize(before)));
     }
+
+    private static Workplace FairOf(WorldState world) => world.Workplaces.Single(w => w.LocationType.Id == 7);
+
+    private static void Until(Run run, long ms)
+    {
+        while (run.World.CurrentDate.TotalMilliseconds < ms) run.Host.Cycle(run.Service);
+    }
+
+    /// <summary>Quem chega vai para a barraca vazia; só com todas ocupadas duas pessoas repartem uma. E ninguém troca de barraca quando os outros vão embora.</summary>
+    [Fact]
+    public void Who_arrives_goes_to_the_empty_stall_and_keeps_it_when_the_others_leave()
+    {
+        var run = Couple(body: false, 8, 275);
+        Until(run, 5 * Day + 8 * Hour);
+        var world = run.World;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var store = FairOf(world);
+        Assert.Equal(4, FairGround.StallsOf(world, store).Count);
+        var people = world.Households.Select(h => (House: world.Food!.Of(h.Id.Value)!, Npc: h.Members.Select(m => world.FindNpc(m)!).First(n => n.IsAlive))).Where(p => p.House is not null).ToList();
+        Assert.Equal(5, people.Count);
+        foreach (var (house, _) in people) house.Trip = null;
+        world.FoodLedger().Out = people.Count;
+        foreach (var (house, npc) in people)
+            house.Trip = new GroceryTrip { Npc = npc.Id.Value, Store = store.Id.Value, AtMs = now, BackMs = now + Hour, Fair = true, Stall = FairGround.Pick(world, store, npc, now) };
+
+        var at = people.Select(p => FairGround.StallOf(world, p.Npc)!.Value.Cell).ToList();
+        Assert.Equal(4, at.Take(4).Distinct().Count()); // quatro barracas, quatro pessoas
+        Assert.Equal([1, 1, 1, 2], at.GroupBy(c => c).Select(g => g.Count()).Order()); // a quinta reparte uma só
+        foreach (var (house, _) in people.Take(4)) house.Trip = null;
+        Assert.Equal(at[4], FairGround.StallOf(world, people[4].Npc)!.Value.Cell); // sozinha, fica onde estava
+        // a ida gravada antes não tem a barraca: vale a conta pelo id
+        people[4].House.Trip!.Stall = null;
+        Assert.Equal(FairGround.StallsOf(world, store)[(int)(people[4].Npc.Id.Value % 4)], FairGround.StallOf(world, people[4].Npc));
+    }
+
+    /// <summary>Um largo de raio 5 com a feira neste ponto.</summary>
+    private static void BigSquare(System.Text.Json.Nodes.JsonObject root, (int X, int Y) at)
+    {
+        root["CityLayout"]!["SquareRadiusCells"] = 5;
+        var fair = root["Workplaces"]!.AsArray().Single(w => (int)w!["LocationTypeId"]! == 7)!;
+        (fair["X"], fair["Y"]) = at;
+    }
+
+    /// <summary>O primeiro ponto do bairro, na ordem das linhas, em que as quatro barracas encostam na parede a mais de três células: a planta do bairro pode mudar sem mexer aqui.</summary>
+    private static readonly Lazy<(int X, int Y)?> FarFromTheWalls = new(() =>
+    {
+        (int X, int Y)[] sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+        foreach (var at in Enumerable.Range(0, 30).SelectMany(y => Enumerable.Range(0, 30).Select(x => (X: x, Y: y))))
+        {
+            var world = Couple(body: false, 8, 275, root => BigSquare(root, at)).World;
+            var store = FairOf(world);
+            if (!PlayerGround.Walkable(world, store.Location)) continue;
+            var stalls = FairGround.StallsOf(world, store);
+            if (stalls.Count == 4 && stalls.All(s => BuildingGroundIndex.Covered(world, new CellCoord(s.Cell.X + sides[s.Side].X, s.Cell.Y + sides[s.Side].Y)) && Cheb(s.Cell, store.Location) > 3)) return at;
+        }
+
+        return null;
+    });
+
+    private static int Cheb(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+
+    /// <summary>Em frente a qualquer barraca o jogador tem "comprar", também na que fica longe do ponto da feira; fora do alcance delas, não.</summary>
+    [Fact]
+    public void In_front_of_any_stall_the_player_can_buy()
+    {
+        var run = Couple(body: true, 8, 275, root => BigSquare(root, FarFromTheWalls.Value!.Value));
+        Until(run, 5 * Day + 8 * Hour);
+        var world = run.World;
+        var store = FairOf(world);
+        var stalls = FairGround.StallsOf(world, store);
+        Assert.Contains(stalls, s => Cheb(s.Cell, store.Location) > 1); // o caso da revisão: a barraca além do ponto
+        run.Marina.CreditWallet(new Money(100));
+        InteractionOffer? Stall() => PlayerInteractions.Offers(world, run.Marina).SingleOrDefault(o => o.Kind == "stall" && o.Id == store.Id.Value);
+        foreach (var stall in stalls)
+        {
+            run.Marina.MoveTo(stall.Cell, world.CurrentDate.TotalHours);
+            Assert.Contains("buy", Stall()!.Verbs);
+        }
+
+        var far = Enumerable.Range(0, 30).SelectMany(x => Enumerable.Range(0, 30).Select(y => new CellCoord(x, y)))
+            .First(c => Cheb(c, store.Location) > 1 && stalls.All(s => Cheb(c, s.Cell) > 1) && PlayerGround.Walkable(world, c));
+        run.Marina.MoveTo(far, world.CurrentDate.TotalHours);
+        Assert.Null(Stall());
+    }
+
+    /// <summary>O largo maior: as barracas procuram a parede até a borda dele, em vez de se juntarem no meio (o alcance fixo era de três células).</summary>
+    [Fact]
+    public void In_a_bigger_square_the_stalls_still_lean_on_the_walls() => Assert.NotNull(FarFromTheWalls.Value);
 }
