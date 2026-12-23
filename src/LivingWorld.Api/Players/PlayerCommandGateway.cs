@@ -105,6 +105,29 @@ public sealed partial class PlayerCommandGateway(
         }
     }
 
+    /// <summary>#690: o jogador atravessou de universo e segue no corpo que chegou (o hospedeiro o troca, não é comando dele: a pausa da
+    /// travessia não o impede). Falso se a pessoa não o aceita: ela fica no mundo, livre.</summary>
+    public bool Embody(string playerId, NpcId npcId, PossessionMode mode)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            Presence.Touch(playerId);
+            log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+            var before = players.Log.Last;
+            bool taken = players.Incarnate(world, npcId, playerId, mode).IsSuccess;
+            if (taken) AppendSince(before);
+            return taken;
+        }
+    }
+
+    /// <summary>#690: o jogador chega ao universo aberto no corpo <paramref name="arrived"/>: o outro eu dele aqui segue a própria vida
+    /// (<see cref="PlayerCommands.Supersede"/>).</summary>
+    public void Supersede(string playerId, NpcId arrived, bool own)
+    {
+        lock (library.Gate) PlayerCommands.Supersede(host.Current, library.ContextOf(host.Current), playerId, arrived, own);
+    }
+
     private int Release(LivingWorld.Simulation.Core.WorldState world, List<string> dead)
     {
         if (dead.Count == 0) return 0;
@@ -116,6 +139,7 @@ public sealed partial class PlayerCommandGateway(
             {
                 released++;
                 Presence.Forget(id);
+                Mind.Forget(id); // #207
             }
         foreach (var record in players.Log.Since(recorded)) log.Append(record);
         return released;
@@ -154,6 +178,9 @@ public sealed partial class PlayerCommandGateway(
     /// <summary>AD-197q: nomes do período (ofício) para os cartões do criador de personagem; sem ele, só os ids.</summary>
     public LivingWorld.Api.Visual.Observable.PresentationNameResolver? Names { get; set; }
 
+    /// <summary>#690: por que um personagem que atravessou para outro universo não volta mais (nulo = volta); quem sabe é o multiverso.</summary>
+    public Func<NpcId, string?>? LostAbroad { get; set; }
+
     public PlayerReply Execute(string playerId, PlayerCommandRequest command)
     {
         Presence.Touch(playerId); // #271: todo comando é sinal de vida (o do incarnate traz o id no corpo, não na rota)
@@ -161,8 +188,11 @@ public sealed partial class PlayerCommandGateway(
         {
             if (EnforcePause && simulation.IsPaused) return new PlayerReply(StatusCodes.Status409Conflict, null, PausedError);
             var world = host.Current;
+            if (command is { Kind: PlayerCommandKind.Incarnate, NpcId: { } wanted } && world.FindNpc(new NpcId(wanted))?.PlayerCharacterOf == playerId
+                && LostAbroad?.Invoke(new NpcId(wanted)) is { } lost) return new PlayerReply(StatusCodes.Status409Conflict, null, lost);
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
             var before = players.Log.Last;
+            var captive = BeforeOrder(world, playerId, command.Kind); // #207
             // #63 (AD-366): o personagem próprio que volta ao mundo recebe o relatório do que mudou enquanto esteve fora
             var away = command.Kind == PlayerCommandKind.Incarnate && world.FindNpc(new NpcId(command.NpcId ?? -1)) is
             { IsAway: true, AwaySinceMs: { } since, DisappearedAtTick: { } gone } back && back.PlayerCharacterOf == playerId
@@ -232,6 +262,8 @@ public sealed partial class PlayerCommandGateway(
                 _ => new PlayerReply(StatusCodes.Status400BadRequest, null, "comando: não é de jogador"),
             };
             if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
+            if (reply.Ok && command.Kind is (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Logout)) Mind.Forget(playerId);
+            if (captive is { } held && reply.Ok) AfterOrder(world, playerId, command, held); // #207: a pessoa presa pensa sobre a ordem
             return reply;
         }
     }

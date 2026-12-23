@@ -297,6 +297,35 @@ public class SpatialSettlementFoundingSystemTests
         Assert.Equal(newCity.Id, head.City);
     }
 
+    /// <summary>#659 (AD-421): a cidade nova leva do caixa da mãe a parte de quem saiu (1 de 10 moradores, 1/10 do caixa); aglomerado de
+    /// gente sem casa ali não muda ninguém de cidade e não leva nada. Antes ia metade do caixa nos dois casos.</summary>
+    [Theory]
+    [InlineData(true, 100_000L)]
+    [InlineData(false, 0L)]
+    public void HandleEvent_gives_the_new_city_only_the_share_of_the_treasury_of_the_people_who_left(bool withHousehold, long expected)
+    {
+        var rules = MakeRules(foundingConcentrationThreshold: 0.5, organizationTicks: 10);
+        var world = MakeWorld(rules, seed: 907);
+        var motherCity = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, new AggregatePopulationPool(9, 0, 720));
+        world.AddCity(motherCity);
+        motherCity.CreditTreasury(new Money(1_000_000));
+        var overflow = new Building(world.NextBuildingIdAndAdvance(), motherCity.Id, buildingTypeId: 1, completedAtTick: 0,
+            position: new CellCoord(200, 200), orientation: 0);
+        world.AddBuilding(overflow);
+        var head = MakeNpc(world, 1, overflow.Position!.Value);
+        world.AddNpc(head);
+        if (withHousehold)
+            world.AddHousehold(new Household(new HouseholdId(1), overflow.Position!.Value, head.Id, [head.Id], city: motherCity.Id));
+        var system = new SpatialSettlementFoundingSystem();
+        system.Tick(world, MakeCtx(world));
+
+        system.HandleEvent(world, MakeCtx(world), Assert.Single(world.PendingEvents));
+
+        var newCity = world.Cities.Single(c => c.Id != motherCity.Id);
+        Assert.Equal(expected, newCity.Treasury.Amount);
+        Assert.Equal(1_000_000, newCity.Treasury.Amount + motherCity.Treasury.Amount);
+    }
+
     /// <summary>AD-183: quem lidera a saída fica registrado como fundador, a fundação vai ao log com ele e o feito vira boa fama
     /// dele (que respinga na linhagem).</summary>
     [Fact]

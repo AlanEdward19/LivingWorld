@@ -1,0 +1,142 @@
+{
+  "1": {
+    "MeanPerAdult": 1023,
+    "Most": 12,
+    "WithPlace": 2,
+    "Beliefs": 2,
+    "MostBeliefs": 1
+  },
+  "2": {
+    "MeanPerAdult": 962,
+    "Most": 12,
+    "WithPlace": 3,
+    "Beliefs": 0,
+    "MostBeliefs": 0
+  },
+  "3": {
+    "MeanPerAdult": 977,
+    "Most": 12,
+    "WithPlace": 4,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "4": {
+    "MeanPerAdult": 823,
+    "Most": 12,
+    "WithPlace": 3,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "5": {
+    "MeanPerAdult": 970,
+    "Most": 12,
+    "WithPlace": 2,
+    "Beliefs": 3,
+    "MostBeliefs": 1
+  },
+  "6": {
+    "MeanPerAdult": 920,
+    "Most": 12,
+    "WithPlace": 3,
+    "Beliefs": 2,
+    "MostBeliefs": 1
+  },
+  "7": {
+    "MeanPerAdult": 929,
+    "Most": 12,
+    "WithPlace": 4,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "8": {
+    "MeanPerAdult": 918,
+    "Most": 12,
+    "WithPlace": 3,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "9": {
+    "MeanPerAdult": 861,
+    "Most": 12,
+    "WithPlace": 5,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "10": {
+    "MeanPerAdult": 985,
+    "Most": 12,
+    "WithPlace": 1,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "11": {
+    "MeanPerAdult": 1000,
+    "Most": 12,
+    "WithPlace": 4,
+    "Beliefs": 0,
+    "MostBeliefs": 0
+  },
+  "12": {
+    "MeanPerAdult": 1055,
+    "Most": 12,
+    "WithPlace": 4,
+    "Beliefs": 4,
+    "MostBeliefs": 1
+  },
+  "13": {
+    "MeanPerAdult": 958,
+    "Most": 12,
+    "WithPlace": 2,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "14": {
+    "MeanPerAdult": 1025,
+    "Most": 12,
+    "WithPlace": 1,
+    "Beliefs": 3,
+    "MostBeliefs": 1
+  },
+  "15": {
+    "MeanPerAdult": 842,
+    "Most": 12,
+    "WithPlace": 7,
+    "Beliefs": 0,
+    "MostBeliefs": 0
+  },
+  "16": {
+    "MeanPerAdult": 955,
+    "Most": 12,
+    "WithPlace": 2,
+    "Beliefs": 3,
+    "MostBeliefs": 1
+  },
+  "17": {
+    "MeanPerAdult": 998,
+    "Most": 12,
+    "WithPlace": 4,
+    "Beliefs": 3,
+    "MostBeliefs": 1
+  },
+  "18": {
+    "MeanPerAdult": 842,
+    "Most": 12,
+    "WithPlace": 2,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "19": {
+    "MeanPerAdult": 982,
+    "Most": 12,
+    "WithPlace": 2,
+    "Beliefs": 1,
+    "MostBeliefs": 1
+  },
+  "20": {
+    "MeanPerAdult": 991,
+    "Most": 12,
+    "WithPlace": 4,
+    "Beliefs": 4,
+    "MostBeliefs": 1
+  }
+}

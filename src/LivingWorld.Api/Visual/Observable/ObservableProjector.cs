@@ -290,7 +290,7 @@ public static class ObservableProjector
 
         var recipes = world.CityCatalog.BuildingRecipes;
         var result = new BuildingStateVisual[visible.Count];
-        bool night = IsNight(world);
+        var awakeIn = IsNight(world) ? AwakeInside(world) : null; // de dia nenhuma janela acende: não olha ninguém
         var householdIds = new List<long>();
         var residents = new List<long>();
         var workers = new List<long>();
@@ -342,7 +342,7 @@ public static class ObservableProjector
             bool closed = workplace?.Closed ?? false;
             // #171: a casa de família mostra o dono dela; −1 (a comuna) sai sem dono
             long? ownerId = workplace?.Owner?.Value ?? (world.Titles?.HomeOf(building.Id.Value) is { Owner: >= 0 } title ? title.Owner : null);
-            bool lit = night && SomeoneAwakeInside(world, homes, homeCount, workplace);
+            bool lit = awakeIn is not null && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? awakeIn.Contains(building.Id.Value));
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
@@ -360,21 +360,19 @@ public static class ObservableProjector
         return result;
     }
 
-    /// <summary>AD-189: depois do pôr e antes do nascer do sol do dia (hora solar, a luz do tempo do motor); sem o tempo, nunca.</summary>
-    public static bool IsNight(WorldState world) => LivingWorld.Simulation.Objects.HomeTending.IsDark(world); // #258: a mesma conta do NPC que acende a luz
+    /// <summary>AD-189: escuro dentro de casa agora, com minutos (a mesma conta da luz que acende sozinha, #274): de um pouco antes do pôr até um pouco depois do
+    /// nascer do sol do dia; sem o tempo, nunca. #540: pela hora cheia, a rua ficava até 59 min no escuro com todas as janelas pretas.</summary>
+    public static bool IsNight(WorldState world) =>
+        LivingWorld.Simulation.Objects.RoomLighting.IsDarkIndoors(world, (world.ObjectCatalog?.Needs?.AutoLight ?? new LivingWorld.Domain.Objects.AutoLightRules()).DarkMarginMin);
 
-    /// <summary>AD-189: alguém acordado dentro: morador vivo na célula da casa sem estar dormindo, ou trabalhador na oficina.</summary>
-    private static bool SomeoneAwakeInside(WorldState world, List<Household>? homes, int homeCount, Workplace? workplace)
+    /// <summary>AD-189: os prédios com gente acordada debaixo do teto (morador, visita, trabalhador, jogador); quem dorme, está a caminho ou no quintal não conta.</summary>
+    private static HashSet<long> AwakeInside(WorldState world)
     {
-        for (int i = 0; i < homeCount; i++)
-            foreach (var member in homes![i].Members)
-                if (world.FindNpc(member) is { IsAlive: true } npc && npc.CurrentLocation == homes[i].Location && npc.CurrentAction != ActionType.Sleep)
-                    return true;
-        if (workplace is not null)
-            foreach (var employee in workplace.Employees)
-                if (world.FindNpc(employee) is { IsAlive: true } npc && npc.CurrentLocation == workplace.Location && npc.CurrentAction != ActionType.Sleep)
-                    return true;
-        return false;
+        var inside = new HashSet<long>();
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel) && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) is { } id)
+                inside.Add(id);
+        return inside;
     }
 
     /// <summary>A lista anterior quando tem o mesmo conteúdo; senão uma nova (vazia compartilhada).</summary>
@@ -535,10 +533,9 @@ public static class ObservableProjector
     {
         var date = world.CurrentDate;
         int monthsPerSeason = Math.Max(1, world.Calendar.MonthsPerYear / 4);
-        int season = date.Month / monthsPerSeason;
-        if (world.ClimateRules.Weather is { LatitudeDeg: < 0 }) season = (season + 2) % 4; // #269: no hemisfério sul janeiro é verão (a luz do dia do motor já segue a latitude)
+        int season = world.SeasonDate().Month / monthsPerSeason; // #269: no hemisfério sul janeiro é verão
         int region = world.Map.TryGetCell(cell, out _) ? world.Map.RegionOf(cell).Value : -1;
-        int factor = world.ClimateYears.LastOrDefault(y => y.Region.Value == region && y.Year == date.Year)?.FactorMilli ?? 1000;
+        int factor = world.ClimateYears.LastOrDefault(y => y.Region.Value == region && y.Year == world.ClimateYearOf(date.TotalHours))?.FactorMilli ?? 1000;
         double temperature = world.Map.TryGetCell(cell, out _)
             ? Half(EnvironmentTemperatureMechanic.EffectiveTemperature(world, cell, date.TotalHours))
             : 0;
@@ -633,7 +630,7 @@ public static class ObservableProjector
     {
         var global = Climate(world, new CellCoord(world.Map.Width / 2, world.Map.Height / 2));
         long tick = world.CurrentDate.TotalHours;
-        long year = world.CurrentDate.Year;
+        long year = world.ClimateYearOf(tick);
         var regions = world.Map.Regions.Where(r => r.Cells.Count > 0).OrderBy(r => r.Id.Value).Select(region =>
         {
             var center = region.Cells.OrderBy(c => c.X).ThenBy(c => c.Y).First();
