@@ -450,7 +450,7 @@ func _clear_hem(rig, off: Vector3) -> void:
 		rig._hem.scale = Vector3(full.x * fold, full.y * part, full.z * fold)
 		var points: Array = []
 		for k in 8:
-			var around := Vector2.from_angle(TAU * k / 8.0) * rig._hem_r
+			var around: Vector2 = Vector2.from_angle(TAU * k / 8.0) * rig._hem_r
 			points.append([body * (rig._hem.transform * Vector3(around.x, -rig._hem_len, around.y * 0.8)), 0.01])
 		if _worst(points, off).length() < 0.012:
 			break
