@@ -179,7 +179,7 @@ public class IncursionHostTests
         var home = host.Library.CurrentId;
         var line = Sibling(host);
         var me = Embodied(host);
-        var (name, coin) = (me.Name, me.Wallet.Amount);
+        var (name, coin, thirst) = (me.Name, me.Wallet.Amount, me.ThirstAt(host.World.CurrentDate.TotalHours));
         var view = Ordered(host);
         // o aberto é o menos estável: é ele que acaba
         host.Service.MendIncursion(view.Id, 0.01);
@@ -192,7 +192,7 @@ public class IncursionHostTests
 
         Assert.Equal((home, line), (Only(host).LostUniverseId!.Value, host.Library.CurrentId));
         var mine = Body(host);
-        Assert.Equal((name, coin, Player), (mine.Name, mine.Wallet.Amount, mine.PlayerCharacterOf));
+        Assert.Equal((name, coin, thirst, Player), (mine.Name, mine.Wallet.Amount, mine.ThirstAt(host.World.CurrentDate.TotalHours), mine.PlayerCharacterOf)); // a sede atravessa com o corpo
         var end = host.View(home).Ended!;
         Assert.True(end is { Refugees: > 0, Dead: > 0 } && end.Population == end.Refugees + end.Dead, end.ToString());
         var gone = host.Library.LoadDormant(home);
@@ -204,7 +204,7 @@ public class IncursionHostTests
         Assert.Equal(end.Refugees, host.World.Multiverse!.Travelers.Count);
         host.LiveWaiting(3);
         var after = host.World.FindNpc(mine.Id)!;
-        Assert.True(Body(host) is not null, $"o corpo do jogador: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, sede {after.ThirstAt(host.World.CurrentDate.TotalHours)}, fome {after.HungerAt(host.World.CurrentDate.TotalHours)}; {host.StoryOf(mine.Id)}");
+        Assert.True(Body(host) is not null, $"o corpo do jogador: morte {after.DeathDate}, saúde {after.Health}, conduzido por {after.ControllerId}, sede ao sair {thirst}, sede {after.ThirstAt(host.World.CurrentDate.TotalHours)}, fome {after.HungerAt(host.World.CurrentDate.TotalHours)}; {host.StoryOf(mine.Id)}");
     }
 
     /// <summary>Marca o universo como o mais gasto, pelo ato de um viajante que convive com quem ele é ali.</summary>

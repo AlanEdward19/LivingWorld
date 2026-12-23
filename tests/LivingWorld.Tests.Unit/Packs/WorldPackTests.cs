@@ -120,8 +120,8 @@ public class WorldPackTests
         foreach (var thrown in new Exception[] { new KeyNotFoundException("chave 5"), new DivideByZeroException("por zero"), new IndexOutOfRangeException("fora") })
         {
             var registry = PackBlockRegistry.Default.With(new Throwing(thrown));
-            Assert.Equal($"pacote 'a': blocks.Multiverse: {thrown.Message}",
-                WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("a", """{"Multiverse":{"x":1}}""", registry: registry)], registry).Error);
+            Assert.Equal($"pacote 'a': blocks.BlocoDeTeste: {thrown.Message}",
+                WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("a", """{"BlocoDeTeste":{"x":1}}""", registry: registry)], registry).Error);
         }
     }
 
@@ -129,7 +129,7 @@ public class WorldPackTests
     {
         public Throwing() : this(new InvalidOperationException()) { }
 
-        public string Id => "Multiverse";
+        public string Id => "BlocoDeTeste";
 
         public Result<Done> Validate(JsonObject scenario) => throw thrown;
     }
@@ -302,16 +302,16 @@ public class WorldPackTests
     /// <summary>O que a frente dos universos ligados vai fazer: uma classe, sem tocar em arquivo de ninguém.</summary>
     private sealed class StandInMultiverse : IPackBlock
     {
-        public string Id => "Multiverse";
+        public string Id => "BlocoDeTeste";
 
         public Result<Done> Validate(JsonObject scenario) =>
-            scenario["Multiverse"]!["systems"]!.AsArray().All(s => s!["stars"] is not null) ? Result<Done>.Ok(Done.Value) : Result<Done>.Fail("Multiverse.systems[0].stars: obrigatório");
+            scenario["BlocoDeTeste"]!["systems"]!.AsArray().All(s => s!["stars"] is not null) ? Result<Done>.Ok(Done.Value) : Result<Done>.Fail("BlocoDeTeste.systems[0].stars: obrigatório");
     }
 
     [Fact]
     public void A_new_block_only_needs_its_class_to_be_accepted_merged_and_validated()
     {
-        const string blocks = """{"Multiverse":{"systems":[{"id":"lar","stars":1}]}}""";
+        const string blocks = """{"BlocoDeTeste":{"systems":[{"id":"lar","stars":1}]}}""";
         var registry = PackBlockRegistry.Default.With(new StandInMultiverse());
         Assert.Contains(PackBlockRegistry.Discover(typeof(WorldPackTests).Assembly), b => b is StandInMultiverse); // é assim que o registro padrão acha as do motor
 
@@ -319,9 +319,9 @@ public class WorldPackTests
         Assert.True(merged.IsSuccess, merged.Error);
         Assert.Contains("\"systems\":[{\"id\":\"lar\"", merged.Value!.Json);
 
-        var broken = WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("ceu", """{"Multiverse":{"systems":[{"id":"lar"}]}}""", registry: registry)], registry);
-        Assert.Equal("pacote 'ceu': blocks.Multiverse.systems[0].stars: obrigatório", broken.Error);
-        if (PackBlockRegistry.Default.Find("Multiverse") is null) Assert.Contains("blocks.Multiverse: bloco não suportado", WorldPack.Parse(PackFixtures.Json("ceu", blocks)).Error);
+        var broken = WorldPackMerger.Apply(PackFixtures.Village, [PackFixtures.Pack("ceu", """{"BlocoDeTeste":{"systems":[{"id":"lar"}]}}""", registry: registry)], registry);
+        Assert.Equal("pacote 'ceu': blocks.BlocoDeTeste.systems[0].stars: obrigatório", broken.Error);
+        if (PackBlockRegistry.Default.Find("BlocoDeTeste") is null) Assert.Contains("blocks.BlocoDeTeste: bloco não suportado", WorldPack.Parse(PackFixtures.Json("ceu", blocks)).Error);
     }
 
     // ---- mundo salvo e pacote do repositório ----
@@ -381,10 +381,10 @@ public class WorldPackTests
     {
         var thrown = new KeyNotFoundException("chave 5");
         var registry = PackBlockRegistry.Default.With(new Throwing(thrown));
-        var pack = PackFixtures.Pack("a", """{"Multiverse":{"x":1}}""", registry: registry);
+        var pack = PackFixtures.Pack("a", """{"BlocoDeTeste":{"x":1}}""", registry: registry);
         var reported = new List<(string Doing, Exception Error)>();
         Assert.False(WorldPackMerger.Apply(PackFixtures.Village, [pack], registry, report: (doing, error) => reported.Add((doing, error))).IsSuccess);
-        Assert.Equal([("bloco Multiverse do pacote a", thrown)], reported);
+        Assert.Equal([("bloco BlocoDeTeste do pacote a", thrown)], reported);
 
         registry = PackBlockRegistry.Default.With(new Throwing(new OutOfMemoryException()));
         Assert.Throws<OutOfMemoryException>(() => WorldPackMerger.Apply(PackFixtures.Village, [pack], registry));
@@ -394,12 +394,12 @@ public class WorldPackTests
     public void A_block_whose_reader_throws_says_that_its_fields_were_not_checked()
     {
         var registry = PackBlockRegistry.Default.With(new UnreadableBlock());
-        var pack = PackFixtures.Pack("a", """{"Multiverse":{"x":1}}""", registry: registry);
+        var pack = PackFixtures.Pack("a", """{"BlocoDeTeste":{"x":1}}""", registry: registry);
         var reported = new List<string>();
 
         Assert.True(WorldPackMerger.Apply(PackFixtures.Village, [pack], registry, report: (doing, _) => reported.Add(doing)).IsSuccess);
 
-        Assert.Equal(["campos do bloco Multiverse do pacote a ficaram sem conferir"], reported); // uma vez, não a cada campo
+        Assert.Equal(["campos do bloco BlocoDeTeste do pacote a ficaram sem conferir"], reported); // uma vez, não a cada campo
     }
 
     /// <summary>#812: faltar memória uma vez não condena o pacote: a resposta guardada seria a própria exceção, para todo pedido seguinte.</summary>
@@ -419,7 +419,7 @@ public class WorldPackTests
 
     private sealed class UnreadableBlock : IPackBlock
     {
-        public string Id => "Multiverse";
+        public string Id => "BlocoDeTeste";
 
         public Result<Done> Validate(JsonObject scenario) => Result<Done>.Ok(default);
 

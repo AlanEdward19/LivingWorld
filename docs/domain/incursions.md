@@ -44,7 +44,7 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 | `destruicao` | origens diferentes: um acaba, parte das famílias escapa |
 | `aniquilacao` | força muito alta: acabam os dois; quem joga acorda numa linha de antes |
 
-Quem tinha alguém na região de contato tem duas chances. As famílias que escapam chegam juntas, sem teto, e a cidade as abriga como a qualquer desabrigado.
+Quem tinha alguém na região de contato tem duas chances. As famílias que escapam chegam juntas: ficam na casa vazia, se houver; senão, de favor com quem as aceita (o altruísmo decide, e a gratidão fica); sem ninguém, na rua. Fome e sede são as que traziam.
 
 ## Rotas
 

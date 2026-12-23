@@ -1,8 +1,13 @@
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Construction;
+using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Multiverse;
@@ -19,13 +24,14 @@ public static partial class Crossing
             .Select(g => (IReadOnlyList<Npc>)[.. g.OrderByDescending(n => n.BirthDate.TotalMilliseconds).ThenBy(n => n.Id.Value)])];
     }
 
-    /// <summary>As famílias chegam: cada corpo pela travessia comum; depois a casa (ainda sem teto), o casamento e o que sentem uns pelos outros voltam a valer entre
+    /// <summary>As famílias chegam: cada corpo pela travessia comum; depois a casa (a vaga, a de quem acolhe ou a rua), o casamento e o que sentem uns pelos outros voltam a valer entre
     /// os que vieram. Repetir não duplica ninguém. Devolve o corpo de cada travessia.</summary>
     public static IReadOnlyDictionary<string, NpcId> ArriveTogether(WorldState world, TickContext ctx, IReadOnlyList<IReadOnlyList<TravelerCapsule>> families)
     {
         var bodies = new Dictionary<string, NpcId>(StringComparer.Ordinal);
         var moved = new Dictionary<NpcId, NpcId>(); // o corpo de lá e o daqui
         var fresh = new List<(TravelerCapsule Capsule, Npc Body)>();
+        var guests = new Dictionary<HouseholdId, int>(); // quem já acolheu, e quantas famílias
         foreach (var family in families)
         {
             var strangers = new List<Npc>();
@@ -39,7 +45,7 @@ public static partial class Crossing
                 fresh.Add((capsule, body));
                 if (body.Household is null) strangers.Add(body);
             }
-            if (strangers.Count > 0) Lodge(world, ctx, strangers);
+            if (strangers.Count > 0) Lodge(world, ctx, strangers, guests);
         }
         foreach (var (capsule, body) in fresh)
         {
@@ -55,12 +61,46 @@ public static partial class Crossing
         return bodies;
     }
 
-    private static void Lodge(WorldState world, TickContext ctx, List<Npc> family)
+    /// <summary>Onde a família que chegou vai morar: a casa vazia da cidade; senão, de favor com quem a aceita (o altruísmo do adulto que atende, menor a cada
+    /// família que já está ali), dividindo teto, mesa e pote como todo mundo que mora de favor; ninguém acolheu, a rua, com a noite fria que ela tem.</summary>
+    private static void Lodge(WorldState world, TickContext ctx, List<Npc> family, Dictionary<HouseholdId, int> guests)
     {
         var head = family.OrderBy(n => n.BirthDate.TotalMilliseconds).ThenBy(n => n.Id.Value).First();
         var home = new Household(world.NextHouseholdIdAndAdvance(), head.CurrentLocation, head.Id, [.. family.Select(n => n.Id)], city: head.City);
         world.AddHousehold(home);
         foreach (var npc in family) npc.JoinHousehold(home.Id);
-        home.Evict(ctx.CurrentTick); // chegam sem teto: a cidade os abriga pelo caminho de sempre
+        guests[home.Id] = int.MaxValue; // quem acabou de chegar não acolhe ninguém
+
+        if (Vacant(world, home) is { } empty)
+        {
+            home.MoveIn(empty.Id, DwellingCapacity.InteriorCellOf(empty, empty.Position!.Value));
+            return;
+        }
+        foreach (var host in world.Households.Where(h => h.City == home.City && h is { IsEmpty: false, IsHomeless: false } && guests.GetValueOrDefault(h.Id) != int.MaxValue)
+                     .OrderBy(h => guests.GetValueOrDefault(h.Id)).ThenBy(h => h.Id.Value).ToList())
+        {
+            var adult = host.Members.OrderBy(m => m.Value).Select(world.FindNpc)
+                .FirstOrDefault(n => n is { IsAlive: true } && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) != LifeStage.Child);
+            int already = guests.GetValueOrDefault(host.Id);
+            if (adult is null || ctx.OneShot($"multiverse-lodge:{host.Id.Value}:{home.Id.Value}").NextDouble() >= adult.Personality.Altruism / 100.0 / (1 + already)) continue;
+            guests[host.Id] = already + 1;
+            if (host.Dwelling is { } roof)
+            {
+                home.MoveIn(roof, host.Location);
+                world.Ground?.Lodgers.Add(home.Id.Value);
+            }
+            else home.JoinCity(host.City, host.Location); // mundo sem prédio de moradia: a casa é o lugar
+            MutualAidSystem.Thank(world, ctx, head, adult);
+            return;
+        }
+        home.Evict(ctx.CurrentTick);
+    }
+
+    /// <summary>Uma casa pronta da cidade em que ninguém mora.</summary>
+    private static Building? Vacant(WorldState world, Household home)
+    {
+        var lived = DwellingCapacity.TenantsByBuilding(world);
+        return world.Buildings.Where(b => b.City == home.City && b is { UnderWork: null, Position: not null } && BuildWorks.IsHouseType(world, b.BuildingTypeId) && !lived.ContainsKey(b.Id))
+            .MinBy(b => b.Id.Value);
     }
 }
